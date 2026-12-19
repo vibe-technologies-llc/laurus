@@ -6,6 +6,8 @@ use std::{
     sync::Arc,
 };
 
+use lz4_flex::block::{compress, decompress_into};
+
 use crate::{
     error::{Error, Result},
     files,
@@ -16,15 +18,21 @@ use crate::{
 const BYTES_OF_A_CHUNK: u64 = 1 << 20;
 const BYTES_OF_A_DIGEST: usize = 32;
 const MOST_BYTES_OF_AN_INDEX: u64 = 256 << 20;
-const STEPS: &[Step] = &[];
+const STEPS: &[Step] = &[with_stored_lengths];
 
 type Digest = [u8; BYTES_OF_A_DIGEST];
 
 #[derive(Debug, PartialEq, Eq)]
-struct Entry {
+struct Chunk {
     begins: u64,
+    stored: u32,
+    digest: Digest,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+struct Entry {
     bytes: u64,
-    digests: Vec<Digest>,
+    chunks: Vec<Chunk>,
 }
 
 #[derive(Debug)]
@@ -44,6 +52,7 @@ pub struct PackedFile {
     entry: Arc<Entry>,
     at: u64,
     held: Option<(u64, Vec<u8>)>,
+    compressed: Vec<u8>,
 }
 
 pub fn name_within(inside: &Path) -> Option<String> {
@@ -93,30 +102,62 @@ fn damaged() -> io::Error {
     io::ErrorKind::InvalidData.into()
 }
 
+fn length_of(bytes: u64, number: usize) -> u32 {
+    bytes
+        .saturating_sub(number as u64 * BYTES_OF_A_CHUNK)
+        .min(BYTES_OF_A_CHUNK) as u32
+}
+
 impl Entry {
-    fn of(begins: u64, from: &Path) -> Result<Self> {
+    fn of(from: &Path) -> Result<Self> {
         let reading = |source| Error::Reading {
             path: from.to_owned(),
             source,
         };
+        let mut chunks = Vec::new();
 
-        let mut digests = Vec::new();
+        let bytes = each_chunk(files::opened(from).map_err(reading)?, |chunk| {
+            chunks.push(Chunk {
+                begins: 0,
+                stored: chunk.len() as u32,
+                digest: *blake3::hash(chunk).as_bytes(),
+            });
 
-        let bytes = files::opened(from)
-            .and_then(|file| {
-                each_chunk(file, |chunk| {
-                    digests.push(*blake3::hash(chunk).as_bytes());
-
-                    Ok(())
-                })
-            })
-            .map_err(reading)?;
-
-        Ok(Self {
-            begins,
-            bytes,
-            digests,
+            Ok(())
         })
+        .map_err(reading)?;
+
+        Ok(Self { bytes, chunks })
+    }
+
+    fn write(&mut self, from: &Path, file: &mut File) -> io::Result<()> {
+        let mut chunks = self.chunks.iter_mut();
+
+        let bytes = each_chunk(files::opened(from)?, |chunk| {
+            let record = chunks.next().ok_or_else(damaged)?;
+
+            if blake3::hash(chunk) != record.digest {
+                return Err(damaged());
+            }
+
+            let compressed = compress(chunk);
+            let stored = if compressed.len() < chunk.len() {
+                record.digest = *blake3::hash(&compressed).as_bytes();
+                record.stored = compressed.len() as u32;
+
+                &compressed[..]
+            } else {
+                chunk
+            };
+
+            file.write_all(stored)
+        })?;
+
+        if bytes != self.bytes {
+            return Err(damaged());
+        }
+
+        Ok(())
     }
 }
 
@@ -126,40 +167,80 @@ fn index_of(entries: &[(&str, Entry)]) -> Vec<u8> {
     index.each(entries, |index, (name, entry)| {
         index.bytes(name.as_bytes());
         index.long(entry.bytes);
-        index.bytes(entry.digests.as_flattened());
+        index.each(&entry.chunks, |index, chunk| {
+            index.number(chunk.stored);
+            index.fixed(&chunk.digest);
+        });
     });
 
     index.done()
 }
 
-fn entries_of(index: &[u8]) -> Result<BTreeMap<String, Arc<Entry>>> {
+fn with_stored_lengths(index: Vec<u8>) -> Result<Vec<u8>> {
+    let mut reader = Reader::new(Kind::Pack, &index);
+    let entries = reader.each(|reader| {
+        let name = std::str::from_utf8(reader.bytes()?).map_err(|_| reader.unreadable())?;
+        let bytes = reader.long()?;
+        let (digests, rest) = reader.bytes()?.as_chunks::<BYTES_OF_A_DIGEST>();
+
+        if !rest.is_empty() || digests.len() as u64 != chunks_in(bytes) {
+            return Err(reader.unreadable());
+        }
+
+        let chunks = digests
+            .iter()
+            .enumerate()
+            .map(|(number, &digest)| Chunk {
+                begins: 0,
+                stored: length_of(bytes, number),
+                digest,
+            })
+            .collect();
+
+        Ok((name, Entry { bytes, chunks }))
+    })?;
+
+    reader.end()?;
+
+    Ok(index_of(&entries))
+}
+
+fn entries_of(index: &[u8], mut begins: u64) -> Result<(BTreeMap<String, Arc<Entry>>, u64)> {
     let mut reader = Reader::new(Kind::Pack, index);
-    let mut begins = BYTES_OF_A_HEADER as u64 + index.len() as u64;
 
     let listed = reader.each(|reader| {
         let name = String::from_utf8(reader.bytes()?.to_vec()).map_err(|_| reader.unreadable())?;
         let bytes = reader.long()?;
-        let (digests, rest) = reader.bytes()?.as_chunks::<BYTES_OF_A_DIGEST>();
+        let mut number = 0;
 
-        let is_whole = rest.is_empty()
-            && digests.len() as u64 == chunks_in(bytes)
-            && name_within(Path::new(&name)).as_ref() == Some(&name);
+        let chunks = reader.each(|reader| {
+            let stored = reader.number()?;
 
-        if !is_whole {
+            if stored == 0 || stored > length_of(bytes, number) {
+                return Err(reader.unreadable());
+            }
+
+            let chunk = Chunk {
+                begins,
+                stored,
+                digest: reader.array()?,
+            };
+
+            begins = begins
+                .checked_add(u64::from(stored))
+                .ok_or_else(|| reader.unreadable())?;
+            number += 1;
+
+            Ok(chunk)
+        })?;
+
+        if chunks.len() as u64 != chunks_in(bytes)
+            || name_within(Path::new(&name)).as_ref() != Some(&name)
+        {
             return Err(reader.unreadable());
         }
 
-        let entry = Entry {
-            begins,
-            bytes,
-            digests: digests.to_vec(),
-        };
-
-        begins = begins
-            .checked_add(bytes)
-            .ok_or_else(|| reader.unreadable())?;
-
-        Ok((name, Arc::new(entry)))
+        Ok((name, Arc::new(Entry { bytes, chunks })))
     })?;
 
     reader.end()?;
@@ -168,7 +249,7 @@ fn entries_of(index: &[u8]) -> Result<BTreeMap<String, Arc<Entry>>> {
     let entries: BTreeMap<_, _> = listed.into_iter().collect();
 
     if entries.len() == many {
-        Ok(entries)
+        Ok((entries, begins))
     } else {
         Err(reader.unreadable())
     }
@@ -176,44 +257,45 @@ fn entries_of(index: &[u8]) -> Result<BTreeMap<String, Arc<Entry>>> {
 
 impl Pack {
     pub fn written(path: &Path, packed: &[Packing]) -> Result<u64> {
-        let mut begins = 0;
         let mut entries = Vec::with_capacity(packed.len());
 
         for Packing { name, from } in packed {
-            let entry = Entry::of(begins, from)?;
-
-            begins += entry.bytes;
-            entries.push((name.as_str(), entry));
+            entries.push((name.as_str(), Entry::of(from)?));
         }
 
         let index = index_of(&entries);
+        let bytes = index.len() as u64;
 
-        entries_of(&index)?;
+        if bytes > MOST_BYTES_OF_AN_INDEX {
+            return Err(Error::TooLarge {
+                path: path.to_owned(),
+                bytes,
+                most: MOST_BYTES_OF_AN_INDEX,
+            });
+        }
+
+        entries_of(&index, 0)?;
+        drop(index);
+
+        let mut whole = 0;
 
         write_through(path, |file| {
-            file.write_all(&header_of(Kind::Pack, STEPS, &index))?;
-            file.write_all(&index)?;
+            file.seek(SeekFrom::Start(BYTES_OF_A_HEADER as u64 + bytes))?;
 
-            for (Packing { from, .. }, (_, entry)) in packed.iter().zip(&entries) {
-                let mut digests = entry.digests.iter();
-
-                let bytes = each_chunk(files::opened(from)?, |chunk| {
-                    if digests.next() != Some(blake3::hash(chunk).as_bytes()) {
-                        return Err(damaged());
-                    }
-
-                    file.write_all(chunk)
-                })?;
-
-                if bytes != entry.bytes {
-                    return Err(damaged());
-                }
+            for (Packing { from, .. }, (_, entry)) in packed.iter().zip(&mut entries) {
+                entry.write(from, file)?;
             }
 
-            Ok(())
+            whole = file.stream_position()?;
+
+            let index = index_of(&entries);
+
+            file.rewind()?;
+            file.write_all(&header_of(Kind::Pack, STEPS, &index))?;
+            file.write_all(&index)
         })?;
 
-        Ok(BYTES_OF_A_HEADER as u64 + index.len() as u64 + begins)
+        Ok(whole)
     }
 
     pub fn opened(path: &Path) -> Result<Self> {
@@ -247,14 +329,10 @@ impl Pack {
 
             Ok(index)
         })?;
+        let begins = BYTES_OF_A_HEADER as u64 + index.len() as u64;
         let index = steps.iter().try_fold(index, |index, step| step(index))?;
 
-        let entries = entries_of(&index)?;
-        let ends = entries
-            .values()
-            .map(|entry| entry.begins + entry.bytes)
-            .max()
-            .unwrap_or(BYTES_OF_A_HEADER as u64 + index.len() as u64);
+        let (entries, ends) = entries_of(&index, begins)?;
 
         if ends != whole {
             return Err(Error::Damaged {
@@ -284,6 +362,7 @@ impl Pack {
             entry: Arc::clone(entry),
             at: 0,
             held: None,
+            compressed: Vec::new(),
         })
     }
 }
@@ -298,17 +377,30 @@ impl PackedFile {
             return Ok(());
         }
 
-        let within = number * BYTES_OF_A_CHUNK;
-        let bytes = (self.entry.bytes - within).min(BYTES_OF_A_CHUNK);
-
+        let record = self.entry.chunks.get(number as usize).ok_or_else(damaged)?;
+        let bytes = length_of(self.entry.bytes, number as usize);
         let mut chunk = self.held.take().map(|(_, chunk)| chunk).unwrap_or_default();
 
         chunk.resize(bytes as usize, 0);
-        self.file
-            .seek(SeekFrom::Start(self.entry.begins + within))?;
-        self.file.read_exact(&mut chunk)?;
 
-        if self.entry.digests.get(number as usize) != Some(blake3::hash(&chunk).as_bytes()) {
+        let stored = if record.stored == bytes {
+            &mut chunk
+        } else {
+            self.compressed.resize(record.stored as usize, 0);
+
+            &mut self.compressed
+        };
+
+        self.file.seek(SeekFrom::Start(record.begins))?;
+        self.file.read_exact(stored)?;
+
+        if blake3::hash(stored) != record.digest {
+            return Err(damaged());
+        }
+
+        if record.stored < bytes
+            && decompress_into(&self.compressed, &mut chunk).ok() != Some(bytes as usize)
+        {
             return Err(damaged());
         }
 

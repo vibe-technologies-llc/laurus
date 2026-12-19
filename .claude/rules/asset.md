@@ -167,6 +167,10 @@ Measured and passed over:
   index, and the index has a digest for each mebibyte of each file, so opening a pack of gigabytes
   reads its index alone and no byte reaches a caller unchecked. Where a file begins is added up from
   the lengths rather than written, so no index can name a place twice or outside the pack.
+- **Each mebibyte is an independent LZ4 block if it shrinks.** The index gives its stored length and
+  digest. A reader checks the stored bytes before decoding into exactly the space left in that chunk.
+  `with_stored_lengths` migrates the original index in memory. Data still starts just past the index
+  as it was on disk.
 - **A model in a pack is already cooked**, under the name of the document it was cooked from, and its
   textures are in `cooked/textures` by their digests, where `Library` looks as it does on the disk.
   `imported` reads it and imports nothing.

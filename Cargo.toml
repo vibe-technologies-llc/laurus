@@ -45,6 +45,11 @@ bevy_mikktspace = {
 bevy_ecs = { version = "0.20.1", default-features = false, features = ["std", "multi_threaded"] }
 ash = { version = "0.38.0", default-features = false, features = ["debug", "loaded", "std"] }
 libc = { version = "0.2.191", default-features = false, features = ["std"] }
+lz4_flex = {
+    version = "0.14.2",
+    default-features = false,
+    features = ["alloc", "safe-encode", "safe-decode", "checked-decode"]
+}
 parking_lot = { version = "0.13.0", default-features = false }
 parking_lot_core = { version = "0.10.0", default-features = false }
 blake3 = { version = "1.8.9", default-features = false, features = ["std", "pure"] }

@@ -30,6 +30,10 @@ impl Writer {
         }
     }
 
+    pub fn fixed<const N: usize>(&mut self, bytes: &[u8; N]) {
+        self.0.extend_from_slice(bytes);
+    }
+
     pub fn bytes(&mut self, bytes: &[u8]) {
         self.long(bytes.len() as u64);
         self.0.extend_from_slice(bytes);
@@ -82,7 +86,7 @@ impl<'a> Reader<'a> {
         Ok(taken)
     }
 
-    fn array<const N: usize>(&mut self) -> Result<[u8; N]> {
+    pub fn array<const N: usize>(&mut self) -> Result<[u8; N]> {
         let unreadable = self.unreadable();
 
         self.taken(N)?.try_into().map_err(|_| unreadable)

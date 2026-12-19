@@ -67,6 +67,11 @@ Images, hashes and threads are pure Rust: `png`, `zune-jpeg`, `blake3` with its 
 which keeps it from building its C, and `rayon`. glTF is read over `serde_json`, and block
 compression is our own (`asset.md`).
 
+Cooked data in a pack uses **LZ4** through `lz4_flex` with its safe encoder and decoder in pure Rust.
+Independent blocks let a sound seek and a model load without inflating the rest of the pack. Decoding
+into a bounded slice needs no frame wrapper, dictionary or length supplied by the codec. A block that
+does not shrink stays plain. The working library stays uncompressed for repeated local loads.
+
 Tangents are **`bevy_mikktspace`**'s: normal maps are baked in that one algorithm, down to the order it meets corners
 in, so it is taken and not written again. It forbids `unsafe`, is held to the C original by its tests, and its two
 `corrected` features mend a comparison of the original's and what it makes of a corner that is no number. Ordering for the vertex cache is our own:

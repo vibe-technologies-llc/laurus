@@ -205,3 +205,58 @@ fn a_model_in_a_pack_is_the_cooked_one() {
     );
     assert!(links_of(&source).expect("its links").is_empty());
 }
+
+#[test]
+fn a_pack_without_stored_lengths_is_read_at_its_original_offsets() {
+    let scratch = Scratch::made();
+    let path = scratch.path("original.laurus");
+    let bytes = counted();
+    let mut index = Vec::new();
+
+    index.extend_from_slice(&1u32.to_le_bytes());
+    index.extend_from_slice(&4u64.to_le_bytes());
+    index.extend_from_slice(b"long");
+    index.extend_from_slice(&(bytes.len() as u64).to_le_bytes());
+    index.extend_from_slice(&(3u64 * 32).to_le_bytes());
+
+    for chunk in bytes.chunks(1 << 20) {
+        index.extend_from_slice(blake3::hash(chunk).as_bytes());
+    }
+
+    write_stored(&path, Kind::Pack, &[], &index).expect("a first version index");
+
+    let mut original = fs::read(&path).expect("header and index");
+
+    original.extend_from_slice(&bytes);
+    fs::write(&path, original).expect("the original pack");
+
+    assert!(files::read(&path.join("long")).expect("all three chunks") == bytes);
+}
+
+#[test]
+fn a_damaged_compressed_chunk_leaves_the_others_seekable() {
+    let scratch = Scratch::made();
+    let path = scratch.path("small.laurus");
+    let long = counted();
+
+    let written = Pack::written(&path, &[packing(&scratch, "long", &long)]).expect("a pack");
+
+    assert!(written < (long.len() / 10) as u64);
+
+    let mut bytes = fs::read(&path).expect("the pack");
+
+    bytes[written as usize / 2] ^= 1;
+    fs::write(&path, bytes).expect("one damaged chunk");
+
+    let mut file = files::opened(&path.join("long")).expect("the index is still whole");
+    let mut last = [0; 77];
+
+    file.seek(SeekFrom::End(-77)).expect("the last chunk");
+    file.read_exact(&mut last).expect("a short tail");
+
+    assert_eq!(last, long[2 << 20..]);
+
+    file.rewind().expect("the beginning");
+
+    assert!(file.read_to_end(&mut Vec::new()).is_err());
+}

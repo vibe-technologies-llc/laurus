@@ -3,14 +3,6 @@
 What is not built, by area, and the decisions still open. `ROADMAP.md` explains the entries
 and holds what comes next.
 
-## Open decisions
-
-Each is taken when the work it belongs to starts, and recorded with its reason in
-`.claude/rules/dependencies.md`: hans never wrote down why it chose rhai or Jolt.
-
-- [S] **Compression of cooked data.** A pure-Rust codec is tried first; hans stayed on the C
-  zstd and listed it as a defect.
-
 ## Rendering
 
 - [M · blocked: headers of Vulkan newer than 1.3.281 in `ash`] **What came after Vulkan 1.4**: present timing and one
@@ -174,8 +166,8 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   (`asset.md`); a block of several hues needs the modes with partitions. High dynamic range in
   BC6H, and roughness widened where a coarse normal level has lost its spread.
 - [S] **Exports, further.** `laurus export` makes a folder that runs by itself (`scene.md`). Left: the same
-  from the editor; a desktop entry and an icon; the files only a script names; several packs at once,
-  one over another, for what is added to a game later; and the pack compressed, once a codec is chosen.
+  from the editor; a desktop entry and an icon; the files only a script names; and several packs at once,
+  one over another, for what is added to a game later.
 - [S] **Reload, further.** Every file a scene names is followed as it is written (`scene.md`). Left:
   `project.toml` and `bindings.toml`; the editor's list of files, which is looked through only as a scene
   is opened; and shaders, in the editor.
