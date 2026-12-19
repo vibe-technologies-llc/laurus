@@ -19,8 +19,9 @@ opens on Wayland; the renderer does not exist yet. [`docs/ROADMAP.md`](docs/ROAD
 - `rust-formatter`, [`cargo-nextest`](https://nexte.st) and `cargo-audit`
 - A Wayland session, and `kwin_wayland` for the window tests, which host a compositor of
   their own (`LAURUS_HOSTED_COMPOSITOR=skip` passes over them)
-- To come with the renderer: a GPU and driver with Vulkan 1.4 and hardware ray tracing, and
-  `slangc`
+- A GPU and driver with Vulkan 1.4 and hardware ray tracing, and the Vulkan validation
+  layers for the tests that open a device (`LAURUS_GPU=skip` passes over them)
+- To come with the renderer: `slangc`
 
 ## Checking
 

@@ -7,8 +7,9 @@ paths:
 
 # The renderer
 
-Nothing here is built yet. These are the decisions the first code is written against; each
-becomes a rule with its test as it lands, and the order of work is `docs/ROADMAP.md`.
+The Vulkan instance and the choice of a device are built; the rest are the decisions the first
+code is written against. Each becomes a rule with its test as it lands, and the order of work
+is `docs/ROADMAP.md`.
 
 ## The frame
 
@@ -53,13 +54,35 @@ world it must eventually hold, not for the test scene in front of it.
 - **Vulkan 1.4 through `ash`, called only inside `laurus-vk`** (`dependencies.md`). The
   renderer sees safe types: a handle that cannot outlive its device, a buffer that knows its
   size, a command that cannot be recorded in the wrong state.
-- **Required**: acceleration structures, ray tracing pipelines and ray queries, with
-  `VK_KHR_deferred_host_operations`; buffer device addresses, descriptor indexing, dynamic
-  rendering, synchronization2 and timeline semaphores, all core by 1.4. What is merely useful
-  (mesh shaders, present timing, HDR metadata) is optional and probed.
+- **Required**: Vulkan 1.4 (`BASELINE`), asked of the loader and of the device by number; the
+  extensions of `EXTENSIONS` (acceleration structures, ray tracing pipelines, ray queries and
+  the deferred host operations they lean on); and every `Feature`: buffer device addresses,
+  the descriptor indexing a global table of textures needs, timeline semaphores, dynamic
+  rendering, synchronization2 and the three of ray tracing. What is merely useful (mesh
+  shaders, present timing, HDR metadata) is optional and probed when its code lands.
+- **A feature is declared once.** `Feature` is the list; the one `match` in `features.rs`
+  ties each to its field of Vulkan's structures, and both asking a device what it offers and
+  asking for it at creation go through that match
+  (`every_feature_asked_for_is_the_one_answered`).
+- **A device that cannot run laurus is refused with everything it lacks.** `missing` is pure
+  and names each lack; `NoAdequateDevice` lists every device found with all of its, and says
+  so when none was found. `each_feature_left_out_is_named_alone` and
+  `each_extension_left_out_is_named_alone` break it one requirement at a time.
+- **Of the devices that can, the kind decides**: discrete, integrated, virtual, other, and a
+  software one only when nothing else will do (`Kind`); of two of a kind, the first the
+  loader lists.
 - **A requirement is added with the reason it cannot be optional.** Hans required
   `VK_KHR_unified_image_layouts` for the driver it was written on and could not start
   elsewhere; Windows is promised, so a requirement is weighed against every driver.
+- **Validation and synchronization validation run in debug builds**
+  (`Validation::of_this_build`) where the layer is installed. An error the layer reports is
+  logged and kept as a `Complaint`; every test that touches a device asks for
+  `Validation::Required` and ends by asserting that none was heard, and
+  `an_error_from_validation_is_heard_and_kept` proves the ear works. The tests need a device
+  that can trace rays; `LAURUS_GPU=skip` passes over them.
+- **What a handle was made from, it keeps alive.** A device holds its instance, as everything
+  made from a device will hold the device, so nothing is destroyed under what still uses it
+  and no order of dropping is wrong (`a_device_outlives_the_instance_it_was_opened_from`).
 - **The frame is a graph that is sorted, not a list that is ordered by hand.** A pass declares
   what it reads and writes; order, barriers, lifetimes and which queue runs it follow from the
   declarations. Hans executed passes in registration order with one state per image, which

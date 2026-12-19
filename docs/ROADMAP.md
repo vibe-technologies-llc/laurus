@@ -33,12 +33,11 @@ hans (`~/workspace/hans`, the earlier engine) learnt the hard way.
 Chosen for 0.1.0, in the order they depend on each other: a path-traced frame of an imported
 scene, in a window whose colour is right.
 
-- [L · 0.1.0] **The Vulkan device, in `laurus-vk`.** Instance, device choice, queues, memory,
-  a swapchain, all behind the safe API that keeps `unsafe` in the one crate. A device without
-  ray tracing is refused with an error naming each missing extension and feature. Validation
-  and synchronization validation on in debug builds. To decide here: where `ash` comes from.
-  The published 0.38.0 carries Vulkan 1.3.281 headers; hans pinned a git revision for 1.4 and
-  then had to vendor a patched allocator to match it. `render.md`.
+- [L · 0.1.0] **A swapchain on the window, in `laurus-vk`.** The instance and the choice of
+  a device are in (`render.md`). Left: the queue and submission, memory, the handles a surface
+  is made from carried through the platform seam, the surface and a swapchain that follows
+  the window's size, and a first frame presented into a window in the hosted compositor, all
+  behind the safe API that keeps `unsafe` in the one crate.
 - [L · 0.1.0] **Colour-managed presentation.** The arithmetic in `laurus-color` (primaries,
   derived matrices, transfer functions, tested against published values), the surface's image
   description set through the colour-management protocol, the output's preferred description

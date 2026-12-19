@@ -1,0 +1,9 @@
+mod device;
+
+pub const GPU: &str = "LAURUS_GPU";
+
+const SKIPPED: &str = "skip";
+
+pub fn gpu_is_skipped() -> bool {
+    std::env::var(GPU).as_deref() == Ok(SKIPPED)
+}

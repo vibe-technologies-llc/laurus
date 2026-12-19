@@ -39,6 +39,12 @@ need, and a feature that switches a crate to its C backend stays off. Hans's C++
 stays, and why:
 
 - **The Vulkan loader and driver**, reached through `ash`: there is no other door to the GPU.
+  `ash` is the published 0.38.0, whose headers are Vulkan 1.3.281. Everything laurus requires
+  is in them, and 1.4 is asked for by number. Hans pinned a git revision for 1.4 headers and
+  then had to vendor a patched allocator to match it; a published crate is audited and needs
+  neither. What only newer headers carry (present timing, unified image layouts) is optional,
+  and the first of it that is needed is the evidence to weigh a move on: a pinned revision,
+  or `vulkanalia`, which is published against current headers.
 - **libwayland**, through `wayland-client`'s system backend: the Vulkan surface is made from
   libwayland's own display and surface pointers, so the pure-Rust backend cannot serve while
   presentation goes through Vulkan (`platform.md`).
