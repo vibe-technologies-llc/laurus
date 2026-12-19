@@ -8,6 +8,7 @@ mod scripting;
 mod staging;
 mod strewn;
 mod terrains;
+mod walking;
 mod water;
 
 pub const GPU: &str = "LAURUS_GPU";

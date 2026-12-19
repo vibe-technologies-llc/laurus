@@ -7,7 +7,7 @@ use bevy_ecs::{
 };
 use glam::{DVec3, Mat3, Quat, Vec3};
 use laurus_input::{Context, Controls, Reads, Source};
-use laurus_physics::{Walker, Walking};
+use laurus_physics::{Doing, Walker, Walking};
 use laurus_platform::{Key, PadButton};
 use laurus_render::View;
 use laurus_scene::{self as scene, Clock, Id, Kind, Place, Standing, truly_standing};
@@ -25,16 +25,22 @@ const LOOK: &str = "look";
 const WALK: &str = "walk";
 const HURRY: &str = "hurry";
 const LEAP: &str = "leap";
+const CROUCH: &str = "crouch";
 
 const DEGREES_BY_ONE_UNIT: f32 = 0.17;
 const HIGHEST_LOOK: f32 = 89.0;
 const FALLS_A_SECOND: f32 = 9.81;
+const SECONDS_FOR_EYES_TO_FOLLOW: f32 = 0.08;
+const METRES_NOT_SEEN: f32 = 1e-3;
 
 scene::part! {
     "person" => Person {
         pace: f32 = 1.5, Kind::number(0.0, 100.0, "m/s");
         hurry: f32 = 3.0, Kind::number(1.0, 100.0, "×");
         leap: f32 = 0.45, Kind::number(0.0, 100.0, "m");
+        creep: f32 = 0.5, Kind::number(0.0, 1.0, "×");
+        crouch_stays: bool = false, Kind::Flag;
+        lowered: f32 = 0.0, Kind::number(0.0, 1000.0, "m");
         is_played: bool = false, Kind::Flag;
     }
 }
@@ -64,6 +70,14 @@ pub fn on_foot() -> Context {
         .with(
             LEAP,
             Reads::button([Source::from(Key::Space), PadButton::South.into()]),
+        )
+        .with(
+            CROUCH,
+            Reads::button([
+                Source::from(Key::KeyC),
+                Key::ControlLeft.into(),
+                PadButton::East.into(),
+            ]),
         )
         .with(FLIES_AGAIN, gets_up_or_down())
 }
@@ -122,7 +136,7 @@ pub fn the_seat_is_taken_or_left(
     people: People<'_, '_>,
     mut seat: ResMut<'_, Seat>,
     mut bound: ResMut<'_, Bound>,
-    mut walking: Query<'_, '_, &mut Walking>,
+    mut walking: Query<'_, '_, (&mut Walker, &mut Walking)>,
 ) {
     let sits = seat.watches.and_then(|eyes| people.who_looks_from(eyes));
 
@@ -131,8 +145,12 @@ pub fn the_seat_is_taken_or_left(
     {
         *seat = Seat::default();
 
-        if let Ok(mut walking) = walking.get_mut(person) {
+        if let Ok((mut walker, mut walking)) = walking.get_mut(person) {
             walking.wanted = Vec3::ZERO;
+
+            if walker.crouches {
+                walker.crouches = false;
+            }
         }
     } else if seat.watches.is_none()
         && asked.0.pressed(GOES_ON_FOOT)
@@ -181,17 +199,57 @@ pub fn eyes_look_around(
     }
 }
 
+type Lowered<'a> = (Entity, &'a mut Person, &'a Walker);
+
+pub fn eyes_go_down_and_up(
+    clock: Res<'_, Clock>,
+    mut people: Query<'_, '_, Lowered<'_>>,
+    views: Query<'_, '_, Entity, With<scene::View>>,
+    below: Query<'_, '_, &Children>,
+    mut places: Query<'_, '_, &mut Place>,
+) {
+    let follows = 1.0 - (-clock.seconds() / SECONDS_FOR_EYES_TO_FOLLOW).exp();
+
+    for (entity, mut person, walker) in &mut people {
+        let to = if walker.is_low {
+            (walker.height - walker.crouched).max(0.0)
+        } else {
+            0.0
+        };
+
+        if person.lowered == to || follows <= 0.0 {
+            continue;
+        }
+
+        let eased = person.lowered + (to - person.lowered) * follows;
+        let lowered = if (to - eased).abs() < METRES_NOT_SEEN {
+            to
+        } else {
+            eased
+        };
+        let eyes = below
+            .iter_descendants(entity)
+            .find(|below| views.contains(*below));
+
+        if let Some(mut place) = eyes.and_then(|eyes| places.get_mut(eyes).ok()) {
+            place.at[1] -= f64::from(lowered) - f64::from(person.lowered);
+        }
+
+        person.lowered = lowered;
+    }
+}
+
 pub fn a_person_walks_where_asked(
     asked: Res<'_, Asked>,
     seat: Res<'_, Seat>,
     people: People<'_, '_>,
     places: Query<'_, '_, &Place>,
-    mut walking: Query<'_, '_, (&Person, &mut Walking)>,
+    mut walking: Query<'_, '_, (&Person, &mut Walker, &mut Walking)>,
 ) {
     let Some(eyes) = seat.watches else {
         return;
     };
-    let Some((person, mut walking)) = people
+    let Some((person, mut walker, mut walking)) = people
         .who_looks_from(eyes)
         .and_then(|person| walking.get_mut(person).ok())
     else {
@@ -210,17 +268,39 @@ pub fn a_person_walks_where_asked(
             .normalize_or(Vec3::NEG_Z),
     );
     let [rightward, forward] = asked.0.toward(WALK);
-    let pace = if asked.0.held(HURRY) {
+    let swims = walking.does() == Doing::Swimming;
+    let pace = if walker.is_low {
+        person.pace * person.creep
+    } else if asked.0.held(HURRY) {
         person.pace * person.hurry
     } else {
         person.pace
     };
 
-    walking.wanted =
-        (ahead * forward + ahead.cross(Vec3::Y) * rightward).clamp_length_max(1.0) * pace;
+    let rightward = ahead.cross(Vec3::Y) * rightward;
 
-    if asked.0.pressed(LEAP) {
+    let way = if swims {
+        let [rises, dives] = [LEAP, CROUCH].map(|action| f32::from(asked.0.held(action)));
+
+        faces.toward(Vec3::NEG_Z) * forward + rightward + Vec3::Y * (rises - dives)
+    } else {
+        ahead * forward + rightward
+    };
+
+    walking.wanted = way.clamp_length_max(1.0) * pace;
+
+    if asked.0.pressed(LEAP) && !swims {
         walking.leaps = speed_of_a_leap(person.leap);
+    }
+
+    let crouches = if person.crouch_stays {
+        walker.crouches != (asked.0.pressed(CROUCH) && !swims)
+    } else {
+        asked.0.held(CROUCH)
+    };
+
+    if walker.crouches != crouches {
+        walker.crouches = crouches;
     }
 }
 

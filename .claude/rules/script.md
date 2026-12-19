@@ -99,3 +99,6 @@ the keys and buttons named, to the context
 `scripted`, which `bindings.toml` rebinds like any other though it was read before the script
 ran (`a_key_a_script_asks_for_is_the_one_this_person_bound_it_to`). The walk on foot sits above
 it, so a key the walk uses is not heard by a script meanwhile.
+
+**A walker is led by `walk`, `leap` and its part** (`me.walker.crouches = true`), and `doing` answers `on foot`, `in the air`,
+`climbing` or `swimming` (`physics.md`).

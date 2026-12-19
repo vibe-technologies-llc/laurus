@@ -106,7 +106,9 @@ body = {}
   by how fast it goes through, at eight points of each shape, so it tips and rights itself
   (`what_is_lighter_than_water_floats_as_deep_as_it_is_heavy_and_what_is_heavier_sinks`).
 - **Its surface is the top of its shape**, level whichever way the shape leans. What rests in it sleeps as
-  anything does, until the fluid itself is changed. A `walker` does not feel it.
+  anything does, until the fluid itself is changed.
+- **A `walker` feels it by the same arithmetic** (`Steeped`), of its own `kilograms`, its `density` and the face it
+  turns to the flow: its whole front upright, its width alone swimming. What that does to it is in *Swimming and wind*.
 
 ## Solid models
 
@@ -156,6 +158,52 @@ three halls and a tenth of one as a rule.
   for the steep side of its own corner.
 - **What it stands on carries it**, if that is led.
 - In the air it keeps its way, slides along what it meets and lands on what is not too steep.
+- **What it does is one of four** (`Doing`): on foot, in the air, climbing, swimming. Scripts ask by `doing`. Crouched is
+  said apart, by `is_low`, since one is on foot or in the air the while.
+- **All of it is steered by the one wish** (`Walking::wanted`), whose height counts in water and on a ladder alone, and
+  by `leaps`, so who is led by a script does all a person does. Who leads says how fast; nothing is slowed for them
+  but by water and wind.
+
+### Crouching
+
+- **`crouches` is asked, `is_low` is how it is.** Asked no more, it rises in the first step there is room for its whole
+  `height` (`a_low_passage_is_gone_through_crouched_and_not_stood_up_in`). Both are fields of `walker`, so a
+  scene can begin with someone crouched, a script sets it, and a save made under a table comes back there low
+  (`what_is_written_under_a_low_ceiling_begins_there_low_and_rises_where_there_is_room`).
+- **Feet stay where they are and the collider is the same one, of another shape**, so what it stands in hears nothing.
+- **Low, it goes along an edge and not over it** (`on_foot_and_kept_from_edges`): where a step would end on nothing it
+  tries ever more sideways. A crack narrower than itself and stairs are no edge.
+
+### Ladders
+
+- **A `solid` is climbed if it says `is_climbed`.** It is a thing of the touch, as `friction` is, and so a word on the
+  solid and no part of its own: any shape has it, a prefab or a trunk that is strewn too, and the walk reads it off the
+  collider it met without asking the world. Give a ladder a box, not its rungs; what `lets_through` is not climbed.
+- **It is taken hold of by walking, falling or swimming into it**, and, walking off an edge, where one hangs right
+  under: one turns and is on it. The wish into it or up climbs at `SHARE_OF_A_PACE_CLIMBED`, the wish away goes
+  down, sideways does nothing, no wish hangs there.
+- **It is felt for anew each step with the lower half of the body**, so one that leans is followed, up to a few degrees
+  over the climber, and one ends where legs find no more of it. At the top the round of the feet rolls over the
+  edge until that can be stood on, so nothing jumps (`no_step_of_a_climb_is_a_jump`).
+- **Whatever body it is on takes the climber along**, led or loose, turning too.
+- **A leap lets go**, and it is not taken hold of again before one stands, swims or wishes away from it (`let_go_of`),
+  or the key still held would undo it.
+
+### Swimming and wind
+
+- **It swims once what it pushes aside weighs as much as it does**, until half of that is out of the water or it touches
+  ground that nearly bears it. So `density` against the fluid's says who floats and how deep: 850 in water
+  leaves the eyes above, and what is heavier than the fluid walks on its bottom. In shallower water it walks, slowed.
+- **Swimming, it seeks its wish relative to the water**, up and down too, so a stream takes it along. Under, with a wish, it
+  keeps its depth; with none it is lifted. At the surface a wish up does nothing, which with the effort of holding
+  still is why nothing bobs (`who_rests_in_water_floats_with_the_eyes_above_it_and_keeps_still`).
+- **An edge up to its `step` and `HIGHER_THAN_A_STEP` above the water is climbed out at**, as a ladder is, while the wish
+  goes into it. Nothing loose is.
+- **A wind is the same push.** Soles hold against it up to `HOLD_OF_A_SOLE` of the weight while one stands still; who
+  walks is slowed or hurried, and who is in the air goes with it
+  (`a_wind_moves_who_jumps_further_than_who_stands`).
+- **None of it costs where there is none**: a fluid tells the walkers that are in it, and the rest is found among what
+  the step met anyway.
 
 ## On foot
 
@@ -164,3 +212,8 @@ eyes and the context `on-foot` is entered; `F` goes from flying to the first per
 down where one flew, and back. One that `is_played` is sat in as the scene begins, where the scene
 stands them. Only the eyes turn, at once and not between steps, or looking around
 would lag by one.
+
+- **`C`, `ControlLeft` or the pad's east button crouches** while held, or from one press to the next with `crouch_stays`, at
+  `creep` of the pace. In water the same key dives and the one that leaps rises, and forward goes where one looks.
+- **The eyes go down and up smoothly, by the frame**, in their own place, so what hangs from them comes along. How far down
+  they are is `lowered`, a field of `person`, so a save knows what to give back.

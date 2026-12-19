@@ -37,8 +37,8 @@ use crate::{
         motions_hold_still,
     },
     person::{
-        ON_FOOT, Person, a_person_walks_where_asked, eyes_look_around, on_foot,
-        the_seat_is_taken_or_left, who_is_played_takes_the_seat,
+        ON_FOOT, Person, a_person_walks_where_asked, eyes_go_down_and_up, eyes_look_around,
+        on_foot, the_seat_is_taken_or_left, who_is_played_takes_the_seat,
     },
     preferences::Volumes,
     regions::{Faded, LooksFrom, Regions, far_regions_fade},
@@ -253,6 +253,7 @@ impl Default for Game {
                 the_seat_is_taken_or_left,
                 the_interface_hears,
                 eyes_look_around,
+                eyes_go_down_and_up,
             )
                 .chain()
                 .in_set(Phase::Sense),

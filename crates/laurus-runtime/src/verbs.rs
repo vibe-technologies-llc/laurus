@@ -7,7 +7,9 @@ use bevy_ecs::{
 };
 use glam::{DVec3, Vec3};
 use laurus_input::{Now, Reads, Source, is_a_word};
-use laurus_physics::{Body, Met, Moving, Past, Physics, Touches, Walker, Walking, would_meet};
+use laurus_physics::{
+    Body, Doing, Met, Moving, Past, Physics, Touches, Walker, Walking, would_meet,
+};
 use laurus_scene::{Part, Place, Standing, Value};
 use laurus_script::{
     Allowance, Call, Hook, MOST_MADE, Refusal, Said, Takes, Telling, Told, Verb, scripts_touch,
@@ -204,7 +206,31 @@ pub const VERBS: &[Verb] = &[
             Ok(Said::Flag(walking.is_some_and(|walking| walking.stands)))
         },
     },
+    Verb {
+        name: "doing",
+        takes: &[ENTITY],
+        does: |world, call| {
+            let entity = call.entity(0)?;
+
+            if world.get::<Walker>(entity).is_none() {
+                return Ok(Said::Nothing);
+            }
+
+            let walking = world.get::<Walking>(entity).copied().unwrap_or_default();
+
+            Ok(Said::Text(in_words(walking.does()).to_owned()))
+        },
+    },
 ];
+
+const fn in_words(doing: Doing) -> &'static str {
+    match doing {
+        Doing::OnFoot => "on foot",
+        Doing::InTheAir => "in the air",
+        Doing::Climbing => "climbing",
+        Doing::Swimming => "swimming",
+    }
+}
 
 fn no_such_group(call: &Call<'_>) -> Refusal {
     Refusal::NoSuchGroup {
