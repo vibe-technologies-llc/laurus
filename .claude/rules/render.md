@@ -480,7 +480,9 @@ world it must eventually hold, not for the test scene in front of it.
   left acquired: a graph that is wrong, or draws nothing into the frame
   (`NothingDrawnIntoTheFrame`), presents it cleared before the error is returned. A wait that
   runs out is `NotReady`, not an error, so a hidden window never stalls the loop that also
-  answers the compositor.
+  answers the compositor. The hosted window test
+  `a_refused_graph_presents_its_frame_and_the_window_can_show_the_next` waits for presentation
+  feedback on each failure and on a good frame afterwards, with validation on.
 - **A swapchain that no longer fits says so and is rebuilt before the next frame**
   (`Presented::Stale`, `Acquired::OutOfDate`). Rebuilding waits for nothing: the old one is
   retired past the next submission, since what presents it waits on its semaphores and no

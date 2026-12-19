@@ -174,6 +174,9 @@ fn a_picture_is_said_to_be_seen_with_the_refresh_of_the_display_it_was_on() {
     let mut window =
         Window::open_over(compositor.connection(), &request(640, 480)).expect("a window");
 
+    window.blank().expect("map the window");
+    seen_within(&mut window, |event| *event == Event::Focused(true));
+
     window.ask_when_the_next_picture_is_seen();
     window.blank().expect("a blank window");
 

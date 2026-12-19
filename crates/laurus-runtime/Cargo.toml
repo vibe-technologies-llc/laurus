@@ -33,6 +33,9 @@ laurus-evdev.workspace = true
 laurus-pipewire.workspace = true
 laurus-wayland.workspace = true
 
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+laurus-vk.workspace = true
+
 [[test]]
 name = "suite"
 path = "tests/suite.rs"

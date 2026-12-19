@@ -1472,6 +1472,7 @@ dependencies = [
  "laurus-render",
  "laurus-scene",
  "laurus-script",
+ "laurus-vk",
  "laurus-wayland",
  "png",
  "rayon",

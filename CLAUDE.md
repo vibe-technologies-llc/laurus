@@ -95,6 +95,9 @@ laurus-editor     bin: the editor, egui drawn through the renderer's overlay
 xtask             bin and lib: the checks (`cargo xtask`); reaches no workspace crate
 ```
 
+The Linux integration tests of `laurus-runtime` also reach `laurus-vk` to lend a frame of a hosted
+window to a deliberately invalid graph. The runtime itself reaches Vulkan through the renderer.
+
 The graph is a table, `ALLOWED` in `crates/xtask/tests/layering.rs`, and
 `no_crate_reaches_one_the_graph_keeps_from_it` fails on an edge outside it; a new edge is a
 change to that table and to this section in the same commit (`dependencies.md`).

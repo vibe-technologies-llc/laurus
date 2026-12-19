@@ -36,6 +36,7 @@ const ALLOWED: Allowed<'static> = &[
             "laurus-color",
             "laurus-platform",
             "laurus-wayland",
+            "laurus-vk",
             "laurus-evdev",
             "laurus-input",
             "laurus-interface",

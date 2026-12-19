@@ -6,13 +6,16 @@ use std::{
 };
 
 use laurus_color::ImageDescription;
-use laurus_platform::{Cursor, Event, Size};
+use laurus_platform::{Cursor, Event, Size, Wait, Window as _};
 use laurus_render::{Area, Drawn, Overlay, Sheets, View};
 use laurus_runtime::{
     Around, Error, Extent, Game, Overseer, Oversight, Request, Session, Stage, Step, Validation,
     Window, window_for,
 };
 use laurus_scene::Id;
+use laurus_vk::{
+    Acquired, Device, Error as VulkanError, Graph, Instance, Recorder, Surface, Swapchain,
+};
 
 use crate::{gpu_is_skipped, hosted::Compositor, staging::Scratch};
 
@@ -81,6 +84,88 @@ fn frames_presented_through_vulkan_put_the_window_on_screen() {
         "{:?}",
         session.complaints().kept
     );
+}
+
+#[test]
+fn a_refused_graph_presents_its_frame_and_the_window_can_show_the_next() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let Some(compositor) = Compositor::hosted("1") else {
+        return;
+    };
+    let mut window = Window::open_over(compositor.connection(), &request()).expect("a window");
+    let instance =
+        Instance::new(c"laurus presentation test", Validation::Required).expect("an instance");
+
+    {
+        let surface = Surface::of(window.presented_through(), &instance).expect("a surface");
+        let device = Device::open_to_present(&instance, &surface).expect("a device");
+
+        let mut chain = Swapchain::new(&device, &surface, window.size()).expect("a swapchain");
+        let mut recorder = Recorder::new(&device).expect("a recorder");
+        let mut events = Vec::new();
+
+        for turn in 0..=FRAMES_SHOWN {
+            let Acquired::Frame(frame) = chain.acquire(SETTLES_WITHIN).expect("acquiring") else {
+                panic!("frame {turn} was not available");
+            };
+
+            if turn != 0 {
+                window.ask_when_the_next_picture_is_seen();
+            }
+
+            if turn == 0 || turn == FRAMES_SHOWN {
+                frame.clear([0.0, 0.25, 0.0, 1.0]).expect("a good frame");
+            } else {
+                let (mut graph, _) = Graph::presenting(frame);
+
+                if turn.is_multiple_of(2) {
+                    graph.records(0);
+
+                    assert!(matches!(recorder.run(graph), Err(VulkanError::NoRecords)));
+                } else {
+                    assert!(matches!(
+                        recorder.run(graph),
+                        Err(VulkanError::NothingDrawnIntoTheFrame)
+                    ));
+                }
+            }
+
+            let began = Instant::now();
+
+            loop {
+                assert!(
+                    began.elapsed() < SETTLES_WITHIN,
+                    "frame {turn} was never shown"
+                );
+
+                events.clear();
+                window
+                    .pump(Wait::UpTo(Duration::from_millis(100)), &mut events)
+                    .expect("a live window");
+
+                assert!(!events.contains(&Event::CloseRequested));
+
+                let reached = if turn == 0 {
+                    events.contains(&Event::Focused(true))
+                } else {
+                    events
+                        .iter()
+                        .any(|event| matches!(event, Event::Seen { .. }))
+                };
+
+                if reached {
+                    break;
+                }
+            }
+        }
+    }
+
+    let complaints = instance.complaints();
+
+    assert_eq!(complaints.heard, 0, "{:?}", complaints.kept);
 }
 
 #[test]
