@@ -191,8 +191,8 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [S] **Joints, further** (`physics.md`): a socket that swings only so far, a hinge that closes by itself, and
   joints and the reach of solids drawn in the editor's viewport, which shows only where they stand.
 - [S] **A walk that does more, further** (`physics.md`): a save made on a ladder that comes back holding it; something
-  loose, as a raft, climbed onto out of the water; crouching held or pressed once as a setting of the person's and not
-  of the scene; and a `fluid` in the lake of `valley`, which is walked through on its bed.
+  loose, as a raft, climbed onto out of the water; and a `fluid` in the lake of `valley`, which is walked through on
+  its bed.
 - [L] **Networking**: an authoritative server with replication, encrypted and authenticated
   from the first packet (hans shipped neither).
 
@@ -209,8 +209,9 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 ## Scripting
 
-- [S] **More for a script to ask for**: an axis and the pointer rather than a button alone, gamepad
-  sources once there are any, parts of the scene as a whole by a name of their own.
+- [S] **Parts of the scene as a whole for a script to ask for**, by a name of their own.
+- [S] **The pointer held for a script**: one that asks for `Pointer` hears its push (`script.md`) and cannot keep it
+  in the window while one looks around by it.
 - [S] **What a scene's scripts ask for in `laurus bindings`**, which prints the engine's own and the
   project's: it opens no scene, so it does not know what `asks` adds.
 
@@ -228,11 +229,10 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 ## Input
 
-- [S] **Rebinding from inside a game**: a screen that listens for the next source, says what it was
-  bound to before, and writes `bindings.toml`; a file for each game, since two may ask for one action.
-- [S] **Rumble**, which the kernel's event devices take as effects (`platform.md`).
-- [M] **Pads the kernel has no driver for.** They come as the order their buttons are wired in, so which is
-  which has to be said by the person, in a file beside the bindings, from the screen that rebinds.
+- [S] **Rumble felt on real pads** (`platform.md`): an Xbox, a PlayStation and a Steam pad, for how strong each motor is.
+  Only the kernel's virtual pads have been shaken.
+- [S] **Pads that claim a gamepad's buttons in the wrong order.** The kernel takes them for known, so they are
+  not offered for naming and `pads.toml` does not reach them.
 - [M] **A pad each** for several people at one screen: all the pads there are make one person's today.
 - [S] **Files dropped on the window** from a file manager, as a model brought into the scene; the
   data device that carries text already is the protocol for it.
