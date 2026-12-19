@@ -40,7 +40,7 @@ const WIDE: ImageDescription = ImageDescription {
     target: None,
 };
 
-fn square(from: [f32; 2], to: [f32; 2], colour: [u8; 4]) -> [Corner; 4] {
+fn square(from: [f32; 2], to: [f32; 2], colour: [f32; 4]) -> [Corner; 4] {
     [from, [to[0], from[1]], to, [from[0], to[1]]].map(|at| Corner {
         at,
         within: [0.5, 0.5],
@@ -80,9 +80,13 @@ fn what_is_laid_over_the_world_covers_it_and_the_world_keeps_to_its_place() {
     sheets.put(PLAIN, one, &[[255; 4]]).expect("a sheet");
 
     let corners = [
-        square([0.0, 0.0], [16.0, 32.0], [255, 0, 0, 255]),
-        square([32.0, 0.0], [40.0, 32.0], [64, 64, 64, 128]),
-        square([48.0, 0.0], [64.0, 32.0], [0, 0, 255, 255]),
+        square([0.0, 0.0], [16.0, 32.0], [1.0, 0.0, 0.0, 1.0]),
+        square(
+            [32.0, 0.0],
+            [40.0, 32.0],
+            [64.0, 64.0, 64.0, 128.0].map(|part| part / 255.0),
+        ),
+        square([48.0, 0.0], [64.0, 32.0], [0.0, 0.0, 1.0, 1.0]),
     ];
     let indices: Vec<u32> = (0..3)
         .flat_map(|of| [0, 1, 2, 0, 2, 3].map(|corner| of * 4 + corner))
@@ -236,6 +240,108 @@ fn what_is_laid_over_the_world_covers_it_and_the_world_keeps_to_its_place() {
 }
 
 #[test]
+fn a_colour_brighter_than_white_or_wider_than_bt709_is_shown_as_far_as_the_display_goes() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let lit = Lit::of(&[]);
+
+    let mut sheets = Sheets::new(&lit.gpu);
+    let mut studio = Studio::new(&lit.gpu).expect("a studio");
+    let one = Size {
+        width: 1,
+        height: 1,
+    };
+
+    sheets.put(PLAIN, one, &[[255; 4]]).expect("a sheet");
+
+    let shot = Shot {
+        scene: Scene {
+            placings: &[],
+            lamps: &[],
+            sky: NIGHT,
+            fog: None,
+            ..Scene::default()
+        },
+        view: held(DVec3::ZERO, Vec3::NEG_Z, Vec3::Y, NO_STOPS),
+        effort: Effort::REFERENCE,
+        size: WORLD_IN.size,
+        since_the_last: Duration::MAX,
+        reveals: None,
+    };
+
+    let mut shown = |light: [f64; 3], pixels: &ImageDescription| {
+        let [red, green, blue] = light.map(|part| Transfer::Srgb.encoded(part) as f32);
+
+        let overlay = Overlay {
+            corners: &square([0.0, 0.0], [64.0, 32.0], [red, green, blue, 1.0]),
+            indices: &[0, 1, 2, 0, 2, 3],
+            pieces: &[Piece {
+                first_index: 0,
+                indices: 6,
+                sheet: PLAIN,
+                within: Area::whole(WHOLE),
+                stands: None,
+            }],
+            sheets: &sheets,
+        };
+        let cover = Cover {
+            world_in: WORLD_IN,
+            overlays: &[overlay],
+            outlines: Outlines::default(),
+        };
+        let filmed = studio
+            .filmed_under(&lit.world, [shot], pixels, Some((&cover, WHOLE)))
+            .expect("a picture");
+
+        pixel(&filmed.developed, 8, 16)
+    };
+    let signalled = |light: [f64; 3], pixels: &ImageDescription| {
+        light.map(|part| {
+            let nits = part * pixels.luminances.reference / 10_000.0;
+
+            pixels.transfer.encoded(match pixels.transfer {
+                Transfer::Pq => nits,
+                _ => part,
+            }) as f32
+        })
+    };
+
+    let orange = [3.0, 1.5, 0.75];
+    let in_bt2020 = Primaries::BT709
+        .to(Primaries::BT2020)
+        .expect("primaries that can be told apart");
+    let green_of_bt2020 = Primaries::BT2020
+        .to(Primaries::BT709)
+        .expect("primaries that can be told apart")
+        * [0.0, 1.0, 0.0];
+
+    assert!(green_of_bt2020[0] < -0.1);
+    assert!(near(
+        shown(orange, &SRGB),
+        signalled([1.0, 0.5, 0.25], &SRGB)
+    ));
+    assert!(near(
+        shown(orange, &WIDE),
+        signalled(in_bt2020 * orange, &WIDE)
+    ));
+
+    let [red, green, blue] = shown(green_of_bt2020, &WIDE);
+    let [black, full, _] = signalled([0.001, 1.0, 0.0], &WIDE);
+
+    assert!((green - full).abs() < 0.004, "{green} {full}");
+    assert!(red.max(blue) < black, "{red} {blue}");
+
+    let [red, green, blue] = shown(green_of_bt2020, &SRGB);
+
+    assert!(near([red, green, blue], [0.0, 1.0, blue]), "{red} {green}");
+    assert!((0.2..0.7).contains(&blue), "{blue}");
+
+    lit.heard_nothing();
+}
+
+#[test]
 fn what_stands_in_the_world_hides_behind_what_is_nearer() {
     if gpu_is_skipped() {
         return;
@@ -281,7 +387,7 @@ fn what_stands_in_the_world_hides_behind_what_is_nearer() {
         (stands(4.0, 1.0), 1.0, 1.0),
     ] {
         let overlay = Overlay {
-            corners: &square([0.0, 0.0], [64.0, 32.0], [255; 4]),
+            corners: &square([0.0, 0.0], [64.0, 32.0], [1.0; 4]),
             indices: &[0, 1, 2, 0, 2, 3],
             pieces: &[Piece {
                 first_index: 0,

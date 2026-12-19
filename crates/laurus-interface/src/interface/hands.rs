@@ -1,22 +1,67 @@
+use std::{sync::Arc, time::Duration};
+
 use bevy_ecs::{entity::Entity, world::World};
 
-use super::{Does, Interface, Reachable, Scrolled, Typing, Way};
-use crate::parts::{Field, Scrolls, Slider, Tick, Words};
+use super::{Does, Interface, LineOfAField, Pressed, Reachable, Scrolled, Typing, Way};
+use crate::{
+    faces::Shaped,
+    parts::{Field, Scrolls, Slider, Tick, Words},
+    typed::{
+        Caret, Composed, Written, after, before, on_one_line, put_in, word_after, word_at,
+        word_before,
+    },
+};
 
 const ASIDE_COUNTS: f32 = 3.0;
 const OFF_THE_MIDDLE_COUNTS: f32 = 0.1;
+const SCROLLED_BY_A_STEP: f32 = 90.0;
+const PRESSED_AGAIN_WITHIN: Duration = Duration::from_millis(400);
+const PRESSED_AGAIN_AS_NEAR_AS: f32 = 6.0;
+const MOVED_FARTHER_THAN: f32 = 3.0;
+const PRESSES_THAT_DIFFER: u32 = 3;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Stroke {
-    Letter(char),
-    TakesBack,
-    TakesAhead,
+pub enum Toward {
     Left,
     Right,
+    WordLeft,
+    WordRight,
     Start,
     End,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Taken {
+    Back,
+    Ahead,
+    WordBack,
+    WordAhead,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Stroke {
+    Letter(char),
+    Writes(String),
+    Composes {
+        says: String,
+        caret: Option<[usize; 2]>,
+    },
+    Goes {
+        toward: Toward,
+        chooses: bool,
+    },
+    Takes(Taken),
+    ChoosesAll,
+    Copies,
+    Cuts,
     Done,
     GivesUp,
+}
+
+pub(super) struct Line {
+    written: Written,
+    shaped: Arc<Shaped>,
+    pub(super) places: LineOfAField,
 }
 
 impl Reachable {
@@ -29,15 +74,23 @@ impl Reachable {
     }
 }
 
-fn byte_of(text: &str, letter: usize) -> usize {
-    text.char_indices()
-        .nth(letter)
-        .map_or(text.len(), |(byte, _)| byte)
+fn apart(one: [f32; 2], other: [f32; 2]) -> f32 {
+    (one[0] - other[0]).hypot(one[1] - other[1])
 }
 
 impl Interface {
-    fn button(&self, of: Entity) -> Option<&Reachable> {
-        self.buttons.iter().find(|button| button.of == of)
+    pub(super) fn reachable(&self, of: Entity) -> Option<&Reachable> {
+        self.all_reachable().find(|reachable| reachable.of == of)
+    }
+
+    fn all_reachable(&self) -> impl Iterator<Item = &Reachable> {
+        self.buttons.iter().chain(&self.lists)
+    }
+
+    pub fn time_passes(&mut self, passed: Duration) {
+        if let Some(pressed) = &mut self.pressed {
+            pressed.since += passed;
+        }
     }
 
     pub fn points_at(&mut self, at: Option<[f32; 2]>) -> Option<Entity> {
@@ -53,14 +106,21 @@ impl Interface {
     }
 
     pub fn moves(&mut self, world: &mut World, way: Way) -> Option<Entity> {
-        let Some(from) = self.over.and_then(|over| self.button(over)).copied() else {
-            self.over = self
-                .buttons
-                .iter()
-                .find(|button| button.is_seen())
-                .map(|button| button.of);
+        let over = self.over.and_then(|over| self.reachable(over)).copied();
+        let from = match over {
+            Some(over) => over,
 
-            return None;
+            None => {
+                let first = self.all_reachable().find(|one| one.is_seen()).copied()?;
+
+                self.over = Some(first.of);
+
+                if self.is_a_button(&first) {
+                    return None;
+                }
+
+                first
+            }
         };
 
         let (along, sign) = match way {
@@ -84,6 +144,10 @@ impl Interface {
             return Some(from.of);
         }
 
+        if self.goes_on_through_the_list(world, &from, along, sign) {
+            return None;
+        }
+
         let middle = from.rect.middle();
         let how_far = |button: &Reachable| {
             let to = button.rect.middle();
@@ -99,8 +163,7 @@ impl Interface {
                 .then_some(ahead + ASIDE_COUNTS * aside + OFF_THE_MIDDLE_COUNTS * off_the_middle)
         };
         let nearest = |is_one: &dyn Fn(&Reachable) -> bool| {
-            self.buttons
-                .iter()
+            self.all_reachable()
                 .filter(|button| button.of != from.of && is_one(button))
                 .filter_map(|button| Some((*button, how_far(button)?)))
                 .min_by(|(_, one), (_, other)| one.total_cmp(other))
@@ -118,6 +181,42 @@ impl Interface {
         }
 
         None
+    }
+
+    fn is_a_button(&self, one: &Reachable) -> bool {
+        self.buttons.iter().any(|button| button.of == one.of)
+    }
+
+    fn goes_on_through_the_list(
+        &self,
+        world: &mut World,
+        list: &Reachable,
+        along: usize,
+        sign: f32,
+    ) -> bool {
+        let Some(scrolled) = self.laid.scrolled.get(&list.block) else {
+            return false;
+        };
+
+        if scrolled.along != along || self.is_a_button(list) {
+            return false;
+        }
+
+        let scale = self.laid.scales[list.block];
+        let Some(mut scrolls) = world.get_mut::<Scrolls>(list.of) else {
+            return false;
+        };
+
+        let at = scale.pixels(scrolls.at).clamp(0.0, scrolled.most);
+        let to = (at + sign * scale.pixels(SCROLLED_BY_A_STEP)).clamp(0.0, scrolled.most);
+
+        if to == at {
+            return false;
+        }
+
+        scrolls.at = to / scale.0;
+
+        true
     }
 
     fn brings_into_sight(&self, world: &mut World, button: &Reachable) {
@@ -149,7 +248,7 @@ impl Interface {
         if let Some(mut scrolls) = world.get_mut::<Scrolls>(self.laid.shown[list].of)
             && to != scrolled.at
         {
-            scrolls.at = to / self.laid.scale.0;
+            scrolls.at = to / self.laid.scales[list].0;
         }
     }
 
@@ -165,14 +264,22 @@ impl Interface {
         });
 
         if let Some(list) = list {
-            self.scrolls_by(world, list.block, self.laid.scale.pixels(units));
+            self.scrolls_by(
+                world,
+                list.block,
+                self.laid.scales[list.block].pixels(units),
+            );
         }
 
         list.is_some()
     }
 
     pub fn chooses(&mut self, world: &mut World) -> Option<Entity> {
-        let over = self.over?;
+        let over = self
+            .over
+            .and_then(|over| self.reachable(over))
+            .filter(|over| self.is_a_button(over))?
+            .of;
 
         if self.typing.as_ref().is_some_and(|typing| typing.of == over) {
             return self.is_done_typing();
@@ -188,11 +295,7 @@ impl Interface {
                 .map(|words| words.says.clone())
                 .unwrap_or_default();
 
-            self.typing = Some(Typing {
-                of: over,
-                caret: before.chars().count(),
-                before,
-            });
+            self.typing = Some(Typing::begun(over, before));
 
             return None;
         }
@@ -200,8 +303,28 @@ impl Interface {
         Some(over)
     }
 
-    pub fn presses(&mut self, world: &mut World, at: [f32; 2]) -> Option<Entity> {
+    pub fn presses(&mut self, world: &mut World, at: [f32; 2], chooses: bool) -> Option<Entity> {
         let over = self.points_at(Some(at))?;
+        let times = self.pressed.map_or(1, |before| {
+            let is_again = before.of == over
+                && before.since <= PRESSED_AGAIN_WITHIN
+                && apart(before.at, at) <= PRESSED_AGAIN_AS_NEAR_AS;
+
+            if is_again {
+                before.times % PRESSES_THAT_DIFFER + 1
+            } else {
+                1
+            }
+        });
+
+        self.pressed = Some(Pressed {
+            of: over,
+            at,
+            since: Duration::ZERO,
+            times,
+            has_moved: false,
+            grips: [0; 2],
+        });
 
         if world.get::<Slider>(over).is_some() {
             self.dragging = Some(over);
@@ -209,48 +332,143 @@ impl Interface {
             return self.drags(world, at);
         }
 
-        let is_typed_in = |typing: &Typing| typing.of == over;
-
-        let chosen = if self.typing.as_ref().is_some_and(is_typed_in) {
-            None
+        if self.typed_in() == Some(over) {
+            self.breaks_off_what_is_composed();
         } else {
-            self.chooses(world)
-        };
+            let chosen = self.chooses(world);
 
-        self.puts_the_caret_at(at);
+            if self.typed_in() != Some(over) {
+                return chosen;
+            }
+        }
 
-        chosen
+        self.dragging = Some(over);
+        self.presses_into_the_text(world, at, chooses);
+
+        None
     }
 
-    fn puts_the_caret_at(&mut self, at: [f32; 2]) {
-        let Some(block) = self
-            .typing
-            .as_ref()
-            .and_then(|typing| self.button(typing.of))
-            .map(|button| button.block)
+    pub(super) fn line(&mut self, world: &World, of: Entity) -> Option<Line> {
+        let block = self.reachable(of)?.block;
+        let scale = self.laid.scales[block];
+        let field = world.get::<Field>(of)?;
+
+        let written = Written::of(field, world.get::<Words>(of), None);
+        let shaped = scale.shaped(&mut self.pen.as_mut()?.faces, &written.words, 0.0);
+        let slid = self.typing.as_ref().map_or(0.0, |typing| typing.slid);
+
+        let places = written.line(&shaped, self.laid.inside(block).at[0] - scale.pixels(slid));
+
+        Some(Line {
+            written,
+            shaped,
+            places,
+        })
+    }
+
+    fn word_under(world: &World, of: Entity, at: usize) -> [usize; 2] {
+        let says = world.get::<Words>(of).map_or("", |words| &words.says);
+        let is_secret = world.get::<Field>(of).is_some_and(|field| field.is_secret);
+
+        if is_secret {
+            return [0, says.len()];
+        }
+
+        let word = word_at(says, at);
+
+        [word.start, word.end]
+    }
+
+    fn presses_into_the_text(&mut self, world: &World, at: [f32; 2], chooses: bool) {
+        let Some(of) = self.typed_in() else {
+            return;
+        };
+        let Some(Line {
+            places, written, ..
+        }) = self.line(world, of)
         else {
             return;
         };
+        let (Some(typing), Some(pressed)) = (&mut self.typing, &mut self.pressed) else {
+            return;
+        };
 
-        if let Some(pen) = &mut self.pen
-            && let Some(typing) = &mut self.typing
-        {
-            typing.caret = self
-                .laid
-                .line(&mut pen.faces, block, Some(typing))
-                .nearest_to(at[0]);
+        let nearest = places.nearest_to(at[0]);
+
+        pressed.grips = match pressed.times {
+            1 => [nearest; 2],
+            2 => Self::word_under(world, of, places.letter_under(at[0])),
+            _ => [0, written.letters_end()],
+        };
+
+        let [from, to] = pressed.grips;
+
+        typing.caret = if pressed.times == 1 {
+            typing.caret.goes(nearest, chooses)
+        } else {
+            Caret { at: to, from }
+        };
+
+        if chooses && pressed.times == 1 {
+            pressed.grips = [typing.caret.from; 2];
+        }
+    }
+
+    fn drags_through_the_text(&mut self, world: &World, at: [f32; 2]) {
+        let Some(mut pressed) = self.pressed else {
+            return;
+        };
+
+        pressed.has_moved |= apart(pressed.at, at) > MOVED_FARTHER_THAN;
+        self.pressed = Some(pressed);
+
+        if !pressed.has_moved {
+            return;
+        }
+
+        let Some(Line { places, .. }) = self.line(world, pressed.of) else {
+            return;
+        };
+        let nearest = places.nearest_to(at[0]);
+
+        let [starts, ends] = if pressed.times == 1 {
+            [nearest; 2]
+        } else {
+            Self::word_under(world, pressed.of, places.letter_under(at[0]))
+        };
+        let [from, to] = pressed.grips;
+
+        if let Some(typing) = &mut self.typing {
+            typing.caret = if starts < from {
+                Caret {
+                    at: starts,
+                    from: to,
+                }
+            } else {
+                Caret {
+                    at: ends.max(to),
+                    from,
+                }
+            };
         }
     }
 
     pub fn drags(&mut self, world: &mut World, at: [f32; 2]) -> Option<Entity> {
         let of = self.dragging?;
-        let block = self.button(of)?.block;
+
+        if self.typed_in() == Some(of) {
+            self.drags_through_the_text(world, at);
+
+            return None;
+        }
+
+        let block = self.reachable(of)?.block;
         let Does::Slide(shown) = &self.laid.shown[block].does else {
             return None;
         };
 
         let inside = self.laid.inside(block);
-        let knob = self.laid.scale.track(shown, &inside).knob.size[0];
+        let knob = self.laid.scales[block].track(shown, &inside).knob.size[0];
 
         let share = (at[0] - inside.at[0] - knob / 2.0) / (inside.size[0] - knob).max(1.0);
 
@@ -271,51 +489,154 @@ impl Interface {
         self.dragging = None;
     }
 
+    fn breaks_off_what_is_composed(&mut self) {
+        if let Some(typing) = &mut self.typing
+            && typing.composed.take().is_some()
+        {
+            self.breaks_off = true;
+        }
+    }
+
     pub fn is_done_typing(&mut self) -> Option<Entity> {
+        self.breaks_off_what_is_composed();
+
         self.typing.take().map(|typing| typing.of)
     }
 
-    pub fn types(&mut self, world: &mut World, stroke: Stroke) -> Option<Entity> {
-        let typing = self.typing.as_mut()?;
-        let most = world.get::<Field>(typing.of).map_or(0, Field::holds);
+    fn goes(
+        &mut self,
+        world: &World,
+        caret: Caret,
+        toward: Toward,
+        chooses: bool,
+    ) -> Option<Caret> {
+        let Line {
+            written,
+            shaped,
+            places,
+        } = self.line(world, self.typed_in()?)?;
+        let says = world
+            .get::<Words>(self.typed_in()?)
+            .map_or("", |words| &words.says);
 
-        if world.get::<Words>(typing.of).is_none() {
-            world.entity_mut(typing.of).insert(Words::default());
+        let chosen = caret.chosen();
+        let ends_across = |leftmost: bool| {
+            let [start, end] = [chosen.start, chosen.end];
+
+            if (places.x_of(start) <= places.x_of(end)) == leftmost {
+                start
+            } else {
+                end
+            }
+        };
+        let only_lets_go = !chooses && !chosen.is_empty();
+
+        let to = match toward {
+            Toward::Left if only_lets_go => ends_across(true),
+            Toward::Right if only_lets_go => ends_across(false),
+            Toward::Left => places.left_of(caret.at),
+            Toward::Right => places.right_of(caret.at),
+            Toward::Start => 0,
+            Toward::End => says.len(),
+            Toward::WordLeft if written.is_secret => 0,
+            Toward::WordRight if written.is_secret => says.len(),
+
+            Toward::WordLeft | Toward::WordRight => {
+                if (toward == Toward::WordLeft) == shaped.runs_left {
+                    word_after(says, caret.at)
+                } else {
+                    word_before(says, caret.at)
+                }
+            }
+        };
+
+        Some(caret.goes(to, chooses))
+    }
+
+    pub fn types(&mut self, world: &mut World, stroke: Stroke) -> Option<Entity> {
+        let of = self.typed_in()?;
+        let Some(field) = world.get::<Field>(of).cloned() else {
+            return self.is_done_typing();
+        };
+
+        if world.get::<Words>(of).is_none() {
+            world.entity_mut(of).insert(Words::default());
         }
 
-        let mut words = world.get_mut::<Words>(typing.of)?;
+        let is_of_the_input_method = matches!(stroke, Stroke::Composes { .. } | Stroke::Writes(_));
 
-        let letters = words.says.chars().count();
-        let caret = typing.caret.min(letters);
+        if !is_of_the_input_method {
+            self.breaks_off_what_is_composed();
+        }
+
+        let mut words = world.get_mut::<Words>(of)?;
+        let typing = self.typing.as_mut()?;
+
+        typing.caret = typing.caret.held_in(&words.says);
+
+        let caret = typing.caret;
+        let chosen = caret.chosen();
+        let all = words.says.len();
+        let most = field.holds();
 
         match stroke {
-            Stroke::Letter(letter) if letters < most && !letter.is_control() => {
-                let at = byte_of(&words.says, caret);
+            Stroke::Letter(letter) => {
+                let letter = on_one_line(letter.encode_utf8(&mut [0; 4]));
 
-                words.says.insert(at, letter);
-                typing.caret = caret + 1;
+                if !letter.is_empty() {
+                    typing.caret = put_in(&mut words.says, caret, &letter, most);
+                }
             }
 
-            Stroke::Letter(_) => {}
-
-            Stroke::TakesBack if caret > 0 => {
-                let at = byte_of(&words.says, caret - 1);
-
-                words.says.remove(at);
-                typing.caret = caret - 1;
+            Stroke::Writes(says) => {
+                typing.composed = None;
+                typing.caret = put_in(&mut words.says, caret, &on_one_line(&says), most);
             }
 
-            Stroke::TakesAhead if caret < letters => {
-                let at = byte_of(&words.says, caret);
+            Stroke::Composes {
+                says,
+                caret: within,
+            } => {
+                typing.composed = Composed::of(&says, within);
 
-                words.says.remove(at);
+                if typing.composed.is_some() {
+                    typing.caret = put_in(&mut words.says, caret, "", most);
+                }
             }
 
-            Stroke::TakesBack | Stroke::TakesAhead => {}
-            Stroke::Left => typing.caret = caret.saturating_sub(1),
-            Stroke::Right => typing.caret = (caret + 1).min(letters),
-            Stroke::Start => typing.caret = 0,
-            Stroke::End => typing.caret = letters,
+            Stroke::Takes(taken) => {
+                let says = &words.says;
+                let from = match taken {
+                    _ if !chosen.is_empty() => caret.from,
+                    Taken::WordBack if field.is_secret => 0,
+                    Taken::WordAhead if field.is_secret => all,
+                    Taken::Back => before(says, caret.at),
+                    Taken::Ahead => after(says, caret.at),
+                    Taken::WordBack => word_before(says, caret.at),
+                    Taken::WordAhead => word_after(says, caret.at),
+                };
+                let taken = Caret { at: caret.at, from };
+
+                typing.caret = put_in(&mut words.says, taken, "", most);
+            }
+
+            Stroke::ChoosesAll => typing.caret = Caret { at: all, from: 0 },
+
+            Stroke::Copies | Stroke::Cuts if field.is_secret || chosen.is_empty() => {}
+
+            Stroke::Copies => self.copied = Some(words.says[chosen].to_owned()),
+
+            Stroke::Cuts => {
+                self.copied = Some(words.says[chosen].to_owned());
+                typing.caret = put_in(&mut words.says, caret, "", most);
+            }
+
+            Stroke::Goes { toward, chooses } => {
+                let to = self.goes(world, caret, toward, chooses)?;
+
+                self.typing.as_mut()?.caret = to;
+            }
+
             Stroke::Done => return self.is_done_typing(),
 
             Stroke::GivesUp => {

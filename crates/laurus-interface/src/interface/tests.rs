@@ -1,15 +1,17 @@
-use bevy_ecs::{entity::Entity, hierarchy::ChildOf, world::World};
-use laurus_scene::Standing;
+use std::{collections::BTreeSet, time::Duration};
 
-use super::{Interface, Seen, Stroke, Way};
+use bevy_ecs::{entity::Entity, hierarchy::ChildOf, world::World};
+use laurus_scene::{Id, Standing};
+
+use super::{Interface, Seen, Stroke, Taken, Toward, Way};
 use crate::parts::{Button, Field, Label, Panel, Scrolls, Slider, Tick, Words};
 
 const SIZE: [u32; 2] = [1920, 1080];
 
-fn ink(colour: [f32; 3], opacity: f32) -> [u8; 4] {
-    let [red, green, blue] = colour.map(|part| (part * opacity * 255.0) as u8);
+fn ink(colour: [f32; 3], opacity: f32) -> [f32; 4] {
+    let [red, green, blue] = colour.map(|part| part * opacity);
 
-    [red, green, blue, (opacity * 255.0) as u8]
+    [red, green, blue, opacity]
 }
 
 fn button(world: &mut World, above: Entity, rank: i32) -> Entity {
@@ -73,6 +75,25 @@ fn buttons_are_gone_through_in_the_order_they_stand_in() {
 }
 
 #[test]
+fn what_shines_is_drawn_brighter_than_white_and_covers_no_more() {
+    let mut world = World::new();
+    let mut interface = Interface::default();
+
+    world.spawn(Panel {
+        wide: Some(10.0),
+        high: Some(10.0),
+        colour: [1.0, 0.5, 0.0],
+        opacity: 0.5,
+        shines: 4.0,
+        ..Panel::default()
+    });
+    interface.lays_out(&mut world, SIZE, &|_| None);
+    interface.draws(&ink);
+
+    assert_eq!(interface.drawn().corners[0].colour, [2.0, 1.0, 0.0, 0.5]);
+}
+
+#[test]
 fn the_pointer_finds_the_button_it_is_over_and_no_hidden_one() {
     let (mut world, menu, [first, ..]) = with_a_menu();
     let mut interface = Interface::default();
@@ -88,7 +109,7 @@ fn the_pointer_finds_the_button_it_is_over_and_no_hidden_one() {
 
     interface.draws(&ink);
 
-    assert!(!interface.has_buttons());
+    assert!(!interface.takes_the_keys());
     assert!(interface.drawn().indices.is_empty());
     assert_eq!(interface.points_at(Some([960.0, 480.0])), None);
 }
@@ -113,6 +134,16 @@ fn an_interface_is_as_large_a_share_of_every_screen() {
 
     assert!((right([1920, 1080]) - right([3840, 2160])).abs() < 1e-3);
 }
+
+fn seen(at: Option<[f32; 2]>, metres: f32) -> Seen {
+    Seen {
+        at,
+        toward: [1.0, 0.0],
+        metres_ahead: metres,
+        metres_away: metres.abs(),
+    }
+}
+
 #[test]
 fn a_label_stands_by_its_foot_where_its_entity_is_seen_and_the_nearest_is_drawn_last() {
     let mut world = World::new();
@@ -143,10 +174,10 @@ fn a_label_stands_by_its_foot_where_its_entity_is_seen_and_the_nearest_is_drawn_
     tagged(-1.0, None);
 
     interface.lays_out(&mut world, SIZE, &|[x, ..]| {
-        (x > 0.0).then_some(Seen {
-            at: [x as f32 * 100.0, 500.0],
-            metres_ahead: x as f32,
-        })
+        Some(seen(
+            (x > 0.0).then_some([x as f32 * 100.0, 500.0]),
+            x as f32,
+        ))
     });
     interface.draws(&ink);
 
@@ -156,8 +187,8 @@ fn a_label_stands_by_its_foot_where_its_entity_is_seen_and_the_nearest_is_drawn_
     assert_eq!(ahead, [Some(9.0), Some(2.0)]);
     assert_eq!(drawn.corners[0].at, [850.0, 460.0]);
     assert_eq!(drawn.corners[3].at, [950.0, 500.0]);
-    assert_eq!(drawn.corners[0].colour[3], 127);
-    assert_eq!(drawn.corners[4].colour[3], 255);
+    assert_eq!(drawn.corners[0].colour[3], 0.5);
+    assert_eq!(drawn.corners[4].colour[3], 1.0);
 }
 
 #[test]
@@ -226,7 +257,10 @@ fn a_slider_is_dragged_past_its_end_and_moved_by_its_steps() {
 
     let at = |world: &World| world.get::<Slider>(first).expect("a slider").at;
 
-    assert_eq!(interface.presses(&mut world, [960.0, 480.0]), Some(first));
+    assert_eq!(
+        interface.presses(&mut world, [960.0, 480.0], false),
+        Some(first)
+    );
     assert_eq!(at(&world), 0.5);
     assert_eq!(interface.drags(&mut world, [5000.0, 0.0]), Some(first));
     assert_eq!(interface.drags(&mut world, [6000.0, 0.0]), None);
@@ -258,6 +292,321 @@ fn a_tick_is_turned_over_each_time_it_is_chosen() {
     }
 }
 
+const fn goes(toward: Toward) -> Stroke {
+    Stroke::Goes {
+        toward,
+        chooses: false,
+    }
+}
+
+const fn chooses(toward: Toward) -> Stroke {
+    Stroke::Goes {
+        toward,
+        chooses: true,
+    }
+}
+
+fn typing_in(says: &str, field: Field) -> (World, Interface, Entity) {
+    let (mut world, _, [first, ..]) = with_a_menu();
+    let mut interface = Interface::default();
+
+    world.entity_mut(first).insert((
+        field,
+        Words {
+            says: says.to_owned(),
+            ..Words::default()
+        },
+    ));
+    interface.lays_out(&mut world, SIZE, &|_| None);
+    interface.moves(&mut world, Way::Down);
+    interface.chooses(&mut world);
+
+    (world, interface, first)
+}
+
+fn said(world: &World, of: Entity) -> &str {
+    &world.get::<Words>(of).expect("words").says
+}
+
+#[test]
+fn a_part_of_the_text_is_chosen_taken_away_and_put_in_again() {
+    let (mut world, mut interface, of) = typing_in("one two three", Field::default());
+
+    let mut types = |strokes: Vec<Stroke>| {
+        for stroke in strokes {
+            interface.types(&mut world, stroke);
+        }
+
+        (said(&world, of).to_owned(), interface.take_what_is_copied())
+    };
+
+    assert_eq!(
+        types(vec![
+            goes(Toward::WordLeft),
+            chooses(Toward::WordLeft),
+            Stroke::Copies,
+        ]),
+        ("one two three".to_owned(), Some("two ".to_owned()))
+    );
+    assert_eq!(
+        types(vec![Stroke::Cuts]),
+        ("one three".to_owned(), Some("two ".to_owned()))
+    );
+    assert_eq!(
+        types(vec![Stroke::Cuts, Stroke::Copies]),
+        ("one three".to_owned(), None),
+        "nothing is chosen"
+    );
+    assert_eq!(
+        types(vec![
+            goes(Toward::End),
+            chooses(Toward::Left),
+            chooses(Toward::Left),
+            goes(Toward::Left),
+            Stroke::Letter('!'),
+        ])
+        .0,
+        "one thr!ee"
+    );
+    assert_eq!(
+        types(vec![
+            goes(Toward::Start),
+            chooses(Toward::Right),
+            goes(Toward::Right),
+            Stroke::Takes(Taken::WordAhead),
+        ])
+        .0,
+        "o thr!ee"
+    );
+    assert_eq!(
+        types(vec![Stroke::ChoosesAll, Stroke::Writes("a\nb".to_owned())]).0,
+        "a b"
+    );
+}
+
+#[test]
+fn a_secret_is_never_copied_and_its_words_are_not_given_away() {
+    let (mut world, mut interface, of) = typing_in(
+        "one two",
+        Field {
+            is_secret: true,
+            ..Field::default()
+        },
+    );
+
+    for stroke in [Stroke::ChoosesAll, Stroke::Copies, Stroke::Cuts] {
+        interface.types(&mut world, stroke);
+    }
+
+    assert_eq!(interface.take_what_is_copied(), None);
+    assert_eq!(said(&world, of), "one two");
+
+    interface.types(&mut world, goes(Toward::End));
+    interface.types(&mut world, goes(Toward::WordLeft));
+    interface.types(&mut world, Stroke::Letter('a'));
+
+    assert_eq!(said(&world, of), "aone two");
+
+    interface.lays_out(&mut world, SIZE, &|_| None);
+
+    assert!(interface.writes_at().is_some_and(|at| at.is_secret));
+}
+
+#[test]
+fn what_is_composed_is_shown_and_not_said_until_it_is_written() {
+    let (mut world, mut interface, of) = typing_in("ab", Field::default());
+    let composes = |says: &str| Stroke::Composes {
+        says: says.to_owned(),
+        caret: Some([says.len(); 2]),
+    };
+
+    let before = {
+        interface.lays_out(&mut world, SIZE, &|_| None);
+        interface.writes_at().expect("a caret").caret
+    };
+
+    interface.types(&mut world, chooses(Toward::Left));
+    interface.types(&mut world, composes("ni"));
+    interface.types(&mut world, composes("nihon"));
+    interface.lays_out(&mut world, SIZE, &|_| None);
+    interface.draws(&ink);
+
+    let at = interface.writes_at().expect("a caret").caret;
+
+    assert_eq!(said(&world, of), "a");
+    assert!(at.at[0] > before.at[0]);
+    assert_eq!(at.size, before.size);
+
+    let is_thin =
+        |corners: &[crate::Corner]| (1.0..=2.0).contains(&(corners[2].at[1] - corners[0].at[1]));
+    let lines = interface.drawn().corners.as_chunks::<4>().0.iter();
+
+    assert_eq!(lines.filter(|four| is_thin(&four[..])).count(), 1);
+
+    interface.types(&mut world, Stroke::Writes("日本".to_owned()));
+
+    assert_eq!(said(&world, of), "a日本");
+    assert!(interface.writes_at().is_some());
+
+    interface.types(&mut world, composes("ni"));
+    interface.types(&mut world, goes(Toward::Start));
+    interface.lays_out(&mut world, SIZE, &|_| None);
+
+    assert_eq!(interface.writes_at(), None, "the input method is told");
+    assert!(interface.writes_at().is_some());
+    assert_eq!(said(&world, of), "a日本");
+}
+
+#[test]
+fn presses_put_the_caret_choose_a_word_and_choose_all_and_a_drag_goes_on_from_there() {
+    let (mut world, mut interface, of) = typing_in("one two three", Field::default());
+
+    interface.lays_out(&mut world, SIZE, &|_| None);
+
+    let field = interface.buttons[0].rect;
+    let (left, y) = (field.at[0], field.middle()[1]);
+    let x_of = |interface: &mut Interface, world: &World, at: usize| {
+        interface.line(world, of).expect("a line").places.x_of(at)
+    };
+    let within_two = x_of(&mut interface, &world, 5);
+    let within_three = x_of(&mut interface, &world, 10);
+
+    let copied = |interface: &mut Interface, world: &mut World| {
+        interface.types(world, Stroke::Copies);
+        interface.take_what_is_copied()
+    };
+
+    for wanted in [None, Some("two"), Some("one two three"), None] {
+        interface.presses(&mut world, [within_two, y], false);
+        interface.lets_go();
+
+        assert_eq!(copied(&mut interface, &mut world).as_deref(), wanted);
+    }
+
+    interface.time_passes(Duration::from_secs(1));
+    interface.presses(&mut world, [within_two, y], false);
+    interface.lets_go();
+    interface.time_passes(Duration::from_millis(100));
+    interface.presses(&mut world, [within_two, y], false);
+    interface.drags(&mut world, [within_two, y]);
+
+    assert_eq!(copied(&mut interface, &mut world).as_deref(), Some("two"));
+
+    interface.drags(&mut world, [within_three, y]);
+
+    assert_eq!(
+        copied(&mut interface, &mut world).as_deref(),
+        Some("two three")
+    );
+
+    interface.drags(&mut world, [left - 50.0, y + 300.0]);
+
+    assert_eq!(
+        copied(&mut interface, &mut world).as_deref(),
+        Some("one two")
+    );
+
+    interface.lets_go();
+    interface.time_passes(Duration::from_secs(1));
+    interface.presses(&mut world, [left, y], false);
+    interface.lets_go();
+    interface.presses(&mut world, [within_two, y], true);
+
+    assert_eq!(copied(&mut interface, &mut world).as_deref(), Some("one t"));
+}
+
+#[test]
+fn a_box_too_narrow_slides_only_as_far_as_the_caret_needs() {
+    let (mut world, mut interface, _) = typing_in(&"wide words ".repeat(5), Field::default());
+
+    let mut caret_after = |stroke: Stroke| {
+        interface.types(&mut world, stroke);
+        interface.lays_out(&mut world, SIZE, &|_| None);
+
+        interface.writes_at().expect("a caret").caret.at[0]
+    };
+
+    let [end, one_back, start, one_on] = [Toward::End, Toward::Left, Toward::Start, Toward::Right]
+        .map(|toward| caret_after(goes(toward)));
+
+    assert!((1058.0 - end).abs() < 1.0, "{end}");
+    assert!(one_back < end, "{one_back}");
+    assert_eq!(start, 860.0);
+    assert!(one_on > start);
+}
+
+#[test]
+fn nothing_that_is_typed_stops_the_game() {
+    let odd = [
+        "",
+        "\0",
+        "\u{202e}",
+        "\u{200d}",
+        "\u{301}",
+        "\r\n",
+        "\u{2029}",
+        "🇵",
+        "👨\u{200d}",
+        "שלום",
+        "ffi",
+        "\u{feff}",
+        "𝔘",
+        "กำ",
+        "한",
+    ];
+    let (mut world, mut interface, of) = typing_in("", Field::default());
+    let mut dice = 7_usize;
+
+    for _ in 0..3000 {
+        dice = dice.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1) >> 1;
+
+        let says = odd[dice % odd.len()].to_owned();
+        let far = dice / 64 % 12;
+        let toward = [
+            Toward::Left,
+            Toward::Right,
+            Toward::WordLeft,
+            Toward::WordRight,
+            Toward::Start,
+            Toward::End,
+        ][far % 6];
+
+        let stroke = match dice / 1024 % 9 {
+            0 => Stroke::Writes(says),
+            1 | 2 => Stroke::Composes {
+                says,
+                caret: Some([far, far / 2]),
+            },
+            3 => Stroke::Goes {
+                toward,
+                chooses: far > 6,
+            },
+            4 => Stroke::Takes(Taken::Back),
+            5 => Stroke::Takes(Taken::WordAhead),
+            6 => Stroke::Cuts,
+            _ => says
+                .chars()
+                .next()
+                .map_or(Stroke::ChoosesAll, Stroke::Letter),
+        };
+
+        interface.types(&mut world, stroke);
+
+        if far == 3 {
+            world.get_mut::<Words>(of).expect("words").says = "กำ\nที่".to_owned();
+        }
+
+        if far == 4 {
+            interface.lays_out(&mut world, SIZE, &|_| None);
+            interface.draws(&ink);
+        }
+
+        assert!(said(&world, of).chars().count() <= 64);
+    }
+
+    assert_eq!(interface.typed_in(), Some(of));
+}
+
 #[test]
 fn what_is_typed_goes_where_the_caret_is_and_can_be_given_up() {
     let (mut world, _, [first, ..]) = with_a_menu();
@@ -283,12 +632,12 @@ fn what_is_typed_goes_where_the_caret_is_and_can_be_given_up() {
 
     for stroke in [
         Stroke::Letter('a'),
-        Stroke::Start,
-        Stroke::Right,
+        goes(Toward::Start),
+        goes(Toward::Right),
         Stroke::Letter('ó'),
         Stroke::Letter('x'),
-        Stroke::TakesAhead,
-        Stroke::TakesBack,
+        Stroke::Takes(Taken::Ahead),
+        Stroke::Takes(Taken::Back),
         Stroke::Letter('ł'),
     ] {
         assert_eq!(interface.types(&mut world, stroke), None);
@@ -298,7 +647,7 @@ fn what_is_typed_goes_where_the_caret_is_and_can_be_given_up() {
     assert_eq!(interface.types(&mut world, Stroke::Done), Some(first));
     assert_eq!(interface.typed_in(), None);
 
-    interface.presses(&mut world, [864.0, 480.0]);
+    interface.presses(&mut world, [864.0, 480.0], false);
     interface.types(&mut world, Stroke::Letter('A'));
 
     assert_eq!(says(&world), "Ażłba");
@@ -328,8 +677,8 @@ fn a_long_text_is_shown_where_it_is_typed_and_a_secret_not_at_all() {
 
     let field = interface.buttons[0].rect;
 
-    interface.presses(&mut world, [field.at[0] + 1.0, field.middle()[1]]);
-    interface.types(&mut world, Stroke::End);
+    interface.presses(&mut world, [field.at[0] + 1.0, field.middle()[1]], false);
+    interface.types(&mut world, goes(Toward::End));
 
     let edges = |interface: &mut Interface| {
         interface.draws(&ink);
@@ -350,4 +699,226 @@ fn a_long_text_is_shown_where_it_is_typed_and_a_secret_not_at_all() {
             .as_ref()
             .is_some_and(|words| words.says.chars().all(|letter| letter == '•'))
     );
+}
+
+fn labelled(world: &mut World, x: f64, label: Label) -> Entity {
+    world
+        .spawn((
+            Panel {
+                wide: Some(100.0),
+                high: Some(40.0),
+                apart: 10.0,
+                opacity: 1.0,
+                ..Panel::default()
+            },
+            label,
+            Button::default(),
+            Id::new(&format!("at-{x}")).expect("an id"),
+            Standing {
+                at: [x, 0.0, 0.0].into(),
+                ..Standing::default()
+            },
+        ))
+        .id()
+}
+
+#[test]
+fn a_label_shrinks_as_it_goes_farther_and_no_smaller_than_it_says() {
+    let mut world = World::new();
+    let mut interface = Interface::default();
+    let shrinks = Label {
+        shrinks_from: Some(10.0),
+        smallest: 0.25,
+        ..Label::default()
+    };
+
+    for x in [5.0, 20.0, 90.0] {
+        labelled(&mut world, x, shrinks.clone());
+    }
+
+    interface.lays_out(&mut world, SIZE, &|[x, ..]| {
+        Some(seen(Some([500.0, 500.0]), x as f32))
+    });
+
+    let wide: Vec<f32> = interface
+        .buttons
+        .iter()
+        .map(|button| button.rect.size[0])
+        .collect();
+
+    assert_eq!(wide, [25.0, 50.0, 100.0]);
+}
+
+#[test]
+fn a_label_held_on_screen_points_at_what_is_out_of_sight_and_is_hidden_by_nothing() {
+    let mut world = World::new();
+    let mut interface = Interface::default();
+    let stays = Label {
+        stays_on_screen: true,
+        ..Label::default()
+    };
+
+    for x in [1.0, 2.0, 3.0] {
+        labelled(&mut world, x, stays.clone());
+    }
+
+    interface.lays_out(&mut world, SIZE, &|[x, ..]| {
+        Some(match x {
+            1.0 => seen(Some([500.0, 500.0]), 4.0),
+            2.0 => seen(Some([960.0, -900.0]), 3.0),
+            _ => seen(None, -2.0),
+        })
+    });
+
+    let at: Vec<_> = interface
+        .buttons
+        .iter()
+        .map(|button| button.rect.middle())
+        .collect();
+    let held: Vec<_> = interface
+        .laid
+        .tops
+        .iter()
+        .map(|top| (top.ahead, top.held_toward))
+        .collect();
+
+    assert_eq!(at, [[500.0, 500.0], [960.0, 30.0], [1860.0, 540.0]]);
+    assert_eq!(
+        held,
+        [
+            (Some(4.0), None),
+            (None, Some([0.0, -1.0])),
+            (None, Some([1.0, 0.0])),
+        ]
+    );
+}
+
+#[test]
+fn a_button_that_must_be_seen_is_none_while_it_is_hidden() {
+    let mut world = World::new();
+    let mut interface = Interface::default();
+    let eye = |[x, ..]: [f64; 3]| Some(seen(Some([x as f32 * 300.0, 500.0]), 4.0));
+
+    let must = labelled(
+        &mut world,
+        1.0,
+        Label {
+            must_be_seen: true,
+            ..Label::default()
+        },
+    );
+    let need_not = labelled(&mut world, 2.0, Label::default());
+    let mut found = |interface: &mut Interface| {
+        interface.lays_out(&mut world, SIZE, &eye);
+
+        [300.0, 600.0].map(|x| interface.points_at(Some([x, 500.0])))
+    };
+
+    assert_eq!(found(&mut interface), [Some(must), Some(need_not)]);
+
+    let both = ["at-1", "at-2"].map(|id| Id::new(id).expect("an id"));
+
+    interface.knows_what_is_unseen(&both.into());
+
+    assert_eq!(found(&mut interface), [None, Some(need_not)]);
+
+    let [sight] = interface.sights()[..] else {
+        panic!("one that must be seen");
+    };
+
+    assert_eq!((sight.of, sight.ahead), (must, 4.0));
+    assert_eq!(sight.rect.size, [100.0, 40.0]);
+
+    interface.knows_what_is_unseen(&BTreeSet::new());
+
+    assert_eq!(found(&mut interface), [Some(must), Some(need_not)]);
+}
+
+fn with_a_text_to_read(takes_the_keys: bool) -> (World, Interface, Entity, Entity) {
+    let mut world = World::new();
+
+    let page = world.spawn(Panel::default()).id();
+    let list = world
+        .spawn((
+            Panel {
+                high: Some(200.0),
+                wide: Some(200.0),
+                ..Panel::default()
+            },
+            Scrolls {
+                takes_the_keys,
+                ..Scrolls::default()
+            },
+            ChildOf(page),
+        ))
+        .id();
+
+    world.spawn((
+        Panel {
+            high: Some(350.0),
+            ..Panel::default()
+        },
+        ChildOf(list),
+    ));
+
+    (world, Interface::default(), page, list)
+}
+
+#[test]
+fn a_list_without_buttons_is_gone_through_and_left_at_its_ends() {
+    let (mut world, mut interface, page, list) = with_a_text_to_read(false);
+
+    let below = button(&mut world, page, 9);
+    let mut went = Vec::new();
+
+    for way in [
+        Way::Down,
+        Way::Up,
+        Way::Down,
+        Way::Down,
+        Way::Down,
+        Way::Up,
+        Way::Up,
+    ] {
+        interface.lays_out(&mut world, SIZE, &|_| None);
+        interface.moves(&mut world, way);
+
+        let at = world.get::<Scrolls>(list).expect("a list").at;
+
+        went.push((interface.over() == Some(below), at));
+    }
+
+    assert_eq!(
+        went,
+        [
+            (true, 0.0),
+            (false, 0.0),
+            (false, 90.0),
+            (false, 150.0),
+            (true, 150.0),
+            (false, 150.0),
+            (false, 60.0),
+        ]
+    );
+    assert_eq!(interface.chooses(&mut world), None);
+}
+
+#[test]
+fn a_list_alone_takes_the_keys_only_where_it_says_so() {
+    for takes_the_keys in [false, true] {
+        let (mut world, mut interface, _, list) = with_a_text_to_read(takes_the_keys);
+
+        interface.lays_out(&mut world, SIZE, &|_| None);
+
+        assert_eq!(interface.takes_the_keys(), takes_the_keys);
+
+        interface.moves(&mut world, Way::Down);
+
+        assert_eq!(world.get::<Scrolls>(list).expect("a list").at, 90.0);
+        assert_eq!(interface.over(), Some(list));
+
+        interface.draws(&ink);
+
+        assert!(!interface.drawn().indices.is_empty());
+    }
 }

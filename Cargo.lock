@@ -1388,6 +1388,7 @@ dependencies = [
  "epaint_default_fonts",
  "laurus-scene",
  "tracing",
+ "unicode-segmentation",
 ]
 
 [[package]]

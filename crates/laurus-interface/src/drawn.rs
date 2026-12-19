@@ -8,7 +8,7 @@ use crate::{
 pub struct Corner {
     pub at: [f32; 2],
     pub within: [f32; 2],
-    pub colour: [u8; 4],
+    pub colour: [f32; 4],
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -73,7 +73,63 @@ impl Drawn {
         &mut self.runs[last]
     }
 
-    pub fn picture(&mut self, picture: PictureId, cut: &Cut, colour: [u8; 4]) {
+    pub fn turned_picture(
+        &mut self,
+        picture: PictureId,
+        cut: &Cut,
+        (middle, toward): ([f32; 2], [f32; 2]),
+        colour: [f32; 4],
+    ) {
+        let [across, down] = [[-toward[1], toward[0]], [-toward[0], -toward[1]]];
+
+        let turned = |at: [f32; 2]| {
+            let [x, y] = [0, 1].map(|axis| at[axis] - middle[axis]);
+
+            [0, 1].map(|axis| middle[axis] + across[axis] * x + down[axis] * y)
+        };
+
+        let around: Vec<Pinned> = [[0, 0], [1, 0], [1, 1], [0, 1]]
+            .into_iter()
+            .map(|corner: [u8; 2]| {
+                let on = |rect: &Rect| {
+                    [0, 1].map(|axis| rect.at[axis] + rect.size[axis] * f32::from(corner[axis]))
+                };
+
+                Pinned {
+                    at: turned(on(&cut.rect)),
+                    within: on(&cut.within),
+                }
+            })
+            .collect();
+
+        self.fan(
+            Source::Picture(picture),
+            &around_cut_to(self.cut.as_ref(), around),
+            colour,
+        );
+    }
+
+    fn fan(&mut self, from: Source, around: &[Pinned], colour: [f32; 4]) {
+        let triangles = around.len().saturating_sub(2) as u32;
+
+        if triangles == 0 {
+            return;
+        }
+
+        self.run(from).indices += 3 * triangles;
+
+        let first = self.corners.len() as u32;
+
+        self.corners.extend(around.iter().map(|pinned| Corner {
+            at: pinned.at,
+            within: pinned.within,
+            colour,
+        }));
+        self.indices
+            .extend((1..=triangles).flat_map(|next| [first, first + next, first + next + 1]));
+    }
+
+    pub fn picture(&mut self, picture: PictureId, cut: &Cut, colour: [f32; 4]) {
         let corners = |rect: &Rect| [rect.at, [0, 1].map(|axis| rect.at[axis] + rect.size[axis])];
 
         self.four_of(
@@ -84,11 +140,17 @@ impl Drawn {
         );
     }
 
-    fn four(&mut self, at: [[f32; 2]; 2], within: [[f32; 2]; 2], colour: [u8; 4]) {
+    fn four(&mut self, at: [[f32; 2]; 2], within: [[f32; 2]; 2], colour: [f32; 4]) {
         self.four_of(Source::Sheet, at, within, colour);
     }
 
-    fn four_of(&mut self, from: Source, at: [[f32; 2]; 2], within: [[f32; 2]; 2], colour: [u8; 4]) {
+    fn four_of(
+        &mut self,
+        from: Source,
+        at: [[f32; 2]; 2],
+        within: [[f32; 2]; 2],
+        colour: [f32; 4],
+    ) {
         let Some((at, within)) = cut_to(self.cut.as_ref(), at, within) else {
             return;
         };
@@ -109,7 +171,7 @@ impl Drawn {
             .extend([0, 1, 2, 2, 1, 3].map(|corner| first + corner));
     }
 
-    pub fn spot(&mut self, spot: &Spot, at: [i32; 2], colour: [u8; 4], sheet: &Sheet) {
+    pub fn spot(&mut self, spot: &Spot, at: [i32; 2], colour: [f32; 4], sheet: &Sheet) {
         let from = [0, 1].map(|axis| (at[axis] + spot.offset[axis]) as f32);
         let to = [0, 1].map(|axis| from[axis] + spot.size[axis] as f32);
 
@@ -120,7 +182,7 @@ impl Drawn {
         &mut self,
         rect: &Rect,
         radius: f32,
-        colour: [u8; 4],
+        colour: [f32; 4],
         sheet: &mut Sheet,
     ) -> Result<(), Full> {
         let from = rect.at.map(f32::round);
@@ -128,7 +190,7 @@ impl Drawn {
 
         let [wide, high] = [0, 1].map(|axis| to[axis] - from[axis]);
 
-        if wide <= 0.0 || high <= 0.0 || colour == [0; 4] {
+        if wide <= 0.0 || high <= 0.0 || colour == [0.0; 4] {
             return Ok(());
         }
 
@@ -189,6 +251,57 @@ impl Drawn {
 
 type Ends = [[f32; 2]; 2];
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Pinned {
+    at: [f32; 2],
+    within: [f32; 2],
+}
+
+impl Pinned {
+    fn on_the_way_to(&self, other: &Self, share: f32) -> Self {
+        let between = |one: [f32; 2], other: [f32; 2]| {
+            [0, 1].map(|axis| one[axis] + (other[axis] - one[axis]) * share)
+        };
+
+        Self {
+            at: between(self.at, other.at),
+            within: between(self.within, other.within),
+        }
+    }
+}
+
+fn around_cut_to(cut: Option<&Rect>, around: Vec<Pinned>) -> Vec<Pinned> {
+    let Some(cut) = cut else {
+        return around;
+    };
+    let sides = [0, 1].into_iter().flat_map(|axis| {
+        [
+            (axis, 1.0, cut.at[axis].round()),
+            (axis, -1.0, -(cut.at[axis] + cut.size[axis]).round()),
+        ]
+    });
+
+    sides.fold(around, |around, (axis, sign, least)| {
+        let inside = |pinned: &Pinned| pinned.at[axis] * sign - least;
+        let mut kept = Vec::with_capacity(around.len() + 1);
+
+        for (index, pinned) in around.iter().enumerate() {
+            let next = &around[(index + 1) % around.len()];
+            let [here, there] = [inside(pinned), inside(next)];
+
+            if here >= 0.0 {
+                kept.push(*pinned);
+            }
+
+            if (here >= 0.0) != (there >= 0.0) {
+                kept.push(pinned.on_the_way_to(next, here / (here - there)));
+            }
+        }
+
+        kept
+    })
+}
+
 fn cut_to(cut: Option<&Rect>, at: Ends, within: Ends) -> Option<(Ends, Ends)> {
     let Some(cut) = cut else {
         return Some((at, within));
@@ -237,7 +350,11 @@ fn spread(spot: &Spot, sheet: &Sheet, turned: [bool; 2]) -> [[f32; 2]; 2] {
 #[cfg(test)]
 mod tests {
     use super::{Drawn, cut_to};
-    use crate::{laid::Rect, sheet::Sheet};
+    use crate::{
+        laid::Rect,
+        pictures::{Cut, PictureId},
+        sheet::Sheet,
+    };
 
     #[test]
     fn a_rounded_panel_covers_its_rectangle_and_nothing_twice() {
@@ -249,7 +366,7 @@ mod tests {
         };
 
         drawn
-            .rounded(&rect, 12.0, [255; 4], &mut sheet)
+            .rounded(&rect, 12.0, [1.0; 4], &mut sheet)
             .expect("room");
 
         let area: f32 = drawn
@@ -295,6 +412,51 @@ mod tests {
     }
 
     #[test]
+    fn a_picture_that_is_turned_points_its_top_there_and_is_cut_as_any_other_is() {
+        let of = Cut {
+            rect: Rect {
+                at: [10.0, 10.0],
+                size: [20.0, 40.0],
+            },
+            within: Rect {
+                at: [0.0; 2],
+                size: [1.0; 2],
+            },
+        };
+        let turned = |cut: Option<Rect>| {
+            let mut drawn = Drawn::default();
+
+            drawn.is_cut_to(cut);
+            drawn.turned_picture(PictureId(0), &of, ([20.0, 30.0], [1.0, 0.0]), [1.0; 4]);
+
+            drawn
+        };
+
+        let whole = turned(None);
+        let at: Vec<_> = whole.corners.iter().map(|corner| corner.at).collect();
+
+        assert_eq!(at, [[40.0, 20.0], [40.0, 40.0], [0.0, 40.0], [0.0, 20.0]]);
+        assert_eq!(whole.corners[1].within, [1.0, 0.0]);
+        assert_eq!(whole.runs[0].indices, 6);
+
+        let half = turned(Some(Rect {
+            at: [20.0, 0.0],
+            size: [100.0, 100.0],
+        }));
+
+        assert!(half.corners.iter().all(|corner| corner.at[0] >= 20.0));
+        assert!(half.corners.iter().all(|corner| corner.within[1] <= 0.5));
+        assert_eq!(half.corners.len(), 4);
+
+        let nothing = turned(Some(Rect {
+            at: [60.0, 0.0],
+            size: [100.0, 100.0],
+        }));
+
+        assert!(nothing.indices.is_empty() && nothing.runs.is_empty());
+    }
+
+    #[test]
     fn what_is_clear_or_has_no_size_is_not_drawn() {
         let mut sheet = Sheet::default();
         let mut drawn = Drawn::default();
@@ -308,10 +470,10 @@ mod tests {
         };
 
         drawn
-            .rounded(&rect, 0.0, [255; 4], &mut sheet)
+            .rounded(&rect, 0.0, [1.0; 4], &mut sheet)
             .expect("room");
         drawn
-            .rounded(&whole, 0.0, [0; 4], &mut sheet)
+            .rounded(&whole, 0.0, [0.0; 4], &mut sheet)
             .expect("room");
 
         assert_eq!(drawn, Drawn::default());

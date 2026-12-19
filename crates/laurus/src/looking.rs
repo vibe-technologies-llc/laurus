@@ -64,7 +64,7 @@ impl Overseer for Looking {
             .events
             .iter()
             .filter(|event| !self.hears(event))
-            .copied()
+            .cloned()
             .collect();
 
         if let Some(watched) = &mut around.watched {

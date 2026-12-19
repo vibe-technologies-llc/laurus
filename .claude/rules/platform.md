@@ -98,6 +98,10 @@ paths:
   keymap and the dead keys of the person's locale, and so is a held key's `KeyRepeated`, which no
   action hears. With control, alt or the logo key held nothing is typed. `typed_by` says what a key
   types alone, for a shortcut that is written by its letter and for saying which key that is.
+- **What an input method writes comes as `Written`, and what it has not decided yet as `Composing`**, whole
+  each time and empty once it is over, so whoever shows it only replaces it. A window says every frame
+  with `takes_text` where the caret is (`Writing`), or that nothing is typed into, and the
+  backend tells only what changed.
 - **A scroll is one event a pointer frame**, carrying pixels and wheel notches side by side
   so neither a touchpad nor a wheel is approximated from the other.
 
@@ -180,6 +184,14 @@ paths:
   the protocol that still works. A selection is set with the number of the last press heard, which is
   what a compositor allows it by
   (`what_one_window_copies_is_pasted_into_another_and_into_itself`).
+- **An input method is spoken to through text-input-v3** (`composing.rs`), enabled only while a box is typed
+  in, with the caret's rect and a password's purpose for a secret; its events are gathered and acted on at the
+  `done` that closes them, as the protocol asks. **A caret that only moves is not told while something is
+  composed**: KWin answers each commit with a bare `done`, which says that nothing is composed any more.
+  The text around the caret is not told, so one that would take letters back there cannot.
+  KWin without an input method goes as far as `enter`, taking the caret and answering, which is what the
+  hosted test sees (`a_window_that_takes_text_is_heard_by_a_compositor_with_no_input_method_and_hears_nothing`);
+  composing itself is driven through the `Conversation` alone.
 - **A window with no picture is not on screen.** Where no renderer presents into it, `blank`
   attaches one opaque black pixel stretched by the viewport, which maps the window and lets
   it take the keyboard; without the two protocols that needs it answers `ProtocolMissing`.

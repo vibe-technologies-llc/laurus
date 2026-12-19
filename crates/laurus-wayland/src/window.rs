@@ -1,7 +1,7 @@
 use std::{any::Any, ops::RangeInclusive, os::unix::net::UnixStream, time::Instant};
 
 use laurus_color::ImageDescription;
-use laurus_platform::{Cursor, Event, Key, Request, Scale, Scroll, Size, Wait};
+use laurus_platform::{Cursor, Event, Key, Request, Scale, Scroll, Size, Wait, Writing};
 use rustix::{
     event::{PollFd, PollFlags, Timespec, poll},
     io::Errno,
@@ -21,6 +21,7 @@ use wayland_protocols::{
         pointer_constraints::zv1::client::zwp_pointer_constraints_v1::ZwpPointerConstraintsV1,
         presentation_time::client::wp_presentation::WpPresentation,
         single_pixel_buffer::v1::client::wp_single_pixel_buffer_manager_v1::WpSinglePixelBufferManagerV1,
+        text_input::zv3::client::zwp_text_input_manager_v3::ZwpTextInputManagerV3,
         viewporter::client::wp_viewporter::WpViewporter,
     },
     xdg::{
@@ -34,6 +35,7 @@ use wayland_protocols::{
 use crate::{
     clipboard::Clipboard,
     colour::Colour,
+    composing::Composing,
     error::{Error, Op, Result},
     held::{Holding, Protocols},
     keys::code_of,
@@ -45,6 +47,7 @@ const COMPOSITOR: RangeInclusive<u32> = 4..=6;
 const SHELL: RangeInclusive<u32> = 1..=6;
 const SEAT: RangeInclusive<u32> = 5..=8;
 const DATA_DEVICE_MANAGER: RangeInclusive<u32> = 1..=3;
+const TEXT_INPUT_MANAGER: RangeInclusive<u32> = 1..=1;
 const ONLY_VERSION: RangeInclusive<u32> = 1..=1;
 const COLOUR_MANAGER: RangeInclusive<u32> = 1..=3;
 const SINGLE_PIXEL_BUFFER: &str = "wp_single_pixel_buffer_manager_v1";
@@ -164,12 +167,24 @@ impl Window {
                 offered(&globals, &handle, DATA_DEVICE_MANAGER),
                 &handle,
             ),
+            composing: Composing::at(
+                &seat,
+                offered(&globals, &handle, TEXT_INPUT_MANAGER),
+                &handle,
+            ),
         };
 
         if !state.clipboard.is_shared() {
             missing(
                 WlDataDeviceManager::interface().name,
                 "nothing is copied to other programs or pasted from them",
+            );
+        }
+
+        if !state.composing.is_offered() {
+            missing(
+                ZwpTextInputManagerV3::interface().name,
+                "input methods write nothing into the window",
             );
         }
 
@@ -395,6 +410,10 @@ impl laurus_platform::Window for Window {
 
     fn take_what_was_pasted(&mut self) -> Option<String> {
         self.state.clipboard.take_what_was_pasted()
+    }
+
+    fn takes_text(&mut self, writing: Option<Writing>) {
+        self.state.composing.takes_text(writing, self.state.scale);
     }
 
     fn point_with(&mut self, cursor: Cursor) {

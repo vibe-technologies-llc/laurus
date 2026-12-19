@@ -520,6 +520,7 @@ impl Overseer for Editing {
             asks_what_is_at: self.looks.map(|_| [150, 150]),
             copies: None,
             asks_to_paste: false,
+            writes_at: None,
         })
     }
 
@@ -792,4 +793,116 @@ fn the_upscaler_can_change_in_both_directions_in_a_running_session() {
 
         assert!(written.contains("upscaler = \"fsr\""), "{written}");
     }
+}
+
+const DOORS: &str = r#"
+laurus = "scene"
+version = 1
+
+[entities.eye]
+place.at = [0.0, 0.0, 4.0]
+view.field = 45.0
+
+[entities.wall]
+place = { at = [-1.0, -1.0, 0.0], scale = 2.0 }
+model = { file = "models/square.gltf" }
+
+[entities.behind]
+place.at = [0.0, 0.0, -4.0]
+panel = { wide = 100.0, high = 40.0 }
+label.must_be_seen = true
+button.tells = "behind"
+
+[entities.beside]
+place.at = [1.6, 0.0, 0.0]
+panel = { wide = 60.0, high = 40.0 }
+label.must_be_seen = true
+button.tells = "beside"
+"#;
+
+#[test]
+fn a_label_behind_a_wall_is_known_to_be_unseen_until_the_wall_is_gone() {
+    use laurus_runtime::{Nobody, Unseen};
+    use laurus_scene::{Known, Place};
+
+    struct Looking {
+        unseen: BTreeSet<Id>,
+        takes_the_wall_away: bool,
+    }
+
+    impl Overseer for Looking {
+        fn oversees(&mut self, mut around: Around<'_>) -> laurus_runtime::Result<Oversight> {
+            if let Some(watched) = &mut around.watched {
+                let world = &mut watched.stage.game.world;
+
+                self.unseen.clone_from(&world.resource::<Unseen>().0);
+
+                if self.takes_the_wall_away {
+                    let wall = world
+                        .resource::<Known>()
+                        .entity(&Id::new("wall").expect("an id"))
+                        .expect("a wall");
+
+                    world.get_mut::<Place>(wall).expect("placed").at[1] = 50.0;
+                }
+            }
+
+            Nobody.oversees(around)
+        }
+
+        fn overlay(&self) -> Option<Overlay<'_>> {
+            None
+        }
+    }
+
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let Some(compositor) = Compositor::hosted("1") else {
+        return;
+    };
+
+    let scratch = Scratch::with_a_scene();
+
+    fs::write(scratch.path("scene.toml"), DOORS).expect("a scene");
+
+    let mut session = session_in(&compositor);
+
+    session
+        .play(
+            &scratch.path("scene.toml"),
+            Some("eye"),
+            scratch.folders(),
+            || Ok(Game::default()),
+        )
+        .expect("a thread to open a scene on");
+
+    let began = Instant::now();
+    let behind = BTreeSet::from([Id::new("behind").expect("an id")]);
+    let mut looking = Looking {
+        unseen: BTreeSet::new(),
+        takes_the_wall_away: false,
+    };
+
+    while looking.unseen != behind {
+        assert!(began.elapsed() < SETTLES_WITHIN, "{:?}", looking.unseen);
+
+        session.frame_under(&mut looking).expect("a frame");
+    }
+
+    looking.takes_the_wall_away = true;
+
+    while !looking.unseen.is_empty() {
+        assert!(began.elapsed() < SETTLES_WITHIN, "{:?}", looking.unseen);
+
+        session.frame_under(&mut looking).expect("a frame");
+    }
+
+    assert_eq!(
+        session.complaints().heard,
+        0,
+        "{:?}",
+        session.complaints().kept
+    );
 }

@@ -4,7 +4,7 @@ public struct OverlaidCorner
 {
     public float2 at;
     public float2 within;
-    public uint colour;
+    public float4 colour;
 };
 
 public struct OverlaidPiece
@@ -75,11 +75,10 @@ Varying vertexMain(uint corner : SV_VertexID, uint number : SV_StartInstanceLoca
 {
     OverlaidPiece piece = pieces[number];
     OverlaidCorner held = corners[indices[piece.firstIndex + corner]];
-    uint4 parts = (held.colour >> uint4(0, 8, 16, 24)) & 0xff;
     Varying varying;
 
     varying.position = float4(held.at / overlaid.size * 2.0 - 1.0, 0.0, 1.0);
-    varying.colour = float4(parts) / 255.0;
+    varying.colour = held.colour;
     varying.within = held.within;
     varying.sheet = piece.sheet;
     varying.ahead = piece.ahead;

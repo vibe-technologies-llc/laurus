@@ -4,7 +4,9 @@ use std::{
     time::{Duration, Instant},
 };
 
-use laurus_platform::{Event, Extent, Key, Request, Scale, Size, Wait, Window as _};
+use laurus_platform::{
+    Event, Extent, Key, Position, Request, Scale, Size, Wait, Window as _, Writing,
+};
 use laurus_wayland::{Error, Window};
 
 use crate::hosted::Compositor;
@@ -205,6 +207,63 @@ fn a_pointer_asked_for_and_let_go_costs_the_window_nothing() {
             .pump(Wait::UpTo(EACH_WAIT), &mut Vec::new())
             .expect("a living connection");
     }
+}
+
+#[test]
+fn a_window_that_takes_text_is_heard_by_a_compositor_with_no_input_method_and_hears_nothing() {
+    let Some(compositor) = Compositor::hosted("1.5") else {
+        return;
+    };
+
+    let writing = |x: f64, is_secret: bool| Writing {
+        caret: Position { x, y: 40.0 },
+        high: 30.0,
+        is_secret,
+    };
+    let opened = || {
+        let mut window =
+            Window::open_over(compositor.connection(), &request(640, 480)).expect("a window");
+
+        window.blank().expect("a blank window");
+        seen_within(&mut window, |event| *event == Event::Focused(true));
+
+        window
+    };
+    let mut seen = Vec::new();
+
+    let mut first = opened();
+
+    for wanted in [
+        Some(writing(10.0, false)),
+        Some(writing(20.0, false)),
+        Some(writing(20.0, true)),
+        None,
+        Some(writing(1e12, false)),
+    ] {
+        first.takes_text(wanted);
+        first
+            .pump(Wait::UpTo(EACH_WAIT), &mut seen)
+            .expect("a living connection");
+    }
+
+    let mut second = opened();
+
+    second.takes_text(Some(writing(-5.0, false)));
+    drop(second);
+    seen.extend(seen_within(&mut first, |event| {
+        *event == Event::Focused(true)
+    }));
+    first.takes_text(Some(writing(10.0, false)));
+    first
+        .pump(Wait::UpTo(EACH_WAIT), &mut seen)
+        .expect("a living connection");
+
+    assert!(
+        !seen
+            .iter()
+            .any(|event| matches!(event, Event::Composing { .. } | Event::Written { .. })),
+        "{seen:?}"
+    );
 }
 
 #[test]

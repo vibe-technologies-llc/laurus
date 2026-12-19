@@ -2,6 +2,7 @@
 
 mod clipboard;
 mod colour;
+mod composing;
 mod described;
 mod error;
 mod held;

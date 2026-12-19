@@ -394,6 +394,11 @@ world it must eventually hold, not for the test scene in front of it.
   at what size it is rendered, so a viewport costs what its own pixels cost.
 - **A `Piece` may stand in the world** (`Standing`): how far ahead it is, and what share of it is left
   where something nearer is seen there, which is nothing of a label and a quarter of an editor's mark.
+- **How much of a place is seen is asked with a frame and heard some frames later** (`Sight`, `Seeable`,
+  `sighted.slang`): sixteen points of a rect against what was nearest there. `Graph::read_once_it_lands` copies a
+  small picture where the processor reads it, and it is read when the frame's slot comes round
+  again, its fence already waited for, so asking never waits and what was asked last may be unheard
+  (`what_is_read_once_it_lands_is_there_when_its_frame_comes_round_again_and_once`).
 - **What is outlined is drawn again, alone, at the size the picture is shown at** and through a view
   that is not jittered (`silhouettes`), so its line neither shimmers nor has the steps of a picture traced
   smaller, and is whole where something hides it, fainter there. The line lies outside of it and is made

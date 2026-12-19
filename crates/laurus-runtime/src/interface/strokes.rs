@@ -1,0 +1,231 @@
+use std::mem;
+
+use bevy_ecs::resource::Resource;
+use laurus_interface::{Stroke, Taken, Toward, on_one_line};
+use laurus_platform::{Event, Key, Modifiers, Press};
+
+const MOST_STROKES_IN_A_FRAME: usize = 256;
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Resource)]
+pub struct Strokes {
+    made: Vec<Stroke>,
+    held: Modifiers,
+    asks_to_paste: bool,
+}
+
+enum Heard {
+    Made(Stroke),
+    AskedToPaste,
+}
+
+impl Strokes {
+    pub fn made(&self) -> &[Stroke] {
+        &self.made
+    }
+
+    pub(crate) fn take_what_was_made(&mut self) -> Self {
+        Self {
+            made: mem::take(&mut self.made),
+            ..Self::default()
+        }
+    }
+
+    pub(crate) fn lets_go(&mut self) {
+        *self = Self::default();
+    }
+
+    pub(crate) const fn takes_the_wish_to_paste(&mut self) -> bool {
+        mem::replace(&mut self.asks_to_paste, false)
+    }
+
+    pub fn hears(&mut self, events: &[Event], spells: &dyn Fn(Key) -> Option<char>) {
+        for event in events {
+            let heard = match event {
+                Event::Modified(held) => {
+                    self.held = *held;
+
+                    None
+                }
+
+                Event::Focused(false) => {
+                    self.held = Modifiers::default();
+
+                    None
+                }
+
+                Event::Typed { what } if !what.is_control() => {
+                    Some(Heard::Made(Stroke::Letter(*what)))
+                }
+
+                Event::Written { says } => Some(Heard::Made(Stroke::Writes(on_one_line(says)))),
+
+                Event::Composing { says, caret } => Some(Heard::Made(Stroke::Composes {
+                    says: says.clone(),
+                    caret: *caret,
+                })),
+
+                Event::Key {
+                    key,
+                    press: Press::Pressed,
+                }
+                | Event::KeyRepeated { key } => {
+                    of_a_key(*key, self.held).or_else(|| of_a_letter(*key, self.held, spells))
+                }
+
+                _ => None,
+            };
+
+            match heard {
+                Some(Heard::Made(stroke)) => self.makes(stroke),
+                Some(Heard::AskedToPaste) => self.asks_to_paste = true,
+                None => {}
+            }
+        }
+    }
+
+    pub(crate) fn pastes(&mut self, text: &str) {
+        self.makes(Stroke::Writes(on_one_line(text)));
+    }
+
+    fn makes(&mut self, stroke: Stroke) {
+        if self.made.len() < MOST_STROKES_IN_A_FRAME {
+            self.made.push(stroke);
+        }
+    }
+}
+
+fn of_a_key(key: Key, held: Modifiers) -> Option<Heard> {
+    let by_words = held.control;
+    let goes = |toward| Stroke::Goes {
+        toward,
+        chooses: held.shift,
+    };
+
+    let stroke = match key {
+        Key::Backspace if by_words => Stroke::Takes(Taken::WordBack),
+        Key::Backspace => Stroke::Takes(Taken::Back),
+        Key::Delete if by_words => Stroke::Takes(Taken::WordAhead),
+        Key::Delete if held.shift => Stroke::Cuts,
+        Key::Delete => Stroke::Takes(Taken::Ahead),
+        Key::Insert if by_words => Stroke::Copies,
+        Key::Insert if held.shift => return Some(Heard::AskedToPaste),
+        Key::ArrowLeft if by_words => goes(Toward::WordLeft),
+        Key::ArrowLeft => goes(Toward::Left),
+        Key::ArrowRight if by_words => goes(Toward::WordRight),
+        Key::ArrowRight => goes(Toward::Right),
+        Key::Home => goes(Toward::Start),
+        Key::End => goes(Toward::End),
+        Key::Enter | Key::NumpadEnter => Stroke::Done,
+        Key::Escape => Stroke::GivesUp,
+        _ => return None,
+    };
+
+    Some(Heard::Made(stroke))
+}
+
+fn of_a_letter(key: Key, held: Modifiers, spells: &dyn Fn(Key) -> Option<char>) -> Option<Heard> {
+    if !held.control || held.alt || held.logo {
+        return None;
+    }
+
+    let spelled = spells(key).filter(char::is_ascii_alphabetic);
+    let letter = spelled.or(match key {
+        Key::KeyA => Some('a'),
+        Key::KeyC => Some('c'),
+        Key::KeyV => Some('v'),
+        Key::KeyX => Some('x'),
+        _ => None,
+    })?;
+
+    Some(match letter.to_ascii_lowercase() {
+        'a' => Heard::Made(Stroke::ChoosesAll),
+        'c' => Heard::Made(Stroke::Copies),
+        'v' => Heard::AskedToPaste,
+        'x' => Heard::Made(Stroke::Cuts),
+        _ => return None,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use laurus_interface::{Stroke, Taken, Toward};
+    use laurus_platform::{Event, Key, Modifiers, Press};
+
+    use super::Strokes;
+
+    const CONTROL: Modifiers = Modifiers {
+        shift: false,
+        control: true,
+        alt: false,
+        logo: false,
+    };
+    const SHIFT: Modifiers = Modifiers {
+        shift: true,
+        control: false,
+        ..CONTROL
+    };
+
+    fn pressed(key: Key) -> Event {
+        Event::Key {
+            key,
+            press: Press::Pressed,
+        }
+    }
+
+    #[test]
+    fn what_is_held_says_what_a_key_does_to_a_text() {
+        let mut strokes = Strokes::default();
+
+        strokes.hears(
+            &[
+                Event::Modified(SHIFT),
+                pressed(Key::ArrowLeft),
+                pressed(Key::Delete),
+                Event::Modified(CONTROL),
+                pressed(Key::ArrowRight),
+                pressed(Key::Backspace),
+                Event::Modified(Modifiers::default()),
+                pressed(Key::ArrowRight),
+            ],
+            &|_| None,
+        );
+
+        let goes = |toward, chooses| Stroke::Goes { toward, chooses };
+
+        assert_eq!(
+            strokes.made(),
+            [
+                goes(Toward::Left, true),
+                Stroke::Cuts,
+                goes(Toward::WordRight, false),
+                Stroke::Takes(Taken::WordBack),
+                goes(Toward::Right, false),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_shortcut_follows_the_letter_on_the_key_and_its_place_where_that_is_of_another_script() {
+        let mut strokes = Strokes::default();
+        let spells = |key| match key {
+            Key::KeyQ => Some('a'),
+            Key::KeyA => Some('q'),
+            Key::KeyV => Some('м'),
+            _ => None,
+        };
+
+        strokes.hears(
+            &[
+                Event::Modified(CONTROL),
+                pressed(Key::KeyQ),
+                pressed(Key::KeyA),
+                pressed(Key::KeyV),
+            ],
+            &spells,
+        );
+
+        assert_eq!(strokes.made(), [Stroke::ChoosesAll]);
+        assert!(strokes.takes_the_wish_to_paste());
+        assert!(!strokes.takes_the_wish_to_paste());
+    }
+}

@@ -43,13 +43,36 @@ pub struct OnScreen {
     pub metres_ahead: f32,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Aside {
+    pub toward: [f32; 2],
+    pub metres_ahead: f32,
+    pub metres_away: f32,
+}
+
 impl View {
-    pub fn on_screen(&self, place: DVec3, size: Size) -> Option<OnScreen> {
+    fn axes(&self) -> [Vec3; 3] {
         let ahead = self.toward.normalize_or(Vec3::NEG_Z);
         let right = ahead.cross(self.up).normalize_or(Vec3::X);
 
-        let up = right.cross(ahead);
+        [right, right.cross(ahead), ahead]
+    }
+
+    pub fn aside(&self, place: DVec3) -> Aside {
         let between = (place - self.position).as_vec3();
+        let [right, up, ahead] = self.axes().map(|axis| between.dot(axis));
+
+        Aside {
+            toward: [right, -up],
+            metres_ahead: ahead,
+            metres_away: between.length(),
+        }
+    }
+
+    pub fn on_screen(&self, place: DVec3, size: Size) -> Option<OnScreen> {
+        let [right, up, ahead] = self.axes();
+        let between = (place - self.position).as_vec3();
+
         let metres_ahead = between.dot(ahead);
 
         if metres_ahead.is_nan() || metres_ahead <= NEAREST_ON_SCREEN {

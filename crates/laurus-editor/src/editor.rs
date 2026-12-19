@@ -107,7 +107,7 @@ impl Passed {
             };
 
             if is_passed {
-                heard.push(*event);
+                heard.push(event.clone());
             }
         }
 
@@ -926,6 +926,7 @@ impl Overseer for Editor {
             asks_what_is_at: self.panels.viewport.asks_what_is_at(pixels_a_point),
             copies: self.face.take_what_was_copied(),
             asks_to_paste: self.face.takes_the_wish_to_paste(),
+            writes_at: self.face.writes_at(),
         })
     }
 

@@ -1,15 +1,17 @@
 use std::{
     collections::{BTreeMap, HashMap},
     mem,
+    ops::Range,
 };
 
 use egui::{
-    Context, CursorIcon, Event as Heard, Id, MouseWheelSource, MouseWheelUnit, OutputCommand,
-    PointerButton, Pos2, RawInput, Rect, TextureId, TouchPhase, Ui,
+    Context, CursorIcon, Event as Heard, IMEPurpose, Id, ImeEvent, MouseWheelSource,
+    MouseWheelUnit, OutputCommand, PointerButton, Pos2, RawInput, Rect, TextureId, TouchPhase, Ui,
     epaint::{ImageData, Primitive},
+    output::IMEOutput,
     vec2,
 };
-use laurus_platform::{Button, Cursor, Event, Key, Modifiers, Press, Size};
+use laurus_platform::{Button, Cursor, Event, Key, Modifiers, Position, Press, Size, Writing};
 use laurus_render::{Area, Corner, Overlay, Piece, SheetId, Sheets, Standing};
 use laurus_runtime::Around;
 
@@ -53,6 +55,7 @@ pub struct Face {
     pointer: Pos2,
     copied: Option<String>,
     pub asks_to_paste: bool,
+    writes_at: Option<Writing>,
     seconds: f64,
     focused: bool,
     sheets: Option<Sheets>,
@@ -153,6 +156,30 @@ pub fn pixels_of(rect: Rect, pixels_a_point: f32, size: Size) -> Area {
     }
 }
 
+fn letters_of(says: &str, bytes: [usize; 2]) -> Range<usize> {
+    let letters_before = |byte: usize| says.char_indices().take_while(|(at, _)| *at < byte).count();
+    let [one, other] = bytes.map(letters_before);
+
+    one.min(other)..one.max(other)
+}
+
+fn writing_of(ime: &IMEOutput, pixels_a_point: f32) -> Option<Writing> {
+    if ime.should_interrupt_composition {
+        return None;
+    }
+
+    let caret = ime.cursor_rect * pixels_a_point;
+
+    caret.is_finite().then(|| Writing {
+        caret: Position {
+            x: f64::from(caret.min.x),
+            y: f64::from(caret.min.y),
+        },
+        high: f64::from(caret.height()),
+        is_secret: ime.purpose == IMEPurpose::Password,
+    })
+}
+
 impl Default for Face {
     fn default() -> Self {
         let context = Context::default();
@@ -165,6 +192,7 @@ impl Default for Face {
             pointer: Pos2::ZERO,
             copied: None,
             asks_to_paste: false,
+            writes_at: None,
             seconds: 0.0,
             focused: true,
             sheets: None,
@@ -188,6 +216,10 @@ impl Face {
 
     pub fn takes_the_wish_to_paste(&mut self) -> bool {
         mem::take(&mut self.asks_to_paste)
+    }
+
+    pub const fn writes_at(&self) -> Option<Writing> {
+        self.writes_at
     }
 
     pub fn drawn(
@@ -218,6 +250,12 @@ impl Face {
         self.context.set_zoom_factor(1.0);
 
         let mut output = self.context.run_ui(input, ui);
+
+        self.writes_at = output
+            .platform_output
+            .ime
+            .as_ref()
+            .and_then(|ime| writing_of(ime, pixels_a_point));
 
         for command in output.platform_output.commands {
             match command {
@@ -331,6 +369,17 @@ impl Face {
 
                 Event::Typed { what } if hears_keys && !what.is_control() => {
                     events.push(Heard::Text(what.to_string()));
+                }
+
+                Event::Written { ref says } if hears_keys => {
+                    events.push(Heard::Ime(ImeEvent::Commit(says.clone())));
+                }
+
+                Event::Composing { ref says, caret } if hears_keys => {
+                    events.push(Heard::Ime(ImeEvent::Preedit {
+                        text: says.clone(),
+                        active_range_chars: caret.map(|bytes| letters_of(says, bytes)),
+                    }));
                 }
 
                 Event::Key { key, press } => {
@@ -470,7 +519,7 @@ impl Face {
                 .extend(mesh.vertices.iter().map(|vertex| Corner {
                     at: [vertex.pos.x * pixels_a_point, vertex.pos.y * pixels_a_point],
                     within: [vertex.uv.x, vertex.uv.y],
-                    colour: vertex.color.to_array(),
+                    colour: vertex.color.to_array().map(|part| f32::from(part) / 255.0),
                 }));
             self.indices
                 .extend(mesh.indices.iter().map(|index| first_corner + index));
@@ -496,10 +545,93 @@ impl Face {
 
 #[cfg(test)]
 mod tests {
-    use egui::{Rect, pos2};
-    use laurus_platform::{Key, Size};
+    use std::time::Duration;
 
-    use super::{key_of, pixels_of};
+    use egui::{Rect, pos2};
+    use laurus_platform::{Event, Key, Size, Writing};
+    use laurus_runtime::{Around, Gpu, Validation, without_a_window};
+
+    use super::{Face, key_of, letters_of, pixels_of};
+
+    fn writes_in_a_field(
+        face: &mut Face,
+        gpu: &Gpu,
+        events: &[Event],
+        text: &mut String,
+    ) -> Option<Writing> {
+        let around = Around {
+            gpu,
+            events,
+            size: Size {
+                width: 600,
+                height: 400,
+            },
+            points_a_pixel: 0.5,
+            passed: Duration::from_millis(16),
+            opens_for: None,
+            spells: &|_| None,
+            pasted: None,
+            watched: None,
+        };
+
+        face.drawn(&around, true, |ui| {
+            ui.text_edit_singleline(text).request_focus();
+        })
+        .expect("it is drawn");
+
+        face.writes_at()
+    }
+
+    fn composing(says: &str, caret: usize) -> Event {
+        Event::Composing {
+            says: says.to_owned(),
+            caret: Some([caret; 2]),
+        }
+    }
+
+    #[test]
+    fn a_field_takes_what_is_composed_and_what_is_written_of_it() {
+        let gpu = without_a_window(Validation::of_this_build()).expect("a device");
+        let mut face = Face::default();
+        let mut text = "a".to_owned();
+
+        let mut writes = |events: &[Event]| {
+            let at = writes_in_a_field(&mut face, &gpu, events, &mut text);
+
+            (text.clone(), at)
+        };
+
+        writes(&[]);
+
+        let (_, begins) = writes(&[]);
+        let (composed, goes_on) = writes(&[composing("にほ", 6)]);
+        let (written, _) = writes(&[
+            Event::Written {
+                says: "日本".to_owned(),
+            },
+            composing("", 0),
+        ]);
+        let (again, _) = writes(&[composing("x", 1)]);
+        let (broken_off, _) = writes(&[composing("", 0)]);
+
+        let begins = begins.expect("it is typed in");
+        let goes_on = goes_on.expect("it is typed in still");
+
+        assert!(begins.high > 20.0, "{begins:?} is in pixels");
+        assert!(!begins.is_secret);
+        assert!(goes_on.caret.x > begins.caret.x);
+        assert_eq!(composed, "aにほ");
+        assert_eq!(written, "a日本");
+        assert_eq!(again, "a日本x");
+        assert_eq!(broken_off, "a日本");
+    }
+
+    #[test]
+    fn a_caret_told_in_bytes_is_counted_in_letters_and_never_past_them() {
+        assert_eq!(letters_of("にほ", [3, 6]), 1..2);
+        assert_eq!(letters_of("にほ", [6, 0]), 0..2);
+        assert_eq!(letters_of("にほ", [usize::MAX; 2]), 2..2);
+    }
 
     #[test]
     fn a_shortcut_follows_the_letter_and_not_the_place_on_the_board() {

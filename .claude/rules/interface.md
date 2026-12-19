@@ -64,10 +64,29 @@ the scene and neither the renderer nor a device. `interface.rs` of `laurus-runti
 - **A `label` makes a panel stand where its entity is seen**, its `stands` saying which point of the
   panel is there: `bottom` stands it on the point. It is laid out by what the eye sees, drawn before
   the panels of the screen and the farthest first, fades out over the last fifth of what it
-  `reaches`, and is not there behind the eye. It keeps its size however far it is.
+  `reaches`, and is not there behind the eye. It keeps its size however far it is, unless it
+  `shrinks_from` a distance: past it the whole panel is as much smaller as the entity looks, to
+  `smallest` and no less. Its size goes in steps, 24 to a halving, since letters are rasterized at
+  the size they are shown and one walking away would fill the sheet with them
+  (`a_label_shrinks_as_it_goes_farther_and_no_smaller_than_it_says`).
+- **One that `stays_on_screen` is held at its edge**, the panel's `apart` away from it, once what it is of
+  is out of sight or behind the eye. While held it is hidden by nothing, and the distance it reaches is
+  the true one, since nothing behind an eye is ahead of it
+  (`a_label_held_on_screen_points_at_what_is_out_of_sight_and_is_hidden_by_nothing`).
+- **A picture that `points` is turned** toward what its label is of, drawn pointing up in its file, and is
+  shown only while the label is held. It is not a bearing a script reads: no part can be turned by a
+  script, and a bearing written into a part would be the engine editing what is authored.
 - **One that `hides` is hidden pixel by pixel** by what the picture has nearer than its entity
   (`ahead` of a `Piece`), which is the G-buffer's word and not physics': it costs no ray and is
-  right for what has no solid. A button in a label is chosen though it is hidden.
+  right for what has no solid. A button in a label is chosen though it is hidden, unless the label
+  `must_be_seen`.
+- **What must be seen is known from a frame before** (`Interface::sights`, `render.md`), so nothing waits
+  on the device. `Unseen` names by their ids the buttons of which less than a quarter was seen, until half
+  of one is again, so an edge does not make it flicker; they are no buttons meanwhile, to the pointer and
+  the keys alike. It is on the tape, so it is replayed without a picture
+  (`what_the_picture_hid_cannot_be_chosen_and_is_hidden_again_when_played_again`,
+  `a_label_behind_a_wall_is_known_to_be_unseen_until_the_wall_is_gone`). An entity without an id, spawned by
+  a game, is never known to be hidden.
 - `the_interface_hears` places labels by the entity that is watched, so a flight without one has no
   buttons in the world.
 
@@ -104,6 +123,24 @@ changed, and the script reads the value off the part: `with_it.slider.at`, `with
   and the window's included, and what is still held when it ends stays unheard until it is let go
   (`what_is_typed_into_a_box_is_heard_by_nothing_else_and_typed_again_when_played_again`). What is typed
   reaches the game as `Strokes`, beside `Pointing` on the tape.
+- **A `Stroke` is what was meant, not which key it was** (`Strokes::hears`): go a letter or a word on and choose
+  the way there, write this, copy. So pasted and composed text is on the tape as written and is
+  written again without a clipboard or an input method
+  (`what_is_composed_copied_and_pasted_is_heard_again_from_a_tape_alone`). Shortcuts go by the letter a key
+  spells, as the editor's do.
+- **The caret stands between graphemes** (`typed.rs`), at the letter's own edge as it was shaped. Left and
+  right go the way they say through both directions of writing, Home, End and what is chosen follow the order of the
+  text, so a part chosen across two directions is lit in pieces. A double press chooses a word and a third all.
+- **What is written is one line and bounded**: control characters go, breaks become spaces, and what is past
+  `most` is cut between graphemes. The text may be changed by a script at any time, so a caret is brought
+  back to a boundary before it is used (`nothing_that_is_typed_stops_the_game`).
+- **A secret is never copied or cut**, and its words are not told by a double press or by going word by word
+  (`a_secret_is_never_copied_and_its_words_are_not_given_away`).
+- **What an input method composes is drawn at the caret, underlined, and is in no part** until it is written.
+  Any other stroke or press breaks it off, and `writes_at` then answers nothing for a frame, which is
+  how the input method is told (`platform.md`).
+- A box too narrow slides as far as the caret needs and no farther
+  (`a_box_too_narrow_slides_only_as_far_as_the_caret_needs`).
 
 ## Lists
 
@@ -114,13 +151,21 @@ changed, and the script reads the value off the part: `with_it.slider.at`, `with
   sight. **The buttons of a list come before those beside it**: what is cut off lies over them otherwise
   (`a_list_longer_than_its_room_follows_what_is_chosen_and_hides_the_rest_from_the_pointer`). The
   pointer finds only what is seen.
+- **A list with no button in it is gone to as a button is** and then read by the way it holds, until its end,
+  where the next press leaves it; its bar is thicker meanwhile
+  (`a_list_without_buttons_is_gone_through_and_left_at_its_ends`). Where no button is shown at all a list
+  takes the keys only if it `takes_the_keys`, since a log beside a game would take its arrows otherwise
+  (`a_list_alone_takes_the_keys_only_where_it_says_so`).
 
 ## How it is seen
 
 - It is laid over the world at reference white, under the editor's panels (`render.md`), in windows,
   captures and the viewport alike, in the world's own area. A debug view leaves it out, and the editor
   can.
-- Colours are authored in the working space and drawn in BT.709, eight bits each, as the editor is.
+- **Colours are authored in the working space and reach the display whole.** They go to the overlay as
+  BT.709 along the sRGB curve, which is carried on below nothing and past one, so a wide colour is wide
+  there, and a panel, words or a picture that `shines` is so many times as bright as reference white
+  (`color.md` for what a display cannot show).
 - **Letters are shaped by `cosmic-text`** and come from Inter and two fonts of signs built in,
   or from the file `words` names in `font`, found as a model is. A font that is missing or none is
   said once in the log and stood in for.

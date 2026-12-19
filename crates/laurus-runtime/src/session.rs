@@ -11,7 +11,7 @@ use laurus_audio::{Desk, desk_and_mixer};
 use laurus_color::ImageDescription;
 use laurus_input::Source;
 use laurus_interface::Interface;
-use laurus_platform::{Event, Gamepads as _, Press, Request, Rumble, Size, Wait, Window as _};
+use laurus_platform::{Event, Gamepads as _, Key, Press, Request, Rumble, Size, Wait, Window as _};
 use laurus_render::{
     Area, Complaints, Cover, Drawn, Eye, Gpu, Outlines, Renderer, Seen, Shot, Showing, Validation,
     View,
@@ -22,7 +22,7 @@ use crate::{
     course::{FillsTheScreen, Kept, Makes, Wish, Wished},
     error::{Error, Result},
     game::{Asked, Bound, Game, Seat},
-    interface::{Pointing, Strokes, menu::Menu},
+    interface::{Pointing, Strokes, hears_what_was_seen, looked_for, menu::Menu, writes_at},
     overseer::{Around, Nobody, Overseer, Pointed, Watched},
     pace::{A_SIXTIETH, left_to_wait},
     person::stands_where_one_flew,
@@ -59,6 +59,7 @@ struct Playing {
     walk: Walk,
     menu: Option<Menu>,
     found: Option<Option<Pointed>>,
+    awaits_what_is_pasted: bool,
 }
 
 struct Sounding {
@@ -175,21 +176,27 @@ impl Playing {
             .resource_mut::<Pointing>()
             .hears(&[Event::PointerLeft], area);
         world.resource_mut::<Bound>().0.let_go();
-        world.resource_mut::<Strokes>().0.clear();
+        world.resource_mut::<Strokes>().lets_go();
 
         self.menu = Some(Menu::new(self.stage.screen_for_settings(gpu), &self.stage));
 
         true
     }
 
-    fn follow(&mut self, events: &[Event], world_in: Area, passed: Duration) {
+    fn follow(
+        &mut self,
+        events: &[Event],
+        world_in: Area,
+        passed: Duration,
+        spells: &dyn Fn(Key) -> Option<char>,
+    ) {
         self.stage.follow_the_mouse();
         self.stage.follow_how_one_crouches();
 
         let world = &mut self.stage.game.world;
 
         world.resource_mut::<Pointing>().hears(events, world_in);
-        world.resource_mut::<Strokes>().hears(events);
+        world.resource_mut::<Strokes>().hears(events, spells);
 
         let watched = world.resource::<Seat>().watches;
 
@@ -229,6 +236,36 @@ impl Playing {
         self.walk.step(&asked, passed);
     }
 
+    fn takes_what_was_pasted(&mut self, pasted: &mut Option<String>) {
+        if !self.awaits_what_is_pasted {
+            return;
+        }
+
+        if let Some(text) = pasted.take() {
+            self.awaits_what_is_pasted = false;
+            self.stage
+                .game
+                .world
+                .resource_mut::<Strokes>()
+                .pastes(&text);
+        }
+    }
+
+    fn copies_and_pastes(&mut self, window: &mut Window) {
+        let world = &mut self.stage.game.world;
+
+        if let Some(text) = world.resource_mut::<Interface>().take_what_is_copied() {
+            window.copy(&text);
+        }
+
+        if world.resource_mut::<Strokes>().takes_the_wish_to_paste()
+            && world.resource::<Interface>().typed_in().is_some()
+        {
+            self.awaits_what_is_pasted = true;
+            window.ask_to_paste();
+        }
+    }
+
     fn view(&self) -> View {
         self.stage.watched().unwrap_or_else(|| self.walk.view())
     }
@@ -237,7 +274,7 @@ impl Playing {
         let world = &self.stage.game.world;
         let seat = world.resource::<Seat>();
 
-        if world.resource::<Interface>().has_buttons() {
+        if world.resource::<Interface>().takes_the_keys() {
             return false;
         }
 
@@ -494,6 +531,7 @@ impl Session {
                     walk: Walk::from(view),
                     menu: None,
                     found: None,
+                    awaits_what_is_pasted: false,
                 }));
             }
 
@@ -615,7 +653,11 @@ impl Session {
         self.last += passed;
 
         let gpu = self.renderer.gpu().clone();
-        let pasted = self.window.take_what_was_pasted();
+        let mut pasted = self.window.take_what_was_pasted();
+
+        if let Shown::Playing(playing) = &mut self.shown {
+            playing.takes_what_was_pasted(&mut pasted);
+        }
 
         let overseen = overseer.oversees(Around {
             gpu: &gpu,
@@ -647,7 +689,14 @@ impl Session {
 
         if overseen.asks_to_paste {
             self.window.ask_to_paste();
+
+            if let Shown::Playing(playing) = &mut self.shown {
+                playing.awaits_what_is_pasted = false;
+            }
         }
+
+        let mut writing = overseen.writes_at;
+        let sights;
 
         let mut overlays = Vec::new();
         let mut rumble = Rumble::NOTHING;
@@ -693,7 +742,10 @@ impl Session {
                 }
 
                 if !in_settings {
-                    playing.follow(&overseen.heard, area, passed);
+                    playing.follow(&overseen.heard, area, passed, &|key| {
+                        self.window.typed_by(key)
+                    });
+                    playing.copies_and_pastes(&mut self.window);
 
                     if self.is_focused {
                         rumble = playing.stage.rumbles();
@@ -732,6 +784,14 @@ impl Session {
 
                 playing.stage.lays_its_interface(overseen.world_in, &view)?;
 
+                let world = &mut playing.stage.game.world;
+
+                sights = looked_for(world, overseen.world_in.size);
+
+                let in_the_game = writes_at(world, area).filter(|_| !in_settings);
+
+                writing = writing.or(in_the_game);
+
                 let stage = &playing.stage;
 
                 overlays.extend(stage.overlay());
@@ -755,6 +815,7 @@ impl Session {
                         reveals: stage.revealed(),
                     },
                     points_at: overseen.asks_what_is_at,
+                    sights: &sights,
                 }))
             }
         };
@@ -763,6 +824,7 @@ impl Session {
             self.pads.rumble(rumble);
         }
 
+        self.window.takes_text(writing);
         self.window.ask_when_the_next_picture_is_seen();
 
         overlays.extend(overseer.overlay());
@@ -776,6 +838,12 @@ impl Session {
             .renderer
             .draw_under(showing, Some(&cover))
             .map_err(|source| Error::Render { source })?;
+
+        if let Shown::Playing(playing) = &mut self.shown
+            && let Some(seen) = self.renderer.take_what_was_seen()
+        {
+            hears_what_was_seen(&mut playing.stage.game.world, &seen);
+        }
 
         if let (Shown::Playing(playing), Drawn::Presented) = (&mut self.shown, drawn)
             && overseen.asks_what_is_at.is_some()

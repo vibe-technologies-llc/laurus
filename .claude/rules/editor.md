@@ -80,6 +80,10 @@ goes in the window, which events the world hears and where the eye stands.
 - **egui is handed events and gives back triangles** (`Face`); the renderer lays them over the world
   through its `Overlay` (`render.md`), so the panels and the viewport are one picture, encoded once for
   the display (`color.md`). Points become pixels there and nowhere else.
+- **A field of the editor takes an input method as a game's does**: `Face` turns `Composing` and `Written` into egui's
+  own and says where its caret is in pixels, or nothing for the frame egui wants a composition broken off
+  (`a_field_takes_what_is_composed_and_what_is_written_of_it`). While the game is played in the viewport and egui
+  types nowhere, the box of the game is told instead.
 - **A shortcut follows the letter a key types**, a digit or a named key its place on the board
   (`a_shortcut_follows_the_letter_and_not_the_place_on_the_board`).
 - **A sheet of glyphs that changes in part is put whole**, from a copy kept beside it: it happens only

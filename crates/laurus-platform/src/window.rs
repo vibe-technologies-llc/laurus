@@ -4,7 +4,7 @@ use laurus_color::ImageDescription;
 
 use crate::{
     event::Event,
-    geometry::{Extent, Scale, Size},
+    geometry::{Extent, Position, Scale, Size},
     key::Key,
 };
 
@@ -41,6 +41,13 @@ pub enum Cursor {
     ResizeDownLeft,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Writing {
+    pub caret: Position,
+    pub high: f64,
+    pub is_secret: bool,
+}
+
 pub trait Window {
     type Error: Error + Send + Sync + 'static;
 
@@ -65,6 +72,8 @@ pub trait Window {
     fn ask_to_paste(&mut self);
 
     fn take_what_was_pasted(&mut self) -> Option<String>;
+
+    fn takes_text(&mut self, writing: Option<Writing>);
 
     fn point_with(&mut self, cursor: Cursor);
 

@@ -12,5 +12,5 @@ pub use crate::{
         Gamepads, Lean, PadButton, PadModel, PadPart, Rumble, Side, Toward, Way, Wire, WiredPad,
         Wiring, Wirings,
     },
-    window::{Cursor, Request, Wait, Window},
+    window::{Cursor, Request, Wait, Window, Writing},
 };

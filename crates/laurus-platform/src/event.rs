@@ -6,7 +6,7 @@ use crate::{
     pad::{Lean, PadButton, PadModel, Side, Wire},
 };
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Event {
     CloseRequested,
     Resized {
@@ -23,6 +23,13 @@ pub enum Event {
     },
     Typed {
         what: char,
+    },
+    Written {
+        says: String,
+    },
+    Composing {
+        says: String,
+        caret: Option<[usize; 2]>,
     },
     Modified(Modifiers),
     PointerEntered {

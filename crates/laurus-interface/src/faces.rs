@@ -1,5 +1,6 @@
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap},
+    ops::Range,
     sync::Arc,
 };
 
@@ -8,6 +9,7 @@ use cosmic_text::{
     Wrap,
     fontdb::{Database, ID, Source, Stretch, Style, Weight},
 };
+use unicode_segmentation::UnicodeSegmentation;
 
 use crate::sheet::Image;
 
@@ -19,6 +21,7 @@ const MOST_LETTERS: usize = 1 << 16;
 const SMALLEST: f32 = 1.0;
 const LARGEST: f32 = 2000.0;
 const KEPT_UNSEEN_FOR: u64 = 4;
+const TOUCHES: f32 = 0.5;
 
 #[derive(Clone, Debug)]
 struct Face {
@@ -44,11 +47,20 @@ pub struct Glyph {
     pub at: [i32; 2],
 }
 
+#[derive(Clone, Debug, PartialEq)]
+struct Cluster {
+    of: Range<usize>,
+    left: f32,
+    right: f32,
+    runs_left: bool,
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Shaped {
     pub size: [f32; 2],
     pub glyphs: Vec<Glyph>,
-    pub carets: Vec<(usize, f32)>,
+    pub runs_left: bool,
+    clusters: Vec<Cluster>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -58,6 +70,100 @@ pub struct Line<'a> {
     pub size: f32,
     pub within: Option<f32>,
     pub across: f32,
+}
+
+impl Cluster {
+    fn share_before(&self, says: &str, at: usize) -> f32 {
+        let letters_in = |range: Range<usize>| {
+            says.get(range)
+                .map_or(0, |letters| letters.graphemes(true).count())
+        };
+        let before = letters_in(self.of.start..at.clamp(self.of.start, self.of.end));
+        let whole = letters_in(self.of.clone()).max(1);
+
+        before as f32 / whole as f32
+    }
+
+    fn x_at(&self, share: f32) -> f32 {
+        let gone = (self.right - self.left) * share;
+
+        if self.runs_left {
+            self.right - gone
+        } else {
+            self.left + gone
+        }
+    }
+}
+
+fn clustered(glyphs: impl Iterator<Item = Cluster>) -> Vec<Cluster> {
+    let mut clusters: Vec<Cluster> = Vec::new();
+
+    for glyph in glyphs {
+        match clusters.last_mut().filter(|last| last.of == glyph.of) {
+            Some(last) => {
+                last.left = last.left.min(glyph.left);
+                last.right = last.right.max(glyph.right);
+            }
+
+            None => clusters.push(glyph),
+        }
+    }
+
+    clusters.sort_by_key(|cluster| cluster.of.start);
+
+    clusters
+}
+
+impl Shaped {
+    fn holding(&self, at: usize) -> Option<&Cluster> {
+        let after = self
+            .clusters
+            .partition_point(|cluster| cluster.of.start <= at);
+
+        self.clusters.get(after.checked_sub(1)?)
+    }
+
+    pub fn starts_at(&self, says: &str, at: usize) -> f32 {
+        let Some(cluster) = self.holding(at) else {
+            return self.clusters.first().map_or(0.0, |first| first.x_at(0.0));
+        };
+
+        cluster.x_at(cluster.share_before(says, at))
+    }
+
+    fn ends_at(&self, says: &str, at: usize) -> f32 {
+        let last = at.checked_sub(1).and_then(|last| self.holding(last));
+
+        last.map_or(0.0, |cluster| cluster.x_at(cluster.share_before(says, at)))
+    }
+
+    pub fn spans(&self, says: &str, range: Range<usize>) -> Vec<[f32; 2]> {
+        let letters = says
+            .get(range.clone())
+            .unwrap_or_default()
+            .grapheme_indices(true);
+        let mut spans: Vec<[f32; 2]> = letters
+            .map(|(at, letter)| {
+                let starts = range.start + at;
+
+                let one = self.starts_at(says, starts);
+                let other = self.ends_at(says, starts + letter.len());
+
+                [one.min(other), one.max(other)]
+            })
+            .collect();
+
+        spans.sort_by(|[one, _], [other, _]| one.total_cmp(other));
+
+        spans.into_iter().fold(Vec::new(), |mut joined, span| {
+            match joined.last_mut() {
+                Some([_, right]) if span[0] <= *right + TOUCHES => *right = right.max(span[1]),
+                _ => joined.push(span),
+            }
+
+            joined
+        })
+    }
 }
 
 pub struct Faces {
@@ -240,12 +346,20 @@ impl Faces {
 
         let mut high: f32 = 0.0;
         let mut glyphs = Vec::new();
-        let mut carets = Vec::new();
-        let mut ends_at = 0.0;
+        let mut clusters = Vec::new();
+        let mut runs_left = false;
 
         for run in buffer.layout_runs() {
-            carets.extend(run.glyphs.iter().map(|glyph| (glyph.start, glyph.x)));
-            ends_at = run.glyphs.last().map_or(0.0, |glyph| glyph.x + glyph.w);
+            if wanted.within.is_none() && clusters.is_empty() {
+                runs_left = run.rtl;
+                clusters = clustered(run.glyphs.iter().map(|glyph| Cluster {
+                    of: glyph.start..glyph.end,
+                    left: glyph.x,
+                    right: glyph.x + glyph.w,
+                    runs_left: glyph.level.is_rtl(),
+                }));
+            }
+
             high = high.max(run.line_top + run.line_height);
             glyphs.extend(run.glyphs.iter().map(|glyph| {
                 let placed = glyph.physical((0.0, 0.0), 1.0);
@@ -257,12 +371,11 @@ impl Faces {
             }));
         }
 
-        carets.push((wanted.says.len(), ends_at));
-
         Shaped {
             size: [wide, high],
             glyphs,
-            carets,
+            runs_left,
+            clusters,
         }
     }
 

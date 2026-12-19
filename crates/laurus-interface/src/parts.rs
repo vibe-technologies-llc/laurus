@@ -23,12 +23,15 @@ pub const LEFT: &str = "left";
 const HOLDS: [&str; 3] = [DOWN, ACROSS, OVER];
 const GATHERS: [&str; 4] = [STRETCHED, START, MIDDLE, END];
 const LENGTH: Kind = Kind::number(0.0, 1e5, "");
+const METRES: Kind = Kind::number(0.0, 1e6, "m");
+const SHINES: Kind = Kind::number(0.0, 100.0, "×");
 const SHARE: Kind = Kind::number(0.0, 1.0, "×");
 const A_VALUE: Kind = Kind::number(-1e9, 1e9, "");
 const LIT: [f32; 3] = [0.9, 0.62, 0.3];
 const GROUND: [f32; 3] = [0.1, 0.1, 0.12];
+const CHOSEN: [f32; 3] = [0.06, 0.17, 0.42];
 const A_STEP_OF_NONE: f32 = 0.05;
-const MOST_TYPED: i32 = 4096;
+pub const MOST_TYPED: usize = 4096;
 
 laurus_scene::part! {
     "panel" => Panel {
@@ -46,6 +49,7 @@ laurus_scene::part! {
         apart: f32 = 0.0, LENGTH;
         colour: [f32; 3] = [0.02, 0.02, 0.025], Kind::Colour;
         opacity: f32 = 0.0, SHARE;
+        shines: f32 = 1.0, SHINES;
         round: f32 = 0.0, LENGTH;
     }
 }
@@ -56,6 +60,7 @@ laurus_scene::part! {
         size: f32 = 24.0, Kind::number(1.0, 1000.0, "");
         colour: [f32; 3] = [1.0; 3], Kind::Colour;
         opacity: f32 = 1.0, SHARE;
+        shines: f32 = 1.0, SHINES;
         stands: String = LEFT.to_owned(), Kind::OneOf(&STANDS);
         wraps: bool = true, Kind::Flag;
         font: String = String::new(), Kind::Text;
@@ -98,6 +103,7 @@ laurus_scene::part! {
         hint: String = String::new(), Kind::Text;
         most: i32 = 64, Kind::number(1.0, MOST_TYPED as f64, "");
         is_secret: bool = false, Kind::Flag;
+        chosen: [f32; 3] = CHOSEN, Kind::Colour;
     }
 }
 
@@ -106,6 +112,7 @@ laurus_scene::part! {
         at: f32 = 0.0, Kind::number(0.0, 1e7, "");
         colour: [f32; 3] = [0.6; 3], Kind::Colour;
         opacity: f32 = 0.6, SHARE;
+        takes_the_keys: bool = false, Kind::Flag;
     }
 }
 
@@ -115,15 +122,21 @@ laurus_scene::part! {
         edge: f32 = 0.0, Kind::number(0.0, 1e4, "px");
         times: f32 = 1.0, Kind::number(0.0, 1e3, "×");
         keeps_its_shape: bool = true, Kind::Flag;
+        points: bool = false, Kind::Flag;
         colour: [f32; 3] = [1.0; 3], Kind::Colour;
         opacity: f32 = 1.0, SHARE;
+        shines: f32 = 1.0, SHINES;
     }
 }
 
 laurus_scene::part! {
     "label" => Label {
         hides: bool = true, Kind::Flag;
-        reaches: Option<f32> = None, Kind::number(0.0, 1e6, "m");
+        reaches: Option<f32> = None, METRES;
+        shrinks_from: Option<f32> = None, METRES;
+        smallest: f32 = 0.3, SHARE;
+        stays_on_screen: bool = false, Kind::Flag;
+        must_be_seen: bool = false, Kind::Flag;
     }
 }
 
@@ -165,7 +178,7 @@ impl Slider {
 
 impl Field {
     pub fn holds(&self) -> usize {
-        self.most.clamp(1, MOST_TYPED) as usize
+        (self.most.max(1) as usize).min(MOST_TYPED)
     }
 }
 

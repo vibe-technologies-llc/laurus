@@ -25,7 +25,7 @@ const WIDEST_OUTLINE: f32 = 6.0;
 pub struct Corner {
     pub at: [f32; 2],
     pub within: [f32; 2],
-    pub colour: [u8; 4],
+    pub colour: [f32; 4],
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -208,7 +208,7 @@ impl Inked {
                 OverlaidCorner {
                     at: corner.at,
                     within: corner.within,
-                    colour: u32::from_le_bytes(corner.colour),
+                    colour: corner.colour,
                 }
                 .bytes()
             }));

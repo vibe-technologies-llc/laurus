@@ -17,6 +17,7 @@ use crate::{
     overlay::{Area, Cover, LIGHT, Layer, Under, unsignalled},
     painter::Painter,
     shaders::{Display, Pattern, Waiting, pattern, shown, waiting},
+    sight::{Seeable, Sight, Sights},
     world::World,
 };
 
@@ -34,6 +35,7 @@ pub struct Seen<'a> {
     pub eye: &'a mut Eye,
     pub shot: Shot<'a>,
     pub points_at: Option<[u32; 2]>,
+    pub sights: &'a [Sight],
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -68,6 +70,7 @@ pub struct Renderer {
     developed: Developing,
     underneath: Underneath,
     layer: Layer,
+    sights: Sights,
     display: Display,
     swapchain: Swapchain,
     wanted: Size,
@@ -100,6 +103,7 @@ impl Renderer {
                 developed: Developing::onto(&Canvas::of_pictures(gpu.device(), LIGHT))?,
             },
             layer: Layer::new(&gpu, &swapchain.canvas())?,
+            sights: Sights::new(&gpu)?,
             display: display_for(&ImageDescription::UNDESCRIBED).ok_or(Error::NoDisplay)?,
             swapchain,
             wanted,
@@ -124,6 +128,10 @@ impl Renderer {
 
     pub const fn found(&self) -> Option<Found> {
         self.found
+    }
+
+    pub fn take_what_was_seen(&mut self) -> Option<Vec<Seeable>> {
+        self.sights.take_what_was_seen()
     }
 
     pub const fn pixels(&self) -> &ImageDescription {
@@ -200,6 +208,7 @@ impl Renderer {
         let size = world_in.size;
 
         let mut pointing = None;
+        let mut looked_for: &[Sight] = &[];
 
         let (mut seen, backdrop) = match showing {
             Showing::World(_) if world_in.is_empty() => (None, Backdrop::Nothing),
@@ -210,11 +219,13 @@ impl Renderer {
                     eye,
                     shot,
                     points_at,
+                    sights,
                 } = *seen;
 
                 let readied = self.painter.readied(world, eye, &Shot { size, ..shot })?;
 
                 pointing = points_at;
+                looked_for = sights;
 
                 (Some((world, eye, readied)), Backdrop::Pattern)
             }
@@ -253,6 +264,7 @@ impl Renderer {
         let mut reading = None;
         let mut away = None;
         let mut silhouettes = None;
+        let mut asked = None;
 
         let under = if let Some((world, eye, readied)) = &seen {
             let painted = self.painter.painted(&mut graph, world, eye, readied)?;
@@ -264,6 +276,7 @@ impl Renderer {
             });
 
             reading = pointing.map(|at| self.painter.found(&mut graph, &painted, at, size));
+            asked = self.sights.looks(&mut graph, painted.away, looked_for);
 
             developed.developed(&mut graph, into, &painted, &display_under)
         } else {
@@ -311,6 +324,7 @@ impl Renderer {
 
         let ran = self.recorder.run(graph)?;
 
+        self.sights.hears(asked, self.recorder.landed());
         self.stale = ran.presented() == Some(Presented::Stale);
         self.found = reading.and_then(|reading| {
             let [number, metres_ahead, ..] = *ran.pixels(reading).first()?;

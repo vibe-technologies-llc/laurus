@@ -97,7 +97,10 @@ The last step, and the only one that knows about a display.
   and exposure would follow the sun. Its white is reference white, its colours are BT.709's turned
   into the display's primaries, and it is blended along the sRGB curve carried on past one, which
   is what toolkits draw the edges of letters for
-  (`what_is_laid_over_the_world_covers_it_and_the_world_keeps_to_its_place`).
+  (`what_is_laid_over_the_world_covers_it_and_the_world_keeps_to_its_place`). A colour may be brighter than
+  white or outside of BT.709. What the display cannot show is made paler or darker as a whole, never cut
+  channel by channel, which would turn an orange yellow
+  (`a_colour_brighter_than_white_or_wider_than_bt709_is_shown_as_far_as_the_display_goes`).
 
 - **A lens scatters a little of what passes through it** (`Glare`, `glare.rs`): the light is halved
   octave by octave across the whole picture and mixed back in equal parts, which falls off with the

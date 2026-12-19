@@ -1,7 +1,7 @@
 use std::{
     env, fs,
     path::{Path, PathBuf},
-    process,
+    process, slice,
     time::Duration,
 };
 
@@ -351,15 +351,15 @@ fn keys_reach_the_world_only_while_one_flies_through_it() {
 
     let turns = button(Button::Right, Press::Pressed);
 
-    assert_eq!(driven.frame(&[turns]).heard, [turns]);
+    assert_eq!(driven.frame(slice::from_ref(&turns)).heard, [turns]);
 
-    let flies = driven.frame(&[forward]);
+    let flies = driven.frame(slice::from_ref(&forward));
 
     assert_eq!(flies.heard, [forward]);
     assert!(!flies.lets_the_pointer_go);
 
     let ends = button(Button::Right, Press::Released);
-    let ended = driven.frame(&[ends]).heard;
+    let ended = driven.frame(slice::from_ref(&ends)).heard;
 
     assert!(ended.starts_with(&[ends]));
     assert!(ended.contains(&key_event(Key::KeyW, Press::Released)));

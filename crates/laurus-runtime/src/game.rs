@@ -1,4 +1,4 @@
-use std::{mem, time::Duration};
+use std::time::Duration;
 
 use bevy_ecs::{
     entity::Entity,
@@ -31,7 +31,9 @@ use laurus_script::{
 use crate::{
     course::{self, FillsTheScreen, Kept, Wished},
     error::{Error, Result},
-    interface::{Chosen, Going, INTERFACE, Pointing, Strokes, among_buttons, the_interface_hears},
+    interface::{
+        Chosen, Going, INTERFACE, Pointing, Strokes, Unseen, among_buttons, the_interface_hears,
+    },
     motion::{
         self, Gait, Gaze, Grip, HeldAt, Mark, Motion, Over, Reach, Rigs, Worn, motions_go_on,
         motions_hold_still,
@@ -112,6 +114,7 @@ pub struct Taped {
     pub pointing: Pointing,
     pub strokes: Strokes,
     pub crouch_stays: CrouchStays,
+    pub unseen: Unseen,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Resource)]
@@ -160,6 +163,7 @@ impl Default for Game {
         world.init_resource::<Interface>();
         world.init_resource::<Pointing>();
         world.init_resource::<Strokes>();
+        world.init_resource::<Unseen>();
         world.init_resource::<Going>();
         world.init_resource::<Chosen>();
         world.init_resource::<Volumes>();
@@ -389,6 +393,7 @@ impl Game {
         self.world.insert_resource(taped.pointing);
         self.world.insert_resource(taped.strokes.clone());
         self.world.insert_resource(taped.crouch_stays);
+        self.world.insert_resource(taped.unseen.clone());
         self.ran(
             taped.passed,
             |_, step| taped.steps.get(step).cloned().unwrap_or_default(),
@@ -441,6 +446,7 @@ impl Game {
 
         let frame = asked_of_the_frame(self);
         let pointing = *self.world.resource::<Pointing>();
+        let unseen = self.world.resource::<Unseen>().clone();
         let mut clock = self.world.resource_mut::<Clock>();
 
         clock.passed = passed;
@@ -453,7 +459,7 @@ impl Game {
         self.frame.run(&mut self.world);
         self.world.resource_mut::<Pointing>().has_moved = false;
 
-        let strokes = mem::take(&mut *self.world.resource_mut::<Strokes>());
+        let strokes = self.world.resource_mut::<Strokes>().take_what_was_made();
 
         self.world.clear_trackers();
 
@@ -464,6 +470,7 @@ impl Game {
             pointing,
             strokes,
             crouch_stays,
+            unseen,
         }
     }
 

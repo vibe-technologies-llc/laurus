@@ -43,6 +43,7 @@ use wayland_protocols::{
 use crate::{
     clipboard::Clipboard,
     colour::Colour,
+    composing::Composing,
     held::Holding,
     keys::{button_of, key_at},
     typing::Typing,
@@ -86,6 +87,7 @@ pub struct State {
     pub scroll: Scroll,
     pub colour: Colour,
     pub clipboard: Clipboard,
+    pub composing: Composing,
 }
 
 impl State {

@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use laurus_platform::{Cursor, Event, Key, Size};
+use laurus_platform::{Cursor, Event, Key, Size, Writing};
 use laurus_render::{Area, Gpu, Overlay, View};
 use laurus_scene::Id;
 
@@ -40,6 +40,7 @@ pub struct Oversight {
     pub asks_what_is_at: Option<[u32; 2]>,
     pub copies: Option<String>,
     pub asks_to_paste: bool,
+    pub writes_at: Option<Writing>,
 }
 
 pub trait Overseer {
@@ -61,6 +62,7 @@ impl Overseer for Nobody {
             asks_what_is_at: None,
             copies: None,
             asks_to_paste: false,
+            writes_at: None,
         })
     }
 

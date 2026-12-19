@@ -57,6 +57,13 @@ pub struct Laying<'a, Words> {
     pub scrolled: BTreeMap<usize, Scrolled>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Aim {
+    pub at: Option<[f32; 2]>,
+    pub toward: [f32; 2],
+}
+
+const STRAIGHT_DOWN: [f32; 2] = [0.0, 1.0];
 const AS_LONG_AS_IT_LIKES: f32 = 1e7;
 const ACROSS: usize = 0;
 const DOWN: usize = 1;
@@ -94,6 +101,53 @@ impl Rect {
             at: from,
             size: [ACROSS, DOWN].map(|axis| (to[axis] - from[axis]).max(0.0)),
         }
+    }
+
+    fn left_for(&self, size: [f32; 2], stands: [f32; 2]) -> Self {
+        let left = [ACROSS, DOWN].map(|axis| (self.size[axis] - size[axis]).max(0.0));
+
+        Self {
+            at: [ACROSS, DOWN].map(|axis| {
+                self.at[axis]
+                    + (self.size[axis] - left[axis] - size[axis]) / 2.0
+                    + size[axis] * stands[axis]
+            }),
+            size: left,
+        }
+    }
+
+    fn held_inside(&self, aim: &Aim) -> ([f32; 2], Option<[f32; 2]>) {
+        let is_inside = |at: &[f32; 2]| {
+            [ACROSS, DOWN].into_iter().all(|axis| {
+                (at[axis] - self.at[axis]).clamp(0.0, self.size[axis]) == at[axis] - self.at[axis]
+            })
+        };
+
+        if let Some(at) = aim.at.filter(is_inside) {
+            return (at, None);
+        }
+
+        let middle = self.middle();
+        let along = aim.at.map_or(aim.toward, |at| {
+            [ACROSS, DOWN].map(|axis| at[axis] - middle[axis])
+        });
+        let long = along[ACROSS].hypot(along[DOWN]);
+
+        let toward = if long.is_finite() && long > 0.0 {
+            along.map(|part| part / long)
+        } else {
+            STRAIGHT_DOWN
+        };
+        let to_the_edge = [ACROSS, DOWN]
+            .into_iter()
+            .filter(|axis| toward[*axis] != 0.0)
+            .map(|axis| self.size[axis] / 2.0 / toward[axis].abs())
+            .fold(f32::MAX, f32::min);
+
+        (
+            [ACROSS, DOWN].map(|axis| middle[axis] + toward[axis] * to_the_edge),
+            Some(toward),
+        )
     }
 
     fn placing(&self, size: [f32; 2], shares: [f32; 2]) -> Self {
@@ -251,6 +305,29 @@ impl<Words: FnMut(usize, f32) -> [f32; 2]> Laying<'_, Words> {
         );
     }
 
+    pub fn lay_on_screen(&mut self, block: usize, aim: &Aim, room: [f32; 2]) -> Option<[f32; 2]> {
+        let size = self.size(block, room);
+        let shape = self.blocks[block].shape;
+
+        let stands_within = Rect {
+            at: [0.0; 2],
+            size: room,
+        }
+        .within(shape.apart)
+        .left_for(size, shape.stands);
+        let (at, held_toward) = stands_within.held_inside(aim);
+
+        self.lay(
+            block,
+            Rect {
+                at: [ACROSS, DOWN].map(|axis| at[axis] - size[axis] * shape.stands[axis]),
+                size,
+            },
+        );
+
+        held_toward
+    }
+
     fn lay_along(&mut self, children: &[usize], along: usize, shape: &Shape, inside: Rect) {
         let across = 1 - along;
         let mut room = inside.size;
@@ -332,7 +409,7 @@ fn along(holds: Holds) -> Option<usize> {
 mod tests {
     use std::collections::BTreeMap;
 
-    use super::{Block, Gathers, Holds, Laying, Rect, Shape};
+    use super::{Aim, Block, Gathers, Holds, Laying, Rect, Shape};
 
     const SCREEN: Rect = Rect {
         at: [0.0; 2],
@@ -415,6 +492,29 @@ mod tests {
         assert_eq!(rects[1].at, [0.0, 450.0]);
         assert_eq!(rects[2].size[0], 700.0);
         assert_eq!(rects[3].at, [900.0, 480.0]);
+    }
+
+    #[test]
+    fn what_is_held_on_screen_stands_at_the_edge_toward_what_it_is_of() {
+        let within = Rect {
+            at: [100.0, 50.0],
+            size: [800.0, 400.0],
+        };
+        let held = |at, toward| within.held_inside(&Aim { at, toward });
+
+        assert_eq!(held(Some([500.0, 60.0]), [0.0; 2]), ([500.0, 60.0], None));
+        assert_eq!(
+            held(Some([1300.0, 250.0]), [0.0; 2]),
+            ([900.0, 250.0], Some([1.0, 0.0]))
+        );
+        assert_eq!(held(None, [0.0, -3.0]), ([500.0, 50.0], Some([0.0, -1.0])));
+        assert_eq!(held(None, [0.0; 2]), ([500.0, 450.0], Some([0.0, 1.0])));
+
+        let panel = within.left_for([100.0, 40.0], [0.5, 1.0]);
+
+        assert_eq!(panel.at, [150.0, 90.0]);
+        assert_eq!(panel.size, [700.0, 360.0]);
+        assert_eq!(within.left_for([1000.0, 40.0], [0.5, 1.0]).at[0], 500.0);
     }
 
     #[test]
