@@ -16,6 +16,8 @@ use laurus_runtime::{
 };
 use laurus_scene::{Id, Lamp, Place, Value};
 
+mod shaping;
+
 use super::Editor;
 use crate::{
     bench::Ask,
@@ -92,6 +94,12 @@ struct Driven {
 
 impl Driven {
     fn new(named: &str) -> Self {
+        Self::with(named, |folder| {
+            fs::write(folder.join("scene.toml"), SCENE).expect("a scene");
+        })
+    }
+
+    fn with(named: &str, writes: impl FnOnce(&Path)) -> Self {
         let folder = env::temp_dir().join(format!("laurus-editor-{named}-{}", process::id()));
         let path = folder.join("scene.toml");
         let folders = Folders {
@@ -103,7 +111,7 @@ impl Driven {
         };
 
         fs::create_dir_all(&folder).expect("a folder");
-        fs::write(&path, SCENE).expect("a scene");
+        writes(&folder);
 
         let gpu = without_a_window(Validation::of_this_build()).expect("a device");
         let mut stage =
@@ -644,7 +652,7 @@ fn work_that_was_not_saved_when_the_editor_stopped_is_offered_again() {
         panic!("nothing is offered");
     };
 
-    driven.editor.answered(Answer::TakesUp(left.text));
+    driven.editor.answered(Answer::TakesUp(left.kept));
     driven.frame(&[]);
 
     assert_eq!(driven.document().scene().entities.len(), 2);

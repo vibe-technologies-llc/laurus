@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::{collections::BTreeSet, time::Duration};
 
 use egui::{
     Color32, Key, PointerButton, Pos2, Rect, Response, RichText, Sense, Stroke, Ui, Vec2, vec2,
@@ -8,7 +8,10 @@ use laurus_render::{Aspect, Standing as InTheWorld, View};
 use laurus_runtime::{Pointed, PointedOut, Reach, Stage};
 use laurus_scene::{Id, Lamp, Spot, Standing, View as Seen};
 
-use super::tree::{chosen_menu, glyph_of};
+use super::{
+    shaping::{Brushes, Pointed as PointedAt},
+    tree::{chosen_menu, glyph_of},
+};
 use crate::{
     bench::{Ask, Bench},
     camera::Camera,
@@ -86,6 +89,7 @@ pub struct Viewport {
     pub is_flying: bool,
     pub is_hovered: bool,
     pub stands_at: Option<View>,
+    pub brushes: Brushes,
     gripped: Option<Gripped>,
     pointing: Option<Pointing>,
     marks: Marks,
@@ -96,6 +100,7 @@ pub struct Sight<'a> {
     pub stage: &'a Stage,
     pub view: View,
     pub found: Option<Option<Pointed>>,
+    pub passed: Duration,
 }
 
 impl Default for Viewport {
@@ -106,6 +111,7 @@ impl Default for Viewport {
             is_flying: false,
             is_hovered: false,
             stands_at: None,
+            brushes: Brushes::default(),
             gripped: None,
             pointing: None,
             marks: Marks::default(),
@@ -250,11 +256,13 @@ impl Viewport {
             self.is_flying = false;
             self.gripped = None;
             self.pointing = None;
+            self.brushes.let_go(bench);
 
             return;
         }
 
         self.answer(bench, sight, &camera);
+        self.brushes.hear_the_wheel(ui, bench, response.hovered());
 
         if self.moves(ui, &response, &camera, &mut view, bench.orbit) {
             self.stands_at = Some(view);
@@ -263,7 +271,7 @@ impl Viewport {
         let painter = ui.painter_at(self.shown_in);
         let pointer = ui
             .input(|input| input.pointer.latest_pos())
-            .filter(|_| response.hovered() || self.gripped.is_some());
+            .filter(|_| response.hovered() || self.gripped.is_some() || self.brushes.are_at_work());
 
         self.outline(bench, sight.stage, &camera, &painter);
 
@@ -303,8 +311,16 @@ impl Viewport {
             painter.galley(start + vec2(look::PAD, look::SMALL), text, look::TEXT);
         }
 
+        let pointed = PointedAt {
+            at: pointer,
+            is_over_it: response.hovered(),
+        };
+        let shapes = self
+            .brushes
+            .show(ui, bench, sight, (&camera, self.shown_in), &pointed);
+
         self.drags(ui, &response, (bench, sight.stage), handles, held, &camera);
-        self.clicks(ui, &response, bench, marked);
+        self.clicks(ui, &response, bench, (marked, shapes));
 
         if let Some(found) = response.dnd_release_payload::<Found>()
             && let Some(at) = ui.input(|input| input.pointer.latest_pos())
@@ -408,6 +424,7 @@ impl Viewport {
 
         if response.hovered()
             && scrolled != 0.0
+            && !self.brushes.hold_the_wheel
             && let Some(pointer) = response.hover_pos()
         {
             let nearer = (-scrolled * NEARER_A_POINT).exp();
@@ -524,7 +541,13 @@ impl Viewport {
         }
     }
 
-    fn clicks(&mut self, ui: &Ui, response: &Response, bench: &mut Bench, marked: Option<Id>) {
+    fn clicks(
+        &mut self,
+        ui: &Ui,
+        response: &Response,
+        bench: &mut Bench,
+        (marked, shapes): (Option<Id>, bool),
+    ) {
         let (adds, orbits) = ui.input(|input| {
             (
                 input.modifiers.command || input.modifiers.shift,
@@ -542,7 +565,7 @@ impl Viewport {
             }
         });
 
-        if !response.clicked() || orbits || self.gripped.is_some() {
+        if !response.clicked() || orbits || shapes || self.gripped.is_some() {
             return;
         }
 

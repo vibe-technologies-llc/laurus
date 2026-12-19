@@ -23,12 +23,17 @@ use crate::{
     error::{Error, Result},
     face::{Face, pixels_of},
     glyph::{self, Icon},
+    handles::Tool,
     layout,
     log::Messages,
     look,
     memory::Memory,
-    panels::viewport::{Sight, pointed_out, shows_menu, tools, views_menu},
+    panels::{
+        shaping as brushes,
+        viewport::{Sight, pointed_out, shows_menu, tools, views_menu},
+    },
     settings::{Settings, TOOLS},
+    shaping::Sculpt,
     unsaved::Unsaved,
 };
 
@@ -197,6 +202,13 @@ impl Editor {
 
     pub const fn shows(&mut self, aspect: Option<Aspect>) {
         self.bench.reveals = aspect;
+    }
+
+    pub const fn holds_a_brush(&mut self, sculpt: Option<Sculpt>) {
+        if let Some(sculpt) = sculpt {
+            self.bench.tool = Tool::Shape;
+            self.bench.shaping.does = sculpt;
+        }
     }
 
     pub fn take_what_to_open(&mut self) -> Option<PathBuf> {
@@ -535,12 +547,12 @@ impl Editor {
                 self.bench.asks.push(then);
             }
 
-            Answer::TakesUp(text) => {
+            Answer::TakesUp(kept) => {
                 let taken = self
                     .bench
                     .document
                     .as_mut()
-                    .map(|document| document.takes_up(&text));
+                    .map(|document| document.takes_up(&kept));
 
                 if let Some(taken) = taken {
                     self.bench.tried(taken);
@@ -561,6 +573,10 @@ impl Editor {
         };
 
         stage.is_kept_at(document.path());
+
+        if self.panels.viewport.brushes.are_at_work() {
+            return;
+        }
 
         let files = stage.take_what_was_written_again();
 
@@ -656,6 +672,7 @@ impl Editor {
             stage: watched.stage,
             view: watched.view,
             found: watched.found.clone(),
+            passed: around.passed,
         });
 
         self.seconds_a_frame +=
@@ -848,6 +865,15 @@ impl Overseer for Editor {
             self.bench.tried(followed);
         }
 
+        if let Some(watched) = &mut watched
+            && !self.bench.plays
+            && let Some(document) = &mut self.bench.document
+        {
+            for (file, heights) in document.take_what_was_drawn() {
+                watched.stage.shapes(&file, &heights);
+            }
+        }
+
         if let Some(watched) = &mut watched {
             watched.stage.holds_a_motion_at(
                 self.bench
@@ -987,6 +1013,18 @@ fn shortcuts(ui: &Ui, bench: &mut Bench, types: bool) {
 
     if pressed(Modifiers::NONE, Pressed::X) {
         bench.in_its_own_axes = !bench.in_its_own_axes;
+    }
+
+    if bench.tool == Tool::Shape {
+        brushes::shortcuts(bench, |key, with_shift| {
+            let held = if with_shift {
+                Modifiers::SHIFT
+            } else {
+                Modifiers::NONE
+            };
+
+            pressed(held, key)
+        });
     }
 
     for ((_, tool, ..), key) in TOOLS.into_iter().zip(bench.tool_keys) {

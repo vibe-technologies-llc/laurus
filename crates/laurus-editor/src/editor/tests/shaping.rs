@@ -1,0 +1,545 @@
+use std::{
+    fs,
+    path::Path,
+    sync::Arc,
+    thread::sleep,
+    time::{Duration, Instant},
+};
+
+use egui::{Pos2, pos2};
+use glam::DVec3;
+use laurus_asset::{Ground, Heights};
+use laurus_platform::{Button, Event, Key, Modifiers, Press, Scroll};
+use laurus_scene::{Ground as Cover, Strewn};
+
+use super::{Answer, CONTROL, Dialog, Driven, FRAME, button, id, key_event, moved, started_again};
+use crate::{
+    handles::Tool,
+    shaping::{Cannot, Sculpt, land_of},
+};
+
+const SAMPLES: u32 = 129;
+const COMES_WITHIN: Duration = Duration::from_secs(20);
+const HILLS: &str = "land/hills.png";
+const SNOW: &str = "land/hills-snow.png";
+
+const LAND: &str = "laurus = \"scene\"
+version = 1
+
+[entities.hills]
+terrain = { heights = \"land/hills.png\", across = 64.0, rises = 20.0 }
+
+[entities.rock]
+parent = \"hills\"
+ground = {}
+
+[entities.snow]
+parent = \"hills\"
+ground = { over = 1 }
+
+[entities.grass]
+parent = \"hills\"
+strewn = { model = \"grass.glb\" }
+
+[entities.lamp]
+place.at = [20.0, 25.0, 0.0]
+lamp = {}
+
+[entities.view]
+place = { at = [0.0, 45.0, 30.0], pitch = -50.0 }
+view = {}
+";
+
+fn rolls(x: u32, z: u32) -> f32 {
+    0.4 + 0.05 * (x as f32 * 0.1).sin() + 0.05 * (z as f32 * 0.13).cos()
+}
+
+fn written_in(folder: &Path) -> Heights {
+    Heights::read(&folder.join(HILLS)).expect("a picture")
+}
+
+impl Driven {
+    fn over_a_terrain(named: &str) -> Self {
+        let mut driven = Self::with(named, |folder| {
+            let heights = Heights::made(SAMPLES, SAMPLES, rolls);
+
+            fs::create_dir_all(folder.join("land")).expect("a folder");
+            fs::write(folder.join(HILLS), heights.as_png()).expect("a picture");
+            fs::write(folder.join("scene.toml"), LAND).expect("a scene");
+        });
+
+        driven.stage.wait_for_what_is_coming();
+        driven.editor.choose("hills").expect("a terrain");
+        driven.editor.bench.tool = Tool::Shape;
+        driven.editor.bench.shaping.across = 12.0;
+        driven
+    }
+
+    fn holds(&mut self, chosen: &str, sculpt: Sculpt) {
+        self.editor.choose(chosen).expect("an entity");
+        self.editor.bench.shaping.does = sculpt;
+    }
+
+    fn ground(&self) -> Arc<Ground> {
+        self.stage.ground_of(&id("hills")).expect("a ground").1
+    }
+
+    fn over_the_ground(&self, x: f32, z: f32) -> Pos2 {
+        let height = self.ground().height_at(x, z).expect("a height");
+
+        self.shown(DVec3::new(f64::from(x), f64::from(height), f64::from(z)))
+    }
+
+    fn presses_over(&mut self, x: f32, z: f32) {
+        let at = self.over_the_ground(x, z);
+
+        self.frame(&[moved(at)]);
+        self.frame(&[button(Button::Left, Press::Pressed)]);
+    }
+
+    fn strokes(&mut self, x: f32, z: f32) {
+        self.presses_over(x, z);
+
+        for _ in 0..20 {
+            self.frame(&[]);
+        }
+
+        self.frame(&[button(Button::Left, Press::Released)]);
+    }
+
+    fn picture(&self, file: &str) -> Arc<Heights> {
+        Arc::clone(self.document().picture(file).expect("a picture"))
+    }
+
+    fn frames_until(&mut self, holds: impl Fn(&Self) -> bool) {
+        let began = Instant::now();
+
+        while !holds(self) {
+            assert!(began.elapsed() < COMES_WITHIN, "it never came");
+
+            sleep(Duration::from_millis(5));
+            self.frame(&[]);
+        }
+    }
+
+    fn painted(&self, of: &str) -> String {
+        let written = &self.document().scene().entities[&id(of)];
+        let strewn = written.part::<Strewn>().map(|strewn| strewn.painted);
+
+        written
+            .part::<Cover>()
+            .map(|cover| cover.painted)
+            .or(strewn)
+            .expect("a cover")
+    }
+}
+
+fn at_the_middle_of(heights: &Heights) -> f32 {
+    heights.at(SAMPLES / 2, SAMPLES / 2)
+}
+
+#[test]
+fn a_terrain_is_shaped_seen_undone_saved_and_opened_again_as_it_was_left() {
+    let mut driven = Driven::over_a_terrain("shaped");
+
+    let before = written_in(&driven.folder);
+
+    driven.strokes(0.0, 0.0);
+
+    let shaped = driven.picture(HILLS);
+
+    assert!(at_the_middle_of(&shaped) > at_the_middle_of(&before) + 0.005);
+    assert_eq!(shaped.at(2, 2), before.at(2, 2));
+    assert_eq!(driven.document().can_undo(), Some("raise"));
+    assert!(driven.document().is_unsaved());
+    assert_eq!(driven.editor.bench.foremost, Some(id("hills")));
+    assert_eq!(written_in(&driven.folder), before);
+
+    driven.frames_until(|driven| Arc::ptr_eq(driven.ground().heights(), &shaped));
+    driven.press_with_control(Key::KeyZ);
+
+    assert_eq!(*driven.picture(HILLS), before);
+    assert!(!driven.document().is_unsaved());
+    assert_eq!(driven.document().can_undo(), None);
+
+    driven.frames_until(|driven| **driven.ground().heights() == before);
+    driven.press_with_control(Key::KeyY);
+    driven.press_with_control(Key::KeyS);
+
+    assert!(!driven.document().is_unsaved());
+    assert_eq!(written_in(&driven.folder), *shaped);
+
+    for _ in 0..80 {
+        sleep(Duration::from_millis(10));
+        driven.frame(&[]);
+    }
+
+    assert!(!driven.document().is_unsaved());
+    assert_eq!(driven.document().can_undo(), Some("raise"));
+
+    driven.opens(&driven.folder.join("scene.toml"));
+    driven.stage.wait_for_what_is_coming();
+
+    assert_eq!(**driven.ground().heights(), *shaped);
+    assert!(driven.stage.missing().iter().eq(["grass.glb"]));
+}
+
+#[test]
+fn a_stroke_given_up_leaves_the_ground_as_it_was() {
+    let mut driven = Driven::over_a_terrain("stroke-given-up");
+
+    let before = written_in(&driven.folder);
+
+    driven.holds("hills", Sculpt::Lower);
+    driven.presses_over(3.0, 2.0);
+    driven.frame(&[]);
+
+    assert_ne!(*driven.picture(HILLS), before);
+
+    driven.press(Key::Escape);
+    driven.frame(&[]);
+    driven.frame(&[button(Button::Left, Press::Released)]);
+
+    assert_eq!(*driven.picture(HILLS), before);
+    assert_eq!(driven.document().can_undo(), None);
+    assert_eq!(driven.document().can_redo(), None);
+    assert!(!driven.document().is_unsaved());
+}
+
+#[test]
+fn a_stroke_is_one_step_among_the_others_and_each_goes_back_in_its_turn() {
+    let mut driven = Driven::over_a_terrain("in-turn");
+
+    let before = written_in(&driven.folder);
+
+    driven.strokes(0.0, 0.0);
+
+    let raised = driven.picture(HILLS);
+
+    driven.editor.choose("lamp").expect("a lamp");
+    driven.press(Key::Delete);
+    driven.holds("hills", Sculpt::Flatten);
+    driven.strokes(4.0, 4.0);
+
+    assert_eq!(driven.document().can_undo(), Some("flatten"));
+
+    driven.press_with_control(Key::KeyZ);
+
+    assert!(Arc::ptr_eq(&driven.picture(HILLS), &raised));
+    assert_eq!(driven.document().can_undo(), Some("delete"));
+
+    driven.press_with_control(Key::KeyZ);
+
+    assert!(driven.document().scene().entities.contains_key(&id("lamp")));
+
+    driven.press_with_control(Key::KeyZ);
+
+    assert_eq!(*driven.picture(HILLS), before);
+    assert_eq!(driven.document().can_undo(), None);
+}
+
+#[test]
+fn what_is_painted_for_the_first_time_gets_a_picture_of_its_own_in_the_same_step() {
+    let mut driven = Driven::over_a_terrain("painted");
+
+    let at = driven.folder.join(SNOW);
+
+    driven.holds("snow", Sculpt::Paint);
+    driven.strokes(0.0, 0.0);
+
+    let sheet = driven.picture(SNOW);
+
+    assert_eq!(driven.painted("snow"), SNOW);
+    assert_eq!(driven.document().can_undo(), Some("paint"));
+    assert_eq!([sheet.wide(), sheet.deep()], [SAMPLES, SAMPLES]);
+    assert!(at_the_middle_of(&sheet) > 0.9);
+    assert_eq!(sheet.at(2, 2), 0.0);
+    assert!(!at.exists());
+
+    driven.frames_until(|driven| {
+        driven.ground().coverings()[0]
+            .painted
+            .as_ref()
+            .is_some_and(|painted| Arc::ptr_eq(painted, &sheet))
+    });
+    driven.press_with_control(Key::KeyZ);
+
+    assert_eq!(driven.painted("snow"), "");
+    assert!(!driven.document().is_unsaved());
+
+    driven.press_with_control(Key::KeyS);
+
+    assert!(!at.exists());
+
+    driven.holds("grass", Sculpt::Unpaint);
+    driven.strokes(0.0, 0.0);
+    driven.holds("snow", Sculpt::Paint);
+    driven.strokes(0.0, 0.0);
+    driven.press_with_control(Key::KeyS);
+
+    let grass = driven.painted("grass");
+    let thinned = Heights::read(&driven.folder.join(&grass)).expect("a picture");
+
+    assert_eq!(grass, "land/hills-grass.png");
+    assert_eq!(driven.painted("snow"), SNOW);
+    assert!(at.exists());
+    assert_eq!(at_the_middle_of(&thinned), 0.0);
+    assert_eq!(thinned.at(2, 2), 1.0);
+    assert!(!driven.document().is_unsaved());
+    assert!(driven.stage.missing().iter().eq(["grass.glb"]));
+}
+
+#[test]
+fn a_picture_that_cannot_be_written_stays_unsaved_and_is_written_once_it_can() {
+    let mut driven = Driven::over_a_terrain("cannot-write");
+
+    let [land, away] = ["land", "away"].map(|named| driven.folder.join(named));
+
+    driven.strokes(0.0, 0.0);
+
+    let shaped = driven.picture(HILLS);
+
+    fs::rename(&land, &away).expect("the folder goes");
+    fs::write(&land, "in the way").expect("a file");
+    driven.press_with_control(Key::KeyS);
+
+    assert!(driven.document().is_unsaved());
+    assert!(
+        driven
+            .editor
+            .bench
+            .messages
+            .last()
+            .is_some_and(|last| last.said.contains("could not be saved"))
+    );
+
+    fs::remove_file(&land).expect("the file goes");
+    fs::rename(&away, &land).expect("the folder comes back");
+    driven.press_with_control(Key::KeyS);
+
+    assert!(!driven.document().is_unsaved());
+    assert_eq!(written_in(&driven.folder), *shaped);
+}
+
+#[test]
+fn a_picture_written_elsewhere_is_taken_up_beside_the_strokes_that_are_not_saved() {
+    let mut driven = Driven::over_a_terrain("two-hands");
+
+    driven.strokes(0.0, 0.0);
+
+    let mine = driven.picture(HILLS);
+    let theirs = Heights::made(
+        SAMPLES,
+        SAMPLES,
+        |x, z| {
+            if x < 10 { 0.9 } else { rolls(x, z) }
+        },
+    );
+
+    fs::write(driven.folder.join(HILLS), theirs.as_png()).expect("a picture");
+    driven.frames_until(|driven| driven.picture(HILLS).at(2, 2) > 0.8);
+
+    let both = driven.picture(HILLS);
+
+    assert_eq!(at_the_middle_of(&both), at_the_middle_of(&mine));
+    assert!(driven.document().is_unsaved());
+
+    driven.frames_until(|driven| Arc::ptr_eq(driven.ground().heights(), &both));
+    driven.press_with_control(Key::KeyS);
+
+    assert_eq!(written_in(&driven.folder), *both);
+
+    driven.press_with_control(Key::KeyZ);
+
+    assert!(Arc::ptr_eq(&driven.picture(HILLS), &mine));
+    assert!(driven.document().is_unsaved());
+}
+
+#[test]
+fn what_was_written_elsewhere_a_moment_before_a_save_is_not_written_over() {
+    let mut driven = Driven::over_a_terrain("a-moment-before");
+
+    driven.strokes(0.0, 0.0);
+
+    let mine = driven.picture(HILLS);
+    let theirs = Heights::made(
+        SAMPLES,
+        SAMPLES,
+        |x, z| {
+            if x < 10 { 0.9 } else { rolls(x, z) }
+        },
+    );
+
+    fs::write(driven.folder.join(HILLS), theirs.as_png()).expect("a picture");
+    driven.press_with_control(Key::KeyS);
+
+    let written = written_in(&driven.folder);
+
+    assert!(written.at(2, 2) > 0.8);
+    assert_eq!(at_the_middle_of(&written), at_the_middle_of(&mine));
+    assert!(!driven.document().is_unsaved());
+
+    driven.strokes(0.0, 0.0);
+    fs::write(driven.folder.join(HILLS), "no picture at all").expect("a file");
+    driven.press_with_control(Key::KeyS);
+
+    assert!(driven.document().is_unsaved());
+    assert_eq!(
+        fs::read(driven.folder.join(HILLS)).expect("a file"),
+        b"no picture at all"
+    );
+}
+
+#[test]
+fn strokes_that_were_not_saved_when_the_editor_stopped_are_offered_again() {
+    let mut driven = Driven::over_a_terrain("stopped");
+
+    let before = written_in(&driven.folder);
+
+    driven.strokes(0.0, 0.0);
+    driven.holds("snow", Sculpt::Paint);
+    driven.strokes(0.0, 0.0);
+
+    let [shaped, painted] = [HILLS, SNOW].map(|file| driven.picture(file));
+
+    driven.passes = Duration::from_secs(11);
+    driven.frame(&[]);
+    driven.passes = FRAME;
+    started_again(&mut driven);
+    driven.stage.wait_for_what_is_coming();
+
+    let Some(Dialog::Left(left)) = driven.editor.dialog.take() else {
+        panic!("nothing is offered");
+    };
+
+    assert_eq!(**driven.ground().heights(), before);
+
+    driven.editor.answered(Answer::TakesUp(left.kept));
+    driven.frame(&[]);
+
+    assert_eq!(driven.picture(HILLS), shaped);
+    assert_eq!(driven.picture(SNOW), painted);
+    assert_eq!(driven.painted("snow"), SNOW);
+    assert!(driven.document().is_unsaved());
+
+    driven.press_with_control(Key::KeyS);
+    driven.frame(&[]);
+
+    let kept = fs::read_dir(driven.folder.join("settings/unsaved")).expect("a folder");
+
+    assert_eq!(kept.count(), 0);
+    assert_eq!(written_in(&driven.folder), *shaped);
+    assert!(driven.folder.join(SNOW).exists());
+}
+
+#[test]
+fn a_game_is_played_on_the_ground_as_it_was_shaped() {
+    let mut driven = Driven::over_a_terrain("played");
+
+    driven.strokes(0.0, 0.0);
+
+    let shaped = driven.picture(HILLS);
+
+    driven.press(Key::F5);
+
+    assert!(driven.editor.bench.plays);
+
+    driven.frames_until(|driven| {
+        driven
+            .stage
+            .ground_of(&id("hills"))
+            .is_some_and(|(_, ground)| Arc::ptr_eq(ground.heights(), &shaped))
+    });
+}
+
+#[test]
+fn what_cannot_be_shaped_says_why_and_a_click_still_chooses() {
+    let mut driven = Driven::over_a_terrain("cannot");
+    let why = |driven: &Driven, sculpt| land_of(&driven.editor.bench, &driven.stage, sculpt).err();
+
+    assert_eq!(why(&driven, Sculpt::Raise), None);
+    assert_eq!(
+        why(&driven, Sculpt::Paint),
+        Some(Cannot::PaintsTheGroundItself)
+    );
+
+    driven.editor.choose("rock").expect("a cover");
+
+    assert_eq!(why(&driven, Sculpt::Raise), None);
+    assert_eq!(why(&driven, Sculpt::Paint), Some(Cannot::LiesUnderAll));
+
+    driven.editor.choose("lamp").expect("a lamp");
+
+    assert_eq!(why(&driven, Sculpt::Raise), Some(Cannot::IsNoTerrain));
+
+    driven.editor.bench.choose_nothing();
+
+    assert_eq!(why(&driven, Sculpt::Raise), Some(Cannot::NothingIsChosen));
+
+    driven.click(driven.shown(DVec3::new(20.0, 25.0, 0.0)));
+
+    assert_eq!(driven.editor.bench.foremost, Some(id("lamp")));
+}
+
+#[test]
+fn a_brush_is_chosen_and_sized_from_the_keys_and_the_wheel_and_the_eye_stays() {
+    let mut driven = Driven::over_a_terrain("keys");
+
+    let stood = driven.view.position;
+    let turns = |down| {
+        Event::Scrolled(Scroll {
+            notches_down: down,
+            ..Scroll::default()
+        })
+    };
+    let shift = Modifiers {
+        control: false,
+        shift: true,
+        ..CONTROL
+    };
+
+    driven.frame(&[moved(driven.over_the_ground(0.0, 0.0))]);
+    driven.press(Key::Digit4);
+    driven.press(Key::BracketRight);
+
+    let shaping = driven.editor.bench.shaping;
+
+    assert_eq!(shaping.does, Sculpt::Flatten);
+    assert!(shaping.across > 12.0);
+
+    driven.frame(&[Event::Modified(CONTROL), turns(-2.0)]);
+
+    let wider = driven.editor.bench.shaping;
+
+    assert!(wider.across > shaping.across && wider.strength == shaping.strength);
+
+    driven.frame(&[
+        Event::Modified(shift),
+        turns(-1.0),
+        key_event(Key::BracketRight, Press::Pressed),
+    ]);
+
+    let stronger = driven.editor.bench.shaping;
+
+    assert!(stronger.across == wider.across && stronger.strength > wider.strength);
+
+    for _ in 0..10 {
+        driven.frame(&[Event::Modified(Modifiers::default())]);
+    }
+
+    assert_eq!(driven.view.position, stood);
+
+    driven.frame(&[turns(-1.0)]);
+    driven.frame(&[]);
+
+    assert_ne!(driven.view.position, stood);
+    assert_eq!(driven.editor.bench.shaping, stronger);
+
+    let under_the_bar =
+        driven.editor.panels.viewport.shown_in.min.to_vec2() + pos2(30.0, 24.0).to_vec2();
+
+    driven.click(under_the_bar.to_pos2());
+
+    assert_eq!(driven.document().can_undo(), None);
+    assert_eq!(driven.editor.bench.foremost, Some(id("hills")));
+}

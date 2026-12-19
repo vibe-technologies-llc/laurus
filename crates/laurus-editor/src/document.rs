@@ -1,18 +1,26 @@
+mod pictures;
+
 use std::{
     collections::{BTreeMap, BTreeSet, VecDeque},
     fs,
     hash::{DefaultHasher, Hash, Hasher},
     mem,
     path::{Path, PathBuf},
+    sync::Arc,
 };
 
+use laurus_asset::Heights;
 use laurus_runtime::PrefabFiles;
 use laurus_scene::{Id, Part, Parts, Place, Registry, Scene, Standing, Value, Written};
 
+pub use self::pictures::Drawn;
+use self::pictures::{Pictures, Sides};
 use crate::error::{Error, Result};
 
 const MOST_DEEDS: usize = 1000;
+const MOST_BYTES_OF_PICTURES_REMEMBERED: usize = 256 << 20;
 const MOST_ENTITIES_REMEMBERED: usize = 1 << 18;
+const TAKES_UP_WHAT_IS_WRITTEN: &str = "take up what was written elsewhere";
 const METRES_WORTH_WRITING: f64 = 1e-4;
 const DEGREES_WORTH_WRITING: f32 = 1e-3;
 const DIGITS_OF_A_SCALE: i32 = 5;
@@ -28,7 +36,22 @@ struct Deed {
     named: &'static str,
     entities: Entities,
     whole: Option<[Parts; 2]>,
+    pictures: BTreeMap<String, Sides>,
+    bytes_of_pictures: usize,
     hand: Option<Hand>,
+}
+
+#[derive(Default)]
+struct Difference {
+    entities: Entities,
+    whole: Option<[Parts; 2]>,
+    pictures: BTreeMap<String, Sides>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Kept {
+    pub text: String,
+    pub pictures: Vec<Drawn>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -51,6 +74,7 @@ pub struct Document {
     scene: Scene,
     as_saved: Scene,
     on_disk: Option<u64>,
+    pictures: Pictures,
     to_follow: BTreeSet<String>,
     done: VecDeque<Deed>,
     undone: Vec<Deed>,
@@ -65,6 +89,8 @@ pub struct Editing<'a> {
     scene: &'a mut Scene,
     before: BTreeMap<Id, Option<Written>>,
     whole_before: Option<Parts>,
+    pictures: &'a mut Pictures,
+    pictures_before: BTreeMap<String, Arc<Heights>>,
 }
 
 impl Editing<'_> {
@@ -96,11 +122,64 @@ impl Editing<'_> {
 
         &mut self.scene.whole
     }
+
+    pub fn draw(&mut self, file: &str, heights: &Arc<Heights>) {
+        if let Some(before) = self.pictures.becomes(file, heights) {
+            self.pictures_before
+                .entry(file.to_owned())
+                .or_insert(before);
+        }
+    }
+}
+
+impl Difference {
+    fn is_nothing(&self) -> bool {
+        !self.is_of_the_scene() && self.pictures.is_empty()
+    }
+
+    fn is_of_the_scene(&self) -> bool {
+        !self.entities.is_empty() || self.whole.is_some()
+    }
 }
 
 impl Deed {
     fn size(&self) -> usize {
         self.entities.len() + 1
+    }
+
+    fn goes_on_with(&mut self, number: u64, difference: Difference) {
+        self.number = number;
+
+        for (id, [before, after]) in difference.entities {
+            self.entities
+                .entry(id)
+                .and_modify(|sides| sides[1].clone_from(&after))
+                .or_insert([before, after]);
+        }
+
+        if let Some([before, after]) = difference.whole {
+            match &mut self.whole {
+                Some(sides) => sides[1] = after,
+                None => self.whole = Some([before, after]),
+            }
+        }
+
+        for (file, [before, after]) in difference.pictures {
+            self.pictures
+                .entry(file)
+                .and_modify(|sides| sides[1].clone_from(&after))
+                .or_insert([before, after]);
+        }
+
+        self.weighs_its_pictures();
+    }
+
+    fn weighs_its_pictures(&mut self) {
+        self.bytes_of_pictures = self
+            .pictures
+            .values()
+            .map(|[before, after]| before.bytes_apart(after))
+            .sum();
     }
 
     fn side(&self, after: bool) -> impl Iterator<Item = (&Id, Option<&Written>)> {
@@ -118,6 +197,7 @@ impl Document {
             registry,
             as_saved: scene.clone(),
             on_disk: what_is_at(path),
+            pictures: Pictures::default(),
             to_follow: BTreeSet::new(),
             scene,
             done: VecDeque::new(),
@@ -132,6 +212,10 @@ impl Document {
 
     pub const fn revision(&self) -> u64 {
         self.revision
+    }
+
+    pub const fn times_changed(&self) -> [u64; 2] {
+        [self.revision, self.pictures.times_drawn()]
     }
 
     pub fn path(&self) -> &Path {
@@ -151,7 +235,38 @@ impl Document {
     }
 
     pub fn is_unsaved(&self) -> bool {
-        self.now() != self.saved
+        self.now() != self.saved || self.pictures.are_changed_from_what_is_written()
+    }
+
+    pub fn picture(&self, file: &str) -> Option<&Arc<Heights>> {
+        self.pictures.now(file)
+    }
+
+    pub fn path_of_a_picture(&self, file: &str) -> Option<&Path> {
+        self.pictures.path_of(file)
+    }
+
+    pub fn begins_a_picture(&mut self, file: &str, path: &Path, heights: Arc<Heights>) {
+        self.pictures.begins(file, path, heights);
+    }
+
+    pub fn takes_in_a_picture(
+        &mut self,
+        file: &str,
+        path: &Path,
+        reads: impl FnOnce() -> Result<Arc<Heights>>,
+    ) -> Result<()> {
+        if self.pictures.holds(file) {
+            self.follows_its_pictures([file])?;
+        } else {
+            self.pictures.takes_in(file, path, reads()?);
+        }
+
+        Ok(())
+    }
+
+    pub fn take_what_was_drawn(&mut self) -> Vec<(String, Arc<Heights>)> {
+        self.pictures.take_what_was_drawn()
     }
 
     pub fn can_undo(&self) -> Option<&'static str> {
@@ -178,12 +293,15 @@ impl Document {
             scene: &mut self.scene,
             before: BTreeMap::new(),
             whole_before: None,
+            pictures: &mut self.pictures,
+            pictures_before: BTreeMap::new(),
         };
 
         let said = with(&mut editing);
         let Editing {
             before,
             whole_before,
+            pictures_before,
             ..
         } = editing;
 
@@ -199,66 +317,80 @@ impl Document {
             .filter(|before| *before != self.scene.whole)
             .map(|before| [before, self.scene.whole.clone()]);
 
-        if !entities.is_empty() || whole.is_some() {
-            self.revision += 1;
-            self.changed.entities.extend(entities.keys().cloned());
-            self.changed.whole |= whole.is_some();
-            self.undone.clear();
-            self.did(named, hand, entities, whole);
+        let difference = Difference {
+            entities,
+            whole,
+            pictures: self.pictures.changed_since(pictures_before),
+        };
+
+        if !difference.is_nothing() {
+            self.revision += u64::from(difference.is_of_the_scene());
+            self.changed
+                .entities
+                .extend(difference.entities.keys().cloned());
+            self.changed.whole |= difference.whole.is_some();
+            self.did(named, hand, difference);
+            self.forgets_what_was_undone();
         }
 
         said
     }
 
-    fn did(
-        &mut self,
-        named: &'static str,
-        hand: Option<Hand>,
-        entities: Entities,
-        whole: Option<[Parts; 2]>,
-    ) {
+    fn forgets_what_was_undone(&mut self) {
+        if self.undone.is_empty() {
+            return;
+        }
+
+        self.undone.clear();
+
+        let (scene, done) = (&self.scene, &self.done);
+
+        self.pictures.forgets_all_but(|file| {
+            done.iter().any(|deed| deed.pictures.contains_key(file)) || is_named_in(scene, file)
+        });
+    }
+
+    fn did(&mut self, named: &'static str, hand: Option<Hand>, difference: Difference) {
         self.deeds += 1;
 
+        let number = self.deeds;
         let goes_on = self
             .done
             .back_mut()
             .filter(|last| hand.is_some() && last.hand == hand && last.named == named);
 
         if let Some(last) = goes_on {
-            last.number = self.deeds;
+            last.goes_on_with(number, difference);
+        } else {
+            let mut deed = Deed {
+                number,
+                named,
+                entities: difference.entities,
+                whole: difference.whole,
+                pictures: difference.pictures,
+                bytes_of_pictures: 0,
+                hand,
+            };
 
-            for (id, [before, after]) in entities {
-                last.entities
-                    .entry(id)
-                    .and_modify(|sides| sides[1].clone_from(&after))
-                    .or_insert([before, after]);
-            }
-
-            if let Some([before, after]) = whole {
-                match &mut last.whole {
-                    Some(sides) => sides[1] = after,
-                    None => last.whole = Some([before, after]),
-                }
-            }
-
-            return;
+            deed.weighs_its_pictures();
+            self.done.push_back(deed);
         }
 
-        self.done.push_back(Deed {
-            number: self.deeds,
-            named,
-            entities,
-            whole,
-            hand,
-        });
+        self.forgets_the_first_deeds();
+    }
 
+    fn forgets_the_first_deeds(&mut self) {
         let mut remembered: usize = self.done.iter().map(Deed::size).sum();
+        let mut bytes: usize = self.done.iter().map(|deed| deed.bytes_of_pictures).sum();
 
         while self.done.len() > 1
-            && (self.done.len() > MOST_DEEDS || remembered > MOST_ENTITIES_REMEMBERED)
+            && (self.done.len() > MOST_DEEDS
+                || remembered > MOST_ENTITIES_REMEMBERED
+                || bytes > MOST_BYTES_OF_PICTURES_REMEMBERED)
             && let Some(forgotten) = self.done.pop_front()
         {
             remembered -= forgotten.size();
+            bytes -= forgotten.bytes_of_pictures;
             self.bottom = forgotten.number;
         }
     }
@@ -270,7 +402,11 @@ impl Document {
     }
 
     fn goes_to(&mut self, deed: &Deed, after: bool) {
-        self.revision += 1;
+        self.revision += u64::from(!deed.entities.is_empty() || deed.whole.is_some());
+
+        for (file, sides) in &deed.pictures {
+            self.pictures.becomes(file, &sides[usize::from(after)]);
+        }
 
         for (id, written) in deed.side(after) {
             match written {
@@ -303,7 +439,7 @@ impl Document {
     pub fn takes_back(&mut self, hand: Hand) {
         if self.done.back().is_some_and(|last| last.hand == Some(hand)) {
             self.undo();
-            self.undone.pop();
+            self.forgets_what_was_undone();
         }
     }
 
@@ -315,6 +451,16 @@ impl Document {
     }
 
     pub fn save(&mut self) -> Result<()> {
+        let scene = &self.scene;
+        let elsewhere = self
+            .pictures
+            .written_elsewhere(|file| is_named_in(scene, file));
+
+        self.follows_its_pictures(elsewhere.iter().map(String::as_str))?;
+
+        let scene = &self.scene;
+
+        self.pictures.save(|file| is_named_in(scene, file))?;
         self.prefabs
             .save(&self.scene, &self.path, &self.registry)
             .map_err(|source| Error::Saving {
@@ -330,6 +476,52 @@ impl Document {
     }
 
     pub fn follows_its_files(&mut self, files: &BTreeSet<String>) -> Result<bool> {
+        let (pictures, files): (BTreeSet<String>, BTreeSet<String>) = files
+            .iter()
+            .cloned()
+            .partition(|file| self.pictures.holds(file));
+
+        let is_of_the_scene = !files.is_empty() || !self.to_follow.is_empty();
+        let scene = if is_of_the_scene {
+            self.follows_its_scenes(&files)
+        } else {
+            Ok(false)
+        };
+        let pictures = self.follows_its_pictures(pictures.iter().map(String::as_str));
+
+        Ok(scene? | pictures?)
+    }
+
+    fn follows_its_pictures<'a>(
+        &mut self,
+        files: impl IntoIterator<Item = &'a str>,
+    ) -> Result<bool> {
+        let is_saved = !self.is_unsaved();
+        let mut taken_up = Vec::new();
+        let mut went = Ok(());
+
+        for file in files {
+            match self.pictures.with_what_was_written_elsewhere(file) {
+                Ok(None) => {}
+                Ok(Some(becomes)) => taken_up.push((file, becomes)),
+                Err(error) => went = Err(error),
+            }
+        }
+
+        self.edit(TAKES_UP_WHAT_IS_WRITTEN, None, |editing| {
+            for (file, becomes) in &taken_up {
+                editing.draw(file, becomes);
+            }
+        });
+
+        if is_saved {
+            self.saved = self.now();
+        }
+
+        went.map(|()| !taken_up.is_empty())
+    }
+
+    fn follows_its_scenes(&mut self, files: &BTreeSet<String>) -> Result<bool> {
         let runtime = |source| Error::Runtime { source };
         let on_disk = what_is_at(&self.path);
         let is_written_elsewhere = on_disk.is_some() && on_disk != self.on_disk;
@@ -365,7 +557,7 @@ impl Document {
 
         self.prefabs = prefabs;
         self.as_saved = as_saved;
-        self.becomes("take up what was written elsewhere", scene);
+        self.becomes(TAKES_UP_WHAT_IS_WRITTEN, scene, &[]);
 
         if is_saved {
             self.saved = self.now();
@@ -374,7 +566,7 @@ impl Document {
         Ok(self.revision != revision)
     }
 
-    fn becomes(&mut self, named: &'static str, scene: Scene) {
+    fn becomes(&mut self, named: &'static str, scene: Scene, pictures: &[Drawn]) {
         self.scene.strays = scene.strays;
         self.edit(named, None, |editing| {
             let gone: Vec<Id> = editing
@@ -394,7 +586,15 @@ impl Document {
             }
 
             *editing.whole() = scene.whole;
+
+            for Drawn { file, heights, .. } in pictures {
+                editing.draw(file, heights);
+            }
         });
+    }
+
+    pub fn changed_pictures(&self) -> Vec<Drawn> {
+        self.pictures.changed(|file| is_named_in(&self.scene, file))
     }
 
     pub fn put_into_text(&self) -> impl FnOnce() -> Result<String> + Send + use<> {
@@ -411,13 +611,17 @@ impl Document {
         }
     }
 
-    pub fn takes_up(&mut self, text: &str) -> Result<()> {
+    pub fn takes_up(&mut self, kept: &Kept) -> Result<()> {
         let scene = self
             .prefabs
-            .pasted(text, &self.registry)
+            .pasted(&kept.text, &self.registry)
             .map_err(|source| Error::Runtime { source })?;
 
-        self.becomes("take up what was not saved", scene);
+        for drawn in &kept.pictures {
+            self.pictures.takes_up(drawn)?;
+        }
+
+        self.becomes("take up what was not saved", scene, &kept.pictures);
 
         Ok(())
     }
@@ -806,6 +1010,18 @@ impl Document {
             editing.whole_before = whole_before;
         });
     }
+}
+
+fn is_named_in(scene: &Scene, file: &str) -> bool {
+    let names_it = |written: &Written| {
+        written
+            .parts
+            .values()
+            .flat_map(|table| table.values())
+            .any(|value| value.as_str() == Some(file))
+    };
+
+    scene.entities.values().any(names_it)
 }
 
 fn what_is_at(path: &Path) -> Option<u64> {

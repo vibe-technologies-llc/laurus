@@ -1,0 +1,541 @@
+use std::{
+    fmt,
+    ops::RangeInclusive,
+    path::{Path, PathBuf},
+    sync::Arc,
+    time::Duration,
+};
+
+use glam::{DVec3, Vec2, Vec3};
+use laurus_asset::{Brush, Does, Ground, MOST_LAID_OVER, Stroke, files};
+use laurus_runtime::Stage;
+use laurus_scene::{Ground as Cover, Id, Part, Standing, Strewn, Terrain, Written};
+
+use crate::{
+    bench::Bench,
+    camera::Ray,
+    document::{Document, Hand, called_after},
+    error::{Error, Result},
+    glyph::Icon,
+};
+
+const PAINTED: &str = "painted";
+const RADII_A_SECOND: f32 = 1.0;
+const SHARES_A_SECOND: f32 = 10.0;
+const NARROWEST: f32 = 0.5;
+const WIDEST: f32 = 4000.0;
+const WEAKEST: f32 = 0.01;
+const WIDER_A_STEP: f32 = 1.2;
+const STRONGER_A_STEP: f32 = 0.05;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Sculpt {
+    #[default]
+    Raise,
+    Lower,
+    Smooth,
+    Flatten,
+    Paint,
+    Unpaint,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Shaping {
+    pub does: Sculpt,
+    pub across: f32,
+    pub strength: f32,
+    pub softness: f32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Cannot {
+    NothingIsChosen,
+    IsNoTerrain,
+    HasNoHeights,
+    RisesByNothing,
+    PaintsTheGroundItself,
+    LiesUnderAll,
+    LiesOverTooMany,
+    IsNotThere { file: String },
+    IsInAPack { file: String },
+    IsNotHereYet,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Dressing {
+    id: Id,
+    part: &'static str,
+}
+
+pub struct Land {
+    pub ground: Arc<Ground>,
+    pub standing: Standing,
+    heights: String,
+    path: PathBuf,
+    drawn_in: String,
+    begins: Option<Dressing>,
+}
+
+pub struct Stroking {
+    stroke: Stroke,
+    file: String,
+    begins: Option<Dressing>,
+    sculpt: Sculpt,
+    does: Does,
+    brush: Brush,
+    hand: Hand,
+}
+
+impl Sculpt {
+    pub const ALL: [Self; 6] = [
+        Self::Raise,
+        Self::Lower,
+        Self::Smooth,
+        Self::Flatten,
+        Self::Paint,
+        Self::Unpaint,
+    ];
+
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Raise => "raise",
+            Self::Lower => "lower",
+            Self::Smooth => "smooth",
+            Self::Flatten => "flatten",
+            Self::Paint => "paint",
+            Self::Unpaint => "unpaint",
+        }
+    }
+
+    pub const fn said(self) -> &'static str {
+        match self {
+            Self::Raise => "Raise the ground",
+            Self::Lower => "Lower the ground",
+            Self::Smooth => "Smooth the ground",
+            Self::Flatten => "Flatten the ground to the height where the stroke begins",
+            Self::Paint => "Paint where the chosen cover lies or the chosen plants grow",
+            Self::Unpaint => "Take away what is painted",
+        }
+    }
+
+    pub const fn icon(self) -> Icon {
+        match self {
+            Self::Raise => Icon::Raise,
+            Self::Lower => Icon::Lower,
+            Self::Smooth => Icon::Smooth,
+            Self::Flatten => Icon::Flatten,
+            Self::Paint => Icon::Paint,
+            Self::Unpaint => Icon::Unpaint,
+        }
+    }
+
+    pub fn named(word: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|sculpt| sculpt.name() == word)
+    }
+
+    pub const fn paints(self) -> bool {
+        matches!(self, Self::Paint | Self::Unpaint)
+    }
+
+    const fn the_other_way(self) -> Self {
+        match self {
+            Self::Raise => Self::Lower,
+            Self::Lower => Self::Raise,
+            Self::Paint => Self::Unpaint,
+            Self::Unpaint => Self::Paint,
+            Self::Smooth | Self::Flatten => self,
+        }
+    }
+}
+
+impl Default for Shaping {
+    fn default() -> Self {
+        Self {
+            does: Sculpt::default(),
+            across: 40.0,
+            strength: 0.3,
+            softness: 0.7,
+        }
+    }
+}
+
+impl Shaping {
+    pub const ACROSS: RangeInclusive<f32> = NARROWEST..=WIDEST;
+    pub const STRENGTH: RangeInclusive<f32> = WEAKEST..=1.0;
+
+    pub fn widens(&mut self, steps: f32) {
+        self.across = (self.across * WIDER_A_STEP.powf(steps)).clamp(NARROWEST, WIDEST);
+    }
+
+    pub fn strengthens(&mut self, steps: f32) {
+        self.strength = (self.strength + steps * STRONGER_A_STEP).clamp(WEAKEST, 1.0);
+    }
+
+    pub const fn held(&self, inverts: bool, smooths: bool) -> Self {
+        Self {
+            does: if smooths && !self.does.paints() {
+                Sculpt::Smooth
+            } else if inverts {
+                self.does.the_other_way()
+            } else {
+                self.does
+            },
+            ..*self
+        }
+    }
+
+    pub fn radius_on(&self, land: &Land) -> f32 {
+        self.across * 0.5 / land.standing.scale().max(f32::MIN_POSITIVE)
+    }
+
+    fn works(&self, land: &Land, at: Vec3) -> Does {
+        let rises = land.ground.lay().rises;
+        let risen = self.strength * self.radius_on(land) * RADII_A_SECOND / rises;
+        let shares = self.strength * SHARES_A_SECOND;
+
+        match self.does {
+            Sculpt::Raise => Does::Adds { a_second: risen },
+            Sculpt::Lower => Does::Adds { a_second: -risen },
+            Sculpt::Smooth => Does::Evens { a_second: shares },
+            Sculpt::Paint => Does::Adds { a_second: shares },
+            Sculpt::Unpaint => Does::Adds { a_second: -shares },
+
+            Sculpt::Flatten => Does::Levels {
+                to: at.y / rises,
+                a_second: shares,
+            },
+        }
+    }
+}
+
+impl fmt::Display for Cannot {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NothingIsChosen => formatter.write_str("Choose a terrain to shape it"),
+
+            Self::IsNoTerrain => formatter.write_str(
+                "What is chosen is no terrain, nor a cover of one or anything strewn over one",
+            ),
+
+            Self::HasNoHeights => {
+                formatter.write_str("The terrain has no picture of its heights to shape")
+            }
+
+            Self::RisesByNothing => {
+                formatter.write_str("The terrain rises by 0 m, so no height can be given it")
+            }
+
+            Self::PaintsTheGroundItself => formatter.write_str(
+                "Choose a cover of the terrain, or what is strewn over it, to paint where it is",
+            ),
+
+            Self::LiesUnderAll => formatter
+                .write_str("The lowest cover lies everywhere; paint those over it to lay it bare"),
+
+            Self::LiesOverTooMany => write!(
+                formatter,
+                "Only {MOST_LAID_OVER} covers are shown over the lowest, and this is not one"
+            ),
+
+            Self::IsNotThere { file } => write!(formatter, "{file} is not there"),
+
+            Self::IsInAPack { file } => write!(
+                formatter,
+                "{file} is inside an exported game, which cannot be written to"
+            ),
+
+            Self::IsNotHereYet => formatter.write_str("The ground is on its way"),
+        }
+    }
+}
+
+impl Land {
+    pub const fn begins(&self) -> bool {
+        self.begins.is_some()
+    }
+
+    pub fn under(&self, ray: Ray) -> Option<Vec3> {
+        let into_it = self.standing.turned.inverse();
+        let from = into_it * (ray.from - self.standing.at).as_vec3();
+
+        self.ground.met_by(from, into_it * ray.toward)
+    }
+
+    pub fn point(&self, at: Vec2) -> Option<DVec3> {
+        let height = self.ground.height_at(at.x, at.y)?;
+
+        Some(self.standing.point(Vec3::new(at.x, height, at.y)))
+    }
+}
+
+fn over_it(
+    document: &Document,
+    terrain: &Id,
+    id: &Id,
+    written: &Written,
+) -> std::result::Result<(String, &'static str), Cannot> {
+    if let Some(strewn) = written.part::<Strewn>() {
+        return Ok((strewn.painted, Strewn::NAME));
+    }
+
+    let Some(cover) = written.part::<Cover>() else {
+        return Err(Cannot::PaintsTheGroundItself);
+    };
+    let order = (cover.over, id);
+    let lies_under = document
+        .scene()
+        .entities
+        .iter()
+        .filter(|(_, other)| other.parent.as_ref() == Some(terrain))
+        .filter_map(|(id, other)| Some((other.part::<Cover>()?.over, id)))
+        .filter(|other| *other < order)
+        .count();
+
+    match lies_under {
+        0 => Err(Cannot::LiesUnderAll),
+        1..=MOST_LAID_OVER => Ok((cover.painted, Cover::NAME)),
+        _ => Err(Cannot::LiesOverTooMany),
+    }
+}
+
+fn to_be_written(file: &str, path: PathBuf) -> std::result::Result<PathBuf, Cannot> {
+    if files::pack_around(&path).is_some() {
+        return Err(Cannot::IsInAPack {
+            file: file.to_owned(),
+        });
+    }
+
+    Ok(path)
+}
+
+fn found(document: &Document, stage: &Stage, file: &str) -> std::result::Result<PathBuf, Cannot> {
+    let held = document.path_of_a_picture(file).map(Path::to_owned);
+    let path = held.or_else(|| stage.found(file).ok());
+
+    path.ok_or_else(|| Cannot::IsNotThere {
+        file: file.to_owned(),
+    })
+    .and_then(|path| to_be_written(file, path))
+}
+
+pub fn land_of(bench: &Bench, stage: &Stage, sculpt: Sculpt) -> std::result::Result<Land, Cannot> {
+    let (Some(document), Some(id)) = (&bench.document, &bench.foremost) else {
+        return Err(Cannot::NothingIsChosen);
+    };
+    let entities = &document.scene().entities;
+
+    let written = entities.get(id).ok_or(Cannot::NothingIsChosen)?;
+    let hangs_over =
+        written.parts.contains_key(Cover::NAME) || written.parts.contains_key(Strewn::NAME);
+
+    let terrain = [Some(id), written.parent.as_ref().filter(|_| hangs_over)]
+        .into_iter()
+        .flatten()
+        .find_map(|id| Some((id, entities.get(id)?.part::<Terrain>()?)));
+    let Some((of, terrain)) = terrain else {
+        return Err(Cannot::IsNoTerrain);
+    };
+
+    if terrain.heights.is_empty() {
+        return Err(Cannot::HasNoHeights);
+    }
+
+    let heights_at = found(document, stage, &terrain.heights)?;
+
+    let (drawn_in, begins, path) = if sculpt.paints() {
+        let (painted, part) = over_it(document, of, id, written)?;
+
+        if painted.is_empty() {
+            let id = id.clone();
+
+            (painted, Some(Dressing { id, part }), heights_at)
+        } else {
+            let path = found(document, stage, &painted)?;
+
+            (painted, None, path)
+        }
+    } else if terrain.rises > 0.0 {
+        (terrain.heights.clone(), None, heights_at)
+    } else {
+        return Err(Cannot::RisesByNothing);
+    };
+    let (standing, ground) = stage.ground_of(of).ok_or(Cannot::IsNotHereYet)?;
+
+    Ok(Land {
+        ground,
+        standing,
+        heights: terrain.heights,
+        path,
+        drawn_in,
+        begins,
+    })
+}
+
+fn beside(file: &str, named: &str) -> String {
+    Path::new(file)
+        .with_file_name(named)
+        .to_string_lossy()
+        .into_owned()
+}
+
+fn unused_beside(land: &Land, of: &Id, document: &Document, stage: &Stage) -> (String, PathBuf) {
+    let heights = called_after(&land.heights);
+    let stem = format!("{heights}-{}", called_after(of.as_str()));
+    let turns = (2..).map(|turn| format!("{stem}-{turn}.png"));
+
+    [format!("{stem}.png")]
+        .into_iter()
+        .chain(turns)
+        .map(|named| {
+            (
+                beside(&land.heights, &named),
+                land.path.with_file_name(named),
+            )
+        })
+        .find(|(file, path)| {
+            !path.exists() && document.picture(file).is_none() && stage.found(file).is_err()
+        })
+        .unwrap_or_default()
+}
+
+impl Stroking {
+    pub fn begun(
+        bench: &mut Bench,
+        stage: &Stage,
+        land: &Land,
+        shaping: &Shaping,
+        at: Vec3,
+    ) -> Result<Option<Self>> {
+        let hand = bench.hand();
+
+        let Some(document) = &mut bench.document else {
+            return Ok(None);
+        };
+
+        let file = match &land.begins {
+            Some(dressing) => {
+                let (file, path) = unused_beside(land, &dressing.id, document, stage);
+                let begins_as = if shaping.does == Sculpt::Paint {
+                    0.0
+                } else {
+                    1.0
+                };
+                let sheet = land.ground.heights().filled_like(begins_as);
+
+                document.begins_a_picture(&file, &path, Arc::new(sheet));
+
+                file
+            }
+
+            None => {
+                document.takes_in_a_picture(&land.drawn_in, &land.path, || {
+                    stage
+                        .picture_of_a_ground(&land.drawn_in)
+                        .map_err(|source| Error::Runtime { source })
+                })?;
+
+                land.drawn_in.clone()
+            }
+        };
+        let Some(heights) = document.picture(&file).cloned() else {
+            return Ok(None);
+        };
+        let size = land.ground.size();
+
+        Ok(Some(Self {
+            stroke: Stroke::over(heights, size.x, size.z),
+            file,
+            begins: land.begins.clone(),
+            sculpt: shaping.does,
+            does: shaping.works(land, at),
+            brush: Brush {
+                radius: shaping.radius_on(land),
+                softness: shaping.softness,
+            },
+            hand,
+        }))
+    }
+
+    pub fn goes(&mut self, document: &mut Document, over: &Land, to: Option<Vec3>, for_: Duration) {
+        match to {
+            None => self.stroke.lifts(),
+
+            Some(to) => {
+                let corner = over.ground.size() * 0.5;
+                let to = Vec2::new(to.x + corner.x, to.z + corner.z);
+
+                self.stroke
+                    .goes(to, for_.as_secs_f32(), &self.brush, self.does);
+            }
+        }
+
+        let heights = self.stroke.heights();
+        let is_drawn = document
+            .picture(&self.file)
+            .is_some_and(|drawn| Arc::ptr_eq(drawn, heights));
+
+        if is_drawn {
+            return;
+        }
+
+        document.edit(self.sculpt.name(), Some(self.hand), |editing| {
+            if let Some(Dressing { id, part }) = &self.begins
+                && let Some(written) = editing.entity(id)
+                && let Some(table) = written.parts.get_mut(*part)
+            {
+                table.insert(PAINTED.to_owned(), self.file.clone().into());
+            }
+
+            editing.draw(&self.file, heights);
+        });
+    }
+
+    pub fn gives_up(self, document: &mut Document) {
+        document.takes_back(self.hand);
+    }
+
+    pub const fn sculpt(&self) -> Sculpt {
+        self.sculpt
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{env, fs, process};
+
+    use super::{Cannot, Sculpt, Shaping, to_be_written};
+
+    #[test]
+    fn a_picture_inside_an_exported_game_is_not_written_to() {
+        let pack = env::temp_dir().join(format!("laurus-editor-pack-{}.laurus", process::id()));
+        let beside = pack.with_file_name("hills.png");
+
+        fs::write(&pack, "").expect("a file");
+
+        let within = to_be_written("hills.png", pack.join("hills.png"));
+
+        fs::remove_file(&pack).ok();
+
+        assert!(matches!(&within, Err(Cannot::IsInAPack { file }) if file == "hills.png"));
+        assert_eq!(to_be_written("hills.png", beside.clone()), Ok(beside));
+    }
+
+    #[test]
+    fn a_key_held_turns_a_brush_round_and_the_size_keeps_to_its_bounds() {
+        let mut shaping = Shaping::default();
+
+        assert_eq!(shaping.held(false, false).does, Sculpt::Raise);
+        assert_eq!(shaping.held(true, false).does, Sculpt::Lower);
+        assert_eq!(shaping.held(false, true).does, Sculpt::Smooth);
+
+        shaping.does = Sculpt::Paint;
+
+        assert_eq!(shaping.held(true, true).does, Sculpt::Unpaint);
+
+        shaping.widens(1000.0);
+        shaping.strengthens(-1000.0);
+
+        assert_eq!(shaping.across, *Shaping::ACROSS.end());
+        assert_eq!(shaping.strength, *Shaping::STRENGTH.start());
+    }
+}

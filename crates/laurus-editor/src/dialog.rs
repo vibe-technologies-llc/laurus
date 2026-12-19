@@ -9,7 +9,7 @@ use egui::{
 };
 use laurus_scene::{Project, Windowed};
 
-use crate::{bench::Ask, files::Kind, glyph::Icon, look, unsaved::Left};
+use crate::{bench::Ask, document::Kept, files::Kind, glyph::Icon, look, unsaved::Left};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Dialog {
@@ -45,7 +45,7 @@ pub enum Answer {
     TheProjectIs(Box<Project>),
     SaveThen(Ask),
     LoseThen(Ask),
-    TakesUp(String),
+    TakesUp(Kept),
     LeavesIt,
 }
 
@@ -360,7 +360,7 @@ fn not_saved_before(ui: &mut Ui, left: &Left) -> Option<Answer> {
 
     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
         if confirm(ui, "Recover", true) {
-            return Some(Answer::TakesUp(left.text.clone()));
+            return Some(Answer::TakesUp(left.kept.clone()));
         }
 
         ui.button(RichText::new("Discard").color(look::WRONG))

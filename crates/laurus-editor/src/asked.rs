@@ -2,7 +2,10 @@ use std::path::{Path, PathBuf};
 
 use laurus_render::Aspect;
 
-use crate::error::{Error, Result};
+use crate::{
+    error::{Error, Result},
+    shaping::Sculpt,
+};
 
 const SCENES: &str = "scenes";
 const SIZE_OF_A_PICTURE: [u32; 2] = [1920, 1080];
@@ -10,7 +13,7 @@ const MOST_ACROSS: u32 = 16_384;
 
 pub const HELP: &str = "laurus-editor [scene]
 laurus-editor <scene> --picture file.png [--size WxH] [--selects entity]
-              [--shows aspect]
+              [--shows aspect] [--shapes brush]
 
 A scene is a path to its file, the name of one in the scenes folder, or the folder of a
 project, which says what it opens. With none, the project one stands in is opened.
@@ -18,9 +21,18 @@ Open Settings from Edit or with Ctrl+, to adjust the editor and game.
 
 With --picture no window is opened: the editor is drawn once, as it would show the
 scene, and written into the file. With --selects an entity of it is selected first,
-and with --shows the view shows one aspect of the picture: colour, normals and so on.
+with --shows the view shows one aspect of the picture: colour, normals and so on, and
+with --shapes a brush is held over the middle of it: raise, lower, smooth, flatten,
+paint or unpaint.
 
 LAURUS_LOG says what is logged: warn, laurus_runtime=debug, or several with commas.";
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Stands {
+    pub selects: Option<String>,
+    pub shows: Option<Aspect>,
+    pub shapes: Option<Sculpt>,
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Asked {
@@ -33,8 +45,7 @@ pub enum Asked {
     Picture {
         scene: PathBuf,
         size: [u32; 2],
-        selects: Option<String>,
-        shows: Option<Aspect>,
+        stands: Stands,
         into: PathBuf,
     },
 }
@@ -65,8 +76,7 @@ impl Asked {
         let mut words = words.into_iter();
         let mut named = None;
         let mut picture = None;
-        let mut selects = None;
-        let mut shows = None;
+        let mut stands = Stands::default();
         let mut across = SIZE_OF_A_PICTURE;
 
         while let Some(word) = words.next() {
@@ -79,12 +89,20 @@ impl Asked {
             match word.as_str() {
                 "help" | "--help" => return Ok(Self::Help),
                 "--picture" => picture = Some(PathBuf::from(value()?)),
-                "--selects" => selects = Some(value()?),
+                "--selects" => stands.selects = Some(value()?),
 
                 "--shows" => {
                     let asked = value()?;
 
-                    shows = Some(Aspect::named(&asked).ok_or(Error::NoSuchAspect { word: asked })?);
+                    stands.shows =
+                        Some(Aspect::named(&asked).ok_or(Error::NoSuchAspect { word: asked })?);
+                }
+
+                "--shapes" => {
+                    let asked = value()?;
+
+                    stands.shapes =
+                        Some(Sculpt::named(&asked).ok_or(Error::NoSuchBrush { word: asked })?);
                 }
 
                 "--size" => {
@@ -109,8 +127,7 @@ impl Asked {
             (Some(into), Some(scene)) => Ok(Self::Picture {
                 scene,
                 size: across,
-                selects,
-                shows,
+                stands,
                 into,
             }),
         }
@@ -123,8 +140,11 @@ mod tests {
 
     use laurus_render::Aspect;
 
-    use super::Asked;
-    use crate::error::{Error, Result};
+    use super::{Asked, Stands};
+    use crate::{
+        error::{Error, Result},
+        shaping::Sculpt,
+    };
 
     fn asked(line: &str) -> Result<Asked> {
         Asked::by(line.split_whitespace().map(str::to_owned))
@@ -144,12 +164,15 @@ mod tests {
     #[test]
     fn a_picture_takes_its_options_in_any_order() {
         assert_eq!(
-            asked("--size 64x32 a/b.toml --picture b.png --selects lamp --shows normals").unwrap(),
+            asked("--size 64x32 a/b.toml --picture b.png --selects lamp --shows normals --shapes paint").unwrap(),
             Asked::Picture {
                 scene: PathBuf::from("a/b.toml"),
                 size: [64, 32],
-                selects: Some("lamp".to_owned()),
-                shows: Some(Aspect::Normals),
+                stands: Stands {
+                    selects: Some("lamp".to_owned()),
+                    shows: Some(Aspect::Normals),
+                    shapes: Some(Sculpt::Paint),
+                },
                 into: PathBuf::from("b.png"),
             }
         );
@@ -169,6 +192,10 @@ mod tests {
         assert!(matches!(
             asked("bistro --shows wonder"),
             Err(Error::NoSuchAspect { word }) if word == "wonder"
+        ));
+        assert!(matches!(
+            asked("bistro --shapes dig"),
+            Err(Error::NoSuchBrush { word }) if word == "dig"
         ));
         assert!(matches!(
             asked("bistro --picture"),

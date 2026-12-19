@@ -1,6 +1,7 @@
-use std::{collections::BTreeSet, fs, path::PathBuf, process};
+use std::{collections::BTreeSet, fs, path::PathBuf, process, sync::Arc};
 
 use glam::DVec3;
+use laurus_asset::Heights;
 use laurus_runtime::{Folders, PrefabFiles};
 use laurus_scene::{Id, Lamp, Place, Registry, Scene, Sky, Value, Written};
 
@@ -284,6 +285,46 @@ fn what_is_remembered_is_bounded_and_what_was_forgotten_is_still_unsaved() {
     assert_eq!(document.scene().entities.len(), 100);
     assert!(document.is_unsaved());
     assert_ne!(document.scene(), &Scene::default());
+}
+
+#[test]
+fn what_is_remembered_of_pictures_is_bounded_in_bytes_and_what_is_left_goes_back_exactly() {
+    const STROKES: u16 = 40;
+
+    let scratch = Scratch::new("bounded-pictures");
+    let path = scratch.0.join("hills.png");
+    let mut document = scratch.opened(STREET);
+
+    let first = Arc::new(Heights::made(2049, 2049, |_, _| 0.0));
+
+    document
+        .takes_in_a_picture("hills.png", &path, || Ok(Arc::clone(&first)))
+        .expect("a picture");
+
+    let drawn: Vec<_> = (1..=STROKES)
+        .map(|stroke| Arc::new(first.filled_like(f32::from(stroke) / f32::from(STROKES))))
+        .collect();
+
+    for heights in &drawn {
+        document.edit("raise", None, |editing| editing.draw("hills.png", heights));
+    }
+
+    let mut undone = 0;
+
+    while document.can_undo().is_some() {
+        document.undo();
+        undone += 1;
+    }
+
+    let left = usize::from(STROKES) - 1 - undone;
+
+    assert!((2..30).contains(&undone), "{undone}");
+    assert!(
+        document
+            .picture("hills.png")
+            .is_some_and(|picture| Arc::ptr_eq(picture, &drawn[left]))
+    );
+    assert!(document.is_unsaved());
 }
 
 #[test]

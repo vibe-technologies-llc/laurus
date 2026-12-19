@@ -91,11 +91,19 @@ fn button_of(button: Button) -> Option<PointerButton> {
     }
 }
 
+fn named(key: Key) -> Option<egui::Key> {
+    match key {
+        Key::BracketLeft => Some(egui::Key::OpenBracket),
+        Key::BracketRight => Some(egui::Key::CloseBracket),
+        _ => egui::Key::from_name(&key.to_string()),
+    }
+}
+
 fn key_of(key: Key, spells: &dyn Fn(Key) -> Option<char>) -> Option<egui::Key> {
     spells(key)
         .filter(|letter| letter.is_alphanumeric())
         .and_then(|letter| egui::Key::from_name(letter.encode_utf8(&mut [0; 4])))
-        .or_else(|| egui::Key::from_name(&key.to_string()))
+        .or_else(|| named(key))
 }
 
 fn cursor_of(icon: CursorIcon) -> Cursor {
@@ -505,6 +513,10 @@ mod tests {
         assert_eq!(key_of(Key::Digit1, &french), Some(egui::Key::Num1));
         assert_eq!(key_of(Key::Enter, &french), Some(egui::Key::Enter));
         assert_eq!(key_of(Key::F5, &french), Some(egui::Key::F5));
+        assert_eq!(
+            key_of(Key::BracketLeft, &french),
+            Some(egui::Key::OpenBracket)
+        );
     }
 
     #[test]

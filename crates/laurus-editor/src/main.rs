@@ -41,6 +41,8 @@ mod picture;
 #[cfg(target_os = "linux")]
 mod settings;
 #[cfg(target_os = "linux")]
+mod shaping;
+#[cfg(target_os = "linux")]
 mod unsaved;
 #[cfg(target_os = "linux")]
 mod window;
@@ -58,10 +60,9 @@ fn run() -> error::Result<()> {
         Asked::Picture {
             scene,
             size,
-            selects,
-            shows,
+            stands,
             into,
-        } => picture::taken(messages, &scene, size, (selects.as_deref(), shows), &into)?,
+        } => picture::taken(messages, &scene, size, &stands, &into)?,
     }
 
     Ok(())

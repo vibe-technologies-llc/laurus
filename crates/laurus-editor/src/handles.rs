@@ -28,6 +28,7 @@ pub enum Tool {
     Move,
     Turn,
     Scale,
+    Shape,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -155,7 +156,7 @@ impl Handles {
         };
 
         match tool {
-            Tool::Select => None,
+            Tool::Select | Tool::Shape => None,
 
             Tool::Move => {
                 let within = (0..3).find(|axis| {
@@ -312,7 +313,7 @@ impl Handles {
         };
 
         match tool {
-            Tool::Select => {}
+            Tool::Select | Tool::Shape => {}
 
             Tool::Move => {
                 for axis in 0..3 {

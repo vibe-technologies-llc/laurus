@@ -16,6 +16,7 @@ use crate::{
     handles::Tool,
     log::Messages,
     moving::{Moves, Preview},
+    shaping::Shaping,
 };
 
 const SCENES: &str = "scenes";
@@ -60,7 +61,8 @@ pub struct Bench {
     pub chosen: BTreeSet<Id>,
     pub foremost: Option<Id>,
     pub tool: Tool,
-    pub tool_keys: [egui::Key; 4],
+    pub tool_keys: [egui::Key; 5],
+    pub shaping: Shaping,
     pub orbit: [f32; 2],
     pub in_its_own_axes: bool,
     pub messages: Messages,
@@ -94,6 +96,7 @@ impl Bench {
             foremost: None,
             tool: Tool::default(),
             tool_keys: crate::memory::Memory::default().tool_keys(),
+            shaping: Shaping::default(),
             orbit: [1.0; 2],
             in_its_own_axes: false,
             messages,

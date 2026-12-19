@@ -31,13 +31,27 @@ goes in the window, which events the world hears and where the eye stands.
   standing where it stood. Pasting reads it as a scene is read and gives each entity an id that is
   free, as duplicating does (`takes_in`), so a piece of a scene can come from a file or a message.
 - What is saved is folded back into its prefabs by the runtime's `PrefabFiles`, the same that opened it.
+- **A picture that is drawn in is of the document as the scene is** (`Pictures`): a deed holds it before and after, whole,
+  since the two share every page that did not change, and deeds are bounded by the bytes they do not share. `draw`
+  beside an entity's change in one `edit` makes both one deed. What was drawn goes to `Stage::shapes` once a frame, not
+  while a game plays. `revision` does not count it, or lists would be made again at every dab.
+- **Saving writes the pictures first and the scene last**, each whole, so a scene never names one that is not there; one
+  that fails leaves what is not written unsaved
+  (`a_picture_that_cannot_be_written_stays_unsaved_and_is_written_once_it_can`). A new picture no part names any more is
+  not written.
+- **A picture written elsewhere is taken up as a deed, a sample at a time**: theirs where they changed it, mine elsewhere,
+  and undo gives mine back whole (`a_picture_written_elsewhere_is_taken_up_beside_the_strokes_that_are_not_saved`). It is looked for
+  again as it is saved, and what cannot be read is not written over
+  (`what_was_written_elsewhere_a_moment_before_a_save_is_not_written_over`). The editor's own writing is known by the length
+  and the time it left.
 - **What another program writes to the scene or its prefabs is taken up as a deed** (`follows_its_files`), a
   field at a time beside what is not saved here, so neither is lost and it can be undone
   (`what_is_written_elsewhere_is_taken_up_beside_what_is_not_saved_and_can_be_undone`). The editor's own
   saves are known by a digest of the file.
 - **Work not saved outlives the editor** (`Unsaved`): ten seconds after a change the scene as it would be
   saved is written to `unsaved/` among the person's settings, on a thread of its own, and goes when it is
-  saved or lost on purpose. What is still there as a scene is opened is offered, and taking it up is a
+  saved or lost on purpose. Pictures drawn in lie beside it, those that changed since they were last put there
+  (`strokes_that_were_not_saved_when_the_editor_stopped_are_offered_again`). What is still there as a scene is opened is offered, and taking it up is a
   deed like any other, so it can be undone
   (`work_that_was_not_saved_when_the_editor_stopped_is_offered_again`).
 - **Opening another scene or project is a new stage in the same window** (`take_what_to_open`). The
@@ -54,7 +68,7 @@ goes in the window, which events the world hears and where the eye stands.
 - Edit opens Settings, as does Ctrl+comma. General remembers the interface scale, whether to
   restore the camera and whether to show frame time and GPU usage. Viewport adjusts tracing
   while editing. Audio adjusts play mode volume without changing what the game stores.
-  Controls sets the fly and orbit cameras and the four tool shortcuts. Assigning a letter
+  Controls sets the fly and orbit cameras and the five tool shortcuts. Assigning a letter
   already taken exchanges the two tools. The toolbar reads the same keys as the shortcuts.
 - Game pages share the player's declarations and act on the open stage. Fullscreen is for
   the game window. The editor keeps its own window, scale and viewport preferences.
@@ -107,6 +121,26 @@ goes in the window, which events the world hears and where the eye stands.
   not while something is dragged. Where a mark stands is asked of the stage. At most `MOST_MARKS` are
   marked, and rows of a list are drawn only where they are seen.
 
+## Shaping a terrain
+
+The Shape tool works on the terrain that is chosen, or the one a chosen `ground` or `strewn` hangs from
+(`shaping.rs`, `panels/shaping.rs`; how the ground follows is `terrain.md`).
+
+- **Brushes raise, lower, smooth and flatten the heights, and paint or unpaint where the chosen cover lies or plant
+  grows.** Digits choose them, brackets and Ctrl with the wheel size them, Shift with either sets the strength; Ctrl held turns a
+  brush round and Shift smooths. The wheel alone still moves the eye.
+- **The pointer meets the ground itself** (`Ground::met_by`), not what is drawn at the pixel: it is answered in the same
+  frame, plants and water do not stop it, and a test needs no window. The ring lies on the heights.
+- **A press and its drag are one deed, Escape takes it back**, and what another program wrote waits until it ends.
+  Raising goes by the width of the brush, a share of it a second, so a wide brush is not a weak one.
+- **A cover or a plant with no `painted` picture gets one with the first stroke, in the same deed**
+  (`what_is_painted_for_the_first_time_gets_a_picture_of_its_own_in_the_same_step`): as many samples as the heights, beside
+  them, called after both. **It begins black when the stroke paints and white when it unpaints.** Without a picture the
+  thing is already everywhere it may be, so on white a first stroke of paint would do nothing, and on black a first one
+  that takes away would take all. The bar says so before the stroke.
+- **What cannot be shaped says why** (`Cannot`) in the bar, and a click still chooses: no terrain, the lowest cover, which
+  lies everywhere, one more than can lie on it, a picture inside an exported game.
+
 ## The panels
 
 - **The inspector knows no part by name** but for which kind of file its `file` names and what `Moves`
@@ -128,5 +162,6 @@ goes in the window, which events the world hears and where the eye stands.
 
 - `editor/tests.rs` drives the whole editor through `oversees` with platform events and a stage, and no
   window: clicks, drags, shortcuts, playing, what is asked before unsaved work is lost.
-- `laurus-editor <scene> --picture file.png [--size WxH] [--selects entity]` draws it into a file.
+- `laurus-editor <scene> --picture file.png [--size WxH] [--selects entity] [--shapes brush]` draws it into a
+  file, with a brush held over the middle of the view.
   Every change to how it looks is looked at this way.

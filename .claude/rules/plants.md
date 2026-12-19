@@ -33,7 +33,9 @@ paths:
   plants as any other (`as_much_grows_as_was_sown_and_a_quarter_of_it_is_seen_twice_as_far`). The uppermost covers the
   ground and is always held.
 - **`Strewing` grows patches on a thread**, `SOWN_AT_ONCE` of them, the widest first, and lets one go once nothing has
-  needed it for `KEPT_WHILE_UNSEEN`. A part that changed, or a terrain made anew, is sown beside what stands, which stays
+  needed it for `KEPT_WHILE_UNSEEN`. Where the ground is shaped or a mask painted, only the patches over it grow again
+  (`Ground::grows_in`), each shown as it was until it has, the kinds of plant in turn
+  (`what_is_strewn_grows_elsewhere_as_the_ground_under_it_is_shaped`). A part that changed, or a terrain made anew, is sown beside what stands, which stays
   until the new one is whole. A capture waits for all of it.
 
 ## Detail

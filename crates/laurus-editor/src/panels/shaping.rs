@@ -1,0 +1,393 @@
+use std::{f32::consts::TAU, ops::RangeInclusive, time::Duration};
+
+use egui::{
+    Button, Event as Heard, Frame, Key, Margin, Modifiers, MouseWheelUnit, Painter, Pos2, Rect,
+    RichText, Sense, Slider, Stroke, Ui, UiBuilder, vec2,
+};
+use glam::{Vec2, Vec3};
+
+use crate::{
+    bench::Bench,
+    camera::Camera,
+    handles::Tool,
+    look,
+    panels::viewport::Sight,
+    shaping::{Land, Sculpt, Shaping, Stroking, land_of},
+};
+
+const SIDES_OF_A_RING: usize = 96;
+const NOTCHES_A_LINE: f32 = 1.0 / 3.0;
+const NOTCHES_A_POINT: f32 = 1.0 / 60.0;
+const SLIDER: f32 = 84.0;
+const SHORTEST_SLIDER: f32 = 24.0;
+const ROOM_FOR_ONE_ROW: f32 = 880.0;
+const ROOM_BESIDE_THE_SLIDERS: f32 = 420.0;
+const BRUSHES: [Key; 6] = [
+    Key::Num1,
+    Key::Num2,
+    Key::Num3,
+    Key::Num4,
+    Key::Num5,
+    Key::Num6,
+];
+
+#[derive(Default)]
+pub struct Brushes {
+    stroking: Option<Stroking>,
+    pub hold_the_wheel: bool,
+}
+
+pub struct Pointed {
+    pub at: Option<Pos2>,
+    pub is_over_it: bool,
+}
+
+struct Held {
+    pressed: bool,
+    down: bool,
+    stops: bool,
+    inverts: bool,
+    smooths: bool,
+}
+
+impl Held {
+    fn now(ui: &Ui) -> Self {
+        ui.input(|input| Self {
+            pressed: input.pointer.primary_pressed() && !input.modifiers.alt,
+            down: input.pointer.primary_down(),
+            stops: input.key_pressed(Key::Escape),
+            inverts: input.modifiers.command,
+            smooths: input.modifiers.shift,
+        })
+    }
+}
+
+impl Brushes {
+    pub const fn are_at_work(&self) -> bool {
+        self.stroking.is_some()
+    }
+
+    pub fn hear_the_wheel(&mut self, ui: &Ui, bench: &mut Bench, is_over_it: bool) {
+        if bench.tool != Tool::Shape {
+            self.hold_the_wheel = false;
+
+            return;
+        }
+
+        for (notches, held) in turned(ui) {
+            self.hold_the_wheel = is_over_it && (held.ctrl || held.shift);
+
+            if self.hold_the_wheel && held.ctrl {
+                bench.shaping.widens(notches);
+            } else if self.hold_the_wheel {
+                bench.shaping.strengthens(notches);
+            }
+        }
+    }
+
+    pub fn let_go(&mut self, bench: &mut Bench) {
+        if self.stroking.take().is_some()
+            && let Some(document) = &mut bench.document
+        {
+            document.lets_go();
+        }
+    }
+
+    pub fn show(
+        &mut self,
+        ui: &mut Ui,
+        bench: &mut Bench,
+        sight: &Sight<'_>,
+        (camera, within): (&Camera, Rect),
+        pointed: &Pointed,
+    ) -> bool {
+        if bench.tool != Tool::Shape {
+            self.let_go(bench);
+
+            return false;
+        }
+
+        let held = Held::now(ui);
+        let mut shaping = bench.shaping.held(held.inverts, held.smooths);
+
+        if let Some(stroking) = &self.stroking {
+            shaping.does = stroking.sculpt();
+        }
+
+        let land = land_of(bench, sight.stage, shaping.does);
+
+        match &land {
+            Err(_) => self.let_go(bench),
+
+            Ok(land) => {
+                let met = pointed
+                    .at
+                    .filter(|_| pointed.is_over_it || self.are_at_work())
+                    .and_then(|pointer| land.under(camera.ray(pointer)));
+
+                if held.pressed
+                    && pointed.is_over_it
+                    && let Some(met) = met
+                {
+                    let begun = Stroking::begun(bench, sight.stage, land, &shaping, met);
+
+                    self.stroking = bench.tried(begun).flatten();
+                }
+
+                self.goes_on(bench, land, met, &held, sight.passed);
+
+                if let Some(met) = met {
+                    let painter = ui.painter_at(within);
+
+                    paint_the_ring(land, met, &shaping, camera, &painter);
+                }
+            }
+        }
+
+        let takes_the_press = land.is_ok();
+
+        bar(ui, bench, within, &shaping, land.map(|land| land.begins()));
+
+        takes_the_press
+    }
+
+    fn goes_on(
+        &mut self,
+        bench: &mut Bench,
+        land: &Land,
+        met: Option<Vec3>,
+        held: &Held,
+        passed: Duration,
+    ) {
+        let Some(document) = &mut bench.document else {
+            return;
+        };
+
+        if held.stops
+            && let Some(stroking) = self.stroking.take()
+        {
+            stroking.gives_up(document);
+        }
+
+        if let Some(stroking) = &mut self.stroking {
+            stroking.goes(document, land, met, passed);
+        }
+
+        if !held.down {
+            self.let_go(bench);
+        }
+    }
+}
+
+fn turned(ui: &Ui) -> Vec<(f32, Modifiers)> {
+    ui.input(|input| {
+        let turned = input.events.iter().filter_map(|event| match event {
+            Heard::MouseWheel {
+                unit,
+                delta,
+                modifiers,
+                ..
+            } => {
+                let notches = match unit {
+                    MouseWheelUnit::Line => NOTCHES_A_LINE,
+                    MouseWheelUnit::Point => NOTCHES_A_POINT,
+                    MouseWheelUnit::Page => 1.0,
+                };
+
+                Some((delta.y * notches, *modifiers))
+            }
+
+            _ => None,
+        });
+
+        turned.collect()
+    })
+}
+
+pub fn shortcuts(bench: &mut Bench, pressed: impl Fn(Key, bool) -> bool) {
+    for (sculpt, key) in Sculpt::ALL.into_iter().zip(BRUSHES) {
+        if pressed(key, false) {
+            bench.shaping.does = sculpt;
+        }
+    }
+
+    for (key, steps) in [(Key::OpenBracket, -1.0), (Key::CloseBracket, 1.0)] {
+        if pressed(key, true) {
+            bench.shaping.strengthens(steps);
+        } else if pressed(key, false) {
+            bench.shaping.widens(steps);
+        }
+    }
+}
+
+fn paint_the_ring(land: &Land, met: Vec3, shaping: &Shaping, camera: &Camera, painter: &Painter) {
+    let radius = shaping.radius_on(land);
+    let middle = Vec2::new(met.x, met.z);
+    let inner = radius * (1.0 - shaping.softness);
+
+    let rings = [
+        (radius, look::RULE + 2.0 * look::THIN, look::UNDER_ALL, 0.5),
+        (radius, look::RULE, look::ACCENT, 1.0),
+        (inner, look::THIN, look::ACCENT, 0.6),
+    ];
+
+    for (radius, wide, colour, share) in rings {
+        let stroke = Stroke::new(wide, colour.gamma_multiply(share));
+        let points: Vec<_> = (0..=SIDES_OF_A_RING)
+            .map(|side| {
+                let turned = side as f32 / SIDES_OF_A_RING as f32 * TAU;
+
+                land.point(middle + Vec2::from_angle(turned) * radius)
+            })
+            .collect();
+
+        for ends in points.windows(2) {
+            if let [Some(from), Some(to)] = ends
+                && let Some(shown) = camera.shows_line(*from, *to)
+            {
+                painter.line_segment(shown, stroke);
+            }
+        }
+    }
+
+    if let Some(middle) = land.point(middle).and_then(|middle| camera.shows(middle)) {
+        painter.circle_filled(middle, look::RULE, look::ACCENT);
+    }
+}
+
+fn slides(
+    ui: &mut Ui,
+    (said, hint): (&str, &str),
+    value: &mut f32,
+    range: RangeInclusive<f32>,
+    metres: bool,
+) {
+    let slider = Slider::new(value, range).logarithmic(metres);
+    let slider = if metres {
+        slider.suffix(" m").max_decimals(1)
+    } else {
+        slider
+            .custom_formatter(|share, _| format!("{:.0} %", share * 100.0))
+            .custom_parser(|text| {
+                let percent = text.trim_end_matches('%').trim().parse::<f64>().ok()?;
+
+                Some(percent / 100.0)
+            })
+    };
+
+    ui.label(RichText::new(said).color(look::QUIET));
+    ui.add(slider).on_hover_text(hint);
+}
+
+fn bar(
+    ui: &mut Ui,
+    bench: &mut Bench,
+    within: Rect,
+    shaping: &Shaping,
+    land: Result<bool, crate::shaping::Cannot>,
+) {
+    let within = within.shrink(look::PAD);
+    let said = match land {
+        Err(cannot) => Some((cannot.to_string(), look::WARNING)),
+        Ok(false) => None,
+
+        Ok(true) if shaping.does == Sculpt::Paint => Some((
+            "Nothing is painted, so it lies wherever its slope and height allow. The first stroke leaves it only where you paint".to_owned(),
+            look::QUIET,
+        )),
+
+        Ok(true) => Some((
+            "Nothing is painted, so it lies wherever its slope and height allow. Strokes take it away".to_owned(),
+            look::QUIET,
+        )),
+    };
+    let id = ui.scope_id().with("brushes");
+    let before = ui.data(|data| data.get_temp::<Rect>(id));
+
+    if let Some(before) = before {
+        ui.interact(before, id, Sense::click_and_drag());
+    }
+
+    let shown = ui.scope_builder(UiBuilder::new().max_rect(within), |ui| {
+        Frame::new()
+            .fill(look::PANEL)
+            .stroke(look::stroke(look::BORDER))
+            .corner_radius(look::ROUND)
+            .inner_margin(Margin::symmetric(look::INSET, look::INSET / 2))
+            .show(ui, |ui| {
+                let shaped = &mut bench.shaping;
+
+                if within.width() > ROOM_FOR_ONE_ROW {
+                    ui.spacing_mut().slider_width = SLIDER;
+                    ui.horizontal(|ui| {
+                        brushes(ui, shaped, shaping.does);
+                        ui.separator();
+                        sizes(ui, shaped);
+                    });
+                } else {
+                    let room = (within.width() - ROOM_BESIDE_THE_SLIDERS) / 3.0;
+
+                    ui.spacing_mut().slider_width = room.clamp(SHORTEST_SLIDER, SLIDER);
+                    ui.horizontal(|ui| brushes(ui, shaped, shaping.does));
+                    ui.horizontal(|ui| sizes(ui, shaped));
+                }
+
+                if let Some((said, colour)) = said {
+                    ui.label(RichText::new(said).color(colour));
+                }
+            })
+            .response
+            .rect
+    });
+
+    ui.data_mut(|data| data.insert_temp(id, shown.inner));
+}
+
+fn brushes(ui: &mut Ui, shaping: &mut Shaping, does: Sculpt) {
+    for (sculpt, key) in Sculpt::ALL.into_iter().zip(BRUSHES) {
+        let button = Button::selectable(sculpt == does, sculpt.icon().atom())
+            .min_size(vec2(look::CONTROL, look::CONTROL));
+
+        if sculpt == Sculpt::Paint {
+            ui.separator();
+        }
+
+        if ui
+            .add(button)
+            .on_hover_text(format!("{} ({})", sculpt.said(), key.symbol_or_name()))
+            .clicked()
+        {
+            shaping.does = sculpt;
+        }
+    }
+}
+
+fn sizes(ui: &mut Ui, shaping: &mut Shaping) {
+    slides(
+        ui,
+        (
+            "Size",
+            "How wide the brush is   [ and ], or Ctrl and the wheel",
+        ),
+        &mut shaping.across,
+        Shaping::ACROSS,
+        true,
+    );
+    slides(
+        ui,
+        (
+            "Strength",
+            "How fast it works   Shift with [ and ], or with the wheel",
+        ),
+        &mut shaping.strength,
+        Shaping::STRENGTH,
+        false,
+    );
+    slides(
+        ui,
+        ("Softness", "How far in from the ring it grows weaker"),
+        &mut shaping.softness,
+        0.0..=1.0,
+        false,
+    );
+}

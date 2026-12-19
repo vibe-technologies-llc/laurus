@@ -14,6 +14,8 @@ pub enum Error {
     NotASize { word: String },
     #[error("{word} is not an aspect of the picture; laurus aspects lists them")]
     NoSuchAspect { word: String },
+    #[error("{word} is not a brush: raise, lower, smooth, flatten, paint or unpaint")]
+    NoSuchBrush { word: String },
     #[error("{word} is one word too many")]
     OneWordTooMany { word: String },
     #[error("a picture of the editor is of a scene, and none was named")]
@@ -29,6 +31,20 @@ pub enum Error {
         #[source]
         source: Box<laurus_runtime::Error>,
     },
+    #[error("the picture could not be saved as {}", path.display())]
+    SavingAPicture {
+        path: PathBuf,
+        #[source]
+        source: laurus_asset::Error,
+    },
+    #[error("the picture could not be read from {}", path.display())]
+    ReadingAPicture {
+        path: PathBuf,
+        #[source]
+        source: laurus_asset::Error,
+    },
+    #[error("somebody else wrote {}, so it was not written over", path.display())]
+    PictureOfSomebodyElse { path: PathBuf },
     #[error("{file} cannot be placed here")]
     Placing {
         file: String,

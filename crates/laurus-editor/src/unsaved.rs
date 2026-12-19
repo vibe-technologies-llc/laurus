@@ -1,23 +1,32 @@
 use std::{
-    fs, io,
-    path::{self, Path, PathBuf},
+    collections::{BTreeMap, BTreeSet},
+    fs,
+    hash::{DefaultHasher, Hash, Hasher},
+    io, mem,
+    path::{self, Component, Path, PathBuf},
+    sync::Arc,
     thread::{Builder, JoinHandle},
     time::{Duration, SystemTime},
 };
 
-use laurus_asset::write_whole;
+use laurus_asset::{Heights, write_whole};
 use laurus_scene::{Step, headed, undated};
 use toml::{Table, Value};
 
 use crate::{
-    document::Document,
+    document::{Document, Drawn, Kept},
     error::{Error, Result},
 };
 
 const KIND: &str = "unsaved";
 const SCENE: &str = "scene";
 const TEXT: &str = "text";
+const PICTURES: &str = "pictures";
+const FILE: &str = "file";
+const PATH: &str = "path";
+const DRAWN: &str = "drawn";
 const FOLDER: &str = "unsaved";
+const MOST_PICTURES: usize = 256;
 const MOST_BYTES: u64 = 64 << 20;
 const LONGEST_NAME: usize = 200;
 const WRITTEN_EVERY: Duration = Duration::from_secs(10);
@@ -30,14 +39,21 @@ pub struct Unsaved {
     folder: Option<PathBuf>,
     written_at: Option<PathBuf>,
     writes: Option<JoinHandle<Result<()>>>,
-    revision: u64,
+    times_changed: [u64; 2],
     waited: Duration,
+    drawn: BTreeMap<PathBuf, Arc<Heights>>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Left {
-    pub text: String,
+    pub kept: Kept,
     pub ago: Duration,
+}
+
+struct Beside {
+    place: PathBuf,
+    drawn: Drawn,
+    is_written: bool,
 }
 
 fn named_after(scene: &Path) -> String {
@@ -55,16 +71,116 @@ fn named_after(scene: &Path) -> String {
     format!("{}.{KIND}", &word[from..])
 }
 
-fn written(scene: &Path, text: String) -> String {
-    let table = Table::from_iter([
-        (
-            SCENE.to_owned(),
-            Value::String(scene.to_string_lossy().into_owned()),
-        ),
+fn written(scene: &Path, text: String, pictures: &[Beside]) -> String {
+    let said = |path: &Path| Value::String(path.to_string_lossy().into_owned());
+    let pictures = pictures
+        .iter()
+        .map(|Beside { place, drawn, .. }| {
+            let named = Path::new(place.file_name().unwrap_or_default());
+
+            Value::Table(Table::from_iter([
+                (FILE.to_owned(), Value::String(drawn.file.clone())),
+                (PATH.to_owned(), said(&drawn.path)),
+                (DRAWN.to_owned(), said(named)),
+            ]))
+        })
+        .collect::<Vec<_>>();
+
+    let mut table = Table::from_iter([
+        (SCENE.to_owned(), said(scene)),
         (TEXT.to_owned(), Value::String(text)),
     ]);
 
+    if !pictures.is_empty() {
+        table.insert(PICTURES.to_owned(), Value::Array(pictures));
+    }
+
     format!("{}\n{table}", headed(KIND, STEPS))
+}
+
+fn picture_beside(place: &Path, file: &str) -> PathBuf {
+    let mut hasher = DefaultHasher::new();
+
+    file.hash(&mut hasher);
+
+    let mut named = place.file_name().unwrap_or_default().to_owned();
+
+    named.push(format!(".{:016x}.png", hasher.finish()));
+    place.with_file_name(named)
+}
+
+fn pictures_beside(place: &Path) -> Vec<PathBuf> {
+    let around = place.parent().and_then(|folder| fs::read_dir(folder).ok());
+    let begins = format!(
+        "{}.",
+        place.file_name().unwrap_or_default().to_string_lossy()
+    );
+
+    around
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|entry| {
+            let named = entry.file_name();
+            let named = named.to_string_lossy();
+
+            named.starts_with(&begins) && named.ends_with(".png")
+        })
+        .map(|entry| entry.path())
+        .collect()
+}
+
+fn stays_within(file: &Path) -> bool {
+    file.components()
+        .all(|part| matches!(part, Component::Normal(_) | Component::CurDir))
+}
+
+fn drawn_by(place: &Path, written: &Value) -> Option<Drawn> {
+    let said = |key: &str| written.get(key).and_then(Value::as_str);
+    let (file, path, named) = (
+        said(FILE)?,
+        PathBuf::from(said(PATH)?),
+        Path::new(said(DRAWN)?),
+    );
+
+    let is_sound = path.is_absolute()
+        && stays_within(Path::new(file))
+        && path.ends_with(file)
+        && named.components().count() == 1
+        && stays_within(named);
+
+    if !is_sound {
+        return None;
+    }
+
+    let heights = Heights::read(&place.with_file_name(named))
+        .inspect_err(|error| {
+            tracing::warn!(
+                file,
+                error = error as &dyn std::error::Error,
+                "what was drawn in a picture and not saved cannot be read"
+            );
+        })
+        .ok()?;
+
+    Some(Drawn {
+        file: file.to_owned(),
+        path,
+        heights: Arc::new(heights),
+    })
+}
+
+impl Beside {
+    fn write(&self) -> Result<()> {
+        if self.is_written {
+            return Ok(());
+        }
+
+        write_whole(&self.place, &[&self.drawn.heights.as_png()]).map_err(|source| Error::Keeping {
+            path: self.place.clone(),
+            source,
+        })
+    }
 }
 
 impl Unsaved {
@@ -113,10 +229,24 @@ impl Unsaved {
             .and_then(|written| SystemTime::now().duration_since(written).ok())
             .unwrap_or_default();
 
-        Ok(match table.remove(TEXT) {
-            Some(Value::String(text)) if is_of_this_scene => Some(Left { text, ago }),
-            _ => None,
-        })
+        let text = match table.remove(TEXT) {
+            Some(Value::String(text)) if is_of_this_scene => text,
+            _ => return Ok(None),
+        };
+
+        let pictures = table
+            .get(PICTURES)
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .take(MOST_PICTURES)
+            .filter_map(|written| drawn_by(&place, written))
+            .collect();
+
+        Ok(Some(Left {
+            kept: Kept { text, pictures },
+            ago,
+        }))
     }
 
     pub fn is_of(&mut self, scene: &Path) {
@@ -134,7 +264,7 @@ impl Unsaved {
 
         self.waited += passed;
 
-        if self.waited < WRITTEN_EVERY || self.revision == document.revision() {
+        if self.waited < WRITTEN_EVERY || self.times_changed == document.times_changed() {
             return Ok(());
         }
 
@@ -153,17 +283,30 @@ impl Unsaved {
         }
 
         self.waited = Duration::ZERO;
-        self.revision = document.revision();
+        self.times_changed = document.times_changed();
         self.written_at = Some(place.clone());
 
+        let pictures = self.put_beside(&place, document.changed_pictures());
         let text = document.put_into_text();
+
         let writes = move || {
-            let text = written(&scene, text()?);
+            pictures.iter().try_for_each(Beside::write)?;
+
+            let text = written(&scene, text()?, &pictures);
+            let wanted: BTreeSet<&PathBuf> = pictures.iter().map(|beside| &beside.place).collect();
 
             write_whole(&place, &[text.as_bytes()]).map_err(|source| Error::Keeping {
-                path: place,
+                path: place.clone(),
                 source,
-            })
+            })?;
+
+            for left in pictures_beside(&place) {
+                if !wanted.contains(&left) {
+                    fs::remove_file(left).ok();
+                }
+            }
+
+            Ok(())
         };
 
         self.writes = Builder::new().name(WRITER.to_owned()).spawn(writes).ok();
@@ -171,11 +314,40 @@ impl Unsaved {
         Ok(())
     }
 
+    fn put_beside(&mut self, place: &Path, pictures: Vec<Drawn>) -> Vec<Beside> {
+        let before = mem::take(&mut self.drawn);
+
+        pictures
+            .into_iter()
+            .map(|drawn| {
+                let place = picture_beside(place, &drawn.file);
+                let is_written = before
+                    .get(&place)
+                    .is_some_and(|before| Arc::ptr_eq(before, &drawn.heights));
+
+                self.drawn.insert(place.clone(), Arc::clone(&drawn.heights));
+
+                Beside {
+                    place,
+                    drawn,
+                    is_written,
+                }
+            })
+            .collect()
+    }
+
     fn ends_writing(&mut self) -> Result<()> {
-        self.writes
+        let went = self
+            .writes
             .take()
             .and_then(|writes| writes.join().ok())
-            .unwrap_or(Ok(()))
+            .unwrap_or(Ok(()));
+
+        if went.is_err() {
+            self.drawn.clear();
+        }
+
+        went
     }
 
     pub fn forgets(&mut self) -> Result<()> {
@@ -185,9 +357,16 @@ impl Unsaved {
         let written = self.ends_writing();
 
         self.waited = Duration::ZERO;
-        self.revision = 0;
+        self.times_changed = [0; 2];
+        self.drawn.clear();
 
-        match fs::remove_file(&place) {
+        let gone = fs::remove_file(&place);
+
+        for picture in pictures_beside(&place) {
+            fs::remove_file(picture).ok();
+        }
+
+        match gone {
             Err(source) if source.kind() != io::ErrorKind::NotFound => Err(Error::Remembering {
                 path: place,
                 source,
@@ -205,9 +384,9 @@ impl Drop for Unsaved {
 
 #[cfg(test)]
 mod tests {
-    use std::path::Path;
+    use std::{env, fs, path::Path, process};
 
-    use super::{LONGEST_NAME, named_after};
+    use super::{LONGEST_NAME, Unsaved, named_after};
 
     #[test]
     fn a_name_is_one_file_however_deep_or_long_the_path_is() {
@@ -221,5 +400,49 @@ mod tests {
         );
         assert!(named.len() <= LONGEST_NAME + ".unsaved".len());
         assert!(named.ends_with("%scene.toml.unsaved"));
+    }
+
+    #[test]
+    fn what_was_left_before_pictures_were_kept_is_read_and_one_that_leads_elsewhere_is_not() {
+        const BEFORE: &str = "laurus = \"unsaved\"
+version = 1
+scene = \"/somewhere/scene.toml\"
+text = \"a scene\"
+";
+        const LEADS_ELSEWHERE: &str = "
+[[pictures]]
+file = \"../hills.png\"
+path = \"/somewhere/../hills.png\"
+drawn = \"hills.png\"
+
+[[pictures]]
+file = \"hills.png\"
+path = \"/somewhere/hills.png\"
+drawn = \"../../hills.png\"
+";
+
+        let settings = env::temp_dir().join(format!("laurus-editor-unsaved-{}", process::id()));
+        let scene = Path::new("/somewhere/scene.toml");
+        let unsaved = Unsaved::within(&settings);
+
+        let (_, place) = unsaved.place_of(scene).expect("a place");
+
+        fs::create_dir_all(settings.join("unsaved")).expect("a folder");
+
+        let read = |text: String| {
+            fs::write(&place, text).expect("a file");
+
+            let left = unsaved.left_of(scene).expect("it is read");
+
+            left.expect("something is left").kept
+        };
+        let before = read(BEFORE.to_owned());
+        let elsewhere = read(format!("{BEFORE}{LEADS_ELSEWHERE}"));
+
+        fs::remove_dir_all(&settings).ok();
+
+        assert_eq!(before.text, "a scene");
+        assert!(before.pictures.is_empty());
+        assert_eq!(elsewhere, before);
     }
 }

@@ -7,7 +7,10 @@ paths:
   - "crates/laurus-render/shaders/shared/world.slang"
   - "crates/laurus-runtime/src/terrains.rs"
   - "crates/laurus-runtime/src/terrains/**"
+  - "crates/laurus-runtime/src/hands.rs"
   - "crates/laurus-runtime/tests/terrains.rs"
+  - "crates/laurus-editor/src/shaping.rs"
+  - "crates/laurus-editor/src/panels/shaping.rs"
   - "crates/laurus-scene/src/parts.rs"
 ---
 
@@ -37,9 +40,38 @@ paths:
   be off, which hides the crack between two levels from eyes and rays alike; nothing is stitched or morphed.
 - `Terrains` cuts tiles on a thread, one job at a time and `TILES_CUT_AT_ONCE` of them, the nearest first, the whole
   ground before all, and lets a tile go once nothing has drawn it for `KEPT_WHILE_UNSEEN`. A terrain whose picture or
-  covers changed is made anew beside the old one, which stands until the new one is whole.
+  covers changed is made anew beside the old one, which stands until the new one is whole; one that is only
+  shaped or painted is changed in part (*Shaped*).
 - A capture waits for every tile its view wants (`waits_for_all_seen_from`); a window never waits. Physics holds the
   finest heights of all of it, so what falls far from any eye still lands.
+
+## Shaped
+
+- **A picture is pages of 64 by 64 samples, each shared until it is written** (`Paged`, `Heights`, `Relief`), so a
+  stroke copies the pages it touches and every state of a picture is a whole one that may be kept. What differs
+  between two is found by the pages they do not share (`differs_in`); nobody has to say what was touched, so a
+  stroke, an undo and a file written elsewhere are one case.
+- **`Ground::changed_to` makes anew only what the difference reaches**: the cells of the relief and those above them, a
+  sample further for the way the ground leans, and how far a tile is off, kept as the worst of each block. The
+  result is the ground made whole from the same picture, tile for tile
+  (`a_ground_changed_in_part_is_the_one_made_whole_tile_for_tile`). `is_cut_as_before` says which tiles stay: one whose
+  neighbourhood did not change and whose skirt hangs as deep.
+- **A `Stroke` goes by time and by path**: dabs a sixtieth of a second apart, however long the frames are, and as many
+  between two as the brush needs to leave no gap (`a_stroke_is_the_same_at_any_number_of_frames_a_second`). It keeps what
+  is less than a step of the picture, or a weak brush would do nothing.
+- **`Stage::shapes` puts a picture in the place of the file** and `Terrains` follows it: the tiles that differ are cut
+  beside those shown and take their place in one frame (`ShapeToCome`), so no hole, crack or flicker is seen between
+  them (`a_ground_shaped_stroke_by_stroke_never_has_a_hole_and_is_the_one_made_whole`). While one change is on its way the
+  next waits and takes all that came meanwhile with it, so a slow machine sees fewer steps and never a queue.
+- **The ground is felt once the strokes are over** (`CALM_AFTER_A_STROKE`), as its form is made of every sample; a game
+  that is played does not wait for that, and its clock stands until the form is here
+  (`a_ground_shaped_while_it_is_edited_is_seen_so_and_felt_so_once_it_is_played`).
+- **What is brought in has hands of its own** (`Hands`): a tile waits for the graphics card, and a worker that waits
+  in the pool every frame shares would hold a dab up for as long.
+- The file of a picture that is shaped is followed by who shapes it, not by `Terrains` (`editor.md`).
+- A dab on 4096 by 4096 samples takes 0.1 ms for a brush of 20 m and 0.5 ms for one of 100 m, the ground after it 1 ms
+  and 4 ms. With its tiles cut, what a brush of 20 m did to the ground is seen in the next frame, of 100 m after some
+  four, and of 400 m, which is 60 tiles, after a third of a second; the plants over it follow.
 
 ## What lies on it
 

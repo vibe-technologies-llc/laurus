@@ -1,13 +1,14 @@
 use std::{path::Path, time::Duration};
 
-use laurus_platform::Size;
-use laurus_render::{Area, Aspect};
+use laurus_platform::{Event, Position, Size};
+use laurus_render::Area;
 use laurus_runtime::{
     Around, Capture, Filming, Folders, Game, Overseer as _, Stage, Validation, Watched,
     captured_under, scene_asked_for, without_a_window,
 };
 
 use crate::{
+    asked::Stands,
     editor::Editor,
     error::{Error, Result},
     log::Messages,
@@ -17,11 +18,19 @@ const FRAMES_BEFORE_IT_SETTLES: usize = 4;
 const FRAMES_OF_A_PICTURE: u32 = 128;
 const FRAME: Duration = Duration::from_millis(16);
 
+fn points_at_the_middle(of: Area) -> Event {
+    let [x, y] = [of.at[0] + of.size.width / 2, of.at[1] + of.size.height / 2].map(f64::from);
+
+    Event::PointerMoved {
+        to: Position { x, y },
+    }
+}
+
 pub fn taken(
     messages: Messages,
     scene: &Path,
     [width, height]: [u32; 2],
-    (selects, shows): (Option<&str>, Option<Aspect>),
+    stands: &Stands,
     into: &Path,
 ) -> Result<()> {
     let runtime = |source| Error::Runtime { source };
@@ -34,16 +43,18 @@ pub fn taken(
     let mut editor = Editor::new(messages, folders);
 
     editor.opens(scene);
-    editor.shows(shows);
+    editor.shows(stands.shows);
+    editor.holds_a_brush(stands.shapes);
 
     let mut view = stage.waits_for_all_seen_from(None, size).map_err(runtime)?;
     let mut world_in = Area::whole(size);
+    let mut points_at = None;
 
     for frame in 0..FRAMES_BEFORE_IT_SETTLES {
         let overseen = editor
             .oversees(Around {
                 gpu: &gpu,
-                events: &[],
+                events: points_at.as_slice(),
                 size,
                 points_a_pixel: 1.0,
                 passed: FRAME,
@@ -63,7 +74,12 @@ pub fn taken(
         stage.looks_from(view.position);
         stage.advance(FRAME);
 
-        if let (0, Some(word)) = (frame, selects) {
+        points_at = stands
+            .shapes
+            .is_some()
+            .then(|| points_at_the_middle(world_in));
+
+        if let (0, Some(word)) = (frame, &stands.selects) {
             editor.choose(word)?;
         }
     }
