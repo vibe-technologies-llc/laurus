@@ -11,6 +11,7 @@ use crate::{
     instance::{self, Instance},
     load::Commands,
     memory::{Allocator, Held, Holding, Image, MemoryUse, WHOLE_COLOUR_IMAGE},
+    queue::{Families, Lane, Queue, Reached, Submission},
     require::{Capabilities, EXTENSIONS, Features, missing},
     retired::{Graveyard, Retired},
     surface::{self, Surface},
@@ -18,8 +19,8 @@ use crate::{
     version::Version,
 };
 
-const EVERYTHING: u64 = u64::MAX;
-const HIGHEST_PRIORITY: [f32; 1] = [1.0];
+const FIRST_IN_LINE: [f32; 1] = [1.0];
+const LAST_IN_LINE: [f32; 1] = [0.0];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -63,7 +64,7 @@ struct Candidate {
     physical: vk::PhysicalDevice,
     description: Description,
     capabilities: Capabilities,
-    main_family: Option<u32>,
+    families: Option<Families>,
 }
 
 impl Candidate {
@@ -118,7 +119,7 @@ impl Candidate {
                 features: features::offered_by(instance, physical),
                 has_a_main_queue: main_family.is_some(),
             },
-            main_family,
+            families: main_family.map(|frames| Families::beside(frames, &families)),
         })
     }
 }
@@ -126,7 +127,7 @@ impl Candidate {
 struct Chosen {
     physical: vk::PhysicalDevice,
     description: Description,
-    main_family: u32,
+    families: Families,
 }
 
 fn chosen(candidates: Vec<Candidate>) -> Result<Chosen> {
@@ -136,11 +137,11 @@ fn chosen(candidates: Vec<Candidate>) -> Result<Chosen> {
     for candidate in candidates {
         let lacking = missing(&candidate.capabilities);
 
-        match candidate.main_family {
-            Some(main_family) if lacking.is_empty() => adequate.push(Chosen {
+        match candidate.families {
+            Some(families) if lacking.is_empty() => adequate.push(Chosen {
                 physical: candidate.physical,
                 description: candidate.description,
-                main_family,
+                families,
             }),
             _ => refused.push(Refused {
                 name: candidate.description.name,
@@ -157,14 +158,6 @@ fn chosen(candidates: Vec<Candidate>) -> Result<Chosen> {
         })
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) struct Submission(u64);
-
-struct MainQueue {
-    raw: vk::Queue,
-    submitted: u64,
-}
-
 pub(crate) struct Shared {
     raw: ash::Device,
     physical: vk::PhysicalDevice,
@@ -175,9 +168,9 @@ pub(crate) struct Shared {
     textures: Mutex<Table>,
     nothing: Mutex<(vk::Image, vk::ImageView)>,
     structures: khr::acceleration_structure::Device,
-    main_family: u32,
-    main_queue: Mutex<MainQueue>,
-    landed: vk::Semaphore,
+    frames: Arc<Queue>,
+    loads: Option<Arc<Queue>>,
+    families: Vec<u32>,
     retired: Mutex<Graveyard>,
     memory: Mutex<Allocator>,
     instance: Arc<instance::Shared>,
@@ -192,8 +185,19 @@ impl Shared {
         self.physical
     }
 
-    pub(crate) const fn main_family(&self) -> u32 {
-        self.main_family
+    pub(crate) fn family_of(&self, lane: Lane) -> u32 {
+        self.queue(lane).family()
+    }
+
+    pub(crate) fn families(&self) -> &[u32] {
+        &self.families
+    }
+
+    fn queue(&self, lane: Lane) -> &Queue {
+        match lane {
+            Lane::Frames => &self.frames,
+            Lane::Loads => self.loads.as_ref().unwrap_or(&self.frames),
+        }
     }
 
     pub(crate) const fn largest_picture(&self) -> u32 {
@@ -231,67 +235,59 @@ impl Shared {
     }
 
     pub(crate) fn with_the_main_queue<T>(&self, work: impl FnOnce(vk::Queue) -> T) -> T {
-        work(self.main_queue.lock().raw)
+        self.frames.while_held(work)
     }
 
     pub(crate) fn submit(
         &self,
+        lane: Lane,
         commands: vk::CommandBuffer,
         waited_for: &[vk::SemaphoreSubmitInfo<'_>],
         signalled: &[vk::SemaphoreSubmitInfo<'_>],
     ) -> Result<Submission> {
-        let mut queue = self.main_queue.lock();
+        let loads = self.loads.as_deref().filter(|_| lane == Lane::Frames);
+        let number = self
+            .queue(lane)
+            .submit(&self.raw, commands, waited_for, signalled, loads)?;
 
-        let number = queue.submitted + 1;
-        let landing = vk::SemaphoreSubmitInfo::default()
-            .semaphore(self.landed)
-            .value(number)
-            .stage_mask(vk::PipelineStageFlags2::ALL_COMMANDS);
-        let signalled: Vec<_> = signalled.iter().copied().chain([landing]).collect();
-        let run = [vk::CommandBufferSubmitInfo::default().command_buffer(commands)];
-
-        let submitted = [vk::SubmitInfo2::default()
-            .wait_semaphore_infos(waited_for)
-            .command_buffer_infos(&run)
-            .signal_semaphore_infos(&signalled)];
-
-        unsafe {
-            self.raw
-                .queue_submit2(queue.raw, &submitted, vk::Fence::null())
-        }
-        .map_err(Op::Submitting.failed())?;
-        queue.submitted = number;
-        drop(queue);
         self.destroy_what_landed();
 
-        Ok(Submission(number))
+        Ok(Submission { lane, number })
     }
 
     pub(crate) fn wait_for(&self, submission: Submission) -> Result<()> {
-        let semaphores = [self.landed];
-        let values = [submission.0];
-
-        let waited_for = vk::SemaphoreWaitInfo::default()
-            .semaphores(&semaphores)
-            .values(&values);
-
-        unsafe { self.raw.wait_semaphores(&waited_for, u64::MAX) }
-            .map_err(Op::WaitingForAFrame.failed())
+        self.queue(submission.lane)
+            .wait_for(&self.raw, submission.number)
     }
 
-    fn landed(&self) -> u64 {
-        unsafe { self.raw.get_semaphore_counter_value(self.landed) }.unwrap_or(0)
+    fn landed(&self) -> Reached {
+        Reached {
+            frames: self.frames.landed(&self.raw),
+            loads: self
+                .loads
+                .as_ref()
+                .map_or(0, |loads| loads.landed(&self.raw)),
+        }
+    }
+
+    fn submitted(&self) -> Reached {
+        Reached {
+            frames: self.frames.submitted(),
+            loads: self.loads.as_ref().map_or(0, |loads| loads.submitted()),
+        }
     }
 
     pub(crate) fn retire(&self, retired: Retired, held: Option<Held>) {
-        let until = self.main_queue.lock().submitted;
-
-        self.retired.lock().bury(until, retired, held);
+        self.retired.lock().bury(self.submitted(), retired, held);
         self.destroy_what_landed();
     }
 
     pub(crate) fn retire_past_the_next_submission(&self, retired: Retired) {
-        let until = self.main_queue.lock().submitted + 1;
+        let submitted = self.submitted();
+        let until = Reached {
+            frames: submitted.frames + 1,
+            ..submitted
+        };
 
         self.retired.lock().bury(until, retired, None);
     }
@@ -300,7 +296,7 @@ impl Shared {
         self.destroy_what_waits_until(self.landed());
     }
 
-    fn destroy_what_waits_until(&self, landed: u64) {
+    fn destroy_what_waits_until(&self, landed: Reached) {
         let landed = self.retired.lock().landed(landed);
 
         for waiting in landed {
@@ -322,11 +318,15 @@ impl Shared {
     }
 
     pub(crate) fn wait_until_idle(&self) -> Result<()> {
-        let nothing_is_submitted_meanwhile = self.main_queue.lock();
+        let idle = || unsafe { self.raw.device_wait_idle() };
 
-        unsafe { self.raw.device_wait_idle() }.map_err(Op::WaitingForTheDevice.failed())?;
-        drop(nothing_is_submitted_meanwhile);
-        self.destroy_what_waits_until(EVERYTHING);
+        self.frames
+            .while_held(|_| match &self.loads {
+                Some(loads) => loads.while_held(|_| idle()),
+                None => idle(),
+            })
+            .map_err(Op::WaitingForTheDevice.failed())?;
+        self.destroy_what_waits_until(Reached::EVERYTHING);
 
         Ok(())
     }
@@ -335,7 +335,7 @@ impl Shared {
 impl Drop for Shared {
     fn drop(&mut self) {
         self.wait_until_idle().ok();
-        self.destroy_what_waits_until(EVERYTHING);
+        self.destroy_what_waits_until(Reached::EVERYTHING);
         self.memory.get_mut().release_all(&self.raw);
 
         self.textures.get_mut().destroy(&self.raw);
@@ -349,20 +349,17 @@ impl Drop for Shared {
             for sampler in self.samplers.drain(..) {
                 self.raw.destroy_sampler(sampler, None);
             }
-
-            self.raw.destroy_semaphore(self.landed, None);
-            self.raw.destroy_device(None);
         }
+
+        for queue in [Some(&self.frames), self.loads.as_ref()]
+            .into_iter()
+            .flatten()
+        {
+            queue.destroy(&self.raw);
+        }
+
+        unsafe { self.raw.destroy_device(None) };
     }
-}
-
-fn timeline_of(device: &ash::Device) -> Result<vk::Semaphore> {
-    let mut counting =
-        vk::SemaphoreTypeCreateInfo::default().semaphore_type(vk::SemaphoreType::TIMELINE);
-
-    let asked = vk::SemaphoreCreateInfo::default().push_next(&mut counting);
-
-    unsafe { device.create_semaphore(&asked, None) }.map_err(Op::CreatingASemaphore.failed())
 }
 
 fn texture_of_nothing(device: &Arc<Shared>) -> Result<Image> {
@@ -453,12 +450,18 @@ impl Device {
         let Chosen {
             physical,
             description,
-            main_family,
+            families,
         } = chosen(candidates)?;
 
-        let queues = [vk::DeviceQueueCreateInfo::default()
-            .queue_family_index(main_family)
-            .queue_priorities(&HIGHEST_PRIORITY)];
+        let queue = |family, priority| {
+            vk::DeviceQueueCreateInfo::default()
+                .queue_family_index(family)
+                .queue_priorities(priority)
+        };
+        let queues: Vec<_> = [queue(families.frames, &FIRST_IN_LINE)]
+            .into_iter()
+            .chain(families.loads.map(|family| queue(family, &LAST_IN_LINE)))
+            .collect();
         let extensions = EXTENSIONS.map(|name| name.as_ptr());
 
         let device = features::while_asking_for(Features::all(), |features| {
@@ -470,9 +473,17 @@ impl Device {
             unsafe { raw.create_device(physical, &asked, None) }
         })
         .map_err(Op::CreatingTheDevice.failed())?;
-        let main_queue = unsafe { device.get_device_queue(main_family, 0) };
-        let landed =
-            timeline_of(&device).inspect_err(|_| unsafe { device.destroy_device(None) })?;
+        let made = Queue::of(&device, families.frames).and_then(|frames| {
+            let loads = families
+                .loads
+                .map(|family| Queue::of(&device, family))
+                .transpose()
+                .inspect_err(|_| frames.destroy(&device))?;
+
+            Ok((frames, loads))
+        });
+
+        let (frames, loads) = made.inspect_err(|_| unsafe { device.destroy_device(None) })?;
         let memory_offered = unsafe { raw.get_physical_device_memory_properties(physical) };
 
         tracing::info!(name = description.name, vulkan = %description.vulkan, "opened a Vulkan device");
@@ -505,12 +516,9 @@ impl Device {
             textures: Mutex::new(Table::unmade()),
             nothing: Mutex::default(),
             structures,
-            main_family,
-            main_queue: Mutex::new(MainQueue {
-                raw: main_queue,
-                submitted: 0,
-            }),
-            landed,
+            frames,
+            loads,
+            families: families.all(),
             retired: Mutex::new(Graveyard::default()),
             memory: Mutex::new(Allocator::new(memory_offered)),
             instance: Arc::clone(instance.shared()),
@@ -557,6 +565,7 @@ mod tests {
     use super::{Candidate, Description, Kind, chosen};
     use crate::{
         error::{Error, Refused},
+        queue::Families,
         require::{Capabilities, EXTENSIONS, Feature, Features, Missing},
         version::Version,
     };
@@ -575,7 +584,10 @@ mod tests {
                 features,
                 has_a_main_queue: true,
             },
-            main_family: Some(0),
+            families: Some(Families {
+                frames: 0,
+                loads: None,
+            }),
         }
     }
 

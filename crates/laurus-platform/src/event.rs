@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use crate::{
     geometry::{Position, Scale, Size},
     key::Key,
@@ -6,15 +8,36 @@ use crate::{
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Event {
     CloseRequested,
-    Resized { size: Size, scale: Scale },
+    Resized {
+        size: Size,
+        scale: Scale,
+    },
     Focused(bool),
-    Key { key: Key, press: Press },
-    PointerEntered { at: Position },
-    PointerMoved { to: Position },
+    Key {
+        key: Key,
+        press: Press,
+    },
+    PointerEntered {
+        at: Position,
+    },
+    PointerMoved {
+        to: Position,
+    },
     PointerLeft,
-    PointerButton { button: Button, press: Press },
+    PointerHeld(bool),
+    PointerPushed {
+        by: Position,
+    },
+    PointerButton {
+        button: Button,
+        press: Press,
+    },
     Scrolled(Scroll),
     PreferredDescriptionChanged,
+    Seen {
+        at: Duration,
+        refresh: Option<Duration>,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

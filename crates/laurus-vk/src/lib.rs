@@ -9,6 +9,7 @@ mod instance;
 mod load;
 mod memory;
 mod pipeline;
+mod queue;
 mod require;
 mod retired;
 pub mod shader;

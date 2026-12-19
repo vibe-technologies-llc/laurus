@@ -11,10 +11,11 @@ use super::{
 };
 use crate::{
     binding::{Filled, Laid, Sets, is_the_table_of_textures},
-    device::{self, Device, Submission},
+    device::{self, Device},
     error::{Error, Memory, Op, Result},
     format::Format,
     memory::{Buffer, Image, WHOLE_COLOUR_IMAGE},
+    queue::{Lane, Submission},
     shader::{Binding, Kind},
     structure::{BYTES_OF_AN_INSTANCE, Top},
     swapchain::{Frame, NOTHING_DRAWN, Presented},
@@ -483,7 +484,7 @@ impl Recorder {
         let raw = device.raw();
         let pooled = vk::CommandPoolCreateInfo::default()
             .flags(vk::CommandPoolCreateFlags::RESET_COMMAND_BUFFER)
-            .queue_family_index(device.main_family());
+            .queue_family_index(device.family_of(Lane::Frames));
 
         let mut recorder = Self {
             pool: Vec::new(),
@@ -1131,9 +1132,12 @@ impl Recorder {
             })
             .collect();
 
-        let submission =
-            self.device
-                .submit(self.flights[flight].commands, &waited_for, &signalled)?;
+        let submission = self.device.submit(
+            Lane::Frames,
+            self.flights[flight].commands,
+            &waited_for,
+            &signalled,
+        )?;
 
         self.flights[flight].recorded_for = submission;
 

@@ -17,7 +17,7 @@ use wayland_client::{
 use wayland_protocols::{
     wp::{
         cursor_shape::v1::client::{
-            wp_cursor_shape_device_v1::{Shape, WpCursorShapeDeviceV1},
+            wp_cursor_shape_device_v1::WpCursorShapeDeviceV1,
             wp_cursor_shape_manager_v1::WpCursorShapeManagerV1,
         },
         fractional_scale::v1::client::{
@@ -42,6 +42,7 @@ use wayland_protocols::{
 
 use crate::{
     colour::Colour,
+    held::Holding,
     keys::{button_of, key_at},
 };
 
@@ -69,6 +70,7 @@ pub struct State {
     pub keyboard: Option<WlKeyboard>,
     pub pointer: Option<WlPointer>,
     pub cursor: Option<WpCursorShapeDeviceV1>,
+    pub holding: Holding,
     pub scroll: Scroll,
     pub colour: Colour,
 }
@@ -285,6 +287,8 @@ impl Dispatch<WlSeat, ()> for State {
             }
 
             (false, Some(pointer)) => {
+                state.holding.let_go();
+
                 if let Some(cursor) = state.cursor.take() {
                     cursor.destroy();
                 }
@@ -309,7 +313,12 @@ impl Dispatch<WlKeyboard, ()> for State {
     ) {
         match event {
             wl_keyboard::Event::Enter { .. } => state.events.push(Event::Focused(true)),
-            wl_keyboard::Event::Leave { .. } => state.events.push(Event::Focused(false)),
+
+            wl_keyboard::Event::Leave { .. } => {
+                state.let_the_pointer_go();
+                state.events.push(Event::Focused(false));
+            }
+
             wl_keyboard::Event::Key {
                 key,
                 state: WEnum::Value(pressed @ (KeyState::Pressed | KeyState::Released)),
@@ -339,16 +348,19 @@ impl Dispatch<WlPointer, ()> for State {
                 surface_y,
                 ..
             } => {
-                if let Some(cursor) = &state.cursor {
-                    cursor.set_shape(serial, Shape::Default);
-                }
+                state.holding.entered = Some(serial);
+                state.show_the_cursor();
 
                 state.events.push(Event::PointerEntered {
                     at: state.scale.position_in_pixels(surface_x, surface_y),
                 });
             }
 
-            wl_pointer::Event::Leave { .. } => state.events.push(Event::PointerLeft),
+            wl_pointer::Event::Leave { .. } => {
+                state.holding.entered = None;
+                state.events.push(Event::PointerLeft);
+            }
+
             wl_pointer::Event::Motion {
                 surface_x,
                 surface_y,

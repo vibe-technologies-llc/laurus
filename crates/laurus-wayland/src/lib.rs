@@ -3,7 +3,9 @@
 mod colour;
 mod described;
 mod error;
+mod held;
 mod keys;
+mod seen;
 mod state;
 mod window;
 

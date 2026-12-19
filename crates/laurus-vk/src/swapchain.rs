@@ -4,10 +4,11 @@ use ash::{khr, vk};
 use laurus_platform::Size;
 
 use crate::{
-    device::{self, Device, Submission},
+    device::{self, Device},
     error::{Error, Op, Result},
     memory::WHOLE_COLOUR_IMAGE,
     pipeline::Canvas,
+    queue::{Lane, Submission},
     retired::{Presenting, Retired},
     surface::{self, Surface},
 };
@@ -122,7 +123,7 @@ impl Swapchain {
             return Err(Error::OfAnotherInstance);
         }
 
-        if !surface.is_presented_to_by(device.physical(), device.main_family())? {
+        if !surface.is_presented_to_by(device.physical(), device.family_of(Lane::Frames))? {
             return Err(Error::DeviceCannotPresentHere);
         }
 
@@ -271,7 +272,7 @@ impl Swapchain {
         let raw = self.device.raw();
         let pooled = vk::CommandPoolCreateInfo::default()
             .flags(vk::CommandPoolCreateFlags::RESET_COMMAND_BUFFER)
-            .queue_family_index(self.device.main_family());
+            .queue_family_index(self.device.family_of(Lane::Frames));
 
         self.pool = unsafe { raw.create_command_pool(&pooled, None) }
             .map_err(Op::CreatingACommandPool.failed())?;
@@ -434,7 +435,7 @@ impl Frame<'_> {
             .semaphore(image.drawn)
             .stage_mask(vk::PipelineStageFlags2::ALL_COMMANDS)];
 
-        let cleared = device.submit(image.commands, &waited_for, &signalled)?;
+        let cleared = device.submit(Lane::Frames, image.commands, &waited_for, &signalled)?;
 
         self.swapchain.images[self.index as usize].cleared = cleared;
         self.present()

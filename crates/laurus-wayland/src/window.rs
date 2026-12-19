@@ -16,6 +16,8 @@ use wayland_protocols::{
     wp::{
         color_management::v1::client::wp_color_manager_v1::WpColorManagerV1,
         fractional_scale::v1::client::wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1,
+        pointer_constraints::zv1::client::zwp_pointer_constraints_v1::ZwpPointerConstraintsV1,
+        presentation_time::client::wp_presentation::WpPresentation,
         single_pixel_buffer::v1::client::wp_single_pixel_buffer_manager_v1::WpSinglePixelBufferManagerV1,
         viewporter::client::wp_viewporter::WpViewporter,
     },
@@ -30,6 +32,7 @@ use wayland_protocols::{
 use crate::{
     colour::Colour,
     error::{Error, Op, Result},
+    held::{Holding, Protocols},
     state::{Scaling, State},
 };
 
@@ -40,11 +43,13 @@ const ONLY_VERSION: RangeInclusive<u32> = 1..=1;
 const COLOUR_MANAGER: RangeInclusive<u32> = 1..=3;
 const SINGLE_PIXEL_BUFFER: &str = "wp_single_pixel_buffer_manager_v1";
 const VIEWPORTER: &str = "wp_viewporter";
+const PRESENTATION: RangeInclusive<u32> = 1..=2;
 const OPAQUE: u32 = u32::MAX;
 
 pub struct Window {
     queue: EventQueue<State>,
     state: State,
+    presentation: Option<WpPresentation>,
     single_pixels: Option<WpSinglePixelBufferManagerV1>,
 }
 
@@ -136,9 +141,33 @@ impl Window {
             keyboard: None,
             pointer: None,
             cursor: None,
+            holding: Holding::default(),
             scroll: Scroll::default(),
             colour: Colour::default(),
         };
+
+        state.holding.protocols = offered(&globals, &handle, ONLY_VERSION)
+            .zip(offered(&globals, &handle, ONLY_VERSION))
+            .map(|(constraints, pushes)| Protocols {
+                constraints,
+                pushes,
+            });
+
+        if state.holding.protocols.is_none() {
+            missing(
+                ZwpPointerConstraintsV1::interface().name,
+                "the pointer stops at the edge of the screen while it looks around",
+            );
+        }
+
+        let presentation = offered(&globals, &handle, PRESENTATION);
+
+        if presentation.is_none() {
+            missing(
+                WpPresentation::interface().name,
+                "a frame is held to a sixtieth of a second whatever the display's refresh",
+            );
+        }
 
         match offered::<WpColorManagerV1>(&globals, &handle, COLOUR_MANAGER) {
             Some(manager) => {
@@ -166,6 +195,7 @@ impl Window {
         Ok(Self {
             queue,
             state,
+            presentation,
             single_pixels: offered(&globals, &handle, ONLY_VERSION),
         })
     }
@@ -287,6 +317,25 @@ impl laurus_platform::Window for Window {
 
     fn preferred(&self) -> ImageDescription {
         self.state.colour.preferred
+    }
+
+    fn hold_the_pointer(&mut self, held: bool) {
+        if !held {
+            self.state.let_the_pointer_go();
+            return;
+        }
+
+        if let Some(pointer) = &self.state.pointer {
+            self.state
+                .holding
+                .hold(&self.state.surface, pointer, &self.queue.handle());
+        }
+    }
+
+    fn ask_when_the_next_picture_is_seen(&mut self) {
+        if let Some(presentation) = &self.presentation {
+            presentation.feedback(&self.state.surface, &self.queue.handle(), ());
+        }
     }
 
     fn declare(&mut self, pixels: &ImageDescription) -> Result<()> {

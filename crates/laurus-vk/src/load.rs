@@ -5,11 +5,12 @@ use laurus_core::Coding;
 use laurus_platform::Size;
 
 use crate::{
-    device::{self, Device, Submission},
+    device::{self, Device},
     error::{Error, Memory, Op, Result},
     format::Format,
     heap::{Heap, Landing, Placed},
     memory::{Buffer, WHOLE_COLOUR_IMAGE},
+    queue::{Lane, Submission},
     retired::Retired,
     structure::{
         Asked, Bottom, Built, Triangles, aligned_for_scratch, asking, scratch_of, sizes_of,
@@ -435,7 +436,7 @@ impl Commands {
         let raw = device.raw();
         let pooled = vk::CommandPoolCreateInfo::default()
             .flags(vk::CommandPoolCreateFlags::TRANSIENT)
-            .queue_family_index(device.main_family());
+            .queue_family_index(device.family_of(Lane::Loads));
 
         let mut commands = Self {
             pool: unsafe { raw.create_command_pool(&pooled, None) }
@@ -468,7 +469,7 @@ impl Commands {
         unsafe { self.device.raw().end_command_buffer(self.buffer) }
             .map_err(Op::RecordingCommands.failed())?;
 
-        let submission = self.device.submit(self.buffer, &[], &[])?;
+        let submission = self.device.submit(Lane::Loads, self.buffer, &[], &[])?;
 
         self.submitted = Some(submission);
 

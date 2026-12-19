@@ -1,0 +1,216 @@
+use std::sync::Arc;
+
+use ash::vk;
+use parking_lot::Mutex;
+
+use crate::error::{Op, Result};
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Lane {
+    #[default]
+    Frames,
+    Loads,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Submission {
+    pub lane: Lane,
+    pub number: u64,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Reached {
+    pub frames: u64,
+    pub loads: u64,
+}
+
+impl Reached {
+    pub const EVERYTHING: Self = Self {
+        frames: u64::MAX,
+        loads: u64::MAX,
+    };
+
+    pub const fn includes(self, other: Self) -> bool {
+        self.frames >= other.frames && self.loads >= other.loads
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Families {
+    pub frames: u32,
+    pub loads: Option<u32>,
+}
+
+impl Families {
+    pub fn beside(frames: u32, offered: &[vk::QueueFamilyProperties]) -> Self {
+        let loads = (0..)
+            .zip(offered)
+            .find(|(index, family)| {
+                *index != frames
+                    && family.queue_count > 0
+                    && family.queue_flags.contains(vk::QueueFlags::COMPUTE)
+                    && !family.queue_flags.contains(vk::QueueFlags::GRAPHICS)
+            })
+            .map(|(index, _)| index);
+
+        Self { frames, loads }
+    }
+
+    pub fn all(self) -> Vec<u32> {
+        [self.frames].into_iter().chain(self.loads).collect()
+    }
+}
+
+struct Submitted {
+    raw: vk::Queue,
+    number: u64,
+    loads_waited_for: u64,
+}
+
+pub struct Queue {
+    family: u32,
+    landed: vk::Semaphore,
+    submitted: Mutex<Submitted>,
+}
+
+impl Queue {
+    pub fn of(device: &ash::Device, family: u32) -> Result<Arc<Self>> {
+        let mut counting =
+            vk::SemaphoreTypeCreateInfo::default().semaphore_type(vk::SemaphoreType::TIMELINE);
+
+        let asked = vk::SemaphoreCreateInfo::default().push_next(&mut counting);
+        let landed = unsafe { device.create_semaphore(&asked, None) }
+            .map_err(Op::CreatingASemaphore.failed())?;
+
+        Ok(Arc::new(Self {
+            family,
+            landed,
+            submitted: Mutex::new(Submitted {
+                raw: unsafe { device.get_device_queue(family, 0) },
+                number: 0,
+                loads_waited_for: 0,
+            }),
+        }))
+    }
+
+    pub const fn family(&self) -> u32 {
+        self.family
+    }
+
+    pub fn while_held<T>(&self, work: impl FnOnce(vk::Queue) -> T) -> T {
+        work(self.submitted.lock().raw)
+    }
+
+    pub fn submitted(&self) -> u64 {
+        self.submitted.lock().number
+    }
+
+    pub fn landed(&self, device: &ash::Device) -> u64 {
+        unsafe { device.get_semaphore_counter_value(self.landed) }.unwrap_or(0)
+    }
+
+    pub fn submit(
+        &self,
+        device: &ash::Device,
+        commands: vk::CommandBuffer,
+        waited_for: &[vk::SemaphoreSubmitInfo<'_>],
+        signalled: &[vk::SemaphoreSubmitInfo<'_>],
+        loads: Option<&Self>,
+    ) -> Result<u64> {
+        let of = |queue: &Self, number| {
+            vk::SemaphoreSubmitInfo::default()
+                .semaphore(queue.landed)
+                .value(number)
+                .stage_mask(vk::PipelineStageFlags2::ALL_COMMANDS)
+        };
+        let newest_load = loads.map(|loads| (loads, loads.landed(device)));
+
+        let mut submitted = self.submitted.lock();
+
+        let number = submitted.number + 1;
+        let unseen = newest_load.filter(|(_, landed)| *landed > submitted.loads_waited_for);
+        let waited_for: Vec<_> = waited_for
+            .iter()
+            .copied()
+            .chain(unseen.map(|(loads, landed)| of(loads, landed)))
+            .collect();
+        let signalled: Vec<_> = signalled
+            .iter()
+            .copied()
+            .chain([of(self, number)])
+            .collect();
+        let run = [vk::CommandBufferSubmitInfo::default().command_buffer(commands)];
+
+        let asked = [vk::SubmitInfo2::default()
+            .wait_semaphore_infos(&waited_for)
+            .command_buffer_infos(&run)
+            .signal_semaphore_infos(&signalled)];
+
+        unsafe { device.queue_submit2(submitted.raw, &asked, vk::Fence::null()) }
+            .map_err(Op::Submitting.failed())?;
+        submitted.number = number;
+
+        if let Some((_, landed)) = unseen {
+            submitted.loads_waited_for = landed;
+        }
+
+        Ok(number)
+    }
+
+    pub fn wait_for(&self, device: &ash::Device, number: u64) -> Result<()> {
+        let semaphores = [self.landed];
+        let values = [number];
+
+        let waited_for = vk::SemaphoreWaitInfo::default()
+            .semaphores(&semaphores)
+            .values(&values);
+
+        unsafe { device.wait_semaphores(&waited_for, u64::MAX) }
+            .map_err(Op::WaitingForAFrame.failed())
+    }
+
+    pub fn destroy(&self, device: &ash::Device) {
+        unsafe { device.destroy_semaphore(self.landed, None) };
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use ash::vk::{QueueFamilyProperties, QueueFlags};
+
+    use super::{Families, Reached};
+
+    fn family(queue_flags: QueueFlags) -> QueueFamilyProperties {
+        QueueFamilyProperties {
+            queue_flags,
+            queue_count: 1,
+            ..QueueFamilyProperties::default()
+        }
+    }
+
+    #[test]
+    fn loads_go_to_a_family_that_computes_and_does_not_draw() {
+        let everything = QueueFlags::GRAPHICS | QueueFlags::COMPUTE | QueueFlags::TRANSFER;
+        let computes = QueueFlags::COMPUTE | QueueFlags::TRANSFER;
+
+        let offered = [
+            family(everything),
+            family(QueueFlags::TRANSFER),
+            family(computes),
+        ];
+        let alone = [family(everything), family(everything)];
+
+        assert_eq!(Families::beside(0, &offered).all(), [0, 2]);
+        assert_eq!(Families::beside(0, &alone).all(), [0]);
+    }
+
+    #[test]
+    fn what_is_let_go_waits_for_both_lanes() {
+        let reached = |frames, loads| Reached { frames, loads };
+
+        assert!(reached(3, 2).includes(reached(3, 2)));
+        assert!(!reached(4, 1).includes(reached(3, 2)));
+        assert!(!reached(2, 9).includes(reached(3, 2)));
+        assert!(Reached::EVERYTHING.includes(reached(3, 2)));
+    }
+}

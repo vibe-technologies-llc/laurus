@@ -34,5 +34,9 @@ pub trait Window {
 
     fn preferred(&self) -> ImageDescription;
 
+    fn hold_the_pointer(&mut self, held: bool);
+
+    fn ask_when_the_next_picture_is_seen(&mut self);
+
     fn declare(&mut self, pixels: &ImageDescription) -> Result<(), Self::Error>;
 }

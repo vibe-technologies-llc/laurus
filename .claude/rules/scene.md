@@ -48,7 +48,7 @@ then the models' own.
   and the session waits for the picture being cooked and no further, so no thread is left in
   the driver when the process ends.
 - **A played stage is shown in the window** and a `Walk` moves the view: WASD or the
-  arrows, E and Q up and down, shift to hurry, the wheel for pace, a held button to look, the
+  arrows, E and Q up and down, shift to hurry, the wheel for pace, a held button to look, which holds the pointer so it never meets an edge, the
   digits to stand at a view.
 - **`laurus capture` writes a PNG** of a view after so many frames of the reference, through the
   same display mapping as a window, with a cICP chunk that says what it is: sRGB in eight bits,

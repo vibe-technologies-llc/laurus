@@ -13,6 +13,8 @@ const LEVELS: [Level; 9] = [
     Level::new(Turns::OneInFour, 42),
     Level::new(Turns::OneInFour, 33),
 ];
+pub const A_SIXTIETH: Duration = Duration::from_nanos(16_666_667);
+const ROUNDING: f64 = 0.02;
 const FIRST: usize = 3;
 const FRAMES_LISTENED_TO: usize = 7;
 const FRAMES_STILL_IN_FLIGHT: u32 = 4;
@@ -69,7 +71,22 @@ impl Level {
     }
 }
 
+pub fn time_for(refresh: Duration) -> Duration {
+    let refreshes = (A_SIXTIETH.as_secs_f64() / refresh.as_secs_f64() + ROUNDING).floor();
+
+    refresh.mul_f64(refreshes.max(1.0))
+}
+
 impl Governor {
+    pub fn aim(&mut self, budget: Duration) {
+        if self.budget != budget {
+            tracing::debug!(?budget, "a frame has another time to keep to");
+
+            self.budget = budget;
+            self.refused = None;
+        }
+    }
+
     pub const fn new(budget: Duration) -> Self {
         Self {
             budget,
@@ -193,7 +210,7 @@ mod tests {
 
     use laurus_render::{Traced, Turns};
 
-    use super::{Governor, LEVELS};
+    use super::{Governor, LEVELS, time_for};
 
     const BUDGET: Duration = Duration::from_millis(16);
 
@@ -209,6 +226,20 @@ mod tests {
         }
 
         moves
+    }
+
+    #[test]
+    fn a_frame_is_given_the_whole_refreshes_that_fit_in_a_sixtieth_and_never_less_than_one() {
+        let milliseconds = |hertz: f64| {
+            let time = time_for(Duration::from_secs_f64(1.0 / hertz));
+
+            (time.as_secs_f64() * 1e4).round() / 10.0
+        };
+
+        assert_eq!(
+            [30.0, 59.94, 60.0, 75.0, 120.0, 144.0, 240.0].map(milliseconds),
+            [33.3, 16.7, 16.7, 13.3, 16.7, 13.9, 16.7]
+        );
     }
 
     #[test]

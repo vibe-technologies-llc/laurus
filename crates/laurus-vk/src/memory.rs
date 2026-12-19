@@ -248,6 +248,15 @@ impl Allocator {
     }
 }
 
+const NOT_SHARED: (vk::SharingMode, &[u32]) = (vk::SharingMode::EXCLUSIVE, &[]);
+
+const fn shared_between(families: &[u32]) -> (vk::SharingMode, &[u32]) {
+    match families {
+        [] | [_] => NOT_SHARED,
+        _ => (vk::SharingMode::CONCURRENT, families),
+    }
+}
+
 pub struct Buffer {
     raw: vk::Buffer,
     held: Option<Held>,
@@ -262,10 +271,13 @@ impl Buffer {
         usage: vk::BufferUsageFlags,
         wanted: Memory,
     ) -> Result<Self> {
+        let (sharing, families) = shared_between(device.families());
+
         let asked = vk::BufferCreateInfo::default()
             .size(bytes)
             .usage(usage)
-            .sharing_mode(vk::SharingMode::EXCLUSIVE);
+            .sharing_mode(sharing)
+            .queue_family_indices(families);
         let mut buffer = Self {
             raw: unsafe { device.raw().create_buffer(&asked, None) }
                 .map_err(Op::CreatingABuffer.failed())?,
@@ -388,6 +400,12 @@ impl Image {
             });
         }
 
+        let (sharing, families) = if usage.contains(vk::ImageUsageFlags::TRANSFER_DST) {
+            shared_between(device.families())
+        } else {
+            NOT_SHARED
+        };
+
         let asked = vk::ImageCreateInfo::default()
             .image_type(vk::ImageType::TYPE_2D)
             .format(format.in_vulkan())
@@ -397,7 +415,8 @@ impl Image {
             .samples(vk::SampleCountFlags::TYPE_1)
             .tiling(vk::ImageTiling::OPTIMAL)
             .usage(usage)
-            .sharing_mode(vk::SharingMode::EXCLUSIVE)
+            .sharing_mode(sharing)
+            .queue_family_indices(families)
             .initial_layout(vk::ImageLayout::UNDEFINED);
         let mut image = Self {
             raw: unsafe { device.raw().create_image(&asked, None) }

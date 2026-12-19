@@ -9,8 +9,8 @@ paths:
 
 # Platform
 
-The window is built; pointer capture, text, presentation timing and sound are not, and what
-is said of those is what their first code is written against.
+The window is built; text and sound are not, and what is said of those is what their first code
+is written against.
 
 ## The seam
 
@@ -94,8 +94,16 @@ is said of those is what their first code is written against.
 - **A connection that ends is an error, never a hang**: `pump` reads through a poll bounded
   by its `Wait`, and a compositor that has gone answers `Connection` or `Dispatch`
   (`a_compositor_that_went_away_is_an_error_and_not_a_hang`).
-- **A game takes the pointer through the protocols for it** (relative motion and a constraint)
-  and gives it back when focus leaves, never by warping.
+- **The pointer is taken through the protocols for it** (relative motion and a constraint,
+  `held.rs`), never by warping. `hold_the_pointer` asks, `PointerHeld` says when it is so and
+  when it no longer is, and while it is the cursor is hidden and `PointerPushed` carries how far
+  the pointer would have gone, in pixels. It is given back when focus leaves, and is not taken
+  again until it is asked for. Without the protocols nothing is held and the pointer's own
+  movement is what there is, so whoever looks around with it hears both, as `Walk` does.
+- **`Seen` says when a picture reached the display** and how long one refresh of it lasts, for
+  the next picture after `ask_when_the_next_picture_is_seen`
+  (`a_picture_is_said_to_be_seen_with_the_refresh_of_the_display_it_was_on`). The request rides
+  on the commit the driver makes when it presents, so it is asked just before drawing.
 
 ### Testing a window
 

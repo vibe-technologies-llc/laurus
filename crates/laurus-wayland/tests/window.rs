@@ -123,6 +123,50 @@ fn a_blank_window_is_mapped_and_given_the_keyboard() {
 }
 
 #[test]
+fn a_picture_is_said_to_be_seen_with_the_refresh_of_the_display_it_was_on() {
+    let Some(compositor) = Compositor::hosted("1") else {
+        return;
+    };
+
+    let mut window =
+        Window::open_over(compositor.connection(), &request(640, 480)).expect("a window");
+
+    window.ask_when_the_next_picture_is_seen();
+    window.blank().expect("a blank window");
+
+    let seen = seen_within(&mut window, |event| matches!(event, Event::Seen { .. }));
+    let refresh = seen.iter().find_map(|event| match event {
+        Event::Seen { refresh, .. } => *refresh,
+        _ => None,
+    });
+
+    assert!(
+        refresh.is_some_and(|refresh| refresh.as_millis() == 16),
+        "{seen:?}"
+    );
+}
+
+#[test]
+fn a_pointer_asked_for_and_let_go_costs_the_window_nothing() {
+    let Some(compositor) = Compositor::hosted("1") else {
+        return;
+    };
+
+    let mut window =
+        Window::open_over(compositor.connection(), &request(640, 480)).expect("a window");
+
+    window.blank().expect("a blank window");
+    seen_within(&mut window, |event| *event == Event::Focused(true));
+
+    for held in [true, true, false, false, true] {
+        window.hold_the_pointer(held);
+        window
+            .pump(Wait::UpTo(EACH_WAIT), &mut Vec::new())
+            .expect("a living connection");
+    }
+}
+
+#[test]
 fn a_pump_that_does_not_wait_returns_at_once_with_nothing_new() {
     let Some(compositor) = Compositor::hosted("1") else {
         return;

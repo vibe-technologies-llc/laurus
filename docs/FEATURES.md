@@ -73,10 +73,12 @@ Each is taken when the work it belongs to starts, and recorded with its reason i
 - [M] **Animation in the traced world.** Skinned and deforming meshes refit or rebuild their
   structure each frame from the vertices that were drawn.
 - [M] **Mesh shaders for the visibility pass**, optional and probed.
-- [M] **Frame pacing on Wayland.** Presentation feedback, the fifo and commit-timing
-  protocols, tearing where asked for. Hans timed its benchmarks under X11 because Wayland
-  paced to the refresh; here Wayland is the only path and must be measurable. The governor holds
-  a sixtieth of a second until the display's own refresh is known here.
+- [M] **Frame pacing on Wayland.** Each picture says when it was seen and the governor keeps to
+  the display's refresh (`platform.md`, `render.md`). Left: the fifo and commit-timing protocols,
+  so a frame that takes two refreshes is shown at an even two; motion stepped by when a picture
+  will be seen rather than by when it was begun; tearing where asked for. Hans timed its
+  benchmarks under X11 because Wayland paced to the refresh; here Wayland is the only path and
+  must be measurable.
 - [S] **Latency.** The present-wait and vendor anti-lag paths.
 
 ## World and scale
@@ -233,7 +235,6 @@ distance. One system decides it for everything the frame pays for, and one gover
   layout calls it, key repeat, and the text-input protocol for composed text. To decide here:
   the keyboard-map library, the pure-Rust `xkbcommon-rs` tried before the binding to
   libxkbcommon. Until then a key is only a place on the board (`platform.md`).
-- [M] **Pointer capture**: relative motion and a constraint, given back when focus leaves.
 - [M] **Tablets**, which a native Wayland client can finally have (hans's window library had
   no tablet events).
 

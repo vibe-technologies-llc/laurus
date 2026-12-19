@@ -138,6 +138,8 @@ missing.** Supporting one would mean writing the raster lighting path this desig
   frame moves nothing. Up one at a time, where it is predicted to fit or where a fifth of the time
   is idle: a device with little to do lowers its clocks and looks slower than it is. A rise that
   did not hold is not tried again until the scene has become cheaper, or it would stutter each time.
+  The time is the display's: as many whole refreshes as fit in a sixtieth of a second and never
+  less than one (`time_for`), so 13.9 ms at 144 Hz, and a sixtieth until a picture has been seen.
 
 ## Scale
 
@@ -202,8 +204,16 @@ world it must eventually hold, not for the test scene in front of it.
 - **What a handle was made from, it keeps alive.** A device holds its instance, as everything
   made from a device will hold the device, so nothing is destroyed under what still uses it
   and no order of dropping is wrong (`a_device_outlives_the_instance_it_was_opened_from`).
-- **The main queue is used by one thread at a time**: it sits behind a lock inside the device
-  and every submission and presentation goes through `with_the_main_queue`.
+- **There are two lanes**, `Lane::Frames` and `Lane::Loads`: the main queue, and where the
+  device has a family that computes and does not draw, a queue of it for loads, so bringing in
+  a scene and building its structures does not hold up the frames drawn meanwhile. A device
+  without one runs both lanes on the main queue
+  (`loads_go_to_a_family_that_computes_and_does_not_draw`). Each `Queue` sits behind a lock of
+  its own, so any thread may submit.
+- **What both lanes touch is shared, never handed over**: buffers, and images that are copied
+  into, are concurrent between the two families; a picture a graph makes stays exclusive to the
+  main one. A frame's submission waits on the timeline of the loads for the newest one that has
+  landed, once, which costs nothing since it has, and makes what it wrote visible there.
 - **The frame is a graph that is sorted, not a list that is ordered by hand** (*The frame
   graph*, below). Hans executed passes in registration order with one state per image, which
   made work on a second queue "a replacement graph".
@@ -274,10 +284,11 @@ world it must eventually hold, not for the test scene in front of it.
 
 ## Retiring
 
-**Dropping a GPU object never waits and is never too soon.** Every submission to the main queue
-goes through the device, which numbers it and has it signal one timeline semaphore; a
-`Submission` is that number. What is dropped goes to the device's `Graveyard` under the number
-last submitted and is destroyed, its memory given back, once the timeline has passed it: at
+**Dropping a GPU object never waits and is never too soon.** Every submission
+goes through the device, which numbers it and has it signal its lane's timeline semaphore; a
+`Submission` is that lane and number. What is dropped goes to the device's `Graveyard` under the
+numbers last submitted to each lane and is destroyed, its memory given back, once both timelines
+have passed them (`what_is_let_go_waits_for_both_lanes`): at
 once when nothing is in flight, otherwise at the next submission or when something is retired
 after it. So no caller counts frames, and a pipeline, a buffer, an image or a swapchain
 replaced in the middle of play stalls nothing. A command buffer waits on the same numbers.
@@ -288,9 +299,8 @@ replaced in the middle of play stalls nothing. A command buffer waits on the sam
   into it, and `finish` copies them all, builds the structures over them and waits. Until then
   none `has_landed`, a graph that would draw or trace one is `NotLoadedYet`
   (`what_has_not_landed_is_not_traced_and_indices_are_held_to_their_heap`), and a load dropped
-  unfinished leaves nothing behind. It is filled and finished on any thread, since every
-  submission goes through the device's one lock on its queue, so what must not wait for a load
-  puts it on another thread.
+  unfinished leaves nothing behind. It is filled and finished on any thread, so
+  what must not wait for a load puts it on another.
 - **Vertices and indices live in one `Heap`**, a buffer that is at once read by shaders, drawn
   from and traced from, so what is rasterized and what is hit cannot differ. A `Placed` is a
   stretch of it that goes back when the last holder lets go and no frame can still read it

@@ -36,6 +36,10 @@ impl Walk {
         }
     }
 
+    pub const fn is_turning(&self) -> bool {
+        self.turning
+    }
+
     pub const fn view(&self) -> View {
         self.view
     }
@@ -84,6 +88,8 @@ impl Walk {
                 button: Button::Left | Button::Right,
                 press,
             } => self.turning = press == Press::Pressed,
+
+            Event::PointerPushed { by } => self.turn(by.x as f32, by.y as f32),
 
             Event::PointerEntered { at } => self.pointer = Some(at),
             Event::PointerLeft => self.pointer = None,
@@ -197,6 +203,37 @@ mod tests {
         walk.step(FRAME);
 
         assert_eq!(walk.view(), rested);
+    }
+
+    #[test]
+    fn a_pointer_that_is_held_turns_the_view_by_what_it_is_pushed() {
+        let mut dragged = walk();
+        let mut pushed = walk();
+
+        let button = Event::PointerButton {
+            button: Button::Right,
+            press: Press::Pressed,
+        };
+
+        for event in [
+            Event::PointerEntered {
+                at: Position { x: 5.0, y: 5.0 },
+            },
+            button,
+            Event::PointerMoved {
+                to: Position { x: 35.0, y: -15.0 },
+            },
+        ] {
+            dragged.hear(&event);
+        }
+
+        pushed.hear(&button);
+        pushed.hear(&Event::PointerPushed {
+            by: Position { x: 30.0, y: -20.0 },
+        });
+
+        assert!(pushed.is_turning());
+        assert_eq!(dragged.view(), pushed.view());
     }
 
     #[test]

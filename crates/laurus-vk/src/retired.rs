@@ -6,6 +6,7 @@ use parking_lot::Mutex;
 use crate::{
     device,
     memory::Held,
+    queue::Reached,
     spans::{Span, Spans},
     surface,
 };
@@ -111,7 +112,7 @@ impl Retired {
 }
 
 pub struct Waiting {
-    until: u64,
+    until: Reached,
     pub retired: Retired,
     pub held: Option<Held>,
 }
@@ -122,7 +123,7 @@ pub struct Graveyard {
 }
 
 impl Graveyard {
-    pub fn bury(&mut self, until: u64, retired: Retired, held: Option<Held>) {
+    pub fn bury(&mut self, until: Reached, retired: Retired, held: Option<Held>) {
         self.waiting.push(Waiting {
             until,
             retired,
@@ -130,9 +131,9 @@ impl Graveyard {
         });
     }
 
-    pub fn landed(&mut self, landed: u64) -> Vec<Waiting> {
+    pub fn landed(&mut self, landed: Reached) -> Vec<Waiting> {
         self.waiting
-            .extract_if(.., |waiting| waiting.until <= landed)
+            .extract_if(.., |waiting| landed.includes(waiting.until))
             .collect()
     }
 }

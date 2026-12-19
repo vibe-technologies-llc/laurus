@@ -14,7 +14,7 @@ use laurus_render::{Complaints, Drawn, Eye, Renderer, Seen, Shot, Showing, Valid
 use crate::{
     backend::Window,
     error::{Error, Result},
-    governor::Governor,
+    governor::{A_SIXTIETH, Governor, time_for},
     stage::{Folders, Stage},
     walk::Walk,
 };
@@ -50,10 +50,10 @@ pub struct Session {
     renderer: Renderer,
     window: Window,
     events: Vec<Event>,
+    time_of_a_frame: Duration,
     not_declarable: Option<ImageDescription>,
 }
 
-const TIME_OF_A_FRAME: Duration = Duration::from_nanos(16_666_667);
 const OPENS_A_SCENE: &str = "laurus-scene";
 const VIEWS_BY_KEY: [Key; 9] = [
     Key::Digit1,
@@ -104,6 +104,7 @@ impl Session {
             renderer,
             window,
             events: Vec::new(),
+            time_of_a_frame: A_SIXTIETH,
             not_declarable: None,
         })
     }
@@ -160,7 +161,7 @@ impl Session {
                     stage,
                     eye: Eye::new(),
                     walk: Walk::from(view),
-                    governor: Governor::new(TIME_OF_A_FRAME),
+                    governor: Governor::new(self.time_of_a_frame),
                     last: Instant::now(),
                 }));
             }
@@ -223,6 +224,12 @@ impl Session {
             match event {
                 Event::CloseRequested => return Ok(Step::Closed),
                 Event::Resized { size, .. } => self.renderer.resize(*size),
+
+                Event::Seen {
+                    refresh: Some(refresh),
+                    ..
+                } => self.time_of_a_frame = time_for(*refresh),
+
                 _ => {}
             }
         }
@@ -243,6 +250,8 @@ impl Session {
 
                 playing.last += since_the_last;
                 playing.follow(&self.events, since_the_last);
+                playing.governor.aim(self.time_of_a_frame);
+                self.window.hold_the_pointer(playing.walk.is_turning());
 
                 Showing::World(Seen {
                     world: &playing.stage.world,
@@ -257,6 +266,8 @@ impl Session {
                 })
             }
         };
+
+        self.window.ask_when_the_next_picture_is_seen();
 
         let drawn = self
             .renderer
