@@ -13,6 +13,12 @@ Each is taken when the work it belongs to starts, and recorded with its reason i
 
 ## Rendering
 
+- [L · 0.1.0] **Geometry driven by the GPU.** What is strewn is culled and listed on the device
+  (`strewn.slang`); every other placing is gone through on the processor each frame, its instance written and
+  sent anew, and drawn by a call of its own, and nothing is culled for being behind something else. To be
+  built: instances that stay on the device and of which only the changed are sent, culling by the view and by
+  what hides in two passes over a pyramid of depth, and draws issued by indirect calls whose count the
+  device writes. It comes before dynamic detail, which cuts clusters in the same passes.
 - [S] **Holes closed in memory.** Blocks that are mostly empty keep their size until the last thing
   in them goes (`render.md`). What is live in them can be moved as textures are made coarser, by a
   copy into another slot.
