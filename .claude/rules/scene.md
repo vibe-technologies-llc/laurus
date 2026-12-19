@@ -10,14 +10,43 @@ paths:
 
 ## The authored file
 
-A scene is TOML a person writes and a diff can read (`laurus-scene`, `stored.rs`): it opens with
-`laurus = "scene"` and `version`, then one `[sky]`, a `[fog]` if there is any, and lists of `[[models]]`, `[[lamps]]` and
-`[[views]]`. Units are said once, here: degrees for every angle, metres, lumens for a lamp, lux
-above the air for the sun, kelvin for a colour of light, stops for an exposure.
+A scene is TOML a person writes and a diff can read (`laurus-scene`, `scene.rs`). It opens with
+`laurus = "scene"` and `version`; a `[sky]` and a `[fog]` are parts of the scene as a whole; the
+rest is `[entities.<id>]`, each a `name`, a `parent` and a line for every part it has:
 
-- **`Scene::read` refuses what makes no sense before anything is built from it**: a number out
-  of its range or not finite (`OutOfRange`), a key no one reads, a file of another kind or of a
-  version newer than this build. A step of `STEPS` brings an older table up to date.
+```toml
+[entities.lantern]
+parent = "arcade"
+place = { at = [1.0, 2.5, 3.0], pitch = -90.0 }
+lamp = { lumens = 900.0, kelvin = 2100.0 }
+spot = { inner = 20.0, outer = 45.0 }
+```
+
+- **The key is the stable id** (`Id`): small letters, digits and dashes, so it is unique by the
+  format's own rule, stays when the `name` changes, and is what a parent, a script or an undo
+  step holds. `Known` finds the entity that has it now. A slash is kept for what stands inside
+  another scene.
+- **A part is declared once, by `part!`**: its name, and for each field its type, the value it has
+  when nothing is said, and its `Kind` (the range, the unit, the choices). The component, its
+  stored form, what it refuses, reading and setting a field by name, and the rows an inspector
+  shows all come from that. A game registers its own in the `Registry`.
+- **Only what differs from the unsaid value is written**, so changing one is a change of format
+  and takes a step.
+- **A part has a version of its own.** `steps` are the migrations it has had; a file says in
+  `[versions]` which parts are past their first
+  (`a_part_written_by_an_older_game_goes_through_every_step_since`), and `STEPS` are those of the
+  scene around them. Steps work on the table, before anything is read from it.
+- **A part nothing here knows is kept and written back**
+  (`a_part_nothing_here_knows_is_kept_and_written_back`), and said in the log: a scene of a game
+  opened without it loses nothing.
+- **What makes no sense is refused before anything is built from it** (`Wrong`, inside the error
+  that names the entity and the part): a number out of its range or not finite, a field no one
+  reads, a parent that is not there, a chain of them deeper than `DEEPEST` or closed on itself.
+- **Units are said once, in the `Kind`**: degrees for every angle, metres, lumens for a lamp, lux
+  above the air for the sun, kelvin for a colour of light, stops for an exposure.
+- **North is −Z, a bearing turns clockwise seen from above**, a pitch looks up and a roll leans
+  clockwise. A lamp's `spot` and a `view` face the way their place does, so one that shines down
+  has a pitch of −90.
 - **The sky is the scene's, never a model's.** A sun inside an imported model is ignored; its
   lamps are kept, times `lamps`, and what glows is times `nits`, since exporters write emission
   in no unit.
@@ -25,17 +54,45 @@ above the air for the sun, kelvin for a colour of light, stops for an exposure.
   stands out by a fiftieth; `colour` is what it gives back of the light it meets, `forward` how
   much of that goes on ahead, `level` the height it is full up to and `thins_over` the metres in
   which it falls to a third above that.
-- **North is −Z and a bearing turns clockwise seen from above**, for the sun and for a model.
 - **A model's `kelvin` colours only what shines white in it**, its lamps and its bare bulbs; a
   coloured bulb and a painted sign keep their colour.
 - **A view without `stops` is metered**, `brighter` by so many stops; with them it is held there.
+  Views are listed by `rank`, and the first is where a scene is opened.
+
+## The world and its schedule
+
+`Game` (`laurus-runtime`, `game.rs`) is a world of `bevy_ecs` and when its systems run.
+
+- **A frame is `Sense`, `Think`, `Move`, `Settle`, in that order** (`Phase`), after as many fixed
+  steps as have come due, each `Decide`, `Step`, `Answer` (`Fixed`). A system says which it
+  belongs to and nothing runs outside them.
+- **A step is a sixtieth of a second whatever the display does**, so what moves by steps goes as
+  far on every machine
+  (`what_moves_by_steps_goes_as_far_however_long_the_frames_are`). A frame that took too long is
+  dropped rather than caught up with, or each would make the next one longer.
+- **There is one `Clock`**, and `passed` is the time of what is running, a step or a frame, so a
+  system reads the same field in both. It is scaled by `pace` and nothing when paused;
+  `share_of_a_step` says how far the frame stands between two steps.
+- **Systems that touch the same thing say which goes first.** `has_one_order` refuses a schedule
+  that leaves it open, and the engine's own is held to it; a plugin's test asks the same
+  (`systems_that_may_run_either_way_round_are_refused`).
+- **A `Plugin` is how a game comes in**: it registers parts and adds systems and resources, and the
+  engine's own features come in the same way.
+- **`Standing` is where a thing is in the world, `Place` where it is from its parent.**
+  `everything_stands` works out the first from the second in `Settle`, for what moved and what
+  hangs from it and nothing else.
 
 ## Staging
 
-`Stage::open` (`laurus-runtime`) turns the file into what the renderer is fed: models imported
-through the library (`asset.md`), textures read several at a time, materials and meshes loaded
-into one `World`, placings and lamps moved by their model's place, views of the file first and
-then the models' own.
+`Stage::open` (`laurus-runtime`) reads the file, imports its models through the library
+(`asset.md`), textures read several at a time, loads materials and meshes into the renderer's
+`World`, and spawns the entities into the `Game` it was given. After each frame of the game
+`gather` turns what stands in it into the placings, lamps, sky and fog the renderer is fed; the
+renderer never sees an entity, only a number (`whose`) by which a placing is found again in the
+frame before, so what moves is followed through time though others came and went.
+
+- **Entities of one file, `nits` and `kelvin` share their meshes** (`Dress`). What a running game
+  asks for that was not in the scene is not brought in yet.
 
 - **A model is looked for beside its scene and then in the person's `sources` folder**, by a
   relative path that may not climb

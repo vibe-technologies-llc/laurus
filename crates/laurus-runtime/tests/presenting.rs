@@ -6,7 +6,7 @@ use std::{
 use laurus_color::ImageDescription;
 use laurus_platform::{Event, Size};
 use laurus_render::Drawn;
-use laurus_runtime::{Error, Extent, Request, Session, Step, Validation, Window};
+use laurus_runtime::{Error, Extent, Game, Request, Session, Step, Validation, Window};
 
 use crate::{gpu_is_skipped, hosted::Compositor, staging::Scratch};
 
@@ -169,6 +169,7 @@ fn a_scene_is_played_in_a_window_and_closes_without_a_complaint() {
             &scratch.path("scene.toml"),
             Some("its own"),
             scratch.folders(),
+            Game::default(),
         )
         .expect("a thread to open a scene on");
 
@@ -209,6 +210,7 @@ fn what_is_wrong_with_a_scene_is_said_by_a_frame_after_it_was_asked_for() {
             &scratch.path("scene.toml"),
             Some("nowhere"),
             scratch.folders(),
+            Game::default(),
         )
         .expect("a thread to open a scene on");
 
@@ -240,7 +242,12 @@ fn a_session_closed_while_its_scene_opens_gives_the_opening_up() {
 
     for _ in 0..2 {
         session
-            .play(&scratch.path("scene.toml"), None, scratch.folders())
+            .play(
+                &scratch.path("scene.toml"),
+                None,
+                scratch.folders(),
+                Game::default(),
+            )
             .expect("a thread to open a scene on");
     }
 

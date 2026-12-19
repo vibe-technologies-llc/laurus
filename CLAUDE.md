@@ -11,7 +11,7 @@ Rules live in `.claude/rules/` and load where their `paths:` match:
 | `color.md` | `laurus-color`, `laurus-wayland`, `laurus-platform`, `laurus-render`, `laurus-asset` | the colour contract: the working space, units and exposure, tagged assets, display mapping, what the surface declares, the fallback |
 | `asset.md` | `laurus-asset`, `laurus-core` | the vocabulary shared with the renderer, glTF import, cooked textures, the library and its stored header |
 | `render.md` | `laurus-render`, `laurus-vk`, `laurus-shader` | the frame (raster to G-buffer, path-traced lighting, display mapping), scale, the Vulkan baseline, shaders, the invariants carried over from hans |
-| `scene.md` | `laurus-scene`, `laurus-runtime`, `laurus`, `scenes` | the authored scene file and its units, staging it for the renderer, playing and capturing one |
+| `scene.md` | `laurus-scene`, `laurus-runtime`, `laurus`, `scenes` | the authored scene file, its entities and their parts, the world and its schedule, the plugin seam, staging for the renderer, playing and capturing |
 | `platform.md` | `laurus-platform`, `laurus-wayland`, `laurus-input`, `laurus-audio`, `laurus-pipewire` | the platform seam (the pumped window, sizes and scale, events, physical keys), the native Wayland client and why libwayland stays, protocols, the hosted compositor window tests run in, Windows later |
 
 ## Project
@@ -112,8 +112,8 @@ Invariants the layering protects:
   undo, selection, the network), never by an ECS handle, so nothing is remapped after play
   mode or a reload.
 - **The editor's state is not in the game's world.** Play mode runs a world of its own.
-- **A component is declared once.** Its stored form, its inspector rows and its migrations
-  derive from that one declaration.
+- **A component is declared once**, by `part!`. Its stored form, its inspector rows and its
+  migrations derive from that one declaration (`scene.md`).
 - **Scripts reach the engine through `laurus-script`'s seam**, which names no language; rhai
   sits behind it, bounded by an operation budget and a cap on what a script keeps.
 

@@ -146,7 +146,9 @@ impl Lit {
 
         let placings = load(&mut loader)
             .into_iter()
-            .map(|(mesh, centre)| Placing {
+            .zip(0..)
+            .map(|((mesh, centre), whose)| Placing {
+                whose,
                 mesh,
                 turned: Mat3::IDENTITY,
                 at: centre.as_dvec3(),

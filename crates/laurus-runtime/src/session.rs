@@ -14,6 +14,7 @@ use laurus_render::{Complaints, Drawn, Eye, Renderer, Seen, Shot, Showing, Valid
 use crate::{
     backend::Window,
     error::{Error, Result},
+    game::Game,
     governor::{A_SIXTIETH, Governor, time_for},
     stage::{Folders, Stage},
     walk::Walk,
@@ -77,13 +78,14 @@ impl Playing {
                 press: Press::Pressed,
             } = event
                 && let Some(number) = VIEWS_BY_KEY.iter().position(|named| named == key)
-                && let Some(named) = self.stage.views().get(number)
+                && let Some(named) = self.stage.views().into_iter().nth(number)
             {
                 self.walk.stand_at(named.view);
             }
         }
 
         self.walk.step(passed);
+        self.stage.advance(passed);
     }
 }
 
@@ -109,7 +111,13 @@ impl Session {
         })
     }
 
-    pub fn play(&mut self, scene: &Path, view: Option<&str>, folders: Folders) -> Result<()> {
+    pub fn play(
+        &mut self,
+        scene: &Path,
+        view: Option<&str>,
+        folders: Folders,
+        game: Game,
+    ) -> Result<()> {
         self.give_up_the_opening();
 
         let wanted = Wanted::default();
@@ -119,7 +127,8 @@ impl Session {
         let view = view.map(str::to_owned);
 
         let opening = move || {
-            let stage = Stage::open_while(&heeded, &gpu, &scene, &folders)?;
+            let mut stage = Stage::open_while(&heeded, &gpu, &scene, &folders, game)?;
+
             let view = stage.view(view.as_deref())?;
 
             Ok((stage, view))

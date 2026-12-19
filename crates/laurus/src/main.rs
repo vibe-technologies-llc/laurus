@@ -18,7 +18,7 @@ mod here {
     };
 
     use laurus_runtime::{
-        Capture, Effort, Extent, Filming, Folders, Gpu, Request, Session, Size, Stage, Timed,
+        Capture, Effort, Extent, Filming, Folders, Game, Gpu, Request, Session, Size, Stage, Timed,
         Traced, Validation, captured,
     };
 
@@ -29,7 +29,7 @@ mod here {
 
     fn staged(scene: &Path) -> Result<(Gpu, Stage)> {
         let gpu = laurus_runtime::without_a_window(Validation::of_this_build())?;
-        let stage = Stage::open(&gpu, scene, &Folders::of_this_person()?)?;
+        let stage = Stage::open(&gpu, scene, &Folders::of_this_person()?, Game::default())?;
 
         Ok((gpu, stage))
     }
@@ -49,7 +49,7 @@ mod here {
             Asked::Help => {}
 
             Asked::Views { scene } => {
-                let (_, stage) = staged(&scene)?;
+                let (_, mut stage) = staged(&scene)?;
 
                 for named in stage.views() {
                     println!("{}", named.name);
@@ -66,7 +66,12 @@ mod here {
                 let mut session = Session::open(&request, Validation::of_this_build())?;
 
                 if let Some(scene) = scene {
-                    session.play(&scene, view.as_deref(), Folders::of_this_person()?)?;
+                    session.play(
+                        &scene,
+                        view.as_deref(),
+                        Folders::of_this_person()?,
+                        Game::default(),
+                    )?;
                 }
 
                 session.run()?;
@@ -84,12 +89,12 @@ mod here {
                 into,
             } => {
                 let started = Instant::now();
-                let (gpu, stage) = staged(&scene)?;
+                let (gpu, mut stage) = staged(&scene)?;
                 let staged = started.elapsed();
 
                 let timed = captured(
                     &gpu,
-                    &stage,
+                    &mut stage,
                     &Capture {
                         view: view.as_deref(),
                         size: Size { width, height },

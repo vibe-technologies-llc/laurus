@@ -1,5 +1,7 @@
 use std::{io, path::PathBuf};
 
+use bevy_ecs::schedule::ScheduleBuildError;
+
 use crate::backend;
 
 pub type Result<T> = std::result::Result<T, Error>;
@@ -34,6 +36,16 @@ pub enum Error {
         path: PathBuf,
         #[source]
         source: laurus_scene::Error,
+    },
+    #[error("the scene could not be brought to life")]
+    Spawning {
+        #[source]
+        source: laurus_scene::Error,
+    },
+    #[error("systems that touch the same thing are left to run in either order")]
+    OrderLeftOpen {
+        #[source]
+        source: Box<ScheduleBuildError>,
     },
     #[error("the model {} is neither beside its scene nor among the sources", path.display())]
     NoSuchModel { path: PathBuf },

@@ -54,6 +54,12 @@ Images, hashes and threads are pure Rust: `png`, `zune-jpeg`, `blake3` with its 
 which keeps it from building its C, and `rayon`. glTF is read over `serde_json`, and block
 compression is our own (`asset.md`).
 
+The world is **`bevy_ecs` alone**, without the rest of Bevy and without its reflection: queries,
+change detection, relationships and a schedule that can say where two systems could run either way
+round, which `has_one_order` asks (`scene.md`). `hecs` is smaller and has none of the last three,
+and an ECS of our own would need `unsafe`. Hans used it too; what it got wrong was declaring each
+component three times, which `part!` ends.
+
 Waiting on the compositor's socket goes through `rustix`, which makes the system call itself
 and links no C.
 

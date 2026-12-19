@@ -30,11 +30,12 @@ hans (`~/workspace/hans`, the earlier engine) learnt the hard way.
 
 ## Next
 
-Chosen for 0.1.0, in the order they depend on each other: a path-traced frame of an imported
-scene, in a window whose colour is right.
+Chosen for 0.1.0, in the order they depend on each other: a game played in the pictures the
+renderer already makes, and an editor to build one with. Each is described in `FEATURES.md`.
 
-- [L · 0.1.0] **The frame graph, further.** A frame is declared as a graph, planned and recorded
-  through `laurus-vk`, with passes that fill, rasterize, compute, build the top structure and
-  read back (`render.md`). Loads, and the structures they build, run on a queue of their
-  own. Left: state per subresource, for mip chains; and passes of a graph on that second queue,
-  so work inside a frame can overlap its drawing.
+- [M · 0.1.0] **Actions and bindings** (*Input*).
+- [L · 0.1.0] **Physics** (*Scene and runtime*).
+- [L · 0.1.0] **The scripting seam and rhai behind it** (*Scripting*).
+- [L · 0.1.0] **The mixer and the PipeWire sink** (*Sound*).
+- [L · 0.1.0] **Prefabs** (*Scene and runtime*).
+- [L · 0.1.0] **The editor shell** (*Editor*).

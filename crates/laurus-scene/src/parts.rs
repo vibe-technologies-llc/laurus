@@ -1,0 +1,73 @@
+use crate::value::Kind;
+
+const WHOLE_TURNS: Kind = Kind::number(-360.0, 360.0, "°");
+const LIGHT_OF_A_BODY: Kind = Kind::number(1000.0, 40_000.0, "K");
+const TIMES: Kind = Kind::number(0.0, 1e12, "×");
+const STOPS: Kind = Kind::number(-64.0, 64.0, "stops");
+const SHARE: Kind = Kind::number(0.0, 1.0, "");
+
+crate::part! {
+    "place" => Place {
+        at: [f64; 3] = [0.0; 3], Kind::Place;
+        bearing: f32 = 0.0, WHOLE_TURNS;
+        pitch: f32 = 0.0, WHOLE_TURNS;
+        roll: f32 = 0.0, WHOLE_TURNS;
+        scale: f32 = 1.0, Kind::number(1e-6, 1e6, "×");
+    }
+}
+
+crate::part! {
+    "model" => Model {
+        file: String = String::new(), Kind::Text;
+        nits: f32 = 1.0, TIMES;
+        lamps: f32 = 1.0, TIMES;
+        kelvin: Option<f32> = None, LIGHT_OF_A_BODY;
+    }
+}
+
+crate::part! {
+    "lamp" => Lamp {
+        lumens: f32 = 800.0, Kind::number(0.0, 1e12, "lm");
+        kelvin: f32 = 2700.0, LIGHT_OF_A_BODY;
+        radius: f32 = 0.03, Kind::number(0.0, 1000.0, "m");
+    }
+}
+
+crate::part! {
+    "spot" => Spot {
+        inner: f32 = 20.0, Kind::number(0.0, 90.0, "°");
+        outer: f32 = 40.0, Kind::number(0.0, 90.0, "°");
+    }
+}
+
+crate::part! {
+    "view" => View {
+        rank: u32 = 0, Kind::number(0.0, 1e6, "");
+        field: f32 = 50.0, Kind::number(1.0, 170.0, "°");
+        stops: Option<f32> = None, STOPS;
+        brighter: f32 = 0.0, STOPS;
+        white: Option<f32> = None, LIGHT_OF_A_BODY;
+    }
+}
+
+crate::part! {
+    "sky" => Sky {
+        sun_height: f32 = 50.0, Kind::number(-90.0, 90.0, "°");
+        sun_bearing: f32 = 0.0, WHOLE_TURNS;
+        sun_across: f32 = 0.53, Kind::number(0.0, 90.0, "°");
+        lux: f32 = 128_000.0, Kind::number(0.0, 1e12, "lx");
+        kelvin: f32 = 5772.0, LIGHT_OF_A_BODY;
+        haze: f32 = 1.0, Kind::number(0.0, 100.0, "×");
+        ground: f32 = 0.3, SHARE;
+    }
+}
+
+crate::part! {
+    "fog" => Fog {
+        visibility: f32 = 1000.0, Kind::number(0.1, 1e6, "m");
+        colour: [f32; 3] = [0.99; 3], Kind::Colour;
+        forward: f32 = 0.7, Kind::number(-0.95, 0.95, "");
+        level: f64 = 0.0, Kind::number(-1e7, 1e7, "m");
+        thins_over: f32 = 30.0, Kind::number(0.01, 1e6, "m");
+    }
+}

@@ -4,11 +4,18 @@ use std::{
     path::{Path, PathBuf},
     process,
     sync::atomic::{AtomicUsize, Ordering},
+    time::Duration,
 };
 
-use laurus_runtime::{
-    Capture, Error, Filming, Folders, Gpu, Size, Stage, Validation, captured, without_a_window,
+use bevy_ecs::{
+    query::With,
+    system::{Query, Res},
 };
+use laurus_runtime::{
+    Capture, Clock, Error, Filming, Folders, Game, Gpu, Phase, Plugin, Result, Size, Stage,
+    Validation, captured, without_a_window,
+};
+use laurus_scene::{Model, Place};
 
 use crate::gpu_is_skipped;
 
@@ -46,18 +53,14 @@ version = 1
 [sky]
 lux = 0.0
 
-[[models]]
-file = "models/square.gltf"
-at = [10.0, 0.0, 0.0]
-bearing = 90.0
-scale = 2.0
-nits = 100.0
+[entities.square]
+place = { at = [10.0, 0.0, 0.0], bearing = 90.0, scale = 2.0 }
+model = { file = "models/square.gltf", nits = 100.0 }
 
-[[views]]
+[entities.from-the-west]
 name = "from the west"
-at = [5.0, 1.0, 1.0]
-toward = [1.0, 0.0, 0.0]
-field = 45.0
+place = { at = [5.0, 1.0, 1.0], bearing = 90.0 }
+view = { field = 45.0 }
 "#;
 
 pub struct Scratch(PathBuf);
@@ -143,13 +146,18 @@ fn a_scene_is_staged_as_it_is_written_and_captured_with_its_colour_described() {
     let scratch = Scratch::with_a_scene();
     let gpu = gpu();
 
-    let stage =
-        Stage::open(&gpu, &scratch.path("scene.toml"), &scratch.folders()).expect("a staged scene");
+    let mut stage = Stage::open(
+        &gpu,
+        &scratch.path("scene.toml"),
+        &scratch.folders(),
+        Game::default(),
+    )
+    .expect("a staged scene");
 
     let views = stage
         .views()
-        .iter()
-        .map(|named| named.name.as_str())
+        .into_iter()
+        .map(|named| named.name)
         .collect::<Vec<_>>();
 
     assert_eq!(views, ["from the west", "its own"]);
@@ -171,7 +179,7 @@ fn a_scene_is_staged_as_it_is_written_and_captured_with_its_colour_described() {
         into: &into,
     };
 
-    captured(&gpu, &stage, &capture).expect("a capture");
+    captured(&gpu, &mut stage, &capture).expect("a capture");
 
     let (info, pixels) = shown(&into);
 
@@ -188,7 +196,7 @@ fn a_scene_is_staged_as_it_is_written_and_captured_with_its_colour_described() {
     assert_eq!(described, Some([1, 13, 0, 1]));
 
     capture.hdr = true;
-    captured(&gpu, &stage, &capture).expect("a capture");
+    captured(&gpu, &mut stage, &capture).expect("a capture");
 
     let (info, _) = shown(&into);
     let described = chunk(&fs::read(&into).expect("the file"), b"cICP");
@@ -214,7 +222,13 @@ fn a_model_is_looked_for_only_inside_the_folders_models_are_read_from() {
         )
         .expect("a scene");
 
-        Stage::open(&gpu, &scratch.path("scene.toml"), &scratch.folders()).map(drop)
+        Stage::open(
+            &gpu,
+            &scratch.path("scene.toml"),
+            &scratch.folders(),
+            Game::default(),
+        )
+        .map(drop)
     };
 
     assert!(matches!(
@@ -229,4 +243,64 @@ fn a_model_is_looked_for_only_inside_the_folders_models_are_read_from() {
     fs::rename(scratch.path("models"), scratch.path("sources")).expect("a folder moved");
 
     open("square.gltf").expect("a model among the sources");
+}
+
+struct Sinking;
+
+fn sinks(clock: Res<'_, Clock>, mut places: Query<'_, '_, &mut Place, With<Model>>) {
+    for mut place in &mut places {
+        place.at[1] -= 50.0 * f64::from(clock.seconds());
+    }
+}
+
+impl Plugin for Sinking {
+    fn plugged(&self, into: &mut Game) -> Result<()> {
+        into.every_frame(Phase::Move, sinks);
+
+        Ok(())
+    }
+}
+
+#[test]
+fn what_a_game_moves_is_moved_in_the_picture() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let scratch = Scratch::with_a_scene();
+    let gpu = gpu();
+
+    let mut stage = Stage::open(
+        &gpu,
+        &scratch.path("scene.toml"),
+        &scratch.folders(),
+        Game::with(&[&Sinking]).expect("a game"),
+    )
+    .expect("a staged scene");
+    let into = scratch.path("shown.png");
+
+    let mut glows = || {
+        let capture = Capture {
+            view: None,
+            size: Size {
+                width: 33,
+                height: 33,
+            },
+            frames: 1,
+            filming: Filming::Settled,
+            hdr: false,
+            into: &into,
+        };
+
+        captured(&gpu, &mut stage, &capture).expect("a capture");
+        stage.advance(Duration::from_millis(200));
+
+        let (info, pixels) = shown(&into);
+
+        pixels[16 * info.line_size + 16 * 3] > 200
+    };
+
+    assert!(glows());
+    assert!(!glows());
+    assert_eq!(gpu.complaints().heard, 0, "{:?}", gpu.complaints().kept);
 }

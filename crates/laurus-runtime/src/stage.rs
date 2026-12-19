@@ -1,8 +1,11 @@
 use std::{
+    collections::BTreeMap,
     env, fs,
     path::{Component, Path, PathBuf},
+    time::Duration,
 };
 
+use bevy_ecs::{entity::Entity, query::With};
 use glam::{DVec3, Mat3, Vec3};
 use laurus_asset::{Library, Light, Made, Model, Wanted};
 use laurus_color::{Chromaticity, Primaries};
@@ -11,10 +14,13 @@ use laurus_render::{
     ColoursIn, Cone, Cut, Exposure, Finish, Fog, Gpu, Lamp, Loader, Material, MaterialId, MeshId,
     Placing, RoughnessIn, Scene, Shape, Sky, Texels, TextureId, Textured, View, World,
 };
-use laurus_scene as scene;
+use laurus_scene::{self as scene, Id, Name, Registry, Spot, Standing, Whole};
 use rayon::prelude::*;
 
-use crate::error::{Error, Result};
+use crate::{
+    error::{Error, Result},
+    game::Game,
+};
 
 const READ_AT_ONCE: usize = 16;
 const MOST_BYTES_OF_A_SCENE: u64 = 16 << 20;
@@ -56,22 +62,35 @@ impl Folders {
 
 pub struct Stage {
     pub(crate) world: World,
+    pub game: Game,
+    models: BTreeMap<Dress, Loaded>,
+    shown: Shown,
+}
+
+#[derive(Default)]
+struct Shown {
     placings: Vec<Placing>,
     lamps: Vec<Lamp>,
     sky: Sky,
     fog: Option<Fog>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct Dress {
+    file: String,
+    nits: u32,
+    kelvin: Option<u32>,
+}
+
+struct Loaded {
+    placings: Vec<Placing>,
+    lamps: Vec<Lamp>,
     views: Vec<Named>,
 }
 
-struct Moved {
-    turned: Mat3,
-    at: DVec3,
-}
-
-struct Brought<'a> {
+struct Brought {
     model: Model,
-    asked: &'a scene::Model,
-    moved: Moved,
+    asked: scene::Model,
 }
 
 fn light_of(kelvin: f32, primaries: Primaries) -> Vec3 {
@@ -101,16 +120,13 @@ fn is_white(light: Vec3) -> bool {
     light.max_element() - light.min_element() <= light.max_element() * AS_GOOD_AS_WHITE
 }
 
-impl Moved {
-    fn of(asked: &scene::Model) -> Self {
+impl Dress {
+    fn of(model: &scene::Model) -> Self {
         Self {
-            turned: Mat3::from_rotation_y(-asked.bearing.to_radians()) * asked.scale,
-            at: DVec3::from(asked.at),
+            file: model.file.clone(),
+            nits: model.nits.to_bits(),
+            kelvin: model.kelvin.map(f32::to_bits),
         }
-    }
-
-    fn place(&self, at: Vec3) -> DVec3 {
-        self.at + (self.turned * at).as_dvec3()
     }
 }
 
@@ -132,7 +148,7 @@ fn sky_of(sky: &scene::Sky) -> Sky {
     }
 }
 
-fn fog_of(fog: scene::Fog) -> Fog {
+fn fog_of(fog: &scene::Fog) -> Fog {
     Fog {
         lost_a_metre: LOST_WHERE_NOTHING_IS_MADE_OUT / fog.visibility,
         reflects: Vec3::from(fog.colour),
@@ -142,39 +158,32 @@ fn fog_of(fog: scene::Fog) -> Fog {
     }
 }
 
-fn lamp_of(lamp: &scene::Lamp) -> Lamp {
-    let cone = lamp.spot.map(|spot| Cone {
-        inner: spot.inner.to_radians(),
-        outer: spot.outer.to_radians(),
-    });
-
+fn lamp_of(lamp: &scene::Lamp, spot: Option<&Spot>, standing: &Standing) -> Lamp {
     Lamp {
-        at: DVec3::from(lamp.at),
-        toward: lamp
-            .spot
-            .map_or(Vec3::NEG_Y, |spot| Vec3::from(spot.toward)),
+        at: standing.at,
+        toward: standing.toward(Vec3::NEG_Z),
         candela: light_of(lamp.kelvin, Primaries::WORKING) * (lamp.lumens / FOUR_PI),
         radius: lamp.radius,
-        cone,
+        cone: spot.map(|spot| Cone {
+            inner: spot.inner.min(spot.outer).to_radians(),
+            outer: spot.outer.to_radians(),
+        }),
     }
 }
 
-fn view_of(view: &scene::View) -> Named {
-    Named {
-        name: view.name.clone(),
-        view: View {
-            position: DVec3::from(view.at),
-            toward: Vec3::from(view.toward),
-            up: Vec3::from(view.up),
-            vertical_field: view.field.to_radians(),
-            exposure: view.stops.map_or(
-                Exposure::Metered {
-                    brighter: view.brighter,
-                },
-                |stops| Exposure::Held { stops },
-            ),
-            white: view.white,
-        },
+fn view_of(view: &scene::View, standing: &Standing) -> View {
+    View {
+        position: standing.at,
+        toward: standing.toward(Vec3::NEG_Z),
+        up: standing.toward(Vec3::Y),
+        vertical_field: view.field.to_radians(),
+        exposure: view.stops.map_or(
+            Exposure::Metered {
+                brighter: view.brighter,
+            },
+            |stops| Exposure::Held { stops },
+        ),
+        white: view.white,
     }
 }
 
@@ -199,7 +208,7 @@ fn found(file: &str, roots: [&Path; 2]) -> Result<PathBuf> {
         })
 }
 
-fn scene_at(path: &Path) -> Result<scene::Scene> {
+fn scene_at(path: &Path, registry: &Registry) -> Result<scene::Scene> {
     let reading = |source| Error::ReadingAScene {
         path: path.to_owned(),
         source,
@@ -215,7 +224,7 @@ fn scene_at(path: &Path) -> Result<scene::Scene> {
 
     let text = fs::read_to_string(path).map_err(reading)?;
 
-    scene::Scene::read(&text).map_err(|source| Error::Scene {
+    scene::Scene::read(&text, registry).map_err(|source| Error::Scene {
         path: path.to_owned(),
         source,
     })
@@ -313,8 +322,8 @@ fn material_of(
     }
 }
 
-impl Brought<'_> {
-    fn loaded(&self, loader: &mut Loader, library: &Library) -> Result<Vec<MeshId>> {
+impl Brought {
+    fn meshes(&self, loader: &mut Loader, library: &Library) -> Result<Vec<MeshId>> {
         let render = |source| Error::Render { source };
         let textures = textures_of(loader, library, &self.model)?;
 
@@ -322,7 +331,7 @@ impl Brought<'_> {
             .model
             .materials
             .iter()
-            .map(|material| loader.material(&material_of(material, &textures, self.asked)))
+            .map(|material| loader.material(&material_of(material, &textures, &self.asked)))
             .collect::<std::result::Result<Vec<MaterialId>, _>>()
             .map_err(render)?;
 
@@ -345,65 +354,134 @@ impl Brought<'_> {
         self.model
             .placings
             .iter()
-            .map(|placing| {
+            .zip(0..)
+            .map(|(placing, whose)| {
                 let rows = placing.rows;
-                let turned = Mat3::from_cols(
-                    Vec3::from(rows.map(|row| row[0])),
-                    Vec3::from(rows.map(|row| row[1])),
-                    Vec3::from(rows.map(|row| row[2])),
-                );
 
                 Placing {
+                    whose,
                     mesh: meshes[placing.mesh as usize],
-                    turned: self.moved.turned * turned,
-                    at: self.moved.place(Vec3::from(rows.map(|row| row[3]))),
+                    turned: Mat3::from_cols(
+                        Vec3::from(rows.map(|row| row[0])),
+                        Vec3::from(rows.map(|row| row[1])),
+                        Vec3::from(rows.map(|row| row[2])),
+                    ),
+                    at: Vec3::from(rows.map(|row| row[3])).as_dvec3(),
                 }
             })
             .collect()
     }
 
-    fn lamps(&self) -> impl Iterator<Item = Lamp> {
-        self.model.lamps.iter().filter_map(|lamp| {
-            let (candela, cone) = match lamp.light {
-                Light::Sun { .. } => return None,
-                Light::Lamp { candela } => (candela, None),
+    fn lamps(&self) -> Vec<Lamp> {
+        let kelvin = self.asked.kelvin;
 
-                Light::Spot {
-                    candela,
-                    inner,
-                    outer,
-                } => (candela, Some(Cone { inner, outer })),
-            };
+        self.model
+            .lamps
+            .iter()
+            .filter_map(|lamp| {
+                let (candela, cone) = match lamp.light {
+                    Light::Sun { .. } => return None,
+                    Light::Lamp { candela } => (candela, None),
 
-            (self.asked.lamps > 0.0).then(|| Lamp {
-                at: self.moved.place(Vec3::from(lamp.position)),
-                toward: self.moved.turned * Vec3::from(lamp.toward),
-                candela: warmed(out_of_bt709(candela), self.asked.kelvin, Primaries::WORKING)
-                    * self.asked.lamps,
-                radius: RADIUS_OF_A_LAMP,
-                cone,
+                    Light::Spot {
+                        candela,
+                        inner,
+                        outer,
+                    } => (candela, Some(Cone { inner, outer })),
+                };
+
+                Some(Lamp {
+                    at: Vec3::from(lamp.position).as_dvec3(),
+                    toward: Vec3::from(lamp.toward),
+                    candela: warmed(out_of_bt709(candela), kelvin, Primaries::WORKING),
+                    radius: RADIUS_OF_A_LAMP,
+                    cone,
+                })
             })
+            .collect()
+    }
+
+    fn views(&self) -> Vec<Named> {
+        self.model
+            .views
+            .iter()
+            .map(|view| Named {
+                name: view.name.clone(),
+                view: View {
+                    position: Vec3::from(view.position).as_dvec3(),
+                    toward: Vec3::from(view.toward),
+                    up: Vec3::from(view.up),
+                    vertical_field: view.vertical_field,
+                    exposure: METERED,
+                    white: None,
+                },
+            })
+            .collect()
+    }
+
+    fn loaded(&self, loader: &mut Loader, library: &Library) -> Result<Loaded> {
+        let meshes = self.meshes(loader, library)?;
+
+        Ok(Loaded {
+            placings: self.placings(&meshes),
+            lamps: self.lamps(),
+            views: self.views(),
+        })
+    }
+}
+
+impl Loaded {
+    fn stood<'a>(
+        &'a self,
+        whose: u32,
+        standing: &'a Standing,
+    ) -> impl Iterator<Item = Placing> + 'a {
+        self.placings.iter().map(move |placing| Placing {
+            whose: u64::from(whose) << 32 | placing.whose,
+            turned: standing.turned * placing.turned,
+            at: standing.point(placing.at.as_vec3()),
+            mesh: placing.mesh,
         })
     }
 
-    fn views(&self) -> impl Iterator<Item = Named> {
-        self.model.views.iter().map(|view| Named {
-            name: view.name.clone(),
+    fn lit<'a>(&'a self, times: f32, standing: &'a Standing) -> impl Iterator<Item = Lamp> + 'a {
+        self.lamps
+            .iter()
+            .filter(move |_| times > 0.0)
+            .map(move |lamp| Lamp {
+                at: standing.point(lamp.at.as_vec3()),
+                toward: standing.toward(lamp.toward),
+                candela: lamp.candela * times,
+                ..*lamp
+            })
+    }
+
+    fn seen<'a>(&'a self, standing: &'a Standing) -> impl Iterator<Item = Named> + 'a {
+        self.views.iter().map(|named| Named {
+            name: named.name.clone(),
             view: View {
-                position: self.moved.place(Vec3::from(view.position)),
-                toward: (self.moved.turned * Vec3::from(view.toward)).normalize_or(Vec3::NEG_Z),
-                up: (self.moved.turned * Vec3::from(view.up)).normalize_or(Vec3::Y),
-                vertical_field: view.vertical_field,
-                exposure: METERED,
-                white: None,
+                position: standing.point(named.view.position.as_vec3()),
+                toward: standing.toward(named.view.toward),
+                up: standing.toward(named.view.up),
+                ..named.view
             },
         })
     }
 }
 
+fn dresses_of(written: &scene::Scene) -> BTreeMap<Dress, scene::Model> {
+    written
+        .entities
+        .values()
+        .filter_map(scene::Written::part::<scene::Model>)
+        .filter(|model| !model.file.is_empty())
+        .map(|model| (Dress::of(&model), model))
+        .collect()
+}
+
 impl Stage {
-    pub fn open(gpu: &Gpu, path: &Path, folders: &Folders) -> Result<Self> {
-        Self::open_while(&Wanted::default(), gpu, path, folders)
+    pub fn open(gpu: &Gpu, path: &Path, folders: &Folders, game: Game) -> Result<Self> {
+        Self::open_while(&Wanted::default(), gpu, path, folders, game)
     }
 
     pub(crate) fn open_while(
@@ -411,80 +489,150 @@ impl Stage {
         gpu: &Gpu,
         path: &Path,
         folders: &Folders,
+        mut game: Game,
     ) -> Result<Self> {
-        let written = scene_at(path)?;
+        let written = scene_at(path, &game.registry)?;
         let library = Library::in_folder(&folders.library).while_it_is(wanted.clone());
         let beside = path.parent().unwrap_or(Path::new(""));
 
-        let brought = written
-            .models
-            .iter()
-            .map(|asked| {
-                let file = found(&asked.file, [beside, &folders.sources])?;
-                let cooked = laurus_asset::imported(&file, &library)
-                    .map_err(|source| Error::Asset { source })?;
-
-                tracing::info!(
-                    model = %file.display(),
-                    cooked = cooked.made == Made::JustNow,
-                    meshes = cooked.it.meshes.len(),
-                    placings = cooked.it.placings.len(),
-                    "brought in a model"
-                );
-
-                Ok(Brought {
-                    moved: Moved::of(asked),
-                    model: cooked.it,
-                    asked,
-                })
-            })
-            .collect::<Result<Vec<_>>>()?;
-
-        let mut loader = Loader::new(gpu).map_err(|source| Error::Render { source })?;
-        let mut placings = Vec::new();
-
-        for one in &brought {
-            let meshes = one.loaded(&mut loader, &library)?;
-
-            placings.extend(one.placings(&meshes));
+        for part in written.unknown_to(&game.registry) {
+            tracing::warn!(
+                part,
+                "nothing here knows a part of the scene; it is kept as it is"
+            );
         }
 
-        Ok(Self {
+        let mut loader = Loader::new(gpu).map_err(|source| Error::Render { source })?;
+        let mut models = BTreeMap::new();
+
+        for (dress, asked) in dresses_of(&written) {
+            let file = found(&asked.file, [beside, &folders.sources])?;
+            let cooked = laurus_asset::imported(&file, &library)
+                .map_err(|source| Error::Asset { source })?;
+
+            tracing::info!(
+                model = %file.display(),
+                cooked = cooked.made == Made::JustNow,
+                meshes = cooked.it.meshes.len(),
+                placings = cooked.it.placings.len(),
+                "brought in a model"
+            );
+
+            let brought = Brought {
+                model: cooked.it,
+                asked,
+            };
+
+            models.insert(dress, brought.loaded(&mut loader, &library)?);
+        }
+
+        game.begin(&written)?;
+
+        let mut stage = Self {
             world: loader.finish().map_err(|source| Error::Render { source })?,
-            placings,
-            lamps: written
-                .lamps
-                .iter()
-                .map(lamp_of)
-                .chain(brought.iter().flat_map(Brought::lamps))
-                .collect(),
-            sky: sky_of(&written.sky),
-            fog: written.fog.map(fog_of),
-            views: written
-                .views
-                .iter()
-                .map(view_of)
-                .chain(brought.iter().flat_map(Brought::views))
-                .collect(),
-        })
+            game,
+            models,
+            shown: Shown::default(),
+        };
+
+        stage.gather();
+
+        Ok(stage)
+    }
+
+    pub fn advance(&mut self, passed: Duration) {
+        self.game.advance(passed);
+        self.gather();
+    }
+
+    fn gather(&mut self) {
+        let Self {
+            game,
+            models,
+            shown,
+            ..
+        } = self;
+
+        let world = &mut game.world;
+
+        shown.placings.clear();
+        shown.lamps.clear();
+
+        let mut standing_models = world.query::<(Entity, &scene::Model, &Standing)>();
+
+        for (entity, model, standing) in standing_models.iter(world) {
+            if let Some(loaded) = models.get(&Dress::of(model)) {
+                shown
+                    .placings
+                    .extend(loaded.stood(entity.index_u32(), standing));
+                shown.lamps.extend(loaded.lit(model.lamps, standing));
+            }
+        }
+
+        let mut standing_lamps = world.query::<(&scene::Lamp, Option<&Spot>, &Standing)>();
+
+        shown.lamps.extend(
+            standing_lamps
+                .iter(world)
+                .map(|(lamp, spot, standing)| lamp_of(lamp, spot, standing)),
+        );
+
+        let mut whole =
+            world.query_filtered::<(Option<&scene::Sky>, Option<&scene::Fog>), With<Whole>>();
+
+        let (sky, fog) = whole.iter(world).next().unwrap_or_default();
+
+        shown.sky = sky.map_or_else(|| sky_of(&scene::Sky::default()), sky_of);
+        shown.fog = fog.map(fog_of);
     }
 
     pub(crate) fn scene(&self) -> Scene<'_> {
         Scene {
-            placings: &self.placings,
-            lamps: &self.lamps,
-            sky: self.sky,
-            fog: self.fog,
+            placings: &self.shown.placings,
+            lamps: &self.shown.lamps,
+            sky: self.shown.sky,
+            fog: self.shown.fog,
         }
     }
 
-    pub fn views(&self) -> &[Named] {
-        &self.views
+    pub fn views(&mut self) -> Vec<Named> {
+        let Self { game, models, .. } = self;
+
+        let world = &mut game.world;
+        let mut authored = world.query::<(&Id, Option<&Name>, &scene::View, &Standing)>();
+
+        let mut authored: Vec<_> = authored.iter(world).collect();
+
+        authored.sort_by_key(|(id, _, view, _)| (view.rank, *id));
+
+        let mut named: Vec<Named> = authored
+            .into_iter()
+            .map(|(id, name, view, standing)| Named {
+                name: name.map_or_else(|| id.to_string(), |name| name.0.clone()),
+                view: view_of(view, standing),
+            })
+            .collect();
+
+        let mut standing_models = world.query::<(&Id, &scene::Model, &Standing)>();
+
+        let mut standing_models: Vec<_> = standing_models.iter(world).collect();
+
+        standing_models.sort_by_key(|(id, ..)| *id);
+        named.extend(
+            standing_models
+                .into_iter()
+                .filter_map(|(_, model, standing)| Some((models.get(&Dress::of(model))?, standing)))
+                .flat_map(|(loaded, standing)| loaded.seen(standing)),
+        );
+
+        named
     }
 
-    pub fn view(&self, name: Option<&str>) -> Result<View> {
+    pub fn view(&mut self, name: Option<&str>) -> Result<View> {
+        let mut views = self.views().into_iter();
+
         match name {
-            None => Ok(self.views.first().map_or(
+            None => Ok(views.next().map_or(
                 View {
                     position: DVec3::new(0.0, 1.7, 0.0),
                     toward: Vec3::NEG_Z,
@@ -496,9 +644,7 @@ impl Stage {
                 |named| named.view,
             )),
 
-            Some(name) => self
-                .views
-                .iter()
+            Some(name) => views
                 .find(|named| named.name == name)
                 .map(|named| named.view)
                 .ok_or_else(|| Error::NoSuchView {

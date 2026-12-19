@@ -1,0 +1,108 @@
+use std::collections::BTreeMap;
+
+use bevy_ecs::world::{EntityRef, EntityWorldMut};
+use toml::Table;
+
+use crate::{
+    error::{Error, Result},
+    part::{Part, Wrong},
+    parts::{Fog, Lamp, Model, Place, Sky, Spot, View},
+    value::{Field, Step, Value},
+};
+
+type Parts = BTreeMap<&'static str, Registered>;
+
+#[derive(Clone, Copy)]
+pub struct Registered {
+    pub name: &'static str,
+    pub fields: &'static [Field],
+    pub(crate) steps: &'static [Step],
+    pub(crate) checked: fn(&Table) -> std::result::Result<(), Wrong>,
+    pub(crate) inserted: fn(&Table, &mut EntityWorldMut<'_>) -> std::result::Result<(), Wrong>,
+    pub(crate) written: fn(EntityRef<'_>) -> Option<Table>,
+    got: fn(EntityRef<'_>, &str) -> Option<Value>,
+    set: fn(&mut EntityWorldMut<'_>, &str, &Value) -> Option<std::result::Result<(), Wrong>>,
+}
+
+#[derive(Clone)]
+pub struct Registry {
+    parts: Parts,
+}
+
+impl Registered {
+    fn of<T: Part>() -> Self {
+        Self {
+            name: T::NAME,
+            fields: T::FIELDS,
+            steps: T::STEPS,
+            checked: |table| T::read(table).map(|_| ()),
+
+            inserted: |table, entity| {
+                entity.insert(T::read(table)?);
+
+                Ok(())
+            },
+
+            written: |entity| entity.get::<T>().map(Part::written),
+            got: |entity, field| entity.get::<T>()?.get(field),
+            set: |entity, field, value| Some(entity.get_mut::<T>()?.set(field, value)),
+        }
+    }
+
+    pub fn version(&self) -> u32 {
+        u32::try_from(self.steps.len())
+            .unwrap_or(u32::MAX)
+            .saturating_add(1)
+    }
+
+    pub fn get(&self, entity: EntityRef<'_>, field: &str) -> Option<Value> {
+        (self.got)(entity, field)
+    }
+
+    pub fn set(
+        &self,
+        entity: &mut EntityWorldMut<'_>,
+        field: &str,
+        value: &Value,
+    ) -> Option<std::result::Result<(), Wrong>> {
+        (self.set)(entity, field, value)
+    }
+}
+
+impl Default for Registry {
+    fn default() -> Self {
+        let parts = [
+            Registered::of::<Place>(),
+            Registered::of::<Model>(),
+            Registered::of::<Lamp>(),
+            Registered::of::<Spot>(),
+            Registered::of::<View>(),
+            Registered::of::<Sky>(),
+            Registered::of::<Fog>(),
+        ];
+
+        Self {
+            parts: parts.into_iter().map(|part| (part.name, part)).collect(),
+        }
+    }
+}
+
+impl Registry {
+    pub fn register<T: Part>(&mut self) -> Result<()> {
+        if self.parts.contains_key(T::NAME) {
+            return Err(Error::RegisteredTwice { part: T::NAME });
+        }
+
+        self.parts.insert(T::NAME, Registered::of::<T>());
+
+        Ok(())
+    }
+
+    pub fn part(&self, name: &str) -> Option<&Registered> {
+        self.parts.get(name)
+    }
+
+    pub fn parts(&self) -> impl Iterator<Item = &Registered> {
+        self.parts.values()
+    }
+}

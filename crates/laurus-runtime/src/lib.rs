@@ -5,6 +5,8 @@ mod capture;
 #[cfg(target_os = "linux")]
 mod error;
 #[cfg(target_os = "linux")]
+mod game;
+#[cfg(target_os = "linux")]
 mod governor;
 #[cfg(target_os = "linux")]
 mod session;
@@ -21,6 +23,7 @@ pub use crate::{
     backend::Window,
     capture::{Capture, Filming, captured, without_a_window},
     error::{Error, Result},
+    game::{Clock, Fixed, Game, Phase, Plugin},
     session::{Session, Step},
     stage::{Folders, Named, Stage},
 };

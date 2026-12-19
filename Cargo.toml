@@ -33,6 +33,7 @@ result_large_err = "deny"
 disallowed_types = "deny"
 
 [workspace.dependencies]
+bevy_ecs = { version = "0.20.1", default-features = false, features = ["std", "multi_threaded"] }
 ash = { version = "0.38.0", default-features = false, features = ["debug", "loaded", "std"] }
 parking_lot = { version = "0.13.0", default-features = false }
 blake3 = { version = "1.8.9", default-features = false, features = ["std", "pure"] }
@@ -63,7 +64,11 @@ wayland-protocols = {
 thiserror = { version = "2.0.21", default-features = false, features = ["std"] }
 zune-core = { version = "0.5.5", default-features = false, features = ["std"] }
 zune-jpeg = { version = "0.5.17", default-features = false, features = ["std", "x86", "neon"] }
-toml = { version = "1.2.3", default-features = false, features = ["std", "parse", "serde"] }
+toml = {
+    version = "1.2.3",
+    default-features = false,
+    features = ["std", "parse", "display", "serde"]
+}
 
 [profile.dev]
 opt-level = 0

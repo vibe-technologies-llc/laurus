@@ -33,6 +33,13 @@ pub struct MaterialId(u32);
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct MeshId(u32);
 
+#[cfg(test)]
+impl MeshId {
+    pub(crate) const fn numbered(number: u32) -> Self {
+        Self(number)
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct Texels<'a> {
     pub coding: Coding,

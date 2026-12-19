@@ -1,0 +1,429 @@
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fmt::Write as _,
+};
+
+use bevy_ecs::{
+    component::Component,
+    hierarchy::ChildOf,
+    query::With,
+    world::{EntityRef, World},
+};
+use toml::{Table, Value};
+
+use crate::{
+    error::{Error, Result},
+    id::{Id, WITHIN},
+    part::Part,
+    registry::Registry,
+    standing::Standing,
+    value::Step,
+};
+
+const KIND_KEY: &str = "laurus";
+const KIND: &str = "scene";
+const VERSION_KEY: &str = "version";
+const VERSIONS_KEY: &str = "versions";
+const ENTITIES_KEY: &str = "entities";
+const NAME_KEY: &str = "name";
+const PARENT_KEY: &str = "parent";
+const DEEPEST: usize = 64;
+
+const STEPS: &[Step] = &[];
+
+pub type Parts = BTreeMap<String, Table>;
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Written {
+    pub name: Option<String>,
+    pub parent: Option<Id>,
+    pub parts: Parts,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Scene {
+    pub whole: Parts,
+    pub entities: BTreeMap<Id, Written>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Component)]
+pub struct Whole;
+
+#[derive(Clone, Debug, PartialEq, Eq, Component)]
+pub struct Name(pub String);
+
+#[derive(Clone, Debug, PartialEq, Component)]
+pub struct Unknown(pub Parts);
+
+fn version_in(table: &mut Table) -> Option<u32> {
+    table
+        .remove(VERSION_KEY)
+        .as_ref()
+        .and_then(Value::as_integer)
+        .and_then(|version| u32::try_from(version).ok())
+        .filter(|version| *version > 0)
+}
+
+fn brought_up_to_date(mut table: Table, steps: &[Step]) -> Result<Table> {
+    if table.remove(KIND_KEY).as_ref().and_then(Value::as_str) != Some(KIND) {
+        return Err(Error::NotAScene);
+    }
+
+    let known = u32::try_from(steps.len())
+        .unwrap_or(u32::MAX)
+        .saturating_add(1);
+    let held = version_in(&mut table).ok_or(Error::NotAScene)?;
+
+    if held > known {
+        return Err(Error::FromTheFuture { held, known });
+    }
+
+    Ok(steps
+        .iter()
+        .skip(held as usize - 1)
+        .fold(table, |table, step| step(table)))
+}
+
+struct Reading<'a> {
+    registry: &'a Registry,
+    versions: BTreeMap<String, u32>,
+}
+
+impl Reading<'_> {
+    fn part(&self, entity: &str, name: &str, written: Value) -> Result<Table> {
+        let Value::Table(table) = written else {
+            return Err(Error::NotAPart {
+                entity: entity.to_owned(),
+                part: name.to_owned(),
+            });
+        };
+        let Some(part) = self.registry.part(name) else {
+            return Ok(table);
+        };
+
+        let held = self.versions.get(name).copied().unwrap_or(1);
+
+        if held > part.version() {
+            return Err(Error::PartFromTheFuture {
+                part: part.name,
+                held,
+                known: part.version(),
+            });
+        }
+
+        let table = part
+            .steps
+            .iter()
+            .skip(held as usize - 1)
+            .fold(table, |table, step| step(table));
+
+        (part.checked)(&table).map_err(|source| Error::Wrong {
+            entity: entity.to_owned(),
+            part: part.name,
+            source,
+        })?;
+
+        Ok(table)
+    }
+
+    fn entity(&self, key: &str, written: Value) -> Result<(Id, Written)> {
+        let id = Id::new(key)
+            .filter(|id| !id.as_str().contains(WITHIN))
+            .ok_or_else(|| Error::NotAnId {
+                text: key.to_owned(),
+            })?;
+        let Value::Table(mut table) = written else {
+            return Err(Error::NotAnEntity { id: id.to_string() });
+        };
+
+        let mut text = |key| match table.remove(key) {
+            None => Ok(None),
+            Some(Value::String(text)) => Ok(Some(text)),
+            Some(_) => Err(Error::NotAnEntity { id: id.to_string() }),
+        };
+
+        let name = text(NAME_KEY)?;
+        let parent = text(PARENT_KEY)?
+            .map(|parent| Id::new(&parent).ok_or(Error::NotAnId { text: parent }))
+            .transpose()?;
+        let parts = table
+            .into_iter()
+            .map(|(name, written)| Ok((name.clone(), self.part(key, &name, written)?)))
+            .collect::<Result<Parts>>()?;
+
+        Ok((
+            id,
+            Written {
+                name,
+                parent,
+                parts,
+            },
+        ))
+    }
+}
+
+impl Written {
+    pub fn part<T: Part>(&self) -> Option<T> {
+        self.parts
+            .get(T::NAME)
+            .and_then(|table| T::read(table).ok())
+    }
+
+    #[must_use]
+    pub fn with(mut self, part: &impl Part) -> Self {
+        self.put(part);
+        self
+    }
+
+    pub fn put<T: Part>(&mut self, part: &T) {
+        self.parts.insert(T::NAME.to_owned(), part.written());
+    }
+}
+
+impl Scene {
+    pub fn read(text: &str, registry: &Registry) -> Result<Self> {
+        let table: Table = text.parse().map_err(|source| Error::NotText {
+            source: Box::new(source),
+        })?;
+
+        let mut table = brought_up_to_date(table, STEPS)?;
+        let mut named = |key: &str| match table.remove(key) {
+            None => Ok(Table::new()),
+            Some(Value::Table(table)) => Ok(table),
+            Some(_) => Err(Error::NotAScene),
+        };
+
+        let versions = named(VERSIONS_KEY)?;
+        let entities = named(ENTITIES_KEY)?;
+
+        let reading = Reading {
+            registry,
+            versions: versions
+                .into_iter()
+                .map(|(part, version)| {
+                    version
+                        .as_integer()
+                        .and_then(|version| u32::try_from(version).ok())
+                        .filter(|version| *version > 0)
+                        .map(|version| (part, version))
+                        .ok_or(Error::NotAScene)
+                })
+                .collect::<Result<_>>()?,
+        };
+        let scene = Self {
+            whole: table
+                .into_iter()
+                .map(|(name, written)| Ok((name.clone(), reading.part(KIND, &name, written)?)))
+                .collect::<Result<_>>()?,
+            entities: entities
+                .into_iter()
+                .map(|(key, written)| reading.entity(&key, written))
+                .collect::<Result<_>>()?,
+        };
+
+        scene.is_a_forest()?;
+
+        Ok(scene)
+    }
+
+    pub fn is_a_forest(&self) -> Result<()> {
+        for (id, written) in &self.entities {
+            let mut above = written.parent.as_ref();
+            let mut depth = 0;
+
+            while let Some(parent) = above {
+                let held = self
+                    .entities
+                    .get(parent)
+                    .ok_or_else(|| Error::NoSuchParent {
+                        entity: id.to_string(),
+                        parent: parent.to_string(),
+                    })?;
+
+                depth += 1;
+
+                if depth > DEEPEST {
+                    return Err(Error::TooDeep {
+                        entity: id.to_string(),
+                        deepest: DEEPEST,
+                    });
+                }
+
+                above = held.parent.as_ref();
+            }
+        }
+
+        Ok(())
+    }
+
+    pub fn part<T: Part>(&self) -> Option<T> {
+        self.whole
+            .get(T::NAME)
+            .and_then(|table| T::read(table).ok())
+    }
+
+    fn parts_named(&self) -> BTreeSet<&str> {
+        self.entities
+            .values()
+            .map(|written| &written.parts)
+            .chain([&self.whole])
+            .flat_map(|parts| parts.keys().map(String::as_str))
+            .collect()
+    }
+
+    pub fn unknown_to<'a>(&'a self, registry: &'a Registry) -> impl Iterator<Item = &'a str> {
+        self.parts_named()
+            .into_iter()
+            .filter(|name| registry.part(name).is_none())
+    }
+
+    pub fn written(&self, registry: &Registry) -> String {
+        let mut text = format!(
+            "{KIND_KEY} = \"{KIND}\"\n{VERSION_KEY} = {}\n",
+            STEPS.len() + 1
+        );
+        let versions: Vec<_> = self
+            .parts_named()
+            .into_iter()
+            .filter_map(|name| registry.part(name))
+            .filter(|part| part.version() > 1)
+            .collect();
+        let quoted = |text: &str| Value::String(text.to_owned()).to_string();
+
+        if !versions.is_empty() {
+            writeln!(text, "\n[{VERSIONS_KEY}]").ok();
+
+            for part in versions {
+                writeln!(text, "{} = {}", part.name, part.version()).ok();
+            }
+        }
+
+        for (name, table) in &self.whole {
+            writeln!(text, "\n[{name}]").ok();
+
+            for (field, value) in table {
+                writeln!(text, "{field} = {value}").ok();
+            }
+        }
+
+        for (id, entity) in &self.entities {
+            writeln!(text, "\n[{ENTITIES_KEY}.{id}]").ok();
+
+            if let Some(name) = &entity.name {
+                writeln!(text, "{NAME_KEY} = {}", quoted(name)).ok();
+            }
+
+            if let Some(parent) = &entity.parent {
+                writeln!(text, "{PARENT_KEY} = {}", quoted(parent.as_str())).ok();
+            }
+
+            for (name, table) in &entity.parts {
+                writeln!(text, "{name} = {}", Value::Table(table.clone())).ok();
+            }
+        }
+
+        text
+    }
+
+    pub fn spawned(&self, world: &mut World, registry: &Registry) -> Result<()> {
+        let mut spawned = BTreeMap::new();
+        let mut dressed = |entity: &str, parts: &Parts, name: Option<&String>, id: Option<&Id>| {
+            let mut unknown = Parts::new();
+            let mut spawning = world.spawn_empty();
+
+            if let Some(id) = id {
+                spawning.insert((id.clone(), Standing::default()));
+            } else {
+                spawning.insert(Whole);
+            }
+
+            if let Some(name) = name {
+                spawning.insert(Name(name.clone()));
+            }
+
+            for (name, table) in parts {
+                match registry.part(name) {
+                    None => {
+                        unknown.insert(name.clone(), table.clone());
+                    }
+
+                    Some(part) => {
+                        (part.inserted)(table, &mut spawning).map_err(|source| Error::Wrong {
+                            entity: entity.to_owned(),
+                            part: part.name,
+                            source,
+                        })?
+                    }
+                }
+            }
+
+            if !unknown.is_empty() {
+                spawning.insert(Unknown(unknown));
+            }
+
+            Ok(spawning.id())
+        };
+
+        dressed(KIND, &self.whole, None, None)?;
+
+        for (id, written) in &self.entities {
+            let entity = dressed(id.as_str(), &written.parts, written.name.as_ref(), Some(id))?;
+
+            spawned.insert(id, entity);
+        }
+
+        for (id, written) in &self.entities {
+            let parent = written
+                .parent
+                .as_ref()
+                .and_then(|parent| spawned.get(parent));
+
+            if let (Some(entity), Some(parent)) = (spawned.get(id), parent) {
+                world.entity_mut(*entity).insert(ChildOf(*parent));
+            }
+        }
+
+        Ok(())
+    }
+
+    pub fn of(world: &mut World, registry: &Registry) -> Self {
+        let parts_of = |entity: EntityRef<'_>| -> Parts {
+            registry
+                .parts()
+                .filter_map(|part| Some((part.name.to_owned(), (part.written)(entity)?)))
+                .chain(
+                    entity
+                        .get::<Unknown>()
+                        .into_iter()
+                        .flat_map(|unknown| unknown.0.clone()),
+                )
+                .collect()
+        };
+
+        let mut wholes = world.query_filtered::<EntityRef<'_>, With<Whole>>();
+        let mut entities = world.query_filtered::<EntityRef<'_>, With<Id>>();
+
+        Self {
+            whole: wholes.iter(world).flat_map(parts_of).collect(),
+            entities: entities
+                .iter(world)
+                .filter_map(|entity| {
+                    let parent = entity
+                        .get::<ChildOf>()
+                        .and_then(|child| world.get::<Id>(child.parent()))
+                        .cloned();
+                    let written = Written {
+                        name: entity.get::<Name>().map(|name| name.0.clone()),
+                        parent,
+                        parts: parts_of(entity),
+                    };
+
+                    Some((entity.get::<Id>()?.clone(), written))
+                })
+                .collect(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

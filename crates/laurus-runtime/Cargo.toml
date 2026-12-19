@@ -9,6 +9,7 @@ autotests = false
 doctest = false
 
 [dependencies]
+bevy_ecs.workspace = true
 glam.workspace = true
 laurus-asset.workspace = true
 laurus-color.workspace = true

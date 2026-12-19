@@ -1,4 +1,4 @@
-use std::time::Duration;
+use std::{collections::HashMap, time::Duration};
 
 use glam::{DVec3, Mat3, Mat4, Vec2, Vec3, Vec4};
 use laurus_platform::Size;
@@ -179,6 +179,37 @@ struct LightTable {
 pub(crate) struct Stood {
     pub mesh: MeshId,
     pub rows: [[f32; 4]; 3],
+}
+
+struct StoodBefore<'a> {
+    placings: &'a [Placing],
+    by_whose: Option<HashMap<u64, &'a Placing>>,
+}
+
+impl<'a> StoodBefore<'a> {
+    const fn among(placings: &'a [Placing]) -> Self {
+        Self {
+            placings,
+            by_whose: None,
+        }
+    }
+
+    fn of(&mut self, number: usize, placing: &'a Placing) -> &'a Placing {
+        let same = |was: &&Placing| was.whose == placing.whose && was.mesh == placing.mesh;
+
+        if let Some(was) = self.placings.get(number).filter(same) {
+            return was;
+        }
+
+        let placings = self.placings;
+
+        self.by_whose
+            .get_or_insert_with(|| placings.iter().map(|was| (was.whose, was)).collect())
+            .get(&placing.whose)
+            .copied()
+            .filter(same)
+            .unwrap_or(placing)
+    }
 }
 
 pub(crate) struct Readied {
@@ -499,6 +530,7 @@ impl Eye {
             Vec2::from(HALTON.map(|base| radical(index % 4096 + 1, base))) - Vec2::splat(0.5);
         let shift = jitter * 2.0 / Vec2::new(size.width as f32, size.height as f32);
         let exposure = view.exposure.while_tracing();
+        let mut stood_before = StoodBefore::among(&before.placings);
         let mut instances = Vec::new();
         let mut standing = Vec::with_capacity(scene.placings.len());
         let mut solid = Vec::new();
@@ -507,11 +539,7 @@ impl Eye {
         for (number, placing) in (0..).zip(scene.placings) {
             let mesh = world.mesh(placing.mesh)?;
             let rows = stood(placing, world, view.position)?;
-            let was = before
-                .placings
-                .get(number as usize)
-                .filter(|was| was.mesh == placing.mesh)
-                .unwrap_or(placing);
+            let was = stood_before.of(number as usize, placing);
             let rows_before = stood(was, world, before.view.position)?;
             let centre = Vec3::from(rows.map(|row| row[3]));
             let longest = [0, 1, 2]
@@ -644,11 +672,14 @@ impl Eye {
 mod tests {
     use std::time::Duration;
 
-    use glam::{DVec3, Vec2, Vec3};
+    use glam::{DVec3, Mat3, Vec2, Vec3};
     use laurus_platform::Size;
 
-    use super::{Basis, NEAREST, share_of_new_light};
-    use crate::scene::{Exposure, View};
+    use super::{Basis, NEAREST, StoodBefore, share_of_new_light};
+    use crate::{
+        scene::{Exposure, Placing, View},
+        world::MeshId,
+    };
 
     const SIZE: Size = Size {
         width: 200,
@@ -703,6 +734,36 @@ mod tests {
         assert!(basis.sees(Vec3::ZERO, 0.5));
         assert!(!basis.sees(Vec3::new(edge + 1.0, 0.0, -10.0), 0.5));
         assert!(!basis.sees(Vec3::new(0.0, 0.0, 10.0), 5.0));
+    }
+
+    #[test]
+    fn what_stood_before_is_found_by_whose_it_is_wherever_it_is_listed() {
+        let standing = |whose, mesh, x| Placing {
+            whose,
+            mesh: MeshId::numbered(mesh),
+            turned: Mat3::IDENTITY,
+            at: DVec3::X * x,
+        };
+        let before = [
+            standing(7, 0, 1.0),
+            standing(8, 0, 2.0),
+            standing(9, 1, 3.0),
+        ];
+        let now = [
+            standing(8, 0, 2.5),
+            standing(9, 2, 3.5),
+            standing(10, 0, 4.5),
+            standing(7, 0, 1.5),
+        ];
+        let mut stood_before = StoodBefore::among(&before);
+
+        let found: Vec<f64> = now
+            .iter()
+            .enumerate()
+            .map(|(number, placing)| stood_before.of(number, placing).at.x)
+            .collect();
+
+        assert_eq!(found, [2.0, 3.5, 4.5, 1.0]);
     }
 
     #[test]

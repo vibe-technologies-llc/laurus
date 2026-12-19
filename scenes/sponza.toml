@@ -9,29 +9,21 @@ sun_bearing = 205.0
 visibility = 260.0
 forward = 0.6
 
-[[models]]
-file = "Sponza/Sponza.gltf"
+[entities.sponza]
+model.file = "Sponza/Sponza.gltf"
 
-[[views]]
-name = "atrium"
-at = [8.6, 1.7, -0.4]
-toward = [-1.0, 0.12, 0.05]
-field = 62.0
+[entities.atrium]
+place = { at = [8.6, 1.7, -0.4], bearing = -92.862, pitch = 6.834 }
+view = { rank = 1, field = 62.0 }
 
-[[views]]
-name = "lion"
-at = [-8.8, 1.7, 0.1]
-toward = [1.0, 0.12, -0.04]
-field = 62.0
+[entities.lion]
+place = { at = [-8.8, 1.7, 0.1], bearing = 87.709, pitch = 6.837 }
+view = { rank = 2, field = 62.0 }
 
-[[views]]
-name = "gallery"
-at = [-11.0, 5.6, 3.6]
-toward = [1.0, -0.05, -0.12]
-field = 60.0
+[entities.gallery]
+place = { at = [-11.0, 5.6, 3.6], bearing = 83.157, pitch = -2.842 }
+view = { rank = 3, field = 60.0 }
 
-[[views]]
-name = "arcade"
-at = [-4.0, 1.8, -4.2]
-toward = [0.85, 0.1, 0.5]
-field = 60.0
+[entities.arcade]
+place = { at = [-4.0, 1.8, -4.2], bearing = 120.466, pitch = 5.79 }
+view = { rank = 4, field = 60.0 }

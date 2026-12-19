@@ -125,7 +125,7 @@ pub fn without_a_window(validation: Validation) -> Result<Gpu> {
     Gpu::without_a_window(APPLICATION, validation).map_err(|source| Error::Render { source })
 }
 
-pub fn captured(gpu: &Gpu, stage: &Stage, capture: &Capture<'_>) -> Result<Vec<Timed>> {
+pub fn captured(gpu: &Gpu, stage: &mut Stage, capture: &Capture<'_>) -> Result<Vec<Timed>> {
     let render = |source| Error::Render { source };
     let view = stage.view(capture.view)?;
     let mut studio = Studio::new(gpu).map_err(render)?;

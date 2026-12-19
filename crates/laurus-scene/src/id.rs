@@ -1,0 +1,128 @@
+use std::{collections::HashMap, fmt, sync::Arc};
+
+use bevy_ecs::{
+    component::{Component, Immutable, StorageType},
+    entity::Entity,
+    lifecycle::{ComponentHook, HookContext},
+    resource::Resource,
+    world::DeferredWorld,
+};
+
+const LONGEST: usize = 255;
+pub const WITHIN: char = '/';
+
+#[derive(Clone, Debug, Hash, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Id(Arc<str>);
+
+#[derive(Debug, Default, Resource)]
+pub struct Known {
+    by_id: HashMap<Id, Entity>,
+}
+
+impl Id {
+    pub fn new(text: &str) -> Option<Self> {
+        let is_one = |part: &str| {
+            !part.is_empty()
+                && part
+                    .bytes()
+                    .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+        };
+
+        (text.len() <= LONGEST && text.split(WITHIN).all(is_one)).then(|| Self(text.into()))
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+
+    pub fn within(&self, outer: &Self) -> Option<Self> {
+        Self::new(&format!("{outer}{WITHIN}{self}"))
+    }
+}
+
+impl fmt::Display for Id {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(&self.0)
+    }
+}
+
+impl Known {
+    pub fn entity(&self, id: &Id) -> Option<Entity> {
+        self.by_id.get(id).copied()
+    }
+}
+
+fn id_of(world: &DeferredWorld<'_>, entity: Entity) -> Option<Id> {
+    world.get::<Id>(entity).cloned()
+}
+
+fn comes_to_be_known(mut world: DeferredWorld<'_>, context: HookContext) {
+    let id = id_of(&world, context.entity);
+
+    if let (Some(id), Some(mut known)) = (id, world.get_resource_mut::<Known>()) {
+        known.by_id.insert(id, context.entity);
+    }
+}
+
+fn is_forgotten(mut world: DeferredWorld<'_>, context: HookContext) {
+    let id = id_of(&world, context.entity);
+
+    if let (Some(id), Some(mut known)) = (id, world.get_resource_mut::<Known>())
+        && known.entity(&id) == Some(context.entity)
+    {
+        known.by_id.remove(&id);
+    }
+}
+
+impl Component for Id {
+    const STORAGE_TYPE: StorageType = StorageType::Table;
+
+    type Mutability = Immutable;
+
+    fn on_insert() -> Option<ComponentHook> {
+        Some(comes_to_be_known)
+    }
+
+    fn on_discard() -> Option<ComponentHook> {
+        Some(is_forgotten)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use bevy_ecs::world::World;
+
+    use super::{Id, Known};
+
+    #[test]
+    fn an_id_is_small_letters_digits_and_dashes() {
+        let said = ["lamp", "lamp-3", "hut-2/door/lamp", "3"];
+        let not = ["", "Lamp", "a b", "a/", "/a", "a//b", "lämp", "a.b"];
+
+        assert!(said.iter().all(|text| Id::new(text).is_some()));
+        assert!(not.iter().all(|text| Id::new(text).is_none()));
+        assert!(Id::new(&"a".repeat(256)).is_none());
+    }
+
+    #[test]
+    fn an_entity_is_known_by_its_id_for_as_long_as_it_has_it() {
+        let mut world = World::new();
+        let id = |text| Id::new(text).expect("an id");
+        let known = |world: &World, text| world.resource::<Known>().entity(&id(text));
+
+        world.init_resource::<Known>();
+
+        let lamp = world.spawn(id("lamp")).id();
+        let door = world.spawn(id("door")).id();
+
+        assert_eq!(known(&world, "lamp"), Some(lamp));
+        assert_eq!(known(&world, "door"), Some(door));
+
+        world.entity_mut(lamp).insert(id("lantern"));
+        world.despawn(door);
+
+        assert_eq!(known(&world, "lamp"), None);
+        assert_eq!(known(&world, "lantern"), Some(lamp));
+        assert_eq!(known(&world, "door"), None);
+    }
+}

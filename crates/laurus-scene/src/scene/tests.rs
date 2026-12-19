@@ -1,0 +1,364 @@
+use bevy_ecs::world::World;
+use toml::Table;
+
+use super::{Scene, Written, brought_up_to_date};
+use crate::{
+    error::Error,
+    id::{Id, Known},
+    part::{Part, Wrong},
+    parts::{Fog, Lamp, Model, Place, Spot, View},
+    registry::Registry,
+    value::{Kind, Refused, Step, Value},
+};
+
+const WHOLE: &str = r#"
+    laurus = "scene"
+    version = 1
+
+    [sky]
+    sun_height = 30
+    lux = 100000
+
+    [fog]
+    visibility = 300
+    thins_over = 20
+
+    [entities.street]
+    model = { file = "a/b.gltf", nits = 200 }
+
+    [entities.lantern]
+    name = "The lantern"
+    parent = "street"
+    place = { at = [1, 2, 3], pitch = -90 }
+    lamp = { lumens = 900 }
+    spot = { inner = 10, outer = 30 }
+    swing = { by = "the wind", times = [1, 2] }
+
+    [entities.front]
+    place = { at = [0, 1.7, 5] }
+    view = { stops = 12 }
+"#;
+
+crate::part! {
+    "door" => Door {
+        width: f32 = 0.9, Kind::number(0.1, 10.0, "m");
+        hung: String = "left".to_owned(), Kind::OneOf(&["left", "right"]);
+        open: bool = false, Kind::Flag;
+    },
+    steps: &[
+        |mut table| {
+            if let Some(wide) = table.remove("wide") {
+                table.insert("width".to_owned(), wide);
+            }
+
+            table
+        },
+        |mut table| {
+            if table.remove("flipped").and_then(|flipped| flipped.as_bool()) == Some(true) {
+                table.insert("hung".to_owned(), "right".into());
+            }
+
+            table
+        },
+    ]
+}
+
+fn id(text: &str) -> Id {
+    Id::new(text).expect("an id")
+}
+
+fn with_doors() -> Registry {
+    let mut registry = Registry::default();
+
+    registry.register::<Door>().expect("a part of its own");
+
+    registry
+}
+
+#[test]
+fn a_scene_is_read_and_what_it_leaves_out_is_filled_in() {
+    let scene = Scene::read(WHOLE, &Registry::default()).expect("a scene");
+
+    let street = &scene.entities[&id("street")];
+    let lantern = &scene.entities[&id("lantern")];
+    let model: Model = street.part().expect("a model");
+    let lamp: Lamp = lantern.part().expect("a lamp");
+    let fog: Fog = scene.part().expect("fog");
+
+    assert_eq!(model.file, "a/b.gltf");
+    assert_eq!(model.lamps.to_bits(), 1.0_f32.to_bits());
+    assert_eq!(lamp.kelvin.to_bits(), 2700.0_f32.to_bits());
+    assert_eq!(lantern.name.as_deref(), Some("The lantern"));
+    assert_eq!(lantern.parent, Some(id("street")));
+    assert_eq!(lantern.part::<View>(), None);
+    assert_eq!(
+        fog,
+        Fog {
+            visibility: 300.0,
+            thins_over: 20.0,
+            ..Fog::default()
+        }
+    );
+}
+
+#[test]
+fn what_is_wrong_with_a_scene_is_said() {
+    let wrong = |from: &str, to: &str| {
+        assert!(WHOLE.contains(from), "{from}");
+
+        Scene::read(&WHOLE.replace(from, to), &Registry::default()).err()
+    };
+
+    assert!(matches!(
+        wrong("[sky]", "[sky"),
+        Some(Error::NotText { .. })
+    ));
+    assert!(matches!(
+        wrong("\"scene\"", "\"project\""),
+        Some(Error::NotAScene)
+    ));
+    assert!(matches!(
+        wrong("version = 1", "version = 0"),
+        Some(Error::NotAScene)
+    ));
+    assert!(matches!(
+        wrong("version = 1", "version = 2"),
+        Some(Error::FromTheFuture { held: 2, known: 1 })
+    ));
+    assert!(matches!(
+        wrong("entities.front", "entities.Front"),
+        Some(Error::NotAnId { .. })
+    ));
+    assert!(matches!(
+        wrong("\"The lantern\"", "3"),
+        Some(Error::NotAnEntity { .. })
+    ));
+    assert!(matches!(
+        wrong("{ stops = 12 }", "12"),
+        Some(Error::NotAPart { .. })
+    ));
+    assert!(matches!(
+        wrong("parent = \"street\"", "parent = \"road\""),
+        Some(Error::NoSuchParent { .. })
+    ));
+    assert!(matches!(
+        wrong("parent = \"street\"", "parent = \"lantern\""),
+        Some(Error::TooDeep { .. })
+    ));
+    assert!(matches!(
+        wrong("lumens", "lumans"),
+        Some(Error::Wrong {
+            source: Wrong::NoSuchField { .. },
+            ..
+        })
+    ));
+
+    for (from, to, refusal) in [
+        ("stops = 12", "stops = nan", Refused::OutOfRange),
+        ("lux = 100000", "lux = -1", Refused::OutOfRange),
+        ("at = [1, 2, 3]", "at = [inf, 2, 3]", Refused::OutOfRange),
+        ("at = [1, 2, 3]", "at = [1, 2]", Refused::OfAnotherKind),
+        ("visibility = 300", "visibility = 0", Refused::OutOfRange),
+        ("thins_over = 20", "forward = 1", Refused::OutOfRange),
+        ("inner = 10", "inner = \"10\"", Refused::OfAnotherKind),
+    ] {
+        assert!(
+            matches!(
+                wrong(from, to),
+                Some(Error::Wrong {
+                    source: Wrong::Field { refused, .. },
+                    ..
+                }) if refused == refusal
+            ),
+            "{to}"
+        );
+    }
+}
+
+#[test]
+fn a_scene_goes_through_a_world_and_back_to_the_same_text() {
+    let registry = Registry::default();
+    let scene = Scene::read(WHOLE, &registry).expect("a scene");
+    let mut world = World::new();
+
+    world.init_resource::<Known>();
+    scene.spawned(&mut world, &registry).expect("entities");
+
+    let back = Scene::of(&mut world, &registry);
+    let written = back.written(&registry);
+    let again = Scene::read(&written, &registry).expect("a scene");
+
+    assert_eq!(again.written(&registry), written);
+    assert_eq!(again, back);
+    assert_eq!(back.entities[&id("lantern")].parent, Some(id("street")));
+    assert_eq!(
+        back.entities[&id("front")].part::<View>(),
+        scene.entities[&id("front")].part::<View>()
+    );
+    assert!(!written.contains("kelvin"), "{written}");
+}
+
+#[test]
+fn a_part_nothing_here_knows_is_kept_and_written_back() {
+    let registry = Registry::default();
+    let scene = Scene::read(WHOLE, &registry).expect("a scene");
+    let mut world = World::new();
+
+    world.init_resource::<Known>();
+    scene.spawned(&mut world, &registry).expect("entities");
+
+    let back = Scene::of(&mut world, &registry);
+    let swing = &back.entities[&id("lantern")].parts["swing"];
+
+    assert_eq!(scene.unknown_to(&registry).collect::<Vec<_>>(), ["swing"]);
+    assert_eq!(swing, &scene.entities[&id("lantern")].parts["swing"]);
+    assert_eq!(swing["by"].as_str(), Some("the wind"));
+}
+
+#[test]
+fn a_part_written_by_an_older_game_goes_through_every_step_since() {
+    let registry = with_doors();
+    let written = |versions: &str, door: &str| {
+        Scene::read(
+            &format!(
+                "laurus = \"scene\"\nversion = 1\n{versions}\n[entities.way-in]\ndoor = {door}"
+            ),
+            &registry,
+        )
+    };
+    let door = |scene: Scene| scene.entities[&id("way-in")].part::<Door>();
+    let wide = Door {
+        width: 1.5,
+        hung: "right".to_owned(),
+        open: false,
+    };
+
+    let oldest = written("", "{ wide = 1.5, flipped = true }").expect("a scene");
+    let middle = written("[versions]\ndoor = 2", "{ width = 1.5, flipped = true }");
+    let newest = written("[versions]\ndoor = 3", "{ width = 1.5, hung = \"right\" }");
+    let unstepped = written("[versions]\ndoor = 3", "{ wide = 1.5 }");
+    let future = written("[versions]\ndoor = 4", "{}");
+
+    assert!(oldest.written(&registry).contains("[versions]\ndoor = 3"));
+    assert_eq!(door(oldest), Some(wide.clone()));
+    assert_eq!(door(middle.expect("a scene")), Some(wide.clone()));
+    assert_eq!(door(newest.expect("a scene")), Some(wide));
+    assert!(matches!(unstepped, Err(Error::Wrong { .. })));
+    assert!(matches!(
+        future,
+        Err(Error::PartFromTheFuture {
+            part: "door",
+            held: 4,
+            known: 3
+        })
+    ));
+}
+
+#[test]
+fn two_parts_of_one_name_are_refused() {
+    let mut registry = with_doors();
+
+    assert!(matches!(
+        registry.register::<Door>(),
+        Err(Error::RegisteredTwice { part: "door" })
+    ));
+}
+
+#[test]
+fn a_field_is_read_and_set_by_its_name_within_what_it_may_be() {
+    let registry = with_doors();
+    let mut world = World::new();
+
+    let entity = world.spawn((Door::default(), Place::default())).id();
+    let door = registry.part("door").expect("a part");
+
+    let mut set =
+        |field: &str, value: Value| door.set(&mut world.entity_mut(entity), field, &value);
+
+    assert_eq!(set("width", Value::Number(1.2)), Some(Ok(())));
+    assert_eq!(set("hung", Value::Text("right".to_owned())), Some(Ok(())));
+    assert!(matches!(
+        set("hung", Value::Text("above".to_owned())),
+        Some(Err(Wrong::Field { field: "hung", .. }))
+    ));
+    assert!(matches!(
+        set("open", Value::Number(1.0)),
+        Some(Err(Wrong::Field { field: "open", .. }))
+    ));
+    assert!(matches!(
+        set("height", Value::Number(1.0)),
+        Some(Err(Wrong::NoSuchField { .. }))
+    ));
+
+    let spot = registry.part("spot").expect("a part");
+
+    assert_eq!(
+        door.get(world.entity(entity), "width"),
+        Some(Value::Number(1.2))
+    );
+    assert_eq!(spot.get(world.entity(entity), "inner"), None);
+    assert_eq!(
+        spot.set(&mut world.entity_mut(entity), "inner", &Value::Number(1.0)),
+        None
+    );
+}
+
+#[test]
+fn a_number_is_written_as_a_person_would_write_it() {
+    let written = Written::default()
+        .with(&Place {
+            at: [0.1, 2.0, -3.5],
+            bearing: 12.3,
+            ..Place::default()
+        })
+        .with(&Spot {
+            inner: 10.0,
+            outer: 33.3,
+        });
+    let scene = Scene {
+        entities: [(id("here"), written)].into(),
+        ..Scene::default()
+    };
+
+    let text = scene.written(&Registry::default());
+
+    assert!(
+        text.contains("place = { at = [0.1, 2.0, -3.5], bearing = 12.3 }"),
+        "{text}"
+    );
+    assert!(
+        text.contains("spot = { inner = 10.0, outer = 33.3 }"),
+        "{text}"
+    );
+    assert_eq!(Place::read(&Table::new()), Ok(Place::default()));
+}
+
+#[test]
+fn an_older_scene_goes_through_every_step_since() {
+    const STEPS: &[Step] = &[
+        |mut table| {
+            table.insert("first".to_owned(), true.into());
+            table
+        },
+        |mut table| {
+            let seen = table.contains_key("first");
+
+            table.insert("second".to_owned(), seen.into());
+            table
+        },
+    ];
+
+    let written = |version: u32| -> Table {
+        format!("laurus = \"scene\"\nversion = {version}")
+            .parse()
+            .expect("a table")
+    };
+
+    let oldest = brought_up_to_date(written(1), STEPS).expect("a table");
+    let middle = brought_up_to_date(written(2), STEPS).expect("a table");
+    let newest = brought_up_to_date(written(3), STEPS).expect("a table");
+
+    assert_eq!(oldest["second"].as_bool(), Some(true));
+    assert_eq!(middle["second"].as_bool(), Some(false));
+    assert!(newest.is_empty());
+}

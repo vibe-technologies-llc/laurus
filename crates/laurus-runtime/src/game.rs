@@ -1,0 +1,355 @@
+use std::time::Duration;
+
+use bevy_ecs::{
+    resource::Resource,
+    schedule::{
+        IntoScheduleConfigs, LogLevel, Schedule, ScheduleBuildSettings, ScheduleConfigs,
+        ScheduleLabel, SystemSet,
+    },
+    system::ScheduleSystem,
+    world::World,
+};
+use laurus_scene::{Known, Registry, Scene, everything_stands};
+
+use crate::error::{Error, Result};
+
+const STEP: Duration = Duration::from_nanos(1_000_000_000 / 60);
+const MOST_STEPS_IN_A_FRAME: u32 = 8;
+const LONGEST_FRAME: Duration = Duration::from_millis(250);
+
+#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, SystemSet)]
+pub enum Phase {
+    Sense,
+    Think,
+    Move,
+    Settle,
+}
+
+#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, SystemSet)]
+pub enum Fixed {
+    Decide,
+    Step,
+    Answer,
+}
+
+#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, ScheduleLabel)]
+enum Runs {
+    Once,
+    Frame,
+    Fixed,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Resource)]
+pub struct Clock {
+    pub passed: Duration,
+    pub since_the_start: Duration,
+    pub pace: f32,
+    pub is_paused: bool,
+    pub frames: u64,
+    pub steps: u64,
+    pub share_of_a_step: f32,
+}
+
+pub trait Plugin: Send + Sync {
+    fn plugged(&self, into: &mut Game) -> Result<()>;
+}
+
+pub struct Game {
+    pub world: World,
+    pub registry: Registry,
+    once: Schedule,
+    frame: Schedule,
+    fixed: Schedule,
+    left_over: Duration,
+}
+
+impl Default for Clock {
+    fn default() -> Self {
+        Self {
+            passed: Duration::ZERO,
+            since_the_start: Duration::ZERO,
+            pace: 1.0,
+            is_paused: false,
+            frames: 0,
+            steps: 0,
+            share_of_a_step: 0.0,
+        }
+    }
+}
+
+impl Clock {
+    pub const fn seconds(&self) -> f32 {
+        self.passed.as_secs_f32()
+    }
+}
+
+impl Default for Game {
+    fn default() -> Self {
+        let mut world = World::new();
+        let mut frame = Schedule::new(Runs::Frame);
+        let mut fixed = Schedule::new(Runs::Fixed);
+
+        world.init_resource::<Known>();
+        world.init_resource::<Clock>();
+        frame.configure_sets((Phase::Sense, Phase::Think, Phase::Move, Phase::Settle).chain());
+        fixed.configure_sets((Fixed::Decide, Fixed::Step, Fixed::Answer).chain());
+        frame.add_systems(everything_stands.in_set(Phase::Settle));
+
+        Self {
+            world,
+            registry: Registry::default(),
+            once: Schedule::new(Runs::Once),
+            frame,
+            fixed,
+            left_over: Duration::ZERO,
+        }
+    }
+}
+
+impl Game {
+    pub fn with(plugins: &[&dyn Plugin]) -> Result<Self> {
+        let mut game = Self::default();
+
+        for plugin in plugins {
+            plugin.plugged(&mut game)?;
+        }
+
+        Ok(game)
+    }
+
+    pub fn once<M>(&mut self, systems: impl IntoScheduleConfigs<ScheduleSystem, M>) -> &mut Self {
+        self.once.add_systems(systems);
+        self
+    }
+
+    pub fn every_frame<M>(
+        &mut self,
+        phase: Phase,
+        systems: impl IntoScheduleConfigs<ScheduleSystem, M>,
+    ) -> &mut Self {
+        let systems: ScheduleConfigs<ScheduleSystem> = systems.into_configs();
+
+        self.frame.add_systems(systems.in_set(phase));
+        self
+    }
+
+    pub fn every_step<M>(
+        &mut self,
+        phase: Fixed,
+        systems: impl IntoScheduleConfigs<ScheduleSystem, M>,
+    ) -> &mut Self {
+        let systems: ScheduleConfigs<ScheduleSystem> = systems.into_configs();
+
+        self.fixed.add_systems(systems.in_set(phase));
+        self
+    }
+
+    pub fn begin(&mut self, scene: &Scene) -> Result<()> {
+        scene
+            .spawned(&mut self.world, &self.registry)
+            .map_err(|source| Error::Spawning { source })?;
+        self.once.run(&mut self.world);
+        self.advance(Duration::ZERO);
+
+        Ok(())
+    }
+
+    pub fn advance(&mut self, passed: Duration) {
+        let clock = *self.world.resource::<Clock>();
+
+        let passed = if clock.is_paused {
+            Duration::ZERO
+        } else {
+            passed
+                .min(LONGEST_FRAME)
+                .mul_f32(clock.pace.clamp(0.0, 100.0))
+        };
+
+        self.left_over += passed;
+        self.world.resource_mut::<Clock>().passed = STEP;
+
+        for _ in 0..MOST_STEPS_IN_A_FRAME {
+            let Some(left) = self.left_over.checked_sub(STEP) else {
+                break;
+            };
+
+            self.left_over = left;
+            self.fixed.run(&mut self.world);
+            self.world.resource_mut::<Clock>().steps += 1;
+        }
+
+        self.left_over = self.left_over.min(STEP);
+
+        let mut clock = self.world.resource_mut::<Clock>();
+
+        clock.passed = passed;
+        clock.since_the_start += passed;
+        clock.frames += 1;
+        clock.share_of_a_step = self.left_over.div_duration_f32(STEP).min(1.0);
+
+        self.frame.run(&mut self.world);
+        self.world.clear_trackers();
+    }
+
+    pub fn has_one_order(&mut self) -> Result<()> {
+        for schedule in [&mut self.once, &mut self.frame, &mut self.fixed] {
+            schedule.set_build_settings(ScheduleBuildSettings {
+                ambiguity_detection: LogLevel::Error,
+                ..ScheduleBuildSettings::default()
+            });
+            schedule
+                .initialize(&mut self.world)
+                .map_err(|source| Error::OrderLeftOpen {
+                    source: Box::new(source),
+                })?;
+        }
+
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use bevy_ecs::{
+        resource::Resource,
+        system::{Query, Res, ResMut},
+    };
+    use laurus_scene::{Id, Place, Scene, Standing, Written};
+
+    use super::{Clock, Fixed, Game, Phase, Plugin, STEP};
+    use crate::error::{Error, Result};
+
+    #[derive(Debug, Default, Resource)]
+    struct Heard(Vec<(&'static str, Duration)>);
+
+    struct Drifting;
+
+    fn drifted(clock: Res<'_, Clock>, mut places: Query<'_, '_, &mut Place>) {
+        for mut place in &mut places {
+            place.at[0] += f64::from(clock.seconds());
+        }
+    }
+
+    impl Plugin for Drifting {
+        fn plugged(&self, into: &mut Game) -> Result<()> {
+            into.every_step(Fixed::Step, drifted);
+
+            Ok(())
+        }
+    }
+
+    fn hearing(said: &'static str) -> impl Fn(Res<'_, Clock>, ResMut<'_, Heard>) {
+        move |clock, mut heard| heard.0.push((said, clock.passed))
+    }
+
+    fn with_a_cart() -> Scene {
+        Scene {
+            entities: [(
+                Id::new("cart").expect("an id"),
+                Written::default().with(&Place::default()),
+            )]
+            .into(),
+            ..Scene::default()
+        }
+    }
+
+    #[test]
+    fn phases_run_in_their_order_and_steps_before_the_frame_that_shows_them() {
+        let mut game = Game::default();
+
+        game.world.init_resource::<Heard>();
+        game.every_frame(Phase::Move, hearing("move"))
+            .every_frame(Phase::Sense, hearing("sense"))
+            .every_step(Fixed::Answer, hearing("answer"))
+            .every_step(Fixed::Decide, hearing("decide"));
+        game.advance(STEP * 2);
+
+        let heard = &game.world.resource::<Heard>().0;
+
+        assert_eq!(
+            heard,
+            &[
+                ("decide", STEP),
+                ("answer", STEP),
+                ("decide", STEP),
+                ("answer", STEP),
+                ("sense", STEP * 2),
+                ("move", STEP * 2),
+            ]
+        );
+    }
+
+    #[test]
+    fn what_moves_by_steps_goes_as_far_however_long_the_frames_are() {
+        let gone = |frames: u32, each: Duration| {
+            let mut game = Game::with(&[&Drifting]).expect("a game");
+
+            game.begin(&with_a_cart()).expect("a scene");
+
+            for _ in 0..frames {
+                game.advance(each);
+            }
+
+            let mut standing = game.world.query::<&Standing>();
+
+            standing.single(&game.world).expect("the cart").at.x
+        };
+
+        let smooth = gone(200, Duration::from_millis(5));
+        let rough = gone(20, Duration::from_millis(50));
+
+        assert!((smooth - 1.0).abs() < 0.02, "{smooth}");
+        assert!((smooth - rough).abs() < 0.02, "{smooth} {rough}");
+    }
+
+    #[test]
+    fn a_game_paused_stands_still_and_a_slow_one_goes_slowly() {
+        let mut game = Game::with(&[&Drifting]).expect("a game");
+        let second = |game: &mut Game| {
+            for _ in 0..100 {
+                game.advance(Duration::from_millis(10));
+            }
+
+            game.world.resource::<Clock>().since_the_start.as_secs_f32()
+        };
+
+        game.world.resource_mut::<Clock>().is_paused = true;
+
+        assert!(second(&mut game).abs() < 1e-3);
+
+        *game.world.resource_mut::<Clock>() = Clock {
+            pace: 0.25,
+            ..Clock::default()
+        };
+
+        assert!((second(&mut game) - 0.25).abs() < 1e-3);
+    }
+
+    #[test]
+    fn a_frame_that_took_for_ever_is_not_caught_up_with() {
+        let mut game = Game::default();
+
+        game.advance(Duration::from_secs(60));
+
+        let clock = *game.world.resource::<Clock>();
+
+        assert!(clock.steps <= 8, "{clock:?}");
+        assert!(clock.share_of_a_step <= 1.0, "{clock:?}");
+    }
+
+    #[test]
+    fn systems_that_may_run_either_way_round_are_refused() {
+        let mut bare = Game::default();
+        let mut sound = Game::with(&[&Drifting]).expect("a game");
+        let mut open = Game::with(&[&Drifting, &Drifting]).expect("a game");
+
+        assert!(bare.has_one_order().is_ok());
+        assert!(sound.has_one_order().is_ok());
+        assert!(matches!(
+            open.has_one_order(),
+            Err(Error::OrderLeftOpen { .. })
+        ));
+    }
+}

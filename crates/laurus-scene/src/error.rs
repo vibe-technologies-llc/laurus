@@ -1,3 +1,5 @@
+use crate::part::Wrong;
+
 pub type Result<T> = std::result::Result<T, Error>;
 
 #[derive(Debug, thiserror::Error)]
@@ -11,16 +13,31 @@ pub enum Error {
     NotAScene,
     #[error("this scene was written by a newer laurus, as version {held} where {known} is known")]
     FromTheFuture { held: u32, known: u32 },
-    #[error("this scene says something no scene says")]
-    Unreadable {
+    #[error("{part} was written by something newer, as version {held} where {known} is known")]
+    PartFromTheFuture {
+        part: &'static str,
+        held: u32,
+        known: u32,
+    },
+    #[error("{text} is no id: small letters, digits and dashes make one")]
+    NotAnId { text: String },
+    #[error("{id} is written as something other than an entity")]
+    NotAnEntity { id: String },
+    #[error("{part} of {entity} is written as something other than a table")]
+    NotAPart { entity: String, part: String },
+    #[error("{part} of {entity} says something it cannot")]
+    Wrong {
+        entity: String,
+        part: &'static str,
         #[source]
-        source: Box<toml::de::Error>,
+        source: Wrong,
     },
-    #[error("the {number} of the scene's {named} is not a number that can be used")]
-    OutOfRange {
-        named: &'static str,
-        number: &'static str,
-    },
+    #[error("{entity} belongs to {parent}, which is not in the scene")]
+    NoSuchParent { entity: String, parent: String },
+    #[error("{entity} stands more than {deepest} deep, or belongs to itself")]
+    TooDeep { entity: String, deepest: usize },
+    #[error("two parts are called {part}")]
+    RegisteredTwice { part: &'static str },
 }
 
 #[cfg(test)]

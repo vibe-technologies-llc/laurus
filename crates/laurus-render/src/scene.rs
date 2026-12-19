@@ -26,6 +26,7 @@ pub struct View {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Placing {
+    pub whose: u64,
     pub mesh: MeshId,
     pub turned: Mat3,
     pub at: DVec3,

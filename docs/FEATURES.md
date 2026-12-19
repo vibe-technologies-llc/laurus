@@ -8,10 +8,6 @@ and holds what comes next.
 Each is taken when the work it belongs to starts, and recorded with its reason in
 `.claude/rules/dependencies.md`: hans never wrote down why it chose rhai or Jolt.
 
-- [M] **The entity-component system.** `bevy_ecs` alone, as hans used it, or something
-  smaller. Whichever it is, a component is declared once (hans wrote each as a struct, a stored
-  mirror and a schema row, because the reflection crate it wanted pinned another maths
-  version), and stored data names entities by stable id.
 - [M] **Physics.** Rapier, pure Rust, is tried first. Hans used Jolt through a vendored and
   forked C++ build, one of the dependencies that kept it from cross-compiling.
 - [S] **The PipeWire client.** `pipewire-native`, a pure-Rust client, against `pipewire`, the
@@ -36,6 +32,9 @@ Each is taken when the work it belongs to starts, and recorded with its reason i
   answered with gamma 2.2 in ten bits (`color.md`). Half-float images in the pass-through colour
   space carry it as asked, and values past one with it; to decide then whether it is also the
   better carrier of PQ.
+- [M] **The frame graph, further.** State per subresource, for a pass that makes mip chains; and
+  passes of a graph on the second queue, which loads already have to themselves (`render.md`), so
+  work inside a frame can overlap its drawing. Nothing needs either yet.
 - [M] **The shader build, further.** Debug information in debug builds and optimisation in
   release, parameter blocks, half-precision fields mirrored, variants chosen by
   specialisation, and reloading a changed shader in the editor without a rebuild.
@@ -191,12 +190,13 @@ distance. One system decides it for everything the frame pays for, and one gover
 
 ## Scene and runtime
 
-- [L] **The world and its schedule.** Phases in a fixed order, a fixed-step schedule beside
-  the frame's, scaled and unscaled time, a test that the schedule has no ambiguity.
-- [L] **Scenes and prefabs.** Entities with stable ids, components declared once, prefab
-  instances that survive a reimport, overrides per field, unknown data kept and written back.
-- [M] **The game plugin seam.** How a game adds components, systems, assets and passes, and
-  one boot path shared by every game and the editor (hans copied its boot code into each).
+- [L] **Prefabs.** A scene placed inside another as an entity whose contents are known by ids
+  under its own (`scene.md`), overrides per field, and instances that survive a change to what they
+  were made from.
+- [M] **What a running game brings in.** A model no entity had when the scene was opened is not
+  shown: loading while playing, and letting go of what nothing uses, which streaming needs too.
+- [S] **Motion between steps.** What moves by fixed steps is shown where the last one left it;
+  drawn between two, by `share_of_a_step`, it would be smooth at any refresh.
 - [M] **Session state the engine owns**: loading, playing, paused, in a menu.
 - [M] **Saves**, versioned and migrated like every stored format.
 - [L] **Animation**: skeletal clips, blending, graphs, retargeting.

@@ -5,31 +5,21 @@ version = 1
 sun_height = 48.0
 sun_bearing = 214.0
 
-[[models]]
-file = "bistro/bistro.gltf"
-nits = 30.0
-kelvin = 2700.0
+[entities.bistro]
+model = { file = "bistro/bistro.gltf", nits = 30.0, kelvin = 2700.0 }
 
-[[views]]
-name = "terrace"
-at = [-7.8, 2.9, 24.0]
-toward = [-0.71, 0.03, -0.7]
-field = 62.0
+[entities.terrace]
+place = { at = [-7.8, 2.9, 24.0], bearing = -45.406, pitch = 1.723 }
+view = { rank = 1, field = 62.0 }
 
-[[views]]
-name = "gallery"
-at = [-29.0, 2.9, 4.0]
-toward = [0.78, 0.05, 0.62]
-field = 58.0
+[entities.gallery]
+place = { at = [-29.0, 2.9, 4.0], bearing = 128.48, pitch = 2.873 }
+view = { rank = 2, field = 58.0 }
 
-[[views]]
-name = "bakery"
-at = [-8.0, 2.9, -6.0]
-toward = [-0.3, 0.03, 0.95]
-field = 60.0
+[entities.bakery]
+place = { at = [-8.0, 2.9, -6.0], bearing = -162.474, pitch = 1.725 }
+view = { rank = 3, field = 60.0 }
 
-[[views]]
-name = "corner"
-at = [-26.43, 3.16, 11.17]
-toward = [0.958, -0.032, 0.286]
-field = 36.0
+[entities.corner]
+place = { at = [-26.43, 3.16, 11.17], bearing = 106.622, pitch = -1.833 }
+view = { rank = 4, field = 36.0 }
