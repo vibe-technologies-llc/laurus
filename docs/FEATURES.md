@@ -108,9 +108,9 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   for that view, so detail follows distance, field of view and resolution with no level per
   object, no popping and nothing to cross-fade. Hans picked one level a mesh by screen
   coverage on the CPU, hid the swap with a ghost that was rasterized but never traced, and
-  refused a level past 32 767 clusters; here the count is not a limit a mesh can meet. To
-  decide: the simplifier and the cluster builder, a pure-Rust one tried before the C++
-  library hans used.
+  refused a level past 32 767 clusters; here the count is not a limit a mesh can meet. The
+  cook cuts meshes into clumps where the hierarchy will be built (`asset.md`). To decide: the simplifier and
+  the cluster builder; `meshoptimizer-rs`, in pure Rust, is weighed first.
 - [L] **Detail the rays agree with.** An acceleration structure cannot follow a cut that
   changes per cluster per frame, so the traced world keeps a cut of its own: coarser, chosen
   per instance with hysteresis, rebuilt under the streaming budget. The distance between the
@@ -156,19 +156,10 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   material extensions; images that are not glTF's with their colour tags read, and chromatic
   adaptation for a source whose white is not the working space's; fonts. Pure-Rust
   readers throughout (hans imported models through a C++ library).
-- [L] **Automatic mesh optimization.** The cook optimizes every mesh with nothing authored
-  and nothing to remember to run. It welds vertices that are the same and drops degenerate
-  and duplicate triangles; generates the normals and tangents a source left out, tangents by
-  the convention normal maps are baked in; orders indices for the vertex cache and vertices
-  for fetch; quantises each attribute to the precision the mesh needs (positions on a grid
-  per cluster, normals in two components, coordinates over their own range) and compresses
-  the streams; orders and splits triangles so the acceleration structure built over them is
-  a good one, and marks as opaque what no texture cuts out, so its rays skip the test; then
-  builds the cluster hierarchy the level-of-detail system cuts through. Whatever changes the
-  surface is bounded by an error in the mesh's own units, defaulted and stated per asset,
-  and an asset can forbid it where a script reads its vertices. The same source cooks to the
-  same bytes, and the cook reports what it removed, merged and saved. Hans stored 64 bytes a
-  vertex. To decide with dynamic detail: one pure-Rust library for both, tried first.
+- [M] **Meshes tidied, further** (`asset.md`). Left: corners kept smaller, whose coordinates are still eight whole
+  bytes of twenty and whose indices are always of 32 bits; what is made lighter as it is loaded (`Mesh::lighter`,
+  `Model::as_one_thing`) ordered and clumped too; and, with the first step that loses anything, its error stated
+  per asset and an asset that can forbid it.
 - [M] **Automatic optimization across a scene.** Meshes that are the same by content are
   stored once and placed as instances, however many files they came from; small static
   pieces that share a material are gathered by cell; a mesh larger than a cell is split so

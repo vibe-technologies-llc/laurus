@@ -32,10 +32,6 @@ Proof and plumbing that do not exist yet. `ROADMAP.md` explains the entries.
   scored three ways: the picture's change between neighbouring frames stays under a bound
   where a pop would break it; the rasterized and the traced silhouettes disagree by no more
   than the errors allow; and frame time is reported in percentiles.
-- [M] **Mesh optimization that proves it changed nothing it should not.** For a set of
-  source meshes: the optimized surface stays within the stated error of the source, every
-  index is in range and no triangle is degenerate, a second cook gives the same bytes, and a
-  mesh that forbids lossy steps comes out with its vertices exactly where they were.
 - [M] **A scenario harness for gameplay.** A scripted session (input tape, expected world
   state) run headless. Hans recorded that nothing proved the half of the engine that was not
   the renderer.
