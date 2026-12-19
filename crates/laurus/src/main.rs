@@ -66,7 +66,7 @@ mod here {
                 let mut session = Session::open(&request, Validation::of_this_build())?;
 
                 if let Some(scene) = scene {
-                    session.play(&scene, view.as_deref(), &Folders::of_this_person()?)?;
+                    session.play(&scene, view.as_deref(), Folders::of_this_person()?)?;
                 }
 
                 session.run()?;

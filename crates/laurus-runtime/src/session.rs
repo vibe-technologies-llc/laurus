@@ -1,12 +1,15 @@
 use std::{
     ffi::CString,
+    mem, panic,
     path::Path,
+    thread::{Builder, JoinHandle},
     time::{Duration, Instant},
 };
 
+use laurus_asset::Wanted;
 use laurus_color::ImageDescription;
 use laurus_platform::{Event, Key, Press, Request, Size, Wait, Window as _};
-use laurus_render::{Complaints, Drawn, Eye, Renderer, Seen, Shot, Validation};
+use laurus_render::{Complaints, Drawn, Eye, Renderer, Seen, Shot, Showing, Validation, View};
 
 use crate::{
     backend::Window,
@@ -22,6 +25,18 @@ pub enum Step {
     Closed,
 }
 
+struct Opening {
+    stage: JoinHandle<Result<(Stage, View)>>,
+    wanted: Wanted,
+    since: Instant,
+}
+
+enum Shown {
+    Pattern,
+    Opening(Opening),
+    Playing(Box<Playing>),
+}
+
 struct Playing {
     stage: Stage,
     eye: Eye,
@@ -31,7 +46,7 @@ struct Playing {
 }
 
 pub struct Session {
-    playing: Option<Playing>,
+    shown: Shown,
     renderer: Renderer,
     window: Window,
     events: Vec<Event>,
@@ -39,6 +54,7 @@ pub struct Session {
 }
 
 const TIME_OF_A_FRAME: Duration = Duration::from_nanos(16_666_667);
+const OPENS_A_SCENE: &str = "laurus-scene";
 const VIEWS_BY_KEY: [Key; 9] = [
     Key::Digit1,
     Key::Digit2,
@@ -84,7 +100,7 @@ impl Session {
             .map_err(|source| Error::Render { source })?;
 
         Ok(Self {
-            playing: None,
+            shown: Shown::Pattern,
             renderer,
             window,
             events: Vec::new(),
@@ -92,17 +108,65 @@ impl Session {
         })
     }
 
-    pub fn play(&mut self, scene: &Path, view: Option<&str>, folders: &Folders) -> Result<()> {
-        let stage = Stage::open(self.renderer.gpu(), scene, folders)?;
-        let walk = Walk::from(stage.view(view)?);
+    pub fn play(&mut self, scene: &Path, view: Option<&str>, folders: Folders) -> Result<()> {
+        self.give_up_the_opening();
 
-        self.playing = Some(Playing {
+        let wanted = Wanted::default();
+        let heeded = wanted.clone();
+        let gpu = self.renderer.gpu().clone();
+        let scene = scene.to_owned();
+        let view = view.map(str::to_owned);
+
+        let opening = move || {
+            let stage = Stage::open_while(&heeded, &gpu, &scene, &folders)?;
+            let view = stage.view(view.as_deref())?;
+
+            Ok((stage, view))
+        };
+        let stage = Builder::new()
+            .name(OPENS_A_SCENE.to_owned())
+            .spawn(opening)
+            .map_err(|source| Error::NoThreadToOpenASceneOn { source })?;
+
+        self.shown = Shown::Opening(Opening {
             stage,
-            eye: Eye::new(),
-            walk,
-            governor: Governor::new(TIME_OF_A_FRAME),
-            last: Instant::now(),
+            wanted,
+            since: Instant::now(),
         });
+
+        Ok(())
+    }
+
+    fn give_up_the_opening(&mut self) {
+        if let Shown::Opening(opening) = mem::replace(&mut self.shown, Shown::Pattern) {
+            opening.wanted.give_up();
+            opening.stage.join().ok();
+        }
+    }
+
+    pub const fn is_playing(&self) -> bool {
+        matches!(self.shown, Shown::Playing(_))
+    }
+
+    fn follow_the_opening(&mut self) -> Result<()> {
+        match mem::replace(&mut self.shown, Shown::Pattern) {
+            Shown::Opening(opening) if opening.stage.is_finished() => {
+                let (stage, view) = opening
+                    .stage
+                    .join()
+                    .unwrap_or_else(|why| panic::resume_unwind(why))?;
+
+                self.shown = Shown::Playing(Box::new(Playing {
+                    stage,
+                    eye: Eye::new(),
+                    walk: Walk::from(view),
+                    governor: Governor::new(TIME_OF_A_FRAME),
+                    last: Instant::now(),
+                }));
+            }
+
+            shown => self.shown = shown,
+        }
 
         Ok(())
     }
@@ -165,31 +229,41 @@ impl Session {
 
         self.follow_the_display()?;
 
-        let seen = self.playing.as_mut().map(|playing| {
-            let since_the_last = playing.last.elapsed();
+        self.follow_the_opening()?;
 
-            playing.last += since_the_last;
-            playing.follow(&self.events, since_the_last);
+        let showing = match &mut self.shown {
+            Shown::Pattern => Showing::Pattern,
 
-            Seen {
-                world: &playing.stage.world,
-                eye: &mut playing.eye,
-                shot: Shot {
-                    scene: playing.stage.scene(),
-                    view: playing.walk.view(),
-                    effort: playing.governor.effort(),
-                    size: self.renderer.size(),
-                    since_the_last,
-                },
+            Shown::Opening(opening) => Showing::Waiting {
+                since: opening.since.elapsed(),
+            },
+
+            Shown::Playing(playing) => {
+                let since_the_last = playing.last.elapsed();
+
+                playing.last += since_the_last;
+                playing.follow(&self.events, since_the_last);
+
+                Showing::World(Seen {
+                    world: &playing.stage.world,
+                    eye: &mut playing.eye,
+                    shot: Shot {
+                        scene: playing.stage.scene(),
+                        view: playing.walk.view(),
+                        effort: playing.governor.effort(),
+                        size: self.renderer.size(),
+                        since_the_last,
+                    },
+                })
             }
-        });
+        };
 
         let drawn = self
             .renderer
-            .draw(seen)
+            .draw(showing)
             .map_err(|source| Error::Render { source })?;
 
-        if let Some(playing) = self.playing.as_mut().filter(|_| drawn == Drawn::Presented) {
+        if let (Shown::Playing(playing), Drawn::Presented) = (&mut self.shown, drawn) {
             playing.governor.hear(self.renderer.device_took());
         }
 
@@ -200,5 +274,11 @@ impl Session {
         while self.frame()? != Step::Closed {}
 
         Ok(())
+    }
+}
+
+impl Drop for Session {
+    fn drop(&mut self) {
+        self.give_up_the_opening();
     }
 }

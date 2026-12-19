@@ -14,7 +14,7 @@ use crate::{
     eye::{Eye, Shot},
     gpu::Gpu,
     painter::Painter,
-    shaders::{Display, Pattern, developed, pattern, shown},
+    shaders::{Display, Pattern, Waiting, developed, pattern, shown, waiting},
     world::World,
 };
 
@@ -33,9 +33,21 @@ pub struct Seen<'a> {
     pub shot: Shot<'a>,
 }
 
+pub enum Showing<'a> {
+    Pattern,
+    Waiting { since: Duration },
+    World(Seen<'a>),
+}
+
+enum Backdrop {
+    Pattern,
+    Waiting { since: Duration },
+}
+
 pub struct Renderer {
     recorder: Recorder,
     pattern: Pipeline,
+    waiting: Pipeline,
     shown: Pipeline,
     painter: Painter,
     developed: Pipeline,
@@ -61,6 +73,7 @@ impl Renderer {
         Ok(Self {
             recorder: Recorder::new(gpu.device())?,
             pattern: pattern_into(&Canvas::of_pictures(gpu.device(), WORKING))?,
+            waiting: waiting_into(&Canvas::of_pictures(gpu.device(), WORKING))?,
             shown: shown_into(&swapchain.canvas())?,
             painter: Painter::new(&gpu)?,
             developed: developed_into(&swapchain.canvas())?,
@@ -128,7 +141,7 @@ impl Renderer {
         Ok(())
     }
 
-    pub fn draw(&mut self, seen: Option<Seen<'_>>) -> Result<Drawn> {
+    pub fn draw(&mut self, showing: Showing<'_>) -> Result<Drawn> {
         if self.wanted.width == 0 || self.wanted.height == 0 {
             return Ok(Drawn::Skipped);
         }
@@ -136,13 +149,16 @@ impl Renderer {
         self.fit()?;
 
         let size = self.swapchain.size();
-        let mut seen = seen
-            .map(|Seen { world, eye, shot }| {
+        let (mut seen, backdrop) = match showing {
+            Showing::World(Seen { world, eye, shot }) => {
                 let readied = eye.readied(world, &Shot { size, ..shot })?;
 
-                Ok::<_, Error>((world, eye, readied))
-            })
-            .transpose()?;
+                (Some((world, eye, readied)), Backdrop::Pattern)
+            }
+
+            Showing::Pattern => (None, Backdrop::Pattern),
+            Showing::Waiting { since } => (None, Backdrop::Waiting { since }),
+        };
 
         let frame = match self.swapchain.acquire(LONGEST_WAIT_FOR_AN_IMAGE)? {
             Acquired::Frame(frame) => frame,
@@ -171,12 +187,27 @@ impl Renderer {
             }
 
             None => {
-                let pattern = Pattern {
-                    headroom: self.display.headroom,
-                };
                 let blank = graph.picture(size, WORKING);
 
-                let working = graph.fill(blank, &self.pattern, &pattern.bytes()).picture();
+                let working = match backdrop {
+                    Backdrop::Pattern => {
+                        let pattern = Pattern {
+                            headroom: self.display.headroom,
+                        };
+
+                        graph.fill(blank, &self.pattern, &pattern.bytes())
+                    }
+
+                    Backdrop::Waiting { since } => {
+                        let waiting = Waiting {
+                            seconds: since.as_secs_f32(),
+                            across_over_down: size.width as f32 / size.height as f32,
+                        };
+
+                        graph.fill(blank, &self.waiting, &waiting.bytes())
+                    }
+                }
+                .picture();
 
                 graph
                     .fill(screen, &self.shown, &self.display.bytes())
@@ -200,6 +231,15 @@ pub fn pattern_into(canvas: &Canvas) -> Result<Pipeline> {
         &pattern::PROGRAM,
         &pattern::VERTEX_MAIN,
         &pattern::FRAGMENT_MAIN,
+    )?)
+}
+
+pub fn waiting_into(canvas: &Canvas) -> Result<Pipeline> {
+    Ok(Pipeline::filling(
+        canvas,
+        &waiting::PROGRAM,
+        &waiting::VERTEX_MAIN,
+        &waiting::FRAGMENT_MAIN,
     )?)
 }
 

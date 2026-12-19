@@ -13,7 +13,7 @@ mod texture;
 pub use crate::{
     error::{Coded, Error, Part, Result, Unsupported},
     gltf::imported,
-    library::{Cooked, Library, Made},
+    library::{Cooked, Library, Made, Wanted},
     model::{
         Cut, Lamp, Light, Material, Mesh, Model, Placing, RoughnessIn, Surface, Textured, View,
     },

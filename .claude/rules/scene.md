@@ -40,7 +40,14 @@ then the models' own.
   committed and their models never are: `bistro` at dusk and `bistro-day` (Amazon Lumberyard
   Bistro in `bistro/`), `intel-sponza` by lantern light (Intel's new Sponza and its curtains in
   `NewSponza/`) and `sponza` at noon (Crytek's, in `Sponza/`).
-- **`Session::play` shows a stage in the window** and a `Walk` moves the view: WASD or the
+- **A scene opens on a thread of its own** and the window answers all the while: `Session::play`
+  starts it, the picture is `Showing::Waiting` until it is done, and what was wrong with the
+  scene is the error of the frame that finds out
+  (`what_is_wrong_with_a_scene_is_said_by_a_frame_after_it_was_asked_for`). Closing the window,
+  or playing another scene, tells the `Library` through its `Wanted` that the work is given up,
+  and the session waits for the picture being cooked and no further, so no thread is left in
+  the driver when the process ends.
+- **A played stage is shown in the window** and a `Walk` moves the view: WASD or the
   arrows, E and Q up and down, shift to hurry, the wheel for pace, a held button to look, the
   digits to stand at a view.
 - **`laurus capture` writes a PNG** of a view after so many frames of the reference, through the

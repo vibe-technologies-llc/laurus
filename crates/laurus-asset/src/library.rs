@@ -1,10 +1,14 @@
 use std::{
     fmt::Write as _,
     path::{Path, PathBuf},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 use crate::{
-    error::Result,
+    error::{Error, Result},
     model::{self, BYTES_OF_A_NAME, Model},
     stored::{Kind, read_stored, write_stored},
     texture::{self, Role, Texture},
@@ -12,8 +16,28 @@ use crate::{
 
 const COOKED_AS: u32 = 1;
 
+#[derive(Clone, Debug, Default)]
+pub struct Wanted {
+    given_up: Arc<AtomicBool>,
+}
+
+impl Wanted {
+    pub fn give_up(&self) {
+        self.given_up.store(true, Ordering::Relaxed);
+    }
+
+    fn still(&self) -> Result<()> {
+        if self.given_up.load(Ordering::Relaxed) {
+            return Err(Error::GivenUp);
+        }
+
+        Ok(())
+    }
+}
+
 pub struct Library {
     folder: PathBuf,
+    wanted: Wanted,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -47,7 +71,12 @@ impl Library {
     pub fn in_folder(folder: impl Into<PathBuf>) -> Self {
         Self {
             folder: folder.into(),
+            wanted: Wanted::default(),
         }
+    }
+
+    pub fn while_it_is(self, wanted: Wanted) -> Self {
+        Self { wanted, ..self }
     }
 
     pub fn folder(&self) -> &Path {
@@ -73,6 +102,8 @@ impl Library {
     }
 
     pub fn texture(&self, name: &[u8; BYTES_OF_A_NAME]) -> Result<Texture> {
+        self.wanted.still()?;
+
         Texture::unpacked(&read_stored(
             &self.path_of_texture(name),
             Kind::Texture,
@@ -81,6 +112,8 @@ impl Library {
     }
 
     pub(crate) fn texture_from(&self, source: &[u8], role: Role) -> Result<Cooked<Texture>> {
+        self.wanted.still()?;
+
         let name = named(b"texture", &[&role.tag(), source]);
 
         if let Ok(it) = self.texture(&name) {
@@ -112,6 +145,8 @@ impl Library {
         source: &[&[u8]],
         make: impl FnOnce() -> Result<Model>,
     ) -> Result<Cooked<Model>> {
+        self.wanted.still()?;
+
         let name = named(b"model", source);
         let path = self.path_of_model(&name);
         let before =

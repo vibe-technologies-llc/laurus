@@ -6,7 +6,7 @@ use std::{
 use laurus_color::ImageDescription;
 use laurus_platform::{Event, Size};
 use laurus_render::Drawn;
-use laurus_runtime::{Extent, Request, Session, Step, Validation, Window};
+use laurus_runtime::{Error, Extent, Request, Session, Step, Validation, Window};
 
 use crate::{gpu_is_skipped, hosted::Compositor, staging::Scratch};
 
@@ -168,9 +168,9 @@ fn a_scene_is_played_in_a_window_and_closes_without_a_complaint() {
         .play(
             &scratch.path("scene.toml"),
             Some("its own"),
-            &scratch.folders(),
+            scratch.folders(),
         )
-        .expect("a scene in a window");
+        .expect("a thread to open a scene on");
 
     let began = Instant::now();
     let mut presented = 0;
@@ -180,7 +180,7 @@ fn a_scene_is_played_in_a_window_and_closes_without_a_complaint() {
 
         let step = session.frame().expect("a frame");
 
-        presented += usize::from(step == Step::Drew(Drawn::Presented));
+        presented += usize::from(session.is_playing() && step == Step::Drew(Drawn::Presented));
     }
 
     assert_eq!(
@@ -189,4 +189,66 @@ fn a_scene_is_played_in_a_window_and_closes_without_a_complaint() {
         "{:?}",
         session.complaints().kept
     );
+}
+
+#[test]
+fn what_is_wrong_with_a_scene_is_said_by_a_frame_after_it_was_asked_for() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let Some(compositor) = Compositor::hosted("1") else {
+        return;
+    };
+
+    let scratch = Scratch::with_a_scene();
+    let mut session = session_in(&compositor);
+
+    session
+        .play(
+            &scratch.path("scene.toml"),
+            Some("nowhere"),
+            scratch.folders(),
+        )
+        .expect("a thread to open a scene on");
+
+    let began = Instant::now();
+    let said = loop {
+        assert!(began.elapsed() < SETTLES_WITHIN);
+
+        if let Err(error) = session.frame() {
+            break error;
+        }
+    };
+
+    assert!(matches!(said, Error::NoSuchView { name } if name == "nowhere"));
+    assert!(!session.is_playing());
+}
+
+#[test]
+fn a_session_closed_while_its_scene_opens_gives_the_opening_up() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let Some(compositor) = Compositor::hosted("1") else {
+        return;
+    };
+
+    let scratch = Scratch::with_a_scene();
+    let mut session = session_in(&compositor);
+
+    for _ in 0..2 {
+        session
+            .play(&scratch.path("scene.toml"), None, scratch.folders())
+            .expect("a thread to open a scene on");
+    }
+
+    session.frame().expect("a frame");
+
+    let closing = Instant::now();
+
+    drop(session);
+
+    assert!(closing.elapsed() < SETTLES_WITHIN);
 }

@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use laurus_asset::{
-    Cut, Error, Library, Light, Made, Model, RoughnessIn, Surface, Unsupported, imported,
+    Cut, Error, Library, Light, Made, Model, RoughnessIn, Surface, Unsupported, Wanted, imported,
 };
 use laurus_core::Coding;
 
@@ -204,6 +204,24 @@ fn what_was_cooked_before_is_not_cooked_again_until_a_source_changes() {
     assert_eq!((texture.width, texture.height), (8, 8));
     assert_eq!(texture.levels.len(), 4);
     assert!([Coding::TwoChannelBlocks, Coding::FourCurvedChannelBlocks].contains(&texture.coding));
+}
+
+#[test]
+fn a_library_given_up_cooks_nothing_and_reads_nothing_more() {
+    let bench = Bench::set_up();
+    let document = bench.document(DOCUMENT);
+    let wanted = Wanted::default();
+
+    let library = Library::in_folder(bench.library.folder()).while_it_is(wanted.clone());
+    let cooked = imported(&document, &library).expect("a model");
+
+    wanted.give_up();
+
+    assert!(matches!(imported(&document, &library), Err(Error::GivenUp)));
+    assert!(matches!(
+        library.texture(&cooked.it.textures[0]),
+        Err(Error::GivenUp)
+    ));
 }
 
 #[test]

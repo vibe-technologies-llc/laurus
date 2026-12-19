@@ -3,6 +3,7 @@ mod graph;
 mod lighting;
 mod memory;
 mod pattern;
+mod waiting;
 
 use laurus_color::ImageDescription;
 use laurus_platform::Size;

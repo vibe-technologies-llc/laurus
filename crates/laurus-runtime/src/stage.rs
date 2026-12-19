@@ -4,7 +4,7 @@ use std::{
 };
 
 use glam::{DVec3, Mat3, Vec3};
-use laurus_asset::{Library, Light, Made, Model};
+use laurus_asset::{Library, Light, Made, Model, Wanted};
 use laurus_color::{Chromaticity, Primaries};
 use laurus_platform::Size;
 use laurus_render::{
@@ -410,8 +410,17 @@ impl Brought<'_> {
 
 impl Stage {
     pub fn open(gpu: &Gpu, path: &Path, folders: &Folders) -> Result<Self> {
+        Self::open_while(&Wanted::default(), gpu, path, folders)
+    }
+
+    pub(crate) fn open_while(
+        wanted: &Wanted,
+        gpu: &Gpu,
+        path: &Path,
+        folders: &Folders,
+    ) -> Result<Self> {
         let written = scene_at(path)?;
-        let library = Library::in_folder(&folders.library);
+        let library = Library::in_folder(&folders.library).while_it_is(wanted.clone());
         let beside = path.parent().unwrap_or(Path::new(""));
 
         let brought = written

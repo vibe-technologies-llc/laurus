@@ -37,5 +37,4 @@ scene, in a window whose colour is right.
   through `laurus-vk`, with passes that fill, rasterize, compute, build the top structure and
   read back (`render.md`). Left: state per subresource, for mip chains; and passes on a second
   queue, with the dependency carried on a timeline, so acceleration-structure builds can leave
-  the main queue without a second graph. A `Load` waits for what it copied; streaming needs one
-  that is asked whether it has landed instead, and a heap that grows.
+  the main queue without a second graph. Streaming needs a heap that grows.

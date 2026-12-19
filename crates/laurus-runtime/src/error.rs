@@ -46,6 +46,11 @@ pub enum Error {
         #[source]
         source: Box<png::EncodingError>,
     },
+    #[error("no thread could be started to open a scene on")]
+    NoThreadToOpenASceneOn {
+        #[source]
+        source: io::Error,
+    },
     #[error("neither XDG_DATA_HOME nor HOME says where models are kept")]
     NoDataFolder,
 }

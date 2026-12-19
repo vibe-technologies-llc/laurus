@@ -25,7 +25,9 @@ pub use crate::{
     eye::{Effort, Eye, Shot, Traced, Turns},
     gpu::Gpu,
     painter::Painter,
-    renderer::{Drawn, Renderer, Seen, developed_into, pattern_into, shown_into},
+    renderer::{
+        Drawn, Renderer, Seen, Showing, developed_into, pattern_into, shown_into, waiting_into,
+    },
     scene::{Cone, Exposure, Lamp, Placing, Scene, Sky, View},
     studio::{Filmed, Studio},
     world::{

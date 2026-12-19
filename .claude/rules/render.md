@@ -288,7 +288,9 @@ replaced in the middle of play stalls nothing. A command buffer waits on the sam
   into it, and `finish` copies them all, builds the structures over them and waits. Until then
   none `has_landed`, a graph that would draw or trace one is `NotLoadedYet`
   (`what_has_not_landed_is_not_traced_and_indices_are_held_to_their_heap`), and a load dropped
-  unfinished leaves nothing behind.
+  unfinished leaves nothing behind. It is filled and finished on any thread, since every
+  submission goes through the device's one lock on its queue, so what must not wait for a load
+  puts it on another thread.
 - **Vertices and indices live in one `Heap`**, a buffer that is at once read by shaders, drawn
   from and traced from, so what is rasterized and what is hit cannot differ. A `Placed` is a
   stretch of it that goes back when the last holder lets go and no frame can still read it
