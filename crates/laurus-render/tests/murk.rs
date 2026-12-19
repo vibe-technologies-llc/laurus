@@ -453,3 +453,42 @@ fn murk_that_moves_leaves_no_trail() {
 
     lit.heard_nothing();
 }
+
+#[test]
+fn a_lamp_in_smoke_that_is_walked_past_leaves_no_trail() {
+    const FRAMES: usize = 60;
+    const METRES_A_FRAME: f64 = 3.0 / 60.0;
+
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let (mut lit, [within, _], view) = smoky_room();
+
+    lit.murks = vec![filling_the_room()];
+
+    let walked = (0..FRAMES).rev().map(|left| View {
+        position: view.position - DVec3::X * (left as f64 * METRES_A_FRAME),
+        ..view
+    });
+    let truth = lit.filmed(&[within], NIGHT, Effort::REFERENCE, repeat_n(view, 400));
+    let moving = lit.filmed(&[within], NIGHT, Effort::LIVE, walked);
+
+    let across = A_PICTURE.width as usize;
+    let [wanted, found] = [&truth, &moving].map(|one| {
+        in_blocks(one, across, 16)
+            .chunks(across / 16)
+            .take(6)
+            .skip(3)
+            .flat_map(|row| &row[7..])
+            .map(|block| block.y)
+            .sum::<f32>()
+    });
+
+    assert!(
+        (found / wanted - 1.0).abs() < 0.12,
+        "{found} against {wanted} where the lamp has been"
+    );
+
+    lit.heard_nothing();
+}

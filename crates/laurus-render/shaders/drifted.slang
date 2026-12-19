@@ -1,12 +1,15 @@
 import shared.buffered;
 import shared.fog;
 import shared.haze;
+import shared.scattering;
 import shared.viewed;
 
 static const float MOST_FRAMES_STRAIGHT = 24.0;
 static const float MOST_FRAMES_AROUND = 48.0;
 static const float ALIKE = 12.0;
 static const float LEAST_TOGETHER = 0.01;
+static const float LEAST_FRAMES = 4.0;
+static const float FORGOTTEN_FOR_EACH_PIXEL_ASTRAY = 4.0;
 static const float MOST_CHANGED = 0.2;
 
 struct Drifting
@@ -30,11 +33,30 @@ struct Past
     float4 around;
 };
 
-Past recalled(uint2 thread, float far, float share)
+float4 clipBefore(uint2 thread, float far)
 {
     float3 along = normalize(throughPixel(float2(thread * 2 + 1)));
-    float middle = metInTheMiddle(0.0, along, far).far;
-    float4 clip = mul(frame.clipFromWorldBefore, float4(along * middle + frame.movedBy, 1.0));
+
+    return mul(frame.clipFromWorldBefore, float4(along * far + frame.movedBy, 1.0));
+}
+
+float stillHeeded(uint2 thread, float middle, float far)
+{
+    uint2 size;
+
+    straightBefore.GetDimensions(size.x, size.y);
+
+    float4 one = clipBefore(thread, middle);
+    float4 other = clipBefore(thread, max(far, middle));
+    float2 aside = (one.xy / max(one.w, 1e-6) - other.xy / max(other.w, 1e-6)) * 0.5 * float2(size);
+
+    return 1.0 / (1.0 + FORGOTTEN_FOR_EACH_PIXEL_ASTRAY * length(aside));
+}
+
+Past recalled(uint2 thread, float middle, float share)
+{
+    float3 along = normalize(throughPixel(float2(thread * 2 + 1)));
+    float4 clip = clipBefore(thread, middle);
 
     Past past;
 
@@ -69,7 +91,7 @@ Past recalled(uint2 thread, float far, float share)
         uint2 pixel = min(uint2(at) * 2, frame.sizeBefore - 1);
         float before = awayBefore[pixel];
         float theirs = 1.0 - clearOver(0.0, along, before > 0.0 ? before : metresOfNothing(0.0, along));
-        float weight = near.x * near.y * (abs(theirs - share) < MOST_CHANGED ? 1.0 : 0.0);
+        float weight = near.x * near.y * (abs(theirs - share) < MOST_CHANGED * max(theirs, share) ? 1.0 : 0.0);
 
         past.straight += straightBefore[at] * weight;
         past.around += aroundBefore[at] * weight;
@@ -121,6 +143,8 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
     float3 aroundSum = 0.0;
     float together = 0.0;
     float aroundTogether = 0.0;
+    float shining = 0.0;
+    float shiningFrom = 0.0;
 
     for (int y = -1; y <= 1; y++)
     {
@@ -130,7 +154,12 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
             float theirs = fogShare[at];
             float weight = theirs > 0.0 ? exp(-ALIKE * abs(theirs - share)) : 0.0;
 
-            straightSum += straight[at].rgb * weight;
+            float4 lit = straight[at];
+            float bright = luminance(lit.rgb) * weight;
+
+            shining += bright;
+            shiningFrom += bright * lit.a;
+            straightSum += lit.rgb * weight;
             aroundSum += around[at].rgb * weight;
             together += weight;
             aroundTogether += around[at].a * weight;
@@ -138,6 +167,7 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
     }
 
     Past past;
+    float heeded = 1.0;
 
     past.straight = 0.0;
     past.around = 0.0;
@@ -146,15 +176,20 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
     {
         float rescaled = frame.exposure / frame.exposureBefore;
 
-        past = recalled(thread.xy, far, share);
+        float from = shining > 0.0
+            ? shiningFrom / shining
+            : metInTheMiddle(0.0, normalize(through), far).far;
+
+        past = recalled(thread.xy, from, share);
+        heeded = stillHeeded(thread.xy, from, far);
         past.straight.rgb *= rescaled;
         past.around.rgb *= rescaled;
     }
 
     float each = 1.0 / max(together, 1e-6);
 
-    straightNow[thread.xy] = blended(past.straight, straightSum * each, MOST_FRAMES_STRAIGHT);
+    straightNow[thread.xy] = blended(past.straight, straightSum * each, max(MOST_FRAMES_STRAIGHT * heeded, LEAST_FRAMES));
     aroundNow[thread.xy] = aroundTogether > 0.0
-        ? blended(past.around, aroundSum / aroundTogether, MOST_FRAMES_AROUND)
+        ? blended(past.around, aroundSum / aroundTogether, max(MOST_FRAMES_AROUND * heeded, LEAST_FRAMES))
         : past.around;
 }

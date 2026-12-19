@@ -291,6 +291,10 @@ missing.** Supporting one would mean writing the raster lighting path this desig
   History is recalled through the middle of the block, not the pixel met this frame, or it crept
   and darkened; and nothing is clamped as a spark, which threw away the fog of a whole nave
   (`light_through_a_gap_hangs_in_the_fog_alike_live_and_traced_to_the_end`).
+- **The glow about a lamp is followed back from where it hangs**, not from the middle of the fog: `fogged` keeps how far off the
+  light that came straight was met, and `drifted` finds its history there. The rest of the ray slides against that as one
+  walks, so history is heeded for fewer frames the further its two ends part (`stillHeeded`)
+  (`a_lamp_in_smoke_that_is_walked_past_leaves_no_trail`).
 - **A still view settles into the truth.** `lit` also writes `raw`, made only from this frame's
   own samples; the mean of it has no bias from reuse, and `eased` hands the picture over to it
   between 48 and 304 still frames, and only where its spread (`squares`) says it has converged:
