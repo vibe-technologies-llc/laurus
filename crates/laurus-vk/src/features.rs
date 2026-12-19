@@ -37,6 +37,7 @@ impl Chain {
             }
 
             Feature::TimelineSemaphore => &mut self.of_1_2.timeline_semaphore,
+            Feature::ScalarBlockLayout => &mut self.of_1_2.scalar_block_layout,
             Feature::DynamicRendering => &mut self.of_1_3.dynamic_rendering,
             Feature::Synchronization2 => &mut self.of_1_3.synchronization2,
             Feature::AccelerationStructure => &mut self.structures.acceleration_structure,

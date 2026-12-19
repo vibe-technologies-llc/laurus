@@ -37,17 +37,15 @@ scene, in a window whose colour is right.
   derived matrices, transfer functions, tested against published values), the surface's image
   description set through the colour-management protocol, the output's preferred description
   read and followed as it changes, and a calibrated test pattern to see it by: primaries at
-  the gamut edge, a luminance ramp past reference white, a neutral grey scale. To prove first:
+  the gamut edge, a luminance ramp past reference white, a neutral grey scale. The pattern is the renderer's
+  first shader: `laurus-render` gains its build script over `laurus-shader`, `laurus-vk` the
+  vocabulary the generated module names and a pipeline to run it, and the constants a shader
+  needs for colour are generated from `laurus-color`. To prove first:
   that under the pass-through colour space the Vulkan driver attaches no colour object of its
   own to the surface (RADV offers pass-through on every format here; the behaviour is assumed
   from the protocol allowing one object a surface). To decide: the encoding, 10-bit PQ in
   BT.2020 or half-float extended linear, by what the preferred description asks for. Without
   the protocol, sRGB and one report of why. `color.md`.
-- [M · 0.1.0] **The Slang build step.** `laurus-shader` runs `slangc` from a build script,
-  writes SPIR-V and the reflection beside it, and generates the Rust mirror of every shared
-  struct. A missing `slangc` is an error with its remedy (the `shader-slang` package, 2026.18 on
-  the development machine). Shader constants for colour come out of
-  `laurus-color`. `render.md`.
 - [L · 0.1.0] **The frame graph.** Memory first: buffers and images allocated from blocks
   inside `laurus-vk`, behind types that know their size. Then passes declare what they read
   and write; order, barriers, lifetimes, transient reuse and the queue follow. A frame lends

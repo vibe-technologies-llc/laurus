@@ -25,6 +25,9 @@ Each is taken when the work it belongs to starts, and recorded with its reason i
 
 ## Rendering
 
+- [M] **The shader build, further.** Debug information in debug builds and optimisation in
+  release, parameter blocks, half-precision fields mirrored, variants chosen by
+  specialisation, and reloading a changed shader in the editor without a rebuild.
 - [L] **Upscaling with FSR 4.1.2, on Linux through a PE translation layer.** AMD ships its
   upscaler only as signed Windows DLLs, with no Linux library and no source for the model, so
   the path traced frame is upscaled by running those DLLs as they are. As hans does: load the

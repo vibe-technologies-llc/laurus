@@ -22,7 +22,7 @@ the renderer proper does not exist yet. [`docs/ROADMAP.md`](docs/ROADMAP.md) say
   their own (`LAURUS_HOSTED_COMPOSITOR=skip` passes over them)
 - A GPU and driver with Vulkan 1.4 and hardware ray tracing, and the Vulkan validation
   layers for the tests that open a device (`LAURUS_GPU=skip` passes over them)
-- To come with the renderer: `slangc`
+- `slangc`, the Slang compiler (the `shader-slang` package), which builds the shaders
 
 ## Checking
 

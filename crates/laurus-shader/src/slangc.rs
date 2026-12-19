@@ -1,0 +1,136 @@
+use std::{
+    fs, io,
+    path::{Path, PathBuf},
+    process::Command,
+};
+
+use crate::error::{Error, Op, Result};
+
+pub const ON_PATH: &str = "slangc";
+
+const OPTIONS: [&str; 7] = [
+    "-target",
+    "spirv",
+    "-fvk-use-entrypoint-name",
+    "-fvk-use-scalar-layout",
+    "-matrix-layout-column-major",
+    "-warnings-as-errors",
+    "all",
+];
+
+pub struct Compiled {
+    pub spirv: PathBuf,
+    pub reflection: PathBuf,
+    pub read: Vec<PathBuf>,
+}
+
+pub fn dependencies(depfile: &str) -> Vec<PathBuf> {
+    let joined = depfile.replace("\\\n", " ");
+    let listed = joined.split_once(": ").map_or("", |(_, listed)| listed);
+
+    let mut paths = Vec::new();
+    let mut path = String::new();
+    let mut letters = listed.chars().peekable();
+
+    while let Some(letter) = letters.next() {
+        match letter {
+            '\\' if letters.peek() == Some(&' ') => {
+                path.push(' ');
+                letters.next();
+            }
+
+            letter if letter.is_whitespace() => {
+                if !path.is_empty() {
+                    paths.push(PathBuf::from(std::mem::take(&mut path)));
+                }
+            }
+
+            letter => path.push(letter),
+        }
+    }
+
+    if !path.is_empty() {
+        paths.push(PathBuf::from(path));
+    }
+
+    paths
+}
+
+pub fn compile(
+    compiler: &Path,
+    program: &Path,
+    stem: &str,
+    imports_from: &Path,
+    out: &Path,
+) -> Result<Compiled> {
+    let spirv = out.join(format!("{stem}.spv"));
+    let reflection = out.join(format!("{stem}.json"));
+    let depfile = out.join(format!("{stem}.d"));
+
+    let status = Command::new(compiler)
+        .arg(program)
+        .args(OPTIONS)
+        .arg("-I")
+        .arg(imports_from)
+        .arg("-o")
+        .arg(&spirv)
+        .arg("-reflection-json")
+        .arg(&reflection)
+        .arg("-depfile")
+        .arg(&depfile)
+        .status()
+        .map_err(|source| match source.kind() {
+            io::ErrorKind::NotFound => Error::CompilerMissing,
+            _ => Error::Spawn { source },
+        })?;
+
+    if !status.success() {
+        return Err(Error::DoesNotCompile {
+            program: program.to_owned(),
+            code: status.code(),
+        });
+    }
+
+    let listed = fs::read_to_string(&depfile).map_err(Op::Reading.failed_on(&depfile))?;
+
+    Ok(Compiled {
+        spirv,
+        reflection,
+        read: dependencies(&listed),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use super::dependencies;
+
+    #[test]
+    fn a_depfile_lists_every_source_after_its_target() {
+        assert_eq!(
+            dependencies("out/a.spv: /src/a.slang /src/shared/b.slang\n"),
+            [
+                PathBuf::from("/src/a.slang"),
+                PathBuf::from("/src/shared/b.slang")
+            ]
+        );
+    }
+
+    #[test]
+    fn a_space_in_a_path_is_escaped_and_a_line_may_continue() {
+        assert_eq!(
+            dependencies("out/a.spv: /my\\ src/a.slang \\\n /src/b.slang\n"),
+            [
+                PathBuf::from("/my src/a.slang"),
+                PathBuf::from("/src/b.slang")
+            ]
+        );
+    }
+
+    #[test]
+    fn a_depfile_with_no_sources_lists_none() {
+        assert!(dependencies("").is_empty());
+        assert!(dependencies("out/a.spv:\n").is_empty());
+    }
+}

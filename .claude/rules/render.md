@@ -58,8 +58,9 @@ world it must eventually hold, not for the test scene in front of it.
 - **Required**: Vulkan 1.4 (`BASELINE`), asked of the loader and of the device by number; the
   extensions of `EXTENSIONS` (acceleration structures, ray tracing pipelines, ray queries and
   the deferred host operations they lean on); and every `Feature`: buffer device addresses,
-  the descriptor indexing a global table of textures needs, timeline semaphores, dynamic
-  rendering, synchronization2 and the three of ray tracing. What is merely useful (mesh
+  the descriptor indexing a global table of textures needs, timeline semaphores, the scalar
+  block layout every shader is compiled to, dynamic rendering, synchronization2 and the three
+  of ray tracing. What is merely useful (mesh
   shaders, present timing, HDR metadata) is optional and probed when its code lands.
 - **A feature is declared once.** `Feature` is the list; the one `match` in `features.rs`
   ties each to its field of Vulkan's structures, and both asking a device what it offers and
@@ -125,14 +126,38 @@ world it must eventually hold, not for the test scene in front of it.
 ## Shaders
 
 - **Slang, compiled to SPIR-V by `slangc` while building**, never at run time and never linked
-  in; `laurus-shader` drives it from a build script. A BSDF, a light and a material are
-  interfaces with implementations, not `#define` variants.
-- **A struct shared between Rust and a shader is declared once.** The Rust mirror, descriptor
-  layouts and push-constant blocks are generated from the compiler's reflection. Hans declared
-  each twice and kept them equal by test, and layout drift was still one of its largest
-  classes of bug.
-- **Shader source keeps the no-comment rule**; the lexer already reads `.slang`
-  (`rust-style.md`).
+  in. A BSDF, a light and a material are interfaces with implementations, not `#define`
+  variants.
+- **`laurus-shader` is the build step**, a library a build script calls (`build`, with a
+  `Request` naming the folder, where to write, and where the vocabulary lives). Every `.slang`
+  file directly in the folder is a program, compiled whole with all its entry points and
+  named as a Rust module is; a folder beneath holds the modules programs import. Beside each
+  program's SPIR-V it keeps the compiler's reflection, and it reports every source read
+  (`read`) so the build script can tell cargo what to watch.
+- **A shader that warns does not build**, and a compiler that is not installed is
+  `CompilerMissing`, which says what to install.
+- **One layout, and it is the scalar one.** Every program is compiled with scalar block
+  layout and column-major matrices, so a field sits where C would put it, a matrix is its
+  columns as `glam` stores them, and no vector drags sixteen bytes of alignment behind it.
+  The device feature it needs is required (`ScalarBlockLayout`).
+- **A struct shared between Rust and a shader is declared once, in Slang.** Every struct a
+  buffer or the push constants hold is mirrored in Rust from the compiler's reflection, with
+  the padding spelled out as fields so no byte is left unnamed, a `ZEROED` constant, and a
+  compile-time assertion of its size, its alignment and every field's offset: a mirror that
+  disagrees with the shader does not compile
+  (`a_layout_assertion_that_is_wrong_stops_the_mirror_from_compiling`). A struct two programs
+  share is written once and must be laid out the same by both (`StructDiffers`). What has no
+  Rust counterpart is refused by name and reason (`FieldNotMirrored`, `Unmirrored`). Hans
+  declared each struct twice and kept them equal by test, and layout drift was still one of
+  its largest classes of bug.
+- **Entry points are read from the SPIR-V itself** (`entry_points`), since the compiler's
+  reflection leaves the stage of a ray tracing entry point out; bindings (set, binding, kind,
+  count) and the size of the push constants come from the reflection.
+- **The generated module names its vocabulary by path.** The stage, entry, binding and
+  program types belong to whoever consumes them; the tool writes the path it was given in
+  front of each, and its own tests compile the result against a stand-in
+  (`the_mirror_compiles_and_its_layout_assertions_hold`).
+- **Shader source keeps the no-comment rule**; the lexer reads `.slang` (`rust-style.md`).
 
 ## Carried over from hans
 

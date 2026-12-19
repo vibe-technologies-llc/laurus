@@ -1,0 +1,382 @@
+use std::{fs, path::Path, process::Command};
+
+use laurus_shader::{
+    Binding, Built, Count, Entry, Error, Field, Kind, Program, Request, Scalar, Shape, Stage,
+    Struct, Unmirrored, build,
+};
+
+use crate::{fixture, scratch};
+
+const VOCABULARY: &str = "crate::vocabulary";
+
+fn built(folder: &str) -> Result<Built, Error> {
+    build(&Request::new(&fixture(folder), &scratch(), VOCABULARY))
+}
+
+fn program<'a>(built: &'a Built, name: &str) -> &'a Program {
+    built
+        .programs
+        .iter()
+        .find(|program| program.name == name)
+        .expect("the program")
+}
+
+fn laid<'a>(built: &'a Built, name: &str) -> &'a Struct {
+    built.structs.get(name).expect("the struct")
+}
+
+fn named(name: &str, shape: Shape, offset: u32) -> Field {
+    Field::Named {
+        name: name.to_owned(),
+        shape,
+        offset,
+    }
+}
+
+fn bound(name: &str, set: u32, binding: u32, kind: Kind, count: Count) -> Binding {
+    Binding {
+        name: name.to_owned(),
+        set,
+        binding,
+        kind,
+        count,
+    }
+}
+
+fn entry(name: &str, stage: Stage) -> Entry {
+    Entry {
+        name: name.to_owned(),
+        stage,
+    }
+}
+
+#[test]
+fn every_program_of_the_folder_is_built_and_no_imported_module_is() {
+    let built = built("shaders").expect("shaders that build");
+    let names: Vec<&str> = built
+        .programs
+        .iter()
+        .map(|program| program.name.as_str())
+        .collect();
+
+    assert_eq!(names, ["surface", "trace"]);
+}
+
+#[test]
+fn entry_points_are_read_with_their_stages_ray_tracing_included() {
+    let built = built("shaders").expect("shaders that build");
+
+    assert_eq!(
+        program(&built, "surface").entries,
+        [
+            entry("vertexMain", Stage::Vertex),
+            entry("fragmentMain", Stage::Fragment)
+        ]
+    );
+    assert_eq!(
+        program(&built, "trace").entries,
+        [
+            entry("rayGen", Stage::RayGeneration),
+            entry("missed", Stage::Miss),
+            entry("struck", Stage::ClosestHit),
+        ]
+    );
+}
+
+#[test]
+fn every_parameter_becomes_a_binding_of_its_kind_in_its_set() {
+    let built = built("shaders").expect("shaders that build");
+
+    assert_eq!(
+        program(&built, "surface").bindings,
+        [
+            bound("view", 0, 0, Kind::UniformBuffer, Count::One),
+            bound("textures", 0, 1, Kind::SampledImage, Count::Unbounded),
+            bound("smooth", 0, 2, Kind::Sampler, Count::One),
+            bound(
+                "lights",
+                1,
+                0,
+                Kind::StorageBuffer { written: false },
+                Count::One
+            ),
+        ]
+    );
+    assert_eq!(
+        program(&built, "trace").bindings,
+        [
+            bound("scene", 0, 0, Kind::AccelerationStructure, Count::One),
+            bound("target", 0, 1, Kind::StorageImage, Count::One),
+            bound("sky", 0, 2, Kind::CombinedImageSampler, Count::One),
+            bound(
+                "chosen",
+                0,
+                3,
+                Kind::StorageBuffer { written: true },
+                Count::One
+            ),
+            bound("four", 0, 4, Kind::SampledImage, Count::Many(4)),
+        ]
+    );
+}
+
+#[test]
+fn push_constants_are_sized_by_their_struct_and_absent_where_there_are_none() {
+    let built = built("shaders").expect("shaders that build");
+
+    assert_eq!(program(&built, "surface").push_constant_bytes, 20);
+    assert_eq!(program(&built, "trace").push_constant_bytes, 0);
+}
+
+#[test]
+fn a_struct_is_laid_out_as_the_compiler_laid_it_with_its_padding_spelled_out() {
+    let built = built("shaders").expect("shaders that build");
+    let light = Struct {
+        name: "Light".to_owned(),
+        fields: vec![
+            named(
+                "position",
+                Shape::Vector {
+                    of: Scalar::F32,
+                    count: 3,
+                },
+                0,
+            ),
+            named("radius", Shape::Scalar(Scalar::F32), 12),
+            named(
+                "colour",
+                Shape::Vector {
+                    of: Scalar::F32,
+                    count: 3,
+                },
+                16,
+            ),
+            named("flags", Shape::Scalar(Scalar::U32), 28),
+        ],
+        bytes: 32,
+        alignment: 4,
+    };
+    let view = laid(&built, "View");
+
+    assert_eq!(laid(&built, "Light"), &light);
+    assert_eq!(view.alignment, 8);
+    assert_eq!(view.bytes % 8, 0);
+    assert!(view.fields.contains(&named(
+        "worldFromObject",
+        Shape::Matrix {
+            of: Scalar::F32,
+            rows: 3,
+            columns: 4
+        },
+        64
+    )));
+    assert!(
+        view.fields
+            .contains(&named("flipped", Shape::Scalar(Scalar::Bool), 132))
+    );
+    assert!(
+        view.fields
+            .contains(&named("bias", Shape::Scalar(Scalar::I16), 136))
+    );
+    assert!(view.fields.contains(&Field::Padding {
+        offset: 138,
+        bytes: 6
+    }));
+    assert!(
+        view.fields
+            .contains(&named("time", Shape::Scalar(Scalar::F64), 144))
+    );
+    assert!(
+        view.fields
+            .contains(&named("sun", Shape::Struct("Light".to_owned()), 152))
+    );
+    assert!(view.fields.contains(&named(
+        "weights",
+        Shape::Array {
+            of: Box::new(Shape::Scalar(Scalar::F32)),
+            count: 5
+        },
+        184
+    )));
+    assert_eq!(
+        view.fields.last(),
+        Some(&Field::Padding {
+            offset: 204,
+            bytes: 4
+        })
+    );
+}
+
+#[test]
+fn a_struct_two_programs_share_is_declared_once() {
+    let built = built("shaders").expect("shaders that build");
+    let mirror = fs::read_to_string(&built.mirror).expect("the mirror");
+
+    assert_eq!(mirror.matches("pub struct Light {").count(), 1);
+    assert!(!built.structs.contains_key("Varying"));
+}
+
+#[test]
+fn every_source_read_is_reported_the_imported_module_too() {
+    let built = built("shaders").expect("shaders that build");
+    let read = |name: &str| built.read.iter().any(|path| path.ends_with(name));
+
+    assert!(read("surface.slang"));
+    assert!(read("trace.slang"));
+    assert!(read("shared/lighting.slang"));
+    assert!(built.read.contains(&fixture("shaders")));
+}
+
+#[test]
+fn the_mirror_compiles_and_its_layout_assertions_hold() {
+    let built = built("shaders").expect("shaders that build");
+    let out = built.mirror.parent().expect("the folder built into");
+    let harness = out.join("harness.rs");
+
+    fs::write(
+        &harness,
+        format!(
+            "#![forbid(unsafe_code)]\npub mod vocabulary {{ include!({:?}); }}\npub mod shaders {{ include!({:?}); }}\n",
+            fixture("fixtures").join("vocabulary.rs"),
+            built.mirror
+        ),
+    )
+    .expect("a harness");
+
+    let compiled = Command::new("rustc")
+        .args([
+            "--edition",
+            "2024",
+            "--crate-type",
+            "lib",
+            "--crate-name",
+            "mirror",
+        ])
+        .args(["-D", "warnings", "--out-dir"])
+        .arg(out)
+        .arg(&harness)
+        .output()
+        .expect("rustc");
+
+    assert!(
+        compiled.status.success(),
+        "{}",
+        String::from_utf8_lossy(&compiled.stderr)
+    );
+}
+
+#[test]
+fn a_layout_assertion_that_is_wrong_stops_the_mirror_from_compiling() {
+    let built = built("shaders").expect("shaders that build");
+    let out = built.mirror.parent().expect("the folder built into");
+    let mirror = fs::read_to_string(&built.mirror).expect("the mirror");
+    let harness = out.join("harness.rs");
+
+    assert!(mirror.contains("offset_of!(Light, colour) == 16"));
+
+    fs::write(
+        out.join("wrong.rs"),
+        mirror.replace(
+            "offset_of!(Light, colour) == 16",
+            "offset_of!(Light, colour) == 12",
+        ),
+    )
+    .expect("a mirror made wrong");
+    fs::write(
+        &harness,
+        format!(
+            "pub mod vocabulary {{ include!({:?}); }}\npub mod shaders {{ include!({:?}); }}\n",
+            fixture("fixtures").join("vocabulary.rs"),
+            out.join("wrong.rs")
+        ),
+    )
+    .expect("a harness");
+
+    let compiled = Command::new("rustc")
+        .args([
+            "--edition",
+            "2024",
+            "--crate-type",
+            "lib",
+            "--crate-name",
+            "mirror",
+            "--out-dir",
+        ])
+        .arg(out)
+        .arg(&harness)
+        .output()
+        .expect("rustc");
+
+    assert!(!compiled.status.success());
+}
+
+#[test]
+fn a_shader_that_does_not_compile_is_named() {
+    let refused = built("broken").err();
+
+    assert!(
+        matches!(&refused, Some(Error::DoesNotCompile { program, .. }) if program.ends_with("wrong.slang")),
+        "{refused:?}"
+    );
+}
+
+#[test]
+fn a_program_whose_name_cannot_be_a_module_is_refused() {
+    let refused = built("misnamed").err();
+
+    assert!(
+        matches!(&refused, Some(Error::ProgramName { path }) if path.ends_with("Bad-Name.slang")),
+        "{refused:?}"
+    );
+}
+
+#[test]
+fn a_struct_laid_out_two_ways_under_one_name_is_refused() {
+    let refused = built("differing").err();
+
+    assert!(
+        matches!(&refused, Some(Error::StructDiffers { name }) if name == "Shared"),
+        "{refused:?}"
+    );
+}
+
+#[test]
+fn a_compiler_that_is_not_installed_is_said_with_its_remedy() {
+    let sources = fixture("shaders");
+    let out = scratch();
+
+    let request = Request {
+        compiler: Path::new("slangc-that-is-not-installed"),
+        ..Request::new(&sources, &out, VOCABULARY)
+    };
+    let refused = build(&request).err();
+
+    assert!(
+        matches!(refused, Some(Error::CompilerMissing)),
+        "{refused:?}"
+    );
+    assert!(Error::CompilerMissing.to_string().contains("shader-slang"));
+}
+
+#[test]
+fn a_folder_that_is_not_there_is_an_error_that_names_it() {
+    let refused = built("no-such-folder").err();
+
+    assert!(
+        matches!(&refused, Some(Error::Io { path, .. }) if path.ends_with("no-such-folder")),
+        "{refused:?}"
+    );
+}
+
+#[test]
+fn what_cannot_be_mirrored_says_why() {
+    assert_eq!(
+        Error::FieldNotMirrored {
+            strukt: "View".to_owned(),
+            field: "half".to_owned(),
+            why: Unmirrored::ScalarWithoutARustType,
+        }
+        .to_string(),
+        "View.half has no mirror in Rust: its scalar type has no Rust counterpart"
+    );
+}

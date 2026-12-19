@@ -27,6 +27,7 @@ pub enum Feature {
     DescriptorBindingSampledImageUpdateAfterBind,
     ShaderSampledImageArrayNonUniformIndexing,
     TimelineSemaphore,
+    ScalarBlockLayout,
     DynamicRendering,
     Synchronization2,
     AccelerationStructure,
@@ -35,7 +36,7 @@ pub enum Feature {
 }
 
 impl Feature {
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 14] = [
         Self::BufferDeviceAddress,
         Self::DescriptorIndexing,
         Self::RuntimeDescriptorArray,
@@ -44,6 +45,7 @@ impl Feature {
         Self::DescriptorBindingSampledImageUpdateAfterBind,
         Self::ShaderSampledImageArrayNonUniformIndexing,
         Self::TimelineSemaphore,
+        Self::ScalarBlockLayout,
         Self::DynamicRendering,
         Self::Synchronization2,
         Self::AccelerationStructure,
@@ -71,6 +73,7 @@ impl Feature {
             }
 
             Self::TimelineSemaphore => "timelineSemaphore",
+            Self::ScalarBlockLayout => "scalarBlockLayout",
             Self::DynamicRendering => "dynamicRendering",
             Self::Synchronization2 => "synchronization2",
             Self::AccelerationStructure => "accelerationStructure",
