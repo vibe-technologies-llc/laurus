@@ -69,9 +69,6 @@ Each is taken when the work it belongs to starts, and recorded with its reason i
 
 Laurus is for open worlds. These are what "a frame's cost follows what is seen" asks for.
 
-- [L] **Clustered geometry with continuous detail.** Meshes cooked into cluster hierarchies,
-  level chosen per cluster on the GPU, with the traced representation kept close enough to
-  the rasterized one that shadows and reflections do not betray the difference.
 - [L] **Streaming acceleration structures.** Builds and compactions on a second queue under a
   per-frame budget, a top-level structure over what is near enough to matter, coarse stand-ins
   beyond it.
@@ -86,6 +83,57 @@ Laurus is for open worlds. These are what "a frame's cost follows what is seen" 
   the lights that matter to a pixel.
 - [L] **Terrain, vegetation and water** as first-class content: heightfields with clustered
   detail, instanced foliage in the millions, water the paths refract through.
+
+## Level of detail
+
+Detail is chosen every frame from what the view can resolve, never authored as a switch at a
+distance. One system decides it for everything the frame pays for, and one governor spends it.
+
+- [L] **Dynamic detail for geometry.** A mesh is cooked into a hierarchy of clusters: groups
+  of triangles simplified together with their shared borders locked, so two neighbours drawn
+  at different levels still meet without a crack. Each frame the GPU cuts through the
+  hierarchy, cluster by cluster, taking the coarsest whose error projects to under a pixel
+  for that view, so detail follows distance, field of view and resolution with no level per
+  object, no popping and nothing to cross-fade. Hans picked one level a mesh by screen
+  coverage on the CPU, hid the swap with a ghost that was rasterized but never traced, and
+  refused a level past 32 767 clusters; here the count is not a limit a mesh can meet. To
+  decide: the simplifier and the cluster builder, a pure-Rust one tried before the C++
+  library hans used.
+- [L] **Detail the rays agree with.** An acceleration structure cannot follow a cut that
+  changes per cluster per frame, so the traced world keeps a cut of its own: coarser, chosen
+  per instance with hysteresis, rebuilt under the streaming budget. The distance between the
+  surface a pixel shows and the surface its rays leave from is bounded by the two errors and
+  is carried into the ray's offset, so a shadow or a reflection never betrays the difference
+  as self-intersection or a floating contact.
+- [L] **Detail that streams.** Clusters are stored in pages; the coarsest levels of
+  everything loaded stay resident so any view has something correct to draw, and finer pages
+  are asked for by what the cut wanted and could not have, loaded against a memory budget
+  and dropped when nothing has wanted them for a while. The cut never waits on the disk.
+- [L] **Stand-ins for the far field.** A cell of the world seen from far away is one object:
+  its geometry merged and simplified, its materials baked down, built by the cook in a
+  hierarchy so a whole region is a handful of draws and a handful of instances to trace.
+  Vegetation beyond the reach of its geometry becomes impostors lit by the same paths. A
+  stand-in is derived data with its sources named, so a change to a cell rebakes it. Hans
+  baked proxies and impostors a scene at a time, by hand.
+- [M] **Detail per view.** Each view cuts for itself: the game's camera, every editor
+  viewport, each half of a split screen, a capture for a cutscene. Hans chose a level once a
+  frame for all of them.
+- [M] **The same idea for what is not a triangle.** A material sheds layers and samples a
+  coarser texture level by the footprint of the path that reached it; distant lights are
+  gathered into fewer emitters; a skeleton far away is posed less often and with fewer bones;
+  foliage and particles thin by coverage, not by a hand-set distance. Each has an error it
+  can state in pixels, so one threshold governs all of them.
+- [M] **Simulation that follows attention.** Entities far from every view tick less often:
+  scripts, animation graphs, physics asleep or on a coarser step, with the rule that nothing
+  the player can observe changes its outcome because of it.
+- [L] **A governor that holds the frame.** A late frame is a defect, so one controller
+  spends a budget rather than a settings menu flipping features: from measured GPU and CPU
+  time it moves, in a stated order and with hysteresis, the traced resolution handed to the
+  upscaler, rays a pixel and the depth of a path, the pixel error the cuts aim for, and the
+  work streaming may do this frame. A quality setting is a target for it, not a switch.
+- [S] **Seeing the detail.** Views that colour clusters by level and by projected error,
+  show where the traced cut and the rasterized one differ, and what is resident against what
+  was wanted.
 
 ## Assets
 
