@@ -12,5 +12,5 @@ pub use laurus_vk::{Complaint, Complaints, Validation};
 pub use crate::{
     display::display_for,
     error::{Error, Result},
-    renderer::{Drawn, Renderer},
+    renderer::{Drawn, Renderer, pattern_into, shown_into},
 };

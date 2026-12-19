@@ -1,7 +1,7 @@
 use laurus_color::{Chromaticity, ImageDescription, Luminances, Primaries, Transfer, Volume};
 use laurus_platform::Size;
 use laurus_render::shaders::pattern;
-use laurus_vk::{Error, Graph, Pipeline};
+use laurus_vk::{Canvas, Error, Format, Graph, Pipeline};
 
 use crate::{Bench, gpu_is_skipped};
 
@@ -251,14 +251,14 @@ fn a_pipeline_is_refused_what_it_was_not_made_for() {
     let mut bench = Bench::set_up();
     let mut graph = Graph::new();
 
-    let picture = graph.picture(PICTURE);
-    let filled = graph.fill(picture, &bench.pipeline, &[0; 3]);
+    let picture = graph.picture(PICTURE, Format::FourFloats);
+    let filled = graph.fill(picture, &bench.pattern, &[0; 3]).picture();
 
     graph.read(filled);
 
     let too_few = bench.recorder.run(graph);
     let swapped = Pipeline::filling(
-        &bench.recorder.canvas(),
+        &Canvas::of_pictures(&bench.device, Format::FourFloats),
         &pattern::PROGRAM,
         &pattern::FRAGMENT_MAIN,
         &pattern::VERTEX_MAIN,
@@ -269,7 +269,7 @@ fn a_pipeline_is_refused_what_it_was_not_made_for() {
             too_few,
             Err(Error::PushedBytesDiffer {
                 given: 3,
-                wanted: 52
+                wanted: 4
             })
         ),
         "{too_few:?}"

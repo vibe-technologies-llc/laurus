@@ -4,7 +4,7 @@ use std::ffi::CStr;
 pub enum Stage {
     Vertex,
     Fragment,
-    Compute,
+    Compute { group: [u32; 3] },
     Task,
     Mesh,
     RayGeneration,

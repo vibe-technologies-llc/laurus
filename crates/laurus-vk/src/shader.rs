@@ -6,7 +6,7 @@ use ash::vk;
 pub enum Stage {
     Vertex,
     Fragment,
-    Compute,
+    Compute { group: [u32; 3] },
     Task,
     Mesh,
     RayGeneration,
@@ -22,7 +22,7 @@ impl Stage {
         match self {
             Self::Vertex => vk::ShaderStageFlags::VERTEX,
             Self::Fragment => vk::ShaderStageFlags::FRAGMENT,
-            Self::Compute => vk::ShaderStageFlags::COMPUTE,
+            Self::Compute { .. } => vk::ShaderStageFlags::COMPUTE,
             Self::Task => vk::ShaderStageFlags::TASK_EXT,
             Self::Mesh => vk::ShaderStageFlags::MESH_EXT,
             Self::RayGeneration => vk::ShaderStageFlags::RAYGEN_KHR,
@@ -123,7 +123,7 @@ mod tests {
         let stages = [
             Stage::Vertex,
             Stage::Fragment,
-            Stage::Compute,
+            Stage::Compute { group: [1; 3] },
             Stage::Task,
             Stage::Mesh,
             Stage::RayGeneration,

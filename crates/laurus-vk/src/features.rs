@@ -4,6 +4,7 @@ use crate::require::{Feature, Features};
 
 #[derive(Default)]
 struct Chain {
+    of_1_0: vk::PhysicalDeviceFeatures,
     of_1_1: vk::PhysicalDeviceVulkan11Features<'static>,
     of_1_2: vk::PhysicalDeviceVulkan12Features<'static>,
     of_1_3: vk::PhysicalDeviceVulkan13Features<'static>,
@@ -15,6 +16,14 @@ struct Chain {
 impl Chain {
     const fn slot(&mut self, feature: Feature) -> &mut vk::Bool32 {
         match feature {
+            Feature::ShaderStorageImageReadWithoutFormat => {
+                &mut self.of_1_0.shader_storage_image_read_without_format
+            }
+
+            Feature::ShaderStorageImageWriteWithoutFormat => {
+                &mut self.of_1_0.shader_storage_image_write_without_format
+            }
+
             Feature::ShaderDrawParameters => &mut self.of_1_1.shader_draw_parameters,
             Feature::BufferDeviceAddress => &mut self.of_1_2.buffer_device_address,
             Feature::DescriptorIndexing => &mut self.of_1_2.descriptor_indexing,
@@ -70,6 +79,7 @@ impl Chain {
 
     fn linked_once(&mut self) -> vk::PhysicalDeviceFeatures2<'_> {
         vk::PhysicalDeviceFeatures2::default()
+            .features(self.of_1_0)
             .push_next(&mut self.of_1_1)
             .push_next(&mut self.of_1_2)
             .push_next(&mut self.of_1_3)
@@ -86,6 +96,9 @@ pub fn offered_by(instance: &ash::Instance, physical: vk::PhysicalDevice) -> Fea
 
     unsafe { instance.get_physical_device_features2(physical, &mut asked) };
 
+    let of_1_0 = asked.features;
+
+    chain.of_1_0 = of_1_0;
     chain.answered()
 }
 

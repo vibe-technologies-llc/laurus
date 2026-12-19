@@ -3,17 +3,18 @@ use std::{ffi::CStr, time::Duration};
 use laurus_color::ImageDescription;
 use laurus_platform::{Size, Window};
 use laurus_vk::{
-    Acquired, Complaints, Device, Graph, Instance, Pipeline, Presented, Recorder, Surface,
-    Swapchain, Validation,
+    Acquired, Canvas, Complaints, Device, Format, Graph, Instance, Pipeline, Presented, Recorder,
+    Surface, Swapchain, Validation,
 };
 
 use crate::{
     display::display_for,
     encoding::encoding_for,
     error::{Error, Result},
-    shaders::{Display, pattern},
+    shaders::{Display, Pattern, pattern, shown},
 };
 
+const WORKING: Format = Format::FourHalves;
 const LONGEST_WAIT_FOR_AN_IMAGE: Duration = Duration::from_millis(250);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -25,6 +26,7 @@ pub enum Drawn {
 pub struct Renderer {
     recorder: Recorder,
     pattern: Pipeline,
+    shown: Pipeline,
     display: Display,
     swapchain: Swapchain,
     wanted: Size,
@@ -49,7 +51,8 @@ impl Renderer {
 
         Ok(Self {
             recorder: Recorder::new(&device)?,
-            pattern: pattern_into(&swapchain)?,
+            pattern: pattern_into(&Canvas::of_pictures(&device, WORKING))?,
+            shown: shown_into(&swapchain.canvas())?,
             display: display_for(&ImageDescription::UNDESCRIBED).ok_or(Error::NoDisplay)?,
             swapchain,
             wanted,
@@ -95,16 +98,28 @@ impl Renderer {
             self.swapchain.resize(self.wanted)?;
             self.stale = false;
 
-            if !self.pattern.fits(&self.swapchain.canvas()) {
-                self.pattern = pattern_into(&self.swapchain)?;
+            if !self.shown.fits(&self.swapchain.canvas()) {
+                self.shown = shown_into(&self.swapchain.canvas())?;
             }
         }
 
+        let size = self.swapchain.size();
+
         match self.swapchain.acquire(LONGEST_WAIT_FOR_AN_IMAGE)? {
             Acquired::Frame(frame) => {
-                let (mut graph, shown) = Graph::presenting(frame);
+                let (mut graph, screen) = Graph::presenting(frame);
+                let pattern = Pattern {
+                    headroom: self.display.headroom,
+                };
 
-                graph.fill(shown, &self.pattern, &self.display.bytes());
+                let working = graph.picture(size, WORKING);
+                let working = graph
+                    .fill(working, &self.pattern, &pattern.bytes())
+                    .picture();
+
+                graph
+                    .fill(screen, &self.shown, &self.display.bytes())
+                    .reads(shown::bound::WORKING, working);
 
                 self.stale = self.recorder.run(graph)?.presented() == Some(Presented::Stale);
 
@@ -122,11 +137,20 @@ impl Renderer {
     }
 }
 
-fn pattern_into(swapchain: &Swapchain) -> Result<Pipeline> {
+pub fn pattern_into(canvas: &Canvas) -> Result<Pipeline> {
     Ok(Pipeline::filling(
-        &swapchain.canvas(),
+        canvas,
         &pattern::PROGRAM,
         &pattern::VERTEX_MAIN,
         &pattern::FRAGMENT_MAIN,
+    )?)
+}
+
+pub fn shown_into(canvas: &Canvas) -> Result<Pipeline> {
+    Ok(Pipeline::filling(
+        canvas,
+        &shown::PROGRAM,
+        &shown::VERTEX_MAIN,
+        &shown::FRAGMENT_MAIN,
     )?)
 }

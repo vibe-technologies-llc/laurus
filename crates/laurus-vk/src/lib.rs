@@ -1,6 +1,8 @@
+mod binding;
 mod device;
 mod error;
 mod features;
+mod format;
 mod graph;
 mod instance;
 mod memory;
@@ -14,12 +16,14 @@ mod swapchain;
 mod version;
 
 pub use crate::{
+    binding::Sampler,
     device::{Description, Device, Kind},
     error::{Error, Memory, Op, Refusals, Refused, Result},
-    graph::{Graph, Misdeclared, Picture, Ran, Reading, Recorder},
+    format::Format,
+    graph::{Filling, Graph, Kept, Misdeclared, Pass, Picture, Ran, Reading, Recorder, Records},
     instance::{Complaint, Complaints, Instance, Validation},
     memory::MemoryUse,
-    pipeline::{Canvas, Pipeline},
+    pipeline::{Canvas, Compute, Pipeline},
     require::{BASELINE, Capabilities, EXTENSIONS, Feature, Features, Missing, missing},
     surface::Surface,
     swapchain::{Acquired, Frame, Presented, Swapchain},

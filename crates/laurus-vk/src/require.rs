@@ -19,6 +19,8 @@ pub const EXTENSIONS: [&CStr; 5] = [
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Feature {
+    ShaderStorageImageReadWithoutFormat,
+    ShaderStorageImageWriteWithoutFormat,
     ShaderDrawParameters,
     BufferDeviceAddress,
     DescriptorIndexing,
@@ -37,7 +39,9 @@ pub enum Feature {
 }
 
 impl Feature {
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 17] = [
+        Self::ShaderStorageImageReadWithoutFormat,
+        Self::ShaderStorageImageWriteWithoutFormat,
         Self::ShaderDrawParameters,
         Self::BufferDeviceAddress,
         Self::DescriptorIndexing,
@@ -57,6 +61,8 @@ impl Feature {
 
     pub const fn as_vulkan_spells_it(self) -> &'static str {
         match self {
+            Self::ShaderStorageImageReadWithoutFormat => "shaderStorageImageReadWithoutFormat",
+            Self::ShaderStorageImageWriteWithoutFormat => "shaderStorageImageWriteWithoutFormat",
             Self::BufferDeviceAddress => "bufferDeviceAddress",
             Self::DescriptorIndexing => "descriptorIndexing",
             Self::RuntimeDescriptorArray => "runtimeDescriptorArray",

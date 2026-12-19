@@ -206,7 +206,8 @@ fn count(count: Count, vocabulary: &str) -> String {
 fn write_binding(out: &mut String, bound: &Binding, vocabulary: &str) {
     writeln!(
         out,
-        "        {vocabulary}::Binding {{ set: {}, binding: {}, kind: {}, count: {} }},",
+        "        pub const {}: {vocabulary}::Binding = {vocabulary}::Binding {{ set: {}, binding: {}, kind: {}, count: {} }};",
+        shouting(&bound.name),
         bound.set,
         bound.binding,
         kind(bound.kind, vocabulary),
@@ -243,16 +244,29 @@ fn write_program(out: &mut String, program: &Program, vocabulary: &str) {
         .ok();
     }
 
+    if !program.bindings.is_empty() {
+        writeln!(out, "\n    pub mod bound {{").ok();
+
+        for bound in &program.bindings {
+            write_binding(out, bound, vocabulary);
+        }
+
+        writeln!(out, "    }}").ok();
+    }
+
+    let bindings: Vec<String> = program
+        .bindings
+        .iter()
+        .map(|bound| format!("bound::{}", shouting(&bound.name)))
+        .collect();
+
     writeln!(
         out,
-        "\n    pub const BINDINGS: [{vocabulary}::Binding; {}] = [",
-        program.bindings.len()
+        "\n    pub const BINDINGS: [{vocabulary}::Binding; {}] = [{}];\n",
+        bindings.len(),
+        bindings.join(", ")
     )
     .ok();
-
-    for bound in &program.bindings {
-        write_binding(out, bound, vocabulary);
-    }
 
     let entries: Vec<String> = program
         .entries
@@ -260,7 +274,6 @@ fn write_program(out: &mut String, program: &Program, vocabulary: &str) {
         .map(|entry| shouting(&entry.name))
         .collect();
 
-    writeln!(out, "    ];\n").ok();
     writeln!(
         out,
         "    pub const PUSH_CONSTANT_BYTES: u32 = {};\n",

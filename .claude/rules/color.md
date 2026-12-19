@@ -162,7 +162,8 @@ them (`a_shader_is_given_the_constants_the_curves_are_computed_with`).
 
 ## Encoding for the display
 
-The last thing a fragment does, in `shared/display.slang`, told what to do by a `Display` that
+The last pass of a frame (`shown.slang`) reads the picture in the working space and encodes it,
+in `shared/display.slang`, told what to do by a `Display` that
 `display_for` fills from the description in force.
 
 - **Working values count reference white as one.** They are taken into the display's

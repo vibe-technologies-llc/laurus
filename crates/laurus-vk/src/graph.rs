@@ -1,133 +1,58 @@
 mod plan;
+mod recorder;
+mod state;
 
-use std::sync::Arc;
+use std::ptr;
 
-use ash::vk;
 use laurus_platform::Size;
 
-pub use self::plan::Misdeclared;
-use self::plan::{Declared, Version};
+pub use self::{
+    plan::Misdeclared,
+    recorder::{Kept, Ran, Recorder},
+};
+use self::{
+    plan::{Declared, Version},
+    recorder::Shape,
+};
 use crate::{
-    device::{self, Device, Submission},
-    error::{Error, Memory, Op, Result},
-    memory::{Buffer, Image, WHOLE_COLOUR_IMAGE},
-    pipeline::{Canvas, Pipeline},
-    swapchain::{Frame, NOTHING_DRAWN, Presented},
+    binding::Sampler,
+    error::{Error, Result},
+    format::Format,
+    pipeline::{Compute, Pipeline},
+    shader::Binding,
+    swapchain::Frame,
 };
 
-const FRAMES_IN_FLIGHT: usize = 2;
 const THE_FRAME: usize = 0;
-const BYTES_OF_A_PART: usize = size_of::<f32>();
-const BYTES_OF_A_PIXEL: usize = 4 * BYTES_OF_A_PART;
-const FORMAT_OF_A_PICTURE: vk::Format = vk::Format::R32G32B32A32_SFLOAT;
-const ONLY_COLOUR_LAYER: vk::ImageSubresourceLayers = vk::ImageSubresourceLayers {
-    aspect_mask: vk::ImageAspectFlags::COLOR,
-    mip_level: 0,
-    base_array_layer: 0,
-    layer_count: 1,
-};
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Access {
-    Unwritten,
-    Acquired,
-    DrawnInto,
-    CopiedFrom,
-    Presented,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Reached {
-    stage: vk::PipelineStageFlags2,
-    access: vk::AccessFlags2,
-    layout: vk::ImageLayout,
-}
-
-impl Access {
-    const fn reached(self) -> Reached {
-        match self {
-            Self::Unwritten => Reached {
-                stage: vk::PipelineStageFlags2::NONE,
-                access: vk::AccessFlags2::NONE,
-                layout: vk::ImageLayout::UNDEFINED,
-            },
-            Self::Acquired => Reached {
-                stage: vk::PipelineStageFlags2::COLOR_ATTACHMENT_OUTPUT,
-                access: vk::AccessFlags2::NONE,
-                layout: vk::ImageLayout::UNDEFINED,
-            },
-            Self::DrawnInto => Reached {
-                stage: vk::PipelineStageFlags2::COLOR_ATTACHMENT_OUTPUT,
-                access: vk::AccessFlags2::COLOR_ATTACHMENT_WRITE,
-                layout: vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL,
-            },
-            Self::CopiedFrom => Reached {
-                stage: vk::PipelineStageFlags2::COPY,
-                access: vk::AccessFlags2::TRANSFER_READ,
-                layout: vk::ImageLayout::TRANSFER_SRC_OPTIMAL,
-            },
-            Self::Presented => Reached {
-                stage: vk::PipelineStageFlags2::NONE,
-                access: vk::AccessFlags2::NONE,
-                layout: vk::ImageLayout::PRESENT_SRC_KHR,
-            },
-        }
-    }
-}
-
-fn moved(image: vk::Image, from: Access, to: Access) -> Option<vk::ImageMemoryBarrier2<'static>> {
-    let (before, after) = (from.reached(), to.reached());
-
-    (from != to).then(|| {
-        vk::ImageMemoryBarrier2::default()
-            .src_stage_mask(before.stage)
-            .src_access_mask(before.access)
-            .dst_stage_mask(after.stage)
-            .dst_access_mask(after.access)
-            .old_layout(before.layout)
-            .new_layout(after.layout)
-            .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
-            .dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
-            .image(image)
-            .subresource_range(WHOLE_COLOUR_IMAGE)
-    })
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Shape {
-    width: u32,
-    height: u32,
-}
-
-impl Shape {
-    const fn extent(self) -> vk::Extent2D {
-        vk::Extent2D {
-            width: self.width,
-            height: self.height,
-        }
-    }
-
-    const fn bytes(self) -> u64 {
-        self.width as u64 * self.height as u64 * BYTES_OF_A_PIXEL as u64
-    }
-}
 
 #[derive(Clone, Copy, Debug)]
 pub struct Picture(Version);
 
 #[derive(Clone, Copy, Debug)]
+pub struct Records(Version);
+
+#[derive(Clone, Copy, Debug)]
 pub struct Reading(usize);
 
-enum Work<'a> {
-    Fill {
-        into: usize,
-        pipeline: &'a Pipeline,
-        pushed: Vec<u8>,
-    },
-    Read {
-        from: usize,
-        reading: usize,
-    },
+enum Bound {
+    Sampled(usize),
+    Stored { into: usize, builds_upon_it: bool },
+    RecordsRead(usize),
+    RecordsWritten { into: usize, builds_upon_them: bool },
+    Bytes(Vec<u8>),
+    Sampler(Sampler),
+}
+
+enum Does<'a> {
+    Fill { into: usize, pipeline: &'a Pipeline },
+    Compute { pipeline: &'a Compute, over: Size },
+    Read { from: usize, reading: usize },
+}
+
+struct Work<'a> {
+    does: Does<'a>,
+    pushed: Vec<u8>,
+    bound: Vec<(Binding, Bound)>,
 }
 
 #[must_use]
@@ -136,6 +61,8 @@ pub struct Graph<'a> {
     declared: Declared<Shape>,
     works: Vec<Work<'a>>,
     frame: Option<Frame<'a>>,
+    left: Vec<(Version, &'a Kept, Shape)>,
+    keeps: Vec<(Version, &'a Kept)>,
     readings: usize,
     wrong: Option<Error>,
 }
@@ -155,7 +82,19 @@ impl<'a> Graph<'a> {
         (graph, shown)
     }
 
-    pub fn picture(&mut self, size: Size) -> Picture {
+    fn heard<T>(&mut self, said: Result<T>) -> Option<T> {
+        match said {
+            Ok(value) => Some(value),
+
+            Err(wrong) => {
+                self.wrong.get_or_insert(wrong);
+
+                None
+            }
+        }
+    }
+
+    pub fn picture(&mut self, size: Size, format: Format) -> Picture {
         if size.width == 0 || size.height == 0 {
             self.wrong.get_or_insert(Error::EmptyPicture {
                 width: size.width,
@@ -163,545 +102,314 @@ impl<'a> Graph<'a> {
             });
         }
 
-        Picture(self.declared.transient(Shape {
-            width: size.width,
-            height: size.height,
-        }))
+        Picture(self.declared.transient(Shape::Picture { format, size }))
     }
 
-    pub fn fill(&mut self, into: Picture, pipeline: &'a Pipeline, pushed: &[u8]) -> Picture {
-        match self.filled(into, pipeline, pushed) {
-            Ok(written) => written,
+    pub fn records(&mut self, bytes: u64) -> Records {
+        if bytes == 0 {
+            self.wrong.get_or_insert(Error::NoRecords);
+        }
 
-            Err(wrong) => {
-                self.wrong.get_or_insert(wrong);
+        Records(self.declared.transient(Shape::Records { bytes }))
+    }
 
-                into
+    fn left_in(&mut self, kept: &'a Kept, shape: Shape) -> Option<Version> {
+        let already = self
+            .left
+            .iter()
+            .find(|(_, left, _)| ptr::eq(*left, kept))
+            .map(|(version, _, found)| (*version, *found));
+
+        match already {
+            Some((version, found)) => (found == shape).then_some(version),
+
+            None if kept.holds(shape) => {
+                let version = self.declared.left_by_an_earlier_graph();
+
+                self.left.push((version, kept, shape));
+
+                Some(version)
             }
+
+            None => None,
         }
     }
 
-    fn filled(&mut self, into: Picture, pipeline: &'a Pipeline, pushed: &[u8]) -> Result<Picture> {
-        let format = match &self.frame {
-            Some(frame) if self.declared.is_lent(into.0) => frame.format(),
-            _ => FORMAT_OF_A_PICTURE,
+    pub fn picture_left_in(
+        &mut self,
+        kept: &'a Kept,
+        size: Size,
+        format: Format,
+    ) -> Option<Picture> {
+        self.left_in(kept, Shape::Picture { format, size })
+            .map(Picture)
+    }
+
+    pub fn records_left_in(&mut self, kept: &'a Kept, bytes: u64) -> Option<Records> {
+        self.left_in(kept, Shape::Records { bytes }).map(Records)
+    }
+
+    fn keep(&mut self, version: Version, kept: &'a Kept) {
+        let twice = self.keeps.iter().any(|(_, other)| ptr::eq(*other, kept));
+        let said = if twice {
+            Err(Error::KeptTwice)
+        } else if self.declared.is_lent(version) {
+            Err(Error::FrameNotRead)
+        } else {
+            self.declared
+                .keeps(version)
+                .map_err(|why| Error::Misdeclared { why })
         };
 
-        pipeline.drawn_through(format, pushed)?;
+        if self.heard(said).is_some() {
+            self.keeps.push((version, kept));
+        }
+    }
 
-        let written = self
-            .declared
-            .pass(&[], &[into.0], false)
-            .map_err(|why| Error::Misdeclared { why })?;
+    pub fn keep_picture(&mut self, picture: Picture, kept: &'a Kept) {
+        self.keep(picture.0, kept);
+    }
 
-        self.works.push(Work::Fill {
-            into: into.0.resource(),
-            pipeline,
+    pub fn keep_records(&mut self, records: Records, kept: &'a Kept) {
+        self.keep(records.0, kept);
+    }
+
+    fn pass(&mut self, does: Does<'a>, pushed: &[u8], has_an_effect: bool) -> Pass<'_, 'a> {
+        let index = self.declared.pass(has_an_effect);
+
+        self.works.push(Work {
+            does,
             pushed: pushed.to_vec(),
+            bound: Vec::new(),
         });
 
-        Ok(Picture(written[0]))
+        Pass { graph: self, index }
     }
 
-    pub fn read(&mut self, from: Picture) -> Reading {
-        let reading = Reading(self.readings);
+    fn is_filled_through(&self, into: Picture, pipeline: &Pipeline) -> Result<()> {
+        let format = match &self.frame {
+            Some(frame) if self.declared.is_lent(into.0) => Some(frame.format()),
+            _ => match self.declared.shape_of(into.0) {
+                Some(Shape::Picture { format, .. }) => Some(format.in_vulkan()),
+                _ => None,
+            },
+        };
 
-        if let Err(wrong) = self.read_from(from) {
-            self.wrong.get_or_insert(wrong);
+        if format.is_some_and(|format| !pipeline.draws_into(format)) {
+            return Err(Error::PipelineOfAnotherFormat);
         }
-
-        reading
-    }
-
-    fn read_from(&mut self, from: Picture) -> Result<()> {
-        if self.declared.is_lent(from.0) {
-            return Err(Error::FrameNotRead);
-        }
-
-        self.declared
-            .pass(&[from.0], &[], true)
-            .map_err(|why| Error::Misdeclared { why })?;
-        self.works.push(Work::Read {
-            from: from.0.resource(),
-            reading: self.readings,
-        });
-        self.readings += 1;
 
         Ok(())
     }
-}
 
-struct Pooled {
-    shape: Shape,
-    image: Image,
-    state: Access,
-    used: bool,
-}
-
-struct Flight {
-    commands: vk::CommandBuffer,
-    recorded_for: Submission,
-}
-
-struct Recorded {
-    flight: usize,
-    read_into: Vec<(usize, Buffer)>,
-    passes: usize,
-    images: usize,
-}
-
-#[derive(Clone, Copy)]
-struct Place {
-    image: vk::Image,
-    view: vk::ImageView,
-    extent: vk::Extent2D,
-    pooled: Option<usize>,
-}
-
-#[derive(Debug)]
-pub struct Ran {
-    presented: Option<Presented>,
-    read: Vec<Vec<[f32; 4]>>,
-    passes: usize,
-    images: usize,
-}
-
-impl Ran {
-    pub const fn presented(&self) -> Option<Presented> {
-        self.presented
-    }
-
-    pub const fn passes(&self) -> usize {
-        self.passes
-    }
-
-    pub const fn images(&self) -> usize {
-        self.images
-    }
-
-    pub fn pixels(&self, reading: Reading) -> &[[f32; 4]] {
-        self.read.get(reading.0).map_or(&[], Vec::as_slice)
-    }
-}
-
-pub struct Recorder {
-    pool: Vec<Pooled>,
-    flights: Vec<Flight>,
-    next: usize,
-    commands: vk::CommandPool,
-    device: Arc<device::Shared>,
-}
-
-impl Recorder {
-    pub fn new(device: &Device) -> Result<Self> {
-        let device = device.shared();
-        let raw = device.raw();
-        let pooled = vk::CommandPoolCreateInfo::default()
-            .flags(vk::CommandPoolCreateFlags::RESET_COMMAND_BUFFER)
-            .queue_family_index(device.main_family());
-
-        let mut recorder = Self {
-            pool: Vec::new(),
-            flights: Vec::new(),
-            next: 0,
-            commands: unsafe { raw.create_command_pool(&pooled, None) }
-                .map_err(Op::CreatingACommandPool.failed())?,
-            device: Arc::clone(device),
-        };
-
-        let allocated = vk::CommandBufferAllocateInfo::default()
-            .command_pool(recorder.commands)
-            .level(vk::CommandBufferLevel::PRIMARY)
-            .command_buffer_count(FRAMES_IN_FLIGHT as u32);
-
-        for commands in unsafe { raw.allocate_command_buffers(&allocated) }
-            .map_err(Op::AllocatingCommandBuffers.failed())?
-        {
-            recorder.flights.push(Flight {
-                commands,
-                recorded_for: Submission::default(),
-            });
-        }
-
-        Ok(recorder)
-    }
-
-    pub fn canvas(&self) -> Canvas {
-        Canvas::of(FORMAT_OF_A_PICTURE, &self.device)
-    }
-
-    pub fn run(&mut self, graph: Graph<'_>) -> Result<Ran> {
-        let Graph {
-            declared,
-            works,
-            frame,
-            readings,
-            wrong,
-        } = graph;
-
-        let recorded = match wrong {
-            Some(wrong) => Err(wrong),
-            None => self.recorded(&declared, &works, frame.as_ref()),
-        };
-
-        match recorded {
-            Ok(recorded) => self.submitted(recorded, frame, readings),
-
-            Err(wrong) => {
-                if let Some(frame) = frame {
-                    frame.clear(NOTHING_DRAWN)?;
-                }
-
-                Err(wrong)
-            }
-        }
-    }
-
-    fn home_for(&mut self, shape: Shape) -> Result<usize> {
-        let free = self
-            .pool
-            .iter()
-            .position(|pooled| !pooled.used && pooled.shape == shape);
-
-        if let Some(free) = free {
-            self.pool[free].used = true;
-
-            return Ok(free);
-        }
-
-        self.pool.push(Pooled {
-            shape,
-            image: Image::new(
-                &self.device,
-                FORMAT_OF_A_PICTURE,
-                shape.extent(),
-                vk::ImageUsageFlags::COLOR_ATTACHMENT | vk::ImageUsageFlags::TRANSFER_SRC,
-            )?,
-            state: Access::Unwritten,
-            used: true,
-        });
-
-        Ok(self.pool.len() - 1)
-    }
-
-    fn reach(
+    pub fn fill(
         &mut self,
-        commands: vk::CommandBuffer,
-        place: Place,
-        of_the_frame: &mut Access,
-        to: Access,
-    ) {
-        let state = match place.pooled {
-            Some(pooled) => &mut self.pool[pooled].state,
-            None => of_the_frame,
-        };
+        into: Picture,
+        pipeline: &'a Pipeline,
+        pushed: &[u8],
+    ) -> Filling<'_, 'a> {
+        let said = self
+            .is_filled_through(into, pipeline)
+            .and_then(|()| pipeline.laid().takes(pushed));
 
-        if let Some(barrier) = moved(place.image, *state, to) {
-            unsafe {
-                self.device.raw().cmd_pipeline_barrier2(
-                    commands,
-                    &vk::DependencyInfo::default().image_memory_barriers(&[barrier]),
-                );
-            }
-        }
+        self.heard(said);
 
-        *state = to;
-    }
-
-    fn recorded(
-        &mut self,
-        declared: &Declared<Shape>,
-        works: &[Work<'_>],
-        frame: Option<&Frame<'_>>,
-    ) -> Result<Recorded> {
-        let of_another_device = works.iter().any(|work| match work {
-            Work::Fill { pipeline, .. } => !pipeline.is_of(&self.device),
-            Work::Read { .. } => false,
-        }) || frame.is_some_and(|frame| !frame.is_of(&self.device));
-
-        if of_another_device {
-            return Err(Error::OfAnotherDevice);
-        }
-
-        let plan = declared
-            .plan()
-            .map_err(|cycle| Error::PassesWaitOnEachOther {
-                passes: cycle.passes.len(),
-            })?;
-        let the_frame = frame.map(|frame| Place {
-            image: frame.image(),
-            view: frame.view(),
-            extent: frame.extent(),
-            pooled: None,
-        });
-
-        let nothing_shown = declared
-            .latest_of(THE_FRAME)
-            .is_none_or(|shown| !shown.is_written());
-
-        if frame.is_some() && nothing_shown {
-            return Err(Error::NothingDrawnIntoTheFrame);
-        }
-
-        let flight = self.next;
-
-        self.next = (flight + 1) % self.flights.len();
-        self.device.wait_for(self.flights[flight].recorded_for)?;
-
-        for pooled in &mut self.pool {
-            pooled.used = false;
-        }
-
-        let homes = plan
-            .shapes
-            .iter()
-            .map(|shape| self.home_for(*shape))
-            .collect::<Result<Vec<usize>>>()?;
-        let place_of = |recorder: &Self, resource: usize| match plan.homes[resource] {
-            Some(home) => {
-                let pooled = &recorder.pool[homes[home]];
-
-                Some(Place {
-                    image: pooled.image.raw(),
-                    view: pooled.image.view(),
-                    extent: pooled.shape.extent(),
-                    pooled: Some(homes[home]),
-                })
-            }
-
-            None => the_frame,
-        };
-
-        let raw = self.device.raw().clone();
-        let commands = self.flights[flight].commands;
-        let begun = vk::CommandBufferBeginInfo::default()
-            .flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT);
-        let mut of_the_frame = Access::Acquired;
-        let mut read_into = Vec::new();
-
-        unsafe {
-            raw.reset_command_buffer(commands, vk::CommandBufferResetFlags::empty())
-                .and_then(|()| raw.begin_command_buffer(commands, &begun))
-        }
-        .map_err(Op::RecordingCommands.failed())?;
-
-        for pass in &plan.order {
-            match &works[*pass] {
-                Work::Fill {
-                    into,
-                    pipeline,
-                    pushed,
-                } => {
-                    let Some(place) = place_of(self, *into) else {
-                        continue;
-                    };
-                    let drawn_into = [vk::RenderingAttachmentInfo::default()
-                        .image_view(place.view)
-                        .image_layout(vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL)
-                        .load_op(vk::AttachmentLoadOp::DONT_CARE)
-                        .store_op(vk::AttachmentStoreOp::STORE)];
-
-                    let rendered = vk::RenderingInfo::default()
-                        .render_area(vk::Rect2D {
-                            offset: vk::Offset2D::default(),
-                            extent: place.extent,
-                        })
-                        .layer_count(1)
-                        .color_attachments(&drawn_into);
-
-                    self.reach(commands, place, &mut of_the_frame, Access::DrawnInto);
-
-                    unsafe { raw.cmd_begin_rendering(commands, &rendered) };
-
-                    pipeline.fill(commands, place.extent, pushed);
-
-                    unsafe { raw.cmd_end_rendering(commands) };
-                }
-
-                Work::Read { from, reading } => {
-                    let Some(place) = place_of(self, *from) else {
-                        continue;
-                    };
-                    let Some(pooled) = place.pooled else {
-                        continue;
-                    };
-                    let buffer = Buffer::new(
-                        &self.device,
-                        self.pool[pooled].shape.bytes(),
-                        vk::BufferUsageFlags::TRANSFER_DST,
-                        Memory::SeenByTheHost,
-                    )?;
-                    let copied = [vk::BufferImageCopy::default()
-                        .image_subresource(ONLY_COLOUR_LAYER)
-                        .image_extent(place.extent.into())];
-
-                    self.reach(commands, place, &mut of_the_frame, Access::CopiedFrom);
-
-                    unsafe {
-                        raw.cmd_copy_image_to_buffer(
-                            commands,
-                            place.image,
-                            vk::ImageLayout::TRANSFER_SRC_OPTIMAL,
-                            buffer.raw(),
-                            &copied,
-                        );
-                    }
-
-                    read_into.push((*reading, buffer));
-                }
-            }
-        }
-
-        if let Some(place) = the_frame {
-            self.reach(commands, place, &mut of_the_frame, Access::Presented);
-        }
-
-        unsafe { raw.end_command_buffer(commands) }.map_err(Op::RecordingCommands.failed())?;
-
-        self.pool.retain(|pooled| pooled.used);
-
-        Ok(Recorded {
-            flight,
-            read_into,
-            passes: plan.order.len(),
-            images: plan.shapes.len(),
-        })
-    }
-
-    fn submitted(
-        &mut self,
-        recorded: Recorded,
-        frame: Option<Frame<'_>>,
-        readings: usize,
-    ) -> Result<Ran> {
-        let Recorded {
-            flight,
-            read_into,
-            passes,
-            images,
-        } = recorded;
-        let waited_for: Vec<vk::SemaphoreSubmitInfo<'_>> = frame
-            .iter()
-            .map(|frame| {
-                vk::SemaphoreSubmitInfo::default()
-                    .semaphore(frame.acquired())
-                    .stage_mask(vk::PipelineStageFlags2::COLOR_ATTACHMENT_OUTPUT)
-            })
-            .collect();
-        let signalled: Vec<vk::SemaphoreSubmitInfo<'_>> = frame
-            .iter()
-            .map(|frame| {
-                vk::SemaphoreSubmitInfo::default()
-                    .semaphore(frame.drawn())
-                    .stage_mask(vk::PipelineStageFlags2::ALL_COMMANDS)
-            })
-            .collect();
-
-        let submission =
-            self.device
-                .submit(self.flights[flight].commands, &waited_for, &signalled)?;
-
-        self.flights[flight].recorded_for = submission;
-
-        let presented = frame.map(Frame::present).transpose();
-        let read = self.read_back(submission, &read_into, readings);
-
-        Ok(Ran {
-            presented: presented?,
-            read: read?,
-            passes,
-            images,
-        })
-    }
-
-    fn read_back(
-        &self,
-        submission: Submission,
-        read_into: &[(usize, Buffer)],
-        readings: usize,
-    ) -> Result<Vec<Vec<[f32; 4]>>> {
-        let mut read = vec![Vec::new(); readings];
-
-        if read_into.is_empty() {
-            return Ok(read);
-        }
-
-        self.device.wait_for(submission)?;
-
-        for (reading, buffer) in read_into {
-            let bytes = buffer.read()?;
-            let (pixels, _) = bytes.as_chunks::<BYTES_OF_A_PIXEL>();
-
-            read[*reading] = pixels
-                .iter()
-                .map(|pixel| {
-                    let (parts, _) = pixel.as_chunks::<BYTES_OF_A_PART>();
-
-                    [0, 1, 2, 3].map(|part| f32::from_ne_bytes(parts[part]))
-                })
-                .collect();
-        }
-
-        Ok(read)
-    }
-}
-
-impl Drop for Recorder {
-    fn drop(&mut self) {
-        self.device.wait_until_idle().ok();
-
-        unsafe {
-            self.device.raw().destroy_command_pool(self.commands, None);
-        }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use ash::vk;
-
-    use super::{Access, moved};
-
-    const EVERY_ACCESS: [Access; 5] = [
-        Access::Unwritten,
-        Access::Acquired,
-        Access::DrawnInto,
-        Access::CopiedFrom,
-        Access::Presented,
-    ];
-
-    #[test]
-    fn an_image_already_where_it_is_wanted_is_not_moved() {
-        for access in EVERY_ACCESS {
-            assert!(moved(vk::Image::null(), access, access).is_none());
-        }
-    }
-
-    #[test]
-    fn a_barrier_leaves_what_the_image_was_and_arrives_at_what_it_will_be() {
-        for from in EVERY_ACCESS {
-            for to in EVERY_ACCESS.into_iter().filter(|to| *to != from) {
-                let barrier = moved(vk::Image::null(), from, to).expect("a barrier");
-
-                assert_eq!(barrier.src_stage_mask, from.reached().stage);
-                assert_eq!(barrier.src_access_mask, from.reached().access);
-                assert_eq!(barrier.old_layout, from.reached().layout);
-                assert_eq!(barrier.dst_stage_mask, to.reached().stage);
-                assert_eq!(barrier.dst_access_mask, to.reached().access);
-                assert_eq!(barrier.new_layout, to.reached().layout);
-            }
-        }
-    }
-
-    #[test]
-    fn an_acquired_image_waits_at_the_stage_its_semaphore_is_waited_at() {
-        assert_eq!(
-            Access::Acquired.reached().stage,
-            vk::PipelineStageFlags2::COLOR_ATTACHMENT_OUTPUT
+        let mut pass = self.pass(
+            Does::Fill {
+                into: into.0.resource(),
+                pipeline,
+            },
+            pushed,
+            false,
         );
-        assert_eq!(
-            Access::Acquired.reached().layout,
-            vk::ImageLayout::UNDEFINED
+
+        let filled = pass.replaced(into.0).map_or(into, Picture);
+
+        Filling { pass, filled }
+    }
+
+    pub fn compute(&mut self, pipeline: &'a Compute, over: Size, pushed: &[u8]) -> Pass<'_, 'a> {
+        let said = pipeline.laid().takes(pushed);
+
+        self.heard(said);
+        self.pass(Does::Compute { pipeline, over }, pushed, false)
+    }
+
+    fn read_version(&mut self, from: Version) -> Reading {
+        let reading = self.readings;
+
+        self.readings += 1;
+
+        if self.declared.is_lent(from) {
+            self.wrong.get_or_insert(Error::FrameNotRead);
+        }
+
+        let mut pass = self.pass(
+            Does::Read {
+                from: from.resource(),
+                reading,
+            },
+            &[],
+            true,
         );
+
+        pass.read(from);
+
+        Reading(reading)
+    }
+
+    pub fn read(&mut self, from: Picture) -> Reading {
+        self.read_version(from.0)
+    }
+
+    pub fn read_records(&mut self, from: Records) -> Reading {
+        self.read_version(from.0)
+    }
+}
+
+pub struct Pass<'g, 'a> {
+    graph: &'g mut Graph<'a>,
+    index: usize,
+}
+
+impl Pass<'_, '_> {
+    fn heard<T>(&mut self, said: std::result::Result<T, Misdeclared>) -> Option<T> {
+        self.graph
+            .heard(said.map_err(|why| Error::Misdeclared { why }))
+    }
+
+    fn read(&mut self, version: Version) {
+        let said = self.graph.declared.reads(self.index, version);
+
+        self.heard(said);
+    }
+
+    fn replaced(&mut self, version: Version) -> Option<Version> {
+        let said = self.graph.declared.replaces(self.index, version);
+
+        self.heard(said)
+    }
+
+    fn built_upon(&mut self, version: Version) -> Option<Version> {
+        let said = self.graph.declared.builds_upon(self.index, version);
+
+        self.heard(said)
+    }
+
+    fn bind(&mut self, binding: Binding, bound: Bound) {
+        if let Some(work) = self.graph.works.get_mut(self.index) {
+            work.bound.push((binding, bound));
+        }
+    }
+
+    pub fn reads(&mut self, binding: Binding, picture: Picture) -> &mut Self {
+        if self.graph.declared.is_lent(picture.0) {
+            self.graph.wrong.get_or_insert(Error::FrameNotRead);
+        }
+
+        self.read(picture.0);
+        self.bind(binding, Bound::Sampled(picture.0.resource()));
+
+        self
+    }
+
+    pub fn reads_records(&mut self, binding: Binding, records: Records) -> &mut Self {
+        self.read(records.0);
+        self.bind(binding, Bound::RecordsRead(records.0.resource()));
+
+        self
+    }
+
+    pub fn is_given(&mut self, binding: Binding, bytes: &[u8]) -> &mut Self {
+        self.bind(binding, Bound::Bytes(bytes.to_vec()));
+
+        self
+    }
+
+    pub fn samples_with(&mut self, binding: Binding, sampler: Sampler) -> &mut Self {
+        self.bind(binding, Bound::Sampler(sampler));
+
+        self
+    }
+
+    fn stores(&mut self, binding: Binding, picture: Picture, builds_upon_it: bool) {
+        if self.graph.declared.is_lent(picture.0) {
+            self.graph.wrong.get_or_insert(Error::FrameOnlyDrawnInto);
+        }
+
+        self.bind(
+            binding,
+            Bound::Stored {
+                into: picture.0.resource(),
+                builds_upon_it,
+            },
+        );
+    }
+
+    pub fn writes(&mut self, binding: Binding, picture: Picture) -> Picture {
+        self.stores(binding, picture, false);
+        self.replaced(picture.0).map_or(picture, Picture)
+    }
+
+    pub fn writes_upon(&mut self, binding: Binding, picture: Picture) -> Picture {
+        self.stores(binding, picture, true);
+        self.built_upon(picture.0).map_or(picture, Picture)
+    }
+
+    pub fn writes_records(&mut self, binding: Binding, records: Records) -> Records {
+        self.bind(
+            binding,
+            Bound::RecordsWritten {
+                into: records.0.resource(),
+                builds_upon_them: false,
+            },
+        );
+        self.replaced(records.0).map_or(records, Records)
+    }
+
+    pub fn writes_upon_records(&mut self, binding: Binding, records: Records) -> Records {
+        self.bind(
+            binding,
+            Bound::RecordsWritten {
+                into: records.0.resource(),
+                builds_upon_them: true,
+            },
+        );
+        self.built_upon(records.0).map_or(records, Records)
+    }
+}
+
+pub struct Filling<'g, 'a> {
+    pass: Pass<'g, 'a>,
+    filled: Picture,
+}
+
+impl Filling<'_, '_> {
+    pub const fn picture(&self) -> Picture {
+        self.filled
+    }
+
+    pub fn reads(&mut self, binding: Binding, picture: Picture) -> &mut Self {
+        self.pass.reads(binding, picture);
+
+        self
+    }
+
+    pub fn reads_records(&mut self, binding: Binding, records: Records) -> &mut Self {
+        self.pass.reads_records(binding, records);
+
+        self
+    }
+
+    pub fn is_given(&mut self, binding: Binding, bytes: &[u8]) -> &mut Self {
+        self.pass.is_given(binding, bytes);
+
+        self
+    }
+
+    pub fn samples_with(&mut self, binding: Binding, sampler: Sampler) -> &mut Self {
+        self.pass.samples_with(binding, sampler);
+
+        self
     }
 }

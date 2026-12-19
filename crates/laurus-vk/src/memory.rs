@@ -1,10 +1,15 @@
-use std::{ptr::NonNull, slice, sync::Arc};
+use std::{
+    ptr::{self, NonNull},
+    slice,
+    sync::Arc,
+};
 
 use ash::vk;
 
 use crate::{
     device,
     error::{Error, Memory, Op, Result},
+    format::Format,
     retired::Retired,
     spans::{Span, Spans},
 };
@@ -127,7 +132,10 @@ impl Allocator {
         wanted: Memory,
         holding: Holding,
     ) -> Result<Held> {
-        let kind = kind_of(&self.offered, needed.memory_type_bits, wanted.in_vulkan())
+        let kind = wanted
+            .in_order_of_preference()
+            .into_iter()
+            .find_map(|wanted| kind_of(&self.offered, needed.memory_type_bits, wanted))
             .ok_or(Error::NoMemoryOfTheKind { wanted })?;
         let already = self
             .blocks
@@ -163,27 +171,24 @@ impl Allocator {
         let raw = unsafe { device.allocate_memory(&allocated, None) }
             .map_err(Op::AllocatingMemory.failed())?;
 
-        let mapped = match wanted {
-            Memory::OnTheDevice => None,
+        let mapped = if wanted.is_seen_by_the_host() {
+            let start =
+                unsafe { device.map_memory(raw, 0, vk::WHOLE_SIZE, vk::MemoryMapFlags::empty()) }
+                    .and_then(|start| {
+                        NonNull::new(start.cast::<u8>()).ok_or(vk::Result::ERROR_MEMORY_MAP_FAILED)
+                    });
 
-            Memory::SeenByTheHost => {
-                let start = unsafe {
-                    device.map_memory(raw, 0, vk::WHOLE_SIZE, vk::MemoryMapFlags::empty())
-                }
-                .and_then(|start| {
-                    NonNull::new(start.cast::<u8>()).ok_or(vk::Result::ERROR_MEMORY_MAP_FAILED)
-                });
+            match start {
+                Ok(start) => Some(Mapped(start)),
 
-                match start {
-                    Ok(start) => Some(Mapped(start)),
+                Err(source) => {
+                    unsafe { device.free_memory(raw, None) };
 
-                    Err(source) => {
-                        unsafe { device.free_memory(raw, None) };
-
-                        return Err(Op::MappingMemory.failed()(source));
-                    }
+                    return Err(Op::MappingMemory.failed()(source));
                 }
             }
+        } else {
+            None
         };
 
         let (spans, first) = Spans::holding_first(bytes, needed);
@@ -280,12 +285,45 @@ impl Buffer {
         self.raw
     }
 
-    pub fn read(&self) -> Result<Vec<u8>> {
-        let mapped = self
-            .held
+    pub fn is_of(&self, device: &Arc<device::Shared>) -> bool {
+        Arc::ptr_eq(&self.device, device)
+    }
+
+    fn mapped(&self) -> Result<Mapped> {
+        self.held
             .as_ref()
             .and_then(|held| held.mapped)
-            .ok_or(Error::NotSeenByTheHost)?;
+            .ok_or(Error::NotSeenByTheHost)
+    }
+
+    pub const fn bytes(&self) -> u64 {
+        self.bytes
+    }
+
+    pub fn write(&mut self, at: u64, written: &[u8]) -> Result<()> {
+        let mapped = self.mapped()?;
+        let fits = at
+            .checked_add(written.len() as u64)
+            .is_some_and(|end| end <= self.bytes);
+
+        if !fits {
+            return Err(Error::WrittenPastTheEnd {
+                at,
+                bytes: written.len(),
+            });
+        }
+
+        let at = usize::try_from(at).unwrap_or(usize::MAX);
+
+        unsafe {
+            ptr::copy_nonoverlapping(written.as_ptr(), mapped.0.as_ptr().add(at), written.len());
+        }
+
+        Ok(())
+    }
+
+    pub fn read(&self) -> Result<Vec<u8>> {
+        let mapped = self.mapped()?;
         let bytes = usize::try_from(self.bytes).unwrap_or(usize::MAX);
 
         Ok(unsafe { slice::from_raw_parts(mapped.0.as_ptr(), bytes) }.to_vec())
@@ -309,13 +347,23 @@ pub struct Image {
 impl Image {
     pub fn new(
         device: &Arc<device::Shared>,
-        format: vk::Format,
+        format: Format,
         extent: vk::Extent2D,
         usage: vk::ImageUsageFlags,
     ) -> Result<Self> {
+        let most = device.largest_picture();
+
+        if extent.width > most || extent.height > most {
+            return Err(Error::PictureTooLarge {
+                width: extent.width,
+                height: extent.height,
+                most,
+            });
+        }
+
         let asked = vk::ImageCreateInfo::default()
             .image_type(vk::ImageType::TYPE_2D)
-            .format(format)
+            .format(format.in_vulkan())
             .extent(extent.into())
             .mip_levels(1)
             .array_layers(1)
@@ -346,8 +394,11 @@ impl Image {
         let viewed = vk::ImageViewCreateInfo::default()
             .image(image.raw)
             .view_type(vk::ImageViewType::TYPE_2D)
-            .format(format)
-            .subresource_range(WHOLE_COLOUR_IMAGE);
+            .format(format.in_vulkan())
+            .subresource_range(vk::ImageSubresourceRange {
+                aspect_mask: format.aspect(),
+                ..WHOLE_COLOUR_IMAGE
+            });
 
         image.view = unsafe { device.raw().create_image_view(&viewed, None) }
             .map_err(Op::CreatingAnImageView.failed())?;
@@ -357,6 +408,10 @@ impl Image {
 
     pub const fn raw(&self) -> vk::Image {
         self.raw
+    }
+
+    pub fn is_of(&self, device: &Arc<device::Shared>) -> bool {
+        Arc::ptr_eq(&self.device, device)
     }
 
     pub const fn view(&self) -> vk::ImageView {

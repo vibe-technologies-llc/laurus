@@ -9,12 +9,13 @@ use crate::error::{Error, Op, Result};
 
 pub const ON_PATH: &str = "slangc";
 
-const OPTIONS: [&str; 7] = [
+const OPTIONS: [&str; 8] = [
     "-target",
     "spirv",
     "-fvk-use-entrypoint-name",
     "-fvk-use-scalar-layout",
     "-matrix-layout-column-major",
+    "-default-image-format-unknown",
     "-warnings-as-errors",
     "all",
 ];

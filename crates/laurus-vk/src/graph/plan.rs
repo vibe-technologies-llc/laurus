@@ -1,5 +1,7 @@
 use std::{collections::BTreeSet, fmt};
 
+const PAST_THE_END: usize = usize::MAX;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Version {
     resource: usize,
@@ -22,6 +24,8 @@ pub enum Misdeclared {
     ReadBeforeWritten,
     ReplacedTwice,
     ReadAndReplacedAtOnce,
+    OnlyRead,
+    KeptBeforeItWasReplaced,
 }
 
 impl fmt::Display for Misdeclared {
@@ -31,6 +35,8 @@ impl fmt::Display for Misdeclared {
             Self::ReadBeforeWritten => "reads what no pass has written",
             Self::ReplacedTwice => "replaces what another pass has already replaced",
             Self::ReadAndReplacedAtOnce => "reads the very thing it replaces",
+            Self::OnlyRead => "writes what an earlier graph left to be read",
+            Self::KeptBeforeItWasReplaced => "replaces what is kept for a later graph",
         })
     }
 }
@@ -40,14 +46,29 @@ pub struct Cycle {
     pub passes: Vec<usize>,
 }
 
-struct Resource<S> {
-    shape: Option<S>,
-    written_by: Vec<usize>,
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Origin {
+    Made,
+    Lent,
+    LeftByAnEarlierGraph,
 }
 
+struct Resource<S> {
+    shape: Option<S>,
+    origin: Origin,
+    written_by: Vec<Option<usize>>,
+    is_kept: bool,
+}
+
+struct Replaced {
+    version: Version,
+    is_built_upon: bool,
+}
+
+#[derive(Default)]
 struct Pass {
     reads: Vec<Version>,
-    replaces: Vec<Version>,
+    replaces: Vec<Replaced>,
     has_an_effect: bool,
 }
 
@@ -55,8 +76,17 @@ impl Pass {
     fn touches(&self, resource: usize) -> bool {
         self.reads
             .iter()
-            .chain(&self.replaces)
+            .chain(self.replaces.iter().map(|replaced| &replaced.version))
             .any(|version| version.resource == resource)
+    }
+
+    fn needs(&self) -> impl Iterator<Item = Version> {
+        self.reads.iter().copied().chain(
+            self.replaces
+                .iter()
+                .filter(|replaced| replaced.is_built_upon)
+                .map(|replaced| replaced.version),
+        )
     }
 }
 
@@ -82,30 +112,50 @@ impl<S: Clone + PartialEq> Default for Declared<S> {
 }
 
 impl<S: Clone + PartialEq> Declared<S> {
-    fn resource(&mut self, shape: Option<S>) -> Version {
+    fn resource(&mut self, shape: Option<S>, origin: Origin) -> usize {
         self.resources.push(Resource {
             shape,
+            origin,
             written_by: Vec::new(),
+            is_kept: false,
         });
 
+        self.resources.len() - 1
+    }
+
+    pub fn transient(&mut self, shape: S) -> Version {
         Version {
-            resource: self.resources.len() - 1,
+            resource: self.resource(Some(shape), Origin::Made),
             number: 0,
         }
     }
 
-    pub fn transient(&mut self, shape: S) -> Version {
-        self.resource(Some(shape))
+    pub fn lent(&mut self) -> Version {
+        Version {
+            resource: self.resource(None, Origin::Lent),
+            number: 0,
+        }
     }
 
-    pub fn lent(&mut self) -> Version {
-        self.resource(None)
+    pub fn left_by_an_earlier_graph(&mut self) -> Version {
+        let resource = self.resource(None, Origin::LeftByAnEarlierGraph);
+
+        self.resources[resource].written_by.push(None);
+
+        Version {
+            resource,
+            number: 1,
+        }
     }
 
     pub fn is_lent(&self, version: Version) -> bool {
         self.resources
             .get(version.resource)
-            .is_some_and(|resource| resource.shape.is_none())
+            .is_some_and(|resource| resource.origin == Origin::Lent)
+    }
+
+    pub fn shape_of(&self, version: Version) -> Option<&S> {
+        self.resources.get(version.resource)?.shape.as_ref()
     }
 
     pub fn latest_of(&self, resource: usize) -> Option<Version> {
@@ -115,66 +165,117 @@ impl<S: Clone + PartialEq> Declared<S> {
         })
     }
 
-    fn checked(&self, reads: &[Version], replaces: &[Version]) -> Result<(), Misdeclared> {
-        for version in reads.iter().chain(replaces) {
-            let latest = self
-                .latest_of(version.resource)
-                .ok_or(Misdeclared::NotOfThisGraph)?;
-
-            if version.number > latest.number {
-                return Err(Misdeclared::NotOfThisGraph);
-            }
+    fn is_known(&self, version: Version) -> Result<(), Misdeclared> {
+        match self.latest_of(version.resource) {
+            Some(latest) if version.number <= latest.number => Ok(()),
+            _ => Err(Misdeclared::NotOfThisGraph),
         }
+    }
 
-        if reads.iter().any(|read| !read.is_written()) {
+    pub fn pass(&mut self, has_an_effect: bool) -> usize {
+        self.passes.push(Pass {
+            has_an_effect,
+            ..Pass::default()
+        });
+
+        self.passes.len() - 1
+    }
+
+    pub fn reads(&mut self, pass: usize, version: Version) -> Result<(), Misdeclared> {
+        self.is_known(version)?;
+
+        if !version.is_written() {
             return Err(Misdeclared::ReadBeforeWritten);
         }
 
-        for (index, replaced) in replaces.iter().enumerate() {
-            let again = replaces[..index]
-                .iter()
-                .any(|earlier| earlier.resource == replaced.resource);
+        let Pass {
+            reads, replaces, ..
+        } = &mut self.passes[pass];
 
-            if again || self.latest_of(replaced.resource) != Some(*replaced) {
-                return Err(Misdeclared::ReplacedTwice);
-            }
-
-            if reads.iter().any(|read| read.resource == replaced.resource) {
-                return Err(Misdeclared::ReadAndReplacedAtOnce);
-            }
+        if replaces
+            .iter()
+            .any(|replaced| replaced.version.resource == version.resource)
+        {
+            return Err(Misdeclared::ReadAndReplacedAtOnce);
         }
+
+        reads.push(version);
 
         Ok(())
     }
 
-    pub fn pass(
+    pub fn replaces(&mut self, pass: usize, version: Version) -> Result<Version, Misdeclared> {
+        self.written(pass, version, false)
+    }
+
+    pub fn builds_upon(&mut self, pass: usize, version: Version) -> Result<Version, Misdeclared> {
+        if self.is_known(version).is_ok() && !version.is_written() {
+            return Err(Misdeclared::ReadBeforeWritten);
+        }
+
+        self.written(pass, version, true)
+    }
+
+    fn written(
         &mut self,
-        reads: &[Version],
-        replaces: &[Version],
-        has_an_effect: bool,
-    ) -> Result<Vec<Version>, Misdeclared> {
-        self.checked(reads, replaces)?;
+        pass: usize,
+        version: Version,
+        is_built_upon: bool,
+    ) -> Result<Version, Misdeclared> {
+        self.is_known(version)?;
 
-        let index = self.passes.len();
-        let written = replaces
+        let resource = &mut self.resources[version.resource];
+
+        if resource.origin == Origin::LeftByAnEarlierGraph {
+            return Err(Misdeclared::OnlyRead);
+        }
+
+        if resource.is_kept {
+            return Err(Misdeclared::KeptBeforeItWasReplaced);
+        }
+
+        if resource.written_by.len() != version.number {
+            return Err(Misdeclared::ReplacedTwice);
+        }
+
+        if self.passes[pass]
+            .reads
             .iter()
-            .map(|replaced| {
-                self.resources[replaced.resource].written_by.push(index);
+            .any(|read| read.resource == version.resource)
+        {
+            return Err(Misdeclared::ReadAndReplacedAtOnce);
+        }
 
-                Version {
-                    resource: replaced.resource,
-                    number: replaced.number + 1,
-                }
-            })
-            .collect();
+        if resource.written_by.last() == Some(&Some(pass)) {
+            return Err(Misdeclared::ReplacedTwice);
+        }
 
-        self.passes.push(Pass {
-            reads: reads.to_vec(),
-            replaces: replaces.to_vec(),
-            has_an_effect,
+        resource.written_by.push(Some(pass));
+        self.passes[pass].replaces.push(Replaced {
+            version,
+            is_built_upon,
         });
 
-        Ok(written)
+        Ok(Version {
+            resource: version.resource,
+            number: version.number + 1,
+        })
+    }
+
+    pub fn keeps(&mut self, version: Version) -> Result<(), Misdeclared> {
+        self.is_known(version)?;
+
+        if !version.is_written() {
+            return Err(Misdeclared::ReadBeforeWritten);
+        }
+
+        if self.latest_of(version.resource) != Some(version) {
+            return Err(Misdeclared::KeptBeforeItWasReplaced);
+        }
+
+        self.resources[version.resource].is_kept = true;
+
+        Ok(())
     }
 
     fn writer_of(&self, version: Version) -> Option<usize> {
@@ -184,6 +285,7 @@ impl<S: Clone + PartialEq> Declared<S> {
             .written_by
             .get(before)
             .copied()
+            .flatten()
     }
 
     fn kept(&self) -> Vec<bool> {
@@ -197,8 +299,8 @@ impl<S: Clone + PartialEq> Declared<S> {
             .chain(
                 self.resources
                     .iter()
-                    .filter(|resource| resource.shape.is_none())
-                    .filter_map(|resource| resource.written_by.last().copied()),
+                    .filter(|resource| resource.is_kept || resource.origin == Origin::Lent)
+                    .filter_map(|resource| resource.written_by.last().copied().flatten()),
             )
             .collect();
 
@@ -210,9 +312,8 @@ impl<S: Clone + PartialEq> Declared<S> {
             kept[index] = true;
             to_visit.extend(
                 self.passes[index]
-                    .reads
-                    .iter()
-                    .filter_map(|read| self.writer_of(*read)),
+                    .needs()
+                    .filter_map(|needed| self.writer_of(needed)),
             );
         }
 
@@ -224,7 +325,8 @@ impl<S: Clone + PartialEq> Declared<S> {
             .reads
             .iter()
             .any(|read| read.resource == than.resource && read.number < than.number);
-        let wrote_one = self.resources[than.resource].written_by[..than.number - 1].contains(&pass);
+        let wrote_one =
+            self.resources[than.resource].written_by[..than.number - 1].contains(&Some(pass));
 
         reads_one || wrote_one
     }
@@ -237,11 +339,11 @@ impl<S: Clone + PartialEq> Declared<S> {
                 }
 
                 let pass = &self.passes[later];
-                let writers = pass.reads.iter().filter_map(|read| self.writer_of(*read));
+                let writers = pass.needs().filter_map(|needed| self.writer_of(needed));
                 let users_of_what_is_replaced = pass.replaces.iter().flat_map(|replaced| {
                     let written = Version {
-                        resource: replaced.resource,
-                        number: replaced.number + 1,
+                        resource: replaced.version.resource,
+                        number: replaced.version.number + 1,
                     };
 
                     (0..self.passes.len())
@@ -295,7 +397,13 @@ impl<S: Clone + PartialEq> Declared<S> {
 
                 let first = touched.next()?;
 
-                Some((first, touched.next_back().unwrap_or(first)))
+                let last = if self.resources[resource].is_kept {
+                    PAST_THE_END
+                } else {
+                    touched.next_back().unwrap_or(first)
+                };
+
+                Some((first, last))
             })
             .collect()
     }
@@ -354,12 +462,36 @@ mod tests {
     const LARGE: u32 = 1080;
     const SMALL: u32 = 540;
 
+    fn passed(
+        declared: &mut Declared<u32>,
+        reads: &[Version],
+        replaces: &[Version],
+        has_an_effect: bool,
+    ) -> Result<Vec<Version>, Misdeclared> {
+        let pass = declared.pass(has_an_effect);
+
+        for read in reads {
+            declared.reads(pass, *read)?;
+        }
+
+        replaces
+            .iter()
+            .map(|replaced| declared.replaces(pass, *replaced))
+            .collect()
+    }
+
     fn written(declared: &mut Declared<u32>, over: Version) -> Version {
-        declared.pass(&[], &[over], false).expect("a pass")[0]
+        passed(declared, &[], &[over], false).expect("a pass")[0]
+    }
+
+    fn built_upon(declared: &mut Declared<u32>, over: Version) -> Version {
+        let pass = declared.pass(false);
+
+        declared.builds_upon(pass, over).expect("a pass")
     }
 
     fn observed(declared: &mut Declared<u32>, what: &[Version]) -> usize {
-        declared.pass(what, &[], true).expect("a pass");
+        passed(declared, what, &[], true).expect("a pass");
 
         declared.passes.len() - 1
     }
@@ -367,7 +499,7 @@ mod tests {
     fn derived(declared: &mut Declared<u32>, from: &[Version], shape: u32) -> Version {
         let fresh = declared.transient(shape);
 
-        declared.pass(from, &[fresh], false).expect("a pass")[0]
+        passed(declared, from, &[fresh], false).expect("a pass")[0]
     }
 
     #[test]
@@ -423,11 +555,9 @@ mod tests {
         let screen = declared.lent();
         let scene = declared.transient(LARGE);
         let scene = written(&mut declared, scene);
-        let overwritten = declared.pass(&[], &[screen], false).expect("a pass")[0];
+        let overwritten = passed(&mut declared, &[], &[screen], false).expect("a pass")[0];
 
-        declared
-            .pass(&[scene], &[overwritten], false)
-            .expect("a pass");
+        passed(&mut declared, &[scene], &[overwritten], false).expect("a pass");
 
         let plan = declared.plan().expect("a plan");
 
@@ -479,8 +609,8 @@ mod tests {
         let one = written(&mut declared, one);
         let other = written(&mut declared, other);
 
-        let one_replaced = declared.pass(&[other], &[one], false).expect("a pass")[0];
-        let other_replaced = declared.pass(&[one], &[other], false).expect("a pass")[0];
+        let one_replaced = passed(&mut declared, &[other], &[one], false).expect("a pass")[0];
+        let other_replaced = passed(&mut declared, &[one], &[other], false).expect("a pass")[0];
 
         observed(&mut declared, &[one_replaced, other_replaced]);
 
@@ -493,7 +623,7 @@ mod tests {
     }
 
     #[test]
-    fn what_cannot_be_is_refused_as_it_is_declared_and_declares_nothing() {
+    fn what_cannot_be_is_refused_as_it_is_declared() {
         let mut declared = Declared::default();
         let mut elsewhere = Declared::default();
 
@@ -506,34 +636,32 @@ mod tests {
         let theirs = written(&mut elsewhere, theirs);
         let newer_than_any = written(&mut elsewhere, theirs);
         let foreign = [elsewhere.transient(LARGE), elsewhere.transient(LARGE)][1];
-        let passes = declared.passes.len();
 
         assert_eq!(
-            declared.pass(&[unwritten], &[], true),
+            passed(&mut declared, &[unwritten], &[], true),
             Err(Misdeclared::ReadBeforeWritten)
         );
         assert_eq!(
-            declared.pass(&[], &[old], false),
+            passed(&mut declared, &[], &[old], false),
             Err(Misdeclared::ReplacedTwice)
         );
         assert_eq!(
-            declared.pass(&[], &[new, new], false),
-            Err(Misdeclared::ReplacedTwice)
-        );
-        assert_eq!(
-            declared.pass(&[old], &[new], false),
+            passed(&mut declared, &[old], &[new], false),
             Err(Misdeclared::ReadAndReplacedAtOnce)
         );
         assert_eq!(
-            declared.pass(&[foreign], &[], true),
+            passed(&mut declared, &[foreign], &[], true),
             Err(Misdeclared::NotOfThisGraph)
         );
         assert_eq!(
-            declared.pass(&[newer_than_any], &[], true),
+            passed(&mut declared, &[newer_than_any], &[], true),
             Err(Misdeclared::NotOfThisGraph)
         );
-        assert_eq!(declared.passes.len(), passes);
         assert_eq!(declared.latest_of(new.resource()), Some(new));
+        assert_eq!(
+            passed(&mut declared, &[], &[new, new], false),
+            Err(Misdeclared::ReplacedTwice)
+        );
     }
 
     #[test]
@@ -629,5 +757,100 @@ mod tests {
                 assert!(plan.shapes.len() <= reach + 1, "{length} {reach}");
             }
         }
+    }
+
+    #[test]
+    fn building_upon_a_version_needs_the_pass_that_wrote_it() {
+        let mut declared = Declared::default();
+
+        let screen = declared.lent();
+        let cleared = written(&mut declared, screen);
+        let drawn = built_upon(&mut declared, cleared);
+
+        built_upon(&mut declared, drawn);
+
+        assert_eq!(declared.plan().expect("a plan").order, [0, 1, 2]);
+    }
+
+    #[test]
+    fn what_was_never_written_cannot_be_built_upon() {
+        let mut declared = Declared::default();
+
+        let picture = declared.transient(LARGE);
+        let pass = declared.pass(false);
+
+        assert_eq!(
+            declared.builds_upon(pass, picture),
+            Err(Misdeclared::ReadBeforeWritten)
+        );
+    }
+
+    #[test]
+    fn what_is_kept_is_made_though_nothing_in_the_graph_reads_it() {
+        let mut declared = Declared::default();
+
+        let history = declared.transient(LARGE);
+        let history = written(&mut declared, history);
+
+        declared.keeps(history).expect("a picture to keep");
+
+        let plan = declared.plan().expect("a plan");
+
+        assert_eq!(plan.order, [0]);
+        assert_eq!(plan.homes, [Some(0)]);
+    }
+
+    #[test]
+    fn what_is_kept_shares_its_home_with_nothing_that_comes_after_it() {
+        let mut declared = Declared::default();
+
+        let history = declared.transient(LARGE);
+        let history = written(&mut declared, history);
+        let later = declared.transient(LARGE);
+
+        declared.keeps(history).expect("a picture to keep");
+
+        let later = written(&mut declared, later);
+
+        observed(&mut declared, &[later]);
+
+        assert_eq!(declared.plan().expect("a plan").homes, [Some(0), Some(1)]);
+    }
+
+    #[test]
+    fn what_is_kept_is_the_last_there_is_of_it() {
+        let mut declared = Declared::default();
+
+        let picture = declared.transient(LARGE);
+        let old = written(&mut declared, picture);
+        let new = written(&mut declared, old);
+
+        assert_eq!(
+            declared.keeps(old),
+            Err(Misdeclared::KeptBeforeItWasReplaced)
+        );
+        assert_eq!(declared.keeps(new), Ok(()));
+        assert_eq!(
+            passed(&mut declared, &[], &[new], false),
+            Err(Misdeclared::KeptBeforeItWasReplaced)
+        );
+    }
+
+    #[test]
+    fn what_an_earlier_graph_left_is_read_and_never_written() {
+        let mut declared = Declared::default();
+
+        let left = declared.left_by_an_earlier_graph();
+
+        observed(&mut declared, &[left]);
+
+        let plan = declared.plan().expect("a plan");
+
+        assert_eq!(plan.order, [0]);
+        assert_eq!(plan.homes, [None]);
+        assert_eq!(
+            passed(&mut declared, &[], &[left], false),
+            Err(Misdeclared::OnlyRead)
+        );
     }
 }

@@ -4,6 +4,7 @@ use ash::vk;
 use parking_lot::Mutex;
 
 use crate::{
+    binding::Sampler,
     error::{Error, Memory, Op, Refusals, Refused, Result},
     features,
     instance::{self, Instance},
@@ -165,6 +166,8 @@ pub(crate) struct Shared {
     raw: ash::Device,
     physical: vk::PhysicalDevice,
     description: Description,
+    limits: vk::PhysicalDeviceLimits,
+    samplers: Vec<vk::Sampler>,
     main_family: u32,
     main_queue: Mutex<MainQueue>,
     landed: vk::Semaphore,
@@ -184,6 +187,21 @@ impl Shared {
 
     pub(crate) const fn main_family(&self) -> u32 {
         self.main_family
+    }
+
+    pub(crate) const fn largest_picture(&self) -> u32 {
+        self.limits.max_image_dimension2_d
+    }
+
+    pub(crate) const fn limits(&self) -> &vk::PhysicalDeviceLimits {
+        &self.limits
+    }
+
+    pub(crate) fn sampler(&self, wanted: Sampler) -> vk::Sampler {
+        self.samplers
+            .get(wanted as usize)
+            .copied()
+            .unwrap_or_default()
     }
 
     pub(crate) const fn instance(&self) -> &Arc<instance::Shared> {
@@ -295,6 +313,10 @@ impl Drop for Shared {
         self.memory.get_mut().release_all(&self.raw);
 
         unsafe {
+            for sampler in self.samplers.drain(..) {
+                self.raw.destroy_sampler(sampler, None);
+            }
+
             self.raw.destroy_semaphore(self.landed, None);
             self.raw.destroy_device(None);
         }
@@ -365,21 +387,31 @@ impl Device {
 
         tracing::info!(name = description.name, vulkan = %description.vulkan, "opened a Vulkan device");
 
-        Ok(Self {
-            shared: Arc::new(Shared {
-                raw: device,
-                physical,
-                description,
-                main_family,
-                main_queue: Mutex::new(MainQueue {
-                    raw: main_queue,
-                    submitted: 0,
-                }),
-                landed,
-                retired: Mutex::new(Graveyard::default()),
-                memory: Mutex::new(Allocator::new(memory_offered)),
-                instance: Arc::clone(instance.shared()),
+        let mut shared = Shared {
+            raw: device,
+            physical,
+            description,
+            limits: unsafe { raw.get_physical_device_properties(physical) }.limits,
+            samplers: Vec::new(),
+            main_family,
+            main_queue: Mutex::new(MainQueue {
+                raw: main_queue,
+                submitted: 0,
             }),
+            landed,
+            retired: Mutex::new(Graveyard::default()),
+            memory: Mutex::new(Allocator::new(memory_offered)),
+            instance: Arc::clone(instance.shared()),
+        };
+
+        for sampler in Sampler::ALL {
+            let created = sampler.created(&shared.raw)?;
+
+            shared.samplers.push(created);
+        }
+
+        Ok(Self {
+            shared: Arc::new(shared),
         })
     }
 

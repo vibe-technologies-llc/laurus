@@ -72,7 +72,8 @@ and `CLAUDE.md` in the same commit, and says why in the commit message.
 - `laurus-vk` reaches core and the platform seam, for the sizes a swapchain is made to. On
   Linux it also depends on `wayland-client`, to read libwayland's pointers out of the surface
   object a window hands over: the Vulkan extension it calls is Wayland's own, and the
-  alternative is raw pointers crossing crates that forbid `unsafe`.
+  alternative is raw pointers crossing crates that forbid `unsafe`. Its build script reaches
+  `laurus-shader`, for the shaders its own tests draw with.
 - `laurus-wayland` and `laurus-pipewire` are reached by `laurus-runtime` alone.
 - `laurus-shader` and `xtask` reach no workspace crate: they are tools of the build.
 

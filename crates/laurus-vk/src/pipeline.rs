@@ -1,11 +1,13 @@
 use std::sync::Arc;
 
 use ash::vk;
+use laurus_platform::Size;
 
 use crate::{
-    device,
+    binding::Laid,
+    device::{self, Device},
     error::{Error, Op, Result},
-    retired::Retired,
+    format::Format,
     shader::{Entry, Program, Stage},
 };
 
@@ -18,6 +20,10 @@ pub struct Canvas {
 }
 
 impl Canvas {
+    pub fn of_pictures(device: &Device, format: Format) -> Self {
+        Self::of(format.in_vulkan(), device.shared())
+    }
+
     pub(crate) fn of(format: vk::Format, device: &Arc<device::Shared>) -> Self {
         Self {
             format,
@@ -27,12 +33,13 @@ impl Canvas {
 }
 
 pub struct Pipeline {
-    raw: vk::Pipeline,
-    layout: vk::PipelineLayout,
-    pushed_to: vk::ShaderStageFlags,
-    pushed_bytes: u32,
+    laid: Laid,
     format: vk::Format,
-    device: Arc<device::Shared>,
+}
+
+pub struct Compute {
+    laid: Laid,
+    group: [u32; 3],
 }
 
 struct Module<'a> {
@@ -46,6 +53,25 @@ impl Drop for Module<'_> {
     }
 }
 
+impl<'a> Module<'a> {
+    fn of(device: &'a device::Shared, program: &Program) -> Result<Self> {
+        let coded = vk::ShaderModuleCreateInfo::default().code(program.spirv);
+
+        Ok(Self {
+            raw: unsafe { device.raw().create_shader_module(&coded, None) }
+                .map_err(Op::CreatingAShaderModule.failed())?,
+            device,
+        })
+    }
+}
+
+const fn not_in_the_program(entry: &Entry) -> Error {
+    Error::EntryNotInTheProgram {
+        name: entry.name,
+        stage: entry.stage,
+    }
+}
+
 impl Pipeline {
     pub fn filling(
         canvas: &Canvas,
@@ -53,10 +79,6 @@ impl Pipeline {
         vertex: &Entry,
         fragment: &Entry,
     ) -> Result<Self> {
-        let not_in_the_program = |entry: &Entry| Error::EntryNotInTheProgram {
-            name: entry.name,
-            stage: entry.stage,
-        };
         let vertex_name = program
             .entry_of(vertex, Stage::Vertex)
             .ok_or_else(|| not_in_the_program(vertex))?;
@@ -64,41 +86,13 @@ impl Pipeline {
             .entry_of(fragment, Stage::Fragment)
             .ok_or_else(|| not_in_the_program(fragment))?;
 
-        if !program.bindings.is_empty() {
-            return Err(Error::ProgramBindsResources {
-                bindings: program.bindings.len(),
-            });
-        }
-
         let device = &canvas.device;
         let raw = device.raw();
-        let pushed_to = Stage::Vertex.in_vulkan() | Stage::Fragment.in_vulkan();
-
-        let coded = vk::ShaderModuleCreateInfo::default().code(program.spirv);
-        let module = Module {
-            raw: unsafe { raw.create_shader_module(&coded, None) }
-                .map_err(Op::CreatingAShaderModule.failed())?,
-            device,
-        };
-
-        let pushed = [vk::PushConstantRange::default()
-            .stage_flags(pushed_to)
-            .size(program.push_constant_bytes)];
-        let laid = if program.push_constant_bytes == 0 {
-            vk::PipelineLayoutCreateInfo::default()
-        } else {
-            vk::PipelineLayoutCreateInfo::default().push_constant_ranges(&pushed)
-        };
-        let layout = unsafe { raw.create_pipeline_layout(&laid, None) }
-            .map_err(Op::CreatingAPipelineLayout.failed())?;
+        let module = Module::of(device, program)?;
 
         let mut pipeline = Self {
-            raw: vk::Pipeline::null(),
-            layout,
-            pushed_to,
-            pushed_bytes: program.push_constant_bytes,
+            laid: Laid::out(device, program, vk::PipelineBindPoint::GRAPHICS)?,
             format: canvas.format,
-            device: Arc::clone(device),
         };
 
         let stages = [
@@ -142,13 +136,13 @@ impl Pipeline {
             .multisample_state(&sampled_once)
             .color_blend_state(&blended)
             .dynamic_state(&dynamic)
-            .layout(layout)
+            .layout(pipeline.laid.layout)
             .push_next(&mut drawn_into)];
 
         let created =
             unsafe { raw.create_graphics_pipelines(vk::PipelineCache::null(), &asked, None) };
 
-        pipeline.raw = created
+        pipeline.laid.raw = created
             .map_err(|(_, source)| source)
             .map_err(Op::CreatingAPipeline.failed())?
             .into_iter()
@@ -159,30 +153,19 @@ impl Pipeline {
     }
 
     pub fn fits(&self, canvas: &Canvas) -> bool {
-        self.format == canvas.format && Arc::ptr_eq(&self.device, &canvas.device)
+        self.draws_into(canvas.format) && self.laid.is_of(&canvas.device)
     }
 
-    pub(crate) fn is_of(&self, device: &Arc<device::Shared>) -> bool {
-        Arc::ptr_eq(&self.device, device)
+    pub(crate) fn draws_into(&self, format: vk::Format) -> bool {
+        self.format == format
     }
 
-    pub(crate) fn drawn_through(&self, format: vk::Format, pushed: &[u8]) -> Result<()> {
-        if format != self.format {
-            return Err(Error::PipelineOfAnotherFormat);
-        }
-
-        if pushed.len() != self.pushed_bytes as usize {
-            return Err(Error::PushedBytesDiffer {
-                given: pushed.len(),
-                wanted: self.pushed_bytes,
-            });
-        }
-
-        Ok(())
+    pub(crate) const fn laid(&self) -> &Laid {
+        &self.laid
     }
 
-    pub(crate) fn fill(&self, commands: vk::CommandBuffer, extent: vk::Extent2D, pushed: &[u8]) {
-        let raw = self.device.raw();
+    pub(crate) fn fill(&self, commands: vk::CommandBuffer, extent: vk::Extent2D) {
+        let raw = self.laid.device.raw();
         let whole = vk::Rect2D {
             offset: vk::Offset2D::default(),
             extent,
@@ -197,27 +180,62 @@ impl Pipeline {
         };
 
         unsafe {
-            raw.cmd_bind_pipeline(commands, vk::PipelineBindPoint::GRAPHICS, self.raw);
             raw.cmd_set_viewport(commands, 0, &[viewport]);
             raw.cmd_set_scissor(commands, 0, &[whole]);
-
-            if !pushed.is_empty() {
-                raw.cmd_push_constants(commands, self.layout, self.pushed_to, 0, pushed);
-            }
-
             raw.cmd_draw(commands, CORNERS_OF_ONE_TRIANGLE_OVER_THE_PICTURE, 1, 0, 0);
         }
     }
 }
 
-impl Drop for Pipeline {
-    fn drop(&mut self) {
-        self.device.retire(
-            Retired::Pipeline {
-                raw: self.raw,
-                layout: self.layout,
-            },
-            None,
-        );
+impl Compute {
+    pub fn new(device: &Device, program: &Program, entry: &Entry) -> Result<Self> {
+        let Stage::Compute { group } = entry.stage else {
+            return Err(not_in_the_program(entry));
+        };
+        let name = program
+            .entry_of(entry, entry.stage)
+            .ok_or_else(|| not_in_the_program(entry))?;
+
+        let device = device.shared();
+        let module = Module::of(device, program)?;
+
+        let mut compute = Self {
+            laid: Laid::out(device, program, vk::PipelineBindPoint::COMPUTE)?,
+            group,
+        };
+
+        let asked = [vk::ComputePipelineCreateInfo::default()
+            .stage(
+                vk::PipelineShaderStageCreateInfo::default()
+                    .stage(entry.stage.in_vulkan())
+                    .module(module.raw)
+                    .name(name),
+            )
+            .layout(compute.laid.layout)];
+        let created = unsafe {
+            device
+                .raw()
+                .create_compute_pipelines(vk::PipelineCache::null(), &asked, None)
+        };
+
+        compute.laid.raw = created
+            .map_err(|(_, source)| source)
+            .map_err(Op::CreatingAPipeline.failed())?
+            .into_iter()
+            .next()
+            .unwrap_or_default();
+
+        Ok(compute)
+    }
+
+    pub(crate) const fn laid(&self) -> &Laid {
+        &self.laid
+    }
+
+    pub(crate) fn groups_over(&self, over: Size) -> [u32; 2] {
+        [
+            over.width.div_ceil(self.group[0].max(1)),
+            over.height.div_ceil(self.group[1].max(1)),
+        ]
     }
 }

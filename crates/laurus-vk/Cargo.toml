@@ -15,6 +15,10 @@ parking_lot.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
 
+[build-dependencies]
+laurus-shader.workspace = true
+thiserror.workspace = true
+
 [target.'cfg(target_os = "linux")'.dependencies]
 wayland-client.workspace = true
 

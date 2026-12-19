@@ -180,6 +180,7 @@ version = "0.1.0"
 dependencies = [
  "ash",
  "laurus-platform",
+ "laurus-shader",
  "parking_lot",
  "thiserror",
  "tracing",

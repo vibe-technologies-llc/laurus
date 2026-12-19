@@ -1,8 +1,8 @@
-use laurus_color::ImageDescription;
 use laurus_platform::Size;
-use laurus_vk::{Graph, MemoryUse, Recorder};
+use laurus_render::shaders::Pattern;
+use laurus_vk::{Format, Graph, MemoryUse, Recorder};
 
-use crate::{Bench, encoding, gpu_is_skipped};
+use crate::{Bench, gpu_is_skipped};
 
 const SMALL: Size = Size {
     width: 64,
@@ -20,14 +20,14 @@ const LARGER_THAN_A_BLOCK: Size = Size {
 const BYTES_OF_THE_LARGEST_PICTURE: u64 = 2200 * 2000 * 16;
 
 fn pictures_alive_at_once(bench: &mut Bench, recorder: &mut Recorder, count: usize, size: Size) {
-    let pushed = encoding(&ImageDescription::UNDESCRIBED);
+    let pushed = Pattern { headroom: 1.0 }.bytes();
     let mut graph = Graph::new();
 
     let filled: Vec<_> = (0..count)
         .map(|_| {
-            let picture = graph.picture(size);
+            let picture = graph.picture(size, Format::FourFloats);
 
-            graph.fill(picture, &bench.pipeline, &pushed)
+            graph.fill(picture, &bench.pattern, &pushed).picture()
         })
         .collect();
 
@@ -51,7 +51,7 @@ fn what_is_dropped_gives_its_memory_back_and_the_blocks_with_it() {
 
     assert_eq!(bench.device.memory(), MemoryUse::default());
 
-    bench.drawn(SMALL, &ImageDescription::UNDESCRIBED);
+    bench.painted(SMALL, 1.0);
 
     let held = bench.device.memory();
     let mut second = bench.another_recorder();
@@ -70,13 +70,15 @@ fn what_is_dropped_gives_its_memory_back_and_the_blocks_with_it() {
 
     let Bench {
         recorder,
-        pipeline,
+        pattern,
+        shown,
         device,
         instance,
     } = bench;
 
     drop(recorder);
-    drop(pipeline);
+    drop(pattern);
+    drop(shown);
 
     assert_eq!(device.memory(), MemoryUse::default());
     assert_eq!(instance.complaints().heard, 0);
@@ -115,7 +117,7 @@ fn what_is_larger_than_a_block_is_given_one_of_its_own() {
 
     let mut bench = Bench::set_up();
 
-    bench.drawn(SMALL, &ImageDescription::UNDESCRIBED);
+    bench.painted(SMALL, 1.0);
 
     let before = bench.device.memory();
     let mut recorder = bench.another_recorder();

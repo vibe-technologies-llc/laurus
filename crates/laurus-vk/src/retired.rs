@@ -24,7 +24,9 @@ pub enum Retired {
     Pipeline {
         raw: vk::Pipeline,
         layout: vk::PipelineLayout,
+        sets: Vec<vk::DescriptorSetLayout>,
     },
+    DescriptorPool(vk::DescriptorPool),
     Presenting(Box<Presenting>),
 }
 
@@ -38,10 +40,16 @@ impl Retired {
                 device.destroy_image(raw, None);
             },
 
-            Self::Pipeline { raw, layout } => unsafe {
+            Self::Pipeline { raw, layout, sets } => unsafe {
                 device.destroy_pipeline(raw, None);
                 device.destroy_pipeline_layout(layout, None);
+
+                for set in sets {
+                    device.destroy_descriptor_set_layout(set, None);
+                }
             },
+
+            Self::DescriptorPool(pool) => unsafe { device.destroy_descriptor_pool(pool, None) },
 
             Self::Presenting(presenting) => {
                 let Presenting {

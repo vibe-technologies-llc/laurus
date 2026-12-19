@@ -1,5 +1,5 @@
 import generated.colour;
-import shared.display;
+import shared.covering;
 
 static const float GREY_STEPS = 11.0;
 static const float PERCEPTUAL_POWER = 2.2;
@@ -9,24 +9,17 @@ static const float PRIMARIES = 3.0;
 static const float HALF_WIDTH_OF_THE_MARK = 0.002;
 static const float HEIGHT_OF_THE_MARK = 0.2;
 
-[[vk::push_constant]] Display display;
-
-struct Varying
+struct Pattern
 {
-    float4 position : SV_Position;
-    float2 at : TEXCOORD0;
+    float headroom;
 };
+
+[[vk::push_constant]] Pattern painted;
 
 [shader("vertex")]
 Varying vertexMain(uint index : SV_VertexID)
 {
-    Varying varying;
-    float2 at = float2((index << 1) & 2, index & 2);
-
-    varying.at = at;
-    varying.position = float4(at * 2.0 - 1.0, 0.0, 1.0);
-
-    return varying;
+    return covering(index);
 }
 
 float3 greyScale(float across)
@@ -39,9 +32,9 @@ float3 greyScale(float across)
 
 float3 rampPastReferenceWhite(float across, float down)
 {
-    float light = pow(across, PERCEPTUAL_POWER) * display.headroom;
-    float referenceWhiteAt = pow(1.0 / display.headroom, 1.0 / PERCEPTUAL_POWER);
-    bool marked = display.headroom > 1.0
+    float light = pow(across, PERCEPTUAL_POWER) * painted.headroom;
+    float referenceWhiteAt = pow(1.0 / painted.headroom, 1.0 / PERCEPTUAL_POWER);
+    bool marked = painted.headroom > 1.0
         && down < HEIGHT_OF_THE_MARK
         && abs(across - referenceWhiteAt) < HALF_WIDTH_OF_THE_MARK;
 
@@ -88,5 +81,5 @@ float3 pattern(float2 at)
 [shader("fragment")]
 float4 fragmentMain(Varying varying) : SV_Target
 {
-    return float4(encoded(pattern(saturate(varying.at)), display), 1.0);
+    return float4(pattern(saturate(varying.at)), 1.0);
 }

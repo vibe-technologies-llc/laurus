@@ -34,14 +34,11 @@ Chosen for 0.1.0, in the order they depend on each other: a path-traced frame of
 scene, in a window whose colour is right.
 
 - [L · 0.1.0] **The frame graph, further.** A frame is declared as a graph, planned and recorded
-  through `laurus-vk`, with images shared and retired (`render.md`); its passes can only fill a
-  picture and read one back. Left, in the order the G-buffer needs it: a pass that reads a
-  picture, with descriptor sets made from the bindings a program declares; a pass that writes
-  onto what is there (depth tested, blended) and so needs the version before it; formats and
-  depth, with buffers as resources of the graph beside pictures; a picture kept from one frame
-  to the next, for history. Then state per subresource and passes on a second queue, with the
-  dependency carried on a timeline, so acceleration-structure builds can leave the main queue
-  without a second graph.
+  through `laurus-vk`, with passes that fill, compute and read back over pictures and records,
+  and history kept between frames (`render.md`). Left: a pass that rasterizes geometry, depth
+  tested, into several pictures; then state per subresource, for mip chains; and passes on a
+  second queue, with the dependency carried on a timeline, so acceleration-structure builds can
+  leave the main queue without a second graph.
 - [L · 0.1.0] **A G-buffer of an imported scene.** glTF read by a pure-Rust loader into
   GPU-ready resources through the renderer's own seam; a visibility pass; the deferred
   texturing pass that fills the G-buffer. Textures have global bindless handles (hans gave
@@ -57,3 +54,8 @@ scene, in a window whose colour is right.
 - [M · 0.1.0] **Display mapping.** Exposure, then the operator that maps luminance into the
   display's range without shifting hue and compresses colour toward its primaries, then the
   encoding the surface declared. One path for SDR and HDR. `color.md`.
+- [L · 0.1.0] **Three sample scenes, lit.** Amazon Lumberyard Bistro, Intel's new Sponza and
+  Crytek's Sponza, each imported, lit with a sun, a sky and its own lamps in photometric units,
+  with a camera placed, and opened by name from the `laurus` command. The scenes are large and
+  licensed on their own terms, so they are fetched into a folder outside the tree and never
+  committed. Both Sponzas are on the development machine already, in hans's fixtures.

@@ -1,12 +1,20 @@
 const MAGIC: u32 = 0x0723_0203;
 const WORDS_OF_THE_HEADER: usize = 5;
 const OP_ENTRY_POINT: u32 = 15;
+const OP_EXECUTION_MODE: u32 = 16;
+const LOCAL_SIZE: u32 = 17;
 const WORDS_BEFORE_AN_ENTRY_NAME: usize = 3;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct EntryPoint {
     pub model: u32,
     pub name: String,
+    pub group: Option<[u32; 3]>,
+}
+
+struct Sized {
+    entry: u32,
+    group: [u32; 3],
 }
 
 pub fn words(bytes: &[u8]) -> Option<Vec<u32>> {
@@ -28,8 +36,19 @@ fn name(packed: &[u32]) -> Option<String> {
         .flatten()
 }
 
+fn sized(instruction: &[u32]) -> Option<Sized> {
+    match *instruction {
+        [_, entry, LOCAL_SIZE, x, y, z] => Some(Sized {
+            entry,
+            group: [x, y, z],
+        }),
+        _ => None,
+    }
+}
+
 pub fn entry_points(words: &[u32]) -> Option<Vec<EntryPoint>> {
     let mut entries = Vec::new();
+    let mut groups = Vec::new();
     let mut rest = words.get(WORDS_OF_THE_HEADER..)?;
 
     while let Some(first) = rest.first() {
@@ -37,22 +56,41 @@ pub fn entry_points(words: &[u32]) -> Option<Vec<EntryPoint>> {
         let opcode = first & 0xffff;
         let instruction = rest.get(..length).filter(|_| length > 0)?;
 
-        if opcode == OP_ENTRY_POINT {
-            entries.push(EntryPoint {
-                model: *instruction.get(1)?,
-                name: name(instruction.get(WORDS_BEFORE_AN_ENTRY_NAME..)?)?,
-            });
+        match opcode {
+            OP_ENTRY_POINT => entries.push((
+                *instruction.get(2)?,
+                EntryPoint {
+                    model: *instruction.get(1)?,
+                    name: name(instruction.get(WORDS_BEFORE_AN_ENTRY_NAME..)?)?,
+                    group: None,
+                },
+            )),
+            OP_EXECUTION_MODE => groups.extend(sized(instruction)),
+            _ => {}
         }
 
         rest = &rest[length..];
     }
 
-    Some(entries)
+    Some(
+        entries
+            .into_iter()
+            .map(|(id, entry)| EntryPoint {
+                group: groups
+                    .iter()
+                    .find(|sized| sized.entry == id)
+                    .map(|sized| sized.group),
+                ..entry
+            })
+            .collect(),
+    )
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{EntryPoint, MAGIC, OP_ENTRY_POINT, entry_points, words};
+    use super::{
+        EntryPoint, LOCAL_SIZE, MAGIC, OP_ENTRY_POINT, OP_EXECUTION_MODE, entry_points, words,
+    };
 
     const HEADER: [u32; 5] = [MAGIC, 0x0001_0600, 0, 8, 0];
 
@@ -116,18 +154,40 @@ mod tests {
             Some(vec![
                 EntryPoint {
                     model: 0,
-                    name: "vertexMain".to_owned()
+                    name: "vertexMain".to_owned(),
+                    group: None,
                 },
                 EntryPoint {
                     model: 4,
-                    name: "fragmentMain".to_owned()
+                    name: "fragmentMain".to_owned(),
+                    group: None,
                 },
                 EntryPoint {
                     model: 5313,
-                    name: "abc".to_owned()
+                    name: "abc".to_owned(),
+                    group: None,
                 },
             ])
         );
+    }
+
+    #[test]
+    fn a_group_size_belongs_to_the_entry_point_it_names() {
+        let mut other = entry(5, "other", &[]);
+        let mut module = HEADER.to_vec();
+
+        other[2] = 2;
+        module.extend(other);
+        module.extend(entry(5, "computeMain", &[]));
+        module.extend([(6 << 16) | OP_EXECUTION_MODE, 1, LOCAL_SIZE, 8, 4, 1]);
+
+        let groups: Vec<_> = entry_points(&module)
+            .expect("entry points")
+            .into_iter()
+            .map(|entry| entry.group)
+            .collect();
+
+        assert_eq!(groups, [None, Some([8, 4, 1])]);
     }
 
     #[test]

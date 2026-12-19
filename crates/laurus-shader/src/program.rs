@@ -100,7 +100,7 @@ pub struct Struct {
 pub enum Stage {
     Vertex,
     Fragment,
-    Compute,
+    Compute { group: [u32; 3] },
     Task,
     Mesh,
     RayGeneration,
@@ -112,11 +112,14 @@ pub enum Stage {
 }
 
 impl Stage {
-    const fn of_execution_model(model: u32) -> Option<Self> {
+    const fn of_execution_model(model: u32, group: Option<[u32; 3]>) -> Option<Self> {
         Some(match model {
             0 => Self::Vertex,
             4 => Self::Fragment,
-            5 => Self::Compute,
+            5 => match group {
+                Some(group) => Self::Compute { group },
+                None => return None,
+            },
             5364 => Self::Task,
             5365 => Self::Mesh,
             5313 => Self::RayGeneration,
@@ -473,17 +476,19 @@ impl Program {
     ) -> Result<Self> {
         let entries = entry_points
             .into_iter()
-            .map(|entry| match Stage::of_execution_model(entry.model) {
-                Some(stage) => Ok(Entry {
-                    name: entry.name,
-                    stage,
-                }),
-                None => Err(Error::StageNotKnown {
-                    program: name.to_owned(),
-                    name: entry.name,
-                    model: entry.model,
-                }),
-            })
+            .map(
+                |entry| match Stage::of_execution_model(entry.model, entry.group) {
+                    Some(stage) => Ok(Entry {
+                        name: entry.name,
+                        stage,
+                    }),
+                    None => Err(Error::StageNotKnown {
+                        program: name.to_owned(),
+                        name: entry.name,
+                        model: entry.model,
+                    }),
+                },
+            )
             .collect::<Result<Vec<_>>>()?;
 
         let mut gathering = Gathering { structs };

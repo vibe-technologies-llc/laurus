@@ -44,16 +44,28 @@ pub enum Error {
         name.to_string_lossy()
     )]
     EntryNotInTheProgram { name: &'static CStr, stage: Stage },
+    #[error("the program binds an array at {binding} of set {set}, which nothing here fills")]
+    BindsMoreThanOne { set: u32, binding: u32 },
+    #[error("a pass binds nothing to {binding} of set {set}, which its program reads")]
+    NothingBound { set: u32, binding: u32 },
+    #[error("a pass binds something twice, or where its program has no {binding} in set {set}")]
+    NotBoundHere { set: u32, binding: u32 },
+    #[error("a pass binds to {binding} of set {set} what its program does not declare there")]
+    BoundAsAnotherKind { set: u32, binding: u32 },
     #[error(
-        "the program binds {bindings} resources, and a pipeline that binds any is not built yet"
+        "a pass computes over {width} by {height}, which is nothing or more than the device takes"
     )]
-    ProgramBindsResources { bindings: usize },
+    NotComputedOver { width: u32, height: u32 },
     #[error("the pipeline was made for another pixel format than the swapchain now has")]
     PipelineOfAnotherFormat,
     #[error("the pipeline is pushed {wanted} bytes of constants, and {given} were given")]
     PushedBytesDiffer { given: usize, wanted: u32 },
     #[error("a picture of {width} by {height} pixels has nothing to draw into")]
     EmptyPicture { width: u32, height: u32 },
+    #[error("a picture of {width} by {height} pixels is larger than the {most} the device draws")]
+    PictureTooLarge { width: u32, height: u32, most: u32 },
+    #[error("records of no bytes were asked for")]
+    NoRecords,
     #[error("a pass of the graph {why}")]
     Misdeclared { why: Misdeclared },
     #[error("{passes} passes of the graph each wait for another of them to run first")]
@@ -62,29 +74,40 @@ pub enum Error {
     NothingDrawnIntoTheFrame,
     #[error("a frame lent to a graph is presented, and cannot be read back")]
     FrameNotRead,
+    #[error("a frame lent to a graph is drawn into, and no shader can store into it")]
+    FrameOnlyDrawnInto,
+    #[error("two things are kept in one place for the next graph")]
+    KeptTwice,
     #[error("the graph names a pipeline or a frame of another device than the one it runs on")]
     OfAnotherDevice,
     #[error("the device has no memory {wanted} that fits")]
     NoMemoryOfTheKind { wanted: Memory },
-    #[error("the buffer's memory is on the device, where the host cannot read it")]
+    #[error("the buffer's memory is on the device, where the host cannot reach it")]
     NotSeenByTheHost,
+    #[error("{bytes} bytes were written at {at}, past the end of the buffer")]
+    WrittenPastTheEnd { at: u64, bytes: usize },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Memory {
     OnTheDevice,
-    SeenByTheHost,
+    WrittenByTheHost,
+    ReadByTheHost,
 }
 
 impl Memory {
-    pub(crate) const fn in_vulkan(self) -> vk::MemoryPropertyFlags {
+    pub(crate) fn in_order_of_preference(self) -> Vec<vk::MemoryPropertyFlags> {
+        let seen = vk::MemoryPropertyFlags::HOST_VISIBLE | vk::MemoryPropertyFlags::HOST_COHERENT;
+
         match self {
-            Self::OnTheDevice => vk::MemoryPropertyFlags::DEVICE_LOCAL,
-            Self::SeenByTheHost => vk::MemoryPropertyFlags::from_raw(
-                vk::MemoryPropertyFlags::HOST_VISIBLE.as_raw()
-                    | vk::MemoryPropertyFlags::HOST_COHERENT.as_raw(),
-            ),
+            Self::OnTheDevice => vec![vk::MemoryPropertyFlags::DEVICE_LOCAL],
+            Self::WrittenByTheHost => vec![seen],
+            Self::ReadByTheHost => vec![seen | vk::MemoryPropertyFlags::HOST_CACHED, seen],
         }
+    }
+
+    pub(crate) const fn is_seen_by_the_host(self) -> bool {
+        !matches!(self, Self::OnTheDevice)
     }
 }
 
@@ -92,7 +115,8 @@ impl fmt::Display for Memory {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(match self {
             Self::OnTheDevice => "on the device",
-            Self::SeenByTheHost => "the host can read",
+            Self::WrittenByTheHost => "the host can write",
+            Self::ReadByTheHost => "the host can read",
         })
     }
 }
@@ -123,6 +147,10 @@ pub enum Op {
     Submitting,
     Presenting,
     CreatingAShaderModule,
+    CreatingADescriptorSetLayout,
+    CreatingADescriptorPool,
+    AllocatingDescriptorSets,
+    CreatingASampler,
     CreatingAPipelineLayout,
     CreatingAPipeline,
     CreatingAnImage,
@@ -163,6 +191,10 @@ impl fmt::Display for Op {
             Self::Submitting => "submitting commands",
             Self::Presenting => "presenting",
             Self::CreatingAShaderModule => "creating a shader module",
+            Self::CreatingADescriptorSetLayout => "creating a descriptor set layout",
+            Self::CreatingADescriptorPool => "creating a descriptor pool",
+            Self::AllocatingDescriptorSets => "allocating descriptor sets",
+            Self::CreatingASampler => "creating a sampler",
             Self::CreatingAPipelineLayout => "creating a pipeline layout",
             Self::CreatingAPipeline => "creating a pipeline",
             Self::CreatingAnImage => "creating an image",

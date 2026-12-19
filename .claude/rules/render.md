@@ -64,7 +64,8 @@ world it must eventually hold, not for the test scene in front of it.
   the deferred host operations they lean on); and every `Feature`: buffer device addresses,
   the descriptor indexing a global table of textures needs, timeline semaphores, the scalar
   block layout every shader is compiled to, the draw parameters Slang writes a vertex's index
-  with, dynamic rendering, synchronization2 and the three of ray tracing. What is merely useful (mesh
+  with, storage images read and written without a format in the shader (the format is the
+  picture's, said once in Rust), dynamic rendering, synchronization2 and the three of ray tracing. What is merely useful (mesh
   shaders, present timing, HDR metadata) is optional and probed when its code lands.
 - **A feature is declared once.** `Feature` is the list; the one `match` in `features.rs`
   ties each to its field of Vulkan's structures, and both asking a device what it offers and
@@ -175,10 +176,20 @@ replaced in the middle of play stalls nothing. A command buffer waits on the sam
   swapchain was rebuilt, and drawing through one that does not is `PipelineOfAnotherFormat`,
   never a wrong picture; one made on another device is `OfAnotherDevice`.
 - **`Pipeline::filling` covers the picture with one triangle** and no vertex data, from a
-  program's vertex and fragment entry points; an entry the program does not hold at that
-  stage is `EntryNotInTheProgram`. What is pushed must be exactly as many bytes as the
-  program declares (`PushedBytesDiffer`). A program that binds resources is refused
-  (`ProgramBindsResources`) until a pass can read a picture (`docs/ROADMAP.md`).
+  program's vertex and fragment entry points; `Compute` runs a compute entry point over a size
+  in pixels, the group it works in read from the SPIR-V. An entry the program does not hold at
+  that stage is `EntryNotInTheProgram`. What is pushed must be exactly as many bytes as the
+  program declares (`PushedBytesDiffer`).
+- **A pipeline's layout is made from the bindings its program declares** (`Laid`), and a pass
+  binds by the constants the shader build writes for them (`shown::bound::WORKING`), never by
+  number. Before anything is recorded every pass is held to its program: something missing is
+  `NothingBound`, something twice or not declared `NotBoundHere`, something of another kind
+  `BoundAsAnotherKind`
+  (`a_pass_that_does_not_bind_what_its_program_declares_is_refused`). Descriptor sets come from
+  pools a flight owns and starts over when its turn comes again (`Sets`); bytes a pass is given
+  are copied into one buffer a flight owns the same way.
+- **`laurus-vk`'s own tests draw with shaders of their own**, `tests/shaders`, built by its
+  build script through `laurus-shader`.
 - **The renderer's shaders are built by its build script** over `laurus-shader`, into a
   module of the crate, `shaders`, whose vocabulary is `laurus-vk`'s `shader` module.
 
@@ -187,7 +198,7 @@ replaced in the middle of play stalls nothing. A command buffer waits on the sam
 - **Every command of a frame is recorded through a graph, and the graph is in `laurus-vk`.**
   The layouts and barriers that make a command valid are preconditions of the foreign calls,
   so the types that make them true sit with the `unsafe`; the renderer declares the frame and
-  records nothing itself. A pass is a kind of work (`fill`, `read`), never a closure handed a
+  records nothing itself. A pass is a kind of work (`fill`, `compute`, `read`), never a closure handed a
   command buffer, so what it reads and writes is what it does and cannot be declared wrongly.
 - **Writing a picture gives a new version of it, and a pass names the version it reads.** From
   that alone the planner (`Declared`, arithmetic with no device in it) derives the frame: a
@@ -201,11 +212,27 @@ replaced in the middle of play stalls nothing. A command buffer waits on the sam
   starts** (`two_things_in_use_at_once_never_share_a_home`), so a frame holds as many images
   as are alive at once, not as many as it names
   (`pictures_share_an_image_only_when_one_is_done_before_the_other_starts`).
-- **Barriers follow from what each pass does.** `Access` is what a pass does to an image, with
-  the stage, the access and the layout that go with it; the recorder walks the plan and
-  `moved` takes an image from what the pass before left it as to what the next one needs. An
-  image keeps its state from frame to frame, and one a swapchain has just lent starts as
-  `Acquired`, waiting at the stage its semaphore is waited at.
+- **A pass replaces what it writes or builds upon it.** Replacing needs nothing of the version
+  before and does not carry its pixels over; building upon one (`writes_upon`) needs the pass
+  that wrote it and keeps what is there
+  (`a_shader_that_stores_builds_upon_what_was_drawn_before_it`). Pictures and `Records`, bytes
+  a shader reads and writes, go by the same rules.
+- **Barriers follow from what each pass does.** `Use` is what a pass does to a resource: the
+  stage, the access, the layout and whether what is there must survive. `State` is what has
+  happened to one so far, its last writer and everyone who has seen that write since, and
+  `moved_to` gives the barrier from the one to the other, or none when a reader comes to what
+  its stage has seen already (`a_second_reader_at_the_same_stage_waits_for_nothing`). A resource
+  keeps its state from frame to frame, and an image a swapchain has just lent starts as
+  `ACQUIRED`, waiting at the stage its semaphore is waited at.
+- **An image is made for the uses the plan gives it**, so one that is only drawn into and
+  sampled is never made storable, which costs it the hardware's compression.
+- **What outlives a graph is put in a `Kept`.** `keep_picture` says that a picture is there for
+  the next graph, which asks with `picture_left_in` and is answered nothing where the size or
+  the format is another, or nothing was kept: the first frame, a resize and a cut are one case
+  a pass must answer, never a stale read. What was there before goes back to the pool and is
+  drawn into again, so a history is two images that trade places. What an earlier graph left is
+  only read (`Misdeclared::OnlyRead`), and a graph that fails leaves it where it was
+  (`a_graph_that_fails_leaves_what_was_kept_where_it_was`).
 - **What is wrong with a graph is said when it is run.** Declaring never fails in the
   caller's hands: the first fault is kept (`Misdeclared`, a pipeline that does not fit, a
   picture with no pixels) and `run` returns it, after presenting cleared the frame the graph
@@ -218,9 +245,9 @@ replaced in the middle of play stalls nothing. A command buffer waits on the sam
   else (*Retiring*, below;
   `an_image_no_graph_uses_any_more_is_given_back_once_its_last_frame_has_landed`).
 - **Reading a picture back waits for its frame to land**, so it is for tests and captures;
-  a frame that is presented reads nothing. A picture is thirty-two bit floats a channel, so
-  what a shader wrote is compared without the rounding of a display format; other formats
-  come with the G-buffer.
+  a frame that is presented reads nothing. A picture is of a `Format` named for what it holds;
+  tests draw into thirty-two bit floats, so what a shader wrote is compared without the
+  rounding of a display format.
 
 ## Shaders
 
@@ -256,7 +283,8 @@ replaced in the middle of play stalls nothing. A command buffer waits on the sam
   its largest classes of bug.
 - **Entry points are read from the SPIR-V itself** (`entry_points`), since the compiler's
   reflection leaves the stage of a ray tracing entry point out; bindings (set, binding, kind,
-  count) and the size of the push constants come from the reflection.
+  count) and the size of the push constants come from the reflection. A compute entry point
+  carries the size of its group, read the same way.
 - **The generated module names its vocabulary by path.** The stage, entry, binding and
   program types belong to whoever consumes them; the tool writes the path it was given in
   front of each, and its own tests compile the result against a stand-in

@@ -1,0 +1,248 @@
+use laurus_platform::Size;
+use laurus_vk::{Compute, Error, Format, Graph, Kept, Misdeclared, Picture};
+
+use crate::{
+    Bench, filled, gpu_is_skipped,
+    shaders::{Step, follow},
+};
+
+const SIZE: Size = Size {
+    width: 32,
+    height: 16,
+};
+const LARGER: Size = Size {
+    width: 64,
+    height: 32,
+};
+const NOTHING: [f32; 4] = [0.0; 4];
+const ONE: Step = Step { by: [1.0; 4] };
+const FRAMES: u16 = 12;
+
+fn follow_of(bench: &Bench) -> Compute {
+    Compute::new(&bench.device, &follow::PROGRAM, &follow::COMPUTE_MAIN).expect("a pipeline")
+}
+
+fn one_further<'a>(
+    graph: &mut Graph<'a>,
+    bench: &'a Bench,
+    follow: &'a Compute,
+    history: &'a Kept,
+    size: Size,
+) -> Picture {
+    let before = match graph.picture_left_in(history, size, Format::FourFloats) {
+        Some(before) => before,
+        None => filled(graph, &bench.flat, size, NOTHING),
+    };
+    let blank = graph.picture(size, Format::FourFloats);
+    let mut pass = graph.compute(follow, size, &ONE.bytes());
+
+    pass.reads(follow::bound::BEFORE, before);
+
+    let after = pass.writes(follow::bound::AFTER, blank);
+
+    graph.keep_picture(after, history);
+
+    after
+}
+
+fn counted_after(bench: &mut Bench, follow: &Compute, history: &Kept, size: Size) -> [f32; 4] {
+    let mut recorder = laurus_vk::Recorder::new(&bench.device).expect("a recorder");
+    let mut graph = Graph::new();
+
+    let after = one_further(&mut graph, bench, follow, history, size);
+    let reading = graph.read(after);
+    let pixels = recorder
+        .run(graph)
+        .expect("a graph that ran")
+        .pixels(reading);
+
+    assert!(pixels.windows(2).all(|pair| pair[0] == pair[1]));
+
+    pixels[0]
+}
+
+#[test]
+fn a_picture_kept_by_one_graph_is_read_by_the_next_with_frames_still_in_flight() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let mut bench = Bench::set_up();
+
+    let follow = follow_of(&bench);
+    let history = Kept::new();
+    let mut recorder = laurus_vk::Recorder::new(&bench.device).expect("a recorder");
+
+    for _ in 0..FRAMES {
+        let mut graph = Graph::new();
+
+        one_further(&mut graph, &bench, &follow, &history, SIZE);
+
+        let ran = recorder.run(graph).expect("a graph that ran");
+
+        assert!(ran.passes() <= 2);
+    }
+
+    let counted = counted_after(&mut bench, &follow, &history, SIZE);
+
+    assert_eq!(counted, [f32::from(FRAMES) + 1.0; 4]);
+
+    drop(recorder);
+    drop(history);
+    drop(follow);
+    bench.heard_nothing();
+}
+
+#[test]
+fn what_was_kept_at_another_size_or_forgotten_is_not_there() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let mut bench = Bench::set_up();
+
+    let follow = follow_of(&bench);
+    let mut history = Kept::new();
+
+    let first = counted_after(&mut bench, &follow, &history, SIZE);
+    let second = counted_after(&mut bench, &follow, &history, SIZE);
+    let at_another_size = counted_after(&mut bench, &follow, &history, LARGER);
+
+    history.forget();
+
+    let after_forgetting = counted_after(&mut bench, &follow, &history, LARGER);
+
+    assert_eq!([first, second], [[1.0; 4], [2.0; 4]]);
+    assert_eq!([at_another_size, after_forgetting], [[1.0; 4]; 2]);
+
+    drop(history);
+    drop(follow);
+    bench.heard_nothing();
+}
+
+#[test]
+fn a_graph_that_fails_leaves_what_was_kept_where_it_was() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let mut bench = Bench::set_up();
+
+    let follow = follow_of(&bench);
+    let history = Kept::new();
+
+    counted_after(&mut bench, &follow, &history, SIZE);
+
+    let mut graph = Graph::new();
+
+    let before = graph
+        .picture_left_in(&history, SIZE, Format::FourFloats)
+        .expect("what was kept");
+    let blank = graph.picture(
+        Size {
+            width: 1 << 20,
+            height: 1,
+        },
+        Format::FourFloats,
+    );
+    let mut pass = graph.compute(&follow, SIZE, &ONE.bytes());
+
+    pass.reads(follow::bound::BEFORE, before);
+
+    let after = pass.writes(follow::bound::AFTER, blank);
+
+    graph.keep_picture(after, &history);
+
+    let failed = bench.recorder.run(graph);
+
+    assert!(
+        matches!(failed, Err(Error::PictureTooLarge { .. })),
+        "{failed:?}"
+    );
+    assert_eq!(counted_after(&mut bench, &follow, &history, SIZE), [2.0; 4]);
+
+    drop(history);
+    drop(follow);
+    bench.heard_nothing();
+}
+
+#[test]
+fn what_an_earlier_graph_left_is_not_written_and_one_place_keeps_one_thing() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let mut bench = Bench::set_up();
+
+    let follow = follow_of(&bench);
+    let history = Kept::new();
+
+    counted_after(&mut bench, &follow, &history, SIZE);
+
+    let mut written = Graph::new();
+
+    let before = written
+        .picture_left_in(&history, SIZE, Format::FourFloats)
+        .expect("what was kept");
+    let overwritten = written.fill(before, &bench.flat, &[0; 16]).picture();
+
+    written.read(overwritten);
+
+    let mut kept_twice = Graph::new();
+
+    let one = filled(&mut kept_twice, &bench.flat, SIZE, NOTHING);
+    let other = filled(&mut kept_twice, &bench.flat, SIZE, NOTHING);
+
+    kept_twice.keep_picture(one, &history);
+    kept_twice.keep_picture(other, &history);
+
+    let written = bench.recorder.run(written);
+    let kept_twice = bench.recorder.run(kept_twice);
+
+    assert!(
+        matches!(
+            written,
+            Err(Error::Misdeclared {
+                why: Misdeclared::OnlyRead
+            })
+        ),
+        "{written:?}"
+    );
+    assert!(
+        matches!(kept_twice, Err(Error::KeptTwice)),
+        "{kept_twice:?}"
+    );
+
+    drop(history);
+    drop(follow);
+    bench.heard_nothing();
+}
+
+#[test]
+fn a_pipeline_dropped_while_its_frame_is_in_flight_is_retired_until_it_lands() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let mut bench = Bench::set_up();
+    let history = Kept::new();
+    let mut recorder = laurus_vk::Recorder::new(&bench.device).expect("a recorder");
+
+    for _ in 0..FRAMES {
+        let follow = follow_of(&bench);
+        let mut graph = Graph::new();
+
+        one_further(&mut graph, &bench, &follow, &history, LARGER);
+        recorder.run(graph).expect("a graph that ran");
+    }
+
+    let follow = follow_of(&bench);
+    let counted = counted_after(&mut bench, &follow, &history, LARGER);
+
+    assert_eq!(counted, [f32::from(FRAMES) + 1.0; 4]);
+
+    drop(recorder);
+    drop(history);
+    drop(follow);
+    bench.heard_nothing();
+}

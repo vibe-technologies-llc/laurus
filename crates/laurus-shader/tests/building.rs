@@ -59,7 +59,7 @@ fn every_program_of_the_folder_is_built_and_no_imported_module_is() {
         .map(|program| program.name.as_str())
         .collect();
 
-    assert_eq!(names, ["surface", "trace"]);
+    assert_eq!(names, ["gather", "surface", "trace"]);
 }
 
 #[test]
@@ -80,6 +80,10 @@ fn entry_points_are_read_with_their_stages_ray_tracing_included() {
             entry("missed", Stage::Miss),
             entry("struck", Stage::ClosestHit),
         ]
+    );
+    assert_eq!(
+        program(&built, "gather").entries,
+        [entry("computeMain", Stage::Compute { group: [8, 4, 1] })]
     );
 }
 
@@ -236,7 +240,7 @@ fn the_mirror_compiles_and_its_layout_assertions_hold() {
     fs::write(
         &harness,
         format!(
-            "#![forbid(unsafe_code)]\npub mod vocabulary {{ include!({:?}); }}\npub mod shaders {{ include!({:?}); }}\n",
+            "#![forbid(unsafe_code)]\npub mod vocabulary {{ include!({:?}); }}\npub mod shaders {{ include!({:?}); }}\npub const NAMED: [vocabulary::Binding; 2] = [shaders::gather::bound::GATHERED, shaders::gather::bound::TYPE];\n",
             fixture("fixtures").join("vocabulary.rs"),
             built.mirror
         ),
