@@ -1,0 +1,80 @@
+---
+paths:
+  - "crates/laurus-editor/**"
+---
+
+# The editor
+
+`laurus-editor [scene]` is a binary over `laurus-runtime`, an `Overseer` of a `Session` (`scene.md`):
+every frame it is told what happened and what is on the stage, draws itself, and says where the world
+goes in the window, which events the world hears and where the eye stands.
+
+## The document
+
+- **The `Document` is the scene being edited**: a `Scene` as written, unfolded from its prefabs, and
+  nothing of the world it is shown in. Panels change it alone; what changed is taken once a frame
+  (`take_what_changed`) and handed to `Stage::change`, so there is one way from an edit to the picture
+  and the world can never hold what the file would not.
+- **Every change goes through `edit`**, which remembers what each entity it touches was, and makes a
+  `Deed` of the difference: the entities' written forms before and after, by stable id. Undo puts the
+  one back, redo the other, so a new kind of edit needs no code of its own for either, and an edit
+  that changed nothing leaves no deed. Deeds are bounded in number and in the entities they hold.
+- **One gesture is one deed.** An edit carries a `Hand`, and deeds of the same hand and name run
+  together. The hand changes with each press of a button, Tab and Enter (`another_gesture`), so a
+  drag, a colour being picked or a name being typed is undone whole. A drag given up with Escape is
+  taken back and leaves neither an undo nor a redo.
+- **Unsaved is a comparison, not a flag**: the number of the deed now last against the one last when
+  it was saved, so undoing back to the saved state is saved again.
+- **Places are written tidied**: what a drag did not change keeps its digits exactly, and what it did
+  is rounded to a tenth of a millimetre and a thousandth of a degree.
+- What is saved is folded back into its prefabs by the runtime's `PrefabFiles`, the same that opened it.
+
+## Drawing
+
+- **egui is handed events and gives back triangles** (`Face`); the renderer lays them over the world
+  through its `Overlay` (`render.md`), so the panels and the viewport are one picture, encoded once for
+  the display (`color.md`). Points become pixels there and nowhere else.
+- **A shortcut follows the letter a key types**, a digit or a named key its place on the board
+  (`a_shortcut_follows_the_letter_and_not_the_place_on_the_board`).
+- **A sheet of glyphs that changes in part is put whole**, from a copy kept beside it: it happens only
+  while new glyphs appear.
+- Colours live in `look.rs` and glyphs in `glyph.rs`, whose test fails on one the fonts lack.
+- **A reflectance is shown in the display's primaries and kept in the working ones** (`colour.rs`).
+
+## The viewport
+
+- **What it asks of the renderer comes back a frame or more later**: a click on no mark asks what is
+  seen at that pixel and keeps asking until it is answered, and a file dropped waits the same way to
+  learn where the surface is.
+- **The world hears nothing unless one flies or plays.** Holding the right button in the view flies
+  (`Walk`, as in a game without a person); keys held as that ends are let go for the world, or it would
+  walk on alone (`keys_reach_the_world_only_while_one_flies_through_it`).
+- **Playing**: F5 plays and stops. Escape first gives the pointer back, so the panels can be used while
+  it plays, then stops. The eye is put back where it stood. The document can be edited meanwhile; the
+  world that plays does not change until it is played again.
+- **Handles are arithmetic over a `Camera` and two points of the screen** (`handles.rs`), with no state
+  and no egui but its points, so they are tested without a window. What is dragged starts each frame
+  from where everything stood when it was gripped, never from the last frame, so nothing drifts. A ring
+  seen nearly from its edge turns by the length of the drag, since the plane it lies in cannot be met.
+- **Lists that follow the document are made again when its `revision` changes**, never each frame, and
+  not while something is dragged. Where a mark stands is asked of the stage. At most `MOST_MARKS` are
+  marked, and rows of a list are drawn only where they are seen.
+
+## The panels
+
+- **The inspector knows no part by name** but for which kind of file its `file` names: it is drawn from
+  the `Registry`'s `Field`s and their `Kind`s, so a part a game declares is edited like any other. What
+  a part holds beyond its fields, as a script's variables, is drawn by the kind of the value. With
+  several entities chosen it shows what they share and changes all of them; a label turns amber where
+  they differ.
+- **A text is taken when it is finished**, not letter by letter, or each letter of a file's name would
+  send the stage looking for it.
+- Errors of a panel, and whatever is logged, go to the messages pane (`log.rs`); only a window or a
+  renderer that failed ends the editor.
+
+## Testing and looking
+
+- `editor/tests.rs` drives the whole editor through `oversees` with platform events and a stage, and no
+  window: clicks, drags, shortcuts, playing, what is asked before unsaved work is lost.
+- `laurus-editor <scene> --picture file.png [--size WxH] [--selects entity]` draws it into a file.
+  Every change to how it looks is looked at this way.

@@ -6,11 +6,13 @@ use bevy_ecs::{
     world::{Mut, World},
 };
 use glam::DVec3;
+use laurus_asset::write_whole;
 use laurus_scene::{Id, Known, Place, Prefabs, Registry, Scene, Written};
 
 use crate::{
     error::{Error, Result},
     roots::Roots,
+    stage::Folders,
 };
 
 const MOST_BYTES_OF_A_SCENE: u64 = 16 << 20;
@@ -46,13 +48,30 @@ fn read(path: &Path, registry: &Registry) -> Result<Scene> {
     })
 }
 
+fn single(id: &Id, file: &str, place: &Place) -> Scene {
+    let placed = Written {
+        from: Some(file.to_owned()),
+        ..Written::default()
+    }
+    .with(place);
+
+    Scene {
+        entities: BTreeMap::from([(id.clone(), placed)]),
+        ..Scene::default()
+    }
+}
+
 impl PrefabFiles {
-    pub fn within(roots: Roots) -> Self {
+    pub(crate) fn within(roots: Roots) -> Self {
         Self {
             roots,
             prefabs: Prefabs::default(),
             brought: 0,
         }
+    }
+
+    pub fn beside(scene: &Path, folders: &Folders) -> Self {
+        Self::within(Roots::of(scene, &folders.sources))
     }
 
     pub fn opened(&mut self, path: &Path, registry: &Registry) -> Result<Scene> {
@@ -66,6 +85,28 @@ impl PrefabFiles {
                 },
                 error => error,
             })
+    }
+
+    pub fn placing(
+        &mut self,
+        id: &Id,
+        file: &str,
+        place: &Place,
+        registry: &Registry,
+    ) -> Result<Scene> {
+        let scene = single(id, file, place);
+
+        self.unfolded(&scene, registry, MOST_IN_A_SCENE)
+    }
+
+    pub fn save(&self, scene: &Scene, path: &Path, registry: &Registry) -> Result<()> {
+        let folded = self
+            .prefabs
+            .folded(scene, registry)
+            .map_err(|source| Error::Placing { source })?;
+
+        write_whole(path, &[folded.written(registry).as_bytes()])
+            .map_err(|source| Error::Asset { source })
     }
 
     fn unfolded(&mut self, scene: &Scene, registry: &Registry, most: usize) -> Result<Scene> {
@@ -116,19 +157,12 @@ pub fn instance(
 ) -> Option<Result<(Id, Scene)>> {
     world.try_resource_scope(|world, mut files: Mut<'_, PrefabFiles>| {
         let id = files.unused(world.resource::<Known>())?;
-        let placed = Written {
-            from: Some(file.to_owned()),
-            ..Written::default()
-        }
-        .with(&Place {
+        let place = Place {
             at: at.to_array(),
             ..Place::default()
-        });
-
-        let scene = Scene {
-            entities: BTreeMap::from([(id.clone(), placed)]),
-            ..Scene::default()
         };
+
+        let scene = single(&id, file, &place);
 
         Some(
             files

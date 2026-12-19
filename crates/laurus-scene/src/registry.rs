@@ -31,6 +31,8 @@ pub struct Registered {
     taken: fn(&mut EntityWorldMut<'_>),
     got: fn(EntityRef<'_>, &str) -> Option<Value>,
     set: fn(&mut EntityWorldMut<'_>, &str, &Value) -> Option<std::result::Result<(), Wrong>>,
+    with: fn(&Table, &str, &Value) -> std::result::Result<Table, Wrong>,
+    within: fn(&Table, &str) -> Option<Value>,
 }
 
 #[derive(Clone, Resource)]
@@ -69,6 +71,16 @@ impl Registered {
 
             got: |entity, field| entity.get::<T>()?.get(field),
             set: |entity, field, value| Some(entity.get_mut::<T>()?.set(field, value)),
+
+            with: |table, field, value| {
+                let mut part = T::read(table)?;
+
+                part.set(field, value)?;
+
+                Ok(part.written())
+            },
+
+            within: |table, field| T::read(table).ok()?.get(field),
         }
     }
 
@@ -80,6 +92,19 @@ impl Registered {
 
     pub(crate) fn plain(&self, table: &Table) -> Option<Table> {
         (self.plain)(table)
+    }
+
+    pub fn with(
+        &self,
+        table: &Table,
+        field: &str,
+        value: &Value,
+    ) -> std::result::Result<Table, Wrong> {
+        (self.with)(table, field, value)
+    }
+
+    pub fn within(&self, table: &Table, field: &str) -> Option<Value> {
+        (self.within)(table, field)
     }
 
     pub fn every(&self, world: &mut World) -> Vec<Entity> {

@@ -1,0 +1,628 @@
+use std::collections::BTreeSet;
+
+use egui::{
+    CollapsingHeader, Color32, ComboBox, DragValue, Id as Salt, RichText, ScrollArea, Sense,
+    TextEdit, Ui, vec2,
+};
+use laurus_scene::{Field, Id, Kind, Parts, Registered, Value};
+
+use crate::{
+    bench::Bench,
+    colour::{reflecting, shown},
+    document::Document,
+    files::{Found, Kind as FileKind},
+    glyph, look,
+};
+
+const LABEL: f32 = 92.0;
+const FILE: &str = "file";
+const FARTHEST: f64 = 1e7;
+const THINNEST: f64 = 1e-4;
+const NAMES_BEFORE_THEY_ARE_COUNTED: usize = 4;
+
+struct Change {
+    part: &'static str,
+    field: String,
+    value: Value,
+}
+
+struct Shown<'a> {
+    registered: &'a Registered,
+    tables: Vec<&'a Parts>,
+}
+
+impl Shown<'_> {
+    fn value(&self, field: &str) -> Option<(Value, bool)> {
+        let mut values = self.tables.iter().filter_map(|parts| {
+            self.registered
+                .within(parts.get(self.registered.name)?, field)
+        });
+
+        let first = values.next()?;
+        let alike = values.all(|value| value == first);
+
+        Some((first, alike))
+    }
+
+    fn takes_only_whole_numbers(&self, field: &str) -> bool {
+        let Some(table) = self
+            .tables
+            .first()
+            .and_then(|parts| parts.get(self.registered.name))
+        else {
+            return false;
+        };
+        let half = |whole: f64| Value::Number(whole + 0.5);
+
+        self.registered.with(table, field, &half(1.0)).is_err()
+            && self
+                .registered
+                .with(table, field, &Value::Number(1.0))
+                .is_ok()
+    }
+
+    fn variables(&self) -> Vec<String> {
+        let known = |name: &String| {
+            self.registered
+                .fields
+                .iter()
+                .any(|field| field.name == name)
+        };
+
+        self.tables
+            .first()
+            .and_then(|parts| parts.get(self.registered.name))
+            .into_iter()
+            .flat_map(|table| table.keys())
+            .filter(|name| !known(name))
+            .cloned()
+            .collect()
+    }
+}
+
+pub fn show(ui: &mut Ui, bench: &mut Bench) {
+    let Some(document) = &bench.document else {
+        ui.label(RichText::new("No scene is open.").color(look::QUIET));
+
+        return;
+    };
+
+    let tables: Vec<&Parts> = if bench.chosen.is_empty() {
+        vec![&document.scene().whole]
+    } else {
+        bench
+            .chosen
+            .iter()
+            .filter_map(|id| Some(&document.scene().entities.get(id)?.parts))
+            .collect()
+    };
+    let shared: Vec<&Registered> = document
+        .registry()
+        .parts()
+        .filter(|part| tables.iter().all(|parts| parts.contains_key(part.name)))
+        .collect();
+
+    let mut renamed = None;
+    let mut change = None;
+    let mut removed = None;
+    let mut added = None;
+
+    ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+        renamed = heading(ui, document, &bench.chosen, bench.foremost.as_ref());
+
+        ui.add_space(4.0);
+
+        for registered in &shared {
+            let shown = Shown {
+                registered,
+                tables: tables.clone(),
+            };
+            let header = CollapsingHeader::new(RichText::new(said(registered.name)).strong())
+                .id_salt(("part", registered.name))
+                .default_open(true)
+                .show(ui, |ui| fields(ui, &shown, bench));
+
+            if let Some(made) = header.body_returned.flatten() {
+                change = Some(made);
+            }
+
+            let header = header.header_response.rect;
+            let right = ui.max_rect().right();
+
+            let remove = egui::Rect::from_min_max(
+                egui::pos2(right - 24.0, header.top()),
+                egui::pos2(right - 4.0, header.bottom()),
+            );
+
+            let response = ui
+                .interact(
+                    remove,
+                    ui.scope_id().with(("remove", registered.name)),
+                    Sense::click(),
+                )
+                .on_hover_text("Remove the part");
+
+            ui.painter().text(
+                remove.center(),
+                egui::Align2::CENTER_CENTER,
+                glyph::REMOVE,
+                egui::FontId::proportional(11.0),
+                if response.hovered() {
+                    look::WRONG
+                } else {
+                    look::QUIET
+                },
+            );
+
+            if response.clicked() {
+                removed = Some(registered.name);
+            }
+
+            ui.add_space(2.0);
+        }
+
+        ui.add_space(6.0);
+        ui.menu_button("Add a part", |ui| {
+            let of_the_whole = ["sky", "fog"];
+
+            for part in document.registry().parts() {
+                let fits = of_the_whole.contains(&part.name) == bench.chosen.is_empty();
+                let is_there = shared.iter().any(|there| there.name == part.name);
+
+                if fits && !is_there && ui.button(said(part.name)).clicked() {
+                    added = Some(part.name);
+                }
+            }
+        });
+
+        let unknown: BTreeSet<&String> = tables
+            .iter()
+            .flat_map(|parts| parts.keys())
+            .filter(|name| document.registry().part(name).is_none())
+            .collect();
+
+        for name in unknown {
+            ui.label(
+                RichText::new(format!(
+                    "{name}: no part of this build; it is kept as it is"
+                ))
+                .color(look::QUIET),
+            );
+        }
+    });
+
+    let hand = bench.hand();
+    let Some(document) = &mut bench.document else {
+        return;
+    };
+
+    if let (Some(name), Some(id)) = (renamed, &bench.foremost) {
+        document.rename(id, &name, hand);
+    }
+
+    if let Some(Change { part, field, value }) = change {
+        document.set(&bench.chosen, part, &field, &value, Some(hand));
+    }
+
+    if let Some(part) = removed {
+        document.take_part(&bench.chosen, part);
+    }
+
+    if let Some(part) = added {
+        document.put_part(&bench.chosen, part);
+    }
+}
+
+fn said(name: &str) -> String {
+    let mut letters = name.replace('_', " ").chars().collect::<Vec<_>>();
+
+    if let Some(first) = letters.first_mut() {
+        first.make_ascii_uppercase();
+    }
+
+    letters.into_iter().collect()
+}
+
+fn heading(
+    ui: &mut Ui,
+    document: &Document,
+    chosen: &BTreeSet<Id>,
+    foremost: Option<&Id>,
+) -> Option<String> {
+    let Some(foremost) = foremost else {
+        ui.heading("The scene itself");
+        ui.label(
+            RichText::new("What is true everywhere in it. Choose something to see its own parts.")
+                .color(look::QUIET),
+        );
+
+        return None;
+    };
+
+    if chosen.len() > 1 {
+        ui.heading(format!("{} chosen", chosen.len()));
+
+        let named: Vec<&str> = chosen
+            .iter()
+            .take(NAMES_BEFORE_THEY_ARE_COUNTED)
+            .map(Id::as_str)
+            .collect();
+        let rest = chosen.len() - named.len();
+        let more = if rest > 0 {
+            format!(" and {rest} more")
+        } else {
+            String::new()
+        };
+
+        ui.label(RichText::new(format!("{}{more}", named.join(", "))).color(look::QUIET));
+
+        return None;
+    }
+
+    let written = document.scene().entities.get(foremost)?;
+    let mut name = written.name.clone().unwrap_or_default();
+
+    let edited = ui.add(
+        TextEdit::singleline(&mut name)
+            .hint_text(foremost.as_str())
+            .font(egui::TextStyle::Heading)
+            .desired_width(f32::INFINITY),
+    );
+
+    ui.label(RichText::new(foremost.as_str()).small().color(look::QUIET));
+
+    if let Some(parent) = &written.parent {
+        ui.label(
+            RichText::new(format!("hangs from {parent}"))
+                .small()
+                .color(look::QUIET),
+        );
+    }
+
+    if let Some(from) = &written.from {
+        ui.label(
+            RichText::new(format!("placed from {from}"))
+                .small()
+                .color(look::QUIET),
+        );
+    }
+
+    edited.changed().then_some(name)
+}
+
+fn fields(ui: &mut Ui, shown: &Shown<'_>, bench: &Bench) -> Option<Change> {
+    let mut change = None;
+    let part = shown.registered.name;
+
+    for field in shown.registered.fields {
+        let Some((value, alike)) = shown.value(field.name) else {
+            continue;
+        };
+        let whole =
+            matches!(field.kind, Kind::Number { .. }) && shown.takes_only_whole_numbers(field.name);
+
+        if let Some(value) = row(ui, part, field, &value, alike, whole, bench) {
+            change = Some(Change {
+                part,
+                field: field.name.to_owned(),
+                value,
+            });
+        }
+    }
+
+    for variable in shown.variables() {
+        let Some((value, alike)) = shown.value(&variable) else {
+            continue;
+        };
+
+        if let Some(value) = variable_row(ui, part, &variable, &value, alike, bench) {
+            change = Some(Change {
+                part,
+                field: variable,
+                value,
+            });
+        }
+    }
+
+    change
+}
+
+fn label(ui: &mut Ui, name: &str, alike: bool) -> egui::Response {
+    let colour = if alike { look::TEXT } else { look::WARNING };
+    let (rect, response) = ui.allocate_exact_size(
+        vec2(LABEL, ui.spacing().interact_size.y),
+        egui::Sense::hover(),
+    );
+
+    ui.painter_at(rect).text(
+        rect.left_center(),
+        egui::Align2::LEFT_CENTER,
+        said(name),
+        egui::TextStyle::Body.resolve(ui.style()),
+        colour,
+    );
+
+    if alike {
+        response
+    } else {
+        response.on_hover_text("Not the same in all that is chosen")
+    }
+}
+
+fn row(
+    ui: &mut Ui,
+    part: &str,
+    field: &Field,
+    value: &Value,
+    alike: bool,
+    whole: bool,
+    bench: &Bench,
+) -> Option<Value> {
+    ui.push_id((part, field.name), |ui| {
+        ui.horizontal(|ui| {
+            label(ui, field.name, alike).on_hover_text(field.kind.to_string());
+
+            if !field.may_be_nothing {
+                return edited(ui, part, field.name, field.kind, value, whole, bench);
+            }
+
+            let mut is_said = *value != Value::Nothing;
+
+            if ui.checkbox(&mut is_said, "").changed() {
+                return Some(if is_said {
+                    unsaid(field.kind)
+                } else {
+                    Value::Nothing
+                });
+            }
+
+            if is_said {
+                edited(ui, part, field.name, field.kind, value, whole, bench)
+            } else {
+                ui.label(RichText::new("left to itself").color(look::QUIET));
+
+                None
+            }
+        })
+        .inner
+    })
+    .inner
+}
+
+fn variable_row(
+    ui: &mut Ui,
+    part: &str,
+    name: &str,
+    value: &Value,
+    alike: bool,
+    bench: &Bench,
+) -> Option<Value> {
+    let kind = match value {
+        Value::Nothing => return None,
+        Value::Flag(_) => Kind::Flag,
+        Value::Number(_) => Kind::number(-1e12, 1e12, ""),
+        Value::Three(_) => Kind::Place,
+        Value::Text(_) => Kind::Text,
+    };
+
+    ui.push_id((part, name), |ui| {
+        ui.horizontal(|ui| {
+            label(ui, name, alike);
+
+            if ui
+                .small_button(glyph::REMOVE)
+                .on_hover_text("Leave it to the script")
+                .clicked()
+            {
+                return Some(Value::Nothing);
+            }
+
+            edited(ui, part, name, kind, value, false, bench)
+        })
+        .inner
+    })
+    .inner
+}
+
+fn unsaid(kind: Kind) -> Value {
+    match kind {
+        Kind::Flag => Value::Flag(true),
+
+        Kind::Number { least, most, .. } if least > 0.0 => {
+            Value::Number((least * most).sqrt().round().clamp(least, most))
+        }
+
+        Kind::Number { least, most, .. } => Value::Number(0.0_f64.clamp(least, most)),
+        Kind::Place => Value::Three([0.0; 3]),
+        Kind::Size | Kind::Colour => Value::Three([1.0; 3]),
+        Kind::Text => Value::Text(String::new()),
+        Kind::OneOf(choices) => Value::Text(choices.first().copied().unwrap_or("").to_owned()),
+    }
+}
+
+fn speed_at(number: f64, least: f64, most: f64) -> f64 {
+    let by_range = (most - least) / 400.0;
+    let by_size = number.abs() * 0.01;
+
+    by_size.max(0.005).min(by_range)
+}
+
+fn number<'a>(number: &'a mut f64, least: f64, most: f64, unit: &str) -> DragValue<'a> {
+    let spaced = if unit.is_empty() || unit == "°" || unit == "×" {
+        unit.to_owned()
+    } else {
+        format!(" {unit}")
+    };
+
+    let speed = speed_at(*number, least, most);
+
+    DragValue::new(number)
+        .speed(speed)
+        .range(least..=most)
+        .max_decimals(4)
+        .suffix(spaced)
+        .update_while_editing(false)
+}
+
+fn three(ui: &mut Ui, held: [f64; 3], least: f64, most: f64) -> Option<Value> {
+    let mut three = held;
+    let mut changed = false;
+    let spacing = ui.spacing().item_spacing.x;
+    let each = ((ui.available_width() - 2.0 * spacing) / 3.0).max(40.0);
+
+    for (axis, part) in three.iter_mut().enumerate() {
+        let speed = (part.abs() * 0.002).clamp(0.005, 1.0);
+        let response = ui.add_sized(
+            vec2(each, ui.spacing().interact_size.y),
+            DragValue::new(part)
+                .speed(speed)
+                .range(least..=most)
+                .max_decimals(4)
+                .update_while_editing(false),
+        );
+        let line = response.rect;
+
+        ui.painter().line_segment(
+            [
+                line.left_top() + vec2(1.0, 3.0),
+                line.left_bottom() + vec2(1.0, -3.0),
+            ],
+            egui::Stroke::new(2.0, look::AXES[axis]),
+        );
+        changed |= response.changed();
+    }
+
+    changed.then_some(Value::Three(three))
+}
+
+fn edited(
+    ui: &mut Ui,
+    part: &str,
+    name: &str,
+    kind: Kind,
+    value: &Value,
+    whole: bool,
+    bench: &Bench,
+) -> Option<Value> {
+    match (kind, value) {
+        (Kind::Flag, Value::Flag(flag)) => {
+            let mut flag = *flag;
+
+            ui.checkbox(&mut flag, "")
+                .changed()
+                .then_some(Value::Flag(flag))
+        }
+
+        (Kind::Number { least, most, unit }, Value::Number(held)) => {
+            let mut held = *held;
+            let wide = vec2(
+                ui.available_width().min(140.0),
+                ui.spacing().interact_size.y,
+            );
+            let drag = number(&mut held, least, most, unit);
+            let drag = if whole {
+                drag.speed(0.05).max_decimals(0)
+            } else {
+                drag
+            };
+
+            ui.add_sized(wide, drag)
+                .changed()
+                .then_some(Value::Number(if whole { held.round() } else { held }))
+        }
+
+        (Kind::Place, Value::Three(held)) => three(ui, *held, -FARTHEST, FARTHEST),
+        (Kind::Size, Value::Three(held)) => three(ui, *held, THINNEST, FARTHEST),
+
+        (Kind::Colour, Value::Three(held)) => {
+            let mut seen = shown(*held);
+
+            let picked = ui.color_edit_button_rgb(&mut seen).changed();
+
+            ui.label(
+                RichText::new(held.map(|part| format!("{part:.2}")).join("  ")).color(look::QUIET),
+            );
+
+            picked.then(|| Value::Three(reflecting(seen)))
+        }
+
+        (Kind::OneOf(choices), Value::Text(held)) => {
+            let mut picked = None;
+
+            ComboBox::from_id_salt("choice")
+                .selected_text(held)
+                .show_ui(ui, |ui| {
+                    for choice in choices {
+                        if ui.selectable_label(held == choice, *choice).clicked() {
+                            picked = Some(Value::Text((*choice).to_owned()));
+                        }
+                    }
+                });
+
+            picked
+        }
+
+        (_, Value::Text(held)) => {
+            let files = (name == FILE).then_some(match part {
+                "sound" => FileKind::Sound,
+                "script" => FileKind::Script,
+                _ => FileKind::Model,
+            });
+
+            text(ui, held, files, bench)
+        }
+
+        _ => None,
+    }
+}
+
+fn text(ui: &mut Ui, held: &str, files: Option<FileKind>, bench: &Bench) -> Option<Value> {
+    let salt: Salt = ui.scope_id().with("typed");
+    let room_for_a_choice = if files.is_some() { 30.0 } else { 0.0 };
+    let mut typed = ui
+        .data(|data| data.get_temp::<String>(salt))
+        .unwrap_or_else(|| held.to_owned());
+    let mut picked = None;
+
+    let is_changed = typed != held;
+    let response = ui.add(
+        TextEdit::singleline(&mut typed)
+            .desired_width(ui.available_width() - room_for_a_choice)
+            .text_color_opt(is_changed.then_some(Color32::WHITE)),
+    );
+
+    if response.has_focus() {
+        ui.data_mut(|data| data.insert_temp(salt, typed.clone()));
+    } else {
+        ui.data_mut(|data| data.remove_temp::<String>(salt));
+
+        if response.lost_focus() && typed != held {
+            picked = Some(typed);
+        }
+    }
+
+    if let Some(kind) = files {
+        if let Some(found) = response.dnd_release_payload::<Found>()
+            && found.kind == kind
+        {
+            picked = Some(found.file.clone());
+        }
+
+        ui.menu_button(glyph::MORE, |ui| {
+            ui.set_min_width(260.0);
+            ScrollArea::vertical().max_height(360.0).show(ui, |ui| {
+                for found in bench.files.of(kind) {
+                    if ui
+                        .selectable_label(found.file == held, &found.file)
+                        .clicked()
+                    {
+                        picked = Some(found.file.clone());
+                        ui.close();
+                    }
+                }
+            });
+        });
+    }
+
+    picked.map(Value::Text)
+}

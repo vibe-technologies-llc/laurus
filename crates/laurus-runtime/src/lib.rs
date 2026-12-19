@@ -46,5 +46,5 @@ pub use crate::{
     prefabs::PrefabFiles,
     session::{Session, Step},
     sound::Sound,
-    stage::{Folders, Stage},
+    stage::{Folders, Reach, Stage},
 };

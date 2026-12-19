@@ -38,6 +38,12 @@ bevy_ecs = { version = "0.20.1", default-features = false, features = ["std", "m
 ash = { version = "0.38.0", default-features = false, features = ["debug", "loaded", "std"] }
 parking_lot = { version = "0.13.0", default-features = false }
 blake3 = { version = "1.8.9", default-features = false, features = ["std", "pure"] }
+egui = {
+    version = "0.38.1",
+    default-features = false,
+    features = ["default_fonts", "monochrome_emoji_fonts"]
+}
+egui_tiles = { version = "0.19.0", default-features = false }
 glam = { version = "0.34.3", default-features = false, features = ["std", "f64"] }
 kbvm = { version = "0.2.0", default-features = false, features = ["compose"] }
 laurus-core = { version = "0.1.0", path = "crates/laurus-core" }

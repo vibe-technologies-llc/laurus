@@ -1,0 +1,830 @@
+use std::{
+    fs,
+    io::Write as _,
+    path::{Path, PathBuf},
+    time::Duration,
+};
+
+use egui::{Button, Key as Pressed, Modifiers, Panel, RichText, Ui};
+use glam::DVec3;
+use laurus_platform::{Button as PointerButton, Event, Key, Press, Size};
+use laurus_render::{Area, Exposure, Overlay, View};
+use laurus_runtime::{Around, Folders, Game, Overseer, Oversight, Stage};
+use laurus_scene::{Id, Place, Standing, View as Seen, Written};
+
+use crate::{
+    bench::{Ask, Bench},
+    dialog::{Answer, Dialog},
+    dock::{Pane, Panels, Shown, laid_out},
+    error::{Error, Result},
+    face::{Face, pixels_of},
+    glyph,
+    handles::Tool,
+    log::Messages,
+    look,
+    panels::viewport::{Sight, tools, views_menu},
+};
+
+const A_NEW_SCENE: &str = "laurus = \"scene\"
+version = 1
+
+[sky]
+
+[entities.view]
+place = { at = [0.0, 1.7, 4.0] }
+view = {}
+";
+const SHARE_OF_THE_LAST_FRAME: f32 = 0.05;
+
+#[derive(Default)]
+struct Passed {
+    keys: Vec<Key>,
+    buttons: Vec<PointerButton>,
+}
+
+struct Told {
+    fraction_of_a_second: f32,
+    brings: Option<String>,
+    missing: usize,
+    opens_for: Option<Duration>,
+}
+
+pub struct Editor {
+    face: Face,
+    dock: egui_tiles::Tree<Pane>,
+    panels: Panels,
+    bench: Bench,
+    dialog: Option<Dialog>,
+    opening: Option<PathBuf>,
+    to_open: Option<PathBuf>,
+    leaves: bool,
+    is_in_the_game: bool,
+    stood_before_the_game: Option<View>,
+    passed: Passed,
+    seconds_a_frame: f32,
+}
+
+impl Passed {
+    fn on(&mut self, events: &[Event], passes: bool, ends: bool) -> Vec<Event> {
+        let mut heard = Vec::new();
+
+        for event in events {
+            let is_passed = match event {
+                Event::Focused(_) | Event::Resized { .. } => true,
+
+                Event::Key {
+                    key: Key::Escape | Key::F5,
+                    ..
+                } => false,
+
+                Event::Key {
+                    key,
+                    press: Press::Pressed,
+                } if passes => {
+                    self.keys.push(*key);
+
+                    true
+                }
+
+                Event::PointerButton {
+                    button,
+                    press: Press::Pressed,
+                } if passes => {
+                    self.buttons.push(*button);
+
+                    true
+                }
+
+                _ => passes,
+            };
+
+            if is_passed {
+                heard.push(*event);
+            }
+        }
+
+        if ends {
+            heard.extend(self.keys.drain(..).map(|key| Event::Key {
+                key,
+                press: Press::Released,
+            }));
+            heard.extend(self.buttons.drain(..).map(|button| Event::PointerButton {
+                button,
+                press: Press::Released,
+            }));
+        }
+
+        heard
+    }
+}
+
+fn begun(path: &Path) -> Result<()> {
+    let beginning = |source| Error::Beginning {
+        path: path.to_owned(),
+        source,
+    };
+
+    if path.exists() {
+        return Err(Error::AlreadyThere {
+            path: path.to_owned(),
+        });
+    }
+
+    if let Some(folder) = path.parent() {
+        fs::create_dir_all(folder).map_err(beginning)?;
+    }
+
+    fs::File::create_new(path)
+        .and_then(|mut file| file.write_all(A_NEW_SCENE.as_bytes()))
+        .map_err(beginning)
+}
+
+impl Editor {
+    pub fn new(messages: Messages, folders: Folders) -> Self {
+        Self {
+            face: Face::default(),
+            dock: laid_out(),
+            panels: Panels::default(),
+            bench: Bench::new(messages, folders),
+            dialog: None,
+            opening: None,
+            to_open: None,
+            leaves: false,
+            is_in_the_game: false,
+            stood_before_the_game: None,
+            passed: Passed::default(),
+            seconds_a_frame: 0.0,
+        }
+    }
+
+    pub fn opens(&mut self, path: &Path) {
+        self.bench.puts_away();
+        self.panels.viewport.forgets();
+        self.opening = Some(path.to_owned());
+        self.is_in_the_game = false;
+    }
+
+    pub fn take_what_to_open(&mut self) -> Option<PathBuf> {
+        self.to_open.take()
+    }
+
+    pub const fn leaves(&self) -> bool {
+        self.leaves
+    }
+
+    pub fn asks_what_to_open(&mut self) {
+        self.bench.asks.push(Ask::Open);
+    }
+
+    pub fn is_asked_to_leave(&mut self) {
+        self.bench.asks.push(Ask::Leave);
+    }
+
+    pub fn complain(&mut self, error: &Error) {
+        self.opening = None;
+        self.bench.messages.complain(error);
+    }
+
+    pub fn choose(&mut self, word: &str) -> Result<()> {
+        let known = Id::new(word).filter(|id| {
+            self.bench
+                .document
+                .as_ref()
+                .is_some_and(|document| document.scene().entities.contains_key(id))
+        });
+
+        let Some(id) = known else {
+            return Err(Error::NoSuchEntity {
+                word: word.to_owned(),
+            });
+        };
+
+        self.bench.choose(&id, false);
+        self.bench.scrolls_to_the_foremost = true;
+
+        Ok(())
+    }
+
+    fn unless_unsaved(&mut self, then: Ask) -> bool {
+        let is_unsaved = self
+            .bench
+            .document
+            .as_ref()
+            .is_some_and(|document| document.is_unsaved());
+
+        if is_unsaved {
+            self.dialog = Some(Dialog::Unsaved { then });
+        }
+
+        !is_unsaved
+    }
+
+    fn save(&mut self) -> bool {
+        let saved = self.bench.document.as_mut().map(|document| document.save());
+
+        saved.is_some_and(|saved| self.bench.tried(saved).is_some())
+    }
+
+    fn does(&mut self, ask: Ask, stage: Option<(&mut Stage, View)>) {
+        match ask {
+            Ask::New => {
+                if self.unless_unsaved(Ask::New) {
+                    self.dialog = Some(Dialog::New {
+                        typed: String::new(),
+                    });
+                }
+            }
+
+            Ask::Open => {
+                if self.unless_unsaved(Ask::Open) {
+                    self.dialog = Some(Dialog::to_open());
+                }
+            }
+
+            Ask::OpenThis(path) => {
+                if self.unless_unsaved(Ask::OpenThis(path.clone())) {
+                    self.to_open = Some(path);
+                }
+            }
+
+            Ask::Leave => self.leaves = self.unless_unsaved(Ask::Leave),
+
+            Ask::Save => {
+                self.save();
+            }
+
+            Ask::SaveAs => {
+                if let Some(document) = &self.bench.document {
+                    self.dialog = Some(Dialog::to_save(document.path()));
+                }
+            }
+
+            Ask::Play => {
+                if let Some((stage, view)) = stage {
+                    self.plays(stage, view);
+                }
+            }
+
+            Ask::Stop => {
+                if let Some((stage, _)) = stage {
+                    stage.stop();
+                    self.bench.plays = false;
+                    self.is_in_the_game = false;
+                    self.panels.viewport.stands_at = self.stood_before_the_game.take();
+                }
+            }
+
+            Ask::Frame => {
+                if let Some((stage, view)) = stage {
+                    self.panels
+                        .viewport
+                        .frames(stage, &view, &self.bench.chosen);
+                }
+            }
+
+            Ask::StandAt(view) => self.panels.viewport.stands_at = Some(view),
+
+            Ask::ViewFromHere => {
+                if let Some((_, view)) = stage {
+                    self.adds_a_view(&view);
+                }
+            }
+        }
+    }
+
+    fn plays(&mut self, stage: &mut Stage, view: View) {
+        let played = stage
+            .play(Game::default())
+            .map_err(|source| Error::Runtime { source });
+
+        if self.bench.tried(played).is_some() {
+            self.bench.plays = true;
+            self.is_in_the_game = true;
+            self.stood_before_the_game = Some(view);
+        }
+    }
+
+    fn adds_a_view(&mut self, view: &View) {
+        let right = view.toward.cross(view.up).normalize_or(glam::Vec3::X);
+        let stands = Standing {
+            at: view.position,
+            turned: glam::Mat3::from_cols(right, right.cross(view.toward), -view.toward),
+        };
+        let seen = Seen {
+            field: (view.vertical_field.to_degrees() * 100.0).round() / 100.0,
+            stops: match view.exposure {
+                Exposure::Held { stops } => Some(stops),
+                Exposure::Metered { .. } => None,
+            },
+            ..Seen::default()
+        };
+        let place = Standing::default().place_of(&stands);
+        let rounded = |part: f32| (part * 1000.0).round() / 1000.0;
+
+        let place = Place {
+            at: DVec3::from(place.at)
+                .to_array()
+                .map(|part| (part * 1000.0).round() / 1000.0),
+            bearing: rounded(place.bearing),
+            pitch: rounded(place.pitch),
+            roll: 0.0,
+            scale: 1.0,
+        };
+
+        self.bench
+            .add("view", Written::default().with(&place).with(&seen));
+    }
+
+    fn answered(&mut self, answer: Answer) {
+        self.dialog = None;
+
+        match answer {
+            Answer::Never => {}
+            Answer::Open(path) => self.to_open = Some(path),
+
+            Answer::New(path) => {
+                if self.bench.tried(begun(&path)).is_some() {
+                    self.to_open = Some(path);
+                }
+            }
+
+            Answer::SaveAs(path) => {
+                let saved = self
+                    .bench
+                    .document
+                    .as_mut()
+                    .map(|document| document.save_as(&path));
+
+                if let Some(saved) = saved {
+                    self.bench.tried(saved);
+                }
+            }
+
+            Answer::SaveThen(then) => {
+                if self.save() {
+                    self.bench.asks.push(then);
+                }
+            }
+
+            Answer::LoseThen(then) => {
+                self.bench.document = None;
+                self.bench.asks.push(then);
+            }
+        }
+    }
+
+    fn takes_up_a_stage(&mut self, around: &Around<'_>) {
+        let Some(watched) = &around.watched else {
+            return;
+        };
+
+        if let Some(path) = self.opening.take() {
+            self.bench.takes_up(&path, watched.stage);
+        }
+    }
+
+    fn hears_of_the_game(&mut self, events: &[Event]) {
+        for event in events {
+            match event {
+                Event::Key {
+                    key: Key::F5,
+                    press: Press::Pressed,
+                } => self.bench.asks.push(if self.bench.plays {
+                    Ask::Stop
+                } else {
+                    Ask::Play
+                }),
+
+                Event::Key {
+                    key: Key::Escape,
+                    press: Press::Pressed,
+                } if self.bench.plays => {
+                    if self.is_in_the_game {
+                        self.is_in_the_game = false;
+                    } else {
+                        self.bench.asks.push(Ask::Stop);
+                    }
+                }
+
+                Event::PointerButton {
+                    press: Press::Pressed,
+                    ..
+                } if self.bench.plays => self.is_in_the_game = self.panels.viewport.is_hovered,
+
+                Event::Focused(false) => self.is_in_the_game = false,
+                _ => {}
+            }
+        }
+    }
+
+    fn drawn(
+        &mut self,
+        around: &Around<'_>,
+        views: &[(String, View)],
+    ) -> Result<laurus_platform::Cursor> {
+        let sight = around.watched.as_ref().map(|watched| Sight {
+            stage: watched.stage,
+            view: watched.view,
+            found: watched.found.clone(),
+        });
+
+        self.seconds_a_frame +=
+            (around.passed.as_secs_f32() - self.seconds_a_frame) * SHARE_OF_THE_LAST_FRAME;
+
+        let told = Told {
+            fraction_of_a_second: self.seconds_a_frame,
+            brings: sight
+                .as_ref()
+                .and_then(|sight| sight.stage.is_bringing())
+                .map(str::to_owned),
+            missing: sight
+                .as_ref()
+                .map_or(0, |sight| sight.stage.missing().len()),
+            opens_for: around.opens_for,
+        };
+        let hears_keys = !self.panels.viewport.is_flying && !self.is_in_the_game;
+        let types = self.face.wants_the_keyboard();
+
+        let Self {
+            face,
+            dock,
+            panels,
+            bench,
+            dialog,
+            is_in_the_game,
+            ..
+        } = self;
+        let mut answer = None;
+
+        panels.viewport.is_shown = false;
+
+        let cursor = face.drawn(around, hears_keys, |ui| {
+            let is_another = ui.input(|input| {
+                input.pointer.any_pressed()
+                    || input.key_pressed(Pressed::Tab)
+                    || input.key_pressed(Pressed::Enter)
+            });
+
+            if is_another {
+                bench.another_gesture();
+            }
+
+            if dialog.is_none() {
+                shortcuts(ui, bench, types);
+            }
+
+            menu(ui, bench, views);
+            status(ui, bench, &told, *is_in_the_game);
+            dock.ui(
+                &mut Shown {
+                    bench,
+                    panels,
+                    sight: sight.as_ref(),
+                },
+                ui,
+            );
+
+            if let Some(dialog) = dialog
+                && let Some(given) = dialog.show(ui.ctx())
+            {
+                answer = Some(given);
+            }
+        })?;
+
+        if let Some(answer) = answer {
+            self.answered(answer);
+        }
+
+        Ok(cursor)
+    }
+
+    fn shows_the_world_in(&self, pixels_a_point: f32, size: Size) -> Area {
+        if self.panels.viewport.is_shown {
+            pixels_of(self.panels.viewport.shown_in, pixels_a_point, size)
+        } else {
+            Area::whole(Size {
+                width: 0,
+                height: 0,
+            })
+        }
+    }
+}
+
+impl Overseer for Editor {
+    fn oversees(&mut self, mut around: Around<'_>) -> laurus_runtime::Result<Oversight> {
+        let pixels_a_point = 1.0 / around.points_a_pixel;
+        let passed_before = self.panels.viewport.is_flying || self.is_in_the_game;
+
+        self.takes_up_a_stage(&around);
+        self.hears_of_the_game(around.events);
+        self.bench.lets_go_of_what_is_gone();
+
+        let views = around
+            .watched
+            .as_mut()
+            .map(|watched| {
+                watched
+                    .stage
+                    .views()
+                    .into_iter()
+                    .map(|named| (named.name, named.view))
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
+        let drawn = self.drawn(&around, &views);
+        let cursor = self.bench.tried(drawn).unwrap_or_default();
+
+        let Around {
+            events,
+            size,
+            mut watched,
+            ..
+        } = around;
+
+        if let Some(watched) = &mut watched
+            && let Some(document) = &mut self.bench.document
+            && let Some(changed) = document.take_what_changed()
+        {
+            let followed = watched
+                .stage
+                .change(document.scene(), &changed.entities, changed.whole)
+                .map_err(|source| Error::Runtime { source });
+
+            self.bench.tried(followed);
+        }
+
+        for ask in std::mem::take(&mut self.bench.asks) {
+            let stage = watched
+                .as_mut()
+                .map(|watched| (&mut *watched.stage, watched.view));
+
+            self.does(ask, stage);
+        }
+
+        let passes = self.panels.viewport.is_flying || self.is_in_the_game;
+        let world_in = self.shows_the_world_in(pixels_a_point, size);
+
+        self.face.shows_the_world_in(world_in);
+
+        Ok(Oversight {
+            world_in,
+            heard: self
+                .passed
+                .on(events, passes || passed_before, passed_before && !passes),
+            cursor,
+            stands_at: self.panels.viewport.stands_at.take(),
+            lets_the_pointer_go: !passes,
+            asks_what_is_at: self.panels.viewport.asks_what_is_at(pixels_a_point),
+        })
+    }
+
+    fn overlay(&self) -> Option<Overlay<'_>> {
+        self.face.overlay()
+    }
+}
+
+fn shortcuts(ui: &Ui, bench: &mut Bench, types: bool) {
+    const REDOES: [(Modifiers, Pressed); 2] = [
+        (Modifiers::COMMAND.plus(Modifiers::SHIFT), Pressed::Z),
+        (Modifiers::COMMAND, Pressed::Y),
+    ];
+    const ASKED_WITH_CONTROL: [(Pressed, Ask); 3] = [
+        (Pressed::S, Ask::Save),
+        (Pressed::O, Ask::Open),
+        (Pressed::N, Ask::New),
+    ];
+    const TOOLS: [(Pressed, Tool); 4] = [
+        (Pressed::Q, Tool::Select),
+        (Pressed::W, Tool::Move),
+        (Pressed::E, Tool::Turn),
+        (Pressed::R, Tool::Scale),
+    ];
+
+    let pressed = |held, key| ui.input_mut(|input| input.consume_key(held, key));
+
+    if pressed(Modifiers::COMMAND.plus(Modifiers::SHIFT), Pressed::S) {
+        bench.asks.push(Ask::SaveAs);
+    }
+
+    for (key, ask) in ASKED_WITH_CONTROL {
+        if pressed(Modifiers::COMMAND, key) {
+            bench.asks.push(ask);
+        }
+    }
+
+    if types || bench.plays {
+        return;
+    }
+
+    for (held, key) in REDOES {
+        if pressed(held, key)
+            && let Some(document) = &mut bench.document
+        {
+            document.redo();
+        }
+    }
+
+    if pressed(Modifiers::COMMAND, Pressed::Z)
+        && let Some(document) = &mut bench.document
+    {
+        document.undo();
+    }
+
+    if pressed(Modifiers::COMMAND, Pressed::D) {
+        bench.duplicate_the_chosen();
+    }
+
+    if pressed(Modifiers::NONE, Pressed::Delete) {
+        bench.delete_the_chosen();
+    }
+
+    if pressed(Modifiers::NONE, Pressed::F) {
+        bench.asks.push(Ask::Frame);
+    }
+
+    if pressed(Modifiers::NONE, Pressed::X) {
+        bench.in_its_own_axes = !bench.in_its_own_axes;
+    }
+
+    for (key, tool) in TOOLS {
+        if pressed(Modifiers::NONE, key) {
+            bench.tool = tool;
+        }
+    }
+}
+
+fn menu(ui: &mut Ui, bench: &mut Bench, views: &[(String, View)]) {
+    Panel::top("menu").exact_size(32.0).show(ui, |ui| {
+        ui.horizontal_centered(|ui| {
+            scene_menu(ui, bench);
+            edit_menu(ui, bench);
+            ui.menu_button("Views", |ui| views_menu(ui, bench, views));
+            ui.separator();
+            tools(ui, bench);
+            ui.separator();
+            play_button(ui, bench);
+
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if let Some(document) = &bench.document {
+                    let unsaved = if document.is_unsaved() {
+                        glyph::UNSAVED
+                    } else {
+                        ""
+                    };
+
+                    ui.label(
+                        RichText::new(format!("{unsaved}  {}", document.path().display()))
+                            .color(look::QUIET),
+                    );
+                }
+            });
+        });
+    });
+}
+
+fn scene_menu(ui: &mut Ui, bench: &mut Bench) {
+    const ASKED: [(&str, &str, Ask, bool); 4] = [
+        ("New…", "Ctrl+N", Ask::New, false),
+        ("Open…", "Ctrl+O", Ask::Open, false),
+        ("Save", "Ctrl+S", Ask::Save, true),
+        ("Save as…", "Ctrl+Shift+S", Ask::SaveAs, true),
+    ];
+
+    ui.menu_button("Scene", |ui| {
+        for (said, keys, ask, of_a_scene) in ASKED {
+            let button = Button::new(said).shortcut_text(keys);
+
+            if ui
+                .add_enabled(!of_a_scene || bench.document.is_some(), button)
+                .clicked()
+            {
+                bench.asks.push(ask);
+            }
+        }
+
+        ui.separator();
+
+        if ui.button("Leave").clicked() {
+            bench.asks.push(Ask::Leave);
+        }
+    });
+}
+
+fn edit_menu(ui: &mut Ui, bench: &mut Bench) {
+    ui.menu_button("Edit", |ui| {
+        let can_undo = bench
+            .document
+            .as_ref()
+            .and_then(|document| document.can_undo());
+        let can_redo = bench
+            .document
+            .as_ref()
+            .and_then(|document| document.can_redo());
+        let said = |does: &str, what: Option<&str>| match what {
+            Some(what) => format!("{does}: {what}"),
+            None => does.to_owned(),
+        };
+
+        let undo = Button::new(said("Undo", can_undo)).shortcut_text("Ctrl+Z");
+        let redo = Button::new(said("Redo", can_redo)).shortcut_text("Ctrl+Shift+Z");
+
+        if ui.add_enabled(can_undo.is_some(), undo).clicked()
+            && let Some(document) = &mut bench.document
+        {
+            document.undo();
+        }
+
+        if ui.add_enabled(can_redo.is_some(), redo).clicked()
+            && let Some(document) = &mut bench.document
+        {
+            document.redo();
+        }
+
+        ui.separator();
+        ui.add_enabled_ui(!bench.chosen.is_empty(), |ui| {
+            crate::panels::tree::chosen_menu(ui, bench);
+        });
+    });
+}
+
+fn play_button(ui: &mut Ui, bench: &mut Bench) {
+    let (said, ask, colour) = if bench.plays {
+        (format!("{}  Stop", glyph::STOP), Ask::Stop, look::PLAYING)
+    } else {
+        (format!("{}  Play", glyph::PLAY), Ask::Play, look::ACCENT)
+    };
+
+    let button = Button::new(RichText::new(said).color(colour));
+
+    if ui
+        .add_enabled(bench.document.is_some(), button)
+        .on_hover_text("F5. While it plays, Esc gives the pointer back and then stops it")
+        .clicked()
+    {
+        bench.asks.push(ask);
+    }
+}
+
+fn status(ui: &mut Ui, bench: &Bench, told: &Told, is_in_the_game: bool) {
+    Panel::bottom("status").exact_size(24.0).show(ui, |ui| {
+        ui.horizontal_centered(|ui| {
+            let quiet = |said: String| RichText::new(said).color(look::QUIET);
+
+            if told.fraction_of_a_second > 0.0 {
+                ui.label(quiet(format!("{:.1} ms", told.fraction_of_a_second * 1e3)));
+            }
+
+            if let Some(document) = &bench.document {
+                ui.label(quiet(format!(
+                    "{} entities",
+                    document.scene().entities.len()
+                )));
+            }
+
+            if bench.chosen.len() > 1 {
+                ui.label(quiet(format!("{} chosen", bench.chosen.len())));
+            }
+
+            if let Some(opens_for) = told.opens_for {
+                ui.label(quiet(format!("opening, {:.0} s", opens_for.as_secs_f32())));
+            }
+
+            if let Some(brings) = &told.brings {
+                ui.spinner();
+                ui.label(quiet(format!("bringing in {brings}")));
+            }
+
+            if told.missing > 0 {
+                ui.label(
+                    RichText::new(format!("{} models are missing", told.missing))
+                        .color(look::WARNING),
+                );
+            }
+
+            if bench.plays {
+                let said = if is_in_the_game {
+                    "playing; Esc gives the pointer back"
+                } else {
+                    "playing; click into the view to take part"
+                };
+
+                ui.label(RichText::new(said).color(look::PLAYING));
+            }
+
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if let Some(last) = bench.messages.last() {
+                    let colour = match last.level {
+                        tracing::Level::ERROR => look::WRONG,
+                        tracing::Level::WARN => look::WARNING,
+                        _ => look::QUIET,
+                    };
+
+                    ui.add(egui::Label::new(RichText::new(last.said).color(colour)).truncate());
+                }
+            });
+        });
+    });
+}
+
+#[cfg(test)]
+mod tests;

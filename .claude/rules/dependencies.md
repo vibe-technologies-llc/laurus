@@ -84,6 +84,13 @@ The keyboard's map is read by **`kbvm`**, pure Rust and without the features tha
 registry of layouts: it reads keymaps and compose files under a bound on their work. `xkbcommon-rs`, a
 port of the C library, is older and states no licence, and the binding to libxkbcommon was not needed.
 
+The editor's panels are **`egui`**, with **`egui_tiles`** for the docking, pure Rust and without any
+of the crates that open its windows or draw for it: it is handed our events and gives back triangles,
+which the renderer lays over the world (`editor.md`). It brings more crates than the rest of the list
+(text shaping and a glyph rasterizer among them), reached by `laurus-editor` alone, so a game carries
+none of them. A toolkit that keeps its widgets between frames would redraw less, and each weighed
+owns its window or its renderer, which here must stay one picture in one colour space.
+
 Each further one is argued in this list when it lands. The pure-Rust
 crate is tried first, every time.
 

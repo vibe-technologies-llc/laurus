@@ -1,0 +1,244 @@
+use std::{
+    collections::BTreeSet,
+    path::{Path, PathBuf},
+};
+
+use glam::DVec3;
+use laurus_render::View;
+use laurus_runtime::{Folders, PrefabFiles, Stage};
+use laurus_scene::{Id, Model, Place, Registry, Value, Written};
+
+use crate::{
+    document::{Document, Hand, called_after},
+    error::Result,
+    files::{Files, Found, Kind},
+    handles::Tool,
+    log::Messages,
+};
+
+const SOUND: &str = "sound";
+const SCRIPT: &str = "script";
+const FILE: &str = "file";
+const LOOPS: &str = "loops";
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Ask {
+    Play,
+    Stop,
+    Save,
+    SaveAs,
+    New,
+    Open,
+    OpenThis(PathBuf),
+    Leave,
+    Frame,
+    StandAt(View),
+    ViewFromHere,
+}
+
+pub struct Bench {
+    pub document: Option<Document>,
+    pub chosen: BTreeSet<Id>,
+    pub foremost: Option<Id>,
+    pub tool: Tool,
+    pub in_its_own_axes: bool,
+    pub messages: Messages,
+    pub folders: Folders,
+    pub files: Files,
+    pub asks: Vec<Ask>,
+    pub plays: bool,
+    pub shows_what_is_not_seen: bool,
+    pub scrolls_to_the_foremost: bool,
+    pub ahead: DVec3,
+    gesture: u64,
+}
+
+impl Bench {
+    pub fn new(messages: Messages, folders: Folders) -> Self {
+        Self {
+            document: None,
+            chosen: BTreeSet::new(),
+            foremost: None,
+            tool: Tool::default(),
+            in_its_own_axes: false,
+            messages,
+            folders,
+            files: Files::default(),
+            asks: Vec::new(),
+            plays: false,
+            shows_what_is_not_seen: true,
+            scrolls_to_the_foremost: false,
+            ahead: DVec3::ZERO,
+            gesture: 0,
+        }
+    }
+
+    pub fn takes_up(&mut self, path: &Path, stage: &Stage) {
+        let Some(written) = stage.written() else {
+            return;
+        };
+        let world = &stage.game.world;
+        let beside = match path.parent() {
+            Some(folder) if !folder.as_os_str().is_empty() => folder,
+            _ => Path::new("."),
+        };
+
+        self.chosen.clear();
+        self.foremost = None;
+        self.files = Files::within(&[beside, &self.folders.sources]);
+        self.document = Some(Document::of(
+            path,
+            written.clone(),
+            world.resource::<PrefabFiles>().clone(),
+            world.resource::<Registry>().clone(),
+        ));
+    }
+
+    pub fn puts_away(&mut self) {
+        self.document = None;
+        self.chosen.clear();
+        self.foremost = None;
+        self.plays = false;
+    }
+
+    pub fn another_gesture(&mut self) {
+        self.gesture += 1;
+    }
+
+    pub const fn hand(&self) -> Hand {
+        Hand(self.gesture)
+    }
+
+    pub fn choose(&mut self, id: &Id, adds: bool) {
+        if !adds {
+            self.chosen.clear();
+        }
+
+        if adds && self.chosen.remove(id) {
+            if self.foremost.as_ref() == Some(id) {
+                self.foremost = self.chosen.last().cloned();
+            }
+
+            return;
+        }
+
+        self.chosen.insert(id.clone());
+        self.foremost = Some(id.clone());
+    }
+
+    pub fn choose_all(&mut self, ids: BTreeSet<Id>) {
+        self.foremost = ids.first().cloned();
+        self.chosen = ids;
+    }
+
+    pub fn choose_nothing(&mut self) {
+        self.chosen.clear();
+        self.foremost = None;
+    }
+
+    pub fn lets_go_of_what_is_gone(&mut self) {
+        let Some(document) = &self.document else {
+            return;
+        };
+        let entities = &document.scene().entities;
+
+        self.chosen.retain(|id| entities.contains_key(id));
+
+        if self
+            .foremost
+            .as_ref()
+            .is_none_or(|id| !self.chosen.contains(id))
+        {
+            self.foremost = self.chosen.last().cloned();
+        }
+    }
+
+    pub fn tried<T>(&self, done: Result<T>) -> Option<T> {
+        done.inspect_err(|error| self.messages.complain(error)).ok()
+    }
+
+    pub fn delete_the_chosen(&mut self) {
+        if let Some(document) = &mut self.document {
+            document.delete(&self.chosen);
+        }
+
+        self.choose_nothing();
+    }
+
+    pub fn duplicate_the_chosen(&mut self) {
+        if let Some(document) = &mut self.document {
+            let copies = document.duplicate(&self.chosen);
+
+            self.choose_all(copies);
+            self.scrolls_to_the_foremost = true;
+        }
+    }
+
+    pub fn add(&mut self, like: &str, written: Written) {
+        if let Some(document) = &mut self.document
+            && let Some(id) = document.add(like, written)
+        {
+            self.choose(&id, false);
+            self.scrolls_to_the_foremost = true;
+        }
+    }
+
+    pub fn place(&mut self, found: &Found, at: [f64; 3]) {
+        let Some(document) = &mut self.document else {
+            return;
+        };
+        let place = Place {
+            at,
+            ..Place::default()
+        };
+        let file = Value::Text(found.file.clone());
+
+        let placed = match found.kind {
+            Kind::Scene => document.place(&found.file, &place),
+
+            Kind::Model => Ok(document.add(
+                &called_after(&found.file),
+                Written::default().with(&place).with(&Model {
+                    file: found.file.clone(),
+                    ..Model::default()
+                }),
+            )),
+
+            Kind::Sound => {
+                let mut written = Written::default().with(&place);
+
+                written.parts.extend(document.part_with(SOUND, FILE, &file));
+
+                if let Some(sound) = document.registry().part(SOUND)
+                    && let Some(table) = written.parts.get(SOUND)
+                    && let Ok(table) = sound.with(table, LOOPS, &Value::Flag(true))
+                {
+                    written.parts.insert(SOUND.to_owned(), table);
+                }
+
+                Ok(document.add(&called_after(&found.file), written))
+            }
+
+            Kind::Script => {
+                let script = document.part_with(SCRIPT, FILE, &file);
+
+                if !self.chosen.is_empty() {
+                    document.put_parts(&self.chosen, &script);
+
+                    return;
+                }
+
+                let mut written = Written::default().with(&place);
+
+                written.parts.extend(script);
+
+                Ok(document.add(&called_after(&found.file), written))
+            }
+        };
+
+        if let Some(Some(id)) = self.tried(placed) {
+            self.choose(&id, false);
+            self.scrolls_to_the_foremost = true;
+        }
+    }
+}

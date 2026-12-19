@@ -13,7 +13,7 @@ use laurus_color::Primaries;
 use laurus_input::Controls;
 use laurus_physics::Forms;
 use laurus_render::{Cone, Exposure, Fog, Found, Gpu, Lamp, Placing, Scene, Sky, View, World};
-use laurus_scene::{self as scene, Id, Name, Registry, Spot, Standing, Whole};
+use laurus_scene::{self as scene, Id, Known, Name, Registry, Spot, Standing, Whole};
 
 use crate::{
     error::{Error, Result},
@@ -32,6 +32,13 @@ const BINDINGS: &str = "bindings.toml";
 const LOST_WHERE_NOTHING_IS_MADE_OUT: f32 = 3.912;
 const FOUR_PI: f32 = 4.0 * std::f32::consts::PI;
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Reach {
+    pub standing: Standing,
+    pub within: [Vec3; 2],
+}
+
+#[derive(Clone, Debug)]
 pub struct Folders {
     pub sources: PathBuf,
     pub library: PathBuf,
@@ -284,6 +291,34 @@ impl Stage {
         )
     }
 
+    pub fn is_bringing(&self) -> Option<&str> {
+        self.models.is_bringing()
+    }
+
+    pub const fn missing(&self) -> &BTreeSet<String> {
+        self.models.missing()
+    }
+
+    pub fn reach_of(&self, id: &Id) -> Option<Reach> {
+        let world = &self.game.world;
+        let entity = world.resource::<Known>().entity(id)?;
+
+        let held = self.models.worn_by(world.get::<scene::Model>(entity)?)?;
+
+        Some(Reach {
+            standing: *world.get::<Standing>(entity)?,
+            within: held.reach()?,
+        })
+    }
+
+    pub fn standing_of(&self, id: &Id) -> Option<Standing> {
+        let world = &self.game.world;
+
+        world
+            .get::<Standing>(world.resource::<Known>().entity(id)?)
+            .copied()
+    }
+
     pub const fn written(&self) -> Option<&scene::Scene> {
         match &self.edited {
             Some(edited) => Some(&edited.written),
@@ -305,7 +340,22 @@ impl Stage {
             None => &mut self.game.world,
         };
 
-        edited.written.clone_from(written);
+        for id in entities {
+            match written.entities.get(id) {
+                Some(entity) => {
+                    edited.written.entities.insert(id.clone(), entity.clone());
+                }
+
+                None => {
+                    edited.written.entities.remove(id);
+                }
+            }
+        }
+
+        if whole {
+            edited.written.whole.clone_from(&written.whole);
+        }
+
         world
             .resource_scope(|world, registry: Mut<'_, Registry>| {
                 written.followed_by(world, &registry, entities)?;

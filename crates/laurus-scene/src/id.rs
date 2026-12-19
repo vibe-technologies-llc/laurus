@@ -55,7 +55,7 @@ impl Id {
         self.0.replace(WITHIN, "-")
     }
 
-    pub(crate) fn moved(&self, from: &Self, to: &Self) -> Option<Self> {
+    pub fn moved(&self, from: &Self, to: &Self) -> Option<Self> {
         Self::new(&format!("{to}{}", self.0.strip_prefix(&*from.0)?))
     }
 

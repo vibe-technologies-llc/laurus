@@ -1,0 +1,751 @@
+use std::collections::BTreeSet;
+
+use egui::{
+    Align2, Color32, Key, PointerButton, Pos2, Rect, Response, RichText, Sense, Stroke, Ui, vec2,
+};
+use glam::{DVec3, EulerRot, Mat3, Quat, Vec3};
+use laurus_render::View;
+use laurus_runtime::{Pointed, Reach, Stage};
+use laurus_scene::{Id, Lamp, Spot, Standing, View as Seen};
+
+use super::tree::{chosen_menu, glyph_of};
+use crate::{
+    bench::{Ask, Bench},
+    camera::Camera,
+    document::{Document, Hand},
+    files::Found,
+    glyph,
+    handles::{Grip, Handles, Tool, paint_the_axes},
+    look,
+};
+
+const MOST_MARKS: usize = 4096;
+const MOST_OUTLINED: usize = 256;
+const FARTHEST_MARK: f64 = 250.0;
+const AROUND_A_MARK: f32 = 11.0;
+const METRES_AHEAD_AT_FIRST: f32 = 5.0;
+const FARTHEST_PLACED: f32 = 60.0;
+const NEARER_A_POINT: f32 = 0.0025;
+const TURNED_A_POINT: f32 = 0.006;
+const STEEPEST: f32 = 1.55;
+const RADIUS_OF_WHAT_HAS_NONE: f32 = 0.4;
+const SIDES_OF_A_CIRCLE: usize = 32;
+
+const SIDES_OF_A_BOX: [[usize; 2]; 12] = [
+    [0, 1],
+    [2, 3],
+    [4, 5],
+    [6, 7],
+    [0, 2],
+    [1, 3],
+    [4, 6],
+    [5, 7],
+    [0, 4],
+    [1, 5],
+    [2, 6],
+    [3, 7],
+];
+
+struct Gripped {
+    grip: Grip,
+    from: Pos2,
+    handles: Handles,
+    stood: Vec<(Id, Standing)>,
+    hand: Hand,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+enum Why {
+    Choosing { adds: bool },
+    Placing(Found),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+struct Pointing {
+    at: Pos2,
+    why: Why,
+}
+
+#[derive(Default)]
+struct Marks {
+    made_of: Option<u64>,
+    marks: Vec<(Id, &'static str)>,
+}
+
+pub struct Viewport {
+    pub shown_in: Rect,
+    pub is_shown: bool,
+    pub is_flying: bool,
+    pub is_hovered: bool,
+    pub stands_at: Option<View>,
+    gripped: Option<Gripped>,
+    pointing: Option<Pointing>,
+    marks: Marks,
+    metres_to_the_middle: f32,
+}
+
+pub struct Sight<'a> {
+    pub stage: &'a Stage,
+    pub view: View,
+    pub found: Option<Option<Pointed>>,
+}
+
+impl Default for Viewport {
+    fn default() -> Self {
+        Self {
+            shown_in: Rect::ZERO,
+            is_shown: false,
+            is_flying: false,
+            is_hovered: false,
+            stands_at: None,
+            gripped: None,
+            pointing: None,
+            marks: Marks::default(),
+            metres_to_the_middle: METRES_AHEAD_AT_FIRST,
+        }
+    }
+}
+
+impl Marks {
+    fn follow(&mut self, document: &Document) {
+        if self.made_of == Some(document.revision()) {
+            return;
+        }
+
+        self.made_of = Some(document.revision());
+        self.marks = document
+            .scene()
+            .entities
+            .iter()
+            .filter(|(_, written)| {
+                !written.parts.contains_key("model")
+                    && ["view", "lamp", "sound", "walker"]
+                        .iter()
+                        .any(|part| written.parts.contains_key(*part))
+            })
+            .take(MOST_MARKS)
+            .map(|(id, written)| (id.clone(), glyph_of(written)))
+            .collect();
+    }
+}
+
+fn corners_of(reach: &Reach) -> [DVec3; 8] {
+    let [least, most] = reach.within;
+
+    std::array::from_fn(|corner| {
+        let side = |axis: usize| {
+            if corner >> axis & 1 == 0 {
+                least[axis]
+            } else {
+                most[axis]
+            }
+        };
+
+        reach.standing.point(Vec3::new(side(0), side(1), side(2)))
+    })
+}
+
+pub fn around(stage: &Stage, ids: &BTreeSet<Id>) -> Option<(DVec3, f32)> {
+    let mut least = DVec3::INFINITY;
+    let mut most = DVec3::NEG_INFINITY;
+
+    for id in ids {
+        let points = match stage.reach_of(id) {
+            Some(reach) => corners_of(&reach).to_vec(),
+            None => stage
+                .standing_of(id)
+                .map(|standing| standing.at)
+                .into_iter()
+                .flat_map(|at| {
+                    let room = DVec3::splat(f64::from(RADIUS_OF_WHAT_HAS_NONE));
+
+                    [at - room, at + room]
+                })
+                .collect(),
+        };
+
+        for point in points {
+            least = least.min(point);
+            most = most.max(point);
+        }
+    }
+
+    least
+        .is_finite()
+        .then(|| ((least + most) * 0.5, ((most - least).length() * 0.5) as f32))
+}
+
+fn turned(view: &View, right: f32, up: f32) -> Mat3 {
+    let toward = view.toward.normalize_or(Vec3::NEG_Z);
+    let bearing = toward.x.atan2(-toward.z) + right;
+    let pitch = (toward.y.clamp(-1.0, 1.0).asin() + up).clamp(-STEEPEST, STEEPEST);
+
+    Mat3::from_euler(EulerRot::YXZ, -bearing, pitch, 0.0)
+}
+
+impl Viewport {
+    pub fn forgets(&mut self) {
+        *self = Self {
+            shown_in: self.shown_in,
+            ..Self::default()
+        };
+    }
+
+    pub fn asks_what_is_at(&self, pixels_a_point: f32) -> Option<[u32; 2]> {
+        let at = self.pointing.as_ref()?.at - self.shown_in.min;
+
+        Some([at.x, at.y].map(|side| (side * pixels_a_point).max(0.0) as u32))
+    }
+
+    pub fn places_in_the_middle(&mut self, found: Found) {
+        self.pointing = Some(Pointing {
+            at: self.shown_in.center(),
+            why: Why::Placing(found),
+        });
+    }
+
+    pub fn frames(&mut self, stage: &Stage, view: &View, ids: &BTreeSet<Id>) {
+        let Some((centre, radius)) = around(stage, ids) else {
+            return;
+        };
+        let camera = Camera::of(view, self.shown_in);
+
+        let position = camera.stands_back_to_see(centre, radius.max(0.05));
+
+        self.metres_to_the_middle = (centre - position).length() as f32;
+        self.stands_at = Some(View { position, ..*view });
+    }
+
+    pub fn show(&mut self, ui: &mut Ui, bench: &mut Bench, sight: Option<&Sight<'_>>) {
+        let response = ui.allocate_rect(
+            ui.available_rect_before_wrap(),
+            Sense::click_and_drag() | Sense::hover(),
+        );
+
+        self.shown_in = response.rect;
+        self.is_shown = true;
+        self.is_hovered = response.hovered();
+
+        let Some(sight) = sight else {
+            self.is_flying = false;
+
+            return;
+        };
+        let mut view = self.stands_at.unwrap_or(sight.view);
+
+        let camera = Camera::of(&view, self.shown_in);
+
+        bench.ahead =
+            camera.at + (camera.toward * self.metres_to_the_middle.min(FARTHEST_PLACED)).as_dvec3();
+
+        if bench.plays {
+            self.is_flying = false;
+            self.gripped = None;
+            self.pointing = None;
+
+            return;
+        }
+
+        self.answer(bench, sight, &camera);
+
+        if self.moves(ui, &response, &camera, &mut view) {
+            self.stands_at = Some(view);
+        }
+
+        let painter = ui.painter_at(self.shown_in);
+        let pointer = ui
+            .input(|input| input.pointer.latest_pos())
+            .filter(|_| response.hovered() || self.gripped.is_some());
+
+        self.outline(bench, sight.stage, &camera, &painter);
+
+        let marked = self.mark(bench, sight.stage, &camera, &painter, pointer);
+        let handles = self.handles(bench, sight.stage);
+        let held = match (&self.gripped, &handles, pointer) {
+            (Some(gripped), ..) => Some(gripped.grip),
+            (None, Some(handles), Some(pointer)) => handles.grip_at(bench.tool, &camera, pointer),
+            _ => None,
+        };
+
+        if let Some(handles) = &handles {
+            handles.paint(bench.tool, held, &camera, &painter);
+        }
+
+        paint_the_axes(
+            &camera,
+            self.shown_in.left_bottom() + vec2(42.0, -42.0),
+            &painter,
+        );
+
+        self.drags(ui, &response, bench, handles, held, &camera);
+        self.clicks(ui, &response, bench, marked);
+
+        if let Some(found) = response.dnd_release_payload::<Found>()
+            && let Some(at) = ui.input(|input| input.pointer.latest_pos())
+        {
+            self.pointing = Some(Pointing {
+                at,
+                why: Why::Placing((*found).clone()),
+            });
+        }
+    }
+
+    fn answer(&mut self, bench: &mut Bench, sight: &Sight<'_>, camera: &Camera) {
+        let Some(found) = &sight.found else {
+            return;
+        };
+        let Some(Pointing { at, why }) = self.pointing.take() else {
+            return;
+        };
+
+        match (why, found) {
+            (Why::Choosing { adds }, Some(pointed)) => {
+                self.metres_to_the_middle = pointed.metres_ahead;
+                bench.choose(&pointed.id, adds);
+                bench.scrolls_to_the_foremost = true;
+            }
+
+            (Why::Choosing { adds: false }, None) => bench.choose_nothing(),
+            (Why::Choosing { adds: true }, None) => {}
+
+            (Why::Placing(file), found) => {
+                let stands = match found {
+                    Some(pointed) => camera.point_shown_at(at, pointed.metres_ahead),
+
+                    None => {
+                        let ray = camera.ray(at);
+
+                        ray.meets_plane(DVec3::ZERO, Vec3::Y)
+                            .filter(|met| (*met - ray.from).length() < f64::from(FARTHEST_PLACED))
+                            .unwrap_or_else(|| ray.point(self.metres_to_the_middle))
+                    }
+                };
+                let stands = stands
+                    .to_array()
+                    .map(|part| (part * 1000.0).round() / 1000.0);
+
+                bench.place(&file, stands);
+            }
+        }
+    }
+
+    fn moves(&mut self, ui: &Ui, response: &Response, camera: &Camera, view: &mut View) -> bool {
+        self.is_flying = if self.is_flying {
+            ui.input(|input| input.pointer.secondary_down())
+        } else {
+            response.hovered()
+                && ui.input(|input| {
+                    input.pointer.button_pressed(PointerButton::Secondary) && !input.modifiers.any()
+                })
+        };
+
+        if self.is_flying {
+            return false;
+        }
+
+        let mut moved = false;
+        let moved_by = response.drag_delta();
+        let metres_a_point = camera
+            .metres_a_point_at(camera.at + (camera.toward * self.metres_to_the_middle).as_dvec3());
+
+        if response.dragged_by(PointerButton::Middle) {
+            let aside = camera.up * moved_by.y - camera.right * moved_by.x;
+
+            view.position += (aside * metres_a_point).as_dvec3();
+            moved = true;
+        }
+
+        let orbits = ui.input(|input| input.modifiers.alt);
+
+        if orbits && response.dragged_by(PointerButton::Primary) {
+            let middle = view.position + (camera.toward * self.metres_to_the_middle).as_dvec3();
+            let turned = turned(
+                view,
+                moved_by.x * TURNED_A_POINT,
+                -moved_by.y * TURNED_A_POINT,
+            );
+
+            view.toward = turned * Vec3::NEG_Z;
+            view.up = Vec3::Y;
+            view.position = middle - (view.toward * self.metres_to_the_middle).as_dvec3();
+            moved = true;
+        }
+
+        let scrolled = ui.input(|input| input.smooth_scroll_delta().y);
+
+        if response.hovered()
+            && scrolled != 0.0
+            && let Some(pointer) = response.hover_pos()
+        {
+            let nearer = (-scrolled * NEARER_A_POINT).exp();
+            let gone = self.metres_to_the_middle * (1.0 - nearer);
+
+            view.position += (camera.ray(pointer).toward * gone).as_dvec3();
+            self.metres_to_the_middle = (self.metres_to_the_middle * nearer).max(0.2);
+            moved = true;
+        }
+
+        moved
+    }
+
+    fn handles(&self, bench: &Bench, stage: &Stage) -> Option<Handles> {
+        let foremost = bench.foremost.as_ref()?;
+        let standing = stage.standing_of(foremost)?;
+
+        let axes = if bench.in_its_own_axes {
+            standing.turned * (1.0 / standing.scale())
+        } else {
+            Mat3::IDENTITY
+        };
+
+        Some(Handles {
+            at: standing.at,
+            axes,
+        })
+    }
+
+    fn drags(
+        &mut self,
+        ui: &Ui,
+        response: &Response,
+        bench: &mut Bench,
+        handles: Option<Handles>,
+        held: Option<Grip>,
+        camera: &Camera,
+    ) {
+        let hand = bench.hand();
+
+        let Some(document) = &mut bench.document else {
+            return;
+        };
+        let (pressed, down, pointer, snaps, stops) = ui.input(|input| {
+            (
+                input.pointer.primary_pressed(),
+                input.pointer.primary_down(),
+                input.pointer.latest_pos(),
+                input.modifiers.command,
+                input.key_pressed(Key::Escape),
+            )
+        });
+
+        if let (true, true, Some(handles), Some(grip), Some(from)) =
+            (pressed, response.hovered(), handles, held, pointer)
+            && !ui.input(|input| input.modifiers.alt)
+        {
+            self.gripped = Some(Gripped {
+                grip,
+                from,
+                handles,
+                stood: document
+                    .outermost(&bench.chosen)
+                    .into_iter()
+                    .map(|id| {
+                        let standing = document.standing(&id);
+
+                        (id, standing)
+                    })
+                    .collect(),
+                hand,
+            });
+        }
+
+        let Some(gripped) = &self.gripped else {
+            return;
+        };
+
+        if stops {
+            document.takes_back(gripped.hand);
+            self.gripped = None;
+
+            return;
+        }
+
+        if let Some(change) = pointer.and_then(|to| {
+            gripped
+                .handles
+                .change(gripped.grip, camera, gripped.from, to, snaps)
+        }) {
+            let stood = gripped
+                .stood
+                .iter()
+                .map(|(id, standing)| (id.clone(), change.made_to(standing, gripped.handles.at)))
+                .collect::<Vec<_>>();
+
+            document.stand(
+                match gripped.grip {
+                    Grip::Along(_) | Grip::Across(_) => "move",
+                    Grip::Around(_) => "turn",
+                    Grip::Whole => "scale",
+                },
+                gripped.hand,
+                &stood,
+            );
+        }
+
+        if !down {
+            document.lets_go();
+            self.gripped = None;
+        }
+    }
+
+    fn clicks(&mut self, ui: &Ui, response: &Response, bench: &mut Bench, marked: Option<Id>) {
+        let (adds, orbits) = ui.input(|input| {
+            (
+                input.modifiers.command || input.modifiers.shift,
+                input.modifiers.alt,
+            )
+        });
+
+        response.context_menu(|ui| {
+            ui.set_min_width(150.0);
+
+            if bench.chosen.is_empty() {
+                ui.label(RichText::new("Nothing is chosen").color(look::QUIET));
+            } else {
+                chosen_menu(ui, bench);
+            }
+        });
+
+        if !response.clicked() || orbits || self.gripped.is_some() {
+            return;
+        }
+
+        if let Some(id) = marked {
+            bench.choose(&id, adds);
+            bench.scrolls_to_the_foremost = true;
+
+            return;
+        }
+
+        self.pointing = response.interact_pointer_pos().map(|at| Pointing {
+            at,
+            why: Why::Choosing { adds },
+        });
+    }
+
+    fn mark(
+        &mut self,
+        bench: &Bench,
+        stage: &Stage,
+        camera: &Camera,
+        painter: &egui::Painter,
+        pointer: Option<Pos2>,
+    ) -> Option<Id> {
+        let document = bench.document.as_ref()?;
+
+        if !bench.shows_what_is_not_seen {
+            return None;
+        }
+
+        if self.gripped.is_none() {
+            self.marks.follow(document);
+        }
+
+        let mut marked: Option<(f32, &Id)> = None;
+
+        for (id, glyph) in &self.marks.marks {
+            let Some(standing) = stage.standing_of(id) else {
+                continue;
+            };
+            let away = (standing.at - camera.at).length();
+
+            if away > FARTHEST_MARK {
+                continue;
+            }
+
+            let Some(at) = camera.shows(standing.at) else {
+                continue;
+            };
+
+            if !self.shown_in.expand(AROUND_A_MARK).contains(at) {
+                continue;
+            }
+
+            let is_chosen = bench.chosen.contains(id);
+            let faint = (1.0 - away / FARTHEST_MARK) as f32;
+            let colour = if is_chosen { look::ACCENT } else { look::TEXT };
+
+            painter.circle(
+                at,
+                AROUND_A_MARK,
+                look::UNDER_ALL.gamma_multiply(0.7 * faint),
+                Stroke::new(1.0, colour.gamma_multiply(0.8 * faint)),
+            );
+            painter.text(
+                at,
+                Align2::CENTER_CENTER,
+                glyph,
+                egui::FontId::proportional(13.0),
+                colour.gamma_multiply(faint),
+            );
+
+            if let Some(pointer) = pointer {
+                let off = pointer.distance(at);
+
+                if off <= AROUND_A_MARK && marked.is_none_or(|(nearest, _)| off < nearest) {
+                    marked = Some((off, id));
+                }
+            }
+        }
+
+        if let Some((_, id)) = marked
+            && let Some(pointer) = pointer
+        {
+            painter.text(
+                pointer + vec2(14.0, -14.0),
+                Align2::LEFT_BOTTOM,
+                id,
+                egui::FontId::proportional(12.0),
+                Color32::WHITE,
+            );
+        }
+
+        marked.map(|(_, id)| id.clone())
+    }
+
+    fn outline(&self, bench: &Bench, stage: &Stage, camera: &Camera, painter: &egui::Painter) {
+        let Some(document) = &bench.document else {
+            return;
+        };
+
+        for id in bench.chosen.iter().take(MOST_OUTLINED) {
+            let colour = if Some(id) == bench.foremost.as_ref() {
+                look::ACCENT
+            } else {
+                look::ACCENT.gamma_multiply(0.55)
+            };
+            let stroke = Stroke::new(1.5, colour);
+            let line = |from, to| {
+                if let Some(shown) = camera.shows_line(from, to) {
+                    painter.line_segment(shown, stroke);
+                }
+            };
+
+            if let Some(reach) = stage.reach_of(id) {
+                let corners = corners_of(&reach);
+
+                for [from, to] in SIDES_OF_A_BOX {
+                    line(corners[from], corners[to]);
+                }
+            }
+
+            let (Some(written), Some(standing)) =
+                (document.scene().entities.get(id), stage.standing_of(id))
+            else {
+                continue;
+            };
+
+            if let Some(view) = written.part::<Seen>() {
+                frustum(&standing, view.field, self.shown_in.aspect_ratio(), line);
+            }
+
+            if let Some(lamp) = written.part::<Lamp>() {
+                circle(&standing, 0.0, lamp.radius, line);
+
+                if let Some(spot) = written.part::<Spot>() {
+                    cone(&standing, spot.outer, line);
+                }
+            }
+        }
+    }
+}
+
+fn circle(standing: &Standing, ahead: f32, radius: f32, line: impl Fn(DVec3, DVec3)) {
+    let point = |turn: usize| {
+        let angle = turn as f32 / SIDES_OF_A_CIRCLE as f32 * std::f32::consts::TAU;
+        let turn = Quat::from_rotation_z(angle) * Vec3::X * radius;
+
+        standing.at + standing.turned.as_dmat3() * (turn - Vec3::Z * ahead).as_dvec3()
+    };
+
+    for turn in 0..SIDES_OF_A_CIRCLE {
+        line(point(turn), point(turn + 1));
+    }
+}
+
+fn cone(standing: &Standing, outer: f32, line: impl Fn(DVec3, DVec3)) {
+    const LONG: f32 = 1.5;
+
+    let half = outer.to_radians();
+    let [ahead, aside] = [half.cos() * LONG, half.sin() * LONG];
+
+    circle(standing, ahead, aside, &line);
+
+    for rim in [Vec3::X, Vec3::Y, Vec3::NEG_X, Vec3::NEG_Y] {
+        let along = standing.toward(rim * aside - Vec3::Z * ahead) * LONG;
+
+        line(standing.at, standing.at + along.as_dvec3());
+    }
+}
+
+fn frustum(standing: &Standing, field: f32, aspect: f32, line: impl Fn(DVec3, DVec3)) {
+    const LONG: f32 = 0.8;
+
+    let high = (field.to_radians() * 0.5).tan() * LONG;
+    let wide = high * aspect;
+
+    let corners = [[-1.0, -1.0], [1.0, -1.0], [1.0, 1.0], [-1.0, 1.0]]
+        .map(|[x, y]| standing.point(Vec3::new(x * wide, y * high, -LONG)));
+
+    for (turn, corner) in corners.iter().enumerate() {
+        line(standing.at, *corner);
+        line(*corner, corners[(turn + 1) % 4]);
+    }
+}
+
+pub fn tools(ui: &mut Ui, bench: &mut Bench) {
+    const TOOLS: [(Tool, &str, &str); 4] = [
+        (Tool::Select, "Choose", "Q"),
+        (Tool::Move, "Move", "W. Hold Ctrl to move by quarter metres"),
+        (Tool::Turn, "Turn", "E. Hold Ctrl to turn by 15°"),
+        (Tool::Scale, "Scale", "R. Hold Ctrl to scale by tenths"),
+    ];
+
+    for (tool, said, what) in TOOLS {
+        ui.selectable_value(&mut bench.tool, tool, said)
+            .on_hover_text(what);
+    }
+
+    ui.separator();
+
+    let own = if bench.in_its_own_axes {
+        "Its axes"
+    } else {
+        "World axes"
+    };
+
+    if ui
+        .button(own)
+        .on_hover_text("Whose axes the handles follow (X)")
+        .clicked()
+    {
+        bench.in_its_own_axes = !bench.in_its_own_axes;
+    }
+
+    ui.selectable_label(bench.shows_what_is_not_seen, glyph::MARKS)
+        .on_hover_text("Mark lamps, views, sounds and people")
+        .clicked()
+        .then(|| bench.shows_what_is_not_seen = !bench.shows_what_is_not_seen);
+}
+
+pub fn views_menu(ui: &mut Ui, bench: &mut Bench, views: &[(String, View)]) {
+    for (name, view) in views {
+        if ui.button(name).clicked() {
+            bench.asks.push(Ask::StandAt(*view));
+        }
+    }
+
+    if views.is_empty() {
+        ui.label(RichText::new("The scene has none").color(look::QUIET));
+    }
+
+    ui.separator();
+
+    if ui
+        .button("Add a view from here")
+        .on_hover_text("A view that stands and looks as you do now")
+        .clicked()
+    {
+        bench.asks.push(Ask::ViewFromHere);
+    }
+}

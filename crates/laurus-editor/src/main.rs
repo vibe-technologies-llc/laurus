@@ -1,1 +1,84 @@
-fn main() {}
+#[cfg(target_os = "linux")]
+mod asked;
+#[cfg(target_os = "linux")]
+mod bench;
+#[cfg(target_os = "linux")]
+mod camera;
+#[cfg(target_os = "linux")]
+mod colour;
+#[cfg(target_os = "linux")]
+mod dialog;
+#[cfg(target_os = "linux")]
+mod dock;
+#[cfg(target_os = "linux")]
+mod document;
+#[cfg(target_os = "linux")]
+mod editor;
+#[cfg(target_os = "linux")]
+mod error;
+#[cfg(target_os = "linux")]
+mod face;
+#[cfg(target_os = "linux")]
+mod files;
+#[cfg(target_os = "linux")]
+mod glyph;
+#[cfg(target_os = "linux")]
+mod handles;
+#[cfg(target_os = "linux")]
+mod log;
+#[cfg(target_os = "linux")]
+mod look;
+#[cfg(target_os = "linux")]
+mod panels;
+#[cfg(target_os = "linux")]
+mod picture;
+#[cfg(target_os = "linux")]
+mod window;
+
+#[cfg(target_os = "linux")]
+fn run() -> error::Result<()> {
+    use crate::asked::{Asked, HELP};
+
+    let messages = log::heard()?;
+
+    match Asked::by(std::env::args().skip(1))? {
+        Asked::Help => println!("{HELP}"),
+        Asked::Window { scene } => window::shown(messages, scene)?,
+
+        Asked::Picture {
+            scene,
+            size,
+            selects,
+            into,
+        } => picture::taken(messages, &scene, size, selects.as_deref(), &into)?,
+    }
+
+    Ok(())
+}
+
+#[cfg(target_os = "linux")]
+fn main() -> std::process::ExitCode {
+    use std::{error::Error as _, process::ExitCode};
+
+    let Err(error) = run() else {
+        return ExitCode::SUCCESS;
+    };
+
+    eprintln!("laurus-editor: {error}");
+
+    let mut cause = error.source();
+
+    while let Some(because) = cause {
+        eprintln!("  because {because}");
+        cause = because.source();
+    }
+
+    ExitCode::FAILURE
+}
+
+#[cfg(not(target_os = "linux"))]
+fn main() -> std::process::ExitCode {
+    eprintln!("laurus-editor: the editor does not run on this system yet");
+
+    std::process::ExitCode::FAILURE
+}

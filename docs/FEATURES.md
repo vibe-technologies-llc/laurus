@@ -11,9 +11,6 @@ Each is taken when the work it belongs to starts, and recorded with its reason i
 - [S] **The PipeWire client.** `pipewire-native`, a pure-Rust client, against `pipewire`, the
   binding to the C library that resonate uses. Decided by whether the pure one holds a
   real-time stream without dropouts.
-- [M] **The editor's interface toolkit.** It must be drawn by laurus's own renderer, in the
-  working colour space, with the viewport and the panels one picture. egui met that in hans;
-  a toolkit that owns the window and its renderer cannot.
 - [S] **Compression of cooked data.** A pure-Rust codec is tried first; hans stayed on the C
   zstd and listed it as a defect.
 
@@ -212,14 +209,24 @@ distance. One system decides it for everything the frame pays for, and one gover
 
 ## Editor
 
-- [L] **The editor shell.** Docked panels, a viewport that is an engine view, the scene tree,
-  an inspector driven by each component's one declaration, an asset browser.
-- [L] **Undo and redo** over stable ids, bounded in entries and memory.
-- [M] **Play mode in a world of its own**, so stopping restores nothing and remaps nothing.
 - [M] **Projects.** Creating one, opening one without relaunching, settings and preferences
   as text. Hans wrote absolute engine paths into a new project and read preferences as binary.
 - [M] **Debug views that belong to the engine**, so a game can show them too: each G-buffer
   channel, ray counts, the reference accumulation beside the real-time frame.
+- [S] **What a script takes, in the inspector.** The variables a scene gives a script are shown and
+  changed; one it does not give yet can only be added by hand, though the script's own file says
+  which there are and what each is when nobody gives it.
+- [S] **The editor as it was left**: the panes where they were put, the scene last open, the view one
+  stood at, kept among the person's settings as text.
+- [M] **Nothing lost to a crash.** What is not saved is written beside the scene every so often, and
+  offered when the scene is opened again.
+- [M] **Changes made while playing, kept.** The inspector shows the scene as it is written while it
+  plays; showing what the playing world holds, and taking a value of it over into the scene, is left.
+- [S] **An entity given another id**, with every place that names it following: parents, what is hung
+  inside a prefab, and the scripts that ask for it by its id, which can only be pointed out.
+- [M] **More than one view** of the scene at once, each an eye of its own.
+- [M] **What is chosen, outlined** by its silhouette from the G-buffer rather than by its box, and
+  marks that fade behind a wall.
 
 ## Input
 

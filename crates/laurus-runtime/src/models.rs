@@ -54,6 +54,7 @@ struct Need {
 
 struct Seen {
     shade: Shade,
+    reach: Option<[Vec3; 2]>,
     model: Model,
     textures: Vec<TextureId>,
     placings: Vec<Placing>,
@@ -68,6 +69,7 @@ struct Brought {
 
 pub struct Held {
     shade: Shade,
+    reach: Option<[Vec3; 2]>,
     model: Model,
     textures: Vec<TextureId>,
     parcel: ParcelId,
@@ -311,6 +313,44 @@ fn lamps_of(model: &Model, kelvin: Option<f32>) -> Vec<Lamp> {
         .collect()
 }
 
+fn reach_of(model: &Model) -> Option<[Vec3; 2]> {
+    let around = |one: [Vec3; 2], other: [Vec3; 2]| [one[0].min(other[0]), one[1].max(other[1])];
+
+    let reaches: Vec<Option<[Vec3; 2]>> = model
+        .meshes
+        .par_iter()
+        .map(|mesh| {
+            let (corners, _) = mesh.corners.as_chunks();
+
+            corners
+                .iter()
+                .map(|corner| [Vec3::from(mesh.grid.unpacked(corner).position); 2])
+                .reduce(around)
+        })
+        .collect();
+
+    model
+        .placings
+        .iter()
+        .filter_map(|placing| {
+            let (turned, at) = laid_out(placing.rows);
+            let [least, most] = reaches[placing.mesh as usize]?;
+
+            (0..8)
+                .map(|corner| {
+                    let pick = Vec3::new(
+                        (corner & 1) as f32,
+                        (corner >> 1 & 1) as f32,
+                        (corner >> 2 & 1) as f32,
+                    );
+
+                    [turned * (least + (most - least) * pick) + at; 2]
+                })
+                .reduce(around)
+        })
+        .reduce(around)
+}
+
 fn views_of(model: &Model) -> Vec<Named> {
     model
         .views
@@ -330,6 +370,10 @@ fn views_of(model: &Model) -> Vec<Named> {
 }
 
 impl Held {
+    pub const fn reach(&self) -> Option<[Vec3; 2]> {
+        self.reach
+    }
+
     pub fn stood<'a>(
         &'a self,
         whose: u32,
@@ -447,11 +491,13 @@ impl Bringer {
 
             let meshes = meshes_of(&mut loader, &model, &textures, asked).map_err(render)?;
             let placings = placings_of(&model, &meshes);
+            let reach = reach_of(&model);
 
             model.meshes = Vec::new();
 
             Some(Seen {
                 shade: Shade::of(asked),
+                reach,
                 model,
                 textures,
                 placings,
@@ -557,6 +603,14 @@ impl Models {
         Ok(())
     }
 
+    pub fn is_bringing(&self) -> Option<&str> {
+        self.coming.as_ref().map(|coming| coming.file.as_str())
+    }
+
+    pub const fn missing(&self) -> &BTreeSet<String> {
+        &self.missing
+    }
+
     pub fn worn_by(&self, model: &scene::Model) -> Option<&Held> {
         let held = self.held.get(&model.file)?;
 
@@ -581,6 +635,7 @@ impl Models {
 
         self.held.entry(brought.file).or_default().push(Held {
             shade: seen.shade,
+            reach: seen.reach,
             lamps: lamps_of(&seen.model, kelvin),
             views: views_of(&seen.model),
             model: seen.model,

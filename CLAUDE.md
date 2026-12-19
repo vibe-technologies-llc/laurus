@@ -14,6 +14,7 @@ Rules live in `.claude/rules/` and load where their `paths:` match:
 | `scene.md` | `laurus-scene`, `laurus-runtime`, `laurus`, `scenes` | the authored scene file, its entities and their parts, the world and its schedule, the plugin seam, staging for the renderer, playing and capturing |
 | `script.md` | `laurus-script`, `laurus-runtime`, `scenes` | the seam scripts come through, hooks, variables, handles and verbs, what a script may take, reload |
 | `physics.md` | `laurus-physics`, `laurus-runtime`, `scenes` | solid shapes, loose and led bodies, what has the last word on a place, solid models, the walk and the person |
+| `editor.md` | `laurus-editor` | the document and its deeds, the frame of the editor, the toolkit and what it is drawn by, the viewport and its handles, how the editor is tested and looked at |
 | `sound.md` | `laurus-audio`, `laurus-pipewire`, `laurus-runtime`, `scenes` | the mixer and its real-time rules, what a place does to a sound, sounds in a world, the PipeWire sink, the hosted server sound tests run in |
 | `platform.md` | `laurus-platform`, `laurus-wayland`, `laurus-input` | the platform seam (the pumped window, sizes and scale, events, physical keys), the native Wayland client and why libwayland stays, protocols, the hosted compositor window tests run in, Windows later |
 
@@ -61,7 +62,7 @@ only universal dependency. A crate declares a dependency when its code imports i
 
 ```
 laurus            bin: the laurus command
-laurus-editor     bin: the editor
+laurus-editor     bin: the editor, egui drawn through the renderer's overlay
   ├── laurus-runtime    the frame: world, schedules, fixed step, the game plugin seam; the one
   │     │               place a backend (Wayland, PipeWire) is named
   │     ├── laurus-scene      entities with stable ids, components' stored forms, prefabs
@@ -156,4 +157,6 @@ Decided; do not propose again without new evidence.
 - `cargo run --release -p laurus -- <scene>` plays a scene of `scenes/`; `-- capture <scene>`
   writes a PNG of one, which is how a change to the picture is looked at (`scene.md`), and
   `-- scripting` prints what scripts can do (`script.md`).
+- `cargo run --release -p laurus-editor -- <scene>` edits one; `--picture file.png` draws the
+  editor into a file instead, which is how a change to it is looked at (`editor.md`).
 - `cargo build --profile profiling`: release with symbols.

@@ -1,0 +1,411 @@
+use std::{env, fs, path::PathBuf, process, time::Duration};
+
+use egui::{Pos2, pos2, vec2};
+use glam::DVec3;
+use laurus_platform::{Button, Cursor, Event, Key, Modifiers, Position, Press, Size};
+use laurus_render::{Overlay, View};
+use laurus_runtime::{
+    Around, Folders, Game, Gpu, Overseer as _, Oversight, Stage, Validation, Watched,
+    without_a_window,
+};
+use laurus_scene::{Id, Lamp, Place};
+
+use super::{Editor, begun};
+use crate::{camera::Camera, document::Document, error::Error, log::Messages};
+
+const SIZE: Size = Size {
+    width: 1600,
+    height: 900,
+};
+const FRAME: Duration = Duration::from_millis(16);
+const CONTROL: Modifiers = Modifiers {
+    control: true,
+    shift: false,
+    alt: false,
+    logo: false,
+};
+const SCENE: &str = "laurus = \"scene\"
+version = 1
+
+[entities.lamp]
+place.at = [0.0, 1.0, 0.0]
+lamp.lumens = 500.0
+
+[entities.other]
+place.at = [2.0, 1.0, 0.0]
+lamp = {}
+
+[entities.view]
+place.at = [0.0, 1.0, 6.0]
+view = {}
+";
+
+struct Driven {
+    folder: PathBuf,
+    editor: Editor,
+    gpu: Gpu,
+    stage: Stage,
+    view: View,
+}
+
+impl Driven {
+    fn new(named: &str) -> Self {
+        let folder = env::temp_dir().join(format!("laurus-editor-{named}-{}", process::id()));
+        let path = folder.join("scene.toml");
+        let folders = Folders {
+            sources: folder.join("sources"),
+            library: folder.join("library"),
+            settings: folder.join("settings"),
+        };
+
+        fs::create_dir_all(&folder).expect("a folder");
+        fs::write(&path, SCENE).expect("a scene");
+
+        let gpu = without_a_window(Validation::of_this_build()).expect("a device");
+        let mut stage =
+            Stage::open_to_edit(&gpu, &path, &folders, Game::default()).expect("a stage");
+
+        let view = stage.view(None).expect("a view");
+        let mut editor = Editor::new(Messages::default(), folders);
+
+        editor.opens(&path);
+
+        let mut driven = Self {
+            folder,
+            editor,
+            gpu,
+            stage,
+            view,
+        };
+
+        for _ in 0..3 {
+            driven.frame(&[]);
+        }
+
+        driven
+    }
+
+    fn frame(&mut self, events: &[Event]) -> Oversight {
+        let overseen = self
+            .editor
+            .oversees(Around {
+                gpu: &self.gpu,
+                events,
+                size: SIZE,
+                points_a_pixel: 1.0,
+                passed: FRAME,
+                opens_for: None,
+                spells: &|_| None,
+                watched: Some(Watched {
+                    stage: &mut self.stage,
+                    view: self.view,
+                    found: None,
+                }),
+            })
+            .expect("a frame");
+
+        self.view = overseen.stands_at.unwrap_or(self.view);
+        self.stage.advance(FRAME);
+
+        overseen
+    }
+
+    fn document(&self) -> &Document {
+        self.editor.bench.document.as_ref().expect("a document")
+    }
+
+    fn shown(&self, at: DVec3) -> Pos2 {
+        Camera::of(&self.view, self.editor.panels.viewport.shown_in)
+            .shows(at)
+            .expect("in sight")
+    }
+
+    fn place(&self, word: &str) -> Place {
+        self.document().scene().entities[&id(word)]
+            .part::<Place>()
+            .expect("a place")
+    }
+
+    fn press(&mut self, key: Key) -> Oversight {
+        let pressed = self.frame(&[key_event(key, Press::Pressed)]);
+
+        self.frame(&[key_event(key, Press::Released)]);
+
+        pressed
+    }
+
+    fn press_with_control(&mut self, key: Key) {
+        self.frame(&[Event::Modified(CONTROL), key_event(key, Press::Pressed)]);
+        self.frame(&[
+            key_event(key, Press::Released),
+            Event::Modified(Modifiers::default()),
+        ]);
+    }
+
+    fn click(&mut self, at: Pos2) {
+        self.frame(&[moved(at)]);
+        self.frame(&[button(Button::Left, Press::Pressed)]);
+        self.frame(&[button(Button::Left, Press::Released)]);
+    }
+
+    fn drag(&mut self, from: Pos2, to: Pos2) {
+        self.frame(&[moved(from)]);
+        self.frame(&[button(Button::Left, Press::Pressed)]);
+        self.frame(&[moved(from.lerp(to, 0.5))]);
+        self.frame(&[moved(to)]);
+        self.frame(&[button(Button::Left, Press::Released)]);
+    }
+}
+
+impl Drop for Driven {
+    fn drop(&mut self) {
+        fs::remove_dir_all(&self.folder).ok();
+    }
+}
+
+fn id(word: &str) -> Id {
+    Id::new(word).expect("an id")
+}
+
+fn key_event(key: Key, press: Press) -> Event {
+    Event::Key { key, press }
+}
+
+fn button(button: Button, press: Press) -> Event {
+    Event::PointerButton { button, press }
+}
+
+fn moved(to: Pos2) -> Event {
+    Event::PointerMoved {
+        to: Position {
+            x: f64::from(to.x),
+            y: f64::from(to.y),
+        },
+    }
+}
+
+#[test]
+fn what_is_clicked_is_chosen_dragged_undone_and_saved() {
+    let mut driven = Driven::new("drag");
+    let lamp = DVec3::new(0.0, 1.0, 0.0);
+
+    driven.click(driven.shown(lamp));
+
+    assert_eq!(driven.editor.bench.foremost, Some(id("lamp")));
+
+    let grip = driven.shown(lamp) + vec2(60.0, 0.0);
+    let apart = driven.shown(DVec3::new(1.0, 1.0, 0.0)) - driven.shown(lamp);
+
+    driven.drag(grip, grip + apart);
+
+    let [x, y, z] = driven.place("lamp").at;
+
+    assert!((x - 1.0).abs() < 0.01, "{x}");
+    assert_eq!([y, z], [1.0, 0.0]);
+    assert_eq!(
+        driven.stage.standing_of(&id("lamp")).map(|lamp| lamp.at.x),
+        Some(x)
+    );
+    assert!(driven.document().is_unsaved());
+
+    driven.press_with_control(Key::KeyZ);
+
+    assert_eq!(driven.place("lamp").at, [0.0, 1.0, 0.0]);
+    assert!(!driven.document().is_unsaved());
+
+    driven.press_with_control(Key::KeyY);
+    driven.press_with_control(Key::KeyS);
+
+    assert_eq!(driven.place("lamp").at[0], x);
+    assert!(!driven.document().is_unsaved());
+
+    let written = fs::read_to_string(driven.folder.join("scene.toml")).expect("a scene");
+
+    assert!(written.contains("500.0") && !written.contains("at = [0.0, 1.0, 0.0]"));
+}
+
+#[test]
+fn a_drag_given_up_leaves_everything_as_it_was() {
+    let mut driven = Driven::new("given-up");
+    let lamp = DVec3::new(0.0, 1.0, 0.0);
+
+    driven.click(driven.shown(lamp));
+
+    let grip = driven.shown(lamp) + vec2(60.0, 0.0);
+
+    driven.frame(&[moved(grip)]);
+    driven.frame(&[button(Button::Left, Press::Pressed)]);
+    driven.frame(&[moved(grip + vec2(80.0, 0.0))]);
+
+    assert!(driven.place("lamp").at[0] > 0.1);
+
+    driven.press(Key::Escape);
+
+    assert_eq!(driven.place("lamp").at, [0.0, 1.0, 0.0]);
+    assert_eq!(driven.document().can_undo(), None);
+    assert_eq!(driven.document().can_redo(), None);
+}
+
+#[test]
+fn a_click_on_no_mark_asks_the_renderer_what_is_there() {
+    let mut driven = Driven::new("asks");
+
+    let shown_in = driven.editor.panels.viewport.shown_in;
+    let at = shown_in.min + vec2(200.0, 100.0);
+
+    driven.click(at);
+
+    let overseen = driven.frame(&[]);
+
+    assert_eq!(overseen.asks_what_is_at, Some([200, 100]));
+    assert_eq!(
+        overseen.world_in.at,
+        [shown_in.min.x.round() as u32, shown_in.min.y.round() as u32]
+    );
+}
+
+#[test]
+fn keys_reach_the_world_only_while_one_flies_through_it() {
+    let mut driven = Driven::new("flying");
+
+    let middle = driven.editor.panels.viewport.shown_in.center() + vec2(0.0, 120.0);
+    let forward = key_event(Key::KeyW, Press::Pressed);
+
+    driven.frame(&[moved(middle)]);
+
+    assert!(driven.press(Key::KeyW).heard.is_empty());
+
+    let turns = button(Button::Right, Press::Pressed);
+
+    assert_eq!(driven.frame(&[turns]).heard, [turns]);
+
+    let flies = driven.frame(&[forward]);
+
+    assert_eq!(flies.heard, [forward]);
+    assert!(!flies.lets_the_pointer_go);
+
+    let ends = button(Button::Right, Press::Released);
+    let ended = driven.frame(&[ends]).heard;
+
+    assert!(ended.starts_with(&[ends]));
+    assert!(ended.contains(&key_event(Key::KeyW, Press::Released)));
+    assert!(driven.frame(&[moved(middle)]).heard.is_empty());
+}
+
+#[test]
+fn what_plays_is_stopped_and_the_scene_is_as_it_was_written() {
+    let mut driven = Driven::new("plays");
+
+    let before = driven.document().scene().clone();
+
+    driven.press(Key::F5);
+
+    assert!(driven.editor.bench.plays && !driven.stage.is_still());
+    assert_eq!(
+        driven.frame(&[key_event(Key::KeyW, Press::Pressed)]).heard,
+        [key_event(Key::KeyW, Press::Pressed)]
+    );
+
+    driven.press(Key::Escape);
+
+    assert!(driven.editor.bench.plays);
+
+    driven.press(Key::Escape);
+
+    assert!(!driven.editor.bench.plays && driven.stage.is_still());
+    assert_eq!(driven.document().scene(), &before);
+}
+
+#[test]
+fn what_is_chosen_is_copied_deleted_and_framed() {
+    let mut driven = Driven::new("copies");
+
+    driven.editor.choose("lamp").expect("a lamp");
+    driven.press_with_control(Key::KeyD);
+
+    assert_eq!(driven.editor.bench.foremost, Some(id("lamp-2")));
+    assert_eq!(
+        driven.document().scene().entities[&id("lamp-2")]
+            .part::<Lamp>()
+            .map(|lamp| lamp.lumens),
+        Some(500.0)
+    );
+
+    driven.press(Key::KeyF);
+
+    let shown = driven.shown(DVec3::new(0.0, 1.0, 0.0));
+
+    assert!(
+        shown.distance(driven.editor.panels.viewport.shown_in.center()) < 1.0,
+        "{shown}"
+    );
+
+    driven.press(Key::Delete);
+
+    assert!(
+        !driven
+            .document()
+            .scene()
+            .entities
+            .contains_key(&id("lamp-2"))
+    );
+    assert!(matches!(
+        driven.editor.choose("lamp-2"),
+        Err(Error::NoSuchEntity { word }) if word == "lamp-2"
+    ));
+}
+
+#[test]
+fn one_with_unsaved_changes_is_asked_before_they_are_lost() {
+    let mut driven = Driven::new("unsaved");
+
+    driven.editor.is_asked_to_leave();
+    driven.frame(&[]);
+
+    assert!(driven.editor.leaves());
+
+    driven.editor.choose("lamp").expect("a lamp");
+    driven.press(Key::Delete);
+    driven.editor.is_asked_to_leave();
+    driven.frame(&[]);
+
+    assert!(!driven.editor.leaves());
+    assert!(driven.editor.dialog.is_some());
+
+    driven.frame(&[]);
+    driven.press(Key::Escape);
+
+    assert!(driven.editor.dialog.is_none());
+    assert!(!driven.editor.leaves());
+}
+
+#[test]
+fn a_frame_is_drawn_within_the_window() {
+    let mut driven = Driven::new("drawn");
+
+    let overseen = driven.frame(&[moved(pos2(5.0, 5.0))]);
+    let overlay: Overlay<'_> = driven.editor.overlay().expect("an overlay");
+
+    assert_eq!(overseen.cursor, Cursor::Arrow);
+    assert!(!overlay.pieces.is_empty());
+
+    for piece in overlay.pieces {
+        assert!(piece.within.at[0] + piece.within.size.width <= SIZE.width);
+        assert!(piece.within.at[1] + piece.within.size.height <= SIZE.height);
+    }
+}
+
+#[test]
+fn a_new_scene_opens_and_never_takes_the_place_of_another() {
+    let driven = Driven::new("begun");
+    let path = driven.folder.join("new/one.toml");
+    let folders = driven.editor.bench.folders.clone();
+
+    begun(&path).expect("a scene");
+
+    let mut stage =
+        Stage::open_to_edit(&driven.gpu, &path, &folders, Game::default()).expect("a stage");
+
+    assert_eq!(stage.views().len(), 1);
+    assert!(matches!(begun(&path), Err(Error::AlreadyThere { .. })));
+}

@@ -1,0 +1,66 @@
+use std::{io, path::PathBuf};
+
+use tracing_subscriber::filter::ParseError;
+
+pub type Result<T> = std::result::Result<T, Error>;
+
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    #[error("{option} is not an option")]
+    UnknownOption { option: String },
+    #[error("{option} needs a value after it")]
+    WithoutItsValue { option: String },
+    #[error("{word} is not a size, such as 1920x1080")]
+    NotASize { word: String },
+    #[error("{word} is one word too many")]
+    OneWordTooMany { word: String },
+    #[error("a picture of the editor is of a scene, and none was named")]
+    NoScene,
+    #[error("what LAURUS_LOG says makes no sense")]
+    Logging {
+        #[source]
+        source: ParseError,
+    },
+    #[error("the scene could not be saved as {}", path.display())]
+    Saving {
+        path: PathBuf,
+        #[source]
+        source: laurus_runtime::Error,
+    },
+    #[error("{file} cannot be placed here")]
+    Placing {
+        file: String,
+        #[source]
+        source: laurus_runtime::Error,
+    },
+    #[error("the editor could not be drawn")]
+    Drawing {
+        #[source]
+        source: laurus_render::Error,
+    },
+    #[error("there already is a file {}", path.display())]
+    AlreadyThere { path: PathBuf },
+    #[error("the new scene could not be written to {}", path.display())]
+    Beginning {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
+    #[error("the scene has no entity named {word}")]
+    NoSuchEntity { word: String },
+    #[error("the engine failed")]
+    Runtime {
+        #[source]
+        source: laurus_runtime::Error,
+    },
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Error;
+
+    #[test]
+    fn error_stays_small_enough_for_result_large_err() {
+        assert!(size_of::<Error>() <= 128, "{}", size_of::<Error>());
+    }
+}

@@ -1,0 +1,571 @@
+use std::f32::consts::TAU;
+
+use egui::{Color32, Painter, Pos2, Shape, Stroke, pos2};
+use glam::{DVec3, Mat3, Quat, Vec3};
+use laurus_scene::Standing;
+
+use crate::{camera::Camera, look};
+
+const LONG: f32 = 92.0;
+const PLANE_FROM: f32 = 0.22;
+const PLANE_TO: f32 = 0.42;
+const WITHIN_REACH: f32 = 8.0;
+const AROUND_THE_MIDDLE: f32 = 11.0;
+const SIDES_OF_A_RING: usize = 72;
+const EDGE_ON: f32 = 0.25;
+const POINTS_TO_DOUBLE: f32 = 120.0;
+
+const METRES_A_SNAP: f64 = 0.25;
+const RADIANS_A_SNAP: f32 = TAU / 24.0;
+const SCALE_A_SNAP: f32 = 0.1;
+const SMALLEST: f32 = 0.01;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Tool {
+    Select,
+    #[default]
+    Move,
+    Turn,
+    Scale,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Grip {
+    Along(usize),
+    Across(usize),
+    Around(usize),
+    Whole,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Change {
+    Moved(DVec3),
+    Turned(Quat),
+    Scaled(f32),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Handles {
+    pub at: DVec3,
+    pub axes: Mat3,
+}
+
+fn off_a_line(point: Pos2, [from, to]: [Pos2; 2]) -> f32 {
+    let along = to - from;
+    let share = if along.length_sq() > 0.0 {
+        ((point - from).dot(along) / along.length_sq()).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+
+    point.distance(from + along * share)
+}
+
+fn others(axis: usize) -> [usize; 2] {
+    [(axis + 1) % 3, (axis + 2) % 3]
+}
+
+fn snapped(metres: f64, snaps: bool) -> f64 {
+    if snaps {
+        (metres / METRES_A_SNAP).round() * METRES_A_SNAP
+    } else {
+        metres
+    }
+}
+
+impl Change {
+    #[must_use]
+    pub fn made_to(&self, standing: &Standing, around: DVec3) -> Standing {
+        match *self {
+            Self::Moved(by) => Standing {
+                at: standing.at + by,
+                ..*standing
+            },
+
+            Self::Turned(turn) => Standing {
+                at: around + turn.as_dquat() * (standing.at - around),
+                turned: Mat3::from_quat(turn) * standing.turned,
+            },
+
+            Self::Scaled(times) => Standing {
+                at: around + (standing.at - around) * f64::from(times),
+                turned: standing.turned * times,
+            },
+        }
+    }
+}
+
+impl Handles {
+    fn axis(&self, axis: usize) -> Vec3 {
+        self.axes.col(axis)
+    }
+
+    fn length(&self, camera: &Camera) -> f32 {
+        camera.metres_a_point_at(self.at) * LONG
+    }
+
+    fn tip(&self, camera: &Camera, axis: usize) -> DVec3 {
+        self.at + (self.axis(axis) * self.length(camera)).as_dvec3()
+    }
+
+    fn plane(&self, camera: &Camera, facing: usize) -> Option<[Pos2; 4]> {
+        let [one, other] = others(facing).map(|axis| self.axis(axis) * self.length(camera));
+
+        let corner = |a: f32, b: f32| camera.shows(self.at + (one * a + other * b).as_dvec3());
+
+        Some([
+            corner(PLANE_FROM, PLANE_FROM)?,
+            corner(PLANE_TO, PLANE_FROM)?,
+            corner(PLANE_TO, PLANE_TO)?,
+            corner(PLANE_FROM, PLANE_TO)?,
+        ])
+    }
+
+    fn ring(&self, camera: &Camera, around: usize) -> Vec<[Pos2; 2]> {
+        let [one, other] = others(around).map(|axis| self.axis(axis));
+        let radius = self.length(camera);
+        let from_the_eye = (self.at - camera.at).as_vec3().normalize_or(camera.toward);
+
+        let outward = |turn: usize| {
+            let angle = turn as f32 / SIDES_OF_A_RING as f32 * TAU;
+
+            one * angle.cos() + other * angle.sin()
+        };
+
+        (0..SIDES_OF_A_RING)
+            .filter(|turn| outward(*turn).dot(from_the_eye) < 0.1)
+            .filter_map(|turn| {
+                let [from, to] =
+                    [turn, turn + 1].map(|turn| self.at + (outward(turn) * radius).as_dvec3());
+
+                camera.shows_line(from, to)
+            })
+            .collect()
+    }
+
+    pub fn grip_at(&self, tool: Tool, camera: &Camera, pointer: Pos2) -> Option<Grip> {
+        let middle = camera.shows(self.at)?;
+        let nearest = |found: Vec<(Grip, f32)>| {
+            found
+                .into_iter()
+                .filter(|(_, off)| *off <= WITHIN_REACH)
+                .min_by(|(_, one), (_, other)| one.total_cmp(other))
+                .map(|(grip, _)| grip)
+        };
+
+        match tool {
+            Tool::Select => None,
+
+            Tool::Move => {
+                let within = (0..3).find(|axis| {
+                    self.plane(camera, *axis).is_some_and(|corners| {
+                        let centre = corners
+                            .iter()
+                            .fold(egui::Vec2::ZERO, |sum, corner| sum + corner.to_vec2())
+                            * 0.25;
+
+                        pointer.distance(centre.to_pos2()) <= WITHIN_REACH
+                    })
+                });
+
+                if let Some(axis) = within {
+                    return Some(Grip::Across(axis));
+                }
+
+                nearest(
+                    (0..3)
+                        .filter_map(|axis| {
+                            let tip = camera.shows(self.tip(camera, axis))?;
+
+                            Some((Grip::Along(axis), off_a_line(pointer, [middle, tip])))
+                        })
+                        .collect(),
+                )
+            }
+
+            Tool::Turn => nearest(
+                (0..3)
+                    .flat_map(|axis| {
+                        self.ring(camera, axis)
+                            .into_iter()
+                            .map(move |side| (Grip::Around(axis), off_a_line(pointer, side)))
+                    })
+                    .collect(),
+            ),
+
+            Tool::Scale => (pointer.distance(middle) <= AROUND_THE_MIDDLE
+                || (0..3).any(|axis| {
+                    camera
+                        .shows(self.tip(camera, axis))
+                        .is_some_and(|tip| off_a_line(pointer, [middle, tip]) <= WITHIN_REACH)
+                }))
+            .then_some(Grip::Whole),
+        }
+    }
+
+    pub fn change(
+        &self,
+        grip: Grip,
+        camera: &Camera,
+        from: Pos2,
+        to: Pos2,
+        snaps: bool,
+    ) -> Option<Change> {
+        let rays = [from, to].map(|at| camera.ray(at));
+
+        match grip {
+            Grip::Along(axis) => {
+                let axis = self.axis(axis);
+                let [from, to] = rays.map(|ray| ray.nearest_along(self.at, axis));
+
+                let metres = snapped(to? - from?, snaps);
+
+                Some(Change::Moved(axis.as_dvec3() * metres))
+            }
+
+            Grip::Across(facing) => {
+                let [from, to] = rays.map(|ray| ray.meets_plane(self.at, self.axis(facing)));
+
+                let moved = to? - from?;
+
+                let moved = others(facing)
+                    .into_iter()
+                    .map(|axis| {
+                        let axis = self.axis(axis).as_dvec3();
+
+                        axis * snapped(moved.dot(axis), snaps)
+                    })
+                    .sum();
+
+                Some(Change::Moved(moved))
+            }
+
+            Grip::Around(around) => {
+                let radians = self.turned_by(around, camera, from, to)?;
+                let radians = if snaps {
+                    (radians / RADIANS_A_SNAP).round() * RADIANS_A_SNAP
+                } else {
+                    radians
+                };
+
+                Some(Change::Turned(Quat::from_axis_angle(
+                    self.axis(around),
+                    radians,
+                )))
+            }
+
+            Grip::Whole => {
+                let moved = to - from;
+                let times = ((moved.x - moved.y) / POINTS_TO_DOUBLE).exp2();
+                let times = if snaps {
+                    (times / SCALE_A_SNAP).round() * SCALE_A_SNAP
+                } else {
+                    times
+                };
+
+                Some(Change::Scaled(times.max(SMALLEST)))
+            }
+        }
+    }
+
+    fn turned_by(&self, around: usize, camera: &Camera, from: Pos2, to: Pos2) -> Option<f32> {
+        let axis = self.axis(around);
+        let seen_along = (self.at - camera.at).as_vec3().normalize_or(camera.toward);
+
+        if axis.dot(seen_along).abs() > EDGE_ON {
+            let [from, to] = [from, to].map(|at| {
+                camera
+                    .ray(at)
+                    .meets_plane(self.at, axis)
+                    .map(|met| (met - self.at).as_vec3())
+            });
+
+            let [from, to] = [from?, to?];
+
+            return Some(axis.dot(from.cross(to)).atan2(from.dot(to)));
+        }
+
+        let sideways = axis.cross(-seen_along).normalize_or(camera.right);
+        let radius = self.length(camera);
+
+        let [middle, beside] = [
+            camera.shows(self.at)?,
+            camera.shows(self.at + (sideways * radius).as_dvec3())?,
+        ];
+
+        let along = (beside - middle).normalized();
+
+        Some((to - from).dot(along) / LONG)
+    }
+
+    pub fn paint(&self, tool: Tool, held: Option<Grip>, camera: &Camera, painter: &Painter) {
+        let Some(middle) = camera.shows(self.at) else {
+            return;
+        };
+        let coloured = |grip: Grip, axis: usize| {
+            if held == Some(grip) {
+                Color32::WHITE
+            } else {
+                look::AXES[axis]
+            }
+        };
+
+        match tool {
+            Tool::Select => {}
+
+            Tool::Move => {
+                for axis in 0..3 {
+                    let colour = coloured(Grip::Across(axis), axis);
+
+                    if let Some(corners) = self.plane(camera, axis) {
+                        painter.add(Shape::convex_polygon(
+                            corners.to_vec(),
+                            colour.gamma_multiply(0.35),
+                            Stroke::new(1.0, colour),
+                        ));
+                    }
+                }
+
+                for axis in 0..3 {
+                    if let Some(tip) = camera.shows(self.tip(camera, axis)) {
+                        let colour = coloured(Grip::Along(axis), axis);
+
+                        painter.line_segment([middle, tip], Stroke::new(2.5, colour));
+                        arrow_head(painter, middle, tip, colour);
+                    }
+                }
+            }
+
+            Tool::Turn => {
+                for axis in 0..3 {
+                    let colour = coloured(Grip::Around(axis), axis);
+
+                    for side in self.ring(camera, axis) {
+                        painter.line_segment(side, Stroke::new(2.5, colour));
+                    }
+                }
+            }
+
+            Tool::Scale => {
+                for axis in 0..3 {
+                    if let Some(tip) = camera.shows(self.tip(camera, axis)) {
+                        let colour = coloured(Grip::Whole, axis);
+
+                        painter.line_segment([middle, tip], Stroke::new(2.5, colour));
+                        painter.rect_filled(
+                            egui::Rect::from_center_size(tip, egui::Vec2::splat(9.0)),
+                            1.0,
+                            colour,
+                        );
+                    }
+                }
+            }
+        }
+
+        painter.circle(
+            middle,
+            3.5,
+            Color32::WHITE,
+            Stroke::new(1.0, Color32::from_black_alpha(160)),
+        );
+    }
+}
+
+fn arrow_head(painter: &Painter, from: Pos2, tip: Pos2, colour: Color32) {
+    let along = (tip - from).normalized();
+    let aside = along.rot90();
+
+    if from.distance(tip) < 6.0 {
+        return;
+    }
+
+    painter.add(Shape::convex_polygon(
+        vec![tip + along * 11.0, tip + aside * 5.0, tip - aside * 5.0],
+        colour,
+        Stroke::NONE,
+    ));
+}
+
+pub fn paint_the_axes(camera: &Camera, at: Pos2, painter: &Painter) {
+    const SHORT: f32 = 24.0;
+
+    let mut axes = [(Vec3::X, 0, "x"), (Vec3::Y, 1, "y"), (Vec3::Z, 2, "z")];
+
+    axes.sort_by(|(one, ..), (other, ..)| {
+        other.dot(camera.toward).total_cmp(&one.dot(camera.toward))
+    });
+
+    for (axis, number, named) in axes {
+        let tip = at + egui::vec2(axis.dot(camera.right), -axis.dot(camera.up)) * SHORT;
+        let colour = look::AXES[number];
+
+        painter.line_segment([at, tip], Stroke::new(2.0, colour));
+        painter.circle_filled(tip, 7.0, colour);
+        painter.text(
+            pos2(tip.x, tip.y - 0.5),
+            egui::Align2::CENTER_CENTER,
+            named,
+            egui::FontId::proportional(10.0),
+            look::UNDER_ALL,
+        );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use egui::{Pos2, Rect, pos2, vec2};
+    use glam::{DVec3, Mat3, Vec3};
+    use laurus_render::{Exposure, View};
+    use laurus_scene::Standing;
+
+    use super::{Change, Grip, Handles, Tool};
+    use crate::camera::Camera;
+
+    const HANDLES: Handles = Handles {
+        at: DVec3::new(0.5, 1.0, -6.0),
+        axes: Mat3::IDENTITY,
+    };
+
+    fn camera() -> Camera {
+        Camera::of(
+            &View {
+                position: DVec3::new(3.0, 4.0, 1.0),
+                toward: Vec3::new(-2.5, -3.0, -7.0).normalize(),
+                up: Vec3::Y,
+                vertical_field: 1.0,
+                exposure: Exposure::Metered { brighter: 0.0 },
+                white: None,
+            },
+            Rect::from_min_max(pos2(0.0, 0.0), pos2(1000.0, 700.0)),
+        )
+    }
+
+    fn shown(point: DVec3) -> Pos2 {
+        camera().shows(point).expect("a point ahead")
+    }
+
+    #[test]
+    fn what_is_dragged_along_an_axis_stays_under_the_pointer() {
+        let camera = camera();
+        let gripped = HANDLES.at + DVec3::X * 0.5;
+
+        let from = shown(gripped);
+        let to = shown(gripped + DVec3::X * 1.6);
+
+        assert_eq!(
+            HANDLES.grip_at(Tool::Move, &camera, from),
+            Some(Grip::Along(0))
+        );
+
+        let Some(Change::Moved(by)) = HANDLES.change(Grip::Along(0), &camera, from, to, false)
+        else {
+            panic!("it moves");
+        };
+        let Some(Change::Moved(snapped)) = HANDLES.change(Grip::Along(0), &camera, from, to, true)
+        else {
+            panic!("it moves");
+        };
+
+        assert!((by - DVec3::X * 1.6).length() < 1e-3, "{by}");
+        assert!((snapped - DVec3::X * 1.5).length() < 1e-6, "{snapped}");
+    }
+
+    #[test]
+    fn what_is_dragged_across_a_plane_never_leaves_it() {
+        let camera = camera();
+        let gripped = HANDLES.at + DVec3::new(0.3, 0.0, 0.3);
+        let moved = DVec3::new(-0.7, 0.0, 1.1);
+
+        let change = HANDLES.change(
+            Grip::Across(1),
+            &camera,
+            shown(gripped),
+            shown(gripped + moved),
+            false,
+        );
+
+        let Some(Change::Moved(by)) = change else {
+            panic!("it moves");
+        };
+
+        assert!((by - moved).length() < 1e-3, "{by}");
+        assert_eq!(by.y, 0.0);
+    }
+
+    #[test]
+    fn a_turn_takes_what_was_gripped_to_where_it_is_held() {
+        let camera = camera();
+        let radius = HANDLES.length(&camera);
+        let from = HANDLES.at + DVec3::X * f64::from(radius);
+        let to = HANDLES.at - DVec3::Z * f64::from(radius);
+
+        let change = HANDLES
+            .change(Grip::Around(1), &camera, shown(from), shown(to), false)
+            .expect("it turns");
+        let turned = change.made_to(
+            &Standing {
+                at: from,
+                ..Standing::default()
+            },
+            HANDLES.at,
+        );
+
+        assert!((turned.at - to).length() < 1e-3, "{}", turned.at);
+        assert!((turned.toward(Vec3::X) - Vec3::NEG_Z).length() < 1e-3);
+    }
+
+    #[test]
+    fn a_ring_seen_from_its_edge_still_turns() {
+        let camera = camera();
+        let edge_on = Handles {
+            axes: Mat3::from_cols(camera.right, camera.up, -camera.toward),
+            at: camera.at + (camera.toward * 5.0).as_dvec3(),
+        };
+        let middle = shown(edge_on.at);
+
+        let change = edge_on.change(
+            Grip::Around(1),
+            &camera,
+            middle,
+            middle + vec2(46.0, 0.0),
+            false,
+        );
+
+        let Some(Change::Turned(turn)) = change else {
+            panic!("it turns");
+        };
+        let nearest = turn * -camera.toward;
+
+        assert!(nearest.dot(camera.right) > 0.4, "{nearest}");
+    }
+
+    #[test]
+    fn scaling_keeps_what_is_around_the_middle_around_it() {
+        let camera = camera();
+        let middle = shown(HANDLES.at);
+
+        let change = HANDLES
+            .change(
+                Grip::Whole,
+                &camera,
+                middle,
+                middle + vec2(120.0, 0.0),
+                true,
+            )
+            .expect("it scales");
+        let scaled = change.made_to(
+            &Standing {
+                at: HANDLES.at + DVec3::Y,
+                ..Standing::default()
+            },
+            HANDLES.at,
+        );
+
+        assert_eq!(
+            HANDLES.grip_at(Tool::Scale, &camera, middle),
+            Some(Grip::Whole)
+        );
+        assert!((scaled.scale() - 2.0).abs() < 1e-5);
+        assert!((scaled.at - HANDLES.at - DVec3::Y * 2.0).length() < 1e-5);
+    }
+}
