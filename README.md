@@ -4,9 +4,9 @@ A game engine and editor in Rust, for open worlds and complex photorealistic sce
 
 Laurus is young: it imports glTF, path traces it under a physical sky with its own lamps, and
 shows it in a Wayland window whose pixels are described to the compositor, in SDR or HDR. What is
-in a scene can be solid and fall, be moved by rhai scripts and be heard where it stands. There is
-no editor yet. [`docs/ROADMAP.md`](docs/ROADMAP.md) says what
-comes next.
+in a scene can be solid and fall, be moved by rhai scripts and be heard where it stands. Scenes are
+built in its editor, and a game has a menu for its graphics, sound and controls (F10).
+[`docs/ROADMAP.md`](docs/ROADMAP.md) says what comes next.
 
 - **Rendering**: geometry rasterized into a G-buffer with deferred texturing, and all lighting
   path traced from it on Vulkan. There is no raster lighting path.
@@ -42,6 +42,7 @@ There is no CI; `cargo xtask check` is the gate.
 
 ```sh
 cargo run --release -p laurus -- sponza            # walk a scene of scenes/
+cargo run --release -p laurus-editor -- sponza     # edit one
 cargo run --release -p laurus -- capture sponza    # write sponza.png
 cargo run --release -p laurus -- new my-game       # begin a project
 cargo run --release -p laurus -- export my-game    # make a folder of it that runs by itself
