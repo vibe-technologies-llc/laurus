@@ -229,8 +229,11 @@ distance. One system decides it for everything the frame pays for, and one gover
 
 ## Input
 
-- [M] **Actions and bindings**: contexts, rebinding, keyboard, pointer, gamepads, with a
-  recorded tape of resolved values for replay.
+- [M] **Gamepads.** Sticks, triggers and buttons as further sources of the actions there are
+  (`platform.md`), read from the kernel's event devices in pure Rust, with a layout every pad is
+  mapped to and dead zones said in the bindings.
+- [S] **Rebinding from inside a game**: a screen that listens for the next source, says what it was
+  bound to before, and writes `bindings.toml`.
 - [M] **Text input**: the compositor's keymap, so a key says what it types and what its
   layout calls it, key repeat, and the text-input protocol for composed text. To decide here:
   the keyboard-map library, the pure-Rust `xkbcommon-rs` tried before the binding to

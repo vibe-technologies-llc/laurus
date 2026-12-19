@@ -1,5 +1,29 @@
-#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Key {
+use std::fmt;
+
+macro_rules! keys {
+    ($($key:ident,)*) => {
+        #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, PartialOrd, Ord)]
+        pub enum Key {
+            $($key,)*
+            Unplaced { code: u32 },
+        }
+
+        const NAMED: &[(&str, Key)] = &[$((stringify!($key), Key::$key),)*];
+
+        impl fmt::Display for Key {
+            fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+                match self {
+                    $(Self::$key => formatter.write_str(stringify!($key)),)*
+                    Self::Unplaced { code } => write!(formatter, "{UNPLACED}{code}"),
+                }
+            }
+        }
+    };
+}
+
+const UNPLACED: &str = "Unplaced";
+
+keys! {
     Backquote,
     Backslash,
     BracketLeft,
@@ -121,5 +145,38 @@ pub enum Key {
     PrintScreen,
     ScrollLock,
     Pause,
-    Unplaced { code: u32 },
+}
+
+impl Key {
+    pub fn named(name: &str) -> Option<Self> {
+        NAMED
+            .iter()
+            .find(|(known, _)| *known == name)
+            .map(|(_, key)| *key)
+            .or_else(|| {
+                let code = name.strip_prefix(UNPLACED)?.parse().ok()?;
+
+                Some(Self::Unplaced { code })
+            })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Key, NAMED};
+
+    #[test]
+    fn every_key_is_found_again_by_the_name_it_is_written_with() {
+        let unplaced = Key::Unplaced { code: 183 };
+
+        assert!(
+            NAMED
+                .iter()
+                .all(|(_, key)| Key::named(&key.to_string()) == Some(*key))
+        );
+        assert_eq!(Key::KeyW.to_string(), "KeyW");
+        assert_eq!(Key::named(&unplaced.to_string()), Some(unplaced));
+        assert_eq!(Key::named("Keyw"), None);
+        assert_eq!(Key::named("Unplaced"), None);
+    }
 }

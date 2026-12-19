@@ -37,6 +37,18 @@ pub enum Error {
         #[source]
         source: laurus_scene::Error,
     },
+    #[error("the bindings in {} could not be read", path.display())]
+    ReadingBindings {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
+    #[error("the bindings in {} make no sense", path.display())]
+    Bindings {
+        path: PathBuf,
+        #[source]
+        source: laurus_input::Error,
+    },
     #[error("the scene could not be brought to life")]
     Spawning {
         #[source]
@@ -63,7 +75,7 @@ pub enum Error {
         #[source]
         source: io::Error,
     },
-    #[error("neither XDG_DATA_HOME nor HOME says where models are kept")]
+    #[error("neither HOME nor the XDG folders say where models and settings are kept")]
     NoDataFolder,
 }
 

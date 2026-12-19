@@ -18,8 +18,8 @@ mod here {
     };
 
     use laurus_runtime::{
-        Capture, Effort, Extent, Filming, Folders, Game, Gpu, Request, Session, Size, Stage, Timed,
-        Traced, Validation, captured,
+        Bound, Capture, Effort, Extent, Filming, Folders, Game, Gpu, Request, Session, Size, Stage,
+        Timed, Traced, Validation, captured,
     };
 
     use crate::{asked::Asked, error::Result};
@@ -47,6 +47,12 @@ mod here {
     pub fn done(asked: Asked) -> Result<()> {
         match asked {
             Asked::Help => {}
+
+            Asked::Bindings => {
+                let game = Game::default();
+
+                print!("{}", game.world.resource::<Bound>().0.written());
+            }
 
             Asked::Views { scene } => {
                 let (_, mut stage) = staged(&scene)?;

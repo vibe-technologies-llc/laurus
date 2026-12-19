@@ -12,7 +12,7 @@ use bevy_ecs::{
     system::{Query, Res},
 };
 use laurus_runtime::{
-    Capture, Clock, Error, Filming, Folders, Game, Gpu, Phase, Plugin, Result, Size, Stage,
+    Bound, Capture, Clock, Error, Filming, Folders, Game, Gpu, Phase, Plugin, Result, Size, Stage,
     Validation, captured, without_a_window,
 };
 use laurus_scene::{Model, Place};
@@ -106,6 +106,7 @@ impl Scratch {
         Folders {
             sources: self.path("sources"),
             library: self.path("library"),
+            settings: self.path("settings"),
         }
     }
 }
@@ -303,4 +304,38 @@ fn what_a_game_moves_is_moved_in_the_picture() {
     assert!(glows());
     assert!(!glows());
     assert_eq!(gpu.complaints().heard, 0, "{:?}", gpu.complaints().kept);
+}
+
+#[test]
+fn bindings_a_person_wrote_are_taken_and_ones_that_make_no_sense_are_left() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let scratch = Scratch::with_a_scene();
+    let gpu = gpu();
+
+    let written_with = |text: &str| {
+        fs::create_dir_all(scratch.path("settings")).expect("a folder");
+        fs::write(scratch.path("settings/bindings.toml"), text).expect("bindings");
+
+        let stage = Stage::open(
+            &gpu,
+            &scratch.path("scene.toml"),
+            &scratch.folders(),
+            Game::default(),
+        )
+        .expect("a staged scene");
+
+        stage.game.world.resource::<Bound>().0.written()
+    };
+    let unsaid = Game::default().world.resource::<Bound>().0.written();
+
+    let bound =
+        written_with("laurus = \"bindings\"\nversion = 1\n[flying]\nhurry = [\"MouseForward\"]");
+    let left = written_with("laurus = \"bindings\"\nversion = 1\n[flying]\nhurry = [\"Hyper\"]");
+
+    assert!(bound.contains("hurry = [\"MouseForward\"]"), "{bound}");
+    assert_ne!(bound, unsaid);
+    assert_eq!(left, unsaid);
 }

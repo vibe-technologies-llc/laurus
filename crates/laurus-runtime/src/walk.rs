@@ -1,7 +1,8 @@
-use std::{collections::BTreeSet, f32::consts::FRAC_PI_2, time::Duration};
+use std::{f32::consts::FRAC_PI_2, time::Duration};
 
 use glam::Vec3;
-use laurus_platform::{Button, Event, Key, Position, Press};
+use laurus_input::{Context, Input, Reads};
+use laurus_platform::{Button, Key};
 use laurus_render::View;
 
 const METRES_A_SECOND: f32 = 2.5;
@@ -15,21 +16,59 @@ const SECONDS_TO_GATHER_PACE: f32 = 0.08;
 const LONGEST_STEP: Duration = Duration::from_millis(100);
 const STILL: f32 = 1e-3;
 
+pub const FLYING: &str = "flying";
+const VIEWS: [(&str, Key); 9] = [
+    ("view-1", Key::Digit1),
+    ("view-2", Key::Digit2),
+    ("view-3", Key::Digit3),
+    ("view-4", Key::Digit4),
+    ("view-5", Key::Digit5),
+    ("view-6", Key::Digit6),
+    ("view-7", Key::Digit7),
+    ("view-8", Key::Digit8),
+    ("view-9", Key::Digit9),
+];
+
 pub struct Walk {
     view: View,
-    held: BTreeSet<Key>,
-    pointer: Option<Position>,
     turning: bool,
     pace: f32,
     moving: Vec3,
+}
+
+pub fn asked_to_stand_at(input: &Input) -> Option<usize> {
+    VIEWS.iter().position(|(action, _)| input.pressed(action))
+}
+
+pub fn flying() -> Context {
+    let controls = Context::default()
+        .with("turn", Reads::button([Button::Left, Button::Right]))
+        .with("look", Reads::Push { times: 1.0 })
+        .with("pace", Reads::Wheel { times: 1.0 })
+        .with("hurry", Reads::button([Key::ShiftLeft]))
+        .with(
+            "rise",
+            Reads::between([Key::KeyQ, Key::ControlLeft], [Key::KeyE, Key::Space]),
+        )
+        .with(
+            "walk",
+            Reads::way(
+                [Key::KeyA, Key::ArrowLeft],
+                [Key::KeyD, Key::ArrowRight],
+                [Key::KeyS, Key::ArrowDown],
+                [Key::KeyW, Key::ArrowUp],
+            ),
+        );
+
+    VIEWS.into_iter().fold(controls, |controls, (action, key)| {
+        controls.with(action, Reads::button([key]))
+    })
 }
 
 impl Walk {
     pub fn from(view: View) -> Self {
         Self {
             view,
-            held: BTreeSet::new(),
-            pointer: None,
             turning: false,
             pace: METRES_A_SECOND,
             moving: Vec3::ZERO,
@@ -63,73 +102,14 @@ impl Walk {
         );
     }
 
-    pub fn hear(&mut self, event: &Event) {
-        match *event {
-            Event::Key {
-                key,
-                press: Press::Pressed,
-            } => {
-                self.held.insert(key);
-            }
-
-            Event::Key {
-                key,
-                press: Press::Released,
-            } => {
-                self.held.remove(&key);
-            }
-
-            Event::Focused(false) => {
-                self.held.clear();
-                self.turning = false;
-            }
-
-            Event::PointerButton {
-                button: Button::Left | Button::Right,
-                press,
-            } => self.turning = press == Press::Pressed,
-
-            Event::PointerPushed { by } => self.turn(by.x as f32, by.y as f32),
-
-            Event::PointerEntered { at } => self.pointer = Some(at),
-            Event::PointerLeft => self.pointer = None,
-
-            Event::PointerMoved { to } => {
-                if let Some(from) = self.pointer.replace(to)
-                    && self.turning
-                {
-                    self.turn((to.x - from.x) as f32, (to.y - from.y) as f32);
-                }
-            }
-
-            Event::Scrolled(scroll) => {
-                let notches = -scroll.notches_down as f32;
-
-                self.pace =
-                    (self.pace * TIMES_FASTER_A_NOTCH.powf(notches)).clamp(SLOWEST, FASTEST);
-            }
-
-            _ => {}
-        }
-    }
-
-    fn wanted(&self) -> Vec3 {
+    fn wanted(&self, input: &Input) -> Vec3 {
         let toward = self.view.toward.normalize_or(Vec3::NEG_Z);
         let right = toward.cross(self.view.up).normalize_or(Vec3::X);
 
-        let pulled = [
-            ([Key::KeyW, Key::ArrowUp], toward),
-            ([Key::KeyS, Key::ArrowDown], -toward),
-            ([Key::KeyD, Key::ArrowRight], right),
-            ([Key::KeyA, Key::ArrowLeft], -right),
-            ([Key::KeyE, Key::Space], Vec3::Y),
-            ([Key::KeyQ, Key::ControlLeft], Vec3::NEG_Y),
-        ]
-        .into_iter()
-        .filter(|(keys, _)| keys.iter().any(|key| self.held.contains(key)))
-        .map(|(_, way)| way)
-        .sum::<Vec3>();
-        let hurry = if self.held.contains(&Key::ShiftLeft) {
+        let [rightward, forward] = input.toward("walk");
+
+        let pulled = right * rightward + toward * forward + Vec3::Y * input.along("rise");
+        let hurry = if input.held("hurry") {
             TIMES_FASTER_IN_A_HURRY
         } else {
             1.0
@@ -138,9 +118,21 @@ impl Walk {
         pulled.normalize_or_zero() * self.pace * hurry
     }
 
-    pub fn step(&mut self, passed: Duration) {
+    pub fn step(&mut self, input: &Input, passed: Duration) {
+        self.turning = input.held("turn");
+        self.pace =
+            (self.pace * TIMES_FASTER_A_NOTCH.powf(input.along("pace"))).clamp(SLOWEST, FASTEST);
+
+        if self.turning {
+            let [right, down] = input.toward("look");
+
+            if [right, down] != [0.0; 2] {
+                self.turn(right, down);
+            }
+        }
+
         let seconds = passed.min(LONGEST_STEP).as_secs_f32();
-        let wanted = self.wanted();
+        let wanted = self.wanted(input);
 
         self.moving = wanted + (self.moving - wanted) * (-seconds / SECONDS_TO_GATHER_PACE).exp();
 
@@ -157,7 +149,7 @@ mod tests {
     use std::time::Duration;
 
     use glam::{DVec3, Vec3};
-    use laurus_platform::{Button, Event, Key, Position, Press};
+    use laurus_input::{Input, Now};
     use laurus_render::{Exposure, View};
 
     use super::Walk;
@@ -175,98 +167,90 @@ mod tests {
         })
     }
 
+    fn asking(action: &'static str, by: [f32; 2]) -> Input {
+        Input::default().with(action, held(by))
+    }
+
+    fn held(by: [f32; 2]) -> Now {
+        Now {
+            held: true,
+            by,
+            ..Now::default()
+        }
+    }
+
     #[test]
-    fn a_held_key_walks_and_a_released_one_comes_to_rest() {
+    fn asked_to_walk_it_walks_and_asked_no_more_it_comes_to_rest() {
         let mut walk = walk();
 
-        walk.hear(&Event::Key {
-            key: Key::KeyW,
-            press: Press::Pressed,
-        });
-
         for _ in 0..100 {
-            walk.step(FRAME);
+            walk.step(&asking("walk", [0.0, 1.0]), FRAME);
         }
 
         let gone = walk.view().position;
 
         assert!((-2.6..-2.0).contains(&gone.z), "{gone}");
 
-        walk.hear(&Event::Focused(false));
-
         for _ in 0..200 {
-            walk.step(FRAME);
+            walk.step(&Input::default(), FRAME);
         }
 
         let rested = walk.view();
 
-        walk.step(FRAME);
+        walk.step(&Input::default(), FRAME);
 
         assert_eq!(walk.view(), rested);
     }
 
     #[test]
-    fn a_pointer_that_is_held_turns_the_view_by_what_it_is_pushed() {
-        let mut dragged = walk();
-        let mut pushed = walk();
-
-        let button = Event::PointerButton {
-            button: Button::Right,
-            press: Press::Pressed,
-        };
-
-        for event in [
-            Event::PointerEntered {
-                at: Position { x: 5.0, y: 5.0 },
-            },
-            button,
-            Event::PointerMoved {
-                to: Position { x: 35.0, y: -15.0 },
-            },
-        ] {
-            dragged.hear(&event);
-        }
-
-        pushed.hear(&button);
-        pushed.hear(&Event::PointerPushed {
-            by: Position { x: 30.0, y: -20.0 },
-        });
-
-        assert!(pushed.is_turning());
-        assert_eq!(dragged.view(), pushed.view());
-    }
-
-    #[test]
-    fn the_view_turns_only_while_a_button_is_held_and_never_past_upright() {
+    fn the_view_turns_only_while_it_is_asked_to_and_never_past_upright() {
         let mut walk = walk();
 
         let start = walk.view();
 
-        walk.hear(&Event::PointerEntered {
-            at: Position { x: 0.0, y: 0.0 },
-        });
-        walk.hear(&Event::PointerMoved {
-            to: Position { x: 50.0, y: 0.0 },
-        });
+        walk.step(&asking("look", [50.0, 0.0]), FRAME);
 
         assert_eq!(walk.view(), start);
 
-        walk.hear(&Event::PointerButton {
-            button: Button::Left,
-            press: Press::Pressed,
-        });
-        walk.hear(&Event::PointerMoved {
-            to: Position {
-                x: 150.0,
-                y: -90_000.0,
-            },
-        });
+        walk.step(
+            &asking("look", [100.0, -90_000.0]).with("turn", held([1.0, 0.0])),
+            FRAME,
+        );
 
         let turned = walk.view();
 
+        assert!(walk.is_turning());
         assert!(turned.toward.x > 0.0);
         assert!(turned.toward.y > 0.99);
         assert!(turned.toward.is_normalized());
         assert_eq!(turned.up, Vec3::Y);
+    }
+
+    #[test]
+    fn the_wheel_quickens_the_pace_and_it_stays() {
+        let mut walk = walk();
+        let gone = |walk: &mut Walk| {
+            let start = walk.view().position;
+
+            for _ in 0..100 {
+                walk.step(&asking("walk", [1.0, 0.0]), FRAME);
+            }
+
+            (walk.view().position - start).length()
+        };
+
+        gone(&mut walk);
+
+        let slow = gone(&mut walk);
+
+        walk.step(&asking("pace", [3.0, 0.0]), FRAME);
+        gone(&mut walk);
+
+        let fast = gone(&mut walk);
+
+        assert!(
+            (fast / slow - 1.25_f64.powi(3)).abs() < 0.01,
+            "{slow} {fast}"
+        );
     }
 }

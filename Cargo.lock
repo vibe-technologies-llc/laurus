@@ -738,6 +738,11 @@ version = "0.1.0"
 [[package]]
 name = "laurus-input"
 version = "0.1.0"
+dependencies = [
+ "laurus-platform",
+ "thiserror",
+ "toml",
+]
 
 [[package]]
 name = "laurus-pipewire"
@@ -772,6 +777,7 @@ dependencies = [
  "laurus-asset",
  "laurus-color",
  "laurus-core",
+ "laurus-input",
  "laurus-platform",
  "laurus-render",
  "laurus-scene",

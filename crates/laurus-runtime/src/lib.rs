@@ -23,7 +23,7 @@ pub use crate::{
     backend::Window,
     capture::{Capture, Filming, captured, without_a_window},
     error::{Error, Result},
-    game::{Clock, Fixed, Game, Phase, Plugin},
+    game::{Asked, Bound, Clock, Fixed, Game, Phase, Plugin, Seat, Taped},
     session::{Session, Step},
     stage::{Folders, Named, Stage},
 };

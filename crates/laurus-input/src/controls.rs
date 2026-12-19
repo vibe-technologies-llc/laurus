@@ -1,0 +1,381 @@
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    mem,
+};
+
+use laurus_platform::Event;
+
+use crate::{
+    input::{Input, Now},
+    listening::Listening,
+    source::Source,
+};
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Reads {
+    Button(Vec<Source>),
+    Between {
+        less: Vec<Source>,
+        more: Vec<Source>,
+    },
+    Way {
+        left: Vec<Source>,
+        right: Vec<Source>,
+        back: Vec<Source>,
+        forward: Vec<Source>,
+    },
+    Push {
+        times: f32,
+    },
+    Wheel {
+        times: f32,
+    },
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Context {
+    pub(crate) actions: BTreeMap<&'static str, Reads>,
+}
+
+struct Entered {
+    context: &'static str,
+    deaf_to: BTreeSet<Source>,
+}
+
+#[derive(Default)]
+pub struct Controls {
+    pub(crate) contexts: BTreeMap<&'static str, Context>,
+    entered: Vec<Entered>,
+    held: BTreeSet<Source>,
+    frame: Heard,
+    step: Heard,
+    listening: Listening,
+}
+
+#[derive(Default)]
+struct Heard {
+    struck: BTreeSet<Source>,
+    pushed: [f32; 2],
+    notches: f32,
+    before: Input,
+}
+
+struct Audible<'a> {
+    heard: &'a Heard,
+    held: &'a BTreeSet<Source>,
+    taken: &'a BTreeSet<Source>,
+    deaf_to: &'a BTreeSet<Source>,
+    push_is_taken: bool,
+    wheel_is_taken: bool,
+}
+
+impl Reads {
+    pub fn button<S: Into<Source>>(sources: impl IntoIterator<Item = S>) -> Self {
+        Self::Button(all(sources))
+    }
+
+    pub fn between<S: Into<Source>>(
+        less: impl IntoIterator<Item = S>,
+        more: impl IntoIterator<Item = S>,
+    ) -> Self {
+        Self::Between {
+            less: all(less),
+            more: all(more),
+        }
+    }
+
+    pub fn way<S: Into<Source>>(
+        left: impl IntoIterator<Item = S>,
+        right: impl IntoIterator<Item = S>,
+        back: impl IntoIterator<Item = S>,
+        forward: impl IntoIterator<Item = S>,
+    ) -> Self {
+        Self::Way {
+            left: all(left),
+            right: all(right),
+            back: all(back),
+            forward: all(forward),
+        }
+    }
+
+    pub(crate) fn sides(&self) -> Vec<(&'static str, &Vec<Source>)> {
+        match self {
+            Self::Button(sources) => vec![("", sources)],
+            Self::Between { less, more } => vec![("less", less), ("more", more)],
+
+            Self::Way {
+                left,
+                right,
+                back,
+                forward,
+            } => vec![
+                ("left", left),
+                ("right", right),
+                ("back", back),
+                ("forward", forward),
+            ],
+
+            Self::Push { .. } | Self::Wheel { .. } => Vec::new(),
+        }
+    }
+
+    fn sources(&self) -> impl Iterator<Item = Source> {
+        self.sides()
+            .into_iter()
+            .flat_map(|(_, sources)| sources.clone())
+    }
+}
+
+fn all<S: Into<Source>>(sources: impl IntoIterator<Item = S>) -> Vec<Source> {
+    sources.into_iter().map(Into::into).collect()
+}
+
+impl Context {
+    #[must_use]
+    pub fn with(mut self, action: &'static str, reads: Reads) -> Self {
+        self.actions.insert(action, reads);
+        self
+    }
+
+    pub fn reads(&self, action: &str) -> Option<&Reads> {
+        self.actions.get(action)
+    }
+
+    fn sources(&self) -> impl Iterator<Item = Source> {
+        self.actions.values().flat_map(Reads::sources)
+    }
+}
+
+impl Audible<'_> {
+    fn is_heard(&self, source: Source) -> bool {
+        !self.taken.contains(&source) && !self.deaf_to.contains(&source)
+    }
+
+    fn is_held(&self, sources: &[Source]) -> bool {
+        sources
+            .iter()
+            .any(|source| self.held.contains(source) && self.is_heard(*source))
+    }
+
+    fn was_struck(&self, sources: &[Source]) -> bool {
+        sources
+            .iter()
+            .any(|source| self.heard.struck.contains(source) && self.is_heard(*source))
+    }
+
+    fn of_two(&self, less: &[Source], more: &[Source]) -> f32 {
+        let side = |sources| f32::from(u8::from(self.is_held(sources) || self.was_struck(sources)));
+
+        side(more) - side(less)
+    }
+
+    fn now(&self, reads: &Reads, was: Now) -> Now {
+        let moved = |by: [f32; 2]| {
+            let held = by != [0.0; 2];
+
+            Now {
+                held,
+                pressed: held && !was.held,
+                released: was.held && !held,
+                by,
+            }
+        };
+
+        match reads {
+            Reads::Button(sources) => {
+                let held = self.is_held(sources);
+                let struck = self.was_struck(sources);
+
+                let began = !was.held && (held || struck);
+
+                Now {
+                    held,
+                    pressed: began,
+                    released: (was.held || began) && !held,
+                    by: [f32::from(u8::from(held)), 0.0],
+                }
+            }
+
+            Reads::Between { less, more } => moved([self.of_two(less, more), 0.0]),
+
+            Reads::Way {
+                left,
+                right,
+                back,
+                forward,
+            } => {
+                let by = [self.of_two(left, right), self.of_two(back, forward)];
+                let length = by[0].hypot(by[1]).max(1.0);
+
+                moved(by.map(|part| part / length))
+            }
+
+            Reads::Push { .. } if self.push_is_taken => moved([0.0; 2]),
+            Reads::Push { times } => moved(self.heard.pushed.map(|part| part * times)),
+            Reads::Wheel { .. } if self.wheel_is_taken => moved([0.0; 2]),
+            Reads::Wheel { times } => moved([self.heard.notches * times, 0.0]),
+        }
+    }
+}
+
+impl Controls {
+    pub fn declare(&mut self, name: &'static str, context: Context) -> &mut Self {
+        self.contexts.insert(name, context);
+        self
+    }
+
+    pub fn context(&self, name: &str) -> Option<&Context> {
+        self.contexts.get(name)
+    }
+
+    pub fn bind(&mut self, context: &str, action: &str, reads: Reads) -> bool {
+        let bound = self
+            .contexts
+            .get_mut(context)
+            .and_then(|context| context.actions.get_mut(action))
+            .filter(|bound| mem::discriminant(*bound) == mem::discriminant(&reads));
+
+        bound.map(|bound| *bound = reads).is_some()
+    }
+
+    pub fn is_in(&self, context: &str) -> bool {
+        self.entered
+            .iter()
+            .any(|entered| entered.context == context)
+    }
+
+    pub fn enter(&mut self, context: &'static str) {
+        if !self.is_in(context) {
+            self.entered.push(Entered {
+                context,
+                deaf_to: self.held.clone(),
+            });
+        }
+    }
+
+    pub fn leave(&mut self, context: &str) {
+        let left = self
+            .entered
+            .iter()
+            .any(|entered| entered.context == context);
+
+        if !left {
+            return;
+        }
+
+        let used_there: Vec<_> = self
+            .context(context)
+            .into_iter()
+            .flat_map(Context::sources)
+            .filter(|source| self.held.contains(source))
+            .collect();
+
+        self.entered.retain(|entered| entered.context != context);
+
+        for entered in &mut self.entered {
+            entered.deaf_to.extend(&used_there);
+        }
+    }
+
+    pub fn hear(&mut self, event: &Event) {
+        let news = self.listening.to(event);
+
+        if news.everything_was_let_go {
+            self.held.clear();
+        }
+
+        for source in news.let_go {
+            self.held.remove(&source);
+        }
+
+        for source in &news.struck {
+            if news.stays_held {
+                self.held.insert(*source);
+            }
+        }
+
+        for heard in [&mut self.frame, &mut self.step] {
+            heard.struck.extend(&news.struck);
+            heard.notches += news.notches;
+
+            for (pushed, by) in heard.pushed.iter_mut().zip(news.pushed) {
+                *pushed += by;
+            }
+        }
+
+        for entered in &mut self.entered {
+            entered.deaf_to.retain(|source| self.held.contains(source));
+        }
+    }
+
+    fn taken(&self, heard: &Heard) -> Input {
+        let mut taken = BTreeSet::new();
+        let mut push_is_taken = false;
+        let mut wheel_is_taken = false;
+        let mut input = Input::default();
+
+        for entered in self.entered.iter().rev() {
+            let Some(context) = self.contexts.get(entered.context) else {
+                continue;
+            };
+            let audible = Audible {
+                heard,
+                held: &self.held,
+                taken: &taken,
+                deaf_to: &entered.deaf_to,
+                push_is_taken,
+                wheel_is_taken,
+            };
+
+            for (action, reads) in &context.actions {
+                input = input.with(action, audible.now(reads, heard.before.now(action)));
+            }
+
+            for reads in context.actions.values() {
+                push_is_taken |= matches!(reads, Reads::Push { .. });
+                wheel_is_taken |= matches!(reads, Reads::Wheel { .. });
+            }
+
+            taken.extend(context.sources());
+        }
+
+        for action in self
+            .contexts
+            .values()
+            .flat_map(|context| context.actions.keys())
+            .filter(|action| heard.before.held(action))
+        {
+            if !input.knows(action) {
+                input = input.with(
+                    action,
+                    Now {
+                        released: true,
+                        ..Now::default()
+                    },
+                );
+            }
+        }
+
+        input
+    }
+
+    fn since(&mut self, which: fn(&mut Self) -> &mut Heard) -> Input {
+        let heard = mem::take(which(self));
+        let input = self.taken(&heard);
+
+        which(self).before = input.clone();
+
+        input
+    }
+
+    pub fn since_the_last_frame(&mut self) -> Input {
+        self.since(|controls| &mut controls.frame)
+    }
+
+    pub fn since_the_last_step(&mut self) -> Input {
+        self.since(|controls| &mut controls.step)
+    }
+}
+
+#[cfg(test)]
+mod tests;

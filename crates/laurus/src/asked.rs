@@ -14,17 +14,22 @@ pub const HELP: &str = "laurus [scene] [--view name]
 laurus capture <scene> [--view name] [--frames n] [--size WxH] [--hdr] [--out file.png]
                [--walking metres-a-second] [--traced percent] [--times]
 laurus views <scene>
+laurus bindings
 
 A scene is a path to its file, or the name of one in the scenes folder.
 A capture settles on a still view, or is the last frame of a walk to it as it is played.
 With --traced each side of a walk's frame is traced at that share of what is shown.
 With --times it says how long the device took over each pass of a frame.
 
+Bindings are printed as they are written in bindings.toml, in the laurus folder of
+$XDG_CONFIG_HOME (~/.config), where those that are changed are put.
+
 LAURUS_LOG says what is logged: warn, laurus_runtime=debug, or several with commas.";
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Asked {
     Help,
+    Bindings,
 
     Views {
         scene: PathBuf,
@@ -160,6 +165,7 @@ impl Asked {
 
         match words.as_slice() {
             ["help"] => Ok(Self::Help),
+            ["bindings"] => Ok(Self::Bindings),
             ["capture" | "views"] => Err(Error::NoScene),
 
             [] => Ok(Self::Window {

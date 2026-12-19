@@ -1,0 +1,292 @@
+use laurus_platform::{Button, Event, Key, Position, Press, Scroll};
+
+use super::{Context, Controls, Reads};
+use crate::{error::Error, input::Now, source::Source};
+
+fn on_foot() -> Context {
+    Context::default()
+        .with("jump", Reads::button([Key::Space]))
+        .with("rise", Reads::between([Key::KeyQ], [Key::KeyE]))
+        .with(
+            "walk",
+            Reads::way(
+                vec![Key::KeyA],
+                vec![Key::KeyD],
+                vec![Key::KeyS],
+                vec![Key::KeyW, Key::ArrowUp],
+            ),
+        )
+        .with("look", Reads::Push { times: 0.5 })
+        .with("pace", Reads::Wheel { times: 1.0 })
+}
+
+fn controls() -> Controls {
+    let mut controls = Controls::default();
+
+    controls.declare("on-foot", on_foot()).declare(
+        "menu",
+        Context::default()
+            .with("choose", Reads::button([Key::Space]))
+            .with("close", Reads::button([Key::Escape])),
+    );
+    controls.enter("on-foot");
+
+    controls
+}
+
+fn key(key: Key, press: Press) -> Event {
+    Event::Key { key, press }
+}
+
+fn down(controls: &mut Controls, which: Key) {
+    controls.hear(&key(which, Press::Pressed));
+}
+
+fn up(controls: &mut Controls, which: Key) {
+    controls.hear(&key(which, Press::Released));
+}
+
+fn near(found: [f32; 2], wanted: [f32; 2]) -> bool {
+    found
+        .iter()
+        .zip(wanted)
+        .all(|(found, wanted)| (found - wanted).abs() < 1e-5)
+}
+
+#[test]
+fn a_button_is_pressed_once_held_while_it_is_and_released_once() {
+    let mut controls = controls();
+
+    down(&mut controls, Key::Space);
+
+    let first = controls.since_the_last_frame().now("jump");
+    let second = controls.since_the_last_frame().now("jump");
+
+    up(&mut controls, Key::Space);
+
+    let third = controls.since_the_last_frame().now("jump");
+    let fourth = controls.since_the_last_frame().now("jump");
+
+    assert!(first.pressed && first.held && !first.released);
+    assert!(!second.pressed && second.held && !second.released);
+    assert!(!third.pressed && !third.held && third.released);
+    assert_eq!(fourth, Now::default());
+}
+
+#[test]
+fn a_tap_between_two_frames_is_seen_by_the_next_and_by_one_step_alone() {
+    let mut controls = controls();
+
+    down(&mut controls, Key::Space);
+    up(&mut controls, Key::Space);
+
+    let frame = controls.since_the_last_frame();
+    let next_frame = controls.since_the_last_frame();
+    let step = controls.since_the_last_step();
+    let next_step = controls.since_the_last_step();
+
+    assert!(frame.pressed("jump") && frame.released("jump") && !frame.held("jump"));
+    assert!(step.pressed("jump"));
+    assert!(!next_frame.pressed("jump") && !next_step.pressed("jump"));
+}
+
+#[test]
+fn a_way_is_no_longer_on_the_slant_and_two_opposites_are_nothing() {
+    let mut controls = controls();
+
+    down(&mut controls, Key::KeyW);
+    down(&mut controls, Key::KeyD);
+
+    let slanted = controls.since_the_last_frame().toward("walk");
+
+    down(&mut controls, Key::KeyA);
+
+    let straight = controls.since_the_last_frame().toward("walk");
+
+    down(&mut controls, Key::KeyQ);
+
+    let sinking = controls.since_the_last_frame().along("rise");
+
+    assert!(
+        near(slanted, [0.5_f32.sqrt(), 0.5_f32.sqrt()]),
+        "{slanted:?}"
+    );
+    assert!(near(straight, [0.0, 1.0]), "{straight:?}");
+    assert!((sinking + 1.0).abs() < 1e-6);
+}
+
+#[test]
+fn pushes_and_notches_add_up_until_they_are_read() {
+    let mut controls = controls();
+    let moved = |x, y| Event::PointerMoved {
+        to: Position { x, y },
+    };
+
+    controls.hear(&Event::PointerEntered {
+        at: Position { x: 10.0, y: 10.0 },
+    });
+    controls.hear(&moved(14.0, 10.0));
+    controls.hear(&moved(20.0, 6.0));
+    controls.hear(&Event::PointerPushed {
+        by: Position { x: 10.0, y: 0.0 },
+    });
+    controls.hear(&Event::Scrolled(Scroll {
+        notches_down: -2.0,
+        ..Scroll::default()
+    }));
+
+    let input = controls.since_the_last_frame();
+    let next = controls.since_the_last_frame();
+
+    assert!(near(input.toward("look"), [10.0, -2.0]), "{input:?}");
+    assert!((input.along("pace") - 2.0).abs() < 1e-6);
+    assert!(near(next.toward("look"), [0.0; 2]));
+    assert!(near(
+        controls.since_the_last_step().toward("look"),
+        [10.0, -2.0]
+    ));
+}
+
+#[test]
+fn the_context_entered_last_takes_what_it_is_bound_to_and_leaves_the_rest() {
+    let mut controls = controls();
+
+    controls.enter("menu");
+    down(&mut controls, Key::Space);
+    down(&mut controls, Key::KeyW);
+
+    let input = controls.since_the_last_frame();
+
+    assert!(input.pressed("choose") && !input.pressed("jump"));
+    assert!(near(input.toward("walk"), [0.0, 1.0]));
+}
+
+#[test]
+fn a_key_held_as_a_context_comes_or_goes_is_not_heard_by_the_other() {
+    let mut controls = controls();
+
+    down(&mut controls, Key::Space);
+
+    assert!(controls.since_the_last_frame().pressed("jump"));
+
+    controls.enter("menu");
+
+    let opened = controls.since_the_last_frame();
+
+    up(&mut controls, Key::Space);
+    down(&mut controls, Key::Space);
+
+    let chosen = controls.since_the_last_frame();
+
+    controls.leave("menu");
+
+    let closed = controls.since_the_last_frame();
+
+    up(&mut controls, Key::Space);
+    down(&mut controls, Key::Space);
+
+    let jumped = controls.since_the_last_frame();
+
+    assert!(!opened.pressed("choose") && opened.released("jump"));
+    assert!(chosen.pressed("choose"));
+    assert!(!closed.held("jump") && closed.released("choose"));
+    assert!(jumped.pressed("jump"));
+}
+
+#[test]
+fn a_window_that_loses_the_keyboard_holds_nothing() {
+    let mut controls = controls();
+
+    down(&mut controls, Key::KeyW);
+    controls.hear(&Event::PointerButton {
+        button: Button::Left,
+        press: Press::Pressed,
+    });
+    controls.since_the_last_frame();
+    controls.hear(&Event::Focused(false));
+
+    let input = controls.since_the_last_frame();
+
+    assert!(input.released("walk") && near(input.toward("walk"), [0.0; 2]));
+}
+
+#[test]
+fn bindings_are_read_back_as_they_were_written() {
+    let mut controls = controls();
+
+    assert!(controls.bind(
+        "on-foot",
+        "jump",
+        Reads::Button(vec![Source::WheelUp, Button::Right.into()])
+    ));
+    assert!(!controls.bind("on-foot", "jump", Reads::Push { times: 1.0 }));
+    assert!(!controls.bind("on-foot", "fly", Reads::button([Key::KeyF])));
+
+    let written = controls.written();
+    let mut again = self::controls();
+
+    again.bind_as_written(&written).expect("bindings");
+
+    assert!(
+        written.contains("jump = [\"WheelUp\", \"MouseRight\"]"),
+        "{written}"
+    );
+    assert_eq!(again.contexts, controls.contexts);
+    assert_eq!(again.written(), written);
+}
+
+#[test]
+fn bindings_for_what_a_game_no_longer_has_are_passed_over() {
+    let mut controls = controls();
+
+    controls
+        .bind_as_written(
+            "laurus = \"bindings\"\nversion = 1\n\
+             [on-foot]\nfly = [\"KeyF\"]\nwalk = { forward = [\"KeyZ\"] }\n\
+             [swimming]\ndive = [\"KeyC\"]",
+        )
+        .expect("bindings");
+
+    let walk = controls
+        .context("on-foot")
+        .and_then(|context| context.reads("walk"));
+
+    assert_eq!(
+        walk,
+        Some(&Reads::way(
+            [Key::KeyA],
+            [Key::KeyD],
+            [Key::KeyS],
+            [Key::KeyZ]
+        ))
+    );
+}
+
+#[test]
+fn what_is_wrong_with_bindings_is_said_and_none_of_them_is_taken() {
+    let mut controls = controls();
+
+    let before = controls.written();
+    let mut read = |text: &str| controls.bind_as_written(text).err();
+
+    assert!(matches!(read("laurus ="), Some(Error::NotText { .. })));
+    assert!(matches!(
+        read("laurus = \"scene\"\nversion = 1"),
+        Some(Error::NotBindings)
+    ));
+    assert!(matches!(
+        read("laurus = \"bindings\"\nversion = 2"),
+        Some(Error::FromTheFuture { held: 2, known: 1 })
+    ));
+    assert!(matches!(
+        read(
+            "laurus = \"bindings\"\nversion = 1\n[on-foot]\njump = [\"Enter\"]\nwalk = [\"KeyW\"]"
+        ),
+        Some(Error::BoundAsAnotherKind { .. })
+    ));
+    assert!(matches!(
+        read("laurus = \"bindings\"\nversion = 1\n[on-foot]\njump = [\"Spoce\"]"),
+        Some(Error::NoSuchSource { name }) if name == "Spoce"
+    ));
+    assert_eq!(controls.written(), before);
+}

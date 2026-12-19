@@ -41,6 +41,7 @@ glam = { version = "0.34.3", default-features = false, features = ["std", "f64"]
 laurus-core = { version = "0.1.0", path = "crates/laurus-core" }
 laurus-asset = { version = "0.1.0", path = "crates/laurus-asset" }
 laurus-color = { version = "0.1.0", path = "crates/laurus-color" }
+laurus-input = { version = "0.1.0", path = "crates/laurus-input" }
 laurus-platform = { version = "0.1.0", path = "crates/laurus-platform" }
 laurus-render = { version = "0.1.0", path = "crates/laurus-render" }
 laurus-runtime = { version = "0.1.0", path = "crates/laurus-runtime" }

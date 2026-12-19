@@ -8,16 +8,16 @@ use std::{
 
 use laurus_asset::Wanted;
 use laurus_color::ImageDescription;
-use laurus_platform::{Event, Key, Press, Request, Size, Wait, Window as _};
+use laurus_platform::{Event, Request, Size, Wait, Window as _};
 use laurus_render::{Complaints, Drawn, Eye, Renderer, Seen, Shot, Showing, Validation, View};
 
 use crate::{
     backend::Window,
     error::{Error, Result},
-    game::Game,
+    game::{Asked, Bound, Game, Seat},
     governor::{A_SIXTIETH, Governor, time_for},
     stage::{Folders, Stage},
-    walk::Walk,
+    walk::{FLYING, Walk, asked_to_stand_at},
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -56,36 +56,46 @@ pub struct Session {
 }
 
 const OPENS_A_SCENE: &str = "laurus-scene";
-const VIEWS_BY_KEY: [Key; 9] = [
-    Key::Digit1,
-    Key::Digit2,
-    Key::Digit3,
-    Key::Digit4,
-    Key::Digit5,
-    Key::Digit6,
-    Key::Digit7,
-    Key::Digit8,
-    Key::Digit9,
-];
-
 impl Playing {
     fn follow(&mut self, events: &[Event], passed: Duration) {
-        for event in events {
-            self.walk.hear(event);
+        let seat = *self.stage.game.world.resource::<Seat>();
+        let controls = &mut self.stage.game.world.resource_mut::<Bound>().0;
 
-            if let Event::Key {
-                key,
-                press: Press::Pressed,
-            } = event
-                && let Some(number) = VIEWS_BY_KEY.iter().position(|named| named == key)
-                && let Some(named) = self.stage.views().into_iter().nth(number)
-            {
-                self.walk.stand_at(named.view);
-            }
+        if seat.watches.is_some() {
+            controls.leave(FLYING);
+        } else {
+            controls.enter(FLYING);
         }
 
-        self.walk.step(passed);
+        for event in events {
+            controls.hear(event);
+        }
+
         self.stage.advance(passed);
+
+        if seat.watches.is_some() {
+            return;
+        }
+
+        let asked = self.stage.game.world.resource::<Asked>().0.clone();
+
+        if let Some(view) = asked_to_stand_at(&asked)
+            && let Some(named) = self.stage.views().into_iter().nth(view)
+        {
+            self.walk.stand_at(named.view);
+        }
+
+        self.walk.step(&asked, passed);
+    }
+
+    fn view(&self) -> View {
+        self.stage.watched().unwrap_or_else(|| self.walk.view())
+    }
+
+    fn holds_the_pointer(&self) -> bool {
+        let seat = self.stage.game.world.resource::<Seat>();
+
+        seat.holds_the_pointer || (seat.watches.is_none() && self.walk.is_turning())
     }
 }
 
@@ -260,14 +270,16 @@ impl Session {
                 playing.last += since_the_last;
                 playing.follow(&self.events, since_the_last);
                 playing.governor.aim(self.time_of_a_frame);
-                self.window.hold_the_pointer(playing.walk.is_turning());
+                self.window.hold_the_pointer(playing.holds_the_pointer());
+
+                let view = playing.view();
 
                 Showing::World(Box::new(Seen {
                     world: &playing.stage.world,
                     eye: &mut playing.eye,
                     shot: Shot {
                         scene: playing.stage.scene(),
-                        view: playing.walk.view(),
+                        view,
                         effort: playing.governor.effort(),
                         size: self.renderer.size(),
                         since_the_last,

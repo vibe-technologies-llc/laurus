@@ -78,6 +78,10 @@ spot = { inner = 20.0, outer = 45.0 }
   (`systems_that_may_run_either_way_round_are_refused`).
 - **A `Plugin` is how a game comes in**: it registers parts and adds systems and resources, and the
   engine's own features come in the same way.
+- **What is asked of the game is in `Asked`**, of the step or the frame that is running, and
+  `Bound` holds the controls (`platform.md`). `Seat` is the person's place in it: the view they
+  look from and whether the pointer is held. Watching nothing, they fly (`Walk`), bound as the
+  context `flying` like any other.
 - **`Standing` is where a thing is in the world, `Place` where it is from its parent.**
   `everything_stands` works out the first from the second in `Settle`, for what moved and what
   hangs from it and nothing else.
@@ -108,9 +112,10 @@ frame before, so what moves is followed through time though others came and went
   or playing another scene, tells the `Library` through its `Wanted` that the work is given up,
   and the session waits for the picture being cooked and no further, so no thread is left in
   the driver when the process ends.
-- **A played stage is shown in the window** and a `Walk` moves the view: WASD or the
-  arrows, E and Q up and down, shift to hurry, the wheel for pace, a held button to look, which holds
-  the pointer so it never meets an edge, the digits to stand at a view.
+- **A played stage is shown in the window** and a `Walk` moves the view until the game
+  watches one of its own: WASD or the arrows, E and Q up and down, shift to hurry, the wheel for
+  pace, a held button to look, which holds the pointer so it never meets an edge, the digits to
+  stand at a view.
 - **`laurus capture` writes a PNG** of a view after so many frames of the reference, through the
   same display mapping as a window, with a cICP chunk that says what it is: sRGB in eight bits,
   or BT.2020 under PQ in sixteen

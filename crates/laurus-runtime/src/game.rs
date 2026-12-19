@@ -1,6 +1,7 @@
 use std::time::Duration;
 
 use bevy_ecs::{
+    entity::Entity,
     resource::Resource,
     schedule::{
         IntoScheduleConfigs, LogLevel, Schedule, ScheduleBuildSettings, ScheduleConfigs,
@@ -9,12 +10,16 @@ use bevy_ecs::{
     system::ScheduleSystem,
     world::World,
 };
+use laurus_input::{Controls, Input};
 use laurus_scene::{Known, Registry, Scene, everything_stands};
 
-use crate::error::{Error, Result};
+use crate::{
+    error::{Error, Result},
+    walk::{FLYING, flying},
+};
 
 const STEP: Duration = Duration::from_nanos(1_000_000_000 / 60);
-const MOST_STEPS_IN_A_FRAME: u32 = 8;
+const MOST_STEPS_IN_A_FRAME: usize = 8;
 const LONGEST_FRAME: Duration = Duration::from_millis(250);
 
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, SystemSet)]
@@ -50,6 +55,25 @@ pub struct Clock {
     pub share_of_a_step: f32,
 }
 
+#[derive(Default, Resource)]
+pub struct Bound(pub Controls);
+
+#[derive(Clone, Debug, Default, PartialEq, Resource)]
+pub struct Asked(pub Input);
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Resource)]
+pub struct Seat {
+    pub watches: Option<Entity>,
+    pub holds_the_pointer: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Taped {
+    pub passed: Duration,
+    pub steps: Vec<Input>,
+    pub frame: Input,
+}
+
 pub trait Plugin: Send + Sync {
     fn plugged(&self, into: &mut Game) -> Result<()>;
 }
@@ -61,6 +85,7 @@ pub struct Game {
     frame: Schedule,
     fixed: Schedule,
     left_over: Duration,
+    tape: Option<Vec<Taped>>,
 }
 
 impl Default for Clock {
@@ -91,6 +116,10 @@ impl Default for Game {
 
         world.init_resource::<Known>();
         world.init_resource::<Clock>();
+        world.init_resource::<Bound>();
+        world.resource_mut::<Bound>().0.declare(FLYING, flying());
+        world.init_resource::<Asked>();
+        world.init_resource::<Seat>();
         frame.configure_sets((Phase::Sense, Phase::Think, Phase::Move, Phase::Settle).chain());
         fixed.configure_sets((Fixed::Decide, Fixed::Step, Fixed::Answer).chain());
         frame.add_systems(everything_stands.in_set(Phase::Settle));
@@ -102,6 +131,7 @@ impl Default for Game {
             frame,
             fixed,
             left_over: Duration::ZERO,
+            tape: None,
         }
     }
 }
@@ -155,31 +185,68 @@ impl Game {
     }
 
     pub fn advance(&mut self, passed: Duration) {
+        let taped = self.ran(
+            passed,
+            |game, _| game.world.resource_mut::<Bound>().0.since_the_last_step(),
+            |game| game.world.resource_mut::<Bound>().0.since_the_last_frame(),
+        );
+
+        if let Some(tape) = &mut self.tape {
+            tape.push(taped);
+        }
+    }
+
+    pub fn replay(&mut self, taped: &Taped) {
+        self.ran(
+            taped.passed,
+            |_, step| taped.steps.get(step).cloned().unwrap_or_default(),
+            |_| taped.frame.clone(),
+        );
+    }
+
+    pub fn record(&mut self) {
+        self.tape = Some(Vec::new());
+    }
+
+    pub fn recorded(&mut self) -> Vec<Taped> {
+        self.tape.take().unwrap_or_default()
+    }
+
+    fn ran(
+        &mut self,
+        really_passed: Duration,
+        mut asked_of_a_step: impl FnMut(&mut Self, usize) -> Input,
+        asked_of_the_frame: impl FnOnce(&mut Self) -> Input,
+    ) -> Taped {
         let clock = *self.world.resource::<Clock>();
 
         let passed = if clock.is_paused {
             Duration::ZERO
         } else {
-            passed
+            really_passed
                 .min(LONGEST_FRAME)
                 .mul_f32(clock.pace.clamp(0.0, 100.0))
         };
+        let mut steps = Vec::new();
 
         self.left_over += passed;
         self.world.resource_mut::<Clock>().passed = STEP;
 
-        for _ in 0..MOST_STEPS_IN_A_FRAME {
-            let Some(left) = self.left_over.checked_sub(STEP) else {
-                break;
-            };
+        while steps.len() < MOST_STEPS_IN_A_FRAME
+            && let Some(left) = self.left_over.checked_sub(STEP)
+        {
+            let asked = asked_of_a_step(self, steps.len());
 
             self.left_over = left;
+            self.world.resource_mut::<Asked>().0 = asked.clone();
             self.fixed.run(&mut self.world);
             self.world.resource_mut::<Clock>().steps += 1;
+            steps.push(asked);
         }
 
         self.left_over = self.left_over.min(STEP);
 
+        let frame = asked_of_the_frame(self);
         let mut clock = self.world.resource_mut::<Clock>();
 
         clock.passed = passed;
@@ -187,8 +254,15 @@ impl Game {
         clock.frames += 1;
         clock.share_of_a_step = self.left_over.div_duration_f32(STEP).min(1.0);
 
+        self.world.resource_mut::<Asked>().0 = frame.clone();
         self.frame.run(&mut self.world);
         self.world.clear_trackers();
+
+        Taped {
+            passed: really_passed,
+            steps,
+            frame,
+        }
     }
 
     pub fn has_one_order(&mut self) -> Result<()> {
@@ -216,9 +290,11 @@ mod tests {
         resource::Resource,
         system::{Query, Res, ResMut},
     };
+    use laurus_input::{Context, Reads};
+    use laurus_platform::{Event, Key, Press};
     use laurus_scene::{Id, Place, Scene, Standing, Written};
 
-    use super::{Clock, Fixed, Game, Phase, Plugin, STEP};
+    use super::{Asked, Bound, Clock, Fixed, Game, Phase, Plugin, STEP};
     use crate::error::{Error, Result};
 
     #[derive(Debug, Default, Resource)]
@@ -337,6 +413,82 @@ mod tests {
 
         assert!(clock.steps <= 8, "{clock:?}");
         assert!(clock.share_of_a_step <= 1.0, "{clock:?}");
+    }
+
+    #[test]
+    fn a_game_replayed_from_its_tape_ends_where_it_did_whatever_the_keys_are_bound_to() {
+        struct Driven;
+
+        fn drives(asked: Res<'_, Asked>, mut places: Query<'_, '_, &mut Place>) {
+            for mut place in &mut places {
+                place.at[0] += f64::from(asked.0.along("go"));
+                place.at[1] += f64::from(u8::from(asked.0.pressed("hop")));
+            }
+        }
+
+        impl Plugin for Driven {
+            fn plugged(&self, into: &mut Game) -> Result<()> {
+                into.every_step(Fixed::Decide, drives);
+
+                let controls = &mut into.world.resource_mut::<Bound>().0;
+
+                controls.declare(
+                    "driving",
+                    Context::default()
+                        .with("go", Reads::between([Key::KeyA], [Key::KeyD]))
+                        .with("hop", Reads::button([Key::Space])),
+                );
+                controls.enter("driving");
+
+                Ok(())
+            }
+        }
+
+        let begun = || {
+            let mut game = Game::with(&[&Driven]).expect("a game");
+
+            game.begin(&with_a_cart()).expect("a scene");
+            game
+        };
+        let ends = |game: &mut Game| {
+            let mut places = game.world.query::<&Place>();
+
+            places.single(&game.world).expect("the cart").at
+        };
+
+        let mut played = begun();
+        let mut replayed = begun();
+
+        played.record();
+
+        for frame in 0..40 {
+            let event = |key, press| Event::Key { key, press };
+            let controls = &mut played.world.resource_mut::<Bound>().0;
+
+            match frame {
+                3 => controls.hear(&event(Key::KeyD, Press::Pressed)),
+                20 => controls.hear(&event(Key::KeyD, Press::Released)),
+
+                9 | 15 => {
+                    controls.hear(&event(Key::Space, Press::Pressed));
+                    controls.hear(&event(Key::Space, Press::Released));
+                }
+
+                _ => {}
+            }
+
+            played.advance(Duration::from_millis(7 + frame % 5));
+        }
+
+        for taped in played.recorded() {
+            replayed.replay(&taped);
+        }
+
+        let [played, replayed] = [ends(&mut played), ends(&mut replayed)];
+
+        assert!(played[0] > 5.0, "{played:?}");
+        assert!((played[1] - 2.0).abs() < 1e-9, "{played:?}");
+        assert_eq!(played, replayed);
     }
 
     #[test]

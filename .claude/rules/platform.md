@@ -55,6 +55,22 @@ is written against.
 - **`Resized` is the first event of every window** and is sent again whenever the size in
   pixels or the scale changes, and only then
   (`a_window_opens_at_the_size_asked_for_and_says_so_first`).
+- **A game asks for actions, never for keys** (`laurus-input`). `Controls` holds contexts, each a
+  list of actions and what they read (`Reads`: a button, between two, a way of four, a push of
+  the pointer, the wheel), and `Input` is what was asked since the last time it was read.
+  - Frames and fixed steps listen apart, so a tap between two frames is seen by the next frame
+    and by one step alone, and a push is never counted twice
+    (`a_tap_between_two_frames_is_seen_by_the_next_and_by_one_step_alone`).
+  - The context entered last takes what it is bound to. A key held as one comes or goes is not
+    heard by the other until it is pressed again
+    (`a_key_held_as_a_context_comes_or_goes_is_not_heard_by_the_other`), so what closes a menu
+    does not also jump.
+  - Bindings are text (`written`, `laurus bindings` prints them), and a person's are read over
+    the game's from `bindings.toml` among their settings. An action the game no longer has is
+    passed over; one that makes no sense leaves them all as they were, and the log says so.
+  - A `Taped` frame is how long it was and what was asked, not which keys were down, so a tape
+    replays whatever they are bound to
+    (`a_game_replayed_from_its_tape_ends_where_it_did_whatever_the_keys_are_bound_to`).
 - **A key is a place on the board, not a character.** `Key` names each by the label a US
   layout prints there, so movement keys stay under the same fingers on every layout; one the
   table does not place keeps its number in `Unplaced`. What a key types, and what a layout

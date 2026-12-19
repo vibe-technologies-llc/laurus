@@ -9,6 +9,7 @@ use bevy_ecs::{entity::Entity, query::With};
 use glam::{DVec3, Mat3, Vec3};
 use laurus_asset::{Library, Light, Made, Model, Wanted};
 use laurus_color::{Chromaticity, Primaries};
+use laurus_input::Controls;
 use laurus_platform::Size;
 use laurus_render::{
     ColoursIn, Cone, Cut, Exposure, Finish, Fog, Gpu, Lamp, Loader, Material, MaterialId, MeshId,
@@ -19,11 +20,13 @@ use rayon::prelude::*;
 
 use crate::{
     error::{Error, Result},
-    game::Game,
+    game::{Bound, Game, Seat},
 };
 
 const READ_AT_ONCE: usize = 16;
 const MOST_BYTES_OF_A_SCENE: u64 = 16 << 20;
+const MOST_BYTES_OF_BINDINGS: u64 = 1 << 20;
+const BINDINGS: &str = "bindings.toml";
 const METERED: Exposure = Exposure::Metered { brighter: 0.0 };
 const RADIUS_OF_A_LAMP: f32 = 0.04;
 const AS_GOOD_AS_WHITE: f32 = 0.02;
@@ -39,6 +42,7 @@ pub struct Named {
 pub struct Folders {
     pub sources: PathBuf,
     pub library: PathBuf,
+    pub settings: PathBuf,
 }
 
 impl Folders {
@@ -48,14 +52,21 @@ impl Folders {
                 .map(PathBuf::from)
                 .filter(|path| path.is_absolute())
         };
+        let home = |within| set("HOME").map(|home| home.join(within));
+
         let data = set("XDG_DATA_HOME")
-            .or_else(|| set("HOME").map(|home| home.join(".local/share")))
+            .or_else(|| home(".local/share"))
+            .ok_or(Error::NoDataFolder)?
+            .join("laurus");
+        let settings = set("XDG_CONFIG_HOME")
+            .or_else(|| home(".config"))
             .ok_or(Error::NoDataFolder)?
             .join("laurus");
 
         Ok(Self {
             sources: data.join("sources"),
             library: data.join("library"),
+            settings,
         })
     }
 }
@@ -228,6 +239,36 @@ fn scene_at(path: &Path, registry: &Registry) -> Result<scene::Scene> {
         path: path.to_owned(),
         source,
     })
+}
+
+fn bound_as_this_person_likes(controls: &mut Controls, folders: &Folders) {
+    let path = folders.settings.join(BINDINGS);
+    let small = fs::metadata(&path).is_ok_and(|found| found.len() <= MOST_BYTES_OF_BINDINGS);
+
+    if !small {
+        return;
+    }
+
+    let read = fs::read_to_string(&path)
+        .map_err(|source| Error::ReadingBindings {
+            path: path.clone(),
+            source,
+        })
+        .and_then(|text| {
+            controls
+                .bind_as_written(&text)
+                .map_err(|source| Error::Bindings {
+                    path: path.clone(),
+                    source,
+                })
+        });
+
+    if let Err(error) = read {
+        tracing::warn!(
+            error = &error as &dyn std::error::Error,
+            "the bindings are left as the game has them"
+        );
+    }
 }
 
 fn textures_of(loader: &mut Loader, library: &Library, model: &Model) -> Result<Vec<TextureId>> {
@@ -526,6 +567,7 @@ impl Stage {
             models.insert(dress, brought.loaded(&mut loader, &library)?);
         }
 
+        bound_as_this_person_likes(&mut game.world.resource_mut::<Bound>().0, folders);
         game.begin(&written)?;
 
         let mut stage = Self {
@@ -584,6 +626,16 @@ impl Stage {
 
         shown.sky = sky.map_or_else(|| sky_of(&scene::Sky::default()), sky_of);
         shown.fog = fog.map(fog_of);
+    }
+
+    pub(crate) fn watched(&self) -> Option<View> {
+        let world = &self.game.world;
+        let watched = world.resource::<Seat>().watches?;
+
+        Some(view_of(
+            world.get::<scene::View>(watched)?,
+            world.get::<Standing>(watched)?,
+        ))
     }
 
     pub(crate) fn scene(&self) -> Scene<'_> {
