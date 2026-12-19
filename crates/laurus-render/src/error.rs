@@ -6,6 +6,12 @@ pub enum Error {
     Vulkan(#[from] laurus_vk::Error),
     #[error("the pixels asked for are of no display that can be encoded for")]
     NoDisplay,
+    #[error("number {index} names nothing the world holds")]
+    NotOfThisWorld { index: u32 },
+    #[error("a mesh of {corners} corners is drawn from corner {corner}")]
+    NoSuchCorner { corner: u32, corners: usize },
+    #[error("a view of no pixels sees nothing")]
+    NothingToSee,
 }
 
 #[cfg(test)]

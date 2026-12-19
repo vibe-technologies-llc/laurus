@@ -206,6 +206,7 @@ name = "laurus"
 version = "0.1.0"
 dependencies = [
  "laurus-runtime",
+ "thiserror",
 ]
 
 [[package]]
@@ -260,7 +261,9 @@ dependencies = [
 name = "laurus-render"
 version = "0.1.0"
 dependencies = [
+ "glam",
  "laurus-color",
+ "laurus-core",
  "laurus-platform",
  "laurus-shader",
  "laurus-vk",
@@ -271,10 +274,16 @@ dependencies = [
 name = "laurus-runtime"
 version = "0.1.0"
 dependencies = [
+ "glam",
+ "laurus-asset",
  "laurus-color",
+ "laurus-core",
  "laurus-platform",
  "laurus-render",
+ "laurus-scene",
  "laurus-wayland",
+ "png",
+ "rayon",
  "thiserror",
  "tracing",
 ]
@@ -282,6 +291,11 @@ dependencies = [
 [[package]]
 name = "laurus-scene"
 version = "0.1.0"
+dependencies = [
+ "serde",
+ "thiserror",
+ "toml",
+]
 
 [[package]]
 name = "laurus-script"

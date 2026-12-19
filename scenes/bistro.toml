@@ -1,0 +1,10 @@
+laurus = "scene"
+version = 1
+
+[sky]
+sun_height = 40.0
+sun_bearing = 120.0
+
+[[models]]
+file = "bistro/bistro.gltf"
+nits = 100.0

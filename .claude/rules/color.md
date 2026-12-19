@@ -10,9 +10,8 @@ paths:
 # Colour
 
 The contract every stage is held to. A picture whose colour is wrong on a correctly set up
-display is a defect, however good the frame is otherwise. The arithmetic of `laurus-color`
-what the surface declares and the encoding for it are built; assets, units and the display
-mapping are what their code is written against, and each part becomes a test as it lands (`docs/ROADMAP.md`).
+display is a defect, however good the frame is otherwise. It is built end to end;
+what is left is named where it is missing, and waits in `docs/ROADMAP.md`.
 
 ## One working space
 
@@ -37,7 +36,12 @@ display loses colour until the last step.
 - **Light is authored in photometric units** (a sun in lux, an emitter in nits, a lamp in
   lumens), so a scene lit by daylight and a scene lit by a candle are both right without a
   hand-tuned multiplier.
-- **Exposure is explicit**, one value per view, chosen by a meter or by the author. Buffers
+- **Exposure is explicit**, one value per view: `Exposure::Held` in stops, or
+  `Exposure::Metered`. What is traced is multiplied by a fixed exposure and the meter's factor is
+  applied as the picture is developed, so the meter never disturbs what is accumulated
+  (`a_metered_picture_is_shown_alike_however_bright_the_scene_is`). `metered.slang` averages the
+  logarithm of the light without its darkest and brightest parts, shows a dim scene dimmer than
+  a bright one, and follows a change as an eye does. Buffers
   carry radiance already multiplied by the frame's exposure, since daylight in nits does not
   fit a half float; a history buffer written under another exposure is rescaled when read.
 - **A value stored in a half-float target is bounded to what the format holds, and a NaN is
@@ -71,7 +75,14 @@ The last step, and the only one that knows about a display.
   headroom above it up to the maximum. An SDR display has no headroom and the same mapping
   serves it.
 - **Out-of-gamut colour is compressed toward the target primaries, never clipped per channel**,
-  and luminance is mapped without shifting hue. The operator itself is open work.
+  and light is mapped without shifting hue.
+- **The operator is `developed`**, in `shared/display.slang`, run in the display's primaries: what
+  lies past the gamut is drawn toward grey by its largest excess; a little contrast about middle
+  grey; then the brightest channel follows a shoulder from half of reference white to the peak
+  and the others keep their share of it, paling toward white only where much was compressed. The
+  headroom is the one number that differs between SDR and HDR
+  (`brighter_light_is_never_shown_darker_and_never_past_the_peak`,
+  `colour_past_the_gamut_of_the_display_is_drawn_in_and_not_cut_off`).
 - **The interface is composited in the working space before the mapping**, not blended in
   sRGB after it, so an editor panel and the viewport beneath it are one picture.
 
@@ -122,8 +133,8 @@ narrower. It is what the compositor's preference is read into and what laurus de
   PQ, extended linear and the piecewise curve; the fixtures of `Accepted`'s tests are what
   it says.
 - **A capture is tagged.** A screenshot or recording carries the colour space it was written
-  in (a cICP tag in PNG, chromaticities in EXR), in the display's encoding or the working
-  space as asked. Not built.
+  in: a cICP chunk in PNG (`scene.md`). A recording, and the working space itself in EXR, are
+  not built.
 - Windows fills the same contract through its own description of a swapchain's colour space;
   nothing above the platform seam changes.
 
@@ -164,9 +175,9 @@ them (`a_shader_is_given_the_constants_the_curves_are_computed_with`).
 
 ## Encoding for the display
 
-The last pass of a frame (`shown.slang`) reads the picture in the working space and encodes it,
-in `shared/display.slang`, told what to do by a `Display` that
-`display_for` fills from the description in force.
+The last pass of a frame encodes the picture for the display, in `shared/display.slang`, told
+what to do by a `Display` that `display_for` fills from the description in force. A scene is
+developed first (`developed.slang`); the test pattern is encoded as it stands (`shown.slang`).
 
 - **Working values count reference white as one.** They are taken into the display's
   primaries by `adapted_to`, scaled so reference white lands at the description's reference
@@ -175,9 +186,8 @@ in `shared/display.slang`, told what to do by a `Display` that
   peak.** So headroom is the peak over reference white, and where the display is dimmer than
   reference white, white lands on its peak
   (`a_reference_white_brighter_than_the_display_lands_on_its_peak`).
-- **Colour outside the display's gamut is held at its edge a channel at a time, for now.**
-  That is the clipping the display mapping is to replace with compression toward the
-  primaries, and it is why the pattern's wider primaries look alike on a narrow display.
+- **The pattern's colour outside the display's gamut is held at its edge a channel at a time**,
+  since it shows what the display can do and not what a picture should look like.
 - **The test pattern is the proof.** A neutral grey scale, a ramp that goes on past reference
   white with a mark where it passes it, and the primaries of BT.709, Display P3 and BT.2020
   at full strength. `the_pattern_is_encoded_as_the_colour_arithmetic_predicts_for_every_kind_of_display`

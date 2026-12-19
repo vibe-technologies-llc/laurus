@@ -9,7 +9,9 @@ autotests = false
 doctest = false
 
 [dependencies]
+glam.workspace = true
 laurus-color.workspace = true
+laurus-core.workspace = true
 laurus-platform.workspace = true
 laurus-vk.workspace = true
 thiserror.workspace = true

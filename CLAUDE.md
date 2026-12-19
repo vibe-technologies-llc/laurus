@@ -11,6 +11,7 @@ Rules live in `.claude/rules/` and load where their `paths:` match:
 | `color.md` | `laurus-color`, `laurus-wayland`, `laurus-platform`, `laurus-render`, `laurus-asset` | the colour contract: the working space, units and exposure, tagged assets, display mapping, what the surface declares, the fallback |
 | `asset.md` | `laurus-asset`, `laurus-core` | the vocabulary shared with the renderer, glTF import, cooked textures, the library and its stored header |
 | `render.md` | `laurus-render`, `laurus-vk`, `laurus-shader` | the frame (raster to G-buffer, path-traced lighting, display mapping), scale, the Vulkan baseline, shaders, the invariants carried over from hans |
+| `scene.md` | `laurus-scene`, `laurus-runtime`, `laurus`, `scenes` | the authored scene file and its units, staging it for the renderer, playing and capturing one |
 | `platform.md` | `laurus-platform`, `laurus-wayland`, `laurus-input`, `laurus-audio`, `laurus-pipewire` | the platform seam (the pumped window, sizes and scale, events, physical keys), the native Wayland client and why libwayland stays, protocols, the hosted compositor window tests run in, Windows later |
 
 ## Project
@@ -148,4 +149,6 @@ Decided; do not propose again without new evidence.
   its own. `cargo nextest run -p <crate> <name> --no-capture` runs one; a crate's integration
   tests are one binary, `suite`, a module a file, so `-p xtask manifests::` runs one file.
 - `rust-formatter` formats Rust and TOML, `rust-formatter --check` checks; never `cargo fmt`.
+- `cargo run --release -p laurus -- <scene>` plays a scene of `scenes/`; `-- capture <scene>`
+  writes a PNG of one, which is how a change to the picture is looked at (`scene.md`).
 - `cargo build --profile profiling`: release with symbols.

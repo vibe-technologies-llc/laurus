@@ -6,6 +6,7 @@ license.workspace = true
 
 [dependencies]
 laurus-runtime.workspace = true
+thiserror.workspace = true
 
 [lints]
 workspace = true

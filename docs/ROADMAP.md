@@ -39,21 +39,13 @@ scene, in a window whose colour is right.
   queue, with the dependency carried on a timeline, so acceleration-structure builds can leave
   the main queue without a second graph. A `Load` waits for what it copied; streaming needs one
   that is asked whether it has landed instead, and a heap that grows.
-- [L · 0.1.0] **A G-buffer of an imported scene.** glTF read by a pure-Rust loader into
-  GPU-ready resources through the renderer's own seam; a visibility pass; the deferred
-  texturing pass that fills the G-buffer. Textures have global bindless handles (hans gave
-  each material a run of descriptor slots), vertices are quantised (hans used 64 bytes each),
-  and every colour texture is tagged and converted once. Reverse depth, infinite far plane.
-- [L · 0.1.0] **Path-traced lighting.** Bottom-level structures built and compacted, a
-  top-level structure that follows every instance each frame, then rays from the G-buffer for
-  direct light, shadows and bounces, with emissive surfaces and a sky. First an accumulating
-  reference mode that converges on a still view and is the ground truth later work is compared
-  to; then reuse across pixels and frames, and a denoiser. Hans stopped at per-pixel
-  resampling with a variance-guided filter and sampled hit textures at one fixed level; here
-  rays carry a footprint so the right texture level is read.
-- [M · 0.1.0] **Display mapping.** Exposure, then the operator that maps luminance into the
-  display's range without shifting hue and compresses colour toward its primaries, then the
-  encoding the surface declared. One path for SDR and HDR. `color.md`.
+- [L · 0.1.0] **Lighting in real time.** The reference accumulates on a still view (`render.md`)
+  and a moving one is noise. Left: reuse of light across pixels and frames, then a denoiser over
+  the light divided by what the surface reflects, fed by the motion the G-buffer already
+  writes; the reference is the ground truth it is compared to. Hans stopped at per-pixel
+  resampling with a variance-guided filter.
+- [M · 0.1.0] **Edges without stairs.** The jitter is there and only accumulation uses it: a
+  resolve across frames with rejection by what moved, before the display mapping.
 - [L · 0.1.0] **Three sample scenes, lit.** Amazon Lumberyard Bistro, Intel's new Sponza and
   Crytek's Sponza, each imported, lit with a sun, a sky and its own lamps in photometric units,
   with a camera placed, and opened by name from the `laurus` command. The scenes are large and

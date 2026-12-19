@@ -3,15 +3,19 @@ use std::{ffi::CStr, time::Duration};
 use laurus_color::ImageDescription;
 use laurus_platform::{Size, Window};
 use laurus_vk::{
-    Acquired, Canvas, Complaints, Device, Format, Graph, Instance, Pipeline, Presented, Recorder,
-    Surface, Swapchain, Validation,
+    Acquired, Canvas, Complaints, Format, Graph, Pipeline, Presented, Recorder, Swapchain,
+    Validation,
 };
 
 use crate::{
     display::display_for,
     encoding::encoding_for,
     error::{Error, Result},
-    shaders::{Display, Pattern, pattern, shown},
+    eye::{Eye, Shot},
+    gpu::Gpu,
+    painter::Painter,
+    shaders::{Display, Pattern, developed, pattern, shown},
+    world::World,
 };
 
 const WORKING: Format = Format::FourHalves;
@@ -23,16 +27,24 @@ pub enum Drawn {
     Skipped,
 }
 
+pub struct Seen<'a> {
+    pub world: &'a World,
+    pub eye: &'a mut Eye,
+    pub shot: Shot<'a>,
+}
+
 pub struct Renderer {
     recorder: Recorder,
     pattern: Pipeline,
     shown: Pipeline,
+    painter: Painter,
+    developed: Pipeline,
     display: Display,
     swapchain: Swapchain,
     wanted: Size,
     stale: bool,
     pixels: ImageDescription,
-    instance: Instance,
+    gpu: Gpu,
 }
 
 impl Renderer {
@@ -41,24 +53,23 @@ impl Renderer {
         application: &CStr,
         validation: Validation,
     ) -> Result<Self> {
-        let instance = Instance::new(application, validation)?;
-        let surface = Surface::of(window.presented_through(), &instance)?;
-
-        let device = Device::open_to_present(&instance, &surface)?;
+        let (gpu, surface) = Gpu::for_a_window(window, application, validation)?;
         let wanted = window.size();
 
-        let swapchain = Swapchain::new(&device, &surface, wanted)?;
+        let swapchain = Swapchain::new(gpu.device(), &surface, wanted)?;
 
         Ok(Self {
-            recorder: Recorder::new(&device)?,
-            pattern: pattern_into(&Canvas::of_pictures(&device, WORKING))?,
+            recorder: Recorder::new(gpu.device())?,
+            pattern: pattern_into(&Canvas::of_pictures(gpu.device(), WORKING))?,
             shown: shown_into(&swapchain.canvas())?,
+            painter: Painter::new(&gpu)?,
+            developed: developed_into(&swapchain.canvas())?,
             display: display_for(&ImageDescription::UNDESCRIBED).ok_or(Error::NoDisplay)?,
             swapchain,
             wanted,
             stale: false,
             pixels: ImageDescription::UNDESCRIBED,
-            instance,
+            gpu,
         })
     }
 
@@ -86,54 +97,90 @@ impl Renderer {
     }
 
     pub fn complaints(&self) -> Complaints {
-        self.instance.complaints()
+        self.gpu.complaints()
     }
 
-    pub fn draw(&mut self) -> Result<Drawn> {
+    pub const fn gpu(&self) -> &Gpu {
+        &self.gpu
+    }
+
+    fn fit(&mut self) -> Result<()> {
+        if !self.stale && self.wanted == self.swapchain.size() {
+            return Ok(());
+        }
+
+        self.swapchain.resize(self.wanted)?;
+        self.stale = false;
+
+        let canvas = self.swapchain.canvas();
+
+        if !self.shown.fits(&canvas) {
+            self.shown = shown_into(&canvas)?;
+            self.developed = developed_into(&canvas)?;
+        }
+
+        Ok(())
+    }
+
+    pub fn draw(&mut self, seen: Option<Seen<'_>>) -> Result<Drawn> {
         if self.wanted.width == 0 || self.wanted.height == 0 {
             return Ok(Drawn::Skipped);
         }
 
-        if self.stale || self.wanted != self.swapchain.size() {
-            self.swapchain.resize(self.wanted)?;
-            self.stale = false;
-
-            if !self.shown.fits(&self.swapchain.canvas()) {
-                self.shown = shown_into(&self.swapchain.canvas())?;
-            }
-        }
+        self.fit()?;
 
         let size = self.swapchain.size();
+        let mut seen = seen
+            .map(|Seen { world, eye, shot }| {
+                let readied = eye.readied(world, &Shot { size, ..shot })?;
 
-        match self.swapchain.acquire(LONGEST_WAIT_FOR_AN_IMAGE)? {
-            Acquired::Frame(frame) => {
-                let (mut graph, screen) = Graph::presenting(frame);
-                let pattern = Pattern {
-                    headroom: self.display.headroom,
-                };
+                Ok::<_, Error>((world, eye, readied))
+            })
+            .transpose()?;
 
-                let working = graph.picture(size, WORKING);
-                let working = graph
-                    .fill(working, &self.pattern, &pattern.bytes())
-                    .picture();
-
-                graph
-                    .fill(screen, &self.shown, &self.display.bytes())
-                    .reads(shown::bound::WORKING, working);
-
-                self.stale = self.recorder.run(graph)?.presented() == Some(Presented::Stale);
-
-                Ok(Drawn::Presented)
-            }
-
-            Acquired::NotReady => Ok(Drawn::Skipped),
+        let frame = match self.swapchain.acquire(LONGEST_WAIT_FOR_AN_IMAGE)? {
+            Acquired::Frame(frame) => frame,
+            Acquired::NotReady => return Ok(Drawn::Skipped),
 
             Acquired::OutOfDate => {
                 self.stale = true;
 
-                Ok(Drawn::Skipped)
+                return Ok(Drawn::Skipped);
+            }
+        };
+        let (mut graph, screen) = Graph::presenting(frame);
+
+        match &seen {
+            Some((world, eye, readied)) => {
+                let painted = self.painter.painted(&mut graph, world, eye, readied)?;
+
+                graph
+                    .fill(screen, &self.developed, &self.display.bytes())
+                    .reads(developed::bound::WORKING, painted.light)
+                    .reads(developed::bound::METERED, painted.metered);
+            }
+
+            None => {
+                let pattern = Pattern {
+                    headroom: self.display.headroom,
+                };
+                let blank = graph.picture(size, WORKING);
+
+                let working = graph.fill(blank, &self.pattern, &pattern.bytes()).picture();
+
+                graph
+                    .fill(screen, &self.shown, &self.display.bytes())
+                    .reads(shown::bound::WORKING, working);
             }
         }
+
+        self.stale = self.recorder.run(graph)?.presented() == Some(Presented::Stale);
+
+        if let Some((_, eye, readied)) = seen.take() {
+            eye.saw(readied);
+        }
+
+        Ok(Drawn::Presented)
     }
 }
 
@@ -152,5 +199,14 @@ pub fn shown_into(canvas: &Canvas) -> Result<Pipeline> {
         &shown::PROGRAM,
         &shown::VERTEX_MAIN,
         &shown::FRAGMENT_MAIN,
+    )?)
+}
+
+pub fn developed_into(canvas: &Canvas) -> Result<Pipeline> {
+    Ok(Pipeline::filling(
+        canvas,
+        &developed::PROGRAM,
+        &developed::VERTEX_MAIN,
+        &developed::FRAGMENT_MAIN,
     )?)
 }

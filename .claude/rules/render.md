@@ -7,10 +7,9 @@ paths:
 
 # The renderer
 
-The Vulkan instance, the choice of a device, the surface, the swapchain, memory, the shader
-build, pipelines, loads, and the frame graph that runs them are built, and what is presented is
-a calibrated test pattern; the rest are the decisions the first code is written against. Each
-becomes a rule with its test as it lands, and the order of work is `docs/ROADMAP.md`.
+A loaded world is drawn, path traced, accumulated and mapped to the display; a window with no
+scene shows a calibrated test pattern. What is said here and not yet built is the decision its
+code is written against, and the order of work is `docs/ROADMAP.md`.
 
 ## The frame
 
@@ -29,6 +28,50 @@ becomes a rule with its test as it lands, and the order of work is `docs/ROADMAP
 
 **A device without hardware ray tracing is refused at start with an error that says what is
 missing.** Supporting one would mean writing the raster lighting path this design removes.
+
+## What the renderer is fed
+
+- **A `World` is what is loaded, a `Scene` is what stands in it this frame.** A `Loader` takes
+  texels, materials and shapes and gives each a number; a scene is placings of meshes, lamps and
+  a sky, borrowed for one frame, and an `Eye` is what one view remembers between frames. The
+  renderer never learns where any of it came from.
+- **Everything the shaders see is relative to the camera.** A `Placing` is a `DVec3` and a
+  matrix; `stood` subtracts the eye in double precision and folds in what undoes the grid.
+- **One table for the whole frame.** `Frame`, the instances, the materials and the heap are the
+  same four bindings in every program that looks at the world (`shows_the_world`); what is
+  written once and read by many passes is a `Shared`, and a table that stays is a `Placed`
+  bound in place (`reads_placed`).
+- **A light is a number in an alias table** (`alias.rs`): every triangle of every placed mesh that
+  glows, then every lamp, weighed by its power. The table is kept until what glows changes.
+
+## The path tracer
+
+- **`visible` and `cut` write which triangle of which instance covers a pixel; `surface` reads
+  it back** and evaluates the material once, with the texture's footprint taken from the
+  neighbouring rays. Only `cut` reads a texture while drawing, and only for what has holes.
+- **`traced` starts from the G-buffer** and gathers the sun, the lights and the sky at every
+  surface a path meets. A lobe's ray that finds a light by chance and a ray aimed at it are
+  weighed against each other (`heeded`), so light is counted once however it was found. The
+  lights are drawn by power, several candidates a surface, and one of them is chosen by what it
+  would give there.
+- **A ray carries a width**, so a hit far along a rough path reads a coarse texture level.
+- **A surface smoother than its triangles casts its rays from the surface it stands for**
+  (`bulge`): the place is lifted to where the normals say it is, or a coarse curved mesh is
+  covered in black facets where the light grazes it.
+- **Thin glass passes light straight on**, tinted, and blended materials are cut away by
+  chance, so both are one path and need no order.
+- **The sky is computed, not painted**: transmittance (`passed`), light scattered more than once
+  (`gathered`) and the dome (`sky`) are small tables made each frame from the sun's height, the
+  haze and the ground, in photometric units. The sun is a disc with an angle, so its shadows soften.
+- **`Effort` is what a frame spends**: bounces, candidates, and the brightest one sample may be.
+  `Effort::REFERENCE` is the ground truth, accumulated by `settled` for as long as nothing in the
+  shot changes; `Effort::LIVE` is the window's.
+- **It is held to arithmetic, not to pictures** (`laurus-render`'s `lighting` tests): a closed
+  glowing room is as bright as its reflections sum to, a lamp falls off with the square of its
+  distance, a glowing square lights by the share of the view it fills, and a clear day's ground
+  receives what a clear day gives
+  (`a_closed_room_that_glows_is_as_bright_as_its_reflections_add_up_to`,
+  `a_high_sun_lights_the_ground_as_brightly_as_a_clear_day_does`).
 
 ## Scale
 

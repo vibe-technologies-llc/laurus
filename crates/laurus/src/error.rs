@@ -1,0 +1,33 @@
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    #[error("no scene was named")]
+    NoScene,
+    #[error("{option} is not an option")]
+    UnknownOption { option: String },
+    #[error("{option} needs a value after it")]
+    WithoutItsValue { option: String },
+    #[error("{word} is not a whole number above zero")]
+    NotACount { word: String },
+    #[error("{word} is not a size such as 1920x1080")]
+    NotASize { word: String },
+    #[error("{word} is one word too many")]
+    OneWordTooMany { word: String },
+    #[cfg(target_os = "linux")]
+    #[error(transparent)]
+    Runtime(#[from] laurus_runtime::Error),
+    #[cfg(not(target_os = "linux"))]
+    #[error("no window can be opened on this system yet")]
+    NotOnThisSystem,
+}
+
+pub type Result<T> = std::result::Result<T, Error>;
+
+#[cfg(test)]
+mod tests {
+    use super::Error;
+
+    #[test]
+    fn error_stays_small_enough_for_result_large_err() {
+        assert!(size_of::<Error>() <= 128);
+    }
+}

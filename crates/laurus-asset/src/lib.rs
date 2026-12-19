@@ -17,6 +17,6 @@ pub use crate::{
     model::{
         Cut, Lamp, Light, Material, Mesh, Model, Placing, RoughnessIn, Surface, Textured, View,
     },
-    stored::{Kind, Step, read_stored, write_stored},
+    stored::{Kind, Step, read_stored, write_stored, write_whole},
     texture::{Role, Texture},
 };

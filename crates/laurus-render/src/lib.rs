@@ -1,7 +1,14 @@
+mod alias;
 mod display;
 mod encoding;
 mod error;
+mod eye;
+mod gpu;
+mod painter;
 mod renderer;
+mod scene;
+mod studio;
+mod world;
 
 pub mod shaders {
     include!(concat!(env!("OUT_DIR"), "/shaders/shaders.rs"));
@@ -12,5 +19,14 @@ pub use laurus_vk::{Complaint, Complaints, Validation};
 pub use crate::{
     display::display_for,
     error::{Error, Result},
-    renderer::{Drawn, Renderer, pattern_into, shown_into},
+    eye::{Effort, Eye, Shot},
+    gpu::Gpu,
+    painter::Painter,
+    renderer::{Drawn, Renderer, Seen, developed_into, pattern_into, shown_into},
+    scene::{Cone, Exposure, Lamp, Placing, Scene, Sky, View},
+    studio::{Settled, Studio},
+    world::{
+        ColoursIn, Cut, Finish, Loader, Material, MaterialId, MeshId, Room, RoughnessIn, Shape,
+        Texels, TextureId, Textured, World,
+    },
 };

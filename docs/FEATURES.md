@@ -62,10 +62,12 @@ Each is taken when the work it belongs to starts, and recorded with its reason i
 - [L] **A material model for photorealism.** Layered surfaces (coat, sheen, transmission,
   subsurface), hair and cloth, measured against a reference, each a Slang implementation of
   one interface.
-- [L] **Sky, atmosphere and volumes.** A physical sky lit in photometric units, aerial
-  perspective, clouds, fog and smoke as participating media the paths pass through.
-- [M] **Transparent and refractive surfaces**, which a G-buffer of one surface a pixel does
-  not describe: traced through rather than blended.
+- [L] **Atmosphere and volumes.** The sky is physical and seen from the ground (`render.md`).
+  Left: the air between the eye and what it looks at, an eye that climbs, clouds, and fog and
+  smoke as participating media the paths pass through; a moon and stars for a night that is not
+  black.
+- [M] **Refractive surfaces.** Thin glass passes light straight on (`render.md`); a solid that
+  bends it, and absorbs with depth, is not told apart from one.
 - [M] **Alpha-tested geometry at scale.** Foliage makes every ray pay for a texture read;
   opacity micromaps where the driver has them (RADV does not offer them here yet).
 - [M] **Animation in the traced world.** Skinned and deforming meshes refit or rebuild their

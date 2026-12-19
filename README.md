@@ -2,10 +2,10 @@
 
 A game engine and editor in Rust, for open worlds and complex photorealistic scenes.
 
-Laurus is at its beginning: the workspace, its rules and its checks exist, a window opens on
-Wayland, tells the compositor what its pixels are, and a Vulkan device that can trace rays
-presents into it. What it presents is a calibrated test pattern, encoded for the display it
-is on: the renderer proper does not exist yet. [`docs/ROADMAP.md`](docs/ROADMAP.md) says what comes next.
+Laurus is young: it imports glTF, path traces it under a physical sky with its own lamps, and
+shows it in a Wayland window whose pixels are described to the compositor, in SDR or HDR. There
+is no editor, physics, sound or scripting yet. [`docs/ROADMAP.md`](docs/ROADMAP.md) says what
+comes next.
 
 - **Rendering**: geometry rasterized into a G-buffer with deferred texturing, and all lighting
   path traced from it on Vulkan. There is no raster lighting path.
@@ -37,10 +37,15 @@ There is no CI; `cargo xtask check` is the gate.
 ## Running
 
 ```sh
-cargo run -p laurus
+cargo run --release -p laurus -- sponza            # walk a scene of scenes/
+cargo run --release -p laurus -- capture sponza    # write sponza.png
+cargo run --release -p laurus -- help
 ```
 
-opens the window and presents into it until it is closed.
+A scene names its models, which are looked for in `$XDG_DATA_HOME/laurus/sources`
+(`~/.local/share/laurus/sources`) and are not part of the repository. WASD and a held mouse button
+move the view, E and Q go up and down, the wheel sets the pace and the digits stand at the
+scene's views. Without a scene the window shows a test pattern.
 
 ## Layout
 

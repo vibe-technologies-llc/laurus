@@ -36,12 +36,14 @@ disallowed_types = "deny"
 ash = { version = "0.38.0", default-features = false, features = ["debug", "loaded", "std"] }
 parking_lot = { version = "0.13.0", default-features = false }
 blake3 = { version = "1.8.9", default-features = false, features = ["std", "pure"] }
-glam = { version = "0.34.3", default-features = false, features = ["std"] }
+glam = { version = "0.34.3", default-features = false, features = ["std", "f64"] }
 laurus-core = { version = "0.1.0", path = "crates/laurus-core" }
+laurus-asset = { version = "0.1.0", path = "crates/laurus-asset" }
 laurus-color = { version = "0.1.0", path = "crates/laurus-color" }
 laurus-platform = { version = "0.1.0", path = "crates/laurus-platform" }
 laurus-render = { version = "0.1.0", path = "crates/laurus-render" }
 laurus-runtime = { version = "0.1.0", path = "crates/laurus-runtime" }
+laurus-scene = { version = "0.1.0", path = "crates/laurus-scene" }
 laurus-shader = { version = "0.1.0", path = "crates/laurus-shader" }
 laurus-vk = { version = "0.1.0", path = "crates/laurus-vk" }
 laurus-wayland = { version = "0.1.0", path = "crates/laurus-wayland" }

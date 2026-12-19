@@ -1,4 +1,6 @@
+mod developing;
 mod graph;
+mod lighting;
 mod memory;
 mod pattern;
 

@@ -1,51 +1,136 @@
-use std::process::ExitCode;
+mod asked;
+mod error;
+
+use std::{env, error::Error as _, process::ExitCode};
+
+use crate::{
+    asked::{Asked, HELP},
+    error::Result,
+};
 
 #[cfg(target_os = "linux")]
-mod windowed {
-    use std::{error::Error as _, num::NonZeroU32, process::ExitCode};
+mod here {
+    use std::{num::NonZeroU32, path::Path, time::Instant};
 
-    use laurus_runtime::{Extent, Request, Session, Validation};
+    use laurus_runtime::{
+        Capture, Extent, Folders, Gpu, Request, Session, Size, Stage, Validation, captured,
+    };
+
+    use crate::{asked::Asked, error::Result};
 
     const WIDTH: NonZeroU32 = NonZeroU32::new(1280).unwrap();
     const HEIGHT: NonZeroU32 = NonZeroU32::new(720).unwrap();
 
-    pub fn run() -> ExitCode {
-        let request = Request {
-            title: "Laurus".to_owned(),
-            application: "laurus".to_owned(),
-            extent: Extent::new(WIDTH, HEIGHT),
-        };
+    fn staged(scene: &Path) -> Result<(Gpu, Stage)> {
+        let gpu = laurus_runtime::without_a_window(Validation::of_this_build())?;
+        let stage = Stage::open(&gpu, scene, &Folders::of_this_person()?)?;
 
-        let Err(error) =
-            Session::open(&request, Validation::of_this_build()).and_then(Session::run)
-        else {
-            return ExitCode::SUCCESS;
-        };
+        Ok((gpu, stage))
+    }
 
-        eprintln!("laurus: {error}");
+    pub fn done(asked: Asked) -> Result<()> {
+        match asked {
+            Asked::Help => {}
 
-        let mut cause = error.source();
+            Asked::Views { scene } => {
+                let (_, stage) = staged(&scene)?;
 
-        while let Some(because) = cause {
-            eprintln!("  because {because}");
-            cause = because.source();
+                for named in stage.views() {
+                    println!("{}", named.name);
+                }
+            }
+
+            Asked::Window { scene, view } => {
+                let request = Request {
+                    title: "Laurus".to_owned(),
+                    application: "laurus".to_owned(),
+                    extent: Extent::new(WIDTH, HEIGHT),
+                };
+
+                let mut session = Session::open(&request, Validation::of_this_build())?;
+
+                if let Some(scene) = scene {
+                    session.play(&scene, view.as_deref(), &Folders::of_this_person()?)?;
+                }
+
+                session.run()?;
+            }
+
+            Asked::Capture {
+                scene,
+                view,
+                frames,
+                size: [width, height],
+                hdr,
+                into,
+            } => {
+                let started = Instant::now();
+                let (gpu, stage) = staged(&scene)?;
+                let staged = started.elapsed();
+
+                captured(
+                    &gpu,
+                    &stage,
+                    &Capture {
+                        view: view.as_deref(),
+                        size: Size { width, height },
+                        frames,
+                        hdr,
+                        into: &into,
+                    },
+                )?;
+
+                println!(
+                    "{}: {frames} frames in {:.1} s, the scene brought in in {:.1} s",
+                    into.display(),
+                    (started.elapsed() - staged).as_secs_f32(),
+                    staged.as_secs_f32()
+                );
+            }
         }
 
-        ExitCode::FAILURE
+        Ok(())
     }
 }
 
 #[cfg(not(target_os = "linux"))]
-mod windowed {
-    use std::process::ExitCode;
+mod here {
+    use crate::{
+        asked::Asked,
+        error::{Error, Result},
+    };
 
-    pub fn run() -> ExitCode {
-        eprintln!("laurus: no window can be opened on this system yet");
-
-        ExitCode::FAILURE
+    pub fn done(asked: Asked) -> Result<()> {
+        match asked {
+            Asked::Help => Ok(()),
+            _ => Err(Error::NotOnThisSystem),
+        }
     }
 }
 
+fn run() -> Result<()> {
+    let asked = Asked::by(env::args().skip(1))?;
+
+    if asked == Asked::Help {
+        println!("{HELP}");
+    }
+
+    here::done(asked)
+}
+
 fn main() -> ExitCode {
-    windowed::run()
+    let Err(error) = run() else {
+        return ExitCode::SUCCESS;
+    };
+
+    eprintln!("laurus: {error}");
+
+    let mut cause = error.source();
+
+    while let Some(because) = cause {
+        eprintln!("  because {because}");
+        cause = because.source();
+    }
+
+    ExitCode::FAILURE
 }

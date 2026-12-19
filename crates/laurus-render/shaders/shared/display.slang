@@ -11,6 +11,13 @@ public struct Display
     public uint transfer;
 };
 
+static const float GAIN = 1.7;
+static const float CONTRAST = 1.12;
+static const float MIDDLE_GREY = 0.18;
+static const float COMPRESSED_ABOVE = 0.5;
+static const float PALING = 3.0;
+static const float GAMUT_COMPRESSED_BEYOND = 0.85;
+
 float curved(float light, uint transfer)
 {
     switch (transfer)
@@ -33,13 +40,59 @@ float curved(float light, uint transfer)
     }
 }
 
-public float3 encoded(float3 working, Display display)
+float eased(float value, float from, float most)
 {
-    float3 signal = mul(display.encodedFromWorking, working) * display.signalOfReferenceWhite;
+    float room = most - from;
+
+    return value <= from ? value : from + room * (1.0 - exp((from - value) / room));
+}
+
+float3 withinTheGamut(float3 target, float brightest)
+{
+    float least = min(target.r, min(target.g, target.b));
+    float away = 1.0 - least / brightest;
+
+    if (away <= GAMUT_COMPRESSED_BEYOND)
+    {
+        return target;
+    }
+
+    float held = eased(away, GAMUT_COMPRESSED_BEYOND, 1.0);
+
+    return brightest - (brightest - target) * (held / away);
+}
+
+public float3 developed(float3 exposed, Display display)
+{
+    float3 target = mul(display.encodedFromWorking, max(exposed, 0.0) * GAIN);
+    float brightest = max(target.r, max(target.g, target.b));
+
+    if (!(brightest > 0.0))
+    {
+        return float3(0.0, 0.0, 0.0);
+    }
+
+    float3 within = withinTheGamut(target, brightest) / brightest;
+    float contrasted = MIDDLE_GREY * pow(brightest / MIDDLE_GREY, CONTRAST);
+    float shown = eased(contrasted, COMPRESSED_ABOVE, max(display.headroom, 1.0));
+    float compressed = saturate(1.0 - shown / contrasted);
+    float pale = pow(compressed, PALING);
+
+    return lerp(within, float3(1.0, 1.0, 1.0), pale) * shown;
+}
+
+public float3 signalled(float3 target, Display display)
+{
+    float3 signal = target * display.signalOfReferenceWhite;
     float3 shown = clamp(signal, 0.0, display.signalOfPeak);
 
     return float3(
         curved(shown.r, display.transfer),
         curved(shown.g, display.transfer),
         curved(shown.b, display.transfer));
+}
+
+public float3 encoded(float3 working, Display display)
+{
+    return signalled(mul(display.encodedFromWorking, working), display);
 }

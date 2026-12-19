@@ -116,10 +116,12 @@ pub fn write_whole(path: &Path, parts: &[&[u8]]) -> Result<()> {
         source,
     };
     let unfinished = beside(path);
+    let folder = path
+        .parent()
+        .filter(|folder| !folder.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
 
-    if let Some(folder) = path.parent() {
-        fs::create_dir_all(folder).map_err(writing)?;
-    }
+    fs::create_dir_all(folder).map_err(writing)?;
 
     let written = synced(&unfinished, parts).and_then(|()| fs::rename(&unfinished, path));
 
@@ -129,13 +131,9 @@ pub fn write_whole(path: &Path, parts: &[&[u8]]) -> Result<()> {
 
     written.map_err(writing)?;
 
-    if let Some(folder) = path.parent() {
-        File::open(folder)
-            .and_then(|folder| folder.sync_all())
-            .map_err(writing)?;
-    }
-
-    Ok(())
+    File::open(folder)
+        .and_then(|folder| folder.sync_all())
+        .map_err(writing)
 }
 
 pub fn write_stored(path: &Path, kind: Kind, steps: &[Step], payload: &[u8]) -> Result<()> {

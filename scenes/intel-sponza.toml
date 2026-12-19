@@ -1,0 +1,12 @@
+laurus = "scene"
+version = 1
+
+[sky]
+sun_height = 60.0
+sun_bearing = 205.0
+
+[[models]]
+file = "NewSponza/NewSponza_Main_glTF_003.gltf"
+
+[[models]]
+file = "NewSponza/NewSponza_Curtains_glTF.gltf"

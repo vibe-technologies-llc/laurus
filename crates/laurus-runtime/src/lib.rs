@@ -1,16 +1,24 @@
 #[cfg(target_os = "linux")]
 mod backend;
 #[cfg(target_os = "linux")]
+mod capture;
+#[cfg(target_os = "linux")]
 mod error;
 #[cfg(target_os = "linux")]
 mod session;
+#[cfg(target_os = "linux")]
+mod stage;
+#[cfg(target_os = "linux")]
+mod walk;
 
-pub use laurus_platform::{Extent, Request};
-pub use laurus_render::{Complaints, Validation};
+pub use laurus_platform::{Extent, Request, Size};
+pub use laurus_render::{Complaints, Gpu, Validation};
 
 #[cfg(target_os = "linux")]
 pub use crate::{
     backend::Window,
+    capture::{Capture, captured, without_a_window},
     error::{Error, Result},
     session::{Session, Step},
+    stage::{Folders, Named, Stage},
 };

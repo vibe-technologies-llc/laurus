@@ -86,6 +86,10 @@ pub enum Error {
     IndicesPastTheEnd { first_index: u32, indices: u32 },
     #[error("a graph reads something that is still being loaded")]
     NotLoadedYet,
+    #[error(
+        "a table at {offset} bytes into its heap is read by no shader, which asks for {alignment}"
+    )]
+    PlacedApartFromATable { offset: u64, alignment: u64 },
     #[error("a heap of {bytes} bytes is nothing or more than the {most} a shader reads at once")]
     HeapOfNoSize { bytes: u64, most: u64 },
     #[error("a heap has no stretch of {wanted} bytes left, of {free} free")]

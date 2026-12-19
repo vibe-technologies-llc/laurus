@@ -1,0 +1,48 @@
+use std::ffi::CStr;
+
+use laurus_platform::Window;
+use laurus_vk::{Complaints, Device, Instance, MemoryUse, Surface, Validation};
+
+use crate::error::Result;
+
+#[derive(Clone)]
+pub struct Gpu {
+    device: Device,
+    instance: Instance,
+}
+
+impl Gpu {
+    pub fn without_a_window(application: &CStr, validation: Validation) -> Result<Self> {
+        let instance = Instance::new(application, validation)?;
+
+        Ok(Self {
+            device: Device::open(&instance)?,
+            instance,
+        })
+    }
+
+    pub(crate) fn for_a_window<W: Window + ?Sized>(
+        window: &W,
+        application: &CStr,
+        validation: Validation,
+    ) -> Result<(Self, Surface)> {
+        let instance = Instance::new(application, validation)?;
+        let surface = Surface::of(window.presented_through(), &instance)?;
+
+        let device = Device::open_to_present(&instance, &surface)?;
+
+        Ok((Self { device, instance }, surface))
+    }
+
+    pub(crate) const fn device(&self) -> &Device {
+        &self.device
+    }
+
+    pub fn memory(&self) -> MemoryUse {
+        self.device.memory()
+    }
+
+    pub fn complaints(&self) -> Complaints {
+        self.instance.complaints()
+    }
+}

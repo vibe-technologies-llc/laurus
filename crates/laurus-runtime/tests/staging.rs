@@ -1,0 +1,228 @@
+use std::{
+    fs::{self, File},
+    io::BufReader,
+    path::{Path, PathBuf},
+    process,
+    sync::atomic::{AtomicUsize, Ordering},
+};
+
+use laurus_runtime::{
+    Capture, Error, Folders, Gpu, Size, Stage, Validation, captured, without_a_window,
+};
+
+use crate::gpu_is_skipped;
+
+const GLOWING_SQUARE: &str = r#"{
+    "asset": { "version": "2.0" },
+    "buffers": [{ "uri": "square.bin", "byteLength": 60 }],
+    "bufferViews": [
+        { "buffer": 0, "byteLength": 48 },
+        { "buffer": 0, "byteOffset": 48, "byteLength": 12 }
+    ],
+    "accessors": [
+        {
+            "bufferView": 0, "componentType": 5126, "count": 4, "type": "VEC3",
+            "min": [0, 0, 0], "max": [1, 1, 0]
+        },
+        { "bufferView": 1, "componentType": 5123, "count": 6, "type": "SCALAR" }
+    ],
+    "materials": [{
+        "pbrMetallicRoughness": { "baseColorFactor": [0, 0, 0, 1] },
+        "emissiveFactor": [1, 1, 1]
+    }],
+    "cameras": [{ "type": "perspective", "perspective": { "yfov": 0.8, "znear": 0.1 } }],
+    "meshes": [{
+        "primitives": [{ "attributes": { "POSITION": 0 }, "indices": 1, "material": 0 }]
+    }],
+    "nodes": [{ "mesh": 0 }, { "name": "its own", "camera": 0, "translation": [0.5, 0.5, 2] }],
+    "scenes": [{ "nodes": [0, 1] }],
+    "scene": 0
+}"#;
+
+const SCENE: &str = r#"
+laurus = "scene"
+version = 1
+
+[sky]
+lux = 0.0
+
+[[models]]
+file = "models/square.gltf"
+at = [10.0, 0.0, 0.0]
+bearing = 90.0
+scale = 2.0
+nits = 100.0
+
+[[views]]
+name = "from the west"
+at = [5.0, 1.0, 1.0]
+toward = [1.0, 0.0, 0.0]
+field = 45.0
+"#;
+
+pub struct Scratch(PathBuf);
+
+impl Scratch {
+    pub fn with_a_scene() -> Self {
+        static MADE: AtomicUsize = AtomicUsize::new(0);
+
+        let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!(
+            "runtime-{}-{}",
+            process::id(),
+            MADE.fetch_add(1, Ordering::Relaxed)
+        ));
+        let places: [[f32; 3]; 4] = [
+            [0.0, 0.0, 0.0],
+            [1.0, 0.0, 0.0],
+            [1.0, 1.0, 0.0],
+            [0.0, 1.0, 0.0],
+        ];
+        let indices: [u16; 6] = [0, 1, 2, 0, 2, 3];
+
+        let bytes = places
+            .as_flattened()
+            .iter()
+            .flat_map(|part| part.to_le_bytes())
+            .chain(indices.iter().flat_map(|index| index.to_le_bytes()))
+            .collect::<Vec<_>>();
+        let scratch = Self(folder);
+
+        fs::create_dir_all(scratch.path("models")).expect("a scratch folder");
+        fs::write(scratch.path("models/square.bin"), bytes).expect("a buffer");
+        fs::write(scratch.path("models/square.gltf"), GLOWING_SQUARE).expect("a model");
+        fs::write(scratch.path("scene.toml"), SCENE).expect("a scene");
+
+        scratch
+    }
+
+    pub fn path(&self, name: &str) -> PathBuf {
+        self.0.join(name)
+    }
+
+    pub fn folders(&self) -> Folders {
+        Folders {
+            sources: self.path("sources"),
+            library: self.path("library"),
+        }
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        fs::remove_dir_all(&self.0).ok();
+    }
+}
+
+fn gpu() -> Gpu {
+    without_a_window(Validation::Required).expect("a device that can trace rays")
+}
+
+fn chunk(bytes: &[u8], named: &[u8]) -> Option<[u8; 4]> {
+    let at = bytes.windows(4).position(|window| window == named)?;
+
+    bytes.get(at + 4..at + 8)?.try_into().ok()
+}
+
+fn shown(path: &Path) -> (png::OutputInfo, Vec<u8>) {
+    let file = BufReader::new(File::open(path).expect("a capture"));
+    let mut reader = png::Decoder::new(file).read_info().expect("a picture");
+
+    let mut pixels = vec![0; reader.output_buffer_size().expect("a size")];
+
+    let info = reader.next_frame(&mut pixels).expect("a frame");
+
+    (info, pixels)
+}
+
+#[test]
+fn a_scene_is_staged_as_it_is_written_and_captured_with_its_colour_described() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let scratch = Scratch::with_a_scene();
+    let gpu = gpu();
+
+    let stage =
+        Stage::open(&gpu, &scratch.path("scene.toml"), &scratch.folders()).expect("a staged scene");
+
+    let views = stage
+        .views()
+        .iter()
+        .map(|named| named.name.as_str())
+        .collect::<Vec<_>>();
+
+    assert_eq!(views, ["from the west", "its own"]);
+    assert!(matches!(
+        stage.view(Some("elsewhere")),
+        Err(Error::NoSuchView { name }) if name == "elsewhere"
+    ));
+
+    let into = scratch.path("shown.png");
+    let mut capture = Capture {
+        view: None,
+        size: Size {
+            width: 33,
+            height: 33,
+        },
+        frames: 1,
+        hdr: false,
+        into: &into,
+    };
+
+    captured(&gpu, &stage, &capture).expect("a capture");
+
+    let (info, pixels) = shown(&into);
+
+    let row = |line: usize| &pixels[line * info.line_size..][..info.line_size];
+    let described = chunk(&fs::read(&into).expect("the file"), b"cICP");
+
+    assert_eq!((info.width, info.height), (33, 33));
+    assert_eq!(info.bit_depth, png::BitDepth::Eight);
+    assert!(row(16)[16 * 3..][..3].iter().all(|part| *part > 80));
+    assert!(row(0).iter().all(|part| *part == 0));
+    assert_eq!(described, Some([1, 13, 0, 1]));
+
+    capture.hdr = true;
+    captured(&gpu, &stage, &capture).expect("a capture");
+
+    let (info, _) = shown(&into);
+    let described = chunk(&fs::read(&into).expect("the file"), b"cICP");
+
+    assert_eq!(info.bit_depth, png::BitDepth::Sixteen);
+    assert_eq!(described, Some([9, 16, 0, 1]));
+    assert_eq!(gpu.complaints().heard, 0, "{:?}", gpu.complaints().kept);
+}
+
+#[test]
+fn a_model_is_looked_for_only_inside_the_folders_models_are_read_from() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let scratch = Scratch::with_a_scene();
+    let gpu = gpu();
+
+    let open = |file: &str| {
+        fs::write(
+            scratch.path("scene.toml"),
+            SCENE.replace("models/square.gltf", file),
+        )
+        .expect("a scene");
+
+        Stage::open(&gpu, &scratch.path("scene.toml"), &scratch.folders()).map(drop)
+    };
+
+    assert!(matches!(
+        open("../models/square.gltf"),
+        Err(Error::ModelOutsideItsFolders { .. })
+    ));
+    assert!(matches!(
+        open("models/circle.gltf"),
+        Err(Error::NoSuchModel { path }) if path == Path::new("models/circle.gltf")
+    ));
+
+    fs::rename(scratch.path("models"), scratch.path("sources")).expect("a folder moved");
+
+    open("square.gltf").expect("a model among the sources");
+}

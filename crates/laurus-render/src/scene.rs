@@ -1,0 +1,84 @@
+use glam::{DVec3, Mat3, Vec3};
+
+use crate::world::MeshId;
+
+const SUNLIGHT_ABOVE_THE_AIR: f32 = 128_000.0;
+const ANGLE_ACROSS_THE_SUN: f32 = 0.0093;
+const STOPS_UNTIL_METERED: f32 = 9.0;
+const NITS_AT_WHITE_FOR_NO_STOPS: f32 = 1.2;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Exposure {
+    Held { stops: f32 },
+    Metered { brighter: f32 },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct View {
+    pub position: DVec3,
+    pub toward: Vec3,
+    pub up: Vec3,
+    pub vertical_field: f32,
+    pub exposure: Exposure,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Placing {
+    pub mesh: MeshId,
+    pub turned: Mat3,
+    pub at: DVec3,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Cone {
+    pub inner: f32,
+    pub outer: f32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Lamp {
+    pub at: DVec3,
+    pub toward: Vec3,
+    pub candela: Vec3,
+    pub radius: f32,
+    pub cone: Option<Cone>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Sky {
+    pub toward_the_sun: Vec3,
+    pub lux_above_the_air: Vec3,
+    pub angle_across_the_sun: f32,
+    pub haze: f32,
+    pub ground_reflectance: f32,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Scene<'a> {
+    pub placings: &'a [Placing],
+    pub lamps: &'a [Lamp],
+    pub sky: Sky,
+}
+
+impl Default for Sky {
+    fn default() -> Self {
+        Self {
+            toward_the_sun: Vec3::new(0.4, 0.8, 0.3).normalize(),
+            lux_above_the_air: Vec3::splat(SUNLIGHT_ABOVE_THE_AIR),
+            angle_across_the_sun: ANGLE_ACROSS_THE_SUN,
+            haze: 1.0,
+            ground_reflectance: 0.3,
+        }
+    }
+}
+
+impl Exposure {
+    pub fn while_tracing(self) -> f32 {
+        let stops = match self {
+            Self::Held { stops } => stops,
+            Self::Metered { .. } => STOPS_UNTIL_METERED,
+        };
+
+        1.0 / (NITS_AT_WHITE_FOR_NO_STOPS * stops.exp2())
+    }
+}

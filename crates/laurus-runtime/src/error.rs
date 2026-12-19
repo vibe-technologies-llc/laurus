@@ -1,3 +1,5 @@
+use std::{io, path::PathBuf};
+
 use crate::backend;
 
 pub type Result<T> = std::result::Result<T, Error>;
@@ -14,6 +16,38 @@ pub enum Error {
         #[source]
         source: laurus_render::Error,
     },
+    #[error("an asset could not be brought in")]
+    Asset {
+        #[source]
+        source: laurus_asset::Error,
+    },
+    #[error("the scene {} could not be read", path.display())]
+    ReadingAScene {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
+    #[error("the scene {} is {bytes} bytes long, which no scene is", path.display())]
+    SceneTooLarge { path: PathBuf, bytes: u64 },
+    #[error("the scene {} makes no sense", path.display())]
+    Scene {
+        path: PathBuf,
+        #[source]
+        source: laurus_scene::Error,
+    },
+    #[error("the model {} is neither beside its scene nor among the sources", path.display())]
+    NoSuchModel { path: PathBuf },
+    #[error("the model path {} leads out of the folders models are read from", path.display())]
+    ModelOutsideItsFolders { path: PathBuf },
+    #[error("the scene has no view named {name}")]
+    NoSuchView { name: String },
+    #[error("a capture could not be encoded")]
+    EncodingACapture {
+        #[source]
+        source: Box<png::EncodingError>,
+    },
+    #[error("neither XDG_DATA_HOME nor HOME says where models are kept")]
+    NoDataFolder,
 }
 
 #[cfg(test)]

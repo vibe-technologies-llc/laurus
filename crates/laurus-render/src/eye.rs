@@ -1,0 +1,558 @@
+use std::time::Duration;
+
+use glam::{DVec3, Mat3, Mat4, Vec2, Vec3, Vec4};
+use laurus_platform::Size;
+use laurus_vk::{Draw, Kept, Shared};
+
+use crate::{
+    alias::picks,
+    error::{Error, Result},
+    scene::{Lamp, Placing, Scene, Sky, View},
+    shaders,
+    world::{MeshId, World},
+};
+
+const NEAREST: f32 = 0.02;
+const NO_LIGHT: u32 = u32::MAX;
+const A_LAMP: u32 = 1 << 31;
+const CORNER_OF_A_CUBE: f32 = 1.732_050_8;
+const LEAST_RADIUS_OF_A_LAMP: f32 = 1e-3;
+const LEAST_SINE_ACROSS_THE_SUN: f64 = 1e-4;
+const FOUR_PI: f32 = 4.0 * std::f32::consts::PI;
+const SECONDS_AN_EYE_TAKES: f32 = 0.35;
+const HALTON: [u32; 2] = [2, 3];
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Effort {
+    pub bounces: u32,
+    pub candidates: u32,
+    pub brightest: f32,
+}
+
+impl Effort {
+    pub const LIVE: Self = Self {
+        bounces: 3,
+        candidates: 8,
+        brightest: 50.0,
+    };
+    pub const REFERENCE: Self = Self {
+        bounces: 8,
+        candidates: 16,
+        brightest: 1000.0,
+    };
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Shot<'a> {
+    pub scene: Scene<'a>,
+    pub view: View,
+    pub effort: Effort,
+    pub size: Size,
+    pub since_the_last: Duration,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+struct Looked {
+    view: View,
+    size: Size,
+    placings: Vec<Placing>,
+    lamps: Vec<Lamp>,
+    sky: Sky,
+    effort: Effort,
+}
+
+#[derive(Default)]
+pub struct Eye {
+    pub(crate) mean: Kept,
+    pub(crate) metered: Kept,
+    before: Option<Looked>,
+    settled: u32,
+    index: u32,
+    table: Option<LightTable>,
+}
+
+#[derive(PartialEq)]
+struct Glowing {
+    meshes: Vec<(MeshId, f32)>,
+    lamps: Vec<f32>,
+}
+
+struct LightTable {
+    of: Glowing,
+    count: u32,
+    first_of: Vec<u32>,
+    bytes: Shared,
+}
+
+pub(crate) struct Stood {
+    pub mesh: MeshId,
+    pub rows: [[f32; 4]; 3],
+}
+
+pub(crate) struct Readied {
+    pub frame: Shared,
+    pub instances: Shared,
+    pub lights: Shared,
+    pub lamps: Shared,
+    pub stood: Vec<Stood>,
+    pub solid: Vec<Draw>,
+    pub cut: Vec<Draw>,
+    pub size: Size,
+    pub settled: u32,
+    pub share_of_new_light: f32,
+    looked: Looked,
+}
+
+struct Basis {
+    forward: Vec3,
+    right: Vec3,
+    down: Vec3,
+    tangents: Vec2,
+}
+
+fn radical(mut index: u32, base: u32) -> f32 {
+    let mut share = 1.0;
+    let mut sum = 0.0;
+
+    while index > 0 {
+        share /= base as f32;
+        sum += share * (index % base) as f32;
+        index /= base;
+    }
+
+    sum
+}
+
+fn share_of_new_light(since_the_last: Duration) -> f32 {
+    1.0 - (-since_the_last.as_secs_f32() / SECONDS_AN_EYE_TAKES).exp()
+}
+
+impl Basis {
+    fn of(view: &View, size: Size) -> Self {
+        let forward = view.toward.normalize_or(Vec3::NEG_Z);
+        let right = forward
+            .cross(view.up)
+            .try_normalize()
+            .unwrap_or_else(|| forward.any_orthonormal_vector());
+        let tall = (view.vertical_field * 0.5).tan();
+        let wide = tall * size.width as f32 / size.height as f32;
+
+        Self {
+            forward,
+            right,
+            down: forward.cross(right),
+            tangents: Vec2::new(wide, tall),
+        }
+    }
+
+    fn clip_from_world(&self, shift: Vec2) -> Mat4 {
+        let rows = [
+            (self.right / self.tangents.x + self.forward * shift.x).extend(0.0),
+            (self.down / self.tangents.y + self.forward * shift.y).extend(0.0),
+            Vec4::new(0.0, 0.0, 0.0, NEAREST),
+            self.forward.extend(0.0),
+        ];
+
+        Mat4::from_cols(rows[0], rows[1], rows[2], rows[3]).transpose()
+    }
+
+    fn sees(&self, centre: Vec3, radius: f32) -> bool {
+        let away = centre.dot(self.forward);
+
+        if away < NEAREST - radius {
+            return false;
+        }
+
+        [(self.right, self.tangents.x), (self.down, self.tangents.y)]
+            .into_iter()
+            .all(|(aside, tangent)| {
+                let reach = (1.0 + tangent * tangent).sqrt() * radius;
+
+                centre.dot(aside).abs() <= away * tangent + reach
+            })
+    }
+}
+
+fn stood(placing: &Placing, world: &World, from: DVec3) -> Result<[[f32; 4]; 3]> {
+    let grid = world.mesh(placing.mesh)?.grid;
+    let at = (placing.at - from).as_vec3() + placing.turned * Vec3::from(grid.centre);
+    let scaled = placing.turned * Mat3::from_diagonal(Vec3::splat(grid.half));
+
+    Ok([0, 1, 2].map(|row| {
+        let part = scaled.row(row);
+
+        [part.x, part.y, part.z, at[row]]
+    }))
+}
+
+fn in_columns(rows: &[[f32; 4]; 3]) -> [[f32; 3]; 4] {
+    [0, 1, 2, 3].map(|column| [0, 1, 2].map(|row| rows[row][column]))
+}
+
+fn power_of(lamp: &Lamp) -> f32 {
+    let share = lamp.cone.map_or(1.0, |cone| {
+        (1.0 - (cone.outer * 0.5 + cone.inner * 0.5).cos()) * 0.5
+    });
+
+    (lamp.candela.max_element() * FOUR_PI * share).max(0.0)
+}
+
+impl Glowing {
+    fn of(scene: &Scene<'_>, world: &World) -> Result<Self> {
+        let mut meshes = Vec::with_capacity(scene.placings.len());
+
+        for placing in scene.placings {
+            let glows = world.mesh(placing.mesh)?.glowing.is_some();
+            let grown = if glows {
+                placing.turned.determinant().abs().powf(2.0 / 3.0)
+            } else {
+                0.0
+            };
+
+            meshes.push((placing.mesh, grown));
+        }
+
+        Ok(Self {
+            meshes,
+            lamps: scene.lamps.iter().map(power_of).collect(),
+        })
+    }
+}
+
+impl LightTable {
+    fn made(world: &World, of: Glowing) -> Result<Self> {
+        let mut first_of = Vec::with_capacity(of.meshes.len());
+        let mut sources = Vec::new();
+        let mut weights = Vec::new();
+
+        for (index, (mesh, grown)) in (0..).zip(&of.meshes) {
+            let Some(glowing) = &world.mesh(*mesh)?.glowing else {
+                first_of.push(NO_LIGHT);
+
+                continue;
+            };
+
+            first_of.push(sources.len() as u32);
+
+            for (triangle, area) in (0..).zip(&glowing.areas) {
+                sources.push((index, triangle));
+                weights.push(area * grown * glowing.nits * FOUR_PI * 0.5);
+            }
+        }
+
+        for (index, power) in (0..).zip(&of.lamps) {
+            sources.push((index | A_LAMP, 0));
+            weights.push(*power);
+        }
+
+        let picks = picks(&weights);
+        let mut bytes: Vec<u8> = sources
+            .iter()
+            .zip(&picks)
+            .flat_map(|((source, triangle), pick)| {
+                shaders::Light {
+                    source: *source,
+                    triangle: *triangle,
+                    share: pick.share,
+                    chance: pick.chance,
+                    otherwise: pick.otherwise,
+                }
+                .bytes()
+            })
+            .collect();
+        let count = picks.len() as u32;
+
+        if count == 0 {
+            first_of.fill(NO_LIGHT);
+            bytes.extend(shaders::Light::ZEROED.bytes());
+        }
+
+        Ok(Self {
+            of,
+            count,
+            first_of,
+            bytes: Shared::of(&bytes),
+        })
+    }
+}
+
+fn written(lamp: &Lamp, from: DVec3) -> shaders::Lamp {
+    let (cosine_of_the_edge, sharpness) = lamp.cone.map_or((-2.0, 1.0), |cone| {
+        let edge = cone.outer.cos();
+
+        (edge, 1.0 / (cone.inner.cos() - edge).max(1e-4))
+    });
+
+    shaders::Lamp {
+        position: (lamp.at - from).as_vec3().to_array(),
+        radius: lamp.radius.max(LEAST_RADIUS_OF_A_LAMP),
+        candela: lamp.candela.to_array(),
+        cosine_of_the_edge,
+        toward: lamp.toward.normalize_or(Vec3::NEG_Y).to_array(),
+        sharpness,
+    }
+}
+
+impl Readied {
+    pub const fn view(&self) -> &View {
+        &self.looked.view
+    }
+}
+
+impl Eye {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub const fn settled(&self) -> u32 {
+        self.settled
+    }
+
+    fn lights(&mut self, scene: &Scene<'_>, world: &World) -> Result<&LightTable> {
+        let of = Glowing::of(scene, world)?;
+        let table = match self.table.take() {
+            Some(table) if table.of == of => table,
+            _ => LightTable::made(world, of)?,
+        };
+
+        Ok(self.table.insert(table))
+    }
+
+    pub(crate) fn readied(&mut self, world: &World, shot: &Shot<'_>) -> Result<Readied> {
+        let Shot {
+            ref scene,
+            ref view,
+            effort,
+            size,
+            since_the_last,
+        } = *shot;
+
+        if size.width == 0 || size.height == 0 {
+            return Err(Error::NothingToSee);
+        }
+
+        let looked = Looked {
+            view: *view,
+            size,
+            placings: scene.placings.to_vec(),
+            lamps: scene.lamps.to_vec(),
+            sky: scene.sky,
+            effort,
+        };
+        let settled = if self.before.as_ref() == Some(&looked) {
+            self.settled
+        } else {
+            0
+        };
+        let index = self.index;
+        let table = self.lights(scene, world)?;
+        let lights = table.bytes.clone();
+        let count = table.count;
+        let first_of = table.first_of.clone();
+
+        let before = self.before.as_ref().unwrap_or(&looked);
+        let basis = Basis::of(view, size);
+        let basis_before = Basis::of(&before.view, size);
+        let jitter =
+            Vec2::from(HALTON.map(|base| radical(index % 4096 + 1, base))) - Vec2::splat(0.5);
+        let shift = jitter * 2.0 / Vec2::new(size.width as f32, size.height as f32);
+        let exposure = view.exposure.while_tracing();
+        let mut instances = Vec::new();
+        let mut standing = Vec::with_capacity(scene.placings.len());
+        let mut solid = Vec::new();
+        let mut cut = Vec::new();
+
+        for (number, placing) in (0..).zip(scene.placings) {
+            let mesh = world.mesh(placing.mesh)?;
+            let rows = stood(placing, world, view.position)?;
+            let was = before
+                .placings
+                .get(number as usize)
+                .filter(|was| was.mesh == placing.mesh)
+                .unwrap_or(placing);
+            let rows_before = stood(was, world, before.view.position)?;
+            let centre = Vec3::from(rows.map(|row| row[3]));
+            let longest = [0, 1, 2]
+                .map(|column| Vec3::from(rows.map(|row| row[column])).length_squared())
+                .into_iter()
+                .fold(0.0, f32::max)
+                .sqrt();
+
+            instances.extend(
+                shaders::Instance {
+                    world_from_grid: in_columns(&rows),
+                    world_from_grid_before: in_columns(&rows_before),
+                    corners: (mesh.corners.offset() / 4) as u32,
+                    indices: (mesh.indices.offset() / 4) as u32,
+                    material: mesh.material,
+                    first_light: first_of[number as usize],
+                }
+                .bytes(),
+            );
+            standing.push(Stood {
+                mesh: placing.mesh,
+                rows,
+            });
+
+            if basis.sees(centre, longest * CORNER_OF_A_CUBE) {
+                let draw = Draw {
+                    first_index: (mesh.indices.offset() / 4) as u32,
+                    indices: mesh.count,
+                    number,
+                };
+
+                if world.cut[mesh.material as usize] {
+                    cut.push(draw);
+                } else {
+                    solid.push(draw);
+                }
+            }
+        }
+
+        if instances.is_empty() {
+            instances.extend(shaders::Instance::ZEROED.bytes());
+        }
+
+        let mut lamps: Vec<u8> = scene
+            .lamps
+            .iter()
+            .flat_map(|lamp| {
+                let mut lamp = written(lamp, view.position);
+
+                lamp.candela = lamp.candela.map(|part| part * exposure);
+
+                lamp.bytes()
+            })
+            .collect();
+
+        if lamps.is_empty() {
+            lamps.extend(shaders::Lamp::ZEROED.bytes());
+        }
+
+        let half = (f64::from(scene.sky.angle_across_the_sun) * 0.5)
+            .sin()
+            .max(LEAST_SINE_ACROSS_THE_SUN);
+        let cosine = (1.0 - half * half).sqrt();
+
+        let frame = shaders::Frame {
+            clip_from_world: basis.clip_from_world(shift).to_cols_array_2d(),
+            clip_from_world_before: basis_before.clip_from_world(Vec2::ZERO).to_cols_array_2d(),
+            forward: basis.forward.to_array(),
+            exposure,
+            rightward: (basis.right * basis.tangents.x).to_array(),
+            exposure_before: before.view.exposure.while_tracing(),
+            downward: (basis.down * basis.tangents.y).to_array(),
+            angle_of_a_pixel: 2.0 * basis.tangents.y / size.height as f32,
+            moved_by: (view.position - before.view.position).as_vec3().to_array(),
+            index,
+            toward_the_sun: scene.sky.toward_the_sun.normalize_or(Vec3::Y).to_array(),
+            cosine_of_the_sun: cosine as f32,
+            sunlight: (scene.sky.lux_above_the_air * exposure).to_array(),
+            solid_angle_of_the_sun: (std::f64::consts::TAU * half * half / (1.0 + cosine)) as f32,
+            size: [size.width, size.height],
+            jitter: jitter.to_array(),
+            lights: count,
+            bounces: effort.bounces,
+            candidates: effort.candidates,
+            brightest: effort.brightest,
+            haze: scene.sky.haze,
+            ground_reflectance: scene.sky.ground_reflectance,
+        };
+
+        Ok(Readied {
+            frame: Shared::of(&frame.bytes()),
+            instances: Shared::of(&instances),
+            lights,
+            lamps: Shared::of(&lamps),
+            stood: standing,
+            solid,
+            cut,
+            size,
+            settled,
+            share_of_new_light: share_of_new_light(since_the_last),
+            looked,
+        })
+    }
+
+    pub(crate) fn saw(&mut self, readied: Readied) {
+        self.before = Some(readied.looked);
+        self.settled = readied.settled + 1;
+        self.index = self.index.wrapping_add(1);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use glam::{DVec3, Vec2, Vec3};
+    use laurus_platform::Size;
+
+    use super::{Basis, NEAREST, share_of_new_light};
+    use crate::scene::{Exposure, View};
+
+    const SIZE: Size = Size {
+        width: 200,
+        height: 100,
+    };
+
+    fn ahead() -> Basis {
+        Basis::of(
+            &View {
+                position: DVec3::ZERO,
+                toward: Vec3::NEG_Z,
+                up: Vec3::Y,
+                vertical_field: 1.0,
+                exposure: Exposure::Held { stops: 0.0 },
+            },
+            SIZE,
+        )
+    }
+
+    #[test]
+    fn the_nearest_depth_is_one_and_the_farthest_nothing() {
+        let clip = ahead().clip_from_world(Vec2::ZERO);
+        let depth = |away: f32| {
+            let at = clip * Vec3::new(0.0, 0.0, -away).extend(1.0);
+
+            at.z / at.w
+        };
+
+        assert!((depth(NEAREST) - 1.0).abs() < 1e-6);
+        assert!(depth(1e7) < 1e-8 && depth(1e7) > 0.0);
+    }
+
+    #[test]
+    fn up_is_up_and_right_is_right_and_a_shift_moves_everything_by_as_much() {
+        let place = Vec3::new(1.0, 2.0, -10.0).extend(1.0);
+        let still = ahead().clip_from_world(Vec2::ZERO) * place;
+        let shifted = ahead().clip_from_world(Vec2::new(0.25, -0.5)) * place;
+
+        assert!(still.x > 0.0 && still.y < 0.0);
+        assert!((shifted.x / shifted.w - still.x / still.w - 0.25).abs() < 1e-6);
+        assert!((shifted.y / shifted.w - still.y / still.w + 0.5).abs() < 1e-6);
+    }
+
+    #[test]
+    fn what_touches_the_view_is_seen_and_what_is_outside_it_is_not() {
+        let basis = ahead();
+        let edge = 10.0 * basis.tangents.x;
+
+        assert!(basis.sees(Vec3::new(0.0, 0.0, -10.0), 0.1));
+        assert!(basis.sees(Vec3::new(edge + 0.1, 0.0, -10.0), 0.2));
+        assert!(basis.sees(Vec3::ZERO, 0.5));
+        assert!(!basis.sees(Vec3::new(edge + 1.0, 0.0, -10.0), 0.5));
+        assert!(!basis.sees(Vec3::new(0.0, 0.0, 10.0), 5.0));
+    }
+
+    #[test]
+    fn an_eye_adapts_by_how_long_it_has_looked() {
+        let [none, some, more, all] =
+            [0, 16, 160, 100_000].map(|passed| share_of_new_light(Duration::from_millis(passed)));
+
+        assert!(none.abs() < f32::EPSILON);
+        assert!(some > 0.0 && more > some * 5.0 && more < 1.0);
+        assert!((share_of_new_light(Duration::MAX) - 1.0).abs() < f32::EPSILON);
+        assert!((all - 1.0).abs() < 1e-6);
+    }
+}

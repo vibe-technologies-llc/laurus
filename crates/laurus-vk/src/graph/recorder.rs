@@ -5,7 +5,7 @@ use laurus_platform::Size;
 use parking_lot::Mutex;
 
 use super::{
-    Bound, Does, Graph, Onto, Over, Reading, THE_FRAME, Work,
+    Bound, Does, Graph, Onto, Over, Reading, Shared, THE_FRAME, Work,
     plan::{Declared, Plan, Version},
     state::{Moved, State, Use},
 };
@@ -217,6 +217,7 @@ impl Work<'_> {
     fn is_of(&self, device: &Arc<device::Shared>) -> bool {
         let bound = self.bound.iter().all(|(_, bound)| match bound {
             Bound::Heap(heap) => heap.is_of(device),
+            Bound::Placed(placed) => placed.heap().is_of(device),
             _ => true,
         });
         let indexed = match &self.does {
@@ -257,7 +258,7 @@ impl Work<'_> {
                 (Bound::Sampled(_), Kind::SampledImage)
                     | (Bound::Stored { .. }, Kind::StorageImage)
                     | (
-                        Bound::RecordsRead(_) | Bound::Bytes(_) | Bound::Heap(_),
+                        Bound::RecordsRead(_) | Bound::Bytes(_) | Bound::Heap(_) | Bound::Placed(_),
                         Kind::StorageBuffer { written: false }
                     )
                     | (
@@ -314,7 +315,7 @@ impl Work<'_> {
                 builds_upon_them: needs_what_is_there,
             } => Some((*into, Use::stored_into_at(at, *needs_what_is_there))),
             Bound::Traced(resource) => Some((*resource, Use::traced_at(at))),
-            Bound::Bytes(_) | Bound::Sampler(_) | Bound::Heap(_) => None,
+            Bound::Bytes(_) | Bound::Sampler(_) | Bound::Heap(_) | Bound::Placed(_) => None,
         });
         let done = match &self.does {
             Does::Fill { into, .. } => vec![(*into, Use::DRAWN_INTO)],
@@ -740,14 +741,23 @@ impl Recorder {
 
             for (index, (_, bound)) in works[*pass].bound.iter().enumerate() {
                 if let Bound::Bytes(bytes) = bound {
-                    let length = bytes.len() as u64;
+                    let length = bytes.0.len() as u64;
 
                     if length == 0 {
                         return Err(Error::NoRecords);
                     }
 
+                    if let Some((_, at)) = written
+                        .iter()
+                        .find(|(earlier, _): &&(&Shared, u64)| earlier.is(bytes))
+                    {
+                        spans.push((*pass, index, *at, length));
+
+                        continue;
+                    }
+
                     spans.push((*pass, index, end, length));
-                    written.push((end, bytes));
+                    written.push((bytes, end));
                     end = (end + length).next_multiple_of(apart);
                 }
             }
@@ -768,8 +778,8 @@ impl Recorder {
         }
 
         if let Some(buffer) = &mut flight.given {
-            for (at, bytes) in written {
-                buffer.write(at, bytes)?;
+            for (bytes, at) in written {
+                buffer.write(at, &bytes.0)?;
             }
 
             for (at, bytes) in &structured {
@@ -834,6 +844,12 @@ impl Recorder {
                         buffer: heap.buffer().raw(),
                         offset: 0,
                         range: heap.bytes(),
+                    }),
+
+                    Bound::Placed(placed) => Filled::Buffer(vk::DescriptorBufferInfo {
+                        buffer: placed.heap().raw(),
+                        offset: placed.offset(),
+                        range: placed.bytes(),
                     }),
 
                     Bound::Traced(resource) => {

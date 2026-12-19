@@ -1,0 +1,96 @@
+import shared.viewed;
+import shared.shape;
+import shared.world;
+
+[[vk::binding(5, 0)]] Texture2D<uint2> seen;
+[[vk::binding(6, 0)]] RWTexture2D<float4> diffuse;
+[[vk::binding(7, 0)]] RWTexture2D<float4> specular;
+[[vk::binding(8, 0)]] RWTexture2D<float4> glow;
+[[vk::binding(9, 0)]] RWTexture2D<float4> facing;
+[[vk::binding(10, 0)]] RWTexture2D<float> away;
+[[vk::binding(11, 0)]] RWTexture2D<float2> motion;
+
+float2 betweenCorners(float3 a, float3 b, float3 c, float3 along)
+{
+    float3 first = b - a;
+    float3 second = c - a;
+    float3 crossed = cross(along, second);
+    float inverse = 1.0 / dot(first, crossed);
+    float over = -dot(a, crossed) * inverse;
+    float under = dot(along, cross(-a, first)) * inverse;
+
+    return float2(over, under);
+}
+
+float2 onScreen(float4x4 clipFromWorld, float3 place)
+{
+    float4 clip = mul(clipFromWorld, float4(place, 1.0));
+
+    return (clip.xy / clip.w * 0.5 + 0.5) * float2(frame.size);
+}
+
+[shader("compute")]
+[numthreads(8, 8, 1)]
+void computeMain(uint3 thread : SV_DispatchThreadID)
+{
+    uint2 pixel = thread.xy;
+
+    if (any(pixel >= frame.size))
+    {
+        return;
+    }
+
+    uint2 found = seen[pixel];
+    float2 at = float2(pixel) + 0.5 - frame.jitter;
+    float3 along = throughPixel(at);
+
+    if (found.x == 0)
+    {
+        float4 before = mul(frame.clipFromWorldBefore, float4(along, 0.0));
+
+        diffuse[pixel] = 0.0;
+        specular[pixel] = 0.0;
+        glow[pixel] = 0.0;
+        facing[pixel] = 0.0;
+        away[pixel] = 0.0;
+        motion[pixel] = before.w > 0.0
+            ? (before.xy / before.w * 0.5 + 0.5) * float2(frame.size) - at
+            : float2(0.0);
+
+        return;
+    }
+
+    Instance instance = instances[found.x - 1];
+    Triangle triangle = triangleOf(instance, found.y);
+    float3 a = placed(instance.worldFromGrid, triangle.corners[0].position);
+    float3 b = placed(instance.worldFromGrid, triangle.corners[1].position);
+    float3 c = placed(instance.worldFromGrid, triangle.corners[2].position);
+    float2 between = betweenCorners(a, b, c, along);
+    float2 nextOver = betweenCorners(a, b, c, throughPixel(at + float2(1.0, 0.0)));
+    float2 nextUnder = betweenCorners(a, b, c, throughPixel(at + float2(0.0, 1.0)));
+    float2 first = triangle.corners[1].at - triangle.corners[0].at;
+    float2 second = triangle.corners[2].at - triangle.corners[0].at;
+
+    between = saturate(between);
+    between /= max(between.x + between.y, 1.0);
+
+    Reach reach;
+
+    reach.over = first * (nextOver.x - between.x) + second * (nextOver.y - between.y);
+    reach.under = first * (nextUnder.x - between.x) + second * (nextUnder.y - between.y);
+    reach.level = -1.0;
+
+    Reached reached = reachedIn(instance, triangle, between);
+    Surface surface = surfaceOf(reached, materials[instance.material], reach, -normalize(along));
+    float3 placeInGrid = triangle.corners[0].position * (1.0 - between.x - between.y)
+        + triangle.corners[1].position * between.x
+        + triangle.corners[2].position * between.y;
+    float3 before = placed(instance.worldFromGridBefore, placeInGrid);
+
+    diffuse[pixel] = float4(surface.diffuse, surface.transmission);
+    specular[pixel] = float4(surface.specular, surface.roughness);
+    glow[pixel] = float4(min(surface.glow, frame.brightest), surface.bulge);
+    facing[pixel] = float4(folded(surface.normal), folded(surface.facing));
+    away[pixel] = dot(surface.place, frame.forward);
+    motion[pixel] = onScreen(frame.clipFromWorldBefore, before) - at;
+}

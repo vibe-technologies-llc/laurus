@@ -8,7 +8,7 @@ use laurus_platform::{Event, Size};
 use laurus_render::Drawn;
 use laurus_runtime::{Extent, Request, Session, Step, Validation, Window};
 
-use crate::{gpu_is_skipped, hosted::Compositor};
+use crate::{gpu_is_skipped, hosted::Compositor, staging::Scratch};
 
 const SETTLES_WITHIN: Duration = Duration::from_secs(20);
 const FRAMES_SHOWN: usize = 5;
@@ -143,6 +143,46 @@ fn the_pixels_are_described_as_the_compositor_prefers_and_by_nobody_else() {
     }
 
     assert_eq!(session.pixels(), &session.preferred());
+    assert_eq!(
+        session.complaints().heard,
+        0,
+        "{:?}",
+        session.complaints().kept
+    );
+}
+
+#[test]
+fn a_scene_is_played_in_a_window_and_closes_without_a_complaint() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let Some(compositor) = Compositor::hosted("1") else {
+        return;
+    };
+
+    let scratch = Scratch::with_a_scene();
+    let mut session = session_in(&compositor);
+
+    session
+        .play(
+            &scratch.path("scene.toml"),
+            Some("its own"),
+            &scratch.folders(),
+        )
+        .expect("a scene in a window");
+
+    let began = Instant::now();
+    let mut presented = 0;
+
+    while presented < FRAMES_SHOWN {
+        assert!(began.elapsed() < SETTLES_WITHIN, "{presented} frames");
+
+        let step = session.frame().expect("a frame");
+
+        presented += usize::from(step == Step::Drew(Drawn::Presented));
+    }
+
     assert_eq!(
         session.complaints().heard,
         0,

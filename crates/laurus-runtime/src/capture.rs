@@ -1,0 +1,119 @@
+use std::{ffi::CStr, path::Path, time::Duration};
+
+use laurus_asset::write_whole;
+use laurus_color::{ImageDescription, Luminances, Primaries, Transfer};
+use laurus_platform::Size;
+use laurus_render::{Effort, Gpu, Shot, Studio, Validation};
+use png::{BitDepth, ColorType, EncodingError, chunk::ChunkType};
+
+use crate::{
+    error::{Error, Result},
+    stage::Stage,
+};
+
+const APPLICATION: &CStr = c"laurus";
+const HDR: ImageDescription = ImageDescription {
+    primaries: Primaries::BT2020,
+    transfer: Transfer::Pq,
+    luminances: Luminances {
+        minimum: 0.005,
+        maximum: 1000.0,
+        reference: 203.0,
+    },
+    target: None,
+};
+const SDR: ImageDescription = ImageDescription {
+    transfer: Transfer::Srgb,
+    ..ImageDescription::UNDESCRIBED
+};
+
+const BT709_IN_H273: u8 = 1;
+const BT2020_IN_H273: u8 = 9;
+const SRGB_IN_H273: u8 = 13;
+const PQ_IN_H273: u8 = 16;
+const RGB_IN_H273: u8 = 0;
+const FULL_RANGE: u8 = 1;
+const DESCRIBED_AS_SDR: [u8; 4] = [BT709_IN_H273, SRGB_IN_H273, RGB_IN_H273, FULL_RANGE];
+const DESCRIBED_AS_HDR: [u8; 4] = [BT2020_IN_H273, PQ_IN_H273, RGB_IN_H273, FULL_RANGE];
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Capture<'a> {
+    pub view: Option<&'a str>,
+    pub size: Size,
+    pub frames: u32,
+    pub hdr: bool,
+    pub into: &'a Path,
+}
+
+fn samples(pixels: &[[f32; 4]], hdr: bool) -> Vec<u8> {
+    let colours = pixels
+        .iter()
+        .flat_map(|[red, green, blue, _]| [red, green, blue]);
+
+    if hdr {
+        colours
+            .flat_map(|part| ((part * f32::from(u16::MAX)).round() as u16).to_be_bytes())
+            .collect()
+    } else {
+        colours
+            .map(|part| (part * f32::from(u8::MAX)).round() as u8)
+            .collect()
+    }
+}
+
+fn encoded(capture: &Capture<'_>, samples: &[u8]) -> std::result::Result<Vec<u8>, EncodingError> {
+    let (depth, described) = if capture.hdr {
+        (BitDepth::Sixteen, DESCRIBED_AS_HDR)
+    } else {
+        (BitDepth::Eight, DESCRIBED_AS_SDR)
+    };
+    let mut bytes = Vec::new();
+
+    let mut encoder = png::Encoder::new(&mut bytes, capture.size.width, capture.size.height);
+
+    encoder.set_color(ColorType::Rgb);
+    encoder.set_depth(depth);
+
+    let mut writer = encoder.write_header()?;
+
+    writer.write_chunk(ChunkType(*b"cICP"), &described)?;
+    writer.write_image_data(samples)?;
+    writer.finish()?;
+
+    Ok(bytes)
+}
+
+pub fn without_a_window(validation: Validation) -> Result<Gpu> {
+    Gpu::without_a_window(APPLICATION, validation).map_err(|source| Error::Render { source })
+}
+
+pub fn captured(gpu: &Gpu, stage: &Stage, capture: &Capture<'_>) -> Result<()> {
+    let render = |source| Error::Render { source };
+    let view = stage.view(capture.view)?;
+    let mut studio = Studio::new(gpu).map_err(render)?;
+
+    let settled = studio
+        .settled(
+            &stage.world,
+            &Shot {
+                scene: stage.scene(),
+                view,
+                effort: Effort::REFERENCE,
+                size: capture.size,
+                since_the_last: Duration::MAX,
+            },
+            capture.frames,
+        )
+        .map_err(render)?;
+    let pixels = studio
+        .developed(&settled, if capture.hdr { &HDR } else { &SDR })
+        .map_err(render)?;
+
+    let bytes = encoded(capture, &samples(&pixels, capture.hdr)).map_err(|source| {
+        Error::EncodingACapture {
+            source: Box::new(source),
+        }
+    })?;
+
+    write_whole(capture.into, &[&bytes]).map_err(|source| Error::Asset { source })
+}

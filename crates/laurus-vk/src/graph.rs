@@ -2,7 +2,7 @@ mod plan;
 mod recorder;
 mod state;
 
-use std::ptr;
+use std::{ptr, sync::Arc};
 
 use laurus_platform::Size;
 
@@ -18,7 +18,7 @@ use crate::{
     binding::Sampler,
     error::{Error, Result},
     format::Format,
-    heap::Heap,
+    heap::{Heap, Placed},
     pipeline::{Compute, Pipeline, Raster},
     shader::Binding,
     structure::Instance as Traced,
@@ -53,6 +53,19 @@ pub struct Draw {
     pub number: u32,
 }
 
+#[derive(Clone, Debug)]
+pub struct Shared(Arc<[u8]>);
+
+impl Shared {
+    pub fn of(bytes: &[u8]) -> Self {
+        Self(Arc::from(bytes))
+    }
+
+    fn is(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+}
+
 struct Onto {
     resource: usize,
     over: Over,
@@ -63,9 +76,10 @@ enum Bound<'a> {
     Stored { into: usize, builds_upon_it: bool },
     RecordsRead(usize),
     RecordsWritten { into: usize, builds_upon_them: bool },
-    Bytes(Vec<u8>),
+    Bytes(Shared),
     Sampler(Sampler),
     Heap(&'a Heap),
+    Placed(Placed),
     Traced(usize),
 }
 
@@ -409,7 +423,36 @@ impl<'a> Pass<'_, 'a> {
     }
 
     pub fn is_given(&mut self, binding: Binding, bytes: &[u8]) -> &mut Self {
-        self.bind(binding, Bound::Bytes(bytes.to_vec()));
+        self.shares(binding, &Shared::of(bytes))
+    }
+
+    pub fn shares(&mut self, binding: Binding, bytes: &Shared) -> &mut Self {
+        self.bind(binding, Bound::Bytes(bytes.clone()));
+
+        self
+    }
+
+    pub fn reads_placed(&mut self, binding: Binding, placed: &Placed) -> &mut Self {
+        let alignment = placed
+            .heap()
+            .device()
+            .limits()
+            .min_storage_buffer_offset_alignment;
+
+        if !placed.has_landed() {
+            self.graph.wrong.get_or_insert(Error::NotLoadedYet);
+        }
+
+        if !placed.offset().is_multiple_of(alignment) {
+            self.graph
+                .wrong
+                .get_or_insert(Error::PlacedApartFromATable {
+                    offset: placed.offset(),
+                    alignment,
+                });
+        }
+
+        self.bind(binding, Bound::Placed(placed.clone()));
 
         self
     }

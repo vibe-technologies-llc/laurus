@@ -91,6 +91,12 @@ impl Load {
         Ok(placed)
     }
 
+    pub fn table(&mut self, heap: &Heap, bytes: &[u8]) -> Result<Placed> {
+        let alignment = self.device.limits().min_storage_buffer_offset_alignment;
+
+        self.place(heap, bytes, alignment)
+    }
+
     pub fn texture(&mut self, pixels: &Pixels<'_>) -> Result<Texture> {
         let Pixels {
             format,
