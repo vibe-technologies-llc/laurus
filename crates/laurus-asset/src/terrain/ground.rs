@@ -8,6 +8,7 @@ use crate::{
     terrain::{
         Covering, Heights, Lay, MOST_LAID_OVER,
         heights::over_the_two_triangles,
+        paged::Area,
         relief::{Cell, Relief},
     },
     texture::{Texture, in_blocks},
@@ -34,10 +35,18 @@ struct Measured {
     highest: f32,
 }
 
+#[derive(Clone)]
 struct Row {
     wide: u32,
     deep: u32,
     tiles: Vec<Measured>,
+    errors: Errors,
+}
+
+#[derive(Clone)]
+struct Errors {
+    blocks_wide: u32,
+    blocks: Vec<f32>,
 }
 
 pub struct Ground {
@@ -83,34 +92,27 @@ impl Measured {
     }
 }
 
-fn measured(heights: &Heights, level: u32, x: u32, z: u32, finer: Option<&Row>) -> Measured {
-    let step = 1 << level;
+const fn samples_of_a_block(heights: &Heights, x: u32, z: u32) -> Area {
     let [last_x, last_z] = [heights.wide() - 1, heights.deep() - 1];
-    let id = TileId { level, x, z };
-    let [from_x, from_z] = id.from();
-
-    let [to_x, to_z] = [
-        (from_x + id.across()).min(last_x),
-        (from_z + id.across()).min(last_z),
+    let least = [x * QUADS_ACROSS_A_TILE, z * QUADS_ACROSS_A_TILE];
+    let most = [
+        least[0] + QUADS_ACROSS_A_TILE,
+        least[1] + QUADS_ACROSS_A_TILE,
     ];
-    let below = finer.map(|finer| {
-        [(0, 0), (1, 0), (0, 1), (1, 1)]
-            .into_iter()
-            .filter_map(|(right, down)| finer.tile(x * 2 + right, z * 2 + down))
-            .fold(Measured::NOTHING, Measured::with)
-    });
 
-    if level == 0 {
-        return (from_z..=to_z)
-            .flat_map(|z| (from_x..=to_x).map(move |x| heights.at(x, z)))
-            .fold(Measured::NOTHING, |measured, height| {
-                measured.with(Measured {
-                    off_by: 0.0,
-                    lowest: height,
-                    highest: height,
-                })
-            });
+    Area {
+        least,
+        most: [
+            if most[0] < last_x { most[0] } else { last_x },
+            if most[1] < last_z { most[1] } else { last_z },
+        ],
     }
+}
+
+fn worst_in_a_block(heights: &Heights, step: u32, block: Area) -> f32 {
+    let [last_x, last_z] = [heights.wide() - 1, heights.deep() - 1];
+    let [from_x, from_z] = block.least;
+    let [to_x, to_z] = block.most;
 
     let mut off_by: f32 = 0.0;
 
@@ -120,14 +122,14 @@ fn measured(heights: &Heights, level: u32, x: u32, z: u32, finer: Option<&Row>) 
 
         let down = (z - top) as f32 / (bottom - top).max(1) as f32;
 
-        for left in (from_x..to_x).step_by(step as usize) {
+        for left in (from_x / step * step..to_x).step_by(step as usize) {
             let right = (left + step).min(last_x);
             let corners = [
                 [heights.at(left, top), heights.at(right, top)],
                 [heights.at(left, bottom), heights.at(right, bottom)],
             ];
 
-            for x in left..=right {
+            for x in left.max(from_x)..=right.min(to_x) {
                 let along = (x - left) as f32 / (right - left) as f32;
                 let drawn = over_the_two_triangles(corners, along, down);
 
@@ -136,13 +138,120 @@ fn measured(heights: &Heights, level: u32, x: u32, z: u32, finer: Option<&Row>) 
         }
     }
 
-    below.unwrap_or(Measured::NOTHING).with(Measured {
-        off_by,
-        ..Measured::NOTHING
-    })
+    off_by
+}
+
+impl Errors {
+    fn of(heights: &Heights, level: u32, before: Option<(&Self, Area)>) -> Self {
+        let [blocks_wide, blocks_deep] =
+            [heights.wide(), heights.deep()].map(|side| (side - 1).div_ceil(QUADS_ACROSS_A_TILE));
+        let step = 1 << level;
+
+        let blocks = (0..blocks_wide * blocks_deep)
+            .into_par_iter()
+            .map(|block| {
+                let samples = samples_of_a_block(heights, block % blocks_wide, block / blocks_wide);
+
+                match before {
+                    Some((before, changed)) if !changed.wider_by(step).touches(samples) => {
+                        before.blocks[block as usize]
+                    }
+
+                    _ if level == 0 => 0.0,
+                    _ => worst_in_a_block(heights, step, samples),
+                }
+            })
+            .collect();
+
+        Self {
+            blocks_wide,
+            blocks,
+        }
+    }
+
+    fn worst_in(&self, tile: TileId) -> f32 {
+        let across = 1 << tile.level;
+        let blocks_deep = self.blocks.len() as u32 / self.blocks_wide;
+
+        Area {
+            least: [tile.x * across, tile.z * across],
+            most: [(tile.x + 1) * across - 1, (tile.z + 1) * across - 1],
+        }
+        .within(self.blocks_wide, blocks_deep)
+        .all()
+        .map(|(x, z)| self.blocks[(z * self.blocks_wide + x) as usize])
+        .fold(0.0, f32::max)
+    }
+}
+
+fn reaches_of(heights: &Heights, block: Area) -> Measured {
+    block
+        .all()
+        .map(|(x, z)| heights.at(x, z))
+        .fold(Measured::NOTHING, |measured, height| {
+            measured.with(Measured {
+                off_by: 0.0,
+                lowest: height,
+                highest: height,
+            })
+        })
 }
 
 impl Row {
+    fn of(
+        heights: &Heights,
+        level: u32,
+        finer: Option<&Self>,
+        before: Option<(&Self, Area)>,
+    ) -> Self {
+        let across = QUADS_ACROSS_A_TILE << level;
+        let [wide, deep] = [heights.wide(), heights.deep()].map(|side| (side - 1).div_ceil(across));
+        let errors = Errors::of(
+            heights,
+            level,
+            before.map(|(before, changed)| (&before.errors, changed)),
+        );
+
+        let tiles = (0..wide * deep)
+            .into_par_iter()
+            .map(|tile| {
+                let id = TileId {
+                    level,
+                    x: tile % wide,
+                    z: tile / wide,
+                };
+
+                let Some(finer) = finer else {
+                    let samples = samples_of_a_block(heights, id.x, id.z);
+
+                    return match before {
+                        Some((before, changed)) if !changed.touches(samples) => {
+                            before.tiles[tile as usize]
+                        }
+
+                        _ => reaches_of(heights, samples),
+                    };
+                };
+
+                [(0, 0), (1, 0), (0, 1), (1, 1)]
+                    .into_iter()
+                    .filter_map(|(right, down)| finer.tile(id.x * 2 + right, id.z * 2 + down))
+                    .fold(Measured::NOTHING, Measured::with)
+                    .with(Measured {
+                        off_by: errors.worst_in(id),
+                        ..Measured::NOTHING
+                    })
+            })
+            .collect();
+
+        Self {
+            wide,
+            deep,
+            tiles,
+            errors,
+        }
+    }
+
     fn tile(&self, x: u32, z: u32) -> Option<Measured> {
         (x < self.wide && z < self.deep)
             .then(|| self.tiles[z as usize * self.wide as usize + x as usize])
@@ -175,22 +284,18 @@ fn stepped(part: f32) -> u8 {
 impl Ground {
     pub fn of(heights: Arc<Heights>, lay: Lay, coverings: &[Covering]) -> Self {
         let quads = [heights.wide() - 1, heights.deep() - 1];
+        let levels = (0_u32..)
+            .find(|level| {
+                quads
+                    .iter()
+                    .all(|quads| *quads <= QUADS_ACROSS_A_TILE << level)
+            })
+            .unwrap_or_default();
+
         let mut rows: Vec<Row> = Vec::new();
 
-        for level in 0.. {
-            let across = QUADS_ACROSS_A_TILE << level;
-            let [wide, deep] = quads.map(|quads| quads.div_ceil(across));
-
-            let tiles = (0..wide * deep)
-                .into_par_iter()
-                .map(|tile| measured(&heights, level, tile % wide, tile / wide, rows.last()))
-                .collect();
-
-            rows.push(Row { wide, deep, tiles });
-
-            if wide == 1 && deep == 1 {
-                break;
-            }
+        for level in 0..=levels {
+            rows.push(Row::of(&heights, level, rows.last(), None));
         }
 
         Self {
@@ -201,8 +306,82 @@ impl Ground {
         }
     }
 
-    pub fn covered_by(&self, coverings: &[Covering]) -> Self {
-        Self::of(Arc::clone(&self.heights), self.lay, coverings)
+    #[must_use]
+    pub fn changed_to(
+        &self,
+        heights: Arc<Heights>,
+        coverings: &[Covering],
+    ) -> (Self, Option<Area>) {
+        if !heights.is_as_large_as(&self.heights) {
+            let whole = Area::whole(heights.wide(), heights.deep());
+
+            return (Self::of(heights, self.lay, coverings), Some(whole));
+        }
+
+        let risen = heights.differs_in(&self.heights);
+        let touched = Area::of_both(risen, self.is_covered_otherwise_in(coverings));
+
+        let rows = match risen {
+            None => self.rows.clone(),
+
+            Some(risen) => {
+                let mut rows: Vec<Row> = Vec::with_capacity(self.rows.len());
+
+                for (level, before) in (0..).zip(&self.rows) {
+                    rows.push(Row::of(&heights, level, rows.last(), Some((before, risen))));
+                }
+
+                rows
+            }
+        };
+        let ground = Self {
+            relief: self
+                .relief
+                .changed_in(Arc::clone(&heights), coverings, touched),
+            heights,
+            lay: self.lay,
+            rows,
+        };
+
+        (ground, touched)
+    }
+
+    fn is_covered_otherwise_in(&self, coverings: &[Covering]) -> Option<Area> {
+        let before = self.relief.coverings();
+        let coverings = &coverings[..coverings.len().min(MOST_LAID_OVER)];
+        let whole = Area::whole(self.heights.wide(), self.heights.deep());
+
+        if before.len() != coverings.len() {
+            return Some(whole);
+        }
+
+        before
+            .iter()
+            .zip(coverings)
+            .map(|(before, after)| after.lies_otherwise_in(before, &self.heights))
+            .fold(None, Area::of_both)
+    }
+
+    pub fn is_cut_as_before(&self, before: &Self, touched: Option<Area>, tile: TileId) -> bool {
+        let [x, z] = tile.from();
+        let around = (1 << tile.level).max(TEXELS_AROUND) + 1;
+
+        let read = Area {
+            least: [x, z],
+            most: [x + tile.across(), z + tile.across()],
+        }
+        .wider_by(around);
+
+        !touched.is_some_and(|touched| touched.touches(read))
+            && self.hangs_by(tile).to_bits() == before.hangs_by(tile).to_bits()
+    }
+
+    pub const fn heights(&self) -> &Arc<Heights> {
+        &self.heights
+    }
+
+    pub fn coverings(&self) -> &[Covering] {
+        self.relief.coverings()
     }
 
     pub const fn lay(&self) -> Lay {
@@ -242,6 +421,17 @@ impl Ground {
 
     pub fn off_by(&self, tile: TileId) -> f32 {
         self.measured(tile).off_by * self.lay.rises
+    }
+
+    fn hangs_by(&self, tile: TileId) -> f32 {
+        let off_by = self.off_by(tile).max(self.off_by(TileId {
+            level: tile.level + 1,
+            x: tile.x / 2,
+            z: tile.z / 2,
+        }));
+        let quad = self.lay.spacing(&self.heights) * (1_u32 << tile.level) as f32;
+
+        off_by * SKIRT_PAST_THE_ERROR + quad * SKIRT_IN_SPACINGS
     }
 
     pub fn metres_of_a_texel(&self, tile: TileId) -> f32 {
@@ -370,12 +560,7 @@ impl Ground {
                 at: [within(from_x, x), within(from_z, z)],
             }
         };
-        let off_by = self.off_by(tile).max(self.off_by(TileId {
-            level: tile.level + 1,
-            x: tile.x / 2,
-            z: tile.z / 2,
-        }));
-        let skirt = off_by * SKIRT_PAST_THE_ERROR + spacing * step as f32 * SKIRT_IN_SPACINGS;
+        let skirt = self.hangs_by(tile);
 
         let mut corners: Vec<Corner> = (0..=deep)
             .flat_map(|down| (0..=wide).map(move |right| (right, down)))

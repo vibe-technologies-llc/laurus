@@ -1,32 +1,28 @@
 use std::sync::Arc;
 
 use glam::{Vec2, Vec3};
-use rayon::prelude::*;
 
-use crate::terrain::{Covering, Heights, Lay, MOST_LAID_OVER};
+use crate::terrain::{
+    Covering, Heights, Lay, MOST_LAID_OVER,
+    paged::{Area, Paged},
+};
 
 const FADES_OVER_DEGREES: f32 = 6.0;
 const FADES_OVER_A_SHARE_OF_THE_RISE: f32 = 0.02;
 const METRES_OF_A_RAGGED_EDGE: [f32; 2] = [23.0, 6.0];
 const RAGGED: f32 = 1.5;
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Cell {
     pub normal: [f32; 2],
     pub shares: [f32; MOST_LAID_OVER],
-}
-
-struct Level {
-    wide: u32,
-    deep: u32,
-    cells: Vec<Cell>,
 }
 
 pub struct Relief {
     heights: Arc<Heights>,
     lay: Lay,
     coverings: Vec<Covering>,
-    coarser: Vec<Level>,
+    coarser: Vec<Paged<Cell>>,
 }
 
 fn scrambled(x: i32, z: i32) -> f32 {
@@ -103,11 +99,6 @@ impl Covering {
 }
 
 impl Cell {
-    const FLAT: Self = Self {
-        normal: [0.0; 2],
-        shares: [0.0; MOST_LAID_OVER],
-    };
-
     fn mean(cells: [Self; 4]) -> Self {
         let mean = |part: fn(&Self, usize) -> f32, index| {
             cells.iter().map(|cell| part(cell, index)).sum::<f32>() / 4.0
@@ -137,24 +128,55 @@ impl Relief {
             wide = wide.div_ceil(2);
             deep = deep.div_ceil(2);
 
-            let cells =
-                (0..deep)
-                    .into_par_iter()
-                    .flat_map_iter(|z| {
-                        let relief = &relief;
+            let cells = Paged::made(wide, deep, |x, z| relief.mean_of(finer, x, z));
 
-                        (0..wide).map(move |x| {
-                            Cell::mean([(0, 0), (1, 0), (0, 1), (1, 1)].map(|(right, down)| {
-                                relief.cell(finer, x * 2 + right, z * 2 + down)
-                            }))
-                        })
-                    })
-                    .collect();
-
-            relief.coarser.push(Level { wide, deep, cells });
+            relief.coarser.push(cells);
         }
 
         relief
+    }
+
+    pub fn coverings(&self) -> &[Covering] {
+        &self.coverings
+    }
+
+    pub fn changed_in(
+        &self,
+        heights: Arc<Heights>,
+        coverings: &[Covering],
+        samples: Option<Area>,
+    ) -> Self {
+        let mut relief = Self {
+            heights,
+            lay: self.lay,
+            coverings: coverings.iter().take(MOST_LAID_OVER).cloned().collect(),
+            coarser: self.coarser.clone(),
+        };
+        let Some(samples) = samples else {
+            return relief;
+        };
+
+        let cells = Area {
+            least: samples.least.map(|least| least.saturating_sub(1)),
+            ..samples
+        };
+        let mut area = cells.within(relief.heights.wide() - 1, relief.heights.deep() - 1);
+
+        for finer in 0..relief.coarser.len() {
+            area = area.in_steps_of(2);
+
+            relief.coarser[finer] =
+                relief.coarser[finer].with(area, |x, z| relief.mean_of(finer, x, z));
+        }
+
+        relief
+    }
+
+    fn mean_of(&self, finer: usize, x: u32, z: u32) -> Cell {
+        Cell::mean(
+            [(0, 0), (1, 0), (0, 1), (1, 1)]
+                .map(|(right, down)| self.cell(finer, x * 2 + right, z * 2 + down)),
+        )
     }
 
     pub fn cell(&self, level: usize, x: u32, z: u32) -> Cell {
@@ -165,11 +187,8 @@ impl Relief {
         self.coarser
             .get(level)
             .or_else(|| self.coarser.last())
-            .map_or(Cell::FLAT, |level| {
-                let x = x.min(level.wide - 1) as usize;
-                let z = z.min(level.deep - 1) as usize;
-
-                level.cells[z * level.wide as usize + x]
+            .map_or_else(Cell::default, |level| {
+                level.at(x.min(level.wide() - 1), z.min(level.deep() - 1))
             })
     }
 

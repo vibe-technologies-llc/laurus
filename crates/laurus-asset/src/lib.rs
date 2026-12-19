@@ -31,7 +31,8 @@ pub use crate::{
     rig::{Above, Between, Clip, Joint, Keys, Playing, Rig, Skin, Track, rows_of},
     stored::{Kind, Step, read_stored, write_stored, write_whole},
     terrain::{
-        Covering, Ground, Grown, Heights, Lay, MOST_LAID_OVER, PatchId, Sowing, Tile, TileId,
+        Area, Brush, Covering, Does, Ground, Grown, Heights, Lay, MOST_LAID_OVER, PatchId, Sowing,
+        Stroke, Tile, TileId,
     },
     texture::{Role, Texture},
     tidied::{Change, Tidied},

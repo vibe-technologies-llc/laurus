@@ -1,8 +1,11 @@
 mod ground;
 mod heights;
 mod hills;
+mod met;
+mod paged;
 mod relief;
 mod sown;
+mod stroke;
 #[cfg(test)]
 mod tests;
 
@@ -13,7 +16,9 @@ use glam::Vec3;
 pub use crate::terrain::{
     ground::{Ground, Tile, TileId},
     heights::Heights,
+    paged::Area,
     sown::{Grown, PatchId, Sowing},
+    stroke::{Brush, Does, Stroke},
 };
 
 pub const MOST_LAID_OVER: usize = 4;
@@ -31,6 +36,52 @@ pub struct Covering {
     pub lowest: Option<f32>,
     pub highest: Option<f32>,
     pub painted: Option<Arc<Heights>>,
+}
+
+impl Covering {
+    fn lies_alike(&self, other: &Self) -> bool {
+        [self.flattest, self.steepest] == [other.flattest, other.steepest]
+            && [self.lowest, self.highest] == [other.lowest, other.highest]
+    }
+
+    pub fn lies_otherwise_in(&self, before: &Self, over: &Heights) -> Option<Area> {
+        let whole = || Area::whole(over.wide(), over.deep());
+
+        if !self.lies_alike(before) {
+            return Some(whole());
+        }
+
+        let (painted, differs) = match (&self.painted, &before.painted) {
+            (None, None) => return None,
+            (Some(painted), None) | (None, Some(painted)) => (painted, painted.is_not_whole_in()),
+
+            (Some(after), Some(before)) => {
+                if !after.is_as_large_as(before) {
+                    return Some(whole());
+                }
+
+                (after, after.differs_in(before))
+            }
+        };
+
+        differs.map(|area| area.laid_over([painted, over].map(|of| [of.wide(), of.deep()])))
+    }
+}
+
+impl Area {
+    fn laid_over(self, [from, to]: [[u32; 2]; 2]) -> Self {
+        let along = |at: u32, axis: usize| {
+            f64::from(at) * f64::from(to[axis] - 1) / f64::from(from[axis] - 1)
+        };
+
+        Self {
+            least: [0, 1]
+                .map(|axis| along(self.least[axis].saturating_sub(1), axis).floor() as u32),
+            most: [0, 1].map(|axis| along(self.most[axis] + 1, axis).ceil() as u32),
+        }
+        .wider_by(1)
+        .within(to[0], to[1])
+    }
 }
 
 impl Lay {

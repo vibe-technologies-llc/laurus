@@ -3,7 +3,7 @@ use std::{collections::BTreeMap, sync::Arc};
 use glam::Vec3;
 use laurus_core::Corner;
 
-use super::{Ground, Heights, Lay, Tile, TileId};
+use super::{Area, Covering, Ground, Heights, Lay, Tile, TileId};
 
 const LAY: Lay = Lay {
     across: 300.0,
@@ -182,4 +182,96 @@ fn a_texture_of_a_tile_goes_on_past_its_edge_as_the_next_one_begins() {
     );
 
     assert!((least - 4.0 / 264.0).abs() < 1e-6 && (most - 260.0 / 264.0).abs() < 1e-6);
+}
+
+fn covering(painted: Option<Heights>) -> Covering {
+    Covering {
+        flattest: 0.0,
+        steepest: 40.0,
+        lowest: None,
+        highest: Some(35.0),
+        painted: painted.map(Arc::new),
+    }
+}
+
+fn is_as_if_made_whole(partly: &Ground, before: &Ground, touched: Option<Area>) -> usize {
+    let whole = Ground::of(
+        Arc::clone(partly.heights()),
+        partly.lay(),
+        partly.coverings(),
+    );
+    let mut as_before = 0;
+
+    for id in all_below(&whole, whole.whole()) {
+        assert_eq!(partly.off_by(id), whole.off_by(id), "{id:?}");
+        assert_eq!(partly.around(id), whole.around(id), "{id:?}");
+
+        let cut = partly.cut(id);
+
+        assert!(cut == whole.cut(id), "{id:?}");
+
+        if partly.is_cut_as_before(before, touched, id) {
+            as_before += 1;
+
+            assert!(cut == before.cut(id), "{id:?}");
+        }
+    }
+
+    as_before
+}
+
+#[test]
+fn a_ground_changed_in_part_is_the_one_made_whole_tile_for_tile() {
+    let heights = Arc::new(hills(300, 190));
+    let painted = Heights::made(151, 120, |x, _| if x < 75 { 1.0 } else { 0.25 });
+    let coverings = [covering(None), covering(Some(painted.clone()))];
+
+    let ground = Ground::of(Arc::clone(&heights), LAY, &coverings);
+
+    for (least, most) in [
+        ([0, 0], [3, 3]),
+        ([127, 128], [128, 170]),
+        ([299, 0], [299, 189]),
+    ] {
+        let area = Area { least, most };
+        let raised = heights.with(area, |x, z| (heights.steps_at(x, z) * 0.5) as u16);
+        let (changed, touched) = ground.changed_to(Arc::new(raised), &coverings);
+
+        assert_eq!(touched, Some(area));
+        assert!(is_as_if_made_whole(&changed, &ground, touched) > 0);
+
+        let (back, _) = changed.changed_to(Arc::clone(&heights), &coverings);
+
+        is_as_if_made_whole(&back, &changed, touched);
+    }
+
+    let dab = Area {
+        least: [70, 10],
+        most: [80, 22],
+    };
+    let repainted = [
+        covering(None),
+        covering(Some(painted.with(dab, |_, _| u16::MAX / 2))),
+    ];
+    let (changed, touched) = ground.changed_to(Arc::clone(&heights), &repainted);
+
+    assert!(is_as_if_made_whole(&changed, &ground, touched) > 4);
+
+    let all = [covering(None), covering(None)];
+    let (unpainted, touched) = ground.changed_to(heights, &all);
+
+    is_as_if_made_whole(&unpainted, &ground, touched);
+}
+
+#[test]
+fn a_sheet_painted_whole_lies_as_none_does() {
+    let heights = Arc::new(hills(257, 257));
+    let ground = Ground::of(Arc::clone(&heights), LAY, &[covering(None)]);
+    let sheet = heights.filled_like(1.0);
+
+    let (changed, touched) = ground.changed_to(heights, &[covering(Some(sheet))]);
+
+    assert_eq!(touched, None);
+
+    is_as_if_made_whole(&changed, &ground, touched);
 }

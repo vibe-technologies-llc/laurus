@@ -6,17 +6,18 @@ use crate::{
     error::{Coded, Error, Result},
     files,
     picture::sound,
+    terrain::paged::{Area, Paged},
 };
 
 const MOST_BYTES: u64 = 1 << 30;
 const FEWEST_ACROSS: u32 = 2;
-const HIGHEST: f32 = u16::MAX as f32;
+pub const HIGHEST: f32 = u16::MAX as f32;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Heights {
-    wide: u32,
-    deep: u32,
-    steps: Vec<u16>,
+pub struct Heights(Paged<u16>);
+
+pub fn step_of(steps: f32) -> u16 {
+    steps.clamp(0.0, HIGHEST).round() as u16
 }
 
 impl Heights {
@@ -24,18 +25,17 @@ impl Heights {
         let wide = wide.max(FEWEST_ACROSS);
         let deep = deep.max(FEWEST_ACROSS);
 
-        Self {
-            wide,
-            deep,
-            steps: (0..deep)
-                .into_par_iter()
-                .flat_map_iter(|z| {
-                    let height = &height;
+        Self(Paged::made(wide, deep, |x, z| {
+            step_of(height(x, z) * HIGHEST)
+        }))
+    }
 
-                    (0..wide).map(move |x| (height(x, z).clamp(0.0, 1.0) * HIGHEST).round() as u16)
-                })
-                .collect(),
-        }
+    pub fn filled_like(&self, height: f32) -> Self {
+        Self(Paged::filled(
+            self.wide(),
+            self.deep(),
+            step_of(height * HIGHEST),
+        ))
     }
 
     pub fn read(path: &Path) -> Result<Self> {
@@ -99,7 +99,9 @@ impl Heights {
         };
 
         if steps.len() == wide as usize * deep as usize {
-            Ok(Self { wide, deep, steps })
+            Ok(Self(Paged::made(wide, deep, |x, z| {
+                steps[z as usize * wide as usize + x as usize]
+            })))
         } else {
             Err(damaged())
         }
@@ -108,15 +110,15 @@ impl Heights {
     pub fn as_png(&self) -> Vec<u8> {
         let mut bytes = Vec::new();
 
-        let mut encoder = png::Encoder::new(Cursor::new(&mut bytes), self.wide, self.deep);
+        let mut encoder = png::Encoder::new(Cursor::new(&mut bytes), self.wide(), self.deep());
 
         encoder.set_color(png::ColorType::Grayscale);
         encoder.set_depth(png::BitDepth::Sixteen);
+        encoder.set_compression(png::Compression::Fast);
 
-        let samples: Vec<u8> = self
-            .steps
-            .iter()
-            .flat_map(|step| step.to_be_bytes())
+        let samples: Vec<u8> = (0..self.deep())
+            .into_par_iter()
+            .flat_map_iter(|z| (0..self.wide()).flat_map(move |x| self.0.at(x, z).to_be_bytes()))
             .collect();
 
         let written = encoder
@@ -129,18 +131,56 @@ impl Heights {
     }
 
     pub const fn wide(&self) -> u32 {
-        self.wide
+        self.0.wide()
     }
 
     pub const fn deep(&self) -> u32 {
-        self.deep
+        self.0.deep()
+    }
+
+    pub fn is_as_large_as(&self, other: &Self) -> bool {
+        (self.wide(), self.deep()) == (other.wide(), other.deep())
+    }
+
+    pub fn steps_at(&self, x: u32, z: u32) -> f32 {
+        f32::from(self.0.at(x.min(self.wide() - 1), z.min(self.deep() - 1)))
     }
 
     pub fn at(&self, x: u32, z: u32) -> f32 {
-        let x = x.min(self.wide - 1) as usize;
-        let z = z.min(self.deep - 1) as usize;
+        self.steps_at(x, z) / HIGHEST
+    }
 
-        f32::from(self.steps[z * self.wide as usize + x]) / HIGHEST
+    #[must_use]
+    pub fn with(&self, area: Area, step: impl Fn(u32, u32) -> u16 + Sync) -> Self {
+        Self(self.0.with(area, step))
+    }
+
+    pub fn differs_in(&self, other: &Self) -> Option<Area> {
+        self.0.differs_in(&other.0)
+    }
+
+    pub fn is_not_whole_in(&self) -> Option<Area> {
+        self.0.differs_from(u16::MAX)
+    }
+
+    pub fn bytes_apart(&self, other: &Self) -> usize {
+        self.0.bytes_apart(&other.0)
+    }
+
+    #[must_use]
+    pub fn taking_what_changed(&self, before: &Self, after: &Self) -> Self {
+        let are_alike = self.is_as_large_as(before) && self.is_as_large_as(after);
+
+        match after.differs_in(before) {
+            Some(_) if !are_alike => after.clone(),
+            None => self.clone(),
+
+            Some(area) => self.with(area, |x, z| {
+                let [mine, before, after] = [self, before, after].map(|one| one.0.at(x, z));
+
+                if before == after { mine } else { after }
+            }),
+        }
     }
 
     pub fn between(&self, x: f32, z: f32) -> f32 {
@@ -151,8 +191,8 @@ impl Heights {
 
             (first, along - first as f32)
         };
-        let (x, right) = within(x, self.wide);
-        let (z, down) = within(z, self.deep);
+        let (x, right) = within(x, self.wide());
+        let (z, down) = within(z, self.deep());
 
         over_the_two_triangles(
             [
@@ -198,6 +238,38 @@ mod tests {
         assert!((heights.between(0.75, 0.75) - 0.5).abs() < 1e-6);
         assert!((heights.between(9.0, 9.0) - 1.0).abs() < 1e-6);
         assert!(heights.between(f32::NAN, -4.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn what_two_changed_apart_is_put_together_and_the_later_wins_where_both_did() {
+        let before = Heights::made(100, 100, |_, _| 0.5);
+        let drawn = |rows: std::ops::Range<u32>, height: f32| {
+            Heights::made(
+                100,
+                100,
+                |_, z| if rows.contains(&z) { height } else { 0.5 },
+            )
+        };
+
+        let mine = drawn(0..20, 0.25);
+        let theirs = drawn(10..30, 1.0);
+
+        let both = mine.taking_what_changed(&before, &theirs);
+
+        assert_eq!(
+            [5, 15, 25, 35].map(|z| both.at(50, z)),
+            [
+                mine.at(50, 5),
+                theirs.at(50, 15),
+                theirs.at(50, 25),
+                before.at(50, 35)
+            ]
+        );
+        assert_eq!(mine.taking_what_changed(&before, &before), mine);
+
+        let larger = Heights::made(101, 100, |_, _| 0.1);
+
+        assert_eq!(mine.taking_what_changed(&before, &larger), larger);
     }
 
     #[test]
