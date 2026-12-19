@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Rect {
     pub at: [f32; 2],
@@ -20,6 +22,14 @@ pub enum Gathers {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Scrolled {
+    pub inside: Rect,
+    pub along: usize,
+    pub at: f32,
+    pub most: f32,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Shape {
     pub holds: Holds,
     pub gathers: Gathers,
@@ -31,6 +41,7 @@ pub struct Shape {
     pub gap: f32,
     pub within: f32,
     pub apart: f32,
+    pub scrolls_to: Option<f32>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -43,8 +54,10 @@ pub struct Laying<'a, Words> {
     pub blocks: &'a [Block],
     pub words: Words,
     pub rects: Vec<Rect>,
+    pub scrolled: BTreeMap<usize, Scrolled>,
 }
 
+const AS_LONG_AS_IT_LIKES: f32 = 1e7;
 const ACROSS: usize = 0;
 const DOWN: usize = 1;
 
@@ -65,6 +78,21 @@ impl Rect {
         Self {
             at: [self.at[0] + edges[0], self.at[1] + edges[1]],
             size: [self.size[0] - 2.0 * edges[0], self.size[1] - 2.0 * edges[1]],
+        }
+    }
+
+    pub fn cut_to(&self, other: Option<&Self>) -> Self {
+        let Some(other) = other else {
+            return *self;
+        };
+
+        let from = [ACROSS, DOWN].map(|axis| self.at[axis].max(other.at[axis]));
+        let to = [ACROSS, DOWN]
+            .map(|axis| (self.at[axis] + self.size[axis]).min(other.at[axis] + other.size[axis]));
+
+        Self {
+            at: from,
+            size: [ACROSS, DOWN].map(|axis| (to[axis] - from[axis]).max(0.0)),
         }
     }
 
@@ -100,7 +128,11 @@ impl<Words: FnMut(usize, f32) -> [f32; 2]> Laying<'_, Words> {
             [ACROSS, DOWN].map(|axis| (given[axis].unwrap_or(room[axis]) - edges).max(0.0));
 
         let words = (self.words)(block, inside[0]);
-        let children = self.size_of_children(block, inside);
+        let mut children = self.size_of_children(block, shape.room_for_children(inside));
+
+        if let Some(along) = shape.scrolls_along() {
+            children[along] = children[along].min(inside[along]);
+        }
 
         [ACROSS, DOWN].map(|axis| given[axis].unwrap_or(words[axis].max(children[axis]) + edges))
     }
@@ -158,8 +190,39 @@ impl<Words: FnMut(usize, f32) -> [f32; 2]> Laying<'_, Words> {
                 }
             }
 
-            Some(along) => self.lay_along(children, along, shape, inside),
+            Some(along) => {
+                let inside = self.scrolled_to(block, along, inside);
+
+                self.lay_along(children, along, shape, inside);
+            }
         }
+    }
+
+    fn scrolled_to(&mut self, block: usize, along: usize, inside: Rect) -> Rect {
+        let shape = self.blocks[block].shape;
+        let Some(to) = shape.scrolls_to else {
+            return inside;
+        };
+
+        let whole = self.size_of_children(block, shape.room_for_children(inside.size))[along];
+        let most = (whole - inside.size[along]).max(0.0);
+        let at = to.clamp(0.0, most);
+
+        self.scrolled.insert(
+            block,
+            Scrolled {
+                inside,
+                along,
+                at,
+                most,
+            },
+        );
+
+        let mut moved = inside;
+
+        moved.at[along] -= at;
+        moved.size[along] = moved.size[along].max(whole);
+        moved
     }
 
     pub fn lay_over(&mut self, block: usize, inside: Rect) {
@@ -241,6 +304,22 @@ impl<Words: FnMut(usize, f32) -> [f32; 2]> Laying<'_, Words> {
     }
 }
 
+impl Shape {
+    fn scrolls_along(&self) -> Option<usize> {
+        self.scrolls_to.and(along(self.holds))
+    }
+
+    fn room_for_children(&self, inside: [f32; 2]) -> [f32; 2] {
+        let mut room = inside;
+
+        if let Some(along) = self.scrolls_along() {
+            room[along] = AS_LONG_AS_IT_LIKES;
+        }
+
+        room
+    }
+}
+
 fn along(holds: Holds) -> Option<usize> {
     match holds {
         Holds::Across => Some(ACROSS),
@@ -251,6 +330,8 @@ fn along(holds: Holds) -> Option<usize> {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
+
     use super::{Block, Gathers, Holds, Laying, Rect, Shape};
 
     const SCREEN: Rect = Rect {
@@ -263,6 +344,7 @@ mod tests {
             blocks,
             words,
             rects: vec![Rect::default(); blocks.len()],
+            scrolled: BTreeMap::new(),
         };
 
         laying.lay_over(0, SCREEN);

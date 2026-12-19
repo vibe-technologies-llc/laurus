@@ -8,8 +8,8 @@ mod sheet;
 
 pub use crate::{
     drawn::{Corner, Drawn, Run, Source},
-    interface::{Eye, Interface, Seen, Way},
-    parts::{Button, Label, Panel, Picture, Words},
+    interface::{Eye, Interface, Seen, Stroke, Way},
+    parts::{Button, Field, Label, Panel, Picture, Scrolls, Slider, Tick, Words},
     pictures::{Lacking, PictureId},
     sheet::Sheet,
 };

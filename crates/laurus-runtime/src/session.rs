@@ -22,7 +22,7 @@ use crate::{
     error::{Error, Result},
     game::{Asked, Bound, Game, Seat},
     governor::{A_SIXTIETH, Governor, time_for},
-    interface::Pointing,
+    interface::{Pointing, Strokes},
     overseer::{Around, Nobody, Overseer, Pointed, Watched},
     person::stands_where_one_flew,
     saves::Saved,
@@ -141,6 +141,7 @@ impl Playing {
         let world = &mut self.stage.game.world;
 
         world.resource_mut::<Pointing>().hears(events, world_in);
+        world.resource_mut::<Strokes>().hears(events);
 
         let watched = world.resource::<Seat>().watches;
 

@@ -19,11 +19,16 @@ pub const MIDDLE: &str = "middle";
 pub const END: &str = "end";
 pub const STRETCHED: &str = "stretched";
 
-const LEFT: &str = "left";
+pub const LEFT: &str = "left";
 const HOLDS: [&str; 3] = [DOWN, ACROSS, OVER];
 const GATHERS: [&str; 4] = [STRETCHED, START, MIDDLE, END];
 const LENGTH: Kind = Kind::number(0.0, 1e5, "");
 const SHARE: Kind = Kind::number(0.0, 1.0, "×");
+const A_VALUE: Kind = Kind::number(-1e9, 1e9, "");
+const LIT: [f32; 3] = [0.9, 0.62, 0.3];
+const GROUND: [f32; 3] = [0.1, 0.1, 0.12];
+const A_STEP_OF_NONE: f32 = 0.05;
+const MOST_TYPED: i32 = 4096;
 
 laurus_scene::part! {
     "panel" => Panel {
@@ -67,6 +72,44 @@ laurus_scene::part! {
 }
 
 laurus_scene::part! {
+    "tick" => Tick {
+        is_ticked: bool = false, Kind::Flag;
+        size: f32 = 28.0, Kind::number(1.0, 1000.0, "");
+        colour: [f32; 3] = LIT, Kind::Colour;
+        ground: [f32; 3] = GROUND, Kind::Colour;
+    }
+}
+
+laurus_scene::part! {
+    "slider" => Slider {
+        at: f32 = 0.0, A_VALUE;
+        least: f32 = 0.0, A_VALUE;
+        most: f32 = 1.0, A_VALUE;
+        step: f32 = 0.1, Kind::number(0.0, 1e9, "");
+        thick: f32 = 10.0, LENGTH;
+        colour: [f32; 3] = LIT, Kind::Colour;
+        ground: [f32; 3] = GROUND, Kind::Colour;
+        knob: [f32; 3] = [0.95; 3], Kind::Colour;
+    }
+}
+
+laurus_scene::part! {
+    "field" => Field {
+        hint: String = String::new(), Kind::Text;
+        most: i32 = 64, Kind::number(1.0, MOST_TYPED as f64, "");
+        is_secret: bool = false, Kind::Flag;
+    }
+}
+
+laurus_scene::part! {
+    "scrolls" => Scrolls {
+        at: f32 = 0.0, Kind::number(0.0, 1e7, "");
+        colour: [f32; 3] = [0.6; 3], Kind::Colour;
+        opacity: f32 = 0.6, SHARE;
+    }
+}
+
+laurus_scene::part! {
     "picture" => Picture {
         file: String = String::new(), Kind::Text;
         edge: f32 = 0.0, Kind::number(0.0, 1e4, "px");
@@ -84,6 +127,48 @@ laurus_scene::part! {
     }
 }
 
+impl Slider {
+    pub fn share(&self) -> f32 {
+        let whole = self.most - self.least;
+
+        if whole > 0.0 {
+            ((self.at - self.least) / whole).clamp(0.0, 1.0)
+        } else {
+            0.0
+        }
+    }
+
+    pub fn at_a_share(&self, share: f32) -> f32 {
+        let whole = (self.most - self.least).max(0.0);
+        let along = share.clamp(0.0, 1.0) * whole;
+
+        let on_a_step = if self.step > 0.0 {
+            (along / self.step).round() * self.step
+        } else {
+            along
+        };
+
+        self.least + on_a_step.min(whole)
+    }
+
+    pub fn a_step_on(&self, sign: f32) -> f32 {
+        let whole = (self.most - self.least).max(0.0);
+        let step = if self.step > 0.0 {
+            self.step
+        } else {
+            whole * A_STEP_OF_NONE
+        };
+
+        (self.at + sign * step).clamp(self.least, self.least + whole)
+    }
+}
+
+impl Field {
+    pub fn holds(&self) -> usize {
+        self.most.clamp(1, MOST_TYPED) as usize
+    }
+}
+
 pub fn shares_of(stands: &str) -> [f32; 2] {
     STANDS
         .iter()
@@ -95,7 +180,24 @@ pub fn shares_of(stands: &str) -> [f32; 2] {
 
 #[cfg(test)]
 mod tests {
-    use super::shares_of;
+    use super::{Slider, shares_of};
+
+    #[test]
+    fn a_slider_stands_on_its_steps_and_never_past_its_ends() {
+        let slider = Slider {
+            at: 10.0,
+            least: 10.0,
+            most: 20.0,
+            step: 4.0,
+            ..Slider::default()
+        };
+
+        assert_eq!(slider.at_a_share(0.5), 14.0);
+        assert_eq!(slider.at_a_share(1.0), 20.0);
+        assert_eq!(slider.a_step_on(-1.0), 10.0);
+        assert_eq!(slider.a_step_on(1.0), 14.0);
+        assert_eq!(slider.share(), 0.0);
+    }
 
     #[test]
     fn what_stands_somewhere_stands_by_its_shares_of_the_room() {

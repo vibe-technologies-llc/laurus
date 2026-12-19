@@ -31,6 +31,7 @@ pub struct Drawn {
     pub indices: Vec<u32>,
     pub runs: Vec<Run>,
     ahead: Option<f32>,
+    cut: Option<Rect>,
 }
 
 const TURNED_OVER: [[bool; 2]; 4] = [[false, false], [true, false], [false, true], [true, true]];
@@ -41,6 +42,11 @@ impl Drawn {
         self.indices.clear();
         self.runs.clear();
         self.ahead = None;
+        self.cut = None;
+    }
+
+    pub const fn is_cut_to(&mut self, cut: Option<Rect>) {
+        self.cut = cut;
     }
 
     pub const fn stands(&mut self, ahead: Option<f32>) {
@@ -83,6 +89,10 @@ impl Drawn {
     }
 
     fn four_of(&mut self, from: Source, at: [[f32; 2]; 2], within: [[f32; 2]; 2], colour: [u8; 4]) {
+        let Some((at, within)) = cut_to(self.cut.as_ref(), at, within) else {
+            return;
+        };
+
         self.run(from).indices += 6;
 
         let first = self.corners.len() as u32;
@@ -177,6 +187,37 @@ impl Drawn {
     }
 }
 
+type Ends = [[f32; 2]; 2];
+
+fn cut_to(cut: Option<&Rect>, at: Ends, within: Ends) -> Option<(Ends, Ends)> {
+    let Some(cut) = cut else {
+        return Some((at, within));
+    };
+
+    let mut cut_at = at;
+    let mut cut_within = within;
+
+    for axis in [0, 1] {
+        let (from, to) = (at[0][axis], at[1][axis]);
+        let least = cut.at[axis].round();
+        let most = (cut.at[axis] + cut.size[axis]).round();
+
+        if to <= least || from >= most || to <= from {
+            return None;
+        }
+
+        for end in [0, 1] {
+            let kept = at[end][axis].clamp(least, most);
+            let share = (kept - from) / (to - from);
+
+            cut_at[end][axis] = kept;
+            cut_within[end][axis] = within[0][axis] + (within[1][axis] - within[0][axis]) * share;
+        }
+    }
+
+    Some((cut_at, cut_within))
+}
+
 fn spread(spot: &Spot, sheet: &Sheet, turned: [bool; 2]) -> [[f32; 2]; 2] {
     let across = sheet.across() as f32;
     let start = spot.at.map(|at| at as f32 / across);
@@ -195,7 +236,7 @@ fn spread(spot: &Spot, sheet: &Sheet, turned: [bool; 2]) -> [[f32; 2]; 2] {
 
 #[cfg(test)]
 mod tests {
-    use super::Drawn;
+    use super::{Drawn, cut_to};
     use crate::{laid::Rect, sheet::Sheet};
 
     #[test]
@@ -228,6 +269,29 @@ mod tests {
                 .iter()
                 .all(|corner| corner.within.iter().all(|part| (0.0..=1.0).contains(part)))
         );
+    }
+
+    #[test]
+    fn what_reaches_over_the_edge_of_a_list_is_cut_there_with_its_picture() {
+        let cut = Rect {
+            at: [0.0, 10.0],
+            size: [100.0, 20.0],
+        };
+        let whole = [[0.0; 2], [1.0; 2]];
+
+        let cut_to = |at| cut_to(Some(&cut), at, whole);
+
+        let cut_above = cut_to([[0.0, 0.0], [10.0, 20.0]]).expect("half of it");
+
+        assert_eq!(
+            cut_above,
+            ([[0.0, 10.0], [10.0, 20.0]], [[0.0, 0.5], [1.0, 1.0]])
+        );
+        assert_eq!(
+            cut_to([[0.0, 12.0], [10.0, 20.0]]),
+            Some(([[0.0, 12.0], [10.0, 20.0]], whole))
+        );
+        assert_eq!(cut_to([[0.0, 30.0], [10.0, 40.0]]), None);
     }
 
     #[test]

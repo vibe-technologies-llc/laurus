@@ -1,11 +1,10 @@
-let by = 0.1;
 let saved_as = "menu";
 
 fn shows_how_loud() {
     for group in ["music", "effects", "ambience"] {
-        let bar = find(group + "-loud");
+        let one = find(group);
 
-        bar.panel.share = volume(group);
+        one.slider.at = volume(group);
     }
 }
 
@@ -57,11 +56,6 @@ fn told(what, with_it) {
         "not loaded" => { says("load", "There is nothing to go back to"); return; }
         "start over" => { start_over(); return; }
         "leave" => { leave(); return; }
+        "volume" => { set_volume(with_it.name, with_it.slider.at); return; }
     }
-
-    let group = with_it.parent.name;
-    let louder = if what == "louder" { by } else { -by };
-
-    set_volume(group, max(0.0, min(1.0, volume(group) + louder)));
-    shows_how_loud();
 }

@@ -46,6 +46,7 @@ pub struct Glyph {
 pub struct Shaped {
     pub size: [f32; 2],
     pub glyphs: Vec<Glyph>,
+    pub carets: Vec<(usize, f32)>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -237,8 +238,12 @@ impl Faces {
 
         let mut high: f32 = 0.0;
         let mut glyphs = Vec::new();
+        let mut carets = Vec::new();
+        let mut ends_at = 0.0;
 
         for run in buffer.layout_runs() {
+            carets.extend(run.glyphs.iter().map(|glyph| (glyph.start, glyph.x)));
+            ends_at = run.glyphs.last().map_or(0.0, |glyph| glyph.x + glyph.w);
             high = high.max(run.line_top + run.line_height);
             glyphs.extend(run.glyphs.iter().map(|glyph| {
                 let placed = glyph.physical((0.0, 0.0), 1.0);
@@ -250,9 +255,12 @@ impl Faces {
             }));
         }
 
+        carets.push((wanted.says.len(), ends_at));
+
         Shaped {
             size: [wide, high],
             glyphs,
+            carets,
         }
     }
 

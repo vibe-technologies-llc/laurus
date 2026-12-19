@@ -54,6 +54,7 @@ pub struct Controls {
     leans: BTreeMap<Source, f32>,
     frame: Heard,
     step: Heard,
+    keys_are_typed_with: bool,
     pub(crate) listening: Listening,
     pub(crate) wishes: Table,
 }
@@ -74,6 +75,7 @@ struct Audible<'a> {
     deaf_to: &'a BTreeSet<Source>,
     push_is_taken: bool,
     wheel_is_taken: bool,
+    keys_are_typed_with: bool,
 }
 
 impl Reads {
@@ -133,6 +135,10 @@ impl Reads {
     }
 }
 
+const fn is_a_key(source: &Source) -> bool {
+    matches!(source, Source::Key(_))
+}
+
 fn all<S: Into<Source>>(sources: impl IntoIterator<Item = S>) -> Vec<Source> {
     sources.into_iter().map(Into::into).collect()
 }
@@ -159,7 +165,9 @@ impl Context {
 
 impl Audible<'_> {
     fn is_heard(&self, source: Source) -> bool {
-        !self.taken.contains(&source) && !self.deaf_to.contains(&source)
+        let is_typed_with = self.keys_are_typed_with && is_a_key(&source);
+
+        !is_typed_with && !self.taken.contains(&source) && !self.deaf_to.contains(&source)
     }
 
     fn is_held(&self, sources: &[Source]) -> bool {
@@ -335,6 +343,18 @@ impl Controls {
         }
     }
 
+    pub fn keys_are_typed_with(&mut self, are_typed_with: bool) {
+        if self.keys_are_typed_with && !are_typed_with {
+            for entered in &mut self.entered {
+                entered
+                    .deaf_to
+                    .extend(self.held.iter().filter(|source| is_a_key(source)));
+            }
+        }
+
+        self.keys_are_typed_with = are_typed_with;
+    }
+
     pub fn hear(&mut self, event: &Event) {
         let mut news = self.listening.to(event);
 
@@ -364,6 +384,10 @@ impl Controls {
             if news.stays_held {
                 self.held.insert(*source);
             }
+        }
+
+        if self.keys_are_typed_with {
+            news.struck.retain(|source| !is_a_key(source));
         }
 
         for heard in [&mut self.frame, &mut self.step] {
@@ -398,6 +422,7 @@ impl Controls {
                 deaf_to: &entered.deaf_to,
                 push_is_taken,
                 wheel_is_taken,
+                keys_are_typed_with: self.keys_are_typed_with,
             };
 
             for (action, reads) in &context.actions {

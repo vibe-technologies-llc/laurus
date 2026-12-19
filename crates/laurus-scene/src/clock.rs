@@ -6,6 +6,7 @@ use bevy_ecs::resource::Resource;
 pub struct Clock {
     pub passed: Duration,
     pub since_the_start: Duration,
+    pub passed_outside: Duration,
     pub pace: f32,
     pub is_paused: bool,
     pub frames: u64,
@@ -18,6 +19,7 @@ impl Default for Clock {
         Self {
             passed: Duration::ZERO,
             since_the_start: Duration::ZERO,
+            passed_outside: Duration::ZERO,
             pace: 1.0,
             is_paused: false,
             frames: 0,

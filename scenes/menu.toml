@@ -24,143 +24,53 @@ panel = { rank = 2, high = 60.0, round = 10.0 }
 words = { says = "Go on", size = 28.0, stands = "middle" }
 button.tells = "go on"
 
-[entities.music]
-name = "music"
+[entities.music-row]
 parent = "panel"
 panel = { rank = 3, holds = "across", gathers = "middle", gap = 14.0 }
 
 [entities.music-said]
-parent = "music"
+parent = "music-row"
 panel = { rank = 1, fills = true }
 words.says = "Music"
 
-[entities.music-quieter]
-parent = "music"
-panel = { rank = 2, wide = 48.0, high = 48.0, round = 10.0 }
-words = { says = "−", size = 30.0, stands = "middle" }
-button.tells = "quieter"
+[entities.music]
+name = "music"
+parent = "music-row"
+panel = { rank = 2, wide = 320.0, high = 52.0, within = 12.0, round = 10.0 }
+slider = { at = 1.0, step = 0.05 }
+button.tells = "volume"
 
-[entities.music-all]
-parent = "music"
-panel = {
-    rank = 3,
-    holds = "over",
-    wide = 200.0,
-    high = 10.0,
-    round = 5.0,
-    colour = [0.1, 0.1, 0.12],
-    opacity = 1.0
-}
-
-[entities.music-loud]
-name = "music-loud"
-parent = "music-all"
-panel = {
-    stands = "left",
-    share = 1.0,
-    high = 10.0,
-    round = 5.0,
-    colour = [0.9, 0.62, 0.3],
-    opacity = 1.0
-}
-
-[entities.music-louder]
-parent = "music"
-panel = { rank = 4, wide = 48.0, high = 48.0, round = 10.0 }
-words = { says = "+", size = 30.0, stands = "middle" }
-button.tells = "louder"
-
-[entities.effects]
-name = "effects"
+[entities.effects-row]
 parent = "panel"
 panel = { rank = 4, holds = "across", gathers = "middle", gap = 14.0 }
 
 [entities.effects-said]
-parent = "effects"
+parent = "effects-row"
 panel = { rank = 1, fills = true }
 words.says = "Sounds"
 
-[entities.effects-quieter]
-parent = "effects"
-panel = { rank = 2, wide = 48.0, high = 48.0, round = 10.0 }
-words = { says = "−", size = 30.0, stands = "middle" }
-button.tells = "quieter"
+[entities.effects]
+name = "effects"
+parent = "effects-row"
+panel = { rank = 2, wide = 320.0, high = 52.0, within = 12.0, round = 10.0 }
+slider = { at = 1.0, step = 0.05 }
+button.tells = "volume"
 
-[entities.effects-all]
-parent = "effects"
-panel = {
-    rank = 3,
-    holds = "over",
-    wide = 200.0,
-    high = 10.0,
-    round = 5.0,
-    colour = [0.1, 0.1, 0.12],
-    opacity = 1.0
-}
-
-[entities.effects-loud]
-name = "effects-loud"
-parent = "effects-all"
-panel = {
-    stands = "left",
-    share = 1.0,
-    high = 10.0,
-    round = 5.0,
-    colour = [0.9, 0.62, 0.3],
-    opacity = 1.0
-}
-
-[entities.effects-louder]
-parent = "effects"
-panel = { rank = 4, wide = 48.0, high = 48.0, round = 10.0 }
-words = { says = "+", size = 30.0, stands = "middle" }
-button.tells = "louder"
-
-[entities.ambience]
-name = "ambience"
+[entities.ambience-row]
 parent = "panel"
 panel = { rank = 5, holds = "across", gathers = "middle", gap = 14.0 }
 
 [entities.ambience-said]
-parent = "ambience"
+parent = "ambience-row"
 panel = { rank = 1, fills = true }
 words.says = "The place"
 
-[entities.ambience-quieter]
-parent = "ambience"
-panel = { rank = 2, wide = 48.0, high = 48.0, round = 10.0 }
-words = { says = "−", size = 30.0, stands = "middle" }
-button.tells = "quieter"
-
-[entities.ambience-all]
-parent = "ambience"
-panel = {
-    rank = 3,
-    holds = "over",
-    wide = 200.0,
-    high = 10.0,
-    round = 5.0,
-    colour = [0.1, 0.1, 0.12],
-    opacity = 1.0
-}
-
-[entities.ambience-loud]
-name = "ambience-loud"
-parent = "ambience-all"
-panel = {
-    stands = "left",
-    share = 1.0,
-    high = 10.0,
-    round = 5.0,
-    colour = [0.9, 0.62, 0.3],
-    opacity = 1.0
-}
-
-[entities.ambience-louder]
-parent = "ambience"
-panel = { rank = 4, wide = 48.0, high = 48.0, round = 10.0 }
-words = { says = "+", size = 30.0, stands = "middle" }
-button.tells = "louder"
+[entities.ambience]
+name = "ambience"
+parent = "ambience-row"
+panel = { rank = 2, wide = 320.0, high = 52.0, within = 12.0, round = 10.0 }
+slider = { at = 1.0, step = 0.05 }
+button.tells = "volume"
 
 [entities.save]
 parent = "panel"

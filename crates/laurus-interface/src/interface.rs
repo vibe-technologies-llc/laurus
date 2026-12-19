@@ -1,3 +1,5 @@
+mod hands;
+
 use std::{
     collections::{BTreeMap, BTreeSet},
     sync::Arc,
@@ -12,13 +14,14 @@ use bevy_ecs::{
 };
 use laurus_scene::{DEEPEST, Id, Standing};
 
+pub use self::hands::Stroke;
 use crate::{
     drawn::Drawn,
     faces::{Faces, Line, Shaped},
-    laid::{Block, Gathers, Holds, Laying, Rect, Shape},
+    laid::{Block, Gathers, Holds, Laying, Rect, Scrolled, Shape},
     parts::{
-        ACROSS, Button, END, Label, MIDDLE, OVER, Panel, Picture, START, STRETCHED, Words,
-        shares_of,
+        ACROSS, Button, END, Field, LEFT, Label, MIDDLE, OVER, Panel, Picture, START, STRETCHED,
+        Scrolls, Slider, Tick, Words, shares_of,
     },
     pictures::{Lacking, PictureId, Pictures, cut, size_in},
     sheet::{Form, Full, Sheet},
@@ -27,8 +30,18 @@ use crate::{
 const UNITS_DOWN_THE_SCREEN: f32 = 1080.0;
 const MOST_BLOCKS: usize = 1 << 14;
 const MOST_STARTS_OVER: usize = 4;
-const ASIDE_COUNTS: f32 = 3.0;
 const FADES_OVER: f32 = 0.2;
+const BESIDE_A_TICK: f32 = 12.0;
+const WITHIN_A_TICK: f32 = 0.22;
+const ROUND_OF_A_TICK: f32 = 0.2;
+const A_PLAIN_SLIDER: [f32; 2] = [200.0, 28.0];
+const KNOB_TO_THICKNESS: f32 = 2.4;
+const A_PLAIN_FIELD: f32 = 240.0;
+const OPACITY_OF_A_HINT: f32 = 0.45;
+const WIDTH_OF_A_CARET: f32 = 2.0;
+const WIDTH_OF_A_BAR: f32 = 6.0;
+const ROOM_FOR_ONE_LINE: f32 = 1e6;
+const A_SECRET: &str = "•";
 
 pub type Ink<'a> = &'a dyn Fn([f32; 3], f32) -> [u8; 4];
 
@@ -54,8 +67,26 @@ pub struct Interface {
     pictures: Pictures,
     laid: Laid,
     drawn: Drawn,
-    buttons: Vec<(Entity, Rect)>,
+    buttons: Vec<Reachable>,
     over: Option<Entity>,
+    typing: Option<Typing>,
+    dragging: Option<Entity>,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Reachable {
+    of: Entity,
+    block: usize,
+    rect: Rect,
+    cut: Option<Rect>,
+    list: Option<usize>,
+}
+
+#[derive(Clone, Debug)]
+struct Typing {
+    of: Entity,
+    caret: usize,
+    before: String,
 }
 
 #[derive(Default)]
@@ -70,12 +101,21 @@ struct Laid {
     shown: Vec<Shown>,
     rects: Vec<Rect>,
     order: Vec<Ordered>,
+    scrolled: BTreeMap<usize, Scrolled>,
+    within: Vec<Within>,
+}
+
+#[derive(Clone, Copy, Default)]
+struct Within {
+    cut: Option<Rect>,
+    list: Option<usize>,
 }
 
 #[derive(Clone, Copy)]
 struct Ordered {
     block: usize,
     under: Stands,
+    closes: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -97,6 +137,31 @@ struct Shown {
     button: Option<Button>,
     picture: Option<Picture>,
     label: Option<(Label, [f64; 3])>,
+    does: Does,
+    scrolls: Option<Scrolls>,
+}
+
+enum Does {
+    Nothing,
+    Tick(Tick),
+    Slide(Slider),
+    Type(Typed),
+}
+
+#[derive(Clone, Copy)]
+struct Typed {
+    letters: usize,
+}
+
+struct LineOfAField {
+    from: f32,
+    carets: Vec<f32>,
+}
+
+struct Track {
+    bar: Rect,
+    lit: Rect,
+    knob: Rect,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -107,7 +172,9 @@ impl Scale {
         units * self.0
     }
 
-    fn shape(&self, panel: &Panel) -> Shape {
+    fn shape(&self, shown: &Shown) -> Shape {
+        let panel = &shown.panel;
+
         Shape {
             holds: match panel.holds.as_str() {
                 ACROSS => Holds::Across,
@@ -129,6 +196,54 @@ impl Scale {
             gap: self.pixels(panel.gap),
             within: self.pixels(panel.within),
             apart: self.pixels(panel.apart),
+            scrolls_to: shown
+                .scrolls
+                .as_ref()
+                .map(|scrolls| self.pixels(scrolls.at)),
+        }
+    }
+
+    fn beside_the_words(&self, does: &Does) -> f32 {
+        match does {
+            Does::Tick(tick) => self.pixels(tick.size + BESIDE_A_TICK),
+            _ => 0.0,
+        }
+    }
+
+    fn size_of_what_it_does(&self, does: &Does) -> [f32; 2] {
+        match does {
+            Does::Nothing => [0.0; 2],
+            Does::Tick(tick) => [self.pixels(tick.size); 2],
+            Does::Slide(_) => A_PLAIN_SLIDER.map(|side| self.pixels(side)),
+            Does::Type(_) => [self.pixels(A_PLAIN_FIELD), 0.0],
+        }
+    }
+
+    fn track(&self, slider: &Slider, inside: &Rect) -> Track {
+        let thick = self.pixels(slider.thick).min(inside.size[1]);
+        let across = (thick * KNOB_TO_THICKNESS)
+            .min(inside.size[1])
+            .min(inside.size[0]);
+
+        let [_, middle] = inside.middle();
+        let goes = inside.size[0] - across;
+        let knob_at = inside.at[0] + goes * slider.share();
+
+        let bar = Rect {
+            at: [inside.at[0], middle - thick / 2.0],
+            size: [inside.size[0], thick],
+        };
+
+        Track {
+            bar,
+            lit: Rect {
+                at: bar.at,
+                size: [knob_at + across / 2.0 - bar.at[0], thick],
+            },
+            knob: Rect {
+                at: [knob_at, middle - across / 2.0],
+                size: [across; 2],
+            },
         }
     }
 
@@ -150,6 +265,33 @@ const ON_THE_SCREEN: Stands = Stands {
     opacity: 1.0,
 };
 
+impl Shown {
+    fn room_for_words(&self, scale: Scale, inside: &Rect) -> Rect {
+        let beside = scale.beside_the_words(&self.does).min(inside.size[0]);
+
+        Rect {
+            at: inside.at,
+            size: [inside.size[0] - beside, inside.size[1]],
+        }
+    }
+}
+
+fn as_typed(field: &Field, words: Option<Words>) -> Words {
+    let mut words = words.unwrap_or_default();
+
+    words.wraps = false;
+    LEFT.clone_into(&mut words.stands);
+
+    if words.says.is_empty() {
+        field.hint.clone_into(&mut words.says);
+        words.opacity *= OPACITY_OF_A_HINT;
+    } else if field.is_secret {
+        words.says = A_SECRET.repeat(words.says.chars().count());
+    }
+
+    words
+}
+
 fn gathered(world: &mut World) -> (Vec<Shown>, Vec<Block>, Vec<usize>) {
     let mut held = world.query_filtered::<(
         Entity,
@@ -158,6 +300,12 @@ fn gathered(world: &mut World) -> (Vec<Shown>, Vec<Block>, Vec<usize>) {
         Option<&Words>,
         Option<&Button>,
         (Option<&Picture>, Option<&Label>, Option<&Standing>),
+        (
+            Option<&Tick>,
+            Option<&Slider>,
+            Option<&Field>,
+            Option<&Scrolls>,
+        ),
         Option<&ChildOf>,
     ), OfTheInterface>();
 
@@ -165,11 +313,35 @@ fn gathered(world: &mut World) -> (Vec<Shown>, Vec<Block>, Vec<usize>) {
         .iter(world)
         .take(MOST_BLOCKS)
         .map(
-            |(of, id, panel, words, button, (picture, label, standing), above)| {
+            |(
+                of,
+                id,
+                panel,
+                words,
+                button,
+                (picture, label, standing),
+                (tick, slider, field, scrolls),
+                above,
+            )| {
+                let does = match (tick, slider, field) {
+                    (Some(tick), ..) => Does::Tick(tick.clone()),
+                    (_, Some(slider), _) => Does::Slide(slider.clone()),
+                    (.., Some(_)) => Does::Type(Typed {
+                        letters: words.map_or(0, |words| words.says.chars().count()),
+                    }),
+                    _ => Does::Nothing,
+                };
+                let words = match (&does, field) {
+                    (Does::Type(_), Some(field)) => Some(as_typed(field, words.cloned())),
+                    _ => words.filter(|words| !words.says.is_empty()).cloned(),
+                };
+
                 let shown = Shown {
                     of,
                     panel: panel.cloned().unwrap_or_default(),
-                    words: words.filter(|words| !words.says.is_empty()).cloned(),
+                    words,
+                    does,
+                    scrolls: scrolls.cloned(),
                     button: button.cloned(),
                     picture: picture.filter(|picture| !picture.file.is_empty()).cloned(),
                     label: label
@@ -271,7 +443,7 @@ fn standing(shown: &[Shown], tops: &[usize], eye: Eye<'_>) -> Vec<Top> {
     labels
 }
 
-fn in_order(blocks: &[Block], tops: &[Top]) -> Vec<Ordered> {
+fn in_order(blocks: &[Block], shown: &[Shown], tops: &[Top]) -> Vec<Ordered> {
     let mut order = Vec::new();
     let mut left: Vec<(Ordered, usize)> = tops
         .iter()
@@ -280,20 +452,33 @@ fn in_order(blocks: &[Block], tops: &[Top]) -> Vec<Ordered> {
             let ordered = Ordered {
                 block: top.block,
                 under: top.stands,
+                closes: false,
             };
 
             (ordered, 0)
         })
         .collect();
 
-    while let Some((Ordered { block, under }, depth)) = left.pop() {
-        order.push(Ordered { block, under });
+    while let Some((ordered, depth)) = left.pop() {
+        let Ordered { block, under, .. } = ordered;
 
-        if depth < DEEPEST {
+        order.push(ordered);
+
+        if depth < DEEPEST && !ordered.closes {
+            if shown[block].scrolls.is_some() {
+                let closes = Ordered {
+                    closes: true,
+                    ..ordered
+                };
+
+                left.push((closes, depth));
+            }
+
             left.extend(blocks[block].children.iter().rev().map(|child| {
                 let ordered = Ordered {
                     block: *child,
                     under,
+                    closes: false,
                 };
 
                 (ordered, depth + 1)
@@ -344,57 +529,16 @@ impl Interface {
         !self.buttons.is_empty()
     }
 
+    pub fn typed_in(&self) -> Option<Entity> {
+        self.typing.as_ref().map(|typing| typing.of)
+    }
+
+    pub const fn is_dragged(&self) -> bool {
+        self.dragging.is_some()
+    }
+
     pub const fn over(&self) -> Option<Entity> {
         self.over
-    }
-
-    pub fn points_at(&mut self, at: Option<[f32; 2]>) -> Option<Entity> {
-        self.over = at.and_then(|at| {
-            self.buttons
-                .iter()
-                .rev()
-                .find(|(_, rect)| rect.holds(at))
-                .map(|(of, _)| *of)
-        });
-
-        self.over
-    }
-
-    pub fn moves(&mut self, way: Way) {
-        let from = self
-            .buttons
-            .iter()
-            .find(|(of, _)| Some(*of) == self.over)
-            .map(|(_, rect)| rect.middle());
-        let Some(from) = from else {
-            self.over = self.buttons.first().map(|(of, _)| *of);
-
-            return;
-        };
-
-        let (along, sign) = match way {
-            Way::Left => (0, -1.0),
-            Way::Right => (0, 1.0),
-            Way::Up => (1, -1.0),
-            Way::Down => (1, 1.0),
-        };
-
-        let nearest = self
-            .buttons
-            .iter()
-            .filter(|(of, _)| Some(*of) != self.over)
-            .filter_map(|(of, rect)| {
-                let to = rect.middle();
-                let ahead = (to[along] - from[along]) * sign;
-                let aside = (to[1 - along] - from[1 - along]).abs();
-
-                (ahead > 0.5).then_some((*of, ahead + ASIDE_COUNTS * aside))
-            })
-            .min_by(|(_, one), (_, other)| one.total_cmp(other));
-
-        if let Some((of, _)) = nearest {
-            self.over = Some(of);
-        }
     }
 
     pub fn lays_out(&mut self, world: &mut World, size: [u32; 2], eye: Eye<'_>) {
@@ -407,15 +551,17 @@ impl Interface {
 
         if tops.is_empty() {
             self.over = None;
+            self.typing = None;
+            self.dragging = None;
 
             return;
         }
 
         let scale = Scale(size[1] as f32 / UNITS_DOWN_THE_SCREEN);
-        let order = in_order(&blocks, &tops);
+        let order = in_order(&blocks, &shown, &tops);
 
         for (block, shown) in blocks.iter_mut().zip(&shown) {
-            block.shape = scale.shape(&shown.panel);
+            block.shape = scale.shape(shown);
         }
 
         for ordered in &order {
@@ -433,10 +579,14 @@ impl Interface {
             blocks: &blocks,
             words: |block: usize, room: f32| {
                 let shown = &shown[block];
-                let words = shown
-                    .words
-                    .as_ref()
-                    .map_or([0.0; 2], |words| scale.shaped(faces, words, room).size);
+                let beside = scale.beside_the_words(&shown.does);
+                let does = scale.size_of_what_it_does(&shown.does);
+
+                let words = shown.words.as_ref().map_or([0.0; 2], |words| {
+                    let [wide, high] = scale.shaped(faces, words, (room - beside).max(0.0)).size;
+
+                    [wide + beside, high]
+                });
                 let picture = shown
                     .picture
                     .as_ref()
@@ -447,9 +597,15 @@ impl Interface {
                     })
                     .unwrap_or_default();
 
-                [0, 1].map(|axis| words[axis].max(picture[axis]))
+                let words = match &shown.does {
+                    Does::Type(_) => [0.0, words[1]],
+                    _ => words,
+                };
+
+                [0, 1].map(|axis| words[axis].max(picture[axis]).max(does[axis]))
             },
             rects: vec![Rect::default(); blocks.len()],
+            scrolled: BTreeMap::new(),
         };
 
         for top in &tops {
@@ -461,17 +617,25 @@ impl Interface {
             }
         }
 
+        let Laying {
+            rects, scrolled, ..
+        } = laying;
+
         self.laid = Laid {
             scale,
-            rects: laying.rects,
+            within: within(&blocks, &order, &scrolled),
+            rects,
+            scrolled,
             shown,
             order,
         };
         self.buttons = self.laid.buttons();
 
-        if !self.buttons.iter().any(|(of, _)| Some(*of) == self.over) {
-            self.over = None;
-        }
+        let is_there = |one: Entity| self.buttons.iter().any(|button| button.of == one);
+
+        self.over = self.over.filter(|over| is_there(*over));
+        self.dragging = self.dragging.filter(|dragged| is_there(*dragged));
+        self.typing = self.typing.take().filter(|typing| is_there(typing.of));
     }
 
     pub fn draws(&mut self, ink: Ink<'_>) {
@@ -483,7 +647,13 @@ impl Interface {
 
         for _ in 0..MOST_STARTS_OVER {
             if pen
-                .draws(&self.laid, &self.pictures, self.over, ink, &mut self.drawn)
+                .draws(
+                    &self.laid,
+                    &self.pictures,
+                    (self.over, self.typing.as_ref()),
+                    ink,
+                    &mut self.drawn,
+                )
                 .is_ok()
             {
                 break;
@@ -500,10 +670,96 @@ impl Interface {
     }
 }
 
+fn within(
+    blocks: &[Block],
+    order: &[Ordered],
+    scrolled: &BTreeMap<usize, Scrolled>,
+) -> Vec<Within> {
+    let mut within = vec![Within::default(); blocks.len()];
+
+    for Ordered { block, .. } in order.iter().filter(|ordered| !ordered.closes) {
+        let own = within[*block];
+
+        let of_children = match scrolled.get(block) {
+            Some(scrolled) => Within {
+                cut: Some(scrolled.inside.cut_to(own.cut.as_ref())),
+                list: Some(*block),
+            },
+            None => own,
+        };
+
+        for child in &blocks[*block].children {
+            within[*child] = of_children;
+        }
+    }
+
+    within
+}
+
+impl LineOfAField {
+    fn x_of(&self, caret: usize) -> f32 {
+        self.from + self.carets.get(caret).copied().unwrap_or_default()
+    }
+
+    fn nearest_to(&self, x: f32) -> usize {
+        let far = |caret: &usize| (self.x_of(*caret) - x).abs();
+
+        (0..self.carets.len())
+            .min_by(|one, other| far(one).total_cmp(&far(other)))
+            .unwrap_or_default()
+    }
+}
+
 impl Laid {
-    fn buttons(&self) -> Vec<(Entity, Rect)> {
+    fn inside(&self, block: usize) -> Rect {
+        self.rects[block].within(self.scale.pixels(self.shown[block].panel.within))
+    }
+
+    fn line(&self, faces: &mut Faces, block: usize, typing: Option<&Typing>) -> LineOfAField {
+        let shown = &self.shown[block];
+        let inside = self.inside(block);
+
+        let (Does::Type(Typed { letters }), Some(words)) = (&shown.does, &shown.words) else {
+            return LineOfAField {
+                from: inside.at[0],
+                carets: vec![0.0],
+            };
+        };
+        let shaped = self.scale.shaped(faces, words, inside.size[0]);
+
+        let x_at = |byte: usize| {
+            shaped
+                .carets
+                .iter()
+                .filter(|(at, _)| *at <= byte)
+                .map(|(_, x)| *x)
+                .fold(0.0, f32::max)
+        };
+        let carets: Vec<f32> = words
+            .says
+            .char_indices()
+            .map(|(byte, _)| byte)
+            .chain([words.says.len()])
+            .take(letters + 1)
+            .map(x_at)
+            .collect();
+
+        let caret = typing
+            .and_then(|typing| carets.get(typing.caret))
+            .copied()
+            .unwrap_or_default();
+        let room = inside.size[0] - self.scale.pixels(WIDTH_OF_A_CARET).max(1.0);
+
+        LineOfAField {
+            from: inside.at[0] - (caret - room).max(0.0),
+            carets,
+        }
+    }
+
+    fn buttons(&self) -> Vec<Reachable> {
         self.order
             .iter()
+            .filter(|ordered| !ordered.closes)
             .map(|ordered| ordered.block)
             .filter(|block| {
                 self.shown[*block]
@@ -511,7 +767,13 @@ impl Laid {
                     .as_ref()
                     .is_some_and(|button| button.is_on)
             })
-            .map(|block| (self.shown[block].of, self.rects[block]))
+            .map(|block| Reachable {
+                of: self.shown[block].of,
+                block,
+                rect: self.rects[block],
+                cut: self.within[block].cut,
+                list: self.within[block].list,
+            })
             .collect()
     }
 }
@@ -521,15 +783,27 @@ impl Pen {
         &mut self,
         laid: &Laid,
         pictures: &Pictures,
-        over: Option<Entity>,
+        (over, typing): (Option<Entity>, Option<&Typing>),
         ink: Ink<'_>,
         into: &mut Drawn,
     ) -> Result<(), Full> {
-        for Ordered { block, under } in &laid.order {
+        for Ordered {
+            block,
+            under,
+            closes,
+        } in &laid.order
+        {
             let (shown, rect) = (&laid.shown[*block], &laid.rects[*block]);
             let ink: Ink<'_> = &|colour, opacity| ink(colour, opacity * under.opacity);
 
             into.stands(under.ahead);
+            into.is_cut_to(laid.within[*block].cut);
+
+            if *closes {
+                self.draws_how_far(laid, *block, ink, into)?;
+
+                continue;
+            }
 
             let colour = match &shown.button {
                 Some(button) if Some(shown.of) == over => ink(button.over, button.over_opacity),
@@ -555,12 +829,154 @@ impl Pen {
                 }
             }
 
-            if let Some(words) = &shown.words {
-                self.writes(words, &inside, laid.scale, ink, into)?;
+            let typing = typing.filter(|typing| typing.of == shown.of);
+
+            if matches!(shown.does, Does::Type(_)) {
+                self.writes_what_is_typed(laid, *block, typing, ink, into)?;
+            } else if let Some(words) = &shown.words {
+                let room = shown.room_for_words(laid.scale, &inside);
+
+                self.writes(words, &room, laid.scale, ink, into)?;
             }
+
+            self.draws_what_it_does(&shown.does, &inside, laid.scale, ink, into)?;
         }
 
         Ok(())
+    }
+
+    fn draws_how_far(
+        &mut self,
+        laid: &Laid,
+        block: usize,
+        ink: Ink<'_>,
+        into: &mut Drawn,
+    ) -> Result<(), Full> {
+        let Some((scrolled, scrolls)) = laid
+            .scrolled
+            .get(&block)
+            .filter(|scrolled| scrolled.most > 0.0)
+            .zip(laid.shown[block].scrolls.as_ref())
+        else {
+            return Ok(());
+        };
+
+        let Scrolled {
+            inside,
+            along,
+            at,
+            most,
+        } = *scrolled;
+        let across = 1 - along;
+        let thick = laid.scale.pixels(WIDTH_OF_A_BAR).max(1.0);
+        let outer = &laid.rects[block];
+
+        let room = inside.size[along];
+        let long = (room * room / (room + most)).max(thick).min(room);
+
+        let mut bar = Rect::default();
+
+        bar.at[along] = inside.at[along] + (room - long) * at / most;
+        bar.at[across] = outer.at[across] + outer.size[across] - thick;
+        bar.size[along] = long;
+        bar.size[across] = thick;
+
+        into.rounded(
+            &bar,
+            thick / 2.0,
+            ink(scrolls.colour, scrolls.opacity),
+            &mut self.sheet,
+        )
+    }
+
+    fn draws_what_it_does(
+        &mut self,
+        does: &Does,
+        inside: &Rect,
+        scale: Scale,
+        ink: Ink<'_>,
+        into: &mut Drawn,
+    ) -> Result<(), Full> {
+        match does {
+            Does::Nothing | Does::Type(_) => Ok(()),
+
+            Does::Tick(tick) => {
+                let across = scale.pixels(tick.size).min(inside.size[0]);
+                let round = across * ROUND_OF_A_TICK;
+                let whole = Rect {
+                    at: [
+                        inside.at[0] + inside.size[0] - across,
+                        inside.at[1] + (inside.size[1] - across) / 2.0,
+                    ],
+                    size: [across; 2],
+                };
+
+                into.rounded(&whole, round, ink(tick.ground, 1.0), &mut self.sheet)?;
+
+                if tick.is_ticked {
+                    let lit = whole.within(across * WITHIN_A_TICK);
+
+                    into.rounded(&lit, round / 2.0, ink(tick.colour, 1.0), &mut self.sheet)?;
+                }
+
+                Ok(())
+            }
+
+            Does::Slide(slider) => {
+                let Track { bar, lit, knob } = scale.track(slider, inside);
+                let round = bar.size[1] / 2.0;
+
+                for (rect, round, colour) in [
+                    (bar, round, slider.ground),
+                    (lit, round, slider.colour),
+                    (knob, knob.size[0] / 2.0, slider.knob),
+                ] {
+                    into.rounded(&rect, round, ink(colour, 1.0), &mut self.sheet)?;
+                }
+
+                Ok(())
+            }
+        }
+    }
+
+    fn writes_what_is_typed(
+        &mut self,
+        laid: &Laid,
+        block: usize,
+        typing: Option<&Typing>,
+        ink: Ink<'_>,
+        into: &mut Drawn,
+    ) -> Result<(), Full> {
+        let shown = &laid.shown[block];
+        let Some(words) = &shown.words else {
+            return Ok(());
+        };
+
+        let inside = laid.inside(block);
+        let line = laid.line(&mut self.faces, block, typing);
+
+        into.is_cut_to(Some(inside.cut_to(laid.within[block].cut.as_ref())));
+
+        if typing.is_none() || line.carets.len() > 1 {
+            let room = Rect {
+                at: [line.from, inside.at[1]],
+                size: [ROOM_FOR_ONE_LINE, inside.size[1]],
+            };
+
+            self.writes(words, &room, laid.scale, ink, into)?;
+        }
+
+        let Some(typing) = typing else {
+            return Ok(());
+        };
+
+        let high = laid.scale.pixels(words.size);
+        let caret = Rect {
+            at: [line.x_of(typing.caret), inside.middle()[1] - high / 2.0],
+            size: [laid.scale.pixels(WIDTH_OF_A_CARET).max(1.0), high],
+        };
+
+        into.rounded(&caret, 0.0, ink(words.colour, 1.0), &mut self.sheet)
     }
 
     fn writes(
@@ -606,166 +1022,4 @@ impl Pen {
 }
 
 #[cfg(test)]
-mod tests {
-    use bevy_ecs::{entity::Entity, hierarchy::ChildOf, world::World};
-    use laurus_scene::Standing;
-
-    use super::{Interface, Seen, Way};
-    use crate::parts::{Button, Label, Panel, Words};
-
-    const SIZE: [u32; 2] = [1920, 1080];
-
-    fn ink(colour: [f32; 3], opacity: f32) -> [u8; 4] {
-        let [red, green, blue] = colour.map(|part| (part * opacity * 255.0) as u8);
-
-        [red, green, blue, (opacity * 255.0) as u8]
-    }
-
-    fn button(world: &mut World, above: Entity, rank: i32) -> Entity {
-        world
-            .spawn((
-                Panel {
-                    rank,
-                    wide: Some(200.0),
-                    high: Some(40.0),
-                    ..Panel::default()
-                },
-                Words {
-                    says: rank.to_string(),
-                    ..Words::default()
-                },
-                Button::default(),
-                ChildOf(above),
-            ))
-            .id()
-    }
-
-    fn with_a_menu() -> (World, Entity, [Entity; 3]) {
-        let mut world = World::new();
-
-        let menu = world
-            .spawn(Panel {
-                gap: 10.0,
-                opacity: 0.8,
-                ..Panel::default()
-            })
-            .id();
-        let buttons = [3, 1, 2].map(|rank| button(&mut world, menu, rank));
-
-        (world, menu, [buttons[1], buttons[2], buttons[0]])
-    }
-
-    #[test]
-    fn buttons_are_gone_through_in_the_order_they_stand_in() {
-        let (mut world, _, buttons) = with_a_menu();
-        let mut interface = Interface::default();
-
-        interface.lays_out(&mut world, SIZE, &|_| None);
-
-        let mut over = Vec::new();
-
-        for way in [
-            Way::Down,
-            Way::Down,
-            Way::Down,
-            Way::Down,
-            Way::Up,
-            Way::Left,
-        ] {
-            interface.moves(way);
-            over.push(interface.over().expect("a button"));
-        }
-
-        let [first, second, third] = buttons;
-
-        assert_eq!(over, [first, second, third, third, second, second]);
-    }
-
-    #[test]
-    fn the_pointer_finds_the_button_it_is_over_and_no_hidden_one() {
-        let (mut world, menu, [first, ..]) = with_a_menu();
-        let mut interface = Interface::default();
-
-        interface.lays_out(&mut world, SIZE, &|_| None);
-
-        assert_eq!(interface.points_at(Some([960.0, 480.0])), Some(first));
-        assert_eq!(interface.points_at(Some([960.0, 515.0])), None);
-        assert_eq!(interface.points_at(Some([10.0, 10.0])), None);
-
-        world.get_mut::<Panel>(menu).expect("a menu").shown = false;
-        interface.lays_out(&mut world, SIZE, &|_| None);
-
-        interface.draws(&ink);
-
-        assert!(!interface.has_buttons());
-        assert!(interface.drawn().indices.is_empty());
-        assert_eq!(interface.points_at(Some([960.0, 480.0])), None);
-    }
-
-    #[test]
-    fn an_interface_is_as_large_a_share_of_every_screen() {
-        let (mut world, ..) = with_a_menu();
-        let mut interface = Interface::default();
-
-        let mut right = |size: [u32; 2]| {
-            interface.lays_out(&mut world, size, &|_| None);
-            interface.draws(&ink);
-
-            interface
-                .drawn()
-                .corners
-                .iter()
-                .map(|corner| corner.at[0])
-                .fold(0.0, f32::max)
-                / size[0] as f32
-        };
-
-        assert!((right([1920, 1080]) - right([3840, 2160])).abs() < 1e-3);
-    }
-    #[test]
-    fn a_label_stands_by_its_foot_where_its_entity_is_seen_and_the_nearest_is_drawn_last() {
-        let mut world = World::new();
-        let mut interface = Interface::default();
-        let mut tagged = |x: f64, reaches: Option<f32>| {
-            world.spawn((
-                Panel {
-                    stands: "bottom".to_owned(),
-                    wide: Some(100.0),
-                    high: Some(40.0),
-                    opacity: 1.0,
-                    ..Panel::default()
-                },
-                Label {
-                    reaches,
-                    ..Label::default()
-                },
-                Standing {
-                    at: [x, 0.0, 0.0].into(),
-                    ..Standing::default()
-                },
-            ));
-        };
-
-        tagged(2.0, None);
-        tagged(9.0, Some(10.0));
-        tagged(20.0, Some(10.0));
-        tagged(-1.0, None);
-
-        interface.lays_out(&mut world, SIZE, &|[x, ..]| {
-            (x > 0.0).then_some(Seen {
-                at: [x as f32 * 100.0, 500.0],
-                metres_ahead: x as f32,
-            })
-        });
-        interface.draws(&ink);
-
-        let drawn = interface.drawn();
-        let ahead: Vec<_> = drawn.runs.iter().map(|run| run.ahead).collect();
-
-        assert_eq!(ahead, [Some(9.0), Some(2.0)]);
-        assert_eq!(drawn.corners[0].at, [850.0, 460.0]);
-        assert_eq!(drawn.corners[3].at, [950.0, 500.0]);
-        assert_eq!(drawn.corners[0].colour[3], 127);
-        assert_eq!(drawn.corners[4].colour[3], 255);
-    }
-}
+mod tests;

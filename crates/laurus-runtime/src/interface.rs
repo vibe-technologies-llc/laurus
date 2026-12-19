@@ -4,6 +4,7 @@ use std::{
     mem,
     path::PathBuf,
     sync::{Arc, mpsc::Receiver},
+    time::Duration,
 };
 
 use bevy_ecs::{
@@ -14,9 +15,12 @@ use bevy_ecs::{
 use laurus_asset::files;
 use laurus_color::{Matrix, Primaries, Transfer};
 use laurus_input::{Context, Input, Reads, Source, Way as Leaning};
-use laurus_interface::{Button, Interface, PictureId, Run, Seen, Source as From, Way};
-use laurus_platform::{Button as PointerButton, Event, Key, PadButton, Side, Size};
+use laurus_interface::{
+    Button, Eye as Eyes, Interface, PictureId, Run, Seen, Source as From, Stroke, Way,
+};
+use laurus_platform::{Button as PointerButton, Event, Key, PadButton, Press, Side, Size};
 use laurus_render::{Area, Corner, Gpu, Overlay, Piece, SheetId, Sheets, Standing, View};
+use laurus_scene::Clock;
 
 use self::pictures::{Bringing, Come};
 use crate::{
@@ -40,6 +44,11 @@ const WAYS: [(&str, Way); 4] = [
     ("go-up", Way::Up),
     ("go-down", Way::Down),
 ];
+const GOES_ON_AFTER: Duration = Duration::from_millis(400);
+const GOES_ON_EVERY: Duration = Duration::from_millis(90);
+const MOST_GONE_IN_A_FRAME: usize = 4;
+const SCROLLED_BY_A_NOTCH: f32 = 90.0;
+const MOST_STROKES_IN_A_FRAME: usize = 256;
 const MOST_BYTES_OF_A_FONT: u64 = 1 << 26;
 const ITS_SHEET: SheetId = SheetId(0);
 
@@ -65,6 +74,45 @@ pub struct Pointing {
     pub at: Option<[f32; 2]>,
     pub has_moved: bool,
     pub screen: [u32; 2],
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Resource)]
+pub struct Strokes(pub Vec<Stroke>);
+
+#[derive(Debug, Default, Resource)]
+pub struct Going(Option<(Way, Duration)>);
+
+impl Strokes {
+    pub fn hears(&mut self, events: &[Event]) {
+        let strokes = events.iter().filter_map(|event| match event {
+            Event::Typed { what } if !what.is_control() => Some(Stroke::Letter(*what)),
+
+            Event::Key {
+                key,
+                press: Press::Pressed,
+            }
+            | Event::KeyRepeated { key } => of_a_key(*key),
+
+            _ => None,
+        });
+        let room = MOST_STROKES_IN_A_FRAME.saturating_sub(self.0.len());
+
+        self.0.extend(strokes.take(room));
+    }
+}
+
+const fn of_a_key(key: Key) -> Option<Stroke> {
+    Some(match key {
+        Key::Backspace => Stroke::TakesBack,
+        Key::Delete => Stroke::TakesAhead,
+        Key::ArrowLeft => Stroke::Left,
+        Key::ArrowRight => Stroke::Right,
+        Key::Home => Stroke::Start,
+        Key::End => Stroke::End,
+        Key::Enter | Key::NumpadEnter => Stroke::Done,
+        Key::Escape => Stroke::GivesUp,
+        _ => return None,
+    })
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Resource)]
@@ -135,34 +183,101 @@ pub fn among_buttons() -> Context {
         .with(WHEEL, Reads::Wheel { times: 1.0 })
 }
 
-fn heard(interface: &mut Interface, asked: &Input, pointing: &Pointing) -> Option<Entity> {
-    if pointing.has_moved {
-        interface.points_at(pointing.at);
-    }
-
-    if asked.pressed(CLICK)
-        && let Some(clicked) = interface.points_at(pointing.at)
-    {
-        return Some(clicked);
-    }
+fn goes(going: &mut Going, asked: &Input, passed: Duration) -> Vec<Way> {
+    let mut goes = Vec::new();
+    let mut still_held = None;
 
     for (action, way) in WAYS {
         if asked.pressed(action) {
-            interface.moves(way);
+            goes.push(way);
+            still_held = Some((way, GOES_ON_AFTER));
+        } else if asked.held(action)
+            && let Some((held, left)) = going.0
+            && held == way
+        {
+            let mut left = left.checked_sub(passed);
+
+            while left.is_none() && goes.len() < MOST_GONE_IN_A_FRAME {
+                goes.push(way);
+                left = GOES_ON_EVERY.checked_sub(passed);
+            }
+
+            still_held = still_held.or(Some((way, left.unwrap_or(GOES_ON_EVERY))));
         }
     }
 
-    if !asked.pressed(CHOOSE) {
-        return None;
+    going.0 = still_held;
+
+    goes
+}
+
+struct Hearing<'a> {
+    interface: &'a mut Interface,
+    world: &'a mut World,
+    chosen: Vec<Entity>,
+}
+
+impl Hearing<'_> {
+    fn no_longer_types_elsewhere(&mut self) {
+        if self.interface.typed_in() != self.interface.over() {
+            self.chosen.extend(self.interface.is_done_typing());
+        }
     }
 
-    let over = interface.over();
+    fn the_pointer(&mut self, asked: &Input, pointing: &Pointing) {
+        if !asked.held(CLICK) {
+            self.interface.lets_go();
+        }
 
-    if over.is_none() {
-        interface.moves(Way::Down);
+        let Some(at) = pointing.at else {
+            if pointing.has_moved {
+                self.interface.points_at(None);
+            }
+
+            return;
+        };
+
+        if asked.pressed(CLICK) {
+            self.interface.points_at(Some(at));
+            self.no_longer_types_elsewhere();
+            self.chosen.extend(self.interface.presses(self.world, at));
+        } else if self.interface.is_dragged() {
+            self.chosen.extend(self.interface.drags(self.world, at));
+        } else if pointing.has_moved {
+            self.interface.points_at(Some(at));
+        }
     }
 
-    over
+    fn the_wheel(&mut self, asked: &Input, pointing: &Pointing, eye: Eyes<'_>) {
+        let notches = asked.along(WHEEL);
+
+        if notches != 0.0
+            && let Some(at) = pointing.at
+            && self
+                .interface
+                .scrolls(self.world, at, -notches * SCROLLED_BY_A_NOTCH)
+        {
+            self.interface.lays_out(self.world, pointing.screen, eye);
+            self.interface.points_at(Some(at));
+        }
+    }
+
+    fn the_keys(&mut self, asked: &Input, goes: Vec<Way>) {
+        for way in goes {
+            self.chosen.extend(self.interface.moves(self.world, way));
+            self.no_longer_types_elsewhere();
+        }
+
+        if !asked.pressed(CHOOSE) {
+            return;
+        }
+
+        if self.interface.over().is_none() {
+            self.interface.moves(self.world, Way::Down);
+        } else {
+            self.chosen.extend(self.interface.chooses(self.world));
+        }
+    }
 }
 
 fn is_told(world: &mut World, button: Entity) {
@@ -177,29 +292,54 @@ fn is_told(world: &mut World, button: Entity) {
 pub fn the_interface_hears(world: &mut World) {
     let pointing = *world.resource::<Pointing>();
     let asked = world.resource::<Asked>().0.clone();
+    let strokes = world.resource::<Strokes>().clone();
+    let passed = world.resource::<Clock>().passed_outside;
     let eye = seen_by(watched(world), pointing.screen);
 
     let chosen = world.resource_scope(|world, mut interface: Mut<'_, Interface>| {
         interface.lays_out(world, pointing.screen, &eye);
 
-        let controls = &mut world.resource_mut::<Bound>().0;
+        if !interface.has_buttons() {
+            world.resource_mut::<Bound>().0.leave(INTERFACE);
+            *world.resource_mut::<Going>() = Going::default();
 
-        if interface.has_buttons() {
-            controls.enter_above_all(INTERFACE);
-
-            heard(&mut interface, &asked, &pointing)
-        } else {
-            controls.leave(INTERFACE);
-
-            None
+            return Vec::new();
         }
+
+        world.resource_mut::<Bound>().0.enter_above_all(INTERFACE);
+
+        let goes = goes(&mut world.resource_mut::<Going>(), &asked, passed);
+        let mut hearing = Hearing {
+            interface: &mut interface,
+            world,
+            chosen: Vec::new(),
+        };
+
+        for stroke in strokes.0 {
+            let chosen = hearing.interface.types(hearing.world, stroke);
+
+            hearing.chosen.extend(chosen);
+        }
+
+        hearing.the_pointer(&asked, &pointing);
+        hearing.the_keys(&asked, goes);
+        hearing.the_wheel(&asked, &pointing, &eye);
+
+        hearing.chosen
     });
 
-    world.resource_mut::<Chosen>().0 = chosen.into_iter().collect();
+    let is_typed_in = world.resource::<Interface>().typed_in().is_some();
 
-    if let Some(button) = chosen {
-        is_told(world, button);
+    world
+        .resource_mut::<Bound>()
+        .0
+        .keys_are_typed_with(is_typed_in);
+
+    for button in &chosen {
+        is_told(world, *button);
     }
+
+    world.resource_mut::<Chosen>().0 = chosen;
 }
 
 fn ink(to_bt709: Option<Matrix>, colour: [f32; 3], opacity: f32) -> [u8; 4] {
@@ -455,13 +595,14 @@ impl Screen {
 mod tests {
     use std::time::Duration;
 
-    use laurus_interface::{Interface, Panel};
+    use bevy_ecs::entity::Entity;
+    use laurus_interface::{Interface, Panel, Slider, Words};
     use laurus_platform::{Button, Event, Key, Position, Press, Size};
     use laurus_render::Area;
-    use laurus_scene::{Id, Known, Scene};
+    use laurus_scene::{Clock, Id, Known, Scene};
     use laurus_script::{Faults, Scripts};
 
-    use super::{Chosen, INTERFACE, Pointing};
+    use super::{Chosen, INTERFACE, Pointing, Strokes};
     use crate::{
         game::{Bound, Game},
         preferences::Volumes,
@@ -522,7 +663,12 @@ mod tests {
         assert!(is_open(&game));
         assert!(game.world.resource::<Bound>().0.is_in(INTERFACE));
 
-        for key in [Key::ArrowDown, Key::ArrowDown, Key::Enter, Key::Enter] {
+        for key in [
+            Key::ArrowDown,
+            Key::ArrowDown,
+            Key::ArrowLeft,
+            Key::ArrowLeft,
+        ] {
             tap(&mut game, key);
         }
 
@@ -532,9 +678,9 @@ mod tests {
             .of("music")
             .expect("a group");
 
-        assert!((music - 0.8).abs() < 1e-5, "{music}");
+        assert!((music - 0.9).abs() < 1e-5, "{music}");
 
-        for key in [Key::ArrowUp, Key::Enter, Key::ArrowUp] {
+        for key in [Key::ArrowUp, Key::Enter] {
             tap(&mut game, key);
         }
 
@@ -585,5 +731,163 @@ mod tests {
 
         assert_eq!(*again.world.resource::<Chosen>(), chosen);
         assert!(!is_open(&again));
+    }
+
+    const A_FORM: &str = r#"
+        laurus = "scene"
+        version = 1
+
+        [entities.form]
+        panel = {}
+        script.file = "a.rhai"
+
+        [entities.name]
+        parent = "form"
+        panel = { rank = 1, wide = 300.0 }
+        field = { hint = "Your name" }
+        button.tells = "named"
+
+        [entities.loud]
+        parent = "form"
+        panel = { rank = 2 }
+        slider = { step = 0.01 }
+        button.tells = "louder"
+
+        [entities.named]
+        panel.shown = false
+        words = {}
+
+        [entities.paused]
+        panel.shown = false
+        words = {}
+    "#;
+
+    fn with_a_form() -> Game {
+        let mut game = Game::default();
+
+        let scene = Scene::read(A_FORM, game.registry()).expect("a scene");
+
+        game.world
+            .resource_mut::<Scripts>()
+            .read(
+                "a.rhai",
+                r#"
+                fn begins() { asks("menu", "KeyP, Escape"); }
+                fn each_frame(seconds) {
+                    let paused = find("paused");
+
+                    if pressed("menu") { paused.words.says += "!"; }
+                }
+                fn told(what, with_it) {
+                    let named = find("named");
+
+                    if what == "named" { named.words.says = with_it.words.says; }
+                }
+                "#,
+            )
+            .expect("a script");
+        game.begin(&scene).expect("it begins");
+        game.advance(A_SIXTIETH);
+
+        game
+    }
+
+    fn entity(game: &Game, id: &str) -> Entity {
+        game.world
+            .resource::<Known>()
+            .entity(&Id::new(id).expect("an id"))
+            .expect("it is known")
+    }
+
+    fn hears(game: &mut Game, events: &[Event]) {
+        game.world.resource_mut::<Strokes>().hears(events);
+
+        for event in events {
+            game.world.resource_mut::<Bound>().0.hear(event);
+        }
+
+        game.advance(A_SIXTIETH);
+
+        let faults = &game.world.resource::<Faults>().0;
+
+        assert!(faults.is_empty(), "{faults:?}");
+    }
+
+    fn key(key: Key, press: Press) -> Event {
+        Event::Key { key, press }
+    }
+
+    fn says(game: &Game, id: &str) -> String {
+        let of = entity(game, id);
+
+        game.world.get::<Words>(of).expect("words").says.clone()
+    }
+
+    #[test]
+    fn what_is_typed_into_a_box_is_heard_by_nothing_else_and_typed_again_when_played_again() {
+        let mut game = with_a_form();
+
+        game.record();
+
+        for pressed in [Key::ArrowDown, Key::Enter] {
+            hears(&mut game, &[key(pressed, Press::Pressed)]);
+            hears(&mut game, &[key(pressed, Press::Released)]);
+        }
+
+        hears(
+            &mut game,
+            &[
+                key(Key::KeyP, Press::Pressed),
+                Event::Typed { what: 'P' },
+                key(Key::KeyP, Press::Released),
+                Event::Typed { what: 'a' },
+                key(Key::Enter, Press::Pressed),
+            ],
+        );
+
+        let name = entity(&game, "name");
+
+        assert_eq!(says(&game, "name"), "Pa");
+        assert_eq!(game.world.resource::<Chosen>().0, [name]);
+
+        for _ in 0..4 {
+            hears(&mut game, &[]);
+        }
+
+        assert_eq!(game.world.resource::<Interface>().typed_in(), None);
+        assert_eq!(says(&game, "paused"), "");
+        assert_eq!(says(&game, "named"), "Pa");
+
+        let mut again = with_a_form();
+
+        for taped in game.recorded() {
+            again.replay(&taped);
+        }
+
+        assert_eq!(says(&again, "name"), "Pa");
+        assert_eq!(says(&again, "named"), "Pa");
+    }
+
+    #[test]
+    fn a_way_that_is_held_goes_on_by_itself_though_the_game_is_paused() {
+        let mut game = with_a_form();
+
+        game.world.resource_mut::<Clock>().is_paused = true;
+        hears(&mut game, &[key(Key::ArrowDown, Press::Pressed)]);
+        hears(&mut game, &[key(Key::ArrowDown, Press::Released)]);
+        hears(&mut game, &[key(Key::ArrowDown, Press::Pressed)]);
+        hears(&mut game, &[key(Key::ArrowDown, Press::Released)]);
+        hears(&mut game, &[key(Key::ArrowRight, Press::Pressed)]);
+
+        let loud = entity(&game, "loud");
+        let at = |game: &Game| game.world.get::<Slider>(loud).expect("a slider").at;
+
+        assert!((at(&game) - 0.01).abs() < 1e-6);
+
+        for _ in 0..60 {
+            hears(&mut game, &[]);
+        }
+
+        assert!((0.06..0.1).contains(&at(&game)), "{}", at(&game));
     }
 }

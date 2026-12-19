@@ -8,7 +8,7 @@ paths:
 # The interface of a game
 
 What a game shows over its world is entities of the scene with the parts `panel`, `words`, `picture`
-and `button`, hung from each other as anything else is. So the inspector edits them, scripts change them
+and `button`, and what a button can be: `tick`, `slider`, `field`, hung from each other as anything else is. So the inspector edits them, scripts change them
 (`me.words.says = "3 left"`), prefabs carry them (`scenes/menu.toml`), and they are saved and migrated
 like the rest. `laurus-interface` lays them out and draws them as triangles of one sheet; it knows
 the scene and neither the renderer nor a device. `interface.rs` of `laurus-runtime` joins the two.
@@ -63,6 +63,37 @@ the scene and neither the renderer nor a device. `interface.rs` of `laurus-runti
   the game.
 - **A button chosen `tells`** its entity and everything it hangs from, by the hook `told` with the
   button as `with_it`, so the script of a menu hears all of its buttons. Rust reads `Chosen`.
+
+- **A way that is held goes on**, after 0.4 s and every 0.09 s (`Going`), by the time that passed outside the
+  game (`Clock::passed_outside`), since a menu is used while the game stands still.
+- **What lies the way one goes is nearest by the gap beside it**, not by its middle, so a narrow button under a
+  wide one is not stepped over.
+
+## What a button can be
+
+`tick`, `slider` or `field` beside a `button` says what choosing it does; the button still `tells` once it has
+changed, and the script reads the value off the part: `with_it.slider.at`, `with_it.tick.is_ticked`,
+`with_it.words.says`.
+
+- **A `slider`** is dragged, also past its ends, and moved by its `step` with left and right, which then do not
+  leave it.
+- **A `field` holds what is typed in the `words` beside it**, at most `most` letters, its `hint` standing there
+  while it is empty, and dots in place of what `is_secret`. Choosing it begins typing; Enter or choosing
+  something else ends it and tells, Escape gives back what stood there and tells nothing.
+- **While one types, no key is heard by any context** (`Controls::keys_are_typed_with`), the menu's own
+  and the window's included, and what is still held when it ends stays unheard until it is let go
+  (`what_is_typed_into_a_box_is_heard_by_nothing_else_and_typed_again_when_played_again`). What is typed
+  reaches the game as `Strokes`, beside `Pointing` on the tape.
+
+## Lists
+
+- **A panel that `scrolls` is cut to its inside** along the way it holds, `at` so far from its start, and is as
+  long as it says, or as its room where what it holds is longer. Everything below it is cut, by
+  arithmetic on the corners, and nothing is shown twice.
+- The wheel moves the innermost list under the pointer, and going through its buttons brings the next into
+  sight. **The buttons of a list come before those beside it**: what is cut off lies over them otherwise
+  (`a_list_longer_than_its_room_follows_what_is_chosen_and_hides_the_rest_from_the_pointer`). The
+  pointer finds only what is seen.
 
 ## How it is seen
 

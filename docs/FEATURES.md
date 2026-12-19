@@ -206,16 +206,14 @@ distance. One system decides it for everything the frame pays for, and one gover
 
 ## Interface
 
-- [M] **Lists that scroll and are longer than their room**, cut to it and kept to the button that is
-  chosen; today what does not fit hangs over the edge.
 - [S] **Labels, further** (`interface.md`): one that shrinks as it goes farther, one held to the edge of
   the screen that points at what is out of sight, and one that cannot be chosen while it is hidden.
-- [M] **Boxes to type in, sliders and ticks** as parts of their own; a slider is two buttons and a bar
-  today (`scenes/menu.toml`).
+- [S] **Boxes to type in, further** (`interface.md`): choosing a part of the text, copying and pasting, the
+  input methods that languages of many signs are written with, and letters on the screen for who has a pad.
+- [S] **A list without buttons gone through by keys or a stick**; only the wheel moves it today.
 - [S] **Panels chosen by a click in the editor's viewport** and outlined there, and words shown larger
   as a person asks for it.
 - [S] **Wide-gamut and brighter than white colours.** The ink is eight bits of BT.709.
-- [S] **Going on while a direction is held**, as a list is gone through.
 
 ## Scripting
 

@@ -1,4 +1,4 @@
-use std::time::Duration;
+use std::{mem, time::Duration};
 
 use bevy_ecs::{
     entity::Entity,
@@ -11,7 +11,9 @@ use bevy_ecs::{
     world::{Mut, World},
 };
 use laurus_input::{Context, Controls, Input};
-use laurus_interface::{Button, Interface, Label, Panel, Picture, Words};
+use laurus_interface::{
+    Button, Field, Interface, Label, Panel, Picture, Scrolls, Slider as SliderShown, Tick, Words,
+};
 use laurus_physics::{
     Body, Fluid, Forms, Hinge, Physics, Rope, Slider, Socket, Solid, Spring, Touches, Walker, Weld,
     bodies_move, bodies_take_their_places, fluids_push, joints_break, joints_hold, walkers_walk,
@@ -28,7 +30,7 @@ use laurus_script::{
 use crate::{
     course::{self, FillsTheScreen, Kept, Wished},
     error::{Error, Result},
-    interface::{Chosen, INTERFACE, Pointing, among_buttons, the_interface_hears},
+    interface::{Chosen, Going, INTERFACE, Pointing, Strokes, among_buttons, the_interface_hears},
     motion::{self, Grip, HeldAt, Mark, Motion, Rigs, motions_go_on, motions_hold_still},
     person::{
         ON_FOOT, Person, a_person_walks_where_asked, eyes_look_around, on_foot,
@@ -103,6 +105,7 @@ pub struct Taped {
     pub steps: Vec<Input>,
     pub frame: Input,
     pub pointing: Pointing,
+    pub strokes: Strokes,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Resource)]
@@ -150,6 +153,8 @@ impl Default for Game {
         world.init_resource::<Revealed>();
         world.init_resource::<Interface>();
         world.init_resource::<Pointing>();
+        world.init_resource::<Strokes>();
+        world.init_resource::<Going>();
         world.init_resource::<Chosen>();
         world.init_resource::<Volumes>();
         world.init_resource::<Physics>();
@@ -182,7 +187,11 @@ impl Default for Game {
                 .with::<Words>()
                 .with::<Picture>()
                 .with::<Label>()
-                .with::<Button>(),
+                .with::<Button>()
+                .with::<Tick>()
+                .with::<SliderShown>()
+                .with::<Field>()
+                .with::<Scrolls>(),
         );
         scripts_are_known(&mut world);
         world.init_resource::<Wished>();
@@ -362,6 +371,7 @@ impl Game {
 
     pub fn replay(&mut self, taped: &Taped) {
         self.world.insert_resource(taped.pointing);
+        self.world.insert_resource(taped.strokes.clone());
         self.ran(
             taped.passed,
             |_, step| taped.steps.get(step).cloned().unwrap_or_default(),
@@ -416,6 +426,7 @@ impl Game {
         let mut clock = self.world.resource_mut::<Clock>();
 
         clock.passed = passed;
+        clock.passed_outside = really_passed;
         clock.since_the_start += passed;
         clock.frames += 1;
         clock.share_of_a_step = self.left_over.div_duration_f32(STEP).min(1.0);
@@ -423,6 +434,9 @@ impl Game {
         self.world.resource_mut::<Asked>().0 = frame.clone();
         self.frame.run(&mut self.world);
         self.world.resource_mut::<Pointing>().has_moved = false;
+
+        let strokes = mem::take(&mut *self.world.resource_mut::<Strokes>());
+
         self.world.clear_trackers();
 
         Taped {
@@ -430,6 +444,7 @@ impl Game {
             steps,
             frame,
             pointing,
+            strokes,
         }
     }
 
