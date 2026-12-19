@@ -41,8 +41,7 @@ scene, in a window whose colour is right.
   depth, with buffers as resources of the graph beside pictures; a picture kept from one frame
   to the next, for history. Then state per subresource and passes on a second queue, with the
   dependency carried on a timeline, so acceleration-structure builds can leave the main queue
-  without a second graph. A swapchain being replaced is retired for the frames in flight, where
-  today it waits for the device, as a pipeline dropped still does.
+  without a second graph.
 - [L · 0.1.0] **A G-buffer of an imported scene.** glTF read by a pure-Rust loader into
   GPU-ready resources through the renderer's own seam; a visibility pass; the deferred
   texturing pass that fills the G-buffer. Textures have global bindless handles (hans gave

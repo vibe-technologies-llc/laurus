@@ -6,6 +6,7 @@ mod instance;
 mod memory;
 mod pipeline;
 mod require;
+mod retired;
 pub mod shader;
 mod spans;
 mod surface;

@@ -124,8 +124,10 @@ world it must eventually hold, not for the test scene in front of it.
   runs out is `NotReady`, not an error, so a hidden window never stalls the loop that also
   answers the compositor.
 - **A swapchain that no longer fits says so and is rebuilt before the next frame**
-  (`Presented::Stale`, `Acquired::OutOfDate`). Rebuilding waits for the device first; retiring
-  the old one for the frames in flight is open work (`docs/ROADMAP.md`).
+  (`Presented::Stale`, `Acquired::OutOfDate`). Rebuilding waits for nothing: the old one is
+  retired past the next submission, since what presents it waits on its semaphores and no
+  submission of its own says when that is over. It brings its command pool with it, so the
+  thread that frees it never touches a pool another is recording from.
 - **The whole path is proven in a window**: `laurus-runtime`'s tests open one in the hosted
   compositor (`platform.md`), present through Vulkan under validation, and pass when the
   compositor has put the window on screen, the picture has followed the output's scale and
@@ -155,6 +157,16 @@ world it must eventually hold, not for the test scene in front of it.
   (`what_is_dropped_gives_its_memory_back_and_the_blocks_with_it`,
   `small_things_share_the_blocks_already_reserved`,
   `what_is_larger_than_a_block_is_given_one_of_its_own`).
+
+## Retiring
+
+**Dropping a GPU object never waits and is never too soon.** Every submission to the main queue
+goes through the device, which numbers it and has it signal one timeline semaphore; a
+`Submission` is that number. What is dropped goes to the device's `Graveyard` under the number
+last submitted and is destroyed, its memory given back, once the timeline has passed it: at
+once when nothing is in flight, otherwise at the next submission or when something is retired
+after it. So no caller counts frames, and a pipeline, a buffer, an image or a swapchain
+replaced in the middle of play stalls nothing. A command buffer waits on the same numbers.
 
 ## Pipelines
 
@@ -202,10 +214,9 @@ world it must eventually hold, not for the test scene in front of it.
 - **A `Recorder` runs graphs and keeps between frames what they need**: the images pictures
   live in, and `FRAMES_IN_FLIGHT` command buffers, each waited for only when its turn comes
   again, so recording a frame never waits for the one before it.
-- **An image no graph uses any more is retired, not dropped.** It goes to the flight being
-  recorded and is freed when that flight's turn comes again, by when every frame that could
-  have used it has landed
-  (`an_image_no_graph_uses_any_more_is_retired_and_then_given_back`).
+- **An image no graph uses any more is dropped from the pool**, and so retired like anything
+  else (*Retiring*, below;
+  `an_image_no_graph_uses_any_more_is_given_back_once_its_last_frame_has_landed`).
 - **Reading a picture back waits for its frame to land**, so it is for tests and captures;
   a frame that is presented reads nothing. A picture is thirty-two bit floats a channel, so
   what a shader wrote is compared without the rounding of a display format; other formats

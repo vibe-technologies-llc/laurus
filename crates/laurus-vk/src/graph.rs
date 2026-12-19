@@ -1,6 +1,6 @@
 mod plan;
 
-use std::{mem, sync::Arc};
+use std::sync::Arc;
 
 use ash::vk;
 use laurus_platform::Size;
@@ -8,7 +8,7 @@ use laurus_platform::Size;
 pub use self::plan::Misdeclared;
 use self::plan::{Declared, Version};
 use crate::{
-    device::{self, Device},
+    device::{self, Device, Submission},
     error::{Error, Memory, Op, Result},
     memory::{Buffer, Image, WHOLE_COLOUR_IMAGE},
     pipeline::{Canvas, Pipeline},
@@ -240,10 +240,7 @@ struct Pooled {
 
 struct Flight {
     commands: vk::CommandBuffer,
-    landed: vk::Fence,
-    in_flight: bool,
-    retired_images: Vec<Image>,
-    retired_buffers: Vec<Buffer>,
+    recorded_for: Submission,
 }
 
 struct Recorded {
@@ -316,18 +313,13 @@ impl Recorder {
             .command_pool(recorder.commands)
             .level(vk::CommandBufferLevel::PRIMARY)
             .command_buffer_count(FRAMES_IN_FLIGHT as u32);
-        let signalled = vk::FenceCreateInfo::default().flags(vk::FenceCreateFlags::SIGNALED);
 
         for commands in unsafe { raw.allocate_command_buffers(&allocated) }
             .map_err(Op::AllocatingCommandBuffers.failed())?
         {
             recorder.flights.push(Flight {
                 commands,
-                landed: unsafe { raw.create_fence(&signalled, None) }
-                    .map_err(Op::CreatingAFence.failed())?,
-                in_flight: false,
-                retired_images: Vec::new(),
-                retired_buffers: Vec::new(),
+                recorded_for: Submission::default(),
             });
         }
 
@@ -363,25 +355,6 @@ impl Recorder {
                 Err(wrong)
             }
         }
-    }
-
-    fn land(&mut self, flight: usize) -> Result<()> {
-        let Flight {
-            landed, in_flight, ..
-        } = &mut self.flights[flight];
-
-        if *in_flight {
-            unsafe {
-                self.device
-                    .raw()
-                    .wait_for_fences(&[*landed], true, u64::MAX)
-            }
-            .map_err(Op::WaitingForAFrame.failed())?;
-
-            *in_flight = false;
-        }
-
-        Ok(())
     }
 
     fn home_for(&mut self, shape: Shape) -> Result<usize> {
@@ -473,9 +446,7 @@ impl Recorder {
         let flight = self.next;
 
         self.next = (flight + 1) % self.flights.len();
-        self.land(flight)?;
-        self.flights[flight].retired_images.clear();
-        self.flights[flight].retired_buffers.clear();
+        self.device.wait_for(self.flights[flight].recorded_for)?;
 
         for pooled in &mut self.pool {
             pooled.used = false;
@@ -587,14 +558,7 @@ impl Recorder {
 
         unsafe { raw.end_command_buffer(commands) }.map_err(Op::RecordingCommands.failed())?;
 
-        let (used, unused): (Vec<Pooled>, Vec<Pooled>) = mem::take(&mut self.pool)
-            .into_iter()
-            .partition(|pooled| pooled.used);
-
-        self.pool = used;
-        self.flights[flight]
-            .retired_images
-            .extend(unused.into_iter().map(|pooled| pooled.image));
+        self.pool.retain(|pooled| pooled.used);
 
         Ok(Recorded {
             flight,
@@ -616,11 +580,6 @@ impl Recorder {
             passes,
             images,
         } = recorded;
-        let Flight {
-            commands, landed, ..
-        } = self.flights[flight];
-        let raw = self.device.raw();
-
         let waited_for: Vec<vk::SemaphoreSubmitInfo<'_>> = frame
             .iter()
             .map(|frame| {
@@ -637,23 +596,15 @@ impl Recorder {
                     .stage_mask(vk::PipelineStageFlags2::ALL_COMMANDS)
             })
             .collect();
-        let run = [vk::CommandBufferSubmitInfo::default().command_buffer(commands)];
 
-        let submitted = [vk::SubmitInfo2::default()
-            .wait_semaphore_infos(&waited_for)
-            .command_buffer_infos(&run)
-            .signal_semaphore_infos(&signalled)];
+        let submission =
+            self.device
+                .submit(self.flights[flight].commands, &waited_for, &signalled)?;
 
-        self.device
-            .with_the_main_queue(|queue| unsafe {
-                raw.reset_fences(&[landed])
-                    .and_then(|()| raw.queue_submit2(queue, &submitted, landed))
-            })
-            .map_err(Op::Submitting.failed())?;
-        self.flights[flight].in_flight = true;
+        self.flights[flight].recorded_for = submission;
 
         let presented = frame.map(Frame::present).transpose();
-        let read = self.read_back(flight, read_into, readings);
+        let read = self.read_back(submission, &read_into, readings);
 
         Ok(Ran {
             presented: presented?,
@@ -664,9 +615,9 @@ impl Recorder {
     }
 
     fn read_back(
-        &mut self,
-        flight: usize,
-        read_into: Vec<(usize, Buffer)>,
+        &self,
+        submission: Submission,
+        read_into: &[(usize, Buffer)],
         readings: usize,
     ) -> Result<Vec<Vec<[f32; 4]>>> {
         let mut read = vec![Vec::new(); readings];
@@ -675,15 +626,9 @@ impl Recorder {
             return Ok(read);
         }
 
-        if let Err(lost) = self.land(flight) {
-            self.flights[flight]
-                .retired_buffers
-                .extend(read_into.into_iter().map(|(_, buffer)| buffer));
+        self.device.wait_for(submission)?;
 
-            return Err(lost);
-        }
-
-        for (reading, buffer) in &read_into {
+        for (reading, buffer) in read_into {
             let bytes = buffer.read()?;
             let (pixels, _) = bytes.as_chunks::<BYTES_OF_A_PIXEL>();
 
@@ -705,14 +650,8 @@ impl Drop for Recorder {
     fn drop(&mut self) {
         self.device.wait_until_idle().ok();
 
-        let raw = self.device.raw();
-
         unsafe {
-            for flight in &self.flights {
-                raw.destroy_fence(flight.landed, None);
-            }
-
-            raw.destroy_command_pool(self.commands, None);
+            self.device.raw().destroy_command_pool(self.commands, None);
         }
     }
 }

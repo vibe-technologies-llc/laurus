@@ -5,6 +5,7 @@ use ash::vk;
 use crate::{
     device,
     error::{Error, Op, Result},
+    retired::Retired,
     shader::{Entry, Program, Stage},
 };
 
@@ -211,11 +212,12 @@ impl Pipeline {
 
 impl Drop for Pipeline {
     fn drop(&mut self) {
-        self.device.wait_until_idle().ok();
-
-        unsafe {
-            self.device.raw().destroy_pipeline(self.raw, None);
-            self.device.raw().destroy_pipeline_layout(self.layout, None);
-        }
+        self.device.retire(
+            Retired::Pipeline {
+                raw: self.raw,
+                layout: self.layout,
+            },
+            None,
+        );
     }
 }

@@ -4,10 +4,11 @@ use ash::{khr, vk};
 use laurus_platform::Size;
 
 use crate::{
-    device::{self, Device},
+    device::{self, Device, Submission},
     error::{Error, Op, Result},
     memory::WHOLE_COLOUR_IMAGE,
     pipeline::Canvas,
+    retired::{Presenting, Retired},
     surface::{self, Surface},
 };
 
@@ -76,7 +77,7 @@ struct Image {
     view: vk::ImageView,
     acquired: vk::Semaphore,
     drawn: vk::Semaphore,
-    done: vk::Fence,
+    cleared: Submission,
 }
 
 pub struct Swapchain {
@@ -137,12 +138,7 @@ impl Swapchain {
             surface: Arc::clone(surface),
             device: Arc::clone(device),
         };
-        let pooled = vk::CommandPoolCreateInfo::default()
-            .flags(vk::CommandPoolCreateFlags::RESET_COMMAND_BUFFER)
-            .queue_family_index(device.main_family());
 
-        swapchain.pool = unsafe { device.raw().create_command_pool(&pooled, None) }
-            .map_err(Op::CreatingACommandPool.failed())?;
         swapchain.spare = swapchain.semaphore()?;
         swapchain.rebuild(size)?;
 
@@ -169,6 +165,10 @@ impl Swapchain {
     }
 
     pub fn acquire(&mut self, wait: Duration) -> Result<Acquired<'_>> {
+        if self.raw == vk::SwapchainKHR::null() {
+            return Ok(Acquired::OutOfDate);
+        }
+
         let nanoseconds = u64::try_from(wait.as_nanos()).unwrap_or(u64::MAX);
         let acquired = unsafe {
             self.calls
@@ -209,28 +209,23 @@ impl Swapchain {
         .map_err(Op::CreatingASemaphore.failed())
     }
 
-    fn discard_images(&mut self) {
-        let raw = self.device.raw();
-        let commands: Vec<_> = self.images.iter().map(|image| image.commands).collect();
+    fn taken(&mut self) -> Retired {
+        let images = mem::take(&mut self.images);
 
-        for image in self.images.drain(..) {
-            unsafe {
-                raw.destroy_image_view(image.view, None);
-                raw.destroy_semaphore(image.acquired, None);
-                raw.destroy_semaphore(image.drawn, None);
-                raw.destroy_fence(image.done, None);
-            }
-        }
-
-        if !commands.is_empty() {
-            unsafe { raw.free_command_buffers(self.pool, &commands) };
-        }
+        Retired::Presenting(Box::new(Presenting {
+            raw: mem::replace(&mut self.raw, vk::SwapchainKHR::null()),
+            views: images.iter().map(|image| image.view).collect(),
+            semaphores: images
+                .iter()
+                .flat_map(|image| [image.acquired, image.drawn])
+                .collect(),
+            pool: mem::replace(&mut self.pool, vk::CommandPool::null()),
+            calls: self.calls.clone(),
+            surface: Arc::clone(&self.surface),
+        }))
     }
 
     fn rebuild(&mut self, size: Size) -> Result<()> {
-        self.device.wait_until_idle()?;
-        self.discard_images();
-
         let physical = self.device.physical();
         let limits = self.surface.limits(physical)?;
         let format =
@@ -264,9 +259,9 @@ impl Swapchain {
             .old_swapchain(self.raw);
 
         let created = unsafe { self.calls.create_swapchain(&asked, None) };
-        let replaced = mem::replace(&mut self.raw, vk::SwapchainKHR::null());
+        let replaced = self.taken();
 
-        unsafe { self.calls.destroy_swapchain(replaced, None) };
+        self.device.retire_past_the_next_submission(replaced);
 
         self.raw = created.map_err(Op::CreatingTheSwapchain.failed())?;
         self.extent = extent;
@@ -274,6 +269,13 @@ impl Swapchain {
         self.format = format.format;
 
         let raw = self.device.raw();
+        let pooled = vk::CommandPoolCreateInfo::default()
+            .flags(vk::CommandPoolCreateFlags::RESET_COMMAND_BUFFER)
+            .queue_family_index(self.device.main_family());
+
+        self.pool = unsafe { raw.create_command_pool(&pooled, None) }
+            .map_err(Op::CreatingACommandPool.failed())?;
+
         let images = unsafe { self.calls.get_swapchain_images(self.raw) }
             .map_err(Op::ListingTheSwapchainImages.failed())?;
         let allocated = vk::CommandBufferAllocateInfo::default()
@@ -293,7 +295,7 @@ impl Swapchain {
                 view: vk::ImageView::null(),
                 acquired: vk::Semaphore::null(),
                 drawn: vk::Semaphore::null(),
-                done: vk::Fence::null(),
+                cleared: Submission::default(),
             })
             .collect();
 
@@ -303,14 +305,11 @@ impl Swapchain {
                 .view_type(vk::ImageViewType::TYPE_2D)
                 .format(format.format)
                 .subresource_range(WHOLE_COLOUR_IMAGE);
-            let signalled = vk::FenceCreateInfo::default().flags(vk::FenceCreateFlags::SIGNALED);
 
             self.images[index].view = unsafe { raw.create_image_view(&viewed, None) }
                 .map_err(Op::CreatingAnImageView.failed())?;
             self.images[index].acquired = self.semaphore()?;
             self.images[index].drawn = self.semaphore()?;
-            self.images[index].done = unsafe { raw.create_fence(&signalled, None) }
-                .map_err(Op::CreatingAFence.failed())?;
         }
 
         Ok(())
@@ -319,13 +318,13 @@ impl Swapchain {
 
 impl Drop for Swapchain {
     fn drop(&mut self) {
+        let last = self.taken();
+
+        self.device.retire_past_the_next_submission(last);
         self.device.wait_until_idle().ok();
-        self.discard_images();
 
         unsafe {
             self.device.raw().destroy_semaphore(self.spare, None);
-            self.device.raw().destroy_command_pool(self.pool, None);
-            self.calls.destroy_swapchain(self.raw, None);
         }
     }
 }
@@ -406,8 +405,7 @@ impl Frame<'_> {
         let begun = vk::CommandBufferBeginInfo::default()
             .flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT);
 
-        unsafe { raw.wait_for_fences(&[image.done], true, u64::MAX) }
-            .map_err(Op::WaitingForAFrame.failed())?;
+        device.wait_for(image.cleared)?;
 
         unsafe {
             raw.reset_command_buffer(image.commands, vk::CommandBufferResetFlags::empty())
@@ -432,23 +430,13 @@ impl Frame<'_> {
         let waited_for = [vk::SemaphoreSubmitInfo::default()
             .semaphore(image.acquired)
             .stage_mask(vk::PipelineStageFlags2::COLOR_ATTACHMENT_OUTPUT)];
-        let run = [vk::CommandBufferSubmitInfo::default().command_buffer(image.commands)];
         let signalled = [vk::SemaphoreSubmitInfo::default()
             .semaphore(image.drawn)
             .stage_mask(vk::PipelineStageFlags2::ALL_COMMANDS)];
 
-        let submitted = [vk::SubmitInfo2::default()
-            .wait_semaphore_infos(&waited_for)
-            .command_buffer_infos(&run)
-            .signal_semaphore_infos(&signalled)];
+        let cleared = device.submit(image.commands, &waited_for, &signalled)?;
 
-        device
-            .with_the_main_queue(|queue| unsafe {
-                raw.reset_fences(&[image.done])
-                    .and_then(|()| raw.queue_submit2(queue, &submitted, image.done))
-            })
-            .map_err(Op::Submitting.failed())?;
-
+        self.swapchain.images[self.index as usize].cleared = cleared;
         self.present()
     }
 

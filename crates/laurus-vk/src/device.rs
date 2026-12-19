@@ -9,10 +9,12 @@ use crate::{
     instance::{self, Instance},
     memory::{Allocator, Held, Holding, MemoryUse},
     require::{Capabilities, EXTENSIONS, Features, missing},
+    retired::{Graveyard, Retired},
     surface::{self, Surface},
     version::Version,
 };
 
+const EVERYTHING: u64 = u64::MAX;
 const HIGHEST_PRIORITY: [f32; 1] = [1.0];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -151,12 +153,22 @@ fn chosen(candidates: Vec<Candidate>) -> Result<Chosen> {
         })
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) struct Submission(u64);
+
+struct MainQueue {
+    raw: vk::Queue,
+    submitted: u64,
+}
+
 pub(crate) struct Shared {
     raw: ash::Device,
     physical: vk::PhysicalDevice,
     description: Description,
     main_family: u32,
-    main_queue: Mutex<vk::Queue>,
+    main_queue: Mutex<MainQueue>,
+    landed: vk::Semaphore,
+    retired: Mutex<Graveyard>,
     memory: Mutex<Allocator>,
     instance: Arc<instance::Shared>,
 }
@@ -178,8 +190,82 @@ impl Shared {
         &self.instance
     }
 
-    pub(crate) fn with_the_main_queue<T>(&self, submit: impl FnOnce(vk::Queue) -> T) -> T {
-        submit(*self.main_queue.lock())
+    pub(crate) fn with_the_main_queue<T>(&self, work: impl FnOnce(vk::Queue) -> T) -> T {
+        work(self.main_queue.lock().raw)
+    }
+
+    pub(crate) fn submit(
+        &self,
+        commands: vk::CommandBuffer,
+        waited_for: &[vk::SemaphoreSubmitInfo<'_>],
+        signalled: &[vk::SemaphoreSubmitInfo<'_>],
+    ) -> Result<Submission> {
+        let mut queue = self.main_queue.lock();
+
+        let number = queue.submitted + 1;
+        let landing = vk::SemaphoreSubmitInfo::default()
+            .semaphore(self.landed)
+            .value(number)
+            .stage_mask(vk::PipelineStageFlags2::ALL_COMMANDS);
+        let signalled: Vec<_> = signalled.iter().copied().chain([landing]).collect();
+        let run = [vk::CommandBufferSubmitInfo::default().command_buffer(commands)];
+
+        let submitted = [vk::SubmitInfo2::default()
+            .wait_semaphore_infos(waited_for)
+            .command_buffer_infos(&run)
+            .signal_semaphore_infos(&signalled)];
+
+        unsafe {
+            self.raw
+                .queue_submit2(queue.raw, &submitted, vk::Fence::null())
+        }
+        .map_err(Op::Submitting.failed())?;
+        queue.submitted = number;
+        drop(queue);
+        self.destroy_what_landed();
+
+        Ok(Submission(number))
+    }
+
+    pub(crate) fn wait_for(&self, submission: Submission) -> Result<()> {
+        let semaphores = [self.landed];
+        let values = [submission.0];
+
+        let waited_for = vk::SemaphoreWaitInfo::default()
+            .semaphores(&semaphores)
+            .values(&values);
+
+        unsafe { self.raw.wait_semaphores(&waited_for, u64::MAX) }
+            .map_err(Op::WaitingForAFrame.failed())
+    }
+
+    fn landed(&self) -> u64 {
+        unsafe { self.raw.get_semaphore_counter_value(self.landed) }.unwrap_or(0)
+    }
+
+    pub(crate) fn retire(&self, retired: Retired, held: Option<Held>) {
+        let until = self.main_queue.lock().submitted;
+
+        self.retired.lock().bury(until, retired, held);
+        self.destroy_what_landed();
+    }
+
+    pub(crate) fn retire_past_the_next_submission(&self, retired: Retired) {
+        let until = self.main_queue.lock().submitted + 1;
+
+        self.retired.lock().bury(until, retired, None);
+    }
+
+    fn destroy_what_landed(&self) {
+        self.destroy_what_waits_until(self.landed());
+    }
+
+    fn destroy_what_waits_until(&self, landed: u64) {
+        self.retired
+            .lock()
+            .destroy_what_landed(&self.raw, landed, |held| {
+                self.memory.lock().give_back(&self.raw, held);
+            });
     }
 
     pub(crate) fn hold(
@@ -191,24 +277,37 @@ impl Shared {
         self.memory.lock().hold(&self.raw, needed, wanted, holding)
     }
 
-    pub(crate) fn give_back(&self, held: Held) {
-        self.memory.lock().give_back(&self.raw, held);
-    }
-
     pub(crate) fn wait_until_idle(&self) -> Result<()> {
-        let _nothing_is_submitted_meanwhile = self.main_queue.lock();
+        let nothing_is_submitted_meanwhile = self.main_queue.lock();
 
-        unsafe { self.raw.device_wait_idle() }.map_err(Op::WaitingForTheDevice.failed())
+        unsafe { self.raw.device_wait_idle() }.map_err(Op::WaitingForTheDevice.failed())?;
+        drop(nothing_is_submitted_meanwhile);
+        self.destroy_what_waits_until(EVERYTHING);
+
+        Ok(())
     }
 }
 
 impl Drop for Shared {
     fn drop(&mut self) {
         self.wait_until_idle().ok();
+        self.destroy_what_waits_until(EVERYTHING);
         self.memory.get_mut().release_all(&self.raw);
 
-        unsafe { self.raw.destroy_device(None) };
+        unsafe {
+            self.raw.destroy_semaphore(self.landed, None);
+            self.raw.destroy_device(None);
+        }
     }
+}
+
+fn timeline_of(device: &ash::Device) -> Result<vk::Semaphore> {
+    let mut counting =
+        vk::SemaphoreTypeCreateInfo::default().semaphore_type(vk::SemaphoreType::TIMELINE);
+
+    let asked = vk::SemaphoreCreateInfo::default().push_next(&mut counting);
+
+    unsafe { device.create_semaphore(&asked, None) }.map_err(Op::CreatingASemaphore.failed())
 }
 
 #[derive(Clone)]
@@ -260,6 +359,8 @@ impl Device {
         })
         .map_err(Op::CreatingTheDevice.failed())?;
         let main_queue = unsafe { device.get_device_queue(main_family, 0) };
+        let landed =
+            timeline_of(&device).inspect_err(|_| unsafe { device.destroy_device(None) })?;
         let memory_offered = unsafe { raw.get_physical_device_memory_properties(physical) };
 
         tracing::info!(name = description.name, vulkan = %description.vulkan, "opened a Vulkan device");
@@ -270,7 +371,12 @@ impl Device {
                 physical,
                 description,
                 main_family,
-                main_queue: Mutex::new(main_queue),
+                main_queue: Mutex::new(MainQueue {
+                    raw: main_queue,
+                    submitted: 0,
+                }),
+                landed,
+                retired: Mutex::new(Graveyard::default()),
                 memory: Mutex::new(Allocator::new(memory_offered)),
                 instance: Arc::clone(instance.shared()),
             }),

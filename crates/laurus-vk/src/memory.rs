@@ -5,6 +5,7 @@ use ash::vk;
 use crate::{
     device,
     error::{Error, Memory, Op, Result},
+    retired::Retired,
     spans::{Span, Spans},
 };
 
@@ -293,11 +294,8 @@ impl Buffer {
 
 impl Drop for Buffer {
     fn drop(&mut self) {
-        unsafe { self.device.raw().destroy_buffer(self.raw, None) };
-
-        if let Some(held) = self.held.take() {
-            self.device.give_back(held);
-        }
+        self.device
+            .retire(Retired::Buffer { raw: self.raw }, self.held.take());
     }
 }
 
@@ -368,14 +366,13 @@ impl Image {
 
 impl Drop for Image {
     fn drop(&mut self) {
-        unsafe {
-            self.device.raw().destroy_image_view(self.view, None);
-            self.device.raw().destroy_image(self.raw, None);
-        }
-
-        if let Some(held) = self.held.take() {
-            self.device.give_back(held);
-        }
+        self.device.retire(
+            Retired::Image {
+                raw: self.raw,
+                view: self.view,
+            },
+            self.held.take(),
+        );
     }
 }
 

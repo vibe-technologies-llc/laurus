@@ -18,7 +18,6 @@ const LARGER_THAN_A_BLOCK: Size = Size {
     height: 2000,
 };
 const BYTES_OF_THE_LARGEST_PICTURE: u64 = 2200 * 2000 * 16;
-const RUNS_THAT_CLEAR_EVERY_FRAME_IN_FLIGHT: usize = 3;
 
 fn pictures_alive_at_once(bench: &mut Bench, recorder: &mut Recorder, count: usize, size: Size) {
     let pushed = encoding(&ImageDescription::UNDESCRIBED);
@@ -139,7 +138,7 @@ fn what_is_larger_than_a_block_is_given_one_of_its_own() {
 }
 
 #[test]
-fn an_image_no_graph_uses_any_more_is_retired_and_then_given_back() {
+fn an_image_no_graph_uses_any_more_is_given_back_once_its_last_frame_has_landed() {
     if gpu_is_skipped() {
         return;
     }
@@ -154,22 +153,10 @@ fn an_image_no_graph_uses_any_more_is_retired_and_then_given_back() {
 
     pictures_alive_at_once(&mut bench, &mut recorder, 1, LARGER);
 
-    let just_replaced = bench.device.memory();
-
-    for _ in 0..RUNS_THAT_CLEAR_EVERY_FRAME_IN_FLIGHT {
-        pictures_alive_at_once(&mut bench, &mut recorder, 1, LARGER);
-    }
-
     let holding_the_larger = bench.device.memory();
 
-    for _ in 0..=RUNS_THAT_CLEAR_EVERY_FRAME_IN_FLIGHT {
-        pictures_alive_at_once(&mut bench, &mut recorder, 1, SMALL);
-    }
+    pictures_alive_at_once(&mut bench, &mut recorder, 1, SMALL);
 
-    assert_eq!(
-        just_replaced.used,
-        holding_the_small.used + holding_the_larger.used
-    );
     assert!(holding_the_larger.used > holding_the_small.used);
     assert_eq!(bench.device.memory(), holding_the_small);
 
