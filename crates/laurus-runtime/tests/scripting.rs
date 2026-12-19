@@ -151,7 +151,7 @@ let lights = [];
 let said = "";
 let came_back = 0;
 
-fn begins() { asks("more", "KeyM"); }
+fn begins() { asks("more", "KeyM"); asks("steer", "KeyA", "KeyD"); asks("look", "Pointer"); }
 fn comes_back() { came_back += 1; }
 
 fn each_frame(seconds) {
@@ -255,6 +255,13 @@ fn a_game_that_comes_back_goes_on_as_the_one_that_was_saved_did() {
             .context("scripted")
             .is_some_and(|context| context.reads("more").is_some())
     );
+
+    for line in [
+        "\nsteer = { less = [\"KeyA\"], more = [\"KeyD\"] }",
+        "\nlook = { pointer = 1.0 }",
+    ] {
+        assert!(controls.written().contains(line), "{}", controls.written());
+    }
 
     goes_on(&mut again, 69);
 

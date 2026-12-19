@@ -3,6 +3,7 @@ use std::collections::BTreeSet;
 use laurus_platform::{Event, Lean, PadButton, Press, Side};
 
 const SIDES: [Side; 2] = [Side::Left, Side::Right];
+const PLAYED_WITH_FROM: f32 = 0.5;
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct State {
@@ -12,6 +13,16 @@ pub struct State {
 }
 
 impl State {
+    pub fn is_played_with(&self) -> bool {
+        !self.held.is_empty()
+            || self
+                .sticks
+                .iter()
+                .map(|stick| stick.length())
+                .chain(self.triggers)
+                .any(|by| by > PLAYED_WITH_FROM)
+    }
+
     pub fn of_all<'a>(pads: impl IntoIterator<Item = &'a Self>) -> Self {
         pads.into_iter().fold(Self::default(), |mut all, pad| {
             all.held.extend(&pad.held);
@@ -89,6 +100,29 @@ mod tests {
         assert_eq!(both.held, held.held);
         assert_eq!(both.sticks, held.sticks);
         assert_eq!(both.triggers, idle.triggers);
+    }
+
+    #[test]
+    fn a_pad_that_trembles_where_it_lies_is_not_played_with() {
+        let drifts = State {
+            sticks: [
+                Lean {
+                    right: 0.1,
+                    up: 0.2,
+                },
+                Lean::default(),
+            ],
+            triggers: [0.05, 0.0],
+            ..State::default()
+        };
+        let pulled = State {
+            triggers: [0.0, 0.8],
+            ..State::default()
+        };
+
+        assert!(!drifts.is_played_with());
+        assert!(pulled.is_played_with());
+        assert!(holding(PadButton::South, 0.0).is_played_with());
     }
 
     #[test]

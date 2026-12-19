@@ -1,18 +1,25 @@
+use laurus_platform::PadModel;
+
 pub type Result<T> = std::result::Result<T, Error>;
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    #[error("this is not text that bindings are written in")]
+    #[error("this is not text that {kind} are written in")]
     NotText {
+        kind: &'static str,
         #[source]
         source: Box<toml::de::Error>,
     },
-    #[error("this says it holds no laurus bindings")]
-    NotBindings,
+    #[error("this says it holds no laurus {kind}")]
+    NotOfItsKind { kind: &'static str },
     #[error(
-        "these bindings were written by something newer, as version {held} where {known} is known"
+        "these {kind} were written by something newer, as version {held} where {known} is known"
     )]
-    FromTheFuture { held: u32, known: u32 },
+    FromTheFuture {
+        kind: &'static str,
+        held: u32,
+        known: u32,
+    },
     #[error("{action} of {context} is bound as another kind of action is")]
     BoundAsAnotherKind { context: String, action: String },
     #[error(
@@ -23,6 +30,10 @@ pub enum Error {
     NoSuchDeadZone,
     #[error("{name} is nothing an action can be bound to")]
     NoSuchSource { name: String },
+    #[error("{name} is no model of a pad, as its maker, its number and its version are")]
+    NoSuchModel { name: String },
+    #[error("{part} of the pad {model} is nothing a pad has, or is on no wire")]
+    OnNoWire { model: PadModel, part: String },
 }
 
 #[cfg(test)]

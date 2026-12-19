@@ -60,9 +60,11 @@ With --times it says how long the device took over each pass of a frame, and how
 memory is in use. With --memory no more of that is used than so many megabytes, as on a smaller
 device.
 
-Bindings are printed as they are written in bindings.toml, in the laurus folder of
-$XDG_CONFIG_HOME (~/.config), where those that are changed are put. Those of a scene are
-with what its project asks for.
+Bindings are printed as they are written in bindings.toml. Those changed for a project's game are
+in games/<its name>/bindings.toml, in the laurus folder of $XDG_CONFIG_HOME (~/.config); what
+bindings.toml of that folder says counts beneath them, for every game. Those of a scene are
+with what its project asks for. A pad the system does not know has its buttons named from the
+settings, which pads.toml beside it keeps.
 
 Fsr takes AMD's signed libraries in from the folder they were downloaded to, whatever they are
 named there: amd_fidelityfx_vk.dll and amd_fidelityfx_upscaler_vk.dll of FidelityFX SDK 2.4.0.

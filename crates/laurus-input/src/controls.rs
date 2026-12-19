@@ -4,12 +4,12 @@ use std::{
 };
 
 use laurus_platform::Event;
-use toml::Table;
 
 use crate::{
     input::{Input, Now, Word},
     listening::Listening,
     source::Source,
+    written::Wishes,
 };
 
 #[derive(Clone, Debug, PartialEq)]
@@ -58,7 +58,7 @@ pub struct Controls {
     step: Heard,
     keys_are_typed_with: bool,
     pub(crate) listening: Listening,
-    pub(crate) wishes: Table,
+    pub(crate) wishes: Wishes,
 }
 
 #[derive(Default)]
@@ -272,7 +272,7 @@ impl Controls {
             .entry(name)
             .or_default()
             .actions
-            .insert(action, wished.unwrap_or(reads));
+            .insert(action, wished);
     }
 
     pub fn forgets(&mut self, context: &str) {
@@ -457,6 +457,10 @@ impl Controls {
             };
 
             for (action, reads) in &context.actions {
+                if input.knows(action) {
+                    continue;
+                }
+
                 input = input.with(action.clone(), audible.now(reads, heard.before.now(action)));
             }
 

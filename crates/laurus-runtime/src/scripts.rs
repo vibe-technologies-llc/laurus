@@ -8,6 +8,7 @@ use laurus_script::{Hook, Scripts};
 use crate::{
     error::{Error, Result},
     roots::Roots,
+    verbs::{THE_POINTER, THE_WHEEL},
     watch::{Eye, Watcher},
 };
 
@@ -26,6 +27,12 @@ pub fn scripting(registry: &Registry, scripts: &Scripts) -> String {
         writeln!(text, "  {verb}").ok();
     }
 
+    writeln!(
+        text,
+        "\nkeys are keys and buttons by their names, with commas between; alone, {THE_POINTER} is how far the\n\
+         pointer is pushed and {THE_WHEEL} how many notches it turns, which toward and along answer"
+    )
+    .ok();
     text.push_str("\nan entity has id, name, parent, children, and the parts\n");
 
     for part in registry.parts() {

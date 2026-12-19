@@ -71,8 +71,8 @@ spot = { inner = 20.0, outer = 45.0 }
   nobody flies out of (`nobody_flies`), and `bindings`, tables as `bindings.toml` has them. Those rebind the
   engine's own actions, and under `bindings.scripted` add new ones of any kind for scripts to ask
   (`a_project_binds_what_its_game_asks_for_and_takes_the_flying_out_of_it`). The order is the
-  engine, the project, the person: their `bindings.toml` and `preferences.toml` (`fills_the_screen`,
-  `frames_a_second`) have the last word. `window_for` is the window asked for. `frames_a_second` is a limit and no aim: frames
+  engine, the project, the person: what they bound for every game, then for this one (`platform.md`), and
+  `preferences.toml` (`fills_the_screen`, `frames_a_second`, `crouch`) have the last word. `window_for` is the window asked for. `frames_a_second` is a limit and no aim: frames
   wait for it (`left_to_wait`), and without it for the display alone. The Display choice
   writes "display" to the person's preferences to lift a project's limit. Resetting graphics
   removes the override.

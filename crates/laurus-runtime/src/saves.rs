@@ -13,7 +13,7 @@ use bevy_ecs::{
 };
 use glam::DVec3;
 use laurus_asset::write_whole;
-use laurus_input::{Reads, Source};
+use laurus_input::{Reads, is_a_word};
 use laurus_physics::Moving;
 use laurus_scene::{Changes, Clock, Id, Known, Registry, Scene, Step, Whole, headed, undated};
 use laurus_script::{Dice, Later, Resumes, Said, Telling, Told, scripts_keep};
@@ -75,7 +75,7 @@ pub struct Saved {
     held: Table,
 }
 
-fn plain(name: &str) -> String {
+pub fn plain(name: &str) -> String {
     let plain: String = name
         .chars()
         .take(LONGEST_NAME)
@@ -417,17 +417,7 @@ fn asked_in(world: &World) -> Table {
 
     scripted
         .actions()
-        .filter_map(|action| {
-            let Reads::Button(sources) = scripted.reads(action)? else {
-                return None;
-            };
-            let sources = sources
-                .iter()
-                .map(|source| source.to_string().into())
-                .collect();
-
-            Some((action.to_owned(), Value::Array(sources)))
-        })
+        .filter_map(|action| Some((action.to_owned(), scripted.reads(action)?.as_said())))
         .collect()
 }
 
@@ -652,15 +642,11 @@ impl Saved {
                 continue;
             }
 
-            let sources: Vec<Source> = keys
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter_map(Value::as_str)
-                .filter_map(Source::named)
-                .collect();
-
-            controls.also_asks(SCRIPTED, action.clone(), Reads::Button(sources));
+            if is_a_word(action)
+                && let Some(reads) = Reads::said_by(keys)
+            {
+                controls.also_asks(SCRIPTED, action.clone(), reads);
+            }
         }
     }
 }

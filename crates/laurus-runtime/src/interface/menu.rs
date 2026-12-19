@@ -13,6 +13,8 @@ use laurus_render::{Area, Overlay, View};
 use super::{Going, Hearing, INTERFACE, Pointing, Screen, among_buttons, goes};
 use crate::{
     error::Result,
+    naming::{HOW_TO_GO_ON, Heard, Naming},
+    pads::PadThere,
     settings::{Change, Kind, Listening, Page, Setting, UPSCALER, capitalized, opens},
     stage::Stage,
 };
@@ -31,6 +33,7 @@ const GAP: f32 = 12.0;
 const PAD: f32 = 32.0;
 const ROUND: f32 = 8.0;
 const WIDE: f32 = 1110.0;
+const LONGEST_NAME_OF_A_PAD: usize = 36;
 
 #[derive(Clone, Copy)]
 enum Does {
@@ -41,6 +44,8 @@ enum Does {
     Add(usize),
     Remove(usize),
     Restore(usize),
+    Name(usize),
+    Forget(usize),
     Reset,
     Close,
 }
@@ -61,6 +66,8 @@ pub(crate) struct Menu {
     list: Entity,
     hint: Entity,
     listening: Option<Listening>,
+    pads: Vec<PadThere>,
+    naming: Option<Naming>,
     pointing: Pointing,
     going: Going,
     controls: Controls,
@@ -194,6 +201,62 @@ impl Layout {
         }
     }
 
+    fn pad(&mut self, list: Entity, there: &PadThere, index: usize) {
+        let row = self.panel(
+            list,
+            Panel {
+                holds: "across".into(),
+                high: Some(76.0),
+                within: 10.0,
+                gap: 8.0,
+                colour: PANEL,
+                round: ROUND,
+                opacity: 1.0,
+                ..Panel::default()
+            },
+        );
+        let name = limited(&there.pad.name, LONGEST_NAME_OF_A_PAD);
+
+        self.text(row, &name, TYPE, INK, None);
+
+        if there.is_named {
+            self.button(row, "Name again", Some(220.0), Does::Name(index));
+            self.button(row, "Forget", Some(130.0), Does::Forget(index));
+        } else {
+            let button = self.button(row, "Name its buttons", Some(290.0), Does::Name(index));
+
+            self.highlight(button, SELECTED, INK);
+        }
+    }
+
+    fn naming(&mut self, list: Entity, naming: &Naming) {
+        let (step, steps) = naming.step();
+        let room = self.panel(
+            list,
+            Panel {
+                fills: true,
+                within: PAD,
+                gap: PAD,
+                colour: PANEL,
+                round: ROUND,
+                opacity: 1.0,
+                ..Panel::default()
+            },
+        );
+
+        let name = limited(naming.name(), LONGEST_NAME_OF_A_PAD);
+
+        self.text(
+            room,
+            &format!("{name}   ·   {step} / {steps}"),
+            TYPE,
+            SECONDARY,
+            None,
+        );
+        self.text(room, naming.asks(), 42.0, INK, None);
+        self.text(room, HOW_TO_GO_ON, TYPE, BLUE, None);
+    }
+
     fn binding(&mut self, list: Entity, binding: &Binding, index: usize, slot: usize) {
         let row = self.panel(
             list,
@@ -289,6 +352,8 @@ impl Menu {
             list: Entity::PLACEHOLDER,
             hint: Entity::PLACEHOLDER,
             listening: None,
+            pads: Vec::new(),
+            naming: None,
             pointing: Pointing::default(),
             going: Going::default(),
             controls,
@@ -355,6 +420,8 @@ impl Menu {
         }
 
         let help = match self.page {
+            _ if self.naming.is_some() => "Each button is named by where it is on the pad.",
+
             Page::Graphics => {
                 "Native AA uses the full viewport. Lower presets use a fixed resolution."
             }
@@ -378,6 +445,41 @@ impl Menu {
         );
         layout.world.entity_mut(self.list).insert(scroll);
 
+        if let Some(naming) = &self.naming {
+            layout.naming(self.list, naming);
+        } else {
+            self.lists(&mut layout, stage);
+        }
+
+        if self.naming.is_none() {
+            let bottom = layout.row(root, 64.0);
+
+            layout.button(bottom, "Restore defaults", Some(268.0), Does::Reset);
+            layout.text(bottom, "", TYPE, INK, None);
+
+            let done = layout.button(bottom, "Done", Some(192.0), Does::Close);
+
+            layout.highlight(done, SELECTED, INK);
+        }
+
+        self.layout = layout;
+    }
+
+    fn lists(&mut self, layout: &mut Layout, stage: &Stage) {
+        if self.page == Page::Controls {
+            self.pads = stage.pads();
+
+            if !self.pads.is_empty() {
+                let row = layout.row(self.list, 46.0);
+
+                layout.text(row, "PADS UNKNOWN TO THE SYSTEM", 22.0, BLUE, None);
+            }
+
+            for (index, there) in self.pads.iter().enumerate() {
+                layout.pad(self.list, there, index);
+            }
+        }
+
         for setting in self.page.settings() {
             if setting == UPSCALER
                 && let Some(reason) = stage.fsr_unavailable()
@@ -393,40 +495,54 @@ impl Menu {
             layout.setting(self.list, setting, stage.setting(setting));
         }
 
-        if self.page == Page::Controls {
-            self.bindings = stage.bindings();
-
-            let mut context = "";
-
-            for (index, binding) in self.bindings.iter().enumerate() {
-                if binding.context != context {
-                    context = binding.context;
-
-                    let row = layout.row(self.list, 46.0);
-
-                    layout.text(row, &context.to_uppercase(), 22.0, BLUE, None);
-                }
-
-                let slot = self.slots.entry(index).or_default();
-
-                *slot = (*slot).min(binding.sources.len().saturating_sub(1));
-
-                layout.binding(self.list, binding, index, *slot);
-            }
+        if self.page != Page::Controls {
+            return;
         }
 
-        let bottom = layout.row(root, 64.0);
+        self.bindings = stage.bindings();
 
-        layout.button(bottom, "Restore defaults", Some(268.0), Does::Reset);
-        layout.text(bottom, "", TYPE, INK, None);
+        let mut context = "";
 
-        let done = layout.button(bottom, "Done", Some(192.0), Does::Close);
+        for (index, binding) in self.bindings.iter().enumerate() {
+            if binding.context != context {
+                context = binding.context;
 
-        layout.highlight(done, SELECTED, INK);
-        self.layout = layout;
+                let row = layout.row(self.list, 46.0);
+
+                layout.text(row, &context.to_uppercase(), 22.0, BLUE, None);
+            }
+
+            let slot = self.slots.entry(index).or_default();
+
+            *slot = (*slot).min(binding.sources.len().saturating_sub(1));
+
+            layout.binding(self.list, binding, index, *slot);
+        }
     }
 
     pub fn refresh(&mut self, stage: &Stage) {
+        if self.listening.is_none() {
+            self.build(stage, true);
+        }
+    }
+
+    fn name(&mut self, stage: &mut Stage, events: &[Event]) {
+        let Some(naming) = &mut self.naming else {
+            return;
+        };
+
+        match naming.heard(events) {
+            Heard::Nothing => return,
+            Heard::AsksForTheNext => {}
+            Heard::GivenUp => self.naming = None,
+
+            Heard::Named(change) => {
+                stage.adjust(change);
+                self.naming = None;
+            }
+        }
+
+        self.controls.let_go();
         self.build(stage, true);
     }
 
@@ -489,6 +605,12 @@ impl Menu {
     ) -> bool {
         self.pointing.has_moved = false;
         self.pointing.hears(events, area);
+
+        if self.naming.is_some() {
+            self.name(stage, events);
+
+            return true;
+        }
 
         if let Some(listening) = &self.listening {
             if let Some(change) = listening.heard(events) {
@@ -571,6 +693,17 @@ impl Menu {
                     self.build(stage, true);
                 }
 
+                Does::Name(index) => {
+                    self.naming = Some(Naming::of(self.pads[index].pad.clone()));
+                    self.going = Going::default();
+                    self.build(stage, true);
+                }
+
+                Does::Forget(index) => {
+                    stage.adjust(Change::Wire(self.pads[index].pad.model, None));
+                    self.build(stage, true);
+                }
+
                 Does::Reset => {
                     stage.adjust(Change::Reset(self.page));
                     self.build(stage, true);
@@ -581,5 +714,168 @@ impl Menu {
         }
 
         true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{env, fs, path::PathBuf, process, time::Duration};
+
+    use laurus_platform::{
+        Event, Key, PadButton, PadModel, PadPart, Press, Size, Toward, Wire, WiredPad,
+    };
+    use laurus_render::{Area, Validation};
+
+    use super::Menu;
+    use crate::{
+        capture::without_a_window,
+        game::Game,
+        settings::Page,
+        stage::{Folders, Stage},
+    };
+
+    const SIZE: Size = Size {
+        width: 1920,
+        height: 1080,
+    };
+    const A_SCENE: &str = "laurus = \"scene\"\nversion = 1\n[sky]\n";
+    const MODEL: PadModel = PadModel {
+        vendor: 0x0810,
+        product: 0xe501,
+        version: 0x0110,
+    };
+
+    struct Scratch(PathBuf);
+
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            fs::remove_dir_all(&self.0).ok();
+        }
+    }
+
+    struct Seen {
+        menu: Menu,
+        stage: Stage,
+    }
+
+    impl Seen {
+        fn hears(&mut self, events: &[Event]) -> bool {
+            self.menu.hear(
+                &mut self.stage,
+                events,
+                Area::whole(SIZE),
+                Duration::from_millis(16),
+            )
+        }
+
+        fn taps(&mut self, keys: &[Key]) {
+            for &key in keys {
+                for press in [Press::Pressed, Press::Released] {
+                    assert!(self.hears(&[Event::Key { key, press }]), "{key}");
+                }
+            }
+        }
+
+        fn strikes(&mut self, wire: Wire) {
+            for press in [Press::Pressed, Press::Released] {
+                self.hears(&[Event::PadWired {
+                    model: MODEL,
+                    wire,
+                    press,
+                }]);
+            }
+        }
+    }
+
+    #[test]
+    fn a_pad_that_is_not_known_is_named_from_the_controls_page() {
+        if env::var("LAURUS_GPU").as_deref() == Ok("skip") {
+            return;
+        }
+
+        let scratch = Scratch(env::temp_dir().join(format!("laurus-menu-{}", process::id())));
+        let folder = |name: &str| scratch.0.join(name);
+        let folders = Folders {
+            sources: folder("sources"),
+            library: folder("library"),
+            settings: folder("settings"),
+            saves: folder("saves"),
+            upscaler: folder("fsr"),
+        };
+
+        fs::create_dir_all(&scratch.0).expect("a folder");
+        fs::write(folder("scene.toml"), A_SCENE).expect("a scene");
+
+        let gpu = without_a_window(Validation::Required).expect("a device");
+        let mut stage = Stage::open(&gpu, &folder("scene.toml"), &folders, Game::default())
+            .expect("a staged scene");
+
+        assert!(stage.pads_are_there(&[WiredPad {
+            model: MODEL,
+            name: "USB Gamepad".to_owned(),
+        }]));
+        assert!(stage.take_what_pads_were_named().is_some());
+
+        let menu = Menu::new(stage.screen_for_settings(&gpu), &stage);
+        let mut seen = Seen { menu, stage };
+
+        seen.taps(&[Key::ArrowDown, Key::ArrowRight, Key::ArrowRight, Key::Enter]);
+
+        assert_eq!(seen.menu.page, Page::Controls);
+
+        seen.taps(&[Key::ArrowDown, Key::Enter]);
+
+        assert!(seen.menu.naming.is_some());
+
+        seen.strikes(Wire::Button { number: 290 });
+        seen.strikes(Wire::Button { number: 289 });
+
+        while seen
+            .menu
+            .naming
+            .as_ref()
+            .is_some_and(|naming| naming.asks() != "Press up on the cross")
+        {
+            seen.taps(&[Key::Space]);
+        }
+
+        seen.strikes(Wire::Axis {
+            number: 1,
+            toward: Toward::Less,
+        });
+
+        while seen.menu.naming.is_some() {
+            seen.taps(&[Key::Space]);
+        }
+
+        let wirings = seen
+            .stage
+            .take_what_pads_were_named()
+            .expect("what it was named");
+        let written = fs::read_to_string(folder("settings/pads.toml")).expect("a file");
+
+        assert_eq!(
+            wirings[&MODEL],
+            [
+                (
+                    PadPart::Button(PadButton::South),
+                    Wire::Button { number: 290 }
+                ),
+                (
+                    PadPart::Button(PadButton::East),
+                    Wire::Button { number: 289 }
+                ),
+                (
+                    PadPart::Button(PadButton::Up),
+                    Wire::Axis {
+                        number: 1,
+                        toward: Toward::Less
+                    }
+                ),
+            ]
+            .into()
+        );
+        assert!(written.contains("USB Gamepad"), "{written}");
+        assert!(seen.stage.pads()[0].is_named);
     }
 }

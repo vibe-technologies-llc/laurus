@@ -59,6 +59,18 @@ pub enum Error {
         #[source]
         source: laurus_input::Error,
     },
+    #[error("the pads in {} could not be read", path.display())]
+    ReadingPads {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
+    #[error("the pads in {} make no sense", path.display())]
+    Pads {
+        path: PathBuf,
+        #[source]
+        source: laurus_input::Error,
+    },
     #[error("what is preferred could not be read from {}", path.display())]
     ReadingPreferences {
         path: PathBuf,

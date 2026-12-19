@@ -272,11 +272,15 @@ fn what_is_wrong_with_bindings_is_said_and_none_of_them_is_taken() {
     assert!(matches!(read("laurus ="), Some(Error::NotText { .. })));
     assert!(matches!(
         read("laurus = \"scene\"\nversion = 1"),
-        Some(Error::NotBindings)
+        Some(Error::NotOfItsKind { kind: "bindings" })
     ));
     assert!(matches!(
         read("laurus = \"bindings\"\nversion = 2"),
-        Some(Error::FromTheFuture { held: 2, known: 1 })
+        Some(Error::FromTheFuture {
+            held: 2,
+            known: 1,
+            ..
+        })
     ));
     assert!(matches!(
         read(
@@ -474,4 +478,136 @@ fn opening_a_menu_lets_go_of_held_keys_and_discards_presses_waiting_for_a_step()
 
     assert!(controls.since_the_last_frame().released("jump"));
     assert!(!controls.since_the_last_step().pressed("jump"));
+}
+
+fn hearing(context: &Controls, action: &str) -> Reads {
+    context
+        .context("on-foot")
+        .and_then(|context| context.reads(action))
+        .expect("it is read")
+        .clone()
+}
+
+#[test]
+fn what_is_bound_for_every_game_counts_beneath_what_is_bound_for_this_one() {
+    let mut one = controls();
+    let mut other = controls();
+
+    for controls in [&mut one, &mut other] {
+        controls
+            .bind_beneath_as_written(
+                "laurus = \"bindings\"\nversion = 1\ndead_zone = 0.3\n\
+                 [on-foot]\njump = [\"KeyJ\"]\nrise = [\"KeyQ\"]\nwalk = { left = [\"KeyL\"], right = [\"KeyR\"] }",
+            )
+            .expect("bindings");
+    }
+
+    one.bind_as_written(
+        "laurus = \"bindings\"\nversion = 1\n[on-foot]\njump = [\"KeyK\"]\nwalk = { right = [\"KeyT\"] }",
+    )
+    .expect("bindings");
+
+    assert_eq!(hearing(&one, "jump"), Reads::button([Key::KeyK]));
+    assert_eq!(hearing(&other, "jump"), Reads::button([Key::KeyJ]));
+    assert_eq!(
+        hearing(&other, "rise"),
+        Reads::between([Key::KeyQ], [Key::KeyE])
+    );
+    assert_eq!(
+        hearing(&one, "walk"),
+        Reads::way(
+            vec![Key::KeyL],
+            vec![Key::KeyT],
+            vec![Key::KeyS],
+            vec![Key::KeyW, Key::ArrowUp]
+        )
+    );
+    assert!(one.written().contains("dead_zone = 0.3"));
+    assert!(!one.changes().contains("dead_zone"));
+
+    let mut again = controls();
+
+    again.wishes_are(one.wishes().clone()).expect("wishes");
+
+    assert_eq!(again.contexts, one.contexts);
+}
+
+#[test]
+fn what_is_put_back_is_as_the_game_is_made_whatever_is_bound_for_every_game() {
+    let every = "laurus = \"bindings\"\nversion = 1\n\
+                 [on-foot]\njump = [\"KeyJ\"]\nwalk = { left = [\"KeyL\"] }";
+    let mut first = controls();
+
+    first.bind_beneath_as_written(every).expect("bindings");
+
+    for binding in first.bindings() {
+        assert!(first.rebind(&binding, None));
+    }
+
+    assert_eq!(first.contexts, controls().contexts);
+
+    let mut again = controls();
+
+    again.bind_beneath_as_written(every).expect("bindings");
+    again.bind_as_written(&first.changes()).expect("changes");
+
+    assert_eq!(again.contexts, controls().contexts);
+
+    let left = again
+        .bindings()
+        .into_iter()
+        .find(|binding| binding.side == "left")
+        .expect("left");
+
+    assert!(again.rebind(&left, Some(&[Key::KeyU.into()])));
+    assert_eq!(
+        hearing(&again, "walk"),
+        Reads::way(
+            vec![Key::KeyU],
+            vec![Key::KeyD],
+            vec![Key::KeyS],
+            vec![Key::KeyW, Key::ArrowUp]
+        )
+    );
+}
+
+#[test]
+fn every_kind_of_asking_is_read_back_as_it_is_said() {
+    for reads in [
+        Reads::button([Key::KeyE]),
+        Reads::between([Source::from(Key::KeyA)], [Source::Trigger(Side::Right)]),
+        Reads::way([Key::KeyA], [Key::KeyD], [Key::KeyS], [Key::KeyW]),
+        Reads::Push { times: 0.5 },
+        Reads::Wheel { times: 2.0 },
+    ] {
+        assert_eq!(Reads::said_by(&reads.as_said()), Some(reads));
+    }
+
+    assert_eq!(Reads::said_by(&toml::Value::from(4)), None);
+}
+
+#[test]
+fn of_two_contexts_that_ask_by_one_name_the_one_above_is_answered() {
+    let mut controls = controls();
+
+    controls.declare(
+        "driving",
+        Context::default().with("look", Reads::Push { times: 1.0 }),
+    );
+    controls.enter("driving");
+    controls.hear(&Event::PointerPushed {
+        by: Position { x: 2.0, y: 4.0 },
+    });
+
+    let above = controls.since_the_last_frame();
+
+    controls.leave("driving");
+    controls.hear(&Event::PointerPushed {
+        by: Position { x: 2.0, y: 4.0 },
+    });
+
+    let below = controls.since_the_last_frame();
+
+    assert_eq!(above.toward("look"), [2.0, 4.0]);
+    assert_eq!(below.toward("look"), [1.0, 2.0]);
 }

@@ -37,11 +37,12 @@ use crate::{
         motions_hold_still,
     },
     person::{
-        ON_FOOT, Person, a_person_walks_where_asked, eyes_go_down_and_up, eyes_look_around,
-        on_foot, the_seat_is_taken_or_left, who_is_played_takes_the_seat,
+        CrouchStays, ON_FOOT, Person, a_person_walks_where_asked, eyes_go_down_and_up,
+        eyes_look_around, on_foot, the_seat_is_taken_or_left, who_is_played_takes_the_seat,
     },
     preferences::Volumes,
     regions::{Faded, LooksFrom, Regions, far_regions_fade},
+    rumble::{Rumbling, rumbles_wear_off},
     saves::Saves,
     screen::{WINDOW, of_the_window},
     scripts::scripting,
@@ -110,6 +111,7 @@ pub struct Taped {
     pub frame: Input,
     pub pointing: Pointing,
     pub strokes: Strokes,
+    pub crouch_stays: CrouchStays,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Resource)]
@@ -161,6 +163,8 @@ impl Default for Game {
         world.init_resource::<Going>();
         world.init_resource::<Chosen>();
         world.init_resource::<Volumes>();
+        world.init_resource::<Rumbling>();
+        world.init_resource::<CrouchStays>();
         world.init_resource::<Physics>();
         world.init_resource::<Touches>();
         world.init_resource::<Forms>();
@@ -250,6 +254,7 @@ impl Default for Game {
         fixed.add_systems(a_person_walks_where_asked.in_set(Fixed::Decide));
         frame.add_systems(
             (
+                rumbles_wear_off,
                 the_seat_is_taken_or_left,
                 the_interface_hears,
                 eyes_look_around,
@@ -383,6 +388,7 @@ impl Game {
     pub fn replay(&mut self, taped: &Taped) {
         self.world.insert_resource(taped.pointing);
         self.world.insert_resource(taped.strokes.clone());
+        self.world.insert_resource(taped.crouch_stays);
         self.ran(
             taped.passed,
             |_, step| taped.steps.get(step).cloned().unwrap_or_default(),
@@ -413,6 +419,7 @@ impl Game {
                 .min(LONGEST_FRAME)
                 .mul_f32(clock.pace.clamp(0.0, 100.0))
         };
+        let crouch_stays = *self.world.resource::<CrouchStays>();
         let mut steps = Vec::new();
 
         self.left_over += passed;
@@ -456,6 +463,7 @@ impl Game {
             frame,
             pointing,
             strokes,
+            crouch_stays,
         }
     }
 

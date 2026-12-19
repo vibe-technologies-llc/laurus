@@ -77,7 +77,7 @@ impl Reach {
         ((f64::from(value) - f64::from(self.least)) / whole).clamp(0.0, 1.0) as f32
     }
 
-    fn off_the_middle(self, value: i32) -> f32 {
+    pub fn off_the_middle(self, value: i32) -> f32 {
         if self.most <= self.least {
             return 0.0;
         }

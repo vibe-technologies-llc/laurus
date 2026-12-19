@@ -23,8 +23,15 @@ the scene and neither the renderer nor a device. `interface.rs` of `laurus-runti
 - Both menus read the same `Setting` declarations for labels, bounds, choices,
   defaults and storage. Graphics chooses a fixed tracing resolution, upscaler,
   frame rate limit and whether the window fills the screen. Native AA is the default. Audio takes its groups from `Volumes`.
-  Controls lists actions and their directions from the running game.
+  Controls lists actions and their directions from the running game, how strongly a pad shakes
+  (`RUMBLE`) and whether crouching is held or pressed once (`CROUCH`), which until a person
+  chooses is as the one who is played has it.
   `the_game_menu_takes_the_keys_and_keeps_what_was_chosen` exercises a hosted session.
+- **Controls offers to name each pad the system does not know** (`platform.md`), and only those.
+  `Naming` walks through the pad part by part and is the same in both menus. It is told by
+  where a button is. It goes on by the keyboard alone, since the pad cannot be asked
+  (`HOW_TO_GO_ON`), and nothing is kept until the end
+  (`a_pad_that_is_not_known_is_named_from_the_controls_page`).
 
 ## Where things stand
 

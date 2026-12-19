@@ -2,6 +2,7 @@ use bevy_ecs::{
     entity::Entity,
     hierarchy::{ChildOf, Children},
     query::With,
+    resource::Resource,
     system::{Query, Res, ResMut, SystemParam, SystemState},
     world::World,
 };
@@ -44,6 +45,9 @@ scene::part! {
         is_played: bool = false, Kind::Flag;
     }
 }
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Resource)]
+pub struct CrouchStays(pub Option<bool>);
 
 fn gets_up_or_down() -> Reads {
     Reads::button([Source::from(Key::KeyF), PadButton::North.into()])
@@ -240,7 +244,7 @@ pub fn eyes_go_down_and_up(
 }
 
 pub fn a_person_walks_where_asked(
-    asked: Res<'_, Asked>,
+    (asked, crouch_stays): (Res<'_, Asked>, Res<'_, CrouchStays>),
     seat: Res<'_, Seat>,
     people: People<'_, '_>,
     places: Query<'_, '_, &Place>,
@@ -293,7 +297,7 @@ pub fn a_person_walks_where_asked(
         walking.leaps = speed_of_a_leap(person.leap);
     }
 
-    let crouches = if person.crouch_stays {
+    let crouches = if crouch_stays.0.unwrap_or(person.crouch_stays) {
         walker.crouches != (asked.0.pressed(CROUCH) && !swims)
     } else {
         asked.0.held(CROUCH)
@@ -347,7 +351,7 @@ mod tests {
     use laurus_platform::{Event, Press};
     use laurus_scene::{Id, Known, Place, Scene, View, Written};
 
-    use super::{Key, Person};
+    use super::{CrouchStays, Key, Person};
     use crate::game::{Bound, Game, Seat};
 
     const A_SIXTIETH: Duration = Duration::from_nanos(1_000_000_000 / 60 + 1);
@@ -452,6 +456,26 @@ mod tests {
         tap(&mut game, Key::KeyF);
 
         assert_eq!(*game.world.resource::<Seat>(), Seat::default());
+    }
+
+    #[test]
+    fn a_person_says_whether_crouching_is_held_or_pressed_once_whatever_the_game_does() {
+        let crouches_after_a_tap = |said: Option<bool>| {
+            let mut game = with_a_person_on_a_floor(true);
+
+            game.world.insert_resource(CrouchStays(said));
+            game.advance(A_SIXTIETH);
+            tap(&mut game, Key::KeyC);
+            game.advance(A_SIXTIETH);
+
+            let mut walkers = game.world.query::<&Walker>();
+
+            walkers.single(&game.world).expect("someone").crouches
+        };
+
+        assert!(!crouches_after_a_tap(None));
+        assert!(!crouches_after_a_tap(Some(false)));
+        assert!(crouches_after_a_tap(Some(true)));
     }
 
     #[test]

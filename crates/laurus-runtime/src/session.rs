@@ -11,7 +11,7 @@ use laurus_audio::{Desk, desk_and_mixer};
 use laurus_color::ImageDescription;
 use laurus_input::Source;
 use laurus_interface::Interface;
-use laurus_platform::{Event, Request, Size, Wait, Window as _};
+use laurus_platform::{Event, Gamepads as _, Press, Request, Rumble, Size, Wait, Window as _};
 use laurus_render::{
     Area, Complaints, Cover, Drawn, Eye, Gpu, Outlines, Renderer, Seen, Shot, Showing, Validation,
     View,
@@ -26,6 +26,7 @@ use crate::{
     overseer::{Around, Nobody, Overseer, Pointed, Watched},
     pace::{A_SIXTIETH, left_to_wait},
     person::stands_where_one_flew,
+    rumble::Told,
     saves::Saved,
     screen::FILLS_THE_SCREEN,
     settings::{FULL, opens},
@@ -81,6 +82,7 @@ pub struct Session {
     fsr_unavailable: Option<Unavailable>,
     window: Window,
     pads: Pads,
+    told_the_pads: Told,
     is_focused: bool,
     events: Vec<Event>,
     refresh: Duration,
@@ -89,6 +91,19 @@ pub struct Session {
 }
 
 const OPENS_A_SCENE: &str = "laurus-scene";
+
+const fn is_pressed_without_a_pad(event: &Event) -> bool {
+    matches!(
+        event,
+        Event::Key {
+            press: Press::Pressed,
+            ..
+        } | Event::PointerButton {
+            press: Press::Pressed,
+            ..
+        }
+    )
+}
 
 enum Granted {
     Here,
@@ -169,6 +184,7 @@ impl Playing {
 
     fn follow(&mut self, events: &[Event], world_in: Area, passed: Duration) {
         self.stage.follow_the_mouse();
+        self.stage.follow_how_one_crouches();
 
         let world = &mut self.stage.game.world;
 
@@ -250,6 +266,7 @@ impl Session {
             fsr_unavailable: None,
             window,
             pads: Pads::default(),
+            told_the_pads: Told::default(),
             is_focused: false,
             events: Vec::new(),
             refresh: A_SIXTIETH,
@@ -372,7 +389,15 @@ impl Session {
         Ok(())
     }
 
+    fn shakes_the_pads(&mut self, rumble: Rumble, passed: Duration) {
+        if let Some(rumble) = self.told_the_pads.news(rumble, passed) {
+            self.pads.rumble(rumble);
+        }
+    }
+
     fn give_up_what_is_shown(&mut self) {
+        self.shakes_the_pads(Rumble::NOTHING, Duration::ZERO);
+
         match mem::replace(&mut self.shown, Shown::Pattern) {
             Shown::Pattern => {}
 
@@ -576,6 +601,10 @@ impl Session {
             }
         }
 
+        if self.events.iter().any(is_pressed_without_a_pad) {
+            self.pads.are_put_down();
+        }
+
         self.pads.pump(self.is_focused, &mut self.events);
         self.follow_the_display()?;
 
@@ -621,6 +650,7 @@ impl Session {
         }
 
         let mut overlays = Vec::new();
+        let mut rumble = Rumble::NOTHING;
         let mut outlines = Outlines::default();
 
         let showing = match &mut self.shown {
@@ -646,6 +676,12 @@ impl Session {
                 let area = overseen.world_in;
                 let before = playing.stage.setting(FULL);
 
+                let others = playing.stage.pads_are_there(self.pads.wired());
+
+                if others && let Some(menu) = &mut playing.menu {
+                    menu.refresh(&playing.stage);
+                }
+
                 let in_settings = playing.settings(&gpu, &overseen.heard, area, passed);
 
                 if playing.stage.upscaling.follow(&mut self.renderer) {
@@ -658,6 +694,14 @@ impl Session {
 
                 if !in_settings {
                     playing.follow(&overseen.heard, area, passed);
+
+                    if self.is_focused {
+                        rumble = playing.stage.rumbles();
+                    }
+                }
+
+                if let Some(wirings) = playing.stage.take_what_pads_were_named() {
+                    self.pads.are_wired_as(wirings);
                 }
 
                 if before != playing.stage.setting(FULL) {
@@ -714,6 +758,10 @@ impl Session {
                 }))
             }
         };
+
+        if let Some(rumble) = self.told_the_pads.news(rumble, passed) {
+            self.pads.rumble(rumble);
+        }
 
         self.window.ask_when_the_next_picture_is_seen();
 

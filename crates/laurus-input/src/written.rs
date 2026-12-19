@@ -16,10 +16,87 @@ const VERSION_KEY: &str = "version";
 const DEAD_ZONE_KEY: &str = "dead_zone";
 const PUSH: &str = "pointer";
 const WHEEL: &str = "wheel";
+const AS_IT_IS_MADE: &str = "as-it-is-made";
 
-type Step = fn(Table) -> Table;
+pub type Step = fn(Table) -> Table;
 
 const STEPS: &[Step] = &[];
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Wishes {
+    pub(crate) for_every_game: Table,
+    pub(crate) for_this_game: Table,
+}
+
+pub fn is_as_it_is_made(written: &Value) -> bool {
+    written.as_str() == Some(AS_IT_IS_MADE)
+}
+
+pub fn as_it_is_made() -> Value {
+    Value::String(AS_IT_IS_MADE.to_owned())
+}
+
+fn said_of<'a>(wishes: &'a Table, context: &str, action: &str) -> Option<&'a Value> {
+    wishes.get(context)?.as_table()?.get(action)
+}
+
+impl Wishes {
+    pub(crate) fn every_game_says(&self, context: &str, action: &str, side: &str) -> bool {
+        said_of(&self.for_every_game, context, action).is_some_and(|written| {
+            side.is_empty()
+                || written
+                    .as_table()
+                    .is_some_and(|sides| sides.contains_key(side))
+        })
+    }
+
+    fn dead_zone(&self) -> Result<f32> {
+        self.for_this_game
+            .get(DEAD_ZONE_KEY)
+            .or_else(|| self.for_every_game.get(DEAD_ZONE_KEY))
+            .map_or(Ok(DEAD_ZONE), dead_zone)
+    }
+}
+
+fn version_after(steps: &[Step]) -> usize {
+    steps.len() + 1
+}
+
+pub fn headed(kind: &str, steps: &[Step]) -> String {
+    format!(
+        "{KIND_KEY} = \"{kind}\"\n{VERSION_KEY} = {}\n",
+        version_after(steps)
+    )
+}
+
+pub fn undated(text: &str, kind: &'static str, steps: &[Step]) -> Result<Table> {
+    let mut table: Table = text.parse().map_err(|source| Error::NotText {
+        kind,
+        source: Box::new(source),
+    })?;
+
+    if table.remove(KIND_KEY).as_ref().and_then(Value::as_str) != Some(kind) {
+        return Err(Error::NotOfItsKind { kind });
+    }
+
+    let known = version_after(steps) as u32;
+    let held = table
+        .remove(VERSION_KEY)
+        .as_ref()
+        .and_then(Value::as_integer)
+        .and_then(|version| u32::try_from(version).ok())
+        .filter(|version| *version > 0)
+        .ok_or(Error::NotOfItsKind { kind })?;
+
+    if held > known {
+        return Err(Error::FromTheFuture { kind, held, known });
+    }
+
+    Ok(steps
+        .iter()
+        .skip(held as usize - 1)
+        .fold(table, |table, step| step(table)))
+}
 
 fn sources(written: &Value) -> Result<Option<Vec<Source>>> {
     let Some(names) = written.as_array() else {
@@ -50,17 +127,41 @@ fn times(written: &Value, key: &str) -> Option<f32> {
     times.is_finite().then_some(times)
 }
 
-impl Reads {
-    fn written(&self) -> String {
-        let list = |sources: &[Source]| {
-            Value::Array(
-                sources
-                    .iter()
-                    .map(|source| Value::String(source.to_string()))
-                    .collect(),
-            )
-        };
+fn list(sources: &[Source]) -> Value {
+    Value::Array(
+        sources
+            .iter()
+            .map(|source| Value::String(source.to_string()))
+            .collect(),
+    )
+}
 
+impl Reads {
+    pub fn said_by(written: &Value) -> Option<Self> {
+        let reads = Self::of_the_kind_of(written)?;
+
+        reads.read(&reads, written).ok().flatten()
+    }
+
+    pub fn as_said(&self) -> Value {
+        let pair = |key: &str, value: Value| Value::Table(Table::from_iter([(key.into(), value)]));
+
+        match self {
+            Self::Button(sources) => list(sources),
+            Self::Push { times } => pair(PUSH, f64::from(*times).into()),
+            Self::Wheel { times } => pair(WHEEL, f64::from(*times).into()),
+
+            sided => Value::Table(
+                sided
+                    .sides()
+                    .into_iter()
+                    .map(|(side, sources)| (side.to_owned(), list(sources)))
+                    .collect(),
+            ),
+        }
+    }
+
+    fn written(&self) -> String {
         match self {
             Self::Button(sources) => list(sources).to_string(),
             Self::Push { times } => format!("{{ {PUSH} = {times:?} }}"),
@@ -101,12 +202,23 @@ impl Reads {
         }
     }
 
-    pub(crate) fn read(&self, written: &Value) -> Result<Option<Self>> {
+    pub(crate) fn read(&self, made: &Self, written: &Value) -> Result<Option<Self>> {
+        if is_as_it_is_made(written) {
+            return Ok(Some(made.clone()));
+        }
+
         let side = |name: &str, unsaid: &Vec<Source>| match written
             .as_table()
             .and_then(|table| table.get(name))
         {
             None => Ok(written.is_table().then(|| unsaid.clone())),
+
+            Some(written) if is_as_it_is_made(written) => Ok(made
+                .sides()
+                .into_iter()
+                .find(|(side, _)| *side == name)
+                .map(|(_, sources)| sources.clone())),
+
             Some(written) => sources(written),
         };
 
@@ -146,46 +258,15 @@ fn dead_zone(written: &Value) -> Result<f32> {
         .ok_or(Error::NoSuchDeadZone)
 }
 
-fn brought_up_to_date(mut table: Table) -> Result<Table> {
-    if table.remove(KIND_KEY).as_ref().and_then(Value::as_str) != Some(KIND) {
-        return Err(Error::NotBindings);
-    }
-
-    let known = STEPS.len() as u32 + 1;
-    let held = table
-        .remove(VERSION_KEY)
-        .as_ref()
-        .and_then(Value::as_integer)
-        .and_then(|version| u32::try_from(version).ok())
-        .filter(|version| *version > 0)
-        .ok_or(Error::NotBindings)?;
-
-    if held > known {
-        return Err(Error::FromTheFuture { held, known });
-    }
-
-    Ok(STEPS
-        .iter()
-        .skip(held as usize - 1)
-        .fold(table, |table, step| step(table)))
-}
-
 impl Controls {
     pub fn changes(&self) -> String {
-        let mut table = self.wishes.clone();
-
-        table.insert(DEAD_ZONE_KEY.into(), Value::from(self.listening.dead_zone));
-
-        format!(
-            "{KIND_KEY} = \"{KIND}\"\n{VERSION_KEY} = {}\n{table}",
-            STEPS.len() + 1
-        )
+        format!("{}{}", headed(KIND, STEPS), self.wishes.for_this_game)
     }
 
     pub fn written(&self) -> String {
         let mut text = format!(
-            "{KIND_KEY} = \"{KIND}\"\n{VERSION_KEY} = {}\n{DEAD_ZONE_KEY} = {}\n",
-            STEPS.len() + 1,
+            "{}{DEAD_ZONE_KEY} = {}\n",
+            headed(KIND, STEPS),
             self.listening.dead_zone
         );
 
@@ -200,10 +281,13 @@ impl Controls {
         text
     }
 
-    pub(crate) fn wished(&self, context: &str, action: &str, unsaid: &Reads) -> Option<Reads> {
-        let written = self.wishes.get(context)?.as_table()?.get(action)?;
-
-        unsaid.read(written).ok().flatten()
+    pub(crate) fn wished(&self, context: &str, action: &str, made: &Reads) -> Reads {
+        [&self.wishes.for_every_game, &self.wishes.for_this_game]
+            .into_iter()
+            .filter_map(|wishes| said_of(wishes, context, action))
+            .fold(made.clone(), |reads, written| {
+                reads.read(made, written).ok().flatten().unwrap_or(reads)
+            })
     }
 
     pub fn bind_as_the_game_is_made(&mut self, made: &Table, adds_to: &'static str) -> Result<()> {
@@ -225,10 +309,8 @@ impl Controls {
                     None if *name == adds_to && is_a_word(action) => Reads::of_the_kind_of(written),
                     None => None,
                 };
-                let reads = reads
-                    .ok_or_else(|| nothing(action))?
-                    .read(written)?
-                    .ok_or_else(|| nothing(action))?;
+                let made = reads.ok_or_else(|| nothing(action))?;
+                let reads = made.read(&made, written)?.ok_or_else(|| nothing(action))?;
 
                 bound.push((*name, action.clone(), reads));
             }
@@ -242,43 +324,66 @@ impl Controls {
     }
 
     pub fn bind_as_written(&mut self, text: &str) -> Result<()> {
-        let table: Table = text.parse().map_err(|source| Error::NotText {
-            source: Box::new(source),
-        })?;
+        self.wishes_are(Wishes {
+            for_this_game: undated(text, KIND, STEPS)?,
+            for_every_game: self.wishes.for_every_game.clone(),
+        })
+    }
 
-        let mut wishes = brought_up_to_date(table)?;
+    pub fn bind_beneath_as_written(&mut self, text: &str) -> Result<()> {
+        self.wishes_are(Wishes {
+            for_every_game: undated(text, KIND, STEPS)?,
+            for_this_game: self.wishes.for_this_game.clone(),
+        })
+    }
 
-        let dead_zone = wishes
-            .remove(DEAD_ZONE_KEY)
-            .map_or(Ok(DEAD_ZONE), |written| dead_zone(&written))?;
-        let mut bound = Vec::new();
+    pub const fn wishes(&self) -> &Wishes {
+        &self.wishes
+    }
 
-        for (name, written) in &wishes {
-            let Some((name, context)) = self.contexts.get_key_value(name.as_str()) else {
-                continue;
-            };
+    pub fn wishes_are(&mut self, wishes: Wishes) -> Result<()> {
+        let dead_zone = wishes.dead_zone()?;
 
-            for (action, written) in written.as_table().into_iter().flatten() {
-                let Some(reads) = context.reads(action) else {
+        for (layer, is_for_this_game) in [
+            (&wishes.for_every_game, false),
+            (&wishes.for_this_game, true),
+        ] {
+            for (context, written) in layer {
+                let Some(declared) = self.defaults.get(context.as_str()) else {
                     continue;
                 };
-                let reads = reads
-                    .read(written)?
-                    .ok_or_else(|| Error::BoundAsAnotherKind {
-                        context: (*name).to_owned(),
-                        action: action.clone(),
-                    })?;
 
-                bound.push((*name, action.clone(), reads));
+                for (action, written) in written.as_table().into_iter().flatten() {
+                    let Some(made) = declared.reads(action) else {
+                        continue;
+                    };
+
+                    if made.read(made, written)?.is_none() && is_for_this_game {
+                        return Err(Error::BoundAsAnotherKind {
+                            context: context.clone(),
+                            action: action.clone(),
+                        });
+                    }
+                }
             }
-        }
-
-        for (context, action, reads) in bound {
-            self.bind(context, &action, reads);
         }
 
         self.wishes = wishes;
         self.listening.dead_zone = dead_zone;
+
+        let bound: Vec<_> = self
+            .defaults
+            .iter()
+            .flat_map(|(context, declared)| {
+                declared.actions.iter().map(|(action, made)| {
+                    (*context, action.clone(), self.wished(context, action, made))
+                })
+            })
+            .collect();
+
+        for (context, action, reads) in bound {
+            self.bind(context, &action, reads);
+        }
 
         Ok(())
     }

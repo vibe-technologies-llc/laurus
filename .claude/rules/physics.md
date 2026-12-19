@@ -214,7 +214,8 @@ down where one flew, and back. One that `is_played` is sat in as the scene begin
 stands them. Only the eyes turn, at once and not between steps, or looking around
 would lag by one.
 
-- **`C`, `ControlLeft` or the pad's east button crouches** while held, or from one press to the next with `crouch_stays`, at
+- **`C`, `ControlLeft` or the pad's east button crouches** while held, or from one press to the next with `crouch_stays`, whichever the
+  person chose in the settings having the last word (`CrouchStays`), at
   `creep` of the pace. In water the same key dives and the one that leaps rises, and forward goes where one looks.
 - **The eyes go down and up smoothly, by the frame**, in their own place, so what hangs from them comes along. How far down
   they are is `lowered`, a field of `person`, so a save knows what to give back.

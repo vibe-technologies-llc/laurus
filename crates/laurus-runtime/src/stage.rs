@@ -2,7 +2,7 @@ mod settings;
 
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap, HashSet, hash_map::Entry},
-    env, io, mem,
+    env, mem,
     path::{self, Path, PathBuf},
     sync::{Arc, mpsc::Receiver},
     time::Duration,
@@ -18,7 +18,6 @@ use glam::{DVec2, DVec3, Vec2, Vec3};
 use laurus_asset::{Ground, Heights, Rig, Wanted, files};
 use laurus_audio::{Desk, Ears};
 use laurus_color::Primaries;
-use laurus_input::Controls;
 use laurus_physics::Forms;
 use laurus_platform::Size;
 use laurus_render::{
@@ -32,6 +31,7 @@ use laurus_script::{Said, Scripts, Telling, Told};
 
 pub use self::settings::Preview;
 use crate::{
+    bindings::bound_as_this_person_likes,
     course::{Kept, Wish, Wished},
     error::{Error, Result},
     export::COOKED,
@@ -41,6 +41,7 @@ use crate::{
     motion::{HeldAt, Posture, Rigs, a_posture_is_lacking},
     overseer::Pointed,
     pace::A_SIXTIETH,
+    pads::Pads,
     person::who_is_played_takes_the_seat,
     prefabs::PrefabFiles,
     preferences::{Preferences, Volumes},
@@ -59,7 +60,6 @@ use crate::{
     water::{Beneath, Waters},
 };
 
-const BINDINGS: &str = "bindings.toml";
 pub(crate) const LOST_WHERE_NOTHING_IS_MADE_OUT: f32 = 3.912;
 const MOST_TURNS_UNTIL_ALL_IS_HERE: usize = 1000;
 const ANGLE_OF_A_PIXEL_UNTIL_SEEN: f32 = 0.8 / 1080.0;
@@ -123,6 +123,7 @@ pub struct Stage {
     preview: Option<Preview>,
     pub(crate) upscaling: upscaling::Upscaling,
     bindings_at: Option<PathBuf>,
+    pads: Pads,
     falls_silent: bool,
     waits_for_regions: bool,
     models: Models,
@@ -275,43 +276,6 @@ pub fn watched(world: &bevy_ecs::world::World) -> Option<View> {
         world.get::<scene::View>(watched)?,
         world.get::<Standing>(watched)?,
     ))
-}
-
-fn bound_as_this_person_likes(controls: &mut Controls, folders: &Folders) -> Option<PathBuf> {
-    let path = folders.settings.join(BINDINGS);
-    let read = crate::settings::read(&path);
-
-    if read
-        .as_ref()
-        .is_err_and(|error| error.kind() == io::ErrorKind::NotFound)
-    {
-        return Some(path);
-    }
-
-    let read = read
-        .map_err(|source| Error::ReadingBindings {
-            path: path.clone(),
-            source,
-        })
-        .and_then(|text| {
-            controls
-                .bind_as_written(&text)
-                .map_err(|source| Error::Bindings {
-                    path: path.clone(),
-                    source,
-                })
-        });
-
-    if let Err(error) = read {
-        tracing::warn!(
-            error = &error as &dyn std::error::Error,
-            "the bindings are left as the game has them"
-        );
-
-        return None;
-    }
-
-    Some(path)
 }
 
 fn made_as_its_project_says(game: &mut Game, project: &Opened) {
@@ -478,8 +442,11 @@ impl Stage {
             made_as_its_project_says(&mut game, project);
         }
 
-        let bindings_at =
-            bound_as_this_person_likes(&mut game.world.resource_mut::<Bound>().0, folders);
+        let bindings_at = bound_as_this_person_likes(
+            &mut game.world.resource_mut::<Bound>().0,
+            &folders.settings,
+            project.as_ref(),
+        );
 
         let saves = Saves::of_the_game_of(path, project.as_ref(), &folders.saves);
         let played = Played {
@@ -528,6 +495,7 @@ impl Stage {
             preferences,
             preview: None,
             bindings_at,
+            pads: Pads::of_this_person(&folders.settings),
             falls_silent: false,
             waits_for_regions: true,
             models,
@@ -712,7 +680,7 @@ impl Stage {
     }
 
     fn plays(&mut self, played: Played, saved: Option<Saved>, mut game: Game) -> Result<Game> {
-        let controls = self.game.world.resource::<Bound>().0.changes();
+        let wishes = self.game.world.resource::<Bound>().0.wishes().clone();
 
         self.project = Opened::around(&played.path);
 
@@ -720,12 +688,7 @@ impl Stage {
             made_as_its_project_says(&mut game, project);
         }
 
-        if let Err(error) = game
-            .world
-            .resource_mut::<Bound>()
-            .0
-            .bind_as_written(&controls)
-        {
+        if let Err(error) = game.world.resource_mut::<Bound>().0.wishes_are(wishes) {
             tracing::warn!(
                 error = &error as &dyn std::error::Error,
                 "the game is played with its own bindings"

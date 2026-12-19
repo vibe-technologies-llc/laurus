@@ -3,7 +3,7 @@ use std::time::Duration;
 use crate::{
     geometry::{Position, Scale, Size},
     key::Key,
-    pad::{Lean, PadButton, Side},
+    pad::{Lean, PadButton, PadModel, Side, Wire},
 };
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -52,6 +52,11 @@ pub enum Event {
     PadTrigger {
         side: Side,
         to: f32,
+    },
+    PadWired {
+        model: PadModel,
+        wire: Wire,
+        press: Press,
     },
     PreferredDescriptionChanged,
     Seen {

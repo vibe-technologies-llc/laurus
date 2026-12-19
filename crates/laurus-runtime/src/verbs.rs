@@ -10,6 +10,7 @@ use laurus_input::{Now, Reads, Source, is_a_word};
 use laurus_physics::{
     Body, Doing, Met, Moving, Past, Physics, Touches, Walker, Walking, would_meet,
 };
+use laurus_platform::Rumble;
 use laurus_scene::{Part, Place, Standing, Value};
 use laurus_script::{
     Allowance, Call, Hook, MOST_MADE, Refusal, Said, Takes, Telling, Told, Verb, scripts_touch,
@@ -21,10 +22,13 @@ use crate::{
     person::{Person, speed_of_a_leap},
     prefabs::{instance, stood},
     preferences::Volumes,
+    rumble::Rumbling,
     sound::{GoesWhenHeard, Sound},
 };
 
 pub const SCRIPTED: &str = "scripted";
+pub const THE_POINTER: &str = "Pointer";
+pub const THE_WHEEL: &str = "Wheel";
 
 const BROKE: &str = "broke";
 const MOST_ACTIONS: usize = 256;
@@ -42,6 +46,26 @@ pub const VERBS: &[Verb] = &[
     Verb {
         name: "asks",
         takes: &[("action", Takes::Text), ("keys", Takes::Text)],
+        does: asks,
+    },
+    Verb {
+        name: "asks",
+        takes: &[
+            ("action", Takes::Text),
+            ("less", Takes::Text),
+            ("more", Takes::Text),
+        ],
+        does: asks,
+    },
+    Verb {
+        name: "asks",
+        takes: &[
+            ("action", Takes::Text),
+            ("left", Takes::Text),
+            ("right", Takes::Text),
+            ("back", Takes::Text),
+            ("forward", Takes::Text),
+        ],
         does: asks,
     },
     Verb {
@@ -66,6 +90,28 @@ pub const VERBS: &[Verb] = &[
             let [x, y] = now(world, call)?.by.map(f64::from);
 
             Ok(Said::Vector(DVec3::new(x, y, 0.0)))
+        },
+    },
+    Verb {
+        name: "along",
+        takes: ACTION,
+        does: |world, call| Ok(Said::Number(f64::from(now(world, call)?.by[0]))),
+    },
+    Verb {
+        name: "rumble",
+        takes: &[
+            ("low", Takes::Number),
+            ("high", Takes::Number),
+            ("seconds", Takes::Number),
+        ],
+        does: |world, call| {
+            let [low, high, seconds] = [call.number(0)?, call.number(1)?, call.number(2)?];
+
+            let rumble = Rumble::new(low as f32, high as f32, seconds as f32);
+
+            world.resource_mut::<Rumbling>().feels(rumble);
+
+            Ok(Said::Nothing)
         },
     },
     Verb {
@@ -256,8 +302,31 @@ fn now(world: &World, call: &Call<'_>) -> Result<Now, Refusal> {
     Ok(world.resource::<Asked>().0.now(call.text(0)?))
 }
 
+fn sources_in(keys: &str) -> Result<Vec<Source>, Refusal> {
+    keys.split(',')
+        .map(str::trim)
+        .map(|key| {
+            Source::named(key).ok_or_else(|| Refusal::NoSuchKey {
+                name: key.to_owned(),
+            })
+        })
+        .collect()
+}
+
+fn asked_for(call: &Call<'_>) -> Result<Reads, Refusal> {
+    let sources = |index| sources_in(call.text(index)?);
+
+    Ok(match (call.text(1)?.trim(), call.count()) {
+        (THE_POINTER, 2) => Reads::Push { times: 1.0 },
+        (THE_WHEEL, 2) => Reads::Wheel { times: 1.0 },
+        (_, 3) => Reads::between(sources(1)?, sources(2)?),
+        (_, 5) => Reads::way(sources(1)?, sources(2)?, sources(3)?, sources(4)?),
+        _ => Reads::Button(sources(1)?),
+    })
+}
+
 fn asks(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
-    let (action, keys) = (call.text(0)?, call.text(1)?);
+    let action = call.text(0)?;
 
     if !is_a_word(action) {
         return Err(Refusal::NotAnId {
@@ -265,15 +334,7 @@ fn asks(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
         });
     }
 
-    let sources = keys
-        .split(',')
-        .map(str::trim)
-        .map(|key| {
-            Source::named(key).ok_or_else(|| Refusal::NoSuchKey {
-                name: key.to_owned(),
-            })
-        })
-        .collect::<Result<_, _>>()?;
+    let reads = asked_for(call)?;
     let controls = &mut world.resource_mut::<Bound>().0;
     let asked = controls
         .context(SCRIPTED)
@@ -286,12 +347,12 @@ fn asks(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
         });
     }
 
-    controls.also_asks(SCRIPTED, action.to_owned(), Reads::Button(sources));
+    controls.also_asks(SCRIPTED, action.to_owned(), reads);
 
     Ok(Said::Nothing)
 }
 
-fn player(world: &World) -> Option<Entity> {
+pub fn player(world: &World) -> Option<Entity> {
     let mut at = world.resource::<Seat>().watches;
 
     while let Some(entity) = at
@@ -518,7 +579,7 @@ mod tests {
     use std::time::Duration;
 
     use laurus_physics::{Body, Hinge, Solid, Walker, Weld};
-    use laurus_platform::{Event, Key, Press};
+    use laurus_platform::{Event, Key, Position, Press, Scroll, Side};
     use laurus_scene::{Id, Known, Lamp, Place, Scene, Value, View, Written};
     use laurus_script::{Faults, Script, Scripts};
 
@@ -687,6 +748,92 @@ mod tests {
         runs(&mut game, 5);
 
         assert_eq!(place(&game, "door"), [1.0, 1.0, 0.0]);
+    }
+
+    #[test]
+    fn a_script_asks_for_an_axis_a_way_and_the_pointer_and_its_tape_plays_the_same() {
+        const DRIVES: &str = r#"
+            fn begins() {
+                asks("steer", "KeyJ", "KeyL, PadRightTrigger");
+                asks("go", "KeyF", "KeyH", "KeyG", "KeyT, PadLeftStickUp");
+                asks("look", "Pointer");
+                asks("zoom", "Wheel");
+                asks("hop", "KeyE");
+
+                try { asks("wrong", "Pointer", "KeyE"); } catch { asks("caught", "KeyX"); }
+            }
+
+            fn each_step(seconds) {
+                let cart = find("cart");
+                cart.place.at += vec(along("steer"), toward("go").y, 0.0) * 0.25;
+            }
+
+            fn each_frame(seconds) {
+                let mark = find("mark");
+                mark.place.at += toward("look") + vec(0, 0, along("zoom"));
+            }
+        "#;
+
+        let begun = || begun(DRIVES, [("cart", at([0.0; 3])), ("mark", at([0.0; 3]))]);
+        let mut played = begun();
+        let mut replayed = begun();
+
+        played.record();
+
+        for frame in 0..30 {
+            let controls = &mut played.world.resource_mut::<Bound>().0;
+
+            match frame {
+                2 => controls.hear(&Event::PadTrigger {
+                    side: Side::Right,
+                    to: 0.5,
+                }),
+
+                4 => controls.hear(&Event::Key {
+                    key: Key::KeyT,
+                    press: Press::Pressed,
+                }),
+
+                6 => {
+                    controls.hear(&Event::PointerPushed {
+                        by: Position { x: 3.0, y: -2.0 },
+                    });
+                    controls.hear(&Event::Scrolled(Scroll {
+                        notches_down: -2.0,
+                        ..Scroll::default()
+                    }));
+                }
+
+                20 => controls.hear(&Event::Focused(false)),
+
+                _ => {}
+            }
+
+            played.advance(Duration::from_millis(9 + frame % 13));
+        }
+
+        for taped in played.recorded() {
+            replayed.replay(&taped);
+        }
+
+        let [cart, mark] = ["cart", "mark"].map(|of| place(&played, of));
+
+        assert!(
+            played.world.resource::<Faults>().0.is_empty(),
+            "{:?}",
+            played.world.resource::<Faults>().0
+        );
+        assert!(cart[0] > 0.5 && cart[1] > cart[0], "{cart:?}");
+        assert_eq!(mark, [3.0, -2.0, 2.0]);
+        assert_eq!(
+            [cart, mark],
+            ["cart", "mark"].map(|of| place(&replayed, of))
+        );
+
+        let written = played.world.resource::<Bound>().0.written();
+
+        assert!(written.contains("caught = [\"KeyX\"]"), "{written}");
+        assert!(!written.contains("wrong"), "{written}");
     }
 
     #[test]

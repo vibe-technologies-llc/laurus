@@ -4,8 +4,8 @@ use std::{
     path::Path,
 };
 
-use laurus_input::{Binding, Source};
-use laurus_platform::{Event, Key, PadButton};
+use laurus_input::{Binding, NamedPad, Source};
+use laurus_platform::{Event, Key, PadButton, PadModel};
 use laurus_render::{Effort, Traced};
 use laurus_scene::Project;
 use toml::{Table, Value};
@@ -69,6 +69,7 @@ pub enum Change {
     Set(Setting, f32),
     Reset(Page),
     Bind(Binding, Option<Vec<Source>>),
+    Wire(PadModel, Option<NamedPad>),
 }
 
 #[derive(Clone, Debug)]
@@ -118,6 +119,13 @@ pub const SPEED: Setting = Setting {
     default: 1.0,
 };
 pub const INVERT: Setting = Setting::toggle("invert_y", "Invert mouse Y", false);
+pub const RUMBLE: Setting = Setting::volume("rumble", "Pad rumble");
+pub const CROUCH: Setting = Setting {
+    key: "crouch",
+    label: "Crouch",
+    kind: Kind::Choice(&["Hold", "Press once"]),
+    default: 0.0,
+};
 
 impl Page {
     pub const ALL: [Self; 3] = [Self::Graphics, Self::Audio, Self::Controls];
@@ -136,7 +144,7 @@ impl Page {
             Self::Audio => Volumes::named()
                 .map(|name| Setting::volume(name, if name == WHOLE { "Master" } else { name }))
                 .collect(),
-            Self::Controls => vec![SPEED, INVERT],
+            Self::Controls => vec![SPEED, INVERT, RUMBLE, CROUCH],
         }
     }
 }

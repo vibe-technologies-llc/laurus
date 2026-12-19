@@ -1170,7 +1170,8 @@ fn game_settings_survive_play_and_reset_to_the_project_without_overwriting_broke
     let scratch = Scratch::with_a_scene();
     let gpu = gpu();
     let scene = scratch.path("scene.toml");
-    let bindings = scratch.path("settings/bindings.toml");
+    let for_every_game = scratch.path("settings/bindings.toml");
+    let before = "laurus = \"bindings\"\nversion = 1\n[flying]\nhurry = [\"KeyO\"]";
 
     let open = || {
         Stage::open_to_edit(&gpu, &scene, &scratch.folders(), Game::default())
@@ -1211,6 +1212,8 @@ fn game_settings_survive_play_and_reset_to_the_project_without_overwriting_broke
     assert_eq!(stage.setting(FULL), 1.0);
     assert_eq!(hurry(&stage).sources, [Source::from(Key::KeyG)]);
 
+    fs::write(&for_every_game, before).expect("the file there was");
+
     let mut again = open();
 
     assert_eq!(hurry(&again), hurry(&stage));
@@ -1218,6 +1221,19 @@ fn game_settings_survive_play_and_reset_to_the_project_without_overwriting_broke
     again.adjust(Change::Reset(Page::Controls));
 
     assert_eq!(hurry(&open()).sources, [Source::from(Key::KeyH)]);
+
+    assert_eq!(
+        fs::read_to_string(for_every_game).expect("still there"),
+        before
+    );
+
+    let bindings = fs::read_dir(scratch.path("settings/games"))
+        .expect("a folder for each game")
+        .flatten()
+        .next()
+        .expect("this game's")
+        .path()
+        .join("bindings.toml");
 
     fs::write(&bindings, "[").expect("a broken file");
 

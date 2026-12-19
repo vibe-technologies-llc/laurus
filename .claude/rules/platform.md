@@ -24,6 +24,8 @@ paths:
   what it is (on Wayland, the client library's own surface object), so neither the seam nor
   the renderer names a windowing system and no raw pointer is passed between crates that
   forbid `unsafe`.
+- **Pads are behind `Gamepads`**: their events, what shakes them (`Rumble`) and those the system does not know. It names no
+  system.
 - **What the display wants and what the pixels are cross the seam as one type**, the
   `ImageDescription` of `laurus-color`: `preferred` answers what the compositor would best be
   given, `declare` says what the next picture is, and `PreferredDescriptionChanged` says the
@@ -61,14 +63,24 @@ paths:
     heard by the other until it is pressed again
     (`a_key_held_as_a_context_comes_or_goes_is_not_heard_by_the_other`), so what closes a menu
     does not also jump.
+    Of two contexts with an action of one name, the upper answers for it.
   - Bindings are text (`written`, `laurus bindings` prints them), and a person's are read over
-    the game's from `bindings.toml` among their settings. An action the game no longer has is
-    passed over; one that makes no sense leaves them all as they were, and the log says so.
+    the game's. An action the game no longer has is passed over; one that makes no sense leaves them all as
+    they were, and the log says so.
+  - **A person binds each game apart** (`bound_as_this_person_likes`): `games/<the project's name>/bindings.toml` among
+    their settings, named as its saves are, or by the project's folder where it has no name. Beneath it counts their plain
+    `bindings.toml`, for every game there is
+    (`two_projects_bind_one_action_apart_and_the_old_file_is_heard_beneath_both`).
+  - **The menu writes the file of the game that is played, and never the one for every game**, since two games may ask for
+    one action and the person looked at one of them. The plain file is written by hand; the menu writes it only where
+    a scene belongs to no project. What every game has been told is not copied into a game's file, so a change to the
+    plain one is still heard by each.
   - The settings menus take a key, mouse button, wheel, pad button, stick direction or
     trigger. A conflict is a source used twice in one context. A reset puts back the
-    declarations of the game and project. `changes` writes only the person's overrides
-    and the dead zone, keeping entries of actions not present here. A broken or oversized
-    file is left alone. Sensitivity and inversion apply to pointer movement before taping.
+    declarations of the game and project; where the plain file says otherwise the game's own then says
+    `"as-it-is-made"`, or the reset would be undone by what lies beneath. `changes` writes only what the person
+    changed in this game, the dead zone if it was said there, keeping entries of actions not present here. A broken or
+    oversized file is left alone. Sensitivity and inversion apply to pointer movement before taping.
   - A `Taped` frame is how long it was and what was asked, not which keys were down, so a tape
     replays whatever they are bound to
     (`a_game_replayed_from_its_tape_ends_where_it_did_whatever_the_keys_are_bound_to`).
@@ -102,9 +114,29 @@ paths:
   kernel's layout says that too, but the drivers of Xbox pads name by the letter on the button, which
   puts X and Y the other way round, so `Maker` says who means which
   (`a_button_is_where_it_is_on_the_pad_whatever_the_driver_calls_it`).
+- **A pad is shaken by the kernel's force feedback, on a thread of its own** (`Shaker`), begun with the first rumble and with
+  its own hold of the device: a pad made by another program, as Steam's are, is answered by that program, and the
+  kernel waits for it up to thirty seconds. Only the newest rumble is told, so one that was slow to answer is not shaken by
+  what is long over.
+  - The kernel stops and forgets an effect as the file closes, so a game that ends or crashes leaves no pad shaking
+    (`a_pad_falls_still_when_the_game_that_shook_it_crashes`).
+  - A `Rumble` has both motors and how long it lasts, `LONGEST` at most. It goes to the pads that were played with since a
+    key or a button of the mouse was last pressed (`are_put_down`), so one that lies on the table is still.
+  - One that may only be read, or has no motor, is played with and does not rumble, said once in the log.
+- **A pad the kernel has no driver for names no button**: it is a joystick of numbers and axes (`Kind`). It is `wired`, and
+  says what is struck as `PadWired`, which no action hears. Once the person has named its buttons it is a pad like any
+  other, read through `Wires`. One the kernel knows is never among them.
+  - It is remembered by what it is, vendor, product and version (`PadModel`), so one plugged in elsewhere or tomorrow is
+    known. `pads.toml` among the person's settings keeps them (`NamedPads`), headed and stepped as bindings are: each part
+    of the pad beside a `Wire`, written `button 289` or `axis 1 less`.
+  - It is named once for every game, beside the plain `bindings.toml`, since the wiring is the pad's and not the game's.
+  - An axis is not believed until it moves, since one that has not yet been touched may say anything. A trigger
+    with an axis to itself has the whole of it, so it gives nothing at the end it rests at; two that share one have half each.
+- What was looked at and is no pad is passed over by its inode, as the kernel gives the number of an event device
+  again. One whose sysfs could not be read is asked again.
 - A pad's own state is remembered and what differs from what was last said becomes events, so a pad
-  unplugged lets everything go. `LAURUS_VIRTUAL_PAD=1` runs a test over a virtual pad of the kernel's;
-  it is asked for because the desktop it runs on sees the pad too.
+  unplugged lets everything go. `LAURUS_VIRTUAL_PAD=1` runs tests over virtual pads of the kernel's;
+  they are asked for because the desktop they run on sees the pads too. They take turns, since each would see the others' pads.
 
 ## Wayland
 

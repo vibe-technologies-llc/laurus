@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use laurus_platform::Event;
 use toml::{Table, Value};
 
-use crate::{Controls, Source, Word, listening::Listening};
+use crate::{Controls, Source, Word, listening::Listening, written::as_it_is_made};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Binding {
@@ -111,7 +111,7 @@ impl Controls {
             ..
         } = binding;
 
-        let Some(default) = self
+        let Some(made) = self
             .defaults
             .get(context)
             .and_then(|actions| actions.reads(action))
@@ -119,28 +119,38 @@ impl Controls {
             return false;
         };
 
-        if !default.sides().iter().any(|(name, _)| name == side) {
+        if !made.sides().iter().any(|(name, _)| name == side) {
             return false;
         }
 
-        let name = action.to_string();
-        let written = sources.map(|sources| {
-            Value::Array(
+        let made = made.clone();
+        let wishes = &self.wishes.for_this_game;
+
+        if wishes.get(*context).is_some_and(|value| !value.is_table()) {
+            return false;
+        }
+
+        let written = match sources {
+            Some(sources) => Some(Value::Array(
                 sources
                     .iter()
                     .map(|source| Value::String(source.to_string()))
                     .collect(),
-            )
-        });
+            )),
+
+            None => self
+                .wishes
+                .every_game_says(context, action, side)
+                .then(as_it_is_made),
+        };
 
         let written = if side.is_empty() {
             written
         } else {
-            let mut sides = self
-                .wishes
+            let mut sides = wishes
                 .get(*context)
                 .and_then(Value::as_table)
-                .and_then(|actions| actions.get(&name))
+                .and_then(|actions| actions.get(action.as_ref()))
                 .and_then(Value::as_table)
                 .cloned()
                 .unwrap_or_default();
@@ -150,43 +160,23 @@ impl Controls {
             (!sides.is_empty()).then_some(Value::Table(sides))
         };
 
-        let reads = match &written {
-            Some(written) => {
-                let Ok(Some(reads)) = default.read(written) else {
-                    return false;
-                };
+        let wishes = &mut self.wishes.for_this_game;
 
-                reads
-            }
-
-            None => default.clone(),
-        };
-
-        if self
-            .wishes
-            .get(*context)
-            .is_some_and(|value| !value.is_table())
-            || !self.bind(context, action, reads)
-        {
-            return false;
-        }
-
-        let Some(actions) = self
-            .wishes
+        if let Some(actions) = wishes
             .entry(*context)
             .or_insert_with(|| Value::Table(Table::new()))
             .as_table_mut()
-        else {
-            return false;
-        };
+        {
+            replace(actions, action, written);
 
-        replace(actions, &name, written);
-
-        if actions.is_empty() {
-            self.wishes.remove(*context);
+            if actions.is_empty() {
+                wishes.remove(*context);
+            }
         }
 
-        true
+        let reads = self.wished(context, action, &made);
+
+        self.bind(context, action, reads)
     }
 }
 

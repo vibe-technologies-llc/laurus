@@ -1,6 +1,6 @@
 use std::fmt;
 
-use laurus_platform::{Button, Key, PadButton, Side};
+use laurus_platform::{Button, Key, PadButton, PadPart, Side, Way};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Source {
@@ -11,14 +11,6 @@ pub enum Source {
     Pad(PadButton),
     Stick { side: Side, way: Way },
     Trigger(Side),
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Way {
-    Left,
-    Right,
-    Down,
-    Up,
 }
 
 const OTHER_BUTTON: &str = "Mouse";
@@ -95,7 +87,26 @@ impl From<PadButton> for Source {
     }
 }
 
+impl From<PadPart> for Source {
+    fn from(part: PadPart) -> Self {
+        match part {
+            PadPart::Button(button) => Self::Pad(button),
+            PadPart::Stick { side, way } => Self::Stick { side, way },
+            PadPart::Trigger(side) => Self::Trigger(side),
+        }
+    }
+}
+
 impl Source {
+    pub const fn on_a_pad(self) -> Option<PadPart> {
+        match self {
+            Self::Pad(button) => Some(PadPart::Button(button)),
+            Self::Stick { side, way } => Some(PadPart::Stick { side, way }),
+            Self::Trigger(side) => Some(PadPart::Trigger(side)),
+            Self::Key(_) | Self::Button { .. } | Self::WheelUp | Self::WheelDown => None,
+        }
+    }
+
     pub const fn four_ways_of(side: Side) -> [Self; 4] {
         [
             stick(side, Way::Left),

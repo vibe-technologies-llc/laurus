@@ -2,9 +2,9 @@ use egui::{
     Align, Button, ComboBox, Context, Frame, Id, Key, Layout, Modal, RichText, ScrollArea, Slider,
     Ui, vec2,
 };
-use laurus_platform::Event;
+use laurus_platform::{Event, WiredPad};
 use laurus_runtime::{
-    Binding, Preview, Stage,
+    Binding, HOW_TO_GO_ON, Heard, Naming, Preview, Stage,
     settings::{
         Change, INVERT, Kind, Listening, Page, QUALITY, RATE, SPEED, Setting, UPSCALER, capitalized,
     },
@@ -88,6 +88,7 @@ pub struct Settings {
     pub open: bool,
     section: Section,
     listening: Option<Listening>,
+    naming: Option<Naming>,
     pub changes: Vec<Change>,
 }
 
@@ -207,7 +208,7 @@ impl Settings {
             - egui::Vec2::splat(look::INDENT);
         let width = room.x.clamp(0.0, 800.0);
         let height = (room.y - 2.0 * look::BAR).clamp(120.0, 448.0);
-        let listening = self.listening.is_some();
+        let listening = self.listening.is_some() || self.naming.is_some();
         let mut done = false;
 
         let modal = Modal::new(Id::unique("settings"))
@@ -257,7 +258,14 @@ impl Settings {
                 });
                 ui.separator();
 
-                if let Some(capture) = &self.listening {
+                if let Some(naming) = &self.naming {
+                    let (step, steps) = naming.step();
+
+                    ui.horizontal(|ui| {
+                        ui.colored_label(look::ACCENT, naming.asks());
+                        ui.weak(format!("{step} / {steps}   ·   {HOW_TO_GO_ON}"));
+                    });
+                } else if let Some(capture) = &self.listening {
                     ui.colored_label(
                         look::ACCENT,
                         format!(
@@ -288,7 +296,17 @@ impl Settings {
                 }
             });
 
-        if listening {
+        if listening && let Some(naming) = &mut self.naming {
+            match naming.heard(events) {
+                Heard::Nothing | Heard::AsksForTheNext => {}
+                Heard::GivenUp => self.naming = None,
+
+                Heard::Named(change) => {
+                    self.changes.push(change);
+                    self.naming = None;
+                }
+            }
+        } else if listening {
             if let Some(change) = self
                 .listening
                 .as_ref()
@@ -300,6 +318,7 @@ impl Settings {
         } else if done || modal.should_close() {
             self.open = false;
             self.listening = None;
+            self.naming = None;
         }
     }
 
@@ -391,6 +410,7 @@ impl Settings {
         match self.section {
             Section::Game(Page::Controls) => {
                 if let Some(stage) = stage {
+                    self.pads(ui, stage);
                     self.bindings(ui, stage);
                 }
             }
@@ -424,6 +444,42 @@ impl Settings {
             }
 
             _ => {}
+        }
+    }
+
+    pub fn names(&mut self, pad: WiredPad) {
+        self.naming = Some(Naming::of(pad));
+    }
+
+    fn pads(&mut self, ui: &mut Ui, stage: &Stage) {
+        let pads = stage.pads();
+
+        if pads.is_empty() {
+            return;
+        }
+
+        ui.add_space(look::SPACE);
+        group(ui, "PADS UNKNOWN TO THE SYSTEM");
+
+        for there in pads {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(&there.pad.name);
+
+                let names = if there.is_named {
+                    "Name again"
+                } else {
+                    "Name its buttons"
+                };
+
+                if ui.button(names).clicked() {
+                    self.names(there.pad.clone());
+                }
+
+                if there.is_named && ui.button("Forget").clicked() {
+                    self.changes.push(Change::Wire(there.pad.model, None));
+                }
+            });
+            ui.separator();
         }
     }
 

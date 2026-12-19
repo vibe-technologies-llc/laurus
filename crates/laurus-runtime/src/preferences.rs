@@ -172,6 +172,10 @@ impl Preferences {
         setting.value(&self.besides)
     }
 
+    pub fn said(&self, setting: Setting) -> Option<f32> {
+        setting.read(&self.besides)
+    }
+
     pub fn set(&mut self, setting: Setting, value: Option<f32>) {
         if let Some(value) = value {
             setting.store(&mut self.besides, value);

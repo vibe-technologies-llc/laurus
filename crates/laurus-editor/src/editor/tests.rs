@@ -8,7 +8,9 @@ use std::{
 use egui::{Pos2, pos2, vec2};
 use glam::DVec3;
 use laurus_asset::Plain;
-use laurus_platform::{Button, Cursor, Event, Key, Modifiers, Position, Press, Size};
+use laurus_platform::{
+    Button, Cursor, Event, Key, Modifiers, PadModel, Position, Press, Size, Wire, WiredPad,
+};
 use laurus_render::{Overlay, View};
 use laurus_runtime::{
     Around, Folders, Game, Gpu, Opened, Overseer as _, Oversight, Stage, Validation, Watched,
@@ -850,4 +852,39 @@ fn settings_take_the_shortcut_and_keep_the_game_keys_until_closed() {
     driven.press(Key::Escape);
 
     assert!(!driven.editor.settings.open);
+}
+
+#[test]
+fn a_pad_is_named_in_the_editor_as_it_is_in_a_game() {
+    let mut driven = Driven::new("names-a-pad");
+
+    let pad = WiredPad {
+        model: PadModel {
+            vendor: 1,
+            product: 2,
+            version: 3,
+        },
+        name: "A pad".to_owned(),
+    };
+
+    driven.stage.pads_are_there(std::slice::from_ref(&pad));
+    driven.press_with_control(Key::Comma);
+    driven.editor.settings.names(pad.clone());
+    driven.frame(&[]);
+    driven.frame(&[Event::PadWired {
+        model: pad.model,
+        wire: Wire::Button { number: 288 },
+        press: Press::Pressed,
+    }]);
+
+    while !driven.stage.pads()[0].is_named {
+        assert!(driven.editor.settings.open);
+
+        driven.press(Key::Space);
+    }
+
+    let written =
+        fs::read_to_string(driven.folder.join("settings/pads.toml")).expect("what it was named");
+
+    assert!(written.contains("PadSouth = \"button 288\""), "{written}");
 }

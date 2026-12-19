@@ -45,7 +45,7 @@ There is no CI; `cargo xtask check` is the gate.
 - `LAURUS_GPU`, `LAURUS_HOSTED_COMPOSITOR` and `LAURUS_HOSTED_SOUND` set to `skip` pass over the
   tests that need a GPU, a compositor or a sound server
 - `LAURUS_FSR` names the folder the tests look for AMD's FSR libraries in, before the data folder
-- `LAURUS_VIRTUAL_PAD`, when set, runs the test over a virtual gamepad of the kernel's, which the
+- `LAURUS_VIRTUAL_PAD`, when set, runs the tests over virtual gamepads of the kernel's, which the
   desktop sees too
 - `LAURUS_LOG` says what the game and the editor log: `warn` (the default),
   `laurus_runtime=debug`, or several with commas

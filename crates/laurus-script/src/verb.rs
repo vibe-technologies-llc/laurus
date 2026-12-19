@@ -152,6 +152,10 @@ impl Call<'_> {
         }
     }
 
+    pub const fn count(&self) -> usize {
+        self.said.len()
+    }
+
     pub fn said(&self, index: usize) -> &Said {
         self.said.get(index).unwrap_or(&Said::Nothing)
     }

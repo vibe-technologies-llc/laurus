@@ -2,14 +2,21 @@ use std::time::Duration;
 
 use laurus_asset::write_whole;
 use laurus_input::Binding;
+use laurus_platform::{Rumble, WiredPad, Wirings};
 use laurus_render::{Effort, Gpu};
 
 use super::Stage;
 use crate::{
     game::Bound,
     interface::Screen,
-    settings::{Change, FULL, INVERT, Page, QUALITY, RATE, SPEED, Setting, UPSCALER, effort},
+    pads::PadThere,
+    person::{CrouchStays, Person},
+    rumble::felt_in,
+    settings::{
+        CROUCH, Change, FULL, INVERT, Page, QUALITY, RATE, RUMBLE, SPEED, Setting, UPSCALER, effort,
+    },
     upscaling::UpscaledBy,
+    verbs::player,
 };
 
 #[derive(Clone, Copy, Debug)]
@@ -53,6 +60,28 @@ impl Stage {
             .moves_the_pointer_by(speed, invert);
     }
 
+    pub(crate) fn follow_how_one_crouches(&mut self) {
+        let said = self.preferences.said(CROUCH).map(|stays| stays != 0.0);
+
+        self.game.world.insert_resource(CrouchStays(said));
+    }
+
+    pub(crate) fn rumbles(&self) -> Rumble {
+        felt_in(&self.game.world, self.setting(RUMBLE))
+    }
+
+    pub fn pads(&self) -> Vec<PadThere> {
+        self.pads.there()
+    }
+
+    pub fn pads_are_there(&mut self, there: &[WiredPad]) -> bool {
+        self.pads.are_there(there)
+    }
+
+    pub(crate) fn take_what_pads_were_named(&mut self) -> Option<Wirings> {
+        self.pads.take_news()
+    }
+
     pub fn fsr_unavailable(&self) -> Option<&'static str> {
         self.upscaling.failure.map(|why| why.reason())
     }
@@ -78,6 +107,21 @@ impl Stage {
                 .frames_a_second()
                 .or_else(|| self.project.as_ref()?.project.frames_a_second)
                 .unwrap_or(RATE.default);
+        }
+
+        if setting == CROUCH {
+            let world = &self.game.world;
+            let as_made = || {
+                let stays = world.get::<Person>(player(world)?)?.crouch_stays;
+
+                Some(f32::from(u8::from(stays)))
+            };
+
+            return self
+                .preferences
+                .said(CROUCH)
+                .or_else(as_made)
+                .unwrap_or(CROUCH.default);
         }
 
         self.volumes()
@@ -132,22 +176,32 @@ impl Stage {
             }
 
             Change::Bind(binding, sources) => vec![(binding, sources)],
+
+            Change::Wire(model, named) => {
+                self.pads.name(model, named);
+
+                return;
+            }
         };
 
         let mut bound = self.game.world.resource_mut::<Bound>();
 
         for (binding, sources) in bindings {
             bound.0.rebind(&binding, sources.as_deref());
+        }
 
-            if let Some(game) = self
-                .edited
-                .as_mut()
-                .and_then(|edited| edited.set_aside.as_mut())
-            {
-                game.world
-                    .resource_mut::<Bound>()
-                    .0
-                    .rebind(&binding, sources.as_deref());
+        if let Some(game) = self
+            .edited
+            .as_mut()
+            .and_then(|edited| edited.set_aside.as_mut())
+        {
+            let set_aside = &mut game.world.resource_mut::<Bound>().0;
+
+            if let Err(error) = set_aside.wishes_are(bound.0.wishes().clone()) {
+                tracing::warn!(
+                    error = &error as &dyn std::error::Error,
+                    "what is edited keeps the bindings it had"
+                );
             }
         }
 

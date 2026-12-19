@@ -96,9 +96,22 @@ rules, wherever in the file it stands:
 **A key is asked for by what it does**: the project names it (`scene.md`), or
 `asks("open", "KeyE, PadWest")` adds an action, with any of
 the keys and buttons named, to the context
-`scripted`, which `bindings.toml` rebinds like any other though it was read before the script
-ran (`a_key_a_script_asks_for_is_the_one_this_person_bound_it_to`). The walk on foot sits above
+`scripted`, which the person's bindings rebind like any other though they were read before the script
+ran (`a_key_a_script_asks_for_is_the_one_this_person_bound_it_to`).
+
+- With two texts of keys it is an axis, less and then more; with four a way to go: left, right, back, forward. `Pointer` or
+  `Wheel` alone is how far that was pushed or turned. `toward` answers a way or a push, `along` an axis or the wheel.
+- An action asked for again as another kind is the new one, and a person's binding of the old kind is passed over.
+- What was asked is what is taped and saved, whatever its kind
+  (`a_script_asks_for_an_axis_a_way_and_the_pointer_and_its_tape_plays_the_same`).
+
+The walk on foot sits above
 it, so a key the walk uses is not heard by a script meanwhile.
+
+**`rumble(low, high, seconds)` shakes the pad that is played with**, the slow motor and the quick one from 0 to 1; a plugin calls
+`feels` of `Rumbling`. Several at once are the strongest of each motor, so one asked for every frame adds up to
+nothing more. It ends with the game's pause, when the window loses the keyboard, in the settings and with the scene, and is not
+taken up again. The world only holds it (`felt_in`); `Session` tells the pads of what changes.
 
 **A walker is led by `walk`, `leap` and its part** (`me.walker.crouches = true`), and `doing` answers `on foot`, `in the air`,
 `climbing` or `swimming` (`physics.md`).

@@ -15,11 +15,13 @@ use bevy_ecs::{
 };
 use laurus_asset::files;
 use laurus_color::{Matrix, Primaries, Transfer};
-use laurus_input::{Context, Input, Reads, Source, Way as Leaning};
+use laurus_input::{Context, Input, Reads, Source};
 use laurus_interface::{
     Button, Eye as Eyes, Interface, PictureId, Run, Seen, Source as From, Stroke, Way,
 };
-use laurus_platform::{Button as PointerButton, Event, Key, PadButton, Press, Side, Size};
+use laurus_platform::{
+    Button as PointerButton, Event, Key, PadButton, Press, Side, Size, Way as Leaning,
+};
 use laurus_render::{Area, Corner, Gpu, Overlay, Piece, SheetId, Sheets, Standing, View};
 use laurus_scene::Clock;
 

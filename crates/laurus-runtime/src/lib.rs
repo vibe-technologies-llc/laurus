@@ -1,6 +1,8 @@
 #[cfg(target_os = "linux")]
 mod backend;
 #[cfg(target_os = "linux")]
+mod bindings;
+#[cfg(target_os = "linux")]
 mod capture;
 #[cfg(target_os = "linux")]
 mod course;
@@ -19,9 +21,13 @@ mod making;
 mod models;
 mod motion;
 #[cfg(target_os = "linux")]
+mod naming;
+#[cfg(target_os = "linux")]
 mod overseer;
 #[cfg(target_os = "linux")]
 mod pace;
+#[cfg(target_os = "linux")]
+mod pads;
 #[cfg(target_os = "linux")]
 mod person;
 #[cfg(target_os = "linux")]
@@ -34,6 +40,8 @@ mod project;
 mod regions;
 #[cfg(target_os = "linux")]
 mod roots;
+#[cfg(target_os = "linux")]
+mod rumble;
 #[cfg(target_os = "linux")]
 mod saves;
 #[cfg(target_os = "linux")]
@@ -62,7 +70,7 @@ mod water;
 pub use laurus_asset::Plant;
 pub use laurus_input::{Binding, Source};
 pub use laurus_interface::INTER;
-pub use laurus_platform::{Event, Extent, Key, Press, Request, Size};
+pub use laurus_platform::{Event, Extent, Key, Press, Request, Rumble, Size};
 pub use laurus_render::{
     Aspect, Complaints, Effort, Gpu, Overlay, Reveal, Room, Timed, Traced, Turns, Validation,
 };
@@ -79,11 +87,14 @@ pub use crate::{
     making::{hills_into, plant_into},
     models::Named,
     motion::{Grip, Motion},
+    naming::{HOW_TO_GO_ON, Heard, Naming},
     overseer::{Around, Nobody, Overseer, Oversight, Pointed, Watched},
+    pads::PadThere,
     person::Person,
     prefabs::PrefabFiles,
     preferences::Volumes,
     project::{Opened, begin_a_scene, scene_asked_for},
+    rumble::Rumbling,
     saves::Saves,
     screen::window_for,
     session::{Session, Step},
