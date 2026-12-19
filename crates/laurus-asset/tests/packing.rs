@@ -3,7 +3,9 @@ use std::{
     io::{Read as _, Seek as _, SeekFrom},
 };
 
-use laurus_asset::{Error, Kind, Library, Made, Pack, Packing, Plain, files, imported, links_of};
+use laurus_asset::{
+    Error, Kind, Library, Made, Pack, Packing, Plain, Step, files, imported, links_of, write_stored,
+};
 
 use crate::Scratch;
 
@@ -125,6 +127,41 @@ fn a_name_that_leads_out_of_a_pack_or_is_there_twice_is_refused() {
         );
         assert!(!path.exists());
     }
+}
+
+#[test]
+fn a_model_packed_before_meshes_had_clumps_is_read_all_the_same() {
+    const ORIGINAL: &[Step] = &[];
+
+    let scratch = Scratch::made();
+    let source = scratch.write("box.glb", &Plain::Box.as_glb());
+    let library = Library::in_folder(scratch.path("library"));
+
+    let now = imported(&source, &library).expect("a model").it;
+    let older = scratch.path("older");
+    let path = scratch.path("game.laurus");
+    let bytes_of_the_clumps = 4 + now.meshes.len() * (4 + 8);
+
+    let mut payload = now.packed();
+
+    payload.truncate(payload.len() - bytes_of_the_clumps);
+    write_stored(&older, Kind::Model, ORIGINAL, &payload).expect("a stored file");
+    Pack::written(
+        &path,
+        &[Packing {
+            name: "models/box.glb".to_owned(),
+            from: older,
+        }],
+    )
+    .expect("a pack");
+
+    let packed = imported(
+        &path.join("models/box.glb"),
+        &Library::in_folder(path.join("cooked")),
+    )
+    .expect("a model");
+
+    assert!(packed.it == now);
 }
 
 #[test]

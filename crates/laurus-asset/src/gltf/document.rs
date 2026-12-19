@@ -122,7 +122,7 @@ pub struct Primitive {
     pub extensions: BTreeMap<String, serde_json::Value>,
 }
 
-#[derive(Clone, Copy, Debug, Default, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "UPPERCASE")]
 pub enum AlphaMode {
     #[default]

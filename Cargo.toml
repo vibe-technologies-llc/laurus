@@ -37,6 +37,11 @@ result_large_err = "deny"
 disallowed_types = "deny"
 
 [workspace.dependencies]
+bevy_mikktspace = {
+    version = "1.0.0",
+    default-features = false,
+    features = ["std", "corrected-edge-sorting", "corrected-vertex-welding"]
+}
 bevy_ecs = { version = "0.20.1", default-features = false, features = ["std", "multi_threaded"] }
 ash = { version = "0.38.0", default-features = false, features = ["debug", "loaded", "std"] }
 libc = { version = "0.2.191", default-features = false, features = ["std"] }

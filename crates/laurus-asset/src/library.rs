@@ -13,9 +13,11 @@ use crate::{
     model::{self, BYTES_OF_A_NAME, Model},
     stored::{Kind, read_stored, write_stored},
     texture::{self, Role, Texture},
+    tidied::Tidied,
 };
 
-const COOKED_AS: u32 = 4;
+const TEXTURES_COOKED_AS: u32 = 4;
+const MODELS_COOKED_AS: u32 = 5;
 const MOST_BYTES_OF_A_PICTURE: u64 = 1 << 29;
 
 #[derive(Clone, Debug, Default)]
@@ -52,14 +54,15 @@ pub enum Made {
 pub struct Cooked<T> {
     pub name: [u8; BYTES_OF_A_NAME],
     pub made: Made,
+    pub tidied: Option<Tidied>,
     pub it: T,
 }
 
-fn named(kind: &[u8], parts: &[&[u8]]) -> [u8; BYTES_OF_A_NAME] {
+fn named(kind: &[u8], cooked_as: u32, parts: &[&[u8]]) -> [u8; BYTES_OF_A_NAME] {
     let mut hasher = blake3::Hasher::new();
 
     hasher.update(kind);
-    hasher.update(&COOKED_AS.to_le_bytes());
+    hasher.update(&cooked_as.to_le_bytes());
 
     for part in parts {
         hasher.update(&(part.len() as u64).to_le_bytes());
@@ -121,8 +124,13 @@ impl Library {
         self.wanted.still()?;
 
         Ok(Cooked {
-            name: named(b"packed", &[path.as_os_str().as_encoded_bytes()]),
+            name: named(
+                b"packed",
+                MODELS_COOKED_AS,
+                &[path.as_os_str().as_encoded_bytes()],
+            ),
             made: Made::Before,
+            tidied: None,
             it: Model::unpacked(&read_stored(path, Kind::Model, model::STEPS)?)?,
         })
     }
@@ -148,12 +156,13 @@ impl Library {
     pub(crate) fn texture_from(&self, source: &[u8], role: Role) -> Result<Cooked<Texture>> {
         self.wanted.still()?;
 
-        let name = named(b"texture", &[&role.tag(), source]);
+        let name = named(b"texture", TEXTURES_COOKED_AS, &[&role.tag(), source]);
 
         if let Ok(it) = self.texture(&name) {
             return Ok(Cooked {
                 name,
                 made: Made::Before,
+                tidied: None,
                 it,
             });
         }
@@ -170,6 +179,7 @@ impl Library {
         Ok(Cooked {
             name,
             made: Made::JustNow,
+            tidied: None,
             it,
         })
     }
@@ -177,11 +187,11 @@ impl Library {
     pub(crate) fn model_from(
         &self,
         source: &[&[u8]],
-        make: impl FnOnce() -> Result<Model>,
+        make: impl FnOnce() -> Result<(Model, Tidied)>,
     ) -> Result<Cooked<Model>> {
         self.wanted.still()?;
 
-        let name = named(b"model", source);
+        let name = named(b"model", MODELS_COOKED_AS, source);
         let path = self.path_of_model(&name);
         let before =
             read_stored(&path, Kind::Model, model::STEPS).and_then(|bytes| Model::unpacked(&bytes));
@@ -196,18 +206,20 @@ impl Library {
                 return Ok(Cooked {
                     name,
                     made: Made::Before,
+                    tidied: None,
                     it,
                 });
             }
         }
 
-        let it = make()?;
+        let (it, tidied) = make()?;
 
         write_stored(&path, Kind::Model, model::STEPS, &it.packed())?;
 
         Ok(Cooked {
             name,
             made: Made::JustNow,
+            tidied: Some(tidied),
             it,
         })
     }

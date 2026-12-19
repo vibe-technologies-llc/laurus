@@ -64,6 +64,14 @@ Images, hashes and threads are pure Rust: `png`, `zune-jpeg`, `blake3` with its 
 which keeps it from building its C, and `rayon`. glTF is read over `serde_json`, and block
 compression is our own (`asset.md`).
 
+Tangents are **`bevy_mikktspace`**'s: normal maps are baked in that one algorithm, down to the order it meets corners
+in, so it is taken and not written again. It forbids `unsafe`, is held to the C original by its tests, and its two
+`corrected` features mend a comparison of the original's and what it makes of a corner that is no number. Ordering for the vertex cache is our own:
+the ports of meshoptimizer in Rust (`meshopt-pure`, `meshoptimizer-rs`, `rmeshopt`) give exactly the C library's order,
+and sixty lines of tipsify came within a hundredth of its misses on every sample model, so a crate would be carried for
+nothing. `meshoptimizer-rs`, whose limits are checked and which has the hierarchy of clusters, is the first to weigh
+when that is built. The `meshopt` crate binds the C++.
+
 The world is **`bevy_ecs` alone**, without the rest of Bevy and without its reflection: queries,
 change detection, relationships and a schedule that can say where two systems could run either way
 round, which `has_one_order` asks (`scene.md`). `hecs` is smaller and has none of the last three,

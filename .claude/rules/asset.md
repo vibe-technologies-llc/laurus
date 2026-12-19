@@ -35,7 +35,11 @@ result. It knows nothing of the GPU: what the two share is vocabulary in `laurus
   put right.** Bistro carries such tangents
   (`a_normal_or_a_coordinate_that_is_no_number_spoils_nothing_but_a_place_does`).
 - **A mesh is one primitive with one material**, and a `Placing` puts it in the world, so a node
-  that shares a mesh shares its corners and its structure. Missing normals and tangents are made.
+  that shares a mesh shares its corners and its structure. Every mesh is tidied as it is cooked (below).
+- **A material is cut only where something can be let through**: one that says it is cut, whose picture and colour
+  are nowhere below where it cuts, is solid, and rays skip the test for it
+  (`a_material_is_cut_only_where_its_picture_or_its_colour_lets_something_through`). `least_alpha` reads it from the
+  blocks' end points, which bound what is in them, so it never claims too much.
 - **Factors stay in the primaries they were written in** (BT.709 for glTF, which says to ignore
   what an image claims); the shader multiplies factor by texel first and converts the product
   once (`color.md`).
@@ -60,6 +64,55 @@ result. It knows nothing of the GPU: what the two share is vocabulary in `laurus
 - **Plants are made the same way** (`Plant::as_glb`, `laurus plant <what> <file.glb>`): grass, a bush, two trees and
   a stone, all of them real geometry and no cut-outs, so a ray never asks a texture whether a leaf is there. Grass is a
   wide mat and not a tuft: rays pay for every box they pass, and few wide boxes overlap less than many small ones.
+
+## Tidied meshes
+
+`Rough::tidied` (`tidied.rs`) makes what is kept out of what a file holds, for every mesh, with nothing to author and
+nothing to turn off. In order:
+
+1. **A mesh without normals is flat, and one without tangents is given MikkTSpace's** (`leaning.rs`), which is what
+   glTF says and what normal maps are baked in. Where normals are missing the tangents beside them are made again too.
+   glTF's coordinates run down the picture, so the handedness is MikkTSpace's turned over; Khronos's Sponza carries it
+   so (`tangents_run_along_the_picture_and_turn_over_where_it_is_mirrored`). A mesh whose material has no relief keeps
+   no tangents: nothing reads them, and they would hold corners apart.
+2. **Corners are one where every byte kept of them is the same**, their hold among it, so one that differs in normal
+   or coordinates stays two. Corners nothing names are gone and the `Grid` is laid round what is left.
+3. **A triangle with two corners in one place of the grid goes.** It is a line, and its two other edges are the same
+   edge, so what lies beside it still meets
+   (`a_closed_surface_stays_closed_when_what_is_flat_or_double_is_dropped`). One with three places in a line stays: it
+   is what closes the seam between one long edge and two short ones
+   (`a_flat_triangle_that_fills_the_seam_between_one_long_edge_and_two_short_ones_stays`).
+4. **A triangle over another, wound either way, goes where it could not be told**: nothing is culled by its facing
+   (`render.md`), so of a pair made for two sides only the first is ever seen. Under a cut it goes only if its
+   coordinates are the same too; where light goes through or a layer is drawn by chance, each counts and all stay.
+5. **The mesh is cut into `Clump`s** (`clumped.rs`), as a bounding hierarchy is cut, by the area a ray may hit. Each is
+   loaded as a mesh of its own, with its own bottom structure and a placing a clump, so the top structure tells parts
+   that lie apart from each other. All are on the mesh's one `Grid`, so no seam opens between them. A held mesh is one
+   clump, since it is bent whole.
+6. **Triangles are put in the order the vertex cache is kind to** (`ordered.rs`, tipsify) and corners in the order
+   they are first named.
+
+- **No step loses anything the picture is made of**, so nothing can be forbidden in a file. The one thing that moves a
+  place is the grid, by no more than `moves_a_place_at_most`, and `Tidied` says it.
+- **`Tidied` is what the cook did**, summed over a model, in `Cooked` when it was cooked just now and logged. It is the
+  same, as the bytes are, whatever the number of threads.
+- **MikkTSpace walks by recursion round a place**, so a mesh with more than `MOST_ROUND_ONE_PLACE` corners in one is
+  given its tangents a stretch at a time, and a tangent that is no unit vector is not taken.
+- **A hierarchy of clusters goes where `clumped` is**, between what is dropped and what is ordered: it is handed welded
+  corners and the triangles that stay, and gives back lists of triangles, each kept with corners of its own.
+
+What it buys (RX 9070 XT, Bistro and Sponza): clumps take 5 to 11 % off the traced pass and 7 to 8 % off a whole frame,
+for 0.03 ms more of building the top structure. Welding and order take 7 % off the raster of what is cut, which the
+clumps' many draws give back, so raster stands within 5 % of where it was, a hundredth of a millisecond. Bistro loses
+2.2 % of its triangles, 30 000 of them leaves laid twice, and its meshes are cooked in 0.75 s where it was 0.61 s.
+
+Measured and passed over:
+
+- **Triangles along a space-filling curve**: nothing traced, and up to a third more to raster what is cut.
+- **Clumps of at least 512 triangles**, which give back most of what 128 gain; of 64, no better. **A grid a clump**, 5 %
+  of a raster of a quarter of a millisecond, for seams that open.
+- **Welding tangents that are nearly the same**: 0.3 % of the corners, and the one lossy step.
+- **Marking single triangles of a cut material solid**: 2 % of Bistro's cut triangles, 0.05 % of their area.
 
 ## Lighter meshes
 
@@ -88,8 +141,8 @@ result. It knows nothing of the GPU: what the two share is vocabulary in `laurus
 
 - **Everything cooked is named by a digest of what it was cooked from** and what it is for
   (`Library`), so cooking is incremental with no list to keep, the same picture is stored once, and
-  the folder can be thrown away. `COOKED_AS` is raised when the cook would make something else of
-  the same source. A model is named by its document and by the length and time of every file it
+  the folder can be thrown away. `TEXTURES_COOKED_AS` or `MODELS_COOKED_AS` is raised when the cook would
+  make something else of the same source, apart so that meshes cooked anew leave the textures be. A model is named by its document and by the length and time of every file it
   links to, since reading two gigabytes to see that nothing changed is what a library is for
   avoiding.
 - **Every stored file starts with one header** (`stored.rs`): what wrote it, its `Kind`, its

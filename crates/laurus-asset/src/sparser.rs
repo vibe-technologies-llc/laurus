@@ -66,7 +66,7 @@ fn corners_of(mesh: &Mesh) -> Vec<Corner> {
 fn packed(corners: &[Corner], indices: Vec<u32>, material: u32) -> Option<Mesh> {
     let grid = Grid::around(corners.iter().map(|corner| corner.position))?;
 
-    Some(Mesh {
+    let mesh = Mesh {
         grid,
         corners: corners
             .iter()
@@ -75,7 +75,10 @@ fn packed(corners: &[Corner], indices: Vec<u32>, material: u32) -> Option<Mesh> 
         indices,
         material,
         holds: Vec::new(),
-    })
+        clumps: Vec::new(),
+    };
+
+    Some(mesh.in_one_clump())
 }
 
 fn pieces_of(corners: &[Corner], indices: &[u32]) -> Vec<Piece> {

@@ -9,6 +9,7 @@ autotests = false
 doctest = false
 
 [dependencies]
+bevy_mikktspace.workspace = true
 blake3.workspace = true
 glam.workspace = true
 laurus-color.workspace = true

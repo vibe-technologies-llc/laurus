@@ -4,6 +4,7 @@ pub const BYTES_OF_A_CORNER: usize = 20;
 
 const MOST: f32 = i16::MAX as f32;
 const SMALLEST_HALF: f32 = 1e-6;
+const ROUNDINGS_OF_A_PLACE: f32 = 4.0;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Corner {
@@ -122,6 +123,17 @@ impl Grid {
             .then_some(Self { centre, half })
     }
 
+    pub fn moves_a_place_at_most(&self) -> f32 {
+        let farthest = self
+            .centre
+            .iter()
+            .fold(0.0, |farthest: f32, part| farthest.max(part.abs()))
+            + self.half;
+        let along_an_axis = self.half / MOST * 0.5 + farthest * f32::EPSILON * ROUNDINGS_OF_A_PLACE;
+
+        along_an_axis * 3.0_f32.sqrt()
+    }
+
     pub fn packed(&self, corner: &Corner) -> [u8; BYTES_OF_A_CORNER] {
         let normal = unit(corner.normal).unwrap_or([0.0, 0.0, 1.0]);
         let [x, y, z] =
@@ -219,6 +231,29 @@ mod tests {
                 assert!(dot(along, tangent) > 0.999_99, "{normal:?} {along:?}");
                 assert_eq!(back.tangent[3].to_bits(), handed.to_bits());
                 assert_eq!(back.at, corner.at);
+            }
+        }
+    }
+
+    #[test]
+    fn a_grid_moves_no_place_farther_than_it_says() {
+        for (about, half) in [(0.0, 1.0), (-3000.0, 0.01), (0.25, 4000.0)] {
+            let along = |step: i16| about + half * (f32::from(step) / 97.0);
+            let grid = Grid::around([[along(-97); 3], [along(97); 3]]).expect("a grid around them");
+
+            for step in -97..=97 {
+                let position = [along(step), along(-step), along(step / 2)];
+                let corner = Corner {
+                    position,
+                    normal: [0.0, 1.0, 0.0],
+                    tangent: [1.0, 0.0, 0.0, 1.0],
+                    at: [0.0; 2],
+                };
+
+                let back = grid.unpacked(&grid.packed(&corner)).position;
+                let moved = [0, 1, 2].map(|axis| back[axis] - position[axis]);
+
+                assert!(dot(moved, moved).sqrt() <= grid.moves_a_place_at_most());
             }
         }
     }

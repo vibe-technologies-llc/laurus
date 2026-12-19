@@ -39,6 +39,32 @@ struct Level {
     texels: Vec<[f32; 4]>,
 }
 
+impl Texture {
+    pub fn least_alpha(&self) -> u8 {
+        let texels = self.levels.first().map_or(&[][..], Vec::as_slice);
+
+        match self.coding {
+            Coding::FourBytes | Coding::FourCurvedBytes => texels
+                .as_chunks::<4>()
+                .0
+                .par_iter()
+                .map(|texel| texel[3])
+                .min()
+                .unwrap_or(0),
+
+            Coding::TwoChannelBlocks => u8::MAX,
+
+            Coding::FourChannelBlocks | Coding::FourCurvedChannelBlocks => texels
+                .as_chunks::<{ block::BYTES }>()
+                .0
+                .par_iter()
+                .map(block::least_alpha)
+                .min()
+                .unwrap_or(0),
+        }
+    }
+}
+
 impl Role {
     pub const fn tag(self) -> [u8; 2] {
         match self {

@@ -15,14 +15,15 @@ mod sparser;
 mod stored;
 mod terrain;
 mod texture;
+mod tidied;
 
 pub use crate::{
     error::{Coded, Error, Part, Result, Unsupported},
     gltf::{imported, links_of},
     library::{Cooked, Library, Made, Wanted},
     model::{
-        Cut, Follows, Inside, Lamp, Light, Material, Mesh, Model, Placing, RoughnessIn, Surface,
-        Textured, View,
+        Clump, Cut, Follows, Inside, Lamp, Light, Material, Mesh, Model, OneClump, Placing,
+        RoughnessIn, Surface, Textured, View,
     },
     pack::{Pack, PackedFile, Packing},
     picture::{Picture, decoded},
@@ -33,4 +34,5 @@ pub use crate::{
         Covering, Ground, Grown, Heights, Lay, MOST_LAID_OVER, PatchId, Sowing, Tile, TileId,
     },
     texture::{Role, Texture},
+    tidied::{Change, Tidied},
 };

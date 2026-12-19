@@ -30,6 +30,7 @@ use crate::{
     },
     rig::rows_of,
     texture::Role,
+    tidied::Tidied,
 };
 
 const READ_EXTENSIONS: [&str; 9] = [
@@ -47,10 +48,12 @@ const LEAST_INDEX: f32 = 1.0;
 const MOST_INDEX: f32 = 4.0;
 const LEAST_FIELD: f32 = 0.01;
 const MOST_FIELD: f32 = 3.0;
+const SURELY_ABOVE_WHERE_IT_IS_CUT: f32 = 1.0 / 512.0;
 
 struct Kept {
     place: u32,
     coding: Coding,
+    least_alpha: u8,
 }
 
 struct Pictures {
@@ -162,7 +165,12 @@ impl Pictures {
                 let bytes = bytes_of_image(data, folder, *image)?;
                 let Cooked { name, it, .. } = library.texture_from(&bytes, *role)?;
 
-                Ok((name, it.coding))
+                let least_alpha = match role {
+                    Role::Colour | Role::CutColour { .. } => it.least_alpha(),
+                    Role::Normal | Role::RoughnessAndMetalness => u8::MAX,
+                };
+
+                Ok((name, it.coding, least_alpha))
             })
             .collect::<Result<Vec<_>>>()?;
 
@@ -170,14 +178,21 @@ impl Pictures {
         let mut kept = BTreeMap::new();
         let mut places = BTreeMap::new();
 
-        for (asked, (name, coding)) in wanted.into_iter().zip(cooked) {
+        for (asked, (name, coding, least_alpha)) in wanted.into_iter().zip(cooked) {
             let place = *places.entry(name).or_insert_with(|| {
                 names.push(name);
 
                 names.len() as u32 - 1
             });
 
-            kept.insert(asked, Kept { place, coding });
+            kept.insert(
+                asked,
+                Kept {
+                    place,
+                    coding,
+                    least_alpha,
+                },
+            );
         }
 
         Ok(Self { names, kept })
@@ -193,6 +208,18 @@ impl Pictures {
             .map(|texture| image_of(document, texture).map(|image| self.kept.get(&(image, role))))
             .transpose()
             .map(Option::flatten)
+    }
+}
+
+fn cut_of(mode: AlphaMode, cutoff: f32, least_alpha: f32) -> Cut {
+    let cutoff = cutoff.clamp(0.0, 1.0);
+
+    match mode {
+        AlphaMode::Opaque => Cut::Nothing,
+        AlphaMode::Mask if least_alpha >= cutoff + SURELY_ABOVE_WHERE_IT_IS_CUT => Cut::Nothing,
+        AlphaMode::Mask => Cut::Below(cutoff),
+        AlphaMode::Blend if least_alpha >= 1.0 => Cut::Nothing,
+        AlphaMode::Blend => Cut::ByChance,
     }
 }
 
@@ -280,6 +307,13 @@ fn material_of(
         }
     };
     let strength = material.extensions.emissive_strength.emissive_strength;
+    let colour_texture = match &material.extensions.specular_glossiness {
+        Some(gloss) => gloss.diffuse_texture,
+        None => material.pbr_metallic_roughness.base_color_texture,
+    };
+    let least_alpha = pictures
+        .of(document, colour_texture, role)?
+        .map_or(u8::MAX, |kept| kept.least_alpha);
 
     Ok(Material {
         colour,
@@ -292,11 +326,11 @@ fn material_of(
             factor: material.normal_texture.map_or(1.0, |texture| texture.scale),
             texture: place(material.normal_texture, Role::Normal)?,
         },
-        cut: match material.alpha_mode {
-            AlphaMode::Opaque => Cut::Nothing,
-            AlphaMode::Mask => Cut::Below(material.alpha_cutoff.clamp(0.0, 1.0)),
-            AlphaMode::Blend => Cut::ByChance,
-        },
+        cut: cut_of(
+            material.alpha_mode,
+            material.alpha_cutoff,
+            f32::from(least_alpha) / 255.0 * colour.factor[3],
+        ),
         transmission: material
             .extensions
             .transmission
@@ -470,7 +504,12 @@ fn view_of(document: &Document, placed: &Placed<'_>) -> Result<Option<View>> {
     }))
 }
 
-fn made(document: &Document, folder: &Folder, data: &Data<'_>, library: &Library) -> Result<Model> {
+fn made(
+    document: &Document,
+    folder: &Folder,
+    data: &Data<'_>,
+    library: &Library,
+) -> Result<(Model, Tidied)> {
     let pictures = Pictures::cooked(data, folder, library)?;
     let plain = document::Material::default();
 
@@ -501,10 +540,41 @@ fn made(document: &Document, folder: &Folder, data: &Data<'_>, library: &Library
         }
     }
 
-    let meshes = asked
+    let found_solid = document
+        .materials
+        .iter()
+        .zip(&materials)
+        .filter(|(written, made)| {
+            written.alpha_mode != AlphaMode::Opaque && made.cut == Cut::Nothing
+        })
+        .count() as u64;
+
+    let tidied = asked
         .par_iter()
-        .map(|(index, primitive, material)| shape::mesh_of(data, *index, primitive, *material))
+        .map(|(index, primitive, material)| {
+            let rough = shape::rough_of(data, *index, primitive)?;
+
+            Ok(rough.tidied(&materials[*material as usize], *material))
+        })
         .collect::<Result<Vec<_>>>()?;
+
+    let report = Tidied {
+        found_solid,
+        ..tidied.iter().map(|(_, report)| *report).sum()
+    };
+
+    let mut meshes = Vec::with_capacity(tidied.len());
+
+    let numbers: Vec<Option<usize>> = tidied
+        .into_iter()
+        .map(|(mesh, _)| {
+            mesh.map(|mesh| {
+                meshes.push(mesh);
+
+                meshes.len() - 1
+            })
+        })
+        .collect();
 
     let mut model = Model {
         textures: pictures.names,
@@ -526,7 +596,11 @@ fn made(document: &Document, folder: &Folder, data: &Data<'_>, library: &Library
             })?;
             let first = first_of[index];
 
-            for mesh in first..first + mesh.primitives.len() {
+            for mesh in numbers[first..first + mesh.primitives.len()]
+                .iter()
+                .copied()
+                .flatten()
+            {
                 let held_by = model.meshes[mesh].joints();
                 let skin = placed.node.skin.filter(|_| held_by > 0);
 
@@ -557,7 +631,7 @@ fn made(document: &Document, folder: &Folder, data: &Data<'_>, library: &Library
 
     model.rig = Arc::new(rigged.rig);
 
-    Ok(model)
+    Ok((model, report))
 }
 
 fn stamp_of(folder: &Folder, link: &str) -> Vec<u8> {
@@ -639,10 +713,16 @@ pub fn imported(path: &Path, library: &Library) -> Result<Cooked<Model>> {
         .chain(stamps.iter().map(|stamp| &stamp[..]))
         .collect();
 
-    library.model_from(&parts, || {
+    let cooked = library.model_from(&parts, || {
         let inside = (!inside.is_empty()).then(|| inside.clone());
         let data = Data::fetched(&document, &folder, inside)?;
 
         made(&document, &folder, &data, library)
-    })
+    })?;
+
+    if let Some(tidied) = &cooked.tidied {
+        tidied.is_told_of(path);
+    }
+
+    Ok(cooked)
 }

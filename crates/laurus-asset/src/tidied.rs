@@ -1,0 +1,467 @@
+mod clumped;
+mod leaning;
+mod ordered;
+
+use std::{
+    collections::{HashMap, HashSet},
+    iter::Sum,
+    ops::Add,
+    path::Path,
+};
+
+use glam::Vec3;
+use laurus_core::{BYTES_OF_A_CORNER, BYTES_OF_A_HOLD, Corner, Grid};
+
+use crate::{
+    model::{Clump, Cut, Material, Mesh},
+    tidied::ordered::{Renumbered, misses},
+};
+
+const ANY_WAY: [f32; 4] = [0.0, 0.0, 0.0, 1.0];
+const BYTES_OF_AN_INDEX: usize = 4;
+
+type PackedCorner = [u8; BYTES_OF_A_CORNER];
+type PackedHold = [u8; BYTES_OF_A_HOLD];
+type Place = [i16; 3];
+
+pub struct Rough {
+    pub places: Vec<[f32; 3]>,
+    pub normals: Option<Vec<Vec3>>,
+    pub tangents: Option<Vec<[f32; 4]>>,
+    pub at: Vec<[f32; 2]>,
+    pub holds: Vec<PackedHold>,
+    pub indices: Vec<u32>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Change {
+    pub before: u64,
+    pub after: u64,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Tidied {
+    pub corners: Change,
+    pub triangles: Change,
+    pub bytes: Change,
+    pub misses: Change,
+    pub collapsed: u64,
+    pub doubled: u64,
+    pub clumps: u64,
+    pub given_normals: u64,
+    pub given_tangents: u64,
+    pub found_solid: u64,
+    pub moved_at_most: f32,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Layers {
+    AllSeen,
+    FirstSeenWherePicturesAgree,
+    FirstSeen,
+}
+
+#[derive(Clone, Copy, Hash, PartialEq, Eq, PartialOrd, Ord)]
+struct Stood {
+    place: Place,
+    at: [u32; 2],
+    hold: Option<PackedHold>,
+}
+
+struct Welded {
+    grid: Grid,
+    corners: Vec<PackedCorner>,
+    holds: Vec<PackedHold>,
+    triangles: Vec<[u32; 3]>,
+}
+
+impl Add for Change {
+    type Output = Self;
+
+    fn add(self, other: Self) -> Self {
+        Self {
+            before: self.before + other.before,
+            after: self.after + other.after,
+        }
+    }
+}
+
+impl Add for Tidied {
+    type Output = Self;
+
+    fn add(self, other: Self) -> Self {
+        Self {
+            corners: self.corners + other.corners,
+            triangles: self.triangles + other.triangles,
+            bytes: self.bytes + other.bytes,
+            misses: self.misses + other.misses,
+            collapsed: self.collapsed + other.collapsed,
+            doubled: self.doubled + other.doubled,
+            clumps: self.clumps + other.clumps,
+            given_normals: self.given_normals + other.given_normals,
+            given_tangents: self.given_tangents + other.given_tangents,
+            found_solid: self.found_solid + other.found_solid,
+            moved_at_most: self.moved_at_most.max(other.moved_at_most),
+        }
+    }
+}
+
+impl Tidied {
+    pub fn is_told_of(&self, model: &Path) {
+        tracing::info!(
+            model = %model.display(),
+            corners = ?self.corners,
+            triangles = ?self.triangles,
+            bytes = ?self.bytes,
+            misses = ?self.misses,
+            collapsed = self.collapsed,
+            doubled = self.doubled,
+            clumps = self.clumps,
+            given_normals = self.given_normals,
+            given_tangents = self.given_tangents,
+            found_solid = self.found_solid,
+            moved_at_most = self.moved_at_most,
+            "cooked a model's meshes"
+        );
+    }
+}
+
+impl Sum for Tidied {
+    fn sum<I: Iterator<Item = Self>>(all: I) -> Self {
+        all.fold(Self::default(), Add::add)
+    }
+}
+
+impl Layers {
+    const fn of(material: &Material) -> Self {
+        if material.transmission > 0.0 {
+            return Self::AllSeen;
+        }
+
+        match material.cut {
+            Cut::Nothing => Self::FirstSeen,
+            Cut::Below(_) => Self::FirstSeenWherePicturesAgree,
+            Cut::ByChance => Self::AllSeen,
+        }
+    }
+}
+
+fn place_of(corner: &PackedCorner) -> Place {
+    [0, 2, 4].map(|at| i16::from_le_bytes([corner[at], corner[at + 1]]))
+}
+
+const fn bytes_in(corners: usize, holds: usize, indices: usize) -> u64 {
+    (corners * BYTES_OF_A_CORNER + holds * BYTES_OF_A_HOLD + indices * BYTES_OF_AN_INDEX) as u64
+}
+
+impl Rough {
+    fn with_every_triangle_on_its_own(self) -> Self {
+        fn unshared<T: Copy>(of: &[T], indices: &[u32]) -> Vec<T> {
+            indices
+                .iter()
+                .filter_map(|index| of.get(*index as usize).copied())
+                .collect()
+        }
+
+        let of = &self.indices;
+
+        Self {
+            places: unshared(&self.places, of),
+            normals: self.normals.map(|normals| unshared(&normals, of)),
+            tangents: self.tangents.map(|tangents| unshared(&tangents, of)),
+            at: unshared(&self.at, of),
+            holds: unshared(&self.holds, of),
+            indices: (0..of.len() as u32).collect(),
+        }
+    }
+
+    fn with_normals(self) -> Self {
+        if self.normals.is_some() {
+            return self;
+        }
+
+        let apart = self.with_every_triangle_on_its_own();
+        let normals = leaning::flat_normals(&apart.places);
+
+        Self {
+            normals: Some(normals),
+            tangents: None,
+            ..apart
+        }
+    }
+
+    fn with_the_tangents_relief_is_read_by(self, has_relief: bool) -> Self {
+        if !has_relief {
+            return Self {
+                tangents: None,
+                ..self
+            };
+        }
+
+        if self.tangents.is_some() {
+            return self;
+        }
+
+        let apart = self.with_every_triangle_on_its_own();
+        let tangents = leaning::tangents(
+            &apart.places,
+            apart.normals.as_deref().unwrap_or_default(),
+            &apart.at,
+        );
+
+        Self {
+            tangents: Some(tangents),
+            ..apart
+        }
+    }
+
+    fn welded(&self) -> Option<Welded> {
+        let grid = Grid::around(
+            self.indices
+                .iter()
+                .map(|index| self.places[*index as usize]),
+        )?;
+        let packed = |index: usize| {
+            grid.packed(&Corner {
+                position: self.places[index],
+                normal: self
+                    .normals
+                    .as_ref()
+                    .map_or(Vec3::Y, |normals| normals[index])
+                    .to_array(),
+                tangent: self
+                    .tangents
+                    .as_ref()
+                    .map_or(ANY_WAY, |tangents| tangents[index]),
+                at: self.at[index],
+            })
+        };
+
+        let mut first_alike = HashMap::new();
+        let mut corners = Vec::new();
+        let mut holds = Vec::new();
+        let mut becomes = vec![None; self.places.len()];
+
+        let triangles = self
+            .indices
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .map(|triangle| {
+                triangle.map(|index| {
+                    let index = index as usize;
+
+                    *becomes[index].get_or_insert_with(|| {
+                        let corner = packed(index);
+                        let hold = self.holds.get(index).copied();
+
+                        *first_alike.entry((corner, hold)).or_insert_with(|| {
+                            corners.push(corner);
+                            holds.extend(hold);
+
+                            corners.len() as u32 - 1
+                        })
+                    })
+                })
+            })
+            .collect();
+
+        Some(Welded {
+            grid,
+            corners,
+            holds,
+            triangles,
+        })
+    }
+
+    pub fn tidied(self, material: &Material, number: u32) -> (Option<Mesh>, Tidied) {
+        let given = Tidied {
+            corners: Change {
+                before: self.places.len() as u64,
+                after: 0,
+            },
+            triangles: Change {
+                before: (self.indices.len() / 3) as u64,
+                after: 0,
+            },
+            bytes: Change {
+                before: bytes_in(self.places.len(), self.holds.len(), self.indices.len()),
+                after: 0,
+            },
+            misses: Change {
+                before: misses(&self.indices, self.places.len()),
+                after: 0,
+            },
+            given_normals: u64::from(self.normals.is_none()),
+            given_tangents: u64::from(self.tangents.is_none() && material.relief.texture.is_some()),
+            ..Tidied::default()
+        };
+
+        let Some(mut welded) = self
+            .with_normals()
+            .with_the_tangents_relief_is_read_by(material.relief.texture.is_some())
+            .welded()
+        else {
+            return (None, given);
+        };
+
+        let collapsed = welded.drops_what_collapsed();
+        let doubled = welded.drops_what_lies_under_another(Layers::of(material));
+        let moved_at_most = welded.grid.moves_a_place_at_most();
+
+        let dropped = Tidied {
+            collapsed,
+            doubled,
+            moved_at_most,
+            ..given
+        };
+        let Some(mesh) = welded.laid_out(number) else {
+            return (None, dropped);
+        };
+
+        let report = Tidied {
+            corners: Change {
+                after: (mesh.corners.len() / BYTES_OF_A_CORNER) as u64,
+                ..given.corners
+            },
+            triangles: Change {
+                after: mesh.triangles() as u64,
+                ..given.triangles
+            },
+            bytes: Change {
+                after: (mesh.corners.len()
+                    + mesh.holds.len()
+                    + mesh.indices.len() * BYTES_OF_AN_INDEX) as u64,
+                ..given.bytes
+            },
+            misses: Change {
+                after: misses(&mesh.indices, mesh.corners.len() / BYTES_OF_A_CORNER),
+                ..given.misses
+            },
+            clumps: mesh.clumps.len() as u64,
+            ..dropped
+        };
+
+        (Some(mesh), report)
+    }
+}
+
+impl Welded {
+    fn drops(&mut self, mut goes: impl FnMut(&[PackedCorner], &[u32; 3]) -> bool) -> u64 {
+        let before = self.triangles.len();
+        let corners = &self.corners;
+
+        self.triangles.retain(|triangle| !goes(corners, triangle));
+
+        (before - self.triangles.len()) as u64
+    }
+
+    fn drops_what_collapsed(&mut self) -> u64 {
+        self.drops(|corners, triangle| {
+            let [a, b, c] = triangle.map(|corner| place_of(&corners[corner as usize]));
+
+            a == b || b == c || c == a
+        })
+    }
+
+    fn drops_what_lies_under_another(&mut self, layers: Layers) -> u64 {
+        if layers == Layers::AllSeen {
+            return 0;
+        }
+
+        let holds = self.holds.clone();
+        let mut covered = HashSet::with_capacity(self.triangles.len());
+
+        self.drops(|corners, triangle| {
+            let mut stood = triangle.map(|corner| {
+                let packed = &corners[corner as usize];
+                let word = |at: usize| {
+                    u32::from_le_bytes([packed[at], packed[at + 1], packed[at + 2], packed[at + 3]])
+                };
+
+                Stood {
+                    place: place_of(packed),
+                    at: if layers == Layers::FirstSeen {
+                        [0; 2]
+                    } else {
+                        [word(12), word(16)]
+                    },
+                    hold: holds.get(corner as usize).copied(),
+                }
+            });
+
+            stood.sort_unstable();
+
+            !covered.insert(stood)
+        })
+    }
+
+    fn laid_out(self, material: u32) -> Option<Mesh> {
+        if self.triangles.is_empty() {
+            return None;
+        }
+
+        let Self {
+            grid,
+            corners,
+            holds,
+            triangles,
+        } = self;
+
+        let places: Vec<Place> = corners.iter().map(place_of).collect();
+
+        let clumps = if holds.is_empty() {
+            clumped::clumped(&places, triangles)
+        } else {
+            vec![triangles]
+        };
+        let mut renumbered = Renumbered::among(corners.len());
+
+        let mut mesh = Mesh {
+            grid,
+            corners: Vec::with_capacity(corners.len() * BYTES_OF_A_CORNER),
+            indices: Vec::new(),
+            material,
+            holds: Vec::with_capacity(holds.len() * BYTES_OF_A_HOLD),
+            clumps: Vec::with_capacity(clumps.len()),
+        };
+
+        for clump in clumps {
+            let first = (mesh.corners.len() / BYTES_OF_A_CORNER) as u32;
+
+            renumbered.forgets();
+
+            let own: Vec<[u32; 3]> = clump
+                .iter()
+                .map(|triangle| triangle.map(|corner| renumbered.of(corner)))
+                .collect();
+            let met = renumbered.met().to_vec();
+
+            let ordered = ordered::for_the_cache(&own, met.len());
+
+            renumbered.forgets();
+            mesh.indices.extend(
+                ordered
+                    .iter()
+                    .flatten()
+                    .map(|corner| first + renumbered.of(met[*corner as usize])),
+            );
+
+            for corner in renumbered.met() {
+                mesh.corners.extend(corners[*corner as usize]);
+                mesh.holds
+                    .extend(holds.get(*corner as usize).into_iter().flatten());
+            }
+
+            mesh.clumps.push(Clump {
+                corners: renumbered.met().len() as u32,
+                indices: (clump.len() * 3) as u32,
+            });
+        }
+
+        Some(mesh)
+    }
+}
+
+#[cfg(test)]
+mod tests;

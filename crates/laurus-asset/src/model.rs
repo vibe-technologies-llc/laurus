@@ -9,7 +9,7 @@ use crate::{
     stored::{Kind, Step},
 };
 
-pub const STEPS: &[Step] = &[];
+pub const STEPS: &[Step] = &[with_every_mesh_in_one_clump];
 
 pub const BYTES_OF_A_NAME: usize = 32;
 
@@ -72,6 +72,20 @@ pub struct Mesh {
     pub indices: Vec<u32>,
     pub material: u32,
     pub holds: Vec<u8>,
+    pub clumps: Vec<Clump>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Clump {
+    pub corners: u32,
+    pub indices: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OneClump<'a> {
+    pub corners: &'a [u8],
+    pub holds: &'a [u8],
+    pub indices: Vec<u32>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -329,7 +343,101 @@ impl Material {
     }
 }
 
+fn with_every_mesh_in_one_clump(mut bytes: Vec<u8>) -> Result<Vec<u8>> {
+    const NO_MESH_SAYS_ITS_CLUMPS: u32 = 0;
+
+    bytes.extend_from_slice(&NO_MESH_SAYS_ITS_CLUMPS.to_le_bytes());
+
+    Ok(bytes)
+}
+
+fn read_clumps(reader: &mut Reader<'_>, meshes: &mut [Mesh]) -> Result<()> {
+    let clumps = reader.each(|reader| {
+        reader.each(|reader| {
+            Ok(Clump {
+                corners: reader.number()?,
+                indices: reader.number()?,
+            })
+        })
+    })?;
+
+    if clumps.is_empty() {
+        return Ok(());
+    }
+
+    if clumps.len() != meshes.len() {
+        return Err(reader.unreadable());
+    }
+
+    for (mesh, clumps) in meshes.iter_mut().zip(clumps) {
+        mesh.clumps = clumps;
+    }
+
+    Ok(())
+}
+
 impl Mesh {
+    pub fn in_one_clump(self) -> Self {
+        Self {
+            clumps: vec![Clump {
+                corners: (self.corners.len() / BYTES_OF_A_CORNER) as u32,
+                indices: self.indices.len() as u32,
+            }],
+            ..self
+        }
+    }
+
+    fn clumps_are_sound(&self) -> bool {
+        let mut indices = &self.indices[..];
+        let mut first = 0_u64;
+
+        for clump in &self.clumps {
+            let Some((own, rest)) = indices.split_at_checked(clump.indices as usize) else {
+                return false;
+            };
+            let end = first + u64::from(clump.corners);
+
+            let is_sound = !own.is_empty()
+                && own.len().is_multiple_of(3)
+                && own
+                    .iter()
+                    .all(|index| (first..end).contains(&u64::from(*index)));
+
+            if !is_sound {
+                return false;
+            }
+
+            first = end;
+            indices = rest;
+        }
+
+        indices.is_empty() && first == (self.corners.len() / BYTES_OF_A_CORNER) as u64
+    }
+
+    pub fn each_clump(&self) -> impl Iterator<Item = OneClump<'_>> {
+        let mut first = 0;
+        let mut indices = &self.indices[..];
+
+        self.clumps.iter().map(move |clump| {
+            let from = first as usize;
+            let to = from + clump.corners as usize;
+            let (own, rest) = indices.split_at(clump.indices as usize);
+            let own = own.iter().map(|index| index - first).collect();
+
+            first += clump.corners;
+            indices = rest;
+
+            OneClump {
+                corners: &self.corners[from * BYTES_OF_A_CORNER..to * BYTES_OF_A_CORNER],
+                holds: self
+                    .holds
+                    .get(from * BYTES_OF_A_HOLD..to * BYTES_OF_A_HOLD)
+                    .unwrap_or_default(),
+                indices: own,
+            }
+        })
+    }
+
     fn is_whole(&self) -> bool {
         let (corners, rest) = self.corners.as_chunks::<BYTES_OF_A_CORNER>();
         let (holds, rest_of_the_holds) = self.holds.as_chunks::<BYTES_OF_A_HOLD>();
@@ -337,12 +445,8 @@ impl Mesh {
         rest.is_empty()
             && rest_of_the_holds.is_empty()
             && (holds.is_empty() || holds.len() == corners.len())
-            && !self.indices.is_empty()
-            && self.indices.len().is_multiple_of(3)
-            && self
-                .indices
-                .iter()
-                .all(|index| (*index as usize) < corners.len())
+            && !self.clumps.is_empty()
+            && self.clumps_are_sound()
     }
 
     pub fn joints(&self) -> usize {
@@ -397,6 +501,12 @@ impl Model {
             writer.floats(&[view.vertical_field]);
         });
         self.rig.write(&mut writer);
+        writer.each(&self.meshes, |writer, mesh| {
+            writer.each(&mesh.clumps, |writer, clump| {
+                writer.number(clump.corners);
+                writer.number(clump.indices);
+            });
+        });
 
         writer.done()
     }
@@ -441,7 +551,7 @@ impl Model {
     pub fn unpacked(bytes: &[u8]) -> Result<Self> {
         let mut reader = Reader::new(Kind::Model, bytes);
 
-        let model = Self {
+        let mut model = Self {
             textures: reader.each(|reader| {
                 let unreadable = reader.unreadable();
 
@@ -458,7 +568,9 @@ impl Model {
                     indices: reader.numbers()?,
                     material: reader.number()?,
                     holds: reader.bytes()?.to_vec(),
-                })
+                    clumps: Vec::new(),
+                }
+                .in_one_clump())
             })?,
             placings: reader.each(|reader| {
                 Ok(Placing {
@@ -485,6 +597,7 @@ impl Model {
             rig: Arc::new(Rig::read(&mut reader)?),
         };
 
+        read_clumps(&mut reader, &mut model.meshes)?;
         reader.end()?;
 
         if model.is_whole() {
@@ -499,11 +612,11 @@ impl Model {
 mod tests {
     use std::sync::Arc;
 
-    use laurus_core::{Corner, Grid, Hold};
+    use laurus_core::{BYTES_OF_A_CORNER, BYTES_OF_A_HOLD, Corner, Grid, Hold};
 
     use super::{
-        Cut, Follows, Inside, Lamp, Light, Material, Mesh, Model, Placing, RoughnessIn, Surface,
-        Textured, View,
+        Clump, Cut, Follows, Inside, Lamp, Light, Material, Mesh, Model, OneClump, Placing,
+        RoughnessIn, STEPS, Surface, Textured, View,
     };
     use crate::rig::{Between, Clip, Joint, Keys, Rig, Skin, Track};
 
@@ -511,6 +624,17 @@ mod tests {
         [1.0, 0.0, 0.0, 9.0],
         [0.0, 1.0, 0.0, 8.0],
         [0.0, 0.0, 1.0, 7.0],
+    ];
+
+    const CLUMPS: [Clump; 2] = [
+        Clump {
+            corners: 3,
+            indices: 3,
+        },
+        Clump {
+            corners: 4,
+            indices: 6,
+        },
     ];
 
     fn rig() -> Rig {
@@ -607,15 +731,16 @@ mod tests {
             ],
             meshes: vec![Mesh {
                 grid,
-                corners: grid.packed(&corner).repeat(3),
-                indices: vec![0, 1, 2],
+                corners: grid.packed(&corner).repeat(7),
+                indices: vec![0, 1, 2, 3, 4, 5, 4, 5, 6],
                 material: 1,
                 holds: Hold {
                     joints: [1, 0, 0, 0],
                     shares: [0.75, 0.25, 0.0, 0.0],
                 }
                 .packed()
-                .repeat(3),
+                .repeat(7),
+                clumps: CLUMPS.to_vec(),
             }],
             placings: [Follows::Nothing, Follows::Joint(1), Follows::Skin(0)]
                 .map(|follows| Placing {
@@ -670,6 +795,47 @@ mod tests {
     }
 
     #[test]
+    fn each_clump_comes_with_its_own_corners_and_holds_and_counts_from_the_first_of_them() {
+        let model = one_of_everything();
+        let mesh = &model.meshes[0];
+        let clumps: Vec<OneClump<'_>> = mesh.each_clump().collect();
+
+        assert_eq!(clumps.len(), CLUMPS.len());
+        assert_eq!(clumps[0].indices, [0, 1, 2]);
+        assert_eq!(clumps[1].indices, [0, 1, 2, 1, 2, 3]);
+        assert_eq!(clumps[1].corners, &mesh.corners[3 * BYTES_OF_A_CORNER..]);
+        assert_eq!(clumps[1].holds, &mesh.holds[3 * BYTES_OF_A_HOLD..]);
+    }
+
+    #[test]
+    fn a_model_stored_before_meshes_had_clumps_comes_back_with_each_in_one() {
+        let model = one_of_everything();
+        let mut older = model.packed();
+
+        let bytes_of_the_clumps = 4 + 4 + CLUMPS.len() * 8;
+
+        older.truncate(older.len() - bytes_of_the_clumps);
+
+        assert!(Model::unpacked(&older).is_err());
+
+        let stepped = STEPS
+            .iter()
+            .try_fold(older, |bytes, step| step(bytes))
+            .expect("a newer shape");
+        let back = Model::unpacked(&stepped).expect("a model in one clump");
+
+        assert_eq!(
+            back.meshes[0].clumps,
+            [Clump {
+                corners: 7,
+                indices: 9,
+            }]
+        );
+        assert_eq!(back.meshes[0].indices, model.meshes[0].indices);
+        assert_eq!(back.rig, model.rig);
+    }
+
+    #[test]
     fn a_model_cut_short_anywhere_is_refused() {
         let packed = one_of_everything().packed();
 
@@ -680,8 +846,19 @@ mod tests {
 
     #[test]
     fn a_model_that_names_what_it_does_not_hold_is_refused() {
-        let naming_wrongly: [fn(&mut Model); 10] = [
+        let naming_wrongly: [fn(&mut Model); 16] = [
             |model| model.meshes[0].indices[2] = 3,
+            |model| model.meshes[0].indices[8] = 7,
+            |model| model.meshes[0].clumps.clear(),
+            |model| model.meshes[0].clumps.truncate(1),
+            |model| model.meshes[0].clumps[0].indices = 6,
+            |model| model.meshes[0].clumps[1].corners = u32::MAX,
+            |model| {
+                model.meshes[0].clumps.push(Clump {
+                    corners: 0,
+                    indices: 0,
+                });
+            },
             |model| model.meshes[0].material = 2,
             |model| model.placings[0].mesh = 1,
             |model| model.materials[0].colour.texture = Some(2),

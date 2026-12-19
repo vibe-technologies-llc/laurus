@@ -286,6 +286,57 @@ pub fn four_channels(pixels: &[[u8; 4]; PIXELS]) -> [u8; BYTES] {
     written(&best)
 }
 
+fn bits_of(block: u128, at: u32, count: u32) -> u8 {
+    (block >> at & ((1 << count) - 1)) as u8
+}
+
+const fn widened(value: u8, bits: u32) -> u8 {
+    let value = value as u16;
+
+    (value << (8 - bits) | value >> (2 * bits - 8)) as u8
+}
+
+pub fn least_alpha(block: &[u8; BYTES]) -> u8 {
+    const OF_A_PIXEL_WITHOUT_ALPHA: u8 = 255;
+    const CHANNELS: u32 = 4;
+
+    let mode = block[0].trailing_zeros();
+    let block = u128::from_le_bytes(*block);
+    let least = |ends: &[u8]| ends.iter().copied().min().unwrap_or(0);
+
+    let kept_apart = |colours_at: u32, colour_bits: u32, alpha_bits: u32| {
+        let channel_shown_as_alpha = (u32::from(bits_of(block, mode + 1, 2)) + 3) % CHANNELS;
+        let (bits, at) = if channel_shown_as_alpha == 3 {
+            (alpha_bits, colours_at + colour_bits * 6)
+        } else {
+            (
+                colour_bits,
+                colours_at + colour_bits * 2 * channel_shown_as_alpha,
+            )
+        };
+
+        least(&[0, 1].map(|end| widened(bits_of(block, at + end * bits, bits), bits)))
+    };
+
+    match mode {
+        0..=3 => OF_A_PIXEL_WITHOUT_ALPHA,
+        4 => kept_apart(8, 5, 6),
+        5 => kept_apart(8, 7, 8),
+
+        6 => least(
+            &[0, 1].map(|end| bits_of(block, 49 + end * 7, 7) << 1 | bits_of(block, 63 + end, 1)),
+        ),
+
+        7 => least(&[0, 1, 2, 3].map(|end| {
+            let stepped = bits_of(block, 74 + end * 5, 5) << 1 | bits_of(block, 94 + end, 1);
+
+            widened(stepped, 6)
+        })),
+
+        _ => 0,
+    }
+}
+
 fn one_channel(values: [u8; PIXELS]) -> [u8; 8] {
     let most = values.iter().copied().max().unwrap_or(0);
     let least = values.iter().copied().min().unwrap_or(0);
@@ -330,7 +381,7 @@ pub fn two_channels(pixels: &[[u8; 4]; PIXELS]) -> [u8; BYTES] {
 
 #[cfg(test)]
 mod tests {
-    use super::{BYTES, PIXELS, WEIGHTS, four_channels, two_channels};
+    use super::{BYTES, PIXELS, WEIGHTS, four_channels, least_alpha, two_channels};
 
     fn unpacked(block: [u8; BYTES]) -> [[u8; 4]; PIXELS] {
         let bits = u128::from_le_bytes(block);
@@ -375,6 +426,67 @@ mod tests {
         assert_eq!(at, 128);
 
         pixels
+    }
+
+    fn written(fields: &[(u32, u128)]) -> [u8; BYTES] {
+        let mut at = 0;
+        let mut bits = 0;
+
+        for (count, value) in fields {
+            bits |= value << at;
+            at += count;
+        }
+
+        bits.to_le_bytes()
+    }
+
+    #[test]
+    fn no_pixel_of_a_block_is_clearer_than_its_least_alpha_says() {
+        for (first, last) in [(255, 255), (0, 255), (90, 200), (17, 17)] {
+            let mut pixels = [[10, 20, 30, first]; PIXELS];
+
+            pixels[9][3] = last;
+
+            let block = four_channels(&pixels);
+            let clearest = unpacked(block).map(|pixel| pixel[3]).into_iter().min();
+
+            assert!(Some(least_alpha(&block)) <= clearest);
+            assert_eq!(least_alpha(&block) == 255, first == 255);
+        }
+    }
+
+    #[test]
+    fn the_least_alpha_is_read_out_of_every_mode_and_wherever_a_channel_was_turned_to() {
+        let without_alpha = written(&[(4, 1 << 3), (60, 0)]);
+        let of_six_bits = written(&[(5, 1 << 4), (3, 0), (30, 0), (6, 63), (6, 32)]);
+        let turned_to_green = written(&[
+            (5, 1 << 4),
+            (2, 2),
+            (1, 0),
+            (10, 0),
+            (5, 31),
+            (5, 16),
+            (10, 0),
+            (12, 0),
+        ]);
+        let of_eight_bits = written(&[(6, 1 << 5), (2, 0), (42, 0), (8, 200), (8, 77)]);
+        let of_two_parts = written(&[
+            (8, 1 << 7),
+            (6, 0),
+            (60, 0),
+            (5, 31),
+            (5, 31),
+            (5, 16),
+            (5, 31),
+            (4, 0b1011),
+        ]);
+
+        assert_eq!(least_alpha(&without_alpha), 255);
+        assert_eq!(least_alpha(&of_six_bits), 130);
+        assert_eq!(least_alpha(&turned_to_green), 132);
+        assert_eq!(least_alpha(&of_eight_bits), 77);
+        assert_eq!(least_alpha(&of_two_parts), 130);
+        assert_eq!(least_alpha(&[0; BYTES]), 0);
     }
 
     fn channel_of(block: &[u8]) -> [u8; PIXELS] {

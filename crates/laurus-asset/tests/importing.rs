@@ -74,7 +74,10 @@ fn buffer(indices: [u16; 4]) -> Vec<u8> {
         .collect()
 }
 
-fn picture() -> Vec<u8> {
+fn picture(alphas: impl Fn(usize) -> u8) -> Vec<u8> {
+    let texels: Vec<u8> = (0..64)
+        .flat_map(|texel| [200, 100, 50, alphas(texel)])
+        .collect();
     let mut bytes = Vec::new();
 
     let mut encoder = png::Encoder::new(&mut bytes, 8, 8);
@@ -84,12 +87,14 @@ fn picture() -> Vec<u8> {
 
     let mut writer = encoder.write_header().expect("a header");
 
-    writer
-        .write_image_data(&[200, 100, 50, 255].repeat(64))
-        .expect("pixels");
+    writer.write_image_data(&texels).expect("pixels");
     drop(writer);
 
     bytes
+}
+
+const fn with_a_hole(texel: usize) -> u8 {
+    if texel == 0 { 0 } else { 255 }
 }
 
 struct Bench {
@@ -102,7 +107,7 @@ impl Bench {
         let scratch = Scratch::made();
 
         scratch.write("square.bin", &buffer([0, 1, 2, 3]));
-        scratch.write("a picture.png", &picture());
+        scratch.write("a picture.png", &picture(with_a_hole));
 
         Self {
             library: Library::in_folder(scratch.path("library")),
@@ -173,6 +178,84 @@ fn a_document_becomes_meshes_materials_lamps_and_views_where_its_nodes_put_them(
     assert_eq!(model.lamps[0].position, [10.0, 6.0, 0.0]);
     assert_eq!(model.views[0].name, "Front");
     assert!((model.views[0].toward[0] + 1.0).abs() < 1e-5);
+}
+
+#[test]
+fn a_material_is_cut_only_where_its_picture_or_its_colour_lets_something_through() {
+    let bench = Bench::set_up();
+    let blended = DOCUMENT.replace("MASK", "BLEND");
+    let faint = blended.replace(
+        r#""roughnessFactor": 0.5"#,
+        r#""roughnessFactor": 0.5, "baseColorFactor": [1, 1, 1, 0.75]"#,
+    );
+    let cut_of = |text: &str, alpha: fn(usize) -> u8| {
+        bench.scratch.write("a picture.png", &picture(alpha));
+
+        let cooked = imported(&bench.document(text), &bench.library).expect("a model");
+        let found = cooked.tidied.expect("cooked just now").found_solid;
+
+        (cooked.it.materials[0].cut, found)
+    };
+
+    assert_eq!(cut_of(DOCUMENT, with_a_hole), (Cut::Below(0.5), 0));
+    assert_eq!(cut_of(DOCUMENT, |_| 120), (Cut::Below(0.5), 0));
+    assert_eq!(cut_of(DOCUMENT, |_| 140), (Cut::Nothing, 1));
+    assert_eq!(cut_of(&blended, with_a_hole), (Cut::ByChance, 0));
+    assert_eq!(cut_of(&blended, |_| 250), (Cut::ByChance, 0));
+    assert_eq!(cut_of(&blended, |_| 255), (Cut::Nothing, 1));
+    assert_eq!(cut_of(&faint, |_| 255), (Cut::ByChance, 0));
+}
+
+#[test]
+fn a_mesh_of_nothing_but_flat_triangles_is_placed_nowhere() {
+    let bench = Bench::set_up();
+
+    bench.scratch.write("square.bin", &buffer([0, 1, 0, 1]));
+
+    let model = bench.model(DOCUMENT).expect("a model");
+
+    assert!(model.meshes.is_empty());
+    assert!(model.placings.is_empty());
+    assert_eq!(model.views.len(), 1);
+}
+
+#[test]
+fn a_model_is_cooked_to_the_same_bytes_however_many_threads_there_are() {
+    let bench = Bench::set_up();
+    let sources = Plant::ALL
+        .iter()
+        .map(|plant| plant.as_glb(3))
+        .chain([Plain::Ball, Plain::Reed].map(Plain::as_glb));
+
+    for (number, glb) in sources.enumerate() {
+        let path = bench.scratch.write("model.glb", &glb);
+        let cooked = |kept_in: &str| {
+            let library = Library::in_folder(bench.scratch.path(&format!("{kept_in} {number}")));
+            let cooked = imported(&path, &library).expect("a model");
+
+            assert_eq!(cooked.made, Made::JustNow);
+
+            (cooked.it.packed(), cooked.tidied)
+        };
+        let alone = rayon::ThreadPoolBuilder::new()
+            .num_threads(1)
+            .build()
+            .expect("a thread");
+
+        let first = cooked("first");
+
+        assert_eq!(first, cooked("again"));
+        assert_eq!(first, alone.install(|| cooked("alone")));
+        assert!(
+            imported(
+                &path,
+                &Library::in_folder(bench.scratch.path(&format!("first {number}")))
+            )
+            .expect("what was cooked")
+            .tidied
+            .is_none()
+        );
+    }
 }
 
 #[test]
