@@ -16,7 +16,8 @@ members = [
     "crates/laurus-script",
     "crates/laurus-shader",
     "crates/laurus-vk",
-    "crates/laurus-wayland"
+    "crates/laurus-wayland",
+    "crates/xtask"
 ]
 
 [workspace.package]
@@ -30,6 +31,9 @@ unsafe_code = "forbid"
 [workspace.lints.clippy]
 result_large_err = "deny"
 disallowed_types = "deny"
+
+[workspace.dependencies]
+thiserror = { version = "2.0.21", default-features = false, features = ["std"] }
 
 [profile.dev]
 opt-level = 0
