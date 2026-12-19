@@ -1,4 +1,10 @@
-use std::{path::PathBuf, sync::mpsc::Receiver};
+mod pictures;
+
+use std::{
+    mem,
+    path::PathBuf,
+    sync::{Arc, mpsc::Receiver},
+};
 
 use bevy_ecs::{
     entity::Entity,
@@ -9,15 +15,17 @@ use bevy_ecs::{
 use laurus_asset::files;
 use laurus_color::{Matrix, Primaries, Transfer};
 use laurus_input::{Context, Input, Reads, Source, Way as Leaning};
-use laurus_interface::{Button, Interface, Way};
+use laurus_interface::{Button, Interface, PictureId, Run, Seen, Source as From, Way};
 use laurus_platform::{Button as PointerButton, Event, Key, PadButton, Side, Size};
-use laurus_render::{Area, Corner, Gpu, Overlay, Piece, SheetId, Sheets};
+use laurus_render::{Area, Corner, Gpu, Overlay, Piece, SheetId, Sheets, View};
 use laurus_script::{Said, Telling, Told};
 
+use self::pictures::{Bringing, Come};
 use crate::{
     error::{Error, Result},
     game::{Asked, Bound},
     roots::Roots,
+    stage::watched,
     watch::{Eye, Watcher},
 };
 
@@ -35,6 +43,23 @@ const WAYS: [(&str, Way); 4] = [
 ];
 const MOST_BYTES_OF_A_FONT: u64 = 1 << 26;
 const ITS_SHEET: SheetId = SheetId(0);
+
+const fn sheet_of(picture: PictureId) -> SheetId {
+    SheetId(1 + picture.0 as u64)
+}
+
+fn seen_by(view: Option<View>, screen: [u32; 2]) -> impl Fn([f64; 3]) -> Option<Seen> {
+    let [width, height] = screen;
+
+    move |at| {
+        let on_screen = view?.on_screen(at.into(), Size { width, height })?;
+
+        Some(Seen {
+            at: on_screen.at,
+            metres_ahead: on_screen.metres_ahead,
+        })
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Resource)]
 pub struct Pointing {
@@ -165,9 +190,10 @@ fn is_told(world: &mut World, button: Entity) {
 pub fn the_interface_hears(world: &mut World) {
     let pointing = *world.resource::<Pointing>();
     let asked = world.resource::<Asked>().0.clone();
+    let eye = seen_by(watched(world), pointing.screen);
 
     let chosen = world.resource_scope(|world, mut interface: Mut<'_, Interface>| {
-        interface.lays_out(world, pointing.screen);
+        interface.lays_out(world, pointing.screen, &eye);
 
         let controls = &mut world.resource_mut::<Bound>().0;
 
@@ -202,7 +228,9 @@ fn ink(to_bt709: Option<Matrix>, colour: [f32; 3], opacity: f32) -> [u8; 4] {
 }
 
 pub struct Screen {
-    roots: Roots,
+    roots: Arc<Roots>,
+    bringing: Bringing,
+    pictures_held: Vec<SheetId>,
     sheets: Sheets,
     corners: Vec<Corner>,
     indices: Vec<u32>,
@@ -210,6 +238,7 @@ pub struct Screen {
     sheet_shown: Option<u64>,
     eye: Eye,
     written_again: Receiver<String>,
+    is_of_another_game: bool,
     pub is_hidden: bool,
 }
 
@@ -220,18 +249,76 @@ impl Screen {
         Self {
             eye,
             written_again,
-            roots,
+            roots: Arc::new(roots),
+            bringing: Bringing::default(),
+            pictures_held: Vec::new(),
             sheets: Sheets::new(gpu),
             corners: Vec::new(),
             indices: Vec::new(),
             pieces: Vec::new(),
             sheet_shown: None,
+            is_of_another_game: false,
             is_hidden: false,
         }
     }
 
-    pub const fn shows_another_game(&mut self) {
+    pub fn shows_another_game(&mut self) {
         self.sheet_shown = None;
+        self.is_of_another_game = true;
+        self.bringing.starts_over();
+
+        for sheet in self.pictures_held.drain(..) {
+            self.sheets.let_go(sheet);
+        }
+    }
+
+    fn takes_a_picture(&mut self, come: Come, interface: &mut Interface) -> Result<()> {
+        let picture = match come.picture {
+            Ok(picture) => picture,
+
+            Err(error) => {
+                tracing::warn!(
+                    error = &error as &dyn std::error::Error,
+                    "a picture is left out"
+                );
+
+                return Ok(());
+            }
+        };
+        let Some(sheet) = interface.picture(&come.file).map(sheet_of) else {
+            return Ok(());
+        };
+        let levels: Vec<&[u8]> = picture
+            .levels
+            .iter()
+            .map(|level| level.as_flattened())
+            .collect();
+
+        self.sheets
+            .put_with_levels(sheet, picture.size, &levels)
+            .map_err(|source| Error::Render { source })?;
+        self.pictures_held.push(sheet);
+        interface.give_picture(&come.file, [picture.size.width, picture.size.height]);
+
+        Ok(())
+    }
+
+    pub fn shows_once_all_is_there(
+        &mut self,
+        world: &mut World,
+        world_in: Area,
+        view: &View,
+    ) -> Result<()> {
+        self.shows(world, world_in, view)?;
+
+        while let Some(come) = self.bringing.waits_for_one() {
+            world.resource_scope(|_, mut interface: Mut<'_, Interface>| {
+                self.takes_a_picture(come, &mut interface)
+            })?;
+            self.shows(world, world_in, view)?;
+        }
+
+        Ok(())
     }
 
     fn font(&self, file: &str) -> Result<Vec<u8>> {
@@ -269,7 +356,7 @@ impl Screen {
         }
     }
 
-    pub fn shows(&mut self, world: &mut World, world_in: Area) -> Result<()> {
+    pub fn shows(&mut self, world: &mut World, world_in: Area, view: &View) -> Result<()> {
         self.corners.clear();
         self.indices.clear();
         self.pieces.clear();
@@ -281,11 +368,30 @@ impl Screen {
         world.resource_scope(|world, mut interface: Mut<'_, Interface>| {
             let size = [world_in.size.width, world_in.size.height];
 
-            for file in self.written_again.try_iter() {
-                self.brings_a_font(&file, &mut interface);
+            let eye = seen_by(Some(*view), size);
+
+            if mem::take(&mut self.is_of_another_game) {
+                interface.forgets_its_pictures();
             }
 
-            interface.lays_out(world, size);
+            while let Ok(file) = self.written_again.try_recv() {
+                if interface.picture(&file).is_some() {
+                    self.bringing.brings(&self.roots, file);
+                } else {
+                    self.brings_a_font(&file, &mut interface);
+                }
+            }
+
+            for come in self.bringing.have_come() {
+                self.takes_a_picture(come, &mut interface)?;
+            }
+
+            interface.lays_out(world, size, &eye);
+
+            for lacking in interface.pictures_lacking() {
+                self.eye.on(&lacking.file);
+                self.bringing.brings(&self.roots, lacking.file);
+            }
 
             let lacking = interface.fonts_lacking();
 
@@ -294,7 +400,7 @@ impl Screen {
                     self.brings_a_font(file, &mut interface);
                 }
 
-                interface.lays_out(world, size);
+                interface.lays_out(world, size, &eye);
             }
 
             let to_bt709 = Primaries::WORKING.to(Primaries::BT709);
@@ -331,12 +437,16 @@ impl Screen {
                 colour: corner.colour,
             }));
         self.indices.extend(&drawn.indices);
-        self.pieces.push(Piece {
-            first_index: 0,
-            indices: drawn.indices.len() as u32,
-            sheet: ITS_SHEET,
+        self.pieces.extend(drawn.runs.iter().map(|run: &Run| Piece {
+            first_index: run.first_index,
+            indices: run.indices,
+            sheet: match run.from {
+                From::Sheet => ITS_SHEET,
+                From::Picture(picture) => sheet_of(picture),
+            },
             within: world_in,
-        });
+            ahead: run.ahead,
+        }));
 
         Ok(())
     }

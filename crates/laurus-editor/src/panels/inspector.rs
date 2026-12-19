@@ -614,6 +614,7 @@ fn edited(
             let files = (name == FILE).then_some(match part {
                 "sound" => FileKind::Sound,
                 "script" => FileKind::Script,
+                "picture" => FileKind::Picture,
                 _ => FileKind::Model,
             });
 

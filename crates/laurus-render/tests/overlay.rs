@@ -8,7 +8,10 @@ use laurus_render::{
     Shot, Sky, Studio, Validation, View, World,
 };
 
-use crate::gpu_is_skipped;
+use crate::{
+    gpu_is_skipped,
+    lighting::{Lit, NIGHT, NO_STOPS, Square, held, matt},
+};
 
 const WHOLE: Size = Size {
     width: 64,
@@ -90,6 +93,7 @@ fn what_is_laid_over_the_world_covers_it_and_the_world_keeps_to_its_place() {
             indices: 12,
             sheet: PLAIN,
             within: Area::whole(WHOLE),
+            ahead: None,
         },
         Piece {
             first_index: 12,
@@ -102,6 +106,7 @@ fn what_is_laid_over_the_world_covers_it_and_the_world_keeps_to_its_place() {
                     height: 4,
                 },
             },
+            ahead: None,
         },
     ];
 
@@ -226,4 +231,75 @@ fn what_is_laid_over_the_world_covers_it_and_the_world_keeps_to_its_place() {
     assert!(near(pixel(&empty, 44, 20), bare));
     assert!(near(pixel(&empty, 8, 20), [0.0; 3]));
     assert_eq!(gpu.complaints().heard, 0, "{:?}", gpu.complaints().kept);
+}
+
+#[test]
+fn what_stands_in_the_world_hides_behind_what_is_nearer() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let wall = Square {
+        centre: Vec3::new(-1.0, 0.0, -3.0),
+        right: Vec3::X,
+        up: Vec3::Y * 4.0,
+        material: matt(0.0, 0.0),
+    };
+    let mut lit = Lit::of(&[wall]);
+
+    let mut sheets = Sheets::new(&lit.gpu);
+    let one = Size {
+        width: 1,
+        height: 1,
+    };
+
+    sheets.put(PLAIN, one, &[[255; 4]]).expect("a sheet");
+
+    let shot = Shot {
+        scene: Scene {
+            placings: &lit.placings,
+            lamps: &[],
+            sky: NIGHT,
+            fog: None,
+        },
+        view: held(DVec3::ZERO, Vec3::NEG_Z, Vec3::Y, NO_STOPS),
+        effort: Effort::REFERENCE,
+        size: WORLD_IN.size,
+        since_the_last: Duration::MAX,
+        reveals: None,
+    };
+
+    for (ahead, left, right) in [
+        (None, 1.0, 1.0),
+        (Some(2.0), 1.0, 1.0),
+        (Some(4.0), 0.0, 1.0),
+    ] {
+        let overlay = Overlay {
+            corners: &square([0.0, 0.0], [64.0, 32.0], [255; 4]),
+            indices: &[0, 1, 2, 0, 2, 3],
+            pieces: &[Piece {
+                first_index: 0,
+                indices: 6,
+                sheet: PLAIN,
+                within: WORLD_IN,
+                ahead,
+            }],
+            sheets: &sheets,
+        };
+        let cover = Cover {
+            world_in: WORLD_IN,
+            overlays: &[overlay],
+        };
+
+        let shown = lit
+            .studio
+            .filmed_under(&lit.world, [shot], &SRGB, Some((&cover, WHOLE)))
+            .expect("a picture")
+            .developed;
+
+        assert!(near(pixel(&shown, 36, 16), [left; 3]), "{ahead:?}");
+        assert!(near(pixel(&shown, 52, 16), [right; 3]), "{ahead:?}");
+    }
+
+    lit.heard_nothing();
 }

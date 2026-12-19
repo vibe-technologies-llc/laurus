@@ -216,8 +216,8 @@ distance. One system decides it for everything the frame pays for, and one gover
 
 - [M] **Lists that scroll and are longer than their room**, cut to it and kept to the button that is
   chosen; today what does not fit hangs over the edge.
-- [S] **Pictures in panels**, from an image file, sliced so that a frame keeps its corners.
-- [S] **Labels in the world**: a panel that stands where an entity is seen, and hides behind walls.
+- [S] **Labels, further** (`interface.md`): one that shrinks as it goes farther, one held to the edge of
+  the screen that points at what is out of sight, and one that cannot be chosen while it is hidden.
 - [M] **Boxes to type in, sliders and ticks** as parts of their own; a slider is two buttons and a bar
   today (`scenes/menu.toml`).
 - [S] **Panels chosen by a click in the editor's viewport** and outlined there, and words shown larger

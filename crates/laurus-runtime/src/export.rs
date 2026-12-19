@@ -5,7 +5,7 @@ use std::{
 };
 
 use laurus_asset::{Library, Pack, Packing, files, imported, links_of};
-use laurus_interface::Words;
+use laurus_interface::{Picture, Words};
 use laurus_scene::{Model, Registry, Scene};
 use laurus_script::Script;
 
@@ -106,6 +106,7 @@ fn files_asked_for(scene: &Scene) -> BTreeSet<String> {
                 entity.part::<Sound>().map(|sound| sound.file),
                 entity.part::<Script>().map(|script| script.file),
                 entity.part::<Words>().map(|words| words.font),
+                entity.part::<Picture>().map(|picture| picture.file),
             ]
         })
         .flatten()

@@ -154,7 +154,7 @@ impl Studio {
                         self.layer.lay(
                             &mut graph,
                             cover,
-                            under,
+                            (under, Some(painted.away)),
                             (whole, size),
                             (pixels, display),
                         )?

@@ -1,12 +1,14 @@
 use std::sync::Arc;
 
 use glam::{DVec3, Mat3, Vec3};
+use laurus_platform::Size;
 
 use crate::world::MeshId;
 
 const SUNLIGHT_ABOVE_THE_AIR: f32 = 128_000.0;
 const KELVIN_OF_THE_SUN: f32 = 5772.0;
 const ANGLE_ACROSS_THE_SUN: f32 = 0.0093;
+const NEAREST_ON_SCREEN: f32 = 0.05;
 const STOPS_UNTIL_METERED: f32 = 9.0;
 const NITS_AT_WHITE_FOR_NO_STOPS: f32 = 1.2;
 
@@ -24,6 +26,38 @@ pub struct View {
     pub vertical_field: f32,
     pub exposure: Exposure,
     pub white: Option<f32>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct OnScreen {
+    pub at: [f32; 2],
+    pub metres_ahead: f32,
+}
+
+impl View {
+    pub fn on_screen(&self, place: DVec3, size: Size) -> Option<OnScreen> {
+        let ahead = self.toward.normalize_or(Vec3::NEG_Z);
+        let right = ahead.cross(self.up).normalize_or(Vec3::X);
+
+        let up = right.cross(ahead);
+        let between = (place - self.position).as_vec3();
+        let metres_ahead = between.dot(ahead);
+
+        if metres_ahead.is_nan() || metres_ahead <= NEAREST_ON_SCREEN {
+            return None;
+        }
+
+        let [wide, high] = [size.width, size.height].map(|side| side as f32);
+        let slope = high * 0.5 / ((self.vertical_field * 0.5).tan() * metres_ahead);
+
+        Some(OnScreen {
+            at: [
+                wide * 0.5 + between.dot(right) * slope,
+                high * 0.5 - between.dot(up) * slope,
+            ],
+            metres_ahead,
+        })
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]

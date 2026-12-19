@@ -144,6 +144,20 @@ pub enum Error {
     FontTooLarge { path: PathBuf, bytes: u64 },
     #[error("the file {} is not a font", path.display())]
     NotAFont { path: PathBuf },
+    #[error("the picture {} could not be read", path.display())]
+    ReadingAPicture {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
+    #[error("the picture {} is too large for an interface", path.display())]
+    PictureTooLarge { path: PathBuf },
+    #[error("the file {} is not a picture that is understood", path.display())]
+    NotAPicture {
+        path: PathBuf,
+        #[source]
+        source: Box<laurus_asset::Error>,
+    },
     #[error("the script {} could not be read", path.display())]
     ReadingAScript {
         path: PathBuf,

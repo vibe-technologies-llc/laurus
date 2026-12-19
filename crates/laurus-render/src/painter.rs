@@ -60,7 +60,7 @@ pub(crate) struct Painted {
     pub metered: Picture,
     pub bare: Option<Picture>,
     seen: Picture,
-    away: Picture,
+    pub away: Picture,
 }
 
 #[derive(Clone, Copy)]

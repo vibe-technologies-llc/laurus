@@ -434,6 +434,7 @@ impl Face {
                 indices: mesh.indices.len() as u32,
                 sheet,
                 within,
+                ahead: None,
             });
         }
     }

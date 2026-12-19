@@ -66,6 +66,24 @@ laurus_scene::part! {
     }
 }
 
+laurus_scene::part! {
+    "picture" => Picture {
+        file: String = String::new(), Kind::Text;
+        edge: f32 = 0.0, Kind::number(0.0, 1e4, "px");
+        times: f32 = 1.0, Kind::number(0.0, 1e3, "×");
+        keeps_its_shape: bool = true, Kind::Flag;
+        colour: [f32; 3] = [1.0; 3], Kind::Colour;
+        opacity: f32 = 1.0, SHARE;
+    }
+}
+
+laurus_scene::part! {
+    "label" => Label {
+        hides: bool = true, Kind::Flag;
+        reaches: Option<f32> = None, Kind::number(0.0, 1e6, "m");
+    }
+}
+
 pub fn shares_of(stands: &str) -> [f32; 2] {
     STANDS
         .iter()

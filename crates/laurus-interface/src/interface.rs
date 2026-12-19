@@ -10,13 +10,17 @@ use bevy_ecs::{
     resource::Resource,
     world::World,
 };
-use laurus_scene::{DEEPEST, Id};
+use laurus_scene::{DEEPEST, Id, Standing};
 
 use crate::{
     drawn::Drawn,
     faces::{Faces, Line, Shaped},
     laid::{Block, Gathers, Holds, Laying, Rect, Shape},
-    parts::{ACROSS, Button, END, MIDDLE, OVER, Panel, START, STRETCHED, Words, shares_of},
+    parts::{
+        ACROSS, Button, END, Label, MIDDLE, OVER, Panel, Picture, START, STRETCHED, Words,
+        shares_of,
+    },
+    pictures::{Lacking, PictureId, Pictures, cut, size_in},
     sheet::{Form, Full, Sheet},
 };
 
@@ -24,6 +28,7 @@ const UNITS_DOWN_THE_SCREEN: f32 = 1080.0;
 const MOST_BLOCKS: usize = 1 << 14;
 const MOST_STARTS_OVER: usize = 4;
 const ASIDE_COUNTS: f32 = 3.0;
+const FADES_OVER: f32 = 0.2;
 
 pub type Ink<'a> = &'a dyn Fn([f32; 3], f32) -> [u8; 4];
 
@@ -35,9 +40,18 @@ pub enum Way {
     Down,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Seen {
+    pub at: [f32; 2],
+    pub metres_ahead: f32,
+}
+
+pub type Eye<'a> = &'a dyn Fn([f64; 3]) -> Option<Seen>;
+
 #[derive(Default, Resource)]
 pub struct Interface {
     pen: Option<Box<Pen>>,
+    pictures: Pictures,
     laid: Laid,
     drawn: Drawn,
     buttons: Vec<(Entity, Rect)>,
@@ -55,7 +69,25 @@ struct Laid {
     scale: Scale,
     shown: Vec<Shown>,
     rects: Vec<Rect>,
-    order: Vec<usize>,
+    order: Vec<Ordered>,
+}
+
+#[derive(Clone, Copy)]
+struct Ordered {
+    block: usize,
+    under: Stands,
+}
+
+#[derive(Clone, Copy)]
+struct Stands {
+    ahead: Option<f32>,
+    opacity: f32,
+}
+
+struct Top {
+    block: usize,
+    seen: Option<Seen>,
+    stands: Stands,
 }
 
 struct Shown {
@@ -63,6 +95,8 @@ struct Shown {
     panel: Panel,
     words: Option<Words>,
     button: Option<Button>,
+    picture: Option<Picture>,
+    label: Option<(Label, [f64; 3])>,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -109,7 +143,12 @@ impl Scale {
     }
 }
 
-type OfTheInterface = Or<(With<Panel>, With<Words>)>;
+type OfTheInterface = Or<(With<Panel>, With<Words>, With<Picture>)>;
+
+const ON_THE_SCREEN: Stands = Stands {
+    ahead: None,
+    opacity: 1.0,
+};
 
 fn gathered(world: &mut World) -> (Vec<Shown>, Vec<Block>, Vec<usize>) {
     let mut held = world.query_filtered::<(
@@ -118,22 +157,29 @@ fn gathered(world: &mut World) -> (Vec<Shown>, Vec<Block>, Vec<usize>) {
         Option<&Panel>,
         Option<&Words>,
         Option<&Button>,
+        (Option<&Picture>, Option<&Label>, Option<&Standing>),
         Option<&ChildOf>,
     ), OfTheInterface>();
 
     let mut all: Vec<_> = held
         .iter(world)
         .take(MOST_BLOCKS)
-        .map(|(of, id, panel, words, button, above)| {
-            let shown = Shown {
-                of,
-                panel: panel.cloned().unwrap_or_default(),
-                words: words.filter(|words| !words.says.is_empty()).cloned(),
-                button: button.cloned(),
-            };
+        .map(
+            |(of, id, panel, words, button, (picture, label, standing), above)| {
+                let shown = Shown {
+                    of,
+                    panel: panel.cloned().unwrap_or_default(),
+                    words: words.filter(|words| !words.says.is_empty()).cloned(),
+                    button: button.cloned(),
+                    picture: picture.filter(|picture| !picture.file.is_empty()).cloned(),
+                    label: label
+                        .cloned()
+                        .zip(standing.map(|standing| standing.at.to_array())),
+                };
 
-            (id, shown, above.map(ChildOf::parent))
-        })
+                (id, shown, above.map(ChildOf::parent))
+            },
+        )
         .collect();
 
     all.sort_by(|(one_id, one, _), (other_id, other, _)| {
@@ -178,21 +224,80 @@ fn gathered(world: &mut World) -> (Vec<Shown>, Vec<Block>, Vec<usize>) {
     (shown, blocks, tops)
 }
 
-fn in_order(blocks: &[Block], tops: &[usize]) -> Vec<usize> {
-    let mut order = Vec::new();
-    let mut left: Vec<(usize, usize)> = tops.iter().rev().map(|top| (*top, 0)).collect();
+impl Label {
+    fn stands(&self, seen: &Seen) -> Option<Stands> {
+        let opacity = self.reaches.map_or(1.0, |reaches| {
+            ((reaches - seen.metres_ahead) / (reaches * FADES_OVER).max(f32::MIN_POSITIVE))
+                .clamp(0.0, 1.0)
+        });
 
-    while let Some((block, depth)) = left.pop() {
-        order.push(block);
+        (opacity > 0.0).then_some(Stands {
+            ahead: self.hides.then_some(seen.metres_ahead),
+            opacity,
+        })
+    }
+}
+
+fn standing(shown: &[Shown], tops: &[usize], eye: Eye<'_>) -> Vec<Top> {
+    let mut labels = Vec::new();
+    let mut on_the_screen = Vec::new();
+
+    for block in tops {
+        let Some((label, at)) = &shown[*block].label else {
+            on_the_screen.push(Top {
+                block: *block,
+                seen: None,
+                stands: ON_THE_SCREEN,
+            });
+
+            continue;
+        };
+        let Some(seen) = eye(*at) else {
+            continue;
+        };
+
+        labels.extend(label.stands(&seen).map(|stands| Top {
+            block: *block,
+            seen: Some(seen),
+            stands,
+        }));
+    }
+
+    let ahead = |top: &Top| top.seen.map_or(0.0, |seen| seen.metres_ahead);
+
+    labels.sort_by(|one, other| ahead(other).total_cmp(&ahead(one)));
+    labels.extend(on_the_screen);
+
+    labels
+}
+
+fn in_order(blocks: &[Block], tops: &[Top]) -> Vec<Ordered> {
+    let mut order = Vec::new();
+    let mut left: Vec<(Ordered, usize)> = tops
+        .iter()
+        .rev()
+        .map(|top| {
+            let ordered = Ordered {
+                block: top.block,
+                under: top.stands,
+            };
+
+            (ordered, 0)
+        })
+        .collect();
+
+    while let Some((Ordered { block, under }, depth)) = left.pop() {
+        order.push(Ordered { block, under });
 
         if depth < DEEPEST {
-            left.extend(
-                blocks[block]
-                    .children
-                    .iter()
-                    .rev()
-                    .map(|child| (*child, depth + 1)),
-            );
+            left.extend(blocks[block].children.iter().rev().map(|child| {
+                let ordered = Ordered {
+                    block: *child,
+                    under,
+                };
+
+                (ordered, depth + 1)
+            }));
         }
     }
 
@@ -217,6 +322,22 @@ impl Interface {
             .as_mut()
             .map(|pen| pen.faces.take_what_is_lacking())
             .unwrap_or_default()
+    }
+
+    pub fn pictures_lacking(&mut self) -> Vec<Lacking> {
+        self.pictures.take_what_is_lacking()
+    }
+
+    pub fn picture(&self, file: &str) -> Option<PictureId> {
+        self.pictures.named(file)
+    }
+
+    pub fn forgets_its_pictures(&mut self) {
+        self.pictures = Pictures::default();
+    }
+
+    pub fn give_picture(&mut self, file: &str, size: [u32; 2]) {
+        self.pictures.give(file, size);
     }
 
     pub const fn has_buttons(&self) -> bool {
@@ -276,8 +397,10 @@ impl Interface {
         }
     }
 
-    pub fn lays_out(&mut self, world: &mut World, size: [u32; 2]) {
+    pub fn lays_out(&mut self, world: &mut World, size: [u32; 2], eye: Eye<'_>) {
         let (shown, mut blocks, tops) = gathered(world);
+
+        let tops = standing(&shown, &tops, eye);
 
         self.buttons.clear();
         self.laid = Laid::default();
@@ -295,6 +418,13 @@ impl Interface {
             block.shape = scale.shape(&shown.panel);
         }
 
+        for ordered in &order {
+            if let Some(picture) = &shown[ordered.block].picture {
+                self.pictures.asks_for(&picture.file);
+            }
+        }
+
+        let pictures = &self.pictures;
         let faces = &mut self.pen.get_or_insert_default().faces;
 
         faces.another_frame();
@@ -302,22 +432,33 @@ impl Interface {
         let mut laying = Laying {
             blocks: &blocks,
             words: |block: usize, room: f32| {
-                shown[block]
+                let shown = &shown[block];
+                let words = shown
                     .words
                     .as_ref()
-                    .map_or([0.0; 2], |words| scale.shaped(faces, words, room).size)
+                    .map_or([0.0; 2], |words| scale.shaped(faces, words, room).size);
+                let picture = shown
+                    .picture
+                    .as_ref()
+                    .and_then(|picture| {
+                        let (_, size) = pictures.of(&picture.file)?;
+
+                        Some(size_in(picture, size, scale.0, room))
+                    })
+                    .unwrap_or_default();
+
+                [0, 1].map(|axis| words[axis].max(picture[axis]))
             },
             rects: vec![Rect::default(); blocks.len()],
         };
 
         for top in &tops {
-            laying.lay_over(
-                *top,
-                Rect {
-                    at: [0.0; 2],
-                    size: size.map(|part| part as f32),
-                },
-            );
+            let size = size.map(|part| part as f32);
+
+            match &top.seen {
+                None => laying.lay_over(top.block, Rect { at: [0.0; 2], size }),
+                Some(seen) => laying.lay_at(top.block, seen.at, size),
+            }
         }
 
         self.laid = Laid {
@@ -342,7 +483,7 @@ impl Interface {
 
         for _ in 0..MOST_STARTS_OVER {
             if pen
-                .draws(&self.laid, self.over, ink, &mut self.drawn)
+                .draws(&self.laid, &self.pictures, self.over, ink, &mut self.drawn)
                 .is_ok()
             {
                 break;
@@ -363,13 +504,14 @@ impl Laid {
     fn buttons(&self) -> Vec<(Entity, Rect)> {
         self.order
             .iter()
+            .map(|ordered| ordered.block)
             .filter(|block| {
-                self.shown[**block]
+                self.shown[*block]
                     .button
                     .as_ref()
                     .is_some_and(|button| button.is_on)
             })
-            .map(|block| (self.shown[*block].of, self.rects[*block]))
+            .map(|block| (self.shown[block].of, self.rects[block]))
             .collect()
     }
 }
@@ -378,12 +520,16 @@ impl Pen {
     fn draws(
         &mut self,
         laid: &Laid,
+        pictures: &Pictures,
         over: Option<Entity>,
         ink: Ink<'_>,
         into: &mut Drawn,
     ) -> Result<(), Full> {
-        for block in &laid.order {
+        for Ordered { block, under } in &laid.order {
             let (shown, rect) = (&laid.shown[*block], &laid.rects[*block]);
+            let ink: Ink<'_> = &|colour, opacity| ink(colour, opacity * under.opacity);
+
+            into.stands(under.ahead);
 
             let colour = match &shown.button {
                 Some(button) if Some(shown.of) == over => ink(button.over, button.over_opacity),
@@ -397,9 +543,19 @@ impl Pen {
                 &mut self.sheet,
             )?;
 
-            if let Some(words) = &shown.words {
-                let inside = rect.within(laid.scale.pixels(shown.panel.within));
+            let inside = rect.within(laid.scale.pixels(shown.panel.within));
 
+            if let Some(picture) = &shown.picture
+                && let Some((id, size)) = pictures.of(&picture.file)
+            {
+                let colour = ink(picture.colour, picture.opacity);
+
+                for cut in cut(picture, size, laid.scale.0, rect, &inside) {
+                    into.picture(id, &cut, colour);
+                }
+            }
+
+            if let Some(words) = &shown.words {
                 self.writes(words, &inside, laid.scale, ink, into)?;
             }
         }
@@ -452,9 +608,10 @@ impl Pen {
 #[cfg(test)]
 mod tests {
     use bevy_ecs::{entity::Entity, hierarchy::ChildOf, world::World};
+    use laurus_scene::Standing;
 
-    use super::{Interface, Way};
-    use crate::parts::{Button, Panel, Words};
+    use super::{Interface, Seen, Way};
+    use crate::parts::{Button, Label, Panel, Words};
 
     const SIZE: [u32; 2] = [1920, 1080];
 
@@ -503,7 +660,7 @@ mod tests {
         let (mut world, _, buttons) = with_a_menu();
         let mut interface = Interface::default();
 
-        interface.lays_out(&mut world, SIZE);
+        interface.lays_out(&mut world, SIZE, &|_| None);
 
         let mut over = Vec::new();
 
@@ -529,14 +686,14 @@ mod tests {
         let (mut world, menu, [first, ..]) = with_a_menu();
         let mut interface = Interface::default();
 
-        interface.lays_out(&mut world, SIZE);
+        interface.lays_out(&mut world, SIZE, &|_| None);
 
         assert_eq!(interface.points_at(Some([960.0, 480.0])), Some(first));
         assert_eq!(interface.points_at(Some([960.0, 515.0])), None);
         assert_eq!(interface.points_at(Some([10.0, 10.0])), None);
 
         world.get_mut::<Panel>(menu).expect("a menu").shown = false;
-        interface.lays_out(&mut world, SIZE);
+        interface.lays_out(&mut world, SIZE, &|_| None);
 
         interface.draws(&ink);
 
@@ -551,7 +708,7 @@ mod tests {
         let mut interface = Interface::default();
 
         let mut right = |size: [u32; 2]| {
-            interface.lays_out(&mut world, size);
+            interface.lays_out(&mut world, size, &|_| None);
             interface.draws(&ink);
 
             interface
@@ -564,5 +721,51 @@ mod tests {
         };
 
         assert!((right([1920, 1080]) - right([3840, 2160])).abs() < 1e-3);
+    }
+    #[test]
+    fn a_label_stands_by_its_foot_where_its_entity_is_seen_and_the_nearest_is_drawn_last() {
+        let mut world = World::new();
+        let mut interface = Interface::default();
+        let mut tagged = |x: f64, reaches: Option<f32>| {
+            world.spawn((
+                Panel {
+                    stands: "bottom".to_owned(),
+                    wide: Some(100.0),
+                    high: Some(40.0),
+                    opacity: 1.0,
+                    ..Panel::default()
+                },
+                Label {
+                    reaches,
+                    ..Label::default()
+                },
+                Standing {
+                    at: [x, 0.0, 0.0].into(),
+                    ..Standing::default()
+                },
+            ));
+        };
+
+        tagged(2.0, None);
+        tagged(9.0, Some(10.0));
+        tagged(20.0, Some(10.0));
+        tagged(-1.0, None);
+
+        interface.lays_out(&mut world, SIZE, &|[x, ..]| {
+            (x > 0.0).then_some(Seen {
+                at: [x as f32 * 100.0, 500.0],
+                metres_ahead: x as f32,
+            })
+        });
+        interface.draws(&ink);
+
+        let drawn = interface.drawn();
+        let ahead: Vec<_> = drawn.runs.iter().map(|run| run.ahead).collect();
+
+        assert_eq!(ahead, [Some(9.0), Some(2.0)]);
+        assert_eq!(drawn.corners[0].at, [850.0, 460.0]);
+        assert_eq!(drawn.corners[3].at, [950.0, 500.0]);
+        assert_eq!(drawn.corners[0].colour[3], 127);
+        assert_eq!(drawn.corners[4].colour[3], 255);
     }
 }

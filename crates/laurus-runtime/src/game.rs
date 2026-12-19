@@ -11,7 +11,7 @@ use bevy_ecs::{
     world::{Mut, World},
 };
 use laurus_input::{Context, Controls, Input};
-use laurus_interface::{Button, Interface, Panel, Words};
+use laurus_interface::{Button, Interface, Label, Panel, Picture, Words};
 use laurus_physics::{
     Body, Fluid, Forms, Hinge, Physics, Rope, Slider, Socket, Solid, Spring, Touches, Walker, Weld,
     bodies_move, bodies_take_their_places, fluids_push, joints_break, joints_hold, walkers_walk,
@@ -174,6 +174,8 @@ impl Default for Game {
                 .with::<Grip>()
                 .with::<Panel>()
                 .with::<Words>()
+                .with::<Picture>()
+                .with::<Label>()
                 .with::<Button>(),
         );
         scripts_are_known(&mut world);

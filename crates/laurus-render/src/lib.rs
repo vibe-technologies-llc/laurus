@@ -37,7 +37,7 @@ pub use crate::{
     painter::Painter,
     renderer::{Drawn, Found, Renderer, Seen, Showing, pattern_into, shown_into, waiting_into},
     reveal::Reveal,
-    scene::{Cone, Exposure, Fog, Lamp, Placing, Pose, Scene, Sky, View},
+    scene::{Cone, Exposure, Fog, Lamp, OnScreen, Placing, Pose, Scene, Sky, View},
     studio::{Filmed, Studio},
     world::{
         ColoursIn, Cut, Finish, INDEX_OF_GLASS, Inside, Loader, Material, MaterialId, MeshId,

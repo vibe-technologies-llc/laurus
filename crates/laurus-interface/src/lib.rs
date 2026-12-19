@@ -3,11 +3,13 @@ mod faces;
 mod interface;
 mod laid;
 mod parts;
+mod pictures;
 mod sheet;
 
 pub use crate::{
-    drawn::{Corner, Drawn},
-    interface::{Interface, Way},
-    parts::{Button, Panel, Words},
+    drawn::{Corner, Drawn, Run, Source},
+    interface::{Eye, Interface, Seen, Way},
+    parts::{Button, Label, Panel, Picture, Words},
+    pictures::{Lacking, PictureId},
     sheet::Sheet,
 };

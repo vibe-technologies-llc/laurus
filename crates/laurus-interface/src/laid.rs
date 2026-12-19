@@ -175,6 +175,19 @@ impl<Words: FnMut(usize, f32) -> [f32; 2]> Laying<'_, Words> {
         self.lay(block, rect);
     }
 
+    pub fn lay_at(&mut self, block: usize, at: [f32; 2], room: [f32; 2]) {
+        let size = self.size(block, room);
+        let stands = self.blocks[block].shape.stands;
+
+        self.lay(
+            block,
+            Rect {
+                at: [ACROSS, DOWN].map(|axis| at[axis] - size[axis] * stands[axis]),
+                size,
+            },
+        );
+    }
+
     fn lay_along(&mut self, children: &[usize], along: usize, shape: &Shape, inside: Rect) {
         let across = 1 - along;
         let mut room = inside.size;

@@ -33,12 +33,13 @@ pub struct Area {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct SheetId(pub u64);
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Piece {
     pub first_index: u32,
     pub indices: u32,
     pub sheet: SheetId,
     pub within: Area,
+    pub ahead: Option<f32>,
 }
 
 pub struct Sheets {
@@ -84,12 +85,16 @@ impl Sheets {
     }
 
     pub fn put(&mut self, sheet: SheetId, size: Size, pixels: &[[u8; 4]]) -> Result<()> {
+        self.put_with_levels(sheet, size, &[pixels.as_flattened()])
+    }
+
+    pub fn put_with_levels(&mut self, sheet: SheetId, size: Size, levels: &[&[u8]]) -> Result<()> {
         let mut load = Load::new(&self.device);
 
         let texture = load.texture(&Pixels {
             format: Format::FourBytes,
             size,
-            levels: &[pixels.as_flattened()],
+            levels,
         })?;
 
         load.finish()?;
@@ -158,6 +163,7 @@ impl Inked {
                 OverlaidPiece {
                     first_index: first_index + piece.first_index,
                     sheet: overlay.sheets.slot(piece.sheet)?,
+                    ahead: piece.ahead.unwrap_or(0.0),
                 }
                 .bytes(),
             );
@@ -248,7 +254,7 @@ impl Layer {
         &'a self,
         graph: &mut Graph<'a>,
         cover: &Cover<'_>,
-        under: Picture,
+        (under, away): (Picture, Option<Picture>),
         (screen, size): (Picture, Size),
         (pixels, display): (&ImageDescription, Display),
     ) -> Result<Picture> {
@@ -268,12 +274,17 @@ impl Layer {
 
         let pushed = Overlaid {
             size: [size.width, size.height].map(|side| side.max(1) as f32),
+            world_at: cover.world_in.at.map(|side| side as f32),
+            world_size: [cover.world_in.size.width, cover.world_in.size.height]
+                .map(|side| side.max(1) as f32),
+            hides: away.is_some().into(),
         };
         let inked = graph
             .raster_flat(&self.inked, draws, &pushed.bytes())
             .is_given(overlaid::bound::CORNERS, &corners)
             .is_given(overlaid::bound::INDICES, &indices)
             .is_given(overlaid::bound::PIECES, &pieces)
+            .reads(overlaid::bound::AWAY, away.unwrap_or(under))
             .samples_with(overlaid::bound::SMOOTH, Sampler::SmoothHeldAtTheEdge)
             .draws_onto(ink, Over::Nothing);
 

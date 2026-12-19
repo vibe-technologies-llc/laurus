@@ -1,5 +1,6 @@
 use crate::{
     laid::Rect,
+    pictures::{Cut, PictureId},
     sheet::{Form, Full, Sheet, Spot},
 };
 
@@ -10,10 +11,26 @@ pub struct Corner {
     pub colour: [u8; 4],
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Source {
+    Sheet,
+    Picture(PictureId),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Run {
+    pub first_index: u32,
+    pub indices: u32,
+    pub from: Source,
+    pub ahead: Option<f32>,
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Drawn {
     pub corners: Vec<Corner>,
     pub indices: Vec<u32>,
+    pub runs: Vec<Run>,
+    ahead: Option<f32>,
 }
 
 const TURNED_OVER: [[bool; 2]; 4] = [[false, false], [true, false], [false, true], [true, true]];
@@ -22,9 +39,52 @@ impl Drawn {
     pub fn clear(&mut self) {
         self.corners.clear();
         self.indices.clear();
+        self.runs.clear();
+        self.ahead = None;
+    }
+
+    pub const fn stands(&mut self, ahead: Option<f32>) {
+        self.ahead = ahead;
+    }
+
+    fn run(&mut self, from: Source) -> &mut Run {
+        let goes_on = self
+            .runs
+            .last()
+            .is_some_and(|run| run.from == from && run.ahead == self.ahead);
+
+        if !goes_on {
+            self.runs.push(Run {
+                first_index: self.indices.len() as u32,
+                indices: 0,
+                from,
+                ahead: self.ahead,
+            });
+        }
+
+        let last = self.runs.len() - 1;
+
+        &mut self.runs[last]
+    }
+
+    pub fn picture(&mut self, picture: PictureId, cut: &Cut, colour: [u8; 4]) {
+        let corners = |rect: &Rect| [rect.at, [0, 1].map(|axis| rect.at[axis] + rect.size[axis])];
+
+        self.four_of(
+            Source::Picture(picture),
+            corners(&cut.rect),
+            corners(&cut.within),
+            colour,
+        );
     }
 
     fn four(&mut self, at: [[f32; 2]; 2], within: [[f32; 2]; 2], colour: [u8; 4]) {
+        self.four_of(Source::Sheet, at, within, colour);
+    }
+
+    fn four_of(&mut self, from: Source, at: [[f32; 2]; 2], within: [[f32; 2]; 2], colour: [u8; 4]) {
+        self.run(from).indices += 6;
+
         let first = self.corners.len() as u32;
 
         for [x, y] in [[0, 0], [1, 0], [0, 1], [1, 1]] {

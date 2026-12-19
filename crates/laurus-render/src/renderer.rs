@@ -241,8 +241,12 @@ impl Renderer {
         };
 
         let mut reading = None;
+        let mut away = None;
+
         let under = if let Some((world, eye, readied)) = &seen {
             let painted = self.painter.painted(&mut graph, world, eye, readied)?;
+
+            away = Some(painted.away);
 
             reading = pointing.map(|(at, placings)| {
                 let reading = self.painter.found(&mut graph, &painted, at, size);
@@ -284,7 +288,7 @@ impl Renderer {
             self.layer.lay(
                 &mut graph,
                 cover,
-                under,
+                (under, away),
                 (screen, whole),
                 (&self.pixels, self.display),
             )?;

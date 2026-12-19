@@ -143,7 +143,7 @@ pub fn captured_under(
     let render = |source| Error::Render { source };
     let mut studio = Studio::new(gpu).map_err(render)?;
 
-    stage.lays_its_interface(world_in)?;
+    stage.lays_its_whole_interface(world_in, &view)?;
 
     let overlays: Vec<Overlay<'_>> = stage.overlay().into_iter().chain(over).collect();
     let cover = Cover {

@@ -20,6 +20,7 @@ const SCENES: &str = "scenes";
 const SOUND: &str = "sound";
 const SCRIPT: &str = "script";
 const PANEL: &str = "panel";
+const PICTURE: &str = "picture";
 const RANK: &str = "rank";
 const FILE: &str = "file";
 const LOOPS: &str = "loops";
@@ -339,6 +340,19 @@ impl Bench {
     }
 
     pub fn place(&mut self, found: &Found, at: [f64; 3]) {
+        if found.kind == Kind::Picture {
+            let Some(document) = &self.document else {
+                return;
+            };
+            let file = Value::Text(found.file.clone());
+
+            let parts = document.part_with(PICTURE, FILE, &file);
+
+            self.add_to_the_interface(&called_after(&found.file), &parts);
+
+            return;
+        }
+
         let Some(document) = &mut self.document else {
             return;
         };
@@ -350,6 +364,7 @@ impl Bench {
 
         let placed = match found.kind {
             Kind::Scene => document.place(&found.file, &place),
+            Kind::Picture => return,
 
             Kind::Model => Ok(document.add(
                 &called_after(&found.file),

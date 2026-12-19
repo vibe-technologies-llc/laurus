@@ -456,6 +456,11 @@ fn a_floor_a_script_brings_is_stood_on() {
     assert!(stands[1].abs() < 0.05, "{stands:?}");
 }
 
+const BADGE: &str = r#"
+[entities.badge]
+panel = { stands = "top-left", wide = 100.0, high = 100.0 }
+picture = { file = "pictures/badge.png", edge = 1.0 }
+"#;
 const A_FLOOR: &str = r#"
 laurus = "scene"
 version = 1
@@ -722,6 +727,22 @@ fn a_device_that_fills_up_while_a_game_plays_has_its_textures_made_coarser() {
     assert_eq!(gpu.complaints().heard, 0, "{:?}", gpu.complaints().kept);
 }
 
+fn badge_into(path: &Path) {
+    let file = File::create(path).expect("a file");
+    let mut encoder = png::Encoder::new(file, 3, 3);
+
+    encoder.set_color(png::ColorType::Rgb);
+    encoder.set_depth(png::BitDepth::Eight);
+    encoder
+        .write_header()
+        .and_then(|mut writer| writer.write_image_data(&[0, 255, 0].repeat(9)))
+        .expect("a picture");
+}
+
+fn is_of_the_badge(pixel: &[u8]) -> bool {
+    pixel[0] < 4 && pixel[1] > 250 && pixel[2] < 4
+}
+
 fn of_the_square(stage: &mut Stage, gpu: &Gpu, into: &Path) -> Vec<u8> {
     let capture = Capture {
         view: Some("from the west"),
@@ -753,6 +774,7 @@ fn an_exported_project_is_one_file_that_looks_as_its_folder_does_and_needs_nothi
 
     fs::create_dir_all(project.join("scenes")).expect("a folder of scenes");
     fs::create_dir_all(project.join("models")).expect("a folder of models");
+    fs::create_dir_all(project.join("pictures")).expect("a folder of pictures");
     fs::create_dir_all(scratch.path("sources")).expect("a folder of sources");
 
     for file in ["square.gltf", "square.bin"] {
@@ -766,6 +788,7 @@ fn an_exported_project_is_one_file_that_looks_as_its_folder_does_and_needs_nothi
     fs::write(scratch.path("sources/ball.glb"), Plain::Ball.as_glb())
         .expect("a model of the person's");
     fs::write(&program, "a program").expect("a program");
+    badge_into(&project.join("pictures/badge.png"));
     fs::write(project.join(".hidden"), "nobody's").expect("a hidden file");
     fs::write(
         project.join("project.toml"),
@@ -775,7 +798,7 @@ fn an_exported_project_is_one_file_that_looks_as_its_folder_does_and_needs_nothi
     fs::write(
         project.join("scenes/first.toml"),
         format!(
-            "{SCENE}\n[entities.ball]\nplace.at = [0.0, -50.0, 0.0]\nmodel.file = \"ball.glb\"\n\n[entities.silent]\nsound.file = \"nowhere.ogg\"\n"
+            "{SCENE}\n[entities.ball]\nplace.at = [0.0, -50.0, 0.0]\nmodel.file = \"ball.glb\"\n\n[entities.silent]\nsound.file = \"nowhere.ogg\"\n\n{BADGE}"
         ),
     )
     .expect("a scene");
@@ -800,6 +823,7 @@ fn an_exported_project_is_one_file_that_looks_as_its_folder_does_and_needs_nothi
         [
             "ball.glb",
             "models/square.gltf",
+            "pictures/badge.png",
             "project.toml",
             "scenes/first.toml"
         ]
@@ -836,6 +860,8 @@ fn an_exported_project_is_one_file_that_looks_as_its_folder_does_and_needs_nothi
 
     assert!(from_the_folder == from_the_pack, "the pictures differ");
     assert!(from_the_pack.iter().any(|part| *part > 200));
+    assert!(is_of_the_badge(&from_the_pack[..3]));
+    assert!(!is_of_the_badge(&from_the_pack[3 * 10..]));
     assert!(!elsewhere.path("library").exists());
 }
 

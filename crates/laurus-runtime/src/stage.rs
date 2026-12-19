@@ -190,6 +190,15 @@ fn view_of(view: &scene::View, standing: &Standing) -> View {
     }
 }
 
+pub fn watched(world: &bevy_ecs::world::World) -> Option<View> {
+    let watched = world.resource::<Seat>().watches?;
+
+    Some(view_of(
+        world.get::<scene::View>(watched)?,
+        world.get::<Standing>(watched)?,
+    ))
+}
+
 fn bound_as_this_person_likes(controls: &mut Controls, folders: &Folders) {
     let path = folders.settings.join(BINDINGS);
     let small = fs::metadata(&path).is_ok_and(|found| found.len() <= MOST_BYTES_OF_BINDINGS);
@@ -887,13 +896,7 @@ impl Stage {
     }
 
     pub(crate) fn watched(&self) -> Option<View> {
-        let world = &self.game.world;
-        let watched = world.resource::<Seat>().watches?;
-
-        Some(view_of(
-            world.get::<scene::View>(watched)?,
-            world.get::<Standing>(watched)?,
-        ))
+        watched(&self.game.world)
     }
 
     pub(crate) fn scene(&self) -> Scene<'_> {
@@ -920,8 +923,13 @@ impl Stage {
         self.screen.is_hidden = is_hidden;
     }
 
-    pub(crate) fn lays_its_interface(&mut self, world_in: Area) -> Result<()> {
-        self.screen.shows(&mut self.game.world, world_in)
+    pub(crate) fn lays_its_interface(&mut self, world_in: Area, view: &View) -> Result<()> {
+        self.screen.shows(&mut self.game.world, world_in, view)
+    }
+
+    pub(crate) fn lays_its_whole_interface(&mut self, world_in: Area, view: &View) -> Result<()> {
+        self.screen
+            .shows_once_all_is_there(&mut self.game.world, world_in, view)
     }
 
     pub(crate) fn overlay(&self) -> Option<Overlay<'_>> {

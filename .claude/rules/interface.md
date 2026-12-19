@@ -7,8 +7,8 @@ paths:
 
 # The interface of a game
 
-What a game shows over its world is entities of the scene with the parts `panel`, `words` and
-`button`, hung from each other as anything else is. So the inspector edits them, scripts change them
+What a game shows over its world is entities of the scene with the parts `panel`, `words`, `picture`
+and `button`, hung from each other as anything else is. So the inspector edits them, scripts change them
 (`me.words.says = "3 left"`), prefabs carry them (`scenes/menu.toml`), and they are saved and migrated
 like the rest. `laurus-interface` lays them out and draws them as triangles of one sheet; it knows
 the scene and neither the renderer nor a device. `interface.rs` of `laurus-runtime` joins the two.
@@ -27,6 +27,29 @@ the scene and neither the renderer nor a device. `interface.rs` of `laurus-runti
   shaping is remembered, for as long as a line is shown.
 - **What is drawn is one list on one sheet** (`Sheet`): letters, rounded corners and a white texel,
   packed on shelves. A full sheet starts over larger, and the list is drawn again.
+
+## Pictures
+
+- **A `picture` is a PNG or a JPEG**, shown in the shape it has within its panel and as large as its
+  pixels, `times` so many, where the panel names no size. With an `edge` it is cut in nine: the
+  corners keep their size and what is between them stretches over the whole panel, so a frame fits any
+  panel (`a_sliced_picture_keeps_its_corners_and_stretches_what_lies_between`).
+- **It is read, decoded and halved to a pixel on a thread of its own** (`Bringing`), a sheet each, and
+  shown when it has come, so no frame waits for one; a capture waits for all. Its texels are
+  multiplied by what they cover before they are halved, so what is clear lends no colour to an edge.
+- It is followed as it is written again, and packed with a project, as a font is.
+
+## Labels
+
+- **A `label` makes a panel stand where its entity is seen**, its `stands` saying which point of the
+  panel is there: `bottom` stands it on the point. It is laid out by what the eye sees, drawn before
+  the panels of the screen and the farthest first, fades out over the last fifth of what it
+  `reaches`, and is not there behind the eye. It keeps its size however far it is.
+- **One that `hides` is hidden pixel by pixel** by what the picture has nearer than its entity
+  (`ahead` of a `Piece`), which is the G-buffer's word and not physics': it costs no ray and is
+  right for what has no solid. A button in a label is chosen though it is hidden.
+- `the_interface_hears` places labels by the entity that is watched, so a flight without one has no
+  buttons in the world.
 
 ## Buttons
 

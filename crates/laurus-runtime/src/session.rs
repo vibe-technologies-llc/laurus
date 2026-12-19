@@ -585,7 +585,7 @@ impl Session {
                     passed,
                 );
 
-                playing.stage.lays_its_interface(overseen.world_in)?;
+                playing.stage.lays_its_interface(overseen.world_in, &view)?;
 
                 let stage = &playing.stage;
 

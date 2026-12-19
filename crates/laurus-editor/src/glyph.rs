@@ -20,6 +20,7 @@ glyphs! {
     PANEL = "▣";
     WORDS = "🔤";
     BUTTON = "👆";
+    PICTURE = "🖼";
     WHOLE = "🌐";
     OPEN = "⏷";
     SHUT = "⏵";

@@ -15,6 +15,7 @@ pub enum Kind {
     Model,
     Sound,
     Script,
+    Picture,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -30,7 +31,13 @@ pub struct Files {
 }
 
 impl Kind {
-    pub const ALL: [Self; 4] = [Self::Scene, Self::Model, Self::Sound, Self::Script];
+    pub const ALL: [Self; 5] = [
+        Self::Scene,
+        Self::Model,
+        Self::Sound,
+        Self::Script,
+        Self::Picture,
+    ];
 
     fn of(path: &Path) -> Option<Self> {
         match path.extension()?.to_str()?.to_ascii_lowercase().as_str() {
@@ -38,6 +45,7 @@ impl Kind {
             "gltf" | "glb" => Some(Self::Model),
             "ogg" | "wav" | "flac" | "mp3" => Some(Self::Sound),
             "rhai" => Some(Self::Script),
+            "png" | "jpg" | "jpeg" => Some(Self::Picture),
             _ => None,
         }
     }
@@ -48,6 +56,7 @@ impl Kind {
             Self::Model => "Models",
             Self::Sound => "Sounds",
             Self::Script => "Scripts",
+            Self::Picture => "Pictures",
         }
     }
 
@@ -57,6 +66,7 @@ impl Kind {
             Self::Model => glyph::MODEL,
             Self::Sound => glyph::SOUND,
             Self::Script => glyph::SCRIPT,
+            Self::Picture => glyph::PICTURE,
         }
     }
 }

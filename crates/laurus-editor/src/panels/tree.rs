@@ -33,7 +33,7 @@ pub struct Tree {
 struct Carried(BTreeSet<Id>);
 
 pub fn glyph_of(written: &Written) -> &'static str {
-    const KNOWN: [(&str, &str); 10] = [
+    const KNOWN: [(&str, &str); 11] = [
         ("view", glyph::VIEW),
         ("lamp", glyph::LAMP),
         ("walker", glyph::WALKER),
@@ -43,6 +43,7 @@ pub fn glyph_of(written: &Written) -> &'static str {
         ("solid", glyph::SOLID),
         ("button", glyph::BUTTON),
         ("words", glyph::WORDS),
+        ("picture", glyph::PICTURE),
         ("panel", glyph::PANEL),
     ];
 

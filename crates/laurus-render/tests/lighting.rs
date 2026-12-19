@@ -44,10 +44,10 @@ pub(crate) struct Chamber {
 }
 
 pub(crate) struct Lit {
-    gpu: Gpu,
-    studio: Studio,
-    world: World,
-    placings: Vec<Placing>,
+    pub(crate) gpu: Gpu,
+    pub(crate) studio: Studio,
+    pub(crate) world: World,
+    pub(crate) placings: Vec<Placing>,
     fog: Option<Fog>,
     size: Size,
 }
