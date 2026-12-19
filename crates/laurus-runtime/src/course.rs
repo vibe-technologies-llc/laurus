@@ -1,22 +1,25 @@
 use std::{collections::BTreeMap, sync::Arc};
 
-use bevy_ecs::{resource::Resource, world::World};
-use laurus_scene::Clock;
+use bevy_ecs::{entity::Entity, resource::Resource, world::World};
+use laurus_scene::{Clock, Id};
 use laurus_script::{Call, Refusal, Said, Takes, Verb};
 
-use crate::{error::Result, game::Game};
+use crate::{error::Result, game::Game, saves::Saves};
 
 const MOST_BYTES_KEPT: usize = 1 << 20;
+const MOST_WISHED: usize = 16;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Wish {
     GoTo { scene: String },
     StartOver,
     Leave,
+    Save { slot: Id, by: Entity },
+    Load { slot: Id, by: Entity },
 }
 
 #[derive(Debug, Default, Resource)]
-pub struct Wished(pub Option<Wish>);
+pub struct Wished(pub Vec<Wish>);
 
 #[derive(Clone, Debug, Default, PartialEq, Resource)]
 pub struct Kept(pub BTreeMap<String, Said>);
@@ -36,7 +39,41 @@ impl Makes {
     }
 }
 
+const SLOT: &[(&str, Takes)] = &[("name", Takes::Text)];
+
 pub const VERBS: &[Verb] = &[
+    Verb {
+        name: "save",
+        takes: SLOT,
+        does: |world, call| {
+            let (slot, by) = (slot(call)?, call.me);
+
+            Ok(wished(world, Wish::Save { slot, by }))
+        },
+    },
+    Verb {
+        name: "load",
+        takes: SLOT,
+        does: |world, call| {
+            let (slot, by) = (slot(call)?, call.me);
+
+            Ok(wished(world, Wish::Load { slot, by }))
+        },
+    },
+    Verb {
+        name: "saves",
+        takes: &[],
+        does: |world, _| Ok(saves(world)),
+    },
+    Verb {
+        name: "remove_save",
+        takes: SLOT,
+        does: |world, call| {
+            let saves = world.resource::<Saves>();
+
+            Ok(Said::Flag(saves.forget(&slot(call)?)))
+        },
+    },
     Verb {
         name: "pause",
         takes: &[],
@@ -87,6 +124,35 @@ pub const VERBS: &[Verb] = &[
     },
 ];
 
+type Refused<T> = std::result::Result<T, Refusal>;
+
+fn slot(call: &Call<'_>) -> Refused<Id> {
+    let text = call.text(0)?;
+
+    Id::new(text)
+        .filter(|id| !id.is_inside())
+        .ok_or_else(|| Refusal::NotAnId {
+            text: text.to_owned(),
+        })
+}
+
+fn saves(world: &World) -> Said {
+    let all = world.resource::<Saves>().all().into_iter();
+
+    Said::List(
+        all.map(|(name, ago)| {
+            Said::Table(
+                [
+                    ("name".to_owned(), Said::Text(name)),
+                    ("seconds_ago".to_owned(), Said::Number(ago.as_secs_f64())),
+                ]
+                .into(),
+            )
+        })
+        .collect(),
+    )
+}
+
 fn paused(world: &mut World, is_paused: bool) -> Said {
     world.resource_mut::<Clock>().is_paused = is_paused;
 
@@ -94,12 +160,16 @@ fn paused(world: &mut World, is_paused: bool) -> Said {
 }
 
 fn wished(world: &mut World, wish: Wish) -> Said {
-    world.resource_mut::<Wished>().0 = Some(wish);
+    let wished = &mut world.resource_mut::<Wished>().0;
+
+    if wished.len() < MOST_WISHED {
+        wished.push(wish);
+    }
 
     Said::Nothing
 }
 
-fn keep(world: &mut World, call: &Call<'_>) -> std::result::Result<Said, Refusal> {
+fn keep(world: &mut World, call: &Call<'_>) -> Refused<Said> {
     let (name, what) = (call.text(0)?, call.said(1));
     let kept = &mut world.resource_mut::<Kept>().0;
 
@@ -222,9 +292,9 @@ mod tests {
         assert_eq!(kept["crowns"], Said::Count(3));
         assert_eq!(
             game.world.resource::<Wished>().0,
-            Some(Wish::GoTo {
+            [Wish::GoTo {
                 scene: "next.toml".to_owned()
-            })
+            }]
         );
     }
 }

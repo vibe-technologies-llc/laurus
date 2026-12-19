@@ -68,13 +68,30 @@ pub struct Unknown(pub Parts);
 #[derive(Clone, Debug, Default, PartialEq, Resource)]
 pub struct Strays(pub BTreeMap<Id, Written>);
 
-struct Reading<'a> {
+pub(crate) struct Reading<'a> {
     registry: &'a Registry,
     versions: BTreeMap<String, u32>,
 }
 
-impl Reading<'_> {
-    fn part(&self, entity: &str, name: &str, written: Value) -> Result<Table> {
+impl<'a> Reading<'a> {
+    pub fn of(registry: &'a Registry, versions: Table, kind: &'static str) -> Result<Self> {
+        Ok(Self {
+            registry,
+            versions: versions
+                .into_iter()
+                .map(|(part, version)| {
+                    version
+                        .as_integer()
+                        .and_then(|version| u32::try_from(version).ok())
+                        .filter(|version| *version > 0)
+                        .map(|version| (part, version))
+                        .ok_or(Error::NotOfItsKind { kind })
+                })
+                .collect::<Result<_>>()?,
+        })
+    }
+
+    pub fn part(&self, entity: &str, name: &str, written: Value) -> Result<Table> {
         let Value::Table(table) = written else {
             return Err(Error::NotAPart {
                 entity: entity.to_owned(),
@@ -110,7 +127,7 @@ impl Reading<'_> {
         Ok(table)
     }
 
-    fn entity(&self, key: &str, written: Value) -> Result<(Id, Written)> {
+    pub fn entity(&self, key: &str, written: Value) -> Result<(Id, Written)> {
         let id = Id::new(key).ok_or_else(|| Error::NotAnId {
             text: key.to_owned(),
         })?;
@@ -209,6 +226,23 @@ impl Written {
         self
     }
 
+    pub(crate) fn as_table(&self) -> Table {
+        let said = [
+            (NAME_KEY, self.name.as_deref()),
+            (PARENT_KEY, self.parent.as_ref().map(Id::as_str)),
+            (FROM_KEY, self.from.as_deref()),
+        ];
+
+        said.into_iter()
+            .filter_map(|(key, said)| Some((key.to_owned(), Value::String(said?.to_owned()))))
+            .chain(
+                self.parts
+                    .iter()
+                    .map(|(name, table)| (name.clone(), Value::Table(table.clone()))),
+            )
+            .collect()
+    }
+
     pub fn put<T: Part>(&mut self, part: &T) {
         self.parts.insert(T::NAME.to_owned(), part.written());
     }
@@ -227,20 +261,7 @@ impl Scene {
         let versions = named(VERSIONS_KEY)?;
         let entities = named(ENTITIES_KEY)?;
 
-        let reading = Reading {
-            registry,
-            versions: versions
-                .into_iter()
-                .map(|(part, version)| {
-                    version
-                        .as_integer()
-                        .and_then(|version| u32::try_from(version).ok())
-                        .filter(|version| *version > 0)
-                        .map(|version| (part, version))
-                        .ok_or(Error::NotOfItsKind { kind: KIND })
-                })
-                .collect::<Result<_>>()?,
-        };
+        let reading = Reading::of(registry, versions, KIND)?;
         let scene = Self {
             whole: table
                 .into_iter()

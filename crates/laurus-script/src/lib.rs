@@ -11,11 +11,11 @@ pub use crate::{
     error::{Error, Result, Where},
     hook::Hook,
     running::{
-        Faults, Scripts, scripts_are_known, scripts_begin, scripts_each_frame, scripts_each_step,
-        scripts_hear, scripts_touch,
+        Faults, Resumes, Scripts, scripts_are_known, scripts_begin, scripts_each_frame,
+        scripts_each_step, scripts_hear, scripts_keep, scripts_touch,
     },
     said::Said,
     script::Script,
     verb::{Call, Refusal, Takes, Verb},
-    verbs::{Allowance, MOST_MADE, Telling, Told, VERBS},
+    verbs::{Allowance, Dice, Later, MOST_MADE, Telling, Told, VERBS},
 };

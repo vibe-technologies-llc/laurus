@@ -144,12 +144,22 @@ gone = true
   look from and whether the pointer is held. Watching nothing, they fly (`Walk`), bound as the
   context `flying` like any other; `F` sets them on their feet (`physics.md`).
 - **What a game asks of who runs it is a `Wish`** (`course.rs`): to go to another scene, start over or
-  leave, by the verbs `go_to`, `start_over` and `leave`, or written to `Wished` by a plugin. It is granted after the
+  leave, by the verbs `go_to`, `start_over` and `leave`, to save or load, or written to `Wished` by a plugin. It is granted after the
   frame, by the session for a played stage and by the editor for one it plays, where leaving stops
   the play. Started over, a scene begins anew on the same stage, its models still there; another one
   is opened as the first was. A game is therefore given as what makes it (`Makes`), once for each scene.
 - **`Kept` goes from scene to scene**: plain values by name, `keep` and `kept` for scripts. Started over,
   it is what it was as the scene began. An entity is of its own scene and is refused.
+- **A game is saved as what its scene has become** (`saves.rs`): `save("slot")` writes what each entity
+  and part differs in from the scene as it began (`Changes`), what scripts keep, what is asked for later, how
+  bodies move, the clock, the dice and `Kept`. It is text of the kind `save`, migrated like the rest, at
+  `saves/<the project's name>/<slot>.toml` beside the library. `load` opens the scene anew, makes the
+  changes to it and puts the rest back
+  (`a_game_that_comes_back_goes_on_as_the_one_that_was_saved_did`), whichever scene it was saved in, so a scene
+  edited since shows its edits wherever the game had changed nothing. **What a plugin holds outside
+  parts is not saved.** An entity made while playing is given an id, `made-1`, as it is saved. Who
+  asked is told `saved`, `not saved` or `not loaded`, with the slot; a save that makes no sense leaves the
+  game going on (`a_save_that_makes_no_sense_is_refused_and_the_game_goes_on`).
 - **`pause` stops the `Clock`**: no step runs and the world is silent, while frames go on with no time in
   them, so scripts and menus are heard (`a_game_that_is_paused_stands_still_and_hears_that_it_goes_on`).
 - **`Standing` is where a thing is in the world, `Place` where it is from its parent.**

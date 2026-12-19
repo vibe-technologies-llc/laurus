@@ -27,6 +27,8 @@ mod project;
 #[cfg(target_os = "linux")]
 mod roots;
 #[cfg(target_os = "linux")]
+mod saves;
+#[cfg(target_os = "linux")]
 mod scripts;
 #[cfg(target_os = "linux")]
 mod session;
@@ -58,6 +60,7 @@ pub use crate::{
     prefabs::PrefabFiles,
     preferences::Volumes,
     project::{Opened, begin_a_scene, scene_asked_for},
+    saves::Saves,
     session::{Session, Step},
     sound::Sound,
     stage::{Folders, Reach, Stage},

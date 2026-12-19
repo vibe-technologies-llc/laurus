@@ -99,7 +99,7 @@ pub struct Allowance {
 }
 
 #[derive(Debug, Resource)]
-pub struct Dice(u64);
+pub struct Dice(pub u64);
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Telling {

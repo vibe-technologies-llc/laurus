@@ -340,7 +340,7 @@ impl Editor {
         }
     }
 
-    fn grants(&mut self, wish: Wish, stage: &mut Stage) {
+    fn grants(&mut self, wish: &Wish, stage: &mut Stage) {
         let granted = match wish {
             Wish::Leave => {
                 self.bench.asks.push(Ask::Stop);
@@ -349,11 +349,15 @@ impl Editor {
             }
 
             Wish::StartOver => stage.start_over(Game::default()),
-            Wish::GoTo { scene } => stage.go_to(&scene, Game::default()),
+            Wish::GoTo { scene } => stage.go_to(scene, Game::default()),
+            Wish::Save { slot, .. } => stage.save(slot),
+            Wish::Load { slot, .. } => stage.load(slot, Game::default()),
         };
+        let went = granted.is_ok();
 
         self.bench
             .tried(granted.map_err(|source| Error::Runtime { source }));
+        stage.says_how_it_went(wish, went);
     }
 
     fn plays(&mut self, stage: &mut Stage, view: View) {
@@ -733,10 +737,10 @@ impl Overseer for Editor {
             self.bench.tried(followed);
         }
 
-        if let Some(watched) = &mut watched
-            && let Some(wish) = watched.stage.take_wish()
-        {
-            self.grants(wish, watched.stage);
+        if let Some(watched) = &mut watched {
+            for wish in watched.stage.take_wishes() {
+                self.grants(&wish, watched.stage);
+            }
         }
 
         for ask in std::mem::take(&mut self.bench.asks) {

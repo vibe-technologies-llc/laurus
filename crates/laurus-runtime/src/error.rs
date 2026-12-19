@@ -86,6 +86,22 @@ pub enum Error {
         #[source]
         source: Box<ScheduleBuildError>,
     },
+    #[error("the save {} could not be read", path.display())]
+    ReadingASave {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
+    #[error("the save {} makes no sense", path.display())]
+    Save {
+        path: PathBuf,
+        #[source]
+        source: laurus_scene::Error,
+    },
+    #[error(
+        "the scene is neither beside the one first opened nor in its project, so no save can name it"
+    )]
+    NotToBeNamed,
     #[error("the project {} could not be read", path.display())]
     ReadingAProject {
         path: PathBuf,

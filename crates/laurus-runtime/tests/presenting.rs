@@ -332,6 +332,73 @@ fn a_script_goes_to_another_scene_with_what_it_kept_and_leaves() {
     );
 }
 
+const SAVES: &str = r#"
+fn begins() {
+    if kept("been") == () { keep("been", 1); go_to("second.toml"); }
+}
+
+fn comes_back() { leave(); }
+"#;
+
+const SAVES_AND_GOES_BACK: &str = r#"
+let frames = 0;
+
+fn begins() { keep("been", 2); save("second"); }
+
+fn comes_back() { keep("back", frames); load("first"); }
+
+fn each_frame(seconds) {
+    frames += 1;
+
+    if frames == 1 { load("never"); }
+}
+
+fn told(what, with_it) {
+    if what == "not loaded" && with_it == "never" { load("second"); }
+}
+"#;
+
+#[test]
+fn a_game_comes_back_from_another_scene_to_the_one_it_was_saved_in() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let Some(compositor) = Compositor::hosted("1") else {
+        return;
+    };
+
+    let scratch = Scratch::with_a_scene();
+    let saves_first = SAVES.replace("go_to(", "save(\"first\"); go_to(");
+
+    for (file, text) in [
+        ("first.rhai", saves_first),
+        ("second.rhai", SAVES_AND_GOES_BACK.to_owned()),
+        ("scene.toml", GOES_ON.replace("guide.rhai", "first.rhai")),
+        ("second.toml", GOES_ON.replace("guide.rhai", "second.rhai")),
+    ] {
+        fs::write(scratch.path(file), text).expect("a file");
+    }
+
+    let mut session = session_in(&compositor);
+
+    session
+        .play(&scratch.path("scene.toml"), None, scratch.folders(), || {
+            Ok(Game::default())
+        })
+        .expect("a thread to open a scene on");
+
+    let began = Instant::now();
+
+    while session.frame().expect("a frame") != Step::Closed {
+        assert!(began.elapsed() < SETTLES_WITHIN);
+    }
+
+    let complaints = session.complaints();
+
+    assert_eq!(complaints.heard, 0, "{:?}", complaints.kept);
+}
+
 struct Editing {
     sheets: Sheets,
     frames: usize,

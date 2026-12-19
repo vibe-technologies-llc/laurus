@@ -31,6 +31,7 @@ impl Scratch {
             sources: self.0.clone(),
             library: self.0.clone(),
             settings: self.0.clone(),
+            saves: self.0.clone(),
         };
         let registry = Registry::default();
 

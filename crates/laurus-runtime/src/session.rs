@@ -1,7 +1,7 @@
 use std::{
     ffi::CString,
     mem, panic,
-    path::Path,
+    path::{Path, PathBuf},
     thread::{Builder, JoinHandle},
     time::{Duration, Instant},
 };
@@ -24,6 +24,7 @@ use crate::{
     interface::Pointing,
     overseer::{Around, Nobody, Overseer, Pointed, Watched},
     person::stands_where_one_flew,
+    saves::Saved,
     stage::{Folders, OpenedTo, Stage},
     walk::{Walk, asked_to_stand_at},
 };
@@ -82,6 +83,54 @@ pub struct Session {
 }
 
 const OPENS_A_SCENE: &str = "laurus-scene";
+
+enum Granted {
+    Here,
+    Leaves,
+    Elsewhere { path: PathBuf, saved: Option<Saved> },
+}
+
+fn granted(playing: &mut Playing, wish: &Wish, makes: &Makes) -> Result<Granted> {
+    let stage = &mut playing.stage;
+
+    match wish {
+        Wish::Leave => return Ok(Granted::Leaves),
+
+        Wish::GoTo { scene } => {
+            return Ok(Granted::Elsewhere {
+                path: stage.found(scene)?,
+                saved: None,
+            });
+        }
+
+        Wish::StartOver => {
+            stage.start_over(makes.another()?)?;
+            playing.eye.start_over();
+        }
+
+        Wish::Save { slot, .. } => {
+            stage.save(slot)?;
+            stage.says_how_it_went(wish, true);
+        }
+
+        Wish::Load { slot, .. } => {
+            let (path, saved) = stage.saved(slot)?;
+
+            if !stage.is_of(&path) {
+                return Ok(Granted::Elsewhere {
+                    path,
+                    saved: Some(saved),
+                });
+            }
+
+            stage.comes_back(path, saved, makes.another()?)?;
+            playing.eye.start_over();
+        }
+    }
+
+    Ok(Granted::Here)
+}
+
 impl Playing {
     fn follow(&mut self, events: &[Event], world_in: Area, passed: Duration) {
         let world = &mut self.stage.game.world;
@@ -218,7 +267,7 @@ impl Session {
     fn opens_anew(&mut self, scene: &Path, view: Option<&str>, played: Played) -> Result<()> {
         let game = played.makes.another()?;
 
-        self.opens(scene, view, &played, game)?;
+        self.opens(scene, view, &played, (game, None))?;
         self.played = Some(played);
 
         Ok(())
@@ -229,7 +278,7 @@ impl Session {
         scene: &Path,
         view: Option<&str>,
         played: &Played,
-        game: Game,
+        game: (Game, Option<Saved>),
     ) -> Result<()> {
         self.give_up_what_is_shown();
 
@@ -289,35 +338,41 @@ impl Session {
             return Ok(());
         }
 
-        let Some(wish) = playing.stage.take_wish() else {
-            return Ok(());
-        };
         let Some(played) = self.played.clone() else {
             return Ok(());
         };
 
-        match wish {
-            Wish::Leave => self.is_left = true,
+        for wish in playing.stage.take_wishes() {
+            let goes_to = match granted(playing, &wish, &played.makes) {
+                Ok(Granted::Here) => None,
 
-            Wish::StartOver => {
-                playing.stage.start_over(played.makes.another()?)?;
-                playing.eye.start_over();
-            }
+                Ok(Granted::Leaves) => {
+                    self.is_left = true;
 
-            Wish::GoTo { scene } => match playing.stage.found(&scene) {
-                Ok(path) => {
-                    let mut game = played.makes.another()?;
-
-                    game.world
-                        .insert_resource(playing.stage.game.world.resource::<Kept>().clone());
-                    self.opens(&path, None, &played, game)?;
+                    return Ok(());
                 }
 
-                Err(error) => tracing::error!(
-                    error = &error as &dyn std::error::Error,
-                    "the game goes on where it is"
-                ),
-            },
+                Ok(Granted::Elsewhere { path, saved }) => Some((path, saved)),
+
+                Err(error) => {
+                    tracing::error!(
+                        error = &error as &dyn std::error::Error,
+                        "the game goes on as it is"
+                    );
+                    playing.stage.says_how_it_went(&wish, false);
+
+                    None
+                }
+            };
+
+            if let Some((path, saved)) = goes_to {
+                let mut game = played.makes.another()?;
+
+                game.world
+                    .insert_resource(playing.stage.game.world.resource::<Kept>().clone());
+
+                return self.opens(&path, None, &played, (game, saved));
+            }
         }
 
         Ok(())

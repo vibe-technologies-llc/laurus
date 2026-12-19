@@ -1,4 +1,4 @@
-use std::path::{Component, Path, PathBuf};
+use std::path::{self, Component, Path, PathBuf};
 
 use crate::{
     error::{Error, Result},
@@ -19,6 +19,19 @@ impl Roots {
             project: Opened::around(scene).map(|opened| opened.folder),
             sources: sources.to_owned(),
         }
+    }
+
+    pub fn named(&self, path: &Path) -> Option<String> {
+        let path = path::absolute(path).ok()?;
+
+        [self.project.as_ref(), Some(&self.beside)]
+            .into_iter()
+            .flatten()
+            .find_map(|root| {
+                let within = path.strip_prefix(path::absolute(root).ok()?).ok()?;
+
+                within.to_str().map(str::to_owned)
+            })
     }
 
     pub fn found(&self, file: &str) -> Result<PathBuf> {

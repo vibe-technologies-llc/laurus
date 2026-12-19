@@ -1,6 +1,7 @@
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Hook {
     Begins,
+    ComesBack,
     EachFrame,
     EachStep,
     Touches,
@@ -9,8 +10,9 @@ pub enum Hook {
 }
 
 impl Hook {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::Begins,
+        Self::ComesBack,
         Self::EachFrame,
         Self::EachStep,
         Self::Touches,
@@ -21,6 +23,7 @@ impl Hook {
     pub const fn name(self) -> &'static str {
         match self {
             Self::Begins => "begins",
+            Self::ComesBack => "comes_back",
             Self::EachFrame => "each_frame",
             Self::EachStep => "each_step",
             Self::Touches => "touches",
@@ -31,7 +34,7 @@ impl Hook {
 
     pub const fn takes(self) -> &'static [&'static str] {
         match self {
-            Self::Begins => &[],
+            Self::Begins | Self::ComesBack => &[],
             Self::EachFrame | Self::EachStep => &["seconds"],
             Self::Touches | Self::LetsGo => &["other"],
             Self::Told => &["what", "with_it"],

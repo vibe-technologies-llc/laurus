@@ -187,7 +187,8 @@ distance. One system decides it for everything the frame pays for, and one gover
 
 - [S] **A picture while a scene is opened**: a panel of the game's own with how far it has come, over
   the moving one the engine shows.
-- [M] **Saves**, versioned and migrated like every stored format.
+- [S] **Saves, further**: what a plugin holds outside parts, which it would hand over and take back by
+  name; a picture beside each save; and a save written off the frame, since a large scene is compared whole.
 - [L] **Animation**: skeletal clips, blending, graphs, retargeting.
 - [M] **Joints and forces.** Hinges, sliders, ropes and springs as parts between two bodies, and
   areas that push: wind, water that carries. Rapier has the joints; nothing here declares them.

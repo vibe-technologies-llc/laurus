@@ -1,3 +1,4 @@
+mod changes;
 mod clock;
 mod error;
 mod following;
@@ -15,6 +16,7 @@ mod value;
 pub use bevy_ecs as ecs;
 
 pub use crate::{
+    changes::Changes,
     clock::Clock,
     error::{Error, Result},
     header::{headed, undated},

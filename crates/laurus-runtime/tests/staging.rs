@@ -109,6 +109,7 @@ impl Scratch {
             sources: self.path("sources"),
             library: self.path("library"),
             settings: self.path("settings"),
+            saves: self.path("saves"),
         }
     }
 }

@@ -34,6 +34,7 @@ use crate::{
         the_seat_is_taken_or_left, who_is_played_takes_the_seat,
     },
     preferences::Volumes,
+    saves::Saves,
     scripts::scripting,
     sound::Sound,
     verbs::{SCRIPTED, VERBS, scripts_feel_what_touches},
@@ -161,6 +162,7 @@ impl Default for Game {
         scripts_are_known(&mut world);
         world.init_resource::<Wished>();
         world.init_resource::<Kept>();
+        world.init_resource::<Saves>();
         world.resource_mut::<Scripts>().also_know(VERBS);
         world.resource_mut::<Scripts>().also_know(course::VERBS);
         frame.configure_sets(

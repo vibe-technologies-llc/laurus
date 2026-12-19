@@ -1,4 +1,5 @@
 let by = 0.1;
+let saved_as = "menu";
 
 fn shows_how_loud() {
     for group in ["music", "effects", "ambience"] {
@@ -6,6 +7,17 @@ fn shows_how_loud() {
 
         bar.panel.share = volume(group);
     }
+}
+
+fn says(of, text) {
+    let button = find(of);
+
+    button.words.says = text;
+}
+
+fn says_what_can_be_done() {
+    says("save", "Save");
+    says("load", "Go back to what was saved");
 }
 
 fn closes() {
@@ -18,6 +30,10 @@ fn begins() {
     shows_how_loud();
 }
 
+fn comes_back() {
+    me.closes();
+}
+
 fn each_frame(seconds) {
     if pressed("menu") {
         if me.panel.shown {
@@ -25,6 +41,7 @@ fn each_frame(seconds) {
         } else {
             me.panel.shown = true;
             shows_how_loud();
+            says_what_can_be_done();
             pause();
         }
     }
@@ -33,6 +50,11 @@ fn each_frame(seconds) {
 fn told(what, with_it) {
     switch what {
         "go on" => { me.closes(); return; }
+        "save" => { save(saved_as); return; }
+        "saved" => { says("save", "Saved"); return; }
+        "not saved" => { says("save", "It could not be saved"); return; }
+        "load" => { load(saved_as); return; }
+        "not loaded" => { says("load", "There is nothing to go back to"); return; }
         "start over" => { start_over(); return; }
         "leave" => { leave(); return; }
     }

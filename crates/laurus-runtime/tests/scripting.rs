@@ -4,7 +4,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use laurus_runtime::{Game, Kept, Stage, Validation, Wish, without_a_window};
+use laurus_runtime::{Bound, Game, Kept, Saves, Stage, Validation, Wish, without_a_window};
 use laurus_scene::{Id, Known, Place};
 
 use crate::{gpu_is_skipped, staging::Scratch};
@@ -120,11 +120,224 @@ fn a_scene_started_over_is_as_it_began_and_so_is_what_was_kept() {
     let gone = cart(&stage).expect("a cart");
 
     assert!(gone > 0.5, "{gone}");
-    assert_eq!(stage.take_wish(), Some(Wish::StartOver));
+    assert_eq!(stage.take_wishes().first(), Some(&Wish::StartOver));
 
     stage.start_over(Game::default()).expect("it starts over");
 
     assert_eq!(cart(&stage), Some(0.0));
     assert_eq!(*stage.game.world.resource::<Kept>(), Kept::default());
-    assert_eq!(stage.take_wish(), None);
+    assert_eq!(stage.take_wishes(), []);
+}
+
+const WITH_A_BALL: &str = r#"
+laurus = "scene"
+version = 1
+
+[entities.ball]
+place.at = [0.0, 1000.0, 0.0]
+solid.shape = "ball"
+body = {}
+
+[entities.crate]
+place.at = [4.0, 0.0, 0.0]
+
+[entities.keeper]
+script.file = "scripts/keeper.rhai"
+"#;
+
+const KEEPS: &str = r#"
+let seen = 0;
+let lights = [];
+let said = "";
+let came_back = 0;
+
+fn begins() { asks("more", "KeyM"); }
+fn comes_back() { came_back += 1; }
+
+fn each_frame(seconds) {
+    seen += 1;
+
+    if seen == 10 {
+        let light = make();
+
+        light.lamp = #{ lumens: 70 };
+        light.place.at = vec(random(), 2, 3);
+        lights.push(light);
+        remove(find("crate"));
+        keep("lights", 1);
+        after(1.0, "late");
+        save("halfway");
+    }
+
+    if lights.len() > 0 { lights[0].place.at.x += 0.5; }
+
+    let mark = #{ at: vec(seen, came_back, lights.len()) };
+
+    if said == "late" { mark.at.x += 1000; }
+
+    me.place = mark;
+}
+
+fn told(what, with_it) {
+    if what == "late" { said = what; }
+    if what == "saved" && with_it == "halfway" { keep("told", true); }
+}
+"#;
+
+fn place_of(stage: &Stage, id: &str) -> Option<[f64; 3]> {
+    let world = &stage.game.world;
+    let entity = world.resource::<Known>().entity(&Id::new(id)?)?;
+
+    Some(world.get::<Place>(entity)?.at)
+}
+
+#[test]
+fn a_game_that_comes_back_goes_on_as_the_one_that_was_saved_did() {
+    const FRAME: Duration = Duration::from_nanos(1_000_000_000 / 60);
+
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let scratch = Scratch::with_a_scene();
+
+    fs::create_dir_all(scratch.path("scripts")).expect("a folder");
+    fs::write(scratch.path("scene.toml"), WITH_A_BALL).expect("a scene");
+    fs::write(scratch.path("scripts/keeper.rhai"), KEEPS).expect("a script");
+
+    let gpu = without_a_window(Validation::of_this_build()).expect("a device");
+    let open = || {
+        Stage::open(
+            &gpu,
+            &scratch.path("scene.toml"),
+            &scratch.folders(),
+            Game::default(),
+        )
+        .expect("a scene")
+    };
+    let goes_on = |stage: &mut Stage, frames: usize| {
+        for _ in 0..frames {
+            stage.advance(FRAME);
+        }
+    };
+    let seen = |stage: &Stage| ["ball", "crate", "keeper", "made-1"].map(|id| place_of(stage, id));
+
+    let mut stage = open();
+
+    goes_on(&mut stage, 9);
+
+    let wishes = stage.take_wishes();
+    let [wish @ Wish::Save { slot, .. }] = wishes.as_slice() else {
+        panic!("{wishes:?}");
+    };
+
+    stage.save(slot).expect("it is saved");
+    stage.says_how_it_went(wish, true);
+
+    let halfway = seen(&stage);
+
+    goes_on(&mut stage, 70);
+
+    let further = seen(&stage);
+
+    assert_eq!(halfway[1], None);
+    assert!(halfway[3].is_some());
+    assert_eq!(further[2], Some([1080.0, 0.0, 1.0]));
+
+    let mut again = open();
+
+    again.load(slot, Game::default()).expect("it comes back");
+
+    let controls = &again.game.world.resource::<Bound>().0;
+
+    assert!(
+        controls
+            .context("scripted")
+            .is_some_and(|context| context.reads("more").is_some())
+    );
+
+    goes_on(&mut again, 69);
+
+    let [ball, crated, keeper, light] = seen(&again);
+    let near = |one: Option<[f64; 3]>, other: Option<[f64; 3]>| {
+        let (Some(one), Some(other)) = (one, other) else {
+            return false;
+        };
+
+        one.iter()
+            .zip(other)
+            .all(|(one, other)| (one - other).abs() < 0.5)
+    };
+
+    assert_eq!(crated, None);
+    assert_eq!(keeper, Some([1080.0, 1.0, 1.0]));
+    assert_eq!(light, further[3]);
+    assert!(near(ball, further[0]), "{ball:?} {:?}", further[0]);
+
+    let names: Vec<String> = again
+        .game
+        .world
+        .resource::<Saves>()
+        .all()
+        .into_iter()
+        .map(|(name, _)| name)
+        .collect();
+
+    assert_eq!(names, ["halfway"]);
+}
+
+#[test]
+fn a_save_that_makes_no_sense_is_refused_and_the_game_goes_on() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let scratch = Scratch::with_a_scene();
+    let folders = scratch.folders();
+
+    fs::write(
+        scratch.path("scene.toml"),
+        WITH_A_BALL.replace("script.file", "name"),
+    )
+    .expect("a scene");
+
+    let gpu = without_a_window(Validation::of_this_build()).expect("a device");
+    let slot = Id::new("one").expect("an id");
+
+    let mut stage =
+        Stage::open(&gpu, &scratch.path("scene.toml"), &folders, Game::default()).expect("a scene");
+
+    stage.save(&slot).expect("it is saved");
+
+    let path = stage.game.world.resource::<Saves>().path(&slot);
+    let good = fs::read_to_string(&path).expect("a save");
+
+    assert!(path.starts_with(&folders.saves));
+
+    for bad in [
+        String::new(),
+        good.replace("laurus = \"save\"", "laurus = \"scene\""),
+        good.replace("version = 1", "version = 99"),
+        good.replace("scene.toml", "../scene.toml"),
+        good.replace("scene.toml", "gone.toml"),
+        good.replace("[changes", "[changed"),
+    ] {
+        assert_ne!(bad, good);
+
+        fs::write(&path, &bad).expect("a file");
+
+        assert!(stage.load(&slot, Game::default()).is_err(), "{bad}");
+        assert!(place_of(&stage, "ball").is_some());
+    }
+
+    let odd = good
+        .replace("seconds = 0.0", "seconds = 1e19")
+        .replace("steps = 0", "steps = -4")
+        .replace("pace = 1.0", "pace = nan");
+
+    fs::write(&path, odd).expect("a file");
+    stage.load(&slot, Game::default()).expect("it comes back");
+    stage.advance(Duration::from_millis(20));
+
+    assert!(place_of(&stage, "ball").is_some());
 }

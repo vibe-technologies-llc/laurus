@@ -33,7 +33,6 @@ hans (`~/workspace/hans`, the earlier engine) learnt the hard way.
 Chosen for 0.1.0, in the order they depend on each other: what is still missing between the editor
 there is and a small game somebody else can play. Each is described in `FEATURES.md`.
 
-- [M · 0.1.0] **Saves** (*Scene and runtime*).
 - [S · 0.1.0] **What a project says of its own** (*Editor*).
 - [L · 0.1.0] **Animation** (*Scene and runtime*), with **Animation in the traced world**
   (*Rendering*) and skins in **Import, further** (*Assets*).

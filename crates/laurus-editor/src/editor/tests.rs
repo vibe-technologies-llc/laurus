@@ -71,6 +71,7 @@ impl Driven {
             sources: folder.join("sources"),
             library: folder.join("library"),
             settings: folder.join("settings"),
+            saves: folder.join("saves"),
         };
 
         fs::create_dir_all(&folder).expect("a folder");

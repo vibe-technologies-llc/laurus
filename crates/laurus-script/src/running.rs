@@ -62,6 +62,9 @@ struct Running {
     is_off: bool,
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Component)]
+pub struct Resumes(pub BTreeMap<String, Said>);
+
 #[derive(Debug, Default, Resource)]
 pub struct Faults(pub Vec<(Entity, Error)>);
 
@@ -195,6 +198,26 @@ impl Running {
 
         self.variables.clone_from(&script.variables);
         self.heeded = heeded;
+    }
+
+    fn takes_up(&mut self, kept_then: BTreeMap<String, Said>) {
+        for (name, was) in kept_then {
+            let Some(unsaid) = kept(&self.program.keeps, &name) else {
+                continue;
+            };
+
+            if unsaid == Said::Nothing || was == Said::Nothing || was.is_of_the_kind_of(&unsaid) {
+                self.keeps.set_value(name, given(was));
+            }
+        }
+    }
+
+    fn variables(&self) -> BTreeMap<String, Said> {
+        self.keeps
+            .iter_raw()
+            .filter(|(_, is_constant, _)| !is_constant)
+            .filter_map(|(name, _, held)| Some((name.to_owned(), said(held)?)))
+            .collect()
     }
 
     fn goes_on_as(&mut self, program: &Arc<Program>) {
@@ -449,13 +472,21 @@ pub fn scripts_begin(world: &mut World) {
     }
 
     let mut begins = Vec::new();
+    let mut comes_back = Vec::new();
 
     for (of, script, heeded, program) in to_take_up {
         let Some(mut running) = world.get_mut::<Running>(of) else {
-            let running = Running::of(&program, &script, heeded);
+            let mut running = Running::of(&program, &script, heeded);
+            let mut entity = world.entity_mut(of);
 
-            world.entity_mut(of).insert(running);
-            begins.push((of, Vec::new()));
+            if let Some(resumes) = entity.take::<Resumes>() {
+                running.takes_up(resumes.0);
+                comes_back.push((of, Vec::new()));
+            } else {
+                begins.push((of, Vec::new()));
+            }
+
+            entity.insert(running);
 
             continue;
         };
@@ -476,7 +507,17 @@ pub fn scripts_begin(world: &mut World) {
         }
     }
 
+    answers(world, Hook::ComesBack, comes_back);
     answers(world, Hook::Begins, begins);
+}
+
+pub fn scripts_keep(world: &mut World) -> Vec<(Entity, BTreeMap<String, Said>)> {
+    let mut running = world.query::<(Entity, &Running)>();
+
+    running
+        .iter(world)
+        .map(|(of, running)| (of, running.variables()))
+        .collect()
 }
 
 fn seconds_of(world: &World) -> Said {

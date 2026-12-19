@@ -162,6 +162,18 @@ panel = { rank = 4, wide = 48.0, high = 48.0, round = 10.0 }
 words = { says = "+", size = 30.0, stands = "middle" }
 button.tells = "louder"
 
+[entities.save]
+parent = "panel"
+panel = { rank = 6, high = 52.0, round = 10.0 }
+words = { says = "Save", stands = "middle" }
+button.tells = "save"
+
+[entities.load]
+parent = "panel"
+panel = { rank = 7, high = 52.0, round = 10.0 }
+words = { says = "Go back to what was saved", stands = "middle" }
+button.tells = "load"
+
 [entities.start-over]
 parent = "panel"
 panel = { rank = 8, high = 52.0, round = 10.0 }
