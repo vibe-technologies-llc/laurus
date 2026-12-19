@@ -4,7 +4,7 @@ use glam::DVec3;
 use laurus_asset::write_whole;
 use laurus_color::{ImageDescription, Luminances, Primaries, Transfer};
 use laurus_platform::Size;
-use laurus_render::{Area, Cover, Effort, Gpu, Overlay, Shot, Studio, Timed, Validation, View};
+use laurus_render::{Area, Cover, Effort, Gpu, Overlay, Shot, Spent, Studio, Validation, View};
 use png::{BitDepth, ColorType, EncodingError, chunk::ChunkType};
 
 use crate::{
@@ -126,7 +126,7 @@ pub fn without_a_window(validation: Validation) -> Result<Gpu> {
     Gpu::without_a_window(APPLICATION, validation).map_err(|source| Error::Render { source })
 }
 
-pub fn captured(gpu: &Gpu, stage: &mut Stage, capture: &Capture<'_>) -> Result<Vec<Timed>> {
+pub fn captured(gpu: &Gpu, stage: &mut Stage, capture: &Capture<'_>) -> Result<Spent> {
     let view = stage.waits_for_all_seen_from(capture.view, capture.size)?;
 
     captured_under(gpu, stage, view, capture, (Area::whole(capture.size), None))
@@ -138,7 +138,7 @@ pub fn captured_under(
     view: View,
     capture: &Capture<'_>,
     (world_in, over): (Area, Option<Overlay<'_>>),
-) -> Result<Vec<Timed>> {
+) -> Result<Spent> {
     let render = |source| Error::Render { source };
     let mut studio = Studio::new(gpu).map_err(render)?;
 
@@ -201,5 +201,5 @@ pub fn captured_under(
 
     write_whole(capture.into, &[&bytes]).map_err(|source| Error::Asset { source })?;
 
-    Ok(filmed.timed)
+    Ok(filmed.spent)
 }

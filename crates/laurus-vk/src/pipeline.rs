@@ -8,7 +8,7 @@ use crate::{
     device::{self, Device},
     error::{Error, Op, Result},
     format::Format,
-    graph::{BYTES_OF_A_WRITTEN_DRAW, Clip, Draw, Flat, Run},
+    graph::{BYTES_OF_A_COUNT, BYTES_OF_A_WRITTEN_DRAW, Clip, Counted, Draw, Flat},
     heap::Heap,
     shader::{Entry, Program, Stage},
 };
@@ -357,15 +357,16 @@ impl Raster {
         commands: vk::CommandBuffer,
         extent: vk::Extent2D,
         (indices, draws): (&Heap, &[Draw]),
-        as_written: Option<(vk::Buffer, &[Run])>,
+        counted: Option<([vk::Buffer; 2], Counted)>,
     ) {
         let raw = self.laid.device.raw();
 
         look_at_the_whole(raw, commands, extent);
+        self.laid
+            .device
+            .binds_indices(commands, indices.buffer().raw(), indices.bytes());
 
         unsafe {
-            raw.cmd_bind_index_buffer(commands, indices.buffer().raw(), 0, vk::IndexType::UINT32);
-
             for draw in draws {
                 raw.cmd_draw_indexed(
                     commands,
@@ -377,15 +378,14 @@ impl Raster {
                 );
             }
 
-            for (written, run) in as_written
-                .into_iter()
-                .flat_map(|(written, runs)| runs.iter().map(move |run| (written, run)))
-            {
-                raw.cmd_draw_indexed_indirect(
+            if let Some(([draws, counts], counted)) = counted {
+                raw.cmd_draw_indexed_indirect_count(
                     commands,
-                    written,
-                    u64::from(run.first) * BYTES_OF_A_WRITTEN_DRAW,
-                    run.count,
+                    draws,
+                    u64::from(counted.first) * BYTES_OF_A_WRITTEN_DRAW,
+                    counts,
+                    u64::from(counted.count_at) * BYTES_OF_A_COUNT,
+                    counted.most,
                     BYTES_OF_A_WRITTEN_DRAW as u32,
                 );
             }

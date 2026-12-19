@@ -74,7 +74,8 @@ pub use laurus_input::{Binding, Source};
 pub use laurus_interface::INTER;
 pub use laurus_platform::{Event, Extent, Key, Press, Request, Rumble, Size};
 pub use laurus_render::{
-    Aspect, Complaints, Effort, Gpu, Overlay, Reveal, Room, Timed, Traced, Turns, Validation,
+    Aspect, Complaints, Culled, Effort, Gpu, Overlay, Reveal, Room, Spent, Timed, Traced, Turns,
+    Validation,
 };
 
 #[cfg(target_os = "linux")]

@@ -12,7 +12,7 @@ use laurus_input::Reads;
 use laurus_platform::{
     Button, Cursor, Event, Key, Modifiers, PadModel, Position, Press, Size, Wire, WiredPad,
 };
-use laurus_render::{Overlay, Timed, View};
+use laurus_render::{Culled, Overlay, Timed, View};
 use laurus_runtime::{
     Around, Bound, Folders, Game, Gpu, Opened, Overseer as _, Oversight, Stage, Validation,
     Watched, without_a_window,
@@ -97,6 +97,7 @@ struct Driven {
     view: View,
     pasted: Option<String>,
     timed: Vec<Timed>,
+    culled: Option<Culled>,
     passes: Duration,
 }
 
@@ -138,6 +139,7 @@ impl Driven {
             view,
             pasted: None,
             timed: Vec::new(),
+            culled: None,
             passes: FRAME,
         };
 
@@ -168,6 +170,7 @@ impl Driven {
             .oversees(Around {
                 gpu: &self.gpu,
                 timed: &self.timed,
+                culled: self.culled,
                 events,
                 size,
                 points_a_pixel: 1.0 / scale,
@@ -963,6 +966,19 @@ fn what_the_device_takes_over_each_pass_is_told_while_the_editor_runs() {
     for took in ["2.000 ms", "4.250 ms", "6.250 ms"] {
         assert!(driven.finds(took).is_some(), "{took}: {:?}", driven.said());
     }
+
+    assert!(driven.finds("What is drawn").is_none());
+
+    driven.culled = Some(Culled {
+        drawn: 651,
+        outside: 666,
+        hidden: 1592,
+    });
+    driven.frame(&[]);
+
+    let counted = "651, 666 outside the view, 1592 hidden";
+
+    assert!(driven.finds(counted).is_some(), "{:?}", driven.said());
 
     driven.click_on("Files");
 

@@ -2,8 +2,9 @@ use std::collections::BTreeSet;
 
 use laurus_platform::Size;
 use laurus_vk::{
-    BYTES_OF_A_WRITTEN_DRAW, Bend, Bending, Bottom, Compute, Device, Draw, Error, Format, Graph,
-    Heap, Load, Over, Pixels, Placed, Raster, Recorder, Run, Sampler, Texture, Traced, Triangles,
+    BYTES_OF_A_COUNT, BYTES_OF_A_WRITTEN_DRAW, Bend, Bending, Bottom, Compute, Counted, Device,
+    Draw, Error, Format, Graph, Heap, Load, Misdeclared, Over, Pass, Pixels, Placed, Raster,
+    Recorder, Records, Sampler, Texture, Traced, Triangles,
 };
 
 use crate::{
@@ -208,6 +209,11 @@ fn what_is_rasterized_is_what_a_ray_through_the_pixel_hits() {
 }
 
 const BYTES_STANDING: u64 = 64;
+const TWO_AT_MOST: Counted = Counted {
+    first: 0,
+    most: 2,
+    count_at: 1,
+};
 
 #[test]
 fn what_a_pass_strews_about_is_drawn_at_once_and_traced_where_it_was_strewn() {
@@ -242,24 +248,32 @@ fn what_a_pass_strews_about_is_drawn_at_once_and_traced_where_it_was_strewn() {
     }
     .bytes();
 
-    let strewing = Strewing {
+    let strewing = |said: u32| Strewing {
         bottom: [address as u32, (address >> 32) as u32],
         count: COUNT,
         first_index: u32::try_from(mesh.indices.offset() / 4).expect("a small heap"),
+        said,
     };
     let strewn_in = |graph: &mut Graph<'_>, room: u32| {
         let placings = graph.records(u64::from(COUNT) * size_of::<Placing>() as u64);
         let standing = graph.records(u64::from(room) * BYTES_STANDING);
 
         let drawn = graph.records(2 * BYTES_OF_A_WRITTEN_DRAW);
+        let counts = graph.records(2 * BYTES_OF_A_COUNT);
 
-        (placings, standing, drawn)
+        (placings, standing, drawn, counts)
     };
 
-    for draws_as_written in [false, true, true] {
+    for (said, covers) in [
+        (None, COUNT),
+        (Some(2), COUNT),
+        (Some(9), COUNT),
+        (Some(1), 8),
+    ] {
+        let strewing = strewing(said.unwrap_or(0));
         let mut graph = Graph::new();
 
-        let (placings, standing, drawn) = strewn_in(&mut graph, COUNT);
+        let (placings, standing, drawn, counts) = strewn_in(&mut graph, COUNT);
         let over = Size {
             width: COUNT,
             height: 1,
@@ -269,6 +283,7 @@ fn what_a_pass_strews_about_is_drawn_at_once_and_traced_where_it_was_strewn() {
         let placings = pass.writes_records(strewn::bound::PLACINGS, placings);
         let standing = pass.writes_records(strewn::bound::STANDING, standing);
         let written = pass.writes_records(strewn::bound::DRAWN, drawn);
+        let counts = pass.writes_records(strewn::bound::COUNTS, counts);
 
         let blank = graph.picture(SIZE, Format::TwoUints);
         let far = graph.picture(SIZE, Format::Depth);
@@ -278,13 +293,11 @@ fn what_a_pass_strews_about_is_drawn_at_once_and_traced_where_it_was_strewn() {
             number: 0,
             times: COUNT,
         }];
-        let draws = if draws_as_written { Vec::new() } else { draws };
+        let draws = if said.is_some() { Vec::new() } else { draws };
         let mut pass = graph.raster(&raster, &heap, draws, &looked);
 
-        if draws_as_written {
-            let runs = [0, 1].map(|first| Run { first, count: 1 });
-
-            pass.draws_as_written(written, runs.to_vec());
+        if said.is_some() {
+            pass.draws_as_counted(written, counts, TWO_AT_MOST);
         }
 
         pass.reads_heap(drawn::bound::HEAP, &heap)
@@ -315,14 +328,17 @@ fn what_a_pass_strews_about_is_drawn_at_once_and_traced_where_it_was_strewn() {
             .filter_map(|pixel| pixel.first_chunk().copied())
             .collect();
 
-        assert!(covered > 1000, "{covered}");
-        assert!(apart * 20 < covered, "{apart} of {covered}");
-        assert_eq!(numbers.len(), COUNT as usize + 1);
+        assert_eq!(numbers.len(), covers as usize + 1);
+
+        if covers == COUNT {
+            assert!(covered > 1000, "{covered}");
+            assert!(apart * 20 < covered, "{apart} of {covered}");
+        }
     }
 
     let mut graph = Graph::new();
 
-    let (_, standing, _) = strewn_in(&mut graph, COUNT / 2);
+    let (_, standing, ..) = strewn_in(&mut graph, COUNT / 2);
 
     let _ = graph.structure_of_records(standing, COUNT, vec![&mesh.bottom]);
 
@@ -334,21 +350,56 @@ fn what_a_pass_strews_about_is_drawn_at_once_and_traced_where_it_was_strewn() {
         })
     ));
 
-    let mut graph = Graph::new();
+    let refused = |bench: &mut Bench, declares: &dyn Fn(&mut Pass<'_, '_>, [Records; 2])| {
+        let mut graph = Graph::new();
 
-    let (_, _, drawn) = strewn_in(&mut graph, COUNT);
+        let (_, _, drawn, counts) = strewn_in(&mut graph, COUNT);
 
-    graph
-        .raster(&raster, &heap, Vec::new(), &looked)
-        .draws_as_written(drawn, vec![Run { first: 1, count: 2 }]);
+        declares(
+            &mut graph.raster(&raster, &heap, Vec::new(), &looked),
+            [drawn, counts],
+        );
+
+        bench.recorder.run(graph).expect_err("it is refused")
+    };
 
     assert!(matches!(
-        bench.recorder.run(graph),
-        Err(Error::MoreIsDrawnThanWasWritten {
+        refused(&mut bench, &|pass, [drawn, counts]| {
+            pass.draws_as_counted(
+                drawn,
+                counts,
+                Counted {
+                    first: 1,
+                    ..TWO_AT_MOST
+                },
+            );
+        }),
+        Error::MoreIsDrawnThanWasWritten {
             first: 1,
-            count: 2,
+            most: 2,
             holds: 2
-        })
+        }
+    ));
+    assert!(matches!(
+        refused(&mut bench, &|pass, [drawn, counts]| {
+            pass.draws_as_counted(
+                drawn,
+                counts,
+                Counted {
+                    count_at: 2,
+                    ..TWO_AT_MOST
+                },
+            );
+        }),
+        Error::CountedPastTheEnd { at: 2, holds: 2 }
+    ));
+    assert!(matches!(
+        refused(&mut bench, &|pass, [drawn, counts]| {
+            pass.draws_as_counted(drawn, counts, TWO_AT_MOST);
+        }),
+        Error::Misdeclared {
+            why: Misdeclared::ReadBeforeWritten
+        }
     ));
 
     drop(raster);

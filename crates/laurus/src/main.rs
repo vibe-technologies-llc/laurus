@@ -20,9 +20,9 @@ mod here {
     };
 
     use laurus_runtime::{
-        Aspect, Bound, Capture, Effort, Filming, Folders, Game, Gpu, Opened, Reveal, Room, Session,
-        Size, Stage, Timed, Traced, Validation, captured, exported, hills_into, packed_beside,
-        plant_into, scene_asked_for, upscaler_for, upscaler_taken_in, window_for,
+        Aspect, Bound, Capture, Culled, Effort, Filming, Folders, Game, Gpu, Opened, Reveal, Room,
+        Session, Size, Spent, Stage, Timed, Traced, Validation, captured, exported, hills_into,
+        packed_beside, plant_into, scene_asked_for, upscaler_for, upscaler_taken_in, window_for,
     };
 
     use crate::{
@@ -56,7 +56,12 @@ mod here {
         Ok(scene.as_deref().map(scene_asked_for).transpose()?)
     }
 
-    fn print_times(timed: &[Timed]) {
+    fn print_times(spent: &Spent) {
+        let Spent {
+            timed,
+            processor,
+            culled,
+        } = spent;
         let whole = timed.iter().map(|one| one.took).sum::<Duration>();
 
         for Timed { pass, took } in timed {
@@ -64,6 +69,23 @@ mod here {
         }
 
         println!("{:>12} {:7.3} ms", "together", whole.as_secs_f64() * 1e3);
+        println!(
+            "{:>12} {:7.3} ms",
+            "processor",
+            processor.as_secs_f64() * 1e3
+        );
+
+        if let Some(Culled {
+            drawn,
+            outside,
+            hidden,
+        }) = culled
+        {
+            println!(
+                "{:>12} {drawn:>7} and not {outside} outside the view and {hidden} hidden",
+                "drawn"
+            );
+        }
     }
 
     fn print_memory(gpu: &Gpu) {
@@ -205,7 +227,7 @@ mod here {
                 stage.play_for(after);
                 stage.reveals(shows.map(Reveal::of));
 
-                let timed = captured(
+                let spent = captured(
                     &gpu,
                     &mut stage,
                     &Capture {
@@ -236,7 +258,7 @@ mod here {
                 );
 
                 if times {
-                    print_times(&timed);
+                    print_times(&spent);
                     print_memory(&gpu);
                 }
             }

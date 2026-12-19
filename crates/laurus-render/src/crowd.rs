@@ -5,14 +5,14 @@ use laurus_core::Grid;
 use laurus_vk::Placed;
 
 use crate::{
+    culling::{SLOTS_OF_A_GROUP, groups_dispatched_for},
     eye::in_columns,
     shaders,
     world::{AT_A_CORNER, Mesh, MeshId},
 };
 
-pub(crate) const SHARED_OUT_AT_ONCE: u32 = 64;
 pub const MOST_DETAILS: usize = 8;
-const OF_THE_PLACINGS: u32 = u32::MAX;
+const NO_CROWD: u32 = u32::MAX;
 const STEPS: f32 = 32767.0;
 const WHOLE: f32 = 65535.0;
 const KNOTS_OF_THE_WIND: f64 = 256.0;
@@ -85,8 +85,10 @@ struct Drift {
     flutters: [f32; 2],
 }
 
+#[derive(Clone, Copy, Debug)]
 pub(crate) struct Standing {
     pub whose: u64,
+    pub bed: BedId,
     pub first_slot: u32,
     pub count: u32,
     pub first_detail: u32,
@@ -216,7 +218,7 @@ impl Details {
 }
 
 impl Detail {
-    pub(crate) fn written(&self, mesh: &Mesh, first_listed: u32) -> shaders::Detail {
+    pub(crate) fn written(&self, mesh: &Mesh, kind: u32) -> shaders::Detail {
         let address = mesh.bottom.address().unwrap_or(0);
         let [x, y, z] = mesh.grid.centre;
 
@@ -226,8 +228,11 @@ impl Detail {
             corners: (mesh.corners.offset() / AT_A_CORNER) as u32,
             indices: (mesh.indices.offset() / AT_A_CORNER) as u32,
             material: mesh.material,
-            first_listed,
             from: self.from,
+            count: mesh.count,
+            kind,
+            box_centre: mesh.over.centre.to_array(),
+            box_halves: mesh.over.half.to_array(),
         }
     }
 }
@@ -241,19 +246,6 @@ impl Crowd {
 
             [part.x, part.y, part.z, at[row]]
         })
-    }
-
-    pub(crate) fn surrounds(&self, bed: &Bed, meshes: &[&Mesh], from: DVec3) -> (Vec3, f32) {
-        let scale = self.scale();
-        let reach = meshes
-            .iter()
-            .map(|mesh| Vec3::from(mesh.grid.centre).length() + mesh.grid.half * 3_f32.sqrt())
-            .fold(0.0, f32::max)
-            * bed.largest
-            * self.widens_to.max(1.0);
-        let centre = (self.at - from).as_vec3() + self.turned * Vec3::from(bed.over.centre);
-
-        (centre, (bed.over.half * 3_f32.sqrt() + reach) * scale)
     }
 
     fn scale(&self) -> f32 {
@@ -281,7 +273,7 @@ impl Crowd {
     pub(crate) fn written(
         &self,
         bed: &Bed,
-        standing: &Standing,
+        (standing, stood): (&Standing, Option<&Standing>),
         [from, from_before]: [DVec3; 2],
         was: &Self,
         winds: [Option<&Wind>; 2],
@@ -305,6 +297,8 @@ impl Crowd {
             sprigs: (bed.sprigs.offset() / AT_A_CORNER) as u32,
             first_slot: standing.first_slot,
             count: standing.count,
+            first_slot_before: stood.map_or(0, |stood| stood.first_slot),
+            count_before: stood.map_or(0, |stood| stood.count),
             all_within: self.all_within,
             widens_to: self.widens_to,
             bows: self.bows,
@@ -317,18 +311,26 @@ impl Crowd {
     }
 }
 
-pub(crate) fn shares(placings: u32, standing: &[Standing]) -> Vec<u8> {
-    let of = |crowd: u32, count: u32| {
-        (0..count)
-            .step_by(SHARED_OUT_AT_ONCE as usize)
-            .flat_map(move |first| shaders::Share { crowd, first }.bytes())
+pub(crate) fn shares(standing: &[Standing]) -> Vec<u8> {
+    let mut shares: Vec<u8> = (0..)
+        .zip(standing)
+        .flat_map(|(crowd, standing)| {
+            (0..standing.count)
+                .step_by(SLOTS_OF_A_GROUP as usize)
+                .flat_map(move |first| shaders::Share { crowd, first }.bytes())
+        })
+        .collect();
+    let bytes_of_one = size_of::<shaders::Share>();
+
+    let groups = groups_dispatched_for((shares.len() / bytes_of_one) as u32);
+    let nobody = shaders::Share {
+        crowd: NO_CROWD,
+        first: 0,
     };
 
-    of(OF_THE_PLACINGS, placings)
-        .chain(
-            (0..)
-                .zip(standing)
-                .flat_map(|(crowd, standing)| of(crowd, standing.count)),
-        )
-        .collect()
+    while shares.len() < groups as usize * bytes_of_one {
+        shares.extend(nobody.bytes());
+    }
+
+    shares
 }

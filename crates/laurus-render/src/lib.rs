@@ -3,6 +3,7 @@ mod aspect;
 mod bodies;
 mod boughs;
 mod crowd;
+mod culling;
 mod developing;
 mod display;
 mod encoding;
@@ -37,6 +38,7 @@ pub use laurus_vk::{
 pub use crate::{
     aspect::Aspect,
     crowd::{BedId, Crowd, Detail, Details, MOST_DETAILS, Sprig, Wind},
+    culling::{Culled, Culls},
     developing::developed_into,
     display::display_for,
     error::{Error, Result},
@@ -52,7 +54,7 @@ pub use crate::{
         Aside, Cone, Exposure, Fog, Lamp, Moon, OnScreen, Placing, Pose, Scene, Sky, Stars, View,
     },
     sight::{Seeable, Sight},
-    studio::{Filmed, Studio},
+    studio::{Filmed, Sighting, Spent, Studio},
     world::{
         ColoursIn, Cut, Finish, INDEX_OF_GLASS, Inside, Loader, Material, MaterialId, MeshId,
         Parcel, ParcelId, RoughnessIn, Shape, Texels, TextureId, Textured, World,

@@ -17,11 +17,13 @@ use crate::{
 
 const CORNERS_OF_A_ROW: u32 = 1 << 16;
 const SMALLEST_HALF: f32 = 1e-6;
+const STEPS_OF_A_CORNER: f32 = 32767.0;
+const STEPPED_PAST: f32 = 4.0 / STEPS_OF_A_CORNER;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Reach {
-    centre: Vec3,
-    half: Vec3,
+    pub centre: Vec3,
+    pub half: Vec3,
 }
 
 pub struct Held {
@@ -38,6 +40,7 @@ pub struct Key {
 struct Stance {
     room: usize,
     grid: Grid,
+    over: Reach,
     pose: Pose,
 }
 
@@ -57,6 +60,7 @@ pub struct Bodies {
 pub struct Cast {
     pub grid: Grid,
     pub grid_before: Grid,
+    pub over: Reach,
     pub corners: u32,
     pub corners_before: u32,
 }
@@ -119,7 +123,32 @@ pub fn reaches_of(corners: &[u8], grid: &Grid, holds: &[u8]) -> Vec<Option<Reach
         .collect()
 }
 
-pub fn grid_around(reaches: &[Option<Reach>], pose: &Pose) -> Option<Grid> {
+pub fn reach_over(corners: &[u8]) -> Reach {
+    let mut span = [Vec3::INFINITY, Vec3::NEG_INFINITY];
+
+    for corner in corners.as_chunks::<BYTES_OF_A_CORNER>().0 {
+        let place = Vec3::from([0, 2, 4].map(|at| {
+            let step = i16::from_le_bytes([corner[at], corner[at + 1]]);
+
+            (f32::from(step) / STEPS_OF_A_CORNER).max(-1.0)
+        }));
+
+        span = [span[0].min(place), span[1].max(place)];
+    }
+
+    let [least, most] = span;
+
+    if least.is_finite() {
+        Reach {
+            centre: (least + most) * 0.5,
+            half: (most - least) * 0.5,
+        }
+    } else {
+        Reach::NOWHERE
+    }
+}
+
+pub fn grid_around(reaches: &[Option<Reach>], pose: &Pose) -> Option<(Grid, Reach)> {
     let mut span: Option<[Vec3; 2]> = None;
 
     for (joint, reach) in reaches.iter().enumerate() {
@@ -146,11 +175,24 @@ pub fn grid_around(reaches: &[Option<Reach>], pose: &Pose) -> Option<Grid> {
         half: ((most - least) * 0.5).max_element().max(SMALLEST_HALF),
     };
 
-    (grid.half.is_finite() && grid.centre.iter().all(|part| part.is_finite())).then_some(grid)
+    let over = Reach {
+        centre: Vec3::ZERO,
+        half: (most - least) * 0.5 / grid.half + STEPPED_PAST,
+    };
+
+    (grid.half.is_finite() && grid.centre.iter().all(|part| part.is_finite()))
+        .then_some((grid, over))
 }
 
 fn word_of(placed: &Placed) -> u32 {
     (placed.offset() / 4) as u32
+}
+
+impl Reach {
+    const NOWHERE: Self = Self {
+        centre: Vec3::ZERO,
+        half: Vec3::ZERO,
+    };
 }
 
 impl Body {
@@ -180,6 +222,7 @@ impl Cast {
         Self {
             grid: mesh.grid,
             grid_before: mesh.grid,
+            over: mesh.over,
             corners,
             corners_before: corners,
         }
@@ -196,8 +239,8 @@ impl Posing {
     ) -> Option<Cast> {
         let still = body.last.as_ref().filter(|last| last.pose == *pose);
 
-        let (room, grid) = match (&body.last, still) {
-            (_, Some(last)) => (last.room, last.grid),
+        let (room, (grid, over)) = match (&body.last, still) {
+            (_, Some(last)) => (last.room, (last.grid, last.over)),
             (Some(last), None) => (1 - last.room, grid_around(&held.reaches, pose)?),
             (None, None) => (0, grid_around(&held.reaches, pose)?),
         };
@@ -245,6 +288,7 @@ impl Posing {
             Stance {
                 room,
                 grid,
+                over,
                 pose: pose.clone(),
             },
         );
@@ -252,6 +296,7 @@ impl Posing {
         Some(Cast {
             grid,
             grid_before,
+            over,
             corners: word_of(&body.rooms[room]),
             corners_before: word_of(&body.rooms[room_before]),
         })
@@ -348,9 +393,10 @@ impl Bodies {
 
 #[cfg(test)]
 mod tests {
+    use glam::Vec3;
     use laurus_core::{Corner, Grid, Hold};
 
-    use super::{grid_around, reaches_of};
+    use super::{grid_around, reach_over, reaches_of};
     use crate::scene::Pose;
 
     const STRAIGHT: [[f32; 4]; 3] = [
@@ -388,14 +434,40 @@ mod tests {
         moved[0][3] = 6.0;
 
         let reaches = reaches_of(&corners, &grid, &holds);
-        let at_rest = grid_around(&reaches, &Pose::of([])).expect("a grid");
-        let bent = grid_around(&reaches, &Pose::of([STRAIGHT, STRAIGHT, moved])).expect("a grid");
+        let (at_rest, _) = grid_around(&reaches, &Pose::of([])).expect("a grid");
+        let (bent, over) =
+            grid_around(&reaches, &Pose::of([STRAIGHT, STRAIGHT, moved])).expect("a grid");
 
         assert_eq!(reaches.len(), 3);
         assert!(reaches[1].is_none());
         assert!((at_rest.half - 1.0).abs() < 1e-3 && (at_rest.centre[1] - 1.0).abs() < 1e-3);
         assert!((bent.half - 3.0).abs() < 1e-3 && (bent.centre[0] - 3.0).abs() < 1e-3);
+        assert!((over.half.x - 1.0).abs() < 1e-3 && (over.half.y - 1.0 / 3.0).abs() < 1e-3);
+        assert!(over.half.z < 1e-3);
         assert!(grid_around(&[], &Pose::of([])).is_none());
+    }
+
+    #[test]
+    fn a_mesh_is_boxed_as_tightly_as_its_corners_stand() {
+        let places = [[0.0, 0.0, 0.0], [8.0, 1.0, 0.0], [4.0, 2.0, 0.0]];
+        let grid = Grid::around(places).expect("a grid");
+
+        let corners: Vec<u8> = places
+            .iter()
+            .flat_map(|position| {
+                grid.packed(&Corner {
+                    position: *position,
+                    normal: [0.0, 0.0, 1.0],
+                    tangent: [1.0, 0.0, 0.0, 1.0],
+                    at: [0.0; 2],
+                })
+            })
+            .collect();
+        let over = reach_over(&corners);
+
+        assert!((over.half - Vec3::new(1.0, 0.25, 0.0)).length() < 1e-3);
+        assert!(over.centre.length() < 1e-3);
+        assert!(reach_over(&[]).half.length() < f32::EPSILON);
     }
 
     #[test]

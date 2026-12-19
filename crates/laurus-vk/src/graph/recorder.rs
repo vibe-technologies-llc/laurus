@@ -1,11 +1,15 @@
-use std::{mem, sync::Arc};
+use std::{
+    mem,
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 use ash::vk;
 use laurus_platform::Size;
 use parking_lot::Mutex;
 
 use super::{
-    AsWritten, Bend, Bound, Clock, Does, Drawing, Graph, Onto, Over, ReadInto, Reading, Shared,
+    AsCounted, Bend, Bound, Clock, Does, Drawing, Graph, Onto, Over, ReadInto, Reading, Shared,
     Standing, THE_FRAME, Timed, Work,
     plan::{Declared, Plan, Version},
     state::{Moved, State, Use},
@@ -158,18 +162,22 @@ struct Flight {
     sets: Sets,
     given: Option<Buffer>,
     lands: Vec<(u64, Buffer)>,
+    has_landed_in: Vec<Buffer>,
     clock: Clock,
 }
 
 struct Recorded {
     flight: usize,
     read_into: Vec<(usize, Buffer)>,
+    lands: Vec<(u64, Buffer)>,
     passes: usize,
     images: usize,
+    waited: Duration,
 }
 
 #[derive(Debug)]
 pub struct Ran {
+    waited: Duration,
     presented: Option<Presented>,
     read: Vec<Vec<u8>>,
     passes: usize,
@@ -183,6 +191,10 @@ pub struct Landed {
 }
 
 impl Landed {
+    pub fn bytes(&self) -> &[u8] {
+        &self.bytes
+    }
+
     pub fn pixels(&self) -> Vec<[f32; 4]> {
         pixels_of(&self.bytes)
     }
@@ -204,6 +216,10 @@ fn pixels_of(bytes: &[u8]) -> Vec<[f32; 4]> {
 impl Ran {
     pub const fn presented(&self) -> Option<Presented> {
         self.presented
+    }
+
+    pub const fn waited(&self) -> Duration {
+        self.waited
     }
 
     pub const fn passes(&self) -> usize {
@@ -241,6 +257,47 @@ struct Homes {
 struct Pictured {
     place: Place,
     state: State,
+}
+
+impl Flight {
+    fn what_landed(&mut self) -> Result<Vec<Landed>> {
+        let (names, buffers): (Vec<u64>, Vec<Buffer>) =
+            mem::take(&mut self.lands).into_iter().unzip();
+
+        self.has_landed_in = buffers;
+
+        names
+            .into_iter()
+            .zip(&self.has_landed_in)
+            .map(|(named, buffer)| {
+                Ok(Landed {
+                    named,
+                    bytes: buffer.read()?,
+                })
+            })
+            .collect()
+    }
+
+    fn lands_in(&mut self, device: &Arc<device::Shared>, bytes: u64) -> Result<Buffer> {
+        let again = self
+            .has_landed_in
+            .iter()
+            .position(|buffer| buffer.bytes() == bytes);
+
+        match again {
+            Some(at) => Ok(self.has_landed_in.swap_remove(at)),
+            None => read_back_into(device, bytes),
+        }
+    }
+}
+
+fn read_back_into(device: &Arc<device::Shared>, bytes: u64) -> Result<Buffer> {
+    Buffer::new(
+        device,
+        bytes,
+        vk::BufferUsageFlags::TRANSFER_DST,
+        Memory::ReadByTheHost,
+    )
 }
 
 impl Work<'_> {
@@ -420,8 +477,10 @@ impl Work<'_> {
                 }))
                 .chain(
                     drawing
-                        .as_written()
-                        .map(|written| (written.records, Use::DRAWN_AS_WRITTEN)),
+                        .as_counted()
+                        .into_iter()
+                        .flat_map(|counted| [counted.draws, counted.counts])
+                        .map(|records| (records, Use::DRAWN_AS_WRITTEN)),
                 )
                 .collect(),
         };
@@ -436,10 +495,23 @@ impl Work<'_> {
 }
 
 impl Drawing<'_> {
-    const fn as_written(&self) -> Option<&AsWritten> {
+    const fn as_counted(&self) -> Option<&AsCounted> {
         match self {
-            Self::Indexed { as_written, .. } => as_written.as_ref(),
+            Self::Indexed { as_counted, .. } => as_counted.as_ref(),
             Self::Flat(_) => None,
+        }
+    }
+
+    fn draws_no_more_at_once_than(&self, limit: u32) -> Result<()> {
+        match self.as_counted() {
+            Some(counted) if counted.of.most > limit => {
+                Err(Error::MoreIsCountedThanIsDrawnAtOnce {
+                    most: counted.of.most,
+                    limit,
+                })
+            }
+
+            _ => Ok(()),
         }
     }
 
@@ -618,6 +690,7 @@ impl Recorder {
                 sets: Sets::new(device),
                 given: None,
                 lands: Vec::new(),
+                has_landed_in: Vec::new(),
                 clock: Clock::new(device),
             });
         }
@@ -795,18 +868,16 @@ impl Recorder {
         let flight = self.next;
 
         self.next = (flight + 1) % self.flights.len();
+
+        let arrived = Instant::now();
+
         self.device.wait_for(self.flights[flight].recorded_for)?;
+
+        let waited = arrived.elapsed();
+
         self.flights[flight].sets.start_over()?;
         self.timed = self.flights[flight].clock.read()?;
-        self.landed = mem::take(&mut self.flights[flight].lands)
-            .into_iter()
-            .map(|(named, buffer)| {
-                Ok(Landed {
-                    named,
-                    bytes: buffer.read()?,
-                })
-            })
-            .collect::<Result<_>>()?;
+        self.landed = self.flights[flight].what_landed()?;
 
         for pooled in &mut self.pool {
             pooled.used = false;
@@ -830,7 +901,7 @@ impl Recorder {
 
                 self.settled(&taken_in, &kept);
 
-                Ok(recorded)
+                Ok(Recorded { waited, ..recorded })
             }
 
             Err(wrong) => {
@@ -1063,6 +1134,7 @@ impl Recorder {
             state: State::ACQUIRED,
         });
         let mut read_into = Vec::new();
+        let mut lands = Vec::new();
 
         let raw = self.device.raw().clone();
         let commands = self.flights[flight].commands;
@@ -1135,24 +1207,28 @@ impl Recorder {
                         .ok_or(Error::DrawsIntoOthers)?;
 
                     drawing.stays_within_its_indices()?;
+                    drawing
+                        .draws_no_more_at_once_than(self.device.limits().max_draw_indirect_count)?;
                     targets.begin(&raw, commands);
 
                     match drawing {
                         Drawing::Indexed {
                             indices,
                             draws,
-                            as_written,
+                            as_counted,
                         } => {
-                            let written = as_written.as_ref().and_then(|written| {
-                                let Some(Place::Buffer { raw, .. }) = place_of(written.records)
-                                else {
-                                    return None;
-                                };
+                            let counted = as_counted.as_ref().and_then(|counted| {
+                                match [counted.draws, counted.counts].map(&place_of) {
+                                    [
+                                        Some(Place::Buffer { raw: draws, .. }),
+                                        Some(Place::Buffer { raw: counts, .. }),
+                                    ] => Some(([draws, counts], counted.of)),
 
-                                Some((raw, &written.runs[..]))
+                                    _ => None,
+                                }
                             });
 
-                            pipeline.draw(commands, targets.extent, (indices, draws), written);
+                            pipeline.draw(commands, targets.extent, (indices, draws), counted);
                         }
 
                         Drawing::Flat(draws) => {
@@ -1216,21 +1292,20 @@ impl Recorder {
                     let Some(home) = homes.of[*from] else {
                         continue;
                     };
-                    let buffer = Buffer::new(
-                        &self.device,
-                        self.pool[home].shape.bytes(),
-                        vk::BufferUsageFlags::TRANSFER_DST,
-                        Memory::ReadByTheHost,
-                    )?;
+                    let bytes = self.pool[home].shape.bytes();
+                    let buffer = match into {
+                        ReadInto::WhatRan(_) => read_back_into(&self.device, bytes)?,
+
+                        ReadInto::WhatLands { .. } => {
+                            self.flights[flight].lands_in(&self.device, bytes)?
+                        }
+                    };
 
                     copied(&raw, commands, self.pool[home].place(), &buffer);
 
                     match into {
                         ReadInto::WhatRan(reading) => read_into.push((*reading, buffer)),
-
-                        ReadInto::WhatLands { named } => {
-                            self.flights[flight].lands.push((*named, buffer));
-                        }
+                        ReadInto::WhatLands { named } => lands.push((*named, buffer)),
                     }
                 }
             }
@@ -1252,8 +1327,10 @@ impl Recorder {
         Ok(Recorded {
             flight,
             read_into,
+            lands,
             passes: plan.order.len(),
             images: plan.shapes.len(),
+            waited: Duration::ZERO,
         })
     }
 
@@ -1382,8 +1459,10 @@ impl Recorder {
         let Recorded {
             flight,
             read_into,
+            lands,
             passes,
             images,
+            waited,
         } = recorded;
 
         let waited_for: Vec<vk::SemaphoreSubmitInfo<'_>> = frame
@@ -1411,11 +1490,13 @@ impl Recorder {
         )?;
 
         self.flights[flight].recorded_for = submission;
+        self.flights[flight].lands = lands;
 
         let presented = frame.map(Frame::present).transpose();
         let read = self.read_back(submission, &read_into, readings);
 
         Ok(Ran {
+            waited,
             presented: presented?,
             read: read?,
             passes,

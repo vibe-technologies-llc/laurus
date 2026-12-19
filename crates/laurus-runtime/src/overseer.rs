@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use laurus_platform::{Cursor, Event, Key, Size, Writing};
-use laurus_render::{Area, Gpu, Overlay, Timed, View};
+use laurus_render::{Area, Culled, Gpu, Overlay, Timed, View};
 use laurus_scene::Id;
 
 use crate::{error::Result, stage::Stage};
@@ -21,6 +21,7 @@ pub struct Watched<'a> {
 pub struct Around<'a> {
     pub gpu: &'a Gpu,
     pub timed: &'a [Timed],
+    pub culled: Option<Culled>,
     pub events: &'a [Event],
     pub size: Size,
     pub points_a_pixel: f32,

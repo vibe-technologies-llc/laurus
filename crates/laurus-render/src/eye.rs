@@ -1,14 +1,19 @@
-use std::{cell::OnceCell, collections::HashMap, time::Duration};
+use std::{
+    cell::OnceCell,
+    collections::{BTreeMap, HashMap},
+    time::Duration,
+};
 
 use glam::{DVec3, Mat3, Mat4, Vec2, Vec3, Vec4};
 use laurus_core::Grid;
 use laurus_platform::Size;
-use laurus_vk::{Draw, Kept, Records, Run, Shared};
+use laurus_vk::{Kept, Records, Shared};
 
 use crate::{
     air::Heavens,
-    bodies::{Bodies, Cast, Key, Posing},
-    crowd::{Crowd, Standing, Wind, shares},
+    bodies::{Bodies, Cast, Key, Posing, Reach},
+    crowd::{BedId, Crowd, Standing, Wind, shares},
+    culling::{Culls, Judging, SLOTS_OF_A_GROUP, Sorted},
     error::{Error, Result},
     heavens::{Charted, Overhead},
     lasting::Lasting,
@@ -17,12 +22,14 @@ use crate::{
     scene::{Fog, Lamp, Placing, Scene, Sky, View},
     shaders,
     waves::waves,
-    world::{Mesh, MeshId, World},
+    world::{MeshId, World},
 };
 
 const MOST_STANDING: u32 = (1 << 24) - 1;
+const IS_CUT: u32 = 1 << 31;
+const IS_A_SPRIG: u32 = 1 << 30;
+const STOOD_NOWHERE: u32 = u32::MAX;
 pub(crate) const NEAREST: f32 = 0.02;
-const CORNER_OF_A_CUBE: f32 = 1.732_050_8;
 const LEAST_RADIUS_OF_A_LAMP: f32 = 1e-3;
 const SECONDS_AN_EYE_TAKES: f32 = 0.35;
 const CLEAR: Fog = Fog {
@@ -161,6 +168,7 @@ pub struct Eye {
     pub(crate) squares: Kept,
     pub(crate) metered: Kept,
     pub(crate) lasting: Lasting,
+    pub(crate) seen: Kept,
     pub(crate) bodies: Bodies,
     pub(crate) charted: Charted,
     before: Option<Looked>,
@@ -170,6 +178,8 @@ pub struct Eye {
     lights: Option<Lights>,
     lights_numbered: u32,
     lights_seen: u32,
+    culls: Option<Culls>,
+    strewn_before: BTreeMap<(u64, BedId), Standing>,
 }
 
 pub(crate) struct Stood {
@@ -180,7 +190,7 @@ pub(crate) struct Stood {
 
 struct StoodBefore<'a> {
     placings: &'a [Placing],
-    by_whose: Option<HashMap<u64, &'a Placing>>,
+    by_whose: Option<HashMap<u64, (usize, &'a Placing)>>,
 }
 
 impl<'a> StoodBefore<'a> {
@@ -191,43 +201,48 @@ impl<'a> StoodBefore<'a> {
         }
     }
 
-    fn of(&mut self, number: usize, placing: &'a Placing) -> &'a Placing {
+    fn of(&mut self, number: usize, placing: &'a Placing) -> (Option<usize>, &'a Placing) {
         let same = |was: &&Placing| was.whose == placing.whose && was.mesh == placing.mesh;
 
         if let Some(was) = self.placings.get(number).filter(same) {
-            return was;
+            return (Some(number), was);
         }
 
         let placings = self.placings;
+        let by_whose = self.by_whose.get_or_insert_with(|| {
+            placings
+                .iter()
+                .enumerate()
+                .map(|(number, was)| (was.whose, (number, was)))
+                .collect()
+        });
 
-        self.by_whose
-            .get_or_insert_with(|| placings.iter().map(|was| (was.whose, was)).collect())
+        by_whose
             .get(&placing.whose)
-            .copied()
-            .filter(same)
-            .unwrap_or(placing)
+            .filter(|(_, was)| same(was))
+            .map_or((None, placing), |(number, was)| (Some(*number), was))
     }
 }
 
 pub(crate) struct Readied {
     pub frame: Shared,
     pub clip_from_world_held_still: [[f32; 4]; 4],
-    pub basis: Basis,
     pub dome: Shared,
     pub overhead: Overhead,
     pub exposure: f32,
     pub exposure_before: f32,
     pub lowest_stop: f32,
     pub shows_stars: bool,
-    pub instances: Shared,
+    pub instances: Vec<u8>,
+    pub boxes: Vec<u8>,
     pub lights: Shared,
     pub boughs: Shared,
     pub lamps: Shared,
     pub stood: Vec<Stood>,
     pub strewn: Option<Strewn>,
+    pub written: OnceCell<Written>,
+    pub judging: Judging,
     pub posing: Posing,
-    pub solid: Vec<Draw>,
-    pub cut: Vec<Draw>,
     pub size: Size,
     pub size_before: Size,
     pub shown: Size,
@@ -245,25 +260,15 @@ pub(crate) struct Readied {
 pub(crate) struct Strewn {
     pub crowds: Vec<u8>,
     pub details: Vec<u8>,
-    pub undrawn: Vec<u8>,
-    pub draws: u32,
-    pub solid: Vec<Run>,
-    pub cut: Vec<Run>,
-    pub listed: u32,
     pub shares: Vec<u8>,
     pub blows: [f32; 2],
     pub meshes: Vec<MeshId>,
-    pub placings: u32,
-    pub slots: u32,
     pub standing: Vec<Standing>,
-    pub written: OnceCell<Written>,
 }
 
 #[derive(Clone, Copy)]
 pub(crate) struct Written {
     pub instances: Records,
-    pub drawn: Records,
-    pub listed: Records,
 }
 
 pub(crate) struct Basis {
@@ -325,22 +330,6 @@ impl Basis {
 
         Mat4::from_cols(rows[0], rows[1], rows[2], rows[3]).transpose()
     }
-
-    fn sees(&self, centre: Vec3, radius: f32) -> bool {
-        let away = centre.dot(self.forward);
-
-        if away < NEAREST - radius {
-            return false;
-        }
-
-        [(self.right, self.tangents.x), (self.down, self.tangents.y)]
-            .into_iter()
-            .all(|(aside, tangent)| {
-                let reach = (1.0 + tangent * tangent).sqrt() * radius;
-
-                centre.dot(aside).abs() <= away * tangent + reach
-            })
-    }
 }
 
 pub fn stood(placing: &Placing, grid: &Grid, from: DVec3) -> [[f32; 4]; 3] {
@@ -351,6 +340,15 @@ pub fn stood(placing: &Placing, grid: &Grid, from: DVec3) -> [[f32; 4]; 3] {
         let part = scaled.row(row);
 
         [part.x, part.y, part.z, at[row]]
+    })
+}
+
+fn boxed(rows: &[[f32; 4]; 3], over: &Reach) -> [[f32; 4]; 3] {
+    rows.map(|[x, y, z, at]| {
+        let row = Vec3::new(x, y, z);
+        let [x, y, z] = (row * over.half).to_array();
+
+        [x, y, z, at + row.dot(over.centre)]
     })
 }
 
@@ -399,31 +397,19 @@ fn strewn(
     world: &World,
     looked: &Looked,
     before: &Looked,
-    sees: impl Fn(Vec3, f32) -> bool,
+    stood: &BTreeMap<(u64, BedId), Standing>,
+    judging: &mut Judging,
 ) -> Result<Option<Strewn>> {
-    if looked.crowds.is_empty() {
-        return Ok(None);
-    }
-
     let from = looked.view.position;
-    let placings = looked.placings.len() as u32;
-    let mut slots = u64::from(placings);
+    let mut slots = u64::from(judging.slots);
     let mut listed = 0_u64;
     let mut strewn = Strewn {
         crowds: Vec::new(),
         details: Vec::new(),
-        undrawn: Vec::new(),
-        draws: 0,
-        solid: Vec::new(),
-        cut: Vec::new(),
-        listed: 0,
         shares: Vec::new(),
         blows: looked.wind.as_ref().map_or([0.0; 2], Wind::leans),
         meshes: Vec::new(),
-        placings,
-        slots: 0,
         standing: Vec::with_capacity(looked.crowds.len()),
-        written: OnceCell::new(),
     };
 
     for (number, crowd) in looked.crowds.iter().enumerate() {
@@ -434,65 +420,46 @@ fn strewn(
             continue;
         }
 
-        let meshes = crowd
-            .details
-            .all()
-            .iter()
-            .map(|detail| world.mesh(detail.mesh))
-            .collect::<Result<Vec<&Mesh>>>()?;
-        let run = Run {
-            first: strewn.draws,
-            count: meshes.len() as u32,
-        };
         let standing = Standing {
             whose: crowd.whose,
+            bed: crowd.bed,
             first_slot: slots.min(u64::from(u32::MAX)) as u32,
             count,
-            first_detail: run.first,
+            first_detail: strewn.meshes.len() as u32,
         };
 
-        for (detail, mesh) in crowd.details.all().iter().zip(&meshes) {
-            let first_listed = listed.min(u64::from(u32::MAX)) as u32;
-            let undrawn = shaders::Drawn {
-                indices: mesh.count,
-                times: 0,
+        for detail in crowd.details.all() {
+            let mesh = world.mesh(detail.mesh)?;
+            let is_cut = world.is_cut(mesh.material);
+            let number = strewn.meshes.len() as u32;
+
+            let kind = IS_A_SPRIG | number | if is_cut { IS_CUT } else { 0 };
+            let detailed = shaders::Detailed {
                 first_index: (mesh.indices.offset() / 4) as u32,
-                first_corner: 0,
-                number: placings.saturating_add(first_listed),
+                indices: mesh.count,
+                first_listed: listed.min(u64::from(u32::MAX)) as u32,
+                is_cut: u32::from(is_cut),
             };
 
-            strewn
-                .details
-                .extend(detail.written(mesh, first_listed).bytes());
-            strewn.undrawn.extend(undrawn.bytes());
+            strewn.details.extend(detail.written(mesh, kind).bytes());
             strewn.meshes.push(detail.mesh);
+            judging.details.extend(detailed.bytes());
+            judging.most.counts(is_cut, mesh.count, count);
             listed += u64::from(count);
         }
 
         let was = crowd_before(&before.crowds, number, crowd);
         let written = crowd.written(
             bed,
-            &standing,
+            (&standing, stood.get(&(crowd.whose, crowd.bed))),
             [from, before.view.position],
             was,
             [looked.wind.as_ref(), before.wind.as_ref()],
         );
-        let (centre, radius) = crowd.surrounds(bed, &meshes, from);
-
-        if sees(centre, radius) {
-            let is_cut = meshes.iter().any(|mesh| world.is_cut(mesh.material));
-
-            if is_cut {
-                strewn.cut.push(run);
-            } else {
-                strewn.solid.push(run);
-            }
-        }
 
         strewn.crowds.extend(written.bytes());
         strewn.standing.push(standing);
-        strewn.draws += run.count;
-        slots += u64::from(count);
+        slots += u64::from(count).next_multiple_of(u64::from(SLOTS_OF_A_GROUP));
     }
 
     if slots.max(listed) > u64::from(MOST_STANDING) {
@@ -502,9 +469,9 @@ fn strewn(
         });
     }
 
-    strewn.slots = slots as u32;
-    strewn.listed = listed as u32;
-    strewn.shares = shares(strewn.placings, &strewn.standing);
+    judging.slots = slots as u32;
+    judging.listed = listed as u32;
+    strewn.shares = shares(&strewn.standing);
 
     Ok((!strewn.standing.is_empty()).then_some(strewn))
 }
@@ -512,12 +479,6 @@ fn strewn(
 impl Readied {
     pub const fn view(&self) -> &View {
         &self.looked.view
-    }
-
-    pub fn strewn_into(&self) -> Option<(&Strewn, Written)> {
-        let strewn = self.strewn.as_ref()?;
-
-        Some((strewn, *strewn.written.get()?))
     }
 
     pub fn whose(&self, number: usize) -> Option<u64> {
@@ -555,6 +516,10 @@ impl Readied {
 impl Eye {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    pub const fn culls(&mut self, culls: Culls) {
+        self.culls = Some(culls);
     }
 
     pub const fn start_over(&mut self) {
@@ -643,23 +608,18 @@ impl Eye {
         let mut stood_before = StoodBefore::among(&before.placings);
         let mut instances = Vec::new();
         let mut standing = Vec::with_capacity(scene.placings.len());
-        let mut solid = Vec::new();
-        let mut cut = Vec::new();
+        let mut boxes = Vec::new();
+        let mut most = Sorted::default();
 
         for (((number, placing), body), cast) in (0..).zip(scene.placings).zip(bodies).zip(casts) {
             let mesh = world.mesh(placing.mesh)?;
             let rows = stood(placing, &cast.grid, view.position);
-            let was = stood_before.of(number as usize, placing);
+            let (stood_at, was) = stood_before.of(number as usize, placing);
             let rows_before = stood(was, &cast.grid_before, before.view.position);
             let glows = glows
                 .next_if(|(of, _)| *of == number)
                 .map_or(Glows::NOT, |(_, glows)| glows);
-            let centre = Vec3::from(rows.map(|row| row[3]));
-            let longest = [0, 1, 2]
-                .map(|column| Vec3::from(rows.map(|row| row[column])).length_squared())
-                .into_iter()
-                .fold(0.0, f32::max)
-                .sqrt();
+            let is_cut = world.is_cut(mesh.material);
 
             instances.extend(
                 shaders::Instance {
@@ -681,28 +641,35 @@ impl Eye {
                 rows,
             });
 
-            if basis.sees(centre, longest * CORNER_OF_A_CUBE) {
-                let draw = Draw {
+            boxes.extend(
+                shaders::Boxed {
+                    world_from_box: in_columns(&boxed(&rows, &cast.over)),
                     first_index: (mesh.indices.offset() / 4) as u32,
                     indices: mesh.count,
-                    number,
-                    times: 1,
-                };
-
-                if world.is_cut(mesh.material) {
-                    cut.push(draw);
-                } else {
-                    solid.push(draw);
+                    kind: if is_cut { IS_CUT } else { 0 },
+                    slot_before: stood_at.map_or(STOOD_NOWHERE, |slot| slot as u32),
                 }
-            }
+                .bytes(),
+            );
+            most.counts(is_cut, mesh.count, 1);
         }
 
-        let strewn = strewn(world, &looked, before, |centre, radius| {
-            basis.sees(centre, radius)
-        })?;
+        let placings = scene.placings.len() as u32;
+        let slots = placings.max(1).next_multiple_of(SLOTS_OF_A_GROUP);
+        let mut judging = Judging {
+            culls: self.culls,
+            slots,
+            slots_of_the_placings: slots,
+            most,
+            details: Vec::new(),
+            listed: 0,
+        };
+
+        let strewn = strewn(world, &looked, before, &self.strewn_before, &mut judging)?;
 
         if instances.is_empty() {
             instances.extend(shaders::Instance::ZEROED.bytes());
+            boxes.extend(shaders::Boxed::ZEROED.bytes());
         }
 
         let mut lamps: Vec<u8> = scene
@@ -783,7 +750,6 @@ impl Eye {
         Ok(Readied {
             frame: Shared::of(&frame.bytes()),
             clip_from_world_held_still: basis.clip_from_world(Vec2::ZERO).to_cols_array_2d(),
-            basis,
             dome: heavens.dome(exposure),
             overhead: Overhead {
                 sky: scene.sky,
@@ -794,15 +760,16 @@ impl Eye {
             exposure_before,
             lowest_stop: scene.sky.lowest_stop_metered(),
             shows_stars: stars.is_some(),
-            instances: Shared::of(&instances),
+            instances,
+            boxes,
             lights: lit.table,
             boughs: lit.boughs,
             lamps: Shared::of(&lamps),
             stood: standing,
             strewn,
+            written: OnceCell::new(),
+            judging,
             posing,
-            solid,
-            cut,
             size,
             size_before,
             shown,
@@ -822,6 +789,12 @@ impl Eye {
         self.bodies.stood(readied.posing);
         self.charted.saw(readied.overhead);
         self.lasting.saw();
+        self.strewn_before = readied
+            .strewn
+            .iter()
+            .flat_map(|strewn| &strewn.standing)
+            .map(|standing| ((standing.whose, standing.bed), *standing))
+            .collect();
         self.before = Some(readied.looked);
         self.traced_before = Some(readied.size);
         self.settled = readied.settled + 1;
@@ -887,18 +860,6 @@ mod tests {
     }
 
     #[test]
-    fn what_touches_the_view_is_seen_and_what_is_outside_it_is_not() {
-        let basis = ahead();
-        let edge = 10.0 * basis.tangents.x;
-
-        assert!(basis.sees(Vec3::new(0.0, 0.0, -10.0), 0.1));
-        assert!(basis.sees(Vec3::new(edge + 0.1, 0.0, -10.0), 0.2));
-        assert!(basis.sees(Vec3::ZERO, 0.5));
-        assert!(!basis.sees(Vec3::new(edge + 1.0, 0.0, -10.0), 0.5));
-        assert!(!basis.sees(Vec3::new(0.0, 0.0, 10.0), 5.0));
-    }
-
-    #[test]
     fn what_stood_before_is_found_by_whose_it_is_wherever_it_is_listed() {
         let standing = |whose, mesh, x| Placing {
             whose,
@@ -920,13 +881,17 @@ mod tests {
         ];
         let mut stood_before = StoodBefore::among(&before);
 
-        let found: Vec<f64> = now
+        let found: Vec<(Option<usize>, f64)> = now
             .iter()
             .enumerate()
-            .map(|(number, placing)| stood_before.of(number, placing).at.x)
+            .map(|(number, placing)| stood_before.of(number, placing))
+            .map(|(slot, was)| (slot, was.at.x))
             .collect();
 
-        assert_eq!(found, [2.0, 3.5, 4.5, 1.0]);
+        assert_eq!(
+            found,
+            [(Some(1), 2.0), (None, 3.5), (None, 4.5), (Some(0), 1.0)]
+        );
     }
 
     #[test]

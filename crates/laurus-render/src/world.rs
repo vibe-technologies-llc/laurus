@@ -15,7 +15,7 @@ use laurus_vk::{Bottom, Device, Heap, Load, Pixels, Placed, Room, Texture, Trian
 use parking_lot::Mutex;
 
 use crate::{
-    bodies::{Held, reaches_of},
+    bodies::{Held, Reach, reach_over, reaches_of},
     boughs::{Boughs, Grown, Shines, Within},
     crowd::{Bed, BedId, Sprig, Written},
     error::{Error, Result},
@@ -142,6 +142,7 @@ pub struct Shape<'a> {
 
 pub(crate) struct Mesh {
     pub grid: Grid,
+    pub over: Reach,
     pub corners: Placed,
     pub indices: Placed,
     pub count: u32,
@@ -623,6 +624,7 @@ impl Loader {
 
         let mesh = Mesh {
             grid: shape.grid,
+            over: reach_over(shape.corners),
             corners,
             indices,
             count: shape.indices.len() as u32,

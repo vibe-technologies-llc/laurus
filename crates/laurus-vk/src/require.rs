@@ -24,6 +24,8 @@ pub const TELLS_THE_ROOM_LEFT: &CStr = ext::memory_budget::NAME;
 pub enum Feature {
     MultiDrawIndirect,
     DrawIndirectFirstInstance,
+    DrawIndirectCount,
+    Maintenance5,
     SparseBinding,
     SparseResidencyBuffer,
     TextureCompressionBc,
@@ -62,9 +64,11 @@ pub enum Feature {
 }
 
 impl Feature {
-    pub const REQUIRED: [Self; 25] = [
+    pub const REQUIRED: [Self; 27] = [
         Self::MultiDrawIndirect,
         Self::DrawIndirectFirstInstance,
+        Self::DrawIndirectCount,
+        Self::Maintenance5,
         Self::SparseBinding,
         Self::SparseResidencyBuffer,
         Self::TextureCompressionBc,
@@ -114,6 +118,8 @@ impl Feature {
             Self::ShaderStorageImageWriteWithoutFormat => "shaderStorageImageWriteWithoutFormat",
             Self::MultiDrawIndirect => "multiDrawIndirect",
             Self::DrawIndirectFirstInstance => "drawIndirectFirstInstance",
+            Self::DrawIndirectCount => "drawIndirectCount",
+            Self::Maintenance5 => "maintenance5",
             Self::SparseBinding => "sparseBinding",
             Self::SparseResidencyBuffer => "sparseResidencyBuffer",
             Self::TextureCompressionBc => "textureCompressionBC",
@@ -226,6 +232,7 @@ pub struct Capabilities {
     pub extensions: BTreeSet<CString>,
     pub features: Features,
     pub has_a_main_queue: bool,
+    pub adds_up_over_subgroups: bool,
 }
 
 impl Capabilities {
@@ -247,6 +254,7 @@ pub enum Missing {
     Extension(&'static CStr),
     Feature(Feature),
     MainQueue,
+    SumsOverSubgroups,
 }
 
 impl fmt::Display for Missing {
@@ -260,6 +268,10 @@ impl fmt::Display for Missing {
                 formatter.write_str(
                 "a queue family that does graphics and compute, binds memory to what has been made, and presents to the window where one was given",
             )
+            }
+
+            Self::SumsOverSubgroups => {
+                formatter.write_str("ballots and sums over the subgroups of a compute shader")
             }
         }
     }
@@ -278,12 +290,14 @@ pub fn missing(capabilities: &Capabilities) -> Vec<Missing> {
         .filter(|feature| !capabilities.features.has(*feature))
         .map(Missing::Feature);
     let queue = (!capabilities.has_a_main_queue).then_some(Missing::MainQueue);
+    let sums = (!capabilities.adds_up_over_subgroups).then_some(Missing::SumsOverSubgroups);
 
     version
         .into_iter()
         .chain(extensions)
         .chain(features)
         .chain(queue)
+        .chain(sums)
         .collect()
 }
 
@@ -303,6 +317,7 @@ mod tests {
             extensions: EXTENSIONS.into_iter().map(Into::into).collect(),
             features: Features::required(),
             has_a_main_queue: true,
+            adds_up_over_subgroups: true,
         }
     }
 
@@ -406,17 +421,28 @@ mod tests {
     }
 
     #[test]
+    fn a_device_that_does_not_add_up_over_subgroups_is_told_so() {
+        let device = Capabilities {
+            adds_up_over_subgroups: false,
+            ..capable()
+        };
+
+        assert_eq!(missing(&device), [Missing::SumsOverSubgroups]);
+    }
+
+    #[test]
     fn a_device_with_nothing_is_told_everything_at_once() {
         let device = Capabilities {
             version: Version::new(1, 1, 0),
             extensions: BTreeSet::new(),
             features: Features::NONE,
             has_a_main_queue: false,
+            adds_up_over_subgroups: false,
         };
 
         assert_eq!(
             missing(&device).len(),
-            1 + EXTENSIONS.len() + Feature::REQUIRED.len() + 1
+            1 + EXTENSIONS.len() + Feature::REQUIRED.len() + 2
         );
     }
 

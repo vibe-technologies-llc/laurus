@@ -8,6 +8,7 @@ use laurus_vk::{
 };
 
 use crate::{
+    culling::Culled,
     developing::Developing,
     display::{display_for, display_seen_under},
     encoding::encoding_for,
@@ -132,6 +133,10 @@ impl Renderer {
 
     pub fn take_what_was_seen(&mut self) -> Option<Vec<Seeable>> {
         self.sights.take_what_was_seen()
+    }
+
+    pub fn culled(&self) -> Option<Culled> {
+        Culled::landed(self.recorder.landed())
     }
 
     pub const fn pixels(&self) -> &ImageDescription {

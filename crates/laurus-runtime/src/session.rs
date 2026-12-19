@@ -662,6 +662,7 @@ impl Session {
         let overseen = overseer.oversees(Around {
             gpu: &gpu,
             timed: self.renderer.timed(),
+            culled: self.renderer.culled(),
             events: &self.events,
             size: self.renderer.wanted(),
             points_a_pixel: 1.0 / self.window.scale().factor() as f32,

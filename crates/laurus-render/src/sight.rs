@@ -4,6 +4,7 @@ use laurus_platform::Size;
 use laurus_vk::{Compute, Format, Graph, Landed, Picture};
 
 use crate::{
+    culling::THE_TALLY,
     error::Result,
     gpu::Gpu,
     shaders::{SightAsked, sighted},
@@ -41,7 +42,7 @@ impl Sights {
     pub fn new(gpu: &Gpu) -> Result<Self> {
         Ok(Self {
             sighted: Compute::new(gpu.device(), &sighted::PROGRAM, &sighted::COMPUTE_MAIN)?,
-            named: 0,
+            named: THE_TALLY,
             asked: VecDeque::new(),
             seen: None,
         })

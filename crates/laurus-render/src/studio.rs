@@ -1,10 +1,15 @@
-use std::{iter, path::Path};
+use std::{
+    iter,
+    path::Path,
+    time::{Duration, Instant},
+};
 
 use laurus_color::ImageDescription;
 use laurus_platform::Size;
 use laurus_vk::{Canvas, Format, Graph, Recorder, Timed, Upscaler};
 
 use crate::{
+    culling::{Culled, Culls},
     developing::Developing,
     display::display_seen_under,
     error::{Error, Result},
@@ -23,6 +28,8 @@ pub struct Studio {
     developed: Developing,
     underneath: Developing,
     layer: Layer,
+    waited: Duration,
+    culls: Option<Culls>,
     gpu: Gpu,
 }
 
@@ -30,13 +37,30 @@ pub struct Studio {
 pub struct Filmed {
     pub light: Vec<[f32; 4]>,
     pub developed: Vec<[f32; 4]>,
+    pub spent: Spent,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Spent {
     pub timed: Vec<Timed>,
+    pub processor: Duration,
+    pub culled: Option<Culled>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Sighting {
+    pub seen: Vec<[u32; 2]>,
+    pub depth: Vec<f32>,
+    pub culled: Option<Culled>,
 }
 
 #[derive(Default)]
 struct Times {
+    shots: u32,
+    processor: Duration,
     frames: u32,
     together: Vec<Timed>,
+    culled: Option<Culled>,
 }
 
 impl Times {
@@ -51,14 +75,19 @@ impl Times {
         }
     }
 
-    fn of_a_frame(self) -> Vec<Timed> {
-        self.together
-            .into_iter()
-            .map(|timed| Timed {
-                took: timed.took / self.frames.max(1),
-                ..timed
-            })
-            .collect()
+    fn of_a_frame(self) -> Spent {
+        Spent {
+            timed: self
+                .together
+                .into_iter()
+                .map(|timed| Timed {
+                    took: timed.took / self.frames.max(1),
+                    ..timed
+                })
+                .collect(),
+            processor: self.processor / self.shots.max(1),
+            culled: self.culled,
+        }
     }
 }
 
@@ -72,8 +101,14 @@ impl Studio {
             developed: Developing::onto(&canvas)?,
             underneath: Developing::onto(&Canvas::of_pictures(gpu.device(), LIGHT))?,
             layer: Layer::new(gpu, &canvas)?,
+            waited: Duration::ZERO,
+            culls: None,
             gpu: gpu.clone(),
         })
+    }
+
+    pub const fn culls(&mut self, culls: Culls) {
+        self.culls = Some(culls);
     }
 
     pub fn upscale_with(&mut self, folder: &Path) -> Result<()> {
@@ -86,6 +121,38 @@ impl Studio {
 
     pub fn upscaled_by(&self) -> Option<&str> {
         self.painter.upscaled_by()
+    }
+
+    pub fn sighted(&mut self, world: &World, eye: &mut Eye, shot: &Shot<'_>) -> Result<Sighting> {
+        let readied = self.painter.readied(world, eye, shot)?;
+        let mut graph = Graph::new();
+
+        let painted = self.painter.painted(&mut graph, world, eye, &readied)?;
+        let [seen, depth] =
+            [painted.seen.seen, painted.seen.depth].map(|picture| graph.read(picture));
+        let tally = graph.read_records(painted.seen.tally);
+
+        let ran = self.recorder.run(graph)?;
+        let words = |reading| {
+            let (words, _) = ran.bytes(reading).as_chunks::<4>();
+
+            words.to_vec()
+        };
+
+        let sighting = Sighting {
+            seen: words(seen)
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|pixel| pixel.map(u32::from_ne_bytes))
+                .collect(),
+            depth: words(depth).into_iter().map(f32::from_ne_bytes).collect(),
+            culled: Culled::read(ran.bytes(tally)),
+        };
+
+        eye.saw(readied);
+
+        Ok(sighting)
     }
 
     pub fn filmed<'a>(
@@ -107,6 +174,11 @@ impl Studio {
         let cover = cover.filter(|(cover, whole)| cover.changes_what_is_seen(*whole));
         let mut shots = shots.into_iter().peekable();
         let mut eye = Eye::new();
+
+        if let Some(culls) = self.culls {
+            eye.culls(culls);
+        }
+
         let metering = shots
             .peek()
             .filter(|first| !first.effort.reconstructed)
@@ -122,13 +194,20 @@ impl Studio {
 
         while let Some(shot) = shots.next() {
             let last = shots.peek().is_none().then_some((pixels, cover));
+            let begun = Instant::now();
             let filmed = self.filmed_once(world, &mut eye, &shot, last)?;
 
+            if last.is_none() {
+                times.shots += 1;
+                times.processor += begun.elapsed().saturating_sub(self.waited);
+            }
+
             times.adds(self.recorder.timed());
+            times.culled = Culled::landed(self.recorder.landed()).or(times.culled);
 
             if let Some(filmed) = filmed {
                 return Ok(Filmed {
-                    timed: times.of_a_frame(),
+                    spent: times.of_a_frame(),
                     ..filmed
                 });
             }
@@ -190,10 +269,12 @@ impl Studio {
         };
         let ran = self.recorder.run(graph)?;
 
+        self.waited = ran.waited();
+
         let filmed = readings.map(|(light, shown)| Filmed {
             light: ran.pixels(light),
             developed: ran.pixels(shown),
-            timed: Vec::new(),
+            spent: Spent::default(),
         });
 
         eye.saw(readied);

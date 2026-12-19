@@ -1,7 +1,8 @@
 use std::{
     cmp::Reverse,
     collections::BTreeSet,
-    ffi::{CStr, CString},
+    ffi::{CStr, CString, c_void},
+    ptr,
     sync::{
         Arc,
         atomic::{AtomicU64, Ordering},
@@ -71,6 +72,45 @@ pub struct Description {
     pub vulkan: Version,
 }
 
+const WHAT_A_SHADER_ADDS_UP_WITH: vk::SubgroupFeatureFlags = vk::SubgroupFeatureFlags::from_raw(
+    vk::SubgroupFeatureFlags::BASIC.as_raw()
+        | vk::SubgroupFeatureFlags::BALLOT.as_raw()
+        | vk::SubgroupFeatureFlags::ARITHMETIC.as_raw(),
+);
+const OF_AN_EXTENSION: &[u8] = b"KHR";
+
+fn adds_up_over_subgroups(instance: &ash::Instance, physical: vk::PhysicalDevice) -> bool {
+    let mut told = vk::PhysicalDeviceSubgroupProperties::default();
+
+    let mut asked = vk::PhysicalDeviceProperties2::default().push_next(&mut told);
+
+    unsafe { instance.get_physical_device_properties2(physical, &mut asked) };
+
+    told.supported_stages
+        .contains(vk::ShaderStageFlags::COMPUTE)
+        && told
+            .supported_operations
+            .contains(WHAT_A_SHADER_ADDS_UP_WITH)
+}
+
+fn as_the_core_spells_it(name: &CStr) -> CString {
+    let spelled = name.to_bytes();
+
+    CString::new(spelled.strip_suffix(OF_AN_EXTENSION).unwrap_or(spelled)).unwrap_or_default()
+}
+
+fn calls_of_maintenance(
+    instance: &ash::Instance,
+    device: &ash::Device,
+) -> khr::maintenance5::DeviceFn {
+    khr::maintenance5::DeviceFn::load(|name| {
+        let name = as_the_core_spells_it(name);
+
+        unsafe { instance.get_device_proc_addr(device.handle(), name.as_ptr()) }
+            .map_or(ptr::null(), |call| call as *const c_void)
+    })
+}
+
 struct Candidate {
     physical: vk::PhysicalDevice,
     description: Description,
@@ -132,6 +172,7 @@ impl Candidate {
                 features: features::offered_by(instance, physical, knows_of_matrices),
                 extensions,
                 has_a_main_queue: main_family.is_some(),
+                adds_up_over_subgroups: adds_up_over_subgroups(instance, physical),
             },
             families: main_family.map(|frames| Families::beside(frames, &families)),
         })
@@ -190,6 +231,7 @@ pub(crate) struct Shared {
     textures: Mutex<Table>,
     nothing: Mutex<(vk::Image, vk::ImageView)>,
     structures: khr::acceleration_structure::Device,
+    binding_indices: khr::maintenance5::DeviceFn,
     frames: Arc<Queue>,
     loads: Option<Arc<Queue>>,
     families: Vec<u32>,
@@ -235,6 +277,23 @@ impl Shared {
 
     pub(crate) const fn structures(&self) -> &khr::acceleration_structure::Device {
         &self.structures
+    }
+
+    pub(crate) fn binds_indices(
+        &self,
+        commands: vk::CommandBuffer,
+        indices: vk::Buffer,
+        bytes: vk::DeviceSize,
+    ) {
+        unsafe {
+            (self.binding_indices.cmd_bind_index_buffer2_khr)(
+                commands,
+                indices,
+                0,
+                bytes,
+                vk::IndexType::UINT32,
+            );
+        }
     }
 
     pub(crate) const fn scratch_alignment(&self) -> u64 {
@@ -597,6 +656,8 @@ impl Device {
             .min(indexed.max_per_stage_descriptor_update_after_bind_sampled_images);
 
         let structures = khr::acceleration_structure::Device::new(raw, &device);
+        let binding_indices = calls_of_maintenance(raw, &device);
+
         let mut shared = Shared {
             raw: device,
             physical,
@@ -611,6 +672,7 @@ impl Device {
             textures: Mutex::new(Table::unmade()),
             nothing: Mutex::default(),
             structures,
+            binding_indices,
             frames,
             loads,
             families: families.all(),
@@ -693,6 +755,7 @@ mod tests {
                 extensions: EXTENSIONS.into_iter().map(Into::into).collect(),
                 features,
                 has_a_main_queue: true,
+                adds_up_over_subgroups: true,
             },
             families: Some(Families {
                 frames: 0,

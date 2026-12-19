@@ -44,7 +44,7 @@ const LAMP: Lamp = Lamp {
 const AHEAD: DVec3 = DVec3::new(0.0, 0.0, -4.0);
 const COLUMNS: u32 = 8;
 
-struct Strip {
+pub struct Strip {
     corners: Vec<Corner>,
     holds: Vec<Hold>,
     indices: Vec<u32>,
@@ -56,7 +56,7 @@ struct Stage {
     gpu: Gpu,
 }
 
-fn strip() -> Strip {
+pub fn strip() -> Strip {
     let columns = (0..=COLUMNS).map(|column| column as f32 / COLUMNS as f32);
     let (corners, holds) = columns
         .flat_map(|along| [(along, -0.5), (along, 0.5)])
@@ -105,7 +105,7 @@ fn between_two_that_stand_out_of_sight() -> Strip {
     strip
 }
 
-fn rows_of(transform: &Affine3A) -> [[f32; 4]; 3] {
+pub fn rows_of(transform: &Affine3A) -> [[f32; 4]; 3] {
     let matrix = Mat4::from(*transform);
 
     [0, 1, 2].map(|row| matrix.row(row).to_array())
@@ -140,7 +140,7 @@ fn bent(strip: &Strip, joints: &[Affine3A; 2]) -> Strip {
     }
 }
 
-fn loaded(loader: &mut Loader, strip: &Strip) -> MeshId {
+pub fn loaded(loader: &mut Loader, strip: &Strip) -> MeshId {
     let grid = Grid::around(strip.corners.iter().map(|corner| corner.position)).expect("a grid");
     let corners: Vec<u8> = strip
         .corners

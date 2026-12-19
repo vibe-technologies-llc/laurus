@@ -5,6 +5,7 @@ struct Strewing
     uint2 bottom;
     uint count;
     uint firstIndex;
+    uint said;
 };
 
 struct Drawn
@@ -27,6 +28,7 @@ struct Standing
 [[vk::binding(0, 0)]] RWStructuredBuffer<Placing> placings;
 [[vk::binding(1, 0)]] RWStructuredBuffer<Standing> standing;
 [[vk::binding(2, 0)]] RWStructuredBuffer<Drawn> drawn;
+[[vk::binding(3, 0)]] RWStructuredBuffer<uint> counts;
 [[vk::push_constant]] Strewing strewing;
 
 static const uint A_ROW = 4;
@@ -59,6 +61,12 @@ void strewMain(uint3 at : SV_DispatchThreadID)
     stands.bottom = strewing.bottom;
 
     standing[at.x] = stands;
+
+    if (at.x == 0)
+    {
+        counts[0] = 0;
+        counts[1] = strewing.said;
+    }
 
     if (at.x < DRAWS)
     {

@@ -1,5 +1,6 @@
+import shared.boxed;
 import shared.shape;
-import shared.strewing;
+import shared.slots;
 import shared.world;
 
 struct Crowd
@@ -12,6 +13,8 @@ struct Crowd
     uint sprigs;
     uint firstSlot;
     uint count;
+    uint firstSlotBefore;
+    uint countBefore;
     float allWithin;
     float widensTo;
     float bows;
@@ -29,8 +32,11 @@ struct Detail
     uint corners;
     uint indices;
     uint material;
-    uint firstListed;
     float from;
+    uint count;
+    uint kind;
+    float3 boxCentre;
+    float3 boxHalves;
 };
 
 struct Share
@@ -39,42 +45,24 @@ struct Share
     uint first;
 };
 
-struct Standing
-{
-    float4 rows[3];
-    uint number;
-    uint flags;
-    uint2 bottom;
-};
-
 struct Strewing
 {
-    float3 forward;
-    uint placings;
-    float3 rightward;
-    float wide;
-    float3 downward;
-    float tall;
     float2 blows;
 };
 
-[[vk::binding(5, 0)]] StructuredBuffer<Instance> placedInstances;
-[[vk::binding(6, 0)]] StructuredBuffer<Standing> placedStanding;
-[[vk::binding(7, 0)]] StructuredBuffer<Crowd> crowds;
-[[vk::binding(8, 0)]] StructuredBuffer<Share> shares;
-[[vk::binding(9, 0)]] RWStructuredBuffer<Instance> allInstances;
-[[vk::binding(10, 0)]] RWStructuredBuffer<Standing> allStanding;
-[[vk::binding(11, 0)]] StructuredBuffer<Detail> details;
-[[vk::binding(12, 0)]] RWStructuredBuffer<Drawn> drawn;
-[[vk::binding(13, 0)]] RWStructuredBuffer<uint> listed;
+[[vk::binding(5, 0)]] StructuredBuffer<Crowd> crowds;
+[[vk::binding(6, 0)]] StructuredBuffer<Detail> details;
+[[vk::binding(7, 0)]] StructuredBuffer<Share> shares;
+[[vk::binding(8, 0)]] RWStructuredBuffer<Instance> allInstances;
+[[vk::binding(9, 0)]] RWStructuredBuffer<Standing> allStanding;
+[[vk::binding(10, 0)]] RWStructuredBuffer<Boxed> allBoxes;
 [[vk::push_constant]] Strewing strewing;
 
-static const uint OF_THE_PLACINGS = 0xffffffff;
+static const uint NO_CROWD = 0xffffffff;
 static const uint WORDS_OF_A_SPRIG = 4;
 static const uint SEEN_BY_EVERY_RAY = 0xff000000;
 static const uint SEEN_FROM_BOTH_SIDES = 0x01000000;
 static const float WHOLE = 65535.0;
-static const float REACHES_PAST = 1.01;
 static const float GROWS_OVER = 0.17;
 static const uint LATTICE = 255;
 static const float METRES_OF_A_GUST = 14.0;
@@ -158,21 +146,6 @@ uint detailOf(Crowd crowd, Sprig sprig)
     return crowd.firstDetail + found;
 }
 
-bool isSeen(float3x4 rows)
-{
-    float3 centre = float3(rows[0].w, rows[1].w, rows[2].w);
-    float3 across = float3(
-        length(float3(rows[0].x, rows[1].x, rows[2].x)),
-        length(float3(rows[0].y, rows[1].y, rows[2].y)),
-        length(float3(rows[0].z, rows[1].z, rows[2].z)));
-    float radius = length(across) * REACHES_PAST;
-    float away = dot(centre, strewing.forward);
-    float2 tangents = float2(strewing.wide, strewing.tall);
-    float2 aside = abs(float2(dot(centre, strewing.rightward), dot(centre, strewing.downward)));
-
-    return away > -radius && all(aside <= away * tangents + sqrt(1.0 + tangents * tangents) * radius);
-}
-
 float3x4 standsAt(Crowd crowd, float4 grid, Sprig sprig, float3x4 worldFromBed, float2 gustsAt, float2 fluttersAt)
 {
     float3x3 turned = float3x3(worldFromBed[0].xyz, worldFromBed[1].xyz, worldFromBed[2].xyz);
@@ -212,24 +185,22 @@ float3x4 standsAt(Crowd crowd, float4 grid, Sprig sprig, float3x4 worldFromBed, 
 [numthreads(64, 1, 1)]
 void computeMain(uint3 group : SV_GroupID, uint thread : SV_GroupIndex)
 {
-    Share share = shares[group.x];
-    uint member = share.first + thread;
+    Share share = shares[numberOf(group)];
 
-    if (share.crowd == OF_THE_PLACINGS)
+    if (share.crowd == NO_CROWD)
     {
-        if (member < strewing.placings)
-        {
-            allInstances[member] = placedInstances[member];
-            allStanding[member] = placedStanding[member];
-        }
-
         return;
     }
 
     Crowd crowd = crowds[share.crowd];
+    uint member = share.first + thread;
+    uint slot = crowd.firstSlot + member;
 
     if (member >= crowd.count)
     {
+        allStanding[slot] = Standing.nothing();
+        allBoxes[slot] = Boxed.nothing();
+
         return;
     }
 
@@ -260,7 +231,6 @@ void computeMain(uint3 group : SV_GroupID, uint thread : SV_GroupIndex)
     instance.boughs = 0;
     instance.slotAmongTheBoughs = 0;
 
-    uint slot = crowd.firstSlot + member;
     float3x4 rows = instance.worldFromGrid;
     bool isGone = all(rows[1].xyz == 0.0);
     Standing standing;
@@ -272,15 +242,15 @@ void computeMain(uint3 group : SV_GroupID, uint thread : SV_GroupIndex)
     standing.flags = SEEN_FROM_BOTH_SIDES;
     standing.bottom = isGone ? uint2(0) : detail.bottom;
 
+    Boxed boxed;
+
+    boxed.worldFromBox = boxedIn(rows, detail.boxCentre, detail.boxHalves);
+    boxed.firstIndex = detail.indices;
+    boxed.indices = isGone ? 0 : detail.count;
+    boxed.kind = detail.kind;
+    boxed.slotBefore = member < crowd.countBefore ? crowd.firstSlotBefore + member : STOOD_NOWHERE;
+
     allInstances[slot] = instance;
     allStanding[slot] = standing;
-
-    if (!isGone && isSeen(rows))
-    {
-        uint before;
-
-        InterlockedAdd(drawn[which].times, 1, before);
-
-        listed[detail.firstListed + before] = slot;
-    }
+    allBoxes[slot] = boxed;
 }

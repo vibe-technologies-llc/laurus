@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use egui::{Align2, FontId, Rect, RichText, ScrollArea, Sense, Ui, vec2};
-use laurus_runtime::Timed;
+use laurus_runtime::{Culled, Timed};
 
 use crate::look;
 
@@ -19,6 +19,7 @@ struct Cost {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Costs {
     passes: Vec<Cost>,
+    culled: Option<Culled>,
 }
 
 fn of_one_frame(timed: &[Timed]) -> Vec<Cost> {
@@ -41,10 +42,12 @@ fn milliseconds(seconds: f64) -> String {
 }
 
 impl Costs {
-    pub fn hears(&mut self, timed: &[Timed]) {
+    pub fn hears(&mut self, timed: &[Timed], culled: Option<Culled>) {
         if timed.is_empty() {
             return;
         }
+
+        self.culled = culled;
 
         let last = of_one_frame(timed);
 
@@ -99,6 +102,22 @@ impl Costs {
             ui.label(RichText::new(milliseconds(together)).strong())
                 .on_hover_text("Every pass together, averaged over the last frames");
         });
+
+        if let Some(Culled {
+            drawn,
+            outside,
+            hidden,
+        }) = self.culled
+        {
+            ui.horizontal(|ui| {
+                ui.label(RichText::new("What is drawn").color(look::QUIET));
+                ui.label(format!(
+                    "{drawn}, {outside} outside the view, {hidden} hidden"
+                ))
+                .on_hover_text("Meshes standing in the world, as the device last judged them");
+            });
+        }
+
         ui.separator();
 
         ui.spacing_mut().item_spacing.y = look::TIGHT;
@@ -181,13 +200,19 @@ mod tests {
     fn passes_of_one_name_are_one_cost_and_stand_in_the_order_they_run() {
         let mut costs = Costs::default();
 
-        costs.hears(&timed(&[("raster", 100), ("light", 500), ("raster", 50)]));
+        costs.hears(
+            &timed(&[("raster", 100), ("light", 500), ("raster", 50)]),
+            None,
+        );
 
         assert_eq!(names(&costs), ["raster", "light"]);
         assert!((costs.passes[0].seconds - 150e-6).abs() < 1e-9);
         assert!((costs.together() - 650e-6).abs() < 1e-9);
 
-        costs.hears(&timed(&[("raster", 150), ("sky", 10), ("light", 500)]));
+        costs.hears(
+            &timed(&[("raster", 150), ("sky", 10), ("light", 500)]),
+            None,
+        );
 
         assert_eq!(names(&costs), ["raster", "sky", "light"]);
     }
@@ -196,13 +221,13 @@ mod tests {
     fn a_cost_follows_what_is_measured_and_goes_once_its_pass_no_longer_runs() {
         let mut costs = Costs::default();
 
-        costs.hears(&timed(&[("raster", 100), ("light", 500)]));
-        costs.hears(&[]);
+        costs.hears(&timed(&[("raster", 100), ("light", 500)]), None);
+        costs.hears(&[], None);
 
         assert_eq!(names(&costs), ["raster", "light"]);
 
         for _ in 0..200 {
-            costs.hears(&timed(&[("raster", 300)]));
+            costs.hears(&timed(&[("raster", 300)]), None);
         }
 
         assert_eq!(names(&costs), ["raster"]);

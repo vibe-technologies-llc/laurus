@@ -50,9 +50,8 @@ missing.** Supporting one would mean writing the raster lighting path this desig
   (`tests/posing.rs` holds a posed mesh to one made in that shape).
 - **What stands in the thousands is a `Crowd`**: a bed of `Sprig`s loaded once (`Loader::bed`), worn by a mesh in
   several `Details`. The processor only says how many of a bed stand, from how near the bed is; `strewn.slang`
-  then writes each of them, its instance and its record in the top structure, picks its detail by its own
-  distance, and lists it to be drawn if the view may see it. So a wide bed with the eye in it is not drawn whole
-  at its finest, and what is behind the eye still shades and is still reflected.
+  then writes each of them, its instance, its record in the top structure and its box, and picks its detail by
+  its own distance. From there on it is judged and drawn as a placing is (*What is drawn*).
 - **A crowd thins with distance and keeps covering as much**: a sprig is there while `all_within` over its distance is
   more than its `goes_at`, shrinking away just before, and what is left stands wider, up to `widens_to`
   (`a_crowd_thins_with_distance_and_what_is_left_of_it_stands_wider`). Wind bows it by a shear of its instance, with
@@ -254,6 +253,37 @@ missing.** Supporting one would mean writing the raster lighting path this desig
   and Performance use 100, 67, 59 and 50 percent respectively
   and keep the path rate of `Effort::LIVE`.
 
+## What is drawn
+
+- **The device decides what is rasterized, and only that** (`culling.rs`). Every placing and every sprig stands in a
+  slot, which numbers its `Instance`, its record in the top structure and its `Boxed`; what is left out of the
+  picture stays in the traced world, so it still throws its shadow and is still reflected
+  (`what_is_not_drawn_still_throws_its_shadow_and_is_still_reflected`).
+- **In two passes, by what hides.** `early` draws what was seen the frame before and is in view; the farthest depth of
+  every tile of that picture is worked out (`farthest`, `farther`); `late` judges everything in view against it, draws
+  what turns out seen and was not drawn, and writes what is seen for the next frame. What was seen before is a
+  guess that only costs time when it is wrong: nothing is ever missing after a cut, a resize or on a first frame,
+  and the picture is the one with nothing left out, pixel for pixel
+  (`a_picture_with_what_is_hidden_left_out_is_the_whole_one_pixel_for_pixel`). It is the `Eye` that remembers, so two
+  views never share it.
+- **What is farthest is records, not a picture with levels**: a graph knows one state of a picture, a pass that reads
+  one level and writes the next would need one a level, and a buffer is read at exact places whatever the size.
+  A tile covers four pixels a side and each level twice that; a tile past the edge has what is left of it, so a size
+  that is no power of two loses nothing. No sampler that takes the least is asked for: it would spare few of nine
+  loads and need a picture a level.
+- **A box is the mesh's own**, worked out from its corners as they are loaded (`reach_over`), never from its grid,
+  which many meshes may share; a posed body's is what its joints may reach in that pose, and a sprig's is sheared by the wind as it is. It is
+  hidden only where its nearest depth is behind the farthest of every tile it touches, half a pixel wider than
+  it is; one that reaches the near plane never is.
+- **Draws are written in the order of their slots** (`compacted`): a mask a group of sixty-four says who is drawn, sums
+  over blocks of groups say how many come before, so two surfaces at the very same depth fall the same way
+  every frame. Between what `early` and `late` draw they may not, for the one frame a thing takes to be seen.
+  A sprig is one of the `times` of its detail. What is solid is one call and what is cut another, each with the count the device wrote.
+- **Looking for what hides costs about forty microseconds whatever stands there**, so a scene of fewer triangles than
+  `LEAST_WORTH_HIDING` is only judged against the view. `Eye::culls` forces it either way, which is how it is tested.
+- **How many were drawn, outside the view and hidden is told** (`Culled`, `Renderer::culled`, `laurus capture --times`) by the
+  frame before last, without waiting.
+
 ## Looking inside
 
 - **An `Aspect` of the picture can be shown instead of it**: what the G-buffer holds, light by itself,
@@ -303,9 +333,11 @@ world it must eventually hold, not for the test scene in front of it.
   memory), buffers bound a piece at a time (`SparseResidencyBuffer`, which every device that
   traces rays in hardware has, and without which a heap is copied whole to grow), storage images
   read and written without a format in the shader (the format is the picture's, said once in
-  Rust), dynamic rendering, synchronization2, the three of ray tracing, samplers that reach along
+  Rust), dynamic rendering, synchronization2, draws whose count the device wrote (`DrawIndirectCount`) and an index buffer
+  bound with its size (`Maintenance5`), the three of ray tracing, samplers that reach along
   a slope (`SamplerAnisotropy`, or every floor is a blur), and `GeometryShader`, which no one uses
-  but without which a fragment is not told its triangle: `REQUIRED`. What is merely useful is optional: what
+  but without which a fragment is not told its triangle: `REQUIRED`. Beside them, a compute shader adds up over
+  its subgroup (`SumsOverSubgroups`), which compacts what is drawn. What is merely useful is optional: what
   FSR 4 asks for is enabled whole where a device has it (`OF_AN_UPSCALER`, `upscaling.md`), and
   mesh shaders, present timing and HDR metadata are probed when their code lands.
 - **A feature is declared once.** `Feature` is the list; the one `match` in `features.rs`
@@ -532,9 +564,11 @@ replaced in the middle of play stalls nothing. A command buffer waits on the sam
   `Flat` so many corners cut to a `Clip`, and `laying_over` blends premultiplied colour. Over what is there or over nothing is
   said as each target is named (`Over`). What is drawn is what a ray through the pixel hits
   (`what_is_rasterized_is_what_a_ray_through_the_pixel_hits`).
-- **A pass also draws what another pass wrote** (`Pass::draws_as_written`): each `Run` names draws in records, so how
-  many of a thing are drawn is decided on the device. What the records hold is the shader's word; only a run
-  past their end is refused (`MoreIsDrawnThanWasWritten`).
+- **A pass also draws what another pass wrote** (`Pass::draws_as_counted`): a `Counted` names draws in records, the most
+  there may be and where their count is, so how much is drawn is decided on the device and never past the
+  room there is. What the records hold is the shader's word; draws or a count past their end are
+  refused (`MoreIsDrawnThanWasWritten`, `CountedPastTheEnd`,
+  `what_a_pass_strews_about_is_drawn_at_once_and_traced_where_it_was_strewn`).
 - **`laurus-vk`'s own tests draw with shaders of their own**, `tests/shaders`, built by its
   build script through `laurus-shader`.
 - **The renderer's shaders are built by its build script** over `laurus-shader`, into a
@@ -593,6 +627,10 @@ replaced in the middle of play stalls nothing. A command buffer waits on the sam
   `an_image_no_graph_uses_any_more_is_given_back_once_its_last_frame_has_landed`).
 - **Every pass is timed by the device** between two marks (`Clock`), read without waiting when
   the flight that wrote them comes round again: `Recorder::timed` is the frame before last.
+- **What is read once it lands comes back the same way** (`Graph::read_once_it_lands` of a picture,
+  `Graph::read_records_once_they_land` of records, `Recorder::landed`), into buffers the flight keeps for the
+  next time. Each is given a name by who asks: the tally of what was culled has one of its own (`THE_TALLY`)
+  that no question about what is seen is ever given.
 - **Reading a picture back waits for its frame to land**, so it is for tests and captures;
   a frame that is presented reads nothing. A picture is of a `Format` named for what it holds;
   tests draw into thirty-two bit floats, so what a shader wrote is compared without the

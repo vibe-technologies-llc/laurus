@@ -699,7 +699,7 @@ impl Editor {
         self.seconds_a_frame +=
             (around.passed.as_secs_f32() - self.seconds_a_frame) * SHARE_OF_THE_LAST_FRAME;
 
-        self.panels.costs.hears(around.timed);
+        self.panels.costs.hears(around.timed, around.culled);
 
         let told = Told {
             fraction_of_a_second: self.seconds_a_frame,

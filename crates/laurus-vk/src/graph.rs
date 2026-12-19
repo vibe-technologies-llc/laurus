@@ -33,6 +33,7 @@ use crate::{
 const THE_FRAME: usize = 0;
 const LEAST_INSTANCES: u32 = 64;
 pub const BYTES_OF_A_WRITTEN_DRAW: u64 = 20;
+pub const BYTES_OF_A_COUNT: u64 = 4;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Picture(Version);
@@ -61,14 +62,16 @@ pub struct Draw {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Run {
+pub struct Counted {
     pub first: u32,
-    pub count: u32,
+    pub most: u32,
+    pub count_at: u32,
 }
 
-struct AsWritten {
-    records: usize,
-    runs: Vec<Run>,
+struct AsCounted {
+    draws: usize,
+    counts: usize,
+    of: Counted,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -119,7 +122,7 @@ enum Drawing<'a> {
     Indexed {
         indices: &'a Heap,
         draws: Vec<Draw>,
-        as_written: Option<AsWritten>,
+        as_counted: Option<AsCounted>,
     },
     Flat(Vec<Flat>),
 }
@@ -487,7 +490,7 @@ impl<'a> Graph<'a> {
             Drawing::Indexed {
                 indices,
                 draws,
-                as_written: None,
+                as_counted: None,
             },
             pushed,
         )
@@ -530,10 +533,7 @@ impl<'a> Graph<'a> {
         count: u32,
         of: Vec<&'a Bottom>,
     ) -> Structure {
-        let holds = match self.declared.shape_of(records.0) {
-            Some(Shape::Records { bytes }) => bytes / BYTES_OF_AN_INSTANCE as u64,
-            _ => 0,
-        };
+        let holds = self.holds(records, BYTES_OF_AN_INSTANCE as u64);
 
         if u64::from(count) > holds {
             self.wrong
@@ -616,6 +616,17 @@ impl<'a> Graph<'a> {
 
     pub fn read_records(&mut self, from: Records) -> Reading {
         self.read_now(from.0)
+    }
+
+    pub fn read_records_once_they_land(&mut self, from: Records, named: u64) {
+        self.read_version(from.0, ReadInto::WhatLands { named });
+    }
+
+    fn holds(&self, records: Records, bytes_of_one: u64) -> u64 {
+        match self.declared.shape_of(records.0) {
+            Some(Shape::Records { bytes }) => bytes / bytes_of_one,
+            _ => 0,
+        }
     }
 }
 
@@ -740,43 +751,57 @@ impl<'a> Pass<'_, 'a> {
         self
     }
 
-    pub fn draws_as_written(&mut self, records: Records, runs: Vec<Run>) -> &mut Self {
-        let holds = match self.graph.declared.shape_of(records.0) {
-            Some(Shape::Records { bytes }) => bytes / BYTES_OF_A_WRITTEN_DRAW,
-            _ => 0,
-        };
-        let past_the_end = runs
-            .iter()
-            .find(|run| u64::from(run.first) + u64::from(run.count) > holds);
+    pub fn draws_as_counted(
+        &mut self,
+        draws: Records,
+        counts: Records,
+        counted: Counted,
+    ) -> &mut Self {
+        let Counted {
+            first,
+            most,
+            count_at,
+        } = counted;
+        let holds = self.graph.holds(draws, BYTES_OF_A_WRITTEN_DRAW);
+        let counts_held = self.graph.holds(counts, BYTES_OF_A_COUNT);
 
-        if let Some(Run { first, count }) = past_the_end.copied() {
-            self.graph
-                .wrong
-                .get_or_insert(Error::MoreIsDrawnThanWasWritten {
-                    first,
-                    count,
-                    holds,
-                });
-        }
+        let said = if u64::from(first) + u64::from(most) > holds {
+            Err(Error::MoreIsDrawnThanWasWritten { first, most, holds })
+        } else if u64::from(count_at) >= counts_held {
+            Err(Error::CountedPastTheEnd {
+                at: count_at,
+                holds: counts_held,
+            })
+        } else {
+            Ok(())
+        };
+
+        self.graph.heard(said);
 
         if let Some(Work {
             does:
                 Does::Raster {
-                    drawing: Drawing::Indexed { as_written, .. },
+                    drawing: Drawing::Indexed { as_counted, .. },
                     ..
                 },
             ..
         }) = self.graph.works.get_mut(self.index)
         {
-            *as_written = Some(AsWritten {
-                records: records.0.resource(),
-                runs,
+            let had = as_counted.replace(AsCounted {
+                draws: draws.0.resource(),
+                counts: counts.0.resource(),
+                of: counted,
             });
+
+            if had.is_some() {
+                self.graph.wrong.get_or_insert(Error::CountedTwice);
+            }
         } else {
             self.graph.wrong.get_or_insert(Error::DrawsNothing);
         }
 
-        self.read(records.0);
+        self.read(draws.0);
+        self.read(counts.0);
 
         self
     }

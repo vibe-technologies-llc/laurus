@@ -3,7 +3,7 @@ use std::{path::Path, time::Duration};
 use laurus_platform::{Event, Position, Size};
 use laurus_render::{Area, Effort};
 use laurus_runtime::{
-    Around, Capture, Filming, Folders, Game, Overseer as _, Stage, Validation, Watched,
+    Around, Capture, Filming, Folders, Game, Overseer as _, Spent, Stage, Validation, Watched,
     captured_under, scene_asked_for, without_a_window,
 };
 
@@ -54,7 +54,7 @@ pub fn taken(
     let mut view = stage.waits_for_all_seen_from(None, size).map_err(runtime)?;
     let mut world_in = Area::whole(size);
     let mut points_at = None;
-    let mut timed = Vec::new();
+    let mut spent = Spent::default();
 
     let taken_as = |filming, frames| Capture {
         view: None,
@@ -79,7 +79,8 @@ pub fn taken(
         let overseen = editor
             .oversees(Around {
                 gpu: &gpu,
-                timed: &timed,
+                timed: &spent.timed,
+                culled: spent.culled,
                 events: points_at.as_slice(),
                 size,
                 points_a_pixel: 1.0,
@@ -119,7 +120,7 @@ pub fn taken(
                 effort: Effort::LIVE,
             };
 
-            timed = captured_under(
+            spent = captured_under(
                 &gpu,
                 &mut stage,
                 view,

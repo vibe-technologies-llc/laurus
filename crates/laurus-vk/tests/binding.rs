@@ -77,6 +77,51 @@ fn a_shader_writes_records_from_bytes_it_is_given() {
 }
 
 #[test]
+fn records_read_once_they_land_are_there_when_their_frame_comes_round_again() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let mut bench = Bench::set_up();
+
+    let count =
+        Compute::new(&bench.device, &count::PROGRAM, &count::COMPUTE_MAIN).expect("a pipeline");
+    let widths = [8, 16, 24, 32, 40];
+    let mut heard = Vec::new();
+
+    for width in widths {
+        let over = Size { width, height: 8 };
+        let carried: Vec<u8> = (0..width).flat_map(u32::to_ne_bytes).collect();
+        let mut graph = Graph::new();
+
+        let records = graph.records(u64::from(width) * 8 * 12);
+        let mut pass = graph.compute(&count, over, &Grid { width }.bytes());
+
+        pass.is_given(count::bound::CARRIED, &carried);
+
+        let counted = pass.writes_records(count::bound::COUNTED, records);
+
+        graph.read_records_once_they_land(counted, u64::from(width));
+        bench.recorder.run(graph).expect("a graph that ran");
+        heard.push(bench.recorder.landed().to_vec());
+    }
+
+    assert!(heard[..2].iter().all(Vec::is_empty));
+
+    for (heard, width) in heard[2..].iter().zip(widths) {
+        let second_row = width as usize * 12;
+
+        assert_eq!(heard.len(), 1);
+        assert_eq!(heard[0].named, u64::from(width));
+        assert_eq!(heard[0].bytes().len(), second_row * 8);
+        assert_eq!(heard[0].bytes()[second_row..][4..8], 1_u32.to_ne_bytes());
+    }
+
+    drop(count);
+    bench.heard_nothing();
+}
+
+#[test]
 fn a_picture_is_sampled_by_the_pass_that_reads_it() {
     if gpu_is_skipped() {
         return;

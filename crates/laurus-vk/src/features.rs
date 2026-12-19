@@ -35,6 +35,7 @@ struct Chain {
     of_1_1: vk::PhysicalDeviceVulkan11Features<'static>,
     of_1_2: vk::PhysicalDeviceVulkan12Features<'static>,
     of_1_3: vk::PhysicalDeviceVulkan13Features<'static>,
+    maintained: vk::PhysicalDeviceMaintenance5FeaturesKHR<'static>,
     structures: vk::PhysicalDeviceAccelerationStructureFeaturesKHR<'static>,
     pipelines: vk::PhysicalDeviceRayTracingPipelineFeaturesKHR<'static>,
     queries: vk::PhysicalDeviceRayQueryFeaturesKHR<'static>,
@@ -57,6 +58,8 @@ impl Chain {
             Feature::MultiDrawIndirect => &mut self.of_1_0.multi_draw_indirect,
 
             Feature::DrawIndirectFirstInstance => &mut self.of_1_0.draw_indirect_first_instance,
+            Feature::DrawIndirectCount => &mut self.of_1_2.draw_indirect_count,
+            Feature::Maintenance5 => &mut self.maintained.maintenance5,
 
             Feature::SparseBinding => &mut self.of_1_0.sparse_binding,
             Feature::SparseResidencyBuffer => &mut self.of_1_0.sparse_residency_buffer,
@@ -149,6 +152,7 @@ impl Chain {
             .push_next(&mut self.of_1_1)
             .push_next(&mut self.of_1_2)
             .push_next(&mut self.of_1_3)
+            .push_next(&mut self.maintained)
             .push_next(&mut self.structures)
             .push_next(&mut self.pipelines)
             .push_next(&mut self.queries);
