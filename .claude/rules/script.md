@@ -81,6 +81,19 @@ first value keeps the new one where the kind still fits, one that had not takes 
 value, and `begins` is not called again. One that is no script leaves the old one running. A scene
 whose script is missing or makes no sense still opens, and says so.
 
+**`use "helps.rhai";` takes the functions of another file** (`laurus-script/src/running.rs`), found by the same
+rules, wherever in the file it stands:
+
+- Only functions are shared. What the other declares at its top and its hooks stay its own, so a file can be a
+  script and be used by others.
+- They become the script's own, flat and without a prefix; where two have one name and arity, the script's own
+  wins, then the one named first. Files used by used ones come too, each once, so two may use each other; no
+  more than `MOST_TAKEN`.
+- A script whose used file is not here yet waits for it, and one that is written again puts together anew
+  every script that uses it. What goes wrong inside is said of the file it is written in.
+- rhai's own modules stay off: they carry a namespace of their own into every call and their functions do not
+  see `me`. An exported game packs what its scripts use (`files_used_by`).
+
 **A key is asked for by what it does**: the project names it (`scene.md`), or
 `asks("open", "KeyE, PadWest")` adds an action, with any of
 the keys and buttons named, to the context

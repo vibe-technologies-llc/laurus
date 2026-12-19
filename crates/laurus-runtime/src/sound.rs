@@ -10,7 +10,7 @@ use bevy_ecs::{component::Component, entity::Entity, world::World};
 use glam::DVec3;
 use laurus_asset::files;
 use laurus_audio::{Desk, Ears, Heard, MOST_VOICES, MediaSource, Piece, Sounding, VoiceId};
-use laurus_physics::Physics;
+use laurus_physics::{Past, Physics};
 use laurus_scene::{Clock, Kind, Standing};
 use rayon::prelude::*;
 
@@ -179,7 +179,7 @@ impl Playing {
             && reaches > 0.0
             && distance < WALLS_MATTER_WITHIN
             && physics
-                .ray(at, (ears.at - at).as_vec3(), reaches, Some(of))
+                .ray(at, (ears.at - at).as_vec3(), reaches, Past::one(of))
                 .is_some();
         let walled = f32::from(u8::from(is_walled));
 

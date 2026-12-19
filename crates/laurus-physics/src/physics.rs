@@ -2,20 +2,27 @@ use std::sync::mpsc;
 
 use bevy_ecs::{
     component::Component,
-    entity::{Entity, EntityHashSet},
+    entity::{Entity, EntityHashMap, EntityHashSet},
     lifecycle::HookContext,
     resource::Resource,
-    world::DeferredWorld,
+    world::{DeferredWorld, World},
 };
 use glam::{DQuat, DVec3, Vec3};
 use laurus_scene::{Place, Standing};
-use rapier3d_f64::prelude::{
-    Collider, ColliderHandle, ColliderSet, CollisionEvent, ContactPair, EventHandler,
-    ImpulseJointHandle, PhysicsWorld, Pose, QueryFilter, Ray, RigidBodyBuilder, RigidBodyHandle,
-    RigidBodySet, SoftBodySet, SoftBodyTearEvent, Vector,
+use rapier3d_f64::{
+    parry::query::ShapeCastOptions,
+    prelude::{
+        Aabb, Ball, Collider, ColliderHandle, ColliderSet, CollisionEvent, ContactPair,
+        EventHandler, ImpulseJointHandle, InteractionGroups, PhysicsWorld, Pose, QueryFilter, Ray,
+        RigidBodyBuilder, RigidBodyHandle, RigidBodySet, ShapeCastHit, SoftBodySet,
+        SoftBodyTearEvent, Vector,
+    },
 };
 
-use crate::form::{pose, vector};
+use crate::{
+    form::{pose, vector},
+    layers::Layers,
+};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Component)]
 pub struct Moving {
@@ -38,9 +45,16 @@ pub struct Met {
     pub distance: f64,
 }
 
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Past<'a> {
+    pub one: Option<Entity>,
+    pub layers: &'a str,
+}
+
 #[derive(Default, Resource)]
 pub struct Physics {
     pub(crate) world: PhysicsWorld,
+    pub(crate) layers: Layers,
     let_go_bodies: Vec<RigidBodyHandle>,
     let_go_solids: Vec<ColliderHandle>,
     ground: Option<RigidBodyHandle>,
@@ -137,6 +151,19 @@ impl Touches {
     }
 }
 
+impl Past<'_> {
+    pub fn one(entity: Entity) -> Self {
+        Self {
+            one: Some(entity),
+            ..Self::default()
+        }
+    }
+
+    fn predicate(self) -> impl Fn(ColliderHandle, &Collider) -> bool {
+        move |_, solid| self.one.is_none() || owner(solid.user_data) != self.one
+    }
+}
+
 impl Heard {
     pub fn listening() -> (Self, mpsc::Receiver<CollisionEvent>) {
         let (events, heard) = mpsc::channel();
@@ -169,18 +196,133 @@ impl EventHandler for Heard {
     fn handle_soft_body_tear_event(&self, _: &SoftBodySet, _: &SoftBodyTearEvent) {}
 }
 
+pub fn would_meet(world: &World, entity: Entity, toward: Vec3, farthest: f64) -> Option<Met> {
+    let physics = world.get_resource::<Physics>()?;
+    let body = world
+        .get::<Embodied>(entity)
+        .and_then(|embodied| physics.world.bodies.get(embodied.body));
+
+    let solids: Vec<ColliderHandle> = match body {
+        Some(body) => body.colliders().to_vec(),
+        None => world
+            .get::<InSolids>(entity)?
+            .solids
+            .iter()
+            .map(|(_, solid)| *solid)
+            .collect(),
+    };
+
+    physics.first_met_by(&solids, toward, farthest)
+}
+
 impl Physics {
-    pub fn ray(
+    fn met(&self, (handle, hit): (ColliderHandle, ShapeCastHit)) -> Option<Met> {
+        Some(Met {
+            entity: self.owner_of(handle)?,
+            at: wide(hit.witness1),
+            facing: near(hit.normal1),
+            distance: hit.time_of_impact,
+        })
+    }
+
+    fn first_met_by(&self, solids: &[ColliderHandle], toward: Vec3, farthest: f64) -> Option<Met> {
+        let toward = toward.as_dvec3().try_normalize()?;
+        let is_another = |handle: ColliderHandle, _: &Collider| !solids.contains(&handle);
+        let options = ShapeCastOptions {
+            max_time_of_impact: farthest,
+            stop_at_penetration: false,
+            ..ShapeCastOptions::default()
+        };
+
+        solids
+            .iter()
+            .filter_map(|solid| self.world.colliders.get(*solid))
+            .filter(|solid| !solid.is_sensor())
+            .filter_map(|solid| {
+                let filter = QueryFilter::new()
+                    .exclude_sensors()
+                    .groups(solid.collision_groups())
+                    .predicate(&is_another);
+
+                self.met(self.world.cast_shape(
+                    solid.position(),
+                    vector(toward),
+                    solid.shape(),
+                    options,
+                    filter,
+                )?)
+            })
+            .min_by(|one, other| one.distance.total_cmp(&other.distance))
+    }
+
+    pub fn sweep(
         &self,
         from: DVec3,
         toward: Vec3,
         farthest: f64,
-        but: Option<Entity>,
+        across: f64,
+        past: Past<'_>,
     ) -> Option<Met> {
         let toward = toward.as_dvec3().try_normalize()?;
-        let is_met =
-            |_: ColliderHandle, solid: &Collider| but.is_none() || owner(solid.user_data) != but;
-        let filter = QueryFilter::new().exclude_sensors().predicate(&is_met);
+        let is_met = past.predicate();
+        let filter = self.filter(past).predicate(&is_met);
+
+        self.met(self.world.cast_shape(
+            &Pose::from_translation(vector(from)),
+            vector(toward),
+            &Ball::new(across / 2.0),
+            ShapeCastOptions::with_max_time_of_impact(farthest),
+            filter,
+        )?)
+    }
+
+    pub fn within(&self, at: DVec3, reach: f64, past: Past<'_>) -> Vec<(Entity, f64)> {
+        let is_met = past.predicate();
+        let filter = self.filter(past).predicate(&is_met);
+        let queries = self.world.query_pipeline_with_filter(filter);
+        let region = Aabb::from_half_extents(vector(at), Vector::splat(reach));
+
+        let mut found = EntityHashMap::<f64>::default();
+
+        for (_, solid) in queries.intersect_aabb_conservative(region) {
+            let distance = solid
+                .shape()
+                .distance_to_point(solid.position(), vector(at), true);
+
+            if distance <= reach
+                && let Some(entity) = owner(solid.user_data)
+            {
+                let nearest = found.entry(entity).or_insert(distance);
+
+                *nearest = nearest.min(distance);
+            }
+        }
+
+        let mut found: Vec<_> = found.into_iter().collect();
+
+        found.sort_by(|(one, near), (other, far)| near.total_cmp(far).then(one.cmp(other)));
+        found
+    }
+
+    pub(crate) fn meets(&self, body: RigidBodyHandle) -> InteractionGroups {
+        self.world
+            .bodies
+            .get(body)
+            .and_then(|body| body.colliders().first())
+            .and_then(|solid| self.world.colliders.get(*solid))
+            .map_or_else(InteractionGroups::all, Collider::collision_groups)
+    }
+
+    fn filter<'a>(&self, past: Past<'_>) -> QueryFilter<'a> {
+        QueryFilter::new()
+            .exclude_sensors()
+            .groups(self.layers.past(past.layers))
+    }
+
+    pub fn ray(&self, from: DVec3, toward: Vec3, farthest: f64, past: Past<'_>) -> Option<Met> {
+        let toward = toward.as_dvec3().try_normalize()?;
+        let is_met = past.predicate();
+        let filter = self.filter(past).predicate(&is_met);
         let ray = Ray::new(vector(from), vector(toward));
 
         let (handle, hit) = self

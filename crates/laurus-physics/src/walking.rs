@@ -274,7 +274,8 @@ impl Physics {
         self.world.query_pipeline_with_filter(
             QueryFilter::new()
                 .exclude_sensors()
-                .exclude_rigid_body(walker),
+                .exclude_rigid_body(walker)
+                .groups(self.meets(walker)),
         )
     }
 

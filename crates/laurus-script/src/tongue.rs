@@ -26,6 +26,9 @@ const MOST_IN_A_TABLE: usize = 1_000;
 const MOST_VARIABLES: usize = 256;
 const MOST_FUNCTIONS: usize = 256;
 const DEEPEST_VALUE: usize = 32;
+const TAKES: &str = "use";
+const A_FILE: &str = "$string$";
+const THAT_IS_ALL: &str = ";";
 
 type Outcome<T> = Result<T, Box<EvalAltResult>>;
 
@@ -48,6 +51,7 @@ pub struct Host {
 }
 
 pub type Shared = Arc<Mutex<Host>>;
+pub type Taken = Arc<Mutex<Vec<String>>>;
 
 impl Default for Host {
     fn default() -> Self {
@@ -505,7 +509,34 @@ fn a_verb_is_known(engine: &mut Engine, host: &Shared, verb: Verb) {
     });
 }
 
-pub fn engine<'a>(host: &Shared, verbs: impl IntoIterator<Item = &'a Verb>) -> Engine {
+fn what_is_taken_is_heard_of(engine: &mut Engine, taken: &Taken) {
+    let taken = taken.clone();
+
+    engine.register_custom_syntax_with_state_raw(
+        TAKES,
+        move |symbols, _, _| {
+            Ok(match symbols {
+                [_] => Some(A_FILE.into()),
+
+                [_, file] => {
+                    taken.lock().push(file.to_string());
+
+                    Some(THAT_IS_ALL.into())
+                }
+
+                _ => None,
+            })
+        },
+        false,
+        |_, _, _| Ok(Dynamic::UNIT),
+    );
+}
+
+pub fn engine<'a>(
+    host: &Shared,
+    taken: &Taken,
+    verbs: impl IntoIterator<Item = &'a Verb>,
+) -> Engine {
     let mut engine = Engine::new();
     let printing = host.clone();
 
@@ -524,6 +555,7 @@ pub fn engine<'a>(host: &Shared, verbs: impl IntoIterator<Item = &'a Verb>) -> E
 
     vectors_are_known(&mut engine);
     entities_are_known(&mut engine, host);
+    what_is_taken_is_heard_of(&mut engine, taken);
 
     for verb in verbs {
         a_verb_is_known(&mut engine, host, *verb);

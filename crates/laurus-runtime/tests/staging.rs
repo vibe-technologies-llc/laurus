@@ -14,7 +14,7 @@ use bevy_ecs::{
 };
 use glam::{DVec3, Vec3};
 use laurus_asset::{Pack, Plain};
-use laurus_physics::Physics;
+use laurus_physics::{Past, Physics};
 use laurus_runtime::{
     Bound, Capture, Error, Filming, Folders, Game, Gpu, Phase, Plugin, Result, Size, Stage,
     Validation, captured, exported, packed_beside, without_a_window,
@@ -787,6 +787,12 @@ fn an_exported_project_is_one_file_that_looks_as_its_folder_does_and_needs_nothi
 
     fs::write(scratch.path("sources/ball.glb"), Plain::Ball.as_glb())
         .expect("a model of the person's");
+    fs::write(scratch.path("sources/helps.rhai"), "fn helps() { 1 }").expect("a shared script");
+    fs::write(
+        project.join("scenes/turns.rhai"),
+        "use \"helps.rhai\"; fn begins() { helps(); }",
+    )
+    .expect("a script");
     fs::write(&program, "a program").expect("a program");
     badge_into(&project.join("pictures/badge.png"));
     fs::write(project.join(".hidden"), "nobody's").expect("a hidden file");
@@ -822,10 +828,12 @@ fn an_exported_project_is_one_file_that_looks_as_its_folder_does_and_needs_nothi
         named,
         [
             "ball.glb",
+            "helps.rhai",
             "models/square.gltf",
             "pictures/badge.png",
             "project.toml",
-            "scenes/first.toml"
+            "scenes/first.toml",
+            "scenes/turns.rhai"
         ]
     );
     assert!(into.join("a-game-of-mine").is_file());
@@ -898,7 +906,7 @@ fn a_model_written_again_is_seen_and_felt_as_it_is_now_and_a_broken_one_as_it_wa
             DVec3::new(5.0, 1.0, 1.0),
             Vec3::X,
             100.0,
-            None,
+            Past::default(),
         );
         let pixels = of_the_square(stage, &gpu, &into);
         let middle = 16 * 33 * 3 + 16 * 3;

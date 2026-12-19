@@ -7,8 +7,9 @@ use bevy_ecs::{
 };
 use laurus_scene::{Between, Model, Place, Standing, truly_standing};
 use rapier3d_f64::prelude::{
-    ActiveCollisionTypes, ActiveEvents, Collider, ColliderBuilder, ColliderHandle, MassProperties,
-    Pose, RigidBody, RigidBodyBuilder, RigidBodyHandle, RigidBodyType, SharedShape, Vector,
+    ActiveCollisionTypes, ActiveEvents, Collider, ColliderBuilder, ColliderHandle,
+    InteractionGroups, MassProperties, Pose, RigidBody, RigidBodyBuilder, RigidBodyHandle,
+    RigidBodyType, SharedShape, Vector,
 };
 
 use crate::{
@@ -74,12 +75,13 @@ pub fn dressed(body: &mut RigidBody, as_written: &Body) {
     body.enable_ccd(!as_written.is_led());
 }
 
-fn capsule_of(walker: &Walker, entity: Entity) -> Collider {
+fn capsule_of(walker: &Walker, entity: Entity, meets: InteractionGroups) -> Collider {
     let height = f64::from(walker.height);
 
     ColliderBuilder::new(walker.capsule())
         .translation(Vector::new(0.0, height / 2.0, 0.0))
         .user_data(owned_by(entity))
+        .collision_groups(meets)
         .friction(0.0)
         .build()
 }
@@ -176,9 +178,11 @@ impl Sorting<'_, '_, '_> {
             self.physics.world.remove_collider(solid);
         }
 
+        let meets = self.physics.layers.of(&walker.layer, &walker.passes);
+
         self.physics
             .world
-            .insert_collider(capsule_of(walker, entity), Some(body));
+            .insert_collider(capsule_of(walker, entity, meets), Some(body));
     }
 
     pub fn is_put_where_it_stands(&mut self, entity: Entity, body: RigidBodyHandle) {
@@ -297,7 +301,8 @@ impl Sorting<'_, '_, '_> {
         } else {
             ActiveEvents::empty()
         };
-        let meets = if lets_through {
+        let meets = self.physics.layers.of(&solid.layer, &solid.passes);
+        let told_of = if lets_through {
             ActiveCollisionTypes::all()
         } else {
             ActiveCollisionTypes::default()
@@ -313,7 +318,8 @@ impl Sorting<'_, '_, '_> {
                     .density(f64::from(solid.density))
                     .sensor(lets_through)
                     .active_events(tells)
-                    .active_collision_types(meets)
+                    .active_collision_types(told_of)
+                    .collision_groups(meets)
                     .user_data(owned_by(entity));
 
                 (

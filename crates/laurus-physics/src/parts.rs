@@ -25,6 +25,8 @@ laurus_scene::part! {
         bounce: f32 = 0.0, Kind::number(0.0, 1.0, "");
         density: f32 = 700.0, Kind::number(1e-3, 1e6, "kg/m³");
         lets_through: bool = false, Kind::Flag;
+        layer: String = String::new(), Kind::Text;
+        passes: String = String::new(), Kind::Text;
     }
 }
 
@@ -45,6 +47,8 @@ laurus_scene::part! {
         step: f32 = 0.35, Kind::number(0.0, 100.0, "m");
         slope: f32 = 50.0, Kind::number(0.0, 89.0, "°");
         kilograms: f32 = 80.0, KILOGRAMS;
+        layer: String = String::new(), Kind::Text;
+        passes: String = String::new(), Kind::Text;
     }
 }
 

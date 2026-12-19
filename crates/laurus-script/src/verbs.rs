@@ -145,6 +145,15 @@ impl Allowance {
     pub fn makes(&mut self, many: usize) -> Result<(), Refusal> {
         spend(&mut self.made, many, "entities made in one call", MOST_MADE)
     }
+
+    pub fn looks_at(&mut self, many: usize) -> Result<(), Refusal> {
+        spend(
+            &mut self.looked_at,
+            many,
+            "entities looked at in one call",
+            MOST_LOOKED_AT,
+        )
+    }
 }
 
 fn id_in(text: &str) -> Result<Id, Refusal> {
@@ -180,12 +189,7 @@ fn all_with(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
         })?;
     let mut found = part.every(world);
 
-    spend(
-        &mut world.resource_mut::<Allowance>().looked_at,
-        found.len(),
-        "entities looked at in one call",
-        MOST_LOOKED_AT,
-    )?;
+    world.resource_mut::<Allowance>().looks_at(found.len())?;
     found.sort_by_key(|entity| entity.index_u32());
 
     Ok(Said::List(found.into_iter().map(Said::Entity).collect()))

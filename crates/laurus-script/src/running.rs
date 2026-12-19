@@ -1,5 +1,5 @@
 use std::{
-    collections::{BTreeMap, BTreeSet, HashMap},
+    collections::{BTreeMap, BTreeSet, HashMap, VecDeque},
     mem,
     sync::Arc,
 };
@@ -20,37 +20,47 @@ use crate::{
     hook::Hook,
     said::Said,
     script::Script,
-    tongue::{Handle, Host, Shared, engine, given, said, weight},
+    tongue::{Handle, Host, Shared, Taken, engine, given, said, weight},
     verb::Verb,
     verbs::{Dice, Later, Telling, Told, VERBS},
 };
 
 const ME: &str = "me";
 const MOST_BYTES_KEPT: usize = 1 << 18;
+const MOST_TAKEN: usize = 32;
 const MOST_FAULTS_KEPT: usize = 64;
 
 struct Program {
     file: String,
     tree: AST,
+    homes: BTreeMap<String, String>,
     hooks: BTreeSet<Hook>,
     keeps: Scope<'static>,
 }
 
-enum Held {
-    Good(Arc<Program>),
-    Bad,
+struct Written {
+    tree: AST,
+    takes: Vec<String>,
+}
+
+enum Lacking {
+    NotAskedFor,
+    NotThere(String),
+    TooMany,
 }
 
 struct Tools {
     engine: Engine,
     host: Shared,
+    taken: Taken,
 }
 
 #[derive(Resource)]
 pub struct Scripts {
     verbs: Vec<Verb>,
     tools: Arc<Tools>,
-    programs: HashMap<String, Held>,
+    files: HashMap<String, Option<Written>>,
+    programs: HashMap<String, Arc<Program>>,
 }
 
 #[derive(Component)]
@@ -83,8 +93,10 @@ fn weighs_too_much(keeps: &Scope<'_>) -> bool {
         .is_none_or(|weight| weight > MOST_BYTES_KEPT)
 }
 
-impl Program {
+impl Written {
     fn read(tools: &Tools, file: &str, text: &str) -> Result<Self> {
+        tools.taken.lock().clear();
+
         let tree = tools
             .engine
             .compile(text)
@@ -93,58 +105,111 @@ impl Program {
                 at: source.position().into(),
                 source: Box::new(source),
             })?;
-        let mut hooks = BTreeSet::new();
 
         for written in tree.iter_functions() {
-            let Some(hook) = Hook::named(written.name) else {
-                continue;
-            };
-
-            if written.params.len() != hook.takes().len() {
+            if let Some(hook) = Hook::named(written.name)
+                && written.params.len() != hook.takes().len()
+            {
                 return Err(Error::AnotherShape {
                     file: file.to_owned(),
                     hook,
                     written: written.params.len(),
                 });
             }
-
-            hooks.insert(hook);
         }
 
-        let mut keeps = Scope::new();
-
-        tools
-            .engine
-            .run_ast_with_scope(&mut keeps, &tree)
-            .map_err(|source| went_wrong(file, None, source))?;
-
         Ok(Self {
-            file: file.to_owned(),
             tree,
-            hooks,
-            keeps,
+            takes: mem::take(&mut tools.taken.lock()),
         })
     }
 }
 
-fn went_wrong(file: &str, hook: Option<Hook>, source: Box<EvalAltResult>) -> Error {
-    Error::WentWrong {
-        file: file.to_owned(),
-        hook,
-        at: innermost(&source).into(),
-        source,
+pub fn files_used_by(text: &str) -> Vec<String> {
+    Written::read(&Tools::knowing(VERBS), "", text)
+        .map(|written| written.takes)
+        .unwrap_or_default()
+}
+
+impl Program {
+    fn of(
+        tools: &Tools,
+        file: &str,
+        written: &Written,
+        taken: &[(&str, &Written)],
+    ) -> Result<Self> {
+        let mut tree = AST::empty();
+        let mut homes = BTreeMap::new();
+
+        for (from, shared) in taken.iter().rev() {
+            homes.extend(
+                shared
+                    .tree
+                    .iter_functions()
+                    .map(|function| (function.name.to_owned(), (*from).to_owned())),
+            );
+            tree = tree.merge(
+                &shared
+                    .tree
+                    .clone_functions_only_filtered(|_, _, _, name, _| Hook::named(name).is_none()),
+            );
+        }
+
+        for function in written.tree.iter_functions() {
+            homes.remove(function.name);
+        }
+
+        let tree = tree.merge(&written.tree);
+        let hooks = written
+            .tree
+            .iter_functions()
+            .filter_map(|function| Hook::named(function.name))
+            .collect();
+
+        let mut program = Self {
+            file: file.to_owned(),
+            tree,
+            homes,
+            hooks,
+            keeps: Scope::new(),
+        };
+        let mut keeps = Scope::new();
+
+        tools
+            .engine
+            .run_ast_with_scope(&mut keeps, &program.tree)
+            .map_err(|source| program.went_wrong(None, source))?;
+        program.keeps = keeps;
+
+        Ok(program)
+    }
+
+    fn went_wrong(&self, hook: Option<Hook>, source: Box<EvalAltResult>) -> Error {
+        let (at, within) = innermost(&source);
+        let home = within.and_then(|function| self.homes.get(function));
+
+        Error::WentWrong {
+            file: home.unwrap_or(&self.file).clone(),
+            hook,
+            at: at.into(),
+            source,
+        }
     }
 }
 
-fn innermost(error: &EvalAltResult) -> Position {
+fn innermost(error: &EvalAltResult) -> (Position, Option<&str>) {
     match error {
-        EvalAltResult::ErrorInFunctionCall(_, _, within, at) => {
-            let within = innermost(within);
+        EvalAltResult::ErrorInFunctionCall(function, _, within, at) => {
+            let (innermost, deeper) = innermost(within);
 
-            if within.is_none() { *at } else { within }
+            if innermost.is_none() {
+                (*at, None)
+            } else {
+                (innermost, deeper.or(Some(function)))
+            }
         }
 
-        error => error.position(),
+        error => (error.position(), None),
     }
 }
 
@@ -245,6 +310,7 @@ impl Default for Scripts {
         Self {
             verbs: VERBS.to_vec(),
             tools: Arc::new(Tools::knowing(VERBS)),
+            files: HashMap::new(),
             programs: HashMap::new(),
         }
     }
@@ -261,12 +327,10 @@ impl Scripts {
     }
 
     pub fn read(&mut self, file: &str, text: &str) -> Result<()> {
-        match Program::read(&self.tools, file, text) {
-            Ok(program) => {
-                self.programs
-                    .insert(file.to_owned(), Held::Good(Arc::new(program)));
-
-                Ok(())
+        match Written::read(&self.tools, file, text) {
+            Ok(written) => {
+                self.files.insert(file.to_owned(), Some(written));
+                self.are_put_together_with(file)
             }
 
             Err(error) => {
@@ -278,21 +342,130 @@ impl Scripts {
     }
 
     pub fn is_missing(&mut self, file: &str) {
-        self.programs.entry(file.to_owned()).or_insert(Held::Bad);
+        self.files.entry(file.to_owned()).or_insert(None);
+
+        if let Err(error) = self.are_put_together_with(file) {
+            tracing::error!(
+                error = &error as &dyn std::error::Error,
+                "a script is left out until what it uses is there"
+            );
+        }
+    }
+
+    fn taken_by(&self, file: &str) -> std::result::Result<Vec<(&str, &Written)>, Lacking> {
+        let mut taken: Vec<(&str, &Written)> = Vec::new();
+        let mut wanted: VecDeque<&str> = VecDeque::from([file]);
+
+        while let Some(next) = wanted.pop_front() {
+            if taken.iter().any(|(had, _)| *had == next) {
+                continue;
+            }
+
+            let (name, written) = self.files.get_key_value(next).ok_or(Lacking::NotAskedFor)?;
+            let written = written
+                .as_ref()
+                .ok_or_else(|| Lacking::NotThere(next.to_owned()))?;
+
+            if taken.len() > MOST_TAKEN {
+                return Err(Lacking::TooMany);
+            }
+
+            taken.push((name, written));
+            wanted.extend(written.takes.iter().map(String::as_str));
+        }
+
+        Ok(taken)
+    }
+
+    fn is_put_together(&self, file: &str) -> Result<Option<Program>> {
+        match self.taken_by(file) {
+            Ok(taken) => match taken.split_first() {
+                Some(((_, written), taken)) => {
+                    Program::of(&self.tools, file, written, taken).map(Some)
+                }
+
+                None => Ok(None),
+            },
+
+            Err(Lacking::NotAskedFor) => Ok(None),
+            Err(Lacking::NotThere(taken)) if taken == file => Ok(None),
+
+            Err(Lacking::NotThere(taken)) => Err(Error::TakesWhatIsNotThere {
+                file: file.to_owned(),
+                taken,
+            }),
+
+            Err(Lacking::TooMany) => Err(Error::TakesTooMany {
+                file: file.to_owned(),
+                most: MOST_TAKEN,
+            }),
+        }
+    }
+
+    fn uses(&self, file: &str, taken: &str) -> bool {
+        let mut seen = BTreeSet::new();
+        let mut left = vec![file];
+
+        while let Some(next) = left.pop() {
+            if next == taken {
+                return true;
+            }
+
+            if seen.insert(next)
+                && let Some(Some(written)) = self.files.get(next)
+            {
+                left.extend(written.takes.iter().map(String::as_str));
+            }
+        }
+
+        false
+    }
+
+    fn are_put_together_with(&mut self, file: &str) -> Result<()> {
+        let using: BTreeSet<String> = self
+            .files
+            .keys()
+            .filter(|other| self.uses(other, file))
+            .cloned()
+            .collect();
+        let mut first_wrong = Ok(());
+
+        for file in using {
+            match self.is_put_together(&file) {
+                Ok(Some(program)) => {
+                    self.programs.insert(file, Arc::new(program));
+                }
+
+                Ok(None) => {}
+                Err(error) => first_wrong = first_wrong.and(Err(error)),
+            }
+        }
+
+        first_wrong
     }
 
     pub fn not_read(&self, world: &mut World) -> BTreeSet<String> {
         let mut scripts = world.query::<&Script>();
 
-        scripts
+        let named = scripts
             .iter(world)
-            .filter(|script| !script.file.is_empty() && !self.programs.contains_key(&script.file))
-            .map(|script| script.file.clone())
+            .map(|script| &script.file)
+            .filter(|file| !file.is_empty());
+        let taken = self
+            .files
+            .values()
+            .flatten()
+            .flat_map(|written| &written.takes);
+
+        named
+            .chain(taken)
+            .filter(|file| !self.files.contains_key(*file))
+            .cloned()
             .collect()
     }
 
     pub fn variables(&self, file: &str) -> Vec<(String, Said)> {
-        let Some(Held::Good(program)) = self.programs.get(file) else {
+        let Some(program) = self.programs.get(file) else {
             return Vec::new();
         };
 
@@ -306,22 +479,17 @@ impl Scripts {
         variables.reverse();
         variables
     }
-
-    fn program(&self, file: &str) -> Option<&Arc<Program>> {
-        match self.programs.get(file)? {
-            Held::Good(program) => Some(program),
-            Held::Bad => None,
-        }
-    }
 }
 
 impl Tools {
     fn knowing(verbs: &[Verb]) -> Self {
         let host = Arc::new(Mutex::new(Host::default()));
+        let taken = Taken::default();
 
         Self {
-            engine: engine(&host, verbs),
+            engine: engine(&host, &taken, verbs),
             host,
+            taken,
         }
     }
 
@@ -345,7 +513,7 @@ impl Tools {
         keeps.rewind(before);
 
         if let Err(source) = outcome {
-            return Err(went_wrong(&program.file, Some(hook), source));
+            return Err(program.went_wrong(Some(hook), source));
         }
 
         if weighs_too_much(keeps) {
@@ -445,7 +613,7 @@ pub fn scripts_begin(world: &mut World) {
     let mut to_take_up: Vec<(Entity, Script, Tick, Arc<Program>)> = written
         .iter(world)
         .filter_map(|(of, script, running)| {
-            let program = scripts.program(&script.file)?;
+            let program = scripts.programs.get(&script.file)?;
             let heeded = script.last_changed();
 
             let is_up_to_date = running.is_some_and(|running| {

@@ -1,6 +1,6 @@
 use std::{collections::BTreeSet, fmt::Write as _, sync::mpsc::Receiver};
 
-use bevy_ecs::world::World;
+use bevy_ecs::world::{Mut, World};
 use laurus_asset::files;
 use laurus_scene::Registry;
 use laurus_script::{Hook, Scripts};
@@ -96,21 +96,23 @@ impl ScriptFiles {
     }
 
     pub fn bring_what_is_asked_for(&mut self, world: &mut World) {
-        let mut wanted: BTreeSet<String> =
-            world.resource_scope(|world, scripts: bevy_ecs::world::Mut<'_, Scripts>| {
-                scripts.not_read(world).into_iter().collect()
-            });
+        let written_again: BTreeSet<String> = self.written_again.try_iter().collect();
 
-        wanted.extend(self.written_again.try_iter());
-
-        if wanted.is_empty() {
-            return;
+        for file in &written_again {
+            self.bring(file, &mut world.resource_mut::<Scripts>());
         }
 
-        let mut scripts = world.resource_mut::<Scripts>();
+        loop {
+            let wanted =
+                world.resource_scope(|world, scripts: Mut<'_, Scripts>| scripts.not_read(world));
 
-        for file in &wanted {
-            self.bring(file, &mut scripts);
+            if wanted.is_empty() {
+                return;
+            }
+
+            for file in &wanted {
+                self.bring(file, &mut world.resource_mut::<Scripts>());
+            }
         }
     }
 }

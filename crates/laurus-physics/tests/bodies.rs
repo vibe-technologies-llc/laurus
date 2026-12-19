@@ -1,5 +1,7 @@
 use glam::{DVec3, Mat3, Vec3};
-use laurus_physics::{Body, Cast, Form, Forms, Moving, Physics, Piece, Solid, Touches};
+use laurus_physics::{
+    Body, Cast, Form, Forms, Moving, Past, Physics, Piece, Solid, Touches, Walker, would_meet,
+};
 use laurus_scene::{Model, Place};
 
 use crate::yard::{A_SECOND, Yard, at, slab};
@@ -89,26 +91,23 @@ fn what_falls_far_from_the_middle_of_the_world_falls_as_it_does_there() {
 fn a_body_the_game_puts_elsewhere_goes_on_from_there() {
     let mut yard = Yard::with_ground();
 
-    let crate_ = yard.put((at([0.0, 0.5, 0.0]), slab([1.0; 3]), Body::default()));
+    let load = yard.put((at([0.0, 0.5, 0.0]), slab([1.0; 3]), Body::default()));
 
     yard.steps(A_SECOND);
-    yard.world.get_mut::<Place>(crate_).expect("placed").at = [10.0, 3.0, 0.0];
+    yard.world.get_mut::<Place>(load).expect("placed").at = [10.0, 3.0, 0.0];
     yard.steps(A_SECOND * 2);
 
-    let rested = yard.at(crate_);
+    let rested = yard.at(load);
 
     assert!(
         (rested - DVec3::new(10.0, 0.5, 0.0)).length() < A_HAIR,
         "{rested}"
     );
 
-    yard.world
-        .get_mut::<Moving>(crate_)
-        .expect("moving")
-        .velocity = Vec3::new(0.0, 6.0, 0.0);
+    yard.world.get_mut::<Moving>(load).expect("moving").velocity = Vec3::new(0.0, 6.0, 0.0);
     yard.steps(A_SECOND / 4);
 
-    assert!(yard.at(crate_).y > 1.5);
+    assert!(yard.at(load).y > 1.5);
 }
 
 #[test]
@@ -326,15 +325,17 @@ fn a_ray_says_what_it_met_and_where() {
     let physics = yard.world.resource::<Physics>();
     let from = DVec3::new(0.0, 1.0, 0.0);
 
-    let met = physics.ray(from, Vec3::NEG_Z, 100.0, None).expect("a wall");
+    let met = physics
+        .ray(from, Vec3::NEG_Z, 100.0, Past::default())
+        .expect("a wall");
 
     assert_ne!(met.entity, gate);
     assert_eq!(met.entity, wall);
     assert!((met.distance - 4.5).abs() < 1e-6, "{met:?}");
     assert!((met.at.z + 4.5).abs() < 1e-6, "{met:?}");
     assert!((met.facing - Vec3::Z).length() < 1e-6, "{met:?}");
-    assert_eq!(physics.ray(from, Vec3::NEG_Z, 4.0, None), None);
-    assert_eq!(physics.ray(from, Vec3::NEG_Z, 100.0, Some(wall)), None);
+    assert_eq!(physics.ray(from, Vec3::NEG_Z, 4.0, Past::default()), None);
+    assert_eq!(physics.ray(from, Vec3::NEG_Z, 100.0, Past::one(wall)), None);
 }
 
 #[test]
@@ -388,4 +389,109 @@ fn a_body_that_is_one_no_more_is_solid_still() {
 
     assert_eq!(yard.at(block), stays);
     assert!((yard.at(lands).y - stays.y - 0.6).abs() < A_HAIR);
+}
+
+#[test]
+fn what_is_swept_stops_where_its_round_touches() {
+    let mut yard = Yard::empty();
+
+    let post = yard.put((at([0.8, 0.0, -5.0]), slab([1.0; 3])));
+
+    yard.steps(1);
+
+    let physics = yard.world.resource::<Physics>();
+    let sweep = |across| physics.sweep(DVec3::ZERO, Vec3::NEG_Z, 100.0, across, Past::default());
+
+    let met = sweep(1.0).expect("the post");
+
+    assert_eq!(sweep(0.5), None);
+    assert_eq!(met.entity, post);
+    assert!(
+        (met.at - DVec3::new(0.3, 0.0, -4.5)).length() < 1e-3,
+        "{met:?}"
+    );
+    assert!((met.distance - 4.1).abs() < 1e-3, "{met:?}");
+}
+
+#[test]
+fn what_is_within_a_reach_is_told_nearest_first_and_each_once() {
+    let mut yard = Yard::empty();
+
+    let far = yard.put((at([0.0, 0.0, -3.0]), slab([1.0; 3])));
+    let near = yard.put((at([2.0, 0.0, 0.0]), Body::default()));
+
+    yard.put((at([0.0, 0.0, 9.0]), slab([1.0; 3])));
+    yard.put((at([1.4, 1.4, 0.0]), slab([0.1; 3])));
+
+    let one_of_its_solids = yard.put_in(near, (at([0.0; 3]), slab([1.0; 3])));
+
+    yard.steps(1);
+
+    let found = |reach| {
+        yard.world
+            .resource::<Physics>()
+            .within(DVec3::ZERO, reach, Past::one(far))
+    };
+
+    assert_eq!(found(1.6).len(), 1);
+    assert_eq!(found(1.6)[0].0, one_of_its_solids);
+    assert_eq!(found(3.0).len(), 2);
+}
+
+#[test]
+fn what_rests_on_the_ground_meets_the_wall_ahead_and_not_the_ground() {
+    let mut yard = Yard::with_ground();
+
+    let load = yard.put((at([0.0, 0.5, 0.0]), slab([1.0; 3]), Body::default()));
+    let wall = yard.put((at([5.0, 1.0, 0.0]), slab([1.0, 2.0, 4.0])));
+
+    yard.steps(A_SECOND * 2);
+
+    let met = would_meet(&yard.world, load, Vec3::X, 100.0).expect("the wall");
+
+    assert_eq!(met.entity, wall);
+    assert!((met.distance - 4.0).abs() < A_HAIR, "{met:?}");
+    assert_eq!(would_meet(&yard.world, load, Vec3::X, 3.0), None);
+    assert_eq!(would_meet(&yard.world, load, Vec3::Y, 100.0), None);
+}
+
+#[test]
+fn what_passes_a_layer_falls_through_what_is_on_it_and_lands_on_the_rest() {
+    let mut yard = Yard::with_ground();
+
+    yard.put((
+        at([0.0, 3.0, 0.0]),
+        Solid {
+            layer: "nets".to_owned(),
+            ..slab([10.0, 0.2, 10.0])
+        },
+    ));
+
+    let caught = yard.put((at([-2.0, 4.0, 0.0]), slab([1.0; 3]), Body::default()));
+    let falls = yard.put((
+        at([2.0, 4.0, 0.0]),
+        Solid {
+            passes: "nets".to_owned(),
+            ..slab([1.0; 3])
+        },
+        Body::default(),
+    ));
+    let walks = yard.put((
+        at([0.0, 4.0, 0.0]),
+        Walker {
+            passes: "ropes, nets".to_owned(),
+            ..Walker::default()
+        },
+    ));
+
+    yard.steps(A_SECOND * 3);
+
+    assert!((yard.at(caught).y - 3.6).abs() < A_HAIR);
+    assert!((yard.at(falls).y - 0.5).abs() < A_HAIR);
+    assert!(yard.at(walks).y < 0.1, "{}", yard.at(walks).y);
+
+    yard.world.get_mut::<Solid>(caught).expect("a solid").passes = "nets".to_owned();
+    yard.steps(A_SECOND * 3);
+
+    assert!((yard.at(caught).y - 0.5).abs() < A_HAIR);
 }

@@ -7,7 +7,7 @@ use bevy_ecs::{
 };
 use glam::{DVec3, Vec3};
 use laurus_input::{Now, Reads, Source, is_a_word};
-use laurus_physics::{Body, Moving, Physics, Touches, Walker, Walking};
+use laurus_physics::{Body, Met, Moving, Past, Physics, Touches, Walker, Walking, would_meet};
 use laurus_scene::{Part, Place, Standing, Value};
 use laurus_script::{
     Allowance, Call, Hook, MOST_MADE, Refusal, Said, Takes, Telling, Told, Verb, scripts_touch,
@@ -28,6 +28,13 @@ const BROKE: &str = "broke";
 const MOST_ACTIONS: usize = 256;
 const ENTITY: (&str, Takes) = ("entity", Takes::Entity);
 const ACTION: &[(&str, Takes)] = &[("action", Takes::Text)];
+const FROM: (&str, Takes) = ("from", Takes::Vector);
+const TOWARD: (&str, Takes) = ("toward", Takes::Vector);
+const FARTHEST: (&str, Takes) = ("farthest", Takes::Number);
+const ACROSS: (&str, Takes) = ("across", Takes::Number);
+const AT: (&str, Takes) = ("at", Takes::Vector);
+const REACH: (&str, Takes) = ("reach", Takes::Number);
+const PAST: (&str, Takes) = ("past", Takes::Text);
 
 pub const VERBS: &[Verb] = &[
     Verb {
@@ -66,12 +73,43 @@ pub const VERBS: &[Verb] = &[
     },
     Verb {
         name: "ray",
-        takes: &[
-            ("from", Takes::Vector),
-            ("toward", Takes::Vector),
-            ("farthest", Takes::Number),
-        ],
+        takes: &[FROM, TOWARD, FARTHEST],
         does: ray,
+    },
+    Verb {
+        name: "ray",
+        takes: &[FROM, TOWARD, FARTHEST, PAST],
+        does: ray,
+    },
+    Verb {
+        name: "sweep",
+        takes: &[FROM, TOWARD, FARTHEST, ACROSS],
+        does: sweep,
+    },
+    Verb {
+        name: "sweep",
+        takes: &[FROM, TOWARD, FARTHEST, ACROSS, PAST],
+        does: sweep,
+    },
+    Verb {
+        name: "would_meet",
+        takes: &[ENTITY, TOWARD, FARTHEST],
+        does: |world, call| {
+            let farthest = call.number(2)?.max(0.0);
+            let met = would_meet(world, call.entity(0)?, finite(call, 1)?, farthest);
+
+            Ok(said_of(met))
+        },
+    },
+    Verb {
+        name: "within",
+        takes: &[AT, REACH],
+        does: within,
+    },
+    Verb {
+        name: "within",
+        takes: &[AT, REACH, PAST],
+        does: within,
     },
     Verb {
         name: "bring",
@@ -239,15 +277,55 @@ fn player(world: &World) -> Option<Entity> {
     at
 }
 
+fn past<'a>(call: &'a Call<'_>, index: usize) -> Past<'a> {
+    Past {
+        one: Some(call.me),
+        layers: call.text(index).unwrap_or_default(),
+    }
+}
+
 fn ray(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
     let met = world.resource::<Physics>().ray(
         call.vector(0)?,
         finite(call, 1)?,
         call.number(2)?.max(0.0),
-        Some(call.me),
+        past(call, 3),
     );
 
-    Ok(met.map_or(Said::Nothing, |met| {
+    Ok(said_of(met))
+}
+
+fn sweep(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
+    let met = world.resource::<Physics>().sweep(
+        call.vector(0)?,
+        finite(call, 1)?,
+        call.number(2)?.max(0.0),
+        call.number(3)?.max(0.0),
+        past(call, 4),
+    );
+
+    Ok(said_of(met))
+}
+
+fn within(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
+    let found = world.resource::<Physics>().within(
+        call.vector(0)?,
+        call.number(1)?.max(0.0),
+        past(call, 2),
+    );
+
+    world.resource_mut::<Allowance>().looks_at(found.len())?;
+
+    Ok(Said::List(
+        found
+            .into_iter()
+            .map(|(entity, _)| Said::Entity(entity))
+            .collect(),
+    ))
+}
+
+fn said_of(met: Option<Met>) -> Said {
+    met.map_or(Said::Nothing, |met| {
         Said::Table(
             [
                 ("entity", Said::Entity(met.entity)),
@@ -258,7 +336,7 @@ fn ray(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
             .map(|(name, said)| (name.to_owned(), said))
             .into(),
         )
-    }))
+    })
 }
 
 fn bring(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
@@ -685,6 +763,64 @@ mod tests {
 
         assert!(guard[2].abs() < 0.3, "{guard:?}");
         assert!(guard[1].abs() < 0.05, "{guard:?}");
+    }
+
+    #[test]
+    fn a_script_asks_what_is_near_what_is_in_the_way_and_looks_past_a_layer() {
+        let block = |x: f64, layer: &str| {
+            at([x, 0.5, 0.0]).with(&Solid {
+                layer: layer.to_owned(),
+                ..Solid::default()
+            })
+        };
+
+        let mut game = begun(
+            r#"
+            fn each_step(seconds) {
+                let crate = find("crate");
+                let middle = stands_at(crate);
+                let seen = [];
+
+                for one in within(middle, 2.6) { seen.push(one.id); }
+                for one in within(middle, 2.6, "cloth") { seen.push(one.id); }
+
+                if seen.is_empty() { return; }
+
+                if seen != ["crate", "floor", "curtain", "crate", "floor"] { throw "near are " + seen; }
+
+                if ray(middle + vec(1, 0, 0), vec(1, 0, 0), 9).entity.id != "curtain"
+                    || ray(middle + vec(1, 0, 0), vec(1, 0, 0), 9, "cloth").entity.id != "wall"
+                    || sweep(middle + vec(1, 0.8, 0), vec(1, 0, 0), 9, 1).entity.id != "curtain"
+                    || sweep(middle + vec(1, 0.8, 0), vec(1, 0, 0), 9, 1, "cloth").entity.id != "wall"
+                    || ray(middle + vec(1, 0.8, 0), vec(1, 0, 0), 9) != ()
+                {
+                    throw "the wrong thing is met";
+                }
+
+                let met = would_meet(crate, vec(1, 0, 0), 9);
+
+                let mark = find("mark");
+
+                mark.place.at.x = met.distance;
+            }
+            "#,
+            [
+                (
+                    "crate",
+                    at([0.0, 0.5, 0.0]).with(&Solid {
+                        passes: "cloth".to_owned(),
+                        ..Solid::default()
+                    }),
+                ),
+                ("curtain", block(3.0, "cloth")),
+                ("wall", block(5.0, "")),
+                ("mark", at([0.0; 3])),
+            ],
+        );
+
+        runs(&mut game, 5);
+
+        assert!((place(&game, "mark")[0] - 4.0).abs() < 1e-6);
     }
 
     #[test]

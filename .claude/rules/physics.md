@@ -10,7 +10,7 @@ paths:
 
 `laurus-physics` is the bodies, the solid shapes and the walk of a person, over **rapier**, which is
 pure Rust and named in no signature of the crate: a game sees parts, `Moving`, `Touches` and
-`Physics::ray`. `Game` runs its systems in `Fixed::Collide`, after a step's own systems and
+what `Physics` is asked. `Game` runs its systems in `Fixed::Collide`, after a step's own systems and
 before `Answer`.
 
 ## The parts
@@ -26,6 +26,25 @@ before `Answer`.
   It is warned about and given no shape; a hull is what is meant.
 - **`kilograms` wins over `density`**, spread over the solids by their volume.
 - **`walker` stands upright on its feet**, where its place is, and is no `solid` of its own.
+
+## Layers
+
+`solid` and `walker` have a `layer`, the name it is on, and `passes`, the layers it goes through, both free
+words with commas between. **Two meet unless either passes the other**
+(`two_meet_unless_either_passes_the_other`), so it is said once, on the side that is the exception, and what
+names nothing meets everything. Contacts, the walk, fluids and what `lets_through` all heed it. Rapier
+tells 32 apart, so 31 can be named (`Layers`); one more is warned about and is as if it were not named.
+
+## What can be asked
+
+- **`ray`, `sweep` (a ball so far `across`) and `within` (all in reach of a point, nearest first)** look past
+  what `Past` names: one entity and some layers. A script's are past itself, and take the layers as one more
+  thing said.
+- **`would_meet` sweeps an entity's own solids**, all of its body's, against what those meet by their own
+  layers, and leaves out what it only rests on or slides along
+  (`what_rests_on_the_ground_meets_the_wall_ahead_and_not_the_ground`).
+- What `lets_through` is never met by any. **Before the first step nothing is solid yet** and all of them find
+  nothing.
 
 ## The world in doubles
 

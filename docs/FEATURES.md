@@ -199,8 +199,6 @@ distance. One system decides it for everything the frame pays for, and one gover
   the editor, which shows the clip of the motion and not that of the mark.
 - [S] **Joints, further** (`physics.md`): a socket that swings only so far, a hinge that closes by itself, and
   joints and the reach of solids drawn in the editor's viewport, which shows only where they stand.
-- [S] **More to ask of physics** than a ray: a shape swept, what is within a reach, which layer a
-  solid is on and which it meets.
 - [S] **A walk that does more**: crouching under what is low, ladders, swimming and being blown about by a
   `fluid`, which a walker does not feel.
 - [L] **Networking**: an authoritative server with replication, encrypted and authenticated
@@ -221,10 +219,8 @@ distance. One system decides it for everything the frame pays for, and one gover
 
 ## Scripting
 
-- [S] **Code shared between scripts.** One file taking functions from another, found by the same
-  rules; rhai's modules are switched off until then.
 - [S] **More for a script to ask for**: an axis and the pointer rather than a button alone, gamepad
-  sources once there are any, shapes swept, parts of the scene as a whole by a name of their own.
+  sources once there are any, parts of the scene as a whole by a name of their own.
 - [S] **What a scene's scripts ask for in `laurus bindings`**, which prints the engine's own and the
   project's: it opens no scene, so it does not know what `asks` adds.
 

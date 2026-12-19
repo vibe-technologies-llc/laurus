@@ -29,6 +29,10 @@ pub enum Error {
         hook: Hook,
         written: usize,
     },
+    #[error("{file} uses {taken}, which is not there or makes no sense")]
+    TakesWhatIsNotThere { file: String, taken: String },
+    #[error("{file} uses more than {most} files, one through another")]
+    TakesTooMany { file: String, most: usize },
     #[error("{file}: what it keeps is past {most} bytes")]
     KeepsTooMuch { file: String, most: usize },
 }
@@ -69,7 +73,10 @@ impl Error {
     pub fn at(&self) -> Where {
         match self {
             Self::NotAScript { at, .. } | Self::WentWrong { at, .. } => *at,
-            Self::AnotherShape { .. } | Self::KeepsTooMuch { .. } => Where::default(),
+            Self::AnotherShape { .. }
+            | Self::TakesWhatIsNotThere { .. }
+            | Self::TakesTooMany { .. }
+            | Self::KeepsTooMuch { .. } => Where::default(),
         }
     }
 }

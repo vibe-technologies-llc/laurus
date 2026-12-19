@@ -1,13 +1,13 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
-    fs,
+    fs, iter,
     path::{self, Path, PathBuf},
 };
 
 use laurus_asset::{Library, Pack, Packing, files, imported, links_of};
 use laurus_interface::{Picture, Words};
 use laurus_scene::{Model, Registry, Scene};
-use laurus_script::Script;
+use laurus_script::{Script, files_used_by};
 
 use crate::{
     error::{Error, Result},
@@ -47,6 +47,7 @@ struct Export<'a> {
 enum Is {
     Scene,
     Model,
+    Script,
     Plain,
 }
 
@@ -54,6 +55,7 @@ fn kind_of(path: &Path) -> Is {
     match path.extension().and_then(|extension| extension.to_str()) {
         Some("gltf" | "glb") => Is::Model,
         Some("toml") => Is::Scene,
+        Some("rhai") => Is::Script,
         _ => Is::Plain,
     }
 }
@@ -150,7 +152,17 @@ impl Export<'_> {
 
                 self.packed.insert(name, path.clone());
 
-                self.takes_what_a_scene_asks_for(&path, asked_for)
+                self.takes_what_is_asked_for(&path, asked_for)
+            }
+
+            Is::Script => {
+                let used = files::read_to_string(&path)
+                    .map(|text| files_used_by(&text).into_iter().collect())
+                    .unwrap_or_default();
+
+                self.packed.insert(name, path.clone());
+
+                self.takes_what_is_asked_for(&path, used)
             }
 
             Is::Plain => {
@@ -161,19 +173,23 @@ impl Export<'_> {
         }
     }
 
-    fn takes_what_a_scene_asks_for(
-        &mut self,
-        scene: &Path,
-        asked_for: BTreeSet<String>,
-    ) -> Result<()> {
-        let roots = Roots::of(scene, Some(self.opened), self.sources);
+    fn takes_what_is_asked_for(&mut self, by: &Path, asked_for: BTreeSet<String>) -> Result<()> {
+        let within_the_project = by
+            .ancestors()
+            .take_while(|above| *above != self.opened.folder);
+        let beside: Vec<Roots> = iter::once(by)
+            .chain(within_the_project.skip(1))
+            .map(|by| Roots::of(by, Some(self.opened), self.sources))
+            .collect();
 
         for file in asked_for {
-            match roots.found(&file) {
-                Ok(path) if path.starts_with(&self.opened.folder) => {}
-                Ok(path) => self.takes(file, path)?,
+            let found = beside.iter().find_map(|roots| roots.found(&file).ok());
 
-                Err(_) => {
+            match found {
+                Some(path) if path.starts_with(&self.opened.folder) => {}
+                Some(path) => self.takes(file, path)?,
+
+                None => {
                     self.missing.insert(file);
                 }
             }
