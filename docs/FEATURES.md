@@ -19,6 +19,11 @@ Each is taken when the work it belongs to starts, and recorded with its reason i
   built: instances that stay on the device and of which only the changed are sent, culling by the view and by
   what hides in two passes over a pyramid of depth, and draws issued by indirect calls whose count the
   device writes. It comes before dynamic detail, which cuts clusters in the same passes.
+- [M] **Vulkan 1.4, further.** The baseline is 1.4 with dynamic rendering, synchronization2 and timelines, and the
+  rest of the layer is older than that. To be weighed and measured: push descriptors in place of the pools a
+  flight starts over, what maintenance5 and maintenance6 make shorter, textures copied in by the processor
+  without staging, and a cache of pipelines on the disk; `ash` carries the headers of 1.3.281, which is
+  where it starts.
 - [S] **Holes closed in memory.** Blocks that are mostly empty keep their size until the last thing
   in them goes (`render.md`). What is live in them can be moved as textures are made coarser, by a
   copy into another slot.
