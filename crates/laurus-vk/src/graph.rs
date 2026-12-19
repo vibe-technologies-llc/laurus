@@ -18,12 +18,15 @@ use crate::{
     binding::Sampler,
     error::{Error, Result},
     format::Format,
-    pipeline::{Compute, Pipeline},
+    heap::Heap,
+    pipeline::{Compute, Pipeline, Raster},
     shader::Binding,
+    structure::Instance as Traced,
     swapchain::Frame,
 };
 
 const THE_FRAME: usize = 0;
+const LEAST_INSTANCES: u32 = 64;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Picture(Version);
@@ -34,25 +37,68 @@ pub struct Records(Version);
 #[derive(Clone, Copy, Debug)]
 pub struct Reading(usize);
 
-enum Bound {
+#[derive(Clone, Copy, Debug)]
+pub struct Structure(Version);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Over {
+    Nothing,
+    WhatIsThere,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Draw {
+    pub first_index: u32,
+    pub indices: u32,
+    pub number: u32,
+}
+
+struct Onto {
+    resource: usize,
+    over: Over,
+}
+
+enum Bound<'a> {
     Sampled(usize),
     Stored { into: usize, builds_upon_it: bool },
     RecordsRead(usize),
     RecordsWritten { into: usize, builds_upon_them: bool },
     Bytes(Vec<u8>),
     Sampler(Sampler),
+    Heap(&'a Heap),
+    Traced(usize),
 }
 
 enum Does<'a> {
-    Fill { into: usize, pipeline: &'a Pipeline },
-    Compute { pipeline: &'a Compute, over: Size },
-    Read { from: usize, reading: usize },
+    Fill {
+        into: usize,
+        pipeline: &'a Pipeline,
+    },
+    Compute {
+        pipeline: &'a Compute,
+        over: Size,
+    },
+    Raster {
+        pipeline: &'a Raster,
+        indices: &'a Heap,
+        draws: Vec<Draw>,
+        onto: Vec<Onto>,
+        depth: Option<Onto>,
+    },
+    Build {
+        into: usize,
+        instances: Vec<Traced<'a>>,
+    },
+    Read {
+        from: usize,
+        reading: usize,
+    },
 }
 
 struct Work<'a> {
     does: Does<'a>,
     pushed: Vec<u8>,
-    bound: Vec<(Binding, Bound)>,
+    bound: Vec<(Binding, Bound<'a>)>,
 }
 
 #[must_use]
@@ -235,6 +281,48 @@ impl<'a> Graph<'a> {
         self.pass(Does::Compute { pipeline, over }, pushed, false)
     }
 
+    pub fn raster(
+        &mut self,
+        pipeline: &'a Raster,
+        indices: &'a Heap,
+        draws: Vec<Draw>,
+        pushed: &[u8],
+    ) -> Pass<'_, 'a> {
+        let said = pipeline.laid().takes(pushed);
+
+        self.heard(said);
+        self.pass(
+            Does::Raster {
+                pipeline,
+                indices,
+                draws,
+                onto: Vec::new(),
+                depth: None,
+            },
+            pushed,
+            false,
+        )
+    }
+
+    pub fn structure(&mut self, instances: Vec<Traced<'a>>) -> Structure {
+        let most = u32::try_from(instances.len())
+            .unwrap_or(u32::MAX)
+            .max(LEAST_INSTANCES)
+            .checked_next_power_of_two()
+            .unwrap_or(u32::MAX);
+        let unbuilt = self.declared.transient(Shape::Structure { most });
+        let mut pass = self.pass(
+            Does::Build {
+                into: unbuilt.resource(),
+                instances,
+            },
+            &[],
+            false,
+        );
+
+        Structure(pass.replaced(unbuilt).unwrap_or(unbuilt))
+    }
+
     fn read_version(&mut self, from: Version) -> Reading {
         let reading = self.readings;
 
@@ -272,7 +360,7 @@ pub struct Pass<'g, 'a> {
     index: usize,
 }
 
-impl Pass<'_, '_> {
+impl<'a> Pass<'_, 'a> {
     fn heard<T>(&mut self, said: std::result::Result<T, Misdeclared>) -> Option<T> {
         self.graph
             .heard(said.map_err(|why| Error::Misdeclared { why }))
@@ -296,7 +384,7 @@ impl Pass<'_, '_> {
         self.heard(said)
     }
 
-    fn bind(&mut self, binding: Binding, bound: Bound) {
+    fn bind(&mut self, binding: Binding, bound: Bound<'a>) {
         if let Some(work) = self.graph.works.get_mut(self.index) {
             work.bound.push((binding, bound));
         }
@@ -330,6 +418,60 @@ impl Pass<'_, '_> {
         self.bind(binding, Bound::Sampler(sampler));
 
         self
+    }
+
+    pub fn reads_heap(&mut self, binding: Binding, heap: &'a Heap) -> &mut Self {
+        self.bind(binding, Bound::Heap(heap));
+
+        self
+    }
+
+    pub fn traces(&mut self, binding: Binding, structure: Structure) -> &mut Self {
+        self.read(structure.0);
+        self.bind(binding, Bound::Traced(structure.0.resource()));
+
+        self
+    }
+
+    fn drawn_over(&mut self, picture: Picture, over: Over) -> Option<Version> {
+        match over {
+            Over::Nothing => self.replaced(picture.0),
+            Over::WhatIsThere => self.built_upon(picture.0),
+        }
+    }
+
+    pub fn draws_onto(&mut self, picture: Picture, over: Over) -> Picture {
+        if let Some(Work {
+            does: Does::Raster { onto, .. },
+            ..
+        }) = self.graph.works.get_mut(self.index)
+        {
+            onto.push(Onto {
+                resource: picture.0.resource(),
+                over,
+            });
+        } else {
+            self.graph.wrong.get_or_insert(Error::DrawsNothing);
+        }
+
+        self.drawn_over(picture, over).map_or(picture, Picture)
+    }
+
+    pub fn tests_depth_in(&mut self, picture: Picture, over: Over) -> Picture {
+        if let Some(Work {
+            does: Does::Raster { depth, .. },
+            ..
+        }) = self.graph.works.get_mut(self.index)
+        {
+            *depth = Some(Onto {
+                resource: picture.0.resource(),
+                over,
+            });
+        } else {
+            self.graph.wrong.get_or_insert(Error::DrawsNothing);
+        }
+
+        self.drawn_over(picture, over).map_or(picture, Picture)
     }
 
     fn stores(&mut self, binding: Binding, picture: Picture, builds_upon_it: bool) {
@@ -384,7 +526,7 @@ pub struct Filling<'g, 'a> {
     filled: Picture,
 }
 
-impl Filling<'_, '_> {
+impl<'a> Filling<'_, 'a> {
     pub const fn picture(&self) -> Picture {
         self.filled
     }
@@ -409,6 +551,12 @@ impl Filling<'_, '_> {
 
     pub fn samples_with(&mut self, binding: Binding, sampler: Sampler) -> &mut Self {
         self.pass.samples_with(binding, sampler);
+
+        self
+    }
+
+    pub fn reads_heap(&mut self, binding: Binding, heap: &'a Heap) -> &mut Self {
+        self.pass.reads_heap(binding, heap);
 
         self
     }

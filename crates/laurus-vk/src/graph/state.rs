@@ -17,6 +17,37 @@ impl Use {
         writes: true,
         needs_what_is_there: false,
     };
+    pub const DRAWN_UPON: Self = Self {
+        access: vk::AccessFlags2::from_raw(
+            vk::AccessFlags2::COLOR_ATTACHMENT_WRITE.as_raw()
+                | vk::AccessFlags2::COLOR_ATTACHMENT_READ.as_raw(),
+        ),
+        needs_what_is_there: true,
+        ..Self::DRAWN_INTO
+    };
+    pub const DEPTH_TESTED: Self = Self {
+        stage: vk::PipelineStageFlags2::from_raw(
+            vk::PipelineStageFlags2::EARLY_FRAGMENT_TESTS.as_raw()
+                | vk::PipelineStageFlags2::LATE_FRAGMENT_TESTS.as_raw(),
+        ),
+        access: vk::AccessFlags2::from_raw(
+            vk::AccessFlags2::DEPTH_STENCIL_ATTACHMENT_WRITE.as_raw()
+                | vk::AccessFlags2::DEPTH_STENCIL_ATTACHMENT_READ.as_raw(),
+        ),
+        layout: vk::ImageLayout::DEPTH_ATTACHMENT_OPTIMAL,
+        writes: true,
+        needs_what_is_there: false,
+    };
+    pub const BUILT: Self = Self {
+        stage: vk::PipelineStageFlags2::ACCELERATION_STRUCTURE_BUILD_KHR,
+        access: vk::AccessFlags2::from_raw(
+            vk::AccessFlags2::ACCELERATION_STRUCTURE_WRITE_KHR.as_raw()
+                | vk::AccessFlags2::ACCELERATION_STRUCTURE_READ_KHR.as_raw(),
+        ),
+        layout: vk::ImageLayout::GENERAL,
+        writes: true,
+        needs_what_is_there: false,
+    };
     pub const PRESENTED: Self = Self {
         stage: vk::PipelineStageFlags2::NONE,
         access: vk::AccessFlags2::NONE,
@@ -37,6 +68,23 @@ impl Use {
             stage,
             access: vk::AccessFlags2::SHADER_SAMPLED_READ,
             layout: vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,
+            writes: false,
+            needs_what_is_there: true,
+        }
+    }
+
+    pub const fn and_what_is_there(self, is_needed: bool) -> Self {
+        Self {
+            needs_what_is_there: is_needed,
+            ..self
+        }
+    }
+
+    pub const fn traced_at(stage: vk::PipelineStageFlags2) -> Self {
+        Self {
+            stage,
+            access: vk::AccessFlags2::ACCELERATION_STRUCTURE_READ_KHR,
+            layout: vk::ImageLayout::GENERAL,
             writes: false,
             needs_what_is_there: true,
         }

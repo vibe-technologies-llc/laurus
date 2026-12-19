@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::{ffi::CStr, sync::Arc};
 
 use ash::vk;
 use laurus_platform::Size;
@@ -8,6 +8,8 @@ use crate::{
     device::{self, Device},
     error::{Error, Op, Result},
     format::Format,
+    graph::Draw,
+    heap::Heap,
     shader::{Entry, Program, Stage},
 };
 
@@ -35,6 +37,12 @@ impl Canvas {
 pub struct Pipeline {
     laid: Laid,
     format: vk::Format,
+}
+
+pub struct Raster {
+    laid: Laid,
+    formats: Vec<vk::Format>,
+    depth: vk::Format,
 }
 
 pub struct Compute {
@@ -65,6 +73,122 @@ impl<'a> Module<'a> {
     }
 }
 
+impl Module<'_> {
+    fn both(
+        &self,
+        vertex: &'static CStr,
+        fragment: &'static CStr,
+    ) -> [vk::PipelineShaderStageCreateInfo<'static>; 2] {
+        [(Stage::Vertex, vertex), (Stage::Fragment, fragment)].map(|(stage, name)| {
+            vk::PipelineShaderStageCreateInfo::default()
+                .stage(stage.in_vulkan())
+                .module(self.raw)
+                .name(name)
+        })
+    }
+}
+
+fn drawing_entries(
+    program: &Program,
+    vertex: &Entry,
+    fragment: &Entry,
+) -> Result<(&'static CStr, &'static CStr)> {
+    let vertex = program
+        .entry_of(vertex, Stage::Vertex)
+        .ok_or_else(|| not_in_the_program(vertex))?;
+    let fragment = program
+        .entry_of(fragment, Stage::Fragment)
+        .ok_or_else(|| not_in_the_program(fragment))?;
+
+    Ok((vertex, fragment))
+}
+
+fn graphics(
+    device: &device::Shared,
+    stages: &[vk::PipelineShaderStageCreateInfo<'_>],
+    layout: vk::PipelineLayout,
+    formats: &[vk::Format],
+    depth: vk::Format,
+) -> Result<vk::Pipeline> {
+    let is_depth_tested = depth != vk::Format::UNDEFINED;
+    let no_vertices_are_fed = vk::PipelineVertexInputStateCreateInfo::default();
+    let assembled = vk::PipelineInputAssemblyStateCreateInfo::default()
+        .topology(vk::PrimitiveTopology::TRIANGLE_LIST);
+    let viewed = vk::PipelineViewportStateCreateInfo::default()
+        .viewport_count(1)
+        .scissor_count(1);
+    let rasterized = vk::PipelineRasterizationStateCreateInfo::default()
+        .polygon_mode(vk::PolygonMode::FILL)
+        .cull_mode(vk::CullModeFlags::NONE)
+        .front_face(vk::FrontFace::COUNTER_CLOCKWISE)
+        .line_width(THICKNESS_OF_A_LINE);
+    let sampled_once = vk::PipelineMultisampleStateCreateInfo::default()
+        .rasterization_samples(vk::SampleCountFlags::TYPE_1);
+    let nearer_is_greater = vk::PipelineDepthStencilStateCreateInfo::default()
+        .depth_test_enable(is_depth_tested)
+        .depth_write_enable(is_depth_tested)
+        .depth_compare_op(vk::CompareOp::GREATER);
+    let written_whole: Vec<_> = formats
+        .iter()
+        .map(|_| {
+            vk::PipelineColorBlendAttachmentState::default()
+                .color_write_mask(vk::ColorComponentFlags::RGBA)
+        })
+        .collect();
+    let blended = vk::PipelineColorBlendStateCreateInfo::default().attachments(&written_whole);
+    let set_each_frame = [vk::DynamicState::VIEWPORT, vk::DynamicState::SCISSOR];
+    let dynamic = vk::PipelineDynamicStateCreateInfo::default().dynamic_states(&set_each_frame);
+    let mut drawn_into = vk::PipelineRenderingCreateInfo::default()
+        .color_attachment_formats(formats)
+        .depth_attachment_format(depth);
+
+    let asked = [vk::GraphicsPipelineCreateInfo::default()
+        .stages(stages)
+        .vertex_input_state(&no_vertices_are_fed)
+        .input_assembly_state(&assembled)
+        .viewport_state(&viewed)
+        .rasterization_state(&rasterized)
+        .multisample_state(&sampled_once)
+        .depth_stencil_state(&nearer_is_greater)
+        .color_blend_state(&blended)
+        .dynamic_state(&dynamic)
+        .layout(layout)
+        .push_next(&mut drawn_into)];
+
+    let created = unsafe {
+        device
+            .raw()
+            .create_graphics_pipelines(vk::PipelineCache::null(), &asked, None)
+    };
+
+    Ok(created
+        .map_err(|(_, source)| source)
+        .map_err(Op::CreatingAPipeline.failed())?
+        .into_iter()
+        .next()
+        .unwrap_or_default())
+}
+
+fn look_at_the_whole(raw: &ash::Device, commands: vk::CommandBuffer, extent: vk::Extent2D) {
+    let whole = vk::Rect2D {
+        offset: vk::Offset2D::default(),
+        extent,
+    };
+    let viewport = vk::Viewport {
+        x: 0.0,
+        y: 0.0,
+        width: extent.width as f32,
+        height: extent.height as f32,
+        min_depth: 0.0,
+        max_depth: 1.0,
+    };
+
+    unsafe {
+        raw.cmd_set_viewport(commands, 0, &[viewport]);
+        raw.cmd_set_scissor(commands, 0, &[whole]);
+    }
+}
+
 const fn not_in_the_program(entry: &Entry) -> Error {
     Error::EntryNotInTheProgram {
         name: entry.name,
@@ -79,15 +203,9 @@ impl Pipeline {
         vertex: &Entry,
         fragment: &Entry,
     ) -> Result<Self> {
-        let vertex_name = program
-            .entry_of(vertex, Stage::Vertex)
-            .ok_or_else(|| not_in_the_program(vertex))?;
-        let fragment_name = program
-            .entry_of(fragment, Stage::Fragment)
-            .ok_or_else(|| not_in_the_program(fragment))?;
+        let (vertex_name, fragment_name) = drawing_entries(program, vertex, fragment)?;
 
         let device = &canvas.device;
-        let raw = device.raw();
         let module = Module::of(device, program)?;
 
         let mut pipeline = Self {
@@ -95,59 +213,16 @@ impl Pipeline {
             format: canvas.format,
         };
 
-        let stages = [
-            vk::PipelineShaderStageCreateInfo::default()
-                .stage(Stage::Vertex.in_vulkan())
-                .module(module.raw)
-                .name(vertex_name),
-            vk::PipelineShaderStageCreateInfo::default()
-                .stage(Stage::Fragment.in_vulkan())
-                .module(module.raw)
-                .name(fragment_name),
-        ];
-        let no_vertices_are_fed = vk::PipelineVertexInputStateCreateInfo::default();
-        let assembled = vk::PipelineInputAssemblyStateCreateInfo::default()
-            .topology(vk::PrimitiveTopology::TRIANGLE_LIST);
-        let viewed = vk::PipelineViewportStateCreateInfo::default()
-            .viewport_count(1)
-            .scissor_count(1);
-        let rasterized = vk::PipelineRasterizationStateCreateInfo::default()
-            .polygon_mode(vk::PolygonMode::FILL)
-            .cull_mode(vk::CullModeFlags::NONE)
-            .front_face(vk::FrontFace::COUNTER_CLOCKWISE)
-            .line_width(THICKNESS_OF_A_LINE);
-        let sampled_once = vk::PipelineMultisampleStateCreateInfo::default()
-            .rasterization_samples(vk::SampleCountFlags::TYPE_1);
-        let written_whole = [vk::PipelineColorBlendAttachmentState::default()
-            .color_write_mask(vk::ColorComponentFlags::RGBA)];
-        let blended = vk::PipelineColorBlendStateCreateInfo::default().attachments(&written_whole);
-        let set_each_frame = [vk::DynamicState::VIEWPORT, vk::DynamicState::SCISSOR];
-        let dynamic = vk::PipelineDynamicStateCreateInfo::default().dynamic_states(&set_each_frame);
-        let formats = [pipeline.format];
-        let mut drawn_into =
-            vk::PipelineRenderingCreateInfo::default().color_attachment_formats(&formats);
+        let stages = module.both(vertex_name, fragment_name);
+        let raw = graphics(
+            device,
+            &stages,
+            pipeline.laid.layout,
+            &[canvas.format],
+            vk::Format::UNDEFINED,
+        )?;
 
-        let asked = [vk::GraphicsPipelineCreateInfo::default()
-            .stages(&stages)
-            .vertex_input_state(&no_vertices_are_fed)
-            .input_assembly_state(&assembled)
-            .viewport_state(&viewed)
-            .rasterization_state(&rasterized)
-            .multisample_state(&sampled_once)
-            .color_blend_state(&blended)
-            .dynamic_state(&dynamic)
-            .layout(pipeline.laid.layout)
-            .push_next(&mut drawn_into)];
-
-        let created =
-            unsafe { raw.create_graphics_pipelines(vk::PipelineCache::null(), &asked, None) };
-
-        pipeline.laid.raw = created
-            .map_err(|(_, source)| source)
-            .map_err(Op::CreatingAPipeline.failed())?
-            .into_iter()
-            .next()
-            .unwrap_or_default();
+        pipeline.laid.raw = raw;
 
         Ok(pipeline)
     }
@@ -166,23 +241,69 @@ impl Pipeline {
 
     pub(crate) fn fill(&self, commands: vk::CommandBuffer, extent: vk::Extent2D) {
         let raw = self.laid.device.raw();
-        let whole = vk::Rect2D {
-            offset: vk::Offset2D::default(),
-            extent,
-        };
-        let viewport = vk::Viewport {
-            x: 0.0,
-            y: 0.0,
-            width: extent.width as f32,
-            height: extent.height as f32,
-            min_depth: 0.0,
-            max_depth: 1.0,
-        };
+
+        look_at_the_whole(raw, commands, extent);
 
         unsafe {
-            raw.cmd_set_viewport(commands, 0, &[viewport]);
-            raw.cmd_set_scissor(commands, 0, &[whole]);
             raw.cmd_draw(commands, CORNERS_OF_ONE_TRIANGLE_OVER_THE_PICTURE, 1, 0, 0);
+        }
+    }
+}
+
+impl Raster {
+    pub fn new(
+        device: &Device,
+        program: &Program,
+        [vertex, fragment]: [&Entry; 2],
+        onto: &[Format],
+        depth: Option<Format>,
+    ) -> Result<Self> {
+        let (vertex_name, fragment_name) = drawing_entries(program, vertex, fragment)?;
+        let device = device.shared();
+        let module = Module::of(device, program)?;
+
+        let mut raster = Self {
+            laid: Laid::out(device, program, vk::PipelineBindPoint::GRAPHICS)?,
+            formats: onto.iter().map(|format| format.in_vulkan()).collect(),
+            depth: depth.map_or(vk::Format::UNDEFINED, Format::in_vulkan),
+        };
+
+        raster.laid.raw = graphics(
+            device,
+            &module.both(vertex_name, fragment_name),
+            raster.laid.layout,
+            &raster.formats,
+            raster.depth,
+        )?;
+
+        Ok(raster)
+    }
+
+    pub(crate) const fn laid(&self) -> &Laid {
+        &self.laid
+    }
+
+    pub(crate) fn draws_into(&self, formats: &[vk::Format], depth: vk::Format) -> bool {
+        self.formats == formats && self.depth == depth
+    }
+
+    pub(crate) fn draw(
+        &self,
+        commands: vk::CommandBuffer,
+        extent: vk::Extent2D,
+        indices: &Heap,
+        draws: &[Draw],
+    ) {
+        let raw = self.laid.device.raw();
+
+        look_at_the_whole(raw, commands, extent);
+
+        unsafe {
+            raw.cmd_bind_index_buffer(commands, indices.buffer().raw(), 0, vk::IndexType::UINT32);
+
+            for draw in draws {
+                raw.cmd_draw_indexed(commands, draw.indices, 1, draw.first_index, 0, draw.number);
+            }
         }
     }
 }

@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::{mem, slice, sync::Arc};
 
 use ash::vk;
 
@@ -7,17 +7,20 @@ use crate::{
     error::{Error, Op, Result},
     retired::Retired,
     shader::{Binding, Count, Kind, Program},
+    texture,
 };
 
+const ANISOTROPY: f32 = 8.0;
 pub const SEEN_BY: vk::ShaderStageFlags = vk::ShaderStageFlags::ALL;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Sampler {
     SmoothHeldAtTheEdge,
+    SmoothRepeated,
 }
 
 impl Sampler {
-    pub(crate) const ALL: [Self; 1] = [Self::SmoothHeldAtTheEdge];
+    pub(crate) const ALL: [Self; 2] = [Self::SmoothHeldAtTheEdge, Self::SmoothRepeated];
 
     pub(crate) fn created(self, device: &ash::Device) -> Result<vk::Sampler> {
         let asked = match self {
@@ -29,10 +32,24 @@ impl Sampler {
                 .address_mode_v(vk::SamplerAddressMode::CLAMP_TO_EDGE)
                 .address_mode_w(vk::SamplerAddressMode::CLAMP_TO_EDGE)
                 .max_lod(vk::LOD_CLAMP_NONE),
+            Self::SmoothRepeated => vk::SamplerCreateInfo::default()
+                .mag_filter(vk::Filter::LINEAR)
+                .min_filter(vk::Filter::LINEAR)
+                .mipmap_mode(vk::SamplerMipmapMode::LINEAR)
+                .address_mode_u(vk::SamplerAddressMode::REPEAT)
+                .address_mode_v(vk::SamplerAddressMode::REPEAT)
+                .address_mode_w(vk::SamplerAddressMode::REPEAT)
+                .anisotropy_enable(true)
+                .max_anisotropy(ANISOTROPY)
+                .max_lod(vk::LOD_CLAMP_NONE),
         };
 
         unsafe { device.create_sampler(&asked, None) }.map_err(Op::CreatingASampler.failed())
     }
+}
+
+pub fn is_the_table_of_textures(binding: &Binding) -> bool {
+    binding.count == Count::Unbounded && binding.kind == Kind::SampledImage && binding.binding == 0
 }
 
 const fn descriptor_of(kind: Kind) -> vk::DescriptorType {
@@ -52,6 +69,7 @@ pub struct Laid {
     pub point: vk::PipelineBindPoint,
     pub layout: vk::PipelineLayout,
     pub sets: Vec<vk::DescriptorSetLayout>,
+    pub textures_at: Option<usize>,
     pub bindings: &'static [Binding],
     pub pushed_bytes: u32,
     pub device: Arc<device::Shared>,
@@ -64,7 +82,15 @@ impl Laid {
         point: vk::PipelineBindPoint,
     ) -> Result<Self> {
         for binding in program.bindings {
-            if binding.count != Count::One {
+            let is_alone = program
+                .bindings
+                .iter()
+                .filter(|other| other.set == binding.set)
+                .count()
+                == 1;
+            let is_the_table = is_the_table_of_textures(binding) && is_alone;
+
+            if binding.count != Count::One && !is_the_table {
                 return Err(Error::BindsMoreThanOne {
                     set: binding.set,
                     binding: binding.binding,
@@ -78,6 +104,7 @@ impl Laid {
             point,
             layout: vk::PipelineLayout::null(),
             sets: Vec::new(),
+            textures_at: None,
             bindings: program.bindings,
             pushed_bytes: program.push_constant_bytes,
             device: Arc::clone(device),
@@ -90,6 +117,19 @@ impl Laid {
             .unwrap_or(0);
 
         for set in 0..sets {
+            if program
+                .bindings
+                .iter()
+                .any(|binding| binding.set == set && is_the_table_of_textures(binding))
+            {
+                let most = device.with_the_textures(|table, _| table.most());
+
+                laid.sets.push(texture::layout_of(raw, most)?);
+                laid.textures_at = Some(set as usize);
+
+                continue;
+            }
+
             let bindings: Vec<_> = program
                 .bindings
                 .iter()
@@ -166,7 +206,7 @@ impl Drop for Laid {
             Retired::Pipeline {
                 raw: self.raw,
                 layout: self.layout,
-                sets: std::mem::take(&mut self.sets),
+                sets: mem::take(&mut self.sets),
             },
             None,
         );
@@ -176,6 +216,7 @@ impl Drop for Laid {
 pub enum Filled {
     Image(vk::DescriptorImageInfo),
     Buffer(vk::DescriptorBufferInfo),
+    Structure(vk::AccelerationStructureKHR),
 }
 
 const SETS_OF_A_POOL: u32 = 64;
@@ -269,18 +310,51 @@ impl Sets {
             return Ok(Vec::new());
         }
 
-        let sets = self.allocated(&laid.sets)?;
+        let table = laid.textures_at;
+        let asked: Vec<_> = laid
+            .sets
+            .iter()
+            .enumerate()
+            .filter(|(index, _)| Some(*index) != table)
+            .map(|(_, set)| *set)
+            .collect();
+        let mut sets = if asked.is_empty() {
+            Vec::new()
+        } else {
+            self.allocated(&asked)?
+        };
+
+        if let Some(index) = table {
+            sets.insert(index, self.device.with_the_textures(|table, _| table.set()));
+        }
+
+        let structures: Vec<_> = with
+            .iter()
+            .map(|(_, filled)| match filled {
+                Filled::Structure(structure) => *structure,
+                _ => vk::AccelerationStructureKHR::null(),
+            })
+            .collect();
+        let mut traced: Vec<_> = structures
+            .iter()
+            .map(|structure| {
+                vk::WriteDescriptorSetAccelerationStructureKHR::default()
+                    .acceleration_structures(slice::from_ref(structure))
+            })
+            .collect();
         let written: Vec<_> = with
             .iter()
-            .map(|(binding, filled)| {
+            .zip(&mut traced)
+            .map(|((binding, filled), traced)| {
                 let write = vk::WriteDescriptorSet::default()
                     .dst_set(sets[binding.set as usize])
                     .dst_binding(binding.binding)
                     .descriptor_type(descriptor_of(binding.kind));
 
                 match filled {
-                    Filled::Image(image) => write.image_info(std::slice::from_ref(image)),
-                    Filled::Buffer(buffer) => write.buffer_info(std::slice::from_ref(buffer)),
+                    Filled::Image(image) => write.image_info(slice::from_ref(image)),
+                    Filled::Buffer(buffer) => write.buffer_info(slice::from_ref(buffer)),
+                    Filled::Structure(_) => write.descriptor_count(1).push_next(traced),
                 }
             })
             .collect();

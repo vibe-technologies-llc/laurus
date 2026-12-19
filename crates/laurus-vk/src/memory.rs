@@ -18,7 +18,7 @@ const BYTES_OF_A_BLOCK: u64 = 64 << 20;
 pub const WHOLE_COLOUR_IMAGE: vk::ImageSubresourceRange = vk::ImageSubresourceRange {
     aspect_mask: vk::ImageAspectFlags::COLOR,
     base_mip_level: 0,
-    level_count: 1,
+    level_count: vk::REMAINING_MIP_LEVELS,
     base_array_layer: 0,
     layer_count: 1,
 };
@@ -165,9 +165,16 @@ impl Allocator {
         holding: Holding,
     ) -> Result<Held> {
         let bytes = bytes_of_a_block_holding(needed);
+        let mut addressed =
+            vk::MemoryAllocateFlagsInfo::default().flags(vk::MemoryAllocateFlags::DEVICE_ADDRESS);
         let allocated = vk::MemoryAllocateInfo::default()
             .allocation_size(bytes)
             .memory_type_index(kind);
+
+        let allocated = match holding {
+            Holding::Buffers => allocated.push_next(&mut addressed),
+            Holding::Images => allocated,
+        };
         let raw = unsafe { device.allocate_memory(&allocated, None) }
             .map_err(Op::AllocatingMemory.failed())?;
 
@@ -300,6 +307,16 @@ impl Buffer {
         self.bytes
     }
 
+    pub const fn device(&self) -> &Arc<device::Shared> {
+        &self.device
+    }
+
+    pub fn address(&self) -> vk::DeviceAddress {
+        let asked = vk::BufferDeviceAddressInfo::default().buffer(self.raw);
+
+        unsafe { self.device.raw().get_buffer_device_address(&asked) }
+    }
+
     pub fn write(&mut self, at: u64, written: &[u8]) -> Result<()> {
         let mapped = self.mapped()?;
         let fits = at
@@ -351,6 +368,16 @@ impl Image {
         extent: vk::Extent2D,
         usage: vk::ImageUsageFlags,
     ) -> Result<Self> {
+        Self::with_levels(device, format, extent, 1, usage)
+    }
+
+    pub fn with_levels(
+        device: &Arc<device::Shared>,
+        format: Format,
+        extent: vk::Extent2D,
+        levels: u32,
+        usage: vk::ImageUsageFlags,
+    ) -> Result<Self> {
         let most = device.largest_picture();
 
         if extent.width > most || extent.height > most {
@@ -365,7 +392,7 @@ impl Image {
             .image_type(vk::ImageType::TYPE_2D)
             .format(format.in_vulkan())
             .extent(extent.into())
-            .mip_levels(1)
+            .mip_levels(levels)
             .array_layers(1)
             .samples(vk::SampleCountFlags::TYPE_1)
             .tiling(vk::ImageTiling::OPTIMAL)
@@ -412,6 +439,20 @@ impl Image {
 
     pub fn is_of(&self, device: &Arc<device::Shared>) -> bool {
         Arc::ptr_eq(&self.device, device)
+    }
+
+    pub const fn device(&self) -> &Arc<device::Shared> {
+        &self.device
+    }
+
+    pub fn taken_apart(mut self) -> (vk::Image, vk::ImageView) {
+        let parts = (self.raw, self.view);
+
+        self.raw = vk::Image::null();
+        self.view = vk::ImageView::null();
+        self.held = None;
+
+        parts
     }
 
     pub const fn view(&self) -> vk::ImageView {

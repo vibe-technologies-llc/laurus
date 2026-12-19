@@ -34,11 +34,11 @@ Chosen for 0.1.0, in the order they depend on each other: a path-traced frame of
 scene, in a window whose colour is right.
 
 - [L · 0.1.0] **The frame graph, further.** A frame is declared as a graph, planned and recorded
-  through `laurus-vk`, with passes that fill, compute and read back over pictures and records,
-  and history kept between frames (`render.md`). Left: a pass that rasterizes geometry, depth
-  tested, into several pictures; then state per subresource, for mip chains; and passes on a
-  second queue, with the dependency carried on a timeline, so acceleration-structure builds can
-  leave the main queue without a second graph.
+  through `laurus-vk`, with passes that fill, rasterize, compute, build the top structure and
+  read back (`render.md`). Left: state per subresource, for mip chains; and passes on a second
+  queue, with the dependency carried on a timeline, so acceleration-structure builds can leave
+  the main queue without a second graph. A `Load` waits for what it copied; streaming needs one
+  that is asked whether it has landed instead, and a heap that grows.
 - [L · 0.1.0] **A G-buffer of an imported scene.** glTF read by a pure-Rust loader into
   GPU-ready resources through the renderer's own seam; a visibility pass; the deferred
   texturing pass that fills the G-buffer. Textures have global bindless handles (hans gave

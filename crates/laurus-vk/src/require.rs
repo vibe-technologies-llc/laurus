@@ -19,6 +19,9 @@ pub const EXTENSIONS: [&CStr; 5] = [
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Feature {
+    SamplerAnisotropy,
+    GeometryShader,
+    DescriptorBindingUpdateUnusedWhilePending,
     ShaderStorageImageReadWithoutFormat,
     ShaderStorageImageWriteWithoutFormat,
     ShaderDrawParameters,
@@ -39,7 +42,10 @@ pub enum Feature {
 }
 
 impl Feature {
-    pub const ALL: [Self; 17] = [
+    pub const ALL: [Self; 20] = [
+        Self::SamplerAnisotropy,
+        Self::GeometryShader,
+        Self::DescriptorBindingUpdateUnusedWhilePending,
         Self::ShaderStorageImageReadWithoutFormat,
         Self::ShaderStorageImageWriteWithoutFormat,
         Self::ShaderDrawParameters,
@@ -63,6 +69,13 @@ impl Feature {
         match self {
             Self::ShaderStorageImageReadWithoutFormat => "shaderStorageImageReadWithoutFormat",
             Self::ShaderStorageImageWriteWithoutFormat => "shaderStorageImageWriteWithoutFormat",
+            Self::SamplerAnisotropy => "samplerAnisotropy",
+            Self::GeometryShader => "geometryShader",
+
+            Self::DescriptorBindingUpdateUnusedWhilePending => {
+                "descriptorBindingUpdateUnusedWhilePending"
+            }
+
             Self::BufferDeviceAddress => "bufferDeviceAddress",
             Self::DescriptorIndexing => "descriptorIndexing",
             Self::RuntimeDescriptorArray => "runtimeDescriptorArray",

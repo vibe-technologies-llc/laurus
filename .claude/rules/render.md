@@ -8,8 +8,8 @@ paths:
 # The renderer
 
 The Vulkan instance, the choice of a device, the surface, the swapchain, memory, the shader
-build, one pipeline and the frame graph that runs it are built, and what is presented is a
-calibrated test pattern; the rest are the decisions the first code is written against. Each
+build, pipelines, loads, and the frame graph that runs them are built, and what is presented is
+a calibrated test pattern; the rest are the decisions the first code is written against. Each
 becomes a rule with its test as it lands, and the order of work is `docs/ROADMAP.md`.
 
 ## The frame
@@ -65,7 +65,9 @@ world it must eventually hold, not for the test scene in front of it.
   the descriptor indexing a global table of textures needs, timeline semaphores, the scalar
   block layout every shader is compiled to, the draw parameters Slang writes a vertex's index
   with, storage images read and written without a format in the shader (the format is the
-  picture's, said once in Rust), dynamic rendering, synchronization2 and the three of ray tracing. What is merely useful (mesh
+  picture's, said once in Rust), dynamic rendering, synchronization2, the three of ray tracing, samplers
+  that reach along a slope (`SamplerAnisotropy`, or every floor is a blur), and
+  `GeometryShader`, which no one uses but without which a fragment is not told its triangle. What is merely useful (mesh
   shaders, present timing, HDR metadata) is optional and probed when its code lands.
 - **A feature is declared once.** `Feature` is the list; the one `match` in `features.rs`
   ties each to its field of Vulkan's structures, and both asking a device what it offers and
@@ -154,8 +156,9 @@ world it must eventually hold, not for the test scene in front of it.
   through its own offset and nothing maps or unmaps per use.
 - **A buffer or an image knows its size and gives its memory back when dropped**, and a block
   left whole is returned to the driver at once: `memory` on the device says what is reserved
-  and what is used, and a device holding nothing has reserved nothing
-  (`what_is_dropped_gives_its_memory_back_and_the_blocks_with_it`,
+  and what is used, and a device just opened holds one white texel
+  (`a_device_just_opened_holds_one_small_texture_and_one_block`,
+  `what_is_dropped_gives_its_memory_back_and_the_blocks_with_it`,
   `small_things_share_the_blocks_already_reserved`,
   `what_is_larger_than_a_block_is_given_one_of_its_own`).
 
@@ -168,6 +171,31 @@ last submitted and is destroyed, its memory given back, once the timeline has pa
 once when nothing is in flight, otherwise at the next submission or when something is retired
 after it. So no caller counts frames, and a pipeline, a buffer, an image or a swapchain
 replaced in the middle of play stalls nothing. A command buffer waits on the same numbers.
+
+## Loading
+
+- **What goes onto the GPU to stay goes through a `Load`**, a transaction: things are placed
+  into it, and `finish` copies them all, builds the structures over them and waits. Until then
+  none `has_landed`, a graph that would draw or trace one is `NotLoadedYet`
+  (`what_has_not_landed_is_not_traced_and_indices_are_held_to_their_heap`), and a load dropped
+  unfinished leaves nothing behind.
+- **Vertices and indices live in one `Heap`**, a buffer that is at once read by shaders, drawn
+  from and traced from, so what is rasterized and what is hit cannot differ. A `Placed` is a
+  stretch of it that goes back when the last holder lets go and no frame can still read it
+  (`a_heap_gives_back_what_was_dropped_and_says_when_it_is_full`). A heap does not grow yet.
+- **A texture is a slot in one table for the whole device.** A shader declares
+  `Texture2D textures[]` alone in a set and the table is bound to it without the pass saying
+  so; a material holds the number. The table is only written once a texture has landed, and a
+  slot nothing holds shows a white texel, so no number a shader can form reads a missing
+  descriptor (`a_texture_is_sampled_by_its_slot_and_a_slot_let_go_is_white`).
+- **A bottom structure is compacted as it is loaded** (`Triangles` to `Bottom`), built in
+  batches whose scratch memory is bounded. The first bytes of a vertex are its position, four
+  normalised sixteen-bit integers, read by the build as they are stored; what undoes the
+  quantisation is part of the instance's placing.
+- **The top structure is built by the graph**, from the instances a frame names (`Traced`), on
+  the frame's own timeline, and keeps what it traces alive until that frame has landed.
+- **Every triangle has two sides**, to a ray and to the rasterizer: nothing is culled by its
+  facing, so a wall cannot be there for one and not the other.
 
 ## Pipelines
 
@@ -188,6 +216,12 @@ replaced in the middle of play stalls nothing. A command buffer waits on the sam
   (`a_pass_that_does_not_bind_what_its_program_declares_is_refused`). Descriptor sets come from
   pools a flight owns and starts over when its turn comes again (`Sets`); bytes a pass is given
   are copied into one buffer a flight owns the same way.
+- **`Raster` draws a list of `Draw`s from a heap** into several pictures and a depth picture.
+  There is no vertex input: the vertex stage reads the heap by the index it is given, and a
+  draw's number arrives as its first instance. Depth is reversed, cleared to nothing and passed
+  by what is nearer, in the pipeline and nowhere else. Over what is there or over nothing is
+  said as each target is named (`Over`). What is drawn is what a ray through the pixel hits
+  (`what_is_rasterized_is_what_a_ray_through_the_pixel_hits`).
 - **`laurus-vk`'s own tests draw with shaders of their own**, `tests/shaders`, built by its
   build script through `laurus-shader`.
 - **The renderer's shaders are built by its build script** over `laurus-shader`, into a
@@ -198,8 +232,8 @@ replaced in the middle of play stalls nothing. A command buffer waits on the sam
 - **Every command of a frame is recorded through a graph, and the graph is in `laurus-vk`.**
   The layouts and barriers that make a command valid are preconditions of the foreign calls,
   so the types that make them true sit with the `unsafe`; the renderer declares the frame and
-  records nothing itself. A pass is a kind of work (`fill`, `compute`, `read`), never a closure handed a
-  command buffer, so what it reads and writes is what it does and cannot be declared wrongly.
+  records nothing itself. A pass is a kind of work (`fill`, `raster`, `compute`, `structure`,
+  `read`), never a closure handed a command buffer, so what it reads and writes is what it does and cannot be declared wrongly.
 - **Writing a picture gives a new version of it, and a pass names the version it reads.** From
   that alone the planner (`Declared`, arithmetic with no device in it) derives the frame: a
   pass runs after the one that wrote what it reads and before the one that replaces it,
@@ -242,7 +276,7 @@ replaced in the middle of play stalls nothing. A command buffer waits on the sam
   live in, and `FRAMES_IN_FLIGHT` command buffers, each waited for only when its turn comes
   again, so recording a frame never waits for the one before it.
 - **An image no graph uses any more is dropped from the pool**, and so retired like anything
-  else (*Retiring*, below;
+  else (*Retiring*, above;
   `an_image_no_graph_uses_any_more_is_given_back_once_its_last_frame_has_landed`).
 - **Reading a picture back waits for its frame to land**, so it is for tests and captures;
   a frame that is presented reads nothing. A picture is of a `Format` named for what it holds;

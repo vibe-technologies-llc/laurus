@@ -24,6 +24,13 @@ impl Chain {
                 &mut self.of_1_0.shader_storage_image_write_without_format
             }
 
+            Feature::SamplerAnisotropy => &mut self.of_1_0.sampler_anisotropy,
+            Feature::GeometryShader => &mut self.of_1_0.geometry_shader,
+
+            Feature::DescriptorBindingUpdateUnusedWhilePending => {
+                &mut self.of_1_2.descriptor_binding_update_unused_while_pending
+            }
+
             Feature::ShaderDrawParameters => &mut self.of_1_1.shader_draw_parameters,
             Feature::BufferDeviceAddress => &mut self.of_1_2.buffer_device_address,
             Feature::DescriptorIndexing => &mut self.of_1_2.descriptor_indexing,

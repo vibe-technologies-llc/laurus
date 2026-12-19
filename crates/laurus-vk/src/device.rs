@@ -1,17 +1,20 @@
 use std::{cmp::Reverse, sync::Arc};
 
-use ash::vk;
+use ash::{khr, vk};
 use parking_lot::Mutex;
 
 use crate::{
     binding::Sampler,
     error::{Error, Memory, Op, Refusals, Refused, Result},
     features,
+    format::Format,
     instance::{self, Instance},
-    memory::{Allocator, Held, Holding, MemoryUse},
+    load::Commands,
+    memory::{Allocator, Held, Holding, Image, MemoryUse, WHOLE_COLOUR_IMAGE},
     require::{Capabilities, EXTENSIONS, Features, missing},
     retired::{Graveyard, Retired},
     surface::{self, Surface},
+    texture::Table,
     version::Version,
 };
 
@@ -167,7 +170,11 @@ pub(crate) struct Shared {
     physical: vk::PhysicalDevice,
     description: Description,
     limits: vk::PhysicalDeviceLimits,
+    scratch_alignment: u64,
     samplers: Vec<vk::Sampler>,
+    textures: Mutex<Table>,
+    nothing: Mutex<(vk::Image, vk::ImageView)>,
+    structures: khr::acceleration_structure::Device,
     main_family: u32,
     main_queue: Mutex<MainQueue>,
     landed: vk::Semaphore,
@@ -191,6 +198,21 @@ impl Shared {
 
     pub(crate) const fn largest_picture(&self) -> u32 {
         self.limits.max_image_dimension2_d
+    }
+
+    pub(crate) const fn structures(&self) -> &khr::acceleration_structure::Device {
+        &self.structures
+    }
+
+    pub(crate) const fn scratch_alignment(&self) -> u64 {
+        self.scratch_alignment
+    }
+
+    pub(crate) fn with_the_textures<T>(
+        &self,
+        work: impl FnOnce(&mut Table, &ash::Device) -> T,
+    ) -> T {
+        work(&mut self.textures.lock(), &self.raw)
     }
 
     pub(crate) const fn limits(&self) -> &vk::PhysicalDeviceLimits {
@@ -279,11 +301,15 @@ impl Shared {
     }
 
     fn destroy_what_waits_until(&self, landed: u64) {
-        self.retired
-            .lock()
-            .destroy_what_landed(&self.raw, landed, |held| {
+        let landed = self.retired.lock().landed(landed);
+
+        for waiting in landed {
+            waiting.retired.destroy(self);
+
+            if let Some(held) = waiting.held {
                 self.memory.lock().give_back(&self.raw, held);
-            });
+            }
+        }
     }
 
     pub(crate) fn hold(
@@ -312,7 +338,14 @@ impl Drop for Shared {
         self.destroy_what_waits_until(EVERYTHING);
         self.memory.get_mut().release_all(&self.raw);
 
+        self.textures.get_mut().destroy(&self.raw);
+
+        let (image, view) = *self.nothing.get_mut();
+
         unsafe {
+            self.raw.destroy_image_view(view, None);
+            self.raw.destroy_image(image, None);
+
             for sampler in self.samplers.drain(..) {
                 self.raw.destroy_sampler(sampler, None);
             }
@@ -330,6 +363,63 @@ fn timeline_of(device: &ash::Device) -> Result<vk::Semaphore> {
     let asked = vk::SemaphoreCreateInfo::default().push_next(&mut counting);
 
     unsafe { device.create_semaphore(&asked, None) }.map_err(Op::CreatingASemaphore.failed())
+}
+
+fn texture_of_nothing(device: &Arc<Shared>) -> Result<Image> {
+    let image = Image::new(
+        device,
+        Format::FourBytes,
+        vk::Extent2D {
+            width: 1,
+            height: 1,
+        },
+        vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::TRANSFER_DST,
+    )?;
+    let commands = Commands::begun(device)?;
+    let moved = |from, to| {
+        vk::ImageMemoryBarrier2::default()
+            .src_stage_mask(vk::PipelineStageFlags2::ALL_COMMANDS)
+            .src_access_mask(vk::AccessFlags2::MEMORY_WRITE)
+            .dst_stage_mask(vk::PipelineStageFlags2::ALL_COMMANDS)
+            .dst_access_mask(vk::AccessFlags2::MEMORY_READ | vk::AccessFlags2::MEMORY_WRITE)
+            .old_layout(from)
+            .new_layout(to)
+            .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+            .dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+            .image(image.raw())
+            .subresource_range(WHOLE_COLOUR_IMAGE)
+    };
+    let to_be_written = [moved(
+        vk::ImageLayout::UNDEFINED,
+        vk::ImageLayout::TRANSFER_DST_OPTIMAL,
+    )];
+    let to_be_sampled = [moved(
+        vk::ImageLayout::TRANSFER_DST_OPTIMAL,
+        vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,
+    )];
+    let white = vk::ClearColorValue { float32: [1.0; 4] };
+
+    unsafe {
+        device.raw.cmd_pipeline_barrier2(
+            commands.buffer,
+            &vk::DependencyInfo::default().image_memory_barriers(&to_be_written),
+        );
+        device.raw.cmd_clear_color_image(
+            commands.buffer,
+            image.raw(),
+            vk::ImageLayout::TRANSFER_DST_OPTIMAL,
+            &white,
+            &[WHOLE_COLOUR_IMAGE],
+        );
+        device.raw.cmd_pipeline_barrier2(
+            commands.buffer,
+            &vk::DependencyInfo::default().image_memory_barriers(&to_be_sampled),
+        );
+    }
+
+    device.wait_for(commands.submitted()?)?;
+
+    Ok(image)
 }
 
 #[derive(Clone)]
@@ -387,12 +477,34 @@ impl Device {
 
         tracing::info!(name = description.name, vulkan = %description.vulkan, "opened a Vulkan device");
 
+        let mut structured = vk::PhysicalDeviceAccelerationStructurePropertiesKHR::default();
+        let mut indexed = vk::PhysicalDeviceVulkan12Properties::default();
+
+        let mut properties = vk::PhysicalDeviceProperties2::default()
+            .push_next(&mut structured)
+            .push_next(&mut indexed);
+
+        unsafe { raw.get_physical_device_properties2(physical, &mut properties) };
+
+        let limits = properties.properties.limits;
+        let textures_offered = indexed
+            .max_descriptor_set_update_after_bind_sampled_images
+            .min(indexed.max_per_stage_descriptor_update_after_bind_sampled_images);
+
+        let structures = khr::acceleration_structure::Device::new(raw, &device);
         let mut shared = Shared {
             raw: device,
             physical,
             description,
-            limits: unsafe { raw.get_physical_device_properties(physical) }.limits,
+            limits,
+            scratch_alignment: u64::from(
+                structured.min_acceleration_structure_scratch_offset_alignment,
+            )
+            .max(1),
             samplers: Vec::new(),
+            textures: Mutex::new(Table::unmade()),
+            nothing: Mutex::default(),
+            structures,
             main_family,
             main_queue: Mutex::new(MainQueue {
                 raw: main_queue,
@@ -410,9 +522,13 @@ impl Device {
             shared.samplers.push(created);
         }
 
-        Ok(Self {
-            shared: Arc::new(shared),
-        })
+        let shared = Arc::new(shared);
+        let (image, view) = texture_of_nothing(&shared)?.taken_apart();
+
+        *shared.nothing.lock() = (image, view);
+        shared.with_the_textures(|table, raw| table.make(raw, textures_offered, view))?;
+
+        Ok(Self { shared })
     }
 
     pub fn description(&self) -> &Description {

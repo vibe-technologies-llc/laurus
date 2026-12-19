@@ -5,21 +5,24 @@ use laurus_platform::Size;
 use parking_lot::Mutex;
 
 use super::{
-    Bound, Does, Graph, Reading, THE_FRAME, Work,
+    Bound, Does, Graph, Onto, Over, Reading, THE_FRAME, Work,
     plan::{Declared, Plan, Version},
     state::{Moved, State, Use},
 };
 use crate::{
-    binding::{Filled, Laid, Sets},
+    binding::{Filled, Laid, Sets, is_the_table_of_textures},
     device::{self, Device, Submission},
     error::{Error, Memory, Op, Result},
     format::Format,
     memory::{Buffer, Image, WHOLE_COLOUR_IMAGE},
     shader::{Binding, Kind},
+    structure::{BYTES_OF_AN_INSTANCE, Top},
     swapchain::{Frame, NOTHING_DRAWN, Presented},
 };
 
 const FRAMES_IN_FLIGHT: usize = 2;
+const THE_INSTANCES: usize = usize::MAX;
+const BYTES_OF_AN_INDEX: u64 = 4;
 const BYTES_OF_A_FLOAT: usize = size_of::<f32>();
 const BYTES_OF_FOUR_FLOATS: usize = 4 * BYTES_OF_A_FLOAT;
 const ONE_LAYER: vk::ImageSubresourceLayers = vk::ImageSubresourceLayers {
@@ -40,16 +43,16 @@ const WHAT_A_LATER_GRAPH_MAY_DO: vk::ImageUsageFlags = vk::ImageUsageFlags::from
 pub enum Shape {
     Picture { format: Format, size: Size },
     Records { bytes: u64 },
+    Structure { most: u32 },
 }
 
 impl Shape {
     fn bytes(self) -> u64 {
         match self {
-            Self::Picture { format, size } => {
-                u64::from(size.width) * u64::from(size.height) * format.bytes_a_pixel()
-            }
+            Self::Picture { format, size } => format.bytes_of(size),
 
             Self::Records { bytes } => bytes,
+            Self::Structure { .. } => 0,
         }
     }
 }
@@ -64,6 +67,7 @@ const fn extent_of(size: Size) -> vk::Extent2D {
 enum Thing {
     Image(Image),
     Buffer(Buffer),
+    Structure(Top),
 }
 
 struct Pooled {
@@ -108,6 +112,9 @@ enum Place {
         raw: vk::Buffer,
         bytes: u64,
     },
+    Structure {
+        raw: vk::AccelerationStructureKHR,
+    },
 }
 
 impl Pooled {
@@ -119,7 +126,7 @@ impl Pooled {
                 format: Some(format),
                 extent: extent_of(size),
             },
-            (Thing::Image(image), Shape::Records { .. }) => Place::Image {
+            (Thing::Image(image), _) => Place::Image {
                 raw: image.raw(),
                 view: image.view(),
                 format: None,
@@ -128,6 +135,9 @@ impl Pooled {
             (Thing::Buffer(buffer), _) => Place::Buffer {
                 raw: buffer.raw(),
                 bytes: buffer.bytes(),
+            },
+            (Thing::Structure(top), _) => Place::Structure {
+                raw: top.built.raw(),
             },
         }
     }
@@ -204,11 +214,25 @@ struct Pictured {
 }
 
 impl Work<'_> {
+    fn is_of(&self, device: &Arc<device::Shared>) -> bool {
+        let bound = self.bound.iter().all(|(_, bound)| match bound {
+            Bound::Heap(heap) => heap.is_of(device),
+            _ => true,
+        });
+        let indexed = match &self.does {
+            Does::Raster { indices, .. } => indices.is_of(device),
+            _ => true,
+        };
+
+        bound && indexed && self.laid().is_none_or(|laid| laid.is_of(device))
+    }
+
     const fn laid(&self) -> Option<&Laid> {
         match &self.does {
             Does::Fill { pipeline, .. } => Some(pipeline.laid()),
             Does::Compute { pipeline, .. } => Some(pipeline.laid()),
-            Does::Read { .. } => None,
+            Does::Raster { pipeline, .. } => Some(pipeline.laid()),
+            Does::Read { .. } | Does::Build { .. } => None,
         }
     }
 
@@ -233,7 +257,7 @@ impl Work<'_> {
                 (Bound::Sampled(_), Kind::SampledImage)
                     | (Bound::Stored { .. }, Kind::StorageImage)
                     | (
-                        Bound::RecordsRead(_) | Bound::Bytes(_),
+                        Bound::RecordsRead(_) | Bound::Bytes(_) | Bound::Heap(_),
                         Kind::StorageBuffer { written: false }
                     )
                     | (
@@ -242,6 +266,7 @@ impl Work<'_> {
                     )
                     | (Bound::Bytes(_), Kind::UniformBuffer)
                     | (Bound::Sampler(_), Kind::Sampler)
+                    | (Bound::Traced(_), Kind::AccelerationStructure)
             );
 
             if !fits {
@@ -254,6 +279,7 @@ impl Work<'_> {
 
         match declared
             .iter()
+            .filter(|wanted| !is_the_table_of_textures(wanted))
             .find(|wanted| !self.bound.iter().any(|(binding, _)| binding == *wanted))
         {
             Some(missing) => Err(Error::NothingBound {
@@ -267,7 +293,10 @@ impl Work<'_> {
     const fn shaders_run_at(&self) -> vk::PipelineStageFlags2 {
         match self.does {
             Does::Compute { .. } => vk::PipelineStageFlags2::COMPUTE_SHADER,
-            Does::Fill { .. } | Does::Read { .. } => EITHER_DRAWING_SHADER,
+
+            Does::Fill { .. } | Does::Raster { .. } | Does::Read { .. } | Does::Build { .. } => {
+                EITHER_DRAWING_SHADER
+            }
         }
     }
 
@@ -284,12 +313,29 @@ impl Work<'_> {
                 into,
                 builds_upon_them: needs_what_is_there,
             } => Some((*into, Use::stored_into_at(at, *needs_what_is_there))),
-            Bound::Bytes(_) | Bound::Sampler(_) => None,
+            Bound::Traced(resource) => Some((*resource, Use::traced_at(at))),
+            Bound::Bytes(_) | Bound::Sampler(_) | Bound::Heap(_) => None,
         });
-        let done = match self.does {
-            Does::Fill { into, .. } => Some((into, Use::DRAWN_INTO)),
-            Does::Read { from, .. } => Some((from, Use::COPIED_FROM)),
-            Does::Compute { .. } => None,
+        let done = match &self.does {
+            Does::Fill { into, .. } => vec![(*into, Use::DRAWN_INTO)],
+            Does::Read { from, .. } => vec![(*from, Use::COPIED_FROM)],
+            Does::Build { into, .. } => vec![(*into, Use::BUILT)],
+            Does::Compute { .. } => Vec::new(),
+            Does::Raster { onto, depth, .. } => onto
+                .iter()
+                .map(|onto| match onto.over {
+                    Over::Nothing => (onto.resource, Use::DRAWN_INTO),
+                    Over::WhatIsThere => (onto.resource, Use::DRAWN_UPON),
+                })
+                .chain(depth.iter().map(|onto| {
+                    let is_needed = onto.over == Over::WhatIsThere;
+
+                    (
+                        onto.resource,
+                        Use::DEPTH_TESTED.and_what_is_there(is_needed),
+                    )
+                }))
+                .collect(),
         };
 
         bound.chain(done).collect()
@@ -299,6 +345,8 @@ impl Work<'_> {
 const fn usage_of(used: Use) -> vk::ImageUsageFlags {
     match used.layout {
         vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL => vk::ImageUsageFlags::COLOR_ATTACHMENT,
+        vk::ImageLayout::DEPTH_ATTACHMENT_OPTIMAL => vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT,
+
         vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL => vk::ImageUsageFlags::SAMPLED,
         vk::ImageLayout::TRANSFER_SRC_OPTIMAL => vk::ImageUsageFlags::TRANSFER_SRC,
         vk::ImageLayout::GENERAL => vk::ImageUsageFlags::STORAGE,
@@ -332,6 +380,7 @@ fn usages(
 struct Barriers {
     images: Vec<vk::ImageMemoryBarrier2<'static>>,
     buffers: Vec<vk::BufferMemoryBarrier2<'static>>,
+    memory: Vec<vk::MemoryBarrier2<'static>>,
 }
 
 impl Barriers {
@@ -364,11 +413,18 @@ impl Barriers {
                     .buffer(raw)
                     .size(vk::WHOLE_SIZE),
             ),
+            Place::Structure { .. } => self.memory.push(
+                vk::MemoryBarrier2::default()
+                    .src_stage_mask(moved.from.0)
+                    .src_access_mask(moved.from.1)
+                    .dst_stage_mask(moved.to.0)
+                    .dst_access_mask(moved.to.1),
+            ),
         }
     }
 
     fn record(&self, device: &ash::Device, commands: vk::CommandBuffer) {
-        if self.images.is_empty() && self.buffers.is_empty() {
+        if self.images.is_empty() && self.buffers.is_empty() && self.memory.is_empty() {
             return;
         }
 
@@ -377,7 +433,8 @@ impl Barriers {
                 commands,
                 &vk::DependencyInfo::default()
                     .image_memory_barriers(&self.images)
-                    .buffer_memory_barriers(&self.buffers),
+                    .buffer_memory_barriers(&self.buffers)
+                    .memory_barriers(&self.memory),
             );
         }
     }
@@ -385,6 +442,7 @@ impl Barriers {
 
 struct Given {
     buffer: vk::Buffer,
+    address: vk::DeviceAddress,
     spans: Vec<(usize, usize, u64, u64)>,
 }
 
@@ -489,6 +547,7 @@ impl Recorder {
                 vk::BufferUsageFlags::STORAGE_BUFFER | vk::BufferUsageFlags::TRANSFER_SRC,
                 Memory::OnTheDevice,
             )?),
+            Shape::Structure { most } => Thing::Structure(Top::new(&self.device, most)?),
         };
 
         self.pool.push(Pooled {
@@ -510,6 +569,7 @@ impl Recorder {
                 && match &pooled.thing {
                     Thing::Image(image) => image.is_of(&self.device),
                     Thing::Buffer(buffer) => buffer.is_of(&self.device),
+                    Thing::Structure(top) => top.built.is_of(&self.device),
                 }
         });
 
@@ -558,10 +618,7 @@ impl Recorder {
         left: &[(Version, &Kept, Shape)],
         keeps: &[(Version, &Kept)],
     ) -> Result<Recorded> {
-        let of_another_device = works
-            .iter()
-            .filter_map(Work::laid)
-            .any(|laid| !laid.is_of(&self.device))
+        let of_another_device = works.iter().any(|work| !work.is_of(&self.device))
             || frame.is_some_and(|frame| !frame.is_of(&self.device));
 
         if of_another_device {
@@ -660,12 +717,27 @@ impl Recorder {
         let apart = limits
             .min_uniform_buffer_offset_alignment
             .max(limits.min_storage_buffer_offset_alignment)
-            .max(1);
+            .max(BYTES_OF_AN_INSTANCE as u64);
         let mut spans = Vec::new();
         let mut written = Vec::new();
         let mut end = 0;
 
+        let mut structured = Vec::new();
+
         for pass in &plan.order {
+            if let Does::Build { instances, .. } = &works[*pass].does {
+                let bytes = instances
+                    .iter()
+                    .map(|instance| instance.written(&self.device))
+                    .collect::<Result<Vec<_>>>()?
+                    .concat();
+                let length = (bytes.len() as u64).max(1);
+
+                spans.push((*pass, THE_INSTANCES, end, length));
+                structured.push((end, bytes));
+                end = (end + length).next_multiple_of(apart);
+            }
+
             for (index, (_, bound)) in works[*pass].bound.iter().enumerate() {
                 if let Bound::Bytes(bytes) = bound {
                     let length = bytes.len() as u64;
@@ -687,7 +759,10 @@ impl Recorder {
             flight.given = Some(Buffer::new(
                 &self.device,
                 end.next_power_of_two(),
-                vk::BufferUsageFlags::UNIFORM_BUFFER | vk::BufferUsageFlags::STORAGE_BUFFER,
+                vk::BufferUsageFlags::UNIFORM_BUFFER
+                    | vk::BufferUsageFlags::STORAGE_BUFFER
+                    | vk::BufferUsageFlags::SHADER_DEVICE_ADDRESS
+                    | vk::BufferUsageFlags::ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_KHR,
                 Memory::WrittenByTheHost,
             )?);
         }
@@ -696,6 +771,10 @@ impl Recorder {
             for (at, bytes) in written {
                 buffer.write(at, bytes)?;
             }
+
+            for (at, bytes) in &structured {
+                buffer.write(*at, bytes)?;
+            }
         }
 
         Ok(Given {
@@ -703,6 +782,7 @@ impl Recorder {
                 .given
                 .as_ref()
                 .map_or(vk::Buffer::null(), Buffer::raw),
+            address: flight.given.as_ref().map_or(0, Buffer::address),
             spans,
         })
     }
@@ -750,6 +830,20 @@ impl Recorder {
                     }
 
                     Bound::Bytes(_) => Filled::Buffer(given.of(pass, index)?),
+                    Bound::Heap(heap) => Filled::Buffer(vk::DescriptorBufferInfo {
+                        buffer: heap.buffer().raw(),
+                        offset: 0,
+                        range: heap.bytes(),
+                    }),
+
+                    Bound::Traced(resource) => {
+                        let Place::Structure { raw } = place_of(*resource)? else {
+                            return None;
+                        };
+
+                        Filled::Structure(raw)
+                    }
+
                     Bound::Sampler(sampler) => Filled::Image(
                         vk::DescriptorImageInfo::default().sampler(self.device.sampler(*sampler)),
                     ),
@@ -832,6 +926,48 @@ impl Recorder {
                     pipeline.fill(commands, extent);
 
                     unsafe { raw.cmd_end_rendering(commands) };
+                }
+
+                Does::Raster {
+                    pipeline,
+                    indices,
+                    draws,
+                    onto,
+                    depth,
+                } => {
+                    let targets = Targets::of(onto, depth.as_ref(), &place_of)
+                        .filter(|targets| pipeline.draws_into(&targets.formats, targets.depth_of))
+                        .ok_or(Error::DrawsIntoOthers)?;
+                    let most = indices.bytes() / BYTES_OF_AN_INDEX;
+
+                    if let Some(past) = draws
+                        .iter()
+                        .find(|draw| u64::from(draw.first_index) + u64::from(draw.indices) > most)
+                    {
+                        return Err(Error::IndicesPastTheEnd {
+                            first_index: past.first_index,
+                            indices: past.indices,
+                        });
+                    }
+
+                    targets.begin(&raw, commands);
+                    pipeline.draw(commands, targets.extent, indices, draws);
+
+                    unsafe { raw.cmd_end_rendering(commands) };
+                }
+
+                Does::Build { into, instances } => {
+                    let built = homes.of[*into].map(|home| &self.pool[home].thing);
+
+                    if let Some(Thing::Structure(top)) = built
+                        && let Some(at) = given.of(*pass, THE_INSTANCES)
+                    {
+                        top.build(
+                            commands,
+                            given.address + at.offset,
+                            u32::try_from(instances.len()).unwrap_or(u32::MAX),
+                        );
+                    }
                 }
 
                 Does::Compute { pipeline, over } => {
@@ -988,6 +1124,102 @@ impl Recorder {
     }
 }
 
+struct Targets {
+    formats: Vec<vk::Format>,
+    depth_of: vk::Format,
+    extent: vk::Extent2D,
+    views: Vec<(vk::ImageView, Over)>,
+    depth: Option<(vk::ImageView, Over)>,
+}
+
+impl Targets {
+    fn of(
+        onto: &[Onto],
+        depth: Option<&Onto>,
+        place_of: &impl Fn(usize) -> Option<Place>,
+    ) -> Option<Self> {
+        let mut extents = Vec::new();
+
+        let mut viewed = |onto: &Onto| match place_of(onto.resource)? {
+            Place::Image {
+                view,
+                format,
+                extent,
+                ..
+            } => {
+                extents.push(extent);
+
+                Some((format.map(Format::in_vulkan)?, (view, onto.over)))
+            }
+
+            _ => None,
+        };
+
+        let (formats, views) = onto
+            .iter()
+            .map(&mut viewed)
+            .collect::<Option<Vec<_>>>()?
+            .into_iter()
+            .unzip();
+        let (depth_of, depth) = match depth {
+            Some(depth) => {
+                let (format, depth) = viewed(depth)?;
+
+                (format, Some(depth))
+            }
+
+            None => (vk::Format::UNDEFINED, None),
+        };
+        let extent = *extents.first()?;
+
+        extents
+            .iter()
+            .all(|other| *other == extent)
+            .then_some(Self {
+                formats,
+                depth_of,
+                extent,
+                views,
+                depth,
+            })
+    }
+
+    fn begin(&self, raw: &ash::Device, commands: vk::CommandBuffer) {
+        let attached = |(view, over): &(vk::ImageView, Over), layout| {
+            vk::RenderingAttachmentInfo::default()
+                .image_view(*view)
+                .image_layout(layout)
+                .load_op(match over {
+                    Over::Nothing => vk::AttachmentLoadOp::CLEAR,
+                    Over::WhatIsThere => vk::AttachmentLoadOp::LOAD,
+                })
+                .store_op(vk::AttachmentStoreOp::STORE)
+        };
+        let colours: Vec<_> = self
+            .views
+            .iter()
+            .map(|view| attached(view, vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL))
+            .collect();
+        let depth = self
+            .depth
+            .as_ref()
+            .map(|view| attached(view, vk::ImageLayout::DEPTH_ATTACHMENT_OPTIMAL));
+        let rendered = vk::RenderingInfo::default()
+            .render_area(vk::Rect2D {
+                offset: vk::Offset2D::default(),
+                extent: self.extent,
+            })
+            .layer_count(1)
+            .color_attachments(&colours);
+        let rendered = match &depth {
+            Some(depth) => rendered.depth_attachment(depth),
+            None => rendered,
+        };
+
+        unsafe { raw.cmd_begin_rendering(commands, &rendered) };
+    }
+}
+
 fn copied(raw: &ash::Device, commands: vk::CommandBuffer, from: Place, into: &Buffer) {
     match from {
         Place::Image {
@@ -1013,6 +1245,8 @@ fn copied(raw: &ash::Device, commands: vk::CommandBuffer, from: Place, into: &Bu
                 );
             }
         }
+
+        Place::Structure { .. } => {}
 
         Place::Buffer { raw: buffer, bytes } => {
             let region = [vk::BufferCopy::default().size(bytes)];

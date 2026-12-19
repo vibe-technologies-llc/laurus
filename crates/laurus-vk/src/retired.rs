@@ -1,8 +1,14 @@
 use std::sync::Arc;
 
 use ash::{khr, vk};
+use parking_lot::Mutex;
 
-use crate::{memory::Held, surface};
+use crate::{
+    device,
+    memory::Held,
+    spans::{Span, Spans},
+    surface,
+};
 
 pub struct Presenting {
     pub raw: vk::SwapchainKHR,
@@ -27,11 +33,21 @@ pub enum Retired {
         sets: Vec<vk::DescriptorSetLayout>,
     },
     DescriptorPool(vk::DescriptorPool),
+    CommandPool(vk::CommandPool),
+    QueryPool(vk::QueryPool),
+    Structure(vk::AccelerationStructureKHR),
+    Slot(u32),
+    Placed {
+        spans: Arc<Mutex<Spans>>,
+        span: Span,
+    },
     Presenting(Box<Presenting>),
 }
 
 impl Retired {
-    fn destroy(self, device: &ash::Device) {
+    pub fn destroy(self, of: &device::Shared) {
+        let device = of.raw();
+
         match self {
             Self::Buffer { raw } => unsafe { device.destroy_buffer(raw, None) },
 
@@ -50,6 +66,20 @@ impl Retired {
             },
 
             Self::DescriptorPool(pool) => unsafe { device.destroy_descriptor_pool(pool, None) },
+
+            Self::CommandPool(pool) => unsafe { device.destroy_command_pool(pool, None) },
+            Self::QueryPool(pool) => unsafe { device.destroy_query_pool(pool, None) },
+
+            Self::Structure(structure) => unsafe {
+                of.structures()
+                    .destroy_acceleration_structure(structure, None);
+            },
+
+            Self::Slot(slot) => {
+                of.with_the_textures(|table, device| table.let_go(device, slot));
+            }
+
+            Self::Placed { spans, span } => spans.lock().give_back(span),
 
             Self::Presenting(presenting) => {
                 let Presenting {
@@ -80,10 +110,10 @@ impl Retired {
     }
 }
 
-struct Waiting {
+pub struct Waiting {
     until: u64,
-    retired: Retired,
-    held: Option<Held>,
+    pub retired: Retired,
+    pub held: Option<Held>,
 }
 
 #[derive(Default)]
@@ -100,21 +130,9 @@ impl Graveyard {
         });
     }
 
-    pub fn destroy_what_landed(
-        &mut self,
-        device: &ash::Device,
-        landed: u64,
-        mut give_back: impl FnMut(Held),
-    ) {
-        for waiting in self
-            .waiting
+    pub fn landed(&mut self, landed: u64) -> Vec<Waiting> {
+        self.waiting
             .extract_if(.., |waiting| waiting.until <= landed)
-        {
-            waiting.retired.destroy(device);
-
-            if let Some(held) = waiting.held {
-                give_back(held);
-            }
-        }
+            .collect()
     }
 }

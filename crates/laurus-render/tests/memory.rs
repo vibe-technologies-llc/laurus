@@ -1,6 +1,6 @@
 use laurus_platform::Size;
 use laurus_render::shaders::Pattern;
-use laurus_vk::{Format, Graph, MemoryUse, Recorder};
+use laurus_vk::{Format, Graph, Recorder};
 
 use crate::{Bench, gpu_is_skipped};
 
@@ -49,7 +49,7 @@ fn what_is_dropped_gives_its_memory_back_and_the_blocks_with_it() {
 
     let mut bench = Bench::set_up();
 
-    assert_eq!(bench.device.memory(), MemoryUse::default());
+    let just_opened = bench.device.memory();
 
     bench.painted(SMALL, 1.0);
 
@@ -62,7 +62,7 @@ fn what_is_dropped_gives_its_memory_back_and_the_blocks_with_it() {
 
     assert!(held.used >= BYTES_OF_A_SMALL_PICTURE, "{held:?}");
     assert!(held.reserved >= held.used);
-    assert_eq!(held_by_two.used, 2 * held.used);
+    assert_eq!(held_by_two.used, 2 * held.used - just_opened.used);
 
     drop(second);
 
@@ -80,7 +80,7 @@ fn what_is_dropped_gives_its_memory_back_and_the_blocks_with_it() {
     drop(pattern);
     drop(shown);
 
-    assert_eq!(device.memory(), MemoryUse::default());
+    assert_eq!(device.memory(), just_opened);
     assert_eq!(instance.complaints().heard, 0);
 }
 
@@ -92,6 +92,7 @@ fn small_things_share_the_blocks_already_reserved() {
 
     let mut bench = Bench::set_up();
 
+    let just_opened = bench.device.memory();
     let mut recorder = bench.another_recorder();
 
     pictures_alive_at_once(&mut bench, &mut recorder, 1, SMALL);
@@ -103,7 +104,10 @@ fn small_things_share_the_blocks_already_reserved() {
     let with_nine = bench.device.memory();
 
     assert_eq!(with_nine.reserved, with_one.reserved);
-    assert_eq!(with_nine.used, 9 * with_one.used);
+    assert_eq!(
+        with_nine.used - just_opened.used,
+        9 * (with_one.used - just_opened.used)
+    );
 
     drop(recorder);
     bench.heard_nothing();

@@ -1,0 +1,326 @@
+use std::sync::{Arc, OnceLock};
+
+use ash::vk;
+
+use crate::{
+    device,
+    error::{Error, Memory, Op, Result},
+    heap::Placed,
+    memory::Buffer,
+    retired::Retired,
+};
+
+const POSITIONS: vk::Format = vk::Format::R16G16B16A16_SNORM;
+const BYTES_OF_A_POSITION: u64 = 8;
+const BYTES_OF_AN_INDEX: u64 = 4;
+pub const BYTES_OF_AN_INSTANCE: usize = 64;
+
+#[derive(Clone, Copy)]
+pub struct Triangles<'a> {
+    pub vertices: &'a Placed,
+    pub bytes_a_vertex: u32,
+    pub indices: &'a Placed,
+    pub is_opaque: bool,
+}
+
+pub struct Asked {
+    pub vertices: Placed,
+    pub bytes_a_vertex: u32,
+    pub highest_vertex: u32,
+    pub indices: Placed,
+    pub triangles: u32,
+    pub is_opaque: bool,
+    pub into: Arc<OnceLock<Built>>,
+}
+
+fn address_of(placed: &Placed) -> vk::DeviceAddress {
+    placed.heap().address() + placed.offset()
+}
+
+impl Asked {
+    pub fn of(triangles: &Triangles<'_>) -> Result<Self> {
+        let Triangles {
+            vertices,
+            bytes_a_vertex,
+            indices,
+            is_opaque,
+        } = *triangles;
+
+        let stride = u64::from(bytes_a_vertex);
+        let count = vertices.bytes().checked_div(stride).unwrap_or(0);
+        let corners = indices.bytes() / BYTES_OF_AN_INDEX;
+        let highest = count
+            .checked_sub(1)
+            .and_then(|last| u32::try_from(last).ok());
+
+        match (highest, u32::try_from(corners / 3)) {
+            (Some(highest_vertex), Ok(triangles))
+                if triangles > 0 && corners.is_multiple_of(3) && stride >= BYTES_OF_A_POSITION =>
+            {
+                Ok(Self {
+                    vertices: vertices.clone(),
+                    bytes_a_vertex,
+                    highest_vertex,
+                    indices: indices.clone(),
+                    triangles,
+                    is_opaque,
+                    into: Arc::default(),
+                })
+            }
+
+            _ => Err(Error::NoTriangles),
+        }
+    }
+
+    pub fn geometry(&self) -> vk::AccelerationStructureGeometryKHR<'static> {
+        vk::AccelerationStructureGeometryKHR::default()
+            .geometry_type(vk::GeometryTypeKHR::TRIANGLES)
+            .flags(if self.is_opaque {
+                vk::GeometryFlagsKHR::OPAQUE
+            } else {
+                vk::GeometryFlagsKHR::empty()
+            })
+            .geometry(vk::AccelerationStructureGeometryDataKHR {
+                triangles: vk::AccelerationStructureGeometryTrianglesDataKHR::default()
+                    .vertex_format(POSITIONS)
+                    .vertex_data(vk::DeviceOrHostAddressConstKHR {
+                        device_address: address_of(&self.vertices),
+                    })
+                    .vertex_stride(u64::from(self.bytes_a_vertex))
+                    .max_vertex(self.highest_vertex)
+                    .index_type(vk::IndexType::UINT32)
+                    .index_data(vk::DeviceOrHostAddressConstKHR {
+                        device_address: address_of(&self.indices),
+                    }),
+            })
+    }
+}
+
+pub struct Built {
+    raw: vk::AccelerationStructureKHR,
+    address: vk::DeviceAddress,
+    buffer: Buffer,
+    device: Arc<device::Shared>,
+}
+
+impl Built {
+    pub fn new(
+        device: &Arc<device::Shared>,
+        bytes: u64,
+        level: vk::AccelerationStructureTypeKHR,
+    ) -> Result<Self> {
+        let buffer = Buffer::new(
+            device,
+            bytes,
+            vk::BufferUsageFlags::ACCELERATION_STRUCTURE_STORAGE_KHR
+                | vk::BufferUsageFlags::SHADER_DEVICE_ADDRESS,
+            Memory::OnTheDevice,
+        )?;
+        let asked = vk::AccelerationStructureCreateInfoKHR::default()
+            .buffer(buffer.raw())
+            .size(bytes)
+            .ty(level);
+        let calls = device.structures();
+
+        let raw = unsafe { calls.create_acceleration_structure(&asked, None) }
+            .map_err(Op::CreatingAStructure.failed())?;
+        let addressed =
+            vk::AccelerationStructureDeviceAddressInfoKHR::default().acceleration_structure(raw);
+
+        Ok(Self {
+            raw,
+            address: unsafe { calls.get_acceleration_structure_device_address(&addressed) },
+            buffer,
+            device: Arc::clone(device),
+        })
+    }
+
+    pub const fn raw(&self) -> vk::AccelerationStructureKHR {
+        self.raw
+    }
+
+    pub const fn bytes(&self) -> u64 {
+        self.buffer.bytes()
+    }
+
+    pub fn is_of(&self, device: &Arc<device::Shared>) -> bool {
+        Arc::ptr_eq(&self.device, device)
+    }
+}
+
+impl Drop for Built {
+    fn drop(&mut self) {
+        self.device.retire(Retired::Structure(self.raw), None);
+    }
+}
+
+pub struct Bottom {
+    pub(crate) built: Arc<OnceLock<Built>>,
+}
+
+impl Bottom {
+    pub fn has_landed(&self) -> bool {
+        self.built.get().is_some()
+    }
+
+    pub fn bytes(&self) -> u64 {
+        self.built.get().map_or(0, Built::bytes)
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct Instance<'a> {
+    pub of: &'a Bottom,
+    pub rows: [[f32; 4]; 3],
+    pub number: u32,
+    pub mask: u8,
+}
+
+const BITS_OF_A_NUMBER: u32 = 24;
+const IS_SEEN_FROM_BOTH_SIDES: u32 =
+    vk::GeometryInstanceFlagsKHR::TRIANGLE_FACING_CULL_DISABLE.as_raw();
+
+impl Instance<'_> {
+    pub(crate) fn written(
+        &self,
+        device: &Arc<device::Shared>,
+    ) -> Result<[u8; BYTES_OF_AN_INSTANCE]> {
+        let built = self.of.built.get().ok_or(Error::NotLoadedYet)?;
+
+        if !built.is_of(device) {
+            return Err(Error::OfAnotherDevice);
+        }
+
+        if self.number >> BITS_OF_A_NUMBER != 0 {
+            return Err(Error::InstanceNumberTooLarge {
+                number: self.number,
+            });
+        }
+
+        let mut bytes = [0; BYTES_OF_AN_INSTANCE];
+
+        let (rows, rest) = bytes.split_at_mut(48);
+
+        for (part, into) in self.rows.iter().flatten().zip(rows.as_chunks_mut::<4>().0) {
+            into.copy_from_slice(&part.to_ne_bytes());
+        }
+
+        rest[..4].copy_from_slice(
+            &(self.number | (u32::from(self.mask) << BITS_OF_A_NUMBER)).to_ne_bytes(),
+        );
+        rest[4..8].copy_from_slice(&(IS_SEEN_FROM_BOTH_SIDES << BITS_OF_A_NUMBER).to_ne_bytes());
+        rest[8..].copy_from_slice(&built.address.to_ne_bytes());
+
+        Ok(bytes)
+    }
+}
+
+pub fn placed_at(address: vk::DeviceAddress) -> vk::AccelerationStructureGeometryKHR<'static> {
+    vk::AccelerationStructureGeometryKHR::default()
+        .geometry_type(vk::GeometryTypeKHR::INSTANCES)
+        .geometry(vk::AccelerationStructureGeometryDataKHR {
+            instances: vk::AccelerationStructureGeometryInstancesDataKHR::default().data(
+                vk::DeviceOrHostAddressConstKHR {
+                    device_address: address,
+                },
+            ),
+        })
+}
+
+pub fn asking<'a>(
+    level: vk::AccelerationStructureTypeKHR,
+    geometries: &'a [vk::AccelerationStructureGeometryKHR<'a>],
+) -> vk::AccelerationStructureBuildGeometryInfoKHR<'a> {
+    let flags = if level == vk::AccelerationStructureTypeKHR::BOTTOM_LEVEL {
+        vk::BuildAccelerationStructureFlagsKHR::PREFER_FAST_TRACE
+            | vk::BuildAccelerationStructureFlagsKHR::ALLOW_COMPACTION
+    } else {
+        vk::BuildAccelerationStructureFlagsKHR::PREFER_FAST_TRACE
+    };
+
+    vk::AccelerationStructureBuildGeometryInfoKHR::default()
+        .ty(level)
+        .flags(flags)
+        .mode(vk::BuildAccelerationStructureModeKHR::BUILD)
+        .geometries(geometries)
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Sizes {
+    pub structure: u64,
+    pub scratch: u64,
+}
+
+pub fn sizes_of(
+    device: &device::Shared,
+    asked: &vk::AccelerationStructureBuildGeometryInfoKHR<'_>,
+    most: u32,
+) -> Sizes {
+    let mut sizes = vk::AccelerationStructureBuildSizesInfoKHR::default();
+
+    unsafe {
+        device.structures().get_acceleration_structure_build_sizes(
+            vk::AccelerationStructureBuildTypeKHR::DEVICE,
+            asked,
+            &[most],
+            &mut sizes,
+        );
+    }
+
+    Sizes {
+        structure: sizes.acceleration_structure_size,
+        scratch: sizes.build_scratch_size,
+    }
+}
+
+pub struct Top {
+    pub built: Built,
+    pub scratch: Buffer,
+}
+
+impl Top {
+    pub fn new(device: &Arc<device::Shared>, most: u32) -> Result<Self> {
+        let level = vk::AccelerationStructureTypeKHR::TOP_LEVEL;
+        let geometries = [placed_at(0)];
+
+        let sizes = sizes_of(device, &asking(level, &geometries), most);
+
+        Ok(Self {
+            built: Built::new(device, sizes.structure, level)?,
+            scratch: scratch_of(device, sizes.scratch)?,
+        })
+    }
+
+    pub fn build(&self, commands: vk::CommandBuffer, instances: vk::DeviceAddress, count: u32) {
+        let device = &self.built.device;
+        let geometries = [placed_at(instances)];
+
+        let asked = asking(vk::AccelerationStructureTypeKHR::TOP_LEVEL, &geometries)
+            .dst_acceleration_structure(self.built.raw())
+            .scratch_data(vk::DeviceOrHostAddressKHR {
+                device_address: aligned_for_scratch(device, &self.scratch),
+            });
+        let range = [vk::AccelerationStructureBuildRangeInfoKHR::default().primitive_count(count)];
+
+        unsafe {
+            device
+                .structures()
+                .cmd_build_acceleration_structures(commands, &[asked], &[&range]);
+        }
+    }
+}
+
+pub fn scratch_of(device: &Arc<device::Shared>, bytes: u64) -> Result<Buffer> {
+    Buffer::new(
+        device,
+        bytes + device.scratch_alignment(),
+        vk::BufferUsageFlags::STORAGE_BUFFER | vk::BufferUsageFlags::SHADER_DEVICE_ADDRESS,
+        Memory::OnTheDevice,
+    )
+}
+
+pub fn aligned_for_scratch(device: &device::Shared, scratch: &Buffer) -> vk::DeviceAddress {
+    scratch
+        .address()
+        .next_multiple_of(device.scratch_alignment())
+}

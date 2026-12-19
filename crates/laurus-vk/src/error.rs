@@ -78,6 +78,32 @@ pub enum Error {
     FrameOnlyDrawnInto,
     #[error("two things are kept in one place for the next graph")]
     KeptTwice,
+    #[error("a pass that rasterizes nothing was told to draw")]
+    DrawsNothing,
+    #[error("a pass draws into pictures of other sizes, formats or number than its pipeline does")]
+    DrawsIntoOthers,
+    #[error("a draw reads {indices} indices from {first_index}, past the end of its heap")]
+    IndicesPastTheEnd { first_index: u32, indices: u32 },
+    #[error("a graph reads something that is still being loaded")]
+    NotLoadedYet,
+    #[error("a heap of {bytes} bytes is nothing or more than the {most} a shader reads at once")]
+    HeapOfNoSize { bytes: u64, most: u64 },
+    #[error("a heap has no stretch of {wanted} bytes left, of {free} free")]
+    HeapFull { wanted: u64, free: u64 },
+    #[error("{width} by {height} pixels in {levels} levels is no texture")]
+    NotATexture {
+        width: u32,
+        height: u32,
+        levels: u32,
+    },
+    #[error("level {level} of a texture is {wanted} bytes, and {given} were given")]
+    LevelBytesDiffer { level: u32, given: u64, wanted: u64 },
+    #[error("the device holds no more than {most} textures at once")]
+    TooManyTextures { most: u32 },
+    #[error("vertices and indices that make no whole triangle were given to be traced")]
+    NoTriangles,
+    #[error("an instance is numbered {number}, more than a ray reports")]
+    InstanceNumberTooLarge { number: u32 },
     #[error("the graph names a pipeline or a frame of another device than the one it runs on")]
     OfAnotherDevice,
     #[error("the device has no memory {wanted} that fits")]
@@ -156,6 +182,8 @@ pub enum Op {
     CreatingAnImage,
     CreatingABuffer,
     AllocatingMemory,
+    CreatingAStructure,
+    ReadingCompactedSizes,
     BindingMemory,
     MappingMemory,
 }
@@ -199,6 +227,8 @@ impl fmt::Display for Op {
             Self::CreatingAPipeline => "creating a pipeline",
             Self::CreatingAnImage => "creating an image",
             Self::CreatingABuffer => "creating a buffer",
+            Self::CreatingAStructure => "creating an acceleration structure",
+            Self::ReadingCompactedSizes => "reading the sizes of compacted structures",
             Self::AllocatingMemory => "allocating memory",
             Self::BindingMemory => "binding memory",
             Self::MappingMemory => "mapping memory",

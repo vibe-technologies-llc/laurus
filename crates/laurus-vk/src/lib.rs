@@ -4,15 +4,19 @@ mod error;
 mod features;
 mod format;
 mod graph;
+mod heap;
 mod instance;
+mod load;
 mod memory;
 mod pipeline;
 mod require;
 mod retired;
 pub mod shader;
 mod spans;
+mod structure;
 mod surface;
 mod swapchain;
+mod texture;
 mod version;
 
 pub use crate::{
@@ -20,12 +24,19 @@ pub use crate::{
     device::{Description, Device, Kind},
     error::{Error, Memory, Op, Refusals, Refused, Result},
     format::Format,
-    graph::{Filling, Graph, Kept, Misdeclared, Pass, Picture, Ran, Reading, Recorder, Records},
+    graph::{
+        Draw, Filling, Graph, Kept, Misdeclared, Over, Pass, Picture, Ran, Reading, Recorder,
+        Records, Structure,
+    },
+    heap::{Heap, Placed},
     instance::{Complaint, Complaints, Instance, Validation},
+    load::{Load, Pixels},
     memory::MemoryUse,
-    pipeline::{Canvas, Compute, Pipeline},
+    pipeline::{Canvas, Compute, Pipeline, Raster},
     require::{BASELINE, Capabilities, EXTENSIONS, Feature, Features, Missing, missing},
+    structure::{Bottom, Instance as Traced, Triangles},
     surface::Surface,
     swapchain::{Acquired, Frame, Presented, Swapchain},
+    texture::Texture,
     version::Version,
 };

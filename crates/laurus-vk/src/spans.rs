@@ -5,6 +5,11 @@ pub struct Span {
 }
 
 impl Span {
+    pub const NOWHERE: Self = Self {
+        offset: 0,
+        bytes: 0,
+    };
+
     pub const fn offset(&self) -> u64 {
         self.offset
     }

@@ -1,0 +1,448 @@
+use laurus_platform::Size;
+use laurus_vk::{
+    Bottom, Compute, Device, Draw, Error, Format, Graph, Heap, Load, Over, Pixels, Placed, Raster,
+    Recorder, Sampler, Texture, Traced, Triangles,
+};
+
+use crate::{
+    Bench, gpu_is_skipped,
+    shaders::{Chosen, Looked, Placing, drawn, struck, textured},
+};
+
+const SIZE: Size = Size {
+    width: 64,
+    height: 48,
+};
+const HEAP: u64 = 1 << 20;
+const BYTES_A_CORNER: u32 = 8;
+const AT_A_CORNER: u64 = 8;
+const AT_AN_INDEX: u64 = 4;
+const A_SQUARE: [[f32; 3]; 4] = [
+    [-0.9, -0.9, 0.0],
+    [0.9, -0.9, 0.5],
+    [-0.9, 0.9, 0.5],
+    [0.9, 0.9, 1.0],
+];
+const ITS_INDICES: [u32; 6] = [0, 1, 2, 2, 1, 3];
+
+struct Mesh {
+    corners: Placed,
+    indices: Placed,
+    bottom: Bottom,
+}
+
+fn bytes_of(corners: &[[f32; 3]]) -> Vec<u8> {
+    corners
+        .iter()
+        .flat_map(|[x, y, z]| [*x, *y, *z, 0.0])
+        .flat_map(|part| ((part * 32767.0).round() as i16).to_ne_bytes())
+        .collect()
+}
+
+fn loaded(device: &Device, heap: &Heap) -> Mesh {
+    let mut load = Load::new(device);
+    let indices: Vec<u8> = ITS_INDICES
+        .iter()
+        .flat_map(|index| index.to_ne_bytes())
+        .collect();
+
+    let corners = load
+        .place(heap, &bytes_of(&A_SQUARE), AT_A_CORNER)
+        .expect("room for the corners");
+    let indices = load
+        .place(heap, &indices, AT_AN_INDEX)
+        .expect("room for the indices");
+
+    let bottom = load
+        .bottom(&Triangles {
+            vertices: &corners,
+            bytes_a_vertex: BYTES_A_CORNER,
+            indices: &indices,
+            is_opaque: true,
+        })
+        .expect("triangles to trace");
+
+    assert!(!corners.has_landed() && !bottom.has_landed());
+
+    load.finish().expect("a load that landed");
+
+    assert!(corners.has_landed() && bottom.has_landed());
+
+    Mesh {
+        corners,
+        indices,
+        bottom,
+    }
+}
+
+fn scaled(scale: f32, by: [f32; 3]) -> [[f32; 4]; 3] {
+    [
+        [scale, 0.0, 0.0, by[0]],
+        [0.0, scale, 0.0, by[1]],
+        [0.0, 0.0, scale, by[2]],
+    ]
+}
+
+fn by_columns(rows: [[f32; 4]; 3]) -> Placing {
+    Placing {
+        clip_from_object: [0, 1, 2, 3].map(|column| [0, 1, 2].map(|row| rows[row][column])),
+    }
+}
+
+#[test]
+fn what_is_rasterized_is_what_a_ray_through_the_pixel_hits() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let mut bench = Bench::set_up();
+
+    let heap = Heap::new(&bench.device, HEAP).expect("a heap");
+    let mesh = loaded(&bench.device, &heap);
+    let raster = Raster::new(
+        &bench.device,
+        &drawn::PROGRAM,
+        [&drawn::VERTEX_MAIN, &drawn::FRAGMENT_MAIN],
+        &[Format::TwoUints],
+        Some(Format::Depth),
+    )
+    .expect("a pipeline");
+    let strike =
+        Compute::new(&bench.device, &struck::PROGRAM, &struck::TRACE_MAIN).expect("a pipeline");
+    let placed = [
+        scaled(0.5, [0.0, 0.0, 0.1]),
+        scaled(0.25, [0.3, 0.1, 0.4]),
+        scaled(0.4, [-0.4, -0.3, 0.05]),
+    ];
+    let placings: Vec<u8> = placed
+        .iter()
+        .flat_map(|rows| by_columns(*rows).bytes())
+        .collect();
+    let looked = Looked {
+        width: SIZE.width,
+        height: SIZE.height,
+        corners: u32::try_from(mesh.corners.offset()).expect("a small heap"),
+    }
+    .bytes();
+    let first_index = u32::try_from(mesh.indices.offset() / 4).expect("a small heap");
+
+    for _ in 0..3 {
+        let mut graph = Graph::new();
+
+        let blank = graph.picture(SIZE, Format::TwoUints);
+        let far = graph.picture(SIZE, Format::Depth);
+        let draws = (0..3)
+            .map(|number| Draw {
+                first_index,
+                indices: 6,
+                number,
+            })
+            .collect();
+        let mut pass = graph.raster(&raster, &heap, draws, &looked);
+
+        pass.reads_heap(drawn::bound::HEAP, &heap)
+            .is_given(drawn::bound::PLACINGS, &placings);
+
+        let drawn = pass.draws_onto(blank, Over::Nothing);
+        let depth = pass.tests_depth_in(far, Over::Nothing);
+
+        let structure = graph.structure(
+            (0..)
+                .zip(&placed)
+                .map(|(number, rows)| Traced {
+                    of: &mesh.bottom,
+                    rows: *rows,
+                    number,
+                    mask: 0xff,
+                })
+                .collect(),
+        );
+        let blank = graph.picture(SIZE, Format::TwoUints);
+        let mut pass = graph.compute(&strike, SIZE, &looked);
+
+        pass.traces(struck::bound::TRACED, structure);
+
+        let struck = pass.writes(struck::bound::HIT, blank);
+
+        let of_the_drawn = graph.read(drawn);
+        let of_the_struck = graph.read(struck);
+        let of_the_depth = graph.read(depth);
+        let ran = bench.recorder.run(graph).expect("a graph that ran");
+
+        let drawn = ran.bytes(of_the_drawn);
+        let struck = ran.bytes(of_the_struck);
+        let (pixels, _) = drawn.as_chunks::<8>();
+        let covered = pixels.iter().filter(|pixel| **pixel != [0; 8]).count();
+        let deep = ran
+            .bytes(of_the_depth)
+            .chunks(4)
+            .filter(|depth| *depth != [0; 4])
+            .count();
+        let apart = pixels
+            .iter()
+            .zip(struck.as_chunks::<8>().0)
+            .filter(|(drawn, struck)| drawn != struck)
+            .count();
+
+        assert!(covered > 500 && covered < pixels.len(), "{covered}");
+        assert_eq!(deep, covered);
+        assert!(apart * 200 < pixels.len(), "{apart} of {}", pixels.len());
+        assert!((1..=3).all(|number: u32| {
+            pixels
+                .iter()
+                .any(|pixel| pixel[..4] == number.to_ne_bytes())
+        }));
+    }
+
+    drop(raster);
+    drop(strike);
+    drop(mesh);
+    drop(heap);
+    bench.heard_nothing();
+}
+
+fn plain(load: &mut Load, levels: &[&[u8]], size: Size) -> Result<Texture, Error> {
+    load.texture(&Pixels {
+        format: Format::FourBytes,
+        size,
+        levels,
+    })
+}
+
+fn sampled(bench: &mut Bench, pipeline: &Compute, chosen: Chosen) -> [f32; 4] {
+    let size = Size {
+        width: 8,
+        height: 8,
+    };
+    let mut graph = Graph::new();
+
+    let blank = graph.picture(size, Format::FourFloats);
+    let mut pass = graph.compute(pipeline, size, &chosen.bytes());
+
+    pass.samples_with(textured::bound::REPEATED, Sampler::SmoothRepeated);
+
+    let shown = pass.writes(textured::bound::SHOWN, blank);
+    let reading = graph.read(shown);
+    let pixels = bench
+        .recorder
+        .run(graph)
+        .expect("a graph that ran")
+        .pixels(reading);
+
+    assert!(pixels.iter().all(|pixel| *pixel == pixels[0]));
+
+    pixels[0]
+}
+
+#[test]
+fn a_texture_is_sampled_by_its_slot_and_a_slot_let_go_is_white() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let mut bench = Bench::set_up();
+
+    let pipeline = Compute::new(&bench.device, &textured::PROGRAM, &textured::COMPUTE_MAIN)
+        .expect("a pipeline");
+    let size = Size {
+        width: 4,
+        height: 2,
+    };
+    let mut load = Load::new(&bench.device);
+
+    let red = plain(
+        &mut load,
+        &[
+            &[255, 0, 0, 255].repeat(8),
+            &[0, 255, 0, 255].repeat(2),
+            &[0, 0, 255, 255],
+        ],
+        size,
+    )
+    .expect("a texture");
+    let other = plain(&mut load, &[&[0, 0, 0, 255].repeat(8)], size).expect("a texture");
+    let chosen = |texture: u32, level: f32| Chosen { texture, level };
+    let slot = red.slot();
+
+    let before_it_landed = sampled(&mut bench, &pipeline, chosen(slot, 0.0));
+
+    load.finish().expect("a load that landed");
+
+    let first = sampled(&mut bench, &pipeline, chosen(slot, 0.0));
+    let second = sampled(&mut bench, &pipeline, chosen(slot, 1.0));
+    let third = sampled(&mut bench, &pipeline, chosen(slot, 2.0));
+    let of_the_other = sampled(&mut bench, &pipeline, chosen(other.slot(), 0.0));
+
+    drop(red);
+
+    let after_it_was_dropped = sampled(&mut bench, &pipeline, chosen(slot, 0.0));
+
+    assert_ne!(slot, other.slot());
+    assert_eq!(before_it_landed, [1.0; 4]);
+    assert_eq!(first, [1.0, 0.0, 0.0, 1.0]);
+    assert_eq!(second, [0.0, 1.0, 0.0, 1.0]);
+    assert_eq!(third, [0.0, 0.0, 1.0, 1.0]);
+    assert_eq!(of_the_other, [0.0, 0.0, 0.0, 1.0]);
+    assert_eq!(after_it_was_dropped, [1.0; 4]);
+
+    drop(other);
+    drop(pipeline);
+    bench.heard_nothing();
+}
+
+#[test]
+fn what_is_no_texture_is_refused() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let bench = Bench::set_up();
+    let size = Size {
+        width: 4,
+        height: 2,
+    };
+    let mut load = Load::new(&bench.device);
+
+    let too_short = plain(&mut load, &[&[0; 31]], size).err();
+    let too_many = plain(&mut load, &[[0; 32].as_slice(); 4], size).err();
+    let none = plain(&mut load, &[], size).err();
+
+    assert!(
+        matches!(
+            too_short,
+            Some(Error::LevelBytesDiffer {
+                level: 0,
+                given: 31,
+                wanted: 32
+            })
+        ),
+        "{too_short:?}"
+    );
+    assert!(
+        matches!(too_many, Some(Error::NotATexture { levels: 4, .. })),
+        "{too_many:?}"
+    );
+    assert!(
+        matches!(none, Some(Error::NotATexture { levels: 0, .. })),
+        "{none:?}"
+    );
+
+    drop(load);
+    bench.heard_nothing();
+}
+
+#[test]
+fn a_heap_gives_back_what_was_dropped_and_says_when_it_is_full() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let bench = Bench::set_up();
+    let heap = Heap::new(&bench.device, 4096).expect("a heap");
+    let mut load = Load::new(&bench.device);
+
+    let first = load.place(&heap, &[1; 4096], 4).expect("room");
+    let full = load.place(&heap, &[1; 4], 4).err();
+
+    load.finish().expect("a load that landed");
+    drop(first);
+
+    assert!(
+        matches!(full, Some(Error::HeapFull { wanted: 4, free: 0 })),
+        "{full:?}"
+    );
+    assert_eq!(heap.free_bytes(), 4096);
+
+    drop(heap);
+    bench.heard_nothing();
+}
+
+#[test]
+fn what_has_not_landed_is_not_traced_and_indices_are_held_to_their_heap() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let mut bench = Bench::set_up();
+
+    let heap = Heap::new(&bench.device, HEAP).expect("a heap");
+    let mut recorder = Recorder::new(&bench.device).expect("a recorder");
+    let strike =
+        Compute::new(&bench.device, &struck::PROGRAM, &struck::TRACE_MAIN).expect("a pipeline");
+    let raster = Raster::new(
+        &bench.device,
+        &drawn::PROGRAM,
+        [&drawn::VERTEX_MAIN, &drawn::FRAGMENT_MAIN],
+        &[Format::TwoUints],
+        None,
+    )
+    .expect("a pipeline");
+    let mut load = Load::new(&bench.device);
+
+    let corners = load
+        .place(&heap, &bytes_of(&A_SQUARE), AT_A_CORNER)
+        .expect("room");
+    let indices = load.place(&heap, &[0; 12], AT_AN_INDEX).expect("room");
+
+    let bottom = load
+        .bottom(&Triangles {
+            vertices: &corners,
+            bytes_a_vertex: BYTES_A_CORNER,
+            indices: &indices,
+            is_opaque: true,
+        })
+        .expect("triangles");
+    let mut graph = Graph::new();
+
+    let structure = graph.structure(vec![Traced {
+        of: &bottom,
+        rows: scaled(1.0, [0.0; 3]),
+        number: 0,
+        mask: 0xff,
+    }]);
+    let blank = graph.picture(SIZE, Format::TwoUints);
+    let mut pass = graph.compute(&strike, SIZE, &[0; 12]);
+
+    pass.traces(struck::bound::TRACED, structure);
+
+    let hit = pass.writes(struck::bound::HIT, blank);
+
+    graph.read(hit);
+
+    let not_landed = recorder.run(graph);
+    let mut graph = Graph::new();
+
+    let blank = graph.picture(SIZE, Format::TwoUints);
+    let draws = vec![Draw {
+        first_index: u32::try_from(HEAP / 4 - 3).expect("a small heap"),
+        indices: 6,
+        number: 0,
+    }];
+    let mut pass = graph.raster(&raster, &heap, draws, &[0; 12]);
+
+    pass.reads_heap(drawn::bound::HEAP, &heap)
+        .is_given(drawn::bound::PLACINGS, &[0; 48]);
+
+    let drawn = pass.draws_onto(blank, Over::Nothing);
+
+    graph.read(drawn);
+
+    let past_the_end = bench.recorder.run(graph);
+
+    assert!(
+        matches!(not_landed, Err(Error::NotLoadedYet)),
+        "{not_landed:?}"
+    );
+    assert!(
+        matches!(
+            past_the_end,
+            Err(Error::IndicesPastTheEnd { indices: 6, .. })
+        ),
+        "{past_the_end:?}"
+    );
+
+    drop((
+        recorder, strike, raster, load, bottom, corners, indices, heap,
+    ));
+    bench.heard_nothing();
+}

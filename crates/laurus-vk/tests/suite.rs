@@ -1,5 +1,6 @@
 mod binding;
 mod device;
+mod geometry;
 mod keeping;
 mod memory;
 
