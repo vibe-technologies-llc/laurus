@@ -208,8 +208,6 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [S] **Parts of the scene as a whole for a script to ask for**, by a name of their own.
 - [S] **The pointer held for a script**: one that asks for `Pointer` hears its push (`script.md`) and cannot keep it
   in the window while one looks around by it.
-- [S] **What a scene's scripts ask for in `laurus bindings`**, which prints the engine's own and the
-  project's: it opens no scene, so it does not know what `asks` adds.
 
 ## Editor
 

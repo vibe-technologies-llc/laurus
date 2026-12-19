@@ -39,7 +39,7 @@ struct Watched {
     tells: Sender<String>,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct Watcher {
     asks: Option<Sender<Ask>>,
     eyes: Arc<AtomicU64>,

@@ -71,6 +71,15 @@ spot = { inner = 20.0, outer = 45.0 }
 - **A view without `stops` is metered**, `brighter` by so many stops; with them it is held there.
   Views are listed by `rank`, and the first is where a scene is opened.
 
+## Headless scenarios
+
+`Scenario::open` starts a scene, project bindings, prefabs, nearby regions and scripts in a game without a
+window or GPU. `advance` feeds timed events through the same input path as the window. Record on the game,
+then `replay` the tape on a fresh scenario and compare its `snapshot` with the expected scene
+(`replaying_a_headless_session_reaches_the_expected_scene`). A snapshot holds authored parts by stable id.
+The caller drives time and supplies text events. Personal bindings, saves, file watching, rendering,
+sound output, mesh and terrain collision assets and travel between regions stay outside this harness.
+
 ## Projects
 
 - **A project is a folder with a `project.toml`** (`Project`, read by `Opened`): `name`, and `opens`, the

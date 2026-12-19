@@ -353,7 +353,7 @@ fn where_the_first_view_is(world: &mut Everything) -> Option<DVec3> {
         .map(|eyes| where_it_truly_is(world, eyes))
 }
 
-fn begun_or_come_back(
+pub(crate) fn begun_or_come_back(
     game: &mut Game,
     began: &Unfolded,
     files: PrefabFiles,

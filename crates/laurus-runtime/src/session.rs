@@ -193,17 +193,9 @@ impl Playing {
         self.stage.follow_the_mouse();
         self.stage.follow_how_one_crouches();
 
-        let world = &mut self.stage.game.world;
+        self.stage.game.hear(events, world_in, spells);
 
-        world.resource_mut::<Pointing>().hears(events, world_in);
-        world.resource_mut::<Strokes>().hears(events, spells);
-
-        let watched = world.resource::<Seat>().watches;
-
-        for event in events {
-            world.resource_mut::<Bound>().0.hear(event);
-        }
-
+        let watched = self.stage.game.world.resource::<Seat>().watches;
         let seen = self.stage.watched();
 
         self.stage.looks_from(self.walk.view().position);

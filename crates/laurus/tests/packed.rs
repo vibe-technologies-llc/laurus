@@ -110,3 +110,56 @@ fn the_exported_program_presents_its_game_without_the_project_or_library() {
     assert!(!library.join("models").exists());
     assert!(!library.join("textures").exists());
 }
+
+#[test]
+fn bindings_include_actions_asked_for_by_the_scene_without_touching_saves() {
+    let scratch = Scratch::made();
+
+    for (name, text) in [
+        (
+            "project.toml",
+            r#"laurus = "project"
+version = 1
+name = "Orchard"
+opens = "start.toml"
+[bindings.scripted]
+pick = ["KeyP"]
+"#,
+        ),
+        (
+            "start.toml",
+            r#"laurus = "scene"
+version = 1
+[entities.tree]
+script = { file = "tree.rhai", key = "KeyJ" }
+"#,
+        ),
+        (
+            "tree.rhai",
+            r#"use "keys.rhai";
+let key = "KeyK";
+fn begins() {
+    remove_save("project");
+    choose(key);
+}
+"#,
+        ),
+        ("keys.rhai", r#"fn choose(key) { asks("shake", key); }"#),
+    ] {
+        fs::write(scratch.0.join(name), text).expect("a source");
+    }
+
+    let bindings = scratch
+        .program(PROGRAM)
+        .arg("bindings")
+        .output()
+        .expect("laurus");
+
+    assert!(bindings.status.success(), "{bindings:?}");
+
+    let text = String::from_utf8(bindings.stdout).expect("bindings");
+
+    assert!(text.contains(r#"pick = ["KeyP"]"#), "{text}");
+    assert!(text.contains(r#"shake = ["KeyJ"]"#), "{text}");
+    assert!(scratch.0.join("project.toml").is_file());
+}

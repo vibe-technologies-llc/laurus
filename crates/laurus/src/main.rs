@@ -21,9 +21,9 @@ mod here {
 
     use laurus_runtime::{
         Aspect, Bound, Capture, Culled, Drawn, Effort, Filming, Folders, Game, Gpu, Opened, Reveal,
-        Room, Session, Size, Spent, Stage, Step, Timed, Traced, Validation, captured, exported,
-        hills_into, packed_beside, plant_into, scene_asked_for, upscaler_for, upscaler_taken_in,
-        window_for, without_a_window_beside,
+        Room, Scenario, Session, Size, Spent, Stage, Step, Timed, Traced, Validation, captured,
+        exported, hills_into, packed_beside, plant_into, scene_asked_for, upscaler_for,
+        upscaler_taken_in, window_for, without_a_window_beside,
     };
 
     use crate::{
@@ -109,13 +109,13 @@ mod here {
             }
 
             Asked::Bindings { scene } => {
-                let mut game = Game::default();
+                let game = match asked_for(scene)? {
+                    Some(scene) => {
+                        Scenario::open(&scene, &Folders::of_this_person()?, Game::default())?.game
+                    }
 
-                let project = asked_for(scene)?.as_deref().and_then(Opened::around);
-
-                if let Some(project) = project {
-                    project.makes_its_own(&mut game)?;
-                }
+                    None => Game::default(),
+                };
 
                 print!("{}", game.world.resource::<Bound>().0.written());
             }

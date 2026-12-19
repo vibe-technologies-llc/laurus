@@ -48,6 +48,8 @@ mod rumble;
 #[cfg(target_os = "linux")]
 mod saves;
 #[cfg(target_os = "linux")]
+mod scenario;
+#[cfg(target_os = "linux")]
 mod screen;
 #[cfg(target_os = "linux")]
 mod scripts;
@@ -103,6 +105,7 @@ pub use crate::{
     project::{Opened, begin_a_scene, making_of, scene_asked_for},
     rumble::Rumbling,
     saves::Saves,
+    scenario::Scenario,
     screen::window_for,
     session::{Session, Step},
     sound::Sound,

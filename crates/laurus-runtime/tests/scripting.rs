@@ -4,7 +4,10 @@ use std::{
     time::{Duration, Instant},
 };
 
-use laurus_runtime::{Bound, Game, Kept, Saves, Stage, Validation, Wish, without_a_window};
+use laurus_runtime::{
+    Bound, Event, Game, Kept, Key, Press, Saves, Scenario, Stage, Validation, Wish,
+    without_a_window,
+};
 use laurus_scene::{Id, Known, Lamp, Place};
 
 use crate::{gpu_is_skipped, staging::Scratch};
@@ -428,4 +431,65 @@ fn a_scene_and_a_prefab_written_again_are_followed_while_the_game_goes_on() {
     let both = Some((3.0, 30.0, Some(50.0)));
 
     assert_eq!(until(both), both);
+}
+
+#[test]
+fn replaying_a_headless_session_reaches_the_expected_scene() {
+    let scratch = Scratch::with_a_scene();
+    let scene = scratch.path("ride.toml");
+    let cart = Id::new("cart").expect("an id");
+
+    fs::write(
+        &scene,
+        r#"laurus = "scene"
+version = 1
+[entities.cart]
+place.at = [1.0, 0.0, 0.0]
+script.file = "ride.rhai"
+"#,
+    )
+    .expect("a scene");
+    fs::write(
+        scratch.path("ride.rhai"),
+        r#"
+        fn begins() { asks("drive", "KeyJ"); }
+        fn each_step(seconds) {
+            if held("drive") { me.place.at += vec(1, 0, 0); }
+        }
+    "#,
+    )
+    .expect("a script");
+
+    let open = || Scenario::open(&scene, &scratch.folders(), Game::default()).expect("a session");
+    let mut played = open();
+
+    let mut expected = played.snapshot();
+    let key = |press| Event::Key {
+        key: Key::KeyJ,
+        press,
+    };
+
+    expected
+        .entities
+        .get_mut(&cart)
+        .expect("a cart")
+        .put(&Place {
+            at: [4.0, 0.0, 0.0],
+            ..Place::default()
+        });
+
+    played.game.record();
+    played.advance(Duration::from_millis(17), &[key(Press::Pressed)]);
+    played.advance(Duration::from_millis(34), &[]);
+    played.advance(Duration::from_millis(17), &[key(Press::Released)]);
+
+    let tape = played.game.recorded();
+    let mut replayed = open();
+
+    assert_ne!(replayed.snapshot(), expected);
+    assert_eq!(played.snapshot(), expected);
+
+    replayed.replay(&tape);
+
+    assert_eq!(replayed.snapshot(), expected);
 }

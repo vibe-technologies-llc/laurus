@@ -19,7 +19,8 @@ use laurus_physics::{
     bodies_move, bodies_take_their_places, fluids_push, joints_break, joints_hold, thickets_stand,
     walkers_walk,
 };
-use laurus_render::Reveal;
+use laurus_platform::{Event, Key};
+use laurus_render::{Area, Reveal};
 use laurus_scene::{
     Clock, Known, Part, Registry, Scene, everything_stands, remembers_where_it_was,
 };
@@ -380,6 +381,20 @@ impl Game {
         self.world.resource_mut::<Asked>().0 = asked;
         self.still.run(&mut self.world);
         self.world.clear_trackers();
+    }
+
+    pub(crate) fn hear(
+        &mut self,
+        events: &[Event],
+        area: Area,
+        spells: &dyn Fn(Key) -> Option<char>,
+    ) {
+        self.world.resource_mut::<Pointing>().hears(events, area);
+        self.world.resource_mut::<Strokes>().hears(events, spells);
+
+        for event in events {
+            self.world.resource_mut::<Bound>().0.hear(event);
+        }
     }
 
     pub fn advance(&mut self, passed: Duration) {

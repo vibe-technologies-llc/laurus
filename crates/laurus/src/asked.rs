@@ -64,8 +64,8 @@ device.
 
 Bindings are printed as they are written in bindings.toml. Those changed for a project's game are
 in games/<its name>/bindings.toml, in the laurus folder of $XDG_CONFIG_HOME (~/.config); what
-bindings.toml of that folder says counts beneath them, for every game. Those of a scene are
-with what its project asks for. A pad the system does not know has its buttons named from the
+bindings.toml of that folder says counts beneath them, for every game. For a scene the listing includes its project and actions
+its scripts ask for as it starts, before personal changes. A pad the system does not know has its buttons named from the
 settings, which pads.toml beside it keeps.
 
 Fsr takes AMD's signed libraries in from the folder they were downloaded to, whatever they are

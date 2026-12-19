@@ -99,6 +99,9 @@ the keys and buttons named, to the context
 `scripted`, which the person's bindings rebind like any other though they were read before the script
 ran (`a_key_a_script_asks_for_is_the_one_this_person_bound_it_to`).
 
+- `laurus bindings [scene]` starts a headless scenario and prints what is bound after the opening frame,
+  including requests made by the scene's scripts and their shared functions. An action added later in
+  play will only appear then. No personal bindings or saves are loaded.
 - With two texts of keys it is an axis, less and then more; with four a way to go: left, right, back, forward. `Pointer` or
   `Wheel` alone is how far that was pushed or turned. `toward` answers a way or a push, `along` an axis or the wheel.
 - An action asked for again as another kind is the new one, and a person's binding of the old kind is passed over.

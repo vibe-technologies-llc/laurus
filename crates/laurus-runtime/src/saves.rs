@@ -145,7 +145,7 @@ impl Saves {
     }
 
     pub fn forget(&self, slot: &Id) -> bool {
-        fs::remove_file(self.path(slot)).is_ok()
+        !self.folder.as_os_str().is_empty() && fs::remove_file(self.path(slot)).is_ok()
     }
 }
 

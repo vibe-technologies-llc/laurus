@@ -1,0 +1,72 @@
+use std::{path::Path, time::Duration};
+
+use bevy_ecs::world::Mut;
+use laurus_platform::{Event, Size};
+use laurus_render::Area;
+use laurus_scene::{Registry, Scene};
+
+use crate::{
+    error::Result,
+    game::{Game, Taped},
+    interface::Pointing,
+    prefabs::PrefabFiles,
+    project::Opened,
+    regions::{Regions, with_the_regions},
+    roots::Roots,
+    scripts::ScriptFiles,
+    stage::{Folders, begun_or_come_back},
+    watch::Watcher,
+};
+
+pub struct Scenario {
+    pub game: Game,
+    scripts: ScriptFiles,
+}
+
+impl Scenario {
+    pub fn open(path: &Path, folders: &Folders, mut game: Game) -> Result<Self> {
+        let project = Opened::around(path);
+        let roots = Roots::of(path, project.as_ref(), &folders.sources);
+        let prefabs = PrefabFiles::within(roots.clone());
+        let mut folded = prefabs.clone().leaving_regions_folded();
+
+        let began = folded.opened_with_regions(path, game.registry())?;
+
+        if let Some(project) = project {
+            project.makes_its_own(&mut game)?;
+        }
+
+        game.world.insert_resource(prefabs);
+        begun_or_come_back(&mut game, &began, folded, None)?;
+        with_the_regions(&mut game.world, Regions::settle);
+
+        let mut scripts = ScriptFiles::within(roots, &Watcher::default());
+
+        scripts.bring_what_is_asked_for(&mut game.world);
+        game.advance(Duration::ZERO);
+
+        Ok(Self { game, scripts })
+    }
+
+    pub fn advance(&mut self, passed: Duration, events: &[Event]) {
+        let [width, height] = self.game.world.resource::<Pointing>().screen;
+
+        self.game
+            .hear(events, Area::whole(Size { width, height }), &|_| None);
+        self.scripts.bring_what_is_asked_for(&mut self.game.world);
+        self.game.advance(passed);
+    }
+
+    pub fn replay(&mut self, tape: &[Taped]) {
+        for frame in tape {
+            self.scripts.bring_what_is_asked_for(&mut self.game.world);
+            self.game.replay(frame);
+        }
+    }
+
+    pub fn snapshot(&mut self) -> Scene {
+        self.game
+            .world
+            .resource_scope(|world, registry: Mut<'_, Registry>| Scene::of(world, &registry))
+    }
+}

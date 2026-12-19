@@ -27,9 +27,6 @@ Proof and plumbing that do not exist yet. `ROADMAP.md` explains the entries.
   scored three ways: the picture's change between neighbouring frames stays under a bound
   where a pop would break it; the rasterized and the traced silhouettes disagree by no more
   than the errors allow; and frame time is reported in percentiles.
-- [M] **A scenario harness for gameplay.** A scripted session (input tape, expected world
-  state) run headless. Hans recorded that nothing proved the half of the engine that was not
-  the renderer.
 - [M] **Fuzz targets for every decoder** of stored or received data, from the format header
   on, runnable inside the gate at a small budget.
 - [M] **Benchmarks against a machine-local baseline**, timed on Wayland through presentation
