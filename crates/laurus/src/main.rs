@@ -109,12 +109,9 @@ mod here {
                     .with_sound(&request.title);
 
                 if let Some(scene) = scene {
-                    session.play(
-                        &scene,
-                        view.as_deref(),
-                        Folders::of_this_person()?,
-                        Game::default(),
-                    )?;
+                    session.play(&scene, view.as_deref(), Folders::of_this_person()?, || {
+                        Ok(Game::default())
+                    })?;
                 }
 
                 session.run_under(&mut Looking::at(shows))?;

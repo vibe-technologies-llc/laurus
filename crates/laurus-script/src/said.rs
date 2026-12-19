@@ -43,6 +43,27 @@ impl Said {
         }
     }
 
+    pub fn weight_without_entities(&self) -> Option<usize> {
+        let held = match self {
+            Self::Entity(_) => return None,
+            Self::Text(text) => text.len(),
+
+            Self::List(list) => list
+                .iter()
+                .map(Self::weight_without_entities)
+                .sum::<Option<usize>>()?,
+
+            Self::Table(table) => table
+                .iter()
+                .map(|(key, said)| Some(key.len() + said.weight_without_entities()?))
+                .sum::<Option<usize>>()?,
+
+            _ => 0,
+        };
+
+        Some(size_of::<Self>() + held)
+    }
+
     #[must_use]
     pub fn in_the_kind_of(self, other: &Self) -> Self {
         match (other, self) {

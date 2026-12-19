@@ -185,7 +185,8 @@ distance. One system decides it for everything the frame pays for, and one gover
 
 ## Scene and runtime
 
-- [M] **Session state the engine owns**: loading, playing, paused, in a menu.
+- [S] **A picture while a scene is opened**: a panel of the game's own with how far it has come, over
+  the moving one the engine shows.
 - [M] **Saves**, versioned and migrated like every stored format.
 - [L] **Animation**: skeletal clips, blending, graphs, retargeting.
 - [M] **Joints and forces.** Hinges, sliders, ropes and springs as parts between two bodies, and

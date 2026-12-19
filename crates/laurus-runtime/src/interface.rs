@@ -443,7 +443,7 @@ mod tests {
         tap(&mut game, Key::Escape);
         game.world.resource_mut::<Pointing>().hears(
             &[Event::PointerMoved {
-                to: Position { x: 940.0, y: 428.0 },
+                to: Position { x: 940.0, y: 387.0 },
             }],
             world_in,
         );

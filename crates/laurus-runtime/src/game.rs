@@ -26,11 +26,12 @@ use laurus_script::{
 };
 
 use crate::{
+    course::{self, Kept, Wished},
     error::{Error, Result},
     interface::{Chosen, INTERFACE, Pointing, among_buttons, the_interface_hears},
     person::{
         ON_FOOT, Person, a_person_walks_where_asked, eyes_look_around, on_foot,
-        the_seat_is_taken_or_left,
+        the_seat_is_taken_or_left, who_is_played_takes_the_seat,
     },
     preferences::Volumes,
     scripts::scripting,
@@ -158,7 +159,10 @@ impl Default for Game {
                 .with::<Button>(),
         );
         scripts_are_known(&mut world);
+        world.init_resource::<Wished>();
+        world.init_resource::<Kept>();
         world.resource_mut::<Scripts>().also_know(VERBS);
+        world.resource_mut::<Scripts>().also_know(course::VERBS);
         frame.configure_sets(
             (
                 Phase::Sense,
@@ -294,6 +298,7 @@ impl Game {
 
     pub(crate) fn bring_to_life(&mut self, scene: &Scene) -> Result<()> {
         self.fill(scene)?;
+        who_is_played_takes_the_seat(&mut self.world);
         self.once.run(&mut self.world);
 
         Ok(())

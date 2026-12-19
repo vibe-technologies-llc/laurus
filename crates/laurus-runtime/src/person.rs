@@ -2,7 +2,7 @@ use bevy_ecs::{
     entity::Entity,
     hierarchy::{ChildOf, Children},
     query::With,
-    system::{Query, Res, ResMut, SystemParam},
+    system::{Query, Res, ResMut, SystemParam, SystemState},
     world::World,
 };
 use glam::{DVec3, Mat3, Quat, Vec3};
@@ -35,6 +35,7 @@ scene::part! {
         pace: f32 = 1.5, Kind::number(0.0, 100.0, "m/s");
         hurry: f32 = 3.0, Kind::number(1.0, 100.0, "×");
         leap: f32 = 0.45, Kind::number(0.0, 100.0, "m");
+        is_played: bool = false, Kind::Flag;
     }
 }
 
@@ -66,7 +67,7 @@ type IsAPerson = (With<Person>, With<Walker>);
 
 #[derive(SystemParam)]
 pub struct People<'w, 's> {
-    people: Query<'w, 's, (Entity, Option<&'static Id>), IsAPerson>,
+    people: Query<'w, 's, (Entity, Option<&'static Id>, &'static Person), IsAPerson>,
     views: Query<'w, 's, Entity, With<scene::View>>,
     above: Query<'w, 's, &'static ChildOf>,
     below: Query<'w, 's, &'static Children>,
@@ -79,15 +80,35 @@ impl People<'_, '_> {
             .find(|above| self.people.contains(*above))
     }
 
-    fn eyes_of_the_first(&self) -> Option<Entity> {
-        let mut people: Vec<_> = self.people.iter().collect();
+    fn eyes_of_the_first(&self, is_one: impl Fn(&Person) -> bool) -> Option<Entity> {
+        let mut people: Vec<_> = self
+            .people
+            .iter()
+            .filter(|(.., person)| is_one(person))
+            .collect();
 
-        people.sort_by_key(|(_, id)| *id);
-        people.into_iter().find_map(|(person, _)| {
+        people.sort_by_key(|(_, id, _)| *id);
+        people.into_iter().find_map(|(person, ..)| {
             self.below
                 .iter_descendants(person)
                 .find(|below| self.views.contains(*below))
         })
+    }
+}
+
+pub fn who_is_played_takes_the_seat(world: &mut World) {
+    let mut people = SystemState::<People<'_, '_>>::new(world);
+
+    let eyes = people
+        .get(world)
+        .ok()
+        .and_then(|people| people.eyes_of_the_first(|person| person.is_played));
+
+    if eyes.is_some() {
+        world.insert_resource(Seat {
+            watches: eyes,
+            holds_the_pointer: true,
+        });
     }
 }
 
@@ -110,7 +131,7 @@ pub fn the_seat_is_taken_or_left(
         }
     } else if seat.watches.is_none()
         && asked.0.pressed(GOES_ON_FOOT)
-        && let Some(eyes) = people.eyes_of_the_first()
+        && let Some(eyes) = people.eyes_of_the_first(|_| true)
     {
         *seat = Seat {
             watches: Some(eyes),
@@ -136,6 +157,10 @@ pub fn eyes_look_around(
     people: People<'_, '_>,
     mut places: Query<'_, '_, &mut Place>,
 ) {
+    if clock.is_paused {
+        return;
+    }
+
     let pushed = asked.0.toward(LOOK).map(|by| by * DEGREES_BY_ONE_UNIT);
     let swivelled = swivelled(&asked.0, clock.passed);
 
@@ -253,7 +278,7 @@ mod tests {
         }
     }
 
-    fn with_a_person_on_a_floor() -> Game {
+    fn with_a_person_on_a_floor(is_played: bool) -> Game {
         let mut game = Game::default();
         let scene = Scene {
             entities: [
@@ -269,7 +294,10 @@ mod tests {
                     Written::default()
                         .with(&at([0.0; 3]))
                         .with(&Walker::default())
-                        .with(&Person::default()),
+                        .with(&Person {
+                            is_played,
+                            ..Person::default()
+                        }),
                 ),
                 (
                     id("eyes"),
@@ -315,7 +343,7 @@ mod tests {
 
     #[test]
     fn a_person_is_taken_walked_and_left_again() {
-        let mut game = with_a_person_on_a_floor();
+        let mut game = with_a_person_on_a_floor(false);
 
         tap(&mut game, Key::KeyF);
 
@@ -342,8 +370,21 @@ mod tests {
     }
 
     #[test]
+    fn who_is_played_sits_where_the_scene_stands_them_from_the_first_frame() {
+        let mut game = with_a_person_on_a_floor(false);
+
+        assert_eq!(*game.world.resource::<Seat>(), Seat::default());
+
+        game = with_a_person_on_a_floor(true);
+        game.advance(A_SIXTIETH);
+
+        assert!(game.world.resource::<Seat>().watches.is_some());
+        assert!(place(&game, "someone").at[2].abs() < 1e-6);
+    }
+
+    #[test]
     fn eyes_turn_with_what_the_pointer_does_and_the_walk_follows_them() {
-        let mut game = with_a_person_on_a_floor();
+        let mut game = with_a_person_on_a_floor(false);
 
         tap(&mut game, Key::KeyF);
 

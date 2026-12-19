@@ -81,5 +81,6 @@ three halls and a tenth of one as a rule.
 
 A `person` is a `walker` someone can be, with a `view` somewhere below for eyes. `Seat` watches the
 eyes and the context `on-foot` is entered; `F` goes from flying to the first person there is, set
-down where one flew, and back. Only the eyes turn, at once and not between steps, or looking around
+down where one flew, and back. One that `is_played` is sat in as the scene begins, where the scene
+stands them. Only the eyes turn, at once and not between steps, or looking around
 would lag by one.

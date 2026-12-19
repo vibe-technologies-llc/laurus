@@ -8,6 +8,11 @@ fn shows_how_loud() {
     }
 }
 
+fn closes() {
+    this.panel.shown = false;
+    go_on();
+}
+
 fn begins() {
     asks("menu", "Escape, KeyP, PadStart");
     shows_how_loud();
@@ -15,15 +20,21 @@ fn begins() {
 
 fn each_frame(seconds) {
     if pressed("menu") {
-        me.panel.shown = !me.panel.shown;
-        shows_how_loud();
+        if me.panel.shown {
+            me.closes();
+        } else {
+            me.panel.shown = true;
+            shows_how_loud();
+            pause();
+        }
     }
 }
 
 fn told(what, with_it) {
-    if what == "go on" {
-        me.panel.shown = false;
-        return;
+    switch what {
+        "go on" => { me.closes(); return; }
+        "start over" => { start_over(); return; }
+        "leave" => { leave(); return; }
     }
 
     let group = with_it.parent.name;

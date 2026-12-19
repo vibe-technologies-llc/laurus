@@ -8,7 +8,7 @@ use glam::DVec3;
 use laurus_platform::{Button as PointerButton, Event, Key, Press, Size};
 use laurus_render::{Area, Aspect, Exposure, Overlay, View};
 use laurus_runtime::{
-    Around, Folders, Game, Opened, Overseer, Oversight, Stage, Volumes, begin_a_scene,
+    Around, Folders, Game, Opened, Overseer, Oversight, Stage, Volumes, Wish, begin_a_scene,
     scene_asked_for,
 };
 use laurus_scene::{Id, Place, Standing, View as Seen, Written};
@@ -338,6 +338,22 @@ impl Editor {
                 }
             }
         }
+    }
+
+    fn grants(&mut self, wish: Wish, stage: &mut Stage) {
+        let granted = match wish {
+            Wish::Leave => {
+                self.bench.asks.push(Ask::Stop);
+
+                return;
+            }
+
+            Wish::StartOver => stage.start_over(Game::default()),
+            Wish::GoTo { scene } => stage.go_to(&scene, Game::default()),
+        };
+
+        self.bench
+            .tried(granted.map_err(|source| Error::Runtime { source }));
     }
 
     fn plays(&mut self, stage: &mut Stage, view: View) {
@@ -715,6 +731,12 @@ impl Overseer for Editor {
                 .map_err(|source| Error::Runtime { source });
 
             self.bench.tried(followed);
+        }
+
+        if let Some(watched) = &mut watched
+            && let Some(wish) = watched.stage.take_wish()
+        {
+            self.grants(wish, watched.stage);
         }
 
         for ask in std::mem::take(&mut self.bench.asks) {

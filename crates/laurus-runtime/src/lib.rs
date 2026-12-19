@@ -3,6 +3,8 @@ mod backend;
 #[cfg(target_os = "linux")]
 mod capture;
 #[cfg(target_os = "linux")]
+mod course;
+#[cfg(target_os = "linux")]
 mod error;
 #[cfg(target_os = "linux")]
 mod game;
@@ -46,6 +48,7 @@ pub use laurus_render::{
 pub use crate::{
     backend::Window,
     capture::{Capture, Filming, captured, captured_under, without_a_window},
+    course::{Kept, Makes, Wish, Wished},
     error::{Error, Result},
     game::{Asked, Bound, Fixed, Game, Phase, Plugin, Revealed, Seat, Taped},
     interface::{Chosen, Pointing},

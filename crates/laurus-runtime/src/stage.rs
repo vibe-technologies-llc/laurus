@@ -19,6 +19,7 @@ use laurus_scene::{self as scene, Id, Known, Name, Registry, Spot, Standing, Val
 use laurus_script::Scripts;
 
 use crate::{
+    course::{Kept, Wish, Wished},
     error::{Error, Result},
     game::{Bound, Game, Revealed, Seat},
     governor::A_SIXTIETH,
@@ -94,11 +95,14 @@ pub struct Stage {
     pub(crate) sounds: Sounds,
     shown: Shown,
     screen: Screen,
+    path: PathBuf,
+    kept_before: Kept,
 }
 
 struct Edited {
     written: scene::Scene,
     set_aside: Option<Game>,
+    gone_to: Option<PathBuf>,
 }
 
 #[derive(Default)]
@@ -249,6 +253,7 @@ impl Stage {
         game.world.insert_resource(preferences.volumes());
         bound_as_this_person_likes(&mut game.world.resource_mut::<Bound>().0, folders);
 
+        let kept_before = game.world.resource::<Kept>().clone();
         let screen = Screen::new(gpu, roots.clone());
         let mut scripts = ScriptFiles::within(roots.clone());
         let mut sounds = Sounds::within(roots.clone());
@@ -270,6 +275,7 @@ impl Stage {
                 Some(Edited {
                     written,
                     set_aside: None,
+                    gone_to: None,
                 })
             }
         };
@@ -286,6 +292,8 @@ impl Stage {
             sounds,
             shown: Shown::default(),
             screen,
+            path: path.to_owned(),
+            kept_before,
         };
 
         stage.gather(Duration::ZERO);
@@ -381,8 +389,8 @@ impl Stage {
             .map_err(|source| Error::Spawning { source })
     }
 
-    pub fn play(&mut self, mut game: Game) -> Result<()> {
-        let Some(edited) = &mut self.edited else {
+    pub fn play(&mut self, game: Game) -> Result<()> {
+        let Some(edited) = &self.edited else {
             return Err(Error::NotEdited);
         };
 
@@ -390,6 +398,17 @@ impl Stage {
             return Ok(());
         }
 
+        let written = edited.written.clone();
+        let set_aside = self.plays(&written, game)?;
+
+        if let Some(edited) = &mut self.edited {
+            edited.set_aside = Some(set_aside);
+        }
+
+        Ok(())
+    }
+
+    fn plays(&mut self, written: &scene::Scene, mut game: Game) -> Result<Game> {
         let controls = self.game.world.resource::<Bound>().0.written();
 
         if let Err(error) = game
@@ -404,30 +423,92 @@ impl Stage {
             );
         }
 
+        let volumes = *self.game.world.resource::<Volumes>();
+
         game.world
             .insert_resource(self.game.world.resource::<PrefabFiles>().clone());
-        game.world.insert_resource(self.preferences.volumes());
-        game.bring_to_life(&edited.written)?;
+        game.world.insert_resource(volumes);
+        game.bring_to_life(written)?;
         game.world
             .insert_resource(mem::take(&mut *self.game.world.resource_mut::<Forms>()));
 
         self.scripts = ScriptFiles::within(self.roots.clone());
         self.scripts.bring_what_is_asked_for(&mut game.world);
-        edited.set_aside = Some(mem::replace(&mut self.game, game));
+
+        let before = mem::replace(&mut self.game, game);
+
+        self.falls_silent = true;
         self.screen.shows_another_game();
         self.advance(Duration::ZERO);
+
+        Ok(before)
+    }
+
+    pub(crate) fn found(&self, scene: &str) -> Result<PathBuf> {
+        self.roots.found(scene)
+    }
+
+    pub fn take_wish(&mut self) -> Option<Wish> {
+        self.game.world.resource_mut::<Wished>().0.take()
+    }
+
+    pub fn start_over(&mut self, mut game: Game) -> Result<()> {
+        let written = match &self.edited {
+            Some(Edited {
+                set_aside: None, ..
+            }) => return Ok(()),
+
+            Some(Edited {
+                gone_to: Some(path),
+                ..
+            }) => self.written_in(path)?,
+
+            Some(edited) => edited.written.clone(),
+            None => self.written_in(&self.path)?,
+        };
+
+        game.world.insert_resource(self.kept_before.clone());
+        self.plays(&written, game)?;
 
         Ok(())
     }
 
+    pub fn go_to(&mut self, scene: &str, mut game: Game) -> Result<()> {
+        if self.is_still() {
+            return Ok(());
+        }
+
+        let path = self.roots.found(scene)?;
+        let written = self.written_in(&path)?;
+
+        match &mut self.edited {
+            Some(edited) => edited.gone_to = Some(path),
+            None => self.path = path,
+        }
+
+        self.kept_before = self.game.world.resource::<Kept>().clone();
+        game.world.insert_resource(self.kept_before.clone());
+        self.plays(&written, game)?;
+
+        Ok(())
+    }
+
+    fn written_in(&self, path: &Path) -> Result<scene::Scene> {
+        let mut prefabs = PrefabFiles::within(self.roots.clone());
+
+        prefabs.opened(path, self.game.registry())
+    }
+
     pub fn stop(&mut self) {
-        let Some(game) = self
-            .edited
-            .as_mut()
-            .and_then(|edited| edited.set_aside.take())
-        else {
+        let Some(edited) = &mut self.edited else {
             return;
         };
+        let Some(game) = edited.set_aside.take() else {
+            return;
+        };
+
+        edited.gone_to = None;
+        self.kept_before = Kept::default();
 
         let mut played = mem::replace(&mut self.game, game);
 

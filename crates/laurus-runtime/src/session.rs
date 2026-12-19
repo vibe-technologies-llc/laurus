@@ -17,6 +17,7 @@ use laurus_render::{
 
 use crate::{
     backend::{Pads, Sink, Window},
+    course::{Kept, Makes, Wish},
     error::{Error, Result},
     game::{Asked, Bound, Game, Seat},
     governor::{A_SIXTIETH, Governor, time_for},
@@ -58,8 +59,17 @@ struct Sounding {
     _sink: Sink,
 }
 
+#[derive(Clone)]
+struct Played {
+    folders: Folders,
+    makes: Makes,
+    opened_to: OpenedTo,
+}
+
 pub struct Session {
     shown: Shown,
+    played: Option<Played>,
+    is_left: bool,
     sounding: Option<Sounding>,
     renderer: Renderer,
     window: Window,
@@ -145,6 +155,8 @@ impl Session {
 
         Ok(Self {
             shown: Shown::Pattern,
+            played: None,
+            is_left: false,
             sounding: None,
             renderer,
             window,
@@ -178,22 +190,46 @@ impl Session {
         scene: &Path,
         view: Option<&str>,
         folders: Folders,
-        game: Game,
+        makes: impl Into<Makes>,
     ) -> Result<()> {
-        self.opens(scene, view, folders, game, OpenedTo::Play)
+        self.opens_anew(
+            scene,
+            view,
+            Played {
+                folders,
+                makes: makes.into(),
+                opened_to: OpenedTo::Play,
+            },
+        )
     }
 
-    pub fn edit(&mut self, scene: &Path, folders: Folders, game: Game) -> Result<()> {
-        self.opens(scene, None, folders, game, OpenedTo::Edit)
+    pub fn edit(&mut self, scene: &Path, folders: Folders, makes: impl Into<Makes>) -> Result<()> {
+        self.opens_anew(
+            scene,
+            None,
+            Played {
+                folders,
+                makes: makes.into(),
+                opened_to: OpenedTo::Edit,
+            },
+        )
+    }
+
+    fn opens_anew(&mut self, scene: &Path, view: Option<&str>, played: Played) -> Result<()> {
+        let game = played.makes.another()?;
+
+        self.opens(scene, view, &played, game)?;
+        self.played = Some(played);
+
+        Ok(())
     }
 
     fn opens(
         &mut self,
         scene: &Path,
         view: Option<&str>,
-        folders: Folders,
+        played: &Played,
         game: Game,
-        opened_to: OpenedTo,
     ) -> Result<()> {
         self.give_up_what_is_shown();
 
@@ -202,6 +238,7 @@ impl Session {
         let gpu = self.renderer.gpu().clone();
         let scene = scene.to_owned();
         let view = view.map(str::to_owned);
+        let (folders, opened_to) = (played.folders.clone(), played.opened_to);
 
         let opening = move || {
             let mut stage = Stage::open_while(&heeded, &gpu, &scene, &folders, game, opened_to)?;
@@ -241,6 +278,49 @@ impl Session {
                     .fall_silent(self.sounding.as_mut().map(|sounding| &mut sounding.desk));
             }
         }
+    }
+
+    fn grants(&mut self) -> Result<()> {
+        let Shown::Playing(playing) = &mut self.shown else {
+            return Ok(());
+        };
+
+        if playing.stage.written().is_some() {
+            return Ok(());
+        }
+
+        let Some(wish) = playing.stage.take_wish() else {
+            return Ok(());
+        };
+        let Some(played) = self.played.clone() else {
+            return Ok(());
+        };
+
+        match wish {
+            Wish::Leave => self.is_left = true,
+
+            Wish::StartOver => {
+                playing.stage.start_over(played.makes.another()?)?;
+                playing.eye.start_over();
+            }
+
+            Wish::GoTo { scene } => match playing.stage.found(&scene) {
+                Ok(path) => {
+                    let mut game = played.makes.another()?;
+
+                    game.world
+                        .insert_resource(playing.stage.game.world.resource::<Kept>().clone());
+                    self.opens(&path, None, &played, game)?;
+                }
+
+                Err(error) => tracing::error!(
+                    error = &error as &dyn std::error::Error,
+                    "the game goes on where it is"
+                ),
+            },
+        }
+
+        Ok(())
     }
 
     pub const fn is_playing(&self) -> bool {
@@ -323,6 +403,11 @@ impl Session {
 
     pub fn frame_under(&mut self, overseer: &mut dyn Overseer) -> Result<Step> {
         self.events.clear();
+
+        if self.is_left {
+            return Ok(Step::Closed);
+        }
+
         self.window
             .pump(Wait::Not, &mut self.events)
             .map_err(|source| Error::Window { source })?;
@@ -459,6 +544,8 @@ impl Session {
                 );
             }
         }
+
+        self.grants()?;
 
         Ok(Step::Drew(drawn))
     }

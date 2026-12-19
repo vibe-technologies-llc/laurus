@@ -48,7 +48,7 @@ pub fn shown(messages: Messages, scene: Option<PathBuf>) -> Result<()> {
         if let Some(path) = to_open.take() {
             editor.opens(&path);
             session
-                .edit(&path, folders.clone(), Game::default())
+                .edit(&path, folders.clone(), || Ok(Game::default()))
                 .map_err(runtime)?;
         }
 

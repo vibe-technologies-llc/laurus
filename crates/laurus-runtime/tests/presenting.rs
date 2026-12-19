@@ -1,5 +1,6 @@
 use std::{
     collections::BTreeSet,
+    fs,
     num::NonZeroU32,
     time::{Duration, Instant},
 };
@@ -174,7 +175,7 @@ fn a_scene_is_played_in_a_window_and_closes_without_a_complaint() {
             &scratch.path("scene.toml"),
             Some("its own"),
             scratch.folders(),
-            Game::default(),
+            || Ok(Game::default()),
         )
         .expect("a thread to open a scene on");
 
@@ -215,7 +216,7 @@ fn what_is_wrong_with_a_scene_is_said_by_a_frame_after_it_was_asked_for() {
             &scratch.path("scene.toml"),
             Some("nowhere"),
             scratch.folders(),
-            Game::default(),
+            || Ok(Game::default()),
         )
         .expect("a thread to open a scene on");
 
@@ -247,12 +248,9 @@ fn a_session_closed_while_its_scene_opens_gives_the_opening_up() {
 
     for _ in 0..2 {
         session
-            .play(
-                &scratch.path("scene.toml"),
-                None,
-                scratch.folders(),
-                Game::default(),
-            )
+            .play(&scratch.path("scene.toml"), None, scratch.folders(), || {
+                Ok(Game::default())
+            })
             .expect("a thread to open a scene on");
     }
 
@@ -263,6 +261,75 @@ fn a_session_closed_while_its_scene_opens_gives_the_opening_up() {
     drop(session);
 
     assert!(closing.elapsed() < SETTLES_WITHIN);
+}
+
+const GOES_ON: &str = r#"
+laurus = "scene"
+version = 1
+
+[entities.guide]
+script.file = "guide.rhai"
+"#;
+
+const SAYS_WHERE: &str = r#"
+let goes_to = "";
+
+fn each_frame(seconds) {
+    if goes_to == "" {
+        if kept("crowns") == 3 { leave(); }
+    } else {
+        keep("crowns", 3);
+        go_to(goes_to);
+    }
+}
+"#;
+
+#[test]
+fn a_script_goes_to_another_scene_with_what_it_kept_and_leaves() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let Some(compositor) = Compositor::hosted("1") else {
+        return;
+    };
+
+    let scratch = Scratch::with_a_scene();
+
+    for (file, text) in [
+        ("guide.rhai", SAYS_WHERE.to_owned()),
+        ("second.toml", GOES_ON.to_owned()),
+        (
+            "scene.toml",
+            GOES_ON.replace(
+                "script.file = \"guide.rhai\"",
+                "script = { file = \"guide.rhai\", goes_to = \"second.toml\" }",
+            ),
+        ),
+    ] {
+        fs::write(scratch.path(file), text).expect("a file");
+    }
+
+    let mut session = session_in(&compositor);
+
+    session
+        .play(&scratch.path("scene.toml"), None, scratch.folders(), || {
+            Ok(Game::default())
+        })
+        .expect("a thread to open a scene on");
+
+    let began = Instant::now();
+
+    while session.frame().expect("a frame") != Step::Closed {
+        assert!(began.elapsed() < SETTLES_WITHIN);
+    }
+
+    assert_eq!(
+        session.complaints().heard,
+        0,
+        "{:?}",
+        session.complaints().kept
+    );
 }
 
 struct Editing {
@@ -361,11 +428,9 @@ fn a_scene_is_edited_and_played_and_edited_again_by_who_oversees_it() {
     let mut session = session_in(&compositor);
 
     session
-        .edit(
-            &scratch.path("scene.toml"),
-            scratch.folders(),
-            Game::default(),
-        )
+        .edit(&scratch.path("scene.toml"), scratch.folders(), || {
+            Ok(Game::default())
+        })
         .expect("a thread to open a scene on");
 
     let mut editing = Editing {

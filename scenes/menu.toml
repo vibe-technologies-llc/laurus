@@ -16,7 +16,7 @@ script.file = "scripts/menu.rhai"
 [entities.title]
 parent = "panel"
 panel = { rank = 1, apart = 8.0 }
-words = { says = "Held still for a moment", size = 40.0, stands = "middle" }
+words = { says = "Paused", size = 40.0, stands = "middle" }
 
 [entities.go-on]
 parent = "panel"
@@ -161,3 +161,15 @@ parent = "ambience"
 panel = { rank = 4, wide = 48.0, high = 48.0, round = 10.0 }
 words = { says = "+", size = 30.0, stands = "middle" }
 button.tells = "louder"
+
+[entities.start-over]
+parent = "panel"
+panel = { rank = 8, high = 52.0, round = 10.0 }
+words = { says = "Start over", stands = "middle" }
+button.tells = "start over"
+
+[entities.leave]
+parent = "panel"
+panel = { rank = 9, high = 52.0, round = 10.0 }
+words = { says = "Leave", stands = "middle" }
+button.tells = "leave"

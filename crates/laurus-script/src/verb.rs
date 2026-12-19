@@ -49,6 +49,8 @@ pub enum Refusal {
     NotBrought { file: String },
     #[error("{name} is no group of sounds, or the volume is no number")]
     NoSuchGroup { name: String },
+    #[error("an entity is of its own scene alone and is not kept from one to another")]
+    OfItsSceneAlone,
     #[error("{name} is no key or button")]
     NoSuchKey { name: String },
 }

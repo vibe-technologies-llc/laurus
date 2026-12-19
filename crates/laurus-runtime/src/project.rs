@@ -53,7 +53,7 @@ view = { rank = 1 }
 [entities.person]
 place.at = [0.0, 0.05, 3.0]
 walker = {}
-person = {}
+person.is_played = true
 
 [entities.eyes]
 parent = "person"

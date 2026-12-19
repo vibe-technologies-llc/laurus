@@ -143,6 +143,15 @@ gone = true
   `Bound` holds the controls (`platform.md`). `Seat` is the person's place in it: the view they
   look from and whether the pointer is held. Watching nothing, they fly (`Walk`), bound as the
   context `flying` like any other; `F` sets them on their feet (`physics.md`).
+- **What a game asks of who runs it is a `Wish`** (`course.rs`): to go to another scene, start over or
+  leave, by the verbs `go_to`, `start_over` and `leave`, or written to `Wished` by a plugin. It is granted after the
+  frame, by the session for a played stage and by the editor for one it plays, where leaving stops
+  the play. Started over, a scene begins anew on the same stage, its models still there; another one
+  is opened as the first was. A game is therefore given as what makes it (`Makes`), once for each scene.
+- **`Kept` goes from scene to scene**: plain values by name, `keep` and `kept` for scripts. Started over,
+  it is what it was as the scene began. An entity is of its own scene and is refused.
+- **`pause` stops the `Clock`**: no step runs and the world is silent, while frames go on with no time in
+  them, so scripts and menus are heard (`a_game_that_is_paused_stands_still_and_hears_that_it_goes_on`).
 - **`Standing` is where a thing is in the world, `Place` where it is from its parent.**
   `everything_stands` works out the first from the second in `Settle`, for what moved and what
   hangs from it and nothing else.
