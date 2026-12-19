@@ -15,6 +15,8 @@ mod interface;
 #[cfg(target_os = "linux")]
 mod models;
 #[cfg(target_os = "linux")]
+mod motion;
+#[cfg(target_os = "linux")]
 mod overseer;
 #[cfg(target_os = "linux")]
 mod person;
@@ -57,6 +59,7 @@ pub use crate::{
     game::{Asked, Bound, Fixed, Game, Phase, Plugin, Revealed, Seat, Taped},
     interface::{Chosen, Pointing},
     models::Named,
+    motion::{Grip, Motion},
     overseer::{Around, Nobody, Overseer, Oversight, Pointed, Watched},
     person::Person,
     prefabs::PrefabFiles,

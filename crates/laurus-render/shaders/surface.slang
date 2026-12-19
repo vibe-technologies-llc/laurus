@@ -47,6 +47,27 @@ float2 onScreen(float4x4 clipFromWorld, float3 place)
     return (clip.xy / clip.w * 0.5 + 0.5) * float2(frame.size);
 }
 
+float3 gridPlaceBefore(Instance instance, uint triangle, Triangle now, float2 between)
+{
+    float3 places[3] = {
+        now.corners[0].position,
+        now.corners[1].position,
+        now.corners[2].position };
+
+    if (instance.cornersBefore != instance.corners)
+    {
+        uint3 corners = cornersOf(instance, triangle);
+
+        places[0] = gridPlace(instance.cornersBefore, corners.x);
+        places[1] = gridPlace(instance.cornersBefore, corners.y);
+        places[2] = gridPlace(instance.cornersBefore, corners.z);
+    }
+
+    return places[0] * (1.0 - between.x - between.y)
+        + places[1] * between.x
+        + places[2] * between.y;
+}
+
 [shader("compute")]
 [numthreads(8, 8, 1)]
 void computeMain(uint3 thread : SV_DispatchThreadID)
@@ -102,10 +123,9 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
 
     Reached reached = reachedIn(instance, triangle, between);
     Surface surface = surfaceOf(reached, materials[instance.material], reach, -normalize(along));
-    float3 placeInGrid = triangle.corners[0].position * (1.0 - between.x - between.y)
-        + triangle.corners[1].position * between.x
-        + triangle.corners[2].position * between.y;
-    float3 before = placed(instance.worldFromGridBefore, placeInGrid);
+    float3 before = placed(
+        instance.worldFromGridBefore,
+        gridPlaceBefore(instance, found.y, triangle, between));
 
     diffuse[pixel] = float4(surface.diffuse, surface.transmission);
     specular[pixel] = float4(surface.specular, surface.roughness);

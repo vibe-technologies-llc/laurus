@@ -29,6 +29,7 @@ use crate::{
     course::{self, FillsTheScreen, Kept, Wished},
     error::{Error, Result},
     interface::{Chosen, INTERFACE, Pointing, among_buttons, the_interface_hears},
+    motion::{self, Grip, Motion, Rigs, motions_go_on, motions_hold_still},
     person::{
         ON_FOOT, Person, a_person_walks_where_asked, eyes_look_around, on_foot,
         the_seat_is_taken_or_left, who_is_played_takes_the_seat,
@@ -64,6 +65,9 @@ pub enum Fixed {
 
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, SystemSet)]
 struct BeforeAStep;
+
+#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, SystemSet)]
+struct Moving;
 
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, SystemSet)]
 enum Scripted {
@@ -150,6 +154,7 @@ impl Default for Game {
         world.init_resource::<Physics>();
         world.init_resource::<Touches>();
         world.init_resource::<Forms>();
+        world.init_resource::<Rigs>();
         world.insert_resource(
             Registry::default()
                 .with::<Solid>()
@@ -158,6 +163,8 @@ impl Default for Game {
                 .with::<Person>()
                 .with::<Script>()
                 .with::<Sound>()
+                .with::<Motion>()
+                .with::<Grip>()
                 .with::<Panel>()
                 .with::<Words>()
                 .with::<Button>(),
@@ -169,12 +176,14 @@ impl Default for Game {
         world.init_resource::<Saves>();
         world.resource_mut::<Scripts>().also_know(VERBS);
         world.resource_mut::<Scripts>().also_know(course::VERBS);
+        world.resource_mut::<Scripts>().also_know(motion::VERBS);
         frame.configure_sets(
             (
                 Phase::Sense,
                 Phase::Think,
                 Scripted::Thinks,
                 Phase::Move,
+                Moving,
                 Phase::Settle,
             )
                 .chain(),
@@ -215,7 +224,8 @@ impl Default for Game {
                 .in_set(Scripted::Thinks),
         );
         frame.add_systems(everything_stands.in_set(Phase::Settle));
-        still.add_systems(everything_stands);
+        frame.add_systems(motions_go_on.in_set(Moving));
+        still.add_systems((motions_hold_still, everything_stands).chain());
 
         Self {
             world,

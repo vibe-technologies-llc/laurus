@@ -1,12 +1,14 @@
 use std::{collections::HashMap, time::Duration};
 
 use glam::{DVec3, Mat3, Mat4, Vec2, Vec3, Vec4};
+use laurus_core::Grid;
 use laurus_platform::Size;
 use laurus_vk::{Draw, Kept, Shared};
 
 use crate::{
     air::{dome, sunlight_at_the_ground},
     alias::picks,
+    bodies::{Bodies, Cast, Key, Posing},
     error::{Error, Result},
     lasting::Lasting,
     reveal::Reveal,
@@ -156,6 +158,7 @@ pub struct Eye {
     pub(crate) squares: Kept,
     pub(crate) metered: Kept,
     pub(crate) lasting: Lasting,
+    pub(crate) bodies: Bodies,
     before: Option<Looked>,
     traced_before: Option<Size>,
     settled: u32,
@@ -181,6 +184,7 @@ struct LightTable {
 
 pub(crate) struct Stood {
     pub mesh: MeshId,
+    pub body: Option<Key>,
     pub rows: [[f32; 4]; 3],
 }
 
@@ -222,6 +226,7 @@ pub(crate) struct Readied {
     pub lights: Shared,
     pub lamps: Shared,
     pub stood: Vec<Stood>,
+    pub posing: Posing,
     pub solid: Vec<Draw>,
     pub cut: Vec<Draw>,
     pub size: Size,
@@ -314,16 +319,15 @@ impl Basis {
     }
 }
 
-fn stood(placing: &Placing, world: &World, from: DVec3) -> Result<[[f32; 4]; 3]> {
-    let grid = world.mesh(placing.mesh)?.grid;
+fn stood(placing: &Placing, grid: &Grid, from: DVec3) -> [[f32; 4]; 3] {
     let at = (placing.at - from).as_vec3() + placing.turned * Vec3::from(grid.centre);
     let scaled = placing.turned * Mat3::from_diagonal(Vec3::splat(grid.half));
 
-    Ok([0, 1, 2].map(|row| {
+    [0, 1, 2].map(|row| {
         let part = scaled.row(row);
 
         [part.x, part.y, part.z, at[row]]
-    }))
+    })
 }
 
 fn in_columns(rows: &[[f32; 4]; 3]) -> [[f32; 3]; 4] {
@@ -516,6 +520,18 @@ impl Eye {
             0
         };
         let index = self.index;
+        let mut posing = Posing::default();
+        let mut casts = Vec::with_capacity(scene.placings.len());
+
+        self.bodies.are_of(world);
+
+        for placing in scene.placings {
+            casts.push(match self.bodies.posed(world, placing, &mut posing)? {
+                Some((key, cast)) => (Some(key), cast),
+                None => (None, Cast::at_rest(world.mesh(placing.mesh)?)),
+            });
+        }
+
         let table = self.lights(scene, world)?;
         let lights = table.bytes.clone();
         let count = table.count;
@@ -542,11 +558,11 @@ impl Eye {
         let mut solid = Vec::new();
         let mut cut = Vec::new();
 
-        for (number, placing) in (0..).zip(scene.placings) {
+        for ((number, placing), (body, cast)) in (0..).zip(scene.placings).zip(casts) {
             let mesh = world.mesh(placing.mesh)?;
-            let rows = stood(placing, world, view.position)?;
+            let rows = stood(placing, &cast.grid, view.position);
             let was = stood_before.of(number as usize, placing);
-            let rows_before = stood(was, world, before.view.position)?;
+            let rows_before = stood(was, &cast.grid_before, before.view.position);
             let centre = Vec3::from(rows.map(|row| row[3]));
             let longest = [0, 1, 2]
                 .map(|column| Vec3::from(rows.map(|row| row[column])).length_squared())
@@ -558,7 +574,8 @@ impl Eye {
                 shaders::Instance {
                     world_from_grid: in_columns(&rows),
                     world_from_grid_before: in_columns(&rows_before),
-                    corners: (mesh.corners.offset() / 4) as u32,
+                    corners: cast.corners,
+                    corners_before: cast.corners_before,
                     indices: (mesh.indices.offset() / 4) as u32,
                     material: mesh.material,
                     first_light: first_of[number as usize],
@@ -567,6 +584,7 @@ impl Eye {
             );
             standing.push(Stood {
                 mesh: placing.mesh,
+                body,
                 rows,
             });
 
@@ -650,6 +668,7 @@ impl Eye {
             lights,
             lamps: Shared::of(&lamps),
             stood: standing,
+            posing,
             solid,
             cut,
             size,
@@ -667,6 +686,7 @@ impl Eye {
     }
 
     pub(crate) fn saw(&mut self, readied: Readied) {
+        self.bodies.stood(readied.posing);
         self.before = Some(readied.looked);
         self.traced_before = Some(readied.size);
         self.settled = readied.settled + 1;
@@ -750,6 +770,7 @@ mod tests {
             mesh: MeshId::numbered(mesh),
             turned: Mat3::IDENTITY,
             at: DVec3::X * x,
+            pose: None,
         };
         let before = [
             standing(7, 0, 1.0),

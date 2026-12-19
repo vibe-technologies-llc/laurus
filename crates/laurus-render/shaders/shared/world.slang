@@ -23,6 +23,7 @@ public struct Instance
     public float3x4 worldFromGrid;
     public float3x4 worldFromGridBefore;
     public uint corners;
+    public uint cornersBefore;
     public uint indices;
     public uint material;
     public uint firstLight;

@@ -1,10 +1,13 @@
+mod reed;
+
 use std::{
     f32::consts::{PI, TAU},
     io::Cursor,
 };
 
-use glam::{Vec2, Vec3};
-use serde_json::json;
+use glam::{Mat4, Vec2, Vec3};
+use laurus_core::Hold;
+use serde_json::{Value, json};
 
 const MAGIC: &[u8; 4] = b"glTF";
 const VERSION: u32 = 2;
@@ -15,6 +18,7 @@ const BYTES_OF_A_CHUNK_HEADER: usize = 8;
 
 const FLOAT: u32 = 5126;
 const UNSIGNED_INT: u32 = 5125;
+const UNSIGNED_SHORT: u32 = 5123;
 
 const ACROSS_A_TILE: u32 = 256;
 const LINE: u32 = 2;
@@ -34,6 +38,7 @@ pub enum Plain {
     Box,
     Ball,
     Cylinder,
+    Reed,
 }
 
 #[derive(Default)]
@@ -42,6 +47,7 @@ struct Built {
     normals: Vec<Vec3>,
     within: Vec<Vec2>,
     indices: Vec<u32>,
+    holds: Vec<Hold>,
 }
 
 impl Built {
@@ -213,6 +219,139 @@ fn chunk(into: &mut Vec<u8>, kind: &[u8; 4], bytes: &[u8]) {
     into.extend(bytes);
 }
 
+#[derive(Default)]
+struct Held {
+    binary: Vec<u8>,
+    views: Vec<Value>,
+    accessors: Vec<Value>,
+}
+
+impl Held {
+    fn view(&mut self, bytes: &[u8]) -> usize {
+        self.views.push(json!({
+            "buffer": 0,
+            "byteOffset": self.binary.len(),
+            "byteLength": bytes.len(),
+        }));
+        self.binary.extend(bytes);
+        padded(&mut self.binary, 0);
+
+        self.views.len() - 1
+    }
+
+    fn accessor(
+        &mut self,
+        component: u32,
+        shape: &str,
+        count: usize,
+        bytes: impl IntoIterator<Item = u8>,
+    ) -> usize {
+        let bytes: Vec<u8> = bytes.into_iter().collect();
+        let view = self.view(&bytes);
+
+        self.accessors.push(json!({
+            "bufferView": view,
+            "componentType": component,
+            "count": count,
+            "type": shape,
+        }));
+
+        self.accessors.len() - 1
+    }
+
+    fn floats<T, const N: usize>(
+        &mut self,
+        shape: &str,
+        of: &[T],
+        parts: impl Fn(&T) -> [f32; N],
+    ) -> usize {
+        let bytes: Vec<u8> = of
+            .iter()
+            .flat_map(parts)
+            .flat_map(f32::to_le_bytes)
+            .collect();
+
+        self.accessor(FLOAT, shape, of.len(), bytes)
+    }
+}
+
+fn swung(document: &mut Value, held: &mut Held, built: &Built) {
+    let joints = held.accessor(
+        UNSIGNED_SHORT,
+        "VEC4",
+        built.holds.len(),
+        built
+            .holds
+            .iter()
+            .flat_map(|hold| hold.joints)
+            .flat_map(u16::to_le_bytes),
+    );
+    let shares = held.floats("VEC4", &built.holds, |hold| hold.shares);
+    let heights: [f32; reed::JOINTS] =
+        std::array::from_fn(|joint| joint as f32 * reed::BETWEEN_JOINTS);
+    let into_the_joints = held.floats("MAT4", &heights, |height| {
+        Mat4::from_translation(Vec3::NEG_Y * *height).to_cols_array()
+    });
+    let attributes = &mut document["meshes"][0]["primitives"][0]["attributes"];
+
+    attributes["JOINTS_0"] = json!(joints);
+    attributes["WEIGHTS_0"] = json!(shares);
+
+    let first = 1;
+    let mut nodes = vec![json!({ "name": "reed", "mesh": 0, "skin": 0, "children": [first] })];
+
+    for joint in 0..reed::JOINTS {
+        let up = if joint == 0 {
+            0.0
+        } else {
+            reed::BETWEEN_JOINTS
+        };
+        let mut node = json!({
+            "name": format!("joint {}", joint + 1),
+            "translation": [0.0, up, 0.0],
+        });
+
+        if joint + 1 < reed::JOINTS {
+            node["children"] = json!([first + joint + 1]);
+        }
+
+        nodes.push(node);
+    }
+
+    let animations: Vec<Value> = reed::swings()
+        .iter()
+        .map(|swings| {
+            let seconds = held.floats("SCALAR", &swings.seconds, |second| [*second]);
+            let turns: Vec<usize> = swings
+                .turns
+                .iter()
+                .map(|turns| held.floats("VEC4", turns, |turn| turn.to_array()))
+                .collect();
+
+            json!({
+                "name": swings.name,
+                "samplers": turns
+                    .iter()
+                    .map(|turns| json!({ "input": seconds, "output": turns }))
+                    .collect::<Vec<_>>(),
+                "channels": (0..turns.len())
+                    .map(|joint| json!({
+                        "sampler": joint,
+                        "target": { "node": first + joint, "path": "rotation" },
+                    }))
+                    .collect::<Vec<_>>(),
+            })
+        })
+        .collect();
+
+    document["nodes"] = Value::Array(nodes);
+    document["skins"] = json!([{
+        "inverseBindMatrices": into_the_joints,
+        "joints": (first..first + reed::JOINTS).collect::<Vec<_>>(),
+    }]);
+    document["animations"] = Value::Array(animations);
+}
+
 impl Plain {
     const fn named(self) -> &'static str {
         match self {
@@ -220,6 +359,7 @@ impl Plain {
             Self::Box => "box",
             Self::Ball => "ball",
             Self::Cylinder => "cylinder",
+            Self::Reed => "reed",
         }
     }
 
@@ -229,57 +369,35 @@ impl Plain {
             Self::Box => Built::slab(Vec3::ONE),
             Self::Ball => Built::ball(),
             Self::Cylinder => Built::cylinder(),
+            Self::Reed => reed::built(),
         }
     }
 
     pub fn as_glb(self) -> Vec<u8> {
         let built = self.built();
-        let corners = built.places.len();
         let reach = built
             .places
             .iter()
             .fold([Vec3::INFINITY, Vec3::NEG_INFINITY], |reach, place| {
                 [reach[0].min(*place), reach[1].max(*place)]
             });
-        let mut binary = Vec::new();
-        let mut views = Vec::new();
+        let mut held = Held::default();
 
-        let mut viewed = |bytes: Vec<u8>| {
-            views.push(json!({
-                "buffer": 0,
-                "byteOffset": binary.len(),
-                "byteLength": bytes.len(),
-            }));
-            binary.extend(bytes);
-            padded(&mut binary, 0);
-        };
-        let threes = |of: &[Vec3]| -> Vec<u8> {
-            of.iter()
-                .flat_map(|one| one.to_array())
-                .flat_map(f32::to_le_bytes)
-                .collect()
-        };
-
-        viewed(threes(&built.places));
-        viewed(threes(&built.normals));
-        viewed(
-            built
-                .within
-                .iter()
-                .flat_map(|one| one.to_array())
-                .flat_map(f32::to_le_bytes)
-                .collect(),
+        let picture = held.view(&tile());
+        let places = held.floats("VEC3", &built.places, Vec3::to_array);
+        let normals = held.floats("VEC3", &built.normals, Vec3::to_array);
+        let within = held.floats("VEC2", &built.within, Vec2::to_array);
+        let indices = held.accessor(
+            UNSIGNED_INT,
+            "SCALAR",
+            built.indices.len(),
+            built.indices.iter().flat_map(|index| index.to_le_bytes()),
         );
-        viewed(
-            built
-                .indices
-                .iter()
-                .flat_map(|index| index.to_le_bytes())
-                .collect(),
-        );
-        viewed(tile());
 
-        let document = json!({
+        held.accessors[places]["min"] = json!(reach[0].to_array());
+        held.accessors[places]["max"] = json!(reach[1].to_array());
+
+        let mut document = json!({
             "asset": { "version": "2.0", "generator": "laurus" },
             "scene": 0,
             "scenes": [{ "nodes": [0] }],
@@ -287,8 +405,8 @@ impl Plain {
             "meshes": [{
                 "name": self.named(),
                 "primitives": [{
-                    "attributes": { "POSITION": 0, "NORMAL": 1, "TEXCOORD_0": 2 },
-                    "indices": 3,
+                    "attributes": { "POSITION": places, "NORMAL": normals, "TEXCOORD_0": within },
+                    "indices": indices,
                     "material": 0,
                 }],
             }],
@@ -302,28 +420,23 @@ impl Plain {
             }],
             "textures": [{ "source": 0, "sampler": 0 }],
             "samplers": [{ "magFilter": 9729, "minFilter": 9987 }],
-            "images": [{ "bufferView": 4, "mimeType": "image/png" }],
-            "accessors": [
-                {
-                    "bufferView": 0,
-                    "componentType": FLOAT,
-                    "count": corners,
-                    "type": "VEC3",
-                    "min": reach[0].to_array(),
-                    "max": reach[1].to_array(),
-                },
-                { "bufferView": 1, "componentType": FLOAT, "count": corners, "type": "VEC3" },
-                { "bufferView": 2, "componentType": FLOAT, "count": corners, "type": "VEC2" },
-                {
-                    "bufferView": 3,
-                    "componentType": UNSIGNED_INT,
-                    "count": built.indices.len(),
-                    "type": "SCALAR",
-                },
-            ],
-            "bufferViews": views,
-            "buffers": [{ "byteLength": binary.len() }],
+            "images": [{ "bufferView": picture, "mimeType": "image/png" }],
         });
+
+        if self == Self::Reed {
+            swung(&mut document, &mut held, &built);
+        }
+
+        let Held {
+            binary,
+            views,
+            accessors,
+        } = held;
+
+        document["accessors"] = Value::Array(accessors);
+        document["bufferViews"] = Value::Array(views);
+        document["buffers"] = json!([{ "byteLength": binary.len() }]);
+
         let mut text = document.to_string().into_bytes();
 
         padded(&mut text, b' ');

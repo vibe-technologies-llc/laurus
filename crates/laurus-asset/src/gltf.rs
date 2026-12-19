@@ -1,11 +1,13 @@
 mod data;
 mod document;
+mod moving;
 mod shape;
 
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs,
     path::Path,
+    sync::Arc,
     time::UNIX_EPOCH,
 };
 
@@ -22,9 +24,10 @@ use crate::{
     folder::Folder,
     library::{Cooked, Library},
     model::{
-        BYTES_OF_A_NAME, Cut, Lamp, Light, Material, Model, Placing, RoughnessIn, Surface,
+        BYTES_OF_A_NAME, Cut, Follows, Lamp, Light, Material, Model, Placing, RoughnessIn, Surface,
         Textured, View,
     },
+    rig::rows_of,
     texture::Role,
 };
 
@@ -50,7 +53,10 @@ struct Pictures {
 }
 
 struct Placed<'a> {
+    index: usize,
     node: &'a Node,
+    under: Option<usize>,
+    own: Affine3A,
     transform: Affine3A,
 }
 
@@ -306,13 +312,13 @@ fn placed(document: &Document) -> Result<Vec<Placed<'_>>> {
 
     let mut seen = vec![false; document.nodes.len()];
     let mut placed = Vec::with_capacity(document.nodes.len());
-    let mut waiting: Vec<(usize, Affine3A)> = roots
+    let mut waiting: Vec<(usize, Option<usize>, Affine3A)> = roots
         .into_iter()
         .rev()
-        .map(|root| (root, Affine3A::IDENTITY))
+        .map(|root| (root, None, Affine3A::IDENTITY))
         .collect();
 
-    while let Some((index, above)) = waiting.pop() {
+    while let Some((index, under, above)) = waiting.pop() {
         let node = document.nodes.get(index).ok_or(Error::Missing {
             part: Part::Node,
             index,
@@ -322,7 +328,8 @@ fn placed(document: &Document) -> Result<Vec<Placed<'_>>> {
             return Err(Error::TangledNodes { node: index });
         }
 
-        let transform = above * transform_of(node);
+        let own = transform_of(node);
+        let transform = above * own;
 
         if !transform.is_finite() {
             return Err(Error::NotFinite {
@@ -331,20 +338,25 @@ fn placed(document: &Document) -> Result<Vec<Placed<'_>>> {
             });
         }
 
-        waiting.extend(node.children.iter().rev().map(|child| (*child, transform)));
-        placed.push(Placed { node, transform });
+        waiting.extend(
+            node.children
+                .iter()
+                .rev()
+                .map(|child| (*child, Some(placed.len()), transform)),
+        );
+        placed.push(Placed {
+            index,
+            node,
+            under,
+            own,
+            transform,
+        });
     }
 
     Ok(placed)
 }
 
-fn rows_of(transform: &Affine3A) -> [[f32; 4]; 3] {
-    let matrix = Mat4::from(*transform);
-
-    [0, 1, 2].map(|row| matrix.row(row).to_array())
-}
-
-fn lamp_of(document: &Document, placed: &Placed<'_>) -> Result<Option<Lamp>> {
+fn lamp_of(document: &Document, placed: &Placed<'_>, joint: Option<u32>) -> Result<Option<Lamp>> {
     let Some(light) = &placed.node.extensions.light else {
         return Ok(None);
     };
@@ -380,6 +392,7 @@ fn lamp_of(document: &Document, placed: &Placed<'_>) -> Result<Option<Lamp>> {
             .transform_vector3(Vec3::NEG_Z)
             .normalize_or(Vec3::NEG_Y)
             .into(),
+        joint,
     }))
 }
 
@@ -459,7 +472,12 @@ fn made(document: &Document, folder: &Folder, data: &Data<'_>, library: &Library
         ..Model::default()
     };
 
-    for placed in placed(document)? {
+    let placed = placed(document)?;
+    let rigged = moving::Rigged::of(data, &placed)?;
+
+    for (number, placed) in (0..).zip(&placed) {
+        let joint = rigged.joint(number);
+
         if let Some(index) = placed.node.mesh {
             let mesh = document.meshes.get(index).ok_or(Error::Missing {
                 part: Part::Mesh,
@@ -467,17 +485,36 @@ fn made(document: &Document, folder: &Folder, data: &Data<'_>, library: &Library
             })?;
             let first = first_of[index];
 
-            model
-                .placings
-                .extend((first..first + mesh.primitives.len()).map(|mesh| Placing {
+            for mesh in first..first + mesh.primitives.len() {
+                let held_by = model.meshes[mesh].joints();
+                let skin = placed.node.skin.filter(|_| held_by > 0);
+
+                let (rows, follows) = match skin {
+                    Some(skin) => {
+                        rigged.holds(index, skin, held_by)?;
+
+                        (rigged.rows_at_rest(skin), Follows::Skin(skin as u32))
+                    }
+
+                    None => (
+                        rows_of(&placed.transform),
+                        joint.map_or(Follows::Nothing, Follows::Joint),
+                    ),
+                };
+
+                model.placings.push(Placing {
                     mesh: mesh as u32,
-                    rows: rows_of(&placed.transform),
-                }));
+                    rows,
+                    follows,
+                });
+            }
         }
 
-        model.lamps.extend(lamp_of(document, &placed)?);
-        model.views.extend(view_of(document, &placed)?);
+        model.lamps.extend(lamp_of(document, placed, joint)?);
+        model.views.extend(view_of(document, placed)?);
     }
+
+    model.rig = Arc::new(rigged.rig);
 
     Ok(model)
 }

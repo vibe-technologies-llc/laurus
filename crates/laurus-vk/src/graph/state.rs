@@ -48,6 +48,21 @@ impl Use {
         writes: true,
         needs_what_is_there: false,
     };
+    pub const BENT: Self = Self {
+        stage: vk::PipelineStageFlags2::from_raw(
+            vk::PipelineStageFlags2::COMPUTE_SHADER.as_raw()
+                | vk::PipelineStageFlags2::ACCELERATION_STRUCTURE_BUILD_KHR.as_raw(),
+        ),
+        access: vk::AccessFlags2::from_raw(
+            vk::AccessFlags2::SHADER_STORAGE_WRITE.as_raw()
+                | vk::AccessFlags2::SHADER_STORAGE_READ.as_raw()
+                | vk::AccessFlags2::ACCELERATION_STRUCTURE_WRITE_KHR.as_raw()
+                | vk::AccessFlags2::ACCELERATION_STRUCTURE_READ_KHR.as_raw(),
+        ),
+        layout: vk::ImageLayout::GENERAL,
+        writes: true,
+        needs_what_is_there: false,
+    };
     pub const PRESENTED: Self = Self {
         stage: vk::PipelineStageFlags2::NONE,
         access: vk::AccessFlags2::NONE,
@@ -100,6 +115,19 @@ impl Use {
         }
     }
 
+    pub const fn bent_read_at(stage: vk::PipelineStageFlags2) -> Self {
+        Self {
+            stage,
+            access: vk::AccessFlags2::from_raw(
+                vk::AccessFlags2::SHADER_STORAGE_READ.as_raw()
+                    | vk::AccessFlags2::ACCELERATION_STRUCTURE_READ_KHR.as_raw(),
+            ),
+            layout: vk::ImageLayout::GENERAL,
+            writes: false,
+            needs_what_is_there: true,
+        }
+    }
+
     pub const fn stored_into_at(stage: vk::PipelineStageFlags2, needs_what_is_there: bool) -> Self {
         Self {
             stage,
@@ -140,6 +168,15 @@ impl State {
         written: (
             vk::PipelineStageFlags2::COLOR_ATTACHMENT_OUTPUT,
             vk::AccessFlags2::NONE,
+        ),
+        seen: (vk::PipelineStageFlags2::NONE, vk::AccessFlags2::NONE),
+    };
+
+    pub const AFTER_ANYTHING: Self = Self {
+        layout: vk::ImageLayout::GENERAL,
+        written: (
+            vk::PipelineStageFlags2::ALL_COMMANDS,
+            vk::AccessFlags2::MEMORY_WRITE,
         ),
         seen: (vk::PipelineStageFlags2::NONE, vk::AccessFlags2::NONE),
     };

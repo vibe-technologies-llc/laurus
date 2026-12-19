@@ -8,8 +8,8 @@ use std::{
 };
 
 use bevy_ecs::world::World as Entities;
-use glam::{Mat3, Vec3};
-use laurus_asset::{Library, Light, Made, Model, Wanted};
+use glam::{DVec3, Mat3, Vec3};
+use laurus_asset::{Follows, Library, Light, Made, Model, Wanted};
 use laurus_color::{Chromaticity, Primaries};
 use laurus_physics::{Cast, Form, Forms, Piece, Solid};
 use laurus_platform::Size;
@@ -22,6 +22,7 @@ use rayon::prelude::*;
 
 use crate::{
     error::{Error, Result},
+    motion::{Posture, Rigs, at_rest},
     roots::Roots,
 };
 
@@ -67,6 +68,11 @@ struct Brought {
     forms: Vec<(Cast, Form)>,
 }
 
+struct Shining {
+    lamp: Lamp,
+    joint: Option<u32>,
+}
+
 pub struct Held {
     shade: Shade,
     reach: Option<[Vec3; 2]>,
@@ -74,7 +80,7 @@ pub struct Held {
     textures: Vec<TextureId>,
     parcel: ParcelId,
     placings: Vec<Placing>,
-    lamps: Vec<Lamp>,
+    lamps: Vec<Shining>,
     views: Vec<Named>,
     unworn: Duration,
 }
@@ -95,6 +101,7 @@ pub struct Models {
     held: BTreeMap<String, Vec<Held>>,
     missing: BTreeSet<String>,
     coming: Option<Coming>,
+    rigs: Rigs,
 }
 
 impl Shade {
@@ -255,6 +262,7 @@ fn meshes_of(
                 corners: &mesh.corners,
                 indices: &mesh.indices,
                 material: materials[mesh.material as usize],
+                holds: &mesh.holds,
             })
         })
         .collect()
@@ -269,24 +277,41 @@ fn materials_of(model: &Model, textures: &[TextureId], asked: &scene::Model) -> 
 }
 
 fn placings_of(model: &Model, meshes: &[MeshId]) -> Vec<Placing> {
+    let poses = at_rest(&model.rig);
+
     model
         .placings
         .iter()
         .zip(0..)
         .map(|(placing, whose)| {
-            let (turned, at) = laid_out(placing.rows);
+            let mesh = meshes[placing.mesh as usize];
 
-            Placing {
-                whose,
-                mesh: meshes[placing.mesh as usize],
-                turned,
-                at: at.as_dvec3(),
+            match placing.follows {
+                Follows::Skin(skin) => Placing {
+                    whose,
+                    mesh,
+                    turned: Mat3::IDENTITY,
+                    at: DVec3::ZERO,
+                    pose: poses.get(skin as usize).cloned(),
+                },
+
+                Follows::Nothing | Follows::Joint(_) => {
+                    let (turned, at) = laid_out(placing.rows);
+
+                    Placing {
+                        whose,
+                        mesh,
+                        turned,
+                        at: at.as_dvec3(),
+                        pose: None,
+                    }
+                }
             }
         })
         .collect()
 }
 
-fn lamps_of(model: &Model, kelvin: Option<f32>) -> Vec<Lamp> {
+fn lamps_of(model: &Model, kelvin: Option<f32>) -> Vec<Shining> {
     model
         .lamps
         .iter()
@@ -302,12 +327,15 @@ fn lamps_of(model: &Model, kelvin: Option<f32>) -> Vec<Lamp> {
                 } => (candela, Some(Cone { inner, outer })),
             };
 
-            Some(Lamp {
-                at: Vec3::from(lamp.position).as_dvec3(),
-                toward: Vec3::from(lamp.toward),
-                candela: warmed(out_of_bt709(candela), kelvin, Primaries::WORKING),
-                radius: RADIUS_OF_A_LAMP,
-                cone,
+            Some(Shining {
+                lamp: Lamp {
+                    at: Vec3::from(lamp.position).as_dvec3(),
+                    toward: Vec3::from(lamp.toward),
+                    candela: warmed(out_of_bt709(candela), kelvin, Primaries::WORKING),
+                    radius: RADIUS_OF_A_LAMP,
+                    cone,
+                },
+                joint: lamp.joint,
             })
         })
         .collect()
@@ -378,28 +406,72 @@ impl Held {
         &'a self,
         whose: u32,
         standing: &'a Standing,
+        posture: Option<&'a Posture>,
     ) -> impl Iterator<Item = Placing> + 'a {
-        self.placings.iter().map(move |placing| Placing {
-            whose: u64::from(whose) << 32 | placing.whose,
-            turned: standing.turned * placing.turned,
-            at: standing.point(placing.at.as_vec3()),
-            mesh: placing.mesh,
-        })
+        self.placings
+            .iter()
+            .zip(&self.model.placings)
+            .map(move |(placing, of)| {
+                let (turned, at, pose) = match of.follows {
+                    Follows::Joint(joint) => {
+                        let moved = posture.and_then(|posture| posture.joint(joint));
+                        let (turned, at) = moved
+                            .map_or((placing.turned, placing.at.as_vec3()), |moved| {
+                                (moved.matrix3.into(), moved.translation.into())
+                            });
+
+                        (turned, at, None)
+                    }
+
+                    Follows::Skin(skin) => {
+                        let bent = posture.and_then(|posture| posture.pose(skin));
+
+                        (
+                            placing.turned,
+                            placing.at.as_vec3(),
+                            bent.or(placing.pose.as_ref()).cloned(),
+                        )
+                    }
+
+                    Follows::Nothing => (placing.turned, placing.at.as_vec3(), None),
+                };
+
+                Placing {
+                    whose: u64::from(whose) << 32 | placing.whose,
+                    turned: standing.turned * turned,
+                    at: standing.point(at),
+                    mesh: placing.mesh,
+                    pose,
+                }
+            })
     }
 
     pub fn lit<'a>(
         &'a self,
         times: f32,
         standing: &'a Standing,
+        posture: Option<&'a Posture>,
     ) -> impl Iterator<Item = Lamp> + 'a {
         self.lamps
             .iter()
             .filter(move |_| times > 0.0)
-            .map(move |lamp| Lamp {
-                at: standing.point(lamp.at.as_vec3()),
-                toward: standing.toward(lamp.toward),
-                candela: lamp.candela * times,
-                ..*lamp
+            .map(move |Shining { lamp, joint }| {
+                let moved = joint.and_then(|joint| posture?.joint(joint));
+                let (at, toward) = moved.map_or((lamp.at.as_vec3(), lamp.toward), |moved| {
+                    (
+                        moved.translation.into(),
+                        moved
+                            .transform_vector3(Vec3::NEG_Z)
+                            .normalize_or(lamp.toward),
+                    )
+                });
+
+                Lamp {
+                    at: standing.point(at),
+                    toward: standing.toward(toward),
+                    candela: lamp.candela * times,
+                    ..*lamp
+                }
             })
     }
 
@@ -577,6 +649,7 @@ impl Models {
             held: BTreeMap::new(),
             missing: BTreeSet::new(),
             coming: None,
+            rigs: Rigs::default(),
         }
     }
 
@@ -632,6 +705,8 @@ impl Models {
             .take_in(seen.parcel)
             .map_err(|source| Error::Render { source })?;
         let kelvin = seen.shade.kelvin.map(f32::from_bits);
+
+        self.rigs.keep(&brought.file, &seen.model.rig);
 
         self.held.entry(brought.file).or_default().push(Held {
             shade: seen.shade,
@@ -699,6 +774,10 @@ impl Models {
 
         self.let_go_of_what_nothing_wears(entities, world);
 
+        if !entities.resource::<Rigs>().is(&self.rigs) {
+            entities.insert_resource(self.rigs.clone());
+        }
+
         if let (None, Some(need)) = (&self.coming, lacking.into_iter().next()) {
             self.send_for(need, world);
         }
@@ -765,6 +844,7 @@ impl Models {
 
         for file in forgotten {
             self.held.remove(&file);
+            self.rigs.let_go(&file);
             entities.resource_mut::<Forms>().let_go(&file);
         }
     }

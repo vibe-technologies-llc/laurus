@@ -25,6 +25,7 @@ use crate::{
     governor::A_SIXTIETH,
     interface::Screen,
     models::{METERED, Models, Named, light_of},
+    motion::Posture,
     overseer::Pointed,
     prefabs::PrefabFiles,
     preferences::{Preferences, Volumes},
@@ -706,14 +707,17 @@ impl Stage {
         shown.placings.clear();
         shown.lamps.clear();
 
-        let mut standing_models = world.query::<(Entity, &scene::Model, &Standing)>();
+        let mut standing_models =
+            world.query::<(Entity, &scene::Model, &Standing, Option<&Posture>)>();
 
-        for (entity, model, standing) in standing_models.iter(world) {
+        for (entity, model, standing, posture) in standing_models.iter(world) {
+            let posture = posture.filter(|posture| posture.is_of(&model.file));
+
             if let Some(held) = models.worn_by(model) {
                 shown
                     .placings
-                    .extend(held.stood(entity.index_u32(), standing));
-                shown.lamps.extend(held.lit(model.lamps, standing));
+                    .extend(held.stood(entity.index_u32(), standing, posture));
+                shown.lamps.extend(held.lit(model.lamps, standing, posture));
             }
         }
 

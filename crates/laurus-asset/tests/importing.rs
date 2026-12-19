@@ -2,8 +2,8 @@ use std::path::PathBuf;
 
 use glam::Vec3;
 use laurus_asset::{
-    Cut, Error, Library, Light, Made, Model, Plain, RoughnessIn, Surface, Unsupported, Wanted,
-    imported,
+    Cut, Error, Follows, Library, Light, Made, Model, Plain, Playing, RoughnessIn, Surface,
+    Unsupported, Wanted, imported,
 };
 use laurus_core::Coding;
 
@@ -341,7 +341,13 @@ fn a_normal_or_a_coordinate_that_is_no_number_spoils_nothing_but_a_place_does() 
 fn every_plain_shape_is_imported_and_faces_outward() {
     let bench = Bench::set_up();
 
-    for plain in [Plain::Ground, Plain::Box, Plain::Ball, Plain::Cylinder] {
+    for plain in [
+        Plain::Ground,
+        Plain::Box,
+        Plain::Ball,
+        Plain::Cylinder,
+        Plain::Reed,
+    ] {
         let path = bench.scratch.write("plain.glb", &plain.as_glb());
 
         let model = imported(&path, &bench.library).expect("a model").it;
@@ -364,4 +370,112 @@ fn every_plain_shape_is_imported_and_faces_outward() {
             assert!(faces.dot(Vec3::from(a.normal)) > 0.0, "{plain:?} {side:?}");
         }
     }
+}
+
+#[test]
+fn a_held_mesh_comes_with_the_joints_that_hold_it_and_the_clips_that_move_them() {
+    let bench = Bench::set_up();
+    let path = bench.scratch.write("reed.glb", &Plain::Reed.as_glb());
+
+    let model = imported(&path, &bench.library).expect("a model").it;
+    let back = Model::unpacked(&model.packed()).expect("what was packed");
+    let rig = &model.rig;
+
+    let names: Vec<&str> = rig.joints.iter().map(|joint| joint.name.as_str()).collect();
+    let clips: Vec<(&str, f32)> = rig
+        .clips
+        .iter()
+        .map(|clip| (clip.name.as_str(), clip.seconds))
+        .collect();
+
+    assert_eq!(back, model);
+    assert_eq!(names, ["reed", "joint 1", "joint 2", "joint 3", "joint 4"]);
+    assert_eq!(clips, [("sway", 4.0), ("bow", 2.0)]);
+    assert_eq!(model.meshes[0].joints(), 4);
+    assert_eq!(model.placings[0].follows, Follows::Skin(0));
+
+    let tip_after = |seconds: f32| {
+        let stands = rig.stands(&[Playing {
+            clip: rig.clip_named("bow").expect("a clip"),
+            seconds,
+            share: 1.0,
+        }]);
+        let rows = rig.bends(0, &stands)[3];
+
+        Vec3::from(rows.map(|[x, y, z, by]| x * 0.0 + y * 2.0 + z * 0.0 + by))
+    };
+    let bowed = tip_after(1.0);
+
+    assert!(tip_after(0.0).distance(Vec3::Y * 2.0) < 1e-5);
+    assert!(tip_after(2.0).distance(Vec3::Y * 2.0) < 1e-4);
+    assert!(bowed.z > 1.0 && bowed.y < 1.5, "{bowed}");
+}
+
+#[test]
+fn what_stands_on_a_moving_node_follows_it_and_clips_that_make_no_sense_are_refused() {
+    let bench = Bench::set_up();
+    let moving = DOCUMENT
+        .replace(
+            r#""type": "SCALAR" }
+  ],"#,
+            r#""type": "SCALAR" },
+    { "bufferView": 3, "componentType": 5126, "count": 2, "type": "SCALAR" },
+    { "bufferView": 4, "componentType": 5126, "count": 2, "type": "VEC3" }
+  ],
+  "animations": [{
+    "samplers": [{ "input": 3, "output": 4 }],
+    "channels": [
+      { "sampler": 0, "target": { "node": 1, "path": "translation" } },
+      { "sampler": 0, "target": { "node": 1, "path": "weights" } },
+      { "sampler": 0, "target": { "path": "scale" } }
+    ]
+  }],"#,
+        )
+        .replace(
+            r#""byteOffset": 64, "byteLength": 8 }"#,
+            r#""byteOffset": 64, "byteLength": 8 },
+    { "buffer": 0, "byteOffset": 72, "byteLength": 8 },
+    { "buffer": 0, "byteOffset": 80, "byteLength": 24 }"#,
+        );
+    let timed = |seconds: [f32; 2]| {
+        let mut bytes = buffer([0, 1, 2, 3]);
+
+        bytes.extend(
+            seconds
+                .into_iter()
+                .chain([0.0, 1.0, 0.0, 0.0, 5.0, 0.0])
+                .flat_map(f32::to_le_bytes),
+        );
+
+        bench.scratch.write("square.bin", &bytes)
+    };
+
+    timed([0.0, 2.0]);
+
+    let model = bench.model(&moving).expect("a model");
+    let Follows::Joint(joint) = model.placings[0].follows else {
+        panic!("{:?}", model.placings[0]);
+    };
+    let stands = model.rig.stands(&[Playing {
+        clip: 0,
+        seconds: 1.0,
+        share: 1.0,
+    }]);
+
+    assert_eq!(model.rig.clips[0].name, "clip 1");
+    assert_eq!(model.rig.clips[0].tracks.len(), 1);
+    assert_eq!(
+        stands[joint as usize].translation.to_array(),
+        [10.0, 6.0, 0.0]
+    );
+    assert!(model.lamps[0].joint.is_some());
+
+    timed([2.0, 0.0]);
+
+    let backwards = bench.model(&moving).err();
+
+    assert!(
+        matches!(backwards, Some(Error::UnevenClip { clip: 0 })),
+        "{backwards:?}"
+    );
 }

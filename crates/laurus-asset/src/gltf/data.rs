@@ -88,6 +88,7 @@ const fn components_of(shape: &str) -> Option<usize> {
         b"VEC2" => Some(2),
         b"VEC3" => Some(3),
         b"VEC4" => Some(4),
+        b"MAT4" => Some(16),
         _ => None,
     }
 }

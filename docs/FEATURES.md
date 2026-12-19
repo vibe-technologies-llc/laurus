@@ -64,8 +64,10 @@ Each is taken when the work it belongs to starts, and recorded with its reason i
   bends it, and absorbs with depth, is not told apart from one.
 - [M] **Alpha-tested geometry at scale.** Foliage makes every ray pay for a texture read;
   opacity micromaps where the driver has them (RADV does not offer them here yet).
-- [M] **Animation in the traced world.** Skinned and deforming meshes refit or rebuild their
-  structure each frame from the vertices that were drawn.
+- [M] **Meshes that deform, further.** Skinned meshes are bent on the GPU and their structures
+  refitted (`render.md`). Left: shapes blended into each other (glTF's morph targets), glowing
+  triangles of a bent mesh weighed by the area they have now rather than at rest, and volume kept
+  where a joint twists, by dual quaternions or a corrective shape.
 - [M] **Mesh shaders for the visibility pass**, optional and probed.
 - [M] **Frame pacing on Wayland.** Each picture says when it was seen and the governor keeps to
   the display's refresh (`platform.md`, `render.md`). Left: the fifo and commit-timing protocols,
@@ -153,7 +155,7 @@ distance. One system decides it for everything the frame pays for, and one gover
 - [M] **The cook, further.** Textures and models are cooked by digest into a library
   (`asset.md`). Left: sweeping out what nothing names any more, a report of what was made, and
   cooking a whole project ahead of time.
-- [M] **Import, further.** glTF is read (`asset.md`). Left: animation and skins, vertex colours,
+- [M] **Import, further.** glTF is read (`asset.md`). Left: morph targets, vertex colours,
   texture transforms and a second set of coordinates, sparse and compressed meshes, the other
   material extensions; images that are not glTF's with their colour tags read, and chromatic
   adaptation for a source whose white is not the working space's; fonts. Pure-Rust
@@ -189,7 +191,15 @@ distance. One system decides it for everything the frame pays for, and one gover
   the moving one the engine shows.
 - [S] **Saves, further**: what a plugin holds outside parts, which it would hand over and take back by
   name; a picture beside each save; and a save written off the frame, since a large scene is compared whole.
-- [L] **Animation**: skeletal clips, blending, graphs, retargeting.
+- [M] **Animation, further.** A `motion` plays one clip and fades to the next (`scene.md`). Left: layers
+  that move only part of a body and ones that add to what is under them; a graph of states a script
+  steers by name, and blends by a speed or a direction; feet that stay where they are put, by
+  moving the body as far as its clip does; looking and reaching by inverse kinematics; and clips of
+  one skeleton worn by another.
+- [S] **Marks in a clip**: a named moment a script is called at, for a footstep or a blow.
+- [S] **A motion seen in the editor.** It shows the moment `seconds` says. Left: playing it there, its
+  clips and a model's joints to pick from by name, and a handle where a thing with a `grip` is seen
+  rather than where its place says.
 - [M] **Joints and forces.** Hinges, sliders, ropes and springs as parts between two bodies, and
   areas that push: wind, water that carries. Rapier has the joints; nothing here declares them.
 - [S] **More to ask of physics** than a ray: a shape swept, what is within a reach, which layer a

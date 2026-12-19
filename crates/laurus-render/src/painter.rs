@@ -12,8 +12,8 @@ use crate::{
     reveal::{Revealer, Told},
     scene::Exposure,
     shaders::{
-        Finding, Metering, Settling, cut, found, gathered, metered, passed, settled, sky, surface,
-        traced, visible,
+        Finding, Metering, Settling, bent, cut, found, gathered, metered, passed, settled, sky,
+        surface, traced, visible,
     },
     world::World,
 };
@@ -37,6 +37,7 @@ pub(crate) const ONE_NUMBER: Size = Size {
 const EVERY_RAY: u8 = 0xff;
 
 pub struct Painter {
+    bent: Compute,
     visible: Raster,
     cut: Raster,
     surface: Compute,
@@ -92,6 +93,7 @@ impl Painter {
         let seen = [Format::TwoUints];
 
         Ok(Self {
+            bent: Compute::new(device, &bent::PROGRAM, &bent::COMPUTE_MAIN)?,
             visible: Raster::new(
                 device,
                 &visible::PROGRAM,
@@ -157,6 +159,26 @@ impl Painter {
         pass.writes(sky::bound::SKY, blank)
     }
 
+    fn bent<'a>(
+        &'a self,
+        graph: &mut Graph<'a>,
+        world: &'a World,
+        eye: &'a Eye,
+        readied: &Readied,
+    ) {
+        if readied.posing.is_empty() {
+            return;
+        }
+
+        graph
+            .bend(
+                &self.bent,
+                (bent::bound::HEAP, &world.heap),
+                eye.bodies.bends(&readied.posing),
+            )
+            .is_given(bent::bound::JOINTS, &readied.posing.joints);
+    }
+
     fn seen<'a>(&'a self, graph: &mut Graph<'a>, world: &'a World, readied: &Readied) -> Picture {
         let blank = graph.picture(readied.size, Format::TwoUints);
         let far = graph.picture(readied.size, Format::Depth);
@@ -209,13 +231,19 @@ impl Painter {
     fn structure<'a>(
         graph: &mut Graph<'a>,
         world: &'a World,
+        eye: &'a Eye,
         readied: &Readied,
     ) -> Result<Structure> {
         let instances = (0..)
             .zip(&readied.stood)
             .map(|(number, stood)| {
+                let bent = stood.body.as_ref().and_then(|key| eye.bodies.bending(key));
+
                 Ok(Traced {
-                    of: &world.mesh(stood.mesh)?.bottom,
+                    of: match bent {
+                        Some(bending) => bending.bottom(),
+                        None => &world.mesh(stood.mesh)?.bottom,
+                    },
                     rows: stood.rows,
                     number,
                     mask: EVERY_RAY,
@@ -299,12 +327,14 @@ impl Painter {
         eye: &'a Eye,
         readied: &Readied,
     ) -> Result<Painted> {
+        self.bent(graph, world, eye, readied);
+
         let sky = self.sky(graph, readied);
         let seen = self.seen(graph, world, readied);
 
         let given = Given {
             surfaces: self.surfaces(graph, world, readied, seen),
-            structure: Self::structure(graph, world, readied)?,
+            structure: Self::structure(graph, world, eye, readied)?,
             sky,
             metered: graph.picture_left_in(&eye.metered, ONE_NUMBER, Format::FourFloats),
         };

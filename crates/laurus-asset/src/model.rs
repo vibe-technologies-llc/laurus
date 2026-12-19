@@ -1,16 +1,17 @@
-use laurus_core::Grid;
+use std::sync::Arc;
+
+use laurus_core::{BYTES_OF_A_CORNER, BYTES_OF_A_HOLD, Grid, Hold};
 
 use crate::{
     error::Result,
     packed::{Reader, Writer},
+    rig::{Rig, read_name, read_rows},
     stored::{Kind, Step},
 };
 
 pub const STEPS: &[Step] = &[];
 
 pub const BYTES_OF_A_NAME: usize = 32;
-
-const LONGEST_NAME: usize = 1 << 12;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RoughnessIn {
@@ -61,12 +62,21 @@ pub struct Mesh {
     pub corners: Vec<u8>,
     pub indices: Vec<u32>,
     pub material: u32,
+    pub holds: Vec<u8>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Follows {
+    Nothing,
+    Joint(u32),
+    Skin(u32),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Placing {
     pub mesh: u32,
     pub rows: [[f32; 4]; 3],
+    pub follows: Follows,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -89,6 +99,7 @@ pub struct Lamp {
     pub light: Light,
     pub position: [f32; 3],
     pub toward: [f32; 3],
+    pub joint: Option<u32>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -108,6 +119,7 @@ pub struct Model {
     pub placings: Vec<Placing>,
     pub lamps: Vec<Lamp>,
     pub views: Vec<View>,
+    pub rig: Arc<Rig>,
 }
 
 fn write_surface(writer: &mut Writer, surface: &Surface) {
@@ -243,6 +255,7 @@ fn write_lamp(writer: &mut Writer, lamp: &Lamp) {
 
     writer.floats(&lamp.position);
     writer.floats(&lamp.toward);
+    writer.maybe(lamp.joint.as_ref(), |writer, joint| writer.number(*joint));
 }
 
 fn read_lamp(reader: &mut Reader<'_>) -> Result<Lamp> {
@@ -263,6 +276,7 @@ fn read_lamp(reader: &mut Reader<'_>) -> Result<Lamp> {
         },
         position: reader.floats()?,
         toward: reader.floats()?,
+        joint: reader.maybe(Reader::number)?,
     })
 }
 
@@ -286,17 +300,28 @@ impl Material {
 
 impl Mesh {
     fn is_whole(&self) -> bool {
-        let (corners, rest) = self
-            .corners
-            .as_chunks::<{ laurus_core::BYTES_OF_A_CORNER }>();
+        let (corners, rest) = self.corners.as_chunks::<BYTES_OF_A_CORNER>();
+        let (holds, rest_of_the_holds) = self.holds.as_chunks::<BYTES_OF_A_HOLD>();
 
         rest.is_empty()
+            && rest_of_the_holds.is_empty()
+            && (holds.is_empty() || holds.len() == corners.len())
             && !self.indices.is_empty()
             && self.indices.len().is_multiple_of(3)
             && self
                 .indices
                 .iter()
                 .all(|index| (*index as usize) < corners.len())
+    }
+
+    pub fn joints(&self) -> usize {
+        self.holds
+            .as_chunks::<BYTES_OF_A_HOLD>()
+            .0
+            .iter()
+            .flat_map(|hold| Hold::unpacked(hold).joints)
+            .max()
+            .map_or(0, |last| usize::from(last) + 1)
     }
 }
 
@@ -312,10 +337,25 @@ impl Model {
             writer.bytes(&mesh.corners);
             writer.numbers(&mesh.indices);
             writer.number(mesh.material);
+            writer.bytes(&mesh.holds);
         });
         writer.each(&self.placings, |writer, placing| {
             writer.number(placing.mesh);
             writer.floats(placing.rows.as_flattened());
+
+            match placing.follows {
+                Follows::Nothing => writer.byte(0),
+
+                Follows::Joint(joint) => {
+                    writer.byte(1);
+                    writer.number(joint);
+                }
+
+                Follows::Skin(skin) => {
+                    writer.byte(2);
+                    writer.number(skin);
+                }
+            }
         });
         writer.each(&self.lamps, write_lamp);
         writer.each(&self.views, |writer, view| {
@@ -325,11 +365,30 @@ impl Model {
             writer.floats(&view.up);
             writer.floats(&[view.vertical_field]);
         });
+        self.rig.write(&mut writer);
 
         writer.done()
     }
 
-    fn is_whole(&self) -> bool {
+    fn is_followed(&self, placing: &Placing, joints: &[usize]) -> bool {
+        match placing.follows {
+            Follows::Nothing => true,
+            Follows::Joint(joint) => (joint as usize) < self.rig.joints.len(),
+
+            Follows::Skin(skin) => {
+                let held_by = joints.get(placing.mesh as usize).copied().unwrap_or(0);
+
+                self.rig
+                    .skins
+                    .get(skin as usize)
+                    .is_some_and(|skin| (1..=skin.joints.len()).contains(&held_by))
+            }
+        }
+    }
+
+    pub(crate) fn is_whole(&self) -> bool {
+        let joints: Vec<usize> = self.meshes.iter().map(Mesh::joints).collect();
+
         self.materials.iter().all(|material| {
             material
                 .textures()
@@ -338,10 +397,14 @@ impl Model {
             .meshes
             .iter()
             .all(|mesh| (mesh.material as usize) < self.materials.len() && mesh.is_whole())
-            && self
-                .placings
-                .iter()
-                .all(|placing| (placing.mesh as usize) < self.meshes.len())
+            && self.placings.iter().all(|placing| {
+                (placing.mesh as usize) < self.meshes.len() && self.is_followed(placing, &joints)
+            })
+            && self.lamps.iter().all(|lamp| {
+                lamp.joint
+                    .is_none_or(|joint| (joint as usize) < self.rig.joints.len())
+            })
+            && self.rig.is_whole()
     }
 
     pub fn unpacked(bytes: &[u8]) -> Result<Self> {
@@ -363,31 +426,32 @@ impl Model {
                     corners: reader.bytes()?.to_vec(),
                     indices: reader.numbers()?,
                     material: reader.number()?,
+                    holds: reader.bytes()?.to_vec(),
                 })
             })?,
             placings: reader.each(|reader| {
                 Ok(Placing {
                     mesh: reader.number()?,
-                    rows: [reader.floats()?, reader.floats()?, reader.floats()?],
+                    rows: read_rows(reader)?,
+                    follows: match reader.byte()? {
+                        0 => Follows::Nothing,
+                        1 => Follows::Joint(reader.number()?),
+                        2 => Follows::Skin(reader.number()?),
+                        _ => return Err(reader.unreadable()),
+                    },
                 })
             })?,
             lamps: reader.each(read_lamp)?,
             views: reader.each(|reader| {
-                let unreadable = reader.unreadable();
-                let name = reader.bytes()?;
-
-                if name.len() > LONGEST_NAME {
-                    return Err(unreadable);
-                }
-
                 Ok(View {
-                    name: String::from_utf8_lossy(name).into_owned(),
+                    name: read_name(reader)?,
                     position: reader.floats()?,
                     toward: reader.floats()?,
                     up: reader.floats()?,
                     vertical_field: reader.float()?,
                 })
             })?,
+            rig: Arc::new(Rig::read(&mut reader)?),
         };
 
         reader.end()?;
@@ -402,11 +466,58 @@ impl Model {
 
 #[cfg(test)]
 mod tests {
-    use laurus_core::{Corner, Grid};
+    use std::sync::Arc;
+
+    use laurus_core::{Corner, Grid, Hold};
 
     use super::{
-        Cut, Lamp, Light, Material, Mesh, Model, Placing, RoughnessIn, Surface, Textured, View,
+        Cut, Follows, Lamp, Light, Material, Mesh, Model, Placing, RoughnessIn, Surface, Textured,
+        View,
     };
+    use crate::rig::{Between, Clip, Joint, Keys, Rig, Skin, Track};
+
+    const STRAIGHT: [[f32; 4]; 3] = [
+        [1.0, 0.0, 0.0, 9.0],
+        [0.0, 1.0, 0.0, 8.0],
+        [0.0, 0.0, 1.0, 7.0],
+    ];
+
+    fn rig() -> Rig {
+        let track = |keys| Track {
+            joint: 1,
+            between: Between::Straight,
+            seconds: vec![0.0],
+            keys,
+        };
+
+        Rig {
+            joints: vec![
+                Joint {
+                    name: "hip".to_owned(),
+                    under: None,
+                    rows: STRAIGHT,
+                },
+                Joint {
+                    name: "knee".to_owned(),
+                    under: Some(0),
+                    rows: STRAIGHT,
+                },
+            ],
+            skins: vec![Skin {
+                joints: vec![1, 0],
+                into_the_joints: vec![STRAIGHT; 2],
+            }],
+            clips: vec![Clip {
+                name: "walk".to_owned(),
+                seconds: 1.5,
+                tracks: vec![
+                    track(Keys::Places(vec![[1.0; 3]])),
+                    track(Keys::Turns(vec![[0.0, 0.0, 0.0, 1.0]])),
+                    track(Keys::Sizes(vec![[2.0; 3]])),
+                ],
+            }],
+        }
+    }
 
     fn one_of_everything() -> Model {
         let grid = Grid {
@@ -462,20 +573,26 @@ mod tests {
                 corners: grid.packed(&corner).repeat(3),
                 indices: vec![0, 1, 2],
                 material: 1,
+                holds: Hold {
+                    joints: [1, 0, 0, 0],
+                    shares: [0.75, 0.25, 0.0, 0.0],
+                }
+                .packed()
+                .repeat(3),
             }],
-            placings: vec![Placing {
-                mesh: 0,
-                rows: [
-                    [1.0, 0.0, 0.0, 9.0],
-                    [0.0, 1.0, 0.0, 8.0],
-                    [0.0, 0.0, 1.0, 7.0],
-                ],
-            }],
+            placings: [Follows::Nothing, Follows::Joint(1), Follows::Skin(0)]
+                .map(|follows| Placing {
+                    mesh: 0,
+                    rows: STRAIGHT,
+                    follows,
+                })
+                .to_vec(),
             lamps: vec![
                 Lamp {
                     light: Light::Sun { lux: [1e5; 3] },
                     position: [0.0; 3],
                     toward: [0.0, -1.0, 0.0],
+                    joint: Some(1),
                 },
                 Lamp {
                     light: Light::Spot {
@@ -485,11 +602,13 @@ mod tests {
                     },
                     position: [1.0; 3],
                     toward: [0.0, -1.0, 0.0],
+                    joint: None,
                 },
                 Lamp {
                     light: Light::Lamp { candela: [3.0; 3] },
                     position: [2.0; 3],
                     toward: [0.0, -1.0, 0.0],
+                    joint: None,
                 },
             ],
             views: vec![View {
@@ -499,6 +618,7 @@ mod tests {
                 up: [0.0, 1.0, 0.0],
                 vertical_field: 0.8,
             }],
+            rig: Arc::new(rig()),
         }
     }
 
@@ -523,11 +643,17 @@ mod tests {
 
     #[test]
     fn a_model_that_names_what_it_does_not_hold_is_refused() {
-        let naming_wrongly: [fn(&mut Model); 4] = [
+        let naming_wrongly: [fn(&mut Model); 10] = [
             |model| model.meshes[0].indices[2] = 3,
             |model| model.meshes[0].material = 2,
             |model| model.placings[0].mesh = 1,
             |model| model.materials[0].colour.texture = Some(2),
+            |model| model.meshes[0].holds.truncate(32),
+            |model| model.meshes[0].holds.clear(),
+            |model| model.placings[1].follows = Follows::Joint(2),
+            |model| model.placings[2].follows = Follows::Skin(1),
+            |model| model.lamps[0].joint = Some(2),
+            |model| Arc::make_mut(&mut model.rig).skins[0].joints.truncate(1),
         ];
 
         for name_wrongly in naming_wrongly {

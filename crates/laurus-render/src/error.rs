@@ -14,6 +14,8 @@ pub enum Error {
     OfAnotherWorld,
     #[error("{given} materials are given for what has {held}")]
     NotSoManyMaterials { given: usize, held: usize },
+    #[error("a mesh of {corners} corners says what holds {holds} of them")]
+    NotHeldEverywhere { holds: usize, corners: usize },
     #[error("a mesh of {corners} corners is drawn from corner {corner}")]
     NoSuchCorner { corner: u32, corners: usize },
     #[error("a view of no pixels sees nothing")]

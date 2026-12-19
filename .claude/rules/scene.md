@@ -174,6 +174,27 @@ gone = true
   `everything_stands` works out the first from the second in `Settle`, for what moved and what
   hangs from it and nothing else.
 
+## Motion
+
+- **A `motion` plays a clip of the model beside it** (`motion.rs`): which by name, whether it `plays` and
+  `loops`, its `pace`, backwards below nothing, where in it it is in `seconds`, and how long another
+  `blends_over` it. What it plays is written in the part itself, so a save comes back to the moment
+  and a script steers it by setting fields.
+- **Another clip starts at its beginning unless `seconds` was set with it**, and fades in over the ones
+  before, which go on underneath, `MOST_BLENDED` at most. One that does not loop stops at its end and
+  sets `plays` to false, which is how a script hears of it; whoever asks for the next clip then sets
+  `plays` again.
+- **Motions go on after `Move` and before `Settle`**, so what a frame asked for is seen in it, and by the
+  frame rather than the step, since nothing solid is made of a pose: a solid model keeps the shape
+  it has at rest.
+- **A `grip` puts a child where a joint of its parent's model is**: its `Place` is written each frame,
+  so what it should be offset by hangs from it as a child with a place of its own
+  (`a_clip_goes_round_and_what_grips_a_joint_goes_with_it`).
+- **`Rigs` is what the world knows of the models on the device**: `Models` puts it there as they come
+  in. Until then a motion waits and loses no time of its clip.
+- **A world being edited stands at the `seconds` its motions are written with**, and nothing is
+  written back to them.
+
 ## Staging
 
 `Stage::open` (`laurus-runtime`) reads the file, imports its models through the library

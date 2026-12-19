@@ -24,7 +24,7 @@ use crate::{
     heap::{Heap, Placed},
     pipeline::{Compute, Pipeline, Raster},
     shader::Binding,
-    structure::Instance as Traced,
+    structure::{Bending, Instance as Traced},
     swapchain::Frame,
 };
 
@@ -69,6 +69,13 @@ pub struct Flat {
     pub within: Clip,
 }
 
+pub struct Bend<'a> {
+    pub of: &'a Bending,
+    pub into: Placed,
+    pub over: Size,
+    pub pushed: Vec<u8>,
+}
+
 enum Drawing<'a> {
     Indexed { indices: &'a Heap, draws: Vec<Draw> },
     Flat(Vec<Flat>),
@@ -100,6 +107,7 @@ enum Bound<'a> {
     Bytes(Shared),
     Sampler(Sampler),
     Heap(&'a Heap),
+    HeapWritten(&'a Heap),
     Placed(Placed),
     Traced(usize),
 }
@@ -112,6 +120,11 @@ enum Does<'a> {
     Compute {
         pipeline: &'a Compute,
         over: Size,
+    },
+    Bend {
+        pipeline: &'a Compute,
+        bends: Vec<Bend<'a>>,
+        into: usize,
     },
     Raster {
         pipeline: &'a Raster,
@@ -133,6 +146,7 @@ struct Work<'a> {
     does: Does<'a>,
     pushed: Vec<u8>,
     bound: Vec<(Binding, Bound<'a>)>,
+    after_what_was_bent: Option<usize>,
 }
 
 #[must_use]
@@ -141,6 +155,7 @@ pub struct Graph<'a> {
     declared: Declared<Shape>,
     works: Vec<Work<'a>>,
     frame: Option<Frame<'a>>,
+    bent: Option<Version>,
     left: Vec<(Version, &'a Kept, Shape)>,
     keeps: Vec<(Version, &'a Kept)>,
     readings: usize,
@@ -261,6 +276,7 @@ impl<'a> Graph<'a> {
             does,
             pushed: pushed.to_vec(),
             bound: Vec::new(),
+            after_what_was_bent: None,
         });
 
         Pass { graph: self, index }
@@ -315,6 +331,41 @@ impl<'a> Graph<'a> {
         self.pass(Does::Compute { pipeline, over }, pushed, false)
     }
 
+    pub fn bend(
+        &mut self,
+        pipeline: &'a Compute,
+        (binding, heap): (Binding, &'a Heap),
+        bends: Vec<Bend<'a>>,
+    ) -> Pass<'_, 'a> {
+        let said = if self.bent.is_some() {
+            Err(Error::BentTwice)
+        } else {
+            bends
+                .iter()
+                .try_for_each(|bend| pipeline.laid().takes(&bend.pushed))
+        };
+
+        self.heard(said);
+
+        let straight = self.declared.transient(Shape::Bent);
+        let mut pass = self.pass(
+            Does::Bend {
+                pipeline,
+                bends,
+                into: straight.resource(),
+            },
+            &[],
+            false,
+        );
+
+        let bent = pass.replaced(straight);
+
+        pass.bind(binding, Bound::HeapWritten(heap));
+        pass.graph.bent = bent;
+
+        pass
+    }
+
     pub fn raster(
         &mut self,
         pipeline: &'a Raster,
@@ -366,6 +417,8 @@ impl<'a> Graph<'a> {
             false,
         );
 
+        pass.waits_for_what_is_bent();
+
         Structure(pass.replaced(unbuilt).unwrap_or(unbuilt))
     }
 
@@ -416,6 +469,18 @@ impl<'a> Pass<'_, 'a> {
         let said = self.graph.declared.reads(self.index, version);
 
         self.heard(said);
+    }
+
+    fn waits_for_what_is_bent(&mut self) {
+        let Some(bent) = self.graph.bent else {
+            return;
+        };
+
+        if let Some(work) = self.graph.works.get_mut(self.index)
+            && work.after_what_was_bent.replace(bent.resource()).is_none()
+        {
+            self.read(bent);
+        }
     }
 
     fn replaced(&mut self, version: Version) -> Option<Version> {
@@ -496,12 +561,14 @@ impl<'a> Pass<'_, 'a> {
     }
 
     pub fn reads_heap(&mut self, binding: Binding, heap: &'a Heap) -> &mut Self {
+        self.waits_for_what_is_bent();
         self.bind(binding, Bound::Heap(heap));
 
         self
     }
 
     pub fn traces(&mut self, binding: Binding, structure: Structure) -> &mut Self {
+        self.waits_for_what_is_bent();
         self.read(structure.0);
         self.bind(binding, Bound::Traced(structure.0.resource()));
 

@@ -20,11 +20,12 @@ const FIRST_SCENE: &str = "scenes/start.toml";
 const MOST_BYTES_OF_A_PROJECT: u64 = 1 << 20;
 const HIGHEST: usize = 16;
 
-const PLAIN: [(&str, Plain); 4] = [
+const PLAIN: [(&str, Plain); 5] = [
     ("ground.glb", Plain::Ground),
     ("box.glb", Plain::Box),
     ("ball.glb", Plain::Ball),
     ("cylinder.glb", Plain::Cylinder),
+    ("reed.glb", Plain::Reed),
 ];
 
 const START: &str = r#"laurus = "scene"
@@ -50,6 +51,11 @@ place = { at = [1.1, 0.5, -2.4] }
 model.file = "models/ball.glb"
 solid = { shape = "ball", bounce = 0.6 }
 body = {}
+
+[entities.reed]
+place.at = [2.4, 0.0, -4.0]
+model.file = "models/reed.glb"
+motion.clip = "sway"
 
 [entities.view]
 place = { at = [3.6, 2.4, 3.2], bearing = -35.0, pitch = -16.0 }

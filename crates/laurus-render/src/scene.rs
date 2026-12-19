@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use glam::{DVec3, Mat3, Vec3};
 
 use crate::world::MeshId;
@@ -24,12 +26,16 @@ pub struct View {
     pub white: Option<f32>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
+pub struct Pose(Arc<[[[f32; 4]; 3]]>);
+
+#[derive(Clone, Debug, PartialEq)]
 pub struct Placing {
     pub whose: u64,
     pub mesh: MeshId,
     pub turned: Mat3,
     pub at: DVec3,
+    pub pose: Option<Pose>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -72,6 +78,33 @@ pub struct Scene<'a> {
     pub lamps: &'a [Lamp],
     pub sky: Sky,
     pub fog: Option<Fog>,
+}
+
+impl Pose {
+    const UNMOVED: [[f32; 4]; 3] = [
+        [1.0, 0.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0, 0.0],
+        [0.0, 0.0, 1.0, 0.0],
+    ];
+
+    pub fn of(joints: impl IntoIterator<Item = [[f32; 4]; 3]>) -> Self {
+        Self(
+            joints
+                .into_iter()
+                .map(|rows| {
+                    if rows.iter().flatten().all(|part| part.is_finite()) {
+                        rows
+                    } else {
+                        Self::UNMOVED
+                    }
+                })
+                .collect(),
+        )
+    }
+
+    pub(crate) fn joint(&self, index: usize) -> [[f32; 4]; 3] {
+        self.0.get(index).copied().unwrap_or(Self::UNMOVED)
+    }
 }
 
 impl Default for Sky {

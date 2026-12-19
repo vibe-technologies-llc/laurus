@@ -261,6 +261,15 @@ impl Heap {
         self.buffer().is_of(device)
     }
 
+    pub fn room(&self, bytes: u64, alignment: u64) -> Result<Placed> {
+        let landing = Landing::default();
+        let placed = self.place(bytes, alignment, &landing)?;
+
+        landing.lands();
+
+        Ok(placed)
+    }
+
     pub(crate) fn place(&self, bytes: u64, alignment: u64, landing: &Landing) -> Result<Placed> {
         let device = self.buffer().device();
         let span = self.reserve.ground.lock().take(device, bytes, alignment)?;

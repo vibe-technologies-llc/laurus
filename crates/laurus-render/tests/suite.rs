@@ -4,6 +4,7 @@ mod lighting;
 mod memory;
 mod overlay;
 mod pattern;
+mod posing;
 mod waiting;
 
 use laurus_color::ImageDescription;

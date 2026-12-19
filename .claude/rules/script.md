@@ -42,7 +42,8 @@ fn each_frame(seconds) {
   declared by `part!` needs nothing more to be reached. What a call returns cannot be
   assigned into in rhai: `let door = find("door"); door.place = ...`.
 - **A verb is a `Verb`**: a name, what it takes and a function over the world. The engine's own are
-  `VERBS` of `laurus-script` and of `laurus-runtime`; a plugin adds its own through `Game::verbs`.
+  `VERBS` of `laurus-script` and of `laurus-runtime`, beside what they act on (`clips` and `lasts` in
+  `motion.rs`); a plugin adds its own through `Game::verbs`.
   What is given is checked against `Takes` before the function sees it, and what a verb will not do
   is a `Refusal`, which a script can `catch`.
 - **`find` looks beside the one who asks first**: from `gate/flame`, `find("hook")` is `gate/hook` if

@@ -5,7 +5,7 @@ use laurus_platform::Size;
 use parking_lot::Mutex;
 
 use super::{
-    Bound, Clock, Does, Drawing, Graph, Onto, Over, Reading, Shared, THE_FRAME, Timed, Work,
+    Bend, Bound, Clock, Does, Drawing, Graph, Onto, Over, Reading, Shared, THE_FRAME, Timed, Work,
     plan::{Declared, Plan, Version},
     state::{Moved, State, Use},
 };
@@ -15,13 +15,15 @@ use crate::{
     error::{Error, Memory, Op, Result},
     format::Format,
     memory::{Buffer, Image, WHOLE_COLOUR_IMAGE},
+    pipeline::Compute,
     queue::{Lane, Submission},
     shader::{Binding, Kind},
-    structure::{BYTES_OF_AN_INSTANCE, Top},
+    structure::{BYTES_OF_AN_INSTANCE, Top, aligned_for_scratch, scratch_of},
     swapchain::{Frame, NOTHING_DRAWN, Presented},
 };
 
 const FRAMES_IN_FLIGHT: usize = 2;
+const MOST_REFITS: u32 = 24;
 const THE_INSTANCES: usize = usize::MAX;
 const BYTES_OF_AN_INDEX: u64 = 4;
 const BYTES_OF_A_FLOAT: usize = size_of::<f32>();
@@ -45,6 +47,7 @@ pub enum Shape {
     Picture { format: Format, size: Size },
     Records { bytes: u64 },
     Structure { most: u32 },
+    Bent,
 }
 
 impl Shape {
@@ -53,7 +56,7 @@ impl Shape {
             Self::Picture { format, size } => format.bytes_of(size),
 
             Self::Records { bytes } => bytes,
-            Self::Structure { .. } => 0,
+            Self::Structure { .. } | Self::Bent => 0,
         }
     }
 }
@@ -69,6 +72,7 @@ enum Thing {
     Image(Image),
     Buffer(Buffer),
     Structure(Top),
+    Bent,
 }
 
 struct Pooled {
@@ -116,6 +120,7 @@ enum Place {
     Structure {
         raw: vk::AccelerationStructureKHR,
     },
+    Bent,
 }
 
 impl Pooled {
@@ -140,6 +145,7 @@ impl Pooled {
             (Thing::Structure(top), _) => Place::Structure {
                 raw: top.built.raw(),
             },
+            (Thing::Bent, _) => Place::Bent,
         }
     }
 }
@@ -203,6 +209,7 @@ pub struct Recorder {
     flights: Vec<Flight>,
     next: usize,
     timed: Vec<Timed>,
+    scratch_for_bends: Option<Buffer>,
     commands: vk::CommandPool,
     device: Arc<device::Shared>,
 }
@@ -219,7 +226,7 @@ struct Pictured {
 impl Work<'_> {
     fn is_of(&self, device: &Arc<device::Shared>) -> bool {
         let bound = self.bound.iter().all(|(_, bound)| match bound {
-            Bound::Heap(heap) => heap.is_of(device),
+            Bound::Heap(heap) | Bound::HeapWritten(heap) => heap.is_of(device),
             Bound::Placed(placed) => placed.heap().is_of(device),
             _ => true,
         });
@@ -228,6 +235,9 @@ impl Work<'_> {
                 drawing: Drawing::Indexed { indices, .. },
                 ..
             } => indices.is_of(device),
+            Does::Bend { bends, .. } => bends
+                .iter()
+                .all(|bend| bend.of.is_of(device) && bend.into.heap().is_of(device)),
             _ => true,
         };
 
@@ -249,7 +259,7 @@ impl Work<'_> {
     const fn laid(&self) -> Option<&Laid> {
         match &self.does {
             Does::Fill { pipeline, .. } => Some(pipeline.laid()),
-            Does::Compute { pipeline, .. } => Some(pipeline.laid()),
+            Does::Compute { pipeline, .. } | Does::Bend { pipeline, .. } => Some(pipeline.laid()),
             Does::Raster { pipeline, .. } => Some(pipeline.laid()),
             Does::Read { .. } | Does::Build { .. } => None,
         }
@@ -282,7 +292,7 @@ impl Work<'_> {
                         Kind::StorageBuffer { written: false }
                     )
                     | (
-                        Bound::RecordsWritten { .. },
+                        Bound::RecordsWritten { .. } | Bound::HeapWritten(_),
                         Kind::StorageBuffer { written: true }
                     )
                     | (Bound::Bytes(_), Kind::UniformBuffer)
@@ -314,11 +324,10 @@ impl Work<'_> {
 
     const fn shaders_run_at(&self) -> vk::PipelineStageFlags2 {
         match self.does {
-            Does::Compute { .. } => vk::PipelineStageFlags2::COMPUTE_SHADER,
+            Does::Compute { .. } | Does::Bend { .. } => vk::PipelineStageFlags2::COMPUTE_SHADER,
+            Does::Build { .. } => vk::PipelineStageFlags2::ACCELERATION_STRUCTURE_BUILD_KHR,
 
-            Does::Fill { .. } | Does::Raster { .. } | Does::Read { .. } | Does::Build { .. } => {
-                EITHER_DRAWING_SHADER
-            }
+            Does::Fill { .. } | Does::Raster { .. } | Does::Read { .. } => EITHER_DRAWING_SHADER,
         }
     }
 
@@ -336,12 +345,17 @@ impl Work<'_> {
                 builds_upon_them: needs_what_is_there,
             } => Some((*into, Use::stored_into_at(at, *needs_what_is_there))),
             Bound::Traced(resource) => Some((*resource, Use::traced_at(at))),
-            Bound::Bytes(_) | Bound::Sampler(_) | Bound::Heap(_) | Bound::Placed(_) => None,
+            Bound::Bytes(_)
+            | Bound::Sampler(_)
+            | Bound::Heap(_)
+            | Bound::HeapWritten(_)
+            | Bound::Placed(_) => None,
         });
         let done = match &self.does {
             Does::Fill { into, .. } => vec![(*into, Use::DRAWN_INTO)],
             Does::Read { from, .. } => vec![(*from, Use::COPIED_FROM)],
             Does::Build { into, .. } => vec![(*into, Use::BUILT)],
+            Does::Bend { into, .. } => vec![(*into, Use::BENT)],
             Does::Compute { .. } => Vec::new(),
             Does::Raster { onto, depth, .. } => onto
                 .iter()
@@ -360,7 +374,12 @@ impl Work<'_> {
                 .collect(),
         };
 
-        bound.chain(done).collect()
+        let after = self.after_what_was_bent.map(|bent| match self.does {
+            Does::Build { .. } => (bent, Use::traced_at(at)),
+            _ => (bent, Use::bent_read_at(at)),
+        });
+
+        bound.chain(done).chain(after).collect()
     }
 }
 
@@ -455,7 +474,7 @@ impl Barriers {
                     .buffer(raw)
                     .size(vk::WHOLE_SIZE),
             ),
-            Place::Structure { .. } => self.memory.push(
+            Place::Structure { .. } | Place::Bent => self.memory.push(
                 vk::MemoryBarrier2::default()
                     .src_stage_mask(moved.from.0)
                     .src_access_mask(moved.from.1)
@@ -514,6 +533,7 @@ impl Recorder {
             flights: Vec::new(),
             next: 0,
             timed: Vec::new(),
+            scratch_for_bends: None,
             commands: unsafe { raw.create_command_pool(&pooled, None) }
                 .map_err(Op::CreatingACommandPool.failed())?,
             device: Arc::clone(device),
@@ -552,6 +572,7 @@ impl Recorder {
             keeps,
             readings,
             wrong,
+            bent: _,
         } = graph;
 
         let recorded = match wrong {
@@ -596,13 +617,18 @@ impl Recorder {
                 Memory::OnTheDevice,
             )?),
             Shape::Structure { most } => Thing::Structure(Top::new(&self.device, most)?),
+            Shape::Bent => Thing::Bent,
+        };
+        let state = match shape {
+            Shape::Bent => State::AFTER_ANYTHING,
+            _ => State::UNWRITTEN,
         };
 
         self.pool.push(Pooled {
             shape,
             usage,
             thing,
-            state: State::UNWRITTEN,
+            state,
             used: true,
         });
 
@@ -618,6 +644,7 @@ impl Recorder {
                     Thing::Image(image) => image.is_of(&self.device),
                     Thing::Buffer(buffer) => buffer.is_of(&self.device),
                     Thing::Structure(top) => top.built.is_of(&self.device),
+                    Thing::Bent => true,
                 }
         });
 
@@ -888,11 +915,14 @@ impl Recorder {
                     }
 
                     Bound::Bytes(_) => Filled::Buffer(given.of(pass, index)?),
-                    Bound::Heap(heap) => Filled::Buffer(vk::DescriptorBufferInfo {
-                        buffer: heap.buffer().raw(),
-                        offset: 0,
-                        range: heap.bytes(),
-                    }),
+
+                    Bound::Heap(heap) | Bound::HeapWritten(heap) => {
+                        Filled::Buffer(vk::DescriptorBufferInfo {
+                            buffer: heap.buffer().raw(),
+                            offset: 0,
+                            range: heap.bytes(),
+                        })
+                    }
 
                     Bound::Placed(placed) => Filled::Buffer(vk::DescriptorBufferInfo {
                         buffer: placed.heap().raw(),
@@ -958,11 +988,13 @@ impl Recorder {
 
             self.reached(commands, work, homes, pictured.as_mut());
 
+            let mut bound = Vec::new();
+
             if let Some(laid) = work.laid() {
                 let filled = self.filled(*pass, work, homes, &given);
-                let sets = self.flights[flight].sets.filled(laid, &filled)?;
 
-                laid.bind(commands, &sets, &work.pushed);
+                bound = self.flights[flight].sets.filled(laid, &filled)?;
+                laid.bind(commands, &bound, &work.pushed);
             }
 
             let place_of = |resource: usize| match homes.of[resource] {
@@ -1036,23 +1068,11 @@ impl Recorder {
                     }
                 }
 
-                Does::Compute { pipeline, over } => {
-                    let [across, down] = pipeline.groups_over(*over);
-                    let [most_across, most_down, _] =
-                        self.device.limits().max_compute_work_group_count;
+                Does::Compute { pipeline, over } => self.dispatched(commands, pipeline, *over)?,
 
-                    let is_computed =
-                        (1..=most_across).contains(&across) && (1..=most_down).contains(&down);
-
-                    if !is_computed {
-                        return Err(Error::NotComputedOver {
-                            width: over.width,
-                            height: over.height,
-                        });
-                    }
-
-                    unsafe { raw.cmd_dispatch(commands, across, down, 1) };
-                }
+                Does::Bend {
+                    pipeline, bends, ..
+                } => self.bent(commands, pipeline, &bound, bends)?,
 
                 Does::Read { from, reading } => {
                     let Some(home) = homes.of[*from] else {
@@ -1090,6 +1110,91 @@ impl Recorder {
             passes: plan.order.len(),
             images: plan.shapes.len(),
         })
+    }
+
+    fn dispatched(
+        &self,
+        commands: vk::CommandBuffer,
+        pipeline: &Compute,
+        over: Size,
+    ) -> Result<()> {
+        let [across, down] = pipeline.groups_over(over);
+        let [most_across, most_down, _] = self.device.limits().max_compute_work_group_count;
+
+        let is_computed = (1..=most_across).contains(&across) && (1..=most_down).contains(&down);
+
+        if !is_computed {
+            return Err(Error::NotComputedOver {
+                width: over.width,
+                height: over.height,
+            });
+        }
+
+        unsafe {
+            self.device.raw().cmd_dispatch(commands, across, down, 1);
+        }
+
+        Ok(())
+    }
+
+    fn scratch_for(&mut self, bytes: u64) -> Result<vk::DeviceAddress> {
+        let scratch = match self.scratch_for_bends.take() {
+            Some(scratch) if scratch.bytes() >= bytes + self.device.scratch_alignment() => scratch,
+            _ => scratch_of(&self.device, bytes.next_power_of_two())?,
+        };
+
+        Ok(aligned_for_scratch(
+            &self.device,
+            self.scratch_for_bends.insert(scratch),
+        ))
+    }
+
+    fn bent(
+        &mut self,
+        commands: vk::CommandBuffer,
+        pipeline: &Compute,
+        sets: &[vk::DescriptorSet],
+        bends: &[Bend<'_>],
+    ) -> Result<()> {
+        if bends.iter().any(|bend| !bend.of.fits_over(&bend.into)) {
+            return Err(Error::BentIntoTooLittle);
+        }
+
+        for bend in bends {
+            pipeline.laid().bind(commands, sets, &bend.pushed);
+            self.dispatched(commands, pipeline, bend.over)?;
+        }
+
+        let built_from_what_was_bent = [vk::MemoryBarrier2::default()
+            .src_stage_mask(vk::PipelineStageFlags2::COMPUTE_SHADER)
+            .src_access_mask(vk::AccessFlags2::SHADER_STORAGE_WRITE)
+            .dst_stage_mask(vk::PipelineStageFlags2::ACCELERATION_STRUCTURE_BUILD_KHR)
+            .dst_access_mask(vk::AccessFlags2::SHADER_READ)];
+
+        unsafe {
+            self.device.raw().cmd_pipeline_barrier2(
+                commands,
+                &vk::DependencyInfo::default().memory_barriers(&built_from_what_was_bent),
+            );
+        }
+
+        let most_refitted = bends
+            .iter()
+            .enumerate()
+            .filter_map(|(index, bend)| Some((bend.of.refitted()?, index)))
+            .max()
+            .filter(|(refitted, _)| *refitted >= MOST_REFITS)
+            .map(|(_, index)| index);
+        let mut at = self.scratch_for(bends.iter().map(|bend| bend.of.scratch()).sum())?;
+
+        for (index, bend) in bends.iter().enumerate() {
+            let from_nothing = bend.of.refitted().is_none() || most_refitted == Some(index);
+
+            bend.of.record(commands, &bend.into, at, from_nothing);
+            at += bend.of.scratch();
+        }
+
+        Ok(())
     }
 
     fn reached(
@@ -1317,7 +1422,7 @@ fn copied(raw: &ash::Device, commands: vk::CommandBuffer, from: Place, into: &Bu
             }
         }
 
-        Place::Structure { .. } => {}
+        Place::Structure { .. } | Place::Bent => {}
 
         Place::Buffer { raw: buffer, bytes } => {
             let region = [vk::BufferCopy::default().size(bytes)];

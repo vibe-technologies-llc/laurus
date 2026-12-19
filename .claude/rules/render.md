@@ -42,6 +42,15 @@ missing.** Supporting one would mean writing the raster lighting path this desig
   of them is uploaded whole.
 - **Everything the shaders see is relative to the camera.** A `Placing` is a `DVec3` and a
   matrix; `stood` subtracts the eye in double precision and folds in what undoes the grid.
+- **A mesh with holds is bent where it is drawn** (`Bodies`, `bent.slang`): a `Placing` with a `Pose`
+  has corners of its own in the heap, in two places by turns, so what was drawn the frame before is
+  still there and the motion of every pixel is its corner's own (`cornersBefore`). Its grid is the
+  box the joints' reaches may fill in that pose, so it is never found by reading corners. Every
+  ray, light and pixel reads those corners as any others; nothing downstream knows of bending
+  (`tests/posing.rs` holds a posed mesh to one made in that shape).
+- **A body has a bottom structure of its own, refitted each frame** and built again once
+  `MOST_REFITS` have loosened it, one a frame at most so it never falls on one frame. A body nobody
+  places gives back its room.
 - **One table for the whole frame.** `Frame`, the instances, the materials and the heap are the
   same four bindings in every program that looks at the world (`shows_the_world`); what is
   written once and read by many passes is a `Shared`, and a table that stays is a `Placed`
@@ -377,6 +386,10 @@ replaced in the middle of play stalls nothing. A command buffer waits on the sam
   batches whose scratch memory is bounded. The first bytes of a vertex are its position, four
   normalised sixteen-bit integers, read by the build as they are stored; what undoes the
   quantisation is part of the instance's placing.
+- **A `Bending` is a bottom structure that is never compacted**, since it is written again, and
+  `Graph::bend` is the one pass that does it: it bends the corners, then refits or builds. One a graph
+  (`BentTwice`), and every pass after it that reads the heap or traces waits for it without saying
+  so.
 - **The top structure is built by the graph**, from the instances a frame names (`Traced`), on
   the frame's own timeline, and keeps what it traces alive until that frame has landed.
 - **Every triangle has two sides**, to a ray and to the rasterizer: nothing is culled by its

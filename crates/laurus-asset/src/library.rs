@@ -14,7 +14,7 @@ use crate::{
     texture::{self, Role, Texture},
 };
 
-const COOKED_AS: u32 = 1;
+const COOKED_AS: u32 = 2;
 
 #[derive(Clone, Debug, Default)]
 pub struct Wanted {

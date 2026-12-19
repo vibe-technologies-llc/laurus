@@ -8,12 +8,13 @@ use std::{
 };
 
 use glam::Vec3;
-use laurus_core::{BYTES_OF_A_CORNER, Coding, Grid};
+use laurus_core::{BYTES_OF_A_CORNER, BYTES_OF_A_HOLD, Coding, Grid};
 use laurus_platform::Size;
 use laurus_vk::{Bottom, Device, Heap, Load, Pixels, Placed, Texture, Triangles};
 use parking_lot::Mutex;
 
 use crate::{
+    bodies::{Held, reaches_of},
     error::{Error, Result},
     gpu::Gpu,
     shaders,
@@ -21,7 +22,7 @@ use crate::{
 
 const BYTES_STAGED_AT_ONCE: u64 = 256 << 20;
 const AT_A_WORD: u64 = 4;
-const AT_A_CORNER: u64 = AT_A_WORD;
+pub(crate) const AT_A_CORNER: u64 = AT_A_WORD;
 
 pub const NO_TEXTURE: u32 = u32::MAX;
 
@@ -112,6 +113,7 @@ pub struct Shape<'a> {
     pub corners: &'a [u8],
     pub indices: &'a [u32],
     pub material: MaterialId,
+    pub holds: &'a [u8],
 }
 
 pub(crate) struct Mesh {
@@ -120,6 +122,8 @@ pub(crate) struct Mesh {
     pub indices: Placed,
     pub count: u32,
     pub bottom: Bottom,
+    pub is_opaque: bool,
+    pub held: Option<Held>,
     pub material: u32,
     pub glowing: Option<Glowing>,
 }
@@ -130,7 +134,7 @@ pub(crate) struct Glowing {
 }
 
 #[derive(Default)]
-struct Numbers {
+pub(crate) struct Numbers {
     meshes: AtomicU32,
     materials: Mutex<Free>,
 }
@@ -431,13 +435,19 @@ impl Loader {
             return Err(Error::NoSuchCorner { corner, corners });
         }
 
+        let holds = shape.holds.len() / BYTES_OF_A_HOLD;
+
+        if !shape.holds.is_empty() && holds != corners {
+            return Err(Error::NotHeldEverywhere { holds, corners });
+        }
+
         let indices: Vec<u8> = shape
             .indices
             .iter()
             .flat_map(|index| index.to_ne_bytes())
             .collect();
 
-        self.staging((shape.corners.len() + indices.len()) as u64)?;
+        self.staging((shape.corners.len() + indices.len() + shape.holds.len()) as u64)?;
 
         let corners = self.load.place(&self.heap, shape.corners, AT_A_CORNER)?;
         let indices = self.load.place(&self.heap, &indices, AT_A_WORD)?;
@@ -449,13 +459,24 @@ impl Loader {
             indices: &indices,
             is_opaque,
         })?;
+        let held = if shape.holds.is_empty() {
+            None
+        } else {
+            Some(Held {
+                by: self.load.place(&self.heap, shape.holds, AT_A_WORD)?,
+                reaches: reaches_of(shape.corners, &shape.grid, shape.holds),
+            })
+        };
         let number = self.numbers.mesh();
+
         let mesh = Mesh {
             grid: shape.grid,
             corners,
             indices,
             count: shape.indices.len() as u32,
             bottom,
+            is_opaque,
+            held,
             material: of_the_material,
             glowing: glowing(brightest_of(material.glow), || areas_of(shape)),
         };
@@ -594,6 +615,14 @@ impl World {
 
     pub fn heap_free(&self) -> u64 {
         self.heap.free_bytes()
+    }
+
+    pub(crate) const fn device(&self) -> &Device {
+        &self.device
+    }
+
+    pub(crate) const fn numbers(&self) -> &Arc<Numbers> {
+        &self.numbers
     }
 
     pub(crate) const fn dressed(&self) -> u64 {

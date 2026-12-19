@@ -1,12 +1,12 @@
 use laurus_platform::Size;
 use laurus_vk::{
-    Bottom, Compute, Device, Draw, Error, Format, Graph, Heap, Load, Over, Pixels, Placed, Raster,
-    Recorder, Sampler, Texture, Traced, Triangles,
+    Bend, Bending, Bottom, Compute, Device, Draw, Error, Format, Graph, Heap, Load, Over, Pixels,
+    Placed, Raster, Recorder, Sampler, Texture, Traced, Triangles,
 };
 
 use crate::{
     Bench, gpu_is_skipped,
-    shaders::{Chosen, Looked, Placing, Strided, copied, drawn, struck, textured},
+    shaders::{Chosen, Looked, Placing, Strided, Sway, copied, drawn, struck, swayed, textured},
 };
 
 const SIZE: Size = Size {
@@ -199,6 +199,269 @@ fn what_is_rasterized_is_what_a_ray_through_the_pixel_hits() {
     drop(mesh);
     drop(heap);
     bench.heard_nothing();
+}
+
+struct Compared {
+    middle: f32,
+    covered: usize,
+    apart: usize,
+}
+
+fn middle_of(drawn: &[[u8; 8]]) -> f32 {
+    let columns: Vec<f32> = (0..SIZE.width)
+        .cycle()
+        .zip(drawn)
+        .filter(|(_, pixel)| **pixel != [0; 8])
+        .map(|(column, _)| column as f32)
+        .collect();
+
+    columns.iter().sum::<f32>() / columns.len() as f32
+}
+
+fn compared(drawn: &[u8], struck: &[u8]) -> Compared {
+    let (drawn, _) = drawn.as_chunks::<8>();
+    let (struck, _) = struck.as_chunks::<8>();
+
+    Compared {
+        middle: middle_of(drawn),
+        covered: drawn.iter().filter(|pixel| **pixel != [0; 8]).count(),
+        apart: drawn
+            .iter()
+            .zip(struck)
+            .filter(|(drawn, struck)| drawn != struck)
+            .count(),
+    }
+}
+
+#[test]
+fn a_mesh_that_is_bent_is_traced_where_it_is_drawn_frame_after_frame() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let mut bench = Bench::set_up();
+
+    let heap = Heap::no_larger_than(&bench.device, HEAP).expect("a heap");
+    let mesh = loaded(&bench.device, &heap);
+    let raster = Raster::new(
+        &bench.device,
+        &drawn::PROGRAM,
+        [&drawn::VERTEX_MAIN, &drawn::FRAGMENT_MAIN],
+        &[Format::TwoUints],
+        Some(Format::Depth),
+    )
+    .expect("a pipeline");
+    let strike =
+        Compute::new(&bench.device, &struck::PROGRAM, &struck::TRACE_MAIN).expect("a pipeline");
+    let sway =
+        Compute::new(&bench.device, &swayed::PROGRAM, &swayed::COMPUTE_MAIN).expect("a pipeline");
+
+    let rooms = [(); 2].map(|()| {
+        heap.room(mesh.corners.bytes(), AT_A_CORNER)
+            .expect("room to bend into")
+    });
+    let bending = Bending::new(
+        &bench.device,
+        &Triangles {
+            vertices: &mesh.corners,
+            bytes_a_vertex: BYTES_A_CORNER,
+            indices: &mesh.indices,
+            is_opaque: true,
+        },
+    )
+    .expect("a structure to bend");
+    let rows = scaled(1.0, [0.0; 3]);
+    let placings = by_columns(rows).bytes();
+    let word = |placed: &Placed| u32::try_from(placed.offset() / 4).expect("a small heap");
+    let mut middles = Vec::new();
+
+    for frame in 0..40_u32 {
+        let room = &rooms[frame as usize % 2];
+        let by = (frame as f32 * 0.4).sin() * 0.5;
+        let looked = Looked {
+            width: SIZE.width,
+            height: SIZE.height,
+            corners: word(room) * 4,
+        }
+        .bytes();
+        let mut graph = Graph::new();
+
+        graph.bend(
+            &sway,
+            (swayed::bound::HEAP, &heap),
+            vec![Bend {
+                of: &bending,
+                into: room.clone(),
+                over: Size {
+                    width: 4,
+                    height: 1,
+                },
+                pushed: Sway {
+                    from: word(&mesh.corners),
+                    into: word(room),
+                    corners: 4,
+                    by,
+                }
+                .bytes()
+                .to_vec(),
+            }],
+        );
+
+        let blank = graph.picture(SIZE, Format::TwoUints);
+        let far = graph.picture(SIZE, Format::Depth);
+        let draws = vec![Draw {
+            first_index: word(&mesh.indices),
+            indices: 6,
+            number: 0,
+        }];
+        let mut pass = graph.raster(&raster, &heap, draws, &looked);
+
+        pass.reads_heap(drawn::bound::HEAP, &heap)
+            .is_given(drawn::bound::PLACINGS, &placings);
+
+        let drawn = pass.draws_onto(blank, Over::Nothing);
+
+        pass.tests_depth_in(far, Over::Nothing);
+
+        let structure = graph.structure(vec![Traced {
+            of: bending.bottom(),
+            rows,
+            number: 0,
+            mask: 0xff,
+        }]);
+        let blank = graph.picture(SIZE, Format::TwoUints);
+        let mut pass = graph.compute(&strike, SIZE, &looked);
+
+        pass.traces(struck::bound::TRACED, structure);
+
+        let struck = pass.writes(struck::bound::HIT, blank);
+        let of_the_drawn = graph.read(drawn);
+        let of_the_struck = graph.read(struck);
+        let ran = bench.recorder.run(graph).expect("a graph that ran");
+
+        let Compared {
+            middle,
+            covered,
+            apart,
+        } = compared(ran.bytes(of_the_drawn), ran.bytes(of_the_struck));
+        let expected = (by * 0.5 + 0.5) * SIZE.width as f32 - 0.5;
+
+        assert!(covered > 300, "{covered} in frame {frame}");
+        assert!(
+            apart * 20 < covered,
+            "{apart} of {covered} in frame {frame}"
+        );
+        assert!(
+            (middle - expected).abs() < 1.5,
+            "{middle} for {expected} in frame {frame}"
+        );
+
+        middles.push(middle);
+    }
+
+    let most = middles.iter().copied().fold(f32::MIN, f32::max);
+    let least = middles.iter().copied().fold(f32::MAX, f32::min);
+
+    assert!(most - least > 25.0, "{least} to {most}");
+
+    drop(raster);
+    drop(strike);
+    drop(sway);
+    drop(bending);
+    drop(rooms);
+    drop(mesh);
+    drop(heap);
+    bench.heard_nothing();
+}
+
+#[test]
+fn a_mesh_is_bent_once_a_graph_and_into_room_enough() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let mut bench = Bench::set_up();
+
+    let heap = Heap::no_larger_than(&bench.device, HEAP).expect("a heap");
+    let mesh = loaded(&bench.device, &heap);
+    let sway =
+        Compute::new(&bench.device, &swayed::PROGRAM, &swayed::COMPUTE_MAIN).expect("a pipeline");
+    let bending = Bending::new(
+        &bench.device,
+        &Triangles {
+            vertices: &mesh.corners,
+            bytes_a_vertex: BYTES_A_CORNER,
+            indices: &mesh.indices,
+            is_opaque: true,
+        },
+    )
+    .expect("a structure to bend");
+    let small = heap.room(8, AT_A_CORNER).expect("a little room");
+
+    let large = heap
+        .room(mesh.corners.bytes(), AT_A_CORNER)
+        .expect("room enough");
+    let bent = |into: &Placed| {
+        vec![Bend {
+            of: &bending,
+            into: into.clone(),
+            over: Size {
+                width: 4,
+                height: 1,
+            },
+            pushed: Sway {
+                from: 0,
+                into: 0,
+                corners: 0,
+                by: 0.0,
+            }
+            .bytes()
+            .to_vec(),
+        }]
+    };
+    let mut ran = |times: usize, into: &Placed| {
+        let mut graph = Graph::new();
+
+        for _ in 0..times {
+            graph.bend(&sway, (swayed::bound::HEAP, &heap), bent(into));
+        }
+
+        let structure = graph.structure(vec![Traced {
+            of: bending.bottom(),
+            rows: scaled(1.0, [0.0; 3]),
+            number: 0,
+            mask: 0xff,
+        }]);
+        let blank = graph.picture(SIZE, Format::TwoUints);
+        let looked = Looked {
+            width: SIZE.width,
+            height: SIZE.height,
+            corners: 0,
+        };
+        let strike =
+            Compute::new(&bench.device, &struck::PROGRAM, &struck::TRACE_MAIN).expect("a pipeline");
+        let looked = looked.bytes();
+
+        let mut pass = graph.compute(&strike, SIZE, &looked);
+
+        pass.traces(struck::bound::TRACED, structure);
+
+        let struck = pass.writes(struck::bound::HIT, blank);
+
+        graph.read(struck);
+        bench.recorder.run(graph).err()
+    };
+
+    let twice = ran(2, &large);
+    let cramped = ran(1, &small);
+    let once = ran(1, &large);
+
+    assert!(matches!(twice, Some(Error::BentTwice)), "{twice:?}");
+    assert!(
+        matches!(cramped, Some(Error::BentIntoTooLittle)),
+        "{cramped:?}"
+    );
+    assert!(once.is_none(), "{once:?}");
 }
 
 fn plain(load: &mut Load, levels: &[&[u8]], size: Size) -> Result<Texture, Error> {

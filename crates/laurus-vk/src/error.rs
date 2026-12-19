@@ -60,6 +60,10 @@ pub enum Error {
         "a pass computes over {width} by {height}, which is nothing or more than the device takes"
     )]
     NotComputedOver { width: u32, height: u32 },
+    #[error("a graph bends what is drawn in one pass, and this one was given another")]
+    BentTwice,
+    #[error("a mesh is bent into less room than its corners take")]
+    BentIntoTooLittle,
     #[error("the pipeline was made for another pixel format than the swapchain now has")]
     PipelineOfAnotherFormat,
     #[error("the pipeline is pushed {wanted} bytes of constants, and {given} were given")]

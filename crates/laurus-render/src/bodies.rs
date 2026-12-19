@@ -1,0 +1,412 @@
+use std::{
+    collections::{BTreeMap, btree_map::Entry},
+    sync::Arc,
+};
+
+use glam::{Affine3A, Mat4, Vec3, Vec4};
+use laurus_core::{BYTES_OF_A_CORNER, BYTES_OF_A_HOLD, Grid, Hold};
+use laurus_platform::Size;
+use laurus_vk::{Bend, Bending, Placed, Triangles};
+
+use crate::{
+    error::Result,
+    scene::{Placing, Pose},
+    shaders,
+    world::{AT_A_CORNER, Mesh, MeshId, Numbers, World},
+};
+
+const CORNERS_OF_A_ROW: u32 = 1 << 16;
+const SMALLEST_HALF: f32 = 1e-6;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Reach {
+    centre: Vec3,
+    half: Vec3,
+}
+
+pub struct Held {
+    pub by: Placed,
+    pub reaches: Vec<Option<Reach>>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Key {
+    whose: u64,
+    mesh: MeshId,
+}
+
+struct Stance {
+    room: usize,
+    grid: Grid,
+    pose: Pose,
+}
+
+struct Body {
+    rooms: [Placed; 2],
+    bending: Bending,
+    last: Option<Stance>,
+}
+
+#[derive(Default)]
+pub struct Bodies {
+    of: Option<Arc<Numbers>>,
+    bodies: BTreeMap<Key, Body>,
+}
+
+#[derive(Clone, Copy)]
+pub struct Cast {
+    pub grid: Grid,
+    pub grid_before: Grid,
+    pub corners: u32,
+    pub corners_before: u32,
+}
+
+struct Planned {
+    key: Key,
+    room: usize,
+    over: Size,
+    pushed: Vec<u8>,
+}
+
+#[derive(Default)]
+pub struct Posing {
+    planned: Vec<Planned>,
+    pub joints: Vec<u8>,
+    casts: BTreeMap<Key, Cast>,
+    stood: BTreeMap<Key, Stance>,
+}
+
+fn transform_of(rows: &[[f32; 4]; 3]) -> Affine3A {
+    Affine3A::from_mat4(
+        Mat4::from_cols(
+            rows[0].into(),
+            rows[1].into(),
+            rows[2].into(),
+            Vec4::new(0.0, 0.0, 0.0, 1.0),
+        )
+        .transpose(),
+    )
+}
+
+pub fn reaches_of(corners: &[u8], grid: &Grid, holds: &[u8]) -> Vec<Option<Reach>> {
+    let mut spans: Vec<Option<[Vec3; 2]>> = Vec::new();
+    let holds = holds.as_chunks::<BYTES_OF_A_HOLD>().0;
+
+    for (corner, hold) in corners.as_chunks::<BYTES_OF_A_CORNER>().0.iter().zip(holds) {
+        let place = Vec3::from(grid.unpacked(corner).position);
+
+        for (joint, _) in Hold::unpacked(hold).pulls() {
+            let joint = usize::from(joint);
+
+            if spans.len() <= joint {
+                spans.resize(joint + 1, None);
+            }
+
+            let [least, most] = spans[joint].unwrap_or([place; 2]);
+
+            spans[joint] = Some([least.min(place), most.max(place)]);
+        }
+    }
+
+    spans
+        .into_iter()
+        .map(|span| {
+            span.map(|[least, most]| Reach {
+                centre: (least + most) * 0.5,
+                half: (most - least) * 0.5,
+            })
+        })
+        .collect()
+}
+
+pub fn grid_around(reaches: &[Option<Reach>], pose: &Pose) -> Option<Grid> {
+    let mut span: Option<[Vec3; 2]> = None;
+
+    for (joint, reach) in reaches.iter().enumerate() {
+        let Some(reach) = reach else {
+            continue;
+        };
+        let moves = transform_of(&pose.joint(joint));
+
+        let centre = moves.transform_point3(reach.centre);
+        let half = Vec3::from(
+            moves.matrix3.x_axis.abs() * reach.half.x
+                + moves.matrix3.y_axis.abs() * reach.half.y
+                + moves.matrix3.z_axis.abs() * reach.half.z,
+        );
+        let [least, most] = span.unwrap_or([centre; 2]);
+
+        span = Some([least.min(centre - half), most.max(centre + half)]);
+    }
+
+    let [least, most] = span?;
+
+    let grid = Grid {
+        centre: ((least + most) * 0.5).to_array(),
+        half: ((most - least) * 0.5).max_element().max(SMALLEST_HALF),
+    };
+
+    (grid.half.is_finite() && grid.centre.iter().all(|part| part.is_finite())).then_some(grid)
+}
+
+fn word_of(placed: &Placed) -> u32 {
+    (placed.offset() / 4) as u32
+}
+
+impl Body {
+    fn of(world: &World, mesh: &Mesh) -> Result<Self> {
+        let room = || world.heap.room(mesh.corners.bytes(), AT_A_CORNER);
+
+        Ok(Self {
+            rooms: [room()?, room()?],
+            bending: Bending::new(
+                world.device(),
+                &Triangles {
+                    vertices: &mesh.corners,
+                    bytes_a_vertex: BYTES_OF_A_CORNER as u32,
+                    indices: &mesh.indices,
+                    is_opaque: mesh.is_opaque,
+                },
+            )?,
+            last: None,
+        })
+    }
+}
+
+impl Cast {
+    pub fn at_rest(mesh: &Mesh) -> Self {
+        let corners = word_of(&mesh.corners);
+
+        Self {
+            grid: mesh.grid,
+            grid_before: mesh.grid,
+            corners,
+            corners_before: corners,
+        }
+    }
+}
+
+impl Posing {
+    fn plans(
+        &mut self,
+        key: Key,
+        (mesh, held): (&Mesh, &Held),
+        body: &Body,
+        pose: &Pose,
+    ) -> Option<Cast> {
+        let still = body.last.as_ref().filter(|last| last.pose == *pose);
+
+        let (room, grid) = match (&body.last, still) {
+            (_, Some(last)) => (last.room, last.grid),
+            (Some(last), None) => (1 - last.room, grid_around(&held.reaches, pose)?),
+            (None, None) => (0, grid_around(&held.reaches, pose)?),
+        };
+
+        let (room_before, grid_before) = body
+            .last
+            .as_ref()
+            .map_or((room, grid), |last| (last.room, last.grid));
+
+        if still.is_none() {
+            let corners = (mesh.corners.bytes() / BYTES_OF_A_CORNER as u64) as u32;
+            let bend = shaders::Bend {
+                rest: four(&mesh.grid),
+                bent: four(&grid),
+                corners,
+                from: word_of(&mesh.corners),
+                holds: word_of(&held.by),
+                into: word_of(&body.rooms[room]),
+                first_joint: (self.joints.len() / shaders::Joint::ZEROED.bytes().len()) as u32,
+                joints: held.reaches.len() as u32,
+            };
+
+            self.joints
+                .extend((0..held.reaches.len()).flat_map(|joint| {
+                    let rows = pose.joint(joint);
+
+                    shaders::Joint {
+                        moves: [0, 1, 2, 3].map(|column| [0, 1, 2].map(|row| rows[row][column])),
+                    }
+                    .bytes()
+                }));
+            self.planned.push(Planned {
+                key,
+                room,
+                over: Size {
+                    width: corners.min(CORNERS_OF_A_ROW),
+                    height: corners.div_ceil(CORNERS_OF_A_ROW),
+                },
+                pushed: bend.bytes().to_vec(),
+            });
+        }
+
+        self.stood.insert(
+            key,
+            Stance {
+                room,
+                grid,
+                pose: pose.clone(),
+            },
+        );
+
+        Some(Cast {
+            grid,
+            grid_before,
+            corners: word_of(&body.rooms[room]),
+            corners_before: word_of(&body.rooms[room_before]),
+        })
+    }
+
+    pub const fn is_empty(&self) -> bool {
+        self.planned.is_empty()
+    }
+}
+
+const fn four(grid: &Grid) -> [f32; 4] {
+    let [x, y, z] = grid.centre;
+
+    [x, y, z, grid.half]
+}
+
+impl Bodies {
+    pub fn are_of(&mut self, world: &World) {
+        let same = self
+            .of
+            .as_ref()
+            .is_some_and(|of| Arc::ptr_eq(of, world.numbers()));
+
+        if !same {
+            self.bodies.clear();
+            self.of = Some(Arc::clone(world.numbers()));
+        }
+    }
+
+    pub fn posed(
+        &mut self,
+        world: &World,
+        placing: &Placing,
+        posing: &mut Posing,
+    ) -> Result<Option<(Key, Cast)>> {
+        let mesh = world.mesh(placing.mesh)?;
+        let (Some(pose), Some(held)) = (&placing.pose, &mesh.held) else {
+            return Ok(None);
+        };
+
+        let key = Key {
+            whose: placing.whose,
+            mesh: placing.mesh,
+        };
+
+        if let Some(cast) = posing.casts.get(&key) {
+            return Ok(Some((key, *cast)));
+        }
+
+        let body = match self.bodies.entry(key) {
+            Entry::Occupied(had) => had.into_mut(),
+            Entry::Vacant(none) => none.insert(Body::of(world, mesh)?),
+        };
+        let cast = posing.plans(key, (mesh, held), body, pose);
+
+        if let Some(cast) = cast {
+            posing.casts.insert(key, cast);
+        }
+
+        Ok(cast.map(|cast| (key, cast)))
+    }
+
+    pub fn bending(&self, key: &Key) -> Option<&Bending> {
+        self.bodies.get(key).map(|body| &body.bending)
+    }
+
+    pub fn bends<'a>(&'a self, posing: &Posing) -> Vec<Bend<'a>> {
+        posing
+            .planned
+            .iter()
+            .filter_map(|planned| {
+                let body = self.bodies.get(&planned.key)?;
+
+                Some(Bend {
+                    of: &body.bending,
+                    into: body.rooms[planned.room].clone(),
+                    over: planned.over,
+                    pushed: planned.pushed.clone(),
+                })
+            })
+            .collect()
+    }
+
+    pub fn stood(&mut self, posing: Posing) {
+        let mut stood = posing.stood;
+
+        self.bodies.retain(|key, body| {
+            body.last = stood.remove(key);
+
+            body.last.is_some()
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use laurus_core::{Corner, Grid, Hold};
+
+    use super::{grid_around, reaches_of};
+    use crate::scene::Pose;
+
+    const STRAIGHT: [[f32; 4]; 3] = [
+        [1.0, 0.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0, 0.0],
+        [0.0, 0.0, 1.0, 0.0],
+    ];
+
+    #[test]
+    fn a_bent_mesh_is_kept_within_the_reach_of_the_joints_that_hold_it() {
+        let places = [[0.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 2.0, 0.0]];
+        let grid = Grid::around(places).expect("a grid");
+
+        let corners: Vec<u8> = places
+            .iter()
+            .flat_map(|position| {
+                grid.packed(&Corner {
+                    position: *position,
+                    normal: [0.0, 1.0, 0.0],
+                    tangent: [1.0, 0.0, 0.0, 1.0],
+                    at: [0.0; 2],
+                })
+            })
+            .collect();
+        let holds: Vec<u8> = [
+            [(0, 1.0), (2, 0.0)],
+            [(0, 0.5), (2, 0.5)],
+            [(2, 1.0), (0, 0.0)],
+        ]
+        .into_iter()
+        .flat_map(|pulls| Hold::strongest(pulls).packed())
+        .collect();
+        let mut moved = STRAIGHT;
+
+        moved[0][3] = 6.0;
+
+        let reaches = reaches_of(&corners, &grid, &holds);
+        let at_rest = grid_around(&reaches, &Pose::of([])).expect("a grid");
+        let bent = grid_around(&reaches, &Pose::of([STRAIGHT, STRAIGHT, moved])).expect("a grid");
+
+        assert_eq!(reaches.len(), 3);
+        assert!(reaches[1].is_none());
+        assert!((at_rest.half - 1.0).abs() < 1e-3 && (at_rest.centre[1] - 1.0).abs() < 1e-3);
+        assert!((bent.half - 3.0).abs() < 1e-3 && (bent.centre[0] - 3.0).abs() < 1e-3);
+        assert!(grid_around(&[], &Pose::of([])).is_none());
+    }
+
+    #[test]
+    fn a_joint_that_is_not_there_or_is_no_number_moves_nothing() {
+        let mut broken = STRAIGHT;
+
+        broken[1][2] = f32::NAN;
+
+        let pose = Pose::of([broken]);
+
+        assert_eq!(pose.joint(0), STRAIGHT);
+        assert_eq!(pose.joint(7), STRAIGHT);
+    }
+}

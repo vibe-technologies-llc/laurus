@@ -16,6 +16,8 @@ result. It knows nothing of the GPU: what the two share is vocabulary in `laurus
   the normal with its handedness in the sign; the normal folded onto an octahedron; and the
   texture coordinates whole. A shader unpacks the same bytes, so packing lives in one place
   (`a_corner_comes_back_within_a_step_of_where_it_was`).
+- **A `Hold` is sixteen bytes a corner** (`BYTES_OF_A_HOLD`): four joints of the mesh's skin and
+  the share each has in it, which add up to one. glTF may name more; the strongest four are kept.
 - **A `Coding` is how texels are stored**, block compressed or not, and says how many bytes a
   level takes and how levels halve.
 
@@ -38,9 +40,22 @@ result. It knows nothing of the GPU: what the two share is vocabulary in `laurus
   what an image claims); the shader multiplies factor by texel first and converts the product
   once (`color.md`).
 
+- **What moves in a model is its `Rig`**: joints, each under one that comes before it; skins, which
+  name joints and what brings a corner into each; and clips of tracks. Every node of a document with
+  a skin or a clip is a joint, so anything in it can be gripped by name; a model with neither has an
+  empty rig. A
+  placing `Follows` nothing, a joint or a skin, and a lamp may have a joint of its own.
+- **`Rig::stands` blends by share**: what several clips give a joint is weighed against each other
+  and what is left of one is the rest it was written in, so a clip fades in from rest and a joint no
+  clip moves stays there. `bends` is what a skin does to its corners from that.
+- **A clip without a name is `clip 1`, `clip 2`**, and one whose times run backwards or whose keys
+  are fewer than its times refuses the model (`UnevenClip`).
+- **A skinned placing's own `rows` are its first joint's at rest**, which is what a solid model is
+  made from; what is drawn is placed by the pose alone, as glTF asks.
+
 - **Plain shapes are made as glTF** (`Plain::as_glb`), a metre apart in their grid, and written into a
   new project as files like any other, so there is one way a model comes in and a person can replace
-  them.
+  them. `Plain::Reed` is the one that moves: four joints and two clips, `sway` and `bow`.
 
 ## Textures
 

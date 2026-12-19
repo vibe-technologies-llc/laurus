@@ -17,6 +17,9 @@ pub enum Part {
     Scene,
     Light,
     Camera,
+    Skin,
+    Clip,
+    Sampler,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -88,6 +91,15 @@ pub enum Error {
     NotFinite { part: Part, index: usize },
     #[error("mesh {mesh} has attributes of different lengths, or none for its positions")]
     UnevenMesh { mesh: usize },
+    #[error("mesh {mesh} is held by {wanted} joints, and skin {skin} has {held}")]
+    TooFewJoints {
+        mesh: usize,
+        skin: usize,
+        wanted: usize,
+        held: usize,
+    },
+    #[error("clip {clip} has keys out of order, or not one for every moment")]
+    UnevenClip { clip: usize },
     #[error("a mesh index names corner {corner} of {corners}")]
     IndexPastTheEnd { corner: u32, corners: u32 },
     #[error("node {node} has more than one parent, or is its own")]

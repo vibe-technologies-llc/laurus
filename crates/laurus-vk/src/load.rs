@@ -13,7 +13,8 @@ use crate::{
     queue::{Lane, Submission},
     retired::Retired,
     structure::{
-        Asked, Bottom, Built, Triangles, aligned_for_scratch, asking, scratch_of, sizes_of,
+        Asked, Bottom, Built, STAYS_AS_BUILT, Triangles, aligned_for_scratch, asking, scratch_of,
+        sizes_of,
     },
     texture::{Sampled, Texture},
 };
@@ -288,7 +289,11 @@ impl Load {
             .iter()
             .zip(&geometries)
             .map(|(asked, geometry)| {
-                sizes_of(&self.device, &asking(BOTTOM, geometry), asked.triangles)
+                sizes_of(
+                    &self.device,
+                    &asking(BOTTOM, STAYS_AS_BUILT, geometry),
+                    asked.triangles,
+                )
             })
             .collect();
 
@@ -319,7 +324,7 @@ impl Load {
 
             for index in &batch.asked {
                 asked.push(
-                    asking(BOTTOM, &geometries[*index])
+                    asking(BOTTOM, STAYS_AS_BUILT, &geometries[*index])
                         .dst_acceleration_structure(built[*index].raw())
                         .scratch_data(vk::DeviceOrHostAddressKHR { device_address: at }),
                 );

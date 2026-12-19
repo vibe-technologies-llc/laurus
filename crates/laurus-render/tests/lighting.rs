@@ -129,6 +129,7 @@ fn loaded(loader: &mut Loader, square: &Square) -> MeshId {
             corners: &packed,
             indices: &[0, 1, 2, 0, 2, 3],
             material,
+            holds: &[],
         })
         .expect("a mesh")
 }
@@ -156,6 +157,7 @@ impl Lit {
                 mesh,
                 turned: Mat3::IDENTITY,
                 at: centre.as_dvec3(),
+                pose: None,
             })
             .collect();
 
@@ -316,6 +318,7 @@ fn a_world_takes_in_redresses_and_lets_go_of_what_is_loaded_while_it_is_seen() {
             mesh: loaded(&mut loader, square),
             turned: Mat3::IDENTITY,
             at: square.centre.as_dvec3(),
+            pose: None,
         })
         .collect();
 

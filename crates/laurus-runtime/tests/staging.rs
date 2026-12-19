@@ -13,6 +13,7 @@ use bevy_ecs::{
     system::{Query, Res},
 };
 use glam::DVec3;
+use laurus_asset::Plain;
 use laurus_runtime::{
     Bound, Capture, Error, Filming, Folders, Game, Gpu, Phase, Plugin, Result, Size, Stage,
     Validation, captured, without_a_window,
@@ -594,4 +595,65 @@ fn what_a_scene_places_and_what_a_script_brings_stand_with_all_that_is_in_them()
     );
 
     assert!(matches!(refused.err(), Some(Error::Scene { .. })));
+}
+
+#[test]
+fn a_reed_that_bows_leaves_the_place_it_stood_in_and_comes_back_to_it() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let scratch = Scratch::with_a_scene();
+    let gpu = gpu();
+
+    fs::write(scratch.path("models/reed.glb"), Plain::Reed.as_glb()).expect("a model");
+    fs::write(
+        scratch.path("reeds.toml"),
+        "laurus = \"scene\"\nversion = 1\n\
+         [sky]\nlux = 0.0\n\
+         [entities.reed]\nplace = { at = [0, 0, 0], bearing = 90 }\nmodel.file = \"models/reed.glb\"\n\
+         motion = { clip = \"bow\", loops = false }\n\
+         [entities.behind]\nplace = { at = [-1.5, 0.5, -1], scale = 3.0 }\n\
+         model = { file = \"models/square.gltf\", nits = 100.0 }\n\
+         [entities.eye]\nplace.at = [0, 1.7, 1]\nview = { field = 10.0 }\n",
+    )
+    .expect("a scene");
+
+    let mut stage = Stage::open(
+        &gpu,
+        &scratch.path("reeds.toml"),
+        &scratch.folders(),
+        Game::default(),
+    )
+    .expect("a staged scene");
+    let into = scratch.path("shown.png");
+
+    let mut is_in_the_way = || {
+        let capture = Capture {
+            view: None,
+            size: Size {
+                width: 33,
+                height: 33,
+            },
+            frames: 1,
+            filming: Filming::Settled,
+            hdr: false,
+            into: &into,
+        };
+
+        captured(&gpu, &mut stage, &capture).expect("a capture");
+
+        for _ in 0..10 {
+            stage.advance(Duration::from_millis(100));
+        }
+
+        let (info, pixels) = shown(&into);
+
+        pixels[16 * info.line_size + 16 * 3] < 40
+    };
+
+    assert!(is_in_the_way());
+    assert!(!is_in_the_way());
+    assert!(is_in_the_way());
+    assert_eq!(gpu.complaints().heard, 0, "{:?}", gpu.complaints().kept);
 }

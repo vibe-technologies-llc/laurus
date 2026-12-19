@@ -8,6 +8,7 @@ mod model;
 mod packed;
 mod picture;
 mod plain;
+mod rig;
 mod stored;
 mod texture;
 
@@ -16,9 +17,11 @@ pub use crate::{
     gltf::imported,
     library::{Cooked, Library, Made, Wanted},
     model::{
-        Cut, Lamp, Light, Material, Mesh, Model, Placing, RoughnessIn, Surface, Textured, View,
+        Cut, Follows, Lamp, Light, Material, Mesh, Model, Placing, RoughnessIn, Surface, Textured,
+        View,
     },
     plain::Plain,
+    rig::{Between, Clip, Joint, Keys, Playing, Rig, Skin, Track, rows_of},
     stored::{Kind, Step, read_stored, write_stored, write_whole},
     texture::{Role, Texture},
 };

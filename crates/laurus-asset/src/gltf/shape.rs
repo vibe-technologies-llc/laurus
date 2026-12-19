@@ -1,5 +1,5 @@
 use glam::{Vec2, Vec3};
-use laurus_core::{Corner, Grid};
+use laurus_core::{Corner, Grid, Hold};
 
 use crate::{
     error::{Error, Result, Unsupported},
@@ -11,6 +11,7 @@ const TRIANGLES: u32 = 4;
 const STRIP: u32 = 5;
 const FAN: u32 = 6;
 const COMPRESSING: [&str; 2] = ["KHR_draco_mesh_compression", "KHR_meshopt_compression"];
+const MOST_SETS_OF_JOINTS: usize = 4;
 const SMALLEST_AREA: f32 = 1e-20;
 
 fn finite_or_nothing(part: f32) -> f32 {
@@ -111,6 +112,39 @@ fn tangents_of(
         .collect()
 }
 
+fn holds_of(data: &Data<'_>, primitive: &Primitive, corners: usize) -> Result<Option<Vec<u8>>> {
+    let mut pulls = vec![Vec::new(); corners];
+    let mut is_held = false;
+
+    for set in 0..MOST_SETS_OF_JOINTS {
+        let named = |name: &str| primitive.attributes.get(&format!("{name}_{set}")).copied();
+        let (Some(joints), Some(shares)) = (named("JOINTS"), named("WEIGHTS")) else {
+            break;
+        };
+        let joints = data.floats::<4>(joints)?;
+        let shares = data.floats::<4>(shares)?;
+
+        if joints.len() != corners || shares.len() != corners {
+            return Ok(None);
+        }
+
+        is_held = true;
+
+        for (pulls, (joints, shares)) in pulls.iter_mut().zip(joints.into_iter().zip(shares)) {
+            pulls.extend(joints.map(|joint| joint as u16).into_iter().zip(shares));
+        }
+    }
+
+    Ok(Some(if is_held {
+        pulls
+            .into_iter()
+            .flat_map(|pulls| Hold::strongest(pulls).packed())
+            .collect()
+    } else {
+        Vec::new()
+    }))
+}
+
 pub fn mesh_of(data: &Data<'_>, mesh: usize, primitive: &Primitive, material: u32) -> Result<Mesh> {
     if COMPRESSING
         .iter()
@@ -171,6 +205,7 @@ pub fn mesh_of(data: &Data<'_>, mesh: usize, primitive: &Primitive, material: u3
         return Err(uneven());
     }
 
+    let holds = holds_of(data, primitive, positions.len())?.ok_or_else(uneven)?;
     let grid = Grid::around(places.iter().copied()).ok_or_else(uneven)?;
     let corners = places
         .into_iter()
@@ -191,5 +226,6 @@ pub fn mesh_of(data: &Data<'_>, mesh: usize, primitive: &Primitive, material: u3
         corners,
         indices,
         material,
+        holds,
     })
 }
