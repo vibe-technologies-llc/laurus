@@ -204,6 +204,7 @@ impl fmt::Display for Call {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Memory {
     OnTheDevice,
+    OnTheDeviceWrittenByTheHost,
     WrittenByTheHost,
     ReadByTheHost,
 }
@@ -214,6 +215,11 @@ impl Memory {
 
         match self {
             Self::OnTheDevice => vec![vk::MemoryPropertyFlags::DEVICE_LOCAL],
+
+            Self::OnTheDeviceWrittenByTheHost => {
+                vec![seen | vk::MemoryPropertyFlags::DEVICE_LOCAL, seen]
+            }
+
             Self::WrittenByTheHost => vec![seen],
             Self::ReadByTheHost => vec![seen | vk::MemoryPropertyFlags::HOST_CACHED, seen],
         }
@@ -228,6 +234,7 @@ impl fmt::Display for Memory {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(match self {
             Self::OnTheDevice => "on the device",
+            Self::OnTheDeviceWrittenByTheHost => "on the device the host can write",
             Self::WrittenByTheHost => "the host can write",
             Self::ReadByTheHost => "the host can read",
         })

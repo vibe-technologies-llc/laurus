@@ -239,11 +239,29 @@ impl Allocator {
         wanted: Memory,
         holding: Holding,
     ) -> Result<Held> {
-        let kind = wanted
-            .in_order_of_preference()
-            .into_iter()
-            .find_map(|wanted| kind_of(&self.offered, needed.kinds, wanted))
-            .ok_or(Error::NoMemoryOfTheKind { wanted })?;
+        let mut held = Err(Error::NoMemoryOfTheKind { wanted });
+
+        for properties in wanted.in_order_of_preference() {
+            if let Some(kind) = kind_of(&self.offered, needed.kinds, properties) {
+                held = self.held_in(device, needed, kind, wanted, holding);
+
+                if held.is_ok() {
+                    break;
+                }
+            }
+        }
+
+        held
+    }
+
+    fn held_in(
+        &mut self,
+        device: &ash::Device,
+        needed: Needed,
+        kind: u32,
+        wanted: Memory,
+        holding: Holding,
+    ) -> Result<Held> {
         let already = self
             .blocks
             .iter_mut()
@@ -682,6 +700,7 @@ mod tests {
     use ash::vk;
 
     use super::{BYTES_OF_A_BLOCK, bytes_of_a_block_holding, kind_of};
+    use crate::error::Memory;
 
     fn offering(kinds: &[vk::MemoryPropertyFlags]) -> vk::PhysicalDeviceMemoryProperties {
         let mut offered = vk::PhysicalDeviceMemoryProperties {
@@ -711,6 +730,24 @@ mod tests {
             kind_of(&offered, 0b111, vk::MemoryPropertyFlags::DEVICE_LOCAL),
             Some(0)
         );
+    }
+
+    #[test]
+    fn what_a_frame_is_given_lies_on_the_device_where_the_host_can_write_there() {
+        let host = vk::MemoryPropertyFlags::HOST_VISIBLE | vk::MemoryPropertyFlags::HOST_COHERENT;
+        let near = host | vk::MemoryPropertyFlags::DEVICE_LOCAL;
+        let first_of = |kinds: &[vk::MemoryPropertyFlags]| {
+            let offered = offering(kinds);
+
+            Memory::OnTheDeviceWrittenByTheHost
+                .in_order_of_preference()
+                .into_iter()
+                .find_map(|wanted| kind_of(&offered, u32::MAX, wanted))
+        };
+
+        assert_eq!(first_of(&[host, near]), Some(1));
+        assert_eq!(first_of(&[host]), Some(0));
+        assert_eq!(first_of(&[vk::MemoryPropertyFlags::DEVICE_LOCAL]), None);
     }
 
     #[test]

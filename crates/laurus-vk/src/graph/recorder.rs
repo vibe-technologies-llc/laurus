@@ -1033,7 +1033,7 @@ impl Recorder {
                     | vk::BufferUsageFlags::STORAGE_BUFFER
                     | vk::BufferUsageFlags::SHADER_DEVICE_ADDRESS
                     | vk::BufferUsageFlags::ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_KHR,
-                Memory::WrittenByTheHost,
+                Memory::OnTheDeviceWrittenByTheHost,
             )?);
         }
 

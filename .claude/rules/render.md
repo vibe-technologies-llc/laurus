@@ -627,7 +627,10 @@ replaced in the middle of play stalls nothing. A command buffer waits on the sam
   `BoundAsAnotherKind`
   (`a_pass_that_does_not_bind_what_its_program_declares_is_refused`). Descriptor sets come from
   pools a flight owns and starts over when its turn comes again (`Sets`); bytes a pass is given
-  are copied into one buffer a flight owns the same way.
+  are copied into one buffer a flight owns the same way. That buffer
+  lies on the device where the host can write there (`OnTheDeviceWrittenByTheHost`) and in the
+  host's memory only where it cannot: every pass reads the frame's description from it, and over
+  the bus that was a quarter of a millisecond for `drifted` and for `merged` alone.
 - **No shader module is made**: what a program compiled to is handed over in the stage that
   runs it (`Maintenance5`). Its 64-bit buffer usages and the second forms of binding and
   pushing would ask for another feature and more code to say what is said already.
