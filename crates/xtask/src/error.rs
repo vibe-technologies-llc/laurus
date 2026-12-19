@@ -35,6 +35,18 @@ pub enum Error {
     },
     #[error("{count} of {of} steps failed")]
     Failed { count: usize, of: usize },
+    #[error("could not read {path}")]
+    Read {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
+    #[error("{path} is not a manifest cargo would read")]
+    Manifest {
+        path: PathBuf,
+        #[source]
+        source: Box<toml::de::Error>,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
