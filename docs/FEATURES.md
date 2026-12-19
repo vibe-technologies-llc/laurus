@@ -42,11 +42,16 @@ Each is taken when the work it belongs to starts, and recorded with its reason i
 - [L] **A material model for photorealism.** Layered surfaces (coat, sheen, transmission,
   subsurface), hair and cloth, measured against a reference, each a Slang implementation of
   one interface.
-- [M] **Clouds, and smoke and mist that stand in one place.** The air is clear or holds one fog for the whole world
-  (`render.md`). Left: clouds that light passes through and that throw shadows, and smoke and fog that fill a
-  place of their own.
-- [M] **The shadow of a mountain on the air before it**: shafts of light at dusk and dawn. The haze before the eye is
-  lit as if nothing stood in the sun's way.
+- [M] **Clouds, further** (`render.md`). Left: a second, thin layer high up; clouds lit from beneath once the sun is
+  under the horizon, whose light is now never taken to stand lower than a steepness of 0.1; what a cloud takes of a
+  lamp's light where the ray between them crosses the layer; and a scene of `scenes/` that has clouds.
+- [M] **Smoke and mist, further** (`render.md`). Left: an uneven murk that drifts, since it is even and stands still;
+  more than sixteen in a frame, chosen by what is seen and not only by what is near; and less grain in the dark parts
+  of a smoky room while one walks, where history is heeded for few frames.
+- [M] **The shadow of a mountain and of a cloud on the air before it**: shafts of light at dusk and dawn and through
+  gaps in the clouds. The haze before the eye is lit as if nothing stood in the sun's way.
+- [M] **Light of lamps that is lost live**: what comes back off the pool of a lamp or the spot of a tight beam is
+  weaker than in the reference, and a floor seen straight down through a very narrow view is darker.
 - [S] **The sky by night, further**: single stars in still water and in mirrors, which show their mean; seas on the
   moon's face, and the light of the earth on its dark side; and a fog that follows the curve of the ground, since a
   flat one covers the horizon seen from the edge of the air.
