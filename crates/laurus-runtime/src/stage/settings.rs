@@ -7,10 +7,12 @@ use laurus_render::{Effort, Gpu};
 
 use super::Stage;
 use crate::{
+    error::Result,
     game::Bound,
     interface::Screen,
     pads::PadThere,
     person::{CrouchStays, Person},
+    project::Opened,
     rumble::felt_in,
     settings::{
         CROUCH, Change, FULL, INVERT, Page, QUALITY, RATE, RUMBLE, SPEED, Setting, UPSCALER, effort,
@@ -127,6 +129,62 @@ impl Stage {
         self.volumes()
             .of(setting.key)
             .unwrap_or_else(|| self.preferences.value(setting))
+    }
+
+    pub fn reload_bindings(&mut self) -> Result<()> {
+        self.bindings_at = None;
+
+        let project = self
+            .project
+            .as_ref()
+            .map(|project| Opened::at(&project.folder))
+            .transpose()?;
+
+        self.binding_files.follows(&self.watcher, project.as_ref());
+
+        let (made, file) = self.binding_files.read(&self.game, project.as_ref())?;
+
+        if let Some(game) = self
+            .edited
+            .as_mut()
+            .and_then(|edited| edited.set_aside.as_mut())
+        {
+            let (other, _) = self.binding_files.read(game, project.as_ref())?;
+
+            game.world
+                .resource_mut::<Bound>()
+                .0
+                .take_bindings_from(other);
+        }
+
+        self.game
+            .world
+            .resource_mut::<Bound>()
+            .0
+            .take_bindings_from(made);
+        self.bindings_at = Some(file);
+        self.project = project;
+
+        Ok(())
+    }
+
+    pub(crate) fn follow_bindings(&mut self) -> bool {
+        if !self.binding_files.written_again() {
+            return false;
+        }
+
+        match self.reload_bindings() {
+            Ok(()) => true,
+
+            Err(error) => {
+                tracing::warn!(
+                    error = &error as &dyn std::error::Error,
+                    "the bindings stay as they were"
+                );
+
+                false
+            }
+        }
     }
 
     pub fn bindings(&self) -> Vec<Binding> {

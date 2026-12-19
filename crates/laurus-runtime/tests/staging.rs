@@ -1298,3 +1298,102 @@ fn game_settings_survive_play_and_reset_to_the_project_without_overwriting_broke
 
     assert_eq!(fs::read_to_string(bindings).expect("still there"), "[");
 }
+
+#[test]
+fn the_project_and_both_binding_files_change_live_without_losing_script_actions() {
+    use laurus_runtime::{
+        Key, Source,
+        settings::{Change, RATE},
+    };
+
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let scratch = Scratch::with_a_scene();
+    let scene = scratch.path("ride.toml");
+    let project = scratch.path("project.toml");
+    let global = scratch.path("settings/bindings.toml");
+    let personal = scratch.path("settings/games/Ride/bindings.toml");
+    let made = r#"laurus = "project"
+version = 1
+name = "Ride"
+frames_a_second = 60
+[bindings.scripted]
+brake = ["KeyB"]
+"#;
+    let keys = "laurus = \"bindings\"\nversion = 1\n[scripted]\nbrake = [\"KeyG\"]";
+
+    fs::create_dir_all(personal.parent().unwrap()).expect("settings");
+    fs::write(
+        &scene,
+        "laurus = \"scene\"\nversion = 1\n[entities.cart]\nscript.file = \"drive.rhai\"",
+    )
+    .expect("a scene");
+    fs::write(
+        scratch.path("drive.rhai"),
+        r#"fn begins() { asks("ride", "KeyJ"); }"#,
+    )
+    .expect("a script");
+    fs::write(&project, made).expect("a project");
+
+    let gpu = gpu();
+    let mut stage =
+        Stage::open_to_edit(&gpu, &scene, &scratch.folders(), Game::default()).expect("a stage");
+    let binding = |stage: &Stage, action: &str| {
+        stage
+            .bindings()
+            .into_iter()
+            .find(|binding| binding.action == action)
+            .expect("an action")
+    };
+    let until = |stage: &mut Stage, key: Key| {
+        let began = Instant::now();
+
+        while binding(stage, "brake").sources != [Source::from(key)] {
+            assert!(
+                began.elapsed() < Duration::from_secs(8),
+                "waiting for {key:?}"
+            );
+
+            thread::sleep(Duration::from_millis(20));
+            stage.advance(Duration::from_millis(20));
+        }
+
+        assert_eq!(binding(stage, "ride").sources, [Source::from(Key::KeyJ)]);
+    };
+
+    stage.play(Game::default()).expect("a game");
+    stage.advance(Duration::ZERO);
+    until(&mut stage, Key::KeyB);
+    fs::write(&project, made.replace("KeyB", "KeyX").replace("60", "90")).expect("new defaults");
+    until(&mut stage, Key::KeyX);
+
+    assert_eq!(stage.setting(RATE), 90.0);
+
+    fs::write(&global, keys).expect("personal defaults");
+    until(&mut stage, Key::KeyG);
+    fs::write(&personal, keys.replace("KeyG", "KeyP")).expect("per-game keys");
+    until(&mut stage, Key::KeyP);
+
+    fs::write(&personal, "[").expect("a broken override");
+
+    assert!(stage.reload_bindings().is_err());
+    assert_eq!(binding(&stage, "brake").sources, [Source::from(Key::KeyP)]);
+
+    stage.adjust(Change::Bind(binding(&stage, "brake"), None));
+
+    assert_eq!(fs::read_to_string(&personal).unwrap(), "[");
+
+    fs::remove_file(&personal).expect("remove the broken override");
+    stage.reload_bindings().expect("restore the global keys");
+    stage.stop();
+
+    assert_eq!(binding(&stage, "brake").sources, [Source::from(Key::KeyG)]);
+    assert!(
+        !stage
+            .bindings()
+            .iter()
+            .any(|binding| binding.action == "ride")
+    );
+}

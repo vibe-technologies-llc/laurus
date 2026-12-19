@@ -169,8 +169,7 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   from the editor; a desktop entry and an icon; the files only a script names; and several packs at once,
   one over another, for what is added to a game later.
 - [S] **Reload, further.** Every file a scene names is followed as it is written (`scene.md`). Left:
-  `project.toml` and `bindings.toml`; the editor's list of files, which is looked through only as a scene
-  is opened; and shaders, in the editor.
+  the editor's list of files, which is looked through only as a scene is opened, and shaders in the editor.
 
 ## Scene and runtime
 
@@ -215,7 +214,6 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [S] **An id that changes, followed further** (`editor.md`): into other scenes that place this one as a prefab, and into
   saved games.
 - [S] **Things a game made without an id, kept** in the scene as those with one are.
-- [S] **A project's new keys heard at once**: the Controls page shows them after the scene is played or opened again.
 - [M] **More than one view** of the scene at once, each an eye of its own.
 
 ## Input

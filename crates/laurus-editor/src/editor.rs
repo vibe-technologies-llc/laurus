@@ -319,6 +319,16 @@ impl Editor {
             Ask::OpenFirst => self.opens_first(),
             Ask::OfTheProject => self.asks_of_the_project(),
 
+            Ask::ReloadBindings => {
+                if let Some((stage, _)) = stage {
+                    self.bench.tried(
+                        stage
+                            .reload_bindings()
+                            .map_err(|source| Error::Runtime { source }),
+                    );
+                }
+            }
+
             Ask::OpenThis(path) => {
                 if self.unless_unsaved(Ask::OpenThis(path.clone())) {
                     self.goes_to(&path);
@@ -437,6 +447,7 @@ impl Editor {
 
         if let Some(opened) = self.bench.tried(changed) {
             self.bench.project = Some(opened);
+            self.bench.asks.push(Ask::ReloadBindings);
         }
     }
 

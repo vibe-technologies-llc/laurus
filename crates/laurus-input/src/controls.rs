@@ -46,8 +46,15 @@ struct Entered {
 const IS_HELD_FROM: f32 = 0.5;
 const IS_LET_GO_UNDER: f32 = 0.4;
 
+#[derive(Clone, Default)]
+struct Declarations {
+    before: BTreeMap<&'static str, Context>,
+    after: BTreeMap<(&'static str, Word), Reads>,
+}
+
 #[derive(Default)]
 pub struct Controls {
+    declarations: Option<Declarations>,
     pub(crate) contexts: BTreeMap<&'static str, Context>,
     pub(crate) defaults: BTreeMap<&'static str, Context>,
     pub(crate) pointer: Option<[f32; 2]>,
@@ -251,6 +258,37 @@ impl Audible<'_> {
 }
 
 impl Controls {
+    pub fn remade<E>(&self, make: impl FnOnce(&mut Self) -> Result<(), E>) -> Result<Self, E> {
+        let declarations = self.declarations.clone().unwrap_or_else(|| Declarations {
+            before: self.defaults.clone(),
+            after: BTreeMap::new(),
+        });
+
+        let mut made = Self {
+            defaults: declarations.before.clone(),
+            contexts: declarations.before.clone(),
+            ..Self::default()
+        };
+
+        make(&mut made)?;
+
+        for ((context, action), reads) in &declarations.after {
+            made.also_asks(context, action.clone(), reads.clone());
+        }
+
+        made.declarations = Some(declarations);
+
+        Ok(made)
+    }
+
+    pub fn take_bindings_from(&mut self, made: Self) {
+        self.declarations = made.declarations;
+        self.defaults = made.defaults;
+        self.contexts = made.contexts;
+        self.wishes = made.wishes;
+        self.listening.dead_zone = made.listening.dead_zone;
+    }
+
     pub fn declare(&mut self, name: &'static str, context: Context) -> &mut Self {
         self.defaults.insert(name, context.clone());
         self.contexts.insert(name, context);
@@ -259,6 +297,12 @@ impl Controls {
 
     pub fn also_asks(&mut self, name: &'static str, action: impl Into<Word>, reads: Reads) {
         let action = action.into();
+
+        if let Some(declarations) = &mut self.declarations {
+            declarations
+                .after
+                .insert((name, action.clone()), reads.clone());
+        }
 
         self.defaults
             .entry(name)
@@ -276,12 +320,22 @@ impl Controls {
     }
 
     pub fn forgets(&mut self, context: &str) {
+        if let Some(declarations) = &mut self.declarations {
+            declarations.after.retain(|(name, _), _| *name != context);
+        }
+
         self.leave(context);
         self.contexts.remove(context);
         self.defaults.remove(context);
     }
 
     pub fn no_longer_asks(&mut self, context: &str, action: &str) {
+        if let Some(declarations) = &mut self.declarations {
+            declarations
+                .after
+                .retain(|(name, asked), _| *name != context || asked != action);
+        }
+
         if let Some(context) = self.defaults.get_mut(context) {
             context.actions.remove(action);
         }

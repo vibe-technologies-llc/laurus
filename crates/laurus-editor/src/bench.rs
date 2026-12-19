@@ -44,6 +44,7 @@ pub enum Ask {
     Paste,
     OpenFirst,
     OfTheProject,
+    ReloadBindings,
     OpenThis(PathBuf),
     Leave,
     Frame,

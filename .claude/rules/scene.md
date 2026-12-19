@@ -133,6 +133,13 @@ sound output, mesh and terrain collision assets and travel between regions stay 
   of file holds an `Eye` to ask with and hears back by the name the file was asked for. A file is told of once
   it was found the same twice, so one still being written is waited for; one that is missing is told of as it
   comes. In a pack nothing is watched.
+- **Project settings and key bindings reload together.** `BindingFiles` watches the open project and
+  both the global and per-game bindings, including personal files outside a pack. `Controls::remade`
+  starts with the engine and plugin declarations, then project defaults, then actions added during play.
+  The person's bindings apply last. A bad revision leaves both the playing game and the one set aside
+  with their previous keys, and suspends writes until the files read cleanly. The frame limit and
+  fullscreen preference follow the project. Window creation, the initial scene and save location are
+  chosen on opening.
 - **What was there stays until what replaces it is here, and for good if that makes no sense**
   (`a_model_written_again_is_seen_and_felt_as_it_is_now_and_a_broken_one_as_it_was`). A model is watched with
   the buffers and images it links to; its meshes, its solid form and its rig are exchanged, and a pose

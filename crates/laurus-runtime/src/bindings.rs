@@ -1,15 +1,19 @@
 use std::{
     io,
-    path::{Path, PathBuf},
+    path::{self, Path, PathBuf},
+    sync::mpsc::Receiver,
 };
 
 use laurus_input::Controls;
 
 use crate::{
     error::{Error, Result},
+    game::{Bound, Game},
     project::Opened,
+    roots::Roots,
     saves::plain,
     settings,
+    watch::{Eye, Watcher},
 };
 
 const FILE: &str = "bindings.toml";
@@ -77,6 +81,77 @@ pub fn bound_as_this_person_likes(
     };
 
     is_bound_by(&kept_at, controls, Controls::bind_as_written).then_some(kept_at)
+}
+
+pub struct BindingFiles {
+    settings: PathBuf,
+    _eye: Eye,
+    changed: Receiver<String>,
+    of_the_game: Option<PathBuf>,
+}
+
+impl BindingFiles {
+    pub fn new(watcher: &Watcher, settings: &Path, project: Option<&Opened>) -> Self {
+        let packed = project
+            .is_some_and(|project| laurus_asset::files::pack_around(&project.folder).is_some());
+        let (eye, changed) = if packed {
+            Watcher::within(Roots::of(&settings.join(FILE), None, settings)).eye()
+        } else {
+            watcher.eye()
+        };
+        let watch = |file: &Path| {
+            if let Ok(absolute) = path::absolute(file) {
+                eye.on(&absolute.to_string_lossy());
+            }
+        };
+        let of_the_game = project.map(|project| file_of_the_game(settings, project));
+
+        watch(&settings.join(FILE));
+
+        if !packed && let Some(project) = project {
+            watch(&project.path());
+        }
+
+        if let Some(file) = &of_the_game {
+            watch(file);
+        }
+
+        Self {
+            settings: settings.to_owned(),
+            _eye: eye,
+            changed,
+            of_the_game,
+        }
+    }
+
+    pub fn follows(&mut self, watcher: &Watcher, project: Option<&Opened>) {
+        if self.of_the_game != project.map(|project| file_of_the_game(&self.settings, project)) {
+            *self = Self::new(watcher, &self.settings, project);
+        }
+    }
+
+    pub fn written_again(&self) -> bool {
+        self.changed.try_iter().count() > 0
+    }
+
+    pub fn read(&self, game: &Game, project: Option<&Opened>) -> Result<(Controls, PathBuf)> {
+        let controls = &game.world.resource::<Bound>().0;
+        let global = self.settings.join(FILE);
+
+        let (mut made, file) = if let Some(project) = project {
+            let mut made = project.bindings(controls)?;
+
+            bound_by(&global, &mut made, Controls::bind_beneath_as_written)?;
+
+            (made, file_of_the_game(&self.settings, project))
+        } else {
+            (controls.remade(|_| Ok::<(), Error>(()))?, global)
+        };
+
+        bound_by(&file, &mut made, Controls::bind_as_written)?;
+
+        Ok((made, file))
+    }
 }
 
 #[cfg(test)]

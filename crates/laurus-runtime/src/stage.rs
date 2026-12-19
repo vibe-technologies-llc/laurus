@@ -31,7 +31,7 @@ use laurus_script::{Said, Scripts, Telling, Told};
 
 pub use self::settings::Preview;
 use crate::{
-    bindings::bound_as_this_person_likes,
+    bindings::{BindingFiles, bound_as_this_person_likes},
     course::{Kept, Wish, Wished},
     error::{Error, Result},
     export::COOKED,
@@ -124,6 +124,7 @@ pub struct Stage {
     preview: Option<Preview>,
     pub(crate) upscaling: upscaling::Upscaling,
     bindings_at: Option<PathBuf>,
+    binding_files: BindingFiles,
     pads: Pads,
     falls_silent: bool,
     waits_for_regions: bool,
@@ -444,6 +445,7 @@ impl Stage {
         let watcher = Watcher::within(roots.clone());
         let (eye, written_again) = watcher.eye();
 
+        let binding_files = BindingFiles::new(&watcher, &folders.settings, project.as_ref());
         let mut prefabs = PrefabFiles::within(roots.clone()).watched_by(eye.clone());
 
         let mut leaving_regions = prefabs.clone().leaving_regions_folded();
@@ -538,6 +540,7 @@ impl Stage {
             preferences,
             preview: None,
             bindings_at,
+            binding_files,
             pads: Pads::of_this_person(&folders.settings),
             falls_silent: false,
             waits_for_regions: true,
@@ -1058,6 +1061,7 @@ impl Stage {
     }
 
     pub fn advance(&mut self, passed: Duration) {
+        self.follow_bindings();
         self.follows_its_files();
         self.scripts.bring_what_is_asked_for(&mut self.game.world);
 

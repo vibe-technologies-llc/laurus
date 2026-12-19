@@ -733,9 +733,12 @@ impl Session {
                 let area = overseen.world_in;
                 let before = playing.stage.setting(FULL);
 
+                let rebound = playing.stage.follow_bindings();
                 let others = playing.stage.pads_are_there(self.pads.wired());
 
-                if others && let Some(menu) = &mut playing.menu {
+                if (others || rebound)
+                    && let Some(menu) = &mut playing.menu
+                {
                     menu.refresh(&playing.stage);
                 }
 

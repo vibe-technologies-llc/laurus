@@ -183,19 +183,36 @@ impl Opened {
         Ok(opened)
     }
 
+    pub(crate) fn path(&self) -> PathBuf {
+        self.folder.join(FILE)
+    }
+
+    pub(crate) fn bindings(&self, controls: &Controls) -> Result<Controls> {
+        controls.remade(|made| {
+            if !self.project.flight {
+                nobody_flies(made);
+            }
+
+            made.bind_as_the_game_is_made(&self.project.bindings, SCRIPTED)
+                .map_err(|source| Error::Bindings {
+                    path: self.path(),
+                    source,
+                })
+        })
+    }
+
     pub fn makes_its_own(&self, game: &mut Game) -> Result<()> {
         let controls = &mut game.world.resource_mut::<Bound>().0;
+        let mut made = self.bindings(controls)?;
 
-        if !self.project.flight {
-            nobody_flies(controls);
-        }
-
-        controls
-            .bind_as_the_game_is_made(&self.project.bindings, SCRIPTED)
+        made.wishes_are(controls.wishes().clone())
             .map_err(|source| Error::Bindings {
-                path: self.folder.join(FILE),
+                path: self.path(),
                 source,
-            })
+            })?;
+        controls.take_bindings_from(made);
+
+        Ok(())
     }
 
     pub fn save(&self) -> Result<()> {

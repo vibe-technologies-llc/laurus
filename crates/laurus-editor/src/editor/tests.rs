@@ -1404,6 +1404,13 @@ scripted.opens = [\"KeyO\"]
     .expect("a table");
 
     assert_eq!(driven.keys_of_the_project(), expected);
+    assert!(
+        driven
+            .stage
+            .bindings()
+            .iter()
+            .any(|binding| binding.action == "opens" && binding.sources == [Key::KeyO.into()])
+    );
 
     driven.press(Key::F5);
 
@@ -1428,6 +1435,14 @@ scripted.opens = [\"KeyO\"]
         "scripted.lift = { less = [\"KeyQ\"], more = [\"KeyE\", \"F5\"] }"
             .parse()
             .expect("a table")
+    );
+
+    assert!(
+        !driven
+            .stage
+            .bindings()
+            .iter()
+            .any(|binding| binding.action == "opens")
     );
 
     opens(&mut driven);
