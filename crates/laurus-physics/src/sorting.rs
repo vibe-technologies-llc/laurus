@@ -1,11 +1,11 @@
-use std::iter;
+use std::{collections::HashSet, iter};
 
 use bevy_ecs::{
     entity::{Entity, EntityHashMap, EntityHashSet},
     hierarchy::{ChildOf, Children},
     system::{EntityCommands, Query, SystemParam},
 };
-use laurus_scene::{Between, Model, Place, Standing, truly_standing};
+use laurus_scene::{Between, Model, Place, Standing, Terrain, truly_standing};
 use rapier3d_f64::prelude::{
     ActiveCollisionTypes, ActiveEvents, Collider, ColliderBuilder, ColliderHandle,
     InteractionGroups, MassProperties, Pose, RigidBody, RigidBodyBuilder, RigidBodyHandle,
@@ -86,9 +86,46 @@ fn capsule_of(walker: &Walker, entity: Entity, meets: InteractionGroups) -> Coll
         .build()
 }
 
+#[derive(Clone, Copy)]
+pub struct Looks<'a> {
+    pub model: Option<&'a Model>,
+    pub terrain: Option<&'a Terrain>,
+}
+
+impl Looks<'_> {
+    pub fn are_of_one_in(self, files: &HashSet<String>) -> bool {
+        self.model.is_some_and(|model| files.contains(&model.file))
+            || self
+                .terrain
+                .is_some_and(|terrain| files.contains(&terrain.heights))
+    }
+}
+
+fn cast_of(
+    cast: Cast,
+    looks: Looks<'_>,
+    forms: &Forms,
+    scale: f64,
+) -> Option<Vec<(Pose, SharedShape)>> {
+    let terrain = looks.terrain.filter(|terrain| !terrain.heights.is_empty());
+
+    if let Some(terrain) = terrain {
+        let [across, rises] = [terrain.across, terrain.rises].map(|size| f64::from(size) * scale);
+
+        return forms
+            .of(&terrain.heights, Cast::Mesh)
+            .map(|form| form.laid_out(across, rises));
+    }
+
+    match looks.model.filter(|model| !model.file.is_empty()) {
+        Some(model) => forms.of(&model.file, cast).map(|form| form.scaled(scale)),
+        None => Some(Vec::new()),
+    }
+}
+
 fn shapes_of(
     solid: &Solid,
-    model: Option<&Model>,
+    looks: Looks<'_>,
     forms: &Forms,
     scale: f64,
 ) -> Option<Vec<(Pose, SharedShape)>> {
@@ -106,10 +143,7 @@ fn shapes_of(
             one(SharedShape::capsule_y(height - round, round))
         }
 
-        Shape::Cast(cast) => match model.filter(|model| !model.file.is_empty()) {
-            Some(model) => forms.of(&model.file, cast).map(|form| form.scaled(scale)),
-            None => Some(Vec::new()),
-        },
+        Shape::Cast(cast) => cast_of(cast, looks, forms, scale),
     }
 }
 
@@ -259,7 +293,7 @@ impl Sorting<'_, '_, '_> {
         entity: Entity,
         solid: &Solid,
         is_a_fluid: bool,
-        model: Option<&Model>,
+        looks: Looks<'_>,
         forms: &Forms,
     ) -> InSolids {
         let bearer = self.bearer(entity);
@@ -281,7 +315,7 @@ impl Sorting<'_, '_, '_> {
 
         self.to_weigh.extend(bearer);
 
-        let Some(shapes) = shapes_of(solid, model, forms, f64::from(scale)) else {
+        let Some(shapes) = shapes_of(solid, looks, forms, f64::from(scale)) else {
             self.held_up.extend(bearer);
 
             return InSolids {

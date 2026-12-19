@@ -12,6 +12,7 @@ mod picture;
 mod plain;
 mod rig;
 mod stored;
+mod terrain;
 mod texture;
 
 pub use crate::{
@@ -27,5 +28,6 @@ pub use crate::{
     plain::Plain,
     rig::{Above, Between, Clip, Joint, Keys, Playing, Rig, Skin, Track, rows_of},
     stored::{Kind, Step, read_stored, write_stored, write_whole},
+    terrain::{Covering, Ground, Heights, Lay, MOST_LAID_OVER, Tile, TileId},
     texture::{Role, Texture},
 };

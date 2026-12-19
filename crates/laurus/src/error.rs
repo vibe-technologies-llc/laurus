@@ -6,6 +6,12 @@ pub enum Error {
     NoScene,
     #[error("no folder was named to begin a project in")]
     NoFolder,
+    #[error("no file was named to write hills to")]
+    NoPicture,
+    #[error("{word} is not a number of samples from 65 to 8193")]
+    NotSamples { word: String },
+    #[error("{word} is not a whole number")]
+    NotANumber { word: String },
     #[error("{option} is not an option")]
     UnknownOption { option: String },
     #[error("{option} needs a value after it")]

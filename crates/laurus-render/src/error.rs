@@ -14,6 +14,10 @@ pub enum Error {
     OfAnotherWorld,
     #[error("{given} materials are given for what has {held}")]
     NotSoManyMaterials { given: usize, held: usize },
+    #[error(
+        "ground is dressed in what its covers are dressed in, and has no materials to be given"
+    )]
+    GroundIsNotRedressed,
     #[error("a mesh of {corners} corners says what holds {holds} of them")]
     NotHeldEverywhere { holds: usize, corners: usize },
     #[error("a mesh of {corners} corners is drawn from corner {corner}")]

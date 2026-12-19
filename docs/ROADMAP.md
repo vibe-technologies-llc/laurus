@@ -33,4 +33,4 @@ hans (`~/workspace/hans`, the earlier engine) learnt the hard way.
 Chosen for 0.1.0, in the order they are taken: first what a large world needs, which shapes the rest,
 then what a game in it is made of. Each is described in `FEATURES.md`.
 
-1. [L · 0.1.0] **Terrain, vegetation and water**
+1. [L · 0.1.0] **Vegetation and water**

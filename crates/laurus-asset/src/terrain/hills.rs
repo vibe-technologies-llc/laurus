@@ -1,0 +1,312 @@
+use glam::Vec2;
+use rayon::prelude::*;
+
+use crate::terrain::{Heights, relief::rolling};
+
+const FEWEST_SAMPLES: u32 = 65;
+const MOST_SAMPLES: u32 = 8193;
+const RANGES_ACROSS: f32 = 3.0;
+const OCTAVES: u32 = 9;
+const GROWS_ROUGHER: f32 = 2.03;
+const FADES: f32 = 0.47;
+const BENDS_BY: f32 = 0.35;
+
+const SAMPLES_A_DROP: usize = 4;
+const LIFE_OF_A_DROP: usize = 48;
+const KEEPS_ITS_WAY: f32 = 0.1;
+const CARRIES: f32 = 6.0;
+const LEAST_CARRIED: f32 = 0.005;
+const WEARS: f32 = 0.35;
+const LETS_FALL: f32 = 0.25;
+const DRIES: f32 = 0.02;
+const PULLS: f32 = 4.0;
+const WIDE_IN_SAMPLES: i32 = 3;
+const HIGH_IN_SAMPLES: f32 = 0.12;
+const SMOOTHED_TIMES: u32 = 4;
+
+struct Chance(u64);
+
+struct Worn {
+    across: usize,
+    heights: Vec<f32>,
+    brush: Vec<(i32, i32, f32)>,
+}
+
+struct Stands {
+    height: f32,
+    slope: Vec2,
+}
+
+impl Chance {
+    fn one(&mut self) -> f32 {
+        self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
+
+        let mut mixed = self.0;
+
+        mixed = (mixed ^ (mixed >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        mixed = (mixed ^ (mixed >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+        mixed ^= mixed >> 31;
+
+        (mixed >> 40) as f32 / (1_u64 << 24) as f32
+    }
+}
+
+fn rough(at: Vec2, octaves: u32, shape: impl Fn(f32) -> f32) -> f32 {
+    let mut at = at;
+    let mut share = 1.0;
+    let mut sum = 0.0;
+    let mut all = 0.0;
+
+    for _ in 0..octaves {
+        sum += shape(rolling(at)) * share;
+        all += share;
+        share *= FADES;
+        at = Vec2::new(at.x * 0.8 - at.y * 0.6, at.x * 0.6 + at.y * 0.8) * GROWS_ROUGHER
+            + Vec2::splat(19.7);
+    }
+
+    sum / all
+}
+
+fn raised(at: Vec2, octaves: u32) -> f32 {
+    let bent = at
+        + Vec2::new(
+            rough(at + Vec2::new(5.2, 1.3), 4, |part| part) - 0.5,
+            rough(at + Vec2::new(9.1, 7.7), 4, |part| part) - 0.5,
+        ) * 2.0
+            * BENDS_BY;
+    let ridge = rough(bent, octaves, |part| {
+        let sharp = 1.0 - (part * 2.0 - 1.0).abs();
+
+        sharp * sharp
+    });
+    let broad = rough(bent * 0.5 + Vec2::splat(31.0), 3, |part| part);
+    let lifted = ((broad - 0.3) * 1.8).clamp(0.0, 1.0);
+
+    lifted * (0.25 + 0.75 * ridge) * 0.85 + broad * 0.15
+}
+
+impl Worn {
+    fn stands(&self, at: Vec2) -> Stands {
+        let first = at.floor();
+        let within = at - first;
+        let index = first.y as usize * self.across + first.x as usize;
+
+        let [near, aside] = [self.heights[index], self.heights[index + 1]];
+        let [below, across] = [
+            self.heights[index + self.across],
+            self.heights[index + self.across + 1],
+        ];
+
+        let upper = near + (aside - near) * within.x;
+        let lower = below + (across - below) * within.x;
+
+        Stands {
+            height: upper + (lower - upper) * within.y,
+            slope: Vec2::new(
+                (aside - near) * (1.0 - within.y) + (across - below) * within.y,
+                (below - near) * (1.0 - within.x) + (across - aside) * within.x,
+            ),
+        }
+    }
+
+    fn holds(&self, at: Vec2) -> bool {
+        let last = (self.across - 2) as f32;
+
+        at.x >= 0.0 && at.y >= 0.0 && at.x < last && at.y < last
+    }
+
+    fn laid_down(&mut self, at: Vec2, much: f32) {
+        let first = at.floor();
+        let within = at - first;
+        let index = first.y as usize * self.across + first.x as usize;
+
+        self.heights[index] += much * (1.0 - within.x) * (1.0 - within.y);
+        self.heights[index + 1] += much * within.x * (1.0 - within.y);
+        self.heights[index + self.across] += much * (1.0 - within.x) * within.y;
+        self.heights[index + self.across + 1] += much * within.x * within.y;
+    }
+
+    fn taken_away(&mut self, at: Vec2, much: f32) {
+        let last = self.across as i32 - 1;
+        let [x, z] = [at.x as i32, at.y as i32];
+
+        for index in 0..self.brush.len() {
+            let (right, down, share) = self.brush[index];
+
+            let [x, z] = [(x + right).clamp(0, last), (z + down).clamp(0, last)];
+
+            self.heights[z as usize * self.across + x as usize] -= much * share;
+        }
+    }
+
+    fn rained_on(&mut self, chance: &mut Chance) {
+        let last = (self.across - 2) as f32;
+        let mut at = Vec2::new(chance.one(), chance.one()) * last;
+        let mut toward = Vec2::ZERO;
+        let mut speed: f32 = 1.0;
+        let mut water = 1.0;
+        let mut carried = 0.0;
+
+        for _ in 0..LIFE_OF_A_DROP {
+            if !self.holds(at) {
+                return;
+            }
+
+            let before = self.stands(at);
+
+            toward =
+                (toward * KEEPS_ITS_WAY - before.slope * (1.0 - KEEPS_ITS_WAY)).normalize_or_zero();
+
+            let next = at + toward;
+
+            if toward == Vec2::ZERO || !self.holds(next) {
+                return;
+            }
+
+            let rose = self.stands(next).height - before.height;
+            let most = (-rose * speed * water * CARRIES).max(LEAST_CARRIED);
+
+            if rose > 0.0 || carried > most {
+                let much = if rose > 0.0 {
+                    rose.min(carried)
+                } else {
+                    (carried - most) * LETS_FALL
+                };
+
+                carried -= much;
+                self.laid_down(at, much);
+            } else {
+                let much = ((most - carried) * WEARS).min(-rose);
+
+                carried += much;
+                self.taken_away(at, much);
+            }
+
+            speed = (speed * speed - rose * PULLS).max(0.0).sqrt();
+            water *= 1.0 - DRIES;
+            at = next;
+        }
+    }
+}
+
+fn smoothed(worn: &[f32], across: usize) -> Vec<f32> {
+    let along = |held: &[f32], step: usize, place: fn(usize, usize) -> usize| -> Vec<f32> {
+        (0..held.len())
+            .into_par_iter()
+            .map(|index| {
+                let at = place(index, across);
+
+                let before = if at > 0 { index - step } else { index };
+                let after = if at + 1 < across { index + step } else { index };
+
+                (held[before] + held[index] * 2.0 + held[after]) * 0.25
+            })
+            .collect()
+    };
+
+    let over = along(worn, 1, |index, across| index % across);
+
+    along(&over, across, |index, across| index / across)
+}
+
+fn brush() -> Vec<(i32, i32, f32)> {
+    let around = -WIDE_IN_SAMPLES..=WIDE_IN_SAMPLES;
+
+    let mut brush: Vec<(i32, i32, f32)> = around
+        .clone()
+        .flat_map(|down| around.clone().map(move |right| (right, down)))
+        .map(|(right, down)| {
+            let away = ((right * right + down * down) as f32).sqrt();
+
+            (right, down, (WIDE_IN_SAMPLES as f32 - away).max(0.0))
+        })
+        .filter(|(.., share)| *share > 0.0)
+        .collect();
+
+    let all: f32 = brush.iter().map(|(.., share)| share).sum();
+
+    for (.., share) in &mut brush {
+        *share /= all;
+    }
+
+    brush
+}
+
+impl Heights {
+    pub fn of_hills(samples: u32, seed: u32) -> Self {
+        let across = samples.clamp(FEWEST_SAMPLES, MOST_SAMPLES);
+        let mut chance = Chance(u64::from(seed));
+
+        let from = Vec2::new(chance.one(), chance.one()) * 4096.0;
+        let high = across as f32 * HIGH_IN_SAMPLES;
+        let octaves = OCTAVES.min(across.ilog2() - 1);
+
+        let raw: Vec<f32> = (0..across)
+            .into_par_iter()
+            .flat_map_iter(|z| (0..across).map(move |x| Vec2::new(x as f32, z as f32)))
+            .map(|at| raised(from + at / across as f32 * RANGES_ACROSS, octaves) * high)
+            .collect();
+        let mut worn = Worn {
+            across: across as usize,
+            heights: raw.clone(),
+            brush: brush(),
+        };
+
+        for _ in 0..worn.heights.len() / SAMPLES_A_DROP {
+            worn.rained_on(&mut chance);
+        }
+
+        let moved: Vec<f32> = worn
+            .heights
+            .par_iter()
+            .zip(&raw)
+            .map(|(worn, raw)| worn - raw)
+            .collect();
+        let moved = (0..SMOOTHED_TIMES).fold(moved, |moved, _| smoothed(&moved, worn.across));
+
+        for ((height, raw), moved) in worn.heights.iter_mut().zip(&raw).zip(moved) {
+            *height = raw + moved;
+        }
+
+        let [least, most] = worn.heights.iter().fold(
+            [f32::INFINITY, f32::NEG_INFINITY],
+            |[least, most], height| [least.min(*height), most.max(*height)],
+        );
+
+        let spread = (most - least).max(f32::MIN_POSITIVE);
+
+        Self::made(across, across, |x, z| {
+            (worn.heights[z as usize * worn.across + x as usize] - least) / spread
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Heights;
+
+    #[test]
+    fn hills_are_the_same_for_the_same_number_and_others_for_another() {
+        let [one, again, other] = [7, 7, 8].map(|seed| Heights::of_hills(129, seed));
+
+        assert_eq!(one, again);
+        assert_ne!(one, other);
+        assert_eq!((one.wide(), one.deep()), (129, 129));
+    }
+
+    #[test]
+    fn hills_reach_from_the_bottom_to_the_top_without_a_spike() {
+        let hills = Heights::of_hills(257, 3);
+
+        let all = || (0..257).flat_map(|z| (0..257).map(move |x| (x, z)));
+        let most = all().map(|(x, z)| hills.at(x, z)).fold(0.0, f32::max);
+        let least = all().map(|(x, z)| hills.at(x, z)).fold(1.0, f32::min);
+        let steepest = all()
+            .map(|(x, z)| (hills.at(x + 1, z) - hills.at(x, z)).abs())
+            .fold(0.0, f32::max);
+
+        assert!((most - 1.0).abs() < 1e-4 && least < 1e-4);
+        assert!(steepest < 0.12, "{steepest}");
+    }
+}

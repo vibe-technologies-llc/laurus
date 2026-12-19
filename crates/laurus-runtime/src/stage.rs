@@ -9,7 +9,7 @@ use std::{
 use bevy_ecs::{
     entity::Entity,
     hierarchy::Children,
-    query::{With, Without},
+    query::{Or, With, Without},
     world::{Mut, World as Everything},
 };
 use glam::{DVec3, Vec3};
@@ -18,6 +18,7 @@ use laurus_audio::{Desk, Ears};
 use laurus_color::Primaries;
 use laurus_input::Controls;
 use laurus_physics::Forms;
+use laurus_platform::Size;
 use laurus_render::{
     Area, Cone, Exposure, Fog, Found, Gpu, Lamp, Outlined, Outlines, Overlay, Placing, Reveal,
     Scene, Sky, View, World,
@@ -48,6 +49,7 @@ use crate::{
     saves::{self, Saved, Saves},
     scripts::ScriptFiles,
     sound::{Sound, Sounds},
+    terrains::{Sight, Terrains},
     watch::{Eye, Watcher},
 };
 
@@ -55,6 +57,7 @@ const MOST_BYTES_OF_BINDINGS: u64 = 1 << 20;
 const BINDINGS: &str = "bindings.toml";
 const LOST_WHERE_NOTHING_IS_MADE_OUT: f32 = 3.912;
 const MOST_TURNS_UNTIL_ALL_IS_HERE: usize = 1000;
+const ANGLE_OF_A_PIXEL_UNTIL_SEEN: f32 = 0.8 / 1080.0;
 const FOUR_PI: f32 = 4.0 * std::f32::consts::PI;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -113,6 +116,8 @@ pub struct Stage {
     falls_silent: bool,
     waits_for_regions: bool,
     models: Models,
+    terrains: Terrains,
+    angle_of_a_pixel: f32,
     scripts: ScriptFiles,
     pub(crate) sounds: Sounds,
     shown: Shown,
@@ -293,10 +298,10 @@ fn absolutely(path: &Path) -> String {
 fn where_one_looks_at_first(world: &mut Everything) -> Option<DVec3> {
     who_is_played_takes_the_seat(world);
 
-    if let Some(from) = from_where_one_looks(world) {
-        return Some(from);
-    }
+    from_where_one_looks(world).or_else(|| where_the_first_view_is(world))
+}
 
+fn where_the_first_view_is(world: &mut Everything) -> Option<DVec3> {
     let mut views = world.query::<(&scene::View, &Id, Entity)>();
 
     views
@@ -420,10 +425,12 @@ impl Stage {
         let mut forms = Forms::default();
         let library = files::pack_around(path)
             .map_or_else(|| folders.library.clone(), |pack| pack.join(COOKED));
-        let mut models = Models::kept_in(library, roots.clone(), &watcher, wanted.clone());
+        let mut models = Models::kept_in(library.clone(), roots.clone(), &watcher, wanted.clone());
+        let mut terrains = Terrains::kept_in(library, roots.clone(), &watcher, wanted.clone());
 
         if opened_to == OpenedTo::Play {
             models.bring_all_of(&written, &mut forms, &mut world)?;
+            terrains.bring_forms_of(&written, &mut forms)?;
         }
 
         game.world.insert_resource(forms);
@@ -483,6 +490,8 @@ impl Stage {
             falls_silent: false,
             waits_for_regions: true,
             models,
+            terrains,
+            angle_of_a_pixel: ANGLE_OF_A_PIXEL_UNTIL_SEEN,
             scripts,
             sounds,
             shown: Shown::default(),
@@ -495,6 +504,10 @@ impl Stage {
             eye,
             written_again,
         };
+
+        if opened_to == OpenedTo::Play {
+            stage.brings_the_ground();
+        }
 
         stage.gather(Duration::ZERO);
 
@@ -512,22 +525,32 @@ impl Stage {
     }
 
     pub fn is_bringing(&self) -> Option<&str> {
-        self.models.is_bringing()
+        self.models
+            .is_bringing()
+            .or_else(|| self.terrains.is_bringing())
     }
 
-    pub const fn missing(&self) -> &BTreeSet<String> {
-        self.models.missing()
+    pub fn missing(&self) -> BTreeSet<String> {
+        self.models
+            .missing()
+            .union(self.terrains.missing())
+            .cloned()
+            .collect()
     }
 
     pub fn reach_of(&self, id: &Id) -> Option<Reach> {
         let world = &self.game.world;
         let entity = world.resource::<Known>().entity(id)?;
 
-        let held = self.models.worn_by(world.get::<scene::Model>(entity)?)?;
+        let of_its_model = || {
+            self.models
+                .worn_by(world.get::<scene::Model>(entity)?)?
+                .reach()
+        };
 
         Some(Reach {
             standing: *world.get::<Standing>(entity)?,
-            within: held.reach()?,
+            within: self.terrains.reach_of(entity).or_else(of_its_model)?,
         })
     }
 
@@ -937,7 +960,7 @@ impl Stage {
             return;
         }
 
-        let missing = self.models.missing();
+        let missing = &self.missing();
         let mut waits = self.waits_for_regions;
 
         with_the_regions(&mut self.game.world, |regions, world| {
@@ -962,11 +985,16 @@ impl Stage {
         self.wait_for_what_is_coming();
     }
 
-    pub fn waits_for_all_seen_from(&mut self, view: Option<&str>) -> Result<View> {
+    pub fn is_seen_by(&mut self, view: &View, size: Size) {
+        self.angle_of_a_pixel = view.vertical_field / size.height.max(1) as f32;
+    }
+
+    pub fn waits_for_all_seen_from(&mut self, view: Option<&str>, size: Size) -> Result<View> {
         self.wait_for_what_is_coming();
 
         let view = self.view(view)?;
 
+        self.is_seen_by(&view, size);
         self.is_seen_from(view.position);
 
         Ok(view)
@@ -993,6 +1021,8 @@ impl Stage {
                 .follow_until_all_is_here(&mut self.game.world, &mut self.world);
         }
 
+        self.brings_the_ground();
+
         if a_posture_is_lacking(&mut self.game.world) {
             if self.is_still() {
                 self.game.stand();
@@ -1004,8 +1034,25 @@ impl Stage {
         self.gather(Duration::ZERO);
     }
 
+    fn sight(&mut self) -> Sight {
+        let world = &mut self.game.world;
+        let from = from_where_one_looks(world).or_else(|| where_the_first_view_is(world));
+
+        Sight {
+            at: from.unwrap_or_default(),
+            angle_of_a_pixel: self.angle_of_a_pixel,
+        }
+    }
+
+    fn brings_the_ground(&mut self) {
+        let sight = self.sight();
+
+        self.terrains
+            .follow_until_all_is_here(&mut self.game.world, &mut self.world, &sight);
+    }
+
     fn brings_in_the_regions_around(&mut self) -> bool {
-        let missing = self.models.missing();
+        let missing = &self.missing();
 
         with_the_regions(&mut self.game.world, |regions, world| {
             if regions.are_settled(world) {
@@ -1023,9 +1070,15 @@ impl Stage {
         self.models
             .follow(&mut self.game.world, &mut self.world, passed);
 
+        let sight = self.sight();
+
+        self.terrains
+            .follow(&mut self.game.world, &mut self.world, &sight, passed);
+
         let Self {
             game,
             models,
+            terrains,
             shown,
             pointed_out,
             ..
@@ -1067,6 +1120,24 @@ impl Stage {
                         outline: *outline,
                     }));
                 }
+            }
+        }
+
+        let mut standing_terrains =
+            world.query_filtered::<(Entity, &Standing), (With<scene::Terrain>, Without<Afar>)>();
+
+        for (entity, standing) in standing_terrains.iter(world) {
+            let first = shown.placings.len() as u32;
+
+            shown.placings.extend(terrains.stood(entity, standing));
+
+            if let Some(outline) = outlines.get(&entity) {
+                let end = shown.placings.len() as u32;
+
+                shown.outlined.extend((first..end).map(|placing| Outlined {
+                    placing,
+                    outline: *outline,
+                }));
             }
         }
 
@@ -1119,7 +1190,8 @@ impl Stage {
 
     pub(crate) fn named_by(&mut self, found: Found) -> Option<Pointed> {
         let world = &mut self.game.world;
-        let mut standing = world.query_filtered::<(Entity, &Id), With<scene::Model>>();
+        let mut standing =
+            world.query_filtered::<(Entity, &Id), Or<(With<scene::Model>, With<scene::Terrain>)>>();
 
         standing
             .iter(world)

@@ -6,6 +6,7 @@ mod presenting;
 mod regions;
 mod scripting;
 mod staging;
+mod terrains;
 
 pub const GPU: &str = "LAURUS_GPU";
 

@@ -122,7 +122,7 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
     reach.level = -1.0;
 
     Reached reached = reachedIn(instance, triangle, between);
-    Surface surface = surfaceOf(reached, materials[instance.material], reach, -normalize(along));
+    Surface surface = surfaceOf(instance, reached, materials[instance.material], reach, -normalize(along));
     float3 before = placed(
         instance.worldFromGridBefore,
         gridPlaceBefore(instance, found.y, triangle, between));

@@ -818,6 +818,7 @@ public Along gatheredAlong(Ray first, uint bounces, inout Chance chance)
         Reached reached = reachedIn(instance, triangle, hit.between);
         float width = ray.width + ray.spread * hit.far;
         Surface surface = surfaceOf(
+            instance,
             reached,
             material,
             reachOf(levelAt(reached, width, ray.along)),

@@ -11,7 +11,7 @@ use toml::Table;
 use crate::{
     error::{Error, Result},
     part::{Part, Wrong},
-    parts::{Fog, Lamp, Model, Place, Region, Sky, Spot, View},
+    parts::{Fog, Ground, Lamp, Model, Place, Region, Sky, Spot, Terrain, View},
     value::{Field, Step, Value},
 };
 
@@ -150,6 +150,8 @@ impl Default for Registry {
         let parts = [
             Registered::of::<Place>(),
             Registered::of::<Model>(),
+            Registered::of::<Terrain>(),
+            Registered::of::<Ground>(),
             Registered::of::<Region>(),
             Registered::of::<Lamp>(),
             Registered::of::<Spot>(),

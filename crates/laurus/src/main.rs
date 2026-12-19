@@ -21,8 +21,8 @@ mod here {
 
     use laurus_runtime::{
         Aspect, Bound, Capture, Effort, Filming, Folders, Game, Gpu, Opened, Reveal, Room, Session,
-        Size, Stage, Timed, Traced, Validation, captured, exported, packed_beside, scene_asked_for,
-        window_for,
+        Size, Stage, Timed, Traced, Validation, captured, exported, hills_into, packed_beside,
+        scene_asked_for, window_for,
     };
 
     use crate::{
@@ -126,6 +126,15 @@ mod here {
                 for file in &exported.missing {
                     println!("{file} is asked for and was not found");
                 }
+            }
+
+            Asked::Hills {
+                into,
+                samples,
+                number,
+            } => {
+                hills_into(&into, samples, number)?;
+                println!("{}", into.display());
             }
 
             Asked::Views { scene } => {

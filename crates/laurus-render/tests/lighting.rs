@@ -173,7 +173,13 @@ impl Lit {
         }
     }
 
-    fn shot(&mut self, lamps: &[Lamp], sky: Sky, view: View, frames: u32) -> Vec<[f32; 4]> {
+    pub(crate) fn shot(
+        &mut self,
+        lamps: &[Lamp],
+        sky: Sky,
+        view: View,
+        frames: u32,
+    ) -> Vec<[f32; 4]> {
         self.filmed(
             lamps,
             sky,

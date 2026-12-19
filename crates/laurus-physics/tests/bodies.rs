@@ -2,7 +2,7 @@ use glam::{DVec3, Mat3, Vec3};
 use laurus_physics::{
     Body, Cast, Form, Forms, Moving, Past, Physics, Piece, Solid, Touches, Walker, would_meet,
 };
-use laurus_scene::{Model, Place};
+use laurus_scene::{Model, Place, Terrain};
 
 use crate::yard::{A_SECOND, Yard, at, slab};
 
@@ -494,4 +494,43 @@ fn what_passes_a_layer_falls_through_what_is_on_it_and_lands_on_the_rest() {
     yard.steps(A_SECOND * 3);
 
     assert!((yard.at(caught).y - 0.5).abs() < A_HAIR);
+}
+
+#[test]
+fn what_falls_on_a_terrain_comes_to_rest_where_its_heights_are() {
+    let mut yard = Yard::empty();
+    let mut forms = Forms::default();
+
+    forms.keep(
+        "steps.png".to_owned(),
+        Cast::Mesh,
+        Form::ground(9, 5, |x, _| if x < 4 { 0.25 } else { 0.75 }).expect("ground"),
+    );
+    yard.world.insert_resource(forms);
+    yard.put((
+        Place {
+            scale: 2.0,
+            ..Place::default()
+        },
+        Terrain {
+            heights: "steps.png".to_owned(),
+            across: 40.0,
+            rises: 10.0,
+        },
+        Solid {
+            shape: "mesh".to_owned(),
+            ..Solid::default()
+        },
+    ));
+
+    let [low, high, beyond] = [[-25.0, 12.0], [25.0, 12.0], [0.0, 25.0]]
+        .map(|[x, z]| yard.put((at([x, 20.0, z]), slab([1.0; 3]), Body::default())));
+
+    yard.steps(A_SECOND * 5);
+
+    let [low, high, beyond] = [low, high, beyond].map(|body| yard.at(body).y);
+
+    assert!((low - 5.5).abs() < A_HAIR, "{low}");
+    assert!((high - 15.5).abs() < A_HAIR, "{high}");
+    assert!(beyond < -10.0, "{beyond}");
 }

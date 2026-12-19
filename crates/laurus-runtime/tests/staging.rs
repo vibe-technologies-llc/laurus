@@ -125,7 +125,7 @@ impl Drop for Scratch {
     }
 }
 
-fn gpu() -> Gpu {
+pub fn gpu() -> Gpu {
     without_a_window(Validation::Required).expect("a device that can trace rays")
 }
 
@@ -135,7 +135,7 @@ fn chunk(bytes: &[u8], named: &[u8]) -> Option<[u8; 4]> {
     bytes.get(at + 4..at + 8)?.try_into().ok()
 }
 
-fn shown(path: &Path) -> (png::OutputInfo, Vec<u8>) {
+pub fn shown(path: &Path) -> (png::OutputInfo, Vec<u8>) {
     let file = BufReader::new(File::open(path).expect("a capture"));
     let mut reader = png::Decoder::new(file).read_info().expect("a picture");
 

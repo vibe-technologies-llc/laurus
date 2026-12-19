@@ -8,14 +8,14 @@ use bevy_ecs::{
     system::{Commands, Query, Res, ResMut, SystemParam},
 };
 use glam::{DQuat, DVec3, Mat3};
-use laurus_scene::{Between, Clock, Model, Place, Standing, truly_standing};
+use laurus_scene::{Between, Clock, Model, Place, Standing, Terrain, truly_standing};
 
 use crate::{
     fluids::Fluid,
     form::{Forms, vector},
     parts::{Body, Solid, Walker},
     physics::{Embodied, Heard, InSolids, Moving, Physics, Touches, near, pose_of},
-    sorting::{Sorting, Whereabouts, dressed},
+    sorting::{Looks, Sorting, Whereabouts, dressed},
     walking::Walking,
 };
 
@@ -29,6 +29,7 @@ type Solids<'a> = (
     Entity,
     &'a Solid,
     Option<&'a Model>,
+    Option<&'a Terrain>,
     Option<&'a mut InSolids>,
     Has<Walker>,
     Has<Fluid>,
@@ -38,6 +39,7 @@ type ToBeBuilt = (
     Or<(
         Changed<Solid>,
         Changed<Model>,
+        Changed<Terrain>,
         Changed<ChildOf>,
         Without<InSolids>,
         Added<Fluid>,
@@ -85,9 +87,14 @@ pub fn bodies_take_their_places(
         to_build.extend(
             solids
                 .iter()
-                .filter(|(_, _, model, held, ..)| {
+                .filter(|(_, _, model, terrain, held, ..)| {
+                    let looks = Looks {
+                        model: *model,
+                        terrain: *terrain,
+                    };
+
                     held.is_some_and(|held| held.waits_for_its_form)
-                        || model.is_some_and(|model| cast_anew.contains(&model.file))
+                        || looks.are_of_one_in(&cast_anew)
                 })
                 .map(|(entity, ..)| entity),
         );
@@ -159,7 +166,7 @@ pub fn bodies_take_their_places(
                 return false;
             }
 
-            if let Ok((_, _, _, Some(held), ..)) = solids.get(entity)
+            if let Ok((_, _, _, _, Some(held), ..)) = solids.get(entity)
                 && !sorting.to_build.contains(&entity)
             {
                 sorting.placed_anew(entity, held);
@@ -170,7 +177,7 @@ pub fn bodies_take_their_places(
     }
 
     for entity in mem::take(&mut sorting.to_build) {
-        let Ok((_, solid, model, held, walks, is_a_fluid)) = solids.get_mut(entity) else {
+        let Ok((_, solid, model, terrain, held, walks, is_a_fluid)) = solids.get_mut(entity) else {
             continue;
         };
 
@@ -181,7 +188,7 @@ pub fn bodies_take_their_places(
         let built = if walks {
             InSolids::default()
         } else {
-            sorting.built(entity, solid, is_a_fluid, model, &forms)
+            sorting.built(entity, solid, is_a_fluid, Looks { model, terrain }, &forms)
         };
 
         match held {

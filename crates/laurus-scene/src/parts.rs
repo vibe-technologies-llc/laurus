@@ -26,6 +26,32 @@ crate::part! {
 }
 
 crate::part! {
+    "terrain" => Terrain {
+        heights: String = String::new(), Kind::Text;
+        across: f32 = 1000.0, Kind::number(1.0, 1e5, "m");
+        rises: f32 = 100.0, Kind::number(0.0, 1e5, "m");
+    }
+}
+
+crate::part! {
+    "ground" => Ground {
+        over: u32 = 0, Kind::number(0.0, 1e6, "");
+        colour: String = String::new(), Kind::Text;
+        relief: String = String::new(), Kind::Text;
+        rough: String = String::new(), Kind::Text;
+        tint: [f32; 3] = [1.0; 3], Kind::Colour;
+        roughness: f32 = 1.0, SHARE;
+        stands_out: f32 = 1.0, Kind::number(0.0, 10.0, "×");
+        repeats: f32 = 2.0, Kind::number(0.01, 1e5, "m");
+        flattest: f32 = 0.0, Kind::number(0.0, 90.0, "°");
+        steepest: f32 = 90.0, Kind::number(0.0, 90.0, "°");
+        lowest: Option<f32> = None, Kind::number(-1e5, 1e5, "m");
+        highest: Option<f32> = None, Kind::number(-1e5, 1e5, "m");
+        painted: String = String::new(), Kind::Text;
+    }
+}
+
+crate::part! {
     "region" => Region {
         reach: f32 = 200.0, Kind::number(1.0, 1e6, "m");
     }

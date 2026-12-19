@@ -5,7 +5,10 @@ use std::{
 
 use bevy_ecs::resource::Resource;
 use glam::{DMat3, DQuat, DVec3, Mat3, Vec3};
-use rapier3d_f64::prelude::{Pose, Rotation, SharedShape, Vector};
+use rapier3d_f64::{
+    parry::utils::Array2,
+    prelude::{Pose, Rotation, SharedShape, Vector},
+};
 use rayon::prelude::*;
 
 const LEAST_FELT: f64 = 0.02;
@@ -174,6 +177,32 @@ impl Form {
                 .flat_map_iter(|piece| piece.cast(cast, 1.0))
                 .collect(),
         }
+    }
+
+    pub fn ground(wide: usize, deep: usize, height: impl Fn(usize, usize) -> f64) -> Option<Self> {
+        if wide < 2 || deep < 2 {
+            return None;
+        }
+
+        let heights = Array2::from_fn(deep, wide, |z, x| height(x, z));
+        let size = Vector::new(1.0, 1.0, (deep - 1) as f64 / (wide - 1) as f64);
+
+        Some(Self {
+            parts: vec![(Pose::IDENTITY, SharedShape::heightfield(heights, size))],
+        })
+    }
+
+    pub(crate) fn laid_out(&self, across: f64, rises: f64) -> Vec<(Pose, SharedShape)> {
+        let size = Vector::new(across, rises, across);
+
+        self.parts
+            .iter()
+            .filter_map(|(pose, shape)| {
+                let ground = shape.as_heightfield()?.clone().scaled(size);
+
+                Some((*pose, SharedShape::new(ground)))
+            })
+            .collect()
     }
 
     pub(crate) fn scaled(&self, scale: f64) -> Vec<(Pose, SharedShape)> {

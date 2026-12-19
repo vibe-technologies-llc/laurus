@@ -10,6 +10,7 @@ mod eye;
 mod fitting;
 mod glare;
 mod gpu;
+mod ground;
 mod lasting;
 mod lights;
 mod overlay;
@@ -34,6 +35,7 @@ pub use crate::{
     eye::{Effort, Eye, Shot, Traced, Turns},
     fitting::Fitting,
     gpu::Gpu,
+    ground::{Covered, Ground, Look, MOST_COVERS},
     overlay::{Area, Corner, Cover, Outlined, Outlines, Overlay, Piece, SheetId, Sheets, Standing},
     painter::Painter,
     renderer::{Drawn, Found, Renderer, Seen, Showing, pattern_into, shown_into, waiting_into},

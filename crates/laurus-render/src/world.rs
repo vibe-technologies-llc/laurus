@@ -20,6 +20,7 @@ use crate::{
     error::{Error, Result},
     fitting::{Fitting, WHOLE, levels_shed, size_after},
     gpu::Gpu,
+    ground::{Ground, Look},
     shaders,
 };
 
@@ -36,6 +37,7 @@ const CUT_BY_CHANCE: u32 = 8;
 const IN_BT709: u32 = 16;
 const IN_DISPLAY_P3: u32 = 32;
 const SOLID: u32 = 64;
+const GROUND: u32 = 128;
 
 pub const INDEX_OF_GLASS: f32 = 1.5;
 const LEAST_INDEX: f32 = 1.0;
@@ -171,6 +173,7 @@ struct MaterialNumber {
 }
 
 struct Contents {
+    grounds: Vec<Placed>,
     meshes: Vec<u32>,
     materials: Vec<MaterialNumber>,
     textures: Vec<Texture>,
@@ -201,6 +204,7 @@ pub struct Loader {
     fitting: Option<Fitting>,
     textures: Vec<Texture>,
     materials: Vec<(MaterialNumber, shaders::Material)>,
+    grounds: Vec<Placed>,
     meshes: Vec<(u32, Mesh)>,
 }
 
@@ -210,6 +214,7 @@ pub struct Parcel {
     finest: u64,
     textures: Vec<Texture>,
     materials: Vec<(MaterialNumber, shaders::Material)>,
+    grounds: Vec<Placed>,
     meshes: Vec<(u32, Mesh)>,
 }
 
@@ -390,7 +395,7 @@ fn written(material: &Material, textures: &[Texture]) -> Result<shaders::Materia
         glow_texture: slot(material.nits.texture)?,
         relief_texture: slot(material.relief.texture)?,
         flags: of_the_finish | of_the_cut | of_the_colours | of_the_inside,
-        nothing: 0,
+        ground: 0,
         absorbed,
         reflects: reflected_by(material.index),
     })
@@ -435,6 +440,7 @@ impl Loader {
             fitting: None,
             textures: Vec::new(),
             materials: Vec::new(),
+            grounds: Vec::new(),
             meshes: Vec::new(),
             device: device.clone(),
         }
@@ -487,6 +493,34 @@ impl Loader {
         let written = written(material, &self.textures)?;
 
         self.materials.push((self.numbers.material(), written));
+
+        Ok(MaterialId(self.materials.len() as u32 - 1))
+    }
+
+    pub fn ground(&mut self, ground: &Ground<'_>) -> Result<MaterialId> {
+        let slot = |texture| slot_among(&self.textures, Some(texture));
+
+        let [first, second] = ground.shares;
+
+        let material = shaders::Material {
+            colour_texture: slot(first)?,
+            surface_texture: slot(second)?,
+            relief_texture: slot(ground.leans)?,
+            flags: GROUND,
+            ..written(&Material::default(), &self.textures)?
+        };
+        let bytes = ground.bytes();
+
+        self.staging(bytes.len() as u64)?;
+
+        let placed = self.load.place(&self.heap, &bytes, AT_A_WORD)?;
+        let material = shaders::Material {
+            ground: (placed.offset() / AT_A_WORD) as u32,
+            ..material
+        };
+
+        self.grounds.push(placed);
+        self.materials.push((self.numbers.material(), material));
 
         Ok(MaterialId(self.materials.len() as u32 - 1))
     }
@@ -605,6 +639,7 @@ impl Loader {
             finest: self.finest,
             textures: self.textures,
             materials: self.materials,
+            grounds: self.grounds,
             meshes: self.meshes,
         })
     }
@@ -646,15 +681,34 @@ impl World {
     }
 
     pub fn take_in(&mut self, parcel: Parcel) -> Result<ParcelId> {
-        if !Arc::ptr_eq(&parcel.numbers, &self.numbers) {
-            return Err(Error::OfAnotherWorld);
+        let id = self.taken_in;
+
+        self.take_in_all([parcel])?;
+
+        Ok(ParcelId(id))
+    }
+
+    pub fn take_in_all(
+        &mut self,
+        parcels: impl IntoIterator<Item = Parcel>,
+    ) -> Result<Vec<ParcelId>> {
+        let parcels: Vec<Parcel> = parcels.into_iter().collect();
+
+        if parcels.is_empty() {
+            return Ok(Vec::new());
         }
 
-        self.sheds_textures_over(parcel.finest)?;
+        for parcel in &parcels {
+            if !Arc::ptr_eq(&parcel.numbers, &self.numbers) {
+                return Err(Error::OfAnotherWorld);
+            }
+
+            self.sheds_textures_over(parcel.finest)?;
+        }
 
         let mut materials = self.materials.clone();
 
-        for (numbered, material) in &parcel.materials {
+        for (numbered, material) in parcels.iter().flat_map(|parcel| &parcel.materials) {
             put_at(&mut materials, numbered.number, *material, || {
                 shaders::Material::ZEROED
             });
@@ -663,7 +717,15 @@ impl World {
         self.table = table_of(&self.device, &self.heap, &materials)?;
         self.materials = materials;
 
+        Ok(parcels
+            .into_iter()
+            .map(|parcel| self.holds(parcel))
+            .collect())
+    }
+
+    fn holds(&mut self, parcel: Parcel) -> ParcelId {
         let contents = Contents {
+            grounds: parcel.grounds,
             meshes: parcel.meshes.iter().map(|(number, _)| *number).collect(),
             materials: parcel
                 .materials
@@ -682,7 +744,15 @@ impl World {
         self.taken_in += 1;
         self.parcels.insert(id, contents);
 
-        Ok(ParcelId(id))
+        ParcelId(id)
+    }
+
+    pub fn look(&self, ParcelId(id): ParcelId, MaterialId(index): MaterialId) -> Result<Look> {
+        self.parcels
+            .get(&id)
+            .and_then(|parcel| parcel.materials.get(index as usize))
+            .map(|numbered| Look(numbered.number))
+            .ok_or(Error::NotOfThisWorld { index })
     }
 
     pub fn let_go(&mut self, ParcelId(id): ParcelId) {
@@ -700,6 +770,10 @@ impl World {
             .parcels
             .get(&id)
             .ok_or(Error::NotOfThisWorld { index: id })?;
+
+        if !contents.grounds.is_empty() {
+            return Err(Error::GroundIsNotRedressed);
+        }
 
         if with.len() != contents.materials.len() {
             return Err(Error::NotSoManyMaterials {

@@ -583,6 +583,7 @@ impl Session {
 
                 let view = playing.view();
 
+                playing.stage.is_seen_by(&view, self.renderer.size());
                 playing.stage.hear(
                     self.sounding.as_mut().map(|sounding| &mut sounding.desk),
                     &view,

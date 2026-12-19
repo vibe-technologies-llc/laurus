@@ -16,6 +16,7 @@ use crate::{
 };
 
 const COOKED_AS: u32 = 3;
+const MOST_BYTES_OF_A_PICTURE: u64 = 1 << 29;
 
 #[derive(Clone, Debug, Default)]
 pub struct Wanted {
@@ -124,6 +125,24 @@ impl Library {
             made: Made::Before,
             it: Model::unpacked(&read_stored(path, Kind::Model, model::STEPS)?)?,
         })
+    }
+
+    pub fn picture(&self, path: &Path, role: Role) -> Result<Cooked<Texture>> {
+        let reading = |source| Error::Reading {
+            path: path.to_owned(),
+            source,
+        };
+        let bytes = files::bytes_of(path).map_err(reading)?;
+
+        if bytes > MOST_BYTES_OF_A_PICTURE {
+            return Err(Error::TooLarge {
+                path: path.to_owned(),
+                bytes,
+                most: MOST_BYTES_OF_A_PICTURE,
+            });
+        }
+
+        self.texture_from(&files::read(path).map_err(reading)?, role)
     }
 
     pub(crate) fn texture_from(&self, source: &[u8], role: Role) -> Result<Cooked<Texture>> {

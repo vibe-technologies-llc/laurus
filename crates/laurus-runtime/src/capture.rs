@@ -126,7 +126,7 @@ pub fn without_a_window(validation: Validation) -> Result<Gpu> {
 }
 
 pub fn captured(gpu: &Gpu, stage: &mut Stage, capture: &Capture<'_>) -> Result<Vec<Timed>> {
-    let view = stage.waits_for_all_seen_from(capture.view)?;
+    let view = stage.waits_for_all_seen_from(capture.view, capture.size)?;
 
     captured_under(gpu, stage, view, capture, (Area::whole(capture.size), None))
 }

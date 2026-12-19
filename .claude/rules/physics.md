@@ -110,7 +110,7 @@ body = {}
 
 ## Solid models
 
-A model gets a `Form` only when an entity is solid as its hull or mesh, and entities of one file
+A terrain that is solid as its `mesh` is a heightfield of all its heights (`Form::ground`, `terrain.md`). A model gets a `Form` only when an entity is solid as its hull or mesh, and entities of one file
 share it. **One whose form is not here yet waits**: it is built when it comes, and a loose body it
 is part of stays where it was put until then
 (`a_loose_thing_waits_where_it_was_put_until_its_model_is_here`). A mesh is shared by its placings too, apart only where

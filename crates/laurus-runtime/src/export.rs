@@ -6,7 +6,7 @@ use std::{
 
 use laurus_asset::{Library, Pack, Packing, files, imported, links_of};
 use laurus_interface::{Picture, Words};
-use laurus_scene::{Model, Registry, Scene};
+use laurus_scene::{Ground, Model, Registry, Scene, Terrain};
 use laurus_script::{Script, files_used_by};
 
 use crate::{
@@ -103,7 +103,14 @@ fn files_asked_for(scene: &Scene) -> BTreeSet<String> {
         .entities
         .values()
         .flat_map(|entity| {
+            let ground = entity.part::<Ground>().unwrap_or_default();
+
             [
+                entity.part::<Terrain>().map(|terrain| terrain.heights),
+                Some(ground.colour),
+                Some(ground.relief),
+                Some(ground.rough),
+                Some(ground.painted),
                 entity.from.clone(),
                 entity.part::<Model>().map(|model| model.file),
                 entity.part::<Motion>().map(|motion| motion.clips_of),

@@ -17,8 +17,8 @@ use bevy_ecs::{
 use glam::DVec3;
 use laurus_physics::{Body, Cast, Forms, Solid, Walker};
 use laurus_scene::{
-    Id, Known, MadeFrom, Model, Part, Parts, Place, Region as Reaches, Registry, Scene, Unfolded,
-    truly_standing,
+    Id, Known, MadeFrom, Model, Part, Parts, Place, Region as Reaches, Registry, Scene, Terrain,
+    Unfolded, truly_standing,
 };
 use laurus_script::{Said, Script, Telling, Told};
 use toml::Table;
@@ -216,7 +216,10 @@ impl Entering {
             .filter_map(|written| {
                 let cast = written.part::<Solid>()?.cast()?;
 
-                Some((written.part::<Model>()?.file, cast))
+                match written.part::<Terrain>() {
+                    Some(terrain) => Some((terrain.heights, Cast::Mesh)),
+                    None => Some((written.part::<Model>()?.file, cast)),
+                }
             })
             .filter(|(file, _)| !file.is_empty())
             .collect();

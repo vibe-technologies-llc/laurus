@@ -233,7 +233,7 @@ fn keep_the_share(pixels: &mut [[u8; 4]], below: u8, share: f64) {
     }
 }
 
-fn in_blocks(coding: Coding, width: u32, height: u32, pixels: &[[u8; 4]]) -> Vec<u8> {
+pub fn in_blocks(coding: Coding, width: u32, height: u32, pixels: &[[u8; 4]]) -> Vec<u8> {
     let (across, down) = (width.div_ceil(4), height.div_ceil(4));
     let coded = |index: u32| {
         let (left, top) = (index % across * 4, index / across * 4);

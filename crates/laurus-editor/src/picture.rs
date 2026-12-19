@@ -36,7 +36,7 @@ pub fn taken(
     editor.opens(scene);
     editor.shows(shows);
 
-    let mut view = stage.waits_for_all_seen_from(None).map_err(runtime)?;
+    let mut view = stage.waits_for_all_seen_from(None, size).map_err(runtime)?;
     let mut world_in = Area::whole(size);
 
     for frame in 0..FRAMES_BEFORE_IT_SETTLES {

@@ -13,6 +13,9 @@ const EXPORT: &str = "export";
 const FRAMES_OF_A_CAPTURE: u32 = 256;
 const SIZE_OF_A_CAPTURE: [u32; 2] = [1920, 1080];
 const MOST_ACROSS: u32 = 16_384;
+const SAMPLES_OF_HILLS: u32 = 1025;
+const FEWEST_SAMPLES: u32 = 65;
+const MOST_SAMPLES: u32 = 8193;
 const MOST_MEGABYTES: u64 = 1 << 20;
 const LONGEST_PLAYED: Duration = Duration::from_secs(3600);
 
@@ -22,6 +25,7 @@ laurus export [project] [--out folder]
 laurus capture <scene> [--view name] [--frames n] [--size WxH] [--hdr] [--out file.png]
                [--walking metres-a-second] [--traced percent] [--times] [--after seconds]
                [--shows aspect] [--memory megabytes]
+laurus hills <file.png> [--samples n] [--number n]
 laurus views <scene>
 laurus aspects
 laurus bindings [scene]
@@ -30,6 +34,9 @@ laurus scripting
 A scene is a path to its file, the name of one in the scenes folder, or the folder of a
 project, which says what it opens. With none, the project one stands in is opened.
 New begins a project: a scene to walk about in and a few plain shapes to build with.
+
+Hills writes the heights of hills that rain has worn, for a terrain to be laid out by: as many
+samples to a side as are asked for, 1025 unless said, and other hills for another number.
 
 Export makes a folder of a project's game that runs by itself: the program, and one file with
 everything the project holds, its models cooked. It goes to export in the project's folder.
@@ -72,6 +79,12 @@ pub enum Asked {
         into: PathBuf,
     },
 
+    Hills {
+        into: PathBuf,
+        samples: u32,
+        number: u32,
+    },
+
     Views {
         scene: PathBuf,
     },
@@ -112,6 +125,8 @@ struct Options {
     shows: Option<Aspect>,
     memory: Option<u64>,
     out: Option<PathBuf>,
+    samples: Option<u32>,
+    number: Option<u32>,
 }
 
 fn size(value: &str) -> Option<[u32; 2]> {
@@ -147,6 +162,13 @@ fn megabytes(value: &str) -> Option<u64> {
         .parse::<u64>()
         .ok()
         .filter(|megabytes| (1..=MOST_MEGABYTES).contains(megabytes))
+}
+
+fn samples(value: &str) -> Option<u32> {
+    value
+        .parse::<u32>()
+        .ok()
+        .filter(|samples| (FEWEST_SAMPLES..=MOST_SAMPLES).contains(samples))
 }
 
 fn scene(word: &str) -> PathBuf {
@@ -185,6 +207,23 @@ impl Options {
                             .parse::<NonZeroU32>()
                             .map_err(|_| Error::NotACount { word: frames })?
                             .get(),
+                    );
+                }
+
+                "--samples" => {
+                    let asked = value()?;
+
+                    options.samples =
+                        Some(samples(&asked).ok_or(Error::NotSamples { word: asked })?);
+                }
+
+                "--number" => {
+                    let asked = value()?;
+
+                    options.number = Some(
+                        asked
+                            .parse()
+                            .map_err(|_| Error::NotANumber { word: asked })?,
                     );
                 }
 
@@ -254,6 +293,13 @@ impl Asked {
             ["scripting"] => Ok(Self::Scripting),
             ["capture" | "views"] => Err(Error::NoScene),
             ["new"] => Err(Error::NoFolder),
+            ["hills"] => Err(Error::NoPicture),
+
+            ["hills", into] => Ok(Self::Hills {
+                into: PathBuf::from(into),
+                samples: options.samples.unwrap_or(SAMPLES_OF_HILLS),
+                number: options.number.unwrap_or(0),
+            }),
 
             [] => Ok(Self::Window {
                 scene: None,
@@ -373,6 +419,30 @@ mod tests {
         assert_eq!(here, exported(".", "./export"));
         assert_eq!(named, exported("games/mine", "games/mine/export"));
         assert_eq!(sent, exported("games/mine", "/tmp/it"));
+    }
+
+    #[test]
+    fn hills_are_as_many_samples_wide_as_is_said() {
+        let hills = |samples, number| Asked::Hills {
+            into: PathBuf::from("hills.png"),
+            samples,
+            number,
+        };
+
+        let plain = asked("hills hills.png").expect("hills");
+        let others = asked("hills --number 7 hills.png --samples 257").expect("other hills");
+
+        assert_eq!(plain, hills(1025, 0));
+        assert_eq!(others, hills(257, 7));
+        assert!(matches!(asked("hills"), Err(Error::NoPicture)));
+        assert!(matches!(
+            asked("hills a.png --samples 9000"),
+            Err(Error::NotSamples { word }) if word == "9000"
+        ));
+        assert!(matches!(
+            asked("hills a.png --number -1"),
+            Err(Error::NotANumber { word }) if word == "-1"
+        ));
     }
 
     #[test]

@@ -44,6 +44,7 @@ mod session;
 mod sound;
 #[cfg(target_os = "linux")]
 mod stage;
+mod terrains;
 #[cfg(target_os = "linux")]
 mod verbs;
 #[cfg(target_os = "linux")]
@@ -76,4 +77,5 @@ pub use crate::{
     session::{Session, Step},
     sound::Sound,
     stage::{Folders, PointedOut, Reach, Stage},
+    terrains::hills_into,
 };

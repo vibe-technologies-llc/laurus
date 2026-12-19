@@ -1,0 +1,195 @@
+use std::{
+    fs,
+    path::Path,
+    thread::sleep,
+    time::{Duration, Instant},
+};
+
+use bevy_ecs::entity::Entity;
+use glam::{DVec3, Vec3};
+use laurus_asset::Heights;
+use laurus_physics::{Past, Physics};
+use laurus_runtime::{Capture, Filming, Game, Gpu, Size, Stage, captured};
+use laurus_scene::{Id, Known, Standing};
+
+use crate::{
+    gpu_is_skipped,
+    staging::{Scratch, gpu, shown},
+};
+
+const ACROSS: f64 = 512.0;
+const RISES: f64 = 100.0;
+const SAMPLES: u32 = 257;
+const LOOKED_AT: Size = Size {
+    width: 96,
+    height: 64,
+};
+const A_MOMENT: Duration = Duration::from_millis(20);
+const COMES_WITHIN: Duration = Duration::from_secs(20);
+
+const HILLS: &str = r#"
+laurus = "scene"
+version = 1
+
+[sky]
+sun_height = 60.0
+
+[entities.hills]
+terrain = { heights = "hills.png", across = 512.0, rises = 100.0 }
+solid = { shape = "mesh" }
+
+[entities.green]
+parent = "hills"
+ground = { tint = [0.0, 0.5, 0.0] }
+
+[entities.stone]
+place.at = [3.0, 130.0, -7.0]
+solid = { shape = "ball", size = [1.0, 1.0, 1.0] }
+body = {}
+
+[entities.high]
+name = "high"
+place = { at = [0.0, 320.0, 0.0], pitch = -90.0 }
+view = { field = 50.0 }
+
+[entities.low]
+name = "low"
+place = { at = [0.0, 112.0, 0.0], pitch = -50.0, bearing = 45.0 }
+view = { field = 50.0 }
+"#;
+
+fn rolls(x: u32, z: u32) -> f32 {
+    let [x, z] = [x, z].map(|at| at as f32 / (SAMPLES - 1) as f32 * 25.0);
+
+    0.5 + 0.25 * x.sin() + 0.2 * (z * 1.3).cos()
+}
+
+fn written(scratch: &Scratch, height: impl Fn(u32, u32) -> f32 + Sync) {
+    let heights = Heights::made(SAMPLES, SAMPLES, height);
+
+    fs::write(scratch.path("hills.png"), heights.as_png()).expect("a picture");
+}
+
+fn entity_of(stage: &Stage, id: &str) -> Entity {
+    stage
+        .game
+        .world
+        .resource::<Known>()
+        .entity(&Id::new(id).expect("an id"))
+        .expect("it is there")
+}
+
+fn lies_at(stage: &Stage, id: &str) -> DVec3 {
+    let world = &stage.game.world;
+
+    world
+        .get::<Standing>(entity_of(stage, id))
+        .expect("it stands")
+        .at
+}
+
+fn height_felt(stage: &Stage, at: DVec3) -> Option<f64> {
+    let past = Past {
+        one: Some(entity_of(stage, "stone")),
+        ..Past::default()
+    };
+
+    stage
+        .game
+        .world
+        .resource::<Physics>()
+        .ray(at.with_y(400.0), Vec3::NEG_Y, 1000.0, past)
+        .map(|met| met.at.y)
+}
+
+fn height_written(at: DVec3, height: impl Fn(u32, u32) -> f32) -> f64 {
+    let [x, z] =
+        [at.x, at.z].map(|along| ((along / ACROSS + 0.5) * f64::from(SAMPLES - 1)).round() as u32);
+
+    f64::from(height(x, z)) * RISES
+}
+
+fn is_covered(stage: &mut Stage, gpu: &Gpu, view: &str, into: &Path) -> bool {
+    let capture = Capture {
+        view: Some(view),
+        size: LOOKED_AT,
+        frames: 2,
+        filming: Filming::Settled,
+        hdr: false,
+        into,
+    };
+
+    captured(gpu, stage, &capture).expect("a capture");
+
+    shown(into)
+        .1
+        .as_chunks::<3>()
+        .0
+        .iter()
+        .all(|[red, green, blue]| green > red && green > blue)
+}
+
+fn until(stage: &mut Stage, holds: impl Fn(&Stage) -> bool) -> bool {
+    let began = Instant::now();
+
+    while !holds(stage) && began.elapsed() < COMES_WITHIN {
+        sleep(A_MOMENT);
+        stage.advance(A_MOMENT);
+    }
+
+    holds(stage)
+}
+
+#[test]
+fn a_terrain_has_no_hole_and_is_felt_where_it_is_seen_and_follows_its_picture() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let scratch = Scratch::with_a_scene();
+    let gpu = gpu();
+    let into = scratch.path("shown.png");
+
+    written(&scratch, rolls);
+    fs::write(scratch.path("scene.toml"), HILLS).expect("a scene");
+
+    let mut stage = Stage::open(
+        &gpu,
+        &scratch.path("scene.toml"),
+        &scratch.folders(),
+        Game::default(),
+    )
+    .expect("a scene");
+
+    stage.play_for(Duration::from_secs(8));
+
+    let sampled = DVec3::new(40.0, 0.0, -100.0);
+    let felt = height_felt(&stage, sampled).expect("a ground");
+    let stone = lies_at(&stage, "stone");
+    let under = height_felt(&stage, stone).expect("a ground under it");
+
+    assert!(
+        (felt - height_written(sampled, rolls)).abs() < 0.01,
+        "{felt}"
+    );
+    assert!(
+        stone.y - under > 0.3 && stone.y - under < 1.0,
+        "{stone} {under}"
+    );
+
+    for view in ["high", "low"] {
+        assert!(is_covered(&mut stage, &gpu, view, &into), "{view}");
+    }
+
+    let flat = |_, _| 0.25;
+
+    written(&scratch, flat);
+
+    let is_flat =
+        |stage: &Stage| height_felt(stage, sampled).is_some_and(|felt| (felt - 25.0).abs() < 0.01);
+
+    assert!(until(&mut stage, is_flat));
+    assert!(is_covered(&mut stage, &gpu, "high", &into));
+    assert!(stage.missing().is_empty());
+    assert_eq!(gpu.complaints().heard, 0, "{:?}", gpu.complaints().kept);
+}
