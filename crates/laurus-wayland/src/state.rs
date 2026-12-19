@@ -41,6 +41,7 @@ use wayland_protocols::{
 };
 
 use crate::{
+    clipboard::Clipboard,
     colour::Colour,
     held::Holding,
     keys::{button_of, key_at},
@@ -76,6 +77,7 @@ pub struct State {
     pub holding: Holding,
     pub scroll: Scroll,
     pub colour: Colour,
+    pub clipboard: Clipboard,
 }
 
 impl State {
@@ -319,7 +321,10 @@ impl Dispatch<WlKeyboard, ()> for State {
         _: &QueueHandle<Self>,
     ) {
         match event {
-            wl_keyboard::Event::Enter { .. } => state.events.push(Event::Focused(true)),
+            wl_keyboard::Event::Enter { serial, .. } => {
+                state.clipboard.serial = Some(serial);
+                state.events.push(Event::Focused(true));
+            }
 
             wl_keyboard::Event::Leave { .. } => {
                 state.let_the_pointer_go();
@@ -330,8 +335,11 @@ impl Dispatch<WlKeyboard, ()> for State {
             wl_keyboard::Event::Key {
                 key,
                 state: WEnum::Value(pressed @ (KeyState::Pressed | KeyState::Released)),
+                serial,
                 ..
             } => {
+                state.clipboard.serial = Some(serial);
+
                 let press = press_of(pressed == KeyState::Pressed);
 
                 state.events.push(Event::Key {
@@ -401,14 +409,19 @@ impl Dispatch<WlPointer, ()> for State {
             } => state.events.push(Event::PointerMoved {
                 to: state.scale.position_in_pixels(surface_x, surface_y),
             }),
+
             wl_pointer::Event::Button {
                 button,
                 state: WEnum::Value(pressed),
+                serial,
                 ..
-            } => state.events.push(Event::PointerButton {
-                button: button_of(button),
-                press: press_of(pressed == ButtonState::Pressed),
-            }),
+            } => {
+                state.clipboard.serial = Some(serial);
+                state.events.push(Event::PointerButton {
+                    button: button_of(button),
+                    press: press_of(pressed == ButtonState::Pressed),
+                });
+            }
 
             wl_pointer::Event::Axis {
                 axis: WEnum::Value(axis),

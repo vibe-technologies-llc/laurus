@@ -14,7 +14,7 @@ use kbvm::{
         diagnostic::Diagnostic,
     },
 };
-use laurus_platform::{Event, Modifiers, Press, Wait};
+use laurus_platform::{Event, Modifiers, Press};
 
 use crate::keys::key_at;
 
@@ -250,17 +250,8 @@ impl Typing {
         }
     }
 
-    pub fn waits_no_longer_than(&self, wait: Wait) -> Wait {
-        let Some(held) = &self.repeating else {
-            return wait;
-        };
-        let until_the_next = held.next.saturating_duration_since(Instant::now());
-
-        match wait {
-            Wait::Not => Wait::Not,
-            Wait::UpTo(longest) => Wait::UpTo(longest.min(until_the_next)),
-            Wait::UntilSomethingHappens => Wait::UpTo(until_the_next),
-        }
+    pub fn repeats_at(&self) -> Option<Instant> {
+        self.repeating.as_ref().map(|held| held.next)
     }
 
     pub fn let_go(&mut self, events: &mut Vec<Event>) {

@@ -31,6 +31,7 @@ pub enum Ask {
     New,
     NewProject,
     Open,
+    Paste,
     OpenFirst,
     OpenThis(PathBuf),
     Leave,
@@ -216,6 +217,35 @@ impl Bench {
         }
 
         self.choose_nothing();
+    }
+
+    pub fn copy_the_chosen(&self, context: &egui::Context) -> bool {
+        let Some(document) = &self.document else {
+            return false;
+        };
+
+        if self.chosen.is_empty() {
+            return false;
+        }
+
+        self.tried(document.copied(&self.chosen))
+            .map(|text| context.copy_text(text))
+            .is_some()
+    }
+
+    pub fn cut_the_chosen(&mut self, context: &egui::Context) {
+        if self.copy_the_chosen(context) {
+            self.delete_the_chosen();
+        }
+    }
+
+    pub fn paste(&mut self, text: &str) {
+        let pasted = self.document.as_mut().map(|document| document.paste(text));
+
+        if let Some(pasted) = pasted.and_then(|pasted| self.tried(pasted)) {
+            self.choose_all(pasted);
+            self.scrolls_to_the_foremost = true;
+        }
     }
 
     pub fn duplicate_the_chosen(&mut self) {

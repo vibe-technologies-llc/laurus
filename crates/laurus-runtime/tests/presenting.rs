@@ -332,6 +332,8 @@ impl Overseer for Editing {
             stands_at: self.looks,
             lets_the_pointer_go: true,
             asks_what_is_at: self.looks.map(|_| [150, 150]),
+            copies: None,
+            asks_to_paste: false,
         })
     }
 

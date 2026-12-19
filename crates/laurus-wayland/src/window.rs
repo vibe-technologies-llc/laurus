@@ -1,4 +1,4 @@
-use std::{any::Any, ops::RangeInclusive, os::unix::net::UnixStream};
+use std::{any::Any, ops::RangeInclusive, os::unix::net::UnixStream, time::Instant};
 
 use laurus_color::ImageDescription;
 use laurus_platform::{Cursor, Event, Key, Request, Scale, Scroll, Size, Wait};
@@ -10,7 +10,9 @@ use wayland_client::{
     Connection, Dispatch, EventQueue, Proxy, QueueHandle,
     backend::WaylandError,
     globals::{GlobalList, registry_queue_init},
-    protocol::{wl_compositor::WlCompositor, wl_seat::WlSeat},
+    protocol::{
+        wl_compositor::WlCompositor, wl_data_device_manager::WlDataDeviceManager, wl_seat::WlSeat,
+    },
 };
 use wayland_protocols::{
     wp::{
@@ -30,6 +32,7 @@ use wayland_protocols::{
 };
 
 use crate::{
+    clipboard::Clipboard,
     colour::Colour,
     error::{Error, Op, Result},
     held::{Holding, Protocols},
@@ -41,6 +44,7 @@ use crate::{
 const COMPOSITOR: RangeInclusive<u32> = 4..=6;
 const SHELL: RangeInclusive<u32> = 1..=6;
 const SEAT: RangeInclusive<u32> = 5..=8;
+const DATA_DEVICE_MANAGER: RangeInclusive<u32> = 1..=3;
 const ONLY_VERSION: RangeInclusive<u32> = 1..=1;
 const COLOUR_MANAGER: RangeInclusive<u32> = 1..=3;
 const SINGLE_PIXEL_BUFFER: &str = "wp_single_pixel_buffer_manager_v1";
@@ -81,7 +85,7 @@ impl Window {
 
         let compositor: WlCompositor = required(&globals, &handle, COMPOSITOR)?;
         let shell: XdgWmBase = required(&globals, &handle, SHELL)?;
-        let _seat: WlSeat = required(&globals, &handle, SEAT)?;
+        let seat: WlSeat = required(&globals, &handle, SEAT)?;
 
         let viewporter: Option<WpViewporter> = offered(&globals, &handle, ONLY_VERSION);
         let fractional: Option<WpFractionalScaleManagerV1> =
@@ -148,7 +152,19 @@ impl Window {
             holding: Holding::default(),
             scroll: Scroll::default(),
             colour: Colour::default(),
+            clipboard: Clipboard::at(
+                &seat,
+                offered(&globals, &handle, DATA_DEVICE_MANAGER),
+                &handle,
+            ),
         };
+
+        if !state.clipboard.is_shared() {
+            missing(
+                WlDataDeviceManager::interface().name,
+                "nothing is copied to other programs or pasted from them",
+            );
+        }
 
         state.holding.protocols = offered(&globals, &handle, ONLY_VERSION)
             .zip(offered(&globals, &handle, ONLY_VERSION))
@@ -263,10 +279,22 @@ impl Window {
             Wait::UntilSomethingHappens => None,
         };
         let descriptor = reading.connection_fd();
-        let mut watched = [PollFd::new(&descriptor, PollFlags::IN)];
+        let clipboard = &self.state.clipboard;
+        let mut watched = vec![PollFd::new(&descriptor, PollFlags::IN)];
+
+        watched.extend(
+            clipboard
+                .reads_from()
+                .map(|end| PollFd::from_borrowed_fd(end, PollFlags::IN)),
+        );
+        watched.extend(
+            clipboard
+                .writes_into()
+                .map(|end| PollFd::from_borrowed_fd(end, PollFlags::OUT)),
+        );
 
         let readable = match poll(&mut watched, until.as_ref()) {
-            Ok(ready) => ready > 0,
+            Ok(_) => !watched[0].revents().is_empty(),
             Err(Errno::INTR) => false,
             Err(source) => return Err(Error::Wait { source }),
         };
@@ -296,7 +324,13 @@ impl laurus_platform::Window for Window {
         self.state.repeat();
 
         let wait = if self.state.events.is_empty() {
-            self.state.typing.waits_no_longer_than(wait)
+            [
+                self.state.typing.repeats_at(),
+                self.state.clipboard.gives_up_at(),
+            ]
+            .into_iter()
+            .flatten()
+            .fold(wait, no_later_than)
         } else {
             Wait::Not
         };
@@ -304,6 +338,7 @@ impl laurus_platform::Window for Window {
         self.read(wait)?;
         self.dispatch()?;
         self.state.repeat();
+        self.state.clipboard.goes_on();
         self.flush()?;
 
         events.append(&mut self.state.events);
@@ -328,6 +363,18 @@ impl laurus_platform::Window for Window {
 
     fn typed_by(&self, key: Key) -> Option<char> {
         self.state.typing.typed_by(code_of(key)?)
+    }
+
+    fn copy(&mut self, text: &str) {
+        self.state.clipboard.copy(text, &self.queue.handle());
+    }
+
+    fn ask_to_paste(&mut self) {
+        self.state.clipboard.ask_to_paste();
+    }
+
+    fn take_what_was_pasted(&mut self) -> Option<String> {
+        self.state.clipboard.take_what_was_pasted()
     }
 
     fn point_with(&mut self, cursor: Cursor) {
@@ -365,6 +412,16 @@ impl laurus_platform::Window for Window {
         }
 
         self.state.colour.declare_what_was_made(pixels)
+    }
+}
+
+fn no_later_than(wait: Wait, at: Instant) -> Wait {
+    let until_then = at.saturating_duration_since(Instant::now());
+
+    match wait {
+        Wait::Not => Wait::Not,
+        Wait::UpTo(longest) => Wait::UpTo(longest.min(until_then)),
+        Wait::UntilSomethingHappens => Wait::UpTo(until_then),
     }
 }
 

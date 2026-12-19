@@ -6,7 +6,7 @@ use std::{
 };
 
 use kbvm::xkb::Context;
-use laurus_platform::{Event, Key, Modifiers, Press, Wait};
+use laurus_platform::{Event, Key, Modifiers, Press};
 
 use super::{Composer, MOST_REPEATS_AT_ONCE, Typing, layout_in};
 
@@ -139,10 +139,7 @@ fn a_held_key_repeats_at_its_pace_until_it_is_let_go() {
     typing.repeats(20, 300);
     typing.press(SHIFT, Press::Pressed, &mut events);
 
-    assert_eq!(
-        typing.waits_no_longer_than(Wait::UntilSomethingHappens),
-        Wait::UntilSomethingHappens
-    );
+    assert_eq!(typing.repeats_at(), None);
 
     typing.press(Q, Press::Pressed, &mut events);
 
@@ -151,10 +148,11 @@ fn a_held_key_repeats_at_its_pace_until_it_is_let_go() {
     typing.repeat(began + Duration::from_millis(250), &mut events);
 
     assert_eq!(written_in(&events), "a");
-    assert!(matches!(
-        typing.waits_no_longer_than(Wait::UntilSomethingHappens),
-        Wait::UpTo(longest) if longest <= Duration::from_millis(300)
-    ));
+    assert!(
+        typing
+            .repeats_at()
+            .is_some_and(|at| at <= began + Duration::from_millis(300))
+    );
 
     typing.repeat(began + Duration::from_millis(410), &mut events);
 

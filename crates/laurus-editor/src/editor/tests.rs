@@ -51,6 +51,7 @@ struct Driven {
     gpu: Gpu,
     stage: Stage,
     view: View,
+    pasted: Option<String>,
 }
 
 impl Driven {
@@ -81,6 +82,7 @@ impl Driven {
             gpu,
             stage,
             view,
+            pasted: None,
         };
 
         for _ in 0..3 {
@@ -111,6 +113,7 @@ impl Driven {
                 passed: FRAME,
                 opens_for: None,
                 spells: &|_| None,
+                pasted: self.pasted.take(),
                 watched: Some(Watched {
                     stage: &mut self.stage,
                     view: self.view,
@@ -149,12 +152,15 @@ impl Driven {
         pressed
     }
 
-    fn press_with_control(&mut self, key: Key) {
-        self.frame(&[Event::Modified(CONTROL), key_event(key, Press::Pressed)]);
+    fn press_with_control(&mut self, key: Key) -> Oversight {
+        let pressed = self.frame(&[Event::Modified(CONTROL), key_event(key, Press::Pressed)]);
+
         self.frame(&[
             key_event(key, Press::Released),
             Event::Modified(Modifiers::default()),
         ]);
+
+        pressed
     }
 
     fn click(&mut self, at: Pos2) {
@@ -462,4 +468,28 @@ fn a_project_begun_in_the_editor_opens_and_is_remembered() {
 
     assert_eq!(driven.editor.take_what_to_open(), None);
     assert!(driven.editor.bench.messages.count() > 0);
+}
+
+#[test]
+fn what_is_cut_goes_to_the_clipboard_and_comes_back_from_it_when_it_is_asked_for() {
+    let mut driven = Driven::new("cut");
+
+    driven.editor.choose("lamp").expect("a lamp");
+
+    let cut = driven.press_with_control(Key::KeyX);
+
+    assert!(!driven.document().scene().entities.contains_key(&id("lamp")));
+    assert!(!cut.asks_to_paste);
+
+    let asked = driven.press_with_control(Key::KeyV);
+
+    assert!(asked.asks_to_paste);
+    assert_eq!(asked.copies, None);
+    assert!(!driven.document().scene().entities.contains_key(&id("lamp")));
+
+    driven.pasted = cut.copies;
+    driven.frame(&[]);
+
+    assert_eq!(driven.place("lamp").at, [0.0, 1.0, 0.0]);
+    assert_eq!(driven.editor.bench.foremost, Some(id("lamp")));
 }

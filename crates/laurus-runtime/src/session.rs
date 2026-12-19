@@ -331,6 +331,7 @@ impl Session {
         self.last += passed;
 
         let gpu = self.renderer.gpu().clone();
+        let pasted = self.window.take_what_was_pasted();
 
         let overseen = overseer.oversees(Around {
             gpu: &gpu,
@@ -343,6 +344,7 @@ impl Session {
                 Shown::Pattern | Shown::Playing(_) => None,
             },
             spells: &|key| self.window.typed_by(key),
+            pasted,
             watched: match &mut self.shown {
                 Shown::Playing(playing) => Some(Watched {
                     view: playing.view(),
@@ -354,6 +356,14 @@ impl Session {
         })?;
 
         self.window.point_with(overseen.cursor);
+
+        if let Some(text) = &overseen.copies {
+            self.window.copy(text);
+        }
+
+        if overseen.asks_to_paste {
+            self.window.ask_to_paste();
+        }
 
         let showing = match &mut self.shown {
             Shown::Pattern => Showing::Pattern,

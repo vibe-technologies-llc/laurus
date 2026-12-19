@@ -27,6 +27,9 @@ goes in the window, which events the world hears and where the eye stands.
   it was saved, so undoing back to the saved state is saved again.
 - **Places are written tidied**: what a drag did not change keeps its digits exactly, and what it did
   is rounded to a tenth of a millimetre and a thousandth of a degree.
+- **What is copied is scene text**, folded as a file is, with what hung from something left behind
+  standing where it stood. Pasting reads it as a scene is read and gives each entity an id that is
+  free, as duplicating does (`takes_in`), so a piece of a scene can come from a file or a message.
 - What is saved is folded back into its prefabs by the runtime's `PrefabFiles`, the same that opened it.
 - **Opening another scene or project is a new stage in the same window** (`take_what_to_open`). The
   project is the one the scene stands in, never a state of the editor's own (`scene.md`).

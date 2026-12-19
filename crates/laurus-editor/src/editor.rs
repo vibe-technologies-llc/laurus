@@ -3,7 +3,7 @@ use std::{
     time::Duration,
 };
 
-use egui::{Button, Key as Pressed, Modifiers, Panel, RichText, Ui};
+use egui::{Button, Event as Heard, Key as Pressed, Modifiers, Panel, RichText, Ui};
 use glam::DVec3;
 use laurus_platform::{Button as PointerButton, Event, Key, Press, Size};
 use laurus_render::{Area, Aspect, Exposure, Overlay, View};
@@ -235,6 +235,7 @@ impl Editor {
                 }
             }
 
+            Ask::Paste => self.face.asks_to_paste = true,
             Ask::OpenFirst => self.opens_first(),
 
             Ask::OpenThis(path) => {
@@ -632,6 +633,8 @@ impl Overseer for Editor {
             stands_at: self.panels.viewport.stands_at.take(),
             lets_the_pointer_go: !passes,
             asks_what_is_at: self.panels.viewport.asks_what_is_at(pixels_a_point),
+            copies: self.face.take_what_was_copied(),
+            asks_to_paste: self.face.takes_the_wish_to_paste(),
         })
     }
 
@@ -685,6 +688,26 @@ fn shortcuts(ui: &Ui, bench: &mut Bench, types: bool) {
         && let Some(document) = &mut bench.document
     {
         document.undo();
+    }
+
+    let handed = ui.input(|input| {
+        input
+            .events
+            .iter()
+            .filter(|event| matches!(event, Heard::Copy | Heard::Cut | Heard::Paste(_)))
+            .cloned()
+            .collect::<Vec<_>>()
+    });
+
+    for event in handed {
+        match event {
+            Heard::Cut => bench.cut_the_chosen(ui.ctx()),
+            Heard::Paste(text) => bench.paste(&text),
+
+            _ => {
+                bench.copy_the_chosen(ui.ctx());
+            }
+        }
     }
 
     if pressed(Modifiers::COMMAND, Pressed::D) {
@@ -809,6 +832,17 @@ fn edit_menu(ui: &mut Ui, bench: &mut Bench) {
         }
 
         ui.separator();
+
+        if ui
+            .add_enabled(
+                bench.document.is_some(),
+                Button::new("Paste").shortcut_text("Ctrl+V"),
+            )
+            .clicked()
+        {
+            bench.asks.push(Ask::Paste);
+        }
+
         ui.add_enabled_ui(!bench.chosen.is_empty(), |ui| {
             crate::panels::tree::chosen_menu(ui, bench);
         });

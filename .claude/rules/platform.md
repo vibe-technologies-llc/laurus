@@ -106,6 +106,13 @@ paths:
   the next is due, and what a late frame missed is made up by a few at most.
 - **The cursor is one of the shapes the compositor draws** (`Cursor`, `point_with`), so it is the
   person's own theme at the display's own scale.
+- **What is copied is text, and pasting never waits** (`clipboard.rs`). `ask_to_paste` asks whoever
+  holds the text, and it is there some frames later (`take_what_was_pasted`); both ways through pipes
+  that never block, moved along by `pump`, capped in bytes and given up after five seconds, so a
+  program that hangs hangs alone. What the window copied itself it pastes without asking, and without
+  the protocol that still works. A selection is set with the number of the last press heard, which is
+  what a compositor allows it by
+  (`what_one_window_copies_is_pasted_into_another_and_into_itself`).
 - **A window with no picture is not on screen.** Where no renderer presents into it, `blank`
   attaches one opaque black pixel stretched by the viewport, which maps the window and lets
   it take the keyboard; without the two protocols that needs it answers `ProtocolMissing`.

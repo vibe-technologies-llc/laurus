@@ -394,6 +394,19 @@ pub fn chosen_menu(ui: &mut Ui, bench: &mut Bench) {
         bench.asks.push(Ask::Frame);
     }
 
+    for (said, keys) in [("Copy", "Ctrl+C"), ("Cut", "Ctrl+X")] {
+        if ui
+            .add(egui::Button::new(said).shortcut_text(keys))
+            .clicked()
+        {
+            if said == "Cut" {
+                bench.cut_the_chosen(ui.ctx());
+            } else {
+                bench.copy_the_chosen(ui.ctx());
+            }
+        }
+    }
+
     if ui
         .add(egui::Button::new("Duplicate").shortcut_text("Ctrl+D"))
         .clicked()

@@ -37,6 +37,11 @@ pub enum Error {
         #[source]
         source: laurus_scene::Error,
     },
+    #[error("what was pasted is no part of a scene")]
+    Pasting {
+        #[source]
+        source: laurus_scene::Error,
+    },
     #[error("what the scene places cannot be placed")]
     Placing {
         #[source]

@@ -289,3 +289,69 @@ fn a_file_gives_its_name_to_what_is_made_of_it() {
     assert_eq!(called_after("models/Old Lantern_02.glb"), "old-lantern-02");
     assert_eq!(called_after("—.glb"), "entity");
 }
+
+#[test]
+fn what_is_copied_is_text_that_another_scene_takes_in_under_names_of_its_own() {
+    let from = Scratch::new("copied-from");
+    let into = Scratch::new("copied-into");
+
+    let shelf = "laurus = \"scene\"\nversion = 1\n\n[entities.board]\nname = \"Board\"\n";
+
+    for scratch in [&from, &into] {
+        fs::write(scratch.0.join("shelf.toml"), shelf).expect("a prefab");
+    }
+
+    let mut document = from.opened(
+        r#"laurus = "scene"
+version = 1
+
+[entities.room]
+place = { at = [10.0, 0.0, 0.0], bearing = 90.0 }
+
+[entities.table]
+parent = "room"
+place.at = [0.0, 1.0, -2.0]
+
+[entities.cup]
+parent = "table"
+place.at = [0.0, 1.0, 0.0]
+"#,
+    );
+
+    let shelf = document
+        .place("shelf.toml", &at(3.0))
+        .expect("a prefab")
+        .expect("an id");
+    let text = document
+        .copied(&BTreeSet::from([id("table"), shelf]))
+        .expect("text");
+
+    assert!(text.contains("from = \"shelf.toml\""), "{text}");
+    assert!(!text.contains("Board"), "{text}");
+
+    let mut other =
+        into.opened("laurus = \"scene\"\nversion = 1\n\n[entities.table]\nname = \"Another\"\n");
+
+    let pasted = other.paste(&text).expect("entities");
+
+    assert_eq!(pasted, ids(&["table-2", "shelf"]));
+    assert_eq!(
+        other.scene().entities[&id("cup")].parent,
+        Some(id("table-2"))
+    );
+    assert!(other.scene().entities.contains_key(&id("shelf/board")));
+    assert!(
+        other
+            .standing(&id("cup"))
+            .at
+            .abs_diff_eq(document.standing(&id("cup")).at, 1e-3)
+    );
+
+    other.save().expect("it is saved");
+
+    let revision = other.revision();
+
+    assert!(other.paste("a line from a letter").is_err());
+    assert_eq!(other.revision(), revision);
+    assert_eq!(other.can_undo(), Some("paste"));
+}

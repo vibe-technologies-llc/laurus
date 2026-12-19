@@ -441,11 +441,72 @@ impl Document {
 
     pub fn duplicate(&mut self, tops: &BTreeSet<Id>) -> BTreeSet<Id> {
         let tops = self.outermost(tops);
-        let copied = self.with_all_below(tops.iter().cloned());
+        let copied = self
+            .with_all_below(tops.iter().cloned())
+            .into_iter()
+            .filter_map(|id| {
+                let written = self.scene.entities.get(&id)?.clone();
+
+                Some((id, written))
+            })
+            .collect();
+
+        self.takes_in("duplicate", &tops, copied)
+    }
+
+    pub fn copied(&self, tops: &BTreeSet<Id>) -> Result<String> {
+        let tops = self.outermost(tops);
+        let mut scene = Scene::default();
+
+        for id in self.with_all_below(tops.iter().cloned()) {
+            if let Some(written) = self.scene.entities.get(&id) {
+                scene.entities.insert(id, written.clone());
+            }
+        }
+
+        for id in &tops {
+            let stands = Standing::default().place_of(&self.standing(id));
+
+            if let Some(written) = scene.entities.get_mut(id)
+                && written.parent.take().is_some()
+            {
+                let before = written.part::<Place>().unwrap_or_default();
+
+                written.put(&tidied(&before, &stands));
+            }
+        }
+
+        self.prefabs
+            .copied(&scene, &self.registry)
+            .map_err(|source| Error::Runtime { source })
+    }
+
+    pub fn paste(&mut self, text: &str) -> Result<BTreeSet<Id>> {
+        let scene = self
+            .prefabs
+            .pasted(text, &self.registry)
+            .map_err(|source| Error::Runtime { source })?;
+
+        let tops: Vec<Id> = scene
+            .entities
+            .iter()
+            .filter(|(id, written)| written.parent.is_none() && !id.is_inside())
+            .map(|(id, _)| id.clone())
+            .collect();
+
+        Ok(self.takes_in("paste", &tops, scene.entities))
+    }
+
+    fn takes_in(
+        &mut self,
+        named: &'static str,
+        tops: &[Id],
+        entities: BTreeMap<Id, Written>,
+    ) -> BTreeSet<Id> {
         let mut called: BTreeMap<Id, Id> = BTreeMap::new();
         let mut taken = BTreeSet::new();
 
-        for id in &copied {
+        for id in entities.keys() {
             let inside = id
                 .around()
                 .find_map(|around| id.moved(&around, called.get(&around)?));
@@ -461,10 +522,11 @@ impl Document {
             }
         }
 
-        let copies: Vec<(Id, Written)> = called
-            .iter()
-            .filter_map(|(id, new)| {
-                let mut written = self.scene.entities.get(id)?.clone();
+        self.edit(named, None, |editing| {
+            for (id, mut written) in entities {
+                let Some(new) = called.get(&id) else {
+                    continue;
+                };
 
                 if let Some(parent) = &mut written.parent
                     && let Some(new) = called.get(parent)
@@ -472,13 +534,7 @@ impl Document {
                     *parent = new.clone();
                 }
 
-                Some((new.clone(), written))
-            })
-            .collect();
-
-        self.edit("duplicate", None, |editing| {
-            for (id, written) in copies {
-                editing.put(&id, written);
+                editing.put(new, written);
             }
         });
 

@@ -26,6 +26,7 @@ pub struct Around<'a> {
     pub passed: Duration,
     pub opens_for: Option<Duration>,
     pub spells: &'a dyn Fn(Key) -> Option<char>,
+    pub pasted: Option<String>,
     pub watched: Option<Watched<'a>>,
 }
 
@@ -37,6 +38,8 @@ pub struct Oversight {
     pub stands_at: Option<View>,
     pub lets_the_pointer_go: bool,
     pub asks_what_is_at: Option<[u32; 2]>,
+    pub copies: Option<String>,
+    pub asks_to_paste: bool,
 }
 
 pub trait Overseer {
@@ -56,6 +59,8 @@ impl Overseer for Nobody {
             stands_at: None,
             lets_the_pointer_go: false,
             asks_what_is_at: None,
+            copies: None,
+            asks_to_paste: false,
         })
     }
 

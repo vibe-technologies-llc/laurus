@@ -259,3 +259,68 @@ fn a_hosted_compositor_leaves_nothing_in_the_runtime_folder() {
 
     assert!(remain.is_empty(), "{remain:?}");
 }
+
+fn settle(windows: &mut [&mut Window]) {
+    for _ in 0..10 {
+        for window in windows.iter_mut() {
+            window
+                .pump(Wait::UpTo(Duration::from_millis(5)), &mut Vec::new())
+                .expect("a living connection");
+        }
+    }
+}
+
+fn pasted(into: &mut Window, from: &mut Window) -> String {
+    let began = Instant::now();
+
+    into.ask_to_paste();
+
+    loop {
+        if let Some(text) = into.take_what_was_pasted() {
+            return text;
+        }
+
+        assert!(began.elapsed() < SETTLES_WITHIN, "nothing was pasted");
+
+        settle(&mut [&mut *into, &mut *from]);
+    }
+}
+
+#[test]
+fn what_one_window_copies_is_pasted_into_another_and_into_itself() {
+    let Some(compositor) = Compositor::hosted("1") else {
+        return;
+    };
+
+    let opened = || {
+        let mut window =
+            Window::open_over(compositor.connection(), &request(640, 480)).expect("a window");
+
+        window.blank().expect("a blank window");
+        seen_within(&mut window, |event| *event == Event::Focused(true));
+
+        window
+    };
+    let long = "zażółć gęślą jaźń 🌍\n".repeat(40_000);
+
+    let mut first = opened();
+
+    first.ask_to_paste();
+
+    assert_eq!(first.take_what_was_pasted(), None);
+
+    first.copy(&long);
+    settle(&mut [&mut first]);
+
+    let mut second = opened();
+
+    assert!(pasted(&mut second, &mut first) == long);
+    assert!(pasted(&mut first, &mut second) == long);
+
+    second.copy("second");
+    settle(&mut [&mut second, &mut first]);
+
+    let mut third = opened();
+
+    assert_eq!(pasted(&mut third, &mut second), "second");
+}

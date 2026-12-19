@@ -100,13 +100,24 @@ impl PrefabFiles {
     }
 
     pub fn save(&self, scene: &Scene, path: &Path, registry: &Registry) -> Result<()> {
+        let text = self.copied(scene, registry)?;
+
+        write_whole(path, &[text.as_bytes()]).map_err(|source| Error::Asset { source })
+    }
+
+    pub fn copied(&self, scene: &Scene, registry: &Registry) -> Result<String> {
         let folded = self
             .prefabs
             .folded(scene, registry)
             .map_err(|source| Error::Placing { source })?;
 
-        write_whole(path, &[folded.written(registry).as_bytes()])
-            .map_err(|source| Error::Asset { source })
+        Ok(folded.written(registry))
+    }
+
+    pub fn pasted(&mut self, text: &str, registry: &Registry) -> Result<Scene> {
+        let scene = Scene::read(text, registry).map_err(|source| Error::Pasting { source })?;
+
+        self.unfolded(&scene, registry, MOST_IN_A_SCENE)
     }
 
     fn unfolded(&mut self, scene: &Scene, registry: &Registry, most: usize) -> Result<Scene> {

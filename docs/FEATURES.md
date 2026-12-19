@@ -235,7 +235,8 @@ distance. One system decides it for everything the frame pays for, and one gover
   mapped to and dead zones said in the bindings.
 - [S] **Rebinding from inside a game**: a screen that listens for the next source, says what it was
   bound to before, and writes `bindings.toml`.
-- [S] **The clipboard**, both ways, as text.
+- [S] **Files dropped on the window** from a file manager, as a model brought into the scene; the
+  data device that carries text already is the protocol for it.
 - [M] **Input methods**: the text-input protocol, for what is composed outside the window, as Chinese
   and Japanese are.
 - [M] **Tablets**, which a native Wayland client can finally have (hans's window library had

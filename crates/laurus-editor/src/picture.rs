@@ -49,6 +49,7 @@ pub fn taken(
                 passed: FRAME,
                 opens_for: None,
                 spells: &|_| None,
+                pasted: None,
                 watched: Some(Watched {
                     stage: &mut stage,
                     view,

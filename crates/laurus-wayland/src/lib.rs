@@ -1,5 +1,6 @@
 #![cfg(target_os = "linux")]
 
+mod clipboard;
 mod colour;
 mod described;
 mod error;

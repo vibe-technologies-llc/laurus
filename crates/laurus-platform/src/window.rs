@@ -55,6 +55,12 @@ pub trait Window {
 
     fn typed_by(&self, key: Key) -> Option<char>;
 
+    fn copy(&mut self, text: &str);
+
+    fn ask_to_paste(&mut self);
+
+    fn take_what_was_pasted(&mut self) -> Option<String>;
+
     fn point_with(&mut self, cursor: Cursor);
 
     fn hold_the_pointer(&mut self, held: bool);

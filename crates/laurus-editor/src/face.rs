@@ -28,7 +28,8 @@ pub struct Face {
     context: Context,
     modifiers: egui::Modifiers,
     pointer: Pos2,
-    clipboard: String,
+    copied: Option<String>,
+    pub asks_to_paste: bool,
     seconds: f64,
     focused: bool,
     sheets: Option<Sheets>,
@@ -132,7 +133,8 @@ impl Default for Face {
             context,
             modifiers: egui::Modifiers::NONE,
             pointer: Pos2::ZERO,
-            clipboard: String::new(),
+            copied: None,
+            asks_to_paste: false,
             seconds: 0.0,
             focused: true,
             sheets: None,
@@ -152,6 +154,14 @@ impl Default for Face {
 impl Face {
     pub fn wants_the_keyboard(&self) -> bool {
         self.context.egui_wants_keyboard_input()
+    }
+
+    pub const fn take_what_was_copied(&mut self) -> Option<String> {
+        self.copied.take()
+    }
+
+    pub fn takes_the_wish_to_paste(&mut self) -> bool {
+        mem::take(&mut self.asks_to_paste)
     }
 
     pub fn shows_the_world_in(&mut self, area: Area) {
@@ -184,7 +194,7 @@ impl Face {
 
         for command in output.platform_output.commands {
             match command {
-                OutputCommand::CopyText(text) => self.clipboard = text,
+                OutputCommand::CopyText(text) => self.copied = Some(text),
                 OutputCommand::OpenUrl(_)
                 | OutputCommand::CopyImage(_)
                 | OutputCommand::TextSelectionSettled(_) => {}
@@ -225,6 +235,10 @@ impl Face {
     fn input(&mut self, around: &Around<'_>, hears_keys: bool) -> RawInput {
         let points = around.points_a_pixel;
         let mut events = Vec::with_capacity(around.events.len());
+
+        if let Some(text) = &around.pasted {
+            events.push(Heard::Paste(text.clone()));
+        }
 
         for event in around.events {
             match *event {
@@ -321,7 +335,7 @@ impl Face {
     }
 
     fn key(
-        &self,
+        &mut self,
         key: Key,
         pressed: bool,
         repeat: bool,
@@ -336,7 +350,7 @@ impl Face {
             match heard {
                 egui::Key::C => events.push(Heard::Copy),
                 egui::Key::X => events.push(Heard::Cut),
-                egui::Key::V => events.push(Heard::Paste(self.clipboard.clone())),
+                egui::Key::V => self.asks_to_paste = true,
                 _ => {}
             }
         }
