@@ -127,7 +127,7 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
         instance.worldFromGridBefore,
         gridPlaceBefore(instance, found.y, triangle, between));
 
-    diffuse[pixel] = float4(surface.diffuse, surface.transmission);
+    diffuse[pixel] = float4(surface.diffuse, transmissionOf(surface));
     specular[pixel] = float4(surface.specular, surface.roughness);
     glow[pixel] = float4(min(surface.glow, MOST_IN_A_HALF), surface.bulge);
     facing[pixel] = float4(folded(surface.normal), folded(surface.facing));

@@ -19,8 +19,8 @@ pub use crate::{
     gltf::{imported, links_of},
     library::{Cooked, Library, Made, Wanted},
     model::{
-        Cut, Follows, Lamp, Light, Material, Mesh, Model, Placing, RoughnessIn, Surface, Textured,
-        View,
+        Cut, Follows, Inside, Lamp, Light, Material, Mesh, Model, Placing, RoughnessIn, Surface,
+        Textured, View,
     },
     pack::{Pack, PackedFile, Packing},
     plain::Plain,

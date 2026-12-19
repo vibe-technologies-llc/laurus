@@ -77,14 +77,13 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
     float3 plane = unfolded(turned.zw);
     float3 place = throughPixel(float2(pixel) + 0.5 - frame.jitter) * far;
     float roughness = specular[pixel].a;
-    bool passesThrough = diffuse[pixel].a > 0.0;
     float2 deviation = sqrt(max(varianceAround(int2(pixel)), 0.0)) * SPREAD_OF_LIGHT;
     float2 own = float2(luminance(scattered.rgb), luminance(mirrored.rgb));
     float within = frame.angleOfAPixel * far * float(smoothing.step) * 2.0;
     float sharpness = lerp(SHARPEST, 16.0, saturate(roughness));
     float2 grown = saturate((moments[pixel].zw - 1.0) / FRAMES_OF_YOUTH);
     float lobe = max(
-        passesThrough ? 0.0 : roughness * roughness * PIXELS_A_LOBE_SPREADS_OVER,
+        roughness * roughness * PIXELS_A_LOBE_SPREADS_OVER,
         PIXELS_A_LOBE_SPREADS_OVER_WHILE_YOUNG * (1.0 - grown.y));
     float2 together = 1.0;
     float4 scatteredSum = float4(scattered.rgb, scattered.a * scattered.a);

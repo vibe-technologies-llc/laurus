@@ -269,6 +269,7 @@ impl Painter {
             .shares(traced::bound::LIGHTS, &readied.lights)
             .shares(traced::bound::LAMPS, &readied.lamps)
             .reads(traced::bound::SKY, given.sky)
+            .reads(traced::bound::SEEN, given.seen)
             .reads(traced::bound::DIFFUSE, given.surfaces.diffuse)
             .reads(traced::bound::SPECULAR, given.surfaces.specular)
             .reads(traced::bound::GLOW, given.surfaces.glow)
@@ -337,6 +338,7 @@ impl Painter {
             structure: Self::structure(graph, world, eye, readied)?,
             sky,
             metered: graph.picture_left_in(&eye.metered, ONE_NUMBER, Format::FourFloats),
+            seen,
         };
 
         let (light, reference, live) = if readied.reconstructs() {

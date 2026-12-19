@@ -72,8 +72,22 @@ missing.** Supporting one would mean writing the raster lighting path this desig
 - **A surface smoother than its triangles casts its rays from the surface it stands for**
   (`bulge`): the place is lifted to where the normals say it is, or a coarse curved mesh is
   covered in black facets where the light grazes it.
-- **Thin glass passes light straight on**, tinted, and blended materials are cut away by
-  chance, so both are one path and need no order.
+- **A pane passes light straight on, a solid bends it** (`Inside`): a glTF material with a
+  thickness is filled, any other that transmits is a pane, one sheet standing for both its faces.
+  Rough glass of either kind scatters what it passes (`intoASolid`, `throughAPane`). What a
+  surface reflects comes of its index; inside a solid it is the exact share and whole past the
+  critical angle (`reflectedFrom`). Blended materials are cut away by chance, so all of it is one
+  path and needs no order. Which side a triangle is seen from is told by its normals, so a solid
+  is closed and faces out; an open sheet that is filled is water without a floor.
+- **A path knows what it is inside of** (`Ray`: `inside`, `absorbed`), so what stands in water is
+  dimmed by the water before it. A solid within a solid is bent as if it stood in air. Crossing
+  glass and being reflected inside it cost no bounce, up to `MOST_PASSED_FREELY`.
+- **Light through glass is counted once.** A shadow ray goes straight through, dimmed by
+  how much lies between entering and leaving (`Dimmed`, in whatever order the crossings come, which
+  needs each told of once), and a path that crosses glass keeps the density it last
+  scattered with, so the two share the light as they do with nothing in between. Light gathered by a
+  solid's shape into a bright patch is therefore not shown. A face seen from inside is lit by
+  its own path alone (`mayBeLitFrom`). The `glass` tests hold all of it to arithmetic.
 - **The sky is computed, not painted**: transmittance (`passed`), light scattered more than once
   (`gathered`) and the dome (`sky`) are small tables made each frame from the sun's height, the
   haze and the ground, in photometric units. **They are made in eight bands of wavelength**, not

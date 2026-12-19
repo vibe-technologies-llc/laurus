@@ -25,7 +25,8 @@ public Surface surfaceAt(uint2 pixel, float3 place)
     surface.normal = unfolded(packed.xy);
     surface.facing = unfolded(packed.zw);
     surface.diffuse = held.rgb;
-    surface.transmission = held.a;
+    surface.transmitsAs(held.a);
+    surface.absorbed = 0.0;
     surface.specular = mirrored.rgb;
     surface.roughness = mirrored.a;
     surface.glow = shining.rgb;

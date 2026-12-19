@@ -17,7 +17,7 @@ use rayon::prelude::*;
 
 use self::{
     data::{Data, Source, json_of},
-    document::{AlphaMode, Document, LightKind, Node, TextureInfo},
+    document::{AlphaMode, Document, INDEX_OF_GLASS, LightKind, Node, TextureInfo, Volume},
 };
 use crate::{
     error::{Error, Part, Result},
@@ -25,21 +25,25 @@ use crate::{
     folder::{Folder, INLINE},
     library::{Cooked, Library},
     model::{
-        BYTES_OF_A_NAME, Cut, Follows, Lamp, Light, Material, Model, Placing, RoughnessIn, Surface,
-        Textured, View,
+        BYTES_OF_A_NAME, Cut, Follows, Inside, Lamp, Light, Material, Model, Placing, RoughnessIn,
+        Surface, Textured, View,
     },
     rig::rows_of,
     texture::Role,
 };
 
-const READ_EXTENSIONS: [&str; 6] = [
+const READ_EXTENSIONS: [&str; 8] = [
     "KHR_lights_punctual",
     "KHR_materials_emissive_strength",
+    "KHR_materials_ior",
     "KHR_materials_pbrSpecularGlossiness",
     "KHR_materials_transmission",
+    "KHR_materials_volume",
     "KHR_mesh_quantization",
     "MSFT_texture_dds",
 ];
+const LEAST_INDEX: f32 = 1.0;
+const MOST_INDEX: f32 = 4.0;
 const LEAST_FIELD: f32 = 0.01;
 const MOST_FIELD: f32 = 3.0;
 
@@ -191,6 +195,34 @@ impl Pictures {
     }
 }
 
+fn index_of(asked: f32) -> f32 {
+    if (LEAST_INDEX..=MOST_INDEX).contains(&asked) {
+        asked
+    } else {
+        INDEX_OF_GLASS
+    }
+}
+
+fn inside_of(volume: &Volume) -> Inside {
+    let after_metres = volume.attenuation_distance;
+
+    if volume.thickness_factor <= 0.0 {
+        return Inside::Nothing;
+    }
+
+    if !after_metres.is_finite() || after_metres <= 0.0 {
+        return Inside::Filled {
+            left: [1.0; 3],
+            after_metres: 1.0,
+        };
+    }
+
+    Inside::Filled {
+        left: volume.attenuation_color.map(|part| part.clamp(0.0, 1.0)),
+        after_metres,
+    }
+}
+
 fn material_of(
     document: &Document,
     pictures: &Pictures,
@@ -269,6 +301,8 @@ fn material_of(
             .transmission
             .transmission_factor
             .clamp(0.0, 1.0),
+        index: index_of(material.extensions.bending.ior),
+        inside: inside_of(&material.extensions.volume),
     })
 }
 

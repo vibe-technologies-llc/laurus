@@ -1,5 +1,6 @@
 import shared.buffered;
 import shared.chance;
+import shared.filled;
 import shared.fog;
 import shared.viewed;
 import shared.lighting;
@@ -48,15 +49,17 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
         return;
     }
 
-    Surface surface = surfaceAt(pixel, through * far);
+    Surface surface = filledSurfaceAt(pixel, through * far);
     Lobes lobes = lobesOf(surface, -along);
     float3 found = surface.glow + arrivingAt(surface, lobes, frame.candidates, chance);
     Scattered next = scattered(surface, lobes, chance);
 
     if (frame.bounces > 0 && any(next.weight > 0.0))
     {
-        Ray ray = leaving(surface, lobes, next, far);
-        found += sound(next.weight * gatheredAlong(ray, frame.bounces - 1, chance).light, most);
+        Ray ray = leaving(surface, next, far);
+        uint bounces = frame.bounces - (next.passesThrough ? 0 : 1);
+
+        found += sound(next.weight * gatheredAlong(ray, bounces, chance).light, most);
     }
 
     light[pixel] = float4(sound(found * clear + fog, MOST_LIGHT), 1.0);

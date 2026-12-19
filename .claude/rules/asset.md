@@ -26,7 +26,7 @@ result. It knows nothing of the GPU: what the two share is vocabulary in `laurus
 - **glTF is read by a reader of our own** over `serde_json` (`gltf.rs`), text or binary. The
   published crate does not read quantised attributes or what extensions carry without going
   around it. Read beyond the core: punctual lights, emissive strength, specular and gloss,
-  transmission, quantised meshes and textures in DDS. A document that requires anything else is
+  transmission, index of refraction, volume, quantised meshes and textures in DDS. A document that requires anything else is
   `NeedsExtension`, never half read.
 - **A link stays inside the folder of its document** (`a_link_stays_inside_its_folder`), counts and
   offsets are checked before they are used, and nodes are walked with a list and a mark, so a

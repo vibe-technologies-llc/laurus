@@ -98,7 +98,7 @@ impl Asked {
             .flags(if self.is_opaque {
                 vk::GeometryFlagsKHR::OPAQUE
             } else {
-                vk::GeometryFlagsKHR::empty()
+                vk::GeometryFlagsKHR::NO_DUPLICATE_ANY_HIT_INVOCATION
             })
             .geometry(vk::AccelerationStructureGeometryDataKHR {
                 triangles: vk::AccelerationStructureGeometryTrianglesDataKHR::default()

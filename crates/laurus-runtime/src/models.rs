@@ -14,8 +14,8 @@ use laurus_color::{Chromaticity, Primaries};
 use laurus_physics::{Cast, Form, Forms, Piece, Solid};
 use laurus_platform::Size;
 use laurus_render::{
-    ColoursIn, Cone, Cut, Exposure, Finish, Lamp, Loader, Material, MaterialId, MeshId, Parcel,
-    ParcelId, Placing, RoughnessIn, Shape, Texels, TextureId, Textured, View, World,
+    ColoursIn, Cone, Cut, Exposure, Finish, Inside, Lamp, Loader, Material, MaterialId, MeshId,
+    Parcel, ParcelId, Placing, RoughnessIn, Shape, Texels, TextureId, Textured, View, World,
 };
 use laurus_scene::{self as scene, Standing};
 use rayon::prelude::*;
@@ -242,6 +242,15 @@ fn material_of(
             laurus_asset::Cut::ByChance => Cut::ByChance,
         },
         transmission: material.transmission,
+        index: material.index,
+        inside: match material.inside {
+            laurus_asset::Inside::Nothing => Inside::Nothing,
+
+            laurus_asset::Inside::Filled { left, after_metres } => Inside::Filled {
+                left: Vec3::from(left),
+                after_metres,
+            },
+        },
         colours_in: ColoursIn::Bt709,
     }
 }

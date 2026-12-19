@@ -45,6 +45,7 @@ pub struct Given {
     pub surfaces: Surfaces,
     pub sky: Picture,
     pub metered: Option<Picture>,
+    pub seen: Picture,
 }
 
 #[derive(Clone, Copy)]
@@ -220,6 +221,7 @@ impl Reconstruction {
             .shares(bounced::bound::LIGHTS, &readied.lights)
             .shares(bounced::bound::LAMPS, &readied.lamps)
             .reads(bounced::bound::SKY, given.sky)
+            .reads(bounced::bound::SEEN, given.seen)
             .reads(bounced::bound::METERED, given.metered.unwrap_or(given.sky));
 
         Bounces {

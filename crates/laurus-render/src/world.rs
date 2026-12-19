@@ -8,6 +8,7 @@ use std::{
 };
 
 use glam::Vec3;
+use laurus_color::Primaries;
 use laurus_core::{BYTES_OF_A_CORNER, BYTES_OF_A_HOLD, Coding, Grid};
 use laurus_platform::Size;
 use laurus_vk::{Bottom, Device, Heap, Load, Pixels, Placed, Room, Texture, Triangles};
@@ -33,6 +34,13 @@ const CUT_BELOW: u32 = 4;
 const CUT_BY_CHANCE: u32 = 8;
 const IN_BT709: u32 = 16;
 const IN_DISPLAY_P3: u32 = 32;
+const SOLID: u32 = 64;
+
+pub const INDEX_OF_GLASS: f32 = 1.5;
+const LEAST_INDEX: f32 = 1.0;
+const MOST_INDEX: f32 = 4.0;
+const LEAST_LEFT: f64 = 1e-4;
+const LEAST_METRES: f64 = 1e-6;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct TextureId(u32);
@@ -98,6 +106,12 @@ pub enum ColoursIn {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Inside {
+    Nothing,
+    Filled { left: Vec3, after_metres: f32 },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Material {
     pub colour: Textured<[f32; 4]>,
     pub finish: Finish,
@@ -105,6 +119,8 @@ pub struct Material {
     pub relief: Textured<f32>,
     pub cut: Cut,
     pub transmission: f32,
+    pub index: f32,
+    pub inside: Inside,
     pub colours_in: ColoursIn,
 }
 
@@ -244,6 +260,8 @@ impl Default for Material {
             },
             cut: Cut::Nothing,
             transmission: 0.0,
+            index: INDEX_OF_GLASS,
+            inside: Inside::Nothing,
             colours_in: ColoursIn::Working,
         }
     }
@@ -280,6 +298,35 @@ fn slot_among(textures: &[Texture], texture: Option<TextureId>) -> Result<u32> {
             .map(Texture::slot)
             .ok_or(Error::NotOfThisWorld { index })
     })
+}
+
+fn reflected_by(index: f32) -> f32 {
+    let index = if index.is_finite() {
+        index.clamp(LEAST_INDEX, MOST_INDEX)
+    } else {
+        INDEX_OF_GLASS
+    };
+    let root = (index - 1.0) / (index + 1.0);
+
+    root * root
+}
+
+fn absorbed_by(left: Vec3, after_metres: f32, colours_in: ColoursIn) -> [f32; 3] {
+    let after = f64::from(after_metres);
+
+    if after.is_nan() || after <= 0.0 {
+        return [0.0; 3];
+    }
+
+    let left = left.to_array().map(f64::from);
+    let working = match colours_in {
+        ColoursIn::Working => None,
+        ColoursIn::Bt709 => Primaries::BT709.to(Primaries::WORKING),
+        ColoursIn::DisplayP3 => Primaries::DISPLAY_P3.to(Primaries::WORKING),
+    }
+    .map_or(left, |matrix| matrix * left);
+
+    working.map(|part| (-part.clamp(LEAST_LEFT, 1.0).ln() / after.max(LEAST_METRES)) as f32)
 }
 
 fn written(material: &Material, textures: &[Texture]) -> Result<shaders::Material> {
@@ -322,6 +369,14 @@ fn written(material: &Material, textures: &[Texture]) -> Result<shaders::Materia
         ColoursIn::DisplayP3 => IN_DISPLAY_P3,
     };
 
+    let (of_the_inside, absorbed) = match material.inside {
+        Inside::Filled { left, after_metres } if material.transmission > 0.0 => {
+            (SOLID, absorbed_by(left, after_metres, material.colours_in))
+        }
+
+        _ => (0, [0.0; 3]),
+    };
+
     Ok(shaders::Material {
         colour: material.colour.factor,
         surface,
@@ -334,8 +389,10 @@ fn written(material: &Material, textures: &[Texture]) -> Result<shaders::Materia
         surface_texture,
         glow_texture: slot(material.nits.texture)?,
         relief_texture: slot(material.relief.texture)?,
-        flags: of_the_finish | of_the_cut | of_the_colours,
+        flags: of_the_finish | of_the_cut | of_the_colours | of_the_inside,
         nothing: 0,
+        absorbed,
+        reflects: reflected_by(material.index),
     })
 }
 

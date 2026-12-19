@@ -2,6 +2,8 @@ use std::collections::BTreeMap;
 
 use serde::Deserialize;
 
+pub const INDEX_OF_GLASS: f32 = 1.5;
+
 #[derive(Debug, Default, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Document {
@@ -162,6 +164,10 @@ pub struct MaterialExtensions {
     pub specular_glossiness: Option<SpecularGlossiness>,
     #[serde(rename = "KHR_materials_transmission")]
     pub transmission: Transmission,
+    #[serde(rename = "KHR_materials_ior")]
+    pub bending: Bending,
+    #[serde(rename = "KHR_materials_volume")]
+    pub volume: Volume,
     #[serde(rename = "KHR_materials_emissive_strength")]
     pub emissive_strength: EmissiveStrength,
 }
@@ -170,6 +176,38 @@ pub struct MaterialExtensions {
 #[serde(default, rename_all = "camelCase")]
 pub struct Transmission {
     pub transmission_factor: f32,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(default)]
+pub struct Bending {
+    pub ior: f32,
+}
+
+impl Default for Bending {
+    fn default() -> Self {
+        Self {
+            ior: INDEX_OF_GLASS,
+        }
+    }
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Volume {
+    pub thickness_factor: f32,
+    pub attenuation_distance: f32,
+    pub attenuation_color: [f32; 3],
+}
+
+impl Default for Volume {
+    fn default() -> Self {
+        Self {
+            thickness_factor: 0.0,
+            attenuation_distance: f32::INFINITY,
+            attenuation_color: [1.0; 3],
+        }
+    }
 }
 
 #[derive(Debug, Deserialize)]

@@ -149,7 +149,7 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
 
     float rescaled = frame.exposure / frame.exposureBefore;
     Own ownScattered = ownOf(scatteredLight, int2(pixel), false, luminance(past.scattered.rgb) * rescaled);
-    Own ownMirrored = ownOf(mirroredLight, int2(pixel), framesMirrored <= 0.0 || diffuse[pixel].a <= 0.0, luminance(past.mirrored.rgb) * rescaled);
+    Own ownMirrored = ownOf(mirroredLight, int2(pixel), framesMirrored <= 0.0 || diffuse[pixel].a == 0.0, luminance(past.mirrored.rgb) * rescaled);
     float4 scattered = ownScattered.light;
     float4 mirrored = ownMirrored.light;
     float2 means = float2(ownScattered.mean, ownMirrored.mean);

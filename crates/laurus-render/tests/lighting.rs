@@ -5,9 +5,9 @@ use laurus_color::ImageDescription;
 use laurus_core::{Coding, Corner, Grid};
 use laurus_platform::Size;
 use laurus_render::{
-    Aspect, ColoursIn, Cone, Cut, Effort, Error, Exposure, Finish, Fog, Gpu, Lamp, Loader,
-    Material, MeshId, Placing, Reveal, Scene, Shape, Shot, Sky, Studio, Texels, Textured, Traced,
-    Turns, Validation, View, World,
+    Aspect, ColoursIn, Cone, Cut, Effort, Error, Exposure, Finish, Fog, Gpu, INDEX_OF_GLASS,
+    Inside, Lamp, Loader, Material, MeshId, Placing, Reveal, Scene, Shape, Shot, Sky, Studio,
+    Texels, Textured, Traced, Turns, Validation, View, World,
 };
 
 use crate::gpu_is_skipped;
@@ -20,7 +20,7 @@ const PICTURE: Size = Size {
     width: 48,
     height: 48,
 };
-const NIGHT: Sky = Sky {
+pub(crate) const NIGHT: Sky = Sky {
     toward_the_sun: Vec3::Y,
     lux_above_the_air: 0.0,
     kelvin: 5772.0,
@@ -28,22 +28,22 @@ const NIGHT: Sky = Sky {
     haze: 1.0,
     ground_reflectance: 0.0,
 };
-const NO_STOPS: Exposure = Exposure::Held { stops: 0.0 };
+pub(crate) const NO_STOPS: Exposure = Exposure::Held { stops: 0.0 };
 const NITS_AT_ONE: f32 = 1.2;
 
-struct Square {
-    centre: Vec3,
-    right: Vec3,
-    up: Vec3,
-    material: Material,
+pub(crate) struct Square {
+    pub(crate) centre: Vec3,
+    pub(crate) right: Vec3,
+    pub(crate) up: Vec3,
+    pub(crate) material: Material,
 }
 
-struct Chamber {
-    half: f32,
-    material: Material,
+pub(crate) struct Chamber {
+    pub(crate) half: f32,
+    pub(crate) material: Material,
 }
 
-struct Lit {
+pub(crate) struct Lit {
     gpu: Gpu,
     studio: Studio,
     world: World,
@@ -52,7 +52,7 @@ struct Lit {
     size: Size,
 }
 
-const fn matt(reflects: f32, nits: f32) -> Material {
+pub(crate) const fn matt(reflects: f32, nits: f32) -> Material {
     Material {
         colour: Textured {
             factor: [reflects, reflects, reflects, 1.0],
@@ -73,11 +73,13 @@ const fn matt(reflects: f32, nits: f32) -> Material {
         },
         cut: Cut::Nothing,
         transmission: 0.0,
+        index: INDEX_OF_GLASS,
+        inside: Inside::Nothing,
         colours_in: ColoursIn::Working,
     }
 }
 
-const fn held(position: DVec3, toward: Vec3, up: Vec3, exposure: Exposure) -> View {
+pub(crate) const fn held(position: DVec3, toward: Vec3, up: Vec3, exposure: Exposure) -> View {
     View {
         position,
         toward,
@@ -89,7 +91,7 @@ const fn held(position: DVec3, toward: Vec3, up: Vec3, exposure: Exposure) -> Vi
 }
 
 impl Chamber {
-    fn squares(&self) -> [Square; 6] {
+    pub(crate) fn squares(&self) -> [Square; 6] {
         [
             Vec3::X,
             Vec3::Y,
@@ -135,7 +137,7 @@ fn loaded(loader: &mut Loader, square: &Square) -> MeshId {
 }
 
 impl Lit {
-    fn of(squares: &[Square]) -> Self {
+    pub(crate) fn of(squares: &[Square]) -> Self {
         Self::with(|loader| {
             squares
                 .iter()
@@ -180,7 +182,7 @@ impl Lit {
         )
     }
 
-    fn filmed(
+    pub(crate) fn filmed(
         &mut self,
         lamps: &[Lamp],
         sky: Sky,
@@ -220,18 +222,18 @@ impl Lit {
         light
     }
 
-    fn nits(&mut self, lamps: &[Lamp], sky: Sky, view: View, frames: u32) -> Vec3 {
+    pub(crate) fn nits(&mut self, lamps: &[Lamp], sky: Sky, view: View, frames: u32) -> Vec3 {
         mean_nits(&self.shot(lamps, sky, view, frames))
     }
 
-    fn heard_nothing(&self) {
+    pub(crate) fn heard_nothing(&self) {
         let complaints = self.gpu.complaints();
 
         assert_eq!(complaints.heard, 0, "{:?}", complaints.kept);
     }
 }
 
-fn mean_nits(light: &[[f32; 4]]) -> Vec3 {
+pub(crate) fn mean_nits(light: &[[f32; 4]]) -> Vec3 {
     let together = light
         .iter()
         .map(|[red, green, blue, _]| Vec3::new(*red, *green, *blue))
@@ -240,11 +242,11 @@ fn mean_nits(light: &[[f32; 4]]) -> Vec3 {
     together / light.len() as f32 * NITS_AT_ONE
 }
 
-fn near(found: Vec3, wanted: f32, share: f32) -> bool {
+pub(crate) fn near(found: Vec3, wanted: f32, share: f32) -> bool {
     (found - Vec3::splat(wanted)).abs().max_element() <= wanted * share
 }
 
-fn floor(reflects: f32) -> Square {
+pub(crate) fn floor(reflects: f32) -> Square {
     Square {
         centre: Vec3::ZERO,
         right: Vec3::X * 20.0,
@@ -253,7 +255,7 @@ fn floor(reflects: f32) -> Square {
     }
 }
 
-fn down_at_the_floor(exposure: Exposure) -> View {
+pub(crate) fn down_at_the_floor(exposure: Exposure) -> View {
     held(DVec3::new(0.0, 1.0, 0.0), Vec3::NEG_Y, Vec3::Z, exposure)
 }
 
@@ -459,7 +461,7 @@ fn a_glowing_square_lights_a_floor_by_the_share_of_the_view_it_fills() {
     lit.heard_nothing();
 }
 
-fn walked(view: View, step: DVec3, frames: u32) -> impl Iterator<Item = View> {
+pub(crate) fn walked(view: View, step: DVec3, frames: u32) -> impl Iterator<Item = View> {
     (0..frames).map(move |frame| View {
         position: view.position + step * f64::from(frame),
         ..view

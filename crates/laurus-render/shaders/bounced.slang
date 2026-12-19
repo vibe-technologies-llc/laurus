@@ -1,6 +1,7 @@
 import shared.bounce;
 import shared.buffered;
 import shared.chance;
+import shared.filled;
 import shared.lighting;
 import shared.scattering;
 import shared.shape;
@@ -42,8 +43,8 @@ Returned returned(Surface surface, Lobes lobes, float far, inout Chance chance)
 
     float shown = frame.index == 0 ? 1.0 : metered[uint2(0, 0)].r;
     float most = frame.brightest / max(shown, 1e-6);
-    Ray ray = leaving(surface, lobes, next, far);
-    Along along = gatheredAlong(ray, frame.bounces - 1, chance);
+    Ray ray = leaving(surface, next, far);
+    Along along = gatheredAlong(ray, frame.bounces - (next.passesThrough ? 0 : 1), chance);
 
     found.far = min(along.far, FARTHEST_HIT);
 
@@ -53,7 +54,7 @@ Returned returned(Surface surface, Lobes lobes, float far, inout Chance chance)
 
     found.light = light * kept;
 
-    if (next.straight)
+    if (next.passesThrough)
     {
         found.sharp = light;
         found.light = light;
@@ -100,7 +101,7 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
     {
         Chance chance = Chance.of(pixel, frame.index, 1);
         float3 through = throughPixel(float2(pixel) + 0.5 - frame.jitter);
-        Surface surface = surfaceAt(pixel, through * far);
+        Surface surface = filledSurfaceAt(pixel, through * far);
 
         now = returned(surface, lobesOf(surface, -normalize(through)), far, chance);
     }

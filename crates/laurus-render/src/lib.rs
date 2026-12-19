@@ -40,7 +40,7 @@ pub use crate::{
     scene::{Cone, Exposure, Fog, Lamp, Placing, Pose, Scene, Sky, View},
     studio::{Filmed, Studio},
     world::{
-        ColoursIn, Cut, Finish, Loader, Material, MaterialId, MeshId, Parcel, ParcelId,
-        RoughnessIn, Shape, Texels, TextureId, Textured, World,
+        ColoursIn, Cut, Finish, INDEX_OF_GLASS, Inside, Loader, Material, MaterialId, MeshId,
+        Parcel, ParcelId, RoughnessIn, Shape, Texels, TextureId, Textured, World,
     },
 };

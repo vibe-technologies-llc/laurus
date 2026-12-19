@@ -7,6 +7,7 @@ import shared.world;
 
 static const float SMOOTHEST = 0.002;
 static const float LEAST_SHARE_OF_A_LOBE = 0.1;
+static const float MOST_REFLECTED_BY_A_SOLID = 0.9;
 public static const float SMOOTH_AS_A_MIRROR = 0.4;
 public static const float NOT_TRACED = -1.0;
 
@@ -15,9 +16,8 @@ public struct Scattered
     public float3 toward;
     public float3 weight;
     public float density;
-    public bool straight;
+    public float spread;
     public bool passesThrough;
-    public bool rough;
 };
 
 public struct Lobes
@@ -29,6 +29,8 @@ public struct Lobes
     public float3 brightened;
     public float alpha;
     public float shareOfSpecular;
+    public float reflected;
+    public float through;
 };
 
 public float luminance(float3 working)
@@ -45,6 +47,36 @@ public float3 reflectedHead(float3 specular, float cosine)
     return specular + (edge - specular) * (squared * squared * away);
 }
 
+public float reflectedFrom(float cosine, float index)
+{
+    float squared = (1.0 - cosine * cosine) / (index * index);
+
+    if (squared >= 1.0)
+    {
+        return 1.0;
+    }
+
+    float beyond = sqrt(1.0 - squared);
+    float across = (cosine - index * beyond) / (cosine + index * beyond);
+    float along = (index * cosine - beyond) / (index * cosine + beyond);
+
+    return (across * across + along * along) * 0.5;
+}
+
+public float indexOf(float reflected)
+{
+    float root = sqrt(min(reflected, MOST_REFLECTED_BY_A_SOLID));
+
+    return (1.0 + root) / (1.0 - root);
+}
+
+float3 reflectedToward(Surface surface, float cosine)
+{
+    return surface.within
+        ? float3(reflectedFrom(cosine, 1.0 / indexOf(surface.specular.g)))
+        : surface.specular;
+}
+
 float2 wholeReflection(float roughness, float cosine)
 {
     static const float4 FIRST = float4(-1.0, -0.0275, -0.572, 0.022);
@@ -59,12 +91,13 @@ float2 wholeReflection(float roughness, float cosine)
 float3 wholeOf(Surface surface, float cosine, out float3 brightened)
 {
     float2 fitted = wholeReflection(surface.roughness, cosine);
-    float edge = saturate(50.0 * dot(surface.specular, float3(1.0 / 3.0)));
+    float3 specular = reflectedToward(surface, cosine);
+    float edge = saturate(50.0 * dot(specular, float3(1.0 / 3.0)));
     float lost = max(fitted.x + fitted.y, 0.05);
 
-    brightened = 1.0 + surface.specular * (1.0 / lost - 1.0);
+    brightened = 1.0 + specular * (1.0 / lost - 1.0);
 
-    return saturate(saturate(surface.specular * fitted.x + edge * fitted.y) * brightened);
+    return saturate(saturate(specular * fitted.x + edge * fitted.y) * brightened);
 }
 
 public float3 specularShareOf(Surface surface, float3 from)
@@ -93,10 +126,15 @@ public Lobes lobesOf(Surface surface, float3 from)
 
     lobes.from = from;
     lobes.normal = surface.normal;
-    lobes.specular = surface.specular;
+    lobes.specular = reflectedToward(surface, cosine);
     lobes.brightened = brightened;
     lobes.diffuse = surface.diffuse * (1.0 - whole) * (1.0 - surface.transmission);
     lobes.alpha = max(surface.roughness * surface.roughness, SMOOTHEST);
+
+    float once = lobes.alpha > SMOOTHEST ? whole.g : reflectedHead(lobes.specular, cosine).g;
+
+    lobes.reflected = once;
+    lobes.through = (1.0 - (surface.solid ? once : 2.0 * once / (1.0 + once))) * surface.transmission;
 
     float ofSpecular = luminance(whole);
     float ofDiffuse = luminance(lobes.diffuse);
@@ -167,7 +205,7 @@ public float densityOf(Lobes lobes, float3 toward)
     float visible = spread(lobes.alpha, saturate(dot(lobes.normal, between)))
         * shadowed(lobes.alpha, arriving) / (4.0 * arriving);
 
-    return lerp(leaving / PI, visible, lobes.shareOfSpecular);
+    return lerp(leaving / PI, visible, lobes.shareOfSpecular) * (1.0 - lobes.through);
 }
 
 float3 facet(float3 from, float alpha, float2 chance)
@@ -181,50 +219,82 @@ float3 facet(float3 from, float alpha, float2 chance)
     return normalize(float3(halfway.xy * alpha, max(halfway.z, 1e-6)));
 }
 
+float3 facetOf(Lobes lobes, float2 chance)
+{
+    float3 first;
+    float3 second;
+
+    across(lobes.normal, first, second);
+
+    float3 from = float3(dot(lobes.from, first), dot(lobes.from, second), dot(lobes.from, lobes.normal));
+    float3 between = facet(from, lobes.alpha, chance);
+
+    return first * between.x + second * between.y + lobes.normal * between.z;
+}
+
+float3 throughAPane(Surface surface, Lobes lobes, float3 between)
+{
+    float3 mirrored = reflect(-lobes.from, between);
+    float3 toward = mirrored - lobes.normal * (2.0 * dot(mirrored, lobes.normal));
+
+    return dot(toward, surface.facing) < 0.0 ? normalize(toward) : -lobes.from;
+}
+
+float3 intoASolid(Surface surface, Lobes lobes, float3 between)
+{
+    float index = indexOf(surface.specular.g);
+    float ratio = surface.within ? index : 1.0 / index;
+    float3 tried[3] = { between, lobes.normal, surface.facing };
+
+    for (uint one = 0; one < 3; one++)
+    {
+        float3 toward = refract(-lobes.from, tried[one], ratio);
+
+        if (dot(toward, surface.facing) < 0.0)
+        {
+            return normalize(toward);
+        }
+    }
+
+    return 0.0;
+}
+
+float spreadOf(float alpha)
+{
+    return alpha * 0.25 + (alpha > 0.1 ? 0.1 : 0.0);
+}
+
 public Scattered scattered(Surface surface, Lobes lobes, inout Chance chance)
 {
     Scattered result;
 
-    result.straight = false;
     result.passesThrough = false;
-    result.rough = true;
+    result.spread = lobes.alpha * 0.25 + 0.1;
     result.density = 1.0;
 
-    if (surface.transmission > 0.0)
+    if (lobes.through > 0.0 && chance.one() < lobes.through)
     {
-        float once = reflectedHead(surface.specular, dot(surface.normal, lobes.from)).g;
-        float through = (1.0 - 2.0 * once / (1.0 + once)) * surface.transmission;
+        bool clear = lobes.alpha <= SMOOTHEST;
+        float3 between = clear ? lobes.normal : facetOf(lobes, chance.two());
 
-        if (chance.one() < through)
-        {
-            result.toward = -lobes.from;
-            result.weight = surface.diffuse;
-            result.straight = true;
-            result.passesThrough = true;
+        result.toward = surface.solid
+            ? intoASolid(surface, lobes, between)
+            : throughAPane(surface, lobes, between);
+        result.weight = any(result.toward != 0.0) ? surface.diffuse : float3(0.0);
+        result.spread = clear ? 0.0 : spreadOf(lobes.alpha);
+        result.passesThrough = true;
 
-            return result;
-        }
-
-        result.density = 1.0 - through;
+        return result;
     }
 
-    float still = result.density;
     float picked = chance.one();
     float2 two = chance.two();
+    bool mirrors = picked < lobes.shareOfSpecular;
 
-    if (picked < lobes.shareOfSpecular)
+    if (mirrors)
     {
-        float3 first;
-        float3 second;
-
-        across(lobes.normal, first, second);
-
-        float3 from = float3(dot(lobes.from, first), dot(lobes.from, second), dot(lobes.from, lobes.normal));
-        float3 between = facet(from, lobes.alpha, two);
-        float3 toward = reflect(-from, between);
-
-        result.toward = first * toward.x + second * toward.y + lobes.normal * toward.z;
-        result.rough = lobes.alpha > 0.1;
+        result.toward = reflect(-lobes.from, facetOf(lobes, two));
+        result.spread = spreadOf(lobes.alpha);
     }
     else
     {
@@ -236,6 +306,17 @@ public Scattered scattered(Surface surface, Lobes lobes, inout Chance chance)
             float3(out * cos(around), out * sin(around), sqrt(max(1.0 - two.y, 0.0))));
     }
 
+    if (surface.within)
+    {
+        float share = mirrors ? lobes.shareOfSpecular : 1.0 - lobes.shareOfSpecular;
+
+        result.toward -= surface.facing * (2.0 * min(dot(result.toward, surface.facing), 0.0));
+        result.weight = (mirrors ? float3(lobes.reflected) : lobes.diffuse)
+            / max(share * (1.0 - lobes.through), 1e-6);
+
+        return result;
+    }
+
     float density = densityOf(lobes, result.toward);
 
     if (density <= 0.0 || !surface.mayReach(result.toward))
@@ -245,8 +326,8 @@ public Scattered scattered(Surface surface, Lobes lobes, inout Chance chance)
         return result;
     }
 
-    result.density = density * still;
-    result.weight = scatteredBy(lobes, result.toward) / result.density;
+    result.density = density;
+    result.weight = scatteredBy(lobes, result.toward) / density;
 
     return result;
 }

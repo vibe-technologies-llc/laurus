@@ -12,6 +12,7 @@ import shared.world;
 static const uint BOUNCES_BEFORE_A_PATH_MAY_END = 1;
 public static const float SHORT_OF_THE_LIGHT = 0.999;
 static const float NEAREST_LIGHT = 1e-4;
+static const uint MOST_PASSED_FREELY = 12;
 public static const uint NOT_CUT = 0xff;
 
 public struct Light
@@ -126,11 +127,51 @@ public Struck struck(float3 from, float3 along, float width, inout Chance chance
     return result;
 }
 
+struct Dimmed
+{
+    float3 passed;
+    float3 taken;
+    float3 open;
+
+    static Dimmed notAtAll()
+    {
+        Dimmed dimmed;
+
+        dimmed.passed = 1.0;
+        dimmed.taken = 0.0;
+        dimmed.open = 0.0;
+
+        return dimmed;
+    }
+
+    [mutating]
+    void crosses(Material material, bool entering, float at)
+    {
+        passed *= material.transmission * saturate(material.colour.rgb);
+
+        if ((material.flags & SOLID) == 0)
+        {
+            return;
+        }
+
+        float way = entering ? 1.0 : -1.0;
+
+        passed *= 1.0 - ((material.flags & SPECULAR_AND_GLOSS) != 0 ? material.surface.g : material.reflects);
+        taken -= material.absorbed * (way * at);
+        open += material.absorbed * way;
+    }
+
+    float3 over(float far)
+    {
+        return passed * exp(-max(taken + max(open, 0.0) * far, 0.0));
+    }
+};
+
 public float3 reaching(float3 from, float3 along, float far, inout Chance chance)
 {
     RayQuery<RAY_FLAG_NONE> query;
     RayDesc ray;
-    float3 through = 1.0;
+    Dimmed dimmed = Dimmed.notAtAll();
 
     ray.Origin = from;
     ray.Direction = along;
@@ -151,7 +192,10 @@ public float3 reaching(float3 from, float3 along, float far, inout Chance chance
 
         if (material.transmission > 0.0)
         {
-            through *= material.transmission * saturate(material.colour.rgb);
+            dimmed.crosses(
+                material,
+                query.CandidateTriangleFrontFace(),
+                query.CandidateTriangleRayT());
 
             continue;
         }
@@ -169,7 +213,7 @@ public float3 reaching(float3 from, float3 along, float far, inout Chance chance
 
     return query.CommittedStatus() == COMMITTED_TRIANGLE_HIT
         ? float3(0.0)
-        : through * clearOver(from, along, far);
+        : dimmed.over(far) * clearOver(from, along, far);
 }
 
 public float3 skyToward(float3 along)
@@ -293,7 +337,7 @@ float3 fromTheLights(Surface surface, Lobes lobes, uint candidates, inout Chance
     {
         Offered offered = offeredBy(picked(chance), chance.two(), surface.place);
 
-        if (offered.density <= 0.0 || !surface.mayReach(offered.toward))
+        if (offered.density <= 0.0 || !surface.mayBeLitFrom(offered.toward))
         {
             continue;
         }
@@ -371,7 +415,7 @@ public Sunlit sunlightOn(Surface surface, Lobes lobes, inout Chance chance)
     sunlit.light = 0.0;
     sunlit.reached = 0.0;
 
-    if (!surface.mayReach(sunlit.toward) || densityOf(lobes, sunlit.toward) <= 0.0)
+    if (!surface.mayBeLitFrom(sunlit.toward) || densityOf(lobes, sunlit.toward) <= 0.0)
     {
         return sunlit;
     }
@@ -528,6 +572,34 @@ public struct Ray
     public float spread;
     public float density;
     public bool straight;
+    public float behind;
+    public bool inside;
+    public float3 absorbed;
+
+    [mutating]
+    public void goesOnFrom(Surface surface, Scattered next, float far)
+    {
+        from = surface.leftFrom(next.passesThrough);
+        along = next.toward;
+        spread += next.spread;
+
+        if (next.passesThrough || surface.within)
+        {
+            behind += far;
+        }
+        else
+        {
+            behind = 0.0;
+            density = next.density;
+            straight = false;
+        }
+
+        if (surface.solid)
+        {
+            inside = next.passesThrough != surface.within;
+            absorbed = inside ? surface.absorbed : float3(0.0);
+        }
+    }
 };
 
 public struct Along
@@ -537,17 +609,19 @@ public struct Along
     public float3 facing;
 };
 
-public Ray leaving(Surface surface, Lobes lobes, Scattered next, float far)
+public Ray leaving(Surface surface, Scattered next, float far)
 {
     Ray ray;
 
-    ray.from = surface.leftFrom(next.passesThrough);
-    ray.along = next.toward;
-    ray.spread = frame.angleOfAPixel
-        + (next.straight ? 0.0 : lobes.alpha * 0.25 + (next.rough ? 0.1 : 0.0));
+    ray.spread = frame.angleOfAPixel;
     ray.width = frame.angleOfAPixel * far;
-    ray.density = next.density;
-    ray.straight = next.straight;
+    ray.density = 1.0;
+    ray.straight = true;
+    ray.behind = 0.0;
+    ray.inside = false;
+    ray.absorbed = 0.0;
+
+    ray.goesOnFrom(surface, next, far);
 
     return ray;
 }
@@ -565,6 +639,9 @@ Ray scatteredByFog(float3 place, float3 along, float width, float spread, inout 
     ray.spread = spread + SPREAD_BY_FOG;
     ray.density = phase(dot(along, ray.along));
     ray.straight = false;
+    ray.behind = 0.0;
+    ray.inside = false;
+    ray.absorbed = 0.0;
 
     return ray;
 }
@@ -586,8 +663,9 @@ bool mayGoOn(uint bounce, inout float3 through, inout Chance chance)
     return any(through > 0.0);
 }
 
-public Along gatheredAlong(Ray ray, uint bounces, inout Chance chance)
+public Along gatheredAlong(Ray first, uint bounces, inout Chance chance)
 {
+    Ray ray = first;
     Along found;
     float3 through = 1.0;
 
@@ -596,12 +674,18 @@ public Along gatheredAlong(Ray ray, uint bounces, inout Chance chance)
     found.facing = -ray.along;
 
     bool onlyThrough = ray.straight;
+    uint bounce = 0;
+    uint passed = 0;
 
-    for (uint bounce = 0; bounce <= bounces; bounce++)
+    for (uint step = 0; step <= bounces + MOST_PASSED_FREELY; step++)
     {
         Struck hit = struck(ray.from, ray.along, ray.width, chance);
 
-        if (thereIsFog())
+        if (ray.inside)
+        {
+            through *= exp(-ray.absorbed * (hit.anything ? hit.far : WITHOUT_END));
+        }
+        else if (thereIsFog())
         {
             float reach = hit.anything ? hit.far : WITHOUT_END;
             float thick = -log(1.0 - chance.one());
@@ -611,7 +695,7 @@ public Along gatheredAlong(Ray ray, uint bounces, inout Chance chance)
                 float met = clamp(metreAt(ray.from, ray.along, reach, thick), 0.0, reach);
                 float3 place = ray.from + ray.along * met;
 
-                if (bounce == 0)
+                if (step == 0)
                 {
                     found.far = met;
                 }
@@ -642,6 +726,7 @@ public Along gatheredAlong(Ray ray, uint bounces, inout Chance chance)
                     ray.width + ray.spread * met,
                     ray.spread,
                     chance);
+                bounce++;
 
                 continue;
             }
@@ -672,7 +757,7 @@ public Along gatheredAlong(Ray ray, uint bounces, inout Chance chance)
             reachOf(levelAt(reached, width, ray.along)),
             -ray.along);
 
-        if (bounce == 0)
+        if (step == 0)
         {
             found.far = hit.far;
             found.facing = surface.facing;
@@ -700,37 +785,46 @@ public Along gatheredAlong(Ray ray, uint bounces, inout Chance chance)
                         instance.firstLight + hit.triangle,
                         spanned,
                         ray.along,
-                        hit.far));
+                        ray.behind + hit.far));
             }
 
             found.light += through * surface.glow * weight;
         }
 
-        if (bounce == bounces)
+        bool isSpent = bounce == bounces;
+
+        if (isSpent && (surface.transmission <= 0.0 || passed == MOST_PASSED_FREELY))
         {
             break;
         }
 
         Lobes lobes = lobesOf(surface, -ray.along);
 
-        found.light += through * arrivingAt(surface, lobes, max(frame.candidates / 4, 1), chance);
+        if (!isSpent)
+        {
+            found.light += through * arrivingAt(surface, lobes, max(frame.candidates / 4, 1), chance);
+        }
 
         Scattered next = scattered(surface, lobes, chance);
+        bool isFree = passed < MOST_PASSED_FREELY && (next.passesThrough || surface.within);
 
-        through *= next.weight;
-
-        if (!mayGoOn(bounce, through, chance))
+        if (isSpent && !isFree)
         {
             break;
         }
 
-        ray.from = surface.leftFrom(next.passesThrough);
-        ray.along = next.toward;
+        through *= next.weight;
+        passed += isFree ? 1 : 0;
+        bounce += isFree ? 0 : 1;
+
+        if (!mayGoOn(step, through, chance))
+        {
+            break;
+        }
+
         ray.width = width;
-        ray.spread += next.straight ? 0.0 : lobes.alpha * 0.25 + (next.rough ? 0.1 : 0.0);
-        ray.density = next.density;
-        ray.straight = next.straight;
-        onlyThrough = onlyThrough && next.straight;
+        ray.goesOnFrom(surface, next, hit.far);
+        onlyThrough = onlyThrough && next.passesThrough;
     }
 
     return found;

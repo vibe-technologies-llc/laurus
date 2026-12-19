@@ -13,9 +13,9 @@ public static const uint CUT_BELOW = 4;
 public static const uint CUT_BY_CHANCE = 8;
 public static const uint IN_BT709 = 16;
 public static const uint IN_DISPLAY_P3 = 32;
+public static const uint SOLID = 64;
 
 static const float STEPS = 32767.0;
-static const float REFLECTANCE_OF_A_DIELECTRIC = 0.04;
 static const uint WORDS_OF_A_CORNER = 5;
 
 public struct Instance
@@ -44,6 +44,8 @@ public struct Material
     public uint reliefTexture;
     public uint flags;
     public uint nothing;
+    public float3 absorbed;
+    public float reflects;
 };
 
 [[vk::binding(1, 0)]] public StructuredBuffer<uint> heap;
@@ -96,11 +98,29 @@ public struct Surface
     public float roughness;
     public float3 glow;
     public float transmission;
+    public bool solid;
+    public bool within;
+    public float3 absorbed;
     public float bulge;
+
+    [mutating]
+    public void transmitsAs(float packed)
+    {
+        float held = abs(packed);
+
+        solid = held > 1.0;
+        within = packed < 0.0;
+        transmission = solid ? held - 1.0 : held;
+    }
 
     public bool mayReach(float3 toward)
     {
         return bulge > 0.0 || dot(toward, facing) > 0.0;
+    }
+
+    public bool mayBeLitFrom(float3 toward)
+    {
+        return !within && mayReach(toward);
     }
 
     public float3 leftFrom(bool throughIt)
@@ -110,6 +130,11 @@ public struct Surface
             : pushedOff(place + facing * bulge, facing);
     }
 };
+
+public float transmissionOf(Surface surface)
+{
+    return (surface.solid ? 1.0 + surface.transmission : surface.transmission) * (surface.within ? -1.0 : 1.0);
+}
 
 float stepped(uint word, uint shift)
 {
@@ -317,6 +342,9 @@ public Surface surfaceOf(Reached reached, Material material, Reach reach, float3
     surface.normal = reached.normal;
     surface.glow = glowOf(material, reached.at, reach);
     surface.transmission = material.transmission;
+    surface.solid = (material.flags & SOLID) != 0;
+    surface.within = false;
+    surface.absorbed = material.absorbed;
 
     if ((material.flags & SPECULAR_AND_GLOSS) != 0)
     {
@@ -348,7 +376,7 @@ public Surface surfaceOf(Reached reached, Material material, Reach reach, float3
         }
 
         surface.diffuse = colour * (1.0 - metalness);
-        surface.specular = lerp(float3(REFLECTANCE_OF_A_DIELECTRIC), colour, metalness);
+        surface.specular = lerp(float3(material.reflects), colour, metalness);
         surface.roughness = roughness;
     }
 
@@ -377,6 +405,7 @@ public Surface surfaceOf(Reached reached, Material material, Reach reach, float3
     {
         surface.facing = -surface.facing;
         surface.normal = -surface.normal;
+        surface.within = surface.solid;
         bulge = reached.bulgeUnder;
     }
 

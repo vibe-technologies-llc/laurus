@@ -33,7 +33,6 @@ hans (`~/workspace/hans`, the earlier engine) learnt the hard way.
 Chosen for 0.1.0, in the order they depend on each other: what is still missing between the editor
 there is and a small game somebody else can play. Each is described in `FEATURES.md`.
 
-1. [M · 0.1.0] **Refractive surfaces**
-2. [S · 0.1.0] **Pictures in panels** and **Labels in the world**
-3. [S · 0.1.0] **A motion seen in the editor** and **Marks in a clip**
-4. [M · 0.1.0] **What is chosen, outlined**
+1. [S · 0.1.0] **Pictures in panels** and **Labels in the world**
+2. [S · 0.1.0] **A motion seen in the editor** and **Marks in a clip**
+3. [M · 0.1.0] **What is chosen, outlined**

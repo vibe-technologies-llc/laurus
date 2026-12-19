@@ -53,7 +53,7 @@ public Wanted wantedOf(Reservoir held, Surface surface, Lobes lobes)
 
     Offered offered = offeredBy(held.light, unpackedChance(held.at), surface.place);
 
-    if (offered.density <= 0.0 || !surface.mayReach(offered.toward))
+    if (offered.density <= 0.0 || !surface.mayBeLitFrom(offered.toward))
     {
         return wanted;
     }

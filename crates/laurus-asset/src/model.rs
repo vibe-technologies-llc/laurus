@@ -47,6 +47,12 @@ pub struct Textured<T> {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Inside {
+    Nothing,
+    Filled { left: [f32; 3], after_metres: f32 },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Material {
     pub colour: Textured<[f32; 4]>,
     pub surface: Surface,
@@ -54,6 +60,8 @@ pub struct Material {
     pub relief: Textured<f32>,
     pub cut: Cut,
     pub transmission: f32,
+    pub index: f32,
+    pub inside: Inside,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -202,7 +210,17 @@ fn write_material(writer: &mut Writer, material: &Material) {
         Cut::ByChance => writer.byte(2),
     }
 
-    writer.floats(&[material.transmission]);
+    writer.floats(&[material.transmission, material.index]);
+
+    match material.inside {
+        Inside::Nothing => writer.byte(0),
+
+        Inside::Filled { left, after_metres } => {
+            writer.byte(1);
+            writer.floats(&left);
+            writer.floats(&[after_metres]);
+        }
+    }
 }
 
 fn read_material(reader: &mut Reader<'_>) -> Result<Material> {
@@ -227,6 +245,15 @@ fn read_material(reader: &mut Reader<'_>) -> Result<Material> {
             _ => return Err(reader.unreadable()),
         },
         transmission: reader.float()?,
+        index: reader.float()?,
+        inside: match reader.byte()? {
+            0 => Inside::Nothing,
+            1 => Inside::Filled {
+                left: reader.floats()?,
+                after_metres: reader.float()?,
+            },
+            _ => return Err(reader.unreadable()),
+        },
     })
 }
 
@@ -471,8 +498,8 @@ mod tests {
     use laurus_core::{Corner, Grid, Hold};
 
     use super::{
-        Cut, Follows, Lamp, Light, Material, Mesh, Model, Placing, RoughnessIn, Surface, Textured,
-        View,
+        Cut, Follows, Inside, Lamp, Light, Material, Mesh, Model, Placing, RoughnessIn, Surface,
+        Textured, View,
     };
     use crate::rig::{Between, Clip, Joint, Keys, Rig, Skin, Track};
 
@@ -546,6 +573,11 @@ mod tests {
             },
             cut,
             transmission: 0.5,
+            index: 1.33,
+            inside: Inside::Filled {
+                left: [0.2, 0.5, 0.9],
+                after_metres: 3.0,
+            },
         };
 
         Model {

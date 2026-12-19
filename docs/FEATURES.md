@@ -56,8 +56,10 @@ Each is taken when the work it belongs to starts, and recorded with its reason i
   medium the paths pass through (`render.md`). Left: the clear air between the eye and what it
   looks at, an eye that climbs, clouds, and smoke and fog that fill a place of their own rather
   than the whole world; a moon and stars for a night that is not black.
-- [M] **Refractive surfaces.** Thin glass passes light straight on (`render.md`); a solid that
-  bends it, and absorbs with depth, is not told apart from one.
+- [M] **Refraction, further.** Solids bend and absorb (`render.md`). Left: light gathered into
+  bright patches by glass and water, which shadow rays pass straight through; a solid inside
+  another, a drink in a glass, bent by what they share; textures of transmission and thickness;
+  water an eye is under, dimming what it sees; waves on it; and the colours of a prism.
 - [M] **Alpha-tested geometry at scale.** Foliage makes every ray pay for a texture read;
   opacity micromaps where the driver has them (RADV does not offer them here yet).
 - [M] **Meshes that deform, further.** Skinned meshes are bent on the GPU and their structures
