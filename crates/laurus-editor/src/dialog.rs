@@ -2,22 +2,37 @@ use std::path::{Path, PathBuf};
 
 use egui::{Context, Id, Key, Modal, RichText, ScrollArea, TextEdit, Ui};
 
-use crate::{asked::scene, bench::Ask, files::Kind, look};
+use crate::{bench::Ask, files::Kind, look};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Dialog {
-    Open { typed: String, scenes: Vec<PathBuf> },
-    New { typed: String },
-    SaveAs { typed: String },
-    Unsaved { then: Ask },
+    Open {
+        typed: String,
+        scenes: Vec<PathBuf>,
+        before: Vec<PathBuf>,
+    },
+    New {
+        typed: String,
+    },
+    NewProject {
+        typed: String,
+    },
+    SaveAs {
+        typed: String,
+    },
+    Unsaved {
+        then: Ask,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Answer {
     Never,
-    Open(PathBuf),
-    New(PathBuf),
-    SaveAs(PathBuf),
+    Open(String),
+    OpenThis(PathBuf),
+    New(String),
+    NewProject(String),
+    SaveAs(String),
     SaveThen(Ask),
     LoseThen(Ask),
 }
@@ -32,10 +47,15 @@ fn scenes_in(folder: &Path) -> Vec<PathBuf> {
 }
 
 impl Dialog {
-    pub fn to_open() -> Self {
+    pub fn to_open(scenes: &Path, before: &[PathBuf]) -> Self {
         Self::Open {
             typed: String::new(),
-            scenes: scenes_in(Path::new("scenes")),
+            scenes: scenes_in(scenes),
+            before: before
+                .iter()
+                .filter(|path| path.exists())
+                .cloned()
+                .collect(),
         }
     }
 
@@ -50,7 +70,11 @@ impl Dialog {
             ui.set_width(380.0);
 
             match self {
-                Self::Open { typed, scenes } => to_open(ui, typed, scenes),
+                Self::Open {
+                    typed,
+                    scenes,
+                    before,
+                } => to_open(ui, typed, scenes, before),
 
                 Self::New { typed } => named(
                     ui,
@@ -60,6 +84,15 @@ impl Dialog {
                     typed,
                 )
                 .map(Answer::New),
+
+                Self::NewProject { typed } => named(
+                    ui,
+                    "A new project",
+                    "Make it",
+                    "the folder it is made in",
+                    typed,
+                )
+                .map(Answer::NewProject),
 
                 Self::SaveAs { typed } => {
                     named(ui, "Save the scene as", "Save", "a path to its file", typed)
@@ -97,7 +130,7 @@ fn named(
     does: &str,
     hint: &'static str,
     typed: &mut String,
-) -> Option<PathBuf> {
+) -> Option<String> {
     ui.heading(title);
     ui.add_space(6.0);
 
@@ -109,43 +142,62 @@ fn named(
         .add_enabled(!typed.trim().is_empty(), egui::Button::new(does))
         .clicked();
 
-    ((entered || clicked) && !typed.trim().is_empty()).then(|| scene(typed.trim()))
+    ((entered || clicked) && !typed.trim().is_empty()).then(|| typed.trim().to_owned())
 }
 
-fn to_open(ui: &mut Ui, typed: &mut String, scenes: &[PathBuf]) -> Option<Answer> {
-    ui.heading("Open a scene");
+fn choices(ui: &mut Ui, heading: &str, sought: &str, paths: &[PathBuf]) -> Option<PathBuf> {
+    let mut chosen = None;
+    let shown: Vec<(&PathBuf, String)> = paths
+        .iter()
+        .map(|path| (path, path.display().to_string()))
+        .filter(|(_, shown)| shown.to_lowercase().contains(sought))
+        .collect();
+
+    if !shown.is_empty() {
+        ui.add_space(4.0);
+        ui.label(RichText::new(heading).small().color(look::QUIET));
+    }
+
+    for (path, shown) in shown {
+        let button =
+            egui::Button::selectable(false, shown).min_size(egui::vec2(ui.available_width(), 0.0));
+
+        if ui.add(button).clicked() {
+            chosen = Some(path.clone());
+        }
+    }
+
+    chosen
+}
+
+fn to_open(
+    ui: &mut Ui,
+    typed: &mut String,
+    scenes: &[PathBuf],
+    before: &[PathBuf],
+) -> Option<Answer> {
+    ui.heading("Open a scene or a project");
     ui.add_space(6.0);
 
-    let mut opened = typed_path(ui, "a name, or a path to its file", typed)
-        .then(|| typed.trim().to_owned())
-        .filter(|typed| !typed.is_empty())
-        .map(|typed| scene(&typed));
+    let entered = typed_path(ui, "a name, or a path to a scene or a project", typed);
 
     ui.add_space(6.0);
-    ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
-        let sought = typed.to_lowercase();
 
-        for path in scenes {
-            let shown = path.display().to_string();
+    let chosen = ScrollArea::vertical()
+        .max_height(360.0)
+        .show(ui, |ui| {
+            let sought = typed.to_lowercase();
+            let before = choices(ui, "Opened before", &sought, before);
+            let here = choices(ui, "Scenes here", &sought, scenes);
 
-            if shown.to_lowercase().contains(&sought)
-                && ui
-                    .add(
-                        egui::Button::selectable(false, shown)
-                            .min_size(egui::vec2(ui.available_width(), 0.0)),
-                    )
-                    .clicked()
-            {
-                opened = Some(path.clone());
-            }
-        }
+            before.or(here)
+        })
+        .inner
+        .map(Answer::OpenThis);
 
-        if scenes.is_empty() {
-            ui.label(RichText::new("There are none in the folder scenes.").color(look::QUIET));
-        }
-    });
-
-    opened.map(Answer::Open)
+    chosen.or_else(|| {
+        (entered && !typed.trim().is_empty()).then(|| Answer::Open(typed.trim().to_owned()))
+    })
 }
 
 fn unsaved(ui: &mut Ui, then: &Ask) -> Option<Answer> {

@@ -13,13 +13,17 @@ const MOST_ACROSS: u32 = 16_384;
 const LONGEST_PLAYED: Duration = Duration::from_secs(3600);
 
 pub const HELP: &str = "laurus [scene] [--view name]
+laurus new <folder>
 laurus capture <scene> [--view name] [--frames n] [--size WxH] [--hdr] [--out file.png]
                [--walking metres-a-second] [--traced percent] [--times] [--after seconds]
 laurus views <scene>
 laurus bindings
 laurus scripting
 
-A scene is a path to its file, or the name of one in the scenes folder.
+A scene is a path to its file, the name of one in the scenes folder, or the folder of a
+project, which says what it opens. With none, the project one stands in is opened.
+New begins a project: a scene to walk about in and a few plain shapes to build with.
+
 A capture settles on a still view, or is the last frame of a walk to it as it is played.
 With --traced each side of a walk's frame is traced at that share of what is shown.
 With --after the game of the scene is played for so long before it is looked at.
@@ -38,6 +42,10 @@ pub enum Asked {
     Help,
     Bindings,
     Scripting,
+
+    New {
+        folder: PathBuf,
+    },
 
     Views {
         scene: PathBuf,
@@ -107,7 +115,7 @@ fn percent(value: &str) -> Option<u32> {
 fn scene(word: &str) -> PathBuf {
     let path = Path::new(word);
 
-    if path.extension().is_some() || path.is_file() {
+    if path.extension().is_some() || path.exists() {
         path.to_owned()
     } else {
         Path::new(SCENES).join(word).with_extension("toml")
@@ -190,10 +198,15 @@ impl Asked {
             ["bindings"] => Ok(Self::Bindings),
             ["scripting"] => Ok(Self::Scripting),
             ["capture" | "views"] => Err(Error::NoScene),
+            ["new"] => Err(Error::NoFolder),
 
             [] => Ok(Self::Window {
                 scene: None,
                 view: options.view,
+            }),
+
+            ["new", folder] => Ok(Self::New {
+                folder: PathBuf::from(folder),
             }),
 
             ["views", named] => Ok(Self::Views {
@@ -276,6 +289,7 @@ mod tests {
     #[test]
     fn what_is_not_understood_is_refused_by_name() {
         assert!(matches!(asked("capture"), Err(Error::NoScene)));
+        assert!(matches!(asked("new"), Err(Error::NoFolder)));
         assert!(matches!(
             asked("bistro --sise 4x4"),
             Err(Error::UnknownOption { option }) if option == "--sise"

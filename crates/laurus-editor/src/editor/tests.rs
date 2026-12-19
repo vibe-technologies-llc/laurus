@@ -1,17 +1,22 @@
-use std::{env, fs, path::PathBuf, process, time::Duration};
+use std::{
+    env, fs,
+    path::{Path, PathBuf},
+    process,
+    time::Duration,
+};
 
 use egui::{Pos2, pos2, vec2};
 use glam::DVec3;
 use laurus_platform::{Button, Cursor, Event, Key, Modifiers, Position, Press, Size};
 use laurus_render::{Overlay, View};
 use laurus_runtime::{
-    Around, Folders, Game, Gpu, Overseer as _, Oversight, Stage, Validation, Watched,
+    Around, Folders, Game, Gpu, Opened, Overseer as _, Oversight, Stage, Validation, Watched,
     without_a_window,
 };
 use laurus_scene::{Id, Lamp, Place};
 
-use super::{Editor, begun};
-use crate::{camera::Camera, document::Document, error::Error, log::Messages};
+use super::Editor;
+use crate::{camera::Camera, dialog::Answer, document::Document, error::Error, log::Messages};
 
 const SIZE: Size = Size {
     width: 1600,
@@ -66,7 +71,7 @@ impl Driven {
             Stage::open_to_edit(&gpu, &path, &folders, Game::default()).expect("a stage");
 
         let view = stage.view(None).expect("a view");
-        let mut editor = Editor::new(Messages::default(), folders);
+        let mut editor = Editor::new(Messages::default(), folders).remembering();
 
         editor.opens(&path);
 
@@ -83,6 +88,16 @@ impl Driven {
         }
 
         driven
+    }
+
+    fn opens(&mut self, path: &Path) {
+        let folders = self.editor.bench.folders.clone();
+
+        self.stage =
+            Stage::open_to_edit(&self.gpu, path, &folders, Game::default()).expect("a stage");
+        self.view = self.stage.view(None).expect("a view");
+        self.editor.opens(path);
+        self.frame(&[]);
     }
 
     fn frame(&mut self, events: &[Event]) -> Oversight {
@@ -396,16 +411,55 @@ fn a_frame_is_drawn_within_the_window() {
 }
 
 #[test]
-fn a_new_scene_opens_and_never_takes_the_place_of_another() {
-    let driven = Driven::new("begun");
-    let path = driven.folder.join("new/one.toml");
-    let folders = driven.editor.bench.folders.clone();
+fn a_project_begun_in_the_editor_opens_and_is_remembered() {
+    let mut driven = Driven::new("begun");
 
-    begun(&path).expect("a scene");
+    let folder = driven.folder.join("walk");
 
-    let mut stage =
-        Stage::open_to_edit(&driven.gpu, &path, &folders, Game::default()).expect("a stage");
+    driven.editor.answered(Answer::NewProject(
+        folder.to_str().expect("a path").to_owned(),
+    ));
 
-    assert_eq!(stage.views().len(), 1);
-    assert!(matches!(begun(&path), Err(Error::AlreadyThere { .. })));
+    let first = driven.editor.take_what_to_open().expect("a scene to open");
+
+    assert_eq!(first, folder.join("scenes/start.toml"));
+
+    driven.opens(&first);
+
+    let document = driven.document();
+
+    assert!(document.scene().entities.contains_key(&id("ground")));
+    assert_eq!(
+        driven.editor.bench.called(document),
+        "walk: scenes/start.toml"
+    );
+    assert_eq!(
+        driven.editor.memory.opened(),
+        [folder.clone(), driven.folder.join("scene.toml")]
+    );
+    assert_eq!(
+        driven.editor.bench.scene_named("cellar"),
+        folder.join("scenes/cellar.toml")
+    );
+
+    driven.editor.answered(Answer::New("cellar".to_owned()));
+
+    let cellar = driven.editor.take_what_to_open().expect("a scene to open");
+
+    driven.opens(&cellar);
+    driven.editor.opens_first();
+
+    assert_eq!(
+        Opened::at(&folder)
+            .expect("a project")
+            .project
+            .opens
+            .as_deref(),
+        Some("scenes/cellar.toml")
+    );
+
+    driven.editor.answered(Answer::New("cellar".to_owned()));
+
+    assert_eq!(driven.editor.take_what_to_open(), None);
+    assert!(driven.editor.bench.messages.count() > 0);
 }

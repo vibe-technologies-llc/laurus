@@ -209,13 +209,13 @@ distance. One system decides it for everything the frame pays for, and one gover
 
 ## Editor
 
-- [M] **Projects.** Creating one, opening one without relaunching, settings and preferences
-  as text. Hans wrote absolute engine paths into a new project and read preferences as binary.
 - [M] **Debug views that belong to the engine**, so a game can show them too: each G-buffer
   channel, ray counts, the reference accumulation beside the real-time frame.
 - [S] **What a script takes, in the inspector.** The variables a scene gives a script are shown and
   changed; one it does not give yet can only be added by hand, though the script's own file says
   which there are and what each is when nobody gives it.
+- [S] **What a project says of its own**: its actions and their keys, how large its window opens, how
+  its picture is made where a person has not said otherwise. `project.toml` holds a name and a scene.
 - [S] **The editor as it was left**: the panes where they were put, the scene last open, the view one
   stood at, kept among the person's settings as text.
 - [M] **Nothing lost to a crash.** What is not saved is written beside the scene every so often, and

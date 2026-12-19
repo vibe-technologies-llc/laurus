@@ -1,6 +1,4 @@
 use std::{
-    fs,
-    io::Write as _,
     path::{Path, PathBuf},
     time::Duration,
 };
@@ -9,7 +7,9 @@ use egui::{Button, Key as Pressed, Modifiers, Panel, RichText, Ui};
 use glam::DVec3;
 use laurus_platform::{Button as PointerButton, Event, Key, Press, Size};
 use laurus_render::{Area, Exposure, Overlay, View};
-use laurus_runtime::{Around, Folders, Game, Overseer, Oversight, Stage};
+use laurus_runtime::{
+    Around, Folders, Game, Opened, Overseer, Oversight, Stage, begin_a_scene, scene_asked_for,
+};
 use laurus_scene::{Id, Place, Standing, View as Seen, Written};
 
 use crate::{
@@ -22,18 +22,10 @@ use crate::{
     handles::Tool,
     log::Messages,
     look,
+    memory::Memory,
     panels::viewport::{Sight, tools, views_menu},
 };
 
-const A_NEW_SCENE: &str = "laurus = \"scene\"
-version = 1
-
-[sky]
-
-[entities.view]
-place = { at = [0.0, 1.7, 4.0] }
-view = {}
-";
 const SHARE_OF_THE_LAST_FRAME: f32 = 0.05;
 
 #[derive(Default)]
@@ -54,6 +46,7 @@ pub struct Editor {
     dock: egui_tiles::Tree<Pane>,
     panels: Panels,
     bench: Bench,
+    memory: Memory,
     dialog: Option<Dialog>,
     opening: Option<PathBuf>,
     to_open: Option<PathBuf>,
@@ -118,27 +111,6 @@ impl Passed {
     }
 }
 
-fn begun(path: &Path) -> Result<()> {
-    let beginning = |source| Error::Beginning {
-        path: path.to_owned(),
-        source,
-    };
-
-    if path.exists() {
-        return Err(Error::AlreadyThere {
-            path: path.to_owned(),
-        });
-    }
-
-    if let Some(folder) = path.parent() {
-        fs::create_dir_all(folder).map_err(beginning)?;
-    }
-
-    fs::File::create_new(path)
-        .and_then(|mut file| file.write_all(A_NEW_SCENE.as_bytes()))
-        .map_err(beginning)
-}
-
 impl Editor {
     pub fn new(messages: Messages, folders: Folders) -> Self {
         Self {
@@ -146,6 +118,7 @@ impl Editor {
             dock: laid_out(),
             panels: Panels::default(),
             bench: Bench::new(messages, folders),
+            memory: Memory::default(),
             dialog: None,
             opening: None,
             to_open: None,
@@ -155,6 +128,15 @@ impl Editor {
             passed: Passed::default(),
             seconds_a_frame: 0.0,
         }
+    }
+
+    pub fn remembering(mut self) -> Self {
+        self.memory = self
+            .bench
+            .tried(Memory::within(&self.bench.folders.settings))
+            .unwrap_or_default();
+
+        self
     }
 
     pub fn opens(&mut self, path: &Path) {
@@ -235,15 +217,25 @@ impl Editor {
                 }
             }
 
-            Ask::Open => {
-                if self.unless_unsaved(Ask::Open) {
-                    self.dialog = Some(Dialog::to_open());
+            Ask::NewProject => {
+                if self.unless_unsaved(Ask::NewProject) {
+                    self.dialog = Some(Dialog::NewProject {
+                        typed: String::new(),
+                    });
                 }
             }
 
+            Ask::Open => {
+                if self.unless_unsaved(Ask::Open) {
+                    self.dialog = Some(Dialog::to_open(&self.bench.scenes(), self.memory.opened()));
+                }
+            }
+
+            Ask::OpenFirst => self.opens_first(),
+
             Ask::OpenThis(path) => {
                 if self.unless_unsaved(Ask::OpenThis(path.clone())) {
-                    self.to_open = Some(path);
+                    self.goes_to(&path);
                 }
             }
 
@@ -304,6 +296,34 @@ impl Editor {
         }
     }
 
+    fn goes_to(&mut self, path: &Path) {
+        let scene = scene_asked_for(path).map_err(|source| Error::Runtime { source });
+
+        if let Some(scene) = self.bench.tried(scene) {
+            self.to_open = Some(scene);
+        }
+    }
+
+    fn opens_first(&mut self) {
+        let (Some(project), Some(document)) = (&mut self.bench.project, &self.bench.document)
+        else {
+            return;
+        };
+
+        let inside = std::path::absolute(document.path()).ok().and_then(|path| {
+            path.strip_prefix(&project.folder)
+                .ok()
+                .and_then(Path::to_str)
+                .map(str::to_owned)
+        });
+
+        project.project.opens = inside;
+
+        let saved = project.save().map_err(|source| Error::Runtime { source });
+
+        self.bench.tried(saved);
+    }
+
     fn adds_a_view(&mut self, view: &View) {
         let right = view.toward.cross(view.up).normalize_or(glam::Vec3::X);
         let stands = Standing {
@@ -340,15 +360,35 @@ impl Editor {
 
         match answer {
             Answer::Never => {}
-            Answer::Open(path) => self.to_open = Some(path),
+            Answer::Open(word) => self.goes_to(&self.bench.scene_named(&word)),
+            Answer::OpenThis(path) => self.goes_to(&path),
 
-            Answer::New(path) => {
-                if self.bench.tried(begun(&path)).is_some() {
+            Answer::New(word) => {
+                let path = self.bench.scene_named(&word);
+                let begun = begin_a_scene(&path).map_err(|source| Error::Runtime { source });
+
+                if self.bench.tried(begun).is_some() {
                     self.to_open = Some(path);
                 }
             }
 
-            Answer::SaveAs(path) => {
+            Answer::NewProject(folder) => {
+                let folder = PathBuf::from(folder);
+                let name = folder
+                    .file_name()
+                    .map(|name| name.to_string_lossy().into_owned())
+                    .unwrap_or_default();
+
+                let begun =
+                    Opened::begun(&folder, &name).map_err(|source| Error::Runtime { source });
+
+                if self.bench.tried(begun).is_some() {
+                    self.goes_to(&folder);
+                }
+            }
+
+            Answer::SaveAs(word) => {
+                let path = self.bench.scene_named(&word);
                 let saved = self
                     .bench
                     .document
@@ -380,6 +420,15 @@ impl Editor {
 
         if let Some(path) = self.opening.take() {
             self.bench.takes_up(&path, watched.stage);
+
+            let remembered = self
+                .bench
+                .project
+                .as_ref()
+                .map_or(path.as_path(), |project| project.folder.as_path());
+
+            self.memory.opens(remembered);
+            self.bench.tried(self.memory.keep());
         }
     }
 
@@ -672,10 +721,10 @@ fn menu(ui: &mut Ui, bench: &mut Bench, views: &[(String, View)]) {
                         ""
                     };
 
-                    ui.label(
-                        RichText::new(format!("{unsaved}  {}", document.path().display()))
-                            .color(look::QUIET),
-                    );
+                    let said = RichText::new(format!("{unsaved}  {}", bench.called(document)));
+
+                    ui.add(egui::Label::new(said.color(look::QUIET)).truncate())
+                        .on_hover_text(document.path().display().to_string());
                 }
             });
         });
@@ -683,8 +732,9 @@ fn menu(ui: &mut Ui, bench: &mut Bench, views: &[(String, View)]) {
 }
 
 fn scene_menu(ui: &mut Ui, bench: &mut Bench) {
-    const ASKED: [(&str, &str, Ask, bool); 4] = [
-        ("New…", "Ctrl+N", Ask::New, false),
+    const ASKED: [(&str, &str, Ask, bool); 5] = [
+        ("New project…", "", Ask::NewProject, false),
+        ("New scene…", "Ctrl+N", Ask::New, false),
         ("Open…", "Ctrl+O", Ask::Open, false),
         ("Save", "Ctrl+S", Ask::Save, true),
         ("Save as…", "Ctrl+Shift+S", Ask::SaveAs, true),
@@ -700,6 +750,15 @@ fn scene_menu(ui: &mut Ui, bench: &mut Bench) {
             {
                 bench.asks.push(ask);
             }
+        }
+
+        if bench.project.is_some()
+            && ui
+                .button("Make it what the project opens")
+                .on_hover_text("The scene a player starts in")
+                .clicked()
+        {
+            bench.asks.push(Ask::OpenFirst);
         }
 
         ui.separator();

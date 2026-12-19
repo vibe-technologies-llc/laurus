@@ -69,7 +69,23 @@ pub enum Error {
         #[source]
         source: Box<ScheduleBuildError>,
     },
-    #[error("the file {} is neither beside its scene nor among the sources", path.display())]
+    #[error("the project {} could not be read", path.display())]
+    ReadingAProject {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
+    #[error("the project {} makes no sense", path.display())]
+    Project {
+        path: PathBuf,
+        #[source]
+        source: laurus_scene::Error,
+    },
+    #[error("the project in {} says no scene to open", path.display())]
+    OpensNoScene { path: PathBuf },
+    #[error("there already is a file {}", path.display())]
+    AlreadyThere { path: PathBuf },
+    #[error("the file {} is neither beside its scene, in its project nor among the sources", path.display())]
     NoSuchFile { path: PathBuf },
     #[error("the path {} leads out of the folders a scene's files are read from", path.display())]
     OutsideItsFolders { path: PathBuf },

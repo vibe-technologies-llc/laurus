@@ -29,6 +29,8 @@ mod log;
 #[cfg(target_os = "linux")]
 mod look;
 #[cfg(target_os = "linux")]
+mod memory;
+#[cfg(target_os = "linux")]
 mod panels;
 #[cfg(target_os = "linux")]
 mod picture;

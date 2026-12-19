@@ -1,10 +1,12 @@
 mod clock;
 mod error;
 mod following;
+mod header;
 mod id;
 mod part;
 mod parts;
 mod prefab;
+mod project;
 mod registry;
 mod scene;
 mod standing;
@@ -15,10 +17,12 @@ pub use bevy_ecs as ecs;
 pub use crate::{
     clock::Clock,
     error::{Error, Result},
+    header::{headed, undated},
     id::{Id, Known},
     part::{Part, Wrong, refusal},
     parts::{Fog, Lamp, Model, Place, Sky, Spot, View},
     prefab::{Amiss, Prefabs, Unfolded},
+    project::Project,
     registry::{Registered, Registry},
     scene::{MadeFrom, Name, Parts, Scene, Strays, Unknown, Whole, Written},
     standing::{Between, Standing, everything_stands, remembers_where_it_was, truly_standing},

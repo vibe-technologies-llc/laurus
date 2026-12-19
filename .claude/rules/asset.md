@@ -38,6 +38,10 @@ result. It knows nothing of the GPU: what the two share is vocabulary in `laurus
   what an image claims); the shader multiplies factor by texel first and converts the product
   once (`color.md`).
 
+- **Plain shapes are made as glTF** (`Plain::as_glb`), a metre apart in their grid, and written into a
+  new project as files like any other, so there is one way a model comes in and a person can replace
+  them.
+
 ## Textures
 
 - **Texels are halved in linear light**, colour weighted by its alpha so what is cut away does not

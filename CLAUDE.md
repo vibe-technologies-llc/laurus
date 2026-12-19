@@ -154,7 +154,8 @@ Decided; do not propose again without new evidence.
   its own. `cargo nextest run -p <crate> <name> --no-capture` runs one; a crate's integration
   tests are one binary, `suite`, a module a file, so `-p xtask manifests::` runs one file.
 - `rust-formatter` formats Rust and TOML, `rust-formatter --check` checks; never `cargo fmt`.
-- `cargo run --release -p laurus -- <scene>` plays a scene of `scenes/`; `-- capture <scene>`
+- `cargo run --release -p laurus -- <scene>` plays a scene of `scenes/` or a project's folder;
+  `-- new <folder>` begins a project (`scene.md`); `-- capture <scene>`
   writes a PNG of one, which is how a change to the picture is looked at (`scene.md`), and
   `-- scripting` prints what scripts can do (`script.md`).
 - `cargo run --release -p laurus-editor -- <scene>` edits one; `--picture file.png` draws the

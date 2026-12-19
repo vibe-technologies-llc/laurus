@@ -28,6 +28,11 @@ goes in the window, which events the world hears and where the eye stands.
 - **Places are written tidied**: what a drag did not change keeps its digits exactly, and what it did
   is rounded to a tenth of a millimetre and a thousandth of a degree.
 - What is saved is folded back into its prefabs by the runtime's `PrefabFiles`, the same that opened it.
+- **Opening another scene or project is a new stage in the same window** (`take_what_to_open`). The
+  project is the one the scene stands in, never a state of the editor's own (`scene.md`).
+- **What the editor remembers is `editor.toml` among the person's settings** (`Memory`), text with a
+  header and steps. One that cannot be read is said and then left as it is, not written over, and an
+  editor without a window (`--picture`) keeps nothing (`remembering`).
 
 ## Drawing
 

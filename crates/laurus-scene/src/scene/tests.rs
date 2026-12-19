@@ -1,14 +1,14 @@
 use bevy_ecs::world::World;
 use toml::Table;
 
-use super::{Scene, Written, brought_up_to_date};
+use super::{Scene, Written};
 use crate::{
     error::Error,
     id::{Id, Known},
     part::{Part, Wrong},
     parts::{Fog, Lamp, Model, Place, Spot, View},
     registry::Registry,
-    value::{Kind, Refused, Step, Value},
+    value::{Kind, Refused, Value},
 };
 
 const WHOLE: &str = r#"
@@ -115,15 +115,19 @@ fn what_is_wrong_with_a_scene_is_said() {
     ));
     assert!(matches!(
         wrong("\"scene\"", "\"project\""),
-        Some(Error::NotAScene)
+        Some(Error::NotOfItsKind { kind: "scene" })
     ));
     assert!(matches!(
         wrong("version = 1", "version = 0"),
-        Some(Error::NotAScene)
+        Some(Error::NotOfItsKind { kind: "scene" })
     ));
     assert!(matches!(
         wrong("version = 1", "version = 2"),
-        Some(Error::FromTheFuture { held: 2, known: 1 })
+        Some(Error::FromTheFuture {
+            kind: "scene",
+            held: 2,
+            known: 1,
+        })
     ));
     assert!(matches!(
         wrong("entities.front", "entities.Front"),
@@ -331,34 +335,4 @@ fn a_number_is_written_as_a_person_would_write_it() {
         "{text}"
     );
     assert_eq!(Place::read(&Table::new()), Ok(Place::default()));
-}
-
-#[test]
-fn an_older_scene_goes_through_every_step_since() {
-    const STEPS: &[Step] = &[
-        |mut table| {
-            table.insert("first".to_owned(), true.into());
-            table
-        },
-        |mut table| {
-            let seen = table.contains_key("first");
-
-            table.insert("second".to_owned(), seen.into());
-            table
-        },
-    ];
-
-    let written = |version: u32| -> Table {
-        format!("laurus = \"scene\"\nversion = {version}")
-            .parse()
-            .expect("a table")
-    };
-
-    let oldest = brought_up_to_date(written(1), STEPS).expect("a table");
-    let middle = brought_up_to_date(written(2), STEPS).expect("a table");
-    let newest = brought_up_to_date(written(3), STEPS).expect("a table");
-
-    assert_eq!(oldest["second"].as_bool(), Some(true));
-    assert_eq!(middle["second"].as_bool(), Some(false));
-    assert!(newest.is_empty());
 }

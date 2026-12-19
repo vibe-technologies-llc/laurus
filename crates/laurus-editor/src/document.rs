@@ -304,7 +304,7 @@ impl Document {
             .save(&self.scene, &self.path, &self.registry)
             .map_err(|source| Error::Saving {
                 path: self.path.clone(),
-                source,
+                source: Box::new(source),
             })?;
 
         self.saved = self.now();
@@ -394,7 +394,7 @@ impl Document {
             .placing(&id, file, place, &self.registry)
             .map_err(|source| Error::Placing {
                 file: file.to_owned(),
-                source,
+                source: Box::new(source),
             })?;
 
         self.edit("place", None, |editing| {

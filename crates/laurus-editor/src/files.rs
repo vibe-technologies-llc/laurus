@@ -6,6 +6,7 @@ use std::{
 use crate::glyph;
 
 const MOST_LOOKED_AT: usize = 50_000;
+const PROJECT: &str = "project.toml";
 const DEEPEST: usize = 12;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -33,7 +34,7 @@ impl Kind {
 
     fn of(path: &Path) -> Option<Self> {
         match path.extension()?.to_str()?.to_ascii_lowercase().as_str() {
-            "toml" => Some(Self::Scene),
+            "toml" if path.file_name()? != PROJECT => Some(Self::Scene),
             "gltf" | "glb" => Some(Self::Model),
             "ogg" | "wav" | "flac" | "mp3" => Some(Self::Sound),
             "rhai" => Some(Self::Script),

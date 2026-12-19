@@ -3,7 +3,7 @@ use std::{path::Path, time::Duration};
 use laurus_platform::Size;
 use laurus_runtime::{
     Around, Capture, Filming, Folders, Game, Overseer as _, Stage, Validation, Watched,
-    captured_under, without_a_window,
+    captured_under, scene_asked_for, without_a_window,
 };
 
 use crate::{
@@ -25,6 +25,7 @@ pub fn taken(
 ) -> Result<()> {
     let runtime = |source| Error::Runtime { source };
     let folders = Folders::of_this_person().map_err(runtime)?;
+    let scene = &scene_asked_for(scene).map_err(runtime)?;
     let gpu = without_a_window(Validation::of_this_build()).map_err(runtime)?;
     let size = Size { width, height };
 

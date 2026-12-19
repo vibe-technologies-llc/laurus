@@ -1,0 +1,268 @@
+use std::{
+    fs, io,
+    path::{self, Path, PathBuf},
+};
+
+use laurus_asset::{Plain, write_whole};
+use laurus_scene::Project;
+
+use crate::error::{Error, Result};
+
+const FILE: &str = "project.toml";
+const SCENES: &str = "scenes";
+const MODELS: &str = "models";
+const FIRST_SCENE: &str = "scenes/start.toml";
+const MOST_BYTES_OF_A_PROJECT: u64 = 1 << 20;
+const HIGHEST: usize = 16;
+
+const PLAIN: [(&str, Plain); 4] = [
+    ("ground.glb", Plain::Ground),
+    ("box.glb", Plain::Box),
+    ("ball.glb", Plain::Ball),
+    ("cylinder.glb", Plain::Cylinder),
+];
+
+const START: &str = r#"laurus = "scene"
+version = 1
+
+[sky]
+sun_height = 38.0
+sun_bearing = 140.0
+
+[entities.ground]
+place.at = [0.0, -0.25, 0.0]
+model.file = "models/ground.glb"
+solid.size = [40.0, 0.5, 40.0]
+
+[entities.box]
+place = { at = [-0.8, 0.5, -3.0], bearing = 20.0 }
+model.file = "models/box.glb"
+solid = {}
+body = {}
+
+[entities.ball]
+place = { at = [1.1, 0.5, -2.4] }
+model.file = "models/ball.glb"
+solid = { shape = "ball", bounce = 0.6 }
+body = {}
+
+[entities.view]
+place = { at = [3.6, 2.4, 3.2], bearing = -35.0, pitch = -16.0 }
+view = { rank = 1 }
+
+[entities.person]
+place.at = [0.0, 0.05, 3.0]
+walker = {}
+person = {}
+
+[entities.eyes]
+parent = "person"
+place.at = [0.0, 1.65, 0.0]
+view = { rank = 10, field = 60.0 }
+"#;
+
+const EMPTY: &str = r#"laurus = "scene"
+version = 1
+
+[sky]
+
+[entities.view]
+place.at = [0.0, 1.7, 4.0]
+view = {}
+"#;
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Opened {
+    pub folder: PathBuf,
+    pub project: Project,
+}
+
+impl Opened {
+    pub fn is_at(path: &Path) -> bool {
+        path.join(FILE).is_file() || path.file_name().is_some_and(|name| name == FILE)
+    }
+
+    pub fn at(path: &Path) -> Result<Self> {
+        let file = if path.file_name().is_some_and(|name| name == FILE) {
+            path.to_owned()
+        } else {
+            path.join(FILE)
+        };
+        let reading = |source| Error::ReadingAProject {
+            path: file.clone(),
+            source,
+        };
+
+        let bytes = fs::metadata(&file).map_err(reading)?.len();
+
+        if bytes > MOST_BYTES_OF_A_PROJECT {
+            return Err(reading(io::ErrorKind::FileTooLarge.into()));
+        }
+
+        let text = fs::read_to_string(&file).map_err(reading)?;
+        let project = Project::read(&text).map_err(|source| Error::Project {
+            path: file.clone(),
+            source,
+        })?;
+
+        Ok(Self {
+            folder: file.parent().unwrap_or(Path::new("")).to_owned(),
+            project,
+        })
+    }
+
+    pub fn around(scene: &Path) -> Option<Self> {
+        let scene = path::absolute(scene).ok()?;
+        let folder = scene
+            .ancestors()
+            .skip(1)
+            .take(HIGHEST)
+            .find(|folder| folder.join(FILE).is_file())?;
+
+        Self::at(folder)
+            .inspect_err(|error| {
+                tracing::warn!(
+                    error = error as &dyn std::error::Error,
+                    "the project a scene is in is passed over"
+                );
+            })
+            .ok()
+    }
+
+    pub fn begun(folder: &Path, name: &str) -> Result<Self> {
+        if folder.join(FILE).exists() {
+            return Err(Error::AlreadyThere {
+                path: folder.join(FILE),
+            });
+        }
+
+        let opened = Self {
+            folder: folder.to_owned(),
+            project: Project::named(name, FIRST_SCENE),
+        };
+
+        for (file, plain) in PLAIN {
+            let path = folder.join(MODELS).join(file);
+
+            if !path.exists() {
+                written(&path, &plain.as_glb())?;
+            }
+        }
+
+        if !folder.join(FIRST_SCENE).exists() {
+            written(&folder.join(FIRST_SCENE), START.as_bytes())?;
+        }
+
+        opened.save()?;
+
+        Ok(opened)
+    }
+
+    pub fn save(&self) -> Result<()> {
+        written(&self.folder.join(FILE), self.project.written().as_bytes())
+    }
+
+    pub fn scenes(&self) -> PathBuf {
+        self.folder.join(SCENES)
+    }
+
+    pub fn first_scene(&self) -> Result<PathBuf> {
+        self.project
+            .opens
+            .as_ref()
+            .map(|opens| self.folder.join(opens))
+            .ok_or_else(|| Error::OpensNoScene {
+                path: self.folder.clone(),
+            })
+    }
+}
+
+pub fn begin_a_scene(path: &Path) -> Result<()> {
+    if path.exists() {
+        return Err(Error::AlreadyThere {
+            path: path.to_owned(),
+        });
+    }
+
+    written(path, EMPTY.as_bytes())
+}
+
+pub fn scene_asked_for(word: &Path) -> Result<PathBuf> {
+    if Opened::is_at(word) {
+        return Opened::at(word)?.first_scene();
+    }
+
+    if word.extension().is_some() || word.is_file() {
+        return Ok(word.to_owned());
+    }
+
+    Ok(Path::new(SCENES).join(word).with_extension("toml"))
+}
+
+fn written(path: &Path, bytes: &[u8]) -> Result<()> {
+    write_whole(path, &[bytes]).map_err(|source| Error::Asset { source })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{env, fs, path::PathBuf, process};
+
+    use super::{EMPTY, Opened, START, begin_a_scene, scene_asked_for};
+    use crate::{error::Error, game::Game};
+
+    struct Scratch(PathBuf);
+
+    impl Scratch {
+        fn new(named: &str) -> Self {
+            let folder = env::temp_dir().join(format!("laurus-project-{named}-{}", process::id()));
+
+            fs::create_dir_all(&folder).expect("a scratch folder");
+
+            Self(folder)
+        }
+    }
+
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            fs::remove_dir_all(&self.0).ok();
+        }
+    }
+
+    #[test]
+    fn a_project_begun_is_found_from_its_scenes_and_opens_the_first() {
+        let scratch = Scratch::new("begun");
+        let folder = scratch.0.join("walk");
+
+        let begun = Opened::begun(&folder, "A walk").expect("a project");
+        let start = begun.first_scene().expect("a scene");
+
+        assert!(start.is_file());
+        assert_eq!(Opened::around(&start), Some(begun.clone()));
+        assert_eq!(Opened::at(&folder.join("project.toml")).ok(), Some(begun));
+        assert_eq!(scene_asked_for(&folder).ok(), Some(start));
+        assert!(matches!(
+            Opened::begun(&folder, "Another"),
+            Err(Error::AlreadyThere { .. })
+        ));
+        assert_eq!(Opened::around(&scratch.0.join("scene.toml")), None);
+    }
+
+    #[test]
+    fn what_is_begun_with_is_written_as_the_engine_writes_it() {
+        let game = Game::default();
+
+        for text in [START, EMPTY] {
+            laurus_scene::Scene::read(text, game.registry()).expect("a scene");
+        }
+
+        let scratch = Scratch::new("scene");
+        let path = scratch.0.join("scenes/other.toml");
+
+        begin_a_scene(&path).expect("a scene");
+
+        assert!(matches!(
+            begin_a_scene(&path),
+            Err(Error::AlreadyThere { .. })
+        ));
+    }
+}

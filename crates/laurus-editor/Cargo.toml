@@ -8,6 +8,7 @@ license.workspace = true
 egui.workspace = true
 egui_tiles.workspace = true
 glam.workspace = true
+laurus-asset.workspace = true
 laurus-color.workspace = true
 laurus-platform.workspace = true
 laurus-render.workspace = true
@@ -15,6 +16,7 @@ laurus-runtime.workspace = true
 laurus-scene.workspace = true
 parking_lot.workspace = true
 thiserror.workspace = true
+toml.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 

@@ -1234,6 +1234,7 @@ dependencies = [
  "egui",
  "egui_tiles",
  "glam 0.34.3",
+ "laurus-asset",
  "laurus-color",
  "laurus-platform",
  "laurus-render",
@@ -1241,6 +1242,7 @@ dependencies = [
  "laurus-scene",
  "parking_lot 0.13.0",
  "thiserror",
+ "toml",
  "tracing",
  "tracing-subscriber",
 ]

@@ -4,6 +4,8 @@ use tracing_subscriber::filter::ParseError;
 pub enum Error {
     #[error("no scene was named")]
     NoScene,
+    #[error("no folder was named to begin a project in")]
+    NoFolder,
     #[error("{option} is not an option")]
     UnknownOption { option: String },
     #[error("{option} needs a value after it")]

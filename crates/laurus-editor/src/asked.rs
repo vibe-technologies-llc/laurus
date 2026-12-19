@@ -9,7 +9,9 @@ const MOST_ACROSS: u32 = 16_384;
 pub const HELP: &str = "laurus-editor [scene]
 laurus-editor <scene> --picture file.png [--size WxH] [--selects entity]
 
-A scene is a path to its file, or the name of one in the scenes folder.
+A scene is a path to its file, the name of one in the scenes folder, or the folder of a
+project, which says what it opens. With none, the project one stands in is opened.
+
 With --picture no window is opened: the editor is drawn once, as it would show the
 scene, and written into the file. With --selects an entity of it is selected first.
 
@@ -42,10 +44,10 @@ fn size(value: &str) -> Option<[u32; 2]> {
     Some([across(width)?, across(height)?])
 }
 
-pub fn scene(word: &str) -> PathBuf {
+fn scene(word: &str) -> PathBuf {
     let path = Path::new(word);
 
-    if path.extension().is_some() || path.is_file() {
+    if path.extension().is_some() || path.exists() {
         path.to_owned()
     } else {
         Path::new(SCENES).join(word).with_extension("toml")

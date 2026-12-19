@@ -59,6 +59,22 @@ spot = { inner = 20.0, outer = 45.0 }
 - **A view without `stops` is metered**, `brighter` by so many stops; with them it is held there.
   Views are listed by `rank`, and the first is where a scene is opened.
 
+## Projects
+
+- **A project is a folder with a `project.toml`** (`Project`, read by `Opened`): `name`, and `opens`, the
+  scene it starts in, which stays inside the folder. It holds no absolute path and no path of the
+  engine's, so a project can be moved, shared and diffed. What is not known of it is kept and written
+  back. Every authored format opens with the same two lines, read and stepped by `header.rs` (`undated`,
+  `headed`).
+- **`laurus new <folder>` and the editor begin one alike** (`Opened::begun`): scenes, a first one that
+  can be walked, and `models/` with the plain shapes (`asset.md`). What is already there is never
+  written over (`AlreadyThere`).
+- **A file a scene names is looked for** beside the scene, in the project's folder, then among the
+  sources (`Roots`). The project is the nearest folder above the scene with a `project.toml`
+  (`Opened::around`); one that cannot be read is said in the log and passed over, so a scene still opens.
+- **What is asked for by a word** is a project's folder, a file, or a scene of `scenes/` by its name
+  (`scene_asked_for`).
+
 ## Prefabs
 
 A prefab is a scene placed in another, and any scene is one (`prefab.rs`):

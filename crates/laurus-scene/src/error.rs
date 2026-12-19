@@ -4,15 +4,21 @@ pub type Result<T> = std::result::Result<T, Error>;
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    #[error("this is not text that a scene is written in")]
+    #[error("this is not the text it should be written in")]
     NotText {
         #[source]
         source: Box<toml::de::Error>,
     },
-    #[error("this says it is no laurus scene")]
-    NotAScene,
-    #[error("this scene was written by a newer laurus, as version {held} where {known} is known")]
-    FromTheFuture { held: u32, known: u32 },
+    #[error("this is no laurus {kind}")]
+    NotOfItsKind { kind: &'static str },
+    #[error("this {kind} was written by a newer laurus, as version {held} where {known} is known")]
+    FromTheFuture {
+        kind: &'static str,
+        held: u32,
+        known: u32,
+    },
+    #[error("{path} leads out of the folder of its project")]
+    LeadsOut { path: String },
     #[error("{part} was written by something newer, as version {held} where {known} is known")]
     PartFromTheFuture {
         part: &'static str,

@@ -1,11 +1,11 @@
 use std::{
     collections::BTreeSet,
-    path::{Path, PathBuf},
+    path::{self, Path, PathBuf},
 };
 
 use glam::DVec3;
 use laurus_render::View;
-use laurus_runtime::{Folders, PrefabFiles, Stage};
+use laurus_runtime::{Folders, Opened, PrefabFiles, Stage};
 use laurus_scene::{Id, Model, Place, Registry, Value, Written};
 
 use crate::{
@@ -16,6 +16,7 @@ use crate::{
     log::Messages,
 };
 
+const SCENES: &str = "scenes";
 const SOUND: &str = "sound";
 const SCRIPT: &str = "script";
 const FILE: &str = "file";
@@ -28,7 +29,9 @@ pub enum Ask {
     Save,
     SaveAs,
     New,
+    NewProject,
     Open,
+    OpenFirst,
     OpenThis(PathBuf),
     Leave,
     Frame,
@@ -38,6 +41,7 @@ pub enum Ask {
 
 pub struct Bench {
     pub document: Option<Document>,
+    pub project: Option<Opened>,
     pub chosen: BTreeSet<Id>,
     pub foremost: Option<Id>,
     pub tool: Tool,
@@ -57,6 +61,7 @@ impl Bench {
     pub fn new(messages: Messages, folders: Folders) -> Self {
         Self {
             document: None,
+            project: None,
             chosen: BTreeSet::new(),
             foremost: None,
             tool: Tool::default(),
@@ -85,7 +90,14 @@ impl Bench {
 
         self.chosen.clear();
         self.foremost = None;
-        self.files = Files::within(&[beside, &self.folders.sources]);
+        self.project = Opened::around(path);
+
+        let project = self
+            .project
+            .as_ref()
+            .map_or(beside, |project| project.folder.as_path());
+
+        self.files = Files::within(&[beside, project, &self.folders.sources]);
         self.document = Some(Document::of(
             path,
             written.clone(),
@@ -99,6 +111,36 @@ impl Bench {
         self.chosen.clear();
         self.foremost = None;
         self.plays = false;
+    }
+
+    pub fn scenes(&self) -> PathBuf {
+        self.project
+            .as_ref()
+            .map_or_else(|| PathBuf::from(SCENES), Opened::scenes)
+    }
+
+    pub fn scene_named(&self, word: &str) -> PathBuf {
+        let path = Path::new(word);
+
+        if path.components().count() == 1 && path.extension().is_none() && !path.is_dir() {
+            return self.scenes().join(path).with_extension("toml");
+        }
+
+        match &self.project {
+            Some(project) if !path.exists() => project.folder.join(path),
+            _ => path.to_owned(),
+        }
+    }
+
+    pub fn called(&self, document: &Document) -> String {
+        let within = self.project.as_ref().and_then(|project| {
+            let path = path::absolute(document.path()).ok()?;
+            let within = path.strip_prefix(&project.folder).ok()?;
+
+            Some(format!("{}: {}", project.project.name, within.display()))
+        });
+
+        within.unwrap_or_else(|| document.path().display().to_string())
     }
 
     pub fn another_gesture(&mut self) {

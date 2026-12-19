@@ -1,6 +1,12 @@
-use std::{num::NonZeroU32, path::PathBuf};
+use std::{
+    num::NonZeroU32,
+    path::{Path, PathBuf},
+};
 
-use laurus_runtime::{Error as Failed, Extent, Folders, Game, Request, Session, Step, Validation};
+use laurus_runtime::{
+    Error as Failed, Extent, Folders, Game, Opened, Request, Session, Step, Validation,
+    scene_asked_for,
+};
 
 use crate::{
     editor::Editor,
@@ -23,11 +29,17 @@ pub fn shown(messages: Messages, scene: Option<PathBuf>) -> Result<()> {
     };
     let folders = Folders::of_this_person().map_err(runtime)?;
 
-    let mut editor = Editor::new(messages, folders.clone());
+    let mut editor = Editor::new(messages, folders.clone()).remembering();
     let mut session = Session::open(&request, Validation::of_this_build())
         .map_err(runtime)?
         .with_sound(&request.title);
-    let mut to_open = scene;
+    let here = Path::new(".");
+    let scene = scene.or_else(|| Opened::is_at(here).then(|| here.to_owned()));
+    let mut to_open = scene
+        .as_deref()
+        .map(scene_asked_for)
+        .transpose()
+        .map_err(runtime)?;
 
     if to_open.is_none() {
         editor.asks_what_to_open();

@@ -1,7 +1,9 @@
 use std::path::PathBuf;
 
+use glam::Vec3;
 use laurus_asset::{
-    Cut, Error, Library, Light, Made, Model, RoughnessIn, Surface, Unsupported, Wanted, imported,
+    Cut, Error, Library, Light, Made, Model, Plain, RoughnessIn, Surface, Unsupported, Wanted,
+    imported,
 };
 use laurus_core::Coding;
 
@@ -333,4 +335,33 @@ fn a_normal_or_a_coordinate_that_is_no_number_spoils_nothing_but_a_place_does() 
         bench.model(&floats).err(),
         Some(Error::NotFinite { .. })
     ));
+}
+
+#[test]
+fn every_plain_shape_is_imported_and_faces_outward() {
+    let bench = Bench::set_up();
+
+    for plain in [Plain::Ground, Plain::Box, Plain::Ball, Plain::Cylinder] {
+        let path = bench.scratch.write("plain.glb", &plain.as_glb());
+
+        let model = imported(&path, &bench.library).expect("a model").it;
+        let [mesh] = &model.meshes[..] else {
+            panic!("{plain:?} is {} meshes", model.meshes.len());
+        };
+        let (corners, rest) = mesh.corners.as_chunks();
+
+        assert_eq!(model.textures.len(), 1);
+        assert!(rest.is_empty());
+
+        for side in mesh.indices.as_chunks::<3>().0 {
+            let [a, b, c] = side.map(|index| mesh.grid.unpacked(&corners[index as usize]));
+
+            let [at_a, at_b, at_c] = [&a, &b, &c].map(|corner| Vec3::from(corner.position));
+
+            let faces = (at_b - at_a).cross(at_c - at_a);
+
+            assert!(faces.dot(at_a + at_b + at_c) > 0.0, "{plain:?} {side:?}");
+            assert!(faces.dot(Vec3::from(a.normal)) > 0.0, "{plain:?} {side:?}");
+        }
+    }
 }

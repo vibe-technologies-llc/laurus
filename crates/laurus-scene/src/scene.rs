@@ -14,6 +14,7 @@ use toml::{Table, Value};
 
 use crate::{
     error::{Error, Result},
+    header::{headed, undated},
     id::Id,
     part::Part,
     registry::Registry,
@@ -21,9 +22,7 @@ use crate::{
     value::Step,
 };
 
-const KIND_KEY: &str = "laurus";
 const KIND: &str = "scene";
-const VERSION_KEY: &str = "version";
 const VERSIONS_KEY: &str = "versions";
 const ENTITIES_KEY: &str = "entities";
 const NAME_KEY: &str = "name";
@@ -68,35 +67,6 @@ pub struct Unknown(pub Parts);
 
 #[derive(Clone, Debug, Default, PartialEq, Resource)]
 pub struct Strays(pub BTreeMap<Id, Written>);
-
-fn version_in(table: &mut Table) -> Option<u32> {
-    table
-        .remove(VERSION_KEY)
-        .as_ref()
-        .and_then(Value::as_integer)
-        .and_then(|version| u32::try_from(version).ok())
-        .filter(|version| *version > 0)
-}
-
-fn brought_up_to_date(mut table: Table, steps: &[Step]) -> Result<Table> {
-    if table.remove(KIND_KEY).as_ref().and_then(Value::as_str) != Some(KIND) {
-        return Err(Error::NotAScene);
-    }
-
-    let known = u32::try_from(steps.len())
-        .unwrap_or(u32::MAX)
-        .saturating_add(1);
-    let held = version_in(&mut table).ok_or(Error::NotAScene)?;
-
-    if held > known {
-        return Err(Error::FromTheFuture { held, known });
-    }
-
-    Ok(steps
-        .iter()
-        .skip(held as usize - 1)
-        .fold(table, |table, step| step(table)))
-}
 
 struct Reading<'a> {
     registry: &'a Registry,
@@ -246,15 +216,12 @@ impl Written {
 
 impl Scene {
     pub fn read(text: &str, registry: &Registry) -> Result<Self> {
-        let table: Table = text.parse().map_err(|source| Error::NotText {
-            source: Box::new(source),
-        })?;
+        let mut table = undated(text, KIND, STEPS)?;
 
-        let mut table = brought_up_to_date(table, STEPS)?;
         let mut named = |key: &str| match table.remove(key) {
             None => Ok(Table::new()),
             Some(Value::Table(table)) => Ok(table),
-            Some(_) => Err(Error::NotAScene),
+            Some(_) => Err(Error::NotOfItsKind { kind: KIND }),
         };
 
         let versions = named(VERSIONS_KEY)?;
@@ -270,7 +237,7 @@ impl Scene {
                         .and_then(|version| u32::try_from(version).ok())
                         .filter(|version| *version > 0)
                         .map(|version| (part, version))
-                        .ok_or(Error::NotAScene)
+                        .ok_or(Error::NotOfItsKind { kind: KIND })
                 })
                 .collect::<Result<_>>()?,
         };
@@ -367,10 +334,7 @@ impl Scene {
     }
 
     pub fn written(&self, registry: &Registry) -> String {
-        let mut text = format!(
-            "{KIND_KEY} = \"{KIND}\"\n{VERSION_KEY} = {}\n",
-            STEPS.len() + 1
-        );
+        let mut text = headed(KIND, STEPS);
         let versions: Vec<_> = self
             .parts_named()
             .into_iter()

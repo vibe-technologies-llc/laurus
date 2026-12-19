@@ -25,26 +25,36 @@ pub enum Error {
     Saving {
         path: PathBuf,
         #[source]
-        source: laurus_runtime::Error,
+        source: Box<laurus_runtime::Error>,
     },
     #[error("{file} cannot be placed here")]
     Placing {
         file: String,
         #[source]
-        source: laurus_runtime::Error,
+        source: Box<laurus_runtime::Error>,
     },
     #[error("the editor could not be drawn")]
     Drawing {
         #[source]
         source: laurus_render::Error,
     },
-    #[error("there already is a file {}", path.display())]
-    AlreadyThere { path: PathBuf },
-    #[error("the new scene could not be written to {}", path.display())]
-    Beginning {
+    #[error("what the editor remembers could not be read from {}", path.display())]
+    Remembering {
         path: PathBuf,
         #[source]
         source: io::Error,
+    },
+    #[error("what the editor remembers in {} makes no sense", path.display())]
+    Remembered {
+        path: PathBuf,
+        #[source]
+        source: laurus_scene::Error,
+    },
+    #[error("what the editor remembers could not be written to {}", path.display())]
+    Keeping {
+        path: PathBuf,
+        #[source]
+        source: laurus_asset::Error,
     },
     #[error("the scene has no entity named {word}")]
     NoSuchEntity { word: String },
