@@ -99,6 +99,7 @@ impl Driven {
             library: folder.join("library"),
             settings: folder.join("settings"),
             saves: folder.join("saves"),
+            upscaler: folder.join("fsr"),
         };
 
         fs::create_dir_all(&folder).expect("a folder");

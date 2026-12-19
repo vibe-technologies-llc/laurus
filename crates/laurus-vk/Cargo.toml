@@ -23,6 +23,9 @@ thiserror.workspace = true
 [target.'cfg(target_os = "linux")'.dependencies]
 wayland-client.workspace = true
 
+[target.'cfg(all(target_os = "linux", target_arch = "x86_64"))'.dependencies]
+laurus-pe.workspace = true
+
 [[test]]
 name = "suite"
 path = "tests/suite.rs"

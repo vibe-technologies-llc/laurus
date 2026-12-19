@@ -160,6 +160,13 @@ impl Default for Sky {
 }
 
 impl Exposure {
+    pub(crate) fn against_the_metered(self) -> f32 {
+        match self {
+            Self::Held { stops } => (STOPS_UNTIL_METERED - stops).exp2(),
+            Self::Metered { .. } => 1.0,
+        }
+    }
+
     pub fn while_tracing(self) -> f32 {
         let stops = match self {
             Self::Held { stops } => stops,

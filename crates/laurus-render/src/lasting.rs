@@ -1,18 +1,19 @@
 use laurus_platform::Size;
 use laurus_vk::{
-    Compute, Format, Graph, Kept, Pass, Picture, Records, Sampler, Structure, shader::Binding,
+    Compute, Format, Graph, Kept, Pass, Picture, Records, Rendered, Sampler, Structure, Upscaled,
+    Upscaler, Upscaling, shader::Binding,
 };
 
 use crate::{
     error::Result,
-    eye::{Readied, fogged_over},
+    eye::{NEAREST, Readied, fogged_over},
     gpu::Gpu,
     painter::{Settled, Surfaces, shows_the_world},
     reveal::Live,
     shaders::{
-        Blending, Drifting, Easing, Merged, Resolving, Reusing, Shading, Smoothing, Softening,
-        blended, bounced, composed, drifted, eased, fogged, lit, merged, resolved, reused, shaded,
-        smoothed, softened,
+        Blending, Drifting, Easing, Handing, Merged, Resolving, Reusing, Shading, Smoothing,
+        Softening, blended, bounced, composed, drifted, eased, fogged, handed, lit, merged,
+        resolved, reused, shaded, smoothed, softened,
     },
     world::World,
 };
@@ -37,6 +38,20 @@ pub struct Lasting {
     resolved: Kept,
     fog_straight: Kept,
     fog_around: Kept,
+    upscaling: Option<Learning>,
+}
+
+struct Learning {
+    upscaling: Upscaling,
+    has_begun: bool,
+}
+
+impl Lasting {
+    pub fn saw(&mut self) {
+        if let Some(learning) = &mut self.upscaling {
+            learning.has_begun = true;
+        }
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -97,6 +112,8 @@ pub struct Reconstruction {
     smoothed: Compute,
     composed: Compute,
     resolved: Compute,
+    handed: Compute,
+    upscaler: Option<Upscaler>,
     eased: Compute,
     fogged: Compute,
     drifted: Compute,
@@ -150,11 +167,53 @@ impl Reconstruction {
             smoothed: Compute::new(device, &smoothed::PROGRAM, &smoothed::COMPUTE_MAIN)?,
             composed: Compute::new(device, &composed::PROGRAM, &composed::COMPUTE_MAIN)?,
             resolved: Compute::new(device, &resolved::PROGRAM, &resolved::COMPUTE_MAIN)?,
+            handed: Compute::new(device, &handed::PROGRAM, &handed::COMPUTE_MAIN)?,
+            upscaler: None,
             eased: Compute::new(device, &eased::PROGRAM, &eased::COMPUTE_MAIN)?,
             fogged: Compute::new(device, &fogged::PROGRAM, &fogged::COMPUTE_MAIN)?,
             drifted: Compute::new(device, &drifted::PROGRAM, &drifted::COMPUTE_MAIN)?,
             softened: Compute::new(device, &softened::PROGRAM, &softened::COMPUTE_MAIN)?,
         })
+    }
+
+    pub fn upscale_with(&mut self, upscaler: Option<Upscaler>) {
+        self.upscaler = upscaler;
+    }
+
+    pub fn upscaled_by(&self) -> Option<&str> {
+        self.upscaler.as_ref().map(Upscaler::version)
+    }
+
+    pub fn makes_ready(&mut self, lasting: &mut Lasting, readied: &Readied) {
+        let most = readied.shown;
+        let Some(upscaler) = self.upscaler.as_ref().filter(|_| readied.reconstructs()) else {
+            lasting.upscaling = None;
+
+            return;
+        };
+
+        if lasting
+            .upscaling
+            .as_ref()
+            .is_some_and(|learning| learning.upscaling.most() == most)
+        {
+            return;
+        }
+
+        lasting.upscaling = match Upscaling::new(upscaler, most) {
+            Ok(upscaling) => Some(Learning {
+                upscaling,
+                has_begun: false,
+            }),
+
+            Err(wrong) => {
+                tracing::error!(%wrong, "upscales without FSR from here on");
+
+                self.upscaler = None;
+
+                None
+            }
+        };
     }
 
     fn reused<'a>(
@@ -608,6 +667,48 @@ impl Reconstruction {
         resolved
     }
 
+    fn upscaled<'a>(
+        &'a self,
+        graph: &mut Graph<'a>,
+        learning: &'a Learning,
+        readied: &Readied,
+        given: &Given,
+        light: Picture,
+    ) -> Picture {
+        let size = readied.size;
+        let view = readied.view();
+        let handing = Handing { nearest: NEAREST };
+        let depth = graph.picture(size, Format::OneFloat);
+        let motion = graph.picture(size, Format::TwoHalves);
+
+        let mut pass = graph.compute(&self.handed, size, &handing.bytes());
+
+        pass.shares(handed::bound::FRAME, &readied.frame)
+            .reads(handed::bound::AWAY, given.surfaces.away)
+            .reads(handed::bound::MOTION, given.surfaces.motion);
+
+        let rendered = Rendered {
+            light,
+            depth: pass.writes(handed::bound::DEPTH, depth),
+            motion: pass.writes(handed::bound::MOVED, motion),
+        };
+        let blank = graph.picture(readied.shown, Format::FourHalves);
+
+        graph.upscale(
+            &learning.upscaling,
+            rendered,
+            blank,
+            Upscaled {
+                jitter: readied.jitter,
+                since_the_last: readied.since_the_last,
+                exposed: view.exposure.against_the_metered(),
+                near: NEAREST,
+                field_of_view_down: view.vertical_field,
+                starts_over: !readied.follows || !learning.has_begun,
+            },
+        )
+    }
+
     pub fn of<'a>(
         &'a self,
         graph: &mut Graph<'a>,
@@ -653,7 +754,10 @@ impl Reconstruction {
 
         let light = self.smoothed(graph, lasting, readied, &given.surfaces, light, moments);
         let composed = self.composed(graph, readied, given, light, fog);
-        let resolved = self.resolved(graph, lasting, readied, given, composed);
+        let resolved = match &lasting.upscaling {
+            Some(learning) => self.upscaled(graph, learning, readied, given, composed),
+            None => self.resolved(graph, lasting, readied, given, composed),
+        };
 
         graph.keep_picture(given.surfaces.facing, &lasting.facing);
         graph.keep_picture(given.surfaces.away, &lasting.away);

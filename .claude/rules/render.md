@@ -23,7 +23,7 @@ code is written against, and the order of work is `docs/ROADMAP.md`.
    come from rays leaving it. There are no shadow maps, no clustered light lists, no probes
    and no screen-space stand-ins.
 3. **The traced signal is reconstructed**: reused across pixels and frames, denoised, and
-   upscaled where the output is larger than what was traced.
+   upscaled where the output is larger than what was traced (`upscaling.md`).
 4. **Display mapping is last** (`color.md`).
 
 **A device without hardware ray tracing is refused at start with an error that says what is
@@ -176,8 +176,8 @@ missing.** Supporting one would mean writing the raster lighting path this desig
   Filtered as light, the shadow of a cable and the weave of a cloth were smeared away
   (`a_floor_half_in_the_shade_is_sunlit_alike_live_and_traced_to_the_end`).
 - **Fewer pixels are traced than are shown** (`Traced`, the share of each side). Everything up to
-  `composed` runs at the traced size, on the texture detail of the shown one; `resolved` and
-  `settled` gather the shown picture from where the jitter put each sample. Two thirds of each
+  `composed` runs at the traced size, on the texture detail of the shown one; `resolved`, or FSR 4
+  in its place (`upscaling.md`), and `settled` gather the shown picture from where the jitter put each sample. Two thirds of each
   side costs about half and is hard to tell from the whole.
 - **A change of the traced size forgets nothing.** Every history is read through `sizeBefore`
   (`amongThePixelsBefore`); dropping them darkened the picture for a dozen frames, the light being
@@ -273,8 +273,9 @@ world it must eventually hold, not for the test scene in front of it.
   read and written without a format in the shader (the format is the picture's, said once in
   Rust), dynamic rendering, synchronization2, the three of ray tracing, samplers that reach along
   a slope (`SamplerAnisotropy`, or every floor is a blur), and `GeometryShader`, which no one uses
-  but without which a fragment is not told its triangle. What is merely useful (mesh shaders,
-  present timing, HDR metadata) is optional and probed when its code lands.
+  but without which a fragment is not told its triangle: `REQUIRED`. What is merely useful is optional: what
+  FSR 4 asks for is enabled whole where a device has it (`OF_AN_UPSCALER`, `upscaling.md`), and
+  mesh shaders, present timing and HDR metadata are probed when their code lands.
 - **A feature is declared once.** `Feature` is the list; the one `match` in `features.rs`
   ties each to its field of Vulkan's structures, and both asking a device what it offers and
   asking for it at creation go through that match
@@ -508,7 +509,7 @@ replaced in the middle of play stalls nothing. A command buffer waits on the sam
   The layouts and barriers that make a command valid are preconditions of the foreign calls,
   so the types that make them true sit with the `unsafe`; the renderer declares the frame and
   records nothing itself. A pass is a kind of work (`fill`, `raster`, `compute`, `structure`,
-  `read`), never a closure handed a command buffer, so what it reads and writes is what it does and cannot be declared wrongly.
+  `upscale`, `read`), never a closure handed a command buffer, so what it reads and writes is what it does and cannot be declared wrongly.
 - **Writing a picture gives a new version of it, and a pass names the version it reads.** From
   that alone the planner (`Declared`, arithmetic with no device in it) derives the frame: a
   pass runs after the one that wrote what it reads and before the one that replaces it,

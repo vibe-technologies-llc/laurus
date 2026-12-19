@@ -1,0 +1,24 @@
+[package]
+name = "laurus-pe"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+doctest = false
+
+[target.'cfg(all(target_os = "linux", target_arch = "x86_64"))'.dependencies]
+blake3.workspace = true
+libc.workspace = true
+parking_lot.workspace = true
+parking_lot_core.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+[lints.rust]
+unsafe_code = "allow"
+unsafe_op_in_unsafe_fn = "deny"
+
+[lints.clippy]
+result_large_err = "deny"
+disallowed_types = "deny"

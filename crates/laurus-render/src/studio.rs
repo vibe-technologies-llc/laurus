@@ -1,8 +1,8 @@
-use std::iter;
+use std::{iter, path::Path};
 
 use laurus_color::ImageDescription;
 use laurus_platform::Size;
-use laurus_vk::{Canvas, Format, Graph, Recorder, Timed};
+use laurus_vk::{Canvas, Format, Graph, Recorder, Timed, Upscaler};
 
 use crate::{
     developing::Developing,
@@ -23,6 +23,7 @@ pub struct Studio {
     developed: Developing,
     underneath: Developing,
     layer: Layer,
+    gpu: Gpu,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -71,7 +72,20 @@ impl Studio {
             developed: Developing::onto(&canvas)?,
             underneath: Developing::onto(&Canvas::of_pictures(gpu.device(), LIGHT))?,
             layer: Layer::new(gpu, &canvas)?,
+            gpu: gpu.clone(),
         })
+    }
+
+    pub fn upscale_with(&mut self, folder: &Path) -> Result<()> {
+        let upscaler = Upscaler::open(self.gpu.device(), folder)?;
+
+        self.painter.upscale_with(Some(upscaler));
+
+        Ok(())
+    }
+
+    pub fn upscaled_by(&self) -> Option<&str> {
+        self.painter.upscaled_by()
     }
 
     pub fn filmed<'a>(
@@ -130,7 +144,7 @@ impl Studio {
         shot: &Shot<'_>,
         pixels: Option<(&ImageDescription, Option<(&Cover<'_>, Size)>)>,
     ) -> Result<Option<Filmed>> {
-        let readied = eye.readied(world, shot)?;
+        let readied = self.painter.readied(world, eye, shot)?;
         let mut graph = Graph::new();
 
         let painted = self.painter.painted(&mut graph, world, eye, &readied)?;

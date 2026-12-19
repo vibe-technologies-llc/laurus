@@ -1,3 +1,8 @@
+#![cfg_attr(
+    not(all(target_os = "linux", target_arch = "x86_64")),
+    allow(dead_code)
+)]
+
 mod binding;
 mod device;
 mod error;
@@ -18,16 +23,22 @@ mod structure;
 mod surface;
 mod swapchain;
 mod texture;
+mod upscaled;
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+mod upscaler;
+#[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
+#[path = "upscaler/absent.rs"]
+mod upscaler;
 mod version;
 
 pub use crate::{
     binding::Sampler,
     device::{Description, Device, Kind},
-    error::{Error, Memory, Op, Refusals, Refused, Result},
+    error::{Call, Error, Memory, Op, Refusals, Refused, Result},
     format::Format,
     graph::{
         BYTES_OF_A_WRITTEN_DRAW, Bend, Clip, Draw, Filling, Flat, Graph, Kept, Misdeclared, Over,
-        Pass, Picture, Ran, Reading, Recorder, Records, Run, Shared, Structure, Timed,
+        Pass, Picture, Ran, Reading, Recorder, Records, Rendered, Run, Shared, Structure, Timed,
     },
     heap::{Heap, Placed},
     instance::{Complaint, Complaints, Instance, Validation},
@@ -39,5 +50,7 @@ pub use crate::{
     surface::Surface,
     swapchain::{Acquired, Frame, Presented, Swapchain},
     texture::Texture,
+    upscaled::Upscaled,
+    upscaler::{Upscaler, Upscaling, name_of_the_upscalers_part, parts_of_the_upscaler},
     version::Version,
 };

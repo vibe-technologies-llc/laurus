@@ -1,6 +1,33 @@
+use std::{ffi::c_void, ptr};
+
 use ash::vk;
 
 use crate::require::{Feature, Features};
+
+#[repr(C)]
+struct SmallFloatFeatures {
+    s_type: vk::StructureType,
+    p_next: *mut c_void,
+    shader_float8: vk::Bool32,
+    shader_float8_cooperative_matrix: vk::Bool32,
+}
+
+impl SmallFloatFeatures {
+    const TAG: vk::StructureType = vk::StructureType::from_raw(1_000_567_000);
+}
+
+impl Default for SmallFloatFeatures {
+    fn default() -> Self {
+        Self {
+            s_type: Self::TAG,
+            p_next: ptr::null_mut(),
+            shader_float8: vk::FALSE,
+            shader_float8_cooperative_matrix: vk::FALSE,
+        }
+    }
+}
+
+unsafe impl vk::ExtendsPhysicalDeviceFeatures2 for SmallFloatFeatures {}
 
 #[derive(Default)]
 struct Chain {
@@ -11,6 +38,9 @@ struct Chain {
     structures: vk::PhysicalDeviceAccelerationStructureFeaturesKHR<'static>,
     pipelines: vk::PhysicalDeviceRayTracingPipelineFeaturesKHR<'static>,
     queries: vk::PhysicalDeviceRayQueryFeaturesKHR<'static>,
+    matrices: vk::PhysicalDeviceCooperativeMatrixFeaturesKHR<'static>,
+    small_floats: SmallFloatFeatures,
+    knows_of_matrices: bool,
 }
 
 impl Chain {
@@ -68,16 +98,39 @@ impl Chain {
             Feature::AccelerationStructure => &mut self.structures.acceleration_structure,
             Feature::RayTracingPipeline => &mut self.pipelines.ray_tracing_pipeline,
             Feature::RayQuery => &mut self.queries.ray_query,
+            Feature::ShaderInt8 => &mut self.of_1_2.shader_int8,
+            Feature::ShaderFloat16 => &mut self.of_1_2.shader_float16,
+            Feature::StorageBuffer16BitAccess => &mut self.of_1_1.storage_buffer16_bit_access,
+            Feature::VariablePointers => &mut self.of_1_1.variable_pointers,
+
+            Feature::VariablePointersStorageBuffer => {
+                &mut self.of_1_1.variable_pointers_storage_buffer
+            }
+
+            Feature::VulkanMemoryModel => &mut self.of_1_2.vulkan_memory_model,
+
+            Feature::VulkanMemoryModelDeviceScope => {
+                &mut self.of_1_2.vulkan_memory_model_device_scope
+            }
+
+            Feature::SubgroupSizeControl => &mut self.of_1_3.subgroup_size_control,
+            Feature::ComputeFullSubgroups => &mut self.of_1_3.compute_full_subgroups,
+            Feature::CooperativeMatrix => &mut self.matrices.cooperative_matrix,
+            Feature::ShaderFloat8 => &mut self.small_floats.shader_float8,
+
+            Feature::ShaderFloat8CooperativeMatrix => {
+                &mut self.small_floats.shader_float8_cooperative_matrix
+            }
         }
     }
 
     fn asking_for(features: Features) -> Self {
-        let mut chain = Self::default();
+        let mut chain = Self {
+            knows_of_matrices: features.has(Feature::CooperativeMatrix),
+            ..Self::default()
+        };
 
-        for feature in Feature::ALL
-            .into_iter()
-            .filter(|feature| features.has(*feature))
-        {
+        for feature in Feature::every().filter(|feature| features.has(*feature)) {
             *chain.slot(feature) = vk::TRUE;
         }
 
@@ -85,26 +138,40 @@ impl Chain {
     }
 
     fn answered(mut self) -> Features {
-        Feature::ALL
-            .into_iter()
+        Feature::every()
             .filter(|feature| *self.slot(*feature) == vk::TRUE)
             .collect()
     }
 
     fn linked_once(&mut self) -> vk::PhysicalDeviceFeatures2<'_> {
-        vk::PhysicalDeviceFeatures2::default()
+        let linked = vk::PhysicalDeviceFeatures2::default()
             .features(self.of_1_0)
             .push_next(&mut self.of_1_1)
             .push_next(&mut self.of_1_2)
             .push_next(&mut self.of_1_3)
             .push_next(&mut self.structures)
             .push_next(&mut self.pipelines)
-            .push_next(&mut self.queries)
+            .push_next(&mut self.queries);
+
+        if self.knows_of_matrices {
+            linked
+                .push_next(&mut self.matrices)
+                .push_next(&mut self.small_floats)
+        } else {
+            linked
+        }
     }
 }
 
-pub fn offered_by(instance: &ash::Instance, physical: vk::PhysicalDevice) -> Features {
-    let mut chain = Chain::default();
+pub fn offered_by(
+    instance: &ash::Instance,
+    physical: vk::PhysicalDevice,
+    knows_of_matrices: bool,
+) -> Features {
+    let mut chain = Chain {
+        knows_of_matrices,
+        ..Chain::default()
+    };
 
     let mut asked = chain.linked_once();
 
@@ -134,7 +201,7 @@ mod tests {
 
     #[test]
     fn every_feature_asked_for_is_the_one_answered() {
-        for feature in Feature::ALL {
+        for feature in Feature::every() {
             let alone = Features::NONE.with(feature);
 
             assert_eq!(Chain::asking_for(alone).answered(), alone);
@@ -144,9 +211,9 @@ mod tests {
     #[test]
     fn a_chain_asking_for_nothing_answers_nothing() {
         assert_eq!(Chain::default().answered(), Features::NONE);
-        assert_eq!(
-            Chain::asking_for(Features::all()).answered(),
-            Features::all()
-        );
+
+        let everything = Features::required().and(Features::of_an_upscaler());
+
+        assert_eq!(Chain::asking_for(everything).answered(), everything);
     }
 }

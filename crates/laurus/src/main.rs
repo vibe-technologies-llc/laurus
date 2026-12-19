@@ -22,7 +22,7 @@ mod here {
     use laurus_runtime::{
         Aspect, Bound, Capture, Effort, Filming, Folders, Game, Gpu, Opened, Reveal, Room, Session,
         Size, Stage, Timed, Traced, Validation, captured, exported, hills_into, packed_beside,
-        plant_into, scene_asked_for, window_for,
+        plant_into, scene_asked_for, upscaler_for, upscaler_taken_in, window_for,
     };
 
     use crate::{
@@ -96,6 +96,12 @@ mod here {
 
             Asked::Scripting => print!("{}", Game::default().scripting()),
 
+            Asked::Fsr { from } => {
+                let folder = upscaler_taken_in(&from, &Folders::of_this_person()?)?;
+
+                println!("{}", folder.display());
+            }
+
             Asked::New { folder } => {
                 let name = folder
                     .file_name()
@@ -154,13 +160,19 @@ mod here {
                 }
             }
 
-            Asked::Window { scene, view, shows } => {
+            Asked::Window {
+                scene,
+                view,
+                shows,
+                upscaler,
+            } => {
                 let scene = asked_for(scene)?;
 
                 let folders = Folders::of_this_person()?;
                 let request = window_for(scene.as_deref(), &folders);
 
                 let mut session = Session::open(&request, Validation::of_this_build())?
+                    .upscaled_by(upscaler, &folders)?
                     .with_sound(&request.title);
 
                 if let Some(scene) = scene {
@@ -182,8 +194,10 @@ mod here {
                 after,
                 shows,
                 memory,
+                upscaler,
                 into,
             } => {
+                let upscaler = upscaler_for(upscaler, &Folders::of_this_person()?)?;
                 let started = Instant::now();
                 let (gpu, mut stage) = staged(&scene, memory)?;
                 let staged = started.elapsed();
@@ -209,6 +223,7 @@ mod here {
                             }
                         }),
                         hdr,
+                        upscaler: upscaler.as_deref().filter(|_| pace.is_some()),
                         into: &into,
                     },
                 )?;

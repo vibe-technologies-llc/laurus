@@ -27,7 +27,10 @@ pub mod shaders {
     include!(concat!(env!("OUT_DIR"), "/shaders/shaders.rs"));
 }
 
-pub use laurus_vk::{Complaint, Complaints, Room, Timed, Validation};
+pub use laurus_vk::{
+    Complaint, Complaints, Room, Timed, Validation, name_of_the_upscalers_part,
+    parts_of_the_upscaler,
+};
 
 pub use crate::{
     aspect::Aspect,

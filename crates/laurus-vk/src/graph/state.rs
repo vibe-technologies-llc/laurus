@@ -77,6 +77,17 @@ impl Use {
         writes: true,
         needs_what_is_there: false,
     };
+    pub const HANDED_OVER: Self = Self {
+        stage: vk::PipelineStageFlags2::COMPUTE_SHADER,
+        access: vk::AccessFlags2::from_raw(
+            vk::AccessFlags2::SHADER_STORAGE_WRITE.as_raw()
+                | vk::AccessFlags2::SHADER_STORAGE_READ.as_raw()
+                | vk::AccessFlags2::SHADER_SAMPLED_READ.as_raw(),
+        ),
+        layout: vk::ImageLayout::GENERAL,
+        writes: true,
+        needs_what_is_there: true,
+    };
     pub const PRESENTED: Self = Self {
         stage: vk::PipelineStageFlags2::NONE,
         access: vk::AccessFlags2::NONE,

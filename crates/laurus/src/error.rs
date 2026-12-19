@@ -6,6 +6,8 @@ pub enum Error {
     NoScene,
     #[error("no folder was named to begin a project in")]
     NoFolder,
+    #[error("no folder was named that holds AMD's libraries")]
+    NothingToTakeFsrFrom,
     #[error("no file was named to write hills to")]
     NoPicture,
     #[error("a plant is asked for as what and into which file, as laurus plant grass grass.glb")]
@@ -37,6 +39,8 @@ pub enum Error {
     NotASize { word: String },
     #[error("{word} is not an aspect of the picture; laurus aspects lists them")]
     NoSuchAspect { word: String },
+    #[error("{word} is no upscaler; there are fsr and laurus")]
+    NoSuchUpscaler { word: String },
     #[error("{word} is one word too many")]
     OneWordTooMany { word: String },
     #[error("{word} does not say what to log")]

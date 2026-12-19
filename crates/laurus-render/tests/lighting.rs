@@ -179,6 +179,10 @@ impl Lit {
         }
     }
 
+    pub(crate) fn seen_at(self, size: Size) -> Self {
+        Self { size, ..self }
+    }
+
     pub(crate) fn shot(
         &mut self,
         lamps: &[Lamp],

@@ -78,6 +78,7 @@ pub fn taken(
             frames: FRAMES_OF_A_PICTURE,
             filming: Filming::Settled,
             hdr: false,
+            upscaler: None,
             into,
         },
         (world_in, editor.overlay()),

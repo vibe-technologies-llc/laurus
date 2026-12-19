@@ -28,6 +28,7 @@ use crate::{
     saves::Saved,
     screen::FILLS_THE_SCREEN,
     stage::{Folders, OpenedTo, Stage},
+    upscaling::{UpscaledBy, upscaler_for},
     walk::{Walk, asked_to_stand_at},
 };
 
@@ -223,6 +224,25 @@ impl Session {
             last: Instant::now(),
             not_declarable: None,
         })
+    }
+
+    pub fn upscaled_by(mut self, asked: Option<UpscaledBy>, folders: &Folders) -> Result<Self> {
+        let Some(folder) = upscaler_for(asked, folders)? else {
+            return Ok(self);
+        };
+
+        match self.renderer.upscale_with(&folder) {
+            Err(source) if asked.is_some() => return Err(Error::Render { source }),
+
+            Err(error) => tracing::warn!(
+                error = &error as &dyn std::error::Error,
+                "FSR was taken in and is not used"
+            ),
+
+            Ok(()) => {}
+        }
+
+        Ok(self)
     }
 
     #[must_use]

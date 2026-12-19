@@ -62,6 +62,7 @@ mod tests {
             library: PathBuf::new(),
             settings: scratch.join("settings"),
             saves: PathBuf::new(),
+            upscaler: PathBuf::new(),
         };
         let scene = scratch.join("start.toml");
 

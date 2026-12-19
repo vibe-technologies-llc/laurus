@@ -77,6 +77,7 @@ fn water_stands_over_the_ground_below_it_and_closes_over_an_eye_within_it() {
             frames: 16,
             filming: Filming::Settled,
             hdr: false,
+            upscaler: None,
             into: &into,
         };
 

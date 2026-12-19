@@ -48,6 +48,8 @@ mod stage;
 mod strewn;
 mod terrains;
 #[cfg(target_os = "linux")]
+mod upscaling;
+#[cfg(target_os = "linux")]
 mod verbs;
 #[cfg(target_os = "linux")]
 mod walk;
@@ -82,4 +84,5 @@ pub use crate::{
     session::{Session, Step},
     sound::Sound,
     stage::{Folders, PointedOut, Reach, Stage},
+    upscaling::{UpscaledBy, upscaler_for, upscaler_taken_in},
 };

@@ -3,6 +3,7 @@ mod device;
 mod geometry;
 mod keeping;
 mod memory;
+mod upscaling;
 
 #[expect(dead_code)]
 mod shaders {

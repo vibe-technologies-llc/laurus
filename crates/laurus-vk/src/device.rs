@@ -1,6 +1,7 @@
 use std::{
     cmp::Reverse,
-    ffi::CStr,
+    collections::BTreeSet,
+    ffi::{CStr, CString},
     sync::{
         Arc,
         atomic::{AtomicU64, Ordering},
@@ -20,7 +21,9 @@ use crate::{
     load::Commands,
     memory::{Allocator, Held, Holding, Image, MemoryUse, Needed, Room, WHOLE_COLOUR_IMAGE},
     queue::{Families, Lane, Queue, Reached, Submission},
-    require::{Capabilities, EXTENSIONS, Features, TELLS_THE_ROOM_LEFT, missing},
+    require::{
+        Capabilities, EXTENSIONS, EXTENSIONS_OF_AN_UPSCALER, Features, TELLS_THE_ROOM_LEFT, missing,
+    },
     retired::{Graveyard, Retired},
     surface::{self, Surface},
     texture::Table,
@@ -105,6 +108,15 @@ impl Candidate {
             }
         }
 
+        let extensions: BTreeSet<CString> = extensions
+            .iter()
+            .filter_map(|extension| extension.extension_name_as_c_str().ok())
+            .map(Into::into)
+            .collect();
+        let knows_of_matrices = EXTENSIONS_OF_AN_UPSCALER
+            .into_iter()
+            .all(|name| extensions.contains(name));
+
         Ok(Self {
             physical,
             description: Description {
@@ -117,12 +129,8 @@ impl Candidate {
             },
             capabilities: Capabilities {
                 version,
-                extensions: extensions
-                    .iter()
-                    .filter_map(|extension| extension.extension_name_as_c_str().ok())
-                    .map(Into::into)
-                    .collect(),
-                features: features::offered_by(instance, physical),
+                features: features::offered_by(instance, physical, knows_of_matrices),
+                extensions,
                 has_a_main_queue: main_family.is_some(),
             },
             families: main_family.map(|frames| Families::beside(frames, &families)),
@@ -135,6 +143,7 @@ struct Chosen {
     description: Description,
     families: Families,
     tells_the_room_left: bool,
+    takes_an_upscaler: bool,
 }
 
 fn chosen(candidates: Vec<Candidate>) -> Result<Chosen> {
@@ -153,6 +162,7 @@ fn chosen(candidates: Vec<Candidate>) -> Result<Chosen> {
                     .capabilities
                     .extensions
                     .contains(TELLS_THE_ROOM_LEFT),
+                takes_an_upscaler: candidate.capabilities.takes_an_upscaler(),
             }),
             _ => refused.push(Refused {
                 name: candidate.description.name,
@@ -186,6 +196,7 @@ pub(crate) struct Shared {
     retired: Mutex<Graveyard>,
     memory: Mutex<Allocator>,
     tells_the_room_left: bool,
+    takes_an_upscaler: bool,
     held_to: AtomicU64,
     instance: Arc<instance::Shared>,
 }
@@ -197,6 +208,10 @@ impl Shared {
 
     pub(crate) const fn physical(&self) -> vk::PhysicalDevice {
         self.physical
+    }
+
+    pub(crate) const fn takes_an_upscaler(&self) -> bool {
+        self.takes_an_upscaler
     }
 
     pub(crate) fn family_of(&self, lane: Lane) -> u32 {
@@ -513,6 +528,7 @@ impl Device {
             description,
             families,
             tells_the_room_left,
+            takes_an_upscaler,
         } = chosen(candidates)?;
 
         let queue = |family, priority| {
@@ -527,10 +543,20 @@ impl Device {
         let extensions: Vec<_> = EXTENSIONS
             .into_iter()
             .chain(tells_the_room_left.then_some(TELLS_THE_ROOM_LEFT))
+            .chain(
+                EXTENSIONS_OF_AN_UPSCALER
+                    .into_iter()
+                    .filter(|_| takes_an_upscaler),
+            )
             .map(CStr::as_ptr)
             .collect();
+        let asked_for = if takes_an_upscaler {
+            Features::required().and(Features::of_an_upscaler())
+        } else {
+            Features::required()
+        };
 
-        let device = features::while_asking_for(Features::all(), |features| {
+        let device = features::while_asking_for(asked_for, |features| {
             let asked = vk::DeviceCreateInfo::default()
                 .queue_create_infos(&queues)
                 .enabled_extension_names(&extensions)
@@ -591,6 +617,7 @@ impl Device {
             retired: Mutex::new(Graveyard::default()),
             memory: Mutex::new(Allocator::new(memory_offered)),
             tells_the_room_left,
+            takes_an_upscaler,
             held_to: AtomicU64::new(u64::MAX),
             instance: Arc::clone(instance.shared()),
         };
@@ -685,7 +712,7 @@ mod tests {
         ];
         let candidates = kinds
             .into_iter()
-            .map(|kind| candidate("a device", kind, Features::all()))
+            .map(|kind| candidate("a device", kind, Features::required()))
             .collect();
 
         assert_eq!(
@@ -697,10 +724,10 @@ mod tests {
     #[test]
     fn a_software_device_is_chosen_only_when_nothing_else_will_do() {
         let both = vec![
-            candidate("software", Kind::Software, Features::all()),
-            candidate("integrated", Kind::Integrated, Features::all()),
+            candidate("software", Kind::Software, Features::required()),
+            candidate("integrated", Kind::Integrated, Features::required()),
         ];
-        let alone = vec![candidate("software", Kind::Software, Features::all())];
+        let alone = vec![candidate("software", Kind::Software, Features::required())];
 
         assert_eq!(
             chosen(both).expect("a device").description.name,
@@ -715,8 +742,8 @@ mod tests {
     #[test]
     fn of_two_of_a_kind_the_first_listed_is_chosen() {
         let candidates = vec![
-            candidate("first", Kind::Discrete, Features::all()),
-            candidate("second", Kind::Discrete, Features::all()),
+            candidate("first", Kind::Discrete, Features::required()),
+            candidate("second", Kind::Discrete, Features::required()),
         ];
 
         assert_eq!(
@@ -731,9 +758,9 @@ mod tests {
             candidate(
                 "discrete",
                 Kind::Discrete,
-                Features::all().without(Feature::RayTracingPipeline),
+                Features::required().without(Feature::RayTracingPipeline),
             ),
-            candidate("integrated", Kind::Integrated, Features::all()),
+            candidate("integrated", Kind::Integrated, Features::required()),
         ];
 
         assert_eq!(
@@ -748,14 +775,15 @@ mod tests {
             candidate(
                 "no tracing",
                 Kind::Discrete,
-                Features::all().without(Feature::AccelerationStructure),
+                Features::required().without(Feature::AccelerationStructure),
             ),
             Candidate {
                 capabilities: Capabilities {
                     extensions: BTreeSet::new(),
-                    ..candidate("no extensions", Kind::Integrated, Features::all()).capabilities
+                    ..candidate("no extensions", Kind::Integrated, Features::required())
+                        .capabilities
                 },
-                ..candidate("no extensions", Kind::Integrated, Features::all())
+                ..candidate("no extensions", Kind::Integrated, Features::required())
             },
         ];
 

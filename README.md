@@ -12,6 +12,7 @@ comes next.
   path traced from it on Vulkan. There is no raster lighting path.
 - **Colour**: one wide-gamut working space end to end and a surface that tells the compositor
   what its pixels are, for correct wide-gamut and HDR output on Wayland.
+- **Upscaling**: AMD's FSR 4 on cards that run it, on Linux too, and an upscaler of its own elsewhere.
 - **Scale**: worlds are streamed against budgets; a frame's cost follows what is seen.
 - **Editor and scripting**: an editor on the same renderer, and rhai behind a scripting seam.
 - **Platforms**: Linux on Wayland and PipeWire first; Windows to follow.
@@ -52,6 +53,11 @@ A scene names its models, which are looked for in `$XDG_DATA_HOME/laurus/sources
 move the view, E and Q go up and down, the wheel sets the pace and the digits stand at the
 scene's views. Without a scene the window shows a test pattern.
 
+AMD's FSR 4 is not part of the repository either. Download the signed libraries of
+[FidelityFX SDK 2.4.0](https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK), then
+`cargo run --release -p laurus -- fsr <folder>` takes the two it needs in from where they are, and
+every scene is upscaled by them from then on.
+
 ## Layout
 
 | Crate | |
@@ -60,6 +66,7 @@ scene's views. Without a scene the window shows a test pattern.
 | `laurus-runtime` | The frame: world, schedules and the game plugin seam |
 | `laurus-scene`, `laurus-asset` | Scenes and prefabs; stored formats, import and cook |
 | `laurus-render`, `laurus-vk`, `laurus-shader` | The renderer, Vulkan behind a safe API, the shader build |
+| `laurus-pe` | Loads AMD's signed Windows libraries on Linux |
 | `laurus-color` | Colour science |
 | `laurus-platform`, `laurus-wayland` | The platform seam and its Wayland backend |
 | `laurus-input`, `laurus-audio`, `laurus-pipewire` | Input, sound and the PipeWire sink |

@@ -12,6 +12,7 @@ use toml::{Table, Value};
 use crate::{
     error::{Error, Result},
     sound::GROUPS,
+    upscaling::UpscaledBy,
 };
 
 pub const WHOLE: &str = "whole";
@@ -21,6 +22,7 @@ const FILE: &str = "preferences.toml";
 const VOLUMES: &str = "volumes";
 const FRAMES_A_SECOND: &str = "frames_a_second";
 const FILLS_THE_SCREEN: &str = "fills_the_screen";
+const UPSCALER: &str = "upscaler";
 const MOST_BYTES: u64 = 1 << 20;
 const SETTLES_AFTER: Duration = Duration::from_secs(1);
 
@@ -38,6 +40,7 @@ pub struct Preferences {
     volumes: Volumes,
     frames_a_second: Option<f32>,
     fills_the_screen: Option<bool>,
+    upscaled_by: Option<UpscaledBy>,
     besides: Table,
     unsaved_for: Option<Duration>,
 }
@@ -108,11 +111,17 @@ impl Preferences {
             .remove(FILLS_THE_SCREEN)
             .and_then(|fills| fills.as_bool());
 
+        let upscaled_by = besides
+            .get(UPSCALER)
+            .and_then(Value::as_str)
+            .and_then(UpscaledBy::named);
+
         Ok(Self {
             kept_at: Some(path.to_owned()),
             volumes,
             frames_a_second: besides.get(FRAMES_A_SECOND).and_then(frames_a_second),
             fills_the_screen,
+            upscaled_by,
             besides,
             unsaved_for: None,
         })
@@ -168,6 +177,10 @@ impl Preferences {
 
     pub const fn fills_the_screen(&self) -> Option<bool> {
         self.fills_the_screen
+    }
+
+    pub const fn upscaled_by(&self) -> Option<UpscaledBy> {
+        self.upscaled_by
     }
 
     pub fn prefers_the_screen_filled(&mut self, fills: bool) {

@@ -21,6 +21,7 @@ use crate::{
     shader::{Binding, Kind},
     structure::{BYTES_OF_AN_INSTANCE, Top, aligned_for_scratch, scratch_of},
     swapchain::{Frame, NOTHING_DRAWN, Presented},
+    upscaled::Handed,
 };
 
 const FRAMES_IN_FLIGHT: usize = 2;
@@ -239,6 +240,7 @@ impl Work<'_> {
             Does::Bend { bends, .. } => bends
                 .iter()
                 .all(|bend| bend.of.is_of(device) && bend.into.heap().is_of(device)),
+            Does::Upscale(upscales) => upscales.with.is_of(device),
             _ => true,
         };
 
@@ -249,6 +251,7 @@ impl Work<'_> {
         match &self.does {
             Does::Read { .. } => "read",
             Does::Build { .. } => "build",
+            Does::Upscale(_) => "upscaled",
 
             _ => match self.laid() {
                 Some(laid) => laid.program,
@@ -262,7 +265,7 @@ impl Work<'_> {
             Does::Fill { pipeline, .. } => Some(pipeline.laid()),
             Does::Compute { pipeline, .. } | Does::Bend { pipeline, .. } => Some(pipeline.laid()),
             Does::Raster { pipeline, .. } => Some(pipeline.laid()),
-            Does::Read { .. } | Does::Build { .. } => None,
+            Does::Read { .. } | Does::Build { .. } | Does::Upscale(_) => None,
         }
     }
 
@@ -325,7 +328,10 @@ impl Work<'_> {
 
     const fn shaders_run_at(&self) -> vk::PipelineStageFlags2 {
         match self.does {
-            Does::Compute { .. } | Does::Bend { .. } => vk::PipelineStageFlags2::COMPUTE_SHADER,
+            Does::Compute { .. } | Does::Bend { .. } | Does::Upscale(_) => {
+                vk::PipelineStageFlags2::COMPUTE_SHADER
+            }
+
             Does::Build { .. } => vk::PipelineStageFlags2::ACCELERATION_STRUCTURE_BUILD_KHR,
 
             Does::Fill { .. } | Does::Raster { .. } | Does::Read { .. } => EITHER_DRAWING_SHADER,
@@ -364,6 +370,17 @@ impl Work<'_> {
             },
             Does::Bend { into, .. } => vec![(*into, Use::BENT)],
             Does::Compute { .. } => Vec::new(),
+
+            Does::Upscale(upscales) => {
+                let handed = [upscales.light, upscales.depth, upscales.motion]
+                    .map(|read| (read, Use::HANDED_OVER));
+
+                handed
+                    .into_iter()
+                    .chain([(upscales.into, Use::HANDED_OVER.and_what_is_there(false))])
+                    .collect()
+            }
+
             Does::Raster {
                 onto,
                 depth,
@@ -427,13 +444,18 @@ impl Drawing<'_> {
     }
 }
 
-const fn usage_of(used: Use) -> vk::ImageUsageFlags {
+fn usage_of(used: Use) -> vk::ImageUsageFlags {
     match used.layout {
         vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL => vk::ImageUsageFlags::COLOR_ATTACHMENT,
         vk::ImageLayout::DEPTH_ATTACHMENT_OPTIMAL => vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT,
 
         vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL => vk::ImageUsageFlags::SAMPLED,
         vk::ImageLayout::TRANSFER_SRC_OPTIMAL => vk::ImageUsageFlags::TRANSFER_SRC,
+
+        vk::ImageLayout::GENERAL if used.access.contains(vk::AccessFlags2::SHADER_SAMPLED_READ) => {
+            vk::ImageUsageFlags::STORAGE | vk::ImageUsageFlags::SAMPLED
+        }
+
         vk::ImageLayout::GENERAL => vk::ImageUsageFlags::STORAGE,
         _ => vk::ImageUsageFlags::empty(),
     }
@@ -1137,6 +1159,25 @@ impl Recorder {
                 Does::Bend {
                     pipeline, bends, ..
                 } => self.bent(commands, pipeline, &bound, bends)?,
+
+                Does::Upscale(upscales) => {
+                    let image_of = |resource: usize| match place_of(resource) {
+                        Some(Place::Image { raw, .. }) => Ok(raw),
+                        _ => Err(Error::NotUpscaledFrom),
+                    };
+                    let handed = Handed {
+                        light: image_of(upscales.light)?,
+                        depth: image_of(upscales.depth)?,
+                        motion: image_of(upscales.motion)?,
+                        output: image_of(upscales.into)?,
+                        rendered: upscales.rendered,
+                        shown: upscales.shown,
+                    };
+
+                    upscales
+                        .with
+                        .record(commands, &handed, &upscales.upscaled)?;
+                }
 
                 Does::Read { from, reading } => {
                     let Some(home) = homes.of[*from] else {

@@ -1,4 +1,5 @@
 use std::{
+    cell::Cell,
     collections::BTreeSet,
     ffi::{CStr, CString, c_void},
     sync::Arc,
@@ -54,6 +55,42 @@ pub struct Complaints {
     pub kept: Vec<Complaint>,
 }
 
+const FAULTS_WITHIN_THE_UPSCALER: [&str; 8] = [
+    "VUID-RuntimeSpirv-OpTypeCooperativeMatrixKHR-10770",
+    "VUID-VkShaderModuleCreateInfo-pCode-08737",
+    "VUID-VkShaderModuleCreateInfo-pCode-08740",
+    "VUID-VkShaderModuleCreateInfo-pCode-08742",
+    "VUID-StandaloneSpirv-OpTypeImage-04656",
+    "VUID-StandaloneSpirv-OpTypeImage-06924",
+    "VUID-vkCmdDispatch-OpImageWrite-08795",
+    "Undefined-Value-StorageImage-FormatMismatch-ImageView",
+];
+
+thread_local! {
+    static IS_WITHIN_THE_UPSCALER: Cell<bool> = const { Cell::new(false) };
+}
+
+#[must_use]
+pub struct Within {
+    before: bool,
+}
+
+impl Drop for Within {
+    fn drop(&mut self) {
+        IS_WITHIN_THE_UPSCALER.set(self.before);
+    }
+}
+
+pub fn within_the_upscaler() -> Within {
+    Within {
+        before: IS_WITHIN_THE_UPSCALER.replace(true),
+    }
+}
+
+fn is_a_fault_of_the_upscalers_own(id: &str) -> bool {
+    IS_WITHIN_THE_UPSCALER.get() && FAULTS_WITHIN_THE_UPSCALER.contains(&id)
+}
+
 #[derive(Default)]
 struct Hearing {
     complaints: Mutex<Complaints>,
@@ -105,7 +142,9 @@ unsafe extern "system" fn heard(
         message.to_string_lossy().into_owned()
     });
 
-    if severity.contains(vk::DebugUtilsMessageSeverityFlagsEXT::ERROR) {
+    if is_a_fault_of_the_upscalers_own(&id) {
+        tracing::debug!(id, message, "vulkan validation, within AMD's signed code");
+    } else if severity.contains(vk::DebugUtilsMessageSeverityFlagsEXT::ERROR) {
         tracing::error!(id, message, "vulkan validation");
         hearing.keep(Complaint { id, message });
     } else {
@@ -304,7 +343,10 @@ fn validation_is_installed(loader: &ash::Entry) -> Result<bool> {
 mod tests {
     use ash::vk;
 
-    use super::{COMPLAINTS_KEPT, Complaint, Instance, Validation};
+    use super::{
+        COMPLAINTS_KEPT, Complaint, FAULTS_WITHIN_THE_UPSCALER, Instance, Validation,
+        is_a_fault_of_the_upscalers_own, within_the_upscaler,
+    };
 
     const GPU: &str = "LAURUS_GPU";
     const SKIPPED: &str = "skip";
@@ -374,6 +416,29 @@ mod tests {
         complain(&instance, vk::DebugUtilsMessageSeverityFlagsEXT::WARNING);
 
         assert_eq!(instance.complaints().heard, 0);
+    }
+
+    #[test]
+    fn only_what_is_known_of_the_upscaler_and_said_within_it_goes_unheard() {
+        let Some(instance) = validated() else {
+            return;
+        };
+
+        let [known, ..] = FAULTS_WITHIN_THE_UPSCALER;
+
+        assert!(!is_a_fault_of_the_upscalers_own(known));
+
+        let within = within_the_upscaler();
+
+        assert!(is_a_fault_of_the_upscalers_own(known));
+
+        complain(&instance, vk::DebugUtilsMessageSeverityFlagsEXT::ERROR);
+
+        assert_eq!(instance.complaints().heard, 1);
+
+        drop(within);
+
+        assert!(!is_a_fault_of_the_upscalers_own(known));
     }
 
     #[test]

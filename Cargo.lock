@@ -1384,6 +1384,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "laurus-pe"
+version = "0.1.0"
+dependencies = [
+ "blake3",
+ "libc",
+ "parking_lot 0.13.0",
+ "parking_lot_core 0.10.0",
+ "thiserror",
+ "tracing",
+]
+
+[[package]]
 name = "laurus-physics"
 version = "0.1.0"
 dependencies = [
@@ -1427,6 +1439,7 @@ dependencies = [
  "laurus-vk",
  "parking_lot 0.13.0",
  "thiserror",
+ "tracing",
 ]
 
 [[package]]
@@ -1495,6 +1508,7 @@ version = "0.1.0"
 dependencies = [
  "ash",
  "laurus-core",
+ "laurus-pe",
  "laurus-platform",
  "laurus-shader",
  "parking_lot 0.13.0",

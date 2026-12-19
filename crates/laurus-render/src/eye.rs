@@ -20,7 +20,7 @@ use crate::{
 };
 
 const MOST_STANDING: u32 = (1 << 24) - 1;
-const NEAREST: f32 = 0.02;
+pub(crate) const NEAREST: f32 = 0.02;
 const CORNER_OF_A_CUBE: f32 = 1.732_050_8;
 const LEAST_RADIUS_OF_A_LAMP: f32 = 1e-3;
 const LEAST_SINE_ACROSS_THE_SUN: f64 = 1e-4;
@@ -230,6 +230,7 @@ pub(crate) struct Readied {
     pub same_lights: bool,
     lights_numbered: u32,
     pub share_of_new_light: f32,
+    pub since_the_last: Duration,
     pub reveals: Option<Reveal>,
     looked: Looked,
 }
@@ -772,6 +773,7 @@ impl Eye {
             same_lights,
             lights_numbered,
             share_of_new_light: share_of_new_light(since_the_last),
+            since_the_last,
             reveals,
             looked,
         })
@@ -779,6 +781,7 @@ impl Eye {
 
     pub(crate) fn saw(&mut self, readied: Readied) {
         self.bodies.stood(readied.posing);
+        self.lasting.saw();
         self.before = Some(readied.looked);
         self.traced_before = Some(readied.size);
         self.settled = readied.settled + 1;

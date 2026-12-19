@@ -1,6 +1,7 @@
 use std::{ffi::CStr, fmt};
 
 use ash::vk;
+use laurus_platform::Size;
 
 use crate::{graph::Misdeclared, require::Missing, shader::Stage, version::Version};
 
@@ -128,6 +129,66 @@ pub enum Error {
     NotSeenByTheHost,
     #[error("{bytes} bytes were written at {at}, past the end of the buffer")]
     WrittenPastTheEnd { at: u64, bytes: usize },
+    #[error("the device does not do all that AMD's FSR asks of it")]
+    DeviceCannotUpscale,
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    #[error("AMD's FSR could not be loaded")]
+    UpscalerNotLoaded {
+        #[source]
+        source: Box<laurus_pe::Error>,
+    },
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    #[error("the thread could not be made ready for AMD's FSR")]
+    UpscalerNotEntered {
+        #[source]
+        source: laurus_pe::ThreadError,
+    },
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    #[error("AMD's FSR could not be given the functions of the device")]
+    UpscalerNotBridged {
+        #[source]
+        source: &'static laurus_pe::VulkanError,
+    },
+    #[error("AMD's FSR has no function {function}")]
+    UpscalerLacks { function: &'static str },
+    #[error("AMD's FSR offers this device no version that upscales by what it has learned")]
+    NoUpscalerThatLearned,
+    #[error("AMD's FSR answered {code} while {call}")]
+    UpscalerFailed { call: Call, code: u32 },
+    #[error("a graph upscales pictures of other formats or sizes than an upscaler takes")]
+    NotUpscaledFrom,
+    #[error(
+        "{}x{} pixels are upscaled to {}x{} by what was made for {}x{}",
+        rendered.width, rendered.height, shown.width, shown.height, most.width, most.height
+    )]
+    UpscaledPastItsSize {
+        rendered: Size,
+        shown: Size,
+        most: Size,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Call {
+    AskingForVersions,
+    CreatingAContext,
+    Upscaling,
+}
+
+impl Call {
+    pub(crate) fn failed(self) -> impl FnOnce(u32) -> Error {
+        move |code| Error::UpscalerFailed { call: self, code }
+    }
+}
+
+impl fmt::Display for Call {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(match self {
+            Self::AskingForVersions => "asked for its versions",
+            Self::CreatingAContext => "being made ready",
+            Self::Upscaling => "upscaling a frame",
+        })
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

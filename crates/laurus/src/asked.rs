@@ -4,7 +4,7 @@ use std::{
     time::Duration,
 };
 
-use laurus_runtime::{Aspect, Plant};
+use laurus_runtime::{Aspect, Plant, UpscaledBy};
 
 use crate::error::{Error, Result};
 
@@ -19,12 +19,13 @@ const MOST_SAMPLES: u32 = 8193;
 const MOST_MEGABYTES: u64 = 1 << 20;
 const LONGEST_PLAYED: Duration = Duration::from_secs(3600);
 
-pub const HELP: &str = "laurus [scene] [--view name] [--shows aspect]
+pub const HELP: &str = "laurus [scene] [--view name] [--shows aspect] [--upscaler fsr|laurus]
 laurus new <folder>
 laurus export [project] [--out folder]
 laurus capture <scene> [--view name] [--frames n] [--size WxH] [--hdr] [--out file.png]
                [--walking metres-a-second] [--traced percent] [--times] [--after seconds]
-               [--shows aspect] [--memory megabytes]
+               [--shows aspect] [--memory megabytes] [--upscaler fsr|laurus]
+laurus fsr <folder>
 laurus hills <file.png> [--samples n] [--number n]
 laurus plant <what> <file.glb> [--number n]
 laurus views <scene>
@@ -51,6 +52,9 @@ With --after the game of the scene is played for so long before it is looked at.
 With --shows one aspect of the picture is shown, as its normals or its roughness; aspects
 lists them. In a window F3 goes through them, F2 puts them beside the picture and F4
 shows the picture again. F11 fills the screen with the window and takes it back.
+A picture traced smaller than it is shown is made whole by AMD's FSR 4 where it was taken in and
+the device can run it, and by laurus itself otherwise; --upscaler says which, and so does
+upscaler = \"laurus\" in preferences.toml.
 With --times it says how long the device took over each pass of a frame, and how much of its
 memory is in use. With --memory no more of that is used than so many megabytes, as on a smaller
 device.
@@ -58,6 +62,9 @@ device.
 Bindings are printed as they are written in bindings.toml, in the laurus folder of
 $XDG_CONFIG_HOME (~/.config), where those that are changed are put. Those of a scene are
 with what its project asks for.
+
+Fsr takes AMD's signed libraries in from the folder they were downloaded to, whatever they are
+named there: amd_fidelityfx_vk.dll and amd_fidelityfx_upscaler_vk.dll of FidelityFX SDK 2.4.0.
 
 Scripting prints what a script can be called with, what it can call, and the fields of
 every part an entity can have.
@@ -69,6 +76,10 @@ pub enum Asked {
     Help,
     Aspects,
     Scripting,
+
+    Fsr {
+        from: PathBuf,
+    },
 
     Bindings {
         scene: Option<PathBuf>,
@@ -103,6 +114,7 @@ pub enum Asked {
         scene: Option<PathBuf>,
         view: Option<String>,
         shows: Option<Aspect>,
+        upscaler: Option<UpscaledBy>,
     },
 
     Capture {
@@ -117,6 +129,7 @@ pub enum Asked {
         after: Duration,
         shows: Option<Aspect>,
         memory: Option<u64>,
+        upscaler: Option<UpscaledBy>,
         into: PathBuf,
     },
 }
@@ -134,6 +147,7 @@ struct Options {
     after: Duration,
     shows: Option<Aspect>,
     memory: Option<u64>,
+    upscaler: Option<UpscaledBy>,
     out: Option<PathBuf>,
     samples: Option<u32>,
     number: Option<u32>,
@@ -266,6 +280,14 @@ impl Options {
                         Some(Aspect::named(&asked).ok_or(Error::NoSuchAspect { word: asked })?);
                 }
 
+                "--upscaler" => {
+                    let asked = value()?;
+
+                    options.upscaler = Some(
+                        UpscaledBy::named(&asked).ok_or(Error::NoSuchUpscaler { word: asked })?,
+                    );
+                }
+
                 "--traced" => {
                     let asked = value()?;
 
@@ -313,6 +335,7 @@ impl Asked {
             ["scripting"] => Ok(Self::Scripting),
             ["capture" | "views"] => Err(Error::NoScene),
             ["new"] => Err(Error::NoFolder),
+            ["fsr"] => Err(Error::NothingToTakeFsrFrom),
             ["hills"] => Err(Error::NoPicture),
             ["plant"] | ["plant", _] => Err(Error::NoPlant),
 
@@ -332,6 +355,11 @@ impl Asked {
                 scene: None,
                 view: options.view,
                 shows: options.shows,
+                upscaler: options.upscaler,
+            }),
+
+            ["fsr", from] => Ok(Self::Fsr {
+                from: PathBuf::from(from),
             }),
 
             ["new", folder] => Ok(Self::New {
@@ -363,6 +391,7 @@ impl Asked {
                 after: options.after,
                 shows: options.shows,
                 memory: options.memory,
+                upscaler: options.upscaler,
                 into: options.out.unwrap_or_else(|| {
                     Path::new(Path::new(named).file_stem().unwrap_or_default())
                         .with_extension("png")
@@ -373,6 +402,7 @@ impl Asked {
                 scene: Some(scene(named)),
                 view: options.view,
                 shows: options.shows,
+                upscaler: options.upscaler,
             }),
 
             [_, extra, ..] => Err(Error::OneWordTooMany {
@@ -386,7 +416,7 @@ impl Asked {
 mod tests {
     use std::{path::PathBuf, time::Duration};
 
-    use laurus_runtime::{Aspect, Plant};
+    use laurus_runtime::{Aspect, Plant, UpscaledBy};
 
     use super::Asked;
     use crate::error::{Error, Result};
@@ -401,6 +431,7 @@ mod tests {
             scene: Some(PathBuf::from(path)),
             view: None,
             shows: None,
+            upscaler: None,
         };
 
         assert_eq!(asked("bistro").unwrap(), window("scenes/bistro.toml"));
@@ -413,7 +444,7 @@ mod tests {
     #[test]
     fn a_capture_takes_its_options_in_any_order() {
         assert_eq!(
-            asked("capture --size 64x32 bistro --hdr --frames 8 --view Camera --out a.png --walking 1.5 --times --traced 50 --after 2.5 --shows mirrored-colour --memory 4096")
+            asked("capture --size 64x32 bistro --hdr --frames 8 --view Camera --out a.png --walking 1.5 --times --traced 50 --after 2.5 --shows mirrored-colour --memory 4096 --upscaler laurus")
                 .unwrap(),
             Asked::Capture {
                 scene: PathBuf::from("scenes/bistro.toml"),
@@ -427,6 +458,7 @@ mod tests {
                 after: Duration::from_millis(2500),
                 shows: Some(Aspect::MirroredColour),
                 memory: Some(4096),
+                upscaler: Some(UpscaledBy::Laurus),
                 into: PathBuf::from("a.png"),
             }
         );

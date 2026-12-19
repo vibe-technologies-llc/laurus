@@ -3,13 +3,13 @@ use std::collections::HashMap;
 use laurus_platform::Size;
 use laurus_vk::{
     Bottom, Compute, Draw, Format, Graph, Over, Pass, Picture, Raster, Reading, Run, Sampler,
-    Shared, Structure, Traced, shader::Binding,
+    Shared, Structure, Traced, Upscaler, shader::Binding,
 };
 
 use crate::{
     crowd::SHARED_OUT_AT_ONCE,
     error::Result,
-    eye::{Basis, Eye, Readied, Strewn, Written},
+    eye::{Basis, Eye, Readied, Shot, Strewn, Written},
     glare::Glare,
     gpu::Gpu,
     lasting::{Given, Reconstruction},
@@ -166,6 +166,27 @@ impl Painter {
             glare: Glare::new(gpu)?,
             revealer: Revealer::new(gpu)?,
         })
+    }
+
+    pub(crate) fn upscale_with(&mut self, upscaler: Option<Upscaler>) {
+        self.reconstruction.upscale_with(upscaler);
+    }
+
+    pub(crate) fn upscaled_by(&self) -> Option<&str> {
+        self.reconstruction.upscaled_by()
+    }
+
+    pub(crate) fn readied(
+        &mut self,
+        world: &World,
+        eye: &mut Eye,
+        shot: &Shot<'_>,
+    ) -> Result<Readied> {
+        let readied = eye.readied(world, shot)?;
+
+        self.reconstruction.makes_ready(&mut eye.lasting, &readied);
+
+        Ok(readied)
     }
 
     fn sky<'a>(&'a self, graph: &mut Graph<'a>, readied: &Readied) -> Picture {

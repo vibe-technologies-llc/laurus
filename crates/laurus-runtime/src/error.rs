@@ -184,6 +184,23 @@ pub enum Error {
         #[source]
         source: Box<png::EncodingError>,
     },
+    #[error("FSR was not taken in: {} does not hold its libraries", folder.display())]
+    NoUpscalerTakenIn { folder: PathBuf },
+    #[error("{} could not be read", path.display())]
+    ReadingTheUpscaler {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
+    #[error(
+        "{} does not hold {} as AMD signed them for FidelityFX SDK 2.4.0",
+        from.display(),
+        missing.join(" and ")
+    )]
+    PartsOfTheUpscalerMissing {
+        from: PathBuf,
+        missing: Vec<&'static str>,
+    },
     #[error("no thread could be started to read on")]
     NoThreadToReadOn {
         #[source]

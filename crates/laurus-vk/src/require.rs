@@ -16,6 +16,8 @@ pub const EXTENSIONS: [&CStr; 5] = [
     khr::ray_query::NAME,
     khr::deferred_host_operations::NAME,
 ];
+pub const EXTENSIONS_OF_AN_UPSCALER: [&CStr; 2] =
+    [khr::cooperative_matrix::NAME, c"VK_EXT_shader_float8"];
 pub const TELLS_THE_ROOM_LEFT: &CStr = ext::memory_budget::NAME;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -45,10 +47,22 @@ pub enum Feature {
     AccelerationStructure,
     RayTracingPipeline,
     RayQuery,
+    ShaderInt8,
+    ShaderFloat16,
+    StorageBuffer16BitAccess,
+    VariablePointers,
+    VariablePointersStorageBuffer,
+    VulkanMemoryModel,
+    VulkanMemoryModelDeviceScope,
+    SubgroupSizeControl,
+    ComputeFullSubgroups,
+    CooperativeMatrix,
+    ShaderFloat8,
+    ShaderFloat8CooperativeMatrix,
 }
 
 impl Feature {
-    pub const ALL: [Self; 25] = [
+    pub const REQUIRED: [Self; 25] = [
         Self::MultiDrawIndirect,
         Self::DrawIndirectFirstInstance,
         Self::SparseBinding,
@@ -75,6 +89,24 @@ impl Feature {
         Self::RayTracingPipeline,
         Self::RayQuery,
     ];
+    pub const OF_AN_UPSCALER: [Self; 12] = [
+        Self::ShaderInt8,
+        Self::ShaderFloat16,
+        Self::StorageBuffer16BitAccess,
+        Self::VariablePointers,
+        Self::VariablePointersStorageBuffer,
+        Self::VulkanMemoryModel,
+        Self::VulkanMemoryModelDeviceScope,
+        Self::SubgroupSizeControl,
+        Self::ComputeFullSubgroups,
+        Self::CooperativeMatrix,
+        Self::ShaderFloat8,
+        Self::ShaderFloat8CooperativeMatrix,
+    ];
+
+    pub fn every() -> impl Iterator<Item = Self> {
+        Self::REQUIRED.into_iter().chain(Self::OF_AN_UPSCALER)
+    }
 
     pub const fn as_vulkan_spells_it(self) -> &'static str {
         match self {
@@ -117,10 +149,22 @@ impl Feature {
             Self::AccelerationStructure => "accelerationStructure",
             Self::RayTracingPipeline => "rayTracingPipeline",
             Self::RayQuery => "rayQuery",
+            Self::ShaderInt8 => "shaderInt8",
+            Self::ShaderFloat16 => "shaderFloat16",
+            Self::StorageBuffer16BitAccess => "storageBuffer16BitAccess",
+            Self::VariablePointers => "variablePointers",
+            Self::VariablePointersStorageBuffer => "variablePointersStorageBuffer",
+            Self::VulkanMemoryModel => "vulkanMemoryModel",
+            Self::VulkanMemoryModelDeviceScope => "vulkanMemoryModelDeviceScope",
+            Self::SubgroupSizeControl => "subgroupSizeControl",
+            Self::ComputeFullSubgroups => "computeFullSubgroups",
+            Self::CooperativeMatrix => "cooperativeMatrix",
+            Self::ShaderFloat8 => "shaderFloat8",
+            Self::ShaderFloat8CooperativeMatrix => "shaderFloat8CooperativeMatrix",
         }
     }
 
-    const fn bit(self) -> u32 {
+    const fn bit(self) -> u64 {
         1 << self as u32
     }
 }
@@ -133,14 +177,24 @@ impl fmt::Display for Feature {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Features {
-    bits: u32,
+    bits: u64,
 }
 
 impl Features {
     pub const NONE: Self = Self { bits: 0 };
 
-    pub fn all() -> Self {
-        Feature::ALL.into_iter().collect()
+    pub fn required() -> Self {
+        Feature::REQUIRED.into_iter().collect()
+    }
+
+    pub fn of_an_upscaler() -> Self {
+        Feature::OF_AN_UPSCALER.into_iter().collect()
+    }
+
+    pub const fn and(self, others: Self) -> Self {
+        Self {
+            bits: self.bits | others.bits,
+        }
     }
 
     pub const fn with(self, feature: Feature) -> Self {
@@ -172,6 +226,19 @@ pub struct Capabilities {
     pub extensions: BTreeSet<CString>,
     pub features: Features,
     pub has_a_main_queue: bool,
+}
+
+impl Capabilities {
+    pub fn takes_an_upscaler(&self) -> bool {
+        let is_extended = EXTENSIONS_OF_AN_UPSCALER
+            .into_iter()
+            .all(|name| self.extensions.contains(name));
+        let does_all = Feature::OF_AN_UPSCALER
+            .into_iter()
+            .all(|feature| self.features.has(feature));
+
+        is_extended && does_all
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -206,7 +273,7 @@ pub fn missing(capabilities: &Capabilities) -> Vec<Missing> {
         .into_iter()
         .filter(|name| !capabilities.extensions.contains(*name))
         .map(Missing::Extension);
-    let features = Feature::ALL
+    let features = Feature::REQUIRED
         .into_iter()
         .filter(|feature| !capabilities.features.has(*feature))
         .map(Missing::Feature);
@@ -224,14 +291,17 @@ pub fn missing(capabilities: &Capabilities) -> Vec<Missing> {
 mod tests {
     use std::collections::BTreeSet;
 
-    use super::{BASELINE, Capabilities, EXTENSIONS, Feature, Features, Missing, missing};
+    use super::{
+        BASELINE, Capabilities, EXTENSIONS, EXTENSIONS_OF_AN_UPSCALER, Feature, Features, Missing,
+        missing,
+    };
     use crate::version::Version;
 
     fn capable() -> Capabilities {
         Capabilities {
             version: Version::new(1, 4, 363),
             extensions: EXTENSIONS.into_iter().map(Into::into).collect(),
-            features: Features::all(),
+            features: Features::required(),
             has_a_main_queue: true,
         }
     }
@@ -280,13 +350,48 @@ mod tests {
 
     #[test]
     fn each_feature_left_out_is_named_alone() {
-        for left_out in Feature::ALL {
+        for left_out in Feature::REQUIRED {
             let device = Capabilities {
-                features: Features::all().without(left_out),
+                features: Features::required().without(left_out),
                 ..capable()
             };
 
             assert_eq!(missing(&device), [Missing::Feature(left_out)]);
+        }
+    }
+
+    #[test]
+    fn an_upscaler_is_taken_whole_or_not_at_all_and_nothing_is_missing_without_one() {
+        let whole = Capabilities {
+            extensions: EXTENSIONS
+                .into_iter()
+                .chain(EXTENSIONS_OF_AN_UPSCALER)
+                .map(Into::into)
+                .collect(),
+            features: Features::required().and(Features::of_an_upscaler()),
+            ..capable()
+        };
+
+        assert!(whole.takes_an_upscaler());
+        assert!(!capable().takes_an_upscaler());
+
+        for left_out in Feature::OF_AN_UPSCALER {
+            let device = Capabilities {
+                features: whole.features.without(left_out),
+                ..whole.clone()
+            };
+
+            assert!(!device.takes_an_upscaler(), "{left_out}");
+            assert_eq!(missing(&device), []);
+        }
+
+        for left_out in EXTENSIONS_OF_AN_UPSCALER {
+            let mut device = whole.clone();
+
+            device.extensions.remove(left_out);
+
+            assert!(!device.takes_an_upscaler(), "{left_out:?}");
+            assert_eq!(missing(&device), []);
         }
     }
 
@@ -311,23 +416,20 @@ mod tests {
 
         assert_eq!(
             missing(&device).len(),
-            1 + EXTENSIONS.len() + Feature::ALL.len() + 1
+            1 + EXTENSIONS.len() + Feature::REQUIRED.len() + 1
         );
     }
 
     #[test]
     fn every_feature_has_a_bit_and_a_spelling_of_its_own() {
-        let spellings: BTreeSet<&str> = Feature::ALL
-            .into_iter()
-            .map(Feature::as_vulkan_spells_it)
-            .collect();
-        let alone: BTreeSet<u32> = Feature::ALL
-            .into_iter()
+        let spellings: BTreeSet<&str> =
+            Feature::every().map(Feature::as_vulkan_spells_it).collect();
+        let alone: BTreeSet<u64> = Feature::every()
             .map(|feature| Features::NONE.with(feature).bits)
             .collect();
 
-        assert_eq!(spellings.len(), Feature::ALL.len());
-        assert_eq!(alone.len(), Feature::ALL.len());
+        assert_eq!(spellings.len(), Feature::every().count());
+        assert_eq!(alone.len(), Feature::every().count());
     }
 
     #[test]

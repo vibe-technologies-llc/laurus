@@ -116,6 +116,7 @@ fn what_is_strewn_over_a_terrain_grows_where_it_is_let_and_what_is_not_there_is_
         frames: 8,
         filming: Filming::Settled,
         hdr: false,
+        upscaler: None,
         into: &into,
     };
 
@@ -199,6 +200,7 @@ fn stones_strewn_about_are_felt_as_they_are_around_who_walks_and_nowhere_else() 
         frames: 8,
         filming: Filming::Settled,
         hdr: false,
+        upscaler: None,
         into: &into,
     };
 

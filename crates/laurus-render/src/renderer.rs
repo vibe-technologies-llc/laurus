@@ -1,10 +1,10 @@
-use std::{ffi::CStr, time::Duration};
+use std::{ffi::CStr, path::Path, time::Duration};
 
 use laurus_color::ImageDescription;
 use laurus_platform::{Size, Window};
 use laurus_vk::{
     Acquired, Canvas, Complaints, Format, Graph, Pipeline, Presented, Recorder, Swapchain,
-    Validation,
+    Upscaler, Validation,
 };
 
 use crate::{
@@ -155,6 +155,18 @@ impl Renderer {
         &self.gpu
     }
 
+    pub fn upscale_with(&mut self, folder: &Path) -> Result<()> {
+        let upscaler = Upscaler::open(self.gpu.device(), folder)?;
+
+        self.painter.upscale_with(Some(upscaler));
+
+        Ok(())
+    }
+
+    pub fn upscaled_by(&self) -> Option<&str> {
+        self.painter.upscaled_by()
+    }
+
     fn fit(&mut self) -> Result<()> {
         if !self.stale && self.wanted == self.swapchain.size() {
             return Ok(());
@@ -202,7 +214,7 @@ impl Renderer {
                     points_at,
                 } = *seen;
 
-                let readied = eye.readied(world, &Shot { size, ..shot })?;
+                let readied = self.painter.readied(world, eye, &Shot { size, ..shot })?;
 
                 pointing = points_at;
 

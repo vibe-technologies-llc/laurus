@@ -55,6 +55,7 @@ pub struct Capture<'a> {
     pub frames: u32,
     pub filming: Filming,
     pub hdr: bool,
+    pub upscaler: Option<&'a Path>,
     pub into: &'a Path,
 }
 
@@ -140,6 +141,10 @@ pub fn captured_under(
 ) -> Result<Vec<Timed>> {
     let render = |source| Error::Render { source };
     let mut studio = Studio::new(gpu).map_err(render)?;
+
+    if let Some(folder) = capture.upscaler {
+        studio.upscale_with(folder).map_err(render)?;
+    }
 
     stage.lays_its_whole_interface(world_in, &view)?;
 

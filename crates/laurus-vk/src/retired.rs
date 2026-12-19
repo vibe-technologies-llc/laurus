@@ -3,7 +3,7 @@ use std::sync::Arc;
 use ash::{khr, vk};
 use parking_lot::Mutex;
 
-use crate::{device, heap::Ground, memory::Held, queue::Reached, spans::Span, surface};
+use crate::{device, heap::Ground, memory::Held, queue::Reached, spans::Span, surface, upscaler};
 
 pub struct Presenting {
     pub raw: vk::SwapchainKHR,
@@ -22,6 +22,7 @@ pub enum Retired {
         raw: vk::Image,
         view: vk::ImageView,
     },
+    View(vk::ImageView),
     Pipeline {
         raw: vk::Pipeline,
         layout: vk::PipelineLayout,
@@ -38,6 +39,7 @@ pub enum Retired {
     },
     Memory,
     Presenting(Box<Presenting>),
+    Upscaling(upscaler::Context),
 }
 
 impl Retired {
@@ -51,6 +53,8 @@ impl Retired {
                 device.destroy_image_view(view, None);
                 device.destroy_image(raw, None);
             },
+
+            Self::View(view) => unsafe { device.destroy_image_view(view, None) },
 
             Self::Pipeline { raw, layout, sets } => unsafe {
                 device.destroy_pipeline(raw, None);
@@ -77,6 +81,7 @@ impl Retired {
 
             Self::Placed { ground, span } => ground.lock().give_back(of, span),
             Self::Memory => {}
+            Self::Upscaling(context) => context.destroy(),
 
             Self::Presenting(presenting) => {
                 let Presenting {

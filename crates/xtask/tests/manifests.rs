@@ -4,7 +4,7 @@ use xtask::manifests::{Fault, Workspace, faults};
 
 use crate::{CORE_MANIFEST, ROOT_MANIFEST, VK_MANIFEST, sound, workspace};
 
-pub const UNSAFE_EXCEPTIONS: [&str; 1] = ["laurus-vk"];
+pub const UNSAFE_EXCEPTIONS: [&str; 2] = ["laurus-pe", "laurus-vk"];
 
 fn core_path() -> PathBuf {
     PathBuf::from("crates/laurus-core/Cargo.toml")

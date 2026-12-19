@@ -53,6 +53,11 @@ stays, and why:
   yet, and it loads the C plugins of the server all the same. The binding is generated while
   building, so a build needs the headers of PipeWire and libclang. What is written in pure Rust
   for PulseAudio's protocol was passed over: it reaches PipeWire through its compatibility layer.
+- **The system's C library**, through `libc`, in `laurus-pe` alone: mapping an image's pages with the protection
+  each asks for, finding a thread's stack and setting the register Windows code finds its thread by have no
+  safe crate, and `rustix` offers none of the last two.
+- **AMD's upscaler**, signed Windows libraries the person hands over themselves, loaded and never linked
+  (`upscaling.md`): there is no other FSR 4, and where it is not, ours runs.
 - **`slangc`**, run as a program while building and never linked (`render.md`).
 
 Images, hashes and threads are pure Rust: `png`, `zune-jpeg`, `blake3` with its `pure` feature,
@@ -116,6 +121,7 @@ and `CLAUDE.md` in the same commit, and says why in the commit message.
 - `laurus-color`: core alone. It is arithmetic and must stay testable with no device.
 - `laurus-render` never reaches `laurus-scene`, `laurus-asset`, `laurus-runtime` or the editor
   (`the_renderer_is_blind_to_the_scene_and_the_runtime`).
+- `laurus-pe` reaches no workspace crate and is reached by `laurus-vk` alone, on x86-64 Linux.
 - `laurus-vk` reaches core and the platform seam, for the sizes a swapchain is made to. On
   Linux it also depends on `wayland-client`, to read libwayland's pointers out of the surface
   object a window hands over: the Vulkan extension it calls is Wayland's own, and the
@@ -129,8 +135,8 @@ and `CLAUDE.md` in the same commit, and says why in the commit message.
 
 ## The unsafe exception
 
-`unsafe_code = "forbid"` is never downgraded locally. One crate is excepted: **`laurus-vk`**,
-which holds every `ash` call behind a safe API, so the renderer proper stays under `forbid`
+`unsafe_code = "forbid"` is never downgraded locally. Two crates are excepted. **`laurus-vk`**
+holds every `ash` call behind a safe API, so the renderer proper stays under `forbid`
 (hans wrote `unsafe` about 385 times inline in its renderer). Its manifest states its own
 lints, allowing `unsafe_code`, denying `unsafe_op_in_unsafe_fn`, and keeping every clippy lint
 the workspace sets (`an_exception_keeps_every_clippy_lint_the_workspace_sets`). The exceptions
@@ -140,6 +146,7 @@ Inside it, an `unsafe` block is one foreign call whose preconditions the surroun
 have already made true: a handle that cannot outlive its device, a size that was checked
 when the value was built. A safe function of its API can never be called wrongly.
 
-A second exception is approved by the person who owns the project, not added in passing. The
-ones foreseen: a crate for the Win32 calls no safe crate wraps, and a loader for a vendor's
-signed upscaler runtime.
+**`laurus-pe`** is the other, approved by the person who owns the project: it maps a Windows library,
+answers its imports and calls into it (`upscaling.md`), none of which a type can make safe.
+A further exception is approved the same way, not added in passing. The one foreseen: a crate for the
+Win32 calls no safe crate wraps.

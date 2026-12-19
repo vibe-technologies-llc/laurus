@@ -26,6 +26,8 @@ use crate::{
     shader::Binding,
     structure::{BYTES_OF_AN_INSTANCE, Bending, Bottom, Instance as Traced},
     swapchain::Frame,
+    upscaled::Upscaled,
+    upscaler::Upscaling,
 };
 
 const THE_FRAME: usize = 0;
@@ -87,6 +89,24 @@ pub struct Bend<'a> {
     pub into: Placed,
     pub over: Size,
     pub pushed: Vec<u8>,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Rendered {
+    pub light: Picture,
+    pub depth: Picture,
+    pub motion: Picture,
+}
+
+struct Upscales<'a> {
+    with: &'a Upscaling,
+    upscaled: Upscaled,
+    light: usize,
+    depth: usize,
+    motion: usize,
+    into: usize,
+    rendered: Size,
+    shown: Size,
 }
 
 enum Drawing<'a> {
@@ -162,6 +182,7 @@ enum Does<'a> {
         into: usize,
         standing: Standing<'a>,
     },
+    Upscale(Box<Upscales<'a>>),
     Read {
         from: usize,
         reading: usize,
@@ -355,6 +376,62 @@ impl<'a> Graph<'a> {
 
         self.heard(said);
         self.pass(Does::Compute { pipeline, over }, pushed, false)
+    }
+
+    fn upscaled_sizes(&self, rendered: Rendered, into: Picture) -> Result<(Size, Size)> {
+        let size_of = |picture: Picture, wanted: Format| match self.declared.shape_of(picture.0) {
+            Some(Shape::Picture { format, size }) if *format == wanted => Some(*size),
+            _ => None,
+        };
+        let sizes = [
+            size_of(rendered.light, Format::FourHalves),
+            size_of(rendered.depth, Format::OneFloat),
+            size_of(rendered.motion, Format::TwoHalves),
+        ];
+
+        match (sizes, size_of(into, Format::FourHalves)) {
+            ([Some(light), Some(depth), Some(motion)], Some(shown))
+                if light == depth && light == motion =>
+            {
+                Ok((light, shown))
+            }
+
+            _ => Err(Error::NotUpscaledFrom),
+        }
+    }
+
+    pub fn upscale(
+        &mut self,
+        with: &'a Upscaling,
+        from: Rendered,
+        into: Picture,
+        upscaled: Upscaled,
+    ) -> Picture {
+        let said = self.upscaled_sizes(from, into);
+        let Some((rendered, shown)) = self.heard(said) else {
+            return into;
+        };
+
+        let mut pass = self.pass(
+            Does::Upscale(Box::new(Upscales {
+                with,
+                upscaled,
+                light: from.light.0.resource(),
+                depth: from.depth.0.resource(),
+                motion: from.motion.0.resource(),
+                into: into.0.resource(),
+                rendered,
+                shown,
+            })),
+            &[],
+            false,
+        );
+
+        for read in [from.light, from.depth, from.motion] {
+            pass.read(read.0);
+        }
+
+        pass.replaced(into.0).map_or(into, Picture)
     }
 
     pub fn bend(

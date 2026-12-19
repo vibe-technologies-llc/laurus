@@ -10,6 +10,7 @@ members = [
     "crates/laurus-evdev",
     "crates/laurus-input",
     "crates/laurus-interface",
+    "crates/laurus-pe",
     "crates/laurus-physics",
     "crates/laurus-pipewire",
     "crates/laurus-platform",
@@ -38,7 +39,9 @@ disallowed_types = "deny"
 [workspace.dependencies]
 bevy_ecs = { version = "0.20.1", default-features = false, features = ["std", "multi_threaded"] }
 ash = { version = "0.38.0", default-features = false, features = ["debug", "loaded", "std"] }
+libc = { version = "0.2.191", default-features = false, features = ["std"] }
 parking_lot = { version = "0.13.0", default-features = false }
+parking_lot_core = { version = "0.10.0", default-features = false }
 blake3 = { version = "1.8.9", default-features = false, features = ["std", "pure"] }
 cosmic-text = { version = "0.19.0", default-features = false, features = ["std", "swash"] }
 egui = {
@@ -62,6 +65,7 @@ laurus-color = { version = "0.1.0", path = "crates/laurus-color" }
 laurus-evdev = { version = "0.1.0", path = "crates/laurus-evdev" }
 laurus-input = { version = "0.1.0", path = "crates/laurus-input" }
 laurus-interface = { version = "0.1.0", path = "crates/laurus-interface" }
+laurus-pe = { version = "0.1.0", path = "crates/laurus-pe" }
 laurus-physics = { version = "0.1.0", path = "crates/laurus-physics" }
 laurus-pipewire = { version = "0.1.0", path = "crates/laurus-pipewire" }
 laurus-platform = { version = "0.1.0", path = "crates/laurus-platform" }

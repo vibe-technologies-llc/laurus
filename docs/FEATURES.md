@@ -29,22 +29,10 @@ Each is taken when the work it belongs to starts, and recorded with its reason i
 - [M] **The shader build, further.** Debug information in debug builds and optimisation in
   release, parameter blocks, half-precision fields mirrored, variants chosen by
   specialisation, and reloading a changed shader in the editor without a rebuild.
-- [L] **Upscaling with FSR 4.1.2, on Linux through a PE translation layer.** AMD ships its
-  upscaler only as signed Windows DLLs, with no Linux library and no source for the model, so
-  the path traced frame is upscaled by running those DLLs as they are. As hans does: load the
-  signed FidelityFX SDK images in-process on x86-64 Linux by mapping and relocating the PE
-  image, binding its imports to shims of the Windows runtime it expects, giving every thread
-  that calls in a thread environment block, and bridging its Vulkan calls across the calling
-  convention, with nothing of AMD's patched; on Windows the same DLLs load directly. What it
-  needs here: an upscaler seam in the renderer, placed after reconstruction; the device
-  features FSR 4 asks for (cooperative matrices, 8-bit floats and their kin) enabled whole or
-  not at all; a loader crate that is a second `unsafe` exception, to be approved when it
-  starts. What hans learnt: every image is loaded by full path against a pinned SHA-256,
-  effect DLLs included; the version is asked of the device after it exists, where SDK 2.4.0
-  offers an RX 9070 on RADV 4.1.2; an image view the runtime destroys must outlive the frames
-  in flight; validation raised inside the vendor's code is attributed and demoted by a table,
-  never waived wholesale; frame generation 4.0.2 crashed Mesa 26.2.5 in pipeline creation and
-  is to be tried again.
+- [M] **FSR 4, further** (`upscaling.md`). Left: carrying AMD's libraries with an exported game, which their
+  licence allows with its notice beside them; telling the upscaler where a reflection or glass moves apart from
+  its surface, by a mask; thin wires, which neither upscaler holds together at half of each side; and frame
+  generation, whose 4.0.2 crashed Mesa 26.2.5 in pipeline creation and is to be tried again.
 - [L] **Reuse and reconstruction worth the name.** Reservoir reuse in space and time for
   direct and indirect light, a denoiser built for it, and a ray-reconstruction path if one
   becomes available on Vulkan: FidelityFX SDK 2.4 ships its ray regeneration for Direct3D 12

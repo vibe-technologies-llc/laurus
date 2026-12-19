@@ -1,0 +1,135 @@
+mod kernel32;
+mod msvcp;
+mod printf;
+mod ucrt;
+mod vcruntime;
+mod version;
+mod vulkan;
+
+use std::{
+    collections::HashMap,
+    ffi::{CStr, c_char},
+    path::{Path, PathBuf},
+    sync::LazyLock,
+};
+
+pub use ucrt::forget_exit_handlers;
+pub use vulkan::{GetProcAddr, VulkanError, device_proc_addr};
+
+#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
+pub enum Group {
+    Kernel32,
+    Ucrt,
+    VcRuntime,
+    Msvcp,
+    Version,
+    Vulkan,
+}
+
+impl Group {
+    const ALL: [Group; 6] = [
+        Group::Kernel32,
+        Group::Ucrt,
+        Group::VcRuntime,
+        Group::Msvcp,
+        Group::Version,
+        Group::Vulkan,
+    ];
+
+    pub fn of(library: &str) -> Option<Group> {
+        let name = library.to_ascii_lowercase();
+        let stem = name.strip_suffix(".dll").unwrap_or(&name);
+
+        match stem {
+            "kernel32" | "kernelbase" => Some(Group::Kernel32),
+            "ucrtbase" => Some(Group::Ucrt),
+            "vcruntime140" | "vcruntime140_1" => Some(Group::VcRuntime),
+            "msvcp140" => Some(Group::Msvcp),
+            "version" => Some(Group::Version),
+            "vulkan-1" => Some(Group::Vulkan),
+            _ if stem.starts_with("api-ms-win-crt-") => Some(Group::Ucrt),
+            _ => None,
+        }
+    }
+
+    pub fn handle(self) -> usize {
+        SHIM_HANDLE_BASE
+            + Group::ALL
+                .iter()
+                .position(|&group| group == self)
+                .unwrap_or(0)
+                * 0x1_0000
+    }
+
+    pub fn from_handle(handle: usize) -> Option<Group> {
+        Group::ALL
+            .into_iter()
+            .find(|group| group.handle() == handle)
+    }
+}
+
+const SHIM_HANDLE_BASE: usize = 0x7ffe_0000_0000;
+
+type Symbols = HashMap<(Group, &'static str), usize>;
+
+static SYMBOLS: LazyLock<Symbols> = LazyLock::new(|| {
+    let mut symbols = Symbols::new();
+
+    for (group, entries) in [
+        (Group::Kernel32, kernel32::symbols()),
+        (Group::Ucrt, ucrt::symbols()),
+        (Group::VcRuntime, vcruntime::symbols()),
+        (Group::Msvcp, msvcp::symbols()),
+        (Group::Version, version::symbols()),
+    ] {
+        for (name, address) in entries {
+            symbols.insert((group, name), address);
+        }
+    }
+
+    symbols
+});
+
+pub fn resolve(group: Group, name: &str) -> Option<usize> {
+    match group {
+        Group::Vulkan => vulkan::resolve(name),
+        group => SYMBOLS.get(&(group, name)).copied(),
+    }
+}
+
+pub unsafe fn narrow(text: *const c_char) -> String {
+    match text.is_null() {
+        true => String::new(),
+        false => unsafe { CStr::from_ptr(text) }
+            .to_string_lossy()
+            .into_owned(),
+    }
+}
+
+pub unsafe fn wide(text: *const u16) -> String {
+    if text.is_null() {
+        return String::new();
+    }
+
+    let len = (0..).take_while(|&i| unsafe { *text.add(i) } != 0).count();
+
+    String::from_utf16_lossy(unsafe { std::slice::from_raw_parts(text, len) })
+}
+
+pub fn to_windows(path: &Path) -> String {
+    format!("Z:{}", path.display()).replace('/', "\\")
+}
+
+pub fn from_windows(path: &str) -> PathBuf {
+    let path = path.replace('\\', "/");
+
+    let path = match path.as_bytes() {
+        [drive, b':', ..] if drive.is_ascii_alphabetic() => &path[2..],
+        _ => &path[..],
+    };
+
+    PathBuf::from(path)
+}
+
+#[cfg(test)]
+mod tests;

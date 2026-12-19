@@ -51,6 +51,7 @@ use crate::{
     sound::{Sound, Sounds},
     strewn::Strewing,
     terrains::{Sight, Terrains},
+    upscaling,
     watch::{Eye, Watcher},
     water::{Beneath, Waters},
 };
@@ -74,6 +75,7 @@ pub struct Folders {
     pub library: PathBuf,
     pub settings: PathBuf,
     pub saves: PathBuf,
+    pub upscaler: PathBuf,
 }
 
 impl Folders {
@@ -98,6 +100,7 @@ impl Folders {
             sources: data.join("sources"),
             library: data.join("library"),
             saves: data.join("saves"),
+            upscaler: data.join(upscaling::FOLDER),
             settings,
         })
     }

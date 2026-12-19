@@ -31,6 +31,7 @@ pub fn shown(messages: Messages, scene: Option<PathBuf>) -> Result<()> {
 
     let mut editor = Editor::new(messages, folders.clone()).remembering();
     let mut session = Session::open(&request, Validation::of_this_build())
+        .and_then(|session| session.upscaled_by(None, &folders))
         .map_err(runtime)?
         .with_sound(&request.title);
     let here = Path::new(".");
