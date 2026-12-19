@@ -219,13 +219,18 @@ gone = true
 - **Motions go on after `Move` and before `Settle`**, so what a frame asked for is seen in it, and by the
   frame rather than the step, since nothing solid is made of a pose: a solid model keeps the shape
   it has at rest.
+- **A `mark` is a moment of a clip**, on a child of what moves: when the clip it names, or any where it
+  names none, comes by its `seconds`, its entity and everything it hangs from is `told` what it
+  `tells`, in the order of the moments and once each time round, backwards too
+  (`a_mark_is_come_by_once_each_time_round_whichever_way_a_clip_is_played`). Only the clip that is on top
+  has marks; one fading out under it says nothing more.
 - **A `grip` puts a child where a joint of its parent's model is**: its `Place` is written each frame,
-  so what it should be offset by hangs from it as a child with a place of its own
+  whether the scene gave it one or not, so what it should be offset by hangs from it as a child with a place of its own
   (`a_clip_goes_round_and_what_grips_a_joint_goes_with_it`).
 - **`Rigs` is what the world knows of the models on the device**: `Models` puts it there as they come
   in. Until then a motion waits and loses no time of its clip.
 - **A world being edited stands at the `seconds` its motions are written with**, and nothing is
-  written back to them.
+  written back to them. The editor may hold one motion at another moment (`HeldAt`) to look at it.
 
 ## Staging
 

@@ -199,10 +199,8 @@ distance. One system decides it for everything the frame pays for, and one gover
   steers by name, and blends by a speed or a direction; feet that stay where they are put, by
   moving the body as far as its clip does; looking and reaching by inverse kinematics; and clips of
   one skeleton worn by another.
-- [S] **Marks in a clip**: a named moment a script is called at, for a footstep or a blow.
-- [S] **A motion seen in the editor.** It shows the moment `seconds` says. Left: playing it there, its
-  clips and a model's joints to pick from by name, and a handle where a thing with a `grip` is seen
-  rather than where its place says.
+- [S] **Marks, further**: ones a model brings with it, and one set from the moment a motion is held at in
+  the editor, which shows the clip of the motion and not that of the mark.
 - [S] **Joints, further** (`physics.md`): a socket that swings only so far, a hinge that closes by itself, and
   joints and the reach of solids drawn in the editor's viewport, which shows only where they stand.
 - [S] **More to ask of physics** than a ray: a shape swept, what is within a reach, which layer a

@@ -1,6 +1,7 @@
 use std::{
     collections::BTreeSet,
     path::{self, Path, PathBuf},
+    time::Duration,
 };
 
 use glam::DVec3;
@@ -14,6 +15,7 @@ use crate::{
     files::{Files, Found, Kind},
     handles::Tool,
     log::Messages,
+    moving::{Moves, Preview},
 };
 
 const SCENES: &str = "scenes";
@@ -71,6 +73,8 @@ pub struct Bench {
     pub reveals: Option<Aspect>,
     pub reveals_beside: bool,
     pub hides_the_interface: bool,
+    pub moves: Moves,
+    pub preview: Option<Preview>,
     gesture: u64,
 }
 
@@ -100,6 +104,8 @@ impl Bench {
             reveals: None,
             reveals_beside: false,
             hides_the_interface: false,
+            moves: Moves::default(),
+            preview: None,
             gesture: 0,
         }
     }
@@ -194,6 +200,23 @@ impl Bench {
             &self.offered.variables
         } else {
             &[]
+        }
+    }
+
+    pub fn follows_the_motion(&mut self, stage: &Stage, passed: Duration) {
+        let Some(document) = &self.document else {
+            return;
+        };
+
+        self.moves = Moves::of(document, stage, self.foremost.as_ref());
+
+        let lasts = self.moves.lasts(document);
+        let is_of_what_is_chosen =
+            |preview: &&mut Preview| !self.plays && self.moves.whose() == Some(&preview.of);
+
+        match (self.preview.as_mut().filter(is_of_what_is_chosen), lasts) {
+            (Some(preview), Some(lasts)) => preview.goes_on(document, lasts, passed),
+            _ => self.preview = None,
         }
     }
 

@@ -33,6 +33,8 @@ mod look;
 #[cfg(target_os = "linux")]
 mod memory;
 #[cfg(target_os = "linux")]
+mod moving;
+
 mod panels;
 #[cfg(target_os = "linux")]
 mod picture;

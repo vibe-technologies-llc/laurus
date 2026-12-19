@@ -76,19 +76,26 @@ goes in the window, which events the world hears and where the eye stands.
   and no egui but its points, so they are tested without a window. What is dragged starts each frame
   from where everything stood when it was gripped, never from the last frame, so nothing drifts. A ring
   seen nearly from its edge turns by the length of the drag, since the plane it lies in cannot be met.
+- **What is dragged is dragged from where it is seen**, the stage's standing and not the document's, since
+  what hangs from a joint stands where the motion has it
+  (`what_hangs_from_a_joint_is_dragged_from_where_it_is_seen`). What a joint holds itself has no handles:
+  its place would be written over.
 - **Lists that follow the document are made again when its `revision` changes**, never each frame, and
   not while something is dragged. Where a mark stands is asked of the stage. At most `MOST_MARKS` are
   marked, and rows of a list are drawn only where they are seen.
 
 ## The panels
 
-- **The inspector knows no part by name** but for which kind of file its `file` names: it is drawn from
-  the `Registry`'s `Field`s and their `Kind`s, so a part a game declares is edited like any other. What
+- **The inspector knows no part by name** but for which kind of file its `file` names and what `Moves`
+  knows of a model, its clips and joints, which are offered by name: it is drawn from the `Registry`'s `Field`s and their `Kind`s, so a part a game declares is edited like any other. What
   a part holds beyond its fields, as a script's variables, is drawn by the kind of the value. What the script
   itself declares and the scene leaves to it is there too, dimmed, as the script has it (`Offered`), and
   what the scene says that no script of it declares is amber. With
   several entities chosen it shows what they share and changes all of them; a label turns amber where
   they differ.
+- **A motion is played where it stands** under its part, without a game: `Preview` is the editor's alone,
+  is not written to the document, and is over when something else is chosen
+  (`a_motion_is_seen_at_any_moment_without_a_word_of_the_scene_changing`).
 - **A text is taken when it is finished**, not letter by letter, or each letter of a file's name would
   send the stage looking for it.
 - Errors of a panel, and whatever is logged, go to the messages pane (`log.rs`); only a window or a

@@ -7,6 +7,7 @@ use std::{
 
 use egui::{Pos2, pos2, vec2};
 use glam::DVec3;
+use laurus_asset::Plain;
 use laurus_platform::{Button, Cursor, Event, Key, Modifiers, Position, Press, Size};
 use laurus_render::{Overlay, View};
 use laurus_runtime::{
@@ -23,6 +24,7 @@ use crate::{
     document::Document,
     error::Error,
     log::Messages,
+    moving::Preview,
     panels::tree::OF_AN_INTERFACE,
 };
 
@@ -47,6 +49,31 @@ lamp.lumens = 500.0
 [entities.other]
 place.at = [2.0, 1.0, 0.0]
 lamp = {}
+
+[entities.view]
+place.at = [0.0, 1.0, 6.0]
+view = {}
+";
+
+const A_REED: &str = "laurus = \"scene\"
+version = 1
+
+[entities.reed]
+model.file = \"reed.glb\"
+motion = { clip = \"bow\", plays = false }
+
+[entities.tip]
+parent = \"reed\"
+grip.joint = \"joint 4\"
+
+[entities.seed]
+parent = \"tip\"
+place.at = [0.0, 0.5, 0.0]
+lamp = {}
+
+[entities.rustles]
+parent = \"reed\"
+mark = { clip = \"bow\", seconds = 1.0, tells = \"rustle\" }
 
 [entities.view]
 place.at = [0.0, 1.0, 6.0]
@@ -666,4 +693,101 @@ fn what_a_script_takes_is_offered_until_the_scene_says_it() {
         ]
     );
     assert!(driven.editor.bench.offers("lamp").is_empty());
+}
+
+fn with_a_reed(named: &str) -> Driven {
+    let mut driven = Driven::new(named);
+
+    let path = driven.folder.join("reed.toml");
+
+    fs::write(driven.folder.join("reed.glb"), Plain::Reed.as_glb()).expect("a model");
+    fs::write(&path, A_REED).expect("a scene");
+    driven.opens(&path);
+    driven.stage.wait_for_what_is_coming();
+
+    for _ in 0..2 {
+        driven.frame(&[]);
+    }
+
+    driven
+}
+
+#[test]
+fn a_motion_is_seen_at_any_moment_without_a_word_of_the_scene_changing() {
+    let mut driven = with_a_reed("motion");
+    let stands = |driven: &Driven| driven.stage.standing_of(&id("tip")).expect("it stands").at;
+    let shown = |driven: &mut Driven, seconds: f32, plays: bool| {
+        driven.editor.bench.preview = Some(Preview {
+            of: id("reed"),
+            seconds,
+            plays,
+        });
+        driven.frame(&[]);
+        driven.frame(&[]);
+    };
+
+    let upright = stands(&driven);
+
+    driven.editor.choose("reed").expect("a reed");
+    shown(&mut driven, 1.0, false);
+
+    let bowed = stands(&driven);
+
+    shown(&mut driven, 0.5, true);
+
+    let seconds = driven.editor.bench.preview.as_ref().expect("a preview");
+
+    assert!(bowed.distance(upright) > 0.5, "{upright} {bowed}");
+    assert!(seconds.seconds > 0.5 && seconds.seconds < 0.6);
+    assert_eq!(driven.document().can_undo(), None);
+
+    driven.editor.choose("view").expect("a view");
+    driven.frame(&[]);
+    driven.frame(&[]);
+
+    assert_eq!(driven.editor.bench.preview, None);
+    assert!(stands(&driven).distance(upright) < 1e-6);
+}
+
+#[test]
+fn the_clips_and_the_joints_of_a_model_are_offered_to_what_names_one() {
+    let mut driven = with_a_reed("names");
+
+    for (chosen, part, field, first) in [
+        ("reed", "motion", "clip", Some("sway")),
+        ("rustles", "mark", "clip", Some("sway")),
+        ("tip", "grip", "joint", Some("reed")),
+        ("rustles", "mark", "tells", None),
+        ("view", "motion", "clip", None),
+    ] {
+        driven.editor.choose(chosen).expect("it is there");
+        driven.frame(&[]);
+
+        let names = driven.editor.bench.moves.names(part, field);
+
+        assert_eq!(names.first().copied(), first, "{chosen}");
+    }
+}
+
+#[test]
+fn what_hangs_from_a_joint_is_dragged_from_where_it_is_seen() {
+    let mut driven = with_a_reed("hung");
+    let seen = |driven: &Driven| driven.stage.standing_of(&id("seed")).expect("a seed").at;
+
+    driven.editor.choose("seed").expect("a seed");
+    driven.frame(&[]);
+
+    let before = seen(&driven);
+    let grip = driven.shown(before) + vec2(60.0, 0.0);
+
+    driven.drag(grip, grip + vec2(80.0, 0.0));
+    driven.frame(&[]);
+
+    let after = seen(&driven);
+
+    assert!(after.x > before.x + 0.1, "{before} {after}");
+    assert!(
+        (after - before).with_x(0.0).length() < 1e-3,
+        "{before} {after}"
+    );
 }

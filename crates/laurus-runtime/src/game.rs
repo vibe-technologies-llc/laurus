@@ -29,7 +29,7 @@ use crate::{
     course::{self, FillsTheScreen, Kept, Wished},
     error::{Error, Result},
     interface::{Chosen, INTERFACE, Pointing, among_buttons, the_interface_hears},
-    motion::{self, Grip, Motion, Rigs, motions_go_on, motions_hold_still},
+    motion::{self, Grip, HeldAt, Mark, Motion, Rigs, motions_go_on, motions_hold_still},
     person::{
         ON_FOOT, Person, a_person_walks_where_asked, eyes_look_around, on_foot,
         the_seat_is_taken_or_left, who_is_played_takes_the_seat,
@@ -155,6 +155,7 @@ impl Default for Game {
         world.init_resource::<Touches>();
         world.init_resource::<Forms>();
         world.init_resource::<Rigs>();
+        world.init_resource::<HeldAt>();
         world.insert_resource(
             Registry::default()
                 .with::<Solid>()
@@ -171,6 +172,7 @@ impl Default for Game {
                 .with::<Script>()
                 .with::<Sound>()
                 .with::<Motion>()
+                .with::<Mark>()
                 .with::<Grip>()
                 .with::<Panel>()
                 .with::<Words>()

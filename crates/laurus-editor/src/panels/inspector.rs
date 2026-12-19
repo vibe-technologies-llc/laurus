@@ -12,6 +12,7 @@ use crate::{
     document::Document,
     files::{Found, Kind as FileKind},
     glyph, look,
+    moving::{MOTION, Preview},
 };
 
 const LABEL: f32 = 92.0;
@@ -113,6 +114,7 @@ pub fn show(ui: &mut Ui, bench: &mut Bench) {
     let mut change = None;
     let mut removed = None;
     let mut added = None;
+    let mut preview = bench.preview.clone();
 
     ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
         renamed = heading(ui, document, &bench.chosen, bench.foremost.as_ref());
@@ -129,6 +131,10 @@ pub fn show(ui: &mut Ui, bench: &mut Bench) {
                     .id_salt(("part", registered.name))
                     .default_open(true)
                     .show(ui, |ui| fields(ui, &shown, bench));
+
+            if registered.name == MOTION && header.body_returned.is_some() {
+                played_here(ui, bench, document, &mut preview);
+            }
 
             if let Some(made) = header.body_returned.flatten() {
                 change = Some(made);
@@ -198,6 +204,8 @@ pub fn show(ui: &mut Ui, bench: &mut Bench) {
             );
         }
     });
+
+    bench.preview = preview;
 
     let hand = bench.hand();
     let Some(document) = &mut bench.document else {
@@ -286,6 +294,48 @@ fn heading(
     }
 
     edited.changed().then_some(name)
+}
+
+fn played_here(ui: &mut Ui, bench: &Bench, document: &Document, preview: &mut Option<Preview>) {
+    let Some((of, lasts)) = bench.moves.whose().zip(bench.moves.lasts(document)) else {
+        return;
+    };
+
+    if bench.plays {
+        return;
+    }
+
+    ui.horizontal(|ui| {
+        let plays = preview.as_ref().is_some_and(|preview| preview.plays);
+        let (glyph, said) = if plays {
+            (glyph::PAUSE, "Hold it here")
+        } else {
+            (glyph::PLAY, "Play it here, without a game")
+        };
+        let mut seconds = preview.as_ref().map_or(0.0, |preview| preview.seconds);
+
+        let is_turned = ui.button(glyph).on_hover_text(said).clicked();
+        let is_drawn = ui
+            .add(egui::Slider::new(&mut seconds, 0.0..=lasts).suffix(" s"))
+            .changed();
+
+        if is_turned || is_drawn {
+            *preview = Some(Preview {
+                of: of.clone(),
+                seconds,
+                plays: is_turned && !plays,
+            });
+        }
+
+        if preview.is_some()
+            && ui
+                .button(glyph::REMOVE)
+                .on_hover_text("Show the moment it begins at")
+                .clicked()
+        {
+            *preview = None;
+        }
+    });
 }
 
 fn fields(ui: &mut Ui, shown: &Shown<'_>, bench: &Bench) -> Option<Change> {
@@ -618,16 +668,30 @@ fn edited(
                 _ => FileKind::Model,
             });
 
-            text(ui, held, files, bench)
+            text(
+                ui,
+                held,
+                &Offers {
+                    files,
+                    names: bench.moves.names(part, name),
+                },
+                bench,
+            )
         }
 
         _ => None,
     }
 }
 
-fn text(ui: &mut Ui, held: &str, files: Option<FileKind>, bench: &Bench) -> Option<Value> {
+struct Offers<'a> {
+    files: Option<FileKind>,
+    names: Vec<&'a str>,
+}
+
+fn text(ui: &mut Ui, held: &str, offers: &Offers<'_>, bench: &Bench) -> Option<Value> {
     let salt: Salt = ui.scope_id().with("typed");
-    let room_for_a_choice = if files.is_some() { 30.0 } else { 0.0 };
+    let has_a_choice = offers.files.is_some() || !offers.names.is_empty();
+    let room_for_a_choice = if has_a_choice { 30.0 } else { 0.0 };
     let mut typed = ui
         .data(|data| data.get_temp::<String>(salt))
         .unwrap_or_else(|| held.to_owned());
@@ -650,7 +714,20 @@ fn text(ui: &mut Ui, held: &str, files: Option<FileKind>, bench: &Bench) -> Opti
         }
     }
 
-    if let Some(kind) = files {
+    if !offers.names.is_empty() {
+        ui.menu_button(glyph::MORE, |ui| {
+            ScrollArea::vertical().max_height(360.0).show(ui, |ui| {
+                for name in &offers.names {
+                    if ui.selectable_label(*name == held, *name).clicked() {
+                        picked = Some((*name).to_owned());
+                        ui.close();
+                    }
+                }
+            });
+        });
+    }
+
+    if let Some(kind) = offers.files {
         if let Some(found) = response.dnd_release_payload::<Found>()
             && found.kind == kind
         {

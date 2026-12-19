@@ -762,6 +762,8 @@ impl Overseer for Editor {
                 self.stands = Some(watched.view);
             }
 
+            self.bench.follows_the_motion(watched.stage, around.passed);
+
             if let Some(file) = self.bench.scripted_by().map(str::to_owned) {
                 self.bench.offered = Offered {
                     variables: watched.stage.variables_of(&file),
@@ -805,6 +807,13 @@ impl Overseer for Editor {
         }
 
         if let Some(watched) = &mut watched {
+            watched.stage.holds_a_motion_at(
+                self.bench
+                    .preview
+                    .as_ref()
+                    .map(|preview| (&preview.of, preview.seconds)),
+            );
+
             for wish in watched.stage.take_wishes() {
                 self.grants(&wish, watched.stage);
             }

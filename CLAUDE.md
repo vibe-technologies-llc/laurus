@@ -14,7 +14,7 @@ Rules live in `.claude/rules/` and load where their `paths:` match:
 | `scene.md` | `laurus-scene`, `laurus-runtime`, `laurus`, `scenes` | the authored scene file, its entities and their parts, the world and its schedule, the plugin seam, staging for the renderer, playing and capturing |
 | `script.md` | `laurus-script`, `laurus-runtime`, `scenes` | the seam scripts come through, hooks, variables, handles and verbs, what a script may take, reload |
 | `physics.md` | `laurus-physics`, `laurus-runtime`, `scenes` | solid shapes, loose and led bodies, what has the last word on a place, solid models, the walk and the person |
-| `interface.md` | `laurus-interface`, `laurus-runtime`, `scenes` | panels, words and buttons as parts, their layout, how buttons are heard, fonts |
+| `interface.md` | `laurus-interface`, `laurus-runtime`, `scenes` | panels, words, pictures, labels and buttons as parts, their layout, how buttons are heard, fonts |
 | `editor.md` | `laurus-editor` | the document and its deeds, the frame of the editor, the toolkit and what it is drawn by, the viewport and its handles, how the editor is tested and looked at |
 | `sound.md` | `laurus-audio`, `laurus-pipewire`, `laurus-runtime`, `scenes` | the mixer and its real-time rules, what a place does to a sound, sounds in a world, the PipeWire sink, the hosted server sound tests run in |
 | `platform.md` | `laurus-platform`, `laurus-wayland`, `laurus-evdev`, `laurus-input` | the platform seam (the pumped window, sizes and scale, events, physical keys), pads, the native Wayland client and why libwayland stays, protocols, the hosted compositor window tests run in, Windows later |
@@ -68,7 +68,7 @@ laurus-editor     bin: the editor, egui drawn through the renderer's overlay
   │     │               place a backend (Wayland, evdev, PipeWire) is named
   │     ├── laurus-scene      entities with stable ids, components' stored forms, prefabs
   │     ├── laurus-physics    solid shapes, bodies and the walk, rapier behind them
-  │     ├── laurus-interface  panels, words and buttons: their layout and their triangles
+  │     ├── laurus-interface  panels, words, pictures and buttons: their layout and their triangles
   │     ├── laurus-asset      asset ids, stored formats and their migrations, import, cook
   │     ├── laurus-render     the frame's passes: G-buffer raster, path-traced lighting,
   │     │     │               display mapping

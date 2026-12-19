@@ -28,6 +28,7 @@ glyphs! {
     AGAIN = "⟳";
     PLAY = "▶";
     STOP = "⏹";
+    PAUSE = "⏸";
     MARKS = "◎";
     UNSAVED = "•";
     MORE = "…";

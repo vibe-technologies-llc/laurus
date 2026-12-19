@@ -2,13 +2,13 @@ use std::{
     collections::{BTreeSet, HashSet},
     env, fs, mem,
     path::{self, Path, PathBuf},
-    sync::mpsc::Receiver,
+    sync::{Arc, mpsc::Receiver},
     time::Duration,
 };
 
 use bevy_ecs::{entity::Entity, query::With, world::Mut};
 use glam::{DVec3, Vec3};
-use laurus_asset::{Wanted, files};
+use laurus_asset::{Rig, Wanted, files};
 use laurus_audio::{Desk, Ears};
 use laurus_color::Primaries;
 use laurus_input::Controls;
@@ -27,7 +27,7 @@ use crate::{
     governor::A_SIXTIETH,
     interface::Screen,
     models::{METERED, Models, Named, light_of},
-    motion::Posture,
+    motion::{HeldAt, Posture, Rigs},
     overseer::Pointed,
     prefabs::PrefabFiles,
     preferences::{Preferences, Volumes},
@@ -441,6 +441,21 @@ impl Stage {
         world
             .get::<Standing>(world.resource::<Known>().entity(id)?)
             .copied()
+    }
+
+    pub fn rig_of(&self, id: &Id) -> Option<Arc<Rig>> {
+        let world = &self.game.world;
+        let model = world.get::<scene::Model>(world.resource::<Known>().entity(id)?)?;
+
+        world.resource::<Rigs>().of(&model.file)
+    }
+
+    pub fn holds_a_motion_at(&mut self, held: Option<(&Id, f32)>) {
+        let world = &mut self.game.world;
+        let known = world.resource::<Known>();
+        let held = held.and_then(|(id, seconds)| Some((known.entity(id)?, seconds)));
+
+        *world.resource_mut::<HeldAt>() = HeldAt(held);
     }
 
     pub const fn written(&self) -> Option<&scene::Scene> {

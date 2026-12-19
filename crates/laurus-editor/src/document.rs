@@ -37,6 +37,13 @@ pub struct Changed {
     pub whole: bool,
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct Stood {
+    pub id: Id,
+    pub under: Standing,
+    pub at: Standing,
+}
+
 pub struct Document {
     path: PathBuf,
     prefabs: PrefabFiles,
@@ -686,19 +693,14 @@ impl Document {
         });
     }
 
-    pub fn stand(&mut self, named: &'static str, hand: Hand, stood: &[(Id, Standing)]) {
+    pub fn stand(&mut self, named: &'static str, hand: Hand, stood: &[Stood]) {
         let placed = stood
             .iter()
-            .filter_map(|(id, standing)| {
+            .filter_map(|Stood { id, under, at }| {
                 let written = self.scene.entities.get(id)?;
-                let under = written
-                    .parent
-                    .as_ref()
-                    .map(|parent| self.standing(parent))
-                    .unwrap_or_default();
                 let before = written.part::<Place>().unwrap_or_default();
 
-                Some((id, tidied(&before, &under.place_of(standing))))
+                Some((id, tidied(&before, &under.place_of(at))))
             })
             .collect::<Vec<_>>();
 

@@ -16,6 +16,8 @@ use laurus_scene::{Clock, Kind, Model, Place};
 use laurus_script::{Call, Refusal, Said, Takes, Verb};
 use rayon::prelude::*;
 
+use crate::verbs::tells_it_and_all_above;
+
 const MOST_BLENDED: usize = 4;
 
 pub const VERBS: &[Verb] = &[
@@ -63,6 +65,26 @@ laurus_scene::part! {
     }
 }
 
+laurus_scene::part! {
+    "mark" => Mark {
+        clip: String = String::new(), Kind::Text;
+        seconds: f32 = 0.0, Kind::number(0.0, 1e6, "s");
+        tells: String = String::new(), Kind::Text;
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Resource)]
+pub struct HeldAt(pub Option<(Entity, f32)>);
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Passage {
+    from: f32,
+    by: f32,
+    lasts: f32,
+    loops: bool,
+    has_just_begun: bool,
+}
+
 #[derive(Clone, Debug, Default, Resource)]
 pub struct Rigs(Arc<BTreeMap<String, Arc<Rig>>>);
 
@@ -83,6 +105,7 @@ pub struct Posture {
     left_at: f32,
     stands: Vec<Affine3A>,
     poses: Vec<Pose>,
+    passage: Option<Passage>,
 }
 
 fn rig_of(world: &World, call: &Call<'_>) -> Result<Option<Arc<Rig>>, Refusal> {
@@ -130,6 +153,31 @@ fn gone_on(seconds: f32, by: f32, lasts: f32, loops: bool) -> (f32, bool) {
     let has_ended = (by > 0.0 && on >= lasts) || (by < 0.0 && on <= 0.0);
 
     (on.clamp(0.0, lasts), has_ended)
+}
+
+impl Passage {
+    fn comes_by(&self, moment: f32) -> bool {
+        if moment > self.lasts {
+            return false;
+        }
+
+        if self.has_just_begun && moment.total_cmp(&self.from).is_eq() {
+            return true;
+        }
+
+        let far = self.by.abs();
+        let ahead = if self.by < 0.0 {
+            self.from - moment
+        } else {
+            moment - self.from
+        };
+
+        if ahead > 0.0 {
+            return ahead <= far;
+        }
+
+        self.loops && self.lasts > 0.0 && far > 0.0 && ahead + self.lasts <= far
+    }
 }
 
 impl Layer {
@@ -197,17 +245,28 @@ impl Posture {
     }
 
     fn goes_on(&mut self, motion: &mut Motion, passed: f32) {
-        if self
+        let has_just_begun = self
             .layers
             .last()
-            .is_none_or(|last| last.clip != motion.clip)
-        {
+            .is_none_or(|last| last.clip != motion.clip);
+
+        if has_just_begun {
             self.takes_up(motion);
         }
 
         let lasts = self.lasts(&motion.clip);
 
+        self.passage = None;
+
         if let (true, Some(lasts)) = (motion.plays, lasts) {
+            self.passage = Some(Passage {
+                from: motion.seconds,
+                by: motion.pace * passed,
+                lasts,
+                loops: motion.loops,
+                has_just_begun,
+            });
+
             let (seconds, has_ended) =
                 gone_on(motion.seconds, motion.pace * passed, lasts, motion.loops);
 
@@ -247,24 +306,31 @@ impl Posture {
         self.left_at = motion.seconds;
     }
 
-    fn holds_still(&mut self, motion: &Motion) {
-        self.layers = vec![Layer::of(motion, 1.0)];
+    fn holds_still(&mut self, motion: &Motion, at: Option<f32>) {
+        let held = Layer {
+            seconds: at.unwrap_or(motion.seconds),
+            ..Layer::of(motion, 1.0)
+        };
+
+        self.passage = None;
+        self.layers = vec![held];
         self.left_at = motion.seconds;
     }
 
-    fn follows(&mut self, motion: Option<Mut<'_, Motion>>, passed: Option<f32>) {
+    fn follows(&mut self, motion: Option<Mut<'_, Motion>>, passed: Passing) {
         let before = self.layers.clone();
 
         if let Some(mut motion) = motion {
             let mut moved = motion.clone();
 
             match passed {
-                Some(passed) => self.goes_on(&mut moved, passed),
-                None => self.holds_still(&moved),
+                Passing::By(passed) => self.goes_on(&mut moved, passed),
+                Passing::Still { at } => self.holds_still(&moved, at),
             }
 
             motion.set_if_neq(moved);
         } else {
+            self.passage = None;
             self.layers.clear();
         }
 
@@ -318,6 +384,12 @@ pub fn at_rest(rig: &Rig) -> Vec<Pose> {
         .collect()
 }
 
+#[derive(Clone, Copy, Debug)]
+enum Passing {
+    By(f32),
+    Still { at: Option<f32> },
+}
+
 fn move_on(world: &mut World, passed: Option<f32>) {
     let rigs = world.resource::<Rigs>().clone();
 
@@ -338,13 +410,14 @@ fn move_on(world: &mut World, passed: Option<f32>) {
         world.entity_mut(entity).insert(posture);
     }
 
-    let mut moving = world.query::<(&Model, Option<&mut Motion>, &mut Posture)>();
+    let held = world.resource::<HeldAt>().0;
+    let mut moving = world.query::<(Entity, &Model, Option<&mut Motion>, &mut Posture)>();
 
     moving
         .iter_mut(world)
         .collect::<Vec<_>>()
         .into_par_iter()
-        .for_each(|(model, motion, mut posture)| {
+        .for_each(|(entity, model, motion, mut posture)| {
             let Some(rig) = rigs.of(&model.file) else {
                 return;
             };
@@ -353,14 +426,49 @@ fn move_on(world: &mut World, passed: Option<f32>) {
                 *posture = Posture::of(&model.file, &rig);
             }
 
-            posture.follows(motion, passed);
+            let passing = passed.map_or_else(
+                || Passing::Still {
+                    at: held
+                        .filter(|(of, _)| *of == entity)
+                        .map(|(_, seconds)| seconds),
+                },
+                Passing::By,
+            );
+
+            posture.follows(motion, passing);
         });
 
     what_is_gripped_follows(world);
 }
 
+fn marks_are_told(world: &mut World) {
+    let mut marks = world.query::<(Entity, &Mark, &ChildOf)>();
+
+    let mut come_by: Vec<(f32, Entity, String)> = marks
+        .iter(world)
+        .filter_map(|(entity, mark, above)| {
+            let posture = world.get::<Posture>(above.parent())?;
+            let passage = posture.passage?;
+            let playing = &posture.layers.last()?.clip;
+
+            let is_come_by =
+                (mark.clip.is_empty() || mark.clip == *playing) && passage.comes_by(mark.seconds);
+
+            is_come_by.then(|| (mark.seconds, entity, mark.tells.clone()))
+        })
+        .collect();
+
+    come_by.sort_by(|(one, of_one, _), (other, of_other, _)| {
+        one.total_cmp(other).then_with(|| of_one.cmp(of_other))
+    });
+
+    for (_, mark, tells) in come_by {
+        tells_it_and_all_above(world, mark, &tells);
+    }
+}
+
 fn what_is_gripped_follows(world: &mut World) {
-    let mut gripping = world.query::<(Entity, &Grip, &ChildOf, &Place)>();
+    let mut gripping = world.query::<(Entity, &Grip, &ChildOf, Option<&Place>)>();
 
     let moved: Vec<(Entity, Place)> = gripping
         .iter(world)
@@ -370,14 +478,12 @@ fn what_is_gripped_follows(world: &mut World) {
 
             let stands = place_at(posture.stands.get(joint)?);
 
-            (stands != *place).then_some((entity, stands))
+            (place != Some(&stands)).then_some((entity, stands))
         })
         .collect();
 
     for (entity, stands) in moved {
-        if let Some(mut place) = world.get_mut::<Place>(entity) {
-            *place = stands;
-        }
+        world.entity_mut(entity).insert(stands);
     }
 }
 
@@ -401,6 +507,7 @@ pub fn motions_go_on(world: &mut World) {
     let passed = world.resource::<Clock>().seconds();
 
     move_on(world, Some(passed));
+    marks_are_told(world);
 }
 
 pub fn motions_hold_still(world: &mut World) {
@@ -417,7 +524,7 @@ mod tests {
     use laurus_scene::{Model, Place, Scene, Standing};
     use laurus_script::{Faults, Script, Scripts};
 
-    use super::{Grip, Motion, Posture, Rigs};
+    use super::{Grip, HeldAt, Mark, Motion, Passage, Posture, Rigs};
     use crate::game::Game;
 
     const A_TENTH: Duration = Duration::from_millis(100);
@@ -592,6 +699,69 @@ mod tests {
     }
 
     #[test]
+    fn a_mark_is_come_by_once_each_time_round_whichever_way_a_clip_is_played() {
+        let passage = |from: f32, by: f32, has_just_begun: bool| Passage {
+            from,
+            by,
+            lasts: 1.0,
+            loops: true,
+            has_just_begun,
+        };
+
+        assert!(passage(0.4, 0.2, false).comes_by(0.5));
+        assert!(passage(0.4, 0.1, false).comes_by(0.5));
+        assert!(!passage(0.5, 0.1, false).comes_by(0.5));
+        assert!(passage(0.9, 0.2, false).comes_by(0.05));
+        assert!(!passage(0.9, 0.2, false).comes_by(0.5));
+        assert!(passage(0.5, 1.0, false).comes_by(0.5));
+        assert!(passage(0.6, -0.2, false).comes_by(0.5));
+        assert!(passage(0.1, -0.2, false).comes_by(0.95));
+        assert!(passage(0.0, 0.1, true).comes_by(0.0));
+        assert!(!passage(0.0, 0.1, false).comes_by(0.0));
+        assert!(!passage(0.5, 5.0, false).comes_by(2.0));
+    }
+
+    #[test]
+    fn a_script_is_told_of_the_marks_of_the_clip_that_plays() {
+        let (mut game, arm, _) = with_an_arm(playing("up"));
+
+        for (clip, seconds, tells) in [
+            ("up", 0.45, "step"),
+            ("out", 0.45, "never"),
+            ("", 0.0, "go"),
+        ] {
+            game.world.spawn((
+                Mark {
+                    clip: clip.to_owned(),
+                    seconds,
+                    tells: tells.to_owned(),
+                },
+                ChildOf(arm),
+            ));
+        }
+
+        game.world
+            .resource_mut::<Scripts>()
+            .read(
+                "a.rhai",
+                "fn told(what, with_it) { me.place.at.y += if what == \"never\" { 9.0 } else { 1.0 }; }",
+            )
+            .expect("a script");
+        game.world.entity_mut(arm).insert(Script {
+            file: "a.rhai".to_owned(),
+            ..Script::default()
+        });
+
+        advanced(&mut game, 17);
+
+        let faults = &game.world.resource::<Faults>().0;
+        let told = game.world.get::<Place>(arm).expect("a place").at[1];
+
+        assert!(faults.is_empty(), "{faults:?}");
+        assert!((told - 4.0).abs() < 1e-9, "{told}");
+    }
+
+    #[test]
     fn a_clip_taken_up_at_a_moment_starts_there() {
         let (mut game, arm, _) = with_an_arm(Motion {
             seconds: 1.0,
@@ -629,6 +799,14 @@ mod tests {
 
         assert!(is_near(hand(&game, arm), Vec3::X * 3.0));
         assert!(is_near(stands.as_vec3(), Vec3::X * 13.0));
+
+        game.world.resource_mut::<HeldAt>().0 = Some((arm, 1.0));
+        game.stand();
+
+        let written = game.world.get::<Motion>(arm).expect("a motion").seconds;
+
+        assert!(is_near(hand(&game, arm), Vec3::X));
+        assert_eq!(written, 3.0);
 
         game.world.entity_mut(arm).remove::<Motion>();
         game.stand();

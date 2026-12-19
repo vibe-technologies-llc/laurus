@@ -8,7 +8,6 @@ use std::{
 
 use bevy_ecs::{
     entity::Entity,
-    hierarchy::ChildOf,
     resource::Resource,
     world::{Mut, World},
 };
@@ -18,7 +17,6 @@ use laurus_input::{Context, Input, Reads, Source, Way as Leaning};
 use laurus_interface::{Button, Interface, PictureId, Run, Seen, Source as From, Way};
 use laurus_platform::{Button as PointerButton, Event, Key, PadButton, Side, Size};
 use laurus_render::{Area, Corner, Gpu, Overlay, Piece, SheetId, Sheets, View};
-use laurus_script::{Said, Telling, Told};
 
 use self::pictures::{Bringing, Come};
 use crate::{
@@ -26,6 +24,7 @@ use crate::{
     game::{Asked, Bound},
     roots::Roots,
     stage::watched,
+    verbs::tells_it_and_all_above,
     watch::{Eye, Watcher},
 };
 
@@ -167,24 +166,12 @@ fn heard(interface: &mut Interface, asked: &Input, pointing: &Pointing) -> Optio
 }
 
 fn is_told(world: &mut World, button: Entity) {
-    let Some(what) = world
+    let what = world
         .get::<Button>(button)
         .map(|button| button.tells.clone())
-        .filter(|tells| !tells.is_empty())
-    else {
-        return;
-    };
+        .unwrap_or_default();
 
-    let mut to = Some(button);
-
-    while let Some(one) = to {
-        world.resource_mut::<Told>().0.push(Telling {
-            to: one,
-            what: what.clone(),
-            with_it: Said::Entity(button),
-        });
-        to = world.get::<ChildOf>(one).map(ChildOf::parent);
-    }
+    tells_it_and_all_above(world, button, &what);
 }
 
 pub fn the_interface_hears(world: &mut World) {

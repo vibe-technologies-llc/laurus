@@ -392,6 +392,23 @@ fn all_that_hold_it_are_told(world: &mut World, joint: Entity) {
     world.resource_mut::<Told>().0.extend(telling);
 }
 
+pub fn tells_it_and_all_above(world: &mut World, entity: Entity, what: &str) {
+    if what.is_empty() {
+        return;
+    }
+
+    let mut to = Some(entity);
+
+    while let Some(one) = to {
+        world.resource_mut::<Told>().0.push(Telling {
+            to: one,
+            what: what.to_owned(),
+            with_it: Said::Entity(entity),
+        });
+        to = world.get::<ChildOf>(one).map(ChildOf::parent);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::time::Duration;

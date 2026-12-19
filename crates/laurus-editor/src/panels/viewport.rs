@@ -12,11 +12,12 @@ use super::tree::{chosen_menu, glyph_of};
 use crate::{
     bench::{Ask, Bench},
     camera::Camera,
-    document::{Document, Hand},
+    document::{Document, Hand, Stood},
     files::Found,
     glyph,
     handles::{Grip, Handles, Tool, paint_the_axes},
     look,
+    moving::is_held_by_a_joint,
 };
 
 const MOST_MARKS: usize = 4096;
@@ -46,11 +47,30 @@ const SIDES_OF_A_BOX: [[usize; 2]; 12] = [
     [3, 7],
 ];
 
+fn where_it_stands(document: &Document, stage: &Stage, id: Id) -> Option<Stood> {
+    let written = document.scene().entities.get(&id)?;
+    let seen = |id: &Id| {
+        stage
+            .standing_of(id)
+            .unwrap_or_else(|| document.standing(id))
+    };
+
+    if is_held_by_a_joint(written, stage) {
+        return None;
+    }
+
+    Some(Stood {
+        under: written.parent.as_ref().map(seen).unwrap_or_default(),
+        at: seen(&id),
+        id,
+    })
+}
+
 struct Gripped {
     grip: Grip,
     from: Pos2,
     handles: Handles,
-    stood: Vec<(Id, Standing)>,
+    stood: Vec<Stood>,
     hand: Hand,
 }
 
@@ -277,7 +297,7 @@ impl Viewport {
             &painter,
         );
 
-        self.drags(ui, &response, bench, handles, held, &camera);
+        self.drags(ui, &response, (bench, sight.stage), handles, held, &camera);
         self.clicks(ui, &response, bench, marked);
 
         if let Some(found) = response.dnd_release_payload::<Found>()
@@ -390,7 +410,11 @@ impl Viewport {
 
     fn handles(&self, bench: &Bench, stage: &Stage) -> Option<Handles> {
         let foremost = bench.foremost.as_ref()?;
-        let standing = stage.standing_of(foremost)?;
+        let written = bench.document.as_ref()?.scene().entities.get(foremost)?;
+
+        let standing = stage
+            .standing_of(foremost)
+            .filter(|_| !is_held_by_a_joint(written, stage))?;
 
         let axes = if bench.in_its_own_axes {
             standing.turned * (1.0 / standing.scale())
@@ -408,7 +432,7 @@ impl Viewport {
         &mut self,
         ui: &Ui,
         response: &Response,
-        bench: &mut Bench,
+        (bench, stage): (&mut Bench, &Stage),
         handles: Option<Handles>,
         held: Option<Grip>,
         camera: &Camera,
@@ -439,11 +463,7 @@ impl Viewport {
                 stood: document
                     .outermost(&bench.chosen)
                     .into_iter()
-                    .map(|id| {
-                        let standing = document.standing(&id);
-
-                        (id, standing)
-                    })
+                    .filter_map(|id| where_it_stands(document, stage, id))
                     .collect(),
                 hand,
             });
@@ -468,7 +488,10 @@ impl Viewport {
             let stood = gripped
                 .stood
                 .iter()
-                .map(|(id, standing)| (id.clone(), change.made_to(standing, gripped.handles.at)))
+                .map(|stood| Stood {
+                    at: change.made_to(&stood.at, gripped.handles.at),
+                    ..stood.clone()
+                })
                 .collect::<Vec<_>>();
 
             document.stand(
