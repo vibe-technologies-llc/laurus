@@ -1,4 +1,5 @@
 mod device;
+mod memory;
 
 pub const GPU: &str = "LAURUS_GPU";
 

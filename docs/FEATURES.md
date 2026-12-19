@@ -25,6 +25,13 @@ Each is taken when the work it belongs to starts, and recorded with its reason i
 
 ## Rendering
 
+- [M] **Memory held to a budget.** The allocator divides blocks and counts what it holds
+  (`render.md`); it does not yet know what the device can spare. Left: the driver's budget for
+  each heap read each frame, so streaming has a number to stay under and sheds detail before an
+  allocation fails; a block kept a while after it empties, so a world that streams in and out
+  does not return and ask for the same block every few frames; one allocation of its own where
+  the driver says a resource is better served by it; and moving what is live to close holes in
+  blocks that are mostly empty.
 - [M] **A floating-point swapchain.** A compositor that prefers extended linear light is
   answered with gamma 2.2 in ten bits (`color.md`). Half-float images in the pass-through colour
   space carry it as asked, and values past one with it; to decide then whether it is also the

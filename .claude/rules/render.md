@@ -133,6 +133,29 @@ world it must eventually hold, not for the test scene in front of it.
   (`frames_presented_through_vulkan_put_the_window_on_screen`,
   `the_picture_follows_the_scale_of_the_output_it_is_on`).
 
+## Memory
+
+- **Memory is taken from the driver in blocks and divided inside `laurus-vk`.** A driver
+  grants a few thousand allocations and no more, and a world streams in far more buffers and
+  images than that. The device owns one `Allocator`; a block is `BYTES_OF_A_BLOCK`, or the
+  size of the one thing that needs more (`bytes_of_a_block_holding`).
+- **Dividing a block is arithmetic with no device in it.** `Spans` keeps a block's free
+  stretches in order, gives the first that fits at the alignment asked for and joins what
+  comes back to its neighbours, so a block whose contents are all returned is whole again
+  (`spans_taken_and_given_back_at_random_never_overlap_and_all_come_back`).
+- **Buffers and images never share a block** (`Holding`), so the granularity a device asks
+  between the two never has to be padded for. Blocks are also apart by the kind of memory:
+  `kind_of` takes the first kind the driver lists that fits and has what is wanted, which is
+  the order the driver prefers them in.
+- **Memory the host reads is mapped once, for the life of its block**; a buffer in it reads
+  through its own offset and nothing maps or unmaps per use.
+- **A buffer or an image knows its size and gives its memory back when dropped**, and a block
+  left whole is returned to the driver at once: `memory` on the device says what is reserved
+  and what is used, and a device holding nothing has reserved nothing
+  (`what_is_dropped_gives_its_memory_back_and_the_blocks_with_it`,
+  `small_things_share_the_blocks_already_reserved`,
+  `what_is_larger_than_a_block_is_given_one_of_its_own`).
+
 ## Pipelines and targets
 
 - **A pipeline is made for a `Canvas`**, which is what a swapchain or a `Target` says it is
@@ -146,8 +169,7 @@ world it must eventually hold, not for the test scene in front of it.
   (`ProgramBindsResources`) until descriptor sets land with the frame graph.
 - **A `Target` is a picture off screen that is read back**: thirty-two bit floats a channel,
   so what a shader wrote is compared without the rounding of a display format. It is what a
-  test draws into. Its two allocations are asked of the driver directly (`kind_of` picks the
-  memory); allocation from blocks comes with the frame graph (`docs/ROADMAP.md`).
+  test draws into.
 - **The renderer's shaders are built by its build script** over `laurus-shader`, into a
   module of the crate, `shaders`, whose vocabulary is `laurus-vk`'s `shader` module.
 

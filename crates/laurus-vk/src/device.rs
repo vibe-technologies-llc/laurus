@@ -4,9 +4,10 @@ use ash::vk;
 use parking_lot::Mutex;
 
 use crate::{
-    error::{Error, Op, Refusals, Refused, Result},
+    error::{Error, Memory, Op, Refusals, Refused, Result},
     features,
     instance::{self, Instance},
+    memory::{Allocator, Held, Holding, MemoryUse},
     require::{Capabilities, EXTENSIONS, Features, missing},
     surface::{self, Surface},
     version::Version,
@@ -156,6 +157,7 @@ pub(crate) struct Shared {
     description: Description,
     main_family: u32,
     main_queue: Mutex<vk::Queue>,
+    memory: Mutex<Allocator>,
     instance: Arc<instance::Shared>,
 }
 
@@ -180,6 +182,19 @@ impl Shared {
         submit(*self.main_queue.lock())
     }
 
+    pub(crate) fn hold(
+        &self,
+        needed: vk::MemoryRequirements,
+        wanted: Memory,
+        holding: Holding,
+    ) -> Result<Held> {
+        self.memory.lock().hold(&self.raw, needed, wanted, holding)
+    }
+
+    pub(crate) fn give_back(&self, held: Held) {
+        self.memory.lock().give_back(&self.raw, held);
+    }
+
     pub(crate) fn wait_until_idle(&self) -> Result<()> {
         let _nothing_is_submitted_meanwhile = self.main_queue.lock();
 
@@ -190,6 +205,7 @@ impl Shared {
 impl Drop for Shared {
     fn drop(&mut self) {
         self.wait_until_idle().ok();
+        self.memory.get_mut().release_all(&self.raw);
 
         unsafe { self.raw.destroy_device(None) };
     }
@@ -244,6 +260,7 @@ impl Device {
         })
         .map_err(Op::CreatingTheDevice.failed())?;
         let main_queue = unsafe { device.get_device_queue(main_family, 0) };
+        let memory_offered = unsafe { raw.get_physical_device_memory_properties(physical) };
 
         tracing::info!(name = description.name, vulkan = %description.vulkan, "opened a Vulkan device");
 
@@ -254,6 +271,7 @@ impl Device {
                 description,
                 main_family,
                 main_queue: Mutex::new(main_queue),
+                memory: Mutex::new(Allocator::new(memory_offered)),
                 instance: Arc::clone(instance.shared()),
             }),
         })
@@ -265,6 +283,10 @@ impl Device {
 
     pub fn wait_until_idle(&self) -> Result<()> {
         self.shared.wait_until_idle()
+    }
+
+    pub fn memory(&self) -> MemoryUse {
+        self.shared.memory.lock().in_use()
     }
 
     pub(crate) const fn shared(&self) -> &Arc<Shared> {

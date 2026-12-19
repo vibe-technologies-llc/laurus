@@ -56,6 +56,8 @@ pub enum Error {
     EmptyTarget { width: u32, height: u32 },
     #[error("the device has no memory {wanted} that fits")]
     NoMemoryOfTheKind { wanted: Memory },
+    #[error("the buffer's memory is on the device, where the host cannot read it")]
+    NotSeenByTheHost,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

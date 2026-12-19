@@ -6,6 +6,7 @@ use laurus_platform::Size;
 use crate::{
     device::{self, Device},
     error::{Error, Op, Result},
+    memory::WHOLE_COLOUR_IMAGE,
     pipeline::{Canvas, Pipeline},
     surface::{self, Surface},
 };
@@ -30,13 +31,6 @@ const ALPHA_IN_ORDER_OF_PREFERENCE: [vk::CompositeAlphaFlagsKHR; 4] = [
     vk::CompositeAlphaFlagsKHR::POST_MULTIPLIED,
     vk::CompositeAlphaFlagsKHR::INHERIT,
 ];
-const WHOLE_COLOUR_IMAGE: vk::ImageSubresourceRange = vk::ImageSubresourceRange {
-    aspect_mask: vk::ImageAspectFlags::COLOR,
-    base_mip_level: 0,
-    level_count: 1,
-    base_array_layer: 0,
-    layer_count: 1,
-};
 
 fn preferred(offered: &[vk::SurfaceFormatKHR]) -> Option<vk::SurfaceFormatKHR> {
     COLOUR_SPACES_WANTED.into_iter().find_map(|described| {
