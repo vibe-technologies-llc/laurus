@@ -1,12 +1,17 @@
 use std::{
+    collections::BTreeSet,
     num::NonZeroU32,
     time::{Duration, Instant},
 };
 
 use laurus_color::ImageDescription;
-use laurus_platform::{Event, Size};
-use laurus_render::Drawn;
-use laurus_runtime::{Error, Extent, Game, Request, Session, Step, Validation, Window};
+use laurus_platform::{Cursor, Event, Size};
+use laurus_render::{Area, Drawn, Overlay, Sheets, View};
+use laurus_runtime::{
+    Around, Error, Extent, Game, Overseer, Oversight, Request, Session, Stage, Step, Validation,
+    Window,
+};
+use laurus_scene::Id;
 
 use crate::{gpu_is_skipped, hosted::Compositor, staging::Scratch};
 
@@ -258,4 +263,136 @@ fn a_session_closed_while_its_scene_opens_gives_the_opening_up() {
     drop(session);
 
     assert!(closing.elapsed() < SETTLES_WITHIN);
+}
+
+struct Editing {
+    sheets: Sheets,
+    frames: usize,
+    looks: Option<View>,
+    found: Vec<Option<Id>>,
+    was_still: Vec<bool>,
+}
+
+impl Editing {
+    const WORLD_IN: Area = Area {
+        at: [200, 100],
+        size: Size {
+            width: 300,
+            height: 300,
+        },
+    };
+
+    fn works_on(&mut self, stage: &mut Stage) {
+        let square = Id::new("square").expect("an id");
+
+        if self.looks.is_none() {
+            self.looks = stage
+                .views()
+                .into_iter()
+                .find(|named| named.name == "its own")
+                .map(|named| named.view);
+
+            return;
+        }
+
+        self.frames += 1;
+        self.was_still.push(stage.is_still());
+
+        match self.frames {
+            5 => {
+                let mut written = stage.written().expect("a scene").clone();
+
+                written.entities.remove(&square);
+                stage
+                    .change(&written, &BTreeSet::from([square]), false)
+                    .expect("a change");
+            }
+
+            10 => stage.play(Game::default()).expect("a game"),
+            15 => stage.stop(),
+            _ => {}
+        }
+    }
+}
+
+impl Overseer for Editing {
+    fn oversees(&mut self, around: Around<'_>) -> laurus_runtime::Result<Oversight> {
+        if let Some(watched) = around.watched {
+            if let Some(found) = watched.found {
+                self.found.push(found.map(|pointed| pointed.id));
+            }
+
+            self.works_on(watched.stage);
+        }
+
+        Ok(Oversight {
+            world_in: Self::WORLD_IN,
+            heard: Vec::new(),
+            cursor: Cursor::Crosshair,
+            stands_at: self.looks,
+            lets_the_pointer_go: true,
+            asks_what_is_at: self.looks.map(|_| [150, 150]),
+        })
+    }
+
+    fn overlay(&self) -> Option<Overlay<'_>> {
+        Some(Overlay {
+            corners: &[],
+            indices: &[],
+            pieces: &[],
+            sheets: &self.sheets,
+            world_in: Self::WORLD_IN,
+        })
+    }
+}
+
+#[test]
+fn a_scene_is_edited_and_played_and_edited_again_by_who_oversees_it() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let Some(compositor) = Compositor::hosted("1") else {
+        return;
+    };
+
+    let scratch = Scratch::with_a_scene();
+    let mut session = session_in(&compositor);
+
+    session
+        .edit(
+            &scratch.path("scene.toml"),
+            scratch.folders(),
+            Game::default(),
+        )
+        .expect("a thread to open a scene on");
+
+    let mut editing = Editing {
+        sheets: Sheets::new(session.gpu()),
+        frames: 0,
+        looks: None,
+        found: Vec::new(),
+        was_still: Vec::new(),
+    };
+    let began = Instant::now();
+
+    while editing.frames < 20 {
+        assert!(began.elapsed() < SETTLES_WITHIN, "{}", editing.frames);
+
+        session.frame_under(&mut editing).expect("a frame");
+    }
+
+    let square = Id::new("square").expect("an id");
+
+    assert_eq!(editing.found[2], Some(square));
+    assert_eq!(editing.found.last(), Some(&None));
+    assert!(editing.was_still[..10].iter().all(|is_still| *is_still));
+    assert!(editing.was_still[10..15].iter().all(|is_still| !is_still));
+    assert!(editing.was_still[15..].iter().all(|is_still| *is_still));
+    assert_eq!(
+        session.complaints().heard,
+        0,
+        "{:?}",
+        session.complaints().kept
+    );
 }

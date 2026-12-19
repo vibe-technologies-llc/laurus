@@ -1,5 +1,7 @@
 use laurus_platform::Size;
-use laurus_vk::{Compute, Format, Graph, Over, Pass, Picture, Raster, Sampler, Structure, Traced};
+use laurus_vk::{
+    Compute, Format, Graph, Over, Pass, Picture, Raster, Reading, Sampler, Structure, Traced,
+};
 
 use crate::{
     error::Result,
@@ -9,7 +11,8 @@ use crate::{
     lasting::{Given, Reconstruction},
     scene::Exposure,
     shaders::{
-        Metering, Settling, cut, gathered, metered, passed, settled, sky, surface, traced, visible,
+        Finding, Metering, Settling, cut, found, gathered, metered, passed, settled, sky, surface,
+        traced, visible,
     },
     world::World,
 };
@@ -42,6 +45,7 @@ pub struct Painter {
     traced: Compute,
     settled: Compute,
     metered: Compute,
+    found: Compute,
     reconstruction: Reconstruction,
     glare: Glare,
 }
@@ -51,6 +55,8 @@ pub(crate) struct Painted {
     pub light: Picture,
     pub glare: Picture,
     pub metered: Picture,
+    seen: Picture,
+    away: Picture,
 }
 
 #[derive(Clone, Copy)]
@@ -104,6 +110,7 @@ impl Painter {
             traced: Compute::new(device, &traced::PROGRAM, &traced::COMPUTE_MAIN)?,
             settled: Compute::new(device, &settled::PROGRAM, &settled::COMPUTE_MAIN)?,
             metered: Compute::new(device, &metered::PROGRAM, &metered::COMPUTE_MAIN)?,
+            found: Compute::new(device, &found::PROGRAM, &found::COMPUTE_MAIN)?,
             reconstruction: Reconstruction::new(gpu)?,
             glare: Glare::new(gpu)?,
         })
@@ -321,7 +328,31 @@ impl Painter {
             light,
             glare: self.glare.around(graph, readied.shown, light),
             metered: self.metered(graph, eye, readied, light),
+            seen,
+            away: given.surfaces.away,
         })
+    }
+
+    pub(crate) fn found<'a>(
+        &'a self,
+        graph: &mut Graph<'a>,
+        painted: &Painted,
+        at: [u32; 2],
+        shown: Size,
+    ) -> Reading {
+        let finding = Finding {
+            shown_at: at,
+            shown: [shown.width, shown.height],
+        };
+        let blank = graph.picture(ONE_NUMBER, Format::FourFloats);
+        let mut pass = graph.compute(&self.found, ONE_NUMBER, &finding.bytes());
+
+        pass.reads(found::bound::SEEN, painted.seen)
+            .reads(found::bound::AWAY, painted.away);
+
+        let found = pass.writes(found::bound::FOUND, blank);
+
+        graph.read(found)
     }
 
     fn metered<'a>(

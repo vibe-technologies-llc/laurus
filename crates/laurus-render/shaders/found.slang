@@ -1,0 +1,23 @@
+public struct Finding
+{
+    public uint2 shownAt;
+    public uint2 shown;
+};
+
+[[vk::binding(0, 0)]] Texture2D<uint2> seen;
+[[vk::binding(1, 0)]] Texture2D<float> away;
+[[vk::binding(2, 0)]] [[vk::image_format("rgba32f")]] RWTexture2D<float4> found;
+[[vk::push_constant]] Finding finding;
+
+[shader("compute")]
+[numthreads(1, 1, 1)]
+void computeMain(uint3 pixel : SV_DispatchThreadID)
+{
+    uint2 traced;
+
+    seen.GetDimensions(traced.x, traced.y);
+
+    uint2 at = min(uint2((float2(finding.shownAt) + 0.5) / float2(finding.shown) * float2(traced)), traced - 1);
+
+    found[pixel.xy] = float4(float(seen[at].x), away[at], 0.0, 0.0);
+}

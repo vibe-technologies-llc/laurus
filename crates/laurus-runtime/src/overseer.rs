@@ -1,0 +1,65 @@
+use std::time::Duration;
+
+use laurus_platform::{Cursor, Event, Key, Size};
+use laurus_render::{Area, Gpu, Overlay, View};
+use laurus_scene::Id;
+
+use crate::{error::Result, stage::Stage};
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Pointed {
+    pub id: Id,
+    pub metres_ahead: f32,
+}
+
+pub struct Watched<'a> {
+    pub stage: &'a mut Stage,
+    pub view: View,
+    pub found: Option<Option<Pointed>>,
+}
+
+pub struct Around<'a> {
+    pub gpu: &'a Gpu,
+    pub events: &'a [Event],
+    pub size: Size,
+    pub points_a_pixel: f32,
+    pub passed: Duration,
+    pub opens_for: Option<Duration>,
+    pub spells: &'a dyn Fn(Key) -> Option<char>,
+    pub watched: Option<Watched<'a>>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Oversight {
+    pub world_in: Area,
+    pub heard: Vec<Event>,
+    pub cursor: Cursor,
+    pub stands_at: Option<View>,
+    pub lets_the_pointer_go: bool,
+    pub asks_what_is_at: Option<[u32; 2]>,
+}
+
+pub trait Overseer {
+    fn oversees(&mut self, around: Around<'_>) -> Result<Oversight>;
+
+    fn overlay(&self) -> Option<Overlay<'_>>;
+}
+
+pub(crate) struct Nobody;
+
+impl Overseer for Nobody {
+    fn oversees(&mut self, around: Around<'_>) -> Result<Oversight> {
+        Ok(Oversight {
+            world_in: Area::whole(around.size),
+            heard: around.events.to_vec(),
+            cursor: Cursor::Arrow,
+            stands_at: None,
+            lets_the_pointer_go: false,
+            asks_what_is_at: None,
+        })
+    }
+
+    fn overlay(&self) -> Option<Overlay<'_>> {
+        None
+    }
+}

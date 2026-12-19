@@ -11,6 +11,8 @@ mod governor;
 #[cfg(target_os = "linux")]
 mod models;
 #[cfg(target_os = "linux")]
+mod overseer;
+#[cfg(target_os = "linux")]
 mod person;
 #[cfg(target_os = "linux")]
 mod prefabs;
@@ -35,11 +37,13 @@ pub use laurus_render::{Complaints, Effort, Gpu, Timed, Traced, Turns, Validatio
 #[cfg(target_os = "linux")]
 pub use crate::{
     backend::Window,
-    capture::{Capture, Filming, captured, without_a_window},
+    capture::{Capture, Filming, captured, captured_under, without_a_window},
     error::{Error, Result},
     game::{Asked, Bound, Fixed, Game, Phase, Plugin, Seat, Taped},
     models::Named,
+    overseer::{Around, Overseer, Oversight, Pointed, Watched},
     person::Person,
+    prefabs::PrefabFiles,
     session::{Session, Step},
     sound::Sound,
     stage::{Folders, Stage},

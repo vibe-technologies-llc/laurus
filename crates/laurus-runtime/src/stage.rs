@@ -1,25 +1,26 @@
 use std::{
-    collections::HashSet,
-    env, fs,
+    collections::{BTreeSet, HashSet},
+    env, fs, mem,
     path::{Path, PathBuf},
     time::Duration,
 };
 
-use bevy_ecs::{entity::Entity, query::With};
+use bevy_ecs::{entity::Entity, query::With, world::Mut};
 use glam::{DVec3, Vec3};
 use laurus_asset::Wanted;
 use laurus_audio::{Desk, Ears};
 use laurus_color::Primaries;
 use laurus_input::Controls;
 use laurus_physics::Forms;
-use laurus_render::{Cone, Exposure, Fog, Gpu, Lamp, Placing, Scene, Sky, View, World};
-use laurus_scene::{self as scene, Id, Name, Spot, Standing, Whole};
+use laurus_render::{Cone, Exposure, Fog, Found, Gpu, Lamp, Placing, Scene, Sky, View, World};
+use laurus_scene::{self as scene, Id, Name, Registry, Spot, Standing, Whole};
 
 use crate::{
     error::{Error, Result},
     game::{Bound, Game, Seat},
     governor::A_SIXTIETH,
     models::{METERED, Models, Named, light_of},
+    overseer::Pointed,
     prefabs::PrefabFiles,
     roots::Roots,
     scripts::ScriptFiles,
@@ -63,13 +64,27 @@ impl Folders {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum OpenedTo {
+    Play,
+    Edit,
+}
+
 pub struct Stage {
     pub(crate) world: World,
     pub game: Game,
+    edited: Option<Edited>,
+    roots: Roots,
+    falls_silent: bool,
     models: Models,
     scripts: ScriptFiles,
     pub(crate) sounds: Sounds,
     shown: Shown,
+}
+
+struct Edited {
+    written: scene::Scene,
+    set_aside: Option<Game>,
 }
 
 #[derive(Default)]
@@ -179,7 +194,11 @@ fn sounds_of(written: &scene::Scene) -> HashSet<String> {
 
 impl Stage {
     pub fn open(gpu: &Gpu, path: &Path, folders: &Folders, game: Game) -> Result<Self> {
-        Self::open_while(&Wanted::default(), gpu, path, folders, game)
+        Self::open_while(&Wanted::default(), gpu, path, folders, game, OpenedTo::Play)
+    }
+
+    pub fn open_to_edit(gpu: &Gpu, path: &Path, folders: &Folders, game: Game) -> Result<Self> {
+        Self::open_while(&Wanted::default(), gpu, path, folders, game, OpenedTo::Edit)
     }
 
     pub(crate) fn open_while(
@@ -188,6 +207,7 @@ impl Stage {
         path: &Path,
         folders: &Folders,
         mut game: Game,
+        opened_to: OpenedTo,
     ) -> Result<Self> {
         let roots = Roots::of(path, &folders.sources);
         let mut prefabs = PrefabFiles::within(roots.clone());
@@ -205,22 +225,44 @@ impl Stage {
         let mut forms = Forms::default();
         let mut models = Models::kept_in(folders.library.clone(), roots.clone(), wanted.clone());
 
-        models.bring_all_of(&written, &mut forms, &mut world)?;
+        if opened_to == OpenedTo::Play {
+            models.bring_all_of(&written, &mut forms, &mut world)?;
+        }
+
         game.world.insert_resource(forms);
         game.world.insert_resource(prefabs);
         bound_as_this_person_likes(&mut game.world.resource_mut::<Bound>().0, folders);
 
         let mut scripts = ScriptFiles::within(roots.clone());
-        let mut sounds = Sounds::within(roots);
+        let mut sounds = Sounds::within(roots.clone());
 
-        sounds.bring(&sounds_of(&written));
-        game.bring_to_life(&written)?;
-        scripts.bring_what_is_asked_for(&mut game.world);
-        game.advance(Duration::ZERO);
+        let edited = match opened_to {
+            OpenedTo::Play => {
+                sounds.bring(&sounds_of(&written));
+                game.bring_to_life(&written)?;
+                scripts.bring_what_is_asked_for(&mut game.world);
+                game.advance(Duration::ZERO);
+
+                None
+            }
+
+            OpenedTo::Edit => {
+                game.fill(&written)?;
+                game.stand();
+
+                Some(Edited {
+                    written,
+                    set_aside: None,
+                })
+            }
+        };
 
         let mut stage = Self {
             world,
             game,
+            edited,
+            roots,
+            falls_silent: false,
             models,
             scripts,
             sounds,
@@ -232,7 +274,114 @@ impl Stage {
         Ok(stage)
     }
 
+    pub const fn is_still(&self) -> bool {
+        matches!(
+            &self.edited,
+            Some(Edited {
+                set_aside: None,
+                ..
+            })
+        )
+    }
+
+    pub const fn written(&self) -> Option<&scene::Scene> {
+        match &self.edited {
+            Some(edited) => Some(&edited.written),
+            None => None,
+        }
+    }
+
+    pub fn change(
+        &mut self,
+        written: &scene::Scene,
+        entities: &BTreeSet<Id>,
+        whole: bool,
+    ) -> Result<()> {
+        let Some(edited) = &mut self.edited else {
+            return Err(Error::NotEdited);
+        };
+        let world = match &mut edited.set_aside {
+            Some(game) => &mut game.world,
+            None => &mut self.game.world,
+        };
+
+        edited.written.clone_from(written);
+        world
+            .resource_scope(|world, registry: Mut<'_, Registry>| {
+                written.followed_by(world, &registry, entities)?;
+
+                if whole {
+                    written.whole_followed_by(world, &registry)?;
+                }
+
+                Ok(())
+            })
+            .map_err(|source| Error::Spawning { source })
+    }
+
+    pub fn play(&mut self, mut game: Game) -> Result<()> {
+        let Some(edited) = &mut self.edited else {
+            return Err(Error::NotEdited);
+        };
+
+        if edited.set_aside.is_some() {
+            return Ok(());
+        }
+
+        let controls = self.game.world.resource::<Bound>().0.written();
+
+        if let Err(error) = game
+            .world
+            .resource_mut::<Bound>()
+            .0
+            .bind_as_written(&controls)
+        {
+            tracing::warn!(
+                error = &error as &dyn std::error::Error,
+                "the game is played with its own bindings"
+            );
+        }
+
+        game.world
+            .insert_resource(self.game.world.resource::<PrefabFiles>().clone());
+        game.bring_to_life(&edited.written)?;
+        game.world
+            .insert_resource(mem::take(&mut *self.game.world.resource_mut::<Forms>()));
+
+        self.scripts = ScriptFiles::within(self.roots.clone());
+        self.scripts.bring_what_is_asked_for(&mut game.world);
+        edited.set_aside = Some(mem::replace(&mut self.game, game));
+        self.advance(Duration::ZERO);
+
+        Ok(())
+    }
+
+    pub fn stop(&mut self) {
+        let Some(game) = self
+            .edited
+            .as_mut()
+            .and_then(|edited| edited.set_aside.take())
+        else {
+            return;
+        };
+
+        let mut played = mem::replace(&mut self.game, game);
+
+        self.game
+            .world
+            .insert_resource(mem::take(&mut *played.world.resource_mut::<Forms>()));
+        self.falls_silent = true;
+        self.advance(Duration::ZERO);
+    }
+
     pub fn advance(&mut self, passed: Duration) {
+        if self.is_still() {
+            self.game.stand();
+            self.gather(passed);
+
+            return;
+        }
+
         self.scripts.bring_what_is_asked_for(&mut self.game.world);
         self.game.advance(passed);
         self.gather(passed);
@@ -295,7 +444,20 @@ impl Stage {
         shown.fog = fog.map(fog_of);
     }
 
-    pub(crate) fn hear(&mut self, desk: Option<&mut Desk>, view: &View, really_passed: Duration) {
+    pub(crate) fn hear(
+        &mut self,
+        mut desk: Option<&mut Desk>,
+        view: &View,
+        really_passed: Duration,
+    ) {
+        if mem::take(&mut self.falls_silent) {
+            self.sounds.fall_silent(desk.as_deref_mut());
+        }
+
+        if self.is_still() {
+            return;
+        }
+
         let ears = Ears {
             at: view.position,
             ahead: view.toward,
@@ -304,6 +466,19 @@ impl Stage {
 
         self.sounds
             .hear(&mut self.game.world, desk, ears, really_passed);
+    }
+
+    pub(crate) fn named_by(&mut self, found: Found) -> Option<Pointed> {
+        let world = &mut self.game.world;
+        let mut standing = world.query_filtered::<(Entity, &Id), With<scene::Model>>();
+
+        standing
+            .iter(world)
+            .find(|(entity, _)| u64::from(entity.index_u32()) == found.whose >> 32)
+            .map(|(_, id)| Pointed {
+                id: id.clone(),
+                metres_ahead: found.metres_ahead,
+            })
     }
 
     pub(crate) fn watched(&self) -> Option<View> {

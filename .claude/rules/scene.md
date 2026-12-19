@@ -179,5 +179,18 @@ frame before, so what moves is followed through time though others came and went
   window would show it (`Filming`), which is how the live picture is set beside the reference;
   `--after <seconds>` plays the game so long first; `--traced <percent>` traces it at that share of each side. A window's own share is the
   `Governor`'s (`render.md`).
+- **A stage can be opened to be edited** (`Stage::open_to_edit`, `Session::edit`): its world stands
+  still, nothing of the game runs in it, no sound is heard, and its models arrive while one
+  already looks around. It keeps the `Scene` it is of; `change` gives it the next one and the ids
+  that differ, and the world follows those alone (`followed_by`), so what did not change is not
+  touched (`a_world_follows_what_is_changed_in_its_scene_and_back_again`).
+- **Playing from the editor is a world of its own**: `play` makes a second `Game` from the scene as it
+  is written now and sets the edited one aside, `stop` throws the played one away, so nothing a game
+  did has to be undone (`a_scene_is_edited_and_played_and_edited_again_by_who_oversees_it`).
+- **An `Overseer` stands between the window and the stage** (`frame_under`, `overseer.rs`): shown the
+  events and the stage before each frame, it answers where the world is seen, which events the game
+  hears, where to stand, and what to lay over it (`render.md`). Asked what is at a pixel, the next
+  frame says which entity and how far ahead, read from the G-buffer, so what is picked is what is
+  seen.
 - **`LAURUS_LOG` says what the command logs** to standard error (`log.rs`), as `warn` or
   `laurus_runtime=debug`; warnings are, without it. A library only ever speaks through `tracing`.

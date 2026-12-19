@@ -32,6 +32,13 @@ pub struct Seen<'a> {
     pub world: &'a World,
     pub eye: &'a mut Eye,
     pub shot: Shot<'a>,
+    pub points_at: Option<[u32; 2]>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Found {
+    pub whose: u64,
+    pub metres_ahead: f32,
 }
 
 pub enum Showing<'a> {
@@ -64,6 +71,7 @@ pub struct Renderer {
     swapchain: Swapchain,
     wanted: Size,
     stale: bool,
+    found: Option<Found>,
     pixels: ImageDescription,
     gpu: Gpu,
 }
@@ -95,6 +103,7 @@ impl Renderer {
             swapchain,
             wanted,
             stale: false,
+            found: None,
             pixels: ImageDescription::UNDESCRIBED,
             gpu,
         })
@@ -106,6 +115,14 @@ impl Renderer {
 
     pub const fn size(&self) -> Size {
         self.swapchain.size()
+    }
+
+    pub const fn wanted(&self) -> Size {
+        self.wanted
+    }
+
+    pub const fn found(&self) -> Option<Found> {
+        self.found
     }
 
     pub const fn pixels(&self) -> &ImageDescription {
@@ -174,13 +191,22 @@ impl Renderer {
         let world_in = overlay.map_or(Area::whole(whole), |overlay| overlay.world_in);
         let size = world_in.size;
 
+        let mut pointing = None;
+
         let (mut seen, backdrop) = match showing {
             Showing::World(_) if world_in.is_empty() => (None, Backdrop::Nothing),
 
             Showing::World(seen) => {
-                let Seen { world, eye, shot } = *seen;
+                let Seen {
+                    world,
+                    eye,
+                    shot,
+                    points_at,
+                } = *seen;
 
                 let readied = eye.readied(world, &Shot { size, ..shot })?;
+
+                pointing = points_at.map(|at| (at, shot.scene.placings));
 
                 (Some((world, eye, readied)), Backdrop::Pattern)
             }
@@ -216,8 +242,15 @@ impl Renderer {
             ),
         };
 
+        let mut reading = None;
         let under = if let Some((world, eye, readied)) = &seen {
             let painted = self.painter.painted(&mut graph, world, eye, readied)?;
+
+            reading = pointing.map(|(at, placings)| {
+                let reading = self.painter.found(&mut graph, &painted, at, size);
+
+                (reading, placings)
+            });
 
             graph
                 .fill(into, developed, &display_under.bytes())
@@ -265,7 +298,18 @@ impl Renderer {
             )?;
         }
 
-        self.stale = self.recorder.run(graph)?.presented() == Some(Presented::Stale);
+        let ran = self.recorder.run(graph)?;
+
+        self.stale = ran.presented() == Some(Presented::Stale);
+        self.found = reading.and_then(|(reading, placings)| {
+            let [number, metres_ahead, ..] = *ran.pixels(reading).first()?;
+            let placing = placings.get((number as usize).checked_sub(1)?)?;
+
+            Some(Found {
+                whose: placing.whose,
+                metres_ahead,
+            })
+        });
 
         if let Some((_, eye, readied)) = seen.take() {
             eye.saw(readied);

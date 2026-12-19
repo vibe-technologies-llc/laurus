@@ -17,7 +17,7 @@ const MOST_BYTES_OF_A_SCENE: u64 = 16 << 20;
 const MOST_IN_A_SCENE: usize = 1 << 20;
 const BROUGHT: &str = "brought";
 
-#[derive(Resource)]
+#[derive(Clone, Resource)]
 pub struct PrefabFiles {
     roots: Roots,
     prefabs: Prefabs,

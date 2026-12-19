@@ -70,6 +70,7 @@ enum Runs {
     Once,
     Frame,
     Fixed,
+    Still,
 }
 
 #[derive(Default, Resource)]
@@ -100,6 +101,7 @@ pub struct Game {
     once: Schedule,
     frame: Schedule,
     fixed: Schedule,
+    still: Schedule,
     left_over: Duration,
     tape: Option<Vec<Taped>>,
 }
@@ -109,6 +111,7 @@ impl Default for Game {
         let mut world = World::new();
         let mut frame = Schedule::new(Runs::Frame);
         let mut fixed = Schedule::new(Runs::Fixed);
+        let mut still = Schedule::new(Runs::Still);
 
         world.init_resource::<Known>();
         world.init_resource::<Clock>();
@@ -181,12 +184,14 @@ impl Default for Game {
                 .in_set(Scripted::Thinks),
         );
         frame.add_systems(everything_stands.in_set(Phase::Settle));
+        still.add_systems(everything_stands);
 
         Self {
             world,
             once: Schedule::new(Runs::Once),
             frame,
             fixed,
+            still,
             left_over: Duration::ZERO,
             tape: None,
         }
@@ -260,13 +265,25 @@ impl Game {
         Ok(())
     }
 
-    pub(crate) fn bring_to_life(&mut self, scene: &Scene) -> Result<()> {
+    pub(crate) fn fill(&mut self, scene: &Scene) -> Result<()> {
         self.world
             .resource_scope(|world, registry: Mut<'_, Registry>| scene.spawned(world, &registry))
-            .map_err(|source| Error::Spawning { source })?;
+            .map_err(|source| Error::Spawning { source })
+    }
+
+    pub(crate) fn bring_to_life(&mut self, scene: &Scene) -> Result<()> {
+        self.fill(scene)?;
         self.once.run(&mut self.world);
 
         Ok(())
+    }
+
+    pub(crate) fn stand(&mut self) {
+        let asked = self.world.resource_mut::<Bound>().0.since_the_last_frame();
+
+        self.world.resource_mut::<Asked>().0 = asked;
+        self.still.run(&mut self.world);
+        self.world.clear_trackers();
     }
 
     pub fn advance(&mut self, passed: Duration) {

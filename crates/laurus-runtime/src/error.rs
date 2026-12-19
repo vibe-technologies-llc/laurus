@@ -112,6 +112,8 @@ pub enum Error {
         #[source]
         source: io::Error,
     },
+    #[error("a scene opened to be played is asked to be edited")]
+    NotEdited,
     #[error("neither HOME nor the XDG folders say where models and settings are kept")]
     NoDataFolder,
 }

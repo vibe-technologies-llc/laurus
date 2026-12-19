@@ -28,7 +28,8 @@ pub use crate::{
     overlay::{Area, Corner, Overlay, Piece, SheetId, Sheets},
     painter::Painter,
     renderer::{
-        Drawn, Renderer, Seen, Showing, developed_into, pattern_into, shown_into, waiting_into,
+        Drawn, Found, Renderer, Seen, Showing, developed_into, pattern_into, shown_into,
+        waiting_into,
     },
     scene::{Cone, Exposure, Fog, Lamp, Placing, Scene, Sky, View},
     studio::{Filmed, Studio},

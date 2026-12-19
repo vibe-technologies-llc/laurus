@@ -10,15 +10,16 @@ use laurus_asset::Wanted;
 use laurus_audio::{Desk, desk_and_mixer};
 use laurus_color::ImageDescription;
 use laurus_platform::{Event, Request, Size, Wait, Window as _};
-use laurus_render::{Complaints, Drawn, Eye, Renderer, Seen, Shot, Showing, Validation, View};
+use laurus_render::{Complaints, Drawn, Eye, Gpu, Renderer, Seen, Shot, Showing, Validation, View};
 
 use crate::{
     backend::{Sink, Window},
     error::{Error, Result},
     game::{Asked, Bound, Game, Seat},
     governor::{A_SIXTIETH, Governor, time_for},
+    overseer::{Around, Nobody, Overseer, Pointed, Watched},
     person::stands_where_one_flew,
-    stage::{Folders, Stage},
+    stage::{Folders, OpenedTo, Stage},
     walk::{Walk, asked_to_stand_at},
 };
 
@@ -45,7 +46,7 @@ struct Playing {
     eye: Eye,
     walk: Walk,
     governor: Governor,
-    last: Instant,
+    found: Option<Option<Pointed>>,
 }
 
 struct Sounding {
@@ -60,6 +61,7 @@ pub struct Session {
     window: Window,
     events: Vec<Event>,
     time_of_a_frame: Duration,
+    last: Instant,
     not_declarable: Option<ImageDescription>,
 }
 
@@ -134,6 +136,7 @@ impl Session {
             window,
             events: Vec::new(),
             time_of_a_frame: A_SIXTIETH,
+            last: Instant::now(),
             not_declarable: None,
         })
     }
@@ -161,6 +164,21 @@ impl Session {
         folders: Folders,
         game: Game,
     ) -> Result<()> {
+        self.opens(scene, view, folders, game, OpenedTo::Play)
+    }
+
+    pub fn edit(&mut self, scene: &Path, folders: Folders, game: Game) -> Result<()> {
+        self.opens(scene, None, folders, game, OpenedTo::Edit)
+    }
+
+    fn opens(
+        &mut self,
+        scene: &Path,
+        view: Option<&str>,
+        folders: Folders,
+        game: Game,
+        opened_to: OpenedTo,
+    ) -> Result<()> {
         self.give_up_what_is_shown();
 
         let wanted = Wanted::default();
@@ -170,7 +188,7 @@ impl Session {
         let view = view.map(str::to_owned);
 
         let opening = move || {
-            let mut stage = Stage::open_while(&heeded, &gpu, &scene, &folders, game)?;
+            let mut stage = Stage::open_while(&heeded, &gpu, &scene, &folders, game, opened_to)?;
 
             let view = stage.view(view.as_deref())?;
 
@@ -218,12 +236,13 @@ impl Session {
                     .join()
                     .unwrap_or_else(|why| panic::resume_unwind(why))?;
 
+                self.last = Instant::now();
                 self.shown = Shown::Playing(Box::new(Playing {
                     stage,
                     eye: Eye::new(),
                     walk: Walk::from(view),
                     governor: Governor::new(self.time_of_a_frame),
-                    last: Instant::now(),
+                    found: None,
                 }));
             }
 
@@ -243,6 +262,10 @@ impl Session {
 
     pub fn complaints(&self) -> Complaints {
         self.renderer.complaints()
+    }
+
+    pub const fn gpu(&self) -> &Gpu {
+        self.renderer.gpu()
     }
 
     pub const fn pixels(&self) -> &ImageDescription {
@@ -276,6 +299,10 @@ impl Session {
     }
 
     pub fn frame(&mut self) -> Result<Step> {
+        self.frame_under(&mut Nobody)
+    }
+
+    pub fn frame_under(&mut self, overseer: &mut dyn Overseer) -> Result<Step> {
         self.events.clear();
         self.window
             .pump(Wait::Not, &mut self.events)
@@ -299,6 +326,35 @@ impl Session {
 
         self.follow_the_opening()?;
 
+        let passed = self.last.elapsed();
+
+        self.last += passed;
+
+        let gpu = self.renderer.gpu().clone();
+
+        let overseen = overseer.oversees(Around {
+            gpu: &gpu,
+            events: &self.events,
+            size: self.renderer.wanted(),
+            points_a_pixel: 1.0 / self.window.scale().factor() as f32,
+            passed,
+            opens_for: match &self.shown {
+                Shown::Opening(opening) => Some(opening.since.elapsed()),
+                Shown::Pattern | Shown::Playing(_) => None,
+            },
+            spells: &|key| self.window.typed_by(key),
+            watched: match &mut self.shown {
+                Shown::Playing(playing) => Some(Watched {
+                    view: playing.view(),
+                    found: playing.found.take(),
+                    stage: &mut playing.stage,
+                }),
+                Shown::Pattern | Shown::Opening(_) => None,
+            },
+        })?;
+
+        self.window.point_with(overseen.cursor);
+
         let showing = match &mut self.shown {
             Shown::Pattern => Showing::Pattern,
 
@@ -307,19 +363,21 @@ impl Session {
             },
 
             Shown::Playing(playing) => {
-                let since_the_last = playing.last.elapsed();
+                if let Some(view) = overseen.stands_at {
+                    playing.walk.stand_at(view);
+                }
 
-                playing.last += since_the_last;
-                playing.follow(&self.events, since_the_last);
+                playing.follow(&overseen.heard, passed);
                 playing.governor.aim(self.time_of_a_frame);
-                self.window.hold_the_pointer(playing.holds_the_pointer());
+                self.window
+                    .hold_the_pointer(playing.holds_the_pointer() && !overseen.lets_the_pointer_go);
 
                 let view = playing.view();
 
                 playing.stage.hear(
                     self.sounding.as_mut().map(|sounding| &mut sounding.desk),
                     &view,
-                    since_the_last,
+                    passed,
                 );
 
                 Showing::World(Box::new(Seen {
@@ -330,8 +388,9 @@ impl Session {
                         view,
                         effort: playing.governor.effort(),
                         size: self.renderer.size(),
-                        since_the_last,
+                        since_the_last: passed,
                     },
+                    points_at: overseen.asks_what_is_at,
                 }))
             }
         };
@@ -340,11 +399,19 @@ impl Session {
 
         let drawn = self
             .renderer
-            .draw(showing)
+            .draw_under(showing, overseer.overlay().as_ref())
             .map_err(|source| Error::Render { source })?;
 
         if let (Shown::Playing(playing), Drawn::Presented) = (&mut self.shown, drawn) {
             playing.governor.hear(self.renderer.device_took());
+
+            if overseen.asks_what_is_at.is_some() {
+                playing.found = Some(
+                    self.renderer
+                        .found()
+                        .and_then(|found| playing.stage.named_by(found)),
+                );
+            }
         }
 
         Ok(Step::Drew(drawn))
