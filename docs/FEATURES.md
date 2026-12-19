@@ -197,8 +197,9 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   the editor, which shows the clip of the motion and not that of the mark.
 - [S] **Joints, further** (`physics.md`): a socket that swings only so far, a hinge that closes by itself, and
   joints and the reach of solids drawn in the editor's viewport, which shows only where they stand.
-- [S] **A walk that does more**: crouching under what is low, ladders, swimming and being blown about by a
-  `fluid`, which a walker does not feel.
+- [S] **A walk that does more, further** (`physics.md`): a save made on a ladder that comes back holding it; something
+  loose, as a raft, climbed onto out of the water; crouching held or pressed once as a setting of the person's and not
+  of the scene; and a `fluid` in the lake of `valley`, which is walked through on its bed.
 - [L] **Networking**: an authoritative server with replication, encrypted and authenticated
   from the first packet (hans shipped neither).
 
