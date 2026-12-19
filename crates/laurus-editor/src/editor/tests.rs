@@ -253,6 +253,19 @@ impl Driven {
         self.frame(&[]);
     }
 
+    fn types(&mut self, text: &str) {
+        let typed: Vec<Event> = text.chars().map(|what| Event::Typed { what }).collect();
+
+        self.frame(&typed);
+        self.frame(&[]);
+    }
+
+    fn writes_over(&mut self, held: &str, text: &str) {
+        self.click_on(held);
+        self.press_with_control(Key::KeyA);
+        self.types(text);
+    }
+
     fn drag(&mut self, from: Pos2, to: Pos2) {
         self.frame(&[moved(from)]);
         self.frame(&[button(Button::Left, Press::Pressed)]);
@@ -949,4 +962,119 @@ fn what_the_device_takes_over_each_pass_is_told_while_the_editor_runs() {
     driven.click_on("Files");
 
     assert!(driven.finds("Raster").is_none());
+}
+
+const A_GATE: &str = "laurus = \"scene\"
+version = 1
+
+[entities.lamp]
+place.at = [0.0, 1.0, 0.0]
+lamp.lumens = 500.0
+
+[entities.flame]
+parent = \"lamp\"
+place.at = [0.0, 0.5, 0.0]
+
+[entities.gate]
+script = { file = \"gate.rhai\", lit_by = \"lamp\" }
+gaze.at = \"lamp\"
+
+[entities.view]
+place.at = [0.0, 1.0, 6.0]
+view = {}
+";
+
+#[test]
+fn an_entity_is_given_another_id_where_it_is_shown_and_all_that_names_it_follows() {
+    let mut driven = Driven::with("called", |folder| {
+        fs::write(folder.join("scene.toml"), A_GATE).expect("a scene");
+        fs::write(
+            folder.join("gate.rhai"),
+            "let lit_by = \"\";\n\nfn on_begin() {\n    entity(\"lamp\");\n}\n",
+        )
+        .expect("a script");
+    });
+
+    let opened = driven.document().scene().clone();
+
+    driven.editor.choose("lamp").expect("a lamp");
+    driven.frame(&[]);
+    driven.writes_over("lamp", "gate");
+
+    assert!(driven.finds("gate is in the scene already").is_some());
+
+    driven.press(Key::Enter);
+
+    assert_eq!(driven.document().scene(), &opened);
+    assert!(driven.finds("gate is in the scene already").is_some());
+
+    driven.press_with_control(Key::KeyA);
+    driven.types("The lamp");
+
+    assert!(
+        driven
+            .finds("Small letters, digits and dashes only, at most 255")
+            .is_some()
+    );
+
+    driven.press_with_control(Key::KeyA);
+    driven.types("lantern");
+    driven.press(Key::Enter);
+
+    let entities = &driven.document().scene().entities;
+    let gate = &entities[&id("gate")].parts;
+
+    assert!(!entities.contains_key(&id("lamp")));
+    assert_eq!(entities[&id("flame")].parent, Some(id("lantern")));
+    assert_eq!(gate["gaze"]["at"].as_str(), Some("lantern"));
+    assert_eq!(gate["script"]["lit_by"].as_str(), Some("lantern"));
+    assert_eq!(driven.editor.bench.foremost, Some(id("lantern")));
+    assert_eq!(
+        driven.stage.written().map(|written| &written.entities),
+        Some(entities)
+    );
+    assert_eq!(
+        driven
+            .stage
+            .standing_of(&id("flame"))
+            .map(|stands| stands.at),
+        Some(DVec3::new(0.0, 1.5, 0.0))
+    );
+
+    let said: Vec<String> = driven
+        .editor
+        .bench
+        .messages
+        .among(0..driven.editor.bench.messages.count())
+        .into_iter()
+        .map(|message| message.said)
+        .collect();
+
+    assert!(
+        said.contains(
+            &"gate.rhai, line 4, still says \"lamp\", which is \"lantern\" now".to_owned()
+        ),
+        "{said:?}"
+    );
+
+    driven.press_with_control(Key::KeyZ);
+
+    assert_eq!(driven.document().scene(), &opened);
+    assert_eq!(driven.editor.bench.foremost, Some(id("lamp")));
+    assert!(!driven.document().is_unsaved());
+
+    driven.press_with_control(Key::KeyY);
+
+    assert_eq!(driven.editor.bench.foremost, Some(id("lantern")));
+
+    driven.writes_over("lantern", "torch");
+    driven.press(Key::Escape);
+
+    assert!(
+        driven
+            .document()
+            .scene()
+            .entities
+            .contains_key(&id("lantern"))
+    );
 }

@@ -1,3 +1,4 @@
+mod calling;
 mod pictures;
 
 use std::{
@@ -13,8 +14,14 @@ use laurus_asset::Heights;
 use laurus_runtime::PrefabFiles;
 use laurus_scene::{Id, Part, Parts, Place, Registry, Scene, Standing, Value, Written};
 
-pub use self::pictures::Drawn;
-use self::pictures::{Pictures, Sides};
+use self::{
+    calling::Calling,
+    pictures::{Pictures, Sides},
+};
+pub use self::{
+    calling::{StillSaid, Unfit, called_anew},
+    pictures::Drawn,
+};
 use crate::error::{Error, Result};
 
 const MOST_DEEDS: usize = 1000;
@@ -35,6 +42,8 @@ struct Deed {
     number: u64,
     named: &'static str,
     entities: Entities,
+    strays: Entities,
+    called: Option<[Id; 2]>,
     whole: Option<[Parts; 2]>,
     pictures: BTreeMap<String, Sides>,
     bytes_of_pictures: usize,
@@ -44,6 +53,8 @@ struct Deed {
 #[derive(Default)]
 struct Difference {
     entities: Entities,
+    strays: Entities,
+    called: Option<[Id; 2]>,
     whole: Option<[Parts; 2]>,
     pictures: BTreeMap<String, Sides>,
 }
@@ -79,6 +90,7 @@ pub struct Document {
     done: VecDeque<Deed>,
     undone: Vec<Deed>,
     changed: Changed,
+    called_anew: Vec<[Id; 2]>,
     deeds: u64,
     bottom: u64,
     saved: u64,
@@ -88,6 +100,8 @@ pub struct Document {
 pub struct Editing<'a> {
     scene: &'a mut Scene,
     before: BTreeMap<Id, Option<Written>>,
+    strays_before: BTreeMap<Id, Option<Written>>,
+    called: Option<[Id; 2]>,
     whole_before: Option<Parts>,
     pictures: &'a mut Pictures,
     pictures_before: BTreeMap<String, Arc<Heights>>,
@@ -116,6 +130,15 @@ impl Editing<'_> {
         self.scene.entities.remove(id);
     }
 
+    fn stray_becomes(&mut self, id: &Id, becomes: Option<Written>) {
+        let before = match becomes {
+            Some(written) => self.scene.strays.insert(id.clone(), written),
+            None => self.scene.strays.remove(id),
+        };
+
+        self.strays_before.entry(id.clone()).or_insert(before);
+    }
+
     pub fn whole(&mut self) -> &mut Parts {
         self.whole_before
             .get_or_insert_with(|| self.scene.whole.clone());
@@ -138,23 +161,27 @@ impl Difference {
     }
 
     fn is_of_the_scene(&self) -> bool {
-        !self.entities.is_empty() || self.whole.is_some()
+        !self.entities.is_empty() || !self.strays.is_empty() || self.whole.is_some()
     }
 }
 
 impl Deed {
     fn size(&self) -> usize {
-        self.entities.len() + 1
+        self.entities.len() + self.strays.len() + 1
     }
 
     fn goes_on_with(&mut self, number: u64, difference: Difference) {
         self.number = number;
 
-        for (id, [before, after]) in difference.entities {
-            self.entities
-                .entry(id)
-                .and_modify(|sides| sides[1].clone_from(&after))
-                .or_insert([before, after]);
+        for (all, goes_on) in [
+            (&mut self.entities, difference.entities),
+            (&mut self.strays, difference.strays),
+        ] {
+            for (id, [before, after]) in goes_on {
+                all.entry(id)
+                    .and_modify(|sides| sides[1].clone_from(&after))
+                    .or_insert([before, after]);
+            }
         }
 
         if let Some([before, after]) = difference.whole {
@@ -203,6 +230,7 @@ impl Document {
             done: VecDeque::new(),
             undone: Vec::new(),
             changed: Changed::default(),
+            called_anew: Vec::new(),
             deeds: 0,
             bottom: 0,
             saved: 0,
@@ -292,6 +320,8 @@ impl Document {
         let mut editing = Editing {
             scene: &mut self.scene,
             before: BTreeMap::new(),
+            strays_before: BTreeMap::new(),
+            called: None,
             whole_before: None,
             pictures: &mut self.pictures,
             pictures_before: BTreeMap::new(),
@@ -300,25 +330,23 @@ impl Document {
         let said = with(&mut editing);
         let Editing {
             before,
+            strays_before,
+            called,
             whole_before,
             pictures_before,
             ..
         } = editing;
 
-        let entities: Entities = before
-            .into_iter()
-            .filter_map(|(id, before)| {
-                let after = self.scene.entities.get(&id).cloned();
-
-                (before != after).then_some((id, [before, after]))
-            })
-            .collect();
+        let entities = changed_since(before, &self.scene.entities);
+        let strays = changed_since(strays_before, &self.scene.strays);
         let whole = whole_before
             .filter(|before| *before != self.scene.whole)
             .map(|before| [before, self.scene.whole.clone()]);
 
         let difference = Difference {
             entities,
+            strays,
+            called,
             whole,
             pictures: self.pictures.changed_since(pictures_before),
         };
@@ -329,6 +357,7 @@ impl Document {
                 .entities
                 .extend(difference.entities.keys().cloned());
             self.changed.whole |= difference.whole.is_some();
+            self.called_anew.extend(difference.called.clone());
             self.did(named, hand, difference);
             self.forgets_what_was_undone();
         }
@@ -366,6 +395,8 @@ impl Document {
                 number,
                 named,
                 entities: difference.entities,
+                strays: difference.strays,
+                called: difference.called,
                 whole: difference.whole,
                 pictures: difference.pictures,
                 bytes_of_pictures: 0,
@@ -402,7 +433,8 @@ impl Document {
     }
 
     fn goes_to(&mut self, deed: &Deed, after: bool) {
-        self.revision += u64::from(!deed.entities.is_empty() || deed.whole.is_some());
+        self.revision +=
+            u64::from(!deed.entities.is_empty() || !deed.strays.is_empty() || deed.whole.is_some());
 
         for (file, sides) in &deed.pictures {
             self.pictures.becomes(file, &sides[usize::from(after)]);
@@ -420,6 +452,21 @@ impl Document {
             }
 
             self.changed.entities.insert(id.clone());
+        }
+
+        for (id, sides) in &deed.strays {
+            match &sides[usize::from(after)] {
+                Some(written) => self.scene.strays.insert(id.clone(), written.clone()),
+                None => self.scene.strays.remove(id),
+            };
+        }
+
+        if let Some([before, now]) = &deed.called {
+            self.called_anew.push(if after {
+                [before.clone(), now.clone()]
+            } else {
+                [now.clone(), before.clone()]
+            });
         }
 
         if let Some(whole) = &deed.whole {
@@ -925,6 +972,33 @@ impl Document {
         });
     }
 
+    pub fn take_what_is_called_anew(&mut self) -> Vec<[Id; 2]> {
+        mem::take(&mut self.called_anew)
+    }
+
+    pub fn may_be_called(&self, id: &Id, typed: &str) -> std::result::Result<Id, Unfit> {
+        calling::may_be_called(&self.scene, &self.registry, id, typed)
+    }
+
+    pub fn calls(&mut self, id: &Id, anew: &Id) -> usize {
+        let renaming = Calling::of(&self.scene, &self.registry, id, anew).everywhere();
+        let follow = renaming.others_that_follow();
+
+        self.edit("give another id", None, |editing| renaming.done(editing));
+
+        follow
+    }
+
+    pub fn would_still_say<'a>(
+        &self,
+        id: &Id,
+        anew: &Id,
+        asking: impl IntoIterator<Item = &'a Id>,
+        texts: &BTreeMap<String, String>,
+    ) -> BTreeSet<StillSaid> {
+        Calling::of(&self.scene, &self.registry, id, anew).left_in(asking, texts)
+    }
+
     pub fn part_with(&self, part: &str, field: &str, value: &Value) -> Parts {
         self.registry
             .part(part)
@@ -1010,6 +1084,17 @@ impl Document {
             editing.whole_before = whole_before;
         });
     }
+}
+
+fn changed_since(before: BTreeMap<Id, Option<Written>>, now: &BTreeMap<Id, Written>) -> Entities {
+    before
+        .into_iter()
+        .filter_map(|(id, before)| {
+            let after = now.get(&id).cloned();
+
+            (before != after).then_some((id, [before, after]))
+        })
+        .collect()
 }
 
 fn is_named_in(scene: &Scene, file: &str) -> bool {

@@ -1,11 +1,17 @@
-use std::{collections::BTreeSet, fs, path::PathBuf, process, sync::Arc};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fs,
+    path::PathBuf,
+    process,
+    sync::Arc,
+};
 
 use glam::DVec3;
 use laurus_asset::Heights;
-use laurus_runtime::{Folders, PrefabFiles};
+use laurus_runtime::{Folders, Game, PrefabFiles};
 use laurus_scene::{Id, Lamp, Place, Registry, Scene, Sky, Value, Written};
 
-use super::{Document, Hand, called_after};
+use super::{Document, Hand, Unfit, called_after};
 
 struct Scratch(PathBuf);
 
@@ -27,6 +33,10 @@ impl Scratch {
     }
 
     fn again(&self) -> Document {
+        self.known_to(Registry::default())
+    }
+
+    fn known_to(&self, registry: Registry) -> Document {
         let path = self.0.join("scene.toml");
         let folders = Folders {
             sources: self.0.clone(),
@@ -35,7 +45,6 @@ impl Scratch {
             saves: self.0.clone(),
             upscaler: self.0.clone(),
         };
-        let registry = Registry::default();
 
         let mut prefabs = PrefabFiles::beside(&path, &folders);
 
@@ -453,4 +462,180 @@ fn what_is_written_elsewhere_is_taken_up_beside_what_is_not_saved_and_can_be_und
 
     assert_eq!(lumens(&document, "lamp"), Some(100.0));
     assert_eq!(lumens(&document, "lantern/flame"), Some(50.0));
+}
+
+const HUT: &str = "laurus = \"scene\"\nversion = 1\n\
+     [entities.shelf]\nplace.at = [0.0, 1.0, 0.0]\n\
+     [entities.lamp]\nparent = \"shelf\"\nlamp.lumens = 100.0\ngaze.at = \"shelf\"\n";
+
+const YARD: &str = "laurus = \"scene\"\nversion = 1\n\
+     [entities.hut]\nfrom = \"hut.toml\"\nplace.at = [4.0, 0.0, 0.0]\n\
+     [entities.\"hut/lamp\"]\nreach.at = \"guard\"\n\
+     [entities.\"hut/bench\"]\nparent = \"hut/shelf\"\ngaze.at = \"hut/lamp\"\n\
+     [entities.cup]\nparent = \"hut/shelf\"\n\
+     [entities.guard]\ngaze.at = \"hut/lamp\"\nreach.at = \"cup\"\n\
+     script = { file = \"guard.rhai\", watches = \"hut\", says = \"hello\", near = \"hut/shelf\" }\n";
+
+fn a_yard(scratch: &Scratch) -> Document {
+    fs::write(scratch.0.join("hut.toml"), HUT).expect("a prefab");
+    fs::write(scratch.0.join("scene.toml"), YARD).expect("a scene");
+    scratch.known_to(Game::default().registry().clone())
+}
+
+#[test]
+fn every_place_that_names_an_entity_follows_it_to_another_id_and_comes_back_at_once() {
+    let scratch = Scratch::new("called");
+    let mut document = a_yard(&scratch);
+
+    let opened = document.scene().clone();
+    let word = |document: &Document, of: &str, part: &str, field: &str| {
+        document.scene().entities[&id(of)].parts[part][field]
+            .as_str()
+            .map(str::to_owned)
+    };
+
+    assert!(opened.strays.contains_key(&id("hut/bench")));
+    assert_eq!(document.may_be_called(&id("hut"), "shed"), Ok(id("shed")));
+    assert_eq!(document.calls(&id("hut"), &id("shed")), 2);
+
+    let entities = &document.scene().entities;
+    let called: Vec<&str> = entities.keys().map(Id::as_str).collect();
+
+    assert_eq!(called, ["cup", "guard", "shed", "shed/lamp", "shed/shelf"]);
+    assert_eq!(entities[&id("cup")].parent, Some(id("shed/shelf")));
+    assert_eq!(entities[&id("shed/lamp")].parent, Some(id("shed/shelf")));
+
+    for (of, part, field, says) in [
+        ("guard", "gaze", "at", "shed/lamp"),
+        ("guard", "reach", "at", "cup"),
+        ("guard", "script", "watches", "shed"),
+        ("guard", "script", "near", "shed/shelf"),
+        ("guard", "script", "says", "hello"),
+        ("shed/lamp", "gaze", "at", "shelf"),
+        ("shed/lamp", "reach", "at", "guard"),
+    ] {
+        assert_eq!(
+            word(&document, of, part, field).as_deref(),
+            Some(says),
+            "{of}"
+        );
+    }
+
+    let stray = &document.scene().strays[&id("shed/bench")];
+
+    assert_eq!(stray.parent, Some(id("shed/shelf")));
+    assert_eq!(document.scene().strays.len(), 1);
+    assert_eq!(
+        document.take_what_is_called_anew(),
+        [[id("hut"), id("shed")]]
+    );
+
+    let renamed = document.scene().clone();
+
+    document.save().expect("a save");
+
+    assert_eq!(
+        scratch
+            .known_to(Game::default().registry().clone())
+            .scene()
+            .entities,
+        renamed.entities
+    );
+
+    document.undo();
+
+    assert_eq!(document.scene(), &opened);
+    assert_eq!(
+        document.take_what_is_called_anew(),
+        [[id("shed"), id("hut")]]
+    );
+
+    document.redo();
+
+    assert_eq!(document.scene(), &renamed);
+
+    document.calls(&id("guard"), &id("keeper"));
+
+    assert_eq!(
+        word(&document, "shed/lamp", "reach", "at").as_deref(),
+        Some("keeper")
+    );
+}
+
+#[test]
+fn an_id_that_cannot_be_given_is_refused_with_the_reason() {
+    let scratch = Scratch::new("unfit");
+    let mut document = a_yard(&scratch);
+
+    let refused = |document: &Document, of: &str, typed: &str| {
+        document
+            .may_be_called(&id(of), typed)
+            .expect_err("a reason")
+    };
+
+    for (of, typed, why) in [
+        ("guard", "", Unfit::Nothing),
+        ("guard", "Keeper", Unfit::NotAnId),
+        ("guard", "the keeper", Unfit::NotAnId),
+        ("guard", "hut/keeper", Unfit::SaysItIsInside),
+        ("guard", "cup", Unfit::Taken { by: id("cup") }),
+        (
+            "hut/lamp",
+            "lantern",
+            Unfit::GivenByItsPrefab { placed: id("hut") },
+        ),
+        (
+            "guard",
+            "lamp",
+            Unfit::MistakenBy {
+                asking: id("hut/lamp"),
+            },
+        ),
+    ] {
+        assert_eq!(refused(&document, of, typed), why);
+    }
+
+    assert_eq!(document.may_be_called(&id("cup"), "lamp"), Ok(id("lamp")));
+    assert_eq!(document.may_be_called(&id("cup"), "cup"), Ok(id("cup")));
+    assert!(matches!(
+        refused(&document, "hut", &"a".repeat(255)),
+        Unfit::TooLongFor { .. }
+    ));
+
+    document.edit("take the hut", None, |editing| editing.take(&id("hut")));
+
+    assert!(matches!(
+        refused(&document, "cup", "hut"),
+        Unfit::Taken { by } if by.is_in(&id("hut"))
+    ));
+}
+
+#[test]
+fn what_a_script_still_says_is_found_by_the_line_for_those_that_carry_it() {
+    let scratch = Scratch::new("still-says");
+    let document = a_yard(&scratch);
+    let texts = BTreeMap::from([(
+        "guard.rhai".to_owned(),
+        "fn on_begin() {\n    let cup = entity(\"cup\"); // \"hut\"\n    let lamp = entity(\"hut/lamp\");\n    say(\"lamp\");\n}\n"
+            .to_owned(),
+    )]);
+
+    let said = |asking: &str, from: &str, to: &str| -> Vec<String> {
+        document
+            .would_still_say(&id(from), &id(to), [&id(asking)], &texts)
+            .iter()
+            .map(ToString::to_string)
+            .collect()
+    };
+
+    assert_eq!(
+        said("guard", "hut", "shed"),
+        ["guard.rhai, line 3, still says \"hut/lamp\", which is \"shed/lamp\" now"]
+    );
+    assert_eq!(
+        said("guard", "cup", "mug"),
+        ["guard.rhai, line 2, still says \"cup\", which is \"mug\" now"]
+    );
+    assert!(said("guard", "guard", "keeper").is_empty());
+    assert_eq!(said("hut/shelf", "hut", "shed").len(), 1);
 }

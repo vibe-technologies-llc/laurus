@@ -30,6 +30,16 @@ goes in the window, which events the world hears and where the eye stands.
 - **What is copied is scene text**, folded as a file is, with what hung from something left behind
   standing where it stood. Pasting reads it as a scene is read and gives each entity an id that is
   free, as duplicating does (`takes_in`), so a piece of a scene can come from a file or a message.
+- **An entity is given another id in one deed with every place that names it** (`Calling`): what is inside it and
+  hangs from it, changes waiting in `Strays`, fields of `Kind::Entity`, and texts a part keeps beyond its fields, as
+  a script's variables. A name is written again only where it would no longer find the entity, and as it was
+  said, whole or from inside the prefab
+  (`every_place_that_names_an_entity_follows_it_to_another_id_and_comes_back_at_once`). What may not be given says
+  why under the row it is typed in (`Unfit`), the id that would make another entity's words find the wrong one
+  among them. What is chosen or unfolded follows, through undo too (`called_anew`).
+- **The text of scripts is the person's**: a line that would still find the entity by its old id is told in the
+  messages with its file and line, for what carries the script (`StillSaid`), and is not touched. Quotes are read by
+  `laurus-script` (`quoted_in`), which knows the language.
 - What is saved is folded back into its prefabs by the runtime's `PrefabFiles`, the same that opened it.
 - **A picture that is drawn in is of the document as the scene is** (`Pictures`): a deed holds it before and after, whole,
   since the two share every page that did not change, and deeds are bounded by the bytes they do not share. `draw`

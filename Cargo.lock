@@ -1354,6 +1354,7 @@ dependencies = [
  "laurus-render",
  "laurus-runtime",
  "laurus-scene",
+ "laurus-script",
  "parking_lot 0.13.0",
  "thiserror",
  "toml",

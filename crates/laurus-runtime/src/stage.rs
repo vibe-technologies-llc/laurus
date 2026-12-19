@@ -1350,6 +1350,10 @@ impl Stage {
         }
     }
 
+    pub fn texts_of_a_script(&self, file: &str) -> BTreeMap<String, String> {
+        self.scripts.with_all_they_use([file])
+    }
+
     pub fn variables_of(&self, script: &str) -> Vec<(String, Value)> {
         self.game
             .world

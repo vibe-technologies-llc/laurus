@@ -1,5 +1,6 @@
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeMap, BTreeSet},
+    mem,
     path::{self, Path, PathBuf},
     time::Duration,
 };
@@ -8,9 +9,10 @@ use glam::DVec3;
 use laurus_render::{Aspect, Reveal, View};
 use laurus_runtime::{Folders, Opened, PrefabFiles, Stage, Volumes};
 use laurus_scene::{Id, Model, Parts, Place, Registry, Value, Written};
+use tracing::Level;
 
 use crate::{
-    document::{Document, Hand, called_after},
+    document::{Document, Hand, StillSaid, called_after, called_anew},
     error::Result,
     files::{Files, Found, Kind},
     handles::Tool,
@@ -80,6 +82,7 @@ pub struct Bench {
     pub hides_the_interface: bool,
     pub moves: Moves,
     pub preview: Option<Preview>,
+    pub called_anew: Vec<[Id; 2]>,
     gesture: u64,
 }
 
@@ -114,6 +117,7 @@ impl Bench {
             hides_the_interface: false,
             moves: Moves::default(),
             preview: None,
+            called_anew: Vec::new(),
             gesture: 0,
         }
     }
@@ -263,7 +267,84 @@ impl Bench {
         self.foremost = None;
     }
 
+    fn follows_what_is_called_anew(&mut self) {
+        let Some(document) = &mut self.document else {
+            return;
+        };
+
+        for [before, now] in document.take_what_is_called_anew() {
+            let follow = |id: &mut Id| {
+                if let Some(anew) = called_anew(id, [&before, &now]) {
+                    *id = anew;
+                }
+            };
+
+            self.chosen = mem::take(&mut self.chosen)
+                .into_iter()
+                .map(|mut id| {
+                    follow(&mut id);
+                    id
+                })
+                .collect();
+            self.foremost.iter_mut().for_each(follow);
+            self.preview
+                .iter_mut()
+                .map(|preview| &mut preview.of)
+                .for_each(follow);
+            self.called_anew.push([before, now]);
+        }
+    }
+
+    pub fn calls(&mut self, id: &Id, anew: &Id, stage: Option<&Stage>) {
+        let Some(document) = &mut self.document else {
+            return;
+        };
+        let mut carried: BTreeMap<&str, Vec<&Id>> = BTreeMap::new();
+
+        for (id, written) in &document.scene().entities {
+            if let Some(file) = written
+                .parts
+                .get(SCRIPT)
+                .and_then(|script| script.get(FILE)?.as_str())
+            {
+                carried.entry(file).or_default().push(id);
+            }
+        }
+
+        let still_said: BTreeSet<StillSaid> = stage
+            .into_iter()
+            .flat_map(|stage| {
+                carried.iter().flat_map(|(file, by)| {
+                    let texts = stage.texts_of_a_script(file);
+
+                    document.would_still_say(id, anew, by.iter().copied(), &texts)
+                })
+            })
+            .collect();
+        let follow = document.calls(id, anew);
+
+        self.messages.say(
+            Level::INFO,
+            match follow {
+                0 => format!("{id} is called {anew} now"),
+                1 => format!("{id} is called {anew} now, and one entity that names it follows"),
+
+                _ => {
+                    format!("{id} is called {anew} now, and {follow} entities that name it follow")
+                }
+            },
+        );
+
+        for still in &still_said {
+            self.messages.say(Level::WARN, still.to_string());
+        }
+
+        self.follows_what_is_called_anew();
+    }
+
     pub fn lets_go_of_what_is_gone(&mut self) {
+        self.follows_what_is_called_anew();
+
         let Some(document) = &self.document else {
             return;
         };

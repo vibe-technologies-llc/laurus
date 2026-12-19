@@ -151,7 +151,7 @@ impl Behavior<Pane> for Shown<'_, '_> {
 
                 match pane {
                     Pane::Entities => self.panels.entities.show(ui, self.bench),
-                    Pane::Parts => inspector::show(ui, self.bench),
+                    Pane::Parts => inspector::show(ui, self.bench, self.sight),
                     Pane::Messages => messages::show(ui, &self.bench.messages),
                     Pane::Costs => self.panels.costs.show(ui),
                     Pane::View => {}

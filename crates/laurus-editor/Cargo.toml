@@ -14,6 +14,7 @@ laurus-platform.workspace = true
 laurus-render.workspace = true
 laurus-runtime.workspace = true
 laurus-scene.workspace = true
+laurus-script.workspace = true
 parking_lot.workspace = true
 thiserror.workspace = true
 toml.workspace = true

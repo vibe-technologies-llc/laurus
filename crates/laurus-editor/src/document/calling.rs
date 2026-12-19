@@ -1,0 +1,358 @@
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fmt, iter,
+};
+
+use laurus_scene::{Id, Kind, Parts, Registry, Scene, Written};
+use laurus_script::quoted_in;
+
+use super::Editing;
+
+const WITHIN: char = '/';
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Unfit {
+    GivenByItsPrefab { placed: Id },
+    Nothing,
+    SaysItIsInside,
+    NotAnId,
+    Taken { by: Id },
+    TooLongFor { inside: Id },
+    MistakenBy { asking: Id },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct StillSaid {
+    pub file: String,
+    pub line: usize,
+    pub said: Id,
+    pub meant: Id,
+}
+
+pub struct Calling<'a> {
+    scene: &'a Scene,
+    registry: &'a Registry,
+    from: &'a Id,
+    to: &'a Id,
+}
+
+struct Renamed {
+    from: Id,
+    to: Id,
+    written: Written,
+}
+
+pub struct Renaming {
+    called: [Id; 2],
+    entities: Vec<Renamed>,
+    strays: Vec<Renamed>,
+    whole: Option<Parts>,
+}
+
+impl fmt::Display for Unfit {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::GivenByItsPrefab { placed } => {
+                write!(formatter, "Given by the prefab {placed} places")
+            }
+
+            Self::Nothing => formatter.write_str("An entity has to have an ID"),
+
+            Self::SaysItIsInside => {
+                formatter.write_str("A slash is only for what stands inside a prefab")
+            }
+
+            Self::NotAnId => {
+                formatter.write_str("Small letters, digits and dashes only, at most 255")
+            }
+
+            Self::Taken { by } => write!(formatter, "{by} is in the scene already"),
+            Self::TooLongFor { inside } => write!(formatter, "Too long for {inside} inside it"),
+
+            Self::MistakenBy { asking } => {
+                write!(formatter, "{asking} names it and would find another")
+            }
+        }
+    }
+}
+
+impl fmt::Display for StillSaid {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let Self {
+            file,
+            line,
+            said,
+            meant,
+        } = self;
+
+        write!(
+            formatter,
+            "{file}, line {line}, still says \"{said}\", which is \"{meant}\" now"
+        )
+    }
+}
+
+pub fn called_anew(id: &Id, [from, to]: [&Id; 2]) -> Option<Id> {
+    (id == from || id.is_in(from))
+        .then(|| id.moved(from, to))
+        .flatten()
+}
+
+fn inside<'a, T>(all: &'a BTreeMap<Id, T>, outer: &'a Id) -> impl Iterator<Item = &'a Id> {
+    all.keys().filter(move |id| id.is_in(outer))
+}
+
+pub fn may_be_called(
+    scene: &Scene,
+    registry: &Registry,
+    id: &Id,
+    typed: &str,
+) -> Result<Id, Unfit> {
+    if let Some(placed) = id.around().last() {
+        return Err(Unfit::GivenByItsPrefab { placed });
+    }
+
+    if typed.is_empty() {
+        return Err(Unfit::Nothing);
+    }
+
+    if typed.contains(WITHIN) {
+        return Err(Unfit::SaysItIsInside);
+    }
+
+    let anew = Id::new(typed).ok_or(Unfit::NotAnId)?;
+
+    if anew == *id {
+        return Ok(anew);
+    }
+
+    if scene.entities.contains_key(&anew) {
+        return Err(Unfit::Taken { by: anew });
+    }
+
+    let there = inside(&scene.entities, &anew)
+        .chain(inside(&scene.strays, &anew))
+        .next();
+
+    if let Some(by) = there {
+        return Err(Unfit::Taken { by: by.clone() });
+    }
+
+    let too_long = inside(&scene.entities, id)
+        .chain(inside(&scene.strays, id))
+        .find(|inside| inside.moved(id, &anew).is_none());
+
+    if let Some(inside) = too_long {
+        return Err(Unfit::TooLongFor {
+            inside: inside.clone(),
+        });
+    }
+
+    match Calling::of(scene, registry, id, &anew).mistaken_by() {
+        Some(asking) => Err(Unfit::MistakenBy {
+            asking: asking.clone(),
+        }),
+        None => Ok(anew),
+    }
+}
+
+impl<'a> Calling<'a> {
+    pub const fn of(scene: &'a Scene, registry: &'a Registry, from: &'a Id, to: &'a Id) -> Self {
+        Self {
+            scene,
+            registry,
+            from,
+            to,
+        }
+    }
+
+    fn after(&self, id: &Id) -> Id {
+        called_anew(id, [self.from, self.to]).unwrap_or_else(|| id.clone())
+    }
+
+    fn is_there_after(&self, id: &Id) -> bool {
+        let before = called_anew(id, [self.to, self.from]);
+        let is_gone = before.is_none() && called_anew(id, [self.from, self.to]).is_some();
+
+        !is_gone
+            && self
+                .scene
+                .entities
+                .contains_key(before.as_ref().unwrap_or(id))
+    }
+
+    fn means(&self, asking: Option<&Id>, said: &Id) -> Option<Id> {
+        said.may_mean_to(asking)
+            .find(|id| self.scene.entities.contains_key(id))
+    }
+
+    fn would_mean(&self, asking: Option<&Id>, said: &Id) -> Option<Id> {
+        said.may_mean_to(asking).find(|id| self.is_there_after(id))
+    }
+
+    fn lost(&self, asking: Option<&Id>, said: &Id) -> Option<Id> {
+        let meant = self.after(&self.means(asking, said)?);
+        let asks = asking.map(|asking| self.after(asking));
+
+        (self.would_mean(asks.as_ref(), said).as_ref() != Some(&meant)).then_some(meant)
+    }
+
+    fn said_anew(&self, asking: Option<&Id>, said: &Id) -> Option<Id> {
+        let meant = self.lost(asking, said)?;
+        let asks = asking.map(|asking| self.after(asking));
+        let was_said_whole = self.means(asking, said).as_ref() == Some(said);
+
+        let shortened = asks
+            .iter()
+            .flat_map(|asks| iter::once(asks.clone()).chain(asks.around()))
+            .filter_map(|outer| meant.as_said_in(&outer));
+        let mut ways: Vec<Id> = shortened.chain([meant.clone()]).collect();
+
+        if was_said_whole {
+            ways.rotate_right(1);
+        }
+
+        ways.into_iter()
+            .find(|said| self.would_mean(asks.as_ref(), said).as_ref() == Some(&meant))
+    }
+
+    fn named_in<'b>(&'b self, parts: &'b Parts) -> impl Iterator<Item = (&'b str, &'b str, Id)> {
+        parts
+            .iter()
+            .filter_map(|(name, table)| Some((self.registry.part(name)?, table)))
+            .flat_map(|(part, table)| {
+                table
+                    .iter()
+                    .filter(|(key, _)| {
+                        part.fields
+                            .iter()
+                            .find(|field| field.name == *key)
+                            .is_none_or(|field| field.kind == Kind::Entity)
+                    })
+                    .filter_map(|(key, value)| {
+                        Some((part.name, key.as_str(), Id::new(value.as_str()?)?))
+                    })
+            })
+    }
+
+    fn parts_after(&self, asking: Option<&Id>, parts: &Parts) -> Option<Parts> {
+        let mut after = None;
+
+        for (part, key, said) in self.named_in(parts) {
+            if let Some(anew) = self.said_anew(asking, &said) {
+                after
+                    .get_or_insert_with(|| parts.clone())
+                    .entry(part.to_owned())
+                    .or_default()
+                    .insert(key.to_owned(), anew.to_string().into());
+            }
+        }
+
+        after
+    }
+
+    fn mistaken_by(&self) -> Option<&Id> {
+        self.scene
+            .entities
+            .iter()
+            .find(|(id, written)| {
+                self.named_in(&written.parts).any(|(_, _, said)| {
+                    self.lost(Some(id), &said).is_some()
+                        && self.said_anew(Some(id), &said).is_none()
+                })
+            })
+            .map(|(id, _)| id)
+    }
+
+    fn renamed(&self, of: &BTreeMap<Id, Written>) -> Vec<Renamed> {
+        of.iter()
+            .filter_map(|(id, written)| {
+                let to = self.after(id);
+                let parent = written.parent.as_ref().map(|parent| self.after(parent));
+                let parts = self.parts_after(Some(id), &written.parts);
+
+                let is_changed = to != *id || parent != written.parent || parts.is_some();
+
+                is_changed.then(|| Renamed {
+                    from: id.clone(),
+                    to,
+                    written: Written {
+                        parent,
+                        parts: parts.unwrap_or_else(|| written.parts.clone()),
+                        ..written.clone()
+                    },
+                })
+            })
+            .collect()
+    }
+
+    pub fn everywhere(&self) -> Renaming {
+        Renaming {
+            called: [self.from.clone(), self.to.clone()],
+            entities: self.renamed(&self.scene.entities),
+            strays: self.renamed(&self.scene.strays),
+            whole: self.parts_after(None, &self.scene.whole),
+        }
+    }
+
+    pub fn left_in<'b>(
+        &self,
+        asking: impl IntoIterator<Item = &'b Id>,
+        texts: &BTreeMap<String, String>,
+    ) -> BTreeSet<StillSaid> {
+        let quoted: Vec<_> = texts
+            .iter()
+            .flat_map(|(file, text)| quoted_in(text).into_iter().map(move |one| (file, one)))
+            .filter_map(|(file, one)| Some((file, one.line, Id::new(&one.text)?)))
+            .collect();
+        let mut left = BTreeSet::new();
+
+        for asking in asking {
+            for (file, line, said) in &quoted {
+                if let Some(meant) = self.lost(Some(asking), said) {
+                    left.insert(StillSaid {
+                        file: (*file).clone(),
+                        line: *line,
+                        said: said.clone(),
+                        meant,
+                    });
+                }
+            }
+        }
+
+        left
+    }
+}
+
+impl Renaming {
+    pub fn others_that_follow(&self) -> usize {
+        self.entities
+            .iter()
+            .filter(|renamed| renamed.from == renamed.to)
+            .count()
+    }
+
+    pub fn done(self, editing: &mut Editing<'_>) {
+        for gone in self.entities.iter().filter(|one| one.from != one.to) {
+            editing.take(&gone.from);
+        }
+
+        for Renamed { to, written, .. } in self.entities {
+            editing.put(&to, written);
+        }
+
+        for gone in self.strays.iter().filter(|one| one.from != one.to) {
+            editing.stray_becomes(&gone.from, None);
+        }
+
+        for Renamed { to, written, .. } in self.strays {
+            editing.stray_becomes(&to, Some(written));
+        }
+
+        if let Some(whole) = self.whole {
+            *editing.whole() = whole;
+        }
+
+        editing.called = Some(self.called);
+    }
+}

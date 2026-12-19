@@ -1,9 +1,13 @@
-use std::{collections::BTreeSet, fmt::Write as _, sync::mpsc::Receiver};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fmt::Write as _,
+    sync::mpsc::Receiver,
+};
 
 use bevy_ecs::world::{Mut, World};
 use laurus_asset::files;
 use laurus_scene::Registry;
-use laurus_script::{Hook, Scripts};
+use laurus_script::{Hook, Scripts, files_used_by};
 
 use crate::{
     error::{Error, Result},
@@ -77,6 +81,25 @@ impl ScriptFiles {
         }
 
         files::read_to_string(&path).map_err(reading)
+    }
+
+    pub fn with_all_they_use<'a>(
+        &self,
+        files: impl IntoIterator<Item = &'a str>,
+    ) -> BTreeMap<String, String> {
+        let mut texts = BTreeMap::new();
+        let mut reached: Vec<String> = files.into_iter().map(str::to_owned).collect();
+
+        while let Some(file) = reached.pop() {
+            if !texts.contains_key(&file)
+                && let Ok(text) = self.text(&file)
+            {
+                reached.extend(files_used_by(&text));
+                texts.insert(file, text);
+            }
+        }
+
+        texts
     }
 
     fn bring(&self, file: &str, scripts: &mut Scripts) {

@@ -23,6 +23,7 @@ pub enum Kind {
     Size,
     Colour,
     Text,
+    Entity,
     OneOf(&'static [&'static str]),
 }
 
@@ -51,7 +52,7 @@ impl Kind {
 
     fn refuses(self, value: &Value) -> Option<Refused> {
         let fits = match (self, value) {
-            (Self::Flag, Value::Flag(_)) | (Self::Text, Value::Text(_)) => true,
+            (Self::Flag, Value::Flag(_)) | (Self::Text | Self::Entity, Value::Text(_)) => true,
 
             (Self::Number { least, most, .. }, Value::Number(number)) => {
                 (least..=most).contains(number)
@@ -91,6 +92,7 @@ impl fmt::Display for Kind {
             Self::Size => formatter.write_str("three lengths, in metres"),
             Self::Colour => formatter.write_str("three numbers from 0 to 1"),
             Self::Text => formatter.write_str("text"),
+            Self::Entity => formatter.write_str("the id of an entity"),
             Self::OneOf(choices) => formatter.write_str(&choices.join(" or ")),
         }
     }

@@ -1,20 +1,20 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use egui::{
     Atom, Button, Color32, ComboBox, DragValue, Id as Salt, RichText, ScrollArea, Sense, TextEdit,
     Ui, collapsing_header::CollapsingState, vec2,
 };
-use laurus_scene::{Field, Id, Kind, Parts, Registered, Value};
+use laurus_scene::{Field, Id, Kind, Parts, Registered, Value, Written};
 
 use crate::{
     bench::Bench,
     colour::{reflecting, shown},
-    document::Document,
+    document::{Document, Unfit},
     files::{Found, Kind as FileKind},
     glyph::{self, Icon},
     look,
     moving::{MOTION, Preview},
-    panels::tree::glyph_of,
+    panels::{tree::glyph_of, viewport::Sight},
 };
 
 const LABEL_SHARE: f32 = 0.36;
@@ -92,7 +92,7 @@ impl Shown<'_> {
     }
 }
 
-pub fn show(ui: &mut Ui, bench: &mut Bench) {
+pub fn show(ui: &mut Ui, bench: &mut Bench, sight: Option<&Sight<'_>>) {
     let Some(document) = &bench.document else {
         look::empty(ui, "No scene open", "Open a scene with Ctrl+O");
 
@@ -114,14 +114,14 @@ pub fn show(ui: &mut Ui, bench: &mut Bench) {
         .filter(|part| tables.iter().all(|parts| parts.contains_key(part.name)))
         .collect();
 
-    let mut renamed = None;
+    let mut headed = Headed::default();
     let mut change = None;
     let mut removed = None;
     let mut added = None;
     let mut preview = bench.preview.clone();
 
     ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
-        renamed = heading(ui, document, &bench.chosen, bench.foremost.as_ref());
+        headed = heading(ui, document, &bench.chosen, bench.foremost.as_ref());
 
         ui.add_space(look::GAP);
 
@@ -229,7 +229,7 @@ pub fn show(ui: &mut Ui, bench: &mut Bench) {
         return;
     };
 
-    if let (Some(name), Some(id)) = (renamed, &bench.foremost) {
+    if let (Some(name), Some(id)) = (headed.named, &bench.foremost) {
         document.rename(id, &name, hand);
     }
 
@@ -244,6 +244,16 @@ pub fn show(ui: &mut Ui, bench: &mut Bench) {
     if let Some(part) = added {
         document.put_part(&bench.chosen, part);
     }
+
+    if let (Some(anew), Some(id)) = (headed.called, bench.foremost.clone()) {
+        bench.calls(&id, &anew, sight.map(|sight| sight.stage));
+    }
+}
+
+#[derive(Default)]
+struct Headed {
+    named: Option<String>,
+    called: Option<Id>,
 }
 
 fn heading(
@@ -251,12 +261,12 @@ fn heading(
     document: &Document,
     chosen: &BTreeSet<Id>,
     foremost: Option<&Id>,
-) -> Option<String> {
+) -> Headed {
     let Some(foremost) = foremost else {
         ui.heading("Scene settings");
         ui.label(RichText::new("Select an entity to inspect its parts.").color(look::QUIET));
 
-        return None;
+        return Headed::default();
     };
 
     if chosen.len() > 1 {
@@ -276,10 +286,12 @@ fn heading(
 
         ui.label(RichText::new(format!("{}{more}", named.join(", "))).color(look::QUIET));
 
-        return None;
+        return Headed::default();
     }
 
-    let written = document.scene().entities.get(foremost)?;
+    let Some(written) = document.scene().entities.get(foremost) else {
+        return Headed::default();
+    };
     let mut name = written.name.clone().unwrap_or_default();
 
     let edited = ui
@@ -298,13 +310,7 @@ fn heading(
         })
         .inner;
 
-    if written.name.is_some() {
-        ui.label(
-            RichText::new(format!("ID   {foremost}"))
-                .monospace()
-                .color(look::QUIET),
-        );
-    }
+    let called = id_row(ui, document, foremost);
 
     if let Some(parent) = &written.parent {
         ui.label(
@@ -322,7 +328,75 @@ fn heading(
         );
     }
 
-    edited.changed().then_some(name)
+    Headed {
+        named: edited.changed().then_some(name),
+        called,
+    }
+}
+
+fn id_row(ui: &mut Ui, document: &Document, id: &Id) -> Option<Id> {
+    let salt = Salt::unique("called").with(id);
+    let mut typed = ui
+        .data(|data| data.get_temp::<String>(salt))
+        .unwrap_or_else(|| id.to_string());
+
+    let fits = document.may_be_called(id, &typed);
+
+    if let Err(given @ Unfit::GivenByItsPrefab { .. }) = &fits {
+        ui.label(
+            RichText::new(format!("ID   {id}"))
+                .monospace()
+                .color(look::QUIET),
+        )
+        .on_hover_text(given.to_string());
+
+        return None;
+    }
+
+    let response = ui
+        .horizontal(|ui| {
+            label_in(ui, "ID", look::QUIET)
+                .on_hover_text("What scripts and other entities name it by");
+
+            let colour = match &fits {
+                Err(_) => Some(look::WRONG),
+                Ok(anew) => (anew != id).then_some(look::HIGHLIGHT),
+            };
+
+            ui.add(
+                TextEdit::singleline(&mut typed)
+                    .font(egui::TextStyle::Monospace)
+                    .text_color_opt(colour)
+                    .desired_width(f32::INFINITY),
+            )
+        })
+        .inner;
+
+    if let Err(unfit) = &fits {
+        ui.label(RichText::new(unfit.to_string()).small().color(look::WRONG));
+    }
+
+    let (is_given_up, is_given) = ui.input(|input| {
+        (
+            input.key_pressed(egui::Key::Escape),
+            input.key_pressed(egui::Key::Enter),
+        )
+    });
+
+    if response.lost_focus() && is_given && fits.is_err() {
+        response.request_focus();
+    } else if !response.has_focus() {
+        ui.data_mut(|data| data.remove_temp::<String>(salt));
+
+        return document
+            .may_be_called(id, &typed)
+            .ok()
+            .filter(|anew| response.lost_focus() && !is_given_up && anew != id);
+    }
+
+    ui.data_mut(|data| data.insert_temp(salt, typed));
+
+    None
 }
 
 fn played_here(ui: &mut Ui, bench: &Bench, document: &Document, preview: &mut Option<Preview>) {
@@ -572,7 +646,7 @@ fn unsaid(kind: Kind) -> Value {
         Kind::Number { least, most, .. } => Value::Number(0.0_f64.clamp(least, most)),
         Kind::Place => Value::Three([0.0; 3]),
         Kind::Size | Kind::Colour => Value::Three([1.0; 3]),
-        Kind::Text => Value::Text(String::new()),
+        Kind::Text | Kind::Entity => Value::Text(String::new()),
         Kind::OneOf(choices) => Value::Text(choices.first().copied().unwrap_or("").to_owned()),
     }
 }
@@ -739,6 +813,10 @@ fn edited(
                 &Offers {
                     files,
                     names: bench.moves.names(part, name),
+                    entities: (kind == Kind::Entity)
+                        .then_some(bench.document.as_ref())
+                        .flatten()
+                        .map(|document| &document.scene().entities),
                 },
                 bench,
             )
@@ -751,11 +829,13 @@ fn edited(
 struct Offers<'a> {
     files: Option<FileKind>,
     names: Vec<&'a str>,
+    entities: Option<&'a BTreeMap<Id, Written>>,
 }
 
 fn text(ui: &mut Ui, held: &str, offers: &Offers<'_>, bench: &Bench) -> Option<Value> {
     let salt: Salt = ui.scope_id().with("typed");
-    let has_a_choice = offers.files.is_some() || !offers.names.is_empty();
+    let has_a_choice =
+        offers.files.is_some() || offers.entities.is_some() || !offers.names.is_empty();
     let room_for_a_choice = if has_a_choice {
         look::SECTION + look::GAP
     } else {
@@ -801,6 +881,29 @@ fn text(ui: &mut Ui, held: &str, offers: &Offers<'_>, bench: &Bench) -> Option<V
                         }
                     }
                 });
+        });
+    }
+
+    if let Some(entities) = offers.entities {
+        ui.menu_button(glyph::MORE, |ui| {
+            ScrollArea::vertical().max_height(look::MENU).show_rows(
+                ui,
+                look::CONTROL,
+                entities.len(),
+                |ui, rows| {
+                    ui.set_min_width(look::MENU * 0.5);
+
+                    for id in entities.keys().skip(rows.start).take(rows.len()) {
+                        if ui
+                            .selectable_label(id.as_str() == held, id.as_str())
+                            .clicked()
+                        {
+                            picked = Some(id.to_string());
+                            ui.close();
+                        }
+                    }
+                },
+            );
         });
     }
 

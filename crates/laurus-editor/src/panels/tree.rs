@@ -1,11 +1,11 @@
-use std::collections::BTreeSet;
+use std::{collections::BTreeSet, mem};
 
 use egui::{Button, Rect, RichText, ScrollArea, Sense, Ui, vec2};
 use laurus_scene::{Id, Place, Written};
 
 use crate::{
     bench::{Ask, Bench},
-    document::Document,
+    document::{Document, called_anew},
     glyph::Icon,
     look::{self, INDENT, ROW},
 };
@@ -127,6 +127,7 @@ impl Tree {
         });
 
         ui.add_space(look::SMALL);
+        self.follows_what_is_called_anew(bench);
         self.opens_down_to_the_foremost(bench);
 
         let Some(document) = &bench.document else {
@@ -212,6 +213,16 @@ impl Tree {
                 self.open.insert(id);
             }
 
+            self.made_of = None;
+        }
+    }
+
+    fn follows_what_is_called_anew(&mut self, bench: &mut Bench) {
+        for [before, now] in bench.called_anew.drain(..) {
+            self.open = mem::take(&mut self.open)
+                .into_iter()
+                .map(|id| called_anew(&id, [&before, &now]).unwrap_or(id))
+                .collect();
             self.made_of = None;
         }
     }

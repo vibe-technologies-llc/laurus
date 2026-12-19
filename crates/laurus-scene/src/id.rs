@@ -62,6 +62,19 @@ impl Id {
     pub fn within(&self, outer: &Self) -> Option<Self> {
         Self::new(&format!("{outer}{WITHIN}{self}"))
     }
+
+    pub fn as_said_in(&self, outer: &Self) -> Option<Self> {
+        Self::new(self.0.strip_prefix(&*outer.0)?.strip_prefix(WITHIN)?)
+    }
+
+    pub fn may_mean_to<'a>(&'a self, asking: Option<&'a Self>) -> impl Iterator<Item = Self> + 'a {
+        asking
+            .cloned()
+            .into_iter()
+            .chain(asking.into_iter().flat_map(Self::around))
+            .filter_map(|around| self.within(&around))
+            .chain([self.clone()])
+    }
 }
 
 impl fmt::Display for Id {
@@ -76,13 +89,7 @@ impl Known {
     }
 
     pub fn found_from(&self, asking: Option<&Id>, id: &Id) -> Option<Entity> {
-        asking
-            .cloned()
-            .into_iter()
-            .chain(asking.into_iter().flat_map(Id::around))
-            .filter_map(|around| id.within(&around))
-            .chain([id.clone()])
-            .find_map(|id| self.entity(&id))
+        id.may_mean_to(asking).find_map(|id| self.entity(&id))
     }
 }
 
@@ -148,7 +155,15 @@ mod tests {
         assert_eq!(around, [id("hut-2/door"), id("hut-2")]);
         assert!(lamp.is_in(&id("hut-2")) && lamp.is_in(&id("hut-2/door")));
         assert!(!lamp.is_in(&id("hut")) && !lamp.is_in(&lamp));
-        assert_eq!(id("lamp").within(&id("hut-2/door")), Some(lamp));
+        assert_eq!(lamp.as_said_in(&id("hut-2")), Some(id("door/lamp")));
+        assert_eq!(lamp.as_said_in(&id("hut")), None);
+        assert_eq!(id("lamp").within(&id("hut-2/door")), Some(lamp.clone()));
+        assert_eq!(
+            id("lamp")
+                .may_mean_to(Some(&id("hut-2/door")))
+                .collect::<Vec<_>>(),
+            [lamp, id("hut-2/lamp"), id("lamp")]
+        );
     }
 
     #[test]

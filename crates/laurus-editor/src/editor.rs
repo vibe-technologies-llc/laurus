@@ -734,6 +734,7 @@ impl Editor {
             }
 
             menu(ui, bench, views);
+            bench.lets_go_of_what_is_gone();
             status(ui, bench, &told, *is_in_the_game, memory.shows_metrics());
 
             let dock = dock.get_or_insert_with(|| laid_out(ui.available_size()));
