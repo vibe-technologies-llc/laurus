@@ -21,8 +21,8 @@ use laurus_color::Primaries;
 use laurus_physics::Forms;
 use laurus_platform::Size;
 use laurus_render::{
-    Area, Cone, Crowd, Exposure, Fog, Found, Gpu, Lamp, Moon, Outlined, Outlines, Overlay,
-    Placings, Reveal, Scene, Sky, Stars, View, Wind, World,
+    Area, Cone, Crowd, Exposure, Fog, Form, Found, Gpu, Lamp, Moon, Murk, Outlined, Outlines,
+    Overlay, Placings, Reveal, Scene, Sky, Stars, View, Wind, World,
 };
 use laurus_scene::{
     self as scene, Clock, Id, Known, Name, Registry, Spot, Standing, Unfolded, Value, Whole,
@@ -173,6 +173,7 @@ struct Shown {
     lamps: Vec<Lamp>,
     sky: Sky,
     fog: Option<Fog>,
+    murks: Vec<Murk>,
     under_water: Vec<Beneath>,
     crowds: Vec<Crowd>,
     wind: Option<Wind>,
@@ -235,6 +236,26 @@ fn fog_of(fog: &scene::Fog) -> Fog {
         forward: fog.forward,
         level: fog.level,
         thins_over: fog.thins_over,
+    }
+}
+
+fn murk_of(murk: &scene::Murk, standing: &Standing) -> Murk {
+    let scale = standing.scale();
+    let size = DVec3::from(murk.size).as_vec3();
+
+    Murk {
+        form: if murk.is_a_ball() {
+            Form::Ball
+        } else {
+            Form::Box
+        },
+        at: standing.at,
+        turned: standing.turned * scale.recip(),
+        half: size * scale * 0.5,
+        lost_a_metre: LOST_WHERE_NOTHING_IS_MADE_OUT / murk.visibility,
+        reflects: Vec3::from(murk.colour),
+        forward: murk.forward,
+        thins_over: murk.thins_over * scale,
     }
 }
 
@@ -571,6 +592,11 @@ impl Stage {
                 .worn_by(world.get::<scene::Model>(entity)?)?
                 .reach()
         };
+        let of_its_murk = || {
+            let half = DVec3::from(world.get::<scene::Murk>(entity)?.size).as_vec3() * 0.5;
+
+            Some([-half, half])
+        };
 
         Some(Reach {
             standing: *world.get::<Standing>(entity)?,
@@ -578,7 +604,8 @@ impl Stage {
                 .terrains
                 .reach_of(entity)
                 .or_else(|| self.waters.reach_of(entity))
-                .or_else(of_its_model)?,
+                .or_else(of_its_model)
+                .or_else(of_its_murk)?,
         })
     }
 
@@ -1175,6 +1202,7 @@ impl Stage {
         let world = &mut game.world;
 
         shown.lamps.clear();
+        shown.murks.clear();
         shown.crowds.clear();
         shown.under_water.clear();
         shown.outlined.clear();
@@ -1213,6 +1241,14 @@ impl Stage {
             standing_lamps
                 .iter(world)
                 .map(|(lamp, spot, standing)| lamp_of(lamp, spot, standing)),
+        );
+
+        let mut standing_murks = world.query_filtered::<(&scene::Murk, &Standing), Without<Afar>>();
+
+        shown.murks.extend(
+            standing_murks
+                .iter(world)
+                .map(|(murk, standing)| murk_of(murk, standing)),
         );
 
         let mut whole = world.query_filtered::<(
@@ -1314,6 +1350,7 @@ impl Stage {
             lamps: &self.shown.lamps,
             sky: self.shown.sky,
             fog: beneath.map(|beneath| beneath.murk).or(self.shown.fog),
+            murks: &self.shown.murks,
             crowds: &self.shown.crowds,
             wind: self.shown.wind,
         }

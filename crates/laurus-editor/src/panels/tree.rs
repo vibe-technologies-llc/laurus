@@ -391,12 +391,13 @@ fn hangs(bench: &mut Bench, hung: &BTreeSet<Id>, from: Option<&Id>) {
 }
 
 pub fn add_menu(ui: &mut Ui, bench: &mut Bench) {
-    const KINDS: [(&str, &str, &[&str]); 8] = [
+    const KINDS: [(&str, &str, &[&str]); 9] = [
         ("Nothing yet", "entity", &[]),
         ("Lamp", "lamp", &["lamp"]),
         ("Spotlight", "spotlight", &["lamp", "spot"]),
         ("View", "view", &["view"]),
         ("Solid box", "solid", &["solid"]),
+        ("Smoke or mist", "murk", &["murk"]),
         ("Sound", "sound", &["sound"]),
         ("Script", "script", &["script"]),
         ("Person", "person", &["walker", "person"]),

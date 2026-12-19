@@ -67,10 +67,3 @@ public float metresTo(uint2 pixel, float3 through)
 
     return far > 0.0 ? far * length(through) : metresOfNothing(0.0, normalize(through));
 }
-
-public float foggedShare(uint2 pixel)
-{
-    float3 through = throughPixel(float2(pixel) + 0.5 - frame.jitter);
-
-    return 1.0 - clearOver(0.0, normalize(through), metresTo(pixel, through));
-}

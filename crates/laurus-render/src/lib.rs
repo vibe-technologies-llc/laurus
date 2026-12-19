@@ -17,6 +17,7 @@ mod ground;
 mod heavens;
 mod lasting;
 mod lights;
+mod murk;
 mod overlay;
 mod painter;
 mod placings;
@@ -48,6 +49,7 @@ pub use crate::{
     fitting::Fitting,
     gpu::Gpu,
     ground::{Covered, Ground, Look, MOST_COVERS},
+    murk::{Form, Murk},
     overlay::{Area, Corner, Cover, Outlined, Outlines, Overlay, Piece, SheetId, Sheets, Standing},
     painter::Painter,
     placings::Placings,

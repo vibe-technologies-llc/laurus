@@ -237,7 +237,7 @@ public struct Fogged
 
 public Fogged foggedBefore(float3 along, float far)
 {
-    Met middle = metWithin(0.0, along, far, 0.5);
+    Met middle = metInTheMiddle(0.0, along, far);
     Fogged fogged;
 
     fogged.share = middle.share;

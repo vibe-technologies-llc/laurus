@@ -13,6 +13,7 @@ import shared.world;
 [[vk::binding(23, 0)]] Texture2D<float4> sunReached;
 [[vk::binding(24, 0)]] Texture2D<float4> fogStraight;
 [[vk::binding(25, 0)]] Texture2D<float4> fogAround;
+[[vk::binding(26, 0)]] Texture2D<float> fogShare;
 
 static const float ALIKE = 12.0;
 
@@ -33,7 +34,7 @@ float3 fogSeenBy(uint2 pixel, float share)
         int2 aside = int2(tap & 1, tap >> 1);
         int2 one = clamp(corner + aside, int2(0), size - 1);
         float2 near = lerp(1.0 - part, part, float2(aside));
-        float theirs = foggedShare(pixelWhoseFogIsMet(uint2(one)));
+        float theirs = fogShare[one];
         float weight = (near.x * near.y + 1e-3)
             * (theirs > 0.0 ? exp(-ALIKE * abs(theirs - share)) : 1e-6);
 

@@ -60,6 +60,9 @@ spot = { inner = 20.0, outer = 45.0 }
   stands out by a fiftieth; `colour` is what it gives back of the light it meets, `forward` how
   much of that goes on ahead, `level` the height it is full up to and `thins_over` the metres in
   which it falls to a third above that.
+- **A `murk` is fog in a place of its own**, an entity's: a `shape` (`box` or `ball`) of a `size`, with fog's `visibility`,
+  `colour` and `forward`, which `thins_over` so many metres at its edges. It turns, moves and grows with its entity
+  (`murk_a_scene_asks_for_stands_where_its_entity_does_and_as_large_as_it`).
 - **A model's `kelvin` colours only what shines white in it**, its lamps and its bare bulbs; a
   coloured bulb and a painted sign keep their colour.
 - **A view without `stops` is metered**, `brighter` by so many stops; with them it is held there.

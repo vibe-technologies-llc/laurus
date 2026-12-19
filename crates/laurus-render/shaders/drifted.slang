@@ -21,6 +21,7 @@ struct Drifting
 [[vk::binding(23, 0)]] Texture2D<float4> aroundBefore;
 [[vk::binding(24, 0)]] RWTexture2D<float4> straightNow;
 [[vk::binding(25, 0)]] RWTexture2D<float4> aroundNow;
+[[vk::binding(26, 0)]] Texture2D<float> fogShare;
 [[vk::push_constant]] Drifting drifting;
 
 struct Past
@@ -32,7 +33,7 @@ struct Past
 Past recalled(uint2 thread, float far, float share)
 {
     float3 along = normalize(throughPixel(float2(thread * 2 + 1)));
-    float middle = metreAt(0.0, along, far, -log(1.0 - 0.5 * share));
+    float middle = metInTheMiddle(0.0, along, far).far;
     float4 clip = mul(frame.clipFromWorldBefore, float4(along * middle + frame.movedBy, 1.0));
 
     Past past;
@@ -105,9 +106,8 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
 
     uint2 pixel = pixelWhoseFogIsMet(thread.xy);
     float3 through = throughPixel(float2(pixel) + 0.5 - frame.jitter);
-    float3 along = normalize(through);
     float far = metresTo(pixel, through);
-    float share = 1.0 - clearOver(0.0, along, far);
+    float share = fogShare[thread.xy];
 
     if (share <= 0.0)
     {
@@ -127,7 +127,7 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
         for (int x = -1; x <= 1; x++)
         {
             int2 at = clamp(int2(thread.xy) + int2(x, y), int2(0), size - 1);
-            float theirs = foggedShare(pixelWhoseFogIsMet(uint2(at)));
+            float theirs = fogShare[at];
             float weight = theirs > 0.0 ? exp(-ALIKE * abs(theirs - share)) : 0.0;
 
             straightSum += straight[at].rgb * weight;

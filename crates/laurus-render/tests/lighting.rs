@@ -6,8 +6,8 @@ use laurus_core::{Coding, Corner, Grid};
 use laurus_platform::Size;
 use laurus_render::{
     Aspect, ColoursIn, Cone, Cut, Effort, Error, Exposure, Finish, Fog, Gpu, INDEX_OF_GLASS,
-    Inside, Lamp, Loader, Material, MeshId, Placing, Placings, Reveal, Scene, Shape, Shot, Sky,
-    Studio, Texels, Textured, Traced, Turns, Validation, View, Wind, World,
+    Inside, Lamp, Loader, Material, MeshId, Murk, Placing, Placings, Reveal, Scene, Shape, Shot,
+    Sky, Studio, Texels, Textured, Traced, Turns, Validation, View, Wind, World,
 };
 
 use crate::gpu_is_skipped;
@@ -52,6 +52,7 @@ pub(crate) struct Lit {
     pub(crate) world: World,
     pub(crate) placings: Placings,
     pub(crate) fog: Option<Fog>,
+    pub(crate) murks: Vec<Murk>,
     size: Size,
     pub(crate) wind: Option<Wind>,
     pub(crate) seconds_a_frame: f64,
@@ -177,6 +178,7 @@ impl Lit {
             wind: None,
             seconds_a_frame: 0.0,
             fog: None,
+            murks: Vec::new(),
             size: PICTURE,
             gpu,
         }
@@ -226,6 +228,7 @@ impl Lit {
                     lamps,
                     sky,
                     fog: self.fog,
+                    murks: &self.murks,
                     wind: self.wind.map(|wind| Wind {
                         seconds: wind.seconds + self.seconds_a_frame * frame as f64,
                         ..wind

@@ -1,5 +1,4 @@
 import shared.buffered;
-import shared.viewed;
 
 static const float KERNEL[3] = { 0.375, 0.25, 0.0625 };
 static const float ALIKE = 12.0;
@@ -14,6 +13,7 @@ struct Softening
 [[vk::binding(21, 0)]] Texture2D<float4> around;
 [[vk::binding(22, 0)]] RWTexture2D<float4> straightNow;
 [[vk::binding(23, 0)]] RWTexture2D<float4> aroundNow;
+[[vk::binding(24, 0)]] Texture2D<float> fogShare;
 [[vk::push_constant]] Softening softening;
 
 [shader("compute")]
@@ -29,7 +29,7 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
         return;
     }
 
-    float share = foggedShare(pixelWhoseFogIsMet(thread.xy));
+    float share = fogShare[thread.xy];
     float3 straightSum = 0.0;
     float3 aroundSum = 0.0;
     float together = 0.0;
@@ -45,7 +45,7 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
                 continue;
             }
 
-            float theirs = foggedShare(pixelWhoseFogIsMet(uint2(at)));
+            float theirs = fogShare[at];
             float weight = KERNEL[abs(x)] * KERNEL[abs(y)]
                 * (theirs > 0.0 ? exp(-ALIKE * abs(theirs - share)) : 0.0);
 

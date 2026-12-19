@@ -15,6 +15,7 @@ use crate::{
     heavens::{Charted, Overhead},
     lasting::Lasting,
     lights::Lighting,
+    murk::{Murk, nearest},
     placings::{Edition, Placings},
     reveal::Reveal,
     scene::{Fog, Lamp, Placing, Scene, Sky, View},
@@ -156,6 +157,7 @@ struct Looked {
     lamps: Vec<Lamp>,
     sky: Sky,
     fog: Option<Fog>,
+    murks: Vec<Murk>,
     effort: Effort,
 }
 
@@ -225,6 +227,7 @@ pub(crate) struct Readied {
     pub shows_stars: bool,
     pub from: [DVec3; 2],
     pub sent: Sent,
+    murky: bool,
     pub lights: Shared,
     pub boughs: Shared,
     pub lamps: Shared,
@@ -479,7 +482,7 @@ impl Readied {
     }
 
     pub const fn sees_fog(&self) -> bool {
-        self.looked.fog.is_some()
+        self.looked.fog.is_some() || self.murky
     }
 
     pub const fn reconstructs(&self) -> bool {
@@ -536,6 +539,7 @@ impl Eye {
             lamps: scene.lamps.to_vec(),
             sky: scene.sky,
             fog: scene.fog,
+            murks: scene.murks.to_vec(),
             effort: effort.however_hurried(),
         };
         let settled = if self.before.as_ref() == Some(&looked) {
@@ -613,6 +617,7 @@ impl Eye {
         }
 
         let fog = scene.fog.unwrap_or(CLEAR);
+        let (murks, murk) = nearest(scene.murks, view.position);
 
         let frame = shaders::Frame {
             clip_from_world: basis.clip_from_world(shift).to_cols_array_2d(),
@@ -668,6 +673,8 @@ impl Eye {
             cool_star: stars.map_or(Vec3::ZERO, |stars| stars.cool).to_array(),
             shows_stars: stars.is_some().into(),
             stars_turned: stars.map_or([1.0, 0.0], |stars| stars.turned),
+            murks,
+            murk,
             waves: waves(looked.wind.as_ref(), view.position),
         };
 
@@ -686,6 +693,7 @@ impl Eye {
             shows_stars: stars.is_some(),
             from: [view.position, before.view.position],
             sent,
+            murky: murks > 0,
             lights: lit.table,
             boughs: lit.boughs,
             lamps: Shared::of(&lamps),

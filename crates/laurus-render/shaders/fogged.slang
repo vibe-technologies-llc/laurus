@@ -7,6 +7,7 @@ import shared.viewed;
 [[vk::binding(9, 0)]] Texture2D<float4> metered;
 [[vk::binding(15, 0)]] RWTexture2D<float4> straight;
 [[vk::binding(16, 0)]] RWTexture2D<float4> around;
+[[vk::binding(17, 0)]] RWTexture2D<float> share;
 
 [shader("compute")]
 [numthreads(8, 8, 1)]
@@ -31,6 +32,7 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
     float counts = looksAround ? float(TURNS_AROUND_THE_FOG) : 0.0;
     Glimpsed found = scatteredTowardTheEye(normalize(through), far, looksAround ? frame.bounces : 0, chance);
 
+    share[thread.xy] = found.share;
     straight[thread.xy] = toTheNearestHalf(float4(sound(found.straight, most), 1.0));
     around[thread.xy] = toTheNearestHalf(float4(sound(found.around, min(most, MOST_LIGHT / float(TURNS_AROUND_THE_FOG))), 1.0) * counts);
 }

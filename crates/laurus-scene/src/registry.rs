@@ -12,7 +12,8 @@ use crate::{
     error::{Error, Result},
     part::{Part, Wrong},
     parts::{
-        Fog, Ground, Lamp, Model, Place, Region, Sky, Spot, Strewn, Terrain, View, Water, Wind,
+        Fog, Ground, Lamp, Model, Murk, Place, Region, Sky, Spot, Strewn, Terrain, View, Water,
+        Wind,
     },
     value::{Field, Step, Value},
 };
@@ -161,6 +162,7 @@ impl Default for Registry {
             Registered::of::<View>(),
             Registered::of::<Sky>(),
             Registered::of::<Fog>(),
+            Registered::of::<Murk>(),
             Registered::of::<Water>(),
             Registered::of::<Wind>(),
         ];

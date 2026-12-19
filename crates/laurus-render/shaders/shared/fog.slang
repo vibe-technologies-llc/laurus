@@ -1,11 +1,14 @@
 module fog;
 
 import shared.chance;
+import shared.murk;
 import shared.shape;
 import shared.viewed;
 
 static const float SMALL = 1e-3;
 static const float LEAST_SCATTERED = 1e-5;
+
+static const uint OF_THE_WHOLE = 0;
 
 public static const float WITHOUT_END = 1e6;
 
@@ -18,7 +21,7 @@ struct Crossed
 
 public bool thereIsFog()
 {
-    return frame.fogThickness > 0.0;
+    return frame.fogThickness > 0.0 || frame.murks > 0;
 }
 
 Crossed crossed(float3 from, float3 along, float far)
@@ -67,20 +70,42 @@ float metresThrough(float lowest, float climb, float thick)
         : -log(max(1.0 - risen, 1e-30)) / climb;
 }
 
-public float thickOver(float3 from, float3 along, float far)
+float thickOverTheWhole(float3 from, float3 along, float far)
 {
+    if (frame.fogThickness <= 0.0)
+    {
+        return 0.0;
+    }
+
     Crossed crossed = crossed(from, along, far);
 
     return frame.fogThickness
         * (crossed.beneath + thickAbove(crossed, abs(along.y) * frame.fogThinning));
 }
 
-public float clearOver(float3 from, float3 along, float far)
+float thickOver(uint of, float3 from, float3 along, float far)
 {
-    return thereIsFog() ? exp(-thickOver(from, along, far)) : 1.0;
+    return of == OF_THE_WHOLE ? thickOverTheWhole(from, along, far) : thickIn(of - 1, from, along, far);
 }
 
-public float metreAt(float3 from, float3 along, float far, float thick)
+public float clearOver(float3 from, float3 along, float far)
+{
+    if (!thereIsFog())
+    {
+        return 1.0;
+    }
+
+    float thick = thickOverTheWhole(from, along, far);
+
+    for (uint index = 0; index < frame.murks; index++)
+    {
+        thick += thickIn(index, from, along, far);
+    }
+
+    return exp(-thick);
+}
+
+float metreOfTheWhole(float3 from, float3 along, float far, float thick)
 {
     Crossed crossed = crossed(from, along, far);
     float climb = abs(along.y) * frame.fogThinning;
@@ -100,54 +125,196 @@ public float metreAt(float3 from, float3 along, float far, float thick)
         : crossed.above + (level - above);
 }
 
+float metreAt(uint of, float3 from, float3 along, float far, float thick)
+{
+    return clamp(
+        of == OF_THE_WHOLE
+            ? metreOfTheWhole(from, along, far, thick)
+            : metreIn(of - 1, from, along, far, thick),
+        0.0,
+        far);
+}
+
+float metreWithin(uint of, float3 from, float3 along, float far, float share, float chance)
+{
+    return metreAt(of, from, along, far, -log(max(1.0 - chance * share, 1e-30)));
+}
+
 public struct Met
 {
     public float share;
     public float far;
-};
+    public uint of;
+    public float weight;
 
-public Met metWithin(float3 from, float3 along, float far, float chance)
-{
-    Met met;
-
-    met.share = 1.0 - clearOver(from, along, far);
-    met.far = 0.0;
-
-    if (met.share < LEAST_SCATTERED)
+    static Met nothing()
     {
+        Met met;
+
         met.share = 0.0;
+        met.far = 0.0;
+        met.of = OF_THE_WHOLE;
+        met.weight = 1.0;
 
         return met;
     }
 
-    met.far = clamp(metreAt(from, along, far, -log(max(1.0 - chance * met.share, 1e-30))), 0.0, far);
+    public float3 colour()
+    {
+        return of == OF_THE_WHOLE ? frame.fogColour : frame.murk[of - 1].colour;
+    }
+
+    public float forward()
+    {
+        return of == OF_THE_WHOLE ? frame.fogForward : frame.murk[of - 1].forward;
+    }
+
+    public float phase(float cosine)
+    {
+        float bent = forward();
+        float part = max(1.0 + bent * bent - 2.0 * bent * cosine, 1e-6);
+
+        return (1.0 - bent * bent) / (4.0 * PI * part * sqrt(part));
+    }
+
+    public float3 turned(float3 along, inout Chance chance)
+    {
+        float2 two = chance.two();
+        float bent = forward();
+        float cosine = 1.0 - 2.0 * two.x;
+
+        if (abs(bent) > SMALL)
+        {
+            float part = (1.0 - bent * bent) / (1.0 - bent + 2.0 * bent * two.x);
+
+            cosine = clamp((1.0 + bent * bent - part * part) / (2.0 * bent), -1.0, 1.0);
+        }
+
+        float sine = sqrt(max(1.0 - cosine * cosine, 0.0));
+        float around = 2.0 * PI * two.y;
+
+        return turnedTo(along, float3(sine * cos(around), sine * sin(around), cosine));
+    }
+};
+
+Met metInTheWhole(float3 from, float3 along, float far, float chance)
+{
+    Met met = Met.nothing();
+    float share = 1.0 - exp(-thickOverTheWhole(from, along, far));
+
+    if (share < LEAST_SCATTERED)
+    {
+        return met;
+    }
+
+    met.share = share;
+    met.far = metreWithin(OF_THE_WHOLE, from, along, far, share, chance);
 
     return met;
 }
 
-public float phase(float cosine)
+Met metAmongAll(float3 from, float3 along, float far, inout Chance chance)
 {
-    float bent = frame.fogForward;
-    float part = max(1.0 + bent * bent - 2.0 * bent * cosine, 1e-6);
+    Met met = Met.nothing();
+    float together = 0.0;
+    float clear = 1.0;
+    float chosen = 0.0;
 
-    return (1.0 - bent * bent) / (4.0 * PI * part * sqrt(part));
-}
-
-public float3 turnedByFog(float3 along, inout Chance chance)
-{
-    float2 two = chance.two();
-    float bent = frame.fogForward;
-    float cosine = 1.0 - 2.0 * two.x;
-
-    if (abs(bent) > SMALL)
+    for (uint of = 0; of <= frame.murks; of++)
     {
-        float part = (1.0 - bent * bent) / (1.0 - bent + 2.0 * bent * two.x);
+        float share = 1.0 - exp(-thickOver(of, from, along, far));
 
-        cosine = clamp((1.0 + bent * bent - part * part) / (2.0 * bent), -1.0, 1.0);
+        if (share < LEAST_SCATTERED)
+        {
+            continue;
+        }
+
+        together += share;
+        clear *= 1.0 - share;
+
+        if (chance.one() * together < share)
+        {
+            met.of = of;
+            chosen = share;
+        }
     }
 
-    float sine = sqrt(max(1.0 - cosine * cosine, 0.0));
-    float around = 2.0 * PI * two.y;
+    if (chosen <= 0.0)
+    {
+        return met;
+    }
 
-    return turnedTo(along, float3(sine * cos(around), sine * sin(around), cosine));
+    met.share = 1.0 - clear;
+    met.far = metreWithin(met.of, from, along, far, chosen, chance.one());
+
+    float before = 0.0;
+
+    for (uint of = 0; of <= frame.murks; of++)
+    {
+        before += of == met.of ? 0.0 : thickOver(of, from, along, met.far);
+    }
+
+    met.weight = together * exp(-before) / met.share;
+
+    return met;
+}
+
+public Met metSomewhere(float3 from, float3 along, float far, inout Chance chance)
+{
+    return frame.murks == 0
+        ? metInTheWhole(from, along, far, chance.one())
+        : metAmongAll(from, along, far, chance);
+}
+
+public Met metInTheMiddle(float3 from, float3 along, float far)
+{
+    if (frame.murks == 0)
+    {
+        return metInTheWhole(from, along, far, 0.5);
+    }
+
+    Met met = Met.nothing();
+    float together = 0.0;
+    float clear = 1.0;
+
+    for (uint of = 0; of <= frame.murks; of++)
+    {
+        float share = 1.0 - exp(-thickOver(of, from, along, far));
+
+        if (share >= LEAST_SCATTERED)
+        {
+            together += share;
+            clear *= 1.0 - share;
+            met.far += share * metreWithin(of, from, along, far, share, 0.5);
+        }
+    }
+
+    met.share = 1.0 - clear;
+    met.far /= max(together, LEAST_SCATTERED);
+
+    return met;
+}
+
+public bool isMetFirst(float3 from, float3 along, float reach, inout Chance chance, out Met met)
+{
+    met = Met.nothing();
+    met.far = reach;
+
+    bool isMet = false;
+
+    for (uint of = 0; of <= frame.murks; of++)
+    {
+        float thick = -log(1.0 - chance.one());
+
+        if (thick >= thickOver(of, from, along, met.far))
+        {
+            continue;
+        }
+
+        met.far = metreAt(of, from, along, met.far, thick);
+        met.of = of;
+        isMet = true;
+    }
+
+    return isMet;
 }

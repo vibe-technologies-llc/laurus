@@ -5,6 +5,7 @@ use laurus_platform::Size;
 
 use crate::{
     crowd::{Crowd, Wind},
+    murk::Murk,
     placings::Placings,
     world::MeshId,
 };
@@ -168,6 +169,7 @@ pub struct Scene<'a> {
     pub lamps: &'a [Lamp],
     pub sky: Sky,
     pub fog: Option<Fog>,
+    pub murks: &'a [Murk],
 }
 
 impl Pose {

@@ -95,6 +95,7 @@ struct Found {
 struct Fog {
     straight: Picture,
     around: Picture,
+    share: Picture,
 }
 
 #[derive(Clone, Copy)]
@@ -525,6 +526,7 @@ impl Reconstruction {
     ) -> Fog {
         let size = readied.fogged_over();
         let blank = [(); 2].map(|()| graph.picture(size, Format::FourHalves));
+        let share = graph.picture(size, Format::OneFloat);
         let mut pass = graph.compute(&self.fogged, size, &[]);
 
         shows_the_world(&mut pass, world, readied);
@@ -542,6 +544,7 @@ impl Reconstruction {
         Fog {
             straight: pass.writes(fogged::bound::STRAIGHT, blank[0]),
             around: pass.writes(fogged::bound::AROUND, blank[1]),
+            share: pass.writes(fogged::bound::SHARE, share),
         }
     }
 
@@ -574,12 +577,14 @@ impl Reconstruction {
             .reads(drifted::bound::AWAY_BEFORE, before.away)
             .reads(drifted::bound::STRAIGHT, met.straight)
             .reads(drifted::bound::AROUND, met.around)
+            .reads(drifted::bound::FOG_SHARE, met.share)
             .reads(drifted::bound::STRAIGHT_BEFORE, straight)
             .reads(drifted::bound::AROUND_BEFORE, around);
 
         let fog = Fog {
             straight: pass.writes(drifted::bound::STRAIGHT_NOW, blank[0]),
             around: pass.writes(drifted::bound::AROUND_NOW, blank[1]),
+            ..met
         };
 
         graph.keep_picture(fog.straight, &lasting.fog_straight);
@@ -588,27 +593,21 @@ impl Reconstruction {
         fog
     }
 
-    fn softened<'a>(
-        &'a self,
-        graph: &mut Graph<'a>,
-        readied: &Readied,
-        given: &Given,
-        fog: Fog,
-    ) -> Fog {
+    fn softened<'a>(&'a self, graph: &mut Graph<'a>, readied: &Readied, fog: Fog) -> Fog {
         let size = readied.fogged_over();
 
         STEPS_OF_SOFTENING.into_iter().fold(fog, |fog, step| {
             let blank = [(); 2].map(|()| graph.picture(size, Format::FourHalves));
             let mut pass = graph.compute(&self.softened, size, &Softening { step }.bytes());
 
-            pass.shares(softened::bound::FRAME, &readied.frame)
-                .reads(softened::bound::AWAY, given.surfaces.away)
-                .reads(softened::bound::STRAIGHT, fog.straight)
-                .reads(softened::bound::AROUND, fog.around);
+            pass.reads(softened::bound::STRAIGHT, fog.straight)
+                .reads(softened::bound::AROUND, fog.around)
+                .reads(softened::bound::FOG_SHARE, fog.share);
 
             Fog {
                 straight: pass.writes(softened::bound::STRAIGHT_NOW, blank[0]),
                 around: pass.writes(softened::bound::AROUND_NOW, blank[1]),
+                ..fog
             }
         })
     }
@@ -637,6 +636,10 @@ impl Reconstruction {
             .reads(
                 composed::bound::FOG_AROUND,
                 fog.map_or(given.charts.sky, |fog| fog.around),
+            )
+            .reads(
+                composed::bound::FOG_SHARE,
+                fog.map_or(given.surfaces.away, |fog| fog.share),
             );
 
         knows_the_heavens(&mut pass, &given.charts);
@@ -765,7 +768,7 @@ impl Reconstruction {
         let fog = met.map(|met| {
             let drifted = self.drifted(graph, lasting, readied, given, met, before);
 
-            self.softened(graph, readied, given, drifted)
+            self.softened(graph, readied, drifted)
         });
 
         let (light, raw) = self.lit(

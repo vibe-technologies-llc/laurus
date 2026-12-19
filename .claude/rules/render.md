@@ -185,6 +185,19 @@ missing.** Supporting one would mean writing the raster lighting path this desig
   from beyond the horizon. Light out of it is hazed by the clear air before where it was met.
   `fog_that_takes_nothing_leaves_a_room_as_bright_as_its_walls` and
   `what_is_seen_through_fog_is_dimmed_by_as_much_of_it_as_lies_between` hold it.
+- **`Murk` is the same medium in a place of its own** (`shared/murk.slang`), a turned box or a ball squashed as one likes:
+  smoke in a room, mist in a hollow. It is full inside and thins smoothly to nothing over the last metres. Its core is an
+  exact length and each of its two edges is summed in four panels, and the same panels say where along it a
+  ray is stopped, so how much is seen through it and where light meets it never disagree
+  (`what_is_seen_through_murk_is_dimmed_by_as_much_of_it_as_the_look_crosses`, against a sum of twenty thousand steps).
+- **Where several murks and the fog lie on one ray nothing is counted twice**: what passes is the product of what each lets
+  pass. A path draws a distance from each and is stopped by the nearest (`isMetFirst`). What hangs before
+  the eye is drawn from one of them by its share and weighed by what the others take before it (`metAmongAll`), so half a murk
+  standing in the other half is the whole one
+  (`murks_that_stand_in_one_another_and_in_fog_are_one_murk_as_thick_as_all_together`).
+- **A frame holds the `MOST_MURKS` nearest the eye**, written into `Frame` itself, so every program knows them and none is
+  bound a table. Every ray that asks goes through them all. One that fills a hall costs 0.75 ms more than a fog as thick;
+  without any, and without fog, nothing is asked.
 - **`Effort` is what a frame spends**: bounces, candidates, and the brightest light from beyond
   the first surface may be, in what the meter shows as white. What the first surface receives and
   gives is never held down, so a lamp is as bright as it is.
@@ -242,7 +255,8 @@ missing.** Supporting one would mean writing the raster lighting path this desig
   scene has fog. `fogged` meets the fog once behind every fourth pixel, a different one of the
   four each frame; `drifted` mixes frames, and `softened` widens four times; `composed` lays it
   over the surface by how much fog lies before it. It is kept divided by that share, so a
-  silhouette is cut by the pixel's own depth and not the half-size one. What comes straight from
+  silhouette is cut by the pixel's own depth and not the half-size one, and `fogged` writes the share of each block for
+  the filters to compare by. What comes straight from
   sun and lamps is kept apart from what was around (`Glimpsed`): shafts have edges and are widened
   little, the rest is smooth and is traced for a quarter of the threads a frame
   (`fogLooksAround`), which took two fifths off the pass and changed the picture by one percent.

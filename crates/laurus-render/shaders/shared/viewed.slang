@@ -1,6 +1,17 @@
 module viewed;
 
 public static const uint MOST_WAVES = 128;
+public static const uint MOST_MURKS = 16;
+
+public struct Murk
+{
+    public float3x4 withinFromWorld;
+    public float3 colour;
+    public float thickness;
+    public float3 edges;
+    public float forward;
+    public uint isRound;
+};
 
 public struct Frame
 {
@@ -55,6 +66,8 @@ public struct Frame
     public float3 coolStar;
     public uint showsStars;
     public float2 starsTurned;
+    public uint murks;
+    public Murk murk[MOST_MURKS];
     public float4 waves[MOST_WAVES];
 };
 

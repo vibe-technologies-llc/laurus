@@ -5,6 +5,8 @@ const LIGHT_OF_A_BODY: Kind = Kind::number(1000.0, 40_000.0, "K");
 const TIMES: Kind = Kind::number(0.0, 1e12, "×");
 const STOPS: Kind = Kind::number(-64.0, 64.0, "stops");
 const SHARE: Kind = Kind::number(0.0, 1.0, "");
+const BOX: &str = "box";
+const BALL: &str = "ball";
 
 crate::part! {
     "place" => Place {
@@ -144,5 +146,22 @@ crate::part! {
         forward: f32 = 0.7, Kind::number(-0.95, 0.95, "");
         level: f64 = 0.0, Kind::number(-1e7, 1e7, "m");
         thins_over: f32 = 30.0, Kind::number(0.01, 1e6, "m");
+    }
+}
+
+crate::part! {
+    "murk" => Murk {
+        shape: String = BOX.to_owned(), Kind::OneOf(&[BOX, BALL]);
+        size: [f64; 3] = [4.0; 3], Kind::Size;
+        visibility: f32 = 10.0, Kind::number(0.1, 1e6, "m");
+        colour: [f32; 3] = [0.95; 3], Kind::Colour;
+        forward: f32 = 0.7, Kind::number(-0.95, 0.95, "");
+        thins_over: f32 = 0.5, Kind::number(0.0, 1e6, "m");
+    }
+}
+
+impl Murk {
+    pub fn is_a_ball(&self) -> bool {
+        self.shape == BALL
     }
 }
