@@ -46,8 +46,10 @@ moving the origin, is one more thing every system would have to know.
 
 ## Solid models
 
-`Stage::open` makes a `Form` of a model only when an entity of the scene is solid as its hull or
-mesh, and entities of one file share it. A mesh is shared by its placings too, apart only where
+A model gets a `Form` only when an entity is solid as its hull or mesh, and entities of one file
+share it. **One whose form is not here yet waits**: it is built when it comes, and a loose body it
+is part of stays where it was put until then
+(`a_loose_thing_waits_where_it_was_put_until_its_model_is_here`). A mesh is shared by its placings too, apart only where
 they stretch it differently. **Corners closer than two centimetres are felt as one**
 (`detail_too_small_to_feel_is_left_out_and_the_rest_stays_where_it_was`), less on small things:
 half of a dense model's triangles go, and what is left stays where it was. **What light passes

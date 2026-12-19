@@ -1,9 +1,17 @@
-use std::mem;
+use std::{
+    collections::BTreeMap,
+    mem,
+    sync::{
+        Arc,
+        atomic::{AtomicU32, Ordering},
+    },
+};
 
 use glam::Vec3;
 use laurus_core::{BYTES_OF_A_CORNER, Coding, Grid};
 use laurus_platform::Size;
 use laurus_vk::{Bottom, Device, Heap, Load, Pixels, Placed, Texture, Triangles};
+use parking_lot::Mutex;
 
 use crate::{
     error::{Error, Result},
@@ -121,23 +129,89 @@ pub(crate) struct Glowing {
     pub areas: Vec<f32>,
 }
 
+#[derive(Default)]
+struct Numbers {
+    meshes: AtomicU32,
+    materials: Mutex<Free>,
+}
+
+#[derive(Default)]
+struct Free {
+    given_back: Vec<u32>,
+    untouched: u32,
+}
+
+struct MaterialNumber {
+    number: u32,
+    of: Arc<Numbers>,
+}
+
+struct Contents {
+    meshes: Vec<u32>,
+    materials: Vec<MaterialNumber>,
+    textures: Vec<Texture>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct ParcelId(u32);
+
 pub struct World {
     pub(crate) heap: Heap,
-    pub(crate) meshes: Vec<Mesh>,
     pub(crate) table: Placed,
-    pub(crate) cut: Vec<bool>,
-    _textures: Vec<Texture>,
+    device: Device,
+    numbers: Arc<Numbers>,
+    meshes: Vec<Option<Mesh>>,
+    materials: Vec<shaders::Material>,
+    parcels: BTreeMap<u32, Contents>,
+    taken_in: u32,
+    dressed: u64,
 }
 
 #[must_use]
 pub struct Loader {
     device: Device,
     heap: Heap,
+    numbers: Arc<Numbers>,
     load: Load,
     staged: u64,
     textures: Vec<Texture>,
-    materials: Vec<shaders::Material>,
-    meshes: Vec<Mesh>,
+    materials: Vec<(MaterialNumber, shaders::Material)>,
+    meshes: Vec<(u32, Mesh)>,
+}
+
+#[must_use]
+pub struct Parcel {
+    numbers: Arc<Numbers>,
+    textures: Vec<Texture>,
+    materials: Vec<(MaterialNumber, shaders::Material)>,
+    meshes: Vec<(u32, Mesh)>,
+}
+
+impl Numbers {
+    fn mesh(&self) -> u32 {
+        self.meshes.fetch_add(1, Ordering::Relaxed)
+    }
+
+    fn material(self: &Arc<Self>) -> MaterialNumber {
+        let mut free = self.materials.lock();
+
+        let number = free.given_back.pop().unwrap_or_else(|| {
+            free.untouched += 1;
+
+            free.untouched - 1
+        });
+
+        MaterialNumber {
+            number,
+            of: Arc::clone(self),
+        }
+    }
+}
+
+impl Drop for MaterialNumber {
+    fn drop(&mut self) {
+        self.of.materials.lock().given_back.push(self.number);
+    }
 }
 
 impl Default for Material {
@@ -191,19 +265,119 @@ fn brightest_of(colour: [f32; 3]) -> f32 {
     colour[0].max(colour[1]).max(colour[2])
 }
 
+fn slot_among(textures: &[Texture], texture: Option<TextureId>) -> Result<u32> {
+    texture.map_or(Ok(NO_TEXTURE), |TextureId(index)| {
+        textures
+            .get(index as usize)
+            .map(Texture::slot)
+            .ok_or(Error::NotOfThisWorld { index })
+    })
+}
+
+fn written(material: &Material, textures: &[Texture]) -> Result<shaders::Material> {
+    let slot = |texture| slot_among(textures, texture);
+
+    let (of_the_finish, surface, gloss, surface_texture) = match material.finish {
+        Finish::MetalAndRoughness {
+            metalness,
+            roughness,
+            texture,
+        } => (
+            match texture {
+                Some((_, RoughnessIn::Green)) => ROUGHNESS_IN_GREEN,
+                _ => 0,
+            },
+            [metalness, roughness, 0.0],
+            0.0,
+            slot(texture.map(|(texture, _)| texture))?,
+        ),
+
+        Finish::SpecularAndGloss {
+            specular,
+            gloss,
+            texture,
+        } => (
+            SPECULAR_AND_GLOSS,
+            specular.to_array(),
+            gloss,
+            slot(texture)?,
+        ),
+    };
+    let (of_the_cut, cut_below) = match material.cut {
+        Cut::Nothing => (0, 0.0),
+        Cut::Below(alpha) => (CUT_BELOW, alpha),
+        Cut::ByChance => (CUT_BY_CHANCE, 0.0),
+    };
+    let of_the_colours = match material.colours_in {
+        ColoursIn::Working => 0,
+        ColoursIn::Bt709 => IN_BT709,
+        ColoursIn::DisplayP3 => IN_DISPLAY_P3,
+    };
+
+    Ok(shaders::Material {
+        colour: material.colour.factor,
+        surface,
+        gloss,
+        glow: material.nits.factor.to_array(),
+        relief: material.relief.factor,
+        cut_below,
+        transmission: material.transmission,
+        colour_texture: slot(material.colour.texture)?,
+        surface_texture,
+        glow_texture: slot(material.nits.texture)?,
+        relief_texture: slot(material.relief.texture)?,
+        flags: of_the_finish | of_the_cut | of_the_colours,
+        nothing: 0,
+    })
+}
+
+const fn is_cut(material: &shaders::Material) -> bool {
+    material.flags & (CUT_BELOW | CUT_BY_CHANCE) != 0
+}
+
+fn glowing(nits: f32, areas: impl FnOnce() -> Vec<f32>) -> Option<Glowing> {
+    (nits > 0.0).then(|| Glowing {
+        nits,
+        areas: areas(),
+    })
+}
+
+fn table_of(device: &Device, heap: &Heap, materials: &[shaders::Material]) -> Result<Placed> {
+    let mut load = Load::new(device);
+    let bytes: Vec<u8> = if materials.is_empty() {
+        shaders::Material::ZEROED.bytes().to_vec()
+    } else {
+        materials
+            .iter()
+            .flat_map(shaders::Material::bytes)
+            .collect()
+    };
+
+    let table = load.table(heap, &bytes)?;
+
+    load.finish()?;
+
+    Ok(table)
+}
+
 impl Loader {
     pub fn new(gpu: &Gpu) -> Result<Self> {
-        let device = gpu.device().clone();
+        let device = gpu.device();
 
-        Ok(Self {
-            heap: Heap::new(&device)?,
-            load: Load::new(&device),
+        Ok(Self::into(device, &Heap::new(device)?, &Arc::default()))
+    }
+
+    fn into(device: &Device, heap: &Heap, numbers: &Arc<Numbers>) -> Self {
+        Self {
+            heap: heap.clone(),
+            numbers: Arc::clone(numbers),
+            load: Load::new(device),
             staged: 0,
             textures: Vec::new(),
             materials: Vec::new(),
             meshes: Vec::new(),
-            device,
-        })
+            device: device.clone(),
+        }
     }
 
     fn staging(&mut self, bytes: u64) -> Result<()> {
@@ -230,78 +404,22 @@ impl Loader {
         Ok(TextureId(self.textures.len() as u32 - 1))
     }
 
-    fn slot(&self, texture: Option<TextureId>) -> Result<u32> {
-        texture.map_or(Ok(NO_TEXTURE), |TextureId(index)| {
-            self.textures
-                .get(index as usize)
-                .map(Texture::slot)
-                .ok_or(Error::NotOfThisWorld { index })
-        })
-    }
-
     pub fn material(&mut self, material: &Material) -> Result<MaterialId> {
-        let (of_the_finish, surface, gloss, surface_texture) = match material.finish {
-            Finish::MetalAndRoughness {
-                metalness,
-                roughness,
-                texture,
-            } => (
-                match texture {
-                    Some((_, RoughnessIn::Green)) => ROUGHNESS_IN_GREEN,
-                    _ => 0,
-                },
-                [metalness, roughness, 0.0],
-                0.0,
-                self.slot(texture.map(|(texture, _)| texture))?,
-            ),
+        let written = written(material, &self.textures)?;
 
-            Finish::SpecularAndGloss {
-                specular,
-                gloss,
-                texture,
-            } => (
-                SPECULAR_AND_GLOSS,
-                specular.to_array(),
-                gloss,
-                self.slot(texture)?,
-            ),
-        };
-        let (of_the_cut, cut_below) = match material.cut {
-            Cut::Nothing => (0, 0.0),
-            Cut::Below(alpha) => (CUT_BELOW, alpha),
-            Cut::ByChance => (CUT_BY_CHANCE, 0.0),
-        };
-        let of_the_colours = match material.colours_in {
-            ColoursIn::Working => 0,
-            ColoursIn::Bt709 => IN_BT709,
-            ColoursIn::DisplayP3 => IN_DISPLAY_P3,
-        };
-
-        self.materials.push(shaders::Material {
-            colour: material.colour.factor,
-            surface,
-            gloss,
-            glow: material.nits.factor.to_array(),
-            relief: material.relief.factor,
-            cut_below,
-            transmission: material.transmission,
-            colour_texture: self.slot(material.colour.texture)?,
-            surface_texture,
-            glow_texture: self.slot(material.nits.texture)?,
-            relief_texture: self.slot(material.relief.texture)?,
-            flags: of_the_finish | of_the_cut | of_the_colours,
-            nothing: 0,
-        });
+        self.materials.push((self.numbers.material(), written));
 
         Ok(MaterialId(self.materials.len() as u32 - 1))
     }
 
     pub fn mesh(&mut self, shape: &Shape<'_>) -> Result<MeshId> {
         let MaterialId(index) = shape.material;
-        let material = *self
+        let (numbered, material) = self
             .materials
             .get(index as usize)
             .ok_or(Error::NotOfThisWorld { index })?;
+
+        let (of_the_material, material) = (numbered.number, *material);
         let corners = shape.corners.len() / BYTES_OF_A_CORNER;
 
         if let Some(corner) = shape
@@ -323,8 +441,7 @@ impl Loader {
 
         let corners = self.load.place(&self.heap, shape.corners, AT_A_CORNER)?;
         let indices = self.load.place(&self.heap, &indices, AT_A_WORD)?;
-        let is_opaque =
-            material.flags & (CUT_BELOW | CUT_BY_CHANCE) == 0 && material.transmission <= 0.0;
+        let is_opaque = !is_cut(&material) && material.transmission <= 0.0;
 
         let bottom = self.load.bottom(&Triangles {
             vertices: &corners,
@@ -332,59 +449,175 @@ impl Loader {
             indices: &indices,
             is_opaque,
         })?;
-        let nits = brightest_of(material.glow);
-
-        self.meshes.push(Mesh {
+        let number = self.numbers.mesh();
+        let mesh = Mesh {
             grid: shape.grid,
             corners,
             indices,
             count: shape.indices.len() as u32,
             bottom,
-            material: index,
-            glowing: (nits > 0.0).then(|| Glowing {
-                nits,
-                areas: areas_of(shape),
-            }),
-        });
+            material: of_the_material,
+            glowing: glowing(brightest_of(material.glow), || areas_of(shape)),
+        };
 
-        Ok(MeshId(self.meshes.len() as u32 - 1))
+        self.meshes.push((number, mesh));
+
+        Ok(MeshId(number))
     }
 
-    pub fn finish(mut self) -> Result<World> {
-        let cut = self
-            .materials
-            .iter()
-            .map(|material| material.flags & (CUT_BELOW | CUT_BY_CHANCE) != 0)
-            .collect();
-
-        if self.materials.is_empty() {
-            self.materials.push(shaders::Material::ZEROED);
-        }
-
-        let table: Vec<u8> = self
-            .materials
-            .iter()
-            .flat_map(shaders::Material::bytes)
-            .collect();
-
-        let table = self.load.table(&self.heap, &table)?;
-
+    pub fn parcel(self) -> Result<Parcel> {
         self.load.finish()?;
 
-        Ok(World {
-            heap: self.heap,
+        Ok(Parcel {
+            numbers: self.numbers,
+            textures: self.textures,
+            materials: self.materials,
             meshes: self.meshes,
-            table,
-            cut,
-            _textures: self.textures,
         })
+    }
+
+    pub fn finish(self) -> Result<World> {
+        let mut world = World::over(&self.device, &self.heap, &self.numbers)?;
+
+        world.take_in(self.parcel()?)?;
+
+        Ok(world)
     }
 }
 
 impl World {
+    pub fn new(gpu: &Gpu) -> Result<Self> {
+        let device = gpu.device();
+
+        Self::over(device, &Heap::new(device)?, &Arc::default())
+    }
+
+    fn over(device: &Device, heap: &Heap, numbers: &Arc<Numbers>) -> Result<Self> {
+        Ok(Self {
+            table: table_of(device, heap, &[])?,
+            heap: heap.clone(),
+            device: device.clone(),
+            numbers: Arc::clone(numbers),
+            meshes: Vec::new(),
+            materials: Vec::new(),
+            parcels: BTreeMap::new(),
+            taken_in: 0,
+            dressed: 0,
+        })
+    }
+
+    pub fn loader(&self) -> Loader {
+        Loader::into(&self.device, &self.heap, &self.numbers)
+    }
+
+    pub fn take_in(&mut self, parcel: Parcel) -> Result<ParcelId> {
+        if !Arc::ptr_eq(&parcel.numbers, &self.numbers) {
+            return Err(Error::OfAnotherWorld);
+        }
+
+        let mut materials = self.materials.clone();
+
+        for (numbered, material) in &parcel.materials {
+            put_at(&mut materials, numbered.number, *material, || {
+                shaders::Material::ZEROED
+            });
+        }
+
+        self.table = table_of(&self.device, &self.heap, &materials)?;
+        self.materials = materials;
+
+        let contents = Contents {
+            meshes: parcel.meshes.iter().map(|(number, _)| *number).collect(),
+            materials: parcel
+                .materials
+                .into_iter()
+                .map(|(numbered, _)| numbered)
+                .collect(),
+            textures: parcel.textures,
+        };
+
+        for (number, mesh) in parcel.meshes {
+            put_at(&mut self.meshes, number, Some(mesh), || None);
+        }
+
+        let id = self.taken_in;
+
+        self.taken_in += 1;
+        self.parcels.insert(id, contents);
+
+        Ok(ParcelId(id))
+    }
+
+    pub fn let_go(&mut self, ParcelId(id): ParcelId) {
+        let Some(contents) = self.parcels.remove(&id) else {
+            return;
+        };
+
+        for mesh in &contents.meshes {
+            self.meshes[*mesh as usize] = None;
+        }
+    }
+
+    pub fn redress(&mut self, ParcelId(id): ParcelId, with: &[Material]) -> Result<()> {
+        let contents = self
+            .parcels
+            .get(&id)
+            .ok_or(Error::NotOfThisWorld { index: id })?;
+
+        if with.len() != contents.materials.len() {
+            return Err(Error::NotSoManyMaterials {
+                given: with.len(),
+                held: contents.materials.len(),
+            });
+        }
+
+        let mut materials = self.materials.clone();
+
+        for (numbered, material) in contents.materials.iter().zip(with) {
+            materials[numbered.number as usize] = written(material, &contents.textures)?;
+        }
+
+        self.table = table_of(&self.device, &self.heap, &materials)?;
+        self.materials = materials;
+        self.dressed += 1;
+
+        for number in &contents.meshes {
+            if let Some(mesh) = &mut self.meshes[*number as usize]
+                && let Some(glowing) = &mut mesh.glowing
+            {
+                glowing.nits = brightest_of(self.materials[mesh.material as usize].glow);
+            }
+        }
+
+        Ok(())
+    }
+
+    pub fn heap_free(&self) -> u64 {
+        self.heap.free_bytes()
+    }
+
+    pub(crate) const fn dressed(&self) -> u64 {
+        self.dressed
+    }
+
+    pub(crate) fn is_cut(&self, material: u32) -> bool {
+        self.materials.get(material as usize).is_some_and(is_cut)
+    }
+
     pub(crate) fn mesh(&self, MeshId(index): MeshId) -> Result<&Mesh> {
         self.meshes
             .get(index as usize)
+            .and_then(Option::as_ref)
             .ok_or(Error::NotOfThisWorld { index })
     }
+}
+
+fn put_at<T>(into: &mut Vec<T>, number: u32, what: T, nothing: impl Fn() -> T) {
+    let index = number as usize;
+
+    while into.len() <= index {
+        into.push(nothing());
+    }
+
+    into[index] = what;
 }

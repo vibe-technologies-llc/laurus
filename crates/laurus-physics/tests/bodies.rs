@@ -233,6 +233,16 @@ fn how_heavy_a_body_is_said_to_be_decides_what_moves_what() {
     assert!(heavy > 1.0, "{heavy}");
 }
 
+fn a_cube() -> Piece {
+    Piece {
+        points: (0..8)
+            .map(|corner| [0, 1, 2].map(|axis| if corner >> axis & 1 == 0 { -0.5 } else { 0.5 }))
+            .collect(),
+        triangles: Vec::new(),
+        placed: vec![(Mat3::IDENTITY, Vec3::ZERO)],
+    }
+}
+
 #[test]
 fn a_model_is_solid_as_the_mesh_it_is_and_a_loose_one_as_its_hull() {
     let mut yard = Yard::empty();
@@ -245,21 +255,10 @@ fn a_model_is_solid_as_the_mesh_it_is_and_a_loose_one_as_its_hull() {
         Form::cast(Cast::Mesh, &pieces),
     );
 
-    let cube: Vec<[f32; 3]> = (0..8)
-        .map(|corner| [0, 1, 2].map(|axis| if corner >> axis & 1 == 0 { -0.5 } else { 0.5 }))
-        .collect();
-
     forms.keep(
         "cube".to_owned(),
         Cast::Hull,
-        Form::cast(
-            Cast::Hull,
-            &[Piece {
-                points: cube,
-                triangles: Vec::new(),
-                placed: vec![(Mat3::IDENTITY, Vec3::ZERO)],
-            }],
-        ),
+        Form::cast(Cast::Hull, &[a_cube()]),
     );
     yard.world.insert_resource(forms);
 
@@ -285,6 +284,28 @@ fn a_model_is_solid_as_the_mesh_it_is_and_a_loose_one_as_its_hull() {
 
     assert!((low - 1.5).abs() < A_HAIR, "{low}");
     assert!((high - 7.5).abs() < A_HAIR, "{high}");
+}
+
+#[test]
+fn a_loose_thing_waits_where_it_was_put_until_its_model_is_here() {
+    let mut yard = Yard::with_ground();
+
+    let late = yard.put((at([0.0, 5.0, 0.0]), shaped("cube", "hull"), Body::default()));
+
+    yard.steps(A_SECOND);
+
+    assert_eq!(yard.at(late).y, 5.0);
+
+    yard.world.resource_mut::<Forms>().keep(
+        "cube".to_owned(),
+        Cast::Hull,
+        Form::cast(Cast::Hull, &[a_cube()]),
+    );
+    yard.steps(A_SECOND * 3);
+
+    let low = yard.at(late).y;
+
+    assert!((low - 0.5).abs() < A_HAIR, "{low}");
 }
 
 #[test]

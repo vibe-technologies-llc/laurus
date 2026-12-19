@@ -1,0 +1,771 @@
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    panic,
+    path::PathBuf,
+    sync::Arc,
+    thread::{Builder, JoinHandle},
+    time::Duration,
+};
+
+use bevy_ecs::world::World as Entities;
+use glam::{Mat3, Vec3};
+use laurus_asset::{Library, Light, Made, Model, Wanted};
+use laurus_color::{Chromaticity, Primaries};
+use laurus_physics::{Cast, Form, Forms, Piece, Solid};
+use laurus_platform::Size;
+use laurus_render::{
+    ColoursIn, Cone, Cut, Exposure, Finish, Lamp, Loader, Material, MaterialId, MeshId, Parcel,
+    ParcelId, Placing, RoughnessIn, Shape, Texels, TextureId, Textured, View, World,
+};
+use laurus_scene::{self as scene, Standing};
+use rayon::prelude::*;
+
+use crate::{
+    error::{Error, Result},
+    roots::Roots,
+};
+
+const READ_AT_ONCE: usize = 16;
+const RADIUS_OF_A_LAMP: f32 = 0.04;
+const AS_GOOD_AS_WHITE: f32 = 0.02;
+const KEPT_WHILE_NOTHING_WEARS_IT: Duration = Duration::from_secs(30);
+const BRINGS_A_MODEL: &str = "laurus-model";
+
+pub const METERED: Exposure = Exposure::Metered { brighter: 0.0 };
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Named {
+    pub name: String,
+    pub view: View,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Shade {
+    nits: u32,
+    kelvin: Option<u32>,
+}
+
+#[derive(Clone, Debug)]
+struct Need {
+    asked: scene::Model,
+    is_seen: bool,
+    casts: BTreeSet<Cast>,
+}
+
+struct Seen {
+    shade: Shade,
+    model: Model,
+    textures: Vec<TextureId>,
+    placings: Vec<Placing>,
+    parcel: Parcel,
+}
+
+struct Brought {
+    file: String,
+    seen: Option<Seen>,
+    forms: Vec<(Cast, Form)>,
+}
+
+pub struct Held {
+    shade: Shade,
+    model: Model,
+    textures: Vec<TextureId>,
+    parcel: ParcelId,
+    placings: Vec<Placing>,
+    lamps: Vec<Lamp>,
+    views: Vec<Named>,
+    unworn: Duration,
+}
+
+struct Bringer {
+    library: Library,
+    roots: Roots,
+}
+
+struct Coming {
+    file: String,
+    thread: JoinHandle<Result<Brought>>,
+}
+
+pub struct Models {
+    bringer: Arc<Bringer>,
+    wanted: Wanted,
+    held: BTreeMap<String, Vec<Held>>,
+    missing: BTreeSet<String>,
+    coming: Option<Coming>,
+}
+
+impl Shade {
+    fn of(model: &scene::Model) -> Self {
+        Self {
+            nits: model.nits.to_bits(),
+            kelvin: model.kelvin.map(f32::to_bits),
+        }
+    }
+
+    fn glows(self) -> bool {
+        f32::from_bits(self.nits) > 0.0
+    }
+}
+
+pub fn light_of(kelvin: f32, primaries: Primaries) -> Vec3 {
+    primaries
+        .light_of(Chromaticity::of_a_black_body(f64::from(kelvin)))
+        .map_or(Vec3::ONE, |light| {
+            Vec3::from(light.map(|part| part.max(0.0) as f32))
+        })
+}
+
+fn out_of_bt709(colour: [f32; 3]) -> Vec3 {
+    Primaries::BT709
+        .to(Primaries::WORKING)
+        .map_or(Vec3::from(colour), |matrix| {
+            Vec3::from((matrix * colour.map(f64::from)).map(|part| part as f32))
+        })
+}
+
+fn warmed(light: Vec3, kelvin: Option<f32>, primaries: Primaries) -> Vec3 {
+    match kelvin {
+        Some(kelvin) if is_white(light) => light_of(kelvin, primaries) * light.max_element(),
+        _ => light,
+    }
+}
+
+fn is_white(light: Vec3) -> bool {
+    light.max_element() - light.min_element() <= light.max_element() * AS_GOOD_AS_WHITE
+}
+
+fn textures_of(loader: &mut Loader, library: &Library, model: &Model) -> Result<Vec<TextureId>> {
+    let mut textures = Vec::with_capacity(model.textures.len());
+
+    for names in model.textures.chunks(READ_AT_ONCE) {
+        let read = names
+            .par_iter()
+            .map(|name| library.texture(name))
+            .collect::<std::result::Result<Vec<_>, _>>()
+            .map_err(|source| Error::Asset { source })?;
+
+        for texture in read {
+            textures.push(
+                loader
+                    .texture(&Texels {
+                        coding: texture.coding,
+                        size: Size {
+                            width: texture.width,
+                            height: texture.height,
+                        },
+                        levels: &texture.levels,
+                    })
+                    .map_err(|source| Error::Render { source })?,
+            );
+        }
+    }
+
+    Ok(textures)
+}
+
+fn material_of(
+    material: &laurus_asset::Material,
+    textures: &[TextureId],
+    asked: &scene::Model,
+) -> Material {
+    let texture = |index: u32| textures.get(index as usize).copied();
+    let glow = Vec3::from(material.glow.factor);
+    let glow = match material.glow.texture {
+        Some(_) => glow,
+        None => warmed(glow, asked.kelvin, Primaries::BT709),
+    };
+
+    Material {
+        colour: Textured {
+            factor: material.colour.factor,
+            texture: material.colour.texture.and_then(texture),
+        },
+        finish: match material.surface {
+            laurus_asset::Surface::MetalAndRoughness {
+                metalness,
+                roughness,
+                texture: held,
+            } => Finish::MetalAndRoughness {
+                metalness,
+                roughness,
+                texture: held.and_then(|(index, within)| {
+                    let within = match within {
+                        laurus_asset::RoughnessIn::Red => RoughnessIn::Red,
+                        laurus_asset::RoughnessIn::Green => RoughnessIn::Green,
+                    };
+
+                    texture(index).map(|texture| (texture, within))
+                }),
+            },
+
+            laurus_asset::Surface::SpecularAndGloss {
+                specular,
+                gloss,
+                texture: held,
+            } => Finish::SpecularAndGloss {
+                specular: Vec3::from(specular),
+                gloss,
+                texture: held.and_then(texture),
+            },
+        },
+        nits: Textured {
+            factor: glow * asked.nits,
+            texture: material.glow.texture.and_then(texture),
+        },
+        relief: Textured {
+            factor: material.relief.factor,
+            texture: material.relief.texture.and_then(texture),
+        },
+        cut: match material.cut {
+            laurus_asset::Cut::Nothing => Cut::Nothing,
+            laurus_asset::Cut::Below(alpha) => Cut::Below(alpha),
+            laurus_asset::Cut::ByChance => Cut::ByChance,
+        },
+        transmission: material.transmission,
+        colours_in: ColoursIn::Bt709,
+    }
+}
+
+fn laid_out(rows: [[f32; 4]; 3]) -> (Mat3, Vec3) {
+    let column = |column: usize| Vec3::from(rows.map(|row| row[column]));
+
+    (Mat3::from_cols(column(0), column(1), column(2)), column(3))
+}
+
+fn meshes_of(
+    loader: &mut Loader,
+    model: &Model,
+    textures: &[TextureId],
+    asked: &scene::Model,
+) -> laurus_render::Result<Vec<MeshId>> {
+    let materials = materials_of(model, textures, asked)
+        .iter()
+        .map(|material| loader.material(material))
+        .collect::<laurus_render::Result<Vec<MaterialId>>>()?;
+
+    model
+        .meshes
+        .iter()
+        .map(|mesh| {
+            loader.mesh(&Shape {
+                grid: mesh.grid,
+                corners: &mesh.corners,
+                indices: &mesh.indices,
+                material: materials[mesh.material as usize],
+            })
+        })
+        .collect()
+}
+
+fn materials_of(model: &Model, textures: &[TextureId], asked: &scene::Model) -> Vec<Material> {
+    model
+        .materials
+        .iter()
+        .map(|material| material_of(material, textures, asked))
+        .collect()
+}
+
+fn placings_of(model: &Model, meshes: &[MeshId]) -> Vec<Placing> {
+    model
+        .placings
+        .iter()
+        .zip(0..)
+        .map(|(placing, whose)| {
+            let (turned, at) = laid_out(placing.rows);
+
+            Placing {
+                whose,
+                mesh: meshes[placing.mesh as usize],
+                turned,
+                at: at.as_dvec3(),
+            }
+        })
+        .collect()
+}
+
+fn lamps_of(model: &Model, kelvin: Option<f32>) -> Vec<Lamp> {
+    model
+        .lamps
+        .iter()
+        .filter_map(|lamp| {
+            let (candela, cone) = match lamp.light {
+                Light::Sun { .. } => return None,
+                Light::Lamp { candela } => (candela, None),
+
+                Light::Spot {
+                    candela,
+                    inner,
+                    outer,
+                } => (candela, Some(Cone { inner, outer })),
+            };
+
+            Some(Lamp {
+                at: Vec3::from(lamp.position).as_dvec3(),
+                toward: Vec3::from(lamp.toward),
+                candela: warmed(out_of_bt709(candela), kelvin, Primaries::WORKING),
+                radius: RADIUS_OF_A_LAMP,
+                cone,
+            })
+        })
+        .collect()
+}
+
+fn views_of(model: &Model) -> Vec<Named> {
+    model
+        .views
+        .iter()
+        .map(|view| Named {
+            name: view.name.clone(),
+            view: View {
+                position: Vec3::from(view.position).as_dvec3(),
+                toward: Vec3::from(view.toward),
+                up: Vec3::from(view.up),
+                vertical_field: view.vertical_field,
+                exposure: METERED,
+                white: None,
+            },
+        })
+        .collect()
+}
+
+impl Held {
+    pub fn stood<'a>(
+        &'a self,
+        whose: u32,
+        standing: &'a Standing,
+    ) -> impl Iterator<Item = Placing> + 'a {
+        self.placings.iter().map(move |placing| Placing {
+            whose: u64::from(whose) << 32 | placing.whose,
+            turned: standing.turned * placing.turned,
+            at: standing.point(placing.at.as_vec3()),
+            mesh: placing.mesh,
+        })
+    }
+
+    pub fn lit<'a>(
+        &'a self,
+        times: f32,
+        standing: &'a Standing,
+    ) -> impl Iterator<Item = Lamp> + 'a {
+        self.lamps
+            .iter()
+            .filter(move |_| times > 0.0)
+            .map(move |lamp| Lamp {
+                at: standing.point(lamp.at.as_vec3()),
+                toward: standing.toward(lamp.toward),
+                candela: lamp.candela * times,
+                ..*lamp
+            })
+    }
+
+    pub fn seen<'a>(&'a self, standing: &'a Standing) -> impl Iterator<Item = Named> + 'a {
+        self.views.iter().map(|named| Named {
+            name: named.name.clone(),
+            view: View {
+                position: standing.point(named.view.position.as_vec3()),
+                toward: standing.toward(named.view.toward),
+                up: standing.toward(named.view.up),
+                ..named.view
+            },
+        })
+    }
+}
+
+fn pieces_of(model: &Model) -> Vec<Piece> {
+    let mut pieces: Vec<Piece> = model
+        .meshes
+        .par_iter()
+        .map(|mesh| {
+            let one_walks_through_it = model.materials[mesh.material as usize].transmission > 0.0;
+
+            if one_walks_through_it {
+                return Piece::default();
+            }
+
+            let (corners, _) = mesh.corners.as_chunks();
+            let (triangles, _) = mesh.indices.as_chunks();
+
+            Piece {
+                points: corners
+                    .iter()
+                    .map(|corner| mesh.grid.unpacked(corner).position)
+                    .collect(),
+                triangles: triangles.to_vec(),
+                placed: Vec::new(),
+            }
+        })
+        .collect();
+
+    for placing in &model.placings {
+        let (matrix, at) = laid_out(placing.rows);
+        let piece = &mut pieces[placing.mesh as usize];
+
+        if !piece.triangles.is_empty() {
+            piece.placed.push((matrix, at));
+        }
+    }
+
+    pieces
+}
+
+impl Bringer {
+    fn bring(&self, need: &Need, mut loader: Loader) -> Result<Brought> {
+        let Need {
+            asked,
+            is_seen,
+            casts,
+        } = need;
+
+        let file = self.roots.found(&asked.file)?;
+        let cooked = laurus_asset::imported(&file, &self.library)
+            .map_err(|source| Error::Asset { source })?;
+
+        tracing::info!(
+            model = %file.display(),
+            cooked = cooked.made == Made::JustNow,
+            meshes = cooked.it.meshes.len(),
+            placings = cooked.it.placings.len(),
+            "brought in a model"
+        );
+
+        let mut model = cooked.it;
+
+        let pieces = if casts.is_empty() {
+            Vec::new()
+        } else {
+            pieces_of(&model)
+        };
+        let forms = casts
+            .iter()
+            .map(|cast| (*cast, Form::cast(*cast, &pieces)))
+            .collect();
+
+        let seen = if *is_seen {
+            let render = |source| Error::Render { source };
+            let textures = textures_of(&mut loader, &self.library, &model)?;
+
+            let meshes = meshes_of(&mut loader, &model, &textures, asked).map_err(render)?;
+            let placings = placings_of(&model, &meshes);
+
+            model.meshes = Vec::new();
+
+            Some(Seen {
+                shade: Shade::of(asked),
+                model,
+                textures,
+                placings,
+                parcel: loader.parcel().map_err(render)?,
+            })
+        } else {
+            None
+        };
+
+        Ok(Brought {
+            file: asked.file.clone(),
+            seen,
+            forms,
+        })
+    }
+}
+
+impl Held {
+    fn can_be_redressed(&self) -> bool {
+        let nothing_glows = || {
+            self.model
+                .materials
+                .iter()
+                .all(|material| material.glow.factor == [0.0; 3])
+        };
+
+        self.shade.glows() || nothing_glows()
+    }
+
+    fn redressed(&mut self, asked: &scene::Model, world: &mut World) -> laurus_render::Result<()> {
+        world.redress(
+            self.parcel,
+            &materials_of(&self.model, &self.textures, asked),
+        )?;
+
+        self.shade = Shade::of(asked);
+        self.lamps = lamps_of(&self.model, asked.kelvin);
+        self.unworn = Duration::ZERO;
+
+        Ok(())
+    }
+}
+
+fn needs_of(models: impl Iterator<Item = (scene::Model, Option<Solid>)>) -> Vec<Need> {
+    let mut needs: Vec<Need> = Vec::new();
+
+    for (asked, solid) in models.filter(|(model, _)| !model.file.is_empty()) {
+        let cast = solid.and_then(|solid| solid.cast());
+        let same = needs.iter().position(|need| {
+            need.asked.file == asked.file && Shade::of(&need.asked) == Shade::of(&asked)
+        });
+
+        let need = match same {
+            Some(same) => &mut needs[same],
+
+            None => needs.push_mut(Need {
+                asked,
+                is_seen: true,
+                casts: BTreeSet::new(),
+            }),
+        };
+
+        need.casts.extend(cast);
+    }
+
+    needs
+}
+
+impl Models {
+    pub fn kept_in(library: PathBuf, roots: Roots, wanted: Wanted) -> Self {
+        Self {
+            bringer: Arc::new(Bringer {
+                library: Library::in_folder(library).while_it_is(wanted.clone()),
+                roots,
+            }),
+            wanted,
+            held: BTreeMap::new(),
+            missing: BTreeSet::new(),
+            coming: None,
+        }
+    }
+
+    pub fn bring_all_of(
+        &mut self,
+        written: &scene::Scene,
+        forms: &mut Forms,
+        world: &mut World,
+    ) -> Result<()> {
+        let asked = written
+            .entities
+            .values()
+            .filter_map(|entity| Some((entity.part::<scene::Model>()?, entity.part::<Solid>())));
+
+        for mut need in needs_of(asked) {
+            need.casts
+                .retain(|cast| !forms.has(&need.asked.file, *cast));
+
+            let brought = self.bringer.bring(&need, world.loader())?;
+
+            self.take_in(brought, forms, world)?;
+        }
+
+        Ok(())
+    }
+
+    pub fn worn_by(&self, model: &scene::Model) -> Option<&Held> {
+        let held = self.held.get(&model.file)?;
+
+        held.iter()
+            .find(|held| held.shade == Shade::of(model))
+            .or_else(|| held.first())
+    }
+
+    fn take_in(&mut self, brought: Brought, forms: &mut Forms, world: &mut World) -> Result<()> {
+        for (cast, form) in brought.forms {
+            forms.keep(brought.file.clone(), cast, form);
+        }
+
+        let Some(seen) = brought.seen else {
+            return Ok(());
+        };
+
+        let parcel = world
+            .take_in(seen.parcel)
+            .map_err(|source| Error::Render { source })?;
+        let kelvin = seen.shade.kelvin.map(f32::from_bits);
+
+        self.held.entry(brought.file).or_default().push(Held {
+            shade: seen.shade,
+            lamps: lamps_of(&seen.model, kelvin),
+            views: views_of(&seen.model),
+            model: seen.model,
+            textures: seen.textures,
+            placings: seen.placings,
+            parcel,
+            unworn: Duration::ZERO,
+        });
+
+        Ok(())
+    }
+
+    fn lacking(&mut self, entities: &mut Entities) -> Vec<Need> {
+        let mut asking = entities.query::<(&scene::Model, Option<&Solid>)>();
+
+        let forms = entities.resource::<Forms>();
+        let mut lacking = Vec::new();
+
+        for (model, solid) in asking.iter(entities) {
+            let shade = Shade::of(model);
+            let held = self
+                .held
+                .get_mut(&model.file)
+                .and_then(|held| held.iter_mut().find(|held| held.shade == shade));
+            let cast = solid
+                .and_then(Solid::cast)
+                .filter(|cast| !forms.has(&model.file, *cast));
+
+            let is_seen = held.is_none();
+
+            if let Some(held) = held {
+                held.unworn = Duration::ZERO;
+            }
+
+            if (is_seen || cast.is_some()) && !model.file.is_empty() {
+                lacking.push(Need {
+                    asked: model.clone(),
+                    is_seen,
+                    casts: cast.into_iter().collect(),
+                });
+            }
+        }
+
+        lacking
+    }
+
+    pub fn follow(&mut self, entities: &mut Entities, world: &mut World, passed: Duration) {
+        self.hear_what_came(entities, world);
+
+        for held in self.held.values_mut().flatten() {
+            held.unworn += passed.max(Duration::from_nanos(1));
+        }
+
+        let mut lacking = self.lacking(entities);
+
+        self.missing
+            .retain(|file| lacking.iter().any(|need| need.asked.file == *file));
+
+        lacking.retain(|need| !self.missing.contains(&need.asked.file));
+        lacking.retain(|need| !self.is_met_by_another_dress(need, world));
+
+        self.let_go_of_what_nothing_wears(entities, world);
+
+        if let (None, Some(need)) = (&self.coming, lacking.into_iter().next()) {
+            self.send_for(need, world);
+        }
+    }
+
+    pub fn follow_until_all_is_here(&mut self, entities: &mut Entities, world: &mut World) {
+        self.follow(entities, world, Duration::ZERO);
+
+        while let Some(coming) = self.coming.take() {
+            self.arrived(coming, entities, world);
+            self.follow(entities, world, Duration::ZERO);
+        }
+    }
+
+    fn is_met_by_another_dress(&mut self, need: &Need, world: &mut World) -> bool {
+        if !need.is_seen || !need.casts.is_empty() {
+            return false;
+        }
+
+        let shade = Shade::of(&need.asked);
+        let Some(held) = self.held.get_mut(&need.asked.file) else {
+            return false;
+        };
+
+        if held.iter().any(|held| held.shade == shade) {
+            return true;
+        }
+
+        let Some(idle) = held
+            .iter_mut()
+            .find(|held| !held.unworn.is_zero() && held.can_be_redressed())
+        else {
+            return false;
+        };
+
+        match idle.redressed(&need.asked, world) {
+            Ok(()) => true,
+
+            Err(error) => {
+                tracing::error!(
+                    error = &error as &dyn std::error::Error,
+                    model = need.asked.file,
+                    "a model could not be made to glow otherwise"
+                );
+
+                false
+            }
+        }
+    }
+
+    fn let_go_of_what_nothing_wears(&mut self, entities: &mut Entities, world: &mut World) {
+        let mut forgotten = Vec::new();
+
+        for (file, held) in &mut self.held {
+            for gone in held.extract_if(.., |held| held.unworn >= KEPT_WHILE_NOTHING_WEARS_IT) {
+                world.let_go(gone.parcel);
+                tracing::info!(file, "let go of a model nothing wears");
+            }
+
+            if held.is_empty() {
+                forgotten.push(file.clone());
+            }
+        }
+
+        for file in forgotten {
+            self.held.remove(&file);
+            entities.resource_mut::<Forms>().let_go(&file);
+        }
+    }
+
+    fn send_for(&mut self, need: Need, world: &World) {
+        let bringer = Arc::clone(&self.bringer);
+        let loader = world.loader();
+        let file = need.asked.file.clone();
+
+        let sent = Builder::new()
+            .name(BRINGS_A_MODEL.to_owned())
+            .spawn(move || bringer.bring(&need, loader))
+            .map_err(|source| Error::NoThreadToReadOn { source });
+
+        match sent {
+            Ok(thread) => self.coming = Some(Coming { file, thread }),
+            Err(error) => self.leave_out(file, &error),
+        }
+    }
+
+    fn hear_what_came(&mut self, entities: &mut Entities, world: &mut World) {
+        if let Some(coming) = self.coming.take_if(|coming| coming.thread.is_finished()) {
+            self.arrived(coming, entities, world);
+        }
+    }
+
+    fn arrived(&mut self, coming: Coming, entities: &mut Entities, world: &mut World) {
+        let Coming { file, thread } = coming;
+        let mut forms = entities.resource_mut::<Forms>();
+
+        let taken_in = thread
+            .join()
+            .unwrap_or_else(|why| panic::resume_unwind(why))
+            .and_then(|brought| self.take_in(brought, &mut forms, world));
+
+        if let Err(error) = taken_in {
+            self.leave_out(file, &error);
+        }
+    }
+
+    fn leave_out(&mut self, file: String, error: &Error) {
+        tracing::error!(
+            error = error as &dyn std::error::Error,
+            file,
+            "a model is left out"
+        );
+        self.missing.insert(file);
+    }
+}
+
+impl Drop for Models {
+    fn drop(&mut self) {
+        self.wanted.give_up();
+
+        if let Some(coming) = self.coming.take() {
+            coming.thread.join().ok();
+        }
+    }
+}

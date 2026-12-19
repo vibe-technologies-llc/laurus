@@ -188,8 +188,6 @@ distance. One system decides it for everything the frame pays for, and one gover
 
 ## Scene and runtime
 
-- [M] **What a running game brings in.** A model no entity had when the scene was opened is not
-  shown, one a script brings in with a prefab included: loading while playing, and letting go of what nothing uses, which streaming needs too.
 - [M] **Session state the engine owns**: loading, playing, paused, in a menu.
 - [M] **Saves**, versioned and migrated like every stored format.
 - [L] **Animation**: skeletal clips, blending, graphs, retargeting.

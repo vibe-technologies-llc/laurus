@@ -140,8 +140,17 @@ gone = true
 renderer never sees an entity, only a number (`whose`) by which a placing is found again in the
 frame before, so what moves is followed through time though others came and went.
 
-- **Entities of one file, `nits` and `kelvin` share their meshes** (`Dress`). What a running game
-  asks for that was not in the scene is not brought in yet.
+- **Entities of one file, `nits` and `kelvin` share their meshes** (`Shade`, `models.rs`).
+- **What a running game asks for is brought in while it plays.** `Models` asks each frame what the
+  entities name, sends for what is lacking one model at a time on a thread of its own, and takes it
+  in between two frames; what nothing has worn for half a minute is let go of
+  (`a_model_nobody_had_when_the_scene_was_opened_arrives_while_it_plays`). Until another glow of a
+  model is here the one there is stands in, and where nobody else wears that one it is only
+  redressed, so a glow being dragged loads nothing.
+- **A model that cannot be brought in is left out and said once**, and asked for again when someone
+  names it anew; only what the opened scene names refuses the scene.
+- **A capture and `play_for` wait for what is coming**, so a picture never depends on how fast the
+  disk is.
 
 - **A model is looked for beside its scene and then in the person's `sources` folder**, by a
   relative path that may not climb

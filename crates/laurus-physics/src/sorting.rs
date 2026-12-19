@@ -85,9 +85,9 @@ fn shapes_of(
     model: Option<&Model>,
     forms: &Forms,
     scale: f64,
-) -> Vec<(Pose, SharedShape)> {
+) -> Option<Vec<(Pose, SharedShape)>> {
     let [width, height, depth] = solid.size.map(|across| across * scale / 2.0);
-    let one = |shape| vec![(Pose::IDENTITY, shape)];
+    let one = |shape| Some(vec![(Pose::IDENTITY, shape)]);
 
     match solid.shape() {
         Shape::Box => one(SharedShape::cuboid(width, height, depth)),
@@ -100,10 +100,10 @@ fn shapes_of(
             one(SharedShape::capsule_y(height - round, round))
         }
 
-        Shape::Cast(cast) => model
-            .and_then(|model| forms.of(&model.file, cast))
-            .map(|form| form.scaled(scale))
-            .unwrap_or_default(),
+        Shape::Cast(cast) => match model.filter(|model| !model.file.is_empty()) {
+            Some(model) => forms.of(&model.file, cast).map(|form| form.scaled(scale)),
+            None => Some(Vec::new()),
+        },
     }
 }
 
@@ -113,6 +113,7 @@ pub struct Sorting<'a, 'w, 's> {
     pub borne: EntityHashMap<(RigidBodyHandle, bool)>,
     pub to_build: EntityHashSet,
     pub to_weigh: EntityHashSet,
+    pub held_up: EntityHashSet,
 }
 
 impl Sorting<'_, '_, '_> {
@@ -269,7 +270,17 @@ impl Sorting<'_, '_, '_> {
             };
         }
 
-        let shapes = shapes_of(solid, model, forms, f64::from(scale));
+        self.to_weigh.extend(bearer);
+
+        let Some(shapes) = shapes_of(solid, model, forms, f64::from(scale)) else {
+            self.held_up.extend(bearer);
+
+            return InSolids {
+                scale,
+                waits_for_its_form: true,
+                ..InSolids::default()
+            };
+        };
 
         if shapes.is_empty() {
             tracing::warn!(%entity, "nothing to be solid as was found in its model");
@@ -308,9 +319,11 @@ impl Sorting<'_, '_, '_> {
             })
             .collect();
 
-        self.to_weigh.extend(bearer);
-
-        InSolids { solids, scale }
+        InSolids {
+            solids,
+            scale,
+            waits_for_its_form: false,
+        }
     }
 
     pub fn weighed(&mut self, body: RigidBodyHandle, as_written: &Body) {

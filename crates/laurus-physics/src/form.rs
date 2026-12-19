@@ -204,6 +204,10 @@ impl Forms {
         self.0.insert((file, cast), form);
     }
 
+    pub fn let_go(&mut self, file: &str) {
+        self.0.retain(|(of, _), _| of != file);
+    }
+
     pub fn has(&self, file: &str, cast: Cast) -> bool {
         self.of(file, cast).is_some()
     }

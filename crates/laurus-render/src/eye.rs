@@ -165,6 +165,7 @@ pub struct Eye {
 
 #[derive(PartialEq)]
 struct Glowing {
+    dressed: u64,
     meshes: Vec<(MeshId, f32)>,
     lamps: Vec<f32>,
 }
@@ -350,6 +351,7 @@ impl Glowing {
         }
 
         Ok(Self {
+            dressed: world.dressed(),
             meshes,
             lamps: scene.lamps.iter().map(power_of).collect(),
         })
@@ -571,7 +573,7 @@ impl Eye {
                     number,
                 };
 
-                if world.cut[mesh.material as usize] {
+                if world.is_cut(mesh.material) {
                     cut.push(draw);
                 } else {
                     solid.push(draw);

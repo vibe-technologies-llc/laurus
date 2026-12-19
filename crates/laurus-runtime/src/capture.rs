@@ -126,6 +126,8 @@ pub fn without_a_window(validation: Validation) -> Result<Gpu> {
 }
 
 pub fn captured(gpu: &Gpu, stage: &mut Stage, capture: &Capture<'_>) -> Result<Vec<Timed>> {
+    stage.wait_for_what_is_coming();
+
     let render = |source| Error::Render { source };
     let view = stage.view(capture.view)?;
     let mut studio = Studio::new(gpu).map_err(render)?;

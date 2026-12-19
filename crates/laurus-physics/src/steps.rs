@@ -25,6 +25,7 @@ type Bodies<'a> = (
     Option<&'a mut Embodied>,
 );
 type Solids<'a> = (
+    Entity,
     &'a Solid,
     Option<&'a Model>,
     Option<&'a mut InSolids>,
@@ -75,12 +76,22 @@ pub fn bodies_take_their_places(
 
     to_build.extend(&changes.to_build);
 
+    if forms.is_changed() {
+        to_build.extend(
+            solids
+                .iter()
+                .filter(|(.., held, _)| held.is_some_and(|held| held.waits_for_its_form))
+                .map(|(entity, ..)| entity),
+        );
+    }
+
     let mut sorting = Sorting {
         physics: &mut physics,
         whereabouts: &whereabouts,
         borne: EntityHashMap::default(),
         to_build,
         to_weigh: EntityHashSet::default(),
+        held_up: EntityHashSet::default(),
     };
     let mut made_anew = Vec::new();
 
@@ -140,7 +151,7 @@ pub fn bodies_take_their_places(
                 return false;
             }
 
-            if let Ok((_, _, Some(held), _)) = solids.get(entity)
+            if let Ok((_, _, _, Some(held), _)) = solids.get(entity)
                 && !sorting.to_build.contains(&entity)
             {
                 sorting.placed_anew(entity, held);
@@ -151,7 +162,7 @@ pub fn bodies_take_their_places(
     }
 
     for entity in mem::take(&mut sorting.to_build) {
-        let Ok((solid, model, held, walks)) = solids.get_mut(entity) else {
+        let Ok((_, solid, model, held, walks)) = solids.get_mut(entity) else {
             continue;
         };
 
@@ -178,7 +189,10 @@ pub fn bodies_take_their_places(
         if let Ok((_, Some(body), None, _)) = bodies.get(entity)
             && let Some((handle, _)) = sorting.borne.get(&entity).copied()
         {
+            let is_whole = !sorting.held_up.contains(&entity);
+
             sorting.weighed(handle, body.into_inner());
+            sorting.physics.world.bodies[handle].set_enabled(is_whole);
         }
     }
 

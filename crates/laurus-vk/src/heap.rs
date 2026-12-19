@@ -67,6 +67,7 @@ struct Reserve {
     ground: Arc<Mutex<Ground>>,
 }
 
+#[derive(Clone)]
 pub struct Heap {
     reserve: Arc<Reserve>,
     bytes: u64,

@@ -8,6 +8,10 @@ pub enum Error {
     NoDisplay,
     #[error("number {index} names nothing the world holds")]
     NotOfThisWorld { index: u32 },
+    #[error("what was loaded for another world is given to this one")]
+    OfAnotherWorld,
+    #[error("{given} materials are given for what has {held}")]
+    NotSoManyMaterials { given: usize, held: usize },
     #[error("a mesh of {corners} corners is drawn from corner {corner}")]
     NoSuchCorner { corner: u32, corners: usize },
     #[error("a view of no pixels sees nothing")]

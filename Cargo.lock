@@ -1093,6 +1093,7 @@ dependencies = [
  "laurus-platform",
  "laurus-shader",
  "laurus-vk",
+ "parking_lot",
  "thiserror",
 ]
 

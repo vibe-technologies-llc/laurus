@@ -56,6 +56,7 @@ pub struct Embodied {
 pub struct InSolids {
     pub solids: Vec<(Pose, ColliderHandle)>,
     pub scale: f32,
+    pub waits_for_its_form: bool,
 }
 
 impl Default for InSolids {
@@ -63,6 +64,7 @@ impl Default for InSolids {
         Self {
             solids: Vec::new(),
             scale: 1.0,
+            waits_for_its_form: false,
         }
     }
 }

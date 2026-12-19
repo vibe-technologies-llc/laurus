@@ -9,6 +9,8 @@ mod game;
 #[cfg(target_os = "linux")]
 mod governor;
 #[cfg(target_os = "linux")]
+mod models;
+#[cfg(target_os = "linux")]
 mod person;
 #[cfg(target_os = "linux")]
 mod prefabs;
@@ -36,8 +38,9 @@ pub use crate::{
     capture::{Capture, Filming, captured, without_a_window},
     error::{Error, Result},
     game::{Asked, Bound, Fixed, Game, Phase, Plugin, Seat, Taped},
+    models::Named,
     person::Person,
     session::{Session, Step},
     sound::Sound,
-    stage::{Folders, Named, Stage},
+    stage::{Folders, Stage},
 };

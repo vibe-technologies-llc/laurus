@@ -107,8 +107,8 @@ pub enum Error {
         #[source]
         source: Box<png::EncodingError>,
     },
-    #[error("no thread could be started to open a scene on")]
-    NoThreadToOpenASceneOn {
+    #[error("no thread could be started to read on")]
+    NoThreadToReadOn {
         #[source]
         source: io::Error,
     },

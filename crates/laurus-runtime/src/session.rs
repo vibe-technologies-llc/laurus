@@ -179,7 +179,7 @@ impl Session {
         let stage = Builder::new()
             .name(OPENS_A_SCENE.to_owned())
             .spawn(opening)
-            .map_err(|source| Error::NoThreadToOpenASceneOn { source })?;
+            .map_err(|source| Error::NoThreadToReadOn { source })?;
 
         self.shown = Shown::Opening(Opening {
             stage,

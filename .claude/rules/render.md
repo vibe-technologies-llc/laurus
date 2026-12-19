@@ -35,6 +35,11 @@ missing.** Supporting one would mean writing the raster lighting path this desig
   texels, materials and shapes and gives each a number; a scene is placings of meshes, lamps and
   a sky, borrowed for one frame, and an `Eye` is what one view remembers between frames. The
   renderer never learns where any of it came from.
+- **What is loaded comes and goes in parcels.** A `Loader` made by a world fills a `Parcel` on any
+  thread; `take_in`, `redress` and `let_go` are the world's, between two frames
+  (`a_world_takes_in_redresses_and_lets_go_of_what_is_loaded_while_it_is_seen`). A mesh's number is
+  never given twice, so a stale one is refused and not mistaken; a material's is, since the table
+  of them is uploaded whole.
 - **Everything the shaders see is relative to the camera.** A `Placing` is a `DVec3` and a
   matrix; `stood` subtracts the eye in double precision and folds in what undoes the grid.
 - **One table for the whole frame.** `Frame`, the instances, the materials and the heap are the

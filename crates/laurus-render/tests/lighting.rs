@@ -5,9 +5,9 @@ use laurus_color::ImageDescription;
 use laurus_core::{Coding, Corner, Grid};
 use laurus_platform::Size;
 use laurus_render::{
-    ColoursIn, Cone, Cut, Effort, Exposure, Finish, Fog, Gpu, Lamp, Loader, Material, MeshId,
-    Placing, Scene, Shape, Shot, Sky, Studio, Texels, Textured, Traced, Turns, Validation, View,
-    World,
+    ColoursIn, Cone, Cut, Effort, Error, Exposure, Finish, Fog, Gpu, Lamp, Loader, Material,
+    MeshId, Placing, Scene, Shape, Shot, Sky, Studio, Texels, Textured, Traced, Turns, Validation,
+    View, World,
 };
 
 use crate::gpu_is_skipped;
@@ -89,17 +89,21 @@ const fn held(position: DVec3, toward: Vec3, up: Vec3, exposure: Exposure) -> Vi
 }
 
 impl Chamber {
-    fn squares(&self) -> Vec<Square> {
-        [Vec3::X, Vec3::Y, Vec3::Z]
-            .into_iter()
-            .flat_map(|axis| [axis, -axis])
-            .map(|axis| Square {
-                centre: axis * self.half,
-                right: axis.any_orthonormal_vector() * self.half,
-                up: axis.cross(axis.any_orthonormal_vector()) * self.half,
-                material: self.material,
-            })
-            .collect()
+    fn squares(&self) -> [Square; 6] {
+        [
+            Vec3::X,
+            Vec3::Y,
+            Vec3::Z,
+            Vec3::NEG_X,
+            Vec3::NEG_Y,
+            Vec3::NEG_Z,
+        ]
+        .map(|axis| Square {
+            centre: axis * self.half,
+            right: axis.any_orthonormal_vector() * self.half,
+            up: axis.cross(axis.any_orthonormal_vector()) * self.half,
+            material: self.material,
+        })
     }
 }
 
@@ -277,6 +281,112 @@ fn a_closed_room_that_glows_is_as_bright_as_its_reflections_add_up_to() {
             .sum::<f32>();
 
     assert!(near(found, wanted, 0.01), "{found} against {wanted}");
+
+    lit.heard_nothing();
+}
+
+#[test]
+fn a_world_takes_in_redresses_and_lets_go_of_what_is_loaded_while_it_is_seen() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let glowing = |nits: f32| {
+        Chamber {
+            half: 2.0,
+            material: matt(0.0, nits),
+        }
+        .squares()
+    };
+    let view = held(DVec3::ZERO, Vec3::NEG_Z, Vec3::Y, NO_STOPS);
+
+    let mut lit = Lit::of(&[floor(0.5)]);
+
+    lit.placings.clear();
+
+    let dark = lit.nits(&[], NIGHT, view, 2);
+    let mut loader = lit.world.loader();
+    let squares = glowing(3.0);
+
+    lit.placings = (0..)
+        .zip(&squares)
+        .map(|(whose, square)| Placing {
+            whose,
+            mesh: loaded(&mut loader, square),
+            turned: Mat3::IDENTITY,
+            at: square.centre.as_dvec3(),
+        })
+        .collect();
+
+    let parcel = loader.parcel().expect("a parcel");
+    let parcel = lit.world.take_in(parcel).expect("it is taken in");
+    let lit_up = lit.nits(&[], NIGHT, view, 4);
+
+    lit.world
+        .redress(parcel, &glowing(6.0).map(|square| square.material))
+        .expect("it is redressed");
+
+    let twice = lit.nits(&[], NIGHT, view, 4);
+    let too_few = lit.world.redress(parcel, &[]);
+
+    assert_eq!(dark, Vec3::ZERO);
+    assert!(near(lit_up, 3.0, 0.01), "{lit_up}");
+    assert!(near(twice, 6.0, 0.01), "{twice}");
+    assert!(matches!(too_few, Err(Error::NotSoManyMaterials { .. })));
+
+    lit.world.let_go(parcel);
+
+    let gone = lit
+        .studio
+        .filmed(
+            &lit.world,
+            [Shot {
+                scene: Scene {
+                    placings: &lit.placings,
+                    lamps: &[],
+                    sky: NIGHT,
+                    fog: None,
+                },
+                view,
+                effort: Effort::REFERENCE,
+                size: PICTURE,
+                since_the_last: Duration::MAX,
+            }],
+            &ImageDescription::UNDESCRIBED,
+        )
+        .err();
+
+    assert!(matches!(gone, Some(Error::NotOfThisWorld { .. })));
+
+    lit.placings.clear();
+    lit.nits(&[], NIGHT, view, 4);
+
+    let left = lit.world.heap_free();
+
+    for _ in 0..3 {
+        let mut loader = lit.world.loader();
+
+        for square in &squares {
+            loaded(&mut loader, square);
+        }
+
+        let parcel = loader.parcel().expect("a parcel");
+        let parcel = lit.world.take_in(parcel).expect("it is taken in");
+
+        assert!(lit.world.heap_free() < left);
+
+        lit.world.let_go(parcel);
+        lit.nits(&[], NIGHT, view, 4);
+    }
+
+    assert_eq!(lit.world.heap_free(), left);
+
+    let elsewhere = Loader::new(&lit.gpu).expect("a loader").parcel();
+
+    assert!(matches!(
+        lit.world.take_in(elsewhere.expect("a parcel")),
+        Err(Error::OfAnotherWorld)
+    ));
 
     lit.heard_nothing();
 }

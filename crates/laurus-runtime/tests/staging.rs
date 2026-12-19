@@ -4,6 +4,7 @@ use std::{
     path::{Path, PathBuf},
     process,
     sync::atomic::{AtomicUsize, Ordering},
+    thread,
     time::Duration,
 };
 
@@ -305,6 +306,148 @@ fn what_a_game_moves_is_moved_in_the_picture() {
     assert!(glows());
     assert!(!glows());
     assert_eq!(gpu.complaints().heard, 0, "{:?}", gpu.complaints().kept);
+}
+
+#[test]
+fn a_model_nobody_had_when_the_scene_was_opened_arrives_while_it_plays() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let scratch = Scratch::with_a_scene();
+    let gpu = gpu();
+
+    fs::write(
+        scratch.path("brings.rhai"),
+        "fn begins() { bring(\"scene.toml\", vec(0, 0, 0)); }",
+    )
+    .expect("a script");
+    fs::write(
+        scratch.path("empty.toml"),
+        "laurus = \"scene\"\nversion = 1\nsky.lux = 0\n\
+         [entities.eyes]\nplace = { at = [5, 1, 1], bearing = 90 }\nview.field = 45\n\
+         [entities.one]\nscript.file = \"brings.rhai\"\n",
+    )
+    .expect("a scene");
+
+    let mut stage = Stage::open(
+        &gpu,
+        &scratch.path("empty.toml"),
+        &scratch.folders(),
+        Game::default(),
+    )
+    .expect("a scene");
+
+    let is_here = |stage: &mut Stage| stage.views().iter().any(|named| named.name == "its own");
+
+    for _ in 0..1000 {
+        if is_here(&mut stage) {
+            break;
+        }
+
+        stage.advance(Duration::from_millis(1));
+        thread::sleep(Duration::from_millis(5));
+    }
+
+    assert!(is_here(&mut stage));
+
+    let into = scratch.path("shown.png");
+    let glows = |stage: &mut Stage| {
+        let capture = Capture {
+            view: None,
+            size: Size {
+                width: 33,
+                height: 33,
+            },
+            frames: 1,
+            filming: Filming::Settled,
+            hdr: false,
+            into: &into,
+        };
+
+        captured(&gpu, stage, &capture).expect("a capture");
+
+        let (info, pixels) = shown(&into);
+
+        pixels[16 * info.line_size + 16 * 3] > 200
+    };
+    let is_made = |stage: &mut Stage, file: &str, nits: f32| {
+        let world = &mut stage.game.world;
+
+        for mut model in world.query::<&mut Model>().iter_mut(world) {
+            file.clone_into(&mut model.file);
+            model.nits = nits;
+        }
+    };
+
+    assert!(glows(&mut stage));
+
+    is_made(&mut stage, "models/square.gltf", 0.0);
+
+    assert!(!glows(&mut stage));
+
+    is_made(&mut stage, "models/square.gltf", 7.0);
+
+    assert!(glows(&mut stage));
+
+    is_made(&mut stage, "models/nowhere.gltf", 7.0);
+    stage.advance(Duration::from_secs(31));
+
+    assert!(!glows(&mut stage));
+
+    is_made(&mut stage, "models/square.gltf", 7.0);
+
+    assert!(glows(&mut stage));
+    assert_eq!(gpu.complaints().heard, 0, "{:?}", gpu.complaints().kept);
+}
+
+#[test]
+fn a_floor_a_script_brings_is_stood_on() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let scratch = Scratch::with_a_scene();
+
+    fs::write(
+        scratch.path("slab.toml"),
+        "laurus = \"scene\"\nversion = 1\n[entities.slab]\n\
+         place = { at = [-2, 0, 2], pitch = -90, scale = 4 }\n\
+         model.file = \"models/square.gltf\"\nsolid.shape = \"mesh\"\n",
+    )
+    .expect("a scene");
+    fs::write(
+        scratch.path("brings.rhai"),
+        "fn begins() { bring(\"slab.toml\", vec(0, 0, 0)); }",
+    )
+    .expect("a script");
+    fs::write(
+        scratch.path("pit.toml"),
+        "laurus = \"scene\"\nversion = 1\n\
+         [entities.one]\nscript.file = \"brings.rhai\"\n\
+         [entities.someone]\nplace.at = [0, 1, 0]\nwalker = {}\n",
+    )
+    .expect("a scene");
+
+    let mut stage = Stage::open(
+        &gpu(),
+        &scratch.path("pit.toml"),
+        &scratch.folders(),
+        Game::default(),
+    )
+    .expect("a scene");
+
+    stage.play_for(Duration::from_secs(2));
+
+    let world = &stage.game.world;
+    let someone = world
+        .resource::<Known>()
+        .entity(&Id::new("someone").expect("an id"))
+        .expect("someone is known");
+
+    let stands = world.get::<Place>(someone).expect("someone stands").at;
+
+    assert!(stands[1].abs() < 0.05, "{stands:?}");
 }
 
 const A_FLOOR: &str = r#"
