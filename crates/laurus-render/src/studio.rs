@@ -2,17 +2,16 @@ use std::iter;
 
 use laurus_color::ImageDescription;
 use laurus_platform::Size;
-use laurus_vk::{Canvas, Format, Graph, Pipeline, Recorder, Sampler, Timed};
+use laurus_vk::{Canvas, Format, Graph, Recorder, Timed};
 
 use crate::{
+    developing::Developing,
     display::display_seen_under,
     error::{Error, Result},
     eye::{Eye, Shot},
     gpu::Gpu,
     overlay::{LIGHT, Layer, Overlay, unsignalled},
     painter::Painter,
-    renderer::developed_into,
-    shaders::developed,
     world::World,
 };
 
@@ -21,8 +20,8 @@ const FRAMES_TO_METER_BY: usize = 2;
 pub struct Studio {
     recorder: Recorder,
     painter: Painter,
-    developed: Pipeline,
-    underneath: Pipeline,
+    developed: Developing,
+    underneath: Developing,
     layer: Layer,
 }
 
@@ -69,8 +68,8 @@ impl Studio {
         Ok(Self {
             recorder: Recorder::new(gpu.device())?,
             painter: Painter::new(gpu)?,
-            developed: developed_into(&canvas)?,
-            underneath: developed_into(&Canvas::of_pictures(gpu.device(), LIGHT))?,
+            developed: Developing::onto(&canvas)?,
+            underneath: Developing::onto(&Canvas::of_pictures(gpu.device(), LIGHT))?,
             layer: Layer::new(gpu, &canvas)?,
         })
     }
@@ -144,13 +143,7 @@ impl Studio {
                 };
                 let blank = graph.picture(shot.size, format);
 
-                let under = graph
-                    .fill(blank, developed, &display_under.bytes())
-                    .reads(developed::bound::WORKING, painted.light)
-                    .reads(developed::bound::METERED, painted.metered)
-                    .reads(developed::bound::GLARE, painted.glare)
-                    .samples_with(developed::bound::SMOOTH, Sampler::SmoothHeldAtTheEdge)
-                    .picture();
+                let under = developed.developed(&mut graph, blank, &painted, &display_under);
                 let shown = match overlay {
                     None => under,
 

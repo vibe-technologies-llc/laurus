@@ -51,8 +51,9 @@ fn run() -> error::Result<()> {
             scene,
             size,
             selects,
+            shows,
             into,
-        } => picture::taken(messages, &scene, size, selects.as_deref(), &into)?,
+        } => picture::taken(messages, &scene, size, (selects.as_deref(), shows), &into)?,
     }
 
     Ok(())

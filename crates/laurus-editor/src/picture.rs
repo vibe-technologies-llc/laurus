@@ -1,6 +1,7 @@
 use std::{path::Path, time::Duration};
 
 use laurus_platform::Size;
+use laurus_render::Aspect;
 use laurus_runtime::{
     Around, Capture, Filming, Folders, Game, Overseer as _, Stage, Validation, Watched,
     captured_under, scene_asked_for, without_a_window,
@@ -20,7 +21,7 @@ pub fn taken(
     messages: Messages,
     scene: &Path,
     [width, height]: [u32; 2],
-    selects: Option<&str>,
+    (selects, shows): (Option<&str>, Option<Aspect>),
     into: &Path,
 ) -> Result<()> {
     let runtime = |source| Error::Runtime { source };
@@ -33,6 +34,7 @@ pub fn taken(
     let mut editor = Editor::new(messages, folders);
 
     editor.opens(scene);
+    editor.shows(shows);
     stage.wait_for_what_is_coming();
 
     let mut view = stage.view(None).map_err(runtime)?;

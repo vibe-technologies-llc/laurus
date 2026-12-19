@@ -12,6 +12,8 @@ pub enum Error {
     WithoutItsValue { option: String },
     #[error("{word} is not a size, such as 1920x1080")]
     NotASize { word: String },
+    #[error("{word} is not an aspect of the picture; laurus aspects lists them")]
+    NoSuchAspect { word: String },
     #[error("{word} is one word too many")]
     OneWordTooMany { word: String },
     #[error("a picture of the editor is of a scene, and none was named")]

@@ -1,5 +1,7 @@
 mod air;
 mod alias;
+mod aspect;
+mod developing;
 mod display;
 mod encoding;
 mod error;
@@ -10,6 +12,7 @@ mod lasting;
 mod overlay;
 mod painter;
 mod renderer;
+mod reveal;
 mod scene;
 mod studio;
 mod world;
@@ -21,16 +24,16 @@ pub mod shaders {
 pub use laurus_vk::{Complaint, Complaints, Timed, Validation};
 
 pub use crate::{
+    aspect::Aspect,
+    developing::developed_into,
     display::display_for,
     error::{Error, Result},
     eye::{Effort, Eye, Shot, Traced, Turns},
     gpu::Gpu,
     overlay::{Area, Corner, Overlay, Piece, SheetId, Sheets},
     painter::Painter,
-    renderer::{
-        Drawn, Found, Renderer, Seen, Showing, developed_into, pattern_into, shown_into,
-        waiting_into,
-    },
+    renderer::{Drawn, Found, Renderer, Seen, Showing, pattern_into, shown_into, waiting_into},
+    reveal::Reveal,
     scene::{Cone, Exposure, Fog, Lamp, Placing, Scene, Sky, View},
     studio::{Filmed, Studio},
     world::{

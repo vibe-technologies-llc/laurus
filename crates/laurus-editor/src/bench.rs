@@ -4,7 +4,7 @@ use std::{
 };
 
 use glam::DVec3;
-use laurus_render::View;
+use laurus_render::{Aspect, Reveal, View};
 use laurus_runtime::{Folders, Opened, PrefabFiles, Stage};
 use laurus_scene::{Id, Model, Place, Registry, Value, Written};
 
@@ -54,6 +54,8 @@ pub struct Bench {
     pub shows_what_is_not_seen: bool,
     pub scrolls_to_the_foremost: bool,
     pub ahead: DVec3,
+    pub reveals: Option<Aspect>,
+    pub reveals_beside: bool,
     gesture: u64,
 }
 
@@ -74,6 +76,8 @@ impl Bench {
             shows_what_is_not_seen: true,
             scrolls_to_the_foremost: false,
             ahead: DVec3::ZERO,
+            reveals: None,
+            reveals_beside: false,
             gesture: 0,
         }
     }
@@ -141,6 +145,13 @@ impl Bench {
         });
 
         within.unwrap_or_else(|| document.path().display().to_string())
+    }
+
+    pub fn reveal(&self) -> Option<Reveal> {
+        self.reveals.map(|aspect| Reveal {
+            aspect,
+            from: if self.reveals_beside { 0.5 } else { 0.0 },
+        })
     }
 
     pub fn another_gesture(&mut self) {

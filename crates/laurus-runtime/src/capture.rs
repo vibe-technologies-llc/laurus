@@ -143,12 +143,17 @@ pub fn captured_under(
     let render = |source| Error::Render { source };
     let mut studio = Studio::new(gpu).map_err(render)?;
 
+    let reveals = stage.revealed();
     let settled = Shot {
         scene: stage.scene(),
         view,
-        effort: Effort::REFERENCE,
+        effort: match reveals {
+            Some(reveal) if reveal.aspect.is_of_what_is_played() => Effort::LIVE,
+            _ => Effort::REFERENCE,
+        },
         size: overlay.map_or(capture.size, |overlay| overlay.world_in.size),
         since_the_last: Duration::MAX,
+        reveals,
     };
     let pixels = if capture.hdr { &HDR } else { &SDR };
     let over = overlay.map(|overlay| (overlay, capture.size));

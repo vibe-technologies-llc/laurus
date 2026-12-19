@@ -9,6 +9,7 @@ use crate::{
     alias::picks,
     error::{Error, Result},
     lasting::Lasting,
+    reveal::Reveal,
     scene::{Fog, Lamp, Placing, Scene, Sky, View},
     shaders,
     world::{MeshId, World},
@@ -135,6 +136,7 @@ pub struct Shot<'a> {
     pub effort: Effort,
     pub size: Size,
     pub since_the_last: Duration,
+    pub reveals: Option<Reveal>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -231,6 +233,7 @@ pub(crate) struct Readied {
     pub same_lights: bool,
     lights_made: u32,
     pub share_of_new_light: f32,
+    pub reveals: Option<Reveal>,
     looked: Looked,
 }
 
@@ -489,6 +492,7 @@ impl Eye {
             effort,
             size: shown,
             since_the_last,
+            reveals,
         } = *shot;
 
         let size = effort.traced.of(shown);
@@ -657,6 +661,7 @@ impl Eye {
             same_lights,
             lights_made,
             share_of_new_light: share_of_new_light(since_the_last),
+            reveals,
             looked,
         })
     }

@@ -3,11 +3,12 @@ use std::{ffi::CStr, time::Duration};
 use laurus_color::ImageDescription;
 use laurus_platform::{Size, Window};
 use laurus_vk::{
-    Acquired, Canvas, Complaints, Format, Graph, Pipeline, Presented, Recorder, Sampler, Swapchain,
+    Acquired, Canvas, Complaints, Format, Graph, Pipeline, Presented, Recorder, Swapchain,
     Validation,
 };
 
 use crate::{
+    developing::Developing,
     display::{display_for, display_seen_under},
     encoding::encoding_for,
     error::{Error, Result},
@@ -15,7 +16,7 @@ use crate::{
     gpu::Gpu,
     overlay::{Area, LIGHT, Layer, Overlay, unsignalled},
     painter::Painter,
-    shaders::{Display, Pattern, Waiting, developed, pattern, shown, waiting},
+    shaders::{Display, Pattern, Waiting, pattern, shown, waiting},
     world::World,
 };
 
@@ -55,7 +56,7 @@ enum Backdrop {
 
 struct Underneath {
     shown: Pipeline,
-    developed: Pipeline,
+    developed: Developing,
 }
 
 pub struct Renderer {
@@ -64,7 +65,7 @@ pub struct Renderer {
     waiting: Pipeline,
     shown: Pipeline,
     painter: Painter,
-    developed: Pipeline,
+    developed: Developing,
     underneath: Underneath,
     layer: Layer,
     display: Display,
@@ -93,10 +94,10 @@ impl Renderer {
             waiting: waiting_into(&Canvas::of_pictures(gpu.device(), WORKING))?,
             shown: shown_into(&swapchain.canvas())?,
             painter: Painter::new(&gpu)?,
-            developed: developed_into(&swapchain.canvas())?,
+            developed: Developing::onto(&swapchain.canvas())?,
             underneath: Underneath {
                 shown: shown_into(&Canvas::of_pictures(gpu.device(), LIGHT))?,
-                developed: developed_into(&Canvas::of_pictures(gpu.device(), LIGHT))?,
+                developed: Developing::onto(&Canvas::of_pictures(gpu.device(), LIGHT))?,
             },
             layer: Layer::new(&gpu, &swapchain.canvas())?,
             display: display_for(&ImageDescription::UNDESCRIBED).ok_or(Error::NoDisplay)?,
@@ -166,7 +167,7 @@ impl Renderer {
 
         if !self.shown.fits(&canvas) {
             self.shown = shown_into(&canvas)?;
-            self.developed = developed_into(&canvas)?;
+            self.developed = Developing::onto(&canvas)?;
         }
 
         self.layer.fits(&canvas)
@@ -252,13 +253,7 @@ impl Renderer {
                 (reading, placings)
             });
 
-            graph
-                .fill(into, developed, &display_under.bytes())
-                .reads(developed::bound::WORKING, painted.light)
-                .reads(developed::bound::METERED, painted.metered)
-                .reads(developed::bound::GLARE, painted.glare)
-                .samples_with(developed::bound::SMOOTH, Sampler::SmoothHeldAtTheEdge)
-                .picture()
+            developed.developed(&mut graph, into, &painted, &display_under)
         } else {
             let blank = graph.picture(at_least_a_pixel(size), WORKING);
 
@@ -350,14 +345,5 @@ pub fn shown_into(canvas: &Canvas) -> Result<Pipeline> {
         &shown::PROGRAM,
         &shown::VERTEX_MAIN,
         &shown::FRAGMENT_MAIN,
-    )?)
-}
-
-pub fn developed_into(canvas: &Canvas) -> Result<Pipeline> {
-    Ok(Pipeline::filling(
-        canvas,
-        &developed::PROGRAM,
-        &developed::VERTEX_MAIN,
-        &developed::FRAGMENT_MAIN,
     )?)
 }

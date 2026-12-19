@@ -6,7 +6,7 @@ use std::{
 use egui::{Button, Key as Pressed, Modifiers, Panel, RichText, Ui};
 use glam::DVec3;
 use laurus_platform::{Button as PointerButton, Event, Key, Press, Size};
-use laurus_render::{Area, Exposure, Overlay, View};
+use laurus_render::{Area, Aspect, Exposure, Overlay, View};
 use laurus_runtime::{
     Around, Folders, Game, Opened, Overseer, Oversight, Stage, begin_a_scene, scene_asked_for,
 };
@@ -23,7 +23,7 @@ use crate::{
     log::Messages,
     look,
     memory::Memory,
-    panels::viewport::{Sight, tools, views_menu},
+    panels::viewport::{Sight, shows_menu, tools, views_menu},
 };
 
 const SHARE_OF_THE_LAST_FRAME: f32 = 0.05;
@@ -144,6 +144,10 @@ impl Editor {
         self.panels.viewport.forgets();
         self.opening = Some(path.to_owned());
         self.is_in_the_game = false;
+    }
+
+    pub const fn shows(&mut self, aspect: Option<Aspect>) {
+        self.bench.reveals = aspect;
     }
 
     pub fn take_what_to_open(&mut self) -> Option<PathBuf> {
@@ -610,6 +614,10 @@ impl Overseer for Editor {
             self.does(ask, stage);
         }
 
+        if let Some(watched) = &mut watched {
+            watched.stage.reveals(self.bench.reveal());
+        }
+
         let passes = self.panels.viewport.is_flying || self.is_in_the_game;
         let world_in = self.shows_the_world_in(pixels_a_point, size);
 
@@ -708,6 +716,7 @@ fn menu(ui: &mut Ui, bench: &mut Bench, views: &[(String, View)]) {
             scene_menu(ui, bench);
             edit_menu(ui, bench);
             ui.menu_button("Views", |ui| views_menu(ui, bench, views));
+            shows_menu(ui, bench);
             ui.separator();
             tools(ui, bench);
             ui.separator();

@@ -1,6 +1,8 @@
 mod asked;
 mod error;
 mod log;
+#[cfg(target_os = "linux")]
+mod looking;
 
 use std::{env, error::Error as _, process::ExitCode};
 
@@ -18,11 +20,11 @@ mod here {
     };
 
     use laurus_runtime::{
-        Bound, Capture, Effort, Extent, Filming, Folders, Game, Gpu, Opened, Request, Session,
-        Size, Stage, Timed, Traced, Validation, captured, scene_asked_for,
+        Aspect, Bound, Capture, Effort, Extent, Filming, Folders, Game, Gpu, Opened, Request,
+        Reveal, Session, Size, Stage, Timed, Traced, Validation, captured, scene_asked_for,
     };
 
-    use crate::{asked::Asked, error::Result};
+    use crate::{asked::Asked, error::Result, looking::Looking};
 
     const WIDTH: NonZeroU32 = NonZeroU32::new(1280).unwrap();
     const HEIGHT: NonZeroU32 = NonZeroU32::new(720).unwrap();
@@ -49,6 +51,12 @@ mod here {
     pub fn done(asked: Asked) -> Result<()> {
         match asked {
             Asked::Help => {}
+
+            Asked::Aspects => {
+                for aspect in Aspect::ALL {
+                    println!("{:>15}  {}", aspect.name(), aspect.said());
+                }
+            }
 
             Asked::Bindings => {
                 let game = Game::default();
@@ -81,7 +89,7 @@ mod here {
                 }
             }
 
-            Asked::Window { scene, view } => {
+            Asked::Window { scene, view, shows } => {
                 let here = Path::new(".");
                 let scene = scene.or_else(|| Opened::is_at(here).then(|| here.to_owned()));
                 let scene = scene.as_deref().map(scene_asked_for).transpose()?;
@@ -109,7 +117,7 @@ mod here {
                     )?;
                 }
 
-                session.run()?;
+                session.run_under(&mut Looking::at(shows))?;
             }
 
             Asked::Capture {
@@ -122,6 +130,7 @@ mod here {
                 hdr,
                 times,
                 after,
+                shows,
                 into,
             } => {
                 let started = Instant::now();
@@ -129,6 +138,7 @@ mod here {
                 let staged = started.elapsed();
 
                 stage.play_for(after);
+                stage.reveals(shows.map(Reveal::of));
 
                 let timed = captured(
                     &gpu,

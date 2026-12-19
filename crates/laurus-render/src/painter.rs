@@ -9,6 +9,7 @@ use crate::{
     glare::Glare,
     gpu::Gpu,
     lasting::{Given, Reconstruction},
+    reveal::{Revealer, Told},
     scene::Exposure,
     shaders::{
         Finding, Metering, Settling, cut, found, gathered, metered, passed, settled, sky, surface,
@@ -48,6 +49,7 @@ pub struct Painter {
     found: Compute,
     reconstruction: Reconstruction,
     glare: Glare,
+    revealer: Revealer,
 }
 
 #[derive(Clone, Copy)]
@@ -55,6 +57,7 @@ pub(crate) struct Painted {
     pub light: Picture,
     pub glare: Picture,
     pub metered: Picture,
+    pub bare: Option<Picture>,
     seen: Picture,
     away: Picture,
 }
@@ -113,6 +116,7 @@ impl Painter {
             found: Compute::new(device, &found::PROGRAM, &found::COMPUTE_MAIN)?,
             reconstruction: Reconstruction::new(gpu)?,
             glare: Glare::new(gpu)?,
+            revealer: Revealer::new(gpu)?,
         })
     }
 
@@ -305,29 +309,44 @@ impl Painter {
             metered: graph.picture_left_in(&eye.metered, ONE_NUMBER, Format::FourFloats),
         };
 
-        let light = if readied.reconstructs() {
+        let (light, reference, live) = if readied.reconstructs() {
             let found = self
                 .reconstruction
                 .of(graph, world, &eye.lasting, readied, &given);
-            let settled = self.settled(graph, eye, readied, found.raw);
+            let settled = self.settled(graph, eye, readied, found.live.fresh);
 
-            self.reconstruction.eased(
+            let eased = self.reconstruction.eased(
                 graph,
                 readied.shown,
                 readied.settled,
                 found.resolved,
                 settled,
-            )
+            );
+
+            (eased, settled.mean, Some(found.live))
         } else {
             let light = self.traced(graph, world, readied, &given);
 
-            self.settled(graph, eye, readied, light).mean
+            let mean = self.settled(graph, eye, readied, light).mean;
+
+            (mean, mean, None)
         };
+
+        let told = Told {
+            seen,
+            surfaces: given.surfaces,
+            reference,
+            live,
+        };
+        let bare = readied
+            .reveals
+            .and_then(|reveal| self.revealer.revealed(graph, readied, reveal, &told));
 
         Ok(Painted {
             light,
             glare: self.glare.around(graph, readied.shown, light),
             metered: self.metered(graph, eye, readied, light),
+            bare,
             seen,
             away: given.surfaces.away,
         })

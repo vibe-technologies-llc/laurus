@@ -4,6 +4,8 @@ use std::{
     time::Duration,
 };
 
+use laurus_runtime::Aspect;
+
 use crate::error::{Error, Result};
 
 const SCENES: &str = "scenes";
@@ -12,11 +14,13 @@ const SIZE_OF_A_CAPTURE: [u32; 2] = [1920, 1080];
 const MOST_ACROSS: u32 = 16_384;
 const LONGEST_PLAYED: Duration = Duration::from_secs(3600);
 
-pub const HELP: &str = "laurus [scene] [--view name]
+pub const HELP: &str = "laurus [scene] [--view name] [--shows aspect]
 laurus new <folder>
 laurus capture <scene> [--view name] [--frames n] [--size WxH] [--hdr] [--out file.png]
                [--walking metres-a-second] [--traced percent] [--times] [--after seconds]
+               [--shows aspect]
 laurus views <scene>
+laurus aspects
 laurus bindings
 laurus scripting
 
@@ -27,6 +31,9 @@ New begins a project: a scene to walk about in and a few plain shapes to build w
 A capture settles on a still view, or is the last frame of a walk to it as it is played.
 With --traced each side of a walk's frame is traced at that share of what is shown.
 With --after the game of the scene is played for so long before it is looked at.
+With --shows one aspect of the picture is shown, as its normals or its roughness; aspects
+lists them. In a window F3 goes through them, F2 puts them beside the picture and F4
+shows the picture again.
 With --times it says how long the device took over each pass of a frame.
 
 Bindings are printed as they are written in bindings.toml, in the laurus folder of
@@ -40,6 +47,7 @@ LAURUS_LOG says what is logged: warn, laurus_runtime=debug, or several with comm
 #[derive(Clone, Debug, PartialEq)]
 pub enum Asked {
     Help,
+    Aspects,
     Bindings,
     Scripting,
 
@@ -54,6 +62,7 @@ pub enum Asked {
     Window {
         scene: Option<PathBuf>,
         view: Option<String>,
+        shows: Option<Aspect>,
     },
 
     Capture {
@@ -66,6 +75,7 @@ pub enum Asked {
         hdr: bool,
         times: bool,
         after: Duration,
+        shows: Option<Aspect>,
         into: PathBuf,
     },
 }
@@ -81,6 +91,7 @@ struct Options {
     hdr: bool,
     times: bool,
     after: Duration,
+    shows: Option<Aspect>,
     out: Option<PathBuf>,
 }
 
@@ -163,6 +174,13 @@ impl Options {
                     options.after = seconds(&asked).ok_or(Error::NotSeconds { word: asked })?;
                 }
 
+                "--shows" => {
+                    let asked = value()?;
+
+                    options.shows =
+                        Some(Aspect::named(&asked).ok_or(Error::NoSuchAspect { word: asked })?);
+                }
+
                 "--traced" => {
                     let asked = value()?;
 
@@ -195,6 +213,7 @@ impl Asked {
 
         match words.as_slice() {
             ["help"] => Ok(Self::Help),
+            ["aspects"] => Ok(Self::Aspects),
             ["bindings"] => Ok(Self::Bindings),
             ["scripting"] => Ok(Self::Scripting),
             ["capture" | "views"] => Err(Error::NoScene),
@@ -203,6 +222,7 @@ impl Asked {
             [] => Ok(Self::Window {
                 scene: None,
                 view: options.view,
+                shows: options.shows,
             }),
 
             ["new", folder] => Ok(Self::New {
@@ -223,6 +243,7 @@ impl Asked {
                 hdr: options.hdr,
                 times: options.times,
                 after: options.after,
+                shows: options.shows,
                 into: options.out.unwrap_or_else(|| {
                     Path::new(Path::new(named).file_stem().unwrap_or_default())
                         .with_extension("png")
@@ -232,6 +253,7 @@ impl Asked {
             [named] => Ok(Self::Window {
                 scene: Some(scene(named)),
                 view: options.view,
+                shows: options.shows,
             }),
 
             [_, extra, ..] => Err(Error::OneWordTooMany {
@@ -245,6 +267,8 @@ impl Asked {
 mod tests {
     use std::{path::PathBuf, time::Duration};
 
+    use laurus_runtime::Aspect;
+
     use super::Asked;
     use crate::error::{Error, Result};
 
@@ -257,6 +281,7 @@ mod tests {
         let window = |path: &str| Asked::Window {
             scene: Some(PathBuf::from(path)),
             view: None,
+            shows: None,
         };
 
         assert_eq!(asked("bistro").unwrap(), window("scenes/bistro.toml"));
@@ -269,7 +294,7 @@ mod tests {
     #[test]
     fn a_capture_takes_its_options_in_any_order() {
         assert_eq!(
-            asked("capture --size 64x32 bistro --hdr --frames 8 --view Camera --out a.png --walking 1.5 --times --traced 50 --after 2.5")
+            asked("capture --size 64x32 bistro --hdr --frames 8 --view Camera --out a.png --walking 1.5 --times --traced 50 --after 2.5 --shows mirrored-colour")
                 .unwrap(),
             Asked::Capture {
                 scene: PathBuf::from("scenes/bistro.toml"),
@@ -281,6 +306,7 @@ mod tests {
                 hdr: true,
                 times: true,
                 after: Duration::from_millis(2500),
+                shows: Some(Aspect::MirroredColour),
                 into: PathBuf::from("a.png"),
             }
         );
@@ -313,6 +339,10 @@ mod tests {
         assert!(matches!(
             asked("capture bistro --after -1"),
             Err(Error::NotSeconds { word }) if word == "-1"
+        ));
+        assert!(matches!(
+            asked("bistro --shows wonder"),
+            Err(Error::NoSuchAspect { word }) if word == "wonder"
         ));
         assert!(matches!(
             asked("bistro --view"),

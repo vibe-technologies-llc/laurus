@@ -8,6 +8,7 @@ use crate::{
     eye::{Readied, fogged_over},
     gpu::Gpu,
     painter::{Settled, Surfaces, shows_the_world},
+    reveal::Live,
     shaders::{
         Blending, Drifting, Easing, Merged, Resolving, Reusing, Shading, Smoothing, Softening,
         blended, bounced, composed, drifted, eased, fogged, lit, merged, resolved, reused, shaded,
@@ -47,10 +48,10 @@ pub struct Given {
 }
 
 #[derive(Clone, Copy)]
-struct Light {
-    scattered: Picture,
-    mirrored: Picture,
-    sun: Picture,
+pub struct Light {
+    pub scattered: Picture,
+    pub mirrored: Picture,
+    pub sun: Picture,
 }
 
 #[derive(Clone, Copy)]
@@ -102,7 +103,7 @@ pub struct Reconstruction {
 }
 
 pub struct Reconstructed {
-    pub raw: Picture,
+    pub live: Live,
     pub resolved: Picture,
 }
 
@@ -645,13 +646,20 @@ impl Reconstruction {
             self.blended(graph, lasting, readied, &given.surfaces, light, before);
 
         let light = self.smoothed(graph, lasting, readied, &given.surfaces, light, moments);
-        let light = self.composed(graph, readied, given, light, fog);
-        let resolved = self.resolved(graph, lasting, readied, given, light);
+        let composed = self.composed(graph, readied, given, light, fog);
+        let resolved = self.resolved(graph, lasting, readied, given, composed);
 
         graph.keep_picture(given.surfaces.facing, &lasting.facing);
         graph.keep_picture(given.surfaces.away, &lasting.away);
 
-        Reconstructed { raw, resolved }
+        Reconstructed {
+            live: Live {
+                light,
+                moments,
+                fresh: raw,
+            },
+            resolved,
+        }
     }
 
     pub fn eased<'a>(

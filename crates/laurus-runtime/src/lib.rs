@@ -33,17 +33,19 @@ mod verbs;
 #[cfg(target_os = "linux")]
 mod walk;
 
-pub use laurus_platform::{Extent, Request, Size};
-pub use laurus_render::{Complaints, Effort, Gpu, Timed, Traced, Turns, Validation};
+pub use laurus_platform::{Event, Extent, Key, Press, Request, Size};
+pub use laurus_render::{
+    Aspect, Complaints, Effort, Gpu, Overlay, Reveal, Timed, Traced, Turns, Validation,
+};
 
 #[cfg(target_os = "linux")]
 pub use crate::{
     backend::Window,
     capture::{Capture, Filming, captured, captured_under, without_a_window},
     error::{Error, Result},
-    game::{Asked, Bound, Fixed, Game, Phase, Plugin, Seat, Taped},
+    game::{Asked, Bound, Fixed, Game, Phase, Plugin, Revealed, Seat, Taped},
     models::Named,
-    overseer::{Around, Overseer, Oversight, Pointed, Watched},
+    overseer::{Around, Nobody, Overseer, Oversight, Pointed, Watched},
     person::Person,
     prefabs::PrefabFiles,
     project::{Opened, begin_a_scene, scene_asked_for},

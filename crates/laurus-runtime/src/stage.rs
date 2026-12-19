@@ -12,12 +12,14 @@ use laurus_audio::{Desk, Ears};
 use laurus_color::Primaries;
 use laurus_input::Controls;
 use laurus_physics::Forms;
-use laurus_render::{Cone, Exposure, Fog, Found, Gpu, Lamp, Placing, Scene, Sky, View, World};
+use laurus_render::{
+    Cone, Exposure, Fog, Found, Gpu, Lamp, Placing, Reveal, Scene, Sky, View, World,
+};
 use laurus_scene::{self as scene, Id, Known, Name, Registry, Spot, Standing, Whole};
 
 use crate::{
     error::{Error, Result},
-    game::{Bound, Game, Seat},
+    game::{Bound, Game, Revealed, Seat},
     governor::A_SIXTIETH,
     models::{METERED, Models, Named, light_of},
     overseer::Pointed,
@@ -548,6 +550,14 @@ impl Stage {
             sky: self.shown.sky,
             fog: self.shown.fog,
         }
+    }
+
+    pub fn reveals(&mut self, reveal: Option<Reveal>) {
+        self.game.world.insert_resource(Revealed(reveal));
+    }
+
+    pub fn revealed(&self) -> Option<Reveal> {
+        self.game.world.resource::<Revealed>().0
     }
 
     pub fn views(&mut self) -> Vec<Named> {

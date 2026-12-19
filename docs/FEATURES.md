@@ -209,8 +209,8 @@ distance. One system decides it for everything the frame pays for, and one gover
 
 ## Editor
 
-- [M] **Debug views that belong to the engine**, so a game can show them too: each G-buffer
-  channel, ray counts, the reference accumulation beside the real-time frame.
+- [S] **What a frame costs, in the editor**: how long the device took over each pass, as
+  `laurus capture --times` prints it, and how many rays each pixel cast, which no shader counts yet.
 - [S] **What a script takes, in the inspector.** The variables a scene gives a script are shown and
   changed; one it does not give yet can only be added by hand, though the script's own file says
   which there are and what each is when nobody gives it.

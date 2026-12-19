@@ -166,6 +166,19 @@ missing.** Supporting one would mean writing the raster lighting path this desig
   The time is the display's: as many whole refreshes as fit in a sixtieth of a second and never
   less than one (`time_for`), so 13.9 ms at 144 Hz, and a sixtieth until a picture has been seen.
 
+## Looking inside
+
+- **An `Aspect` of the picture can be shown instead of it**: what the G-buffer holds, light by itself,
+  how much a pixel remembers, what one frame traced, the mean of all of them. A `Shot` says which
+  (`Reveal`), and from how far across, so the picture can stand to the left of it. `revealed` writes it
+  over a frame made in full, so nothing is forgotten by looking, the meter goes on reading the
+  picture, and `bared` puts it through the same display mapping: a light is developed as the picture
+  is, and what is already a colour only encoded
+  (`what_is_revealed_is_what_the_surface_holds_and_the_picture_stays_beside_it`).
+- The list is one enum (`aspect.rs`), which the build script also reads to number it for the shader.
+- It is the engine's, not the editor's: a game sets `Revealed` in its world, `laurus` goes through
+  them with F3 and captures one with `--shows`, the editor has a menu.
+
 ## Scale
 
 Laurus is for open worlds and dense photorealistic scenes. Every structure is chosen for the

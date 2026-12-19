@@ -33,7 +33,6 @@ hans (`~/workspace/hans`, the earlier engine) learnt the hard way.
 Chosen for 0.1.0, in the order they depend on each other: what a person needs to make a small game
 of their own from nothing, in the editor there is. Each is described in `FEATURES.md`.
 
-- [M · 0.1.0] **Debug views that belong to the engine** (*Editor*).
 - [S · 0.1.0] **The clipboard** (*Input*).
 - [S · 0.1.0] **Volumes a person sets** (*Sound*).
 - [M · 0.1.0] **Music, streamed** (*Sound*).

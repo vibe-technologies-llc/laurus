@@ -130,6 +130,7 @@ fn what_is_laid_over_the_world_covers_it_and_the_world_keeps_to_its_place() {
         effort: Effort::REFERENCE,
         size: WORLD_IN.size,
         since_the_last: Duration::MAX,
+        reveals: None,
     };
 
     let mut seen = |overlay: &Overlay<'_>, pixels: &ImageDescription| {

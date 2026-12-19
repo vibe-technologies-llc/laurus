@@ -1,5 +1,7 @@
 use std::path::{Path, PathBuf};
 
+use laurus_render::Aspect;
+
 use crate::error::{Error, Result};
 
 const SCENES: &str = "scenes";
@@ -8,12 +10,14 @@ const MOST_ACROSS: u32 = 16_384;
 
 pub const HELP: &str = "laurus-editor [scene]
 laurus-editor <scene> --picture file.png [--size WxH] [--selects entity]
+              [--shows aspect]
 
 A scene is a path to its file, the name of one in the scenes folder, or the folder of a
 project, which says what it opens. With none, the project one stands in is opened.
 
 With --picture no window is opened: the editor is drawn once, as it would show the
-scene, and written into the file. With --selects an entity of it is selected first.
+scene, and written into the file. With --selects an entity of it is selected first,
+and with --shows the view shows one aspect of the picture: colour, normals and so on.
 
 LAURUS_LOG says what is logged: warn, laurus_runtime=debug, or several with commas.";
 
@@ -29,6 +33,7 @@ pub enum Asked {
         scene: PathBuf,
         size: [u32; 2],
         selects: Option<String>,
+        shows: Option<Aspect>,
         into: PathBuf,
     },
 }
@@ -60,6 +65,7 @@ impl Asked {
         let mut named = None;
         let mut picture = None;
         let mut selects = None;
+        let mut shows = None;
         let mut across = SIZE_OF_A_PICTURE;
 
         while let Some(word) = words.next() {
@@ -73,6 +79,12 @@ impl Asked {
                 "help" | "--help" => return Ok(Self::Help),
                 "--picture" => picture = Some(PathBuf::from(value()?)),
                 "--selects" => selects = Some(value()?),
+
+                "--shows" => {
+                    let asked = value()?;
+
+                    shows = Some(Aspect::named(&asked).ok_or(Error::NoSuchAspect { word: asked })?);
+                }
 
                 "--size" => {
                     let asked = value()?;
@@ -97,6 +109,7 @@ impl Asked {
                 scene,
                 size: across,
                 selects,
+                shows,
                 into,
             }),
         }
@@ -106,6 +119,8 @@ impl Asked {
 #[cfg(test)]
 mod tests {
     use std::path::PathBuf;
+
+    use laurus_render::Aspect;
 
     use super::Asked;
     use crate::error::{Error, Result};
@@ -128,11 +143,12 @@ mod tests {
     #[test]
     fn a_picture_takes_its_options_in_any_order() {
         assert_eq!(
-            asked("--size 64x32 a/b.toml --picture b.png --selects lamp").unwrap(),
+            asked("--size 64x32 a/b.toml --picture b.png --selects lamp --shows normals").unwrap(),
             Asked::Picture {
                 scene: PathBuf::from("a/b.toml"),
                 size: [64, 32],
                 selects: Some("lamp".to_owned()),
+                shows: Some(Aspect::Normals),
                 into: PathBuf::from("b.png"),
             }
         );
@@ -148,6 +164,10 @@ mod tests {
         assert!(matches!(
             asked("bistro --size 0x4"),
             Err(Error::NotASize { word }) if word == "0x4"
+        ));
+        assert!(matches!(
+            asked("bistro --shows wonder"),
+            Err(Error::NoSuchAspect { word }) if word == "wonder"
         ));
         assert!(matches!(
             asked("bistro --picture"),

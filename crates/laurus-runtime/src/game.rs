@@ -15,6 +15,7 @@ use laurus_physics::{
     Body, Forms, Physics, Solid, Touches, Walker, bodies_move, bodies_take_their_places,
     walkers_walk,
 };
+use laurus_render::Reveal;
 use laurus_scene::{
     Clock, Known, Part, Registry, Scene, everything_stands, remembers_where_it_was,
 };
@@ -92,6 +93,9 @@ pub struct Taped {
     pub frame: Input,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Resource)]
+pub struct Revealed(pub Option<Reveal>);
+
 pub trait Plugin: Send + Sync {
     fn plugged(&self, into: &mut Game) -> Result<()>;
 }
@@ -128,6 +132,7 @@ impl Default for Game {
 
         world.init_resource::<Asked>();
         world.init_resource::<Seat>();
+        world.init_resource::<Revealed>();
         world.init_resource::<Physics>();
         world.init_resource::<Touches>();
         world.init_resource::<Forms>();

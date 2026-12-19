@@ -45,7 +45,7 @@ pub trait Overseer {
     fn overlay(&self) -> Option<Overlay<'_>>;
 }
 
-pub(crate) struct Nobody;
+pub struct Nobody;
 
 impl Overseer for Nobody {
     fn oversees(&mut self, around: Around<'_>) -> Result<Oversight> {

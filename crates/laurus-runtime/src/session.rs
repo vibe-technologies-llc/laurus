@@ -389,6 +389,7 @@ impl Session {
                         effort: playing.governor.effort(),
                         size: self.renderer.size(),
                         since_the_last: passed,
+                        reveals: playing.stage.revealed(),
                     },
                     points_at: overseen.asks_what_is_at,
                 }))
@@ -417,8 +418,12 @@ impl Session {
         Ok(Step::Drew(drawn))
     }
 
-    pub fn run(mut self) -> Result<()> {
-        while self.frame()? != Step::Closed {}
+    pub fn run(self) -> Result<()> {
+        self.run_under(&mut Nobody)
+    }
+
+    pub fn run_under(mut self, overseer: &mut dyn Overseer) -> Result<()> {
+        while self.frame_under(overseer)? != Step::Closed {}
 
         Ok(())
     }

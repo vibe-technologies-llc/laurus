@@ -156,7 +156,8 @@ Decided; do not propose again without new evidence.
 - `rust-formatter` formats Rust and TOML, `rust-formatter --check` checks; never `cargo fmt`.
 - `cargo run --release -p laurus -- <scene>` plays a scene of `scenes/` or a project's folder;
   `-- new <folder>` begins a project (`scene.md`); `-- capture <scene>`
-  writes a PNG of one, which is how a change to the picture is looked at (`scene.md`), and
+  writes a PNG of one, which is how a change to the picture is looked at (`scene.md`), with
+  `--shows <aspect>` of one part of it alone (`render.md`), and
   `-- scripting` prints what scripts can do (`script.md`).
 - `cargo run --release -p laurus-editor -- <scene>` edits one; `--picture file.png` draws the
   editor into a file instead, which is how a change to it is looked at (`editor.md`).

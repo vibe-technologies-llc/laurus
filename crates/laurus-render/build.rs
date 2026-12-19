@@ -1,3 +1,6 @@
+#[path = "src/aspect.rs"]
+mod aspect;
+
 use std::{
     env,
     error::Error as _,
@@ -6,6 +9,8 @@ use std::{
     process::ExitCode,
 };
 
+use aspect::Aspect;
+
 const OUT_DIR: &str = "OUT_DIR";
 const MANIFEST_DIR: &str = "CARGO_MANIFEST_DIR";
 const SOURCES: &str = "shaders";
@@ -13,6 +18,7 @@ const BUILT_INTO: &str = "shaders";
 const GENERATED_UNDER: &str = "slang";
 const COLOUR_MODULE: &str = "generated/colour.slang";
 const COLOUR_MODULE_NAME: &str = "colour";
+const ASPECT_MODULE: &str = "generated/aspect.slang";
 const VOCABULARY: &str = "laurus_vk::shader";
 
 #[derive(Debug, thiserror::Error)]
@@ -51,6 +57,19 @@ fn written(path: &Path, text: &str) -> Result<(), Error> {
     fs::write(path, text).map_err(writing)
 }
 
+fn aspects() -> String {
+    let numbered = Aspect::ALL.map(|aspect| {
+        let name = aspect.name().replace('-', "_").to_uppercase();
+
+        format!(
+            "public static const uint {name} = {};\n",
+            aspect.in_a_shader()
+        )
+    });
+
+    format!("module aspect;\n\n{}", numbered.concat())
+}
+
 fn built() -> Result<(), Error> {
     let out = told_by_cargo(OUT_DIR)?;
     let sources = told_by_cargo(MANIFEST_DIR)?.join(SOURCES);
@@ -60,6 +79,8 @@ fn built() -> Result<(), Error> {
         &generated.join(COLOUR_MODULE),
         &laurus_color::slang::constants(COLOUR_MODULE_NAME),
     )?;
+
+    written(&generated.join(ASPECT_MODULE), &aspects())?;
 
     let built = laurus_shader::build(&laurus_shader::Request {
         also_imported_from: &[&generated],

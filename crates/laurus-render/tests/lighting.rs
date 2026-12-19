@@ -5,9 +5,9 @@ use laurus_color::ImageDescription;
 use laurus_core::{Coding, Corner, Grid};
 use laurus_platform::Size;
 use laurus_render::{
-    ColoursIn, Cone, Cut, Effort, Error, Exposure, Finish, Fog, Gpu, Lamp, Loader, Material,
-    MeshId, Placing, Scene, Shape, Shot, Sky, Studio, Texels, Textured, Traced, Turns, Validation,
-    View, World,
+    Aspect, ColoursIn, Cone, Cut, Effort, Error, Exposure, Finish, Fog, Gpu, Lamp, Loader,
+    Material, MeshId, Placing, Reveal, Scene, Shape, Shot, Sky, Studio, Texels, Textured, Traced,
+    Turns, Validation, View, World,
 };
 
 use crate::gpu_is_skipped;
@@ -205,6 +205,7 @@ impl Lit {
             effort,
             size: self.size,
             since_the_last: Duration::MAX,
+            reveals: None,
         });
         let light = self
             .studio
@@ -351,6 +352,7 @@ fn a_world_takes_in_redresses_and_lets_go_of_what_is_loaded_while_it_is_seen() {
                 effort: Effort::REFERENCE,
                 size: PICTURE,
                 since_the_last: Duration::MAX,
+                reveals: None,
             }],
             &ImageDescription::UNDESCRIBED,
         )
@@ -815,6 +817,7 @@ fn a_metered_picture_is_shown_alike_however_bright_the_scene_is() {
                     effort: Effort::REFERENCE,
                     size: PICTURE,
                     since_the_last: Duration::MAX,
+                    reveals: None,
                 }],
                 &ImageDescription::UNDESCRIBED,
             )
@@ -1045,6 +1048,88 @@ fn light_through_a_gap_hangs_in_the_fog_alike_live_and_traced_to_the_end() {
             );
         }
     }
+
+    lit.heard_nothing();
+}
+
+#[test]
+fn what_is_revealed_is_what_the_surface_holds_and_the_picture_stays_beside_it() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let mut lit = Lit::of(&[floor(0.5)]);
+
+    let view = down_at_the_floor(NO_STOPS);
+    let middle = PICTURE.width as usize / 2;
+
+    let mut shown = |effort, reveals| {
+        let shot = Shot {
+            scene: Scene {
+                placings: &lit.placings,
+                lamps: &[],
+                sky: Sky {
+                    lux_above_the_air: 120_000.0,
+                    ..NIGHT
+                },
+                fog: None,
+            },
+            view,
+            effort,
+            size: PICTURE,
+            since_the_last: Duration::MAX,
+            reveals,
+        };
+
+        lit.studio
+            .filmed(
+                &lit.world,
+                repeat_n(shot, 4),
+                &ImageDescription::UNDESCRIBED,
+            )
+            .expect("frames that ran")
+            .developed
+    };
+    let is = |found: [f32; 4], wanted: [f32; 3]| {
+        found
+            .iter()
+            .zip(wanted)
+            .all(|(found, wanted)| (found - wanted).abs() < 0.01)
+    };
+
+    let plain = shown(Effort::REFERENCE, None);
+
+    let grey = 0.5_f32.powf(1.0 / 2.2);
+    let from_the_middle = Reveal {
+        aspect: Aspect::Colour,
+        from: 0.5,
+    };
+    let beside = shown(Effort::REFERENCE, Some(from_the_middle));
+
+    assert_eq!(beside[..middle - 1], plain[..middle - 1]);
+    assert!(
+        is(beside[middle + 1], [grey; 3]),
+        "{:?}",
+        beside[middle + 1]
+    );
+    assert!(!is(plain[middle + 1], [grey; 3]));
+
+    for (aspect, wanted) in [
+        (Aspect::Roughness, [1.0; 3]),
+        (Aspect::MirroredColour, [0.0; 3]),
+        (Aspect::Normals, [0.5, 1.0, 0.5]),
+        (Aspect::Facing, [0.5, 1.0, 0.5]),
+        (Aspect::Motion, [0.5; 3]),
+        (Aspect::Sun, [1.0; 3]),
+    ] {
+        let found = shown(Effort::LIVE, Some(Reveal::of(aspect)))[middle];
+
+        assert!(is(found, wanted), "{aspect:?}: {found:?}");
+    }
+
+    let untold = shown(Effort::REFERENCE, Some(Reveal::of(Aspect::Memory)));
+
+    assert_eq!(untold, plain);
 
     lit.heard_nothing();
 }

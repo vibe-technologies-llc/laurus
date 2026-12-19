@@ -4,7 +4,7 @@ use egui::{
     Align2, Color32, Key, PointerButton, Pos2, Rect, Response, RichText, Sense, Stroke, Ui, vec2,
 };
 use glam::{DVec3, EulerRot, Mat3, Quat, Vec3};
-use laurus_render::View;
+use laurus_render::{Aspect, View};
 use laurus_runtime::{Pointed, Reach, Stage};
 use laurus_scene::{Id, Lamp, Spot, Standing, View as Seen};
 
@@ -726,6 +726,39 @@ pub fn tools(ui: &mut Ui, bench: &mut Bench) {
         .on_hover_text("Mark lamps, views, sounds and people")
         .clicked()
         .then(|| bench.shows_what_is_not_seen = !bench.shows_what_is_not_seen);
+}
+
+pub fn called(aspect: Aspect) -> String {
+    let mut letters = aspect.name().chars();
+
+    letters
+        .next()
+        .into_iter()
+        .flat_map(char::to_uppercase)
+        .chain(letters)
+        .map(|letter| if letter == '-' { ' ' } else { letter })
+        .collect()
+}
+
+pub fn shows_menu(ui: &mut Ui, bench: &mut Bench) {
+    let said = match bench.reveals {
+        None => RichText::new("Shows"),
+        Some(aspect) => RichText::new(called(aspect)).color(look::PLAYING),
+    };
+
+    ui.menu_button(said, |ui| {
+        ui.selectable_value(&mut bench.reveals, None, "The picture");
+        ui.separator();
+
+        for aspect in Aspect::ALL {
+            ui.selectable_value(&mut bench.reveals, Some(aspect), called(aspect))
+                .on_hover_text(aspect.said());
+        }
+
+        ui.separator();
+        ui.checkbox(&mut bench.reveals_beside, "Beside the picture")
+            .on_hover_text("The picture on the left and what is shown of it on the right");
+    });
 }
 
 pub fn views_menu(ui: &mut Ui, bench: &mut Bench, views: &[(String, View)]) {
