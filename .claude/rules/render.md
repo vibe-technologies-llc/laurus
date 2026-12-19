@@ -7,10 +7,10 @@ paths:
 
 # The renderer
 
-The Vulkan instance, the choice of a device, the surface, the swapchain, the shader build and
-one pipeline are built, and what is presented is a calibrated test pattern; the rest are the
-decisions the first code is written against. Each becomes a rule with its test as it lands, and the order of work
-is `docs/ROADMAP.md`.
+The Vulkan instance, the choice of a device, the surface, the swapchain, memory, the shader
+build, one pipeline and the frame graph that runs it are built, and what is presented is a
+calibrated test pattern; the rest are the decisions the first code is written against. Each
+becomes a rule with its test as it lands, and the order of work is `docs/ROADMAP.md`.
 
 ## The frame
 
@@ -91,9 +91,8 @@ world it must eventually hold, not for the test scene in front of it.
   and no order of dropping is wrong (`a_device_outlives_the_instance_it_was_opened_from`).
 - **The main queue is used by one thread at a time**: it sits behind a lock inside the device
   and every submission and presentation goes through `with_the_main_queue`.
-- **The frame is a graph that is sorted, not a list that is ordered by hand.** A pass declares
-  what it reads and writes; order, barriers, lifetimes and which queue runs it follow from the
-  declarations. Hans executed passes in registration order with one state per image, which
+- **The frame is a graph that is sorted, not a list that is ordered by hand** (*The frame
+  graph*, below). Hans executed passes in registration order with one state per image, which
   made work on a second queue "a replacement graph".
 
 ## Presenting
@@ -117,15 +116,16 @@ world it must eventually hold, not for the test scene in front of it.
 - **The swapchain is the size of the window in pixels** where the surface leaves the size to
   it, as Wayland does (`extent_for`); one image more than the surface's least and never fewer
   than three, within its most (`image_count`); presented first in, first out.
-- **An acquired image is always presented.** `acquire` lends the swapchain to a `Frame`, and
-  the only thing a frame can do is fill itself (`clear`, or `fill` with a pipeline) and
-  present, so nothing else touches the swapchain meanwhile and no image is left acquired: a
-  frame handed a pipeline that does not fit it is cleared and presented before the error is
-  returned. A wait that runs out is `NotReady`, not
-  an error, so a hidden window never stalls the loop that also answers the compositor.
+- **An acquired image is always presented.** `acquire` lends the swapchain to a `Frame`, and a
+  frame can only be cleared and presented (`clear`) or lent on to a graph (`presenting`), which
+  presents it when it is run, so nothing else touches the swapchain meanwhile and no image is
+  left acquired: a graph that is wrong, or draws nothing into the frame
+  (`NothingDrawnIntoTheFrame`), presents it cleared before the error is returned. A wait that
+  runs out is `NotReady`, not an error, so a hidden window never stalls the loop that also
+  answers the compositor.
 - **A swapchain that no longer fits says so and is rebuilt before the next frame**
   (`Presented::Stale`, `Acquired::OutOfDate`). Rebuilding waits for the device first; retiring
-  the old one for the frames in flight comes with the frame graph.
+  the old one for the frames in flight is open work (`docs/ROADMAP.md`).
 - **The whole path is proven in a window**: `laurus-runtime`'s tests open one in the hosted
   compositor (`platform.md`), present through Vulkan under validation, and pass when the
   compositor has put the window on screen, the picture has followed the output's scale and
@@ -156,22 +156,60 @@ world it must eventually hold, not for the test scene in front of it.
   `small_things_share_the_blocks_already_reserved`,
   `what_is_larger_than_a_block_is_given_one_of_its_own`).
 
-## Pipelines and targets
+## Pipelines
 
-- **A pipeline is made for a `Canvas`**, which is what a swapchain or a `Target` says it is
-  drawn into: a pixel format on a device. `fits` says whether it still does after a swapchain
-  was rebuilt, and drawing through one that does not is `PipelineOfAnotherFormat`, never a
-  wrong picture.
+- **A pipeline is made for a `Canvas`**, which is what a swapchain or a `Recorder` says its
+  pictures are: a pixel format on a device. `fits` says whether it still does after a
+  swapchain was rebuilt, and drawing through one that does not is `PipelineOfAnotherFormat`,
+  never a wrong picture; one made on another device is `OfAnotherDevice`.
 - **`Pipeline::filling` covers the picture with one triangle** and no vertex data, from a
   program's vertex and fragment entry points; an entry the program does not hold at that
   stage is `EntryNotInTheProgram`. What is pushed must be exactly as many bytes as the
   program declares (`PushedBytesDiffer`). A program that binds resources is refused
-  (`ProgramBindsResources`) until descriptor sets land with the frame graph.
-- **A `Target` is a picture off screen that is read back**: thirty-two bit floats a channel,
-  so what a shader wrote is compared without the rounding of a display format. It is what a
-  test draws into.
+  (`ProgramBindsResources`) until a pass can read a picture (`docs/ROADMAP.md`).
 - **The renderer's shaders are built by its build script** over `laurus-shader`, into a
   module of the crate, `shaders`, whose vocabulary is `laurus-vk`'s `shader` module.
+
+## The frame graph
+
+- **Every command of a frame is recorded through a graph, and the graph is in `laurus-vk`.**
+  The layouts and barriers that make a command valid are preconditions of the foreign calls,
+  so the types that make them true sit with the `unsafe`; the renderer declares the frame and
+  records nothing itself. A pass is a kind of work (`fill`, `read`), never a closure handed a
+  command buffer, so what it reads and writes is what it does and cannot be declared wrongly.
+- **Writing a picture gives a new version of it, and a pass names the version it reads.** From
+  that alone the planner (`Declared`, arithmetic with no device in it) derives the frame: a
+  pass runs after the one that wrote what it reads and before the one that replaces it,
+  however they were declared
+  (`a_reader_of_an_older_version_runs_before_the_pass_that_replaces_it`); a pass whose work
+  reaches neither a reading nor the frame is not run
+  (`a_pass_whose_work_reaches_nothing_kept_is_not_run`); passes that each wait on another are
+  `PassesWaitOnEachOther`, never a hang. The order of declaration only breaks ties.
+- **Pictures share an image when they are the same shape and one is done before the other
+  starts** (`two_things_in_use_at_once_never_share_a_home`), so a frame holds as many images
+  as are alive at once, not as many as it names
+  (`pictures_share_an_image_only_when_one_is_done_before_the_other_starts`).
+- **Barriers follow from what each pass does.** `Access` is what a pass does to an image, with
+  the stage, the access and the layout that go with it; the recorder walks the plan and
+  `moved` takes an image from what the pass before left it as to what the next one needs. An
+  image keeps its state from frame to frame, and one a swapchain has just lent starts as
+  `Acquired`, waiting at the stage its semaphore is waited at.
+- **What is wrong with a graph is said when it is run.** Declaring never fails in the
+  caller's hands: the first fault is kept (`Misdeclared`, a pipeline that does not fit, a
+  picture with no pixels) and `run` returns it, after presenting cleared the frame the graph
+  was lent. So a frame is presented in one place whatever went wrong before it
+  (`what_is_wrong_with_a_graph_is_said_when_it_is_run`).
+- **A `Recorder` runs graphs and keeps between frames what they need**: the images pictures
+  live in, and `FRAMES_IN_FLIGHT` command buffers, each waited for only when its turn comes
+  again, so recording a frame never waits for the one before it.
+- **An image no graph uses any more is retired, not dropped.** It goes to the flight being
+  recorded and is freed when that flight's turn comes again, by when every frame that could
+  have used it has landed
+  (`an_image_no_graph_uses_any_more_is_retired_and_then_given_back`).
+- **Reading a picture back waits for its frame to land**, so it is for tests and captures;
+  a frame that is presented reads nothing. A picture is thirty-two bit floats a channel, so
+  what a shader wrote is compared without the rounding of a display format; other formats
+  come with the G-buffer.
 
 ## Shaders
 

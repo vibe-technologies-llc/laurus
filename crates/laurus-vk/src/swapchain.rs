@@ -7,7 +7,7 @@ use crate::{
     device::{self, Device},
     error::{Error, Op, Result},
     memory::WHOLE_COLOUR_IMAGE,
-    pipeline::{Canvas, Pipeline},
+    pipeline::Canvas,
     surface::{self, Surface},
 };
 
@@ -22,7 +22,7 @@ const COLOUR_SPACES_WANTED: [vk::ColorSpaceKHR; 2] = [
     vk::ColorSpaceKHR::SRGB_NONLINEAR,
 ];
 const IMAGES_WANTED: u32 = 3;
-const NOTHING_DRAWN: [f32; 4] = [0.0, 0.0, 0.0, 1.0];
+pub const NOTHING_DRAWN: [f32; 4] = [0.0, 0.0, 0.0, 1.0];
 const NO_LIMIT: u32 = 0;
 const THE_SWAPCHAIN_DECIDES: u32 = u32::MAX;
 const ALPHA_IN_ORDER_OF_PREFERENCE: [vk::CompositeAlphaFlagsKHR; 4] = [
@@ -331,43 +331,42 @@ impl Drop for Swapchain {
 }
 
 impl Frame<'_> {
+    fn pictured(&self) -> &Image {
+        &self.swapchain.images[self.index as usize]
+    }
+
+    pub(crate) fn is_of(&self, device: &Arc<device::Shared>) -> bool {
+        Arc::ptr_eq(&self.swapchain.device, device)
+    }
+
+    pub(crate) const fn format(&self) -> vk::Format {
+        self.swapchain.format
+    }
+
+    pub(crate) const fn extent(&self) -> vk::Extent2D {
+        self.swapchain.extent
+    }
+
+    pub(crate) fn image(&self) -> vk::Image {
+        self.pictured().raw
+    }
+
+    pub(crate) fn view(&self) -> vk::ImageView {
+        self.pictured().view
+    }
+
+    pub(crate) fn acquired(&self) -> vk::Semaphore {
+        self.pictured().acquired
+    }
+
+    pub(crate) fn drawn(&self) -> vk::Semaphore {
+        self.pictured().drawn
+    }
+
     pub fn clear(self, encoded: [f32; 4]) -> Result<Presented> {
-        let cleared = vk::ClearValue {
-            color: vk::ClearColorValue { float32: encoded },
-        };
-
-        self.drawn(vk::AttachmentLoadOp::CLEAR, cleared, |_, _| {})
-    }
-
-    pub fn fill(self, pipeline: &Pipeline, pushed: &[u8]) -> Result<Presented> {
-        if let Err(unfit) = pipeline.drawn_through(self.swapchain.format, pushed) {
-            self.clear(NOTHING_DRAWN)?;
-
-            return Err(unfit);
-        }
-
-        self.drawn(
-            vk::AttachmentLoadOp::DONT_CARE,
-            vk::ClearValue::default(),
-            |commands, extent| pipeline.fill(commands, extent, pushed),
-        )
-    }
-
-    fn drawn(
-        self,
-        before: vk::AttachmentLoadOp,
-        cleared_to: vk::ClearValue,
-        draw: impl FnOnce(vk::CommandBuffer, vk::Extent2D),
-    ) -> Result<Presented> {
-        let Swapchain {
-            raw: swapchain,
-            extent,
-            images,
-            calls,
-            device,
-            ..
-        } = &*self.swapchain;
-        let image = &images[self.index as usize];
+        let image = self.pictured();
+        let extent = self.swapchain.extent;
+        let device = &self.swapchain.device;
         let raw = device.raw();
 
         let to_be_drawn_into = [vk::ImageMemoryBarrier2::default()
@@ -392,13 +391,15 @@ impl Frame<'_> {
         let cleared = [vk::RenderingAttachmentInfo::default()
             .image_view(image.view)
             .image_layout(vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL)
-            .load_op(before)
+            .load_op(vk::AttachmentLoadOp::CLEAR)
             .store_op(vk::AttachmentStoreOp::STORE)
-            .clear_value(cleared_to)];
+            .clear_value(vk::ClearValue {
+                color: vk::ClearColorValue { float32: encoded },
+            })];
         let rendered = vk::RenderingInfo::default()
             .render_area(vk::Rect2D {
                 offset: vk::Offset2D::default(),
-                extent: *extent,
+                extent,
             })
             .layer_count(1)
             .color_attachments(&cleared);
@@ -418,11 +419,6 @@ impl Frame<'_> {
                 &vk::DependencyInfo::default().image_memory_barriers(&to_be_drawn_into),
             );
             raw.cmd_begin_rendering(image.commands, &rendered);
-        }
-
-        draw(image.commands, *extent);
-
-        unsafe {
             raw.cmd_end_rendering(image.commands);
             raw.cmd_pipeline_barrier2(
                 image.commands,
@@ -446,7 +442,25 @@ impl Frame<'_> {
             .command_buffer_infos(&run)
             .signal_semaphore_infos(&signalled)];
 
-        let drawn = [image.drawn];
+        device
+            .with_the_main_queue(|queue| unsafe {
+                raw.reset_fences(&[image.done])
+                    .and_then(|()| raw.queue_submit2(queue, &submitted, image.done))
+            })
+            .map_err(Op::Submitting.failed())?;
+
+        self.present()
+    }
+
+    pub(crate) fn present(self) -> Result<Presented> {
+        let Swapchain {
+            raw: swapchain,
+            calls,
+            device,
+            ..
+        } = &*self.swapchain;
+
+        let drawn = [self.drawn()];
         let swapchains = [*swapchain];
         let indices = [self.index];
 
@@ -455,17 +469,7 @@ impl Frame<'_> {
             .swapchains(&swapchains)
             .image_indices(&indices);
 
-        let presented = device.with_the_main_queue(|queue| {
-            unsafe {
-                raw.reset_fences(&[image.done])
-                    .and_then(|()| raw.queue_submit2(queue, &submitted, image.done))
-            }
-            .map_err(Op::Submitting.failed())?;
-
-            Ok(unsafe { calls.queue_present(queue, &shown) })
-        })?;
-
-        match presented {
+        match device.with_the_main_queue(|queue| unsafe { calls.queue_present(queue, &shown) }) {
             Ok(stale) if stale || self.stale => Ok(Presented::Stale),
             Ok(_) => Ok(Presented::Shown),
             Err(vk::Result::ERROR_OUT_OF_DATE_KHR) => Ok(Presented::Stale),

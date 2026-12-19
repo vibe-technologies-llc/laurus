@@ -2,7 +2,7 @@ use std::{ffi::CStr, fmt};
 
 use ash::vk;
 
-use crate::{require::Missing, shader::Stage, version::Version};
+use crate::{graph::Misdeclared, require::Missing, shader::Stage, version::Version};
 
 pub type Result<T> = std::result::Result<T, Error>;
 
@@ -52,8 +52,18 @@ pub enum Error {
     PipelineOfAnotherFormat,
     #[error("the pipeline is pushed {wanted} bytes of constants, and {given} were given")]
     PushedBytesDiffer { given: usize, wanted: u32 },
-    #[error("a target of {width} by {height} pixels has nothing to draw into")]
-    EmptyTarget { width: u32, height: u32 },
+    #[error("a picture of {width} by {height} pixels has nothing to draw into")]
+    EmptyPicture { width: u32, height: u32 },
+    #[error("a pass of the graph {why}")]
+    Misdeclared { why: Misdeclared },
+    #[error("{passes} passes of the graph each wait for another of them to run first")]
+    PassesWaitOnEachOther { passes: usize },
+    #[error("the graph was lent a frame to present and draws nothing into it")]
+    NothingDrawnIntoTheFrame,
+    #[error("a frame lent to a graph is presented, and cannot be read back")]
+    FrameNotRead,
+    #[error("the graph names a pipeline or a frame of another device than the one it runs on")]
+    OfAnotherDevice,
     #[error("the device has no memory {wanted} that fits")]
     NoMemoryOfTheKind { wanted: Memory },
     #[error("the buffer's memory is on the device, where the host cannot read it")]

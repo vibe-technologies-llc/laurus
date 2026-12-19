@@ -1,9 +1,9 @@
 use laurus_color::{Chromaticity, ImageDescription, Luminances, Primaries, Transfer, Volume};
 use laurus_platform::Size;
-use laurus_render::{display_for, shaders::pattern};
-use laurus_vk::{Device, Error, Instance, Pipeline, Target, Validation};
+use laurus_render::shaders::pattern;
+use laurus_vk::{Error, Graph, Pipeline};
 
-use crate::gpu_is_skipped;
+use crate::{Bench, gpu_is_skipped};
 
 const PICTURE: Size = Size {
     width: 330,
@@ -155,49 +155,6 @@ fn furthest_apart(drawn: &[[f32; 4]], predicted: &[Option<[f64; 3]>]) -> f64 {
         .fold(0.0, f64::max)
 }
 
-struct Bench {
-    pipeline: Pipeline,
-    target: Target,
-    instance: Instance,
-}
-
-impl Bench {
-    fn set_up() -> Self {
-        let instance =
-            Instance::new(c"laurus-render tests", Validation::Required).expect("an instance");
-        let device = Device::open(&instance).expect("a device that can trace rays");
-
-        let target = Target::new(&device, PICTURE).expect("a target");
-        let pipeline = Pipeline::filling(
-            &target.canvas(),
-            &pattern::PROGRAM,
-            &pattern::VERTEX_MAIN,
-            &pattern::FRAGMENT_MAIN,
-        )
-        .expect("a pipeline");
-
-        Self {
-            pipeline,
-            target,
-            instance,
-        }
-    }
-
-    fn drawn_for(&mut self, pixels: &ImageDescription) -> Vec<[f32; 4]> {
-        let display = display_for(pixels).expect("a display");
-
-        self.target
-            .fill(&self.pipeline, &display.bytes())
-            .expect("a picture read back")
-    }
-
-    fn heard_nothing(&self) {
-        let complaints = self.instance.complaints();
-
-        assert_eq!(complaints.heard, 0, "{:?}", complaints.kept);
-    }
-}
-
 #[test]
 fn the_pattern_is_encoded_as_the_colour_arithmetic_predicts_for_every_kind_of_display() {
     if gpu_is_skipped() {
@@ -213,7 +170,7 @@ fn the_pattern_is_encoded_as_the_colour_arithmetic_predicts_for_every_kind_of_di
         hdr(Transfer::Gamma22),
         hdr(Transfer::Pq),
     ] {
-        let drawn = bench.drawn_for(&pixels);
+        let drawn = bench.drawn(PICTURE, &pixels);
         let predicted = predicted(&pixels);
 
         let apart = furthest_apart(&drawn, &predicted);
@@ -245,7 +202,7 @@ fn a_picture_encoded_for_another_display_is_told_apart() {
 
     let mut bench = Bench::set_up();
 
-    let drawn = bench.drawn_for(&ImageDescription::UNDESCRIBED);
+    let drawn = bench.drawn(PICTURE, &ImageDescription::UNDESCRIBED);
 
     for other in [
         piecewise(),
@@ -270,7 +227,7 @@ fn headroom_shows_as_a_ramp_that_goes_on_past_reference_white() {
     let mut bench = Bench::set_up();
     let pixels = hdr(Transfer::Gamma22);
 
-    let drawn = bench.drawn_for(&pixels);
+    let drawn = bench.drawn(PICTURE, &pixels);
     let middle_row = (PICTURE.height / 2 * PICTURE.width) as usize;
 
     let ramp = &drawn[middle_row..middle_row + PICTURE.width as usize];
@@ -292,10 +249,16 @@ fn a_pipeline_is_refused_what_it_was_not_made_for() {
     }
 
     let mut bench = Bench::set_up();
+    let mut graph = Graph::new();
 
-    let too_few = bench.target.fill(&bench.pipeline, &[0; 3]);
+    let picture = graph.picture(PICTURE);
+    let filled = graph.fill(picture, &bench.pipeline, &[0; 3]);
+
+    graph.read(filled);
+
+    let too_few = bench.recorder.run(graph);
     let swapped = Pipeline::filling(
-        &bench.target.canvas(),
+        &bench.recorder.canvas(),
         &pattern::PROGRAM,
         &pattern::FRAGMENT_MAIN,
         &pattern::VERTEX_MAIN,

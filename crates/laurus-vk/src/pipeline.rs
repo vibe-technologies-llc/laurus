@@ -161,6 +161,10 @@ impl Pipeline {
         self.format == canvas.format && Arc::ptr_eq(&self.device, &canvas.device)
     }
 
+    pub(crate) fn is_of(&self, device: &Arc<device::Shared>) -> bool {
+        Arc::ptr_eq(&self.device, device)
+    }
+
     pub(crate) fn drawn_through(&self, format: vk::Format, pushed: &[u8]) -> Result<()> {
         if format != self.format {
             return Err(Error::PipelineOfAnotherFormat);

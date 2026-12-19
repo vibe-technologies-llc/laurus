@@ -178,7 +178,7 @@ The last thing a fragment does, in `shared/display.slang`, told what to do by a 
 - **The test pattern is the proof.** A neutral grey scale, a ramp that goes on past reference
   white with a mark where it passes it, and the primaries of BT.709, Display P3 and BT.2020
   at full strength. `the_pattern_is_encoded_as_the_colour_arithmetic_predicts_for_every_kind_of_display`
-  draws it into a `Target` on the GPU for five kinds of display and holds every pixel to what
+  draws it through a graph on the GPU for five kinds of display and holds every pixel to what
   `laurus-color` computes in double precision; `a_picture_encoded_for_another_display_is_told_apart`
   shows the comparison can fail. A power curve is steep at black, so a value that should be
   nothing and is a rounding error away from it is the largest difference there is.

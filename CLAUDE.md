@@ -61,8 +61,10 @@ laurus-editor     bin: the editor
   │     │               place a backend (Wayland, PipeWire) is named
   │     ├── laurus-scene      entities with stable ids, components' stored forms, prefabs
   │     ├── laurus-asset      asset ids, stored formats and their migrations, import, cook
-  │     ├── laurus-render     graph, G-buffer raster, path-traced lighting, display mapping
-  │     │     ├── laurus-vk       Vulkan through ash behind a safe API        [unsafe]
+  │     ├── laurus-render     the frame's passes: G-buffer raster, path-traced lighting,
+  │     │     │               display mapping
+  │     │     ├── laurus-vk       Vulkan through ash behind a safe API: memory, pipelines,
+  │     │     │                   the frame graph every command is recorded through  [unsafe]
   │     │     └── laurus-shader   build tool: Slang to SPIR-V, reflection to Rust mirrors
   │     ├── laurus-input      actions and bindings over platform events
   │     ├── laurus-audio      audio contracts and the mixer

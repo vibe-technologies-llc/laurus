@@ -3,7 +3,8 @@ use std::{ffi::CStr, time::Duration};
 use laurus_color::ImageDescription;
 use laurus_platform::{Size, Window};
 use laurus_vk::{
-    Acquired, Complaints, Device, Instance, Pipeline, Presented, Surface, Swapchain, Validation,
+    Acquired, Complaints, Device, Graph, Instance, Pipeline, Presented, Recorder, Surface,
+    Swapchain, Validation,
 };
 
 use crate::{
@@ -22,6 +23,7 @@ pub enum Drawn {
 }
 
 pub struct Renderer {
+    recorder: Recorder,
     pattern: Pipeline,
     display: Display,
     swapchain: Swapchain,
@@ -46,6 +48,7 @@ impl Renderer {
         let swapchain = Swapchain::new(&device, &surface, wanted)?;
 
         Ok(Self {
+            recorder: Recorder::new(&device)?,
             pattern: pattern_into(&swapchain)?,
             display: display_for(&ImageDescription::UNDESCRIBED).ok_or(Error::NoDisplay)?,
             swapchain,
@@ -99,7 +102,11 @@ impl Renderer {
 
         match self.swapchain.acquire(LONGEST_WAIT_FOR_AN_IMAGE)? {
             Acquired::Frame(frame) => {
-                self.stale = frame.fill(&self.pattern, &self.display.bytes())? == Presented::Stale;
+                let (mut graph, shown) = Graph::presenting(frame);
+
+                graph.fill(shown, &self.pattern, &self.display.bytes());
+
+                self.stale = self.recorder.run(graph)?.presented() == Some(Presented::Stale);
 
                 Ok(Drawn::Presented)
             }

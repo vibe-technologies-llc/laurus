@@ -4,13 +4,18 @@ Proof and plumbing that do not exist yet. `ROADMAP.md` explains the entries.
 
 ## Harnesses
 
-- [L] **A GPU harness.** A picture is drawn into an offscreen target under validation and read
-  back (`render.md`), and the test pattern is held to the colour arithmetic that way. Left for
+- [L] **A GPU harness.** A picture is drawn through a graph under validation and read back
+  (`render.md`), and the test pattern is held to the colour arithmetic that way. Left for
   frames of a scene: validation waivers keyed by message id; a fixed clock, seeded noise and a
   camera path indexed by frame, so two runs differ only by what the driver does; and pictures
   compared against references made on the machine running the test, with a stated noise floor:
   committed golden images are settled against (`CLAUDE.md`). The accumulating reference renderer
   is the ground truth a real-time frame is scored against.
+- [S] **A graph that fails while it holds a frame.** A graph that is wrong presents the frame it
+  was lent cleared and then returns the error (`render.md`); the refusals are tested off screen,
+  where no frame is held, and nothing drives one through a window. A test in the hosted
+  compositor that runs such a graph and sees the window stay on screen and the next frame
+  arrive.
 - [M] **A display that changes under the window.** Nothing yet drives the compositor's
   preference: a hosted KWin's virtual output stays SDR however its layout is seeded, so the
   preferred description read in tests is always sRGB at 80 nits, and following a change (HDR

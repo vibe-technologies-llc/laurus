@@ -33,16 +33,16 @@ hans (`~/workspace/hans`, the earlier engine) learnt the hard way.
 Chosen for 0.1.0, in the order they depend on each other: a path-traced frame of an imported
 scene, in a window whose colour is right.
 
-- [L · 0.1.0] **The frame graph.** Buffers and images are allocated from blocks and know their
-  size (`render.md`). Left: passes declare what they read and write; order, barriers, lifetimes,
-  transient reuse and the queue follow. A frame lends its image to the graph, where today it can
-  only be cleared or filled by one pipeline, and a swapchain being replaced is retired for the
-  frames in flight, where today it waits for the device. A pipeline that binds resources comes
-  with it: descriptor sets from the bindings a program declares. State is tracked per
-  subresource and across queues from the start, so acceleration-structure builds can leave the
-  main queue without a second graph. Objects replaced mid-frame are retired, not dropped, where
-  today a buffer or an image dropped is destroyed at once and its owner waits for the device
-  first.
+- [L · 0.1.0] **The frame graph, further.** A frame is declared as a graph, planned and recorded
+  through `laurus-vk`, with images shared and retired (`render.md`); its passes can only fill a
+  picture and read one back. Left, in the order the G-buffer needs it: a pass that reads a
+  picture, with descriptor sets made from the bindings a program declares; a pass that writes
+  onto what is there (depth tested, blended) and so needs the version before it; formats and
+  depth, with buffers as resources of the graph beside pictures; a picture kept from one frame
+  to the next, for history. Then state per subresource and passes on a second queue, with the
+  dependency carried on a timeline, so acceleration-structure builds can leave the main queue
+  without a second graph. A swapchain being replaced is retired for the frames in flight, where
+  today it waits for the device, as a pipeline dropped still does.
 - [L · 0.1.0] **A G-buffer of an imported scene.** glTF read by a pure-Rust loader into
   GPU-ready resources through the renderer's own seam; a visibility pass; the deferred
   texturing pass that fills the G-buffer. Textures have global bindless handles (hans gave
