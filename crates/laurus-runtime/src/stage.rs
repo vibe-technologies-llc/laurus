@@ -1,5 +1,5 @@
 use std::{
-    collections::{BTreeSet, HashMap, HashSet, hash_map::Entry},
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet, hash_map::Entry},
     env, fs, mem,
     path::{self, Path, PathBuf},
     sync::{Arc, mpsc::Receiver},
@@ -9,7 +9,7 @@ use std::{
 use bevy_ecs::{
     entity::Entity,
     hierarchy::Children,
-    query::With,
+    query::{With, Without},
     world::{Mut, World as Everything},
 };
 use glam::{DVec3, Vec3};
@@ -22,7 +22,9 @@ use laurus_render::{
     Area, Cone, Exposure, Fog, Found, Gpu, Lamp, Outlined, Outlines, Overlay, Placing, Reveal,
     Scene, Sky, View, World,
 };
-use laurus_scene::{self as scene, Id, Known, Name, Registry, Spot, Standing, Value, Whole};
+use laurus_scene::{
+    self as scene, Id, Known, Name, Registry, Spot, Standing, Unfolded, Value, Whole,
+};
 use laurus_script::{Said, Scripts, Telling, Told};
 
 use crate::{
@@ -35,9 +37,13 @@ use crate::{
     models::{METERED, Models, Named, light_of},
     motion::{HeldAt, Posture, Rigs},
     overseer::Pointed,
+    person::who_is_played_takes_the_seat,
     prefabs::PrefabFiles,
     preferences::{Preferences, Volumes},
     project::Opened,
+    regions::{
+        Afar, LooksFrom, Regions, from_where_one_looks, where_it_truly_is, with_the_regions,
+    },
     roots::Roots,
     saves::{self, Saved, Saves},
     scripts::ScriptFiles,
@@ -48,6 +54,7 @@ use crate::{
 const MOST_BYTES_OF_BINDINGS: u64 = 1 << 20;
 const BINDINGS: &str = "bindings.toml";
 const LOST_WHERE_NOTHING_IS_MADE_OUT: f32 = 3.912;
+const MOST_TURNS_UNTIL_ALL_IS_HERE: usize = 1000;
 const FOUR_PI: f32 = 4.0 * std::f32::consts::PI;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -104,6 +111,7 @@ pub struct Stage {
     roots: Roots,
     preferences: Preferences,
     falls_silent: bool,
+    waits_for_regions: bool,
     models: Models,
     scripts: ScriptFiles,
     pub(crate) sounds: Sounds,
@@ -121,7 +129,7 @@ pub struct Stage {
 #[derive(Clone)]
 struct Played {
     path: PathBuf,
-    began: scene::Scene,
+    began: Unfolded,
     kept_before: Kept,
 }
 
@@ -282,21 +290,64 @@ fn absolutely(path: &Path) -> String {
         .into_owned()
 }
 
-fn begun_or_come_back(game: &mut Game, began: &scene::Scene, saved: Option<Saved>) -> Result<()> {
+fn where_one_looks_at_first(world: &mut Everything) -> Option<DVec3> {
+    who_is_played_takes_the_seat(world);
+
+    if let Some(from) = from_where_one_looks(world) {
+        return Some(from);
+    }
+
+    let mut views = world.query::<(&scene::View, &Id, Entity)>();
+
+    views
+        .iter(world)
+        .min_by_key(|(view, id, _)| (view.rank, *id))
+        .map(|(.., eyes)| eyes)
+        .map(|eyes| where_it_truly_is(world, eyes))
+}
+
+fn begun_or_come_back(
+    game: &mut Game,
+    began: &Unfolded,
+    files: PrefabFiles,
+    saved: Option<Saved>,
+) -> Result<()> {
     let Some(saved) = saved else {
-        return game.bring_to_life(began);
+        game.fill(&began.scene)?;
+        begun_around(
+            game,
+            Regions::of(began.regions.clone(), BTreeMap::new(), files),
+            None,
+        );
+
+        return Ok(());
     };
 
     let scene = saved
         .changes
         .clone()
-        .made_to(began.clone())
+        .made_to(began.scene.clone())
         .map_err(|source| Error::Spawning { source })?;
+    let regions = Regions::of(began.regions.clone(), saved.regions.clone(), files);
 
-    game.bring_to_life(&scene)?;
+    game.fill(&scene)?;
+    begun_around(game, regions, saved.looked_from());
     saved.comes_back_to(&mut game.world);
 
     Ok(())
+}
+
+fn begun_around(game: &mut Game, mut regions: Regions, from: Option<DVec3>) {
+    let world = &mut game.world;
+    let first = where_one_looks_at_first(world);
+
+    world.insert_resource(
+        from.or(first)
+            .map_or(LooksFrom::WhoIsWatched, LooksFrom::WhoIsWatchedOr),
+    );
+    regions.bring_in_at_once(world);
+    world.insert_resource(regions);
+    game.comes_to_life();
 }
 
 fn sounds_of(written: &scene::Scene) -> HashSet<String> {
@@ -348,9 +399,15 @@ impl Stage {
 
         let mut prefabs = PrefabFiles::within(roots.clone()).watched_by(eye.clone());
 
+        let mut leaving_regions = prefabs.clone().leaving_regions_folded();
+
         eye.on(&absolutely(path));
 
-        let written = prefabs.opened(path, game.registry())?;
+        let began = match opened_to {
+            OpenedTo::Play => leaving_regions.opened_with_regions(path, game.registry())?,
+            OpenedTo::Edit => prefabs.opened_with_regions(path, game.registry())?,
+        };
+        let written = began.scene.clone();
 
         for part in written.unknown_to(game.registry()) {
             tracing::warn!(
@@ -382,7 +439,7 @@ impl Stage {
         let saves = Saves::of_the_game_of(path, project.as_ref(), &folders.saves);
         let played = Played {
             path: path.to_owned(),
-            began: written.clone(),
+            began: began.clone(),
             kept_before: saved
                 .as_ref()
                 .map_or_else(|| game.world.resource::<Kept>().clone(), Saved::kept_before),
@@ -397,7 +454,7 @@ impl Stage {
         let edited = match opened_to {
             OpenedTo::Play => {
                 sounds.bring(&sounds_of(&written));
-                begun_or_come_back(&mut game, &written, saved)?;
+                begun_or_come_back(&mut game, &began, leaving_regions, saved)?;
                 scripts.bring_what_is_asked_for(&mut game.world);
                 game.advance(Duration::ZERO);
 
@@ -424,6 +481,7 @@ impl Stage {
             roots,
             preferences,
             falls_silent: false,
+            waits_for_regions: true,
             models,
             scripts,
             sounds,
@@ -557,7 +615,11 @@ impl Stage {
 
         let played = Played {
             path: edited.path.clone(),
-            began: edited.written.clone(),
+            began: self
+                .game
+                .world
+                .resource::<PrefabFiles>()
+                .to_play(&edited.written, self.game.registry())?,
             kept_before: Kept::default(),
         };
         let set_aside = self.plays(played, None, game)?;
@@ -597,12 +659,21 @@ impl Stage {
         game.world.insert_resource(volumes);
         game.world.insert_resource(self.saves.clone());
         game.world.insert_resource(played.kept_before.clone());
-        begun_or_come_back(&mut game, &played.began, saved)?;
+        begun_or_come_back(
+            &mut game,
+            &played.began,
+            PrefabFiles::within(self.roots.clone())
+                .watched_by(self.eye.clone())
+                .leaving_regions_folded(),
+            saved,
+        )?;
         game.world
             .insert_resource(mem::take(&mut *self.game.world.resource_mut::<Forms>()));
 
         self.scripts = ScriptFiles::within(self.roots.clone(), &self.watcher);
         self.scripts.bring_what_is_asked_for(&mut game.world);
+
+        self.waits_for_regions = true;
 
         let before = mem::replace(&mut self.game, game);
 
@@ -679,7 +750,9 @@ impl Stage {
         } = &self.played;
         let scene = self.roots.named(path).ok_or(Error::NotToBeNamed)?;
 
-        let text = saves::taken(&mut self.game.world, &scene, began, kept_before)?;
+        let text = with_the_regions(&mut self.game.world, |regions, world| {
+            saves::taken(world, regions, &scene, &began.scene, kept_before)
+        });
 
         saves::kept_at(&self.saves.path(slot), &text)
     }
@@ -727,10 +800,11 @@ impl Stage {
         });
     }
 
-    fn written_in(&self, path: &Path) -> Result<scene::Scene> {
-        let mut prefabs = PrefabFiles::within(self.roots.clone()).watched_by(self.eye.clone());
-
-        prefabs.opened(path, self.game.registry())
+    fn written_in(&self, path: &Path) -> Result<Unfolded> {
+        PrefabFiles::within(self.roots.clone())
+            .watched_by(self.eye.clone())
+            .leaving_regions_folded()
+            .opened_with_regions(path, self.game.registry())
     }
 
     pub fn is_kept_at(&mut self, path: &Path) {
@@ -760,6 +834,7 @@ impl Stage {
             let without = game.world.resource::<PrefabFiles>().without(&files);
 
             game.world.insert_resource(without);
+            game.world.resource_mut::<Regions>().forget(&files);
         };
 
         forgets(&mut self.game);
@@ -786,12 +861,25 @@ impl Stage {
         let spawning = |source| Error::Spawning { source };
         let after = self.written_in(&self.played.path)?;
 
+        let registry = self.game.registry().clone();
+        let (before, next, anew) =
+            with_the_regions(&mut self.game.world, |regions, world| -> Result<_> {
+                regions.settle(world);
+
+                let anew = regions.anew(after.regions.clone(), &registry)?;
+
+                Ok((
+                    regions.with_what_is_here(&self.played.began.scene),
+                    anew.with_what_is_here(&after.scene),
+                    anew,
+                ))
+            })?;
+
         let world = &mut self.game.world;
 
         let taken_up = world
             .resource_scope(|world, registry: Mut<'_, Registry>| {
-                let rewritten =
-                    scene::Scene::of(world, &registry).rewritten(&self.played.began, &after);
+                let rewritten = scene::Scene::of(world, &registry).rewritten(&before, &next);
 
                 rewritten.scene.is_a_forest()?;
                 rewritten
@@ -806,6 +894,10 @@ impl Stage {
             })
             .map_err(spawning)?;
 
+        self.game
+            .world
+            .resource_mut::<Regions>()
+            .are_as_written(anew);
         self.played.began = after;
 
         Ok(taken_up)
@@ -841,8 +933,39 @@ impl Stage {
             return;
         }
 
-        self.game.advance(passed);
+        let missing = self.models.missing();
+        let mut waits = self.waits_for_regions;
+
+        with_the_regions(&mut self.game.world, |regions, world| {
+            regions.follow(world, missing);
+            waits = waits && !regions.are_settled(world);
+        });
+
+        self.waits_for_regions = waits;
+        self.game
+            .advance(if waits { Duration::ZERO } else { passed });
         self.gather(passed);
+    }
+
+    pub fn looks_from(&mut self, at: DVec3) {
+        self.game
+            .world
+            .insert_resource(LooksFrom::WhoIsWatchedOr(at));
+    }
+
+    fn is_seen_from(&mut self, at: DVec3) {
+        self.game.world.insert_resource(LooksFrom::Here(at));
+        self.wait_for_what_is_coming();
+    }
+
+    pub fn waits_for_all_seen_from(&mut self, view: Option<&str>) -> Result<View> {
+        self.wait_for_what_is_coming();
+
+        let view = self.view(view)?;
+
+        self.is_seen_from(view.position);
+
+        Ok(view)
     }
 
     pub fn play_for(&mut self, played: Duration) {
@@ -855,7 +978,33 @@ impl Stage {
     pub fn wait_for_what_is_coming(&mut self) {
         self.models
             .follow_until_all_is_here(&mut self.game.world, &mut self.world);
+
+        for _ in 0..MOST_TURNS_UNTIL_ALL_IS_HERE {
+            if self.is_still() || !self.brings_in_the_regions_around() {
+                break;
+            }
+
+            self.game.advance(Duration::ZERO);
+            self.models
+                .follow_until_all_is_here(&mut self.game.world, &mut self.world);
+        }
+
         self.gather(Duration::ZERO);
+    }
+
+    fn brings_in_the_regions_around(&mut self) -> bool {
+        let missing = self.models.missing();
+
+        with_the_regions(&mut self.game.world, |regions, world| {
+            if regions.are_settled(world) {
+                return false;
+            }
+
+            regions.bring_in_at_once(world);
+            regions.follow(world, missing);
+
+            true
+        })
     }
 
     fn gather(&mut self, passed: Duration) {
@@ -882,8 +1031,9 @@ impl Stage {
 
         let outlines = all_that_hangs_from(world, pointed_out);
 
-        let mut standing_models =
-            world.query::<(Entity, &scene::Model, &Standing, Option<&Posture>)>();
+        let mut standing_models = world
+            .query_filtered::<(Entity, &scene::Model, &Standing, Option<&Posture>), Without<Afar>>(
+            );
 
         for (entity, model, standing, posture) in standing_models.iter(world) {
             if let Some(held) = models.worn_by(model) {
@@ -908,7 +1058,8 @@ impl Stage {
             }
         }
 
-        let mut standing_lamps = world.query::<(&scene::Lamp, Option<&Spot>, &Standing)>();
+        let mut standing_lamps =
+            world.query_filtered::<(&scene::Lamp, Option<&Spot>, &Standing), Without<Afar>>();
 
         shown.lamps.extend(
             standing_lamps

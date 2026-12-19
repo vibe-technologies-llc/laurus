@@ -1,5 +1,5 @@
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, HashSet},
     fs, io,
     path::{Path, PathBuf},
     time::{Duration, SystemTime},
@@ -7,7 +7,7 @@ use std::{
 
 use bevy_ecs::{
     entity::Entity,
-    query::Without,
+    query::{With, Without},
     resource::Resource,
     world::{EntityRef, Mut, World},
 };
@@ -24,6 +24,7 @@ use crate::{
     error::{Error, Result},
     game::{Bound, Seat},
     project::Opened,
+    regions::{Regions, from_where_one_looks},
     sound::GoesWhenHeard,
     verbs::SCRIPTED,
 };
@@ -54,6 +55,8 @@ const SCRIPTS: &str = "scripts";
 const MOVING: &str = "moving";
 const LATER: &str = "later";
 const ASKS: &str = "asks";
+const REGIONS: &str = "regions";
+const LOOKS_FROM: &str = "looks_from";
 
 const NOTHING: &str = "nothing";
 const VECTOR: &str = "vector";
@@ -68,6 +71,7 @@ pub struct Saves {
 pub struct Saved {
     pub scene: String,
     pub changes: Changes,
+    pub regions: BTreeMap<Id, Table>,
     held: Table,
 }
 
@@ -225,7 +229,14 @@ fn said_in(table: &Table, known: &Known, deep: usize) -> BTreeMap<String, Said> 
         .collect()
 }
 
-fn names_what_has_none(world: &mut World) {
+pub fn speaks_of(section: &Table, id: &Id) -> bool {
+    section
+        .get(CHANGES)
+        .and_then(Value::as_table)
+        .is_some_and(|changes| Changes::speak_of(changes, id))
+}
+
+pub fn names_what_has_none(world: &mut World, regions: &Regions) {
     let mut nameless = world
         .query_filtered::<EntityRef<'_>, (Without<Id>, Without<Whole>, Without<GoesWhenHeard>)>();
     let registry = world.resource::<Registry>();
@@ -245,10 +256,11 @@ fn names_what_has_none(world: &mut World) {
 
             let id = Id::new(&format!("{MADE}-{number}"));
 
-            if id
-                .as_ref()
-                .is_none_or(|id| world.resource::<Known>().entity(id).is_none())
-            {
+            let is_free = |id: &Id| {
+                world.resource::<Known>().entity(id).is_none() && !regions.keep_one_called(id)
+            };
+
+            if id.as_ref().is_none_or(is_free) {
                 break id;
             }
         };
@@ -259,26 +271,10 @@ fn names_what_has_none(world: &mut World) {
     }
 }
 
-fn changed_since(began: &Scene, world: &mut World) -> Result<Table> {
-    world
-        .resource_scope(|world, registry: Mut<'_, Registry>| {
-            let mut as_it_began = World::new();
-
-            began.spawned(&mut as_it_began, &registry)?;
-
-            let before = Scene::of(&mut as_it_began, &registry);
-            let now = Scene::of(world, &registry);
-
-            Ok(Changes::between(&before, &now).written(&registry))
-        })
-        .map_err(|source| Error::Spawning { source })
-}
-
-fn moving_in(world: &mut World) -> Table {
-    let mut moving = world.query::<(&Id, &Moving)>();
-
-    moving
-        .iter(world)
+fn moving_in(world: &World, among: &[Entity]) -> Table {
+    among
+        .iter()
+        .filter_map(|entity| Some((world.get::<Id>(*entity)?, world.get::<Moving>(*entity)?)))
         .filter(|(_, moving)| **moving != Moving::default())
         .map(|(id, moving)| {
             (
@@ -292,7 +288,7 @@ fn moving_in(world: &mut World) -> Table {
         .collect()
 }
 
-fn awaited_in(world: &World) -> Vec<Value> {
+fn awaited_in(world: &World, among: &HashSet<Entity>) -> Vec<Value> {
     let now = world.resource::<Clock>().since_the_start.as_secs_f64();
     let told = world.resource::<Told>().0.iter().map(|told| (now, told));
     let later = world
@@ -302,6 +298,7 @@ fn awaited_in(world: &World) -> Vec<Value> {
         .map(|(when, telling)| (*when, telling));
 
     told.chain(later)
+        .filter(|(_, telling)| among.contains(&telling.to))
         .filter_map(|(when, telling)| {
             Some(Value::Array(vec![
                 when.into(),
@@ -311,6 +308,106 @@ fn awaited_in(world: &World) -> Vec<Value> {
             ]))
         })
         .collect()
+}
+
+pub fn section_of(world: &mut World, began: &Scene, among: &[Entity]) -> Table {
+    let changes = world.resource_scope(|world, registry: Mut<'_, Registry>| {
+        let now = Scene::of_those(world, &registry, among.iter().copied());
+
+        Changes::between(began, &now).written(&registry)
+    });
+
+    let entities: HashSet<Entity> = among.iter().copied().collect();
+    let scripts: Table = scripts_keep(world)
+        .into_iter()
+        .filter(|(of, _)| entities.contains(of))
+        .filter_map(|(of, keeps)| {
+            Some((
+                world.get::<Id>(of)?.to_string(),
+                Value::Table(table_of(&keeps, world)),
+            ))
+        })
+        .collect();
+
+    Table::from_iter([
+        (LATER.to_owned(), awaited_in(world, &entities).into()),
+        (MOVING.to_owned(), moving_in(world, among).into()),
+        (SCRIPTS.to_owned(), scripts.into()),
+        (CHANGES.to_owned(), changes.into()),
+    ])
+}
+
+pub fn changes_in(section: &Table, registry: &Registry) -> laurus_scene::Result<Changes> {
+    match section.get(CHANGES) {
+        Some(Value::Table(changes)) => Changes::read(changes.clone(), registry),
+        _ => Err(laurus_scene::Error::NotOfItsKind { kind: KIND }),
+    }
+}
+
+pub fn comes_back_in(world: &mut World, section: &Table) {
+    let known = world.resource::<Known>();
+    let entity = |id: &str| known.entity(&Id::new(id)?);
+    let table = |key: &str| {
+        section
+            .get(key)
+            .and_then(Value::as_table)
+            .into_iter()
+            .flatten()
+    };
+
+    let moving: Vec<(Entity, Moving)> = table(MOVING)
+        .filter_map(|(id, value)| {
+            let [velocity, spin] = value.as_array()?.as_slice() else {
+                return None;
+            };
+            let three = |value| is_three(value).map(|three: DVec3| three.as_vec3());
+
+            Some((
+                entity(id)?,
+                Moving {
+                    velocity: three(velocity).filter(|three| three.is_finite())?,
+                    spin: three(spin).filter(|three| three.is_finite())?,
+                },
+            ))
+        })
+        .collect();
+    let resumes: Vec<(Entity, Resumes)> = table(SCRIPTS)
+        .filter_map(|(id, value)| {
+            let keeps = said_in(value.as_table()?, known, DEEPEST_SAID);
+
+            Some((entity(id)?, Resumes(keeps)))
+        })
+        .collect();
+    let later: Vec<(f64, Telling)> = section
+        .get(LATER)
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|value| {
+            let [when, to, what, with_it] = value.as_array()?.as_slice() else {
+                return None;
+            };
+
+            Some((
+                when.as_float().filter(|when| when.is_finite())?,
+                Telling {
+                    to: entity(to.as_str()?)?,
+                    what: what.as_str()?.to_owned(),
+                    with_it: said(with_it, known, DEEPEST_SAID)?,
+                },
+            ))
+        })
+        .collect();
+
+    for (entity, moving) in moving {
+        world.entity_mut(entity).insert(moving);
+    }
+
+    for (entity, resumes) in resumes {
+        world.entity_mut(entity).insert(resumes);
+    }
+
+    world.resource_mut::<Later>().0.extend(later);
 }
 
 fn asked_in(world: &World) -> Table {
@@ -334,25 +431,30 @@ fn asked_in(world: &World) -> Table {
         .collect()
 }
 
-pub fn taken(world: &mut World, scene: &str, began: &Scene, kept_before: &Kept) -> Result<String> {
-    names_what_has_none(world);
+pub fn taken(
+    world: &mut World,
+    regions: &mut Regions,
+    scene: &str,
+    began: &Scene,
+    kept_before: &Kept,
+) -> String {
+    regions.settle(world);
+    names_what_has_none(world, regions);
 
-    let changes = changed_since(began, world)?;
-    let moving = moving_in(world);
-    let scripts: Table = scripts_keep(world)
-        .into_iter()
-        .filter_map(|(of, keeps)| {
-            Some((
-                world.get::<Id>(of)?.to_string(),
-                Value::Table(table_of(&keeps, world)),
-            ))
-        })
+    let (sections, inside) = regions.sections(world);
+    let mut entities = world.query_filtered::<Entity, With<Id>>();
+
+    let outside: Vec<Entity> = entities
+        .iter(world)
+        .filter(|entity| !inside.contains(entity))
         .collect();
 
+    let began = began.clone().plainly(world.resource::<Registry>());
+    let mut table = section_of(world, &began, &outside);
     let clock = world.resource::<Clock>();
     let seat = world.resource::<Seat>();
 
-    let mut table = Table::from_iter([
+    table.extend([
         (SCENE.to_owned(), Value::from(scene)),
         (
             SECONDS.to_owned(),
@@ -368,24 +470,32 @@ pub fn taken(world: &mut World, scene: &str, began: &Scene, kept_before: &Kept) 
         (HOLDS_THE_POINTER.to_owned(), seat.holds_the_pointer.into()),
         (
             KEPT.to_owned(),
-            Value::Table(table_of(&world.resource::<Kept>().0, world)),
+            table_of(&world.resource::<Kept>().0, world).into(),
         ),
         (
             KEPT_BEFORE.to_owned(),
-            Value::Table(table_of(&kept_before.0, world)),
+            table_of(&kept_before.0, world).into(),
         ),
-        (ASKS.to_owned(), Value::Table(asked_in(world))),
-        (LATER.to_owned(), Value::Array(awaited_in(world))),
-        (MOVING.to_owned(), Value::Table(moving)),
-        (SCRIPTS.to_owned(), Value::Table(scripts)),
-        (CHANGES.to_owned(), Value::Table(changes)),
+        (ASKS.to_owned(), asked_in(world).into()),
+        (
+            REGIONS.to_owned(),
+            sections
+                .into_iter()
+                .map(|(id, section)| (id.to_string(), section.into()))
+                .collect::<Table>()
+                .into(),
+        ),
     ]);
 
     if let Some(watches) = seat.watches.and_then(|eyes| world.get::<Id>(eyes)) {
         table.insert(WATCHES.to_owned(), watches.as_str().into());
     }
 
-    Ok(format!("{}\n{table}", headed(KIND, STEPS)))
+    if let Some(from) = from_where_one_looks(world) {
+        table.insert(LOOKS_FROM.to_owned(), three(from));
+    }
+
+    format!("{}\n{table}", headed(KIND, STEPS))
 }
 
 pub fn kept_at(path: &Path, text: &str) -> Result<()> {
@@ -415,15 +525,37 @@ impl Saved {
     fn understood(text: &str, registry: &Registry) -> laurus_scene::Result<Self> {
         let mut held = undated(text, KIND, STEPS)?;
 
+        let not_one = || laurus_scene::Error::NotOfItsKind { kind: KIND };
+
         let (Some(Value::String(scene)), Some(Value::Table(changes))) =
             (held.remove(SCENE), held.remove(CHANGES))
         else {
-            return Err(laurus_scene::Error::NotOfItsKind { kind: KIND });
+            return Err(not_one());
+        };
+        let regions = match held.remove(REGIONS) {
+            None => Table::new(),
+            Some(Value::Table(regions)) => regions,
+            Some(_) => return Err(not_one()),
         };
 
         Ok(Self {
             scene,
             changes: Changes::read(changes, registry)?,
+            regions: regions
+                .into_iter()
+                .map(|(id, section)| {
+                    let Value::Table(section) = section else {
+                        return Err(not_one());
+                    };
+
+                    changes_in(&section, registry)?;
+
+                    Ok((
+                        Id::new(&id).ok_or(laurus_scene::Error::NotAnId { text: id })?,
+                        section,
+                    ))
+                })
+                .collect::<laurus_scene::Result<_>>()?,
             held,
         })
     }
@@ -464,6 +596,10 @@ impl Saved {
         self.kept(KEPT_BEFORE, &Known::default())
     }
 
+    pub fn looked_from(&self) -> Option<DVec3> {
+        self.held.get(LOOKS_FROM).and_then(is_three)
+    }
+
     pub fn comes_back_to(&self, world: &mut World) {
         let known = world.resource::<Known>();
         let entity = |id: &str| known.entity(&Id::new(id)?);
@@ -474,63 +610,9 @@ impl Saved {
             .get(WATCHES)
             .and_then(Value::as_str)
             .and_then(entity);
-        let moving: Vec<(Entity, Moving)> = self
-            .table(MOVING)
-            .filter_map(|(id, value)| {
-                let [velocity, spin] = value.as_array()?.as_slice() else {
-                    return None;
-                };
-                let three = |value| is_three(value).map(|three: DVec3| three.as_vec3());
 
-                Some((
-                    entity(id)?,
-                    Moving {
-                        velocity: three(velocity).filter(|three| three.is_finite())?,
-                        spin: three(spin).filter(|three| three.is_finite())?,
-                    },
-                ))
-            })
-            .collect();
-        let resumes: Vec<(Entity, Resumes)> = self
-            .table(SCRIPTS)
-            .filter_map(|(id, value)| {
-                let keeps = said_in(value.as_table()?, known, DEEPEST_SAID);
-
-                Some((entity(id)?, Resumes(keeps)))
-            })
-            .collect();
-        let later: Vec<(f64, Telling)> = self
-            .held
-            .get(LATER)
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .filter_map(|value| {
-                let [when, to, what, with_it] = value.as_array()?.as_slice() else {
-                    return None;
-                };
-
-                Some((
-                    when.as_float().filter(|when| when.is_finite())?,
-                    Telling {
-                        to: entity(to.as_str()?)?,
-                        what: what.as_str()?.to_owned(),
-                        with_it: said(with_it, known, DEEPEST_SAID)?,
-                    },
-                ))
-            })
-            .collect();
-
-        for (entity, moving) in moving {
-            world.entity_mut(entity).insert(moving);
-        }
-
-        for (entity, resumes) in resumes {
-            world.entity_mut(entity).insert(resumes);
-        }
-
+        comes_back_in(world, &self.held);
         world.insert_resource(kept);
-        world.insert_resource(Later(later));
         world.insert_resource(Seat {
             watches,
             holds_the_pointer: watches.is_some() && self.flag(HOLDS_THE_POINTER),

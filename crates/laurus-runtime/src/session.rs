@@ -150,6 +150,7 @@ impl Playing {
 
         let seen = self.stage.watched();
 
+        self.stage.looks_from(self.walk.view().position);
         self.stage.advance(passed);
 
         let watches = self.stage.game.world.resource::<Seat>().watches;

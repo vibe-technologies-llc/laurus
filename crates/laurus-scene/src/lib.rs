@@ -23,7 +23,7 @@ pub use crate::{
     header::{headed, undated},
     id::{Id, Known},
     part::{Part, Wrong, refusal},
-    parts::{Fog, Lamp, Model, Place, Sky, Spot, View},
+    parts::{Fog, Lamp, Model, Place, Region, Sky, Spot, View},
     prefab::{Amiss, Prefabs, Unfolded},
     project::{Project, Windowed, frames_a_second},
     registry::{Registered, Registry},

@@ -33,9 +33,8 @@ hans (`~/workspace/hans`, the earlier engine) learnt the hard way.
 Chosen for 0.1.0, in the order they are taken: first what a large world needs, which shapes the rest,
 then what a game in it is made of. Each is described in `FEATURES.md`.
 
-1. [L · 0.1.0] **World streaming**, with **Large coordinates**
-2. [L · 0.1.0] **Many lights**
-3. [S · 0.1.0] **Code shared between scripts** and **More to ask of physics**
-4. [M · 0.1.0] **Boxes to type in, sliders and ticks** and **Lists that scroll**
-5. [M · 0.1.0] **Animation, further**
-6. [L · 0.1.0] **Terrain, vegetation and water**
+1. [L · 0.1.0] **Many lights**
+2. [S · 0.1.0] **Code shared between scripts** and **More to ask of physics**
+3. [M · 0.1.0] **Boxes to type in, sliders and ticks** and **Lists that scroll**
+4. [M · 0.1.0] **Animation, further**
+5. [L · 0.1.0] **Terrain, vegetation and water**

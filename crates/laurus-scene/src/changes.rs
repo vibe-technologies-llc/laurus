@@ -31,6 +31,13 @@ fn table_of(table: &mut Table, key: &str) -> Result<Table> {
 }
 
 impl Changes {
+    pub fn speak_of(written: &Table, id: &Id) -> bool {
+        written
+            .get(ENTITIES)
+            .and_then(Value::as_table)
+            .is_some_and(|entities| entities.contains_key(id.as_str()))
+    }
+
     pub fn between(before: &Scene, after: &Scene) -> Self {
         Self {
             whole: after.whole.clone(),

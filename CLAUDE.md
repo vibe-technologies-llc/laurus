@@ -12,6 +12,7 @@ Rules live in `.claude/rules/` and load where their `paths:` match:
 | `asset.md` | `laurus-asset`, `laurus-core` | the vocabulary shared with the renderer, glTF import, cooked textures, the library and its stored header |
 | `render.md` | `laurus-render`, `laurus-vk`, `laurus-shader` | the frame (raster to G-buffer, path-traced lighting, display mapping), scale, the Vulkan baseline, shaders, the invariants carried over from hans |
 | `scene.md` | `laurus-scene`, `laurus-runtime`, `laurus`, `scenes` | the authored scene file, its entities and their parts, the world and its schedule, the plugin seam, staging for the renderer, playing and capturing |
+| `regions.md` | regions in `laurus-runtime` and `laurus-scene` | a world that is never loaded whole: what comes and goes as one nears it, what is kept of it, far from the origin |
 | `script.md` | `laurus-script`, `laurus-runtime`, `scenes` | the seam scripts come through, hooks, variables, handles and verbs, what a script may take, reload |
 | `physics.md` | `laurus-physics`, `laurus-runtime`, `scenes` | solid shapes, loose and led bodies, what has the last word on a place, solid models, the walk and the person |
 | `interface.md` | `laurus-interface`, `laurus-runtime`, `scenes` | panels, words, pictures, labels and buttons as parts, their layout, how buttons are heard, fonts |

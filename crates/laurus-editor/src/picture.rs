@@ -35,9 +35,8 @@ pub fn taken(
 
     editor.opens(scene);
     editor.shows(shows);
-    stage.wait_for_what_is_coming();
 
-    let mut view = stage.view(None).map_err(runtime)?;
+    let mut view = stage.waits_for_all_seen_from(None).map_err(runtime)?;
     let mut world_in = Area::whole(size);
 
     for frame in 0..FRAMES_BEFORE_IT_SETTLES {
@@ -61,6 +60,7 @@ pub fn taken(
 
         world_in = overseen.world_in;
         view = overseen.stands_at.unwrap_or(view);
+        stage.looks_from(view.position);
         stage.advance(FRAME);
 
         if let (0, Some(word)) = (frame, selects) {

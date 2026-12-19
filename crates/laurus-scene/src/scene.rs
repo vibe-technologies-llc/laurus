@@ -5,6 +5,7 @@ use std::{
 
 use bevy_ecs::{
     component::Component,
+    entity::Entity,
     hierarchy::ChildOf,
     query::With,
     resource::Resource,
@@ -15,7 +16,7 @@ use toml::{Table, Value};
 use crate::{
     error::{Error, Result},
     header::{headed, undated},
-    id::Id,
+    id::{Id, Known},
     part::Part,
     registry::Registry,
     standing::Standing,
@@ -211,6 +212,19 @@ fn dressed(
     }
 
     Ok(())
+}
+
+fn parts_of(entity: EntityRef<'_>, registry: &Registry) -> Parts {
+    registry
+        .parts()
+        .filter_map(|part| Some((part.name.to_owned(), (part.written)(entity)?)))
+        .chain(
+            entity
+                .get::<Unknown>()
+                .into_iter()
+                .flat_map(|unknown| unknown.0.clone()),
+        )
+        .collect()
 }
 
 impl Written {
@@ -442,13 +456,15 @@ impl Scene {
         }
 
         for (id, written) in &self.entities {
-            let parent = written
-                .parent
-                .as_ref()
-                .and_then(|parent| spawned.get(parent));
+            let parent = written.parent.as_ref().and_then(|parent| {
+                spawned
+                    .get(parent)
+                    .copied()
+                    .or_else(|| world.get_resource::<Known>()?.entity(parent))
+            });
 
             if let (Some(entity), Some(parent)) = (spawned.get(id), parent) {
-                world.entity_mut(*entity).insert(ChildOf(*parent));
+                world.entity_mut(*entity).insert(ChildOf(parent));
             }
         }
 
@@ -456,36 +472,39 @@ impl Scene {
     }
 
     pub fn of(world: &mut World, registry: &Registry) -> Self {
-        let parts_of = |entity: EntityRef<'_>| -> Parts {
-            registry
-                .parts()
-                .filter_map(|part| Some((part.name.to_owned(), (part.written)(entity)?)))
-                .chain(
-                    entity
-                        .get::<Unknown>()
-                        .into_iter()
-                        .flat_map(|unknown| unknown.0.clone()),
-                )
-                .collect()
-        };
+        let mut entities = world.query_filtered::<Entity, With<Id>>();
 
+        let entities: Vec<Entity> = entities.iter(world).collect();
+
+        Self::of_those(world, registry, entities)
+    }
+
+    pub fn of_those(
+        world: &mut World,
+        registry: &Registry,
+        entities: impl IntoIterator<Item = Entity>,
+    ) -> Self {
         let mut wholes = world.query_filtered::<EntityRef<'_>, With<Whole>>();
-        let mut entities = world.query_filtered::<EntityRef<'_>, With<Id>>();
 
         Self {
-            whole: wholes.iter(world).flat_map(parts_of).collect(),
-            entities: entities
+            whole: wholes
                 .iter(world)
+                .flat_map(|whole| parts_of(whole, registry))
+                .collect(),
+            entities: entities
+                .into_iter()
                 .filter_map(|entity| {
+                    let entity = world.get_entity(entity).ok()?;
                     let parent = entity
                         .get::<ChildOf>()
                         .and_then(|child| world.get::<Id>(child.parent()))
                         .cloned();
+
                     let written = Written {
                         name: entity.get::<Name>().map(|name| name.0.clone()),
                         parent,
                         from: entity.get::<MadeFrom>().map(|from| from.0.clone()),
-                        parts: parts_of(entity),
+                        parts: parts_of(entity, registry),
                         ..Written::default()
                     };
 

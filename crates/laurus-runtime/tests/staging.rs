@@ -934,3 +934,110 @@ fn a_model_written_again_is_seen_and_felt_as_it_is_now_and_a_broken_one_as_it_wa
     assert_eq!(until(&mut stage, (true, true)), (true, true));
     assert_eq!(gpu.complaints().heard, 0, "{:?}", gpu.complaints().kept);
 }
+
+const ANYWHERE: &str = r#"
+laurus = "scene"
+version = 1
+
+[sky]
+lux = 20000.0
+
+[entities.floor]
+place = { at = [X, 0.0, Z] }
+solid = { shape = "box", size = [40.0, 1.0, 40.0] }
+
+[entities.wall]
+place = { at = [X, 0.0, Z], scale = 4.0 }
+model.file = "models/square.gltf"
+
+[entities.falls]
+place = { at = [X, 3.0, Z], scale = 0.5 }
+model.file = "models/square.gltf"
+solid = { shape = "box", size = [0.5, 0.5, 0.5] }
+body = {}
+
+[entities.lamp]
+place.at = [X, 2.0, Z]
+lamp = { lumens = 20000.0 }
+
+[entities.eyes]
+name = "from the west"
+place = { at = [X, 1.0, Z] }
+view = { field = 60.0 }
+"#;
+
+#[test]
+fn a_thousand_kilometres_from_the_origin_all_looks_and_falls_as_it_does_beside_it() {
+    const FAR: f64 = 1_048_576.0;
+
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let scratch = Scratch::with_a_scene();
+    let gpu = gpu();
+    let into = scratch.path("shown.png");
+
+    let seen_at = |origin: f64| {
+        let offsets = [
+            ("floor", 0.0, 0.0),
+            ("wall", -2.0, -4.0),
+            ("falls", 0.5, -2.0),
+            ("lamp", 1.0, 0.0),
+            ("eyes", 0.0, 2.0),
+        ];
+        let mut text = ANYWHERE.to_owned();
+
+        for (entity, across, along) in offsets {
+            let (before, after) = text
+                .split_once(&format!("[entities.{entity}]"))
+                .expect("an entity");
+
+            text = format!(
+                "{before}[entities.{entity}]{}",
+                after
+                    .replacen('X', &format!("{:?}", origin + across), 1)
+                    .replacen('Z', &format!("{:?}", along - origin), 1)
+            );
+        }
+
+        fs::write(scratch.path("scene.toml"), text).expect("a scene");
+
+        let mut stage = Stage::open(
+            &gpu,
+            &scratch.path("scene.toml"),
+            &scratch.folders(),
+            Game::default(),
+        )
+        .expect("a staged scene");
+
+        stage.play_for(Duration::from_millis(500));
+
+        let picture = of_the_square(&mut stage, &gpu, &into);
+        let falls = {
+            let world = &stage.game.world;
+            let falls = world
+                .resource::<Known>()
+                .entity(&Id::new("falls").expect("an id"))
+                .expect("it falls");
+
+            world.get::<Standing>(falls).expect("it stands").at
+        };
+
+        (picture, falls - DVec3::new(origin, 0.0, -origin))
+    };
+
+    let (near, fell) = seen_at(0.0);
+    let (far, fell_far) = seen_at(FAR);
+
+    let differ = near
+        .iter()
+        .zip(&far)
+        .map(|(one, other)| one.abs_diff(*other))
+        .max();
+
+    assert!(fell.y < 2.5, "{fell}");
+    assert!((fell - fell_far).length() < 1e-6, "{fell} {fell_far}");
+    assert!(near.iter().any(|part| *part > 100));
+    assert!(differ.is_some_and(|differ| differ <= 1), "{differ:?}");
+}

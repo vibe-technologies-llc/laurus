@@ -35,6 +35,7 @@ use crate::{
         the_seat_is_taken_or_left, who_is_played_takes_the_seat,
     },
     preferences::Volumes,
+    regions::{Faded, LooksFrom, Regions, far_regions_fade},
     saves::Saves,
     screen::{WINDOW, of_the_window},
     scripts::scripting,
@@ -154,6 +155,9 @@ impl Default for Game {
         world.init_resource::<Physics>();
         world.init_resource::<Touches>();
         world.init_resource::<Forms>();
+        world.init_resource::<Regions>();
+        world.init_resource::<LooksFrom>();
+        world.init_resource::<Faded>();
         world.init_resource::<Rigs>();
         world.init_resource::<HeldAt>();
         world.insert_resource(
@@ -243,7 +247,7 @@ impl Default for Game {
         );
         frame.add_systems(everything_stands.in_set(Phase::Settle));
         frame.add_systems(motions_go_on.in_set(Moving));
-        still.add_systems((motions_hold_still, everything_stands).chain());
+        still.add_systems((motions_hold_still, everything_stands, far_regions_fade).chain());
 
         Self {
             world,
@@ -318,7 +322,8 @@ impl Game {
     }
 
     pub fn begin(&mut self, scene: &Scene) -> Result<()> {
-        self.bring_to_life(scene)?;
+        self.fill(scene)?;
+        self.comes_to_life();
         self.advance(Duration::ZERO);
 
         Ok(())
@@ -330,12 +335,9 @@ impl Game {
             .map_err(|source| Error::Spawning { source })
     }
 
-    pub(crate) fn bring_to_life(&mut self, scene: &Scene) -> Result<()> {
-        self.fill(scene)?;
+    pub(crate) fn comes_to_life(&mut self) {
         who_is_played_takes_the_seat(&mut self.world);
         self.once.run(&mut self.world);
-
-        Ok(())
     }
 
     pub(crate) fn stand(&mut self) {

@@ -1,0 +1,287 @@
+use std::{
+    fs,
+    thread::sleep,
+    time::{Duration, Instant},
+};
+
+use glam::DVec3;
+use laurus_runtime::{Game, Stage, Validation, without_a_window};
+use laurus_scene::{Id, Known, Place};
+
+use crate::{gpu_is_skipped, staging::Scratch};
+
+const A_SIXTIETH: Duration = Duration::from_nanos(1_000_000_000 / 60);
+const COMES_WITHIN: Duration = Duration::from_secs(10);
+
+const LAND: &str = r#"
+laurus = "scene"
+version = 1
+
+[entities.eyes]
+place.at = [0.0, 2.0, 0.0]
+view = {}
+
+[entities.village]
+from = "village.toml"
+place.at = [10.0, 0.0, 0.0]
+region.reach = 50.0
+script.file = "scripts/village.rhai"
+"#;
+
+const VILLAGE: &str = r#"
+laurus = "scene"
+version = 1
+
+[entities.crate]
+place.at = [1.0, 0.0, 0.0]
+
+[entities.pot]
+place.at = [2.0, 0.0, 0.0]
+
+[entities.mill]
+place.at = [0.0, 0.0, 0.0]
+script.file = "scripts/mill.rhai"
+
+[entities.sail]
+parent = "mill"
+place.at = [0.0, 3.0, 0.0]
+
+[entities.yard]
+from = "yard.toml"
+place.at = [5.0, 0.0, 0.0]
+region.reach = 30.0
+"#;
+
+const YARD: &str = r#"
+laurus = "scene"
+version = 1
+
+[entities.hen]
+place.at = [0.5, 0.0, 0.0]
+"#;
+
+const COUNTS_HOW_OFTEN_IT_CAME: &str = r#"
+let came = 0;
+
+fn told(what, with_it) {
+    if what == "came" { came += 1; }
+
+    me.place.at.y = -came;
+}
+"#;
+
+const TURNS: &str = r#"
+let turned = 0;
+
+fn begins() {
+    if find("village/crate") == () { turned = -1000; }
+}
+
+fn each_frame(seconds) {
+    if seconds == 0.0 { return; }
+
+    turned += 1;
+    me.place.at.y = turned;
+}
+"#;
+
+fn land() -> Scratch {
+    let scratch = Scratch::with_a_scene();
+
+    fs::create_dir_all(scratch.path("scripts")).expect("a folder");
+
+    for (file, text) in [
+        ("scene.toml", LAND),
+        ("village.toml", VILLAGE),
+        ("yard.toml", YARD),
+        ("scripts/village.rhai", COUNTS_HOW_OFTEN_IT_CAME),
+        ("scripts/mill.rhai", TURNS),
+    ] {
+        fs::write(scratch.path(file), text).expect("a file");
+    }
+
+    scratch
+}
+
+fn place_of(stage: &Stage, id: &str) -> Option<DVec3> {
+    let world = &stage.game.world;
+    let entity = world.resource::<Known>().entity(&Id::new(id)?)?;
+
+    Some(world.get::<Place>(entity)?.at.into())
+}
+
+fn is_there(stage: &Stage, id: &str) -> bool {
+    place_of(stage, id).is_some()
+}
+
+fn until(stage: &mut Stage, holds: impl Fn(&Stage) -> bool) -> bool {
+    let began = Instant::now();
+
+    while !holds(stage) && began.elapsed() < COMES_WITHIN {
+        sleep(Duration::from_millis(2));
+        stage.advance(A_SIXTIETH);
+    }
+
+    holds(stage)
+}
+
+fn moves(stage: &mut Stage, id: &str, at: [f64; 3]) {
+    let world = &mut stage.game.world;
+    let entity = world
+        .resource::<Known>()
+        .entity(&Id::new(id).expect("an id"))
+        .expect("it is there");
+
+    world.get_mut::<Place>(entity).expect("a place").at = at;
+}
+
+const FAR: DVec3 = DVec3::new(900.0, 2.0, 0.0);
+const NEAR: DVec3 = DVec3::new(0.0, 2.0, 0.0);
+
+#[test]
+fn a_region_comes_as_one_nears_it_and_is_found_as_it_was_left() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let scratch = land();
+    let gpu = without_a_window(Validation::of_this_build()).expect("a device");
+
+    let open = || {
+        Stage::open(
+            &gpu,
+            &scratch.path("scene.toml"),
+            &scratch.folders(),
+            Game::default(),
+        )
+        .expect("a scene")
+    };
+    let [here, away] = ["here", "away"].map(|slot| Id::new(slot).expect("an id"));
+
+    let mut stage = open();
+
+    assert!(is_there(&stage, "village/sail"));
+    assert!(is_there(&stage, "village/yard/hen"));
+
+    for _ in 0..10 {
+        stage.advance(A_SIXTIETH);
+    }
+
+    let turned = place_of(&stage, "village/mill").expect("a mill").y;
+
+    assert!(turned > 5.0, "{turned}");
+    assert_eq!(place_of(&stage, "village").map(|at| at.y), Some(-1.0));
+
+    moves(&mut stage, "village/crate", [1.0, 0.0, 7.0]);
+    moves(&mut stage, "village/yard/hen", [0.5, 4.0, 0.0]);
+
+    let pot = stage
+        .game
+        .world
+        .resource::<Known>()
+        .entity(&Id::new("village/pot").expect("an id"))
+        .expect("a pot");
+
+    stage.game.world.despawn(pot);
+    stage.save(&here).expect("it is saved");
+    stage.looks_from(FAR);
+
+    assert!(until(&mut stage, |stage| !is_there(stage, "village/mill")));
+    assert!(until(&mut stage, |stage| !is_there(stage, "village/yard")));
+    assert!(is_there(&stage, "village"));
+
+    stage.save(&away).expect("it is saved");
+
+    let is_as_it_was_left = |stage: &Stage| {
+        assert_eq!(
+            place_of(stage, "village/crate"),
+            Some(DVec3::new(1.0, 0.0, 7.0))
+        );
+        assert_eq!(
+            place_of(stage, "village/yard/hen"),
+            Some(DVec3::new(0.5, 4.0, 0.0))
+        );
+        assert!(!is_there(stage, "village/pot"));
+    };
+    let mill_turns = |stage: &Stage| {
+        place_of(stage, "village/mill").is_some_and(|mill| mill.y > turned + 3.0)
+            && is_there(stage, "village/yard/hen")
+    };
+
+    stage.looks_from(NEAR);
+
+    assert!(until(&mut stage, mill_turns));
+
+    is_as_it_was_left(&stage);
+
+    assert_eq!(place_of(&stage, "village").map(|at| at.y), Some(-2.0));
+
+    let mut again = open();
+
+    again.load(&away, Game::default()).expect("it comes back");
+
+    assert!(!is_there(&again, "village/mill"));
+
+    again.looks_from(NEAR);
+
+    assert!(until(&mut again, mill_turns));
+
+    is_as_it_was_left(&again);
+
+    again.load(&here, Game::default()).expect("it comes back");
+
+    is_as_it_was_left(&again);
+
+    assert!(until(&mut again, mill_turns));
+}
+
+#[test]
+fn a_region_written_again_is_followed_where_it_is_here_and_where_it_is_away() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let scratch = land();
+    let gpu = without_a_window(Validation::of_this_build()).expect("a device");
+    let crate_stands = |across: f64| {
+        move |stage: &Stage| place_of(stage, "village/crate") == Some(DVec3::new(across, 0.0, 0.0))
+    };
+    let writes = |across: f64| {
+        let text = VILLAGE.replace("[1.0, 0.0, 0.0]", &format!("[{across:?}, 0.0, 0.0]"));
+
+        fs::write(scratch.path("village.toml"), text).expect("a file");
+    };
+
+    let mut stage = Stage::open(
+        &gpu,
+        &scratch.path("scene.toml"),
+        &scratch.folders(),
+        Game::default(),
+    )
+    .expect("a scene");
+
+    moves(&mut stage, "village/pot", [0.0, 9.0, 0.0]);
+    writes(3.0);
+
+    assert!(until(&mut stage, crate_stands(3.0)));
+    assert_eq!(
+        place_of(&stage, "village/pot"),
+        Some(DVec3::new(0.0, 9.0, 0.0))
+    );
+
+    stage.looks_from(FAR);
+
+    assert!(until(&mut stage, |stage| !is_there(stage, "village/mill")));
+
+    writes(6.0);
+    sleep(Duration::from_millis(700));
+    stage.advance(A_SIXTIETH);
+    stage.looks_from(NEAR);
+
+    assert!(until(&mut stage, |stage| is_there(stage, "village/mill")));
+    assert!(crate_stands(6.0)(&stage));
+    assert_eq!(
+        place_of(&stage, "village/pot"),
+        Some(DVec3::new(0.0, 9.0, 0.0))
+    );
+}

@@ -3,6 +3,7 @@
 #[path = "../../laurus-wayland/tests/hosted.rs"]
 mod hosted;
 mod presenting;
+mod regions;
 mod scripting;
 mod staging;
 

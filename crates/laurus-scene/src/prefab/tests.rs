@@ -374,3 +374,91 @@ fn what_is_still_to_be_read_is_asked_for() {
 
     assert!(prefabs.missing(&scene).is_empty());
 }
+
+const LAND: &str = r#"
+    [entities.village]
+    from = "town"
+    place.at = [900, 0, 0]
+    region.reach = 300
+
+    [entities."village/south/right/flame"]
+    lamp.kelvin = 1800
+
+    [entities.mill]
+    place.at = [5, 0, 0]
+"#;
+
+const COUNTRY: &str = r#"
+    [entities.west]
+    from = "land"
+
+    [entities."west/village"]
+    place.at = [700, 0, 0]
+
+    [entities."west/village/south/right/flame"]
+    without = ["place"]
+    lamp.lumens = 71
+
+    [entities."west/mill"]
+    gone = true
+"#;
+
+#[test]
+fn a_region_is_left_folded_and_is_the_same_once_it_is_unfolded_on_its_own() {
+    let registry = Registry::default();
+    let keeping = |mut prefabs: Prefabs| {
+        for (file, text) in [
+            ("lantern", LANTERN),
+            ("gate", GATE),
+            ("town", TOWN),
+            ("land", LAND),
+        ] {
+            prefabs.keep(file.to_owned(), read(text).expect("a scene"));
+        }
+
+        prefabs
+    };
+
+    let country = read(COUNTRY).expect("a scene");
+    let whole = keeping(Prefabs::default())
+        .unfolded(&country, MOST)
+        .expect("it unfolds")
+        .scene;
+
+    let leaving = keeping(Prefabs::default().leaving_regions_folded());
+    let outside = leaving.unfolded(&country, MOST).expect("it unfolds");
+    let village = id("west/village");
+
+    let region = &outside.regions[&village];
+    let inside = leaving
+        .unfolded_around(region, Some(&village), MOST)
+        .expect("it unfolds");
+
+    let mut together = inside.scene.clone();
+
+    together.entities.extend(outside.scene.entities.clone());
+
+    assert_eq!(
+        outside.scene.entities.keys().collect::<Vec<_>>(),
+        [&id("west"), &village]
+    );
+    assert_eq!(outside.regions.len(), 1);
+    assert!(outside.amiss.is_empty() && inside.amiss.is_empty());
+    assert!(inside.regions.is_empty());
+    assert_eq!(
+        together.plainly(&registry).entities,
+        whole.plainly(&registry).entities
+    );
+    assert_eq!(
+        Prefabs::default()
+            .leaving_regions_folded()
+            .missing(&read(LAND).expect("a scene")),
+        [].into()
+    );
+    assert_eq!(
+        Prefabs::default()
+            .leaving_regions_folded()
+            .missing_around(region, Some(&village)),
+        ["town".to_owned()].into()
+    );
+}

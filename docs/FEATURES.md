@@ -86,11 +86,9 @@ Laurus is for open worlds. These are what "a frame's cost follows what is seen" 
   (`render.md`). Left: mip tails first and the rest as it is wanted, by feedback from what rays and
   pixels actually sampled; levels brought back when there is room again; and a cooked texture read
   a level at a time.
-- [L] **World streaming.** A world cut into cells that load off the frame's thread and spawn
-  over several frames, admitted against budgets for memory and entities, with what the player
-  changed in a cell kept when it unloads.
-- [M] **Large coordinates.** Wide positions in the scene, a rebased origin for the GPU and
-  for physics, nothing that assumes the origin is near.
+- [M] **Regions, further.** Contents come and go as one nears them (`regions.md`). Left: a scene cut into
+  regions by the editor, by a grid or by what is chosen, and their reach shown in the view; a
+  budget of memory that goes before a reach does; and regions that come sooner the way one is going.
 - [L] **Many lights.** A structure over emitters and emissive geometry so sampling follows
   the lights that matter to a pixel.
 - [L] **Terrain, vegetation and water** as first-class content: heightfields with clustered

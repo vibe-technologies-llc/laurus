@@ -24,10 +24,12 @@ mod overseer;
 mod person;
 #[cfg(target_os = "linux")]
 mod prefabs;
+
 #[cfg(target_os = "linux")]
 mod preferences;
 #[cfg(target_os = "linux")]
 mod project;
+mod regions;
 #[cfg(target_os = "linux")]
 mod roots;
 #[cfg(target_os = "linux")]

@@ -10,11 +10,12 @@ use bevy_ecs::{
 };
 use glam::DVec3;
 use laurus_asset::{files, write_whole};
-use laurus_scene::{Id, Known, Place, Prefabs, Registry, Scene, Written};
+use laurus_scene::{Id, Known, Place, Prefabs, Registry, Scene, Unfolded, Written};
 
 use crate::{
     error::{Error, Result},
     project::Opened,
+    regions::Regions,
     roots::Roots,
     stage::Folders,
     watch::Eye,
@@ -81,6 +82,13 @@ impl PrefabFiles {
         Self { eye, ..self }
     }
 
+    pub(crate) fn leaving_regions_folded(self) -> Self {
+        Self {
+            prefabs: self.prefabs.leaving_regions_folded(),
+            ..self
+        }
+    }
+
     pub fn without(&self, files: &BTreeSet<String>) -> Self {
         let mut without = self.clone();
 
@@ -99,7 +107,29 @@ impl PrefabFiles {
             .folded(scene, registry)
             .map_err(|source| Error::Placing { source })?;
 
-        self.unfolded(&folded, registry, MOST_IN_A_SCENE)
+        Ok(self
+            .unfolded(&folded, None, registry, MOST_IN_A_SCENE)?
+            .scene)
+    }
+
+    pub(crate) fn to_play(&self, scene: &Scene, registry: &Registry) -> Result<Unfolded> {
+        let folded = self
+            .prefabs
+            .folded(scene, registry)
+            .map_err(|source| Error::Placing { source })?;
+
+        self.clone()
+            .leaving_regions_folded()
+            .unfolded(&folded, None, registry, MOST_IN_A_SCENE)
+    }
+
+    pub(crate) fn region(
+        &mut self,
+        id: &Id,
+        folded: &Scene,
+        registry: &Registry,
+    ) -> Result<Unfolded> {
+        self.unfolded(folded, Some(id), registry, MOST_IN_A_SCENE)
     }
 
     pub fn beside(scene: &Path, folders: &Folders) -> Self {
@@ -109,9 +139,17 @@ impl PrefabFiles {
     }
 
     pub fn opened(&mut self, path: &Path, registry: &Registry) -> Result<Scene> {
+        Ok(self.opened_with_regions(path, registry)?.scene)
+    }
+
+    pub(crate) fn opened_with_regions(
+        &mut self,
+        path: &Path,
+        registry: &Registry,
+    ) -> Result<Unfolded> {
         let scene = read(path, registry)?;
 
-        self.unfolded(&scene, registry, MOST_IN_A_SCENE)
+        self.unfolded(&scene, None, registry, MOST_IN_A_SCENE)
             .map_err(|error| match error {
                 Error::Placing { source } => Error::Scene {
                     path: path.to_owned(),
@@ -130,7 +168,9 @@ impl PrefabFiles {
     ) -> Result<Scene> {
         let scene = single(id, file, place);
 
-        self.unfolded(&scene, registry, MOST_IN_A_SCENE)
+        Ok(self
+            .unfolded(&scene, None, registry, MOST_IN_A_SCENE)?
+            .scene)
     }
 
     pub fn save(&self, scene: &Scene, path: &Path, registry: &Registry) -> Result<()> {
@@ -151,12 +191,20 @@ impl PrefabFiles {
     pub fn pasted(&mut self, text: &str, registry: &Registry) -> Result<Scene> {
         let scene = Scene::read(text, registry).map_err(|source| Error::Pasting { source })?;
 
-        self.unfolded(&scene, registry, MOST_IN_A_SCENE)
+        Ok(self
+            .unfolded(&scene, None, registry, MOST_IN_A_SCENE)?
+            .scene)
     }
 
-    fn unfolded(&mut self, scene: &Scene, registry: &Registry, most: usize) -> Result<Scene> {
+    fn unfolded(
+        &mut self,
+        scene: &Scene,
+        region: Option<&Id>,
+        registry: &Registry,
+        most: usize,
+    ) -> Result<Unfolded> {
         loop {
-            let missing = self.prefabs.missing(scene);
+            let missing = self.prefabs.missing_around(scene, region);
 
             if missing.is_empty() {
                 break;
@@ -173,23 +221,23 @@ impl PrefabFiles {
 
         let unfolded = self
             .prefabs
-            .unfolded(scene, most)
+            .unfolded_around(scene, region, most)
             .map_err(|source| Error::Placing { source })?;
 
         for amiss in &unfolded.amiss {
             tracing::warn!(%amiss, "a scene asks for what is not there");
         }
 
-        Ok(unfolded.scene)
+        Ok(unfolded)
     }
 
-    fn unused(&mut self, known: &Known) -> Option<Id> {
+    fn unused(&mut self, known: &Known, regions: &Regions) -> Option<Id> {
         loop {
             self.brought += 1;
 
             let id = Id::new(&format!("{BROUGHT}-{}", self.brought))?;
 
-            if known.entity(&id).is_none() {
+            if known.entity(&id).is_none() && !regions.keep_one_called(&id) {
                 return Some(id);
             }
         }
@@ -203,7 +251,7 @@ pub fn instance(
     most: usize,
 ) -> Option<Result<(Id, Scene)>> {
     world.try_resource_scope(|world, mut files: Mut<'_, PrefabFiles>| {
-        let id = files.unused(world.resource::<Known>())?;
+        let id = files.unused(world.resource(), world.resource())?;
         let place = Place {
             at: at.to_array(),
             ..Place::default()
@@ -213,8 +261,8 @@ pub fn instance(
 
         Some(
             files
-                .unfolded(&scene, world.resource::<Registry>(), most)
-                .map(|scene| (id, scene)),
+                .unfolded(&scene, None, world.resource(), most)
+                .map(|unfolded| (id, unfolded.scene)),
         )
     })?
 }

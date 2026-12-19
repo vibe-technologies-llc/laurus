@@ -2,6 +2,7 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     fmt,
     ops::Bound,
+    sync::Arc,
 };
 
 use toml::Table;
@@ -9,6 +10,8 @@ use toml::Table;
 use crate::{
     error::{Error, Result},
     id::Id,
+    part::Part as _,
+    parts::Region,
     registry::Registry,
     scene::{DEEPEST, Parts, Scene, Written},
 };
@@ -30,17 +33,25 @@ pub enum Amiss {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Unfolded {
     pub scene: Scene,
+    pub regions: BTreeMap<Id, Scene>,
     pub amiss: Vec<Amiss>,
 }
 
 #[derive(Clone, Debug, Default)]
 pub struct Prefabs {
-    files: BTreeMap<String, Scene>,
+    files: BTreeMap<String, Arc<Scene>>,
+    leaves_regions_folded: bool,
+}
+
+#[derive(Clone, Default)]
+struct Contents {
+    entities: Entities,
+    folded: BTreeMap<Id, Entities>,
 }
 
 struct Unfolding<'a> {
     prefabs: &'a Prefabs,
-    contents: BTreeMap<&'a str, Entities>,
+    contents: BTreeMap<&'a str, Contents>,
     around: Vec<&'a str>,
     amiss: Vec<Amiss>,
     most: usize,
@@ -103,6 +114,15 @@ impl Written {
         }
 
         self.is_gone |= change.is_gone;
+    }
+
+    pub(crate) fn is_a_region(&self) -> bool {
+        self.from.is_some() && self.parts.contains_key(Region::NAME)
+    }
+
+    fn also_changed_by(&mut self, change: &Self) {
+        self.changed_by(change);
+        self.without.extend(change.without.iter().cloned());
     }
 
     fn change_from(&self, base: &Self, registry: &Registry) -> Self {
@@ -180,18 +200,41 @@ fn inside(inner: &Id, outer: &Id) -> Result<Id> {
     })
 }
 
-fn placed(contents: &Entities, around: &Id, into: &mut Entities, most: usize) -> Result<()> {
-    if into.len() + contents.len() > most {
+fn placed(contents: &Contents, around: &Id, into: &mut Contents, most: usize) -> Result<()> {
+    if into.entities.len() + contents.entities.len() > most {
         return Err(Error::TooMany { most });
     }
 
-    for (id, written) in contents {
+    for (region, changes) in &contents.folded {
+        let changes = changes
+            .iter()
+            .map(|(id, change)| {
+                let parent = change
+                    .parent
+                    .as_ref()
+                    .map(|parent| inside(parent, around))
+                    .transpose()?;
+
+                Ok((
+                    inside(id, around)?,
+                    Written {
+                        parent,
+                        ..change.clone()
+                    },
+                ))
+            })
+            .collect::<Result<_>>()?;
+
+        into.folded.insert(inside(region, around)?, changes);
+    }
+
+    for (id, written) in &contents.entities {
         let parent = written
             .parent
             .as_ref()
             .map_or_else(|| Ok(around.clone()), |parent| inside(parent, around))?;
 
-        into.insert(
+        into.entities.insert(
             inside(id, around)?,
             Written {
                 parent: Some(parent),
@@ -214,7 +257,7 @@ impl<'a> Unfolding<'a> {
         }
     }
 
-    fn contents(&mut self, file: &str) -> Result<&Entities> {
+    fn contents(&mut self, file: &str) -> Result<&Contents> {
         let (file, scene) =
             self.prefabs
                 .files
@@ -233,7 +276,7 @@ impl<'a> Unfolding<'a> {
 
             self.around.push(file);
 
-            let (contents, _) = self.entities(&scene.entities)?;
+            let (contents, _) = self.entities(&scene.entities, None)?;
 
             self.around.pop();
             self.contents.insert(file, contents);
@@ -242,28 +285,55 @@ impl<'a> Unfolding<'a> {
         Ok(&self.contents[file.as_str()])
     }
 
-    fn place(&mut self, file: &str, around: &Id, into: &mut Entities) -> Result<()> {
+    fn place(&mut self, file: &str, around: &Id, into: &mut Contents) -> Result<()> {
         let most = self.most;
 
         placed(self.contents(file)?, around, into, most)
     }
 
-    fn entities(&mut self, written: &Entities) -> Result<(Entities, Entities)> {
-        let (inside, own): (Vec<_>, Vec<_>) = written.iter().partition(|(id, _)| id.is_inside());
-        let mut entities: Entities = own
+    fn entities(
+        &mut self,
+        written: &Entities,
+        around: Option<&Id>,
+    ) -> Result<(Contents, Entities)> {
+        let (inside, own): (Vec<_>, Vec<_>) = written
             .iter()
-            .map(|(id, written)| ((*id).clone(), (*written).clone()))
-            .collect();
+            .partition(|(id, _)| id.is_inside() && around != Some(*id));
+        let mut contents = Contents {
+            entities: own
+                .iter()
+                .map(|(id, written)| ((*id).clone(), (*written).clone()))
+                .collect(),
+            folded: BTreeMap::new(),
+        };
         let mut strays = Entities::new();
 
         for (id, written) in own {
-            if let Some(from) = &written.from {
-                self.place(from, id, &mut entities)?;
+            let stays_folded =
+                self.prefabs.leaves_regions_folded && written.is_a_region() && around != Some(id);
+
+            if stays_folded {
+                contents.folded.insert(id.clone(), Entities::new());
+            } else if let Some(from) = &written.from {
+                self.place(from, id, &mut contents)?;
             }
         }
 
         for (id, change) in inside {
-            let Some(held) = entities.get_mut(id) else {
+            let region = id
+                .around()
+                .find(|outer| contents.folded.contains_key(outer));
+
+            if let Some(changes) = region.and_then(|region| contents.folded.get_mut(&region)) {
+                changes
+                    .entry(id.clone())
+                    .or_default()
+                    .also_changed_by(change);
+
+                continue;
+            }
+
+            let Some(held) = contents.entities.get_mut(id) else {
                 self.amiss.push(Amiss::NoLongerThere { id: id.clone() });
                 strays.insert(id.clone(), change.clone());
 
@@ -276,18 +346,24 @@ impl<'a> Unfolding<'a> {
             let is_from = held.from.clone();
 
             if is_from != was_from {
-                entities.retain(|other, _| !other.is_in(id));
+                contents.entities.retain(|other, _| !other.is_in(id));
+                contents.folded.retain(|other, _| !other.is_in(id));
 
-                if let Some(from) = is_from {
-                    self.place(&from, id, &mut entities)?;
+                if let Some(changes) = contents.folded.get_mut(id) {
+                    changes.clear();
+                } else if let Some(from) = is_from {
+                    self.place(&from, id, &mut contents)?;
                 }
             }
         }
 
-        goes_with_what_it_hangs_from(&mut entities);
-        self.hangs_from_something(&mut entities);
+        let Contents { entities, folded } = &mut contents;
 
-        Ok((entities, strays))
+        goes_with_what_it_hangs_from(entities);
+        self.hangs_from_something(entities);
+        folded.retain(|region, _| entities.contains_key(region));
+
+        Ok((contents, strays))
     }
 
     fn hangs_from_something(&mut self, entities: &mut Entities) {
@@ -357,6 +433,16 @@ impl Scene {
             .filter_map(|written| written.from.as_deref())
     }
 
+    #[must_use]
+    pub fn plainly(mut self, registry: &Registry) -> Self {
+        for written in self.entities.values_mut() {
+            written.parts = plain(&written.parts, registry);
+        }
+
+        self.whole = plain(&self.whole, registry);
+        self
+    }
+
     fn with_ids_of_their_own(&self) -> Self {
         let outermost_placed = |id: &Id| {
             id.around()
@@ -419,8 +505,16 @@ impl Scene {
 }
 
 impl Prefabs {
+    #[must_use]
+    pub fn leaving_regions_folded(self) -> Self {
+        Self {
+            leaves_regions_folded: true,
+            ..self
+        }
+    }
+
     pub fn keep(&mut self, file: String, scene: Scene) {
-        self.files.insert(file, scene);
+        self.files.insert(file, Arc::new(scene));
     }
 
     pub fn forget(&mut self, files: &BTreeSet<String>) {
@@ -432,23 +526,63 @@ impl Prefabs {
     }
 
     pub fn missing(&self, scene: &Scene) -> BTreeSet<String> {
+        self.missing_around(scene, None)
+    }
+
+    pub fn missing_around(&self, scene: &Scene, region: Option<&Id>) -> BTreeSet<String> {
+        let of_the_region = region
+            .and_then(|region| scene.entities.get(region))
+            .and_then(|written| written.from.as_deref());
+
         self.files
             .values()
+            .map(|scene| &**scene)
             .chain([scene])
-            .flat_map(Scene::places)
+            .flat_map(|scene| scene.entities.values())
+            .filter(|written| !(self.leaves_regions_folded && written.is_a_region()))
+            .filter_map(|written| written.from.as_deref())
+            .chain(of_the_region)
             .filter(|file| !self.has(file))
             .map(str::to_owned)
             .collect()
     }
 
     pub fn unfolded(&self, scene: &Scene, most: usize) -> Result<Unfolded> {
+        self.unfolded_around(scene, None, most)
+    }
+
+    pub fn unfolded_around(
+        &self,
+        scene: &Scene,
+        region: Option<&Id>,
+        most: usize,
+    ) -> Result<Unfolded> {
         let mut unfolding = Unfolding {
             most,
             ..Unfolding::of(self)
         };
 
-        let (entities, strays) = unfolding.entities(&scene.entities)?;
+        let (contents, strays) = unfolding.entities(&scene.entities, region)?;
+        let Contents { entities, folded } = contents;
 
+        let regions = folded
+            .into_iter()
+            .filter_map(|(region, mut within)| {
+                let placed = Written {
+                    parent: None,
+                    ..entities.get(&region)?.clone()
+                };
+
+                within.insert(region.clone(), placed);
+
+                let scene = Scene {
+                    entities: within,
+                    ..Scene::default()
+                };
+
+                Some((region, scene))
+            })
+            .collect();
         let scene = Scene {
             whole: scene.whole.clone(),
             entities,
@@ -459,6 +593,7 @@ impl Prefabs {
 
         Ok(Unfolded {
             scene,
+            regions,
             amiss: unfolding.amiss,
         })
     }
@@ -467,7 +602,7 @@ impl Prefabs {
         let scene = scene.with_ids_of_their_own();
 
         let mut unfolding = Unfolding::of(self);
-        let mut expected = Entities::new();
+        let mut expected = Contents::default();
         let mut folded = Scene {
             whole: scene.whole.clone(),
             entities: scene.strays.clone(),
@@ -482,17 +617,17 @@ impl Prefabs {
             }
         }
 
-        let mut next = expected.keys().next().cloned();
+        let mut next = expected.entities.keys().next().cloned();
 
         while let Some(id) = next {
-            let base = expected[&id].clone();
+            let base = expected.entities[&id].clone();
 
             match scene.entities.get(&id) {
                 Some(now) => {
                     let change = now.change_from(&base, registry);
 
                     if now.from != base.from {
-                        expected.retain(|other, _| !other.is_in(&id));
+                        expected.entities.retain(|other, _| !other.is_in(&id));
 
                         if let Some(from) = &now.from {
                             unfolding.place(from, &id, &mut expected)?;
@@ -522,13 +657,14 @@ impl Prefabs {
             }
 
             next = expected
+                .entities
                 .range((Bound::Excluded(id), Bound::Unbounded))
                 .next()
                 .map(|(id, _)| id.clone());
         }
 
         for (id, written) in scene.entities.iter().filter(|(id, _)| id.is_inside()) {
-            if !expected.contains_key(id) {
+            if !expected.entities.contains_key(id) {
                 folded.entities.insert(id.clone(), written.clone());
             }
         }

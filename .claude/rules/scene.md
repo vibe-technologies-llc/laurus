@@ -152,6 +152,7 @@ gone = true
   sources, so a prefab sits in the folder of the scenes that place it.
 - **A prefab inside itself, more than `DEEPEST` deep or of more than a million entities is refused**
   before it is built (`what_cannot_be_placed_is_refused`).
+- **One with a `region` is there only while someone is near it** (`regions.md`).
 - **A running game places them too**: the verb `bring(scene, at)` stands one as `brought-1` and so on.
 
 ## The world and its schedule

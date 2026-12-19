@@ -7,7 +7,7 @@ use std::{
     time::Duration,
 };
 
-use bevy_ecs::world::World as Entities;
+use bevy_ecs::{query::Without, world::World as Entities};
 use glam::{DVec3, Mat3, Vec3};
 use laurus_asset::{Follows, Library, Light, Made, Model, Wanted};
 use laurus_color::{Chromaticity, Primaries};
@@ -23,6 +23,7 @@ use rayon::prelude::*;
 use crate::{
     error::{Error, Result},
     motion::{Posture, Rigs, at_rest},
+    regions::Afar,
     roots::Roots,
     watch::{Eye, Watcher},
 };
@@ -807,7 +808,8 @@ impl Models {
     }
 
     fn lacking(&mut self, entities: &mut Entities) -> Vec<Need> {
-        let mut asking = entities.query::<(&scene::Model, Option<&Solid>)>();
+        let mut asking =
+            entities.query_filtered::<(&scene::Model, Option<&Solid>), Without<Afar>>();
 
         let forms = entities.resource::<Forms>();
         let mut lacking = Vec::new();

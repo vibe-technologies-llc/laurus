@@ -26,6 +26,12 @@ crate::part! {
 }
 
 crate::part! {
+    "region" => Region {
+        reach: f32 = 200.0, Kind::number(1.0, 1e6, "m");
+    }
+}
+
+crate::part! {
     "lamp" => Lamp {
         lumens: f32 = 800.0, Kind::number(0.0, 1e12, "lm");
         kelvin: f32 = 2700.0, LIGHT_OF_A_BODY;
