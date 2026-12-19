@@ -8,9 +8,6 @@ and holds what comes next.
 Each is taken when the work it belongs to starts, and recorded with its reason in
 `.claude/rules/dependencies.md`: hans never wrote down why it chose rhai or Jolt.
 
-- [S] **The PipeWire client.** `pipewire-native`, a pure-Rust client, against `pipewire`, the
-  binding to the C library that resonate uses. Decided by whether the pure one holds a
-  real-time stream without dropouts.
 - [S] **Compression of cooked data.** A pure-Rust codec is tried first; hans stayed on the C
   zstd and listed it as a defect.
 

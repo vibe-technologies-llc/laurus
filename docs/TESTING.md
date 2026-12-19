@@ -48,15 +48,8 @@ Proof and plumbing that do not exist yet. `ROADMAP.md` explains the entries.
 
 ## Tools and plumbing
 
-- [S] **A skill for running the engine in the live session.** An agent's shell does not
-  inherit the desktop session; the environment (`WAYLAND_DISPLAY`, `XDG_RUNTIME_DIR`) can be
-  read from the running session's processes, as resonate's `run-ui` skill does. Written when
-  there is a window to open.
-- [S] **Suite gates, checked.** A test that needs a GPU, a compositor or a sound server fails
-  without one, and a variable passes over it (`build.md`). Left: a check that every such variable a
-  test reads is one the readme documents.
-- [S] **`cargo xtask check --changed`**, narrowing lint and test to the crates a change
-  reaches, once the workspace is slow enough to want it.
-- [M] **Sweeping build folders**, once worktrees and profiles multiply them.
+- [S] **Narrowing and sweeping, further** (`build.md`). A changed `Cargo.lock` reaches every crate, where
+  a difference of the two locks could name those whose dependencies changed; and `cargo xtask sweep` goes
+  through each build folder twice, close to a minute over six of them.
 - [S · blocked: a Windows backend] **The cross-check**: `cargo xwin` over the workspace as a
   step of the gate.
