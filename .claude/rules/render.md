@@ -55,8 +55,14 @@ missing.** Supporting one would mean writing the raster lighting path this desig
   same four bindings in every program that looks at the world (`shows_the_world`); what is
   written once and read by many passes is a `Shared`, and a table that stays is a `Placed`
   bound in place (`reads_placed`).
-- **A light is a number in an alias table** (`alias.rs`): every triangle of every placed mesh that
-  glows, then every lamp, weighed by its power. The table is kept until what glows changes.
+- **A light is a number**: every triangle of every placed mesh that glows, then every lamp
+  (`lights.rs`). The numbers stay while the same things shine, however they move or flicker, so what
+  was remembered by them is kept.
+- **The lights are a tree** (`Boughs`): each bough is a sphere about what shines in it, how much that is and
+  the cone it shines into. One stands over every lamp and glowing mesh and is made again as they move,
+  split anew only once it has grown loose; each glowing mesh has one over its triangles, made as it is
+  loaded and kept in the heap. They are said from a place near the eye and not from the eye, so nothing is
+  sent while nothing moves.
 
 ## The path tracer
 
@@ -65,9 +71,16 @@ missing.** Supporting one would mean writing the raster lighting path this desig
   neighbouring rays. Only `cut` reads a texture while drawing, and only for what has holes.
 - **`traced` starts from the G-buffer** and gathers the sun, the lights and the sky at every
   surface a path meets. A lobe's ray that finds a light by chance and a ray aimed at it are
-  weighed against each other (`heeded`), so light is counted once however it was found. The
-  lights are drawn by power, several candidates a surface, and one of them is chosen by what it
-  would give there.
+  weighed against each other (`heeded`), so light is counted once however it was found.
+- **The lights are drawn by what they may give where they are drawn for** (`drawnFor`): down the tree, at
+  each parting by power over distance squared, how the surface faces it and whether the cone reaches, so
+  a place among ten thousand lamps asks the few beside it
+  (`among_ten_thousand_lights_a_place_is_lit_by_those_that_reach_it_without_sparks`: the spread of sixteen
+  frames fell from 177% by power alone to 7%). Of several candidates, each from its own part of the
+  chances, one is chosen by what it would give there. A bough gives nothing only where none of it can
+  reach: a guess of nothing where there was light would lose it. How likely a triangle was to be drawn
+  is asked of the tree again for light found by chance (`shareOfTheTriangle`), but not where chance would
+  hardly ever find it (`isSeldomFound`), which spares most of the asking.
 - **A ray carries a width**, so a hit far along a rough path reads a coarse texture level.
 - **A surface smoother than its triangles casts its rays from the surface it stands for**
   (`bulge`): the place is lifted to where the normals say it is, or a coarse curved mesh is

@@ -7,10 +7,10 @@ use laurus_vk::{Draw, Kept, Shared};
 
 use crate::{
     air::{dome, sunlight_at_the_ground},
-    alias::picks,
     bodies::{Bodies, Cast, Key, Posing},
     error::{Error, Result},
     lasting::Lasting,
+    lights::{Glows, Lights, lit},
     reveal::Reveal,
     scene::{Fog, Lamp, Placing, Scene, Sky, View},
     shaders,
@@ -18,12 +18,9 @@ use crate::{
 };
 
 const NEAREST: f32 = 0.02;
-const NO_LIGHT: u32 = u32::MAX;
-const A_LAMP: u32 = 1 << 31;
 const CORNER_OF_A_CUBE: f32 = 1.732_050_8;
 const LEAST_RADIUS_OF_A_LAMP: f32 = 1e-3;
 const LEAST_SINE_ACROSS_THE_SUN: f64 = 1e-4;
-const FOUR_PI: f32 = 4.0 * std::f32::consts::PI;
 const SECONDS_AN_EYE_TAKES: f32 = 0.35;
 const CLEAR: Fog = Fog {
     lost_a_metre: 0.0,
@@ -107,7 +104,7 @@ pub struct Effort {
 impl Effort {
     pub const LIVE: Self = Self {
         bounces: 3,
-        candidates: 8,
+        candidates: 4,
         brightest: 10.0,
         turns: Turns::EveryOther,
         traced: Traced::WHOLE,
@@ -163,23 +160,9 @@ pub struct Eye {
     traced_before: Option<Size>,
     settled: u32,
     index: u32,
-    table: Option<LightTable>,
-    lights_made: u32,
+    lights: Option<Lights>,
+    lights_numbered: u32,
     lights_seen: u32,
-}
-
-#[derive(PartialEq)]
-struct Glowing {
-    dressed: u64,
-    meshes: Vec<(MeshId, f32)>,
-    lamps: Vec<f32>,
-}
-
-struct LightTable {
-    of: Glowing,
-    count: u32,
-    first_of: Vec<u32>,
-    bytes: Shared,
 }
 
 pub(crate) struct Stood {
@@ -225,6 +208,7 @@ pub(crate) struct Readied {
     pub dome: Shared,
     pub instances: Shared,
     pub lights: Shared,
+    pub boughs: Shared,
     pub lamps: Shared,
     pub stood: Vec<Stood>,
     pub posing: Posing,
@@ -237,7 +221,7 @@ pub(crate) struct Readied {
     pub settled: u32,
     pub follows: bool,
     pub same_lights: bool,
-    lights_made: u32,
+    lights_numbered: u32,
     pub share_of_new_light: f32,
     pub reveals: Option<Reveal>,
     looked: Looked,
@@ -320,7 +304,7 @@ impl Basis {
     }
 }
 
-fn stood(placing: &Placing, grid: &Grid, from: DVec3) -> [[f32; 4]; 3] {
+pub fn stood(placing: &Placing, grid: &Grid, from: DVec3) -> [[f32; 4]; 3] {
     let at = (placing.at - from).as_vec3() + placing.turned * Vec3::from(grid.centre);
     let scaled = placing.turned * Mat3::from_diagonal(Vec3::splat(grid.half));
 
@@ -333,94 +317,6 @@ fn stood(placing: &Placing, grid: &Grid, from: DVec3) -> [[f32; 4]; 3] {
 
 fn in_columns(rows: &[[f32; 4]; 3]) -> [[f32; 3]; 4] {
     [0, 1, 2, 3].map(|column| [0, 1, 2].map(|row| rows[row][column]))
-}
-
-fn power_of(lamp: &Lamp) -> f32 {
-    let share = lamp.cone.map_or(1.0, |cone| {
-        (1.0 - (cone.outer * 0.5 + cone.inner * 0.5).cos()) * 0.5
-    });
-
-    (lamp.candela.max_element() * FOUR_PI * share).max(0.0)
-}
-
-impl Glowing {
-    fn of(scene: &Scene<'_>, world: &World) -> Result<Self> {
-        let mut meshes = Vec::with_capacity(scene.placings.len());
-
-        for placing in scene.placings {
-            let glows = world.mesh(placing.mesh)?.glowing.is_some();
-            let grown = if glows {
-                placing.turned.determinant().abs().powf(2.0 / 3.0)
-            } else {
-                0.0
-            };
-
-            meshes.push((placing.mesh, grown));
-        }
-
-        Ok(Self {
-            dressed: world.dressed(),
-            meshes,
-            lamps: scene.lamps.iter().map(power_of).collect(),
-        })
-    }
-}
-
-impl LightTable {
-    fn made(world: &World, of: Glowing) -> Result<Self> {
-        let mut first_of = Vec::with_capacity(of.meshes.len());
-        let mut sources = Vec::new();
-        let mut weights = Vec::new();
-
-        for (index, (mesh, grown)) in (0..).zip(&of.meshes) {
-            let Some(glowing) = &world.mesh(*mesh)?.glowing else {
-                first_of.push(NO_LIGHT);
-
-                continue;
-            };
-
-            first_of.push(sources.len() as u32);
-
-            for (triangle, area) in (0..).zip(&glowing.areas) {
-                sources.push((index, triangle));
-                weights.push(area * grown * glowing.nits * FOUR_PI * 0.5);
-            }
-        }
-
-        for (index, power) in (0..).zip(&of.lamps) {
-            sources.push((index | A_LAMP, 0));
-            weights.push(*power);
-        }
-
-        let picks = picks(&weights);
-        let mut bytes: Vec<u8> = sources
-            .iter()
-            .zip(&picks)
-            .flat_map(|((source, triangle), pick)| {
-                shaders::Light {
-                    source: *source,
-                    triangle: *triangle,
-                    share: pick.share,
-                    chance: pick.chance,
-                    otherwise: pick.otherwise,
-                }
-                .bytes()
-            })
-            .collect();
-        let count = picks.len() as u32;
-
-        if count == 0 {
-            first_of.fill(NO_LIGHT);
-            bytes.extend(shaders::Light::ZEROED.bytes());
-        }
-
-        Ok(Self {
-            of,
-            count,
-            first_of,
-            bytes: Shared::of(&bytes),
-        })
-    }
 }
 
 fn written(lamp: &Lamp, from: DVec3) -> shaders::Lamp {
@@ -475,21 +371,6 @@ impl Eye {
         self.settled
     }
 
-    fn lights(&mut self, scene: &Scene<'_>, world: &World) -> Result<&LightTable> {
-        let of = Glowing::of(scene, world)?;
-        let table = match self.table.take() {
-            Some(table) if table.of == of => table,
-
-            _ => {
-                self.lights_made += 1;
-
-                LightTable::made(world, of)?
-            }
-        };
-
-        Ok(self.table.insert(table))
-    }
-
     pub(crate) fn readied(&mut self, world: &World, shot: &Shot<'_>) -> Result<Readied> {
         let Shot {
             ref scene,
@@ -523,23 +404,27 @@ impl Eye {
         let index = self.index;
         let mut posing = Posing::default();
         let mut casts = Vec::with_capacity(scene.placings.len());
+        let mut bodies = Vec::with_capacity(scene.placings.len());
 
         self.bodies.are_of(world);
 
         for placing in scene.placings {
-            casts.push(match self.bodies.posed(world, placing, &mut posing)? {
+            let (body, cast) = match self.bodies.posed(world, placing, &mut posing)? {
                 Some((key, cast)) => (Some(key), cast),
                 None => (None, Cast::at_rest(world.mesh(placing.mesh)?)),
-            });
+            };
+
+            bodies.push(body);
+            casts.push(cast);
         }
 
-        let table = self.lights(scene, world)?;
-        let lights = table.bytes.clone();
-        let count = table.count;
-        let first_of = table.first_of.clone();
+        let (lit, are_numbered_alike) = lit(&mut self.lights, scene, &casts, world, view.position)?;
 
-        let lights_made = self.lights_made;
-        let same_lights = lights_made == self.lights_seen;
+        self.lights_numbered += u32::from(!are_numbered_alike);
+
+        let lights_numbered = self.lights_numbered;
+        let same_lights = lights_numbered == self.lights_seen;
+        let mut glows = lit.of.iter().copied().peekable();
         let follows = self
             .before
             .as_ref()
@@ -559,11 +444,14 @@ impl Eye {
         let mut solid = Vec::new();
         let mut cut = Vec::new();
 
-        for ((number, placing), (body, cast)) in (0..).zip(scene.placings).zip(casts) {
+        for (((number, placing), body), cast) in (0..).zip(scene.placings).zip(bodies).zip(casts) {
             let mesh = world.mesh(placing.mesh)?;
             let rows = stood(placing, &cast.grid, view.position);
             let was = stood_before.of(number as usize, placing);
             let rows_before = stood(was, &cast.grid_before, before.view.position);
+            let glows = glows
+                .next_if(|(of, _)| *of == number)
+                .map_or(Glows::NOT, |(_, glows)| glows);
             let centre = Vec3::from(rows.map(|row| row[3]));
             let longest = [0, 1, 2]
                 .map(|column| Vec3::from(rows.map(|row| row[column])).length_squared())
@@ -579,7 +467,9 @@ impl Eye {
                     corners_before: cast.corners_before,
                     indices: (mesh.indices.offset() / 4) as u32,
                     material: mesh.material,
-                    first_light: first_of[number as usize],
+                    first_light: glows.first_light,
+                    boughs: glows.boughs,
+                    slot_among_the_boughs: glows.slot,
                 }
                 .bytes(),
             );
@@ -648,7 +538,10 @@ impl Eye {
             solid_angle_of_the_sun: (std::f64::consts::TAU * half * half / (1.0 + cosine)) as f32,
             size: [size.width, size.height],
             jitter: jitter.to_array(),
-            lights: count,
+            lights: lit.count,
+            first_lamp: lit.first_lamp,
+            eye_from_the_boughs: (view.position - lit.said_from).as_vec3().to_array(),
+            levels_of_the_boughs: lit.levels,
             bounces: effort.bounces,
             candidates: effort.candidates,
             brightest: effort.brightest,
@@ -667,7 +560,8 @@ impl Eye {
             clip_from_world_held_still: basis.clip_from_world(Vec2::ZERO).to_cols_array_2d(),
             dome: dome(&scene.sky, exposure),
             instances: Shared::of(&instances),
-            lights,
+            lights: lit.table,
+            boughs: lit.boughs,
             lamps: Shared::of(&lamps),
             stood: standing,
             posing,
@@ -680,7 +574,7 @@ impl Eye {
             settled,
             follows,
             same_lights,
-            lights_made,
+            lights_numbered,
             share_of_new_light: share_of_new_light(since_the_last),
             reveals,
             looked,
@@ -692,7 +586,7 @@ impl Eye {
         self.before = Some(readied.looked);
         self.traced_before = Some(readied.size);
         self.settled = readied.settled + 1;
-        self.lights_seen = readied.lights_made;
+        self.lights_seen = readied.lights_numbered;
         self.index = self.index.wrapping_add(1);
     }
 }

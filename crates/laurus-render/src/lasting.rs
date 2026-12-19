@@ -187,6 +187,7 @@ impl Reconstruction {
         knows_the_surfaces(&mut pass, &given.surfaces);
         pass.traces(reused::bound::TRACED, given.structure)
             .shares(reused::bound::LIGHTS, &readied.lights)
+            .shares(reused::bound::BOUGHS, &readied.boughs)
             .shares(reused::bound::LAMPS, &readied.lamps)
             .reads(reused::bound::MOTION, given.surfaces.motion)
             .reads(reused::bound::FACING_BEFORE, before.facing)
@@ -219,6 +220,7 @@ impl Reconstruction {
         knows_the_surfaces(&mut pass, &given.surfaces);
         pass.traces(bounced::bound::TRACED, given.structure)
             .shares(bounced::bound::LIGHTS, &readied.lights)
+            .shares(bounced::bound::BOUGHS, &readied.boughs)
             .shares(bounced::bound::LAMPS, &readied.lamps)
             .reads(bounced::bound::SKY, given.sky)
             .reads(bounced::bound::SEEN, given.seen)
@@ -294,6 +296,7 @@ impl Reconstruction {
         knows_the_surfaces(&mut pass, &given.surfaces);
         pass.traces(lit::bound::TRACED, given.structure)
             .shares(lit::bound::LIGHTS, &readied.lights)
+            .shares(lit::bound::BOUGHS, &readied.boughs)
             .shares(lit::bound::LAMPS, &readied.lamps)
             .reads(lit::bound::SKY, given.sky)
             .reads_records(lit::bound::HELD, chosen.held)
@@ -461,6 +464,7 @@ impl Reconstruction {
         shows_the_world(&mut pass, world, readied);
         pass.traces(fogged::bound::TRACED, given.structure)
             .shares(fogged::bound::LIGHTS, &readied.lights)
+            .shares(fogged::bound::BOUGHS, &readied.boughs)
             .shares(fogged::bound::LAMPS, &readied.lamps)
             .reads(fogged::bound::SKY, given.sky)
             .reads(fogged::bound::AWAY, given.surfaces.away)

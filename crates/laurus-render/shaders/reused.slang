@@ -1,3 +1,4 @@
+import shared.drawing;
 import shared.buffered;
 import shared.chance;
 import shared.lighting;
@@ -28,16 +29,22 @@ Reservoir found(Surface surface, Lobes lobes, inout Chance chance, out float3 li
 
     for (uint candidate = 0; candidate < frame.candidates; candidate++)
     {
+        Drawn drawn = drawnInTurn(candidate, frame.candidates, surface.stands(), chance);
         Reservoir one;
 
-        one.light = picked(chance);
+        one.light = numberOf(drawn);
         one.at = packedChance(chance.two());
         one.weight = 0.0;
         one.count = 1.0;
 
-        Wanted wanted = wantedOf(one, surface, lobes);
+        float strength = wantedOfWhatWasDrawn(drawn, one.at, surface, lobes).strength;
 
-        choosing.weighs(one, wanted.strength, wanted.strength / wanted.share, 1.0, chance.one());
+        choosing.weighs(
+            one,
+            strength,
+            drawn.share > 0.0 ? strength / drawn.share : 0.0,
+            1.0,
+            chance.one());
     }
 
     Reservoir best = choosing.settledOver(float(frame.candidates));

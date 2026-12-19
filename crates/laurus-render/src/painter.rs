@@ -278,6 +278,7 @@ impl Painter {
         shows_the_world(&mut pass, world, readied);
         pass.traces(traced::bound::TRACED, given.structure)
             .shares(traced::bound::LIGHTS, &readied.lights)
+            .shares(traced::bound::BOUGHS, &readied.boughs)
             .shares(traced::bound::LAMPS, &readied.lamps)
             .reads(traced::bound::SKY, given.sky)
             .reads(traced::bound::SEEN, given.seen)

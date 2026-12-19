@@ -1,6 +1,7 @@
 module lighting;
 
 import generated.colour;
+import shared.drawing;
 import shared.dome;
 import shared.chance;
 import shared.fog;
@@ -11,6 +12,7 @@ import shared.world;
 
 static const uint BOUNCES_BEFORE_A_PATH_MAY_END = 1;
 public static const float SHORT_OF_THE_LIGHT = 0.999;
+static const float SO_SELDOM_IT_IS_LEFT_TO_THE_LIGHTS = 1e-3;
 static const float NEAREST_LIGHT = 1e-4;
 static const uint MOST_PASSED_FREELY = 12;
 public static const uint NOT_CUT = 0xff;
@@ -19,9 +21,6 @@ public struct Light
 {
     public uint source;
     public uint triangle;
-    public float share;
-    public float chance;
-    public uint otherwise;
 };
 
 public struct Lamp
@@ -53,8 +52,21 @@ public struct Offered
     public float3 toward;
     public float far;
     public float3 light;
-    public float density;
+    public float densityOfASpot;
     public bool hasAnArea;
+
+    static Offered nothing()
+    {
+        Offered offered;
+
+        offered.toward = float3(0.0, 1.0, 0.0);
+        offered.far = 0.0;
+        offered.light = 0.0;
+        offered.densityOfASpot = 0.0;
+        offered.hasAnArea = false;
+
+        return offered;
+    }
 };
 
 Reach reachOf(float level)
@@ -237,59 +249,49 @@ public float3 sunToward(float3 along)
         : float3(0.0);
 }
 
-public float densityOfTheTriangle(uint light, float3 spanned, float3 along, float far)
+float densityOfASpotOn(float3 spanned, float3 along, float far)
 {
     float area = length(spanned) * 0.5;
     float cosine = abs(dot(spanned, along)) / max(area * 2.0, 1e-20);
 
-    return lights[light].share * far * far / max(area * cosine, 1e-12);
+    return far * far / max(area * cosine, 1e-12);
 }
 
-public Offered offeredBy(uint index, float2 two, float3 place)
+Offered offeredByTheLamp(uint index, float2 two, float3 place)
 {
-    Light light = lights[index];
-    Offered offered;
+    Lamp lamp = lamps[index];
+    Offered offered = Offered.nothing();
+    float3 to = lamp.position - place;
+    float squared = dot(to, to);
 
-    offered.light = 0.0;
-    offered.density = 0.0;
-    offered.toward = float3(0.0, 1.0, 0.0);
-    offered.far = 0.0;
-    offered.hasAnArea = false;
-
-    if ((light.source & A_LAMP) != 0)
+    if (squared <= lamp.radius * lamp.radius)
     {
-        Lamp lamp = lamps[light.source & ~A_LAMP];
-        float3 aside = float3(0.0);
-        float3 to = lamp.position - place;
-        float squared = dot(to, to);
-
-        if (squared <= lamp.radius * lamp.radius)
-        {
-            return offered;
-        }
-
-        float z = 1.0 - two.x * 2.0;
-        float out = sqrt(saturate(1.0 - z * z));
-
-        aside = float3(out * cos(2.0 * PI * two.y), out * sin(2.0 * PI * two.y), z) * lamp.radius;
-        aside *= signed(dot(aside, -to));
-        to += aside;
-
-        float far = length(to);
-
-        offered.toward = to / far;
-        offered.far = far;
-
-        float aimed = saturate((dot(-offered.toward, lamp.toward) - lamp.cosineOfTheEdge) * lamp.sharpness);
-
-        offered.light = lamp.candela * (aimed * aimed / max(squared, NEAREST_LIGHT));
-        offered.density = light.share;
-
         return offered;
     }
 
-    Instance instance = instances[light.source];
-    uint3 corners = cornersOf(instance, light.triangle);
+    float z = 1.0 - two.x * 2.0;
+    float out = sqrt(saturate(1.0 - z * z));
+    float3 aside = float3(out * cos(2.0 * PI * two.y), out * sin(2.0 * PI * two.y), z) * lamp.radius;
+
+    aside *= signed(dot(aside, -to));
+    to += aside;
+
+    float far = length(to);
+
+    offered.toward = to / far;
+    offered.far = far;
+
+    float aimed = saturate((dot(-offered.toward, lamp.toward) - lamp.cosineOfTheEdge) * lamp.sharpness);
+
+    offered.light = lamp.candela * (aimed * aimed / max(squared, NEAREST_LIGHT));
+    offered.densityOfASpot = 1.0;
+
+    return offered;
+}
+
+Offered offeredByTheTriangle(Instance instance, uint triangle, float2 two, float3 place)
+{
+    uint3 corners = cornersOf(instance, triangle);
     float3 a = placed(instance.worldFromGrid, gridPlace(instance.corners, corners.x));
     float3 b = placed(instance.worldFromGrid, gridPlace(instance.corners, corners.y));
     float3 c = placed(instance.worldFromGrid, gridPlace(instance.corners, corners.z));
@@ -301,28 +303,75 @@ public Offered offeredBy(uint index, float2 two, float3 place)
     float2 at = textureAt(instance.corners, corners.x) * weights.x
         + textureAt(instance.corners, corners.y) * weights.y
         + textureAt(instance.corners, corners.z) * weights.z;
+    Offered offered;
 
     offered.toward = to / far;
     offered.far = far;
     offered.hasAnArea = true;
     offered.light = glowOf(materials[instance.material], at, reachOf(0.0));
-    offered.density = densityOfTheTriangle(index, cross(b - a, c - a), offered.toward, far);
+    offered.densityOfASpot = densityOfASpotOn(cross(b - a, c - a), offered.toward, far);
 
     return offered;
 }
 
-public uint picked(inout Chance chance)
+public Offered offeredByWhatWasDrawn(Drawn drawn, float2 two, float3 place)
 {
-    float at = chance.one() * float(frame.lights);
-    uint index = min(uint(at), frame.lights - 1);
-    Light light = lights[index];
+    if (drawn.share <= 0.0)
+    {
+        return Offered.nothing();
+    }
 
-    return chance.one() < light.chance ? index : light.otherwise;
+    return drawn.lamp == NO_LIGHT
+        ? offeredByTheTriangle(instances[drawn.instance], drawn.triangle, two, place)
+        : offeredByTheLamp(drawn.lamp, two, place);
+}
+
+public Offered offeredBy(Light light, float2 two, float3 place)
+{
+    return (light.source & A_LAMP) != 0
+        ? offeredByTheLamp(light.source & ~A_LAMP, two, place)
+        : offeredByTheTriangle(instances[light.source], light.triangle, two, place);
+}
+
+public Drawn drawnInTurn(uint turn, uint turns, Stands stands, inout Chance chance)
+{
+    return drawnFor(stands, (float(turn) + chance.one()) / float(turns), chance.one());
+}
+
+public uint numberOf(Drawn drawn)
+{
+    if (drawn.share <= 0.0)
+    {
+        return NO_LIGHT;
+    }
+
+    return drawn.lamp == NO_LIGHT
+        ? instances[drawn.instance].firstLight + drawn.triangle
+        : frame.firstLamp + drawn.lamp;
 }
 
 public float heeded(float one, float other)
 {
     return one / max(one + other, 1e-20);
+}
+
+public bool isSeldomFound(float byChance, float densityOfASpot)
+{
+    return byChance < densityOfASpot * SO_SELDOM_IT_IS_LEFT_TO_THE_LIGHTS;
+}
+
+public float heededAsALight(float share, float densityOfASpot, float byChance)
+{
+    return isSeldomFound(byChance, densityOfASpot)
+        ? 1.0
+        : heeded(share * densityOfASpot, byChance);
+}
+
+float heededAsFound(float byChance, float densityOfASpot, Instance instance, uint triangle, Stands stands)
+{
+    return isSeldomFound(byChance, densityOfASpot)
+        ? 0.0
+        : heeded(byChance, shareOfTheTriangle(instance, triangle, stands) * densityOfASpot);
 }
 
 float3 fromTheLights(Surface surface, Lobes lobes, uint candidates, inout Chance chance)
@@ -332,12 +381,15 @@ float3 fromTheLights(Surface surface, Lobes lobes, uint candidates, inout Chance
     float together = 0.0;
     float3 toward = 0.0;
     float far = 0.0;
+    Stands stands = surface.stands();
 
     for (uint candidate = 0; candidate < candidates; candidate++)
     {
-        Offered offered = offeredBy(picked(chance), chance.two(), surface.place);
+        Drawn drawn = drawnInTurn(candidate, candidates, stands, chance);
+        Offered offered = offeredByWhatWasDrawn(drawn, chance.two(), surface.place);
+        float density = drawn.share * offered.densityOfASpot;
 
-        if (offered.density <= 0.0 || !surface.mayBeLitFrom(offered.toward))
+        if (density <= 0.0 || !surface.mayBeLitFrom(offered.toward))
         {
             continue;
         }
@@ -346,11 +398,14 @@ float3 fromTheLights(Surface surface, Lobes lobes, uint candidates, inout Chance
 
         if (offered.hasAnArea)
         {
-            arriving *= heeded(offered.density, densityOf(lobes, offered.toward));
+            arriving *= heededAsALight(
+                drawn.share,
+                offered.densityOfASpot,
+                densityOf(lobes, offered.toward));
         }
 
         float wanted = luminance(arriving);
-        float weight = wanted / offered.density;
+        float weight = wanted / density;
 
         together += weight;
 
@@ -469,11 +524,13 @@ struct InTheFog
     }
 
     [mutating]
-    void considers(float3 at, float3 along, inout Chance chance)
+    void considers(uint turn, uint turns, float3 at, float3 along, inout Chance chance)
     {
-        Offered offered = offeredBy(picked(chance), chance.two(), at);
+        Drawn drawn = drawnInTurn(turn, turns, Stands.at(at, float3(0.0)), chance);
+        Offered offered = offeredByWhatWasDrawn(drawn, chance.two(), at);
+        float density = drawn.share * offered.densityOfASpot;
 
-        if (offered.density <= 0.0)
+        if (density <= 0.0)
         {
             return;
         }
@@ -483,11 +540,11 @@ struct InTheFog
 
         if (offered.hasAnArea)
         {
-            arriving *= heeded(offered.density, turned);
+            arriving *= heededAsALight(drawn.share, offered.densityOfASpot, turned);
         }
 
         float wanted = luminance(arriving);
-        float weight = wanted / offered.density;
+        float weight = wanted / density;
 
         together += weight;
 
@@ -541,7 +598,7 @@ float3 arrivingInTheFog(float3 place, float3 along, uint candidates, inout Chanc
 
     for (uint candidate = 0; candidate < candidates; candidate++)
     {
-        found.considers(place, along, chance);
+        found.considers(candidate, candidates, place, along, chance);
     }
 
     return light + found.reachedOver(candidates, chance);
@@ -558,7 +615,12 @@ float3 fromTheLightsAlongTheFog(float3 along, float far, uint candidates, inout 
 
     for (uint candidate = 0; candidate < candidates; candidate++)
     {
-        found.considers(along * metWithin(0.0, along, far, chance.one()).far, along, chance);
+        found.considers(
+            candidate,
+            candidates,
+            along * metWithin(0.0, along, far, chance.one()).far,
+            along,
+            chance);
     }
 
     return found.reachedOver(candidates, chance);
@@ -571,6 +633,7 @@ public struct Ray
     public float width;
     public float spread;
     public float density;
+    public Stands scatteredAt;
     public bool straight;
     public float behind;
     public bool inside;
@@ -591,6 +654,7 @@ public struct Ray
         {
             behind = 0.0;
             density = next.density;
+            scatteredAt = surface.stands();
             straight = false;
         }
 
@@ -616,6 +680,7 @@ public Ray leaving(Surface surface, Scattered next, float far)
     ray.spread = frame.angleOfAPixel;
     ray.width = frame.angleOfAPixel * far;
     ray.density = 1.0;
+    ray.scatteredAt = surface.stands();
     ray.straight = true;
     ray.behind = 0.0;
     ray.inside = false;
@@ -638,6 +703,7 @@ Ray scatteredByFog(float3 place, float3 along, float width, float spread, inout 
     ray.width = width;
     ray.spread = spread + SPREAD_BY_FOG;
     ray.density = phase(dot(along, ray.along));
+    ray.scatteredAt = Stands.at(place, float3(0.0));
     ray.straight = false;
     ray.behind = 0.0;
     ray.inside = false;
@@ -779,13 +845,12 @@ public Along gatheredAlong(Ray first, uint bounces, inout Chance chance)
                     placed(instance.worldFromGrid, triangle.corners[2].position)
                         - placed(instance.worldFromGrid, triangle.corners[0].position));
 
-                weight = heeded(
+                weight = heededAsFound(
                     ray.density,
-                    densityOfTheTriangle(
-                        instance.firstLight + hit.triangle,
-                        spanned,
-                        ray.along,
-                        ray.behind + hit.far));
+                    densityOfASpotOn(spanned, ray.along, ray.behind + hit.far),
+                    instance,
+                    hit.triangle,
+                    ray.scatteredAt);
             }
 
             found.light += through * surface.glow * weight;

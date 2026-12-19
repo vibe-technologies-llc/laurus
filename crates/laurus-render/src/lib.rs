@@ -1,7 +1,7 @@
 mod air;
-mod alias;
 mod aspect;
 mod bodies;
+mod boughs;
 mod developing;
 mod display;
 mod encoding;
@@ -11,6 +11,7 @@ mod fitting;
 mod glare;
 mod gpu;
 mod lasting;
+mod lights;
 mod overlay;
 mod painter;
 mod renderer;

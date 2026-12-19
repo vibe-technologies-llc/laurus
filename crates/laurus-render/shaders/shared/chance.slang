@@ -3,7 +3,7 @@ module chance;
 static const uint MULTIPLIER = 747796405u;
 static const uint INCREMENT = 2891336453u;
 static const float ONE_STEP = 2.3283064365386963e-10;
-static const float JUST_BELOW_ONE = 0.99999994;
+public static const float JUST_BELOW_ONE = 0.99999994;
 
 uint scrambled(uint state)
 {

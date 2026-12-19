@@ -7,6 +7,7 @@ import shared.shape;
 public static const uint NO_TEXTURE = 0xffffffff;
 public static const uint NO_LIGHT = 0xffffffff;
 public static const uint A_LAMP = 0x80000000;
+public static const uint IS_BENT = 0x80000000;
 public static const uint SPECULAR_AND_GLOSS = 1;
 public static const uint ROUGHNESS_IN_GREEN = 2;
 public static const uint CUT_BELOW = 4;
@@ -27,6 +28,8 @@ public struct Instance
     public uint indices;
     public uint material;
     public uint firstLight;
+    public uint boughs;
+    public uint slotAmongTheBoughs;
 };
 
 public struct Material
@@ -88,6 +91,22 @@ public struct Reach
     public float level;
 };
 
+public struct Stands
+{
+    public float3 place;
+    public float3 facing;
+
+    public static Stands at(float3 place, float3 facing)
+    {
+        Stands stands;
+
+        stands.place = place;
+        stands.facing = facing;
+
+        return stands;
+    }
+};
+
 public struct Surface
 {
     public float3 place;
@@ -121,6 +140,11 @@ public struct Surface
     public bool mayBeLitFrom(float3 toward)
     {
         return !within && mayReach(toward);
+    }
+
+    public Stands stands()
+    {
+        return Stands.at(place, facing);
     }
 
     public float3 leftFrom(bool throughIt)

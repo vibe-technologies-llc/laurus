@@ -16,6 +16,7 @@ use parking_lot::Mutex;
 
 use crate::{
     bodies::{Held, reaches_of},
+    boughs::{Boughs, Grown, Shines, Within},
     error::{Error, Result},
     fitting::{Fitting, WHOLE, levels_shed, size_after},
     gpu::Gpu,
@@ -147,7 +148,9 @@ pub(crate) struct Mesh {
 
 pub(crate) struct Glowing {
     pub nits: f32,
-    pub areas: Vec<f32>,
+    pub area: f32,
+    pub over: [Vec3; 2],
+    pub boughs: Placed,
 }
 
 #[derive(Default)]
@@ -185,7 +188,6 @@ pub struct World {
     materials: Vec<shaders::Material>,
     parcels: BTreeMap<u32, Contents>,
     taken_in: u32,
-    dressed: u64,
 }
 
 #[must_use]
@@ -267,24 +269,22 @@ impl Default for Material {
     }
 }
 
-fn areas_of(shape: &Shape<'_>) -> Vec<f32> {
+fn triangles_of<'a>(shape: &Shape<'a>) -> impl Iterator<Item = [Vec3; 3]> + use<'a> {
     let corners = shape.corners.as_chunks::<BYTES_OF_A_CORNER>().0;
+    let grid = shape.grid;
+
+    let place = move |index: u32| {
+        corners.get(index as usize).map_or(Vec3::ZERO, |corner| {
+            (Vec3::from(grid.unpacked(corner).position) - Vec3::from(grid.centre)) / grid.half
+        })
+    };
 
     shape
         .indices
         .as_chunks::<3>()
         .0
         .iter()
-        .map(|triangle| {
-            let [a, b, c] = triangle.map(|index| {
-                corners.get(index as usize).map_or(Vec3::ZERO, |corner| {
-                    Vec3::from(shape.grid.unpacked(corner).position)
-                })
-            });
-
-            (b - a).cross(c - a).length() * 0.5
-        })
-        .collect()
+        .map(move |triangle| triangle.map(place))
 }
 
 fn brightest_of(colour: [f32; 3]) -> f32 {
@@ -398,13 +398,6 @@ fn written(material: &Material, textures: &[Texture]) -> Result<shaders::Materia
 
 const fn is_cut(material: &shaders::Material) -> bool {
     material.flags & (CUT_BELOW | CUT_BY_CHANCE) != 0
-}
-
-fn glowing(nits: f32, areas: impl FnOnce() -> Vec<f32>) -> Option<Glowing> {
-    (nits > 0.0).then(|| Glowing {
-        nits,
-        areas: areas(),
-    })
 }
 
 fn table_of(device: &Device, heap: &Heap, materials: &[shaders::Material]) -> Result<Placed> {
@@ -549,6 +542,12 @@ impl Loader {
                 reaches: reaches_of(shape.corners, &shape.grid, shape.holds),
             })
         };
+        let nits = brightest_of(material.glow);
+        let glowing = if nits > 0.0 {
+            Some(self.glowing(shape, nits)?)
+        } else {
+            None
+        };
         let number = self.numbers.mesh();
 
         let mesh = Mesh {
@@ -560,12 +559,42 @@ impl Loader {
             is_opaque,
             held,
             material: of_the_material,
-            glowing: glowing(brightest_of(material.glow), || areas_of(shape)),
+            glowing,
         };
 
         self.meshes.push((number, mesh));
 
         Ok(MeshId(number))
+    }
+
+    fn glowing(&mut self, shape: &Shape<'_>, nits: f32) -> Result<Glowing> {
+        let shining: Vec<Shines> = triangles_of(shape)
+            .map(|[a, b, c]| Shines {
+                least: a.min(b).min(c),
+                most: a.max(b).max(c),
+                power: (b - a).cross(c - a).length() * 0.5,
+                within: Within::AllWays,
+            })
+            .collect();
+        let boughs = Boughs::over(&shining);
+
+        let Grown {
+            least,
+            most,
+            power,
+            mut bytes,
+            ..
+        } = boughs.grown(&shining, |triangle| triangle);
+
+        bytes.extend(boughs.slots().iter().flat_map(|slot| slot.to_ne_bytes()));
+        self.staging(bytes.len() as u64)?;
+
+        Ok(Glowing {
+            nits,
+            area: power * shape.grid.half * shape.grid.half,
+            over: [least, most],
+            boughs: self.load.place(&self.heap, &bytes, AT_A_WORD)?,
+        })
     }
 
     pub fn parcel(self) -> Result<Parcel> {
@@ -606,7 +635,6 @@ impl World {
             materials: Vec::new(),
             parcels: BTreeMap::new(),
             taken_in: 0,
-            dressed: 0,
         })
     }
 
@@ -688,7 +716,6 @@ impl World {
 
         self.table = table_of(&self.device, &self.heap, &materials)?;
         self.materials = materials;
-        self.dressed += 1;
 
         for number in &contents.meshes {
             if let Some(mesh) = &mut self.meshes[*number as usize]
@@ -790,10 +817,6 @@ impl World {
 
     pub(crate) const fn numbers(&self) -> &Arc<Numbers> {
         &self.numbers
-    }
-
-    pub(crate) const fn dressed(&self) -> u64 {
-        self.dressed
     }
 
     pub(crate) fn is_cut(&self, material: u32) -> bool {

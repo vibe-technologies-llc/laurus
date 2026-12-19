@@ -19,6 +19,9 @@ public struct Frame
     public uint2 size;
     public float2 jitter;
     public uint lights;
+    public uint firstLamp;
+    public float3 eyeFromTheBoughs;
+    public uint levelsOfTheBoughs;
     public uint bounces;
     public uint candidates;
     public float brightest;

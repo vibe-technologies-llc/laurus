@@ -89,8 +89,6 @@ Laurus is for open worlds. These are what "a frame's cost follows what is seen" 
 - [M] **Regions, further.** Contents come and go as one nears them (`regions.md`). Left: a scene cut into
   regions by the editor, by a grid or by what is chosen, and their reach shown in the view; a
   budget of memory that goes before a reach does; and regions that come sooner the way one is going.
-- [L] **Many lights.** A structure over emitters and emissive geometry so sampling follows
-  the lights that matter to a pixel.
 - [L] **Terrain, vegetation and water** as first-class content: heightfields with clustered
   detail, instanced foliage in the millions, water the paths refract through.
 

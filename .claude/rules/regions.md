@@ -28,8 +28,8 @@ region.reach = 250.0
 - **What a game did in a region is kept and is there when it comes back**
   (`a_region_comes_as_one_nears_it_and_is_found_as_it_was_left`): as it goes, it is written as the same
   table a save holds of a scene (`section_of`): what differs, what its scripts keep, what moves and
-  what is asked for later. A save holds one for every region that was ever changed, here or away. Things
-  asked for later wait while it is away.
+  what is asked for later. A save holds one for every region that was ever changed, here or away. What
+  was asked for later and fell due while it was away is told as it is back.
 - **What belongs to a region is what hangs from its entity.** What a game lets go of there, or makes
   without a parent, is of the scene and stays; what it hangs in there goes and comes with it. The region
   that holds who is watched never goes.
