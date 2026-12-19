@@ -189,11 +189,14 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   the moving one the engine shows.
 - [S] **Saves, further**: what a plugin holds outside parts, which it would hand over and take back by
   name; a picture beside each save; and a save written off the frame, since a large scene is compared whole.
-- [S] **Animation, further** (`motion.md`): feet set on ground that is not flat, by a `reach` each and the hips let down;
-  a body that turns as far as its clip turns it; skeletons that rest in other poses wearing each other's clips; and
-  a layer looked at in the editor, which plays only the clip of the model itself.
-- [S] **Marks, further**: ones a model brings with it, and one set from the moment a motion is held at in
-  the editor, which shows the clip of the motion and not that of the mark.
+- [S] **Motion in the editor, further** (`motion.md`): a layer looked at, where only the clip of the model itself is
+  played; a mark set from the moment a motion is held at, where the clip of the motion is shown and not that of the
+  mark; and feet on the ground, which an edited world has none of that is solid.
+- [S] **Feet, further** (`motion.md`): a sole at the edge of a stair, where one ray may flicker between two heights and
+  toes go into the riser; and figures no one sees, which ask for the ground as those in view do.
+- [S] **Palms between skeletons of other poses**: how a bone is turned about its own length is not seen from where it
+  points, and not corrected (`motion.md`).
+- [S · blocked: glTF has no word for a moment of a clip] **Marks a model brings with it.**
 - [S] **Joints, further** (`physics.md`): a socket that swings only so far, a hinge that closes by itself, and
   joints and the reach of solids drawn in the editor's viewport, which shows only where they stand.
 - [S] **A walk that does more, further** (`physics.md`): a save made on a ladder that comes back holding it; something
