@@ -30,6 +30,7 @@ use crate::{
         ON_FOOT, Person, a_person_walks_where_asked, eyes_look_around, on_foot,
         the_seat_is_taken_or_left,
     },
+    preferences::Volumes,
     scripts::scripting,
     sound::Sound,
     verbs::{SCRIPTED, VERBS, scripts_feel_what_touches},
@@ -133,6 +134,7 @@ impl Default for Game {
         world.init_resource::<Asked>();
         world.init_resource::<Seat>();
         world.init_resource::<Revealed>();
+        world.init_resource::<Volumes>();
         world.init_resource::<Physics>();
         world.init_resource::<Touches>();
         world.init_resource::<Forms>();

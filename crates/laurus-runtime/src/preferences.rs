@@ -1,0 +1,299 @@
+use std::{
+    fs, io,
+    path::{Path, PathBuf},
+    time::Duration,
+};
+
+use bevy_ecs::resource::Resource;
+use laurus_asset::write_whole;
+use laurus_scene::{Step, headed, undated};
+use toml::{Table, Value};
+
+use crate::{
+    error::{Error, Result},
+    sound::GROUPS,
+};
+
+pub const WHOLE: &str = "whole";
+
+const KIND: &str = "preferences";
+const FILE: &str = "preferences.toml";
+const VOLUMES: &str = "volumes";
+const MOST_BYTES: u64 = 1 << 20;
+const SETTLES_AFTER: Duration = Duration::from_secs(1);
+
+const STEPS: &[Step] = &[];
+
+#[derive(Clone, Copy, Debug, PartialEq, Resource)]
+pub struct Volumes {
+    whole: f32,
+    of: [f32; GROUPS.len()],
+}
+
+#[derive(Debug, Default)]
+pub struct Preferences {
+    kept_at: Option<PathBuf>,
+    volumes: Volumes,
+    besides: Table,
+    unsaved_for: Option<Duration>,
+}
+
+impl Default for Volumes {
+    fn default() -> Self {
+        Self {
+            whole: 1.0,
+            of: [1.0; GROUPS.len()],
+        }
+    }
+}
+
+impl Volumes {
+    pub fn named() -> impl Iterator<Item = &'static str> {
+        [WHOLE].into_iter().chain(GROUPS.iter().copied())
+    }
+
+    fn place(&mut self, named: &str) -> Option<&mut f32> {
+        if named == WHOLE {
+            return Some(&mut self.whole);
+        }
+
+        let index = GROUPS.iter().position(|group| *group == named)?;
+
+        self.of.get_mut(index)
+    }
+
+    pub fn of(mut self, named: &str) -> Option<f32> {
+        self.place(named).copied()
+    }
+
+    pub fn set(&mut self, named: &str, to: f32) -> bool {
+        let Some(volume) = self.place(named).filter(|_| to.is_finite()) else {
+            return false;
+        };
+
+        *volume = to.clamp(0.0, 1.0);
+
+        true
+    }
+
+    pub fn share(self, group: &str) -> f32 {
+        let volume = self.whole * self.of(group).unwrap_or(1.0);
+
+        volume * volume
+    }
+}
+
+impl Preferences {
+    fn understood(text: &str, path: &Path) -> laurus_scene::Result<Self> {
+        let mut besides = undated(text, KIND, STEPS)?;
+        let mut volumes = Volumes::default();
+
+        let written = besides.remove(VOLUMES);
+
+        for (named, volume) in written.iter().filter_map(Value::as_table).flatten() {
+            let volume = volume
+                .as_float()
+                .or_else(|| volume.as_integer().map(|whole| whole as f64));
+
+            if !volume.is_some_and(|volume| volumes.set(named, volume as f32)) {
+                tracing::warn!(named, "a volume is of nothing here, or makes no sense");
+            }
+        }
+
+        Ok(Self {
+            kept_at: Some(path.to_owned()),
+            volumes,
+            besides,
+            unsaved_for: None,
+        })
+    }
+
+    pub fn within(settings: &Path) -> Result<Self> {
+        let path = settings.join(FILE);
+        let reading = |source| Error::ReadingPreferences {
+            path: path.clone(),
+            source,
+        };
+
+        match fs::metadata(&path) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                return Ok(Self {
+                    kept_at: Some(path),
+                    ..Self::default()
+                });
+            }
+
+            Err(error) => return Err(reading(error)),
+
+            Ok(found) if found.len() > MOST_BYTES => {
+                return Err(reading(io::ErrorKind::FileTooLarge.into()));
+            }
+
+            Ok(_) => {}
+        }
+
+        let text = fs::read_to_string(&path).map_err(reading)?;
+
+        Self::understood(&text, &path).map_err(|source| Error::Preferences { path, source })
+    }
+
+    pub fn of_this_person(settings: &Path) -> Self {
+        Self::within(settings).unwrap_or_else(|error| {
+            tracing::warn!(
+                error = &error as &dyn std::error::Error,
+                "everything is as loud as it was made"
+            );
+
+            Self::default()
+        })
+    }
+
+    pub const fn volumes(&self) -> Volumes {
+        self.volumes
+    }
+
+    fn written(&self) -> String {
+        let volumes = Volumes::named()
+            .filter_map(|named| {
+                let volume = f64::from(self.volumes.of(named)?);
+
+                Some((named.to_owned(), Value::Float((volume * 1e3).round() / 1e3)))
+            })
+            .collect();
+        let mut table = self.besides.clone();
+
+        table.insert(VOLUMES.to_owned(), Value::Table(volumes));
+
+        format!("{}\n{table}", headed(KIND, STEPS))
+    }
+
+    pub fn follow(&mut self, volumes: Volumes, passed: Duration) {
+        if volumes != self.volumes {
+            self.volumes = volumes;
+            self.unsaved_for = Some(Duration::ZERO);
+
+            return;
+        }
+
+        if let Some(waited) = &mut self.unsaved_for {
+            *waited += passed;
+
+            if *waited >= SETTLES_AFTER {
+                self.save();
+            }
+        }
+    }
+
+    pub fn save(&mut self) {
+        if self.unsaved_for.take().is_none() {
+            return;
+        }
+
+        let Some(path) = &self.kept_at else {
+            return;
+        };
+
+        if let Err(error) = write_whole(path, &[self.written().as_bytes()]) {
+            tracing::warn!(
+                error = &error as &dyn std::error::Error,
+                "what was set is not remembered"
+            );
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{env, fs, path::PathBuf, process, time::Duration};
+
+    use super::{FILE, Preferences, Volumes};
+    use crate::error::Error;
+
+    struct Scratch(PathBuf);
+
+    impl Scratch {
+        fn new(named: &str) -> Self {
+            Self(env::temp_dir().join(format!("laurus-preferences-{named}-{}", process::id())))
+        }
+    }
+
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            fs::remove_dir_all(&self.0).ok();
+        }
+    }
+
+    #[test]
+    fn a_volume_is_remembered_a_second_after_it_was_last_moved() {
+        let scratch = Scratch::new("moved");
+        let a_moment = Duration::from_millis(400);
+
+        let mut preferences = Preferences::within(&scratch.0).expect("nothing yet");
+
+        let mut volumes = preferences.volumes();
+
+        assert!(volumes.set("music", 0.25));
+
+        preferences.follow(volumes, a_moment);
+        preferences.follow(volumes, a_moment);
+        preferences.follow(volumes, a_moment);
+
+        assert!(!scratch.0.join(FILE).exists());
+
+        preferences.follow(volumes, a_moment);
+
+        let again = Preferences::within(&scratch.0).expect("preferences");
+
+        assert_eq!(again.volumes(), volumes);
+        assert!((again.volumes().share("music") - 0.0625).abs() < 1e-6);
+        assert!((again.volumes().share("effects") - 1.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn what_makes_no_sense_is_left_alone_and_what_is_not_known_is_kept() {
+        let scratch = Scratch::new("kept");
+        let path = scratch.0.join(FILE);
+
+        fs::create_dir_all(&scratch.0).expect("a folder");
+        fs::write(
+            &path,
+            "laurus = \"preferences\"\nversion = 1\n\n[volumes]\nwhole = 4\ndrums = 0.5\nmusic = \"loud\"\n\n[seen]\nhints = true\n",
+        )
+        .expect("a file");
+
+        let mut preferences = Preferences::within(&scratch.0).expect("preferences");
+
+        let mut volumes = preferences.volumes();
+
+        assert_eq!(volumes, Volumes::default());
+        assert!(!volumes.set("drums", 0.5) && !volumes.set("music", f32::NAN));
+        assert!(volumes.set("whole", 0.5));
+
+        preferences.follow(volumes, Duration::ZERO);
+        preferences.save();
+
+        let text = fs::read_to_string(&path).expect("a file");
+
+        assert!(
+            text.contains("hints = true") && text.contains("whole = 0.5"),
+            "{text}"
+        );
+
+        fs::write(&path, "volumes = [").expect("a file");
+
+        assert!(matches!(
+            Preferences::within(&scratch.0),
+            Err(Error::Preferences { .. })
+        ));
+
+        let mut untold = Preferences::of_this_person(&scratch.0);
+
+        untold.follow(volumes, Duration::ZERO);
+        untold.save();
+
+        assert_eq!(
+            fs::read_to_string(&path).ok().as_deref(),
+            Some("volumes = [")
+        );
+    }
+}

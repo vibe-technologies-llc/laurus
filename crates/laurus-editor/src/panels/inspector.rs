@@ -117,10 +117,11 @@ pub fn show(ui: &mut Ui, bench: &mut Bench) {
                 registered,
                 tables: tables.clone(),
             };
-            let header = CollapsingHeader::new(RichText::new(said(registered.name)).strong())
-                .id_salt(("part", registered.name))
-                .default_open(true)
-                .show(ui, |ui| fields(ui, &shown, bench));
+            let header =
+                CollapsingHeader::new(RichText::new(look::spoken(registered.name)).strong())
+                    .id_salt(("part", registered.name))
+                    .default_open(true)
+                    .show(ui, |ui| fields(ui, &shown, bench));
 
             if let Some(made) = header.body_returned.flatten() {
                 change = Some(made);
@@ -169,7 +170,7 @@ pub fn show(ui: &mut Ui, bench: &mut Bench) {
                 let fits = of_the_whole.contains(&part.name) == bench.chosen.is_empty();
                 let is_there = shared.iter().any(|there| there.name == part.name);
 
-                if fits && !is_there && ui.button(said(part.name)).clicked() {
+                if fits && !is_there && ui.button(look::spoken(part.name)).clicked() {
                     added = Some(part.name);
                 }
             }
@@ -211,16 +212,6 @@ pub fn show(ui: &mut Ui, bench: &mut Bench) {
     if let Some(part) = added {
         document.put_part(&bench.chosen, part);
     }
-}
-
-fn said(name: &str) -> String {
-    let mut letters = name.replace('_', " ").chars().collect::<Vec<_>>();
-
-    if let Some(first) = letters.first_mut() {
-        first.make_ascii_uppercase();
-    }
-
-    letters.into_iter().collect()
 }
 
 fn heading(
@@ -337,7 +328,7 @@ fn label(ui: &mut Ui, name: &str, alike: bool) -> egui::Response {
     ui.painter_at(rect).text(
         rect.left_center(),
         egui::Align2::LEFT_CENTER,
-        said(name),
+        look::spoken(name),
         egui::TextStyle::Body.resolve(ui.style()),
         colour,
     );

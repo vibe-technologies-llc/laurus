@@ -5,7 +5,7 @@ use std::{
 
 use glam::DVec3;
 use laurus_render::{Aspect, Reveal, View};
-use laurus_runtime::{Folders, Opened, PrefabFiles, Stage};
+use laurus_runtime::{Folders, Opened, PrefabFiles, Stage, Volumes};
 use laurus_scene::{Id, Model, Place, Registry, Value, Written};
 
 use crate::{
@@ -55,6 +55,7 @@ pub struct Bench {
     pub shows_what_is_not_seen: bool,
     pub scrolls_to_the_foremost: bool,
     pub ahead: DVec3,
+    pub volumes: Volumes,
     pub reveals: Option<Aspect>,
     pub reveals_beside: bool,
     gesture: u64,
@@ -77,6 +78,7 @@ impl Bench {
             shows_what_is_not_seen: true,
             scrolls_to_the_foremost: false,
             ahead: DVec3::ZERO,
+            volumes: Volumes::default(),
             reveals: None,
             reveals_beside: false,
             gesture: 0,

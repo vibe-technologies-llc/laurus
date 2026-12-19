@@ -13,7 +13,7 @@ use laurus_scene::{Clock, Id, Known, Place, Scene, Written};
 use laurus_script::{Faults, Script, Scripts};
 
 use super::{GoesWhenHeard, Held, Sound, Sounds};
-use crate::{game::Game, roots::Roots};
+use crate::{game::Game, preferences::Volumes, roots::Roots};
 
 const A_TWENTIETH: Duration = Duration::from_millis(50);
 const FRAMES_OF_A_TWENTIETH: usize = 2400;
@@ -299,4 +299,36 @@ fn a_scene_that_is_left_is_silent() {
     }
 
     assert!(samples.iter().all(|sample| sample.abs() < SILENT));
+}
+
+#[test]
+fn a_group_turned_down_is_quieter_and_a_silent_one_still_comes_to_its_end() {
+    let loops = Sound {
+        loops: true,
+        group: "music".to_owned(),
+        ..ringing()
+    };
+    let mut room = Room::with([("bell", at([0.0, 0.0, -1.0]).with(&loops))]);
+
+    let turned = |room: &mut Room, group: &str, to: f32| {
+        assert!(room.game.world.resource_mut::<Volumes>().set(group, to));
+
+        room.passes(true);
+        room.passes(true)
+    };
+
+    let whole = turned(&mut room, "music", 1.0);
+    let half = turned(&mut room, "music", 0.5);
+
+    assert!((half / whole - 0.25).abs() < 0.02, "{half} of {whole}");
+    assert!((turned(&mut room, "voices", 0.0) / half - 1.0).abs() < 0.05);
+    assert!(turned(&mut room, "whole", 0.0) < SILENT);
+
+    room.sound("bell").loops = false;
+
+    for _ in 0..20 {
+        room.passes(true);
+    }
+
+    assert!(!room.sound("bell").plays);
 }

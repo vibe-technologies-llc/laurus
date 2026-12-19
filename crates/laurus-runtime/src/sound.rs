@@ -17,6 +17,7 @@ use rayon::prelude::*;
 
 use crate::{
     error::{Error, Result},
+    preferences::Volumes,
     roots::Roots,
 };
 
@@ -27,6 +28,10 @@ const SHORT_OF_THE_EARS: f64 = 0.6;
 const A_WALL_IS_HEARD_OVER: f32 = 0.15;
 const SPEED_IS_HEARD_OVER: f64 = 0.06;
 
+const EFFECTS: &str = "effects";
+
+pub const GROUPS: [&str; 4] = [EFFECTS, "music", "voices", "ambience"];
+
 laurus_scene::part! {
     "sound" => Sound {
         file: String = String::new(), Kind::Text;
@@ -36,6 +41,7 @@ laurus_scene::part! {
         pitch: f32 = 1.0, Kind::number(0.01, 100.0, "×");
         across: f32 = 0.2, Kind::number(0.0, 1000.0, "m");
         everywhere: bool = false, Kind::Flag;
+        group: String = EFFECTS.to_owned(), Kind::OneOf(&GROUPS);
     }
 }
 
@@ -262,6 +268,7 @@ impl Sounds {
             .map(|(of, sound, standing)| (of, sound.clone(), standing.at))
             .collect();
         let physics = world.resource::<Physics>();
+        let volumes = *world.resource::<Volumes>();
         let mut audible = Vec::new();
         let mut ended = Vec::new();
 
@@ -298,7 +305,8 @@ impl Sounds {
                 .or_insert_with(|| Playing::of(&sound.file));
             let heard = ears
                 .hear(&playing.sounding(*of, sound, *at, &ears, physics, passed))
-                .paced(pace);
+                .paced(pace)
+                .quieted(volumes.share(&sound.group));
 
             audible.push(Audible {
                 of: *of,

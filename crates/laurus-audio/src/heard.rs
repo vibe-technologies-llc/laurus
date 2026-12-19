@@ -52,6 +52,14 @@ impl Heard {
         }
     }
 
+    #[must_use]
+    pub const fn quieted(self, share: f32) -> Self {
+        Self {
+            gain: self.gain * share,
+            ..self
+        }
+    }
+
     pub const fn loudness(&self) -> f32 {
         self.gain
     }

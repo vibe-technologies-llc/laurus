@@ -17,6 +17,8 @@ mod person;
 #[cfg(target_os = "linux")]
 mod prefabs;
 #[cfg(target_os = "linux")]
+mod preferences;
+#[cfg(target_os = "linux")]
 mod project;
 #[cfg(target_os = "linux")]
 mod roots;
@@ -48,6 +50,7 @@ pub use crate::{
     overseer::{Around, Nobody, Overseer, Oversight, Pointed, Watched},
     person::Person,
     prefabs::PrefabFiles,
+    preferences::Volumes,
     project::{Opened, begin_a_scene, scene_asked_for},
     session::{Session, Step},
     sound::Sound,

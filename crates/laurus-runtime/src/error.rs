@@ -59,6 +59,18 @@ pub enum Error {
         #[source]
         source: laurus_input::Error,
     },
+    #[error("what is preferred could not be read from {}", path.display())]
+    ReadingPreferences {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
+    #[error("what is preferred in {} makes no sense", path.display())]
+    Preferences {
+        path: PathBuf,
+        #[source]
+        source: laurus_scene::Error,
+    },
     #[error("the scene could not be brought to life")]
     Spawning {
         #[source]

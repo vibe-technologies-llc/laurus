@@ -9,4 +9,4 @@ script.file = "scripts/lantern.rhai"
 parent = "hook"
 place.at = [0.0, -0.7, 0.0]
 lamp = { lumens = 1100.0, kelvin = 2000.0, radius = 0.06 }
-sound = { file = "sounds/flame.ogg", loops = true, decibels = -1.0 }
+sound = { file = "sounds/flame.ogg", loops = true, decibels = -1.0, group = "ambience" }

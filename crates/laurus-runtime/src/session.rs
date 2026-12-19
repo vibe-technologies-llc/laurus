@@ -217,10 +217,13 @@ impl Session {
                 opening.stage.join().ok();
             }
 
-            Shown::Playing(mut playing) => playing
-                .stage
-                .sounds
-                .fall_silent(self.sounding.as_mut().map(|sounding| &mut sounding.desk)),
+            Shown::Playing(mut playing) => {
+                playing.stage.keep_what_is_preferred();
+                playing
+                    .stage
+                    .sounds
+                    .fall_silent(self.sounding.as_mut().map(|sounding| &mut sounding.desk));
+            }
         }
     }
 

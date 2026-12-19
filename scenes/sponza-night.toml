@@ -10,7 +10,13 @@ visibility = 160.0
 forward = 0.6
 
 [entities.night]
-sound = { file = "sounds/night-air.ogg", loops = true, decibels = -17.0, everywhere = true }
+sound = {
+    file = "sounds/night-air.ogg",
+    loops = true,
+    decibels = -17.0,
+    everywhere = true,
+    group = "ambience"
+}
 
 [entities.sponza]
 model.file = "Sponza/Sponza.gltf"

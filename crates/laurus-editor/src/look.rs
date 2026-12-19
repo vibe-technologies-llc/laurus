@@ -93,3 +93,13 @@ pub fn dressed(context: &Context) {
     context.set_theme(Theme::Dark);
     context.all_styles_mut(style);
 }
+
+pub fn spoken(name: &str) -> String {
+    let mut letters = name.replace(['_', '-'], " ").chars().collect::<Vec<_>>();
+
+    if let Some(first) = letters.first_mut() {
+        first.make_ascii_uppercase();
+    }
+
+    letters.into_iter().collect()
+}

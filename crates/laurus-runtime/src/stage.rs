@@ -24,6 +24,7 @@ use crate::{
     models::{METERED, Models, Named, light_of},
     overseer::Pointed,
     prefabs::PrefabFiles,
+    preferences::{Preferences, Volumes},
     roots::Roots,
     scripts::ScriptFiles,
     sound::{Sound, Sounds},
@@ -84,6 +85,7 @@ pub struct Stage {
     pub game: Game,
     edited: Option<Edited>,
     roots: Roots,
+    preferences: Preferences,
     falls_silent: bool,
     models: Models,
     scripts: ScriptFiles,
@@ -219,6 +221,7 @@ impl Stage {
         opened_to: OpenedTo,
     ) -> Result<Self> {
         let roots = Roots::of(path, &folders.sources);
+        let preferences = Preferences::of_this_person(&folders.settings);
         let mut prefabs = PrefabFiles::within(roots.clone());
 
         let written = prefabs.opened(path, game.registry())?;
@@ -240,6 +243,7 @@ impl Stage {
 
         game.world.insert_resource(forms);
         game.world.insert_resource(prefabs);
+        game.world.insert_resource(preferences.volumes());
         bound_as_this_person_likes(&mut game.world.resource_mut::<Bound>().0, folders);
 
         let mut scripts = ScriptFiles::within(roots.clone());
@@ -271,6 +275,7 @@ impl Stage {
             game,
             edited,
             roots,
+            preferences,
             falls_silent: false,
             models,
             scripts,
@@ -396,6 +401,7 @@ impl Stage {
 
         game.world
             .insert_resource(self.game.world.resource::<PrefabFiles>().clone());
+        game.world.insert_resource(self.preferences.volumes());
         game.bring_to_life(&edited.written)?;
         game.world
             .insert_resource(mem::take(&mut *self.game.world.resource_mut::<Forms>()));
@@ -419,9 +425,10 @@ impl Stage {
 
         let mut played = mem::replace(&mut self.game, game);
 
-        self.game
-            .world
-            .insert_resource(mem::take(&mut *played.world.resource_mut::<Forms>()));
+        let world = &mut self.game.world;
+
+        world.insert_resource(mem::take(&mut *played.world.resource_mut::<Forms>()));
+        world.insert_resource(*played.world.resource::<Volumes>());
         self.falls_silent = true;
         self.advance(Duration::ZERO);
     }
@@ -502,6 +509,9 @@ impl Stage {
         view: &View,
         really_passed: Duration,
     ) {
+        self.preferences
+            .follow(*self.game.world.resource::<Volumes>(), really_passed);
+
         if mem::take(&mut self.falls_silent) {
             self.sounds.fall_silent(desk.as_deref_mut());
         }
@@ -550,6 +560,18 @@ impl Stage {
             sky: self.shown.sky,
             fog: self.shown.fog,
         }
+    }
+
+    pub fn volumes(&self) -> Volumes {
+        *self.game.world.resource::<Volumes>()
+    }
+
+    pub fn sound_at(&mut self, volumes: Volumes) {
+        self.game.world.insert_resource(volumes);
+    }
+
+    pub(crate) fn keep_what_is_preferred(&mut self) {
+        self.preferences.save();
     }
 
     pub fn reveals(&mut self, reveal: Option<Reveal>) {

@@ -46,6 +46,14 @@ for them (`Sink`, in `laurus-pipewire`).
 - **What a scene names is read before it opens**; what a script names later is read on a thread of
   its own and is heard when it is there. One that is missing or makes no sense is said once and is
   over at once.
+- **A sound is of a `group`** (`GROUPS`: effects, music, voices, ambience), and a person sets how loud
+  each is and all of them together (`Volumes`, a resource of the world). What is heard goes by the
+  square of it, so half way along a slider sounds about half as loud, and it counts before the loudest
+  are chosen, so what is turned off takes no voice.
+- **What a person prefers is `preferences.toml` among their settings** (`Preferences`), text with a
+  header and steps, written a second after the last change by a session alone: a capture or a test
+  writes none. One that makes no sense is said in the log and left as it is. `volume` and `set_volume` are the
+  verbs for a game's own menu; the editor has them under *Sound*.
 - **`play(file, at, decibels)`** is the verb for a sound that happens once: it makes an entity
   that goes when it has been heard (`GoesWhenHeard`).
 - **Only the `laurus` command asks for sound** (`Session::with_sound`). A session, a capture or a

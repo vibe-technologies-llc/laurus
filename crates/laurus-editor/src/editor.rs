@@ -3,12 +3,13 @@ use std::{
     time::Duration,
 };
 
-use egui::{Button, Event as Heard, Key as Pressed, Modifiers, Panel, RichText, Ui};
+use egui::{Button, Event as Heard, Key as Pressed, Modifiers, Panel, RichText, Slider, Ui};
 use glam::DVec3;
 use laurus_platform::{Button as PointerButton, Event, Key, Press, Size};
 use laurus_render::{Area, Aspect, Exposure, Overlay, View};
 use laurus_runtime::{
-    Around, Folders, Game, Opened, Overseer, Oversight, Stage, begin_a_scene, scene_asked_for,
+    Around, Folders, Game, Opened, Overseer, Oversight, Stage, Volumes, begin_a_scene,
+    scene_asked_for,
 };
 use laurus_scene::{Id, Place, Standing, View as Seen, Written};
 
@@ -585,6 +586,11 @@ impl Overseer for Editor {
                     .collect::<Vec<_>>()
             })
             .unwrap_or_default();
+
+        if let Some(watched) = &around.watched {
+            self.bench.volumes = watched.stage.volumes();
+        }
+
         let drawn = self.drawn(&around, &views);
         let cursor = self.bench.tried(drawn).unwrap_or_default();
 
@@ -617,6 +623,7 @@ impl Overseer for Editor {
 
         if let Some(watched) = &mut watched {
             watched.stage.reveals(self.bench.reveal());
+            watched.stage.sound_at(self.bench.volumes);
         }
 
         let passes = self.panels.viewport.is_flying || self.is_in_the_game;
@@ -740,6 +747,7 @@ fn menu(ui: &mut Ui, bench: &mut Bench, views: &[(String, View)]) {
             edit_menu(ui, bench);
             ui.menu_button("Views", |ui| views_menu(ui, bench, views));
             shows_menu(ui, bench);
+            ui.menu_button("Sound", |ui| sound_menu(ui, bench));
             ui.separator();
             tools(ui, bench);
             ui.separator();
@@ -799,6 +807,26 @@ fn scene_menu(ui: &mut Ui, bench: &mut Bench) {
             bench.asks.push(Ask::Leave);
         }
     });
+}
+
+fn sound_menu(ui: &mut Ui, bench: &mut Bench) {
+    for named in Volumes::named() {
+        let Some(mut volume) = bench.volumes.of(named) else {
+            continue;
+        };
+        let slider = Slider::new(&mut volume, 0.0..=1.0)
+            .custom_formatter(|volume, _| format!("{:.0} %", volume * 100.0))
+            .custom_parser(|text| {
+                let percent = text.trim_end_matches('%').trim().parse::<f64>().ok()?;
+
+                Some(percent / 100.0)
+            })
+            .text(look::spoken(named));
+
+        if ui.add(slider).changed() {
+            bench.volumes.set(named, volume);
+        }
+    }
 }
 
 fn edit_menu(ui: &mut Ui, bench: &mut Bench) {

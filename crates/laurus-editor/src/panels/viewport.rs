@@ -728,22 +728,10 @@ pub fn tools(ui: &mut Ui, bench: &mut Bench) {
         .then(|| bench.shows_what_is_not_seen = !bench.shows_what_is_not_seen);
 }
 
-pub fn called(aspect: Aspect) -> String {
-    let mut letters = aspect.name().chars();
-
-    letters
-        .next()
-        .into_iter()
-        .flat_map(char::to_uppercase)
-        .chain(letters)
-        .map(|letter| if letter == '-' { ' ' } else { letter })
-        .collect()
-}
-
 pub fn shows_menu(ui: &mut Ui, bench: &mut Bench) {
     let said = match bench.reveals {
         None => RichText::new("Shows"),
-        Some(aspect) => RichText::new(called(aspect)).color(look::PLAYING),
+        Some(aspect) => RichText::new(look::spoken(aspect.name())).color(look::PLAYING),
     };
 
     ui.menu_button(said, |ui| {
@@ -751,8 +739,12 @@ pub fn shows_menu(ui: &mut Ui, bench: &mut Bench) {
         ui.separator();
 
         for aspect in Aspect::ALL {
-            ui.selectable_value(&mut bench.reveals, Some(aspect), called(aspect))
-                .on_hover_text(aspect.said());
+            ui.selectable_value(
+                &mut bench.reveals,
+                Some(aspect),
+                look::spoken(aspect.name()),
+            )
+            .on_hover_text(aspect.said());
         }
 
         ui.separator();

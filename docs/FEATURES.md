@@ -247,8 +247,6 @@ distance. One system decides it for everything the frame pays for, and one gover
 - [M] **Music, streamed.** A clip is read whole and capped at a quarter of an hour. Longer sound is
   decoded ahead on a thread of its own into a ring the mixer reads, with Opus once a pure-Rust
   decoder is weighed.
-- [S] **Volumes a person sets**: music, voices and the rest as groups a `sound` belongs to, kept among
-  the person's settings.
 - [M] **Two ears.** Headphones get the same panning as two speakers; a sink that says it is
   headphones could be given the delay, the shadow of the head and the colour of the ear.
 - [M] **Acoustics traced against the same world** the renderer traces.

@@ -47,6 +47,8 @@ pub enum Refusal {
     TooMany { what: &'static str, most: usize },
     #[error("{file} cannot be brought in; the log says why")]
     NotBrought { file: String },
+    #[error("{name} is no group of sounds, or the volume is no number")]
+    NoSuchGroup { name: String },
     #[error("{name} is no key or button")]
     NoSuchKey { name: String },
 }

@@ -10,6 +10,7 @@ use crate::{
     game::{Asked, Bound, Seat},
     person::{Person, speed_of_a_leap},
     prefabs::{instance, stood},
+    preferences::Volumes,
     sound::{GoesWhenHeard, Sound},
 };
 
@@ -78,6 +79,30 @@ pub const VERBS: &[Verb] = &[
         does: play,
     },
     Verb {
+        name: "volume",
+        takes: &[("group", Takes::Text)],
+        does: |world, call| {
+            let volume = world.resource::<Volumes>().of(call.text(0)?);
+
+            volume
+                .map(|volume| Said::Number(f64::from(volume)))
+                .ok_or_else(|| no_such_group(call))
+        },
+    },
+    Verb {
+        name: "set_volume",
+        takes: &[("group", Takes::Text), ("to", Takes::Number)],
+        does: |world, call| {
+            let to = call.number(1)? as f32;
+
+            if world.resource_mut::<Volumes>().set(call.text(0)?, to) {
+                Ok(Said::Nothing)
+            } else {
+                Err(no_such_group(call))
+            }
+        },
+    },
+    Verb {
         name: "velocity",
         takes: &[ENTITY],
         does: |world, call| Ok(vector(moving(world, call)?.velocity)),
@@ -133,6 +158,12 @@ pub const VERBS: &[Verb] = &[
         },
     },
 ];
+
+fn no_such_group(call: &Call<'_>) -> Refusal {
+    Refusal::NoSuchGroup {
+        name: call.text(0).unwrap_or_default().to_owned(),
+    }
+}
 
 fn vector(vector: Vec3) -> Said {
     Said::Vector(vector.as_dvec3())
@@ -340,6 +371,7 @@ mod tests {
     use crate::{
         game::{Bound, Game},
         person::Person,
+        preferences::Volumes,
     };
 
     const A_SIXTIETH: Duration = Duration::from_nanos(1_000_000_000 / 60 + 1);
@@ -537,6 +569,27 @@ mod tests {
 
         assert!(guard[2].abs() < 0.3, "{guard:?}");
         assert!(guard[1].abs() < 0.05, "{guard:?}");
+    }
+
+    #[test]
+    fn a_script_turns_a_group_of_sounds_down_and_one_that_is_not_there_is_refused() {
+        let mut game = begun(
+            r#"
+            fn begins() {
+                set_volume("music", volume("music") / 2);
+
+                try { set_volume("drums", 0.5); } catch { set_volume("voices", 0.25); }
+            }
+            "#,
+            [],
+        );
+
+        runs(&mut game, 1);
+
+        let volumes = game.world.resource::<Volumes>();
+
+        assert_eq!(volumes.of("music"), Some(0.5));
+        assert_eq!(volumes.of("voices"), Some(0.25));
     }
 
     #[test]
