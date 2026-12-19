@@ -211,14 +211,10 @@ missing.** Supporting one would mean writing the raster lighting path this desig
   picture through the filter and stayed in its history, so `surface` writes none.
 - **What a frame costs is measured, not guessed**: `laurus capture --times` prints how long the
   device took over each pass.
-- **The `Governor` keeps a frame inside its time** (`laurus-runtime`): it hears what the device
-  took (`device_took`) and moves along `LEVELS`, pairs of `Turns` and traced size in falling cost.
-  Down at once to the level predicted to fit, by the middle of the last few frames, so one late
-  frame moves nothing. Up one at a time, where it is predicted to fit or where a fifth of the time
-  is idle: a device with little to do lowers its clocks and looks slower than it is. A rise that
-  did not hold is not tried again until the scene has become cheaper, or it would stutter each time.
-  The time is the display's: as many whole refreshes as fit in a sixtieth of a second and never
-  less than one (`time_for`), so 13.9 ms at 144 Hz, and a sixtieth until a picture has been seen.
+- **Nothing about the picture moves by itself.** A game is traced and shown whole, at
+  `Effort::LIVE`, so the upscaler is given every pixel and only takes the stairs off the edges; a
+  frame that takes longer is a slower frame, never a coarser one. What is traced sparser is so always and by
+  design: paths every other pixel, fog at half of each side. Less is traced only where a person asks for it.
 
 ## Looking inside
 
@@ -252,10 +248,8 @@ world it must eventually hold, not for the test scene in front of it.
   so the traced world and the rasterized one do not visibly disagree.
 - **Many lights are the normal case.** Sampling scales with the lights that matter to a
   pixel, not with the lights in the world.
-- **Detail is spent by one governor against the frame's budget.** Quality is not a set of
-  switches: traced resolution, rays a pixel, the error the cuts aim for and the streaming
-  work of a frame are moved together, in a stated order, to keep the frame on time
-  (`docs/FEATURES.md`, *Level of detail*).
+- **Quality is what was asked for.** Resolution and rays a pixel are never moved to keep a frame on
+  time: that was built, and the person who owns the project had it taken out.
 
 ## Vulkan
 

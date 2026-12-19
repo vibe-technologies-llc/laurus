@@ -136,6 +136,8 @@ Invariants the layering protects:
 
 Decided; do not propose again without new evidence.
 
+- **No dynamic resolution.** A game is traced whole and antialiased at its own size unless a
+  person asks for less; nothing lowers it to keep a frame on time (`render.md`).
 - **No raster lighting, no fallback to it.** No shadow maps, clustered lights or probes: they
   are what most of hans's renderer rules guard. A device without hardware ray tracing is
   refused with an error that says so.

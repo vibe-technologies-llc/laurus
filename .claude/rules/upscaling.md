@@ -13,8 +13,9 @@ paths:
 
 # Upscaling
 
-A picture traced smaller than it is shown is made whole by AMD's FSR 4.1.2 where it was taken in
-and the device runs it, and by our own `resolved` otherwise. Both stand in the same place, after
+A picture is made of its jittered frames by AMD's FSR 4.1.2 where it was taken in and the device runs it, and
+by our own `resolved` otherwise. A game traces as many pixels as it shows, so either is there for the edges
+alone; traced smaller, where a person asks for it, the same pass makes the picture whole. Both stand in the same place, after
 `composed` and before `eased`, so nothing else of the frame knows which ran, and a still view is
 handed over to the mean of what was traced either way.
 

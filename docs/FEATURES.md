@@ -58,8 +58,7 @@ Each is taken when the work it belongs to starts, and recorded with its reason i
   triangles of a bent mesh weighed by the area they have now rather than at rest, and volume kept
   where a joint twists, by dual quaternions or a corrective shape.
 - [M] **Mesh shaders for the visibility pass**, optional and probed.
-- [M] **Frame pacing on Wayland.** Each picture says when it was seen and the governor keeps to
-  the display's refresh (`platform.md`, `render.md`). Left: the fifo and commit-timing protocols,
+- [M] **Frame pacing on Wayland.** Each picture says when it was seen (`platform.md`). Left: the fifo and commit-timing protocols,
   so a frame that takes two refreshes is shown at an even two; motion stepped by when a picture
   will be seen rather than by when it was begun; tearing where asked for. Hans timed its
   benchmarks under X11 because Wayland paced to the refresh; here Wayland is the only path and
@@ -91,7 +90,8 @@ Laurus is for open worlds. These are what "a frame's cost follows what is seen" 
 ## Level of detail
 
 Detail is chosen every frame from what the view can resolve, never authored as a switch at a
-distance. One system decides it for everything the frame pays for, and one governor spends it.
+distance. One system decides it for everything the frame pays for, by the error it shows and never by the
+clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 - [L] **Dynamic detail for geometry.** A mesh is cooked into a hierarchy of clusters: groups
   of triangles simplified together with their shared borders locked, so two neighbours drawn
@@ -130,10 +130,6 @@ distance. One system decides it for everything the frame pays for, and one gover
 - [M] **Simulation that follows attention.** Entities far from every view tick less often:
   scripts, animation graphs, physics asleep or on a coarser step, with the rule that nothing
   the player can observe changes its outcome because of it.
-- [M] **The governor, over everything.** It moves the traced size and the paths a pixel by the
-  device's time (`render.md`). Left, as each lands: the depth of a path, the pixel error the cuts
-  aim for, the work streaming may do in a frame, and the processor's own time; and a quality
-  setting that is a target for it, not a switch.
 - [S] **Seeing the detail.** Views that colour clusters by level and by projected error,
   show where the traced cut and the rasterized one differ, and what is resident against what
   was wanted.

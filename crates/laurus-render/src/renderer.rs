@@ -141,12 +141,6 @@ impl Renderer {
         Ok(())
     }
 
-    pub fn device_took(&self) -> Option<Duration> {
-        let timed = self.recorder.timed();
-
-        (!timed.is_empty()).then(|| timed.iter().map(|one| one.took).sum())
-    }
-
     pub fn complaints(&self) -> Complaints {
         self.gpu.complaints()
     }

@@ -55,7 +55,7 @@ mod tests {
 
         let targets = wanted(Some("laurus_runtime=debug".to_owned())).expect("a filter");
 
-        assert!(targets.would_enable("laurus_runtime::governor", &Level::DEBUG));
+        assert!(targets.would_enable("laurus_runtime::session", &Level::DEBUG));
         assert!(!targets.would_enable("laurus_vk", &Level::ERROR));
     }
 

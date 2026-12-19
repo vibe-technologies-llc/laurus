@@ -12,8 +12,8 @@ use laurus_color::ImageDescription;
 use laurus_interface::Interface;
 use laurus_platform::{Event, Request, Size, Wait, Window as _};
 use laurus_render::{
-    Area, Complaints, Cover, Drawn, Eye, Gpu, Outlines, Renderer, Seen, Shot, Showing, Validation,
-    View,
+    Area, Complaints, Cover, Drawn, Effort, Eye, Gpu, Outlines, Renderer, Seen, Shot, Showing,
+    Validation, View,
 };
 
 use crate::{
@@ -21,9 +21,9 @@ use crate::{
     course::{FillsTheScreen, Kept, Makes, Wish, Wished},
     error::{Error, Result},
     game::{Asked, Bound, Game, Seat},
-    governor::{A_SIXTIETH, Governor, time_for},
     interface::{Pointing, Strokes},
     overseer::{Around, Nobody, Overseer, Pointed, Watched},
+    pace::{A_SIXTIETH, left_to_wait},
     person::stands_where_one_flew,
     saves::Saved,
     screen::FILLS_THE_SCREEN,
@@ -54,7 +54,6 @@ struct Playing {
     stage: Stage,
     eye: Eye,
     walk: Walk,
-    governor: Governor,
     found: Option<Option<Pointed>>,
 }
 
@@ -426,13 +425,10 @@ impl Session {
 
                 self.last = Instant::now();
 
-                let time = time_for(self.refresh, stage.time_of_a_frame());
-
                 self.shown = Shown::Playing(Box::new(Playing {
                     stage,
                     eye: Eye::new(),
                     walk: Walk::from(view),
-                    governor: Governor::new(time),
                     found: None,
                 }));
             }
@@ -489,6 +485,30 @@ impl Session {
             .map_err(|source| Error::Render { source })
     }
 
+    fn hears_until_a_frame_is_due(&mut self) -> Result<()> {
+        let limit = match &self.shown {
+            Shown::Playing(playing) => playing.stage.least_time_of_a_frame(),
+            Shown::Pattern | Shown::Opening(_) => None,
+        };
+
+        loop {
+            let left = left_to_wait(limit, self.refresh, self.last.elapsed());
+            let wait = if left.is_zero() {
+                Wait::Not
+            } else {
+                Wait::UpTo(left)
+            };
+
+            self.window
+                .pump(wait, &mut self.events)
+                .map_err(|source| Error::Window { source })?;
+
+            if wait == Wait::Not {
+                return Ok(());
+            }
+        }
+    }
+
     pub fn frame(&mut self) -> Result<Step> {
         self.frame_under(&mut Nobody)
     }
@@ -500,9 +520,7 @@ impl Session {
             return Ok(Step::Closed);
         }
 
-        self.window
-            .pump(Wait::Not, &mut self.events)
-            .map_err(|source| Error::Window { source })?;
+        self.hears_until_a_frame_is_due()?;
 
         for event in &self.events {
             match event {
@@ -595,9 +613,6 @@ impl Session {
                     world.resource_mut::<Wished>().0.push(wish);
                 }
 
-                playing
-                    .governor
-                    .aim(time_for(self.refresh, playing.stage.time_of_a_frame()));
                 self.window
                     .hold_the_pointer(playing.holds_the_pointer() && !overseen.lets_the_pointer_go);
 
@@ -623,7 +638,7 @@ impl Session {
                     shot: Shot {
                         scene: stage.scene_seen_from(view.position),
                         view,
-                        effort: playing.governor.effort(),
+                        effort: Effort::LIVE,
                         size: self.renderer.size(),
                         since_the_last: passed,
                         reveals: stage.revealed(),
@@ -647,16 +662,14 @@ impl Session {
             .draw_under(showing, Some(&cover))
             .map_err(|source| Error::Render { source })?;
 
-        if let (Shown::Playing(playing), Drawn::Presented) = (&mut self.shown, drawn) {
-            playing.governor.hear(self.renderer.device_took());
-
-            if overseen.asks_what_is_at.is_some() {
-                playing.found = Some(
-                    self.renderer
-                        .found()
-                        .and_then(|found| playing.stage.named_by(found)),
-                );
-            }
+        if let (Shown::Playing(playing), Drawn::Presented) = (&mut self.shown, drawn)
+            && overseen.asks_what_is_at.is_some()
+        {
+            playing.found = Some(
+                self.renderer
+                    .found()
+                    .and_then(|found| playing.stage.named_by(found)),
+            );
         }
 
         self.grants()?;

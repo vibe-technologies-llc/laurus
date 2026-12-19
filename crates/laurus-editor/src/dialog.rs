@@ -262,7 +262,7 @@ fn of_the_project(ui: &mut Ui, project: &mut Project) -> Option<Answer> {
         );
         said_or_not(
             ui,
-            "Frames a second",
+            "Most frames a second",
             &mut project.frames_a_second,
             60.0,
             |ui, frames| {

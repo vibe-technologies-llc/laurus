@@ -52,8 +52,8 @@ With --after the game of the scene is played for so long before it is looked at.
 With --shows one aspect of the picture is shown, as its normals or its roughness; aspects
 lists them. In a window F3 goes through them, F2 puts them beside the picture and F4
 shows the picture again. F11 fills the screen with the window and takes it back.
-A picture traced smaller than it is shown is made whole by AMD's FSR 4 where it was taken in and
-the device can run it, and by laurus itself otherwise; --upscaler says which, and so does
+A game is shown at full resolution, its edges smoothed by AMD's FSR 4 where it was taken in and the
+device can run it, and by laurus itself otherwise; --upscaler says which, and so does
 upscaler = \"laurus\" in preferences.toml.
 With --times it says how long the device took over each pass of a frame, and how much of its
 memory is in use. With --memory no more of that is used than so many megabytes, as on a smaller

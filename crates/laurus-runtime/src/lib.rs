@@ -11,8 +11,6 @@ mod export;
 #[cfg(target_os = "linux")]
 mod game;
 #[cfg(target_os = "linux")]
-mod governor;
-#[cfg(target_os = "linux")]
 mod interface;
 #[cfg(target_os = "linux")]
 mod making;
@@ -21,6 +19,8 @@ mod models;
 mod motion;
 #[cfg(target_os = "linux")]
 mod overseer;
+#[cfg(target_os = "linux")]
+mod pace;
 #[cfg(target_os = "linux")]
 mod person;
 #[cfg(target_os = "linux")]

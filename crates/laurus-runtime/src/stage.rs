@@ -33,11 +33,11 @@ use crate::{
     error::{Error, Result},
     export::COOKED,
     game::{Bound, Game, Revealed, Seat},
-    governor::A_SIXTIETH,
     interface::Screen,
     models::{METERED, Models, Named, light_of},
     motion::{HeldAt, Posture, Rigs, a_posture_is_lacking},
     overseer::Pointed,
+    pace::A_SIXTIETH,
     person::who_is_played_takes_the_seat,
     prefabs::PrefabFiles,
     preferences::{Preferences, Volumes},
@@ -751,13 +751,13 @@ impl Stage {
         self.roots.found(scene)
     }
 
-    pub(crate) fn time_of_a_frame(&self) -> Duration {
+    pub(crate) fn least_time_of_a_frame(&self) -> Option<Duration> {
         let of_the_project = || self.project.as_ref()?.project.frames_a_second;
 
         self.preferences
             .frames_a_second()
             .or_else(of_the_project)
-            .map_or(A_SIXTIETH, |frames| Duration::from_secs_f32(frames.recip()))
+            .map(|frames| Duration::from_secs_f32(frames.recip()))
     }
 
     pub(crate) fn prefers_the_screen_filled(&mut self, fills: bool) {
