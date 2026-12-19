@@ -16,6 +16,7 @@ use crate::{
 };
 
 const FRAMES_BEFORE_IT_SETTLES: usize = 4;
+const FRAMES_PLAYED: usize = 60;
 const FRAMES_OF_A_PICTURE: u32 = 128;
 const FRAMES_TO_TIME: u32 = 32;
 const FRAME: Duration = Duration::from_millis(16);
@@ -64,7 +65,9 @@ pub fn taken(
         into,
     };
 
-    for frame in 0..FRAMES_BEFORE_IT_SETTLES {
+    let frames = FRAMES_BEFORE_IT_SETTLES + if stands.plays { FRAMES_PLAYED } else { 0 };
+
+    for frame in 0..frames {
         let overseen = editor
             .oversees(Around {
                 gpu: &gpu,
@@ -98,7 +101,11 @@ pub fn taken(
             editor.choose(word)?;
         }
 
-        if frame + 2 == FRAMES_BEFORE_IT_SETTLES && stands.pane == Some(Pane::Costs) {
+        if frame == 0 && stands.plays {
+            editor.plays_next();
+        }
+
+        if frame + 2 == frames && stands.pane == Some(Pane::Costs) {
             let as_played = Filming::Walking {
                 metres_a_second: 0.0,
                 effort: Effort::LIVE,

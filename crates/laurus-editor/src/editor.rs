@@ -211,6 +211,10 @@ impl Editor {
         self.brings_up = pane;
     }
 
+    pub fn plays_next(&mut self) {
+        self.bench.asks.push(Ask::Play);
+    }
+
     pub const fn holds_a_brush(&mut self, sculpt: Option<Sculpt>) {
         if let Some(sculpt) = sculpt {
             self.bench.tool = Tool::Shape;
@@ -979,7 +983,7 @@ fn shortcuts(ui: &Ui, bench: &mut Bench, types: bool) {
         }
     }
 
-    if types || bench.plays {
+    if types {
         return;
     }
 
@@ -995,6 +999,10 @@ fn shortcuts(ui: &Ui, bench: &mut Bench, types: bool) {
         && let Some(document) = &mut bench.document
     {
         document.undo();
+    }
+
+    if bench.plays {
+        return;
     }
 
     let handed = ui.input(|input| {

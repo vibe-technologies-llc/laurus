@@ -1,3 +1,4 @@
+mod beside;
 mod calling;
 mod pictures;
 
@@ -14,13 +15,14 @@ use laurus_asset::Heights;
 use laurus_runtime::PrefabFiles;
 use laurus_scene::{Id, Part, Parts, Place, Registry, Scene, Standing, Value, Written};
 
+pub use self::{
+    beside::{Beside, Hung},
+    calling::{StillSaid, Unfit, called_anew},
+    pictures::Drawn,
+};
 use self::{
     calling::Calling,
     pictures::{Pictures, Sides},
-};
-pub use self::{
-    calling::{StillSaid, Unfit, called_anew},
-    pictures::Drawn,
 };
 use crate::error::{Error, Result};
 
@@ -843,6 +845,14 @@ impl Document {
     }
 
     pub fn paste(&mut self, text: &str) -> Result<BTreeSet<Id>> {
+        self.takes_in_text("paste", text)
+    }
+
+    pub fn keeps_what_was_made(&mut self, text: &str) -> Result<BTreeSet<Id>> {
+        self.takes_in_text("keep what the game made", text)
+    }
+
+    fn takes_in_text(&mut self, named: &'static str, text: &str) -> Result<BTreeSet<Id>> {
         let scene = self
             .prefabs
             .pasted(text, &self.registry)
@@ -855,7 +865,7 @@ impl Document {
             .map(|(id, _)| id.clone())
             .collect();
 
-        Ok(self.takes_in("paste", &tops, scene.entities))
+        Ok(self.takes_in(named, &tops, scene.entities))
     }
 
     fn takes_in(
@@ -1191,6 +1201,10 @@ fn unused_in(scene: &Scene, taken: &BTreeSet<Id>, like: &str) -> Option<Id> {
         _ => like,
     };
     let is_free = |id: &Id| !scene.entities.contains_key(id) && !taken.contains(id);
+
+    if let Some(id) = Id::new(like).filter(is_free) {
+        return Some(id);
+    }
 
     if let Some(id) = Id::new(stem).filter(is_free) {
         return Some(id);

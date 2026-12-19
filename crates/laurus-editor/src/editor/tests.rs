@@ -1078,3 +1078,196 @@ fn an_entity_is_given_another_id_where_it_is_shown_and_all_that_names_it_follows
             .contains_key(&id("lantern"))
     );
 }
+
+const A_LIFT: &str = "laurus = \"scene\"
+version = 1
+
+[entities.post]
+place.at = [10.0, 0.0, 0.0]
+
+[entities.lift]
+parent = \"post\"
+place = { at = [1.0, 1.0, 0.0], bearing = 90.0 }
+lamp = { lumens = 500.0, kelvin = 3000.0 }
+script.file = \"lift.rhai\"
+
+[entities.door]
+lamp.lumens = 100.0
+
+[entities.view]
+place.at = [0.0, 1.0, 6.0]
+view = {}
+";
+const LIFTS: &str = "let floor = 1;
+let says = \"going up\";
+
+fn begins() {
+    me.place.at = vec(1.0, 3.25, 0.0);
+    me.lamp.lumens = 750.0;
+    floor = 2;
+
+    let door = find(\"door\");
+
+    door.lamp.lumens = 200.0;
+    door.lamp.kelvin = 2000.0;
+
+    let crate = make(\"crate-1\");
+
+    crate.place.at = vec(0.0, 5.0, 0.0);
+    crate.lamp = #{ lumens: 60.0 };
+}
+";
+
+fn with_a_lift(named: &str, plays: bool) -> Driven {
+    let mut driven = Driven::with(named, |folder| {
+        fs::write(folder.join("scene.toml"), A_LIFT).expect("a scene");
+        fs::write(folder.join("lift.rhai"), LIFTS).expect("a script");
+    });
+
+    if plays {
+        driven.press(Key::F5);
+        driven.press(Key::Escape);
+
+        for _ in 0..4 {
+            driven.frame(&[]);
+        }
+
+        assert!(driven.editor.bench.plays);
+    }
+
+    driven
+}
+
+impl Driven {
+    fn keeps_beside(&mut self, said: &str) {
+        let Some(row) = self.finds(said) else {
+            panic!("{said} is not among {:?}", self.said());
+        };
+
+        let keep = self
+            .editor
+            .face
+            .said
+            .iter()
+            .filter(|(said, _)| said == "Keep")
+            .map(|(_, within)| within.center())
+            .find(|keep| (keep.y - row.y).abs() < 6.0)
+            .expect("something to keep it with");
+
+        self.click(keep);
+        self.frame(&[]);
+    }
+}
+
+#[test]
+fn what_a_game_made_of_a_field_is_shown_beside_the_scene_and_kept_by_a_deed() {
+    let mut driven = with_a_lift("kept-field", true);
+
+    let opened = driven.document().scene().clone();
+
+    driven.editor.choose("lift").expect("a lift");
+    driven.frame(&[]);
+
+    assert_eq!(driven.document().scene(), &opened);
+
+    driven.keeps_beside("1  3.25  0");
+
+    let place = driven.place("lift");
+
+    assert_eq!((place.at, place.bearing), ([1.0, 3.25, 0.0], 90.0));
+    assert_eq!(
+        driven.document().scene().entities[&id("lift")].parts["lamp"],
+        opened.entities[&id("lift")].parts["lamp"]
+    );
+    assert!(driven.finds("1  3.25  0").is_none());
+
+    driven.keeps_beside("750 lm");
+    driven.keeps_beside("2");
+
+    let lift = &driven.document().scene().entities[&id("lift")];
+
+    assert_eq!(lift.parts["lamp"]["lumens"].as_float(), Some(750.0));
+    assert_eq!(lift.parts["script"]["floor"].as_float(), Some(2.0));
+    assert!(!lift.parts["script"].contains_key("says"));
+
+    for _ in 0..3 {
+        driven.press_with_control(Key::KeyZ);
+    }
+
+    assert!(driven.editor.bench.plays);
+    assert_eq!(driven.document().scene(), &opened);
+
+    driven.press_with_control(Key::KeyY);
+    driven.press(Key::Escape);
+
+    assert!(!driven.editor.bench.plays);
+    assert_eq!(driven.place("lift").at, [1.0, 3.25, 0.0]);
+    assert_eq!(
+        driven
+            .stage
+            .standing_of(&id("lift"))
+            .map(|stands| stands.at),
+        Some(DVec3::new(11.0, 3.25, 0.0))
+    );
+}
+
+#[test]
+fn a_part_a_whole_entity_and_one_the_game_made_are_kept_each_by_one_deed() {
+    let mut driven = with_a_lift("kept-whole", true);
+
+    let opened = driven.document().scene().clone();
+
+    driven.editor.choose("door").expect("a door");
+    driven.frame(&[]);
+    driven.keeps_beside("Changed in the game");
+
+    let lamp: Lamp = driven.document().scene().entities[&id("door")]
+        .part()
+        .expect("a lamp");
+
+    assert_eq!((lamp.lumens, lamp.kelvin), (200.0, 2000.0));
+
+    driven.press_with_control(Key::KeyZ);
+
+    assert_eq!(driven.document().scene(), &opened);
+
+    driven.editor.choose("lift").expect("a lift");
+    driven.frame(&[]);
+    driven.click_on("Keep all as the game has it");
+
+    let lift = &driven.document().scene().entities[&id("lift")];
+
+    assert_eq!(lift.parent, Some(id("post")));
+    assert_eq!(lift.parts["lamp"]["lumens"].as_float(), Some(750.0));
+    assert_eq!(driven.place("lift").at, [1.0, 3.25, 0.0]);
+
+    driven.press_with_control(Key::KeyZ);
+
+    assert_eq!(driven.document().scene(), &opened);
+
+    driven.editor.choose("door").expect("a door");
+    driven.frame(&[]);
+    driven.writes_over("door", "hatch");
+    driven.press(Key::Enter);
+
+    assert!(driven.finds("Not in the game now.").is_some());
+
+    let opened = driven.document().scene().clone();
+
+    driven.editor.bench.choose_nothing();
+
+    for _ in 0..3 {
+        driven.frame(&[]);
+    }
+
+    assert!(driven.finds("door").is_none());
+
+    driven.keeps_beside("crate-1");
+
+    assert_eq!(driven.place("crate-1").at, [0.0, 5.0, 0.0]);
+    assert!(driven.finds("Made by the game").is_none());
+
+    driven.press_with_control(Key::KeyZ);
+
+    assert_eq!(driven.document().scene(), &opened);
+}

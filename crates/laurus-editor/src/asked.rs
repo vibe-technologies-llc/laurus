@@ -15,6 +15,7 @@ const MOST_ACROSS: u32 = 16_384;
 pub const HELP: &str = "laurus-editor [scene]
 laurus-editor <scene> --picture file.png [--size WxH] [--selects entity]
               [--shows aspect] [--shapes brush] [--pane name]
+              [--plays]
 
 A scene is a path to its file, the name of one in the scenes folder, or the folder of a
 project, which says what it opens. With none, the project one stands in is opened.
@@ -25,7 +26,7 @@ scene, and written into the file. With --selects an entity of it is selected fir
 with --shows the view shows one aspect of the picture: colour, normals and so on, and
 with --shapes a brush is held over the middle of it: raise, lower, smooth, flatten,
 paint or unpaint. With --pane a pane is brought to the front: entities, view, parts,
-files, messages or costs.
+files, messages or costs, and with --plays the scene has played for a second.
 
 LAURUS_LOG says what is logged: warn, laurus_runtime=debug, or several with commas.";
 
@@ -35,6 +36,7 @@ pub struct Stands {
     pub shows: Option<Aspect>,
     pub shapes: Option<Sculpt>,
     pub pane: Option<Pane>,
+    pub plays: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -92,6 +94,7 @@ impl Asked {
             match word.as_str() {
                 "help" | "--help" => return Ok(Self::Help),
                 "--picture" => picture = Some(PathBuf::from(value()?)),
+                "--plays" => stands.plays = true,
                 "--selects" => stands.selects = Some(value()?),
 
                 "--shows" => {
@@ -175,7 +178,7 @@ mod tests {
     #[test]
     fn a_picture_takes_its_options_in_any_order() {
         assert_eq!(
-            asked("--size 64x32 a/b.toml --picture b.png --selects lamp --shows normals --shapes paint --pane costs").unwrap(),
+            asked("--size 64x32 a/b.toml --picture b.png --selects lamp --shows normals --shapes paint --pane costs --plays").unwrap(),
             Asked::Picture {
                 scene: PathBuf::from("a/b.toml"),
                 size: [64, 32],
@@ -184,6 +187,7 @@ mod tests {
                     shows: Some(Aspect::Normals),
                     shapes: Some(Sculpt::Paint),
                     pane: Some(Pane::Costs),
+                    plays: true,
                 },
                 into: PathBuf::from("b.png"),
             }

@@ -8,10 +8,10 @@ use std::{
 
 use glam::DVec3;
 use laurus_asset::Heights;
-use laurus_runtime::{Folders, Game, PrefabFiles};
-use laurus_scene::{Id, Lamp, Place, Registry, Scene, Sky, Value, Written};
+use laurus_runtime::{Folders, Game, Held, PrefabFiles};
+use laurus_scene::{Id, Lamp, Part as _, Place, Registry, Scene, Sky, Value, Written};
 
-use super::{Document, Hand, Unfit, called_after};
+use super::{Document, Hand, Hung, Unfit, called_after};
 
 struct Scratch(PathBuf);
 
@@ -638,4 +638,83 @@ fn what_a_script_still_says_is_found_by_the_line_for_those_that_carry_it() {
     );
     assert!(said("guard", "guard", "keeper").is_empty());
     assert_eq!(said("hut/shelf", "hut", "shed").len(), 1);
+}
+
+#[test]
+fn what_a_game_holds_is_kept_tidied_and_never_under_a_parent_the_scene_does_not_have() {
+    let scratch = Scratch::new("beside");
+    let mut document = scratch.opened(STREET);
+
+    let opened = document.scene().clone();
+    let lamp = opened.entities[&id("lamp")].clone();
+    let place = *document.registry().part(Place::NAME).expect("places");
+    let beside = |document: &Document, held: Held, is_held_by_a_joint| {
+        document
+            .beside(&id("lamp"), held, is_held_by_a_joint)
+            .expect("a lamp")
+    };
+    let held = |parent: Option<&str>, at: [f64; 3]| Held {
+        written: Written {
+            parent: parent.map(id),
+            ..lamp.clone().with(&Place {
+                at,
+                ..Place::default()
+            })
+        },
+        ..Held::default()
+    };
+
+    let jitters = beside(&document, held(Some("post"), [0.0, 2.000_001, 0.0]), false);
+
+    assert!(!jitters.differs());
+
+    let moved = held(Some("post"), [0.0, 2.500_01, 0.0]);
+
+    assert_eq!(
+        beside(&document, moved.clone(), false).field(&place, "at"),
+        Some(Value::Three([0.0, 2.5, 0.0]))
+    );
+    assert!(!beside(&document, moved, true).differs());
+
+    let carried = beside(&document, held(Some("crane"), [0.0, 9.0, 0.0]), false);
+
+    assert_eq!(carried.hung, Hung::FromWhatTheSceneLacks(Some(id("crane"))));
+    assert!(!carried.differs());
+
+    let nameless = Held {
+        hangs_from_the_nameless: true,
+        ..held(None, [0.0, 9.0, 0.0])
+    };
+
+    assert!(!beside(&document, nameless, false).differs());
+
+    let let_go = beside(&document, held(None, [1.0, 0.25, 0.0]), false);
+
+    assert_eq!(let_go.hung, Hung::FromAnother(None));
+    assert_eq!(let_go.field(&place, "at"), None);
+
+    document
+        .keeps([(Some(id("lamp")), let_go.with_everything())])
+        .expect("it makes sense");
+
+    let kept = &document.scene().entities[&id("lamp")];
+
+    assert_eq!(kept.parent, None);
+    assert_eq!(
+        kept.part::<Place>().map(|place| place.at),
+        Some([1.0, 0.25, 0.0])
+    );
+
+    document.undo();
+
+    assert_eq!(document.scene(), &opened);
+
+    let around_itself = Written {
+        parent: Some(id("lamp")),
+        ..Written::default()
+    };
+
+    assert!(document.keeps([(Some(id("post")), around_itself)]).is_err());
+    assert_eq!(document.scene(), &opened);
+    assert_eq!(document.can_redo(), None);
 }

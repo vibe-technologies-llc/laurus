@@ -166,6 +166,16 @@ The Shape tool works on the terrain that is chosen, or the one a chosen `ground`
   what the scene says that no script of it declares is amber. With
   several entities chosen it shows what they share and changes all of them; a label turns amber where
   they differ.
+- **While a game plays, what it has made of a thing stands beside what the scene says** (`Beside`), green, each with
+  a Keep: a field, a variable of a script as it runs, a part, all of the entity, and what the game made
+  that the scene does not have. Keeping is a deed of the document, undone while it plays too
+  (`what_a_game_made_of_a_field_is_shown_beside_the_scene_and_kept_by_a_deed`). Only what is chosen is read of the
+  world (`held_in_the_game`), and what the game made is looked for a slice a frame, with nothing chosen.
+- **A place is kept as it was authored**, the `Place` and never the `Standing`, and tidied, so a body that trembles
+  has not changed. It says where a thing is from its parent, so it is not kept alone where the game hung the thing from
+  another, nor at all where the scene has no such parent or a joint holds it
+  (`what_a_game_holds_is_kept_tidied_and_never_under_a_parent_the_scene_does_not_have`). What the game made is kept as a
+  paste is, standing where it stood and hung from nothing. A game that went to another scene has nothing to keep.
 - **A motion is played where it stands** under its part, without a game: `Preview` is the editor's alone,
   is not written to the document, and is over when something else is chosen
   (`a_motion_is_seen_at_any_moment_without_a_word_of_the_scene_changing`).
@@ -182,6 +192,7 @@ The Shape tool works on the terrain that is chosen, or the one a chosen `ground`
 
 - `editor/tests.rs` drives the whole editor through `oversees` with platform events and a stage, and no
   window: clicks, drags, shortcuts, playing, what is asked before unsaved work is lost.
-- `laurus-editor <scene> --picture file.png [--size WxH] [--selects entity] [--shapes brush] [--pane name]`
-  draws it into a file, with a brush held over the middle of the view and a pane brought to the front.
+- `laurus-editor <scene> --picture file.png [--size WxH] [--selects entity] [--shapes brush] [--pane name]
+  [--plays]` draws it into a file, with a brush held over the middle of the view, a pane brought to the front or the
+  scene played for a second first.
   Every change to how it looks is looked at this way.

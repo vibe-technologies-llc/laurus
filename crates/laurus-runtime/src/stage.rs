@@ -738,6 +738,16 @@ impl Stage {
         Ok(before)
     }
 
+    pub(crate) fn began_with(&self, id: &Id) -> bool {
+        self.played.began.scene.entities.contains_key(id)
+    }
+
+    pub fn plays_what_is_edited(&self) -> bool {
+        self.edited.as_ref().is_some_and(|edited| {
+            edited.set_aside.is_some() && absolutely(&self.played.path) == absolutely(&edited.path)
+        })
+    }
+
     pub fn found(&self, file: &str) -> Result<PathBuf> {
         self.roots.found(file)
     }

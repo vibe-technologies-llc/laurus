@@ -92,7 +92,7 @@ impl Registered {
             .saturating_add(1)
     }
 
-    pub(crate) fn plain(&self, table: &Table) -> Option<Table> {
+    pub fn plain(&self, table: &Table) -> Option<Table> {
         (self.plain)(table)
     }
 

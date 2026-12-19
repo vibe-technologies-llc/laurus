@@ -228,6 +228,23 @@ fn parts_of(entity: EntityRef<'_>, registry: &Registry) -> Parts {
 }
 
 impl Written {
+    pub fn of(world: &World, registry: &Registry, entity: Entity) -> Option<Self> {
+        let entity = world.get_entity(entity).ok()?;
+
+        let parent = entity
+            .get::<ChildOf>()
+            .and_then(|child| world.get::<Id>(child.parent()))
+            .cloned();
+
+        Some(Self {
+            name: entity.get::<Name>().map(|name| name.0.clone()),
+            parent,
+            from: entity.get::<MadeFrom>().map(|from| from.0.clone()),
+            parts: parts_of(entity, registry),
+            ..Self::default()
+        })
+    }
+
     pub fn part<T: Part>(&self) -> Option<T> {
         self.parts
             .get(T::NAME)
@@ -479,36 +496,32 @@ impl Scene {
         Self::of_those(world, registry, entities)
     }
 
+    pub fn whole_of(world: &World, registry: &Registry) -> Parts {
+        world
+            .try_query_filtered::<EntityRef<'_>, With<Whole>>()
+            .into_iter()
+            .flat_map(|mut wholes| {
+                wholes
+                    .iter(world)
+                    .flat_map(|whole| parts_of(whole, registry))
+                    .collect::<Vec<_>>()
+            })
+            .collect()
+    }
+
     pub fn of_those(
-        world: &mut World,
+        world: &World,
         registry: &Registry,
         entities: impl IntoIterator<Item = Entity>,
     ) -> Self {
-        let mut wholes = world.query_filtered::<EntityRef<'_>, With<Whole>>();
-
         Self {
-            whole: wholes
-                .iter(world)
-                .flat_map(|whole| parts_of(whole, registry))
-                .collect(),
+            whole: Self::whole_of(world, registry),
             entities: entities
                 .into_iter()
                 .filter_map(|entity| {
-                    let entity = world.get_entity(entity).ok()?;
-                    let parent = entity
-                        .get::<ChildOf>()
-                        .and_then(|child| world.get::<Id>(child.parent()))
-                        .cloned();
+                    let written = Written::of(world, registry, entity)?;
 
-                    let written = Written {
-                        name: entity.get::<Name>().map(|name| name.0.clone()),
-                        parent,
-                        from: entity.get::<MadeFrom>().map(|from| from.0.clone()),
-                        parts: parts_of(entity, registry),
-                        ..Written::default()
-                    };
-
-                    Some((entity.get::<Id>()?.clone(), written))
+                    Some((world.get::<Id>(entity)?.clone(), written))
                 })
                 .collect(),
             strays: world

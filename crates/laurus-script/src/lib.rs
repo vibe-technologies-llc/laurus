@@ -13,7 +13,7 @@ pub use crate::{
     hook::Hook,
     quoted::{Quoted, quoted_in},
     running::{
-        Faults, Resumes, Scripts, files_used_by, scripts_are_known, scripts_begin,
+        Faults, Resumes, Scripts, files_used_by, script_keeps, scripts_are_known, scripts_begin,
         scripts_each_frame, scripts_each_step, scripts_hear, scripts_keep, scripts_touch,
     },
     said::Said,

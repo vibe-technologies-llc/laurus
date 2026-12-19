@@ -9,18 +9,23 @@ use laurus_scene::{Field, Id, Kind, Parts, Registered, Value, Written};
 use crate::{
     bench::Bench,
     colour::{reflecting, shown},
-    document::{Document, Unfit},
+    document::{Beside, Document, Unfit},
     files::{Found, Kind as FileKind},
     glyph::{self, Icon},
     look,
     moving::{MOTION, Preview},
-    panels::{tree::glyph_of, viewport::Sight},
+    panels::{
+        beside::{self, InTheGame, Keeps, value_row},
+        tree::glyph_of,
+        viewport::Sight,
+    },
 };
 
 const LABEL_SHARE: f32 = 0.36;
 const WIDEST_LABEL: f32 = 152.0;
 const NARROWEST_AXIS: f32 = 52.0;
 const FILE: &str = "file";
+const SCRIPT: &str = "script";
 const FARTHEST: f64 = 1e7;
 const THINNEST: f64 = 1e-4;
 const NAMES_BEFORE_THEY_ARE_COUNTED: usize = 4;
@@ -93,6 +98,10 @@ impl Shown<'_> {
 }
 
 pub fn show(ui: &mut Ui, bench: &mut Bench, sight: Option<&Sight<'_>>) {
+    if bench.chosen.is_empty() {
+        bench.looks_for_what_the_game_made(sight.map(|sight| sight.stage));
+    }
+
     let Some(document) = &bench.document else {
         look::empty(ui, "No scene open", "Open a scene with Ctrl+O");
 
@@ -114,6 +123,9 @@ pub fn show(ui: &mut Ui, bench: &mut Bench, sight: Option<&Sight<'_>>) {
         .filter(|part| tables.iter().all(|parts| parts.contains_key(part.name)))
         .collect();
 
+    let stage = sight.map(|sight| sight.stage);
+    let in_the_game = InTheGame::of(bench, stage);
+    let mut kept = None;
     let mut headed = Headed::default();
     let mut change = None;
     let mut removed = None;
@@ -122,6 +134,7 @@ pub fn show(ui: &mut Ui, bench: &mut Bench, sight: Option<&Sight<'_>>) {
 
     ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
         headed = heading(ui, document, &bench.chosen, bench.foremost.as_ref());
+        kept = beside::heading(ui, &in_the_game);
 
         ui.add_space(look::GAP);
 
@@ -181,8 +194,22 @@ pub fn show(ui: &mut Ui, bench: &mut Bench, sight: Option<&Sight<'_>>) {
             section.show_body_unindented(ui, |ui| {
                 ui.add_space(look::TIGHT);
 
-                if let Some(made) = fields(ui, &shown, bench) {
+                if let Some(beside) = in_the_game.here() {
+                    let keeps = beside::part_row(ui, beside, registered);
+
+                    kept = keeps.or(kept.take());
+                }
+
+                let mut playing = in_the_game
+                    .here()
+                    .map(|beside| Playing { beside, kept: None });
+
+                if let Some(made) = fields(ui, &shown, bench, playing.as_mut()) {
                     change = Some(made);
+                }
+
+                if let Some(written) = playing.and_then(|playing| playing.kept) {
+                    kept = Some(Keeps::This(written));
                 }
 
                 if registered.name == MOTION {
@@ -191,6 +218,12 @@ pub fn show(ui: &mut Ui, bench: &mut Bench, sight: Option<&Sight<'_>>) {
 
                 ui.add_space(look::GAP);
             });
+        }
+
+        if let Some(beside) = in_the_game.here() {
+            let keeps = beside::added_rows(ui, beside);
+
+            kept = keeps.or(kept.take());
         }
 
         ui.menu_button((Icon::Add.atom(), "Add a part"), |ui| {
@@ -220,9 +253,21 @@ pub fn show(ui: &mut Ui, bench: &mut Bench, sight: Option<&Sight<'_>>) {
                 .color(look::QUIET),
             );
         }
+
+        if bench.chosen.is_empty() {
+            let keeps = beside::made_by_the_game(ui, &bench.made);
+
+            kept = keeps.or(kept.take());
+        }
     });
 
     bench.preview = preview;
+
+    if let (Some(kept), Some(stage)) = (kept, stage) {
+        bench.keeps(kept, stage);
+
+        return;
+    }
 
     let hand = bench.hand();
     let Some(document) = &mut bench.document else {
@@ -246,7 +291,32 @@ pub fn show(ui: &mut Ui, bench: &mut Bench, sight: Option<&Sight<'_>>) {
     }
 
     if let (Some(anew), Some(id)) = (headed.called, bench.foremost.clone()) {
-        bench.calls(&id, &anew, sight.map(|sight| sight.stage));
+        bench.calls(&id, &anew, stage);
+    }
+}
+
+struct Playing<'a> {
+    beside: &'a Beside,
+    kept: Option<Written>,
+}
+
+impl Playing<'_> {
+    fn field(&mut self, ui: &mut Ui, part: &Registered, field: &Field) {
+        if let Some(value) = self.beside.field(part, field.name)
+            && value_row(ui, &value, field.kind)
+        {
+            self.kept = self.beside.with_the_field(part, field.name, &value);
+        }
+    }
+
+    fn variable(&mut self, ui: &mut Ui, part: &Registered, name: &str, shown: &Value) {
+        if part.name == SCRIPT
+            && let Some(value) = self.beside.variables.get(name)
+            && value != shown
+            && value_row(ui, value, kind_of(value))
+        {
+            self.kept = self.beside.with_the_field(part, name, value);
+        }
     }
 }
 
@@ -441,7 +511,12 @@ fn played_here(ui: &mut Ui, bench: &Bench, document: &Document, preview: &mut Op
     });
 }
 
-fn fields(ui: &mut Ui, shown: &Shown<'_>, bench: &Bench) -> Option<Change> {
+fn fields(
+    ui: &mut Ui,
+    shown: &Shown<'_>,
+    bench: &Bench,
+    mut playing: Option<&mut Playing<'_>>,
+) -> Option<Change> {
     ui.visuals_mut().widgets.inactive.weak_bg_fill = look::INPUT;
     ui.visuals_mut().widgets.inactive.bg_stroke = look::stroke(look::LINE);
 
@@ -462,6 +537,10 @@ fn fields(ui: &mut Ui, shown: &Shown<'_>, bench: &Bench) -> Option<Change> {
                 value,
             });
         }
+
+        if let Some(playing) = &mut playing {
+            playing.field(ui, shown.registered, field);
+        }
     }
 
     let offered = bench.offers(part);
@@ -469,13 +548,16 @@ fn fields(ui: &mut Ui, shown: &Shown<'_>, bench: &Bench) -> Option<Change> {
     let known = |name: &str| offered.iter().any(|(offered, _)| offered == name);
 
     for (name, first) in offered {
-        let row = match shown.value(name) {
-            Some((value, alike)) if given.contains(name) => {
-                variable_row(ui, (part, name), &value, Given::ByTheScene { alike }, bench)
-            }
-
-            _ => variable_row(ui, (part, name), first, Given::ByTheScript, bench),
+        let (value, given) = match shown.value(name) {
+            Some((value, alike)) if given.contains(name) => (value, Given::ByTheScene { alike }),
+            _ => (first.clone(), Given::ByTheScript),
         };
+
+        let row = variable_row(ui, (part, name), &value, given, bench);
+
+        if let Some(playing) = &mut playing {
+            playing.variable(ui, shown.registered, name, &value);
+        }
 
         if let Some(value) = row {
             change = Some(Change {
@@ -513,6 +595,10 @@ fn fields(ui: &mut Ui, shown: &Shown<'_>, bench: &Bench) -> Option<Change> {
     change
 }
 
+pub fn width_of_a_label(ui: &Ui) -> f32 {
+    (ui.available_width() * LABEL_SHARE).min(WIDEST_LABEL)
+}
+
 fn label(ui: &mut Ui, name: &str, alike: bool) -> egui::Response {
     let colour = if alike { look::QUIET } else { look::WARNING };
     let response = label_in(ui, name, colour);
@@ -525,7 +611,7 @@ fn label(ui: &mut Ui, name: &str, alike: bool) -> egui::Response {
 }
 
 fn label_in(ui: &mut Ui, name: &str, colour: Color32) -> egui::Response {
-    let width = (ui.available_width() * LABEL_SHARE).min(WIDEST_LABEL);
+    let width = width_of_a_label(ui);
     let galley = ui.painter().layout(
         look::spoken(name),
         egui::TextStyle::Body.resolve(ui.style()),
@@ -595,13 +681,11 @@ fn variable_row(
     given: Given,
     bench: &Bench,
 ) -> Option<Value> {
-    let kind = match value {
-        Value::Nothing => return None,
-        Value::Flag(_) => Kind::Flag,
-        Value::Number(_) => Kind::number(-1e12, 1e12, ""),
-        Value::Three(_) => Kind::Place,
-        Value::Text(_) => Kind::Text,
-    };
+    if *value == Value::Nothing {
+        return None;
+    }
+
+    let kind = kind_of(value);
 
     ui.push_id((part, name), |ui| {
         ui.horizontal(|ui| {
@@ -633,6 +717,15 @@ fn variable_row(
         .inner
     })
     .inner
+}
+
+const fn kind_of(value: &Value) -> Kind {
+    match value {
+        Value::Flag(_) => Kind::Flag,
+        Value::Number(_) => Kind::number(-1e12, 1e12, ""),
+        Value::Three(_) => Kind::Place,
+        Value::Nothing | Value::Text(_) => Kind::Text,
+    }
 }
 
 fn unsaid(kind: Kind) -> Value {

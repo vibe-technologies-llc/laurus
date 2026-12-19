@@ -13,11 +13,12 @@ use tracing::Level;
 
 use crate::{
     document::{Document, Hand, StillSaid, called_after, called_anew},
-    error::Result,
+    error::{Error, Result},
     files::{Files, Found, Kind},
     handles::Tool,
     log::Messages,
     moving::{Moves, Preview},
+    panels::beside::{Keeps, Made, beside},
     shaping::Shaping,
 };
 
@@ -83,6 +84,7 @@ pub struct Bench {
     pub moves: Moves,
     pub preview: Option<Preview>,
     pub called_anew: Vec<[Id; 2]>,
+    pub made: Made,
     gesture: u64,
 }
 
@@ -118,6 +120,7 @@ impl Bench {
             moves: Moves::default(),
             preview: None,
             called_anew: Vec::new(),
+            made: Made::default(),
             gesture: 0,
         }
     }
@@ -340,6 +343,52 @@ impl Bench {
         }
 
         self.follows_what_is_called_anew();
+    }
+
+    pub fn looks_for_what_the_game_made(&mut self, stage: Option<&Stage>) {
+        let stage = stage.filter(|stage| self.plays && stage.plays_what_is_edited());
+        let mut made = mem::take(&mut self.made);
+
+        if let Some(stage) = stage {
+            made.looks_on(self, stage);
+            self.made = made;
+        }
+    }
+
+    pub fn keeps(&mut self, what: Keeps, stage: &Stage) {
+        let of_the_chosen = match &what {
+            Keeps::Everything => self
+                .chosen
+                .iter()
+                .filter_map(|id| {
+                    let kept = beside(self, stage, id)?.with_everything();
+
+                    Some((Some(id.clone()), kept))
+                })
+                .collect(),
+
+            Keeps::This(_) | Keeps::Made(_) => Vec::new(),
+        };
+        let foremost = self.foremost.clone();
+        let Some(document) = &mut self.document else {
+            return;
+        };
+
+        let kept = match what {
+            Keeps::Everything => document.keeps(of_the_chosen),
+            Keeps::This(written) => document.keeps([(foremost, written)]),
+
+            Keeps::Made(id) => stage
+                .copied_out_of_the_game(&id)
+                .map_err(|source| Error::Runtime { source })
+                .and_then(|text| {
+                    text.map_or(Ok(()), |text| {
+                        document.keeps_what_was_made(&text).map(|_| ())
+                    })
+                }),
+        };
+
+        self.tried(kept);
     }
 
     pub fn lets_go_of_what_is_gone(&mut self) {

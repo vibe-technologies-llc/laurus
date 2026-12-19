@@ -14,6 +14,8 @@ mod export;
 mod game;
 mod hands;
 #[cfg(target_os = "linux")]
+mod held;
+#[cfg(target_os = "linux")]
 mod interface;
 #[cfg(target_os = "linux")]
 mod making;
@@ -83,6 +85,7 @@ pub use crate::{
     error::{Error, Result},
     export::{Exported, exported, packed_beside},
     game::{Asked, Bound, Fixed, Game, Phase, Plugin, Revealed, Seat, Taped},
+    held::Held,
     interface::{Chosen, Pointing, Strokes, Unseen},
     making::{hills_into, plant_into},
     models::Named,

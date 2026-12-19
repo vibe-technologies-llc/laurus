@@ -688,6 +688,13 @@ pub fn scripts_keep(world: &mut World) -> Vec<(Entity, BTreeMap<String, Said>)> 
         .collect()
 }
 
+pub fn script_keeps(world: &World, of: Entity) -> BTreeMap<String, Said> {
+    world
+        .get::<Running>(of)
+        .map(Running::variables)
+        .unwrap_or_default()
+}
+
 fn seconds_of(world: &World) -> Said {
     Said::Number(world.resource::<Clock>().passed.as_secs_f64())
 }
