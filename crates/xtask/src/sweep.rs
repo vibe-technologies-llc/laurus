@@ -189,16 +189,18 @@ pub fn survey(worktree: &Path, now: SystemTime, untouched_for: Duration) -> Resu
         return Ok(Target::Absent);
     }
 
-    let whole = measured(&target, &mut BTreeSet::new())?;
-    let mut stale = Vec::new();
-    let mut units = Vec::new();
+    let mut walk = Walk::default();
 
-    for profile_folder in profile_folders(&target)? {
-        units.extend(units_of(&profile_folder)?);
-        stale.extend(untouched_incremental(&profile_folder, now, untouched_for)?);
-    }
+    let whole = walk.measured(&target, &mut Folder::Worktree)?;
+    let mut stale = superseded(walk.units, now, untouched_for);
 
-    stale.extend(superseded(units, now, untouched_for));
+    stale.extend(walk.incremental.into_iter().filter_map(|(path, tally)| {
+        (!tally.linked && is_untouched(tally.touched, now, untouched_for)).then_some(Stale {
+            path,
+            bytes: Bytes(tally.bytes),
+            kind: Kind::UntouchedIncremental,
+        })
+    }));
     stale.sort_by(|first, second| first.path.cmp(&second.path));
 
     Ok(Target::Folder(Survey {
@@ -218,7 +220,11 @@ pub fn superseded(units: Vec<Unit>, now: SystemTime, untouched_for: Duration) ->
     let mut found = Vec::new();
 
     for mut family in families.into_values() {
-        family.sort_by_key(|unit| Reverse(unit.touched));
+        family.sort_by(|a, b| {
+            Reverse(a.touched)
+                .cmp(&Reverse(b.touched))
+                .then_with(|| a.path.cmp(&b.path))
+        });
 
         found.extend(
             family
@@ -305,167 +311,106 @@ fn is_a_real_folder(path: &Path) -> bool {
     fs::symlink_metadata(path).is_ok_and(|metadata| metadata.file_type().is_dir())
 }
 
-fn real_folders_in(path: &Path) -> Result<Vec<PathBuf>> {
-    if !is_a_real_folder(path) {
-        return Ok(Vec::new());
-    }
-
-    let read_error = |source| Error::Read {
-        path: path.to_path_buf(),
-        source,
-    };
-
-    let entries = match fs::read_dir(path) {
-        Ok(entries) => entries,
-        Err(source) if source.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(source) => return Err(read_error(source)),
-    };
-
-    let mut folders = Vec::new();
-
-    for entry in entries {
-        let entry = entry.map_err(read_error)?;
-
-        if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
-            folders.push(entry.path());
-        }
-    }
-
-    folders.sort();
-    Ok(folders)
+#[derive(Default)]
+struct Walk {
+    seen: BTreeSet<(u64, u64)>,
+    units: Vec<Unit>,
+    incremental: Vec<(PathBuf, Tally)>,
 }
 
-fn profile_folders(target: &Path) -> Result<Vec<PathBuf>> {
-    let holds_builds = |folder: &Path| {
-        is_a_real_folder(&folder.join(BUILD)) || is_a_real_folder(&folder.join(INCREMENTAL))
-    };
-    let mut found = Vec::new();
-
-    for folder in real_folders_in(target)? {
-        if holds_builds(&folder) {
-            found.push(folder);
-            continue;
-        }
-
-        found.extend(
-            real_folders_in(&folder)?
-                .into_iter()
-                .filter(|inner| holds_builds(inner)),
-        );
-    }
-
-    Ok(found)
+#[derive(Default)]
+struct Files {
+    records: Vec<PathBuf>,
+    out: Vec<PathBuf>,
 }
 
-fn untouched_incremental(
-    profile_folder: &Path,
-    now: SystemTime,
-    untouched_for: Duration,
-) -> Result<Vec<Stale>> {
-    let mut found = Vec::new();
-
-    for folder in real_folders_in(&profile_folder.join(INCREMENTAL))? {
-        let tally = measured(&folder, &mut BTreeSet::new())?;
-
-        if !tally.linked && is_untouched(tally.touched, now, untouched_for) {
-            found.push(Stale {
-                path: folder,
-                bytes: Bytes(tally.bytes),
-                kind: Kind::UntouchedIncremental,
-            });
-        }
-    }
-
-    Ok(found)
+enum Folder<'a> {
+    Worktree,
+    Target,
+    Triple,
+    Profile,
+    Incremental,
+    Crate,
+    Builds,
+    Package,
+    Unit(Files),
+    Fingerprint(&'a mut Vec<PathBuf>),
+    Out(&'a mut Vec<PathBuf>),
+    Other,
 }
 
-fn units_of(profile_folder: &Path) -> Result<Vec<Unit>> {
-    let mut units = Vec::new();
+impl Folder<'_> {
+    fn child(&mut self, path: &Path) -> Folder<'_> {
+        let name = path.file_name().and_then(|name| name.to_str());
 
-    for package_folder in real_folders_in(&profile_folder.join(BUILD))? {
-        let package = package_folder
-            .file_name()
-            .map(|name| name.to_string_lossy().into_owned())
-            .unwrap_or_default();
+        match self {
+            Self::Worktree => Folder::Target,
 
-        for folder in real_folders_in(&package_folder)? {
-            if !is_a_real_folder(&folder.join(FINGERPRINT)) {
-                continue;
+            Self::Target
+                if is_a_real_folder(&path.join(BUILD))
+                    || is_a_real_folder(&path.join(INCREMENTAL)) =>
+            {
+                Folder::Profile
             }
 
-            let Some(kinship) = kinship_of(profile_folder, &package, &folder)? else {
-                continue;
-            };
-            let tally = measured(&folder, &mut BTreeSet::new())?;
+            Self::Target => Folder::Triple,
+            Self::Triple => Folder::Profile,
+            Self::Profile if name == Some(INCREMENTAL) => Folder::Incremental,
+            Self::Profile if name == Some(BUILD) => Folder::Builds,
+            Self::Incremental => Folder::Crate,
+            Self::Builds => Folder::Package,
+            Self::Package => Folder::Unit(Files::default()),
 
-            units.push(Unit {
-                path: folder,
-                kinship,
-                touched: tally.touched,
-                bytes: Bytes(tally.bytes),
-                linked: tally.linked,
-            });
+            Self::Unit(files) => match name {
+                Some(FINGERPRINT) => Folder::Fingerprint(&mut files.records),
+                Some(OUT) => Folder::Out(&mut files.out),
+                _ => Folder::Other,
+            },
+            _ => Folder::Other,
         }
     }
 
-    Ok(units)
+    fn file(&mut self, path: &Path) {
+        match self {
+            Self::Fingerprint(records) if path.to_string_lossy().ends_with(FINGERPRINT_SUFFIX) => {
+                records.push(path.to_path_buf())
+            }
+
+            Self::Out(out) => out.push(path.to_path_buf()),
+            _ => {}
+        }
+    }
 }
 
-fn kinship_of(profile_folder: &Path, package: &str, folder: &Path) -> Result<Option<Kinship>> {
-    let Some((unit, told_apart_by)) = fingerprint_of(&folder.join(FINGERPRINT))? else {
+fn kinship_of(folder: &Path, files: Files) -> Result<Option<Kinship>> {
+    let Some((unit, told_apart_by)) = fingerprint_of(files.records)? else {
         return Ok(None);
     };
-    let out = folder.join(OUT);
-    let Some(first_source) = first_source_of(&out)? else {
+    let Some(first_source) = first_source_of(&files.out)? else {
+        return Ok(None);
+    };
+    let Some(package) = folder.parent() else {
+        return Ok(None);
+    };
+    let Some(profile_folder) = package.parent().and_then(Path::parent) else {
         return Ok(None);
     };
 
     Ok(Some(Kinship {
         profile_folder: profile_folder.to_path_buf(),
-        package: package.to_owned(),
+        package: package
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned(),
         unit,
         first_source,
-        built: holds_an_artifact(&out)?,
+        built: holds_an_artifact(&files.out),
         told_apart_by,
     }))
 }
 
-fn files_in(path: &Path) -> Result<Vec<PathBuf>> {
-    if !is_a_real_folder(path) {
-        return Ok(Vec::new());
-    }
-
-    let read_error = |source| Error::Read {
-        path: path.to_path_buf(),
-        source,
-    };
-
-    let entries = match fs::read_dir(path) {
-        Ok(entries) => entries,
-        Err(source) if source.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(source) => return Err(read_error(source)),
-    };
-
-    let mut files = Vec::new();
-
-    for entry in entries {
-        let entry = entry.map_err(read_error)?;
-
-        if entry.file_type().is_ok_and(|kind| kind.is_file()) {
-            files.push(entry.path());
-        }
-    }
-
-    files.sort();
-    Ok(files)
-}
-
-fn fingerprint_of(folder: &Path) -> Result<Option<(String, String)>> {
-    let mut records: Vec<PathBuf> = files_in(folder)?
-        .into_iter()
-        .filter(|file| file.to_string_lossy().ends_with(FINGERPRINT_SUFFIX))
-        .collect();
-
+fn fingerprint_of(mut records: Vec<PathBuf>) -> Result<Option<(String, String)>> {
     let (Some(record), None) = (records.pop(), records.pop()) else {
         return Ok(None);
     };
@@ -491,43 +436,59 @@ fn fingerprint_of(folder: &Path) -> Result<Option<(String, String)>> {
     Ok(Some((unit.to_owned(), told_apart_by)))
 }
 
-fn first_source_of(out: &Path) -> Result<Option<String>> {
-    for file in files_in(out)? {
-        if file
-            .extension()
-            .is_some_and(|extension| extension == DEP_INFO_EXTENSION)
-        {
-            let text = source::read(&file)?;
+fn first_source_of(out: &[PathBuf]) -> Result<Option<String>> {
+    let Some(file) = out
+        .iter()
+        .filter(|file| {
+            file.extension()
+                .is_some_and(|extension| extension == DEP_INFO_EXTENSION)
+        })
+        .min()
+    else {
+        return Ok(None);
+    };
+    let text = source::read(file)?;
 
-            return Ok(text
-                .lines()
-                .next()
-                .and_then(|line| line.split_once(": "))
-                .and_then(|(_, sources)| sources.split_whitespace().next())
-                .map(str::to_owned));
-        }
-    }
-
-    Ok(None)
+    Ok(text
+        .lines()
+        .next()
+        .and_then(|line| line.split_once(": "))
+        .and_then(|(_, sources)| sources.split_whitespace().next())
+        .map(str::to_owned))
 }
 
-fn holds_an_artifact(out: &Path) -> Result<bool> {
-    Ok(files_in(out)?.iter().any(|file| {
+fn holds_an_artifact(out: &[PathBuf]) -> bool {
+    out.iter().any(|file| {
         file.extension()
             .is_none_or(|extension| ARTIFACT_EXTENSIONS.iter().any(|known| extension == *known))
-    }))
+    })
 }
 
-fn measured(path: &Path, seen: &mut BTreeSet<(u64, u64)>) -> Result<Tally> {
-    let read_error = |source: io::Error| Error::Read {
-        path: path.to_path_buf(),
-        source,
-    };
+impl Walk {
+    fn measured(&mut self, path: &Path, parent: &mut Folder<'_>) -> Result<Tally> {
+        let read_error = |source: io::Error| Error::Read {
+            path: path.to_path_buf(),
+            source,
+        };
 
-    let metadata = match fs::symlink_metadata(path) {
-        Ok(metadata) => metadata,
+        let metadata = match fs::symlink_metadata(path) {
+            Ok(metadata) => metadata,
 
-        Err(source) if source.kind() == ErrorKind::NotFound => {
+            Err(source) if source.kind() == ErrorKind::NotFound => {
+                return Ok(Tally {
+                    bytes: 0,
+                    touched: SystemTime::UNIX_EPOCH,
+                    linked: false,
+                });
+            }
+
+            Err(source) => return Err(read_error(source)),
+        };
+
+        let touched = metadata.modified().unwrap_or(SystemTime::UNIX_EPOCH);
+        let kind = metadata.file_type();
+
+        if kind.is_symlink() {
             return Ok(Tally {
                 bytes: 0,
                 touched: SystemTime::UNIX_EPOCH,
@@ -535,52 +496,61 @@ fn measured(path: &Path, seen: &mut BTreeSet<(u64, u64)>) -> Result<Tally> {
             });
         }
 
-        Err(source) => return Err(read_error(source)),
-    };
+        if kind.is_file() {
+            parent.file(path);
 
-    let touched = metadata.modified().unwrap_or(SystemTime::UNIX_EPOCH);
-    let kind = metadata.file_type();
+            let (links, identity) = links_of(&metadata);
+            let counted = identity.is_none_or(|identity| links < 2 || self.seen.insert(identity));
 
-    if kind.is_symlink() {
-        return Ok(Tally {
+            return Ok(Tally {
+                bytes: if counted { metadata.len() } else { 0 },
+                touched,
+                linked: links > 1,
+            });
+        }
+
+        let mut tally = Tally {
             bytes: 0,
-            touched: SystemTime::UNIX_EPOCH,
-            linked: false,
-        });
-    }
-
-    if kind.is_file() {
-        let (links, identity) = links_of(&metadata);
-        let counted = identity.is_none_or(|identity| links < 2 || seen.insert(identity));
-
-        return Ok(Tally {
-            bytes: if counted { metadata.len() } else { 0 },
             touched,
-            linked: links > 1,
-        });
+            linked: false,
+        };
+
+        let entries = match fs::read_dir(path) {
+            Ok(entries) => entries,
+            Err(source) if source.kind() == ErrorKind::NotFound => return Ok(tally),
+            Err(source) => return Err(read_error(source)),
+        };
+
+        let mut folder = parent.child(path);
+
+        for entry in entries {
+            let inner = self.measured(&entry.map_err(read_error)?.path(), &mut folder)?;
+
+            tally.bytes += inner.bytes;
+            tally.touched = tally.touched.max(inner.touched);
+            tally.linked |= inner.linked;
+        }
+
+        match folder {
+            Folder::Crate => self.incremental.push((path.to_owned(), tally)),
+
+            Folder::Unit(files) => {
+                if let Some(kinship) = kinship_of(path, files)? {
+                    self.units.push(Unit {
+                        path: path.to_owned(),
+                        kinship,
+                        touched: tally.touched,
+                        bytes: Bytes(tally.bytes),
+                        linked: tally.linked,
+                    });
+                }
+            }
+
+            _ => {}
+        }
+
+        Ok(tally)
     }
-
-    let mut tally = Tally {
-        bytes: 0,
-        touched,
-        linked: false,
-    };
-
-    let entries = match fs::read_dir(path) {
-        Ok(entries) => entries,
-        Err(source) if source.kind() == ErrorKind::NotFound => return Ok(tally),
-        Err(source) => return Err(read_error(source)),
-    };
-
-    for entry in entries {
-        let inner = measured(&entry.map_err(read_error)?.path(), seen)?;
-
-        tally.bytes += inner.bytes;
-        tally.touched = tally.touched.max(inner.touched);
-        tally.linked |= inner.linked;
-    }
-
-    Ok(tally)
 }
 
 #[cfg(unix)]

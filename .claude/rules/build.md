@@ -81,7 +81,9 @@ is a pure function of the two (`reached`, over `Reach` and `Scope`), so it is te
 ## Sweeping build folders
 
 `sweep` reads `git worktree list` and measures each worktree's `target`, counting a hard-linked
-file once. It never follows a symbolic link (a `target` that is one is left alone) and `remove`
+file once. One walk gathers the fingerprints and output names while measuring every folder,
+carrying the latest modification and the presence of a hard link up to its parents. A shared
+file protects every folder containing it, even where it added no bytes. It never follows a symbolic link (a `target` that is one is left alone) and `remove`
 refuses any path that is not strictly inside a folder named `target` (`Error::OutsideATarget`).
 Without `--remove` it only lists. Stale is:
 

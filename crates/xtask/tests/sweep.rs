@@ -340,6 +340,52 @@ fn an_incremental_folder_untouched_for_days_is_stale_and_a_recent_one_is_kept() 
 }
 
 #[test]
+fn one_walk_counts_shared_files_once_and_protects_both_folders_that_hold_them() {
+    let worktree = scratch_folder();
+    let target = target_of(&worktree);
+    let first = target.join("debug/incremental/one");
+    let second = target.join("debug/incremental/two");
+    let third = target.join("debug/incremental/three");
+
+    write(&first.join("graph"), "shared");
+    fs::create_dir_all(&second).expect("a second folder");
+    fs::hard_link(first.join("graph"), second.join("graph")).expect("a link");
+    write(&third.join("nested/graph"), "alone");
+    aged(&target, 10);
+
+    let found = surveyed(&worktree);
+
+    assert_eq!(found.bytes, Bytes(11));
+    assert_eq!(
+        found.stale,
+        [Stale {
+            path: third,
+            bytes: Bytes(5),
+            kind: Kind::UntouchedIncremental,
+        }]
+    );
+}
+
+#[test]
+fn a_second_fingerprint_or_a_symlink_in_place_of_one_keeps_a_unit() {
+    let worktree = scratch_folder();
+    let target = target_of(&worktree);
+    let ambiguous = Made::lib("aaaa").at(&target, 10);
+    let linked = Made::lib("bbbb").at(&target, 10);
+
+    write(&ambiguous.join("fingerprint/second.json"), FINGERPRINT);
+
+    let record = linked.join("fingerprint/lib-laurus-vk.json");
+
+    fs::remove_file(&record).expect("a record");
+    symlink(ambiguous.join("fingerprint/second.json"), record).expect("a link");
+    aged(&target, 10);
+    Made::lib("cccc").at(&target, 0);
+
+    assert_eq!(surveyed(&worktree).stale, []);
+}
+
+#[test]
 fn a_file_linked_twice_is_counted_once_in_the_size_of_a_target() {
     let worktree = scratch_folder();
     let target = target_of(&worktree);
