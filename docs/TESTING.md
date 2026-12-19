@@ -20,6 +20,15 @@ Proof and plumbing that do not exist yet. `ROADMAP.md` explains the entries.
   without colour management. What the display then emits needs an instrument.
 - [L · blocked: a colorimeter] **Colour measured off the glass**, on an SDR, a wide-gamut and
   an HDR display.
+- [M] **Detail that can be held to a number.** A camera path flown through a dense scene,
+  scored three ways: the picture's change between neighbouring frames stays under a bound
+  where a pop would break it; the rasterized and the traced silhouettes disagree by no more
+  than the errors allow; and frame time is reported in percentiles with the governor on,
+  against a budget.
+- [M] **Mesh optimization that proves it changed nothing it should not.** For a set of
+  source meshes: the optimized surface stays within the stated error of the source, every
+  index is in range and no triangle is degenerate, a second cook gives the same bytes, and a
+  mesh that forbids lossy steps comes out with its vertices exactly where they were.
 - [M] **A scenario harness for gameplay.** A scripted session (input tape, expected world
   state) run headless. Hans recorded that nothing proved the half of the engine that was not
   the renderer.
@@ -36,9 +45,10 @@ Proof and plumbing that do not exist yet. `ROADMAP.md` explains the entries.
   inherit the desktop session; the environment (`WAYLAND_DISPLAY`, `XDG_RUNTIME_DIR`) can be
   read from the running session's processes, as resonate's `run-ui` skill does. Written when
   there is a window to open.
-- [S] **Suite gates for the outside world.** A test needing a GPU, a compositor or a sound
-  server skips without it, and a variable of its suite makes the skip a failure; the first
-  such test brings the first variable, and a check that each is documented.
+- [S] **Suite gates, checked.** A test that needs a GPU or a compositor fails without one,
+  and a variable passes over it (`render.md`, `platform.md`). Left: the same for a sound
+  server when its first test lands, and a check that every such variable a test reads is one
+  the readme documents.
 - [S] **`cargo xtask check --changed`**, narrowing lint and test to the crates a change
   reaches, once the workspace is slow enough to want it.
 - [M] **Sweeping build folders**, once worktrees and profiles multiply them.

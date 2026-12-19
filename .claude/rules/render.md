@@ -49,6 +49,10 @@ world it must eventually hold, not for the test scene in front of it.
   so the traced world and the rasterized one do not visibly disagree.
 - **Many lights are the normal case.** Sampling scales with the lights that matter to a
   pixel, not with the lights in the world.
+- **Detail is spent by one governor against the frame's budget.** Quality is not a set of
+  switches: traced resolution, rays a pixel, the error the cuts aim for and the streaming
+  work of a frame are moved together, in a stated order, to keep the frame on time
+  (`docs/FEATURES.md`, *Level of detail*).
 
 ## Vulkan
 

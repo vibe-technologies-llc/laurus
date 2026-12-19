@@ -145,6 +145,24 @@ distance. One system decides it for everything the frame pays for, and one gover
   the derived library kept apart from authored content and never committed.
 - [M] **Import.** glTF first; images with their colour tags read; audio; fonts. Pure-Rust
   readers throughout (hans imported models through a C++ library).
+- [L] **Automatic mesh optimization.** The cook optimizes every mesh with nothing authored
+  and nothing to remember to run. It welds vertices that are the same and drops degenerate
+  and duplicate triangles; generates the normals and tangents a source left out, tangents by
+  the convention normal maps are baked in; orders indices for the vertex cache and vertices
+  for fetch; quantises each attribute to the precision the mesh needs (positions on a grid
+  per cluster, normals in two components, coordinates over their own range) and compresses
+  the streams; orders and splits triangles so the acceleration structure built over them is
+  a good one, and marks as opaque what no texture cuts out, so its rays skip the test; then
+  builds the cluster hierarchy the level-of-detail system cuts through. Whatever changes the
+  surface is bounded by an error in the mesh's own units, defaulted and stated per asset,
+  and an asset can forbid it where a script reads its vertices. The same source cooks to the
+  same bytes, and the cook reports what it removed, merged and saved. Hans stored 64 bytes a
+  vertex. To decide with dynamic detail: one pure-Rust library for both, tried first.
+- [M] **Automatic optimization across a scene.** Meshes that are the same by content are
+  stored once and placed as instances, however many files they came from; small static
+  pieces that share a material are gathered by cell; a mesh larger than a cell is split so
+  it streams; faces nothing can ever see are found and dropped. Each is derived data that
+  names its sources, so an edit rebuilds only what it touched.
 - [M] **Texture compression.** Block compression for the GPU chosen per texture kind, encoded
   in the cook.
 - [M] **Packs.** Archives whose every chunk is hashed and checked before a byte reaches a
