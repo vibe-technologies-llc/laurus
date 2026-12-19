@@ -1,0 +1,127 @@
+use std::{io, path::PathBuf};
+
+use crate::stored::Kind;
+
+pub type Result<T> = std::result::Result<T, Error>;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Part {
+    Buffer,
+    BufferView,
+    Accessor,
+    Image,
+    Texture,
+    Material,
+    Mesh,
+    Node,
+    Scene,
+    Light,
+    Camera,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Coded {
+    Png,
+    Jpeg,
+    Dds,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+pub enum Unsupported {
+    #[error("sparse accessors")]
+    SparseAccessors,
+    #[error("a component type of {0}")]
+    ComponentType(u32),
+    #[error("a primitive mode of {0}")]
+    PrimitiveMode(u32),
+    #[error("meshes compressed with an extension")]
+    CompressedMeshes,
+    #[error("an image coded as none of PNG, JPEG and DDS")]
+    ImageCoding,
+    #[error("a DDS file in DXGI format {0}")]
+    DdsFormat(u32),
+    #[error("a DDS file that is not one flat picture")]
+    DdsShape,
+    #[error("a link to somewhere else than a file or inline data")]
+    Link,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    #[error("{} could not be read", path.display())]
+    Reading {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
+    #[error("{} could not be written", path.display())]
+    Writing {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
+    #[error("{} holds {bytes} bytes, more than the {most} read at once", path.display())]
+    TooLarge {
+        path: PathBuf,
+        bytes: u64,
+        most: u64,
+    },
+    #[error("the path {} leads out of the folder it is read from", path.display())]
+    LeavesTheFolder { path: PathBuf },
+    #[error("{} is not a glTF document", path.display())]
+    NotGltf {
+        path: PathBuf,
+        #[source]
+        source: Box<serde_json::Error>,
+    },
+    #[error("the binary glTF container is cut short or of another version")]
+    NotAContainer,
+    #[error("the document needs {0}, which is not supported")]
+    Unsupported(Unsupported),
+    #[error("the document cannot be read without the extension {name}, which is not supported")]
+    NeedsExtension { name: String },
+    #[error("the document names {part:?} {index}, which it does not hold")]
+    Missing { part: Part, index: usize },
+    #[error("{part:?} {index} reaches past the bytes it is cut from")]
+    PastTheEnd { part: Part, index: usize },
+    #[error("{part:?} {index} holds a number that is not finite")]
+    NotFinite { part: Part, index: usize },
+    #[error("mesh {mesh} has attributes of different lengths, or none for its positions")]
+    UnevenMesh { mesh: usize },
+    #[error("a mesh index names corner {corner} of {corners}")]
+    IndexPastTheEnd { corner: u32, corners: u32 },
+    #[error("node {node} has more than one parent, or is its own")]
+    TangledNodes { node: usize },
+    #[error("a picture coded as {coded:?} is damaged")]
+    DamagedPicture { coded: Coded },
+    #[error("a picture of {width} x {height} is empty or too large")]
+    PictureSize { width: u32, height: u32 },
+    #[error("{} is not something laurus stored", path.display())]
+    NotStored { path: PathBuf },
+    #[error("{} holds a {held:?}, not a {wanted:?}", path.display())]
+    OfAnotherKind {
+        path: PathBuf,
+        held: Kind,
+        wanted: Kind,
+    },
+    #[error("{} was stored by a newer laurus, as version {held} where {known} is known", path.display())]
+    FromTheFuture {
+        path: PathBuf,
+        held: u32,
+        known: u32,
+    },
+    #[error("{} is damaged", path.display())]
+    Damaged { path: PathBuf },
+    #[error("a stored thing of kind {kind:?} is cut short or says what it cannot hold")]
+    Unreadable { kind: Kind },
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Error;
+
+    #[test]
+    fn error_stays_small_enough_for_result_large_err() {
+        assert!(size_of::<Error>() <= 128, "{}", size_of::<Error>());
+    }
+}

@@ -1,0 +1,318 @@
+use std::path::PathBuf;
+
+use laurus_asset::{
+    Cut, Error, Library, Light, Made, Model, RoughnessIn, Surface, Unsupported, imported,
+};
+use laurus_core::Coding;
+
+use crate::Scratch;
+
+const DOCUMENT: &str = r#"{
+  "asset": { "version": "2.0" },
+  "scene": 0,
+  "scenes": [{ "nodes": [0] }],
+  "nodes": [
+    { "children": [1, 2, 3], "translation": [10, 0, 0], "scale": [2, 2, 2] },
+    { "mesh": 0, "translation": [0, 1, 0] },
+    { "extensions": { "KHR_lights_punctual": { "light": 0 } }, "translation": [0, 3, 0] },
+    { "name": "Front", "camera": 0, "rotation": [0, 0.70710678, 0, 0.70710678] }
+  ],
+  "cameras": [{ "type": "perspective", "perspective": { "yfov": 0.8, "znear": 0.1 } }],
+  "extensions": { "KHR_lights_punctual": { "lights": [
+    { "type": "point", "color": [1, 0.5, 0], "intensity": 40 }
+  ] } },
+  "meshes": [{ "primitives": [
+    { "attributes": { "POSITION": 0, "TEXCOORD_0": 1 }, "indices": 2, "material": 0 }
+  ] }],
+  "materials": [{
+    "alphaMode": "MASK",
+    "emissiveFactor": [1, 2, 3],
+    "pbrMetallicRoughness": {
+      "baseColorTexture": { "index": 0 },
+      "metallicRoughnessTexture": { "index": 0 },
+      "roughnessFactor": 0.5
+    }
+  }],
+  "textures": [{ "source": 0 }],
+  "images": [{ "uri": "a%20picture.png" }],
+  "accessors": [
+    { "bufferView": 0, "componentType": 5126, "count": 4, "type": "VEC3" },
+    { "bufferView": 1, "componentType": 5121, "normalized": true, "count": 4, "type": "VEC2" },
+    { "bufferView": 2, "componentType": 5123, "count": 4, "type": "SCALAR" }
+  ],
+  "bufferViews": [
+    { "buffer": 0, "byteOffset": 0, "byteLength": 48 },
+    { "buffer": 0, "byteOffset": 48, "byteLength": 16, "byteStride": 4 },
+    { "buffer": 0, "byteOffset": 64, "byteLength": 8 }
+  ],
+  "buffers": [{ "uri": "square.bin", "byteLength": 72 }]
+}"#;
+
+fn buffer(indices: [u16; 4]) -> Vec<u8> {
+    let places: [[f32; 3]; 4] = [
+        [0.0, 0.0, 0.0],
+        [1.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0],
+        [1.0, 1.0, 0.0],
+    ];
+    let at = [
+        [0_u8, 0, 9, 9],
+        [255, 0, 9, 9],
+        [0, 255, 9, 9],
+        [255, 255, 9, 9],
+    ];
+
+    places
+        .as_flattened()
+        .iter()
+        .flat_map(|part| part.to_le_bytes())
+        .chain(at.into_iter().flatten())
+        .chain(indices.into_iter().flat_map(u16::to_le_bytes))
+        .collect()
+}
+
+fn picture() -> Vec<u8> {
+    let mut bytes = Vec::new();
+
+    let mut encoder = png::Encoder::new(&mut bytes, 8, 8);
+
+    encoder.set_color(png::ColorType::Rgba);
+    encoder.set_depth(png::BitDepth::Eight);
+
+    let mut writer = encoder.write_header().expect("a header");
+
+    writer
+        .write_image_data(&[200, 100, 50, 255].repeat(64))
+        .expect("pixels");
+    drop(writer);
+
+    bytes
+}
+
+struct Bench {
+    scratch: Scratch,
+    library: Library,
+}
+
+impl Bench {
+    fn set_up() -> Self {
+        let scratch = Scratch::made();
+
+        scratch.write("square.bin", &buffer([0, 1, 2, 3]));
+        scratch.write("a picture.png", &picture());
+
+        Self {
+            library: Library::in_folder(scratch.path("library")),
+            scratch,
+        }
+    }
+
+    fn document(&self, text: &str) -> PathBuf {
+        self.scratch.write("scene.gltf", text.as_bytes())
+    }
+
+    fn model(&self, text: &str) -> Result<Model, Error> {
+        imported(&self.document(text), &self.library).map(|cooked| cooked.it)
+    }
+}
+
+#[test]
+fn a_document_becomes_meshes_materials_lamps_and_views_where_its_nodes_put_them() {
+    let bench = Bench::set_up();
+    let strip = DOCUMENT.replace(
+        r#""indices": 2, "material": 0"#,
+        r#""indices": 2, "material": 0, "mode": 5"#,
+    );
+
+    let model = bench.model(&strip).expect("a model");
+
+    let [mesh] = &model.meshes[..] else {
+        panic!("{:?}", model.meshes);
+    };
+    let corner = mesh
+        .grid
+        .unpacked(mesh.corners.last_chunk().expect("the last corner"));
+
+    assert_eq!(mesh.indices, [0, 1, 2, 2, 1, 3]);
+    assert!((corner.position[0] - 1.0).abs() < 1e-4);
+    assert_eq!(corner.normal, [0.0, 0.0, 1.0]);
+    assert!((corner.tangent[0] - 1.0).abs() < 1e-3, "{corner:?}");
+    assert_eq!(corner.at, [1.0, 1.0]);
+    assert_eq!(
+        model.placings[0].rows,
+        [
+            [2.0, 0.0, 0.0, 10.0],
+            [0.0, 2.0, 0.0, 2.0],
+            [0.0, 0.0, 2.0, 0.0]
+        ]
+    );
+
+    let material = model.materials[0];
+
+    assert_eq!(material.cut, Cut::Below(0.5));
+    assert_eq!(material.glow.factor, [1.0, 2.0, 3.0]);
+    assert!(matches!(
+        material.surface,
+        Surface::MetalAndRoughness {
+            roughness: 0.5,
+            texture: Some((_, RoughnessIn::Red)),
+            ..
+        }
+    ));
+    assert_eq!(model.textures.len(), 2);
+    assert_eq!(
+        model.lamps[0].light,
+        Light::Lamp {
+            candela: [40.0, 20.0, 0.0]
+        }
+    );
+    assert_eq!(model.lamps[0].position, [10.0, 6.0, 0.0]);
+    assert_eq!(model.views[0].name, "Front");
+    assert!((model.views[0].toward[0] + 1.0).abs() < 1e-5);
+}
+
+#[test]
+fn what_was_cooked_before_is_not_cooked_again_until_a_source_changes() {
+    let bench = Bench::set_up();
+    let document = bench.document(DOCUMENT);
+
+    let made = || {
+        let cooked = imported(&document, &bench.library).expect("a model");
+
+        (cooked.made, cooked.it)
+    };
+
+    let (first, cooked) = made();
+    let (second, kept) = made();
+
+    bench.scratch.write("square.bin", &buffer([2, 1, 0, 0]));
+
+    let (third, changed) = made();
+
+    assert_eq!(
+        [first, second, third],
+        [Made::JustNow, Made::Before, Made::JustNow]
+    );
+    assert_eq!(cooked, kept);
+    assert_ne!(cooked, changed);
+
+    let texture = bench
+        .library
+        .texture(&cooked.textures[0])
+        .expect("a texture on its shelf");
+
+    assert_eq!((texture.width, texture.height), (8, 8));
+    assert_eq!(texture.levels.len(), 4);
+    assert!([Coding::TwoChannelBlocks, Coding::FourCurvedChannelBlocks].contains(&texture.coding));
+}
+
+#[test]
+fn a_document_that_is_wrong_is_refused_by_what_is_wrong_with_it() {
+    let bench = Bench::set_up();
+    let wrong = |from: &str, to: &str| {
+        assert!(DOCUMENT.contains(from), "{from}");
+
+        bench.model(&DOCUMENT.replace(from, to)).err()
+    };
+
+    assert!(matches!(
+        wrong(r#""children": [1, 2, 3]"#, r#""children": [1, 2, 0]"#),
+        Some(Error::TangledNodes { node: 0 })
+    ));
+    assert!(matches!(
+        wrong(r#""children": [1, 2, 3]"#, r#""children": [1, 2, 9]"#),
+        Some(Error::Missing { index: 9, .. })
+    ));
+    assert!(matches!(
+        wrong("square.bin", "../square.bin"),
+        Some(Error::LeavesTheFolder { .. })
+    ));
+    assert!(matches!(
+        wrong(
+            r#""componentType": 5126, "count": 4"#,
+            r#""componentType": 5126, "count": 5"#
+        ),
+        Some(Error::PastTheEnd { .. })
+    ));
+    assert!(matches!(
+        wrong(
+            r#""componentType": 5123, "count": 4"#,
+            r#""componentType": 5123, "count": 18446744073709551615"#
+        ),
+        Some(Error::PastTheEnd { .. })
+    ));
+    assert!(matches!(
+        wrong(
+            r#""scene": 0,"#,
+            r#""scene": 0, "extensionsRequired": ["EXT_x"],"#
+        ),
+        Some(Error::NeedsExtension { .. })
+    ));
+    assert!(matches!(
+        wrong("a%20picture.png", "square.bin"),
+        Some(Error::Unsupported(Unsupported::ImageCoding))
+    ));
+    assert!(matches!(
+        wrong(
+            r#""TEXCOORD_0": 1 }, "indices": 2"#,
+            r#""TEXCOORD_0": 1 }, "mode": 1, "indices": 2"#
+        ),
+        Some(Error::Unsupported(Unsupported::PrimitiveMode(1)))
+    ));
+    assert!(matches!(
+        bench.model("{").err(),
+        Some(Error::NotGltf { .. })
+    ));
+
+    bench.scratch.write("square.bin", &buffer([0, 1, 2, 4]));
+
+    assert!(matches!(
+        bench.model(DOCUMENT).err(),
+        Some(Error::IndexPastTheEnd {
+            corner: 4,
+            corners: 4
+        })
+    ));
+}
+
+#[test]
+fn a_normal_or_a_coordinate_that_is_no_number_spoils_nothing_but_a_place_does() {
+    let bench = Bench::set_up();
+    let floats = DOCUMENT
+        .replace(
+            r#""componentType": 5121, "normalized": true, "count": 4"#,
+            r#""componentType": 5126, "count": 4"#,
+        )
+        .replace(
+            r#""byteOffset": 48, "byteLength": 16, "byteStride": 4"#,
+            r#""byteOffset": 72, "byteLength": 48"#,
+        )
+        .replace(r#""TEXCOORD_0": 1"#, r#""TEXCOORD_0": 1, "NORMAL": 3"#)
+        .replace(
+            r#""count": 4, "type": "SCALAR" }"#,
+            r#""count": 4, "type": "SCALAR" },
+    { "bufferView": 1, "componentType": 5126, "count": 4, "type": "VEC3" }"#,
+        );
+    let mut bytes = buffer([0, 1, 2, 3]);
+
+    bytes.extend(f32::NAN.to_le_bytes().repeat(12));
+    bench.scratch.write("square.bin", &bytes);
+
+    let model = bench.model(&floats).expect("a model");
+    let mesh = &model.meshes[0];
+    let corner = mesh
+        .grid
+        .unpacked(mesh.corners.first_chunk().expect("the first corner"));
+
+    assert_eq!(corner.normal, [0.0, 1.0, 0.0]);
+    assert_eq!(corner.at, [0.0, 0.0]);
+    assert!(corner.tangent.iter().all(|part| part.is_finite()));
+
+    bytes[..4].copy_from_slice(&f32::INFINITY.to_le_bytes());
+    bench.scratch.write("square.bin", &bytes);
+
+    assert!(matches!(
+        bench.model(&floats).err(),
+        Some(Error::NotFinite { .. })
+    ));
+}

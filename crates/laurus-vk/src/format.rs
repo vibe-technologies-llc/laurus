@@ -1,4 +1,5 @@
 use ash::vk;
+use laurus_core::Coding;
 use laurus_platform::Size;
 
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, PartialOrd, Ord)]
@@ -10,7 +11,22 @@ pub enum Format {
     TwoUints,
     FourBytes,
     FourCurvedBytes,
+    TwoChannelBlocks,
+    FourChannelBlocks,
+    FourCurvedChannelBlocks,
     Depth,
+}
+
+impl From<Coding> for Format {
+    fn from(coding: Coding) -> Self {
+        match coding {
+            Coding::FourBytes => Self::FourBytes,
+            Coding::FourCurvedBytes => Self::FourCurvedBytes,
+            Coding::TwoChannelBlocks => Self::TwoChannelBlocks,
+            Coding::FourChannelBlocks => Self::FourChannelBlocks,
+            Coding::FourCurvedChannelBlocks => Self::FourCurvedChannelBlocks,
+        }
+    }
 }
 
 impl Format {
@@ -23,24 +39,38 @@ impl Format {
             Self::TwoUints => vk::Format::R32G32_UINT,
             Self::FourBytes => vk::Format::R8G8B8A8_UNORM,
             Self::FourCurvedBytes => vk::Format::R8G8B8A8_SRGB,
+            Self::TwoChannelBlocks => vk::Format::BC5_UNORM_BLOCK,
+            Self::FourChannelBlocks => vk::Format::BC7_UNORM_BLOCK,
+            Self::FourCurvedChannelBlocks => vk::Format::BC7_SRGB_BLOCK,
             Self::Depth => vk::Format::D32_SFLOAT,
         }
     }
 
-    const fn bytes_a_pixel(self) -> u64 {
-        match self {
+    pub const fn bytes_of(self, size: Size) -> u64 {
+        let bytes_a_pixel = match self {
             Self::FourFloats => 16,
             Self::FourHalves | Self::TwoUints => 8,
-            Self::TwoHalves
-            | Self::OneFloat
-            | Self::FourBytes
-            | Self::FourCurvedBytes
-            | Self::Depth => 4,
-        }
-    }
+            Self::TwoHalves | Self::OneFloat | Self::Depth => 4,
+            Self::FourBytes => return Coding::FourBytes.bytes_of(size.width, size.height),
 
-    pub const fn bytes_of(self, size: Size) -> u64 {
-        size.width as u64 * size.height as u64 * self.bytes_a_pixel()
+            Self::FourCurvedBytes => {
+                return Coding::FourCurvedBytes.bytes_of(size.width, size.height);
+            }
+
+            Self::TwoChannelBlocks => {
+                return Coding::TwoChannelBlocks.bytes_of(size.width, size.height);
+            }
+
+            Self::FourChannelBlocks => {
+                return Coding::FourChannelBlocks.bytes_of(size.width, size.height);
+            }
+
+            Self::FourCurvedChannelBlocks => {
+                return Coding::FourCurvedChannelBlocks.bytes_of(size.width, size.height);
+            }
+        };
+
+        size.width as u64 * size.height as u64 * bytes_a_pixel
     }
 
     pub(crate) const fn aspect(self) -> vk::ImageAspectFlags {
@@ -53,7 +83,10 @@ impl Format {
             | Self::OneFloat
             | Self::TwoUints
             | Self::FourBytes
-            | Self::FourCurvedBytes => vk::ImageAspectFlags::COLOR,
+            | Self::FourCurvedBytes
+            | Self::TwoChannelBlocks
+            | Self::FourChannelBlocks
+            | Self::FourCurvedChannelBlocks => vk::ImageAspectFlags::COLOR,
         }
     }
 }

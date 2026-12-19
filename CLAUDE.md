@@ -9,6 +9,7 @@ Rules live in `.claude/rules/` and load where their `paths:` match:
 | `dependencies.md` | `**/Cargo.toml`, `clippy.toml`, `laurus-vk` | version pinning, the workspace table, pure Rust first and the C that stays, the crate graph and its test, the `unsafe` exception |
 | `build.md` | `crates/xtask`, `.cargo`, `.config`, the root manifest, `.claude/settings.json` | the gate (`cargo xtask`), each step, the lexed checks, nextest, the profiles |
 | `color.md` | `laurus-color`, `laurus-wayland`, `laurus-platform`, `laurus-render`, `laurus-asset` | the colour contract: the working space, units and exposure, tagged assets, display mapping, what the surface declares, the fallback |
+| `asset.md` | `laurus-asset`, `laurus-core` | the vocabulary shared with the renderer, glTF import, cooked textures, the library and its stored header |
 | `render.md` | `laurus-render`, `laurus-vk`, `laurus-shader` | the frame (raster to G-buffer, path-traced lighting, display mapping), scale, the Vulkan baseline, shaders, the invariants carried over from hans |
 | `platform.md` | `laurus-platform`, `laurus-wayland`, `laurus-input`, `laurus-audio`, `laurus-pipewire` | the platform seam (the pumped window, sizes and scale, events, physical keys), the native Wayland client and why libwayland stays, protocols, the hosted compositor window tests run in, Windows later |
 

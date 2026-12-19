@@ -51,8 +51,10 @@ display loses colour until the last step.
   chromaticities and took everything else for sRGB.
 - **Data is not colour.** A normal, roughness or mask texture has no colour space and is never
   converted.
-- **A texture is converted into the working space once**, by one function, and that function
-  is the only way texels reach lighting.
+- **A texture's colour is converted into the working space once**, in the shader that samples
+  it, by one function that is the only way texels reach lighting. Filtering and a change of
+  primaries are both linear in light, so converting after sampling is exact, and the texels keep
+  the precision and the blocks they were stored in.
 
 ## Display mapping
 

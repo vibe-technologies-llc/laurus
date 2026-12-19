@@ -1,0 +1,145 @@
+use std::{
+    fmt::Write as _,
+    path::{Path, PathBuf},
+};
+
+use crate::{
+    error::Result,
+    model::{self, BYTES_OF_A_NAME, Model},
+    stored::{Kind, read_stored, write_stored},
+    texture::{self, Role, Texture},
+};
+
+const COOKED_AS: u32 = 1;
+
+pub struct Library {
+    folder: PathBuf,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Made {
+    JustNow,
+    Before,
+}
+
+#[derive(Debug)]
+pub struct Cooked<T> {
+    pub name: [u8; BYTES_OF_A_NAME],
+    pub made: Made,
+    pub it: T,
+}
+
+fn named(kind: &[u8], parts: &[&[u8]]) -> [u8; BYTES_OF_A_NAME] {
+    let mut hasher = blake3::Hasher::new();
+
+    hasher.update(kind);
+    hasher.update(&COOKED_AS.to_le_bytes());
+
+    for part in parts {
+        hasher.update(&(part.len() as u64).to_le_bytes());
+        hasher.update(part);
+    }
+
+    *hasher.finalize().as_bytes()
+}
+
+impl Library {
+    pub fn in_folder(folder: impl Into<PathBuf>) -> Self {
+        Self {
+            folder: folder.into(),
+        }
+    }
+
+    pub fn folder(&self) -> &Path {
+        &self.folder
+    }
+
+    fn path_of(&self, shelf: &str, name: &[u8; BYTES_OF_A_NAME]) -> PathBuf {
+        let mut file = String::with_capacity(BYTES_OF_A_NAME * 2);
+
+        for byte in name {
+            write!(file, "{byte:02x}").ok();
+        }
+
+        self.folder.join(shelf).join(file)
+    }
+
+    fn path_of_texture(&self, name: &[u8; BYTES_OF_A_NAME]) -> PathBuf {
+        self.path_of("textures", name)
+    }
+
+    fn path_of_model(&self, name: &[u8; BYTES_OF_A_NAME]) -> PathBuf {
+        self.path_of("models", name)
+    }
+
+    pub fn texture(&self, name: &[u8; BYTES_OF_A_NAME]) -> Result<Texture> {
+        Texture::unpacked(&read_stored(
+            &self.path_of_texture(name),
+            Kind::Texture,
+            texture::STEPS,
+        )?)
+    }
+
+    pub(crate) fn texture_from(&self, source: &[u8], role: Role) -> Result<Cooked<Texture>> {
+        let name = named(b"texture", &[&role.tag(), source]);
+
+        if let Ok(it) = self.texture(&name) {
+            return Ok(Cooked {
+                name,
+                made: Made::Before,
+                it,
+            });
+        }
+
+        let it = Texture::from_source(source, role)?;
+
+        write_stored(
+            &self.path_of_texture(&name),
+            Kind::Texture,
+            texture::STEPS,
+            &it.packed(),
+        )?;
+
+        Ok(Cooked {
+            name,
+            made: Made::JustNow,
+            it,
+        })
+    }
+
+    pub(crate) fn model_from(
+        &self,
+        source: &[&[u8]],
+        make: impl FnOnce() -> Result<Model>,
+    ) -> Result<Cooked<Model>> {
+        let name = named(b"model", source);
+        let path = self.path_of_model(&name);
+        let before =
+            read_stored(&path, Kind::Model, model::STEPS).and_then(|bytes| Model::unpacked(&bytes));
+
+        if let Ok(it) = before {
+            let all_there = it
+                .textures
+                .iter()
+                .all(|name| self.path_of_texture(name).is_file());
+
+            if all_there {
+                return Ok(Cooked {
+                    name,
+                    made: Made::Before,
+                    it,
+                });
+            }
+        }
+
+        let it = make()?;
+
+        write_stored(&path, Kind::Model, model::STEPS, &it.packed())?;
+
+        Ok(Cooked {
+            name,
+            made: Made::JustNow,
+            it,
+        })
+    }
+}

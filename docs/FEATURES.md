@@ -148,14 +148,17 @@ distance. One system decides it for everything the frame pays for, and one gover
 
 ## Assets
 
-- [L] **Stored formats with migrations.** One header for every stored thing (magic, type,
-  version, digest), the chain of migration steps and the test that drives each older shape
-  through it. Authored files are text; cooked ones binary and chunked so they stream. Hans's
-  header had no type and one global version, and a changed component vanished from every scene.
-- [L] **The cook.** Import, convert, compress and pack, incremental by content digest, with
-  the derived library kept apart from authored content and never committed.
-- [M] **Import.** glTF first; images with their colour tags read, and chromatic adaptation in
-  `laurus-color` for a source whose white is not the working space's; audio; fonts. Pure-Rust
+- [L] **Stored formats, further.** Cooked files have one header and a chain of steps
+  (`asset.md`). Left: cooked files in chunks so they stream, and the authored text formats beyond
+  the first. Hans's header had no type and one global version, and a changed component vanished
+  from every scene.
+- [M] **The cook, further.** Textures and models are cooked by digest into a library
+  (`asset.md`). Left: sweeping out what nothing names any more, a report of what was made, and
+  cooking a whole project ahead of time.
+- [M] **Import, further.** glTF is read (`asset.md`). Left: animation and skins, vertex colours,
+  texture transforms and a second set of coordinates, sparse and compressed meshes, the other
+  material extensions; images that are not glTF's with their colour tags read, and chromatic
+  adaptation for a source whose white is not the working space's; audio; fonts. Pure-Rust
   readers throughout (hans imported models through a C++ library).
 - [L] **Automatic mesh optimization.** The cook optimizes every mesh with nothing authored
   and nothing to remember to run. It welds vertices that are the same and drops degenerate
@@ -175,8 +178,9 @@ distance. One system decides it for everything the frame pays for, and one gover
   pieces that share a material are gathered by cell; a mesh larger than a cell is split so
   it streams; faces nothing can ever see are found and dropped. Each is derived data that
   names its sources, so an edit rebuilds only what it touched.
-- [M] **Texture compression.** Block compression for the GPU chosen per texture kind, encoded
-  in the cook.
+- [M] **Texture compression, further.** Colour is BC7 in one mode, a line through each block
+  (`asset.md`); a block of several hues needs the modes with partitions. High dynamic range in
+  BC6H, and roughness widened where a coarse normal level has lost its spread.
 - [M] **Packs.** Archives whose every chunk is hashed and checked before a byte reaches a
   caller, written atomically, mounted over loose files.
 - [M] **Reload while running**, in the editor and in a game alike, applied between frames.

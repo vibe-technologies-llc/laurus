@@ -1,0 +1,497 @@
+use std::borrow::Cow;
+
+use laurus_color::Transfer;
+use laurus_core::Coding;
+use rayon::prelude::*;
+
+use crate::{
+    block, dds,
+    error::Result,
+    packed::{Reader, Writer},
+    picture::{Picture, decoded, sound},
+    stored::{Kind, Step},
+};
+
+pub const STEPS: &[Step] = &[];
+
+const LEVELS_AT_ONCE: usize = 1 << 12;
+const LEAST_WEIGHT_OF_A_TEXEL: f32 = 1e-3;
+
+#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Role {
+    Colour,
+    CutColour { below: u8 },
+    Normal,
+    RoughnessAndMetalness,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Texture {
+    pub coding: Coding,
+    pub width: u32,
+    pub height: u32,
+    pub levels: Vec<Vec<u8>>,
+}
+
+struct Level {
+    width: u32,
+    height: u32,
+    texels: Vec<[f32; 4]>,
+}
+
+impl Role {
+    pub const fn tag(self) -> [u8; 2] {
+        match self {
+            Self::Colour => [0, 0],
+            Self::CutColour { below } => [1, below],
+            Self::Normal => [2, 0],
+            Self::RoughnessAndMetalness => [3, 0],
+        }
+    }
+
+    const fn coding(self) -> Coding {
+        match self {
+            Self::Colour | Self::CutColour { .. } => Coding::FourCurvedChannelBlocks,
+            Self::Normal | Self::RoughnessAndMetalness => Coding::TwoChannelBlocks,
+        }
+    }
+
+    const fn coding_of_blocks(self, given: Coding) -> Coding {
+        match (self, given) {
+            (Self::Colour | Self::CutColour { .. }, Coding::FourChannelBlocks) => {
+                Coding::FourCurvedChannelBlocks
+            }
+
+            (Self::Normal | Self::RoughnessAndMetalness, Coding::FourCurvedChannelBlocks) => {
+                Coding::FourChannelBlocks
+            }
+
+            (_, given) => given,
+        }
+    }
+
+    fn opened(self, pixel: [u8; 4], curve: &[f32; 256]) -> [f32; 4] {
+        let plain = pixel.map(|part| f32::from(part) / 255.0);
+
+        match self {
+            Self::Colour | Self::CutColour { .. } => [
+                curve[usize::from(pixel[0])],
+                curve[usize::from(pixel[1])],
+                curve[usize::from(pixel[2])],
+                plain[3],
+            ],
+
+            Self::Normal => [
+                plain[0] * 2.0 - 1.0,
+                plain[1] * 2.0 - 1.0,
+                plain[2] * 2.0 - 1.0,
+                1.0,
+            ],
+
+            Self::RoughnessAndMetalness => [plain[1], plain[2], 0.0, 1.0],
+        }
+    }
+
+    const fn weighs_by_alpha(self) -> bool {
+        matches!(self, Self::Colour | Self::CutColour { .. })
+    }
+
+    fn closed(self, texel: [f32; 4]) -> [u8; 4] {
+        let stepped = |part: f32| (part.clamp(0.0, 1.0) * 255.0).round() as u8;
+
+        match self {
+            Self::Colour | Self::CutColour { .. } => {
+                let curved =
+                    |part: f32| stepped(Transfer::Srgb.encoded(f64::from(part.max(0.0))) as f32);
+
+                [
+                    curved(texel[0]),
+                    curved(texel[1]),
+                    curved(texel[2]),
+                    stepped(texel[3]),
+                ]
+            }
+
+            Self::Normal => {
+                let length = (texel[0] * texel[0] + texel[1] * texel[1] + texel[2] * texel[2])
+                    .sqrt()
+                    .max(f32::MIN_POSITIVE);
+
+                [
+                    stepped(texel[0] / length * 0.5 + 0.5),
+                    stepped(texel[1] / length * 0.5 + 0.5),
+                    0,
+                    255,
+                ]
+            }
+
+            Self::RoughnessAndMetalness => [stepped(texel[0]), stepped(texel[1]), 0, 255],
+        }
+    }
+}
+
+fn reach(at: u32, of: u32, from: u32) -> impl Iterator<Item = (u32, f32)> + Clone {
+    let scale = from as f32 / of as f32;
+    let (start, end) = (at as f32 * scale, (at + 1) as f32 * scale);
+    let last = (end.ceil() as u32).min(from);
+
+    (start.floor() as u32..last).filter_map(move |texel| {
+        let weight = (end.min((texel + 1) as f32) - start.max(texel as f32)).max(0.0);
+
+        (weight > 1e-4).then_some((texel, weight))
+    })
+}
+
+fn halved(
+    width: u32,
+    height: u32,
+    by_alpha: bool,
+    texel: impl Fn(u32, u32) -> [f32; 4] + Sync,
+) -> Level {
+    let (half_width, half_height) = Coding::level_of(width, height, 1);
+
+    let texels = (0..half_height)
+        .into_par_iter()
+        .flat_map_iter(|y| {
+            let texel = &texel;
+            let down = reach(y, half_height, height);
+
+            (0..half_width).map(move |x| {
+                let mut sum = [0.0; 4];
+                let mut all = 0.0;
+                let mut weighed = 0.0;
+
+                for (from_y, tall) in down.clone() {
+                    for (from_x, wide) in reach(x, half_width, width) {
+                        let texel = texel(from_x, from_y);
+                        let area = tall * wide;
+
+                        let weight = if by_alpha {
+                            area * texel[3].max(LEAST_WEIGHT_OF_A_TEXEL)
+                        } else {
+                            area
+                        };
+
+                        sum[0] += texel[0] * weight;
+                        sum[1] += texel[1] * weight;
+                        sum[2] += texel[2] * weight;
+                        sum[3] += texel[3] * area;
+                        weighed += weight;
+                        all += area;
+                    }
+                }
+
+                [
+                    sum[0] / weighed,
+                    sum[1] / weighed,
+                    sum[2] / weighed,
+                    sum[3] / all,
+                ]
+            })
+        })
+        .collect();
+
+    Level {
+        width: half_width,
+        height: half_height,
+        texels,
+    }
+}
+
+fn share_kept(alphas: impl Iterator<Item = u8>, below: u8) -> f64 {
+    let (kept, all) = alphas.fold((0_u64, 0_u64), |(kept, all), alpha| {
+        (kept + u64::from(alpha >= below), all + 1)
+    });
+
+    kept as f64 / all.max(1) as f64
+}
+
+fn keep_the_share(pixels: &mut [[u8; 4]], below: u8, share: f64) {
+    let mut counts = [0_u64; 256];
+
+    for pixel in pixels.iter() {
+        counts[usize::from(pixel[3])] += 1;
+    }
+
+    let wanted = (share * pixels.len() as f64).round() as u64;
+    let mut above = 0;
+    let mut cut_at = 255;
+
+    for alpha in (1..=255_usize).rev() {
+        above += counts[alpha];
+        cut_at = alpha;
+
+        if above >= wanted {
+            break;
+        }
+    }
+
+    let scale = f32::from(below) / cut_at as f32;
+
+    for pixel in pixels {
+        pixel[3] = (f32::from(pixel[3]) * scale).round().min(255.0) as u8;
+    }
+}
+
+fn in_blocks(coding: Coding, width: u32, height: u32, pixels: &[[u8; 4]]) -> Vec<u8> {
+    let (across, down) = (width.div_ceil(4), height.div_ceil(4));
+    let coded = |index: u32| {
+        let (left, top) = (index % across * 4, index / across * 4);
+        let mut block = [[0; 4]; block::PIXELS];
+
+        for (at, pixel) in (0..).zip(&mut block) {
+            let x = (left + at % 4).min(width - 1);
+            let y = (top + at / 4).min(height - 1);
+
+            *pixel = pixels[y as usize * width as usize + x as usize];
+        }
+
+        if matches!(coding, Coding::TwoChannelBlocks) {
+            block::two_channels(&block)
+        } else {
+            block::four_channels(&block)
+        }
+    };
+
+    (0..across * down)
+        .into_par_iter()
+        .with_min_len(LEVELS_AT_ONCE)
+        .map(coded)
+        .collect::<Vec<_>>()
+        .into_flattened()
+}
+
+fn closed(level: &Level, role: Role) -> Vec<[u8; 4]> {
+    level
+        .texels
+        .par_iter()
+        .with_min_len(LEVELS_AT_ONCE)
+        .map(|texel| role.closed(*texel))
+        .collect()
+}
+
+fn cooked(picture: &Picture, role: Role) -> Texture {
+    let curve: [f32; 256] =
+        std::array::from_fn(|step| Transfer::Srgb.decoded(step as f64 / 255.0) as f32);
+    let coding = role.coding();
+    let Picture {
+        width,
+        height,
+        ref pixels,
+    } = *picture;
+    let share = match role {
+        Role::CutColour { below } => Some((
+            below,
+            share_kept(pixels.iter().map(|pixel| pixel[3]), below),
+        )),
+
+        _ => None,
+    };
+
+    let first: Cow<'_, [[u8; 4]]> = match role {
+        Role::Colour | Role::CutColour { .. } => Cow::Borrowed(pixels),
+        Role::Normal | Role::RoughnessAndMetalness => pixels
+            .par_iter()
+            .map(|pixel| role.closed(role.opened(*pixel, &curve)))
+            .collect(),
+    };
+
+    let mut levels = vec![in_blocks(coding, width, height, &first)];
+    let mut level = halved(width, height, role.weighs_by_alpha(), |x, y| {
+        role.opened(pixels[y as usize * width as usize + x as usize], &curve)
+    });
+
+    for _ in 1..Coding::most_levels(width, height) {
+        let mut pixels = closed(&level, role);
+
+        if let Some((below, share)) = share {
+            keep_the_share(&mut pixels, below, share);
+        }
+
+        levels.push(in_blocks(coding, level.width, level.height, &pixels));
+        level = halved(level.width, level.height, role.weighs_by_alpha(), |x, y| {
+            level.texels[y as usize * level.width as usize + x as usize]
+        });
+    }
+
+    Texture {
+        coding,
+        width,
+        height,
+        levels,
+    }
+}
+
+impl Texture {
+    pub fn from_source(bytes: &[u8], role: Role) -> Result<Self> {
+        if dds::is_dds(bytes) {
+            let texture = dds::read(bytes)?;
+
+            return Ok(Self {
+                coding: role.coding_of_blocks(texture.coding),
+                ..texture
+            });
+        }
+
+        Ok(cooked(&decoded(bytes)?, role))
+    }
+
+    const fn coding_tag(&self) -> u8 {
+        match self.coding {
+            Coding::FourBytes => 0,
+            Coding::FourCurvedBytes => 1,
+            Coding::TwoChannelBlocks => 2,
+            Coding::FourChannelBlocks => 3,
+            Coding::FourCurvedChannelBlocks => 4,
+        }
+    }
+
+    pub fn packed(&self) -> Vec<u8> {
+        let mut writer = Writer::default();
+
+        writer.byte(self.coding_tag());
+        writer.number(self.width);
+        writer.number(self.height);
+        writer.each(&self.levels, |writer, level| writer.bytes(level));
+
+        writer.done()
+    }
+
+    pub fn unpacked(bytes: &[u8]) -> Result<Self> {
+        let mut reader = Reader::new(Kind::Texture, bytes);
+
+        let tag = reader.byte()?;
+        let width = reader.number()?;
+        let height = reader.number()?;
+        let levels = reader.each(|reader| reader.bytes().map(<[u8]>::to_vec))?;
+
+        let coding = Coding::ALL
+            .into_iter()
+            .find(|coding| {
+                Self {
+                    coding: *coding,
+                    width,
+                    height,
+                    levels: Vec::new(),
+                }
+                .coding_tag()
+                    == tag
+            })
+            .ok_or_else(|| reader.unreadable())?;
+
+        sound(width, height)?;
+        reader.end()?;
+
+        let whole = !levels.is_empty()
+            && levels.len() <= Coding::most_levels(width, height) as usize
+            && (0..).zip(&levels).all(|(level, bytes)| {
+                let (width, height) = Coding::level_of(width, height, level);
+
+                coding.bytes_of(width, height) == bytes.len() as u64
+            });
+
+        if whole {
+            Ok(Self {
+                coding,
+                width,
+                height,
+                levels,
+            })
+        } else {
+            Err(reader.unreadable())
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use laurus_core::Coding;
+
+    use super::{Role, Texture, cooked, halved, keep_the_share, share_kept};
+    use crate::picture::Picture;
+
+    fn checkered(width: u32, height: u32) -> Picture {
+        Picture {
+            width,
+            height,
+            pixels: (0..width * height)
+                .map(|at| {
+                    if (at % width + at / width).is_multiple_of(2) {
+                        [255; 4]
+                    } else {
+                        [0, 0, 0, 255]
+                    }
+                })
+                .collect(),
+        }
+    }
+
+    #[test]
+    fn a_checker_halves_to_the_light_it_gives_off_not_to_the_middle_code() {
+        let picture = checkered(8, 8);
+        let curve: [f32; 256] = std::array::from_fn(|step| step as f32 / 255.0);
+
+        let level = halved(8, 8, true, |x, y| {
+            Role::Colour.opened(picture.pixels[(y * 8 + x) as usize], &curve)
+        });
+
+        assert!(
+            level
+                .texels
+                .iter()
+                .all(|texel| (texel[0] - 0.5).abs() < 1e-6)
+        );
+        assert_eq!(Role::Colour.closed(level.texels[0]), [188, 188, 188, 255]);
+    }
+
+    #[test]
+    fn every_level_down_to_one_texel_is_made_whatever_the_shape() {
+        for (width, height) in [(8, 8), (7, 3), (1, 5), (1, 1), (64, 2)] {
+            for role in [
+                Role::Colour,
+                Role::CutColour { below: 128 },
+                Role::Normal,
+                Role::RoughnessAndMetalness,
+            ] {
+                let texture = cooked(&checkered(width, height), role);
+
+                assert_eq!(
+                    texture.levels.len(),
+                    Coding::most_levels(width, height) as usize
+                );
+                assert_eq!(
+                    Texture::unpacked(&texture.packed()).expect("what was packed"),
+                    texture
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_coarse_level_covers_as_much_as_the_finest() {
+        let mut pixels: Vec<[u8; 4]> = (0..100).map(|step| [0, 0, 0, step]).collect();
+
+        keep_the_share(&mut pixels, 128, 0.3);
+
+        let share = share_kept(pixels.iter().map(|pixel| pixel[3]), 128);
+
+        assert!((share - 0.3).abs() < 0.02, "{share}");
+    }
+
+    #[test]
+    fn a_texture_cut_short_or_mislabelled_is_refused() {
+        let whole = cooked(&checkered(8, 8), Role::Colour).packed();
+
+        for length in 0..whole.len() {
+            assert!(Texture::unpacked(&whole[..length]).is_err(), "{length}");
+        }
+
+        for (at, byte) in [(0, 9), (1, 0), (2, 255), (9, 200)] {
+            let mut damaged = whole.clone();
+
+            damaged[at] = byte;
+
+            assert!(Texture::unpacked(&damaged).is_err(), "{at}");
+        }
+    }
+}

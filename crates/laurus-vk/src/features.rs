@@ -24,6 +24,7 @@ impl Chain {
                 &mut self.of_1_0.shader_storage_image_write_without_format
             }
 
+            Feature::TextureCompressionBc => &mut self.of_1_0.texture_compression_bc,
             Feature::SamplerAnisotropy => &mut self.of_1_0.sampler_anisotropy,
             Feature::GeometryShader => &mut self.of_1_0.geometry_shader,
 

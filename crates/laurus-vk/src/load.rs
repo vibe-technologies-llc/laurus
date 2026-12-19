@@ -1,6 +1,7 @@
 use std::sync::{Arc, OnceLock};
 
 use ash::vk;
+use laurus_core::Coding;
 use laurus_platform::Size;
 
 use crate::{
@@ -51,23 +52,6 @@ pub struct Load {
     device: Arc<device::Shared>,
 }
 
-const fn level_of(size: Size, level: u32) -> Size {
-    const fn halved(length: u32, level: u32) -> u32 {
-        let halved = if level < u32::BITS {
-            length >> level
-        } else {
-            0
-        };
-
-        if halved == 0 { 1 } else { halved }
-    }
-
-    Size {
-        width: halved(size.width, level),
-        height: halved(size.height, level),
-    }
-}
-
 impl Load {
     pub fn new(device: &Device) -> Self {
         Self {
@@ -113,7 +97,7 @@ impl Load {
             size,
             levels,
         } = *pixels;
-        let most_levels = u32::BITS - size.width.max(size.height).leading_zeros();
+        let most_levels = Coding::most_levels(size.width, size.height);
         let count = u32::try_from(levels.len()).unwrap_or(u32::MAX);
 
         if size.width == 0 || size.height == 0 || count == 0 || count > most_levels {
@@ -128,7 +112,9 @@ impl Load {
         let mut regions = Vec::with_capacity(levels.len());
 
         for (level, bytes) in (0..).zip(levels) {
-            let size = level_of(size, level);
+            let (width, height) = Coding::level_of(size.width, size.height, level);
+
+            let size = Size { width, height };
             let wanted = format.bytes_of(size);
 
             if bytes.len() as u64 != wanted {
@@ -548,26 +534,5 @@ impl Queried {
 impl Drop for Queried {
     fn drop(&mut self) {
         self.device.retire(Retired::QueryPool(self.pool), None);
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use laurus_platform::Size;
-
-    use super::level_of;
-
-    #[test]
-    fn each_level_is_half_the_last_and_never_less_than_a_pixel() {
-        let size = Size {
-            width: 12,
-            height: 3,
-        };
-        let levels: Vec<_> = (0..5)
-            .map(|level| level_of(size, level))
-            .map(|size| (size.width, size.height))
-            .collect();
-
-        assert_eq!(levels, [(12, 3), (6, 1), (3, 1), (1, 1), (1, 1)]);
     }
 }

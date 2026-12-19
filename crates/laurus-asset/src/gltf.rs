@@ -1,0 +1,549 @@
+mod data;
+mod document;
+mod shape;
+
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fs,
+    path::Path,
+    time::UNIX_EPOCH,
+};
+
+use glam::{Affine3A, Mat4, Quat, Vec3};
+use laurus_core::Coding;
+use rayon::prelude::*;
+
+use self::{
+    data::{Data, Source},
+    document::{AlphaMode, Document, LightKind, Node, TextureInfo},
+};
+use crate::{
+    error::{Error, Part, Result},
+    folder::Folder,
+    library::{Cooked, Library},
+    model::{
+        BYTES_OF_A_NAME, Cut, Lamp, Light, Material, Model, Placing, RoughnessIn, Surface,
+        Textured, View,
+    },
+    texture::Role,
+};
+
+const READ_EXTENSIONS: [&str; 6] = [
+    "KHR_lights_punctual",
+    "KHR_materials_emissive_strength",
+    "KHR_materials_pbrSpecularGlossiness",
+    "KHR_materials_transmission",
+    "KHR_mesh_quantization",
+    "MSFT_texture_dds",
+];
+const LEAST_FIELD: f32 = 0.01;
+const MOST_FIELD: f32 = 3.0;
+
+struct Kept {
+    place: u32,
+    coding: Coding,
+}
+
+struct Pictures {
+    names: Vec<[u8; BYTES_OF_A_NAME]>,
+    kept: BTreeMap<(usize, Role), Kept>,
+}
+
+struct Placed<'a> {
+    node: &'a Node,
+    transform: Affine3A,
+}
+
+fn cut_below(alpha: f32) -> u8 {
+    (alpha.clamp(0.0, 1.0) * 255.0).ceil().max(1.0) as u8
+}
+
+fn colour_role(material: &document::Material) -> Role {
+    match material.alpha_mode {
+        AlphaMode::Opaque | AlphaMode::Blend => Role::Colour,
+
+        AlphaMode::Mask => Role::CutColour {
+            below: cut_below(material.alpha_cutoff),
+        },
+    }
+}
+
+fn images_of(material: &document::Material) -> impl Iterator<Item = (TextureInfo, Role)> {
+    let gloss = material.extensions.specular_glossiness.as_ref();
+    let metal = &material.pbr_metallic_roughness;
+    let (colour, surface) = match gloss {
+        Some(gloss) => (
+            gloss.diffuse_texture,
+            gloss
+                .specular_glossiness_texture
+                .map(|texture| (texture, Role::Colour)),
+        ),
+
+        None => (
+            metal.base_color_texture,
+            metal
+                .metallic_roughness_texture
+                .map(|texture| (texture, Role::RoughnessAndMetalness)),
+        ),
+    };
+
+    [
+        colour.map(|texture| (texture, colour_role(material))),
+        surface,
+        material
+            .emissive_texture
+            .map(|texture| (texture, Role::Colour)),
+        material
+            .normal_texture
+            .map(|texture| (texture, Role::Normal)),
+    ]
+    .into_iter()
+    .flatten()
+}
+
+fn image_of(document: &Document, texture: TextureInfo) -> Result<usize> {
+    let held = document.textures.get(texture.index).ok_or(Error::Missing {
+        part: Part::Texture,
+        index: texture.index,
+    })?;
+
+    held.extensions
+        .dds
+        .as_ref()
+        .map(|dds| dds.source)
+        .or(held.source)
+        .ok_or(Error::Missing {
+            part: Part::Image,
+            index: texture.index,
+        })
+}
+
+fn bytes_of_image(data: &Data<'_>, folder: &Folder, index: usize) -> Result<Vec<u8>> {
+    let missing = || Error::Missing {
+        part: Part::Image,
+        index,
+    };
+    let image = data.document.images.get(index).ok_or_else(missing)?;
+
+    match (&image.uri, image.buffer_view) {
+        (Some(link), _) => folder.fetched(link),
+        (None, Some(view)) => data.view(view).map(|(bytes, _)| bytes.to_vec()),
+        (None, None) => Err(missing()),
+    }
+}
+
+impl Pictures {
+    fn cooked(data: &Data<'_>, folder: &Folder, library: &Library) -> Result<Self> {
+        let wanted = data
+            .document
+            .materials
+            .iter()
+            .flat_map(images_of)
+            .map(|(texture, role)| Ok((image_of(data.document, texture)?, role)))
+            .collect::<Result<BTreeSet<_>>>()?;
+
+        let wanted: Vec<_> = wanted.into_iter().collect();
+        let cooked = wanted
+            .par_iter()
+            .with_max_len(1)
+            .map(|(image, role)| {
+                let bytes = bytes_of_image(data, folder, *image)?;
+                let Cooked { name, it, .. } = library.texture_from(&bytes, *role)?;
+
+                Ok((name, it.coding))
+            })
+            .collect::<Result<Vec<_>>>()?;
+
+        let mut names = Vec::new();
+        let mut kept = BTreeMap::new();
+        let mut places = BTreeMap::new();
+
+        for (asked, (name, coding)) in wanted.into_iter().zip(cooked) {
+            let place = *places.entry(name).or_insert_with(|| {
+                names.push(name);
+
+                names.len() as u32 - 1
+            });
+
+            kept.insert(asked, Kept { place, coding });
+        }
+
+        Ok(Self { names, kept })
+    }
+
+    fn of(
+        &self,
+        document: &Document,
+        texture: Option<TextureInfo>,
+        role: Role,
+    ) -> Result<Option<&Kept>> {
+        texture
+            .map(|texture| image_of(document, texture).map(|image| self.kept.get(&(image, role))))
+            .transpose()
+            .map(Option::flatten)
+    }
+}
+
+fn material_of(
+    document: &Document,
+    pictures: &Pictures,
+    material: &document::Material,
+) -> Result<Material> {
+    let place = |texture, role| {
+        pictures
+            .of(document, texture, role)
+            .map(|kept| kept.map(|kept| kept.place))
+    };
+    let role = colour_role(material);
+
+    let (colour, surface) = match &material.extensions.specular_glossiness {
+        Some(gloss) => (
+            Textured {
+                factor: gloss.diffuse_factor,
+                texture: place(gloss.diffuse_texture, role)?,
+            },
+            Surface::SpecularAndGloss {
+                specular: gloss.specular_factor,
+                gloss: gloss.glossiness_factor,
+                texture: place(gloss.specular_glossiness_texture, Role::Colour)?,
+            },
+        ),
+
+        None => {
+            let metal = &material.pbr_metallic_roughness;
+            let texture = pictures
+                .of(
+                    document,
+                    metal.metallic_roughness_texture,
+                    Role::RoughnessAndMetalness,
+                )?
+                .map(|kept| {
+                    let within = match kept.coding {
+                        Coding::TwoChannelBlocks => RoughnessIn::Red,
+                        _ => RoughnessIn::Green,
+                    };
+
+                    (kept.place, within)
+                });
+
+            (
+                Textured {
+                    factor: metal.base_color_factor,
+                    texture: place(metal.base_color_texture, role)?,
+                },
+                Surface::MetalAndRoughness {
+                    metalness: metal.metallic_factor,
+                    roughness: metal.roughness_factor,
+                    texture,
+                },
+            )
+        }
+    };
+    let strength = material.extensions.emissive_strength.emissive_strength;
+
+    Ok(Material {
+        colour,
+        surface,
+        glow: Textured {
+            factor: material.emissive_factor.map(|part| part * strength),
+            texture: place(material.emissive_texture, Role::Colour)?,
+        },
+        relief: Textured {
+            factor: material.normal_texture.map_or(1.0, |texture| texture.scale),
+            texture: place(material.normal_texture, Role::Normal)?,
+        },
+        cut: match material.alpha_mode {
+            AlphaMode::Opaque => Cut::Nothing,
+            AlphaMode::Mask => Cut::Below(material.alpha_cutoff.clamp(0.0, 1.0)),
+            AlphaMode::Blend => Cut::ByChance,
+        },
+        transmission: material
+            .extensions
+            .transmission
+            .transmission_factor
+            .clamp(0.0, 1.0),
+    })
+}
+
+fn transform_of(node: &Node) -> Affine3A {
+    node.matrix.map_or_else(
+        || {
+            Affine3A::from_scale_rotation_translation(
+                node.scale.map_or(Vec3::ONE, Vec3::from),
+                node.rotation.map_or(Quat::IDENTITY, |turned| {
+                    Quat::from_array(turned).normalize()
+                }),
+                node.translation.map_or(Vec3::ZERO, Vec3::from),
+            )
+        },
+        |columns| Affine3A::from_mat4(Mat4::from_cols_array(&columns)),
+    )
+}
+
+fn placed(document: &Document) -> Result<Vec<Placed<'_>>> {
+    let roots = match document.scenes.get(document.scene.unwrap_or(0)) {
+        Some(scene) => scene.nodes.clone(),
+
+        None if document.scenes.is_empty() => {
+            let children: BTreeSet<usize> = document
+                .nodes
+                .iter()
+                .flat_map(|node| node.children.iter().copied())
+                .collect();
+
+            (0..document.nodes.len())
+                .filter(|index| !children.contains(index))
+                .collect()
+        }
+
+        None => {
+            return Err(Error::Missing {
+                part: Part::Scene,
+                index: document.scene.unwrap_or(0),
+            });
+        }
+    };
+
+    let mut seen = vec![false; document.nodes.len()];
+    let mut placed = Vec::with_capacity(document.nodes.len());
+    let mut waiting: Vec<(usize, Affine3A)> = roots
+        .into_iter()
+        .rev()
+        .map(|root| (root, Affine3A::IDENTITY))
+        .collect();
+
+    while let Some((index, above)) = waiting.pop() {
+        let node = document.nodes.get(index).ok_or(Error::Missing {
+            part: Part::Node,
+            index,
+        })?;
+
+        if std::mem::replace(&mut seen[index], true) {
+            return Err(Error::TangledNodes { node: index });
+        }
+
+        let transform = above * transform_of(node);
+
+        if !transform.is_finite() {
+            return Err(Error::NotFinite {
+                part: Part::Node,
+                index,
+            });
+        }
+
+        waiting.extend(node.children.iter().rev().map(|child| (*child, transform)));
+        placed.push(Placed { node, transform });
+    }
+
+    Ok(placed)
+}
+
+fn rows_of(transform: &Affine3A) -> [[f32; 4]; 3] {
+    let matrix = Mat4::from(*transform);
+
+    [0, 1, 2].map(|row| matrix.row(row).to_array())
+}
+
+fn lamp_of(document: &Document, placed: &Placed<'_>) -> Result<Option<Lamp>> {
+    let Some(light) = &placed.node.extensions.light else {
+        return Ok(None);
+    };
+    let light = document
+        .extensions
+        .lights
+        .lights
+        .get(light.light)
+        .ok_or(Error::Missing {
+            part: Part::Light,
+            index: light.light,
+        })?;
+    let strength = light.color.map(|part| part * light.intensity);
+
+    if strength.iter().any(|part| !part.is_finite()) || strength.iter().all(|part| *part <= 0.0) {
+        return Ok(None);
+    }
+
+    Ok(Some(Lamp {
+        light: match light.kind {
+            LightKind::Directional => Light::Sun { lux: strength },
+            LightKind::Point => Light::Lamp { candela: strength },
+
+            LightKind::Spot => Light::Spot {
+                candela: strength,
+                inner: light.spot.inner_cone_angle,
+                outer: light.spot.outer_cone_angle,
+            },
+        },
+        position: placed.transform.translation.into(),
+        toward: placed
+            .transform
+            .transform_vector3(Vec3::NEG_Z)
+            .normalize_or(Vec3::NEG_Y)
+            .into(),
+    }))
+}
+
+fn view_of(document: &Document, placed: &Placed<'_>) -> Result<Option<View>> {
+    let Some(index) = placed.node.camera else {
+        return Ok(None);
+    };
+    let camera = document.cameras.get(index).ok_or(Error::Missing {
+        part: Part::Camera,
+        index,
+    })?;
+    let Some(perspective) = &camera.perspective else {
+        return Ok(None);
+    };
+    let turned = |along: Vec3| {
+        placed
+            .transform
+            .transform_vector3(along)
+            .normalize_or(along)
+            .into()
+    };
+
+    Ok(Some(View {
+        name: placed
+            .node
+            .name
+            .clone()
+            .or_else(|| camera.name.clone())
+            .unwrap_or_default(),
+        position: placed.transform.translation.into(),
+        toward: turned(Vec3::NEG_Z),
+        up: turned(Vec3::Y),
+        vertical_field: perspective.yfov.clamp(LEAST_FIELD, MOST_FIELD),
+    }))
+}
+
+fn made(document: &Document, folder: &Folder, data: &Data<'_>, library: &Library) -> Result<Model> {
+    let pictures = Pictures::cooked(data, folder, library)?;
+    let plain = document::Material::default();
+
+    let materials = document
+        .materials
+        .iter()
+        .chain([&plain])
+        .map(|material| material_of(document, &pictures, material))
+        .collect::<Result<Vec<_>>>()?;
+
+    let mut first_of = Vec::with_capacity(document.meshes.len());
+    let mut asked = Vec::new();
+
+    for (index, mesh) in document.meshes.iter().enumerate() {
+        first_of.push(asked.len());
+
+        for primitive in &mesh.primitives {
+            let material = primitive.material.unwrap_or(document.materials.len());
+
+            if material >= materials.len() {
+                return Err(Error::Missing {
+                    part: Part::Material,
+                    index: material,
+                });
+            }
+
+            asked.push((index, primitive, material as u32));
+        }
+    }
+
+    let meshes = asked
+        .par_iter()
+        .map(|(index, primitive, material)| shape::mesh_of(data, *index, primitive, *material))
+        .collect::<Result<Vec<_>>>()?;
+
+    let mut model = Model {
+        textures: pictures.names,
+        materials,
+        meshes,
+        ..Model::default()
+    };
+
+    for placed in placed(document)? {
+        if let Some(index) = placed.node.mesh {
+            let mesh = document.meshes.get(index).ok_or(Error::Missing {
+                part: Part::Mesh,
+                index,
+            })?;
+            let first = first_of[index];
+
+            model
+                .placings
+                .extend((first..first + mesh.primitives.len()).map(|mesh| Placing {
+                    mesh: mesh as u32,
+                    rows: rows_of(&placed.transform),
+                }));
+        }
+
+        model.lamps.extend(lamp_of(document, &placed)?);
+        model.views.extend(view_of(document, &placed)?);
+    }
+
+    Ok(model)
+}
+
+fn stamp_of(folder: &Folder, link: &str) -> Vec<u8> {
+    let mut stamp = link.as_bytes().to_vec();
+
+    if let Some(held) = folder
+        .inside(link)
+        .ok()
+        .and_then(|path| fs::metadata(path).ok())
+    {
+        let changed = held
+            .modified()
+            .ok()
+            .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
+            .map_or(0, |since| since.as_nanos());
+
+        stamp.extend_from_slice(&held.len().to_le_bytes());
+        stamp.extend_from_slice(&changed.to_le_bytes());
+    }
+
+    stamp
+}
+
+pub fn imported(path: &Path, library: &Library) -> Result<Cooked<Model>> {
+    let folder = Folder::holding(path);
+    let source = Source::read(path)?;
+    let document: Document =
+        serde_json::from_slice(&source.json).map_err(|source| Error::NotGltf {
+            path: path.to_owned(),
+            source: Box::new(source),
+        })?;
+
+    if let Some(name) = document
+        .extensions_required
+        .iter()
+        .find(|name| !READ_EXTENSIONS.contains(&name.as_str()))
+    {
+        return Err(Error::NeedsExtension { name: name.clone() });
+    }
+
+    let stamps: Vec<Vec<u8>> = document
+        .buffers
+        .iter()
+        .filter_map(|buffer| buffer.uri.as_deref())
+        .chain(
+            document
+                .images
+                .iter()
+                .filter_map(|image| image.uri.as_deref()),
+        )
+        .filter(|link| !link.starts_with("data:"))
+        .map(|link| stamp_of(&folder, link))
+        .collect();
+    let inside = source.inside.unwrap_or_default();
+
+    let parts: Vec<&[u8]> = [&source.json[..], &inside[..]]
+        .into_iter()
+        .chain(stamps.iter().map(|stamp| &stamp[..]))
+        .collect();
+
+    library.model_from(&parts, || {
+        let inside = (!inside.is_empty()).then(|| inside.clone());
+        let data = Data::fetched(&document, &folder, inside)?;
+
+        made(&document, &folder, &data, library)
+    })
+}

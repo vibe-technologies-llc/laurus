@@ -64,7 +64,8 @@ world it must eventually hold, not for the test scene in front of it.
   the deferred host operations they lean on); and every `Feature`: buffer device addresses,
   the descriptor indexing a global table of textures needs, timeline semaphores, the scalar
   block layout every shader is compiled to, the draw parameters Slang writes a vertex's index
-  with, storage images read and written without a format in the shader (the format is the
+  with, block-compressed textures (`TextureCompressionBc`, or one
+  scene's textures fill the memory), storage images read and written without a format in the shader (the format is the
   picture's, said once in Rust), dynamic rendering, synchronization2, the three of ray tracing, samplers
   that reach along a slope (`SamplerAnisotropy`, or every floor is a blur), and
   `GeometryShader`, which no one uses but without which a fragment is not told its triangle. What is merely useful (mesh

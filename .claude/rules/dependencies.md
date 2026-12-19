@@ -50,6 +50,10 @@ stays, and why:
   presentation goes through Vulkan (`platform.md`).
 - **`slangc`**, run as a program while building and never linked (`render.md`).
 
+Images, hashes and threads are pure Rust: `png`, `zune-jpeg`, `blake3` with its `pure` feature,
+which keeps it from building its C, and `rayon`. glTF is read over `serde_json`, and block
+compression is our own (`asset.md`).
+
 Waiting on the compositor's socket goes through `rustix`, which makes the system call itself
 and links no C.
 
