@@ -87,11 +87,13 @@ Laurus is for open worlds. These are what "a frame's cost follows what is seen" 
 - [M] **Regions, further.** Contents come and go as one nears them (`regions.md`). Left: a scene cut into
   regions by the editor, by a grid or by what is chosen, and their reach shown in the view; a
   budget of memory that goes before a reach does; and regions that come sooner the way one is going.
-- [M] **Plants, further** (`plants.md`). Left: painting them in the editor; a box to strew in for what has no terrain; grass
+- [M] **Plants, further** (`plants.md`). Left: a box to strew in for what has no terrain; grass
   that bends under who treads on it; rays and sweeps of a script that meet a trunk nothing moves near; and thick
   growth that costs fewer rays.
-- [L · 0.1.0] **Shaping terrain in the editor**: raising, smoothing and flattening it with a brush, and painting
-  its covers and what is strewn over it.
+- [S · 0.1.0] **Strokes that never hold a frame up** (`terrain.md`). The renderer's table of materials is sent with a
+  wait for the graphics card whenever a parcel is taken in: 70 to 180 ms of a stroke while the card is busy, and
+  as much of anything else that streams. A brush of 400 m cuts 60 tiles anew, each with builds and waits of its own,
+  where the nearest could be shown first; and a picture is encoded and written within the frame that saves it.
 - [M] **Terrain, further.** A terrain is one picture held whole (`terrain.md`). Left: several side by side that meet without a seam, each a region; stones
   and ledges that stand out of it by the relief of its covers; and roads and river beds laid into it.
 
