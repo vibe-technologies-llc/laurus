@@ -310,7 +310,7 @@ impl Work<'_> {
     fn is_of(&self, device: &Arc<device::Shared>) -> bool {
         let bound = self.bound.iter().all(|(_, bound)| match bound {
             Bound::Heap(heap) | Bound::HeapWritten(heap) => heap.is_of(device),
-            Bound::Placed(placed) => placed.heap().is_of(device),
+            Bound::Ledger(ledger) => ledger.is_of(device),
             _ => true,
         });
         let indexed = match &self.does {
@@ -373,7 +373,7 @@ impl Work<'_> {
                 (Bound::Sampled(_), Kind::SampledImage)
                     | (Bound::Stored { .. }, Kind::StorageImage)
                     | (
-                        Bound::RecordsRead(_) | Bound::Bytes(_) | Bound::Heap(_) | Bound::Placed(_),
+                        Bound::RecordsRead(_) | Bound::Bytes(_) | Bound::Heap(_) | Bound::Ledger(_),
                         Kind::StorageBuffer { written: false }
                     )
                     | (
@@ -437,7 +437,7 @@ impl Work<'_> {
             | Bound::Sampler(_)
             | Bound::Heap(_)
             | Bound::HeapWritten(_)
-            | Bound::Placed(_) => None,
+            | Bound::Ledger(_) => None,
         });
         let done = match &self.does {
             Does::Fill { into, .. } => vec![(*into, Use::DRAWN_INTO)],
@@ -1109,10 +1109,10 @@ impl Recorder {
                         })
                     }
 
-                    Bound::Placed(placed) => Filled::Buffer(vk::DescriptorBufferInfo {
-                        buffer: placed.heap().raw(),
-                        offset: placed.offset(),
-                        range: placed.bytes(),
+                    Bound::Ledger(ledger) => Filled::Buffer(vk::DescriptorBufferInfo {
+                        buffer: ledger.buffer().raw(),
+                        offset: 0,
+                        range: ledger.bytes(),
                     }),
 
                     Bound::Traced(resource) => {

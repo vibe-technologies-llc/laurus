@@ -11,6 +11,7 @@ mod format;
 mod graph;
 mod heap;
 mod instance;
+mod ledger;
 mod load;
 mod memory;
 mod pipeline;
@@ -43,6 +44,7 @@ pub use crate::{
     },
     heap::{Heap, Placed},
     instance::{Complaint, Complaints, Instance, Validation},
+    ledger::Ledger,
     load::{Load, Pixels},
     memory::{MemoryUse, Room},
     pipeline::{Canvas, Compute, Pipeline, Raster},

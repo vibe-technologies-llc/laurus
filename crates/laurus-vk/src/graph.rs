@@ -22,6 +22,7 @@ use crate::{
     error::{Error, Result},
     format::Format,
     heap::{Heap, Placed},
+    ledger::Ledger,
     pipeline::{Compute, Pipeline, Raster},
     shader::Binding,
     structure::{BYTES_OF_AN_INSTANCE, Bending, Bottoms, Instance as Traced},
@@ -154,7 +155,7 @@ enum Bound<'a> {
     Sampler(Sampler),
     Heap(&'a Heap),
     HeapWritten(&'a Heap),
-    Placed(Placed),
+    Ledger(&'a Ledger),
     Traced(usize),
 }
 
@@ -727,27 +728,8 @@ impl<'a> Pass<'_, 'a> {
         self
     }
 
-    pub fn reads_placed(&mut self, binding: Binding, placed: &Placed) -> &mut Self {
-        let alignment = placed
-            .heap()
-            .device()
-            .limits()
-            .min_storage_buffer_offset_alignment;
-
-        if !placed.has_landed() {
-            self.graph.wrong.get_or_insert(Error::NotLoadedYet);
-        }
-
-        if !placed.offset().is_multiple_of(alignment) {
-            self.graph
-                .wrong
-                .get_or_insert(Error::PlacedApartFromATable {
-                    offset: placed.offset(),
-                    alignment,
-                });
-        }
-
-        self.bind(binding, Bound::Placed(placed.clone()));
+    pub fn reads_ledger(&mut self, binding: Binding, ledger: &'a Ledger) -> &mut Self {
+        self.bind(binding, Bound::Ledger(ledger));
 
         self
     }

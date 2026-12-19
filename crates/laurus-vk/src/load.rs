@@ -54,6 +54,7 @@ pub struct Load {
     to_textures: Vec<ToATexture>,
     to_build: Vec<Asked>,
     landing: Landing,
+    lands_too: Vec<Landing>,
     device: Arc<device::Shared>,
 }
 
@@ -64,8 +65,23 @@ impl Load {
             to_textures: Vec::new(),
             to_build: Vec::new(),
             landing: Landing::default(),
+            lands_too: Vec::new(),
             device: Arc::clone(device.shared()),
         }
+    }
+
+    pub fn takes_along(&mut self, other: Self) -> Result<()> {
+        if !Arc::ptr_eq(&self.device, &other.device) {
+            return Err(Error::OfAnotherDevice);
+        }
+
+        self.to_heaps.extend(other.to_heaps);
+        self.to_textures.extend(other.to_textures);
+        self.to_build.extend(other.to_build);
+        self.lands_too.push(other.landing);
+        self.lands_too.extend(other.lands_too);
+
+        Ok(())
     }
 
     fn staged(&self, bytes: &[u8]) -> Result<Buffer> {
@@ -94,12 +110,6 @@ impl Load {
         });
 
         Ok(placed)
-    }
-
-    pub fn table(&mut self, heap: &Heap, bytes: &[u8]) -> Result<Placed> {
-        let alignment = self.device.limits().min_storage_buffer_offset_alignment;
-
-        self.place(heap, bytes, alignment)
     }
 
     pub fn texture(&mut self, pixels: &Pixels<'_>) -> Result<Texture> {
@@ -395,7 +405,23 @@ impl Load {
             copy.into.show();
         }
 
-        self.landing.lands();
+        for landing in self.lands_too.iter().chain([&self.landing]) {
+            landing.lands();
+        }
+    }
+
+    pub fn finish_among_the_frames(self) -> Result<()> {
+        if !self.to_heaps.is_empty() || !self.to_build.is_empty() {
+            return self.finish();
+        }
+
+        let commands = Commands::begun_on(&self.device, Lane::Frames)?;
+
+        self.copy(self.device.raw(), commands.buffer);
+        commands.submitted()?;
+        self.show();
+
+        Ok(())
     }
 
     pub fn finish(self) -> Result<()> {
@@ -597,7 +623,7 @@ impl Commands {
         Self::begun_on(device, Lane::Loads)
     }
 
-    fn begun_on(device: &Arc<device::Shared>, lane: Lane) -> Result<Self> {
+    pub fn begun_on(device: &Arc<device::Shared>, lane: Lane) -> Result<Self> {
         let raw = device.raw();
         let pooled = vk::CommandPoolCreateInfo::default()
             .flags(vk::CommandPoolCreateFlags::TRANSIENT)

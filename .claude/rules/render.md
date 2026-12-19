@@ -39,7 +39,7 @@ missing.** Supporting one would mean writing the raster lighting path this desig
   thread; `take_in`, `redress` and `let_go` are the world's, between two frames
   (`a_world_takes_in_redresses_and_lets_go_of_what_is_loaded_while_it_is_seen`). A mesh's number is
   never given twice, so a stale one is refused and not mistaken; a material's is, since the table
-  of them is uploaded whole.
+  of them is a `Ledger`, written between two frames.
 - **A placing keeps its slot until it leaves it.** `Placings` are stood, changed and left, not listed anew a frame;
   each change turns a page, so whoever knows the page it saw (`Edition`) is told what has changed since
   (`changed_since`), and a copy that goes its own way is of another lineage and told whole. The lowest slot left
@@ -77,8 +77,8 @@ missing.** Supporting one would mean writing the raster lighting path this desig
   places gives back its room.
 - **One table for the whole frame.** `Frame`, the instances, the materials and the heap are the
   same four bindings in every program that looks at the world (`shows_the_world`); what is
-  written once and read by many passes is a `Shared`, and a table that stays is a `Placed`
-  bound in place (`reads_placed`).
+  written once and read by many passes is a `Shared`, and a table that stays and is changed by the
+  processor is a `Ledger` (`reads_ledger`).
 - **A light is a number**: every triangle of every placed mesh that glows, then every lamp
   (`lights.rs`). The numbers stay while the same things shine, however they move or flicker, so what
   was remembered by them is kept.
@@ -566,6 +566,15 @@ replaced in the middle of play stalls nothing. A command buffer waits on the sam
   (`what_has_not_landed_is_not_traced_and_indices_are_held_to_their_heap`), and a load dropped
   unfinished leaves nothing behind. It is filled and finished on any thread, so
   what must not wait for a load puts it on another.
+- **No frame waits for a load.** What is taken in has landed on the other lane already, and the table of materials is a
+  `Ledger`: `write` puts the runs that changed (`runs_that_differ`) in order on the frames' own lane, behind the
+  frames that read what was there and before the next, and nobody waits
+  (`what_is_written_between_two_frames_is_seen_by_those_after_and_not_by_those_before`). It has memory of its own and
+  is no stretch of a heap, whose chunks are bound on the lane of the loads. A sheet of an interface, put up in the
+  middle of a frame, goes the same way (`finish_among_the_frames`). Waiting on a busy card held a stroke up for 250 ms;
+  its worst frame is 12.
+- **Loads finished together are one** (`takes_along`, `Loader::parcels`): each of its own waits twice for the card, once
+  for its structures and once for their compacting.
 - **Vertices and indices live in one `Heap`**, a buffer that is at once read by shaders, drawn
   from and traced from, so what is rasterized and what is hit cannot differ. A `Placed` is a
   stretch of it that goes back when the last holder lets go and no frame can still read it

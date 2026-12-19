@@ -711,12 +711,7 @@ fn sampled(bench: &mut Bench, pipeline: &Compute, chosen: Chosen) -> [f32; 4] {
     pixels[0]
 }
 
-#[test]
-fn a_texture_is_sampled_by_its_slot_and_a_slot_let_go_is_white() {
-    if gpu_is_skipped() {
-        return;
-    }
-
+fn is_sampled_by_its_slot_once_it_is(finished: impl FnOnce(Load) -> Result<(), Error>) {
     let mut bench = Bench::set_up();
 
     let pipeline = Compute::new(&bench.device, &textured::PROGRAM, &textured::COMPUTE_MAIN)
@@ -743,7 +738,7 @@ fn a_texture_is_sampled_by_its_slot_and_a_slot_let_go_is_white() {
 
     let before_it_landed = sampled(&mut bench, &pipeline, chosen(slot, 0.0));
 
-    load.finish().expect("a load that landed");
+    finished(load).expect("a load that landed");
 
     let first = sampled(&mut bench, &pipeline, chosen(slot, 0.0));
     let second = sampled(&mut bench, &pipeline, chosen(slot, 1.0));
@@ -765,6 +760,24 @@ fn a_texture_is_sampled_by_its_slot_and_a_slot_let_go_is_white() {
     drop(other);
     drop(pipeline);
     bench.heard_nothing();
+}
+
+#[test]
+fn a_texture_is_sampled_by_its_slot_and_a_slot_let_go_is_white() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    is_sampled_by_its_slot_once_it_is(Load::finish);
+}
+
+#[test]
+fn a_texture_put_up_among_the_frames_is_there_for_the_next_one() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    is_sampled_by_its_slot_once_it_is(Load::finish_among_the_frames);
 }
 
 #[test]

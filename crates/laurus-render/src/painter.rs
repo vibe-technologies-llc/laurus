@@ -87,7 +87,7 @@ pub(crate) struct Surfaces {
 pub(crate) fn shows_the_world<'a>(pass: &mut Pass<'_, 'a>, world: &'a World, readied: &Readied) {
     pass.shares(surface::bound::FRAME, &readied.frame)
         .reads_heap(surface::bound::HEAP, &world.heap)
-        .reads_placed(surface::bound::MATERIALS, &world.table)
+        .reads_ledger(surface::bound::MATERIALS, &world.table)
         .samples_with(surface::bound::REPEATED, Sampler::SmoothRepeated);
 
     if let Some(written) = readied.written.get() {
@@ -222,7 +222,7 @@ impl Painter {
         );
         let mut pass = graph.compute(&self.placed, over_groups(groups), &placing.bytes());
 
-        pass.reads_placed(placed::bound::MATERIALS, &world.table);
+        pass.reads_ledger(placed::bound::MATERIALS, &world.table);
 
         match berthed {
             Some(Berthed { berths, .. }) => pass.reads_records(placed::bound::BERTHS, berths),

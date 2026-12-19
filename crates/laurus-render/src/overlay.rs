@@ -129,7 +129,7 @@ impl Sheets {
             levels,
         })?;
 
-        load.finish()?;
+        load.finish_among_the_frames()?;
         self.held.insert(sheet, texture);
 
         Ok(())

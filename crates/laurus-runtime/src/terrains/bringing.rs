@@ -186,7 +186,7 @@ fn cut(
     laid: &Laid,
     id: TileId,
     mut loader: Loader,
-) -> laurus_render::Result<Option<(TileId, MeshId, Parcel)>> {
+) -> laurus_render::Result<Option<((TileId, MeshId), Loader)>> {
     let Some(tile) = ground.cut(id) else {
         return Ok(None);
     };
@@ -217,7 +217,7 @@ fn cut(
         holds: &[],
     })?;
 
-    Ok(Some((id, mesh, loader.parcel()?)))
+    Ok(Some(((id, mesh), loader)))
 }
 
 fn all_cut(
@@ -225,10 +225,18 @@ fn all_cut(
     laid: &Laid,
     tiles: Vec<(TileId, Loader)>,
 ) -> laurus_render::Result<Tiles> {
-    tiles
+    let (cut, loaders): (Vec<_>, Vec<_>) = tiles
         .into_par_iter()
         .filter_map(|(tile, loader)| cut(ground, laid, tile, loader).transpose())
-        .collect()
+        .collect::<laurus_render::Result<Vec<_>>>()?
+        .into_iter()
+        .unzip();
+
+    Ok(cut
+        .into_iter()
+        .zip(Loader::parcels(loaders)?)
+        .map(|((tile, mesh), parcel)| (tile, mesh, parcel))
+        .collect())
 }
 
 impl Reshaping {

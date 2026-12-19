@@ -66,12 +66,15 @@ paths:
 - **The ground is felt once the strokes are over** (`CALM_AFTER_A_STROKE`), as its form is made of every sample; a game
   that is played does not wait for that, and its clock stands until the form is here
   (`a_ground_shaped_while_it_is_edited_is_seen_so_and_felt_so_once_it_is_played`).
+- **All tiles of a change are one build** (`all_cut`, `Loader::parcels`): they are cut side by side and waited for
+  once, as a wide brush cuts sixty and each would wait for the graphics card twice.
 - **What is brought in has hands of its own** (`Hands`): a tile waits for the graphics card, and a worker that waits
   in the pool every frame shares would hold a dab up for as long.
 - The file of a picture that is shaped is followed by who shapes it, not by `Terrains` (`editor.md`).
 - A dab on 4096 by 4096 samples takes 0.1 ms for a brush of 20 m and 0.5 ms for one of 100 m, the ground after it 1 ms
-  and 4 ms. With its tiles cut, what a brush of 20 m did to the ground is seen in the next frame, of 100 m after some
-  four, and of 400 m, which is 60 tiles, after a third of a second; the plants over it follow.
+  and 4 ms. With its tiles cut, what a brush of up to 100 m did to the ground is seen in the next frame, and of 400 m,
+  which is 60 tiles, in the next or the one after it; while the card is full of other work the builds wait for it, some
+  forty milliseconds and at worst a quarter of a second, and the frames do not. The plants over it follow.
 
 ## What lies on it
 

@@ -1,6 +1,7 @@
 use std::{
     collections::BTreeMap,
     mem,
+    ops::Range,
     sync::{
         Arc,
         atomic::{AtomicU32, Ordering},
@@ -11,7 +12,9 @@ use glam::Vec3;
 use laurus_color::Primaries;
 use laurus_core::{BYTES_OF_A_CORNER, BYTES_OF_A_HOLD, Coding, Grid};
 use laurus_platform::Size;
-use laurus_vk::{Bottom, Bottoms, Device, Heap, Load, Pixels, Placed, Room, Texture, Triangles};
+use laurus_vk::{
+    Bottom, Bottoms, Device, Heap, Ledger, Load, Pixels, Placed, Room, Texture, Triangles,
+};
 use parking_lot::Mutex;
 
 use crate::{
@@ -26,6 +29,7 @@ use crate::{
 };
 
 const BYTES_STAGED_AT_ONCE: u64 = 256 << 20;
+const FEWEST_MATERIALS: usize = 256;
 const AT_A_WORD: u64 = 4;
 pub(crate) const AT_A_CORNER: u64 = AT_A_WORD;
 
@@ -197,7 +201,7 @@ pub(crate) struct Stock {
 
 pub struct World {
     pub(crate) heap: Heap,
-    pub(crate) table: Placed,
+    pub(crate) table: Ledger,
     device: Device,
     numbers: Arc<Numbers>,
     changes: u64,
@@ -455,22 +459,38 @@ const fn is_cut(material: &shaders::Material) -> bool {
     material.flags & (CUT_BELOW | CUT_BY_CHANCE) != 0
 }
 
-fn table_of(device: &Device, heap: &Heap, materials: &[shaders::Material]) -> Result<Placed> {
-    let mut load = Load::new(device);
-    let bytes: Vec<u8> = if materials.is_empty() {
-        shaders::Material::ZEROED.bytes().to_vec()
-    } else {
+fn bytes_of(materials: &[shaders::Material]) -> Vec<u8> {
+    materials
+        .iter()
+        .flat_map(shaders::Material::bytes)
+        .collect()
+}
+
+fn table_of(device: &Device, materials: &[shaders::Material]) -> Result<Ledger> {
+    let mut table = materials.to_vec();
+
+    table.resize(
         materials
-            .iter()
-            .flat_map(shaders::Material::bytes)
-            .collect()
-    };
+            .len()
+            .max(FEWEST_MATERIALS)
+            .next_multiple_of(FEWEST_MATERIALS),
+        shaders::Material::ZEROED,
+    );
 
-    let table = load.table(heap, &bytes)?;
+    Ok(Ledger::of(device, &bytes_of(&table))?)
+}
 
-    load.finish()?;
+fn runs_that_differ(now: &[shaders::Material], before: &[shaders::Material]) -> Vec<Range<usize>> {
+    let mut runs: Vec<Range<usize>> = Vec::new();
 
-    Ok(table)
+    for number in (0..now.len()).filter(|number| before.get(*number) != Some(&now[*number])) {
+        match runs.last_mut() {
+            Some(run) if run.end == number => run.end += 1,
+            _ => runs.push(number..number + 1),
+        }
+    }
+
+    runs
 }
 
 impl Loader {
@@ -707,10 +727,8 @@ impl Loader {
         })
     }
 
-    pub fn parcel(self) -> Result<Parcel> {
-        self.load.finish()?;
-
-        Ok(Parcel {
+    fn parted(self) -> (Load, Parcel) {
+        let parcel = Parcel {
             numbers: self.numbers,
             finest: self.finest,
             textures: self.textures,
@@ -718,7 +736,50 @@ impl Loader {
             grounds: self.grounds,
             meshes: self.meshes,
             beds: self.beds,
-        })
+        };
+
+        (self.load, parcel)
+    }
+
+    pub fn parcel(self) -> Result<Parcel> {
+        let (load, parcel) = self.parted();
+
+        load.finish()?;
+
+        Ok(parcel)
+    }
+
+    pub fn parcels(loaders: Vec<Self>) -> Result<Vec<Parcel>> {
+        let mut parcels = Vec::with_capacity(loaders.len());
+        let mut together: Option<(Load, u64)> = None;
+
+        for loader in loaders {
+            let staged = loader.staged;
+            let (load, parcel) = loader.parted();
+
+            parcels.push(parcel);
+            together = Some(match together.take() {
+                None => (load, staged),
+
+                Some((mut earlier, before)) if before + staged <= BYTES_STAGED_AT_ONCE => {
+                    earlier.takes_along(load)?;
+
+                    (earlier, before + staged)
+                }
+
+                Some((full, _)) => {
+                    full.finish()?;
+
+                    (load, staged)
+                }
+            });
+        }
+
+        if let Some((load, _)) = together {
+            load.finish()?;
+        }
+
+        Ok(parcels)
     }
 
     pub fn finish(self) -> Result<World> {
@@ -739,7 +800,7 @@ impl World {
 
     fn over(device: &Device, heap: &Heap, numbers: &Arc<Numbers>) -> Result<Self> {
         Ok(Self {
-            table: table_of(device, heap, &[])?,
+            table: table_of(device, &[])?,
             heap: heap.clone(),
             device: device.clone(),
             numbers: Arc::clone(numbers),
@@ -798,13 +859,37 @@ impl World {
             });
         }
 
-        self.table = table_of(&self.device, &self.heap, &materials)?;
-        self.materials = materials;
+        self.writes_down(materials)?;
 
         Ok(parcels
             .into_iter()
             .map(|parcel| self.holds(parcel))
             .collect())
+    }
+
+    fn writes_down(&mut self, materials: Vec<shaders::Material>) -> Result<()> {
+        let each = size_of::<shaders::Material>() as u64;
+
+        if materials.len() as u64 * each > self.table.bytes() {
+            self.table = table_of(&self.device, &materials)?;
+        } else {
+            let runs: Vec<(u64, Vec<u8>)> = runs_that_differ(&materials, &self.materials)
+                .into_iter()
+                .map(|run| (run.start as u64 * each, bytes_of(&materials[run])))
+                .collect();
+            let written: Vec<(u64, &[u8])> = runs
+                .iter()
+                .map(|(at, bytes)| (*at, bytes.as_slice()))
+                .collect();
+
+            if !written.is_empty() {
+                self.table.write(&written)?;
+            }
+        }
+
+        self.materials = materials;
+
+        Ok(())
     }
 
     fn holds(&mut self, parcel: Parcel) -> ParcelId {
@@ -885,10 +970,9 @@ impl World {
             materials[numbered.number as usize] = written(material, &contents.textures)?;
         }
 
-        self.table = table_of(&self.device, &self.heap, &materials)?;
-        self.materials = materials;
+        self.writes_down(materials)?;
 
-        for number in &contents.meshes {
+        for number in &self.parcels[&id].meshes {
             if let Some(mesh) = &mut self.meshes[*number as usize]
                 && let Some(glowing) = &mut mesh.glowing
             {
@@ -968,8 +1052,7 @@ impl World {
             }
         }
 
-        self.table = table_of(&self.device, &self.heap, &materials)?;
-        self.materials = materials;
+        self.writes_down(materials)?;
 
         for ((id, index, _), coarser) in shed.into_iter().zip(coarser) {
             if let Some(parcel) = self.parcels.get_mut(&id) {
@@ -1030,4 +1113,36 @@ fn put_at<T>(into: &mut Vec<T>, number: u32, what: T, nothing: impl Fn() -> T) {
     }
 
     into[index] = what;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::runs_that_differ;
+    use crate::shaders::Material;
+
+    #[test]
+    fn only_the_materials_that_changed_or_came_are_written_in_runs() {
+        let named = |names: &[u32]| -> Vec<Material> {
+            names
+                .iter()
+                .map(|name| Material {
+                    flags: *name,
+                    ..Material::ZEROED
+                })
+                .collect()
+        };
+        let before = named(&[1, 2, 3, 4, 5]);
+
+        assert_eq!(runs_that_differ(&before, &before), []);
+        assert_eq!(
+            runs_that_differ(&named(&[1, 9, 9, 4, 9, 6]), &before),
+            [1..3, 4..6]
+        );
+        assert!(
+            runs_that_differ(&before, &[])
+                .into_iter()
+                .flatten()
+                .eq(0..5)
+        );
+    }
 }

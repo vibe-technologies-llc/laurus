@@ -105,10 +105,6 @@ pub enum Error {
     MoreStandThanWereWritten { count: u32, holds: u64 },
     #[error("a graph reads something that is still being loaded")]
     NotLoadedYet,
-    #[error(
-        "a table at {offset} bytes into its heap is read by no shader, which asks for {alignment}"
-    )]
-    PlacedApartFromATable { offset: u64, alignment: u64 },
     #[error("a heap of {bytes} bytes is nothing or more than the {most} a shader reads at once")]
     HeapOfNoSize { bytes: u64, most: u64 },
     #[error("a heap has no stretch of {wanted} bytes left, of {free} free")]
@@ -135,6 +131,8 @@ pub enum Error {
     NotSeenByTheHost,
     #[error("{bytes} bytes were written at {at}, past the end of the buffer")]
     WrittenPastTheEnd { at: u64, bytes: usize },
+    #[error("{bytes} bytes were written at {at}, and a ledger is written in whole words")]
+    WrittenApartFromAWord { at: u64, bytes: usize },
     #[error("the device does not do all that AMD's FSR asks of it")]
     DeviceCannotUpscale,
     #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
