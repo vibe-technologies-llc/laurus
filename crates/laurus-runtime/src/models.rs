@@ -9,7 +9,7 @@ use std::{
 
 use bevy_ecs::{query::Without, world::World as Entities};
 use glam::{DVec3, Mat3, Vec3};
-use laurus_asset::{Follows, Library, Light, Made, Model, Wanted};
+use laurus_asset::{Follows, Library, Light, Made, Model, Rig, Wanted};
 use laurus_color::{Chromaticity, Primaries};
 use laurus_physics::{Cast, Form, Forms, Piece, Solid};
 use laurus_platform::Size;
@@ -22,7 +22,7 @@ use rayon::prelude::*;
 
 use crate::{
     error::{Error, Result},
-    motion::{Posture, Rigs, at_rest},
+    motion::{Motion, Posture, Rigs, at_rest},
     regions::Afar,
     roots::Roots,
     watch::{Eye, Watcher},
@@ -55,6 +55,7 @@ struct Shade {
 struct Need {
     asked: scene::Model,
     is_seen: bool,
+    only_moves: bool,
     casts: BTreeSet<Cast>,
 }
 
@@ -70,6 +71,7 @@ struct Seen {
 struct Brought {
     file: String,
     seen: Option<Seen>,
+    moves: Option<Arc<Rig>>,
     forms: Vec<(Cast, Form)>,
 }
 
@@ -110,6 +112,7 @@ pub struct Models {
     missing: BTreeSet<String>,
     coming: Option<Coming>,
     rigs: Rigs,
+    only_moves: BTreeSet<String>,
     since_it_shed: Duration,
     written_again: Receiver<String>,
     forms_outdated: BTreeMap<String, BTreeSet<Cast>>,
@@ -587,6 +590,7 @@ impl Bringer {
         let Need {
             asked,
             is_seen,
+            only_moves,
             casts,
         } = need;
 
@@ -620,6 +624,7 @@ impl Bringer {
             .map(|cast| (*cast, Form::cast(*cast, &pieces)))
             .collect();
 
+        let moves = only_moves.then(|| Arc::clone(&model.rig));
         let seen = if *is_seen {
             let render = |source| Error::Render { source };
 
@@ -648,6 +653,7 @@ impl Bringer {
         Ok(Brought {
             file: asked.file.clone(),
             seen,
+            moves,
             forms,
         })
     }
@@ -694,6 +700,7 @@ fn needs_of(models: impl Iterator<Item = (scene::Model, Option<Solid>)>) -> Vec<
             None => needs.push_mut(Need {
                 asked,
                 is_seen: true,
+                only_moves: false,
                 casts: BTreeSet::new(),
             }),
         };
@@ -702,6 +709,18 @@ fn needs_of(models: impl Iterator<Item = (scene::Model, Option<Solid>)>) -> Vec<
     }
 
     needs
+}
+
+fn only_moves(file: &str) -> Need {
+    Need {
+        asked: scene::Model {
+            file: file.to_owned(),
+            ..scene::Model::default()
+        },
+        is_seen: false,
+        only_moves: true,
+        casts: BTreeSet::new(),
+    }
 }
 
 impl Models {
@@ -721,6 +740,7 @@ impl Models {
             missing: BTreeSet::new(),
             coming: None,
             rigs: Rigs::default(),
+            only_moves: BTreeSet::new(),
             since_it_shed: Duration::MAX,
         }
     }
@@ -736,7 +756,17 @@ impl Models {
             .values()
             .filter_map(|entity| Some((entity.part::<scene::Model>()?, entity.part::<Solid>())));
 
-        for mut need in needs_of(asked) {
+        let moves: BTreeSet<String> = written
+            .entities
+            .values()
+            .filter_map(|entity| Some(entity.part::<Motion>()?.clips_of))
+            .filter(|file| !file.is_empty())
+            .collect();
+        let needs = needs_of(asked)
+            .into_iter()
+            .chain(moves.iter().map(|file| only_moves(file)));
+
+        for mut need in needs {
             need.casts
                 .retain(|cast| !forms.has(&need.asked.file, *cast));
 
@@ -771,6 +801,11 @@ impl Models {
             }
 
             forms.keep(brought.file.clone(), cast, form);
+        }
+
+        if let Some(mut rig) = brought.moves {
+            self.rigs.keep(&brought.file, &mut rig);
+            self.only_moves.insert(brought.file.clone());
         }
 
         let Some(seen) = brought.seen else {
@@ -836,12 +871,41 @@ impl Models {
                 lacking.push(Need {
                     asked: model.clone(),
                     is_seen,
+                    only_moves: false,
                     casts: cast.into_iter().collect(),
                 });
             }
         }
 
+        lacking.extend(self.moves_lacking(entities));
+
         lacking
+    }
+
+    fn moves_lacking(&mut self, entities: &mut Entities) -> Vec<Need> {
+        let mut asking = entities.query_filtered::<&Motion, Without<Afar>>();
+
+        let asked: BTreeSet<&str> = asking
+            .iter(entities)
+            .map(|motion| motion.clips_of.as_str())
+            .filter(|file| !file.is_empty())
+            .collect();
+        let no_longer_asked: Vec<String> = self
+            .only_moves
+            .extract_if(.., |file| !asked.contains(file.as_str()))
+            .collect();
+
+        for file in no_longer_asked {
+            if !self.held.contains_key(&file) {
+                self.rigs.let_go(&file);
+            }
+        }
+
+        asked
+            .into_iter()
+            .filter(|file| !self.only_moves.contains(*file))
+            .map(only_moves)
+            .collect()
     }
 
     pub fn follow(&mut self, entities: &mut Entities, world: &mut World, passed: Duration) {
@@ -976,7 +1040,11 @@ impl Models {
 
         for file in forgotten {
             self.held.remove(&file);
-            self.rigs.let_go(&file);
+
+            if !self.only_moves.contains(&file) {
+                self.rigs.let_go(&file);
+            }
+
             self.forms_outdated.remove(&file);
             entities.resource_mut::<Forms>().let_go(&file);
         }
@@ -1015,6 +1083,7 @@ impl Models {
         while let Ok(file) = self.written_again.try_recv() {
             tracing::info!(file, "a model was written again");
             self.missing.remove(&file);
+            self.only_moves.remove(&file);
             self.is_outdated(&file, entities.resource::<Forms>());
 
             if let Some(coming) = self.coming.as_mut().filter(|coming| coming.file == file) {

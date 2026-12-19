@@ -1,0 +1,598 @@
+use std::{sync::Arc, time::Duration};
+
+use bevy_ecs::{bundle::Bundle, entity::Entity, hierarchy::ChildOf};
+use glam::{Affine3A, DVec3, Vec3};
+use laurus_asset::{Between, Clip, Joint, Keys, Rig, Skin, Track, rows_of};
+use laurus_physics::{Solid, Walker};
+use laurus_scene::{Id, Model, Place, Scene, Standing};
+use laurus_script::{Faults, Script, Scripts};
+
+use super::{Gait, Gaze, Grip, HeldAt, Mark, Motion, Over, Posture, Reach, Rigs, posture::Passage};
+use crate::game::Game;
+
+const A_TENTH: Duration = Duration::from_millis(100);
+const FILE: &str = "arm.glb";
+
+fn clip(name: &str, seconds: f32, ends_at: Vec3) -> Clip {
+    Clip {
+        name: name.to_owned(),
+        seconds,
+        tracks: vec![Track {
+            joint: 0,
+            between: Between::Straight,
+            seconds: vec![0.0, seconds],
+            keys: Keys::Places(vec![[0.0; 3], ends_at.to_array()]),
+        }],
+    }
+}
+
+fn sliding() -> Rig {
+    let rows = rows_of(&Affine3A::IDENTITY);
+
+    Rig {
+        joints: vec![Joint {
+            name: "hand".to_owned(),
+            under: None,
+            rows,
+        }],
+        skins: vec![Skin {
+            joints: vec![0],
+            into_the_joints: vec![rows],
+        }],
+        clips: vec![
+            clip("out", 4.0, Vec3::X * 4.0),
+            clip("up", 1.0, Vec3::Y * 10.0),
+        ],
+    }
+}
+
+fn with_an_arm(motion: Motion) -> (Game, Entity, Entity) {
+    let mut game = Game::default();
+
+    game.world
+        .resource_mut::<Rigs>()
+        .keep(FILE, &mut Arc::new(sliding()));
+    game.begin(&Scene::default()).expect("it begins");
+
+    let arm = game
+        .world
+        .spawn((
+            Model {
+                file: FILE.to_owned(),
+                ..Model::default()
+            },
+            Place {
+                at: [10.0, 0.0, 0.0],
+                ..Place::default()
+            },
+            Standing::default(),
+            motion,
+        ))
+        .id();
+    let held = game
+        .world
+        .spawn((
+            Grip {
+                joint: "hand".to_owned(),
+            },
+            Place::default(),
+            Standing::default(),
+            ChildOf(arm),
+        ))
+        .id();
+
+    (game, arm, held)
+}
+
+fn playing(clip: &str) -> Motion {
+    Motion {
+        clip: clip.to_owned(),
+        ..Motion::default()
+    }
+}
+
+fn advanced(game: &mut Game, frames: usize) {
+    for _ in 0..frames {
+        game.advance(A_TENTH);
+    }
+}
+
+fn hand(game: &Game, arm: Entity) -> Vec3 {
+    game.world
+        .get::<Posture>(arm)
+        .and_then(|posture| posture.joint(0))
+        .expect("a hand")
+        .translation
+        .into()
+}
+
+fn is_near(found: Vec3, wanted: Vec3) -> bool {
+    found.distance(wanted) < 1e-3
+}
+
+#[test]
+fn a_clip_goes_round_and_what_grips_a_joint_goes_with_it() {
+    let (mut game, arm, held) = with_an_arm(playing("out"));
+
+    advanced(&mut game, 15);
+
+    let there = hand(&game, arm);
+    let stands = game.world.get::<Standing>(held).expect("it stands").at;
+
+    assert!(is_near(there, Vec3::X * 1.5), "{there}");
+    assert!(
+        is_near(stands.as_vec3(), Vec3::X * 11.5),
+        "{stands} is not where the hand is"
+    );
+
+    advanced(&mut game, 30);
+
+    let round = hand(&game, arm);
+
+    assert!(is_near(round, Vec3::X * 0.5), "{round}");
+}
+
+#[test]
+fn a_clip_played_once_stops_at_its_end_and_one_played_backwards_at_its_beginning() {
+    let (mut game, arm, _) = with_an_arm(Motion {
+        loops: false,
+        pace: 2.0,
+        ..playing("up")
+    });
+
+    advanced(&mut game, 8);
+
+    let ended = game.world.get::<Motion>(arm).expect("a motion").clone();
+
+    assert!(!ended.plays);
+    assert!(is_near(hand(&game, arm), Vec3::Y * 10.0));
+
+    *game.world.get_mut::<Motion>(arm).expect("a motion") = Motion {
+        pace: -2.0,
+        plays: true,
+        ..ended
+    };
+    advanced(&mut game, 8);
+
+    assert!(!game.world.get::<Motion>(arm).expect("a motion").plays);
+    assert!(is_near(hand(&game, arm), Vec3::ZERO));
+}
+
+#[test]
+fn a_clip_that_takes_over_starts_at_its_beginning_and_is_blended_in() {
+    let (mut game, arm, _) = with_an_arm(Motion {
+        blends_over: 0.4,
+        ..playing("out")
+    });
+
+    advanced(&mut game, 20);
+
+    "up".clone_into(&mut game.world.get_mut::<Motion>(arm).expect("a motion").clip);
+
+    advanced(&mut game, 2);
+
+    let halfway = hand(&game, arm);
+
+    advanced(&mut game, 2);
+
+    let over = hand(&game, arm);
+
+    assert!(is_near(halfway, Vec3::new(1.1, 1.0, 0.0)), "{halfway}");
+    assert!(is_near(over, Vec3::Y * 4.0), "{over}");
+}
+
+#[test]
+fn a_mark_is_come_by_once_each_time_round_whichever_way_a_clip_is_played() {
+    let passage = |from: f32, by: f32, has_just_begun: bool| Passage {
+        clip: String::new(),
+        from,
+        by,
+        lasts: 1.0,
+        loops: true,
+        has_just_begun,
+    };
+
+    assert!(passage(0.4, 0.2, false).comes_by(0.5));
+    assert!(passage(0.4, 0.1, false).comes_by(0.5));
+    assert!(!passage(0.5, 0.1, false).comes_by(0.5));
+    assert!(passage(0.9, 0.2, false).comes_by(0.05));
+    assert!(!passage(0.9, 0.2, false).comes_by(0.5));
+    assert!(passage(0.5, 1.0, false).comes_by(0.5));
+    assert!(passage(0.6, -0.2, false).comes_by(0.5));
+    assert!(passage(0.1, -0.2, false).comes_by(0.95));
+    assert!(passage(0.0, 0.1, true).comes_by(0.0));
+    assert!(!passage(0.0, 0.1, false).comes_by(0.0));
+    assert!(!passage(0.5, 5.0, false).comes_by(2.0));
+}
+
+#[test]
+fn a_script_is_told_of_the_marks_of_the_clip_that_plays() {
+    let (mut game, arm, _) = with_an_arm(playing("up"));
+
+    for (clip, seconds, tells) in [
+        ("up", 0.45, "step"),
+        ("out", 0.45, "never"),
+        ("", 0.0, "go"),
+    ] {
+        game.world.spawn((
+            Mark {
+                clip: clip.to_owned(),
+                seconds,
+                tells: tells.to_owned(),
+            },
+            ChildOf(arm),
+        ));
+    }
+
+    game.world
+        .resource_mut::<Scripts>()
+        .read(
+            "a.rhai",
+            "fn told(what, with_it) { me.place.at.y += if what == \"never\" { 9.0 } else { 1.0 }; }",
+        )
+        .expect("a script");
+    game.world.entity_mut(arm).insert(Script {
+        file: "a.rhai".to_owned(),
+        ..Script::default()
+    });
+
+    advanced(&mut game, 17);
+
+    let faults = &game.world.resource::<Faults>().0;
+    let told = game.world.get::<Place>(arm).expect("a place").at[1];
+
+    assert!(faults.is_empty(), "{faults:?}");
+    assert!((told - 4.0).abs() < 1e-9, "{told}");
+}
+
+#[test]
+fn a_clip_taken_up_at_a_moment_starts_there() {
+    let (mut game, arm, _) = with_an_arm(Motion {
+        seconds: 1.0,
+        blends_over: 0.0,
+        ..playing("out")
+    });
+
+    advanced(&mut game, 1);
+
+    assert!(is_near(hand(&game, arm), Vec3::X * 1.1));
+
+    {
+        let mut motion = game.world.get_mut::<Motion>(arm).expect("a motion");
+
+        "up".clone_into(&mut motion.clip);
+        motion.seconds = 0.5;
+    }
+
+    advanced(&mut game, 1);
+
+    assert!(is_near(hand(&game, arm), Vec3::Y * 6.0));
+}
+
+#[test]
+fn a_game_that_is_only_looked_at_shows_the_moment_its_motions_are_written_at() {
+    let (mut game, arm, held) = with_an_arm(Motion {
+        seconds: 3.0,
+        ..playing("out")
+    });
+
+    game.stand();
+    game.stand();
+
+    let stands = game.world.get::<Standing>(held).expect("it stands").at;
+
+    assert!(is_near(hand(&game, arm), Vec3::X * 3.0));
+    assert!(is_near(stands.as_vec3(), Vec3::X * 13.0));
+
+    game.world.resource_mut::<HeldAt>().0 = Some((arm, 1.0));
+    game.stand();
+
+    let written = game.world.get::<Motion>(arm).expect("a motion").seconds;
+
+    assert!(is_near(hand(&game, arm), Vec3::X));
+    assert_eq!(written, 3.0);
+
+    game.world.entity_mut(arm).remove::<Motion>();
+    game.stand();
+
+    assert!(is_near(hand(&game, arm), Vec3::ZERO));
+}
+
+#[test]
+fn a_script_asks_what_clips_there_are_and_plays_one() {
+    let (mut game, arm, _) = with_an_arm(Motion {
+        blends_over: 0.0,
+        ..Motion::default()
+    });
+
+    game.world
+        .resource_mut::<Scripts>()
+        .read(
+            "a.rhai",
+            r#"
+            fn each_frame(seconds) {
+                let known = clips(me);
+
+                if known == ["out", "up"] && lasts(me, "up") == 1.0 && lasts(me, "in") == () {
+                    me.motion.clip = known[0];
+                }
+            }
+            "#,
+        )
+        .expect("a script");
+    game.world.entity_mut(arm).insert(Script {
+        file: "a.rhai".to_owned(),
+        ..Script::default()
+    });
+
+    advanced(&mut game, 5);
+
+    let faults = &game.world.resource::<Faults>().0;
+
+    assert!(faults.is_empty(), "{faults:?}");
+    assert!(hand(&game, arm).x > 0.2, "{}", hand(&game, arm));
+}
+
+fn under(game: &mut Game, arm: Entity, parts: impl Bundle) -> Entity {
+    game.world.spawn((parts, ChildOf(arm))).id()
+}
+
+fn place_of(game: &Game, entity: Entity) -> Vec3 {
+    let at = game.world.get::<Place>(entity).expect("a place").at;
+
+    DVec3::from(at).as_vec3()
+}
+
+#[test]
+fn a_motion_laid_over_another_takes_its_share_and_ends_by_itself() {
+    let (mut game, arm, _) = with_an_arm(playing("out"));
+
+    let over = under(
+        &mut game,
+        arm,
+        (
+            Over {
+                share: 0.5,
+                ..Over::default()
+            },
+            Motion {
+                loops: false,
+                ..playing("up")
+            },
+        ),
+    );
+
+    advanced(&mut game, 5);
+
+    assert!(is_near(hand(&game, arm), Vec3::new(0.25, 2.5, 0.0)));
+
+    game.world.get_mut::<Over>(over).expect("a layer").adds = true;
+    advanced(&mut game, 5);
+
+    assert!(is_near(hand(&game, arm), Vec3::new(1.0, 5.0, 0.0)));
+    assert!(!game.world.get::<Motion>(over).expect("a motion").plays);
+
+    game.world.entity_mut(over).despawn();
+    advanced(&mut game, 1);
+
+    assert!(is_near(hand(&game, arm), Vec3::X * 1.1));
+}
+
+#[test]
+fn gaits_of_other_lengths_keep_step_while_the_speed_changes() {
+    let (mut game, arm, _) = with_an_arm(Motion {
+        blends_over: 0.0,
+        ..playing("goes")
+    });
+
+    for (clip, along) in [("out", 0.0), ("up", 2.0)] {
+        under(
+            &mut game,
+            arm,
+            Gait {
+                of: "goes".to_owned(),
+                clip: clip.to_owned(),
+                along,
+                ..Gait::default()
+            },
+        );
+    }
+
+    advanced(&mut game, 20);
+
+    assert!(is_near(hand(&game, arm), Vec3::X * 2.0));
+
+    game.world.get_mut::<Motion>(arm).expect("a motion").along = 1.0;
+    game.advance(Duration::ZERO);
+
+    let halfway = hand(&game, arm);
+    let seconds = game.world.get::<Motion>(arm).expect("a motion").seconds;
+
+    assert!(is_near(halfway, Vec3::new(1.0, 2.5, 0.0)), "{halfway}");
+    assert!((seconds - 1.25).abs() < 1e-5, "{seconds}");
+
+    advanced(&mut game, 5);
+
+    assert!(is_near(hand(&game, arm), Vec3::new(1.4, 3.5, 0.0)));
+}
+
+#[test]
+fn what_has_ended_goes_on_with_what_is_next() {
+    let (mut game, arm, _) = with_an_arm(Motion {
+        loops: false,
+        next: "out".to_owned(),
+        blends_over: 0.0,
+        ..playing("up")
+    });
+
+    advanced(&mut game, 12);
+
+    let motion = game.world.get::<Motion>(arm).expect("a motion").clone();
+
+    assert_eq!(motion.clip, "out");
+    assert_eq!(motion.next, "");
+    assert!(motion.plays && motion.loops);
+    assert!(is_near(hand(&game, arm), Vec3::X * 0.2));
+}
+
+#[test]
+fn a_body_is_carried_as_far_as_its_clip_goes_round_after_round() {
+    let (mut game, arm, held) = with_an_arm(Motion {
+        carries: "hand".to_owned(),
+        ..playing("out")
+    });
+
+    game.world.get_mut::<Place>(arm).expect("a place").bearing = 180.0;
+    advanced(&mut game, 50);
+
+    let gone = place_of(&game, arm) - Vec3::X * 10.0;
+    let stands = game.world.get::<Standing>(held).expect("it stands").at;
+
+    assert!(is_near(gone, Vec3::NEG_X * 5.0), "{gone}");
+    assert!(is_near(hand(&game, arm), Vec3::ZERO));
+    assert!(is_near(stands.as_vec3(), Vec3::X * 5.0));
+}
+
+#[test]
+fn a_walker_walks_as_fast_as_its_clip_carries_it() {
+    let (mut game, arm, _) = with_an_arm(Motion {
+        carries: "hand".to_owned(),
+        ..playing("out")
+    });
+
+    game.world.spawn((
+        Solid {
+            size: [100.0, 1.0, 100.0],
+            ..Solid::default()
+        },
+        Place {
+            at: [0.0, -0.5, 0.0],
+            ..Place::default()
+        },
+    ));
+    game.world.entity_mut(arm).insert(Walker::default());
+    advanced(&mut game, 30);
+
+    let gone = place_of(&game, arm) - Vec3::X * 10.0;
+
+    assert!((2.0..3.2).contains(&gone.x), "{gone}");
+    assert!(gone.y.abs() < 0.05, "{gone}");
+}
+
+fn three_bones() -> Rig {
+    let joint = |name: &str, under: Option<u32>, at: Vec3| Joint {
+        name: name.to_owned(),
+        under,
+        rows: rows_of(&Affine3A::from_translation(at)),
+    };
+
+    Rig {
+        joints: vec![
+            joint("upper", None, Vec3::ZERO),
+            joint("lower", Some(0), Vec3::new(1.0, 0.1, 0.0)),
+            joint("hand", Some(1), Vec3::new(1.0, -0.1, 0.0)),
+        ],
+        ..sliding()
+    }
+}
+
+#[test]
+fn a_hand_reaches_for_what_is_named_and_a_head_looks_where_its_gaze_stands() {
+    let (mut game, arm, _) = with_an_arm(Motion::default());
+
+    game.world
+        .resource_mut::<Rigs>()
+        .keep(FILE, &mut Arc::new(three_bones()));
+    game.world.spawn((
+        Id::new("cup").expect("an id"),
+        Place {
+            at: [11.0, 1.0, 0.0],
+            ..Place::default()
+        },
+    ));
+
+    let reach = under(
+        &mut game,
+        arm,
+        Reach {
+            joint: "hand".to_owned(),
+            at: "cup".to_owned(),
+            ..Reach::default()
+        },
+    );
+
+    advanced(&mut game, 1);
+
+    let posture = |game: &Game, joint: u32| {
+        *game
+            .world
+            .get::<Posture>(arm)
+            .and_then(|posture| posture.joint(joint))
+            .expect("a joint")
+    };
+    let reached = Vec3::from(posture(&game, 2).translation);
+
+    assert!(is_near(reached, Vec3::new(1.0, 1.0, 0.0)), "{reached}");
+
+    game.world.entity_mut(reach).despawn();
+
+    let gaze = under(
+        &mut game,
+        arm,
+        (
+            Gaze {
+                joint: "upper".to_owned(),
+                ..Gaze::default()
+            },
+            Place {
+                at: [0.0, 0.0, 5.0],
+                ..Place::default()
+            },
+        ),
+    );
+
+    advanced(&mut game, 1);
+    game.world.get_mut::<Place>(gaze).expect("a place").at = [5.0, 0.0, 0.0];
+    advanced(&mut game, 1);
+
+    let eased = posture(&game, 0).transform_vector3(Vec3::Z);
+
+    advanced(&mut game, 30);
+
+    let seen = posture(&game, 0).transform_vector3(Vec3::Z);
+
+    assert!(eased.x > 0.1 && eased.x < 0.7, "{eased}");
+    assert!(
+        (seen.angle_between(Vec3::Z).to_degrees() - 70.0).abs() < 0.5,
+        "{seen}"
+    );
+}
+
+#[test]
+fn clips_of_another_model_are_worn_once_it_is_here() {
+    let (mut game, arm, _) = with_an_arm(Motion {
+        clips_of: "moves.glb".to_owned(),
+        ..playing("wave")
+    });
+
+    advanced(&mut game, 5);
+
+    assert_eq!(
+        game.world.get::<Motion>(arm).expect("a motion").seconds,
+        0.0
+    );
+
+    let mut moves = sliding();
+
+    moves.clips = vec![clip("wave", 1.0, Vec3::Z)];
+    game.world
+        .resource_mut::<Rigs>()
+        .keep("moves.glb", &mut Arc::new(moves));
+    advanced(&mut game, 5);
+
+    assert!(
+        is_near(hand(&game, arm), Vec3::Z * 0.5),
+        "{}",
+        hand(&game, arm)
+    );
+}

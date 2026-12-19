@@ -74,6 +74,16 @@ impl Known {
     pub fn entity(&self, id: &Id) -> Option<Entity> {
         self.by_id.get(id).copied()
     }
+
+    pub fn found_from(&self, asking: Option<&Id>, id: &Id) -> Option<Entity> {
+        asking
+            .cloned()
+            .into_iter()
+            .chain(asking.into_iter().flat_map(Id::around))
+            .filter_map(|around| id.within(&around))
+            .chain([id.clone()])
+            .find_map(|id| self.entity(&id))
+    }
 }
 
 fn id_of(world: &DeferredWorld<'_>, entity: Entity) -> Option<Id> {

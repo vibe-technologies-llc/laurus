@@ -1,14 +1,19 @@
+mod bending;
+mod posing;
+mod wearing;
+
 use std::ops::{Add, Mul, Sub};
 
 use glam::{Affine3A, Mat4, Quat, Vec3, Vec4};
 
+pub use self::posing::Above;
+use self::posing::Stance;
 use crate::{
     error::Result,
     packed::{Reader, Writer},
 };
 
 const LONGEST_NAME: usize = 1 << 12;
-const FLATTEST: f32 = 1e-12;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Joint {
@@ -67,21 +72,6 @@ pub struct Rig {
 }
 
 #[derive(Clone, Copy)]
-struct Stance {
-    place: Vec3,
-    turn: Quat,
-    size: Vec3,
-}
-
-#[derive(Clone, Copy)]
-struct Blended {
-    place: Vec3,
-    turn: Vec4,
-    size: Vec3,
-    share: f32,
-}
-
-#[derive(Clone, Copy)]
 struct Within {
     before: usize,
     after: usize,
@@ -105,57 +95,6 @@ pub fn rows_of(transform: &Affine3A) -> [[f32; 4]; 3] {
     let matrix = Mat4::from(*transform);
 
     [0, 1, 2].map(|row| matrix.row(row).to_array())
-}
-
-impl Stance {
-    fn of(transform: &Affine3A) -> Self {
-        let (size, turn, place) = transform.to_scale_rotation_translation();
-
-        Self {
-            place,
-            turn: if turn.is_finite() {
-                turn
-            } else {
-                Quat::IDENTITY
-            },
-            size,
-        }
-    }
-}
-
-impl Blended {
-    const NOTHING: Self = Self {
-        place: Vec3::ZERO,
-        turn: Vec4::ZERO,
-        size: Vec3::ZERO,
-        share: 0.0,
-    };
-
-    fn with(self, stance: Stance, share: f32) -> Self {
-        let turn = Vec4::from(stance.turn);
-        let nearer = if self.turn.dot(turn) < 0.0 {
-            -turn
-        } else {
-            turn
-        };
-
-        Self {
-            place: self.place + stance.place * share,
-            turn: self.turn + nearer * share,
-            size: self.size + stance.size * share,
-            share: self.share + share,
-        }
-    }
-
-    fn transform(self) -> Affine3A {
-        let turn = if self.turn.length_squared() > FLATTEST {
-            Quat::from_vec4(self.turn.normalize())
-        } else {
-            Quat::IDENTITY
-        };
-
-        Affine3A::from_scale_rotation_translation(self.size, turn, self.place)
-    }
 }
 
 fn within(seconds: &[f32], at: f32) -> Within {
@@ -298,66 +237,6 @@ impl Rig {
 
     pub fn joint_named(&self, name: &str) -> Option<usize> {
         self.joints.iter().position(|joint| joint.name == name)
-    }
-
-    pub fn stands(&self, playing: &[Playing]) -> Vec<Affine3A> {
-        let whole: f32 = playing.iter().map(|one| one.share.max(0.0)).sum();
-        let most = whole.max(1.0);
-        let rest: Vec<Affine3A> = self
-            .joints
-            .iter()
-            .map(|joint| affine_of(&joint.rows))
-            .collect();
-        let mut moved = vec![false; rest.len()];
-
-        let played: Vec<(Vec<Option<Stance>>, f32)> = playing
-            .iter()
-            .filter(|one| one.share > 0.0)
-            .filter_map(|one| {
-                let clip = self.clips.get(one.clip)?;
-                let mut stances = vec![None; rest.len()];
-
-                for track in &clip.tracks {
-                    let joint = track.joint as usize;
-                    let stance = stances[joint].get_or_insert_with(|| Stance::of(&rest[joint]));
-
-                    track.poses(one.seconds, stance);
-                    moved[joint] = true;
-                }
-
-                Some((stances, one.share / most))
-            })
-            .collect();
-        let mut stand: Vec<Affine3A> = Vec::with_capacity(rest.len());
-
-        for (index, joint) in self.joints.iter().enumerate() {
-            let own = if moved[index] {
-                let at_rest = Stance::of(&rest[index]);
-                let blended = played
-                    .iter()
-                    .fold(Blended::NOTHING, |blended, (stances, share)| {
-                        blended.with(stances[index].unwrap_or(at_rest), *share)
-                    });
-                let left = 1.0 - blended.share;
-
-                if left > 0.0 {
-                    blended.with(at_rest, left).transform()
-                } else {
-                    blended.transform()
-                }
-            } else {
-                rest[index]
-            };
-            let above = joint
-                .under
-                .and_then(|under| stand.get(under as usize))
-                .copied()
-                .unwrap_or(Affine3A::IDENTITY);
-
-            stand.push(above * own);
-        }
-
-        stand
     }
 
     pub fn bends(&self, skin: usize, stands: &[Affine3A]) -> Vec<[[f32; 4]; 3]> {

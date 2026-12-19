@@ -190,11 +190,9 @@ distance. One system decides it for everything the frame pays for, and one gover
   the moving one the engine shows.
 - [S] **Saves, further**: what a plugin holds outside parts, which it would hand over and take back by
   name; a picture beside each save; and a save written off the frame, since a large scene is compared whole.
-- [M] **Animation, further.** A `motion` plays one clip and fades to the next (`scene.md`). Left: layers
-  that move only part of a body and ones that add to what is under them; a graph of states a script
-  steers by name, and blends by a speed or a direction; feet that stay where they are put, by
-  moving the body as far as its clip does; looking and reaching by inverse kinematics; and clips of
-  one skeleton worn by another.
+- [S] **Animation, further** (`motion.md`): feet set on ground that is not flat, by a `reach` each and the hips let down;
+  a body that turns as far as its clip turns it; skeletons that rest in other poses wearing each other's clips; and
+  a layer looked at in the editor, which plays only the clip of the model itself.
 - [S] **Marks, further**: ones a model brings with it, and one set from the moment a motion is held at in
   the editor, which shows the clip of the motion and not that of the mark.
 - [S] **Joints, further** (`physics.md`): a socket that swings only so far, a hinge that closes by itself, and

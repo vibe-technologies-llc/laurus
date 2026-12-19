@@ -2,7 +2,7 @@ use std::f32::consts::{FRAC_PI_2, FRAC_PI_4};
 
 use glam::{Affine3A, Quat, Vec3};
 
-use super::{Between, Clip, Joint, Keys, Playing, Rig, Skin, Track, rows_of};
+use super::{Above, Between, Clip, Joint, Keys, Playing, Rig, Skin, Track, rows_of};
 
 fn placed(name: &str, under: Option<u32>, at: Vec3) -> Joint {
     Joint {
@@ -231,5 +231,171 @@ fn a_rig_that_names_what_it_does_not_hold_is_not_whole() {
         breaks(&mut rig);
 
         assert!(!rig.is_whole());
+    }
+}
+
+fn at(stands: &[Affine3A], joint: usize) -> Vec3 {
+    stands[joint].translation.into()
+}
+
+fn leg() -> Rig {
+    Rig {
+        joints: vec![
+            placed("hips", None, Vec3::Y * 2.0),
+            placed("thigh", Some(0), Vec3::ZERO),
+            placed("shin", Some(1), Vec3::new(0.0, -1.0, 0.1)),
+            placed("foot", Some(2), Vec3::new(0.0, -1.0, -0.1)),
+        ],
+        ..Rig::default()
+    }
+}
+
+#[test]
+fn a_layer_moves_its_branch_alone_and_one_that_adds_goes_on_from_what_is_there() {
+    let rig = arm();
+    let base = [playing(0, 1.0, 1.0)];
+    let over = [playing(1, 1.0, 1.0)];
+
+    let layered = |below: Option<usize>, adds: bool, share: f32| {
+        rig.stands_under(
+            &base,
+            &[Above {
+                playing: &over,
+                below,
+                adds,
+                share,
+            }],
+        )
+    };
+
+    let raised = rig.stands(&base);
+
+    assert!(is_near(at(&raised, 1), Vec3::Y * 2.0));
+    assert!(is_near(at(&layered(Some(1), false, 1.0), 1), Vec3::Y * 4.0));
+    assert!(is_near(at(&layered(Some(1), false, 0.5), 1), Vec3::Y * 3.0));
+    assert!(is_near(at(&layered(None, true, 0.5), 1), Vec3::Y * 3.0));
+
+    let lowered = rig.stands_under(
+        &over,
+        &[Above {
+            playing: &base,
+            below: Some(1),
+            adds: false,
+            share: 1.0,
+        }],
+    );
+
+    assert!(is_near(at(&lowered, 1), Vec3::new(3.0, 1.0, 0.0)));
+}
+
+#[test]
+fn a_foot_goes_where_it_is_put_and_the_knee_stays_on_its_side() {
+    let rig = leg();
+    let at_rest = rig.stands(&[]);
+
+    let mut stepped = at_rest.clone();
+    let mut too_far = at_rest.clone();
+    let flat = Quat::from_rotation_x(0.4);
+    let wanted = Vec3::new(0.3, 0.6, 0.5);
+
+    rig.reaches(&mut stepped, 3, wanted, Some(flat), 1.0);
+    rig.reaches(&mut too_far, 3, Vec3::new(9.0, 2.0, 0.0), None, 1.0);
+
+    let long =
+        |stands: &[Affine3A], joint: usize| at(stands, joint).distance(at(stands, joint - 1));
+
+    assert!(is_near(at(&stepped, 3), wanted), "{}", at(&stepped, 3));
+    assert!(at(&stepped, 2).z > 0.5, "{}", at(&stepped, 2));
+    assert!((long(&stepped, 2) - long(&at_rest, 2)).abs() < 1e-5);
+    assert!((long(&stepped, 3) - long(&at_rest, 3)).abs() < 1e-5);
+    assert!(
+        stepped[3]
+            .to_scale_rotation_translation()
+            .1
+            .angle_between(flat)
+            < 1e-2
+    );
+    assert!((at(&too_far, 3) - at(&too_far, 0)).normalize().x > 0.999);
+    assert!(at(&too_far, 3).x < 2.02);
+}
+
+#[test]
+fn a_head_turns_to_what_it_sees_no_further_than_it_may() {
+    let rig = arm();
+    let stands = rig.stands(&[playing(0, 1.0, 1.0)]);
+
+    let seen = |to: Vec3, most: f32| {
+        let by = rig
+            .turn_to_see(&stands, 1, Vec3::X, to, most)
+            .expect("a joint");
+        let mut turned = stands.clone();
+
+        rig.turns(&mut turned, 1, by);
+
+        turned[1].transform_vector3(Vec3::X)
+    };
+
+    let elbow = at(&stands, 1);
+
+    assert!(is_near(seen(elbow + Vec3::Z * 3.0, 3.0), Vec3::Z));
+    assert!(is_near(seen(elbow + Vec3::Z * 3.0, 0.0), Vec3::Y));
+    assert!((seen(elbow + Vec3::Z, 0.5).angle_between(Vec3::Y) - 0.5).abs() < 1e-3);
+}
+
+#[test]
+fn a_clip_is_worn_by_a_skeleton_with_other_bones_and_other_axes() {
+    let quarter = Quat::from_rotation_z(FRAC_PI_2);
+    let theirs = arm();
+
+    let turned_over =
+        Affine3A::from_rotation_translation(Quat::from_rotation_x(FRAC_PI_2), Vec3::Y * 2.0);
+    let longer = Rig {
+        joints: vec![
+            Joint {
+                name: "rig:Shoulder".to_owned(),
+                under: None,
+                rows: rows_of(&turned_over),
+            },
+            placed("ELBOW", Some(0), Vec3::X * 2.0),
+            placed("finger", Some(1), Vec3::X),
+        ],
+        ..Rig::default()
+    };
+
+    let mut worn = longer.to_wear(&theirs);
+
+    assert_eq!(worn.clips[1].seconds, theirs.clips[1].seconds);
+    assert_eq!(longer.worn(&theirs, 2), None);
+
+    worn.clips[0] = longer.worn(&theirs, 0).expect("a clip");
+
+    assert!(worn.is_whole());
+    assert_eq!(worn.clips.len(), 2);
+    assert_eq!(worn.clips[0].name, "raise");
+
+    let stands = worn.stands(&[playing(0, 1.0, 1.0)]);
+
+    assert!(is_near(at(&stands, 1), Vec3::Y * 4.0), "{}", at(&stands, 1));
+    assert!(is_near(at(&stands, 2), Vec3::Y * 5.0));
+    assert!(
+        stands[0]
+            .to_scale_rotation_translation()
+            .1
+            .angle_between(quarter * Quat::from_rotation_x(FRAC_PI_2))
+            < 1e-2
+    );
+}
+
+#[test]
+fn where_a_clip_has_a_joint_is_where_it_stands_when_it_is_played() {
+    let rig = arm();
+
+    for clip in 0..2 {
+        for seconds in [0.0, 0.3, 1.0] {
+            let stands = rig.stands(&[playing(clip, seconds, 1.0)]);
+            let found = rig.where_a_clip_has(1, clip, seconds).expect("a joint");
+
+            assert!(is_near(found, at(&stands, 1)));
+        }
     }
 }

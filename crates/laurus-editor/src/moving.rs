@@ -11,6 +11,14 @@ pub const MARK: &str = "mark";
 pub const GRIP: &str = "grip";
 pub const CLIP: &str = "clip";
 
+pub const OVER: &str = "over";
+pub const GAIT: &str = "gait";
+pub const GAZE: &str = "gaze";
+pub const REACH: &str = "reach";
+
+const NEXT: &str = "next";
+const CLIPS_OF: &str = "clips_of";
+const CARRIES: &str = "carries";
 const JOINT: &str = "joint";
 const PACE: &str = "pace";
 
@@ -25,6 +33,7 @@ pub struct Preview {
 pub struct Moves {
     of: Option<Id>,
     rig: Option<Arc<Rig>>,
+    clips: Option<Arc<Rig>>,
 }
 
 fn word<'a>(written: &'a Written, part: &str, field: &str) -> Option<&'a str> {
@@ -48,35 +57,52 @@ impl Moves {
         };
 
         let has = |part: &str| written.parts.contains_key(part);
-        let of = if has(MOTION) {
-            Some(id)
-        } else if has(MARK) || has(GRIP) {
+        let of = if [MARK, GRIP, OVER, GAIT, GAZE, REACH].into_iter().any(has) {
             written.parent.as_ref()
+        } else if has(MOTION) {
+            Some(id)
         } else {
             None
         };
 
+        let rig = of.and_then(|of| stage.rig_of(of));
+        let moved = if has(MOTION) {
+            Some(written)
+        } else {
+            of.and_then(|of| document.scene().entities.get(of))
+        };
+        let clips_of = moved
+            .and_then(|moved| word(moved, MOTION, CLIPS_OF))
+            .filter(|file| !file.is_empty());
+
         Self {
             of: of.cloned(),
-            rig: of.and_then(|of| stage.rig_of(of)),
+            clips: clips_of.map_or_else(|| rig.clone(), |file| stage.rig_in(file)),
+            rig,
         }
     }
 
     pub fn names(&self, part: &str, field: &str) -> Vec<&str> {
-        let Some(rig) = &self.rig else {
+        let (Some(rig), Some(clips)) = (&self.rig, &self.clips) else {
             return Vec::new();
         };
 
         match (part, field) {
-            (MOTION | MARK, CLIP) => rig.clips.iter().map(|clip| clip.name.as_str()).collect(),
-            (GRIP, JOINT) => rig.joints.iter().map(|joint| joint.name.as_str()).collect(),
+            (MOTION | MARK | GAIT, CLIP) | (MOTION, NEXT) => {
+                clips.clips.iter().map(|clip| clip.name.as_str()).collect()
+            }
+
+            (GRIP | OVER | GAZE | REACH, JOINT) | (MOTION, CARRIES) => {
+                rig.joints.iter().map(|joint| joint.name.as_str()).collect()
+            }
+
             _ => Vec::new(),
         }
     }
 
     pub fn lasts(&self, document: &Document) -> Option<f32> {
         let written = document.scene().entities.get(self.of.as_ref()?)?;
-        let rig = self.rig.as_ref()?;
+        let rig = self.clips.as_ref()?;
 
         let clip = rig.clip_named(word(written, MOTION, CLIP)?)?;
 

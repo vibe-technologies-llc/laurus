@@ -164,16 +164,9 @@ fn id_in(text: &str) -> Result<Id, Refusal> {
 
 fn find(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
     let id = id_in(call.text(0)?)?;
-    let known = world.resource::<Known>();
-    let mine = world.get::<Id>(call.me);
-
-    let found = mine
-        .cloned()
-        .into_iter()
-        .chain(mine.into_iter().flat_map(Id::around))
-        .filter_map(|around| id.within(&around))
-        .chain([id.clone()])
-        .find_map(|id| known.entity(&id));
+    let found = world
+        .resource::<Known>()
+        .found_from(world.get::<Id>(call.me), &id);
 
     Ok(found.map_or(Said::Nothing, Said::Entity))
 }

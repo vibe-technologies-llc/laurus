@@ -12,6 +12,7 @@ use laurus_script::{Script, files_used_by};
 use crate::{
     error::{Error, Result},
     game::Game,
+    motion::Motion,
     project::Opened,
     roots::Roots,
     sound::Sound,
@@ -105,6 +106,7 @@ fn files_asked_for(scene: &Scene) -> BTreeSet<String> {
             [
                 entity.from.clone(),
                 entity.part::<Model>().map(|model| model.file),
+                entity.part::<Motion>().map(|motion| motion.clips_of),
                 entity.part::<Sound>().map(|sound| sound.file),
                 entity.part::<Script>().map(|script| script.file),
                 entity.part::<Words>().map(|words| words.font),

@@ -1,24 +1,34 @@
-use std::{collections::BTreeMap, sync::Arc};
+mod parts;
+mod posture;
+
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::Arc,
+    time::Duration,
+};
 
 use bevy_ecs::{
     change_detection::{DetectChangesMut, Mut},
-    component::Component,
-    entity::Entity,
+    entity::{Entity, EntityHashMap, EntityHashSet},
     hierarchy::ChildOf,
-    query::Without,
+    query::{Has, Or, With, Without},
     resource::Resource,
     world::World,
 };
-use glam::{Affine3A, Mat3};
-use laurus_asset::{Playing, Rig};
+use glam::{Affine3A, DVec3, Mat3, Quat, Vec3};
+use laurus_asset::Rig;
+use laurus_physics::{Walker, Walking};
 use laurus_render::Pose;
-use laurus_scene::{Clock, Kind, Model, Place};
+use laurus_scene::{Clock, Id, Known, Model, Place, Standing, truly_standing};
 use laurus_script::{Call, Refusal, Said, Takes, Verb};
 use rayon::prelude::*;
 
+use self::posture::{Bend, LaidOver, Passing};
+pub use self::{
+    parts::{Gait, Gaze, Grip, Mark, Motion, Over, Reach},
+    posture::Posture,
+};
 use crate::verbs::tells_it_and_all_above;
-
-const MOST_BLENDED: usize = 4;
 
 pub const VERBS: &[Verb] = &[
     Verb {
@@ -48,65 +58,11 @@ pub const VERBS: &[Verb] = &[
     },
 ];
 
-laurus_scene::part! {
-    "motion" => Motion {
-        clip: String = String::new(), Kind::Text;
-        plays: bool = true, Kind::Flag;
-        loops: bool = true, Kind::Flag;
-        pace: f32 = 1.0, Kind::number(-100.0, 100.0, "×");
-        seconds: f32 = 0.0, Kind::number(0.0, 1e6, "s");
-        blends_over: f32 = 0.2, Kind::number(0.0, 60.0, "s");
-    }
-}
-
-laurus_scene::part! {
-    "grip" => Grip {
-        joint: String = String::new(), Kind::Text;
-    }
-}
-
-laurus_scene::part! {
-    "mark" => Mark {
-        clip: String = String::new(), Kind::Text;
-        seconds: f32 = 0.0, Kind::number(0.0, 1e6, "s");
-        tells: String = String::new(), Kind::Text;
-    }
-}
-
 #[derive(Clone, Debug, Default, PartialEq, Resource)]
 pub struct HeldAt(pub Option<(Entity, f32)>);
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-struct Passage {
-    from: f32,
-    by: f32,
-    lasts: f32,
-    loops: bool,
-    has_just_begun: bool,
-}
-
 #[derive(Clone, Debug, Default, Resource)]
 pub struct Rigs(Arc<BTreeMap<String, Arc<Rig>>>);
-
-#[derive(Clone, Debug, PartialEq)]
-struct Layer {
-    clip: String,
-    seconds: f32,
-    pace: f32,
-    loops: bool,
-    share: f32,
-}
-
-#[derive(Debug, Default, Component)]
-pub struct Posture {
-    file: String,
-    rig: Arc<Rig>,
-    layers: Vec<Layer>,
-    left_at: f32,
-    stands: Vec<Affine3A>,
-    poses: Vec<Pose>,
-    passage: Option<Passage>,
-}
 
 fn rig_of(world: &World, call: &Call<'_>) -> Result<Option<Arc<Rig>>, Refusal> {
     let entity = call.entity(0)?;
@@ -143,239 +99,6 @@ impl Rigs {
     }
 }
 
-fn gone_on(seconds: f32, by: f32, lasts: f32, loops: bool) -> (f32, bool) {
-    let on = seconds + by;
-
-    if loops && lasts > 0.0 {
-        return (on.rem_euclid(lasts).min(lasts), false);
-    }
-
-    let has_ended = (by > 0.0 && on >= lasts) || (by < 0.0 && on <= 0.0);
-
-    (on.clamp(0.0, lasts), has_ended)
-}
-
-impl Passage {
-    fn comes_by(&self, moment: f32) -> bool {
-        if moment > self.lasts {
-            return false;
-        }
-
-        if self.has_just_begun && moment.total_cmp(&self.from).is_eq() {
-            return true;
-        }
-
-        let far = self.by.abs();
-        let ahead = if self.by < 0.0 {
-            self.from - moment
-        } else {
-            moment - self.from
-        };
-
-        if ahead > 0.0 {
-            return ahead <= far;
-        }
-
-        self.loops && self.lasts > 0.0 && far > 0.0 && ahead + self.lasts <= far
-    }
-}
-
-impl Layer {
-    fn of(motion: &Motion, share: f32) -> Self {
-        Self {
-            clip: motion.clip.clone(),
-            seconds: motion.seconds,
-            pace: motion.pace,
-            loops: motion.loops,
-            share,
-        }
-    }
-}
-
-impl Posture {
-    fn of(file: &str, rig: &Arc<Rig>) -> Self {
-        Self {
-            file: file.to_owned(),
-            rig: Arc::clone(rig),
-            ..Self::default()
-        }
-    }
-
-    pub fn is_of(&self, file: &str, rig: &Arc<Rig>) -> bool {
-        self.file == file && Arc::ptr_eq(&self.rig, rig)
-    }
-
-    fn lasts(&self, clip: &str) -> Option<f32> {
-        self.rig
-            .clip_named(clip)
-            .map(|clip| self.rig.clips[clip].seconds)
-    }
-
-    fn takes_up(&mut self, motion: &mut Motion) {
-        if !motion.clip.is_empty() && self.lasts(&motion.clip).is_none() {
-            let there_are: Vec<&str> = self
-                .rig
-                .clips
-                .iter()
-                .map(|clip| clip.name.as_str())
-                .collect();
-
-            tracing::warn!(clip = motion.clip, ?there_are, "a model has no such clip");
-        }
-
-        let begins_anew =
-            !self.layers.is_empty() && motion.seconds.total_cmp(&self.left_at).is_eq();
-
-        if begins_anew {
-            motion.seconds = if motion.pace < 0.0 {
-                self.lasts(&motion.clip).unwrap_or(0.0)
-            } else {
-                0.0
-            };
-        }
-
-        let is_sudden = self.layers.is_empty() || motion.blends_over <= 0.0;
-
-        self.layers
-            .push(Layer::of(motion, if is_sudden { 1.0 } else { 0.0 }));
-
-        let past_the_most = self.layers.len().saturating_sub(MOST_BLENDED);
-
-        self.layers.drain(..past_the_most);
-    }
-
-    fn goes_on(&mut self, motion: &mut Motion, passed: f32) {
-        let has_just_begun = self
-            .layers
-            .last()
-            .is_none_or(|last| last.clip != motion.clip);
-
-        if has_just_begun {
-            self.takes_up(motion);
-        }
-
-        let lasts = self.lasts(&motion.clip);
-
-        self.passage = None;
-
-        if let (true, Some(lasts)) = (motion.plays, lasts) {
-            self.passage = Some(Passage {
-                from: motion.seconds,
-                by: motion.pace * passed,
-                lasts,
-                loops: motion.loops,
-                has_just_begun,
-            });
-
-            let (seconds, has_ended) =
-                gone_on(motion.seconds, motion.pace * passed, lasts, motion.loops);
-
-            motion.seconds = seconds;
-            motion.plays = !has_ended;
-        }
-
-        let rig = Arc::clone(&self.rig);
-        let under = self.layers.len().saturating_sub(1);
-
-        for layer in &mut self.layers[..under] {
-            if let Some(clip) = rig.clip_named(&layer.clip) {
-                layer.seconds = gone_on(
-                    layer.seconds,
-                    layer.pace * passed,
-                    rig.clips[clip].seconds,
-                    layer.loops,
-                )
-                .0;
-            }
-        }
-
-        if let Some(top) = self.layers.last_mut() {
-            let share = if motion.blends_over > 0.0 {
-                (top.share + passed / motion.blends_over).min(1.0)
-            } else {
-                1.0
-            };
-
-            *top = Layer::of(motion, share);
-
-            if share >= 1.0 {
-                self.layers.drain(..under);
-            }
-        }
-
-        self.left_at = motion.seconds;
-    }
-
-    fn holds_still(&mut self, motion: &Motion, at: Option<f32>) {
-        let held = Layer {
-            seconds: at.unwrap_or(motion.seconds),
-            ..Layer::of(motion, 1.0)
-        };
-
-        self.passage = None;
-        self.layers = vec![held];
-        self.left_at = motion.seconds;
-    }
-
-    fn follows(&mut self, motion: Option<Mut<'_, Motion>>, passed: Passing) {
-        let before = self.layers.clone();
-
-        if let Some(mut motion) = motion {
-            let mut moved = motion.clone();
-
-            match passed {
-                Passing::By(passed) => self.goes_on(&mut moved, passed),
-                Passing::Still { at } => self.holds_still(&moved, at),
-            }
-
-            motion.set_if_neq(moved);
-        } else {
-            self.passage = None;
-            self.layers.clear();
-        }
-
-        if self.stands.is_empty() || self.layers != before {
-            self.stands();
-        }
-    }
-
-    fn playing(&self) -> Vec<Playing> {
-        let mut left = 1.0;
-
-        self.layers
-            .iter()
-            .enumerate()
-            .rev()
-            .filter_map(|(depth, layer)| {
-                let share = if depth == 0 { left } else { layer.share * left };
-
-                left -= share;
-
-                Some(Playing {
-                    clip: self.rig.clip_named(&layer.clip)?,
-                    seconds: layer.seconds,
-                    share,
-                })
-            })
-            .collect()
-    }
-
-    fn stands(&mut self) {
-        self.stands = self.rig.stands(&self.playing());
-        self.poses = (0..self.rig.skins.len())
-            .map(|skin| Pose::of(self.rig.bends(skin, &self.stands)))
-            .collect();
-    }
-
-    pub fn pose(&self, skin: u32) -> Option<&Pose> {
-        self.poses.get(skin as usize)
-    }
-
-    pub fn joint(&self, joint: u32) -> Option<&Affine3A> {
-        self.stands.get(joint as usize)
-    }
-}
-
 pub fn at_rest(rig: &Rig) -> Vec<Pose> {
     let stands = rig.stands(&[]);
 
@@ -384,48 +107,325 @@ pub fn at_rest(rig: &Rig) -> Vec<Pose> {
         .collect()
 }
 
-#[derive(Clone, Copy, Debug)]
-enum Passing {
-    By(f32),
-    Still { at: Option<f32> },
+type Clips = (Arc<Rig>, Arc<Rig>, Arc<Rig>, BTreeSet<usize>);
+
+#[derive(Default, Resource)]
+pub struct Worn(BTreeMap<(String, String), Clips>);
+
+impl Worn {
+    fn clips(
+        &mut self,
+        own: (&str, &Arc<Rig>),
+        theirs: (&str, &Arc<Rig>),
+        wanted: impl Iterator<Item = String>,
+    ) -> Arc<Rig> {
+        let held = self
+            .0
+            .entry((own.0.to_owned(), theirs.0.to_owned()))
+            .and_modify(|(of, from, worn, taken)| {
+                if !Arc::ptr_eq(of, own.1) || !Arc::ptr_eq(from, theirs.1) {
+                    *of = Arc::clone(own.1);
+                    *from = Arc::clone(theirs.1);
+                    *worn = Arc::new(own.1.to_wear(theirs.1));
+                    taken.clear();
+                }
+            })
+            .or_insert_with(|| {
+                (
+                    Arc::clone(own.1),
+                    Arc::clone(theirs.1),
+                    Arc::new(own.1.to_wear(theirs.1)),
+                    BTreeSet::new(),
+                )
+            });
+        let (_, _, worn, taken) = held;
+
+        for name in wanted {
+            if let Some(clip) = theirs.1.clip_named(&name)
+                && taken.insert(clip)
+                && let Some(whole) = own.1.worn(theirs.1, clip)
+            {
+                Arc::make_mut(worn).clips[clip] = whole;
+            }
+        }
+
+        Arc::clone(worn)
+    }
 }
 
-fn move_on(world: &mut World, passed: Option<f32>) {
+fn gaits_below(world: &mut World) -> EntityHashMap<Vec<Gait>> {
+    let mut held = world.query::<(&Gait, &ChildOf)>();
+    let mut gaits = EntityHashMap::<Vec<Gait>>::default();
+
+    for (gait, above) in held.iter(world) {
+        gaits.entry(above.parent()).or_default().push(gait.clone());
+    }
+
+    gaits
+}
+
+type Moving<'a> = (
+    Entity,
+    &'a mut Posture,
+    Option<&'a mut Motion>,
+    Option<&'a ChildOf>,
+    Has<Over>,
+);
+
+pub fn a_posture_is_lacking(world: &mut World) -> bool {
+    let mut without = world.query_filtered::<&Model, Without<Posture>>();
+    let rigs = world.resource::<Rigs>();
+
+    without
+        .iter(world)
+        .any(|model| rigs.0.contains_key(&model.file))
+}
+
+fn postures_are_there(world: &mut World, rigs: &Rigs) {
+    let mut showing = world.query::<(Entity, &Model, Option<&Posture>)>();
+    let mut laid_over = world
+        .query_filtered::<(Entity, &ChildOf, Option<&Posture>), (With<Over>, Without<Model>)>();
+    let mut no_longer =
+        world.query_filtered::<Entity, (With<Posture>, Without<Model>, Without<Over>)>();
+
+    let is_lacking = |file: &str, posture: Option<&Posture>| {
+        let rig = rigs.of(file)?;
+        let is_there = posture.is_some_and(|posture| posture.is_of(file, &rig));
+
+        (!is_there).then(|| Posture::of(file, &rig))
+    };
+
+    let mut lacking: Vec<(Entity, Posture)> = showing
+        .iter(world)
+        .filter_map(|(entity, model, posture)| Some((entity, is_lacking(&model.file, posture)?)))
+        .collect();
+
+    lacking.extend(
+        laid_over
+            .iter(world)
+            .filter_map(|(entity, above, posture)| {
+                let model = world.get::<Model>(above.parent())?;
+
+                Some((entity, is_lacking(&model.file, posture)?))
+            }),
+    );
+
+    let no_longer: Vec<Entity> = no_longer.iter(world).collect();
+
+    for (entity, posture) in lacking {
+        world.entity_mut(entity).insert(posture);
+    }
+
+    for entity in no_longer {
+        world.entity_mut(entity).remove::<Posture>();
+    }
+}
+
+fn clips_are_taken_from_others(
+    world: &mut World,
+    rigs: &Rigs,
+    gaits: &EntityHashMap<Vec<Gait>>,
+) -> EntityHashSet {
+    let mut asking = world.query::<(Entity, &Motion, &mut Posture, Option<&ChildOf>, Has<Over>)>();
+    let mut wait = EntityHashSet::default();
+
+    world.resource_scope(|world, mut worn: Mut<'_, Worn>| {
+        for (entity, motion, mut posture, above, is_over) in asking.iter_mut(world) {
+            let posture = posture.bypass_change_detection();
+
+            if motion.clips_of.is_empty() || motion.clips_of == posture.own().0 {
+                posture.plays_its_own_clips();
+
+                continue;
+            }
+
+            let Some(theirs) = rigs.of(&motion.clips_of) else {
+                wait.insert(entity);
+
+                continue;
+            };
+            let gaits = gaits
+                .get(&whose_gaits(entity, above, is_over))
+                .into_iter()
+                .flatten()
+                .filter(|gait| gait.of == motion.clip)
+                .map(|gait| gait.clip.clone());
+            let wanted = gaits.chain([motion.clip.clone()]);
+
+            let (file, own) = posture.own();
+
+            let clips = worn.clips((file, own), (&motion.clips_of, &theirs), wanted);
+
+            posture.plays_clips_of(&clips);
+        }
+    });
+
+    wait
+}
+
+fn whose_gaits(entity: Entity, above: Option<&ChildOf>, is_over: bool) -> Entity {
+    above.filter(|_| is_over).map_or(entity, ChildOf::parent)
+}
+
+fn what_is_laid_over(world: &mut World) -> EntityHashMap<Vec<LaidOver>> {
+    let mut held = world.query::<(Entity, &Over, &Posture, &ChildOf, Option<&Id>)>();
+
+    let mut all: Vec<_> = held.iter(world).collect();
+
+    all.sort_by(|(one_of, one, _, _, one_id), (of, other, _, _, id)| {
+        one.rank
+            .cmp(&other.rank)
+            .then_with(|| one_id.cmp(id))
+            .then_with(|| one_of.cmp(of))
+    });
+
+    let mut laid = EntityHashMap::<Vec<LaidOver>>::default();
+
+    for (_, over, posture, above, _) in all {
+        let joint = posture.rig().joint_named(&over.joint);
+
+        if joint.is_some() || over.joint.is_empty() {
+            laid.entry(above.parent()).or_default().push(LaidOver {
+                playing: posture.playing(),
+                joint,
+                adds: over.adds,
+                share: over.share,
+            });
+        }
+    }
+
+    laid
+}
+
+fn stands_now(world: &World, entity: Entity) -> Standing {
+    truly_standing(
+        entity,
+        |entity| world.get::<Place>(entity).cloned(),
+        |entity| world.get::<ChildOf>(entity).map(ChildOf::parent),
+    )
+}
+
+fn what_bends(world: &mut World, passing: Passing) -> EntityHashMap<Vec<Bend>> {
+    let mut held = world.query_filtered::<(
+        Entity,
+        &ChildOf,
+        Option<&Id>,
+        Option<&Gaze>,
+        Option<&Reach>,
+    ), Or<(With<Gaze>, With<Reach>)>>();
+
+    let mut all: Vec<_> = held.iter(world).collect();
+
+    all.sort_by(|(one, _, one_id, ..), (other, _, id, ..)| {
+        one_id.cmp(id).then_with(|| one.cmp(other))
+    });
+
+    let eases_by = |over: f32| match passing {
+        Passing::By(passed) if over > 0.0 => 1.0 - (-passed.as_secs_f32() / over).exp(),
+        _ => 1.0,
+    };
+    let mut bends = EntityHashMap::<Vec<Bend>>::default();
+
+    for (entity, above, id, gaze, reach) in all {
+        let model = above.parent();
+        let Some(posture) = world.get::<Posture>(model) else {
+            continue;
+        };
+
+        let stands = stands_now(world, model);
+        let back = stands.turned.inverse();
+
+        let target = |named: &str| {
+            let known = world.resource::<Known>();
+
+            let target = if named.is_empty() {
+                Some(entity)
+            } else {
+                Id::new(named).and_then(|named| known.found_from(id, &named))
+            };
+            let target = stands_now(world, target?);
+            let at = back * (target.at - stands.at).as_vec3();
+
+            at.is_finite().then(|| {
+                let turned =
+                    Quat::from_mat3(&(back * target.turned * (stands.scale() / target.scale())));
+
+                (at, turned.normalize())
+            })
+        };
+        let of_this = bends.entry(model).or_default();
+
+        if let Some(gaze) = gaze
+            && let Some(joint) = posture.rig().joint_named(&gaze.joint)
+            && let Some((at, _)) = target(&gaze.at)
+        {
+            of_this.push(Bend::Sees {
+                by: entity,
+                joint,
+                ahead: DVec3::from(gaze.ahead).as_vec3(),
+                at,
+                most: gaze.most.to_radians(),
+                share: gaze.share,
+                eases_by: eases_by(gaze.eases_over),
+            });
+        }
+
+        if let Some(reach) = reach
+            && let Some(joint) = posture.rig().joint_named(&reach.joint)
+            && let Some((at, turned)) = target(&reach.at)
+        {
+            of_this.push(Bend::Reaches {
+                joint,
+                at,
+                turned: reach.turns.then_some(turned),
+                share: reach.share,
+            });
+        }
+    }
+
+    bends
+}
+
+fn is_carried(world: &mut World, entity: Entity, went: Vec3, passed: Duration) {
+    if world.get::<Walker>(entity).is_some() {
+        if passed.is_zero() {
+            return;
+        }
+
+        let wanted = stands_now(world, entity).turned * went / passed.as_secs_f32();
+
+        if let Some(mut walking) = world.get_mut::<Walking>(entity) {
+            walking.wanted = wanted;
+        }
+    } else if went != Vec3::ZERO
+        && let Some(mut place) = world.get_mut::<Place>(entity)
+    {
+        let by = (place.turned() * went * place.scale).as_dvec3();
+
+        place.at = (DVec3::from(place.at) + by).to_array();
+    }
+}
+
+fn move_on(world: &mut World, passed: Option<Duration>) {
     let rigs = world.resource::<Rigs>().clone();
 
     if rigs.0.is_empty() {
         return;
     }
 
-    let mut unposed = world.query_filtered::<(Entity, &Model), Without<Posture>>();
+    postures_are_there(world, &rigs);
 
-    let unposed: Vec<(Entity, Posture)> = unposed
-        .iter(world)
-        .filter_map(|(entity, model)| {
-            Some((entity, Posture::of(&model.file, &rigs.of(&model.file)?)))
-        })
-        .collect();
-
-    for (entity, posture) in unposed {
-        world.entity_mut(entity).insert(posture);
-    }
-
+    let gaits = gaits_below(world);
+    let wait = clips_are_taken_from_others(world, &rigs, &gaits);
     let held = world.resource::<HeldAt>().0;
-    let mut moving = world.query::<(Entity, &Model, Option<&mut Motion>, &mut Posture)>();
+    let mut moving = world.query::<Moving<'_>>();
 
-    moving
+    let went: Vec<(Entity, Vec3)> = moving
         .iter_mut(world)
         .collect::<Vec<_>>()
         .into_par_iter()
-        .for_each(|(entity, model, motion, mut posture)| {
-            let Some(rig) = rigs.of(&model.file) else {
-                return;
-            };
-
-            if !posture.is_of(&model.file, &rig) {
-                *posture = Posture::of(&model.file, &rig);
-            }
-
+        .filter(|(entity, ..)| !wait.contains(entity))
+        .filter_map(|(entity, mut posture, motion, above, is_over)| {
             let passing = passed.map_or_else(
                 || Passing::Still {
                     at: held
@@ -434,8 +434,37 @@ fn move_on(world: &mut World, passed: Option<f32>) {
                 },
                 Passing::By,
             );
+            let gaits = gaits
+                .get(&whose_gaits(entity, above, is_over))
+                .map_or(&[][..], Vec::as_slice);
+            let carries = motion
+                .as_ref()
+                .is_some_and(|motion| !is_over && !motion.carries.is_empty());
 
-            posture.follows(motion, passing);
+            let went = posture.follows(motion, passing, gaits);
+
+            carries.then_some((entity, went))
+        })
+        .collect();
+
+    if let Some(passed) = passed {
+        for (entity, went) in went {
+            is_carried(world, entity, went, passed);
+        }
+    }
+
+    let mut over = what_is_laid_over(world);
+    let passing = passed.map_or(Passing::Still { at: None }, Passing::By);
+    let bends = what_bends(world, passing);
+    let mut standing = world.query_filtered::<(Entity, &mut Posture), With<Model>>();
+
+    standing
+        .iter_mut(world)
+        .map(|(entity, posture)| (entity, posture, over.remove(&entity).unwrap_or_default()))
+        .collect::<Vec<_>>()
+        .into_par_iter()
+        .for_each(|(entity, mut posture, over)| {
+            posture.stands(over, bends.get(&entity).map_or(&[], Vec::as_slice));
         });
 
     what_is_gripped_follows(world);
@@ -448,11 +477,10 @@ fn marks_are_told(world: &mut World) {
         .iter(world)
         .filter_map(|(entity, mark, above)| {
             let posture = world.get::<Posture>(above.parent())?;
-            let passage = posture.passage?;
-            let playing = &posture.layers.last()?.clip;
+            let passage = posture.passage.as_ref()?;
 
-            let is_come_by =
-                (mark.clip.is_empty() || mark.clip == *playing) && passage.comes_by(mark.seconds);
+            let is_come_by = (mark.clip.is_empty() || mark.clip == passage.clip)
+                && passage.comes_by(mark.seconds);
 
             is_come_by.then(|| (mark.seconds, entity, mark.tells.clone()))
         })
@@ -474,9 +502,7 @@ fn what_is_gripped_follows(world: &mut World) {
         .iter(world)
         .filter_map(|(entity, grip, above, place)| {
             let posture = world.get::<Posture>(above.parent())?;
-            let joint = posture.rig.joint_named(&grip.joint)?;
-
-            let stands = place_at(posture.stands.get(joint)?);
+            let stands = place_at(posture.joint_named(&grip.joint)?);
 
             (place != Some(&stands)).then_some((entity, stands))
         })
@@ -504,7 +530,7 @@ fn place_at(stands: &Affine3A) -> Place {
 }
 
 pub fn motions_go_on(world: &mut World) {
-    let passed = world.resource::<Clock>().seconds();
+    let passed = world.resource::<Clock>().passed;
 
     move_on(world, Some(passed));
     marks_are_told(world);
@@ -515,337 +541,4 @@ pub fn motions_hold_still(world: &mut World) {
 }
 
 #[cfg(test)]
-mod tests {
-    use std::{sync::Arc, time::Duration};
-
-    use bevy_ecs::{entity::Entity, hierarchy::ChildOf};
-    use glam::{Affine3A, Vec3};
-    use laurus_asset::{Between, Clip, Joint, Keys, Rig, Skin, Track, rows_of};
-    use laurus_scene::{Model, Place, Scene, Standing};
-    use laurus_script::{Faults, Script, Scripts};
-
-    use super::{Grip, HeldAt, Mark, Motion, Passage, Posture, Rigs};
-    use crate::game::Game;
-
-    const A_TENTH: Duration = Duration::from_millis(100);
-    const FILE: &str = "arm.glb";
-
-    fn clip(name: &str, seconds: f32, ends_at: Vec3) -> Clip {
-        Clip {
-            name: name.to_owned(),
-            seconds,
-            tracks: vec![Track {
-                joint: 0,
-                between: Between::Straight,
-                seconds: vec![0.0, seconds],
-                keys: Keys::Places(vec![[0.0; 3], ends_at.to_array()]),
-            }],
-        }
-    }
-
-    fn sliding() -> Rig {
-        let rows = rows_of(&Affine3A::IDENTITY);
-
-        Rig {
-            joints: vec![Joint {
-                name: "hand".to_owned(),
-                under: None,
-                rows,
-            }],
-            skins: vec![Skin {
-                joints: vec![0],
-                into_the_joints: vec![rows],
-            }],
-            clips: vec![
-                clip("out", 4.0, Vec3::X * 4.0),
-                clip("up", 1.0, Vec3::Y * 10.0),
-            ],
-        }
-    }
-
-    fn with_an_arm(motion: Motion) -> (Game, Entity, Entity) {
-        let mut game = Game::default();
-
-        game.world
-            .resource_mut::<Rigs>()
-            .keep(FILE, &mut Arc::new(sliding()));
-        game.begin(&Scene::default()).expect("it begins");
-
-        let arm = game
-            .world
-            .spawn((
-                Model {
-                    file: FILE.to_owned(),
-                    ..Model::default()
-                },
-                Place {
-                    at: [10.0, 0.0, 0.0],
-                    ..Place::default()
-                },
-                Standing::default(),
-                motion,
-            ))
-            .id();
-        let held = game
-            .world
-            .spawn((
-                Grip {
-                    joint: "hand".to_owned(),
-                },
-                Place::default(),
-                Standing::default(),
-                ChildOf(arm),
-            ))
-            .id();
-
-        (game, arm, held)
-    }
-
-    fn playing(clip: &str) -> Motion {
-        Motion {
-            clip: clip.to_owned(),
-            ..Motion::default()
-        }
-    }
-
-    fn advanced(game: &mut Game, frames: usize) {
-        for _ in 0..frames {
-            game.advance(A_TENTH);
-        }
-    }
-
-    fn hand(game: &Game, arm: Entity) -> Vec3 {
-        game.world
-            .get::<Posture>(arm)
-            .and_then(|posture| posture.joint(0))
-            .expect("a hand")
-            .translation
-            .into()
-    }
-
-    fn is_near(found: Vec3, wanted: Vec3) -> bool {
-        found.distance(wanted) < 1e-3
-    }
-
-    #[test]
-    fn a_clip_goes_round_and_what_grips_a_joint_goes_with_it() {
-        let (mut game, arm, held) = with_an_arm(playing("out"));
-
-        advanced(&mut game, 15);
-
-        let there = hand(&game, arm);
-        let stands = game.world.get::<Standing>(held).expect("it stands").at;
-
-        assert!(is_near(there, Vec3::X * 1.5), "{there}");
-        assert!(
-            is_near(stands.as_vec3(), Vec3::X * 11.5),
-            "{stands} is not where the hand is"
-        );
-
-        advanced(&mut game, 30);
-
-        let round = hand(&game, arm);
-
-        assert!(is_near(round, Vec3::X * 0.5), "{round}");
-    }
-
-    #[test]
-    fn a_clip_played_once_stops_at_its_end_and_one_played_backwards_at_its_beginning() {
-        let (mut game, arm, _) = with_an_arm(Motion {
-            loops: false,
-            pace: 2.0,
-            ..playing("up")
-        });
-
-        advanced(&mut game, 8);
-
-        let ended = game.world.get::<Motion>(arm).expect("a motion").clone();
-
-        assert!(!ended.plays);
-        assert!(is_near(hand(&game, arm), Vec3::Y * 10.0));
-
-        *game.world.get_mut::<Motion>(arm).expect("a motion") = Motion {
-            pace: -2.0,
-            plays: true,
-            ..ended
-        };
-        advanced(&mut game, 8);
-
-        assert!(!game.world.get::<Motion>(arm).expect("a motion").plays);
-        assert!(is_near(hand(&game, arm), Vec3::ZERO));
-    }
-
-    #[test]
-    fn a_clip_that_takes_over_starts_at_its_beginning_and_is_blended_in() {
-        let (mut game, arm, _) = with_an_arm(Motion {
-            blends_over: 0.4,
-            ..playing("out")
-        });
-
-        advanced(&mut game, 20);
-
-        "up".clone_into(&mut game.world.get_mut::<Motion>(arm).expect("a motion").clip);
-
-        advanced(&mut game, 2);
-
-        let halfway = hand(&game, arm);
-
-        advanced(&mut game, 2);
-
-        let over = hand(&game, arm);
-
-        assert!(is_near(halfway, Vec3::new(1.1, 1.0, 0.0)), "{halfway}");
-        assert!(is_near(over, Vec3::Y * 4.0), "{over}");
-    }
-
-    #[test]
-    fn a_mark_is_come_by_once_each_time_round_whichever_way_a_clip_is_played() {
-        let passage = |from: f32, by: f32, has_just_begun: bool| Passage {
-            from,
-            by,
-            lasts: 1.0,
-            loops: true,
-            has_just_begun,
-        };
-
-        assert!(passage(0.4, 0.2, false).comes_by(0.5));
-        assert!(passage(0.4, 0.1, false).comes_by(0.5));
-        assert!(!passage(0.5, 0.1, false).comes_by(0.5));
-        assert!(passage(0.9, 0.2, false).comes_by(0.05));
-        assert!(!passage(0.9, 0.2, false).comes_by(0.5));
-        assert!(passage(0.5, 1.0, false).comes_by(0.5));
-        assert!(passage(0.6, -0.2, false).comes_by(0.5));
-        assert!(passage(0.1, -0.2, false).comes_by(0.95));
-        assert!(passage(0.0, 0.1, true).comes_by(0.0));
-        assert!(!passage(0.0, 0.1, false).comes_by(0.0));
-        assert!(!passage(0.5, 5.0, false).comes_by(2.0));
-    }
-
-    #[test]
-    fn a_script_is_told_of_the_marks_of_the_clip_that_plays() {
-        let (mut game, arm, _) = with_an_arm(playing("up"));
-
-        for (clip, seconds, tells) in [
-            ("up", 0.45, "step"),
-            ("out", 0.45, "never"),
-            ("", 0.0, "go"),
-        ] {
-            game.world.spawn((
-                Mark {
-                    clip: clip.to_owned(),
-                    seconds,
-                    tells: tells.to_owned(),
-                },
-                ChildOf(arm),
-            ));
-        }
-
-        game.world
-            .resource_mut::<Scripts>()
-            .read(
-                "a.rhai",
-                "fn told(what, with_it) { me.place.at.y += if what == \"never\" { 9.0 } else { 1.0 }; }",
-            )
-            .expect("a script");
-        game.world.entity_mut(arm).insert(Script {
-            file: "a.rhai".to_owned(),
-            ..Script::default()
-        });
-
-        advanced(&mut game, 17);
-
-        let faults = &game.world.resource::<Faults>().0;
-        let told = game.world.get::<Place>(arm).expect("a place").at[1];
-
-        assert!(faults.is_empty(), "{faults:?}");
-        assert!((told - 4.0).abs() < 1e-9, "{told}");
-    }
-
-    #[test]
-    fn a_clip_taken_up_at_a_moment_starts_there() {
-        let (mut game, arm, _) = with_an_arm(Motion {
-            seconds: 1.0,
-            blends_over: 0.0,
-            ..playing("out")
-        });
-
-        advanced(&mut game, 1);
-
-        assert!(is_near(hand(&game, arm), Vec3::X * 1.1));
-
-        {
-            let mut motion = game.world.get_mut::<Motion>(arm).expect("a motion");
-
-            "up".clone_into(&mut motion.clip);
-            motion.seconds = 0.5;
-        }
-
-        advanced(&mut game, 1);
-
-        assert!(is_near(hand(&game, arm), Vec3::Y * 6.0));
-    }
-
-    #[test]
-    fn a_game_that_is_only_looked_at_shows_the_moment_its_motions_are_written_at() {
-        let (mut game, arm, held) = with_an_arm(Motion {
-            seconds: 3.0,
-            ..playing("out")
-        });
-
-        game.stand();
-        game.stand();
-
-        let stands = game.world.get::<Standing>(held).expect("it stands").at;
-
-        assert!(is_near(hand(&game, arm), Vec3::X * 3.0));
-        assert!(is_near(stands.as_vec3(), Vec3::X * 13.0));
-
-        game.world.resource_mut::<HeldAt>().0 = Some((arm, 1.0));
-        game.stand();
-
-        let written = game.world.get::<Motion>(arm).expect("a motion").seconds;
-
-        assert!(is_near(hand(&game, arm), Vec3::X));
-        assert_eq!(written, 3.0);
-
-        game.world.entity_mut(arm).remove::<Motion>();
-        game.stand();
-
-        assert!(is_near(hand(&game, arm), Vec3::ZERO));
-    }
-
-    #[test]
-    fn a_script_asks_what_clips_there_are_and_plays_one() {
-        let (mut game, arm, _) = with_an_arm(Motion {
-            blends_over: 0.0,
-            ..Motion::default()
-        });
-
-        game.world
-            .resource_mut::<Scripts>()
-            .read(
-                "a.rhai",
-                r#"
-                fn each_frame(seconds) {
-                    let known = clips(me);
-
-                    if known == ["out", "up"] && lasts(me, "up") == 1.0 && lasts(me, "in") == () {
-                        me.motion.clip = known[0];
-                    }
-                }
-                "#,
-            )
-            .expect("a script");
-        game.world.entity_mut(arm).insert(Script {
-            file: "a.rhai".to_owned(),
-            ..Script::default()
-        });
-
-        advanced(&mut game, 5);
-
-        let faults = &game.world.resource::<Faults>().0;
-
-        assert!(faults.is_empty(), "{faults:?}");
-        assert!(hand(&game, arm).x > 0.2, "{}", hand(&game, arm));
-    }
-}
+mod tests;

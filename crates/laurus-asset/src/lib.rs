@@ -25,7 +25,7 @@ pub use crate::{
     pack::{Pack, PackedFile, Packing},
     picture::{Picture, decoded},
     plain::Plain,
-    rig::{Between, Clip, Joint, Keys, Playing, Rig, Skin, Track, rows_of},
+    rig::{Above, Between, Clip, Joint, Keys, Playing, Rig, Skin, Track, rows_of},
     stored::{Kind, Step, read_stored, write_stored, write_whole},
     texture::{Role, Texture},
 };

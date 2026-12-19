@@ -35,7 +35,7 @@ use crate::{
     governor::A_SIXTIETH,
     interface::Screen,
     models::{METERED, Models, Named, light_of},
-    motion::{HeldAt, Posture, Rigs},
+    motion::{HeldAt, Posture, Rigs, a_posture_is_lacking},
     overseer::Pointed,
     person::who_is_played_takes_the_seat,
     prefabs::PrefabFiles,
@@ -546,6 +546,10 @@ impl Stage {
         world.resource::<Rigs>().of(&model.file)
     }
 
+    pub fn rig_in(&self, file: &str) -> Option<Arc<Rig>> {
+        self.game.world.resource::<Rigs>().of(file)
+    }
+
     pub fn holds_a_motion_at(&mut self, held: Option<(&Id, f32)>) {
         let world = &mut self.game.world;
         let known = world.resource::<Known>();
@@ -987,6 +991,14 @@ impl Stage {
             self.game.advance(Duration::ZERO);
             self.models
                 .follow_until_all_is_here(&mut self.game.world, &mut self.world);
+        }
+
+        if a_posture_is_lacking(&mut self.game.world) {
+            if self.is_still() {
+                self.game.stand();
+            } else {
+                self.game.advance(Duration::ZERO);
+            }
         }
 
         self.gather(Duration::ZERO);
