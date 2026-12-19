@@ -1,0 +1,148 @@
+# CLAUDE.md
+
+Rules live in `.claude/rules/` and load where their `paths:` match:
+
+| File | Scope | Covers |
+|---|---|---|
+| `rust-style.md` | always | formatting, imports, the no-comment rule and its test, paragraphs, collections, sync primitives, tests and their names, the check that rules name code that exists |
+| `errors.md` | always | the `thiserror` architecture, findings against failures, the size guard |
+| `dependencies.md` | `**/Cargo.toml`, `clippy.toml`, `laurus-vk` | version pinning, the workspace table, pure Rust first and the C that stays, the crate graph and its test, the `unsafe` exception |
+| `build.md` | `crates/xtask`, `.cargo`, `.config`, the root manifest, `.claude/settings.json` | the gate (`cargo xtask`), each step, the lexed checks, nextest, the profiles |
+| `color.md` | `laurus-color`, `laurus-wayland`, `laurus-platform`, `laurus-render`, `laurus-asset` | the colour contract: the working space, units and exposure, tagged assets, display mapping, what the surface declares, the fallback |
+| `render.md` | `laurus-render`, `laurus-vk`, `laurus-shader` | the frame (raster to G-buffer, path-traced lighting, display mapping), scale, the Vulkan baseline, shaders, the invariants carried over from hans |
+| `platform.md` | `laurus-platform`, `laurus-wayland`, `laurus-input`, `laurus-audio`, `laurus-pipewire` | the platform seam, the native Wayland client and why libwayland stays, protocols, Windows later |
+
+## Project
+
+Laurus: a game engine and editor in Rust, for open worlds and complex photorealistic scenes.
+Fidelity and robust performance are the guiding constraints, in that order of what is never
+traded away: a picture that is wrong is a defect, a frame that is late is a defect.
+
+- A **hybrid path-traced renderer**: geometry is rasterized into a G-buffer with deferred
+  texturing, and all lighting is path traced from it as a second pass. There is no raster
+  lighting path and no fallback to one (`render.md`).
+- **Colour managed end to end**: one wide-gamut working space, and a surface that tells the
+  compositor exactly what its pixels are, so the picture is right on every display and
+  compositor set up properly, in wide gamut and HDR (`color.md`).
+- **Built for scale**: a world is streamed, never loaded whole; nothing a frame does grows
+  with the size of the world, only with what is loaded and seen (`render.md`).
+- A **functional editor** on the same renderer, and scripting in **rhai** behind a seam.
+- **Linux first**, native on Wayland and PipeWire; **Windows** follows through the same seams
+  (`platform.md`).
+
+`docs/ROADMAP.md` is the roadmap, **open work only**: it holds `Next` and points to
+`FEATURES.md` and `TESTING.md` beside it, each of `## Category` headings of `- [S · 0.1.0] Item`
+bullets, most to least important. The bracket is the complexity (`S`, `M`, `L`), the release the
+entry is aimed at and, where it waits on something outside this tree, `· blocked: <blocker>`.
+Drop an item as it lands, add what the work uncovers; what a landed item established goes into
+`.claude/rules/`. A file beside the roadmap exists only while it has entries.
+
+`~/workspace/hans` is the earlier engine. It is read for what it learnt, never copied from
+wholesale: its lessons are the *Settled* list below and the invariants in `render.md`.
+
+## Commits
+
+- **Commit messages are Conventional Commits**: `type(scope): imperative line` in lower case,
+  the type one of `feat`, `fix`, `perf`, `refactor`, `test`, `docs`, `build`, `ci`, `chore` and
+  `revert`, the scope optional and naming the area (`feat(render): trace shadows from the
+  G-buffer`, `build(xtask): run the format, lint and test gate`), with a body where the why is
+  not obvious.
+- Work lands on `master` and is pushed as it lands, each commit passing `cargo xtask check`.
+
+## Architecture
+
+Seventeen crates, sixteen of them skeletons until their first code lands. `laurus-core` is the
+only universal dependency. A crate declares a dependency when its code imports it, never before.
+
+```
+laurus            bin: the laurus command
+laurus-editor     bin: the editor
+  ├── laurus-runtime    the frame: world, schedules, fixed step, the game plugin seam; the one
+  │     │               place a backend (Wayland, PipeWire) is named
+  │     ├── laurus-scene      entities with stable ids, components' stored forms, prefabs
+  │     ├── laurus-asset      asset ids, stored formats and their migrations, import, cook
+  │     ├── laurus-render     graph, G-buffer raster, path-traced lighting, display mapping
+  │     │     ├── laurus-vk       Vulkan through ash behind a safe API        [unsafe]
+  │     │     └── laurus-shader   build tool: Slang to SPIR-V, reflection to Rust mirrors
+  │     ├── laurus-input      actions and bindings over platform events
+  │     ├── laurus-audio      audio contracts and the mixer
+  │     ├── laurus-pipewire   Linux: the PipeWire sink
+  │     ├── laurus-script     the scripting seam, rhai behind it
+  │     ├── laurus-wayland    Linux: the Wayland client filling the platform seam
+  │     └── laurus-platform   the seam: windows, surfaces, events, display descriptions
+  ├── laurus-color      primaries, transfer functions, image descriptions, gamut maths
+  └── laurus-core       vocabulary two mutually blind crates share
+
+xtask             bin and lib: the checks (`cargo xtask`); reaches no workspace crate
+```
+
+The graph is a table, `ALLOWED` in `crates/xtask/tests/layering.rs`, and
+`no_crate_reaches_one_the_graph_keeps_from_it` fails on an edge outside it; a new edge is a
+change to that table and to this section in the same commit (`dependencies.md`).
+
+Invariants the layering protects:
+
+- **The renderer is blind to the scene, the assets and the runtime.** It is fed a description
+  of a frame and GPU-ready resources through its own seam; `laurus-runtime` does the feeding.
+  `the_renderer_is_blind_to_the_scene_and_the_runtime` holds it. Hans's runtime depended on its
+  renderer and grew to 140 000 lines around it.
+- **`unsafe` lives in `laurus-vk` alone**, behind an API whose types make each call's
+  preconditions true. Every other crate forbids it (`dependencies.md`).
+- **A backend is named in one place.** Windows, surfaces and events reach the engine through
+  `laurus-platform`, sound through `laurus-audio`; only `laurus-runtime` names
+  `laurus-wayland` or `laurus-pipewire`, so a Windows backend fills the same seams
+  (`platform.md`).
+- **Colour maths is written once, in `laurus-color`**, in Rust, tested against published
+  values; a constant a shader needs is generated from it, never typed again (`color.md`).
+- **Every stored format starts at one `V1` and is migrated, never rejected.** A format carries
+  its type and version in its header; a change appends a migration step, tested against the
+  older shape, and existing steps are never edited. Until 0.1.0 ships, `V1` may still be edited.
+  What a person authors (a project, a scene, settings) is text a diff can read; only cooked,
+  derived data is binary.
+- **Nothing read from disk or the network is trusted**: lengths are capped before anything is
+  allocated, recursion carries a depth guard, nothing non-finite leaves a loader, and a path
+  stays inside the folder it was given.
+- **A write goes through a temporary file, a sync and a rename**, and a write that fails
+  leaves the work marked unsaved and tells the person.
+- **An entity is named by a stable id in everything stored or held across frames** (scenes,
+  undo, selection, the network), never by an ECS handle, so nothing is remapped after play
+  mode or a reload.
+- **The editor's state is not in the game's world.** Play mode runs a world of its own.
+- **A component is declared once.** Its stored form, its inspector rows and its migrations
+  derive from that one declaration.
+- **Scripts reach the engine through `laurus-script`'s seam**, which names no language; rhai
+  sits behind it, bounded by an operation budget and a cap on what a script keeps.
+
+## Settled
+
+Decided; do not propose again without new evidence.
+
+- **No raster lighting, no fallback to it.** No shadow maps, clustered lights or probes: they
+  are what most of hans's renderer rules guard. A device without hardware ray tracing is
+  refused with an error that says so.
+- **A native Wayland client, no winit and no X11.** Colour management, presentation timing and
+  pointer capture need the protocols themselves, and winit stands between.
+- **Slang, compiled offline.** Modules, generics and interfaces carry the variants a path
+  tracer needs; `slangc` is a build-time tool and is never linked. GLSL, WGSL through naga and
+  rust-gpu were weighed and passed over.
+- **Rhai, behind a seam that names no language.** Simple, pure Rust and slow; what must be
+  fast is Rust behind the game plugin seam.
+- **Stored formats are migrated.** Hans rejected them on any change and its authored content
+  could not survive one.
+- **No committed golden images.** Pictures are compared against references made on the
+  machine that runs the test (`docs/TESTING.md`).
+- **No CI.** `cargo xtask check` is the gate.
+
+## Commands
+
+- **`cargo xtask check` is the gate before a push**: `rust-formatter --check`, `cargo audit`,
+  `cargo clippy --workspace --all-targets -- -D warnings` and `cargo nextest run --workspace`.
+  Each step prints one line and keeps its output under `target/xtask/`, a failure showing its
+  last lines; `--verbose` streams instead and `--keep-going` runs the rest after a failure.
+  `cargo xtask fmt [--check]`, `audit`, `lint`, `test [-- <nextest args>]` and `help` are the
+  rest (`build.md`).
+- **Tests run through `cargo nextest run`, never `cargo test`**: every test is a process of
+  its own. `cargo nextest run -p <crate> <name> --no-capture` runs one; a crate's integration
+  tests are one binary, `suite`, a module a file, so `-p xtask manifests::` runs one file.
+- `rust-formatter` formats Rust and TOML, `rust-formatter --check` checks; never `cargo fmt`.
+- `cargo build --profile profiling`: release with symbols.

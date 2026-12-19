@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::{collections::BTreeSet, path::PathBuf};
 
 use xtask::rules::{Gone, Reading, name_of, names_in, reading, words_of};
 
@@ -113,4 +113,104 @@ fn a_name_set_aside_that_no_rule_uses_is_reported() {
 
     assert_eq!(read.gone, []);
     assert_eq!(read.set_aside_for_nothing, ["wp_fifo_manager_v1"]);
+}
+
+const RULES: &str = ".claude/rules";
+const MAP: &str = "CLAUDE.md";
+const SOURCE_ROOTS: [&str; 3] = ["crates", ".cargo", ".config"];
+const ROOT_FILES: [&str; 4] = [
+    "Cargo.toml",
+    "clippy.toml",
+    "rust-formatter.toml",
+    "rust-toolchain.toml",
+];
+const SOURCE_EXTENSIONS: [&str; 5] = ["rs", "toml", "slang", "sh", "yml"];
+const NOT_SOURCE: [&str; 2] = ["target", ".git"];
+const WRITTEN_BY_OTHERS: [&str; 12] = [
+    "AHashMap",
+    "AHashSet",
+    "NonZero",
+    "StdExternalCrate",
+    "VK_COLOR_SPACE_PASS_THROUGH_EXT",
+    "catch_unwind",
+    "wl_compositor",
+    "wl_seat",
+    "wp_color_management_surface_feedback_v1",
+    "wp_color_management_surface_v1",
+    "wp_color_manager_v1",
+    "xdg_wm_base",
+];
+
+fn written_in_the_source() -> BTreeSet<String> {
+    let root = crate::root();
+    let roots: Vec<PathBuf> = SOURCE_ROOTS
+        .iter()
+        .chain(&ROOT_FILES)
+        .map(|name| root.join(name))
+        .filter(|path| path.exists())
+        .collect();
+
+    let files: Vec<PathBuf> = xtask::source::files_under(&roots, &NOT_SOURCE)
+        .expect("a readable workspace")
+        .into_iter()
+        .filter(|file| {
+            file.extension()
+                .is_some_and(|extension| SOURCE_EXTENSIONS.iter().any(|known| extension == *known))
+        })
+        .collect();
+
+    let stems = files
+        .iter()
+        .filter_map(|file| file.file_stem())
+        .map(|stem| stem.to_string_lossy().into_owned());
+    let words = files.iter().flat_map(|file| {
+        let text = xtask::source::read(file).expect("a readable source");
+
+        words_of(&text).map(str::to_owned).collect::<Vec<_>>()
+    });
+
+    stems.chain(words).collect()
+}
+
+fn rules_and_the_map() -> Vec<(String, String)> {
+    let root = crate::root();
+
+    xtask::source::files_under(&[root.join(RULES), root.join(MAP)], &[])
+        .expect("the rules folder and the map")
+        .into_iter()
+        .filter(|file| file.extension().is_some_and(|extension| extension == "md"))
+        .map(|file| {
+            let named = file
+                .strip_prefix(&root)
+                .unwrap_or(&file)
+                .display()
+                .to_string();
+
+            (named, xtask::source::read(&file).expect("a readable rule"))
+        })
+        .collect()
+}
+
+#[test]
+fn every_name_a_rule_spells_as_code_is_written_in_the_source() {
+    let rules = rules_and_the_map();
+    let read = reading(&rules, &written_in_the_source(), &WRITTEN_BY_OTHERS);
+
+    let gone: Vec<String> = read
+        .gone
+        .iter()
+        .map(|gone| format!("{} names {}", gone.rule, gone.name))
+        .collect();
+
+    assert!(rules.len() > 1, "the rules were not found");
+    assert!(
+        read.set_aside_for_nothing.is_empty(),
+        "names set aside as other programs' that no rule names:\n{}",
+        read.set_aside_for_nothing.join("\n")
+    );
+    assert!(
+        gone.is_empty(),
+        "rules name code that is gone:\n{}",
+        gone.join("\n")
+    );
 }

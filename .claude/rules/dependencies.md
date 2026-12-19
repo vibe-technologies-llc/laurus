@@ -1,0 +1,82 @@
+---
+paths:
+  - "**/Cargo.toml"
+  - "clippy.toml"
+  - "crates/laurus-vk/**"
+---
+
+# Dependencies and manifests
+
+`crates/xtask/tests/manifests.rs` holds every rule of this file a manifest can break, through
+`faults`; the test named beside a rule is the one that fails.
+
+- **Whole versions, only the features used**: `foo = { version = "1.2.3", default-features =
+  false, features = ["bar"] }`, never `"1"` or `"1.2"`
+  (`a_version_short_of_three_parts_is_refused`). A new dependency takes the latest published
+  version, looked up at that moment with `cargo search` or `cargo info`, never recalled. A git
+  dependency names a `rev`.
+- **Every version is pinned once, in `[workspace.dependencies]`**; a member writes
+  `foo.workspace = true` in whichever table it needs it
+  (`a_member_pinning_a_dependency_itself_is_refused_in_every_table`). A workspace crate is
+  pinned there too, with its `path`.
+- **A dependency is declared when code imports it.** One the workspace pins and no member asks
+  for fails (`a_shared_dependency_nothing_asks_for_is_refused`).
+- **Edition 2024, resolver 3, no `rust-version`.** Members inherit `version`, `edition` and
+  `license` (`a_member_stating_its_own_version_edition_or_licence_is_refused`).
+- **New code goes in `crates/<name>/`**, and the folders of `crates/` are exactly
+  `workspace.members` (`the_members_listed_are_the_folders_of_crates_and_no_others`).
+- **Every library sets `doctest = false`**: there are no doc comments to test
+  (`a_library_that_would_run_doctests_is_refused`).
+- **Every member: `[lints] workspace = true`**, else `unsafe_code = "forbid"`,
+  `result_large_err` and `disallowed_types` do not apply
+  (`a_member_outside_the_workspace_lints_is_refused_unless_it_is_an_exception`).
+
+## Pure Rust first
+
+A crate that links or builds a C or C++ library is used only where no Rust crate covers the
+need, and a feature that switches a crate to its C backend stays off. Hans's C++ dependencies
+(its physics, its model importer, its shader compiler) walled its Windows build off. What
+stays, and why:
+
+- **The Vulkan loader and driver**, reached through `ash`: there is no other door to the GPU.
+- **libwayland**, through `wayland-client`'s system backend: the Vulkan surface is made from
+  libwayland's own display and surface pointers, so the pure-Rust backend cannot serve while
+  presentation goes through Vulkan (`platform.md`).
+- **`slangc`**, run as a program while building and never linked (`render.md`).
+
+Each further one is argued in this list when it lands. Before any of physics, audio output,
+keyboard maps, model import or compression is chosen, the pure-Rust crate is tried first.
+
+## The crate graph
+
+`CLAUDE.md` draws it and `ALLOWED` in `crates/xtask/tests/layering.rs` is its table: for each
+crate, the workspace crates it may name in any dependency table.
+`no_crate_reaches_one_the_graph_keeps_from_it` fails on an edge outside the table, on a member
+the table does not place and on a placed crate that is not built. A new edge changes the table
+and `CLAUDE.md` in the same commit, and says why in the commit message.
+
+- `laurus-core`: nothing below it; no GPU, window, sound or file-format crate, or every crate
+  would carry them.
+- `laurus-color`: core alone. It is arithmetic and must stay testable with no device.
+- `laurus-render` never reaches `laurus-scene`, `laurus-asset`, `laurus-runtime` or the editor
+  (`the_renderer_is_blind_to_the_scene_and_the_runtime`).
+- `laurus-vk` reaches core and the platform seam, for the handles a surface is made from.
+- `laurus-wayland` and `laurus-pipewire` are reached by `laurus-runtime` alone.
+- `laurus-shader` and `xtask` reach no workspace crate: they are tools of the build.
+
+## The unsafe exception
+
+`unsafe_code = "forbid"` is never downgraded locally. One crate is excepted: **`laurus-vk`**,
+which holds every `ash` call behind a safe API, so the renderer proper stays under `forbid`
+(hans left about 385 `unsafe` blocks inline in its renderer). Its manifest states its own
+lints, allowing `unsafe_code`, denying `unsafe_op_in_unsafe_fn`, and keeping every clippy lint
+the workspace sets (`an_exception_keeps_every_clippy_lint_the_workspace_sets`). The exceptions
+are `UNSAFE_EXCEPTIONS` in the manifests test, and each must be a member.
+
+Inside it, an `unsafe` block is one foreign call whose preconditions the surrounding types
+have already made true: a handle that cannot outlive its device, a size that was checked
+when the value was built. A safe function of its API can never be called wrongly.
+
+A second exception is approved by the person who owns the project, not added in passing. The
+ones foreseen: a crate for the Win32 calls no safe crate wraps, and a loader for a vendor's
+signed upscaler runtime.
