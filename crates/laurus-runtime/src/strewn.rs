@@ -23,6 +23,7 @@ use laurus_scene::{Standing, Strewn};
 
 use crate::{
     error::{Error, Result},
+    hands::IN_ITS_TIME,
     regions::Afar,
     roots::Roots,
     strewn::bringing::{
@@ -717,7 +718,7 @@ impl Strewing {
 
         let sent = Builder::new()
             .name(BRINGS_WHAT_IS_STREWN.to_owned())
-            .spawn(move || bringer.brings(need))
+            .spawn(move || IN_ITS_TIME.do_it(|| bringer.brings(need)))
             .map_err(|source| Error::NoThreadToReadOn { source });
 
         match sent {

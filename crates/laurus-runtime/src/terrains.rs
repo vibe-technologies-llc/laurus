@@ -22,6 +22,7 @@ use laurus_scene::{Ground as Cover, Id, Standing, Terrain};
 pub use crate::terrains::bringing::Shaped;
 use crate::{
     error::{Error, Result},
+    hands::{IN_ITS_TIME, SOON},
     regions::Afar,
     roots::Roots,
     terrains::{
@@ -718,10 +719,14 @@ impl Terrains {
 
     fn sent_for(&mut self, need: Need, waited: Waited) -> Option<Coming> {
         let bringer = Arc::clone(&self.bringer);
+        let hands = match waited {
+            Waited::Form { .. } => &IN_ITS_TIME,
+            _ => &SOON,
+        };
 
         let sent = Builder::new()
             .name(BRINGS_A_TERRAIN.to_owned())
-            .spawn(move || bringer.brings(need))
+            .spawn(move || hands.do_it(|| bringer.brings(need)))
             .map_err(|source| Error::NoThreadToReadOn { source });
 
         match sent {

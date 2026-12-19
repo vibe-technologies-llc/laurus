@@ -10,6 +10,7 @@ mod error;
 mod export;
 #[cfg(target_os = "linux")]
 mod game;
+mod hands;
 #[cfg(target_os = "linux")]
 mod interface;
 #[cfg(target_os = "linux")]

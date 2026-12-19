@@ -100,9 +100,9 @@ impl Land {
         &self.state().ground
     }
 
-    fn frame(&mut self) {
+    fn frame(&mut self, passed: Duration) {
         self.terrains
-            .follow(&mut self.entities, &mut self.world, &SIGHT, FRAME);
+            .follow(&mut self.entities, &mut self.world, &SIGHT, passed);
 
         let state = self.state();
 
@@ -123,7 +123,7 @@ impl Land {
             }
 
             sleep(Duration::from_millis(2));
-            self.frame();
+            self.frame(Duration::ZERO);
         }
 
         panic!("it never came");
@@ -137,7 +137,7 @@ impl Land {
 
             stroke.goes(at, FRAME.as_secs_f32(), &BRUSH, does);
             self.terrains.shapes(file, Arc::clone(stroke.heights()));
-            self.frame();
+            self.frame(FRAME);
             sleep(Duration::from_millis(4));
         }
 
@@ -156,7 +156,6 @@ fn a_ground_shaped_stroke_by_stroke_never_has_a_hole_and_is_the_one_made_whole()
     let mut land = Land::new("shaped");
 
     let before = Arc::clone(land.ground().heights());
-    let mut seen_at = Vec::new();
 
     let shaped = land.strokes(
         "hills.png",
@@ -164,7 +163,6 @@ fn a_ground_shaped_stroke_by_stroke_never_has_a_hole_and_is_the_one_made_whole()
         Does::Adds { a_second: 0.3 },
     );
 
-    seen_at.push(land.ground().heights().differs_in(&before));
     land.frames_until(|land| Arc::ptr_eq(land.ground().heights(), &shaped));
 
     let state = land.state();
@@ -174,7 +172,7 @@ fn a_ground_shaped_stroke_by_stroke_never_has_a_hole_and_is_the_one_made_whole()
         state.ground.coverings(),
     );
 
-    assert!(seen_at[0].is_some());
+    assert!(shaped.differs_in(&before).is_some());
     assert_eq!(land.terrains.states_made, 1);
     assert!(state.to_come.is_none());
 

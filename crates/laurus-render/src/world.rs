@@ -193,7 +193,7 @@ pub struct World {
     pub(crate) table: Placed,
     device: Device,
     numbers: Arc<Numbers>,
-    meshes: Vec<Option<Mesh>>,
+    meshes: Vec<Option<Box<Mesh>>>,
     beds: Vec<Option<Bed>>,
     materials: Vec<shaders::Material>,
     parcels: BTreeMap<u32, Contents>,
@@ -793,7 +793,7 @@ impl World {
         };
 
         for (number, mesh) in parcel.meshes {
-            put_at(&mut self.meshes, number, Some(mesh), || None);
+            put_at(&mut self.meshes, number, Some(Box::new(mesh)), || None);
         }
 
         for (number, bed) in parcel.beds {
@@ -976,7 +976,7 @@ impl World {
     pub(crate) fn mesh(&self, MeshId(index): MeshId) -> Result<&Mesh> {
         self.meshes
             .get(index as usize)
-            .and_then(Option::as_ref)
+            .and_then(Option::as_deref)
             .ok_or(Error::NotOfThisWorld { index })
     }
 }
