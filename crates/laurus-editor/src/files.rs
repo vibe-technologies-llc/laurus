@@ -3,7 +3,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use crate::glyph;
+use crate::glyph::Icon;
 
 const MOST_LOOKED_AT: usize = 50_000;
 const PROJECT: &str = "project.toml";
@@ -60,13 +60,13 @@ impl Kind {
         }
     }
 
-    pub const fn glyph(self) -> &'static str {
+    pub const fn glyph(self) -> Icon {
         match self {
-            Self::Scene => glyph::SCENE,
-            Self::Model => glyph::MODEL,
-            Self::Sound => glyph::SOUND,
-            Self::Script => glyph::SCRIPT,
-            Self::Picture => glyph::PICTURE,
+            Self::Scene => Icon::Scene,
+            Self::Model => Icon::Model,
+            Self::Sound => Icon::Sound,
+            Self::Script => Icon::Script,
+            Self::Picture => Icon::Picture,
         }
     }
 }

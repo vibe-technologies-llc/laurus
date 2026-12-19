@@ -4,11 +4,12 @@ use std::{
 };
 
 use egui::{
-    Checkbox, Context, DragValue, Grid, Id, Key, Modal, RichText, ScrollArea, TextEdit, Ui,
+    Align, Atom, Button, Context, DragValue, Frame, Grid, Id, Key, Layout, Modal, RichText,
+    ScrollArea, TextEdit, Ui, vec2,
 };
 use laurus_scene::{Project, Windowed};
 
-use crate::{bench::Ask, files::Kind, look, unsaved::Left};
+use crate::{bench::Ask, files::Kind, glyph::Icon, look, unsaved::Left};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Dialog {
@@ -77,44 +78,45 @@ impl Dialog {
     }
 
     pub fn show(&mut self, context: &Context) -> Option<Answer> {
-        let modal = Modal::new(Id::unique("dialog")).show(context, |ui| {
-            ui.set_width(380.0);
+        let style = context.global_style();
+        let frame = Frame::window(&style);
+        let width = (context.content_rect().width() - frame.total_margin().sum().x - look::INDENT)
+            .clamp(0.0, look::DIALOG);
 
-            match self {
-                Self::Open {
-                    typed,
-                    scenes,
-                    before,
-                } => to_open(ui, typed, scenes, before),
+        let modal = Modal::new(Id::unique("dialog"))
+            .frame(frame)
+            .backdrop_color(look::UNDER_ALL.gamma_multiply(0.68))
+            .show(context, |ui| {
+                ui.set_width(width);
+                ui.spacing_mut().item_spacing.y = look::GAP;
 
-                Self::New { typed } => named(
-                    ui,
-                    "A new scene",
-                    "Make it",
-                    "a name, or a path to its file",
-                    typed,
-                )
-                .map(Answer::New),
+                match self {
+                    Self::Open {
+                        typed,
+                        scenes,
+                        before,
+                    } => to_open(ui, typed, scenes, before),
 
-                Self::NewProject { typed } => named(
-                    ui,
-                    "A new project",
-                    "Make it",
-                    "the folder it is made in",
-                    typed,
-                )
-                .map(Answer::NewProject),
+                    Self::New { typed } => {
+                        named(ui, "New scene", "Create", "Scene name or file path", typed)
+                            .map(Answer::New)
+                    }
 
-                Self::SaveAs { typed } => {
-                    named(ui, "Save the scene as", "Save", "a path to its file", typed)
-                        .map(Answer::SaveAs)
+                    Self::NewProject { typed } => {
+                        named(ui, "New project", "Create", "Project folder", typed)
+                            .map(Answer::NewProject)
+                    }
+
+                    Self::SaveAs { typed } => {
+                        named(ui, "Save scene as", "Save", "Scene file path", typed)
+                            .map(Answer::SaveAs)
+                    }
+
+                    Self::OfTheProject(project) => of_the_project(ui, project),
+                    Self::Unsaved { then } => unsaved(ui, then),
+                    Self::Left(left) => not_saved_before(ui, left),
                 }
-
-                Self::OfTheProject(project) => of_the_project(ui, project),
-                Self::Unsaved { then } => unsaved(ui, then),
-                Self::Left(left) => not_saved_before(ui, left),
-            }
-        });
+            });
 
         let given_up = modal.should_close() && !matches!(self, Self::Left(_));
 
@@ -137,6 +139,12 @@ fn typed_path(ui: &mut Ui, hint: &'static str, typed: &mut String) -> bool {
     entered
 }
 
+fn confirm(ui: &mut Ui, does: &str, enabled: bool) -> bool {
+    let button = Button::new(does).min_size(vec2(look::SECTION * 3.0, look::SECTION));
+
+    look::primary(ui, enabled, button).clicked()
+}
+
 fn named(
     ui: &mut Ui,
     title: &str,
@@ -145,15 +153,17 @@ fn named(
     typed: &mut String,
 ) -> Option<String> {
     ui.heading(title);
-    ui.add_space(6.0);
+    ui.add_space(look::GAP);
 
     let entered = typed_path(ui, hint, typed);
 
-    ui.add_space(8.0);
+    ui.add_space(look::PAD);
 
     let clicked = ui
-        .add_enabled(!typed.trim().is_empty(), egui::Button::new(does))
-        .clicked();
+        .with_layout(Layout::right_to_left(Align::Center), |ui| {
+            confirm(ui, does, !typed.trim().is_empty())
+        })
+        .inner;
 
     ((entered || clicked) && !typed.trim().is_empty()).then(|| typed.trim().to_owned())
 }
@@ -167,15 +177,16 @@ fn choices(ui: &mut Ui, heading: &str, sought: &str, paths: &[PathBuf]) -> Optio
         .collect();
 
     if !shown.is_empty() {
-        ui.add_space(4.0);
+        ui.add_space(look::SMALL);
         ui.label(RichText::new(heading).small().color(look::QUIET));
     }
 
     for (path, shown) in shown {
-        let button =
-            egui::Button::selectable(false, shown).min_size(egui::vec2(ui.available_width(), 0.0));
+        let button = Button::selectable(false, (Icon::Folder.atom(), shown.as_str(), Atom::grow()))
+            .min_size(vec2(ui.available_width(), look::ROW))
+            .truncate();
 
-        if ui.add(button).clicked() {
+        if ui.add(button).on_hover_text(&shown).clicked() {
             chosen = Some(path.clone());
         }
     }
@@ -189,19 +200,30 @@ fn to_open(
     scenes: &[PathBuf],
     before: &[PathBuf],
 ) -> Option<Answer> {
-    ui.heading("Open a scene or a project");
-    ui.add_space(6.0);
+    ui.heading("Open scene or project");
+    ui.add_space(look::GAP);
 
-    let entered = typed_path(ui, "a name, or a path to a scene or a project", typed);
+    let entered = typed_path(ui, "Search scenes or enter a path", typed);
 
-    ui.add_space(6.0);
+    ui.add_space(look::GAP);
 
     let chosen = ScrollArea::vertical()
-        .max_height(360.0)
+        .max_height(look::MENU.min(ui.ctx().content_rect().height() * 0.55))
         .show(ui, |ui| {
             let sought = typed.to_lowercase();
-            let before = choices(ui, "Opened before", &sought, before);
-            let here = choices(ui, "Scenes here", &sought, scenes);
+
+            ui.spacing_mut().item_spacing.y = look::TIGHT;
+
+            let before = choices(ui, "Recent", &sought, before);
+            let here = choices(ui, "Scenes", &sought, scenes);
+
+            if ui.min_size().y == 0.0 {
+                look::empty(
+                    ui,
+                    "No matching scenes",
+                    "Enter a file or project path to open it",
+                );
+            }
 
             before.or(here)
         })
@@ -222,7 +244,7 @@ fn said_or_not<T: Copy>(
 ) {
     let mut is_said = said.is_some();
 
-    if ui.add(Checkbox::new(&mut is_said, label)).changed() {
+    if look::checkbox(ui, &mut is_said, label).changed() {
         *said = is_said.then_some(unsaid);
     }
 
@@ -230,15 +252,15 @@ fn said_or_not<T: Copy>(
         Some(said) => edited(ui, said),
 
         None => {
-            ui.label(RichText::new("as the engine has it").color(look::QUIET));
+            ui.label(RichText::new("Engine default").color(look::QUIET));
         }
     });
     ui.end_row();
 }
 
 fn of_the_project(ui: &mut Ui, project: &mut Project) -> Option<Answer> {
-    ui.heading("The project");
-    ui.add_space(6.0);
+    ui.heading("Project settings");
+    ui.add_space(look::GAP);
 
     Grid::new("of the project").num_columns(2).show(ui, |ui| {
         ui.label("Name");
@@ -251,7 +273,7 @@ fn of_the_project(ui: &mut Ui, project: &mut Project) -> Option<Answer> {
 
         said_or_not(
             ui,
-            "Window's size",
+            "Window size",
             &mut project.window.size,
             [1280, 720],
             |ui, size| {
@@ -270,47 +292,47 @@ fn of_the_project(ui: &mut Ui, project: &mut Project) -> Option<Answer> {
             },
         );
 
-        ui.checkbox(&mut project.window.fills_the_screen, "Fills the screen");
-        ui.label(RichText::new("until a player says otherwise").color(look::QUIET));
+        look::checkbox(ui, &mut project.window.fills_the_screen, "Full screen");
+        ui.label(RichText::new("Initial window mode").color(look::QUIET));
         ui.end_row();
 
-        ui.checkbox(&mut project.flight, "One can fly about");
-        ui.label(RichText::new("as while a scene is made").color(look::QUIET));
+        look::checkbox(ui, &mut project.flight, "Allow flight");
+        ui.label(RichText::new("Use the editor flight controls").color(look::QUIET));
         ui.end_row();
     });
 
-    ui.add_space(6.0);
+    ui.add_space(look::GAP);
     ui.label(
-        RichText::new("What its game is played with is in project.toml, under bindings.")
+        RichText::new("Edit input bindings in project.toml.")
             .small()
             .color(look::QUIET),
     );
-    ui.add_space(8.0);
+    ui.add_space(look::PAD);
 
-    ui.button("Save")
-        .clicked()
-        .then(|| Answer::TheProjectIs(Box::new(project.clone())))
+    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        confirm(ui, "Save", true).then(|| Answer::TheProjectIs(Box::new(project.clone())))
+    })
+    .inner
 }
 
 fn unsaved(ui: &mut Ui, then: &Ask) -> Option<Answer> {
-    ui.heading("The scene has changes that are not saved");
-    ui.add_space(10.0);
+    ui.heading("Save changes to this scene?");
+    ui.label(RichText::new("Discarding changes cannot be undone.").color(look::QUIET));
+    ui.add_space(look::SPACE);
 
-    ui.horizontal(|ui| {
-        if ui.button("Save them").clicked() {
+    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        if confirm(ui, "Save", true) {
             return Some(Answer::SaveThen(then.clone()));
         }
 
         if ui
-            .button(RichText::new("Lose them").color(look::WRONG))
+            .button(RichText::new("Discard").color(look::WRONG))
             .clicked()
         {
             return Some(Answer::LoseThen(then.clone()));
         }
 
-        ui.button("Go on editing")
-            .clicked()
-            .then_some(Answer::Never)
+        ui.button("Cancel").clicked().then_some(Answer::Never)
     })
     .inner
 }
@@ -328,20 +350,20 @@ fn ago(ago: Duration) -> String {
 }
 
 fn not_saved_before(ui: &mut Ui, left: &Left) -> Option<Answer> {
-    ui.heading("Work on this scene was never saved");
-    ui.add_space(6.0);
+    ui.heading("Recover unsaved changes?");
+    ui.add_space(look::GAP);
     ui.label(format!(
         "The editor stopped {} ago with changes that are not in the file.",
         ago(left.ago)
     ));
-    ui.add_space(10.0);
+    ui.add_space(look::SPACE);
 
-    ui.horizontal(|ui| {
-        if ui.button("Take them up").clicked() {
+    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        if confirm(ui, "Recover", true) {
             return Some(Answer::TakesUp(left.text.clone()));
         }
 
-        ui.button(RichText::new("Lose them").color(look::WRONG))
+        ui.button(RichText::new("Discard").color(look::WRONG))
             .clicked()
             .then_some(Answer::LeavesIt)
     })

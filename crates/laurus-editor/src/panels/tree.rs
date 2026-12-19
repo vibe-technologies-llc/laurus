@@ -1,23 +1,21 @@
 use std::collections::BTreeSet;
 
-use egui::{Align2, Color32, RichText, ScrollArea, Sense, Stroke, TextEdit, Ui, pos2, vec2};
+use egui::{Button, Rect, RichText, ScrollArea, Sense, Ui, vec2};
 use laurus_scene::{Id, Place, Written};
 
 use crate::{
     bench::{Ask, Bench},
     document::Document,
-    glyph, look,
+    glyph::Icon,
+    look::{self, INDENT, ROW},
 };
-
-const ROW: f32 = 20.0;
-const INDENT: f32 = 14.0;
 
 struct Row {
     id: Id,
     depth: usize,
     has_children: bool,
     named: String,
-    glyph: &'static str,
+    glyph: Icon,
     is_placed: bool,
 }
 
@@ -32,25 +30,25 @@ pub struct Tree {
 #[derive(Clone)]
 struct Carried(BTreeSet<Id>);
 
-pub fn glyph_of(written: &Written) -> &'static str {
-    const KNOWN: [(&str, &str); 11] = [
-        ("view", glyph::VIEW),
-        ("lamp", glyph::LAMP),
-        ("walker", glyph::WALKER),
-        ("model", glyph::MODEL),
-        ("sound", glyph::SOUND),
-        ("script", glyph::SCRIPT),
-        ("solid", glyph::SOLID),
-        ("button", glyph::BUTTON),
-        ("words", glyph::WORDS),
-        ("picture", glyph::PICTURE),
-        ("panel", glyph::PANEL),
+pub fn glyph_of(written: &Written) -> Icon {
+    const KNOWN: [(&str, Icon); 11] = [
+        ("view", Icon::Camera),
+        ("lamp", Icon::Lamp),
+        ("walker", Icon::Person),
+        ("model", Icon::Model),
+        ("sound", Icon::Sound),
+        ("script", Icon::Script),
+        ("solid", Icon::Model),
+        ("button", Icon::Select),
+        ("words", Icon::Words),
+        ("picture", Icon::Picture),
+        ("panel", Icon::Panel),
     ];
 
     KNOWN
         .into_iter()
         .find(|(part, _)| written.parts.contains_key(*part))
-        .map_or(glyph::PLAIN, |(_, glyph)| glyph)
+        .map_or(Icon::Entity, |(_, glyph)| glyph)
 }
 
 fn rows_of(document: &Document, open: &BTreeSet<Id>, sought: &str) -> Vec<Row> {
@@ -117,23 +115,22 @@ fn rows_of(document: &Document, open: &BTreeSet<Id>, sought: &str) -> Vec<Row> {
 impl Tree {
     pub fn show(&mut self, ui: &mut Ui, bench: &mut Bench) {
         ui.horizontal(|ui| {
-            ui.menu_button("Add", |ui| add_menu(ui, bench));
+            let width = ui.available_width() - look::ICON - 2.0 * look::PAD - look::GAP;
 
-            if ui
-                .add(
-                    TextEdit::singleline(&mut self.sought)
-                        .hint_text("Search")
-                        .desired_width(f32::INFINITY),
-                )
-                .changed()
-            {
+            if look::search(ui, &mut self.sought, width).changed() {
                 self.made_of = None;
             }
+
+            ui.menu_button(Icon::Add.atom(), |ui| add_menu(ui, bench))
+                .response
+                .on_hover_text("Add an entity");
         });
 
+        ui.add_space(look::SMALL);
         self.opens_down_to_the_foremost(bench);
 
         let Some(document) = &bench.document else {
+            look::empty(ui, "No scene open", "Open a scene with Ctrl+O");
             return;
         };
 
@@ -142,9 +139,13 @@ impl Tree {
             self.made_of = Some(document.revision());
         }
 
-        let whole = ui.selectable_label(
-            bench.chosen.is_empty(),
-            format!("{}  The scene itself", glyph::WHOLE),
+        let whole = ui.add(
+            Button::selectable(
+                bench.chosen.is_empty(),
+                (Icon::Scene.atom(), "Scene settings", egui::Atom::grow()),
+            )
+            .min_size(vec2(ui.available_width(), ROW))
+            .truncate(),
         );
 
         if whole.clicked() {
@@ -153,6 +154,17 @@ impl Tree {
 
         if let Some(carried) = whole.dnd_release_payload::<Carried>() {
             hangs(bench, &carried.0, None);
+        }
+
+        ui.separator();
+        ui.spacing_mut().item_spacing.y = look::TIGHT;
+
+        if self.rows.is_empty() {
+            if self.sought.is_empty() {
+                look::empty(ui, "No entities", "Use + to add one");
+            } else {
+                look::empty(ui, "No matching entities", "Try a name, ID or part");
+            }
         }
 
         let mut scroll = ScrollArea::vertical().auto_shrink(false);
@@ -232,58 +244,63 @@ impl Tree {
         let is_chosen = bench.chosen.contains(&row.id);
         let painter = ui.painter_at(rect);
 
-        if is_chosen {
-            painter.rect_filled(rect, 3.0, look::CHOSEN);
-        } else if response.hovered() {
-            painter.rect_filled(rect, 3.0, look::RAISED);
-        }
+        look::row(ui, &response, is_chosen);
 
-        let left = rect.left() + 4.0 + row.depth as f32 * INDENT;
-        let middle = rect.center().y;
-        let font = egui::TextStyle::Body.resolve(ui.style());
+        let inset = (row.depth as f32 * INDENT).min((rect.width() - 4.0 * INDENT).max(0.0));
+        let turn_at = rect.left_center() + vec2(look::GAP + INDENT * 0.5 + inset, 0.0);
+        let icon_at = turn_at + vec2(INDENT + look::TIGHT, 0.0);
         let mut opens = false;
+
+        if row.depth > 0 {
+            painter.vline(
+                turn_at.x - INDENT,
+                rect.expand(look::THIN).y_range(),
+                look::stroke(look::BORDER),
+            );
+        }
 
         if row.has_children {
             let turn = ui.interact(
-                egui::Rect::from_center_size(pos2(left + 5.0, middle), vec2(14.0, ROW)),
+                Rect::from_center_size(turn_at, vec2(INDENT, ROW)),
                 response.id.with("turn"),
                 Sense::click(),
             );
-            let is_open = self.open.contains(&row.id);
+            let icon = if self.open.contains(&row.id) {
+                Icon::Open
+            } else {
+                Icon::Closed
+            };
 
-            painter.text(
-                pos2(left + 5.0, middle),
-                Align2::CENTER_CENTER,
-                if is_open { glyph::OPEN } else { glyph::SHUT },
-                font.clone(),
+            icon.paint(
+                &painter,
+                turn_at,
                 if turn.hovered() {
-                    Color32::WHITE
+                    look::BRIGHT
                 } else {
                     look::QUIET
                 },
             );
-
             opens = turn.clicked();
         }
 
-        painter.text(
-            pos2(left + 21.0, middle),
-            Align2::CENTER_CENTER,
-            row.glyph,
-            font.clone(),
-            look::ACCENT,
+        let colour = match (is_chosen, row.is_placed) {
+            (true, _) => look::BRIGHT,
+            (false, true) => look::HIGHLIGHT,
+            (false, false) => look::TEXT,
+        };
+
+        row.glyph.paint(
+            &painter,
+            icon_at,
+            if is_chosen { look::ACCENT } else { look::QUIET },
         );
-        painter.text(
-            pos2(left + 33.0, middle),
-            Align2::LEFT_CENTER,
-            &row.named,
-            font,
-            match (is_chosen, row.is_placed) {
-                (true, _) => Color32::WHITE,
-                (false, true) => look::BACKWARD.lerp_to_gamma(Color32::WHITE, 0.35),
-                (false, false) => look::TEXT,
-            },
-        );
+
+        let mut text = rect.shrink(look::SMALL);
+
+        text.min.x = icon_at.x + look::ICON * 0.5 + look::PAD;
+        look::name(ui, text, &row.named, colour);
+
+        let response = response.on_hover_text(format!("{}    Double-click to frame (F)", row.id));
 
         if opens {
             return true;
@@ -313,9 +330,9 @@ impl Tree {
 
         if response.dnd_hover_payload::<Carried>().is_some() {
             painter.rect_stroke(
-                rect.shrink(0.5),
-                3.0,
-                Stroke::new(1.0, look::ACCENT),
+                rect,
+                look::ROUND,
+                look::stroke(look::FOCUS),
                 egui::StrokeKind::Inside,
             );
         }

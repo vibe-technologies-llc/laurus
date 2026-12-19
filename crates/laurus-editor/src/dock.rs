@@ -1,10 +1,14 @@
-use egui::{Color32, Frame, Margin, Stroke, Ui, Visuals, WidgetText};
+use egui::{
+    Align2, Color32, CursorIcon, FontId, Frame, HighlightState, Id, Margin, Response, Role, Sense,
+    Stroke, Ui, Vec2, Visuals, WidgetInfo, WidgetText, vec2,
+};
 use egui_tiles::{
     Behavior, Container, SimplificationOptions, TabState, TileId, Tiles, Tree, UiResponse,
 };
 
 use crate::{
     bench::Bench,
+    glyph::Icon,
     look,
     panels::{
         files::Files,
@@ -13,8 +17,6 @@ use crate::{
         viewport::{Sight, Viewport},
     },
 };
-
-const HEIGHT_OF_THE_TABS: f32 = 25.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Pane {
@@ -33,6 +35,16 @@ impl Pane {
         Self::Files,
         Self::Messages,
     ];
+
+    const fn title(self) -> (&'static str, Icon) {
+        match self {
+            Self::Entities => ("Entities", Icon::Tree),
+            Self::View => ("Viewport", Icon::Viewport),
+            Self::Parts => ("Inspector", Icon::Inspector),
+            Self::Files => ("Files", Icon::Folder),
+            Self::Messages => ("Messages", Icon::Messages),
+        }
+    }
 
     pub const fn word(self) -> &'static str {
         match self {
@@ -62,7 +74,7 @@ pub struct Shown<'a, 'b> {
     pub sight: Option<&'a Sight<'b>>,
 }
 
-pub fn laid_out() -> Tree<Pane> {
+pub fn laid_out(size: Vec2) -> Tree<Pane> {
     let mut tiles = Tiles::default();
 
     let entities = tiles.insert_pane(Pane::Entities);
@@ -75,11 +87,28 @@ pub fn laid_out() -> Tree<Pane> {
     let middle = tiles.insert_vertical_tile(vec![view, below]);
     let all = tiles.insert_horizontal_tile(vec![entities, middle, parts]);
 
-    share(&mut tiles, middle, &[(view, 3.4), (below, 1.0)]);
+    let left = (size.x * 0.17).clamp(168.0, 300.0);
+    let right = (size.x * 0.26).clamp(252.0, 416.0);
+    let pitch = look::ROW + look::TIGHT;
+    let above =
+        look::TAB + 2.0 * f32::from(look::INSET) + look::CONTROL + 2.0 * look::SMALL + look::GAP;
+
+    let rows = ((size.y * 0.25 - above) / pitch).round().clamp(3.0, 9.0);
+    let bottom = above + rows * pitch;
+
+    share(
+        &mut tiles,
+        middle,
+        &[(view, (size.y - bottom).max(bottom)), (below, bottom)],
+    );
     share(
         &mut tiles,
         all,
-        &[(entities, 0.85), (middle, 3.6), (parts, 1.15)],
+        &[
+            (entities, left),
+            (middle, (size.x - left - right).max(left)),
+            (parts, right),
+        ],
     );
 
     dock_of(all, tiles)
@@ -91,8 +120,10 @@ pub fn dock_of(root: TileId, tiles: Tiles<Pane>) -> Tree<Pane> {
 
 fn share(tiles: &mut Tiles<Pane>, within: TileId, shares: &[(TileId, f32)]) {
     if let Some(egui_tiles::Tile::Container(Container::Linear(line))) = tiles.get_mut(within) {
-        for (tile, share) in shares {
-            line.shares.set_share(*tile, *share);
+        let average = shares.iter().map(|(_, size)| size).sum::<f32>() / shares.len() as f32;
+
+        for (tile, size) in shares {
+            line.shares.set_share(*tile, size / average);
         }
     }
 }
@@ -107,7 +138,7 @@ impl Behavior<Pane> for Shown<'_, '_> {
 
         Frame::new()
             .fill(look::PANEL)
-            .inner_margin(Margin::same(6))
+            .inner_margin(Margin::same(look::INSET))
             .show(ui, |ui| {
                 ui.set_min_size(ui.available_size());
 
@@ -129,7 +160,7 @@ impl Behavior<Pane> for Shown<'_, '_> {
     }
 
     fn tab_title_for_pane(&mut self, pane: &Pane) -> WidgetText {
-        look::spoken(pane.word()).into()
+        pane.title().0.into()
     }
 
     fn simplification_options(&self) -> SimplificationOptions {
@@ -140,38 +171,97 @@ impl Behavior<Pane> for Shown<'_, '_> {
     }
 
     fn tab_bar_height(&self, _: &egui::Style) -> f32 {
-        HEIGHT_OF_THE_TABS
+        look::TAB
     }
 
     fn gap_width(&self, _: &egui::Style) -> f32 {
-        2.0
+        look::SPLIT
+    }
+
+    fn resize_stroke(&self, _: &Ui, _: Id, state: HighlightState) -> Stroke {
+        let colour = match state {
+            HighlightState::Idle => look::UNDER_ALL,
+            HighlightState::Hovered => look::DOWN,
+            HighlightState::Active => look::ACCENT,
+        };
+
+        Stroke::new(look::SPLIT, colour)
     }
 
     fn tab_bar_color(&self, _: &Visuals) -> Color32 {
-        look::UNDER_ALL
+        look::WINDOW
     }
 
-    fn tab_bg_color(&self, _: &Visuals, _: &Tiles<Pane>, _: TileId, state: &TabState) -> Color32 {
-        if state.active {
-            look::PANEL
-        } else {
-            look::UNDER_ALL
-        }
-    }
-
-    fn tab_text_color(&self, _: &Visuals, _: &Tiles<Pane>, _: TileId, state: &TabState) -> Color32 {
-        if state.active {
+    fn tab_ui(
+        &mut self,
+        tiles: &mut Tiles<Pane>,
+        ui: &mut Ui,
+        id: Id,
+        tile: TileId,
+        state: &TabState,
+    ) -> Response {
+        let (name, icon) = match tiles.get(tile) {
+            Some(egui_tiles::Tile::Pane(pane)) => pane.title(),
+            _ => ("Group", Icon::Panel),
+        };
+        let colour = if state.active {
             look::TEXT
         } else {
             look::QUIET
+        };
+
+        let title =
+            ui.painter()
+                .layout_no_wrap(name.to_owned(), FontId::proportional(look::BODY), colour);
+        let width = look::SPACE * 2.0 + look::ICON + look::GAP + title.size().x;
+
+        let (_, rect) = ui.allocate_space(vec2(width, ui.available_height()));
+        let response = ui
+            .interact(rect, id, Sense::click_and_drag())
+            .on_hover_cursor(CursorIcon::Grab);
+
+        response.widget_info(|| {
+            WidgetInfo::selected(Role::Button, ui.is_enabled(), state.active, name)
+        });
+
+        if !state.is_being_dragged {
+            let paint = ui.painter();
+            let fill = if response.is_pointer_button_down_on() {
+                look::PRESSED
+            } else if response.hovered() {
+                look::HOVERED
+            } else if state.active {
+                look::PANEL
+            } else {
+                look::WINDOW
+            };
+
+            paint.rect_filled(rect, 0.0, fill);
+
+            if state.active || response.has_focus() {
+                paint.hline(
+                    rect.x_range(),
+                    rect.top() + look::THIN,
+                    Stroke::new(look::RULE, look::ACCENT),
+                );
+            }
+
+            let start = rect.left_center() + vec2(look::SPACE, 0.0);
+
+            icon.paint(
+                paint,
+                start + vec2(look::ICON * 0.5, 0.0),
+                if state.active { look::ACCENT } else { colour },
+            );
+            paint.galley(
+                Align2::LEFT_CENTER
+                    .anchor_size(start + vec2(look::ICON + look::GAP, 0.0), title.size())
+                    .min,
+                title,
+                colour,
+            );
         }
-    }
 
-    fn tab_outline_stroke(&self, _: &Visuals, _: &Tiles<Pane>, _: TileId, _: &TabState) -> Stroke {
-        Stroke::NONE
-    }
-
-    fn tab_bar_hline_stroke(&self, _: &Visuals) -> Stroke {
-        Stroke::NONE
+        response
     }
 }

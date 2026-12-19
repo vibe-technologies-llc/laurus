@@ -1,8 +1,7 @@
 use std::collections::BTreeSet;
 
 use egui::{
-    Align2, Color32, Key, PointerButton, Pos2, Rect, Response, RichText, Sense, Stroke, Ui, Vec2,
-    vec2,
+    Color32, Key, PointerButton, Pos2, Rect, Response, RichText, Sense, Stroke, Ui, Vec2, vec2,
 };
 use glam::{DVec3, EulerRot, Mat3, Quat, Vec3};
 use laurus_render::{Aspect, Standing as InTheWorld, View};
@@ -16,19 +15,18 @@ use crate::{
     document::{Document, Hand, Stood},
     face::stands_in_the_world,
     files::Found,
-    glyph,
+    glyph::Icon,
     handles::{Grip, Handles, Tool, paint_the_axes},
     look,
     moving::is_held_by_a_joint,
 };
 
 const MOST_MARKS: usize = 4096;
-const WIDTH_OF_AN_OUTLINE: f32 = 2.0;
 const METRES_A_MARK_STANDS_OUT: f32 = 0.5;
 const SHARE_OF_A_HIDDEN_MARK: f32 = 0.25;
 const MOST_OUTLINED: usize = 256;
 const FARTHEST_MARK: f64 = 250.0;
-const AROUND_A_MARK: f32 = 11.0;
+const AROUND_A_MARK: f32 = 13.0;
 const METRES_AHEAD_AT_FIRST: f32 = 5.0;
 const FARTHEST_PLACED: f32 = 60.0;
 const NEARER_A_POINT: f32 = 0.0025;
@@ -79,7 +77,7 @@ struct Pointing {
 #[derive(Default)]
 struct Marks {
     made_of: Option<u64>,
-    marks: Vec<(Id, &'static str)>,
+    marks: Vec<(Id, Icon)>,
 }
 
 pub struct Viewport {
@@ -286,6 +284,24 @@ impl Viewport {
             self.shown_in.left_bottom() + vec2(42.0, -42.0),
             &painter,
         );
+
+        if let (Some(id), Some(pointer), None) = (&marked, pointer, &self.gripped) {
+            let text = egui::WidgetText::from(id.as_str()).into_galley(
+                ui,
+                Some(egui::TextWrapMode::Truncate),
+                (self.shown_in.width() - 2.0 * look::INDENT).max(0.0),
+                egui::TextStyle::Body,
+            );
+            let size = text.size() + vec2(2.0 * look::PAD, 2.0 * look::SMALL);
+            let corner = pointer + vec2(look::INDENT, -look::INDENT - size.y);
+            let bounds = self.shown_in.shrink(look::SMALL);
+
+            let start = corner.min(bounds.max - size).max(bounds.min);
+            let label = Rect::from_min_size(start, size);
+
+            painter.rect_filled(label, look::ROUND, look::WINDOW);
+            painter.galley(start + vec2(look::PAD, look::SMALL), text, look::TEXT);
+        }
 
         self.drags(ui, &response, (bench, sight.stage), handles, held, &camera);
         self.clicks(ui, &response, bench, marked);
@@ -576,7 +592,13 @@ impl Viewport {
 
             let is_chosen = bench.chosen.contains(id);
             let faint = (1.0 - away / FARTHEST_MARK) as f32;
-            let colour = if is_chosen { look::ACCENT } else { look::TEXT };
+            let hovered = pointer.is_some_and(|point| point.distance(at) <= AROUND_A_MARK);
+
+            let colour = if is_chosen || hovered {
+                look::ACCENT
+            } else {
+                look::TEXT
+            };
 
             let within = Rect::from_center_size(at, Vec2::splat(AROUND_A_MARK * 2.0 + 2.0))
                 .intersect(self.shown_in);
@@ -594,16 +616,10 @@ impl Viewport {
             painter.circle(
                 at,
                 AROUND_A_MARK,
-                look::UNDER_ALL.gamma_multiply(0.7 * faint),
-                Stroke::new(1.0, colour.gamma_multiply(0.8 * faint)),
+                look::UNDER_ALL.gamma_multiply(0.88 * faint),
+                look::stroke(colour.gamma_multiply(0.8 * faint)),
             );
-            painter.text(
-                at,
-                Align2::CENTER_CENTER,
-                glyph,
-                egui::FontId::proportional(13.0),
-                colour.gamma_multiply(faint),
-            );
+            glyph.paint(&painter, at, colour.gamma_multiply(faint));
 
             if let Some(pointer) = pointer {
                 let off = pointer.distance(at);
@@ -612,18 +628,6 @@ impl Viewport {
                     marked = Some((off, id));
                 }
             }
-        }
-
-        if let Some((_, id)) = marked
-            && let Some(pointer) = pointer
-        {
-            painter.text(
-                pointer + vec2(14.0, -14.0),
-                Align2::LEFT_BOTTOM,
-                id,
-                egui::FontId::proportional(12.0),
-                Color32::WHITE,
-            );
         }
 
         marked.map(|(_, id)| id.clone())
@@ -635,7 +639,7 @@ impl Viewport {
         };
 
         for id in bench.chosen.iter().take(MOST_OUTLINED) {
-            let stroke = Stroke::new(WIDTH_OF_AN_OUTLINE, colour_around(bench, id));
+            let stroke = Stroke::new(look::RULE, colour_around(bench, id));
             let line = |from, to| {
                 if let Some(shown) = camera.shows_line(from, to) {
                     painter.line_segment(shown, stroke);
@@ -682,7 +686,7 @@ pub fn pointed_out(bench: &Bench, pixels_a_point: f32) -> PointedOut {
             .iter()
             .map(|id| (id.clone(), colour_around(bench, id).to_array()))
             .collect(),
-        wide: WIDTH_OF_AN_OUTLINE * pixels_a_point,
+        wide: look::RULE * pixels_a_point,
     }
 }
 
@@ -729,45 +733,68 @@ fn frustum(standing: &Standing, field: f32, aspect: f32, line: impl Fn(DVec3, DV
     }
 }
 
-pub fn tools(ui: &mut Ui, bench: &mut Bench) {
-    const TOOLS: [(Tool, &str, &str); 4] = [
-        (Tool::Select, "Choose", "Q"),
-        (Tool::Move, "Move", "W. Hold Ctrl to move by quarter metres"),
-        (Tool::Turn, "Turn", "E. Hold Ctrl to turn by 15°"),
-        (Tool::Scale, "Scale", "R. Hold Ctrl to scale by tenths"),
+pub fn tools(ui: &mut Ui, bench: &mut Bench, compact: bool) {
+    const TOOLS: [(Tool, Icon, &str, &str); 4] = [
+        (Tool::Select, Icon::Select, "Select", "Select (Q)"),
+        (
+            Tool::Move,
+            Icon::Move,
+            "Move",
+            "Move (W)   Ctrl snaps to 0.25 m",
+        ),
+        (
+            Tool::Turn,
+            Icon::Turn,
+            "Turn",
+            "Turn (E)   Ctrl snaps to 15°",
+        ),
+        (
+            Tool::Scale,
+            Icon::Scale,
+            "Scale",
+            "Scale (R)   Ctrl snaps to 0.1",
+        ),
     ];
 
-    for (tool, said, what) in TOOLS {
-        ui.selectable_value(&mut bench.tool, tool, said)
-            .on_hover_text(what);
+    for (tool, icon, said, what) in TOOLS {
+        let response = if compact {
+            ui.selectable_value(&mut bench.tool, tool, icon.atom())
+        } else {
+            ui.selectable_value(&mut bench.tool, tool, (icon.atom(), said))
+        };
+
+        response.on_hover_text(what);
     }
 
     ui.separator();
 
     let own = if bench.in_its_own_axes {
-        "Its axes"
+        "Local"
     } else {
-        "World axes"
+        "World"
     };
 
     if ui
         .button(own)
-        .on_hover_text("Whose axes the handles follow (X)")
+        .on_hover_text("Switch between local and world axes (X)")
         .clicked()
     {
         bench.in_its_own_axes = !bench.in_its_own_axes;
     }
 
-    ui.selectable_label(bench.shows_what_is_not_seen, glyph::MARKS)
-        .on_hover_text("Mark lamps, views, sounds and people")
+    if ui
+        .selectable_label(bench.shows_what_is_not_seen, Icon::Marks.atom())
+        .on_hover_text("Show lamps, views, sounds and people")
         .clicked()
-        .then(|| bench.shows_what_is_not_seen = !bench.shows_what_is_not_seen);
+    {
+        bench.shows_what_is_not_seen = !bench.shows_what_is_not_seen;
+    }
 }
 
 pub fn shows_menu(ui: &mut Ui, bench: &mut Bench) {
     let said = match bench.reveals {
-        None => RichText::new("Shows"),
-        Some(aspect) => RichText::new(look::spoken(aspect.name())).color(look::PLAYING),
+        None => RichText::new("Display"),
+        Some(aspect) => RichText::new(look::spoken(aspect.name())).color(look::ACCENT),
     };
 
     ui.menu_button(said, |ui| {
@@ -784,9 +811,9 @@ pub fn shows_menu(ui: &mut Ui, bench: &mut Bench) {
         }
 
         ui.separator();
-        ui.checkbox(&mut bench.reveals_beside, "Beside the picture")
+        look::checkbox(ui, &mut bench.reveals_beside, "Beside the picture")
             .on_hover_text("The picture on the left and what is shown of it on the right");
-        ui.checkbox(&mut bench.hides_the_interface, "Without the interface")
+        look::checkbox(ui, &mut bench.hides_the_interface, "Without the interface")
             .on_hover_text("Leave out the panels, words and buttons of the game");
     });
 }

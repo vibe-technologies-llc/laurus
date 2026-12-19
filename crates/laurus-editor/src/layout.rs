@@ -154,14 +154,16 @@ mod tests {
 
     #[test]
     fn panes_are_put_back_where_they_were() {
-        let value = written(&laid_out()).expect("a layout");
-        let text =
-            toml::to_string(&toml::Table::from_iter([("panes".to_owned(), value)])).expect("text");
-        let again: toml::Table = text.parse().expect("a table");
+        for size in [egui::vec2(1280.0, 720.0), egui::vec2(2560.0, 1440.0)] {
+            let value = written(&laid_out(size)).expect("a layout");
+            let text = toml::to_string(&toml::Table::from_iter([("panes".to_owned(), value)]))
+                .expect("text");
+            let again: toml::Table = text.parse().expect("a table");
 
-        let tree = read(&again["panes"]).expect("a tree");
+            let tree = read(&again["panes"]).expect("a tree");
 
-        assert_eq!(written(&tree), Some(again["panes"].clone()));
+            assert_eq!(written(&tree), Some(again["panes"].clone()));
+        }
     }
 
     #[test]

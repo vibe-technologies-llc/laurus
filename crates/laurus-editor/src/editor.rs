@@ -3,7 +3,10 @@ use std::{
     time::Duration,
 };
 
-use egui::{Button, Event as Heard, Key as Pressed, Modifiers, Panel, RichText, Slider, Ui};
+use egui::{
+    Align, Button, Event as Heard, Frame, Key as Pressed, Layout, Margin, Modifiers, Panel,
+    RichText, Slider, Ui, vec2,
+};
 use glam::DVec3;
 use laurus_platform::{Button as PointerButton, Event, Key, Press, Size};
 use laurus_render::{Area, Aspect, Exposure, Overlay, Room, View};
@@ -19,7 +22,7 @@ use crate::{
     dock::{Pane, Panels, Shown, laid_out},
     error::{Error, Result},
     face::{Face, pixels_of},
-    glyph,
+    glyph::{self, Icon},
     handles::Tool,
     layout,
     log::Messages,
@@ -47,7 +50,7 @@ struct Told {
 
 pub struct Editor {
     face: Face,
-    dock: egui_tiles::Tree<Pane>,
+    dock: Option<egui_tiles::Tree<Pane>>,
     panels: Panels,
     bench: Bench,
     memory: Memory,
@@ -121,7 +124,7 @@ impl Editor {
     pub fn new(messages: Messages, folders: Folders) -> Self {
         Self {
             face: Face::default(),
-            dock: laid_out(),
+            dock: None,
             panels: Panels::default(),
             bench: Bench::new(messages, folders),
             memory: Memory::default(),
@@ -146,7 +149,7 @@ impl Editor {
         self.unsaved = Unsaved::within(&self.bench.folders.settings);
 
         if let Some(panes) = self.memory.panes().and_then(layout::read) {
-            self.dock = panes;
+            self.dock = Some(panes);
         }
 
         self
@@ -168,7 +171,7 @@ impl Editor {
                 .stands(document.path(), view.position, view.toward);
         }
 
-        if let Some(panes) = layout::written(&self.dock) {
+        if let Some(panes) = self.dock.as_ref().and_then(layout::written) {
             self.memory.panes_are(panes);
         }
 
@@ -297,7 +300,7 @@ impl Editor {
                 }
             }
 
-            Ask::PanesPutBack => self.dock = laid_out(),
+            Ask::PanesPutBack => self.dock = None,
 
             Ask::Save => {
                 self.save();
@@ -698,14 +701,15 @@ impl Editor {
 
             menu(ui, bench, views);
             status(ui, bench, &told, *is_in_the_game);
-            dock.ui(
-                &mut Shown {
-                    bench,
-                    panels,
-                    sight: sight.as_ref(),
-                },
-                ui,
-            );
+            dock.get_or_insert_with(|| laid_out(ui.available_size()))
+                .ui(
+                    &mut Shown {
+                        bench,
+                        panels,
+                        sight: sight.as_ref(),
+                    },
+                    ui,
+                );
 
             if let Some(dialog) = dialog
                 && let Some(given) = dialog.show(ui.ctx())
@@ -951,35 +955,76 @@ fn shortcuts(ui: &Ui, bench: &mut Bench, types: bool) {
     }
 }
 
+fn bar(fill: egui::Color32) -> Frame {
+    Frame::new()
+        .fill(fill)
+        .inner_margin(Margin::symmetric(look::INSET, 0))
+}
+
 fn menu(ui: &mut Ui, bench: &mut Bench, views: &[(String, View)]) {
-    Panel::top("menu").exact_size(32.0).show(ui, |ui| {
-        ui.horizontal_centered(|ui| {
-            scene_menu(ui, bench);
-            edit_menu(ui, bench);
-            ui.menu_button("Views", |ui| views_menu(ui, bench, views));
-            shows_menu(ui, bench);
-            ui.menu_button("Sound", |ui| sound_menu(ui, bench));
-            ui.separator();
-            tools(ui, bench);
-            ui.separator();
-            play_button(ui, bench);
+    Panel::top("menu")
+        .exact_size(look::BAR)
+        .frame(bar(look::PANEL))
+        .show(ui, |ui| {
+            ui.horizontal_centered(|ui| {
+                let width = ui.available_width();
+                let compact = width < 1000.0;
+                let (logo, _) =
+                    ui.allocate_exact_size(egui::Vec2::splat(look::ROW), egui::Sense::hover());
 
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if let Some(document) = &bench.document {
-                    let unsaved = if document.is_unsaved() {
-                        glyph::UNSAVED
-                    } else {
-                        ""
-                    };
+                Icon::Laurus.paint(ui.painter(), logo.center(), look::ACCENT);
 
-                    let said = RichText::new(format!("{unsaved}  {}", bench.called(document)));
-
-                    ui.add(egui::Label::new(said.color(look::QUIET)).truncate())
-                        .on_hover_text(document.path().display().to_string());
+                if !compact {
+                    ui.label(RichText::new("Laurus").heading().strong());
+                    ui.add_space(look::GAP);
                 }
+
+                ui.separator();
+                ui.spacing_mut().item_spacing.x = look::TIGHT;
+
+                let mut menus = |ui: &mut Ui| {
+                    scene_menu(ui, bench);
+                    edit_menu(ui, bench);
+                    ui.menu_button("Views", |ui| views_menu(ui, bench, views));
+                    shows_menu(ui, bench);
+                    ui.menu_button("Sound", |ui| sound_menu(ui, bench));
+                };
+
+                if width < 780.0 {
+                    ui.menu_button("Menu", menus);
+                } else {
+                    ui.scope(|ui| {
+                        let inactive = &mut ui.visuals_mut().widgets.inactive;
+
+                        inactive.weak_bg_fill = egui::Color32::TRANSPARENT;
+                        inactive.bg_stroke = egui::Stroke::NONE;
+                        menus(ui);
+                    });
+                }
+
+                ui.separator();
+                tools(ui, bench, compact);
+
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    play_button(ui, bench);
+
+                    if let Some(document) = &bench.document
+                        && ui.available_width() > look::BAR
+                    {
+                        let unsaved = if document.is_unsaved() {
+                            glyph::UNSAVED
+                        } else {
+                            ""
+                        };
+                        let said = RichText::new(format!("{unsaved}  {}", bench.called(document)));
+
+                        ui.add_space(look::SPACE);
+                        ui.add(egui::Label::new(said.color(look::QUIET)).truncate())
+                            .on_hover_text(document.path().display().to_string());
+                    }
+                });
             });
         });
-    });
 }
 
 fn scene_menu(ui: &mut Ui, bench: &mut Bench) {
@@ -1097,17 +1142,16 @@ fn edit_menu(ui: &mut Ui, bench: &mut Bench) {
 }
 
 fn play_button(ui: &mut Ui, bench: &mut Bench) {
-    let (said, ask, colour) = if bench.plays {
-        (format!("{}  Stop", glyph::STOP), Ask::Stop, look::PLAYING)
+    let (said, ask) = if bench.plays {
+        (format!("{}  Stop", glyph::STOP), Ask::Stop)
     } else {
-        (format!("{}  Play", glyph::PLAY), Ask::Play, look::ACCENT)
+        (format!("{}  Play", glyph::PLAY), Ask::Play)
     };
 
-    let button = Button::new(RichText::new(said).color(colour));
+    let button = Button::new(said).min_size(vec2(look::CONTROL * 3.0, look::SECTION));
 
-    if ui
-        .add_enabled(bench.document.is_some(), button)
-        .on_hover_text("F5. While it plays, Esc gives the pointer back and then stops it")
+    if look::primary(ui, bench.document.is_some(), button)
+        .on_hover_text("Play or stop (F5)\nEsc releases the pointer, then stops the game")
         .clicked()
     {
         bench.asks.push(ask);
@@ -1115,73 +1159,90 @@ fn play_button(ui: &mut Ui, bench: &mut Bench) {
 }
 
 fn status(ui: &mut Ui, bench: &Bench, told: &Told, is_in_the_game: bool) {
-    Panel::bottom("status").exact_size(24.0).show(ui, |ui| {
-        ui.horizontal_centered(|ui| {
-            let quiet = |said: String| RichText::new(said).color(look::QUIET);
-
-            if told.fraction_of_a_second > 0.0 {
-                ui.label(quiet(format!("{:.1} ms", told.fraction_of_a_second * 1e3)));
-            }
-
-            let gigabytes = |bytes: u64| bytes as f64 / f64::from(1 << 30);
-
-            ui.label(quiet(format!(
-                "{:.1} of {:.1} GB",
-                gigabytes(told.room.used),
-                gigabytes(told.room.most)
-            )))
-            .on_hover_text("Memory of the graphics device in use, by everything that runs");
-
-            if let Some(document) = &bench.document {
-                ui.label(quiet(format!(
-                    "{} entities",
-                    document.scene().entities.len()
-                )));
-            }
-
-            if bench.chosen.len() > 1 {
-                ui.label(quiet(format!("{} chosen", bench.chosen.len())));
-            }
-
-            if let Some(opens_for) = told.opens_for {
-                ui.label(quiet(format!("opening, {:.0} s", opens_for.as_secs_f32())));
-            }
-
-            if let Some(brings) = &told.brings {
-                ui.spinner();
-                ui.label(quiet(format!("bringing in {brings}")));
-            }
-
-            if told.missing > 0 {
-                ui.label(
-                    RichText::new(format!("{} models are missing", told.missing))
-                        .color(look::WARNING),
-                );
-            }
-
-            if bench.plays {
-                let said = if is_in_the_game {
-                    "playing; Esc gives the pointer back"
+    Panel::bottom("status")
+        .exact_size(look::STATUS)
+        .frame(bar(look::WINDOW))
+        .show(ui, |ui| {
+            ui.horizontal_centered(|ui| {
+                let quiet = |said: String| RichText::new(said).small().color(look::QUIET);
+                let wide = ui.available_width() > 900.0;
+                let (state, tone) = if bench.plays {
+                    ("Playing", look::SUCCESS)
                 } else {
-                    "playing; click into the view to take part"
+                    ("Editing", look::ACCENT)
                 };
 
-                ui.label(RichText::new(said).color(look::PLAYING));
-            }
+                ui.label(RichText::new(format!("{}  {state}", glyph::UNSAVED)).color(tone));
+                ui.separator();
 
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if let Some(last) = bench.messages.last() {
-                    let colour = match last.level {
-                        tracing::Level::ERROR => look::WRONG,
-                        tracing::Level::WARN => look::WARNING,
-                        _ => look::QUIET,
+                if bench.plays {
+                    let said = if is_in_the_game {
+                        "Esc releases the pointer"
+                    } else {
+                        "Click the viewport to resume control"
                     };
 
-                    ui.add(egui::Label::new(RichText::new(last.said).color(colour)).truncate());
+                    ui.label(quiet(said.to_owned()));
+                    ui.separator();
+                }
+
+                if let Some(document) = &bench.document {
+                    ui.label(quiet(format!(
+                        "{} entities",
+                        document.scene().entities.len()
+                    )));
+                }
+
+                if bench.chosen.len() > 1 {
+                    ui.label(quiet(format!("{} selected", bench.chosen.len())));
+                }
+
+                if wide {
+                    let gibibytes = |bytes: u64| bytes as f64 / f64::from(1 << 30);
+
+                    ui.separator();
+
+                    if told.fraction_of_a_second > 0.0 {
+                        ui.label(quiet(format!("{:.1} ms", told.fraction_of_a_second * 1e3)))
+                            .on_hover_text("Average frame time");
+                        ui.separator();
+                    }
+
+                    ui.label(quiet(format!(
+                        "GPU  {:.1} / {:.1} GiB",
+                        gibibytes(told.room.used),
+                        gibibytes(told.room.most)
+                    )))
+                    .on_hover_text("Graphics memory in use by all applications");
+                }
+
+                if let Some(opens_for) = told.opens_for {
+                    ui.label(quiet(format!("Opening  {:.0} s", opens_for.as_secs_f32())));
+                }
+
+                if told.missing > 0 {
+                    ui.label(
+                        RichText::new(format!("{} missing models", told.missing))
+                            .small()
+                            .color(look::WARNING),
+                    );
+                }
+
+                if let Some(brings) = &told.brings {
+                    ui.spinner();
+                    ui.add(egui::Label::new(quiet(format!("Loading {brings}"))).truncate());
+                } else if let Some(last) = bench.messages.last() {
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        let colour = crate::panels::messages::tone(last.level);
+
+                        ui.add(
+                            egui::Label::new(RichText::new(last.said).small().color(colour))
+                                .truncate(),
+                        );
+                    });
                 }
             });
         });
-    });
 }
 
 #[cfg(test)]

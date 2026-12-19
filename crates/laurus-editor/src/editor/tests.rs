@@ -142,13 +142,17 @@ impl Driven {
     }
 
     fn frame(&mut self, events: &[Event]) -> Oversight {
+        self.frame_at(events, SIZE, 1.0)
+    }
+
+    fn frame_at(&mut self, events: &[Event], size: Size, scale: f32) -> Oversight {
         let overseen = self
             .editor
             .oversees(Around {
                 gpu: &self.gpu,
                 events,
-                size: SIZE,
-                points_a_pixel: 1.0,
+                size,
+                points_a_pixel: 1.0 / scale,
                 passed: self.passes,
                 opens_for: None,
                 spells: &|_| None,
@@ -472,6 +476,36 @@ fn one_with_unsaved_changes_is_asked_before_they_are_lost() {
 
     assert!(driven.editor.dialog.is_none());
     assert!(!driven.editor.leaves());
+}
+
+#[test]
+fn the_first_frame_lays_out_the_same_panes_at_every_display_scale() {
+    let mut driven = Driven::new("scale");
+    let mut reference = None;
+
+    for scale in [1.0, 1.5, 2.0] {
+        let size = Size {
+            width: (1280.0 * scale) as u32,
+            height: (720.0 * scale) as u32,
+        };
+
+        driven.editor = Editor::new(Messages::default(), driven.editor.bench.folders.clone());
+
+        driven.frame_at(&[], size, scale);
+
+        let first = driven.editor.panels.viewport.shown_in;
+
+        driven.frame_at(&[], size, scale);
+
+        let next = driven.editor.panels.viewport.shown_in;
+        let expected = *reference.get_or_insert(first);
+
+        for rect in [first, next] {
+            assert!(rect.min.distance(expected.min) < 1.0, "{rect:?} at {scale}");
+            assert!(rect.max.distance(expected.max) < 1.0, "{rect:?} at {scale}");
+            assert!(rect.width() > 640.0 && rect.height() > 400.0);
+        }
+    }
 }
 
 #[test]

@@ -6,6 +6,7 @@ use laurus_scene::Standing;
 
 use crate::{camera::Camera, look};
 
+const COMPASS: f32 = 24.0;
 const LONG: f32 = 92.0;
 const PLANE_FROM: f32 = 0.22;
 const PLANE_TO: f32 = 0.42;
@@ -304,7 +305,7 @@ impl Handles {
         };
         let coloured = |grip: Grip, axis: usize| {
             if held == Some(grip) {
-                Color32::WHITE
+                look::BRIGHT
             } else {
                 look::AXES[axis]
             }
@@ -321,7 +322,7 @@ impl Handles {
                         painter.add(Shape::convex_polygon(
                             corners.to_vec(),
                             colour.gamma_multiply(0.35),
-                            Stroke::new(1.0, colour),
+                            look::stroke(colour),
                         ));
                     }
                 }
@@ -330,7 +331,7 @@ impl Handles {
                     if let Some(tip) = camera.shows(self.tip(camera, axis)) {
                         let colour = coloured(Grip::Along(axis), axis);
 
-                        painter.line_segment([middle, tip], Stroke::new(2.5, colour));
+                        painter.line_segment([middle, tip], Stroke::new(look::HANDLE, colour));
                         arrow_head(painter, middle, tip, colour);
                     }
                 }
@@ -341,7 +342,7 @@ impl Handles {
                     let colour = coloured(Grip::Around(axis), axis);
 
                     for side in self.ring(camera, axis) {
-                        painter.line_segment(side, Stroke::new(2.5, colour));
+                        painter.line_segment(side, Stroke::new(look::HANDLE, colour));
                     }
                 }
             }
@@ -351,7 +352,7 @@ impl Handles {
                     if let Some(tip) = camera.shows(self.tip(camera, axis)) {
                         let colour = coloured(Grip::Whole, axis);
 
-                        painter.line_segment([middle, tip], Stroke::new(2.5, colour));
+                        painter.line_segment([middle, tip], Stroke::new(look::HANDLE, colour));
                         painter.rect_filled(
                             egui::Rect::from_center_size(tip, egui::Vec2::splat(9.0)),
                             1.0,
@@ -362,12 +363,7 @@ impl Handles {
             }
         }
 
-        painter.circle(
-            middle,
-            3.5,
-            Color32::WHITE,
-            Stroke::new(1.0, Color32::from_black_alpha(160)),
-        );
+        painter.circle(middle, 3.5, look::BRIGHT, look::stroke(look::UNDER_ALL));
     }
 }
 
@@ -386,26 +382,53 @@ fn arrow_head(painter: &Painter, from: Pos2, tip: Pos2, colour: Color32) {
     ));
 }
 
+fn labels(mut tips: [Pos2; 3]) -> [Pos2; 3] {
+    let apart = 2.0 * look::PAD + look::TIGHT;
+
+    for (a, b) in [(0, 1), (0, 2), (1, 2)] {
+        let between = tips[b] - tips[a];
+
+        if between.length() < apart {
+            let direction = if between.length() < look::THIN {
+                egui::Vec2::Y
+            } else {
+                between.normalized()
+            };
+            let middle = tips[a].lerp(tips[b], 0.5);
+
+            tips[a] = middle - direction * (apart * 0.5);
+            tips[b] = middle + direction * (apart * 0.5);
+        }
+    }
+
+    tips
+}
+
 pub fn paint_the_axes(camera: &Camera, at: Pos2, painter: &Painter) {
-    const SHORT: f32 = 24.0;
+    let tips = [Vec3::X, Vec3::Y, Vec3::Z]
+        .map(|axis| at + egui::vec2(axis.dot(camera.right), -axis.dot(camera.up)) * COMPASS);
 
-    let mut axes = [(Vec3::X, 0, "x"), (Vec3::Y, 1, "y"), (Vec3::Z, 2, "z")];
+    painter.circle_filled(
+        at,
+        COMPASS + look::SPACE,
+        look::UNDER_ALL.gamma_multiply(0.72),
+    );
 
-    axes.sort_by(|(one, ..), (other, ..)| {
-        other.dot(camera.toward).total_cmp(&one.dot(camera.toward))
-    });
+    for (tip, colour) in tips.into_iter().zip(look::AXES) {
+        painter.line_segment([at, tip], Stroke::new(look::RULE, colour));
+    }
 
-    for (axis, number, named) in axes {
-        let tip = at + egui::vec2(axis.dot(camera.right), -axis.dot(camera.up)) * SHORT;
-        let colour = look::AXES[number];
-
-        painter.line_segment([at, tip], Stroke::new(2.0, colour));
-        painter.circle_filled(tip, 7.0, colour);
+    for ((tip, colour), name) in labels(tips)
+        .into_iter()
+        .zip(look::AXES)
+        .zip(["X", "Y", "Z"])
+    {
+        painter.circle_filled(tip, look::PAD, colour);
         painter.text(
             pos2(tip.x, tip.y - 0.5),
             egui::Align2::CENTER_CENTER,
-            named,
-            egui::FontId::proportional(10.0),
+            name,
+            egui::FontId::proportional(look::SMALL_TYPE),
             look::UNDER_ALL,
         );
     }
@@ -418,7 +441,7 @@ mod tests {
     use laurus_render::{Exposure, View};
     use laurus_scene::Standing;
 
-    use super::{Change, Grip, Handles, Tool};
+    use super::{Change, Grip, Handles, Tool, labels};
     use crate::camera::Camera;
 
     const HANDLES: Handles = Handles {
@@ -442,6 +465,16 @@ mod tests {
 
     fn shown(point: DVec3) -> Pos2 {
         camera().shows(point).expect("a point ahead")
+    }
+
+    #[test]
+    fn two_axes_seen_together_still_have_separate_labels() {
+        let tips = [pos2(16.0, 0.0), pos2(0.0, -24.0), pos2(16.0, 0.0)];
+        let [x, y, z] = labels(tips);
+
+        assert!(x.distance(z) >= crate::look::ICON);
+        assert_eq!(y, tips[1]);
+        assert_eq!(x.lerp(z, 0.5), tips[0]);
     }
 
     #[test]

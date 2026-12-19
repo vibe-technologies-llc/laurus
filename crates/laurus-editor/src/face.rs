@@ -200,9 +200,14 @@ impl Face {
             }
         }
 
-        let input = self.input(around, hears_keys);
+        let mut input = self.input(around, hears_keys);
 
-        self.context.set_pixels_per_point(pixels_a_point);
+        input
+            .viewports
+            .entry(input.viewport_id)
+            .or_default()
+            .native_pixels_per_point = Some(pixels_a_point);
+        self.context.set_zoom_factor(1.0);
 
         let mut output = self.context.run_ui(input, ui);
 
