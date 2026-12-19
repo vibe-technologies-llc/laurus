@@ -1,7 +1,8 @@
-use std::path::Path;
+use std::{io::Read, path::Path};
 
 use crate::{
     error::{Error, Part, Result, Unsupported},
+    files,
     folder::Folder,
     gltf::document::{Accessor, Document},
     stored::read_whole,
@@ -10,6 +11,7 @@ use crate::{
 const STARTS_A_CONTAINER: &[u8] = b"glTF";
 const CONTAINER_VERSION: u32 = 2;
 const BYTES_BEFORE_THE_CHUNKS: usize = 12;
+const BYTES_BEFORE_THE_JSON: usize = 20;
 const JSON_CHUNK: u32 = 0x4E4F_534A;
 const BINARY_CHUNK: u32 = 0x004E_4942;
 const MOST_BYTES: u64 = 4 << 30;
@@ -80,6 +82,44 @@ impl Source {
             inside,
         })
     }
+}
+
+pub fn json_of(path: &Path) -> Result<Vec<u8>> {
+    let reading = |source| Error::Reading {
+        path: path.to_owned(),
+        source,
+    };
+
+    let mut file = files::opened(path).map_err(reading)?;
+    let mut opens = Vec::with_capacity(BYTES_BEFORE_THE_JSON);
+
+    Read::by_ref(&mut file)
+        .take(BYTES_BEFORE_THE_JSON as u64)
+        .read_to_end(&mut opens)
+        .map_err(reading)?;
+
+    if !opens.starts_with(STARTS_A_CONTAINER) {
+        return read_whole(path, MOST_BYTES);
+    }
+
+    let (_, about) = opens
+        .split_first_chunk::<BYTES_BEFORE_THE_CHUNKS>()
+        .ok_or(Error::NotAContainer)?;
+    let ([length, kind], []) = about.as_chunks::<4>() else {
+        return Err(Error::NotAContainer);
+    };
+
+    if u32::from_le_bytes(*kind) != JSON_CHUNK {
+        return Err(Error::NotAContainer);
+    }
+
+    let mut json = Vec::new();
+
+    file.take(u64::from(u32::from_le_bytes(*length)))
+        .read_to_end(&mut json)
+        .map_err(reading)?;
+
+    Ok(json)
 }
 
 const fn components_of(shape: &str) -> Option<usize> {

@@ -423,6 +423,10 @@ impl Prefabs {
         self.files.insert(file, scene);
     }
 
+    pub fn forget(&mut self, files: &BTreeSet<String>) {
+        self.files.retain(|file, _| !files.contains(file));
+    }
+
     pub fn has(&self, file: &str) -> bool {
         self.files.contains_key(file)
     }

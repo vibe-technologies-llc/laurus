@@ -1,8 +1,4 @@
-use std::{
-    collections::BTreeMap,
-    fmt::Write as _,
-    time::{Duration, Instant, SystemTime},
-};
+use std::{collections::BTreeSet, fmt::Write as _, sync::mpsc::Receiver};
 
 use bevy_ecs::world::World;
 use laurus_asset::files;
@@ -12,10 +8,10 @@ use laurus_script::{Hook, Scripts};
 use crate::{
     error::{Error, Result},
     roots::Roots,
+    watch::{Eye, Watcher},
 };
 
 const MOST_BYTES_OF_A_SCRIPT: u64 = 1 << 20;
-const LOOKS_AGAIN_EVERY: Duration = Duration::from_millis(500);
 
 pub fn scripting(registry: &Registry, scripts: &Scripts) -> String {
     let mut text = String::from("a script is called with\n");
@@ -45,21 +41,19 @@ pub fn scripting(registry: &Registry, scripts: &Scripts) -> String {
 
 pub struct ScriptFiles {
     roots: Roots,
-    written: BTreeMap<String, Option<SystemTime>>,
-    looked: Instant,
+    eye: Eye,
+    written_again: Receiver<String>,
 }
 
 impl ScriptFiles {
-    pub fn within(roots: Roots) -> Self {
+    pub fn within(roots: Roots, watcher: &Watcher) -> Self {
+        let (eye, written_again) = watcher.eye();
+
         Self {
             roots,
-            written: BTreeMap::new(),
-            looked: Instant::now(),
+            eye,
+            written_again,
         }
-    }
-
-    fn when_written(&self, file: &str) -> Option<SystemTime> {
-        files::when_written(&self.roots.found(file).ok()?)
     }
 
     fn text(&self, file: &str) -> Result<String> {
@@ -78,12 +72,12 @@ impl ScriptFiles {
         files::read_to_string(&path).map_err(reading)
     }
 
-    fn bring(&mut self, file: String, scripts: &mut Scripts) {
-        let written = self.when_written(&file);
+    fn bring(&self, file: &str, scripts: &mut Scripts) {
+        self.eye.on(file);
 
-        let read = self.text(&file).and_then(|text| {
+        let read = self.text(file).and_then(|text| {
             scripts
-                .read(&file, &text)
+                .read(file, &text)
                 .map_err(|source| Error::Script { source })
         });
 
@@ -91,7 +85,7 @@ impl ScriptFiles {
             Ok(()) => tracing::info!(file, "read a script"),
 
             Err(error) => {
-                scripts.is_missing(&file);
+                scripts.is_missing(file);
                 tracing::error!(
                     error = &error as &dyn std::error::Error,
                     file,
@@ -99,25 +93,15 @@ impl ScriptFiles {
                 );
             }
         }
-
-        self.written.insert(file, written);
     }
 
     pub fn bring_what_is_asked_for(&mut self, world: &mut World) {
-        let mut wanted =
+        let mut wanted: BTreeSet<String> =
             world.resource_scope(|world, scripts: bevy_ecs::world::Mut<'_, Scripts>| {
-                scripts.not_read(world)
+                scripts.not_read(world).into_iter().collect()
             });
 
-        if self.looked.elapsed() >= LOOKS_AGAIN_EVERY {
-            self.looked = Instant::now();
-            wanted.extend(
-                self.written
-                    .iter()
-                    .filter(|(file, written)| self.when_written(file) != **written)
-                    .map(|(file, _)| file.clone()),
-            );
-        }
+        wanted.extend(self.written_again.try_iter());
 
         if wanted.is_empty() {
             return;
@@ -125,7 +109,7 @@ impl ScriptFiles {
 
         let mut scripts = world.resource_mut::<Scripts>();
 
-        for file in wanted {
+        for file in &wanted {
             self.bring(file, &mut scripts);
         }
     }

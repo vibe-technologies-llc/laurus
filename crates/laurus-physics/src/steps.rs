@@ -56,7 +56,7 @@ pub struct Changes<'w, 's> {
 pub fn bodies_take_their_places(
     mut commands: Commands<'_, '_>,
     mut physics: ResMut<'_, Physics>,
-    forms: Res<'_, Forms>,
+    mut forms: ResMut<'_, Forms>,
     whereabouts: Whereabouts<'_, '_>,
     changes: Changes<'_, '_>,
     mut bodies: Query<'_, '_, Bodies<'_>, IsABody>,
@@ -77,10 +77,15 @@ pub fn bodies_take_their_places(
     to_build.extend(&changes.to_build);
 
     if forms.is_changed() {
+        let cast_anew = forms.bypass_change_detection().take_what_was_cast_anew();
+
         to_build.extend(
             solids
                 .iter()
-                .filter(|(.., held, _)| held.is_some_and(|held| held.waits_for_its_form))
+                .filter(|(_, _, model, held, _)| {
+                    held.is_some_and(|held| held.waits_for_its_form)
+                        || model.is_some_and(|model| cast_anew.contains(&model.file))
+                })
                 .map(|(entity, ..)| entity),
         );
     }

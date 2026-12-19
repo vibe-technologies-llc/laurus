@@ -98,6 +98,23 @@ spot = { inner = 20.0, outer = 45.0 }
 - **A packed game is cooked**, so nothing is imported or written to a library where it is played. Its
   settings and saves are the person's, as ever.
 
+### Files written again
+
+- **What is written again on the disk is followed while the game goes on**, between two frames, in a game as
+  in the editor: scripts, models, sounds, fonts, prefabs and the scene itself. One `Watcher` a stage looks at
+  every file that was asked for four times a second, on a thread of its own, and whoever reads a kind
+  of file holds an `Eye` to ask with and hears back by the name the file was asked for. A file is told of once
+  it was found the same twice, so one still being written is waited for; one that is missing is told of as it
+  comes. In a pack nothing is watched.
+- **What was there stays until what replaces it is here, and for good if that makes no sense**
+  (`a_model_written_again_is_seen_and_felt_as_it_is_now_and_a_broken_one_as_it_was`). A model is watched with
+  the buffers and images it links to; its meshes, its solid form and its rig are exchanged, and a pose
+  made for the rig before is not worn by the new one.
+- **A scene is followed field by field** (`rewritten`): what the file says otherwise than it did is put into
+  the world, and what the game has moved or the file still says is left alone
+  (`a_scene_and_a_prefab_written_again_are_followed_while_the_game_goes_on`). What the file takes away
+  goes, and what the game took away stays gone.
+
 ## Prefabs
 
 A prefab is a scene placed in another, and any scene is one (`prefab.rs`):

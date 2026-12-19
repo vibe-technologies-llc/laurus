@@ -1,4 +1,7 @@
-use std::{collections::BTreeMap, path::Path};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::Path,
+};
 
 use bevy_ecs::{
     entity::Entity,
@@ -14,6 +17,7 @@ use crate::{
     project::Opened,
     roots::Roots,
     stage::Folders,
+    watch::Eye,
 };
 
 const MOST_BYTES_OF_A_SCENE: u64 = 16 << 20;
@@ -25,6 +29,7 @@ pub struct PrefabFiles {
     roots: Roots,
     prefabs: Prefabs,
     brought: u64,
+    eye: Eye,
 }
 
 fn read(path: &Path, registry: &Registry) -> Result<Scene> {
@@ -68,7 +73,33 @@ impl PrefabFiles {
             roots,
             prefabs: Prefabs::default(),
             brought: 0,
+            eye: Eye::default(),
         }
+    }
+
+    pub(crate) fn watched_by(self, eye: Eye) -> Self {
+        Self { eye, ..self }
+    }
+
+    pub fn without(&self, files: &BTreeSet<String>) -> Self {
+        let mut without = self.clone();
+
+        without.prefabs.forget(files);
+        without
+    }
+
+    pub fn unfolded_anew(
+        &mut self,
+        scene: &Scene,
+        before: &Self,
+        registry: &Registry,
+    ) -> Result<Scene> {
+        let folded = before
+            .prefabs
+            .folded(scene, registry)
+            .map_err(|source| Error::Placing { source })?;
+
+        self.unfolded(&folded, registry, MOST_IN_A_SCENE)
     }
 
     pub fn beside(scene: &Path, folders: &Folders) -> Self {
@@ -132,6 +163,8 @@ impl PrefabFiles {
             }
 
             for file in missing {
+                self.eye.on(&file);
+
                 let prefab = read(&self.roots.found(&file)?, registry)?;
 
                 self.prefabs.keep(file, prefab);

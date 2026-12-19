@@ -1,5 +1,7 @@
 use std::{
     collections::{BTreeMap, BTreeSet, VecDeque},
+    fs,
+    hash::{DefaultHasher, Hash, Hasher},
     mem,
     path::{Path, PathBuf},
 };
@@ -40,6 +42,9 @@ pub struct Document {
     prefabs: PrefabFiles,
     registry: Registry,
     scene: Scene,
+    as_saved: Scene,
+    on_disk: Option<u64>,
+    to_follow: BTreeSet<String>,
     done: VecDeque<Deed>,
     undone: Vec<Deed>,
     changed: Changed,
@@ -104,6 +109,9 @@ impl Document {
             path: path.to_owned(),
             prefabs,
             registry,
+            as_saved: scene.clone(),
+            on_disk: what_is_at(path),
+            to_follow: BTreeSet::new(),
             scene,
             done: VecDeque::new(),
             undone: Vec::new(),
@@ -308,8 +316,78 @@ impl Document {
             })?;
 
         self.saved = self.now();
+        self.as_saved.clone_from(&self.scene);
+        self.on_disk = what_is_at(&self.path);
 
         Ok(())
+    }
+
+    pub fn follows_its_files(&mut self, files: &BTreeSet<String>) -> Result<bool> {
+        let runtime = |source| Error::Runtime { source };
+        let on_disk = what_is_at(&self.path);
+        let is_written_elsewhere = on_disk.is_some() && on_disk != self.on_disk;
+
+        self.to_follow.extend(files.iter().cloned());
+
+        let mut prefabs = self.prefabs.without(&self.to_follow);
+
+        let mut scene = prefabs
+            .unfolded_anew(&self.scene, &self.prefabs, &self.registry)
+            .map_err(runtime)?;
+        let mut as_saved = prefabs
+            .unfolded_anew(&self.as_saved, &self.prefabs, &self.registry)
+            .map_err(runtime)?;
+
+        if is_written_elsewhere {
+            let after = prefabs
+                .opened(&self.path, &self.registry)
+                .map_err(runtime)?;
+
+            scene = scene.rewritten(&as_saved, &after).scene;
+            scene
+                .is_a_forest()
+                .map_err(|source| runtime(laurus_runtime::Error::Placing { source }))?;
+            as_saved = after;
+            self.on_disk = on_disk;
+        }
+
+        self.to_follow.clear();
+
+        let is_saved = !self.is_unsaved();
+        let revision = self.revision;
+
+        self.prefabs = prefabs;
+        self.as_saved = as_saved;
+        self.becomes("take up what was written elsewhere", scene);
+
+        if is_saved {
+            self.saved = self.now();
+        }
+
+        Ok(self.revision != revision)
+    }
+
+    fn becomes(&mut self, named: &'static str, scene: Scene) {
+        self.scene.strays = scene.strays;
+        self.edit(named, None, |editing| {
+            let gone: Vec<Id> = editing
+                .scene
+                .entities
+                .keys()
+                .filter(|id| !scene.entities.contains_key(*id))
+                .cloned()
+                .collect();
+
+            for id in gone {
+                editing.take(&id);
+            }
+
+            for (id, written) in scene.entities {
+                editing.put(&id, written);
+            }
+
+            *editing.whole() = scene.whole;
+        });
     }
 
     pub fn put_into_text(&self) -> impl FnOnce() -> Result<String> + Send + use<> {
@@ -332,25 +410,7 @@ impl Document {
             .pasted(text, &self.registry)
             .map_err(|source| Error::Runtime { source })?;
 
-        self.edit("take up what was not saved", None, |editing| {
-            let gone: Vec<Id> = editing
-                .scene
-                .entities
-                .keys()
-                .filter(|id| !scene.entities.contains_key(*id))
-                .cloned()
-                .collect();
-
-            for id in gone {
-                editing.take(&id);
-            }
-
-            for (id, written) in scene.entities {
-                editing.put(&id, written);
-            }
-
-            *editing.whole() = scene.whole;
-        });
+        self.becomes("take up what was not saved", scene);
 
         Ok(())
     }
@@ -744,6 +804,14 @@ impl Document {
             editing.whole_before = whole_before;
         });
     }
+}
+
+fn what_is_at(path: &Path) -> Option<u64> {
+    let mut hasher = DefaultHasher::new();
+
+    fs::read(path).ok()?.hash(&mut hasher);
+
+    Some(hasher.finish())
 }
 
 fn tidied_metres(before: f64, after: f64) -> f64 {

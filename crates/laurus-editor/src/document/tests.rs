@@ -356,3 +356,59 @@ place.at = [0.0, 1.0, 0.0]
     assert_eq!(other.revision(), revision);
     assert_eq!(other.can_undo(), Some("paste"));
 }
+
+#[test]
+fn what_is_written_elsewhere_is_taken_up_beside_what_is_not_saved_and_can_be_undone() {
+    const PLACED: &str = "[entities.lantern]\nfrom = \"lantern.toml\"\n";
+    const LANTERN: &str =
+        "laurus = \"scene\"\nversion = 1\n[entities.flame]\nlamp.lumens = 100.0\n";
+
+    let scratch = Scratch::new("elsewhere");
+    let prefab = scratch.0.join("lantern.toml");
+    let scene = scratch.0.join("scene.toml");
+
+    fs::write(&prefab, LANTERN).expect("a prefab");
+
+    let mut document = scratch.opened(&format!("{STREET}{PLACED}"));
+
+    let lumens = |document: &Document, of: &str| {
+        document.scene().entities[&id(of)]
+            .part::<Lamp>()
+            .map(|lamp| lamp.lumens)
+    };
+    let itself = [scene.to_string_lossy().into_owned()].into();
+    let lantern = ["lantern.toml".to_owned()].into();
+
+    document.save().expect("it is saved");
+
+    assert!(!document.follows_its_files(&itself).expect("it follows"));
+
+    fs::write(&prefab, LANTERN.replace("100", "50")).expect("a prefab");
+
+    assert!(document.follows_its_files(&lantern).expect("it follows"));
+    assert_eq!(lumens(&document, "lantern/flame"), Some(50.0));
+    assert!(!document.is_unsaved());
+
+    document.rename(&id("post"), "a post", Hand(1));
+
+    let text = fs::read_to_string(&scene).expect("the scene");
+
+    fs::write(&scene, "this is no scene").expect("a scene");
+
+    assert!(document.follows_its_files(&itself).is_err());
+
+    fs::write(&scene, text.replace("100", "70")).expect("a scene");
+
+    assert!(document.follows_its_files(&itself).expect("it follows"));
+    assert_eq!(lumens(&document, "lamp"), Some(70.0));
+    assert_eq!(
+        document.scene().entities[&id("post")].name.as_deref(),
+        Some("a post")
+    );
+    assert!(document.is_unsaved());
+
+    document.undo();
+
+    assert_eq!(lumens(&document, "lamp"), Some(100.0));
+    assert_eq!(lumens(&document, "lantern/flame"), Some(50.0));
+}

@@ -31,6 +31,10 @@ goes in the window, which events the world hears and where the eye stands.
   standing where it stood. Pasting reads it as a scene is read and gives each entity an id that is
   free, as duplicating does (`takes_in`), so a piece of a scene can come from a file or a message.
 - What is saved is folded back into its prefabs by the runtime's `PrefabFiles`, the same that opened it.
+- **What another program writes to the scene or its prefabs is taken up as a deed** (`follows_its_files`), a
+  field at a time beside what is not saved here, so neither is lost and it can be undone
+  (`what_is_written_elsewhere_is_taken_up_beside_what_is_not_saved_and_can_be_undone`). The editor's own
+  saves are known by a digest of the file.
 - **Work not saved outlives the editor** (`Unsaved`): ten seconds after a change the scene as it would be
   saved is written to `unsaved/` among the person's settings, on a thread of its own, and goes when it is
   saved or lost on purpose. What is still there as a scene is opened is offered, and taking it up is a

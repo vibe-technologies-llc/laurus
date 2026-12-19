@@ -74,8 +74,8 @@ budget that ran out.
 ## Files
 
 `ScriptFiles` (`laurus-runtime`) finds a script as a model is found, beside the scene or among the
-sources and never outside them, when an entity first names it, and looks every half second whether
-it was written to. **A script written again goes on with what it had come to**
+sources and never outside them, when an entity first names it, and follows it as any file is (`scene.md`).
+**A script written again goes on with what it had come to**
 (`a_script_written_again_goes_on_with_what_it_had_come_to`): a variable that had moved from its old
 first value keeps the new one where the kind still fits, one that had not takes the new first
 value, and `begins` is not called again. One that is no script leaves the old one running. A scene

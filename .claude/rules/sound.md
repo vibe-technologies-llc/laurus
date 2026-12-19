@@ -35,6 +35,8 @@ for them (`Sink`, in `laurus-pipewire`).
 - **What opens a sound is given to it** (`Piece::read_through`, `Opens`), since a file may be in a pack
   (`asset.md`) and the mixer knows nothing of assets. A `Reel` keeps it and opens the file again for each
   voice.
+- **A sound written again goes on from where it was** in the file there is now
+  (`a_sound_written_again_goes_on_from_where_it_was_and_a_broken_one_as_it_was`).
 - **Each voice of a `Reel` has a thread of its own** that opens the file and keeps two seconds ahead in
   a ring of the voice's own (`Flow`). The voice is silent until a tenth of a second is there, and where
   the disk is late it is silent and goes on; it never waits. The thread ends when the voice is let go.

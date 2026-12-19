@@ -102,9 +102,14 @@ impl Rigs {
         self.0.get(file).cloned()
     }
 
-    pub fn keep(&mut self, file: &str, rig: &Arc<Rig>) {
-        if !rig.is_empty() && !self.0.contains_key(file) {
-            Arc::make_mut(&mut self.0).insert(file.to_owned(), Arc::clone(rig));
+    pub fn keep(&mut self, file: &str, rig: &mut Arc<Rig>) {
+        match self.0.get(file) {
+            Some(held) if **held == **rig => *rig = Arc::clone(held),
+            _ if rig.is_empty() => self.let_go(file),
+
+            _ => {
+                Arc::make_mut(&mut self.0).insert(file.to_owned(), Arc::clone(rig));
+            }
         }
     }
 
@@ -148,8 +153,8 @@ impl Posture {
         }
     }
 
-    pub fn is_of(&self, file: &str) -> bool {
-        self.file == file
+    pub fn is_of(&self, file: &str, rig: &Arc<Rig>) -> bool {
+        self.file == file && Arc::ptr_eq(&self.rig, rig)
     }
 
     fn lasts(&self, clip: &str) -> Option<f32> {
@@ -344,7 +349,7 @@ fn move_on(world: &mut World, passed: Option<f32>) {
                 return;
             };
 
-            if !posture.is_of(&model.file) {
+            if !posture.is_of(&model.file, &rig) {
                 *posture = Posture::of(&model.file, &rig);
             }
 
@@ -456,7 +461,7 @@ mod tests {
 
         game.world
             .resource_mut::<Rigs>()
-            .keep(FILE, &Arc::new(sliding()));
+            .keep(FILE, &mut Arc::new(sliding()));
         game.begin(&Scene::default()).expect("it begins");
 
         let arm = game

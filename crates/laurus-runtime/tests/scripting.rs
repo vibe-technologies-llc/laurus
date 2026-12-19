@@ -5,7 +5,7 @@ use std::{
 };
 
 use laurus_runtime::{Bound, Game, Kept, Saves, Stage, Validation, Wish, without_a_window};
-use laurus_scene::{Id, Known, Place};
+use laurus_scene::{Id, Known, Lamp, Place};
 
 use crate::{gpu_is_skipped, staging::Scratch};
 
@@ -340,4 +340,85 @@ fn a_save_that_makes_no_sense_is_refused_and_the_game_goes_on() {
     stage.advance(Duration::from_millis(20));
 
     assert!(place_of(&stage, "ball").is_some());
+}
+
+const MOVING: &str = r#"
+laurus = "scene"
+version = 1
+
+[entities.cart]
+place.bearing = 10.0
+script = { file = "scripts/cart.rhai", speed = 3.0 }
+
+[entities.lantern]
+from = "lantern.toml"
+"#;
+
+const LANTERN: &str = "laurus = \"scene\"\nversion = 1\n[entities.flame]\nlamp.lumens = 100.0\n";
+
+#[test]
+fn a_scene_and_a_prefab_written_again_are_followed_while_the_game_goes_on() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let scratch = Scratch::with_a_scene();
+    let scene = scratch.path("scene.toml");
+
+    fs::create_dir_all(scratch.path("scripts")).expect("a folder");
+    fs::write(&scene, MOVING).expect("a scene");
+    fs::write(scratch.path("lantern.toml"), LANTERN).expect("a prefab");
+    fs::write(
+        scratch.path("scripts/cart.rhai"),
+        "let speed = 1.0; fn begins() { me.place.at = vec(speed, 0, 0); }",
+    )
+    .expect("a script");
+
+    let gpu = without_a_window(Validation::of_this_build()).expect("a device");
+    let mut stage =
+        Stage::open(&gpu, &scene, &scratch.folders(), Game::default()).expect("a scene");
+
+    let seen = |stage: &Stage| {
+        let world = &stage.game.world;
+        let known = |id: &str| world.resource::<Known>().entity(&Id::new(id)?);
+
+        let cart = world.get::<Place>(known("cart")?)?;
+        let lumens = known("lantern/flame")
+            .and_then(|flame| world.get::<Lamp>(flame))
+            .map(|lamp| lamp.lumens);
+
+        Some((cart.at[0], cart.bearing, lumens))
+    };
+    let mut until = |wanted| {
+        let began = Instant::now();
+
+        while seen(&stage) != wanted && began.elapsed() < Duration::from_secs(10) {
+            sleep(Duration::from_millis(20));
+            stage.advance(Duration::from_millis(20));
+        }
+
+        seen(&stage)
+    };
+
+    let began = Some((3.0, 10.0, Some(100.0)));
+
+    assert_eq!(until(began), began);
+
+    fs::write(&scene, MOVING.replace("10.0", "20.0")).expect("a scene");
+
+    let turned = Some((3.0, 20.0, Some(100.0)));
+
+    assert_eq!(until(turned), turned);
+
+    fs::write(&scene, "this is no scene").expect("a scene");
+    fs::write(scratch.path("lantern.toml"), LANTERN.replace("100", "50")).expect("a prefab");
+    sleep(Duration::from_secs(1));
+
+    assert_eq!(until(turned), turned);
+
+    fs::write(&scene, MOVING.replace("10.0", "30.0")).expect("a scene");
+
+    let both = Some((3.0, 30.0, Some(50.0)));
+
+    assert_eq!(until(both), both);
 }

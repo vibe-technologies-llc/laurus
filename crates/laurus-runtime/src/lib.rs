@@ -46,6 +46,7 @@ mod stage;
 mod verbs;
 #[cfg(target_os = "linux")]
 mod walk;
+mod watch;
 
 pub use laurus_platform::{Event, Extent, Key, Press, Request, Size};
 pub use laurus_render::{

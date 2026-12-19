@@ -182,7 +182,9 @@ distance. One system decides it for everything the frame pays for, and one gover
 - [S] **Exports, further.** `laurus export` makes a folder that runs by itself (`scene.md`). Left: the same
   from the editor; a desktop entry and an icon; the files only a script names; several packs at once,
   one over another, for what is added to a game later; and the pack compressed, once a codec is chosen.
-- [M] **Reload while running**, in the editor and in a game alike, applied between frames.
+- [S] **Reload, further.** Every file a scene names is followed as it is written (`scene.md`). Left:
+  `project.toml` and `bindings.toml`; the editor's list of files, which is looked through only as a scene
+  is opened; and shaders, in the editor.
 
 ## Scene and runtime
 

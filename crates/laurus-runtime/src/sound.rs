@@ -18,6 +18,7 @@ use crate::{
     error::{Error, Result},
     preferences::Volumes,
     roots::Roots,
+    watch::{Eye, Watcher},
 };
 
 const INAUDIBLE: f32 = 1e-4;
@@ -76,6 +77,8 @@ pub struct Sounds {
     says: Sender<WasRead>,
     said: Receiver<WasRead>,
     playing: HashMap<Entity, Playing>,
+    eye: Eye,
+    written_again: Receiver<String>,
 }
 
 struct Recorded(files::Opened);
@@ -200,8 +203,9 @@ impl Playing {
 }
 
 impl Sounds {
-    pub fn within(roots: Roots) -> Self {
+    pub fn within(roots: Roots, watcher: &Watcher) -> Self {
         let (says, said) = channel();
+        let (eye, written_again) = watcher.eye();
 
         Self {
             roots,
@@ -209,10 +213,16 @@ impl Sounds {
             says,
             said,
             playing: HashMap::new(),
+            eye,
+            written_again,
         }
     }
 
     pub fn bring(&mut self, files: &HashSet<String>) {
+        for file in files {
+            self.eye.on(file);
+        }
+
         let read: Vec<WasRead> = files
             .par_iter()
             .map(|file| (file.clone(), read_or_said(&self.roots, file)))
@@ -228,17 +238,54 @@ impl Sounds {
             Some(Held::Reading | Held::Missing) => None,
 
             None => {
-                let (file, roots, says) = (file.to_owned(), self.roots.clone(), self.says.clone());
-
-                self.pieces.insert(file.clone(), Held::Reading);
-                rayon::spawn(move || {
-                    let piece = read_or_said(&roots, &file);
-
-                    says.send((file, piece)).ok();
-                });
+                self.pieces.insert(file.to_owned(), Held::Reading);
+                self.eye.on(file);
+                self.sends_for(file.to_owned());
 
                 None
             }
+        }
+    }
+
+    fn sends_for(&self, file: String) {
+        let (roots, says) = (self.roots.clone(), self.says.clone());
+
+        rayon::spawn(move || {
+            let piece = read_or_said(&roots, &file);
+
+            says.send((file, piece)).ok();
+        });
+    }
+
+    pub fn read_again_what_was_written_again(&self) {
+        for file in self.written_again.try_iter() {
+            self.sends_for(file);
+        }
+    }
+
+    fn takes_what_was_read(&mut self, mut desk: Option<&mut Desk>) {
+        while let Ok((file, piece)) = self.said.try_recv() {
+            let goes_on_as_it_was =
+                piece.is_none() && matches!(self.pieces.get(&file), Some(Held::Here(_)));
+
+            if goes_on_as_it_was {
+                continue;
+            }
+
+            let of_the_file = self
+                .playing
+                .values_mut()
+                .filter(|playing| playing.file == file);
+
+            for playing in of_the_file {
+                if let Some(voice) = playing.voice.take()
+                    && let Some(desk) = &mut desk
+                {
+                    desk.leave(voice);
+                }
+            }
+
+            self.pieces.insert(file, held(piece));
         }
     }
 
@@ -262,9 +309,7 @@ impl Sounds {
         ears: Ears,
         really_passed: Duration,
     ) {
-        while let Ok((file, piece)) = self.said.try_recv() {
-            self.pieces.insert(file, held(piece));
-        }
+        self.takes_what_was_read(desk.as_deref_mut());
 
         if let Some(desk) = &mut desk {
             desk.tidy();

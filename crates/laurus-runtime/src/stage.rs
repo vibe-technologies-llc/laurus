@@ -1,7 +1,8 @@
 use std::{
     collections::{BTreeSet, HashSet},
     env, fs, mem,
-    path::{Path, PathBuf},
+    path::{self, Path, PathBuf},
+    sync::mpsc::Receiver,
     time::Duration,
 };
 
@@ -35,6 +36,7 @@ use crate::{
     saves::{self, Saved, Saves},
     scripts::ScriptFiles,
     sound::{Sound, Sounds},
+    watch::{Eye, Watcher},
 };
 
 const MOST_BYTES_OF_BINDINGS: u64 = 1 << 20;
@@ -104,6 +106,9 @@ pub struct Stage {
     played: Played,
     saves: Saves,
     project: Option<Opened>,
+    watcher: Watcher,
+    eye: Eye,
+    written_again: Receiver<String>,
 }
 
 #[derive(Clone)]
@@ -117,6 +122,7 @@ struct Edited {
     written: scene::Scene,
     set_aside: Option<Game>,
     path: PathBuf,
+    written_again: BTreeSet<String>,
 }
 
 #[derive(Default)]
@@ -223,6 +229,13 @@ fn made_as_its_project_says(game: &mut Game, project: &Opened) {
     }
 }
 
+fn absolutely(path: &Path) -> String {
+    path::absolute(path)
+        .unwrap_or_else(|_| path.to_owned())
+        .to_string_lossy()
+        .into_owned()
+}
+
 fn begun_or_come_back(game: &mut Game, began: &scene::Scene, saved: Option<Saved>) -> Result<()> {
     let Some(saved) = saved else {
         return game.bring_to_life(began);
@@ -284,7 +297,12 @@ impl Stage {
         let project = Opened::around(path);
         let roots = Roots::of(path, project.as_ref(), &folders.sources);
         let preferences = Preferences::of_this_person(&folders.settings);
-        let mut prefabs = PrefabFiles::within(roots.clone());
+        let watcher = Watcher::within(roots.clone());
+        let (eye, written_again) = watcher.eye();
+
+        let mut prefabs = PrefabFiles::within(roots.clone()).watched_by(eye.clone());
+
+        eye.on(&absolutely(path));
 
         let written = prefabs.opened(path, game.registry())?;
 
@@ -299,7 +317,7 @@ impl Stage {
         let mut forms = Forms::default();
         let library = files::pack_around(path)
             .map_or_else(|| folders.library.clone(), |pack| pack.join(COOKED));
-        let mut models = Models::kept_in(library, roots.clone(), wanted.clone());
+        let mut models = Models::kept_in(library, roots.clone(), &watcher, wanted.clone());
 
         if opened_to == OpenedTo::Play {
             models.bring_all_of(&written, &mut forms, &mut world)?;
@@ -326,9 +344,9 @@ impl Stage {
 
         game.world.insert_resource(saves.clone());
 
-        let screen = Screen::new(gpu, roots.clone());
-        let mut scripts = ScriptFiles::within(roots.clone());
-        let mut sounds = Sounds::within(roots.clone());
+        let screen = Screen::new(gpu, roots.clone(), &watcher);
+        let mut scripts = ScriptFiles::within(roots.clone(), &watcher);
+        let mut sounds = Sounds::within(roots.clone(), &watcher);
 
         let edited = match opened_to {
             OpenedTo::Play => {
@@ -348,6 +366,7 @@ impl Stage {
                     written,
                     set_aside: None,
                     path: path.to_owned(),
+                    written_again: BTreeSet::new(),
                 })
             }
         };
@@ -367,6 +386,9 @@ impl Stage {
             played,
             saves,
             project,
+            watcher,
+            eye,
+            written_again,
         };
 
         stage.gather(Duration::ZERO);
@@ -517,11 +539,12 @@ impl Stage {
         game.world
             .insert_resource(mem::take(&mut *self.game.world.resource_mut::<Forms>()));
 
-        self.scripts = ScriptFiles::within(self.roots.clone());
+        self.scripts = ScriptFiles::within(self.roots.clone(), &self.watcher);
         self.scripts.bring_what_is_asked_for(&mut game.world);
 
         let before = mem::replace(&mut self.game, game);
 
+        self.eye.on(&absolutely(&played.path));
         self.played = played;
         self.falls_silent = true;
         self.screen.shows_another_game();
@@ -643,9 +666,87 @@ impl Stage {
     }
 
     fn written_in(&self, path: &Path) -> Result<scene::Scene> {
-        let mut prefabs = PrefabFiles::within(self.roots.clone());
+        let mut prefabs = PrefabFiles::within(self.roots.clone()).watched_by(self.eye.clone());
 
         prefabs.opened(path, self.game.registry())
+    }
+
+    pub fn is_kept_at(&mut self, path: &Path) {
+        if let Some(edited) = &mut self.edited
+            && edited.path != path
+        {
+            self.eye.on(&absolutely(path));
+            edited.path = path.to_owned();
+        }
+    }
+
+    pub fn take_what_was_written_again(&mut self) -> BTreeSet<String> {
+        self.edited
+            .as_mut()
+            .map(|edited| mem::take(&mut edited.written_again))
+            .unwrap_or_default()
+    }
+
+    fn follows_its_files(&mut self) {
+        let files: BTreeSet<String> = self.written_again.try_iter().collect();
+
+        if files.is_empty() {
+            return;
+        }
+
+        let forgets = |game: &mut Game| {
+            let without = game.world.resource::<PrefabFiles>().without(&files);
+
+            game.world.insert_resource(without);
+        };
+
+        forgets(&mut self.game);
+
+        if let Some(edited) = &mut self.edited {
+            edited.set_aside.iter_mut().for_each(forgets);
+            edited.written_again.extend(files);
+
+            return;
+        }
+
+        match self.takes_up_what_was_written_again() {
+            Ok(0) => {}
+            Ok(entities) => tracing::info!(entities, "the scene was written again"),
+
+            Err(error) => tracing::error!(
+                error = &error as &dyn std::error::Error,
+                "a scene written again makes no sense and goes on as it was"
+            ),
+        }
+    }
+
+    fn takes_up_what_was_written_again(&mut self) -> Result<usize> {
+        let spawning = |source| Error::Spawning { source };
+        let after = self.written_in(&self.played.path)?;
+
+        let world = &mut self.game.world;
+
+        let taken_up = world
+            .resource_scope(|world, registry: Mut<'_, Registry>| {
+                let rewritten =
+                    scene::Scene::of(world, &registry).rewritten(&self.played.began, &after);
+
+                rewritten.scene.is_a_forest()?;
+                rewritten
+                    .scene
+                    .followed_by(world, &registry, &rewritten.entities)?;
+
+                if rewritten.whole {
+                    rewritten.scene.whole_followed_by(world, &registry)?;
+                }
+
+                Ok(rewritten.entities.len() + usize::from(rewritten.whole))
+            })
+            .map_err(spawning)?;
+
+        self.played.began = after;
+
+        Ok(taken_up)
     }
 
     pub fn stop(&mut self) {
@@ -668,6 +769,7 @@ impl Stage {
     }
 
     pub fn advance(&mut self, passed: Duration) {
+        self.follows_its_files();
         self.scripts.bring_what_is_asked_for(&mut self.game.world);
 
         if self.is_still() {
@@ -714,13 +816,14 @@ impl Stage {
             world.query::<(Entity, &scene::Model, &Standing, Option<&Posture>)>();
 
         for (entity, model, standing, posture) in standing_models.iter(world) {
-            let posture = posture.filter(|posture| posture.is_of(&model.file));
-
             if let Some(held) = models.worn_by(model) {
-                shown
-                    .placings
-                    .extend(held.stood(entity.index_u32(), standing, posture));
-                shown.lamps.extend(held.lit(model.lamps, standing, posture));
+                shown.placings.extend(held.stood(
+                    entity.index_u32(),
+                    &model.file,
+                    standing,
+                    posture,
+                ));
+                shown.lamps.extend(held.lit(model, standing, posture));
             }
         }
 
@@ -753,6 +856,8 @@ impl Stage {
         if mem::take(&mut self.falls_silent) {
             self.sounds.fall_silent(desk.as_deref_mut());
         }
+
+        self.sounds.read_again_what_was_written_again();
 
         if self.is_still() {
             return;

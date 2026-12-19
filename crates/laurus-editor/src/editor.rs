@@ -549,6 +549,29 @@ impl Editor {
         }
     }
 
+    fn follows_what_was_written_again(&mut self, stage: &mut Stage) {
+        let Some(document) = &mut self.bench.document else {
+            return;
+        };
+
+        stage.is_kept_at(document.path());
+
+        let files = stage.take_what_was_written_again();
+
+        if files.is_empty() {
+            return;
+        }
+
+        match document.follows_its_files(&files) {
+            Ok(true) => tracing::info!("the scene follows what was written elsewhere"),
+            Ok(false) => {}
+
+            Err(error) => {
+                self.bench.tried::<()>(Err(error));
+            }
+        }
+    }
+
     fn takes_up_a_stage(&mut self, around: &Around<'_>) {
         let Some(watched) = &around.watched else {
             return;
@@ -764,6 +787,10 @@ impl Overseer for Editor {
             mut watched,
             ..
         } = around;
+
+        if let Some(watched) = &mut watched {
+            self.follows_what_was_written_again(watched.stage);
+        }
 
         if let Some(watched) = &mut watched
             && let Some(document) = &mut self.bench.document

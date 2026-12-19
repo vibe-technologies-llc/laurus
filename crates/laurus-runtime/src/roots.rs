@@ -23,6 +23,10 @@ impl Roots {
         }
     }
 
+    pub fn are_packed(&self) -> bool {
+        files::pack_around(&self.beside).is_some()
+    }
+
     pub fn named(&self, path: &Path) -> Option<String> {
         let path = path::absolute(path).ok()?;
 

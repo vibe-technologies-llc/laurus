@@ -9,6 +9,7 @@ mod parts;
 mod prefab;
 mod project;
 mod registry;
+mod rewritten;
 mod scene;
 mod standing;
 mod value;
@@ -26,6 +27,7 @@ pub use crate::{
     prefab::{Amiss, Prefabs, Unfolded},
     project::{Project, Windowed, frames_a_second},
     registry::{Registered, Registry},
+    rewritten::Rewritten,
     scene::{DEEPEST, MadeFrom, Name, Parts, Scene, Strays, Unknown, Whole, Written},
     standing::{Between, Standing, everything_stands, remembers_where_it_was, truly_standing},
     value::{Field, Holds, Kind, Refused, Step, Value},

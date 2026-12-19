@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::{path::PathBuf, sync::mpsc::Receiver};
 
 use bevy_ecs::{
     entity::Entity,
@@ -18,6 +18,7 @@ use crate::{
     error::{Error, Result},
     game::{Asked, Bound},
     roots::Roots,
+    watch::{Eye, Watcher},
 };
 
 pub const INTERFACE: &str = "interface";
@@ -207,12 +208,18 @@ pub struct Screen {
     indices: Vec<u32>,
     pieces: Vec<Piece>,
     sheet_shown: Option<u64>,
+    eye: Eye,
+    written_again: Receiver<String>,
     pub is_hidden: bool,
 }
 
 impl Screen {
-    pub fn new(gpu: &Gpu, roots: Roots) -> Self {
+    pub fn new(gpu: &Gpu, roots: Roots, watcher: &Watcher) -> Self {
+        let (eye, written_again) = watcher.eye();
+
         Self {
+            eye,
+            written_again,
             roots,
             sheets: Sheets::new(gpu),
             corners: Vec::new(),
@@ -244,6 +251,8 @@ impl Screen {
     }
 
     fn brings_a_font(&self, file: &str, interface: &mut Interface) {
+        self.eye.on(file);
+
         let read = self.font(file).and_then(|bytes| {
             interface
                 .give_font(file, bytes)
@@ -271,6 +280,10 @@ impl Screen {
 
         world.resource_scope(|world, mut interface: Mut<'_, Interface>| {
             let size = [world_in.size.width, world_in.size.height];
+
+            for file in self.written_again.try_iter() {
+                self.brings_a_font(&file, &mut interface);
+            }
 
             interface.lays_out(world, size);
 

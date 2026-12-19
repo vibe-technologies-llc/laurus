@@ -6,7 +6,7 @@ use std::{
 use cosmic_text::{
     Align, Attrs, Buffer, CacheKey, Family, FontSystem, Metrics, Shaping, SwashCache, SwashContent,
     Wrap,
-    fontdb::{Database, Source, Stretch, Style, Weight},
+    fontdb::{Database, ID, Source, Stretch, Style, Weight},
 };
 
 use crate::sheet::Image;
@@ -20,6 +20,7 @@ const KEPT_UNSEEN_FOR: u64 = 4;
 
 #[derive(Clone, Debug)]
 struct Face {
+    id: ID,
     family: String,
     weight: Weight,
     style: Style,
@@ -107,6 +108,7 @@ impl Faces {
             let about = database.face(id)?;
 
             Some(Face {
+                id,
                 family: about.families.first()?.0.clone(),
                 weight: about.weight,
                 style: about.style,
@@ -118,11 +120,25 @@ impl Faces {
         self.shaped.clear();
         self.lacking.remove(name);
 
-        if let Some(face) = face.or_else(|| self.faces.get("").cloned()) {
+        if let Some(face) = face {
+            let before = self.faces.insert(name.to_owned(), face);
+
+            self.forgets(before);
+        } else if !self.faces.contains_key(name)
+            && let Some(face) = self.faces.get("").cloned()
+        {
             self.faces.insert(name.to_owned(), face);
         }
 
         is_a_font
+    }
+
+    fn forgets(&mut self, face: Option<Face>) {
+        if let Some(face) = face
+            && self.faces.values().all(|held| held.id != face.id)
+        {
+            self.system.db_mut().remove_face(face.id);
+        }
     }
 
     pub fn take_what_is_lacking(&mut self) -> BTreeSet<String> {
@@ -358,5 +374,32 @@ mod tests {
             assert_eq!(image.pixels.len() as u32, image.size[0] * image.size[1]);
             assert!(image.pixels.iter().any(|pixel| pixel[3] > 200));
         }
+    }
+
+    #[test]
+    fn a_font_given_again_takes_the_place_of_the_one_before_and_a_broken_one_does_not() {
+        let mut faces = Faces::default();
+        let other = Line {
+            font: "fonts/other.ttf",
+            ..line("words")
+        };
+
+        assert!(faces.give(other.font, epaint_default_fonts::HACK_REGULAR.to_vec()));
+
+        let fonts = faces.system.db().len();
+        let hack = faces.shaped(&other);
+
+        assert!(faces.give(other.font, epaint_default_fonts::UBUNTU_LIGHT.to_vec()));
+
+        let ubuntu = faces.shaped(&other);
+
+        assert!(faces.give(other.font, epaint_default_fonts::HACK_REGULAR.to_vec()));
+        assert!(!faces.give(other.font, b"this is no font".to_vec()));
+
+        let again = faces.shaped(&other);
+
+        assert_ne!(hack.size, ubuntu.size);
+        assert_eq!(hack.size, again.size);
+        assert_eq!(faces.system.db().len(), fonts);
     }
 }

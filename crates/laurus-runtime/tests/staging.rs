@@ -5,15 +5,16 @@ use std::{
     process,
     sync::atomic::{AtomicUsize, Ordering},
     thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use bevy_ecs::{
     query::With,
     system::{Query, Res},
 };
-use glam::DVec3;
+use glam::{DVec3, Vec3};
 use laurus_asset::{Pack, Plain};
+use laurus_physics::Physics;
 use laurus_runtime::{
     Bound, Capture, Error, Filming, Folders, Game, Gpu, Phase, Plugin, Result, Size, Stage,
     Validation, captured, exported, packed_beside, without_a_window,
@@ -66,6 +67,23 @@ place = { at = [5.0, 1.0, 1.0], bearing = 90.0 }
 view = { field = 45.0 }
 "#;
 
+fn square_across(side: f32) -> Vec<u8> {
+    let places: [[f32; 3]; 4] = [
+        [0.0, 0.0, 0.0],
+        [side, 0.0, 0.0],
+        [side, side, 0.0],
+        [0.0, side, 0.0],
+    ];
+    let indices: [u16; 6] = [0, 1, 2, 0, 2, 3];
+
+    places
+        .as_flattened()
+        .iter()
+        .flat_map(|part| part.to_le_bytes())
+        .chain(indices.iter().flat_map(|index| index.to_le_bytes()))
+        .collect()
+}
+
 pub struct Scratch(PathBuf);
 
 impl Scratch {
@@ -77,24 +95,10 @@ impl Scratch {
             process::id(),
             MADE.fetch_add(1, Ordering::Relaxed)
         ));
-        let places: [[f32; 3]; 4] = [
-            [0.0, 0.0, 0.0],
-            [1.0, 0.0, 0.0],
-            [1.0, 1.0, 0.0],
-            [0.0, 1.0, 0.0],
-        ];
-        let indices: [u16; 6] = [0, 1, 2, 0, 2, 3];
-
-        let bytes = places
-            .as_flattened()
-            .iter()
-            .flat_map(|part| part.to_le_bytes())
-            .chain(indices.iter().flat_map(|index| index.to_le_bytes()))
-            .collect::<Vec<_>>();
         let scratch = Self(folder);
 
         fs::create_dir_all(scratch.path("models")).expect("a scratch folder");
-        fs::write(scratch.path("models/square.bin"), bytes).expect("a buffer");
+        fs::write(scratch.path("models/square.bin"), square_across(1.0)).expect("a buffer");
         fs::write(scratch.path("models/square.gltf"), GLOWING_SQUARE).expect("a model");
         fs::write(scratch.path("scene.toml"), SCENE).expect("a scene");
 
@@ -833,4 +837,74 @@ fn an_exported_project_is_one_file_that_looks_as_its_folder_does_and_needs_nothi
     assert!(from_the_folder == from_the_pack, "the pictures differ");
     assert!(from_the_pack.iter().any(|part| *part > 200));
     assert!(!elsewhere.path("library").exists());
+}
+
+#[test]
+fn a_model_written_again_is_seen_and_felt_as_it_is_now_and_a_broken_one_as_it_was() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let scratch = Scratch::with_a_scene();
+    let gpu = gpu();
+
+    fs::write(
+        scratch.path("scene.toml"),
+        format!("{SCENE}\n[entities.square.solid]\nshape = \"mesh\"\n"),
+    )
+    .expect("a scene");
+
+    let mut stage = Stage::open(
+        &gpu,
+        &scratch.path("scene.toml"),
+        &scratch.folders(),
+        Game::default(),
+    )
+    .expect("a scene");
+
+    let into = scratch.path("shown.png");
+    let is_there = |stage: &mut Stage| {
+        for _ in 0..2 {
+            stage.advance(Duration::from_millis(20));
+        }
+
+        let ray = stage.game.world.resource::<Physics>().ray(
+            DVec3::new(5.0, 1.0, 1.0),
+            Vec3::X,
+            100.0,
+            None,
+        );
+        let pixels = of_the_square(stage, &gpu, &into);
+        let middle = 16 * 33 * 3 + 16 * 3;
+
+        (ray.is_some(), pixels[middle] > 200)
+    };
+
+    let until = |stage: &mut Stage, wanted| {
+        let began = Instant::now();
+
+        while is_there(stage) != wanted && began.elapsed() < Duration::from_secs(20) {
+            thread::sleep(Duration::from_millis(20));
+        }
+
+        is_there(stage)
+    };
+
+    assert_eq!(until(&mut stage, (true, true)), (true, true));
+
+    fs::write(scratch.path("models/square.bin"), square_across(0.25)).expect("a buffer");
+
+    assert_eq!(until(&mut stage, (false, false)), (false, false));
+
+    fs::write(scratch.path("models/square.gltf"), "this is no model").expect("a file");
+    thread::sleep(Duration::from_secs(1));
+
+    assert_eq!(until(&mut stage, (false, false)), (false, false));
+    assert!(stage.missing().is_empty());
+
+    fs::write(scratch.path("models/square.bin"), square_across(1.0)).expect("a buffer");
+    fs::write(scratch.path("models/square.gltf"), GLOWING_SQUARE).expect("a model");
+
+    assert_eq!(until(&mut stage, (true, true)), (true, true));
+    assert_eq!(gpu.complaints().heard, 0, "{:?}", gpu.complaints().kept);
 }

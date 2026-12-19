@@ -13,7 +13,7 @@ use laurus_scene::{Clock, Id, Known, Place, Scene, Written};
 use laurus_script::{Faults, Script, Scripts};
 
 use super::{GoesWhenHeard, Held, Sound, Sounds};
-use crate::{game::Game, preferences::Volumes, roots::Roots};
+use crate::{game::Game, preferences::Volumes, roots::Roots, watch::Watcher};
 
 const A_TWENTIETH: Duration = Duration::from_millis(50);
 const FRAMES_OF_A_TWENTIETH: usize = 2400;
@@ -59,11 +59,10 @@ fn at(at: [f64; 3]) -> Written {
 impl Room {
     fn with(entities: impl IntoIterator<Item = (&'static str, Written)>) -> Self {
         let mut game = Game::default();
-        let mut sounds = Sounds::within(Roots::of(
-            Path::new("nowhere/scene.toml"),
-            None,
-            Path::new(""),
-        ));
+        let roots = Roots::of(Path::new("nowhere/scene.toml"), None, Path::new(""));
+        let watcher = Watcher::within(roots.clone());
+
+        let mut sounds = Sounds::within(roots, &watcher);
 
         let (desk, mixer) = desk_and_mixer();
 
@@ -335,4 +334,39 @@ fn a_group_turned_down_is_quieter_and_a_silent_one_still_comes_to_its_end() {
     }
 
     assert!(!room.sound("bell").plays);
+}
+
+#[test]
+fn a_sound_written_again_goes_on_from_where_it_was_and_a_broken_one_as_it_was() {
+    let rings = Sound {
+        loops: true,
+        ..ringing()
+    };
+    let mut room = Room::with([("bell", at([0.0, 0.0, -1.0]).with(&rings))]);
+
+    let silent = Clip::of(8000, 1, vec![0.0; 8000]).expect("a clip");
+    let is_read = |room: &Room, piece| {
+        room.sounds
+            .says
+            .send(("bell.wav".to_owned(), piece))
+            .expect("it is heard of");
+    };
+
+    assert!(room.passes(true) > 0.01);
+
+    is_read(&room, None);
+    room.passes(true);
+
+    assert!(room.passes(true) > 0.01);
+
+    is_read(&room, Some(Piece::Clip(Arc::new(silent))));
+    room.passes(true);
+
+    assert!(room.passes(true) < SILENT);
+    assert!(room.sound("bell").plays);
+
+    is_read(&room, Some(Piece::Clip(bell())));
+    room.passes(true);
+
+    assert!(room.passes(true) > 0.01);
 }

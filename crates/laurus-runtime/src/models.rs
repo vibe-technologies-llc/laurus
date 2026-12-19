@@ -1,8 +1,8 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
-    panic,
+    mem, panic,
     path::PathBuf,
-    sync::Arc,
+    sync::{Arc, mpsc::Receiver},
     thread::{Builder, JoinHandle},
     time::Duration,
 };
@@ -24,6 +24,7 @@ use crate::{
     error::{Error, Result},
     motion::{Posture, Rigs, at_rest},
     roots::Roots,
+    watch::{Eye, Watcher},
 };
 
 const READ_AT_ONCE: usize = 16;
@@ -86,15 +87,18 @@ pub struct Held {
     lamps: Vec<Shining>,
     views: Vec<Named>,
     unworn: Duration,
+    is_outdated: bool,
 }
 
 struct Bringer {
     library: Library,
     roots: Roots,
+    eye: Eye,
 }
 
 struct Coming {
     file: String,
+    is_outdated: bool,
     thread: JoinHandle<Result<Brought>>,
 }
 
@@ -106,6 +110,8 @@ pub struct Models {
     coming: Option<Coming>,
     rigs: Rigs,
     since_it_shed: Duration,
+    written_again: Receiver<String>,
+    forms_outdated: BTreeMap<String, BTreeSet<Cast>>,
 }
 
 impl Shade {
@@ -406,12 +412,19 @@ impl Held {
         self.reach
     }
 
+    fn posture<'a>(&self, file: &str, posture: Option<&'a Posture>) -> Option<&'a Posture> {
+        posture.filter(|posture| posture.is_of(file, &self.model.rig))
+    }
+
     pub fn stood<'a>(
         &'a self,
         whose: u32,
+        file: &str,
         standing: &'a Standing,
         posture: Option<&'a Posture>,
-    ) -> impl Iterator<Item = Placing> + 'a {
+    ) -> impl Iterator<Item = Placing> + use<'a> {
+        let posture = self.posture(file, posture);
+
         self.placings
             .iter()
             .zip(&self.model.placings)
@@ -452,10 +465,13 @@ impl Held {
 
     pub fn lit<'a>(
         &'a self,
-        times: f32,
+        asked: &scene::Model,
         standing: &'a Standing,
         posture: Option<&'a Posture>,
-    ) -> impl Iterator<Item = Lamp> + 'a {
+    ) -> impl Iterator<Item = Lamp> + use<'a> {
+        let posture = self.posture(&asked.file, posture);
+        let times = asked.lamps;
+
         self.lamps
             .iter()
             .filter(move |_| times > 0.0)
@@ -564,7 +580,13 @@ impl Bringer {
             casts,
         } = need;
 
+        self.eye.on(&asked.file);
+
         let file = self.roots.found(&asked.file)?;
+        let links = laurus_asset::links_of(&file).unwrap_or_default();
+
+        self.eye.on_what_it_links_to(&asked.file, links);
+
         let cooked = laurus_asset::imported(&file, &self.library)
             .map_err(|source| Error::Asset { source })?;
 
@@ -673,12 +695,17 @@ fn needs_of(models: impl Iterator<Item = (scene::Model, Option<Solid>)>) -> Vec<
 }
 
 impl Models {
-    pub fn kept_in(library: PathBuf, roots: Roots, wanted: Wanted) -> Self {
+    pub fn kept_in(library: PathBuf, roots: Roots, watcher: &Watcher, wanted: Wanted) -> Self {
+        let (eye, written_again) = watcher.eye();
+
         Self {
             bringer: Arc::new(Bringer {
                 library: Library::in_folder(library).while_it_is(wanted.clone()),
                 roots,
+                eye,
             }),
+            written_again,
+            forms_outdated: BTreeMap::new(),
             wanted,
             held: BTreeMap::new(),
             missing: BTreeSet::new(),
@@ -729,6 +756,10 @@ impl Models {
 
     fn take_in(&mut self, brought: Brought, forms: &mut Forms, world: &mut World) -> Result<()> {
         for (cast, form) in brought.forms {
+            if let Some(outdated) = self.forms_outdated.get_mut(&brought.file) {
+                outdated.remove(&cast);
+            }
+
             forms.keep(brought.file.clone(), cast, form);
         }
 
@@ -740,19 +771,27 @@ impl Models {
             .take_in(seen.parcel)
             .map_err(|source| Error::Render { source })?;
         let kelvin = seen.shade.kelvin.map(f32::from_bits);
+        let mut model = seen.model;
 
-        self.rigs.keep(&brought.file, &seen.model.rig);
+        self.rigs.keep(&brought.file, &mut model.rig);
 
-        self.held.entry(brought.file).or_default().push(Held {
+        let held = self.held.entry(brought.file).or_default();
+
+        for before in held.extract_if(.., |held| held.shade == seen.shade) {
+            world.let_go(before.parcel);
+        }
+
+        held.push(Held {
             shade: seen.shade,
             reach: seen.reach,
-            lamps: lamps_of(&seen.model, kelvin),
-            views: views_of(&seen.model),
-            model: seen.model,
+            lamps: lamps_of(&model, kelvin),
+            views: views_of(&model),
+            model,
             textures: seen.textures,
             placings: seen.placings,
             parcel,
             unworn: Duration::ZERO,
+            is_outdated: false,
         });
 
         Ok(())
@@ -770,11 +809,13 @@ impl Models {
                 .held
                 .get_mut(&model.file)
                 .and_then(|held| held.iter_mut().find(|held| held.shade == shade));
-            let cast = solid
-                .and_then(Solid::cast)
-                .filter(|cast| !forms.has(&model.file, *cast));
+            let outdated = self.forms_outdated.get(&model.file);
+            let cast = solid.and_then(Solid::cast).filter(|cast| {
+                !forms.has(&model.file, *cast)
+                    || outdated.is_some_and(|outdated| outdated.contains(cast))
+            });
 
-            let is_seen = held.is_none();
+            let is_seen = held.as_ref().is_none_or(|held| held.is_outdated);
 
             if let Some(held) = held {
                 held.unworn = Duration::ZERO;
@@ -794,6 +835,7 @@ impl Models {
 
     pub fn follow(&mut self, entities: &mut Entities, world: &mut World, passed: Duration) {
         self.hear_what_came(entities, world);
+        self.hear_what_was_written_again(entities);
 
         for held in self.held.values_mut().flatten() {
             held.unworn += passed.max(Duration::from_nanos(1));
@@ -838,13 +880,13 @@ impl Models {
             return false;
         };
 
-        if held.iter().any(|held| held.shade == shade) {
-            return true;
+        if let Some(held) = held.iter().find(|held| held.shade == shade) {
+            return !held.is_outdated;
         }
 
         let Some(idle) = held
             .iter_mut()
-            .find(|held| !held.unworn.is_zero() && held.can_be_redressed())
+            .find(|held| !held.unworn.is_zero() && !held.is_outdated && held.can_be_redressed())
         else {
             return false;
         };
@@ -924,6 +966,7 @@ impl Models {
         for file in forgotten {
             self.held.remove(&file);
             self.rigs.let_go(&file);
+            self.forms_outdated.remove(&file);
             entities.resource_mut::<Forms>().let_go(&file);
         }
     }
@@ -939,7 +982,14 @@ impl Models {
             .map_err(|source| Error::NoThreadToReadOn { source });
 
         match sent {
-            Ok(thread) => self.coming = Some(Coming { file, thread }),
+            Ok(thread) => {
+                self.coming = Some(Coming {
+                    file,
+                    is_outdated: false,
+                    thread,
+                });
+            }
+
             Err(error) => self.leave_out(file, &error),
         }
     }
@@ -950,8 +1000,54 @@ impl Models {
         }
     }
 
+    fn hear_what_was_written_again(&mut self, entities: &Entities) {
+        while let Ok(file) = self.written_again.try_recv() {
+            tracing::info!(file, "a model was written again");
+            self.missing.remove(&file);
+            self.is_outdated(&file, entities.resource::<Forms>());
+
+            if let Some(coming) = self.coming.as_mut().filter(|coming| coming.file == file) {
+                coming.is_outdated = true;
+            }
+        }
+    }
+
+    fn is_outdated(&mut self, file: &str, forms: &Forms) {
+        let casts = forms.casts_of(file);
+
+        for held in self.held.get_mut(file).into_iter().flatten() {
+            held.is_outdated = true;
+        }
+
+        if !casts.is_empty() {
+            self.forms_outdated.insert(file.to_owned(), casts);
+        }
+    }
+
+    fn goes_on_as_it_was(&mut self, file: &str, error: &Error) -> bool {
+        let mut goes_on = self.forms_outdated.remove(file).is_some();
+
+        for held in self.held.get_mut(file).into_iter().flatten() {
+            goes_on |= mem::take(&mut held.is_outdated);
+        }
+
+        if goes_on {
+            tracing::error!(
+                error = error as &dyn std::error::Error,
+                file,
+                "a model written again makes no sense and stays as it was"
+            );
+        }
+
+        goes_on
+    }
+
     fn arrived(&mut self, coming: Coming, entities: &mut Entities, world: &mut World) {
-        let Coming { file, thread } = coming;
+        let Coming {
+            file,
+            is_outdated,
+            thread,
+        } = coming;
         let mut forms = entities.resource_mut::<Forms>();
 
         let taken_in = thread
@@ -959,12 +1055,20 @@ impl Models {
             .unwrap_or_else(|why| panic::resume_unwind(why))
             .and_then(|brought| self.take_in(brought, &mut forms, world));
 
+        if is_outdated {
+            self.is_outdated(&file, &forms);
+        }
+
         if let Err(error) = taken_in {
             self.leave_out(file, &error);
         }
     }
 
     fn leave_out(&mut self, file: String, error: &Error) {
+        if self.goes_on_as_it_was(&file, error) {
+            return;
+        }
+
         tracing::error!(
             error = error as &dyn std::error::Error,
             file,

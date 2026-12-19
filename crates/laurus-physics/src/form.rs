@@ -1,4 +1,7 @@
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::{
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
+    mem,
+};
 
 use bevy_ecs::resource::Resource;
 use glam::{DMat3, DQuat, DVec3, Mat3, Vec3};
@@ -28,7 +31,10 @@ pub struct Form {
 }
 
 #[derive(Default, Resource)]
-pub struct Forms(HashMap<(String, Cast), Form>);
+pub struct Forms {
+    cast: HashMap<(String, Cast), Form>,
+    cast_anew: HashSet<String>,
+}
 
 pub fn vector(of: DVec3) -> Vector {
     Vector::from_array(of.to_array())
@@ -201,11 +207,27 @@ fn scaled(shape: &SharedShape, scale: f64) -> Option<SharedShape> {
 
 impl Forms {
     pub fn keep(&mut self, file: String, cast: Cast, form: Form) {
-        self.0.insert((file, cast), form);
+        let before = self.cast.insert((file.clone(), cast), form);
+
+        if before.is_some() {
+            self.cast_anew.insert(file);
+        }
     }
 
     pub fn let_go(&mut self, file: &str) {
-        self.0.retain(|(of, _), _| of != file);
+        self.cast.retain(|(of, _), _| of != file);
+    }
+
+    pub fn casts_of(&self, file: &str) -> BTreeSet<Cast> {
+        self.cast
+            .keys()
+            .filter(|(of, _)| of == file)
+            .map(|(_, cast)| *cast)
+            .collect()
+    }
+
+    pub(crate) fn take_what_was_cast_anew(&mut self) -> HashSet<String> {
+        mem::take(&mut self.cast_anew)
     }
 
     pub fn has(&self, file: &str, cast: Cast) -> bool {
@@ -213,7 +235,7 @@ impl Forms {
     }
 
     pub(crate) fn of(&self, file: &str, cast: Cast) -> Option<&Form> {
-        self.0.get(&(file.to_owned(), cast))
+        self.cast.get(&(file.to_owned(), cast))
     }
 }
 

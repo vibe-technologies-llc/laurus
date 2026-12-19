@@ -16,7 +16,7 @@ use laurus_core::Coding;
 use rayon::prelude::*;
 
 use self::{
-    data::{Data, Source},
+    data::{Data, Source, json_of},
     document::{AlphaMode, Document, LightKind, Node, TextureInfo},
 };
 use crate::{
@@ -541,8 +541,8 @@ fn stamp_of(folder: &Folder, link: &str) -> Vec<u8> {
     stamp
 }
 
-fn document_in(source: &Source, path: &Path) -> Result<Document> {
-    serde_json::from_slice(&source.json).map_err(|source| Error::NotGltf {
+fn document_in(json: &[u8], path: &Path) -> Result<Document> {
+    serde_json::from_slice(json).map_err(|source| Error::NotGltf {
         path: path.to_owned(),
         source: Box::new(source),
     })
@@ -565,7 +565,7 @@ fn links_in(document: &Document) -> impl Iterator<Item = &str> {
 
 pub fn links_of(path: &Path) -> Result<Vec<PathBuf>> {
     let folder = Folder::holding(path);
-    let document = document_in(&Source::read(path)?, path)?;
+    let document = document_in(&json_of(path)?, path)?;
 
     links_in(&document)
         .map(|link| folder.inside(link))
@@ -579,7 +579,7 @@ pub fn imported(path: &Path, library: &Library) -> Result<Cooked<Model>> {
 
     let folder = Folder::holding(path);
     let source = Source::read(path)?;
-    let document = document_in(&source, path)?;
+    let document = document_in(&source.json, path)?;
 
     if let Some(name) = document
         .extensions_required
