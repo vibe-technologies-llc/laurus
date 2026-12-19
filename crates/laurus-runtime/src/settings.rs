@@ -72,7 +72,7 @@ pub enum Change {
     Wire(PadModel, Option<NamedPad>),
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Listening {
     pub binding: Binding,
     pub slot: usize,

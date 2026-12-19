@@ -134,6 +134,15 @@ pub struct Game {
     tape: Option<Vec<Taped>>,
 }
 
+pub fn asks_for_what_the_engine_hears(controls: &mut Controls) {
+    controls
+        .declare(WINDOW, of_the_window())
+        .declare(FLYING, flying())
+        .declare(ON_FOOT, on_foot())
+        .declare(INTERFACE, among_buttons())
+        .declare(SCRIPTED, Context::default());
+}
+
 impl Default for Game {
     fn default() -> Self {
         let mut world = World::new();
@@ -147,12 +156,7 @@ impl Default for Game {
 
         let controls = &mut world.resource_mut::<Bound>().0;
 
-        controls
-            .declare(WINDOW, of_the_window())
-            .declare(FLYING, flying())
-            .declare(ON_FOOT, on_foot())
-            .declare(INTERFACE, among_buttons())
-            .declare(SCRIPTED, Context::default());
+        asks_for_what_the_engine_hears(controls);
         controls.enter(WINDOW);
         controls.enter(FLYING);
         controls.enter(SCRIPTED);

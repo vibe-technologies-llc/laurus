@@ -160,7 +160,7 @@ impl Context {
         self.actions.keys().map(AsRef::as_ref)
     }
 
-    fn sources(&self) -> impl Iterator<Item = Source> {
+    pub(crate) fn sources(&self) -> impl Iterator<Item = Source> {
         self.actions.values().flat_map(Reads::sources)
     }
 }

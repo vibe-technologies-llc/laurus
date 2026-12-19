@@ -4,11 +4,12 @@ use std::{
 };
 
 use laurus_asset::{Plain, files, write_whole};
+use laurus_input::{Controls, Making};
 use laurus_scene::Project;
 
 use crate::{
     error::{Error, Result},
-    game::{Bound, Game},
+    game::{Bound, Game, asks_for_what_the_engine_hears},
     person::nobody_flies,
     verbs::SCRIPTED,
 };
@@ -87,6 +88,18 @@ view = {}
 pub struct Opened {
     pub folder: PathBuf,
     pub project: Project,
+}
+
+pub fn making_of(project: &Project) -> Making {
+    let mut controls = Controls::default();
+
+    asks_for_what_the_engine_hears(&mut controls);
+
+    if !project.flight {
+        nobody_flies(&mut controls);
+    }
+
+    Making::of(&controls, SCRIPTED)
 }
 
 impl Opened {

@@ -76,7 +76,8 @@ spot = { inner = 20.0, outer = 45.0 }
   `window = { size = [1600, 900], fills_the_screen = true }`, `frames_a_second`, `flight = false` for a game
   nobody flies out of (`nobody_flies`), and `bindings`, tables as `bindings.toml` has them. Those rebind the
   engine's own actions, and under `bindings.scripted` add new ones of any kind for scripts to ask
-  (`a_project_binds_what_its_game_asks_for_and_takes_the_flying_out_of_it`). The order is the
+  (`a_project_binds_what_its_game_asks_for_and_takes_the_flying_out_of_it`), and the editor shows and writes them
+  through the same `Making` (`editor.md`). The order is the
   engine, the project, the person: what they bound for every game, then for this one (`platform.md`), and
   `preferences.toml` (`fills_the_screen`, `frames_a_second`, `crouch`) have the last word. `window_for` is the window asked for. `frames_a_second` is a limit and no aim: frames
   wait for it (`left_to_wait`), and without it for the display alone. The Display choice

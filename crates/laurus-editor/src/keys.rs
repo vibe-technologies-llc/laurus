@@ -1,0 +1,421 @@
+use egui::{Align, ComboBox, DragValue, Label, Layout, RichText, ScrollArea, TextEdit, Ui, vec2};
+use laurus_input::{Made, Making, Reads};
+use laurus_platform::Event;
+use laurus_runtime::{
+    Binding, Source, making_of,
+    settings::{Change, Listening, capitalized},
+};
+use laurus_scene::Project;
+
+use crate::{glyph, look};
+
+const SHARE_OF_A_LABEL: f32 = 0.32;
+const WIDEST_LABEL: f32 = 180.0;
+const MOST_TIMES: f32 = 100.0;
+const HIGHEST: f32 = 340.0;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Sort {
+    #[default]
+    Button,
+    Between,
+    Way,
+    Push,
+    Wheel,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct OfTheProject {
+    pub project: Project,
+    listening: Option<Listening>,
+    action: String,
+    sort: Sort,
+}
+
+pub enum Rowed {
+    Listens(usize),
+    Becomes(Vec<Source>),
+    Resets,
+}
+
+enum Asks {
+    Listens(Listening),
+    Says(Made, Reads),
+    Leaves(String, String),
+    Adds,
+}
+
+impl Sort {
+    const ALL: [Self; 5] = [
+        Self::Button,
+        Self::Between,
+        Self::Way,
+        Self::Push,
+        Self::Wheel,
+    ];
+
+    const fn name(self) -> &'static str {
+        match self {
+            Self::Button => "Button",
+            Self::Between => "Less and more",
+            Self::Way => "Four ways",
+            Self::Push => "Pointer",
+            Self::Wheel => "Wheel",
+        }
+    }
+
+    fn reads(self) -> Reads {
+        let none = || Vec::<Source>::new();
+
+        match self {
+            Self::Button => Reads::button(none()),
+            Self::Between => Reads::between(none(), none()),
+            Self::Way => Reads::way(none(), none(), none(), none()),
+            Self::Push => Reads::Push { times: 1.0 },
+            Self::Wheel => Reads::Wheel { times: 1.0 },
+        }
+    }
+}
+
+pub fn group(ui: &mut Ui, label: &str) {
+    ui.label(RichText::new(label).small().color(look::ACCENT).strong());
+}
+
+fn label(ui: &mut Ui, said: &str, is_changed: bool) {
+    let width = (ui.available_width() * SHARE_OF_A_LABEL).min(WIDEST_LABEL);
+    let colour = if is_changed {
+        look::HIGHLIGHT
+    } else {
+        look::TEXT
+    };
+
+    ui.allocate_ui_with_layout(
+        vec2(width, look::ROW),
+        Layout::left_to_right(Align::Center),
+        |ui| {
+            ui.set_min_width(width);
+            ui.add(Label::new(RichText::new(capitalized(said)).color(colour)).truncate())
+                .on_hover_text(said);
+        },
+    );
+}
+
+pub fn row(
+    ui: &mut Ui,
+    binding: &Binding,
+    is_changed: bool,
+    resets: Option<&str>,
+) -> Option<Rowed> {
+    let mut asked = None;
+
+    label(ui, &binding.label(), is_changed);
+
+    for (slot, source) in binding.sources.iter().enumerate() {
+        let mut said = RichText::new(source.label());
+
+        if binding.conflicts.contains(source) {
+            said = said.color(look::WARNING);
+        }
+
+        if ui.button(said).on_hover_text("Replace binding").clicked() {
+            asked = Some(Rowed::Listens(slot));
+        }
+
+        if ui
+            .small_button(glyph::REMOVE)
+            .on_hover_text("Remove binding")
+            .clicked()
+        {
+            let mut sources = binding.sources.clone();
+
+            sources.remove(slot);
+            asked = Some(Rowed::Becomes(sources));
+        }
+    }
+
+    if ui.button("+").on_hover_text("Add binding").clicked() {
+        asked = Some(Rowed::Listens(binding.sources.len()));
+    }
+
+    if let Some(hint) = resets
+        && ui.button("Reset").on_hover_text(hint).clicked()
+    {
+        asked = Some(Rowed::Resets);
+    }
+
+    asked
+}
+
+pub fn asks_for_a_key(ui: &mut Ui, listening: &Listening) {
+    ui.colored_label(
+        look::ACCENT,
+        format!(
+            "{}   ·   Press a key, mouse or pad button. Esc cancels.",
+            capitalized(&listening.binding.label())
+        ),
+    );
+}
+
+fn times(ui: &mut Ui, reads: &Reads) -> Option<Reads> {
+    let (said, mut times) = match reads {
+        Reads::Push { times } => ("Pointer", *times),
+        Reads::Wheel { times } => ("Wheel", *times),
+        _ => return None,
+    };
+
+    ui.label(RichText::new(said).color(look::QUIET));
+
+    ui.add(
+        DragValue::new(&mut times)
+            .range(-MOST_TIMES..=MOST_TIMES)
+            .speed(0.01)
+            .max_decimals(3)
+            .suffix("×"),
+    )
+    .on_hover_text("How much of each move is heard; below nothing it is turned round")
+    .changed()
+    .then_some(match reads {
+        Reads::Push { .. } => Reads::Push { times },
+        _ => Reads::Wheel { times },
+    })
+}
+
+impl OfTheProject {
+    pub fn of(project: Project) -> Self {
+        Self {
+            project,
+            listening: None,
+            action: String::new(),
+            sort: Sort::default(),
+        }
+    }
+
+    pub const fn listening(&self) -> Option<&Listening> {
+        self.listening.as_ref()
+    }
+
+    pub fn hears(&mut self, events: &[Event]) {
+        let Some(heard) = self
+            .listening
+            .as_ref()
+            .and_then(|listening| listening.heard(events))
+        else {
+            return;
+        };
+
+        self.listening = None;
+
+        if let Some(Change::Bind(binding, Some(sources))) = heard {
+            let making = making_of(&self.project);
+            let made = making.made_of(&self.project.bindings).actions;
+
+            let asked = made
+                .iter()
+                .find(|made| made.context == binding.context && made.action == binding.action);
+
+            if let Some(made) = asked {
+                let reads = made.reads.with_side(binding.side, &sources);
+
+                making.says(
+                    &mut self.project.bindings,
+                    made.context,
+                    made.action.as_ref(),
+                    &reads,
+                );
+            }
+        }
+    }
+
+    pub fn keys(&mut self, ui: &mut Ui) {
+        let making = making_of(&self.project);
+        let made = making.made_of(&self.project.bindings);
+        let mut asked = None;
+
+        let height = (ui.ctx().content_rect().height() - look::DIALOG).clamp(120.0, HIGHEST);
+
+        group(ui, "KEYS");
+        ui.label(
+            RichText::new("What differs from the engine is light blue. Amber marks conflicts.")
+                .small()
+                .color(look::QUIET),
+        );
+
+        ScrollArea::vertical()
+            .id_salt("keys")
+            .max_height(height)
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                for (context, action) in &made.bound_to_nothing {
+                    asked = bound_to_nothing(ui, context, action).or(asked.take());
+                }
+
+                let (scripted, engines): (Vec<_>, Vec<_>) = made
+                    .actions
+                    .iter()
+                    .partition(|one| one.context == making.adds_to());
+
+                group(ui, "ASKED FOR BY SCRIPTS");
+
+                for one in scripted {
+                    asked = action(ui, one).or(asked.take());
+                }
+
+                if self.adds(ui, &making) {
+                    asked = Some(Asks::Adds);
+                }
+
+                let mut context = "";
+
+                for one in engines {
+                    if one.context != context {
+                        context = one.context;
+                        ui.add_space(look::SPACE);
+                        group(ui, &context.to_uppercase());
+                    }
+
+                    asked = action(ui, one).or(asked.take());
+                }
+            });
+
+        self.does(asked, &making);
+    }
+
+    fn does(&mut self, asked: Option<Asks>, making: &Making) {
+        let bindings = &mut self.project.bindings;
+
+        match asked {
+            None => {}
+            Some(Asks::Listens(listening)) => self.listening = Some(listening),
+            Some(Asks::Leaves(context, action)) => Making::leaves(bindings, &context, &action),
+
+            Some(Asks::Says(made, reads)) => {
+                making.says(bindings, made.context, made.action.as_ref(), &reads);
+            }
+
+            Some(Asks::Adds) => {
+                making.adds(bindings, &self.action, &self.sort.reads());
+                self.action.clear();
+            }
+        }
+    }
+
+    fn adds(&mut self, ui: &mut Ui, making: &Making) -> bool {
+        let is_free = making.may_add(&self.project.bindings, &self.action);
+
+        let adds = ui
+            .horizontal(|ui| {
+                ui.add(
+                    TextEdit::singleline(&mut self.action)
+                        .hint_text("New action")
+                        .desired_width(WIDEST_LABEL),
+                );
+                ComboBox::from_id_salt("sort")
+                    .selected_text(self.sort.name())
+                    .width(WIDEST_LABEL * 0.75)
+                    .show_ui(ui, |ui| {
+                        for sort in Sort::ALL {
+                            ui.selectable_value(&mut self.sort, sort, sort.name());
+                        }
+                    });
+
+                ui.add_enabled(is_free, egui::Button::new("Add")).clicked()
+            })
+            .inner;
+
+        if !is_free && !self.action.is_empty() {
+            ui.label(
+                RichText::new("Small letters, digits and dashes, and none that is there already")
+                    .small()
+                    .color(look::WRONG),
+            );
+        }
+
+        adds
+    }
+}
+
+fn bound_to_nothing(ui: &mut Ui, context: &str, action: &str) -> Option<Asks> {
+    ui.horizontal(|ui| {
+        let removes = ui
+            .small_button(glyph::REMOVE)
+            .on_hover_text("Take it out of the project")
+            .clicked();
+        let said = format!("{context} {action}");
+
+        ui.add(
+            Label::new(
+                RichText::new(format!(
+                    "{} is written as nothing that is asked for. Until it is gone, no key of the project is heard.",
+                    said.trim_end()
+                ))
+                .color(look::WARNING),
+            )
+            .wrap(),
+        );
+
+        removes.then(|| Asks::Leaves(context.to_owned(), action.to_owned()))
+    })
+    .inner
+}
+
+fn action(ui: &mut Ui, made: &Made) -> Option<Asks> {
+    let leaves = || Asks::Leaves(made.context.to_owned(), made.action.to_string());
+    let hint = made.is_said.then_some(if made.is_its_own {
+        "Take the action out of the project"
+    } else {
+        "Leave it to the engine"
+    });
+    let bindings = made.bindings();
+    let mut asked = None;
+
+    ui.push_id((made.context, made.action.as_ref()), |ui| {
+        if bindings.is_empty() {
+            ui.horizontal(|ui| {
+                label(ui, &made.action.replace('-', " "), made.is_said);
+
+                if let Some(reads) = times(ui, &made.reads) {
+                    asked = Some(Asks::Says(made.clone(), reads));
+                }
+
+                if let Some(hint) = hint
+                    && ui.button(gives_up(made)).on_hover_text(hint).clicked()
+                {
+                    asked = Some(leaves());
+                }
+            });
+        }
+
+        for (at, binding) in bindings.iter().enumerate() {
+            ui.horizontal_wrapped(|ui| {
+                let rowed = row(ui, binding, made.is_said, None);
+
+                asked = match rowed {
+                    Some(Rowed::Listens(slot)) => Some(Asks::Listens(Listening {
+                        binding: binding.clone(),
+                        slot,
+                    })),
+
+                    Some(Rowed::Becomes(sources)) => Some(Asks::Says(
+                        made.clone(),
+                        made.reads.with_side(binding.side, &sources),
+                    )),
+
+                    Some(Rowed::Resets) | None => asked.take(),
+                };
+
+                if at == 0
+                    && let Some(hint) = hint
+                    && ui.button(gives_up(made)).on_hover_text(hint).clicked()
+                {
+                    asked = Some(leaves());
+                }
+            });
+        }
+    });
+
+    asked
+}
+
+const fn gives_up(made: &Made) -> &'static str {
+    if made.is_its_own { "Remove" } else { "Reset" }
+}

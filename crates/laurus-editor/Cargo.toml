@@ -10,6 +10,7 @@ egui_tiles.workspace = true
 glam.workspace = true
 laurus-asset.workspace = true
 laurus-color.workspace = true
+laurus-input.workspace = true
 laurus-platform.workspace = true
 laurus-render.workspace = true
 laurus-runtime.workspace = true

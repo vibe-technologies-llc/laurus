@@ -18,6 +18,7 @@ use laurus_runtime::{
 use laurus_scene::{Id, Place, Project, Standing, View as Seen, Written};
 
 use crate::{
+    asked::Stands,
     bench::{Ask, Bench, Offered},
     dialog::{Answer, Dialog},
     dock::{Pane, Panels, Shown, laid_out},
@@ -25,6 +26,7 @@ use crate::{
     face::{Face, pixels_of},
     glyph::{self, Icon},
     handles::Tool,
+    keys::OfTheProject,
     layout,
     log::Messages,
     look,
@@ -211,8 +213,14 @@ impl Editor {
         self.brings_up = pane;
     }
 
-    pub fn plays_next(&mut self) {
-        self.bench.asks.push(Ask::Play);
+    pub fn is_asked_first(&mut self, stands: &Stands) {
+        if stands.plays {
+            self.bench.asks.push(Ask::Play);
+        }
+
+        if stands.project {
+            self.bench.asks.push(Ask::OfTheProject);
+        }
     }
 
     pub const fn holds_a_brush(&mut self, sculpt: Option<Sculpt>) {
@@ -458,7 +466,9 @@ impl Editor {
         let read = Opened::at(&opened.folder).map_err(|source| Error::Runtime { source });
 
         if let Some(opened) = self.bench.tried(read) {
-            self.dialog = Some(Dialog::OfTheProject(Box::new(opened.project)));
+            self.dialog = Some(Dialog::OfTheProject(Box::new(OfTheProject::of(
+                opened.project,
+            ))));
         }
     }
 
@@ -770,7 +780,7 @@ impl Editor {
             }
 
             if let Some(dialog) = dialog
-                && let Some(given) = dialog.show(ui.ctx())
+                && let Some(given) = dialog.show(ui.ctx(), around.events)
             {
                 answer = Some(given);
             }
@@ -816,7 +826,9 @@ impl Overseer for Editor {
 
         self.takes_up_a_stage(&around);
 
-        if !self.settings.open {
+        let dialog_listens = self.dialog.as_ref().is_some_and(Dialog::listens);
+
+        if !self.settings.open && !dialog_listens {
             self.hears_of_the_game(around.events);
         }
 

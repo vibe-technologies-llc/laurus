@@ -17,6 +17,7 @@ use crate::{
 
 const FRAMES_BEFORE_IT_SETTLES: usize = 4;
 const FRAMES_PLAYED: usize = 60;
+const FRAMES_A_DIALOG_COMES_IN: usize = 16;
 const FRAMES_OF_A_PICTURE: u32 = 128;
 const FRAMES_TO_TIME: u32 = 32;
 const FRAME: Duration = Duration::from_millis(16);
@@ -65,7 +66,14 @@ pub fn taken(
         into,
     };
 
-    let frames = FRAMES_BEFORE_IT_SETTLES + if stands.plays { FRAMES_PLAYED } else { 0 };
+    let frames = [
+        (true, FRAMES_BEFORE_IT_SETTLES),
+        (stands.plays, FRAMES_PLAYED),
+        (stands.project, FRAMES_A_DIALOG_COMES_IN),
+    ]
+    .into_iter()
+    .filter_map(|(is_asked, frames)| is_asked.then_some(frames))
+    .sum::<usize>();
 
     for frame in 0..frames {
         let overseen = editor
@@ -101,8 +109,8 @@ pub fn taken(
             editor.choose(word)?;
         }
 
-        if frame == 0 && stands.plays {
-            editor.plays_next();
+        if frame == 0 {
+            editor.is_asked_first(stands);
         }
 
         if frame + 2 == frames && stands.pane == Some(Pane::Costs) {

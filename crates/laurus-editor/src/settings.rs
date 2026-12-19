@@ -5,15 +5,14 @@ use egui::{
 use laurus_platform::{Event, WiredPad};
 use laurus_runtime::{
     Binding, HOW_TO_GO_ON, Heard, Naming, Preview, Stage,
-    settings::{
-        Change, INVERT, Kind, Listening, Page, QUALITY, RATE, SPEED, Setting, UPSCALER, capitalized,
-    },
+    settings::{Change, INVERT, Kind, Listening, Page, QUALITY, RATE, SPEED, Setting, UPSCALER},
 };
 use toml::Table;
 
 use crate::{
-    glyph::{self, Icon},
+    glyph::Icon,
     handles::Tool,
+    keys::{self, Rowed, asks_for_a_key, group},
     look,
     memory::Memory,
 };
@@ -266,13 +265,7 @@ impl Settings {
                         ui.weak(format!("{step} / {steps}   ·   {HOW_TO_GO_ON}"));
                     });
                 } else if let Some(capture) = &self.listening {
-                    ui.colored_label(
-                        look::ACCENT,
-                        format!(
-                            "{}   ·   Press a key, mouse or pad button. Esc cancels.",
-                            capitalized(&capture.binding.label())
-                        ),
-                    );
+                    asks_for_a_key(ui, capture);
                 } else {
                     ui.horizontal(|ui| {
                         if ui
@@ -502,64 +495,24 @@ impl Settings {
     }
 
     fn binding(&mut self, ui: &mut Ui, binding: &Binding) {
-        let width = (ui.available_width() * 0.32).min(155.0);
+        let change = match keys::row(ui, binding, false, Some("Restore this binding")) {
+            None => return,
 
-        ui.allocate_ui_with_layout(
-            vec2(width, look::ROW),
-            Layout::left_to_right(Align::Center),
-            |ui| {
-                ui.set_min_width(width);
-                ui.add(egui::Label::new(capitalized(&binding.label())).truncate())
-                    .on_hover_text(binding.label());
-            },
-        );
-
-        for (slot, source) in binding.sources.iter().enumerate() {
-            let mut label = RichText::new(source.label());
-
-            if binding.conflicts.contains(source) {
-                label = label.color(look::WARNING);
-            }
-
-            if ui.button(label).on_hover_text("Replace binding").clicked() {
+            Some(Rowed::Listens(slot)) => {
                 self.listening = Some(Listening {
                     binding: binding.clone(),
                     slot,
                 });
+
+                return;
             }
 
-            if ui
-                .small_button(glyph::REMOVE)
-                .on_hover_text("Remove binding")
-                .clicked()
-            {
-                let mut sources = binding.sources.clone();
+            Some(Rowed::Becomes(sources)) => Some(sources),
+            Some(Rowed::Resets) => None,
+        };
 
-                sources.remove(slot);
-                self.changes
-                    .push(Change::Bind(binding.clone(), Some(sources)));
-            }
-        }
-
-        if ui.button("+").on_hover_text("Add binding").clicked() {
-            self.listening = Some(Listening {
-                binding: binding.clone(),
-                slot: binding.sources.len(),
-            });
-        }
-
-        if ui
-            .button("Reset")
-            .on_hover_text("Restore this binding")
-            .clicked()
-        {
-            self.changes.push(Change::Bind(binding.clone(), None));
-        }
+        self.changes.push(Change::Bind(binding.clone(), change));
     }
-}
-
-fn group(ui: &mut Ui, label: &str) {
-    ui.label(RichText::new(label).small().color(look::ACCENT).strong());
 }
 
 fn row(ui: &mut Ui, setting: Setting, value: f32) -> Option<f32> {

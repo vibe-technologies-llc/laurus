@@ -7,9 +7,18 @@ use egui::{
     Align, Atom, Button, Context, DragValue, Frame, Grid, Id, Key, Layout, Modal, RichText,
     ScrollArea, TextEdit, Ui, vec2,
 };
+use laurus_platform::Event;
 use laurus_scene::{Project, Windowed};
 
-use crate::{bench::Ask, document::Kept, files::Kind, glyph::Icon, look, unsaved::Left};
+use crate::{
+    bench::Ask,
+    document::Kept,
+    files::Kind,
+    glyph::Icon,
+    keys::{OfTheProject, asks_for_a_key},
+    look,
+    unsaved::Left,
+};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Dialog {
@@ -27,7 +36,7 @@ pub enum Dialog {
     SaveAs {
         typed: String,
     },
-    OfTheProject(Box<Project>),
+    OfTheProject(Box<OfTheProject>),
     Unsaved {
         then: Ask,
     },
@@ -77,11 +86,22 @@ impl Dialog {
         }
     }
 
-    pub fn show(&mut self, context: &Context) -> Option<Answer> {
+    pub fn listens(&self) -> bool {
+        matches!(self, Self::OfTheProject(of) if of.listening().is_some())
+    }
+
+    pub fn show(&mut self, context: &Context, events: &[Event]) -> Option<Answer> {
+        let listened = self.listens();
+        let widest = if matches!(self, Self::OfTheProject(_)) {
+            look::WIDE_DIALOG
+        } else {
+            look::DIALOG
+        };
+
         let style = context.global_style();
         let frame = Frame::window(&style);
         let width = (context.content_rect().width() - frame.total_margin().sum().x - look::INDENT)
-            .clamp(0.0, look::DIALOG);
+            .clamp(0.0, widest);
 
         let modal = Modal::new(Id::unique("dialog"))
             .frame(frame)
@@ -112,13 +132,17 @@ impl Dialog {
                             .map(Answer::SaveAs)
                     }
 
-                    Self::OfTheProject(project) => of_the_project(ui, project),
+                    Self::OfTheProject(of) => of_the_project(ui, of),
                     Self::Unsaved { then } => unsaved(ui, then),
                     Self::Left(left) => not_saved_before(ui, left),
                 }
             });
 
-        let given_up = modal.should_close() && !matches!(self, Self::Left(_));
+        if listened && let Self::OfTheProject(of) = self {
+            of.hears(events);
+        }
+
+        let given_up = modal.should_close() && !listened && !matches!(self, Self::Left(_));
 
         modal.inner.or(given_up.then_some(Answer::Never))
     }
@@ -258,10 +282,31 @@ fn said_or_not<T: Copy>(
     ui.end_row();
 }
 
-fn of_the_project(ui: &mut Ui, project: &mut Project) -> Option<Answer> {
+fn of_the_project(ui: &mut Ui, of: &mut OfTheProject) -> Option<Answer> {
     ui.heading("Project settings");
     ui.add_space(look::GAP);
 
+    ui.add_enabled_ui(of.listening().is_none(), |ui| {
+        said_of_the_project(ui, &mut of.project);
+        ui.add_space(look::GAP);
+        ui.separator();
+        of.keys(ui);
+        ui.separator();
+    });
+
+    if let Some(listening) = of.listening() {
+        asks_for_a_key(ui, listening);
+
+        return None;
+    }
+
+    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        confirm(ui, "Save", true).then(|| Answer::TheProjectIs(Box::new(of.project.clone())))
+    })
+    .inner
+}
+
+fn said_of_the_project(ui: &mut Ui, project: &mut Project) {
     Grid::new("of the project").num_columns(2).show(ui, |ui| {
         ui.label("Name");
         ui.add(TextEdit::singleline(&mut project.name).desired_width(f32::INFINITY));
@@ -300,19 +345,6 @@ fn of_the_project(ui: &mut Ui, project: &mut Project) -> Option<Answer> {
         ui.label(RichText::new("Use the editor flight controls").color(look::QUIET));
         ui.end_row();
     });
-
-    ui.add_space(look::GAP);
-    ui.label(
-        RichText::new("Edit input bindings in project.toml.")
-            .small()
-            .color(look::QUIET),
-    );
-    ui.add_space(look::PAD);
-
-    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-        confirm(ui, "Save", true).then(|| Answer::TheProjectIs(Box::new(project.clone())))
-    })
-    .inner
 }
 
 fn unsaved(ui: &mut Ui, then: &Ask) -> Option<Answer> {

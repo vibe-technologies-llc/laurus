@@ -55,6 +55,7 @@ pub const BAR: f32 = 44.0;
 pub const STATUS: f32 = 26.0;
 pub const MENU: f32 = 360.0;
 pub const DIALOG: f32 = 424.0;
+pub const WIDE_DIALOG: f32 = 680.0;
 pub const ICON: f32 = 16.0;
 pub const SMALL_TYPE: f32 = 12.0;
 pub const BODY: f32 = 14.0;

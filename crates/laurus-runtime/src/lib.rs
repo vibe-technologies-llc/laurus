@@ -96,7 +96,7 @@ pub use crate::{
     person::Person,
     prefabs::PrefabFiles,
     preferences::Volumes,
-    project::{Opened, begin_a_scene, scene_asked_for},
+    project::{Opened, begin_a_scene, making_of, scene_asked_for},
     rumble::Rumbling,
     saves::Saves,
     screen::window_for,

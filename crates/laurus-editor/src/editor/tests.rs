@@ -8,13 +8,14 @@ use std::{
 use egui::{Pos2, pos2, vec2};
 use glam::DVec3;
 use laurus_asset::Plain;
+use laurus_input::Reads;
 use laurus_platform::{
     Button, Cursor, Event, Key, Modifiers, PadModel, Position, Press, Size, Wire, WiredPad,
 };
 use laurus_render::{Overlay, Timed, View};
 use laurus_runtime::{
-    Around, Folders, Game, Gpu, Opened, Overseer as _, Oversight, Stage, Validation, Watched,
-    without_a_window,
+    Around, Bound, Folders, Game, Gpu, Opened, Overseer as _, Oversight, Stage, Validation,
+    Watched, without_a_window,
 };
 use laurus_scene::{Id, Lamp, Place, Value};
 
@@ -629,13 +630,17 @@ fn a_project_begun_in_the_editor_opens_and_is_remembered() {
     driven.editor.bench.asks.push(Ask::OfTheProject);
     driven.frame(&[]);
 
-    let Some(Dialog::OfTheProject(mut project)) = driven.editor.dialog.take() else {
+    let Some(Dialog::OfTheProject(of)) = driven.editor.dialog.take() else {
         panic!("{:?}", driven.editor.dialog);
     };
 
+    let mut project = of.project;
+
     project.flight = false;
     project.window.size = Some([1600, 900]);
-    driven.editor.answered(Answer::TheProjectIs(project));
+    driven
+        .editor
+        .answered(Answer::TheProjectIs(Box::new(project)));
 
     let project = Opened::at(&folder).expect("a project").project;
 
@@ -1270,4 +1275,149 @@ fn a_part_a_whole_entity_and_one_the_game_made_are_kept_each_by_one_deed() {
     driven.press_with_control(Key::KeyZ);
 
     assert_eq!(driven.document().scene(), &opened);
+}
+
+const A_PROJECT: &str = "laurus = \"project\"
+version = 1
+
+name = \"Lifts\"
+opens = \"scene.toml\"
+
+[bindings.driving]
+brake = [\"KeyB\"]
+
+[bindings.scripted]
+lift = { less = [\"KeyQ\"], more = [\"KeyE\"] }
+";
+
+impl Driven {
+    fn click_beside(&mut self, row: &str, said: &str) {
+        let Some(row) = self.finds(row) else {
+            panic!("{row} is not among {:?}", self.said());
+        };
+
+        let button = self
+            .editor
+            .face
+            .said
+            .iter()
+            .filter(|(text, _)| text == said)
+            .map(|(_, within)| within.center())
+            .find(|at| (at.y - row.y).abs() < 6.0)
+            .expect("a button beside it");
+
+        self.click(button);
+        self.frame(&[]);
+    }
+
+    fn keys_of_the_project(&self) -> toml::Table {
+        Opened::at(&self.folder)
+            .expect("a project")
+            .project
+            .bindings
+    }
+}
+
+#[test]
+fn the_keys_of_a_project_are_shown_bound_added_and_taken_away() {
+    let mut driven = Driven::with("keys", |folder| {
+        fs::write(folder.join("scene.toml"), SCENE).expect("a scene");
+        fs::write(folder.join("project.toml"), A_PROJECT).expect("a project");
+    });
+
+    let opens = |driven: &mut Driven| {
+        driven.editor.bench.asks.push(Ask::OfTheProject);
+
+        for _ in 0..16 {
+            driven.frame(&[]);
+        }
+    };
+
+    opens(&mut driven);
+
+    let nothing = "driving brake is written as nothing that is asked for. Until it is gone, no key of the project is heard.";
+
+    driven.click_beside(nothing, "×");
+
+    assert!(driven.finds(nothing).is_none());
+
+    driven.click_beside("Lift more", "+");
+
+    assert!(driven.editor.dialog.as_ref().is_some_and(Dialog::listens));
+
+    driven.press(Key::Escape);
+
+    assert!(
+        driven
+            .editor
+            .dialog
+            .as_ref()
+            .is_some_and(|dialog| !dialog.listens())
+    );
+
+    driven.click_beside("Lift more", "+");
+    driven.press(Key::F5);
+
+    assert!(!driven.editor.bench.plays);
+
+    driven.click_beside("Go on foot", "F");
+    driven.press(Key::KeyG);
+    driven.click_on("New action");
+    driven.types("Opens");
+
+    assert!(
+        driven
+            .finds("Small letters, digits and dashes, and none that is there already")
+            .is_some()
+    );
+
+    driven.press_with_control(Key::KeyA);
+    driven.types("opens");
+    driven.click_on("Add");
+    driven.click_beside("Opens", "+");
+    driven.press(Key::KeyO);
+    driven.click_on("Save");
+
+    assert!(driven.editor.dialog.is_none());
+
+    let expected: toml::Table = "flying.go-on-foot = [\"KeyG\", \"PadNorth\"]
+scripted.lift = { less = [\"KeyQ\"], more = [\"KeyE\", \"F5\"] }
+scripted.opens = [\"KeyO\"]
+"
+    .parse()
+    .expect("a table");
+
+    assert_eq!(driven.keys_of_the_project(), expected);
+
+    driven.press(Key::F5);
+
+    let controls = &driven.stage.game.world.resource::<Bound>().0;
+
+    assert!(driven.editor.bench.plays);
+    assert_eq!(
+        controls
+            .context("scripted")
+            .and_then(|scripted| scripted.reads("opens")),
+        Some(&Reads::button([Key::KeyO]))
+    );
+
+    driven.press(Key::F5);
+    opens(&mut driven);
+    driven.click_beside("Go on foot", "Reset");
+    driven.click_beside("Opens", "Remove");
+    driven.click_on("Save");
+
+    assert_eq!(
+        driven.keys_of_the_project(),
+        "scripted.lift = { less = [\"KeyQ\"], more = [\"KeyE\", \"F5\"] }"
+            .parse()
+            .expect("a table")
+    );
+
+    opens(&mut driven);
+    driven.click_beside("Lift less", "Remove");
+    driven.press(Key::Escape);
+
+    assert!(driven.editor.dialog.is_none());
+    assert!(driven.keys_of_the_project().contains_key("scripted"));
 }

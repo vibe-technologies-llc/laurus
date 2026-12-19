@@ -1,9 +1,9 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use laurus_platform::Event;
 use toml::{Table, Value};
 
-use crate::{Controls, Source, Word, listening::Listening, written::as_it_is_made};
+use crate::{Context, Controls, Source, Word, listening::Listening, written::as_it_is_made};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Binding {
@@ -12,6 +12,27 @@ pub struct Binding {
     pub side: &'static str,
     pub sources: Vec<Source>,
     pub conflicts: Vec<Source>,
+}
+
+pub(crate) fn shared(sources: &[Source], is_shared: impl Fn(Source) -> bool) -> Vec<Source> {
+    sources
+        .iter()
+        .copied()
+        .filter(|source| is_shared(*source))
+        .collect()
+}
+
+pub(crate) fn used_twice(context: &Context) -> BTreeSet<Source> {
+    let mut used = BTreeMap::<Source, usize>::new();
+
+    for source in context.sources() {
+        *used.entry(source).or_default() += 1;
+    }
+
+    used.into_iter()
+        .filter(|(_, times)| *times > 1)
+        .map(|(source, _)| source)
+        .collect()
 }
 
 impl Binding {
@@ -71,32 +92,18 @@ impl Controls {
         let mut bindings = Vec::new();
 
         for (&context, actions) in &self.contexts {
-            let from = bindings.len();
-            let mut used = BTreeMap::<Source, usize>::new();
+            let conflicts = used_twice(actions);
 
             for (action, reads) in &actions.actions {
                 for (side, sources) in reads.sides() {
-                    for source in sources {
-                        *used.entry(*source).or_default() += 1;
-                    }
-
                     bindings.push(Binding {
                         context,
                         action: action.clone(),
                         side,
                         sources: sources.clone(),
-                        conflicts: Vec::new(),
+                        conflicts: shared(sources, |source| conflicts.contains(&source)),
                     });
                 }
-            }
-
-            for binding in &mut bindings[from..] {
-                binding.conflicts = binding
-                    .sources
-                    .iter()
-                    .copied()
-                    .filter(|source| used[source] > 1)
-                    .collect();
             }
         }
 

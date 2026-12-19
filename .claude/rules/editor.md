@@ -188,11 +188,23 @@ The Shape tool works on the terrain that is chosen, or the one a chosen `ground`
 - Errors of a panel, and whatever is logged, go to the messages pane (`log.rs`); only a window or a
   renderer that failed ends the editor.
 
+## The keys of a project
+
+- **The project's settings show every action its game asks for and edit `bindings`** (`OfTheProject`): what scripts
+  ask for first, then the engine's, each rebound, given another key, reset or, where it is the project's own, removed.
+- **`laurus-input` reads and writes them, the editor never does** (`Making`, filled by `making_of`): the dialog
+  shows what a play would hear, and only what differs from the engine is written, side by side of a pair.
+- What is written as nothing the game asks for makes a play leave out every key of the project, so it is said there
+  with a way to take it out (`what_is_bound_to_nothing_is_told_and_can_be_taken_away`).
+- While a key is listened for it reaches neither the editor nor the game, and Escape ends the listening, not the
+  dialog. `project.toml` is written by Save alone and is no deed of the scene's, so it is taken back by leaving the
+  dialog (`the_keys_of_a_project_are_shown_bound_added_and_taken_away`). The next play hears it.
+
 ## Testing and looking
 
 - `editor/tests.rs` drives the whole editor through `oversees` with platform events and a stage, and no
   window: clicks, drags, shortcuts, playing, what is asked before unsaved work is lost.
 - `laurus-editor <scene> --picture file.png [--size WxH] [--selects entity] [--shapes brush] [--pane name]
-  [--plays]` draws it into a file, with a brush held over the middle of the view, a pane brought to the front or the
-  scene played for a second first.
+  [--plays] [--project]` draws it into a file, with a brush held over the middle of the view, a pane brought to the
+  front, the scene played for a second first or the project's settings open over it.
   Every change to how it looks is looked at this way.
