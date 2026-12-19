@@ -7,6 +7,7 @@ import shared.viewed;
 static const float ALIKE = 0.85;
 static const float AS_ROUGH = 0.1;
 static const float MOST_FRAMES = 32.0;
+static const float MOST_FRAMES_OF_WAVES = 8.0;
 static const float FRAMES_BEFORE_TRUSTED = 4.0;
 static const float SPARK = 5.0;
 
@@ -144,12 +145,14 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
         past = pastAt(here + moved.xy, moved.z, surfaceFacing);
     }
 
+    bool isWaved = abs(diffuse[pixel].a) > 2.0;
+    float most = isWaved ? MOST_FRAMES_OF_WAVES : MOST_FRAMES;
     float framesScattered = past.share > 0.0 ? past.moments.z : 0.0;
     float framesMirrored = past.share > 0.0 ? past.moments.w : 0.0;
 
     float rescaled = frame.exposure / frame.exposureBefore;
-    Own ownScattered = ownOf(scatteredLight, int2(pixel), false, luminance(past.scattered.rgb) * rescaled);
-    Own ownMirrored = ownOf(mirroredLight, int2(pixel), framesMirrored <= 0.0 || diffuse[pixel].a == 0.0, luminance(past.mirrored.rgb) * rescaled);
+    Own ownScattered = ownOf(scatteredLight, int2(pixel), framesScattered <= 0.0, luminance(past.scattered.rgb) * rescaled);
+    Own ownMirrored = ownOf(mirroredLight, int2(pixel), framesMirrored <= 0.0 || diffuse[pixel].a == 0.0 || isWaved, luminance(past.mirrored.rgb) * rescaled);
     float4 scattered = ownScattered.light;
     float4 mirrored = ownMirrored.light;
     float2 means = float2(ownScattered.mean, ownMirrored.mean);
@@ -177,14 +180,17 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
             MOST_FRAMES / (1.0 + parallax * (behind.share > 0.0 ? 0.25 : 4.0)));
     }
 
-    framesScattered = min(framesScattered + 1.0, MOST_FRAMES);
+    bool nothingScattered = scattered.a < 0.0 && framesScattered > 0.0;
+
+    framesScattered = min(framesScattered + (nothingScattered ? 0.0 : 1.0), most);
 
     bool nothingMirrored = mirrored.a < 0.0 && framesMirrored > 0.0;
 
-    framesMirrored = min(framesMirrored + (nothingMirrored ? 0.0 : 1.0), MOST_FRAMES);
+    framesMirrored = min(framesMirrored + (nothingMirrored ? 0.0 : 1.0), most);
 
     float2 shares = 1.0 / float2(framesScattered, framesMirrored);
 
+    shares.x = nothingScattered ? 0.0 : shares.x;
     shares.y = nothingMirrored ? 0.0 : shares.y;
 
     float2 bright = float2(luminance(scattered.rgb), luminance(mirrored.rgb));

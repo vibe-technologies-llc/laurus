@@ -159,7 +159,8 @@ struct Dimmed
     [mutating]
     void crosses(Material material, bool entering, float at)
     {
-        passed *= material.transmission * saturate(material.colour.rgb);
+        passed *= material.transmission
+            * ((material.flags & WAVES) != 0 ? float3(1.0) : saturate(material.colour.rgb));
 
         if ((material.flags & SOLID) == 0)
         {

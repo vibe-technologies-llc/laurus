@@ -52,11 +52,12 @@ use crate::{
     strewn::Strewing,
     terrains::{Sight, Terrains},
     watch::{Eye, Watcher},
+    water::{Beneath, Waters},
 };
 
 const MOST_BYTES_OF_BINDINGS: u64 = 1 << 20;
 const BINDINGS: &str = "bindings.toml";
-const LOST_WHERE_NOTHING_IS_MADE_OUT: f32 = 3.912;
+pub(crate) const LOST_WHERE_NOTHING_IS_MADE_OUT: f32 = 3.912;
 const MOST_TURNS_UNTIL_ALL_IS_HERE: usize = 1000;
 const ANGLE_OF_A_PIXEL_UNTIL_SEEN: f32 = 0.8 / 1080.0;
 const FOUR_PI: f32 = 4.0 * std::f32::consts::PI;
@@ -119,6 +120,7 @@ pub struct Stage {
     models: Models,
     terrains: Terrains,
     strewing: Strewing,
+    waters: Waters,
     angle_of_a_pixel: f32,
     scripts: ScriptFiles,
     pub(crate) sounds: Sounds,
@@ -161,6 +163,7 @@ struct Shown {
     lamps: Vec<Lamp>,
     sky: Sky,
     fog: Option<Fog>,
+    under_water: Vec<Beneath>,
     crowds: Vec<Crowd>,
     wind: Option<Wind>,
     since: f64,
@@ -216,14 +219,15 @@ fn fog_of(fog: &scene::Fog) -> Fog {
     }
 }
 
-fn wind_of(wind: &scene::Wind, blown_before: DVec2, seconds: f64) -> Wind {
+fn wind_of(wind: &scene::Wind, blown_before: DVec2, passed: f64, seconds: f64) -> Wind {
     let bearing = wind.toward.to_radians();
     let toward = Vec2::new(bearing.sin(), -bearing.cos());
 
     Wind {
         toward,
         metres_a_second: wind.speed,
-        blown: blown_before + toward.as_dvec2() * f64::from(wind.speed) * seconds,
+        blown: blown_before + toward.as_dvec2() * f64::from(wind.speed) * passed,
+        seconds,
     }
 }
 
@@ -510,6 +514,7 @@ impl Stage {
             models,
             terrains,
             strewing,
+            waters: Waters::default(),
             angle_of_a_pixel: ANGLE_OF_A_PIXEL_UNTIL_SEEN,
             scripts,
             sounds,
@@ -572,7 +577,11 @@ impl Stage {
 
         Some(Reach {
             standing: *world.get::<Standing>(entity)?,
-            within: self.terrains.reach_of(entity).or_else(of_its_model)?,
+            within: self
+                .terrains
+                .reach_of(entity)
+                .or_else(|| self.waters.reach_of(entity))
+                .or_else(of_its_model)?,
         })
     }
 
@@ -1109,12 +1118,14 @@ impl Stage {
             &sight,
             passed,
         );
+        self.waters.follow(&mut self.game.world, &mut self.world);
 
         let Self {
             game,
             models,
             terrains,
             strewing,
+            waters,
             angle_of_a_pixel,
             shown,
             pointed_out,
@@ -1126,6 +1137,7 @@ impl Stage {
         shown.placings.clear();
         shown.lamps.clear();
         shown.crowds.clear();
+        shown.under_water.clear();
         shown.outlined.clear();
         shown.colours.clear();
         shown
@@ -1179,6 +1191,25 @@ impl Stage {
             }
         }
 
+        let mut standing_waters =
+            world.query_filtered::<(Entity, &Standing), (With<scene::Water>, Without<Afar>)>();
+
+        for (entity, standing) in standing_waters.iter(world) {
+            let Some(placing) = waters.stood(entity, standing) else {
+                continue;
+            };
+
+            if let Some(outline) = outlines.get(&entity) {
+                shown.outlined.push(Outlined {
+                    placing: shown.placings.len() as u32,
+                    outline: *outline,
+                });
+            }
+
+            shown.placings.push(placing);
+            shown.under_water.extend(waters.beneath(entity, standing));
+        }
+
         strewing.stood_into(world, *angle_of_a_pixel, &mut shown.crowds);
 
         let mut standing_lamps =
@@ -1205,7 +1236,7 @@ impl Stage {
         let blown = shown.wind.map_or(DVec2::ZERO, |wind| wind.blown);
         let passed = since - mem::replace(&mut shown.since, since);
 
-        shown.wind = wind.map(|wind| wind_of(wind, blown, passed));
+        shown.wind = wind.map(|wind| wind_of(wind, blown, passed, since));
     }
 
     pub(crate) fn hear(
@@ -1242,6 +1273,7 @@ impl Stage {
         let mut standing = world.query_filtered::<(Entity, &Id), Or<(
             With<scene::Model>,
             With<scene::Terrain>,
+            With<scene::Water>,
             With<scene::Strewn>,
         )>>();
 
@@ -1270,12 +1302,18 @@ impl Stage {
         }
     }
 
-    pub(crate) fn scene(&self) -> Scene<'_> {
+    pub(crate) fn scene_seen_from(&self, eye: DVec3) -> Scene<'_> {
+        let beneath = self
+            .shown
+            .under_water
+            .iter()
+            .find(|beneath| beneath.holds(eye));
+
         Scene {
             placings: &self.shown.placings,
             lamps: &self.shown.lamps,
             sky: self.shown.sky,
-            fog: self.shown.fog,
+            fog: beneath.map(|beneath| beneath.murk).or(self.shown.fog),
             crowds: &self.shown.crowds,
             wind: self.shown.wind,
         }

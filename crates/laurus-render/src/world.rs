@@ -39,6 +39,7 @@ const IN_BT709: u32 = 16;
 const IN_DISPLAY_P3: u32 = 32;
 const SOLID: u32 = 64;
 const GROUND: u32 = 128;
+const WAVES: u32 = 256;
 
 pub const INDEX_OF_GLASS: f32 = 1.5;
 const LEAST_INDEX: f32 = 1.0;
@@ -125,6 +126,7 @@ pub struct Material {
     pub transmission: f32,
     pub index: f32,
     pub inside: Inside,
+    pub waves: f32,
     pub colours_in: ColoursIn,
 }
 
@@ -279,6 +281,7 @@ impl Default for Material {
             transmission: 0.0,
             index: INDEX_OF_GLASS,
             inside: Inside::Nothing,
+            waves: 0.0,
             colours_in: ColoursIn::Working,
         }
     }
@@ -391,24 +394,33 @@ fn written(material: &Material, textures: &[Texture]) -> Result<shaders::Materia
 
         _ => (0, [0.0; 3]),
     };
+    let (of_the_waves, relief) = if material.waves > 0.0 {
+        (WAVES, material.waves)
+    } else {
+        (0, material.relief.factor)
+    };
 
     Ok(shaders::Material {
         colour: material.colour.factor,
         surface,
         gloss,
         glow: material.nits.factor.to_array(),
-        relief: material.relief.factor,
+        relief,
         cut_below,
         transmission: material.transmission,
         colour_texture: slot(material.colour.texture)?,
         surface_texture,
         glow_texture: slot(material.nits.texture)?,
         relief_texture: slot(material.relief.texture)?,
-        flags: of_the_finish | of_the_cut | of_the_colours | of_the_inside,
+        flags: of_the_finish | of_the_cut | of_the_colours | of_the_inside | of_the_waves,
         ground: 0,
         absorbed,
         reflects: reflected_by(material.index),
     })
+}
+
+const fn is_waved(material: &shaders::Material) -> bool {
+    material.flags & WAVES != 0
 }
 
 const fn is_cut(material: &shaders::Material) -> bool {
@@ -934,6 +946,10 @@ impl World {
 
     pub(crate) fn is_cut(&self, material: u32) -> bool {
         self.materials.get(material as usize).is_some_and(is_cut)
+    }
+
+    pub(crate) fn is_waved(&self, material: u32) -> bool {
+        self.materials.get(material as usize).is_some_and(is_waved)
     }
 
     pub(crate) fn bed(&self, BedId(index): BedId) -> Result<&Bed> {

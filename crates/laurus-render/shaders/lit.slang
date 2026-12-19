@@ -192,6 +192,25 @@ Bounce sharedBounce(uint2 pixel, Surface surface, Lobes lobes, inout Chance chan
     return merging.settledOver(over);
 }
 
+void partsTheWater(
+    uint2 pixel,
+    Surface surface,
+    Lobes lobes,
+    Gathered gathered,
+    float4 sharp,
+    bool isSeenThrough)
+{
+    float3 beneath = sharp.rgb * lobes.oftenThrough + gathered.diffuse * lobes.diffuse;
+    bool isMirrored = sharp.a >= 0.0 || surface.roughness >= SMOOTH_AS_A_MIRROR;
+
+    scatteredLight[pixel] = toTheNearestHalf(float4(
+        sound(isSeenThrough ? beneath / diffuseShareOf(surface, lobes.from) : float3(0.0), MOST_LIGHT),
+        isSeenThrough ? 1.0 : NOT_TRACED));
+    mirroredLight[pixel] = toTheNearestHalf(float4(
+        sound(isMirrored ? gathered.specular / specularShareOf(surface, lobes.from) : float3(0.0), MOST_LIGHT),
+        isMirrored ? max(sharp.a, 0.0) : NOT_TRACED));
+}
+
 [shader("compute")]
 [numthreads(8, 8, 1)]
 void computeMain(uint3 thread : SV_DispatchThreadID)
@@ -225,10 +244,13 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
     float3 freshest = traced ? freshBounce[pixel].rgb : float3(0.0);
     float3 sunlight = 0.0;
     float3 reached = 0.0;
+    bool isSeenThrough = surface.waved && wentThrough(sharp.a);
     Gathered gathered;
 
     gathered.diffuse = 0.0;
-    gathered.specular = sharp.rgb;
+    gathered.specular = isSeenThrough
+        ? float3(0.0)
+        : sharp.rgb * (surface.waved ? 1.0 - lobes.oftenThrough : 1.0);
 
     if (luminance(frame.sunlight) > 0.0)
     {
@@ -274,10 +296,18 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
         }
     }
 
-    scatteredLight[pixel] = toTheNearestHalf(float4(sound(gathered.diffuse, MOST_LIGHT), 1.0));
-    mirroredLight[pixel] = toTheNearestHalf(float4(
-        sound(gathered.specular / specularShareOf(surface, -along), MOST_LIGHT),
-        surface.roughness < SMOOTH_AS_A_MIRROR || surface.transmission > 0.0 ? sharp.a : max(sharp.a, 0.0)));
+    if (surface.waved)
+    {
+        partsTheWater(pixel, surface, lobes, gathered, sharp, isSeenThrough);
+    }
+    else
+    {
+        scatteredLight[pixel] = toTheNearestHalf(float4(sound(gathered.diffuse, MOST_LIGHT), 1.0));
+        mirroredLight[pixel] = toTheNearestHalf(float4(
+            sound(gathered.specular / specularShareOf(surface, -along), MOST_LIGHT),
+            surface.roughness < SMOOTH_AS_A_MIRROR || surface.transmission > 0.0 ? sharp.a : max(sharp.a, 0.0)));
+    }
+
     sunReached[pixel] = float4(reached, 1.0);
     raw[pixel] = throughTheFog(pixel, surface.glow + sunlight + freshLight[pixel].rgb + freshest);
 }

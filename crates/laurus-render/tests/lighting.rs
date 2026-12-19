@@ -7,7 +7,7 @@ use laurus_platform::Size;
 use laurus_render::{
     Aspect, ColoursIn, Cone, Cut, Effort, Error, Exposure, Finish, Fog, Gpu, INDEX_OF_GLASS,
     Inside, Lamp, Loader, Material, MeshId, Placing, Reveal, Scene, Shape, Shot, Sky, Studio,
-    Texels, Textured, Traced, Turns, Validation, View, World,
+    Texels, Textured, Traced, Turns, Validation, View, Wind, World,
 };
 
 use crate::gpu_is_skipped;
@@ -50,6 +50,8 @@ pub(crate) struct Lit {
     pub(crate) placings: Vec<Placing>,
     fog: Option<Fog>,
     size: Size,
+    pub(crate) wind: Option<Wind>,
+    pub(crate) seconds_a_frame: f64,
 }
 
 pub(crate) const fn matt(reflects: f32, nits: f32) -> Material {
@@ -75,6 +77,7 @@ pub(crate) const fn matt(reflects: f32, nits: f32) -> Material {
         transmission: 0.0,
         index: INDEX_OF_GLASS,
         inside: Inside::Nothing,
+        waves: 0.0,
         colours_in: ColoursIn::Working,
     }
 }
@@ -167,6 +170,8 @@ impl Lit {
             studio: Studio::new(&gpu).expect("a studio"),
             world: loader.finish().expect("a world"),
             placings,
+            wind: None,
+            seconds_a_frame: 0.0,
             fog: None,
             size: PICTURE,
             gpu,
@@ -204,20 +209,27 @@ impl Lit {
         sky: Sky,
         looks: impl IntoIterator<Item = (View, Effort)>,
     ) -> Vec<[f32; 4]> {
-        let shots = looks.into_iter().map(|(view, effort)| Shot {
-            scene: Scene {
-                placings: &self.placings,
-                lamps,
-                sky,
-                fog: self.fog,
-                ..Scene::default()
-            },
-            view,
-            effort,
-            size: self.size,
-            since_the_last: Duration::MAX,
-            reveals: None,
-        });
+        let shots = looks
+            .into_iter()
+            .enumerate()
+            .map(|(frame, (view, effort))| Shot {
+                scene: Scene {
+                    placings: &self.placings,
+                    lamps,
+                    sky,
+                    fog: self.fog,
+                    wind: self.wind.map(|wind| Wind {
+                        seconds: wind.seconds + self.seconds_a_frame * frame as f64,
+                        ..wind
+                    }),
+                    ..Scene::default()
+                },
+                view,
+                effort,
+                size: self.size,
+                since_the_last: Duration::MAX,
+                reveals: None,
+            });
         let light = self
             .studio
             .filmed(&self.world, shots, &ImageDescription::UNDESCRIBED)

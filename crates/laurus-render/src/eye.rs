@@ -15,6 +15,7 @@ use crate::{
     reveal::Reveal,
     scene::{Fog, Lamp, Placing, Scene, Sky, View},
     shaders,
+    waves::waves,
     world::{Mesh, MeshId, World},
 };
 
@@ -376,6 +377,16 @@ fn crowd_before<'a>(before: &'a [Crowd], number: usize, crowd: &'a Crowd) -> &'a
         .unwrap_or(crowd)
 }
 
+fn moves_in_the_wind(world: &World, scene: &Scene<'_>) -> bool {
+    let is_waved = |placing: &Placing| {
+        world
+            .mesh(placing.mesh)
+            .is_ok_and(|mesh| world.is_waved(mesh.material))
+    };
+
+    scene.crowds.iter().any(|crowd| crowd.bows > 0.0) || scene.placings.iter().any(is_waved)
+}
+
 fn strewn(
     world: &World,
     looked: &Looked,
@@ -567,9 +578,7 @@ impl Eye {
             shown,
             placings: scene.placings.to_vec(),
             crowds: scene.crowds.to_vec(),
-            wind: scene
-                .wind
-                .filter(|_| scene.crowds.iter().any(|crowd| crowd.bows > 0.0)),
+            wind: scene.wind.filter(|_| moves_in_the_wind(world, scene)),
             lamps: scene.lamps.to_vec(),
             sky: scene.sky,
             fog: scene.fog,
@@ -737,6 +746,7 @@ impl Eye {
             eye_above_the_fog: (view.position.y - fog.level) as f32,
             fog_thinning: fog.thins_over.recip(),
             fog_forward: fog.forward,
+            waves: waves(looked.wind.as_ref(), view.position),
         };
 
         Ok(Readied {

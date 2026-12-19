@@ -104,6 +104,18 @@ fn what_is_large_in_a_mesh_outlasts_what_is_small() {
 }
 
 #[test]
+fn what_is_left_of_a_mesh_grows_no_longer_than_a_part_of_it() {
+    let bush = bush();
+
+    for share in [0.1, 0.02, 0.008] {
+        let sparser = bush.sparser(share).expect("a sparser one");
+        let grown = sparser.grid.half / bush.grid.half;
+
+        assert!(grown < 1.2, "{grown} at {share}");
+    }
+}
+
+#[test]
 fn long_blades_grow_wider_and_no_longer() {
     let mut corners = Vec::new();
     let mut indices = Vec::new();

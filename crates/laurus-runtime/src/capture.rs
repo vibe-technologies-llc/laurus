@@ -151,7 +151,7 @@ pub fn captured_under(
     };
     let reveals = stage.revealed();
     let settled = Shot {
-        scene: stage.scene(),
+        scene: stage.scene_seen_from(view.position),
         view,
         effort: match reveals {
             Some(reveal) if reveal.aspect.is_of_what_is_played() => Effort::LIVE,

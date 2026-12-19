@@ -10,7 +10,7 @@ const MOST_WIDENED: f32 = 4096.0;
 const AS_GOOD_AS_ASKED: f32 = 1.25;
 const STEPS_TO_THE_LONGEST_AXIS: u32 = 12;
 const HALVINGS: u32 = 48;
-const REACHES_ACROSS: f32 = 0.35;
+const REACHES_ACROSS: f32 = 0.2;
 const IS_FLAT: f32 = 0.3;
 const FEWEST_TRIANGLES: usize = 24;
 const CELLS_ACROSS: [u32; 2] = [2, 512];
@@ -236,14 +236,11 @@ impl Axes {
     }
 
     fn widened(&self, by: f32, reach: f32) -> impl Fn(Vec3) -> Vec3 + use<> {
-        let is_long = self.length > reach * REACHES_ACROSS;
-        let (longer, wider) = if is_long {
-            (1.0, by)
-        } else {
-            (by.sqrt(), by.sqrt())
-        };
+        let may_grow = reach * REACHES_ACROSS / self.length.max(f32::MIN_POSITIVE);
+        let longer = by.sqrt().min(may_grow).max(1.0);
 
-        let wider = wider.min((self.length * longer / self.width.max(f32::MIN_POSITIVE)).max(1.0));
+        let wider =
+            (by / longer).min((self.length * longer / self.width.max(f32::MIN_POSITIVE)).max(1.0));
         let Self {
             middle,
             longest,

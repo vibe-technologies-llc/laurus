@@ -16,6 +16,7 @@ public static const uint IN_BT709 = 16;
 public static const uint IN_DISPLAY_P3 = 32;
 public static const uint SOLID = 64;
 public static const uint GROUND = 128;
+public static const uint WAVES = 256;
 
 static const float STEPS = 32767.0;
 static const uint WORDS_OF_A_CORNER = 5;
@@ -33,6 +34,10 @@ static const float BROAD_PART = 0.7;
 static const float DRIFTS_BY = 0.35;
 static const float TURNS_OF_A_PICTURE_LAID_OTHERWISE = 0.35;
 static const float WAYS_A_PICTURE_IS_LAID = 8.0;
+static const float SHARE_OF_A_PIXEL_A_WAVE_IS_SMOOTHED_OVER = 0.4;
+static const float LEAST_OF_A_WAVE_SEEN = 1e-3;
+static const float LEAST_ABOVE_THE_WATER = 0.01;
+static const float CARRIES_THE_SHORTER_BY = 2.0;
 
 public struct Instance
 {
@@ -134,6 +139,7 @@ public struct Surface
     public float transmission;
     public bool solid;
     public bool within;
+    public bool waved;
     public float3 absorbed;
     public float bulge;
 
@@ -144,7 +150,13 @@ public struct Surface
 
         solid = held > 1.0;
         within = packed < 0.0;
-        transmission = solid ? held - 1.0 : held;
+        waved = held > 2.0;
+        transmission = waved ? held - 2.0 : solid ? held - 1.0 : held;
+    }
+
+    public float3 tintsWhatPasses()
+    {
+        return waved ? float3(1.0) : diffuse;
     }
 
     public bool mayReach(float3 toward)
@@ -172,7 +184,9 @@ public struct Surface
 
 public float transmissionOf(Surface surface)
 {
-    return (surface.solid ? 1.0 + surface.transmission : surface.transmission) * (surface.within ? -1.0 : 1.0);
+    float kind = surface.waved ? 2.0 : surface.solid ? 1.0 : 0.0;
+
+    return (kind + surface.transmission) * (surface.within ? -1.0 : 1.0);
 }
 
 float stepped(uint word, uint shift)
@@ -728,6 +742,71 @@ Laid groundAt(Instance instance, Reached reached, Material material, Reach reach
     return laid;
 }
 
+struct Waving
+{
+    float2 slope;
+    float unseen;
+};
+
+float radiansAcross(float2 aMetre, Reach reach)
+{
+    return reach.level < 0.0
+        ? length(float2(dot(aMetre, reach.over), dot(aMetre, reach.under)))
+        : length(aMetre) * reach.level;
+}
+
+Waving wavesAt(float2 place, Reach reach, float strength)
+{
+    Waving waving;
+    float2 carried = 0.0;
+
+    waving.slope = 0.0;
+    waving.unseen = 0.0;
+
+    for (uint longest = 0; longest < MOST_WAVES; longest++)
+    {
+        float4 wave = frame.waves[longest];
+        float leans = wave.w * strength;
+
+        if (leans <= 0.0)
+        {
+            continue;
+        }
+
+        float aMetre = length(wave.xy);
+        float2 toward = wave.xy / aMetre;
+        float smoothed = radiansAcross(wave.xy, reach) * SHARE_OF_A_PIXEL_A_WAVE_IS_SMOOTHED_OVER;
+        float seen = exp(-0.5 * smoothed * smoothed);
+
+        waving.unseen += 0.5 * leans * leans * (1.0 - seen * seen);
+
+        if (seen > LEAST_OF_A_WAVE_SEEN)
+        {
+            float reached = dot(wave.xy, place + carried) + wave.z;
+
+            waving.slope += toward * (leans * seen * cos(reached));
+            carried += toward * (leans * CARRIES_THE_SHORTER_BY / aMetre * sin(reached));
+        }
+    }
+
+    return waving;
+}
+
+float roughenedBy(float roughness, float unseen)
+{
+    float alpha = roughness * roughness;
+
+    return saturate(sqrt(sqrt(alpha * alpha + unseen)));
+}
+
+float3 mirroringWhatIsAbove(float3 normal, float3 facing, float3 toward)
+{
+    float3 mirrored = reflect(-toward, normal);
+    float lacks = LEAST_ABOVE_THE_WATER - dot(mirrored, facing);
+
+    return lacks > 0.0 ? normalize(toward + normalize(mirrored + facing * lacks)) : normal;
+}
+
 public Surface surfaceOf(Instance instance, Reached reached, Material material, Reach reach, float3 toward)
 {
     Looks looks;
@@ -740,6 +819,7 @@ public Surface surfaceOf(Instance instance, Reached reached, Material material, 
     surface.transmission = material.transmission;
     surface.solid = (material.flags & SOLID) != 0;
     surface.within = false;
+    surface.waved = surface.solid && (material.flags & WAVES) != 0;
     surface.absorbed = material.absorbed;
 
     if ((material.flags & GROUND) != 0)
@@ -753,7 +833,15 @@ public Surface surfaceOf(Instance instance, Reached reached, Material material, 
     {
         looks = looksOf(material, reached.at, reach);
 
-        if (material.reliefTexture != NO_TEXTURE && dot(reached.tangent, reached.tangent) > 0.0)
+        if ((material.flags & WAVES) != 0)
+        {
+            Waving waving = wavesAt(reached.place.xz, reach, material.relief);
+            float3 leaned = float3(-waving.slope.x, 0.0, -waving.slope.y);
+
+            surface.normal = normalize(reached.normal + (reached.normal.y < 0.0 ? -leaned : leaned));
+            looks.roughness = roughenedBy(looks.roughness, waving.unseen);
+        }
+        else if (material.reliefTexture != NO_TEXTURE && dot(reached.tangent, reached.tangent) > 0.0)
         {
             float3 leaned = leanedBy(material, reached.at, reach);
             float3 tangent = normalize(reached.tangent);
@@ -784,6 +872,11 @@ public Surface surfaceOf(Instance instance, Reached reached, Material material, 
     }
 
     surface.bulge = max(dot(bulge, surface.facing), 0.0);
+
+    if (surface.waved)
+    {
+        surface.normal = mirroringWhatIsAbove(surface.normal, surface.facing, toward);
+    }
 
     float leaning = dot(surface.normal, toward);
 

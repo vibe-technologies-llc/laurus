@@ -78,6 +78,17 @@ crate::part! {
 }
 
 crate::part! {
+    "water" => Water {
+        wide: f32 = 100.0, Kind::number(0.1, 1e5, "m");
+        long: f32 = 100.0, Kind::number(0.1, 1e5, "m");
+        colour: [f32; 3] = [0.04, 0.3, 0.32], Kind::Colour;
+        clear: f32 = 8.0, Kind::number(1e-3, 1e5, "m");
+        murky: f32 = 0.06, SHARE;
+        ripples: f32 = 1.0, Kind::number(0.0, 10.0, "×");
+    }
+}
+
+crate::part! {
     "region" => Region {
         reach: f32 = 200.0, Kind::number(1.0, 1e6, "m");
     }

@@ -336,6 +336,7 @@ fn a_crowd_bows_in_the_wind_and_is_remembered_where_it_stood() {
             toward: Vec2::new(0.6, 0.8),
             metres_a_second: 8.0,
             blown: DVec2::new(0.6, 0.8) * 8.0 * (100.0 + frame as f64 / 60.0),
+            seconds: 100.0 + frame as f64 / 60.0,
         })
     };
     let last = wind(LIVE_FRAMES - 1);

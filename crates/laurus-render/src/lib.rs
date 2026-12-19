@@ -20,6 +20,7 @@ mod renderer;
 mod reveal;
 mod scene;
 mod studio;
+mod waves;
 mod world;
 
 pub mod shaders {

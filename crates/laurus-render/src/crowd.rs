@@ -63,6 +63,7 @@ pub struct Wind {
     pub toward: Vec2,
     pub metres_a_second: f32,
     pub blown: DVec2,
+    pub seconds: f64,
 }
 
 pub(crate) struct Bed {

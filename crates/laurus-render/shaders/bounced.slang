@@ -58,6 +58,7 @@ Returned returned(Surface surface, Lobes lobes, float far, inout Chance chance)
     {
         found.sharp = light;
         found.light = light;
+        found.far = surface.waved ? farThrough(found.far) : found.far;
         found.bounce.holds(0.0, 1.0);
 
         return found;

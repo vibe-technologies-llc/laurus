@@ -1,5 +1,7 @@
 module viewed;
 
+public static const uint MOST_WAVES = 128;
+
 public struct Frame
 {
     public float4x4 clipFromWorld;
@@ -33,6 +35,7 @@ public struct Frame
     public float eyeAboveTheFog;
     public float fogThinning;
     public float fogForward;
+    public float4 waves[MOST_WAVES];
 };
 
 [[vk::binding(0, 0)]] public ConstantBuffer<Frame> frame;

@@ -1,0 +1,179 @@
+laurus = "scene"
+version = 1
+
+[sky]
+sun_height = 30.0
+sun_bearing = 120.0
+
+[wind]
+toward = 300.0
+speed = 4.0
+
+[fog]
+visibility = 14000.0
+colour = [0.97, 0.98, 1.0]
+level = 238.0
+thins_over = 400.0
+
+[entities.hills]
+name = "the valley"
+terrain = { heights = "valley/hills.png", across = 4096.0, rises = 700.0 }
+solid.shape = "mesh"
+
+[entities.lake]
+name = "the lake"
+place.at = [144.0, 238.0, 488.0]
+water = { wide = 720.0, long = 770.0 }
+
+[entities.meadow-ground]
+parent = "hills"
+
+[entities.meadow-ground.ground]
+colour = "valley/pictures/aerial_grass_rock_diff.jpg"
+relief = "valley/pictures/aerial_grass_rock_nor_gl.jpg"
+rough = "valley/pictures/aerial_grass_rock_rough.jpg"
+tint = [0.62, 0.86, 0.6]
+repeats = 6.0
+
+[entities.forest-ground]
+parent = "hills"
+
+[entities.forest-ground.ground]
+over = 1
+colour = "valley/pictures/forrest_ground_01_diff.jpg"
+relief = "valley/pictures/forrest_ground_01_nor_gl.jpg"
+rough = "valley/pictures/forrest_ground_01_rough.jpg"
+repeats = 3.0
+steepest = 12.0
+highest = 330.0
+
+[entities.lake-bed]
+parent = "hills"
+
+[entities.lake-bed.ground]
+over = 2
+colour = "valley/pictures/gravel_floor_diff.jpg"
+relief = "valley/pictures/gravel_floor_nor_gl.jpg"
+rough = "valley/pictures/gravel_floor_rough.jpg"
+repeats = 2.0
+highest = 239.2
+
+[entities.snow]
+parent = "hills"
+
+[entities.snow.ground]
+over = 3
+colour = "valley/pictures/snow_02_diff.jpg"
+relief = "valley/pictures/snow_02_nor_gl.jpg"
+rough = "valley/pictures/snow_02_rough.jpg"
+repeats = 3.0
+lowest = 480.0
+steepest = 42.0
+
+[entities.rock]
+parent = "hills"
+
+[entities.rock.ground]
+over = 4
+colour = "valley/pictures/rock_face_03_diff.jpg"
+relief = "valley/pictures/rock_face_03_nor_gl.jpg"
+rough = "valley/pictures/rock_face_03_rough.jpg"
+repeats = 9.0
+flattest = 33.0
+
+[entities.grasses]
+parent = "hills"
+
+[entities.grasses.strewn]
+model = "valley/grass.glb"
+a_square_metre = 1.4
+smallest = 0.8
+largest = 1.6
+sways = 1.0
+leans = 0.5
+steepest = 34.0
+lowest = 241.0
+highest = 420.0
+
+[entities.stones]
+parent = "hills"
+
+[entities.stones.strewn]
+model = "valley/stone.glb"
+a_square_metre = 0.02
+smallest = 0.3
+largest = 2.2
+leans = 1.0
+sinks = 0.1
+gathers = 40.0
+number = 2
+
+[entities.bushes]
+parent = "hills"
+
+[entities.bushes.strewn]
+model = "valley/bush.glb"
+a_square_metre = 0.01
+smallest = 0.5
+largest = 1.1
+sways = 0.4
+gathers = 60.0
+steepest = 32.0
+lowest = 243.0
+highest = 400.0
+number = 3
+
+[entities.broadleaves]
+parent = "hills"
+
+[entities.broadleaves.strewn]
+model = "valley/broadleaf.glb"
+a_square_metre = 0.006
+smallest = 0.6
+largest = 1.3
+sways = 0.1
+gathers = 180.0
+steepest = 28.0
+lowest = 252.0
+highest = 290.0
+number = 4
+
+[entities.conifers]
+parent = "hills"
+
+[entities.conifers.strewn]
+model = "valley/conifer.glb"
+a_square_metre = 0.01
+smallest = 0.6
+largest = 1.5
+sways = 0.1
+gathers = 220.0
+steepest = 36.0
+lowest = 258.0
+highest = 440.0
+number = 5
+
+[entities.shore]
+name = "shore"
+place = { at = [420.0, 239.8, 842.0], bearing = 318.0, pitch = -3.0 }
+view.field = 60.0
+
+[entities.above]
+name = "above"
+place = { at = [330.0, 321.1, 300.0], bearing = 232.0, pitch = -9.0 }
+view.field = 60.0
+
+[entities.sunward]
+name = "sunward"
+place = { at = [-90.0, 241.0, 170.0], bearing = 128.0, pitch = -5.0 }
+view.field = 60.0
+
+[entities.meadow]
+name = "meadow"
+place = { at = [-60.0, 280.5, 620.0], bearing = 40.0, pitch = -4.0 }
+view.field = 60.0
+
+[entities.peaks]
+name = "peaks"
+place = { at = [60.0, 304.2, 60.0], bearing = 235.0, pitch = -4.0 }
+view.field = 50.0

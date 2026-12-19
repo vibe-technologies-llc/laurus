@@ -15,6 +15,7 @@ Rules live in `.claude/rules/` and load where their `paths:` match:
 | `regions.md` | regions in `laurus-runtime` and `laurus-scene` | a world that is never loaded whole: what comes and goes as one nears it, what is kept of it, far from the origin |
 | `terrain.md` | terrain in `laurus-asset`, `laurus-render`, `laurus-runtime` | ground by a picture of its heights: its tiles and how they are chosen, what covers it, how repeats are hidden |
 | `plants.md` | what is strewn in `laurus-asset`, `laurus-render`, `laurus-runtime` | plants and stones over a terrain: how they are sown, thinned, made lighter and moved by the wind |
+| `water.md` | water in `laurus-render`, `laurus-runtime` | sheets of water, waves raised by the wind, how they are kept sharp while played, an eye under water |
 | `motion.md` | motion in `laurus-runtime`, rigs in `laurus-asset` | clips and what hangs from what moves: layers, gaits, what carries a body, gazes and reaches, clips of another model, marks, grips |
 | `script.md` | `laurus-script`, `laurus-runtime`, `scenes` | the seam scripts come through, hooks, variables, handles and verbs, what a script may take, reload |
 | `physics.md` | `laurus-physics`, `laurus-runtime`, `scenes` | solid shapes, loose and led bodies, what has the last word on a place, solid models, the walk and the person |

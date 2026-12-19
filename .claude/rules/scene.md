@@ -235,7 +235,8 @@ frame before, so what moves is followed through time though others came and went
   committed and their models never are: `bistro` at dusk, `bistro-fog` and `bistro-day` (Amazon
   Lumberyard Bistro in `bistro/`), `intel-sponza` by lantern light (Intel's new Sponza and its curtains in
   `NewSponza/`), and `sponza` at noon and `sponza-night` under lanterns that scripts sway
-  (Crytek's, in `Sponza/`), each a `lantern.toml` placed there. `scenes/sounds/` is synthesised, so it is committed and is nobody's.
+  (Crytek's, in `Sponza/`), each a `lantern.toml` placed there, and `valley`, a lake among hills grown over (in `valley/`:
+  hills and plants made by `laurus hills` and `laurus plant`, pictures of ground from Poly Haven). `scenes/sounds/` is synthesised, so it is committed and is nobody's.
 - **A scene opens on a thread of its own** and the window answers all the while: `Session::play`
   starts it, the picture is `Showing::Waiting` until it is done, and what was wrong with the
   scene is the error of the frame that finds out

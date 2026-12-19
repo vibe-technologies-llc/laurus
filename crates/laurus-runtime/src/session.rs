@@ -601,7 +601,7 @@ impl Session {
                     world: &stage.world,
                     eye: &mut playing.eye,
                     shot: Shot {
-                        scene: stage.scene(),
+                        scene: stage.scene_seen_from(view.position),
                         view,
                         effort: playing.governor.effort(),
                         size: self.renderer.size(),

@@ -100,7 +100,7 @@ missing.** Supporting one would mean writing the raster lighting path this desig
   surface reflects comes of its index; inside a solid it is the exact share and whole past the
   critical angle (`reflectedFrom`). Blended materials are cut away by chance, so all of it is one
   path and needs no order. Which side a triangle is seen from is told by its normals, so a solid
-  is closed and faces out; an open sheet that is filled is water without a floor.
+  is closed and faces out; an open sheet that is filled is water without a floor (`water.md`).
 - **A path knows what it is inside of** (`Ray`: `inside`, `absorbed`), so what stands in water is
   dimmed by the water before it. A solid within a solid is bent as if it stood in air. Crossing
   glass and being reflected inside it cost no bounce, up to `MOST_PASSED_FREELY`.

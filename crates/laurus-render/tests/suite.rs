@@ -10,6 +10,7 @@ mod overlay;
 mod pattern;
 mod posing;
 mod waiting;
+mod water;
 
 use laurus_color::ImageDescription;
 use laurus_platform::Size;

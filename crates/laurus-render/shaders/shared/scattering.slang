@@ -10,6 +10,8 @@ static const float LEAST_SHARE_OF_A_LOBE = 0.1;
 static const float MOST_REFLECTED_BY_A_SOLID = 0.9;
 public static const float SMOOTH_AS_A_MIRROR = 0.4;
 public static const float NOT_TRACED = -1.0;
+static const float WENT_THROUGH = -2.0;
+static const float LEAST_OFTEN_EITHER_WAY = 0.25;
 
 public struct Scattered
 {
@@ -31,6 +33,7 @@ public struct Lobes
     public float shareOfSpecular;
     public float reflected;
     public float through;
+    public float oftenThrough;
 };
 
 public float luminance(float3 working)
@@ -100,9 +103,24 @@ float3 wholeOf(Surface surface, float cosine, out float3 brightened)
     return saturate(saturate(specular * fitted.x + edge * fitted.y) * brightened);
 }
 
+public float farThrough(float far)
+{
+    return WENT_THROUGH - far;
+}
+
+public bool wentThrough(float far)
+{
+    return far <= WENT_THROUGH;
+}
+
 public float3 specularShareOf(Surface surface, float3 from)
 {
     float3 brightened;
+
+    if (surface.waved)
+    {
+        return max(lobesOf(surface, from).reflected, 1e-3);
+    }
 
     return surface.transmission > 0.0
         ? float3(1.0)
@@ -111,6 +129,13 @@ public float3 specularShareOf(Surface surface, float3 from)
 
 public float3 diffuseShareOf(Surface surface, float3 from)
 {
+    if (surface.waved)
+    {
+        Lobes lobes = lobesOf(surface, from);
+
+        return max(lobes.through + luminance(lobes.diffuse), 1e-3);
+    }
+
     float3 brightened;
     float3 whole = wholeOf(surface, max(dot(surface.normal, from), 1e-3), brightened);
 
@@ -135,6 +160,9 @@ public Lobes lobesOf(Surface surface, float3 from)
 
     lobes.reflected = once;
     lobes.through = (1.0 - (surface.solid ? once : 2.0 * once / (1.0 + once))) * surface.transmission;
+    lobes.oftenThrough = surface.waved && lobes.through > 0.0
+        ? clamp(lobes.through, LEAST_OFTEN_EITHER_WAY, 1.0 - LEAST_OFTEN_EITHER_WAY)
+        : lobes.through;
 
     float ofSpecular = luminance(whole);
     float ofDiffuse = luminance(lobes.diffuse);
@@ -205,7 +233,7 @@ public float densityOf(Lobes lobes, float3 toward)
     float visible = spread(lobes.alpha, saturate(dot(lobes.normal, between)))
         * shadowed(lobes.alpha, arriving) / (4.0 * arriving);
 
-    return lerp(leaving / PI, visible, lobes.shareOfSpecular) * (1.0 - lobes.through);
+    return lerp(leaving / PI, visible, lobes.shareOfSpecular) * (1.0 - lobes.oftenThrough);
 }
 
 float3 facet(float3 from, float alpha, float2 chance)
@@ -272,7 +300,7 @@ public Scattered scattered(Surface surface, Lobes lobes, inout Chance chance)
     result.spread = lobes.alpha * 0.25 + 0.1;
     result.density = 1.0;
 
-    if (lobes.through > 0.0 && chance.one() < lobes.through)
+    if (lobes.through > 0.0 && chance.one() < lobes.oftenThrough)
     {
         bool clear = lobes.alpha <= SMOOTHEST;
         float3 between = clear ? lobes.normal : facetOf(lobes, chance.two());
@@ -280,7 +308,9 @@ public Scattered scattered(Surface surface, Lobes lobes, inout Chance chance)
         result.toward = surface.solid
             ? intoASolid(surface, lobes, between)
             : throughAPane(surface, lobes, between);
-        result.weight = any(result.toward != 0.0) ? surface.diffuse : float3(0.0);
+        result.weight = any(result.toward != 0.0)
+            ? surface.tintsWhatPasses() * (lobes.through / lobes.oftenThrough)
+            : float3(0.0);
         result.spread = clear ? 0.0 : spreadOf(lobes.alpha);
         result.passesThrough = true;
 
@@ -312,7 +342,7 @@ public Scattered scattered(Surface surface, Lobes lobes, inout Chance chance)
 
         result.toward -= surface.facing * (2.0 * min(dot(result.toward, surface.facing), 0.0));
         result.weight = (mirrors ? float3(lobes.reflected) : lobes.diffuse)
-            / max(share * (1.0 - lobes.through), 1e-6);
+            / max(share * (1.0 - lobes.oftenThrough), 1e-6);
 
         return result;
     }

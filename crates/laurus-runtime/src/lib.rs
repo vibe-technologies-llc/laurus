@@ -52,6 +52,7 @@ mod verbs;
 #[cfg(target_os = "linux")]
 mod walk;
 mod watch;
+mod water;
 
 pub use laurus_asset::Plant;
 pub use laurus_platform::{Event, Extent, Key, Press, Request, Size};
