@@ -211,15 +211,8 @@ distance. One system decides it for everything the frame pays for, and one gover
 
 - [S] **What a frame costs, in the editor**: how long the device took over each pass, as
   `laurus capture --times` prints it, and how many rays each pixel cast, which no shader counts yet.
-- [S] **What a script takes, in the inspector.** The variables a scene gives a script are shown and
-  changed; one it does not give yet can only be added by hand, though the script's own file says
-  which there are and what each is when nobody gives it.
 - [S] **What a project says of its own**: its actions and their keys, how large its window opens, how
   its picture is made where a person has not said otherwise. `project.toml` holds a name and a scene.
-- [S] **The editor as it was left**: the panes where they were put, the scene last open, the view one
-  stood at, kept among the person's settings as text.
-- [M] **Nothing lost to a crash.** What is not saved is written beside the scene every so often, and
-  offered when the scene is opened again.
 - [M] **Changes made while playing, kept.** The inspector shows the scene as it is written while it
   plays; showing what the playing world holds, and taking a value of it over into the scene, is left.
 - [S] **An entity given another id**, with every place that names it following: parents, what is hung

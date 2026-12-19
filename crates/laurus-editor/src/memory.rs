@@ -3,6 +3,7 @@ use std::{
     path::{self, Path, PathBuf},
 };
 
+use glam::{DVec3, Vec3};
 use laurus_asset::write_whole;
 use laurus_scene::{Step, headed, undated};
 use toml::{Table, Value};
@@ -12,16 +13,70 @@ use crate::error::{Error, Result};
 const KIND: &str = "editor";
 const FILE: &str = "editor.toml";
 const OPENED: &str = "opened";
+const PANES: &str = "panes";
+const STOOD: &str = "stood";
+const SCENE: &str = "scene";
+const AT: &str = "at";
+const TOWARD: &str = "toward";
+const MOST_STOOD: usize = 64;
 const MOST_OPENED: usize = 12;
 const MOST_BYTES: u64 = 1 << 20;
 
 const STEPS: &[Step] = &[];
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct Stood {
+    pub scene: PathBuf,
+    pub at: DVec3,
+    pub toward: Vec3,
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Memory {
     kept_at: Option<PathBuf>,
     opened: Vec<PathBuf>,
+    stood: Vec<Stood>,
+    panes: Option<Value>,
     besides: Table,
+}
+
+fn three(written: &Value) -> Option<DVec3> {
+    let parts: Vec<f64> = written
+        .as_array()?
+        .iter()
+        .filter_map(Value::as_float)
+        .collect();
+
+    <[f64; 3]>::try_from(parts)
+        .ok()
+        .map(DVec3::from)
+        .filter(|three| three.is_finite())
+}
+
+impl Stood {
+    fn read(written: &Value) -> Option<Self> {
+        let path = PathBuf::from(written.get(SCENE)?.as_str()?);
+        let toward = three(written.get(TOWARD)?)?.as_vec3().try_normalize()?;
+
+        Some(Self {
+            scene: Some(path).filter(|path| path.is_absolute())?,
+            at: three(written.get(AT)?)?,
+            toward,
+        })
+    }
+
+    fn written(&self) -> Option<Value> {
+        let three = |three: DVec3| Value::Array(three.to_array().map(Value::Float).to_vec());
+
+        Some(Value::Table(Table::from_iter([
+            (
+                SCENE.to_owned(),
+                Value::String(self.scene.to_str()?.to_owned()),
+            ),
+            (AT.to_owned(), three(self.at)),
+            (TOWARD.to_owned(), three(self.toward.as_dvec3())),
+        ])))
+    }
 }
 
 impl Memory {
@@ -38,10 +93,21 @@ impl Memory {
             .filter(|path| path.is_absolute())
             .take(MOST_OPENED)
             .collect();
+        let stood = table
+            .remove(STOOD)
+            .as_ref()
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(Stood::read)
+            .take(MOST_STOOD)
+            .collect();
 
         Ok(Self {
             kept_at: Some(path.to_owned()),
             opened,
+            stood,
+            panes: table.remove(PANES),
             besides: table,
         })
     }
@@ -85,6 +151,14 @@ impl Memory {
         let mut table = self.besides.clone();
 
         table.insert(OPENED.to_owned(), Value::Array(opened));
+        table.insert(
+            STOOD.to_owned(),
+            Value::Array(self.stood.iter().filter_map(Stood::written).collect()),
+        );
+
+        if let Some(panes) = &self.panes {
+            table.insert(PANES.to_owned(), panes.clone());
+        }
 
         format!("{}\n{table}", headed(KIND, STEPS))
     }
@@ -108,6 +182,39 @@ impl Memory {
         self.opened.retain(|before| *before != path);
         self.opened.insert(0, path);
         self.opened.truncate(MOST_OPENED);
+    }
+
+    pub fn stands(&mut self, scene: &Path, at: DVec3, toward: Vec3) {
+        let Ok(scene) = path::absolute(scene) else {
+            return;
+        };
+
+        self.stood.retain(|stood| stood.scene != scene);
+        self.stood.insert(0, Stood { scene, at, toward });
+        self.stood.truncate(MOST_STOOD);
+    }
+
+    pub fn stood_in(&self, scene: &Path) -> Option<&Stood> {
+        let scene = path::absolute(scene).ok()?;
+
+        self.stood.iter().find(|stood| stood.scene == scene)
+    }
+
+    pub fn last_within(&self, folder: &Path) -> Option<&Path> {
+        let folder = path::absolute(folder).ok()?;
+
+        self.stood
+            .iter()
+            .map(|stood| stood.scene.as_path())
+            .find(|scene| scene.starts_with(&folder) && scene.is_file())
+    }
+
+    pub const fn panes(&self) -> Option<&Value> {
+        self.panes.as_ref()
+    }
+
+    pub fn panes_are(&mut self, panes: Value) {
+        self.panes = Some(panes);
     }
 
     pub fn opened(&self) -> &[PathBuf] {

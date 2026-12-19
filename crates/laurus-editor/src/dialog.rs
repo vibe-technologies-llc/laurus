@@ -1,8 +1,11 @@
-use std::path::{Path, PathBuf};
+use std::{
+    path::{Path, PathBuf},
+    time::Duration,
+};
 
 use egui::{Context, Id, Key, Modal, RichText, ScrollArea, TextEdit, Ui};
 
-use crate::{bench::Ask, files::Kind, look};
+use crate::{bench::Ask, files::Kind, look, unsaved::Left};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Dialog {
@@ -23,6 +26,7 @@ pub enum Dialog {
     Unsaved {
         then: Ask,
     },
+    Left(Left),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -35,6 +39,8 @@ pub enum Answer {
     SaveAs(String),
     SaveThen(Ask),
     LoseThen(Ask),
+    TakesUp(String),
+    LeavesIt,
 }
 
 fn scenes_in(folder: &Path) -> Vec<PathBuf> {
@@ -100,10 +106,11 @@ impl Dialog {
                 }
 
                 Self::Unsaved { then } => unsaved(ui, then),
+                Self::Left(left) => not_saved_before(ui, left),
             }
         });
 
-        let given_up = modal.should_close();
+        let given_up = modal.should_close() && !matches!(self, Self::Left(_));
 
         modal.inner.or(given_up.then_some(Answer::Never))
     }
@@ -219,6 +226,39 @@ fn unsaved(ui: &mut Ui, then: &Ask) -> Option<Answer> {
         ui.button("Go on editing")
             .clicked()
             .then_some(Answer::Never)
+    })
+    .inner
+}
+
+fn ago(ago: Duration) -> String {
+    let minutes = ago.as_secs() / 60;
+
+    match minutes {
+        0 => "less than a minute".to_owned(),
+        1 => "a minute".to_owned(),
+        2..=119 => format!("{minutes} minutes"),
+        120..=2879 => format!("{} hours", minutes / 60),
+        _ => format!("{} days", minutes / (60 * 24)),
+    }
+}
+
+fn not_saved_before(ui: &mut Ui, left: &Left) -> Option<Answer> {
+    ui.heading("Work on this scene was never saved");
+    ui.add_space(6.0);
+    ui.label(format!(
+        "The editor stopped {} ago with changes that are not in the file.",
+        ago(left.ago)
+    ));
+    ui.add_space(10.0);
+
+    ui.horizontal(|ui| {
+        if ui.button("Take them up").clicked() {
+            return Some(Answer::TakesUp(left.text.clone()));
+        }
+
+        ui.button(RichText::new("Lose them").color(look::WRONG))
+            .clicked()
+            .then_some(Answer::LeavesIt)
     })
     .inner
 }

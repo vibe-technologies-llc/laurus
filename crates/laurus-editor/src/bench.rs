@@ -38,6 +38,13 @@ pub enum Ask {
     Frame,
     StandAt(View),
     ViewFromHere,
+    PanesPutBack,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Offered {
+    pub file: String,
+    pub variables: Vec<(String, Value)>,
 }
 
 pub struct Bench {
@@ -56,6 +63,7 @@ pub struct Bench {
     pub scrolls_to_the_foremost: bool,
     pub ahead: DVec3,
     pub volumes: Volumes,
+    pub offered: Offered,
     pub reveals: Option<Aspect>,
     pub reveals_beside: bool,
     gesture: u64,
@@ -79,6 +87,7 @@ impl Bench {
             scrolls_to_the_foremost: false,
             ahead: DVec3::ZERO,
             volumes: Volumes::default(),
+            offered: Offered::default(),
             reveals: None,
             reveals_beside: false,
             gesture: 0,
@@ -155,6 +164,27 @@ impl Bench {
             aspect,
             from: if self.reveals_beside { 0.5 } else { 0.0 },
         })
+    }
+
+    pub fn scripted_by(&self) -> Option<&str> {
+        let entities = &self.document.as_ref()?.scene().entities;
+        let mut files = self.chosen.iter().map(|id| {
+            entities
+                .get(id)
+                .and_then(|written| written.parts.get(SCRIPT)?.get(FILE)?.as_str())
+        });
+
+        let first = files.next()??;
+
+        files.all(|file| file == Some(first)).then_some(first)
+    }
+
+    pub fn offers(&self, part: &str) -> &[(String, Value)] {
+        if part == SCRIPT && self.scripted_by() == Some(&self.offered.file) {
+            &self.offered.variables
+        } else {
+            &[]
+        }
     }
 
     pub fn another_gesture(&mut self) {

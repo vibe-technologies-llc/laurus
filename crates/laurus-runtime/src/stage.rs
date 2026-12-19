@@ -15,7 +15,8 @@ use laurus_physics::Forms;
 use laurus_render::{
     Cone, Exposure, Fog, Found, Gpu, Lamp, Placing, Reveal, Scene, Sky, View, World,
 };
-use laurus_scene::{self as scene, Id, Known, Name, Registry, Spot, Standing, Whole};
+use laurus_scene::{self as scene, Id, Known, Name, Registry, Spot, Standing, Value, Whole};
+use laurus_script::Scripts;
 
 use crate::{
     error::{Error, Result},
@@ -434,6 +435,8 @@ impl Stage {
     }
 
     pub fn advance(&mut self, passed: Duration) {
+        self.scripts.bring_what_is_asked_for(&mut self.game.world);
+
         if self.is_still() {
             self.game.stand();
             self.gather(passed);
@@ -441,7 +444,6 @@ impl Stage {
             return;
         }
 
-        self.scripts.bring_what_is_asked_for(&mut self.game.world);
         self.game.advance(passed);
         self.gather(passed);
     }
@@ -560,6 +562,17 @@ impl Stage {
             sky: self.shown.sky,
             fog: self.shown.fog,
         }
+    }
+
+    pub fn variables_of(&self, script: &str) -> Vec<(String, Value)> {
+        self.game
+            .world
+            .resource::<Scripts>()
+            .variables(script)
+            .into_iter()
+            .filter_map(|(name, said)| Some((name, said.value()?)))
+            .filter(|(_, value)| *value != Value::Nothing)
+            .collect()
     }
 
     pub fn volumes(&self) -> Volumes {

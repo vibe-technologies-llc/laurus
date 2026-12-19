@@ -25,6 +25,30 @@ pub enum Pane {
     Messages,
 }
 
+impl Pane {
+    pub const ALL: [Self; 5] = [
+        Self::Entities,
+        Self::View,
+        Self::Parts,
+        Self::Files,
+        Self::Messages,
+    ];
+
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Entities => "entities",
+            Self::View => "view",
+            Self::Parts => "parts",
+            Self::Files => "files",
+            Self::Messages => "messages",
+        }
+    }
+
+    pub fn named(word: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|pane| pane.word() == word)
+    }
+}
+
 #[derive(Default)]
 pub struct Panels {
     pub entities: Entities,
@@ -58,7 +82,11 @@ pub fn laid_out() -> Tree<Pane> {
         &[(entities, 0.85), (middle, 3.6), (parts, 1.15)],
     );
 
-    Tree::new(egui::Id::unique("dock"), all, tiles)
+    dock_of(all, tiles)
+}
+
+pub fn dock_of(root: TileId, tiles: Tiles<Pane>) -> Tree<Pane> {
+    Tree::new(egui::Id::unique("dock"), root, tiles)
 }
 
 fn share(tiles: &mut Tiles<Pane>, within: TileId, shares: &[(TileId, f32)]) {
@@ -101,14 +129,7 @@ impl Behavior<Pane> for Shown<'_, '_> {
     }
 
     fn tab_title_for_pane(&mut self, pane: &Pane) -> WidgetText {
-        match pane {
-            Pane::Entities => "Entities",
-            Pane::View => "View",
-            Pane::Parts => "Parts",
-            Pane::Files => "Files",
-            Pane::Messages => "Messages",
-        }
-        .into()
+        look::spoken(pane.word()).into()
     }
 
     fn simplification_options(&self) -> SimplificationOptions {

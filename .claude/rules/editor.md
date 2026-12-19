@@ -31,10 +31,18 @@ goes in the window, which events the world hears and where the eye stands.
   standing where it stood. Pasting reads it as a scene is read and gives each entity an id that is
   free, as duplicating does (`takes_in`), so a piece of a scene can come from a file or a message.
 - What is saved is folded back into its prefabs by the runtime's `PrefabFiles`, the same that opened it.
+- **Work not saved outlives the editor** (`Unsaved`): ten seconds after a change the scene as it would be
+  saved is written to `unsaved/` among the person's settings, on a thread of its own, and goes when it is
+  saved or lost on purpose. What is still there as a scene is opened is offered, and taking it up is a
+  deed like any other, so it can be undone
+  (`work_that_was_not_saved_when_the_editor_stopped_is_offered_again`).
 - **Opening another scene or project is a new stage in the same window** (`take_what_to_open`). The
   project is the one the scene stands in, never a state of the editor's own (`scene.md`).
 - **What the editor remembers is `editor.toml` among the person's settings** (`Memory`), text with a
-  header and steps. One that cannot be read is said and then left as it is, not written over, and an
+  header and steps: what was opened, where one stood in each scene, and the panes (`layout.rs`, written as
+  what stands across, down and in tabs). A layout that lacks a pane or has one twice is passed over. It is
+  written as a scene is left, never while one works, since a write waits for the disk. With nothing named it
+  opens the scene last open, and a project opens the scene of it last open here. One that cannot be read is said and then left as it is, not written over, and an
   editor without a window (`--picture`) keeps nothing (`remembering`).
 
 ## Drawing
@@ -72,7 +80,9 @@ goes in the window, which events the world hears and where the eye stands.
 
 - **The inspector knows no part by name** but for which kind of file its `file` names: it is drawn from
   the `Registry`'s `Field`s and their `Kind`s, so a part a game declares is edited like any other. What
-  a part holds beyond its fields, as a script's variables, is drawn by the kind of the value. With
+  a part holds beyond its fields, as a script's variables, is drawn by the kind of the value. What the script
+  itself declares and the scene leaves to it is there too, dimmed, as the script has it (`Offered`), and
+  what the scene says that no script of it declares is amber. With
   several entities chosen it shows what they share and changes all of them; a label turns amber where
   they differ.
 - **A text is taken when it is finished**, not letter by letter, or each letter of a file's name would

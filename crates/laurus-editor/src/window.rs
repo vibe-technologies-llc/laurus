@@ -5,7 +5,6 @@ use std::{
 
 use laurus_runtime::{
     Error as Failed, Extent, Folders, Game, Opened, Request, Session, Step, Validation,
-    scene_asked_for,
 };
 
 use crate::{
@@ -34,12 +33,12 @@ pub fn shown(messages: Messages, scene: Option<PathBuf>) -> Result<()> {
         .map_err(runtime)?
         .with_sound(&request.title);
     let here = Path::new(".");
-    let scene = scene.or_else(|| Opened::is_at(here).then(|| here.to_owned()));
+
     let mut to_open = scene
-        .as_deref()
-        .map(scene_asked_for)
-        .transpose()
-        .map_err(runtime)?;
+        .or_else(|| Opened::is_at(here).then(|| here.to_owned()))
+        .map(|asked_for| editor.scene_to_open(&asked_for))
+        .transpose()?
+        .or_else(|| editor.last_open());
 
     if to_open.is_none() {
         editor.asks_what_to_open();

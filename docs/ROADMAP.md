@@ -30,6 +30,13 @@ hans (`~/workspace/hans`, the earlier engine) learnt the hard way.
 
 ## Next
 
-Chosen for 0.1.0, in the order they depend on each other: what a person needs to make a small game
-of their own from nothing, in the editor there is. Each is described in `FEATURES.md`.
+Chosen for 0.1.0, in the order they depend on each other: what is still missing between the editor
+there is and a small game somebody else can play. Each is described in `FEATURES.md`.
 
+- [M · 0.1.0] **Game interface** (*Scene and runtime*).
+- [M · 0.1.0] **Session state the engine owns** (*Scene and runtime*).
+- [M · 0.1.0] **Saves** (*Scene and runtime*).
+- [S · 0.1.0] **What a project says of its own** (*Editor*).
+- [L · 0.1.0] **Animation** (*Scene and runtime*), with **Animation in the traced world**
+  (*Rendering*) and skins in **Import, further** (*Assets*).
+- [M · 0.1.0] **Memory held to a budget** (*Rendering*).

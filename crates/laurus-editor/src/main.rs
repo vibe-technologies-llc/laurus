@@ -25,6 +25,8 @@ mod glyph;
 #[cfg(target_os = "linux")]
 mod handles;
 #[cfg(target_os = "linux")]
+mod layout;
+#[cfg(target_os = "linux")]
 mod log;
 #[cfg(target_os = "linux")]
 mod look;
@@ -34,6 +36,8 @@ mod memory;
 mod panels;
 #[cfg(target_os = "linux")]
 mod picture;
+#[cfg(target_os = "linux")]
+mod unsaved;
 #[cfg(target_os = "linux")]
 mod window;
 

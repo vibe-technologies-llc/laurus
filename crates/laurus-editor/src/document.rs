@@ -312,6 +312,49 @@ impl Document {
         Ok(())
     }
 
+    pub fn put_into_text(&self) -> impl FnOnce() -> Result<String> + Send + use<> {
+        let (path, scene) = (self.path.clone(), self.scene.clone());
+        let (prefabs, registry) = (self.prefabs.clone(), self.registry.clone());
+
+        move || {
+            prefabs
+                .copied(&scene, &registry)
+                .map_err(|source| Error::Saving {
+                    path,
+                    source: Box::new(source),
+                })
+        }
+    }
+
+    pub fn takes_up(&mut self, text: &str) -> Result<()> {
+        let scene = self
+            .prefabs
+            .pasted(text, &self.registry)
+            .map_err(|source| Error::Runtime { source })?;
+
+        self.edit("take up what was not saved", None, |editing| {
+            let gone: Vec<Id> = editing
+                .scene
+                .entities
+                .keys()
+                .filter(|id| !scene.entities.contains_key(*id))
+                .cloned()
+                .collect();
+
+            for id in gone {
+                editing.take(&id);
+            }
+
+            for (id, written) in scene.entities {
+                editing.put(&id, written);
+            }
+
+            *editing.whole() = scene.whole;
+        });
+
+        Ok(())
+    }
+
     pub fn save_as(&mut self, path: &Path) -> Result<()> {
         let before = mem::replace(&mut self.path, path.to_owned());
         let saved = self.save();

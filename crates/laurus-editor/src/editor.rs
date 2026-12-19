@@ -14,17 +14,19 @@ use laurus_runtime::{
 use laurus_scene::{Id, Place, Standing, View as Seen, Written};
 
 use crate::{
-    bench::{Ask, Bench},
+    bench::{Ask, Bench, Offered},
     dialog::{Answer, Dialog},
     dock::{Pane, Panels, Shown, laid_out},
     error::{Error, Result},
     face::{Face, pixels_of},
     glyph,
     handles::Tool,
+    layout,
     log::Messages,
     look,
     memory::Memory,
     panels::viewport::{Sight, shows_menu, tools, views_menu},
+    unsaved::Unsaved,
 };
 
 const SHARE_OF_THE_LAST_FRAME: f32 = 0.05;
@@ -48,6 +50,8 @@ pub struct Editor {
     panels: Panels,
     bench: Bench,
     memory: Memory,
+    unsaved: Unsaved,
+    stands: Option<View>,
     dialog: Option<Dialog>,
     opening: Option<PathBuf>,
     to_open: Option<PathBuf>,
@@ -120,6 +124,8 @@ impl Editor {
             panels: Panels::default(),
             bench: Bench::new(messages, folders),
             memory: Memory::default(),
+            unsaved: Unsaved::default(),
+            stands: None,
             dialog: None,
             opening: None,
             to_open: None,
@@ -136,15 +142,51 @@ impl Editor {
             .bench
             .tried(Memory::within(&self.bench.folders.settings))
             .unwrap_or_default();
+        self.unsaved = Unsaved::within(&self.bench.folders.settings);
+
+        if let Some(panes) = self.memory.panes().and_then(layout::read) {
+            self.dock = panes;
+        }
 
         self
     }
 
     pub fn opens(&mut self, path: &Path) {
+        self.remembers();
         self.bench.puts_away();
         self.panels.viewport.forgets();
         self.opening = Some(path.to_owned());
         self.is_in_the_game = false;
+    }
+
+    fn remembers(&mut self) {
+        if let Some(document) = &self.bench.document
+            && let Some(view) = self.stands
+        {
+            self.memory
+                .stands(document.path(), view.position, view.toward);
+        }
+
+        if let Some(panes) = layout::written(&self.dock) {
+            self.memory.panes_are(panes);
+        }
+
+        self.bench.tried(self.memory.keep());
+    }
+
+    pub fn scene_to_open(&self, asked_for: &Path) -> Result<PathBuf> {
+        let last = Opened::is_at(asked_for)
+            .then(|| self.memory.last_within(asked_for))
+            .flatten();
+
+        match last {
+            Some(scene) => Ok(scene.to_owned()),
+            None => scene_asked_for(asked_for).map_err(|source| Error::Runtime { source }),
+        }
+    }
+
+    pub fn last_open(&self) -> Option<PathBuf> {
+        self.memory.last_within(Path::new("/")).map(Path::to_owned)
     }
 
     pub const fn shows(&mut self, aspect: Option<Aspect>) {
@@ -245,7 +287,15 @@ impl Editor {
                 }
             }
 
-            Ask::Leave => self.leaves = self.unless_unsaved(Ask::Leave),
+            Ask::Leave => {
+                self.leaves = self.unless_unsaved(Ask::Leave);
+
+                if self.leaves {
+                    self.remembers();
+                }
+            }
+
+            Ask::PanesPutBack => self.dock = laid_out(),
 
             Ask::Save => {
                 self.save();
@@ -303,9 +353,7 @@ impl Editor {
     }
 
     fn goes_to(&mut self, path: &Path) {
-        let scene = scene_asked_for(path).map_err(|source| Error::Runtime { source });
-
-        if let Some(scene) = self.bench.tried(scene) {
+        if let Some(scene) = self.bench.tried(self.scene_to_open(path)) {
             self.to_open = Some(scene);
         }
     }
@@ -413,8 +461,31 @@ impl Editor {
             }
 
             Answer::LoseThen(then) => {
+                self.remembers();
                 self.bench.document = None;
+
+                let forgotten = self.unsaved.forgets();
+
+                self.bench.tried(forgotten);
                 self.bench.asks.push(then);
+            }
+
+            Answer::TakesUp(text) => {
+                let taken = self
+                    .bench
+                    .document
+                    .as_mut()
+                    .map(|document| document.takes_up(&text));
+
+                if let Some(taken) = taken {
+                    self.bench.tried(taken);
+                }
+            }
+
+            Answer::LeavesIt => {
+                let forgotten = self.unsaved.forgets();
+
+                self.bench.tried(forgotten);
             }
         }
     }
@@ -435,6 +506,20 @@ impl Editor {
 
             self.memory.opens(remembered);
             self.bench.tried(self.memory.keep());
+
+            if let Some(stood) = self.memory.stood_in(&path) {
+                self.panels.viewport.stands_at = Some(View {
+                    position: stood.at,
+                    toward: stood.toward,
+                    up: glam::Vec3::Y,
+                    ..watched.view
+                });
+            }
+
+            if let Some(left) = self.bench.tried(self.unsaved.left_of(&path)).flatten() {
+                self.unsaved.is_of(&path);
+                self.dialog = Some(Dialog::Left(left));
+            }
         }
     }
 
@@ -589,6 +674,25 @@ impl Overseer for Editor {
 
         if let Some(watched) = &around.watched {
             self.bench.volumes = watched.stage.volumes();
+
+            if !self.bench.plays {
+                self.stands = Some(watched.view);
+            }
+
+            if let Some(file) = self.bench.scripted_by().map(str::to_owned) {
+                self.bench.offered = Offered {
+                    variables: watched.stage.variables_of(&file),
+                    file,
+                };
+            }
+        }
+
+        if self.dialog.is_none()
+            && let Some(document) = &self.bench.document
+        {
+            let followed = self.unsaved.follows(document, around.passed);
+
+            self.bench.tried(followed);
         }
 
         let drawn = self.drawn(&around, &views);
@@ -802,6 +906,10 @@ fn scene_menu(ui: &mut Ui, bench: &mut Bench) {
         }
 
         ui.separator();
+
+        if ui.button("Put the panes back").clicked() {
+            bench.asks.push(Ask::PanesPutBack);
+        }
 
         if ui.button("Leave").clicked() {
             bench.asks.push(Ask::Leave);

@@ -26,6 +26,13 @@ struct Change {
     value: Value,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Given {
+    ByTheScene { alike: bool },
+    ByTheScript,
+    ToNoOne,
+}
+
 struct Shown<'a> {
     registered: &'a Registered,
     tables: Vec<&'a Parts>,
@@ -301,12 +308,44 @@ fn fields(ui: &mut Ui, shown: &Shown<'_>, bench: &Bench) -> Option<Change> {
         }
     }
 
-    for variable in shown.variables() {
+    let offered = bench.offers(part);
+    let given = shown.variables();
+    let known = |name: &str| offered.iter().any(|(offered, _)| offered == name);
+
+    for (name, first) in offered {
+        let row = match shown.value(name) {
+            Some((value, alike)) if given.contains(name) => {
+                variable_row(ui, (part, name), &value, Given::ByTheScene { alike }, bench)
+            }
+
+            _ => variable_row(ui, (part, name), first, Given::ByTheScript, bench),
+        };
+
+        if let Some(value) = row {
+            change = Some(Change {
+                part,
+                field: name.clone(),
+                value,
+            });
+        }
+    }
+
+    for variable in given.into_iter().filter(|name| !known(name)) {
         let Some((value, alike)) = shown.value(&variable) else {
             continue;
         };
 
-        if let Some(value) = variable_row(ui, part, &variable, &value, alike, bench) {
+        if let Some(value) = variable_row(
+            ui,
+            (part, &variable),
+            &value,
+            if offered.is_empty() {
+                Given::ByTheScene { alike }
+            } else {
+                Given::ToNoOne
+            },
+            bench,
+        ) {
             change = Some(Change {
                 part,
                 field: variable,
@@ -320,6 +359,16 @@ fn fields(ui: &mut Ui, shown: &Shown<'_>, bench: &Bench) -> Option<Change> {
 
 fn label(ui: &mut Ui, name: &str, alike: bool) -> egui::Response {
     let colour = if alike { look::TEXT } else { look::WARNING };
+    let response = label_in(ui, name, colour);
+
+    if alike {
+        response
+    } else {
+        response.on_hover_text("Not the same in all that is chosen")
+    }
+}
+
+fn label_in(ui: &mut Ui, name: &str, colour: Color32) -> egui::Response {
     let (rect, response) = ui.allocate_exact_size(
         vec2(LABEL, ui.spacing().interact_size.y),
         egui::Sense::hover(),
@@ -333,11 +382,7 @@ fn label(ui: &mut Ui, name: &str, alike: bool) -> egui::Response {
         colour,
     );
 
-    if alike {
-        response
-    } else {
-        response.on_hover_text("Not the same in all that is chosen")
-    }
+    response
 }
 
 fn row(
@@ -382,10 +427,9 @@ fn row(
 
 fn variable_row(
     ui: &mut Ui,
-    part: &str,
-    name: &str,
+    (part, name): (&str, &str),
     value: &Value,
-    alike: bool,
+    given: Given,
     bench: &Bench,
 ) -> Option<Value> {
     let kind = match value {
@@ -398,7 +442,20 @@ fn variable_row(
 
     ui.push_id((part, name), |ui| {
         ui.horizontal(|ui| {
-            label(ui, name, alike);
+            match given {
+                Given::ByTheScene { alike } => label(ui, name, alike),
+
+                Given::ByTheScript => {
+                    label_in(ui, name, look::QUIET).on_hover_text("As the script has it")
+                }
+
+                Given::ToNoOne => label_in(ui, name, look::WARNING)
+                    .on_hover_text("The script has no variable of this name"),
+            };
+
+            if given == Given::ByTheScript {
+                return edited(ui, part, name, kind, value, false, bench);
+            }
 
             if ui
                 .small_button(glyph::REMOVE)

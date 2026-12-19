@@ -13,10 +13,17 @@ use laurus_runtime::{
     Around, Folders, Game, Gpu, Opened, Overseer as _, Oversight, Stage, Validation, Watched,
     without_a_window,
 };
-use laurus_scene::{Id, Lamp, Place};
+use laurus_scene::{Id, Lamp, Place, Value};
 
 use super::Editor;
-use crate::{camera::Camera, dialog::Answer, document::Document, error::Error, log::Messages};
+use crate::{
+    bench::Ask,
+    camera::Camera,
+    dialog::{Answer, Dialog},
+    document::Document,
+    error::Error,
+    log::Messages,
+};
 
 const SIZE: Size = Size {
     width: 1600,
@@ -52,6 +59,7 @@ struct Driven {
     stage: Stage,
     view: View,
     pasted: Option<String>,
+    passes: Duration,
 }
 
 impl Driven {
@@ -83,6 +91,7 @@ impl Driven {
             stage,
             view,
             pasted: None,
+            passes: FRAME,
         };
 
         for _ in 0..3 {
@@ -110,7 +119,7 @@ impl Driven {
                 events,
                 size: SIZE,
                 points_a_pixel: 1.0,
-                passed: FRAME,
+                passed: self.passes,
                 opens_for: None,
                 spells: &|_| None,
                 pasted: self.pasted.take(),
@@ -492,4 +501,115 @@ fn what_is_cut_goes_to_the_clipboard_and_comes_back_from_it_when_it_is_asked_for
 
     assert_eq!(driven.place("lamp").at, [0.0, 1.0, 0.0]);
     assert_eq!(driven.editor.bench.foremost, Some(id("lamp")));
+}
+
+fn started_again(driven: &mut Driven) {
+    let folders = driven.editor.bench.folders.clone();
+    let path = driven.folder.join("scene.toml");
+
+    driven.editor = Editor::new(Messages::default(), folders).remembering();
+    driven.opens(&path);
+}
+
+#[test]
+fn work_that_was_not_saved_when_the_editor_stopped_is_offered_again() {
+    let mut driven = Driven::new("crash");
+
+    driven.editor.choose("lamp").expect("a lamp");
+    driven.press(Key::Delete);
+    driven.passes = Duration::from_secs(11);
+    driven.frame(&[]);
+    driven.passes = FRAME;
+    started_again(&mut driven);
+
+    assert_eq!(driven.document().scene().entities.len(), 3);
+
+    let Some(Dialog::Left(left)) = driven.editor.dialog.take() else {
+        panic!("nothing is offered");
+    };
+
+    driven.editor.answered(Answer::TakesUp(left.text));
+    driven.frame(&[]);
+
+    assert_eq!(driven.document().scene().entities.len(), 2);
+    assert!(driven.document().is_unsaved());
+
+    driven.press_with_control(Key::KeyS);
+    driven.frame(&[]);
+    started_again(&mut driven);
+
+    assert!(driven.editor.dialog.is_none());
+    assert_eq!(driven.document().scene().entities.len(), 2);
+}
+
+#[test]
+fn work_that_was_lost_on_purpose_is_not_offered_again() {
+    let mut driven = Driven::new("lost");
+
+    driven.editor.choose("lamp").expect("a lamp");
+    driven.press(Key::Delete);
+    driven.passes = Duration::from_secs(11);
+    driven.frame(&[]);
+    driven.editor.answered(Answer::LoseThen(Ask::Leave));
+    driven.frame(&[]);
+
+    assert!(driven.editor.leaves());
+
+    started_again(&mut driven);
+
+    assert!(driven.editor.dialog.is_none());
+    assert_eq!(driven.document().scene().entities.len(), 3);
+}
+
+#[test]
+fn one_stands_where_one_stood_when_the_editor_is_started_again() {
+    let mut driven = Driven::new("stood");
+
+    let stood = View {
+        position: DVec3::new(3.0, 2.0, 1.0),
+        ..driven.view
+    };
+
+    driven.view = stood;
+    driven.frame(&[]);
+    driven.editor.bench.asks.push(Ask::Leave);
+    driven.frame(&[]);
+    started_again(&mut driven);
+
+    assert_eq!(driven.view.position, stood.position);
+    assert_eq!(
+        driven.editor.last_open().as_deref(),
+        Some(driven.folder.join("scene.toml").as_path())
+    );
+}
+
+#[test]
+fn what_a_script_takes_is_offered_until_the_scene_says_it() {
+    let mut driven = Driven::new("offers");
+
+    let path = driven.folder.join("scene.toml");
+
+    fs::write(
+        driven.folder.join("door.rhai"),
+        "let opens_by = 1.5;\nlet name = \"door\";\nlet other = ();\n",
+    )
+    .expect("a script");
+    fs::write(
+        &path,
+        format!("{SCENE}\n[entities.door]\nscript.file = \"door.rhai\"\n"),
+    )
+    .expect("a scene");
+    driven.opens(&path);
+    driven.editor.choose("door").expect("a door");
+    driven.frame(&[]);
+    driven.frame(&[]);
+
+    assert_eq!(
+        driven.editor.bench.offers("script"),
+        [
+            ("opens_by".to_owned(), Value::Number(1.5)),
+            ("name".to_owned(), Value::Text("door".to_owned())),
+        ]
+    );
+    assert!(driven.editor.bench.offers("lamp").is_empty());
 }
