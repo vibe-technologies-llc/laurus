@@ -4,6 +4,8 @@ use tracing_subscriber::filter::ParseError;
 pub enum Error {
     #[error("no scene was named")]
     NoScene,
+    #[error("the window closed with {left} frames still to show")]
+    ClosedEarly { left: u32 },
     #[error("no folder was named to begin a project in")]
     NoFolder,
     #[error("no folder was named that holds AMD's libraries")]

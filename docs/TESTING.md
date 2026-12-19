@@ -35,8 +35,6 @@ Proof and plumbing that do not exist yet. `ROADMAP.md` explains the entries.
 - [M] **A scenario harness for gameplay.** A scripted session (input tape, expected world
   state) run headless. Hans recorded that nothing proved the half of the engine that was not
   the renderer.
-- [M] **The packed build is run.** A cooked, packed sample game started and driven for a few
-  frames as part of the checks; hans never ran one.
 - [M] **Fuzz targets for every decoder** of stored or received data, from the format header
   on, runnable inside the gate at a small budget.
 - [M] **Benchmarks against a machine-local baseline**, timed on Wayland through presentation

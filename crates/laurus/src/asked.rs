@@ -19,7 +19,8 @@ const MOST_SAMPLES: u32 = 8193;
 const MOST_MEGABYTES: u64 = 1 << 20;
 const LONGEST_PLAYED: Duration = Duration::from_secs(3600);
 
-pub const HELP: &str = "laurus [scene] [--view name] [--shows aspect] [--upscaler fsr|laurus]
+pub const HELP: &str =
+    "laurus [scene] [--frames n] [--view name] [--shows aspect] [--upscaler fsr|laurus]
 laurus new <folder>
 laurus export [project] [--out folder]
 laurus capture <scene> [--view name] [--frames n] [--size WxH] [--hdr] [--out file.png]
@@ -35,6 +36,7 @@ laurus scripting
 
 A scene is a path to its file, the name of one in the scenes folder, or the folder of a
 project, which says what it opens. With none, the project one stands in is opened.
+In a window --frames closes the game after that many presented frames of the scene.
 New begins a project: a scene to walk about in and a few plain shapes to build with.
 
 Hills writes the heights of hills that rain has worn, for a terrain to be laid out by: as many
@@ -114,6 +116,7 @@ pub enum Asked {
     },
 
     Window {
+        frames: Option<u32>,
         scene: Option<PathBuf>,
         view: Option<String>,
         shows: Option<Aspect>,
@@ -355,6 +358,7 @@ impl Asked {
             }),
 
             [] => Ok(Self::Window {
+                frames: options.frames,
                 scene: None,
                 view: options.view,
                 shows: options.shows,
@@ -402,6 +406,7 @@ impl Asked {
             }),
 
             [named] => Ok(Self::Window {
+                frames: options.frames,
                 scene: Some(scene(named)),
                 view: options.view,
                 shows: options.shows,
@@ -431,6 +436,7 @@ mod tests {
     #[test]
     fn a_name_is_a_scene_in_the_folder_of_them_and_a_file_is_itself() {
         let window = |path: &str| Asked::Window {
+            frames: None,
             scene: Some(PathBuf::from(path)),
             view: None,
             shows: None,

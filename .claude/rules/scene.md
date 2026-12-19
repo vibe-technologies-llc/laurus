@@ -110,8 +110,11 @@ spot = { inner = 20.0, outer = 45.0 }
   (`an_exported_project_is_one_file_that_looks_as_its_folder_does_and_needs_nothing_else`). A file asked
   for and not found is said and stops nothing. **What only a script names is not seen**: it has to be in
   the project's folder.
-- **A packed game is cooked**, so nothing is imported or written to a library where it is played. Its
-  settings and saves are the person's, as ever.
+- **A packed game is cooked**, so no models or textures are cooked where it is played. The device may
+  still cache pipelines. Its settings and saves are the person's, as ever.
+- **`--frames n` in a window counts presentations of the game** after it opens. The gate starts an exported
+  program on a hosted compositor and runs it for five such frames with the source and library removed
+  (`the_exported_program_presents_its_game_without_the_project_or_library`).
 
 ### Files written again
 

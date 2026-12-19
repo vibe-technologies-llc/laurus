@@ -20,10 +20,10 @@ mod here {
     };
 
     use laurus_runtime::{
-        Aspect, Bound, Capture, Culled, Effort, Filming, Folders, Game, Gpu, Opened, Reveal, Room,
-        Session, Size, Spent, Stage, Timed, Traced, Validation, captured, exported, hills_into,
-        packed_beside, plant_into, scene_asked_for, upscaler_for, upscaler_taken_in, window_for,
-        without_a_window_beside,
+        Aspect, Bound, Capture, Culled, Drawn, Effort, Filming, Folders, Game, Gpu, Opened, Reveal,
+        Room, Session, Size, Spent, Stage, Step, Timed, Traced, Validation, captured, exported,
+        hills_into, packed_beside, plant_into, scene_asked_for, upscaler_for, upscaler_taken_in,
+        window_for, without_a_window_beside,
     };
 
     use crate::{
@@ -187,12 +187,17 @@ mod here {
             }
 
             Asked::Window {
+                frames,
                 scene,
                 view,
                 shows,
                 upscaler,
             } => {
                 let scene = asked_for(scene)?;
+
+                if frames.is_some() && scene.is_none() {
+                    return Err(Error::NoScene);
+                }
 
                 let folders = Folders::of_this_person()?;
                 let request = window_for(scene.as_deref(), &folders);
@@ -205,7 +210,19 @@ mod here {
                     session.play(&scene, view.as_deref(), folders, || Ok(Game::default()))?;
                 }
 
-                session.run_under(&mut Looking::at(shows))?;
+                let mut looking = Looking::at(shows);
+
+                if let Some(mut left) = frames {
+                    while left > 0 {
+                        match session.frame_under(&mut looking)? {
+                            Step::Closed => return Err(Error::ClosedEarly { left }),
+                            Step::Drew(Drawn::Presented) if session.is_playing() => left -= 1,
+                            Step::Drew(_) => {}
+                        }
+                    }
+                } else {
+                    session.run_under(&mut looking)?;
+                }
             }
 
             Asked::Capture {
