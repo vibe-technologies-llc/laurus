@@ -43,14 +43,18 @@ struct Entered {
     deaf_to: BTreeSet<Source>,
 }
 
+const IS_HELD_FROM: f32 = 0.5;
+const IS_LET_GO_UNDER: f32 = 0.4;
+
 #[derive(Default)]
 pub struct Controls {
     pub(crate) contexts: BTreeMap<&'static str, Context>,
     entered: Vec<Entered>,
     held: BTreeSet<Source>,
+    leans: BTreeMap<Source, f32>,
     frame: Heard,
     step: Heard,
-    listening: Listening,
+    pub(crate) listening: Listening,
     pub(crate) wishes: Table,
 }
 
@@ -65,6 +69,7 @@ struct Heard {
 struct Audible<'a> {
     heard: &'a Heard,
     held: &'a BTreeSet<Source>,
+    leans: &'a BTreeMap<Source, f32>,
     taken: &'a BTreeSet<Source>,
     deaf_to: &'a BTreeSet<Source>,
     push_is_taken: bool,
@@ -170,7 +175,18 @@ impl Audible<'_> {
     }
 
     fn of_two(&self, less: &[Source], more: &[Source]) -> f32 {
-        let side = |sources| f32::from(u8::from(self.is_held(sources) || self.was_struck(sources)));
+        let given = |source: &Source| {
+            if !self.is_heard(*source) {
+                0.0
+            } else if source.gives_by_how_much() {
+                self.leans.get(source).copied().unwrap_or_default()
+            } else {
+                f32::from(u8::from(
+                    self.held.contains(source) || self.heard.struck.contains(source),
+                ))
+            }
+        };
+        let side = |sources: &[Source]| sources.iter().map(given).fold(0.0, f32::max);
 
         side(more) - side(less)
     }
@@ -295,10 +311,24 @@ impl Controls {
     }
 
     pub fn hear(&mut self, event: &Event) {
-        let news = self.listening.to(event);
+        let mut news = self.listening.to(event);
 
         if news.everything_was_let_go {
             self.held.clear();
+            self.leans.clear();
+        }
+
+        for (source, by) in &news.leans {
+            let was_held = self.held.contains(source);
+
+            self.leans.insert(*source, *by);
+
+            if !was_held && *by >= IS_HELD_FROM {
+                news.struck.push(*source);
+                news.stays_held = true;
+            } else if was_held && *by < IS_LET_GO_UNDER {
+                news.let_go.push(*source);
+            }
         }
 
         for source in news.let_go {
@@ -338,6 +368,7 @@ impl Controls {
             let audible = Audible {
                 heard,
                 held: &self.held,
+                leans: &self.leans,
                 taken: &taken,
                 deaf_to: &entered.deaf_to,
                 push_is_taken,

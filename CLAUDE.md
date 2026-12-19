@@ -16,7 +16,7 @@ Rules live in `.claude/rules/` and load where their `paths:` match:
 | `physics.md` | `laurus-physics`, `laurus-runtime`, `scenes` | solid shapes, loose and led bodies, what has the last word on a place, solid models, the walk and the person |
 | `editor.md` | `laurus-editor` | the document and its deeds, the frame of the editor, the toolkit and what it is drawn by, the viewport and its handles, how the editor is tested and looked at |
 | `sound.md` | `laurus-audio`, `laurus-pipewire`, `laurus-runtime`, `scenes` | the mixer and its real-time rules, what a place does to a sound, sounds in a world, the PipeWire sink, the hosted server sound tests run in |
-| `platform.md` | `laurus-platform`, `laurus-wayland`, `laurus-input` | the platform seam (the pumped window, sizes and scale, events, physical keys), the native Wayland client and why libwayland stays, protocols, the hosted compositor window tests run in, Windows later |
+| `platform.md` | `laurus-platform`, `laurus-wayland`, `laurus-evdev`, `laurus-input` | the platform seam (the pumped window, sizes and scale, events, physical keys), pads, the native Wayland client and why libwayland stays, protocols, the hosted compositor window tests run in, Windows later |
 
 ## Project
 
@@ -57,14 +57,14 @@ wholesale: its lessons are the *Settled* list below and the invariants in `rende
 
 ## Architecture
 
-Eighteen crates, most of them skeletons until their first code lands. `laurus-core` is the
+Nineteen crates, most of them skeletons until their first code lands. `laurus-core` is the
 only universal dependency. A crate declares a dependency when its code imports it, never before.
 
 ```
 laurus            bin: the laurus command
 laurus-editor     bin: the editor, egui drawn through the renderer's overlay
   ├── laurus-runtime    the frame: world, schedules, fixed step, the game plugin seam; the one
-  │     │               place a backend (Wayland, PipeWire) is named
+  │     │               place a backend (Wayland, evdev, PipeWire) is named
   │     ├── laurus-scene      entities with stable ids, components' stored forms, prefabs
   │     ├── laurus-physics    solid shapes, bodies and the walk, rapier behind them
   │     ├── laurus-asset      asset ids, stored formats and their migrations, import, cook
@@ -78,6 +78,7 @@ laurus-editor     bin: the editor, egui drawn through the renderer's overlay
   │     ├── laurus-pipewire   Linux: the PipeWire sink
   │     ├── laurus-script     the scripting seam over the scene's parts, rhai behind it
   │     ├── laurus-wayland    Linux: the Wayland client filling the platform seam
+  │     ├── laurus-evdev      Linux: gamepads from the kernel's event devices
   │     └── laurus-platform   the seam: windows, surfaces, events, display descriptions
   ├── laurus-color      primaries, transfer functions, image descriptions, gamut maths
   └── laurus-core       vocabulary two mutually blind crates share
@@ -99,7 +100,7 @@ Invariants the layering protects:
   preconditions true. Every other crate forbids it (`dependencies.md`).
 - **A backend is named in one place.** Windows, surfaces and events reach the engine through
   `laurus-platform`, sound through `laurus-audio`; only `laurus-runtime` names
-  `laurus-wayland` or `laurus-pipewire`, so a Windows backend fills the same seams
+  `laurus-wayland`, `laurus-evdev` or `laurus-pipewire`, so a Windows backend fills the same seams
   (`platform.md`). What a Vulkan surface is made from is looked inside by `laurus-vk` alone.
 - **Colour maths is written once, in `laurus-color`**, in Rust, tested against published
   values; a constant a shader needs is generated from it, never typed again (`color.md`).

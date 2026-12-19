@@ -1,6 +1,6 @@
 use std::fmt;
 
-use laurus_platform::{Button, Key};
+use laurus_platform::{Button, Key, PadButton, Side};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Source {
@@ -8,6 +8,17 @@ pub enum Source {
     Button { code: u32 },
     WheelUp,
     WheelDown,
+    Pad(PadButton),
+    Stick { side: Side, way: Way },
+    Trigger(Side),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Way {
+    Left,
+    Right,
+    Down,
+    Up,
 }
 
 const OTHER_BUTTON: &str = "Mouse";
@@ -20,6 +31,38 @@ const NAMED_BUTTONS: [(&str, Button); 5] = [
     ("MouseBack", Button::Back),
     ("MouseForward", Button::Forward),
 ];
+
+const ON_A_PAD: [(&str, Source); 25] = [
+    ("PadSouth", Source::Pad(PadButton::South)),
+    ("PadEast", Source::Pad(PadButton::East)),
+    ("PadWest", Source::Pad(PadButton::West)),
+    ("PadNorth", Source::Pad(PadButton::North)),
+    ("PadLeftShoulder", Source::Pad(PadButton::LeftShoulder)),
+    ("PadRightShoulder", Source::Pad(PadButton::RightShoulder)),
+    ("PadLeftStick", Source::Pad(PadButton::LeftStick)),
+    ("PadRightStick", Source::Pad(PadButton::RightStick)),
+    ("PadBack", Source::Pad(PadButton::Back)),
+    ("PadStart", Source::Pad(PadButton::Start)),
+    ("PadGuide", Source::Pad(PadButton::Guide)),
+    ("PadUp", Source::Pad(PadButton::Up)),
+    ("PadDown", Source::Pad(PadButton::Down)),
+    ("PadLeft", Source::Pad(PadButton::Left)),
+    ("PadRight", Source::Pad(PadButton::Right)),
+    ("PadLeftTrigger", Source::Trigger(Side::Left)),
+    ("PadRightTrigger", Source::Trigger(Side::Right)),
+    ("PadLeftStickLeft", stick(Side::Left, Way::Left)),
+    ("PadLeftStickRight", stick(Side::Left, Way::Right)),
+    ("PadLeftStickDown", stick(Side::Left, Way::Down)),
+    ("PadLeftStickUp", stick(Side::Left, Way::Up)),
+    ("PadRightStickLeft", stick(Side::Right, Way::Left)),
+    ("PadRightStickRight", stick(Side::Right, Way::Right)),
+    ("PadRightStickDown", stick(Side::Right, Way::Down)),
+    ("PadRightStickUp", stick(Side::Right, Way::Up)),
+];
+
+const fn stick(side: Side, way: Way) -> Source {
+    Source::Stick { side, way }
+}
 
 const fn number_of(button: Button) -> u32 {
     match button {
@@ -46,7 +89,26 @@ impl From<Button> for Source {
     }
 }
 
+impl From<PadButton> for Source {
+    fn from(button: PadButton) -> Self {
+        Self::Pad(button)
+    }
+}
+
 impl Source {
+    pub const fn four_ways_of(side: Side) -> [Self; 4] {
+        [
+            stick(side, Way::Left),
+            stick(side, Way::Right),
+            stick(side, Way::Down),
+            stick(side, Way::Up),
+        ]
+    }
+
+    pub const fn gives_by_how_much(self) -> bool {
+        matches!(self, Self::Stick { .. } | Self::Trigger(_))
+    }
+
     pub fn named(name: &str) -> Option<Self> {
         let button = || {
             NAMED_BUTTONS
@@ -65,6 +127,12 @@ impl Source {
             WHEEL_DOWN => Some(Self::WheelDown),
             _ => button()
                 .map(Self::from)
+                .or_else(|| {
+                    ON_A_PAD
+                        .iter()
+                        .find(|(known, _)| *known == name)
+                        .map(|(_, source)| *source)
+                })
                 .or_else(|| Key::named(name).map(Self::from)),
         }
     }
@@ -76,6 +144,11 @@ impl fmt::Display for Source {
             Self::Key(key) => key.fmt(formatter),
             Self::WheelUp => formatter.write_str(WHEEL_UP),
             Self::WheelDown => formatter.write_str(WHEEL_DOWN),
+
+            on_a_pad @ (Self::Pad(_) | Self::Stick { .. } | Self::Trigger(_)) => ON_A_PAD
+                .iter()
+                .find(|(_, source)| source == on_a_pad)
+                .map_or(Ok(()), |(name, _)| formatter.write_str(name)),
 
             Self::Button { code } => match NAMED_BUTTONS.get(*code as usize) {
                 Some((name, _)) => formatter.write_str(name),
@@ -93,7 +166,7 @@ impl fmt::Display for Source {
 mod tests {
     use laurus_platform::{Button, Key};
 
-    use super::Source;
+    use super::{ON_A_PAD, Source};
 
     #[test]
     fn every_source_is_found_again_by_the_name_it_is_written_with() {
@@ -106,7 +179,10 @@ mod tests {
             Source::WheelDown,
         ];
 
-        for source in sources {
+        for source in sources
+            .into_iter()
+            .chain(ON_A_PAD.map(|(_, source)| source))
+        {
             assert_eq!(Source::named(&source.to_string()), Some(source));
         }
 

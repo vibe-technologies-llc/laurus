@@ -7,6 +7,7 @@ members = [
     "crates/laurus-color",
     "crates/laurus-core",
     "crates/laurus-editor",
+    "crates/laurus-evdev",
     "crates/laurus-input",
     "crates/laurus-physics",
     "crates/laurus-pipewire",
@@ -44,12 +45,14 @@ egui = {
     features = ["default_fonts", "monochrome_emoji_fonts"]
 }
 egui_tiles = { version = "0.19.0", default-features = false }
+evdev = { version = "0.13.2", default-features = false }
 glam = { version = "0.34.3", default-features = false, features = ["std", "f64"] }
 kbvm = { version = "0.2.0", default-features = false, features = ["compose"] }
 laurus-core = { version = "0.1.0", path = "crates/laurus-core" }
 laurus-asset = { version = "0.1.0", path = "crates/laurus-asset" }
 laurus-audio = { version = "0.1.0", path = "crates/laurus-audio" }
 laurus-color = { version = "0.1.0", path = "crates/laurus-color" }
+laurus-evdev = { version = "0.1.0", path = "crates/laurus-evdev" }
 laurus-input = { version = "0.1.0", path = "crates/laurus-input" }
 laurus-physics = { version = "0.1.0", path = "crates/laurus-physics" }
 laurus-pipewire = { version = "0.1.0", path = "crates/laurus-pipewire" }

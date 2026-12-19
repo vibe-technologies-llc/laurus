@@ -23,7 +23,7 @@ const ACTION: &[(&str, Takes)] = &[("action", Takes::Text)];
 pub const VERBS: &[Verb] = &[
     Verb {
         name: "asks",
-        takes: &[("action", Takes::Text), ("key", Takes::Text)],
+        takes: &[("action", Takes::Text), ("keys", Takes::Text)],
         does: asks,
     },
     Verb {
@@ -184,7 +184,7 @@ fn now(world: &World, call: &Call<'_>) -> Result<Now, Refusal> {
 }
 
 fn asks(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
-    let (action, key) = (call.text(0)?, call.text(1)?);
+    let (action, keys) = (call.text(0)?, call.text(1)?);
     let is_a_word = !action.is_empty()
         && action
             .bytes()
@@ -196,9 +196,15 @@ fn asks(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
         });
     }
 
-    let source = Source::named(key).ok_or_else(|| Refusal::NoSuchKey {
-        name: key.to_owned(),
-    })?;
+    let sources = keys
+        .split(',')
+        .map(str::trim)
+        .map(|key| {
+            Source::named(key).ok_or_else(|| Refusal::NoSuchKey {
+                name: key.to_owned(),
+            })
+        })
+        .collect::<Result<_, _>>()?;
     let controls = &mut world.resource_mut::<Bound>().0;
     let asked = controls
         .context(SCRIPTED)
@@ -211,7 +217,7 @@ fn asks(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
         });
     }
 
-    controls.also_asks(SCRIPTED, action.to_owned(), Reads::Button(vec![source]));
+    controls.also_asks(SCRIPTED, action.to_owned(), Reads::Button(sources));
 
     Ok(Said::Nothing)
 }
@@ -447,7 +453,7 @@ mod tests {
     fn a_script_asks_for_a_key_and_hears_it_by_the_name_of_what_it_does() {
         let mut game = begun(
             r#"
-            fn begins() { asks("open", "KeyE"); }
+            fn begins() { asks("open", "KeyE, PadWest"); }
             fn each_frame(seconds) {
                 let door = find("door");
 

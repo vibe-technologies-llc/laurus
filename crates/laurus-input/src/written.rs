@@ -5,12 +5,14 @@ use toml::{Table, Value};
 use crate::{
     controls::{Controls, Reads},
     error::{Error, Result},
+    listening::{DEAD_ZONE, WIDEST_DEAD_ZONE},
     source::Source,
 };
 
 const KIND_KEY: &str = "laurus";
 const KIND: &str = "bindings";
 const VERSION_KEY: &str = "version";
+const DEAD_ZONE_KEY: &str = "dead_zone";
 const PUSH: &str = "pointer";
 const WHEEL: &str = "wheel";
 
@@ -109,6 +111,15 @@ impl Reads {
     }
 }
 
+fn dead_zone(written: &Value) -> Result<f32> {
+    written
+        .as_float()
+        .or_else(|| written.as_integer().map(|whole| whole as f64))
+        .map(|dead_zone| dead_zone as f32)
+        .filter(|dead_zone| (0.0..=WIDEST_DEAD_ZONE).contains(dead_zone))
+        .ok_or(Error::NoSuchDeadZone)
+}
+
 fn brought_up_to_date(mut table: Table) -> Result<Table> {
     if table.remove(KIND_KEY).as_ref().and_then(Value::as_str) != Some(KIND) {
         return Err(Error::NotBindings);
@@ -136,8 +147,9 @@ fn brought_up_to_date(mut table: Table) -> Result<Table> {
 impl Controls {
     pub fn written(&self) -> String {
         let mut text = format!(
-            "{KIND_KEY} = \"{KIND}\"\n{VERSION_KEY} = {}\n",
-            STEPS.len() + 1
+            "{KIND_KEY} = \"{KIND}\"\n{VERSION_KEY} = {}\n{DEAD_ZONE_KEY} = {}\n",
+            STEPS.len() + 1,
+            self.listening.dead_zone
         );
 
         for (name, context) in &self.contexts {
@@ -162,7 +174,11 @@ impl Controls {
             source: Box::new(source),
         })?;
 
-        let wishes = brought_up_to_date(table)?;
+        let mut wishes = brought_up_to_date(table)?;
+
+        let dead_zone = wishes
+            .remove(DEAD_ZONE_KEY)
+            .map_or(Ok(DEAD_ZONE), |written| dead_zone(&written))?;
         let mut bound = Vec::new();
 
         for (name, written) in &wishes {
@@ -190,6 +206,7 @@ impl Controls {
         }
 
         self.wishes = wishes;
+        self.listening.dead_zone = dead_zone;
 
         Ok(())
     }

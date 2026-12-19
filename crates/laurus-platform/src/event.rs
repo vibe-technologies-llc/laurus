@@ -3,6 +3,7 @@ use std::time::Duration;
 use crate::{
     geometry::{Position, Scale, Size},
     key::Key,
+    pad::{Lean, PadButton, Side},
 };
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -40,6 +41,18 @@ pub enum Event {
         press: Press,
     },
     Scrolled(Scroll),
+    PadButton {
+        button: PadButton,
+        press: Press,
+    },
+    PadStick {
+        side: Side,
+        to: Lean,
+    },
+    PadTrigger {
+        side: Side,
+        to: f32,
+    },
     PreferredDescriptionChanged,
     Seen {
         at: Duration,

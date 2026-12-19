@@ -1,8 +1,8 @@
 use std::{f32::consts::FRAC_PI_2, time::Duration};
 
 use glam::Vec3;
-use laurus_input::{Context, Input, Reads};
-use laurus_platform::{Button, Key};
+use laurus_input::{Context, Input, Reads, Source};
+use laurus_platform::{Button, Key, PadButton, Side};
 use laurus_render::View;
 
 use crate::person::goes_on_foot;
@@ -15,9 +15,11 @@ const FASTEST: f32 = 200.0;
 const TURNED_BY_ONE_UNIT: f32 = 0.003;
 const HIGHEST_LOOK: f32 = FRAC_PI_2 - 0.01;
 const SECONDS_TO_GATHER_PACE: f32 = 0.08;
+const DEGREES_A_SECOND: f32 = 200.0;
 const LONGEST_STEP: Duration = Duration::from_millis(100);
 const STILL: f32 = 1e-3;
 
+pub const SWIVEL: &str = "swivel";
 pub const FLYING: &str = "flying";
 const VIEWS: [(&str, Key); 9] = [
     ("view-1", Key::Digit1),
@@ -42,6 +44,32 @@ pub fn asked_to_stand_at(input: &Input) -> Option<usize> {
     VIEWS.iter().position(|(action, _)| input.pressed(action))
 }
 
+pub fn walks() -> Reads {
+    let [left, right, down, up] = Source::four_ways_of(Side::Left);
+
+    Reads::way(
+        [Key::KeyA.into(), Key::ArrowLeft.into(), left],
+        [Key::KeyD.into(), Key::ArrowRight.into(), right],
+        [Key::KeyS.into(), Key::ArrowDown.into(), down],
+        [Key::KeyW.into(), Key::ArrowUp.into(), up],
+    )
+}
+
+pub fn swivels() -> Reads {
+    let [left, right, down, up] = Source::four_ways_of(Side::Right);
+
+    Reads::way([left], [right], [down], [up])
+}
+
+pub fn swivelled(input: &Input, passed: Duration) -> [f32; 2] {
+    let [right, up] = input.toward(SWIVEL);
+
+    let gently = right.hypot(up);
+    let degrees = DEGREES_A_SECOND * gently * passed.min(LONGEST_STEP).as_secs_f32();
+
+    [right * degrees, -up * degrees]
+}
+
 pub fn flying() -> Context {
     let (goes_on_foot, reads) = goes_on_foot();
 
@@ -49,21 +77,28 @@ pub fn flying() -> Context {
         .with(goes_on_foot, reads)
         .with("turn", Reads::button([Button::Left, Button::Right]))
         .with("look", Reads::Push { times: 1.0 })
+        .with(SWIVEL, swivels())
         .with("pace", Reads::Wheel { times: 1.0 })
-        .with("hurry", Reads::button([Key::ShiftLeft]))
         .with(
-            "rise",
-            Reads::between([Key::KeyQ, Key::ControlLeft], [Key::KeyE, Key::Space]),
+            "hurry",
+            Reads::button([Source::from(Key::ShiftLeft), PadButton::LeftStick.into()]),
         )
         .with(
-            "walk",
-            Reads::way(
-                [Key::KeyA, Key::ArrowLeft],
-                [Key::KeyD, Key::ArrowRight],
-                [Key::KeyS, Key::ArrowDown],
-                [Key::KeyW, Key::ArrowUp],
+            "rise",
+            Reads::between(
+                [
+                    Key::KeyQ.into(),
+                    Key::ControlLeft.into(),
+                    Source::Trigger(Side::Left),
+                ],
+                [
+                    Key::KeyE.into(),
+                    Key::Space.into(),
+                    Source::Trigger(Side::Right),
+                ],
             ),
-        );
+        )
+        .with("walk", walks());
 
     VIEWS.into_iter().fold(controls, |controls, (action, key)| {
         controls.with(action, Reads::button([key]))
@@ -95,9 +130,8 @@ impl Walk {
 
     fn turn(&mut self, right: f32, down: f32) {
         let toward = self.view.toward.normalize_or(Vec3::NEG_Z);
-        let bearing = toward.x.atan2(-toward.z) + right * TURNED_BY_ONE_UNIT;
-        let height = (toward.y.clamp(-1.0, 1.0).asin() - down * TURNED_BY_ONE_UNIT)
-            .clamp(-HIGHEST_LOOK, HIGHEST_LOOK);
+        let bearing = toward.x.atan2(-toward.z) + right;
+        let height = (toward.y.clamp(-1.0, 1.0).asin() - down).clamp(-HIGHEST_LOOK, HIGHEST_LOOK);
 
         self.view.up = Vec3::Y;
         self.view.toward = Vec3::new(
@@ -120,7 +154,7 @@ impl Walk {
             1.0
         };
 
-        pulled.normalize_or_zero() * self.pace * hurry
+        pulled.clamp_length_max(1.0) * self.pace * hurry
     }
 
     pub fn step(&mut self, input: &Input, passed: Duration) {
@@ -132,8 +166,14 @@ impl Walk {
             let [right, down] = input.toward("look");
 
             if [right, down] != [0.0; 2] {
-                self.turn(right, down);
+                self.turn(right * TURNED_BY_ONE_UNIT, down * TURNED_BY_ONE_UNIT);
             }
+        }
+
+        let [right, down] = swivelled(input, passed);
+
+        if [right, down] != [0.0; 2] {
+            self.turn(right.to_radians(), down.to_radians());
         }
 
         let seconds = passed.min(LONGEST_STEP).as_secs_f32();
@@ -229,6 +269,27 @@ mod tests {
         assert!(turned.toward.y > 0.99);
         assert!(turned.toward.is_normalized());
         assert_eq!(turned.up, Vec3::Y);
+    }
+
+    #[test]
+    fn a_stick_swivels_the_view_with_no_button_held_and_finely_near_its_middle() {
+        let bearing = |by: [f32; 2]| {
+            let mut walk = walk();
+
+            for _ in 0..10 {
+                walk.step(&asking("swivel", by), FRAME);
+            }
+
+            let toward = walk.view().toward;
+
+            toward.x.atan2(-toward.z).to_degrees()
+        };
+
+        let whole = bearing([1.0, 0.0]);
+        let half = bearing([0.5, 0.0]);
+
+        assert!((whole - 20.0).abs() < 0.1, "{whole}");
+        assert!((half - 5.0).abs() < 0.1, "{half}");
     }
 
     #[test]

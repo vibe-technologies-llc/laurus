@@ -79,7 +79,8 @@ first value keeps the new one where the kind still fits, one that had not takes 
 value, and `begins` is not called again. One that is no script leaves the old one running. A scene
 whose script is missing or makes no sense still opens, and says so.
 
-**A key is asked for by what it does**: `asks("open", "KeyE")` adds an action to the context
+**A key is asked for by what it does**: `asks("open", "KeyE, PadWest")` adds an action, with any of
+the keys and buttons named, to the context
 `scripted`, which `bindings.toml` rebinds like any other though it was read before the script
 ran (`a_key_a_script_asks_for_is_the_one_this_person_bound_it_to`). The walk on foot sits above
 it, so a key the walk uses is not heard by a script meanwhile.

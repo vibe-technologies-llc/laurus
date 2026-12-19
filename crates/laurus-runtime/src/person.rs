@@ -6,15 +6,15 @@ use bevy_ecs::{
     world::World,
 };
 use glam::{DVec3, Mat3, Quat, Vec3};
-use laurus_input::{Context, Reads};
+use laurus_input::{Context, Reads, Source};
 use laurus_physics::{Walker, Walking};
-use laurus_platform::Key;
+use laurus_platform::{Key, PadButton};
 use laurus_render::View;
-use laurus_scene::{self as scene, Id, Kind, Place, Standing, truly_standing};
+use laurus_scene::{self as scene, Clock, Id, Kind, Place, Standing, truly_standing};
 
 use crate::{
     game::{Asked, Bound, Seat},
-    walk::FLYING,
+    walk::{FLYING, SWIVEL, swivelled, swivels, walks},
 };
 
 pub const ON_FOOT: &str = "on-foot";
@@ -38,25 +38,28 @@ scene::part! {
     }
 }
 
+fn gets_up_or_down() -> Reads {
+    Reads::button([Source::from(Key::KeyF), PadButton::North.into()])
+}
+
 pub fn goes_on_foot() -> (&'static str, Reads) {
-    (GOES_ON_FOOT, Reads::button([Key::KeyF]))
+    (GOES_ON_FOOT, gets_up_or_down())
 }
 
 pub fn on_foot() -> Context {
     Context::default()
         .with(LOOK, Reads::Push { times: 1.0 })
+        .with(WALK, walks())
+        .with(SWIVEL, swivels())
         .with(
-            WALK,
-            Reads::way(
-                [Key::KeyA, Key::ArrowLeft],
-                [Key::KeyD, Key::ArrowRight],
-                [Key::KeyS, Key::ArrowDown],
-                [Key::KeyW, Key::ArrowUp],
-            ),
+            HURRY,
+            Reads::button([Source::from(Key::ShiftLeft), PadButton::LeftStick.into()]),
         )
-        .with(HURRY, Reads::button([Key::ShiftLeft]))
-        .with(LEAP, Reads::button([Key::Space]))
-        .with(FLIES_AGAIN, Reads::button([Key::KeyF]))
+        .with(
+            LEAP,
+            Reads::button([Source::from(Key::Space), PadButton::South.into()]),
+        )
+        .with(FLIES_AGAIN, gets_up_or_down())
 }
 
 type IsAPerson = (With<Person>, With<Walker>);
@@ -128,19 +131,23 @@ pub fn the_seat_is_taken_or_left(
 
 pub fn eyes_look_around(
     asked: Res<'_, Asked>,
+    clock: Res<'_, Clock>,
     seat: Res<'_, Seat>,
     people: People<'_, '_>,
     mut places: Query<'_, '_, &mut Place>,
 ) {
-    let [right, down] = asked.0.toward(LOOK);
+    let pushed = asked.0.toward(LOOK).map(|by| by * DEGREES_BY_ONE_UNIT);
+    let swivelled = swivelled(&asked.0, clock.passed);
+
+    let [right, down] = [pushed[0] + swivelled[0], pushed[1] + swivelled[1]];
 
     if let Some(eyes) = seat.watches
         && [right, down] != [0.0; 2]
         && people.who_looks_from(eyes).is_some()
         && let Ok(mut place) = places.get_mut(eyes)
     {
-        place.bearing = (place.bearing + right * DEGREES_BY_ONE_UNIT).rem_euclid(360.0);
-        place.pitch = (place.pitch - down * DEGREES_BY_ONE_UNIT).clamp(-HIGHEST_LOOK, HIGHEST_LOOK);
+        place.bearing = (place.bearing + right).rem_euclid(360.0);
+        place.pitch = (place.pitch - down).clamp(-HIGHEST_LOOK, HIGHEST_LOOK);
     }
 }
 

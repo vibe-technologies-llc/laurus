@@ -13,7 +13,7 @@ use laurus_platform::{Event, Request, Size, Wait, Window as _};
 use laurus_render::{Complaints, Drawn, Eye, Gpu, Renderer, Seen, Shot, Showing, Validation, View};
 
 use crate::{
-    backend::{Sink, Window},
+    backend::{Pads, Sink, Window},
     error::{Error, Result},
     game::{Asked, Bound, Game, Seat},
     governor::{A_SIXTIETH, Governor, time_for},
@@ -59,6 +59,8 @@ pub struct Session {
     sounding: Option<Sounding>,
     renderer: Renderer,
     window: Window,
+    pads: Pads,
+    is_focused: bool,
     events: Vec<Event>,
     time_of_a_frame: Duration,
     last: Instant,
@@ -134,6 +136,8 @@ impl Session {
             sounding: None,
             renderer,
             window,
+            pads: Pads::default(),
+            is_focused: false,
             events: Vec::new(),
             time_of_a_frame: A_SIXTIETH,
             last: Instant::now(),
@@ -314,6 +318,7 @@ impl Session {
         for event in &self.events {
             match event {
                 Event::CloseRequested => return Ok(Step::Closed),
+                Event::Focused(is_focused) => self.is_focused = *is_focused,
                 Event::Resized { size, .. } => self.renderer.resize(*size),
 
                 Event::Seen {
@@ -325,6 +330,7 @@ impl Session {
             }
         }
 
+        self.pads.pump(self.is_focused, &mut self.events);
         self.follow_the_display()?;
 
         self.follow_the_opening()?;

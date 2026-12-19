@@ -80,6 +80,9 @@ young decoders in Rust to be weighed.
 Waiting on the compositor's socket goes through `rustix`, which makes the system call itself
 and links no C.
 
+Gamepads are read through **`evdev`**, pure Rust over the kernel's own calls, and found through sysfs
+rather than libudev. `gilrs` was passed over: it links libudev and keeps its own idea of a pad.
+
 The keyboard's map is read by **`kbvm`**, pure Rust and without the features that reach X11 or the
 registry of layouts: it reads keymaps and compose files under a bound on their work. `xkbcommon-rs`, a
 port of the C library, is older and states no licence, and the binding to libxkbcommon was not needed.
@@ -113,7 +116,7 @@ and `CLAUDE.md` in the same commit, and says why in the commit message.
   alternative is raw pointers crossing crates that forbid `unsafe`. Its build script reaches
   `laurus-shader`, for the shaders its own tests draw with.
 - `laurus-script` reaches `laurus-scene`, whose registry of parts is all it knows of an entity.
-- `laurus-wayland` and `laurus-pipewire` are reached by `laurus-runtime` alone.
+- `laurus-wayland`, `laurus-evdev` and `laurus-pipewire` are reached by `laurus-runtime` alone.
 - `laurus-shader` and `xtask` reach no workspace crate: they are tools of the build.
 
 ## The unsafe exception

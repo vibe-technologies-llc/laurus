@@ -9,5 +9,5 @@ pub use crate::{
     controls::{Context, Controls, Reads},
     error::{Error, Result},
     input::{Input, Now, Word},
-    source::Source,
+    source::{Source, Way},
 };

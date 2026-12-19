@@ -1,4 +1,4 @@
-use laurus_platform::{Button, Event, Key, Position, Press, Scroll};
+use laurus_platform::{Button, Event, Key, Lean, PadButton, Position, Press, Scroll, Side};
 
 use super::{Context, Controls, Reads};
 use crate::{error::Error, input::Now, source::Source};
@@ -289,4 +289,97 @@ fn what_is_wrong_with_bindings_is_said_and_none_of_them_is_taken() {
         Some(Error::NoSuchSource { name }) if name == "Spoce"
     ));
     assert_eq!(controls.written(), before);
+}
+
+fn with_a_pad() -> Controls {
+    let [left, right, down, up] = Source::four_ways_of(Side::Left);
+    let mut controls = Controls::default();
+
+    controls.declare(
+        "on-foot",
+        Context::default()
+            .with("walk", Reads::way([left], [right], [down], [up]))
+            .with(
+                "jump",
+                Reads::button([Source::from(PadButton::South), Source::Trigger(Side::Right)]),
+            ),
+    );
+    controls.enter("on-foot");
+
+    controls
+}
+
+fn leaned(controls: &mut Controls, right: f32, up: f32) -> [f32; 2] {
+    controls.hear(&Event::PadStick {
+        side: Side::Left,
+        to: Lean { right, up },
+    });
+
+    controls.since_the_last_frame().toward("walk")
+}
+
+#[test]
+fn a_stick_walks_by_how_far_it_leans_and_rests_within_its_dead_zone() {
+    let mut controls = with_a_pad();
+
+    let at_rest = leaned(&mut controls, 0.1, -0.1);
+    let half = leaned(&mut controls, -0.55, 0.0);
+    let corner = leaned(&mut controls, 0.9, 0.9);
+
+    assert_eq!(at_rest, [0.0; 2]);
+    assert!(near(half, [-0.5, 0.0]), "{half:?}");
+    assert!(near(corner, [0.5_f32.sqrt(); 2]), "{corner:?}");
+
+    controls
+        .bind_as_written("laurus = \"bindings\"\nversion = 1\ndead_zone = 0.6\n")
+        .expect("bindings");
+
+    assert_eq!(leaned(&mut controls, -0.55, 0.0), [0.0; 2]);
+    assert!(matches!(
+        controls.bind_as_written("laurus = \"bindings\"\nversion = 1\ndead_zone = 1\n"),
+        Err(Error::NoSuchDeadZone)
+    ));
+}
+
+#[test]
+fn a_trigger_that_trembles_where_it_is_pressed_is_pressed_once() {
+    let mut controls = with_a_pad();
+
+    let presses = [0.55, 0.48, 0.55, 0.48, 0.55]
+        .into_iter()
+        .filter(|to| {
+            controls.hear(&Event::PadTrigger {
+                side: Side::Right,
+                to: *to,
+            });
+            controls.since_the_last_frame().pressed("jump")
+        })
+        .count();
+
+    assert_eq!(presses, 1);
+
+    controls.hear(&Event::PadTrigger {
+        side: Side::Right,
+        to: 0.1,
+    });
+
+    assert!(controls.since_the_last_frame().released("jump"));
+
+    controls.hear(&Event::PadButton {
+        button: PadButton::South,
+        press: Press::Pressed,
+    });
+
+    assert!(controls.since_the_last_frame().pressed("jump"));
+}
+
+#[test]
+fn a_stick_is_let_go_when_the_window_is_no_longer_heard() {
+    let mut controls = with_a_pad();
+
+    assert!(leaned(&mut controls, 0.0, 1.0)[1] > 0.9);
+
+    controls.hear(&Event::Focused(false));
+
+    assert_eq!(controls.since_the_last_frame().toward("walk"), [0.0; 2]);
 }

@@ -230,11 +230,12 @@ distance. One system decides it for everything the frame pays for, and one gover
 
 ## Input
 
-- [M] **Gamepads.** Sticks, triggers and buttons as further sources of the actions there are
-  (`platform.md`), read from the kernel's event devices in pure Rust, with a layout every pad is
-  mapped to and dead zones said in the bindings.
 - [S] **Rebinding from inside a game**: a screen that listens for the next source, says what it was
   bound to before, and writes `bindings.toml`.
+- [S] **Rumble**, which the kernel's event devices take as effects (`platform.md`).
+- [M] **Pads the kernel has no driver for.** They come as the order their buttons are wired in, so which is
+  which has to be said by the person, in a file beside the bindings, from the screen that rebinds.
+- [M] **A pad each** for several people at one screen: all the pads there are make one person's today.
 - [S] **Files dropped on the window** from a file manager, as a model brought into the scene; the
   data device that carries text already is the protocol for it.
 - [M] **Input methods**: the text-input protocol, for what is composed outside the window, as Chinese

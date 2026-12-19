@@ -28,6 +28,7 @@ toml.workspace = true
 tracing.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
+laurus-evdev.workspace = true
 laurus-pipewire.workspace = true
 laurus-wayland.workspace = true
 

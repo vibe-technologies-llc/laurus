@@ -15,6 +15,8 @@ pub enum Error {
     FromTheFuture { held: u32, known: u32 },
     #[error("{action} of {context} is bound as another kind of action is")]
     BoundAsAnotherKind { context: String, action: String },
+    #[error("a dead zone is a share of how far a stick goes, from 0 to 0.9")]
+    NoSuchDeadZone,
     #[error("{name} is nothing an action can be bound to")]
     NoSuchSource { name: String },
 }

@@ -2,6 +2,7 @@
 paths:
   - "crates/laurus-platform/**"
   - "crates/laurus-wayland/**"
+  - "crates/laurus-evdev/**"
   - "crates/laurus-input/**"
 ---
 
@@ -66,6 +67,13 @@ paths:
   - A `Taped` frame is how long it was and what was asked, not which keys were down, so a tape
     replays whatever they are bound to
     (`a_game_replayed_from_its_tape_ends_where_it_did_whatever_the_keys_are_bound_to`).
+  - **A stick and a trigger give by how much** (`gives_by_how_much`): of two sides of an action the
+    one that gives most counts, a key giving all. Bound to a button, one is pressed past a half and
+    let go under two fifths, so it does not tremble
+    (`a_trigger_that_trembles_where_it_is_pressed_is_pressed_once`). The `dead_zone` is round, is
+    said once at the top of the bindings and is taken off before anything is asked.
+  - What a stick turns is an action of its own (`SWIVEL`), since a stick says how fast and a pointer how
+    far. It goes by the square of the lean, so it is fine near the middle.
 - **A key is a place on the board, not a character.** `Key` names each by the label a US
   layout prints there, so movement keys stay under the same fingers on every layout; one the
   table does not place keeps its number in `Unplaced`.
@@ -75,6 +83,23 @@ paths:
   types alone, for a shortcut that is written by its letter and for saying which key that is.
 - **A scroll is one event a pointer frame**, carrying pixels and wheel notches side by side
   so neither a touchpad nor a wheel is approximated from the other.
+
+## Pads
+
+- **A gamepad is read from the kernel's event devices** (`Pads`, in `laurus-evdev`), by `Session` beside
+  the window's own events and only while the window has the keyboard, as the kernel tells everybody. All the
+  pads there are make one person's: a button is held while any holds it, and the stick that leans most is
+  the one heard.
+- **What is a pad is asked of sysfs, once a second, and nothing else is opened**: opening and closing a
+  device can wait on the kernel for longer than a frame has. One that may not be read yet is tried again,
+  since the right to read it is given a moment after it appears.
+- **A button is named by where it is on the pad** (`PadButton`: south, east, west, north), as a key is. The
+  kernel's layout says that too, but the drivers of Xbox pads name by the letter on the button, which
+  puts X and Y the other way round, so `Maker` says who means which
+  (`a_button_is_where_it_is_on_the_pad_whatever_the_driver_calls_it`).
+- A pad's own state is remembered and what differs from what was last said becomes events, so a pad
+  unplugged lets everything go. `LAURUS_VIRTUAL_PAD=1` runs a test over a virtual pad of the kernel's;
+  it is asked for because the desktop it runs on sees the pad too.
 
 ## Wayland
 

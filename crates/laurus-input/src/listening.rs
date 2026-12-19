@@ -1,10 +1,16 @@
-use laurus_platform::{Event, Position, Press};
+use laurus_platform::{Event, Lean, Position, Press, Side};
 
 use crate::source::Source;
 
-#[derive(Default)]
+pub const DEAD_ZONE: f32 = 0.15;
+pub const WIDEST_DEAD_ZONE: f32 = 0.9;
+
+const A_STICK_IS_ALL_THE_WAY_AT: f32 = 0.95;
+const A_TRIGGER_IS_LET_GO_UNDER: f32 = 0.05;
+
 pub struct Listening {
     pointer: Option<Position>,
+    pub dead_zone: f32,
 }
 
 #[derive(Default)]
@@ -15,6 +21,38 @@ pub struct News {
     pub everything_was_let_go: bool,
     pub pushed: [f32; 2],
     pub notches: f32,
+    pub leans: Vec<(Source, f32)>,
+}
+
+impl Default for Listening {
+    fn default() -> Self {
+        Self {
+            pointer: None,
+            dead_zone: DEAD_ZONE,
+        }
+    }
+}
+
+fn past(dead: f32, whole: f32, given: f32) -> f32 {
+    ((given - dead) / (whole - dead)).clamp(0.0, 1.0)
+}
+
+fn leans(side: Side, to: Lean, dead_zone: f32) -> Vec<(Source, f32)> {
+    let length = to.length();
+    let given = past(dead_zone, A_STICK_IS_ALL_THE_WAY_AT, length);
+
+    let part = |part: f32| {
+        if given > 0.0 {
+            (part / length).max(0.0) * given
+        } else {
+            0.0
+        }
+    };
+
+    Source::four_ways_of(side)
+        .into_iter()
+        .zip([-to.right, to.right, -to.up, to.up].map(part))
+        .collect()
 }
 
 fn pressed(source: Source, press: Press) -> News {
@@ -37,6 +75,21 @@ impl Listening {
         match *event {
             Event::Key { key, press } => pressed(key.into(), press),
             Event::PointerButton { button, press } => pressed(button.into(), press),
+
+            Event::PadButton { button, press } => pressed(button.into(), press),
+
+            Event::PadStick { side, to } => News {
+                leans: leans(side, to, self.dead_zone),
+                ..News::default()
+            },
+
+            Event::PadTrigger { side, to } => News {
+                leans: vec![(
+                    Source::Trigger(side),
+                    past(A_TRIGGER_IS_LET_GO_UNDER, 1.0, to),
+                )],
+                ..News::default()
+            },
 
             Event::Focused(false) => News {
                 everything_was_let_go: true,

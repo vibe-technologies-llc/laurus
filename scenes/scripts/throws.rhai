@@ -4,7 +4,7 @@ let metres_a_second = 9.0;
 let thrown = [];
 
 fn begins() {
-    asks("throw", "KeyG");
+    asks("throw", "KeyG, PadRightShoulder");
 }
 
 fn each_step(seconds) {
