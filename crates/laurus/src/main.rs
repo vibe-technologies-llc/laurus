@@ -60,6 +60,7 @@ mod here {
         let Spent {
             timed,
             processor,
+            sent,
             culled,
         } = spent;
         let whole = timed.iter().map(|one| one.took).sum::<Duration>();
@@ -74,6 +75,7 @@ mod here {
             "processor",
             processor.as_secs_f64() * 1e3
         );
+        println!("{:>12} {sent:>7} placings a frame", "sent");
 
         if let Some(Culled {
             drawn,

@@ -6,8 +6,8 @@ use laurus_core::{Coding, Corner, Grid};
 use laurus_platform::Size;
 use laurus_render::{
     Aspect, ColoursIn, Cone, Cut, Effort, Error, Exposure, Finish, Fog, Gpu, INDEX_OF_GLASS,
-    Inside, Lamp, Loader, Material, MeshId, Placing, Reveal, Scene, Shape, Shot, Sky, Studio,
-    Texels, Textured, Traced, Turns, Validation, View, Wind, World,
+    Inside, Lamp, Loader, Material, MeshId, Placing, Placings, Reveal, Scene, Shape, Shot, Sky,
+    Studio, Texels, Textured, Traced, Turns, Validation, View, Wind, World,
 };
 
 use crate::gpu_is_skipped;
@@ -50,7 +50,7 @@ pub(crate) struct Lit {
     pub(crate) gpu: Gpu,
     pub(crate) studio: Studio,
     pub(crate) world: World,
-    pub(crate) placings: Vec<Placing>,
+    pub(crate) placings: Placings,
     pub(crate) fog: Option<Fog>,
     size: Size,
     pub(crate) wind: Option<Wind>,
@@ -334,7 +334,7 @@ fn a_world_takes_in_redresses_and_lets_go_of_what_is_loaded_while_it_is_seen() {
 
     let mut lit = Lit::of(&[floor(0.5)]);
 
-    lit.placings.clear();
+    lit.placings = Placings::new();
 
     let dark = lit.nits(&[], NIGHT, view, 2);
     let mut loader = lit.world.loader();
@@ -393,7 +393,7 @@ fn a_world_takes_in_redresses_and_lets_go_of_what_is_loaded_while_it_is_seen() {
 
     assert!(matches!(gone, Some(Error::NotOfThisWorld { .. })));
 
-    lit.placings.clear();
+    lit.placings = Placings::new();
     lit.nits(&[], NIGHT, view, 4);
 
     let left = lit.world.heap_free();

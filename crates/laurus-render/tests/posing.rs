@@ -5,8 +5,8 @@ use laurus_color::ImageDescription;
 use laurus_core::{Corner, Grid, Hold};
 use laurus_platform::Size;
 use laurus_render::{
-    Effort, Exposure, Finish, Gpu, Lamp, Loader, Material, MeshId, Placing, Pose, Scene, Shape,
-    Shot, Sky, Studio, Textured, Validation, View, World,
+    Effort, Exposure, Finish, Gpu, Lamp, Loader, Material, MeshId, Placing, Placings, Pose, Scene,
+    Shape, Shot, Sky, Studio, Textured, Validation, View, World,
 };
 
 use crate::gpu_is_skipped;
@@ -203,6 +203,16 @@ impl Stage {
     }
 
     fn filmed(&mut self, effort: Effort, frames: &[Vec<Placing>]) -> Vec<[f32; 4]> {
+        let mut standing = Placings::new();
+
+        let frames: Vec<Placings> = frames
+            .iter()
+            .map(|placings| {
+                standing.stand_as(placings.iter().cloned());
+
+                standing.clone()
+            })
+            .collect();
         let shots = frames.iter().map(|placings| Shot {
             scene: Scene {
                 placings,

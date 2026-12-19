@@ -135,7 +135,7 @@ fn laid(
     lit.world
         .take_in(loader.parcel().expect("a parcel"))
         .expect("what was loaded");
-    lit.placings.push(Placing {
+    lit.placings.stand(Placing {
         whose: 99,
         mesh,
         turned: Mat3::IDENTITY,

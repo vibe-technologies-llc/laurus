@@ -9,8 +9,8 @@ use laurus_platform::Size;
 use parking_lot::Mutex;
 
 use super::{
-    AsCounted, Bend, Bound, Clock, Does, Drawing, Graph, Onto, Over, ReadInto, Reading, Shared,
-    Standing, THE_FRAME, Timed, Work,
+    AsCounted, Bend, Bound, Clock, Does, Drawing, Graph, Left, Onto, Over, ReadInto, Reading,
+    Shared, Standing, THE_FRAME, Timed, Work,
     plan::{Declared, Plan, Version},
     state::{Moved, State, Use},
 };
@@ -31,6 +31,8 @@ use crate::{
 const FRAMES_IN_FLIGHT: usize = 2;
 const MOST_REFITS: u32 = 24;
 const THE_INSTANCES: usize = usize::MAX;
+const LEAST_GIVEN_UP: u64 = 16 << 20;
+const SO_MANY_TIMES_TOO_LARGE: u64 = 8;
 const BYTES_OF_AN_INDEX: u64 = 4;
 const BYTES_OF_A_FLOAT: usize = size_of::<f32>();
 const BYTES_OF_FOUR_FLOATS: usize = 4 * BYTES_OF_A_FLOAT;
@@ -104,6 +106,10 @@ impl Kept {
             .lock()
             .as_ref()
             .is_some_and(|pooled| pooled.shape == shape)
+    }
+
+    pub fn holds_records_of(&self, bytes: u64) -> bool {
+        self.holds(Shape::Records { bytes })
     }
 
     pub fn forget(&mut self) {
@@ -837,7 +843,7 @@ impl Recorder {
         declared: &Declared<Shape>,
         works: &[Work<'_>],
         frame: Option<&Frame<'_>>,
-        left: &[(Version, &Kept, Shape)],
+        left: &[Left<'_>],
         keeps: &[(Version, &Kept)],
     ) -> Result<Recorded> {
         let of_another_device = works.iter().any(|work| !work.is_of(&self.device))
@@ -916,7 +922,7 @@ impl Recorder {
         &mut self,
         plan: &Plan<Shape>,
         works: &[Work<'_>],
-        left: &[(Version, &'k Kept, Shape)],
+        left: &[Left<'k>],
         keeps: &[(Version, &Kept)],
         taken_in: &mut Vec<(usize, &'k Kept)>,
     ) -> Result<Homes> {
@@ -932,7 +938,13 @@ impl Recorder {
             .map(|home| home.map(|home| pooled[home]))
             .collect();
 
-        for (version, kept, shape) in left {
+        for Left {
+            version,
+            kept,
+            shape,
+            ..
+        } in left
+        {
             let index = self.taken_in(kept, *shape)?;
 
             taken_in.push((index, *kept));
@@ -961,7 +973,7 @@ impl Recorder {
             } = &works[*pass].does
             {
                 of.iter()
-                    .try_for_each(|bottom| bottom.stands_on(&self.device))?;
+                    .try_for_each(|bottoms| bottoms.stand_on(&self.device))?;
             }
 
             if let Does::Build {
@@ -1006,6 +1018,12 @@ impl Recorder {
         }
 
         let flight = &mut self.flights[flight];
+
+        if flight.given.as_ref().is_some_and(|given| {
+            given.bytes() > LEAST_GIVEN_UP && given.bytes() / SO_MANY_TIMES_TOO_LARGE >= end
+        }) {
+            flight.given = None;
+        }
 
         if end > flight.given.as_ref().map_or(0, Buffer::bytes) {
             flight.given = Some(Buffer::new(

@@ -1,14 +1,17 @@
+use std::{collections::BTreeSet, mem, sync::Arc};
+
 use glam::{DVec3, Vec3};
 use laurus_vk::Shared;
 
 use crate::{
-    bodies::Cast,
+    bodies::{Bodies, Cast, Posing},
     boughs::{Boughs, Grown, Shines, Within},
     error::Result,
     eye::stood,
+    placings::{Edition, Placings},
     scene::{Lamp, Placing, Scene},
     shaders,
-    world::{Glowing, Mesh, MeshId, World},
+    world::{Glowing, Mesh, MeshId, Stock, World},
 };
 
 pub const NO_LIGHT: u32 = u32::MAX;
@@ -37,6 +40,20 @@ pub struct Lights {
     spans_when_split: f64,
     grown: Shared,
     shines_at_all: bool,
+    of: Arc<[(u32, Glows)]>,
+}
+
+struct Known {
+    edition: Edition,
+    stock: Stock,
+    lamps: Vec<Lamp>,
+    glowing: BTreeSet<u32>,
+}
+
+#[derive(Default)]
+pub struct Lighting {
+    known: Option<Known>,
+    lights: Option<Lights>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -54,6 +71,7 @@ impl Glows {
     };
 }
 
+#[derive(Clone)]
 pub struct Lit {
     pub count: u32,
     pub first_lamp: u32,
@@ -61,13 +79,13 @@ pub struct Lit {
     pub boughs: Shared,
     pub levels: u32,
     pub said_from: DVec3,
-    pub of: Vec<(u32, Glows)>,
+    pub of: Arc<[(u32, Glows)]>,
 }
 
 struct Shining<'a> {
     number: u32,
     placing: &'a Placing,
-    cast: &'a Cast,
+    cast: Cast,
     mesh: &'a Mesh,
     glowing: &'a Glowing,
 }
@@ -164,6 +182,7 @@ impl Lights {
             spans_when_split: grown.spans,
             shines_at_all: grown.power > 0.0,
             grown: Shared::of(&grown.bytes),
+            of: Arc::default(),
             who,
         })
     }
@@ -198,105 +217,200 @@ fn grown(boughs: &Boughs, who: &Who, shining: &[Shines]) -> Grown {
     })
 }
 
-pub fn lit(
-    held: &mut Option<Lights>,
-    scene: &Scene<'_>,
-    casts: &[Cast],
-    world: &World,
-    from: DVec3,
-) -> Result<(Lit, bool)> {
-    let mut shining = Vec::new();
+impl Lights {
+    fn shone_by(&mut self, shining: &[Shining<'_>]) {
+        let of: Vec<(u32, Glows)> = shining
+            .iter()
+            .zip(&self.first_of)
+            .zip(self.boughs.slots())
+            .map(|((shining, first_light), slot)| {
+                let boughs = (shining.glowing.boughs.offset() / 4) as u32;
+                let glows = Glows {
+                    first_light: *first_light,
+                    boughs: if shining.is_bent() {
+                        boughs | IS_BENT
+                    } else {
+                        boughs
+                    },
+                    slot: *slot,
+                };
 
-    for ((number, placing), cast) in (0..).zip(scene.placings).zip(casts) {
-        let mesh = world.mesh(placing.mesh)?;
+                (
+                    shining.number,
+                    if self.shines_at_all {
+                        glows
+                    } else {
+                        Glows::NOT
+                    },
+                )
+            })
+            .collect();
 
-        if let Some(glowing) = &mesh.glowing {
-            shining.push(Shining {
-                number,
-                placing,
-                cast,
-                mesh,
-                glowing,
-            });
+        if *self.of != *of {
+            self.of = of.into();
         }
     }
 
-    let said_from = held
-        .as_ref()
-        .map(|held| held.said_from)
-        .filter(|said_from| said_from.distance(from) < FARTHEST_FROM_WHAT_IT_IS_SAID_FROM)
-        .unwrap_or(from);
-    let who = Who {
-        standing: shining
-            .iter()
-            .map(|shining| (shining.number, shining.placing.mesh))
-            .collect(),
-        lamps: scene.lamps.len() as u32,
-    };
-    let seen: Vec<Shines> = shining
-        .iter()
-        .map(|shining| shining.seen_from(said_from))
-        .chain(
-            scene
-                .lamps
-                .iter()
-                .map(|lamp| lamp_seen_from(lamp, said_from)),
-        )
-        .collect();
+    fn lit(&self) -> Lit {
+        Lit {
+            count: if self.shines_at_all { self.count } else { 0 },
+            first_lamp: self.first_lamp,
+            table: self.table.clone(),
+            boughs: self.grown.clone(),
+            levels: self.boughs.levels(),
+            said_from: self.said_from,
+            of: Arc::clone(&self.of),
+        }
+    }
+}
 
-    let are_the_same = held.as_ref().is_some_and(|held| held.who == who);
-    let lights = match held.take() {
-        Some(mut lights) if are_the_same => {
-            lights.shine_now(said_from, seen);
+fn glows(world: &World, placings: &Placings, slot: u32) -> Result<bool> {
+    placings.get(slot).map_or(Ok(false), |placing| {
+        Ok(world.mesh(placing.mesh)?.glowing.is_some())
+    })
+}
 
-            lights
+impl Known {
+    fn of(scene: &Scene<'_>, world: &World) -> Result<Self> {
+        let mut glowing = BTreeSet::new();
+
+        for (slot, _) in scene.placings.all() {
+            if glows(world, scene.placings, slot)? {
+                glowing.insert(slot);
+            }
         }
 
-        _ => Lights::of(who, said_from, world, seen)?,
-    };
-    let lights = held.insert(lights);
-
-    let of = shining
-        .iter()
-        .zip(&lights.first_of)
-        .zip(lights.boughs.slots())
-        .map(|((shining, first_light), slot)| {
-            let boughs = (shining.glowing.boughs.offset() / 4) as u32;
-            let glows = Glows {
-                first_light: *first_light,
-                boughs: if shining.is_bent() {
-                    boughs | IS_BENT
-                } else {
-                    boughs
-                },
-                slot: *slot,
-            };
-
-            (
-                shining.number,
-                if lights.shines_at_all {
-                    glows
-                } else {
-                    Glows::NOT
-                },
-            )
+        Ok(Self {
+            edition: scene.placings.edition(),
+            stock: world.stock(),
+            lamps: scene.lamps.to_vec(),
+            glowing,
         })
-        .collect();
+    }
 
-    Ok((
-        Lit {
-            count: if lights.shines_at_all {
-                lights.count
+    fn follows(&mut self, scene: &Scene<'_>, world: &World, posing: &Posing) -> Result<bool> {
+        let stock = world.stock();
+        let Some(changed) = scene
+            .placings
+            .changed_since(&self.edition)
+            .filter(|_| self.stock.is_of_the_same_world(&stock))
+        else {
+            *self = Self::of(scene, world)?;
+
+            return Ok(true);
+        };
+
+        let mut is_lit_otherwise = self.stock != stock || self.lamps != scene.lamps;
+
+        for slot in changed {
+            let glowed = self.glowing.contains(&slot);
+            let glows = glows(world, scene.placings, slot)?;
+
+            if glows {
+                self.glowing.insert(slot);
             } else {
-                0
-            },
-            first_lamp: lights.first_lamp,
-            table: lights.table.clone(),
-            boughs: lights.grown.clone(),
-            levels: lights.boughs.levels(),
-            said_from,
-            of,
-        },
-        are_the_same,
-    ))
+                self.glowing.remove(&slot);
+            }
+
+            is_lit_otherwise |= glows || glowed;
+        }
+
+        is_lit_otherwise |= posing
+            .bent_anew
+            .iter()
+            .any(|slot| self.glowing.contains(slot));
+
+        self.edition = scene.placings.edition();
+        self.stock = stock;
+        self.lamps.clear();
+        self.lamps.extend(scene.lamps);
+
+        Ok(is_lit_otherwise)
+    }
+}
+
+impl Lighting {
+    pub fn lit(
+        &mut self,
+        scene: &Scene<'_>,
+        world: &World,
+        (bodies, posing): (&Bodies, &Posing),
+        from: DVec3,
+    ) -> Result<(Lit, bool)> {
+        let Self { known, lights } = self;
+
+        let mut held = mem::take(lights);
+
+        let (known, is_lit_otherwise) = match known {
+            Some(known) => {
+                let is_lit_otherwise = known.follows(scene, world, posing)?;
+
+                (known, is_lit_otherwise)
+            }
+
+            None => (known.insert(Known::of(scene, world)?), true),
+        };
+        let said_from = held
+            .as_ref()
+            .map(|held| held.said_from)
+            .filter(|said_from| said_from.distance(from) < FARTHEST_FROM_WHAT_IT_IS_SAID_FROM)
+            .unwrap_or(from);
+
+        if let Some(held) = held.take_if(|held| !is_lit_otherwise && held.said_from == said_from) {
+            return Ok((lights.insert(held).lit(), true));
+        }
+
+        let mut shining = Vec::with_capacity(known.glowing.len());
+
+        for (number, placing) in known
+            .glowing
+            .iter()
+            .filter_map(|slot| Some((*slot, scene.placings.get(*slot)?)))
+        {
+            let mesh = world.mesh(placing.mesh)?;
+
+            if let Some(glowing) = &mesh.glowing {
+                shining.push(Shining {
+                    number,
+                    placing,
+                    cast: bodies.cast(world, placing, posing)?,
+                    mesh,
+                    glowing,
+                });
+            }
+        }
+
+        let who = Who {
+            standing: shining
+                .iter()
+                .map(|shining| (shining.number, shining.placing.mesh))
+                .collect(),
+            lamps: scene.lamps.len() as u32,
+        };
+        let seen: Vec<Shines> = shining
+            .iter()
+            .map(|shining| shining.seen_from(said_from))
+            .chain(
+                scene
+                    .lamps
+                    .iter()
+                    .map(|lamp| lamp_seen_from(lamp, said_from)),
+            )
+            .collect();
+
+        let are_the_same = held.as_ref().is_some_and(|held| held.who == who);
+        let held = lights.insert(match held {
+            Some(mut held) if are_the_same => {
+                held.shine_now(said_from, seen);
+
+                held
+            }
+
+            _ => Lights::of(who, said_from, world, seen)?,
+        });
+
+        held.shone_by(&shining);
+
+        Ok((held.lit(), are_the_same))
+    }
 }

@@ -1,6 +1,9 @@
-use std::sync::{
-    Arc, OnceLock,
-    atomic::{AtomicU32, Ordering},
+use std::{
+    collections::BTreeMap,
+    sync::{
+        Arc, OnceLock,
+        atomic::{AtomicU32, Ordering},
+    },
 };
 
 use ash::vk;
@@ -195,6 +198,44 @@ impl Bottom {
         let built = self.built.get().ok_or(Error::NotLoadedYet)?;
 
         if built.is_of(device) {
+            Ok(())
+        } else {
+            Err(Error::OfAnotherDevice)
+        }
+    }
+}
+
+pub struct Bottoms {
+    device: Arc<device::Shared>,
+    of: BTreeMap<u64, Arc<OnceLock<Built>>>,
+}
+
+impl Bottoms {
+    pub fn new(device: &Device) -> Self {
+        Self {
+            device: Arc::clone(device.shared()),
+            of: BTreeMap::new(),
+        }
+    }
+
+    pub fn hold(&mut self, bottom: &Bottom) -> Result<()> {
+        bottom.stands_on(&self.device)?;
+
+        let address = bottom.address().ok_or(Error::NotLoadedYet)?;
+
+        self.of.insert(address, Arc::clone(&bottom.built));
+
+        Ok(())
+    }
+
+    pub fn let_go(&mut self, bottom: &Bottom) {
+        if let Some(address) = bottom.address() {
+            self.of.remove(&address);
+        }
+    }
+
+    pub(crate) fn stand_on(&self, device: &Arc<device::Shared>) -> Result<()> {
+        if Arc::ptr_eq(&self.device, device) {
             Ok(())
         } else {
             Err(Error::OfAnotherDevice)

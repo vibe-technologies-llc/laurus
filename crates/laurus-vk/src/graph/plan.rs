@@ -51,6 +51,7 @@ enum Origin {
     Made,
     Lent,
     LeftByAnEarlierGraph,
+    Staying,
 }
 
 struct Resource<S> {
@@ -138,7 +139,15 @@ impl<S: Clone + PartialEq> Declared<S> {
     }
 
     pub fn left_by_an_earlier_graph(&mut self) -> Version {
-        let resource = self.resource(None, Origin::LeftByAnEarlierGraph);
+        self.already_written(Origin::LeftByAnEarlierGraph)
+    }
+
+    pub fn staying(&mut self) -> Version {
+        self.already_written(Origin::Staying)
+    }
+
+    fn already_written(&mut self, origin: Origin) -> Version {
+        let resource = self.resource(None, origin);
 
         self.resources[resource].written_by.push(None);
 
@@ -299,7 +308,10 @@ impl<S: Clone + PartialEq> Declared<S> {
             .chain(
                 self.resources
                     .iter()
-                    .filter(|resource| resource.is_kept || resource.origin == Origin::Lent)
+                    .filter(|resource| {
+                        resource.is_kept
+                            || matches!(resource.origin, Origin::Lent | Origin::Staying)
+                    })
                     .filter_map(|resource| resource.written_by.last().copied().flatten()),
             )
             .collect();
@@ -662,6 +674,22 @@ mod tests {
             passed(&mut declared, &[], &[new, new], false),
             Err(Misdeclared::ReplacedTwice)
         );
+    }
+
+    #[test]
+    fn what_writes_upon_what_stays_is_run_though_nobody_reads_it_and_has_no_home() {
+        let mut declared = Declared::<u32>::default();
+
+        let staying = declared.staying();
+        let pass = declared.pass(false);
+
+        let upon = declared.builds_upon(pass, staying).expect("a version");
+
+        assert!(upon.is_written());
+
+        let plan = declared.plan().expect("a plan");
+
+        assert_eq!((plan.order, plan.homes), (vec![0], vec![None]));
     }
 
     #[test]

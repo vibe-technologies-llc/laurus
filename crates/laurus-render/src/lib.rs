@@ -1,5 +1,6 @@
 mod air;
 mod aspect;
+mod berths;
 mod bodies;
 mod boughs;
 mod crowd;
@@ -18,6 +19,7 @@ mod lasting;
 mod lights;
 mod overlay;
 mod painter;
+mod placings;
 mod renderer;
 mod reveal;
 mod scene;
@@ -48,6 +50,7 @@ pub use crate::{
     ground::{Covered, Ground, Look, MOST_COVERS},
     overlay::{Area, Corner, Cover, Outlined, Outlines, Overlay, Piece, SheetId, Sheets, Standing},
     painter::Painter,
+    placings::Placings,
     renderer::{Drawn, Found, Renderer, Seen, Showing, pattern_into, shown_into, waiting_into},
     reveal::Reveal,
     scene::{

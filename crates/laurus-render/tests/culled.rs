@@ -6,8 +6,8 @@ use laurus_core::{Corner, Grid};
 use laurus_platform::Size;
 use laurus_render::{
     BedId, Crowd, Culled, Culls, Cut, Detail, Details, Effort, Eye, Finish, Gpu, Loader, Material,
-    MeshId, Placing, Pose, Scene, Shape, Shot, Sighting, Sky, Sprig, Studio, Textured, Validation,
-    View, Wind, World,
+    MeshId, Placing, Placings, Pose, Scene, Shape, Shot, Sighting, Sky, Sprig, Studio, Textured,
+    Validation, View, Wind, World,
 };
 
 use crate::{
@@ -16,7 +16,7 @@ use crate::{
     posing,
 };
 
-const PICTURE: Size = Size {
+pub(crate) const PICTURE: Size = Size {
     width: 320,
     height: 200,
 };
@@ -32,30 +32,30 @@ const A_FRAME: Duration = Duration::from_millis(16);
 const SPRIGS: usize = 300;
 const IN_DAYLIGHT: laurus_render::Exposure = laurus_render::Exposure::Held { stops: 13.0 };
 
-struct Meshes {
-    floor: MeshId,
-    block: MeshId,
-    ragged: MeshId,
-    mirror: MeshId,
-    strip: MeshId,
-    fin: MeshId,
-    leaf: MeshId,
-    bed: BedId,
+pub(crate) struct Meshes {
+    pub(crate) floor: MeshId,
+    pub(crate) block: MeshId,
+    pub(crate) ragged: MeshId,
+    pub(crate) mirror: MeshId,
+    pub(crate) strip: MeshId,
+    pub(crate) fin: MeshId,
+    pub(crate) leaf: MeshId,
+    pub(crate) bed: BedId,
 }
 
-struct Yard {
-    gpu: Gpu,
-    studio: Studio,
-    world: World,
-    of: Meshes,
+pub(crate) struct Yard {
+    pub(crate) gpu: Gpu,
+    pub(crate) studio: Studio,
+    pub(crate) world: World,
+    pub(crate) of: Meshes,
 }
 
-struct Frame {
-    placings: Vec<Placing>,
-    crowds: Vec<Crowd>,
-    view: View,
-    size: Size,
-    seconds: f64,
+pub(crate) struct Frame {
+    pub(crate) placings: Placings,
+    pub(crate) crowds: Vec<Crowd>,
+    pub(crate) view: View,
+    pub(crate) size: Size,
+    pub(crate) seconds: f64,
 }
 
 fn block(loader: &mut Loader, material: &Material) -> MeshId {
@@ -129,7 +129,7 @@ const fn upright(half: f32, material: Material) -> Square {
 }
 
 impl Yard {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         let gpu = Gpu::without_a_window(c"laurus-render tests", Validation::Required)
             .expect("a device that can trace rays");
         let mut loader = Loader::new(&gpu).expect("a loader");
@@ -178,11 +178,11 @@ impl Yard {
         }
     }
 
-    fn floor(&self) -> Placing {
+    pub(crate) fn floor(&self) -> Placing {
         standing(0, self.of.floor, DVec3::ZERO, Vec3::ONE)
     }
 
-    fn blocks(&self, count: u64) -> impl Iterator<Item = Placing> {
+    pub(crate) fn blocks(&self, count: u64) -> impl Iterator<Item = Placing> {
         let of = [self.of.block, self.of.block, self.of.ragged];
 
         (0..count).map(move |number| {
@@ -225,7 +225,7 @@ impl Yard {
         }
     }
 
-    fn posed(&self, whose: u64, at: DVec3, turn: f32) -> Placing {
+    pub(crate) fn posed(&self, whose: u64, at: DVec3, turn: f32) -> Placing {
         let joints = [
             Affine3A::from_rotation_x(turn * 0.2),
             Affine3A::from_translation(Vec3::new(0.2, turn.sin(), 0.6))
@@ -238,7 +238,7 @@ impl Yard {
         }
     }
 
-    fn sighted(&mut self, eye: &mut Eye, frame: &Frame) -> Sighting {
+    pub(crate) fn sighted(&mut self, eye: &mut Eye, frame: &Frame) -> Sighting {
         self.studio
             .sighted(&self.world, eye, &shot_of(frame))
             .expect("a frame that ran")
@@ -285,7 +285,7 @@ fn shot_of(frame: &Frame) -> Shot<'_> {
     }
 }
 
-fn standing(whose: u64, mesh: MeshId, at: DVec3, grown: Vec3) -> Placing {
+pub(crate) fn standing(whose: u64, mesh: MeshId, at: DVec3, grown: Vec3) -> Placing {
     Placing {
         whose,
         mesh,
@@ -295,7 +295,7 @@ fn standing(whose: u64, mesh: MeshId, at: DVec3, grown: Vec3) -> Placing {
     }
 }
 
-const fn from(at: DVec3, toward: Vec3) -> View {
+pub(crate) const fn from(at: DVec3, toward: Vec3) -> View {
     View {
         vertical_field: 0.9,
         ..held(at, toward, Vec3::Y, IN_DAYLIGHT)
@@ -311,21 +311,26 @@ fn frames_of_a_busy_yard(yard: &Yard) -> Vec<Frame> {
         Vec3::new(3.0, 1.0, 0.05),
     );
 
-    let at = |number: usize, blocks: u64, walled: bool, view: View, size: Size| {
+    let mut standing = Placings::new();
+
+    let mut at = |number: usize, blocks: u64, walled: bool, view: View, size: Size| {
         let turn = number as f32 * 0.3;
         let posed = [(3, -6.0), (4, 0.0), (5, 6.0)]
             .map(|(whose, x)| yard.posed(whose, DVec3::new(x, 1.2, -3.0 - x.abs()), turn));
         let crowds = [(20, -8.0), (21, 2.0), (22, 12.0)]
             .map(|(whose, x)| yard.crowd(whose, DVec3::new(x, 0.0, -12.0)));
 
-        Frame {
-            placings: [yard.floor()]
+        standing.stand_as(
+            [yard.floor()]
                 .into_iter()
                 .chain(walled.then(|| wall.clone()))
                 .chain([leaves.clone()])
                 .chain(posed)
-                .chain(yard.blocks(blocks))
-                .collect(),
+                .chain(yard.blocks(blocks)),
+        );
+
+        Frame {
+            placings: standing.clone(),
             crowds: crowds.into_iter().skip(number % 5 / 4).collect(),
             view,
             size,
@@ -345,22 +350,23 @@ fn frames_of_a_busy_yard(yard: &Yard) -> Vec<Frame> {
     let above = from(DVec3::new(0.0, 40.0, -20.0), Vec3::new(0.0, -1.0, 0.01));
 
     (0..8)
-        .map(|number| at(number, 300, true, walking(number), PICTURE))
+        .map(|number| (number, 300, true, walking(number), PICTURE))
         .chain([
-            at(8, 300, true, elsewhere, PICTURE),
-            at(9, 300, true, elsewhere, PICTURE),
-            at(10, 300, true, walking(2), PICTURE),
-            at(11, 300, true, walking(2), ODD),
-            at(12, 300, true, walking(2), ODD),
-            at(13, 300, false, walking(2), ODD),
-            at(14, 300, true, walking(2), ODD),
-            at(15, 140, false, walking(3), ODD),
-            at(16, 300, true, walking(3), TINY),
-            at(17, 300, true, inside_a_block, PICTURE),
-            at(18, 300, true, inside_a_block, PICTURE),
-            at(19, 300, true, above, PICTURE),
-            at(20, 300, true, above, PICTURE),
+            (8, 300, true, elsewhere, PICTURE),
+            (9, 300, true, elsewhere, PICTURE),
+            (10, 300, true, walking(2), PICTURE),
+            (11, 300, true, walking(2), ODD),
+            (12, 300, true, walking(2), ODD),
+            (13, 300, false, walking(2), ODD),
+            (14, 300, true, walking(2), ODD),
+            (15, 140, false, walking(3), ODD),
+            (16, 300, true, walking(3), TINY),
+            (17, 300, true, inside_a_block, PICTURE),
+            (18, 300, true, inside_a_block, PICTURE),
+            (19, 300, true, above, PICTURE),
+            (20, 300, true, above, PICTURE),
         ])
+        .map(|(number, blocks, walled, view, size)| at(number, blocks, walled, view, size))
         .collect()
 }
 

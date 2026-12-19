@@ -47,7 +47,7 @@ pub use crate::{
     memory::{MemoryUse, Room},
     pipeline::{Canvas, Compute, Pipeline, Raster},
     require::{BASELINE, Capabilities, EXTENSIONS, Feature, Features, Missing, missing},
-    structure::{Bending, Bottom, Instance as Traced, Triangles},
+    structure::{Bending, Bottom, Bottoms, Instance as Traced, Triangles},
     surface::Surface,
     swapchain::{Acquired, Frame, Presented, Swapchain},
     texture::Texture,

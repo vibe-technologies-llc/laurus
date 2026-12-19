@@ -4,8 +4,8 @@ use glam::{DVec2, DVec3, Mat3, Vec2, Vec3};
 use laurus_color::ImageDescription;
 use laurus_platform::Size;
 use laurus_render::{
-    BedId, Crowd, Detail, Details, Effort, Error, Gpu, Loader, MeshId, Placing, Scene, Shot, Sky,
-    Sprig, Studio, Validation, View, Wind, World,
+    BedId, Crowd, Detail, Details, Effort, Error, Gpu, Loader, MeshId, Placing, Placings, Scene,
+    Shot, Sky, Sprig, Studio, Validation, View, Wind, World,
 };
 
 use crate::{
@@ -110,7 +110,7 @@ impl Field {
         view: View,
         effort: Effort,
     ) -> Vec<[f32; 4]> {
-        let placings: Vec<Placing> = [Placing {
+        let placings: Placings = [Placing {
             whose: 0,
             mesh: self.floor,
             turned: Mat3::IDENTITY,

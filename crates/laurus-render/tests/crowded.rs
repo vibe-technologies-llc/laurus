@@ -1,7 +1,7 @@
 use std::{f32::consts::PI, iter};
 
 use glam::{DVec3, Mat3, Vec3};
-use laurus_render::{Cone, Effort, Lamp, View};
+use laurus_render::{Cone, Effort, Lamp, Placing, View};
 
 use crate::{
     gpu_is_skipped,
@@ -125,8 +125,21 @@ fn among_ten_thousand_lights_a_place_is_lit_by_those_that_reach_it_without_spark
     let grown_and_turned =
         Mat3::from_diagonal(Vec3::splat(GROWN)) * Mat3::from_rotation_y(PI * 0.5);
 
-    for panel in &mut plain.placings[1..] {
-        panel.turned = grown_and_turned;
+    let panels: Vec<(u32, Placing)> = plain
+        .placings
+        .all()
+        .skip(1)
+        .map(|(slot, panel)| (slot, panel.clone()))
+        .collect();
+
+    for (slot, panel) in panels {
+        plain.placings.change(
+            slot,
+            Placing {
+                turned: grown_and_turned,
+                ..panel
+            },
+        );
     }
 
     let mut bare = Lit::of(&[a_plain()]);

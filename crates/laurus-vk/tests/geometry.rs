@@ -2,9 +2,9 @@ use std::collections::BTreeSet;
 
 use laurus_platform::Size;
 use laurus_vk::{
-    BYTES_OF_A_COUNT, BYTES_OF_A_WRITTEN_DRAW, Bend, Bending, Bottom, Compute, Counted, Device,
-    Draw, Error, Format, Graph, Heap, Load, Misdeclared, Over, Pass, Pixels, Placed, Raster,
-    Recorder, Records, Sampler, Texture, Traced, Triangles,
+    BYTES_OF_A_COUNT, BYTES_OF_A_WRITTEN_DRAW, Bend, Bending, Bottom, Bottoms, Compute, Counted,
+    Device, Draw, Error, Format, Graph, Heap, Load, Misdeclared, Over, Pass, Pixels, Placed,
+    Raster, Recorder, Records, Sampler, Texture, Traced, Triangles,
 };
 
 use crate::{
@@ -264,6 +264,10 @@ fn what_a_pass_strews_about_is_drawn_at_once_and_traced_where_it_was_strewn() {
         (placings, standing, drawn, counts)
     };
 
+    let mut bottoms = Bottoms::new(&bench.device);
+
+    bottoms.hold(&mesh.bottom).expect("a bottom that landed");
+
     for (said, covers) in [
         (None, COUNT),
         (Some(2), COUNT),
@@ -307,7 +311,7 @@ fn what_a_pass_strews_about_is_drawn_at_once_and_traced_where_it_was_strewn() {
 
         pass.tests_depth_in(far, Over::Nothing);
 
-        let structure = graph.structure_of_records(standing, COUNT, vec![&mesh.bottom]);
+        let structure = graph.structure_of_records(standing, COUNT, vec![&bottoms]);
         let blank = graph.picture(SIZE, Format::TwoUints);
         let mut pass = graph.compute(&strike, SIZE, &looked);
 
@@ -340,7 +344,7 @@ fn what_a_pass_strews_about_is_drawn_at_once_and_traced_where_it_was_strewn() {
 
     let (_, standing, ..) = strewn_in(&mut graph, COUNT / 2);
 
-    let _ = graph.structure_of_records(standing, COUNT, vec![&mesh.bottom]);
+    let _ = graph.structure_of_records(standing, COUNT, vec![&bottoms]);
 
     assert!(matches!(
         bench.recorder.run(graph),

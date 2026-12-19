@@ -24,7 +24,7 @@ use crate::{
     heap::{Heap, Placed},
     pipeline::{Compute, Pipeline, Raster},
     shader::Binding,
-    structure::{BYTES_OF_AN_INSTANCE, Bending, Bottom, Instance as Traced},
+    structure::{BYTES_OF_AN_INSTANCE, Bending, Bottoms, Instance as Traced},
     swapchain::Frame,
     upscaled::Upscaled,
     upscaler::Upscaling,
@@ -163,7 +163,7 @@ enum Standing<'a> {
     Written {
         records: usize,
         count: u32,
-        of: Vec<&'a Bottom>,
+        of: Vec<&'a Bottoms>,
     },
 }
 
@@ -205,6 +205,13 @@ struct Work<'a> {
     after_what_was_bent: Option<usize>,
 }
 
+struct Left<'a> {
+    version: Version,
+    kept: &'a Kept,
+    shape: Shape,
+    stays: bool,
+}
+
 #[must_use]
 #[derive(Default)]
 pub struct Graph<'a> {
@@ -212,7 +219,7 @@ pub struct Graph<'a> {
     works: Vec<Work<'a>>,
     frame: Option<Frame<'a>>,
     bent: Option<Version>,
-    left: Vec<(Version, &'a Kept, Shape)>,
+    left: Vec<Left<'a>>,
     keeps: Vec<(Version, &'a Kept)>,
     readings: usize,
     wrong: Option<Error>,
@@ -264,20 +271,29 @@ impl<'a> Graph<'a> {
         Records(self.declared.transient(Shape::Records { bytes }))
     }
 
-    fn left_in(&mut self, kept: &'a Kept, shape: Shape) -> Option<Version> {
+    fn left_in(&mut self, kept: &'a Kept, shape: Shape, stays: bool) -> Option<Version> {
         let already = self
             .left
             .iter()
-            .find(|(_, left, _)| ptr::eq(*left, kept))
-            .map(|(version, _, found)| (*version, *found));
+            .find(|left| ptr::eq(left.kept, kept))
+            .map(|left| (left.version, left.shape == shape && left.stays == stays));
 
         match already {
-            Some((version, found)) => (found == shape).then_some(version),
+            Some((version, is_the_same)) => is_the_same.then_some(version),
 
             None if kept.holds(shape) => {
-                let version = self.declared.left_by_an_earlier_graph();
+                let version = if stays {
+                    self.declared.staying()
+                } else {
+                    self.declared.left_by_an_earlier_graph()
+                };
 
-                self.left.push((version, kept, shape));
+                self.left.push(Left {
+                    version,
+                    kept,
+                    shape,
+                    stays,
+                });
 
                 Some(version)
             }
@@ -292,12 +308,18 @@ impl<'a> Graph<'a> {
         size: Size,
         format: Format,
     ) -> Option<Picture> {
-        self.left_in(kept, Shape::Picture { format, size })
+        self.left_in(kept, Shape::Picture { format, size }, false)
             .map(Picture)
     }
 
     pub fn records_left_in(&mut self, kept: &'a Kept, bytes: u64) -> Option<Records> {
-        self.left_in(kept, Shape::Records { bytes }).map(Records)
+        self.left_in(kept, Shape::Records { bytes }, false)
+            .map(Records)
+    }
+
+    pub fn records_staying_in(&mut self, kept: &'a Kept, bytes: u64) -> Option<Records> {
+        self.left_in(kept, Shape::Records { bytes }, true)
+            .map(Records)
     }
 
     fn keep(&mut self, version: Version, kept: &'a Kept) {
@@ -531,7 +553,7 @@ impl<'a> Graph<'a> {
         &mut self,
         records: Records,
         count: u32,
-        of: Vec<&'a Bottom>,
+        of: Vec<&'a Bottoms>,
     ) -> Structure {
         let holds = self.holds(records, BYTES_OF_AN_INSTANCE as u64);
 

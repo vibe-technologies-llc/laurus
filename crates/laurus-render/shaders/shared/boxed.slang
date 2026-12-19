@@ -5,6 +5,9 @@ public static const uint IS_A_SPRIG = 0x40000000;
 public static const uint DETAIL_OF_A_SPRIG = 0x3fffffff;
 public static const uint STOOD_NOWHERE = 0xffffffff;
 
+static const uint SEEN_BY_EVERY_RAY = 0xff000000;
+static const uint SEEN_FROM_BOTH_SIDES = 0x01000000;
+
 public struct Boxed
 {
     public float3x4 worldFromBox;
@@ -49,6 +52,20 @@ public struct Standing
         standing.number = 0;
         standing.flags = 0;
         standing.bottom = 0;
+
+        return standing;
+    }
+
+    public static Standing of(float3x4 rows, uint slot, uint2 bottom)
+    {
+        Standing standing;
+
+        standing.rows[0] = rows[0];
+        standing.rows[1] = rows[1];
+        standing.rows[2] = rows[2];
+        standing.number = slot | SEEN_BY_EVERY_RAY;
+        standing.flags = SEEN_FROM_BOTH_SIDES;
+        standing.bottom = bottom;
 
         return standing;
     }

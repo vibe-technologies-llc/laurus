@@ -11,7 +11,7 @@ use glam::Vec3;
 use laurus_color::Primaries;
 use laurus_core::{BYTES_OF_A_CORNER, BYTES_OF_A_HOLD, Coding, Grid};
 use laurus_platform::Size;
-use laurus_vk::{Bottom, Device, Heap, Load, Pixels, Placed, Room, Texture, Triangles};
+use laurus_vk::{Bottom, Bottoms, Device, Heap, Load, Pixels, Placed, Room, Texture, Triangles};
 use parking_lot::Mutex;
 
 use crate::{
@@ -161,7 +161,7 @@ pub(crate) struct Glowing {
 }
 
 #[derive(Default)]
-pub(crate) struct Numbers {
+struct Numbers {
     meshes: AtomicU32,
     beds: AtomicU32,
     materials: Mutex<Free>,
@@ -189,11 +189,19 @@ struct Contents {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct ParcelId(u32);
 
+#[derive(Clone)]
+pub(crate) struct Stock {
+    numbers: Arc<Numbers>,
+    changes: u64,
+}
+
 pub struct World {
     pub(crate) heap: Heap,
     pub(crate) table: Placed,
     device: Device,
     numbers: Arc<Numbers>,
+    changes: u64,
+    bottoms: Bottoms,
     meshes: Vec<Option<Box<Mesh>>>,
     beds: Vec<Option<Bed>>,
     materials: Vec<shaders::Material>,
@@ -226,6 +234,18 @@ pub struct Parcel {
     grounds: Vec<Placed>,
     meshes: Vec<(u32, Mesh)>,
     beds: Vec<(u32, Bed)>,
+}
+
+impl Stock {
+    pub fn is_of_the_same_world(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.numbers, &other.numbers)
+    }
+}
+
+impl PartialEq for Stock {
+    fn eq(&self, other: &Self) -> bool {
+        self.changes == other.changes && self.is_of_the_same_world(other)
+    }
 }
 
 impl Numbers {
@@ -723,6 +743,8 @@ impl World {
             heap: heap.clone(),
             device: device.clone(),
             numbers: Arc::clone(numbers),
+            changes: 0,
+            bottoms: Bottoms::new(device),
             meshes: Vec::new(),
             beds: Vec::new(),
             materials: Vec::new(),
@@ -762,6 +784,10 @@ impl World {
             }
 
             self.sheds_textures_over(parcel.finest)?;
+
+            for (_, mesh) in &parcel.meshes {
+                self.bottoms.hold(&mesh.bottom)?;
+            }
         }
 
         let mut materials = self.materials.clone();
@@ -824,12 +850,16 @@ impl World {
         };
 
         for mesh in &contents.meshes {
-            self.meshes[*mesh as usize] = None;
+            if let Some(mesh) = self.meshes[*mesh as usize].take() {
+                self.bottoms.let_go(&mesh.bottom);
+            }
         }
 
         for bed in &contents.beds {
             self.beds[*bed as usize] = None;
         }
+
+        self.changes += 1;
     }
 
     pub fn redress(&mut self, ParcelId(id): ParcelId, with: &[Material]) -> Result<()> {
@@ -865,6 +895,8 @@ impl World {
                 glowing.nits = brightest_of(self.materials[mesh.material as usize].glow);
             }
         }
+
+        self.changes += 1;
 
         Ok(())
     }
@@ -956,8 +988,15 @@ impl World {
         &self.device
     }
 
-    pub(crate) const fn numbers(&self) -> &Arc<Numbers> {
-        &self.numbers
+    pub(crate) const fn bottoms(&self) -> &Bottoms {
+        &self.bottoms
+    }
+
+    pub(crate) fn stock(&self) -> Stock {
+        Stock {
+            numbers: Arc::clone(&self.numbers),
+            changes: self.changes,
+        }
     }
 
     pub(crate) fn is_cut(&self, material: u32) -> bool {

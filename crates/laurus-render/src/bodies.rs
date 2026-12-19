@@ -1,18 +1,16 @@
-use std::{
-    collections::{BTreeMap, btree_map::Entry},
-    sync::Arc,
-};
+use std::collections::{BTreeMap, btree_map::Entry};
 
 use glam::{Affine3A, Mat4, Vec3, Vec4};
 use laurus_core::{BYTES_OF_A_CORNER, BYTES_OF_A_HOLD, Grid, Hold};
 use laurus_platform::Size;
-use laurus_vk::{Bend, Bending, Placed, Triangles};
+use laurus_vk::{Bend, Bending, Bottom, Bottoms, Placed, Triangles};
 
 use crate::{
     error::Result,
+    placings::{Edition, Placings},
     scene::{Placing, Pose},
     shaders,
-    world::{AT_A_CORNER, Mesh, MeshId, Numbers, World},
+    world::{AT_A_CORNER, Mesh, MeshId, Stock, World},
 };
 
 const CORNERS_OF_A_ROW: u32 = 1 << 16;
@@ -52,17 +50,17 @@ struct Body {
 
 #[derive(Default)]
 pub struct Bodies {
-    of: Option<Arc<Numbers>>,
+    of: Option<(Stock, Bottoms)>,
     bodies: BTreeMap<Key, Body>,
+    posed_as: Option<Edition>,
 }
 
 #[derive(Clone, Copy)]
 pub struct Cast {
     pub grid: Grid,
-    pub grid_before: Grid,
     pub over: Reach,
     pub corners: u32,
-    pub corners_before: u32,
+    pub bottom: u64,
 }
 
 struct Planned {
@@ -74,10 +72,12 @@ struct Planned {
 
 #[derive(Default)]
 pub struct Posing {
+    is_still: bool,
     planned: Vec<Planned>,
     pub joints: Vec<u8>,
-    casts: BTreeMap<Key, Cast>,
     stood: BTreeMap<Key, Stance>,
+    posed_as: Option<Edition>,
+    pub bent_anew: Vec<u32>,
 }
 
 fn transform_of(rows: &[[f32; 4]; 3]) -> Affine3A {
@@ -188,6 +188,19 @@ fn word_of(placed: &Placed) -> u32 {
     (placed.offset() / 4) as u32
 }
 
+fn address_of(bottom: &Bottom) -> u64 {
+    bottom.address().unwrap_or(0)
+}
+
+impl Key {
+    const fn of(placing: &Placing) -> Self {
+        Self {
+            whose: placing.whose,
+            mesh: placing.mesh,
+        }
+    }
+}
+
 impl Reach {
     const NOWHERE: Self = Self {
         centre: Vec3::ZERO,
@@ -213,18 +226,24 @@ impl Body {
             last: None,
         })
     }
+
+    fn cast(&self, stance: &Stance) -> Cast {
+        Cast {
+            grid: stance.grid,
+            over: stance.over,
+            corners: word_of(&self.rooms[stance.room]),
+            bottom: address_of(self.bending.bottom()),
+        }
+    }
 }
 
 impl Cast {
     pub fn at_rest(mesh: &Mesh) -> Self {
-        let corners = word_of(&mesh.corners);
-
         Self {
             grid: mesh.grid,
-            grid_before: mesh.grid,
             over: mesh.over,
-            corners,
-            corners_before: corners,
+            corners: word_of(&mesh.corners),
+            bottom: address_of(&mesh.bottom),
         }
     }
 }
@@ -236,7 +255,7 @@ impl Posing {
         (mesh, held): (&Mesh, &Held),
         body: &Body,
         pose: &Pose,
-    ) -> Option<Cast> {
+    ) -> Option<bool> {
         let still = body.last.as_ref().filter(|last| last.pose == *pose);
 
         let (room, (grid, over)) = match (&body.last, still) {
@@ -245,12 +264,9 @@ impl Posing {
             (None, None) => (0, grid_around(&held.reaches, pose)?),
         };
 
-        let (room_before, grid_before) = body
-            .last
-            .as_ref()
-            .map_or((room, grid), |last| (last.room, last.grid));
+        let is_bent_anew = still.is_none();
 
-        if still.is_none() {
+        if is_bent_anew {
             let corners = (mesh.corners.bytes() / BYTES_OF_A_CORNER as u64) as u32;
             let bend = shaders::Bend {
                 rest: four(&mesh.grid),
@@ -293,13 +309,7 @@ impl Posing {
             },
         );
 
-        Some(Cast {
-            grid,
-            grid_before,
-            over,
-            corners: word_of(&body.rooms[room]),
-            corners_before: word_of(&body.rooms[room_before]),
-        })
+        Some(is_bent_anew)
     }
 
     pub const fn is_empty(&self) -> bool {
@@ -314,53 +324,102 @@ const fn four(grid: &Grid) -> [f32; 4] {
 }
 
 impl Bodies {
-    pub fn are_of(&mut self, world: &World) {
+    pub fn posed(&mut self, world: &World, placings: &Placings) -> Result<Posing> {
+        let stock = world.stock();
         let same = self
             .of
             .as_ref()
-            .is_some_and(|of| Arc::ptr_eq(of, world.numbers()));
+            .is_some_and(|(of, _)| of.is_of_the_same_world(&stock));
 
         if !same {
             self.bodies.clear();
-            self.of = Some(Arc::clone(world.numbers()));
+            self.posed_as = None;
+            self.of = Some((stock, Bottoms::new(world.device())));
         }
+
+        let edition = placings.edition();
+        let mut posing = Posing {
+            is_still: self.posed_as.as_ref() == Some(&edition),
+            posed_as: Some(edition),
+            ..Posing::default()
+        };
+
+        if posing.is_still {
+            return Ok(posing);
+        }
+
+        let mut bent_anew: BTreeMap<Key, bool> = BTreeMap::new();
+
+        for slot in placings.posed().iter().copied() {
+            let Some(placing) = placings.get(slot) else {
+                continue;
+            };
+            let key = Key::of(placing);
+
+            let is_bent_anew = match bent_anew.entry(key) {
+                Entry::Occupied(known) => *known.get(),
+
+                Entry::Vacant(unknown) => {
+                    *unknown.insert(self.poses(world, placing, &mut posing)?)
+                }
+            };
+
+            if is_bent_anew {
+                posing.bent_anew.push(slot);
+            }
+        }
+
+        Ok(posing)
     }
 
-    pub fn posed(
-        &mut self,
-        world: &World,
-        placing: &Placing,
-        posing: &mut Posing,
-    ) -> Result<Option<(Key, Cast)>> {
+    fn poses(&mut self, world: &World, placing: &Placing, posing: &mut Posing) -> Result<bool> {
         let mesh = world.mesh(placing.mesh)?;
         let (Some(pose), Some(held)) = (&placing.pose, &mesh.held) else {
-            return Ok(None);
+            return Ok(false);
         };
 
-        let key = Key {
-            whose: placing.whose,
-            mesh: placing.mesh,
-        };
-
-        if let Some(cast) = posing.casts.get(&key) {
-            return Ok(Some((key, *cast)));
-        }
+        let key = Key::of(placing);
 
         let body = match self.bodies.entry(key) {
             Entry::Occupied(had) => had.into_mut(),
-            Entry::Vacant(none) => none.insert(Body::of(world, mesh)?),
+
+            Entry::Vacant(none) => {
+                let body = Body::of(world, mesh)?;
+
+                if let Some((_, bottoms)) = &mut self.of {
+                    bottoms.hold(body.bending.bottom())?;
+                }
+
+                none.insert(body)
+            }
         };
-        let cast = posing.plans(key, (mesh, held), body, pose);
 
-        if let Some(cast) = cast {
-            posing.casts.insert(key, cast);
-        }
-
-        Ok(cast.map(|cast| (key, cast)))
+        Ok(posing.plans(key, (mesh, held), body, pose).unwrap_or(false))
     }
 
-    pub fn bending(&self, key: &Key) -> Option<&Bending> {
-        self.bodies.get(key).map(|body| &body.bending)
+    pub fn cast(&self, world: &World, placing: &Placing, posing: &Posing) -> Result<Cast> {
+        let mesh = world.mesh(placing.mesh)?;
+
+        if placing.pose.is_none() {
+            return Ok(Cast::at_rest(mesh));
+        }
+
+        let key = Key::of(placing);
+        let bent = self.bodies.get(&key).and_then(|body| {
+            let stance = if posing.is_still {
+                body.last.as_ref()
+            } else {
+                posing.stood.get(&key)
+            };
+
+            stance.map(|stance| body.cast(stance))
+        });
+
+        Ok(bent.unwrap_or_else(|| Cast::at_rest(mesh)))
+    }
+
+    pub fn bottoms(&self) -> Option<&Bottoms> {
+        self.of.as_ref().map(|(_, bottoms)| bottoms)
     }
 
     pub fn bends<'a>(&'a self, posing: &Posing) -> Vec<Bend<'a>> {
@@ -381,10 +440,26 @@ impl Bodies {
     }
 
     pub fn stood(&mut self, posing: Posing) {
+        if posing.is_still {
+            return;
+        }
+
+        let Self {
+            of,
+            bodies,
+            posed_as,
+        } = self;
         let mut stood = posing.stood;
 
-        self.bodies.retain(|key, body| {
+        *posed_as = posing.posed_as;
+        bodies.retain(|key, body| {
             body.last = stood.remove(key);
+
+            if body.last.is_none()
+                && let Some((_, bottoms)) = of
+            {
+                bottoms.let_go(body.bending.bottom());
+            }
 
             body.last.is_some()
         });

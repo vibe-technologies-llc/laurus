@@ -4,8 +4,8 @@ use glam::{DVec3, Vec3};
 use laurus_color::{ImageDescription, Luminances, Primaries, Transfer};
 use laurus_platform::Size;
 use laurus_render::{
-    Area, Corner, Cover, Effort, Error, Exposure, Gpu, Outlined, Outlines, Overlay, Piece, Scene,
-    SheetId, Sheets, Shot, Sky, Standing, Studio, Validation, View, World,
+    Area, Corner, Cover, Effort, Error, Exposure, Gpu, Outlined, Outlines, Overlay, Piece,
+    Placings, Scene, SheetId, Sheets, Shot, Sky, Standing, Studio, Validation, View, World,
 };
 
 use crate::{
@@ -122,7 +122,7 @@ fn what_is_laid_over_the_world_covers_it_and_the_world_keeps_to_its_place() {
     };
     let looking_up = Shot {
         scene: Scene {
-            placings: &[],
+            placings: &Placings::new(),
             lamps: &[],
             sky: Sky::default(),
             fog: None,
@@ -258,7 +258,7 @@ fn a_colour_brighter_than_white_or_wider_than_bt709_is_shown_as_far_as_the_displ
 
     let shot = Shot {
         scene: Scene {
-            placings: &[],
+            placings: &Placings::new(),
             lamps: &[],
             sky: NIGHT,
             fog: None,

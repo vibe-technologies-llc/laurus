@@ -5,7 +5,8 @@ use laurus_color::ImageDescription;
 use laurus_core::{Corner, Grid};
 use laurus_platform::Size;
 use laurus_render::{
-    Effort, Gpu, Loader, MeshId, Placing, Scene, Shape, Shot, Sky, Studio, Validation, View,
+    Effort, Gpu, Loader, MeshId, Placing, Placings, Scene, Shape, Shot, Sky, Studio, Validation,
+    View,
 };
 
 use crate::{
@@ -74,7 +75,7 @@ fn spent_among(count: usize) {
     let mut studio = Studio::new(&gpu).expect("a studio");
     let a_side = (count as f64).sqrt().ceil() as usize;
 
-    let placings: Vec<Placing> = (0..count)
+    let placings: Placings = (0..count)
         .map(|number| {
             let [x, z] = [number % a_side, number / a_side].map(|part| part as f64 * 3.0);
 
@@ -118,8 +119,8 @@ fn spent_among(count: usize) {
             .spent;
 
         println!(
-            "{count} from {high} m: processor {:?}, {:?}",
-            spent.processor, spent.culled
+            "{count} from {high} m: processor {:?}, sent {}, {:?}",
+            spent.processor, spent.sent, spent.culled
         );
 
         for timed in &spent.timed {

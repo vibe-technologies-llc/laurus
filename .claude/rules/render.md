@@ -32,7 +32,7 @@ missing.** Supporting one would mean writing the raster lighting path this desig
 ## What the renderer is fed
 
 - **A `World` is what is loaded, a `Scene` is what stands in it this frame.** A `Loader` takes
-  texels, materials and shapes and gives each a number; a scene is placings of meshes, lamps and
+  texels, materials and shapes and gives each a number; a scene is `Placings` of meshes, lamps and
   a sky, borrowed for one frame, and an `Eye` is what one view remembers between frames. The
   renderer never learns where any of it came from.
 - **What is loaded comes and goes in parcels.** A `Loader` made by a world fills a `Parcel` on any
@@ -40,11 +40,27 @@ missing.** Supporting one would mean writing the raster lighting path this desig
   (`a_world_takes_in_redresses_and_lets_go_of_what_is_loaded_while_it_is_seen`). A mesh's number is
   never given twice, so a stale one is refused and not mistaken; a material's is, since the table
   of them is uploaded whole.
-- **Everything the shaders see is relative to the camera.** A `Placing` is a `DVec3` and a
-  matrix; `stood` subtracts the eye in double precision and folds in what undoes the grid.
+- **A placing keeps its slot until it leaves it.** `Placings` are stood, changed and left, not listed anew a frame;
+  each change turns a page, so whoever knows the page it saw (`Edition`) is told what has changed since
+  (`changed_since`), and a copy that goes its own way is of another lineage and told whole. The lowest slot left
+  is taken again, and what took it is told from what stood there, so nothing shows or moves as the one before it
+  (`however_they_come_and_go_a_slot_shows_what_stands_in_it_and_never_what_did`).
+- **The device holds what stands, and only what changed is sent** (`berths.rs`). An `Eye` keeps a table of a `Berth` a slot,
+  `sent` writes the changes into it where it lies and sets aside where each stood, and `placed` writes from it every
+  `Instance`, every record of the top structure and every box of the frame: before is now for all but what changed,
+  so motion is exact and ends with the frame a thing stops in
+  (`what_moved_is_seen_to_have_moved_and_to_stand_once_it_stands`). A table outgrown is copied on the device
+  (`resettled`). Where nothing moves nothing is sent, and the processor walks no placings, lights or meshes
+  (`a_frame_sends_only_what_came_went_or_moved_and_nothing_where_all_stands_still`): what they add up to is
+  kept while the same meshes stand (`Known`), the lights while none of them changed (`Lighting`), the bodies while no page
+  was turned, and what holds the bottom structures alive is the world's own `Bottoms`.
+- **Everything the shaders see is relative to the camera.** A `Placing` is a `DVec3` and a matrix. A berth has its
+  place as a cell of a metre and how far into it, with what undoes the grid folded in, and the eye's is said
+  the same way, so the device subtracts whole numbers and nothing is rounded by how far from the origin it is.
 - **A mesh with holds is bent where it is drawn** (`Bodies`, `bent.slang`): a `Placing` with a `Pose`
   has corners of its own in the heap, in two places by turns, so what was drawn the frame before is
-  still there and the motion of every pixel is its corner's own (`cornersBefore`). Its grid is the
+  still there and the motion of every pixel is its corner's own (`cornersBefore`). One that did not change its pose is
+  not bent again. Its grid is the
   box the joints' reaches may fill in that pose, so it is never found by reading corners. Every
   ray, light and pixel reads those corners as any others; nothing downstream knows of bending
   (`tests/posing.rs` holds a posed mesh to one made in that shape).
@@ -68,7 +84,7 @@ missing.** Supporting one would mean writing the raster lighting path this desig
   was remembered by them is kept.
 - **The lights are a tree** (`Boughs`): each bough is a sphere about what shines in it, how much that is and
   the cone it shines into. One stands over every lamp and glowing mesh and is made again as they move,
-  split anew only once it has grown loose; each glowing mesh has one over its triangles, made as it is
+  split anew only once it has grown loose, and left alone while none of it changed; each glowing mesh has one over its triangles, made as it is
   loaded and kept in the heap. They are said from a place near the eye and not from the eye, so nothing is
   sent while nothing moves.
 
@@ -303,8 +319,8 @@ Laurus is for open worlds and dense photorealistic scenes. Every structure is ch
 world it must eventually hold, not for the test scene in front of it.
 
 - **A frame's cost follows what is loaded and seen, never the size of the world.** No pass
-  walks every object, light or texture that exists; anything per-object is built
-  incrementally or culled on the GPU.
+  walks every object, light or texture that exists, only those that are loaded, and those on the
+  device; the processor walks what changed (*What the renderer is fed*).
 - **Everything streams, against a budget.** Geometry, textures, acceleration structures and
   scene cells come and go as the view moves; each has a memory budget and a per-frame work
   budget, and a request past the budget waits or is served at a coarser level rather than
@@ -531,7 +547,7 @@ replaced in the middle of play stalls nothing. A command buffer waits on the sam
   (`BentTwice`), and every pass after it that reads the heap or traces waits for it without saying
   so.
 - **The top structure is built by the graph**, from the instances a frame names (`Traced`) or from records a pass
-  wrote (`Graph::structure_of_records`, which is told every `Bottom` they may name), on
+  wrote (`Graph::structure_of_records`, which is lent the `Bottoms` they may name), on
   the frame's own timeline, and keeps what it traces alive until that frame has landed.
 - **Every triangle has two sides**, to a ray and to the rasterizer: nothing is culled by its
   facing, so a wall cannot be there for one and not the other.
@@ -612,7 +628,9 @@ replaced in the middle of play stalls nothing. A command buffer waits on the sam
   the format is another, or nothing was kept: the first frame, a resize and a cut are one case
   a pass must answer, never a stale read. What was there before goes back to the pool and is
   drawn into again, so a history is two images that trade places. What an earlier graph left is
-  only read (`Misdeclared::OnlyRead`), and a graph that fails leaves it where it was
+  only read (`Misdeclared::OnlyRead`), but for records asked for with `records_staying_in`, which are built upon where
+  they lie and stay there
+  (`records_that_stay_are_built_upon_where_they_lie_and_a_graph_that_fails_adds_nothing`), and a graph that fails leaves it where it was
   (`a_graph_that_fails_leaves_what_was_kept_where_it_was`).
 - **What is wrong with a graph is said when it is run.** Declaring never fails in the
   caller's hands: the first fault is kept (`Misdeclared`, a pipeline that does not fit, a

@@ -22,7 +22,7 @@ use laurus_physics::Forms;
 use laurus_platform::Size;
 use laurus_render::{
     Area, Cone, Crowd, Exposure, Fog, Found, Gpu, Lamp, Moon, Outlined, Outlines, Overlay, Placing,
-    Reveal, Scene, Sky, Stars, View, Wind, World,
+    Placings, Reveal, Scene, Sky, Stars, View, Wind, World,
 };
 use laurus_scene::{
     self as scene, Clock, Id, Known, Name, Registry, Spot, Standing, Unfolded, Value, Whole,
@@ -168,7 +168,7 @@ pub struct PointedOut {
 struct Shown {
     outlined: Vec<Outlined>,
     colours: Vec<[u8; 4]>,
-    placings: Vec<Placing>,
+    placings: Placings,
     lamps: Vec<Lamp>,
     sky: Sky,
     fog: Option<Fog>,
@@ -1173,7 +1173,8 @@ impl Stage {
 
         let world = &mut game.world;
 
-        shown.placings.clear();
+        let mut placings: Vec<Placing> = Vec::new();
+
         shown.lamps.clear();
         shown.crowds.clear();
         shown.under_water.clear();
@@ -1191,18 +1192,13 @@ impl Stage {
 
         for (entity, model, standing, posture) in standing_models.iter(world) {
             if let Some(held) = models.worn_by(model) {
-                let first = shown.placings.len() as u32;
+                let first = placings.len() as u32;
 
-                shown.placings.extend(held.stood(
-                    entity.index_u32(),
-                    &model.file,
-                    standing,
-                    posture,
-                ));
+                placings.extend(held.stood(entity.index_u32(), &model.file, standing, posture));
                 shown.lamps.extend(held.lit(model, standing, posture));
 
                 if let Some(outline) = outlines.get(&entity) {
-                    let end = shown.placings.len() as u32;
+                    let end = placings.len() as u32;
 
                     shown.outlined.extend((first..end).map(|placing| Outlined {
                         placing,
@@ -1216,12 +1212,12 @@ impl Stage {
             world.query_filtered::<(Entity, &Standing), (With<scene::Terrain>, Without<Afar>)>();
 
         for (entity, standing) in standing_terrains.iter(world) {
-            let first = shown.placings.len() as u32;
+            let first = placings.len() as u32;
 
-            shown.placings.extend(terrains.stood(entity, standing));
+            placings.extend(terrains.stood(entity, standing));
 
             if let Some(outline) = outlines.get(&entity) {
-                let end = shown.placings.len() as u32;
+                let end = placings.len() as u32;
 
                 shown.outlined.extend((first..end).map(|placing| Outlined {
                     placing,
@@ -1240,13 +1236,19 @@ impl Stage {
 
             if let Some(outline) = outlines.get(&entity) {
                 shown.outlined.push(Outlined {
-                    placing: shown.placings.len() as u32,
+                    placing: placings.len() as u32,
                     outline: *outline,
                 });
             }
 
-            shown.placings.push(placing);
+            placings.push(placing);
             shown.under_water.extend(waters.beneath(entity, standing));
+        }
+
+        let slots = shown.placings.stand_as(placings);
+
+        for outlined in &mut shown.outlined {
+            outlined.placing = slots[outlined.placing as usize];
         }
 
         strewing.stood_into(world, *angle_of_a_pixel, &mut shown.crowds);

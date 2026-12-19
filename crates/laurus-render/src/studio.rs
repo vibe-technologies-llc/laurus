@@ -29,6 +29,7 @@ pub struct Studio {
     underneath: Developing,
     layer: Layer,
     waited: Duration,
+    sent: u32,
     culls: Option<Culls>,
     gpu: Gpu,
 }
@@ -44,6 +45,7 @@ pub struct Filmed {
 pub struct Spent {
     pub timed: Vec<Timed>,
     pub processor: Duration,
+    pub sent: u32,
     pub culled: Option<Culled>,
 }
 
@@ -51,6 +53,8 @@ pub struct Spent {
 pub struct Sighting {
     pub seen: Vec<[u32; 2]>,
     pub depth: Vec<f32>,
+    pub motion_in_halves: Vec<[u16; 4]>,
+    pub sent: u32,
     pub culled: Option<Culled>,
 }
 
@@ -60,6 +64,7 @@ struct Times {
     processor: Duration,
     frames: u32,
     together: Vec<Timed>,
+    sent: u32,
     culled: Option<Culled>,
 }
 
@@ -86,6 +91,7 @@ impl Times {
                 })
                 .collect(),
             processor: self.processor / self.shots.max(1),
+            sent: self.sent / self.shots.max(1),
             culled: self.culled,
         }
     }
@@ -102,6 +108,7 @@ impl Studio {
             underneath: Developing::onto(&Canvas::of_pictures(gpu.device(), LIGHT))?,
             layer: Layer::new(gpu, &canvas)?,
             waited: Duration::ZERO,
+            sent: 0,
             culls: None,
             gpu: gpu.clone(),
         })
@@ -130,6 +137,7 @@ impl Studio {
         let painted = self.painter.painted(&mut graph, world, eye, &readied)?;
         let [seen, depth] =
             [painted.seen.seen, painted.seen.depth].map(|picture| graph.read(picture));
+        let motion = graph.read(painted.motion);
         let tally = graph.read_records(painted.seen.tally);
 
         let ran = self.recorder.run(graph)?;
@@ -147,6 +155,16 @@ impl Studio {
                 .map(|pixel| pixel.map(u32::from_ne_bytes))
                 .collect(),
             depth: words(depth).into_iter().map(f32::from_ne_bytes).collect(),
+            motion_in_halves: ran
+                .bytes(motion)
+                .as_chunks::<2>()
+                .0
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .map(|pixel| pixel.map(u16::from_ne_bytes))
+                .collect(),
+            sent: readied.sent.count(),
             culled: Culled::read(ran.bytes(tally)),
         };
 
@@ -200,6 +218,7 @@ impl Studio {
             if last.is_none() {
                 times.shots += 1;
                 times.processor += begun.elapsed().saturating_sub(self.waited);
+                times.sent += self.sent;
             }
 
             times.adds(self.recorder.timed());
@@ -244,9 +263,12 @@ impl Studio {
                     Some((cover, size)) => {
                         let whole = graph.picture(size, Format::FourFloats);
 
-                        let silhouettes =
-                            self.painter
-                                .silhouettes(&mut graph, world, &readied, &cover.outlines);
+                        let silhouettes = self.painter.silhouettes(
+                            &mut graph,
+                            world,
+                            (&readied, shot.scene.placings),
+                            &cover.outlines,
+                        );
 
                         self.layer.lay(
                             &mut graph,
@@ -270,6 +292,7 @@ impl Studio {
         let ran = self.recorder.run(graph)?;
 
         self.waited = ran.waited();
+        self.sent = readied.sent.count();
 
         let filmed = readings.map(|(light, shown)| Filmed {
             light: ran.pixels(light),

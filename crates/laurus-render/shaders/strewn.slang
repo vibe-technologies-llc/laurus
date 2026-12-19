@@ -60,8 +60,6 @@ struct Strewing
 
 static const uint NO_CROWD = 0xffffffff;
 static const uint WORDS_OF_A_SPRIG = 4;
-static const uint SEEN_BY_EVERY_RAY = 0xff000000;
-static const uint SEEN_FROM_BOTH_SIDES = 0x01000000;
 static const float WHOLE = 65535.0;
 static const float GROWS_OVER = 0.17;
 static const uint LATTICE = 255;
@@ -233,15 +231,6 @@ void computeMain(uint3 group : SV_GroupID, uint thread : SV_GroupIndex)
 
     float3x4 rows = instance.worldFromGrid;
     bool isGone = all(rows[1].xyz == 0.0);
-    Standing standing;
-
-    standing.rows[0] = rows[0];
-    standing.rows[1] = rows[1];
-    standing.rows[2] = rows[2];
-    standing.number = slot | SEEN_BY_EVERY_RAY;
-    standing.flags = SEEN_FROM_BOTH_SIDES;
-    standing.bottom = isGone ? uint2(0) : detail.bottom;
-
     Boxed boxed;
 
     boxed.worldFromBox = boxedIn(rows, detail.boxCentre, detail.boxHalves);
@@ -251,6 +240,6 @@ void computeMain(uint3 group : SV_GroupID, uint thread : SV_GroupIndex)
     boxed.slotBefore = member < crowd.countBefore ? crowd.firstSlotBefore + member : STOOD_NOWHERE;
 
     allInstances[slot] = instance;
-    allStanding[slot] = standing;
+    allStanding[slot] = Standing.of(rows, slot, isGone ? uint2(0) : detail.bottom);
     allBoxes[slot] = boxed;
 }

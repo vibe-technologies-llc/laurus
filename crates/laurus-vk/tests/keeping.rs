@@ -3,7 +3,7 @@ use laurus_vk::{Compute, Error, Format, Graph, Kept, Misdeclared, Picture};
 
 use crate::{
     Bench, filled, gpu_is_skipped,
-    shaders::{Step, follow},
+    shaders::{Adding, Step, follow, summed},
 };
 
 const SIZE: Size = Size {
@@ -291,5 +291,84 @@ fn a_pipeline_dropped_while_its_frame_is_in_flight_is_retired_until_it_lands() {
     drop(recorder);
     drop(history);
     drop(follow);
+    bench.heard_nothing();
+}
+
+#[test]
+fn records_that_stay_are_built_upon_where_they_lie_and_a_graph_that_fails_adds_nothing() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    const COUNT: u32 = 40;
+    const BYTES: u64 = 4 * COUNT as u64;
+
+    let bench = Bench::set_up();
+
+    let [add, start] = [&summed::ADD_MAIN, &summed::START_MAIN]
+        .map(|entry| Compute::new(&bench.device, &summed::PROGRAM, entry).expect("a pipeline"));
+    let over = Size {
+        width: COUNT,
+        height: 1,
+    };
+    let adding = |by| Adding { count: COUNT, by }.bytes();
+    let sums = Kept::new();
+    let mut recorder = laurus_vk::Recorder::new(&bench.device).expect("a recorder");
+    let mut graph = Graph::new();
+
+    assert!(graph.records_staying_in(&sums, BYTES).is_none());
+
+    let blank = graph.records(BYTES);
+    let started = graph
+        .compute(&start, over, &adding(7))
+        .writes_records(summed::bound::SUMS, blank);
+
+    graph.keep_records(started, &sums);
+    recorder.run(graph).expect("a graph that ran");
+
+    for by in 1..=FRAMES {
+        let mut graph = Graph::new();
+
+        let staying = graph
+            .records_staying_in(&sums, BYTES)
+            .expect("what was kept");
+
+        graph
+            .compute(&add, over, &adding(u32::from(by)))
+            .writes_upon_records(summed::bound::SUMS, staying);
+
+        assert_eq!(recorder.run(graph).expect("a graph that ran").passes(), 1);
+    }
+
+    let mut failing = Graph::new();
+
+    let staying = failing
+        .records_staying_in(&sums, BYTES)
+        .expect("what was kept");
+
+    failing
+        .compute(&add, over, &adding(1000))
+        .writes_upon_records(summed::bound::SUMS, staying);
+    failing.records(0);
+
+    assert!(matches!(recorder.run(failing), Err(Error::NoRecords)));
+    assert!(sums.holds_records_of(BYTES) && !sums.holds_records_of(BYTES * 2));
+
+    let mut graph = Graph::new();
+
+    let left = graph.records_left_in(&sums, BYTES).expect("what was kept");
+    let reading = graph.read_records(left);
+    let ran = recorder.run(graph).expect("a graph that ran");
+
+    let (words, _) = ran.bytes(reading).as_chunks::<4>();
+    let whole = 7 + (1..=u32::from(FRAMES)).sum::<u32>();
+
+    assert_eq!(words.len(), COUNT as usize);
+    assert!(words.iter().all(|word| u32::from_ne_bytes(*word) == whole));
+
+    drop(recorder);
+    drop(sums);
+    drop(add);
+    drop(start);
     bench.heard_nothing();
 }

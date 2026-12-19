@@ -13,6 +13,7 @@ mod memory;
 mod overlay;
 mod pattern;
 mod posing;
+mod staying;
 mod upscaling;
 mod waiting;
 mod water;

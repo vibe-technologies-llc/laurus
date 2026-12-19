@@ -10,7 +10,9 @@ use laurus_color::{
     spectrum::{gathered, of_a_black_body, whole},
 };
 use laurus_platform::Size;
-use laurus_render::{Effort, Exposure, Finish, Fog, Material, Moon, Scene, Shot, Sky, Stars, View};
+use laurus_render::{
+    Effort, Exposure, Finish, Fog, Material, Moon, Placing, Placings, Scene, Shot, Sky, Stars, View,
+};
 
 use crate::{
     gpu_is_skipped,
@@ -57,6 +59,12 @@ struct Atmosphere {
     toward_the_sun: DVec3,
     working: [Bands; 3],
     around: Vec<Bands>,
+}
+
+fn stands_at(lit: &mut Lit, slot: u32, at: DVec3) {
+    let placing = lit.placings.get(slot).expect("what stands there").clone();
+
+    lit.placings.change(slot, Placing { at, ..placing });
 }
 
 fn bands(of: impl Fn(usize) -> f64) -> Bands {
@@ -381,10 +389,14 @@ fn far_things_are_hazed_as_much_as_the_air_before_them_adds_up_to() {
             view.position.x = aside;
 
             let [black, glowing] = [0, 1].map(|which| {
-                let mut placing = standing[which].clone();
+                let placing = standing.get(which).expect("a wall").clone();
 
-                placing.at = view.position + toward.as_dvec3() * kilometres * 1000.0;
-                lit.placings = vec![placing];
+                lit.placings = Placings::from_iter([placing]);
+                stands_at(
+                    &mut lit,
+                    0,
+                    view.position + toward.as_dvec3() * kilometres * 1000.0,
+                );
 
                 looked_at(&mut lit, sky, view, Effort::REFERENCE, 1)
             });
@@ -416,7 +428,7 @@ fn the_sky_is_as_bright_from_any_height_as_the_air_above_it_adds_up_to() {
 
     let mut lit = Lit::of(&[floor(0.5)]).seen_at(A_FEW_PIXELS);
 
-    lit.placings.clear();
+    lit.placings = Placings::new();
 
     for toward_the_sun in [at(35.0, 70.0), at(4.0, 70.0)] {
         let atmosphere = Atmosphere::under(toward_the_sun);
@@ -470,7 +482,7 @@ fn a_ridge_at_the_limit_of_sight_melts_into_the_sky_behind_it() {
         let mut lit = Lit::of(&[wall(toward, 2000.0, matt(0.0, 0.0))]).seen_at(A_FEW_PIXELS);
         let view = narrow(height, toward, IN_DAYLIGHT);
 
-        lit.placings[0].at = view.position + toward.as_dvec3() * 390_000.0;
+        stands_at(&mut lit, 0, view.position + toward.as_dvec3() * 390_000.0);
 
         for effort in [Effort::REFERENCE, Effort::LIVE] {
             let ridge = looked_at(&mut lit, day(sun), view, effort, 2);
@@ -510,8 +522,8 @@ fn a_mirror_shows_far_things_as_hazed_as_they_are() {
         ])
         .seen_at(A_FEW_PIXELS);
 
-        lit.placings[0].at = DVec3::new(0.0, 0.0, -2.0);
-        lit.placings[1].at = behind.as_dvec3() * kilometres * 1000.0;
+        stands_at(&mut lit, 0, DVec3::new(0.0, 0.0, -2.0));
+        stands_at(&mut lit, 1, behind.as_dvec3() * kilometres * 1000.0);
 
         let straight = looked_at(
             &mut lit,
@@ -553,7 +565,7 @@ fn what_is_far_is_as_bright_live_as_traced_to_the_end_with_air_and_fog_before_it
         height: 96,
     });
 
-    lit.placings[1].at = DVec3::new(0.0, 0.0, -9000.0);
+    stands_at(&mut lit, 1, DVec3::new(0.0, 0.0, -9000.0));
 
     let view = View {
         vertical_field: 0.6,
@@ -646,7 +658,7 @@ fn a_moon_shows_the_phase_it_lights_by() {
         height: 128,
     });
 
-    lit.placings.clear();
+    lit.placings = Placings::new();
 
     for (phase, share_lit) in [(0.0, 1.0), (90.0, 0.5), (130.0, 0.179)] {
         let sky = moonlit(phase, 20.0);
@@ -779,7 +791,7 @@ fn stars_stay_where_they_are_and_as_bright_as_the_eye_turns() {
         height: ACROSS as u32,
     });
 
-    lit.placings.clear();
+    lit.placings = Placings::new();
 
     let still = toward_the_stars(0.0);
     let first = stars_in(

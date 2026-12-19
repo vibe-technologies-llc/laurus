@@ -218,6 +218,7 @@ impl Renderer {
 
         let mut pointing = None;
         let mut looked_for: &[Sight] = &[];
+        let mut standing = None;
 
         let (mut seen, backdrop) = match showing {
             Showing::World(_) if world_in.is_empty() => (None, Backdrop::Nothing),
@@ -235,6 +236,7 @@ impl Renderer {
 
                 pointing = points_at;
                 looked_for = sights;
+                standing = Some(shot.scene.placings);
 
                 (Some((world, eye, readied)), Backdrop::Pattern)
             }
@@ -279,9 +281,9 @@ impl Renderer {
             let painted = self.painter.painted(&mut graph, world, eye, readied)?;
 
             away = Some(painted.away);
-            silhouettes = cover.and_then(|cover| {
+            silhouettes = cover.zip(standing).and_then(|(cover, placings)| {
                 self.painter
-                    .silhouettes(&mut graph, world, readied, &cover.outlines)
+                    .silhouettes(&mut graph, world, (readied, placings), &cover.outlines)
             });
 
             reading = pointing.map(|at| self.painter.found(&mut graph, &painted, at, size));
@@ -340,7 +342,7 @@ impl Renderer {
             let (_, _, readied) = seen.as_ref()?;
 
             Some(Found {
-                whose: readied.whose((number as usize).checked_sub(1)?)?,
+                whose: readied.whose(standing?, (number as u32).checked_sub(1)?)?,
                 metres_ahead,
             })
         });

@@ -133,13 +133,13 @@ impl Culled {
 }
 
 impl Sorted {
-    pub const fn counts(&mut self, is_cut: bool, indices: u32, times: u32) {
-        self.triangles += (indices / 3) as u64 * times as u64;
+    pub const fn counts(&mut self, is_cut: bool, indices: u32, (draws, each): (u32, u32)) {
+        self.triangles += (indices / 3) as u64 * draws as u64 * each as u64;
 
         if is_cut {
-            self.cut += 1;
+            self.cut += draws;
         } else {
-            self.solid += 1;
+            self.solid += draws;
         }
     }
 }
@@ -520,7 +520,7 @@ mod tests {
         let of = |count| {
             let mut sorted = Sorted::default();
 
-            sorted.counts(false, 3000, count);
+            sorted.counts(false, 3000, (1, count));
 
             Culls::worth_it(&sorted)
         };

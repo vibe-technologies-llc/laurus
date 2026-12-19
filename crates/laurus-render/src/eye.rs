@@ -1,8 +1,4 @@
-use std::{
-    cell::OnceCell,
-    collections::{BTreeMap, HashMap},
-    time::Duration,
-};
+use std::{cell::OnceCell, collections::BTreeMap, time::Duration};
 
 use glam::{DVec3, Mat3, Mat4, Vec2, Vec3, Vec4};
 use laurus_core::Grid;
@@ -11,24 +7,25 @@ use laurus_vk::{Kept, Records, Shared};
 
 use crate::{
     air::Heavens,
-    bodies::{Bodies, Cast, Key, Posing, Reach},
+    berths::{Berths, Dressed, Sent},
+    bodies::{Bodies, Posing},
     crowd::{BedId, Crowd, Standing, Wind, shares},
     culling::{Culls, Judging, SLOTS_OF_A_GROUP, Sorted},
     error::{Error, Result},
     heavens::{Charted, Overhead},
     lasting::Lasting,
-    lights::{Glows, Lights, lit},
+    lights::Lighting,
+    placings::{Edition, Placings},
     reveal::Reveal,
     scene::{Fog, Lamp, Placing, Scene, Sky, View},
     shaders,
     waves::waves,
-    world::{MeshId, World},
+    world::{MeshId, Stock, World},
 };
 
 const MOST_STANDING: u32 = (1 << 24) - 1;
 const IS_CUT: u32 = 1 << 31;
 const IS_A_SPRIG: u32 = 1 << 30;
-const STOOD_NOWHERE: u32 = u32::MAX;
 pub(crate) const NEAREST: f32 = 0.02;
 const LEAST_RADIUS_OF_A_LAMP: f32 = 1e-3;
 const SECONDS_AN_EYE_TAKES: f32 = 0.35;
@@ -153,7 +150,7 @@ pub struct Shot<'a> {
 struct Looked {
     view: View,
     shown: Size,
-    placings: Vec<Placing>,
+    placings: Edition,
     crowds: Vec<Crowd>,
     wind: Option<Wind>,
     lamps: Vec<Lamp>,
@@ -171,56 +168,49 @@ pub struct Eye {
     pub(crate) seen: Kept,
     pub(crate) bodies: Bodies,
     pub(crate) charted: Charted,
+    pub(crate) berths: Berths,
+    known: Option<Known>,
     before: Option<Looked>,
     traced_before: Option<Size>,
     settled: u32,
     index: u32,
-    lights: Option<Lights>,
+    lighting: Lighting,
     lights_numbered: u32,
     lights_seen: u32,
     culls: Option<Culls>,
     strewn_before: BTreeMap<(u64, BedId), Standing>,
 }
 
-pub(crate) struct Stood {
-    pub mesh: MeshId,
-    pub body: Option<Key>,
-    pub rows: [[f32; 4]; 3],
+#[derive(Clone)]
+struct Known {
+    meshes: Edition,
+    stock: Stock,
+    most: Sorted,
+    are_waved: bool,
 }
 
-struct StoodBefore<'a> {
-    placings: &'a [Placing],
-    by_whose: Option<HashMap<u64, (usize, &'a Placing)>>,
-}
+impl Known {
+    fn of(placings: &Placings, world: &World) -> Result<Self> {
+        let mut most = Sorted::default();
+        let mut are_waved = false;
 
-impl<'a> StoodBefore<'a> {
-    const fn among(placings: &'a [Placing]) -> Self {
-        Self {
-            placings,
-            by_whose: None,
+        for (mesh, count) in placings.meshes() {
+            let mesh = world.mesh(*mesh)?;
+
+            most.counts(world.is_cut(mesh.material), mesh.count, (*count, 1));
+            are_waved |= world.is_waved(mesh.material);
         }
+
+        Ok(Self {
+            meshes: placings.edition_of_the_meshes(),
+            stock: world.stock(),
+            most,
+            are_waved,
+        })
     }
 
-    fn of(&mut self, number: usize, placing: &'a Placing) -> (Option<usize>, &'a Placing) {
-        let same = |was: &&Placing| was.whose == placing.whose && was.mesh == placing.mesh;
-
-        if let Some(was) = self.placings.get(number).filter(same) {
-            return (Some(number), was);
-        }
-
-        let placings = self.placings;
-        let by_whose = self.by_whose.get_or_insert_with(|| {
-            placings
-                .iter()
-                .enumerate()
-                .map(|(number, was)| (was.whose, (number, was)))
-                .collect()
-        });
-
-        by_whose
-            .get(&placing.whose)
-            .filter(|(_, was)| same(was))
-            .map_or((None, placing), |(number, was)| (Some(*number), was))
+    fn is_still_so(&self, placings: &Placings, world: &World) -> bool {
+        self.meshes == placings.edition_of_the_meshes() && self.stock == world.stock()
     }
 }
 
@@ -233,12 +223,11 @@ pub(crate) struct Readied {
     pub exposure_before: f32,
     pub lowest_stop: f32,
     pub shows_stars: bool,
-    pub instances: Vec<u8>,
-    pub boxes: Vec<u8>,
+    pub from: [DVec3; 2],
+    pub sent: Sent,
     pub lights: Shared,
     pub boughs: Shared,
     pub lamps: Shared,
-    pub stood: Vec<Stood>,
     pub strewn: Option<Strewn>,
     pub written: OnceCell<Written>,
     pub judging: Judging,
@@ -248,6 +237,7 @@ pub(crate) struct Readied {
     pub shown: Size,
     pub jitter: [f32; 2],
     pub settled: u32,
+    index: u32,
     pub follows: bool,
     pub same_lights: bool,
     lights_numbered: u32,
@@ -343,15 +333,6 @@ pub fn stood(placing: &Placing, grid: &Grid, from: DVec3) -> [[f32; 4]; 3] {
     })
 }
 
-fn boxed(rows: &[[f32; 4]; 3], over: &Reach) -> [[f32; 4]; 3] {
-    rows.map(|[x, y, z, at]| {
-        let row = Vec3::new(x, y, z);
-        let [x, y, z] = (row * over.half).to_array();
-
-        [x, y, z, at + row.dot(over.centre)]
-    })
-}
-
 pub fn in_columns(rows: &[[f32; 4]; 3]) -> [[f32; 3]; 4] {
     [0, 1, 2, 3].map(|column| [0, 1, 2].map(|row| rows[row][column]))
 }
@@ -381,16 +362,6 @@ fn crowd_before<'a>(before: &'a [Crowd], number: usize, crowd: &'a Crowd) -> &'a
         .filter(same)
         .or_else(|| before.iter().find(same))
         .unwrap_or(crowd)
-}
-
-fn moves_in_the_wind(world: &World, scene: &Scene<'_>) -> bool {
-    let is_waved = |placing: &Placing| {
-        world
-            .mesh(placing.mesh)
-            .is_ok_and(|mesh| world.is_waved(mesh.material))
-    };
-
-    scene.crowds.iter().any(|crowd| crowd.bows > 0.0) || scene.placings.iter().any(is_waved)
 }
 
 fn strewn(
@@ -444,7 +415,7 @@ fn strewn(
             strewn.details.extend(detail.written(mesh, kind).bytes());
             strewn.meshes.push(detail.mesh);
             judging.details.extend(detailed.bytes());
-            judging.most.counts(is_cut, mesh.count, count);
+            judging.most.counts(is_cut, mesh.count, (1, count));
             listed += u64::from(count);
         }
 
@@ -481,9 +452,8 @@ impl Readied {
         &self.looked.view
     }
 
-    pub fn whose(&self, number: usize) -> Option<u64> {
-        self.looked
-            .placings
+    pub fn whose(&self, placings: &Placings, number: u32) -> Option<u64> {
+        placings
             .get(number)
             .map(|placing| placing.whose)
             .or_else(|| {
@@ -491,9 +461,13 @@ impl Readied {
                     .as_ref()?
                     .standing
                     .iter()
-                    .rfind(|standing| number >= standing.first_slot as usize)
+                    .rfind(|standing| number >= standing.first_slot)
                     .map(|standing| standing.whose)
             })
+    }
+
+    pub const fn index(&self) -> u32 {
+        self.index
     }
 
     pub const fn traced_over(&self) -> Size {
@@ -546,12 +520,19 @@ impl Eye {
             return Err(Error::NothingToSee);
         }
 
+        let known = match self.known.take() {
+            Some(known) if known.is_still_so(scene.placings, world) => known,
+            _ => Known::of(scene.placings, world)?,
+        };
+        let is_blown = known.are_waved || scene.crowds.iter().any(|crowd| crowd.bows > 0.0);
+        let most = self.known.insert(known).most;
+
         let looked = Looked {
             view: *view,
             shown,
-            placings: scene.placings.to_vec(),
+            placings: scene.placings.edition(),
             crowds: scene.crowds.to_vec(),
-            wind: scene.wind.filter(|_| moves_in_the_wind(world, scene)),
+            wind: scene.wind.filter(|_| is_blown),
             lamps: scene.lamps.to_vec(),
             sky: scene.sky,
             fog: scene.fog,
@@ -563,29 +544,26 @@ impl Eye {
             0
         };
         let index = self.index;
-        let mut posing = Posing::default();
-        let mut casts = Vec::with_capacity(scene.placings.len());
-        let mut bodies = Vec::with_capacity(scene.placings.len());
+        let posing = self.bodies.posed(world, scene.placings)?;
+        let (lit, are_numbered_alike) =
+            self.lighting
+                .lit(scene, world, (&self.bodies, &posing), view.position)?;
 
-        self.bodies.are_of(world);
-
-        for placing in scene.placings {
-            let (body, cast) = match self.bodies.posed(world, placing, &mut posing)? {
-                Some((key, cast)) => (Some(key), cast),
-                None => (None, Cast::at_rest(world.mesh(placing.mesh)?)),
-            };
-
-            bodies.push(body);
-            casts.push(cast);
-        }
-
-        let (lit, are_numbered_alike) = lit(&mut self.lights, scene, &casts, world, view.position)?;
+        let sent = self.berths.sends(
+            &Dressed {
+                world,
+                placings: scene.placings,
+                bodies: &self.bodies,
+                posing: &posing,
+                glows: &lit.of,
+            },
+            index,
+        )?;
 
         self.lights_numbered += u32::from(!are_numbered_alike);
 
         let lights_numbered = self.lights_numbered;
         let same_lights = lights_numbered == self.lights_seen;
-        let mut glows = lit.of.iter().copied().peekable();
         let follows = self
             .before
             .as_ref()
@@ -605,57 +583,8 @@ impl Eye {
 
         let moon = heavens.moon(exposure);
         let stars = heavens.stars(exposure);
-        let mut stood_before = StoodBefore::among(&before.placings);
-        let mut instances = Vec::new();
-        let mut standing = Vec::with_capacity(scene.placings.len());
-        let mut boxes = Vec::new();
-        let mut most = Sorted::default();
 
-        for (((number, placing), body), cast) in (0..).zip(scene.placings).zip(bodies).zip(casts) {
-            let mesh = world.mesh(placing.mesh)?;
-            let rows = stood(placing, &cast.grid, view.position);
-            let (stood_at, was) = stood_before.of(number as usize, placing);
-            let rows_before = stood(was, &cast.grid_before, before.view.position);
-            let glows = glows
-                .next_if(|(of, _)| *of == number)
-                .map_or(Glows::NOT, |(_, glows)| glows);
-            let is_cut = world.is_cut(mesh.material);
-
-            instances.extend(
-                shaders::Instance {
-                    world_from_grid: in_columns(&rows),
-                    world_from_grid_before: in_columns(&rows_before),
-                    corners: cast.corners,
-                    corners_before: cast.corners_before,
-                    indices: (mesh.indices.offset() / 4) as u32,
-                    material: mesh.material,
-                    first_light: glows.first_light,
-                    boughs: glows.boughs,
-                    slot_among_the_boughs: glows.slot,
-                }
-                .bytes(),
-            );
-            standing.push(Stood {
-                mesh: placing.mesh,
-                body,
-                rows,
-            });
-
-            boxes.extend(
-                shaders::Boxed {
-                    world_from_box: in_columns(&boxed(&rows, &cast.over)),
-                    first_index: (mesh.indices.offset() / 4) as u32,
-                    indices: mesh.count,
-                    kind: if is_cut { IS_CUT } else { 0 },
-                    slot_before: stood_at.map_or(STOOD_NOWHERE, |slot| slot as u32),
-                }
-                .bytes(),
-            );
-            most.counts(is_cut, mesh.count, 1);
-        }
-
-        let placings = scene.placings.len() as u32;
-        let slots = placings.max(1).next_multiple_of(SLOTS_OF_A_GROUP);
+        let slots = sent.slots().max(1).next_multiple_of(SLOTS_OF_A_GROUP);
         let mut judging = Judging {
             culls: self.culls,
             slots,
@@ -666,11 +595,6 @@ impl Eye {
         };
 
         let strewn = strewn(world, &looked, before, &self.strewn_before, &mut judging)?;
-
-        if instances.is_empty() {
-            instances.extend(shaders::Instance::ZEROED.bytes());
-            boxes.extend(shaders::Boxed::ZEROED.bytes());
-        }
 
         let mut lamps: Vec<u8> = scene
             .lamps
@@ -760,12 +684,11 @@ impl Eye {
             exposure_before,
             lowest_stop: scene.sky.lowest_stop_metered(),
             shows_stars: stars.is_some(),
-            instances,
-            boxes,
+            from: [view.position, before.view.position],
+            sent,
             lights: lit.table,
             boughs: lit.boughs,
             lamps: Shared::of(&lamps),
-            stood: standing,
             strewn,
             written: OnceCell::new(),
             judging,
@@ -775,6 +698,7 @@ impl Eye {
             shown,
             jitter: jitter.to_array(),
             settled,
+            index,
             follows,
             same_lights,
             lights_numbered,
@@ -788,6 +712,7 @@ impl Eye {
     pub(crate) fn saw(&mut self, readied: Readied) {
         self.bodies.stood(readied.posing);
         self.charted.saw(readied.overhead);
+        self.berths.saw(readied.sent);
         self.lasting.saw();
         self.strewn_before = readied
             .strewn
@@ -807,14 +732,11 @@ impl Eye {
 mod tests {
     use std::time::Duration;
 
-    use glam::{DVec3, Mat3, Vec2, Vec3};
+    use glam::{DVec3, Vec2, Vec3};
     use laurus_platform::Size;
 
-    use super::{Basis, NEAREST, StoodBefore, share_of_new_light};
-    use crate::{
-        scene::{Exposure, Placing, View},
-        world::MeshId,
-    };
+    use super::{Basis, NEAREST, share_of_new_light};
+    use crate::scene::{Exposure, View};
 
     const SIZE: Size = Size {
         width: 200,
@@ -857,41 +779,6 @@ mod tests {
         assert!(still.x > 0.0 && still.y < 0.0);
         assert!((shifted.x / shifted.w - still.x / still.w - 0.25).abs() < 1e-6);
         assert!((shifted.y / shifted.w - still.y / still.w + 0.5).abs() < 1e-6);
-    }
-
-    #[test]
-    fn what_stood_before_is_found_by_whose_it_is_wherever_it_is_listed() {
-        let standing = |whose, mesh, x| Placing {
-            whose,
-            mesh: MeshId::numbered(mesh),
-            turned: Mat3::IDENTITY,
-            at: DVec3::X * x,
-            pose: None,
-        };
-        let before = [
-            standing(7, 0, 1.0),
-            standing(8, 0, 2.0),
-            standing(9, 1, 3.0),
-        ];
-        let now = [
-            standing(8, 0, 2.5),
-            standing(9, 2, 3.5),
-            standing(10, 0, 4.5),
-            standing(7, 0, 1.5),
-        ];
-        let mut stood_before = StoodBefore::among(&before);
-
-        let found: Vec<(Option<usize>, f64)> = now
-            .iter()
-            .enumerate()
-            .map(|(number, placing)| stood_before.of(number, placing))
-            .map(|(slot, was)| (slot, was.at.x))
-            .collect();
-
-        assert_eq!(
-            found,
-            [(Some(1), 2.0), (None, 3.5), (None, 4.5), (Some(0), 1.0)]
-        );
     }
 
     #[test]

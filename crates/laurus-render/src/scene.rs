@@ -5,6 +5,7 @@ use laurus_platform::Size;
 
 use crate::{
     crowd::{Crowd, Wind},
+    placings::Placings,
     world::MeshId,
 };
 
@@ -92,8 +93,14 @@ impl View {
     }
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub struct Pose(Arc<[[[f32; 4]; 3]]>);
+
+impl PartialEq for Pose {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0) || self.0 == other.0
+    }
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Placing {
@@ -155,7 +162,7 @@ pub struct Fog {
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Scene<'a> {
-    pub placings: &'a [Placing],
+    pub placings: &'a Placings,
     pub crowds: &'a [Crowd],
     pub wind: Option<Wind>,
     pub lamps: &'a [Lamp],
