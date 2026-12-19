@@ -42,7 +42,10 @@ const DESCRIBED_AS_HDR: [u8; 4] = [BT2020_IN_H273, PQ_IN_H273, RGB_IN_H273, FULL
 pub enum Filming {
     Settled,
 
-    Walking { metres_a_second: f32 },
+    Walking {
+        metres_a_second: f32,
+        effort: Effort,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -113,7 +116,6 @@ fn walked(settled: Shot<'_>, frames_left: u32, metres_a_second: f32) -> Shot<'_>
             position: view.position - DVec3::from(right * metres_left),
             ..view
         },
-        effort: Effort::LIVE,
         since_the_last: FRAME,
         ..settled
     }
@@ -144,11 +146,14 @@ pub fn captured(gpu: &Gpu, stage: &Stage, capture: &Capture<'_>) -> Result<Vec<T
             pixels,
         ),
 
-        Filming::Walking { metres_a_second } => studio.filmed(
+        Filming::Walking {
+            metres_a_second,
+            effort,
+        } => studio.filmed(
             &stage.world,
-            (0..capture.frames)
-                .rev()
-                .map(|frames_left| walked(settled, frames_left, metres_a_second)),
+            (0..capture.frames).rev().map(|frames_left| {
+                walked(Shot { effort, ..settled }, frames_left, metres_a_second)
+            }),
             pixels,
         ),
     };

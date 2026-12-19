@@ -5,6 +5,8 @@ mod capture;
 #[cfg(target_os = "linux")]
 mod error;
 #[cfg(target_os = "linux")]
+mod governor;
+#[cfg(target_os = "linux")]
 mod session;
 #[cfg(target_os = "linux")]
 mod stage;
@@ -12,7 +14,7 @@ mod stage;
 mod walk;
 
 pub use laurus_platform::{Extent, Request, Size};
-pub use laurus_render::{Complaints, Gpu, Timed, Validation};
+pub use laurus_render::{Complaints, Effort, Gpu, Timed, Traced, Turns, Validation};
 
 #[cfg(target_os = "linux")]
 pub use crate::{

@@ -46,4 +46,6 @@ then the models' own.
   or BT.2020 under PQ in sixteen
   (`a_scene_is_staged_as_it_is_written_and_captured_with_its_colour_described`). With
   `--walking <pace>` it is the last frame of a walk to the view at sixty frames a second, as a
-  window would show it (`Filming`), which is how the live picture is set beside the reference.
+  window would show it (`Filming`), which is how the live picture is set beside the reference;
+  `--traced <percent>` traces it at that share of each side. A window's own share is the
+  `Governor`'s (`render.md`).

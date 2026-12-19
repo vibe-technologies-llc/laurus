@@ -6,7 +6,8 @@ use laurus_core::{Coding, Corner, Grid};
 use laurus_platform::Size;
 use laurus_render::{
     ColoursIn, Cone, Cut, Effort, Exposure, Finish, Gpu, Lamp, Loader, Material, MeshId, Placing,
-    Room, Scene, Shape, Shot, Sky, Studio, Texels, Textured, Turns, Validation, View, World,
+    Room, Scene, Shape, Shot, Sky, Studio, Texels, Textured, Traced, Turns, Validation, View,
+    World,
 };
 
 use crate::gpu_is_skipped;
@@ -179,7 +180,16 @@ impl Lit {
         effort: Effort,
         views: impl IntoIterator<Item = View>,
     ) -> Vec<[f32; 4]> {
-        let shots = views.into_iter().map(|view| Shot {
+        self.filmed_by(lamps, sky, views.into_iter().map(|view| (view, effort)))
+    }
+
+    fn filmed_by(
+        &mut self,
+        lamps: &[Lamp],
+        sky: Sky,
+        looks: impl IntoIterator<Item = (View, Effort)>,
+    ) -> Vec<[f32; 4]> {
+        let shots = looks.into_iter().map(|(view, effort)| Shot {
             scene: Scene {
                 placings: &self.placings,
                 lamps,
@@ -369,9 +379,16 @@ fn light_reused_across_pixels_and_frames_is_as_bright_as_it_should_be_still_or_m
     };
     let wanted_on_the_floor = 160.0 / 16.0 * 0.5 / PI;
 
-    for turns in [Turns::All, Turns::EveryOther, Turns::OneInFour] {
+    for (turns, percent) in [
+        (Turns::All, 100),
+        (Turns::EveryOther, 100),
+        (Turns::OneInFour, 100),
+        (Turns::EveryOther, 50),
+        (Turns::OneInFour, 67),
+    ] {
         let effort = Effort {
             turns,
+            traced: Traced::percent_of_each_side(percent),
             ..Effort::LIVE
         };
 
@@ -386,11 +403,11 @@ fn light_reused_across_pixels_and_frames_is_as_bright_as_it_should_be_still_or_m
 
             assert!(
                 near(found, wanted_in_the_room, 0.015),
-                "{turns:?} {step}: {found} against {wanted_in_the_room}"
+                "{turns:?} {percent} {step}: {found} against {wanted_in_the_room}"
             );
             assert!(
                 near(on_the_floor, wanted_on_the_floor, 0.015),
-                "{turns:?} {step}: {on_the_floor} against {wanted_on_the_floor}"
+                "{turns:?} {percent} {step}: {on_the_floor} against {wanted_on_the_floor}"
             );
         }
     }
@@ -420,15 +437,70 @@ fn a_still_view_played_live_settles_into_the_mean_of_what_was_traced() {
         ..Effort::REFERENCE
     };
 
-    let still = mean_nits(&lit.filmed(&[], NIGHT, Effort::LIVE, repeat_n(view, 400)));
     let wanted = mean_nits(&lit.filmed(&[], NIGHT, deep_enough, repeat_n(view, 256)));
 
-    assert!(
-        (still - wanted).abs().max_element() < wanted.x * 0.01,
-        "{still} against {wanted}"
-    );
+    for percent in [100, 50] {
+        let effort = Effort {
+            traced: Traced::percent_of_each_side(percent),
+            ..Effort::LIVE
+        };
+        let still = mean_nits(&lit.filmed(&[], NIGHT, effort, repeat_n(view, 400)));
+
+        assert!(
+            (still - wanted).abs().max_element() < wanted.x * 0.01,
+            "{percent}: {still} against {wanted}"
+        );
+    }
 
     lit.heard_nothing();
+}
+
+#[test]
+fn what_is_remembered_outlives_a_change_of_how_much_is_traced() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let reflects = 0.5;
+    let mut room = Lit::of(
+        &Chamber {
+            half: 2.0,
+            material: matt(reflects, 3.0),
+        }
+        .squares(),
+    );
+    let in_the_room = held(DVec3::ZERO, Vec3::NEG_Z, Vec3::Y, NO_STOPS);
+    let hurried = Effort {
+        turns: Turns::OneInFour,
+        traced: Traced::percent_of_each_side(50),
+        ..Effort::LIVE
+    };
+    let spread = |light: &[[f32; 4]]| {
+        let mean = mean_nits(light).y / NITS_AT_ONE;
+        let square = light
+            .iter()
+            .map(|pixel| (pixel[1] - mean).powi(2))
+            .sum::<f32>();
+
+        (square / light.len() as f32).sqrt() / mean
+    };
+
+    let after_a_change = room.filmed_by(
+        &[],
+        NIGHT,
+        walked(in_the_room, DVec3::X * 0.001, 33)
+            .zip((0..33).map(|frame| if frame < 32 { Effort::LIVE } else { hurried })),
+    );
+    let at_first = room.filmed(&[], NIGHT, hurried, [in_the_room]);
+
+    assert!(
+        spread(&after_a_change) * 4.0 < spread(&at_first),
+        "{} against {}",
+        spread(&after_a_change),
+        spread(&at_first)
+    );
+
+    room.heard_nothing();
 }
 
 #[test]
@@ -571,4 +643,43 @@ fn a_metered_picture_is_shown_alike_however_bright_the_scene_is() {
 
     assert!((shown[1] - shown[0]).abs() < 0.01, "{shown:?}");
     assert!((0.4..0.5).contains(&shown[0]), "{shown:?}");
+}
+
+#[test]
+fn a_floor_half_in_the_shade_is_sunlit_alike_live_and_traced_to_the_end() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let mut lit = Lit::of(&[
+        floor(0.5),
+        Square {
+            centre: Vec3::new(4.5, 5.0, 0.0),
+            right: Vec3::X * 2.0,
+            up: Vec3::Z * 4.0,
+            material: matt(0.5, 0.0),
+        },
+    ]);
+    let day = Sky {
+        toward_the_sun: Vec3::new(0.5, 1.0, 0.0),
+        ..Sky::default()
+    };
+    let view = down_at_the_floor(Exposure::Held { stops: 14.0 });
+
+    let deep_enough = Effort {
+        bounces: Effort::LIVE.bounces,
+        ..Effort::REFERENCE
+    };
+    let wanted = mean_nits(&lit.filmed(&[], day, deep_enough, repeat_n(view, 256)));
+
+    for step in [DVec3::ZERO, DVec3::Z * 0.001] {
+        let found = mean_nits(&lit.filmed(&[], day, Effort::LIVE, walked(view, step, 40)));
+
+        assert!(
+            (found - wanted).abs().max_element() < wanted.max_element() * 0.02,
+            "{step}: {found} against {wanted}"
+        );
+    }
+
+    lit.heard_nothing();
 }

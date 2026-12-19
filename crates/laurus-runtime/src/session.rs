@@ -6,11 +6,12 @@ use std::{
 
 use laurus_color::ImageDescription;
 use laurus_platform::{Event, Key, Press, Request, Size, Wait, Window as _};
-use laurus_render::{Complaints, Drawn, Effort, Eye, Renderer, Seen, Shot, Validation};
+use laurus_render::{Complaints, Drawn, Eye, Renderer, Seen, Shot, Validation};
 
 use crate::{
     backend::Window,
     error::{Error, Result},
+    governor::Governor,
     stage::{Folders, Stage},
     walk::Walk,
 };
@@ -25,6 +26,7 @@ struct Playing {
     stage: Stage,
     eye: Eye,
     walk: Walk,
+    governor: Governor,
     last: Instant,
 }
 
@@ -36,6 +38,7 @@ pub struct Session {
     not_declarable: Option<ImageDescription>,
 }
 
+const TIME_OF_A_FRAME: Duration = Duration::from_nanos(16_666_667);
 const VIEWS_BY_KEY: [Key; 9] = [
     Key::Digit1,
     Key::Digit2,
@@ -97,6 +100,7 @@ impl Session {
             stage,
             eye: Eye::new(),
             walk,
+            governor: Governor::new(TIME_OF_A_FRAME),
             last: Instant::now(),
         });
 
@@ -173,17 +177,23 @@ impl Session {
                 shot: Shot {
                     scene: playing.stage.scene(),
                     view: playing.walk.view(),
-                    effort: Effort::LIVE,
+                    effort: playing.governor.effort(),
                     size: self.renderer.size(),
                     since_the_last,
                 },
             }
         });
 
-        self.renderer
+        let drawn = self
+            .renderer
             .draw(seen)
-            .map(Step::Drew)
-            .map_err(|source| Error::Render { source })
+            .map_err(|source| Error::Render { source })?;
+
+        if let Some(playing) = self.playing.as_mut().filter(|_| drawn == Drawn::Presented) {
+            playing.governor.hear(self.renderer.device_took());
+        }
+
+        Ok(Step::Drew(drawn))
     }
 
     pub fn run(mut self) -> Result<()> {

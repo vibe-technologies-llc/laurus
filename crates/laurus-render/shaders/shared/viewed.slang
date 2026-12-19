@@ -23,6 +23,8 @@ public struct Frame
     public uint candidates;
     public float brightest;
     public uint turns;
+    public uint2 shown;
+    public uint2 sizeBefore;
 };
 
 [[vk::binding(0, 0)]] public ConstantBuffer<Frame> frame;

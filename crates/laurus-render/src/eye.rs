@@ -57,12 +57,40 @@ impl Turns {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Traced(u32);
+
+impl Traced {
+    const PARTS: u32 = 100;
+    const LEAST: u32 = 25;
+    pub const WHOLE: Self = Self(Self::PARTS);
+
+    pub const fn percent_of_each_side(percent: u32) -> Self {
+        if percent < Self::LEAST {
+            Self(Self::LEAST)
+        } else if percent > Self::PARTS {
+            Self::WHOLE
+        } else {
+            Self(percent)
+        }
+    }
+
+    fn of(self, size: Size) -> Size {
+        let [width, height] = [size.width, size.height].map(|across| {
+            (u64::from(across) * u64::from(self.0)).div_ceil(u64::from(Self::PARTS)) as u32
+        });
+
+        Size { width, height }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Effort {
     pub bounces: u32,
     pub candidates: u32,
     pub brightest: f32,
     pub turns: Turns,
+    pub traced: Traced,
     pub reconstructed: bool,
 }
 
@@ -72,6 +100,7 @@ impl Effort {
         candidates: 8,
         brightest: 10.0,
         turns: Turns::EveryOther,
+        traced: Traced::WHOLE,
         reconstructed: true,
     };
     pub const REFERENCE: Self = Self {
@@ -79,8 +108,17 @@ impl Effort {
         candidates: 16,
         brightest: 25.0,
         turns: Turns::All,
+        traced: Traced::WHOLE,
         reconstructed: false,
     };
+
+    const fn however_hurried(self) -> Self {
+        Self {
+            turns: Turns::All,
+            traced: Traced::WHOLE,
+            ..self
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -95,7 +133,7 @@ pub struct Shot<'a> {
 #[derive(Clone, Debug, PartialEq)]
 struct Looked {
     view: View,
-    size: Size,
+    shown: Size,
     placings: Vec<Placing>,
     lamps: Vec<Lamp>,
     sky: Sky,
@@ -108,6 +146,7 @@ pub struct Eye {
     pub(crate) metered: Kept,
     pub(crate) lasting: Lasting,
     before: Option<Looked>,
+    traced_before: Option<Size>,
     settled: u32,
     index: u32,
     table: Option<LightTable>,
@@ -143,6 +182,9 @@ pub(crate) struct Readied {
     pub solid: Vec<Draw>,
     pub cut: Vec<Draw>,
     pub size: Size,
+    pub size_before: Size,
+    pub shown: Size,
+    pub jitter: [f32; 2],
     pub settled: u32,
     pub follows: bool,
     pub same_lights: bool,
@@ -388,9 +430,11 @@ impl Eye {
             ref scene,
             ref view,
             effort,
-            size,
+            size: shown,
             since_the_last,
         } = *shot;
+
+        let size = effort.traced.of(shown);
 
         if size.width == 0 || size.height == 0 {
             return Err(Error::NothingToSee);
@@ -398,11 +442,11 @@ impl Eye {
 
         let looked = Looked {
             view: *view,
-            size,
+            shown,
             placings: scene.placings.to_vec(),
             lamps: scene.lamps.to_vec(),
             sky: scene.sky,
-            effort,
+            effort: effort.however_hurried(),
         };
         let settled = if self.before.as_ref() == Some(&looked) {
             self.settled
@@ -420,10 +464,12 @@ impl Eye {
         let follows = self
             .before
             .as_ref()
-            .is_some_and(|before| before.effort.reconstructed && before.size == size);
+            .is_some_and(|before| before.effort.reconstructed && before.shown == shown);
         let before = self.before.as_ref().unwrap_or(&looked);
         let basis = Basis::of(view, size);
-        let basis_before = Basis::of(&before.view, size);
+        let size_before = self.traced_before.unwrap_or(size);
+
+        let basis_before = Basis::of(&before.view, size_before);
         let jitter =
             Vec2::from(HALTON.map(|base| radical(index % 4096 + 1, base))) - Vec2::splat(0.5);
         let shift = jitter * 2.0 / Vec2::new(size.width as f32, size.height as f32);
@@ -527,6 +573,8 @@ impl Eye {
             candidates: effort.candidates,
             brightest: effort.brightest,
             turns: effort.turns.frames(),
+            shown: [shown.width, shown.height],
+            size_before: [size_before.width, size_before.height],
         };
 
         Ok(Readied {
@@ -539,6 +587,9 @@ impl Eye {
             solid,
             cut,
             size,
+            size_before,
+            shown,
+            jitter: jitter.to_array(),
             settled,
             follows,
             same_lights,
@@ -550,6 +601,7 @@ impl Eye {
 
     pub(crate) fn saw(&mut self, readied: Readied) {
         self.before = Some(readied.looked);
+        self.traced_before = Some(readied.size);
         self.settled = readied.settled + 1;
         self.lights_seen = readied.lights_made;
         self.index = self.index.wrapping_add(1);

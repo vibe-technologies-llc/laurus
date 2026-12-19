@@ -17,8 +17,8 @@ mod here {
     };
 
     use laurus_runtime::{
-        Capture, Extent, Filming, Folders, Gpu, Request, Session, Size, Stage, Timed, Validation,
-        captured,
+        Capture, Effort, Extent, Filming, Folders, Gpu, Request, Session, Size, Stage, Timed,
+        Traced, Validation, captured,
     };
 
     use crate::{asked::Asked, error::Result};
@@ -76,6 +76,7 @@ mod here {
                 view,
                 frames,
                 pace,
+                traced,
                 size: [width, height],
                 hdr,
                 times,
@@ -93,7 +94,14 @@ mod here {
                         size: Size { width, height },
                         frames,
                         filming: pace.map_or(Filming::Settled, |metres_a_second| {
-                            Filming::Walking { metres_a_second }
+                            Filming::Walking {
+                                metres_a_second,
+                                effort: Effort {
+                                    traced: traced
+                                        .map_or(Traced::WHOLE, Traced::percent_of_each_side),
+                                    ..Effort::LIVE
+                                },
+                            }
                         }),
                         hdr,
                         into: &into,

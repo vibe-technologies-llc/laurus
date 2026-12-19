@@ -10,6 +10,8 @@ pub enum Error {
     NotACount { word: String },
     #[error("{word} is not a pace in metres a second")]
     NotAPace { word: String },
+    #[error("{word} is not a share from 1 to 100")]
+    NotAPercent { word: String },
     #[error("{word} is not a size such as 1920x1080")]
     NotASize { word: String },
     #[error("{word} is one word too many")]

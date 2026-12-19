@@ -237,17 +237,19 @@ impl Painter {
         readied: &Readied,
         light: Picture,
     ) -> Picture {
-        let size = readied.size;
+        let shown = readied.shown;
         let had = graph
-            .picture_left_in(&eye.mean, size, Format::FourFloats)
+            .picture_left_in(&eye.mean, shown, Format::FourFloats)
             .filter(|_| readied.settled > 0);
 
         let settling = Settling {
-            size: [size.width, size.height],
+            traced: [readied.size.width, readied.size.height],
+            shown: [shown.width, shown.height],
+            jitter: readied.jitter,
             before: had.map_or(0, |_| readied.settled),
         };
-        let blank = graph.picture(size, Format::FourFloats);
-        let mut pass = graph.compute(&self.settled, size, &settling.bytes());
+        let blank = graph.picture(shown, Format::FourFloats);
+        let mut pass = graph.compute(&self.settled, shown, &settling.bytes());
 
         pass.reads(settled::bound::LIGHT, light)
             .reads(settled::bound::HAD, had.unwrap_or(light));
@@ -283,7 +285,7 @@ impl Painter {
             let mean = self.settled(graph, eye, readied, found.raw);
 
             self.reconstruction
-                .eased(graph, readied.size, readied.settled, found.resolved, mean)
+                .eased(graph, readied.shown, readied.settled, found.resolved, mean)
         } else {
             let light = self.traced(graph, world, readied, &given);
 
@@ -310,7 +312,7 @@ impl Painter {
         };
 
         let metering = Metering {
-            size: [readied.size.width, readied.size.height],
+            size: [readied.shown.width, readied.shown.height],
             exposure: readied.view().exposure.while_tracing(),
             brighter,
             share: had.map_or(1.0, |_| readied.share_of_new_light),

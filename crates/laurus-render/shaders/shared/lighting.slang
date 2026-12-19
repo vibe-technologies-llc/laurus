@@ -335,7 +335,19 @@ public struct Sunlit
 {
     public float3 light;
     public float3 toward;
+    public float3 reached;
 };
+
+float3 sunlightToward(Lobes lobes, float3 toward)
+{
+    return frame.sunlight
+        * heeded(1.0 / frame.solidAngleOfTheSun, densityOf(lobes, toward));
+}
+
+public float3 sunlightWithNothingInItsWay(Lobes lobes)
+{
+    return sunlightToward(lobes, frame.towardTheSun) * scatteredBy(lobes, frame.towardTheSun);
+}
 
 public Sunlit sunlightOn(Surface surface, Lobes lobes, inout Chance chance)
 {
@@ -349,15 +361,15 @@ public Sunlit sunlightOn(Surface surface, Lobes lobes, inout Chance chance)
         frame.towardTheSun,
         float3(sine * cos(around), sine * sin(around), cosine));
     sunlit.light = 0.0;
+    sunlit.reached = 0.0;
 
     if (!surface.mayReach(sunlit.toward) || densityOf(lobes, sunlit.toward) <= 0.0)
     {
         return sunlit;
     }
 
-    sunlit.light = frame.sunlight
-        * heeded(1.0 / frame.solidAngleOfTheSun, densityOf(lobes, sunlit.toward))
-        * reaching(surface.leftFrom(false), sunlit.toward, FARTHEST, chance);
+    sunlit.reached = reaching(surface.leftFrom(false), sunlit.toward, FARTHEST, chance);
+    sunlit.light = sunlightToward(lobes, sunlit.toward) * sunlit.reached;
 
     return sunlit;
 }

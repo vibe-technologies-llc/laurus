@@ -102,6 +102,19 @@ missing.** Supporting one would mean writing the raster lighting path this desig
   (`diffuseShareOf`, `specularShareOf`), so texture is never blurred: `blended` mixes frames and
   measures the spread, `smoothed` widens five times by that spread, `composed` puts the surface
   back, `resolved` takes the stairs off the edges with the jitter.
+- **What is filtered of the sun is only how much of it arrives.** `lit` writes that share
+  (`sunReached`), `shaded` mixes it through time and drops what it remembered where its
+  neighbours say the shadow moved, and `composed` multiplies it by the sun on the surface itself.
+  Filtered as light, the shadow of a cable and the weave of a cloth were smeared away
+  (`a_floor_half_in_the_shade_is_sunlit_alike_live_and_traced_to_the_end`).
+- **Fewer pixels are traced than are shown** (`Traced`, the share of each side). Everything up to
+  `composed` runs at the traced size, on the texture detail of the shown one; `resolved` and
+  `settled` gather the shown picture from where the jitter put each sample. Two thirds of each
+  side costs about half and is hard to tell from the whole.
+- **A change of the traced size forgets nothing.** Every history is read through `sizeBefore`
+  (`amongThePixelsBefore`); dropping them darkened the picture for a dozen frames, the light being
+  found again by chance (`what_is_remembered_outlives_a_change_of_how_much_is_traced`). Nor does it
+  restart what a still view has settled into (`however_hurried`).
 - **A still view settles into the truth.** `lit` also writes `raw`, made only from this frame's
   own samples; the mean of it has no bias from reuse, and `eased` hands the picture over to it
   between 48 and 304 still frames
@@ -113,6 +126,10 @@ missing.** Supporting one would mean writing the raster lighting path this desig
   picture through the filter and stayed in its history, so `surface` writes none.
 - **What a frame costs is measured, not guessed**: `laurus capture --times` prints how long the
   device took over each pass.
+- **The `Governor` keeps a frame inside its time** (`laurus-runtime`): it hears what the device
+  took (`device_took`) and moves along `LEVELS`, pairs of `Turns` and traced size in falling cost.
+  Down at once to the level predicted to fit, by the middle of the last few frames, so one late
+  frame moves nothing; up one at a time after a wait that doubles whenever a rise did not hold.
 
 ## Scale
 

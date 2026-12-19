@@ -12,11 +12,12 @@ const MOST_ACROSS: u32 = 16_384;
 
 pub const HELP: &str = "laurus [scene] [--view name]
 laurus capture <scene> [--view name] [--frames n] [--size WxH] [--hdr] [--out file.png]
-               [--walking metres-a-second] [--times]
+               [--walking metres-a-second] [--traced percent] [--times]
 laurus views <scene>
 
 A scene is a path to its file, or the name of one in the scenes folder.
 A capture settles on a still view, or is the last frame of a walk to it as it is played.
+With --traced each side of a walk's frame is traced at that share of what is shown.
 With --times it says how long the device took over each pass of a frame.";
 
 #[derive(Clone, Debug, PartialEq)]
@@ -37,6 +38,7 @@ pub enum Asked {
         view: Option<String>,
         frames: u32,
         pace: Option<f32>,
+        traced: Option<u32>,
         size: [u32; 2],
         hdr: bool,
         times: bool,
@@ -50,6 +52,7 @@ struct Options {
     view: Option<String>,
     frames: Option<u32>,
     pace: Option<f32>,
+    traced: Option<u32>,
     size: Option<[u32; 2]>,
     hdr: bool,
     times: bool,
@@ -69,6 +72,13 @@ fn size(value: &str) -> Option<[u32; 2]> {
 
 fn pace(value: &str) -> Option<f32> {
     value.parse::<f32>().ok().filter(|pace| pace.is_finite())
+}
+
+fn percent(value: &str) -> Option<u32> {
+    value
+        .parse::<u32>()
+        .ok()
+        .filter(|part| (1..=100).contains(part))
 }
 
 fn scene(word: &str) -> PathBuf {
@@ -116,6 +126,13 @@ impl Options {
                     options.pace = Some(pace(&asked).ok_or(Error::NotAPace { word: asked })?);
                 }
 
+                "--traced" => {
+                    let asked = value()?;
+
+                    options.traced =
+                        Some(percent(&asked).ok_or(Error::NotAPercent { word: asked })?);
+                }
+
                 "--size" => {
                     let asked = value()?;
 
@@ -157,6 +174,7 @@ impl Asked {
                 view: options.view,
                 frames: options.frames.unwrap_or(FRAMES_OF_A_CAPTURE),
                 pace: options.pace,
+                traced: options.traced,
                 size: options.size.unwrap_or(SIZE_OF_A_CAPTURE),
                 hdr: options.hdr,
                 times: options.times,
@@ -206,13 +224,14 @@ mod tests {
     #[test]
     fn a_capture_takes_its_options_in_any_order() {
         assert_eq!(
-            asked("capture --size 64x32 bistro --hdr --frames 8 --view Camera --out a.png --walking 1.5 --times")
+            asked("capture --size 64x32 bistro --hdr --frames 8 --view Camera --out a.png --walking 1.5 --times --traced 50")
                 .unwrap(),
             Asked::Capture {
                 scene: PathBuf::from("scenes/bistro.toml"),
                 view: Some("Camera".to_owned()),
                 frames: 8,
                 pace: Some(1.5),
+                traced: Some(50),
                 size: [64, 32],
                 hdr: true,
                 times: true,
@@ -239,6 +258,10 @@ mod tests {
         assert!(matches!(
             asked("capture bistro --walking inf"),
             Err(Error::NotAPace { word }) if word == "inf"
+        ));
+        assert!(matches!(
+            asked("capture bistro --traced 0"),
+            Err(Error::NotAPercent { word }) if word == "0"
         ));
         assert!(matches!(
             asked("bistro --view"),

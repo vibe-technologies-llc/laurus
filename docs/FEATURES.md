@@ -75,7 +75,8 @@ Each is taken when the work it belongs to starts, and recorded with its reason i
 - [M] **Mesh shaders for the visibility pass**, optional and probed.
 - [M] **Frame pacing on Wayland.** Presentation feedback, the fifo and commit-timing
   protocols, tearing where asked for. Hans timed its benchmarks under X11 because Wayland
-  paced to the refresh; here Wayland is the only path and must be measurable.
+  paced to the refresh; here Wayland is the only path and must be measurable. The governor holds
+  a sixtieth of a second until the display's own refresh is known here.
 - [S] **Latency.** The present-wait and vendor anti-lag paths.
 
 ## World and scale
@@ -139,11 +140,10 @@ distance. One system decides it for everything the frame pays for, and one gover
 - [M] **Simulation that follows attention.** Entities far from every view tick less often:
   scripts, animation graphs, physics asleep or on a coarser step, with the rule that nothing
   the player can observe changes its outcome because of it.
-- [L] **A governor that holds the frame.** A late frame is a defect, so one controller
-  spends a budget rather than a settings menu flipping features: from measured GPU and CPU
-  time it moves, in a stated order and with hysteresis, the traced resolution handed to the
-  upscaler, rays a pixel and the depth of a path, the pixel error the cuts aim for, and the
-  work streaming may do this frame. A quality setting is a target for it, not a switch.
+- [M] **The governor, over everything.** It moves the traced size and the paths a pixel by the
+  device's time (`render.md`). Left, as each lands: the depth of a path, the pixel error the cuts
+  aim for, the work streaming may do in a frame, and the processor's own time; and a quality
+  setting that is a target for it, not a switch.
 - [S] **Seeing the detail.** Views that colour clusters by level and by projected error,
   show where the traced cut and the rasterized one differ, and what is resident against what
   was wanted.

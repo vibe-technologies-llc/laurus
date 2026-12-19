@@ -35,7 +35,9 @@ float2 betweenCorners(float3 a, float3 b, float3 c, float3 along)
 
 float2 heldToATexture(float2 stretched)
 {
-    return clamp(stretched, -MOST_OF_A_TEXTURE_A_PIXEL, MOST_OF_A_TEXTURE_A_PIXEL);
+    float sharper = float(frame.size.y) / float(frame.shown.y);
+
+    return clamp(stretched * sharper, -MOST_OF_A_TEXTURE_A_PIXEL, MOST_OF_A_TEXTURE_A_PIXEL);
 }
 
 float2 onScreen(float4x4 clipFromWorld, float3 place)

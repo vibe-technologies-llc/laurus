@@ -9,8 +9,8 @@ use crate::{
     gpu::Gpu,
     painter::{Surfaces, shows_the_world},
     shaders::{
-        Blending, Easing, Merged, Resolving, Reusing, Smoothing, blended, bounced, composed, eased,
-        lit, merged, resolved, reused, smoothed,
+        Blending, Easing, Merged, Resolving, Reusing, Shading, Smoothing, blended, bounced,
+        composed, eased, lit, merged, resolved, reused, shaded, smoothed,
     },
     world::World,
 };
@@ -29,6 +29,7 @@ pub struct Lasting {
     bounces: Kept,
     scattered: Kept,
     mirrored: Kept,
+    sun: Kept,
     moments: Kept,
     resolved: Kept,
 }
@@ -45,6 +46,7 @@ pub struct Given {
 struct Light {
     scattered: Picture,
     mirrored: Picture,
+    sun: Picture,
 }
 
 #[derive(Clone, Copy)]
@@ -71,6 +73,7 @@ pub struct Reconstruction {
     bounced: Compute,
     merged: Compute,
     lit: Compute,
+    shaded: Compute,
     blended: Compute,
     smoothed: Compute,
     composed: Compute,
@@ -120,6 +123,7 @@ impl Reconstruction {
             bounced: Compute::new(device, &bounced::PROGRAM, &bounced::COMPUTE_MAIN)?,
             merged: Compute::new(device, &merged::PROGRAM, &merged::COMPUTE_MAIN)?,
             lit: Compute::new(device, &lit::PROGRAM, &lit::COMPUTE_MAIN)?,
+            shaded: Compute::new(device, &shaded::PROGRAM, &shaded::COMPUTE_MAIN)?,
             blended: Compute::new(device, &blended::PROGRAM, &blended::COMPUTE_MAIN)?,
             smoothed: Compute::new(device, &smoothed::PROGRAM, &smoothed::COMPUTE_MAIN)?,
             composed: Compute::new(device, &composed::PROGRAM, &composed::COMPUTE_MAIN)?,
@@ -140,7 +144,10 @@ impl Reconstruction {
         let size = readied.size;
         let bytes = bytes_for(size, BYTES_OF_A_RESERVOIR);
         let had = graph
-            .records_left_in(&lasting.reservoirs, bytes)
+            .records_left_in(
+                &lasting.reservoirs,
+                bytes_for(readied.size_before, BYTES_OF_A_RESERVOIR),
+            )
             .filter(|_| before.is_some() && readied.same_lights);
         let blank = graph.records(bytes);
         let fresh = graph.picture(size, Format::FourHalves);
@@ -210,7 +217,10 @@ impl Reconstruction {
         let size = readied.size;
         let bytes = bytes_for(size, BYTES_OF_A_BOUNCE);
         let had = graph
-            .records_left_in(&lasting.bounces, bytes)
+            .records_left_in(
+                &lasting.bounces,
+                bytes_for(readied.size_before, BYTES_OF_A_BOUNCE),
+            )
             .filter(|_| before.is_some());
         let blank = graph.records(bytes);
         let merging = Merged {
@@ -245,7 +255,7 @@ impl Reconstruction {
         bounces: Bounces,
     ) -> (Light, Picture) {
         let size = readied.size;
-        let [scattered, mirrored] = [(); 2].map(|()| graph.picture(size, Format::FourHalves));
+        let [scattered, mirrored, sun] = [(); 3].map(|()| graph.picture(size, Format::FourHalves));
         let raw = graph.picture(size, Format::FourHalves);
         let mut pass = graph.compute(&self.lit, size, &[]);
 
@@ -264,9 +274,47 @@ impl Reconstruction {
         let light = Light {
             scattered: pass.writes(lit::bound::SCATTERED_LIGHT, scattered),
             mirrored: pass.writes(lit::bound::MIRRORED_LIGHT, mirrored),
+            sun: pass.writes(lit::bound::SUN_REACHED, sun),
         };
 
         (light, pass.writes(lit::bound::RAW, raw))
+    }
+
+    fn shaded<'a>(
+        &'a self,
+        graph: &mut Graph<'a>,
+        lasting: &'a Lasting,
+        readied: &Readied,
+        surfaces: &Surfaces,
+        light: Light,
+        before: Option<Before>,
+    ) -> Light {
+        let size = readied.size;
+        let had = graph
+            .picture_left_in(&lasting.sun, readied.size_before, Format::FourHalves)
+            .filter(|_| before.is_some());
+        let shading = Shading {
+            remembers: had.is_some().into(),
+        };
+        let before = before.unwrap_or_else(|| Before::of(surfaces));
+        let blank = graph.picture(size, Format::FourHalves);
+
+        let mut pass = graph.compute(&self.shaded, size, &shading.bytes());
+
+        pass.shares(shaded::bound::FRAME, &readied.frame)
+            .reads(shaded::bound::FACING, surfaces.facing)
+            .reads(shaded::bound::AWAY, surfaces.away)
+            .reads(shaded::bound::MOTION, surfaces.motion)
+            .reads(shaded::bound::FACING_BEFORE, before.facing)
+            .reads(shaded::bound::AWAY_BEFORE, before.away)
+            .reads(shaded::bound::SUN_REACHED, light.sun)
+            .reads(shaded::bound::SUN_BEFORE, had.unwrap_or(light.sun));
+
+        let sun = pass.writes(shaded::bound::SUN_NOW, blank);
+
+        graph.keep_picture(sun, &lasting.sun);
+
+        Light { sun, ..light }
     }
 
     fn blended<'a>(
@@ -281,7 +329,7 @@ impl Reconstruction {
         let size = readied.size;
         let [scattered, mirrored, moments] =
             [&lasting.scattered, &lasting.mirrored, &lasting.moments]
-                .map(|kept| graph.picture_left_in(kept, size, Format::FourHalves));
+                .map(|kept| graph.picture_left_in(kept, readied.size_before, Format::FourHalves));
 
         let had = before.zip(scattered).zip(mirrored).zip(moments);
         let blending = Blending {
@@ -311,6 +359,7 @@ impl Reconstruction {
         let blended = Light {
             scattered: pass.writes(blended::bound::SCATTERED_NOW, blank[0]),
             mirrored: pass.writes(blended::bound::MIRRORED_NOW, blank[1]),
+            ..light
         };
         let moments = pass.writes(blended::bound::MOMENTS, blank[2]);
 
@@ -345,6 +394,7 @@ impl Reconstruction {
             light = Light {
                 scattered: pass.writes(smoothed::bound::SCATTERED_NOW, blank[0]),
                 mirrored: pass.writes(smoothed::bound::MIRRORED_NOW, blank[1]),
+                ..light
             };
 
             if index == 0 {
@@ -371,7 +421,8 @@ impl Reconstruction {
             .reads(composed::bound::SKY, given.sky)
             .samples_with(composed::bound::REPEATED, Sampler::SmoothRepeated)
             .reads(composed::bound::SCATTERED_LIGHT, light.scattered)
-            .reads(composed::bound::MIRRORED_LIGHT, light.mirrored);
+            .reads(composed::bound::MIRRORED_LIGHT, light.mirrored)
+            .reads(composed::bound::SUN_REACHED, light.sun);
 
         pass.writes(composed::bound::LIGHT, blank)
     }
@@ -384,7 +435,7 @@ impl Reconstruction {
         given: &Given,
         light: Picture,
     ) -> Picture {
-        let size = readied.size;
+        let size = readied.shown;
         let had = graph
             .picture_left_in(&lasting.resolved, size, Format::FourHalves)
             .filter(|_| readied.follows);
@@ -418,10 +469,10 @@ impl Reconstruction {
         readied: &Readied,
         given: &Given,
     ) -> Reconstructed {
-        let size = readied.size;
+        let size_before = readied.size_before;
         let before = graph
-            .picture_left_in(&lasting.facing, size, Format::FourHalves)
-            .zip(graph.picture_left_in(&lasting.away, size, Format::OneFloat))
+            .picture_left_in(&lasting.facing, size_before, Format::FourHalves)
+            .zip(graph.picture_left_in(&lasting.away, size_before, Format::OneFloat))
             .filter(|_| readied.follows)
             .map(|(facing, away)| Before { facing, away });
 
@@ -430,6 +481,7 @@ impl Reconstruction {
         let bounces = self.merged(graph, lasting, readied, given, bounces, before);
 
         let (light, raw) = self.lit(graph, world, readied, given, chosen, bounces);
+        let light = self.shaded(graph, lasting, readied, &given.surfaces, light, before);
         let light = self.blended(graph, lasting, readied, &given.surfaces, light, before);
         let light = self.smoothed(graph, lasting, readied, &given.surfaces, light);
         let light = self.composed(graph, readied, given, light);

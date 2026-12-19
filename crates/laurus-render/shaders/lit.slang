@@ -23,6 +23,7 @@ static const float REACH_OF_A_BOUNCE = 40.0;
 [[vk::binding(19, 0)]] Texture2D<float4> freshBounce;
 [[vk::binding(20, 0)]] Texture2D<float4> sharpBounce;
 [[vk::binding(21, 0)]] RWTexture2D<float4> raw;
+[[vk::binding(22, 0)]] RWTexture2D<float4> sunReached;
 
 struct Gathered
 {
@@ -185,6 +186,7 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
     {
         scatteredLight[pixel] = 0.0;
         mirroredLight[pixel] = 0.0;
+        sunReached[pixel] = 0.0;
         raw[pixel] = toTheNearestHalf(float4(sound(skyToward(along) + sunToward(along), MOST_LIGHT), 1.0));
 
         return;
@@ -197,6 +199,7 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
     float4 sharp = traced ? sharpBounce[pixel] : float4(0.0, 0.0, 0.0, NOT_TRACED);
     float3 freshest = traced ? freshBounce[pixel].rgb : float3(0.0);
     float3 sunlight = 0.0;
+    float3 reached = 0.0;
     Gathered gathered;
 
     gathered.diffuse = 0.0;
@@ -207,7 +210,7 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
         Sunlit sunlit = sunlightOn(surface, lobes, chance);
 
         sunlight = sunlit.light * scatteredBy(lobes, sunlit.toward);
-        gathered.adds(lobes, sunlit.toward, sunlit.light);
+        reached = sunlit.reached;
     }
 
     if (frame.lights > 0)
@@ -250,6 +253,7 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
     mirroredLight[pixel] = toTheNearestHalf(float4(
         sound(gathered.specular / specularShareOf(surface, -along), MOST_LIGHT),
         surface.roughness < SMOOTH_AS_A_MIRROR || surface.transmission > 0.0 ? sharp.a : max(sharp.a, 0.0)));
+    sunReached[pixel] = float4(reached, 1.0);
     raw[pixel] = toTheNearestHalf(float4(
         sound(surface.glow + sunlight + freshLight[pixel].rgb + freshest, MOST_LIGHT),
         1.0));

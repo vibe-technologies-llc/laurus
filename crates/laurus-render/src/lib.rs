@@ -21,7 +21,7 @@ pub use laurus_vk::{Complaint, Complaints, Timed, Validation};
 pub use crate::{
     display::display_for,
     error::{Error, Result},
-    eye::{Effort, Eye, Shot, Turns},
+    eye::{Effort, Eye, Shot, Traced, Turns},
     gpu::Gpu,
     painter::Painter,
     renderer::{Drawn, Renderer, Seen, developed_into, pattern_into, shown_into},

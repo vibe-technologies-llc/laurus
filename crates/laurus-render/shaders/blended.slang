@@ -1,10 +1,10 @@
 import shared.buffered;
+import shared.remembered;
 import shared.scattering;
 import shared.shape;
 import shared.viewed;
 
 static const float ALIKE = 0.85;
-static const float AS_FAR = 0.04;
 static const float AS_ROUGH = 0.1;
 static const float MOST_FRAMES = 32.0;
 static const float FRAMES_BEFORE_TRUSTED = 4.0;
@@ -17,9 +17,6 @@ struct Blending
 
 [[vk::binding(20, 0)]] Texture2D<float4> scatteredLight;
 [[vk::binding(21, 0)]] Texture2D<float4> mirroredLight;
-[[vk::binding(22, 0)]] Texture2D<float4> motion;
-[[vk::binding(23, 0)]] Texture2D<float4> facingBefore;
-[[vk::binding(24, 0)]] Texture2D<float> awayBefore;
 [[vk::binding(25, 0)]] Texture2D<float4> scatteredBefore;
 [[vk::binding(26, 0)]] Texture2D<float4> mirroredBefore;
 [[vk::binding(27, 0)]] Texture2D<float4> momentsBefore;
@@ -90,52 +87,19 @@ Own ownOf(Texture2D<float4> light, int2 pixel, bool isFilled)
 
 Past pastAt(float2 was, float expected, float3 normal)
 {
+    Taps taps = tapsAt(was, expected, normal);
     Past past;
-    int2 corner = int2(floor(was - 0.5));
-    float2 part = frac(was - 0.5);
 
     past.scattered = 0.0;
     past.mirrored = 0.0;
     past.moments = 0.0;
-    past.share = 0.0;
+    past.share = taps.together;
 
     for (uint tap = 0; tap < 4; tap++)
     {
-        int2 aside = int2(tap & 1, tap >> 1);
-        int2 at = corner + aside;
-
-        if (any(at < 0) || any(at >= int2(frame.size)))
-        {
-            continue;
-        }
-
-        float far = awayBefore[at];
-
-        if (far <= 0.0
-            || abs(far - expected) > AS_FAR * expected
-            || dot(unfolded(facingBefore[at].zw), normal) < ALIKE)
-        {
-            continue;
-        }
-
-        float2 near = lerp(1.0 - part, part, float2(aside));
-        float share = near.x * near.y;
-
-        past.scattered += scatteredBefore[at] * share;
-        past.mirrored += mirroredBefore[at] * share;
-        past.moments += momentsBefore[at] * share;
-        past.share += share;
-    }
-
-    if (past.share > 0.01)
-    {
-        past.scattered /= past.share;
-        past.mirrored /= past.share;
-        past.moments /= past.share;
-    }
-    else
-    {
-        past.share = 0.0;
+        past.scattered += scatteredBefore[taps.at[tap]] * taps.shares[tap];
+        past.mirrored += mirroredBefore[taps.at[tap]] * taps.shares[tap];
+        past.moments += momentsBefore[taps.at[tap]] * taps.shares[tap];
     }
 
     return past;
