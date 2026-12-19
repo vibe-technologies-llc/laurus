@@ -18,5 +18,5 @@ pub use crate::{
     physics::{Met, Moving, Past, Physics, Touches, would_meet},
     steps::{bodies_move, bodies_take_their_places},
     thickets::{Grows, Stem, Thicket, thickets_stand},
-    walking::{Walking, walkers_walk},
+    walking::{Doing, Walking, walkers_walk},
 };

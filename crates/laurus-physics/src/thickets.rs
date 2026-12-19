@@ -19,7 +19,7 @@ use rapier3d_f64::prelude::{Aabb, ColliderHandle, PhysicsWorld, Pose, RigidBody,
 use crate::{
     form::{Forms, pose},
     parts::{Solid, Walker},
-    physics::{Embodied, Physics, owned_by, pose_of, wide},
+    physics::{Embodied, Physics, pose_of, solid_of, wide},
     sorting::{Whereabouts, made_of, plain_shape_of},
 };
 
@@ -216,7 +216,7 @@ impl Felt {
                     made_of(&self.solid, shape)
                         .position(stands)
                         .collision_groups(meets)
-                        .user_data(owned_by(entity)),
+                        .user_data(solid_of(entity, &self.solid)),
                     None,
                 )
             })

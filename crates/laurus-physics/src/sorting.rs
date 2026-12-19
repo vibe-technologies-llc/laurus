@@ -15,7 +15,7 @@ use rapier3d_f64::prelude::{
 use crate::{
     form::{Cast, Forms, vector},
     parts::{Body, Shape, Solid, Walker},
-    physics::{Embodied, InSolids, Moving, Physics, owned_by, pose_of},
+    physics::{Embodied, InSolids, Moving, Physics, owned_by, pose_of, solid_of},
     walking::Walking,
 };
 
@@ -75,11 +75,13 @@ pub fn dressed(body: &mut RigidBody, as_written: &Body) {
     body.enable_ccd(!as_written.is_led());
 }
 
-fn capsule_of(walker: &Walker, entity: Entity, meets: InteractionGroups) -> Collider {
-    let height = f64::from(walker.height);
+fn middle_of(walker: &Walker) -> Vector {
+    Vector::new(0.0, walker.height(walker.is_low) / 2.0, 0.0)
+}
 
+fn capsule_of(walker: &Walker, entity: Entity, meets: InteractionGroups) -> Collider {
     ColliderBuilder::new(walker.capsule())
-        .translation(Vector::new(0.0, height / 2.0, 0.0))
+        .translation(middle_of(walker))
         .user_data(owned_by(entity))
         .collision_groups(meets)
         .friction(0.0)
@@ -226,16 +228,18 @@ impl Sorting<'_, '_, '_> {
         body
     }
 
-    pub fn given_legs(&mut self, entity: Entity, body: RigidBodyHandle, walker: &Walker) {
-        let old: Vec<ColliderHandle> = self.physics.world.bodies[body]
+    fn its_own(&self, entity: Entity, body: RigidBodyHandle) -> Vec<ColliderHandle> {
+        self.physics.world.bodies[body]
             .colliders()
             .iter()
             .copied()
             .filter(|solid| self.physics.owner_of(*solid) == Some(entity))
-            .collect();
+            .collect()
+    }
 
-        for solid in old {
-            self.physics.world.remove_collider(solid);
+    pub fn given_legs(&mut self, entity: Entity, body: RigidBodyHandle, walker: &Walker) {
+        for old in self.its_own(entity, body) {
+            self.physics.world.remove_collider(old);
         }
 
         let meets = self.physics.layers.of(&walker.layer, &walker.passes);
@@ -243,6 +247,18 @@ impl Sorting<'_, '_, '_> {
         self.physics
             .world
             .insert_collider(capsule_of(walker, entity, meets), Some(body));
+    }
+
+    pub fn given_other_legs(&mut self, entity: Entity, body: RigidBodyHandle, walker: &Walker) {
+        let meets = self.physics.layers.of(&walker.layer, &walker.passes);
+
+        for legs in self.its_own(entity, body) {
+            if let Some(legs) = self.physics.world.colliders.get_mut(legs) {
+                legs.set_shape(walker.capsule());
+                legs.set_translation_wrt_parent(middle_of(walker));
+                legs.set_collision_groups(meets);
+            }
+        }
     }
 
     pub fn is_put_where_it_stands(&mut self, entity: Entity, body: RigidBodyHandle) {
@@ -377,7 +393,7 @@ impl Sorting<'_, '_, '_> {
                     .active_events(tells)
                     .active_collision_types(told_of)
                     .collision_groups(meets)
-                    .user_data(owned_by(entity));
+                    .user_data(solid_of(entity, solid));
 
                 (
                     part,

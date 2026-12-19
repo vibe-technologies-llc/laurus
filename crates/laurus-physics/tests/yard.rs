@@ -7,10 +7,10 @@ use bevy_ecs::{
     schedule::{IntoScheduleConfigs, Schedule},
     world::World,
 };
-use glam::DVec3;
+use glam::{DVec3, Vec3};
 use laurus_physics::{
-    Forms, Physics, Solid, Touches, bodies_move, bodies_take_their_places, fluids_push,
-    joints_break, joints_hold, thickets_stand, walkers_walk,
+    Doing, Forms, Physics, Solid, Touches, Walker, Walking, bodies_move, bodies_take_their_places,
+    fluids_push, joints_break, joints_hold, thickets_stand, walkers_walk,
 };
 use laurus_scene::{Clock, Place, remembers_where_it_was};
 
@@ -83,6 +83,38 @@ impl Yard {
         for _ in 0..steps {
             self.step.run(&mut self.world);
         }
+    }
+
+    pub fn walks(&mut self, walker: Entity, wanted: [f32; 3], steps: usize) {
+        for _ in 0..steps {
+            if let Some(mut walking) = self.world.get_mut::<Walking>(walker) {
+                walking.wanted = Vec3::from(wanted);
+            }
+
+            self.steps(1);
+        }
+    }
+
+    pub fn leaps(&mut self, walker: Entity, metres: f32) {
+        self.world
+            .get_mut::<Walking>(walker)
+            .expect("it walks")
+            .leaps = (2.0 * 9.81 * metres).sqrt();
+    }
+
+    pub fn crouches(&mut self, walker: Entity, crouches: bool) {
+        self.world
+            .get_mut::<Walker>(walker)
+            .expect("it walks")
+            .crouches = crouches;
+    }
+
+    pub fn does(&self, walker: Entity) -> Doing {
+        self.world.get::<Walking>(walker).expect("it walks").does()
+    }
+
+    pub fn is_low(&self, walker: Entity) -> bool {
+        self.world.get::<Walker>(walker).expect("it walks").is_low
     }
 
     pub fn at(&self, entity: Entity) -> DVec3 {

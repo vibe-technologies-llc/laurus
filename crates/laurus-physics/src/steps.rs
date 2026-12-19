@@ -127,8 +127,12 @@ pub fn bodies_take_their_places(
         }
 
         match (walker, body) {
-            (Some(walker), _) if is_new || walker.is_changed() => {
+            (Some(walker), _) if is_new || walker.is_added() => {
                 sorting.given_legs(entity, handle, &walker);
+            }
+
+            (Some(walker), _) if walker.is_changed() => {
+                sorting.given_other_legs(entity, handle, &walker);
             }
 
             (None, Some(body)) if is_new || body.is_changed() => {

@@ -9,8 +9,10 @@ use rapier3d_f64::prelude::{Aabb, Collider, RigidBodyHandle};
 
 use crate::{
     form::vector,
-    physics::{InSolids, Physics, wide},
+    parts::Walker,
+    physics::{InSolids, Physics, owner, wide},
     sorting::Whereabouts,
+    walking::{Steeped, Walking},
 };
 
 const WATER: f32 = 1000.0;
@@ -47,7 +49,37 @@ struct Sunk<'a> {
     kilograms: f64,
 }
 
+fn held_back(density: f64, face: f64, speed: f64) -> f64 {
+    density * face * (HOLDS_BACK_A_BLUNT_THING / 2.0 * speed + HOLDS_BACK_A_SLOW_THING)
+}
+
 impl Flow<'_> {
+    fn steeps(&self, walker: &Walker, walking: &Walking, feet: DVec3) -> Steeped {
+        let height = walker.height(false);
+        let under = self.covers(feet + DVec3::Y * height / 2.0, height / 2.0);
+
+        if under <= 0.0 {
+            return Steeped::default();
+        }
+
+        let density = f64::from(self.fluid.density);
+        let is_water = density > f64::from(walker.density);
+        let lifts = density * under / f64::from(walker.density);
+        let slips = (self.velocity - walking.goes()).length();
+
+        let held = walking.faces(walker)
+            * (held_back(density, under, slips) * f64::from(self.fluid.drags)
+                / f64::from(walker.kilograms));
+
+        Steeped {
+            lifts,
+            held,
+            carried: held * self.velocity,
+            water: is_water.then_some(self.reaches.maxs.y),
+            is_under: is_water && under >= 1.0,
+        }
+    }
+
     fn covers(&self, at: DVec3, half_its_height: f64) -> f64 {
         let (bottom, top) = (self.reaches.mins.y, self.reaches.maxs.y);
         let share = ((top - at.y) / (2.0 * half_its_height) + 0.5).clamp(0.0, 1.0);
@@ -97,11 +129,8 @@ impl Flow<'_> {
 
                 let lifts = -self.gravity * density * volume * covered;
                 let slips = self.velocity - (sunk.moves_at)(at);
-                let resists = density
-                    * face
-                    * covered
-                    * f64::from(self.fluid.drags)
-                    * (HOLDS_BACK_A_BLUNT_THING / 2.0 * slips.length() + HOLDS_BACK_A_SLOW_THING);
+                let resists = held_back(density, face * covered, slips.length())
+                    * f64::from(self.fluid.drags);
                 let never_too_much = 1.0 + resists * self.seconds * PARTS / kilograms;
 
                 Some(Push {
@@ -118,6 +147,7 @@ pub fn fluids_push(
     clock: Res<'_, Clock>,
     whereabouts: Whereabouts<'_, '_>,
     fluids: Query<'_, '_, (Entity, Ref<'_, Fluid>, &InSolids)>,
+    mut walkers: Query<'_, '_, (&Walker, &mut Walking)>,
 ) {
     let seconds = clock.passed.as_secs_f64();
     let gravity = wide(physics.world.gravity);
@@ -151,6 +181,17 @@ pub fn fluids_push(
                 else {
                     continue;
                 };
+
+                if let Some(walker) =
+                    owner(body.user_data).filter(|_| solid.user_data == body.user_data)
+                    && let Ok((parts, mut walking)) = walkers.get_mut(walker)
+                {
+                    let felt = flow.steeps(parts, &walking, whereabouts.standing(walker).at);
+
+                    walking.steeped = walking.steeped.and(&felt);
+
+                    continue;
+                }
 
                 let is_pushed = body.is_dynamic()
                     && !solid.is_sensor()

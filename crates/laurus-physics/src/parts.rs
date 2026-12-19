@@ -15,6 +15,7 @@ const LED: &str = "led";
 
 const METRES: Kind = Kind::number(0.01, 1000.0, "m");
 const KILOGRAMS: Kind = Kind::number(1e-4, 1e9, "kg");
+const DENSITY: Kind = Kind::number(1e-3, 1e6, "kg/m³");
 const A_SECOND: Kind = Kind::number(0.0, 1000.0, "1/s");
 
 laurus_scene::part! {
@@ -23,8 +24,9 @@ laurus_scene::part! {
         size: [f64; 3] = [1.0; 3], Kind::Size;
         friction: f32 = 0.7, Kind::number(0.0, 100.0, "");
         bounce: f32 = 0.0, Kind::number(0.0, 1.0, "");
-        density: f32 = 700.0, Kind::number(1e-3, 1e6, "kg/m³");
+        density: f32 = 700.0, DENSITY;
         lets_through: bool = false, Kind::Flag;
+        is_climbed: bool = false, Kind::Flag;
         layer: String = String::new(), Kind::Text;
         passes: String = String::new(), Kind::Text;
     }
@@ -47,6 +49,10 @@ laurus_scene::part! {
         step: f32 = 0.35, Kind::number(0.0, 100.0, "m");
         slope: f32 = 50.0, Kind::number(0.0, 89.0, "°");
         kilograms: f32 = 80.0, KILOGRAMS;
+        density: f32 = 850.0, DENSITY;
+        crouched: f32 = 1.1, METRES;
+        crouches: bool = false, Kind::Flag;
+        is_low: bool = false, Kind::Flag;
         layer: String = String::new(), Kind::Text;
         passes: String = String::new(), Kind::Text;
     }
@@ -82,14 +88,23 @@ impl Solid {
 }
 
 impl Walker {
-    pub(crate) fn round(&self) -> f64 {
-        f64::from(self.width.min(self.height)) / 2.0
+    pub(crate) fn round(&self, height: f64) -> f64 {
+        f64::from(self.width).min(height) / 2.0
+    }
+
+    pub(crate) fn height(&self, is_low: bool) -> f64 {
+        f64::from(if is_low {
+            self.crouched.min(self.height)
+        } else {
+            self.height
+        })
     }
 
     pub(crate) fn capsule(&self) -> SharedShape {
-        let round = self.round();
+        let height = self.height(self.is_low);
+        let round = self.round(height);
 
-        SharedShape::capsule_y(f64::from(self.height) / 2.0 - round, round)
+        SharedShape::capsule_y(height / 2.0 - round, round)
     }
 }
 

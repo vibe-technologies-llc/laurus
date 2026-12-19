@@ -268,3 +268,24 @@ fn a_walker_stands_on_a_terrain_and_follows_its_hills() {
 
     assert!(yard.at(walker).x > 6.0);
 }
+
+#[test]
+fn a_walker_pinched_between_two_faces_that_look_at_each_other_stays_somewhere() {
+    let mut yard = Yard::with_ground();
+
+    yard.put((
+        Place {
+            roll: 25.0,
+            ..at([-6.0, 0.0, 0.0])
+        },
+        slab([8.0, 0.2, 4.0]),
+    ));
+
+    let walker = yard.put((at([-8.1, 0.02, 0.0]), Walker::default()));
+
+    for _ in 0..A_SECOND {
+        yard.steps(1);
+
+        assert!(yard.at(walker).is_finite());
+    }
+}

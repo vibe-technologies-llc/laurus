@@ -22,8 +22,11 @@ use rapier3d_f64::{
 use crate::{
     form::{pose, vector},
     layers::Layers,
+    parts::Solid,
     thickets::Thickets,
 };
+
+const IS_CLIMBED: u128 = 1 << u64::BITS;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Component)]
 pub struct Moving {
@@ -113,11 +116,21 @@ fn solids_are_let_go(mut world: DeferredWorld<'_>, context: HookContext) {
 }
 
 pub fn owner(of: u128) -> Option<Entity> {
-    u64::try_from(of).ok().and_then(Entity::try_from_bits)
+    u64::try_from(of & !IS_CLIMBED)
+        .ok()
+        .and_then(Entity::try_from_bits)
 }
 
 pub fn owned_by(entity: Entity) -> u128 {
     u128::from(entity.to_bits())
+}
+
+pub fn solid_of(entity: Entity, solid: &Solid) -> u128 {
+    owned_by(entity) | if solid.is_climbed { IS_CLIMBED } else { 0 }
+}
+
+pub fn is_climbed(of: u128) -> bool {
+    of & IS_CLIMBED != 0
 }
 
 pub fn pose_of(standing: &Standing) -> Pose {
