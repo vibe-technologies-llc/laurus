@@ -122,6 +122,7 @@ fn what_is_laid_over_the_world_covers_it_and_the_world_keeps_to_its_place() {
             lamps: &[],
             sky: Sky::default(),
             fog: None,
+            ..Scene::default()
         },
         view: View {
             position: DVec3::ZERO,
@@ -262,6 +263,7 @@ fn what_stands_in_the_world_hides_behind_what_is_nearer() {
             lamps: &[],
             sky: NIGHT,
             fog: None,
+            ..Scene::default()
         },
         view: held(DVec3::ZERO, Vec3::NEG_Z, Vec3::Y, NO_STOPS),
         effort: Effort::REFERENCE,
@@ -329,6 +331,7 @@ fn what_is_outlined_has_a_line_around_all_of_it_and_a_fainter_one_where_it_is_hi
             lamps: &[],
             sky: NIGHT,
             fog: None,
+            ..Scene::default()
         },
         view: View {
             vertical_field: 1.0,

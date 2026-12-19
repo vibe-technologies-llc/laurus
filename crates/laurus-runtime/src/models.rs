@@ -158,7 +158,11 @@ fn is_white(light: Vec3) -> bool {
     light.max_element() - light.min_element() <= light.max_element() * AS_GOOD_AS_WHITE
 }
 
-fn textures_of(loader: &mut Loader, library: &Library, model: &Model) -> Result<Vec<TextureId>> {
+pub fn textures_of(
+    loader: &mut Loader,
+    library: &Library,
+    model: &Model,
+) -> Result<Vec<TextureId>> {
     let mut textures = Vec::with_capacity(model.textures.len());
 
     for names in model.textures.chunks(READ_AT_ONCE) {
@@ -291,7 +295,7 @@ fn meshes_of(
         .collect()
 }
 
-fn materials_of(model: &Model, textures: &[TextureId], asked: &scene::Model) -> Vec<Material> {
+pub fn materials_of(model: &Model, textures: &[TextureId], asked: &scene::Model) -> Vec<Material> {
     model
         .materials
         .iter()
@@ -364,7 +368,7 @@ fn lamps_of(model: &Model, kelvin: Option<f32>) -> Vec<Shining> {
         .collect()
 }
 
-fn reach_of(model: &Model) -> Option<[Vec3; 2]> {
+pub fn reach_of(model: &Model) -> Option<[Vec3; 2]> {
     let around = |one: [Vec3; 2], other: [Vec3; 2]| [one[0].min(other[0]), one[1].max(other[1])];
 
     let reaches: Vec<Option<[Vec3; 2]>> = model
@@ -566,26 +570,26 @@ fn bytes_of_meshes(model: &Model) -> u64 {
         .sum()
 }
 
-impl Bringer {
-    fn makes_do(&self, loader: &mut Loader, model: &Model, file: &str) {
-        let textures: Vec<u64> = model
-            .textures
-            .iter()
-            .map(|name| self.library.bytes_of_a_texture(name))
-            .collect();
-        let beside_them = bytes_of_meshes(model) * (1 + STRUCTURES_TO_CORNERS);
+pub fn makes_do(library: &Library, loader: &mut Loader, model: &Model, file: &str) {
+    let textures: Vec<u64> = model
+        .textures
+        .iter()
+        .map(|name| library.bytes_of_a_texture(name))
+        .collect();
+    let beside_them = bytes_of_meshes(model) * (1 + STRUCTURES_TO_CORNERS);
 
-        let finest = loader.makes_do_with_the_room_there_is(&textures, beside_them);
+    let finest = loader.makes_do_with_the_room_there_is(&textures, beside_them);
 
-        if textures.iter().any(|bytes| *bytes > finest) {
-            tracing::warn!(
-                model = file,
-                megabytes = finest >> 20,
-                "the device has no room for every texture whole; none is larger than this"
-            );
-        }
+    if textures.iter().any(|bytes| *bytes > finest) {
+        tracing::warn!(
+            model = file,
+            megabytes = finest >> 20,
+            "the device has no room for every texture whole; none is larger than this"
+        );
     }
+}
 
+impl Bringer {
     fn bring(&self, need: &Need, mut loader: Loader) -> Result<Brought> {
         let Need {
             asked,
@@ -628,7 +632,7 @@ impl Bringer {
         let seen = if *is_seen {
             let render = |source| Error::Render { source };
 
-            self.makes_do(&mut loader, &model, &asked.file);
+            makes_do(&self.library, &mut loader, &model, &asked.file);
 
             let textures = textures_of(&mut loader, &self.library, &model)?;
 

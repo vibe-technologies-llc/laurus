@@ -15,8 +15,9 @@ mod governor;
 #[cfg(target_os = "linux")]
 mod interface;
 #[cfg(target_os = "linux")]
-mod models;
+mod making;
 #[cfg(target_os = "linux")]
+mod models;
 mod motion;
 #[cfg(target_os = "linux")]
 mod overseer;
@@ -44,6 +45,7 @@ mod session;
 mod sound;
 #[cfg(target_os = "linux")]
 mod stage;
+mod strewn;
 mod terrains;
 #[cfg(target_os = "linux")]
 mod verbs;
@@ -51,6 +53,7 @@ mod verbs;
 mod walk;
 mod watch;
 
+pub use laurus_asset::Plant;
 pub use laurus_platform::{Event, Extent, Key, Press, Request, Size};
 pub use laurus_render::{
     Aspect, Complaints, Effort, Gpu, Overlay, Reveal, Room, Timed, Traced, Turns, Validation,
@@ -65,6 +68,7 @@ pub use crate::{
     export::{Exported, exported, packed_beside},
     game::{Asked, Bound, Fixed, Game, Phase, Plugin, Revealed, Seat, Taped},
     interface::{Chosen, Pointing},
+    making::{hills_into, plant_into},
     models::Named,
     motion::{Grip, Motion},
     overseer::{Around, Nobody, Overseer, Oversight, Pointed, Watched},
@@ -77,5 +81,4 @@ pub use crate::{
     session::{Session, Step},
     sound::Sound,
     stage::{Folders, PointedOut, Reach, Stage},
-    terrains::hills_into,
 };

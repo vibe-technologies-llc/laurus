@@ -2,6 +2,7 @@ mod air;
 mod aspect;
 mod bodies;
 mod boughs;
+mod crowd;
 mod developing;
 mod display;
 mod encoding;
@@ -29,6 +30,7 @@ pub use laurus_vk::{Complaint, Complaints, Room, Timed, Validation};
 
 pub use crate::{
     aspect::Aspect,
+    crowd::{BedId, Crowd, Detail, Details, MOST_DETAILS, Sprig, Wind},
     developing::developed_into,
     display::display_for,
     error::{Error, Result},

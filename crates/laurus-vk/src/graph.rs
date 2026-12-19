@@ -24,12 +24,13 @@ use crate::{
     heap::{Heap, Placed},
     pipeline::{Compute, Pipeline, Raster},
     shader::Binding,
-    structure::{Bending, Instance as Traced},
+    structure::{BYTES_OF_AN_INSTANCE, Bending, Bottom, Instance as Traced},
     swapchain::Frame,
 };
 
 const THE_FRAME: usize = 0;
 const LEAST_INSTANCES: u32 = 64;
+pub const BYTES_OF_A_WRITTEN_DRAW: u64 = 20;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Picture(Version);
@@ -54,6 +55,18 @@ pub struct Draw {
     pub first_index: u32,
     pub indices: u32,
     pub number: u32,
+    pub times: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Run {
+    pub first: u32,
+    pub count: u32,
+}
+
+struct AsWritten {
+    records: usize,
+    runs: Vec<Run>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -77,7 +90,11 @@ pub struct Bend<'a> {
 }
 
 enum Drawing<'a> {
-    Indexed { indices: &'a Heap, draws: Vec<Draw> },
+    Indexed {
+        indices: &'a Heap,
+        draws: Vec<Draw>,
+        as_written: Option<AsWritten>,
+    },
     Flat(Vec<Flat>),
 }
 
@@ -112,6 +129,15 @@ enum Bound<'a> {
     Traced(usize),
 }
 
+enum Standing<'a> {
+    Given(Vec<Traced<'a>>),
+    Written {
+        records: usize,
+        count: u32,
+        of: Vec<&'a Bottom>,
+    },
+}
+
 enum Does<'a> {
     Fill {
         into: usize,
@@ -134,7 +160,7 @@ enum Does<'a> {
     },
     Build {
         into: usize,
-        instances: Vec<Traced<'a>>,
+        standing: Standing<'a>,
     },
     Read {
         from: usize,
@@ -373,7 +399,15 @@ impl<'a> Graph<'a> {
         draws: Vec<Draw>,
         pushed: &[u8],
     ) -> Pass<'_, 'a> {
-        self.drawn(pipeline, Drawing::Indexed { indices, draws }, pushed)
+        self.drawn(
+            pipeline,
+            Drawing::Indexed {
+                indices,
+                draws,
+                as_written: None,
+            },
+            pushed,
+        )
     }
 
     pub fn raster_flat(
@@ -402,8 +436,45 @@ impl<'a> Graph<'a> {
     }
 
     pub fn structure(&mut self, instances: Vec<Traced<'a>>) -> Structure {
-        let most = u32::try_from(instances.len())
-            .unwrap_or(u32::MAX)
+        let count = u32::try_from(instances.len()).unwrap_or(u32::MAX);
+
+        self.built_over(count, Standing::Given(instances), None)
+    }
+
+    pub fn structure_of_records(
+        &mut self,
+        records: Records,
+        count: u32,
+        of: Vec<&'a Bottom>,
+    ) -> Structure {
+        let holds = match self.declared.shape_of(records.0) {
+            Some(Shape::Records { bytes }) => bytes / BYTES_OF_AN_INSTANCE as u64,
+            _ => 0,
+        };
+
+        if u64::from(count) > holds {
+            self.wrong
+                .get_or_insert(Error::MoreStandThanWereWritten { count, holds });
+        }
+
+        self.built_over(
+            count,
+            Standing::Written {
+                records: records.0.resource(),
+                count,
+                of,
+            },
+            Some(records.0),
+        )
+    }
+
+    fn built_over(
+        &mut self,
+        count: u32,
+        standing: Standing<'a>,
+        reads: Option<Version>,
+    ) -> Structure {
+        let most = count
             .max(LEAST_INSTANCES)
             .checked_next_power_of_two()
             .unwrap_or(u32::MAX);
@@ -411,11 +482,15 @@ impl<'a> Graph<'a> {
         let mut pass = self.pass(
             Does::Build {
                 into: unbuilt.resource(),
-                instances,
+                standing,
             },
             &[],
             false,
         );
+
+        if let Some(records) = reads {
+            pass.read(records);
+        }
 
         pass.waits_for_what_is_bent();
 
@@ -571,6 +646,47 @@ impl<'a> Pass<'_, 'a> {
         self.waits_for_what_is_bent();
         self.read(structure.0);
         self.bind(binding, Bound::Traced(structure.0.resource()));
+
+        self
+    }
+
+    pub fn draws_as_written(&mut self, records: Records, runs: Vec<Run>) -> &mut Self {
+        let holds = match self.graph.declared.shape_of(records.0) {
+            Some(Shape::Records { bytes }) => bytes / BYTES_OF_A_WRITTEN_DRAW,
+            _ => 0,
+        };
+        let past_the_end = runs
+            .iter()
+            .find(|run| u64::from(run.first) + u64::from(run.count) > holds);
+
+        if let Some(Run { first, count }) = past_the_end.copied() {
+            self.graph
+                .wrong
+                .get_or_insert(Error::MoreIsDrawnThanWasWritten {
+                    first,
+                    count,
+                    holds,
+                });
+        }
+
+        if let Some(Work {
+            does:
+                Does::Raster {
+                    drawing: Drawing::Indexed { as_written, .. },
+                    ..
+                },
+            ..
+        }) = self.graph.works.get_mut(self.index)
+        {
+            *as_written = Some(AsWritten {
+                records: records.0.resource(),
+                runs,
+            });
+        } else {
+            self.graph.wrong.get_or_insert(Error::DrawsNothing);
+        }
+
+        self.read(records.0);
 
         self
     }

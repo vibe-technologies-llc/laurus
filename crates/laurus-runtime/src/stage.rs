@@ -12,7 +12,7 @@ use bevy_ecs::{
     query::{Or, With, Without},
     world::{Mut, World as Everything},
 };
-use glam::{DVec3, Vec3};
+use glam::{DVec2, DVec3, Vec2, Vec3};
 use laurus_asset::{Rig, Wanted, files};
 use laurus_audio::{Desk, Ears};
 use laurus_color::Primaries;
@@ -20,11 +20,11 @@ use laurus_input::Controls;
 use laurus_physics::Forms;
 use laurus_platform::Size;
 use laurus_render::{
-    Area, Cone, Exposure, Fog, Found, Gpu, Lamp, Outlined, Outlines, Overlay, Placing, Reveal,
-    Scene, Sky, View, World,
+    Area, Cone, Crowd, Exposure, Fog, Found, Gpu, Lamp, Outlined, Outlines, Overlay, Placing,
+    Reveal, Scene, Sky, View, Wind, World,
 };
 use laurus_scene::{
-    self as scene, Id, Known, Name, Registry, Spot, Standing, Unfolded, Value, Whole,
+    self as scene, Clock, Id, Known, Name, Registry, Spot, Standing, Unfolded, Value, Whole,
 };
 use laurus_script::{Said, Scripts, Telling, Told};
 
@@ -49,6 +49,7 @@ use crate::{
     saves::{self, Saved, Saves},
     scripts::ScriptFiles,
     sound::{Sound, Sounds},
+    strewn::Strewing,
     terrains::{Sight, Terrains},
     watch::{Eye, Watcher},
 };
@@ -117,6 +118,7 @@ pub struct Stage {
     waits_for_regions: bool,
     models: Models,
     terrains: Terrains,
+    strewing: Strewing,
     angle_of_a_pixel: f32,
     scripts: ScriptFiles,
     pub(crate) sounds: Sounds,
@@ -159,6 +161,9 @@ struct Shown {
     lamps: Vec<Lamp>,
     sky: Sky,
     fog: Option<Fog>,
+    crowds: Vec<Crowd>,
+    wind: Option<Wind>,
+    since: f64,
 }
 
 fn all_that_hangs_from(world: &Everything, pointed_out: &PointedOut) -> HashMap<Entity, u32> {
@@ -208,6 +213,17 @@ fn fog_of(fog: &scene::Fog) -> Fog {
         forward: fog.forward,
         level: fog.level,
         thins_over: fog.thins_over,
+    }
+}
+
+fn wind_of(wind: &scene::Wind, blown_before: DVec2, seconds: f64) -> Wind {
+    let bearing = wind.toward.to_radians();
+    let toward = Vec2::new(bearing.sin(), -bearing.cos());
+
+    Wind {
+        toward,
+        metres_a_second: wind.speed,
+        blown: blown_before + toward.as_dvec2() * f64::from(wind.speed) * seconds,
     }
 }
 
@@ -426,7 +442,9 @@ impl Stage {
         let library = files::pack_around(path)
             .map_or_else(|| folders.library.clone(), |pack| pack.join(COOKED));
         let mut models = Models::kept_in(library.clone(), roots.clone(), &watcher, wanted.clone());
-        let mut terrains = Terrains::kept_in(library, roots.clone(), &watcher, wanted.clone());
+        let mut terrains =
+            Terrains::kept_in(library.clone(), roots.clone(), &watcher, wanted.clone());
+        let strewing = Strewing::kept_in(library, roots.clone(), &watcher, wanted.clone());
 
         if opened_to == OpenedTo::Play {
             models.bring_all_of(&written, &mut forms, &mut world)?;
@@ -491,6 +509,7 @@ impl Stage {
             waits_for_regions: true,
             models,
             terrains,
+            strewing,
             angle_of_a_pixel: ANGLE_OF_A_PIXEL_UNTIL_SEEN,
             scripts,
             sounds,
@@ -528,12 +547,15 @@ impl Stage {
         self.models
             .is_bringing()
             .or_else(|| self.terrains.is_bringing())
+            .or_else(|| self.strewing.is_bringing())
     }
 
     pub fn missing(&self) -> BTreeSet<String> {
         self.models
             .missing()
-            .union(self.terrains.missing())
+            .iter()
+            .chain(self.terrains.missing())
+            .chain(self.strewing.missing())
             .cloned()
             .collect()
     }
@@ -1049,6 +1071,12 @@ impl Stage {
 
         self.terrains
             .follow_until_all_is_here(&mut self.game.world, &mut self.world, &sight);
+        self.strewing.follow_until_all_is_here(
+            &mut self.game.world,
+            &self.terrains,
+            &mut self.world,
+            &sight,
+        );
     }
 
     fn brings_in_the_regions_around(&mut self) -> bool {
@@ -1074,11 +1102,20 @@ impl Stage {
 
         self.terrains
             .follow(&mut self.game.world, &mut self.world, &sight, passed);
+        self.strewing.follow(
+            &mut self.game.world,
+            &self.terrains,
+            &mut self.world,
+            &sight,
+            passed,
+        );
 
         let Self {
             game,
             models,
             terrains,
+            strewing,
+            angle_of_a_pixel,
             shown,
             pointed_out,
             ..
@@ -1088,6 +1125,7 @@ impl Stage {
 
         shown.placings.clear();
         shown.lamps.clear();
+        shown.crowds.clear();
         shown.outlined.clear();
         shown.colours.clear();
         shown
@@ -1141,6 +1179,8 @@ impl Stage {
             }
         }
 
+        strewing.stood_into(world, *angle_of_a_pixel, &mut shown.crowds);
+
         let mut standing_lamps =
             world.query_filtered::<(&scene::Lamp, Option<&Spot>, &Standing), Without<Afar>>();
 
@@ -1150,13 +1190,22 @@ impl Stage {
                 .map(|(lamp, spot, standing)| lamp_of(lamp, spot, standing)),
         );
 
-        let mut whole =
-            world.query_filtered::<(Option<&scene::Sky>, Option<&scene::Fog>), With<Whole>>();
+        let mut whole = world.query_filtered::<(
+            Option<&scene::Sky>,
+            Option<&scene::Fog>,
+            Option<&scene::Wind>,
+        ), With<Whole>>();
 
-        let (sky, fog) = whole.iter(world).next().unwrap_or_default();
+        let (sky, fog, wind) = whole.iter(world).next().unwrap_or_default();
 
         shown.sky = sky.map_or_else(|| sky_of(&scene::Sky::default()), sky_of);
         shown.fog = fog.map(fog_of);
+
+        let since = world.resource::<Clock>().since_the_start.as_secs_f64();
+        let blown = shown.wind.map_or(DVec2::ZERO, |wind| wind.blown);
+        let passed = since - mem::replace(&mut shown.since, since);
+
+        shown.wind = wind.map(|wind| wind_of(wind, blown, passed));
     }
 
     pub(crate) fn hear(
@@ -1190,8 +1239,11 @@ impl Stage {
 
     pub(crate) fn named_by(&mut self, found: Found) -> Option<Pointed> {
         let world = &mut self.game.world;
-        let mut standing =
-            world.query_filtered::<(Entity, &Id), Or<(With<scene::Model>, With<scene::Terrain>)>>();
+        let mut standing = world.query_filtered::<(Entity, &Id), Or<(
+            With<scene::Model>,
+            With<scene::Terrain>,
+            With<scene::Strewn>,
+        )>>();
 
         standing
             .iter(world)
@@ -1224,6 +1276,8 @@ impl Stage {
             lamps: &self.shown.lamps,
             sky: self.shown.sky,
             fog: self.shown.fog,
+            crowds: &self.shown.crowds,
+            wind: self.shown.wind,
         }
     }
 

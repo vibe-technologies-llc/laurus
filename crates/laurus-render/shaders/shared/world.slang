@@ -499,7 +499,7 @@ struct Laid
     }
 };
 
-float scrambledAt(int2 at)
+public float scrambledAt(int2 at)
 {
     uint mixed = uint(at.x) * 0x9e3779b1u + uint(at.y) * 0x85ebca77u;
 

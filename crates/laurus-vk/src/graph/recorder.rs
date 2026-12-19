@@ -5,7 +5,8 @@ use laurus_platform::Size;
 use parking_lot::Mutex;
 
 use super::{
-    Bend, Bound, Clock, Does, Drawing, Graph, Onto, Over, Reading, Shared, THE_FRAME, Timed, Work,
+    AsWritten, Bend, Bound, Clock, Does, Drawing, Graph, Onto, Over, Reading, Shared, Standing,
+    THE_FRAME, Timed, Work,
     plan::{Declared, Plan, Version},
     state::{Moved, State, Use},
 };
@@ -354,10 +355,21 @@ impl Work<'_> {
         let done = match &self.does {
             Does::Fill { into, .. } => vec![(*into, Use::DRAWN_INTO)],
             Does::Read { from, .. } => vec![(*from, Use::COPIED_FROM)],
-            Does::Build { into, .. } => vec![(*into, Use::BUILT)],
+            Does::Build { into, standing } => match standing {
+                Standing::Given(_) => vec![(*into, Use::BUILT)],
+
+                Standing::Written { records, .. } => {
+                    vec![(*records, Use::BUILT_FROM), (*into, Use::BUILT)]
+                }
+            },
             Does::Bend { into, .. } => vec![(*into, Use::BENT)],
             Does::Compute { .. } => Vec::new(),
-            Does::Raster { onto, depth, .. } => onto
+            Does::Raster {
+                onto,
+                depth,
+                drawing,
+                ..
+            } => onto
                 .iter()
                 .map(|onto| match onto.over {
                     Over::Nothing => (onto.resource, Use::DRAWN_INTO),
@@ -371,6 +383,11 @@ impl Work<'_> {
                         Use::DEPTH_TESTED.and_what_is_there(is_needed),
                     )
                 }))
+                .chain(
+                    drawing
+                        .as_written()
+                        .map(|written| (written.records, Use::DRAWN_AS_WRITTEN)),
+                )
                 .collect(),
         };
 
@@ -384,8 +401,15 @@ impl Work<'_> {
 }
 
 impl Drawing<'_> {
+    const fn as_written(&self) -> Option<&AsWritten> {
+        match self {
+            Self::Indexed { as_written, .. } => as_written.as_ref(),
+            Self::Flat(_) => None,
+        }
+    }
+
     fn stays_within_its_indices(&self) -> Result<()> {
-        let Self::Indexed { indices, draws } = self else {
+        let Self::Indexed { indices, draws, .. } = self else {
             return Ok(());
         };
         let most = indices.bytes() / BYTES_OF_AN_INDEX;
@@ -613,7 +637,11 @@ impl Recorder {
             Shape::Records { bytes } => Thing::Buffer(Buffer::new(
                 &self.device,
                 bytes,
-                vk::BufferUsageFlags::STORAGE_BUFFER | vk::BufferUsageFlags::TRANSFER_SRC,
+                vk::BufferUsageFlags::STORAGE_BUFFER
+                    | vk::BufferUsageFlags::TRANSFER_SRC
+                    | vk::BufferUsageFlags::INDIRECT_BUFFER
+                    | vk::BufferUsageFlags::SHADER_DEVICE_ADDRESS
+                    | vk::BufferUsageFlags::ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_KHR,
                 Memory::OnTheDevice,
             )?),
             Shape::Structure { most } => Thing::Structure(Top::new(&self.device, most)?),
@@ -801,10 +829,23 @@ impl Recorder {
         let mut structured = Vec::new();
 
         for pass in &plan.order {
-            if let Does::Build { instances, .. } = &works[*pass].does {
+            if let Does::Build {
+                standing: Standing::Written { of, .. },
+                ..
+            } = &works[*pass].does
+            {
+                of.iter()
+                    .try_for_each(|bottom| bottom.stands_on(&self.device))?;
+            }
+
+            if let Does::Build {
+                standing: Standing::Given(instances),
+                ..
+            } = &works[*pass].does
+            {
                 let bytes = instances
                     .iter()
-                    .map(|instance| instance.written(&self.device))
+                    .map(|instance| instance.written_for(&self.device))
                     .collect::<Result<Vec<_>>>()?
                     .concat();
                 let length = (bytes.len() as u64).max(1);
@@ -1042,8 +1083,21 @@ impl Recorder {
                     targets.begin(&raw, commands);
 
                     match drawing {
-                        Drawing::Indexed { indices, draws } => {
-                            pipeline.draw(commands, targets.extent, indices, draws);
+                        Drawing::Indexed {
+                            indices,
+                            draws,
+                            as_written,
+                        } => {
+                            let written = as_written.as_ref().and_then(|written| {
+                                let Some(Place::Buffer { raw, .. }) = place_of(written.records)
+                                else {
+                                    return None;
+                                };
+
+                                Some((raw, &written.runs[..]))
+                            });
+
+                            pipeline.draw(commands, targets.extent, (indices, draws), written);
                         }
 
                         Drawing::Flat(draws) => {
@@ -1054,17 +1108,27 @@ impl Recorder {
                     unsafe { raw.cmd_end_rendering(commands) };
                 }
 
-                Does::Build { into, instances } => {
-                    let built = homes.of[*into].map(|home| &self.pool[home].thing);
+                Does::Build { into, standing } => {
+                    let thing_of =
+                        |resource: usize| homes.of[resource].map(|home| &self.pool[home].thing);
+                    let from = match standing {
+                        Standing::Given(instances) => given.of(*pass, THE_INSTANCES).map(|at| {
+                            (
+                                given.address + at.offset,
+                                u32::try_from(instances.len()).unwrap_or(u32::MAX),
+                            )
+                        }),
 
-                    if let Some(Thing::Structure(top)) = built
-                        && let Some(at) = given.of(*pass, THE_INSTANCES)
+                        Standing::Written { records, count, .. } => match thing_of(*records) {
+                            Some(Thing::Buffer(buffer)) => Some((buffer.address(), *count)),
+                            _ => None,
+                        },
+                    };
+
+                    if let Some(Thing::Structure(top)) = thing_of(*into)
+                        && let Some((address, count)) = from
                     {
-                        top.build(
-                            commands,
-                            given.address + at.offset,
-                            u32::try_from(instances.len()).unwrap_or(u32::MAX),
-                        );
+                        top.build(commands, address, count);
                     }
                 }
 

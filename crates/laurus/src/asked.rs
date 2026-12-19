@@ -4,7 +4,7 @@ use std::{
     time::Duration,
 };
 
-use laurus_runtime::Aspect;
+use laurus_runtime::{Aspect, Plant};
 
 use crate::error::{Error, Result};
 
@@ -26,6 +26,7 @@ laurus capture <scene> [--view name] [--frames n] [--size WxH] [--hdr] [--out fi
                [--walking metres-a-second] [--traced percent] [--times] [--after seconds]
                [--shows aspect] [--memory megabytes]
 laurus hills <file.png> [--samples n] [--number n]
+laurus plant <what> <file.glb> [--number n]
 laurus views <scene>
 laurus aspects
 laurus bindings [scene]
@@ -37,6 +38,9 @@ New begins a project: a scene to walk about in and a few plain shapes to build w
 
 Hills writes the heights of hills that rain has worn, for a terrain to be laid out by: as many
 samples to a side as are asked for, 1025 unless said, and other hills for another number.
+
+Plant grows a model to strew over a terrain: grass, bush, broadleaf, conifer or stone, and
+another one of its kind for another number.
 
 Export makes a folder of a project's game that runs by itself: the program, and one file with
 everything the project holds, its models cooked. It goes to export in the project's folder.
@@ -82,6 +86,12 @@ pub enum Asked {
     Hills {
         into: PathBuf,
         samples: u32,
+        number: u32,
+    },
+
+    Plant {
+        plant: Plant,
+        into: PathBuf,
         number: u32,
     },
 
@@ -138,6 +148,16 @@ fn size(value: &str) -> Option<[u32; 2]> {
     };
 
     Some([across(width)?, across(height)?])
+}
+
+fn plant(word: &str) -> Result<Plant> {
+    Plant::ALL
+        .into_iter()
+        .find(|plant| plant.name() == word)
+        .ok_or_else(|| Error::NoSuchPlant {
+            word: word.to_owned(),
+            known: Plant::ALL.map(Plant::name).to_vec(),
+        })
 }
 
 fn pace(value: &str) -> Option<f32> {
@@ -294,6 +314,13 @@ impl Asked {
             ["capture" | "views"] => Err(Error::NoScene),
             ["new"] => Err(Error::NoFolder),
             ["hills"] => Err(Error::NoPicture),
+            ["plant"] | ["plant", _] => Err(Error::NoPlant),
+
+            ["plant", what, into] => Ok(Self::Plant {
+                plant: plant(what)?,
+                into: PathBuf::from(into),
+                number: options.number.unwrap_or(0),
+            }),
 
             ["hills", into] => Ok(Self::Hills {
                 into: PathBuf::from(into),
@@ -359,7 +386,7 @@ impl Asked {
 mod tests {
     use std::{path::PathBuf, time::Duration};
 
-    use laurus_runtime::Aspect;
+    use laurus_runtime::{Aspect, Plant};
 
     use super::Asked;
     use crate::error::{Error, Result};
@@ -442,6 +469,25 @@ mod tests {
         assert!(matches!(
             asked("hills a.png --number -1"),
             Err(Error::NotANumber { word }) if word == "-1"
+        ));
+    }
+
+    #[test]
+    fn a_plant_is_grown_by_its_name_and_its_number() {
+        let grown = asked("plant conifer trees/pine.glb --number 3").expect("a plant");
+
+        assert_eq!(
+            grown,
+            Asked::Plant {
+                plant: Plant::Conifer,
+                into: PathBuf::from("trees/pine.glb"),
+                number: 3,
+            }
+        );
+        assert!(matches!(asked("plant grass"), Err(Error::NoPlant)));
+        assert!(matches!(
+            asked("plant weed a.glb"),
+            Err(Error::NoSuchPlant { word, .. }) if word == "weed"
         ));
     }
 

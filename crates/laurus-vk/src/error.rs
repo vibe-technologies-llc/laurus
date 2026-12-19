@@ -92,6 +92,10 @@ pub enum Error {
     DrawsIntoOthers,
     #[error("a draw reads {indices} indices from {first_index}, past the end of its heap")]
     IndicesPastTheEnd { first_index: u32, indices: u32 },
+    #[error("a pass draws {count} draws from {first} and the records hold {holds}")]
+    MoreIsDrawnThanWasWritten { first: u32, count: u32, holds: u64 },
+    #[error("a structure is built of {count} instances and the records hold {holds}")]
+    MoreStandThanWereWritten { count: u32, holds: u64 },
     #[error("a graph reads something that is still being loaded")]
     NotLoadedYet,
     #[error(

@@ -206,6 +206,7 @@ impl Stage {
                 lamps: &[LAMP],
                 sky: NIGHT,
                 fog: None,
+                ..Scene::default()
             },
             view: VIEW,
             effort,

@@ -186,6 +186,20 @@ impl Bottom {
     pub fn bytes(&self) -> u64 {
         self.built.get().map_or(0, Built::bytes)
     }
+
+    pub fn address(&self) -> Option<u64> {
+        self.built.get().map(|built| built.address)
+    }
+
+    pub(crate) fn stands_on(&self, device: &Arc<device::Shared>) -> Result<()> {
+        let built = self.built.get().ok_or(Error::NotLoadedYet)?;
+
+        if built.is_of(device) {
+            Ok(())
+        } else {
+            Err(Error::OfAnotherDevice)
+        }
+    }
 }
 
 pub struct Bending {
@@ -318,15 +332,17 @@ const IS_SEEN_FROM_BOTH_SIDES: u32 =
     vk::GeometryInstanceFlagsKHR::TRIANGLE_FACING_CULL_DISABLE.as_raw();
 
 impl Instance<'_> {
-    pub(crate) fn written(
+    pub fn written(&self, device: &Device) -> Result<[u8; BYTES_OF_AN_INSTANCE]> {
+        self.written_for(device.shared())
+    }
+
+    pub(crate) fn written_for(
         &self,
         device: &Arc<device::Shared>,
     ) -> Result<[u8; BYTES_OF_AN_INSTANCE]> {
-        let built = self.of.built.get().ok_or(Error::NotLoadedYet)?;
+        self.of.stands_on(device)?;
 
-        if !built.is_of(device) {
-            return Err(Error::OfAnotherDevice);
-        }
+        let address = self.of.address().ok_or(Error::NotLoadedYet)?;
 
         if self.number >> BITS_OF_A_NUMBER != 0 {
             return Err(Error::InstanceNumberTooLarge {
@@ -346,7 +362,7 @@ impl Instance<'_> {
             &(self.number | (u32::from(self.mask) << BITS_OF_A_NUMBER)).to_ne_bytes(),
         );
         rest[4..8].copy_from_slice(&(IS_SEEN_FROM_BOTH_SIDES << BITS_OF_A_NUMBER).to_ne_bytes());
-        rest[8..].copy_from_slice(&built.address.to_ne_bytes());
+        rest[8..].copy_from_slice(&address.to_ne_bytes());
 
         Ok(bytes)
     }

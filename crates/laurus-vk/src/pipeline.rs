@@ -8,7 +8,7 @@ use crate::{
     device::{self, Device},
     error::{Error, Op, Result},
     format::Format,
-    graph::{Clip, Draw, Flat},
+    graph::{BYTES_OF_A_WRITTEN_DRAW, Clip, Draw, Flat, Run},
     heap::Heap,
     shader::{Entry, Program, Stage},
 };
@@ -356,8 +356,8 @@ impl Raster {
         &self,
         commands: vk::CommandBuffer,
         extent: vk::Extent2D,
-        indices: &Heap,
-        draws: &[Draw],
+        (indices, draws): (&Heap, &[Draw]),
+        as_written: Option<(vk::Buffer, &[Run])>,
     ) {
         let raw = self.laid.device.raw();
 
@@ -367,7 +367,27 @@ impl Raster {
             raw.cmd_bind_index_buffer(commands, indices.buffer().raw(), 0, vk::IndexType::UINT32);
 
             for draw in draws {
-                raw.cmd_draw_indexed(commands, draw.indices, 1, draw.first_index, 0, draw.number);
+                raw.cmd_draw_indexed(
+                    commands,
+                    draw.indices,
+                    draw.times,
+                    draw.first_index,
+                    0,
+                    draw.number,
+                );
+            }
+
+            for (written, run) in as_written
+                .into_iter()
+                .flat_map(|(written, runs)| runs.iter().map(move |run| (written, run)))
+            {
+                raw.cmd_draw_indexed_indirect(
+                    commands,
+                    written,
+                    u64::from(run.first) * BYTES_OF_A_WRITTEN_DRAW,
+                    run.count,
+                    BYTES_OF_A_WRITTEN_DRAW as u32,
+                );
             }
         }
     }

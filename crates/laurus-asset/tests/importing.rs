@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use glam::Vec3;
 use laurus_asset::{
-    Cut, Error, Follows, Library, Light, Made, Model, Plain, Playing, RoughnessIn, Surface,
+    Cut, Error, Follows, Library, Light, Made, Model, Plain, Plant, Playing, RoughnessIn, Surface,
     Unsupported, Wanted, imported,
 };
 use laurus_core::Coding;
@@ -335,6 +335,31 @@ fn a_normal_or_a_coordinate_that_is_no_number_spoils_nothing_but_a_place_does() 
         bench.model(&floats).err(),
         Some(Error::NotFinite { .. })
     ));
+}
+
+#[test]
+fn every_plant_is_imported_and_is_the_same_again_and_becomes_lighter() {
+    let bench = Bench::set_up();
+
+    for plant in Plant::ALL {
+        let grown = plant.as_glb(3);
+        let path = bench.scratch.write("plant.glb", &grown);
+
+        let model = imported(&path, &bench.library).expect("a model").it;
+        let meshes = model.as_one_thing();
+
+        assert_eq!(grown, plant.as_glb(3));
+        assert_ne!(grown, plant.as_glb(4));
+        assert_eq!(meshes.len(), model.meshes.len());
+
+        for mesh in &meshes {
+            let lighter = mesh.lighter(0.25).expect("a lighter one");
+            let share = lighter.triangles() as f32 / mesh.triangles() as f32;
+
+            assert!((500..200_000).contains(&mesh.triangles()), "{plant:?}");
+            assert!((0.1..0.3).contains(&share), "{plant:?} {share}");
+        }
+    }
 }
 
 #[test]

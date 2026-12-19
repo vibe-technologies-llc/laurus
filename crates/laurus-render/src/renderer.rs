@@ -204,7 +204,7 @@ impl Renderer {
 
                 let readied = eye.readied(world, &Shot { size, ..shot })?;
 
-                pointing = points_at.map(|at| (at, shot.scene.placings));
+                pointing = points_at;
 
                 (Some((world, eye, readied)), Backdrop::Pattern)
             }
@@ -253,11 +253,7 @@ impl Renderer {
                     .silhouettes(&mut graph, world, readied, &cover.outlines)
             });
 
-            reading = pointing.map(|(at, placings)| {
-                let reading = self.painter.found(&mut graph, &painted, at, size);
-
-                (reading, placings)
-            });
+            reading = pointing.map(|at| self.painter.found(&mut graph, &painted, at, size));
 
             developed.developed(&mut graph, into, &painted, &display_under)
         } else {
@@ -306,12 +302,12 @@ impl Renderer {
         let ran = self.recorder.run(graph)?;
 
         self.stale = ran.presented() == Some(Presented::Stale);
-        self.found = reading.and_then(|(reading, placings)| {
+        self.found = reading.and_then(|reading| {
             let [number, metres_ahead, ..] = *ran.pixels(reading).first()?;
-            let placing = placings.get((number as usize).checked_sub(1)?)?;
+            let (_, _, readied) = seen.as_ref()?;
 
             Some(Found {
-                whose: placing.whose,
+                whose: readied.whose((number as usize).checked_sub(1)?)?,
                 metres_ahead,
             })
         });

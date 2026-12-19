@@ -18,7 +18,7 @@ float snorm(uint packed, uint shift)
 }
 
 [shader("vertex")]
-Varying vertexMain(uint corner : SV_VertexID, uint number : SV_StartInstanceLocation)
+Varying vertexMain(uint corner : SV_VertexID, uint number : SV_VulkanInstanceID)
 {
     uint at = looked.corners / 4 + corner * 2;
     uint first = heap[at];

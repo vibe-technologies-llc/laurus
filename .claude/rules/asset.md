@@ -57,6 +57,20 @@ result. It knows nothing of the GPU: what the two share is vocabulary in `laurus
   new project as files like any other, so there is one way a model comes in and a person can replace
   them. `Plain::Reed` is the one that moves: four joints and two clips, `sway` and `bow`.
 
+- **Plants are made the same way** (`Plant::as_glb`, `laurus plant <what> <file.glb>`): grass, a bush, two trees and
+  a stone, all of them real geometry and no cut-outs, so a ray never asks a texture whether a leaf is there. Grass is a
+  wide mat and not a tuft: rays pay for every box they pass, and few wide boxes overlap less than many small ones.
+
+## Lighter meshes
+
+- **`Mesh::lighter` is what a mesh is from afar.** One of many pieces, as leaves, blades and twigs are, loses pieces
+  (`sparser`): the large outlast the small, and what is left grows wider by what is gone, so as much is covered
+  (`a_sparser_mesh_has_the_share_asked_for_and_covers_as_much`). Collapsing edges would eat them instead. One of
+  a single piece, or with pieces too large to lose, is gathered into cells (`coarser`), its sheets of texture kept
+  apart.
+- **`Model::as_one_thing` is a model as a mesh a material**, every placing folded in: what is strewn is an instance a
+  material, however many nodes its file has.
+
 ## Textures
 
 - **Texels are halved in linear light**, colour weighted by its alpha so what is cut away does not

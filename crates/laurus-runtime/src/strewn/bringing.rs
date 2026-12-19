@@ -1,0 +1,255 @@
+use std::sync::Arc;
+
+use glam::Vec3;
+use laurus_asset::{Covering, Ground, Grown, Heights, Library, Mesh, Model, PatchId, Sowing};
+use laurus_render::{BedId, Loader, MOST_DETAILS, MaterialId, MeshId, Parcel, Shape, Sprig};
+use laurus_scene::{self as scene, Strewn};
+use rayon::prelude::*;
+
+use crate::{
+    error::{Error, Result},
+    models::{makes_do, materials_of, reach_of, textures_of},
+    roots::Roots,
+    watch::Eye,
+};
+
+const SHARES: [f32; MOST_DETAILS - 1] = [0.4, 0.16, 0.06, 0.02, 0.006, 0.002, 0.0007];
+const WORTH_HAVING: f32 = 0.7;
+const FEWEST_TRIANGLES: f32 = 80.0;
+
+pub struct Bringer {
+    pub library: Library,
+    pub roots: Roots,
+    pub eye: Eye,
+}
+
+pub struct OfTriangles {
+    pub meshes: Vec<MeshId>,
+    pub triangles: usize,
+}
+
+pub struct Grows {
+    pub details: Vec<OfTriangles>,
+    pub metres: f32,
+    pub parcel: Parcel,
+}
+
+pub struct Patch {
+    pub id: PatchId,
+    pub bed: Option<(BedId, Parcel)>,
+}
+
+pub enum Need {
+    Model {
+        file: String,
+        loader: Box<Loader>,
+    },
+    Sowing {
+        strewn: Box<Strewn>,
+    },
+    Patches {
+        number: u64,
+        ground: Arc<Ground>,
+        sowing: Arc<Sowing>,
+        patches: Vec<(PatchId, Loader)>,
+    },
+}
+
+pub enum Brought {
+    Model(Grows),
+    Sowing(Sowing),
+    Patches { number: u64, patches: Vec<Patch> },
+}
+
+fn sprig_of(grown: &Grown) -> Sprig {
+    let Grown {
+        at,
+        up,
+        turn,
+        size,
+        goes_at,
+    } = *grown;
+
+    Sprig {
+        at,
+        up,
+        turn,
+        size,
+        goes_at,
+    }
+}
+
+fn metres_of(model: &Model) -> f32 {
+    reach_of(model).map_or(0.0, |[least, most]: [Vec3; 2]| (most - least).max_element())
+}
+
+fn meshes_into(
+    loader: &mut Loader,
+    meshes: &[Mesh],
+    materials: &[MaterialId],
+) -> laurus_render::Result<Vec<MeshId>> {
+    meshes
+        .iter()
+        .map(|mesh| {
+            loader.mesh(&Shape {
+                grid: mesh.grid,
+                corners: &mesh.corners,
+                indices: &mesh.indices,
+                material: materials[mesh.material as usize],
+                holds: &[],
+            })
+        })
+        .collect()
+}
+
+fn lighter_and_lighter(whole: Vec<Mesh>) -> Vec<Vec<Mesh>> {
+    let triangles =
+        |meshes: &[Mesh]| -> f32 { meshes.iter().map(|mesh| mesh.triangles() as f32).sum() };
+    let lighter: Vec<Vec<Mesh>> = SHARES
+        .par_iter()
+        .map(|share| {
+            whole
+                .par_iter()
+                .map(|mesh| mesh.lighter(*share).unwrap_or_else(|| mesh.clone()))
+                .collect()
+        })
+        .collect();
+    let mut details = vec![whole];
+
+    for meshes in lighter {
+        let is_worth_having = details
+            .last()
+            .is_some_and(|last| triangles(&meshes) < triangles(last) * WORTH_HAVING)
+            && triangles(&meshes) >= FEWEST_TRIANGLES;
+
+        if is_worth_having {
+            details.push(meshes);
+        }
+    }
+
+    details
+}
+
+fn sown(
+    ground: &Ground,
+    sowing: &Sowing,
+    id: PatchId,
+    mut loader: Loader,
+) -> laurus_render::Result<Patch> {
+    let sprigs: Vec<Sprig> = ground.grown_in(sowing, id).iter().map(sprig_of).collect();
+
+    if sprigs.is_empty() {
+        return Ok(Patch { id, bed: None });
+    }
+
+    let bed = loader.bed(&sprigs)?;
+
+    Ok(Patch {
+        id,
+        bed: Some((bed, loader.parcel()?)),
+    })
+}
+
+impl Bringer {
+    fn model(&self, file: &str, mut loader: Loader) -> Result<Grows> {
+        self.eye.on(file);
+
+        let found = self.roots.found(file)?;
+        let links = laurus_asset::links_of(&found).unwrap_or_default();
+
+        self.eye.on_what_it_links_to(file, links);
+
+        let model = laurus_asset::imported(&found, &self.library)
+            .map_err(|source| Error::Asset { source })?
+            .it;
+        let asked = scene::Model {
+            file: file.to_owned(),
+            ..scene::Model::default()
+        };
+        let render = |source| Error::Render { source };
+
+        makes_do(&self.library, &mut loader, &model, file);
+
+        let textures = textures_of(&mut loader, &self.library, &model)?;
+        let materials = materials_of(&model, &textures, &asked)
+            .iter()
+            .map(|material| loader.material(material))
+            .collect::<laurus_render::Result<Vec<MaterialId>>>()
+            .map_err(render)?;
+
+        let details = lighter_and_lighter(model.as_one_thing())
+            .iter()
+            .map(|meshes| {
+                Ok(OfTriangles {
+                    meshes: meshes_into(&mut loader, meshes, &materials)?,
+                    triangles: meshes.iter().map(Mesh::triangles).sum(),
+                })
+            })
+            .collect::<laurus_render::Result<Vec<OfTriangles>>>()
+            .map_err(render)?;
+
+        tracing::info!(
+            model = file,
+            triangles = ?details
+                .iter()
+                .map(|detail| detail.triangles)
+                .collect::<Vec<_>>(),
+            "brought in what is strewn about"
+        );
+
+        Ok(Grows {
+            details,
+            metres: metres_of(&model),
+            parcel: loader.parcel().map_err(render)?,
+        })
+    }
+
+    fn painted(&self, file: &str) -> Result<Option<Arc<Heights>>> {
+        if file.is_empty() {
+            return Ok(None);
+        }
+
+        self.eye.on(file);
+
+        Heights::read(&self.roots.found(file)?)
+            .map(|painted| Some(Arc::new(painted)))
+            .map_err(|source| Error::Asset { source })
+    }
+
+    fn sowing(&self, strewn: &Strewn) -> Result<Sowing> {
+        Ok(Sowing {
+            a_square_metre: strewn.a_square_metre,
+            sizes: [strewn.smallest, strewn.largest],
+            leans: strewn.leans,
+            sinks: strewn.sinks,
+            gathers: strewn.gathers,
+            number: strewn.number,
+            grows: Covering {
+                flattest: strewn.flattest,
+                steepest: strewn.steepest,
+                lowest: strewn.lowest,
+                highest: strewn.highest,
+                painted: self.painted(&strewn.painted)?,
+            },
+        })
+    }
+
+    pub fn brings(&self, need: Need) -> Result<Brought> {
+        match need {
+            Need::Model { file, loader } => self.model(&file, *loader).map(Brought::Model),
+            Need::Sowing { strewn } => self.sowing(&strewn).map(Brought::Sowing),
+
+            Need::Patches {
+                number,
+                ground,
+                sowing,
+                patches,
+            } => patches
+                .into_par_iter()
+                .map(|(patch, loader)| sown(&ground, &sowing, patch, loader))
+                .collect::<laurus_render::Result<_>>()
+                .map(|patches| Brought::Patches { number, patches })
+                .map_err(|source| Error::Render { source }),
+        }
+    }
+}

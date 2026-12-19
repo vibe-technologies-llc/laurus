@@ -11,6 +11,7 @@ mod packed;
 mod picture;
 mod plain;
 mod rig;
+mod sparser;
 mod stored;
 mod terrain;
 mod texture;
@@ -25,9 +26,11 @@ pub use crate::{
     },
     pack::{Pack, PackedFile, Packing},
     picture::{Picture, decoded},
-    plain::Plain,
+    plain::{Plain, Plant},
     rig::{Above, Between, Clip, Joint, Keys, Playing, Rig, Skin, Track, rows_of},
     stored::{Kind, Step, read_stored, write_stored, write_whole},
-    terrain::{Covering, Ground, Heights, Lay, MOST_LAID_OVER, Tile, TileId},
+    terrain::{
+        Covering, Ground, Grown, Heights, Lay, MOST_LAID_OVER, PatchId, Sowing, Tile, TileId,
+    },
     texture::{Role, Texture},
 };

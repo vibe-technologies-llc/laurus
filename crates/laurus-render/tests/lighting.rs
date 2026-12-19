@@ -109,7 +109,7 @@ impl Chamber {
     }
 }
 
-fn loaded(loader: &mut Loader, square: &Square) -> MeshId {
+pub(crate) fn loaded(loader: &mut Loader, square: &Square) -> MeshId {
     let normal = square.right.cross(square.up).normalize();
     let corners = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)].map(|(x, y)| Corner {
         position: (square.right * x + square.up * y).to_array(),
@@ -210,6 +210,7 @@ impl Lit {
                 lamps,
                 sky,
                 fog: self.fog,
+                ..Scene::default()
             },
             view,
             effort,
@@ -358,6 +359,7 @@ fn a_world_takes_in_redresses_and_lets_go_of_what_is_loaded_while_it_is_seen() {
                     lamps: &[],
                     sky: NIGHT,
                     fog: None,
+                    ..Scene::default()
                 },
                 view,
                 effort: Effort::REFERENCE,
@@ -823,6 +825,7 @@ fn a_metered_picture_is_shown_alike_however_bright_the_scene_is() {
                         lamps: &[],
                         sky: NIGHT,
                         fog: None,
+                        ..Scene::default()
                     },
                     view,
                     effort: Effort::REFERENCE,
@@ -1084,6 +1087,7 @@ fn what_is_revealed_is_what_the_surface_holds_and_the_picture_stays_beside_it() 
                     ..NIGHT
                 },
                 fog: None,
+                ..Scene::default()
             },
             view,
             effort,

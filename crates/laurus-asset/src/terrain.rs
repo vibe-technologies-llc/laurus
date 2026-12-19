@@ -2,6 +2,7 @@ mod ground;
 mod heights;
 mod hills;
 mod relief;
+mod sown;
 #[cfg(test)]
 mod tests;
 
@@ -12,6 +13,7 @@ use glam::Vec3;
 pub use crate::terrain::{
     ground::{Ground, Tile, TileId},
     heights::Heights,
+    sown::{Grown, PatchId, Sowing},
 };
 
 pub const MOST_LAID_OVER: usize = 4;

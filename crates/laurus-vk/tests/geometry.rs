@@ -1,12 +1,17 @@
+use std::collections::BTreeSet;
+
 use laurus_platform::Size;
 use laurus_vk::{
-    Bend, Bending, Bottom, Compute, Device, Draw, Error, Format, Graph, Heap, Load, Over, Pixels,
-    Placed, Raster, Recorder, Sampler, Texture, Traced, Triangles,
+    BYTES_OF_A_WRITTEN_DRAW, Bend, Bending, Bottom, Compute, Device, Draw, Error, Format, Graph,
+    Heap, Load, Over, Pixels, Placed, Raster, Recorder, Run, Sampler, Texture, Traced, Triangles,
 };
 
 use crate::{
     Bench, gpu_is_skipped,
-    shaders::{Chosen, Looked, Placing, Strided, Sway, copied, drawn, struck, swayed, textured},
+    shaders::{
+        Chosen, Looked, Placing, Strewing, Strided, Sway, copied, drawn, strewn, struck, swayed,
+        textured,
+    },
 };
 
 const SIZE: Size = Size {
@@ -136,6 +141,7 @@ fn what_is_rasterized_is_what_a_ray_through_the_pixel_hits() {
                 first_index,
                 indices: 6,
                 number,
+                times: 1,
             })
             .collect();
         let mut pass = graph.raster(&raster, &heap, draws, &looked);
@@ -195,6 +201,158 @@ fn what_is_rasterized_is_what_a_ray_through_the_pixel_hits() {
     }
 
     drop(raster);
+    drop(strike);
+    drop(mesh);
+    drop(heap);
+    bench.heard_nothing();
+}
+
+const BYTES_STANDING: u64 = 64;
+
+#[test]
+fn what_a_pass_strews_about_is_drawn_at_once_and_traced_where_it_was_strewn() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    const COUNT: u32 = 16;
+
+    let mut bench = Bench::set_up();
+
+    let heap = Heap::no_larger_than(&bench.device, HEAP).expect("a heap");
+    let mesh = loaded(&bench.device, &heap);
+    let raster = Raster::new(
+        &bench.device,
+        &drawn::PROGRAM,
+        [&drawn::VERTEX_MAIN, &drawn::FRAGMENT_MAIN],
+        &[Format::TwoUints],
+        Some(Format::Depth),
+    )
+    .expect("a pipeline");
+    let [strew, strike] = [
+        (&strewn::PROGRAM, &strewn::STREW_MAIN),
+        (&struck::PROGRAM, &struck::TRACE_MAIN),
+    ]
+    .map(|(program, entry)| Compute::new(&bench.device, program, entry).expect("a pipeline"));
+    let address = mesh.bottom.address().expect("it has landed");
+    let looked = Looked {
+        width: SIZE.width,
+        height: SIZE.height,
+        corners: u32::try_from(mesh.corners.offset()).expect("a small heap"),
+    }
+    .bytes();
+
+    let strewing = Strewing {
+        bottom: [address as u32, (address >> 32) as u32],
+        count: COUNT,
+        first_index: u32::try_from(mesh.indices.offset() / 4).expect("a small heap"),
+    };
+    let strewn_in = |graph: &mut Graph<'_>, room: u32| {
+        let placings = graph.records(u64::from(COUNT) * size_of::<Placing>() as u64);
+        let standing = graph.records(u64::from(room) * BYTES_STANDING);
+
+        let drawn = graph.records(2 * BYTES_OF_A_WRITTEN_DRAW);
+
+        (placings, standing, drawn)
+    };
+
+    for draws_as_written in [false, true, true] {
+        let mut graph = Graph::new();
+
+        let (placings, standing, drawn) = strewn_in(&mut graph, COUNT);
+        let over = Size {
+            width: COUNT,
+            height: 1,
+        };
+        let mut pass = graph.compute(&strew, over, &strewing.bytes());
+
+        let placings = pass.writes_records(strewn::bound::PLACINGS, placings);
+        let standing = pass.writes_records(strewn::bound::STANDING, standing);
+        let written = pass.writes_records(strewn::bound::DRAWN, drawn);
+
+        let blank = graph.picture(SIZE, Format::TwoUints);
+        let far = graph.picture(SIZE, Format::Depth);
+        let draws = vec![Draw {
+            first_index: strewing.first_index,
+            indices: 6,
+            number: 0,
+            times: COUNT,
+        }];
+        let draws = if draws_as_written { Vec::new() } else { draws };
+        let mut pass = graph.raster(&raster, &heap, draws, &looked);
+
+        if draws_as_written {
+            let runs = [0, 1].map(|first| Run { first, count: 1 });
+
+            pass.draws_as_written(written, runs.to_vec());
+        }
+
+        pass.reads_heap(drawn::bound::HEAP, &heap)
+            .reads_records(drawn::bound::PLACINGS, placings);
+
+        let drawn = pass.draws_onto(blank, Over::Nothing);
+
+        pass.tests_depth_in(far, Over::Nothing);
+
+        let structure = graph.structure_of_records(standing, COUNT, vec![&mesh.bottom]);
+        let blank = graph.picture(SIZE, Format::TwoUints);
+        let mut pass = graph.compute(&strike, SIZE, &looked);
+
+        pass.traces(struck::bound::TRACED, structure);
+
+        let struck = pass.writes(struck::bound::HIT, blank);
+
+        let [of_the_drawn, of_the_struck] = [drawn, struck].map(|picture| graph.read(picture));
+        let ran = bench.recorder.run(graph).expect("a graph that ran");
+
+        let Compared { covered, apart, .. } =
+            compared(ran.bytes(of_the_drawn), ran.bytes(of_the_struck));
+        let numbers: BTreeSet<[u8; 4]> = ran
+            .bytes(of_the_drawn)
+            .as_chunks::<8>()
+            .0
+            .iter()
+            .filter_map(|pixel| pixel.first_chunk().copied())
+            .collect();
+
+        assert!(covered > 1000, "{covered}");
+        assert!(apart * 20 < covered, "{apart} of {covered}");
+        assert_eq!(numbers.len(), COUNT as usize + 1);
+    }
+
+    let mut graph = Graph::new();
+
+    let (_, standing, _) = strewn_in(&mut graph, COUNT / 2);
+
+    let _ = graph.structure_of_records(standing, COUNT, vec![&mesh.bottom]);
+
+    assert!(matches!(
+        bench.recorder.run(graph),
+        Err(Error::MoreStandThanWereWritten {
+            count: COUNT,
+            holds: 8
+        })
+    ));
+
+    let mut graph = Graph::new();
+
+    let (_, _, drawn) = strewn_in(&mut graph, COUNT);
+
+    graph
+        .raster(&raster, &heap, Vec::new(), &looked)
+        .draws_as_written(drawn, vec![Run { first: 1, count: 2 }]);
+
+    assert!(matches!(
+        bench.recorder.run(graph),
+        Err(Error::MoreIsDrawnThanWasWritten {
+            first: 1,
+            count: 2,
+            holds: 2
+        })
+    ));
+
+    drop(raster);
+    drop(strew);
     drop(strike);
     drop(mesh);
     drop(heap);
@@ -313,6 +471,7 @@ fn a_mesh_that_is_bent_is_traced_where_it_is_drawn_frame_after_frame() {
             first_index: word(&mesh.indices),
             indices: 6,
             number: 0,
+            times: 1,
         }];
         let mut pass = graph.raster(&raster, &heap, draws, &looked);
 
@@ -810,6 +969,7 @@ fn what_has_not_landed_is_not_traced_and_indices_are_held_to_their_heap() {
         first_index: u32::try_from(HEAP / 4 - 3).expect("a small heap"),
         indices: 6,
         number: 0,
+        times: 1,
     }];
     let mut pass = graph.raster(&raster, &heap, draws, &[0; 12]);
 

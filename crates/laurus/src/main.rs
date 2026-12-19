@@ -22,7 +22,7 @@ mod here {
     use laurus_runtime::{
         Aspect, Bound, Capture, Effort, Filming, Folders, Game, Gpu, Opened, Reveal, Room, Session,
         Size, Stage, Timed, Traced, Validation, captured, exported, hills_into, packed_beside,
-        scene_asked_for, window_for,
+        plant_into, scene_asked_for, window_for,
     };
 
     use crate::{
@@ -134,6 +134,15 @@ mod here {
                 number,
             } => {
                 hills_into(&into, samples, number)?;
+                println!("{}", into.display());
+            }
+
+            Asked::Plant {
+                plant,
+                into,
+                number,
+            } => {
+                plant_into(&into, plant, number)?;
                 println!("{}", into.display());
             }
 

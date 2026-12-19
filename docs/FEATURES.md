@@ -89,9 +89,14 @@ Laurus is for open worlds. These are what "a frame's cost follows what is seen" 
 - [M] **Regions, further.** Contents come and go as one nears them (`regions.md`). Left: a scene cut into
   regions by the editor, by a grid or by what is chosen, and their reach shown in the view; a
   budget of memory that goes before a reach does; and regions that come sooner the way one is going.
-- [L · 0.1.0] **Vegetation and water** as first-class content: plants strewn over a terrain in the
-  millions, thinned by what can be seen of them and moved by the wind; waves on the water the paths
-  refract through; and a sample scene of a valley with all of it.
+- [M · 0.1.0] **Waves on water, and a valley.** Waves on the water the paths refract through, and a
+  sample scene of a valley with a terrain, what grows on it (`plants.md`) and a lake.
+- [M] **Light through leaves.** A leaf or a blade of grass against the sun glows, and is dark here: a share of
+  the light that lands on one side must leave by the other, in the paths and in what is remembered of
+  them.
+- [M] **Plants, further** (`plants.md`). Left: trunks one cannot walk through, as solids around who walks and not
+  as bodies a million; painting them in the editor; a box to strew in for what has no terrain; grass
+  that bends under who treads on it; and thick growth that costs fewer rays.
 - [M] **Terrain, further.** A terrain is one picture held whole (`terrain.md`). Left: raising, smoothing
   and painting it in the editor; several side by side that meet without a seam, each a region; stones
   and ledges that stand out of it by the relief of its covers; and roads and river beds laid into it.

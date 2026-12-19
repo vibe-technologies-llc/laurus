@@ -48,6 +48,20 @@ impl Use {
         writes: true,
         needs_what_is_there: false,
     };
+    pub const BUILT_FROM: Self = Self {
+        stage: vk::PipelineStageFlags2::ACCELERATION_STRUCTURE_BUILD_KHR,
+        access: vk::AccessFlags2::SHADER_READ,
+        layout: vk::ImageLayout::GENERAL,
+        writes: false,
+        needs_what_is_there: true,
+    };
+    pub const DRAWN_AS_WRITTEN: Self = Self {
+        stage: vk::PipelineStageFlags2::DRAW_INDIRECT,
+        access: vk::AccessFlags2::INDIRECT_COMMAND_READ,
+        layout: vk::ImageLayout::GENERAL,
+        writes: false,
+        needs_what_is_there: true,
+    };
     pub const BENT: Self = Self {
         stage: vk::PipelineStageFlags2::from_raw(
             vk::PipelineStageFlags2::COMPUTE_SHADER.as_raw()

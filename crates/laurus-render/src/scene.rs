@@ -3,7 +3,10 @@ use std::sync::Arc;
 use glam::{DVec3, Mat3, Vec3};
 use laurus_platform::Size;
 
-use crate::world::MeshId;
+use crate::{
+    crowd::{Crowd, Wind},
+    world::MeshId,
+};
 
 const SUNLIGHT_ABOVE_THE_AIR: f32 = 128_000.0;
 const KELVIN_OF_THE_SUN: f32 = 5772.0;
@@ -106,9 +109,11 @@ pub struct Fog {
     pub thins_over: f32,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Default)]
 pub struct Scene<'a> {
     pub placings: &'a [Placing],
+    pub crowds: &'a [Crowd],
+    pub wind: Option<Wind>,
     pub lamps: &'a [Lamp],
     pub sky: Sky,
     pub fog: Option<Fog>,

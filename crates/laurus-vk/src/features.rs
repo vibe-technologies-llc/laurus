@@ -24,6 +24,10 @@ impl Chain {
                 &mut self.of_1_0.shader_storage_image_write_without_format
             }
 
+            Feature::MultiDrawIndirect => &mut self.of_1_0.multi_draw_indirect,
+
+            Feature::DrawIndirectFirstInstance => &mut self.of_1_0.draw_indirect_first_instance,
+
             Feature::SparseBinding => &mut self.of_1_0.sparse_binding,
             Feature::SparseResidencyBuffer => &mut self.of_1_0.sparse_residency_buffer,
             Feature::TextureCompressionBc => &mut self.of_1_0.texture_compression_bc,

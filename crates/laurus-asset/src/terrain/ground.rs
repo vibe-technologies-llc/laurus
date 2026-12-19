@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use glam::Vec3;
+use glam::{Vec2, Vec3};
 use laurus_core::{Coding, Corner, Grid};
 use rayon::prelude::*;
 
@@ -276,6 +276,36 @@ impl Ground {
 
     pub fn height_at(&self, x: f32, z: f32) -> Option<f32> {
         self.lay.height_at(&self.heights, x, z)
+    }
+
+    pub fn size(&self) -> Vec3 {
+        self.lay.size(&self.heights)
+    }
+
+    pub fn facing_at(&self, x: f32, z: f32) -> Option<Vec3> {
+        let half = self.size() * 0.5;
+        let spacing = self.lay.spacing(&self.heights);
+
+        (x.abs() <= half.x && z.abs() <= half.z).then(|| {
+            let [x, z] = [x + half.x, z + half.z].map(|along| (along / spacing).round() as u32);
+
+            self.lean(
+                x.min(self.heights.wide() - 1),
+                z.min(self.heights.deep() - 1),
+                1,
+            )
+            .normalize_or(Vec3::Y)
+        })
+    }
+
+    pub fn lets_stand(&self, covering: &Covering, at: Vec2, height: f32, normal: Vec3) -> f32 {
+        let half = self.size() * 0.5;
+        let from_the_corner = at + Vec2::new(half.x, half.z);
+
+        let across_it = from_the_corner / (Vec2::new(half.x, half.z) * 2.0);
+        let degrees = normal.y.clamp(-1.0, 1.0).acos().to_degrees();
+
+        covering.lies(&self.lay, (from_the_corner, across_it), height, degrees)
     }
 
     fn lean(&self, x: u32, z: u32, step: u32) -> Vec3 {

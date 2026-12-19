@@ -48,6 +48,15 @@ missing.** Supporting one would mean writing the raster lighting path this desig
   box the joints' reaches may fill in that pose, so it is never found by reading corners. Every
   ray, light and pixel reads those corners as any others; nothing downstream knows of bending
   (`tests/posing.rs` holds a posed mesh to one made in that shape).
+- **What stands in the thousands is a `Crowd`**: a bed of `Sprig`s loaded once (`Loader::bed`), worn by a mesh in
+  several `Details`. The processor only says how many of a bed stand, from how near the bed is; `strewn.slang`
+  then writes each of them, its instance and its record in the top structure, picks its detail by its own
+  distance, and lists it to be drawn if the view may see it. So a wide bed with the eye in it is not drawn whole
+  at its finest, and what is behind the eye still shades and is still reflected.
+- **A crowd thins with distance and keeps covering as much**: a sprig is there while `all_within` over its distance is
+  more than its `goes_at`, shrinking away just before, and what is left stands wider, up to `widens_to`
+  (`a_crowd_thins_with_distance_and_what_is_left_of_it_stands_wider`). Wind bows it by a shear of its instance, with
+  the bow of the frame before beside it, so its motion is exact.
 - **A body has a bottom structure of its own, refitted each frame** and built again once
   `MOST_REFITS` have loosened it, one a frame at most so it never falls on one frame. A body nobody
   places gives back its room.
@@ -442,7 +451,8 @@ replaced in the middle of play stalls nothing. A command buffer waits on the sam
   `Graph::bend` is the one pass that does it: it bends the corners, then refits or builds. One a graph
   (`BentTwice`), and every pass after it that reads the heap or traces waits for it without saying
   so.
-- **The top structure is built by the graph**, from the instances a frame names (`Traced`), on
+- **The top structure is built by the graph**, from the instances a frame names (`Traced`) or from records a pass
+  wrote (`Graph::structure_of_records`, which is told every `Bottom` they may name), on
   the frame's own timeline, and keeps what it traces alive until that frame has landed.
 - **Every triangle has two sides**, to a ray and to the rasterizer: nothing is culled by its
   facing, so a wall cannot be there for one and not the other.
@@ -475,6 +485,9 @@ replaced in the middle of play stalls nothing. A command buffer waits on the sam
   `Flat` so many corners cut to a `Clip`, and `laying_over` blends premultiplied colour. Over what is there or over nothing is
   said as each target is named (`Over`). What is drawn is what a ray through the pixel hits
   (`what_is_rasterized_is_what_a_ray_through_the_pixel_hits`).
+- **A pass also draws what another pass wrote** (`Pass::draws_as_written`): each `Run` names draws in records, so how
+  many of a thing are drawn is decided on the device. What the records hold is the shader's word; only a run
+  past their end is refused (`MoreIsDrawnThanWasWritten`).
 - **`laurus-vk`'s own tests draw with shaders of their own**, `tests/shaders`, built by its
   build script through `laurus-shader`.
 - **The renderer's shaders are built by its build script** over `laurus-shader`, into a

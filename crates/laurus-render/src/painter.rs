@@ -2,12 +2,14 @@ use std::collections::HashMap;
 
 use laurus_platform::Size;
 use laurus_vk::{
-    Compute, Draw, Format, Graph, Over, Pass, Picture, Raster, Reading, Sampler, Structure, Traced,
+    Bottom, Compute, Draw, Format, Graph, Over, Pass, Picture, Raster, Reading, Run, Sampler,
+    Shared, Structure, Traced, shader::Binding,
 };
 
 use crate::{
+    crowd::SHARED_OUT_AT_ONCE,
     error::Result,
-    eye::{Eye, Readied},
+    eye::{Basis, Eye, Readied, Strewn, Written},
     glare::Glare,
     gpu::Gpu,
     lasting::{Given, Reconstruction},
@@ -15,8 +17,9 @@ use crate::{
     reveal::{Revealer, Told},
     scene::Exposure,
     shaders::{
-        Cast, Casting, Finding, Metering, Settling, bent, cut, found, gathered, metered, passed,
-        settled, silhouette, sky, surface, traced, visible,
+        self, Blanking, Cast, Casting, Drawing, Finding, Metering, Settling, Share, Strewing, bent,
+        cut, found, gathered, metered, passed, settled, silhouette, sky, strewn, surface, traced,
+        undrawn, visible,
     },
     world::World,
 };
@@ -38,9 +41,12 @@ pub(crate) const ONE_NUMBER: Size = Size {
     height: 1,
 };
 const EVERY_RAY: u8 = 0xff;
+const NOTHING_LISTED: [u8; 4] = [0; 4];
 
 pub struct Painter {
     bent: Compute,
+    undrawn: Compute,
+    strewn: Compute,
     visible: Raster,
     cut: Raster,
     silhouette: Raster,
@@ -86,9 +92,36 @@ pub(crate) struct Surfaces {
 pub(crate) fn shows_the_world<'a>(pass: &mut Pass<'_, 'a>, world: &'a World, readied: &Readied) {
     pass.shares(surface::bound::FRAME, &readied.frame)
         .reads_heap(surface::bound::HEAP, &world.heap)
-        .shares(surface::bound::INSTANCES, &readied.instances)
         .reads_placed(surface::bound::MATERIALS, &world.table)
         .samples_with(surface::bound::REPEATED, Sampler::SmoothRepeated);
+
+    match readied.strewn_into() {
+        Some((_, written)) => pass.reads_records(surface::bound::INSTANCES, written.instances),
+        None => pass.shares(surface::bound::INSTANCES, &readied.instances),
+    };
+}
+
+fn drawing_of(readied: &Readied) -> Drawing {
+    Drawing {
+        placings: readied
+            .strewn
+            .as_ref()
+            .map_or(u32::MAX, |strewn| strewn.placings),
+    }
+}
+
+fn draws_what_was_strewn(
+    pass: &mut Pass<'_, '_>,
+    listed: Binding,
+    readied: &Readied,
+    runs: impl Fn(&Strewn) -> &Vec<Run>,
+) {
+    match readied.strewn_into() {
+        Some((strewn, written)) => pass
+            .reads_records(listed, written.listed)
+            .draws_as_written(written.drawn, runs(strewn).clone()),
+        None => pass.is_given(listed, &NOTHING_LISTED),
+    };
 }
 
 impl Painter {
@@ -98,6 +131,8 @@ impl Painter {
 
         Ok(Self {
             bent: Compute::new(device, &bent::PROGRAM, &bent::COMPUTE_MAIN)?,
+            undrawn: Compute::new(device, &undrawn::PROGRAM, &undrawn::COMPUTE_MAIN)?,
+            strewn: Compute::new(device, &strewn::PROGRAM, &strewn::COMPUTE_MAIN)?,
             visible: Raster::new(
                 device,
                 &visible::PROGRAM,
@@ -193,20 +228,40 @@ impl Painter {
     fn seen<'a>(&'a self, graph: &mut Graph<'a>, world: &'a World, readied: &Readied) -> Picture {
         let blank = graph.picture(readied.size, Format::TwoUints);
         let far = graph.picture(readied.size, Format::Depth);
-        let mut pass = graph.raster(&self.visible, &world.heap, readied.solid.clone(), &[]);
+        let drawing = drawing_of(readied);
+        let mut pass = graph.raster(
+            &self.visible,
+            &world.heap,
+            readied.solid.clone(),
+            &drawing.bytes(),
+        );
 
         shows_the_world(&mut pass, world, readied);
+        draws_what_was_strewn(&mut pass, visible::bound::LISTED, readied, |strewn| {
+            &strewn.solid
+        });
 
         let seen = pass.draws_onto(blank, Over::Nothing);
         let depth = pass.tests_depth_in(far, Over::Nothing);
 
-        if readied.cut.is_empty() {
+        let is_any_strewn_cut = readied
+            .strewn
+            .as_ref()
+            .is_some_and(|strewn| !strewn.cut.is_empty());
+
+        if readied.cut.is_empty() && !is_any_strewn_cut {
             return seen;
         }
 
-        let mut pass = graph.raster(&self.cut, &world.heap, readied.cut.clone(), &[]);
+        let mut pass = graph.raster(
+            &self.cut,
+            &world.heap,
+            readied.cut.clone(),
+            &drawing.bytes(),
+        );
 
         shows_the_world(&mut pass, world, readied);
+        draws_what_was_strewn(&mut pass, cut::bound::LISTED, readied, |strewn| &strewn.cut);
         pass.tests_depth_in(depth, Over::WhatIsThere);
 
         pass.draws_onto(seen, Over::WhatIsThere)
@@ -239,13 +294,8 @@ impl Painter {
         }
     }
 
-    fn structure<'a>(
-        graph: &mut Graph<'a>,
-        world: &'a World,
-        eye: &'a Eye,
-        readied: &Readied,
-    ) -> Result<Structure> {
-        let instances = (0..)
+    fn traced_of<'a>(world: &'a World, eye: &'a Eye, readied: &Readied) -> Result<Vec<Traced<'a>>> {
+        (0..)
             .zip(&readied.stood)
             .map(|(number, stood)| {
                 let bent = stood.body.as_ref().and_then(|key| eye.bodies.bending(key));
@@ -260,9 +310,103 @@ impl Painter {
                     mask: EVERY_RAY,
                 })
             })
-            .collect::<Result<_>>()?;
+            .collect()
+    }
 
-        Ok(graph.structure(instances))
+    fn strewn<'a>(
+        &'a self,
+        graph: &mut Graph<'a>,
+        world: &'a World,
+        strewn: &Strewn,
+        basis: &Basis,
+        (instances, standing): (&Shared, Vec<Traced<'a>>),
+    ) -> Result<Structure> {
+        let device = world.device();
+
+        let mut bottoms: Vec<&Bottom> = standing.iter().map(|one| one.of).collect();
+        let mut stood = standing
+            .iter()
+            .map(|one| one.written(device))
+            .collect::<laurus_vk::Result<Vec<_>>>()?
+            .concat();
+
+        if stood.is_empty() {
+            stood.extend(shaders::Standing::ZEROED.bytes());
+        }
+
+        for mesh in &strewn.meshes {
+            bottoms.push(&world.mesh(*mesh)?.bottom);
+        }
+
+        let Basis {
+            forward,
+            right,
+            down,
+            tangents,
+        } = basis;
+
+        let strewing = Strewing {
+            forward: forward.to_array(),
+            placings: strewn.placings,
+            rightward: right.to_array(),
+            wide: tangents.x,
+            downward: down.to_array(),
+            tall: tangents.y,
+            blows: strewn.blows,
+        };
+        let groups = (strewn.shares.len() / size_of::<Share>()) as u32;
+        let over = Size {
+            width: groups * SHARED_OUT_AT_ONCE,
+            height: 1,
+        };
+        let room = |graph: &mut Graph<'a>, count: u32, bytes: usize| {
+            graph.records(u64::from(count.next_power_of_two()) * bytes as u64)
+        };
+        let blank = (
+            room(graph, strewn.slots, size_of::<shaders::Instance>()),
+            room(graph, strewn.slots, size_of::<shaders::Standing>()),
+            room(graph, strewn.draws, size_of::<shaders::Drawn>()),
+            room(graph, strewn.listed, size_of::<u32>()),
+        );
+        let blanking = Blanking {
+            count: strewn.draws,
+        };
+        let over_the_draws = Size {
+            width: strewn.draws,
+            height: 1,
+        };
+
+        let mut pass = graph.compute(&self.undrawn, over_the_draws, &blanking.bytes());
+
+        pass.is_given(undrawn::bound::ASKED, &strewn.undrawn);
+
+        let undrawn = pass.writes_records(undrawn::bound::DRAWN, blank.2);
+
+        let mut pass = graph.compute(&self.strewn, over, &strewing.bytes());
+
+        pass.reads_heap(strewn::bound::HEAP, &world.heap)
+            .shares(strewn::bound::PLACED_INSTANCES, instances)
+            .is_given(strewn::bound::PLACED_STANDING, &stood)
+            .is_given(strewn::bound::CROWDS, &strewn.crowds)
+            .is_given(strewn::bound::DETAILS, &strewn.details)
+            .is_given(strewn::bound::SHARES, &strewn.shares);
+
+        let instances = pass.writes_records(strewn::bound::ALL_INSTANCES, blank.0);
+        let standing = pass.writes_records(strewn::bound::ALL_STANDING, blank.1);
+
+        let drawn = pass.writes_upon_records(strewn::bound::DRAWN, undrawn);
+        let listed = pass.writes_records(strewn::bound::LISTED, blank.3);
+
+        strewn
+            .written
+            .set(Written {
+                instances,
+                drawn,
+                listed,
+            })
+            .ok();
+
+        Ok(graph.structure_of_records(standing, strewn.slots, bottoms))
     }
 
     fn traced<'a>(
@@ -342,12 +486,23 @@ impl Painter {
     ) -> Result<Painted> {
         self.bent(graph, world, eye, readied);
 
+        let standing = Self::traced_of(world, eye, readied)?;
+        let structure = match &readied.strewn {
+            None => graph.structure(standing),
+            Some(strewn) => self.strewn(
+                graph,
+                world,
+                strewn,
+                &readied.basis,
+                (&readied.instances, standing),
+            )?,
+        };
         let sky = self.sky(graph, readied);
         let seen = self.seen(graph, world, readied);
 
         let given = Given {
             surfaces: self.surfaces(graph, world, readied, seen),
-            structure: Self::structure(graph, world, eye, readied)?,
+            structure,
             sky,
             metered: graph.picture_left_in(&eye.metered, ONE_NUMBER, Format::FourFloats),
             seen,

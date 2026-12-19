@@ -26,7 +26,7 @@ struct Varying
 };
 
 [shader("vertex")]
-Varying vertexMain(uint corner : SV_VertexID, uint number : SV_StartInstanceLocation)
+Varying vertexMain(uint corner : SV_VertexID, uint number : SV_VulkanInstanceID)
 {
     Instance instance = instances[casts[number].instance];
     float3 place = placed(instance.worldFromGrid, gridPlace(instance.corners, corner));

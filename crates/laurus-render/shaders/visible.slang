@@ -1,3 +1,4 @@
+import shared.drawn;
 import shared.viewed;
 import shared.world;
 
@@ -8,14 +9,15 @@ struct Varying
 };
 
 [shader("vertex")]
-Varying vertexMain(uint corner : SV_VertexID, uint number : SV_StartInstanceLocation)
+Varying vertexMain(uint corner : SV_VertexID, uint number : SV_VulkanInstanceID)
 {
-    Instance instance = instances[number];
+    uint which = instanceDrawn(number);
+    Instance instance = instances[which];
     float3 place = placed(instance.worldFromGrid, gridPlace(instance.corners, corner));
     Varying varying;
 
     varying.position = mul(frame.clipFromWorld, float4(place, 1.0));
-    varying.instance = number;
+    varying.instance = which;
 
     return varying;
 }

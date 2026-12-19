@@ -1,22 +1,24 @@
-use std::{collections::HashMap, time::Duration};
+use std::{cell::OnceCell, collections::HashMap, time::Duration};
 
 use glam::{DVec3, Mat3, Mat4, Vec2, Vec3, Vec4};
 use laurus_core::Grid;
 use laurus_platform::Size;
-use laurus_vk::{Draw, Kept, Shared};
+use laurus_vk::{Draw, Kept, Records, Run, Shared};
 
 use crate::{
     air::{dome, sunlight_at_the_ground},
     bodies::{Bodies, Cast, Key, Posing},
+    crowd::{Crowd, Standing, Wind, shares},
     error::{Error, Result},
     lasting::Lasting,
     lights::{Glows, Lights, lit},
     reveal::Reveal,
     scene::{Fog, Lamp, Placing, Scene, Sky, View},
     shaders,
-    world::{MeshId, World},
+    world::{Mesh, MeshId, World},
 };
 
+const MOST_STANDING: u32 = (1 << 24) - 1;
 const NEAREST: f32 = 0.02;
 const CORNER_OF_A_CUBE: f32 = 1.732_050_8;
 const LEAST_RADIUS_OF_A_LAMP: f32 = 1e-3;
@@ -143,6 +145,8 @@ struct Looked {
     view: View,
     shown: Size,
     placings: Vec<Placing>,
+    crowds: Vec<Crowd>,
+    wind: Option<Wind>,
     lamps: Vec<Lamp>,
     sky: Sky,
     fog: Option<Fog>,
@@ -205,12 +209,14 @@ impl<'a> StoodBefore<'a> {
 pub(crate) struct Readied {
     pub frame: Shared,
     pub clip_from_world_held_still: [[f32; 4]; 4],
+    pub basis: Basis,
     pub dome: Shared,
     pub instances: Shared,
     pub lights: Shared,
     pub boughs: Shared,
     pub lamps: Shared,
     pub stood: Vec<Stood>,
+    pub strewn: Option<Strewn>,
     pub posing: Posing,
     pub solid: Vec<Draw>,
     pub cut: Vec<Draw>,
@@ -227,11 +233,35 @@ pub(crate) struct Readied {
     looked: Looked,
 }
 
-struct Basis {
-    forward: Vec3,
-    right: Vec3,
-    down: Vec3,
-    tangents: Vec2,
+pub(crate) struct Strewn {
+    pub crowds: Vec<u8>,
+    pub details: Vec<u8>,
+    pub undrawn: Vec<u8>,
+    pub draws: u32,
+    pub solid: Vec<Run>,
+    pub cut: Vec<Run>,
+    pub listed: u32,
+    pub shares: Vec<u8>,
+    pub blows: [f32; 2],
+    pub meshes: Vec<MeshId>,
+    pub placings: u32,
+    pub slots: u32,
+    pub standing: Vec<Standing>,
+    pub written: OnceCell<Written>,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct Written {
+    pub instances: Records,
+    pub drawn: Records,
+    pub listed: Records,
+}
+
+pub(crate) struct Basis {
+    pub forward: Vec3,
+    pub right: Vec3,
+    pub down: Vec3,
+    pub tangents: Vec2,
 }
 
 pub(crate) const fn fogged_over(size: Size) -> Size {
@@ -315,7 +345,7 @@ pub fn stood(placing: &Placing, grid: &Grid, from: DVec3) -> [[f32; 4]; 3] {
     })
 }
 
-fn in_columns(rows: &[[f32; 4]; 3]) -> [[f32; 3]; 4] {
+pub fn in_columns(rows: &[[f32; 4]; 3]) -> [[f32; 3]; 4] {
     [0, 1, 2, 3].map(|column| [0, 1, 2].map(|row| rows[row][column]))
 }
 
@@ -336,9 +366,154 @@ fn written(lamp: &Lamp, from: DVec3) -> shaders::Lamp {
     }
 }
 
+fn crowd_before<'a>(before: &'a [Crowd], number: usize, crowd: &'a Crowd) -> &'a Crowd {
+    let same = |was: &&Crowd| was.whose == crowd.whose && was.bed == crowd.bed;
+
+    before
+        .get(number)
+        .filter(same)
+        .or_else(|| before.iter().find(same))
+        .unwrap_or(crowd)
+}
+
+fn strewn(
+    world: &World,
+    looked: &Looked,
+    before: &Looked,
+    sees: impl Fn(Vec3, f32) -> bool,
+) -> Result<Option<Strewn>> {
+    if looked.crowds.is_empty() {
+        return Ok(None);
+    }
+
+    let from = looked.view.position;
+    let placings = looked.placings.len() as u32;
+    let mut slots = u64::from(placings);
+    let mut listed = 0_u64;
+    let mut strewn = Strewn {
+        crowds: Vec::new(),
+        details: Vec::new(),
+        undrawn: Vec::new(),
+        draws: 0,
+        solid: Vec::new(),
+        cut: Vec::new(),
+        listed: 0,
+        shares: Vec::new(),
+        blows: looked.wind.as_ref().map_or([0.0; 2], Wind::leans),
+        meshes: Vec::new(),
+        placings,
+        slots: 0,
+        standing: Vec::with_capacity(looked.crowds.len()),
+        written: OnceCell::new(),
+    };
+
+    for (number, crowd) in looked.crowds.iter().enumerate() {
+        let bed = world.bed(crowd.bed)?;
+        let count = crowd.standing(bed, from);
+
+        if count == 0 {
+            continue;
+        }
+
+        let meshes = crowd
+            .details
+            .all()
+            .iter()
+            .map(|detail| world.mesh(detail.mesh))
+            .collect::<Result<Vec<&Mesh>>>()?;
+        let run = Run {
+            first: strewn.draws,
+            count: meshes.len() as u32,
+        };
+        let standing = Standing {
+            whose: crowd.whose,
+            first_slot: slots.min(u64::from(u32::MAX)) as u32,
+            count,
+            first_detail: run.first,
+        };
+
+        for (detail, mesh) in crowd.details.all().iter().zip(&meshes) {
+            let first_listed = listed.min(u64::from(u32::MAX)) as u32;
+            let undrawn = shaders::Drawn {
+                indices: mesh.count,
+                times: 0,
+                first_index: (mesh.indices.offset() / 4) as u32,
+                first_corner: 0,
+                number: placings.saturating_add(first_listed),
+            };
+
+            strewn
+                .details
+                .extend(detail.written(mesh, first_listed).bytes());
+            strewn.undrawn.extend(undrawn.bytes());
+            strewn.meshes.push(detail.mesh);
+            listed += u64::from(count);
+        }
+
+        let was = crowd_before(&before.crowds, number, crowd);
+        let written = crowd.written(
+            bed,
+            &standing,
+            [from, before.view.position],
+            was,
+            [looked.wind.as_ref(), before.wind.as_ref()],
+        );
+        let (centre, radius) = crowd.surrounds(bed, &meshes, from);
+
+        if sees(centre, radius) {
+            let is_cut = meshes.iter().any(|mesh| world.is_cut(mesh.material));
+
+            if is_cut {
+                strewn.cut.push(run);
+            } else {
+                strewn.solid.push(run);
+            }
+        }
+
+        strewn.crowds.extend(written.bytes());
+        strewn.standing.push(standing);
+        strewn.draws += run.count;
+        slots += u64::from(count);
+    }
+
+    if slots.max(listed) > u64::from(MOST_STANDING) {
+        return Err(Error::TooManyStand {
+            asked: slots.max(listed),
+            most: MOST_STANDING,
+        });
+    }
+
+    strewn.slots = slots as u32;
+    strewn.listed = listed as u32;
+    strewn.shares = shares(strewn.placings, &strewn.standing);
+
+    Ok((!strewn.standing.is_empty()).then_some(strewn))
+}
+
 impl Readied {
     pub const fn view(&self) -> &View {
         &self.looked.view
+    }
+
+    pub fn strewn_into(&self) -> Option<(&Strewn, Written)> {
+        let strewn = self.strewn.as_ref()?;
+
+        Some((strewn, *strewn.written.get()?))
+    }
+
+    pub fn whose(&self, number: usize) -> Option<u64> {
+        self.looked
+            .placings
+            .get(number)
+            .map(|placing| placing.whose)
+            .or_else(|| {
+                self.strewn
+                    .as_ref()?
+                    .standing
+                    .iter()
+                    .rfind(|standing| number >= standing.first_slot as usize)
+                    .map(|standing| standing.whose)
+            })
     }
 
     pub const fn traced_over(&self) -> Size {
@@ -391,6 +566,10 @@ impl Eye {
             view: *view,
             shown,
             placings: scene.placings.to_vec(),
+            crowds: scene.crowds.to_vec(),
+            wind: scene
+                .wind
+                .filter(|_| scene.crowds.iter().any(|crowd| crowd.bows > 0.0)),
             lamps: scene.lamps.to_vec(),
             sky: scene.sky,
             fog: scene.fog,
@@ -484,6 +663,7 @@ impl Eye {
                     first_index: (mesh.indices.offset() / 4) as u32,
                     indices: mesh.count,
                     number,
+                    times: 1,
                 };
 
                 if world.is_cut(mesh.material) {
@@ -493,6 +673,10 @@ impl Eye {
                 }
             }
         }
+
+        let strewn = strewn(world, &looked, before, |centre, radius| {
+            basis.sees(centre, radius)
+        })?;
 
         if instances.is_empty() {
             instances.extend(shaders::Instance::ZEROED.bytes());
@@ -558,12 +742,14 @@ impl Eye {
         Ok(Readied {
             frame: Shared::of(&frame.bytes()),
             clip_from_world_held_still: basis.clip_from_world(Vec2::ZERO).to_cols_array_2d(),
+            basis,
             dome: dome(&scene.sky, exposure),
             instances: Shared::of(&instances),
             lights: lit.table,
             boughs: lit.boughs,
             lamps: Shared::of(&lamps),
             stood: standing,
+            strewn,
             posing,
             solid,
             cut,

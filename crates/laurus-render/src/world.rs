@@ -17,6 +17,7 @@ use parking_lot::Mutex;
 use crate::{
     bodies::{Held, reaches_of},
     boughs::{Boughs, Grown, Shines, Within},
+    crowd::{Bed, BedId, Sprig, Written},
     error::{Error, Result},
     fitting::{Fitting, WHOLE, levels_shed, size_after},
     gpu::Gpu,
@@ -158,6 +159,7 @@ pub(crate) struct Glowing {
 #[derive(Default)]
 pub(crate) struct Numbers {
     meshes: AtomicU32,
+    beds: AtomicU32,
     materials: Mutex<Free>,
 }
 
@@ -175,6 +177,7 @@ struct MaterialNumber {
 struct Contents {
     grounds: Vec<Placed>,
     meshes: Vec<u32>,
+    beds: Vec<u32>,
     materials: Vec<MaterialNumber>,
     textures: Vec<Texture>,
 }
@@ -188,6 +191,7 @@ pub struct World {
     device: Device,
     numbers: Arc<Numbers>,
     meshes: Vec<Option<Mesh>>,
+    beds: Vec<Option<Bed>>,
     materials: Vec<shaders::Material>,
     parcels: BTreeMap<u32, Contents>,
     taken_in: u32,
@@ -206,6 +210,7 @@ pub struct Loader {
     materials: Vec<(MaterialNumber, shaders::Material)>,
     grounds: Vec<Placed>,
     meshes: Vec<(u32, Mesh)>,
+    beds: Vec<(u32, Bed)>,
 }
 
 #[must_use]
@@ -216,11 +221,16 @@ pub struct Parcel {
     materials: Vec<(MaterialNumber, shaders::Material)>,
     grounds: Vec<Placed>,
     meshes: Vec<(u32, Mesh)>,
+    beds: Vec<(u32, Bed)>,
 }
 
 impl Numbers {
     fn mesh(&self) -> u32 {
         self.meshes.fetch_add(1, Ordering::Relaxed)
+    }
+
+    fn bed(&self) -> u32 {
+        self.beds.fetch_add(1, Ordering::Relaxed)
     }
 
     fn material(self: &Arc<Self>) -> MaterialNumber {
@@ -442,6 +452,7 @@ impl Loader {
             materials: Vec::new(),
             grounds: Vec::new(),
             meshes: Vec::new(),
+            beds: Vec::new(),
             device: device.clone(),
         }
     }
@@ -601,6 +612,23 @@ impl Loader {
         Ok(MeshId(number))
     }
 
+    pub fn bed(&mut self, sprigs: &[Sprig]) -> Result<BedId> {
+        if sprigs.is_empty() {
+            return Err(Error::NothingGrowsInTheBed);
+        }
+
+        let written = Written::of(sprigs);
+
+        self.staging(written.bytes.len() as u64)?;
+
+        let placed = self.load.place(&self.heap, &written.bytes, AT_A_WORD)?;
+        let number = self.numbers.bed();
+
+        self.beds.push((number, written.placed(placed)));
+
+        Ok(BedId(number))
+    }
+
     fn glowing(&mut self, shape: &Shape<'_>, nits: f32) -> Result<Glowing> {
         let shining: Vec<Shines> = triangles_of(shape)
             .map(|[a, b, c]| Shines {
@@ -641,6 +669,7 @@ impl Loader {
             materials: self.materials,
             grounds: self.grounds,
             meshes: self.meshes,
+            beds: self.beds,
         })
     }
 
@@ -667,6 +696,7 @@ impl World {
             device: device.clone(),
             numbers: Arc::clone(numbers),
             meshes: Vec::new(),
+            beds: Vec::new(),
             materials: Vec::new(),
             parcels: BTreeMap::new(),
             taken_in: 0,
@@ -727,6 +757,7 @@ impl World {
         let contents = Contents {
             grounds: parcel.grounds,
             meshes: parcel.meshes.iter().map(|(number, _)| *number).collect(),
+            beds: parcel.beds.iter().map(|(number, _)| *number).collect(),
             materials: parcel
                 .materials
                 .into_iter()
@@ -737,6 +768,10 @@ impl World {
 
         for (number, mesh) in parcel.meshes {
             put_at(&mut self.meshes, number, Some(mesh), || None);
+        }
+
+        for (number, bed) in parcel.beds {
+            put_at(&mut self.beds, number, Some(bed), || None);
         }
 
         let id = self.taken_in;
@@ -762,6 +797,10 @@ impl World {
 
         for mesh in &contents.meshes {
             self.meshes[*mesh as usize] = None;
+        }
+
+        for bed in &contents.beds {
+            self.beds[*bed as usize] = None;
         }
     }
 
@@ -895,6 +934,13 @@ impl World {
 
     pub(crate) fn is_cut(&self, material: u32) -> bool {
         self.materials.get(material as usize).is_some_and(is_cut)
+    }
+
+    pub(crate) fn bed(&self, BedId(index): BedId) -> Result<&Bed> {
+        self.beds
+            .get(index as usize)
+            .and_then(Option::as_ref)
+            .ok_or(Error::NotOfThisWorld { index })
     }
 
     pub(crate) fn mesh(&self, MeshId(index): MeshId) -> Result<&Mesh> {

@@ -8,6 +8,13 @@ pub enum Error {
     NoFolder,
     #[error("no file was named to write hills to")]
     NoPicture,
+    #[error("a plant is asked for as what and into which file, as laurus plant grass grass.glb")]
+    NoPlant,
+    #[error("{word} is no plant that can be grown; there are {}", known.join(", "))]
+    NoSuchPlant {
+        word: String,
+        known: Vec<&'static str>,
+    },
     #[error("{word} is not a number of samples from 65 to 8193")]
     NotSamples { word: String },
     #[error("{word} is not a whole number")]

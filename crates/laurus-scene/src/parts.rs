@@ -52,6 +52,32 @@ crate::part! {
 }
 
 crate::part! {
+    "strewn" => Strewn {
+        model: String = String::new(), Kind::Text;
+        a_square_metre: f32 = 1.0, Kind::number(1e-6, 1000.0, "/m²");
+        smallest: f32 = 0.8, TIMES;
+        largest: f32 = 1.2, TIMES;
+        leans: f32 = 0.0, SHARE;
+        sinks: f32 = 0.0, Kind::number(-1000.0, 1000.0, "m");
+        gathers: f32 = 0.0, Kind::number(0.0, 1e5, "m");
+        sways: f32 = 0.0, Kind::number(0.0, 100.0, "×");
+        number: u32 = 0, Kind::number(0.0, 1e9, "");
+        flattest: f32 = 0.0, Kind::number(0.0, 90.0, "°");
+        steepest: f32 = 90.0, Kind::number(0.0, 90.0, "°");
+        lowest: Option<f32> = None, Kind::number(-1e5, 1e5, "m");
+        highest: Option<f32> = None, Kind::number(-1e5, 1e5, "m");
+        painted: String = String::new(), Kind::Text;
+    }
+}
+
+crate::part! {
+    "wind" => Wind {
+        toward: f32 = 90.0, WHOLE_TURNS;
+        speed: f32 = 4.0, Kind::number(0.0, 100.0, "m/s");
+    }
+}
+
+crate::part! {
     "region" => Region {
         reach: f32 = 200.0, Kind::number(1.0, 1e6, "m");
     }

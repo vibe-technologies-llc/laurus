@@ -4,7 +4,7 @@ mod detail;
 use std::{
     collections::{BTreeMap, BTreeSet},
     mem, panic,
-    path::{Path, PathBuf},
+    path::PathBuf,
     sync::{Arc, mpsc::Receiver},
     thread::{Builder, JoinHandle},
     time::Duration,
@@ -12,7 +12,7 @@ use std::{
 
 use bevy_ecs::{entity::Entity, hierarchy::Children, query::Without, world::World as Entities};
 use glam::{DVec3, Vec3};
-use laurus_asset::{Ground, Heights, Library, TileId, Wanted, write_whole};
+use laurus_asset::{Ground, Heights, Library, TileId, Wanted};
 use laurus_physics::{Cast, Forms, Solid};
 use laurus_render::{MeshId, ParcelId, Placing, World};
 use laurus_scene::{Ground as Cover, Id, Standing, Terrain};
@@ -597,17 +597,6 @@ impl Terrains {
 
         Some(ground.around(ground.whole()))
     }
-}
-
-pub fn hills_into(path: &Path, samples: u32, number: u32) -> Result<()> {
-    if path.exists() {
-        return Err(Error::AlreadyThere {
-            path: path.to_owned(),
-        });
-    }
-
-    write_whole(path, &[&Heights::of_hills(samples, number).as_png()])
-        .map_err(|source| Error::Asset { source })
 }
 
 fn is_felt(solid: &Solid) -> bool {

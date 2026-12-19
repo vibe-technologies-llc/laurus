@@ -20,6 +20,8 @@ pub const TELLS_THE_ROOM_LEFT: &CStr = ext::memory_budget::NAME;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Feature {
+    MultiDrawIndirect,
+    DrawIndirectFirstInstance,
     SparseBinding,
     SparseResidencyBuffer,
     TextureCompressionBc,
@@ -46,7 +48,9 @@ pub enum Feature {
 }
 
 impl Feature {
-    pub const ALL: [Self; 23] = [
+    pub const ALL: [Self; 25] = [
+        Self::MultiDrawIndirect,
+        Self::DrawIndirectFirstInstance,
         Self::SparseBinding,
         Self::SparseResidencyBuffer,
         Self::TextureCompressionBc,
@@ -76,6 +80,8 @@ impl Feature {
         match self {
             Self::ShaderStorageImageReadWithoutFormat => "shaderStorageImageReadWithoutFormat",
             Self::ShaderStorageImageWriteWithoutFormat => "shaderStorageImageWriteWithoutFormat",
+            Self::MultiDrawIndirect => "multiDrawIndirect",
+            Self::DrawIndirectFirstInstance => "drawIndirectFirstInstance",
             Self::SparseBinding => "sparseBinding",
             Self::SparseResidencyBuffer => "sparseResidencyBuffer",
             Self::TextureCompressionBc => "textureCompressionBC",

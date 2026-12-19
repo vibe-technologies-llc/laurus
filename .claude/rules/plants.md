@@ -1,0 +1,48 @@
+---
+paths:
+  - "crates/laurus-asset/src/terrain/sown.rs"
+  - "crates/laurus-asset/src/sparser.rs"
+  - "crates/laurus-asset/src/plain/grown.rs"
+  - "crates/laurus-render/src/crowd.rs"
+  - "crates/laurus-render/tests/crowds.rs"
+  - "crates/laurus-render/shaders/strewn.slang"
+  - "crates/laurus-runtime/src/strewn.rs"
+  - "crates/laurus-runtime/src/strewn/**"
+  - "crates/laurus-runtime/tests/strewn.rs"
+  - "crates/laurus-scene/src/parts.rs"
+---
+
+# What is strewn over a terrain
+
+- **A `strewn` part hangs from a terrain as `ground` does**: one model, how many of it `a_square_metre`, from its
+  `smallest` to its `largest` size, how far it `leans` with the slope, `sinks` into it and `sways` in the wind, and the
+  `gathers` metres of the patches it grows in. Where it grows is said as for a cover, by the same `Covering`. Grass,
+  trees and stones are the same part; several kinds are several entities, each with its `number`.
+- **`wind` is of the whole scene**: a bearing it blows toward and metres a second. What has blown is added up a frame at a
+  time, so a script that changes it never makes the gusts jump, and it stands still with the game's clock.
+
+## Sowing
+
+- **Nothing about where a plant stands is stored.** `Ground::grown_in` grows a patch from its number and the
+  `Sowing` alone, the same each time (`a_patch_grows_the_same_again_and_within_its_bounds`), so a terrain of any size
+  costs what is near the eye.
+- **Patches are a quadtree by how far a plant is seen**: a patch of a level is twice as wide as one below it and holds the
+  plants that are still there twice as far away, so each distance needs about as many patches and as many
+  plants as any other (`as_much_grows_as_was_sown_and_a_quarter_of_it_is_seen_twice_as_far`). The uppermost covers the
+  ground and is always held.
+- **`Strewing` grows patches on a thread**, `SOWN_AT_ONCE` of them, the widest first, and lets one go once nothing has
+  needed it for `KEPT_WHILE_UNSEEN`. A part that changed, or a terrain made anew, is sown beside what stands, which stays
+  until the new one is whole. A capture waits for all of it.
+
+## Detail
+
+- **All of it is there while it is `PIXELS_HIGH_WHEN_THINNED` high or more**, and thins beyond; a mesh is worn while it has
+  `TRIANGLES_A_SQUARE_PIXEL` of what it covers. Both are in pixels, so a narrow field or a large picture asks for
+  more by itself.
+- **A chain of `Mesh::lighter` is made as the model is brought in**, not cooked: a second or less for a tree of 180
+  thousand triangles. It must reach very few triangles: what a far forest costs is its coarsest mesh times its trees,
+  and a chain that stopped at ten thousand cost six milliseconds where one that goes on costs one.
+- **What thick growth costs is rays, not triangles**: at 1920×1080 on the development machine a meadow under trees takes
+  about 28 ms a frame traced whole, 19 of them rays, and a wooded valley from above 16 ms, whatever the meshes' detail. It is the
+  boxes a ray passes through that count.
+- A plant is not solid, and light does not pass through a leaf yet (`docs/FEATURES.md`).

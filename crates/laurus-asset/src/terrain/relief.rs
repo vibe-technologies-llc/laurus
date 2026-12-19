@@ -66,7 +66,7 @@ fn rises_past(least: f32, over: f32, value: f32) -> f32 {
 }
 
 impl Covering {
-    fn lies(&self, lay: &Lay, (at, across): (Vec2, Vec2), height: f32, degrees: f32) -> f32 {
+    pub fn lies(&self, lay: &Lay, (at, across): (Vec2, Vec2), height: f32, degrees: f32) -> f32 {
         let aside = ragged(at);
 
         let metres = (lay.rises * FADES_OVER_A_SHARE_OF_THE_RISE).max(f32::MIN_POSITIVE);

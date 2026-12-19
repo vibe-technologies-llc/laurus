@@ -22,6 +22,10 @@ pub enum Error {
     NotHeldEverywhere { holds: usize, corners: usize },
     #[error("a mesh of {corners} corners is drawn from corner {corner}")]
     NoSuchCorner { corner: u32, corners: usize },
+    #[error("a bed is given nothing that grows in it")]
+    NothingGrowsInTheBed,
+    #[error("{asked} instances are to be traced and a ray tells {most} apart")]
+    TooManyStand { asked: u64, most: u32 },
     #[error("a view of no pixels sees nothing")]
     NothingToSee,
     #[error("nothing was put up as the sheet {}", sheet.0)]

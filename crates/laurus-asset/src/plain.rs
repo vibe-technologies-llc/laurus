@@ -1,3 +1,4 @@
+mod grown;
 mod reed;
 
 use std::{
@@ -8,6 +9,8 @@ use std::{
 use glam::{Mat4, Vec2, Vec3};
 use laurus_core::Hold;
 use serde_json::{Value, json};
+
+pub use self::grown::Plant;
 
 const MAGIC: &[u8; 4] = b"glTF";
 const VERSION: u32 = 2;
@@ -352,6 +355,33 @@ fn swung(document: &mut Value, held: &mut Held, built: &Built) {
     document["animations"] = Value::Array(animations);
 }
 
+fn as_one_file(mut document: Value, held: Held) -> Vec<u8> {
+    let Held {
+        binary,
+        views,
+        accessors,
+    } = held;
+
+    document["accessors"] = Value::Array(accessors);
+    document["bufferViews"] = Value::Array(views);
+    document["buffers"] = json!([{ "byteLength": binary.len() }]);
+
+    let mut text = document.to_string().into_bytes();
+
+    padded(&mut text, b' ');
+
+    let whole = BYTES_OF_A_HEADER + 2 * BYTES_OF_A_CHUNK_HEADER + text.len() + binary.len();
+    let mut bytes = Vec::with_capacity(whole);
+
+    bytes.extend(MAGIC);
+    bytes.extend(VERSION.to_le_bytes());
+    bytes.extend((whole as u32).to_le_bytes());
+    chunk(&mut bytes, JSON_CHUNK, &text);
+    chunk(&mut bytes, BINARY_CHUNK, &binary);
+
+    bytes
+}
+
 impl Plain {
     const fn named(self) -> &'static str {
         match self {
@@ -427,29 +457,6 @@ impl Plain {
             swung(&mut document, &mut held, &built);
         }
 
-        let Held {
-            binary,
-            views,
-            accessors,
-        } = held;
-
-        document["accessors"] = Value::Array(accessors);
-        document["bufferViews"] = Value::Array(views);
-        document["buffers"] = json!([{ "byteLength": binary.len() }]);
-
-        let mut text = document.to_string().into_bytes();
-
-        padded(&mut text, b' ');
-
-        let whole = BYTES_OF_A_HEADER + 2 * BYTES_OF_A_CHUNK_HEADER + text.len() + binary.len();
-        let mut bytes = Vec::with_capacity(whole);
-
-        bytes.extend(MAGIC);
-        bytes.extend(VERSION.to_le_bytes());
-        bytes.extend((whole as u32).to_le_bytes());
-        chunk(&mut bytes, JSON_CHUNK, &text);
-        chunk(&mut bytes, BINARY_CHUNK, &binary);
-
-        bytes
+        as_one_file(document, held)
     }
 }

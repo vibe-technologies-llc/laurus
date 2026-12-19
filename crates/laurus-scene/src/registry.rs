@@ -11,7 +11,7 @@ use toml::Table;
 use crate::{
     error::{Error, Result},
     part::{Part, Wrong},
-    parts::{Fog, Ground, Lamp, Model, Place, Region, Sky, Spot, Terrain, View},
+    parts::{Fog, Ground, Lamp, Model, Place, Region, Sky, Spot, Strewn, Terrain, View, Wind},
     value::{Field, Step, Value},
 };
 
@@ -152,12 +152,14 @@ impl Default for Registry {
             Registered::of::<Model>(),
             Registered::of::<Terrain>(),
             Registered::of::<Ground>(),
+            Registered::of::<Strewn>(),
             Registered::of::<Region>(),
             Registered::of::<Lamp>(),
             Registered::of::<Spot>(),
             Registered::of::<View>(),
             Registered::of::<Sky>(),
             Registered::of::<Fog>(),
+            Registered::of::<Wind>(),
         ];
 
         Self {
