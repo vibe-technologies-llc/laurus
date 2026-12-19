@@ -76,49 +76,11 @@ impl Blending {
     }
 }
 
-struct Module<'a> {
-    raw: vk::ShaderModule,
-    device: &'a device::Shared,
-}
-
-impl Drop for Module<'_> {
-    fn drop(&mut self) {
-        unsafe { self.device.raw().destroy_shader_module(self.raw, None) };
-    }
-}
-
-impl<'a> Module<'a> {
-    fn of(device: &'a device::Shared, program: &Program) -> Result<Self> {
-        let coded = vk::ShaderModuleCreateInfo::default().code(program.spirv);
-
-        Ok(Self {
-            raw: unsafe { device.raw().create_shader_module(&coded, None) }
-                .map_err(Op::CreatingAShaderModule.failed())?,
-            device,
-        })
-    }
-}
-
-impl Module<'_> {
-    fn both(
-        &self,
-        vertex: &'static CStr,
-        fragment: &'static CStr,
-    ) -> [vk::PipelineShaderStageCreateInfo<'static>; 2] {
-        [(Stage::Vertex, vertex), (Stage::Fragment, fragment)].map(|(stage, name)| {
-            vk::PipelineShaderStageCreateInfo::default()
-                .stage(stage.in_vulkan())
-                .module(self.raw)
-                .name(name)
-        })
-    }
-}
-
 fn drawing_entries(
     program: &Program,
     vertex: &Entry,
     fragment: &Entry,
-) -> Result<(&'static CStr, &'static CStr)> {
+) -> Result<[&'static CStr; 2]> {
     let vertex = program
         .entry_of(vertex, Stage::Vertex)
         .ok_or_else(|| not_in_the_program(vertex))?;
@@ -126,17 +88,31 @@ fn drawing_entries(
         .entry_of(fragment, Stage::Fragment)
         .ok_or_else(|| not_in_the_program(fragment))?;
 
-    Ok((vertex, fragment))
+    Ok([vertex, fragment])
 }
 
 fn graphics(
     device: &device::Shared,
-    stages: &[vk::PipelineShaderStageCreateInfo<'_>],
+    (program, names): (&Program, [&CStr; 2]),
     layout: vk::PipelineLayout,
     formats: &[vk::Format],
     depth: vk::Format,
     blending: Blending,
 ) -> Result<vk::Pipeline> {
+    let mut coded = [(); 2].map(|()| vk::ShaderModuleCreateInfo::default().code(program.spirv));
+
+    let [vertex, fragment] = &mut coded;
+
+    let stages = [
+        (vk::ShaderStageFlags::VERTEX, names[0], vertex),
+        (vk::ShaderStageFlags::FRAGMENT, names[1], fragment),
+    ]
+    .map(|(stage, name, coded)| {
+        vk::PipelineShaderStageCreateInfo::default()
+            .stage(stage)
+            .name(name)
+            .push_next(coded)
+    });
     let is_depth_tested = depth != vk::Format::UNDEFINED;
     let no_vertices_are_fed = vk::PipelineVertexInputStateCreateInfo::default();
     let assembled = vk::PipelineInputAssemblyStateCreateInfo::default()
@@ -164,7 +140,7 @@ fn graphics(
         .depth_attachment_format(depth);
 
     let asked = [vk::GraphicsPipelineCreateInfo::default()
-        .stages(stages)
+        .stages(&stages)
         .vertex_input_state(&no_vertices_are_fed)
         .input_assembly_state(&assembled)
         .viewport_state(&viewed)
@@ -239,20 +215,18 @@ impl Pipeline {
         vertex: &Entry,
         fragment: &Entry,
     ) -> Result<Self> {
-        let (vertex_name, fragment_name) = drawing_entries(program, vertex, fragment)?;
+        let names = drawing_entries(program, vertex, fragment)?;
 
         let device = &canvas.device;
-        let module = Module::of(device, program)?;
 
         let mut pipeline = Self {
             laid: Laid::out(device, program, vk::PipelineBindPoint::GRAPHICS)?,
             format: canvas.format,
         };
 
-        let stages = module.both(vertex_name, fragment_name);
         let raw = graphics(
             device,
-            &stages,
+            (program, names),
             pipeline.laid.layout,
             &[canvas.format],
             vk::Format::UNDEFINED,
@@ -322,9 +296,8 @@ impl Raster {
         depth: Option<Format>,
         blending: Blending,
     ) -> Result<Self> {
-        let (vertex_name, fragment_name) = drawing_entries(program, vertex, fragment)?;
+        let names = drawing_entries(program, vertex, fragment)?;
         let device = device.shared();
-        let module = Module::of(device, program)?;
 
         let mut raster = Self {
             laid: Laid::out(device, program, vk::PipelineBindPoint::GRAPHICS)?,
@@ -334,7 +307,7 @@ impl Raster {
 
         raster.laid.raw = graphics(
             device,
-            &module.both(vertex_name, fragment_name),
+            (program, names),
             raster.laid.layout,
             &raster.formats,
             raster.depth,
@@ -430,19 +403,20 @@ impl Compute {
             .ok_or_else(|| not_in_the_program(entry))?;
 
         let device = device.shared();
-        let module = Module::of(device, program)?;
 
         let mut compute = Self {
             laid: Laid::out(device, program, vk::PipelineBindPoint::COMPUTE)?,
             group,
         };
 
+        let mut coded = vk::ShaderModuleCreateInfo::default().code(program.spirv);
+
         let asked = [vk::ComputePipelineCreateInfo::default()
             .stage(
                 vk::PipelineShaderStageCreateInfo::default()
                     .stage(entry.stage.in_vulkan())
-                    .module(module.raw)
-                    .name(name),
+                    .name(name)
+                    .push_next(&mut coded),
             )
             .layout(compute.laid.layout)];
         let created = unsafe {

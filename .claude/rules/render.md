@@ -628,6 +628,9 @@ replaced in the middle of play stalls nothing. A command buffer waits on the sam
   (`a_pass_that_does_not_bind_what_its_program_declares_is_refused`). Descriptor sets come from
   pools a flight owns and starts over when its turn comes again (`Sets`); bytes a pass is given
   are copied into one buffer a flight owns the same way.
+- **No shader module is made**: what a program compiled to is handed over in the stage that
+  runs it (`Maintenance5`). Its 64-bit buffer usages and the second forms of binding and
+  pushing would ask for another feature and more code to say what is said already.
 - **`Raster` draws a list of `Draw`s from a heap** into several pictures and a depth picture.
   There is no vertex input: the vertex stage reads the heap by the index it is given, and a
   draw's number arrives as its first instance. Depth is reversed, cleared to nothing and passed
