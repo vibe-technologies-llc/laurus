@@ -1,4 +1,7 @@
-use xtask::Tool;
+use xtask::{
+    Tool,
+    changes::{Reach, Scope},
+};
 
 use crate::grammar::{Asked, Task};
 
@@ -53,14 +56,22 @@ pub enum Summary {
     Nextest,
 }
 
-pub fn of(asked: &Asked) -> Vec<Step> {
+pub fn of(asked: &Asked, reach: &Reach) -> Vec<Step> {
     match asked.task {
-        Task::Help => Vec::new(),
+        Task::Help | Task::Sweep => Vec::new(),
         Task::Format => vec![format(asked.check)],
         Task::Audit => vec![audit()],
-        Task::Lint => vec![lint()],
-        Task::Test => vec![test(&asked.passed_on)],
-        Task::Check => vec![format(true), audit(), lint(), test(&[])],
+        Task::Lint => lint(&reach.scope).into_iter().collect(),
+        Task::Test => test(&reach.scope, &asked.passed_on).into_iter().collect(),
+        Task::Check => [
+            Some(format(true)),
+            reach.audit.then(audit),
+            lint(&reach.scope),
+            test(&reach.scope, &[]),
+        ]
+        .into_iter()
+        .flatten()
+        .collect(),
     }
 }
 
@@ -78,37 +89,51 @@ fn audit() -> Step {
     Step::new("advisories", Program::Cargo, ["audit"]).needing(Tool::Audit)
 }
 
-fn lint() -> Step {
-    Step::new(
-        "clippy",
-        Program::Cargo,
-        [
-            "clippy",
-            "--workspace",
-            "--all-targets",
-            "--",
-            "-D",
-            "warnings",
-        ],
-    )
+fn packages(scope: &Scope) -> Option<Vec<String>> {
+    match scope {
+        Scope::Nothing => None,
+        Scope::Everything => Some(vec!["--workspace".to_owned()]),
+        Scope::Crates(names) => Some(
+            names
+                .iter()
+                .flat_map(|name| ["-p".to_owned(), name.clone()])
+                .collect(),
+        ),
+    }
 }
 
-fn test(passed_on: &[String]) -> Step {
+fn lint(scope: &Scope) -> Option<Step> {
+    let mut step = Step::new("clippy", Program::Cargo, ["clippy"]);
+
+    step.args.extend(packages(scope)?);
+    step.args
+        .extend(["--all-targets", "--", "-D", "warnings"].map(str::to_owned));
+
+    Some(step)
+}
+
+fn test(scope: &Scope, passed_on: &[String]) -> Option<Step> {
     let mut step = Step::new("nextest", Program::Cargo, ["nextest", "run"]).needing(Tool::Nextest);
 
-    if passed_on.is_empty() {
-        step.args.push("--workspace".to_owned());
-    } else {
-        step.args.extend(passed_on.iter().cloned());
+    match scope {
+        Scope::Everything if !passed_on.is_empty() => {}
+        _ => step.args.extend(packages(scope)?),
     }
 
+    step.args.extend(passed_on.iter().cloned());
     step.summary = Summary::Nextest;
-    step
+
+    Some(step)
 }
 
 #[cfg(test)]
 mod tests {
-    use xtask::Tool;
+    use std::collections::BTreeSet;
+
+    use xtask::{
+        Tool,
+        changes::{Reach, Scope},
+    };
 
     use super::{Program, of};
     use crate::{
@@ -120,6 +145,9 @@ mod tests {
         Asked {
             task,
             check: false,
+            changed: false,
+            remove: false,
+            days: None,
             keep_going: false,
             output: Output::Kept,
             passed_on: Vec::new(),
@@ -127,7 +155,11 @@ mod tests {
     }
 
     fn lines(asked: &Asked) -> Vec<String> {
-        of(asked)
+        lines_reaching(asked, &Reach::whole())
+    }
+
+    fn lines_reaching(asked: &Asked, reach: &Reach) -> Vec<String> {
+        of(asked, reach)
             .iter()
             .map(|step| format!("{} {}", step.program.path(), step.args.join(" ")))
             .collect()
@@ -148,7 +180,7 @@ mod tests {
 
     #[test]
     fn the_gate_never_writes_what_it_checks() {
-        let written = of(&asked(Task::Check))
+        let written = of(&asked(Task::Check), &Reach::whole())
             .into_iter()
             .filter(|step| step.program == Program::Formatter)
             .any(|step| step.args.is_empty());
@@ -173,7 +205,7 @@ mod tests {
 
     #[test]
     fn every_step_names_the_tool_it_cannot_run_without() {
-        let needs: Vec<Option<Tool>> = of(&asked(Task::Check))
+        let needs: Vec<Option<Tool>> = of(&asked(Task::Check), &Reach::whole())
             .iter()
             .map(|step| step.needs)
             .collect();
@@ -191,6 +223,101 @@ mod tests {
 
     #[test]
     fn help_runs_nothing() {
-        assert!(of(&asked(Task::Help)).is_empty());
+        assert!(of(&asked(Task::Help), &Reach::whole()).is_empty());
+        assert!(of(&asked(Task::Sweep), &Reach::whole()).is_empty());
+    }
+
+    fn reaching(names: &[&str], audit: bool) -> Reach {
+        Reach {
+            scope: Scope::Crates(
+                names
+                    .iter()
+                    .map(|name| (*name).to_owned())
+                    .collect::<BTreeSet<_>>(),
+            ),
+            audit,
+        }
+    }
+
+    #[test]
+    fn a_changed_gate_lints_and_tests_only_the_crates_reached() {
+        assert_eq!(
+            lines_reaching(
+                &asked(Task::Check),
+                &reaching(&["laurus-vk", "xtask"], false)
+            ),
+            [
+                "rust-formatter --check",
+                "cargo clippy -p laurus-vk -p xtask --all-targets -- -D warnings",
+                "cargo nextest run -p laurus-vk -p xtask",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_changed_gate_audits_where_a_manifest_or_the_lock_file_changed() {
+        let steps = lines_reaching(&asked(Task::Check), &reaching(&["xtask"], true));
+
+        assert_eq!(steps[1], "cargo audit");
+        assert_eq!(steps.len(), 4);
+    }
+
+    #[test]
+    fn a_change_that_reaches_everything_is_the_whole_gate() {
+        let everything = Reach {
+            scope: Scope::Everything,
+            audit: true,
+        };
+
+        assert_eq!(
+            lines_reaching(&asked(Task::Check), &everything),
+            lines(&asked(Task::Check))
+        );
+    }
+
+    #[test]
+    fn a_change_that_reaches_no_crate_still_formats_and_runs_nothing_else() {
+        let nothing = Reach {
+            scope: Scope::Nothing,
+            audit: false,
+        };
+
+        assert_eq!(
+            lines_reaching(&asked(Task::Check), &nothing),
+            ["rust-formatter --check"]
+        );
+        assert_eq!(
+            lines_reaching(&asked(Task::Lint), &nothing),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            lines_reaching(&asked(Task::Test), &nothing),
+            Vec::<String>::new()
+        );
+    }
+
+    #[test]
+    fn a_changed_test_keeps_the_words_passed_on_after_the_crates() {
+        let narrowed = Asked {
+            passed_on: vec!["--no-capture".to_owned()],
+            ..asked(Task::Test)
+        };
+
+        assert_eq!(
+            lines_reaching(&narrowed, &reaching(&["xtask"], false)),
+            ["cargo nextest run -p xtask --no-capture"]
+        );
+    }
+
+    #[test]
+    fn a_changed_lint_names_the_crates_and_a_whole_one_the_workspace() {
+        assert_eq!(
+            lines_reaching(&asked(Task::Lint), &reaching(&["a", "b"], false)),
+            ["cargo clippy -p a -p b --all-targets -- -D warnings"]
+        );
+        assert_eq!(
+            lines(&asked(Task::Lint)),
+            ["cargo clippy --workspace --all-targets -- -D warnings"]
+        );
     }
 }

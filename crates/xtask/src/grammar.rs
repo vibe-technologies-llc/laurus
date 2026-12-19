@@ -11,15 +11,24 @@ tasks:
   lint                      cargo clippy over the workspace and every target, -D warnings
   test [-- <nextest args>]  cargo nextest run over the workspace
   check                     fmt --check, audit, lint and test: the gate before a push
+  sweep                     how large the target folders of the worktrees are, and what is stale
   help                      this
 
 flags:
+  --changed                 lint, test and check: only the crates a change reaches, and the
+                            crates that depend on them, against the upstream branch; audit
+                            only where a manifest or Cargo.lock changed; formatting stays whole
+  --remove                  sweep: remove what is stale; without it sweep only lists
+  --days <n>                sweep: stale is superseded or not touched for n days (default 3)
   --keep-going              run every step though one fails
   -v, --verbose             stream each step's output instead of keeping it under target/xtask/
 ";
 
 const CHECK: &str = "--check";
 const PASSED_ON: &str = "--";
+const CHANGED: &str = "--changed";
+const REMOVE: &str = "--remove";
+const DAYS: &str = "--days";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Task {
@@ -28,16 +37,18 @@ pub enum Task {
     Lint,
     Test,
     Check,
+    Sweep,
     Help,
 }
 
 impl Task {
-    const ALL: [Self; 6] = [
+    const ALL: [Self; 7] = [
         Self::Format,
         Self::Audit,
         Self::Lint,
         Self::Test,
         Self::Check,
+        Self::Sweep,
         Self::Help,
     ];
 
@@ -48,6 +59,7 @@ impl Task {
             Self::Lint => "lint",
             Self::Test => "test",
             Self::Check => "check",
+            Self::Sweep => "sweep",
             Self::Help => "help",
         }
     }
@@ -61,6 +73,9 @@ impl Task {
 pub struct Asked {
     pub task: Task,
     pub check: bool,
+    pub changed: bool,
+    pub remove: bool,
+    pub days: Option<u64>,
     pub keep_going: bool,
     pub output: Output,
     pub passed_on: Vec<String>,
@@ -71,6 +86,9 @@ pub fn parsed(words: impl IntoIterator<Item = String>) -> Result<Asked> {
 
     let mut task = None;
     let mut check = false;
+    let mut changed = false;
+    let mut remove = false;
+    let mut days = None;
     let mut keep_going = false;
     let mut verbose = false;
     let mut help = false;
@@ -80,6 +98,9 @@ pub fn parsed(words: impl IntoIterator<Item = String>) -> Result<Asked> {
         match word.as_str() {
             PASSED_ON => passed_on = Some(words.by_ref().collect::<Vec<_>>()),
             CHECK => check = true,
+            CHANGED => changed = true,
+            REMOVE => remove = true,
+            DAYS => days = Some(days_of(words.next())?),
             "--keep-going" => keep_going = true,
             "-v" | "--verbose" => verbose = true,
             "-h" | "--help" => help = true,
@@ -105,6 +126,27 @@ pub fn parsed(words: impl IntoIterator<Item = String>) -> Result<Asked> {
         });
     }
 
+    if changed && !matches!(task, Task::Lint | Task::Test | Task::Check | Task::Help) {
+        return Err(Error::NotForTask {
+            flag: CHANGED,
+            task: task.word(),
+        });
+    }
+
+    if remove && !matches!(task, Task::Sweep | Task::Help) {
+        return Err(Error::NotForTask {
+            flag: REMOVE,
+            task: task.word(),
+        });
+    }
+
+    if days.is_some() && !matches!(task, Task::Sweep | Task::Help) {
+        return Err(Error::NotForTask {
+            flag: DAYS,
+            task: task.word(),
+        });
+    }
+
     if passed_on.is_some() && !matches!(task, Task::Test | Task::Help) {
         return Err(Error::NotForTask {
             flag: PASSED_ON,
@@ -115,6 +157,9 @@ pub fn parsed(words: impl IntoIterator<Item = String>) -> Result<Asked> {
     Ok(Asked {
         task,
         check,
+        changed,
+        remove,
+        days,
         keep_going,
         output: if verbose {
             Output::Streamed
@@ -123,6 +168,12 @@ pub fn parsed(words: impl IntoIterator<Item = String>) -> Result<Asked> {
         },
         passed_on: passed_on.unwrap_or_default(),
     })
+}
+
+fn days_of(word: Option<String>) -> Result<u64> {
+    let word = word.ok_or(Error::NoValue { flag: DAYS })?;
+
+    word.parse().map_err(|_| Error::NotADay { word })
 }
 
 #[cfg(test)]
@@ -145,6 +196,9 @@ mod tests {
             Asked {
                 task: Task::Check,
                 check: false,
+                changed: false,
+                remove: false,
+                days: None,
                 keep_going: false,
                 output: Output::Kept,
                 passed_on: Vec::new(),
@@ -222,5 +276,73 @@ mod tests {
             })
         ));
         assert!(asked(&["fmt", "--check"]).expect("a task").check);
+    }
+
+    #[test]
+    fn changed_narrows_lint_test_and_check_and_nothing_else() {
+        for task in ["lint", "test", "check"] {
+            assert!(
+                asked(&[task, "--changed"]).expect("a task").changed,
+                "{task}"
+            );
+        }
+
+        for task in ["fmt", "audit", "sweep"] {
+            assert!(
+                matches!(
+                    asked(&[task, "--changed"]),
+                    Err(Error::NotForTask {
+                        flag: "--changed",
+                        ..
+                    })
+                ),
+                "{task}"
+            );
+        }
+    }
+
+    #[test]
+    fn sweep_takes_remove_and_days_and_no_other_task_does() {
+        let sweep = asked(&["sweep", "--remove", "--days", "5"]).expect("a task");
+
+        assert!(sweep.remove);
+        assert_eq!(sweep.days, Some(5));
+        assert!(!asked(&["sweep"]).expect("a task").remove);
+        assert_eq!(asked(&["sweep"]).expect("a task").days, None);
+
+        assert!(matches!(
+            asked(&["check", "--remove"]),
+            Err(Error::NotForTask {
+                flag: "--remove",
+                task: "check"
+            })
+        ));
+        assert!(matches!(
+            asked(&["lint", "--days", "2"]),
+            Err(Error::NotForTask {
+                flag: "--days",
+                task: "lint"
+            })
+        ));
+    }
+
+    #[test]
+    fn days_wants_a_whole_number_after_it() {
+        assert!(matches!(
+            asked(&["sweep", "--days"]),
+            Err(Error::NoValue { flag: "--days" })
+        ));
+        assert!(matches!(
+            asked(&["sweep", "--days", "soon"]),
+            Err(Error::NotADay { word }) if word == "soon"
+        ));
+        assert!(matches!(
+            asked(&["sweep", "--days", "-1"]),
+            Err(Error::NotADay { word }) if word == "-1"
+        ));
+        assert_eq!(
+            asked(&["sweep", "--days", "0"]).expect("a task").days,
+            Some(0)
+        );
     }
 }

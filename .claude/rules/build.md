@@ -21,6 +21,10 @@ crate, so a broken engine crate never stops the gate from building. The alias is
   audit`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo nextest run
   --workspace` (`the_gate_formats_audits_lints_and_tests_in_that_order`). It never rewrites
   what it checks. `fmt [--check]`, `audit`, `lint` and `test [-- <nextest args>]` run one step.
+- **`--changed` narrows `lint`, `test` and `check`** to what a change reaches, for the work between
+  gates; the gate before a push stays whole. See *Narrowing to a change*.
+- **`sweep` lists, and with `--remove` frees, the stale of every worktree's `target`.** See
+  *Sweeping build folders*.
 - A step prints one line. Its output is kept under `target/xtask/NN-<name>.log`; a failure
   shows the last `LINES_SHOWN_OF_A_FAILURE` lines without the build's progress and names the
   log. `--verbose` streams instead. The first failure stops the run unless `--keep-going`.
@@ -34,10 +38,10 @@ crate, so a broken engine crate never stops the gate from building. The alias is
 
 ## The lexed checks
 
-Four checks read the tree and run as tests of `xtask`'s `suite`, so `cargo xtask test` and the
+Five checks read the tree and run as tests of `xtask`'s `suite`, so `cargo xtask test` and the
 gate run them. The logic is in the library (`source.rs`, `manifests.rs`, `layering.rs`,
-`rules.rs`); what belongs to this tree (the roots walked, the crate graph, the exceptions, the
-names set aside) is in the tests.
+`rules.rs`, `variables.rs`); what belongs to this tree (the roots walked, the crate graph, the
+exceptions, the names set aside) is in the tests.
 
 | Module | Holds | Rules file |
 |---|---|---|
@@ -45,9 +49,52 @@ names set aside) is in the tests.
 | `manifests` | pinning, inheritance, lints, membership, no minimum toolchain, no doctests | `dependencies.md` |
 | `layering` | no crate reaches one the graph keeps from it | `dependencies.md` |
 | `rules` | a rule names only code that is written | `rust-style.md` |
+| `variables` | every `LAURUS_*` variable the source names is in `README.md`, and every one it lists is named | `build.md` |
 
 A rule a machine can check becomes one of these rather than prose: a function in the library
 returning findings, a test over the tree asserting none, and tests over inputs that break it.
+
+`variables` reads every source of `crates`, `.cargo` and `.config` but `xtask`'s own, whose tests
+spell made-up names. A variable is a whole word of capitals, digits and underscores after
+`LAURUS_`. A new one is written in the readme's *Environment* in the commit that reads it.
+
+## Narrowing to a change
+
+`--changed` asks git for the files that differ from the branch's upstream (`origin/HEAD` when it
+has none) at their merge base: committed, staged, unstaged and untracked (`since_base`), and
+`cargo metadata` for the crates and what depends on them (`Graph`). Which crates those files reach
+is a pure function of the two (`reached`, over `Reach` and `Scope`), so it is tested without git:
+
+- A file under a crate reaches it and, through every kind of dependency, each crate that depends
+  on it. A source or manifest there also reaches `xtask`, whose tests read every source of
+  `crates` for comments and names.
+- `.claude`, `CLAUDE.md`, `README.md`, `rust-formatter.toml` and a folder of `crates` that is no
+  member reach `xtask` alone.
+- The root manifest, `Cargo.lock`, `rust-toolchain.toml`, `clippy.toml`, `.cargo`, `.config`,
+  `scenes` and any file this list does not know reach everything: what is not known is not
+  skipped. `docs`, `LICENSE` and `.gitignore` reach nothing.
+- Formatting stays whole-tree. `audit` runs only where a `Cargo.toml` or `Cargo.lock` changed.
+  Clippy and nextest are given `-p` for each crate reached, and what follows `--` after them.
+- With nothing changed it says so and passes; with a change that reaches no crate only the
+  formatting runs. It prints what it reached before it runs.
+
+## Sweeping build folders
+
+`sweep` reads `git worktree list` and measures each worktree's `target`, counting a hard-linked
+file once. It never follows a symbolic link (a `target` that is one is left alone) and `remove`
+refuses any path that is not strictly inside a folder named `target` (`Error::OutsideATarget`).
+Without `--remove` it only lists. Stale is:
+
+- **a unit superseded by a newer build**, in cargo's per-unit layout
+  (`target/<profile>/build/<package>/<hash>`): units of one family (the same package, kind of
+  unit, first source, built or only checked, and the features, profile, flags and target their
+  fingerprint records) of which this is not the newest, untouched for `--days` (3 unless said).
+  A unit with a file linked from elsewhere, as the finished binaries and libraries are, is
+  never stale, nor is one whose family cannot be read.
+- **an incremental folder** (`target/<profile>/incremental/<crate>`) untouched for `--days`.
+
+Removal costs a rebuild at worst, never data, and what is in use is touched. The profile folders
+looked into sit directly under `target` or one level down for a target triple.
 
 ## Tests
 
@@ -59,7 +106,9 @@ returning findings, a test over the tree asserting none, and tests over inputs t
   <module>::` runs one file.
 - A test needing the outside world (a GPU, a compositor, a sound server) fails without it, and an
   environment variable of its suite set to `skip` passes over it: `LAURUS_GPU`,
-  `LAURUS_HOSTED_COMPOSITOR`, `LAURUS_HOSTED_SOUND`.
+  `LAURUS_HOSTED_COMPOSITOR`, `LAURUS_HOSTED_SOUND`. The readme lists these and the other
+  variables (`LAURUS_FSR`, `LAURUS_VIRTUAL_PAD`, `LAURUS_LOG`), and `variables` holds the list to
+  the source.
 
 ## Profiles
 

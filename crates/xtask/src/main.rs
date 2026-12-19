@@ -1,10 +1,12 @@
 mod grammar;
+mod narrowing;
 mod plan;
 mod run;
+mod sweeping;
 
 use std::{env, error::Error as _, process::ExitCode};
 
-use xtask::Result;
+use xtask::{Result, changes::Reach};
 
 use crate::grammar::Task;
 
@@ -37,5 +39,23 @@ fn done() -> Result<()> {
 
     let root = run::workspace_root()?;
 
-    run::all(&root, &plan::of(&asked), asked.output, asked.keep_going)
+    if asked.task == Task::Sweep {
+        return sweeping::report(&root, asked.remove, asked.days);
+    }
+
+    let reach = if asked.changed {
+        match narrowing::reach(&root)? {
+            Some(reach) => reach,
+            None => return Ok(()),
+        }
+    } else {
+        Reach::whole()
+    };
+
+    run::all(
+        &root,
+        &plan::of(&asked, &reach),
+        asked.output,
+        asked.keep_going,
+    )
 }

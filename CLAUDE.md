@@ -161,7 +161,9 @@ Decided; do not propose again without new evidence.
   Each step prints one line and keeps its output under `target/xtask/`, a failure showing its
   last lines; `--verbose` streams instead and `--keep-going` runs the rest after a failure.
   `cargo xtask fmt [--check]`, `audit`, `lint`, `test [-- <nextest args>]` and `help` are the
-  rest (`build.md`).
+  rest, `lint`, `test` and `check` take `--changed` to run only the crates a change reaches and
+  what depends on them, and `sweep [--remove] [--days n]` lists and frees the stale of every
+  worktree's `target` (`build.md`).
 - **Tests run through `cargo nextest run`, never `cargo test`**: every test is a process of
   its own. `cargo nextest run -p <crate> <name> --no-capture` runs one; a crate's integration
   tests are one binary, `suite`, a module a file, so `-p xtask manifests::` runs one file.

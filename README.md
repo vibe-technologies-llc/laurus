@@ -32,11 +32,26 @@ built in its editor, and a game has a menu for its graphics, sound and controls 
 ## Checking
 
 ```sh
-cargo xtask check    # format, advisories, clippy and tests
-cargo xtask help     # the other tasks
+cargo xtask check            # format, advisories, clippy and tests
+cargo xtask check --changed  # clippy and tests only of the crates a change reaches
+cargo xtask sweep            # how large the build folders of the worktrees are, and what is stale
+cargo xtask help             # the other tasks
 ```
 
 There is no CI; `cargo xtask check` is the gate.
+
+### Environment
+
+- `LAURUS_GPU`, `LAURUS_HOSTED_COMPOSITOR` and `LAURUS_HOSTED_SOUND` set to `skip` pass over the
+  tests that need a GPU, a compositor or a sound server
+- `LAURUS_FSR` names the folder the tests look for AMD's FSR libraries in, before the data folder
+- `LAURUS_VIRTUAL_PAD`, when set, runs the test over a virtual gamepad of the kernel's, which the
+  desktop sees too
+- `LAURUS_LOG` says what the game and the editor log: `warn` (the default),
+  `laurus_runtime=debug`, or several with commas
+
+`cargo xtask test` holds this list to the source: a variable read and not listed here, or listed and
+read by nothing, fails it.
 
 ## Running
 

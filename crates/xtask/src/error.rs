@@ -41,6 +41,34 @@ pub enum Error {
         #[source]
         source: io::Error,
     },
+    #[error("`{command}` failed (exit code {code:?})")]
+    Git {
+        command: &'static str,
+        code: Option<i32>,
+    },
+    #[error("the branch has no upstream and the remote names no default branch to compare against")]
+    NoBase,
+    #[error("`cargo metadata` failed (exit code {code:?})")]
+    Metadata { code: Option<i32> },
+    #[error("`cargo metadata` did not answer in JSON")]
+    MetadataNotJson {
+        #[source]
+        source: serde_json::Error,
+    },
+    #[error("`cargo metadata` answered without {field}")]
+    MetadataShape { field: &'static str },
+    #[error("`--days` takes a whole number of days, not `{word}`")]
+    NotADay { word: String },
+    #[error("`{flag}` takes a value")]
+    NoValue { flag: &'static str },
+    #[error("{path} is not inside the target folder of a worktree; nothing there is removed")]
+    OutsideATarget { path: PathBuf },
+    #[error("could not remove {path}")]
+    Remove {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
     #[error("{path} is not a manifest cargo would read")]
     Manifest {
         path: PathBuf,
