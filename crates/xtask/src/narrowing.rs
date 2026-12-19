@@ -16,8 +16,8 @@ pub fn reach(root: &Path) -> Result<Option<Reach>> {
     let reach = changes::reached(&changes.files, &Graph::read(root)?);
 
     println!(
-        "{} files changed since {}; lint and test reach {}; advisories {}",
-        changes.files.len(),
+        "{} changed since {}; lint and test reach {}; advisories {}",
+        counted(changes.files.len(), "file"),
         changes.base,
         scope_in_words(&reach.scope),
         if reach.audit {
@@ -35,13 +35,21 @@ fn scope_in_words(scope: &Scope) -> String {
         Scope::Nothing => "no crate".to_owned(),
         Scope::Everything => "every crate".to_owned(),
         Scope::Crates(names) => format!(
-            "{} crates ({})",
-            names.len(),
+            "{} ({})",
+            counted(names.len(), "crate"),
             names
                 .iter()
                 .map(String::as_str)
                 .collect::<Vec<_>>()
                 .join(", ")
         ),
+    }
+}
+
+fn counted(count: usize, noun: &str) -> String {
+    if count == 1 {
+        format!("1 {noun}")
+    } else {
+        format!("{count} {noun}s")
     }
 }
