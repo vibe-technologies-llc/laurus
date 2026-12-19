@@ -554,6 +554,70 @@ fn a_texture_is_sampled_by_its_slot_and_a_slot_let_go_is_white() {
 }
 
 #[test]
+fn a_texture_made_coarser_is_its_smaller_levels_and_takes_less_room() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let mut bench = Bench::set_up();
+
+    let pipeline = Compute::new(&bench.device, &textured::PROGRAM, &textured::COMPUTE_MAIN)
+        .expect("a pipeline");
+    let size = Size {
+        width: 1024,
+        height: 512,
+    };
+    let colours = [[255, 0, 0, 255], [0, 255, 0, 255], [0, 0, 255, 255]];
+    let levels: Vec<Vec<u8>> = (0..)
+        .zip(colours)
+        .map(|(level, colour)| colour.repeat((1024 >> level) * (512 >> level)))
+        .collect();
+    let levels: Vec<&[u8]> = levels.iter().map(Vec::as_slice).collect();
+
+    let mut load = Load::new(&bench.device);
+
+    let whole = plain(&mut load, &levels, size).expect("a texture");
+
+    assert!(matches!(
+        bench.device.coarser(&[(&whole, 1)]),
+        Err(Error::NotLoadedYet)
+    ));
+
+    load.finish().expect("a load that landed");
+
+    let coarser = bench
+        .device
+        .coarser(&[(&whole, 1), (&whole, 2)])
+        .expect("coarser ones");
+    let chosen = |texture: &Texture, level: f32| Chosen {
+        texture: texture.slot(),
+        level,
+    };
+
+    let of_the_first =
+        [0.0, 1.0].map(|level| sampled(&mut bench, &pipeline, chosen(&coarser[0], level)));
+    let of_the_second = sampled(&mut bench, &pipeline, chosen(&coarser[1], 0.0));
+    let of_the_whole = sampled(&mut bench, &pipeline, chosen(&whole, 0.0));
+
+    assert_eq!(of_the_first, [[0.0, 1.0, 0.0, 1.0], [0.0, 0.0, 1.0, 1.0]]);
+    assert_eq!(of_the_second, [0.0, 0.0, 1.0, 1.0]);
+    assert_eq!(of_the_whole, [1.0, 0.0, 0.0, 1.0]);
+    assert_eq!(coarser[0].size().width, 512);
+    assert_eq!(coarser[0].levels(), 2);
+    assert!(coarser[0].bytes() < whole.bytes() / 3);
+    assert!(coarser[1].bytes() < coarser[0].bytes());
+
+    assert!(matches!(
+        bench.device.coarser(&[(&whole, 3)]),
+        Err(Error::NotATexture { levels: 0, .. })
+    ));
+
+    drop((whole, coarser));
+    drop(pipeline);
+    bench.heard_nothing();
+}
+
+#[test]
 fn what_is_no_texture_is_refused() {
     if gpu_is_skipped() {
         return;

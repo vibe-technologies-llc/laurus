@@ -32,7 +32,7 @@ pub use crate::{
     heap::{Heap, Placed},
     instance::{Complaint, Complaints, Instance, Validation},
     load::{Load, Pixels},
-    memory::MemoryUse,
+    memory::{MemoryUse, Room},
     pipeline::{Canvas, Compute, Pipeline, Raster},
     require::{BASELINE, Capabilities, EXTENSIONS, Feature, Features, Missing, missing},
     structure::{Bending, Bottom, Instance as Traced, Triangles},

@@ -107,7 +107,7 @@ impl Ground {
 
         for chunk in self.chunks_under(span) {
             if self.chunks[chunk].held.is_none() {
-                match device.hold(self.needed, Memory::OnTheDevice, Holding::Buffers) {
+                match device.hold(self.needed.into(), Memory::OnTheDevice, Holding::Buffers) {
                     Ok(memory) => {
                         bound.push(self.bound(chunk, Some(&memory)));
                         held.push((chunk, memory));

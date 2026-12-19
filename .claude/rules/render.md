@@ -326,7 +326,26 @@ world it must eventually hold, not for the test scene in front of it.
 - **Memory is taken from the driver in blocks and divided inside `laurus-vk`.** A driver
   grants a few thousand allocations and no more, and a world streams in far more buffers and
   images than that. The device owns one `Allocator`; a block is `BYTES_OF_A_BLOCK`, or the
-  size of the one thing that needs more (`bytes_of_a_block_holding`).
+  size of the one thing that needs more (`bytes_of_a_block_holding`). An image larger than a block,
+  or one the driver says is better served so, has an allocation made for it alone (`Needed`).
+- **A block that empties is kept two seconds** (`KEPT_AFTER_IT_EMPTIES`) for what comes next, counted
+  apart from what is in use, and given up at once when the driver has no memory left, which is
+  then asked again (`a_block_that_empties_is_kept_a_while_for_what_comes_next`).
+- **`Room` is what the device can spare**: the driver's own budget and use of the heap textures go to,
+  which count every program, through an extension asked for where it is offered; without it four
+  fifths of the heap and what is held here. `hold_to` holds it to less, which is how a smaller
+  device is tried: `laurus capture --memory 2000`, and `--times` says what is in use.
+- **What does not fit sheds its finest levels, the largest textures first and all alike** (`Fitting`):
+  the size none may be over is halved until what is held and what comes fit into four fifths of the
+  room, the rest being for the frame's pictures. A `Loader` made by a world leaves those levels out
+  as it loads; what stands there already is copied without them on the device (`Device::coarser`),
+  into slots of their own, so no frame on its way reads what is gone, and the materials are told
+  (`textures_that_shed_their_finest_levels_show_the_coarser_ones_and_give_room`). Intel's Sponza asks
+  for 3.3 GB whole, looks the same in 2 and holds together in 1.2.
+- **A running game looks at the room every frame** (`keeps_to_the_room`): with less than a sixteenth
+  to spare it lets go of models nothing wears, and then sheds, a second apart, since memory comes
+  back only once the frames that read it have landed. Nothing grows finer again until its model is
+  brought in anew.
 - **Dividing a block is arithmetic with no device in it.** `Spans` keeps a block's free
   stretches in order, gives the first that fits at the alignment asked for and joins what
   comes back to its neighbours, so a block whose contents are all returned is whole again
@@ -337,9 +356,8 @@ world it must eventually hold, not for the test scene in front of it.
   the order the driver prefers them in.
 - **Memory the host reads is mapped once, for the life of its block**; a buffer in it reads
   through its own offset and nothing maps or unmaps per use.
-- **A buffer or an image knows its size and gives its memory back when dropped**, and a block
-  left whole is returned to the driver at once: `memory` on the device says what is reserved
-  and what is used, and a device just opened holds one white texel
+- **A buffer or an image knows its size and gives its memory back when dropped**: `memory` on the
+  device says what is reserved for what is held and what of that is used, and a device just opened holds one white texel
   (`a_device_just_opened_holds_one_small_texture_and_one_block`,
   `what_is_dropped_gives_its_memory_back_and_the_blocks_with_it`,
   `small_things_share_the_blocks_already_reserved`,

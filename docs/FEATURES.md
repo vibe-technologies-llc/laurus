@@ -16,13 +16,9 @@ Each is taken when the work it belongs to starts, and recorded with its reason i
 
 ## Rendering
 
-- [M] **Memory held to a budget.** The allocator divides blocks and counts what it holds
-  (`render.md`); it does not yet know what the device can spare. Left: the driver's budget for
-  each heap read each frame, so streaming has a number to stay under and sheds detail before an
-  allocation fails; a block kept a while after it empties, so a world that streams in and out
-  does not return and ask for the same block every few frames; one allocation of its own where
-  the driver says a resource is better served by it; and moving what is live to close holes in
-  blocks that are mostly empty.
+- [S] **Holes closed in memory.** Blocks that are mostly empty keep their size until the last thing
+  in them goes (`render.md`). What is live in them can be moved as textures are made coarser, by a
+  copy into another slot.
 - [M] **A floating-point swapchain.** A compositor that prefers extended linear light is
   answered with gamma 2.2 in ten bits (`color.md`). Half-float images in the pass-through colour
   space carry it as asked, and values past one with it; to decide then whether it is also the
@@ -84,8 +80,10 @@ Laurus is for open worlds. These are what "a frame's cost follows what is seen" 
 - [L] **Streaming acceleration structures.** Builds and compactions on a second queue under a
   per-frame budget, a top-level structure over what is near enough to matter, coarse stand-ins
   beyond it.
-- [L] **Texture streaming.** Mip tails first, a memory budget read from the driver, feedback
-  from what rays and pixels actually sampled.
+- [L] **Texture streaming.** What does not fit sheds its finest levels, every texture alike
+  (`render.md`). Left: mip tails first and the rest as it is wanted, by feedback from what rays and
+  pixels actually sampled; levels brought back when there is room again; and a cooked texture read
+  a level at a time.
 - [L] **World streaming.** A world cut into cells that load off the frame's thread and spawn
   over several frames, admitted against budgets for memory and entities, with what the player
   changed in a cell kept when it unloads.

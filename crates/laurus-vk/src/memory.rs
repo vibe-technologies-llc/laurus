@@ -2,6 +2,7 @@ use std::{
     ptr::{self, NonNull},
     slice,
     sync::Arc,
+    time::{Duration, Instant},
 };
 
 use ash::vk;
@@ -15,6 +16,8 @@ use crate::{
 };
 
 const BYTES_OF_A_BLOCK: u64 = 64 << 20;
+const KEPT_AFTER_IT_EMPTIES: Duration = Duration::from_secs(2);
+const SHARE_SPOKEN_FOR_BY_OTHERS: u64 = 5;
 pub const WHOLE_COLOUR_IMAGE: vk::ImageSubresourceRange = vk::ImageSubresourceRange {
     aspect_mask: vk::ImageAspectFlags::COLOR,
     base_mip_level: 0,
@@ -35,6 +38,58 @@ pub struct MemoryUse {
     pub used: u64,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Room {
+    pub most: u64,
+    pub used: u64,
+}
+
+impl Room {
+    pub const fn spare(self) -> u64 {
+        self.most.saturating_sub(self.used)
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct Needed {
+    pub size: u64,
+    pub alignment: u64,
+    pub kinds: u32,
+    pub alone: Option<vk::Image>,
+}
+
+impl From<vk::MemoryRequirements> for Needed {
+    fn from(needed: vk::MemoryRequirements) -> Self {
+        Self {
+            size: needed.size,
+            alignment: needed.alignment,
+            kinds: needed.memory_type_bits,
+            alone: None,
+        }
+    }
+}
+
+impl Needed {
+    fn by(device: &ash::Device, image: vk::Image) -> Self {
+        let asked = vk::ImageMemoryRequirementsInfo2::default().image(image);
+        let mut dedicated = vk::MemoryDedicatedRequirements::default();
+
+        let mut needed = vk::MemoryRequirements2::default().push_next(&mut dedicated);
+
+        unsafe { device.get_image_memory_requirements2(&asked, &mut needed) };
+
+        let needed = needed.memory_requirements;
+        let is_better_alone = dedicated.prefers_dedicated_allocation == vk::TRUE
+            || dedicated.requires_dedicated_allocation == vk::TRUE
+            || needed.size > BYTES_OF_A_BLOCK;
+
+        Self {
+            alone: is_better_alone.then_some(image),
+            ..needed.into()
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 struct Mapped(NonNull<u8>);
 
@@ -48,6 +103,8 @@ struct Block {
     spans: Spans,
     bytes: u64,
     mapped: Option<Mapped>,
+    is_of_one_thing: bool,
+    emptied: Option<Instant>,
 }
 
 pub struct Held {
@@ -99,6 +156,12 @@ fn kind_of(
     })
 }
 
+fn heap_textures_go_to(offered: &vk::PhysicalDeviceMemoryProperties) -> usize {
+    kind_of(offered, u32::MAX, vk::MemoryPropertyFlags::DEVICE_LOCAL).map_or(0, |kind| {
+        offered.memory_types[kind as usize].heap_index as usize
+    })
+}
+
 const fn bytes_of_a_block_holding(needed: u64) -> u64 {
     if needed > BYTES_OF_A_BLOCK {
         needed
@@ -119,63 +182,123 @@ impl Allocator {
         self.blocks
             .iter()
             .flatten()
+            .filter(|block| block.emptied.is_none())
             .fold(MemoryUse::default(), |sum, block| MemoryUse {
                 reserved: sum.reserved + block.bytes,
                 used: sum.used + block.bytes - block.spans.free_bytes(),
             })
     }
 
+    pub fn kept_empty(&self) -> u64 {
+        self.blocks
+            .iter()
+            .flatten()
+            .filter(|block| block.emptied.is_some())
+            .map(|block| block.bytes)
+            .sum()
+    }
+
+    fn reserved_in(&self, heap: usize, is_counted: impl Fn(&Block) -> bool) -> u64 {
+        self.blocks
+            .iter()
+            .flatten()
+            .filter(|block| {
+                let kind = self.offered.memory_types[block.kind as usize];
+
+                kind.heap_index as usize == heap && is_counted(block)
+            })
+            .map(|block| block.bytes)
+            .sum()
+    }
+
+    pub fn room(&self, told: Option<&vk::PhysicalDeviceMemoryBudgetPropertiesEXT<'_>>) -> Room {
+        let heap = heap_textures_go_to(&self.offered);
+        let kept_for_nothing = self.reserved_in(heap, |block| block.emptied.is_some());
+
+        match told {
+            Some(told) => Room {
+                most: told.heap_budget[heap],
+                used: told.heap_usage[heap].saturating_sub(kept_for_nothing),
+            },
+
+            None => {
+                let whole = self.offered.memory_heaps[heap].size;
+
+                Room {
+                    most: whole - whole / SHARE_SPOKEN_FOR_BY_OTHERS,
+                    used: self.reserved_in(heap, |block| block.emptied.is_none()),
+                }
+            }
+        }
+    }
+
     pub fn hold(
         &mut self,
         device: &ash::Device,
-        needed: vk::MemoryRequirements,
+        needed: Needed,
         wanted: Memory,
         holding: Holding,
     ) -> Result<Held> {
         let kind = wanted
             .in_order_of_preference()
             .into_iter()
-            .find_map(|wanted| kind_of(&self.offered, needed.memory_type_bits, wanted))
+            .find_map(|wanted| kind_of(&self.offered, needed.kinds, wanted))
             .ok_or(Error::NoMemoryOfTheKind { wanted })?;
         let already = self
             .blocks
             .iter_mut()
             .enumerate()
+            .filter(|_| needed.alone.is_none())
             .find_map(|(index, block)| {
                 let block = block
                     .as_mut()
                     .filter(|block| block.kind == kind && block.holding == holding)?;
                 let span = block.spans.take(needed.size, needed.alignment)?;
 
+                block.emptied = None;
+
                 Some(Held::within(index, block, span))
             });
 
         match already {
             Some(held) => Ok(held),
-            None => self.reserved(device, needed.size, kind, wanted, holding),
+            None => self.reserved(device, needed, kind, wanted, holding),
         }
     }
 
     fn reserved(
         &mut self,
         device: &ash::Device,
-        needed: u64,
+        needed: Needed,
         kind: u32,
         wanted: Memory,
         holding: Holding,
     ) -> Result<Held> {
-        let bytes = bytes_of_a_block_holding(needed);
+        let bytes = match needed.alone {
+            Some(_) => needed.size,
+            None => bytes_of_a_block_holding(needed.size),
+        };
+        let mut alone =
+            vk::MemoryDedicatedAllocateInfo::default().image(needed.alone.unwrap_or_default());
         let mut addressed =
             vk::MemoryAllocateFlagsInfo::default().flags(vk::MemoryAllocateFlags::DEVICE_ADDRESS);
         let allocated = vk::MemoryAllocateInfo::default()
             .allocation_size(bytes)
             .memory_type_index(kind);
 
-        let allocated = match holding {
-            Holding::Buffers => allocated.push_next(&mut addressed),
-            Holding::Images => allocated,
+        let allocated = match (holding, needed.alone) {
+            (Holding::Buffers, _) => allocated.push_next(&mut addressed),
+            (Holding::Images, Some(_)) => allocated.push_next(&mut alone),
+            (Holding::Images, None) => allocated,
         };
         let raw = unsafe { device.allocate_memory(&allocated, None) }
+            .or_else(|failed| {
+                if self.give_up_what_is_empty(device, Duration::ZERO) {
+                    unsafe { device.allocate_memory(&allocated, None) }
+                } else {
+                    Err(failed)
+                }
+            })
             .map_err(Op::AllocatingMemory.failed())?;
 
         let mapped = if wanted.is_seen_by_the_host() {
@@ -198,7 +321,7 @@ impl Allocator {
             None
         };
 
-        let (spans, first) = Spans::holding_first(bytes, needed);
+        let (spans, first) = Spans::holding_first(bytes, needed.size);
         let block = Block {
             raw,
             kind,
@@ -206,6 +329,8 @@ impl Allocator {
             spans,
             bytes,
             mapped,
+            is_of_one_thing: needed.alone.is_some(),
+            emptied: None,
         };
         let index = self
             .blocks
@@ -234,11 +359,41 @@ impl Allocator {
 
         block.spans.give_back(held.span);
 
-        if block.spans.is_whole() {
+        if !block.spans.is_whole() {
+            return;
+        }
+
+        if block.bytes == BYTES_OF_A_BLOCK && !block.is_of_one_thing {
+            block.emptied = Some(Instant::now());
+        } else {
             unsafe { device.free_memory(block.raw, None) };
 
             *slot = None;
         }
+    }
+
+    pub fn give_up_what_stayed_empty(&mut self, device: &ash::Device) {
+        self.give_up_what_is_empty(device, KEPT_AFTER_IT_EMPTIES);
+    }
+
+    fn give_up_what_is_empty(&mut self, device: &ash::Device, for_so_long: Duration) -> bool {
+        let mut gave_up = false;
+
+        for slot in &mut self.blocks {
+            let block = slot.take_if(|block| {
+                block
+                    .emptied
+                    .is_some_and(|emptied| emptied.elapsed() >= for_so_long)
+            });
+
+            if let Some(block) = block {
+                unsafe { device.free_memory(block.raw, None) };
+
+                gave_up = true;
+            }
+        }
+
+        gave_up
     }
 
     pub fn release_all(&mut self, device: &ash::Device) {
@@ -313,7 +468,7 @@ impl Buffer {
     ) -> Result<Self> {
         let (mut buffer, needed) =
             Self::unbound(device, bytes, usage, vk::BufferCreateFlags::empty())?;
-        let held = device.hold(needed, wanted, Holding::Buffers)?;
+        let held = device.hold(needed.into(), wanted, Holding::Buffers)?;
 
         let bound = unsafe {
             device
@@ -453,7 +608,7 @@ impl Image {
             device: Arc::clone(device),
         };
 
-        let needed = unsafe { device.raw().get_image_memory_requirements(image.raw) };
+        let needed = Needed::by(device.raw(), image.raw);
         let held = device.hold(needed, Memory::OnTheDevice, Holding::Images)?;
         let bound = unsafe {
             device
@@ -503,6 +658,10 @@ impl Image {
 
     pub const fn view(&self) -> vk::ImageView {
         self.view
+    }
+
+    pub fn bytes(&self) -> u64 {
+        self.held.as_ref().map_or(0, |held| held.span.bytes())
     }
 }
 

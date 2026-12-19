@@ -54,7 +54,9 @@ impl Texture {
                 height: size.height,
             },
             levels,
-            vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::TRANSFER_DST,
+            vk::ImageUsageFlags::SAMPLED
+                | vk::ImageUsageFlags::TRANSFER_SRC
+                | vk::ImageUsageFlags::TRANSFER_DST,
         )?;
         let slot = device.with_the_textures(|table, _| table.hold())?;
 
@@ -82,6 +84,10 @@ impl Texture {
 
     pub fn format(&self) -> Format {
         self.0.format
+    }
+
+    pub fn bytes(&self) -> u64 {
+        self.0.image.bytes()
     }
 
     pub fn has_landed(&self) -> bool {

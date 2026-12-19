@@ -30,6 +30,9 @@ const READ_AT_ONCE: usize = 16;
 const RADIUS_OF_A_LAMP: f32 = 0.04;
 const AS_GOOD_AS_WHITE: f32 = 0.02;
 const KEPT_WHILE_NOTHING_WEARS_IT: Duration = Duration::from_secs(30);
+const SHARE_TOO_LITTLE_TO_SPARE: u64 = 16;
+const LETS_WHAT_WAS_SHED_GO: Duration = Duration::from_secs(1);
+const STRUCTURES_TO_CORNERS: u64 = 2;
 const BRINGS_A_MODEL: &str = "laurus-model";
 
 pub const METERED: Exposure = Exposure::Metered { brighter: 0.0 };
@@ -102,6 +105,7 @@ pub struct Models {
     missing: BTreeSet<String>,
     coming: Option<Coming>,
     rigs: Rigs,
+    since_it_shed: Duration,
 }
 
 impl Shade {
@@ -525,7 +529,34 @@ fn pieces_of(model: &Model) -> Vec<Piece> {
     pieces
 }
 
+fn bytes_of_meshes(model: &Model) -> u64 {
+    model
+        .meshes
+        .iter()
+        .map(|mesh| (mesh.corners.len() + size_of_val(&mesh.indices[..]) + mesh.holds.len()) as u64)
+        .sum()
+}
+
 impl Bringer {
+    fn makes_do(&self, loader: &mut Loader, model: &Model, file: &str) {
+        let textures: Vec<u64> = model
+            .textures
+            .iter()
+            .map(|name| self.library.bytes_of_a_texture(name))
+            .collect();
+        let beside_them = bytes_of_meshes(model) * (1 + STRUCTURES_TO_CORNERS);
+
+        let finest = loader.makes_do_with_the_room_there_is(&textures, beside_them);
+
+        if textures.iter().any(|bytes| *bytes > finest) {
+            tracing::warn!(
+                model = file,
+                megabytes = finest >> 20,
+                "the device has no room for every texture whole; none is larger than this"
+            );
+        }
+    }
+
     fn bring(&self, need: &Need, mut loader: Loader) -> Result<Brought> {
         let Need {
             asked,
@@ -559,6 +590,9 @@ impl Bringer {
 
         let seen = if *is_seen {
             let render = |source| Error::Render { source };
+
+            self.makes_do(&mut loader, &model, &asked.file);
+
             let textures = textures_of(&mut loader, &self.library, &model)?;
 
             let meshes = meshes_of(&mut loader, &model, &textures, asked).map_err(render)?;
@@ -650,6 +684,7 @@ impl Models {
             missing: BTreeSet::new(),
             coming: None,
             rigs: Rigs::default(),
+            since_it_shed: Duration::MAX,
         }
     }
 
@@ -772,6 +807,7 @@ impl Models {
         lacking.retain(|need| !self.missing.contains(&need.asked.file));
         lacking.retain(|need| !self.is_met_by_another_dress(need, world));
 
+        self.keeps_to_the_room(world, passed);
         self.let_go_of_what_nothing_wears(entities, world);
 
         if !entities.resource::<Rigs>().is(&self.rigs) {
@@ -825,6 +861,49 @@ impl Models {
 
                 false
             }
+        }
+    }
+
+    fn keeps_to_the_room(&mut self, world: &mut World, passed: Duration) {
+        self.since_it_shed = self.since_it_shed.saturating_add(passed);
+
+        let room = world.room();
+
+        if self.since_it_shed < LETS_WHAT_WAS_SHED_GO
+            || room.spare() > room.most / SHARE_TOO_LITTLE_TO_SPARE
+        {
+            return;
+        }
+
+        self.since_it_shed = Duration::ZERO;
+
+        let mut lets_go = false;
+
+        for held in self.held.values_mut().flatten() {
+            if !held.unworn.is_zero() {
+                held.unworn = KEPT_WHILE_NOTHING_WEARS_IT;
+                lets_go = true;
+            }
+        }
+
+        if lets_go {
+            return;
+        }
+
+        let finest = world.fitting().finest(&[], 0);
+
+        match world.sheds_textures_over(finest) {
+            Ok(0) => {}
+
+            Ok(freed) => tracing::warn!(
+                freed_megabytes = freed >> 20,
+                "the device is nearly full; textures were made coarser"
+            ),
+
+            Err(error) => tracing::error!(
+                error = &error as &dyn std::error::Error,
+                "textures could not be made coarser"
+            ),
         }
     }
 

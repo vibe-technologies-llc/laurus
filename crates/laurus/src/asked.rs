@@ -12,13 +12,14 @@ const SCENES: &str = "scenes";
 const FRAMES_OF_A_CAPTURE: u32 = 256;
 const SIZE_OF_A_CAPTURE: [u32; 2] = [1920, 1080];
 const MOST_ACROSS: u32 = 16_384;
+const MOST_MEGABYTES: u64 = 1 << 20;
 const LONGEST_PLAYED: Duration = Duration::from_secs(3600);
 
 pub const HELP: &str = "laurus [scene] [--view name] [--shows aspect]
 laurus new <folder>
 laurus capture <scene> [--view name] [--frames n] [--size WxH] [--hdr] [--out file.png]
                [--walking metres-a-second] [--traced percent] [--times] [--after seconds]
-               [--shows aspect]
+               [--shows aspect] [--memory megabytes]
 laurus views <scene>
 laurus aspects
 laurus bindings [scene]
@@ -34,7 +35,9 @@ With --after the game of the scene is played for so long before it is looked at.
 With --shows one aspect of the picture is shown, as its normals or its roughness; aspects
 lists them. In a window F3 goes through them, F2 puts them beside the picture and F4
 shows the picture again. F11 fills the screen with the window and takes it back.
-With --times it says how long the device took over each pass of a frame.
+With --times it says how long the device took over each pass of a frame, and how much of its
+memory is in use. With --memory no more of that is used than so many megabytes, as on a smaller
+device.
 
 Bindings are printed as they are written in bindings.toml, in the laurus folder of
 $XDG_CONFIG_HOME (~/.config), where those that are changed are put. Those of a scene are
@@ -80,6 +83,7 @@ pub enum Asked {
         times: bool,
         after: Duration,
         shows: Option<Aspect>,
+        memory: Option<u64>,
         into: PathBuf,
     },
 }
@@ -96,6 +100,7 @@ struct Options {
     times: bool,
     after: Duration,
     shows: Option<Aspect>,
+    memory: Option<u64>,
     out: Option<PathBuf>,
 }
 
@@ -125,6 +130,13 @@ fn percent(value: &str) -> Option<u32> {
         .parse::<u32>()
         .ok()
         .filter(|part| (1..=100).contains(part))
+}
+
+fn megabytes(value: &str) -> Option<u64> {
+    value
+        .parse::<u64>()
+        .ok()
+        .filter(|megabytes| (1..=MOST_MEGABYTES).contains(megabytes))
 }
 
 fn scene(word: &str) -> PathBuf {
@@ -192,6 +204,13 @@ impl Options {
                         Some(percent(&asked).ok_or(Error::NotAPercent { word: asked })?);
                 }
 
+                "--memory" => {
+                    let asked = value()?;
+
+                    options.memory =
+                        Some(megabytes(&asked).ok_or(Error::NotMegabytes { word: asked })?);
+                }
+
                 "--size" => {
                     let asked = value()?;
 
@@ -251,6 +270,7 @@ impl Asked {
                 times: options.times,
                 after: options.after,
                 shows: options.shows,
+                memory: options.memory,
                 into: options.out.unwrap_or_else(|| {
                     Path::new(Path::new(named).file_stem().unwrap_or_default())
                         .with_extension("png")
@@ -301,7 +321,7 @@ mod tests {
     #[test]
     fn a_capture_takes_its_options_in_any_order() {
         assert_eq!(
-            asked("capture --size 64x32 bistro --hdr --frames 8 --view Camera --out a.png --walking 1.5 --times --traced 50 --after 2.5 --shows mirrored-colour")
+            asked("capture --size 64x32 bistro --hdr --frames 8 --view Camera --out a.png --walking 1.5 --times --traced 50 --after 2.5 --shows mirrored-colour --memory 4096")
                 .unwrap(),
             Asked::Capture {
                 scene: PathBuf::from("scenes/bistro.toml"),
@@ -314,6 +334,7 @@ mod tests {
                 times: true,
                 after: Duration::from_millis(2500),
                 shows: Some(Aspect::MirroredColour),
+                memory: Some(4096),
                 into: PathBuf::from("a.png"),
             }
         );

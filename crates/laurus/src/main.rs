@@ -19,14 +19,19 @@ mod here {
     };
 
     use laurus_runtime::{
-        Aspect, Bound, Capture, Effort, Filming, Folders, Game, Gpu, Opened, Reveal, Session, Size,
-        Stage, Timed, Traced, Validation, captured, scene_asked_for, window_for,
+        Aspect, Bound, Capture, Effort, Filming, Folders, Game, Gpu, Opened, Reveal, Room, Session,
+        Size, Stage, Timed, Traced, Validation, captured, scene_asked_for, window_for,
     };
 
     use crate::{asked::Asked, error::Result, looking::Looking};
 
-    fn staged(scene: &Path) -> Result<(Gpu, Stage)> {
+    fn staged(scene: &Path, held_to: Option<u64>) -> Result<(Gpu, Stage)> {
         let gpu = laurus_runtime::without_a_window(Validation::of_this_build())?;
+
+        if let Some(megabytes) = held_to {
+            gpu.hold_to(megabytes << 20);
+        }
+
         let scene = scene_asked_for(scene)?;
 
         let stage = Stage::open(&gpu, &scene, &Folders::of_this_person()?, Game::default())?;
@@ -49,6 +54,12 @@ mod here {
         }
 
         println!("{:>12} {:7.3} ms", "together", whole.as_secs_f64() * 1e3);
+    }
+
+    fn print_memory(gpu: &Gpu) {
+        let Room { most, used } = gpu.room();
+
+        println!("{:>12} {:>7} MB of {} MB", "memory", used >> 20, most >> 20);
     }
 
     pub fn done(asked: Asked) -> Result<()> {
@@ -91,7 +102,7 @@ mod here {
             }
 
             Asked::Views { scene } => {
-                let (_, mut stage) = staged(&scene)?;
+                let (_, mut stage) = staged(&scene, None)?;
 
                 for named in stage.views() {
                     println!("{}", named.name);
@@ -125,10 +136,11 @@ mod here {
                 times,
                 after,
                 shows,
+                memory,
                 into,
             } => {
                 let started = Instant::now();
-                let (gpu, mut stage) = staged(&scene)?;
+                let (gpu, mut stage) = staged(&scene, memory)?;
                 let staged = started.elapsed();
 
                 stage.play_for(after);
@@ -165,6 +177,7 @@ mod here {
 
                 if times {
                     print_times(&timed);
+                    print_memory(&gpu);
                 }
             }
         }

@@ -47,7 +47,7 @@ mod walk;
 
 pub use laurus_platform::{Event, Extent, Key, Press, Request, Size};
 pub use laurus_render::{
-    Aspect, Complaints, Effort, Gpu, Overlay, Reveal, Timed, Traced, Turns, Validation,
+    Aspect, Complaints, Effort, Gpu, Overlay, Reveal, Room, Timed, Traced, Turns, Validation,
 };
 
 #[cfg(target_os = "linux")]

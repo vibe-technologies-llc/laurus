@@ -6,7 +6,7 @@ use std::{
 use egui::{Button, Event as Heard, Key as Pressed, Modifiers, Panel, RichText, Slider, Ui};
 use glam::DVec3;
 use laurus_platform::{Button as PointerButton, Event, Key, Press, Size};
-use laurus_render::{Area, Aspect, Exposure, Overlay, View};
+use laurus_render::{Area, Aspect, Exposure, Overlay, Room, View};
 use laurus_runtime::{
     Around, Folders, Game, Opened, Overseer, Oversight, Stage, Volumes, Wish, begin_a_scene,
     scene_asked_for,
@@ -42,6 +42,7 @@ struct Told {
     brings: Option<String>,
     missing: usize,
     opens_for: Option<Duration>,
+    room: Room,
 }
 
 pub struct Editor {
@@ -639,6 +640,7 @@ impl Editor {
                 .as_ref()
                 .map_or(0, |sight| sight.stage.missing().len()),
             opens_for: around.opens_for,
+            room: around.gpu.room(),
         };
         let hears_keys = !self.panels.viewport.is_flying && !self.is_in_the_game;
         let types = self.face.wants_the_keyboard();
@@ -1080,6 +1082,15 @@ fn status(ui: &mut Ui, bench: &Bench, told: &Told, is_in_the_game: bool) {
             if told.fraction_of_a_second > 0.0 {
                 ui.label(quiet(format!("{:.1} ms", told.fraction_of_a_second * 1e3)));
             }
+
+            let gigabytes = |bytes: u64| bytes as f64 / f64::from(1 << 30);
+
+            ui.label(quiet(format!(
+                "{:.1} of {:.1} GB",
+                gigabytes(told.room.used),
+                gigabytes(told.room.most)
+            )))
+            .on_hover_text("Memory of the graphics device in use, by everything that runs");
 
             if let Some(document) = &bench.document {
                 ui.label(quiet(format!(

@@ -1,4 +1,11 @@
-use std::{cmp::Reverse, sync::Arc};
+use std::{
+    cmp::Reverse,
+    ffi::CStr,
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+    },
+};
 
 use ash::{khr, vk};
 use parking_lot::Mutex;
@@ -11,9 +18,9 @@ use crate::{
     heap::BYTES_OF_A_CHUNK,
     instance::{self, Instance},
     load::Commands,
-    memory::{Allocator, Held, Holding, Image, MemoryUse, WHOLE_COLOUR_IMAGE},
+    memory::{Allocator, Held, Holding, Image, MemoryUse, Needed, Room, WHOLE_COLOUR_IMAGE},
     queue::{Families, Lane, Queue, Reached, Submission},
-    require::{Capabilities, EXTENSIONS, Features, missing},
+    require::{Capabilities, EXTENSIONS, Features, TELLS_THE_ROOM_LEFT, missing},
     retired::{Graveyard, Retired},
     surface::{self, Surface},
     texture::Table,
@@ -127,6 +134,7 @@ struct Chosen {
     physical: vk::PhysicalDevice,
     description: Description,
     families: Families,
+    tells_the_room_left: bool,
 }
 
 fn chosen(candidates: Vec<Candidate>) -> Result<Chosen> {
@@ -141,6 +149,10 @@ fn chosen(candidates: Vec<Candidate>) -> Result<Chosen> {
                 physical: candidate.physical,
                 description: candidate.description,
                 families,
+                tells_the_room_left: candidate
+                    .capabilities
+                    .extensions
+                    .contains(TELLS_THE_ROOM_LEFT),
             }),
             _ => refused.push(Refused {
                 name: candidate.description.name,
@@ -173,6 +185,8 @@ pub(crate) struct Shared {
     families: Vec<u32>,
     retired: Mutex<Graveyard>,
     memory: Mutex<Allocator>,
+    tells_the_room_left: bool,
+    held_to: AtomicU64,
     instance: Arc<instance::Shared>,
 }
 
@@ -332,15 +346,36 @@ impl Shared {
                 self.memory.lock().give_back(&self.raw, held);
             }
         }
+
+        self.memory.lock().give_up_what_stayed_empty(&self.raw);
     }
 
-    pub(crate) fn hold(
-        &self,
-        needed: vk::MemoryRequirements,
-        wanted: Memory,
-        holding: Holding,
-    ) -> Result<Held> {
+    pub(crate) fn hold(&self, needed: Needed, wanted: Memory, holding: Holding) -> Result<Held> {
         self.memory.lock().hold(&self.raw, needed, wanted, holding)
+    }
+
+    fn room(&self) -> Room {
+        let mut told = vk::PhysicalDeviceMemoryBudgetPropertiesEXT::default();
+
+        if self.tells_the_room_left {
+            let mut asked = vk::PhysicalDeviceMemoryProperties2::default().push_next(&mut told);
+
+            unsafe {
+                self.instance
+                    .raw()
+                    .get_physical_device_memory_properties2(self.physical, &mut asked);
+            }
+        }
+
+        let room = self
+            .memory
+            .lock()
+            .room(self.tells_the_room_left.then_some(&told));
+
+        Room {
+            most: room.most.min(self.held_to.load(Ordering::Relaxed)),
+            ..room
+        }
     }
 
     pub(crate) fn wait_until_idle(&self) -> Result<()> {
@@ -477,6 +512,7 @@ impl Device {
             physical,
             description,
             families,
+            tells_the_room_left,
         } = chosen(candidates)?;
 
         let queue = |family, priority| {
@@ -488,7 +524,11 @@ impl Device {
             .into_iter()
             .chain(families.loads.map(|family| queue(family, &LAST_IN_LINE)))
             .collect();
-        let extensions = EXTENSIONS.map(|name| name.as_ptr());
+        let extensions: Vec<_> = EXTENSIONS
+            .into_iter()
+            .chain(tells_the_room_left.then_some(TELLS_THE_ROOM_LEFT))
+            .map(CStr::as_ptr)
+            .collect();
 
         let device = features::while_asking_for(Features::all(), |features| {
             let asked = vk::DeviceCreateInfo::default()
@@ -550,6 +590,8 @@ impl Device {
             families: families.all(),
             retired: Mutex::new(Graveyard::default()),
             memory: Mutex::new(Allocator::new(memory_offered)),
+            tells_the_room_left,
+            held_to: AtomicU64::new(u64::MAX),
             instance: Arc::clone(instance.shared()),
         };
 
@@ -578,6 +620,18 @@ impl Device {
 
     pub fn memory(&self) -> MemoryUse {
         self.shared.memory.lock().in_use()
+    }
+
+    pub fn memory_kept_empty(&self) -> u64 {
+        self.shared.memory.lock().kept_empty()
+    }
+
+    pub fn room(&self) -> Room {
+        self.shared.room()
+    }
+
+    pub fn hold_to(&self, bytes: u64) {
+        self.shared.held_to.store(bytes, Ordering::Relaxed);
     }
 
     pub(crate) const fn shared(&self) -> &Arc<Shared> {

@@ -1,5 +1,6 @@
 use std::{
     fmt::Write as _,
+    fs,
     path::{Path, PathBuf},
     sync::{
         Arc,
@@ -109,6 +110,10 @@ impl Library {
             Kind::Texture,
             texture::STEPS,
         )?)
+    }
+
+    pub fn bytes_of_a_texture(&self, name: &[u8; BYTES_OF_A_NAME]) -> u64 {
+        fs::metadata(self.path_of_texture(name)).map_or(0, |found| found.len())
     }
 
     pub(crate) fn texture_from(&self, source: &[u8], role: Role) -> Result<Cooked<Texture>> {

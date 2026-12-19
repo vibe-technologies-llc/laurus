@@ -657,3 +657,63 @@ fn a_reed_that_bows_leaves_the_place_it_stood_in_and_comes_back_to_it() {
     assert!(is_in_the_way());
     assert_eq!(gpu.complaints().heard, 0, "{:?}", gpu.complaints().kept);
 }
+
+#[test]
+fn a_device_that_fills_up_while_a_game_plays_has_its_textures_made_coarser() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let scratch = Scratch::with_a_scene();
+    let gpu = gpu();
+
+    fs::write(scratch.path("models/ground.glb"), Plain::Ground.as_glb()).expect("a model");
+    fs::write(
+        scratch.path("ground.toml"),
+        "laurus = \"scene\"\nversion = 1\n[sky]\n\
+         [entities.ground]\nmodel.file = \"models/ground.glb\"\n\
+         [entities.eye]\nplace = { at = [0, 1, 0], pitch = -90.0 }\nview = {}\n",
+    )
+    .expect("a scene");
+
+    let mut stage = Stage::open(
+        &gpu,
+        &scratch.path("ground.toml"),
+        &scratch.folders(),
+        Game::default(),
+    )
+    .expect("a staged scene");
+    let into = scratch.path("shown.png");
+
+    let mut passed = || {
+        stage.advance(Duration::from_millis(20));
+        captured(
+            &gpu,
+            &mut stage,
+            &Capture {
+                view: None,
+                size: Size {
+                    width: 16,
+                    height: 16,
+                },
+                frames: 2,
+                filming: Filming::Settled,
+                hdr: false,
+                into: &into,
+            },
+        )
+        .expect("a capture");
+
+        gpu.memory().used
+    };
+
+    let whole = passed();
+
+    gpu.hold_to(1 << 20);
+
+    let shed = passed();
+
+    assert_eq!(passed(), shed);
+    assert!(shed < whole, "{shed} {whole}");
+    assert_eq!(gpu.complaints().heard, 0, "{:?}", gpu.complaints().kept);
+}

@@ -4,7 +4,7 @@ use std::{
     fmt,
 };
 
-use ash::khr;
+use ash::{ext, khr};
 
 use crate::version::Version;
 
@@ -16,6 +16,7 @@ pub const EXTENSIONS: [&CStr; 5] = [
     khr::ray_query::NAME,
     khr::deferred_host_operations::NAME,
 ];
+pub const TELLS_THE_ROOM_LEFT: &CStr = ext::memory_budget::NAME;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Feature {

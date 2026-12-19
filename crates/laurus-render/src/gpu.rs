@@ -1,7 +1,7 @@
 use std::ffi::CStr;
 
 use laurus_platform::Window;
-use laurus_vk::{Complaints, Device, Instance, MemoryUse, Surface, Validation};
+use laurus_vk::{Complaints, Device, Instance, MemoryUse, Room, Surface, Validation};
 
 use crate::error::Result;
 
@@ -40,6 +40,14 @@ impl Gpu {
 
     pub fn memory(&self) -> MemoryUse {
         self.device.memory()
+    }
+
+    pub fn room(&self) -> Room {
+        self.device.room()
+    }
+
+    pub fn hold_to(&self, bytes: u64) {
+        self.device.hold_to(bytes);
     }
 
     pub fn complaints(&self) -> Complaints {

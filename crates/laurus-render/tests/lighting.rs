@@ -1136,3 +1136,72 @@ fn what_is_revealed_is_what_the_surface_holds_and_the_picture_stays_beside_it() 
 
     lit.heard_nothing();
 }
+
+#[test]
+fn textures_that_shed_their_finest_levels_show_the_coarser_ones_and_give_room() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let levels: Vec<Vec<u8>> = [(512, 255), (256, 128), (128, 64)]
+        .map(|(across, grey)| [grey, grey, grey, 255].repeat(across * across))
+        .into();
+    let finest = levels[0].len() as u64;
+    let seen_from_so_near = down_at_the_floor(NO_STOPS);
+
+    let lit_by = |may_be_as_large: u64| {
+        Lit::with(|loader| {
+            loader.keeps_no_texture_over(may_be_as_large);
+
+            let texture = loader
+                .texture(&Texels {
+                    coding: Coding::FourBytes,
+                    size: Size {
+                        width: 512,
+                        height: 512,
+                    },
+                    levels: &levels,
+                })
+                .expect("a texture");
+            let mut glowing = matt(0.0, 100.0);
+
+            glowing.nits.texture = Some(texture);
+
+            let square = Square {
+                material: glowing,
+                ..floor(0.0)
+            };
+
+            vec![(loaded(loader, &square), square.centre)]
+        })
+    };
+    let mut whole = lit_by(u64::MAX);
+    let mut brought_coarser = lit_by(finest);
+
+    let before = whole.nits(&[], NIGHT, seen_from_so_near, 1);
+    let nothing = whole
+        .world
+        .sheds_textures_over(finest * 2)
+        .expect("nothing to shed");
+    let used = whole.gpu.memory().used;
+    let freed = whole
+        .world
+        .sheds_textures_over(finest / 2)
+        .expect("coarser textures");
+    let after = whole.nits(&[], NIGHT, seen_from_so_near, 1);
+    let as_brought = brought_coarser.nits(&[], NIGHT, seen_from_so_near, 1);
+
+    whole.nits(&[], NIGHT, seen_from_so_near, 1);
+
+    assert!(near(before, 100.0, 0.02), "{before}");
+    assert_eq!(nothing, 0);
+    assert!(freed > finest / 2 && used > whole.gpu.memory().used);
+    assert!(near(after, 100.0 * 128.0 / 255.0, 0.02), "{after}");
+    assert!(
+        near(as_brought, 100.0 * 128.0 / 255.0, 0.02),
+        "{as_brought}"
+    );
+
+    whole.heard_nothing();
+    brought_coarser.heard_nothing();
+}

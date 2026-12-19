@@ -10,12 +10,13 @@ use std::{
 use glam::Vec3;
 use laurus_core::{BYTES_OF_A_CORNER, BYTES_OF_A_HOLD, Coding, Grid};
 use laurus_platform::Size;
-use laurus_vk::{Bottom, Device, Heap, Load, Pixels, Placed, Texture, Triangles};
+use laurus_vk::{Bottom, Device, Heap, Load, Pixels, Placed, Room, Texture, Triangles};
 use parking_lot::Mutex;
 
 use crate::{
     bodies::{Held, reaches_of},
     error::{Error, Result},
+    fitting::{Fitting, WHOLE, levels_shed, size_after},
     gpu::Gpu,
     shaders,
 };
@@ -178,6 +179,8 @@ pub struct Loader {
     numbers: Arc<Numbers>,
     load: Load,
     staged: u64,
+    finest: u64,
+    fitting: Option<Fitting>,
     textures: Vec<Texture>,
     materials: Vec<(MaterialNumber, shaders::Material)>,
     meshes: Vec<(u32, Mesh)>,
@@ -186,6 +189,7 @@ pub struct Loader {
 #[must_use]
 pub struct Parcel {
     numbers: Arc<Numbers>,
+    finest: u64,
     textures: Vec<Texture>,
     materials: Vec<(MaterialNumber, shaders::Material)>,
     meshes: Vec<(u32, Mesh)>,
@@ -377,6 +381,8 @@ impl Loader {
             numbers: Arc::clone(numbers),
             load: Load::new(device),
             staged: 0,
+            finest: WHOLE,
+            fitting: None,
             textures: Vec::new(),
             materials: Vec::new(),
             meshes: Vec::new(),
@@ -395,13 +401,32 @@ impl Loader {
         Ok(())
     }
 
+    pub fn makes_do_with_the_room_there_is(&mut self, textures: &[u64], beside_them: u64) -> u64 {
+        if let Some(fitting) = &self.fitting {
+            self.finest = fitting.finest(textures, beside_them);
+        }
+
+        self.finest
+    }
+
+    pub const fn keeps_no_texture_over(&mut self, bytes: u64) {
+        self.finest = bytes;
+    }
+
     pub fn texture(&mut self, texels: &Texels<'_>) -> Result<TextureId> {
-        let levels: Vec<&[u8]> = texels.levels.iter().map(Vec::as_slice).collect();
+        let bytes = texels.levels.iter().map(|level| level.len() as u64).sum();
+        let shed = levels_shed(bytes, self.finest, texels.levels.len() as u32);
+        let levels: Vec<&[u8]> = texels
+            .levels
+            .iter()
+            .skip(shed as usize)
+            .map(Vec::as_slice)
+            .collect();
 
         self.staging(levels.iter().map(|level| level.len() as u64).sum())?;
         self.textures.push(self.load.texture(&Pixels {
             format: texels.coding.into(),
-            size: texels.size,
+            size: size_after(texels.size, shed),
             levels: &levels,
         })?);
 
@@ -491,6 +516,7 @@ impl Loader {
 
         Ok(Parcel {
             numbers: self.numbers,
+            finest: self.finest,
             textures: self.textures,
             materials: self.materials,
             meshes: self.meshes,
@@ -528,13 +554,18 @@ impl World {
     }
 
     pub fn loader(&self) -> Loader {
-        Loader::into(&self.device, &self.heap, &self.numbers)
+        Loader {
+            fitting: Some(self.fitting()),
+            ..Loader::into(&self.device, &self.heap, &self.numbers)
+        }
     }
 
     pub fn take_in(&mut self, parcel: Parcel) -> Result<ParcelId> {
         if !Arc::ptr_eq(&parcel.numbers, &self.numbers) {
             return Err(Error::OfAnotherWorld);
         }
+
+        self.sheds_textures_over(parcel.finest)?;
 
         let mut materials = self.materials.clone();
 
@@ -611,6 +642,85 @@ impl World {
         }
 
         Ok(())
+    }
+
+    pub fn room(&self) -> Room {
+        self.device.room()
+    }
+
+    pub fn fitting(&self) -> Fitting {
+        let Room { most, used } = self.device.room();
+        let held = self
+            .parcels
+            .values()
+            .flat_map(|parcel| &parcel.textures)
+            .map(Texture::bytes)
+            .collect();
+
+        Fitting::within(most, used, held)
+    }
+
+    pub fn sheds_textures_over(&mut self, bytes: u64) -> Result<u64> {
+        let shed: Vec<(u32, usize, u32)> = self
+            .parcels
+            .iter()
+            .flat_map(|(id, parcel)| {
+                parcel
+                    .textures
+                    .iter()
+                    .enumerate()
+                    .map(move |(index, texture)| {
+                        let shed = levels_shed(texture.bytes(), bytes, texture.levels());
+
+                        (*id, index, shed)
+                    })
+            })
+            .filter(|(_, _, shed)| *shed > 0)
+            .collect();
+
+        if shed.is_empty() {
+            return Ok(0);
+        }
+
+        let finer: Vec<(&Texture, u32)> = shed
+            .iter()
+            .map(|(id, index, shed)| (&self.parcels[id].textures[*index], *shed))
+            .collect();
+        let coarser = self.device.coarser(&finer)?;
+        let slots: BTreeMap<u32, u32> = finer
+            .iter()
+            .zip(&coarser)
+            .map(|((finer, _), coarser)| (finer.slot(), coarser.slot()))
+            .collect();
+        let freed = finer
+            .iter()
+            .zip(&coarser)
+            .map(|((finer, _), coarser)| finer.bytes().saturating_sub(coarser.bytes()))
+            .sum();
+
+        let mut materials = self.materials.clone();
+
+        for material in &mut materials {
+            for slot in [
+                &mut material.colour_texture,
+                &mut material.surface_texture,
+                &mut material.glow_texture,
+                &mut material.relief_texture,
+            ] {
+                *slot = slots.get(slot).copied().unwrap_or(*slot);
+            }
+        }
+
+        self.table = table_of(&self.device, &self.heap, &materials)?;
+        self.materials = materials;
+
+        for ((id, index, _), coarser) in shed.into_iter().zip(coarser) {
+            if let Some(parcel) = self.parcels.get_mut(&id) {
+                parcel.textures[index] = coarser;
+            }
+        }
+
+        Ok(freed)
     }
 
     pub fn heap_free(&self) -> u64 {

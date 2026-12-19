@@ -7,6 +7,7 @@ mod display;
 mod encoding;
 mod error;
 mod eye;
+mod fitting;
 mod glare;
 mod gpu;
 mod lasting;
@@ -22,7 +23,7 @@ pub mod shaders {
     include!(concat!(env!("OUT_DIR"), "/shaders/shaders.rs"));
 }
 
-pub use laurus_vk::{Complaint, Complaints, Timed, Validation};
+pub use laurus_vk::{Complaint, Complaints, Room, Timed, Validation};
 
 pub use crate::{
     aspect::Aspect,
@@ -30,6 +31,7 @@ pub use crate::{
     display::display_for,
     error::{Error, Result},
     eye::{Effort, Eye, Shot, Traced, Turns},
+    fitting::Fitting,
     gpu::Gpu,
     overlay::{Area, Corner, Cover, Overlay, Piece, SheetId, Sheets},
     painter::Painter,

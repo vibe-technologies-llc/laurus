@@ -1,4 +1,7 @@
-use std::sync::{Arc, OnceLock};
+use std::{
+    collections::BTreeMap,
+    sync::{Arc, OnceLock},
+};
 
 use ash::vk;
 use laurus_core::Coding;
@@ -429,7 +432,160 @@ impl Load {
     }
 }
 
+fn coarser_levels(texture: &Texture, fewer: u32) -> Vec<vk::ImageCopy> {
+    let of = |mip_level| vk::ImageSubresourceLayers {
+        aspect_mask: texture.format().aspect(),
+        mip_level,
+        base_array_layer: 0,
+        layer_count: 1,
+    };
+
+    (fewer..texture.levels())
+        .map(|level| {
+            let (width, height) =
+                Coding::level_of(texture.size().width, texture.size().height, level);
+
+            vk::ImageCopy::default()
+                .src_subresource(of(level))
+                .dst_subresource(of(level - fewer))
+                .extent(vk::Extent3D {
+                    width,
+                    height,
+                    depth: 1,
+                })
+        })
+        .collect()
+}
+
+impl Device {
+    pub fn coarser(&self, textures: &[(&Texture, u32)]) -> Result<Vec<Texture>> {
+        let device = self.shared();
+        let landing = Landing::default();
+
+        let coarser = textures
+            .iter()
+            .map(|(texture, fewer)| {
+                if !texture.sampled().image().is_of(device) {
+                    return Err(Error::OfAnotherDevice);
+                }
+
+                if !texture.has_landed() {
+                    return Err(Error::NotLoadedYet);
+                }
+
+                let Size { width, height } = texture.size();
+
+                let (width, height) = Coding::level_of(width, height, *fewer);
+                let levels = texture.levels().saturating_sub(*fewer);
+
+                if levels == 0 {
+                    return Err(Error::NotATexture {
+                        width,
+                        height,
+                        levels,
+                    });
+                }
+
+                Texture::new(
+                    device,
+                    texture.format(),
+                    Size { width, height },
+                    levels,
+                    &landing,
+                )
+            })
+            .collect::<Result<Vec<_>>>()?;
+
+        let whole = |image| {
+            vk::ImageMemoryBarrier2::default()
+                .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+                .dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+                .image(image)
+                .subresource_range(WHOLE_COLOUR_IMAGE)
+        };
+        let read_from: BTreeMap<u32, vk::Image> = textures
+            .iter()
+            .map(|(from, _)| (from.slot(), from.sampled().image().raw()))
+            .collect();
+        let begins = |image| {
+            whole(image)
+                .dst_stage_mask(vk::PipelineStageFlags2::COPY)
+                .src_stage_mask(vk::PipelineStageFlags2::ALL_COMMANDS)
+        };
+        let ends = |image| {
+            whole(image)
+                .src_stage_mask(vk::PipelineStageFlags2::COPY)
+                .dst_stage_mask(vk::PipelineStageFlags2::ALL_COMMANDS)
+                .dst_access_mask(vk::AccessFlags2::SHADER_SAMPLED_READ)
+                .new_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL)
+        };
+        let written_to = || coarser.iter().map(|into| into.sampled().image().raw());
+
+        let before: Vec<_> = read_from
+            .values()
+            .map(|image| {
+                begins(*image)
+                    .dst_access_mask(vk::AccessFlags2::TRANSFER_READ)
+                    .old_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL)
+                    .new_layout(vk::ImageLayout::TRANSFER_SRC_OPTIMAL)
+            })
+            .chain(written_to().map(|image| {
+                begins(image)
+                    .dst_access_mask(vk::AccessFlags2::TRANSFER_WRITE)
+                    .old_layout(vk::ImageLayout::UNDEFINED)
+                    .new_layout(vk::ImageLayout::TRANSFER_DST_OPTIMAL)
+            }))
+            .collect();
+        let after: Vec<_> = read_from
+            .values()
+            .map(|image| ends(*image).old_layout(vk::ImageLayout::TRANSFER_SRC_OPTIMAL))
+            .chain(written_to().map(|image| {
+                ends(image)
+                    .src_access_mask(vk::AccessFlags2::TRANSFER_WRITE)
+                    .old_layout(vk::ImageLayout::TRANSFER_DST_OPTIMAL)
+            }))
+            .collect();
+
+        let commands = Commands::begun_on(device, Lane::Frames)?;
+        let raw = device.raw();
+
+        unsafe {
+            raw.cmd_pipeline_barrier2(
+                commands.buffer,
+                &vk::DependencyInfo::default().image_memory_barriers(&before),
+            );
+
+            for ((from, fewer), into) in textures.iter().zip(&coarser) {
+                raw.cmd_copy_image(
+                    commands.buffer,
+                    from.sampled().image().raw(),
+                    vk::ImageLayout::TRANSFER_SRC_OPTIMAL,
+                    into.sampled().image().raw(),
+                    vk::ImageLayout::TRANSFER_DST_OPTIMAL,
+                    &coarser_levels(from, *fewer),
+                );
+            }
+
+            raw.cmd_pipeline_barrier2(
+                commands.buffer,
+                &vk::DependencyInfo::default().image_memory_barriers(&after),
+            );
+        }
+
+        commands.submitted()?;
+
+        for texture in &coarser {
+            texture.sampled().show();
+        }
+
+        landing.lands();
+
+        Ok(coarser)
+    }
+}
+
 pub struct Commands {
+    lane: Lane,
     pool: vk::CommandPool,
     pub buffer: vk::CommandBuffer,
     submitted: Option<Submission>,
@@ -438,12 +594,17 @@ pub struct Commands {
 
 impl Commands {
     pub fn begun(device: &Arc<device::Shared>) -> Result<Self> {
+        Self::begun_on(device, Lane::Loads)
+    }
+
+    fn begun_on(device: &Arc<device::Shared>, lane: Lane) -> Result<Self> {
         let raw = device.raw();
         let pooled = vk::CommandPoolCreateInfo::default()
             .flags(vk::CommandPoolCreateFlags::TRANSIENT)
-            .queue_family_index(device.family_of(Lane::Loads));
+            .queue_family_index(device.family_of(lane));
 
         let mut commands = Self {
+            lane,
             pool: unsafe { raw.create_command_pool(&pooled, None) }
                 .map_err(Op::CreatingACommandPool.failed())?,
             buffer: vk::CommandBuffer::null(),
@@ -474,7 +635,7 @@ impl Commands {
         unsafe { self.device.raw().end_command_buffer(self.buffer) }
             .map_err(Op::RecordingCommands.failed())?;
 
-        let submission = self.device.submit(Lane::Loads, self.buffer, &[], &[])?;
+        let submission = self.device.submit(self.lane, self.buffer, &[], &[])?;
 
         self.submitted = Some(submission);
 
