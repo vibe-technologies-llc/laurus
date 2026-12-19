@@ -28,7 +28,10 @@ pub use crate::{
     pack::{Pack, PackedFile, Packing},
     picture::{Picture, decoded},
     plain::{Plain, Plant},
-    rig::{Above, Between, Clip, Joint, Keys, Playing, Rig, Skin, Track, rows_of},
+    rig::{
+        Above, Between, Clip, Gone, Joint, Keys, Pairing, Playing, Rig, Skin, Sole, Track,
+        Unpaired, rows_of,
+    },
     stored::{Kind, Step, read_stored, write_stored, write_whole},
     terrain::{
         Area, Brush, Covering, Does, Ground, Grown, Heights, Lay, MOST_LAID_OVER, PatchId, Sowing,

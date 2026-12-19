@@ -8,6 +8,7 @@ mod physics;
 mod sorting;
 mod steps;
 mod thickets;
+mod underfoot;
 mod walking;
 
 pub use crate::{
@@ -18,5 +19,6 @@ pub use crate::{
     physics::{Met, Moving, Past, Physics, Touches, would_meet},
     steps::{bodies_move, bodies_take_their_places},
     thickets::{Grows, Stem, Thicket, thickets_stand},
-    walking::{Doing, Walking, walkers_walk},
+    underfoot::{ground_under, who_walks},
+    walking::{Doing, KEPT_FROM_WHAT_IS_MET, Walking, walkers_walk},
 };

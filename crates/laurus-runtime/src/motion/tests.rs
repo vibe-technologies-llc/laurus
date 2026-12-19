@@ -1,7 +1,13 @@
-use std::{sync::Arc, time::Duration};
+mod treading;
+
+use std::{
+    f32::consts::{FRAC_PI_2, TAU},
+    sync::Arc,
+    time::Duration,
+};
 
 use bevy_ecs::{bundle::Bundle, entity::Entity, hierarchy::ChildOf};
-use glam::{Affine3A, DVec3, Vec3};
+use glam::{Affine3A, DVec3, Quat, Vec3};
 use laurus_asset::{Between, Clip, Joint, Keys, Rig, Skin, Track, rows_of};
 use laurus_physics::{Solid, Walker};
 use laurus_scene::{Id, Model, Place, Scene, Standing};
@@ -451,6 +457,167 @@ fn a_body_is_carried_as_far_as_its_clip_goes_round_after_round() {
     assert!(is_near(gone, Vec3::NEG_X * 5.0), "{gone}");
     assert!(is_near(hand(&game, arm), Vec3::ZERO));
     assert!(is_near(stands.as_vec3(), Vec3::X * 5.0));
+}
+
+fn turning(seconds: f32, quarters: u8) -> Clip {
+    let keys = 0..=quarters;
+
+    Clip {
+        name: "round".to_owned(),
+        seconds,
+        tracks: vec![Track {
+            joint: 0,
+            between: Between::Straight,
+            seconds: keys
+                .clone()
+                .map(|key| seconds * f32::from(key) / f32::from(quarters))
+                .collect(),
+            keys: Keys::Turns(
+                keys.map(|key| Quat::from_rotation_y(f32::from(key) * FRAC_PI_2).to_array())
+                    .collect(),
+            ),
+        }],
+    }
+}
+
+fn who_turns(quarters: u8, motion: Motion) -> (Game, Entity, Entity) {
+    let (mut game, arm, held) = with_an_arm(Motion {
+        carries: "hand".to_owned(),
+        ..motion
+    });
+    let mut rig = sliding();
+
+    rig.clips = vec![turning(1.0, quarters), clip("still", 1.0, Vec3::ZERO)];
+    game.world
+        .resource_mut::<Rigs>()
+        .keep(FILE, &mut Arc::new(rig));
+
+    (game, arm, held)
+}
+
+fn faces(game: &Game, entity: Entity) -> Vec3 {
+    game.world
+        .get::<Standing>(entity)
+        .expect("it stands")
+        .turned
+        * Vec3::Z
+}
+
+#[test]
+fn a_body_turns_as_far_as_its_clip_turns_it_however_the_frames_fall() {
+    for (frames, each) in [(8, 125), (40, 25), (23, 43), (3, 330)] {
+        let (mut game, arm, held) = who_turns(4, playing("round"));
+
+        let mut before = Vec3::Z;
+        let mut turned = 0.0_f32;
+
+        for _ in 0..frames {
+            game.advance(Duration::from_millis(each));
+
+            let now = faces(&game, arm);
+
+            turned += before.cross(now).y.atan2(before.dot(now)).rem_euclid(TAU);
+            before = now;
+
+            assert!(faces(&game, held).distance(now) < 1e-3);
+        }
+
+        let wanted = TAU * frames as f32 * Duration::from_millis(each.min(250)).as_secs_f32();
+
+        assert!(
+            (turned - wanted).abs() < 1e-3,
+            "{frames}: {turned} {wanted}"
+        );
+    }
+}
+
+#[test]
+fn a_turn_that_is_played_round_after_round_goes_on_from_where_the_last_one_ended() {
+    let (mut game, arm, held) = who_turns(1, playing("round"));
+    let mut backwards = who_turns(
+        1,
+        Motion {
+            pace: -1.0,
+            ..playing("round")
+        },
+    );
+
+    game.world.get_mut::<Place>(arm).expect("a place").bearing = -180.0;
+    advanced(&mut game, 35);
+    advanced(&mut backwards.0, 35);
+
+    let place = game.world.get::<Place>(arm).expect("a place").clone();
+    let back = backwards
+        .0
+        .world
+        .get::<Place>(backwards.1)
+        .expect("a place");
+
+    assert!((place.bearing + 135.0).abs() < 0.05, "{place:?}");
+    assert!((back.bearing + 45.0).abs() < 0.05, "{back:?}");
+    assert_eq!([place.pitch, place.roll], [0.0; 2]);
+    assert!(faces(&game, held).distance(faces(&game, arm)) < 1e-3);
+}
+
+#[test]
+fn a_turn_is_kept_where_another_clip_takes_over_halfway() {
+    let (mut game, arm, held) = who_turns(1, playing("round"));
+
+    advanced(&mut game, 5);
+
+    let before = faces(&game, held);
+
+    "still".clone_into(&mut game.world.get_mut::<Motion>(arm).expect("a motion").clip);
+
+    let mut turned = before.angle_between(Vec3::Z).to_degrees();
+
+    for _ in 0..10 {
+        advanced(&mut game, 1);
+
+        let now = faces(&game, held).angle_between(Vec3::Z).to_degrees();
+
+        assert!((-1e-2..10.0).contains(&(now - turned)), "{turned} {now}");
+
+        turned = now;
+    }
+
+    assert!((45.0..60.0).contains(&turned), "{turned}");
+    assert!(faces(&game, held).distance(faces(&game, arm)) < 1e-3);
+}
+
+#[test]
+fn a_walker_is_turned_smoothly_by_its_clip_and_stays_upright() {
+    let (mut game, arm, _) = who_turns(1, playing("round"));
+
+    game.world.spawn((
+        Solid {
+            size: [100.0, 1.0, 100.0],
+            ..Solid::default()
+        },
+        Place {
+            at: [0.0, -0.5, 0.0],
+            ..Place::default()
+        },
+    ));
+    game.world.entity_mut(arm).insert(Walker::default());
+
+    let a_frame = Duration::from_micros(4_100);
+    let mut before = faces(&game, arm);
+
+    for _ in 0..500 {
+        game.advance(a_frame);
+
+        let now = faces(&game, arm);
+        let turned = before.angle_between(now).to_degrees();
+
+        assert!((turned - 90.0 * 0.0041).abs() < 0.05, "{turned}");
+
+        before = now;
+    }
+
+    let place = game.world.get::<Place>(arm).expect("a place");
+
+    assert_eq!([place.pitch, place.roll], [0.0; 2]);
 }
 
 #[test]

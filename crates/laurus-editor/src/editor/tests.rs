@@ -75,6 +75,10 @@ parent = \"tip\"
 place.at = [0.0, 0.5, 0.0]
 lamp = {}
 
+[entities.foot]
+parent = \"reed\"
+foot.joint = \"joint 4\"
+
 [entities.rustles]
 parent = \"reed\"
 mark = { clip = \"bow\", seconds = 1.0, tells = \"rustle\" }
@@ -802,6 +806,8 @@ fn the_clips_and_the_joints_of_a_model_are_offered_to_what_names_one() {
         ("reed", "motion", "clip", Some("sway")),
         ("rustles", "mark", "clip", Some("sway")),
         ("tip", "grip", "joint", Some("reed")),
+        ("foot", "foot", "joint", Some("reed")),
+        ("foot", "foot", "hips", Some("reed")),
         ("rustles", "mark", "tells", None),
         ("view", "motion", "clip", None),
     ] {

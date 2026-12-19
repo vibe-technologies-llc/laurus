@@ -1,3 +1,4 @@
+mod figure;
 mod grown;
 mod reed;
 
@@ -6,7 +7,7 @@ use std::{
     io::Cursor,
 };
 
-use glam::{Mat4, Vec2, Vec3};
+use glam::{Mat4, Quat, Vec2, Vec3};
 use laurus_core::Hold;
 use serde_json::{Value, json};
 
@@ -42,6 +43,26 @@ pub enum Plain {
     Ball,
     Cylinder,
     Reed,
+    Figure,
+}
+
+struct Moves {
+    joint: usize,
+    places: Vec<Vec3>,
+}
+
+struct Swings {
+    name: &'static str,
+    seconds: Vec<f32>,
+    turns: Vec<Vec<Quat>>,
+    places: Option<Moves>,
+}
+
+struct Jointed {
+    names: Vec<String>,
+    under: Vec<Option<usize>>,
+    stand: Vec<Vec3>,
+    clips: Vec<Swings>,
 }
 
 #[derive(Default)]
@@ -278,22 +299,19 @@ impl Held {
     }
 }
 
-fn swung(document: &mut Value, held: &mut Held, built: &Built) {
+fn swung(document: &mut Value, held: &mut Held, name: &str, holds: &[Hold], jointed: &Jointed) {
     let joints = held.accessor(
         UNSIGNED_SHORT,
         "VEC4",
-        built.holds.len(),
-        built
-            .holds
+        holds.len(),
+        holds
             .iter()
             .flat_map(|hold| hold.joints)
             .flat_map(u16::to_le_bytes),
     );
-    let shares = held.floats("VEC4", &built.holds, |hold| hold.shares);
-    let heights: [f32; reed::JOINTS] =
-        std::array::from_fn(|joint| joint as f32 * reed::BETWEEN_JOINTS);
-    let into_the_joints = held.floats("MAT4", &heights, |height| {
-        Mat4::from_translation(Vec3::NEG_Y * *height).to_cols_array()
+    let shares = held.floats("VEC4", holds, |hold| hold.shares);
+    let into_the_joints = held.floats("MAT4", &jointed.stand, |at| {
+        Mat4::from_translation(-*at).to_cols_array()
     });
     let attributes = &mut document["meshes"][0]["primitives"][0]["attributes"];
 
@@ -301,56 +319,69 @@ fn swung(document: &mut Value, held: &mut Held, built: &Built) {
     attributes["WEIGHTS_0"] = json!(shares);
 
     let first = 1;
-    let mut nodes = vec![json!({ "name": "reed", "mesh": 0, "skin": 0, "children": [first] })];
+    let under = |above: Option<usize>| -> Vec<usize> {
+        (0..jointed.under.len())
+            .filter(|joint| jointed.under[*joint] == above)
+            .map(|joint| first + joint)
+            .collect()
+    };
+    let mut nodes = vec![json!({ "name": name, "mesh": 0, "skin": 0, "children": under(None) })];
 
-    for joint in 0..reed::JOINTS {
-        let up = if joint == 0 {
-            0.0
-        } else {
-            reed::BETWEEN_JOINTS
-        };
+    for (joint, above) in jointed.under.iter().enumerate() {
+        let from = above.map_or(Vec3::ZERO, |above| jointed.stand[above]);
+        let below = under(Some(joint));
         let mut node = json!({
-            "name": format!("joint {}", joint + 1),
-            "translation": [0.0, up, 0.0],
+            "name": jointed.names[joint],
+            "translation": (jointed.stand[joint] - from).to_array(),
         });
 
-        if joint + 1 < reed::JOINTS {
-            node["children"] = json!([first + joint + 1]);
+        if !below.is_empty() {
+            node["children"] = json!(below);
         }
 
         nodes.push(node);
     }
 
-    let animations: Vec<Value> = reed::swings()
+    let animations: Vec<Value> = jointed
+        .clips
         .iter()
         .map(|swings| {
             let seconds = held.floats("SCALAR", &swings.seconds, |second| [*second]);
-            let turns: Vec<usize> = swings
-                .turns
-                .iter()
-                .map(|turns| held.floats("VEC4", turns, |turn| turn.to_array()))
-                .collect();
+            let mut samplers = Vec::new();
+            let mut channels = Vec::new();
 
-            json!({
-                "name": swings.name,
-                "samplers": turns
-                    .iter()
-                    .map(|turns| json!({ "input": seconds, "output": turns }))
-                    .collect::<Vec<_>>(),
-                "channels": (0..turns.len())
-                    .map(|joint| json!({
-                        "sampler": joint,
-                        "target": { "node": first + joint, "path": "rotation" },
-                    }))
-                    .collect::<Vec<_>>(),
-            })
+            let mut moves = |joint: usize, path: &str, keys: usize| {
+                channels.push(json!({
+                    "sampler": samplers.len(),
+                    "target": { "node": first + joint, "path": path },
+                }));
+                samplers.push(json!({ "input": seconds, "output": keys }));
+            };
+
+            for (joint, turns) in swings.turns.iter().enumerate() {
+                moves(
+                    joint,
+                    "rotation",
+                    held.floats("VEC4", turns, |turn| turn.to_array()),
+                );
+            }
+
+            if let Some(Moves { joint, places }) = &swings.places {
+                moves(
+                    *joint,
+                    "translation",
+                    held.floats("VEC3", places, Vec3::to_array),
+                );
+            }
+
+            json!({ "name": swings.name, "samplers": samplers, "channels": channels })
         })
         .collect();
 
     document["nodes"] = Value::Array(nodes);
     document["skins"] = json!([{
         "inverseBindMatrices": into_the_joints,
-        "joints": (first..first + reed::JOINTS).collect::<Vec<_>>(),
+        "joints": (first..first + jointed.stand.len()).collect::<Vec<_>>(),
     }]);
     document["animations"] = Value::Array(animations);
 }
@@ -390,6 +421,7 @@ impl Plain {
             Self::Ball => "ball",
             Self::Cylinder => "cylinder",
             Self::Reed => "reed",
+            Self::Figure => "figure",
         }
     }
 
@@ -400,6 +432,15 @@ impl Plain {
             Self::Ball => Built::ball(),
             Self::Cylinder => Built::cylinder(),
             Self::Reed => reed::built(),
+            Self::Figure => figure::built(),
+        }
+    }
+
+    fn jointed(self) -> Option<Jointed> {
+        match self {
+            Self::Ground | Self::Box | Self::Ball | Self::Cylinder => None,
+            Self::Reed => Some(reed::jointed()),
+            Self::Figure => Some(figure::jointed()),
         }
     }
 
@@ -453,8 +494,14 @@ impl Plain {
             "images": [{ "bufferView": picture, "mimeType": "image/png" }],
         });
 
-        if self == Self::Reed {
-            swung(&mut document, &mut held, &built);
+        if let Some(jointed) = self.jointed() {
+            swung(
+                &mut document,
+                &mut held,
+                self.named(),
+                &built.holds,
+                &jointed,
+            );
         }
 
         as_one_file(document, held)

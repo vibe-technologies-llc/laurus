@@ -27,6 +27,10 @@ struct Blended {
     share: f32,
 }
 
+pub(super) fn turn(stands: &Affine3A) -> Quat {
+    stands.to_scale_rotation_translation().1.normalize()
+}
+
 impl Stance {
     pub fn of(transform: &Affine3A) -> Self {
         let (size, turn, place) = transform.to_scale_rotation_translation();
@@ -42,7 +46,7 @@ impl Stance {
         }
     }
 
-    fn transform(self) -> Affine3A {
+    pub fn transform(self) -> Affine3A {
         Affine3A::from_scale_rotation_translation(self.size, self.turn, self.place)
     }
 
@@ -151,7 +155,12 @@ impl Rig {
         is_in_it
     }
 
-    fn blended(&self, playing: &[Playing], rest: &[Affine3A]) -> Vec<Option<Stance>> {
+    fn blended(
+        &self,
+        playing: &[Playing],
+        rest: &[Affine3A],
+        carried: Option<usize>,
+    ) -> Vec<Option<Stance>> {
         let whole: f32 = playing.iter().map(|one| one.share.max(0.0)).sum();
         let most = whole.max(1.0);
 
@@ -159,9 +168,15 @@ impl Rig {
             .iter()
             .filter(|one| one.share > 0.0)
             .filter_map(|one| {
-                let clip = self.clips.get(one.clip)?;
+                let mut stances = self.clips.get(one.clip)?.stances(one.seconds, rest);
 
-                Some((clip.stances(one.seconds, rest), one.share / most))
+                if let Some(joint) = carried
+                    && let Some(gone) = self.has_gone(joint, one.clip, one.seconds)
+                {
+                    self.holds_back(joint, gone, &mut stances, rest);
+                }
+
+                Some((stances, one.share / most))
             })
             .collect();
 
@@ -196,7 +211,7 @@ impl Rig {
         let share = above.share.clamp(0.0, 1.0);
 
         if !above.adds {
-            let over = self.blended(above.playing, rest);
+            let over = self.blended(above.playing, rest, None);
 
             for (joint, over) in over.into_iter().enumerate() {
                 if let Some(over) = over.filter(|_| is_moved(joint)) {
@@ -227,12 +242,17 @@ impl Rig {
     }
 
     pub fn stands(&self, playing: &[Playing]) -> Vec<Affine3A> {
-        self.stands_under(playing, &[])
+        self.stands_under(playing, &[], None)
     }
 
-    pub fn stands_under(&self, playing: &[Playing], above: &[Above<'_>]) -> Vec<Affine3A> {
+    pub fn stands_under(
+        &self,
+        playing: &[Playing],
+        above: &[Above<'_>],
+        carried: Option<usize>,
+    ) -> Vec<Affine3A> {
         let rest = self.rest();
-        let mut stances = self.blended(playing, &rest);
+        let mut stances = self.blended(playing, &rest, carried);
 
         for above in above.iter().filter(|above| above.share > 0.0) {
             self.lays_over(above, &rest, &mut stances);
@@ -260,33 +280,5 @@ impl Rig {
         }
 
         stands
-    }
-
-    pub fn where_a_clip_has(&self, joint: usize, clip: usize, seconds: f32) -> Option<Vec3> {
-        let clip = self.clips.get(clip)?;
-        let mut chain = Vec::new();
-        let mut next = Some(joint);
-
-        while let Some(joint) = next {
-            let held = self.joints.get(joint)?;
-
-            chain.push((joint, Stance::of(&affine_of(&held.rows))));
-            next = held.under.map(|under| under as usize);
-        }
-
-        for track in &clip.tracks {
-            if let Some((_, stance)) = chain.iter_mut().find(|(joint, _)| *joint == track.joint()) {
-                track.poses(seconds, stance);
-            }
-        }
-
-        let stands = chain
-            .into_iter()
-            .rev()
-            .fold(Affine3A::IDENTITY, |above, (_, own)| {
-                above * own.transform()
-            });
-
-        Some(stands.translation.into())
     }
 }

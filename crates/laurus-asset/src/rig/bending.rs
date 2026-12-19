@@ -1,16 +1,23 @@
+use std::iter::successors;
+
 use glam::{Affine3A, Quat, Vec3};
 
-use super::Rig;
+use super::{Rig, posing::turn};
 
 const TOO_SHORT: f32 = 1e-5;
 const NEVER_QUITE_STRAIGHT: f32 = 1e-3;
+const LEAST_BEND_WITH_A_SIDE: f32 = 1e-2;
+const WHERE_IT_WAS: f32 = 1e-5;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Sole {
+    pub joint: usize,
+    pub moved: Vec3,
+    pub turned: Quat,
+}
 
 fn place(stands: &Affine3A) -> Vec3 {
     stands.translation.into()
-}
-
-fn turn(stands: &Affine3A) -> Quat {
-    stands.to_scale_rotation_translation().1.normalize()
 }
 
 fn arc(from: Vec3, to: Vec3) -> Quat {
@@ -36,7 +43,7 @@ impl Rig {
         }
     }
 
-    pub fn moves_along(&self, stands: &mut [Affine3A], joint: usize, by: Vec3) {
+    fn moves_along(&self, stands: &mut [Affine3A], joint: usize, by: Vec3) {
         for (stands, is_moved) in stands.iter_mut().zip(self.branch(joint)) {
             if is_moved {
                 stands.translation += glam::Vec3A::from(by);
@@ -59,6 +66,83 @@ impl Rig {
         let (axis, angle) = arc(ahead, at - place(now)).to_axis_angle();
 
         Some(Quat::from_axis_angle(axis, angle.min(most.max(0.0))))
+    }
+
+    fn side_it_bends_at_rest(&self, stands: &[Affine3A], bones: [usize; 3]) -> Option<Vec3> {
+        let rest = self.hung_together(self.rest());
+
+        let [top, middle, end] = bones.map(|joint| place(&rest[joint]));
+
+        let along = (end - top).try_normalize()?;
+        let since_rest = |joint: usize| turn(&stands[joint]) * turn(&rest[joint]).inverse();
+
+        let bend = (middle - top).reject_from_normalized(along);
+
+        if bend.length() > top.distance(middle) * LEAST_BEND_WITH_A_SIDE {
+            return Some(since_rest(bones[0]) * bend);
+        }
+
+        let toe = self
+            .joints
+            .iter()
+            .position(|joint| joint.under == Some(bones[2] as u32))
+            .map(|toe| (place(&rest[toe]) - end).reject_from_normalized(along))?;
+
+        (toe.length() > top.distance(end) * LEAST_BEND_WITH_A_SIDE)
+            .then(|| since_rest(bones[0]) * toe)
+    }
+
+    pub fn treads(
+        &self,
+        stands: &mut [Affine3A],
+        hips: Option<usize>,
+        let_down: Vec3,
+        soles: &[Sole],
+    ) {
+        let as_they_were: Vec<Affine3A> = soles.iter().map(|sole| stands[sole.joint]).collect();
+
+        if let Some(hips) = hips
+            && let_down != Vec3::ZERO
+        {
+            self.moves_along(stands, hips, let_down);
+        }
+
+        for (sole, was) in soles.iter().zip(as_they_were) {
+            let to = place(&was) + sole.moved;
+            let far = to.distance(place(&stands[sole.joint]));
+            let high = to.length().max(place(&was).length());
+
+            if far > high * WHERE_IT_WAS {
+                let turned = sole.turned * turn(&was);
+
+                self.reaches(stands, sole.joint, to, Some(turned), 1.0);
+            } else if sole.turned != Quat::IDENTITY {
+                self.turns(stands, sole.joint, sole.turned);
+            }
+        }
+    }
+
+    pub fn what_legs_hang_from(&self, feet: &[usize]) -> Option<usize> {
+        let above = |joint: usize| self.joints.get(joint)?.under.map(|under| under as usize);
+        let all_above = |foot: usize| {
+            let leg = above(foot).and_then(above);
+
+            successors(leg.and_then(above), |joint| above(*joint))
+        };
+
+        let (first, others) = feet.split_first()?;
+
+        all_above(*first).find(|joint| {
+            others
+                .iter()
+                .all(|foot| all_above(*foot).any(|above| above == *joint))
+        })
+    }
+
+    pub fn height_at_rest(&self, joint: usize) -> Option<f32> {
+        self.hung_together(self.rest())
+            .get(joint)
+            .map(|stands| stands.translation.y)
     }
 
     pub fn reaches(
@@ -96,8 +180,15 @@ impl Rig {
         let turned_there = arc(end - from, ahead);
 
         let bent = turned_there * (bend - from);
-        let aside = (bent - ahead * bent.dot(ahead))
-            .try_normalize()
+        let aside = Some(bent.reject_from_normalized(ahead))
+            .filter(|aside| aside.length() > upper * LEAST_BEND_WITH_A_SIDE)
+            .or_else(|| {
+                let side =
+                    turned_there * self.side_it_bends_at_rest(stands, [top, middle, joint])?;
+
+                Some(side.reject_from_normalized(ahead))
+            })
+            .and_then(Vec3::try_normalize)
             .unwrap_or_else(|| ahead.any_orthonormal_vector());
         let along = (upper * upper + far * far - lower * lower) / (2.0 * far);
         let out = (upper * upper - along * along).max(0.0).sqrt();

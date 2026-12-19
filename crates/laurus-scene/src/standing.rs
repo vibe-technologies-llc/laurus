@@ -85,6 +85,22 @@ impl Standing {
         .turned_to(back * other.turned * (1.0 / within))
     }
 
+    #[must_use]
+    pub fn with_what_is_shown(
+        &self,
+        place: &Place,
+        between: Option<&Between>,
+        share_of_a_step: f32,
+    ) -> Self {
+        match between {
+            Some(between) if between.before != *place => {
+                self.with_one_between(&between.before, place, share_of_a_step)
+            }
+
+            _ => self.with(place),
+        }
+    }
+
     fn holding(&self, at: DVec3, turned: Mat3) -> Self {
         Self {
             at: self.at + self.turned.as_dmat3() * at,
@@ -133,16 +149,9 @@ impl Forest<'_, '_> {
         let mut to_stand = vec![(top, self.under(top))];
 
         while let Some((entity, under)) = to_stand.pop() {
-            let stands = self
-                .places
-                .get(entity)
-                .map_or(under, |(place, between)| match between {
-                    Some(between) if between.before != *place => {
-                        under.with_one_between(&between.before, place, self.clock.share_of_a_step)
-                    }
-
-                    _ => under.with(place),
-                });
+            let stands = self.places.get(entity).map_or(under, |(place, between)| {
+                under.with_what_is_shown(place, between, self.clock.share_of_a_step)
+            });
 
             if let Ok(mut standing) = self.standing.get_mut(entity)
                 && *standing != stands

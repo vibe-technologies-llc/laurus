@@ -6,10 +6,13 @@ use bevy_ecs::{
     entity::Entity,
 };
 use glam::{Affine3A, Quat, Vec3};
-use laurus_asset::{Above, Playing, Rig};
+use laurus_asset::{Above, Gone, Playing, Rig};
 use laurus_render::Pose;
 
-use super::parts::{Gait, Motion};
+use super::{
+    footing::{Footing, Treading},
+    parts::{Gait, Motion},
+};
 
 const MOST_BLENDED: usize = 4;
 
@@ -68,6 +71,12 @@ pub(super) enum Bend {
     },
 }
 
+#[derive(Debug)]
+pub(super) struct Trodden {
+    pub clip: Vec<Affine3A>,
+    pub treading: Option<Treading>,
+}
+
 #[derive(Clone, Copy, Debug)]
 pub(super) enum Passing {
     By(Duration),
@@ -86,6 +95,8 @@ pub struct Posture {
     carries: Option<usize>,
     stands: Vec<Affine3A>,
     poses: Vec<Pose>,
+    is_trodden: bool,
+    pub(super) footing: Footing,
     pub(super) passage: Option<Passage>,
 }
 
@@ -378,7 +389,7 @@ impl Posture {
         motion: Option<Mut<'_, Motion>>,
         passing: Passing,
         gaits: &[Gait],
-    ) -> Vec3 {
+    ) -> Gone {
         let before = self.layers.clone();
 
         let Some(mut motion) = motion else {
@@ -387,7 +398,7 @@ impl Posture {
             self.layers.clear();
             self.is_to_stand_anew(!before.is_empty());
 
-            return Vec3::ZERO;
+            return Gone::default();
         };
 
         let carries = Some(&motion.carries)
@@ -406,7 +417,7 @@ impl Posture {
 
         match (passing, self.carries) {
             (Passing::By(_), Some(joint)) => self.went(joint),
-            _ => Vec3::ZERO,
+            _ => Gone::default(),
         }
     }
 
@@ -446,10 +457,10 @@ impl Posture {
             .collect()
     }
 
-    fn went(&self, joint: usize) -> Vec3 {
-        let has = |clip: usize, seconds: f32| {
+    fn went(&self, joint: usize) -> Gone {
+        let gone = |clip: usize, seconds: f32| {
             self.moves
-                .where_a_clip_has(joint, clip, seconds)
+                .has_gone(joint, clip, seconds)
                 .unwrap_or_default()
         };
 
@@ -458,38 +469,34 @@ impl Posture {
             let from = layer.in_a_clip(&self.moves, clip, layer.went.from);
             let to = from + layer.in_a_clip(&self.moves, clip, layer.went.by);
 
-            if layer.loops && lasts > 0.0 {
-                let round = (to / lasts).floor();
+            let before = gone(clip, from).back();
 
-                has(clip, to - round * lasts) - has(clip, from)
-                    + (has(clip, lasts) - has(clip, 0.0)) * round
+            if layer.loops && lasts > 0.0 {
+                let rounds = (to / lasts).floor();
+
+                before
+                    .then(gone(clip, lasts).rounds(rounds as i32))
+                    .then(gone(clip, to - rounds * lasts))
             } else {
-                has(clip, to) - has(clip, from)
+                before.then(gone(clip, to))
             }
         };
 
-        let went: Vec3 = self
-            .shares()
+        self.shares()
             .into_iter()
             .flat_map(|(layer, share)| {
                 layer
                     .spread
                     .iter()
-                    .map(move |(clip, of_it)| of_a_clip(layer, *clip) * share * of_it)
+                    .map(move |(clip, of_it)| (of_a_clip(layer, *clip), share * of_it))
             })
-            .sum();
-
-        went.with_y(0.0)
+            .fold(Gone::default(), |whole, (gone, share)| Gone {
+                along: whole.along + gone.along * share,
+                turned: whole.turned + gone.turned * share,
+            })
     }
 
-    pub(super) fn stands(&mut self, over: Vec<LaidOver>, bends: &[Bend]) {
-        let is_bent = !bends.is_empty() || !self.seen.is_empty();
-
-        if !self.stands.is_empty() && self.over == over && !is_bent {
-            return;
-        }
-
-        let playing = self.playing();
+    pub(super) fn as_the_clips_have_it(&self, over: &[LaidOver]) -> Vec<Affine3A> {
         let above: Vec<Above<'_>> = over
             .iter()
             .map(|over| Above {
@@ -500,21 +507,35 @@ impl Posture {
             })
             .collect();
 
-        let mut stands = self.moves.stands_under(&playing, &above);
+        self.moves
+            .stands_under(&self.playing(), &above, self.carries)
+    }
 
-        if let Some(joint) = self.carries {
-            let has_gone: Vec3 = playing
-                .iter()
-                .filter_map(|one| {
-                    let now = self.moves.where_a_clip_has(joint, one.clip, one.seconds)?;
-                    let first = self.moves.where_a_clip_has(joint, one.clip, 0.0)?;
+    pub(super) fn stands(&mut self, over: Vec<LaidOver>, trodden: Option<Trodden>, bends: &[Bend]) {
+        let was_trodden = self.is_trodden;
 
-                    Some((now - first) * one.share)
-                })
-                .sum();
+        self.is_trodden = trodden
+            .as_ref()
+            .is_some_and(|trodden| trodden.treading.is_some());
 
-            self.rig
-                .moves_along(&mut stands, joint, -has_gone.with_y(0.0));
+        let is_bent = !bends.is_empty() || !self.seen.is_empty() || was_trodden || self.is_trodden;
+
+        if !self.stands.is_empty() && self.over == over && !is_bent {
+            return;
+        }
+
+        let (mut stands, treading) = match trodden {
+            Some(trodden) => (trodden.clip, trodden.treading),
+            None => (self.as_the_clips_have_it(&over), None),
+        };
+
+        if let Some(Treading {
+            hips,
+            let_down,
+            soles,
+        }) = treading
+        {
+            self.rig.treads(&mut stands, hips, let_down, &soles);
         }
 
         self.seen = bends

@@ -15,11 +15,13 @@ pub const OVER: &str = "over";
 pub const GAIT: &str = "gait";
 pub const GAZE: &str = "gaze";
 pub const REACH: &str = "reach";
+pub const FOOT: &str = "foot";
 
 const NEXT: &str = "next";
 const CLIPS_OF: &str = "clips_of";
 const CARRIES: &str = "carries";
 const JOINT: &str = "joint";
+const HIPS: &str = "hips";
 const PACE: &str = "pace";
 
 #[derive(Clone, Debug, PartialEq)]
@@ -57,7 +59,10 @@ impl Moves {
         };
 
         let has = |part: &str| written.parts.contains_key(part);
-        let of = if [MARK, GRIP, OVER, GAIT, GAZE, REACH].into_iter().any(has) {
+        let of = if [MARK, GRIP, OVER, GAIT, GAZE, REACH, FOOT]
+            .into_iter()
+            .any(has)
+        {
             written.parent.as_ref()
         } else if has(MOTION) {
             Some(id)
@@ -92,7 +97,7 @@ impl Moves {
                 clips.clips.iter().map(|clip| clip.name.as_str()).collect()
             }
 
-            (GRIP | OVER | GAZE | REACH, JOINT) | (MOTION, CARRIES) => {
+            (GRIP | OVER | GAZE | REACH | FOOT, JOINT) | (FOOT, HIPS) | (MOTION, CARRIES) => {
                 rig.joints.iter().map(|joint| joint.name.as_str()).collect()
             }
 

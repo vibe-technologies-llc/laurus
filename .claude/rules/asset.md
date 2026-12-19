@@ -59,7 +59,9 @@ result. It knows nothing of the GPU: what the two share is vocabulary in `laurus
 
 - **Plain shapes are made as glTF** (`Plain::as_glb`), a metre apart in their grid, and written into a
   new project as files like any other, so there is one way a model comes in and a person can replace
-  them. `Plain::Reed` is the one that moves: four joints and two clips, `sway` and `bow`.
+  them. Two of them move: `Plain::Reed`, four joints and the clips `sway` and `bow`, and `Plain::Figure`, a person of
+  1.8 metres who faces +Z and rests with arms held out, with `stand`, `walk` and `turn`. The last two carry `hips`: 0.9
+  metres a round and a quarter to the left, without a foot sliding.
 
 - **Plants are made the same way** (`Plant::as_glb`, `laurus plant <what> <file.glb>`): grass, a bush, two trees and
   a stone, all of them real geometry and no cut-outs, so a ray never asks a texture whether a leaf is there. Grass is a

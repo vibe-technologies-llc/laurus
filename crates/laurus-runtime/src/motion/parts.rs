@@ -1,6 +1,7 @@
 use laurus_scene::Kind;
 
 const A_SHARE: Kind = Kind::number(0.0, 1.0, "×");
+const METRES: Kind = Kind::number(0.0, 1000.0, "m");
 const A_FIGURE: Kind = Kind::number(-1e6, 1e6, "");
 
 laurus_scene::part! {
@@ -54,6 +55,19 @@ laurus_scene::part! {
         at: String = String::new(), Kind::Text;
         turns: bool = false, Kind::Flag;
         share: f32 = 1.0, A_SHARE;
+    }
+}
+
+laurus_scene::part! {
+    "foot" => Foot {
+        joint: String = String::new(), Kind::Text;
+        hips: String = String::new(), Kind::Text;
+        height: Option<f32> = None, METRES;
+        lifted_by: f32 = 0.12, METRES;
+        farthest: f32 = 0.4, METRES;
+        most: f32 = 35.0, Kind::number(0.0, 80.0, "°");
+        share: f32 = 1.0, A_SHARE;
+        eases_over: f32 = 0.25, Kind::number(0.0, 60.0, "s");
     }
 }
 

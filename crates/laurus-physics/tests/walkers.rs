@@ -1,5 +1,7 @@
 use glam::{DVec3, Vec3};
-use laurus_physics::{Body, Cast, Form, Forms, Solid, Touches, Walker, Walking};
+use laurus_physics::{
+    Body, Cast, Form, Forms, Solid, Touches, Walker, Walking, ground_under, who_walks,
+};
 use laurus_scene::{Place, Terrain};
 
 use crate::yard::{A_SECOND, Yard, at, slab};
@@ -288,4 +290,43 @@ fn a_walker_pinched_between_two_faces_that_look_at_each_other_stays_somewhere() 
 
         assert!(yard.at(walker).is_finite());
     }
+}
+
+#[test]
+fn the_ground_under_a_foot_is_nothing_of_its_own_nor_what_its_walker_passes() {
+    let mut yard = Yard::with_ground();
+
+    let walker = yard.put((
+        at([0.0, 0.0, 0.0]),
+        Walker {
+            passes: "ghosts".to_owned(),
+            ..Walker::default()
+        },
+    ));
+    let model = yard.put_in(walker, at([0.0; 3]));
+
+    yard.put_in(model, (at([0.0, 0.3, 0.0]), slab([0.2; 3])));
+    yard.put((at([1.0, 0.0, 0.0]), Walker::default()));
+    yard.put((
+        at([2.0, 0.1, 0.0]),
+        Solid {
+            layer: "ghosts".to_owned(),
+            ..slab([0.2; 3])
+        },
+    ));
+    yard.put((at([3.0, 0.1, 0.0]), slab([0.2; 3])));
+    yard.put((at([4.0, 1.0, 0.0]), slab([0.2, 2.0, 0.2])));
+    yard.steps(1);
+
+    let under =
+        |x: f64| ground_under(&yard.world, model, DVec3::new(x, 0.9, 0.0), 2.0).map(|met| met.at.y);
+
+    for (x, wanted) in [(0.0, 0.0), (1.0, 0.0), (2.0, 0.0), (3.0, 0.2)] {
+        let found = under(x).expect("ground");
+
+        assert!((found - wanted).abs() < 1e-6, "{x} {found}");
+    }
+
+    assert_eq!(under(4.0), None);
+    assert_eq!(who_walks(&yard.world, model), Some(walker));
 }

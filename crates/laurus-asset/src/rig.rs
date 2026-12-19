@@ -1,4 +1,6 @@
 mod bending;
+mod carrying;
+mod pairing;
 mod posing;
 mod wearing;
 
@@ -6,8 +8,13 @@ use std::ops::{Add, Mul, Sub};
 
 use glam::{Affine3A, Mat4, Quat, Vec3, Vec4};
 
-pub use self::posing::Above;
 use self::posing::Stance;
+pub use self::{
+    bending::Sole,
+    carrying::Gone,
+    pairing::{Pairing, Unpaired},
+    posing::Above,
+};
 use crate::{
     error::Result,
     packed::{Reader, Writer},

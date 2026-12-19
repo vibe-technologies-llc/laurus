@@ -17,7 +17,7 @@ Rules live in `.claude/rules/` and load where their `paths:` match:
 | `plants.md` | what is strewn in `laurus-asset`, `laurus-render`, `laurus-runtime` | plants and stones over a terrain: how they are sown, thinned, made lighter and moved by the wind |
 | `upscaling.md` | `laurus-pe`, upscaling in `laurus-vk`, `laurus-render`, `laurus-runtime` | FSR 4 and our own upscaler: which runs, what it is handed, how AMD's libraries are taken in, pinned and loaded |
 | `water.md` | water in `laurus-render`, `laurus-runtime` | sheets of water, waves raised by the wind, how they are kept sharp while played, an eye under water |
-| `motion.md` | motion in `laurus-runtime`, rigs in `laurus-asset` | clips and what hangs from what moves: layers, gaits, what carries a body, gazes and reaches, clips of another model, marks, grips |
+| `motion.md` | motion in `laurus-runtime`, rigs in `laurus-asset` | clips and what hangs from what moves: layers, gaits, what carries and turns a body, gazes and reaches, feet on the ground, clips of another model, marks, grips |
 | `script.md` | `laurus-script`, `laurus-runtime`, `scenes` | the seam scripts come through, hooks, variables, handles and verbs, what a script may take, reload |
 | `physics.md` | `laurus-physics`, `laurus-runtime`, `scenes` | solid shapes, loose and led bodies, what has the last word on a place, solid models, the walk and the person |
 | `interface.md` | `laurus-interface`, `laurus-runtime`, `scenes` | panels, words, pictures, labels and buttons as parts, their layout, how buttons are heard, fonts |

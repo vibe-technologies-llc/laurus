@@ -1,8 +1,11 @@
+mod footing;
 mod parts;
 mod posture;
 
 use std::{
     collections::{BTreeMap, BTreeSet},
+    iter::successors,
+    mem,
     sync::Arc,
     time::Duration,
 };
@@ -16,19 +19,28 @@ use bevy_ecs::{
     world::World,
 };
 use glam::{Affine3A, DVec3, Mat3, Quat, Vec3};
-use laurus_asset::Rig;
-use laurus_physics::{Walker, Walking};
+use laurus_asset::{Gone, Pairing, Rig};
+use laurus_physics::{KEPT_FROM_WHAT_IS_MET, Walker, Walking, ground_under, who_walks};
 use laurus_render::Pose;
-use laurus_scene::{Clock, Id, Known, Model, Place, Standing, truly_standing};
+use laurus_scene::{Between, Clock, Id, Known, Model, Place, Standing, truly_standing};
 use laurus_script::{Call, Refusal, Said, Takes, Verb};
 use rayon::prelude::*;
 
-use self::posture::{Bend, LaidOver, Passing};
+use self::{
+    footing::{Carriage, Tread, Under, smooth},
+    posture::{Bend, LaidOver, Passing, Trodden},
+};
 pub use self::{
-    parts::{Gait, Gaze, Grip, Mark, Motion, Over, Reach},
+    parts::{Foot, Gait, Gaze, Grip, Mark, Motion, Over, Reach},
     posture::Posture,
 };
-use crate::verbs::tells_it_and_all_above;
+use crate::{
+    regions::{Afar, from_where_one_looks},
+    verbs::tells_it_and_all_above,
+};
+
+const METRES_FEET_ARE_SEEN_FROM: f64 = 40.0;
+const METRES_FEET_GO_ON_AS_THEIR_CLIP_OVER: f64 = 10.0;
 
 pub const VERBS: &[Verb] = &[
     Verb {
@@ -107,10 +119,42 @@ pub fn at_rest(rig: &Rig) -> Vec<Pose> {
         .collect()
 }
 
-type Clips = (Arc<Rig>, Arc<Rig>, Arc<Rig>, BTreeSet<usize>);
+struct Clothes {
+    own: Arc<Rig>,
+    theirs: Arc<Rig>,
+    pairing: Pairing,
+    worn: Arc<Rig>,
+    taken: BTreeSet<usize>,
+}
 
 #[derive(Default, Resource)]
-pub struct Worn(BTreeMap<(String, String), Clips>);
+pub struct Worn(BTreeMap<(String, String), Clothes>);
+
+impl Clothes {
+    fn between(own: (&str, &Arc<Rig>), theirs: (&str, &Arc<Rig>)) -> Self {
+        let pairing = own.1.paired_with(theirs.1);
+
+        for unpaired in &pairing.unpaired {
+            tracing::warn!(
+                model = own.0,
+                clips_of = theirs.0,
+                "a joint keeps still in the clips of another model: {unpaired}"
+            );
+        }
+
+        Self {
+            own: Arc::clone(own.1),
+            theirs: Arc::clone(theirs.1),
+            worn: Arc::new(own.1.to_wear(theirs.1)),
+            pairing,
+            taken: BTreeSet::new(),
+        }
+    }
+
+    fn are_between(&self, own: &Arc<Rig>, theirs: &Arc<Rig>) -> bool {
+        Arc::ptr_eq(&self.own, own) && Arc::ptr_eq(&self.theirs, theirs)
+    }
+}
 
 impl Worn {
     fn clips(
@@ -119,37 +163,25 @@ impl Worn {
         theirs: (&str, &Arc<Rig>),
         wanted: impl Iterator<Item = String>,
     ) -> Arc<Rig> {
-        let held = self
+        let clothes = self
             .0
             .entry((own.0.to_owned(), theirs.0.to_owned()))
-            .and_modify(|(of, from, worn, taken)| {
-                if !Arc::ptr_eq(of, own.1) || !Arc::ptr_eq(from, theirs.1) {
-                    *of = Arc::clone(own.1);
-                    *from = Arc::clone(theirs.1);
-                    *worn = Arc::new(own.1.to_wear(theirs.1));
-                    taken.clear();
-                }
-            })
-            .or_insert_with(|| {
-                (
-                    Arc::clone(own.1),
-                    Arc::clone(theirs.1),
-                    Arc::new(own.1.to_wear(theirs.1)),
-                    BTreeSet::new(),
-                )
-            });
-        let (_, _, worn, taken) = held;
+            .or_insert_with(|| Clothes::between(own, theirs));
+
+        if !clothes.are_between(own.1, theirs.1) {
+            *clothes = Clothes::between(own, theirs);
+        }
 
         for name in wanted {
             if let Some(clip) = theirs.1.clip_named(&name)
-                && taken.insert(clip)
-                && let Some(whole) = own.1.worn(theirs.1, clip)
+                && clothes.taken.insert(clip)
+                && let Some(whole) = own.1.worn(theirs.1, &clothes.pairing, clip)
             {
-                Arc::make_mut(worn).clips[clip] = whole;
+                Arc::make_mut(&mut clothes.worn).clips[clip] = whole;
             }
         }
 
-        Arc::clone(worn)
+        Arc::clone(&clothes.worn)
     }
 }
 
@@ -386,24 +418,241 @@ fn what_bends(world: &mut World, passing: Passing) -> EntityHashMap<Vec<Bend>> {
     bends
 }
 
-fn is_carried(world: &mut World, entity: Entity, went: Vec3, passed: Duration) {
+fn shown_now(world: &World, entity: Entity) -> Standing {
+    let share = world.resource::<Clock>().share_of_a_step;
+    let chain: Vec<Entity> = successors(Some(entity), |entity| {
+        world.get::<ChildOf>(*entity).map(ChildOf::parent)
+    })
+    .collect();
+
+    chain
+        .into_iter()
+        .rev()
+        .fold(Standing::default(), |under, entity| {
+            world.get::<Place>(entity).map_or(under, |place| {
+                under.with_what_is_shown(place, world.get::<Between>(entity), share)
+            })
+        })
+}
+
+fn ground_as_it_is_shown(
+    world: &World,
+    whose: Entity,
+    from: DVec3,
+    farthest: f64,
+) -> Option<Under> {
+    let met = ground_under(world, whose, from, farthest)?;
+
+    let truly = stands_now(world, met.entity);
+    let shown = shown_now(world, met.entity);
+
+    if truly == shown {
+        return Some(Under {
+            on: met.entity,
+            at: met.at,
+            facing: met.facing,
+        });
+    }
+
+    let scale = truly.scale();
+    let back = truly.turned.transpose() * (1.0 / (scale * scale));
+    let within = back.as_dmat3() * (met.at - truly.at);
+
+    Some(Under {
+        on: met.entity,
+        at: shown.at + shown.turned.as_dmat3() * within,
+        facing: shown.toward(back * met.facing),
+    })
+}
+
+fn feet_below(world: &mut World) -> EntityHashMap<Vec<(Entity, Foot)>> {
+    let mut held = world.query::<(Entity, &Foot, &ChildOf, Option<&Id>)>();
+
+    let mut all: Vec<_> = held.iter(world).collect();
+
+    all.sort_by(|(one, .., one_id), (other, .., id)| one_id.cmp(id).then_with(|| one.cmp(other)));
+
+    let mut feet = EntityHashMap::<Vec<(Entity, Foot)>>::default();
+
+    for (entity, foot, above, _) in all {
+        feet.entry(above.parent())
+            .or_default()
+            .push((entity, foot.clone()));
+    }
+
+    feet
+}
+
+fn how_near(world: &World, at: DVec3) -> f32 {
+    from_where_one_looks(world).map_or(1.0, |from| {
+        let past = from.distance(at) - METRES_FEET_ARE_SEEN_FROM;
+
+        1.0 - smooth((past / METRES_FEET_GO_ON_AS_THEIR_CLIP_OVER) as f32)
+    })
+}
+
+fn carriage_of(world: &World, entity: Entity, hips: Option<usize>, passed: Duration) -> Carriage {
+    let stands = shown_now(world, entity);
+    let walker = who_walks(world, entity);
+
+    let level_is_at = walker.map_or(0.0, |walker| {
+        shown_now(world, walker).at.y - KEPT_FROM_WHAT_IS_MET - stands.at.y
+    });
+    let is_on_foot = walker.is_none_or(|walker| {
+        world
+            .get::<Walking>(walker)
+            .is_some_and(|walking| walking.stands)
+    });
+
+    Carriage {
+        stands,
+        hips,
+        level_is_at: level_is_at as f32,
+        is_on_foot,
+        nearness: how_near(world, stands.at),
+        passed: passed.as_secs_f32(),
+    }
+}
+
+fn joint_said(rig: &Rig, name: &str) -> Option<usize> {
+    (!name.is_empty()).then(|| rig.joint_named(name)).flatten()
+}
+
+fn treads_of(rig: &Rig, feet: &[(Entity, Foot)], scale: f32) -> (Vec<Tread>, Option<usize>) {
+    let treads: Vec<Tread> = feet
+        .iter()
+        .filter_map(|(entity, foot)| {
+            let joint = joint_said(rig, &foot.joint)?;
+            let height = foot
+                .height
+                .map_or_else(|| rig.height_at_rest(joint), |height| Some(height / scale))?;
+
+            Some(Tread {
+                by: *entity,
+                joint,
+                height,
+                lifted_by: foot.lifted_by,
+                farthest: foot.farthest,
+                most: foot.most.to_radians(),
+                share: foot.share,
+                eases_over: foot.eases_over,
+            })
+        })
+        .collect();
+
+    let named = feet
+        .iter()
+        .find_map(|(_, foot)| joint_said(rig, &foot.hips));
+    let hips = named.or_else(|| {
+        let joints: Vec<usize> = treads.iter().map(|tread| tread.joint).collect();
+
+        rig.what_legs_hang_from(&joints)
+    });
+
+    (treads, hips)
+}
+
+fn feet_tread(
+    world: &mut World,
+    over: &EntityHashMap<Vec<LaidOver>>,
+    passed: Duration,
+) -> EntityHashMap<Trodden> {
+    let feet = feet_below(world);
+
+    if feet.is_empty() {
+        return EntityHashMap::default();
+    }
+
+    let mut standing = world.query_filtered::<(Entity, &Posture), (With<Model>, Without<Afar>)>();
+
+    let clips: Vec<(Entity, Vec<Affine3A>)> = standing
+        .iter(world)
+        .filter(|(entity, _)| feet.contains_key(entity))
+        .collect::<Vec<_>>()
+        .into_par_iter()
+        .map(|(entity, posture)| {
+            let over = over.get(&entity).map_or(&[][..], Vec::as_slice);
+
+            (entity, posture.as_the_clips_have_it(over))
+        })
+        .collect();
+
+    clips
+        .into_iter()
+        .filter_map(|(entity, clip)| {
+            let scale = stands_now(world, entity).scale();
+            let mut posture = world.get_mut::<Posture>(entity)?;
+
+            let mut footing = mem::take(&mut posture.bypass_change_detection().footing);
+            let (treads, hips) = treads_of(posture.rig(), &feet[&entity], scale);
+
+            let treading = footing.steps(
+                &carriage_of(world, entity, hips, passed),
+                &treads,
+                &clip,
+                |from, farthest| ground_as_it_is_shown(world, entity, from, farthest),
+                |on| world.get_entity(on).is_ok().then(|| shown_now(world, on)),
+            );
+
+            world
+                .get_mut::<Posture>(entity)?
+                .bypass_change_detection()
+                .footing = footing;
+
+            Some((entity, Trodden { clip, treading }))
+        })
+        .collect()
+}
+
+fn turned_about_the_upright(place: &Place, by: f32) -> Place {
+    if place.pitch == 0.0 && place.roll == 0.0 {
+        Place {
+            bearing: (place.bearing - by.to_degrees() + 180.0).rem_euclid(360.0) - 180.0,
+            ..place.clone()
+        }
+    } else {
+        place
+            .clone()
+            .turned_to(place.turned() * Mat3::from_rotation_y(by))
+    }
+}
+
+fn is_turned(world: &mut World, entity: Entity, by: f32) {
+    if by == 0.0 {
+        return;
+    }
+
+    if let Some(mut place) = world.get_mut::<Place>(entity) {
+        *place = turned_about_the_upright(&place, by);
+    }
+
+    if world.get::<Walker>(entity).is_some()
+        && let Some(mut between) = world.get_mut::<Between>(entity)
+    {
+        between.before = turned_about_the_upright(&between.before, by);
+    }
+}
+
+fn is_carried(world: &mut World, entity: Entity, went: Gone, passed: Duration) {
     if world.get::<Walker>(entity).is_some() {
         if passed.is_zero() {
             return;
         }
 
-        let wanted = stands_now(world, entity).turned * went / passed.as_secs_f32();
+        let wanted = stands_now(world, entity).turned * went.along / passed.as_secs_f32();
 
         if let Some(mut walking) = world.get_mut::<Walking>(entity) {
             walking.wanted = wanted;
         }
-    } else if went != Vec3::ZERO
+    } else if went.along != Vec3::ZERO
         && let Some(mut place) = world.get_mut::<Place>(entity)
     {
-        let by = (place.turned() * went * place.scale).as_dvec3();
+        let by = (place.turned() * went.along * place.scale).as_dvec3();
 
         place.at = (DVec3::from(place.at) + by).to_array();
     }
+
+    is_turned(world, entity, went.turned);
 }
 
 fn move_on(world: &mut World, passed: Option<Duration>) {
@@ -420,7 +669,7 @@ fn move_on(world: &mut World, passed: Option<Duration>) {
     let held = world.resource::<HeldAt>().0;
     let mut moving = world.query::<Moving<'_>>();
 
-    let went: Vec<(Entity, Vec3)> = moving
+    let went: Vec<(Entity, Gone)> = moving
         .iter_mut(world)
         .collect::<Vec<_>>()
         .into_par_iter()
@@ -455,16 +704,23 @@ fn move_on(world: &mut World, passed: Option<Duration>) {
 
     let mut over = what_is_laid_over(world);
     let passing = passed.map_or(Passing::Still { at: None }, Passing::By);
+    let mut trodden = passed.map_or_else(EntityHashMap::default, |passed| {
+        feet_tread(world, &over, passed)
+    });
     let bends = what_bends(world, passing);
     let mut standing = world.query_filtered::<(Entity, &mut Posture), With<Model>>();
 
     standing
         .iter_mut(world)
-        .map(|(entity, posture)| (entity, posture, over.remove(&entity).unwrap_or_default()))
+        .map(|(entity, posture)| {
+            let over = over.remove(&entity).unwrap_or_default();
+
+            (entity, posture, over, trodden.remove(&entity))
+        })
         .collect::<Vec<_>>()
         .into_par_iter()
-        .for_each(|(entity, mut posture, over)| {
-            posture.stands(over, bends.get(&entity).map_or(&[], Vec::as_slice));
+        .for_each(|(entity, mut posture, over, trodden)| {
+            posture.stands(over, trodden, bends.get(&entity).map_or(&[], Vec::as_slice));
         });
 
     what_is_gripped_follows(world);

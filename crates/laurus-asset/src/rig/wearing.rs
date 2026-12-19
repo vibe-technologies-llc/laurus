@@ -1,8 +1,6 @@
-use std::collections::BTreeMap;
+use glam::{Quat, Vec3};
 
-use glam::{Affine3A, Quat, Vec3};
-
-use super::{Between, Clip, Keys, Playing, Rig, Track};
+use super::{Between, Clip, Keys, Pairing, Playing, Rig, Track, pairing::Pair, posing::turn};
 
 const TAKEN_A_SECOND: f32 = 30.0;
 const MOST_TAKEN: f32 = 100_000.0;
@@ -10,12 +8,8 @@ const THE_SAME: f32 = 1e-5;
 const LOWEST: f32 = 1e-3;
 
 struct Worn {
-    from: usize,
+    pair: Pair,
     turns: Vec<[f32; 4]>,
-}
-
-fn plain(name: &str) -> String {
-    name.rsplit(':').next().unwrap_or(name).to_lowercase()
 }
 
 fn moments_of(lasts: f32) -> Vec<f32> {
@@ -28,10 +22,6 @@ fn moments_of(lasts: f32) -> Vec<f32> {
     (0..=taken as usize)
         .map(|index| lasts * index as f32 / taken)
         .collect()
-}
-
-fn turn(stands: &Affine3A) -> Quat {
-    stands.to_scale_rotation_translation().1.normalize()
 }
 
 impl Rig {
@@ -51,33 +41,17 @@ impl Rig {
         }
     }
 
-    pub fn worn(&self, clips_of: &Self, clip: usize) -> Option<Clip> {
-        let named: BTreeMap<String, usize> = clips_of
-            .joints
-            .iter()
-            .enumerate()
-            .rev()
-            .map(|(index, joint)| (plain(&joint.name), index))
-            .collect();
-        let worn: Vec<Option<usize>> = self
-            .joints
-            .iter()
-            .map(|joint| named.get(&plain(&joint.name)).copied())
-            .collect();
-
-        (clip < clips_of.clips.len()).then(|| self.wears(clips_of, clip, &worn))
-    }
-
-    fn wears(&self, clips_of: &Self, clip_index: usize, worn: &[Option<usize>]) -> Clip {
-        let clip = &clips_of.clips[clip_index];
+    pub fn worn(&self, clips_of: &Self, pairing: &Pairing, clip_index: usize) -> Option<Clip> {
+        let clip = clips_of.clips.get(clip_index)?;
 
         let own_rest = self.rest();
         let rest = self.hung_together(own_rest.iter().copied());
         let their_rest = clips_of.hung_together(clips_of.rest());
-        let top = worn
+        let top = pairing
+            .pairs
             .iter()
             .enumerate()
-            .find_map(|(joint, from)| Some((joint, (*from)?)));
+            .find_map(|(joint, pair)| Some((joint, (*pair)?.with)));
 
         let of_a_clip = Clip {
             name: clip.name.clone(),
@@ -85,7 +59,7 @@ impl Rig {
             tracks: Vec::new(),
         };
         let Some((top, their_top)) = top else {
-            return of_a_clip;
+            return Some(of_a_clip);
         };
 
         let seconds = moments_of(clip.seconds);
@@ -105,11 +79,14 @@ impl Rig {
             .map_or(Quat::IDENTITY, |under| turn(&rest[under as usize]))
             .inverse();
 
-        let mut turned: Vec<Option<Worn>> = worn
+        let their_way = pairing.faces.inverse();
+
+        let mut turned: Vec<Option<Worn>> = pairing
+            .pairs
             .iter()
-            .map(|from| {
+            .map(|pair| {
                 Some(Worn {
-                    from: (*from)?,
+                    pair: (*pair)?,
                     turns: Vec::with_capacity(seconds.len()),
                 })
             })
@@ -131,9 +108,18 @@ impl Rig {
 
                 let stands = match &mut turned[index] {
                     Some(worn) => {
-                        let moved =
-                            turn(&theirs[worn.from]) * turn(&their_rest[worn.from]).inverse();
-                        let stands = (moved * turn(&rest[index])).normalize();
+                        let Pair {
+                            with,
+                            into_their_pose,
+                        } = worn.pair;
+
+                        let moved = turn(&theirs[with]) * turn(&their_rest[with]).inverse();
+                        let stands = pairing.faces
+                            * moved
+                            * their_way
+                            * into_their_pose
+                            * turn(&rest[index]);
+                        let stands = stands.normalize();
 
                         worn.turns
                             .push((above.inverse() * stands).normalize().to_array());
@@ -151,7 +137,8 @@ impl Rig {
                 Vec3::from(theirs[their_top].translation - their_rest[their_top].translation);
 
             places.push(
-                (Vec3::from(own_rest[top].translation) + within_what_is_above * went * as_tall)
+                (Vec3::from(own_rest[top].translation)
+                    + within_what_is_above * (pairing.faces * went) * as_tall)
                     .to_array(),
             );
         }
@@ -182,9 +169,9 @@ impl Rig {
 
         tracks.push(track(top, Keys::Places(places)));
 
-        Clip {
+        Some(Clip {
             tracks,
             ..of_a_clip
-        }
+        })
     }
 }

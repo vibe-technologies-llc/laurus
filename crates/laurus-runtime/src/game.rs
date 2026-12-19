@@ -35,7 +35,7 @@ use crate::{
         Chosen, Going, INTERFACE, Pointing, Strokes, Unseen, among_buttons, the_interface_hears,
     },
     motion::{
-        self, Gait, Gaze, Grip, HeldAt, Mark, Motion, Over, Reach, Rigs, Worn, motions_go_on,
+        self, Foot, Gait, Gaze, Grip, HeldAt, Mark, Motion, Over, Reach, Rigs, Worn, motions_go_on,
         motions_hold_still,
     },
     person::{
@@ -198,6 +198,7 @@ impl Default for Game {
                 .with::<Gait>()
                 .with::<Gaze>()
                 .with::<Reach>()
+                .with::<Foot>()
                 .with::<Mark>()
                 .with::<Grip>()
                 .with::<Panel>()

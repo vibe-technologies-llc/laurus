@@ -43,6 +43,8 @@ tells 32 apart, so 31 can be named (`Layers`); one more is warned about and is a
 - **`would_meet` sweeps an entity's own solids**, all of its body's, against what those meet by their own
   layers, and leaves out what it only rests on or slides along
   (`what_rests_on_the_ground_meets_the_wall_ahead_and_not_the_ground`).
+- **`ground_under` is what feet ask** (`motion.md`): straight down, past the walker something hangs from and all below
+  it, past other walkers, and by that walker's own layers. What it begins inside of, or is too steep, is no ground.
 - What `lets_through` is never met by any. **Before the first step nothing is solid yet** and all of them find
   nothing.
 

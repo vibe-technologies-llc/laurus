@@ -25,7 +25,7 @@ use crate::{
     physics::{Embodied, Moving, Physics, wide},
 };
 
-const KEPT_FROM_WHAT_IS_MET: f64 = 0.01;
+pub const KEPT_FROM_WHAT_IS_MET: f64 = 0.01;
 const STARTED_BEHIND: f64 = 2.0 * KEPT_FROM_WHAT_IS_MET;
 const SECONDS_TO_GATHER_PACE: f64 = 0.08;
 const SECONDS_TO_GATHER_PACE_IN_THE_AIR: f64 = 0.6;

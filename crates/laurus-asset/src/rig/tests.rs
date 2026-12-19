@@ -2,7 +2,9 @@ use std::f32::consts::{FRAC_PI_2, FRAC_PI_4};
 
 use glam::{Affine3A, Quat, Vec3};
 
-use super::{Above, Between, Clip, Joint, Keys, Playing, Rig, Skin, Track, rows_of};
+use super::{
+    Above, Between, Clip, Gone, Joint, Keys, Playing, Rig, Skin, Sole, Track, Unpaired, rows_of,
+};
 
 fn placed(name: &str, under: Option<u32>, at: Vec3) -> Joint {
     Joint {
@@ -265,6 +267,7 @@ fn a_layer_moves_its_branch_alone_and_one_that_adds_goes_on_from_what_is_there()
                 adds,
                 share,
             }],
+            None,
         )
     };
 
@@ -283,6 +286,7 @@ fn a_layer_moves_its_branch_alone_and_one_that_adds_goes_on_from_what_is_there()
             adds: false,
             share: 1.0,
         }],
+        None,
     );
 
     assert!(is_near(at(&lowered, 1), Vec3::new(3.0, 1.0, 0.0)));
@@ -362,12 +366,13 @@ fn a_clip_is_worn_by_a_skeleton_with_other_bones_and_other_axes() {
         ..Rig::default()
     };
 
+    let pairing = longer.paired_with(&theirs);
     let mut worn = longer.to_wear(&theirs);
 
     assert_eq!(worn.clips[1].seconds, theirs.clips[1].seconds);
-    assert_eq!(longer.worn(&theirs, 2), None);
+    assert_eq!(longer.worn(&theirs, &pairing, 2), None);
 
-    worn.clips[0] = longer.worn(&theirs, 0).expect("a clip");
+    worn.clips[0] = longer.worn(&theirs, &pairing, 0).expect("a clip");
 
     assert!(worn.is_whole());
     assert_eq!(worn.clips.len(), 2);
@@ -395,7 +400,418 @@ fn where_a_clip_has_a_joint_is_where_it_stands_when_it_is_played() {
             let stands = rig.stands(&[playing(clip, seconds, 1.0)]);
             let found = rig.where_a_clip_has(1, clip, seconds).expect("a joint");
 
-            assert!(is_near(found, at(&stands, 1)));
+            assert!(is_near(found.translation.into(), at(&stands, 1)));
         }
     }
+}
+
+fn is_turned(found: Quat, wanted: Quat) -> bool {
+    found.angle_between(wanted) < 2e-3
+}
+
+fn turn(stands: &[Affine3A], joint: usize) -> Quat {
+    stands[joint].to_scale_rotation_translation().1.normalize()
+}
+
+fn turning() -> Rig {
+    let quarters = |count: i16| Quat::from_rotation_y(f32::from(count) * FRAC_PI_2).to_array();
+
+    Rig {
+        joints: vec![
+            Joint {
+                name: "upright".to_owned(),
+                under: None,
+                rows: rows_of(&Affine3A::from_rotation_x(-FRAC_PI_2)),
+            },
+            Joint {
+                name: "hips".to_owned(),
+                under: Some(0),
+                rows: rows_of(&Affine3A::from_rotation_translation(
+                    Quat::from_rotation_x(FRAC_PI_2),
+                    Vec3::new(0.5, 0.0, 1.0),
+                )),
+            },
+            placed("head", Some(1), Vec3::new(0.0, 1.0, 0.2)),
+        ],
+        skins: Vec::new(),
+        clips: vec![clip(
+            "turns",
+            vec![
+                track(
+                    1,
+                    Between::Straight,
+                    &[0.0, 1.0],
+                    Keys::Turns(
+                        [0, 1]
+                            .map(|count| {
+                                (Quat::from_rotation_x(FRAC_PI_2)
+                                    * Quat::from_array(quarters(count)))
+                                .to_array()
+                            })
+                            .to_vec(),
+                    ),
+                ),
+                track(
+                    1,
+                    Between::Straight,
+                    &[0.0, 1.0],
+                    Keys::Places(vec![[0.5, 0.0, 1.0], [0.5, -2.0, 1.0]]),
+                ),
+            ],
+        )],
+    }
+}
+
+fn moved_by(gone: Gone, at: Vec3) -> Vec3 {
+    gone.along + Quat::from_rotation_y(gone.turned) * at
+}
+
+#[test]
+fn what_is_held_back_of_a_clip_and_how_far_it_has_gone_make_the_clip_again() {
+    let rig = turning();
+
+    for seconds in [0.0, 0.3, 1.0] {
+        let playing = [playing(0, seconds, 1.0)];
+        let gone = rig.has_gone(1, 0, seconds).expect("a joint");
+
+        let whole = rig.stands(&playing);
+        let held = rig.stands_under(&playing, &[], Some(1));
+
+        assert!(is_near(at(&held, 1), Vec3::new(0.5, 1.0, 0.0)));
+        assert!(is_turned(turn(&held, 1), Quat::IDENTITY));
+
+        for joint in [1, 2] {
+            assert!(moved_by(gone, at(&held, joint)).distance(at(&whole, joint)) < 1e-5);
+        }
+    }
+
+    let gone = rig.has_gone(1, 0, 1.0).expect("a joint");
+
+    assert!((gone.turned - FRAC_PI_2).abs() < 1e-5, "{gone:?}");
+}
+
+#[test]
+fn rounds_of_a_turning_clip_follow_one_another_and_undo_one_another() {
+    let round = turning().has_gone(1, 0, 1.0).expect("a joint");
+
+    let one_by_one = round.then(round).then(round);
+    let at_once = round.rounds(3);
+    let undone = at_once.then(round.rounds(-3));
+    let full = round.rounds(4);
+
+    assert!(at_once.along.distance(one_by_one.along) < 1e-5);
+    assert!((at_once.turned - one_by_one.turned).abs() < 1e-5);
+    assert!(undone.along.length() < 1e-5 && undone.turned.abs() < 1e-5);
+    assert!(full.along.length() < 1e-5 && full.turned.abs() < 1e-5);
+    assert_eq!(round.rounds(0), Gone::default());
+}
+
+#[test]
+fn a_clip_is_held_back_in_each_before_they_are_blended() {
+    let mut rig = turning();
+
+    rig.clips.push(clip("stands", Vec::new()));
+
+    let held = rig.stands_under(&[playing(0, 1.0, 0.5), playing(1, 0.0, 0.5)], &[], Some(1));
+
+    assert!(is_near(at(&held, 1), Vec3::new(0.5, 1.0, 0.0)));
+    assert!(is_turned(turn(&held, 1), Quat::IDENTITY));
+}
+
+#[test]
+fn legs_are_bent_under_hips_let_down_and_soles_lie_as_they_are_told() {
+    let rig = leg();
+    let clip = rig.stands(&[]);
+    let leans = Quat::from_rotation_x(0.3);
+    let let_down = Vec3::Y * -0.4;
+
+    let mut stands = clip.clone();
+    let mut as_it_is = clip.clone();
+    let mut only_turned = clip.clone();
+    let sole = |moved: Vec3, turned: Quat| Sole {
+        joint: 3,
+        moved,
+        turned,
+    };
+
+    rig.treads(
+        &mut stands,
+        Some(0),
+        let_down,
+        &[sole(Vec3::Y * -0.1, leans)],
+    );
+    rig.treads(
+        &mut as_it_is,
+        Some(0),
+        Vec3::ZERO,
+        &[sole(Vec3::ZERO, Quat::IDENTITY)],
+    );
+    rig.treads(
+        &mut only_turned,
+        Some(0),
+        let_down,
+        &[sole(let_down, leans)],
+    );
+
+    assert!(is_near(at(&stands, 0), Vec3::Y * 1.6));
+    assert!(
+        is_near(at(&stands, 3), Vec3::Y * -0.1),
+        "{}",
+        at(&stands, 3)
+    );
+    assert!(is_turned(turn(&stands, 3), leans));
+    assert_eq!(as_it_is, clip);
+    assert!(is_near(at(&only_turned, 3), let_down));
+    assert!(is_turned(turn(&only_turned, 3), leans));
+    assert!(is_turned(turn(&only_turned, 2), Quat::IDENTITY));
+}
+
+#[test]
+fn a_leg_that_is_straight_bends_toward_its_toes() {
+    let mut rig = leg();
+
+    rig.joints[2].rows = rows_of(&Affine3A::from_translation(Vec3::NEG_Y));
+    rig.joints[3].rows = rows_of(&Affine3A::from_translation(Vec3::NEG_Y));
+    rig.joints
+        .push(placed("toes", Some(3), Vec3::new(0.2, 0.0, 0.0)));
+
+    let mut stands = rig.stands(&[]);
+
+    rig.reaches(&mut stands, 3, Vec3::Y * 0.5, None, 1.0);
+
+    assert!(is_near(at(&stands, 3), Vec3::Y * 0.5));
+    assert!(at(&stands, 2).x > 0.5, "{}", at(&stands, 2));
+}
+
+#[test]
+fn legs_hang_from_the_nearest_joint_that_is_over_all_of_them() {
+    let under = |name: &str, under: Option<u32>| placed(name, under, Vec3::NEG_Y);
+    let rig = Rig {
+        joints: vec![
+            under("root", None),
+            under("hips", Some(0)),
+            under("chest", Some(1)),
+            under("thigh", Some(1)),
+            under("shin", Some(3)),
+            under("foot", Some(4)),
+            under("arm", Some(2)),
+            under("forearm", Some(6)),
+            under("paw", Some(7)),
+        ],
+        ..Rig::default()
+    };
+
+    assert_eq!(rig.what_legs_hang_from(&[5]), Some(1));
+    assert_eq!(rig.what_legs_hang_from(&[8]), Some(2));
+    assert_eq!(rig.what_legs_hang_from(&[8, 5]), Some(1));
+    assert_eq!(rig.what_legs_hang_from(&[1]), None);
+    assert_eq!(rig.what_legs_hang_from(&[]), None);
+}
+
+fn someone(arms_hang: f32, faces: f32, axes: Quat) -> Rig {
+    const JOINTS: [(&str, Option<u32>, Vec3); 13] = [
+        ("hips", None, Vec3::new(0.0, 1.0, 0.0)),
+        ("chest", Some(0), Vec3::new(0.0, 1.3, 0.0)),
+        ("head", Some(1), Vec3::new(0.0, 1.6, 0.0)),
+        ("arm.l", Some(1), Vec3::new(0.2, 1.4, 0.0)),
+        ("forearm.l", Some(3), Vec3::new(0.5, 1.4, 0.0)),
+        ("hand.l", Some(4), Vec3::new(0.75, 1.4, 0.0)),
+        ("arm.r", Some(1), Vec3::new(-0.2, 1.4, 0.0)),
+        ("forearm.r", Some(6), Vec3::new(-0.5, 1.4, 0.0)),
+        ("hand.r", Some(7), Vec3::new(-0.75, 1.4, 0.0)),
+        ("foot.l", Some(0), Vec3::new(0.1, 0.1, 0.0)),
+        ("toes.l", Some(9), Vec3::new(0.1, 0.0, 0.2)),
+        ("foot.r", Some(0), Vec3::new(-0.1, 0.1, 0.0)),
+        ("toes.r", Some(11), Vec3::new(-0.1, 0.0, 0.2)),
+    ];
+
+    let turned = Quat::from_rotation_y(faces);
+    let stands = |joint: usize| {
+        let (_, _, at) = JOINTS[joint];
+        let (shoulder, hangs) = match joint {
+            3..=5 => (JOINTS[3].2, Quat::from_rotation_z(-arms_hang)),
+            6..=8 => (JOINTS[6].2, Quat::from_rotation_z(arms_hang)),
+            _ => (Vec3::ZERO, Quat::IDENTITY),
+        };
+
+        Affine3A::from_rotation_translation(
+            turned * hangs * axes,
+            turned * (shoulder + hangs * (at - shoulder)),
+        )
+    };
+
+    Rig {
+        joints: JOINTS
+            .iter()
+            .enumerate()
+            .map(|(index, (name, under, _))| Joint {
+                name: (*name).to_owned(),
+                under: *under,
+                rows: rows_of(&under.map_or_else(
+                    || stands(index),
+                    |under| stands(under as usize).inverse() * stands(index),
+                )),
+            })
+            .collect(),
+        ..Rig::default()
+    }
+}
+
+fn raises_an_arm(rig: &mut Rig) {
+    let rest = rig.stands(&[]);
+    let lifts = Quat::from_axis_angle((turn(&rest, 0) * Vec3::X).cross(Vec3::Y).normalize(), 0.9);
+    let above = turn(&rest, 1);
+
+    let raised = (above.inverse() * lifts * turn(&rest, 3)).to_array();
+    let before = (above.inverse() * turn(&rest, 3)).to_array();
+    let hips = at(&rest, 0);
+
+    rig.clips = vec![clip(
+        "raises",
+        vec![
+            track(
+                3,
+                Between::Straight,
+                &[0.0, 1.0],
+                Keys::Turns(vec![before, raised]),
+            ),
+            track(
+                0,
+                Between::Straight,
+                &[0.0, 1.0],
+                Keys::Places(vec![
+                    hips.to_array(),
+                    (hips + turn(&rest, 0) * Vec3::Z).to_array(),
+                ]),
+            ),
+        ],
+    )];
+}
+
+#[test]
+fn a_clip_made_in_one_pose_puts_hands_where_they_belong_in_another_that_faces_elsewhere() {
+    let own_axes = Quat::from_rotation_x(0.7) * Quat::from_rotation_z(0.4);
+
+    for (hangs, faces) in [
+        (0.8, 0.0),
+        (0.8, FRAC_PI_2),
+        (0.0, 2.0 * FRAC_PI_2),
+        (0.8, 2.3),
+    ] {
+        let mut theirs = someone(hangs, faces, Quat::IDENTITY);
+        let own = someone(0.0, 0.0, own_axes);
+
+        raises_an_arm(&mut theirs);
+
+        let pairing = own.paired_with(&theirs);
+        let mut worn = own.to_wear(&theirs);
+
+        worn.clips[0] = own.worn(&theirs, &pairing, 0).expect("a clip");
+
+        assert_eq!(pairing.unpaired, []);
+
+        for seconds in [0.0, 0.5, 1.0] {
+            let playing = [playing(0, seconds, 1.0)];
+
+            let wanted = theirs.stands(&playing);
+            let found = worn.stands(&playing);
+
+            for joint in 0..wanted.len() {
+                let wanted = Quat::from_rotation_y(-faces) * at(&wanted, joint);
+                let found = at(&found, joint);
+
+                assert!(
+                    found.distance(wanted) < 5e-3,
+                    "{hangs} {faces} {seconds} {joint}: {found} {wanted}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn a_clip_between_skeletons_of_one_pose_is_turned_by_nothing() {
+    let mut theirs = someone(0.2, 0.1, Quat::IDENTITY);
+    let own = someone(0.0, 0.0, Quat::from_rotation_x(1.0));
+
+    raises_an_arm(&mut theirs);
+
+    let pairing = own.paired_with(&theirs);
+    let worn = own.worn(&theirs, &pairing, 0).expect("a clip");
+    let [rest, their_rest] = [&own, &theirs].map(|rig| rig.stands(&[]));
+    let raised = theirs.stands(&[playing(0, 1.0, 1.0)]);
+
+    assert_eq!(pairing.faces, Quat::IDENTITY);
+    assert!(
+        pairing
+            .pairs
+            .iter()
+            .all(|pair| pair.is_some_and(|pair| pair.into_their_pose == Quat::IDENTITY))
+    );
+
+    let [arm] = &worn
+        .tracks
+        .iter()
+        .filter(|track| track.joint == 3)
+        .collect::<Vec<_>>()[..]
+    else {
+        panic!("{worn:?}");
+    };
+    let Keys::Turns(turns) = &arm.keys else {
+        panic!("{arm:?}");
+    };
+    let moved = turn(&raised, 3) * turn(&their_rest, 3).inverse();
+    let wanted = turn(&rest, 1).inverse() * (moved * turn(&rest, 3)).normalize();
+    let found = Quat::from_array(*turns.last().expect("a key"));
+
+    assert!(found.abs_diff_eq(wanted.normalize(), 1e-6));
+}
+
+#[test]
+fn joints_that_cannot_be_paired_are_named_and_the_others_go_on() {
+    let own = someone(0.0, 0.0, Quat::IDENTITY);
+
+    let mut others = own.clone();
+    let mut crossed = own.clone();
+    let mut upside_down = own.clone();
+
+    for joint in &mut others.joints {
+        joint.name.push_str(" of another");
+    }
+
+    for (left, right) in [(3, 6), (4, 7), (5, 8)] {
+        let name = crossed.joints[left].name.clone();
+
+        crossed.joints[left].name = crossed.joints[right].name.clone();
+        crossed.joints[right].name = name;
+    }
+
+    upside_down.joints[3].name = "forearm.l".to_owned();
+    upside_down.joints[4].name = "arm.l".to_owned();
+
+    let others = own.paired_with(&others);
+    let crossed = own.paired_with(&crossed);
+    let upside_down = own.paired_with(&upside_down);
+
+    assert_eq!(others.unpaired, [Unpaired::NoNameInCommon]);
+    assert!(others.pairs.iter().all(Option::is_none));
+    assert!(
+        upside_down.unpaired.contains(&Unpaired::HangsOtherwise {
+            joint: "forearm.l".to_owned()
+        }),
+        "{:?}",
+        upside_down.unpaired
+    );
+    assert!(
+        crossed.unpaired.iter().any(|unpaired| matches!(
+            unpaired,
+            Unpaired::PointsElsewhere { joint, .. } if joint == "foot.l"
+        )),
+        "{:?}",
+        crossed.unpaired
+    );
+    assert!(crossed.unpaired.contains(&Unpaired::HangsFromAnUnpaired {
+        joint: "toes.r".to_owned()
+    }));
+    assert!(crossed.pairs[..9].iter().all(Option::is_some));
 }

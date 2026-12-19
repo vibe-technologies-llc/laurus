@@ -20,12 +20,13 @@ const FIRST_SCENE: &str = "scenes/start.toml";
 const MOST_BYTES_OF_A_PROJECT: u64 = 1 << 20;
 const HIGHEST: usize = 16;
 
-const PLAIN: [(&str, Plain); 5] = [
+const PLAIN: [(&str, Plain); 6] = [
     ("ground.glb", Plain::Ground),
     ("box.glb", Plain::Box),
     ("ball.glb", Plain::Ball),
     ("cylinder.glb", Plain::Cylinder),
     ("reed.glb", Plain::Reed),
+    ("figure.glb", Plain::Figure),
 ];
 
 const START: &str = r#"laurus = "scene"

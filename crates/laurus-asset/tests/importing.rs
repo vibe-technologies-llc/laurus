@@ -5,7 +5,7 @@ use laurus_asset::{
     Cut, Error, Follows, Library, Light, Made, Model, Plain, Plant, Playing, RoughnessIn, Surface,
     Unsupported, Wanted, imported,
 };
-use laurus_core::Coding;
+use laurus_core::{BYTES_OF_A_HOLD, Coding};
 
 use crate::Scratch;
 
@@ -478,6 +478,76 @@ fn every_plain_shape_is_imported_and_faces_outward() {
 
             assert!(faces.dot(at_a + at_b + at_c) > 0.0, "{plain:?} {side:?}");
             assert!(faces.dot(Vec3::from(a.normal)) > 0.0, "{plain:?} {side:?}");
+        }
+    }
+}
+
+#[test]
+fn a_plain_figure_stands_on_its_feet_and_walks_without_one_sliding() {
+    let bench = Bench::set_up();
+    let path = bench.scratch.write("figure.glb", &Plain::Figure.as_glb());
+
+    let model = imported(&path, &bench.library).expect("a model").it;
+    let rig = &model.rig;
+
+    let names: Vec<&str> = rig.clips.iter().map(|clip| clip.name.as_str()).collect();
+    let feet = ["left foot", "right foot"].map(|foot| rig.joint_named(foot).expect("a foot"));
+    let after = |clip: &str, seconds: f32| {
+        rig.stands(&[Playing {
+            clip: rig.clip_named(clip).expect("a clip"),
+            seconds,
+            share: 1.0,
+        }])
+    };
+
+    let is_held = |joint: usize| {
+        let hold = joint as u16;
+
+        model.meshes.iter().any(|mesh| {
+            let (holds, _) = mesh.holds.as_chunks::<BYTES_OF_A_HOLD>();
+
+            holds
+                .iter()
+                .any(|bytes| u16::from_le_bytes([bytes[0], bytes[1]]) == hold)
+        })
+    };
+
+    assert_eq!(names, ["stand", "walk", "turn"]);
+    assert!((0..rig.skins[0].joints.len()).all(is_held));
+
+    for (clip, lasts) in [("stand", 4.0), ("walk", 1.0), ("turn", 1.2)] {
+        let mut before = after(clip, 0.0);
+
+        for step in 1..=240_u8 {
+            let now = after(clip, lasts * f32::from(step) / 240.0);
+
+            for foot in feet {
+                let [was, is] = [&before, &now].map(|stands| Vec3::from(stands[foot].translation));
+
+                let is_down = was.y < 0.0805 && is.y < 0.0805;
+
+                assert!(is.y > 0.078, "{clip} {step} {is}");
+                assert!(
+                    !is_down || was.distance(is) < 2e-3,
+                    "{clip} {step} {was} {is}"
+                );
+            }
+
+            before = now;
+        }
+    }
+
+    for mesh in &model.meshes {
+        let (corners, _) = mesh.corners.as_chunks();
+
+        for side in mesh.indices.as_chunks::<3>().0 {
+            let [a, b, c] = side.map(|index| mesh.grid.unpacked(&corners[index as usize]));
+
+            let [at_a, at_b, at_c] = [&a, &b, &c].map(|corner| Vec3::from(corner.position));
+
+            let faces = (at_b - at_a).cross(at_c - at_a);
+
+            assert!(faces.dot(Vec3::from(a.normal)) > 0.0, "{side:?}");
         }
     }
 }

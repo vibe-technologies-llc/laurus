@@ -3,15 +3,15 @@ use std::f32::consts::{PI, TAU};
 use glam::{Quat, Vec2, Vec3};
 use laurus_core::Hold;
 
-use super::Built;
+use super::{Built, Jointed, Swings};
 
 const TALL: f32 = 2.0;
 const ROUND_THE_FOOT: f32 = 0.12;
 const ROUND_THE_TIP: f32 = 0.04;
 const ROWS: u32 = 32;
 const SIDES: u32 = 20;
-pub const JOINTS: usize = 4;
-pub const BETWEEN_JOINTS: f32 = TALL / JOINTS as f32;
+const JOINTS: usize = 4;
+const BETWEEN_JOINTS: f32 = TALL / JOINTS as f32;
 
 const KEYS_A_SECOND: f32 = 8.0;
 const SECONDS_OF_A_SWAY: f32 = 4.0;
@@ -19,12 +19,6 @@ const SECONDS_OF_A_BOW: f32 = 2.0;
 const SWAYS_ASIDE: f32 = 0.11;
 const SWAYS_ALONG: f32 = 0.05;
 const BOWS: f32 = 0.5;
-
-pub struct Swings {
-    pub name: &'static str,
-    pub seconds: Vec<f32>,
-    pub turns: [Vec<Quat>; JOINTS],
-}
 
 fn held_at(height: f32) -> Hold {
     let along = (height / BETWEEN_JOINTS - 0.5).clamp(0.0, (JOINTS - 1) as f32);
@@ -97,25 +91,33 @@ fn swinging(name: &'static str, seconds: f32, turn: impl Fn(f32, usize) -> Quat)
     Swings {
         name,
         seconds: shares.iter().map(|share| share * seconds).collect(),
-        turns: std::array::from_fn(|joint| {
-            shares.iter().map(|share| turn(*share, joint)).collect()
-        }),
+        turns: (0..JOINTS)
+            .map(|joint| shares.iter().map(|share| turn(*share, joint)).collect())
+            .collect(),
+        places: None,
     }
 }
 
-pub fn swings() -> [Swings; 2] {
-    [
-        swinging("sway", SECONDS_OF_A_SWAY, |share, joint| {
-            let behind = joint as f32 * 0.4;
-            let grows = (joint + 1) as f32 / JOINTS as f32;
+pub fn jointed() -> Jointed {
+    Jointed {
+        names: (1..=JOINTS).map(|joint| format!("joint {joint}")).collect(),
+        under: (0..JOINTS).map(|joint| joint.checked_sub(1)).collect(),
+        stand: (0..JOINTS)
+            .map(|joint| Vec3::Y * joint as f32 * BETWEEN_JOINTS)
+            .collect(),
+        clips: vec![
+            swinging("sway", SECONDS_OF_A_SWAY, |share, joint| {
+                let behind = joint as f32 * 0.4;
+                let grows = (joint + 1) as f32 / JOINTS as f32;
 
-            let aside = ((share * TAU - behind).sin() + behind.sin()) * SWAYS_ASIDE * grows;
-            let along = (share * 2.0 * TAU).sin() * SWAYS_ALONG * grows;
+                let aside = ((share * TAU - behind).sin() + behind.sin()) * SWAYS_ASIDE * grows;
+                let along = (share * 2.0 * TAU).sin() * SWAYS_ALONG * grows;
 
-            Quat::from_rotation_z(-aside) * Quat::from_rotation_x(along)
-        }),
-        swinging("bow", SECONDS_OF_A_BOW, |share, _| {
-            Quat::from_rotation_x((share * PI).sin().powi(2) * BOWS)
-        }),
-    ]
+                Quat::from_rotation_z(-aside) * Quat::from_rotation_x(along)
+            }),
+            swinging("bow", SECONDS_OF_A_BOW, |share, _| {
+                Quat::from_rotation_x((share * PI).sin().powi(2) * BOWS)
+            }),
+        ],
+    }
 }
