@@ -309,6 +309,16 @@ fn write_program(out: &mut String, program: &Program, vocabulary: &str) {
     writeln!(out, "}}\n").ok();
 }
 
+fn digest_of(programs: &[Program]) -> [u8; 32] {
+    let mut digest = blake3::Hasher::new();
+
+    for word in programs.iter().flat_map(|program| &program.spirv) {
+        digest.update(&word.to_le_bytes());
+    }
+
+    *digest.finalize().as_bytes()
+}
+
 pub fn written(programs: &[Program], structs: &Structs, vocabulary: &str) -> String {
     let mut out = String::new();
 
@@ -323,6 +333,13 @@ pub fn written(programs: &[Program], structs: &Structs, vocabulary: &str) -> Str
     for program in programs {
         write_program(&mut out, program, vocabulary);
     }
+
+    writeln!(
+        out,
+        "pub const DIGEST: [u8; 32] = {:?};",
+        digest_of(programs)
+    )
+    .ok();
 
     out
 }

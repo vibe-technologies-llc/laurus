@@ -82,7 +82,9 @@ pub use laurus_render::{
 #[cfg(target_os = "linux")]
 pub use crate::{
     backend::Window,
-    capture::{Capture, Filming, captured, captured_under, without_a_window},
+    capture::{
+        Capture, Filming, captured, captured_under, without_a_window, without_a_window_beside,
+    },
     course::{Kept, Makes, Wish, Wished},
     error::{Error, Result},
     export::{Exported, exported, packed_beside},

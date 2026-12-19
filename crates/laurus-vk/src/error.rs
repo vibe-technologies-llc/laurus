@@ -1,4 +1,4 @@
-use std::{ffi::CStr, fmt};
+use std::{ffi::CStr, fmt, io, path::PathBuf};
 
 use ash::vk;
 use laurus_platform::Size;
@@ -23,6 +23,12 @@ pub enum Error {
         op: Op,
         #[source]
         source: vk::Result,
+    },
+    #[error("compiled pipelines could not be kept in {}", path.display())]
+    KeepingPipelines {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
     },
     #[error("the Vulkan loader does not offer {}", name.to_string_lossy())]
     InstanceExtensionMissing { name: &'static CStr },
@@ -261,6 +267,8 @@ pub enum Op {
     CreatingASampler,
     CreatingAPipelineLayout,
     CreatingAPipeline,
+    CreatingAPipelineCache,
+    ReadingAPipelineCache,
     CreatingAnImage,
     CreatingABuffer,
     AllocatingMemory,
@@ -308,6 +316,8 @@ impl fmt::Display for Op {
             Self::CreatingASampler => "creating a sampler",
             Self::CreatingAPipelineLayout => "creating a pipeline layout",
             Self::CreatingAPipeline => "creating a pipeline",
+            Self::CreatingAPipelineCache => "taking in compiled pipelines",
+            Self::ReadingAPipelineCache => "reading back compiled pipelines",
             Self::CreatingAnImage => "creating an image",
             Self::CreatingABuffer => "creating a buffer",
             Self::CreatingAStructure => "creating an acceleration structure",

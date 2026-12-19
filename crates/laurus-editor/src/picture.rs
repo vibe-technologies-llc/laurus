@@ -4,7 +4,7 @@ use laurus_platform::{Event, Position, Size};
 use laurus_render::{Area, Effort};
 use laurus_runtime::{
     Around, Capture, Filming, Folders, Game, Overseer as _, Spent, Stage, Validation, Watched,
-    captured_under, scene_asked_for, without_a_window,
+    captured_under, scene_asked_for, without_a_window_beside,
 };
 
 use crate::{
@@ -40,7 +40,8 @@ pub fn taken(
     let runtime = |source| Error::Runtime { source };
     let folders = Folders::of_this_person().map_err(runtime)?;
     let scene = &scene_asked_for(scene).map_err(runtime)?;
-    let gpu = without_a_window(Validation::of_this_build()).map_err(runtime)?;
+
+    let gpu = without_a_window_beside(&folders, Validation::of_this_build()).map_err(runtime)?;
     let size = Size { width, height };
 
     let mut stage = Stage::open_to_edit(&gpu, scene, &folders, Game::default()).map_err(runtime)?;

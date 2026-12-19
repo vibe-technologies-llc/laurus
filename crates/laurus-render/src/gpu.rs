@@ -1,9 +1,9 @@
-use std::ffi::CStr;
+use std::{ffi::CStr, path::Path};
 
 use laurus_platform::Window;
 use laurus_vk::{Complaints, Device, Instance, MemoryUse, Room, Surface, Validation};
 
-use crate::error::Result;
+use crate::{error::Result, shaders};
 
 #[derive(Clone)]
 pub struct Gpu {
@@ -32,6 +32,12 @@ impl Gpu {
         let device = Device::open_to_present(&instance, &surface)?;
 
         Ok((Self { device, instance }, surface))
+    }
+
+    pub fn compiling_beside(self, folder: &Path) -> Result<Self> {
+        self.device.compile_beside(folder, &shaders::DIGEST)?;
+
+        Ok(self)
     }
 
     pub(crate) const fn device(&self) -> &Device {

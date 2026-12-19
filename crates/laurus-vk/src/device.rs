@@ -3,7 +3,7 @@ use std::{
     collections::BTreeSet,
     ffi::{CStr, CString},
     sync::{
-        Arc,
+        Arc, OnceLock,
         atomic::{AtomicU64, Ordering},
     },
 };
@@ -14,6 +14,7 @@ use parking_lot::Mutex;
 use crate::{
     binding::Sampler,
     calls::Calls,
+    compiled::Compiled,
     error::{Error, Memory, Op, Refusals, Refused, Result},
     features,
     format::Format,
@@ -221,6 +222,7 @@ pub(crate) struct Shared {
     tells_the_room_left: bool,
     takes_an_upscaler: bool,
     held_to: AtomicU64,
+    compiled: OnceLock<Compiled>,
     instance: Arc<instance::Shared>,
 }
 
@@ -262,6 +264,28 @@ impl Shared {
 
     pub(crate) const fn calls(&self) -> &Calls {
         &self.calls
+    }
+
+    pub(crate) fn properties(&self) -> vk::PhysicalDeviceProperties {
+        unsafe {
+            self.instance
+                .raw()
+                .get_physical_device_properties(self.physical)
+        }
+    }
+
+    pub(crate) fn compiled(&self) -> Option<&Compiled> {
+        self.compiled.get()
+    }
+
+    pub(crate) fn compiles_into(&self, compiled: Compiled) {
+        if let Err(unused) = self.compiled.set(compiled) {
+            unsafe { self.raw.destroy_pipeline_cache(unused.raw(), None) };
+        }
+    }
+
+    pub(crate) fn pipeline_cache(&self) -> vk::PipelineCache {
+        self.compiled().map(Compiled::raw).unwrap_or_default()
     }
 
     pub(crate) const fn scratch_alignment(&self) -> u64 {
@@ -442,6 +466,12 @@ impl Drop for Shared {
         self.memory.get_mut().release_all(&self.raw);
 
         self.textures.get_mut().destroy(&self.raw);
+
+        if let Some(compiled) = self.compiled.take() {
+            compiled.keep(&self.raw);
+
+            unsafe { self.raw.destroy_pipeline_cache(compiled.raw(), None) };
+        }
 
         let (image, view) = *self.nothing.get_mut();
 
@@ -649,6 +679,7 @@ impl Device {
             tells_the_room_left,
             takes_an_upscaler,
             held_to: AtomicU64::new(u64::MAX),
+            compiled: OnceLock::new(),
             instance: Arc::clone(instance.shared()),
         };
 

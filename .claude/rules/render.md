@@ -631,6 +631,15 @@ replaced in the middle of play stalls nothing. A command buffer waits on the sam
 - **No shader module is made**: what a program compiled to is handed over in the stage that
   runs it (`Maintenance5`). Its 64-bit buffer usages and the second forms of binding and
   pushing would ask for another feature and more code to say what is said already.
+- **What pipelines compiled to is kept for the next start** (`compile_beside`), in the folder
+  whoever opens the device hands it: `pipelines` in the library. The file is named by the
+  device, then by a digest of its driver and of the shaders (`DIGEST`, which the shader build
+  writes), and one of the same device under another name makes way when it is written. It is
+  derived, so nothing migrates: a file cut short, changed or of another device is compiled over
+  (`taken_out_of`, `was_compiled_by`), since a driver trusts what it is handed, and one that
+  cannot be written is a warning. It is written only when something new was compiled. The whole
+  of the 42 pipelines is two seconds to compile and a millisecond to take in; a driver that keeps
+  its own cache is as quick until it drops it to make room for another program's.
 - **`Raster` draws a list of `Draw`s from a heap** into several pictures and a depth picture.
   There is no vertex input: the vertex stage reads the heap by the index it is given, and a
   draw's number arrives as its first instance. Depth is reversed, cleared to nothing and passed

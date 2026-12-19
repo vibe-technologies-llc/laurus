@@ -86,13 +86,18 @@ impl Renderer {
         window: &W,
         application: &CStr,
         validation: Validation,
+        compiles_beside: Option<&Path>,
     ) -> Result<Self> {
         let (gpu, surface) = Gpu::for_a_window(window, application, validation)?;
+        let gpu = match compiles_beside {
+            Some(folder) => gpu.compiling_beside(folder)?,
+            None => gpu,
+        };
         let wanted = window.size();
 
         let swapchain = Swapchain::new(gpu.device(), &surface, wanted)?;
 
-        Ok(Self {
+        let renderer = Self {
             recorder: Recorder::new(gpu.device())?,
             pattern: pattern_into(&Canvas::of_pictures(gpu.device(), WORKING))?,
             waiting: waiting_into(&Canvas::of_pictures(gpu.device(), WORKING))?,
@@ -112,7 +117,11 @@ impl Renderer {
             found: None,
             pixels: ImageDescription::UNDESCRIBED,
             gpu,
-        })
+        };
+
+        renderer.gpu.device().keep_what_is_compiled();
+
+        Ok(renderer)
     }
 
     pub const fn resize(&mut self, size: Size) {

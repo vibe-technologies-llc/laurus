@@ -9,7 +9,7 @@ use png::{BitDepth, ColorType, EncodingError, chunk::ChunkType};
 
 use crate::{
     error::{Error, Result},
-    stage::Stage,
+    stage::{Folders, Stage},
 };
 
 const APPLICATION: &CStr = c"laurus";
@@ -124,6 +124,12 @@ fn walked(settled: Shot<'_>, frames_left: u32, metres_a_second: f32) -> Shot<'_>
 
 pub fn without_a_window(validation: Validation) -> Result<Gpu> {
     Gpu::without_a_window(APPLICATION, validation).map_err(|source| Error::Render { source })
+}
+
+pub fn without_a_window_beside(folders: &Folders, validation: Validation) -> Result<Gpu> {
+    without_a_window(validation)?
+        .compiling_beside(&folders.library)
+        .map_err(|source| Error::Render { source })
 }
 
 pub fn captured(gpu: &Gpu, stage: &mut Stage, capture: &Capture<'_>) -> Result<Spent> {

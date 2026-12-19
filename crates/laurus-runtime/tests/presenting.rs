@@ -34,7 +34,7 @@ fn request() -> Request {
 fn session_in(compositor: &Compositor) -> Session {
     let window = Window::open_over(compositor.connection(), &request()).expect("a window");
 
-    Session::over(window, "laurus runtime tests", Validation::Required).expect("a session")
+    Session::over(window, "laurus runtime tests", Validation::Required, None).expect("a session")
 }
 
 #[test]

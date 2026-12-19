@@ -1,4 +1,5 @@
 mod binding;
+mod compiled;
 mod device;
 mod geometry;
 mod keeping;

@@ -10,6 +10,7 @@ doctest = false
 
 [dependencies]
 ash.workspace = true
+blake3.workspace = true
 laurus-core.workspace = true
 laurus-platform.workspace = true
 parking_lot.workspace = true

@@ -155,7 +155,7 @@ fn graphics(
     let created = unsafe {
         device
             .raw()
-            .create_graphics_pipelines(vk::PipelineCache::null(), &asked, None)
+            .create_graphics_pipelines(device.pipeline_cache(), &asked, None)
     };
 
     Ok(created
@@ -422,7 +422,7 @@ impl Compute {
         let created = unsafe {
             device
                 .raw()
-                .create_compute_pipelines(vk::PipelineCache::null(), &asked, None)
+                .create_compute_pipelines(device.pipeline_cache(), &asked, None)
         };
 
         compute.laid.raw = created

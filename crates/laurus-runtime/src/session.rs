@@ -283,16 +283,26 @@ impl Playing {
 }
 
 impl Session {
-    pub fn open(request: &Request, validation: Validation) -> Result<Self> {
+    pub fn open(request: &Request, validation: Validation, folders: &Folders) -> Result<Self> {
         let window = Window::open(request).map_err(|source| Error::Window { source })?;
 
-        Self::over(window, &request.application, validation)
+        Self::over(window, &request.application, validation, Some(folders))
     }
 
-    pub fn over(window: Window, application: &str, validation: Validation) -> Result<Self> {
+    pub fn over(
+        window: Window,
+        application: &str,
+        validation: Validation,
+        folders: Option<&Folders>,
+    ) -> Result<Self> {
         let application = CString::new(application.replace('\0', "")).unwrap_or_default();
-        let renderer = Renderer::new(&window, &application, validation)
-            .map_err(|source| Error::Render { source })?;
+        let renderer = Renderer::new(
+            &window,
+            &application,
+            validation,
+            folders.map(|folders| folders.library.as_path()),
+        )
+        .map_err(|source| Error::Render { source })?;
 
         Ok(Self {
             shown: Shown::Pattern,

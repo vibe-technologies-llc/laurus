@@ -1507,6 +1507,7 @@ dependencies = [
 name = "laurus-shader"
 version = "0.1.0"
 dependencies = [
+ "blake3",
  "serde",
  "serde_json",
  "thiserror",
@@ -1517,6 +1518,7 @@ name = "laurus-vk"
 version = "0.1.0"
 dependencies = [
  "ash",
+ "blake3",
  "laurus-core",
  "laurus-pe",
  "laurus-platform",

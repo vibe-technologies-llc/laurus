@@ -5,6 +5,7 @@
 
 mod binding;
 mod calls;
+mod compiled;
 mod device;
 mod error;
 mod features;

@@ -23,6 +23,7 @@ mod here {
         Aspect, Bound, Capture, Culled, Effort, Filming, Folders, Game, Gpu, Opened, Reveal, Room,
         Session, Size, Spent, Stage, Timed, Traced, Validation, captured, exported, hills_into,
         packed_beside, plant_into, scene_asked_for, upscaler_for, upscaler_taken_in, window_for,
+        without_a_window_beside,
     };
 
     use crate::{
@@ -32,7 +33,8 @@ mod here {
     };
 
     fn staged(scene: &Path, held_to: Option<u64>) -> Result<(Gpu, Stage)> {
-        let gpu = laurus_runtime::without_a_window(Validation::of_this_build())?;
+        let folders = Folders::of_this_person()?;
+        let gpu = without_a_window_beside(&folders, Validation::of_this_build())?;
 
         if let Some(megabytes) = held_to {
             gpu.hold_to(megabytes << 20);
@@ -40,7 +42,7 @@ mod here {
 
         let scene = scene_asked_for(scene)?;
 
-        let stage = Stage::open(&gpu, &scene, &Folders::of_this_person()?, Game::default())?;
+        let stage = Stage::open(&gpu, &scene, &folders, Game::default())?;
 
         Ok((gpu, stage))
     }
@@ -195,7 +197,7 @@ mod here {
                 let folders = Folders::of_this_person()?;
                 let request = window_for(scene.as_deref(), &folders);
 
-                let mut session = Session::open(&request, Validation::of_this_build())?
+                let mut session = Session::open(&request, Validation::of_this_build(), &folders)?
                     .upscaled_by(upscaler, &folders)?
                     .with_sound(&request.title);
 
