@@ -15,7 +15,7 @@ use crate::{
     texture::{self, Role, Texture},
 };
 
-const COOKED_AS: u32 = 3;
+const COOKED_AS: u32 = 4;
 const MOST_BYTES_OF_A_PICTURE: u64 = 1 << 29;
 
 #[derive(Clone, Debug, Default)]

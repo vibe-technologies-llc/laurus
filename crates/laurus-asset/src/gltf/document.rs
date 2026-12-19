@@ -164,6 +164,8 @@ pub struct MaterialExtensions {
     pub specular_glossiness: Option<SpecularGlossiness>,
     #[serde(rename = "KHR_materials_transmission")]
     pub transmission: Transmission,
+    #[serde(rename = "KHR_materials_diffuse_transmission")]
+    pub diffuse_transmission: DiffuseTransmission,
     #[serde(rename = "KHR_materials_ior")]
     pub bending: Bending,
     #[serde(rename = "KHR_materials_volume")]
@@ -176,6 +178,12 @@ pub struct MaterialExtensions {
 #[serde(default, rename_all = "camelCase")]
 pub struct Transmission {
     pub transmission_factor: f32,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct DiffuseTransmission {
+    pub diffuse_transmission_factor: f32,
 }
 
 #[derive(Debug, Deserialize)]

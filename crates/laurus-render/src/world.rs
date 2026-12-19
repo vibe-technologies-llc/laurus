@@ -126,6 +126,7 @@ pub struct Material {
     pub transmission: f32,
     pub index: f32,
     pub inside: Inside,
+    pub lets_through: f32,
     pub waves: f32,
     pub colours_in: ColoursIn,
 }
@@ -281,6 +282,7 @@ impl Default for Material {
             transmission: 0.0,
             index: INDEX_OF_GLASS,
             inside: Inside::Nothing,
+            lets_through: 0.0,
             waves: 0.0,
             colours_in: ColoursIn::Working,
         }
@@ -416,6 +418,11 @@ fn written(material: &Material, textures: &[Texture]) -> Result<shaders::Materia
         ground: 0,
         absorbed,
         reflects: reflected_by(material.index),
+        lets_through: if material.transmission > 0.0 {
+            0.0
+        } else {
+            material.lets_through.clamp(0.0, 1.0)
+        },
     })
 }
 

@@ -427,7 +427,7 @@ float3 fromTheLights(Surface surface, Lobes lobes, uint candidates, inout Chance
     float3 light = chosen * (together / (float(candidates) * chosenWeight));
 
     return light * reaching(
-        surface.leftFrom(false),
+        surface.leftToward(toward),
         toward,
         far * SHORT_OF_THE_LIGHT,
         chance);
@@ -476,7 +476,7 @@ public Sunlit sunlightOn(Surface surface, Lobes lobes, inout Chance chance)
         return sunlit;
     }
 
-    sunlit.reached = reaching(surface.leftFrom(false), sunlit.toward, WITHOUT_END, chance);
+    sunlit.reached = reaching(surface.leftToward(sunlit.toward), sunlit.toward, WITHOUT_END, chance);
     sunlit.light = sunlightToward(lobes, sunlit.toward) * sunlit.reached;
 
     return sunlit;
@@ -643,7 +643,7 @@ public struct Ray
     [mutating]
     public void goesOnFrom(Surface surface, Scattered next, float far)
     {
-        from = surface.leftFrom(next.passesThrough);
+        from = next.passesThrough ? surface.leftFrom(true) : surface.leftToward(next.toward);
         along = next.toward;
         spread += next.spread;
 

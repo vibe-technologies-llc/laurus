@@ -62,6 +62,7 @@ pub struct Material {
     pub transmission: f32,
     pub index: f32,
     pub inside: Inside,
+    pub lets_through: f32,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -221,6 +222,8 @@ fn write_material(writer: &mut Writer, material: &Material) {
             writer.floats(&[after_metres]);
         }
     }
+
+    writer.floats(&[material.lets_through]);
 }
 
 fn read_material(reader: &mut Reader<'_>) -> Result<Material> {
@@ -254,6 +257,7 @@ fn read_material(reader: &mut Reader<'_>) -> Result<Material> {
             },
             _ => return Err(reader.unreadable()),
         },
+        lets_through: reader.float()?,
     })
 }
 
@@ -578,6 +582,7 @@ mod tests {
                 left: [0.2, 0.5, 0.9],
                 after_metres: 3.0,
             },
+            lets_through: 0.25,
         };
 
         Model {

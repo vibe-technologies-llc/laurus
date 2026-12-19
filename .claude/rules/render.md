@@ -110,6 +110,15 @@ missing.** Supporting one would mean writing the raster lighting path this desig
   scattered with, so the two share the light as they do with nothing in between. Light gathered by a
   solid's shape into a bright patch is therefore not shown. A face seen from inside is lit by
   its own path alone (`mayBeLitFrom`). The `glass` tests hold all of it to arithmetic.
+- **A leaf scatters a share of its light on its far side** (`Material::lets_through`): what is matt of it is parted
+  between the side the eye is on and the other, one colour for both, so nothing is gained or lost
+  (`a_leaf_in_a_room_that_glows_evenly_cannot_be_told_from_the_room`), and a path that leaves behind has been scattered,
+  not let through: it costs a bounce and a shadow ray still stops at the leaf. Whatever asks which side light may come
+  from asks the `Surface` (`mayReach`, `leftToward`, `stands`), and how much of it comes is asked of `diffusedToward`
+  alone. `a_leaf_shines_on_either_side_by_the_share_of_the_light_it_lets_through` holds a lamp, a glowing square and the
+  sun to arithmetic, live and traced to the end. **A share of its directions is drawn evenly**
+  (`SHARE_A_LEAF_SENDS_EVENLY`): behind a leaf no mirrored light keeps the density up where a direction grazes it, and
+  one such path, used again by a blade turned another way, was a white speck in the grass.
 - **The sky is computed, not painted**: transmittance (`passed`), light scattered more than once
   (`gathered`) and the dome (`sky`) are small tables made each frame from the sun's height, the
   haze and the ground, in photometric units. **They are made in eight bands of wavelength**, not

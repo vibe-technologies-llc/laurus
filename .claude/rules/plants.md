@@ -46,4 +46,7 @@ paths:
 - **What thick growth costs is rays, not triangles**: at 1920×1080 on the development machine a meadow under trees takes
   about 28 ms a frame traced whole, 19 of them rays, and a wooded valley from above 16 ms, whatever the meshes' detail. It is the
   boxes a ray passes through that count.
-- A plant is not solid, and light does not pass through a leaf yet (`docs/FEATURES.md`).
+- **Leaves and blades let light through** (`render.md`): `Plant` writes the share into its materials, for grass and broad
+  leaves nearly as much as they throw back and for needles little of it. Without it a meadow seen against the sun was
+  black. It costs about a millisecond of the meadow's.
+- A plant is not solid yet (`docs/FEATURES.md`).

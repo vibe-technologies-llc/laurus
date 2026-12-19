@@ -259,6 +259,7 @@ fn material_of(
                 after_metres,
             },
         },
+        lets_through: material.lets_through,
         waves: 0.0,
         colours_in: ColoursIn::Bt709,
     }

@@ -12,6 +12,7 @@ public static const float SMOOTH_AS_A_MIRROR = 0.4;
 public static const float NOT_TRACED = -1.0;
 static const float WENT_THROUGH = -2.0;
 static const float LEAST_OFTEN_EITHER_WAY = 0.25;
+static const float SHARE_A_LEAF_SENDS_EVENLY = 0.25;
 
 public struct Scattered
 {
@@ -34,6 +35,7 @@ public struct Lobes
     public float reflected;
     public float through;
     public float oftenThrough;
+    public float letsThrough;
 };
 
 public float luminance(float3 working)
@@ -151,6 +153,7 @@ public Lobes lobesOf(Surface surface, float3 from)
 
     lobes.from = from;
     lobes.normal = surface.normal;
+    lobes.letsThrough = surface.letsThrough;
     lobes.specular = reflectedToward(surface, cosine);
     lobes.brightened = brightened;
     lobes.diffuse = surface.diffuse * (1.0 - whole) * (1.0 - surface.transmission);
@@ -209,9 +212,46 @@ public float3 specularOf(Lobes lobes, float3 toward)
         * (spread(lobes.alpha, saturate(dot(lobes.normal, between))) * masked * leaving);
 }
 
+public float diffusedToward(Lobes lobes, float3 toward)
+{
+    float leaving = dot(lobes.normal, toward);
+
+    return leaving * (leaving > 0.0 ? 1.0 - lobes.letsThrough : -lobes.letsThrough) / PI;
+}
+
 public float3 diffuseOf(Lobes lobes, float3 toward)
 {
-    return lobes.diffuse * (max(dot(lobes.normal, toward), 0.0) / PI);
+    return lobes.diffuse * diffusedToward(lobes, toward);
+}
+
+float densityOfTheDiffused(Lobes lobes, float3 toward)
+{
+    float diffused = diffusedToward(lobes, toward);
+
+    if (lobes.letsThrough <= 0.0)
+    {
+        return diffused;
+    }
+
+    float ofItsSide = dot(lobes.normal, toward) > 0.0 ? 1.0 - lobes.letsThrough : lobes.letsThrough;
+
+    return lerp(diffused, ofItsSide / (2.0 * PI), SHARE_A_LEAF_SENDS_EVENLY);
+}
+
+float3 diffusedBy(Lobes lobes, float picked, float2 two)
+{
+    bool leavesBehind = picked < lobes.letsThrough;
+    float left = leavesBehind
+        ? picked / lobes.letsThrough
+        : (picked - lobes.letsThrough) / (1.0 - lobes.letsThrough);
+    bool isSentEvenly = lobes.letsThrough > 0.0 && left < SHARE_A_LEAF_SENDS_EVENLY;
+    float height = isSentEvenly ? 1.0 - two.y : sqrt(max(1.0 - two.y, 0.0));
+    float out = sqrt(max(1.0 - height * height, 0.0));
+    float around = 2.0 * PI * two.x;
+
+    return turnedTo(
+        leavesBehind ? -lobes.normal : lobes.normal,
+        float3(out * cos(around), out * sin(around), height));
 }
 
 public float3 scatteredBy(Lobes lobes, float3 toward)
@@ -223,17 +263,18 @@ public float densityOf(Lobes lobes, float3 toward)
 {
     float leaving = dot(lobes.normal, toward);
     float arriving = max(dot(lobes.normal, lobes.from), 1e-4);
+    float diffused = densityOfTheDiffused(lobes, toward);
 
     if (leaving <= 0.0)
     {
-        return 0.0;
+        return diffused * (1.0 - lobes.shareOfSpecular);
     }
 
     float3 between = normalize(lobes.from + toward);
     float visible = spread(lobes.alpha, saturate(dot(lobes.normal, between)))
         * shadowed(lobes.alpha, arriving) / (4.0 * arriving);
 
-    return lerp(leaving / PI, visible, lobes.shareOfSpecular) * (1.0 - lobes.oftenThrough);
+    return lerp(diffused, visible, lobes.shareOfSpecular) * (1.0 - lobes.oftenThrough);
 }
 
 float3 facet(float3 from, float alpha, float2 chance)
@@ -328,12 +369,10 @@ public Scattered scattered(Surface surface, Lobes lobes, inout Chance chance)
     }
     else
     {
-        float around = 2.0 * PI * two.x;
-        float out = sqrt(two.y);
-
-        result.toward = turnedTo(
-            lobes.normal,
-            float3(out * cos(around), out * sin(around), sqrt(max(1.0 - two.y, 0.0))));
+        result.toward = diffusedBy(
+            lobes,
+            (picked - lobes.shareOfSpecular) / (1.0 - lobes.shareOfSpecular),
+            two);
     }
 
     if (surface.within)

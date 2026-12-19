@@ -3,6 +3,7 @@ import shared.remembered;
 import shared.scattering;
 import shared.shape;
 import shared.viewed;
+import shared.world;
 
 static const float ALIKE = 0.85;
 static const float AS_ROUGH = 0.1;
@@ -145,14 +146,18 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
         past = pastAt(here + moved.xy, moved.z, surfaceFacing);
     }
 
-    bool isWaved = abs(diffuse[pixel].a) > 2.0;
+    Surface surface;
+
+    surface.transmitsAs(diffuse[pixel].a);
+
+    bool isWaved = surface.waved;
     float most = isWaved ? MOST_FRAMES_OF_WAVES : MOST_FRAMES;
     float framesScattered = past.share > 0.0 ? past.moments.z : 0.0;
     float framesMirrored = past.share > 0.0 ? past.moments.w : 0.0;
 
     float rescaled = frame.exposure / frame.exposureBefore;
     Own ownScattered = ownOf(scatteredLight, int2(pixel), framesScattered <= 0.0, luminance(past.scattered.rgb) * rescaled);
-    Own ownMirrored = ownOf(mirroredLight, int2(pixel), framesMirrored <= 0.0 || diffuse[pixel].a == 0.0 || isWaved, luminance(past.mirrored.rgb) * rescaled);
+    Own ownMirrored = ownOf(mirroredLight, int2(pixel), framesMirrored <= 0.0 || surface.transmission == 0.0 || isWaved, luminance(past.mirrored.rgb) * rescaled);
     float4 scattered = ownScattered.light;
     float4 mirrored = ownMirrored.light;
     float2 means = float2(ownScattered.mean, ownMirrored.mean);

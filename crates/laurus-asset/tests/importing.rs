@@ -29,6 +29,7 @@ const DOCUMENT: &str = r#"{
   "materials": [{
     "alphaMode": "MASK",
     "emissiveFactor": [1, 2, 3],
+    "extensions": { "KHR_materials_diffuse_transmission": { "diffuseTransmissionFactor": 0.4 } },
     "pbrMetallicRoughness": {
       "baseColorTexture": { "index": 0 },
       "metallicRoughnessTexture": { "index": 0 },
@@ -153,6 +154,7 @@ fn a_document_becomes_meshes_materials_lamps_and_views_where_its_nodes_put_them(
 
     assert_eq!(material.cut, Cut::Below(0.5));
     assert_eq!(material.glow.factor, [1.0, 2.0, 3.0]);
+    assert_eq!(material.lets_through, 0.4);
     assert!(matches!(
         material.surface,
         Surface::MetalAndRoughness {

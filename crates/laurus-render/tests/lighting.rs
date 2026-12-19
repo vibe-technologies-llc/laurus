@@ -77,6 +77,7 @@ pub(crate) const fn matt(reflects: f32, nits: f32) -> Material {
         transmission: 0.0,
         index: INDEX_OF_GLASS,
         inside: Inside::Nothing,
+        lets_through: 0.0,
         waves: 0.0,
         colours_in: ColoursIn::Working,
     }

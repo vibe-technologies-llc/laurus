@@ -29,6 +29,7 @@ const fn plain() -> Material {
         transmission: 0.0,
         index: 1.5,
         inside: Inside::Nothing,
+        lets_through: 0.0,
     }
 }
 

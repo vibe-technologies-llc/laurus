@@ -58,7 +58,7 @@ Reservoir found(Surface surface, Lobes lobes, inout Chance chance, out float3 li
 
     Wanted wanted = wantedOf(best, surface, lobes);
     float3 reached = reaching(
-        surface.leftFrom(false),
+        surface.leftToward(wanted.toward),
         wanted.toward,
         wanted.far * SHORT_OF_THE_LIGHT,
         chance);

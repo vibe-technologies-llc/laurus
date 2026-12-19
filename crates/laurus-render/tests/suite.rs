@@ -4,6 +4,7 @@ mod developing;
 mod glass;
 mod graph;
 mod ground;
+mod leaves;
 mod lighting;
 mod memory;
 mod overlay;

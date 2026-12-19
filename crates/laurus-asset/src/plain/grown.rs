@@ -49,6 +49,7 @@ struct Part {
     built: Built,
     tint: Tint,
     roughness: f32,
+    lets_through: f32,
 }
 
 #[derive(Clone, Copy)]
@@ -633,17 +634,19 @@ impl Plant {
             strays: 0.2,
         };
 
-        let grown = |[bark, leaves]: [Built; 2], tint| {
+        let grown = |[bark, leaves]: [Built; 2], tint, lets_through| {
             vec![
                 Part {
                     built: bark,
                     tint: BARK,
                     roughness: 0.95,
+                    lets_through: 0.0,
                 },
                 Part {
                     built: leaves,
                     tint,
                     roughness: 0.62,
+                    lets_through,
                 },
             ]
         };
@@ -657,6 +660,7 @@ impl Plant {
                     strays: 0.35,
                 },
                 roughness: 0.6,
+                lets_through: 0.4,
             }],
 
             Self::Bush => grown(
@@ -689,6 +693,7 @@ impl Plant {
                     tip: [0.09, 0.14, 0.035],
                     strays: 0.3,
                 },
+                0.45,
             ),
 
             Self::Broadleaf => grown(
@@ -721,6 +726,7 @@ impl Plant {
                     tip: [0.1, 0.16, 0.035],
                     strays: 0.28,
                 },
+                0.45,
             ),
 
             Self::Conifer => grown(
@@ -730,6 +736,7 @@ impl Plant {
                     tip: [0.045, 0.085, 0.035],
                     strays: 0.28,
                 },
+                0.2,
             ),
 
             Self::Stone => vec![Part {
@@ -740,6 +747,7 @@ impl Plant {
                     strays: 0.12,
                 },
                 roughness: 0.92,
+                lets_through: 0.0,
             }],
         }
     }
@@ -791,6 +799,12 @@ impl Plant {
                     "metallicFactor": 0.0,
                     "roughnessFactor": part.roughness,
                 },
+                "extensions": {
+                    "KHR_materials_diffuse_transmission": {
+                        "diffuseTransmissionFactor": part.lets_through,
+                        "diffuseTransmissionColorTexture": { "index": index },
+                    },
+                },
             }));
         }
 
@@ -799,6 +813,7 @@ impl Plant {
             .collect();
         let document = json!({
             "asset": { "version": "2.0", "generator": "laurus" },
+            "extensionsUsed": ["KHR_materials_diffuse_transmission"],
             "scene": 0,
             "scenes": [{ "nodes": [0] }],
             "nodes": [{ "name": self.name(), "mesh": 0 }],

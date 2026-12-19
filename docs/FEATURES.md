@@ -92,9 +92,6 @@ Laurus is for open worlds. These are what "a frame's cost follows what is seen" 
 - [M] **Regions, further.** Contents come and go as one nears them (`regions.md`). Left: a scene cut into
   regions by the editor, by a grid or by what is chosen, and their reach shown in the view; a
   budget of memory that goes before a reach does; and regions that come sooner the way one is going.
-- [M · 0.1.0] **Light through leaves.** A leaf or a blade of grass against the sun glows, and is dark here: a share of
-  the light that lands on one side must leave by the other, in the paths and in what is remembered of
-  them.
 - [M · 0.1.0] **Trunks one cannot walk through**: what is strewn and large enough to stop a person is solid around
   who walks and what rolls, and not as bodies a million.
 - [M] **Plants, further** (`plants.md`). Left: painting them in the editor; a box to strew in for what has no terrain; grass

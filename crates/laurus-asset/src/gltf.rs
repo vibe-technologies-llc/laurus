@@ -32,8 +32,9 @@ use crate::{
     texture::Role,
 };
 
-const READ_EXTENSIONS: [&str; 8] = [
+const READ_EXTENSIONS: [&str; 9] = [
     "KHR_lights_punctual",
+    "KHR_materials_diffuse_transmission",
     "KHR_materials_emissive_strength",
     "KHR_materials_ior",
     "KHR_materials_pbrSpecularGlossiness",
@@ -303,6 +304,11 @@ fn material_of(
             .clamp(0.0, 1.0),
         index: index_of(material.extensions.bending.ior),
         inside: inside_of(&material.extensions.volume),
+        lets_through: material
+            .extensions
+            .diffuse_transmission
+            .diffuse_transmission_factor
+            .clamp(0.0, 1.0),
     })
 }
 

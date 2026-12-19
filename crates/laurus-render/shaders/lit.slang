@@ -55,7 +55,7 @@ struct Gathered
     [mutating]
     void adds(Lobes lobes, float3 toward, float3 light)
     {
-        diffuse += light * max(dot(lobes.normal, toward), 0.0) / PI;
+        diffuse += light * diffusedToward(lobes, toward);
         specular += light * specularOf(lobes, toward);
     }
 };
@@ -268,7 +268,7 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
         {
             Wanted wanted = wantedOf(chosen, surface, lobes);
             float3 reached = reaching(
-                surface.leftFrom(false),
+                surface.leftToward(wanted.toward),
                 wanted.toward,
                 wanted.far * SHORT_OF_THE_LIGHT,
                 chance);
@@ -281,14 +281,14 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
 
     if (bounce.weight > 0.0)
     {
-        float3 from = surface.leftFrom(false);
+        float3 from = surface.leftToward(bounce.place - surface.place);
         float3 to = bounce.place - from;
         float apart = length(to);
         float3 toward = to / apart;
         float3 reached = reaching(from, toward, apart * SHORT_OF_THE_LIGHT, chance);
         float3 light = bounce.arriving() * bounce.weight * reached;
 
-        gathered.diffuse += light * max(dot(lobes.normal, toward), 0.0) / PI;
+        gathered.diffuse += light * diffusedToward(lobes, toward);
 
         if (surface.roughness >= SMOOTH_AS_A_MIRROR)
         {

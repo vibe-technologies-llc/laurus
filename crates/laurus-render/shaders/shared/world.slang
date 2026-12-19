@@ -18,6 +18,9 @@ public static const uint SOLID = 64;
 public static const uint GROUND = 128;
 public static const uint WAVES = 256;
 
+static const float HELD_OF_A_SOLID = 1.0;
+static const float HELD_OF_WAVES = 2.0;
+static const float HELD_OF_A_LEAF = 4.0;
 static const float STEPS = 32767.0;
 static const uint WORDS_OF_A_CORNER = 5;
 static const uint WORDS_OF_A_GROUND = 6;
@@ -69,6 +72,7 @@ public struct Material
     public uint ground;
     public float3 absorbed;
     public float reflects;
+    public float letsThrough;
 };
 
 [[vk::binding(1, 0)]] public StructuredBuffer<uint> heap;
@@ -140,6 +144,7 @@ public struct Surface
     public bool solid;
     public bool within;
     public bool waved;
+    public float letsThrough;
     public float3 absorbed;
     public float bulge;
 
@@ -148,10 +153,15 @@ public struct Surface
     {
         float held = abs(packed);
 
-        solid = held > 1.0;
+        bool isALeaf = held >= HELD_OF_A_LEAF;
+
+        solid = held > HELD_OF_A_SOLID && !isALeaf;
         within = packed < 0.0;
-        waved = held > 2.0;
-        transmission = waved ? held - 2.0 : solid ? held - 1.0 : held;
+        waved = held > HELD_OF_WAVES && !isALeaf;
+        transmission = isALeaf
+            ? 0.0
+            : held - (waved ? HELD_OF_WAVES : solid ? HELD_OF_A_SOLID : 0.0);
+        letsThrough = isALeaf ? held - HELD_OF_A_LEAF : 0.0;
     }
 
     public float3 tintsWhatPasses()
@@ -161,7 +171,7 @@ public struct Surface
 
     public bool mayReach(float3 toward)
     {
-        return bulge > 0.0 || dot(toward, facing) > 0.0;
+        return letsThrough > 0.0 || bulge > 0.0 || dot(toward, facing) > 0.0;
     }
 
     public bool mayBeLitFrom(float3 toward)
@@ -171,7 +181,7 @@ public struct Surface
 
     public Stands stands()
     {
-        return Stands.at(place, facing);
+        return Stands.at(place, letsThrough > 0.0 ? float3(0.0) : facing);
     }
 
     public float3 leftFrom(bool throughIt)
@@ -180,11 +190,21 @@ public struct Surface
             ? pushedOff(place, -facing)
             : pushedOff(place + facing * bulge, facing);
     }
+
+    public float3 leftToward(float3 toward)
+    {
+        return leftFrom(letsThrough > 0.0 && dot(toward, facing) < 0.0);
+    }
 };
 
 public float transmissionOf(Surface surface)
 {
-    float kind = surface.waved ? 2.0 : surface.solid ? 1.0 : 0.0;
+    if (surface.letsThrough > 0.0)
+    {
+        return HELD_OF_A_LEAF + surface.letsThrough;
+    }
+
+    float kind = surface.waved ? HELD_OF_WAVES : surface.solid ? HELD_OF_A_SOLID : 0.0;
 
     return (kind + surface.transmission) * (surface.within ? -1.0 : 1.0);
 }
@@ -820,6 +840,7 @@ public Surface surfaceOf(Instance instance, Reached reached, Material material, 
     surface.solid = (material.flags & SOLID) != 0;
     surface.within = false;
     surface.waved = surface.solid && (material.flags & WAVES) != 0;
+    surface.letsThrough = material.letsThrough;
     surface.absorbed = material.absorbed;
 
     if ((material.flags & GROUND) != 0)
