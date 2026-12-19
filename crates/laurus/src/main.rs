@@ -54,6 +54,8 @@ mod here {
                 print!("{}", game.world.resource::<Bound>().0.written());
             }
 
+            Asked::Scripting => print!("{}", Game::default().scripting()),
+
             Asked::Views { scene } => {
                 let (_, mut stage) = staged(&scene)?;
 
@@ -92,11 +94,14 @@ mod here {
                 size: [width, height],
                 hdr,
                 times,
+                after,
                 into,
             } => {
                 let started = Instant::now();
                 let (gpu, mut stage) = staged(&scene)?;
                 let staged = started.elapsed();
+
+                stage.play_for(after);
 
                 let timed = captured(
                     &gpu,

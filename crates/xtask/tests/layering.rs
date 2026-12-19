@@ -73,7 +73,7 @@ const ALLOWED: Allowed<'static> = &[
     ("laurus-input", &["laurus-core", "laurus-platform"]),
     ("laurus-audio", &["laurus-core"]),
     ("laurus-pipewire", &["laurus-core", "laurus-audio"]),
-    ("laurus-script", &["laurus-core"]),
+    ("laurus-script", &["laurus-core", "laurus-scene"]),
     ("laurus-core", &[]),
     ("xtask", &[]),
 ];

@@ -64,6 +64,10 @@ Physics is **`rapier3d-f64`**, the build of rapier in doubles, without its threa
 determinism across machines: pure Rust, and it lives behind `laurus-physics` (`physics.md`). Hans
 used Jolt through a vendored binding and it was one of the three that kept it off Windows.
 
+Scripts are **`rhai`**, pure Rust, behind `laurus-script` (`script.md`), without its modules, its
+clock or its closures, whose shared values would let a script tie a knot in memory. Its `sync`
+keeps an engine movable between threads.
+
 Waiting on the compositor's socket goes through `rustix`, which makes the system call itself
 and links no C.
 
@@ -88,6 +92,7 @@ and `CLAUDE.md` in the same commit, and says why in the commit message.
   object a window hands over: the Vulkan extension it calls is Wayland's own, and the
   alternative is raw pointers crossing crates that forbid `unsafe`. Its build script reaches
   `laurus-shader`, for the shaders its own tests draw with.
+- `laurus-script` reaches `laurus-scene`, whose registry of parts is all it knows of an entity.
 - `laurus-wayland` and `laurus-pipewire` are reached by `laurus-runtime` alone.
 - `laurus-shader` and `xtask` reach no workspace crate: they are tools of the build.
 

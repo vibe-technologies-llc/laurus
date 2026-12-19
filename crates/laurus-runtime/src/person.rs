@@ -183,8 +183,12 @@ pub fn a_person_walks_where_asked(
         (ahead * forward + ahead.cross(Vec3::Y) * rightward).clamp_length_max(1.0) * pace;
 
     if asked.0.pressed(LEAP) {
-        walking.leaps = (2.0 * FALLS_A_SECOND * person.leap).sqrt();
+        walking.leaps = speed_of_a_leap(person.leap);
     }
+}
+
+pub fn speed_of_a_leap(metres: f32) -> f32 {
+    (2.0 * FALLS_A_SECOND * metres).sqrt()
 }
 
 pub fn stands_where_one_flew(world: &mut World, eyes: Entity, view: &View) {

@@ -1,0 +1,65 @@
+use std::collections::BTreeMap;
+
+use bevy_ecs::entity::Entity;
+use glam::DVec3;
+use laurus_scene::Value;
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub enum Said {
+    #[default]
+    Nothing,
+    Flag(bool),
+    Count(i64),
+    Number(f64),
+    Text(String),
+    Vector(DVec3),
+    Entity(Entity),
+    List(Vec<Self>),
+    Table(BTreeMap<String, Self>),
+}
+
+impl From<Value> for Said {
+    fn from(value: Value) -> Self {
+        match value {
+            Value::Nothing => Self::Nothing,
+            Value::Flag(flag) => Self::Flag(flag),
+            Value::Number(number) => Self::Number(number),
+            Value::Three(three) => Self::Vector(DVec3::from(three)),
+            Value::Text(text) => Self::Text(text),
+        }
+    }
+}
+
+impl Said {
+    pub fn value(&self) -> Option<Value> {
+        match self {
+            Self::Nothing => Some(Value::Nothing),
+            Self::Flag(flag) => Some(Value::Flag(*flag)),
+            Self::Count(count) => Some(Value::Number(*count as f64)),
+            Self::Number(number) => Some(Value::Number(*number)),
+            Self::Text(text) => Some(Value::Text(text.clone())),
+            Self::Vector(vector) => Some(Value::Three(vector.to_array())),
+            Self::Entity(_) | Self::List(_) | Self::Table(_) => None,
+        }
+    }
+
+    #[must_use]
+    pub fn in_the_kind_of(self, other: &Self) -> Self {
+        match (other, self) {
+            (Self::Number(_), Self::Count(count)) => Self::Number(count as f64),
+
+            (Self::Count(_), Self::Number(number)) if number.fract() == 0.0 => {
+                Self::Count(number as i64)
+            }
+
+            (_, said) => said,
+        }
+    }
+
+    pub fn is_of_the_kind_of(&self, other: &Self) -> bool {
+        let number = |said: &Self| matches!(said, Self::Count(_) | Self::Number(_));
+
+        number(self) && number(other)
+            || std::mem::discriminant(self) == std::mem::discriminant(other)
+    }
+}

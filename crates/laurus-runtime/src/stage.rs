@@ -22,6 +22,8 @@ use rayon::prelude::*;
 use crate::{
     error::{Error, Result},
     game::{Bound, Game, Seat},
+    governor::A_SIXTIETH,
+    scripts::ScriptFiles,
 };
 
 const READ_AT_ONCE: usize = 16;
@@ -76,6 +78,7 @@ pub struct Stage {
     pub(crate) world: World,
     pub game: Game,
     models: BTreeMap<Dress, Loaded>,
+    scripts: ScriptFiles,
     shown: Shown,
 }
 
@@ -199,14 +202,14 @@ fn view_of(view: &scene::View, standing: &Standing) -> View {
     }
 }
 
-fn found(file: &str, roots: [&Path; 2]) -> Result<PathBuf> {
+pub fn found(file: &str, roots: [&Path; 2]) -> Result<PathBuf> {
     let relative = Path::new(file);
     let stays = relative
         .components()
         .all(|part| matches!(part, Component::Normal(_) | Component::CurDir));
 
     if !stays {
-        return Err(Error::ModelOutsideItsFolders {
+        return Err(Error::OutsideItsFolders {
             path: relative.to_owned(),
         });
     }
@@ -215,7 +218,7 @@ fn found(file: &str, roots: [&Path; 2]) -> Result<PathBuf> {
         .into_iter()
         .map(|root| root.join(relative))
         .find(|path| path.is_file())
-        .ok_or_else(|| Error::NoSuchModel {
+        .ok_or_else(|| Error::NoSuchFile {
             path: relative.to_owned(),
         })
 }
@@ -587,11 +590,11 @@ impl Stage {
         folders: &Folders,
         mut game: Game,
     ) -> Result<Self> {
-        let written = scene_at(path, &game.registry)?;
+        let written = scene_at(path, game.registry())?;
         let library = Library::in_folder(&folders.library).while_it_is(wanted.clone());
         let beside = path.parent().unwrap_or(Path::new(""));
 
-        for part in written.unknown_to(&game.registry) {
+        for part in written.unknown_to(game.registry()) {
             tracing::warn!(
                 part,
                 "nothing here knows a part of the scene; it is kept as it is"
@@ -634,12 +637,18 @@ impl Stage {
 
         game.world.insert_resource(forms);
         bound_as_this_person_likes(&mut game.world.resource_mut::<Bound>().0, folders);
-        game.begin(&written)?;
+
+        let mut scripts = ScriptFiles::within([beside, &folders.sources]);
+
+        game.bring_to_life(&written)?;
+        scripts.bring_what_is_asked_for(&mut game.world);
+        game.advance(Duration::ZERO);
 
         let mut stage = Self {
             world: loader.finish().map_err(|source| Error::Render { source })?,
             game,
             models,
+            scripts,
             shown: Shown::default(),
         };
 
@@ -649,8 +658,15 @@ impl Stage {
     }
 
     pub fn advance(&mut self, passed: Duration) {
+        self.scripts.bring_what_is_asked_for(&mut self.game.world);
         self.game.advance(passed);
         self.gather();
+    }
+
+    pub fn play_for(&mut self, played: Duration) {
+        for _ in 0..played.as_nanos() / A_SIXTIETH.as_nanos() {
+            self.advance(A_SIXTIETH);
+        }
     }
 
     fn gather(&mut self) {

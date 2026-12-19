@@ -208,13 +208,12 @@ distance. One system decides it for everything the frame pays for, and one gover
 
 ## Scripting
 
-- [L] **The scripting seam and rhai behind it.** Scripts bound to entities by hooks, exported
-  variables, reload that keeps state, an operation budget, a cap on what a script keeps and on
-  what a call may emit. What hans learnt about rhai: a hook is found by name and exact arity,
-  so a wrong arity must be an error rather than silence; `!=` is not derived from `==`; map
-  keys are not counted by its size limits; positions carry no file. What to do differently:
-  typed handles and queries instead of string-keyed fields on the script's own entity, which
-  made hans's scripts too narrow to write gameplay in.
+- [S] **Code shared between scripts.** One file taking functions from another, found by the same
+  rules; rhai's modules are switched off until then.
+- [S] **More for a script to ask for**: an axis and the pointer rather than a button alone, gamepad
+  sources once there are any, shapes swept, parts of the scene as a whole by a name of their own.
+- [S] **What a scene's scripts ask for in `laurus bindings`**, which prints the engine's own alone: it
+  opens no scene.
 
 ## Editor
 

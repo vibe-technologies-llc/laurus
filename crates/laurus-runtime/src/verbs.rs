@@ -1,0 +1,543 @@
+use bevy_ecs::{entity::Entity, hierarchy::ChildOf, world::World};
+use glam::{DVec3, Vec3};
+use laurus_input::{Now, Reads, Source};
+use laurus_physics::{Body, Moving, Physics, Touches, Walker, Walking};
+use laurus_scene::Part as _;
+use laurus_script::{Call, Hook, Refusal, Said, Takes, Verb, scripts_touch};
+
+use crate::{
+    game::{Asked, Bound, Seat},
+    person::{Person, speed_of_a_leap},
+};
+
+pub const SCRIPTED: &str = "scripted";
+
+const MOST_ACTIONS: usize = 256;
+const ENTITY: (&str, Takes) = ("entity", Takes::Entity);
+const ACTION: &[(&str, Takes)] = &[("action", Takes::Text)];
+
+pub const VERBS: &[Verb] = &[
+    Verb {
+        name: "asks",
+        takes: &[("action", Takes::Text), ("key", Takes::Text)],
+        does: asks,
+    },
+    Verb {
+        name: "held",
+        takes: ACTION,
+        does: |world, call| Ok(Said::Flag(now(world, call)?.held)),
+    },
+    Verb {
+        name: "pressed",
+        takes: ACTION,
+        does: |world, call| Ok(Said::Flag(now(world, call)?.pressed)),
+    },
+    Verb {
+        name: "released",
+        takes: ACTION,
+        does: |world, call| Ok(Said::Flag(now(world, call)?.released)),
+    },
+    Verb {
+        name: "toward",
+        takes: ACTION,
+        does: |world, call| {
+            let [x, y] = now(world, call)?.by.map(f64::from);
+
+            Ok(Said::Vector(DVec3::new(x, y, 0.0)))
+        },
+    },
+    Verb {
+        name: "player",
+        takes: &[],
+        does: |world, _| Ok(player(world).map_or(Said::Nothing, Said::Entity)),
+    },
+    Verb {
+        name: "ray",
+        takes: &[
+            ("from", Takes::Vector),
+            ("toward", Takes::Vector),
+            ("farthest", Takes::Number),
+        ],
+        does: ray,
+    },
+    Verb {
+        name: "velocity",
+        takes: &[ENTITY],
+        does: |world, call| Ok(vector(moving(world, call)?.velocity)),
+    },
+    Verb {
+        name: "spin",
+        takes: &[ENTITY],
+        does: |world, call| Ok(vector(moving(world, call)?.spin)),
+    },
+    Verb {
+        name: "set_velocity",
+        takes: &[ENTITY, ("to", Takes::Vector)],
+        does: |world, call| {
+            let velocity = finite(call, 1)?;
+
+            changes(world, call, |moving| moving.velocity = velocity)
+        },
+    },
+    Verb {
+        name: "set_spin",
+        takes: &[ENTITY, ("to", Takes::Vector)],
+        does: |world, call| {
+            let spin = finite(call, 1)?;
+
+            changes(world, call, |moving| moving.spin = spin)
+        },
+    },
+    Verb {
+        name: "walk",
+        takes: &[ENTITY, ("velocity", Takes::Vector)],
+        does: |world, call| {
+            let wanted = finite(call, 1)?;
+
+            walks(world, call, |walking| walking.wanted = wanted)
+        },
+    },
+    Verb {
+        name: "leap",
+        takes: &[ENTITY, ("metres", Takes::Number)],
+        does: |world, call| {
+            let speed = speed_of_a_leap(call.number(1)?.clamp(0.0, 1000.0) as f32);
+
+            walks(world, call, |walking| walking.leaps = speed)
+        },
+    },
+    Verb {
+        name: "stands",
+        takes: &[ENTITY],
+        does: |world, call| {
+            let walking = world.get::<Walking>(call.entity(0)?);
+
+            Ok(Said::Flag(walking.is_some_and(|walking| walking.stands)))
+        },
+    },
+];
+
+fn vector(vector: Vec3) -> Said {
+    Said::Vector(vector.as_dvec3())
+}
+
+fn finite(call: &Call<'_>, index: usize) -> Result<Vec3, Refusal> {
+    let vector = call.vector(index)?.as_vec3();
+
+    if vector.is_finite() {
+        Ok(vector)
+    } else {
+        Err(call.refusal(index, Takes::Vector))
+    }
+}
+
+fn now(world: &World, call: &Call<'_>) -> Result<Now, Refusal> {
+    Ok(world.resource::<Asked>().0.now(call.text(0)?))
+}
+
+fn asks(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
+    let (action, key) = (call.text(0)?, call.text(1)?);
+    let is_a_word = !action.is_empty()
+        && action
+            .bytes()
+            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-');
+
+    if !is_a_word {
+        return Err(Refusal::NotAnId {
+            text: action.to_owned(),
+        });
+    }
+
+    let source = Source::named(key).ok_or_else(|| Refusal::NoSuchKey {
+        name: key.to_owned(),
+    })?;
+    let controls = &mut world.resource_mut::<Bound>().0;
+    let asked = controls
+        .context(SCRIPTED)
+        .map_or(0, |context| context.actions().count());
+
+    if asked >= MOST_ACTIONS {
+        return Err(Refusal::TooMany {
+            what: "actions asked for",
+            most: MOST_ACTIONS,
+        });
+    }
+
+    controls.also_asks(SCRIPTED, action.to_owned(), Reads::Button(vec![source]));
+
+    Ok(Said::Nothing)
+}
+
+fn player(world: &World) -> Option<Entity> {
+    let mut at = world.resource::<Seat>().watches;
+
+    while let Some(entity) = at
+        && world.get::<Person>(entity).is_none()
+    {
+        at = world.get::<ChildOf>(entity).map(ChildOf::parent);
+    }
+
+    at
+}
+
+fn ray(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
+    let met = world.resource::<Physics>().ray(
+        call.vector(0)?,
+        finite(call, 1)?,
+        call.number(2)?.max(0.0),
+        Some(call.me),
+    );
+
+    Ok(met.map_or(Said::Nothing, |met| {
+        Said::Table(
+            [
+                ("entity", Said::Entity(met.entity)),
+                ("at", Said::Vector(met.at)),
+                ("facing", vector(met.facing)),
+                ("distance", Said::Number(met.distance)),
+            ]
+            .map(|(name, said)| (name.to_owned(), said))
+            .into(),
+        )
+    }))
+}
+
+fn moving(world: &World, call: &Call<'_>) -> Result<Moving, Refusal> {
+    let entity = world
+        .get_entity(call.entity(0)?)
+        .map_err(|_| Refusal::Gone)?;
+
+    Ok(entity.get::<Moving>().copied().unwrap_or_default())
+}
+
+fn changes(
+    world: &mut World,
+    call: &Call<'_>,
+    change: impl FnOnce(&mut Moving),
+) -> Result<Said, Refusal> {
+    let entity = call.entity(0)?;
+    let mut moving = moving(world, call)?;
+
+    if world.get::<Body>(entity).is_none() {
+        return Err(Refusal::Without { part: Body::NAME });
+    }
+
+    change(&mut moving);
+    world.entity_mut(entity).insert(moving);
+
+    Ok(Said::Nothing)
+}
+
+fn walks(
+    world: &mut World,
+    call: &Call<'_>,
+    change: impl FnOnce(&mut Walking),
+) -> Result<Said, Refusal> {
+    let entity = call.entity(0)?;
+
+    if world.get::<Walker>(entity).is_none() {
+        return Err(Refusal::Without { part: Walker::NAME });
+    }
+
+    let mut entity = world.entity_mut(entity);
+
+    let mut walking = entity.entry::<Walking>().or_default();
+
+    change(&mut walking.get_mut());
+
+    Ok(Said::Nothing)
+}
+
+pub fn scripts_feel_what_touches(world: &mut World) {
+    let touches = world.resource::<Touches>().clone();
+
+    scripts_touch(world, Hook::Touches, &touches.began);
+    scripts_touch(world, Hook::LetsGo, &touches.ended);
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use laurus_physics::{Body, Solid, Walker};
+    use laurus_platform::{Event, Key, Press};
+    use laurus_scene::{Id, Known, Lamp, Place, Scene, Value, View, Written};
+    use laurus_script::{Faults, Script, Scripts};
+
+    use crate::{
+        game::{Bound, Game},
+        person::Person,
+    };
+
+    const A_SIXTIETH: Duration = Duration::from_nanos(1_000_000_000 / 60 + 1);
+
+    fn id(id: &str) -> Id {
+        Id::new(id).expect("an id")
+    }
+
+    fn at(at: [f64; 3]) -> Written {
+        Written::default().with(&Place {
+            at,
+            ..Place::default()
+        })
+    }
+
+    fn begun(script: &str, entities: impl IntoIterator<Item = (&'static str, Written)>) -> Game {
+        let mut game = Game::default();
+
+        let floor = at([0.0, -0.5, 0.0]).with(&Solid {
+            size: [50.0, 1.0, 50.0],
+            ..Solid::default()
+        });
+        let scripted = Written::default().with(&Script {
+            file: "a.rhai".to_owned(),
+            ..Script::default()
+        });
+
+        game.world
+            .resource_mut::<Scripts>()
+            .read("a.rhai", script)
+            .expect("a script");
+        game.begin(&Scene {
+            entities: entities
+                .into_iter()
+                .chain([("floor", floor), ("scripted", scripted)])
+                .map(|(name, written)| (id(name), written))
+                .collect(),
+            ..Scene::default()
+        })
+        .expect("a scene");
+
+        game
+    }
+
+    fn runs(game: &mut Game, frames: usize) {
+        for _ in 0..frames {
+            game.advance(A_SIXTIETH);
+        }
+
+        let faults = &game.world.resource::<Faults>().0;
+
+        assert!(faults.is_empty(), "{faults:?}");
+    }
+
+    fn place(game: &Game, of: &str) -> [f64; 3] {
+        let entity = game
+            .world
+            .resource::<Known>()
+            .entity(&id(of))
+            .expect("it is known");
+
+        game.world.get::<Place>(entity).expect("it is placed").at
+    }
+
+    fn hear(game: &mut Game, key: Key, press: Press) {
+        game.world
+            .resource_mut::<Bound>()
+            .0
+            .hear(&Event::Key { key, press });
+    }
+
+    #[test]
+    fn a_script_asks_for_a_key_and_hears_it_by_the_name_of_what_it_does() {
+        let mut game = begun(
+            r#"
+            fn begins() { asks("open", "KeyE"); }
+            fn each_frame(seconds) {
+                let door = find("door");
+
+                if pressed("open") { door.place.at.y += 1.0; }
+                if released("open") { door.place.at.x += 1.0; }
+            }
+            "#,
+            [("door", at([0.0; 3]))],
+        );
+
+        hear(&mut game, Key::KeyE, Press::Pressed);
+        runs(&mut game, 5);
+
+        assert_eq!(place(&game, "door"), [0.0, 1.0, 0.0]);
+
+        hear(&mut game, Key::KeyE, Press::Released);
+        runs(&mut game, 5);
+
+        assert_eq!(place(&game, "door"), [1.0, 1.0, 0.0]);
+    }
+
+    #[test]
+    fn a_key_a_script_asks_for_is_the_one_this_person_bound_it_to() {
+        let mut game = Game::default();
+
+        game.world
+            .resource_mut::<Bound>()
+            .0
+            .bind_as_written("laurus = \"bindings\"\nversion = 1\n[scripted]\nopen = [\"KeyP\"]")
+            .expect("bindings");
+        game.world
+            .resource_mut::<Scripts>()
+            .read("a.rhai", "fn begins() { asks(\"open\", \"KeyE\"); }")
+            .expect("a script");
+        game.world.spawn(Script {
+            file: "a.rhai".to_owned(),
+            ..Script::default()
+        });
+        runs(&mut game, 1);
+
+        let written = game.world.resource::<Bound>().0.written();
+
+        assert!(written.contains("open = [\"KeyP\"]"), "{written}");
+    }
+
+    #[test]
+    fn a_script_pushes_a_body_and_feels_what_it_lands_on() {
+        let ball = at([0.0, 3.0, 0.0])
+            .with(&Solid {
+                shape: "ball".to_owned(),
+                ..Solid::default()
+            })
+            .with(&Body::default())
+            .with(&Script {
+                file: "a.rhai".to_owned(),
+                ..Script::default()
+            });
+        let mut game = begun(
+            r#"
+            let pushed = false;
+
+            fn each_step(seconds) {
+                if !pushed && me.body != () {
+                    set_velocity(me, velocity(me) + vec(2, 0, 0));
+                    pushed = true;
+                }
+            }
+
+            fn touches(other) {
+                if me.body != () && other.id == "floor" {
+                    let mark = find("mark");
+
+                    mark.place.at = stands_at(me);
+                }
+            }
+            "#,
+            [("ball", ball), ("mark", at([0.0; 3]))],
+        );
+
+        runs(&mut game, 90);
+
+        let mark = place(&game, "mark");
+
+        assert!((1.0..2.0).contains(&mark[0]), "{mark:?}");
+        assert!((0.4..0.6).contains(&mark[1]), "{mark:?}");
+    }
+
+    #[test]
+    fn a_script_leads_a_walker_and_sees_along_a_ray() {
+        let guard = at([0.0, 0.0, 5.0]).with(&Walker::default());
+        let wall = at([0.0, 1.0, -3.0]).with(&Solid {
+            size: [4.0, 2.0, 1.0],
+            ..Solid::default()
+        });
+
+        let mut game = begun(
+            r#"
+            fn each_step(seconds) {
+                let guard = find("guard");
+                let seen = ray(stands_at(guard) + vec(0, 1, -0.5), vec(0, 0, -1), 100);
+
+                if seen == () {
+                    return;
+                }
+
+                if seen.entity.id != "wall" || seen.facing.z < 0.99 {
+                    throw "the wall is not seen";
+                }
+
+                walk(guard, if seen.distance > 2 && stands(guard) { vec(0, 0, -2) } else { vec(0, 0, 0) });
+            }
+            "#,
+            [("guard", guard), ("wall", wall)],
+        );
+
+        runs(&mut game, 300);
+
+        let guard = place(&game, "guard");
+
+        assert!(guard[2].abs() < 0.3, "{guard:?}");
+        assert!(guard[1].abs() < 0.05, "{guard:?}");
+    }
+
+    #[test]
+    fn a_script_knows_who_the_player_is() {
+        let person = at([0.0; 3])
+            .with(&Walker::default())
+            .with(&Person::default());
+        let eyes = Written {
+            parent: Some(id("someone")),
+            ..at([0.0, 1.6, 0.0]).with(&View::default())
+        };
+
+        let mut game = begun(
+            r#"
+            fn each_frame(seconds) {
+                let who = player();
+                let mark = find("mark");
+
+                mark.place.at.x = if who == () { 1.0 } else if who.id == "someone" { 2.0 } else { 3.0 };
+            }
+            "#,
+            [("someone", person), ("eyes", eyes), ("mark", at([0.0; 3]))],
+        );
+
+        runs(&mut game, 2);
+
+        assert!((place(&game, "mark")[0] - 1.0).abs() < 1e-9);
+
+        hear(&mut game, Key::KeyF, Press::Pressed);
+        runs(&mut game, 2);
+
+        assert!((place(&game, "mark")[0] - 2.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn the_sample_that_throws_lights_throws_them_ahead_and_keeps_so_many() {
+        let throws = include_str!("../../../scenes/scripts/throws.rhai");
+        let person = at([0.0; 3])
+            .with(&Walker::default())
+            .with(&Person::default())
+            .with(&Script {
+                file: "a.rhai".to_owned(),
+                variables: [("most".to_owned(), Value::Number(2.0))].into(),
+            });
+        let eyes = Written {
+            parent: Some(id("someone")),
+            ..at([0.0, 1.6, 0.0]).with(&View::default())
+        };
+
+        let mut game = begun(throws, [("someone", person), ("eyes", eyes)]);
+
+        let scripted = game
+            .world
+            .resource::<Known>()
+            .entity(&id("scripted"))
+            .expect("it is known");
+
+        game.world.despawn(scripted);
+
+        for _ in 0..4 {
+            hear(&mut game, Key::KeyG, Press::Pressed);
+            runs(&mut game, 5);
+            hear(&mut game, Key::KeyG, Press::Released);
+            runs(&mut game, 5);
+        }
+
+        let mut lights = game.world.query::<(&Lamp, &Place)>();
+
+        let gone: Vec<f64> = lights
+            .iter(&game.world)
+            .map(|(_, place)| place.at[2])
+            .collect();
+
+        assert_eq!(gone.len(), 2);
+        assert!(gone.iter().all(|z| *z < -1.0), "{gone:?}");
+    }
+}

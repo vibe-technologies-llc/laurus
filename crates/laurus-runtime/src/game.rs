@@ -8,14 +8,20 @@ use bevy_ecs::{
         ScheduleLabel, SystemSet,
     },
     system::ScheduleSystem,
-    world::World,
+    world::{Mut, World},
 };
-use laurus_input::{Controls, Input};
+use laurus_input::{Context, Controls, Input};
 use laurus_physics::{
     Body, Forms, Physics, Solid, Touches, Walker, bodies_move, bodies_take_their_places,
     walkers_walk,
 };
-use laurus_scene::{Clock, Known, Registry, Scene, everything_stands, remembers_where_it_was};
+use laurus_scene::{
+    Clock, Known, Part, Registry, Scene, everything_stands, remembers_where_it_was,
+};
+use laurus_script::{
+    Script, Scripts, Verb, scripts_are_known, scripts_begin, scripts_each_frame, scripts_each_step,
+    scripts_hear,
+};
 
 use crate::{
     error::{Error, Result},
@@ -23,6 +29,8 @@ use crate::{
         ON_FOOT, Person, a_person_walks_where_asked, eyes_look_around, on_foot,
         the_seat_is_taken_or_left,
     },
+    scripts::scripting,
+    verbs::{SCRIPTED, VERBS, scripts_feel_what_touches},
     walk::{FLYING, flying},
 };
 
@@ -48,6 +56,13 @@ pub enum Fixed {
 
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, SystemSet)]
 struct BeforeAStep;
+
+#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, SystemSet)]
+enum Scripted {
+    Thinks,
+    Decides,
+    Answers,
+}
 
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, ScheduleLabel)]
 enum Runs {
@@ -81,7 +96,6 @@ pub trait Plugin: Send + Sync {
 
 pub struct Game {
     pub world: World,
-    pub registry: Registry,
     once: Schedule,
     frame: Schedule,
     fixed: Schedule,
@@ -98,25 +112,50 @@ impl Default for Game {
         world.init_resource::<Known>();
         world.init_resource::<Clock>();
         world.init_resource::<Bound>();
-        world
-            .resource_mut::<Bound>()
-            .0
+
+        let controls = &mut world.resource_mut::<Bound>().0;
+
+        controls
             .declare(FLYING, flying())
             .declare(ON_FOOT, on_foot())
-            .enter(FLYING);
+            .declare(SCRIPTED, Context::default());
+        controls.enter(FLYING);
+        controls.enter(SCRIPTED);
+
         world.init_resource::<Asked>();
         world.init_resource::<Seat>();
         world.init_resource::<Physics>();
         world.init_resource::<Touches>();
         world.init_resource::<Forms>();
-        frame.configure_sets((Phase::Sense, Phase::Think, Phase::Move, Phase::Settle).chain());
+        world.insert_resource(
+            Registry::default()
+                .with::<Solid>()
+                .with::<Body>()
+                .with::<Walker>()
+                .with::<Person>()
+                .with::<Script>(),
+        );
+        scripts_are_known(&mut world);
+        world.resource_mut::<Scripts>().also_know(VERBS);
+        frame.configure_sets(
+            (
+                Phase::Sense,
+                Phase::Think,
+                Scripted::Thinks,
+                Phase::Move,
+                Phase::Settle,
+            )
+                .chain(),
+        );
         fixed.configure_sets(
             (
                 BeforeAStep,
                 Fixed::Decide,
+                Scripted::Decides,
                 Fixed::Step,
                 Fixed::Collide,
                 Fixed::Answer,
+                Scripted::Answers,
             )
                 .chain(),
         );
@@ -132,15 +171,17 @@ impl Default for Game {
                 .chain()
                 .in_set(Phase::Sense),
         );
+        fixed.add_systems(scripts_each_step.in_set(Scripted::Decides));
+        fixed.add_systems(scripts_feel_what_touches.in_set(Scripted::Answers));
+        frame.add_systems(
+            (scripts_begin, scripts_hear, scripts_each_frame)
+                .chain()
+                .in_set(Scripted::Thinks),
+        );
         frame.add_systems(everything_stands.in_set(Phase::Settle));
 
         Self {
             world,
-            registry: Registry::default()
-                .with::<Solid>()
-                .with::<Body>()
-                .with::<Walker>()
-                .with::<Person>(),
             once: Schedule::new(Runs::Once),
             frame,
             fixed,
@@ -188,12 +229,40 @@ impl Game {
         self
     }
 
+    pub fn registry(&self) -> &Registry {
+        self.world.resource()
+    }
+
+    pub fn part<T: Part>(&mut self) -> Result<&mut Self> {
+        self.world
+            .resource_mut::<Registry>()
+            .register::<T>()
+            .map_err(|source| Error::Registering { source })?;
+
+        Ok(self)
+    }
+
+    pub fn verbs(&mut self, verbs: &[Verb]) -> &mut Self {
+        self.world.resource_mut::<Scripts>().also_know(verbs);
+        self
+    }
+
+    pub fn scripting(&self) -> String {
+        scripting(self.registry(), self.world.resource())
+    }
+
     pub fn begin(&mut self, scene: &Scene) -> Result<()> {
-        scene
-            .spawned(&mut self.world, &self.registry)
+        self.bring_to_life(scene)?;
+        self.advance(Duration::ZERO);
+
+        Ok(())
+    }
+
+    pub(crate) fn bring_to_life(&mut self, scene: &Scene) -> Result<()> {
+        self.world
+            .resource_scope(|world, registry: Mut<'_, Registry>| scene.spawned(world, &registry))
             .map_err(|source| Error::Spawning { source })?;
         self.once.run(&mut self.world);
-        self.advance(Duration::ZERO);
 
         Ok(())
     }

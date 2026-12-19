@@ -4,9 +4,10 @@ use std::{
 };
 
 use laurus_platform::Event;
+use toml::Table;
 
 use crate::{
-    input::{Input, Now},
+    input::{Input, Now, Word},
     listening::Listening,
     source::Source,
 };
@@ -34,7 +35,7 @@ pub enum Reads {
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Context {
-    pub(crate) actions: BTreeMap<&'static str, Reads>,
+    pub(crate) actions: BTreeMap<Word, Reads>,
 }
 
 struct Entered {
@@ -50,6 +51,7 @@ pub struct Controls {
     frame: Heard,
     step: Heard,
     listening: Listening,
+    pub(crate) wishes: Table,
 }
 
 #[derive(Default)]
@@ -132,13 +134,17 @@ fn all<S: Into<Source>>(sources: impl IntoIterator<Item = S>) -> Vec<Source> {
 
 impl Context {
     #[must_use]
-    pub fn with(mut self, action: &'static str, reads: Reads) -> Self {
-        self.actions.insert(action, reads);
+    pub fn with(mut self, action: impl Into<Word>, reads: Reads) -> Self {
+        self.actions.insert(action.into(), reads);
         self
     }
 
     pub fn reads(&self, action: &str) -> Option<&Reads> {
         self.actions.get(action)
+    }
+
+    pub fn actions(&self) -> impl Iterator<Item = &str> {
+        self.actions.keys().map(AsRef::as_ref)
     }
 
     fn sources(&self) -> impl Iterator<Item = Source> {
@@ -222,6 +228,17 @@ impl Controls {
     pub fn declare(&mut self, name: &'static str, context: Context) -> &mut Self {
         self.contexts.insert(name, context);
         self
+    }
+
+    pub fn also_asks(&mut self, name: &'static str, action: impl Into<Word>, reads: Reads) {
+        let action = action.into();
+        let wished = self.wished(name, &action, &reads);
+
+        self.contexts
+            .entry(name)
+            .or_default()
+            .actions
+            .insert(action, wished.unwrap_or(reads));
     }
 
     pub fn context(&self, name: &str) -> Option<&Context> {
@@ -328,7 +345,7 @@ impl Controls {
             };
 
             for (action, reads) in &context.actions {
-                input = input.with(action, audible.now(reads, heard.before.now(action)));
+                input = input.with(action.clone(), audible.now(reads, heard.before.now(action)));
             }
 
             for reads in context.actions.values() {
@@ -347,7 +364,7 @@ impl Controls {
         {
             if !input.knows(action) {
                 input = input.with(
-                    action,
+                    action.clone(),
                     Now {
                         released: true,
                         ..Now::default()

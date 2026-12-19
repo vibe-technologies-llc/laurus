@@ -1,6 +1,7 @@
 use std::{
     num::NonZeroU32,
     path::{Path, PathBuf},
+    time::Duration,
 };
 
 use crate::error::{Error, Result};
@@ -9,20 +10,26 @@ const SCENES: &str = "scenes";
 const FRAMES_OF_A_CAPTURE: u32 = 256;
 const SIZE_OF_A_CAPTURE: [u32; 2] = [1920, 1080];
 const MOST_ACROSS: u32 = 16_384;
+const LONGEST_PLAYED: Duration = Duration::from_secs(3600);
 
 pub const HELP: &str = "laurus [scene] [--view name]
 laurus capture <scene> [--view name] [--frames n] [--size WxH] [--hdr] [--out file.png]
-               [--walking metres-a-second] [--traced percent] [--times]
+               [--walking metres-a-second] [--traced percent] [--times] [--after seconds]
 laurus views <scene>
 laurus bindings
+laurus scripting
 
 A scene is a path to its file, or the name of one in the scenes folder.
 A capture settles on a still view, or is the last frame of a walk to it as it is played.
 With --traced each side of a walk's frame is traced at that share of what is shown.
+With --after the game of the scene is played for so long before it is looked at.
 With --times it says how long the device took over each pass of a frame.
 
 Bindings are printed as they are written in bindings.toml, in the laurus folder of
 $XDG_CONFIG_HOME (~/.config), where those that are changed are put.
+
+Scripting prints what a script can be called with, what it can call, and the fields of
+every part an entity can have.
 
 LAURUS_LOG says what is logged: warn, laurus_runtime=debug, or several with commas.";
 
@@ -30,6 +37,7 @@ LAURUS_LOG says what is logged: warn, laurus_runtime=debug, or several with comm
 pub enum Asked {
     Help,
     Bindings,
+    Scripting,
 
     Views {
         scene: PathBuf,
@@ -49,6 +57,7 @@ pub enum Asked {
         size: [u32; 2],
         hdr: bool,
         times: bool,
+        after: Duration,
         into: PathBuf,
     },
 }
@@ -63,6 +72,7 @@ struct Options {
     size: Option<[u32; 2]>,
     hdr: bool,
     times: bool,
+    after: Duration,
     out: Option<PathBuf>,
 }
 
@@ -79,6 +89,12 @@ fn size(value: &str) -> Option<[u32; 2]> {
 
 fn pace(value: &str) -> Option<f32> {
     value.parse::<f32>().ok().filter(|pace| pace.is_finite())
+}
+
+fn seconds(value: &str) -> Option<Duration> {
+    Duration::try_from_secs_f32(value.parse().ok()?)
+        .ok()
+        .filter(|seconds| *seconds <= LONGEST_PLAYED)
 }
 
 fn percent(value: &str) -> Option<u32> {
@@ -133,6 +149,12 @@ impl Options {
                     options.pace = Some(pace(&asked).ok_or(Error::NotAPace { word: asked })?);
                 }
 
+                "--after" => {
+                    let asked = value()?;
+
+                    options.after = seconds(&asked).ok_or(Error::NotSeconds { word: asked })?;
+                }
+
                 "--traced" => {
                     let asked = value()?;
 
@@ -166,6 +188,7 @@ impl Asked {
         match words.as_slice() {
             ["help"] => Ok(Self::Help),
             ["bindings"] => Ok(Self::Bindings),
+            ["scripting"] => Ok(Self::Scripting),
             ["capture" | "views"] => Err(Error::NoScene),
 
             [] => Ok(Self::Window {
@@ -186,6 +209,7 @@ impl Asked {
                 size: options.size.unwrap_or(SIZE_OF_A_CAPTURE),
                 hdr: options.hdr,
                 times: options.times,
+                after: options.after,
                 into: options.out.unwrap_or_else(|| {
                     Path::new(Path::new(named).file_stem().unwrap_or_default())
                         .with_extension("png")
@@ -206,7 +230,7 @@ impl Asked {
 
 #[cfg(test)]
 mod tests {
-    use std::path::PathBuf;
+    use std::{path::PathBuf, time::Duration};
 
     use super::Asked;
     use crate::error::{Error, Result};
@@ -232,7 +256,7 @@ mod tests {
     #[test]
     fn a_capture_takes_its_options_in_any_order() {
         assert_eq!(
-            asked("capture --size 64x32 bistro --hdr --frames 8 --view Camera --out a.png --walking 1.5 --times --traced 50")
+            asked("capture --size 64x32 bistro --hdr --frames 8 --view Camera --out a.png --walking 1.5 --times --traced 50 --after 2.5")
                 .unwrap(),
             Asked::Capture {
                 scene: PathBuf::from("scenes/bistro.toml"),
@@ -243,6 +267,7 @@ mod tests {
                 size: [64, 32],
                 hdr: true,
                 times: true,
+                after: Duration::from_millis(2500),
                 into: PathBuf::from("a.png"),
             }
         );
@@ -270,6 +295,10 @@ mod tests {
         assert!(matches!(
             asked("capture bistro --traced 0"),
             Err(Error::NotAPercent { word }) if word == "0"
+        ));
+        assert!(matches!(
+            asked("capture bistro --after -1"),
+            Err(Error::NotSeconds { word }) if word == "-1"
         ));
         assert!(matches!(
             asked("bistro --view"),

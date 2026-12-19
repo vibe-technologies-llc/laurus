@@ -12,6 +12,7 @@ Rules live in `.claude/rules/` and load where their `paths:` match:
 | `asset.md` | `laurus-asset`, `laurus-core` | the vocabulary shared with the renderer, glTF import, cooked textures, the library and its stored header |
 | `render.md` | `laurus-render`, `laurus-vk`, `laurus-shader` | the frame (raster to G-buffer, path-traced lighting, display mapping), scale, the Vulkan baseline, shaders, the invariants carried over from hans |
 | `scene.md` | `laurus-scene`, `laurus-runtime`, `laurus`, `scenes` | the authored scene file, its entities and their parts, the world and its schedule, the plugin seam, staging for the renderer, playing and capturing |
+| `script.md` | `laurus-script`, `laurus-runtime`, `scenes` | the seam scripts come through, hooks, variables, handles and verbs, what a script may take, reload |
 | `physics.md` | `laurus-physics`, `laurus-runtime`, `scenes` | solid shapes, loose and led bodies, what has the last word on a place, solid models, the walk and the person |
 | `platform.md` | `laurus-platform`, `laurus-wayland`, `laurus-input`, `laurus-audio`, `laurus-pipewire` | the platform seam (the pumped window, sizes and scale, events, physical keys), the native Wayland client and why libwayland stays, protocols, the hosted compositor window tests run in, Windows later |
 
@@ -73,7 +74,7 @@ laurus-editor     bin: the editor
   │     ├── laurus-input      actions and bindings over platform events
   │     ├── laurus-audio      audio contracts and the mixer
   │     ├── laurus-pipewire   Linux: the PipeWire sink
-  │     ├── laurus-script     the scripting seam, rhai behind it
+  │     ├── laurus-script     the scripting seam over the scene's parts, rhai behind it
   │     ├── laurus-wayland    Linux: the Wayland client filling the platform seam
   │     └── laurus-platform   the seam: windows, surfaces, events, display descriptions
   ├── laurus-color      primaries, transfer functions, image descriptions, gamut maths
@@ -152,5 +153,6 @@ Decided; do not propose again without new evidence.
   tests are one binary, `suite`, a module a file, so `-p xtask manifests::` runs one file.
 - `rust-formatter` formats Rust and TOML, `rust-formatter --check` checks; never `cargo fmt`.
 - `cargo run --release -p laurus -- <scene>` plays a scene of `scenes/`; `-- capture <scene>`
-  writes a PNG of one, which is how a change to the picture is looked at (`scene.md`).
+  writes a PNG of one, which is how a change to the picture is looked at (`scene.md`), and
+  `-- scripting` prints what scripts can do (`script.md`).
 - `cargo build --profile profiling`: release with symbols.

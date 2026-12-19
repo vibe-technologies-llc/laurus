@@ -234,11 +234,11 @@ fn a_model_is_looked_for_only_inside_the_folders_models_are_read_from() {
 
     assert!(matches!(
         open("../models/square.gltf"),
-        Err(Error::ModelOutsideItsFolders { .. })
+        Err(Error::OutsideItsFolders { .. })
     ));
     assert!(matches!(
         open("models/circle.gltf"),
-        Err(Error::NoSuchModel { path }) if path == Path::new("models/circle.gltf")
+        Err(Error::NoSuchFile { path }) if path == Path::new("models/circle.gltf")
     ));
 
     fs::rename(scratch.path("models"), scratch.path("sources")).expect("a folder moved");

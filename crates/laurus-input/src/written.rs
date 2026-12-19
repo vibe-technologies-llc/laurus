@@ -151,14 +151,21 @@ impl Controls {
         text
     }
 
+    pub(crate) fn wished(&self, context: &str, action: &str, unsaid: &Reads) -> Option<Reads> {
+        let written = self.wishes.get(context)?.as_table()?.get(action)?;
+
+        unsaid.read(written).ok().flatten()
+    }
+
     pub fn bind_as_written(&mut self, text: &str) -> Result<()> {
         let table: Table = text.parse().map_err(|source| Error::NotText {
             source: Box::new(source),
         })?;
 
+        let wishes = brought_up_to_date(table)?;
         let mut bound = Vec::new();
 
-        for (name, written) in &brought_up_to_date(table)? {
+        for (name, written) in &wishes {
             let Some((name, context)) = self.contexts.get_key_value(name.as_str()) else {
                 continue;
             };
@@ -181,6 +188,8 @@ impl Controls {
         for (context, action, reads) in bound {
             self.bind(context, &action, reads);
         }
+
+        self.wishes = wishes;
 
         Ok(())
     }

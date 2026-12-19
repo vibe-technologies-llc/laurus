@@ -1,0 +1,324 @@
+use bevy_ecs::{entity::Entity, hierarchy::ChildOf, resource::Resource, world::World};
+use glam::Vec3;
+use laurus_scene::{Clock, Id, Known, Place, Registry, Standing, truly_standing};
+
+use crate::{
+    said::Said,
+    verb::{Call, Refusal, Takes, Verb},
+};
+
+const MOST_MADE: usize = 1_000;
+const MOST_LOOKED_AT: usize = 100_000;
+const MOST_TOLD: usize = 1_000;
+const MOST_LINES: usize = 100;
+const MOST_WAITING: usize = 10_000;
+
+pub const VERBS: &[Verb] = &[
+    Verb {
+        name: "find",
+        takes: &[("id", Takes::Text)],
+        does: find,
+    },
+    Verb {
+        name: "all_with",
+        takes: &[("part", Takes::Text)],
+        does: all_with,
+    },
+    Verb {
+        name: "make",
+        takes: &[],
+        does: make,
+    },
+    Verb {
+        name: "make",
+        takes: &[("id", Takes::Text)],
+        does: make,
+    },
+    Verb {
+        name: "remove",
+        takes: &[("entity", Takes::Entity)],
+        does: remove,
+    },
+    Verb {
+        name: "exists",
+        takes: &[("entity", Takes::EntityOrNothing)],
+        does: exists,
+    },
+    Verb {
+        name: "stands_at",
+        takes: &[("entity", Takes::Entity)],
+        does: stands_at,
+    },
+    Verb {
+        name: "faces",
+        takes: &[("entity", Takes::Entity)],
+        does: faces,
+    },
+    Verb {
+        name: "tell",
+        takes: &[("entity", Takes::Entity), ("what", Takes::Text)],
+        does: tell,
+    },
+    Verb {
+        name: "tell",
+        takes: &[
+            ("entity", Takes::Entity),
+            ("what", Takes::Text),
+            ("with_it", Takes::Anything),
+        ],
+        does: tell,
+    },
+    Verb {
+        name: "after",
+        takes: &[("seconds", Takes::Number), ("what", Takes::Text)],
+        does: after,
+    },
+    Verb {
+        name: "random",
+        takes: &[],
+        does: random,
+    },
+    Verb {
+        name: "random",
+        takes: &[("least", Takes::Number), ("most", Takes::Number)],
+        does: random,
+    },
+    Verb {
+        name: "seconds_since_the_start",
+        takes: &[],
+        does: seconds_since_the_start,
+    },
+];
+
+#[derive(Debug, Default, Resource)]
+pub struct Allowance {
+    made: usize,
+    looked_at: usize,
+    told: usize,
+    lines: usize,
+}
+
+#[derive(Debug, Resource)]
+pub struct Dice(u64);
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Telling {
+    pub to: Entity,
+    pub what: String,
+    pub with_it: Said,
+}
+
+#[derive(Debug, Default, Resource)]
+pub struct Told(pub Vec<Telling>);
+
+#[derive(Debug, Default, Resource)]
+pub struct Later(pub Vec<(f64, Telling)>);
+
+impl Default for Dice {
+    fn default() -> Self {
+        Self(0x5CA1_AB1E)
+    }
+}
+
+impl Dice {
+    fn cast(&mut self) -> f64 {
+        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
+
+        let mixed = (self.0 ^ (self.0 >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        let mixed = (mixed ^ (mixed >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+
+        ((mixed ^ (mixed >> 31)) >> 11) as f64 / (1_u64 << 53) as f64
+    }
+}
+
+fn spend(spent: &mut usize, more: usize, what: &'static str, most: usize) -> Result<(), Refusal> {
+    *spent += more;
+
+    if *spent > most {
+        Err(Refusal::TooMany { what, most })
+    } else {
+        Ok(())
+    }
+}
+
+fn id_in(text: &str) -> Result<Id, Refusal> {
+    Id::new(text).ok_or_else(|| Refusal::NotAnId {
+        text: text.to_owned(),
+    })
+}
+
+fn find(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
+    let id = id_in(call.text(0)?)?;
+    let found = world.resource::<Known>().entity(&id);
+
+    Ok(found.map_or(Said::Nothing, Said::Entity))
+}
+
+fn all_with(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
+    let name = call.text(0)?;
+    let part = world
+        .resource::<Registry>()
+        .part(name)
+        .copied()
+        .ok_or_else(|| Refusal::NoSuchPart {
+            name: name.to_owned(),
+        })?;
+    let mut found = part.every(world);
+
+    spend(
+        &mut world.resource_mut::<Allowance>().looked_at,
+        found.len(),
+        "entities looked at in one call",
+        MOST_LOOKED_AT,
+    )?;
+    found.sort_by_key(|entity| entity.index_u32());
+
+    Ok(Said::List(found.into_iter().map(Said::Entity).collect()))
+}
+
+fn make(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
+    spend(
+        &mut world.resource_mut::<Allowance>().made,
+        1,
+        "entities made in one call",
+        MOST_MADE,
+    )?;
+
+    let id = match call.said(0) {
+        Said::Text(text) => Some(id_in(text)?),
+        _ => None,
+    };
+
+    if let Some(id) = &id
+        && world.resource::<Known>().entity(id).is_some()
+    {
+        return Err(Refusal::AlreadyThere { id: id.to_string() });
+    }
+
+    let mut made = world.spawn((Place::default(), Standing::default()));
+
+    if let Some(id) = id {
+        made.insert(id);
+    }
+
+    Ok(Said::Entity(made.id()))
+}
+
+fn remove(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
+    Ok(Said::Flag(world.despawn(call.entity(0)?)))
+}
+
+fn exists(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
+    Ok(Said::Flag(
+        matches!(call.said(0), Said::Entity(entity) if world.get_entity(*entity).is_ok()),
+    ))
+}
+
+fn standing(world: &World, entity: Entity) -> Result<Standing, Refusal> {
+    if world.get_entity(entity).is_err() {
+        return Err(Refusal::Gone);
+    }
+
+    Ok(truly_standing(
+        entity,
+        |entity| world.get::<Place>(entity).cloned(),
+        |entity| world.get::<ChildOf>(entity).map(ChildOf::parent),
+    ))
+}
+
+fn stands_at(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
+    Ok(Said::Vector(standing(world, call.entity(0)?)?.at))
+}
+
+fn faces(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
+    let standing = standing(world, call.entity(0)?)?;
+
+    Ok(Said::Vector(standing.toward(Vec3::NEG_Z).as_dvec3()))
+}
+
+fn telling(to: Entity, what: &str, with_it: &Said) -> Telling {
+    Telling {
+        to,
+        what: what.to_owned(),
+        with_it: with_it.clone(),
+    }
+}
+
+fn tell(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
+    let told = telling(call.entity(0)?, call.text(1)?, call.said(2));
+
+    spend(
+        &mut world.resource_mut::<Allowance>().told,
+        1,
+        "things told in one call",
+        MOST_TOLD,
+    )?;
+
+    let waiting = &mut world.resource_mut::<Told>().0;
+
+    if waiting.len() >= MOST_WAITING {
+        return Err(Refusal::TooMany {
+            what: "things told are waiting to be heard",
+            most: MOST_WAITING,
+        });
+    }
+
+    waiting.push(told);
+
+    Ok(Said::Nothing)
+}
+
+fn after(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
+    let now = world.resource::<Clock>().since_the_start.as_secs_f64();
+    let when = now + call.number(0)?.max(0.0);
+    let told = telling(call.me, call.text(1)?, &Said::Nothing);
+
+    let waiting = &mut world.resource_mut::<Later>().0;
+
+    if waiting.len() >= MOST_WAITING {
+        return Err(Refusal::TooMany {
+            what: "things are waiting for later",
+            most: MOST_WAITING,
+        });
+    }
+
+    waiting.push((when, told));
+
+    Ok(Said::Nothing)
+}
+
+fn random(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
+    let share = world.resource_mut::<Dice>().cast();
+
+    Ok(Said::Number(match call.said(0) {
+        Said::Nothing => share,
+
+        _ => {
+            let (least, most) = (call.number(0)?, call.number(1)?);
+
+            least + (most - least) * share
+        }
+    }))
+}
+
+fn seconds_since_the_start(world: &mut World, _: &Call<'_>) -> Result<Said, Refusal> {
+    Ok(Said::Number(
+        world.resource::<Clock>().since_the_start.as_secs_f64(),
+    ))
+}
+
+pub fn says(world: &mut World, me: Entity, text: &str) {
+    let mut allowance = world.resource_mut::<Allowance>();
+
+    allowance.lines += 1;
+
+    if allowance.lines > MOST_LINES {
+        return;
+    }
+
+    let who = world
+        .get::<Id>(me)
+        .map_or_else(|| me.to_string(), Id::to_string);
+
+    tracing::info!(target: "laurus_script::says", who, "{text}");
+}

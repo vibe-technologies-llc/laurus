@@ -1,6 +1,11 @@
 use std::collections::BTreeMap;
 
-use bevy_ecs::world::{EntityRef, EntityWorldMut};
+use bevy_ecs::{
+    entity::Entity,
+    query::With,
+    resource::Resource,
+    world::{EntityRef, EntityWorldMut, World},
+};
 use toml::Table;
 
 use crate::{
@@ -20,11 +25,14 @@ pub struct Registered {
     pub(crate) checked: fn(&Table) -> std::result::Result<(), Wrong>,
     pub(crate) inserted: fn(&Table, &mut EntityWorldMut<'_>) -> std::result::Result<(), Wrong>,
     pub(crate) written: fn(EntityRef<'_>) -> Option<Table>,
+    every: fn(&mut World) -> Vec<Entity>,
+    has: fn(EntityRef<'_>) -> bool,
+    taken: fn(&mut EntityWorldMut<'_>),
     got: fn(EntityRef<'_>, &str) -> Option<Value>,
     set: fn(&mut EntityWorldMut<'_>, &str, &Value) -> Option<std::result::Result<(), Wrong>>,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Resource)]
 pub struct Registry {
     parts: Parts,
 }
@@ -44,6 +52,19 @@ impl Registered {
             },
 
             written: |entity| entity.get::<T>().map(Part::written),
+
+            every: |world| {
+                let mut found = world.query_filtered::<Entity, With<T>>();
+
+                found.iter(world).collect()
+            },
+
+            has: |entity| entity.contains::<T>(),
+
+            taken: |entity| {
+                entity.remove::<T>();
+            },
+
             got: |entity, field| entity.get::<T>()?.get(field),
             set: |entity, field, value| Some(entity.get_mut::<T>()?.set(field, value)),
         }
@@ -53,6 +74,30 @@ impl Registered {
         u32::try_from(self.steps.len())
             .unwrap_or(u32::MAX)
             .saturating_add(1)
+    }
+
+    pub fn every(&self, world: &mut World) -> Vec<Entity> {
+        (self.every)(world)
+    }
+
+    pub fn is_in(&self, entity: EntityRef<'_>) -> bool {
+        (self.has)(entity)
+    }
+
+    pub fn written(&self, entity: EntityRef<'_>) -> Option<Table> {
+        (self.written)(entity)
+    }
+
+    pub fn put(
+        &self,
+        entity: &mut EntityWorldMut<'_>,
+        written: &Table,
+    ) -> std::result::Result<(), Wrong> {
+        (self.inserted)(written, entity)
+    }
+
+    pub fn take_from(&self, entity: &mut EntityWorldMut<'_>) {
+        (self.taken)(entity);
     }
 
     pub fn get(&self, entity: EntityRef<'_>, field: &str) -> Option<Value> {

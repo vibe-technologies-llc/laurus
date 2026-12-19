@@ -1,3 +1,5 @@
+use std::fmt;
+
 use toml::{Table, value::Array};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -70,6 +72,39 @@ impl Kind {
         };
 
         (!fits).then_some(Refused::OutOfRange)
+    }
+}
+
+impl fmt::Display for Kind {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Flag => formatter.write_str("true or false"),
+
+            Self::Number {
+                least,
+                most,
+                unit: "",
+            } => write!(formatter, "{least} to {most}"),
+
+            Self::Number { least, most, unit } => write!(formatter, "{least} to {most} {unit}"),
+            Self::Place => formatter.write_str("three numbers, in metres"),
+            Self::Size => formatter.write_str("three lengths, in metres"),
+            Self::Colour => formatter.write_str("three numbers from 0 to 1"),
+            Self::Text => formatter.write_str("text"),
+            Self::OneOf(choices) => formatter.write_str(&choices.join(" or ")),
+        }
+    }
+}
+
+impl fmt::Display for Field {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "{}: {}", self.name, self.kind)?;
+
+        if self.may_be_nothing {
+            formatter.write_str(", or nothing")?;
+        }
+
+        Ok(())
     }
 }
 

@@ -1,0 +1,81 @@
+---
+paths:
+  - "crates/laurus-script/**"
+  - "crates/laurus-runtime/**"
+  - "scenes/**"
+---
+
+# Scripts
+
+`laurus-script` is the seam: a script is text an entity carries by its part `script`, run by rhai
+behind types of the crate's own (`Said`, `Verb`, `Hook`). No rhai type is in its API but as the
+`source` of an `Error`, so another language fills the same seam. `laurus scripting` prints what a
+script is called with, what it can call and every part's fields, from the code itself.
+
+```rhai
+let opens_by = 1.2;
+let is_open = false;
+
+fn begins() { asks("open", "KeyE"); }
+
+fn each_frame(seconds) {
+    if pressed("open") && player() != () { is_open = !is_open; }
+
+    me.place.bearing = if is_open { 90.0 } else { 0.0 };
+}
+```
+
+- **What a script is called with is a `Hook`**: `begins` once, `each_frame` and `each_step` with the
+  seconds, `touches` and `lets_go` with the other entity, `told` with what `tell` or `after` said. A
+  hook written to take another number of things is an error, never silence, since rhai finds a
+  function by its name and its arity.
+- **What is declared at the top with `let` is what the script keeps**, for each entity its own, from
+  call to call. The scene says otherwise beside `file` (`script = { file = "door.rhai", opens_by =
+  2.0 }`), and what it says of a variable there is not, or of another kind, is said in the log. rhai
+  shows those variables to hooks alone: another function is given what it needs, or is called
+  on `me` and reads `this`.
+- **`me` is the entity, and an entity is a handle.** `id`, `name`, `parent` and `children` are
+  read of it, and every part the `Registry` knows by its name: `me.lamp` is the part or `()`,
+  `me.lamp.lumens = 3` sets a field with the same refusals a scene file meets, `me.lamp = #{ ... }`
+  puts one there, `me.lamp = other.lamp` copies it and `me.lamp = ()` takes it away. A part
+  declared by `part!` needs nothing more to be reached. What a call returns cannot be
+  assigned into in rhai: `let door = find("door"); door.place = ...`.
+- **A verb is a `Verb`**: a name, what it takes and a function over the world. The engine's own are
+  `VERBS` of `laurus-script` and of `laurus-runtime`; a plugin adds its own through `Game::verbs`.
+  What is given is checked against `Takes` before the function sees it, and what a verb will not do
+  is a `Refusal`, which a script can `catch`.
+- **The world is the script's while it runs.** It is moved into the `Host` for a batch of calls
+  (`change_places`) and back out, so a script sees at once what it and the ones before it did.
+  Scripts run one after another, in the order of their entities, right after the engine's and the
+  plugins' own systems of `Think` and `Decide`, and after `Answer`. At the top of a file nothing is
+  played and every verb is refused.
+- **What is played again goes the same way**: chance comes from `Dice`, from one seed, and time from
+  the `Clock`.
+
+## What a script may take
+
+A script is data, and none may hang or fill the engine
+(`a_script_is_stopped_from_taking_all_there_is`): 200 000 operations a call, about five
+milliseconds; calls and expressions so deep, text, lists and tables so large; a list of at most 2000,
+since rhai walks nested ones by recursion and 10 000 overran a thread's stack; entities made, looked
+at and told of in a call (`Allowance`), and what waits to be heard; 256 kB kept between calls, map
+keys and nesting counted, which rhai does not count.
+
+**One that goes wrong is switched off until its file is written again**, the rest go on, and what
+was wrong is logged and put in `Faults` with the file, the line and the hook. rhai says no line for a
+budget that ran out.
+
+## Files
+
+`ScriptFiles` (`laurus-runtime`) finds a script as a model is found, beside the scene or among the
+sources and never outside them, when an entity first names it, and looks every half second whether
+it was written to. **A script written again goes on with what it had come to**
+(`a_script_written_again_goes_on_with_what_it_had_come_to`): a variable that had moved from its old
+first value keeps the new one where the kind still fits, one that had not takes the new first
+value, and `begins` is not called again. One that is no script leaves the old one running. A scene
+whose script is missing or makes no sense still opens, and says so.
+
+**A key is asked for by what it does**: `asks("open", "KeyE")` adds an action to the context
+`scripted`, which `bindings.toml` rebinds like any other though it was read before the script
+ran (`a_key_a_script_asks_for_is_the_one_this_person_bound_it_to`). The walk on foot sits above
+it, so a key the walk uses is not heard by a script meanwhile.

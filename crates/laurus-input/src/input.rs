@@ -1,4 +1,6 @@
-use std::collections::BTreeMap;
+use std::{borrow::Cow, collections::BTreeMap};
+
+pub type Word = Cow<'static, str>;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Now {
@@ -10,13 +12,13 @@ pub struct Now {
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Input {
-    actions: BTreeMap<&'static str, Now>,
+    actions: BTreeMap<Word, Now>,
 }
 
 impl Input {
     #[must_use]
-    pub fn with(mut self, action: &'static str, now: Now) -> Self {
-        self.actions.insert(action, now);
+    pub fn with(mut self, action: impl Into<Word>, now: Now) -> Self {
+        self.actions.insert(action.into(), now);
         self
     }
 

@@ -3,6 +3,7 @@
 #[path = "../../laurus-wayland/tests/hosted.rs"]
 mod hosted;
 mod presenting;
+mod scripting;
 mod staging;
 
 pub const GPU: &str = "LAURUS_GPU";

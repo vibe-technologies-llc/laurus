@@ -81,7 +81,8 @@ spot = { inner = 20.0, outer = 45.0 }
 - **Systems that touch the same thing say which goes first.** `has_one_order` refuses a schedule
   that leaves it open, and the engine's own is held to it; a plugin's test asks the same
   (`systems_that_may_run_either_way_round_are_refused`).
-- **A `Plugin` is how a game comes in**: it registers parts and adds systems and resources, and the
+- **A `Plugin` is how a game comes in**: it registers parts, adds systems, resources and verbs for
+  scripts, and the
   engine's own features come in the same way.
 - **What is asked of the game is in `Asked`**, of the step or the frame that is running, and
   `Bound` holds the controls (`platform.md`). `Seat` is the person's place in it: the view they
@@ -109,7 +110,8 @@ frame before, so what moves is followed through time though others came and went
   `$XDG_DATA_HOME/laurus` with `sources` and `library` in it. The sample scenes in `scenes/` are
   committed and their models never are: `bistro` at dusk, `bistro-fog` and `bistro-day` (Amazon
   Lumberyard Bistro in `bistro/`), `intel-sponza` by lantern light (Intel's new Sponza and its curtains in
-  `NewSponza/`) and `sponza` at noon (Crytek's, in `Sponza/`).
+  `NewSponza/`), and `sponza` at noon and `sponza-night` under lanterns that scripts sway
+  (Crytek's, in `Sponza/`).
 - **A scene opens on a thread of its own** and the window answers all the while: `Session::play`
   starts it, the picture is `Showing::Waiting` until it is done, and what was wrong with the
   scene is the error of the frame that finds out
@@ -127,7 +129,7 @@ frame before, so what moves is followed through time though others came and went
   (`a_scene_is_staged_as_it_is_written_and_captured_with_its_colour_described`). With
   `--walking <pace>` it is the last frame of a walk to the view at sixty frames a second, as a
   window would show it (`Filming`), which is how the live picture is set beside the reference;
-  `--traced <percent>` traces it at that share of each side. A window's own share is the
+  `--after <seconds>` plays the game so long first; `--traced <percent>` traces it at that share of each side. A window's own share is the
   `Governor`'s (`render.md`).
 - **`LAURUS_LOG` says what the command logs** to standard error (`log.rs`), as `warn` or
   `laurus_runtime=debug`; warnings are, without it. A library only ever speaks through `tracing`.

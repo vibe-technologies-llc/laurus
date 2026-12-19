@@ -54,15 +54,33 @@ pub enum Error {
         #[source]
         source: laurus_scene::Error,
     },
+    #[error("a plugin brings a part there already is")]
+    Registering {
+        #[source]
+        source: laurus_scene::Error,
+    },
     #[error("systems that touch the same thing are left to run in either order")]
     OrderLeftOpen {
         #[source]
         source: Box<ScheduleBuildError>,
     },
-    #[error("the model {} is neither beside its scene nor among the sources", path.display())]
-    NoSuchModel { path: PathBuf },
-    #[error("the model path {} leads out of the folders models are read from", path.display())]
-    ModelOutsideItsFolders { path: PathBuf },
+    #[error("the file {} is neither beside its scene nor among the sources", path.display())]
+    NoSuchFile { path: PathBuf },
+    #[error("the path {} leads out of the folders a scene's files are read from", path.display())]
+    OutsideItsFolders { path: PathBuf },
+    #[error("the script {} could not be read", path.display())]
+    ReadingAScript {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
+    #[error("the script {} is {bytes} bytes long, which no script is", path.display())]
+    ScriptTooLarge { path: PathBuf, bytes: u64 },
+    #[error("a script cannot be run")]
+    Script {
+        #[source]
+        source: laurus_script::Error,
+    },
     #[error("the scene has no view named {name}")]
     NoSuchView { name: String },
     #[error("a capture could not be encoded")]

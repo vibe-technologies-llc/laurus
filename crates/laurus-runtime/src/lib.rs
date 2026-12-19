@@ -11,9 +11,13 @@ mod governor;
 #[cfg(target_os = "linux")]
 mod person;
 #[cfg(target_os = "linux")]
+mod scripts;
+#[cfg(target_os = "linux")]
 mod session;
 #[cfg(target_os = "linux")]
 mod stage;
+#[cfg(target_os = "linux")]
+mod verbs;
 #[cfg(target_os = "linux")]
 mod walk;
 
