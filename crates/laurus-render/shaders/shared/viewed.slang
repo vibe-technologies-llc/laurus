@@ -22,6 +22,7 @@ public struct Frame
     public uint bounces;
     public uint candidates;
     public float brightest;
+    public uint turns;
 };
 
 [[vk::binding(0, 0)]] public ConstantBuffer<Frame> frame;
@@ -31,4 +32,29 @@ public float3 throughPixel(float2 at)
     float2 clip = at / float2(frame.size) * 2.0 - 1.0;
 
     return frame.forward + frame.rightward * clip.x + frame.downward * clip.y;
+}
+
+uint placeOf(uint2 pixel)
+{
+    return frame.turns == 2 ? (pixel.x ^ pixel.y) & 1 : (pixel.x & 1) | ((pixel.y & 1) << 1);
+}
+
+public bool hasItsTurn(uint2 pixel)
+{
+    return frame.turns == 1 || placeOf(pixel) == frame.index % frame.turns;
+}
+
+public uint2 pixelWhoseTurnItIs(uint2 thread)
+{
+    uint now = frame.index % frame.turns;
+
+    switch (frame.turns)
+    {
+        case 1:
+            return thread;
+        case 2:
+            return uint2(thread.x * 2 + ((thread.y ^ now) & 1), thread.y);
+        default:
+            return thread * 2 + uint2(now & 1, now >> 1);
+    }
 }

@@ -8,9 +8,9 @@ import shared.scattering;
 import shared.shape;
 import shared.world;
 
-static const uint MOST_CUTS = 64;
+static const uint BOUNCES_BEFORE_A_PATH_MAY_END = 1;
 static const float FARTHEST = 1e6;
-static const float SHORT_OF_THE_LIGHT = 0.999;
+public static const float SHORT_OF_THE_LIGHT = 0.999;
 static const float NEAREST_LIGHT = 1e-4;
 public static const uint NOT_CUT = 0xff;
 
@@ -199,10 +199,9 @@ public float densityOfTheTriangle(uint light, float3 spanned, float3 along, floa
     return lights[light].share * far * far / max(area * cosine, 1e-12);
 }
 
-Offered offeredBy(uint index, float3 place, inout Chance chance)
+public Offered offeredBy(uint index, float2 two, float3 place)
 {
     Light light = lights[index];
-    float2 two = chance.two();
     Offered offered;
 
     offered.light = 0.0;
@@ -266,7 +265,7 @@ Offered offeredBy(uint index, float3 place, inout Chance chance)
     return offered;
 }
 
-uint picked(inout Chance chance)
+public uint picked(inout Chance chance)
 {
     float at = chance.one() * float(frame.lights);
     uint index = min(uint(at), frame.lights - 1);
@@ -275,7 +274,7 @@ uint picked(inout Chance chance)
     return chance.one() < light.chance ? index : light.otherwise;
 }
 
-float heeded(float one, float other)
+public float heeded(float one, float other)
 {
     return one / max(one + other, 1e-20);
 }
@@ -290,7 +289,7 @@ float3 fromTheLights(Surface surface, Lobes lobes, uint candidates, inout Chance
 
     for (uint candidate = 0; candidate < candidates; candidate++)
     {
-        Offered offered = offeredBy(picked(chance), surface.place, chance);
+        Offered offered = offeredBy(picked(chance), chance.two(), surface.place);
 
         if (offered.density <= 0.0 || !surface.mayReach(offered.toward))
         {
@@ -332,28 +331,42 @@ float3 fromTheLights(Surface surface, Lobes lobes, uint candidates, inout Chance
         chance);
 }
 
-float3 fromTheSun(Surface surface, Lobes lobes, inout Chance chance)
+public struct Sunlit
+{
+    public float3 light;
+    public float3 toward;
+};
+
+public Sunlit sunlightOn(Surface surface, Lobes lobes, inout Chance chance)
 {
     float2 two = chance.two();
     float cosine = lerp(frame.cosineOfTheSun, 1.0, two.x);
     float sine = sqrt(max(1.0 - cosine * cosine, 0.0));
     float around = 2.0 * PI * two.y;
-    float3 toward = turnedTo(frame.towardTheSun, float3(sine * cos(around), sine * sin(around), cosine));
+    Sunlit sunlit;
 
-    if (!surface.mayReach(toward))
+    sunlit.toward = turnedTo(
+        frame.towardTheSun,
+        float3(sine * cos(around), sine * sin(around), cosine));
+    sunlit.light = 0.0;
+
+    if (!surface.mayReach(sunlit.toward) || densityOf(lobes, sunlit.toward) <= 0.0)
     {
-        return 0.0;
+        return sunlit;
     }
 
-    float3 light = frame.sunlight * scatteredBy(lobes, toward)
-        * heeded(1.0 / frame.solidAngleOfTheSun, densityOf(lobes, toward));
+    sunlit.light = frame.sunlight
+        * heeded(1.0 / frame.solidAngleOfTheSun, densityOf(lobes, sunlit.toward))
+        * reaching(surface.leftFrom(false), sunlit.toward, FARTHEST, chance);
 
-    if (luminance(light) <= 0.0)
-    {
-        return 0.0;
-    }
+    return sunlit;
+}
 
-    return light * reaching(surface.leftFrom(false), toward, FARTHEST, chance);
+float3 fromTheSun(Surface surface, Lobes lobes, inout Chance chance)
+{
+    Sunlit sunlit = sunlightOn(surface, lobes, chance);
+
+    return sunlit.light * scatteredBy(lobes, sunlit.toward);
 }
 
 public float3 arrivingAt(Surface surface, Lobes lobes, uint candidates, inout Chance chance)
@@ -378,10 +391,38 @@ public struct Ray
     public bool straight;
 };
 
-public float3 gatheredAlong(Ray ray, uint bounces, inout Chance chance)
+public struct Along
 {
-    float3 light = 0.0;
+    public float3 light;
+    public float far;
+    public float3 facing;
+};
+
+public Ray leaving(Surface surface, Lobes lobes, Scattered next, float far)
+{
+    Ray ray;
+
+    ray.from = surface.leftFrom(next.passesThrough);
+    ray.along = next.toward;
+    ray.spread = frame.angleOfAPixel
+        + (next.straight ? 0.0 : lobes.alpha * 0.25 + (next.rough ? 0.1 : 0.0));
+    ray.width = frame.angleOfAPixel * far;
+    ray.density = next.density;
+    ray.straight = next.straight;
+
+    return ray;
+}
+
+public Along gatheredAlong(Ray ray, uint bounces, inout Chance chance)
+{
+    Along found;
     float3 through = 1.0;
+
+    found.light = 0.0;
+    found.far = FARTHEST;
+    found.facing = -ray.along;
+
+    bool onlyThrough = ray.straight;
 
     for (uint bounce = 0; bounce <= bounces; bounce++)
     {
@@ -396,7 +437,9 @@ public float3 gatheredAlong(Ray ray, uint bounces, inout Chance chance)
                 sun *= heeded(ray.density, 1.0 / frame.solidAngleOfTheSun);
             }
 
-            return light + through * (skyToward(ray.along) + sun);
+            found.light += through * (skyToward(ray.along) + sun);
+
+            return found;
         }
 
         Instance instance = instances[hit.instance];
@@ -409,6 +452,16 @@ public float3 gatheredAlong(Ray ray, uint bounces, inout Chance chance)
             material,
             reachOf(levelAt(reached, width, ray.along)),
             -ray.along);
+
+        if (bounce == 0)
+        {
+            found.far = hit.far;
+            found.facing = surface.facing;
+        }
+        else if (onlyThrough)
+        {
+            found.far += hit.far;
+        }
 
         if (any(surface.glow > 0.0))
         {
@@ -431,7 +484,7 @@ public float3 gatheredAlong(Ray ray, uint bounces, inout Chance chance)
                         hit.far));
             }
 
-            light += through * surface.glow * weight;
+            found.light += through * surface.glow * weight;
         }
 
         if (bounce == bounces)
@@ -441,13 +494,13 @@ public float3 gatheredAlong(Ray ray, uint bounces, inout Chance chance)
 
         Lobes lobes = lobesOf(surface, -ray.along);
 
-        light += through * arrivingAt(surface, lobes, max(frame.candidates / 4, 1), chance);
+        found.light += through * arrivingAt(surface, lobes, max(frame.candidates / 4, 1), chance);
 
         Scattered next = scattered(surface, lobes, chance);
 
         through *= next.weight;
 
-        if (bounce >= 2)
+        if (bounce >= BOUNCES_BEFORE_A_PATH_MAY_END)
         {
             float lasting = clamp(max(through.r, max(through.g, through.b)), 0.05, 1.0);
 
@@ -470,7 +523,8 @@ public float3 gatheredAlong(Ray ray, uint bounces, inout Chance chance)
         ray.spread += next.straight ? 0.0 : lobes.alpha * 0.25 + (next.rough ? 0.1 : 0.0);
         ray.density = next.density;
         ray.straight = next.straight;
+        onlyThrough = onlyThrough && next.straight;
     }
 
-    return light;
+    return found;
 }

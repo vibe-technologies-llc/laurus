@@ -1,3 +1,4 @@
+mod clock;
 mod plan;
 mod recorder;
 mod state;
@@ -6,13 +7,15 @@ use std::{ptr, sync::Arc};
 
 use laurus_platform::Size;
 
-pub use self::{
-    plan::Misdeclared,
-    recorder::{Kept, Ran, Recorder},
-};
 use self::{
+    clock::Clock,
     plan::{Declared, Version},
     recorder::Shape,
+};
+pub use self::{
+    clock::Timed,
+    plan::Misdeclared,
+    recorder::{Kept, Ran, Recorder},
 };
 use crate::{
     binding::Sampler,

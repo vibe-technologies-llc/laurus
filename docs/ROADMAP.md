@@ -39,13 +39,14 @@ scene, in a window whose colour is right.
   queue, with the dependency carried on a timeline, so acceleration-structure builds can leave
   the main queue without a second graph. A `Load` waits for what it copied; streaming needs one
   that is asked whether it has landed instead, and a heap that grows.
-- [L · 0.1.0] **Lighting in real time.** The reference accumulates on a still view (`render.md`)
-  and a moving one is noise. Left: reuse of light across pixels and frames, then a denoiser over
-  the light divided by what the surface reflects, fed by the motion the G-buffer already
-  writes; the reference is the ground truth it is compared to. Hans stopped at per-pixel
-  resampling with a variance-guided filter.
-- [M · 0.1.0] **Edges without stairs.** The jitter is there and only accumulation uses it: a
-  resolve across frames with rejection by what moved, before the display mapping.
+- [L · 0.1.0] **The frame on time.** The live picture is right (`render.md`, *Reconstruction*)
+  and late: at 1920x1080 the development machine takes 12 ms over Crytek's Sponza, 23 over
+  Intel's and 32 over Bistro, two thirds of it in rays. Left: tracing fewer pixels than are
+  shown, with `resolved` gathering the difference from the jitter; then a governor that moves the
+  traced size and the `Turns` by the time the device took.
+- [S · 0.1.0] **Cloth where it has just come into view.** A heavily woven curtain sparkles for the
+  first dozen frames after it is uncovered: the filter asks its neighbours for the same shading
+  normal and finds none.
 - [L · 0.1.0] **Three sample scenes, lit.** Amazon Lumberyard Bistro, Intel's new Sponza and
   Crytek's Sponza, each imported, lit with a sun, a sky and its own lamps in photometric units,
   with a camera placed, and opened by name from the `laurus` command. The scenes are large and

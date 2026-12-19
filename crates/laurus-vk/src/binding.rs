@@ -71,6 +71,8 @@ pub struct Laid {
     pub sets: Vec<vk::DescriptorSetLayout>,
     pub textures_at: Option<usize>,
     pub bindings: &'static [Binding],
+    pub used: &'static [Binding],
+    pub program: &'static str,
     pub pushed_bytes: u32,
     pub device: Arc<device::Shared>,
 }
@@ -106,6 +108,8 @@ impl Laid {
             sets: Vec::new(),
             textures_at: None,
             bindings: program.bindings,
+            used: program.used,
+            program: program.name,
             pushed_bytes: program.push_constant_bytes,
             device: Arc::clone(device),
         };

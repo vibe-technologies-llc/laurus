@@ -10,10 +10,15 @@ use crate::{
 
 #[cfg(target_os = "linux")]
 mod here {
-    use std::{num::NonZeroU32, path::Path, time::Instant};
+    use std::{
+        num::NonZeroU32,
+        path::Path,
+        time::{Duration, Instant},
+    };
 
     use laurus_runtime::{
-        Capture, Extent, Folders, Gpu, Request, Session, Size, Stage, Validation, captured,
+        Capture, Extent, Filming, Folders, Gpu, Request, Session, Size, Stage, Timed, Validation,
+        captured,
     };
 
     use crate::{asked::Asked, error::Result};
@@ -26,6 +31,16 @@ mod here {
         let stage = Stage::open(&gpu, scene, &Folders::of_this_person()?)?;
 
         Ok((gpu, stage))
+    }
+
+    fn print_times(timed: &[Timed]) {
+        let whole = timed.iter().map(|one| one.took).sum::<Duration>();
+
+        for Timed { pass, took } in timed {
+            println!("{pass:>12} {:7.3} ms", took.as_secs_f64() * 1e3);
+        }
+
+        println!("{:>12} {:7.3} ms", "together", whole.as_secs_f64() * 1e3);
     }
 
     pub fn done(asked: Asked) -> Result<()> {
@@ -60,21 +75,26 @@ mod here {
                 scene,
                 view,
                 frames,
+                pace,
                 size: [width, height],
                 hdr,
+                times,
                 into,
             } => {
                 let started = Instant::now();
                 let (gpu, stage) = staged(&scene)?;
                 let staged = started.elapsed();
 
-                captured(
+                let timed = captured(
                     &gpu,
                     &stage,
                     &Capture {
                         view: view.as_deref(),
                         size: Size { width, height },
                         frames,
+                        filming: pace.map_or(Filming::Settled, |metres_a_second| {
+                            Filming::Walking { metres_a_second }
+                        }),
                         hdr,
                         into: &into,
                     },
@@ -86,6 +106,10 @@ mod here {
                     (started.elapsed() - staged).as_secs_f32(),
                     staged.as_secs_f32()
                 );
+
+                if times {
+                    print_times(&timed);
+                }
             }
         }
 

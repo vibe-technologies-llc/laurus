@@ -46,8 +46,12 @@ pub enum Error {
     EntryNotInTheProgram { name: &'static CStr, stage: Stage },
     #[error("the program binds an array at {binding} of set {set}, which nothing here fills")]
     BindsMoreThanOne { set: u32, binding: u32 },
-    #[error("a pass binds nothing to {binding} of set {set}, which its program reads")]
-    NothingBound { set: u32, binding: u32 },
+    #[error("a pass binds nothing to {binding} of set {set}, which {program} reads")]
+    NothingBound {
+        program: &'static str,
+        set: u32,
+        binding: u32,
+    },
     #[error("a pass binds something twice, or where its program has no {binding} in set {set}")]
     NotBoundHere { set: u32, binding: u32 },
     #[error("a pass binds to {binding} of set {set} what its program does not declare there")]
@@ -170,6 +174,8 @@ pub enum Op {
     CreatingAnImageView,
     CreatingASemaphore,
     CreatingACommandPool,
+    CreatingAQueryPool,
+    ReadingAQueryPool,
     AllocatingCommandBuffers,
     AcquiringAnImage,
     WaitingForAFrame,
@@ -216,6 +222,8 @@ impl fmt::Display for Op {
             Self::CreatingAnImageView => "creating an image view",
             Self::CreatingASemaphore => "creating a semaphore",
             Self::CreatingACommandPool => "creating a command pool",
+            Self::CreatingAQueryPool => "creating a query pool",
+            Self::ReadingAQueryPool => "reading a query pool",
             Self::AllocatingCommandBuffers => "allocating command buffers",
             Self::AcquiringAnImage => "acquiring a swapchain image",
             Self::WaitingForAFrame => "waiting for an earlier frame to finish",

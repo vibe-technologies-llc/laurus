@@ -8,6 +8,7 @@ use crate::{
     air::{dome, sunlight_at_the_ground},
     alias::picks,
     error::{Error, Result},
+    lasting::Lasting,
     scene::{Lamp, Placing, Scene, Sky, View},
     shaders,
     world::{MeshId, World},
@@ -23,11 +24,46 @@ const FOUR_PI: f32 = 4.0 * std::f32::consts::PI;
 const SECONDS_AN_EYE_TAKES: f32 = 0.35;
 const HALTON: [u32; 2] = [2, 3];
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Turns {
+    All,
+    EveryOther,
+    OneInFour,
+}
+
+impl Turns {
+    const fn frames(self) -> u32 {
+        match self {
+            Self::All => 1,
+            Self::EveryOther => 2,
+            Self::OneInFour => 4,
+        }
+    }
+
+    const fn over(self, size: Size) -> Size {
+        let Size { width, height } = size;
+
+        match self {
+            Self::All => size,
+            Self::EveryOther => Size {
+                width: width.div_ceil(2),
+                height,
+            },
+            Self::OneInFour => Size {
+                width: width.div_ceil(2),
+                height: height.div_ceil(2),
+            },
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Effort {
     pub bounces: u32,
     pub candidates: u32,
     pub brightest: f32,
+    pub turns: Turns,
+    pub reconstructed: bool,
 }
 
 impl Effort {
@@ -35,11 +71,15 @@ impl Effort {
         bounces: 3,
         candidates: 8,
         brightest: 10.0,
+        turns: Turns::EveryOther,
+        reconstructed: true,
     };
     pub const REFERENCE: Self = Self {
         bounces: 8,
         candidates: 16,
         brightest: 25.0,
+        turns: Turns::All,
+        reconstructed: false,
     };
 }
 
@@ -66,10 +106,13 @@ struct Looked {
 pub struct Eye {
     pub(crate) mean: Kept,
     pub(crate) metered: Kept,
+    pub(crate) lasting: Lasting,
     before: Option<Looked>,
     settled: u32,
     index: u32,
     table: Option<LightTable>,
+    lights_made: u32,
+    lights_seen: u32,
 }
 
 #[derive(PartialEq)]
@@ -101,6 +144,9 @@ pub(crate) struct Readied {
     pub cut: Vec<Draw>,
     pub size: Size,
     pub settled: u32,
+    pub follows: bool,
+    pub same_lights: bool,
+    lights_made: u32,
     pub share_of_new_light: f32,
     looked: Looked,
 }
@@ -299,6 +345,14 @@ impl Readied {
     pub const fn view(&self) -> &View {
         &self.looked.view
     }
+
+    pub const fn traced_over(&self) -> Size {
+        self.looked.effort.turns.over(self.size)
+    }
+
+    pub const fn reconstructs(&self) -> bool {
+        self.looked.effort.reconstructed
+    }
 }
 
 impl Eye {
@@ -318,7 +372,12 @@ impl Eye {
         let of = Glowing::of(scene, world)?;
         let table = match self.table.take() {
             Some(table) if table.of == of => table,
-            _ => LightTable::made(world, of)?,
+
+            _ => {
+                self.lights_made += 1;
+
+                LightTable::made(world, of)?
+            }
         };
 
         Ok(self.table.insert(table))
@@ -356,6 +415,12 @@ impl Eye {
         let count = table.count;
         let first_of = table.first_of.clone();
 
+        let lights_made = self.lights_made;
+        let same_lights = lights_made == self.lights_seen;
+        let follows = self
+            .before
+            .as_ref()
+            .is_some_and(|before| before.effort.reconstructed && before.size == size);
         let before = self.before.as_ref().unwrap_or(&looked);
         let basis = Basis::of(view, size);
         let basis_before = Basis::of(&before.view, size);
@@ -461,6 +526,7 @@ impl Eye {
             bounces: effort.bounces,
             candidates: effort.candidates,
             brightest: effort.brightest,
+            turns: effort.turns.frames(),
         };
 
         Ok(Readied {
@@ -474,6 +540,9 @@ impl Eye {
             cut,
             size,
             settled,
+            follows,
+            same_lights,
+            lights_made,
             share_of_new_light: share_of_new_light(since_the_last),
             looked,
         })
@@ -482,6 +551,7 @@ impl Eye {
     pub(crate) fn saw(&mut self, readied: Readied) {
         self.before = Some(readied.looked);
         self.settled = readied.settled + 1;
+        self.lights_seen = readied.lights_made;
         self.index = self.index.wrapping_add(1);
     }
 }

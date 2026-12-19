@@ -26,7 +26,7 @@ pub use crate::{
     format::Format,
     graph::{
         Draw, Filling, Graph, Kept, Misdeclared, Over, Pass, Picture, Ran, Reading, Recorder,
-        Records, Shared, Structure,
+        Records, Shared, Structure, Timed,
     },
     heap::{Heap, Placed},
     instance::{Complaint, Complaints, Instance, Validation},

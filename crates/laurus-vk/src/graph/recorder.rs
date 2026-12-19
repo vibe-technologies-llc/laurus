@@ -5,7 +5,7 @@ use laurus_platform::Size;
 use parking_lot::Mutex;
 
 use super::{
-    Bound, Does, Graph, Onto, Over, Reading, Shared, THE_FRAME, Work,
+    Bound, Clock, Does, Graph, Onto, Over, Reading, Shared, THE_FRAME, Timed, Work,
     plan::{Declared, Plan, Version},
     state::{Moved, State, Use},
 };
@@ -148,6 +148,7 @@ struct Flight {
     recorded_for: Submission,
     sets: Sets,
     given: Option<Buffer>,
+    clock: Clock,
 }
 
 struct Recorded {
@@ -200,6 +201,7 @@ pub struct Recorder {
     pool: Vec<Pooled>,
     flights: Vec<Flight>,
     next: usize,
+    timed: Vec<Timed>,
     commands: vk::CommandPool,
     device: Arc<device::Shared>,
 }
@@ -228,6 +230,18 @@ impl Work<'_> {
         bound && indexed && self.laid().is_none_or(|laid| laid.is_of(device))
     }
 
+    const fn name(&self) -> &'static str {
+        match &self.does {
+            Does::Read { .. } => "read",
+            Does::Build { .. } => "build",
+
+            _ => match self.laid() {
+                Some(laid) => laid.program,
+                None => "",
+            },
+        }
+    }
+
     const fn laid(&self) -> Option<&Laid> {
         match &self.does {
             Does::Fill { pipeline, .. } => Some(pipeline.laid()),
@@ -238,7 +252,9 @@ impl Work<'_> {
     }
 
     fn binds_what_its_program_declares(&self) -> Result<()> {
-        let declared = self.laid().map_or(&[][..], |laid| laid.bindings);
+        let (declared, used) = self
+            .laid()
+            .map_or((&[][..], &[][..]), |laid| (laid.bindings, laid.used));
 
         for (index, (binding, bound)) in self.bound.iter().enumerate() {
             let twice = self.bound[..index]
@@ -278,12 +294,13 @@ impl Work<'_> {
             }
         }
 
-        match declared
+        match used
             .iter()
             .filter(|wanted| !is_the_table_of_textures(wanted))
             .find(|wanted| !self.bound.iter().any(|(binding, _)| binding == *wanted))
         {
             Some(missing) => Err(Error::NothingBound {
+                program: self.name(),
                 set: missing.set,
                 binding: missing.binding,
             }),
@@ -472,6 +489,7 @@ impl Recorder {
             pool: Vec::new(),
             flights: Vec::new(),
             next: 0,
+            timed: Vec::new(),
             commands: unsafe { raw.create_command_pool(&pooled, None) }
                 .map_err(Op::CreatingACommandPool.failed())?,
             device: Arc::clone(device),
@@ -490,10 +508,15 @@ impl Recorder {
                 recorded_for: Submission::default(),
                 sets: Sets::new(device),
                 given: None,
+                clock: Clock::new(device),
             });
         }
 
         Ok(recorder)
+    }
+
+    pub fn timed(&self) -> &[Timed] {
+        &self.timed
     }
 
     pub fn run(&mut self, graph: Graph<'_>) -> Result<Ran> {
@@ -649,6 +672,7 @@ impl Recorder {
         self.next = (flight + 1) % self.flights.len();
         self.device.wait_for(self.flights[flight].recorded_for)?;
         self.flights[flight].sets.start_over()?;
+        self.timed = self.flights[flight].clock.read()?;
 
         for pooled in &mut self.pool {
             pooled.used = false;
@@ -901,6 +925,10 @@ impl Recorder {
         }
         .map_err(Op::RecordingCommands.failed())?;
 
+        self.flights[flight]
+            .clock
+            .starts(commands, plan.order.len())?;
+
         for pass in &plan.order {
             let work = &works[*pass];
 
@@ -1019,6 +1047,8 @@ impl Recorder {
                     read_into.push((*reading, buffer));
                 }
             }
+
+            self.flights[flight].clock.passed(commands, work.name());
         }
 
         if let Some(Pictured { place, state }) = &mut pictured

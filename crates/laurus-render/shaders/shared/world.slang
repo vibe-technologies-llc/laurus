@@ -222,7 +222,7 @@ public Reached reachedIn(Instance instance, Triangle triangle, float2 between)
     Reached reached;
 
     reached.place = a * weights.x + b * weights.y + c * weights.z;
-    reached.facing = spanned / area;
+    reached.facing = dot(spanned, spanned) > 0.0 ? normalize(spanned) : normals[0];
     reached.normal = dot(normal, normal) > 0.0 ? normalize(normal) : reached.facing;
     tangent = alongX * tangent.x + alongY * tangent.y + alongZ * tangent.z;
     tangent -= reached.normal * dot(reached.normal, tangent);

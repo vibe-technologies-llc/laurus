@@ -8,20 +8,34 @@ import shared.world;
 [[vk::binding(8, 0)]] RWTexture2D<float4> glow;
 [[vk::binding(9, 0)]] RWTexture2D<float4> facing;
 [[vk::binding(10, 0)]] RWTexture2D<float> away;
-[[vk::binding(11, 0)]] RWTexture2D<float2> motion;
+[[vk::binding(11, 0)]] RWTexture2D<float4> motion;
 
 static const float MOST_IN_A_HALF = 60000.0;
+static const float EDGE_ON = 1e-24;
+static const float MOST_OF_A_TEXTURE_A_PIXEL = 64.0;
 
 float2 betweenCorners(float3 a, float3 b, float3 c, float3 along)
 {
     float3 first = b - a;
     float3 second = c - a;
     float3 crossed = cross(along, second);
-    float inverse = 1.0 / dot(first, crossed);
+    float whole = dot(first, crossed);
+
+    if (abs(whole) < EDGE_ON)
+    {
+        return 1.0 / 3.0;
+    }
+
+    float inverse = 1.0 / whole;
     float over = -dot(a, crossed) * inverse;
     float under = dot(along, cross(-a, first)) * inverse;
 
     return float2(over, under);
+}
+
+float2 heldToATexture(float2 stretched)
+{
+    return clamp(stretched, -MOST_OF_A_TEXTURE_A_PIXEL, MOST_OF_A_TEXTURE_A_PIXEL);
 }
 
 float2 onScreen(float4x4 clipFromWorld, float3 place)
@@ -56,8 +70,8 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
         facing[pixel] = 0.0;
         away[pixel] = 0.0;
         motion[pixel] = before.w > 0.0
-            ? (before.xy / before.w * 0.5 + 0.5) * float2(frame.size) - at
-            : float2(0.0);
+            ? float4((before.xy / before.w * 0.5 + 0.5) * float2(frame.size) - at, 0.0, 0.0)
+            : float4(0.0);
 
         return;
     }
@@ -78,8 +92,10 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
 
     Reach reach;
 
-    reach.over = first * (nextOver.x - between.x) + second * (nextOver.y - between.y);
-    reach.under = first * (nextUnder.x - between.x) + second * (nextUnder.y - between.y);
+    reach.over = heldToATexture(
+        first * (nextOver.x - between.x) + second * (nextOver.y - between.y));
+    reach.under = heldToATexture(
+        first * (nextUnder.x - between.x) + second * (nextUnder.y - between.y));
     reach.level = -1.0;
 
     Reached reached = reachedIn(instance, triangle, between);
@@ -94,5 +110,8 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
     glow[pixel] = float4(min(surface.glow, MOST_IN_A_HALF), surface.bulge);
     facing[pixel] = float4(folded(surface.normal), folded(surface.facing));
     away[pixel] = dot(surface.place, frame.forward);
-    motion[pixel] = onScreen(frame.clipFromWorldBefore, before) - at;
+    motion[pixel] = float4(
+        onScreen(frame.clipFromWorldBefore, before) - at,
+        mul(frame.clipFromWorldBefore, float4(before, 1.0)).w,
+        0.0);
 }

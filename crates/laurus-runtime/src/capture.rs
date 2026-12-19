@@ -1,9 +1,10 @@
-use std::{ffi::CStr, path::Path, time::Duration};
+use std::{ffi::CStr, iter::repeat_n, path::Path, time::Duration};
 
+use glam::DVec3;
 use laurus_asset::write_whole;
 use laurus_color::{ImageDescription, Luminances, Primaries, Transfer};
 use laurus_platform::Size;
-use laurus_render::{Effort, Gpu, Shot, Studio, Validation};
+use laurus_render::{Effort, Gpu, Shot, Studio, Timed, Validation, View};
 use png::{BitDepth, ColorType, EncodingError, chunk::ChunkType};
 
 use crate::{
@@ -12,6 +13,7 @@ use crate::{
 };
 
 const APPLICATION: &CStr = c"laurus";
+const FRAME: Duration = Duration::from_nanos(16_666_667);
 const HDR: ImageDescription = ImageDescription {
     primaries: Primaries::BT2020,
     transfer: Transfer::Pq,
@@ -36,11 +38,19 @@ const FULL_RANGE: u8 = 1;
 const DESCRIBED_AS_SDR: [u8; 4] = [BT709_IN_H273, SRGB_IN_H273, RGB_IN_H273, FULL_RANGE];
 const DESCRIBED_AS_HDR: [u8; 4] = [BT2020_IN_H273, PQ_IN_H273, RGB_IN_H273, FULL_RANGE];
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Filming {
+    Settled,
+
+    Walking { metres_a_second: f32 },
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Capture<'a> {
     pub view: Option<&'a str>,
     pub size: Size,
     pub frames: u32,
+    pub filming: Filming,
     pub hdr: bool,
     pub into: &'a Path,
 }
@@ -93,38 +103,66 @@ fn encoded(capture: &Capture<'_>, samples: &[u8]) -> std::result::Result<Vec<u8>
     Ok(bytes)
 }
 
+fn walked(settled: Shot<'_>, frames_left: u32, metres_a_second: f32) -> Shot<'_> {
+    let metres_left = metres_a_second * (FRAME * frames_left).as_secs_f32();
+    let view = settled.view;
+    let right = view.toward.cross(view.up).normalize();
+
+    Shot {
+        view: View {
+            position: view.position - DVec3::from(right * metres_left),
+            ..view
+        },
+        effort: Effort::LIVE,
+        since_the_last: FRAME,
+        ..settled
+    }
+}
+
 pub fn without_a_window(validation: Validation) -> Result<Gpu> {
     Gpu::without_a_window(APPLICATION, validation).map_err(|source| Error::Render { source })
 }
 
-pub fn captured(gpu: &Gpu, stage: &Stage, capture: &Capture<'_>) -> Result<()> {
+pub fn captured(gpu: &Gpu, stage: &Stage, capture: &Capture<'_>) -> Result<Vec<Timed>> {
     let render = |source| Error::Render { source };
     let view = stage.view(capture.view)?;
     let mut studio = Studio::new(gpu).map_err(render)?;
 
-    let settled = studio
-        .settled(
+    let settled = Shot {
+        scene: stage.scene(),
+        view,
+        effort: Effort::REFERENCE,
+        size: capture.size,
+        since_the_last: Duration::MAX,
+    };
+    let pixels = if capture.hdr { &HDR } else { &SDR };
+
+    let filmed = match capture.filming {
+        Filming::Settled => studio.filmed(
             &stage.world,
-            &Shot {
-                scene: stage.scene(),
-                view,
-                effort: Effort::REFERENCE,
-                size: capture.size,
-                since_the_last: Duration::MAX,
-            },
-            capture.frames,
-        )
-        .map_err(render)?;
-    let pixels = studio
-        .developed(&settled, if capture.hdr { &HDR } else { &SDR })
-        .map_err(render)?;
+            repeat_n(settled, capture.frames as usize),
+            pixels,
+        ),
 
-    let bytes =
-        encoded(capture, &samples(&pixels, capture.size.width, capture.hdr)).map_err(|source| {
-            Error::EncodingACapture {
-                source: Box::new(source),
-            }
-        })?;
+        Filming::Walking { metres_a_second } => studio.filmed(
+            &stage.world,
+            (0..capture.frames)
+                .rev()
+                .map(|frames_left| walked(settled, frames_left, metres_a_second)),
+            pixels,
+        ),
+    };
+    let filmed = filmed.map_err(render)?;
 
-    write_whole(capture.into, &[&bytes]).map_err(|source| Error::Asset { source })
+    let bytes = encoded(
+        capture,
+        &samples(&filmed.developed, capture.size.width, capture.hdr),
+    )
+    .map_err(|source| Error::EncodingACapture {
+        source: Box::new(source),
+    })?;
+
+    write_whole(capture.into, &[&bytes]).map_err(|source| Error::Asset { source })?;
+
+    Ok(filmed.timed)
 }

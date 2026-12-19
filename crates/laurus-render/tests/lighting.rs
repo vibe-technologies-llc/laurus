@@ -1,4 +1,4 @@
-use std::{f32::consts::PI, time::Duration};
+use std::{f32::consts::PI, iter::repeat_n, time::Duration};
 
 use glam::{DVec3, Mat3, Vec3};
 use laurus_color::ImageDescription;
@@ -6,7 +6,7 @@ use laurus_core::{Coding, Corner, Grid};
 use laurus_platform::Size;
 use laurus_render::{
     ColoursIn, Cone, Cut, Effort, Exposure, Finish, Gpu, Lamp, Loader, Material, MeshId, Placing,
-    Room, Scene, Shape, Shot, Sky, Studio, Texels, Textured, Validation, View, World,
+    Room, Scene, Shape, Shot, Sky, Studio, Texels, Textured, Turns, Validation, View, World,
 };
 
 use crate::gpu_is_skipped;
@@ -164,25 +164,37 @@ impl Lit {
     }
 
     fn shot(&mut self, lamps: &[Lamp], sky: Sky, view: View, frames: u32) -> Vec<[f32; 4]> {
-        let settled = self
+        self.filmed(
+            lamps,
+            sky,
+            Effort::REFERENCE,
+            repeat_n(view, frames as usize),
+        )
+    }
+
+    fn filmed(
+        &mut self,
+        lamps: &[Lamp],
+        sky: Sky,
+        effort: Effort,
+        views: impl IntoIterator<Item = View>,
+    ) -> Vec<[f32; 4]> {
+        let shots = views.into_iter().map(|view| Shot {
+            scene: Scene {
+                placings: &self.placings,
+                lamps,
+                sky,
+            },
+            view,
+            effort,
+            size: PICTURE,
+            since_the_last: Duration::MAX,
+        });
+        let light = self
             .studio
-            .settled(
-                &self.world,
-                &Shot {
-                    scene: Scene {
-                        placings: &self.placings,
-                        lamps,
-                        sky,
-                    },
-                    view,
-                    effort: Effort::REFERENCE,
-                    size: PICTURE,
-                    since_the_last: Duration::MAX,
-                },
-                frames,
-            )
-            .expect("frames that ran");
-        let light = self.studio.light(&settled).expect("a picture");
+            .filmed(&self.world, shots, &ImageDescription::UNDESCRIBED)
+            .expect("frames that ran")
+            .light;
 
         assert!(light.iter().flatten().all(|part| part.is_finite()));
 
@@ -190,13 +202,7 @@ impl Lit {
     }
 
     fn nits(&mut self, lamps: &[Lamp], sky: Sky, view: View, frames: u32) -> Vec3 {
-        let light = self.shot(lamps, sky, view, frames);
-        let together = light
-            .iter()
-            .map(|[red, green, blue, _]| Vec3::new(*red, *green, *blue))
-            .sum::<Vec3>();
-
-        together / light.len() as f32 * NITS_AT_ONE
+        mean_nits(&self.shot(lamps, sky, view, frames))
     }
 
     fn heard_nothing(&self) {
@@ -204,6 +210,15 @@ impl Lit {
 
         assert_eq!(complaints.heard, 0, "{:?}", complaints.kept);
     }
+}
+
+fn mean_nits(light: &[[f32; 4]]) -> Vec3 {
+    let together = light
+        .iter()
+        .map(|[red, green, blue, _]| Vec3::new(*red, *green, *blue))
+        .sum::<Vec3>();
+
+    together / light.len() as f32 * NITS_AT_ONE
 }
 
 fn near(found: Vec3, wanted: f32, share: f32) -> bool {
@@ -313,6 +328,105 @@ fn a_glowing_square_lights_a_floor_by_the_share_of_the_view_it_fills() {
     let found = lit.nits(&[], NIGHT, down_at_the_floor(NO_STOPS), 64);
 
     assert!(near(found, wanted, 0.02), "{found} against {wanted}");
+
+    lit.heard_nothing();
+}
+
+fn walked(view: View, step: DVec3, frames: u32) -> impl Iterator<Item = View> {
+    (0..frames).map(move |frame| View {
+        position: view.position + step * f64::from(frame),
+        ..view
+    })
+}
+
+#[test]
+fn light_reused_across_pixels_and_frames_is_as_bright_as_it_should_be_still_or_moving() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let reflects = 0.5_f32;
+    let mut room = Lit::of(
+        &Chamber {
+            half: 2.0,
+            material: matt(reflects, 3.0),
+        }
+        .squares(),
+    );
+    let in_the_room = held(DVec3::ZERO, Vec3::NEG_Z, Vec3::Y, NO_STOPS);
+    let wanted_in_the_room = 3.0
+        * (0..=Effort::LIVE.bounces as i32)
+            .map(|bounce| reflects.powi(bounce))
+            .sum::<f32>();
+
+    let mut lit = Lit::of(&[floor(0.5)]);
+    let lamp = Lamp {
+        at: DVec3::new(0.0, 4.0, 0.0),
+        toward: Vec3::NEG_Y,
+        candela: Vec3::splat(160.0),
+        radius: 0.01,
+        cone: None,
+    };
+    let wanted_on_the_floor = 160.0 / 16.0 * 0.5 / PI;
+
+    for turns in [Turns::All, Turns::EveryOther, Turns::OneInFour] {
+        let effort = Effort {
+            turns,
+            ..Effort::LIVE
+        };
+
+        for step in [DVec3::ZERO, DVec3::X * 0.001] {
+            let found = mean_nits(&room.filmed(&[], NIGHT, effort, walked(in_the_room, step, 32)));
+            let on_the_floor = mean_nits(&lit.filmed(
+                &[lamp],
+                NIGHT,
+                effort,
+                walked(down_at_the_floor(NO_STOPS), step, 32),
+            ));
+
+            assert!(
+                near(found, wanted_in_the_room, 0.015),
+                "{turns:?} {step}: {found} against {wanted_in_the_room}"
+            );
+            assert!(
+                near(on_the_floor, wanted_on_the_floor, 0.015),
+                "{turns:?} {step}: {on_the_floor} against {wanted_on_the_floor}"
+            );
+        }
+    }
+
+    room.heard_nothing();
+    lit.heard_nothing();
+}
+
+#[test]
+fn a_still_view_played_live_settles_into_the_mean_of_what_was_traced() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let mut lit = Lit::of(&[
+        floor(0.5),
+        Square {
+            centre: Vec3::Y * 2.0,
+            right: Vec3::X * 1.5,
+            up: Vec3::Z * 1.5,
+            material: matt(0.5, 10.0),
+        },
+    ]);
+    let view = down_at_the_floor(NO_STOPS);
+    let deep_enough = Effort {
+        bounces: Effort::LIVE.bounces,
+        ..Effort::REFERENCE
+    };
+
+    let still = mean_nits(&lit.filmed(&[], NIGHT, Effort::LIVE, repeat_n(view, 400)));
+    let wanted = mean_nits(&lit.filmed(&[], NIGHT, deep_enough, repeat_n(view, 256)));
+
+    assert!(
+        (still - wanted).abs().max_element() < wanted.x * 0.01,
+        "{still} against {wanted}"
+    );
 
     lit.heard_nothing();
 }
@@ -428,11 +542,11 @@ fn a_metered_picture_is_shown_alike_however_bright_the_scene_is() {
             Exposure::Metered { brighter: 0.0 },
         );
 
-        let settled = lit
+        let pixels = lit
             .studio
-            .settled(
+            .filmed(
                 &lit.world,
-                &Shot {
+                [Shot {
                     scene: Scene {
                         placings: &lit.placings,
                         lamps: &[],
@@ -442,14 +556,11 @@ fn a_metered_picture_is_shown_alike_however_bright_the_scene_is() {
                     effort: Effort::REFERENCE,
                     size: PICTURE,
                     since_the_last: Duration::MAX,
-                },
-                1,
+                }],
+                &ImageDescription::UNDESCRIBED,
             )
-            .expect("a frame that ran");
-        let pixels = lit
-            .studio
-            .developed(&settled, &ImageDescription::UNDESCRIBED)
-            .expect("a picture");
+            .expect("a frame that ran")
+            .developed;
 
         lit.heard_nothing();
 

@@ -5,6 +5,7 @@ mod encoding;
 mod error;
 mod eye;
 mod gpu;
+mod lasting;
 mod painter;
 mod renderer;
 mod scene;
@@ -15,17 +16,17 @@ pub mod shaders {
     include!(concat!(env!("OUT_DIR"), "/shaders/shaders.rs"));
 }
 
-pub use laurus_vk::{Complaint, Complaints, Validation};
+pub use laurus_vk::{Complaint, Complaints, Timed, Validation};
 
 pub use crate::{
     display::display_for,
     error::{Error, Result},
-    eye::{Effort, Eye, Shot},
+    eye::{Effort, Eye, Shot, Turns},
     gpu::Gpu,
     painter::Painter,
     renderer::{Drawn, Renderer, Seen, developed_into, pattern_into, shown_into},
     scene::{Cone, Exposure, Lamp, Placing, Scene, Sky, View},
-    studio::{Settled, Studio},
+    studio::{Filmed, Studio},
     world::{
         ColoursIn, Cut, Finish, Loader, Material, MaterialId, MeshId, Room, RoughnessIn, Shape,
         Texels, TextureId, Textured, World,

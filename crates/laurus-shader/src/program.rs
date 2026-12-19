@@ -1,11 +1,11 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::{
     error::{Error, Result, Unmirrored},
     reflection::{
         DESCRIPTOR, Member, PUSH_CONSTANTS, Parameter, READ_AND_WRITTEN, Reflection, Type, UNIFORM,
     },
-    spirv::EntryPoint,
+    spirv::{EntryPoint, Slot},
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -164,6 +164,7 @@ pub struct Binding {
     pub binding: u32,
     pub kind: Kind,
     pub count: Count,
+    pub used: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -388,7 +389,11 @@ enum Bound {
     PushConstants { bytes: u32 },
 }
 
-fn bound(parameter: &Parameter, gathering: &mut Gathering<'_>) -> Result<Option<Bound>> {
+fn bound(
+    parameter: &Parameter,
+    slots: &BTreeSet<Slot>,
+    gathering: &mut Gathering<'_>,
+) -> Result<Option<Bound>> {
     let Some(slot) = &parameter.binding else {
         return Ok(None);
     };
@@ -462,6 +467,10 @@ fn bound(parameter: &Parameter, gathering: &mut Gathering<'_>) -> Result<Option<
             binding: slot.index,
             kind,
             count,
+            used: slots.contains(&Slot {
+                set: slot.space,
+                binding: slot.index,
+            }),
         })
     }))
 }
@@ -471,6 +480,7 @@ impl Program {
         name: &str,
         spirv: Vec<u32>,
         entry_points: Vec<EntryPoint>,
+        slots: &BTreeSet<Slot>,
         reflection: &Reflection,
         structs: &mut Structs,
     ) -> Result<Self> {
@@ -496,7 +506,7 @@ impl Program {
         let mut push_constant_bytes = 0;
 
         for parameter in &reflection.parameters {
-            match bound(parameter, &mut gathering)? {
+            match bound(parameter, slots, &mut gathering)? {
                 Some(Bound::Descriptor(binding)) => bindings.push(binding),
                 Some(Bound::PushConstants { bytes }) => push_constant_bytes = bytes,
 

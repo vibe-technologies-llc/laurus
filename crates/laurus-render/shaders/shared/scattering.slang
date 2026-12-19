@@ -7,6 +7,8 @@ import shared.world;
 
 static const float SMOOTHEST = 0.002;
 static const float LEAST_SHARE_OF_A_LOBE = 0.1;
+public static const float SMOOTH_AS_A_MIRROR = 0.4;
+public static const float NOT_TRACED = -1.0;
 
 public struct Scattered
 {
@@ -54,20 +56,45 @@ float2 wholeReflection(float roughness, float cosine)
     return float2(-1.04, 1.04) * bent + fitted.zw;
 }
 
+float3 wholeOf(Surface surface, float cosine, out float3 brightened)
+{
+    float2 fitted = wholeReflection(surface.roughness, cosine);
+    float edge = saturate(50.0 * dot(surface.specular, float3(1.0 / 3.0)));
+    float lost = max(fitted.x + fitted.y, 0.05);
+
+    brightened = 1.0 + surface.specular * (1.0 / lost - 1.0);
+
+    return saturate(saturate(surface.specular * fitted.x + edge * fitted.y) * brightened);
+}
+
+public float3 specularShareOf(Surface surface, float3 from)
+{
+    float3 brightened;
+
+    return surface.transmission > 0.0
+        ? float3(1.0)
+        : max(wholeOf(surface, max(dot(surface.normal, from), 1e-3), brightened), 1e-3);
+}
+
+public float3 diffuseShareOf(Surface surface, float3 from)
+{
+    float3 brightened;
+    float3 whole = wholeOf(surface, max(dot(surface.normal, from), 1e-3), brightened);
+
+    return surface.diffuse * (1.0 - whole) * (1.0 - surface.transmission);
+}
+
 public Lobes lobesOf(Surface surface, float3 from)
 {
     float cosine = max(dot(surface.normal, from), 1e-3);
-    float2 fitted = wholeReflection(surface.roughness, cosine);
-    float edge = saturate(50.0 * dot(surface.specular, float3(1.0 / 3.0)));
-    float3 whole = saturate(surface.specular * fitted.x + edge * fitted.y);
-    float lost = max(fitted.x + fitted.y, 0.05);
+    float3 brightened;
+    float3 whole = wholeOf(surface, cosine, brightened);
     Lobes lobes;
 
     lobes.from = from;
     lobes.normal = surface.normal;
     lobes.specular = surface.specular;
-    lobes.brightened = 1.0 + surface.specular * (1.0 / lost - 1.0);
-    whole = saturate(whole * lobes.brightened);
+    lobes.brightened = brightened;
     lobes.diffuse = surface.diffuse * (1.0 - whole) * (1.0 - surface.transmission);
     lobes.alpha = max(surface.roughness * surface.roughness, SMOOTHEST);
 

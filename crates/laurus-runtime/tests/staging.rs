@@ -7,7 +7,7 @@ use std::{
 };
 
 use laurus_runtime::{
-    Capture, Error, Folders, Gpu, Size, Stage, Validation, captured, without_a_window,
+    Capture, Error, Filming, Folders, Gpu, Size, Stage, Validation, captured, without_a_window,
 };
 
 use crate::gpu_is_skipped;
@@ -166,6 +166,7 @@ fn a_scene_is_staged_as_it_is_written_and_captured_with_its_colour_described() {
             height: 33,
         },
         frames: 1,
+        filming: Filming::Settled,
         hdr: false,
         into: &into,
     };

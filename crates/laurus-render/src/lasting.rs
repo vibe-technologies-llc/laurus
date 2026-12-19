@@ -1,0 +1,467 @@
+use laurus_platform::Size;
+use laurus_vk::{
+    Compute, Format, Graph, Kept, Pass, Picture, Records, Sampler, Structure, shader::Binding,
+};
+
+use crate::{
+    error::Result,
+    eye::Readied,
+    gpu::Gpu,
+    painter::{Surfaces, shows_the_world},
+    shaders::{
+        Blending, Easing, Merged, Resolving, Reusing, Smoothing, blended, bounced, composed, eased,
+        lit, merged, resolved, reused, smoothed,
+    },
+    world::World,
+};
+
+const BYTES_OF_A_RESERVOIR: u64 = 16;
+const BYTES_OF_A_BOUNCE: u64 = 32;
+const STEPS_OF_SMOOTHING: [u32; 5] = [1, 2, 4, 8, 16];
+const STILL_FRAMES_TO_EASE_FROM: f32 = 48.0;
+const STILL_FRAMES_TO_EASE_BY: f32 = 256.0;
+
+#[derive(Default)]
+pub struct Lasting {
+    facing: Kept,
+    away: Kept,
+    reservoirs: Kept,
+    bounces: Kept,
+    scattered: Kept,
+    mirrored: Kept,
+    moments: Kept,
+    resolved: Kept,
+}
+
+#[derive(Clone, Copy)]
+pub struct Given {
+    pub structure: Structure,
+    pub surfaces: Surfaces,
+    pub sky: Picture,
+    pub metered: Option<Picture>,
+}
+
+#[derive(Clone, Copy)]
+struct Light {
+    scattered: Picture,
+    mirrored: Picture,
+}
+
+#[derive(Clone, Copy)]
+struct Chosen {
+    held: Records,
+    fresh: Picture,
+}
+
+#[derive(Clone, Copy)]
+struct Bounces {
+    held: Records,
+    fresh: Picture,
+    sharp: Picture,
+}
+
+#[derive(Clone, Copy)]
+struct Before {
+    facing: Picture,
+    away: Picture,
+}
+
+pub struct Reconstruction {
+    reused: Compute,
+    bounced: Compute,
+    merged: Compute,
+    lit: Compute,
+    blended: Compute,
+    smoothed: Compute,
+    composed: Compute,
+    resolved: Compute,
+    eased: Compute,
+}
+
+pub struct Reconstructed {
+    pub raw: Picture,
+    pub resolved: Picture,
+}
+
+fn knows_the_surfaces(pass: &mut Pass<'_, '_>, surfaces: &Surfaces) {
+    pass.reads(lit::bound::DIFFUSE, surfaces.diffuse)
+        .reads(lit::bound::SPECULAR, surfaces.specular)
+        .reads(lit::bound::GLOW, surfaces.glow)
+        .reads(lit::bound::FACING, surfaces.facing)
+        .reads(lit::bound::AWAY, surfaces.away);
+}
+
+impl Before {
+    const fn of(surfaces: &Surfaces) -> Self {
+        Self {
+            facing: surfaces.facing,
+            away: surfaces.away,
+        }
+    }
+}
+
+fn bytes_for(size: Size, each: u64) -> u64 {
+    u64::from(size.width) * u64::from(size.height) * each
+}
+
+fn remembers(pass: &mut Pass<'_, '_>, at: Binding, had: Option<Records>) {
+    match had {
+        Some(had) => pass.reads_records(at, had),
+        None => pass.is_given(at, &[0; BYTES_OF_A_BOUNCE as usize]),
+    };
+}
+
+impl Reconstruction {
+    pub fn new(gpu: &Gpu) -> Result<Self> {
+        let device = gpu.device();
+
+        Ok(Self {
+            reused: Compute::new(device, &reused::PROGRAM, &reused::COMPUTE_MAIN)?,
+            bounced: Compute::new(device, &bounced::PROGRAM, &bounced::COMPUTE_MAIN)?,
+            merged: Compute::new(device, &merged::PROGRAM, &merged::COMPUTE_MAIN)?,
+            lit: Compute::new(device, &lit::PROGRAM, &lit::COMPUTE_MAIN)?,
+            blended: Compute::new(device, &blended::PROGRAM, &blended::COMPUTE_MAIN)?,
+            smoothed: Compute::new(device, &smoothed::PROGRAM, &smoothed::COMPUTE_MAIN)?,
+            composed: Compute::new(device, &composed::PROGRAM, &composed::COMPUTE_MAIN)?,
+            resolved: Compute::new(device, &resolved::PROGRAM, &resolved::COMPUTE_MAIN)?,
+            eased: Compute::new(device, &eased::PROGRAM, &eased::COMPUTE_MAIN)?,
+        })
+    }
+
+    fn reused<'a>(
+        &'a self,
+        graph: &mut Graph<'a>,
+        world: &'a World,
+        lasting: &'a Lasting,
+        readied: &Readied,
+        given: &Given,
+        before: Option<Before>,
+    ) -> Chosen {
+        let size = readied.size;
+        let bytes = bytes_for(size, BYTES_OF_A_RESERVOIR);
+        let had = graph
+            .records_left_in(&lasting.reservoirs, bytes)
+            .filter(|_| before.is_some() && readied.same_lights);
+        let blank = graph.records(bytes);
+        let fresh = graph.picture(size, Format::FourHalves);
+        let reusing = Reusing {
+            remembers: had.is_some().into(),
+        };
+        let before = before.unwrap_or_else(|| Before::of(&given.surfaces));
+
+        let mut pass = graph.compute(&self.reused, size, &reusing.bytes());
+
+        shows_the_world(&mut pass, world, readied);
+        knows_the_surfaces(&mut pass, &given.surfaces);
+        pass.traces(reused::bound::TRACED, given.structure)
+            .shares(reused::bound::LIGHTS, &readied.lights)
+            .shares(reused::bound::LAMPS, &readied.lamps)
+            .reads(reused::bound::MOTION, given.surfaces.motion)
+            .reads(reused::bound::FACING_BEFORE, before.facing)
+            .reads(reused::bound::AWAY_BEFORE, before.away);
+        remembers(&mut pass, reused::bound::BEFORE, had);
+
+        let chosen = Chosen {
+            held: pass.writes_records(reused::bound::HELD, blank),
+            fresh: pass.writes(reused::bound::FRESH, fresh),
+        };
+
+        graph.keep_records(chosen.held, &lasting.reservoirs);
+
+        chosen
+    }
+
+    fn bounced<'a>(
+        &'a self,
+        graph: &mut Graph<'a>,
+        world: &'a World,
+        readied: &Readied,
+        given: &Given,
+    ) -> Bounces {
+        let size = readied.size;
+        let blank = graph.records(bytes_for(size, BYTES_OF_A_BOUNCE));
+        let [fresh, sharp] = [(); 2].map(|()| graph.picture(size, Format::FourHalves));
+        let mut pass = graph.compute(&self.bounced, readied.traced_over(), &[]);
+
+        shows_the_world(&mut pass, world, readied);
+        knows_the_surfaces(&mut pass, &given.surfaces);
+        pass.traces(bounced::bound::TRACED, given.structure)
+            .shares(bounced::bound::LIGHTS, &readied.lights)
+            .shares(bounced::bound::LAMPS, &readied.lamps)
+            .reads(bounced::bound::SKY, given.sky)
+            .reads(bounced::bound::METERED, given.metered.unwrap_or(given.sky));
+
+        Bounces {
+            held: pass.writes_records(bounced::bound::ARRIVED, blank),
+            fresh: pass.writes(bounced::bound::FRESH, fresh),
+            sharp: pass.writes(bounced::bound::SHARP, sharp),
+        }
+    }
+
+    fn merged<'a>(
+        &'a self,
+        graph: &mut Graph<'a>,
+        lasting: &'a Lasting,
+        readied: &Readied,
+        given: &Given,
+        bounces: Bounces,
+        before: Option<Before>,
+    ) -> Bounces {
+        let size = readied.size;
+        let bytes = bytes_for(size, BYTES_OF_A_BOUNCE);
+        let had = graph
+            .records_left_in(&lasting.bounces, bytes)
+            .filter(|_| before.is_some());
+        let blank = graph.records(bytes);
+        let merging = Merged {
+            remembers: had.is_some().into(),
+        };
+        let before = before.unwrap_or_else(|| Before::of(&given.surfaces));
+
+        let mut pass = graph.compute(&self.merged, size, &merging.bytes());
+
+        knows_the_surfaces(&mut pass, &given.surfaces);
+        pass.shares(merged::bound::FRAME, &readied.frame)
+            .reads(merged::bound::MOTION, given.surfaces.motion)
+            .reads(merged::bound::FACING_BEFORE, before.facing)
+            .reads(merged::bound::AWAY_BEFORE, before.away)
+            .reads_records(merged::bound::ARRIVED, bounces.held);
+        remembers(&mut pass, merged::bound::BEFORE, had);
+
+        let held = pass.writes_records(merged::bound::HELD, blank);
+
+        graph.keep_records(held, &lasting.bounces);
+
+        Bounces { held, ..bounces }
+    }
+
+    fn lit<'a>(
+        &'a self,
+        graph: &mut Graph<'a>,
+        world: &'a World,
+        readied: &Readied,
+        given: &Given,
+        chosen: Chosen,
+        bounces: Bounces,
+    ) -> (Light, Picture) {
+        let size = readied.size;
+        let [scattered, mirrored] = [(); 2].map(|()| graph.picture(size, Format::FourHalves));
+        let raw = graph.picture(size, Format::FourHalves);
+        let mut pass = graph.compute(&self.lit, size, &[]);
+
+        shows_the_world(&mut pass, world, readied);
+        knows_the_surfaces(&mut pass, &given.surfaces);
+        pass.traces(lit::bound::TRACED, given.structure)
+            .shares(lit::bound::LIGHTS, &readied.lights)
+            .shares(lit::bound::LAMPS, &readied.lamps)
+            .reads(lit::bound::SKY, given.sky)
+            .reads_records(lit::bound::HELD, chosen.held)
+            .reads_records(lit::bound::BOUNCES, bounces.held)
+            .reads(lit::bound::FRESH_LIGHT, chosen.fresh)
+            .reads(lit::bound::FRESH_BOUNCE, bounces.fresh)
+            .reads(lit::bound::SHARP_BOUNCE, bounces.sharp);
+
+        let light = Light {
+            scattered: pass.writes(lit::bound::SCATTERED_LIGHT, scattered),
+            mirrored: pass.writes(lit::bound::MIRRORED_LIGHT, mirrored),
+        };
+
+        (light, pass.writes(lit::bound::RAW, raw))
+    }
+
+    fn blended<'a>(
+        &'a self,
+        graph: &mut Graph<'a>,
+        lasting: &'a Lasting,
+        readied: &Readied,
+        surfaces: &Surfaces,
+        light: Light,
+        before: Option<Before>,
+    ) -> Light {
+        let size = readied.size;
+        let [scattered, mirrored, moments] =
+            [&lasting.scattered, &lasting.mirrored, &lasting.moments]
+                .map(|kept| graph.picture_left_in(kept, size, Format::FourHalves));
+
+        let had = before.zip(scattered).zip(mirrored).zip(moments);
+        let blending = Blending {
+            remembers: had.is_some().into(),
+        };
+        let spare = Before::of(surfaces);
+
+        let (((before, scattered), mirrored), moments) =
+            had.unwrap_or((((spare, light.scattered), light.mirrored), light.scattered));
+        let blank = [(); 3].map(|()| graph.picture(size, Format::FourHalves));
+        let mut pass = graph.compute(&self.blended, size, &blending.bytes());
+
+        pass.shares(blended::bound::FRAME, &readied.frame)
+            .reads(blended::bound::DIFFUSE, surfaces.diffuse)
+            .reads(blended::bound::SPECULAR, surfaces.specular)
+            .reads(blended::bound::FACING, surfaces.facing)
+            .reads(blended::bound::AWAY, surfaces.away)
+            .reads(blended::bound::SCATTERED_LIGHT, light.scattered)
+            .reads(blended::bound::MIRRORED_LIGHT, light.mirrored)
+            .reads(blended::bound::MOTION, surfaces.motion)
+            .reads(blended::bound::FACING_BEFORE, before.facing)
+            .reads(blended::bound::AWAY_BEFORE, before.away)
+            .reads(blended::bound::SCATTERED_BEFORE, scattered)
+            .reads(blended::bound::MIRRORED_BEFORE, mirrored)
+            .reads(blended::bound::MOMENTS_BEFORE, moments);
+
+        let blended = Light {
+            scattered: pass.writes(blended::bound::SCATTERED_NOW, blank[0]),
+            mirrored: pass.writes(blended::bound::MIRRORED_NOW, blank[1]),
+        };
+        let moments = pass.writes(blended::bound::MOMENTS, blank[2]);
+
+        graph.keep_picture(moments, &lasting.moments);
+
+        blended
+    }
+
+    fn smoothed<'a>(
+        &'a self,
+        graph: &mut Graph<'a>,
+        lasting: &'a Lasting,
+        readied: &Readied,
+        surfaces: &Surfaces,
+        light: Light,
+    ) -> Light {
+        let size = readied.size;
+        let mut light = light;
+
+        for (index, step) in STEPS_OF_SMOOTHING.into_iter().enumerate() {
+            let blank = [(); 2].map(|()| graph.picture(size, Format::FourHalves));
+            let mut pass = graph.compute(&self.smoothed, size, &Smoothing { step }.bytes());
+
+            pass.shares(smoothed::bound::FRAME, &readied.frame)
+                .reads(smoothed::bound::DIFFUSE, surfaces.diffuse)
+                .reads(smoothed::bound::SPECULAR, surfaces.specular)
+                .reads(smoothed::bound::FACING, surfaces.facing)
+                .reads(smoothed::bound::AWAY, surfaces.away)
+                .reads(smoothed::bound::SCATTERED_LIGHT, light.scattered)
+                .reads(smoothed::bound::MIRRORED_LIGHT, light.mirrored);
+
+            light = Light {
+                scattered: pass.writes(smoothed::bound::SCATTERED_NOW, blank[0]),
+                mirrored: pass.writes(smoothed::bound::MIRRORED_NOW, blank[1]),
+            };
+
+            if index == 0 {
+                graph.keep_picture(light.scattered, &lasting.scattered);
+                graph.keep_picture(light.mirrored, &lasting.mirrored);
+            }
+        }
+
+        light
+    }
+
+    fn composed<'a>(
+        &'a self,
+        graph: &mut Graph<'a>,
+        readied: &Readied,
+        given: &Given,
+        light: Light,
+    ) -> Picture {
+        let blank = graph.picture(readied.size, Format::FourHalves);
+        let mut pass = graph.compute(&self.composed, readied.size, &[]);
+
+        knows_the_surfaces(&mut pass, &given.surfaces);
+        pass.shares(composed::bound::FRAME, &readied.frame)
+            .reads(composed::bound::SKY, given.sky)
+            .samples_with(composed::bound::REPEATED, Sampler::SmoothRepeated)
+            .reads(composed::bound::SCATTERED_LIGHT, light.scattered)
+            .reads(composed::bound::MIRRORED_LIGHT, light.mirrored);
+
+        pass.writes(composed::bound::LIGHT, blank)
+    }
+
+    fn resolved<'a>(
+        &'a self,
+        graph: &mut Graph<'a>,
+        lasting: &'a Lasting,
+        readied: &Readied,
+        given: &Given,
+        light: Picture,
+    ) -> Picture {
+        let size = readied.size;
+        let had = graph
+            .picture_left_in(&lasting.resolved, size, Format::FourHalves)
+            .filter(|_| readied.follows);
+        let resolving = Resolving {
+            remembers: had.is_some().into(),
+        };
+        let blank = graph.picture(size, Format::FourHalves);
+
+        let mut pass = graph.compute(&self.resolved, size, &resolving.bytes());
+
+        pass.shares(resolved::bound::FRAME, &readied.frame)
+            .reads(resolved::bound::AWAY, given.surfaces.away)
+            .reads(resolved::bound::MOTION, given.surfaces.motion)
+            .reads(resolved::bound::LIGHT, light)
+            .reads(resolved::bound::HAD, had.unwrap_or(light))
+            .reads(resolved::bound::METERED, given.metered.unwrap_or(light))
+            .samples_with(resolved::bound::SMOOTH, Sampler::SmoothHeldAtTheEdge);
+
+        let resolved = pass.writes(resolved::bound::RESOLVED, blank);
+
+        graph.keep_picture(resolved, &lasting.resolved);
+
+        resolved
+    }
+
+    pub fn of<'a>(
+        &'a self,
+        graph: &mut Graph<'a>,
+        world: &'a World,
+        lasting: &'a Lasting,
+        readied: &Readied,
+        given: &Given,
+    ) -> Reconstructed {
+        let size = readied.size;
+        let before = graph
+            .picture_left_in(&lasting.facing, size, Format::FourHalves)
+            .zip(graph.picture_left_in(&lasting.away, size, Format::OneFloat))
+            .filter(|_| readied.follows)
+            .map(|(facing, away)| Before { facing, away });
+
+        let chosen = self.reused(graph, world, lasting, readied, given, before);
+        let bounces = self.bounced(graph, world, readied, given);
+        let bounces = self.merged(graph, lasting, readied, given, bounces, before);
+
+        let (light, raw) = self.lit(graph, world, readied, given, chosen, bounces);
+        let light = self.blended(graph, lasting, readied, &given.surfaces, light, before);
+        let light = self.smoothed(graph, lasting, readied, &given.surfaces, light);
+        let light = self.composed(graph, readied, given, light);
+        let resolved = self.resolved(graph, lasting, readied, given, light);
+
+        graph.keep_picture(given.surfaces.facing, &lasting.facing);
+        graph.keep_picture(given.surfaces.away, &lasting.away);
+
+        Reconstructed { raw, resolved }
+    }
+
+    pub fn eased<'a>(
+        &'a self,
+        graph: &mut Graph<'a>,
+        size: Size,
+        still: u32,
+        resolved: Picture,
+        mean: Picture,
+    ) -> Picture {
+        let share =
+            ((still as f32 - STILL_FRAMES_TO_EASE_FROM) / STILL_FRAMES_TO_EASE_BY).clamp(0.0, 1.0);
+
+        let easing = Easing {
+            size: [size.width, size.height],
+            share: share * share * (3.0 - 2.0 * share),
+        };
+        let blank = graph.picture(size, Format::FourFloats);
+        let mut pass = graph.compute(&self.eased, size, &easing.bytes());
+
+        pass.reads(eased::bound::RESOLVED, resolved)
+            .reads(eased::bound::MEAN, mean);
+
+        pass.writes(eased::bound::EASED, blank)
+    }
+}

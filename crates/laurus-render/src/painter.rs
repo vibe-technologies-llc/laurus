@@ -5,6 +5,7 @@ use crate::{
     error::Result,
     eye::{Eye, Readied},
     gpu::Gpu,
+    lasting::{Given, Reconstruction},
     scene::Exposure,
     shaders::{
         Metering, Settling, cut, gathered, metered, passed, settled, sky, surface, traced, visible,
@@ -40,6 +41,7 @@ pub struct Painter {
     traced: Compute,
     settled: Compute,
     metered: Compute,
+    reconstruction: Reconstruction,
 }
 
 #[derive(Clone, Copy)]
@@ -49,15 +51,16 @@ pub(crate) struct Painted {
 }
 
 #[derive(Clone, Copy)]
-struct Surfaces {
-    diffuse: Picture,
-    specular: Picture,
-    glow: Picture,
-    facing: Picture,
-    away: Picture,
+pub(crate) struct Surfaces {
+    pub diffuse: Picture,
+    pub specular: Picture,
+    pub glow: Picture,
+    pub facing: Picture,
+    pub away: Picture,
+    pub motion: Picture,
 }
 
-fn shows_the_world<'a>(pass: &mut Pass<'_, 'a>, world: &'a World, readied: &Readied) {
+pub(crate) fn shows_the_world<'a>(pass: &mut Pass<'_, 'a>, world: &'a World, readied: &Readied) {
     pass.shares(surface::bound::FRAME, &readied.frame)
         .reads_heap(surface::bound::HEAP, &world.heap)
         .shares(surface::bound::INSTANCES, &readied.instances)
@@ -92,6 +95,7 @@ impl Painter {
             traced: Compute::new(device, &traced::PROGRAM, &traced::COMPUTE_MAIN)?,
             settled: Compute::new(device, &settled::PROGRAM, &settled::COMPUTE_MAIN)?,
             metered: Compute::new(device, &metered::PROGRAM, &metered::COMPUTE_MAIN)?,
+            reconstruction: Reconstruction::new(gpu)?,
         })
     }
 
@@ -165,12 +169,11 @@ impl Painter {
         let [diffuse, specular, glow, facing] =
             [(); 4].map(|()| graph.picture(size, Format::FourHalves));
         let away = graph.picture(size, Format::OneFloat);
-        let motion = graph.picture(size, Format::TwoHalves);
+        let motion = graph.picture(size, Format::FourHalves);
         let mut pass = graph.compute(&self.surface, size, &[]);
 
         shows_the_world(&mut pass, world, readied);
         pass.reads(surface::bound::SEEN, seen);
-        pass.writes(surface::bound::MOTION, motion);
 
         Surfaces {
             diffuse: pass.writes(surface::bound::DIFFUSE, diffuse),
@@ -178,6 +181,7 @@ impl Painter {
             glow: pass.writes(surface::bound::GLOW, glow),
             facing: pass.writes(surface::bound::FACING, facing),
             away: pass.writes(surface::bound::AWAY, away),
+            motion: pass.writes(surface::bound::MOTION, motion),
         }
     }
 
@@ -201,42 +205,46 @@ impl Painter {
         Ok(graph.structure(instances))
     }
 
-    pub(crate) fn painted<'a>(
+    fn traced<'a>(
         &'a self,
         graph: &mut Graph<'a>,
         world: &'a World,
-        eye: &'a Eye,
         readied: &Readied,
-    ) -> Result<Painted> {
-        let size = readied.size;
-        let sky = self.sky(graph, readied);
-        let seen = self.seen(graph, world, readied);
-        let surfaces = self.surfaces(graph, world, readied, seen);
-        let structure = Self::structure(graph, world, readied)?;
-
-        let metered_before = graph.picture_left_in(&eye.metered, ONE_NUMBER, Format::FourFloats);
-        let blank = graph.picture(size, Format::FourFloats);
-        let mut pass = graph.compute(&self.traced, size, &[]);
+        given: &Given,
+    ) -> Picture {
+        let blank = graph.picture(readied.size, Format::FourFloats);
+        let mut pass = graph.compute(&self.traced, readied.size, &[]);
 
         shows_the_world(&mut pass, world, readied);
-        pass.traces(traced::bound::TRACED, structure)
+        pass.traces(traced::bound::TRACED, given.structure)
             .shares(traced::bound::LIGHTS, &readied.lights)
             .shares(traced::bound::LAMPS, &readied.lamps)
-            .reads(traced::bound::SKY, sky)
-            .reads(traced::bound::DIFFUSE, surfaces.diffuse)
-            .reads(traced::bound::SPECULAR, surfaces.specular)
-            .reads(traced::bound::GLOW, surfaces.glow)
-            .reads(traced::bound::FACING, surfaces.facing)
-            .reads(traced::bound::AWAY, surfaces.away)
-            .reads(traced::bound::METERED, metered_before.unwrap_or(sky));
+            .reads(traced::bound::SKY, given.sky)
+            .reads(traced::bound::DIFFUSE, given.surfaces.diffuse)
+            .reads(traced::bound::SPECULAR, given.surfaces.specular)
+            .reads(traced::bound::GLOW, given.surfaces.glow)
+            .reads(traced::bound::FACING, given.surfaces.facing)
+            .reads(traced::bound::AWAY, given.surfaces.away)
+            .reads(traced::bound::METERED, given.metered.unwrap_or(given.sky));
 
-        let light = pass.writes(traced::bound::LIGHT, blank);
+        pass.writes(traced::bound::LIGHT, blank)
+    }
 
-        let had = graph.picture_left_in(&eye.mean, size, Format::FourFloats);
-        let before = had.map_or(0, |_| readied.settled);
+    fn settled<'a>(
+        &'a self,
+        graph: &mut Graph<'a>,
+        eye: &'a Eye,
+        readied: &Readied,
+        light: Picture,
+    ) -> Picture {
+        let size = readied.size;
+        let had = graph
+            .picture_left_in(&eye.mean, size, Format::FourFloats)
+            .filter(|_| readied.settled > 0);
+
         let settling = Settling {
             size: [size.width, size.height],
-            before,
+            before: had.map_or(0, |_| readied.settled),
         };
         let blank = graph.picture(size, Format::FourFloats);
         let mut pass = graph.compute(&self.settled, size, &settling.bytes());
@@ -248,9 +256,43 @@ impl Painter {
 
         graph.keep_picture(mean, &eye.mean);
 
+        mean
+    }
+
+    pub(crate) fn painted<'a>(
+        &'a self,
+        graph: &mut Graph<'a>,
+        world: &'a World,
+        eye: &'a Eye,
+        readied: &Readied,
+    ) -> Result<Painted> {
+        let sky = self.sky(graph, readied);
+        let seen = self.seen(graph, world, readied);
+
+        let given = Given {
+            surfaces: self.surfaces(graph, world, readied, seen),
+            structure: Self::structure(graph, world, readied)?,
+            sky,
+            metered: graph.picture_left_in(&eye.metered, ONE_NUMBER, Format::FourFloats),
+        };
+
+        let light = if readied.reconstructs() {
+            let found = self
+                .reconstruction
+                .of(graph, world, &eye.lasting, readied, &given);
+            let mean = self.settled(graph, eye, readied, found.raw);
+
+            self.reconstruction
+                .eased(graph, readied.size, readied.settled, found.resolved, mean)
+        } else {
+            let light = self.traced(graph, world, readied, &given);
+
+            self.settled(graph, eye, readied, light)
+        };
+
         Ok(Painted {
-            light: mean,
-            metered: self.metered(graph, eye, readied, mean),
+            light,
+            metered: self.metered(graph, eye, readied, light),
         })
     }
 

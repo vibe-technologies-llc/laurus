@@ -216,6 +216,15 @@ fn write_binding(out: &mut String, bound: &Binding, vocabulary: &str) {
     .ok();
 }
 
+fn named(program: &Program, wanted: impl Fn(&Binding) -> bool) -> Vec<String> {
+    program
+        .bindings
+        .iter()
+        .filter(|bound| wanted(bound))
+        .map(|bound| format!("bound::{}", shouting(&bound.name)))
+        .collect()
+}
+
 fn write_program(out: &mut String, program: &Program, vocabulary: &str) {
     writeln!(out, "pub mod {} {{", program.name).ok();
     writeln!(
@@ -254,17 +263,22 @@ fn write_program(out: &mut String, program: &Program, vocabulary: &str) {
         writeln!(out, "    }}").ok();
     }
 
-    let bindings: Vec<String> = program
-        .bindings
-        .iter()
-        .map(|bound| format!("bound::{}", shouting(&bound.name)))
-        .collect();
+    let bindings = named(program, |_| true);
+    let used = named(program, |bound| bound.used);
 
     writeln!(
         out,
         "\n    pub const BINDINGS: [{vocabulary}::Binding; {}] = [{}];\n",
         bindings.len(),
         bindings.join(", ")
+    )
+    .ok();
+
+    writeln!(
+        out,
+        "    pub const USED: [{vocabulary}::Binding; {}] = [{}];\n",
+        used.len(),
+        used.join(", ")
     )
     .ok();
 
@@ -285,9 +299,11 @@ fn write_program(out: &mut String, program: &Program, vocabulary: &str) {
         "    pub static PROGRAM: {vocabulary}::Program = {vocabulary}::Program {{"
     )
     .ok();
+    writeln!(out, "        name: {:?},", program.name).ok();
     writeln!(out, "        spirv: &SPIRV,").ok();
     writeln!(out, "        entries: &[{}],", entries.join(", ")).ok();
     writeln!(out, "        bindings: &BINDINGS,").ok();
+    writeln!(out, "        used: &USED,").ok();
     writeln!(out, "        push_constant_bytes: PUSH_CONSTANT_BYTES,").ok();
     writeln!(out, "    }};").ok();
     writeln!(out, "}}\n").ok();

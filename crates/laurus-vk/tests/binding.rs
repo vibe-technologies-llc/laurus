@@ -172,7 +172,11 @@ fn a_pass_that_does_not_bind_what_its_program_declares_is_refused() {
     assert!(
         matches!(
             nothing_given,
-            Err(Error::NothingBound { set: 0, binding: 1 })
+            Err(Error::NothingBound {
+                set: 0,
+                binding: 1,
+                ..
+            })
         ),
         "{nothing_given:?}"
     );

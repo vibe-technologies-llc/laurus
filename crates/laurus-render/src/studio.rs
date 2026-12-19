@@ -1,19 +1,20 @@
+use std::iter;
+
 use laurus_color::ImageDescription;
-use laurus_platform::Size;
-use laurus_vk::{Canvas, Format, Graph, Kept, Pipeline, Recorder};
+use laurus_vk::{Canvas, Format, Graph, Pipeline, Recorder, Timed};
 
 use crate::{
     display::display_seen_under,
     error::{Error, Result},
     eye::{Eye, Shot},
     gpu::Gpu,
-    painter::{ONE_NUMBER, Painter},
+    painter::Painter,
     renderer::developed_into,
     shaders::developed,
     world::World,
 };
 
-const FRAMES_TO_METER_BY: u32 = 2;
+const FRAMES_TO_METER_BY: usize = 2;
 
 pub struct Studio {
     recorder: Recorder,
@@ -21,11 +22,40 @@ pub struct Studio {
     developed: Pipeline,
 }
 
-pub struct Settled {
-    mean: Kept,
-    metered: Kept,
-    size: Size,
-    white: Option<f32>,
+#[derive(Clone, Debug, Default)]
+pub struct Filmed {
+    pub light: Vec<[f32; 4]>,
+    pub developed: Vec<[f32; 4]>,
+    pub timed: Vec<Timed>,
+}
+
+#[derive(Default)]
+struct Times {
+    frames: u32,
+    together: Vec<Timed>,
+}
+
+impl Times {
+    fn adds(&mut self, timed: &[Timed]) {
+        self.frames += u32::from(!timed.is_empty());
+
+        for one in timed {
+            match self.together.iter_mut().find(|had| had.pass == one.pass) {
+                Some(had) => had.took += one.took,
+                None => self.together.push(*one),
+            }
+        }
+    }
+
+    fn of_a_frame(self) -> Vec<Timed> {
+        self.together
+            .into_iter()
+            .map(|timed| Timed {
+                took: timed.took / self.frames.max(1),
+                ..timed
+            })
+            .collect()
+    }
 }
 
 impl Studio {
@@ -39,64 +69,82 @@ impl Studio {
         })
     }
 
-    pub fn settled(&mut self, world: &World, shot: &Shot<'_>, frames: u32) -> Result<Settled> {
+    pub fn filmed<'a>(
+        &mut self,
+        world: &World,
+        shots: impl IntoIterator<Item = Shot<'a>>,
+        pixels: &ImageDescription,
+    ) -> Result<Filmed> {
+        let mut shots = shots.into_iter().peekable();
         let mut eye = Eye::new();
+        let metering = shots
+            .peek()
+            .filter(|first| !first.effort.reconstructed)
+            .copied();
 
-        for frame in 0..frames.max(1) + FRAMES_TO_METER_BY {
-            if frame == FRAMES_TO_METER_BY {
-                eye.start_over();
-            }
-
-            let readied = eye.readied(world, shot)?;
-            let mut graph = Graph::new();
-
-            self.painter.painted(&mut graph, world, &eye, &readied)?;
-            self.recorder.run(graph)?;
-            eye.saw(readied);
+        for shot in iter::repeat_n(metering, FRAMES_TO_METER_BY).flatten() {
+            self.filmed_once(world, &mut eye, &shot, None)?;
         }
 
-        Ok(Settled {
-            mean: eye.mean,
-            metered: eye.metered,
-            size: shot.size,
-            white: shot.view.white,
-        })
+        eye.start_over();
+
+        let mut times = Times::default();
+
+        while let Some(shot) = shots.next() {
+            let last = shots.peek().is_none().then_some(pixels);
+            let filmed = self.filmed_once(world, &mut eye, &shot, last)?;
+
+            times.adds(self.recorder.timed());
+
+            if let Some(filmed) = filmed {
+                return Ok(Filmed {
+                    timed: times.of_a_frame(),
+                    ..filmed
+                });
+            }
+        }
+
+        Err(Error::NothingToSee)
     }
 
-    pub fn light(&mut self, settled: &Settled) -> Result<Vec<[f32; 4]>> {
-        let mut graph = Graph::new();
-
-        let light = graph
-            .picture_left_in(&settled.mean, settled.size, Format::FourFloats)
-            .ok_or(Error::NothingToSee)?;
-        let reading = graph.read(light);
-
-        Ok(self.recorder.run(graph)?.pixels(reading))
-    }
-
-    pub fn developed(
+    fn filmed_once(
         &mut self,
-        settled: &Settled,
-        pixels: &ImageDescription,
-    ) -> Result<Vec<[f32; 4]>> {
-        let display = display_seen_under(pixels, settled.white).ok_or(Error::NoDisplay)?;
+        world: &World,
+        eye: &mut Eye,
+        shot: &Shot<'_>,
+        pixels: Option<&ImageDescription>,
+    ) -> Result<Option<Filmed>> {
+        let readied = eye.readied(world, shot)?;
         let mut graph = Graph::new();
 
-        let light = graph
-            .picture_left_in(&settled.mean, settled.size, Format::FourFloats)
-            .ok_or(Error::NothingToSee)?;
-        let metered = graph
-            .picture_left_in(&settled.metered, ONE_NUMBER, Format::FourFloats)
-            .ok_or(Error::NothingToSee)?;
-        let blank = graph.picture(settled.size, Format::FourFloats);
+        let painted = self.painter.painted(&mut graph, world, eye, &readied)?;
+        let readings = match pixels {
+            Some(pixels) => {
+                let display =
+                    display_seen_under(pixels, shot.view.white).ok_or(Error::NoDisplay)?;
+                let blank = graph.picture(shot.size, Format::FourFloats);
 
-        let shown = graph
-            .fill(blank, &self.developed, &display.bytes())
-            .reads(developed::bound::WORKING, light)
-            .reads(developed::bound::METERED, metered)
-            .picture();
-        let reading = graph.read(shown);
+                let shown = graph
+                    .fill(blank, &self.developed, &display.bytes())
+                    .reads(developed::bound::WORKING, painted.light)
+                    .reads(developed::bound::METERED, painted.metered)
+                    .picture();
 
-        Ok(self.recorder.run(graph)?.pixels(reading))
+                Some((graph.read(painted.light), graph.read(shown)))
+            }
+
+            None => None,
+        };
+        let ran = self.recorder.run(graph)?;
+
+        let filmed = readings.map(|(light, shown)| Filmed {
+            light: ran.pixels(light),
+            developed: ran.pixels(shown),
+            timed: Vec::new(),
+        });
+
+        eye.saw(readied);
+
+        Ok(filmed)
     }
 }

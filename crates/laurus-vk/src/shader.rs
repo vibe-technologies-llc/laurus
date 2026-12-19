@@ -69,9 +69,11 @@ pub struct Binding {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Program {
+    pub name: &'static str,
     pub spirv: &'static [u32],
     pub entries: &'static [Entry],
     pub bindings: &'static [Binding],
+    pub used: &'static [Binding],
     pub push_constant_bytes: u32,
 }
 
@@ -97,9 +99,11 @@ mod tests {
         stage: Stage::Fragment,
     };
     const PROGRAM: Program = Program {
+        name: "drawn",
         spirv: &[],
         entries: &[VERTEX, FRAGMENT],
         bindings: &[],
+        used: &[],
         push_constant_bytes: 0,
     };
 

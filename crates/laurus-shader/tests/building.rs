@@ -40,6 +40,7 @@ fn bound(name: &str, set: u32, binding: u32, kind: Kind, count: Count) -> Bindin
         binding,
         kind,
         count,
+        used: true,
     }
 }
 
@@ -121,6 +122,21 @@ fn every_parameter_becomes_a_binding_of_its_kind_in_its_set() {
             ),
             bound("four", 0, 4, Kind::SampledImage, Count::Many(4)),
         ]
+    );
+}
+
+#[test]
+fn a_parameter_no_entry_reads_is_bound_and_marked_unused() {
+    let built = built("shaders").expect("shaders that build");
+    let used = program(&built, "gather")
+        .bindings
+        .iter()
+        .map(|bound| (bound.name.as_str(), bound.used))
+        .collect::<Vec<_>>();
+
+    assert_eq!(
+        used,
+        [("gathered", true), ("type", true), ("unread", false)]
     );
 }
 

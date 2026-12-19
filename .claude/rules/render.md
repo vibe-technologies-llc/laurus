@@ -7,7 +7,7 @@ paths:
 
 # The renderer
 
-A loaded world is drawn, path traced, accumulated and mapped to the display; a window with no
+A loaded world is drawn, path traced, reconstructed and mapped to the display; a window with no
 scene shows a calibrated test pattern. What is said here and not yet built is the decision its
 code is written against, and the order of work is `docs/ROADMAP.md`.
 
@@ -78,6 +78,41 @@ missing.** Supporting one would mean writing the raster lighting path this desig
   receives what a clear day gives
   (`a_closed_room_that_glows_is_as_bright_as_its_reflections_add_up_to`,
   `a_high_sun_lights_the_ground_as_brightly_as_a_clear_day_does`).
+
+## Reconstruction
+
+`Effort::LIVE` is a path a pixel every other frame, made whole by `Reconstruction`
+(`lasting.rs`); what it remembers between frames is a `Lasting` inside the `Eye`.
+
+- **Light is reused, not only smoothed.** `reused` keeps one chosen light a pixel (`Reservoir`:
+  which light and where on it, never where it was seen from) and `bounced` with `merged` one
+  chosen path (`Bounce`: where it struck, what came from there). Each is merged with what the
+  pixel held a frame ago and, in `lit`, with four neighbours; a neighbour counts only if it could
+  have chosen the same light itself, and a path is weighed by how the solid angle stretched
+  between the two (`stretchedBetween`). Neighbours and history are matched by the triangle's
+  facing, never the shading normal, or a woven cloth shares nothing.
+- **Bounced light must be reused before it is smoothed.** Sunlight that reaches a vault by one
+  path in twenty is a spark, and a filter that tames sparks threw away half the light there.
+- **Paths are traced over a dense grid of the pixels whose turn it is** (`Turns`,
+  `pixelWhoseTurnItIs`), never by leaving threads idle in a full one: idle lanes cost what busy
+  ones do.
+- **A surface smoother than `SMOOTH_AS_A_MIRROR` reuses only its diffuse half**; what it mirrors
+  is its own path, followed through time by where the reflected thing seems to be.
+- **Diffuse and mirrored light are filtered apart, each divided by what the surface reflects**
+  (`diffuseShareOf`, `specularShareOf`), so texture is never blurred: `blended` mixes frames and
+  measures the spread, `smoothed` widens five times by that spread, `composed` puts the surface
+  back, `resolved` takes the stairs off the edges with the jitter.
+- **A still view settles into the truth.** `lit` also writes `raw`, made only from this frame's
+  own samples; the mean of it has no bias from reuse, and `eased` hands the picture over to it
+  between 48 and 304 still frames
+  (`a_still_view_played_live_settles_into_the_mean_of_what_was_traced`,
+  `light_reused_across_pixels_and_frames_is_as_bright_as_it_should_be_still_or_moving`).
+- **What is kept in half floats is rounded by the shader** (`toTheNearestHalf`): the driver cuts
+  off instead, and a history mixed a hundred times grew dark.
+- **A triangle seen edge on has no barycentrics.** One pixel that was not a number spread over the
+  picture through the filter and stayed in its history, so `surface` writes none.
+- **What a frame costs is measured, not guessed**: `laurus capture --times` prints how long the
+  device took over each pass.
 
 ## Scale
 
@@ -260,7 +295,9 @@ replaced in the middle of play stalls nothing. A command buffer waits on the sam
   program declares (`PushedBytesDiffer`).
 - **A pipeline's layout is made from the bindings its program declares** (`Laid`), and a pass
   binds by the constants the shader build writes for them (`shown::bound::WORKING`), never by
-  number. Before anything is recorded every pass is held to its program: something missing is
+  number. A shared module declares more than one program reads, so the shader build also says
+  which bindings the compiled code uses (`used`, read from the SPIR-V) and only those must be
+  bound. Before anything is recorded every pass is held to its program: something missing is
   `NothingBound`, something twice or not declared `NotBoundHere`, something of another kind
   `BoundAsAnotherKind`
   (`a_pass_that_does_not_bind_what_its_program_declares_is_refused`). Descriptor sets come from
@@ -328,6 +365,8 @@ replaced in the middle of play stalls nothing. A command buffer waits on the sam
 - **An image no graph uses any more is dropped from the pool**, and so retired like anything
   else (*Retiring*, above;
   `an_image_no_graph_uses_any_more_is_given_back_once_its_last_frame_has_landed`).
+- **Every pass is timed by the device** between two marks (`Clock`), read without waiting when
+  the flight that wrote them comes round again: `Recorder::timed` is the frame before last.
 - **Reading a picture back waits for its frame to land**, so it is for tests and captures;
   a frame that is presented reads nothing. A picture is of a `Format` named for what it holds;
   tests draw into thirty-two bit floats, so what a shader wrote is compared without the

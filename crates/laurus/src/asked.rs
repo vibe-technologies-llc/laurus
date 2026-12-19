@@ -12,11 +12,14 @@ const MOST_ACROSS: u32 = 16_384;
 
 pub const HELP: &str = "laurus [scene] [--view name]
 laurus capture <scene> [--view name] [--frames n] [--size WxH] [--hdr] [--out file.png]
+               [--walking metres-a-second] [--times]
 laurus views <scene>
 
-A scene is a path to its file, or the name of one in the scenes folder.";
+A scene is a path to its file, or the name of one in the scenes folder.
+A capture settles on a still view, or is the last frame of a walk to it as it is played.
+With --times it says how long the device took over each pass of a frame.";
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Asked {
     Help,
 
@@ -33,8 +36,10 @@ pub enum Asked {
         scene: PathBuf,
         view: Option<String>,
         frames: u32,
+        pace: Option<f32>,
         size: [u32; 2],
         hdr: bool,
+        times: bool,
         into: PathBuf,
     },
 }
@@ -44,8 +49,10 @@ struct Options {
     words: Vec<String>,
     view: Option<String>,
     frames: Option<u32>,
+    pace: Option<f32>,
     size: Option<[u32; 2]>,
     hdr: bool,
+    times: bool,
     out: Option<PathBuf>,
 }
 
@@ -58,6 +65,10 @@ fn size(value: &str) -> Option<[u32; 2]> {
     };
 
     Some([across(width)?, across(height)?])
+}
+
+fn pace(value: &str) -> Option<f32> {
+    value.parse::<f32>().ok().filter(|pace| pace.is_finite())
 }
 
 fn scene(word: &str) -> PathBuf {
@@ -85,6 +96,7 @@ impl Options {
             match word.as_str() {
                 "--view" => options.view = Some(value()?),
                 "--hdr" => options.hdr = true,
+                "--times" => options.times = true,
                 "--out" => options.out = Some(value()?.into()),
 
                 "--frames" => {
@@ -96,6 +108,12 @@ impl Options {
                             .map_err(|_| Error::NotACount { word: frames })?
                             .get(),
                     );
+                }
+
+                "--walking" => {
+                    let asked = value()?;
+
+                    options.pace = Some(pace(&asked).ok_or(Error::NotAPace { word: asked })?);
                 }
 
                 "--size" => {
@@ -138,8 +156,10 @@ impl Asked {
                 scene: scene(named),
                 view: options.view,
                 frames: options.frames.unwrap_or(FRAMES_OF_A_CAPTURE),
+                pace: options.pace,
                 size: options.size.unwrap_or(SIZE_OF_A_CAPTURE),
                 hdr: options.hdr,
+                times: options.times,
                 into: options.out.unwrap_or_else(|| {
                     Path::new(Path::new(named).file_stem().unwrap_or_default())
                         .with_extension("png")
@@ -186,14 +206,16 @@ mod tests {
     #[test]
     fn a_capture_takes_its_options_in_any_order() {
         assert_eq!(
-            asked("capture --size 64x32 bistro --hdr --frames 8 --view Camera --out a.png")
+            asked("capture --size 64x32 bistro --hdr --frames 8 --view Camera --out a.png --walking 1.5 --times")
                 .unwrap(),
             Asked::Capture {
                 scene: PathBuf::from("scenes/bistro.toml"),
                 view: Some("Camera".to_owned()),
                 frames: 8,
+                pace: Some(1.5),
                 size: [64, 32],
                 hdr: true,
+                times: true,
                 into: PathBuf::from("a.png"),
             }
         );
@@ -213,6 +235,10 @@ mod tests {
         assert!(matches!(
             asked("capture bistro --frames 0"),
             Err(Error::NotACount { word }) if word == "0"
+        ));
+        assert!(matches!(
+            asked("capture bistro --walking inf"),
+            Err(Error::NotAPace { word }) if word == "inf"
         ));
         assert!(matches!(
             asked("bistro --view"),

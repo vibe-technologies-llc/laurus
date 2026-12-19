@@ -90,6 +90,7 @@ fn built_program(
 
     let words = spirv::words(&bytes).ok_or_else(not_spirv)?;
     let entry_points = spirv::entry_points(&words).ok_or_else(not_spirv)?;
+    let slots = spirv::slots(&words).ok_or_else(not_spirv)?;
 
     let described =
         fs::read(&compiled.reflection).map_err(Op::Reading.failed_on(&compiled.reflection))?;
@@ -100,7 +101,7 @@ fn built_program(
         })?;
 
     Ok((
-        Program::read(stem, words, entry_points, &reflection, structs)?,
+        Program::read(stem, words, entry_points, &slots, &reflection, structs)?,
         compiled.read,
     ))
 }

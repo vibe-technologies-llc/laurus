@@ -12,12 +12,12 @@ mod stage;
 mod walk;
 
 pub use laurus_platform::{Extent, Request, Size};
-pub use laurus_render::{Complaints, Gpu, Validation};
+pub use laurus_render::{Complaints, Gpu, Timed, Validation};
 
 #[cfg(target_os = "linux")]
 pub use crate::{
     backend::Window,
-    capture::{Capture, captured, without_a_window},
+    capture::{Capture, Filming, captured, without_a_window},
     error::{Error, Result},
     session::{Session, Step},
     stage::{Folders, Named, Stage},

@@ -1,0 +1,128 @@
+import shared.buffered;
+import shared.scattering;
+import shared.viewed;
+
+static const float LEAST_NEW_LIGHT = 0.08;
+static const float SPREADS_KEPT = 1.25;
+static const float SHARPNESS_OF_A_PIXEL = 2.29;
+static const float JUST_IN_FRONT = 0.02;
+
+struct Resolving
+{
+    uint remembers;
+};
+
+[[vk::binding(20, 0)]] Texture2D<float4> light;
+[[vk::binding(21, 0)]] Texture2D<float4> had;
+[[vk::binding(22, 0)]] Texture2D<float4> motion;
+[[vk::binding(23, 0)]] Texture2D<float4> metered;
+[[vk::binding(24, 0)]] SamplerState smooth;
+[[vk::binding(25, 0)]] RWTexture2D<float4> resolved;
+[[vk::push_constant]] Resolving resolving;
+
+float3 pressed(float3 found, float shown)
+{
+    return found / (1.0 + luminance(found) * shown);
+}
+
+float3 released(float3 found, float shown)
+{
+    return found / max(1.0 - luminance(found) * shown, 1e-3);
+}
+
+float3 recalled(float2 at)
+{
+    float2 size = float2(frame.size);
+    float2 middle = floor(at - 0.5) + 0.5;
+    float2 part = at - middle;
+    float2 w0 = part * (-0.5 + part * (1.0 - 0.5 * part));
+    float2 w1 = 1.0 + part * part * (-2.5 + 1.5 * part);
+    float2 w2 = part * (0.5 + part * (2.0 - 1.5 * part));
+    float2 w3 = part * part * (-0.5 + 0.5 * part);
+    float2 w12 = w1 + w2;
+    float2 at12 = (middle + w2 / w12) / size;
+    float2 at0 = (middle - 1.0) / size;
+    float2 at3 = (middle + 2.0) / size;
+    float3 sum = had.SampleLevel(smooth, float2(at12.x, at12.y), 0.0).rgb * (w12.x * w12.y);
+    float together = w12.x * w12.y;
+
+    sum += had.SampleLevel(smooth, float2(at12.x, at0.y), 0.0).rgb * (w12.x * w0.y);
+    sum += had.SampleLevel(smooth, float2(at0.x, at12.y), 0.0).rgb * (w0.x * w12.y);
+    sum += had.SampleLevel(smooth, float2(at3.x, at12.y), 0.0).rgb * (w3.x * w12.y);
+    sum += had.SampleLevel(smooth, float2(at12.x, at3.y), 0.0).rgb * (w12.x * w3.y);
+    together += w12.x * w0.y + w0.x * w12.y + w3.x * w12.y + w12.x * w3.y;
+
+    return max(sum / together, 0.0);
+}
+
+[shader("compute")]
+[numthreads(8, 8, 1)]
+void computeMain(uint3 thread : SV_DispatchThreadID)
+{
+    uint2 pixel = thread.xy;
+
+    if (any(pixel >= frame.size))
+    {
+        return;
+    }
+
+    float shown = frame.index == 0 ? 1.0 : metered[uint2(0, 0)].r;
+    float3 sum = 0.0;
+    float together = 0.0;
+    float3 mean = 0.0;
+    float3 square = 0.0;
+    float nearest = 0.0;
+    int2 front = int2(pixel);
+
+    for (int y = -1; y <= 1; y++)
+    {
+        for (int x = -1; x <= 1; x++)
+        {
+            int2 at = clamp(int2(pixel) + int2(x, y), int2(0), int2(frame.size) - 1);
+            float3 found = pressed(light[at].rgb, shown);
+            float2 off = float2(x, y) - frame.jitter;
+            float share = exp(-SHARPNESS_OF_A_PIXEL * dot(off, off));
+            float far = away[at];
+
+            sum += found * share;
+            together += share;
+            mean += found;
+            square += found * found;
+
+            if (far > 0.0 && (nearest <= 0.0 || far < nearest * (1.0 - JUST_IN_FRONT)))
+            {
+                nearest = far;
+                front = at;
+            }
+        }
+    }
+
+    float3 now = sum / together;
+
+    mean /= 9.0;
+    square /= 9.0;
+
+    float2 was = float2(pixel) + 0.5 + motion[front].xy;
+
+    if (resolving.remembers == 0 || any(was < 0.0) || any(was >= float2(frame.size)))
+    {
+        resolved[pixel] = toTheNearestHalf(float4(released(now, shown), 1.0));
+
+        return;
+    }
+
+    float3 past = pressed(recalled(was) * (frame.exposure / frame.exposureBefore), shown);
+    float3 reach = sqrt(max(square - mean * mean, 0.0)) * SPREADS_KEPT + 1e-5;
+    float3 off = (past - mean) / reach;
+    float most = max(abs(off.x), max(abs(off.y), abs(off.z)));
+
+    if (most > 1.0)
+    {
+        past = mean + (past - mean) / most;
+    }
+
+    float moved = saturate(length(motion[front].xy) / 20.0);
+    float share = lerp(LEAST_NEW_LIGHT, 0.2, moved);
+
+    resolved[pixel] = toTheNearestHalf(float4(released(lerp(past, now, share), shown), 1.0));
+}
