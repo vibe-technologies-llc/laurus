@@ -1,0 +1,7 @@
+[[disallowed-types]]
+path = "std::sync::Mutex"
+reason = "use parking_lot::Mutex"
+
+[[disallowed-types]]
+path = "std::sync::RwLock"
+reason = "use parking_lot::RwLock"

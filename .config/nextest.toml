@@ -1,0 +1,6 @@
+[store]
+dir = "target/nextest"
+
+[profile.default]
+fail-fast = false
+slow-timeout = { period = "30s", terminate-after = 10 }

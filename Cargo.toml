@@ -1,0 +1,53 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/laurus",
+    "crates/laurus-asset",
+    "crates/laurus-audio",
+    "crates/laurus-color",
+    "crates/laurus-core",
+    "crates/laurus-editor",
+    "crates/laurus-input",
+    "crates/laurus-pipewire",
+    "crates/laurus-platform",
+    "crates/laurus-render",
+    "crates/laurus-runtime",
+    "crates/laurus-scene",
+    "crates/laurus-script",
+    "crates/laurus-shader",
+    "crates/laurus-vk",
+    "crates/laurus-wayland"
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "AGPL-3.0-or-later"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+result_large_err = "deny"
+disallowed_types = "deny"
+
+[profile.dev]
+opt-level = 0
+debug = "line-tables-only"
+split-debuginfo = "unpacked"
+
+[profile.dev.package."*"]
+opt-level = 1
+debug = false
+
+[profile.release]
+opt-level = 3
+codegen-units = 1
+lto = "thin"
+strip = "symbols"
+panic = "abort"
+
+[profile.profiling]
+inherits = "release"
+strip = false
+debug = "line-tables-only"
