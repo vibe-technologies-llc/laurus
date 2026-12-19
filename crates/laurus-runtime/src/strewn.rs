@@ -16,7 +16,7 @@ use bevy_ecs::{
     world::World as Entities,
 };
 use glam::{Vec2, Vec3};
-use laurus_asset::{Ground, Library, PatchId, Sowing, Wanted};
+use laurus_asset::{Area, Ground, Heights, Library, PatchId, Sowing, Wanted};
 use laurus_physics::{Grows, Stem, Thicket};
 use laurus_render::{BedId, Crowd, Detail, Details, ParcelId, World};
 use laurus_scene::{Standing, Strewn};
@@ -25,8 +25,10 @@ use crate::{
     error::{Error, Result},
     regions::Afar,
     roots::Roots,
-    strewn::bringing::{Bringer, Brought, Need, OfTriangles, Patch, Sapling},
-    terrains::{Sight, Terrains},
+    strewn::bringing::{
+        Bringer, Brought, Need, OfTriangles, Patch, Resowing, Resown, Sapling, sowing_of,
+    },
+    terrains::{Shaped, Sight, Terrains},
     watch::Watcher,
 };
 
@@ -56,6 +58,7 @@ struct Dress {
 struct Sown {
     bed: Option<(BedId, ParcelId)>,
     unseen: Duration,
+    is_outgrown: bool,
 }
 
 struct Growing {
@@ -90,6 +93,7 @@ struct Coming {
 enum Waited {
     Model { file: String, written: u32 },
     Sowing { entity: Entity, asked: Asked },
+    Resown { entity: Entity, asked: Asked },
     Patches { number: u64 },
 }
 
@@ -105,8 +109,10 @@ pub struct Strewing {
     held: BTreeMap<Entity, Held>,
     dresses: BTreeMap<String, Dress>,
     written: BTreeMap<String, u32>,
+    shaped: Shaped,
     missing: BTreeSet<String>,
     coming: Option<Coming>,
+    sent_for_last: Option<Entity>,
     written_again: Receiver<String>,
     fields_made: u64,
 }
@@ -116,6 +122,24 @@ impl PartialEq for Asked {
         self.strewn == other.strewn
             && self.painted_written == other.painted_written
             && Arc::ptr_eq(&self.ground, &other.ground)
+    }
+}
+
+impl Asked {
+    fn is_sown_as(&self, other: &Self, shaped: &Shaped) -> bool {
+        let wherever_painted = |strewn: &Strewn| Strewn {
+            painted: String::new(),
+            ..strewn.clone()
+        };
+        let painted = &self.strewn.painted;
+        let is_known = painted.is_empty()
+            || shaped.contains_key(painted)
+            || (*painted == other.strewn.painted && self.painted_written == other.painted_written);
+
+        is_known
+            && wherever_painted(&self.strewn) == wherever_painted(&other.strewn)
+            && self.ground.lay() == other.ground.lay()
+            && self.ground.heights().is_as_large_as(other.ground.heights())
     }
 }
 
@@ -217,12 +241,79 @@ impl Field {
 
         for patch in &self.near {
             match self.sown.get_mut(patch) {
-                Some(sown) => sown.unseen = Duration::ZERO,
+                Some(sown) if !sown.is_outgrown => sown.unseen = Duration::ZERO,
+
+                Some(sown) => {
+                    sown.unseen = Duration::ZERO;
+                    self.lacks.push(*patch);
+                }
+
                 None => self.lacks.push(*patch),
             }
         }
 
         self.is_followed = true;
+    }
+
+    fn holds(&mut self, patches: Vec<(PatchId, Sown)>, world: &mut World) {
+        for (patch, sown) in patches {
+            if let Some(before) = self.sown.insert(patch, sown) {
+                before.goes(world);
+            }
+        }
+    }
+
+    fn resown_to(&self, asked: &Asked, shaped: &Shaped, world: &World) -> Option<Resowing> {
+        if !asked.is_sown_as(&self.asked, shaped) {
+            return None;
+        }
+
+        let painted = match shaped.get(&asked.strewn.painted) {
+            Some(painted) => Some(painted),
+            None if asked.strewn.painted.is_empty() => None,
+            None => self.sowing.grows.painted.as_ref(),
+        };
+
+        Some(Resowing {
+            number: self.number,
+            before: (Arc::clone(&self.asked.ground), Arc::clone(&self.sowing)),
+            ground: Arc::clone(&asked.ground),
+            sowing: Arc::new(sowing_of(&asked.strewn, painted.cloned())),
+            near: self.near.clone(),
+            loader: world.loader(),
+        })
+    }
+
+    fn grows_on(
+        &mut self,
+        asked: Asked,
+        sowing: Arc<Sowing>,
+        touched: Option<Area>,
+        world: &mut World,
+    ) {
+        if let Some(touched) = touched {
+            let near: BTreeSet<PatchId> = self.near.iter().copied().collect();
+
+            let outgrown = |patch: &PatchId| asked.ground.grows_in(&sowing, *patch, touched);
+
+            for (_, sown) in self
+                .sown
+                .extract_if(.., |patch, _| !near.contains(patch) && outgrown(patch))
+            {
+                sown.goes(world);
+            }
+
+            for (patch, sown) in &mut self.sown {
+                sown.is_outgrown |= outgrown(patch);
+            }
+        }
+
+        self.grows = Arc::new(Growing {
+            ground: Arc::clone(&asked.ground),
+            sowing: Arc::clone(&sowing),
+        });
+        self.asked = asked;
+        self.sowing = sowing;
     }
 
     const fn is_whole(&self) -> bool {
@@ -284,6 +375,50 @@ impl Sown {
     }
 }
 
+fn sown_into(
+    patches: Vec<Patch>,
+    world: &mut World,
+) -> laurus_render::Result<Vec<(PatchId, Sown)>> {
+    let mut beds = Vec::new();
+    let mut parcels = Vec::new();
+    let mut bare = Vec::new();
+
+    for Patch { id, bed } in patches {
+        match bed {
+            Some((bed, parcel)) => {
+                beds.push((id, bed));
+                parcels.push(parcel);
+            }
+
+            None => bare.push((id, None)),
+        }
+    }
+
+    let parcels = world.take_in_all(parcels)?;
+
+    Ok(beds
+        .into_iter()
+        .zip(parcels)
+        .map(|((id, bed), parcel)| (id, Some((bed, parcel))))
+        .chain(bare)
+        .map(|(id, bed)| {
+            let sown = Sown {
+                bed,
+                unseen: Duration::ZERO,
+                is_outgrown: false,
+            };
+
+            (id, sown)
+        })
+        .collect())
+}
+
+fn are_let_go(patches: Vec<(PatchId, Sown)>, world: &mut World) {
+    for (_, sown) in patches {
+        sown.goes(world);
+    }
+}
+
 impl Held {
     fn fields(&mut self) -> impl Iterator<Item = &mut Field> {
         self.stands.iter_mut().chain(&mut self.next)
@@ -324,8 +459,10 @@ impl Strewing {
             held: BTreeMap::new(),
             dresses: BTreeMap::new(),
             written: BTreeMap::new(),
+            shaped: Shaped::new(),
             missing: BTreeSet::new(),
             coming: None,
+            sent_for_last: None,
             written_again,
             fields_made: 0,
         }
@@ -338,8 +475,21 @@ impl Strewing {
     pub fn is_bringing(&self) -> Option<&str> {
         match &self.coming.as_ref()?.waited {
             Waited::Model { file, .. } => Some(file),
-            Waited::Sowing { .. } | Waited::Patches { .. } => None,
+            Waited::Sowing { .. } | Waited::Resown { .. } | Waited::Patches { .. } => None,
         }
+    }
+
+    pub fn shapes(&mut self, file: &str, heights: Arc<Heights>) {
+        *self.written.entry(file.to_owned()).or_default() += 1;
+        self.shaped.insert(file.to_owned(), heights);
+    }
+
+    pub fn picture(&self, file: &str) -> Option<Arc<Heights>> {
+        self.held
+            .values()
+            .flat_map(|held| held.next.iter().chain(&held.stands))
+            .find(|field| field.asked.strewn.painted == file)
+            .and_then(|field| field.sowing.grows.painted.clone())
     }
 
     fn how_often_written(&self, file: &str) -> u32 {
@@ -377,6 +527,10 @@ impl Strewing {
         passed: Duration,
     ) {
         while let Ok(file) = self.written_again.try_recv() {
+            if self.shaped.contains_key(&file) {
+                continue;
+            }
+
             tracing::info!(file, "something strewn about was written again");
             self.missing.remove(&file);
             *self.written.entry(file).or_default() += 1;
@@ -390,14 +544,24 @@ impl Strewing {
 
         self.lets_go_of_what_is_gone(&asked, world);
 
-        let needs: Vec<(Need, Waited)> = asked
+        let needs: Vec<(Entity, (Need, Waited))> = asked
             .into_iter()
-            .filter_map(|stands| self.follows_one(stands, world, sight, passed))
+            .filter_map(|stands| {
+                let entity = stands.entity;
+
+                Some((entity, self.follows_one(stands, world, sight, passed)?))
+            })
             .collect();
 
         self.can_be_felt(entities);
 
-        if let (None, Some((need, waited))) = (&self.coming, needs.into_iter().next()) {
+        let had_its_turn = |entity: Entity| Some(entity) <= self.sent_for_last;
+        let next = needs
+            .into_iter()
+            .min_by_key(|(entity, _)| (had_its_turn(*entity), *entity));
+
+        if let (None, Some((entity, (need, waited)))) = (&self.coming, next) {
+            self.sent_for_last = Some(entity);
             self.send_for(need, waited);
         }
     }
@@ -472,8 +636,21 @@ impl Strewing {
         }
 
         if !held.is_asked(&asked) {
+            let resowing = held
+                .next
+                .as_ref()
+                .or(held.stands.as_ref())
+                .and_then(|field| field.resown_to(&asked, &self.shaped, world));
+
+            if let Some(resowing) = resowing {
+                let need = Need::Resown(Box::new(resowing));
+
+                return Some((need, Waited::Resown { entity, asked }));
+            }
+
             let need = Need::Sowing {
                 strewn: Box::new(asked.strewn.clone()),
+                shaped: self.shaped.clone(),
             };
 
             return Some((need, Waited::Sowing { entity, asked }));
@@ -614,7 +791,33 @@ impl Strewing {
             }
 
             (Brought::Patches { number, patches }, Waited::Patches { .. }) => {
-                self.sows(number, patches, world).map_err(render)?;
+                let sown = sown_into(patches, world).map_err(render)?;
+
+                match self.field_numbered(number) {
+                    Some(field) => field.holds(sown, world),
+                    None => are_let_go(sown, world),
+                }
+            }
+
+            (
+                Brought::Resown(Resown {
+                    number,
+                    sowing,
+                    touched,
+                    patches,
+                }),
+                Waited::Resown { asked, .. },
+            ) => {
+                let sown = sown_into(patches, world).map_err(render)?;
+
+                match self.field_numbered(number) {
+                    Some(field) => {
+                        field.grows_on(asked.clone(), sowing, touched, world);
+                        field.holds(sown, world);
+                    }
+
+                    None => are_let_go(sown, world),
+                }
             }
 
             _ => {}
@@ -623,59 +826,11 @@ impl Strewing {
         Ok(())
     }
 
-    fn sows(
-        &mut self,
-        number: u64,
-        patches: Vec<Patch>,
-        world: &mut World,
-    ) -> laurus_render::Result<()> {
-        let mut beds = Vec::new();
-        let mut parcels = Vec::new();
-        let mut bare = Vec::new();
-
-        for Patch { id, bed } in patches {
-            match bed {
-                Some((bed, parcel)) => {
-                    beds.push((id, bed));
-                    parcels.push(parcel);
-                }
-
-                None => bare.push((id, None)),
-            }
-        }
-
-        let parcels = world.take_in_all(parcels)?;
-        let sown = beds
-            .into_iter()
-            .zip(parcels)
-            .map(|((id, bed), parcel)| (id, Some((bed, parcel))))
-            .chain(bare);
-
-        let field = self
-            .held
+    fn field_numbered(&mut self, number: u64) -> Option<&mut Field> {
+        self.held
             .values_mut()
             .flat_map(Held::fields)
-            .find(|field| field.number == number);
-
-        match field {
-            Some(field) => field.sown.extend(sown.map(|(id, bed)| {
-                (
-                    id,
-                    Sown {
-                        bed,
-                        unseen: Duration::ZERO,
-                    },
-                )
-            })),
-
-            None => {
-                for (_, parcel) in sown.filter_map(|(_, bed)| bed) {
-                    world.let_go(parcel);
-                }
-            }
-        }
-
-        Ok(())
+            .find(|field| field.number == number)
     }
 
     fn leaves_out(&mut self, waited: Waited, error: &Error) {
@@ -689,7 +844,7 @@ impl Strewing {
                 self.missing.insert(file);
             }
 
-            Waited::Sowing { entity, asked } => {
+            Waited::Sowing { entity, asked } | Waited::Resown { entity, asked } => {
                 self.held.entry(entity).or_default().given_up = Some(asked);
             }
 
@@ -707,6 +862,7 @@ impl Strewing {
                             Sown {
                                 bed: None,
                                 unseen: Duration::ZERO,
+                                is_outgrown: false,
                             },
                         )
                     });

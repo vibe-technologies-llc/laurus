@@ -3,13 +3,14 @@ use std::f32::consts::TAU;
 use glam::{Mat3, Quat, Vec2, Vec3};
 use laurus_core::across;
 
-use crate::terrain::{Covering, Ground, relief::rolling};
+use crate::terrain::{Area, Covering, Ground, relief::rolling};
 
 const STAND_IN_A_PATCH: f32 = 700.0;
 const MOST_ACROSS_A_PATCH: f32 = 64.0;
 const LEFT_TO_A_FINER_PATCH: f32 = 0.75;
 const GATHERED_BETWEEN: [f32; 2] = [0.42, 0.58];
 const HIGHEST_LEVEL: u32 = 15;
+const SAMPLES_READ_AROUND_A_PLANT: u32 = 2;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Sowing {
@@ -143,6 +144,20 @@ impl Ground {
             Vec3::new(from.x, least.y, from.y),
             Vec3::new(to.x, most.y, to.y),
         ]
+    }
+
+    pub fn grows_in(&self, sowing: &Sowing, patch: PatchId, samples: Area) -> bool {
+        let metres = sowing.metres_of(patch.level);
+        let spacing = self.lay().spacing(self.heights());
+
+        let last = |from: u32| ((from + 1) as f32 * metres / spacing).ceil() as u32;
+
+        Area {
+            least: [patch.x, patch.z].map(|from| (from as f32 * metres / spacing).floor() as u32),
+            most: [patch.x, patch.z].map(last),
+        }
+        .wider_by(SAMPLES_READ_AROUND_A_PLANT)
+        .touches(samples)
     }
 
     pub fn patches_near(
@@ -292,7 +307,7 @@ mod tests {
     use glam::{Vec2, Vec3};
 
     use super::{Grown, PatchId, Sowing};
-    use crate::terrain::{Covering, Ground, Heights, Lay};
+    use crate::terrain::{Area, Covering, Ground, Heights, Lay};
 
     const ACROSS: f32 = 512.0;
 
@@ -421,6 +436,43 @@ mod tests {
         for one in &between {
             assert!((one.turned() * Vec3::Y).abs_diff_eq(one.up, 1e-5));
         }
+    }
+
+    #[test]
+    fn only_the_patches_over_what_was_changed_grow_otherwise() {
+        let ground = ground();
+        let sowing = sowing();
+        let area = Area {
+            least: [100, 40],
+            most: [109, 52],
+        };
+
+        let heights = ground.heights();
+        let raised = heights.with(area, |x, z| heights.steps_at(x, z) as u16 + 500);
+        let (changed, _) = ground.changed_to(Arc::new(raised), &[]);
+
+        let mut kept = 0;
+        let mut grown_otherwise = 0;
+
+        for level in 0..=ground.top_of(&sowing) {
+            for patch in all_of(&ground, &sowing, level) {
+                let is_as_before =
+                    ground.grown_in(&sowing, patch) == changed.grown_in(&sowing, patch);
+
+                if ground.grows_in(&sowing, patch, area) {
+                    grown_otherwise += usize::from(!is_as_before);
+                } else {
+                    kept += 1;
+
+                    assert!(is_as_before, "{patch:?}");
+                }
+            }
+        }
+
+        assert!(
+            kept > 100 && grown_otherwise > 1,
+            "{kept} {grown_otherwise}"
+        );
     }
 
     #[test]

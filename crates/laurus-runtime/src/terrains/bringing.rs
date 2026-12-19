@@ -1,4 +1,7 @@
-use std::sync::Arc;
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::Arc,
+};
 
 use glam::Vec3;
 use laurus_asset::{
@@ -16,10 +19,14 @@ use rayon::prelude::*;
 use crate::{
     error::{Error, Result},
     roots::Roots,
-    terrains::Asked,
+    terrains::{
+        Asked,
+        detail::{Cut, SeenFrom},
+    },
     watch::Eye,
 };
 
+pub const TILES_CUT_AT_ONCE: usize = 16;
 const BARE: [f32; 3] = [0.3, 0.28, 0.25];
 
 pub struct Bringer {
@@ -38,16 +45,33 @@ pub struct Cutting {
     pub tiles: Vec<(TileId, Loader)>,
 }
 
+pub type Shaped = BTreeMap<String, Arc<Heights>>;
+
+pub struct Reshaping {
+    pub number: u64,
+    pub before: Arc<Ground>,
+    pub heights: Arc<Heights>,
+    pub coverings: Vec<Covering>,
+    pub laid: Laid,
+    pub seen: SeenFrom,
+    pub held: BTreeSet<TileId>,
+    pub drawn: Vec<TileId>,
+    pub loader: Loader,
+}
+
 pub enum Need {
     Form {
         file: String,
+        heights: Option<Arc<Heights>>,
     },
     Made {
         asked: Asked,
         heights: Option<Arc<Heights>>,
+        shaped: Shaped,
         loader: Box<Loader>,
     },
     Cut(Cutting),
+    Reshaped(Box<Reshaping>),
 }
 
 pub struct Made {
@@ -57,16 +81,20 @@ pub struct Made {
     pub parcel: Parcel,
 }
 
+pub type Tiles = Vec<(TileId, MeshId, Parcel)>;
+
+pub struct Reshaped {
+    pub number: u64,
+    pub ground: Arc<Ground>,
+    pub stale: BTreeSet<TileId>,
+    pub tiles: Tiles,
+}
+
 pub enum Brought {
-    Form {
-        heights: Arc<Heights>,
-        form: Form,
-    },
+    Form { heights: Arc<Heights>, form: Form },
     Made(Made),
-    Cut {
-        number: u64,
-        tiles: Vec<(TileId, MeshId, Parcel)>,
-    },
+    Cut { number: u64, tiles: Tiles },
+    Reshaped(Reshaped),
 }
 
 #[derive(Default)]
@@ -74,6 +102,16 @@ struct Pictures {
     colour: Option<Texture>,
     relief: Option<Texture>,
     rough: Option<Texture>,
+}
+
+pub fn covering_of(cover: &Cover, painted: Option<Arc<Heights>>) -> Covering {
+    Covering {
+        flattest: cover.flattest,
+        steepest: cover.steepest,
+        lowest: cover.lowest,
+        highest: cover.highest,
+        painted,
+    }
 }
 
 impl Laid {
@@ -182,6 +220,69 @@ fn cut(
     Ok(Some((id, mesh, loader.parcel()?)))
 }
 
+fn all_cut(
+    ground: &Ground,
+    laid: &Laid,
+    tiles: Vec<(TileId, Loader)>,
+) -> laurus_render::Result<Tiles> {
+    tiles
+        .into_par_iter()
+        .filter_map(|(tile, loader)| cut(ground, laid, tile, loader).transpose())
+        .collect()
+}
+
+impl Reshaping {
+    fn reshaped(self) -> laurus_render::Result<Reshaped> {
+        let Self {
+            number,
+            before,
+            heights,
+            coverings,
+            laid,
+            seen,
+            held,
+            drawn,
+            loader,
+        } = self;
+
+        let (ground, touched) = before.changed_to(heights, &coverings);
+
+        let stale: BTreeSet<TileId> = held
+            .iter()
+            .filter(|tile| !ground.is_cut_as_before(&before, touched, **tile))
+            .copied()
+            .collect();
+
+        let mut anew: BTreeSet<TileId> = drawn
+            .into_iter()
+            .chain([ground.whole()])
+            .filter(|tile| stale.contains(tile))
+            .collect();
+
+        let held_after = held
+            .iter()
+            .filter(|tile| !stale.contains(tile))
+            .chain(&anew)
+            .copied()
+            .collect();
+        let wanted = Cut::through(&ground, &seen, &held_after).wanted;
+
+        anew.extend(wanted.into_iter().take(TILES_CUT_AT_ONCE));
+
+        let tiles = anew
+            .into_iter()
+            .map(|tile| (tile, loader.another()))
+            .collect();
+
+        Ok(Reshaped {
+            number,
+            tiles: all_cut(&ground, &laid, tiles)?,
+            ground: Arc::new(ground),
+            stale,
+        })
+    }
+}
+
 impl Bringer {
     fn heights(&self, file: &str) -> Result<Heights> {
         self.eye.on(file);
@@ -217,9 +318,13 @@ impl Bringer {
         }
     }
 
-    fn painted(&self, file: &str) -> Option<Arc<Heights>> {
+    fn painted(&self, file: &str, shaped: &Shaped) -> Option<Arc<Heights>> {
         if file.is_empty() {
             return None;
+        }
+
+        if let Some(painted) = shaped.get(file) {
+            return Some(Arc::clone(painted));
         }
 
         match self.heights(file) {
@@ -237,20 +342,11 @@ impl Bringer {
         }
     }
 
-    fn covering(&self, cover: &Cover) -> Covering {
-        Covering {
-            flattest: cover.flattest,
-            steepest: cover.steepest,
-            lowest: cover.lowest,
-            highest: cover.highest,
-            painted: self.painted(&cover.painted),
-        }
-    }
-
     fn made(
         &self,
         asked: &Asked,
         heights: Option<Arc<Heights>>,
+        shaped: &Shaped,
         mut loader: Loader,
     ) -> Result<Made> {
         let file = &asked.terrain.heights;
@@ -280,7 +376,7 @@ impl Bringer {
         let covers = &covers[..covers.len().min(MOST_LAID_OVER + 1)];
         let coverings: Vec<Covering> = covers[1..]
             .iter()
-            .map(|cover| self.covering(cover))
+            .map(|cover| covering_of(cover, self.painted(&cover.painted, shaped)))
             .collect();
         let lay = Lay {
             across: asked.terrain.across,
@@ -336,36 +432,41 @@ impl Bringer {
 
     pub fn brings(&self, need: Need) -> Result<Brought> {
         match need {
-            Need::Form { file } => {
-                let heights = self.heights(&file)?;
+            Need::Form { file, heights } => {
+                let heights = match heights {
+                    Some(heights) => heights,
+                    None => Arc::new(self.heights(&file)?),
+                };
                 let [wide, deep] = [heights.wide(), heights.deep()].map(|side| side as usize);
 
                 let form =
                     Form::ground(wide, deep, |x, z| f64::from(heights.at(x as u32, z as u32)))
                         .unwrap_or_default();
 
-                Ok(Brought::Form {
-                    heights: Arc::new(heights),
-                    form,
-                })
+                Ok(Brought::Form { heights, form })
             }
 
             Need::Made {
                 asked,
                 heights,
+                shaped,
                 loader,
-            } => self.made(&asked, heights, *loader).map(Brought::Made),
+            } => self
+                .made(&asked, heights, &shaped, *loader)
+                .map(Brought::Made),
 
             Need::Cut(Cutting {
                 number,
                 ground,
                 laid,
                 tiles,
-            }) => tiles
-                .into_par_iter()
-                .filter_map(|(tile, loader)| cut(&ground, &laid, tile, loader).transpose())
-                .collect::<laurus_render::Result<_>>()
+            }) => all_cut(&ground, &laid, tiles)
                 .map(|tiles| Brought::Cut { number, tiles })
+                .map_err(|source| Error::Render { source }),
+
+            Need::Reshaped(reshaping) => reshaping
+                .reshaped()
+                .map(Brought::Reshaped)
                 .map_err(|source| Error::Render { source }),
         }
     }

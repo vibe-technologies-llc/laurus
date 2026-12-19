@@ -15,7 +15,7 @@ use bevy_ecs::{
     world::{Mut, World as Everything},
 };
 use glam::{DVec2, DVec3, Vec2, Vec3};
-use laurus_asset::{Rig, Wanted, files};
+use laurus_asset::{Ground, Heights, Rig, Wanted, files};
 use laurus_audio::{Desk, Ears};
 use laurus_color::Primaries;
 use laurus_input::Controls;
@@ -699,6 +699,9 @@ impl Stage {
                 .to_play(&edited.written, self.game.registry())?,
             kept_before: Kept::default(),
         };
+
+        self.terrains.is_to_be_felt_at_once();
+
         let set_aside = self.plays(played, None, game)?;
 
         if let Some(edited) = &mut self.edited {
@@ -763,8 +766,39 @@ impl Stage {
         Ok(before)
     }
 
-    pub(crate) fn found(&self, scene: &str) -> Result<PathBuf> {
-        self.roots.found(scene)
+    pub fn found(&self, file: &str) -> Result<PathBuf> {
+        self.roots.found(file)
+    }
+
+    pub fn ground_of(&self, id: &Id) -> Option<(Standing, Arc<Ground>)> {
+        let world = &self.game.world;
+        let entity = world.resource::<Known>().entity(id)?;
+
+        Some((
+            *world.get::<Standing>(entity)?,
+            Arc::clone(self.terrains.ground_of(entity)?),
+        ))
+    }
+
+    pub fn picture_of_a_ground(&self, file: &str) -> Result<Arc<Heights>> {
+        let held = self
+            .terrains
+            .picture(file)
+            .or_else(|| self.strewing.picture(file));
+
+        match held {
+            Some(held) => Ok(held),
+
+            None => Heights::read(&self.found(file)?)
+                .map(Arc::new)
+                .map_err(|source| Error::Asset { source }),
+        }
+    }
+
+    pub fn shapes(&mut self, file: &str, heights: &Arc<Heights>) {
+        self.eye.on(file);
+        self.terrains.shapes(file, Arc::clone(heights));
+        self.strewing.shapes(file, Arc::clone(heights));
     }
 
     pub(crate) fn least_time_of_a_frame(&self) -> Option<Duration> {
@@ -1019,6 +1053,8 @@ impl Stage {
             regions.follow(world, missing);
             waits = waits && !regions.are_settled(world);
         });
+
+        let waits = waits || (self.waits_for_regions && self.terrains.lacks_a_form());
 
         self.waits_for_regions = waits;
         self.game

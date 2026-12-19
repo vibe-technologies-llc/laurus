@@ -476,6 +476,13 @@ impl Loader {
         }
     }
 
+    pub fn another(&self) -> Self {
+        Self {
+            fitting: self.fitting.clone(),
+            ..Self::into(&self.device, &self.heap, &self.numbers)
+        }
+    }
+
     fn staging(&mut self, bytes: u64) -> Result<()> {
         if self.staged > 0 && self.staged + bytes > BYTES_STAGED_AT_ONCE {
             mem::replace(&mut self.load, Load::new(&self.device)).finish()?;

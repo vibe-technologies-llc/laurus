@@ -1,6 +1,7 @@
 use std::{
     fs,
     path::Path,
+    sync::Arc,
     thread::sleep,
     time::{Duration, Instant},
 };
@@ -191,6 +192,71 @@ fn a_terrain_has_no_hole_and_is_felt_where_it_is_seen_and_follows_its_picture() 
 
     assert!(until(&mut stage, is_flat));
     assert!(is_covered(&mut stage, &gpu, "high", &into));
+    assert!(stage.missing().is_empty());
+    assert_eq!(gpu.complaints().heard, 0, "{:?}", gpu.complaints().kept);
+}
+
+#[test]
+fn a_ground_shaped_while_it_is_edited_is_seen_so_and_felt_so_once_it_is_played() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let scratch = Scratch::with_a_scene();
+    let gpu = gpu();
+    let into = scratch.path("shown.png");
+
+    written(&scratch, rolls);
+    fs::write(scratch.path("scene.toml"), HILLS).expect("a scene");
+
+    let as_written = fs::read(scratch.path("hills.png")).expect("a picture");
+    let mut stage = Stage::open_to_edit(
+        &gpu,
+        &scratch.path("scene.toml"),
+        &scratch.folders(),
+        Game::default(),
+    )
+    .expect("a scene");
+
+    stage.wait_for_what_is_coming();
+
+    let hills = Id::new("hills").expect("an id");
+    let heights_shown = |stage: &Stage| {
+        let (_, ground) = stage.ground_of(&hills).expect("a ground");
+
+        Arc::clone(ground.heights())
+    };
+    let before = stage.picture_of_a_ground("hills.png").expect("a picture");
+    let flat = Arc::new(Heights::made(SAMPLES, SAMPLES, |_, _| 0.25));
+
+    assert!(Arc::ptr_eq(&before, &heights_shown(&stage)));
+
+    stage.shapes("hills.png", &flat);
+
+    assert!(until(&mut stage, |stage| Arc::ptr_eq(
+        &heights_shown(stage),
+        &flat
+    )));
+    assert!(is_covered(&mut stage, &gpu, "high", &into));
+
+    stage.play(Game::default()).expect("a game");
+
+    let sampled = DVec3::new(40.0, 0.0, -100.0);
+    let is_flat =
+        |stage: &Stage| height_felt(stage, sampled).is_some_and(|felt| (felt - 25.0).abs() < 0.01);
+
+    assert!(until(&mut stage, is_flat));
+
+    stage.advance(Duration::from_secs(4));
+    stage.play_for(Duration::from_secs(8));
+
+    let stone = lies_at(&stage, "stone");
+
+    assert!(stone.y > 25.3 && stone.y < 26.0, "{stone}");
+    assert_eq!(
+        fs::read(scratch.path("hills.png")).expect("a picture"),
+        as_written
+    );
     assert!(stage.missing().is_empty());
     assert_eq!(gpu.complaints().heard, 0, "{:?}", gpu.complaints().kept);
 }

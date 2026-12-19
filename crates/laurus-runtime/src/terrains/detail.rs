@@ -12,6 +12,13 @@ pub struct SeenFrom {
     pub angle_of_a_pixel: f32,
 }
 
+impl SeenFrom {
+    pub const NOWHERE: Self = Self {
+        at: Vec3::ZERO,
+        angle_of_a_pixel: 0.0,
+    };
+}
+
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Cut {
     pub drawn: Vec<TileId>,

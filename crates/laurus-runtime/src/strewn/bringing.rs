@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use glam::Vec3;
-use laurus_asset::{Covering, Ground, Grown, Heights, Library, Mesh, Model, PatchId, Sowing};
+use laurus_asset::{Area, Covering, Ground, Grown, Heights, Library, Mesh, Model, PatchId, Sowing};
 use laurus_render::{BedId, Loader, MOST_DETAILS, MaterialId, MeshId, Parcel, Shape, Sprig};
 use laurus_scene::{self as scene, Strewn};
 use rayon::prelude::*;
@@ -10,6 +10,7 @@ use crate::{
     error::{Error, Result},
     models::{makes_do, materials_of, reach_of, textures_of},
     roots::Roots,
+    terrains::Shaped,
     watch::Eye,
 };
 
@@ -39,6 +40,22 @@ pub struct Patch {
     pub bed: Option<(BedId, Parcel)>,
 }
 
+pub struct Resowing {
+    pub number: u64,
+    pub before: (Arc<Ground>, Arc<Sowing>),
+    pub ground: Arc<Ground>,
+    pub sowing: Arc<Sowing>,
+    pub near: Vec<PatchId>,
+    pub loader: Loader,
+}
+
+pub struct Resown {
+    pub number: u64,
+    pub sowing: Arc<Sowing>,
+    pub touched: Option<Area>,
+    pub patches: Vec<Patch>,
+}
+
 pub enum Need {
     Model {
         file: String,
@@ -46,7 +63,9 @@ pub enum Need {
     },
     Sowing {
         strewn: Box<Strewn>,
+        shaped: Shaped,
     },
+    Resown(Box<Resowing>),
     Patches {
         number: u64,
         ground: Arc<Ground>,
@@ -59,6 +78,41 @@ pub enum Brought {
     Model(Sapling),
     Sowing(Sowing),
     Patches { number: u64, patches: Vec<Patch> },
+    Resown(Resown),
+}
+
+impl Resowing {
+    fn resown(self) -> laurus_render::Result<Resown> {
+        let Self {
+            number,
+            before: (ground_before, sowing_before),
+            ground,
+            sowing,
+            near,
+            loader,
+        } = self;
+
+        let touched = Area::of_both(
+            ground.heights().differs_in(ground_before.heights()),
+            sowing
+                .grows
+                .lies_otherwise_in(&sowing_before.grows, ground.heights()),
+        );
+        let patches = near
+            .into_par_iter()
+            .filter(|patch| {
+                touched.is_some_and(|touched| ground.grows_in(&sowing, *patch, touched))
+            })
+            .map(|patch| sown(&ground, &sowing, patch, loader.another()))
+            .collect::<laurus_render::Result<_>>()?;
+
+        Ok(Resown {
+            number,
+            sowing,
+            touched,
+            patches,
+        })
+    }
 }
 
 fn sprig_of(grown: &Grown) -> Sprig {
@@ -76,6 +130,24 @@ fn sprig_of(grown: &Grown) -> Sprig {
         turn,
         size,
         goes_at,
+    }
+}
+
+pub fn sowing_of(strewn: &Strewn, painted: Option<Arc<Heights>>) -> Sowing {
+    Sowing {
+        a_square_metre: strewn.a_square_metre,
+        sizes: [strewn.smallest, strewn.largest],
+        leans: strewn.leans,
+        sinks: strewn.sinks,
+        gathers: strewn.gathers,
+        number: strewn.number,
+        grows: Covering {
+            flattest: strewn.flattest,
+            steepest: strewn.steepest,
+            lowest: strewn.lowest,
+            highest: strewn.highest,
+            painted,
+        },
     }
 }
 
@@ -204,9 +276,13 @@ impl Bringer {
         })
     }
 
-    fn painted(&self, file: &str) -> Result<Option<Arc<Heights>>> {
+    fn painted(&self, file: &str, shaped: &Shaped) -> Result<Option<Arc<Heights>>> {
         if file.is_empty() {
             return Ok(None);
+        }
+
+        if let Some(painted) = shaped.get(file) {
+            return Ok(Some(Arc::clone(painted)));
         }
 
         self.eye.on(file);
@@ -216,28 +292,18 @@ impl Bringer {
             .map_err(|source| Error::Asset { source })
     }
 
-    fn sowing(&self, strewn: &Strewn) -> Result<Sowing> {
-        Ok(Sowing {
-            a_square_metre: strewn.a_square_metre,
-            sizes: [strewn.smallest, strewn.largest],
-            leans: strewn.leans,
-            sinks: strewn.sinks,
-            gathers: strewn.gathers,
-            number: strewn.number,
-            grows: Covering {
-                flattest: strewn.flattest,
-                steepest: strewn.steepest,
-                lowest: strewn.lowest,
-                highest: strewn.highest,
-                painted: self.painted(&strewn.painted)?,
-            },
-        })
-    }
-
     pub fn brings(&self, need: Need) -> Result<Brought> {
         match need {
             Need::Model { file, loader } => self.model(&file, *loader).map(Brought::Model),
-            Need::Sowing { strewn } => self.sowing(&strewn).map(Brought::Sowing),
+
+            Need::Sowing { strewn, shaped } => self
+                .painted(&strewn.painted, &shaped)
+                .map(|painted| Brought::Sowing(sowing_of(&strewn, painted))),
+
+            Need::Resown(resowing) => resowing
+                .resown()
+                .map(Brought::Resown)
+                .map_err(|source| Error::Render { source }),
 
             Need::Patches {
                 number,

@@ -1,9 +1,9 @@
-use std::{fs, ops::Range, time::Duration};
+use std::{fs, ops::Range, path::Path, sync::Arc, time::Duration};
 
 use glam::DVec3;
 use laurus_asset::Heights;
 use laurus_physics::{Past, Physics};
-use laurus_runtime::{Capture, Filming, Game, Plant, Size, Stage, captured, plant_into};
+use laurus_runtime::{Capture, Filming, Game, Gpu, Plant, Size, Stage, captured, plant_into};
 use laurus_scene::{Id, Known};
 
 use crate::{
@@ -85,6 +85,39 @@ const SQUARE: Size = Size {
 const FIELD_OF_IT: f64 = 5.0;
 const LEAST_ALIKE: f32 = 0.85;
 
+fn rises_to_the_right(x: u32, _: u32) -> f32 {
+    x as f32 / (SAMPLES - 1) as f32
+}
+
+fn grown_at_either_end(stage: &mut Stage, gpu: &Gpu, into: &Path) -> [usize; 2] {
+    let capture = Capture {
+        view: Some("above"),
+        size: LOOKED_AT,
+        frames: 8,
+        filming: Filming::Settled,
+        hdr: false,
+        upscaler: None,
+        into,
+    };
+
+    captured(gpu, stage, &capture).expect("a capture");
+
+    let (_, pixels) = shown(into);
+    let grown_in = |columns: Range<usize>| {
+        pixels
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .enumerate()
+            .filter(|(at, [red, green, _])| {
+                columns.contains(&(at % WIDE)) && red.saturating_sub(*green) < LESS_RED
+            })
+            .count()
+    };
+
+    [0..WIDE / 4, WIDE * 3 / 4..WIDE].map(grown_in)
+}
+
 #[test]
 fn what_is_strewn_over_a_terrain_grows_where_it_is_let_and_what_is_not_there_is_said() {
     if gpu_is_skipped() {
@@ -94,7 +127,7 @@ fn what_is_strewn_over_a_terrain_grows_where_it_is_let_and_what_is_not_there_is_
     let scratch = Scratch::with_a_scene();
     let gpu = gpu();
     let into = scratch.path("shown.png");
-    let heights = Heights::made(SAMPLES, SAMPLES, |x, _| x as f32 / (SAMPLES - 1) as f32);
+    let heights = Heights::made(SAMPLES, SAMPLES, rises_to_the_right);
 
     fs::write(scratch.path("slope.png"), heights.as_png()).expect("a picture");
     fs::write(scratch.path("scene.toml"), SLOPE).expect("a scene");
@@ -110,36 +143,50 @@ fn what_is_strewn_over_a_terrain_grows_where_it_is_let_and_what_is_not_there_is_
 
     stage.play_for(Duration::from_millis(100));
 
-    let capture = Capture {
-        view: Some("above"),
-        size: LOOKED_AT,
-        frames: 8,
-        filming: Filming::Settled,
-        hdr: false,
-        upscaler: None,
-        into: &into,
-    };
-
-    captured(&gpu, &mut stage, &capture).expect("a capture");
-
-    let (_, pixels) = shown(&into);
-    let grown_in = |columns: Range<usize>| {
-        pixels
-            .as_chunks::<3>()
-            .0
-            .iter()
-            .enumerate()
-            .filter(|(at, [red, green, _])| {
-                columns.contains(&(at % WIDE)) && red.saturating_sub(*green) < LESS_RED
-            })
-            .count()
-    };
-    let [low, high] = [0..WIDE / 4, WIDE * 3 / 4..WIDE].map(grown_in);
+    let [low, high] = grown_at_either_end(&mut stage, &gpu, &into);
 
     assert!(high > PLENTY, "{high}");
     assert!(low < HARDLY_ANY, "{low}");
     assert!(stage.missing().iter().eq(["gone.glb"]));
     assert_eq!(gpu.complaints().heard, 0, "{:?}", gpu.complaints().kept);
+}
+
+#[test]
+fn what_is_strewn_grows_elsewhere_as_the_ground_under_it_is_shaped() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let scratch = Scratch::with_a_scene();
+    let gpu = gpu();
+    let into = scratch.path("shown.png");
+    let heights = Heights::made(SAMPLES, SAMPLES, rises_to_the_right);
+    let turned_round = Heights::made(SAMPLES, SAMPLES, |x, z| {
+        rises_to_the_right(SAMPLES - 1 - x, z)
+    });
+
+    fs::write(scratch.path("slope.png"), heights.as_png()).expect("a picture");
+    fs::write(scratch.path("scene.toml"), SLOPE).expect("a scene");
+    plant_into(&scratch.path("grass.glb"), Plant::Grass, 1).expect("a plant");
+
+    let mut stage = Stage::open_to_edit(
+        &gpu,
+        &scratch.path("scene.toml"),
+        &scratch.folders(),
+        Game::default(),
+    )
+    .expect("a scene");
+
+    let [low, high] = grown_at_either_end(&mut stage, &gpu, &into);
+
+    assert!(high > PLENTY && low < HARDLY_ANY, "{low} {high}");
+
+    stage.shapes("slope.png", &Arc::new(turned_round));
+    stage.advance(Duration::from_millis(16));
+
+    let [high, low] = grown_at_either_end(&mut stage, &gpu, &into);
+
+    assert!(high > PLENTY && low < HARDLY_ANY, "{low} {high}");
 }
 
 #[test]
