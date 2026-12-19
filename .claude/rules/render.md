@@ -195,12 +195,14 @@ world it must eventually hold, not for the test scene in front of it.
   the deferred host operations they lean on); and every `Feature`: buffer device addresses,
   the descriptor indexing a global table of textures needs, timeline semaphores, the scalar
   block layout every shader is compiled to, the draw parameters Slang writes a vertex's index
-  with, block-compressed textures (`TextureCompressionBc`, or one
-  scene's textures fill the memory), storage images read and written without a format in the shader (the format is the
-  picture's, said once in Rust), dynamic rendering, synchronization2, the three of ray tracing, samplers
-  that reach along a slope (`SamplerAnisotropy`, or every floor is a blur), and
-  `GeometryShader`, which no one uses but without which a fragment is not told its triangle. What is merely useful (mesh
-  shaders, present timing, HDR metadata) is optional and probed when its code lands.
+  with, block-compressed textures (`TextureCompressionBc`, or one scene's textures fill the
+  memory), buffers bound a piece at a time (`SparseResidencyBuffer`, which every device that
+  traces rays in hardware has, and without which a heap is copied whole to grow), storage images
+  read and written without a format in the shader (the format is the picture's, said once in
+  Rust), dynamic rendering, synchronization2, the three of ray tracing, samplers that reach along
+  a slope (`SamplerAnisotropy`, or every floor is a blur), and `GeometryShader`, which no one uses
+  but without which a fragment is not told its triangle. What is merely useful (mesh shaders,
+  present timing, HDR metadata) is optional and probed when its code lands.
 - **A feature is declared once.** `Feature` is the list; the one `match` in `features.rs`
   ties each to its field of Vulkan's structures, and both asking a device what it offers and
   asking for it at creation go through that match
@@ -225,7 +227,7 @@ world it must eventually hold, not for the test scene in front of it.
   made from a device will hold the device, so nothing is destroyed under what still uses it
   and no order of dropping is wrong (`a_device_outlives_the_instance_it_was_opened_from`).
 - **There are two lanes**, `Lane::Frames` and `Lane::Loads`: the main queue, and where the
-  device has a family that computes and does not draw, a queue of it for loads, so bringing in
+  device has a family that computes, binds memory and does not draw, a queue of it for loads, so bringing in
   a scene and building its structures does not hold up the frames drawn meanwhile. A device
   without one runs both lanes on the main queue
   (`loads_go_to_a_family_that_computes_and_does_not_draw`). Each `Queue` sits behind a lock of
@@ -324,7 +326,16 @@ replaced in the middle of play stalls nothing. A command buffer waits on the sam
 - **Vertices and indices live in one `Heap`**, a buffer that is at once read by shaders, drawn
   from and traced from, so what is rasterized and what is hit cannot differ. A `Placed` is a
   stretch of it that goes back when the last holder lets go and no frame can still read it
-  (`a_heap_gives_back_what_was_dropped_and_says_when_it_is_full`). A heap does not grow yet.
+  (`a_heap_gives_back_what_was_dropped_and_says_when_it_is_full`).
+- **A heap is as large as a shader may read and holds memory only under what is placed in it.**
+  It is a sparse buffer (`Buffer::holding_nothing`), so nothing is said beforehand of how much
+  will be loaded, an offset never moves while a world streams, and no shader learns of a second
+  buffer. `Ground` binds memory a chunk of sixteen megabytes at a time as stretches are taken, and
+  unbinds what is empty past two chunks, kept so that a world going in and out does not ask for the
+  same ones again
+  (`a_heap_holds_memory_under_what_is_placed_in_it_and_gives_it_back`). Binding is work of the
+  lane loads go to: it waits for what that lane was given before and the next submission waits for
+  it. Read this way a frame costs what it did from an ordinary buffer.
 - **A texture is a slot in one table for the whole device.** A shader declares
   `Texture2D textures[]` alone in a set and the table is bound to it without the pass saying
   so; a material holds the number. The table is only written once a texture has landed, and a

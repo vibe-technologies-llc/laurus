@@ -9,7 +9,7 @@ use laurus_color::{Chromaticity, Primaries};
 use laurus_platform::Size;
 use laurus_render::{
     ColoursIn, Cone, Cut, Exposure, Finish, Fog, Gpu, Lamp, Loader, Material, MaterialId, MeshId,
-    Placing, Room, RoughnessIn, Scene, Shape, Sky, Texels, TextureId, Textured, View, World,
+    Placing, RoughnessIn, Scene, Shape, Sky, Texels, TextureId, Textured, View, World,
 };
 use laurus_scene as scene;
 use rayon::prelude::*;
@@ -314,25 +314,6 @@ fn material_of(
 }
 
 impl Brought<'_> {
-    fn room(&self) -> Room {
-        Room {
-            corners: self
-                .model
-                .meshes
-                .iter()
-                .map(|mesh| (mesh.corners.len() / laurus_core::BYTES_OF_A_CORNER) as u64)
-                .sum(),
-            indices: self
-                .model
-                .meshes
-                .iter()
-                .map(|mesh| mesh.indices.len() as u64)
-                .sum(),
-            materials: self.model.materials.len() as u64,
-            meshes: self.model.meshes.len() as u64,
-        }
-    }
-
     fn loaded(&self, loader: &mut Loader, library: &Library) -> Result<Vec<MeshId>> {
         let render = |source| Error::Render { source };
         let textures = textures_of(loader, library, &self.model)?;
@@ -459,16 +440,7 @@ impl Stage {
             })
             .collect::<Result<Vec<_>>>()?;
 
-        let room = brought
-            .iter()
-            .map(Brought::room)
-            .fold(Room::default(), |together, one| Room {
-                corners: together.corners + one.corners,
-                indices: together.indices + one.indices,
-                materials: together.materials + one.materials,
-                meshes: together.meshes + one.meshes,
-            });
-        let mut loader = Loader::new(gpu, room).map_err(|source| Error::Render { source })?;
+        let mut loader = Loader::new(gpu).map_err(|source| Error::Render { source })?;
         let mut placings = Vec::new();
 
         for one in &brought {

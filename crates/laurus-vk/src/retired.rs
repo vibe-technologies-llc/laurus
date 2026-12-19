@@ -3,13 +3,7 @@ use std::sync::Arc;
 use ash::{khr, vk};
 use parking_lot::Mutex;
 
-use crate::{
-    device,
-    memory::Held,
-    queue::Reached,
-    spans::{Span, Spans},
-    surface,
-};
+use crate::{device, heap::Ground, memory::Held, queue::Reached, spans::Span, surface};
 
 pub struct Presenting {
     pub raw: vk::SwapchainKHR,
@@ -39,9 +33,10 @@ pub enum Retired {
     Structure(vk::AccelerationStructureKHR),
     Slot(u32),
     Placed {
-        spans: Arc<Mutex<Spans>>,
+        ground: Arc<Mutex<Ground>>,
         span: Span,
     },
+    Memory,
     Presenting(Box<Presenting>),
 }
 
@@ -80,7 +75,8 @@ impl Retired {
                 of.with_the_textures(|table, device| table.let_go(device, slot));
             }
 
-            Self::Placed { spans, span } => spans.lock().give_back(span),
+            Self::Placed { ground, span } => ground.lock().give_back(of, span),
+            Self::Memory => {}
 
             Self::Presenting(presenting) => {
                 let Presenting {

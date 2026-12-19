@@ -265,20 +265,21 @@ pub struct Buffer {
 }
 
 impl Buffer {
-    pub fn new(
+    fn unbound(
         device: &Arc<device::Shared>,
         bytes: u64,
         usage: vk::BufferUsageFlags,
-        wanted: Memory,
-    ) -> Result<Self> {
+        flags: vk::BufferCreateFlags,
+    ) -> Result<(Self, vk::MemoryRequirements)> {
         let (sharing, families) = shared_between(device.families());
 
         let asked = vk::BufferCreateInfo::default()
+            .flags(flags)
             .size(bytes)
             .usage(usage)
             .sharing_mode(sharing)
             .queue_family_indices(families);
-        let mut buffer = Self {
+        let buffer = Self {
             raw: unsafe { device.raw().create_buffer(&asked, None) }
                 .map_err(Op::CreatingABuffer.failed())?,
             held: None,
@@ -287,7 +288,33 @@ impl Buffer {
         };
 
         let needed = unsafe { device.raw().get_buffer_memory_requirements(buffer.raw) };
+
+        Ok((buffer, needed))
+    }
+
+    pub fn holding_nothing(
+        device: &Arc<device::Shared>,
+        bytes: u64,
+        usage: vk::BufferUsageFlags,
+    ) -> Result<(Self, vk::MemoryRequirements)> {
+        Self::unbound(
+            device,
+            bytes,
+            usage,
+            vk::BufferCreateFlags::SPARSE_BINDING | vk::BufferCreateFlags::SPARSE_RESIDENCY,
+        )
+    }
+
+    pub fn new(
+        device: &Arc<device::Shared>,
+        bytes: u64,
+        usage: vk::BufferUsageFlags,
+        wanted: Memory,
+    ) -> Result<Self> {
+        let (mut buffer, needed) =
+            Self::unbound(device, bytes, usage, vk::BufferCreateFlags::empty())?;
         let held = device.hold(needed, wanted, Holding::Buffers)?;
+
         let bound = unsafe {
             device
                 .raw()

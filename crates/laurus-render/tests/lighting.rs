@@ -6,8 +6,8 @@ use laurus_core::{Coding, Corner, Grid};
 use laurus_platform::Size;
 use laurus_render::{
     ColoursIn, Cone, Cut, Effort, Exposure, Finish, Fog, Gpu, Lamp, Loader, Material, MeshId,
-    Placing, Room, Scene, Shape, Shot, Sky, Studio, Texels, Textured, Traced, Turns, Validation,
-    View, World,
+    Placing, Scene, Shape, Shot, Sky, Studio, Texels, Textured, Traced, Turns, Validation, View,
+    World,
 };
 
 use crate::gpu_is_skipped;
@@ -142,16 +142,7 @@ impl Lit {
     fn with(load: impl FnOnce(&mut Loader) -> Vec<(MeshId, Vec3)>) -> Self {
         let gpu = Gpu::without_a_window(c"laurus-render tests", Validation::Required)
             .expect("a device that can trace rays");
-        let mut loader = Loader::new(
-            &gpu,
-            Room {
-                corners: 64,
-                indices: 96,
-                materials: 16,
-                meshes: 16,
-            },
-        )
-        .expect("a loader");
+        let mut loader = Loader::new(&gpu).expect("a loader");
 
         let placings = load(&mut loader)
             .into_iter()

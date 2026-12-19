@@ -6,7 +6,7 @@ use laurus_vk::{
 
 use crate::{
     Bench, gpu_is_skipped,
-    shaders::{Chosen, Looked, Placing, drawn, struck, textured},
+    shaders::{Chosen, Looked, Placing, Strided, copied, drawn, struck, textured},
 };
 
 const SIZE: Size = Size {
@@ -97,7 +97,7 @@ fn what_is_rasterized_is_what_a_ray_through_the_pixel_hits() {
 
     let mut bench = Bench::set_up();
 
-    let heap = Heap::new(&bench.device, HEAP).expect("a heap");
+    let heap = Heap::no_larger_than(&bench.device, HEAP).expect("a heap");
     let mesh = loaded(&bench.device, &heap);
     let raster = Raster::new(
         &bench.device,
@@ -338,7 +338,7 @@ fn a_heap_gives_back_what_was_dropped_and_says_when_it_is_full() {
     }
 
     let bench = Bench::set_up();
-    let heap = Heap::new(&bench.device, 4096).expect("a heap");
+    let heap = Heap::no_larger_than(&bench.device, 4096).expect("a heap");
     let mut load = Load::new(&bench.device);
 
     let first = load.place(&heap, &[1; 4096], 4).expect("room");
@@ -358,6 +358,72 @@ fn a_heap_gives_back_what_was_dropped_and_says_when_it_is_full() {
 }
 
 #[test]
+fn a_heap_holds_memory_under_what_is_placed_in_it_and_gives_it_back() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let mut bench = Bench::set_up();
+
+    let heap = Heap::new(&bench.device).expect("a heap");
+    let copy =
+        Compute::new(&bench.device, &copied::PROGRAM, &copied::COMPUTE_MAIN).expect("a pipeline");
+    let texels = SIZE.width * SIZE.height;
+
+    assert!(heap.bytes() > 1 << 30, "{}", heap.bytes());
+    assert_eq!(heap.held_bytes(), 0);
+
+    for round in 1..5_u8 {
+        let filled = vec![round; 40 << 20];
+        let mut load = Load::new(&bench.device);
+
+        let placed = [(); 3].map(|()| load.place(&heap, &filled, 4).expect("room"));
+
+        load.finish().expect("a load that landed");
+
+        let held = heap.held_bytes();
+
+        assert!((120 << 20..=160 << 20).contains(&held), "{held} held");
+
+        for one in &placed {
+            let strided = Strided {
+                first: u32::try_from(one.offset() / 4).expect("a word of the heap"),
+                apart: u32::try_from(one.bytes() / 4).expect("a word of the heap") / texels,
+                width: SIZE.width,
+            }
+            .bytes();
+            let mut graph = Graph::new();
+
+            let blank = graph.picture(SIZE, Format::FourFloats);
+            let mut pass = graph.compute(&copy, SIZE, &strided);
+
+            pass.reads_heap(copied::bound::HEAP, &heap);
+
+            let into = pass.writes(copied::bound::INTO, blank);
+            let reading = graph.read(into);
+            let ran = bench.recorder.run(graph).expect("a graph that ran");
+
+            assert!(
+                ran.pixels(reading)
+                    .iter()
+                    .all(|found| *found == [f32::from(round), f32::from(round), 0.0, 1.0])
+            );
+        }
+
+        drop(placed);
+        bench.device.wait_until_idle().expect("an idle device");
+
+        let kept = heap.held_bytes();
+
+        assert!(kept <= 32 << 20, "{kept} kept");
+        assert_eq!(heap.free_bytes(), heap.bytes());
+    }
+
+    drop(heap);
+    bench.heard_nothing();
+}
+
+#[test]
 fn what_has_not_landed_is_not_traced_and_indices_are_held_to_their_heap() {
     if gpu_is_skipped() {
         return;
@@ -365,7 +431,7 @@ fn what_has_not_landed_is_not_traced_and_indices_are_held_to_their_heap() {
 
     let mut bench = Bench::set_up();
 
-    let heap = Heap::new(&bench.device, HEAP).expect("a heap");
+    let heap = Heap::no_larger_than(&bench.device, HEAP).expect("a heap");
     let mut recorder = Recorder::new(&bench.device).expect("a recorder");
     let strike =
         Compute::new(&bench.device, &struck::PROGRAM, &struck::TRACE_MAIN).expect("a pipeline");

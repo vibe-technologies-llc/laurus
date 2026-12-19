@@ -12,10 +12,8 @@ use crate::{
 };
 
 const BYTES_STAGED_AT_ONCE: u64 = 256 << 20;
-const BYTES_OF_AN_INDEX: usize = 4;
 const AT_A_WORD: u64 = 4;
 const AT_A_CORNER: u64 = AT_A_WORD;
-const ROOM_TO_SPARE: u64 = 1 << 20;
 
 pub const NO_TEXTURE: u32 = u32::MAX;
 
@@ -135,14 +133,6 @@ pub struct Loader {
     meshes: Vec<Mesh>,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Room {
-    pub corners: u64,
-    pub indices: u64,
-    pub materials: u64,
-    pub meshes: u64,
-}
-
 impl Default for Material {
     fn default() -> Self {
         Self {
@@ -167,16 +157,6 @@ impl Default for Material {
             transmission: 0.0,
             colours_in: ColoursIn::Working,
         }
-    }
-}
-
-impl Room {
-    const fn bytes(self) -> u64 {
-        self.corners * BYTES_OF_A_CORNER as u64
-            + self.indices * BYTES_OF_AN_INDEX as u64
-            + self.materials * size_of::<shaders::Material>() as u64
-            + self.meshes * AT_A_WORD * 2
-            + ROOM_TO_SPARE
     }
 }
 
@@ -205,11 +185,11 @@ fn brightest_of(colour: [f32; 3]) -> f32 {
 }
 
 impl Loader {
-    pub fn new(gpu: &Gpu, room: Room) -> Result<Self> {
+    pub fn new(gpu: &Gpu) -> Result<Self> {
         let device = gpu.device().clone();
 
         Ok(Self {
-            heap: Heap::new(&device, room.bytes())?,
+            heap: Heap::new(&device)?,
             load: Load::new(&device),
             staged: 0,
             textures: Vec::new(),

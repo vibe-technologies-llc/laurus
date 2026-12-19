@@ -36,5 +36,5 @@ scene, in a window whose colour is right.
 - [L · 0.1.0] **The frame graph, further.** A frame is declared as a graph, planned and recorded
   through `laurus-vk`, with passes that fill, rasterize, compute, build the top structure and
   read back (`render.md`). Loads, and the structures they build, run on a queue of their
-  own. Left: state per subresource, for mip chains; passes of a graph on that second queue, so
-  work inside a frame can overlap its drawing; and, for streaming, a heap that grows.
+  own. Left: state per subresource, for mip chains; and passes of a graph on that second queue,
+  so work inside a frame can overlap its drawing.

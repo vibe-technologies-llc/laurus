@@ -19,6 +19,8 @@ pub const EXTENSIONS: [&CStr; 5] = [
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Feature {
+    SparseBinding,
+    SparseResidencyBuffer,
     TextureCompressionBc,
     SamplerAnisotropy,
     GeometryShader,
@@ -43,7 +45,9 @@ pub enum Feature {
 }
 
 impl Feature {
-    pub const ALL: [Self; 21] = [
+    pub const ALL: [Self; 23] = [
+        Self::SparseBinding,
+        Self::SparseResidencyBuffer,
         Self::TextureCompressionBc,
         Self::SamplerAnisotropy,
         Self::GeometryShader,
@@ -71,6 +75,8 @@ impl Feature {
         match self {
             Self::ShaderStorageImageReadWithoutFormat => "shaderStorageImageReadWithoutFormat",
             Self::ShaderStorageImageWriteWithoutFormat => "shaderStorageImageWriteWithoutFormat",
+            Self::SparseBinding => "sparseBinding",
+            Self::SparseResidencyBuffer => "sparseResidencyBuffer",
             Self::TextureCompressionBc => "textureCompressionBC",
             Self::SamplerAnisotropy => "samplerAnisotropy",
             Self::GeometryShader => "geometryShader",
@@ -178,7 +184,7 @@ impl fmt::Display for Missing {
 
             Self::MainQueue => {
                 formatter.write_str(
-                "a queue family that does graphics and compute, and presents to the window where one was given",
+                "a queue family that does graphics and compute, binds memory to what has been made, and presents to the window where one was given",
             )
             }
         }

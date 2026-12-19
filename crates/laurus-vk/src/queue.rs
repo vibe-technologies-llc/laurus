@@ -48,7 +48,9 @@ impl Families {
             .find(|(index, family)| {
                 *index != frames
                     && family.queue_count > 0
-                    && family.queue_flags.contains(vk::QueueFlags::COMPUTE)
+                    && family
+                        .queue_flags
+                        .contains(vk::QueueFlags::COMPUTE | vk::QueueFlags::SPARSE_BINDING)
                     && !family.queue_flags.contains(vk::QueueFlags::GRAPHICS)
             })
             .map(|(index, _)| index);
@@ -65,6 +67,7 @@ struct Submitted {
     raw: vk::Queue,
     number: u64,
     loads_waited_for: u64,
+    bound_by: Option<u64>,
 }
 
 pub struct Queue {
@@ -89,6 +92,7 @@ impl Queue {
                 raw: unsafe { device.get_device_queue(family, 0) },
                 number: 0,
                 loads_waited_for: 0,
+                bound_by: None,
             }),
         }))
     }
@@ -133,6 +137,7 @@ impl Queue {
             .iter()
             .copied()
             .chain(unseen.map(|(loads, landed)| of(loads, landed)))
+            .chain(submitted.bound_by.map(|number| of(self, number)))
             .collect();
         let signalled: Vec<_> = signalled
             .iter()
@@ -149,12 +154,47 @@ impl Queue {
         unsafe { device.queue_submit2(submitted.raw, &asked, vk::Fence::null()) }
             .map_err(Op::Submitting.failed())?;
         submitted.number = number;
+        submitted.bound_by = None;
 
         if let Some((_, landed)) = unseen {
             submitted.loads_waited_for = landed;
         }
 
         Ok(number)
+    }
+
+    pub fn bind(
+        &self,
+        device: &ash::Device,
+        buffer: vk::Buffer,
+        bound: &[vk::SparseMemoryBind],
+    ) -> Result<u64> {
+        let mut submitted = self.submitted.lock();
+
+        let timeline = [self.landed];
+        let before = [submitted.number];
+        let after = [submitted.number + 1];
+
+        let mut counting = vk::TimelineSemaphoreSubmitInfo::default()
+            .wait_semaphore_values(&before)
+            .signal_semaphore_values(&after);
+        let of_the_buffer = [vk::SparseBufferMemoryBindInfo::default()
+            .buffer(buffer)
+            .binds(bound)];
+
+        let asked = [vk::BindSparseInfo::default()
+            .push_next(&mut counting)
+            .wait_semaphores(&timeline)
+            .buffer_binds(&of_the_buffer)
+            .signal_semaphores(&timeline)];
+
+        unsafe { device.queue_bind_sparse(submitted.raw, &asked, vk::Fence::null()) }
+            .map_err(Op::BindingMemory.failed())?;
+
+        submitted.number = after[0];
+        submitted.bound_by = Some(after[0]);
+
+        Ok(after[0])
     }
 
     pub fn wait_for(&self, device: &ash::Device, number: u64) -> Result<()> {
@@ -191,11 +231,11 @@ mod tests {
     #[test]
     fn loads_go_to_a_family_that_computes_and_does_not_draw() {
         let everything = QueueFlags::GRAPHICS | QueueFlags::COMPUTE | QueueFlags::TRANSFER;
-        let computes = QueueFlags::COMPUTE | QueueFlags::TRANSFER;
+        let computes = QueueFlags::COMPUTE | QueueFlags::SPARSE_BINDING;
 
         let offered = [
             family(everything),
-            family(QueueFlags::TRANSFER),
+            family(QueueFlags::COMPUTE | QueueFlags::TRANSFER),
             family(computes),
         ];
         let alone = [family(everything), family(everything)];

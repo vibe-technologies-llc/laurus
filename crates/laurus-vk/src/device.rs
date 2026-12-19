@@ -8,6 +8,7 @@ use crate::{
     error::{Error, Memory, Op, Refusals, Refused, Result},
     features,
     format::Format,
+    heap::BYTES_OF_A_CHUNK,
     instance::{self, Instance},
     load::Commands,
     memory::{Allocator, Held, Holding, Image, MemoryUse, WHOLE_COLOUR_IMAGE},
@@ -82,18 +83,16 @@ impl Candidate {
         let mut main_family = None;
 
         for (index, family) in (0..).zip(&families) {
-            let draws_and_computes = family
-                .queue_flags
-                .contains(vk::QueueFlags::GRAPHICS | vk::QueueFlags::COMPUTE);
+            let does_everything = family.queue_flags.contains(
+                vk::QueueFlags::GRAPHICS | vk::QueueFlags::COMPUTE | vk::QueueFlags::SPARSE_BINDING,
+            );
             let presents = match presenting_to {
-                Some(surface) if draws_and_computes => {
-                    surface.is_presented_to_by(physical, index)?
-                }
+                Some(surface) if does_everything => surface.is_presented_to_by(physical, index)?,
 
                 _ => true,
             };
 
-            if draws_and_computes && presents {
+            if does_everything && presents {
                 main_family = Some(index);
                 break;
             }
@@ -163,6 +162,7 @@ pub(crate) struct Shared {
     physical: vk::PhysicalDevice,
     description: Description,
     limits: vk::PhysicalDeviceLimits,
+    largest_buffer: u64,
     scratch_alignment: u64,
     samplers: Vec<vk::Sampler>,
     textures: Mutex<Table>,
@@ -223,6 +223,12 @@ impl Shared {
         &self.limits
     }
 
+    pub(crate) fn largest_heap(&self) -> u64 {
+        let most = u64::from(self.limits.max_storage_buffer_range).min(self.largest_buffer);
+
+        most / BYTES_OF_A_CHUNK * BYTES_OF_A_CHUNK
+    }
+
     pub(crate) fn sampler(&self, wanted: Sampler) -> vk::Sampler {
         self.samplers
             .get(wanted as usize)
@@ -253,6 +259,26 @@ impl Shared {
         self.destroy_what_landed();
 
         Ok(Submission { lane, number })
+    }
+
+    pub(crate) fn bind(
+        &self,
+        lane: Lane,
+        buffer: vk::Buffer,
+        bound: &[vk::SparseMemoryBind],
+    ) -> Result<()> {
+        self.queue(lane).bind(&self.raw, buffer, bound)?;
+
+        Ok(())
+    }
+
+    pub(crate) fn let_go(&self, held: impl IntoIterator<Item = Held>) {
+        let until = self.submitted();
+        let mut retired = self.retired.lock();
+
+        for held in held {
+            retired.bury(until, Retired::Memory, Some(held));
+        }
     }
 
     pub(crate) fn wait_for(&self, submission: Submission) -> Result<()> {
@@ -490,10 +516,12 @@ impl Device {
 
         let mut structured = vk::PhysicalDeviceAccelerationStructurePropertiesKHR::default();
         let mut indexed = vk::PhysicalDeviceVulkan12Properties::default();
+        let mut maintained = vk::PhysicalDeviceVulkan13Properties::default();
 
         let mut properties = vk::PhysicalDeviceProperties2::default()
             .push_next(&mut structured)
-            .push_next(&mut indexed);
+            .push_next(&mut indexed)
+            .push_next(&mut maintained);
 
         unsafe { raw.get_physical_device_properties2(physical, &mut properties) };
 
@@ -508,6 +536,7 @@ impl Device {
             physical,
             description,
             limits,
+            largest_buffer: maintained.max_buffer_size,
             scratch_alignment: u64::from(
                 structured.min_acceleration_structure_scratch_offset_alignment,
             )

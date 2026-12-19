@@ -31,7 +31,7 @@ pub use crate::{
     scene::{Cone, Exposure, Fog, Lamp, Placing, Scene, Sky, View},
     studio::{Filmed, Studio},
     world::{
-        ColoursIn, Cut, Finish, Loader, Material, MaterialId, MeshId, Room, RoughnessIn, Shape,
-        Texels, TextureId, Textured, World,
+        ColoursIn, Cut, Finish, Loader, Material, MaterialId, MeshId, RoughnessIn, Shape, Texels,
+        TextureId, Textured, World,
     },
 };
