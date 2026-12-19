@@ -9,6 +9,8 @@ mod game;
 #[cfg(target_os = "linux")]
 mod governor;
 #[cfg(target_os = "linux")]
+mod person;
+#[cfg(target_os = "linux")]
 mod session;
 #[cfg(target_os = "linux")]
 mod stage;
@@ -23,7 +25,8 @@ pub use crate::{
     backend::Window,
     capture::{Capture, Filming, captured, without_a_window},
     error::{Error, Result},
-    game::{Asked, Bound, Clock, Fixed, Game, Phase, Plugin, Seat, Taped},
+    game::{Asked, Bound, Fixed, Game, Phase, Plugin, Seat, Taped},
+    person::Person,
     session::{Session, Step},
     stage::{Folders, Named, Stage},
 };

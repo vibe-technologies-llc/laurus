@@ -11,6 +11,7 @@ forward = 0.6
 
 [entities.sponza]
 model.file = "Sponza/Sponza.gltf"
+solid.shape = "mesh"
 
 [entities.atrium]
 place = { at = [8.6, 1.7, -0.4], bearing = -92.862, pitch = 6.834 }
@@ -27,3 +28,13 @@ view = { rank = 3, field = 60.0 }
 [entities.arcade]
 place = { at = [-4.0, 1.8, -4.2], bearing = 120.466, pitch = 5.79 }
 view = { rank = 4, field = 60.0 }
+
+[entities.person]
+place.at = [8.6, 0.05, -0.4]
+walker = {}
+person = {}
+
+[entities.eyes]
+parent = "person"
+place = { at = [0.0, 1.65, 0.0], bearing = -93.0 }
+view = { rank = 10, field = 62.0 }

@@ -42,9 +42,11 @@ const ALLOWED: Allowed<'static> = &[
             "laurus-script",
             "laurus-asset",
             "laurus-scene",
+            "laurus-physics",
             "laurus-render",
         ],
     ),
+    ("laurus-physics", &["laurus-core", "laurus-scene"]),
     ("laurus-scene", &["laurus-core", "laurus-asset"]),
     ("laurus-asset", &["laurus-core", "laurus-color"]),
     (

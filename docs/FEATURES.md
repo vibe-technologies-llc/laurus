@@ -8,8 +8,6 @@ and holds what comes next.
 Each is taken when the work it belongs to starts, and recorded with its reason in
 `.claude/rules/dependencies.md`: hans never wrote down why it chose rhai or Jolt.
 
-- [M] **Physics.** Rapier, pure Rust, is tried first. Hans used Jolt through a vendored and
-  forked C++ build, one of the dependencies that kept it from cross-compiling.
 - [S] **The PipeWire client.** `pipewire-native`, a pure-Rust client, against `pipewire`, the
   binding to the C library that resonate uses. Decided by whether the pure one holds a
   real-time stream without dropouts.
@@ -195,12 +193,14 @@ distance. One system decides it for everything the frame pays for, and one gover
   were made from.
 - [M] **What a running game brings in.** A model no entity had when the scene was opened is not
   shown: loading while playing, and letting go of what nothing uses, which streaming needs too.
-- [S] **Motion between steps.** What moves by fixed steps is shown where the last one left it;
-  drawn between two, by `share_of_a_step`, it would be smooth at any refresh.
 - [M] **Session state the engine owns**: loading, playing, paused, in a menu.
 - [M] **Saves**, versioned and migrated like every stored format.
 - [L] **Animation**: skeletal clips, blending, graphs, retargeting.
-- [L] **Physics** behind a seam, stepped in the fixed schedule (see *Open decisions*).
+- [M] **Joints and forces.** Hinges, sliders, ropes and springs as parts between two bodies, and
+  areas that push: wind, water that carries. Rapier has the joints; nothing here declares them.
+- [S] **More to ask of physics** than a ray: a shape swept, what is within a reach, which layer a
+  solid is on and which it meets.
+- [S] **A walk that does more**: crouching under what is low, ladders, swimming.
 - [L] **Networking**: an authoritative server with replication, encrypted and authenticated
   from the first packet (hans shipped neither).
 - [M] **Game interface**: authored layouts, text shaping and line breaking, drawn in the

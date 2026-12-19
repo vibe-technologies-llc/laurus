@@ -60,11 +60,15 @@ round, which `has_one_order` asks (`scene.md`). `hecs` is smaller and has none o
 and an ECS of our own would need `unsafe`. Hans used it too; what it got wrong was declaring each
 component three times, which `part!` ends.
 
+Physics is **`rapier3d-f64`**, the build of rapier in doubles, without its threads or its
+determinism across machines: pure Rust, and it lives behind `laurus-physics` (`physics.md`). Hans
+used Jolt through a vendored binding and it was one of the three that kept it off Windows.
+
 Waiting on the compositor's socket goes through `rustix`, which makes the system call itself
 and links no C.
 
-Each further one is argued in this list when it lands. Before any of physics, audio output,
-keyboard maps, model import or compression is chosen, the pure-Rust crate is tried first.
+Each further one is argued in this list when it lands. Before any of audio output, keyboard
+maps, model import or compression is chosen, the pure-Rust crate is tried first.
 
 ## The crate graph
 

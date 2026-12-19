@@ -16,8 +16,9 @@ use crate::{
     error::{Error, Result},
     game::{Asked, Bound, Game, Seat},
     governor::{A_SIXTIETH, Governor, time_for},
+    person::stands_where_one_flew,
     stage::{Folders, Stage},
-    walk::{FLYING, Walk, asked_to_stand_at},
+    walk::{Walk, asked_to_stand_at},
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -58,22 +59,30 @@ pub struct Session {
 const OPENS_A_SCENE: &str = "laurus-scene";
 impl Playing {
     fn follow(&mut self, events: &[Event], passed: Duration) {
-        let seat = *self.stage.game.world.resource::<Seat>();
-        let controls = &mut self.stage.game.world.resource_mut::<Bound>().0;
-
-        if seat.watches.is_some() {
-            controls.leave(FLYING);
-        } else {
-            controls.enter(FLYING);
-        }
+        let world = &mut self.stage.game.world;
+        let watched = world.resource::<Seat>().watches;
 
         for event in events {
-            controls.hear(event);
+            world.resource_mut::<Bound>().0.hear(event);
         }
+
+        let seen = self.stage.watched();
 
         self.stage.advance(passed);
 
-        if seat.watches.is_some() {
+        let watches = self.stage.game.world.resource::<Seat>().watches;
+
+        match (watched, watches) {
+            (None, Some(eyes)) => {
+                stands_where_one_flew(&mut self.stage.game.world, eyes, &self.walk.view());
+                self.stage.advance(Duration::ZERO);
+            }
+
+            (Some(_), None) => self.walk.stand_at(seen.unwrap_or_else(|| self.walk.view())),
+            _ => {}
+        }
+
+        if watches.is_some() {
             return;
         }
 

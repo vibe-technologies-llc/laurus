@@ -12,6 +12,7 @@ Rules live in `.claude/rules/` and load where their `paths:` match:
 | `asset.md` | `laurus-asset`, `laurus-core` | the vocabulary shared with the renderer, glTF import, cooked textures, the library and its stored header |
 | `render.md` | `laurus-render`, `laurus-vk`, `laurus-shader` | the frame (raster to G-buffer, path-traced lighting, display mapping), scale, the Vulkan baseline, shaders, the invariants carried over from hans |
 | `scene.md` | `laurus-scene`, `laurus-runtime`, `laurus`, `scenes` | the authored scene file, its entities and their parts, the world and its schedule, the plugin seam, staging for the renderer, playing and capturing |
+| `physics.md` | `laurus-physics`, `laurus-runtime`, `scenes` | solid shapes, loose and led bodies, what has the last word on a place, solid models, the walk and the person |
 | `platform.md` | `laurus-platform`, `laurus-wayland`, `laurus-input`, `laurus-audio`, `laurus-pipewire` | the platform seam (the pumped window, sizes and scale, events, physical keys), the native Wayland client and why libwayland stays, protocols, the hosted compositor window tests run in, Windows later |
 
 ## Project
@@ -53,7 +54,7 @@ wholesale: its lessons are the *Settled* list below and the invariants in `rende
 
 ## Architecture
 
-Seventeen crates, most of them skeletons until their first code lands. `laurus-core` is the
+Eighteen crates, most of them skeletons until their first code lands. `laurus-core` is the
 only universal dependency. A crate declares a dependency when its code imports it, never before.
 
 ```
@@ -62,6 +63,7 @@ laurus-editor     bin: the editor
   ├── laurus-runtime    the frame: world, schedules, fixed step, the game plugin seam; the one
   │     │               place a backend (Wayland, PipeWire) is named
   │     ├── laurus-scene      entities with stable ids, components' stored forms, prefabs
+  │     ├── laurus-physics    solid shapes, bodies and the walk, rapier behind them
   │     ├── laurus-asset      asset ids, stored formats and their migrations, import, cook
   │     ├── laurus-render     the frame's passes: G-buffer raster, path-traced lighting,
   │     │     │               display mapping

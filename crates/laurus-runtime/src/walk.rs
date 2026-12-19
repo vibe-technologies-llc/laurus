@@ -5,6 +5,8 @@ use laurus_input::{Context, Input, Reads};
 use laurus_platform::{Button, Key};
 use laurus_render::View;
 
+use crate::person::goes_on_foot;
+
 const METRES_A_SECOND: f32 = 2.5;
 const TIMES_FASTER_IN_A_HURRY: f32 = 4.0;
 const TIMES_FASTER_A_NOTCH: f32 = 1.25;
@@ -41,7 +43,10 @@ pub fn asked_to_stand_at(input: &Input) -> Option<usize> {
 }
 
 pub fn flying() -> Context {
+    let (goes_on_foot, reads) = goes_on_foot();
+
     let controls = Context::default()
+        .with(goes_on_foot, reads)
         .with("turn", Reads::button([Button::Left, Button::Right]))
         .with("look", Reads::Push { times: 1.0 })
         .with("pace", Reads::Wheel { times: 1.0 })

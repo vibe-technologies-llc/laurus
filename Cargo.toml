@@ -8,6 +8,7 @@ members = [
     "crates/laurus-core",
     "crates/laurus-editor",
     "crates/laurus-input",
+    "crates/laurus-physics",
     "crates/laurus-pipewire",
     "crates/laurus-platform",
     "crates/laurus-render",
@@ -42,6 +43,7 @@ laurus-core = { version = "0.1.0", path = "crates/laurus-core" }
 laurus-asset = { version = "0.1.0", path = "crates/laurus-asset" }
 laurus-color = { version = "0.1.0", path = "crates/laurus-color" }
 laurus-input = { version = "0.1.0", path = "crates/laurus-input" }
+laurus-physics = { version = "0.1.0", path = "crates/laurus-physics" }
 laurus-platform = { version = "0.1.0", path = "crates/laurus-platform" }
 laurus-render = { version = "0.1.0", path = "crates/laurus-render" }
 laurus-runtime = { version = "0.1.0", path = "crates/laurus-runtime" }
@@ -52,6 +54,7 @@ laurus-wayland = { version = "0.1.0", path = "crates/laurus-wayland" }
 serde = { version = "1.0.230", default-features = false, features = ["derive", "std"] }
 serde_json = { version = "1.0.157", default-features = false, features = ["std"] }
 png = { version = "0.18.1", default-features = false }
+rapier3d-f64 = { version = "0.36.1", default-features = false, features = ["dim3", "f64", "std"] }
 rayon = { version = "1.12.0", default-features = false }
 rustix = { version = "1.1.6", default-features = false, features = ["std", "event"] }
 tracing = { version = "0.1.45", default-features = false, features = ["std"] }

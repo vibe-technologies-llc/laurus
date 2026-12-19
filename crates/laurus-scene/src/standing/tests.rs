@@ -1,17 +1,19 @@
 use bevy_ecs::{hierarchy::ChildOf, schedule::Schedule, world::World};
 use glam::{DVec3, Vec3};
 
-use super::{Standing, everything_stands};
-use crate::parts::Place;
+use super::{Between, Standing, everything_stands, remembers_where_it_was, truly_standing};
+use crate::{clock::Clock, parts::Place};
 
 const A_HAIR: f32 = 1e-4;
 
 fn set_up() -> (World, Schedule) {
     let mut schedule = Schedule::default();
+    let mut world = World::new();
 
     schedule.add_systems(everything_stands);
+    world.init_resource::<Clock>();
 
-    (World::new(), schedule)
+    (world, schedule)
 }
 
 fn at(at: [f64; 3]) -> Place {
@@ -127,4 +129,80 @@ fn what_has_not_moved_is_not_said_to_have() {
         .changed;
 
     assert!(!stood.is_newer_than(since, world.change_tick()));
+}
+
+#[test]
+fn what_moves_by_steps_stands_between_the_last_two_of_them() {
+    let (mut world, mut schedule) = set_up();
+    let mut step = Schedule::default();
+
+    step.add_systems(remembers_where_it_was);
+
+    let cart = world
+        .spawn((at([0.0; 3]), Between::default(), Standing::default()))
+        .id();
+    let lamp = world
+        .spawn((at([0.0, 1.0, 0.0]), Standing::default(), ChildOf(cart)))
+        .id();
+
+    let stood = |world: &mut World, schedule: &mut Schedule, share| {
+        world.resource_mut::<Clock>().share_of_a_step = share;
+        schedule.run(world);
+
+        (
+            world.get::<Standing>(cart).expect("it stands").at,
+            world.get::<Standing>(lamp).expect("it stands").at,
+        )
+    };
+
+    step.run(&mut world);
+    world.get_mut::<Place>(cart).expect("it has a place").at = [4.0, 0.0, 0.0];
+
+    let quarter = stood(&mut world, &mut schedule, 0.25);
+    let half = stood(&mut world, &mut schedule, 0.5);
+
+    assert!(near(quarter.0, [1.0, 0.0, 0.0]), "{quarter:?}");
+    assert!(near(half.1, [2.0, 1.0, 0.0]), "{half:?}");
+
+    step.run(&mut world);
+
+    let rested = stood(&mut world, &mut schedule, 0.0);
+
+    assert!(near(rested.0, [4.0, 0.0, 0.0]), "{rested:?}");
+}
+
+#[test]
+fn a_place_is_found_back_from_where_a_thing_stands() {
+    let mut world = World::new();
+
+    let parent = Place {
+        at: [3.0, 2.0, -1.0],
+        bearing: 40.0,
+        pitch: 20.0,
+        scale: 2.0,
+        ..Place::default()
+    };
+    let child = Place {
+        at: [1.0, 0.5, 2.0],
+        bearing: -70.0,
+        roll: 15.0,
+        scale: 0.5,
+        ..Place::default()
+    };
+
+    let above = world.spawn(parent.clone()).id();
+    let below = world.spawn((child.clone(), ChildOf(above))).id();
+
+    let standing = truly_standing(
+        below,
+        |entity| world.get::<Place>(entity).cloned(),
+        |entity| world.get::<ChildOf>(entity).map(ChildOf::parent),
+    );
+    let found = Standing::default().with(&parent).place_of(&standing);
+
+    assert!(near(DVec3::from(found.at), child.at), "{found:?}");
+    assert!((found.bearing - child.bearing).abs() < 1e-3, "{found:?}");
+    assert!((found.pitch - child.pitch).abs() < 1e-3, "{found:?}");
+    assert!((found.roll - child.roll).abs() < 1e-3, "{found:?}");
+    assert!((found.scale - child.scale).abs() < A_HAIR, "{found:?}");
 }

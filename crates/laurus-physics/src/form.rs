@@ -1,0 +1,258 @@
+use std::collections::{BTreeMap, HashMap, HashSet};
+
+use bevy_ecs::resource::Resource;
+use glam::{DMat3, DQuat, DVec3, Mat3, Vec3};
+use rapier3d_f64::prelude::{Pose, Rotation, SharedShape, Vector};
+use rayon::prelude::*;
+
+const LEAST_FELT: f64 = 0.02;
+const LEAST_SHARE_FELT: f64 = 0.02;
+const PARTS_OF_ONE_KEPT_APART: f64 = 4096.0;
+
+#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Cast {
+    Mesh,
+    Hull,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Piece {
+    pub points: Vec<[f32; 3]>,
+    pub triangles: Vec<[u32; 3]>,
+    pub placed: Vec<(Mat3, Vec3)>,
+}
+
+#[derive(Clone, Default)]
+pub struct Form {
+    pub(crate) parts: Vec<(Pose, SharedShape)>,
+}
+
+#[derive(Default, Resource)]
+pub struct Forms(HashMap<(String, Cast), Form>);
+
+pub fn vector(of: DVec3) -> Vector {
+    Vector::from_array(of.to_array())
+}
+
+pub fn pose(at: DVec3, turned: DQuat) -> Pose {
+    Pose::from_parts(vector(at), Rotation::from_array(turned.to_array()))
+}
+
+struct Drawn {
+    turned: DQuat,
+    stretched: DMat3,
+}
+
+impl Drawn {
+    fn from(matrix: Mat3) -> Self {
+        let matrix = matrix.as_dmat3();
+        let x = matrix.x_axis.normalize_or(DVec3::X);
+
+        let y = matrix
+            .y_axis
+            .reject_from_normalized(x)
+            .normalize_or(x.any_orthonormal_vector());
+        let turned = DMat3::from_cols(x, y, x.cross(y));
+
+        Self {
+            turned: DQuat::from_mat3(&turned).normalize(),
+            stretched: turned.transpose() * matrix,
+        }
+    }
+
+    fn kept_apart_by(&self) -> [i64; 9] {
+        self.stretched
+            .to_cols_array()
+            .map(|part| (part * PARTS_OF_ONE_KEPT_APART).round() as i64)
+    }
+}
+
+fn without_what_is_too_small_to_feel(
+    points: &[Vector],
+    triangles: &[[u32; 3]],
+) -> (Vec<Vector>, Vec<[u32; 3]>) {
+    let (least, most) = points.iter().fold(
+        (Vector::INFINITY, Vector::NEG_INFINITY),
+        |(least, most), point| (least.min(*point), most.max(*point)),
+    );
+
+    let felt = ((most - least).max_element() * LEAST_SHARE_FELT).min(LEAST_FELT);
+
+    if felt <= 0.0 {
+        return (Vec::new(), Vec::new());
+    }
+
+    let mut kept: Vec<Vector> = Vec::new();
+    let mut cells: HashMap<[i64; 3], u32> = HashMap::new();
+
+    let stands_for: Vec<u32> = points
+        .iter()
+        .map(|point| {
+            let cell = ((*point - least) / felt)
+                .to_array()
+                .map(|step| step.round() as i64);
+
+            *cells.entry(cell).or_insert_with(|| {
+                kept.push(*point);
+                kept.len() as u32 - 1
+            })
+        })
+        .collect();
+
+    let mut seen: HashSet<[u32; 3]> = HashSet::new();
+
+    let triangles = triangles
+        .iter()
+        .map(|corners| corners.map(|corner| stands_for[corner as usize]))
+        .filter(|[a, b, c]| a != b && b != c && c != a)
+        .filter(|corners| {
+            let mut sorted = *corners;
+
+            sorted.sort_unstable();
+            seen.insert(sorted)
+        })
+        .collect();
+
+    (kept, triangles)
+}
+
+impl Cast {
+    fn shape(self, points: Vec<Vector>, triangles: &[[u32; 3]]) -> Option<SharedShape> {
+        match self {
+            Self::Hull => SharedShape::convex_hull(&points),
+
+            Self::Mesh => {
+                let (points, triangles) = without_what_is_too_small_to_feel(&points, triangles);
+
+                SharedShape::trimesh(points, triangles).ok()
+            }
+        }
+    }
+}
+
+impl Piece {
+    fn cast(&self, cast: Cast, scale: f64) -> Vec<(Pose, SharedShape)> {
+        let mut stretches: BTreeMap<[i64; 9], (DMat3, Vec<Pose>)> = BTreeMap::new();
+
+        for (matrix, at) in &self.placed {
+            let drawn = Drawn::from(*matrix);
+
+            stretches
+                .entry(drawn.kept_apart_by())
+                .or_insert_with(|| (drawn.stretched * scale, Vec::new()))
+                .1
+                .push(pose(at.as_dvec3() * scale, drawn.turned));
+        }
+
+        stretches
+            .into_values()
+            .filter_map(|(stretched, poses)| {
+                let points = self
+                    .points
+                    .iter()
+                    .map(|point| vector(stretched * Vec3::from(*point).as_dvec3()))
+                    .collect();
+
+                Some((cast.shape(points, &self.triangles)?, poses))
+            })
+            .flat_map(|(shape, poses)| poses.into_iter().map(move |pose| (pose, shape.clone())))
+            .collect()
+    }
+}
+
+impl Form {
+    pub fn cast(cast: Cast, pieces: &[Piece]) -> Self {
+        Self {
+            parts: pieces
+                .par_iter()
+                .flat_map_iter(|piece| piece.cast(cast, 1.0))
+                .collect(),
+        }
+    }
+
+    pub(crate) fn scaled(&self, scale: f64) -> Vec<(Pose, SharedShape)> {
+        if scale == 1.0 {
+            return self.parts.clone();
+        }
+
+        self.parts
+            .iter()
+            .filter_map(|(pose, shape)| {
+                let mut pose = *pose;
+
+                pose.translation *= scale;
+
+                Some((pose, scaled(shape, scale)?))
+            })
+            .collect()
+    }
+}
+
+fn scaled(shape: &SharedShape, scale: f64) -> Option<SharedShape> {
+    if let Some(mesh) = shape.as_trimesh() {
+        return Some(SharedShape::new(mesh.clone().scaled(Vector::splat(scale))));
+    }
+
+    shape
+        .as_convex_polyhedron()
+        .and_then(|hull| hull.clone().scaled(Vector::splat(scale)))
+        .map(SharedShape::new)
+}
+
+impl Forms {
+    pub fn keep(&mut self, file: String, cast: Cast, form: Form) {
+        self.0.insert((file, cast), form);
+    }
+
+    pub fn has(&self, file: &str, cast: Cast) -> bool {
+        self.of(file, cast).is_some()
+    }
+
+    pub(crate) fn of(&self, file: &str, cast: Cast) -> Option<&Form> {
+        self.0.get(&(file.to_owned(), cast))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use rapier3d_f64::prelude::Vector;
+
+    use super::without_what_is_too_small_to_feel;
+
+    #[test]
+    fn detail_too_small_to_feel_is_left_out_and_the_rest_stays_where_it_was() {
+        let a_floor_with_a_pebble = [
+            [0.0, 0.0, 0.0],
+            [4.0, 0.0, 0.0],
+            [0.0, 0.0, 4.0],
+            [0.0, 0.0, 0.0],
+            [1.0, 0.0, 1.0],
+            [1.004, 0.0, 1.0],
+            [1.0, 0.004, 1.0],
+        ]
+        .map(Vector::from_array);
+        let triangles = [[0, 2, 1], [3, 2, 1], [4, 5, 6]];
+
+        let (points, left) = without_what_is_too_small_to_feel(&a_floor_with_a_pebble, &triangles);
+
+        assert_eq!(left, [[0, 2, 1]]);
+        assert_eq!(
+            points,
+            a_floor_with_a_pebble[..3]
+                .iter()
+                .copied()
+                .chain([a_floor_with_a_pebble[4]])
+                .collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
+    fn what_is_small_all_over_keeps_its_shape() {
+        let a_pebble =
+            [[0.0, 0.0, 0.0], [0.01, 0.0, 0.0], [0.0, 0.0, 0.01]].map(Vector::from_array);
+
+        let (points, left) = without_what_is_too_small_to_feel(&a_pebble, &[[0, 1, 2]]);
+
+        assert_eq!((points.len(), left.len()), (3, 1));
+    }
+}

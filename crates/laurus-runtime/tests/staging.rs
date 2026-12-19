@@ -12,10 +12,10 @@ use bevy_ecs::{
     system::{Query, Res},
 };
 use laurus_runtime::{
-    Bound, Capture, Clock, Error, Filming, Folders, Game, Gpu, Phase, Plugin, Result, Size, Stage,
+    Bound, Capture, Error, Filming, Folders, Game, Gpu, Phase, Plugin, Result, Size, Stage,
     Validation, captured, without_a_window,
 };
-use laurus_scene::{Model, Place};
+use laurus_scene::{Clock, Id, Known, Model, Place};
 
 use crate::gpu_is_skipped;
 
@@ -304,6 +304,49 @@ fn what_a_game_moves_is_moved_in_the_picture() {
     assert!(glows());
     assert!(!glows());
     assert_eq!(gpu.complaints().heard, 0, "{:?}", gpu.complaints().kept);
+}
+
+const A_FLOOR: &str = r#"
+laurus = "scene"
+version = 1
+
+[entities.floor]
+place = { at = [-2.0, 0.0, 2.0], pitch = -90.0, scale = 4.0 }
+model.file = "models/square.gltf"
+solid.shape = "mesh"
+
+[entities.someone]
+place.at = [0.0, 1.0, 0.0]
+walker = {}
+"#;
+
+#[test]
+fn a_model_that_is_solid_as_its_mesh_is_stood_on() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let scratch = Scratch::with_a_scene();
+    let scene = scratch.path("floor.toml");
+
+    fs::write(&scene, A_FLOOR).expect("a scene");
+
+    let mut stage =
+        Stage::open(&gpu(), &scene, &scratch.folders(), Game::default()).expect("a staged scene");
+
+    for _ in 0..120 {
+        stage.advance(Duration::from_millis(17));
+    }
+
+    let world = &stage.game.world;
+    let someone = world
+        .resource::<Known>()
+        .entity(&Id::new("someone").expect("an id"))
+        .expect("someone is known");
+
+    let stands = world.get::<Place>(someone).expect("someone stands").at;
+
+    assert!(stands[1].abs() < 0.05, "{stands:?}");
 }
 
 #[test]

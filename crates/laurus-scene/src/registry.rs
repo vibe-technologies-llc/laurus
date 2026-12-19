@@ -88,6 +88,12 @@ impl Default for Registry {
 }
 
 impl Registry {
+    #[must_use]
+    pub fn with<T: Part>(mut self) -> Self {
+        self.parts.insert(T::NAME, Registered::of::<T>());
+        self
+    }
+
     pub fn register<T: Part>(&mut self) -> Result<()> {
         if self.parts.contains_key(T::NAME) {
             return Err(Error::RegisteredTwice { part: T::NAME });

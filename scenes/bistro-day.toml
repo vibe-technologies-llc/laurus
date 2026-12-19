@@ -7,6 +7,7 @@ sun_bearing = 214.0
 
 [entities.bistro]
 model = { file = "bistro/bistro.gltf", nits = 30.0, kelvin = 2700.0 }
+solid.shape = "mesh"
 
 [entities.terrace]
 place = { at = [-7.8, 2.9, 24.0], bearing = -45.406, pitch = 1.723 }
@@ -23,3 +24,13 @@ view = { rank = 3, field = 60.0 }
 [entities.corner]
 place = { at = [-26.43, 3.16, 11.17], bearing = 106.622, pitch = -1.833 }
 view = { rank = 4, field = 36.0 }
+
+[entities.person]
+place.at = [-7.8, 1.2, 24.0]
+walker = {}
+person = {}
+
+[entities.eyes]
+parent = "person"
+place = { at = [0.0, 1.65, 0.0], bearing = -45.0 }
+view = { rank = 10, field = 62.0 }

@@ -15,6 +15,7 @@ laurus-asset.workspace = true
 laurus-color.workspace = true
 laurus-core.workspace = true
 laurus-input.workspace = true
+laurus-physics.workspace = true
 laurus-platform.workspace = true
 laurus-render.workspace = true
 laurus-scene.workspace = true

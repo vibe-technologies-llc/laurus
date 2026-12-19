@@ -1,5 +1,5 @@
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     env, fs,
     path::{Component, Path, PathBuf},
     time::Duration,
@@ -10,6 +10,7 @@ use glam::{DVec3, Mat3, Vec3};
 use laurus_asset::{Library, Light, Made, Model, Wanted};
 use laurus_color::{Chromaticity, Primaries};
 use laurus_input::Controls;
+use laurus_physics::{Cast, Form, Forms, Piece, Solid};
 use laurus_platform::Size;
 use laurus_render::{
     ColoursIn, Cone, Cut, Exposure, Finish, Fog, Gpu, Lamp, Loader, Material, MaterialId, MeshId,
@@ -363,6 +364,12 @@ fn material_of(
     }
 }
 
+fn laid_out(rows: [[f32; 4]; 3]) -> (Mat3, Vec3) {
+    let column = |column: usize| Vec3::from(rows.map(|row| row[column]));
+
+    (Mat3::from_cols(column(0), column(1), column(2)), column(3))
+}
+
 impl Brought {
     fn meshes(&self, loader: &mut Loader, library: &Library) -> Result<Vec<MeshId>> {
         let render = |source| Error::Render { source };
@@ -397,17 +404,13 @@ impl Brought {
             .iter()
             .zip(0..)
             .map(|(placing, whose)| {
-                let rows = placing.rows;
+                let (turned, at) = laid_out(placing.rows);
 
                 Placing {
                     whose,
                     mesh: meshes[placing.mesh as usize],
-                    turned: Mat3::from_cols(
-                        Vec3::from(rows.map(|row| row[0])),
-                        Vec3::from(rows.map(|row| row[1])),
-                        Vec3::from(rows.map(|row| row[2])),
-                    ),
-                    at: Vec3::from(rows.map(|row| row[3])).as_dvec3(),
+                    turned,
+                    at: at.as_dvec3(),
                 }
             })
             .collect()
@@ -520,6 +523,58 @@ fn dresses_of(written: &scene::Scene) -> BTreeMap<Dress, scene::Model> {
         .collect()
 }
 
+fn casts_of(written: &scene::Scene) -> BTreeMap<String, BTreeSet<Cast>> {
+    let mut casts: BTreeMap<String, BTreeSet<Cast>> = BTreeMap::new();
+
+    for entity in written.entities.values() {
+        if let (Some(model), Some(cast)) = (
+            entity.part::<scene::Model>(),
+            entity.part::<Solid>().and_then(|solid| solid.cast()),
+        ) {
+            casts.entry(model.file).or_default().insert(cast);
+        }
+    }
+
+    casts
+}
+
+fn pieces_of(model: &Model) -> Vec<Piece> {
+    let mut pieces: Vec<Piece> = model
+        .meshes
+        .par_iter()
+        .map(|mesh| {
+            let one_walks_through_it = model.materials[mesh.material as usize].transmission > 0.0;
+
+            if one_walks_through_it {
+                return Piece::default();
+            }
+
+            let (corners, _) = mesh.corners.as_chunks();
+            let (triangles, _) = mesh.indices.as_chunks();
+
+            Piece {
+                points: corners
+                    .iter()
+                    .map(|corner| mesh.grid.unpacked(corner).position)
+                    .collect(),
+                triangles: triangles.to_vec(),
+                placed: Vec::new(),
+            }
+        })
+        .collect();
+
+    for placing in &model.placings {
+        let (matrix, at) = laid_out(placing.rows);
+        let piece = &mut pieces[placing.mesh as usize];
+
+        if !piece.triangles.is_empty() {
+            piece.placed.push((matrix, at));
+        }
+    }
+
+    pieces
+}
+
 impl Stage {
     pub fn open(gpu: &Gpu, path: &Path, folders: &Folders, game: Game) -> Result<Self> {
         Self::open_while(&Wanted::default(), gpu, path, folders, game)
@@ -545,6 +600,8 @@ impl Stage {
 
         let mut loader = Loader::new(gpu).map_err(|source| Error::Render { source })?;
         let mut models = BTreeMap::new();
+        let mut forms = Forms::default();
+        let casts = casts_of(&written);
 
         for (dress, asked) in dresses_of(&written) {
             let file = found(&asked.file, [beside, &folders.sources])?;
@@ -564,9 +621,18 @@ impl Stage {
                 asked,
             };
 
+            for cast in casts.get(&dress.file).into_iter().flatten() {
+                if !forms.has(&dress.file, *cast) {
+                    let form = Form::cast(*cast, &pieces_of(&brought.model));
+
+                    forms.keep(dress.file.clone(), *cast, form);
+                }
+            }
+
             models.insert(dress, brought.loaded(&mut loader, &library)?);
         }
 
+        game.world.insert_resource(forms);
         bound_as_this_person_likes(&mut game.world.resource_mut::<Bound>().0, folders);
         game.begin(&written)?;
 

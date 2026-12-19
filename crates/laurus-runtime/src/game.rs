@@ -11,10 +11,18 @@ use bevy_ecs::{
     world::World,
 };
 use laurus_input::{Controls, Input};
-use laurus_scene::{Known, Registry, Scene, everything_stands};
+use laurus_physics::{
+    Body, Forms, Physics, Solid, Touches, Walker, bodies_move, bodies_take_their_places,
+    walkers_walk,
+};
+use laurus_scene::{Clock, Known, Registry, Scene, everything_stands, remembers_where_it_was};
 
 use crate::{
     error::{Error, Result},
+    person::{
+        ON_FOOT, Person, a_person_walks_where_asked, eyes_look_around, on_foot,
+        the_seat_is_taken_or_left,
+    },
     walk::{FLYING, flying},
 };
 
@@ -34,25 +42,18 @@ pub enum Phase {
 pub enum Fixed {
     Decide,
     Step,
+    Collide,
     Answer,
 }
+
+#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, SystemSet)]
+struct BeforeAStep;
 
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, ScheduleLabel)]
 enum Runs {
     Once,
     Frame,
     Fixed,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Resource)]
-pub struct Clock {
-    pub passed: Duration,
-    pub since_the_start: Duration,
-    pub pace: f32,
-    pub is_paused: bool,
-    pub frames: u64,
-    pub steps: u64,
-    pub share_of_a_step: f32,
 }
 
 #[derive(Default, Resource)]
@@ -88,26 +89,6 @@ pub struct Game {
     tape: Option<Vec<Taped>>,
 }
 
-impl Default for Clock {
-    fn default() -> Self {
-        Self {
-            passed: Duration::ZERO,
-            since_the_start: Duration::ZERO,
-            pace: 1.0,
-            is_paused: false,
-            frames: 0,
-            steps: 0,
-            share_of_a_step: 0.0,
-        }
-    }
-}
-
-impl Clock {
-    pub const fn seconds(&self) -> f32 {
-        self.passed.as_secs_f32()
-    }
-}
-
 impl Default for Game {
     fn default() -> Self {
         let mut world = World::new();
@@ -117,16 +98,49 @@ impl Default for Game {
         world.init_resource::<Known>();
         world.init_resource::<Clock>();
         world.init_resource::<Bound>();
-        world.resource_mut::<Bound>().0.declare(FLYING, flying());
+        world
+            .resource_mut::<Bound>()
+            .0
+            .declare(FLYING, flying())
+            .declare(ON_FOOT, on_foot())
+            .enter(FLYING);
         world.init_resource::<Asked>();
         world.init_resource::<Seat>();
+        world.init_resource::<Physics>();
+        world.init_resource::<Touches>();
+        world.init_resource::<Forms>();
         frame.configure_sets((Phase::Sense, Phase::Think, Phase::Move, Phase::Settle).chain());
-        fixed.configure_sets((Fixed::Decide, Fixed::Step, Fixed::Answer).chain());
+        fixed.configure_sets(
+            (
+                BeforeAStep,
+                Fixed::Decide,
+                Fixed::Step,
+                Fixed::Collide,
+                Fixed::Answer,
+            )
+                .chain(),
+        );
+        fixed.add_systems(remembers_where_it_was.in_set(BeforeAStep));
+        fixed.add_systems(
+            (bodies_take_their_places, bodies_move, walkers_walk)
+                .chain()
+                .in_set(Fixed::Collide),
+        );
+        fixed.add_systems(a_person_walks_where_asked.in_set(Fixed::Decide));
+        frame.add_systems(
+            (the_seat_is_taken_or_left, eyes_look_around)
+                .chain()
+                .in_set(Phase::Sense),
+        );
         frame.add_systems(everything_stands.in_set(Phase::Settle));
 
         Self {
             world,
-            registry: Registry::default(),
+            registry: Registry::default()
+                .with::<Solid>()
+                .with::<Body>()
+                .with::<Walker>()
+                .with::<Person>(),
             once: Schedule::new(Runs::Once),
             frame,
             fixed,
@@ -292,9 +306,9 @@ mod tests {
     };
     use laurus_input::{Context, Reads};
     use laurus_platform::{Event, Key, Press};
-    use laurus_scene::{Id, Place, Scene, Standing, Written};
+    use laurus_scene::{Clock, Id, Place, Scene, Standing, Written};
 
-    use super::{Asked, Bound, Clock, Fixed, Game, Phase, Plugin, STEP};
+    use super::{Asked, Bound, Fixed, Game, Phase, Plugin, STEP};
     use crate::error::{Error, Result};
 
     #[derive(Debug, Default, Resource)]

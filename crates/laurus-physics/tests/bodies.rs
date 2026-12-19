@@ -1,0 +1,370 @@
+use glam::{DVec3, Mat3, Vec3};
+use laurus_physics::{Body, Cast, Form, Forms, Moving, Physics, Piece, Solid, Touches};
+use laurus_scene::{Model, Place};
+
+use crate::yard::{A_SECOND, Yard, at, slab};
+
+const A_HAIR: f64 = 0.02;
+
+fn led() -> Body {
+    Body {
+        moves: "led".to_owned(),
+        ..Body::default()
+    }
+}
+
+fn a_bowl_of_triangles() -> Piece {
+    Piece {
+        points: vec![
+            [-5.0, 0.0, -5.0],
+            [5.0, 0.0, -5.0],
+            [5.0, 0.0, 5.0],
+            [-5.0, 0.0, 5.0],
+        ],
+        triangles: vec![[0, 2, 1], [0, 3, 2]],
+        placed: vec![
+            (Mat3::IDENTITY, Vec3::ZERO),
+            (Mat3::from_rotation_y(1.0) * 0.5, Vec3::new(20.0, 3.0, 0.0)),
+        ],
+    }
+}
+
+fn shaped(file: &str, shape: &str) -> (Model, Solid) {
+    (
+        Model {
+            file: file.to_owned(),
+            ..Model::default()
+        },
+        Solid {
+            shape: shape.to_owned(),
+            ..Solid::default()
+        },
+    )
+}
+
+#[test]
+fn a_loose_box_falls_and_comes_to_rest_on_the_ground() {
+    let mut yard = Yard::with_ground();
+
+    let dropped = yard.put((at([0.0, 5.0, 0.0]), slab([1.0; 3]), Body::default()));
+
+    yard.steps(A_SECOND / 2);
+
+    let falling = yard.at(dropped).y;
+    let fell_for_half_a_second = 5.0 - 9.81 * 0.125;
+
+    assert!((falling - fell_for_half_a_second).abs() < 0.1, "{falling}");
+
+    yard.steps(A_SECOND * 3);
+
+    let rested = yard.at(dropped);
+
+    assert!(
+        (rested - DVec3::new(0.0, 0.5, 0.0)).length() < A_HAIR,
+        "{rested}"
+    );
+
+    yard.steps(A_SECOND);
+
+    assert_eq!(yard.at(dropped), rested);
+}
+
+#[test]
+fn what_falls_far_from_the_middle_of_the_world_falls_as_it_does_there() {
+    let far = 2_000_000.0;
+    let mut yard = Yard::empty();
+
+    yard.put((at([far, -0.5, far]), slab([100.0, 1.0, 100.0])));
+
+    let dropped = yard.put((at([far, 2.0, far]), slab([0.2; 3]), Body::default()));
+
+    yard.steps(A_SECOND * 3);
+
+    let rested = yard.at(dropped) - DVec3::new(far, 0.1, far);
+
+    assert!(rested.length() < A_HAIR, "{rested}");
+}
+
+#[test]
+fn a_body_the_game_puts_elsewhere_goes_on_from_there() {
+    let mut yard = Yard::with_ground();
+
+    let crate_ = yard.put((at([0.0, 0.5, 0.0]), slab([1.0; 3]), Body::default()));
+
+    yard.steps(A_SECOND);
+    yard.world.get_mut::<Place>(crate_).expect("placed").at = [10.0, 3.0, 0.0];
+    yard.steps(A_SECOND * 2);
+
+    let rested = yard.at(crate_);
+
+    assert!(
+        (rested - DVec3::new(10.0, 0.5, 0.0)).length() < A_HAIR,
+        "{rested}"
+    );
+
+    yard.world
+        .get_mut::<Moving>(crate_)
+        .expect("moving")
+        .velocity = Vec3::new(0.0, 6.0, 0.0);
+    yard.steps(A_SECOND / 4);
+
+    assert!(yard.at(crate_).y > 1.5);
+}
+
+#[test]
+fn ground_that_is_moved_or_taken_away_holds_up_nothing_where_it_was() {
+    let mut yard = Yard::empty();
+
+    let shelf = yard.put((at([0.0, 5.0, 0.0]), slab([2.0, 0.1, 2.0])));
+    let book = yard.put((at([0.0, 5.2, 0.0]), slab([0.2; 3]), Body::default()));
+
+    yard.steps(A_SECOND);
+
+    assert!(yard.at(book).y > 5.1);
+
+    yard.world.get_mut::<Place>(shelf).expect("placed").at = [0.0, 3.0, 0.0];
+    yard.steps(A_SECOND * 2);
+
+    let lower = yard.at(book).y;
+
+    assert!((lower - 3.15).abs() < A_HAIR, "{lower}");
+
+    yard.world.despawn(shelf);
+    yard.steps(A_SECOND);
+
+    assert!(yard.at(book).y < 0.0);
+}
+
+#[test]
+fn solids_below_a_body_are_one_with_it() {
+    let mut yard = Yard::with_ground();
+
+    let table = yard.put((at([0.0, 2.0, 0.0]), Body::default()));
+
+    for [x, z] in [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]] {
+        yard.put_in(table, (at([x, 0.5, z]), slab([0.1, 1.0, 0.1])));
+    }
+
+    yard.put_in(table, (at([0.0, 1.05, 0.0]), slab([1.2, 0.1, 1.2])));
+
+    let cup = yard.put((at([0.2, 4.0, 0.2]), slab([0.1; 3]), Body::default()));
+
+    yard.steps(A_SECOND * 4);
+
+    let stands = yard.at(table).y;
+    let held_up = yard.at(cup).y;
+
+    assert!(stands.abs() < A_HAIR, "{stands}");
+    assert!((held_up - 1.15).abs() < A_HAIR, "{held_up}");
+}
+
+#[test]
+fn a_led_body_goes_where_it_is_led_and_carries_what_is_on_it() {
+    let mut yard = Yard::with_ground();
+
+    let cart = yard.put((at([0.0, 1.0, 0.0]), slab([2.0, 0.2, 2.0]), led()));
+    let load = yard.put((at([0.0, 1.35, 0.0]), slab([0.5; 3]), Body::default()));
+
+    yard.steps(A_SECOND / 2);
+
+    for _ in 0..A_SECOND * 2 {
+        yard.world.get_mut::<Place>(cart).expect("placed").at[0] += 1.0 / A_SECOND as f64;
+        yard.steps(1);
+    }
+
+    let (led, carried) = (yard.at(cart), yard.at(load));
+
+    assert!((led - DVec3::new(2.0, 1.0, 0.0)).length() < 1e-9, "{led}");
+    assert!((carried.x - 2.0).abs() < 0.2, "{carried}");
+    assert!((carried.y - 1.35).abs() < A_HAIR, "{carried}");
+}
+
+#[test]
+fn a_body_inside_another_thing_keeps_its_place_from_it() {
+    let mut yard = Yard::with_ground();
+
+    let group = yard.put(Place {
+        at: [4.0, 1.0, -2.0],
+        bearing: 90.0,
+        scale: 2.0,
+        ..Place::default()
+    });
+    let dropped = yard.put_in(
+        group,
+        (at([1.0, 1.0, 0.0]), slab([0.5; 3]), Body::default()),
+    );
+
+    yard.steps(A_SECOND * 3);
+
+    let rested = yard.place(dropped);
+
+    assert!((rested.at[0] - 1.0).abs() < A_HAIR, "{rested:?}");
+    assert!((rested.at[1] + 0.25).abs() < A_HAIR, "{rested:?}");
+    assert!(rested.bearing.abs() < 1.0, "{rested:?}");
+    assert_eq!(rested.scale, 1.0);
+}
+
+#[test]
+fn how_heavy_a_body_is_said_to_be_decides_what_moves_what() {
+    let pushed_by = |kilograms| {
+        let mut yard = Yard::with_ground();
+
+        let hit = yard.put((at([0.0, 0.5, 0.0]), slab([1.0; 3]), Body::default()));
+
+        yard.put((
+            at([-3.0, 0.5, 0.0]),
+            slab([1.0; 3]),
+            Body {
+                kilograms: Some(kilograms),
+                ..Body::default()
+            },
+            Moving {
+                velocity: Vec3::new(8.0, 0.0, 0.0),
+                ..Moving::default()
+            },
+        ));
+        yard.steps(A_SECOND * 2);
+        yard.at(hit).x
+    };
+
+    let (light, heavy) = (pushed_by(5.0), pushed_by(50_000.0));
+
+    assert!(light < 0.1, "{light}");
+    assert!(heavy > 1.0, "{heavy}");
+}
+
+#[test]
+fn a_model_is_solid_as_the_mesh_it_is_and_a_loose_one_as_its_hull() {
+    let mut yard = Yard::empty();
+    let pieces = [a_bowl_of_triangles()];
+    let mut forms = Forms::default();
+
+    forms.keep(
+        "floor".to_owned(),
+        Cast::Mesh,
+        Form::cast(Cast::Mesh, &pieces),
+    );
+
+    let cube: Vec<[f32; 3]> = (0..8)
+        .map(|corner| [0, 1, 2].map(|axis| if corner >> axis & 1 == 0 { -0.5 } else { 0.5 }))
+        .collect();
+
+    forms.keep(
+        "cube".to_owned(),
+        Cast::Hull,
+        Form::cast(
+            Cast::Hull,
+            &[Piece {
+                points: cube,
+                triangles: Vec::new(),
+                placed: vec![(Mat3::IDENTITY, Vec3::ZERO)],
+            }],
+        ),
+    );
+    yard.world.insert_resource(forms);
+
+    yard.put((
+        Place {
+            at: [0.0, 1.0, 0.0],
+            scale: 2.0,
+            ..Place::default()
+        },
+        shaped("floor", "mesh"),
+    ));
+
+    let on_the_floor = yard.put((at([8.0, 3.0, 0.0]), shaped("cube", "hull"), Body::default()));
+    let on_the_smaller = yard.put((
+        at([41.0, 9.0, 0.0]),
+        shaped("cube", "hull"),
+        Body::default(),
+    ));
+
+    yard.steps(A_SECOND * 3);
+
+    let (low, high) = (yard.at(on_the_floor).y, yard.at(on_the_smaller).y);
+
+    assert!((low - 1.5).abs() < A_HAIR, "{low}");
+    assert!((high - 7.5).abs() < A_HAIR, "{high}");
+}
+
+#[test]
+fn a_ray_says_what_it_met_and_where() {
+    let mut yard = Yard::with_ground();
+
+    let wall = yard.put((at([0.0, 1.0, -5.0]), slab([2.0, 2.0, 1.0])));
+    let gate = yard.put((
+        at([0.0, 1.0, -2.0]),
+        Solid {
+            lets_through: true,
+            ..slab([2.0; 3])
+        },
+    ));
+
+    yard.steps(1);
+
+    let physics = yard.world.resource::<Physics>();
+    let from = DVec3::new(0.0, 1.0, 0.0);
+
+    let met = physics.ray(from, Vec3::NEG_Z, 100.0, None).expect("a wall");
+
+    assert_ne!(met.entity, gate);
+    assert_eq!(met.entity, wall);
+    assert!((met.distance - 4.5).abs() < 1e-6, "{met:?}");
+    assert!((met.at.z + 4.5).abs() < 1e-6, "{met:?}");
+    assert!((met.facing - Vec3::Z).length() < 1e-6, "{met:?}");
+    assert_eq!(physics.ray(from, Vec3::NEG_Z, 4.0, None), None);
+    assert_eq!(physics.ray(from, Vec3::NEG_Z, 100.0, Some(wall)), None);
+}
+
+#[test]
+fn what_lets_through_tells_who_came_in_and_who_left() {
+    let mut yard = Yard::empty();
+
+    let gate = yard.put((
+        at([0.0; 3]),
+        Solid {
+            lets_through: true,
+            ..slab([4.0, 1.0, 4.0])
+        },
+    ));
+    let dropped = yard.put((at([0.0, 2.0, 0.0]), slab([0.2; 3]), Body::default()));
+    let mut heard = Vec::new();
+
+    for _ in 0..A_SECOND * 2 {
+        yard.steps(1);
+
+        let touches = yard.world.resource::<Touches>();
+
+        heard.extend(touches.began.iter().map(|pair| (*pair, "came")));
+        heard.extend(touches.ended.iter().map(|pair| (*pair, "left")));
+    }
+
+    let who: Vec<&str> = heard.iter().map(|(_, what)| *what).collect();
+
+    assert_eq!(who, ["came", "left"]);
+    assert!(
+        heard
+            .iter()
+            .all(|(pair, _)| pair.contains(&gate) && pair.contains(&dropped))
+    );
+    assert!(yard.at(dropped).y < -1.0);
+}
+
+#[test]
+fn a_body_that_is_one_no_more_is_solid_still() {
+    let mut yard = Yard::with_ground();
+
+    let block = yard.put((at([0.0, 5.0, 0.0]), slab([1.0; 3]), Body::default()));
+
+    yard.steps(1);
+    yard.world.entity_mut(block).remove::<Body>();
+    yard.steps(3);
+
+    let stays = yard.at(block);
+    let lands = yard.put((at([0.0, 7.0, 0.0]), slab([0.2; 3]), Body::default()));
+
+    yard.steps(A_SECOND * 2);
+
+    assert_eq!(yard.at(block), stays);
+    assert!((yard.at(lands).y - stays.y - 0.6).abs() < A_HAIR);
+}

@@ -18,6 +18,7 @@ pub enum Kind {
         unit: &'static str,
     },
     Place,
+    Size,
     Colour,
     Text,
     OneOf(&'static [&'static str]),
@@ -39,6 +40,7 @@ pub enum Refused {
 }
 
 const FARTHEST: f64 = 1e7;
+const THINNEST: f64 = 1e-4;
 
 impl Kind {
     pub const fn number(least: f64, most: f64, unit: &'static str) -> Self {
@@ -54,6 +56,10 @@ impl Kind {
             }
 
             (Self::Place, Value::Three(three)) => three.iter().all(|part| part.abs() <= FARTHEST),
+
+            (Self::Size, Value::Three(three)) => three
+                .iter()
+                .all(|part| (THINNEST..=FARTHEST).contains(part)),
 
             (Self::Colour, Value::Three(three)) => {
                 three.iter().all(|part| (0.0..=1.0).contains(part))

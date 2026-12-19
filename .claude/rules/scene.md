@@ -64,12 +64,17 @@ spot = { inner = 20.0, outer = 45.0 }
 `Game` (`laurus-runtime`, `game.rs`) is a world of `bevy_ecs` and when its systems run.
 
 - **A frame is `Sense`, `Think`, `Move`, `Settle`, in that order** (`Phase`), after as many fixed
-  steps as have come due, each `Decide`, `Step`, `Answer` (`Fixed`). A system says which it
+  steps as have come due, each `Decide`, `Step`, `Collide`, `Answer` (`Fixed`); physics runs in
+  `Collide` (`physics.md`). A system says which it
   belongs to and nothing runs outside them.
 - **A step is a sixtieth of a second whatever the display does**, so what moves by steps goes as
   far on every machine
   (`what_moves_by_steps_goes_as_far_however_long_the_frames_are`). A frame that took too long is
   dropped rather than caught up with, or each would make the next one longer.
+- **What moves by steps is shown between the last two.** A thing with `Between` remembers its place
+  before the step, and `everything_stands` puts it as far along as the frame is
+  (`what_moves_by_steps_stands_between_the_last_two_of_them`): `Place` is the truth, `Standing`
+  what is seen. Where something truly is, in a step, is `truly_standing`.
 - **There is one `Clock`**, and `passed` is the time of what is running, a step or a frame, so a
   system reads the same field in both. It is scaled by `pace` and nothing when paused;
   `share_of_a_step` says how far the frame stands between two steps.
@@ -81,7 +86,7 @@ spot = { inner = 20.0, outer = 45.0 }
 - **What is asked of the game is in `Asked`**, of the step or the frame that is running, and
   `Bound` holds the controls (`platform.md`). `Seat` is the person's place in it: the view they
   look from and whether the pointer is held. Watching nothing, they fly (`Walk`), bound as the
-  context `flying` like any other.
+  context `flying` like any other; `F` sets them on their feet (`physics.md`).
 - **`Standing` is where a thing is in the world, `Place` where it is from its parent.**
   `everything_stands` works out the first from the second in `Settle`, for what moved and what
   hangs from it and nothing else.

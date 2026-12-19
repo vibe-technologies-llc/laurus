@@ -11,6 +11,7 @@ forward = 0.6
 
 [entities.building]
 model = { file = "NewSponza/NewSponza_Main_glTF_003.gltf", nits = 400.0, kelvin = 2100.0 }
+solid.shape = "mesh"
 
 [entities.curtains]
 model.file = "NewSponza/NewSponza_Curtains_glTF.gltf"
@@ -122,3 +123,13 @@ view = { rank = 4, field = 60.0, white = 3000.0 }
 [entities.balcony]
 place = { at = [0.0, 9.5, 0.0], bearing = -91.146, pitch = -19.286 }
 view = { rank = 5, field = 65.0, white = 4500.0 }
+
+[entities.person]
+place.at = [-8.8, 0.1, -0.85]
+walker = {}
+person = {}
+
+[entities.eyes]
+parent = "person"
+place = { at = [0.0, 1.65, 0.0], bearing = 96.0 }
+view = { rank = 10, field = 60.0, white = 4500.0 }
