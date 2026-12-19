@@ -7,7 +7,7 @@ use std::{
 
 use bevy_ecs::{entity::Entity, query::With, world::Mut};
 use glam::{DVec3, Vec3};
-use laurus_asset::Wanted;
+use laurus_asset::{Wanted, files};
 use laurus_audio::{Desk, Ears};
 use laurus_color::Primaries;
 use laurus_input::Controls;
@@ -21,6 +21,7 @@ use laurus_script::{Said, Scripts, Telling, Told};
 use crate::{
     course::{Kept, Wish, Wished},
     error::{Error, Result},
+    export::COOKED,
     game::{Bound, Game, Revealed, Seat},
     governor::A_SIXTIETH,
     interface::Screen,
@@ -296,7 +297,9 @@ impl Stage {
 
         let mut world = World::new(gpu).map_err(|source| Error::Render { source })?;
         let mut forms = Forms::default();
-        let mut models = Models::kept_in(folders.library.clone(), roots.clone(), wanted.clone());
+        let library = files::pack_around(path)
+            .map_or_else(|| folders.library.clone(), |pack| pack.join(COOKED));
+        let mut models = Models::kept_in(library, roots.clone(), wanted.clone());
 
         if opened_to == OpenedTo::Play {
             models.bring_all_of(&written, &mut forms, &mut world)?;

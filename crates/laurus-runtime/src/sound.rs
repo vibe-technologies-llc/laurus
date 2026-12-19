@@ -1,12 +1,15 @@
 use std::{
     collections::{HashMap, HashSet},
+    io::{self, Read, Seek, SeekFrom},
+    path::Path,
     sync::mpsc::{Receiver, Sender, channel},
     time::Duration,
 };
 
 use bevy_ecs::{component::Component, entity::Entity, world::World};
 use glam::DVec3;
-use laurus_audio::{Desk, Ears, Heard, MOST_VOICES, Piece, Sounding, VoiceId};
+use laurus_asset::files;
+use laurus_audio::{Desk, Ears, Heard, MOST_VOICES, MediaSource, Piece, Sounding, VoiceId};
 use laurus_physics::Physics;
 use laurus_scene::{Clock, Kind, Standing};
 use rayon::prelude::*;
@@ -43,7 +46,7 @@ laurus_scene::part! {
 #[derive(Clone, Copy, Debug, Component)]
 pub struct GoesWhenHeard;
 
-type Read = (String, Option<Piece>);
+type WasRead = (String, Option<Piece>);
 
 enum Held {
     Reading,
@@ -70,15 +73,43 @@ struct Audible {
 pub struct Sounds {
     roots: Roots,
     pieces: HashMap<String, Held>,
-    says: Sender<Read>,
-    said: Receiver<Read>,
+    says: Sender<WasRead>,
+    said: Receiver<WasRead>,
     playing: HashMap<Entity, Playing>,
+}
+
+struct Recorded(files::Opened);
+
+impl Read for Recorded {
+    fn read(&mut self, into: &mut [u8]) -> io::Result<usize> {
+        self.0.read(into)
+    }
+}
+
+impl Seek for Recorded {
+    fn seek(&mut self, to: SeekFrom) -> io::Result<u64> {
+        self.0.seek(to)
+    }
+}
+
+impl MediaSource for Recorded {
+    fn is_seekable(&self) -> bool {
+        true
+    }
+
+    fn byte_len(&self) -> Option<u64> {
+        self.0.length().ok()
+    }
+}
+
+fn recorded_at(path: &Path) -> io::Result<Box<dyn MediaSource>> {
+    Ok(Box::new(Recorded(files::opened(path)?)))
 }
 
 fn read(roots: &Roots, file: &str) -> Result<Piece> {
     let path = roots.found(file)?;
 
-    Piece::read(&path).map_err(|source| Error::Sound { path, source })
+    Piece::read_through(&path, recorded_at).map_err(|source| Error::Sound { path, source })
 }
 
 fn read_or_said(roots: &Roots, file: &str) -> Option<Piece> {
@@ -182,7 +213,7 @@ impl Sounds {
     }
 
     pub fn bring(&mut self, files: &HashSet<String>) {
-        let read: Vec<Read> = files
+        let read: Vec<WasRead> = files
             .par_iter()
             .map(|file| (file.clone(), read_or_said(&self.roots, file)))
             .collect();

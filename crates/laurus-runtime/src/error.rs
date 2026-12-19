@@ -102,6 +102,18 @@ pub enum Error {
         "the scene is neither beside the one first opened nor in its project, so no save can name it"
     )]
     NotToBeNamed,
+    #[error("the folder {} could not be gone through", path.display())]
+    ReadingAFolder {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
+    #[error("the program could not be copied to {}", path.display())]
+    CopyingTheProgram {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
     #[error("the project {} could not be read", path.display())]
     ReadingAProject {
         path: PathBuf,

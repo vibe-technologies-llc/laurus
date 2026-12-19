@@ -32,6 +32,9 @@ for them (`Sink`, in `laurus-pipewire`).
   and at a quarter of an hour. Both read WAV, FLAC, Ogg Vorbis and MP3 (`Decoding`), in one or two
   channels, and are heard as the same samples from anywhere in them and round their end
   (`music_is_heard_as_the_same_sound_read_whole_is_from_anywhere_in_it_and_round_its_end`).
+- **What opens a sound is given to it** (`Piece::read_through`, `Opens`), since a file may be in a pack
+  (`asset.md`) and the mixer knows nothing of assets. A `Reel` keeps it and opens the file again for each
+  voice.
 - **Each voice of a `Reel` has a thread of its own** that opens the file and keeps two seconds ahead in
   a ring of the voice's own (`Flow`). The voice is silent until a tenth of a second is there, and where
   the disk is late it is silent and goes on; it never waits. The thread ends when the voice is let go.

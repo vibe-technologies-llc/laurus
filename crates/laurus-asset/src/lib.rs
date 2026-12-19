@@ -1,10 +1,12 @@
 mod block;
 mod dds;
 mod error;
+pub mod files;
 mod folder;
 mod gltf;
 mod library;
 mod model;
+mod pack;
 mod packed;
 mod picture;
 mod plain;
@@ -14,12 +16,13 @@ mod texture;
 
 pub use crate::{
     error::{Coded, Error, Part, Result, Unsupported},
-    gltf::imported,
+    gltf::{imported, links_of},
     library::{Cooked, Library, Made, Wanted},
     model::{
         Cut, Follows, Lamp, Light, Material, Mesh, Model, Placing, RoughnessIn, Surface, Textured,
         View,
     },
+    pack::{Pack, PackedFile, Packing},
     plain::Plain,
     rig::{Between, Clip, Joint, Keys, Playing, Rig, Skin, Track, rows_of},
     stored::{Kind, Step, read_stored, write_stored, write_whole},

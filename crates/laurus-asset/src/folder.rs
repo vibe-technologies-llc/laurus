@@ -6,7 +6,7 @@ use crate::{
 };
 
 const MOST_BYTES: u64 = 4 << 30;
-const INLINE: &str = "data:";
+pub const INLINE: &str = "data:";
 const INLINE_CODING: &str = ";base64,";
 
 pub struct Folder {

@@ -11,11 +11,13 @@ mod speakers;
 #[cfg(test)]
 mod wave;
 
+pub use symphonia::core::io::MediaSource;
+
 pub use crate::{
     clip::Clip,
     desk::{Desk, Piece, VoiceId, desk_and_mixer},
     error::{Error, Result},
-    flow::Reel,
+    flow::{Opens, Reel},
     heard::{Ears, Heard, Sounding},
     mixer::Mixer,
     speakers::{MOST_SPEAKERS, Seat, Speakers},

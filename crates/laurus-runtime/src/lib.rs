@@ -7,6 +7,8 @@ mod course;
 #[cfg(target_os = "linux")]
 mod error;
 #[cfg(target_os = "linux")]
+mod export;
+#[cfg(target_os = "linux")]
 mod game;
 #[cfg(target_os = "linux")]
 mod governor;
@@ -56,6 +58,7 @@ pub use crate::{
     capture::{Capture, Filming, captured, captured_under, without_a_window},
     course::{Kept, Makes, Wish, Wished},
     error::{Error, Result},
+    export::{Exported, exported, packed_beside},
     game::{Asked, Bound, Fixed, Game, Phase, Plugin, Revealed, Seat, Taped},
     interface::{Chosen, Pointing},
     models::Named,

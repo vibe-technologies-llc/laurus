@@ -1,4 +1,4 @@
-use std::{collections::BTreeMap, fs, path::Path};
+use std::{collections::BTreeMap, path::Path};
 
 use bevy_ecs::{
     entity::Entity,
@@ -6,7 +6,7 @@ use bevy_ecs::{
     world::{Mut, World},
 };
 use glam::DVec3;
-use laurus_asset::write_whole;
+use laurus_asset::{files, write_whole};
 use laurus_scene::{Id, Known, Place, Prefabs, Registry, Scene, Written};
 
 use crate::{
@@ -32,7 +32,7 @@ fn read(path: &Path, registry: &Registry) -> Result<Scene> {
         path: path.to_owned(),
         source,
     };
-    let bytes = fs::metadata(path).map_err(reading)?.len();
+    let bytes = files::bytes_of(path).map_err(reading)?;
 
     if bytes > MOST_BYTES_OF_A_SCENE {
         return Err(Error::SceneTooLarge {
@@ -41,7 +41,7 @@ fn read(path: &Path, registry: &Registry) -> Result<Scene> {
         });
     }
 
-    let text = fs::read_to_string(path).map_err(reading)?;
+    let text = files::read_to_string(path).map_err(reading)?;
 
     Scene::read(&text, registry).map_err(|source| Error::Scene {
         path: path.to_owned(),

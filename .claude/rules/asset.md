@@ -86,3 +86,20 @@ result. It knows nothing of the GPU: what the two share is vocabulary in `laurus
 - **Written beside, synced and renamed** (`write_whole`).
 - What is read back is checked again for sense: an index names a corner the mesh has, a material a
   texture the model names (`a_model_that_names_what_it_does_not_hold_is_refused`).
+
+## Packs
+
+- **A pack is one file that is read as the folder it was made from** (`pack.rs`, `files.rs`): a path that
+  goes through a file ending in `.laurus` goes on inside it. `files::{is_file, read, opened, when_written}`
+  are how every reader of a project's files looks, so a scene, a script, a font, a sound and a model
+  are found in a pack by the same lines that find them in a folder. Only what is never packed
+  (settings, saves, the library) goes to the disk around them.
+- **It is the stored header, an index and the files one after another.** The header's digest covers the
+  index, and the index has a digest for each mebibyte of each file, so opening a pack of gigabytes
+  reads its index alone and no byte reaches a caller unchecked. Where a file begins is added up from
+  the lengths rather than written, so no index can name a place twice or outside the pack.
+- **A model in a pack is already cooked**, under the name of the document it was cooked from, and its
+  textures are in `cooked/textures` by their digests, where `Library` looks as it does on the disk.
+  `imported` reads it and imports nothing.
+- **`links_of` is what a document brings with it**, which an export leaves out, as it is in the cooked
+  model.

@@ -14,16 +14,22 @@ use crate::{
 #[cfg(target_os = "linux")]
 mod here {
     use std::{
+        env,
         path::{Path, PathBuf},
         time::{Duration, Instant},
     };
 
     use laurus_runtime::{
         Aspect, Bound, Capture, Effort, Filming, Folders, Game, Gpu, Opened, Reveal, Room, Session,
-        Size, Stage, Timed, Traced, Validation, captured, scene_asked_for, window_for,
+        Size, Stage, Timed, Traced, Validation, captured, exported, packed_beside, scene_asked_for,
+        window_for,
     };
 
-    use crate::{asked::Asked, error::Result, looking::Looking};
+    use crate::{
+        asked::Asked,
+        error::{Error, Result},
+        looking::Looking,
+    };
 
     fn staged(scene: &Path, held_to: Option<u64>) -> Result<(Gpu, Stage)> {
         let gpu = laurus_runtime::without_a_window(Validation::of_this_build())?;
@@ -41,7 +47,11 @@ mod here {
 
     fn asked_for(scene: Option<PathBuf>) -> Result<Option<PathBuf>> {
         let here = Path::new(".");
-        let scene = scene.or_else(|| Opened::is_at(here).then(|| here.to_owned()));
+        let beside = || packed_beside(&env::current_exe().ok()?);
+
+        let scene = scene
+            .or_else(beside)
+            .or_else(|| Opened::is_at(here).then(|| here.to_owned()));
 
         Ok(scene.as_deref().map(scene_asked_for).transpose()?)
     }
@@ -99,6 +109,23 @@ mod here {
                     folder.display(),
                     begun.first_scene()?.display()
                 );
+            }
+
+            Asked::Export { project, into } => {
+                let program = env::current_exe().map_err(|source| Error::NotKnown { source })?;
+
+                let exported = exported(&project, &into, &Folders::of_this_person()?, &program)?;
+
+                println!(
+                    "{}: {} files in {} MB",
+                    exported.folder.display(),
+                    exported.files,
+                    exported.bytes >> 20
+                );
+
+                for file in &exported.missing {
+                    println!("{file} is asked for and was not found");
+                }
             }
 
             Asked::Views { scene } => {

@@ -9,6 +9,7 @@ use laurus_runtime::Aspect;
 use crate::error::{Error, Result};
 
 const SCENES: &str = "scenes";
+const EXPORT: &str = "export";
 const FRAMES_OF_A_CAPTURE: u32 = 256;
 const SIZE_OF_A_CAPTURE: [u32; 2] = [1920, 1080];
 const MOST_ACROSS: u32 = 16_384;
@@ -17,6 +18,7 @@ const LONGEST_PLAYED: Duration = Duration::from_secs(3600);
 
 pub const HELP: &str = "laurus [scene] [--view name] [--shows aspect]
 laurus new <folder>
+laurus export [project] [--out folder]
 laurus capture <scene> [--view name] [--frames n] [--size WxH] [--hdr] [--out file.png]
                [--walking metres-a-second] [--traced percent] [--times] [--after seconds]
                [--shows aspect] [--memory megabytes]
@@ -28,6 +30,9 @@ laurus scripting
 A scene is a path to its file, the name of one in the scenes folder, or the folder of a
 project, which says what it opens. With none, the project one stands in is opened.
 New begins a project: a scene to walk about in and a few plain shapes to build with.
+
+Export makes a folder of a project's game that runs by itself: the program, and one file with
+everything the project holds, its models cooked. It goes to export in the project's folder.
 
 A capture settles on a still view, or is the last frame of a walk to it as it is played.
 With --traced each side of a walk's frame is traced at that share of what is shown.
@@ -60,6 +65,11 @@ pub enum Asked {
 
     New {
         folder: PathBuf,
+    },
+
+    Export {
+        project: PathBuf,
+        into: PathBuf,
     },
 
     Views {
@@ -255,6 +265,15 @@ impl Asked {
                 folder: PathBuf::from(folder),
             }),
 
+            ["export", project @ ..] if project.len() <= 1 => {
+                let project = PathBuf::from(project.first().unwrap_or(&"."));
+
+                Ok(Self::Export {
+                    into: options.out.unwrap_or_else(|| project.join(EXPORT)),
+                    project,
+                })
+            }
+
             ["views", named] => Ok(Self::Views {
                 scene: scene(named),
             }),
@@ -338,6 +357,22 @@ mod tests {
                 into: PathBuf::from("a.png"),
             }
         );
+    }
+
+    #[test]
+    fn a_project_is_exported_inside_itself_unless_told_where() {
+        let exported = |project: &str, into: &str| Asked::Export {
+            project: project.into(),
+            into: into.into(),
+        };
+
+        let here = asked("export").expect("the project here");
+        let named = asked("export games/mine").expect("a project by its folder");
+        let sent = asked("export games/mine --out /tmp/it").expect("a place of its own");
+
+        assert_eq!(here, exported(".", "./export"));
+        assert_eq!(named, exported("games/mine", "games/mine/export"));
+        assert_eq!(sent, exported("games/mine", "/tmp/it"));
     }
 
     #[test]

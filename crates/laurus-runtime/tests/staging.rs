@@ -13,10 +13,10 @@ use bevy_ecs::{
     system::{Query, Res},
 };
 use glam::DVec3;
-use laurus_asset::Plain;
+use laurus_asset::{Pack, Plain};
 use laurus_runtime::{
     Bound, Capture, Error, Filming, Folders, Game, Gpu, Phase, Plugin, Result, Size, Stage,
-    Validation, captured, without_a_window,
+    Validation, captured, exported, packed_beside, without_a_window,
 };
 use laurus_scene::{Clock, Id, Known, Model, Place, Standing};
 
@@ -716,4 +716,121 @@ fn a_device_that_fills_up_while_a_game_plays_has_its_textures_made_coarser() {
     assert_eq!(passed(), shed);
     assert!(shed < whole, "{shed} {whole}");
     assert_eq!(gpu.complaints().heard, 0, "{:?}", gpu.complaints().kept);
+}
+
+fn of_the_square(stage: &mut Stage, gpu: &Gpu, into: &Path) -> Vec<u8> {
+    let capture = Capture {
+        view: Some("from the west"),
+        size: Size {
+            width: 33,
+            height: 33,
+        },
+        frames: 1,
+        filming: Filming::Settled,
+        hdr: false,
+        into,
+    };
+
+    captured(gpu, stage, &capture).expect("a capture");
+
+    shown(into).1
+}
+
+#[test]
+fn an_exported_project_is_one_file_that_looks_as_its_folder_does_and_needs_nothing_else() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let scratch = Scratch::with_a_scene();
+    let project = scratch.path("project");
+    let into = project.join("export");
+    let program = scratch.path("program");
+
+    fs::create_dir_all(project.join("scenes")).expect("a folder of scenes");
+    fs::create_dir_all(project.join("models")).expect("a folder of models");
+    fs::create_dir_all(scratch.path("sources")).expect("a folder of sources");
+
+    for file in ["square.gltf", "square.bin"] {
+        fs::copy(
+            scratch.path("models").join(file),
+            project.join("models").join(file),
+        )
+        .expect("a model");
+    }
+
+    fs::write(scratch.path("sources/ball.glb"), Plain::Ball.as_glb())
+        .expect("a model of the person's");
+    fs::write(&program, "a program").expect("a program");
+    fs::write(project.join(".hidden"), "nobody's").expect("a hidden file");
+    fs::write(
+        project.join("project.toml"),
+        "laurus = \"project\"\nversion = 1\n\nname = \"A Game: of mine\"\nopens = \"scenes/first.toml\"\n",
+    )
+    .expect("a project");
+    fs::write(
+        project.join("scenes/first.toml"),
+        format!(
+            "{SCENE}\n[entities.ball]\nplace.at = [0.0, -50.0, 0.0]\nmodel.file = \"ball.glb\"\n\n[entities.silent]\nsound.file = \"nowhere.ogg\"\n"
+        ),
+    )
+    .expect("a scene");
+
+    let made = exported(&project, &into, &scratch.folders(), &program).expect("an export");
+    let again = exported(&project, &into, &scratch.folders(), &program).expect("another export");
+    let pack = Pack::opened(&into.join("game.laurus")).expect("the pack");
+
+    let (grids, named): (Vec<_>, Vec<_>) = pack
+        .names()
+        .partition(|name| name.starts_with("cooked/textures/"));
+
+    assert_eq!(made, again);
+    assert_eq!(
+        made.missing.iter().collect::<Vec<_>>(),
+        ["nowhere.ogg"],
+        "what is asked for and is not there is said"
+    );
+    assert_eq!(grids.len(), 1, "{grids:?}");
+    assert_eq!(
+        named,
+        [
+            "ball.glb",
+            "models/square.gltf",
+            "project.toml",
+            "scenes/first.toml"
+        ]
+    );
+    assert!(into.join("a-game-of-mine").is_file());
+    assert_eq!(
+        packed_beside(&into.join("a-game-of-mine")),
+        Some(into.join("game.laurus"))
+    );
+
+    let elsewhere = Scratch::with_a_scene();
+    let carried = elsewhere.path("game.laurus");
+    let gpu = gpu();
+
+    fs::copy(into.join("game.laurus"), &carried).expect("the pack, taken elsewhere");
+
+    let mut loose = Stage::open(
+        &gpu,
+        &project.join("scenes/first.toml"),
+        &scratch.folders(),
+        Game::default(),
+    )
+    .expect("the project's scene");
+    let mut packed = Stage::open(
+        &gpu,
+        &laurus_runtime::scene_asked_for(&carried).expect("the scene the pack opens"),
+        &elsewhere.folders(),
+        Game::default(),
+    )
+    .expect("the packed scene");
+
+    let from_the_folder = of_the_square(&mut loose, &gpu, &scratch.path("loose.png"));
+    let from_the_pack = of_the_square(&mut packed, &gpu, &scratch.path("packed.png"));
+
+    assert!(from_the_folder == from_the_pack, "the pictures differ");
+    assert!(from_the_pack.iter().any(|part| *part > 200));
+    assert!(!elsewhere.path("library").exists());
 }

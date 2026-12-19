@@ -179,8 +179,9 @@ distance. One system decides it for everything the frame pays for, and one gover
 - [M] **Texture compression, further.** Colour is BC7 in one mode, a line through each block
   (`asset.md`); a block of several hues needs the modes with partitions. High dynamic range in
   BC6H, and roughness widened where a coarse normal level has lost its spread.
-- [M] **Packs.** Archives whose every chunk is hashed and checked before a byte reaches a
-  caller, written atomically, mounted over loose files.
+- [S] **Exports, further.** `laurus export` makes a folder that runs by itself (`scene.md`). Left: the same
+  from the editor; a desktop entry and an icon; the files only a script names; several packs at once,
+  one over another, for what is added to a game later; and the pack compressed, once a codec is chosen.
 - [M] **Reload while running**, in the editor and in a game alike, applied between frames.
 
 ## Scene and runtime

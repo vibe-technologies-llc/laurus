@@ -1,5 +1,7 @@
 use std::path::{self, Component, Path, PathBuf};
 
+use laurus_asset::files;
+
 use crate::{
     error::{Error, Result},
     project::Opened,
@@ -54,7 +56,7 @@ impl Roots {
         .into_iter()
         .flatten()
         .map(|root| root.join(relative))
-        .find(|path| path.is_file())
+        .find(|path| files::is_file(path))
         .ok_or_else(|| Error::NoSuchFile {
             path: relative.to_owned(),
         })

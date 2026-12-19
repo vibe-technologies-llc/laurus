@@ -1,4 +1,4 @@
-use std::{fs, path::Path, sync::Arc, time::Duration};
+use std::{fs::File, io::Read as _, path::Path, sync::Arc, time::Duration};
 
 use rtrb::{Consumer, Producer, RingBuffer};
 
@@ -6,7 +6,7 @@ use crate::{
     MOST_VOICES,
     clip::Clip,
     error::{Error, Result},
-    flow::Reel,
+    flow::{Opens, Reel},
     heard::Heard,
     mixer::{Mixer, Source},
 };
@@ -30,21 +30,30 @@ impl Piece {
     }
 
     pub fn read(path: &Path) -> Result<Self> {
-        if let Some(reel) = Reel::of(path)? {
+        Self::read_through(path, |path| Ok(Box::new(File::open(path)?)))
+    }
+
+    pub fn read_through(path: &Path, opens: Opens) -> Result<Self> {
+        if let Some(reel) = Reel::of(path, opens)? {
             return Ok(Self::Reel(Arc::new(reel)));
         }
 
         let opening = |source| Error::Opening { source };
-        let bytes = fs::metadata(path).map_err(opening)?.len();
+        let mut read = Vec::new();
 
-        if bytes > MOST_BYTES_READ_WHOLE {
-            return Err(Error::TooLarge { bytes });
+        opens(path)
+            .and_then(|file| file.take(MOST_BYTES_READ_WHOLE + 1).read_to_end(&mut read))
+            .map_err(opening)?;
+
+        if read.len() as u64 > MOST_BYTES_READ_WHOLE {
+            return Err(Error::TooLarge {
+                bytes: read.len() as u64,
+            });
         }
 
-        let bytes = fs::read(path).map_err(opening)?;
         let extension = path.extension().and_then(|extension| extension.to_str());
 
-        Clip::read(bytes, extension).map(|clip| Self::Clip(Arc::new(clip)))
+        Clip::read(read, extension).map(|clip| Self::Clip(Arc::new(clip)))
     }
 
     fn source(&self, from: f64, loops: bool) -> Option<Source> {

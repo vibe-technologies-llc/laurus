@@ -6,11 +6,14 @@ use std::{
     sync::atomic::{AtomicU64, Ordering},
 };
 
-use crate::error::{Error, Result};
+use crate::{
+    error::{Error, Result},
+    files,
+};
 
 const MAGIC: [u8; 8] = *b"LAURUS\r\n";
 const BYTES_OF_A_DIGEST: usize = 32;
-const BYTES_OF_A_HEADER: usize = MAGIC.len() + 4 + 4 + 8 + BYTES_OF_A_DIGEST;
+pub const BYTES_OF_A_HEADER: usize = MAGIC.len() + 4 + 4 + 8 + BYTES_OF_A_DIGEST;
 const MOST_BYTES: u64 = 8 << 30;
 
 pub type Step = fn(Vec<u8>) -> Result<Vec<u8>>;
@@ -19,15 +22,17 @@ pub type Step = fn(Vec<u8>) -> Result<Vec<u8>>;
 pub enum Kind {
     Texture,
     Model,
+    Pack,
 }
 
 impl Kind {
-    const ALL: [Self; 2] = [Self::Texture, Self::Model];
+    const ALL: [Self; 3] = [Self::Texture, Self::Model, Self::Pack];
 
     const fn tag(self) -> [u8; 4] {
         match self {
             Self::Texture => *b"TEXT",
             Self::Model => *b"MODL",
+            Self::Pack => *b"PACK",
         }
     }
 }
@@ -73,7 +78,7 @@ pub fn read_whole(path: &Path, most: u64) -> Result<Vec<u8>> {
         path: path.to_owned(),
         source,
     };
-    let bytes = fs::metadata(path).map_err(reading)?.len();
+    let bytes = files::bytes_of(path).map_err(reading)?;
 
     if bytes > most {
         return Err(Error::TooLarge {
@@ -83,7 +88,7 @@ pub fn read_whole(path: &Path, most: u64) -> Result<Vec<u8>> {
         });
     }
 
-    fs::read(path).map_err(reading)
+    files::read(path).map_err(reading)
 }
 
 fn beside(path: &Path) -> PathBuf {
@@ -100,17 +105,24 @@ fn beside(path: &Path) -> PathBuf {
     path.with_file_name(name)
 }
 
-fn synced(path: &Path, parts: &[&[u8]]) -> io::Result<()> {
+fn synced(path: &Path, write: impl FnOnce(&mut File) -> io::Result<()>) -> io::Result<()> {
     let mut file = File::create_new(path)?;
 
-    for part in parts {
-        file.write_all(part)?;
-    }
-
+    write(&mut file)?;
     file.sync_all()
 }
 
 pub fn write_whole(path: &Path, parts: &[&[u8]]) -> Result<()> {
+    write_through(path, |file| {
+        for part in parts {
+            file.write_all(part)?;
+        }
+
+        Ok(())
+    })
+}
+
+pub fn write_through(path: &Path, write: impl FnOnce(&mut File) -> io::Result<()>) -> Result<()> {
     let writing = |source| Error::Writing {
         path: path.to_owned(),
         source,
@@ -123,7 +135,7 @@ pub fn write_whole(path: &Path, parts: &[&[u8]]) -> Result<()> {
 
     fs::create_dir_all(folder).map_err(writing)?;
 
-    let written = synced(&unfinished, parts).and_then(|()| fs::rename(&unfinished, path));
+    let written = synced(&unfinished, write).and_then(|()| fs::rename(&unfinished, path));
 
     if written.is_err() {
         fs::remove_file(&unfinished).ok();
@@ -136,15 +148,18 @@ pub fn write_whole(path: &Path, parts: &[&[u8]]) -> Result<()> {
         .map_err(writing)
 }
 
-pub fn write_stored(path: &Path, kind: Kind, steps: &[Step], payload: &[u8]) -> Result<()> {
-    let header = Header {
+pub fn header_of(kind: Kind, steps: &[Step], payload: &[u8]) -> Vec<u8> {
+    Header {
         kind,
         version: version_after(steps),
         bytes: payload.len() as u64,
         digest: *blake3::hash(payload).as_bytes(),
-    };
+    }
+    .written()
+}
 
-    write_whole(path, &[&header.written(), payload])
+pub fn write_stored(path: &Path, kind: Kind, steps: &[Step], payload: &[u8]) -> Result<()> {
+    write_whole(path, &[&header_of(kind, steps, payload), payload])
 }
 
 fn version_after(steps: &[Step]) -> u32 {
@@ -153,10 +168,13 @@ fn version_after(steps: &[Step]) -> u32 {
         .saturating_add(1)
 }
 
-pub fn read_stored(path: &Path, kind: Kind, steps: &[Step]) -> Result<Vec<u8>> {
-    let mut bytes = read_whole(path, MOST_BYTES)?;
-
-    let header = Header::read(&bytes).ok_or_else(|| Error::NotStored {
+pub fn payload_of<'a>(
+    path: &Path,
+    beginning: &[u8],
+    (kind, steps): (Kind, &'a [Step]),
+    rest: impl FnOnce(u64) -> Result<Vec<u8>>,
+) -> Result<(Vec<u8>, &'a [Step])> {
+    let header = Header::read(beginning).ok_or_else(|| Error::NotStored {
         path: path.to_owned(),
     })?;
     let known = version_after(steps);
@@ -177,7 +195,7 @@ pub fn read_stored(path: &Path, kind: Kind, steps: &[Step]) -> Result<Vec<u8>> {
         });
     }
 
-    let payload = bytes.split_off(BYTES_OF_A_HEADER);
+    let payload = rest(header.bytes)?;
 
     if header.version == 0
         || header.bytes != payload.len() as u64
@@ -188,8 +206,16 @@ pub fn read_stored(path: &Path, kind: Kind, steps: &[Step]) -> Result<Vec<u8>> {
         });
     }
 
+    Ok((payload, &steps[header.version as usize - 1..]))
+}
+
+pub fn read_stored(path: &Path, kind: Kind, steps: &[Step]) -> Result<Vec<u8>> {
+    let mut bytes = read_whole(path, MOST_BYTES)?;
+
+    let rest = bytes.split_off(bytes.len().min(BYTES_OF_A_HEADER));
+    let (payload, steps) = payload_of(path, &bytes, (kind, steps), |_| Ok(rest))?;
+
     steps
         .iter()
-        .skip(header.version as usize - 1)
         .try_fold(payload, |payload, step| step(payload))
 }

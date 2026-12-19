@@ -158,7 +158,8 @@ Decided; do not propose again without new evidence.
   tests are one binary, `suite`, a module a file, so `-p xtask manifests::` runs one file.
 - `rust-formatter` formats Rust and TOML, `rust-formatter --check` checks; never `cargo fmt`.
 - `cargo run --release -p laurus -- <scene>` plays a scene of `scenes/` or a project's folder;
-  `-- new <folder>` begins a project (`scene.md`); `-- capture <scene>`
+  `-- new <folder>` begins a project and `-- export [project]` makes a folder of one that runs by itself
+  (`scene.md`); `-- capture <scene>`
   writes a PNG of one, which is how a change to the picture is looked at (`scene.md`), with
   `--shows <aspect>` of one part of it alone (`render.md`), and
   `-- scripting` prints what scripts can do (`script.md`).

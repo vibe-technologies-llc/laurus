@@ -1304,11 +1304,13 @@ dependencies = [
  "glam 0.34.3",
  "laurus-color",
  "laurus-core",
+ "parking_lot 0.13.0",
  "png",
  "rayon",
  "serde",
  "serde_json",
  "thiserror",
+ "tracing",
  "zune-core",
  "zune-jpeg",
 ]

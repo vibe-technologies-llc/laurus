@@ -83,6 +83,21 @@ spot = { inner = 20.0, outer = 45.0 }
 - **What is asked for by a word** is a project's folder, a file, or a scene of `scenes/` by its name
   (`scene_asked_for`).
 
+### Exporting
+
+- **`laurus export [project]` makes a folder that runs by itself** (`exported`, `export.rs`): the program
+  under the project's name, and `game.laurus`, a pack (`asset.md`) of everything in the project's folder
+  but what is hidden, linked to by a model, or itself an export. A program started with no scene plays
+  the pack beside it (`packed_beside`).
+- **What lies outside the project comes too.** Every scene is asked for the files its entities name, and
+  one found among the person's `sources` is packed under the name it was asked for, so the machine
+  it goes to needs none of them
+  (`an_exported_project_is_one_file_that_looks_as_its_folder_does_and_needs_nothing_else`). A file asked
+  for and not found is said and stops nothing. **What only a script names is not seen**: it has to be in
+  the project's folder.
+- **A packed game is cooked**, so nothing is imported or written to a library where it is played. Its
+  settings and saves are the person's, as ever.
+
 ## Prefabs
 
 A prefab is a scene placed in another, and any scene is one (`prefab.rs`):

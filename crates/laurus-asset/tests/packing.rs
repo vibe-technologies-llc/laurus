@@ -1,0 +1,170 @@
+use std::{
+    fs,
+    io::{Read as _, Seek as _, SeekFrom},
+};
+
+use laurus_asset::{Error, Kind, Library, Made, Pack, Packing, Plain, files, imported, links_of};
+
+use crate::Scratch;
+
+const LONGER_THAN_A_CHUNK: usize = (2 << 20) + 77;
+
+fn counted() -> Vec<u8> {
+    (0..LONGER_THAN_A_CHUNK)
+        .map(|at| (at % 251) as u8)
+        .collect()
+}
+
+fn packing(scratch: &Scratch, name: &str, bytes: &[u8]) -> Packing {
+    Packing {
+        name: name.to_owned(),
+        from: scratch.write(&name.replace('/', "-"), bytes),
+    }
+}
+
+#[test]
+fn a_pack_is_a_folder_to_whoever_reads_what_is_in_it() {
+    let scratch = Scratch::made();
+    let path = scratch.path("game.laurus");
+    let long = counted();
+
+    let written = Pack::written(
+        &path,
+        &[
+            packing(&scratch, "project.toml", b"name"),
+            packing(&scratch, "sounds/long.wav", &long),
+            packing(&scratch, "empty", b""),
+        ],
+    )
+    .expect("a pack");
+
+    assert_eq!(fs::metadata(&path).expect("it is there").len(), written);
+
+    let within = path.join("sounds/./long.wav");
+    let mut file = files::opened(&within).expect("a file");
+    let mut three = [0; 3];
+
+    file.seek(SeekFrom::Start((1 << 20) - 1)).expect("a place");
+    file.read_exact(&mut three).expect("three bytes");
+
+    assert_eq!(three, long[(1 << 20) - 1..(1 << 20) + 2]);
+    assert!(files::is_file(&within) && !files::is_file(&path.join("sounds")));
+    assert!(files::read(&within).expect("it is read") == long);
+    assert_eq!(files::bytes_of(&within).ok(), Some(long.len() as u64));
+    assert_eq!(files::read(&path.join("empty")).ok(), Some(Vec::new()));
+    assert_eq!(
+        files::read_to_string(&path.join("project.toml"))
+            .ok()
+            .as_deref(),
+        Some("name")
+    );
+    assert!(files::read(&path.join("../sounds-long.wav")).is_err());
+    assert!(files::read(&path.join("sounds/short.wav")).is_err());
+}
+
+#[test]
+fn what_was_changed_in_a_pack_never_reaches_whoever_reads_it() {
+    let scratch = Scratch::made();
+    let path = scratch.path("whole.laurus");
+    let packed = [
+        packing(&scratch, "first", &counted()),
+        packing(&scratch, "second", b"as it was"),
+    ];
+
+    Pack::written(&path, &packed).expect("a pack");
+
+    let whole = fs::read(&path).expect("its bytes");
+    let altered = |name: &str, alter: &dyn Fn(&mut Vec<u8>)| {
+        let mut bytes = whole.clone();
+
+        alter(&mut bytes);
+
+        scratch.write(name, &bytes)
+    };
+    let last = whole.len() - 1;
+
+    let of_another_byte = altered("byte.laurus", &|bytes| bytes[last] ^= 1);
+    let of_another_index = altered("index.laurus", &|bytes| bytes[70] ^= 1);
+    let cut_short = altered("short.laurus", &|bytes| bytes.truncate(last));
+    let no_pack = scratch.write(
+        "no.laurus",
+        b"something else entirely, and long enough to look",
+    );
+
+    assert!(files::read(&of_another_byte.join("first")).is_ok());
+    assert!(files::read(&of_another_byte.join("second")).is_err());
+
+    for damaged in [&of_another_index, &cut_short] {
+        assert!(matches!(Pack::opened(damaged), Err(Error::Damaged { .. })));
+        assert!(!files::is_file(&damaged.join("second")));
+    }
+
+    assert!(Pack::opened(&no_pack).is_err());
+}
+
+#[test]
+fn a_name_that_leads_out_of_a_pack_or_is_there_twice_is_refused() {
+    let scratch = Scratch::made();
+    let path = scratch.path("wrong.laurus");
+
+    for names in [&["../out"][..], &["/out"], &["a//b"], &["twice", "twice"]] {
+        let packed: Vec<Packing> = names
+            .iter()
+            .map(|name| Packing {
+                name: (*name).to_owned(),
+                from: scratch.write("plain", b"plain"),
+            })
+            .collect();
+
+        assert!(
+            matches!(
+                Pack::written(&path, &packed),
+                Err(Error::Unreadable { kind: Kind::Pack })
+            ),
+            "{names:?}"
+        );
+        assert!(!path.exists());
+    }
+}
+
+#[test]
+fn a_model_in_a_pack_is_the_cooked_one() {
+    let scratch = Scratch::made();
+    let source = scratch.write("box.glb", &Plain::Box.as_glb());
+    let library = Library::in_folder(scratch.path("library"));
+
+    let loose = imported(&source, &library).expect("a model");
+
+    let path = scratch.path("game.laurus");
+    let texture = library.path_of_texture(&loose.it.textures[0]);
+    let hash = texture
+        .file_name()
+        .and_then(|name| name.to_str())
+        .expect("a name");
+
+    Pack::written(
+        &path,
+        &[
+            Packing {
+                name: "models/box.glb".to_owned(),
+                from: library.path_of_model(&loose.name),
+            },
+            Packing {
+                name: format!("cooked/textures/{hash}"),
+                from: texture.clone(),
+            },
+        ],
+    )
+    .expect("a pack");
+
+    let of_the_pack = Library::in_folder(path.join("cooked"));
+    let packed = imported(&path.join("models/box.glb"), &of_the_pack).expect("a model");
+
+    assert_eq!(packed.made, Made::Before);
+    assert!(packed.it == loose.it);
+    assert_eq!(
+        of_the_pack.texture(&packed.it.textures[0]).ok(),
+        library.texture(&loose.it.textures[0]).ok()
+    );
+    assert!(links_of(&source).expect("its links").is_empty());
+}

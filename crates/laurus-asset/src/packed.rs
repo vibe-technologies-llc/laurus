@@ -20,6 +20,10 @@ impl Writer {
         self.0.extend_from_slice(&value.to_le_bytes());
     }
 
+    pub fn long(&mut self, value: u64) {
+        self.0.extend_from_slice(&value.to_le_bytes());
+    }
+
     pub fn floats(&mut self, values: &[f32]) {
         for value in values {
             self.0.extend_from_slice(&value.to_le_bytes());
@@ -27,14 +31,12 @@ impl Writer {
     }
 
     pub fn bytes(&mut self, bytes: &[u8]) {
-        self.0
-            .extend_from_slice(&(bytes.len() as u64).to_le_bytes());
+        self.long(bytes.len() as u64);
         self.0.extend_from_slice(bytes);
     }
 
     pub fn numbers(&mut self, values: &[u32]) {
-        self.0
-            .extend_from_slice(&(values.len() as u64 * 4).to_le_bytes());
+        self.long(values.len() as u64 * 4);
         self.0
             .extend(values.iter().flat_map(|value| value.to_le_bytes()));
     }
@@ -94,6 +96,10 @@ impl<'a> Reader<'a> {
         Ok(u32::from_le_bytes(self.array()?))
     }
 
+    pub fn long(&mut self) -> Result<u64> {
+        Ok(u64::from_le_bytes(self.array()?))
+    }
+
     pub fn float(&mut self) -> Result<f32> {
         let value = f32::from_le_bytes(self.array()?);
 
@@ -115,8 +121,7 @@ impl<'a> Reader<'a> {
     }
 
     pub fn bytes(&mut self) -> Result<&'a [u8]> {
-        let count = u64::from_le_bytes(self.array()?);
-        let count = usize::try_from(count).map_err(|_| self.unreadable())?;
+        let count = usize::try_from(self.long()?).map_err(|_| self.unreadable())?;
 
         self.taken(count)
     }

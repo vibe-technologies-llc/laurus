@@ -1,6 +1,5 @@
 use std::{
-    fmt,
-    fs::File,
+    fmt, io,
     path::{Path, PathBuf},
     sync::{
         Arc,
@@ -11,6 +10,7 @@ use std::{
 };
 
 use rtrb::{Consumer, Producer, RingBuffer};
+use symphonia::core::io::MediaSource;
 
 use crate::{
     decoding::{Decoding, Form, sound},
@@ -24,9 +24,12 @@ const SECONDS_BEFORE_IT_BEGINS: f32 = 0.1;
 const LOOKS_AGAIN_AFTER: Duration = Duration::from_millis(50);
 const READER: &str = "laurus-music";
 
-#[derive(Clone, PartialEq, Eq)]
+pub type Opens = fn(&Path) -> io::Result<Box<dyn MediaSource>>;
+
+#[derive(Clone)]
 pub struct Reel {
     path: PathBuf,
+    opens: Opens,
     form: Form,
     lasts: Duration,
 }
@@ -59,18 +62,18 @@ impl fmt::Debug for Reel {
     }
 }
 
-fn opened(path: &Path) -> Result<Decoding> {
-    let file = File::open(path).map_err(|source| Error::Opening { source })?;
+fn opened(path: &Path, opens: Opens) -> Result<Decoding> {
+    let file = opens(path).map_err(|source| Error::Opening { source })?;
 
     Decoding::of(
-        Box::new(file),
+        file,
         path.extension().and_then(|extension| extension.to_str()),
     )
 }
 
 impl Reel {
-    pub fn of(path: &Path) -> Result<Option<Self>> {
-        let mut decoding = opened(path)?;
+    pub fn of(path: &Path, opens: Opens) -> Result<Option<Self>> {
+        let mut decoding = opened(path, opens)?;
 
         decoding.next(&mut Vec::new())?;
 
@@ -82,6 +85,7 @@ impl Reel {
             .zip(decoding.form())
             .map(|(lasts, form)| Self {
                 path: path.to_owned(),
+                opens,
                 form,
                 lasts,
             }))
@@ -99,10 +103,10 @@ impl Reel {
         let (into, samples) = RingBuffer::new(ahead);
         let has_ended = Arc::new(AtomicBool::new(false));
         let ended = has_ended.clone();
-        let (path, form) = (self.path.clone(), self.form);
+        let (path, opens, form) = (self.path.clone(), self.opens, self.form);
 
         let reads = move || {
-            let read = opened(&path).and_then(|decoding| {
+            let read = opened(&path, opens).and_then(|decoding| {
                 Flowing {
                     decoding,
                     form,

@@ -1,11 +1,11 @@
 use std::{
     collections::BTreeMap,
     fmt::Write as _,
-    fs,
     time::{Duration, Instant, SystemTime},
 };
 
 use bevy_ecs::world::World;
+use laurus_asset::files;
 use laurus_scene::Registry;
 use laurus_script::{Hook, Scripts};
 
@@ -59,10 +59,7 @@ impl ScriptFiles {
     }
 
     fn when_written(&self, file: &str) -> Option<SystemTime> {
-        fs::metadata(self.roots.found(file).ok()?)
-            .ok()?
-            .modified()
-            .ok()
+        files::when_written(&self.roots.found(file).ok()?)
     }
 
     fn text(&self, file: &str) -> Result<String> {
@@ -72,13 +69,13 @@ impl ScriptFiles {
             source,
         };
 
-        let bytes = fs::metadata(&path).map_err(reading)?.len();
+        let bytes = files::bytes_of(&path).map_err(reading)?;
 
         if bytes > MOST_BYTES_OF_A_SCRIPT {
             return Err(Error::ScriptTooLarge { path, bytes });
         }
 
-        fs::read_to_string(&path).map_err(reading)
+        files::read_to_string(&path).map_err(reading)
     }
 
     fn bring(&mut self, file: String, scripts: &mut Scripts) {

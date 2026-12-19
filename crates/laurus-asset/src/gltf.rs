@@ -6,7 +6,7 @@ mod shape;
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs,
-    path::Path,
+    path::{Path, PathBuf},
     sync::Arc,
     time::UNIX_EPOCH,
 };
@@ -21,7 +21,8 @@ use self::{
 };
 use crate::{
     error::{Error, Part, Result},
-    folder::Folder,
+    files,
+    folder::{Folder, INLINE},
     library::{Cooked, Library},
     model::{
         BYTES_OF_A_NAME, Cut, Follows, Lamp, Light, Material, Model, Placing, RoughnessIn, Surface,
@@ -540,14 +541,45 @@ fn stamp_of(folder: &Folder, link: &str) -> Vec<u8> {
     stamp
 }
 
+fn document_in(source: &Source, path: &Path) -> Result<Document> {
+    serde_json::from_slice(&source.json).map_err(|source| Error::NotGltf {
+        path: path.to_owned(),
+        source: Box::new(source),
+    })
+}
+
+fn links_in(document: &Document) -> impl Iterator<Item = &str> {
+    let of_buffers = document
+        .buffers
+        .iter()
+        .filter_map(|buffer| buffer.uri.as_deref());
+    let of_images = document
+        .images
+        .iter()
+        .filter_map(|image| image.uri.as_deref());
+
+    of_buffers
+        .chain(of_images)
+        .filter(|link| !link.starts_with(INLINE))
+}
+
+pub fn links_of(path: &Path) -> Result<Vec<PathBuf>> {
+    let folder = Folder::holding(path);
+    let document = document_in(&Source::read(path)?, path)?;
+
+    links_in(&document)
+        .map(|link| folder.inside(link))
+        .collect()
+}
+
 pub fn imported(path: &Path, library: &Library) -> Result<Cooked<Model>> {
+    if files::pack_around(path).is_some() {
+        return library.model_packed_at(path);
+    }
+
     let folder = Folder::holding(path);
     let source = Source::read(path)?;
-    let document: Document =
-        serde_json::from_slice(&source.json).map_err(|source| Error::NotGltf {
-            path: path.to_owned(),
-            source: Box::new(source),
-        })?;
+    let document = document_in(&source, path)?;
 
     if let Some(name) = document
         .extensions_required
@@ -557,17 +589,7 @@ pub fn imported(path: &Path, library: &Library) -> Result<Cooked<Model>> {
         return Err(Error::NeedsExtension { name: name.clone() });
     }
 
-    let stamps: Vec<Vec<u8>> = document
-        .buffers
-        .iter()
-        .filter_map(|buffer| buffer.uri.as_deref())
-        .chain(
-            document
-                .images
-                .iter()
-                .filter_map(|image| image.uri.as_deref()),
-        )
-        .filter(|link| !link.starts_with("data:"))
+    let stamps: Vec<Vec<u8>> = links_in(&document)
         .map(|link| stamp_of(&folder, link))
         .collect();
     let inside = source.inside.unwrap_or_default();

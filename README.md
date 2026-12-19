@@ -42,6 +42,8 @@ There is no CI; `cargo xtask check` is the gate.
 ```sh
 cargo run --release -p laurus -- sponza            # walk a scene of scenes/
 cargo run --release -p laurus -- capture sponza    # write sponza.png
+cargo run --release -p laurus -- new my-game       # begin a project
+cargo run --release -p laurus -- export my-game    # make a folder of it that runs by itself
 cargo run --release -p laurus -- help
 ```
 

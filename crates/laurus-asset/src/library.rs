@@ -1,6 +1,5 @@
 use std::{
     fmt::Write as _,
-    fs,
     path::{Path, PathBuf},
     sync::{
         Arc,
@@ -10,6 +9,7 @@ use std::{
 
 use crate::{
     error::{Error, Result},
+    files,
     model::{self, BYTES_OF_A_NAME, Model},
     stored::{Kind, read_stored, write_stored},
     texture::{self, Role, Texture},
@@ -94,11 +94,11 @@ impl Library {
         self.folder.join(shelf).join(file)
     }
 
-    fn path_of_texture(&self, name: &[u8; BYTES_OF_A_NAME]) -> PathBuf {
+    pub fn path_of_texture(&self, name: &[u8; BYTES_OF_A_NAME]) -> PathBuf {
         self.path_of("textures", name)
     }
 
-    fn path_of_model(&self, name: &[u8; BYTES_OF_A_NAME]) -> PathBuf {
+    pub fn path_of_model(&self, name: &[u8; BYTES_OF_A_NAME]) -> PathBuf {
         self.path_of("models", name)
     }
 
@@ -113,7 +113,17 @@ impl Library {
     }
 
     pub fn bytes_of_a_texture(&self, name: &[u8; BYTES_OF_A_NAME]) -> u64 {
-        fs::metadata(self.path_of_texture(name)).map_or(0, |found| found.len())
+        files::bytes_of(&self.path_of_texture(name)).unwrap_or(0)
+    }
+
+    pub(crate) fn model_packed_at(&self, path: &Path) -> Result<Cooked<Model>> {
+        self.wanted.still()?;
+
+        Ok(Cooked {
+            name: named(b"packed", &[path.as_os_str().as_encoded_bytes()]),
+            made: Made::Before,
+            it: Model::unpacked(&read_stored(path, Kind::Model, model::STEPS)?)?,
+        })
     }
 
     pub(crate) fn texture_from(&self, source: &[u8], role: Role) -> Result<Cooked<Texture>> {
@@ -161,7 +171,7 @@ impl Library {
             let all_there = it
                 .textures
                 .iter()
-                .all(|name| self.path_of_texture(name).is_file());
+                .all(|name| files::is_file(&self.path_of_texture(name)));
 
             if all_there {
                 return Ok(Cooked {

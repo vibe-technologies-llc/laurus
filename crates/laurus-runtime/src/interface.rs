@@ -1,4 +1,4 @@
-use std::{fs, path::PathBuf};
+use std::path::PathBuf;
 
 use bevy_ecs::{
     entity::Entity,
@@ -6,6 +6,7 @@ use bevy_ecs::{
     resource::Resource,
     world::{Mut, World},
 };
+use laurus_asset::files;
 use laurus_color::{Matrix, Primaries, Transfer};
 use laurus_input::{Context, Input, Reads, Source, Way as Leaning};
 use laurus_interface::{Button, Interface, Way};
@@ -233,13 +234,13 @@ impl Screen {
             source,
         };
 
-        let bytes = fs::metadata(&path).map_err(reading)?.len();
+        let bytes = files::bytes_of(&path).map_err(reading)?;
 
         if bytes > MOST_BYTES_OF_A_FONT {
             return Err(Error::FontTooLarge { path, bytes });
         }
 
-        fs::read(&path).map_err(reading)
+        files::read(&path).map_err(reading)
     }
 
     fn brings_a_font(&self, file: &str, interface: &mut Interface) {

@@ -33,6 +33,12 @@ pub enum Error {
         source: ParseError,
     },
     #[cfg(target_os = "linux")]
+    #[error("where this program itself is could not be found")]
+    NotKnown {
+        #[source]
+        source: std::io::Error,
+    },
+    #[cfg(target_os = "linux")]
     #[error(transparent)]
     Runtime(#[from] laurus_runtime::Error),
     #[cfg(not(target_os = "linux"))]

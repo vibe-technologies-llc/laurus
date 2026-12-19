@@ -1,9 +1,9 @@
 use std::{
-    fs, io,
+    io,
     path::{self, Path, PathBuf},
 };
 
-use laurus_asset::{Plain, write_whole};
+use laurus_asset::{Plain, files, write_whole};
 use laurus_scene::Project;
 
 use crate::{
@@ -90,7 +90,7 @@ pub struct Opened {
 
 impl Opened {
     pub fn is_at(path: &Path) -> bool {
-        path.join(FILE).is_file() || path.file_name().is_some_and(|name| name == FILE)
+        files::is_file(&path.join(FILE)) || path.file_name().is_some_and(|name| name == FILE)
     }
 
     pub fn at(path: &Path) -> Result<Self> {
@@ -104,13 +104,13 @@ impl Opened {
             source,
         };
 
-        let bytes = fs::metadata(&file).map_err(reading)?.len();
+        let bytes = files::bytes_of(&file).map_err(reading)?;
 
         if bytes > MOST_BYTES_OF_A_PROJECT {
             return Err(reading(io::ErrorKind::FileTooLarge.into()));
         }
 
-        let text = fs::read_to_string(&file).map_err(reading)?;
+        let text = files::read_to_string(&file).map_err(reading)?;
         let project = Project::read(&text).map_err(|source| Error::Project {
             path: file.clone(),
             source,
@@ -128,7 +128,7 @@ impl Opened {
             .ancestors()
             .skip(1)
             .take(HIGHEST)
-            .find(|folder| folder.join(FILE).is_file())?;
+            .find(|folder| files::is_file(&folder.join(FILE)))?;
 
         Self::at(folder)
             .inspect_err(|error| {
@@ -218,7 +218,7 @@ pub fn scene_asked_for(word: &Path) -> Result<PathBuf> {
         return Opened::at(word)?.first_scene();
     }
 
-    if word.extension().is_some() || word.is_file() {
+    if word.extension().is_some() || files::is_file(word) {
         return Ok(word.to_owned());
     }
 
