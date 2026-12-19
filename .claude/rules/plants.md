@@ -21,7 +21,7 @@ paths:
   trees and stones are the same part; several kinds are several entities, each with its `number`.
 - **`wind` is of the whole scene**: a bearing it blows toward and metres a second. What has blown is added up a frame at a
   time, so a script that changes it never makes the gusts jump, and it stands still with the game's clock. It raises
-  the waves too (`water.md`).
+  the waves and carries the clouds too (`water.md`, `render.md`).
 
 ## Sowing
 

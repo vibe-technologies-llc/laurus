@@ -1,13 +1,13 @@
 use std::{f32::consts::PI, iter::repeat_n, time::Duration};
 
-use glam::{DVec3, Mat3, Vec3};
+use glam::{DVec2, DVec3, Mat3, Vec3};
 use laurus_color::ImageDescription;
 use laurus_core::{Coding, Corner, Grid};
 use laurus_platform::Size;
 use laurus_render::{
-    Aspect, ColoursIn, Cone, Cut, Effort, Error, Exposure, Finish, Fog, Gpu, INDEX_OF_GLASS,
-    Inside, Lamp, Loader, Material, MeshId, Murk, Placing, Placings, Reveal, Scene, Shape, Shot,
-    Sky, Studio, Texels, Textured, Traced, Turns, Validation, View, Wind, World,
+    Aspect, Clouds, ColoursIn, Cone, Cut, Effort, Error, Exposure, Finish, Fog, Gpu,
+    INDEX_OF_GLASS, Inside, Lamp, Loader, Material, MeshId, Murk, Placing, Placings, Reveal, Scene,
+    Shape, Shot, Sky, Studio, Texels, Textured, Traced, Turns, Validation, View, Wind, World,
 };
 
 use crate::gpu_is_skipped;
@@ -53,9 +53,11 @@ pub(crate) struct Lit {
     pub(crate) placings: Placings,
     pub(crate) fog: Option<Fog>,
     pub(crate) murks: Vec<Murk>,
+    pub(crate) clouds: Option<Clouds>,
     size: Size,
     pub(crate) wind: Option<Wind>,
     pub(crate) seconds_a_frame: f64,
+    pub(crate) blown_a_frame: DVec2,
 }
 
 pub(crate) const fn matt(reflects: f32, nits: f32) -> Material {
@@ -177,8 +179,10 @@ impl Lit {
             placings,
             wind: None,
             seconds_a_frame: 0.0,
+            blown_a_frame: DVec2::ZERO,
             fog: None,
             murks: Vec::new(),
+            clouds: None,
             size: PICTURE,
             gpu,
         }
@@ -229,8 +233,10 @@ impl Lit {
                     sky,
                     fog: self.fog,
                     murks: &self.murks,
+                    clouds: self.clouds,
                     wind: self.wind.map(|wind| Wind {
                         seconds: wind.seconds + self.seconds_a_frame * frame as f64,
+                        blown: wind.blown + self.blown_a_frame * frame as f64,
                         ..wind
                     }),
                     ..Scene::default()

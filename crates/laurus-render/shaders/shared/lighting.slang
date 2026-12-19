@@ -6,6 +6,7 @@ import shared.dome;
 import shared.chance;
 import shared.fog;
 import shared.haze;
+import shared.overcast;
 import shared.viewed;
 import shared.scattering;
 import shared.shape;
@@ -261,12 +262,12 @@ public float3 sunToward(float3 from, float3 along)
 
     if (frame.moonShines == 0 && dot(along, frame.towardTheSun) >= frame.cosineOfTheSun)
     {
-        light += sunlightAt(from) / frame.solidAngleOfTheSun;
+        light += sunlightAboveTheClouds(from) / frame.solidAngleOfTheSun;
     }
 
     if (isOnTheMoon(along))
     {
-        light += onTheDiscOfTheMoon(along, frame.moonShines != 0 ? sunlightAt(from) : frame.moonlight);
+        light += onTheDiscOfTheMoon(along, frame.moonShines != 0 ? sunlightAboveTheClouds(from) : frame.moonlight);
     }
 
     return light;
@@ -628,8 +629,10 @@ float3 arrivingInTheFog(Met met, float3 place, float3 along, uint candidates, in
     return light + found.reachedOver(candidates, chance);
 }
 
-float3 fromTheLightsAlongTheFog(float3 along, float far, uint candidates, inout Chance chance)
+float3 fromTheLightsAlongTheFog(float3 along, float far, uint candidates, inout Chance chance, out float from)
 {
+    from = 0.0;
+
     if (frame.lights == 0)
     {
         return 0.0;
@@ -643,6 +646,8 @@ float3 fromTheLightsAlongTheFog(float3 along, float far, uint candidates, inout 
 
         found.considers(candidate, candidates, met, along * met.far, along, chance);
     }
+
+    from = length(found.place);
 
     return found.reachedOver(candidates, chance);
 }
@@ -714,6 +719,7 @@ public Ray leaving(Surface surface, Scattered next, float far)
 
 static const uint CANDIDATES_OF_THE_FOG = 2;
 static const float SPREAD_BY_FOG = 0.2;
+static const float NARROWER_THAN_A_HELD_CLOUD = 0.05;
 
 Ray scatteredByFog(Met met, float3 place, float3 along, float width, float spread, inout Chance chance)
 {
@@ -834,7 +840,16 @@ public Along gatheredAlong(Ray first, uint bounces, inout Chance chance)
                 sun *= heeded(ray.density, 1.0 / frame.solidAngleOfTheSun);
             }
 
-            found.light += through * (skyFromAt(ray.from, ray.along) + sun);
+            float3 sky = skyFromAt(ray.from, ray.along) + sun;
+
+            found.light += through * (frame.clouds.there != 0
+                ? skyThroughTheClouds(
+                    ray.from,
+                    ray.along,
+                    sky,
+                    ray.spread < NARROWER_THAN_A_HELD_CLOUD,
+                    chance.one())
+                : sky);
 
             return found;
         }
@@ -934,6 +949,7 @@ public Along gatheredAlong(Ray first, uint bounces, inout Chance chance)
 public struct Glimpsed
 {
     public float share;
+    public float far;
     public float3 straight;
     public float3 around;
 };
@@ -944,6 +960,7 @@ public Glimpsed scatteredTowardTheEye(float3 along, float far, uint bounces, ino
     Glimpsed found;
 
     found.share = met.share;
+    found.far = met.far;
     found.straight = 0.0;
     found.around = 0.0;
 
@@ -954,8 +971,17 @@ public Glimpsed scatteredTowardTheEye(float3 along, float far, uint bounces, ino
 
     float3 place = along * met.far;
 
-    found.straight = fromTheSunInTheFog(met, place, along, chance)
-        + fromTheLightsAlongTheFog(along, far, frame.candidates * CANDIDATES_OF_THE_FOG, chance);
+    float from;
+    float3 sun = fromTheSunInTheFog(met, place, along, chance);
+    float3 lamps = fromTheLightsAlongTheFog(
+        along,
+        far,
+        frame.candidates * CANDIDATES_OF_THE_FOG,
+        chance,
+        from);
+
+    found.straight = sun + lamps;
+    found.far = luminance(lamps) > luminance(sun) ? from : met.far;
 
     if (bounces > 0)
     {

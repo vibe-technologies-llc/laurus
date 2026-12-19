@@ -198,6 +198,34 @@ missing.** Supporting one would mean writing the raster lighting path this desig
 - **A frame holds the `MOST_MURKS` nearest the eye**, written into `Frame` itself, so every program knows them and none is
   bound a table. Every ray that asks goes through them all. One that fills a hall costs 0.75 ms more than a fog as thick;
   without any, and without fog, nothing is asked.
+- **Clouds are one layer of real height** (`Clouds`, `shared/cloud.slang`), a shell about the planet that bends down to
+  the horizon, filled from pictures made here from a number: `weathered` says where a cloud stands and how high it grows
+  (`bodyAt`), read twice, once aslant and shorter, so no tile is seen to repeat; `billowed` holds slices of a solid noise
+  that eats into it. `covers` is the share of the ground beneath that has cloud over it, led through a curve measured for it
+  (`share_of_the_weather`, `clouds_cover_as_much_of_the_ground_as_they_are_asked_to`). They drift whole, at twice the wind
+  felt below, and so are the same again at the same time.
+- **How much cloud lies towards the light is charted, not marched** (`shadowed`): two pictures about the eye, of 24 m and
+  160 m a texel, seen along the light, each holding the thickness passed at 21 depths. They are held to texels of the clouds' own
+  frame, so a drift or a step of the eye only slides them and they are made again when the eye leaves a texel, the light
+  turns or the clouds change. Beyond both the mean is taken. Everything asks the same chart: the cloud for its own light, and
+  `sunlightAt` for ground, water, fog and what a path meets, so a shadow lies under its cloud
+  (`a_place_is_shaded_by_as_much_cloud_as_is_seen_from_it_before_the_sun`).
+- **The light in a cloud is a model, not paths**: what comes straight, what is turned a little (both by Henyey and
+  Greenstein), and the rest by the two-stream sum of a flat layer, lit by the mean sky above and the mean ground below. So
+  both efforts trace the same cloud and only the reference marches it finer
+  (`a_cloudy_world_is_as_bright_live_as_traced_to_the_end`). A light lower than `LOWEST_LIGHT` is taken to stand there: the
+  clouds of a late dusk are lit from above and never from beneath.
+- **The sky under clouds is darker than the sky over them**: `weighed` keeps the mean the layer lets through, and the
+  clear air's own light is dimmed by it as far as it lies beneath (`leftUnderTheClouds`, `skyPast`), or a closed sky had a
+  bright blue haze under it.
+- **What the eye sees of clouds is marched at half of each side** (`clouded`) and laid on in `composed` with a tent of nine
+  taps (`cloudsSeenBy`), which no history is needed for. What a rough path sees is read from a picture of the sky's half
+  (`vaulted`); narrow rays, as of mirrors and water, and all rays from within or above the layer, march it
+  (`a_mirror_shows_the_clouds_that_are_seen_without_it`). Between clouds and fog the nearer is laid over the other whole
+  (`throughCloudsAndFog`). Clouds cost 0.25 to 0.4 ms at 1920x1080; a scene with none binds blanks and asks nothing.
+- **The meter counts clouds apart from the rest**: it holds a cloud 2.5 stops over the middle at most and otherwise
+  reads what is not cloud, so a dark valley under a bright sky burns neither out; where less than a tenth of the view
+  is anything else, the clouds are the picture (`a_meter_keeps_the_clouds_over_a_dark_ground_from_burning_out`).
 - **`Effort` is what a frame spends**: bounces, candidates, and the brightest light from beyond
   the first surface may be, in what the meter shows as white. What the first surface receives and
   gives is never held down, so a lamp is as bright as it is.

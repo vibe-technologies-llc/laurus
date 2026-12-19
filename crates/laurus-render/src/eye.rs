@@ -9,6 +9,7 @@ use crate::{
     air::Heavens,
     berths::{Berths, Dressed, Sent},
     bodies::{Bodies, Posing},
+    clouds::{Clouding, Clouds, Overcast},
     crowd::{BedId, Crowd, Standing, Wind, shares},
     culling::{Culls, Judging, SLOTS_OF_A_GROUP, Sorted},
     error::{Error, Result},
@@ -158,6 +159,7 @@ struct Looked {
     sky: Sky,
     fog: Option<Fog>,
     murks: Vec<Murk>,
+    clouds: Option<Clouds>,
     effort: Effort,
 }
 
@@ -172,6 +174,7 @@ pub struct Eye {
     pub(crate) charted: Charted,
     pub(crate) berths: Berths,
     known: Option<Known>,
+    pub(crate) clouding: Clouding,
     before: Option<Looked>,
     traced_before: Option<Size>,
     settled: u32,
@@ -227,6 +230,7 @@ pub(crate) struct Readied {
     pub shows_stars: bool,
     pub from: [DVec3; 2],
     pub sent: Sent,
+    pub overcast: Option<Overcast>,
     murky: bool,
     pub lights: Shared,
     pub boughs: Shared,
@@ -535,11 +539,12 @@ impl Eye {
             shown,
             placings: scene.placings.edition(),
             crowds: scene.crowds.to_vec(),
-            wind: scene.wind.filter(|_| is_blown),
+            wind: scene.wind.filter(|_| is_blown || scene.clouds.is_some()),
             lamps: scene.lamps.to_vec(),
             sky: scene.sky,
             fog: scene.fog,
             murks: scene.murks.to_vec(),
+            clouds: scene.clouds,
             effort: effort.however_hurried(),
         };
         let settled = if self.before.as_ref() == Some(&looked) {
@@ -618,6 +623,22 @@ impl Eye {
 
         let fog = scene.fog.unwrap_or(CLEAR);
         let (murks, murk) = nearest(scene.murks, view.position);
+        let (clouds, overcast) = scene
+            .clouds
+            .and_then(|clouds| {
+                let blown = |looked: &Looked| clouds.blown_by(looked.wind.as_ref());
+
+                clouds.over(
+                    view.position,
+                    scene.sky.above_the_sea,
+                    heavens.toward(),
+                    (blown(&looked), blown(before)),
+                    !effort.reconstructed,
+                )
+            })
+            .map_or((shaders::Clouds::ZEROED, None), |(clouds, overcast)| {
+                (clouds, Some(overcast))
+            });
 
         let frame = shaders::Frame {
             clip_from_world: basis.clip_from_world(shift).to_cols_array_2d(),
@@ -675,6 +696,7 @@ impl Eye {
             stars_turned: stars.map_or([1.0, 0.0], |stars| stars.turned),
             murks,
             murk,
+            clouds,
             waves: waves(looked.wind.as_ref(), view.position),
         };
 
@@ -693,6 +715,7 @@ impl Eye {
             shows_stars: stars.is_some(),
             from: [view.position, before.view.position],
             sent,
+            overcast,
             murky: murks > 0,
             lights: lit.table,
             boughs: lit.boughs,
@@ -721,6 +744,7 @@ impl Eye {
         self.bodies.stood(readied.posing);
         self.charted.saw(readied.overhead);
         self.berths.saw(readied.sent);
+        self.clouding.saw(readied.overcast);
         self.lasting.saw();
         self.strewn_before = readied
             .strewn

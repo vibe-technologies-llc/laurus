@@ -2,6 +2,7 @@ use laurus_platform::Size;
 use laurus_vk::{Compute, Format, Graph, Kept, Pass, Picture, Sampler};
 
 use crate::{
+    clouds::Aloft,
     error::Result,
     eye::Readied,
     gpu::Gpu,
@@ -49,6 +50,7 @@ pub struct Charts {
     skies: Picture,
     aloft: Picture,
     haze: [Picture; 3],
+    pub clouds: Option<Aloft>,
 }
 
 #[derive(Default)]
@@ -83,6 +85,15 @@ impl Overhead {
 }
 
 pub fn knows_the_heavens(pass: &mut Pass<'_, '_>, charts: &Charts) {
+    knows_the_sky(pass, charts);
+
+    match &charts.clouds {
+        Some(aloft) => aloft.is_known_to(pass),
+        None => Aloft::is_unknown_to(pass, charts.sky),
+    }
+}
+
+pub fn knows_the_sky(pass: &mut Pass<'_, '_>, charts: &Charts) {
     let [lit, ahead, lost] = charts.haze;
 
     pass.reads(traced::bound::SKY, charts.sky)
@@ -134,6 +145,7 @@ impl Charted {
                 graph.picture_left_in(ahead, HAZE, Format::FourHalves)?,
                 graph.picture_left_in(lost, HAZE, Format::FourHalves)?,
             ],
+            clouds: None,
         })
     }
 }
@@ -243,6 +255,7 @@ impl Charting {
             skies: self.sky(graph, readied, air, SKIES, LAYERS),
             aloft: self.aloft(graph, readied, air),
             haze: self.haze(graph, readied, air),
+            clouds: None,
         };
 
         graph.keep_picture(charts.sky, &charted.sky);

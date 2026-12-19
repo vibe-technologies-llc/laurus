@@ -1,3 +1,5 @@
+import shared.cloud;
+import shared.fog;
 import shared.viewed;
 import shared.shape;
 import shared.world;
@@ -11,6 +13,7 @@ import shared.world;
 [[vk::binding(11, 0)]] RWTexture2D<float4> motion;
 
 static const float MOST_IN_A_HALF = 60000.0;
+static const float DEEP_IN_THE_CLOUDS = 0.3;
 static const float EDGE_ON = 1e-24;
 static const float MOST_OF_A_TEXTURE_A_PIXEL = 64.0;
 
@@ -68,6 +71,21 @@ float3 gridPlaceBefore(Instance instance, uint triangle, Triangle now, float2 be
         + places[2] * between.y;
 }
 
+float4 whereTheSkyWas(float3 along)
+{
+    Crossing crossing = crossingTheClouds(0.0, normalize(along), WITHOUT_END);
+
+    if (frame.clouds.there == 0 || !crossing.isAny())
+    {
+        return float4(along, 0.0);
+    }
+
+    float far = lerp(crossing.near, crossing.far, DEEP_IN_THE_CLOUDS);
+    float3 drifted = float3(frame.clouds.drifted.x, 0.0, frame.clouds.drifted.y);
+
+    return float4(normalize(along) * max(far, 1.0) - drifted, 1.0);
+}
+
 [shader("compute")]
 [numthreads(8, 8, 1)]
 void computeMain(uint3 thread : SV_DispatchThreadID)
@@ -85,7 +103,7 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
 
     if (found.x == 0)
     {
-        float4 before = mul(frame.clipFromWorldBefore, float4(along, 0.0));
+        float4 before = mul(frame.clipFromWorldBefore, whereTheSkyWas(along));
 
         diffuse[pixel] = 0.0;
         specular[pixel] = 0.0;

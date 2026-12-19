@@ -227,7 +227,7 @@ pub fn show(ui: &mut Ui, bench: &mut Bench, sight: Option<&Sight<'_>>) {
         }
 
         ui.menu_button((Icon::Add.atom(), "Add a part"), |ui| {
-            let of_the_whole = ["sky", "fog", "wind"];
+            let of_the_whole = ["sky", "clouds", "fog", "wind"];
 
             for part in document.registry().parts() {
                 let fits = of_the_whole.contains(&part.name) == bench.chosen.is_empty();

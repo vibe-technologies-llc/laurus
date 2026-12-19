@@ -13,6 +13,28 @@ public struct Murk
     public uint isRound;
 };
 
+public struct Clouds
+{
+    public uint there;
+    public uint retraced;
+    public float base;
+    public float thickness;
+    public float lost;
+    public float least;
+    public float2 aslant;
+    public float4 perMetre;
+    public float2 overTheWeather;
+    public float2 overTheWeatherAslant;
+    public float2 overTheBillows;
+    public float2 overTheWisps;
+    public float2 overTheNearShade;
+    public float2 overTheFarShade;
+    public float2 shadesPerMetre;
+    public float2 leans;
+    public float steepness;
+    public float2 drifted;
+};
+
 public struct Frame
 {
     public float4x4 clipFromWorld;
@@ -68,10 +90,16 @@ public struct Frame
     public float2 starsTurned;
     public uint murks;
     public Murk murk[MOST_MURKS];
+    public Clouds clouds;
     public float4 waves[MOST_WAVES];
 };
 
 [[vk::binding(0, 0)]] public ConstantBuffer<Frame> frame;
+
+public float aboveTheSea(float3 place)
+{
+    return frame.aboveTheSea + place.y + dot(place.xz, place.xz) / (2.0 * frame.radiusOfTheGround);
+}
 
 public float3 throughPixel(float2 at)
 {

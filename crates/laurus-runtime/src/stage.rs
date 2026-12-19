@@ -21,8 +21,8 @@ use laurus_color::Primaries;
 use laurus_physics::Forms;
 use laurus_platform::Size;
 use laurus_render::{
-    Area, Cone, Crowd, Exposure, Fog, Form, Found, Gpu, Lamp, Moon, Murk, Outlined, Outlines,
-    Overlay, Placings, Reveal, Scene, Sky, Stars, View, Wind, World,
+    Area, Clouds, Cone, Crowd, Exposure, Fog, Form, Found, Gpu, Lamp, Moon, Murk, Outlined,
+    Outlines, Overlay, Placings, Reveal, Scene, Sky, Stars, View, Wind, World,
 };
 use laurus_scene::{
     self as scene, Clock, Id, Known, Name, Registry, Spot, Standing, Unfolded, Value, Whole,
@@ -173,6 +173,7 @@ struct Shown {
     lamps: Vec<Lamp>,
     sky: Sky,
     fog: Option<Fog>,
+    clouds: Option<Clouds>,
     murks: Vec<Murk>,
     under_water: Vec<Beneath>,
     crowds: Vec<Crowd>,
@@ -236,6 +237,17 @@ fn fog_of(fog: &scene::Fog) -> Fog {
         forward: fog.forward,
         level: fog.level,
         thins_over: fog.thins_over,
+    }
+}
+
+const fn clouds_of(clouds: &scene::Clouds) -> Clouds {
+    Clouds {
+        covers: clouds.covers,
+        base: clouds.level,
+        thick: clouds.thick,
+        lost_a_metre: LOST_WHERE_NOTHING_IS_MADE_OUT / clouds.visibility,
+        across: clouds.across,
+        number: clouds.pattern,
     }
 }
 
@@ -1255,12 +1267,14 @@ impl Stage {
             Option<&scene::Sky>,
             Option<&scene::Fog>,
             Option<&scene::Wind>,
+            Option<&scene::Clouds>,
         ), With<Whole>>();
 
-        let (sky, fog, wind) = whole.iter(world).next().unwrap_or_default();
+        let (sky, fog, wind, clouds) = whole.iter(world).next().unwrap_or_default();
 
         shown.sky = sky.map_or_else(|| sky_of(&scene::Sky::default()), sky_of);
         shown.fog = fog.map(fog_of);
+        shown.clouds = clouds.map(clouds_of);
 
         let since = world.resource::<Clock>().since_the_start.as_secs_f64();
         let blown = shown.wind.map_or(DVec2::ZERO, |wind| wind.blown);
@@ -1351,6 +1365,7 @@ impl Stage {
             sky: self.shown.sky,
             fog: beneath.map(|beneath| beneath.murk).or(self.shown.fog),
             murks: &self.shown.murks,
+            clouds: self.shown.clouds,
             crowds: &self.shown.crowds,
             wind: self.shown.wind,
         }

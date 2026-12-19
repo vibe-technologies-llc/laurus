@@ -4,6 +4,7 @@ use glam::{DVec3, Mat3, Vec3};
 use laurus_platform::Size;
 
 use crate::{
+    clouds::Clouds,
     crowd::{Crowd, Wind},
     murk::Murk,
     placings::Placings,
@@ -170,6 +171,7 @@ pub struct Scene<'a> {
     pub sky: Sky,
     pub fog: Option<Fog>,
     pub murks: &'a [Murk],
+    pub clouds: Option<Clouds>,
 }
 
 impl Pose {

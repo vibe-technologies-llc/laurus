@@ -3,6 +3,7 @@ mod aspect;
 mod berths;
 mod bodies;
 mod boughs;
+mod clouds;
 mod crowd;
 mod culling;
 mod developing;
@@ -40,6 +41,7 @@ pub use laurus_vk::{
 
 pub use crate::{
     aspect::Aspect,
+    clouds::Clouds,
     crowd::{BedId, Crowd, Detail, Details, MOST_DETAILS, Sprig, Wind},
     culling::{Culled, Culls},
     developing::developed_into,

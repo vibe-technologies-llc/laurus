@@ -4,10 +4,12 @@ import shared.chance;
 import shared.fog;
 import shared.haze;
 import shared.lighting;
+import shared.overcast;
 import shared.reservoir;
 import shared.scattering;
 import shared.shape;
 import shared.starlit;
+import shared.veiled;
 import shared.viewed;
 import shared.world;
 
@@ -32,19 +34,22 @@ static const float REACH_OF_A_BOUNCE = 40.0;
 
 static const float PIXELS_TO_ONE_MET = 4.0;
 
-float4 throughTheFog(uint2 pixel, float3 found)
+float4 throughWhatIsBefore(uint2 pixel, float3 along, float metres, float3 found)
 {
+    Fogged fogged = Fogged.notAtAll();
+    float3 fog = 0.0;
+
     if (thereIsFog())
     {
-        float3 through = throughPixel(float2(pixel) + 0.5 - frame.jitter);
-        Fogged fogged = foggedBefore(normalize(through), metresTo(pixel, through));
-
-        found = fogged.over(
-            found,
-            metsTheFog(pixel)
-                ? (fogStraight[pixel / 2].rgb + fogAround[pixel / 2].rgb) * PIXELS_TO_ONE_MET
-                : float3(0.0));
+        fogged = foggedBefore(along, metres);
+        fog = metsTheFog(pixel)
+            ? (fogStraight[pixel / 2].rgb + fogAround[pixel / 2].rgb) * PIXELS_TO_ONE_MET
+            : float3(0.0);
     }
+
+    found = frame.clouds.there != 0
+        ? throughCloudsAndFog(found, cloudsSeenBy(float2(pixel), away[pixel], along), along, fogged, fog)
+        : fogged.over(found, fog);
 
     return toTheNearestHalf(float4(sound(found, MOST_LIGHT), 1.0));
 }
@@ -233,7 +238,7 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
         scatteredLight[pixel] = 0.0;
         mirroredLight[pixel] = 0.0;
         sunReached[pixel] = 0.0;
-        raw[pixel] = throughTheFog(pixel, beyondTheAir(along));
+        raw[pixel] = throughWhatIsBefore(pixel, along, metresTo(pixel, through), beyondTheAir(along));
 
         return;
     }
@@ -311,8 +316,10 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
     }
 
     sunReached[pixel] = float4(reached, 1.0);
-    raw[pixel] = throughTheFog(
+    raw[pixel] = throughWhatIsBefore(
         pixel,
+        along,
+        far * length(through),
         hazedBefore(along, far * length(through)).over(
             surface.glow + sunlight + freshLight[pixel].rgb + freshest));
 }

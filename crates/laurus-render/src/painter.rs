@@ -7,6 +7,7 @@ use laurus_vk::{
 
 use crate::{
     berths::{Berthed, Sender, within},
+    clouds::Forecast,
     culling::{Culler, SLOTS_OF_A_GROUP, Seen, over_groups, room_for},
     error::Result,
     eye::{Eye, Readied, Shot, Strewn, Written},
@@ -39,6 +40,7 @@ pub struct Painter {
     silhouette: Raster,
     surface: Compute,
     charting: Charting,
+    forecast: Forecast,
     traced: Compute,
     settled: Compute,
     metered: Compute,
@@ -113,6 +115,7 @@ impl Painter {
             )?,
             surface: Compute::new(device, &surface::PROGRAM, &surface::COMPUTE_MAIN)?,
             charting: Charting::new(gpu)?,
+            forecast: Forecast::new(gpu)?,
             traced: Compute::new(device, &traced::PROGRAM, &traced::COMPUTE_MAIN)?,
             settled: Compute::new(device, &settled::PROGRAM, &settled::COMPUTE_MAIN)?,
             metered: Compute::new(device, &metered::PROGRAM, &metered::COMPUTE_MAIN)?,
@@ -364,14 +367,27 @@ impl Painter {
             })
             .ok();
 
-        let charts = self.charting.charts(graph, &eye.charted, readied);
+        let mut charts = self.charting.charts(graph, &eye.charted, readied);
+
+        charts.clouds = readied.overcast.as_ref().map(|overcast| {
+            self.forecast
+                .aloft(graph, &eye.clouding, readied, overcast, &charts)
+        });
+
         let whole = self
             .culler
             .seen(graph, world, &eye.seen, readied, stands.boxes);
         let seen = whole.seen;
 
+        let surfaces = self.surfaces(graph, world, readied, seen);
+        let clouded = readied.overcast.as_ref().map(|_| {
+            self.forecast
+                .clouded(graph, readied, &charts, surfaces.away)
+        });
+
         let given = Given {
-            surfaces: self.surfaces(graph, world, readied, seen),
+            surfaces,
+            clouded,
             structure,
             charts,
             metered: graph.picture_left_in(&eye.metered, ONE_NUMBER, Format::FourFloats),
@@ -414,7 +430,7 @@ impl Painter {
         Ok(Painted {
             light,
             glare: self.glare.around(graph, readied.shown, light),
-            metered: self.metered(graph, eye, readied, light),
+            metered: self.metered(graph, eye, readied, light, given.clouded),
             bare,
             seen: whole,
             away: given.surfaces.away,
@@ -506,6 +522,7 @@ impl Painter {
         eye: &'a Eye,
         readied: &Readied,
         light: Picture,
+        clouded: Option<Picture>,
     ) -> Picture {
         let had = graph.picture_left_in(&eye.metered, ONE_NUMBER, Format::FourFloats);
         let (held, brighter) = match readied.view().exposure {
@@ -521,12 +538,14 @@ impl Painter {
             lowest_stop: readied.lowest_stop,
             share: had.map_or(1.0, |_| readied.share_of_new_light),
             held,
+            cloudy: clouded.is_some().into(),
         };
         let blank = graph.picture(ONE_NUMBER, Format::FourFloats);
         let mut pass = graph.compute(&self.metered, ONE_NUMBER, &metering.bytes());
 
         pass.reads(metered::bound::LIGHT, light)
-            .reads(metered::bound::HAD, had.unwrap_or(light));
+            .reads(metered::bound::HAD, had.unwrap_or(light))
+            .reads(metered::bound::CLOUDS, clouded.unwrap_or(light));
 
         let metered = pass.writes(metered::bound::METERED, blank);
 

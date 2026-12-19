@@ -60,6 +60,7 @@ pub struct Given {
     pub structure: Structure,
     pub surfaces: Surfaces,
     pub charts: Charts,
+    pub clouded: Option<Picture>,
     pub metered: Option<Picture>,
     pub seen: Picture,
 }
@@ -370,6 +371,10 @@ impl Reconstruction {
             .reads(lit::bound::FRESH_BOUNCE, bounces.fresh)
             .reads(lit::bound::SHARP_BOUNCE, bounces.sharp)
             .reads(
+                lit::bound::CLOUDS_SEEN,
+                given.clouded.unwrap_or(given.charts.sky),
+            )
+            .reads(
                 lit::bound::FOG_STRAIGHT,
                 fog.map_or(given.charts.sky, |fog| fog.straight),
             )
@@ -630,6 +635,10 @@ impl Reconstruction {
             .reads(composed::bound::MIRRORED_LIGHT, light.mirrored)
             .reads(composed::bound::SUN_REACHED, light.sun)
             .reads(
+                composed::bound::CLOUDS_SEEN,
+                given.clouded.unwrap_or(given.charts.sky),
+            )
+            .reads(
                 composed::bound::FOG_STRAIGHT,
                 fog.map_or(given.charts.sky, |fog| fog.straight),
             )
@@ -736,9 +745,13 @@ impl Reconstruction {
 
         pass.shares(starred::bound::FRAME, &readied.frame)
             .samples_with(starred::bound::REPEATED, Sampler::SmoothRepeated)
-            .reads(starred::bound::SKY, given.charts.sky)
             .reads(starred::bound::AWAY, given.surfaces.away)
+            .reads(
+                starred::bound::CLOUDS_SEEN,
+                given.clouded.unwrap_or(given.charts.sky),
+            )
             .reads(starred::bound::RESOLVED, resolved);
+        knows_the_heavens(&mut pass, &given.charts);
 
         pass.writes(starred::bound::STARRED, blank)
     }

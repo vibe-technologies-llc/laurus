@@ -150,6 +150,17 @@ crate::part! {
 }
 
 crate::part! {
+    "clouds" => Clouds {
+        covers: f32 = 0.4, SHARE;
+        level: f64 = 1500.0, Kind::number(-1e5, 1e5, "m");
+        thick: f32 = 800.0, Kind::number(1.0, 2e4, "m");
+        visibility: f32 = 80.0, Kind::number(1.0, 1e6, "m");
+        across: f32 = 2500.0, Kind::number(10.0, 1e6, "m");
+        pattern: u32 = 0, Kind::number(0.0, 1e6, "");
+    }
+}
+
+crate::part! {
     "murk" => Murk {
         shape: String = BOX.to_owned(), Kind::OneOf(&[BOX, BALL]);
         size: [f64; 3] = [4.0; 3], Kind::Size;

@@ -13,6 +13,8 @@ static const float SEEN_AS_MIDDLE_GREY = 0.104;
 static const float NITS_OF_STOP_ZERO = 0.125;
 static const float DIM_BELOW = 9.0;
 static const float DIMMED_FOR_EACH_STOP = 0.14;
+static const float STOPS_A_CLOUD_IS_OVER_THE_REST = 2.5;
+static const float SHARE_THAT_IS_HEEDED = 0.1;
 static const float HIGHEST_STOP = 17.0;
 
 struct Metering
@@ -24,27 +26,30 @@ struct Metering
     float lowestStop;
     float share;
     uint held;
+    uint cloudy;
 };
 
 [[vk::binding(0, 0)]] Texture2D<float4> light;
 [[vk::binding(1, 0)]] Texture2D<float4> had;
 [[vk::binding(2, 0)]] RWTexture2D<float4> metered;
+[[vk::binding(3, 0)]] Texture2D<float4> clouds;
 [[vk::push_constant]] Metering metering;
 
 groupshared Atomic<uint> bins[BINS];
+groupshared Atomic<uint> binsOfClouds[BINS];
 
 float stopsIn(uint bin)
 {
     return DARKEST + (float(bin) + 0.5) * STOPS_HELD / float(BINS);
 }
 
-float averaged()
+float averaged(float held[BINS])
 {
     float seen = 0.0;
 
     for (uint bin = 0; bin < BINS; bin++)
     {
-        seen += float(bins[bin].load());
+        seen += held[bin];
     }
 
     float passing = seen * SHARE_TOO_DARK;
@@ -55,20 +60,53 @@ float averaged()
 
     for (uint bin = 0; bin < BINS; bin++)
     {
-        float held = float(bins[bin].load());
-        float passed = min(held, passing);
+        float there = held[bin];
+        float passed = min(there, passing);
 
         passing -= passed;
-        held = min(held - passed, left);
-        left -= held;
-        counted += held;
-        together += held * stopsIn(bin);
-        brightest = held > 0.0 ? stopsIn(bin) : brightest;
+        there = min(there - passed, left);
+        left -= there;
+        counted += there;
+        together += there * stopsIn(bin);
+        brightest = there > 0.0 ? stopsIn(bin) : brightest;
     }
 
     return counted > 0.0
         ? max(together / counted, brightest - MOST_STOPS_OVER_THE_AVERAGE)
         : 0.0;
+}
+
+float averagedBesideTheClouds(float rest)
+{
+    float held[BINS];
+    float cloudy = 0.0;
+
+    for (uint bin = 0; bin < BINS; bin++)
+    {
+        held[bin] = float(binsOfClouds[bin].load());
+        cloudy += held[bin];
+    }
+
+    if (cloudy <= 0.0)
+    {
+        return rest;
+    }
+
+    float clouds = averaged(held) - STOPS_A_CLOUD_IS_OVER_THE_REST;
+    float share = 1.0 - cloudy / float(ACROSS * DOWN);
+
+    return max(clouds, lerp(clouds, rest, saturate(share / SHARE_THAT_IS_HEEDED)));
+}
+
+bool isOfACloud(float2 at)
+{
+    uint2 size;
+
+    clouds.GetDimensions(size.x, size.y);
+
+    float passed = clouds[uint2(at * float2(size))].a;
+
+    return passed >= 0.0 && passed < 0.5;
 }
 
 [shader("compute")]
@@ -88,6 +126,7 @@ void computeMain(uint index : SV_GroupIndex)
     if (index < BINS)
     {
         bins[index].store(0);
+        binsOfClouds[index].store(0);
     }
 
     GroupMemoryBarrierWithGroupSync();
@@ -98,7 +137,16 @@ void computeMain(uint index : SV_GroupIndex)
         float found = dot(light[uint2(at * float2(metering.size))].rgb, WORKING_LUMINANCE);
         float stops = clamp(log2(max(found, 1e-12)), DARKEST, DARKEST + STOPS_HELD);
 
-        bins[min(uint((stops - DARKEST) / STOPS_HELD * float(BINS)), BINS - 1)].add(1);
+        uint bin = min(uint((stops - DARKEST) / STOPS_HELD * float(BINS)), BINS - 1);
+
+        if (metering.cloudy != 0 && isOfACloud(at))
+        {
+            binsOfClouds[bin].add(1);
+        }
+        else
+        {
+            bins[bin].add(1);
+        }
     }
 
     GroupMemoryBarrierWithGroupSync();
@@ -108,7 +156,20 @@ void computeMain(uint index : SV_GroupIndex)
         return;
     }
 
-    float average = averaged();
+    float held[BINS];
+
+    for (uint bin = 0; bin < BINS; bin++)
+    {
+        held[bin] = float(bins[bin].load());
+    }
+
+    float average = averaged(held);
+
+    if (metering.cloudy != 0)
+    {
+        average = averagedBesideTheClouds(average);
+    }
+
     float scene = clamp(
         average - log2(metering.exposure * NITS_OF_STOP_ZERO),
         metering.lowestStop,

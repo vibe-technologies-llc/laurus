@@ -5,6 +5,7 @@ import shared.fog;
 import shared.haze;
 import shared.viewed;
 import shared.lighting;
+import shared.overcast;
 import shared.scattering;
 import shared.shape;
 import shared.starlit;
@@ -32,11 +33,9 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
     float shown = shownBy(metered[uint2(0, 0)].r);
     float most = frame.brightest / max(shown, 1e-6);
     float metres = metresTo(pixel, through);
-    Fogged fogged;
+    Fogged fogged = Fogged.notAtAll();
+    Clouded clouded = Clouded.notAtAll();
     float3 fog = 0.0;
-
-    fogged.share = 0.0;
-    fogged.air = Hazed.notAtAll();
 
     if (thereIsFog())
     {
@@ -47,10 +46,15 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
         fog = sound(found.straight + found.around, most);
     }
 
+    if (frame.clouds.there != 0)
+    {
+        clouded = cloudsBefore(along, metres, chance.one());
+    }
+
     if (far <= 0.0)
     {
         light[pixel] = float4(
-            sound(fogged.over(beyondTheAir(along), fog), MOST_LIGHT),
+            sound(throughCloudsAndFog(beyondTheAir(along), clouded, along, fogged, fog), MOST_LIGHT),
             1.0);
 
         return;
@@ -70,5 +74,5 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
     }
 
     found = hazedBefore(along, metres).over(found);
-    light[pixel] = float4(sound(fogged.over(found, fog), MOST_LIGHT), 1.0);
+    light[pixel] = float4(sound(throughCloudsAndFog(found, clouded, along, fogged, fog), MOST_LIGHT), 1.0);
 }

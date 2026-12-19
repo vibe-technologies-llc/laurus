@@ -11,7 +11,7 @@ paths:
 ## The authored file
 
 A scene is TOML a person writes and a diff can read (`laurus-scene`, `scene.rs`). It opens with
-`laurus = "scene"` and `version`; a `[sky]` and a `[fog]` are parts of the scene as a whole; the
+`laurus = "scene"` and `version`; a `[sky]`, `[clouds]`, a `[fog]` and a `[wind]` are parts of the scene as a whole; the
 rest is `[entities.<id>]`, each a `name`, a `parent` and a line for every part it has:
 
 ```toml
@@ -63,6 +63,9 @@ spot = { inner = 20.0, outer = 45.0 }
 - **A `murk` is fog in a place of its own**, an entity's: a `shape` (`box` or `ball`) of a `size`, with fog's `visibility`,
   `colour` and `forward`, which `thins_over` so many metres at its edges. It turns, moves and grows with its entity
   (`murk_a_scene_asks_for_stands_where_its_entity_does_and_as_large_as_it`).
+- **`clouds` are of the whole scene**: the share of the sky they `covers`, the `level` of their base above the sea, how
+  `thick` the layer is, the `visibility` within them, how far `across` a cloud is and the `pattern` that tells one sky from another. The
+  scene's `wind` carries them (`clouds_a_scene_asks_for_hide_its_sky`).
 - **A model's `kelvin` colours only what shines white in it**, its lamps and its bare bulbs; a
   coloured bulb and a painted sign keep their colour.
 - **A view without `stops` is metered**, `brighter` by so many stops; with them it is held there.
@@ -145,7 +148,7 @@ gone = true
 ```
 
 - **What is in it is known by ids under the one it was placed as**, as deep as prefabs go, and what
-  hung from nothing hangs from that entity. Its sky and fog stay behind.
+  hung from nothing hangs from that entity. Its sky, clouds and fog stay behind.
 - **An entry with such an id is a change, a field at a time**: a field said replaces, `without` takes
   away a part, or a field back to what it is unsaid, or `name`, `parent` and `from`; `gone` takes the
   entity and what hangs from it. The change nearest the opened scene has the last word, and another
@@ -224,7 +227,7 @@ gone = true
 `Stage::open` (`laurus-runtime`) reads the file, imports its models through the library
 (`asset.md`), textures read several at a time, loads materials and meshes into the renderer's
 `World`, and spawns the entities into the `Game` it was given. After each frame of the game
-`gather` turns what stands in it into the placings, lamps, sky and fog the renderer is fed; the
+`gather` turns what stands in it into the placings, lamps, sky, clouds and fog the renderer is fed; the
 renderer never sees an entity, only a number (`whose`) by which what is pointed at is found again.
 
 - **Only what changed is placed anew** (`Placed`, `placed.rs`): a model keeps its slots in the renderer's `Placings`

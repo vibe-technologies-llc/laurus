@@ -1,5 +1,6 @@
 module haze;
 
+import shared.cloud;
 import shared.dome;
 import shared.fog;
 import shared.shape;
@@ -40,11 +41,6 @@ public struct Hazed
     }
 };
 
-public float aboveTheSea(float3 place)
-{
-    return frame.aboveTheSea + place.y + dot(place.xz, place.xz) / (2.0 * frame.radiusOfTheGround);
-}
-
 public float metresOfNothing(float3 from, float3 along)
 {
     float above = max(aboveTheSea(from), 0.0);
@@ -67,9 +63,16 @@ float3 aloftAt(float above, uint row)
     return aloft.SampleLevel(repeated, at, 0.0).rgb;
 }
 
-public float3 sunlightAt(float3 place)
+public float3 sunlightAboveTheClouds(float3 place)
 {
     return frame.sunShines != 0 ? aloftAt(aboveTheSea(place), 0) : float3(0.0);
+}
+
+public float3 sunlightAt(float3 place)
+{
+    return frame.clouds.there != 0
+        ? sunlightAboveTheClouds(place) * passedByTheClouds(place)
+        : sunlightAboveTheClouds(place);
 }
 
 public float4 skyToward(float3 along)
@@ -157,7 +160,8 @@ public Hazed hazedBefore(float3 along, float far)
     Hazed hazed;
 
     hazed.passed = exp(-lost * kilometres);
-    hazed.light = lit * counts * countedOver(lost, kilometres);
+    hazed.light = lit * counts * countedOver(lost, kilometres)
+        * leftUnderTheClouds(frame.aboveTheSea, frame.aboveTheSea + along.y * far);
 
     return hazed;
 }
@@ -219,7 +223,8 @@ public Hazed hazedAlong(float3 from, float3 along, float far)
     Hazed hazed;
 
     hazed.passed = exp(-shareThatCounts(far) * Above.along(start, along.y).thickOver(far));
-    hazed.light = lit * (1.0 - hazed.passed) / max(lost, 1e-20);
+    hazed.light = lit * (1.0 - hazed.passed) / max(lost, 1e-20)
+        * leftUnderTheClouds(start, start + along.y * far);
 
     return hazed;
 }
@@ -227,7 +232,19 @@ public Hazed hazedAlong(float3 from, float3 along, float far)
 public struct Fogged
 {
     public float share;
+    public float far;
     public Hazed air;
+
+    public static Fogged notAtAll()
+    {
+        Fogged fogged;
+
+        fogged.share = 0.0;
+        fogged.far = 0.0;
+        fogged.air = Hazed.notAtAll();
+
+        return fogged;
+    }
 
     public float3 over(float3 found, float3 fog)
     {
@@ -241,6 +258,7 @@ public Fogged foggedBefore(float3 along, float far)
     Fogged fogged;
 
     fogged.share = middle.share;
+    fogged.far = middle.far;
     fogged.air = hazedBefore(along, middle.far);
 
     return fogged;

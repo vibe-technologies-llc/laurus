@@ -2,8 +2,10 @@ import shared.buffered;
 import shared.fog;
 import shared.haze;
 import shared.lighting;
+import shared.overcast;
 import shared.scattering;
 import shared.shape;
+import shared.veiled;
 import shared.viewed;
 import shared.world;
 
@@ -64,6 +66,7 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
     if (far <= 0.0)
     {
         found = skyToward(along).rgb + sunToward(0.0, along);
+        found = frame.clouds.there != 0 ? skyPastTheClouds(along, found) : found;
     }
     else
     {
@@ -78,12 +81,18 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
         found = hazedBefore(along, far * length(through)).over(found);
     }
 
+    Fogged fogged = Fogged.notAtAll();
+    float3 fog = 0.0;
+
     if (thereIsFog())
     {
-        Fogged fogged = foggedBefore(along, metresTo(pixel, through));
-
-        found = fogged.over(found, fogged.share > 0.0 ? fogSeenBy(pixel, fogged.share) : float3(0.0));
+        fogged = foggedBefore(along, metresTo(pixel, through));
+        fog = fogged.share > 0.0 ? fogSeenBy(pixel, fogged.share) : float3(0.0);
     }
+
+    found = frame.clouds.there != 0
+        ? throughCloudsAndFog(found, cloudsSeenBy(float2(pixel), far, along), along, fogged, fog)
+        : fogged.over(found, fog);
 
     light[pixel] = toTheNearestHalf(float4(sound(found, MOST_LIGHT), 1.0));
 }

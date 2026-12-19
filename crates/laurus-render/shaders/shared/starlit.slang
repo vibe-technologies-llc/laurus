@@ -2,6 +2,7 @@ module starlit;
 
 import shared.haze;
 import shared.lighting;
+import shared.overcast;
 import shared.stars;
 import shared.viewed;
 
@@ -36,5 +37,8 @@ public float3 starsSeen(float3 along, float angleOfAPixel)
 
 public float3 beyondTheAir(float3 along)
 {
-    return skyToward(along).rgb + sunToward(0.0, along) + starsSeen(along, frame.angleOfAPixel);
+    float3 sky = skyToward(along).rgb + sunToward(0.0, along);
+
+    return (frame.clouds.there != 0 ? skyPastTheClouds(along, sky) : sky)
+        + starsSeen(along, frame.angleOfAPixel);
 }
