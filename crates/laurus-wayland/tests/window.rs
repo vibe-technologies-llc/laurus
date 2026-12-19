@@ -1,0 +1,194 @@
+use std::{
+    num::NonZeroU32,
+    os::unix::net::UnixStream,
+    time::{Duration, Instant},
+};
+
+use laurus_platform::{Event, Extent, Request, Scale, Size, Wait, Window as _};
+use laurus_wayland::{Error, Window};
+
+use crate::hosted::Compositor;
+
+const SETTLES_WITHIN: Duration = Duration::from_secs(10);
+const EACH_WAIT: Duration = Duration::from_millis(50);
+
+fn request(width: u32, height: u32) -> Request {
+    Request {
+        title: "laurus window test".to_owned(),
+        application: "laurus.test".to_owned(),
+        extent: Extent::new(
+            NonZeroU32::new(width).expect("a width"),
+            NonZeroU32::new(height).expect("a height"),
+        ),
+    }
+}
+
+fn parts(parts: u32) -> Scale {
+    Scale::of_parts(NonZeroU32::new(parts).expect("a scale"))
+}
+
+fn seen_within(window: &mut Window, wanted: impl Fn(&Event) -> bool) -> Vec<Event> {
+    let began = Instant::now();
+    let mut seen = Vec::new();
+
+    while !seen.iter().any(&wanted) {
+        assert!(began.elapsed() < SETTLES_WITHIN, "only saw {seen:?}");
+
+        window
+            .pump(Wait::UpTo(EACH_WAIT), &mut seen)
+            .expect("a living connection");
+    }
+
+    seen
+}
+
+#[test]
+fn a_window_opens_at_the_size_asked_for_and_says_so_first() {
+    let Some(compositor) = Compositor::hosted("1") else {
+        return;
+    };
+
+    let mut window =
+        Window::open_over(compositor.connection(), &request(800, 600)).expect("a window");
+    let mut events = Vec::new();
+
+    window
+        .pump(Wait::Not, &mut events)
+        .expect("a living connection");
+
+    assert_eq!(
+        window.size(),
+        Size {
+            width: 800,
+            height: 600
+        }
+    );
+    assert_eq!(window.scale(), Scale::ONE);
+    assert_eq!(
+        events.first(),
+        Some(&Event::Resized {
+            size: Size {
+                width: 800,
+                height: 600
+            },
+            scale: Scale::ONE,
+        })
+    );
+}
+
+#[test]
+fn a_window_on_a_fractionally_scaled_output_is_sized_in_its_pixels() {
+    let Some(compositor) = Compositor::hosted("1.5") else {
+        return;
+    };
+
+    let mut window =
+        Window::open_over(compositor.connection(), &request(800, 600)).expect("a window");
+
+    window.blank().expect("a blank window");
+
+    let scaled = Event::Resized {
+        size: Size {
+            width: 1200,
+            height: 900,
+        },
+        scale: parts(180),
+    };
+    let seen = seen_within(&mut window, |event| *event == scaled);
+
+    assert_eq!(window.scale(), parts(180), "{seen:?}");
+    assert_eq!(
+        window.size(),
+        Size {
+            width: 1200,
+            height: 900
+        }
+    );
+}
+
+#[test]
+fn a_blank_window_is_mapped_and_given_the_keyboard() {
+    let Some(compositor) = Compositor::hosted("1") else {
+        return;
+    };
+
+    let mut window =
+        Window::open_over(compositor.connection(), &request(640, 480)).expect("a window");
+
+    window.blank().expect("a blank window");
+
+    let seen = seen_within(&mut window, |event| *event == Event::Focused(true));
+
+    assert!(!seen.contains(&Event::CloseRequested), "{seen:?}");
+}
+
+#[test]
+fn a_pump_that_does_not_wait_returns_at_once_with_nothing_new() {
+    let Some(compositor) = Compositor::hosted("1") else {
+        return;
+    };
+
+    let mut window =
+        Window::open_over(compositor.connection(), &request(640, 480)).expect("a window");
+    let mut events = Vec::new();
+
+    window
+        .pump(Wait::Not, &mut events)
+        .expect("a living connection");
+    events.clear();
+
+    let began = Instant::now();
+
+    window
+        .pump(Wait::Not, &mut events)
+        .expect("a living connection");
+
+    assert!(began.elapsed() < Duration::from_millis(500));
+    assert!(events.is_empty(), "{events:?}");
+}
+
+#[test]
+fn a_compositor_that_went_away_is_an_error_and_not_a_hang() {
+    let Some(compositor) = Compositor::hosted("1") else {
+        return;
+    };
+
+    let mut window =
+        Window::open_over(compositor.connection(), &request(640, 480)).expect("a window");
+
+    drop(compositor);
+
+    let began = Instant::now();
+    let mut events = Vec::new();
+    let mut ended = None;
+
+    while ended.is_none() && began.elapsed() < SETTLES_WITHIN {
+        ended = window.pump(Wait::UpTo(EACH_WAIT), &mut events).err();
+    }
+
+    assert!(
+        matches!(
+            ended,
+            Some(Error::Connection { .. } | Error::Dispatch { .. })
+        ),
+        "{ended:?}"
+    );
+}
+
+#[test]
+fn a_socket_nothing_answers_on_is_no_session() {
+    let (ours, theirs) = UnixStream::pair().expect("a pair of sockets");
+
+    drop(theirs);
+
+    let refused = Window::open_over(ours, &request(640, 480));
+
+    assert!(
+        matches!(
+            refused,
+            Err(Error::NoSession { .. } | Error::Globals { .. })
+        ),
+        "{:?}",
+        refused.err()
+    );
+}

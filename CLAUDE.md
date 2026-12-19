@@ -10,7 +10,7 @@ Rules live in `.claude/rules/` and load where their `paths:` match:
 | `build.md` | `crates/xtask`, `.cargo`, `.config`, the root manifest, `.claude/settings.json` | the gate (`cargo xtask`), each step, the lexed checks, nextest, the profiles |
 | `color.md` | `laurus-color`, `laurus-wayland`, `laurus-platform`, `laurus-render`, `laurus-asset` | the colour contract: the working space, units and exposure, tagged assets, display mapping, what the surface declares, the fallback |
 | `render.md` | `laurus-render`, `laurus-vk`, `laurus-shader` | the frame (raster to G-buffer, path-traced lighting, display mapping), scale, the Vulkan baseline, shaders, the invariants carried over from hans |
-| `platform.md` | `laurus-platform`, `laurus-wayland`, `laurus-input`, `laurus-audio`, `laurus-pipewire` | the platform seam, the native Wayland client and why libwayland stays, protocols, Windows later |
+| `platform.md` | `laurus-platform`, `laurus-wayland`, `laurus-input`, `laurus-audio`, `laurus-pipewire` | the platform seam (the pumped window, sizes and scale, events, physical keys), the native Wayland client and why libwayland stays, protocols, the hosted compositor window tests run in, Windows later |
 
 ## Project
 
@@ -51,7 +51,7 @@ wholesale: its lessons are the *Settled* list below and the invariants in `rende
 
 ## Architecture
 
-Seventeen crates, sixteen of them skeletons until their first code lands. `laurus-core` is the
+Seventeen crates, most of them skeletons until their first code lands. `laurus-core` is the
 only universal dependency. A crate declares a dependency when its code imports it, never before.
 
 ```

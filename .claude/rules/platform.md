@@ -9,20 +9,50 @@ paths:
 
 # Platform
 
-Nothing here is built yet; these are the decisions the first code is written against.
+The window is built; pointer capture, text, presentation timing and sound are not, and what
+is said of those is what their first code is written against.
 
 ## The seam
 
-- **`laurus-platform` is vocabulary and contracts, with no backend in it**: a window, its
-  surface handles, the events it delivers, the description of the display it is on
-  (`color.md`), and the traits a backend fills. `laurus-audio` is the same for sound.
+- **`laurus-platform` is vocabulary and contracts, with no backend in it**: a window, the
+  events it delivers, sizes and scales, and the trait a backend fills. Surface handles and the
+  description of the display (`color.md`) join it with the code that needs them.
+  `laurus-audio` is the same for sound.
 - **A backend is a crate of its own, empty off its system**: `laurus-wayland` and
-  `laurus-pipewire` on Linux, their Windows counterparts later. Every module of one is
-  compiled for its system alone, so the workspace builds everywhere.
+  `laurus-pipewire` on Linux, their Windows counterparts later. The crate's root is compiled
+  for its system alone and its dependencies sit in that target's table, so the workspace
+  builds everywhere.
 - **Only `laurus-runtime` names a backend**, in one place. The renderer, the editor and a
   game see the seam, so a test can drive them with a backend that opens nothing.
-- **The engine owns its event loop.** A frame is paced by the renderer and the compositor's
-  feedback, not by a toolkit's callback.
+- **The engine owns its event loop.** A window is pumped: `pump` sends what is waiting, reads
+  what has come, and appends the events to a list the caller keeps, waiting as long as `Wait`
+  says and no longer. Nothing calls back into the engine, and a frame is paced by the renderer
+  and the compositor's feedback, not by a toolkit.
+
+### Sizes
+
+- **A size asked for is never zero, and a size in pixels is never guessed.** `Extent` is what a
+  window is asked to be, in the compositor's own units and never zero on either side; `Size`
+  is what it is, in pixels, and is what a swapchain is made from.
+- **`Scale` counts in parts of 120**, as the fractional-scale protocol does, so a scale the
+  compositor sends is held exactly (`PARTS_OF_ONE`). `in_pixels` is the one place a length is
+  scaled, rounding halves away from zero as that protocol requires of a buffer's size;
+  `a_fractional_scale_rounds_halves_away_from_zero` pins it.
+- **Every position an event carries is in pixels**, scaled without rounding
+  (`position_in_pixels`).
+
+### Events
+
+- **`Resized` is the first event of every window** and is sent again whenever the size in
+  pixels or the scale changes, and only then
+  (`a_window_opens_at_the_size_asked_for_and_says_so_first`).
+- **A key is a place on the board, not a character.** `Key` names each by the label a US
+  layout prints there, so movement keys stay under the same fingers on every layout; one the
+  table does not place keeps its number in `Unplaced`. What a key types, and what a layout
+  calls it, is text input: open work, and where the keyboard-map library is chosen
+  (`docs/FEATURES.md`).
+- **A scroll is one event a pointer frame**, carrying pixels and wheel notches side by side
+  so neither a touchpad nor a wheel is approximated from the other.
 
 ## Wayland
 
@@ -35,13 +65,46 @@ Nothing here is built yet; these are the decisions the first code is written aga
   on them, so the pure-Rust wire implementation cannot be used while presentation goes through
   the Vulkan swapchain (`dependencies.md`).
 - **A protocol the compositor lacks costs the feature it carries, never the window.** The core
-  (`wl_compositor`, `xdg_wm_base`, `wl_seat`) is required; everything else is bound when
-  offered and its absence is reported once, by name, with what is lost. Colour management is
-  the case that matters most (`color.md`).
-- **The surface's size is the compositor's to say.** Fractional scale and the viewport decide
-  the buffer's size in pixels; nothing rounds a scale to an integer or assumes one.
+  (`wl_compositor`, `xdg_wm_base`, `wl_seat`) is required and its absence is
+  `ProtocolRequired`; everything else is bound when offered and its absence is logged once,
+  by name, with what is lost. Colour management is the case that matters most (`color.md`).
+- **The surface's size is the compositor's to say.** A configure that suggests a size is
+  obeyed; one that suggests none leaves the size asked for. The scale comes one of three ways,
+  `Scaling`: the fractional-scale protocol with the viewport, the surface's preferred whole
+  scale with the viewport, or that whole scale set on the buffer where there is no viewport.
+  Nothing rounds a fractional scale to a whole one or assumes one
+  (`a_window_on_a_fractionally_scaled_output_is_sized_in_its_pixels`).
+- **The compositor draws the title bar** where it offers to (KWin does); where it does not
+  the window has none yet, and says so once.
+- **Kernel key codes are mapped by one sorted table**, `PLACED`, searched by `key_at`; no
+  keymap is read. Its tests hold the order the search needs and that no code or key is placed
+  twice.
+- **A window with no picture is not on screen.** Until a renderer presents into it, `blank`
+  attaches one opaque black pixel stretched by the viewport, which maps the window and lets
+  it take the keyboard; without the two protocols that needs it answers `ProtocolMissing`.
+- **A connection that ends is an error, never a hang**: `pump` reads through a poll bounded
+  by its `Wait`, and a compositor that has gone answers `Connection` or `Dispatch`
+  (`a_compositor_that_went_away_is_an_error_and_not_a_hang`).
 - **A game takes the pointer through the protocols for it** (relative motion and a constraint)
   and gives it back when focus leaves, never by warping.
+
+### Testing a window
+
+`crates/laurus-wayland/tests/hosted.rs` hosts a compositor for a test: `Compositor::hosted`
+starts `kwin_wayland --virtual` and `open_over` opens the window on its socket. What keeps it
+off the desktop it runs on:
+
+- **A socket of its own**, named by the process id and a counter, beside the live one.
+- **Scratch `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_CACHE_HOME` and `XDG_STATE_HOME`** under
+  `CARGO_TARGET_TMPDIR`: a hosted KWin writes its output layout to the configuration folder,
+  the live compositor's otherwise.
+- **No session bus**: `DBUS_SESSION_BUS_ADDRESS` names a socket that does not exist, so
+  nothing on the live bus is activated or renamed.
+- **Stopped through its own child handle**, never by name.
+
+The output's scale is seeded through that layout file (`output_layout`), since KWin 6.8's
+virtual backend takes `--scale` as a larger mode and leaves the scale at one. The tests fail
+where no compositor can be hosted; `LAURUS_HOSTED_COMPOSITOR=skip` passes over them.
 
 ## Sound
 

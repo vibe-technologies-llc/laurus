@@ -1,0 +1,294 @@
+use std::{ops::RangeInclusive, os::unix::net::UnixStream};
+
+use laurus_platform::{Event, Request, Scale, Scroll, Size, Wait};
+use rustix::{
+    event::{PollFd, PollFlags, Timespec, poll},
+    io::Errno,
+};
+use wayland_client::{
+    Connection, Dispatch, EventQueue, Proxy, QueueHandle,
+    backend::WaylandError,
+    globals::{GlobalList, registry_queue_init},
+    protocol::{wl_compositor::WlCompositor, wl_seat::WlSeat},
+};
+use wayland_protocols::{
+    wp::{
+        fractional_scale::v1::client::wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1,
+        single_pixel_buffer::v1::client::wp_single_pixel_buffer_manager_v1::WpSinglePixelBufferManagerV1,
+        viewporter::client::wp_viewporter::WpViewporter,
+    },
+    xdg::{
+        decoration::zv1::client::{
+            zxdg_decoration_manager_v1::ZxdgDecorationManagerV1, zxdg_toplevel_decoration_v1::Mode,
+        },
+        shell::client::xdg_wm_base::XdgWmBase,
+    },
+};
+
+use crate::{
+    error::{Error, Op, Result},
+    state::{Scaling, State},
+};
+
+const COMPOSITOR: RangeInclusive<u32> = 4..=6;
+const SHELL: RangeInclusive<u32> = 1..=6;
+const SEAT: RangeInclusive<u32> = 5..=8;
+const ONLY_VERSION: RangeInclusive<u32> = 1..=1;
+const SINGLE_PIXEL_BUFFER: &str = "wp_single_pixel_buffer_manager_v1";
+const VIEWPORTER: &str = "wp_viewporter";
+const OPAQUE: u32 = u32::MAX;
+
+pub struct Window {
+    queue: EventQueue<State>,
+    state: State,
+    single_pixels: Option<WpSinglePixelBufferManagerV1>,
+}
+
+impl Window {
+    pub fn open(request: &Request) -> Result<Self> {
+        let connection =
+            Connection::connect_to_env().map_err(|source| Error::NoSession { source })?;
+
+        Self::opened(&connection, request)
+    }
+
+    pub fn open_over(compositor: UnixStream, request: &Request) -> Result<Self> {
+        let connection =
+            Connection::from_socket(compositor).map_err(|source| Error::NoSession { source })?;
+
+        Self::opened(&connection, request)
+    }
+
+    fn opened(connection: &Connection, request: &Request) -> Result<Self> {
+        let (globals, mut queue) =
+            registry_queue_init::<State>(connection).map_err(|source| Error::Globals { source })?;
+        let handle = queue.handle();
+
+        let compositor: WlCompositor = required(&globals, &handle, COMPOSITOR)?;
+        let shell: XdgWmBase = required(&globals, &handle, SHELL)?;
+        let _seat: WlSeat = required(&globals, &handle, SEAT)?;
+
+        let viewporter: Option<WpViewporter> = offered(&globals, &handle, ONLY_VERSION);
+        let fractional: Option<WpFractionalScaleManagerV1> =
+            offered(&globals, &handle, ONLY_VERSION);
+        let decorations: Option<ZxdgDecorationManagerV1> = offered(&globals, &handle, ONLY_VERSION);
+
+        let surface = compositor.create_surface(&handle, ());
+        let shell_surface = shell.get_xdg_surface(&surface, &handle, ());
+        let toplevel = shell_surface.get_toplevel(&handle, ());
+
+        toplevel.set_title(request.title.clone());
+        toplevel.set_app_id(request.application.clone());
+
+        match &decorations {
+            Some(decorations) => decorations
+                .get_toplevel_decoration(&toplevel, &handle, ())
+                .set_mode(Mode::ServerSide),
+            None => missing(
+                ZxdgDecorationManagerV1::interface().name,
+                "the window has no title bar",
+            ),
+        }
+
+        let viewport = viewporter
+            .as_ref()
+            .map(|viewporter| viewporter.get_viewport(&surface, &handle, ()));
+        let scaling = match (&viewport, &fractional) {
+            (Some(_), Some(fractional)) => {
+                fractional.get_fractional_scale(&surface, &handle, ());
+                Scaling::Fractional
+            }
+
+            (Some(_), None) => {
+                missing(
+                    WpFractionalScaleManagerV1::interface().name,
+                    "the window is drawn at whole scales only",
+                );
+                Scaling::WholeThroughTheViewport
+            }
+
+            (None, _) => {
+                missing(VIEWPORTER, "the window is drawn at whole scales only");
+                Scaling::WholeThroughTheBuffer
+            }
+        };
+
+        let mut state = State {
+            events: Vec::new(),
+            surface,
+            viewport,
+            scaling,
+            suggested: None,
+            extent: request.extent,
+            scale: Scale::ONE,
+            announced: None,
+            configured: false,
+            blank: None,
+            cursor_shapes: offered(&globals, &handle, ONLY_VERSION),
+            keyboard: None,
+            pointer: None,
+            cursor: None,
+            scroll: Scroll::default(),
+        };
+
+        state.surface.commit();
+
+        while !state.configured {
+            queue
+                .blocking_dispatch(&mut state)
+                .map_err(|source| Error::Dispatch {
+                    source: Box::new(source),
+                })?;
+        }
+
+        Ok(Self {
+            queue,
+            state,
+            single_pixels: offered(&globals, &handle, ONLY_VERSION),
+        })
+    }
+
+    pub fn blank(&mut self) -> Result<()> {
+        let Some(single_pixels) = &self.single_pixels else {
+            return Err(Error::ProtocolMissing {
+                protocol: SINGLE_PIXEL_BUFFER,
+            });
+        };
+
+        if self.state.viewport.is_none() {
+            return Err(Error::ProtocolMissing {
+                protocol: VIEWPORTER,
+            });
+        }
+
+        if self.state.blank.is_none() {
+            self.state.blank = Some(single_pixels.create_u32_rgba_buffer(
+                0,
+                0,
+                0,
+                OPAQUE,
+                &self.queue.handle(),
+                (),
+            ));
+        }
+
+        self.state.paint_blank();
+        self.flush()
+    }
+
+    fn flush(&self) -> Result<()> {
+        match self.queue.flush() {
+            Err(WaylandError::Io(busy)) if busy.kind() == std::io::ErrorKind::WouldBlock => Ok(()),
+            Err(source) => Err(Error::Connection {
+                op: Op::Flushing,
+                source,
+            }),
+            Ok(()) => Ok(()),
+        }
+    }
+
+    fn dispatch(&mut self) -> Result<()> {
+        self.queue
+            .dispatch_pending(&mut self.state)
+            .map(drop)
+            .map_err(|source| Error::Dispatch {
+                source: Box::new(source),
+            })
+    }
+
+    fn read(&mut self, wait: Wait) -> Result<()> {
+        let Some(reading) = self.queue.prepare_read() else {
+            return Ok(());
+        };
+
+        let until = match wait {
+            Wait::Not => Some(Timespec::default()),
+            Wait::UpTo(longest) => Timespec::try_from(longest).ok(),
+            Wait::UntilSomethingHappens => None,
+        };
+        let descriptor = reading.connection_fd();
+        let mut watched = [PollFd::new(&descriptor, PollFlags::IN)];
+
+        let readable = match poll(&mut watched, until.as_ref()) {
+            Ok(ready) => ready > 0,
+            Err(Errno::INTR) => false,
+            Err(source) => return Err(Error::Wait { source }),
+        };
+
+        if !readable {
+            return Ok(());
+        }
+
+        match reading.read() {
+            Err(WaylandError::Io(busy)) if busy.kind() == std::io::ErrorKind::WouldBlock => Ok(()),
+            Err(source) => Err(Error::Connection {
+                op: Op::Reading,
+                source,
+            }),
+            Ok(_) => Ok(()),
+        }
+    }
+}
+
+impl laurus_platform::Window for Window {
+    type Error = Error;
+
+    fn pump(&mut self, wait: Wait, events: &mut Vec<Event>) -> Result<()> {
+        self.flush()?;
+        self.dispatch()?;
+
+        let wait = if self.state.events.is_empty() {
+            wait
+        } else {
+            Wait::Not
+        };
+
+        self.read(wait)?;
+        self.dispatch()?;
+        self.flush()?;
+
+        events.append(&mut self.state.events);
+        Ok(())
+    }
+
+    fn size(&self) -> Size {
+        self.state.size()
+    }
+
+    fn scale(&self) -> Scale {
+        self.state.scale
+    }
+}
+
+fn required<I>(
+    globals: &GlobalList,
+    handle: &QueueHandle<State>,
+    versions: RangeInclusive<u32>,
+) -> Result<I>
+where
+    I: Proxy + 'static,
+    State: Dispatch<I, ()>,
+{
+    globals
+        .bind(handle, versions, ())
+        .map_err(|source| Error::ProtocolRequired {
+            protocol: I::interface().name,
+            source,
+        })
+}
+
+fn offered<I>(
+    globals: &GlobalList,
+    handle: &QueueHandle<State>,
+    versions: RangeInclusive<u32>,
+) -> Option<I>
+where
+    I: Proxy + 'static,
+    State: Dispatch<I, ()>,
+{
+    globals.bind(handle, versions, ()).ok()
+}
+
+fn missing(protocol: &'static str, lost: &'static str) {
+    tracing::warn!(protocol, lost, "the compositor does not offer a protocol");
+}

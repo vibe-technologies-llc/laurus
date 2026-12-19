@@ -44,6 +44,9 @@ stays, and why:
   presentation goes through Vulkan (`platform.md`).
 - **`slangc`**, run as a program while building and never linked (`render.md`).
 
+Waiting on the compositor's socket goes through `rustix`, which makes the system call itself
+and links no C.
+
 Each further one is argued in this list when it lands. Before any of physics, audio output,
 keyboard maps, model import or compression is chosen, the pure-Rust crate is tried first.
 

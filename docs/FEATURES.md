@@ -142,8 +142,13 @@ Laurus is for open worlds. These are what "a frame's cost follows what is seen" 
 
 - [M] **Actions and bindings**: contexts, rebinding, keyboard, pointer, gamepads, with a
   recorded tape of resolved values for replay.
-- [M] **Tablets and text input**, which a native Wayland client can finally have (hans's
-  window library had no tablet events).
+- [M] **Text input**: the compositor's keymap, so a key says what it types and what its
+  layout calls it, key repeat, and the text-input protocol for composed text. To decide here:
+  the keyboard-map library, the pure-Rust `xkbcommon-rs` tried before the binding to
+  libxkbcommon. Until then a key is only a place on the board (`platform.md`).
+- [M] **Pointer capture**: relative motion and a constraint, given back when focus leaves.
+- [M] **Tablets**, which a native Wayland client can finally have (hans's window library had
+  no tablet events).
 
 ## Sound
 
@@ -154,9 +159,12 @@ Laurus is for open worlds. These are what "a frame's cost follows what is seen" 
 
 ## Platform
 
-- [M] **Our own decorations** where the compositor offers none.
-- [S] **Session niceties**: idle inhibition, activation, a cursor by shape, the content-type
-  hint, an icon.
+- [M] **Our own decorations** where the compositor offers none, as on GNOME: until then a
+  window there has no title bar.
+- [S] **More than one window, and more than one seat.** A window is its own connection today
+  and listens to the first seat alone.
+- [S] **Session niceties**: idle inhibition, activation, cursor shapes beyond the default
+  arrow and a hidden cursor, fullscreen and minimum sizes, the content-type hint, an icon.
 - [L · blocked: a Windows machine] **Windows.** A window and events backend, a sound backend,
   the swapchain's colour space described the Windows way, the upscaler DLLs loaded directly,
   and the workspace cross-checked from Linux before each push.

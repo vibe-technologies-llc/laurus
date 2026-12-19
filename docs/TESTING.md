@@ -10,9 +10,11 @@ Proof and plumbing that do not exist yet. `ROADMAP.md` explains the entries.
   made on the machine running the test, with a stated noise floor: committed golden images
   are settled against (`CLAUDE.md`). The accumulating reference renderer is the ground truth a
   real-time frame is scored against.
-- [M] **Windows tested in a hosted compositor.** `kwin_wayland --virtual` gives a session of
-  its own away from the live one, as resonate's interface lab uses; a window test opens there
-  and reads the screen back.
+- [M] **A hosted compositor that is driven and read.** Window tests open in a hosted
+  `kwin_wayland --virtual` (`platform.md`), but nothing there presses a key, moves the
+  pointer, resizes or closes the window, or reads the screen back: the event paths for those
+  are held only by the tables beneath them. A small client of KWin's fake-input protocol, as
+  resonate's drag driver is, a script that resizes and closes, and a screen capture.
 - [M] **Colour, checked end to end.** The test pattern's encoded pixels compared with what
   `laurus-color` predicts for the surface's description, in a hosted compositor with and
   without colour management. What the display then emits needs an instrument.

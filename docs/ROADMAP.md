@@ -33,12 +33,6 @@ hans (`~/workspace/hans`, the earlier engine) learnt the hard way.
 Chosen for 0.1.0, in the order they depend on each other: a path-traced frame of an imported
 scene, in a window whose colour is right.
 
-- [M · 0.1.0] **A window on Wayland.** The platform seam's first contracts and the Wayland
-  client behind them: a toplevel that resizes and closes, fractional scale through the
-  viewport, keyboard and pointer events delivered through the seam, the engine owning the
-  loop. To decide here: the keyboard-map library (the pure-Rust `xkbcommon-rs` is tried before
-  the binding to libxkbcommon), and decorations (the compositor's where it offers them, as KWin
-  does; a title bar of our own where it does not, as on GNOME). `platform.md`.
 - [L · 0.1.0] **The Vulkan device, in `laurus-vk`.** Instance, device choice, queues, memory,
   a swapchain, all behind the safe API that keeps `unsafe` in the one crate. A device without
   ray tracing is refused with an error naming each missing extension and feature. Validation
@@ -57,8 +51,8 @@ scene, in a window whose colour is right.
   the protocol, sRGB and one report of why. `color.md`.
 - [M · 0.1.0] **The Slang build step.** `laurus-shader` runs `slangc` from a build script,
   writes SPIR-V and the reflection beside it, and generates the Rust mirror of every shared
-  struct. A missing `slangc` is an error with its remedy (the `shader-slang` package; it is not
-  installed on the development machine yet). Shader constants for colour come out of
+  struct. A missing `slangc` is an error with its remedy (the `shader-slang` package, 2026.18 on
+  the development machine). Shader constants for colour come out of
   `laurus-color`. `render.md`.
 - [L · 0.1.0] **The frame graph.** Passes declare what they read and write; order, barriers,
   lifetimes, transient reuse and the queue follow. State is tracked per subresource and across

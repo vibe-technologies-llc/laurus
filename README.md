@@ -2,8 +2,8 @@
 
 A game engine and editor in Rust, for open worlds and complex photorealistic scenes.
 
-Laurus is at its foundation: the workspace, its rules and its checks exist, the engine does
-not yet. [`docs/ROADMAP.md`](docs/ROADMAP.md) says what comes next.
+Laurus is at its beginning: the workspace, its rules and its checks exist, and a window
+opens on Wayland; the renderer does not exist yet. [`docs/ROADMAP.md`](docs/ROADMAP.md) says what comes next.
 
 - **Rendering**: geometry rasterized into a G-buffer with deferred texturing, and all lighting
   path traced from it on Vulkan. There is no raster lighting path.
@@ -17,8 +17,10 @@ not yet. [`docs/ROADMAP.md`](docs/ROADMAP.md) says what comes next.
 
 - Stable Rust, plus nightly `rustfmt` for the formatter
 - `rust-formatter`, [`cargo-nextest`](https://nexte.st) and `cargo-audit`
-- To come with the renderer: a GPU and driver with Vulkan 1.4 and hardware ray tracing, a
-  Wayland session, and `slangc`
+- A Wayland session, and `kwin_wayland` for the window tests, which host a compositor of
+  their own (`LAURUS_HOSTED_COMPOSITOR=skip` passes over them)
+- To come with the renderer: a GPU and driver with Vulkan 1.4 and hardware ray tracing, and
+  `slangc`
 
 ## Checking
 
