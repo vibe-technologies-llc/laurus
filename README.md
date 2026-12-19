@@ -2,8 +2,9 @@
 
 A game engine and editor in Rust, for open worlds and complex photorealistic scenes.
 
-Laurus is at its beginning: the workspace, its rules and its checks exist, and a window
-opens on Wayland; the renderer does not exist yet. [`docs/ROADMAP.md`](docs/ROADMAP.md) says what comes next.
+Laurus is at its beginning: the workspace, its rules and its checks exist, a window opens on
+Wayland and a Vulkan device that can trace rays presents into it. What it presents is black:
+the renderer proper does not exist yet. [`docs/ROADMAP.md`](docs/ROADMAP.md) says what comes next.
 
 - **Rendering**: geometry rasterized into a G-buffer with deferred texturing, and all lighting
   path traced from it on Vulkan. There is no raster lighting path.
@@ -31,6 +32,14 @@ cargo xtask help     # the other tasks
 ```
 
 There is no CI; `cargo xtask check` is the gate.
+
+## Running
+
+```sh
+cargo run -p laurus
+```
+
+opens the window and presents into it until it is closed.
 
 ## Layout
 

@@ -91,7 +91,7 @@ Invariants the layering protects:
 - **A backend is named in one place.** Windows, surfaces and events reach the engine through
   `laurus-platform`, sound through `laurus-audio`; only `laurus-runtime` names
   `laurus-wayland` or `laurus-pipewire`, so a Windows backend fills the same seams
-  (`platform.md`).
+  (`platform.md`). What a Vulkan surface is made from is looked inside by `laurus-vk` alone.
 - **Colour maths is written once, in `laurus-color`**, in Rust, tested against published
   values; a constant a shader needs is generated from it, never typed again (`color.md`).
 - **Every stored format starts at one `V1` and is migrated, never rejected.** A format carries

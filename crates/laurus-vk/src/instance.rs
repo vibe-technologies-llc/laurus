@@ -1,9 +1,10 @@
 use std::{
-    ffi::{CStr, c_void},
+    collections::BTreeSet,
+    ffi::{CStr, CString, c_void},
     sync::Arc,
 };
 
-use ash::{ext::debug_utils, vk};
+use ash::{ext::debug_utils, khr, vk};
 use parking_lot::Mutex;
 
 use crate::{
@@ -13,6 +14,10 @@ use crate::{
 };
 
 const VALIDATION_LAYER: &CStr = c"VK_LAYER_KHRONOS_validation";
+#[cfg(target_os = "linux")]
+const WINDOW_SURFACES: &CStr = khr::wayland_surface::NAME;
+#[cfg(target_os = "windows")]
+const WINDOW_SURFACES: &CStr = khr::win32_surface::NAME;
 const ENGINE: &CStr = c"laurus";
 const BEFORE_VERSIONS_COULD_BE_ASKED: Version = Version::new(1, 0, 0);
 const COMPLAINTS_KEPT: usize = 32;
@@ -116,12 +121,21 @@ struct Listener {
 pub(crate) struct Shared {
     raw: ash::Instance,
     listener: Option<Listener>,
-    _loader: ash::Entry,
+    makes_surfaces_of_windows: bool,
+    loader: ash::Entry,
 }
 
 impl Shared {
     pub(crate) const fn raw(&self) -> &ash::Instance {
         &self.raw
+    }
+
+    pub(crate) const fn loader(&self) -> &ash::Entry {
+        &self.loader
+    }
+
+    pub(crate) const fn makes_surfaces_of_windows(&self) -> bool {
+        self.makes_surfaces_of_windows
     }
 }
 
@@ -182,21 +196,37 @@ impl Instance {
             .application_name(application)
             .engine_name(ENGINE)
             .api_version(BASELINE.packed());
+        let offered = extensions_offered(&loader)?;
+        let makes_surfaces_of_windows = offered.contains(WINDOW_SURFACES);
+
+        if !offered.contains(khr::surface::NAME) {
+            return Err(Error::InstanceExtensionMissing {
+                name: khr::surface::NAME,
+            });
+        }
+
         let layers = [VALIDATION_LAYER.as_ptr()];
-        let extensions = [
-            debug_utils::NAME.as_ptr(),
-            ash::ext::validation_features::NAME.as_ptr(),
-        ];
         let checks = [vk::ValidationFeatureEnableEXT::SYNCHRONIZATION_VALIDATION];
+        let extensions: Vec<_> = [
+            Some(khr::surface::NAME),
+            makes_surfaces_of_windows.then_some(WINDOW_SURFACES),
+            validating.then_some(debug_utils::NAME),
+            validating.then_some(ash::ext::validation_features::NAME),
+        ]
+        .into_iter()
+        .flatten()
+        .map(CStr::as_ptr)
+        .collect();
 
         let mut checked = vk::ValidationFeaturesEXT::default().enabled_validation_features(&checks);
         let mut heard_from_the_start = hearing.as_deref().map(Hearing::told_to);
-        let mut asked = vk::InstanceCreateInfo::default().application_info(&described);
+        let mut asked = vk::InstanceCreateInfo::default()
+            .application_info(&described)
+            .enabled_extension_names(&extensions);
 
         if let Some(heard_from_the_start) = &mut heard_from_the_start {
             asked = asked
                 .enabled_layer_names(&layers)
-                .enabled_extension_names(&extensions)
                 .push_next(&mut checked)
                 .push_next(heard_from_the_start);
         }
@@ -206,11 +236,12 @@ impl Instance {
         let mut shared = Shared {
             raw,
             listener: None,
-            _loader: loader,
+            makes_surfaces_of_windows,
+            loader,
         };
 
         if let Some(hearing) = hearing {
-            let calls = debug_utils::Instance::new(&shared._loader, &shared.raw);
+            let calls = debug_utils::Instance::new(&shared.loader, &shared.raw);
             let messenger = unsafe { calls.create_debug_utils_messenger(&hearing.told_to(), None) }
                 .map_err(Op::ListeningForValidation.failed())?;
 
@@ -242,6 +273,17 @@ impl Instance {
     pub(crate) fn shared(&self) -> &Arc<Shared> {
         &self.shared
     }
+}
+
+fn extensions_offered(loader: &ash::Entry) -> Result<BTreeSet<CString>> {
+    let extensions = unsafe { loader.enumerate_instance_extension_properties(None) }
+        .map_err(Op::ListingInstanceExtensions.failed())?;
+
+    Ok(extensions
+        .iter()
+        .filter_map(|extension| extension.extension_name_as_c_str().ok())
+        .map(Into::into)
+        .collect())
 }
 
 fn validation_is_installed(loader: &ash::Entry) -> Result<bool> {

@@ -1,4 +1,4 @@
-use std::{ops::RangeInclusive, os::unix::net::UnixStream};
+use std::{any::Any, ops::RangeInclusive, os::unix::net::UnixStream};
 
 use laurus_platform::{Event, Request, Scale, Scroll, Size, Wait};
 use rustix::{
@@ -249,6 +249,10 @@ impl laurus_platform::Window for Window {
 
         events.append(&mut self.state.events);
         Ok(())
+    }
+
+    fn presented_through(&self) -> &dyn Any {
+        &self.state.surface
     }
 
     fn size(&self) -> Size {

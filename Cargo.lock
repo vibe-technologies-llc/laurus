@@ -89,6 +89,9 @@ dependencies = [
 [[package]]
 name = "laurus"
 version = "0.1.0"
+dependencies = [
+ "laurus-runtime",
+]
 
 [[package]]
 name = "laurus-asset"
@@ -125,10 +128,21 @@ version = "0.1.0"
 [[package]]
 name = "laurus-render"
 version = "0.1.0"
+dependencies = [
+ "laurus-platform",
+ "laurus-vk",
+ "thiserror",
+]
 
 [[package]]
 name = "laurus-runtime"
 version = "0.1.0"
+dependencies = [
+ "laurus-platform",
+ "laurus-render",
+ "laurus-wayland",
+ "thiserror",
+]
 
 [[package]]
 name = "laurus-scene"
@@ -147,9 +161,11 @@ name = "laurus-vk"
 version = "0.1.0"
 dependencies = [
  "ash",
+ "laurus-platform",
  "parking_lot",
  "thiserror",
  "tracing",
+ "wayland-client",
 ]
 
 [[package]]

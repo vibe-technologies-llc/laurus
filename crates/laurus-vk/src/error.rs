@@ -1,4 +1,4 @@
-use std::fmt;
+use std::{ffi::CStr, fmt};
 
 use ash::vk;
 
@@ -23,8 +23,22 @@ pub enum Error {
         #[source]
         source: vk::Result,
     },
+    #[error("the Vulkan loader does not offer {}", name.to_string_lossy())]
+    InstanceExtensionMissing { name: &'static CStr },
     #[error("no Vulkan device here can run laurus{refused}")]
     NoAdequateDevice { refused: Refusals },
+    #[error("the window is of no kind a Vulkan surface can be made from")]
+    WindowNotKnown,
+    #[error("the window was closed before a surface could be made from it")]
+    WindowGone,
+    #[error("the surface and what it was used with come from different Vulkan instances")]
+    OfAnotherInstance,
+    #[error("the device was not opened to present to this window, and cannot")]
+    DeviceCannotPresentHere,
+    #[error("the window offers no pixel format laurus can present in")]
+    NoPresentableFormat,
+    #[error("a swapchain of {width} by {height} pixels has nothing to present into")]
+    EmptySwapchain { width: u32, height: u32 },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -38,6 +52,21 @@ pub enum Op {
     ListingDeviceExtensions,
     CreatingTheDevice,
     WaitingForTheDevice,
+    CreatingTheSurface,
+    AskingWhetherTheDevicePresents,
+    ReadingWhatTheSurfaceOffers,
+    CreatingTheSwapchain,
+    ListingTheSwapchainImages,
+    CreatingAnImageView,
+    CreatingASemaphore,
+    CreatingAFence,
+    CreatingACommandPool,
+    AllocatingCommandBuffers,
+    AcquiringAnImage,
+    WaitingForAFrame,
+    RecordingCommands,
+    Submitting,
+    Presenting,
 }
 
 impl fmt::Display for Op {
@@ -52,6 +81,25 @@ impl fmt::Display for Op {
             Self::ListingDeviceExtensions => "listing a device's extensions",
             Self::CreatingTheDevice => "creating the device",
             Self::WaitingForTheDevice => "waiting for the device to finish",
+            Self::CreatingTheSurface => "creating the surface",
+
+            Self::AskingWhetherTheDevicePresents => {
+                "asking whether the device presents to the surface"
+            }
+
+            Self::ReadingWhatTheSurfaceOffers => "reading what the surface offers",
+            Self::CreatingTheSwapchain => "creating the swapchain",
+            Self::ListingTheSwapchainImages => "listing the swapchain's images",
+            Self::CreatingAnImageView => "creating an image view",
+            Self::CreatingASemaphore => "creating a semaphore",
+            Self::CreatingAFence => "creating a fence",
+            Self::CreatingACommandPool => "creating a command pool",
+            Self::AllocatingCommandBuffers => "allocating command buffers",
+            Self::AcquiringAnImage => "acquiring a swapchain image",
+            Self::WaitingForAFrame => "waiting for an earlier frame to finish",
+            Self::RecordingCommands => "recording commands",
+            Self::Submitting => "submitting commands",
+            Self::Presenting => "presenting",
         })
     }
 }

@@ -9,7 +9,8 @@ use ash::khr;
 use crate::version::Version;
 
 pub const BASELINE: Version = Version::new(1, 4, 0);
-pub const EXTENSIONS: [&CStr; 4] = [
+pub const EXTENSIONS: [&CStr; 5] = [
+    khr::swapchain::NAME,
     khr::acceleration_structure::NAME,
     khr::ray_tracing_pipeline::NAME,
     khr::ray_query::NAME,
@@ -129,7 +130,7 @@ pub struct Capabilities {
     pub version: Version,
     pub extensions: BTreeSet<CString>,
     pub features: Features,
-    pub has_a_queue_for_graphics_and_compute: bool,
+    pub has_a_main_queue: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -137,7 +138,7 @@ pub enum Missing {
     Version { found: Version },
     Extension(&'static CStr),
     Feature(Feature),
-    QueueForGraphicsAndCompute,
+    MainQueue,
 }
 
 impl fmt::Display for Missing {
@@ -147,8 +148,10 @@ impl fmt::Display for Missing {
             Self::Extension(name) => write!(formatter, "the extension {}", name.to_string_lossy()),
             Self::Feature(feature) => write!(formatter, "the feature {feature}"),
 
-            Self::QueueForGraphicsAndCompute => {
-                formatter.write_str("a queue family for both graphics and compute")
+            Self::MainQueue => {
+                formatter.write_str(
+                "a queue family that does graphics and compute, and presents to the window where one was given",
+            )
             }
         }
     }
@@ -166,8 +169,7 @@ pub fn missing(capabilities: &Capabilities) -> Vec<Missing> {
         .into_iter()
         .filter(|feature| !capabilities.features.has(*feature))
         .map(Missing::Feature);
-    let queue = (!capabilities.has_a_queue_for_graphics_and_compute)
-        .then_some(Missing::QueueForGraphicsAndCompute);
+    let queue = (!capabilities.has_a_main_queue).then_some(Missing::MainQueue);
 
     version
         .into_iter()
@@ -189,7 +191,7 @@ mod tests {
             version: Version::new(1, 4, 363),
             extensions: EXTENSIONS.into_iter().map(Into::into).collect(),
             features: Features::all(),
-            has_a_queue_for_graphics_and_compute: true,
+            has_a_main_queue: true,
         }
     }
 
@@ -248,13 +250,13 @@ mod tests {
     }
 
     #[test]
-    fn a_device_with_no_queue_for_graphics_and_compute_is_told_so() {
+    fn a_device_with_no_main_queue_is_told_so() {
         let device = Capabilities {
-            has_a_queue_for_graphics_and_compute: false,
+            has_a_main_queue: false,
             ..capable()
         };
 
-        assert_eq!(missing(&device), [Missing::QueueForGraphicsAndCompute]);
+        assert_eq!(missing(&device), [Missing::MainQueue]);
     }
 
     #[test]
@@ -263,7 +265,7 @@ mod tests {
             version: Version::new(1, 1, 0),
             extensions: BTreeSet::new(),
             features: Features::NONE,
-            has_a_queue_for_graphics_and_compute: false,
+            has_a_main_queue: false,
         };
 
         assert_eq!(
@@ -297,7 +299,7 @@ mod tests {
             "Vulkan 1.4.0 (it offers 1.3.0)"
         );
         assert_eq!(
-            Missing::Extension(EXTENSIONS[2]).to_string(),
+            Missing::Extension(ash::khr::ray_query::NAME).to_string(),
             "the extension VK_KHR_ray_query"
         );
         assert_eq!(

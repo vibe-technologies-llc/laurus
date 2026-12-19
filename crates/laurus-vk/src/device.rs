@@ -1,12 +1,14 @@
 use std::{cmp::Reverse, sync::Arc};
 
 use ash::vk;
+use parking_lot::Mutex;
 
 use crate::{
     error::{Error, Op, Refusals, Refused, Result},
     features,
     instance::{self, Instance},
     require::{Capabilities, EXTENSIONS, Features, missing},
+    surface::{self, Surface},
     version::Version,
 };
 
@@ -58,21 +60,36 @@ struct Candidate {
 }
 
 impl Candidate {
-    fn read(instance: &ash::Instance, physical: vk::PhysicalDevice) -> Result<Self> {
+    fn read(
+        instance: &ash::Instance,
+        physical: vk::PhysicalDevice,
+        presenting_to: Option<&surface::Shared>,
+    ) -> Result<Self> {
         let properties = unsafe { instance.get_physical_device_properties(physical) };
         let families = unsafe { instance.get_physical_device_queue_family_properties(physical) };
         let extensions = unsafe { instance.enumerate_device_extension_properties(physical) }
             .map_err(Op::ListingDeviceExtensions.failed())?;
 
         let version = Version::unpacked(properties.api_version);
-        let main_family = families
-            .iter()
-            .position(|family| {
-                family
-                    .queue_flags
-                    .contains(vk::QueueFlags::GRAPHICS | vk::QueueFlags::COMPUTE)
-            })
-            .and_then(|index| u32::try_from(index).ok());
+        let mut main_family = None;
+
+        for (index, family) in (0..).zip(&families) {
+            let draws_and_computes = family
+                .queue_flags
+                .contains(vk::QueueFlags::GRAPHICS | vk::QueueFlags::COMPUTE);
+            let presents = match presenting_to {
+                Some(surface) if draws_and_computes => {
+                    surface.is_presented_to_by(physical, index)?
+                }
+
+                _ => true,
+            };
+
+            if draws_and_computes && presents {
+                main_family = Some(index);
+                break;
+            }
+        }
 
         Ok(Self {
             physical,
@@ -92,7 +109,7 @@ impl Candidate {
                     .map(Into::into)
                     .collect(),
                 features: features::offered_by(instance, physical),
-                has_a_queue_for_graphics_and_compute: main_family.is_some(),
+                has_a_main_queue: main_family.is_some(),
             },
             main_family,
         })
@@ -135,16 +152,46 @@ fn chosen(candidates: Vec<Candidate>) -> Result<Chosen> {
 
 pub(crate) struct Shared {
     raw: ash::Device,
+    physical: vk::PhysicalDevice,
     description: Description,
-    _instance: Arc<instance::Shared>,
+    main_family: u32,
+    main_queue: Mutex<vk::Queue>,
+    instance: Arc<instance::Shared>,
+}
+
+impl Shared {
+    pub(crate) const fn raw(&self) -> &ash::Device {
+        &self.raw
+    }
+
+    pub(crate) const fn physical(&self) -> vk::PhysicalDevice {
+        self.physical
+    }
+
+    pub(crate) const fn main_family(&self) -> u32 {
+        self.main_family
+    }
+
+    pub(crate) const fn instance(&self) -> &Arc<instance::Shared> {
+        &self.instance
+    }
+
+    pub(crate) fn with_the_main_queue<T>(&self, submit: impl FnOnce(vk::Queue) -> T) -> T {
+        submit(*self.main_queue.lock())
+    }
+
+    pub(crate) fn wait_until_idle(&self) -> Result<()> {
+        let _nothing_is_submitted_meanwhile = self.main_queue.lock();
+
+        unsafe { self.raw.device_wait_idle() }.map_err(Op::WaitingForTheDevice.failed())
+    }
 }
 
 impl Drop for Shared {
     fn drop(&mut self) {
-        unsafe {
-            self.raw.device_wait_idle().ok();
-            self.raw.destroy_device(None);
-        }
+        self.wait_until_idle().ok();
+
+        unsafe { self.raw.destroy_device(None) };
     }
 }
 
@@ -155,13 +202,25 @@ pub struct Device {
 
 impl Device {
     pub fn open(instance: &Instance) -> Result<Self> {
+        Self::opened(instance, None)
+    }
+
+    pub fn open_to_present(instance: &Instance, surface: &Surface) -> Result<Self> {
+        if !Arc::ptr_eq(instance.shared(), surface.shared().instance()) {
+            return Err(Error::OfAnotherInstance);
+        }
+
+        Self::opened(instance, Some(surface.shared()))
+    }
+
+    fn opened(instance: &Instance, presenting_to: Option<&surface::Shared>) -> Result<Self> {
         let raw = instance.shared().raw();
         let physicals =
             unsafe { raw.enumerate_physical_devices() }.map_err(Op::ListingDevices.failed())?;
 
         let candidates = physicals
             .into_iter()
-            .map(|physical| Candidate::read(raw, physical))
+            .map(|physical| Candidate::read(raw, physical, presenting_to))
             .collect::<Result<Vec<_>>>()?;
 
         let Chosen {
@@ -184,14 +243,18 @@ impl Device {
             unsafe { raw.create_device(physical, &asked, None) }
         })
         .map_err(Op::CreatingTheDevice.failed())?;
+        let main_queue = unsafe { device.get_device_queue(main_family, 0) };
 
         tracing::info!(name = description.name, vulkan = %description.vulkan, "opened a Vulkan device");
 
         Ok(Self {
             shared: Arc::new(Shared {
                 raw: device,
+                physical,
                 description,
-                _instance: Arc::clone(instance.shared()),
+                main_family,
+                main_queue: Mutex::new(main_queue),
+                instance: Arc::clone(instance.shared()),
             }),
         })
     }
@@ -201,7 +264,11 @@ impl Device {
     }
 
     pub fn wait_until_idle(&self) -> Result<()> {
-        unsafe { self.shared.raw.device_wait_idle() }.map_err(Op::WaitingForTheDevice.failed())
+        self.shared.wait_until_idle()
+    }
+
+    pub(crate) const fn shared(&self) -> &Arc<Shared> {
+        &self.shared
     }
 }
 
@@ -230,7 +297,7 @@ mod tests {
                 version: Version::new(1, 4, 0),
                 extensions: EXTENSIONS.into_iter().map(Into::into).collect(),
                 features,
-                has_a_queue_for_graphics_and_compute: true,
+                has_a_main_queue: true,
             },
             main_family: Some(0),
         }

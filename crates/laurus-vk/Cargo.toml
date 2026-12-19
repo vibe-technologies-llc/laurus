@@ -10,9 +10,13 @@ doctest = false
 
 [dependencies]
 ash.workspace = true
+laurus-platform.workspace = true
 parking_lot.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+wayland-client.workspace = true
 
 [[test]]
 name = "suite"

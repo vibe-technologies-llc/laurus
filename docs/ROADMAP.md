@@ -33,11 +33,6 @@ hans (`~/workspace/hans`, the earlier engine) learnt the hard way.
 Chosen for 0.1.0, in the order they depend on each other: a path-traced frame of an imported
 scene, in a window whose colour is right.
 
-- [L · 0.1.0] **A swapchain on the window, in `laurus-vk`.** The instance and the choice of
-  a device are in (`render.md`). Left: the queue and submission, memory, the handles a surface
-  is made from carried through the platform seam, the surface and a swapchain that follows
-  the window's size, and a first frame presented into a window in the hosted compositor, all
-  behind the safe API that keeps `unsafe` in the one crate.
 - [L · 0.1.0] **Colour-managed presentation.** The arithmetic in `laurus-color` (primaries,
   derived matrices, transfer functions, tested against published values), the surface's image
   description set through the colour-management protocol, the output's preferred description
@@ -53,8 +48,11 @@ scene, in a window whose colour is right.
   struct. A missing `slangc` is an error with its remedy (the `shader-slang` package, 2026.18 on
   the development machine). Shader constants for colour come out of
   `laurus-color`. `render.md`.
-- [L · 0.1.0] **The frame graph.** Passes declare what they read and write; order, barriers,
-  lifetimes, transient reuse and the queue follow. State is tracked per subresource and across
+- [L · 0.1.0] **The frame graph.** Memory first: buffers and images allocated from blocks
+  inside `laurus-vk`, behind types that know their size. Then passes declare what they read
+  and write; order, barriers, lifetimes, transient reuse and the queue follow. A frame lends
+  its image to the graph, where today it can only be cleared, and a swapchain being replaced
+  is retired for the frames in flight, where today it waits for the device. State is tracked per subresource and across
   queues from the start, so acceleration-structure builds can leave the main queue without a
   second graph. Objects replaced mid-frame are retired, not dropped. `render.md`.
 - [L · 0.1.0] **A G-buffer of an imported scene.** glTF read by a pure-Rust loader into

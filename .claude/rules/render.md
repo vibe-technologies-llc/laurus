@@ -7,8 +7,9 @@ paths:
 
 # The renderer
 
-The Vulkan instance and the choice of a device are built; the rest are the decisions the first
-code is written against. Each becomes a rule with its test as it lands, and the order of work
+The Vulkan instance, the choice of a device, the surface and the swapchain are built, and a
+frame that is only black is presented; the rest are the decisions the first code is written
+against. Each becomes a rule with its test as it lands, and the order of work
 is `docs/ROADMAP.md`.
 
 ## The frame
@@ -83,10 +84,43 @@ world it must eventually hold, not for the test scene in front of it.
 - **What a handle was made from, it keeps alive.** A device holds its instance, as everything
   made from a device will hold the device, so nothing is destroyed under what still uses it
   and no order of dropping is wrong (`a_device_outlives_the_instance_it_was_opened_from`).
+- **The main queue is used by one thread at a time**: it sits behind a lock inside the device
+  and every submission and presentation goes through `with_the_main_queue`.
 - **The frame is a graph that is sorted, not a list that is ordered by hand.** A pass declares
   what it reads and writes; order, barriers, lifetimes and which queue runs it follow from the
   declarations. Hans executed passes in registration order with one state per image, which
   made work on a second queue "a replacement graph".
+
+## Presenting
+
+- **A surface is made from what the window says it is presented through**
+  (`presented_through`, `platform.md`): on Linux libwayland's surface, which `laurus-vk`
+  alone looks inside. The surface keeps the window's surface and its connection alive for as
+  long as Vulkan holds their pointers. A window of no kind it knows is `WindowNotKnown`.
+- **A device is opened for the surface it will present to** (`open_to_present`), so the main
+  queue is one that can; a swapchain asks again and answers `DeviceCannotPresentHere` rather
+  than trusting the caller, and a surface and a device of two instances are
+  `OfAnotherInstance`.
+- **A surface format is rated with the colour space it is paired with, never alone**
+  (`preferred`): until the colour-managed path lands only the sRGB colour space is taken, ten
+  bits before eight, and never a format the hardware would encode itself, since the display
+  mapping does the encoding (`color.md`).
+- **The swapchain is the size of the window in pixels** where the surface leaves the size to
+  it, as Wayland does (`extent_for`); one image more than the surface's least and never fewer
+  than three, within its most (`image_count`); presented first in, first out.
+- **An acquired image is always presented.** `acquire` lends the swapchain to a `Frame`, and
+  the only thing a frame can do is fill itself and present, so nothing else touches the
+  swapchain meanwhile and no image is left acquired. A wait that runs out is `NotReady`, not
+  an error, so a hidden window never stalls the loop that also answers the compositor.
+- **A swapchain that no longer fits says so and is rebuilt before the next frame**
+  (`Presented::Stale`, `Acquired::OutOfDate`). Rebuilding waits for the device first; retiring
+  the old one for the frames in flight comes with the frame graph.
+- **The whole path is proven in a window**: `laurus-runtime`'s tests open one in the hosted
+  compositor (`platform.md`), present through Vulkan under validation, and pass when the
+  compositor has put the window on screen, the picture has followed the output's scale and
+  validation has heard nothing
+  (`frames_presented_through_vulkan_put_the_window_on_screen`,
+  `the_picture_follows_the_scale_of_the_output_it_is_on`).
 
 ## Shaders
 

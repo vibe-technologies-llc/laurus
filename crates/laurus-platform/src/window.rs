@@ -1,4 +1,4 @@
-use std::{error::Error, time::Duration};
+use std::{any::Any, error::Error, time::Duration};
 
 use crate::{
     event::Event,
@@ -23,6 +23,8 @@ pub trait Window {
     type Error: Error + Send + Sync + 'static;
 
     fn pump(&mut self, wait: Wait, events: &mut Vec<Event>) -> Result<(), Self::Error>;
+
+    fn presented_through(&self) -> &dyn Any;
 
     fn size(&self) -> Size;
 

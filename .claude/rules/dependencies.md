@@ -69,7 +69,10 @@ and `CLAUDE.md` in the same commit, and says why in the commit message.
 - `laurus-color`: core alone. It is arithmetic and must stay testable with no device.
 - `laurus-render` never reaches `laurus-scene`, `laurus-asset`, `laurus-runtime` or the editor
   (`the_renderer_is_blind_to_the_scene_and_the_runtime`).
-- `laurus-vk` reaches core and the platform seam, for the handles a surface is made from.
+- `laurus-vk` reaches core and the platform seam, for the sizes a swapchain is made to. On
+  Linux it also depends on `wayland-client`, to read libwayland's pointers out of the surface
+  object a window hands over: the Vulkan extension it calls is Wayland's own, and the
+  alternative is raw pointers crossing crates that forbid `unsafe`.
 - `laurus-wayland` and `laurus-pipewire` are reached by `laurus-runtime` alone.
 - `laurus-shader` and `xtask` reach no workspace crate: they are tools of the build.
 

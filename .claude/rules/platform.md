@@ -24,6 +24,11 @@ is said of those is what their first code is written against.
   builds everywhere.
 - **Only `laurus-runtime` names a backend**, in one place. The renderer, the editor and a
   game see the seam, so a test can drive them with a backend that opens nothing.
+- **What a picture is presented through crosses the seam unnamed.** `presented_through`
+  answers a value whose type the seam does not know; the backend and `laurus-vk` agree on
+  what it is (on Wayland, the client library's own surface object), so neither the seam nor
+  the renderer names a windowing system and no raw pointer is passed between crates that
+  forbid `unsafe`.
 - **The engine owns its event loop.** A window is pumped: `pump` sends what is waiting, reads
   what has come, and appends the events to a list the caller keeps, waiting as long as `Wait`
   says and no longer. Nothing calls back into the engine, and a frame is paced by the renderer
@@ -79,7 +84,7 @@ is said of those is what their first code is written against.
 - **Kernel key codes are mapped by one sorted table**, `PLACED`, searched by `key_at`; no
   keymap is read. Its tests hold the order the search needs and that no code or key is placed
   twice.
-- **A window with no picture is not on screen.** Until a renderer presents into it, `blank`
+- **A window with no picture is not on screen.** Where no renderer presents into it, `blank`
   attaches one opaque black pixel stretched by the viewport, which maps the window and lets
   it take the keyboard; without the two protocols that needs it answers `ProtocolMissing`.
 - **A connection that ends is an error, never a hang**: `pump` reads through a poll bounded
