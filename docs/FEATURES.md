@@ -13,12 +13,6 @@ Each is taken when the work it belongs to starts, and recorded with its reason i
 
 ## Rendering
 
-- [L · 0.1.0] **Geometry driven by the GPU.** What is strewn is culled and listed on the device
-  (`strewn.slang`); every other placing is gone through on the processor each frame, its instance written and
-  sent anew, and drawn by a call of its own, and nothing is culled for being behind something else. To be
-  built: instances that stay on the device and of which only the changed are sent, culling by the view and by
-  what hides in two passes over a pyramid of depth, and draws issued by indirect calls whose count the
-  device writes. It comes before dynamic detail, which cuts clusters in the same passes.
 - [M] **Vulkan 1.4, further.** The baseline is 1.4 with dynamic rendering, synchronization2 and timelines, and the
   rest of the layer is older than that. To be weighed and measured: push descriptors in place of the pools a
   flight starts over, what maintenance5 and maintenance6 make shorter, textures copied in by the processor
@@ -224,8 +218,7 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 ## Editor
 
-- [S] **What was drawn, beside what it cost** (`editor.md`): how many things were drawn and how many culled, and how many
-  rays each pixel cast, which no shader counts yet.
+- [S] **How many rays each pixel cast**, beside what a frame cost in the editor (`editor.md`); no shader counts them yet.
 - [S] **An id that changes, followed further** (`editor.md`): into other scenes that place this one as a prefab, and into
   saved games.
 - [S] **Things a game made without an id, kept** in the scene as those with one are.

@@ -7,9 +7,9 @@ of `## Category` headings of `- Item` bullets, most to least important within a 
 |---|---|
 | [FEATURES.md](FEATURES.md) | what is not built, and the decisions that are still open |
 | [TESTING.md](TESTING.md) | proof and plumbing: harnesses, tools, what cannot be checked yet |
+| [COST.md](COST.md) | what is shipped and slower than it should be |
 
-A file for defects and one for cost join them when there is shipped behaviour to be wrong or
-slow. An entry is cut when it lands, never ticked; what it established goes into
+A file for defects joins them when there is shipped behaviour to be wrong. An entry is cut when it lands, never ticked; what it established goes into
 `.claude/rules/`, and what it left over becomes an entry of its own.
 
 ## Reading an entry
@@ -33,4 +33,4 @@ hans (`~/workspace/hans`, the earlier engine) learnt the hard way.
 Chosen for 0.1.0, in the order they are taken: first what a large world needs, which shapes the rest,
 then what a game in it is made of. Each is described in `FEATURES.md`.
 
-1. [L · 0.1.0] **Geometry driven by the GPU**
+1. [S · 0.1.0] **Strokes that never hold a frame up**
