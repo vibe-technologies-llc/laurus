@@ -143,7 +143,8 @@ distance. One system decides it for everything the frame pays for, and one gover
   header had no type and one global version, and a changed component vanished from every scene.
 - [L] **The cook.** Import, convert, compress and pack, incremental by content digest, with
   the derived library kept apart from authored content and never committed.
-- [M] **Import.** glTF first; images with their colour tags read; audio; fonts. Pure-Rust
+- [M] **Import.** glTF first; images with their colour tags read, and chromatic adaptation in
+  `laurus-color` for a source whose white is not the working space's; audio; fonts. Pure-Rust
   readers throughout (hans imported models through a C++ library).
 - [L] **Automatic mesh optimization.** The cook optimizes every mesh with nothing authored
   and nothing to remember to run. It welds vertices that are the same and drops degenerate

@@ -1,0 +1,242 @@
+use crate::matrix::Matrix;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Chromaticity {
+    pub x: f64,
+    pub y: f64,
+}
+
+impl Chromaticity {
+    pub const D65: Self = Self::at(0.3127, 0.3290);
+
+    pub const fn at(x: f64, y: f64) -> Self {
+        Self { x, y }
+    }
+
+    fn with_a_luminance_of_one(self) -> [f64; 3] {
+        [self.x / self.y, 1.0, (1.0 - self.x - self.y) / self.y]
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Primaries {
+    pub red: Chromaticity,
+    pub green: Chromaticity,
+    pub blue: Chromaticity,
+    pub white: Chromaticity,
+}
+
+impl Primaries {
+    pub const BT709: Self = Self {
+        red: Chromaticity::at(0.640, 0.330),
+        green: Chromaticity::at(0.300, 0.600),
+        blue: Chromaticity::at(0.150, 0.060),
+        white: Chromaticity::D65,
+    };
+    pub const DISPLAY_P3: Self = Self {
+        red: Chromaticity::at(0.680, 0.320),
+        green: Chromaticity::at(0.265, 0.690),
+        blue: Chromaticity::at(0.150, 0.060),
+        white: Chromaticity::D65,
+    };
+    pub const BT2020: Self = Self {
+        red: Chromaticity::at(0.708, 0.292),
+        green: Chromaticity::at(0.170, 0.797),
+        blue: Chromaticity::at(0.131, 0.046),
+        white: Chromaticity::D65,
+    };
+    pub const WORKING: Self = Self::BT2020;
+
+    pub fn to_xyz(self) -> Option<Matrix> {
+        let unscaled = Matrix::of_columns([
+            self.red.with_a_luminance_of_one(),
+            self.green.with_a_luminance_of_one(),
+            self.blue.with_a_luminance_of_one(),
+        ]);
+        let scales = unscaled.inverse()? * self.white.with_a_luminance_of_one();
+
+        let scaled = unscaled.scaling_columns(scales);
+
+        scaled
+            .rows
+            .iter()
+            .flatten()
+            .all(|entry| entry.is_finite())
+            .then_some(scaled)
+    }
+
+    pub fn from_xyz(self) -> Option<Matrix> {
+        self.to_xyz()?.inverse()
+    }
+
+    pub fn to(self, other: Self) -> Option<Matrix> {
+        (self.white == other.white).then_some(())?;
+
+        Some(other.from_xyz()? * self.to_xyz()?)
+    }
+
+    pub fn luminance_weights(self) -> Option<[f64; 3]> {
+        self.to_xyz().map(|to_xyz| to_xyz.rows[1])
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Chromaticity, Primaries};
+    use crate::matrix::Matrix;
+
+    fn within(tolerance: f64, found: Matrix, published: [[f64; 3]; 3]) -> bool {
+        found
+            .rows
+            .iter()
+            .flatten()
+            .zip(published.iter().flatten())
+            .all(|(found, published)| (found - published).abs() < tolerance)
+    }
+
+    #[test]
+    fn bt709_to_xyz_is_the_matrix_of_iec_61966_2_1() {
+        let published = [
+            [0.4124, 0.3576, 0.1805],
+            [0.2126, 0.7152, 0.0722],
+            [0.0193, 0.1192, 0.9505],
+        ];
+        let found = Primaries::BT709.to_xyz().expect("a matrix");
+
+        assert!(within(1e-4, found, published), "{found:?}");
+    }
+
+    #[test]
+    fn bt2020_to_xyz_is_the_matrix_of_bt_2087() {
+        let published = [
+            [0.6370, 0.1446, 0.1689],
+            [0.2627, 0.6780, 0.0593],
+            [0.0000, 0.0281, 1.0610],
+        ];
+        let found = Primaries::BT2020.to_xyz().expect("a matrix");
+
+        assert!(within(1e-4, found, published), "{found:?}");
+    }
+
+    #[test]
+    fn display_p3_to_xyz_is_the_matrix_its_profile_carries() {
+        let published = [
+            [0.4866, 0.2657, 0.1982],
+            [0.2290, 0.6917, 0.0793],
+            [0.0000, 0.0451, 1.0439],
+        ];
+        let found = Primaries::DISPLAY_P3.to_xyz().expect("a matrix");
+
+        assert!(within(1e-4, found, published), "{found:?}");
+    }
+
+    #[test]
+    fn bt709_to_bt2020_is_the_matrix_of_bt_2087() {
+        let published = [
+            [0.6274, 0.3293, 0.0433],
+            [0.0691, 0.9195, 0.0114],
+            [0.0164, 0.0880, 0.8956],
+        ];
+        let found = Primaries::BT709.to(Primaries::BT2020).expect("a matrix");
+
+        assert!(within(1e-4, found, published), "{found:?}");
+    }
+
+    #[test]
+    fn luminance_weights_are_the_luma_coefficients_each_standard_prints() {
+        let of_709 = Primaries::BT709.luminance_weights().expect("weights");
+        let of_2020 = Primaries::BT2020.luminance_weights().expect("weights");
+
+        for (found, published) in of_709.iter().zip([0.2126, 0.7152, 0.0722]) {
+            assert!((found - published).abs() < 1e-4, "{of_709:?}");
+        }
+
+        for (found, published) in of_2020.iter().zip([0.2627, 0.6780, 0.0593]) {
+            assert!((found - published).abs() < 1e-4, "{of_2020:?}");
+        }
+    }
+
+    #[test]
+    fn white_in_any_space_is_the_same_light() {
+        let white = [1.0, 1.0, 1.0];
+
+        for primaries in [Primaries::BT709, Primaries::DISPLAY_P3, Primaries::BT2020] {
+            let [x, y, z] = primaries.to_xyz().expect("a matrix") * white;
+
+            let sum = x + y + z;
+
+            assert!((y - 1.0).abs() < 1e-12);
+            assert!((x / sum - Chromaticity::D65.x).abs() < 1e-12);
+            assert!((y / sum - Chromaticity::D65.y).abs() < 1e-12);
+        }
+    }
+
+    #[test]
+    fn a_colour_taken_to_a_wider_space_and_back_is_itself() {
+        let there = Primaries::BT709.to(Primaries::WORKING).expect("a matrix");
+        let back = Primaries::WORKING.to(Primaries::BT709).expect("a matrix");
+        let colour = [0.25, 0.5, 0.75];
+
+        for (found, was) in (back * (there * colour)).iter().zip(colour) {
+            assert!((found - was).abs() < 1e-12);
+        }
+    }
+
+    #[test]
+    fn every_colour_of_bt709_sits_inside_the_working_space() {
+        let to_working = Primaries::BT709.to(Primaries::WORKING).expect("a matrix");
+
+        for primary in [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]] {
+            assert!((to_working * primary).iter().all(|part| *part > 0.0));
+        }
+    }
+
+    #[test]
+    fn display_p3_sits_inside_the_working_space_but_for_a_sliver_at_its_red() {
+        let to_working = Primaries::DISPLAY_P3
+            .to(Primaries::WORKING)
+            .expect("a matrix");
+        let red = to_working * [1.0, 0.0, 0.0];
+
+        assert!(red[2] < 0.0);
+        assert!(red[2] > -0.0013, "{red:?}");
+
+        for primary in [[0.0, 1.0, 0.0], [0.0, 0.0, 1.0]] {
+            assert!((to_working * primary).iter().all(|part| *part > 0.0));
+        }
+    }
+
+    #[test]
+    fn the_purest_working_red_is_outside_bt709_and_is_not_clipped_away() {
+        let narrowed = Primaries::WORKING.to(Primaries::BT709).expect("a matrix") * [1.0, 0.0, 0.0];
+
+        assert!(narrowed[0] > 1.0);
+        assert!(narrowed[1] < 0.0);
+        assert!(narrowed[2] < 0.0);
+    }
+
+    #[test]
+    fn primaries_that_lie_on_one_line_have_no_matrix() {
+        let flat = Primaries {
+            green: Primaries::BT709.red,
+            ..Primaries::BT709
+        };
+        let dark = Primaries {
+            white: Chromaticity::at(0.3, 0.0),
+            ..Primaries::BT709
+        };
+
+        assert_eq!(flat.to_xyz(), None);
+        assert_eq!(dark.to_xyz(), None);
+    }
+
+    #[test]
+    fn spaces_with_different_whites_are_not_converted_without_adaptation() {
+        let warmer = Primaries {
+            white: Chromaticity::at(0.3457, 0.3585),
+            ..Primaries::BT709
+        };
+
+        assert_eq!(warmer.to(Primaries::BT709), None);
+    }
+}

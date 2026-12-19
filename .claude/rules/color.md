@@ -10,16 +10,20 @@ paths:
 # Colour
 
 The contract every stage is held to. A picture whose colour is wrong on a correctly set up
-display is a defect, however good the frame is otherwise. Nothing here is built yet; this is
-what the code is written against, and each part becomes a test as it lands (`docs/FEATURES.md`).
+display is a defect, however good the frame is otherwise. The arithmetic of `laurus-color`
+is built (*Written once*, below); the rest is what the code is written against, and each part
+becomes a test as it lands (`docs/ROADMAP.md`).
 
 ## One working space
 
 **Everything between a decoded asset and the display mapping is scene-referred linear BT.2020
 with a D65 white.** Lighting, materials, volumetrics, denoising, grading and the interface all
-work in it. BT.2020 because every display gamut a compositor can describe (sRGB, Display P3,
-BT.2020 itself) lies inside it and shares its white, so no chromatic adaptation runs per frame
-and no conversion to a display loses colour until the last step.
+work in it. BT.2020 because the display gamuts a compositor describes (sRGB, Display P3,
+BT.2020 itself) share its white and lie inside it, but for a sliver: Display P3's red sits
+just past the edge and is held as a blue of about -0.0012
+(`display_p3_sits_inside_the_working_space_but_for_a_sliver_at_its_red`). So no chromatic
+adaptation runs per frame, and since nothing clamps a negative away, no conversion to a
+display loses colour until the last step.
 
 - **Nothing narrows the gamut before the display mapping.** Hans kept BT.2020 through
   lighting, then converted to BT.709 before grading and tone mapping with operators that clamp
@@ -94,7 +98,29 @@ The last step, and the only one that knows about a display.
 
 ## Written once
 
-`laurus-color` holds the arithmetic in Rust: primaries and white points, the matrices derived
-from them (never pasted), the transfer functions and their inverses, luminance and gamut
-mapping. It is tested against published values and round trips with no GPU. A shader's
-constants and conversion functions are generated from it, so Rust and Slang cannot disagree.
+`laurus-color` holds the arithmetic in Rust, in double precision, with no GPU and no
+dependency:
+
+- **A matrix is derived, never pasted.** `Primaries` are four chromaticities, and `to_xyz`,
+  `to` and `luminance_weights` are computed from them; the published matrices appear only in
+  the tests that check the derivation (`bt2020_to_xyz_is_the_matrix_of_bt_2087`,
+  `bt709_to_bt2020_is_the_matrix_of_bt_2087` and their kin). `WORKING` names the working
+  space once.
+- **Two spaces with different whites are not converted**: `to` answers nothing rather than a
+  matrix that would tint, until chromatic adaptation lands with the import that needs it.
+  Primaries that span no gamut have no matrix either.
+- **A transfer function is a pair, `decoded` and `encoded`**, each the other's inverse over
+  its range (`every_curve_undoes_itself_across_its_range`) and checked against the levels its
+  standard prints. `Srgb` is the piecewise curve and `Gamma22` the pure power: they are two
+  curves, a display is one or the other, and the difference is largest near black
+  (`srgb_and_gamma_22_are_two_curves_and_part_most_near_black`).
+- **Out of range is kept where the encoding can carry it.** The sRGB and power curves are
+  mirrored through zero, so a negative or a value past one survives a round trip, as an
+  extended-range surface needs; PQ has no such range and holds at its ends. No finite input
+  gives a result that is not a number.
+- **PQ is relative to its peak**: one is `PQ_PEAK_NITS`. No light encodes to a code a little
+  above zero, which is the curve and not an error
+  (`pq_encodes_no_light_just_above_its_lowest_code`).
+
+A shader's constants and conversion functions are generated from it, so Rust and Slang cannot
+disagree; that generation lands with the first shader that needs them.

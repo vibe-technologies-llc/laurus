@@ -33,9 +33,9 @@ hans (`~/workspace/hans`, the earlier engine) learnt the hard way.
 Chosen for 0.1.0, in the order they depend on each other: a path-traced frame of an imported
 scene, in a window whose colour is right.
 
-- [L · 0.1.0] **Colour-managed presentation.** The arithmetic in `laurus-color` (primaries,
-  derived matrices, transfer functions, tested against published values), the surface's image
-  description set through the colour-management protocol, the output's preferred description
+- [L · 0.1.0] **Colour-managed presentation.** The arithmetic is in (`color.md`). Left: an
+  image description in the platform seam, the surface's description set through the
+  colour-management protocol, the output's preferred description
   read and followed as it changes, and a calibrated test pattern to see it by: primaries at
   the gamut edge, a luminance ramp past reference white, a neutral grey scale. The pattern is the renderer's
   first shader: `laurus-render` gains its build script over `laurus-shader`, `laurus-vk` the
