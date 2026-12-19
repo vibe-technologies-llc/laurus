@@ -30,7 +30,5 @@ hans (`~/workspace/hans`, the earlier engine) learnt the hard way.
 
 ## Next
 
-Chosen for 0.1.0, in the order they are taken: first what a large world needs, which shapes the rest,
-then what a game in it is made of. Each is described in `FEATURES.md`.
-
-1. [S · 0.1.0] **Strokes that never hold a frame up**
+What was chosen for 0.1.0 has landed, and nothing is chosen after it yet. What is taken next is listed here in order, each
+described in `FEATURES.md`, `TESTING.md` or `COST.md`.

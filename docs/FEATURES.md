@@ -13,11 +13,9 @@ Each is taken when the work it belongs to starts, and recorded with its reason i
 
 ## Rendering
 
-- [M] **Vulkan 1.4, further.** The baseline is 1.4 with dynamic rendering, synchronization2 and timelines, and the
-  rest of the layer is older than that. To be weighed and measured: push descriptors in place of the pools a
-  flight starts over, what maintenance5 and maintenance6 make shorter, textures copied in by the processor
-  without staging, and a cache of pipelines on the disk; `ash` carries the headers of 1.3.281, which is
-  where it starts.
+- [M · blocked: headers of Vulkan newer than 1.3.281 in `ash`] **What came after Vulkan 1.4**: present timing and one
+  layout for every picture. `dependencies.md` says what else to weigh once either is needed, `render.md` what of 1.4 was
+  passed over.
 - [S] **Holes closed in memory.** Blocks that are mostly empty keep their size until the last thing
   in them goes (`render.md`). What is live in them can be moved as textures are made coarser, by a
   copy into another slot.
@@ -98,10 +96,7 @@ Laurus is for open worlds. These are what "a frame's cost follows what is seen" 
 - [M] **Plants, further** (`plants.md`). Left: a box to strew in for what has no terrain; grass
   that bends under who treads on it; rays and sweeps of a script that meet a trunk nothing moves near; and thick
   growth that costs fewer rays.
-- [S · 0.1.0] **Strokes that never hold a frame up** (`terrain.md`). The renderer's table of materials is sent with a
-  wait for the graphics card whenever a parcel is taken in: 70 to 180 ms of a stroke while the card is busy, and
-  as much of anything else that streams. A brush of 400 m cuts 60 tiles anew, each with builds and waits of its own,
-  where the nearest could be shown first; and a picture is encoded and written within the frame that saves it.
+- [S] **A shaped picture saved outside the frame** (`terrain.md`): it is encoded and written within the one that saves it.
 - [M] **Terrain, further.** A terrain is one picture held whole (`terrain.md`). Left: several side by side that meet without a seam, each a region; stones
   and ledges that stand out of it by the relief of its covers; and roads and river beds laid into it.
 
