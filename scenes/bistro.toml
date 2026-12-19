@@ -2,7 +2,7 @@ laurus = "scene"
 version = 1
 
 [sky]
-sun_height = -3.5
+sun_height = -5.0
 sun_bearing = 120.0
 
 [[models]]
@@ -15,4 +15,32 @@ name = "corner"
 at = [-26.43, 3.16, 11.17]
 toward = [0.958, -0.032, 0.286]
 field = 36.0
+white = 3800.0
+
+[[views]]
+name = "terrace"
+at = [-7.8, 2.9, 24.0]
+toward = [-0.71, 0.03, -0.7]
+field = 62.0
+white = 3800.0
+
+[[views]]
+name = "gallery"
+at = [-29.0, 2.9, 4.0]
+toward = [0.78, 0.05, 0.62]
+field = 58.0
+white = 3800.0
+
+[[views]]
+name = "bakery"
+at = [-8.0, 2.9, -6.0]
+toward = [-0.3, 0.03, 0.95]
+field = 60.0
+white = 3800.0
+
+[[views]]
+name = "arch"
+at = [14.0, 2.9, 29.0]
+toward = [-0.86, 0.06, -0.43]
+field = 60.0
 white = 3800.0

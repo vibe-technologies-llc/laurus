@@ -37,7 +37,9 @@ then the models' own.
   relative path that may not climb
   (`a_model_is_looked_for_only_inside_the_folders_models_are_read_from`). `Folders` is
   `$XDG_DATA_HOME/laurus` with `sources` and `library` in it. The sample scenes in `scenes/` are
-  committed and their models never are.
+  committed and their models never are: `bistro` at dusk and `bistro-day` (Amazon Lumberyard
+  Bistro in `bistro/`), `intel-sponza` by lantern light (Intel's new Sponza and its curtains in
+  `NewSponza/`) and `sponza` at noon (Crytek's, in `Sponza/`).
 - **`Session::play` shows a stage in the window** and a `Walk` moves the view: WASD or the
   arrows, E and Q up and down, shift to hurry, the wheel for pace, a held button to look, the
   digits to stand at a view.

@@ -456,7 +456,7 @@ fn a_still_view_played_live_settles_into_the_mean_of_what_was_traced() {
 }
 
 #[test]
-fn cloth_lit_by_what_a_wall_returns_does_not_sparkle_when_it_comes_into_view() {
+fn cloth_lit_by_what_a_wall_returns_does_not_sparkle_at_first_sight_or_stared_at() {
     if gpu_is_skipped() {
         return;
     }
@@ -514,15 +514,17 @@ fn cloth_lit_by_what_a_wall_returns_does_not_sparkle_when_it_comes_into_view() {
     };
     let view = down_at_the_floor(NO_STOPS);
 
-    let found = lit.filmed(&[lamp], NIGHT, Effort::LIVE, [view]);
-    let usual = mean_nits(&found).y;
-    let brightest = found.iter().map(|pixel| pixel[1]).fold(0.0, f32::max) * NITS_AT_ONE;
+    for frames in [1, 200] {
+        let found = lit.filmed(&[lamp], NIGHT, Effort::LIVE, repeat_n(view, frames));
+        let usual = mean_nits(&found).y;
+        let brightest = found.iter().map(|pixel| pixel[1]).fold(0.0, f32::max) * NITS_AT_ONE;
 
-    assert!(usual > 0.0);
-    assert!(
-        brightest < usual * 5.0,
-        "{brightest} where {usual} is usual"
-    );
+        assert!(usual > 0.0);
+        assert!(
+            brightest < usual * 3.0,
+            "{frames}: {brightest} where {usual} is usual"
+        );
+    }
 
     lit.heard_nothing();
 }

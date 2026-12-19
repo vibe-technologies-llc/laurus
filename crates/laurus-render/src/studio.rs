@@ -1,7 +1,7 @@
 use std::iter;
 
 use laurus_color::ImageDescription;
-use laurus_vk::{Canvas, Format, Graph, Pipeline, Recorder, Timed};
+use laurus_vk::{Canvas, Format, Graph, Pipeline, Recorder, Sampler, Timed};
 
 use crate::{
     display::display_seen_under,
@@ -128,6 +128,8 @@ impl Studio {
                     .fill(blank, &self.developed, &display.bytes())
                     .reads(developed::bound::WORKING, painted.light)
                     .reads(developed::bound::METERED, painted.metered)
+                    .reads(developed::bound::GLARE, painted.glare)
+                    .samples_with(developed::bound::SMOOTH, Sampler::SmoothHeldAtTheEdge)
                     .picture();
 
                 Some((graph.read(painted.light), graph.read(shown)))

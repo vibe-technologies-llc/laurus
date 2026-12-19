@@ -119,10 +119,11 @@ missing.** Supporting one would mean writing the raster lighting path this desig
   brightness** (`smoothed`, by the frames in `moments`): a woven cloth's neighbours never agree on
   the first, and a spark disagrees with all of them, so it sparkled for a dozen frames. The relief
   comes back over sixteen
-  (`cloth_lit_by_what_a_wall_returns_does_not_sparkle_when_it_comes_into_view`).
+  (`cloth_lit_by_what_a_wall_returns_does_not_sparkle_at_first_sight_or_stared_at`).
 - **A still view settles into the truth.** `lit` also writes `raw`, made only from this frame's
   own samples; the mean of it has no bias from reuse, and `eased` hands the picture over to it
-  between 48 and 304 still frames
+  between 48 and 304 still frames, and only where its spread (`squares`) says it has converged:
+  handed over by the clock alone, a dim arcade turned to grain the longer it was looked at
   (`a_still_view_played_live_settles_into_the_mean_of_what_was_traced`,
   `light_reused_across_pixels_and_frames_is_as_bright_as_it_should_be_still_or_moving`).
 - **What is kept in half floats is rounded by the shader** (`toTheNearestHalf`): the driver cuts

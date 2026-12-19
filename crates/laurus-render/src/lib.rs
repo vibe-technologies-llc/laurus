@@ -4,6 +4,7 @@ mod display;
 mod encoding;
 mod error;
 mod eye;
+mod glare;
 mod gpu;
 mod lasting;
 mod painter;

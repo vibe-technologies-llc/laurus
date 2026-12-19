@@ -143,6 +143,7 @@ struct Looked {
 #[derive(Default)]
 pub struct Eye {
     pub(crate) mean: Kept,
+    pub(crate) squares: Kept,
     pub(crate) metered: Kept,
     pub(crate) lasting: Lasting,
     before: Option<Looked>,

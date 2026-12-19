@@ -4,7 +4,7 @@ use laurus_render::{
     developed_into, display_for,
     shaders::{Pattern, developed},
 };
-use laurus_vk::{Canvas, Format, Graph};
+use laurus_vk::{Canvas, Format, Graph, Sampler};
 
 use crate::{Bench, gpu_is_skipped};
 
@@ -44,6 +44,8 @@ fn developed(bench: &mut Bench, pixels: &ImageDescription) -> Vec<[f64; 3]> {
         .fill(blank, &pipeline, &display.bytes())
         .reads(developed::bound::WORKING, light)
         .reads(developed::bound::METERED, metered)
+        .reads(developed::bound::GLARE, light)
+        .samples_with(developed::bound::SMOOTH, Sampler::SmoothHeldAtTheEdge)
         .picture();
     let reading = graph.read(shown);
 

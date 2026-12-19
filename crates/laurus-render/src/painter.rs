@@ -4,6 +4,7 @@ use laurus_vk::{Compute, Format, Graph, Over, Pass, Picture, Raster, Sampler, St
 use crate::{
     error::Result,
     eye::{Eye, Readied},
+    glare::Glare,
     gpu::Gpu,
     lasting::{Given, Reconstruction},
     scene::Exposure,
@@ -42,12 +43,20 @@ pub struct Painter {
     settled: Compute,
     metered: Compute,
     reconstruction: Reconstruction,
+    glare: Glare,
 }
 
 #[derive(Clone, Copy)]
 pub(crate) struct Painted {
     pub light: Picture,
+    pub glare: Picture,
     pub metered: Picture,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct Settled {
+    pub mean: Picture,
+    pub squares: Picture,
 }
 
 #[derive(Clone, Copy)]
@@ -96,6 +105,7 @@ impl Painter {
             settled: Compute::new(device, &settled::PROGRAM, &settled::COMPUTE_MAIN)?,
             metered: Compute::new(device, &metered::PROGRAM, &metered::COMPUTE_MAIN)?,
             reconstruction: Reconstruction::new(gpu)?,
+            glare: Glare::new(gpu)?,
         })
     }
 
@@ -236,10 +246,11 @@ impl Painter {
         eye: &'a Eye,
         readied: &Readied,
         light: Picture,
-    ) -> Picture {
+    ) -> Settled {
         let shown = readied.shown;
         let had = graph
             .picture_left_in(&eye.mean, shown, Format::FourFloats)
+            .zip(graph.picture_left_in(&eye.squares, shown, Format::OneFloat))
             .filter(|_| readied.settled > 0);
 
         let settling = Settling {
@@ -248,17 +259,26 @@ impl Painter {
             jitter: readied.jitter,
             before: had.map_or(0, |_| readied.settled),
         };
-        let blank = graph.picture(shown, Format::FourFloats);
+        let (mean, squares) = had.unwrap_or((light, light));
+        let blank = (
+            graph.picture(shown, Format::FourFloats),
+            graph.picture(shown, Format::OneFloat),
+        );
         let mut pass = graph.compute(&self.settled, shown, &settling.bytes());
 
         pass.reads(settled::bound::LIGHT, light)
-            .reads(settled::bound::HAD, had.unwrap_or(light));
+            .reads(settled::bound::HAD, mean)
+            .reads(settled::bound::SQUARES_BEFORE, squares);
 
-        let mean = pass.writes(settled::bound::MEAN, blank);
+        let settled = Settled {
+            mean: pass.writes(settled::bound::MEAN, blank.0),
+            squares: pass.writes(settled::bound::SQUARES, blank.1),
+        };
 
-        graph.keep_picture(mean, &eye.mean);
+        graph.keep_picture(settled.mean, &eye.mean);
+        graph.keep_picture(settled.squares, &eye.squares);
 
-        mean
+        settled
     }
 
     pub(crate) fn painted<'a>(
@@ -282,18 +302,24 @@ impl Painter {
             let found = self
                 .reconstruction
                 .of(graph, world, &eye.lasting, readied, &given);
-            let mean = self.settled(graph, eye, readied, found.raw);
+            let settled = self.settled(graph, eye, readied, found.raw);
 
-            self.reconstruction
-                .eased(graph, readied.shown, readied.settled, found.resolved, mean)
+            self.reconstruction.eased(
+                graph,
+                readied.shown,
+                readied.settled,
+                found.resolved,
+                settled,
+            )
         } else {
             let light = self.traced(graph, world, readied, &given);
 
-            self.settled(graph, eye, readied, light)
+            self.settled(graph, eye, readied, light).mean
         };
 
         Ok(Painted {
             light,
+            glare: self.glare.around(graph, readied.shown, light),
             metered: self.metered(graph, eye, readied, light),
         })
     }

@@ -7,7 +7,7 @@ use crate::{
     error::Result,
     eye::Readied,
     gpu::Gpu,
-    painter::{Surfaces, shows_the_world},
+    painter::{Settled, Surfaces, shows_the_world},
     shaders::{
         Blending, Easing, Merged, Resolving, Reusing, Shading, Smoothing, blended, bounced,
         composed, eased, lit, merged, resolved, reused, shaded, smoothed,
@@ -503,7 +503,7 @@ impl Reconstruction {
         size: Size,
         still: u32,
         resolved: Picture,
-        mean: Picture,
+        settled: Settled,
     ) -> Picture {
         let share =
             ((still as f32 - STILL_FRAMES_TO_EASE_FROM) / STILL_FRAMES_TO_EASE_BY).clamp(0.0, 1.0);
@@ -516,7 +516,8 @@ impl Reconstruction {
         let mut pass = graph.compute(&self.eased, size, &easing.bytes());
 
         pass.reads(eased::bound::RESOLVED, resolved)
-            .reads(eased::bound::MEAN, mean);
+            .reads(eased::bound::MEAN, settled.mean)
+            .reads(eased::bound::SQUARES, settled.squares);
 
         pass.writes(eased::bound::EASED, blank)
     }

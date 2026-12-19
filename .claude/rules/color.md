@@ -89,6 +89,12 @@ The last step, and the only one that knows about a display.
 - **The interface is composited in the working space before the mapping**, not blended in
   sRGB after it, so an editor panel and the viewport beneath it are one picture.
 
+- **A lens scatters a little of what passes through it** (`Glare`, `glare.rs`): the light is halved
+  octave by octave across the whole picture and mixed back in equal parts, which falls off with the
+  square of the angle as the glare of an eye does. It moves light and adds none, happens before the
+  meter's factor and the mapping, and is what makes a lamp at dusk look bright on a display that
+  cannot be.
+
 ## What the surface declares
 
 An `ImageDescription` says what pixels are: primaries, transfer function, the luminances of

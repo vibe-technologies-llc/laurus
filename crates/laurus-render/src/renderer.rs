@@ -3,7 +3,7 @@ use std::{ffi::CStr, time::Duration};
 use laurus_color::ImageDescription;
 use laurus_platform::{Size, Window};
 use laurus_vk::{
-    Acquired, Canvas, Complaints, Format, Graph, Pipeline, Presented, Recorder, Swapchain,
+    Acquired, Canvas, Complaints, Format, Graph, Pipeline, Presented, Recorder, Sampler, Swapchain,
     Validation,
 };
 
@@ -165,7 +165,9 @@ impl Renderer {
                 graph
                     .fill(screen, &self.developed, &display.bytes())
                     .reads(developed::bound::WORKING, painted.light)
-                    .reads(developed::bound::METERED, painted.metered);
+                    .reads(developed::bound::METERED, painted.metered)
+                    .reads(developed::bound::GLARE, painted.glare)
+                    .samples_with(developed::bound::SMOOTH, Sampler::SmoothHeldAtTheEdge);
             }
 
             None => {

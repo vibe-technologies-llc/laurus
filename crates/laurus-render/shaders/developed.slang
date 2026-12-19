@@ -3,6 +3,8 @@ import shared.display;
 
 [[vk::binding(0, 0)]] Texture2D<float4> working;
 [[vk::binding(1, 0)]] Texture2D<float4> metered;
+[[vk::binding(2, 0)]] Texture2D<float4> glare;
+[[vk::binding(3, 0)]] SamplerState smooth;
 [[vk::push_constant]] Display display;
 
 [shader("vertex")]
@@ -14,7 +16,9 @@ Varying vertexMain(uint index : SV_VertexID)
 [shader("fragment")]
 float4 fragmentMain(Varying varying) : SV_Target
 {
-    float3 exposed = working[uint2(varying.position.xy)].rgb * metered[uint2(0, 0)].r;
+    float4 veil = glare.SampleLevel(smooth, varying.at, 0.0);
+    float3 light = lerp(working[uint2(varying.position.xy)].rgb, veil.rgb, veil.a);
+    float3 exposed = light * metered[uint2(0, 0)].r;
 
     return float4(signalled(developed(exposed, display), display), 1.0);
 }
