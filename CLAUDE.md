@@ -85,7 +85,7 @@ Invariants the layering protects:
 - **The renderer is blind to the scene, the assets and the runtime.** It is fed a description
   of a frame and GPU-ready resources through its own seam; `laurus-runtime` does the feeding.
   `the_renderer_is_blind_to_the_scene_and_the_runtime` holds it. Hans's runtime depended on its
-  renderer and grew to 140 000 lines around it.
+  renderer and grew to about 140 000 lines around it.
 - **`unsafe` lives in `laurus-vk` alone**, behind an API whose types make each call's
   preconditions true. Every other crate forbids it (`dependencies.md`).
 - **A backend is named in one place.** Windows, surfaces and events reach the engine through

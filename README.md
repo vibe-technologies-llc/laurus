@@ -1,2 +1,49 @@
-# laurus
-Game engine
+# Laurus
+
+A game engine and editor in Rust, for open worlds and complex photorealistic scenes.
+
+Laurus is at its foundation: the workspace, its rules and its checks exist, the engine does
+not yet. [`docs/ROADMAP.md`](docs/ROADMAP.md) says what comes next.
+
+- **Rendering**: geometry rasterized into a G-buffer with deferred texturing, and all lighting
+  path traced from it on Vulkan. There is no raster lighting path.
+- **Colour**: one wide-gamut working space end to end and a surface that tells the compositor
+  what its pixels are, for correct wide-gamut and HDR output on Wayland.
+- **Scale**: worlds are streamed against budgets; a frame's cost follows what is seen.
+- **Editor and scripting**: an editor on the same renderer, and rhai behind a scripting seam.
+- **Platforms**: Linux on Wayland and PipeWire first; Windows to follow.
+
+## Requirements
+
+- Stable Rust, plus nightly `rustfmt` for the formatter
+- `rust-formatter`, [`cargo-nextest`](https://nexte.st) and `cargo-audit`
+- To come with the renderer: a GPU and driver with Vulkan 1.4 and hardware ray tracing, a
+  Wayland session, and `slangc`
+
+## Checking
+
+```sh
+cargo xtask check    # format, advisories, clippy and tests
+cargo xtask help     # the other tasks
+```
+
+There is no CI; `cargo xtask check` is the gate.
+
+## Layout
+
+| Crate | |
+|---|---|
+| `laurus`, `laurus-editor` | The command and the editor |
+| `laurus-runtime` | The frame: world, schedules and the game plugin seam |
+| `laurus-scene`, `laurus-asset` | Scenes and prefabs; stored formats, import and cook |
+| `laurus-render`, `laurus-vk`, `laurus-shader` | The renderer, Vulkan behind a safe API, the shader build |
+| `laurus-color` | Colour science |
+| `laurus-platform`, `laurus-wayland` | The platform seam and its Wayland backend |
+| `laurus-input`, `laurus-audio`, `laurus-pipewire` | Input, sound and the PipeWire sink |
+| `laurus-script` | The scripting seam |
+| `laurus-core` | Shared vocabulary |
+| `xtask` | `cargo xtask`, the repository's own checks |
+
+## Licence
+
+AGPL-3.0-or-later; see [`LICENSE`](LICENSE).

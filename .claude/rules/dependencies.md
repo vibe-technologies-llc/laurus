@@ -68,7 +68,7 @@ and `CLAUDE.md` in the same commit, and says why in the commit message.
 
 `unsafe_code = "forbid"` is never downgraded locally. One crate is excepted: **`laurus-vk`**,
 which holds every `ash` call behind a safe API, so the renderer proper stays under `forbid`
-(hans left about 385 `unsafe` blocks inline in its renderer). Its manifest states its own
+(hans wrote `unsafe` about 385 times inline in its renderer). Its manifest states its own
 lints, allowing `unsafe_code`, denying `unsafe_op_in_unsafe_fn`, and keeping every clippy lint
 the workspace sets (`an_exception_keeps_every_clippy_lint_the_workspace_sets`). The exceptions
 are `UNSAFE_EXCEPTIONS` in the manifests test, and each must be a member.
