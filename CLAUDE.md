@@ -178,3 +178,5 @@ Decided; do not propose again without new evidence.
 - `cargo run --release -p laurus-editor -- <scene>` edits one; `--picture file.png` draws the
   editor into a file instead, which is how a change to it is looked at (`editor.md`).
 - `cargo build --profile profiling`: release with symbols.
+- A window of either on the person's own screen is for when they ask: the skill `run-laurus`
+  finds the session's environment and stops what it started by pid.
