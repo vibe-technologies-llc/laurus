@@ -1,0 +1,191 @@
+use std::sync::Arc;
+
+use bevy_ecs::{entity::Entity, hierarchy::ChildOf};
+use glam::{DVec3, Mat3, Quat, Vec2, Vec3};
+use laurus_physics::{
+    Body, Cast, Form, Forms, Grows, Moving, Past, Physics, Piece, Solid, Stem, Thicket, Walker,
+    Walking,
+};
+use laurus_scene::{Place, Strewn};
+
+use crate::yard::{A_SECOND, Yard, at, slab};
+
+const APART: f32 = 4.0;
+const STONE: &str = "stone.glb";
+
+struct InRows;
+
+impl Grows for InRows {
+    fn largest(&self) -> f32 {
+        2.0
+    }
+
+    fn grown_between(&self, least: Vec2, most: Vec2) -> Vec<Stem> {
+        let [first, end] =
+            [least, most].map(|at| (at / APART).ceil().to_array().map(|step| step as i32));
+
+        (first[1]..end[1])
+            .flat_map(|z| (first[0]..end[0]).map(move |x| Vec2::new(x as f32, z as f32) * APART))
+            .map(|at| Stem {
+                at: Vec3::new(at.x, 0.0, at.y),
+                turned: Quat::IDENTITY,
+                size: 2.0,
+            })
+            .collect()
+    }
+}
+
+fn trunk() -> Solid {
+    Solid {
+        shape: "cylinder".to_owned(),
+        ..slab([0.25, 2.0, 0.25])
+    }
+}
+
+fn strewn_over(yard: &mut Yard, stands: Place, solid: Solid) -> Entity {
+    let terrain = yard.put(stands);
+
+    yard.put((
+        Thicket(Arc::new(InRows)),
+        Strewn {
+            model: STONE.to_owned(),
+            ..Strewn::default()
+        },
+        solid,
+        ChildOf(terrain),
+    ))
+}
+
+fn is_felt(yard: &Yard, grove: Entity, at: DVec3) -> bool {
+    yard.world
+        .resource::<Physics>()
+        .within(at + DVec3::Y, 0.5, Past::default())
+        .iter()
+        .any(|(entity, _)| *entity == grove)
+}
+
+fn walked(yard: &mut Yard, walker: Entity, wanted: Vec3, steps: usize) -> DVec3 {
+    for _ in 0..steps {
+        if let Some(mut walking) = yard.world.get_mut::<Walking>(walker) {
+            walking.wanted = wanted;
+        }
+
+        yard.steps(1);
+    }
+
+    yard.at(walker)
+}
+
+#[test]
+fn a_trunk_stops_who_walks_and_is_there_only_while_someone_is_near_it() {
+    let mut yard = Yard::with_ground();
+
+    let grove = strewn_over(&mut yard, at([0.0; 3]), trunk());
+
+    let walker = yard.put((at([2.0, 0.05, 4.0]), Walker::default()));
+    let first = DVec3::new(4.0, 0.0, 4.0);
+    let afar = DVec3::new(32.0, 0.0, 32.0);
+
+    let stopped = walked(&mut yard, walker, Vec3::X * 2.0, A_SECOND * 2);
+
+    assert!((3.45..3.55).contains(&stopped.x), "{stopped}");
+    assert!(is_felt(&yard, grove, first));
+    assert!(!is_felt(&yard, grove, afar));
+
+    yard.world.get_mut::<Place>(walker).expect("a place").at = [34.0, 0.05, 34.0];
+    yard.steps(A_SECOND * 3);
+
+    assert!(!is_felt(&yard, grove, first));
+    assert!(is_felt(&yard, grove, afar));
+
+    yard.world.entity_mut(grove).remove::<Solid>();
+    yard.steps(1);
+
+    assert!(!is_felt(&yard, grove, afar));
+}
+
+#[test]
+fn what_rolls_is_stopped_by_a_trunk_that_stands_with_its_terrain() {
+    let mut yard = Yard::with_ground();
+    let stands = Place {
+        bearing: 90.0,
+        scale: 2.0,
+        ..at([-1.0, 0.0, 3.0])
+    };
+
+    let grove = strewn_over(&mut yard, stands, trunk());
+
+    let ball = yard.put((
+        at([3.0, 0.5, 3.0]),
+        Solid {
+            shape: "ball".to_owned(),
+            ..slab([1.0; 3])
+        },
+        Body::default(),
+        Moving {
+            velocity: Vec3::X * 6.0,
+            spin: Vec3::ZERO,
+        },
+    ));
+
+    yard.steps(A_SECOND);
+
+    let stopped = yard.at(ball);
+
+    assert!(stopped.x < 6.05, "{stopped}");
+    assert!(is_felt(&yard, grove, DVec3::new(7.0, 0.0, 3.0)));
+}
+
+#[test]
+fn what_is_solid_as_its_model_is_felt_once_the_model_is_here_and_alters_with_it() {
+    let mut yard = Yard::with_ground();
+    let hull = Solid {
+        shape: "hull".to_owned(),
+        ..Solid::default()
+    };
+    let first = DVec3::new(4.0, 0.0, 4.0);
+    let across = |half: f32| {
+        let corners = [-half, half].into_iter().flat_map(|x| {
+            [-half, half]
+                .into_iter()
+                .flat_map(move |y| [-half, half].map(|z| [x, y, z]))
+        });
+
+        Form::cast(
+            Cast::Hull,
+            &[Piece {
+                points: corners.collect(),
+                triangles: Vec::new(),
+                placed: vec![(Mat3::IDENTITY, Vec3::ZERO)],
+            }],
+        )
+    };
+    let gap = |yard: &Yard| {
+        yard.world
+            .resource::<Physics>()
+            .ray(
+                first + DVec3::new(-2.0, 0.1, 0.0),
+                Vec3::X,
+                2.0,
+                Past::default(),
+            )
+            .map(|met| met.distance)
+    };
+
+    strewn_over(&mut yard, at([0.0; 3]), hull);
+    yard.put((at([2.0, 0.05, 1.5]), Walker::default()));
+    yard.steps(2);
+
+    assert_eq!(gap(&yard), None);
+
+    for (half, wanted) in [(0.25, 1.5), (0.5, 1.0)] {
+        yard.world
+            .resource_mut::<Forms>()
+            .keep(STONE.to_owned(), Cast::Hull, across(half));
+        yard.steps(2);
+
+        let found = gap(&yard).expect("a stone");
+
+        assert!((found - wanted).abs() < 1e-3, "{found} against {wanted}");
+    }
+}

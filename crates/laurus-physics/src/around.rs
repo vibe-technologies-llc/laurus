@@ -315,6 +315,14 @@ impl Around {
                     }
                 }
 
+                TypedShape::HeightField(ground) => {
+                    let within = region.transform_by(&pose.inverse());
+
+                    ground.map_elements_in_local_aabb(&within, &mut |_, triangle| {
+                        sees([triangle.a, triangle.b, triangle.c], 0.0);
+                    });
+                }
+
                 TypedShape::Cuboid(cuboid) => each_of(cuboid.to_trimesh(), sees),
                 TypedShape::ConvexPolyhedron(hull) => each_of(hull.to_trimesh(), sees),
 

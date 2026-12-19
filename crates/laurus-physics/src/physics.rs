@@ -22,6 +22,7 @@ use rapier3d_f64::{
 use crate::{
     form::{pose, vector},
     layers::Layers,
+    thickets::Thickets,
 };
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Component)]
@@ -55,6 +56,7 @@ pub struct Past<'a> {
 pub struct Physics {
     pub(crate) world: PhysicsWorld,
     pub(crate) layers: Layers,
+    pub(crate) thickets: Thickets,
     let_go_bodies: Vec<RigidBodyHandle>,
     let_go_solids: Vec<ColliderHandle>,
     ground: Option<RigidBodyHandle>,

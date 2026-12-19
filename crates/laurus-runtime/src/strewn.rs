@@ -9,9 +9,15 @@ use std::{
     time::Duration,
 };
 
-use bevy_ecs::{entity::Entity, hierarchy::ChildOf, query::Without, world::World as Entities};
-use glam::Vec3;
+use bevy_ecs::{
+    entity::Entity,
+    hierarchy::ChildOf,
+    query::{With, Without},
+    world::World as Entities,
+};
+use glam::{Vec2, Vec3};
 use laurus_asset::{Ground, Library, PatchId, Sowing, Wanted};
+use laurus_physics::{Grows, Stem, Thicket};
 use laurus_render::{BedId, Crowd, Detail, Details, ParcelId, World};
 use laurus_scene::{Standing, Strewn};
 
@@ -19,7 +25,7 @@ use crate::{
     error::{Error, Result},
     regions::Afar,
     roots::Roots,
-    strewn::bringing::{Bringer, Brought, Grows, Need, OfTriangles, Patch},
+    strewn::bringing::{Bringer, Brought, Need, OfTriangles, Patch, Sapling},
     terrains::{Sight, Terrains},
     watch::Watcher,
 };
@@ -52,9 +58,15 @@ struct Sown {
     unseen: Duration,
 }
 
+struct Growing {
+    ground: Arc<Ground>,
+    sowing: Arc<Sowing>,
+}
+
 struct Field {
     asked: Asked,
     sowing: Arc<Sowing>,
+    grows: Arc<dyn Grows>,
     number: u64,
     sown: BTreeMap<PatchId, Sown>,
     near: Vec<PatchId>,
@@ -104,6 +116,24 @@ impl PartialEq for Asked {
         self.strewn == other.strewn
             && self.painted_written == other.painted_written
             && Arc::ptr_eq(&self.ground, &other.ground)
+    }
+}
+
+impl Grows for Growing {
+    fn largest(&self) -> f32 {
+        self.sowing.largest()
+    }
+
+    fn grown_between(&self, least: Vec2, most: Vec2) -> Vec<Stem> {
+        self.ground
+            .grown_between(&self.sowing, least, most)
+            .iter()
+            .map(|grown| Stem {
+                at: grown.at,
+                turned: grown.turned(),
+                size: grown.size,
+            })
+            .collect()
     }
 }
 
@@ -269,6 +299,10 @@ impl Held {
             .any(|known| known == asked)
     }
 
+    fn seen(&self) -> Option<&Field> {
+        self.stands.as_ref().or(self.next.as_ref())
+    }
+
     fn goes(self, world: &mut World) {
         for field in self.stands.into_iter().chain(self.next) {
             field.goes(world);
@@ -361,8 +395,38 @@ impl Strewing {
             .filter_map(|stands| self.follows_one(stands, world, sight, passed))
             .collect();
 
+        self.can_be_felt(entities);
+
         if let (None, Some((need, waited))) = (&self.coming, needs.into_iter().next()) {
             self.send_for(need, waited);
+        }
+    }
+
+    fn can_be_felt(&self, entities: &mut Entities) {
+        let no_longer_there: Vec<Entity> = entities
+            .query_filtered::<Entity, With<Thicket>>()
+            .iter(entities)
+            .filter(|entity| !self.held.contains_key(entity))
+            .collect();
+
+        for entity in no_longer_there {
+            entities.entity_mut(entity).remove::<Thicket>();
+        }
+
+        for (entity, held) in &self.held {
+            let Some(Field { grows, .. }) = held.seen() else {
+                continue;
+            };
+            let Ok(mut entity) = entities.get_entity_mut(*entity) else {
+                continue;
+            };
+
+            if !entity
+                .get::<Thicket>()
+                .is_some_and(|thicket| thicket.is_of(grows))
+            {
+                entity.insert(Thicket(Arc::clone(grows)));
+            }
         }
     }
 
@@ -503,7 +567,7 @@ impl Strewing {
 
         match (brought, waited) {
             (
-                Brought::Model(Grows {
+                Brought::Model(Sapling {
                     details,
                     metres,
                     parcel,
@@ -525,9 +589,14 @@ impl Strewing {
             (Brought::Sowing(sowing), Waited::Sowing { entity, asked }) => {
                 self.fields_made += 1;
 
+                let sowing = Arc::new(sowing);
                 let field = Field {
                     asked: asked.clone(),
-                    sowing: Arc::new(sowing),
+                    grows: Arc::new(Growing {
+                        ground: Arc::clone(&asked.ground),
+                        sowing: Arc::clone(&sowing),
+                    }),
+                    sowing,
                     number: self.fields_made,
                     sown: BTreeMap::new(),
                     near: Vec::new(),
@@ -650,7 +719,7 @@ impl Strewing {
 
     pub fn stood_into(&self, entities: &Entities, angle_of_a_pixel: f32, crowds: &mut Vec<Crowd>) {
         for (entity, held) in &self.held {
-            let Some(field) = held.stands.as_ref().or(held.next.as_ref()) else {
+            let Some(field) = held.seen() else {
                 continue;
             };
             let Some(dress) = self.dresses.get(&field.asked.strewn.model) else {

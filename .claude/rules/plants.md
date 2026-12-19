@@ -9,6 +9,7 @@ paths:
   - "crates/laurus-runtime/src/strewn.rs"
   - "crates/laurus-runtime/src/strewn/**"
   - "crates/laurus-runtime/tests/strewn.rs"
+  - "crates/laurus-physics/src/thickets.rs"
   - "crates/laurus-scene/src/parts.rs"
 ---
 
@@ -49,4 +50,13 @@ paths:
 - **Leaves and blades let light through** (`render.md`): `Plant` writes the share into its materials, for grass and broad
   leaves nearly as much as they throw back and for needles little of it. Without it a meadow seen against the sun was
   black. It costs about a millisecond of the meadow's.
-- A plant is not solid yet (`docs/FEATURES.md`).
+
+## Solid ones
+
+- **A `solid` beside the `strewn` says what of a plant stops people**: a `cylinder` for a trunk, whose middle is the foot of
+  the plant, so half of its height is under the ground; a `hull` for a stone. Grass has none. A `mesh` is copied for each
+  plant, so it is for what has few triangles.
+- **It is felt where it is drawn**: `Ground::grown_between` asks the same chances as `Ground::grown_in`, of the few numbers
+  that can land there, and `Grown::turned` turns it as the shader does. Every pixel of a patch of stones is held to a ray
+  (`stones_strewn_about_are_felt_as_they_are_around_who_walks_and_nowhere_else`). What thins with distance is
+  still felt, and what the wind bows is felt upright.

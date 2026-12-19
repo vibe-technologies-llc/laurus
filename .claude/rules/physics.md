@@ -120,6 +120,20 @@ half of a dense model's triangles go, and what is left stays where it was. **Wha
 through is not solid**: leaves and curtains are walked through. Intel's Sponza takes 80 ms and
 Bistro 120 ms.
 
+## What is strewn
+
+A `strewn` part with a `solid` beside it makes each plant solid, its size that of the plant as its model is and grown with
+it (`thickets.rs`, `plants.md`).
+
+- **Only what is near a `walker` or a loose body is there**, in cells of `METRES_OF_A_CELL` over the terrain, made in the step
+  something comes near and let go `STEPS_KEPT_WHILE_NOTHING_IS_NEAR` after. A million trees cost what stands around who
+  is among them (`a_trunk_stops_who_walks_and_is_there_only_while_someone_is_near_it`).
+- **So a ray, a sweep and `within` meet a trunk only where something moves near it**; a shot across a wood passes
+  through (`docs/FEATURES.md`).
+- **What grows is asked through `Grows`**, which knows nothing of terrains; the runtime answers from the sowing that is
+  drawn, so nothing is stored or sent. All of them are the one entity, which is what is met and touched.
+- Such an entity is no solid of its own: `bodies_take_their_places` passes it by.
+
 ## The walk
 
 `walking.rs` and `around.rs` are our own, over rapier's broad phase only. Rapier's controller was
@@ -131,6 +145,8 @@ three halls and a tenth of one as a rule.
   as theirs, balls and capsules as points and lines with a round, and everything after is arithmetic
   on that list. A cast is Newton's method on a distance that is convex along a line, so it never
   steps past what it would meet.
+- **Each kind of shape is gathered by a case of its own**, and one without is walked through in silence, as
+  terrains were until `a_walker_stands_on_a_terrain_and_follows_its_hills`.
 - **It keeps a centimetre from everything** and measures from a little behind where it is, so
   touching is never a case of its own.
 - **On foot it tries the ground first and steps up only when stopped**: up by `step`, along, and

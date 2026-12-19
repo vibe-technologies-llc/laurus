@@ -1,6 +1,6 @@
 use glam::{DVec3, Vec3};
-use laurus_physics::{Body, Solid, Touches, Walker, Walking};
-use laurus_scene::Place;
+use laurus_physics::{Body, Cast, Form, Forms, Solid, Touches, Walker, Walking};
+use laurus_scene::{Place, Terrain};
 
 use crate::yard::{A_SECOND, Yard, at, slab};
 
@@ -220,4 +220,51 @@ fn a_walker_stands_on_every_shape_there_is() {
             "{shape}: {stands}"
         );
     }
+}
+
+#[test]
+fn a_walker_stands_on_a_terrain_and_follows_its_hills() {
+    const ACROSS: f64 = 64.0;
+    const RISES: f64 = 8.0;
+    const SAMPLES: usize = 65;
+
+    let height = |at: f64| 0.5 + 0.5 * (at * 0.3).sin();
+    let mut yard = Yard::empty();
+
+    let hills = Form::ground(SAMPLES, SAMPLES, |x, _| {
+        height(x as f64 / (SAMPLES - 1) as f64 * ACROSS - ACROSS / 2.0)
+    })
+    .expect("a ground");
+
+    yard.world
+        .resource_mut::<Forms>()
+        .keep("hills".to_owned(), Cast::Mesh, hills);
+    yard.put((
+        at([0.0; 3]),
+        Terrain {
+            heights: "hills".to_owned(),
+            across: ACROSS as f32,
+            rises: RISES as f32,
+        },
+        Solid {
+            shape: "mesh".to_owned(),
+            ..Solid::default()
+        },
+    ));
+
+    let walker = yard.put((at([0.0, 6.0, 0.0]), Walker::default()));
+
+    walks(&mut yard, walker, Vec3::ZERO, A_SECOND);
+
+    for _ in 0..8 {
+        walks(&mut yard, walker, Vec3::X * 2.0, A_SECOND / 2);
+
+        let walked = yard.at(walker);
+        let above = walked.y - height(walked.x) * RISES;
+
+        assert!((-0.05..0.2).contains(&above), "{walked}: {above}");
+        assert!(yard.world.get::<Walking>(walker).expect("it walks").stands);
+    }
+
+    assert!(yard.at(walker).x > 6.0);
 }

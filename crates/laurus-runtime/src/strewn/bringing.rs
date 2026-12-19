@@ -28,7 +28,7 @@ pub struct OfTriangles {
     pub triangles: usize,
 }
 
-pub struct Grows {
+pub struct Sapling {
     pub details: Vec<OfTriangles>,
     pub metres: f32,
     pub parcel: Parcel,
@@ -56,7 +56,7 @@ pub enum Need {
 }
 
 pub enum Brought {
-    Model(Grows),
+    Model(Sapling),
     Sowing(Sowing),
     Patches { number: u64, patches: Vec<Patch> },
 }
@@ -151,7 +151,7 @@ fn sown(
 }
 
 impl Bringer {
-    fn model(&self, file: &str, mut loader: Loader) -> Result<Grows> {
+    fn model(&self, file: &str, mut loader: Loader) -> Result<Sapling> {
         self.eye.on(file);
 
         let found = self.roots.found(file)?;
@@ -197,7 +197,7 @@ impl Bringer {
             "brought in what is strewn about"
         );
 
-        Ok(Grows {
+        Ok(Sapling {
             details,
             metres: metres_of(&model),
             parcel: loader.parcel().map_err(render)?,

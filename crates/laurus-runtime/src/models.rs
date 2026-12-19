@@ -17,7 +17,7 @@ use laurus_render::{
     ColoursIn, Cone, Cut, Exposure, Finish, Inside, Lamp, Loader, Material, MaterialId, MeshId,
     Parcel, ParcelId, Placing, RoughnessIn, Shape, Texels, TextureId, Textured, View, World,
 };
-use laurus_scene::{self as scene, Standing};
+use laurus_scene::{self as scene, Standing, Strewn};
 use rayon::prelude::*;
 
 use crate::{
@@ -717,6 +717,20 @@ fn needs_of(models: impl Iterator<Item = (scene::Model, Option<Solid>)>) -> Vec<
     needs
 }
 
+fn only_felt(strewn: &Strewn, solid: &Solid) -> Option<Need> {
+    let cast = solid.cast().filter(|_| !strewn.model.is_empty())?;
+
+    Some(Need {
+        asked: scene::Model {
+            file: strewn.model.clone(),
+            ..scene::Model::default()
+        },
+        is_seen: false,
+        only_moves: false,
+        casts: BTreeSet::from([cast]),
+    })
+}
+
 fn only_moves(file: &str) -> Need {
     Need {
         asked: scene::Model {
@@ -768,8 +782,14 @@ impl Models {
             .filter_map(|entity| Some(entity.part::<Motion>()?.clips_of))
             .filter(|file| !file.is_empty())
             .collect();
+        let strewn = written
+            .entities
+            .values()
+            .filter_map(|entity| only_felt(&entity.part()?, &entity.part()?));
+
         let needs = needs_of(asked)
             .into_iter()
+            .chain(strewn)
             .chain(moves.iter().map(|file| only_moves(file)));
 
         for mut need in needs {
@@ -883,9 +903,29 @@ impl Models {
             }
         }
 
+        lacking.extend(self.felt_lacking(entities));
         lacking.extend(self.moves_lacking(entities));
 
         lacking
+    }
+
+    fn felt_lacking(&self, entities: &mut Entities) -> Vec<Need> {
+        let mut strewn = entities.query_filtered::<(&Strewn, &Solid), Without<Afar>>();
+        let forms = entities.resource::<Forms>();
+
+        strewn
+            .iter(entities)
+            .filter_map(|(strewn, solid)| only_felt(strewn, solid))
+            .filter(|need| {
+                let file = &need.asked.file;
+                let outdated = self.forms_outdated.get(file);
+
+                need.casts.iter().any(|cast| {
+                    !forms.has(file, *cast)
+                        || outdated.is_some_and(|outdated| outdated.contains(cast))
+                })
+            })
+            .collect()
     }
 
     fn moves_lacking(&mut self, entities: &mut Entities) -> Vec<Need> {

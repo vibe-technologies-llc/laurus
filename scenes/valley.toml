@@ -108,6 +108,9 @@ sinks = 0.1
 gathers = 40.0
 number = 2
 
+[entities.stones.solid]
+shape = "hull"
+
 [entities.bushes]
 parent = "hills"
 
@@ -138,6 +141,10 @@ lowest = 252.0
 highest = 290.0
 number = 4
 
+[entities.broadleaves.solid]
+shape = "cylinder"
+size = [0.46, 5.0, 0.46]
+
 [entities.conifers]
 parent = "hills"
 
@@ -152,6 +159,10 @@ steepest = 36.0
 lowest = 258.0
 highest = 440.0
 number = 5
+
+[entities.conifers.solid]
+shape = "cylinder"
+size = [0.5, 5.0, 0.5]
 
 [entities.shore]
 name = "shore"
@@ -177,3 +188,14 @@ view.field = 60.0
 name = "peaks"
 place = { at = [60.0, 304.2, 60.0], bearing = 235.0, pitch = -4.0 }
 view.field = 50.0
+
+[entities.person]
+place.at = [-60.0, 281.0, 620.0]
+walker = {}
+person = {}
+
+[entities.eyes]
+parent = "person"
+name = "on foot"
+place = { at = [0.0, 1.65, 0.0], bearing = 60.0 }
+view = { rank = 10, field = 62.0 }

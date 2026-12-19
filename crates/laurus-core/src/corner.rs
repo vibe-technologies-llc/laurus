@@ -31,7 +31,7 @@ fn unit(of: Vector) -> Option<Vector> {
     (length.is_finite() && length > 0.0).then(|| of.map(|part| part / length))
 }
 
-fn across(normal: Vector) -> [Vector; 2] {
+pub fn across(normal: [f32; 3]) -> [[f32; 3]; 2] {
     let sign = if normal[2] < 0.0 { -1.0 } else { 1.0 };
     let a = -1.0 / (sign + normal[2]);
     let b = normal[0] * normal[1] * a;

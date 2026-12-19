@@ -16,7 +16,8 @@ use laurus_interface::{
 };
 use laurus_physics::{
     Body, Fluid, Forms, Hinge, Physics, Rope, Slider, Socket, Solid, Spring, Touches, Walker, Weld,
-    bodies_move, bodies_take_their_places, fluids_push, joints_break, joints_hold, walkers_walk,
+    bodies_move, bodies_take_their_places, fluids_push, joints_break, joints_hold, thickets_stand,
+    walkers_walk,
 };
 use laurus_render::Reveal;
 use laurus_scene::{
@@ -236,6 +237,7 @@ impl Default for Game {
         fixed.add_systems(
             (
                 bodies_take_their_places,
+                thickets_stand,
                 joints_hold,
                 fluids_push,
                 bodies_move,

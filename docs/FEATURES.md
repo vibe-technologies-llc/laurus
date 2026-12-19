@@ -92,10 +92,9 @@ Laurus is for open worlds. These are what "a frame's cost follows what is seen" 
 - [M] **Regions, further.** Contents come and go as one nears them (`regions.md`). Left: a scene cut into
   regions by the editor, by a grid or by what is chosen, and their reach shown in the view; a
   budget of memory that goes before a reach does; and regions that come sooner the way one is going.
-- [M · 0.1.0] **Trunks one cannot walk through**: what is strewn and large enough to stop a person is solid around
-  who walks and what rolls, and not as bodies a million.
 - [M] **Plants, further** (`plants.md`). Left: painting them in the editor; a box to strew in for what has no terrain; grass
-  that bends under who treads on it; and thick growth that costs fewer rays.
+  that bends under who treads on it; rays and sweeps of a script that meet a trunk nothing moves near; and thick
+  growth that costs fewer rays.
 - [L · 0.1.0] **Shaping terrain in the editor**: raising, smoothing and flattening it with a brush, and painting
   its covers and what is strewn over it.
 - [M] **Terrain, further.** A terrain is one picture held whole (`terrain.md`). Left: several side by side that meet without a seam, each a region; stones

@@ -8,7 +8,7 @@ use bevy_ecs::{
     system::{Commands, Query, Res, ResMut, SystemParam},
 };
 use glam::{DQuat, DVec3, Mat3};
-use laurus_scene::{Between, Clock, Model, Place, Standing, Terrain, truly_standing};
+use laurus_scene::{Between, Clock, Model, Place, Standing, Strewn, Terrain, truly_standing};
 
 use crate::{
     fluids::Fluid,
@@ -25,6 +25,7 @@ type Bodies<'a> = (
     Option<Ref<'a, Walker>>,
     Option<&'a mut Embodied>,
 );
+type AsOneThing = (With<Solid>, Without<Strewn>);
 type Solids<'a> = (
     Entity,
     &'a Solid,
@@ -36,6 +37,7 @@ type Solids<'a> = (
 );
 type ToBeBuilt = (
     With<Solid>,
+    Without<Strewn>,
     Or<(
         Changed<Solid>,
         Changed<Model>,
@@ -48,7 +50,7 @@ type ToBeBuilt = (
 type PutElsewhere = Or<(Changed<Place>, Changed<ChildOf>)>;
 type IsABody = Or<(With<Body>, With<Walker>)>;
 type NoLongerABody = (With<Embodied>, Without<Body>, Without<Walker>);
-type NoLongerSolid = (With<InSolids>, Without<Solid>);
+type NoLongerSolid = (With<InSolids>, Or<(Without<Solid>, With<Strewn>)>);
 
 #[derive(SystemParam)]
 pub struct Changes<'w, 's> {
@@ -65,7 +67,7 @@ pub fn bodies_take_their_places(
     whereabouts: Whereabouts<'_, '_>,
     changes: Changes<'_, '_>,
     mut bodies: Query<'_, '_, Bodies<'_>, IsABody>,
-    mut solids: Query<'_, '_, Solids<'_>>,
+    mut solids: Query<'_, '_, Solids<'_>, AsOneThing>,
 ) {
     for entity in &changes.no_longer_bodies {
         commands

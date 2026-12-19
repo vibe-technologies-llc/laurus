@@ -1,7 +1,10 @@
 use std::{fs, ops::Range, time::Duration};
 
+use glam::DVec3;
 use laurus_asset::Heights;
+use laurus_physics::{Past, Physics};
 use laurus_runtime::{Capture, Filming, Game, Plant, Size, Stage, captured, plant_into};
+use laurus_scene::{Id, Known};
 
 use crate::{
     gpu_is_skipped,
@@ -48,6 +51,39 @@ name = "above"
 place = { at = [0.0, 45.0, 0.0], pitch = -90.0 }
 view = { field = 50.0 }
 "#;
+
+const FIELD: &str = r#"
+laurus = "scene"
+version = 1
+
+[entities.field]
+terrain = { heights = "field.png", across = 128.0, rises = 1.0 }
+solid = { shape = "mesh" }
+
+[entities.red]
+parent = "field"
+ground = { tint = [0.5, 0.05, 0.05] }
+
+[entities.stones]
+parent = "field"
+strewn = { model = "stone.glb", a_square_metre = 1.0, number = 3 }
+solid = { shape = "hull" }
+
+[entities.someone]
+place.at = [7.0, 0.6, -1.0]
+walker = {}
+
+[entities.above]
+name = "above"
+place = { at = [3.0, 40.5, -5.0], pitch = -90.0 }
+view = { field = 5.0 }
+"#;
+const SQUARE: Size = Size {
+    width: 192,
+    height: 192,
+};
+const FIELD_OF_IT: f64 = 5.0;
+const LEAST_ALIKE: f32 = 0.85;
 
 #[test]
 fn what_is_strewn_over_a_terrain_grows_where_it_is_let_and_what_is_not_there_is_said() {
@@ -103,4 +139,89 @@ fn what_is_strewn_over_a_terrain_grows_where_it_is_let_and_what_is_not_there_is_
     assert!(low < HARDLY_ANY, "{low}");
     assert!(stage.missing().iter().eq(["gone.glb"]));
     assert_eq!(gpu.complaints().heard, 0, "{:?}", gpu.complaints().kept);
+}
+
+#[test]
+fn stones_strewn_about_are_felt_as_they_are_around_who_walks_and_nowhere_else() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let scratch = Scratch::with_a_scene();
+    let gpu = gpu();
+    let into = scratch.path("shown.png");
+    let heights = Heights::made(SAMPLES, SAMPLES, |_, _| 0.5);
+
+    fs::write(scratch.path("field.png"), heights.as_png()).expect("a picture");
+    fs::write(scratch.path("scene.toml"), FIELD).expect("a scene");
+    plant_into(&scratch.path("stone.glb"), Plant::Stone, 1).expect("a plant");
+
+    let mut stage = Stage::open(
+        &gpu,
+        &scratch.path("scene.toml"),
+        &scratch.folders(),
+        Game::default(),
+    )
+    .expect("a scene");
+
+    stage.play_for(Duration::from_millis(200));
+
+    let world = &stage.game.world;
+    let stones = world
+        .resource::<Known>()
+        .entity(&Id::new("stones").expect("an id"))
+        .expect("they are there");
+
+    let is_met = |from: DVec3, toward: DVec3| {
+        world
+            .resource::<Physics>()
+            .ray(from, toward.as_vec3(), 60.0, Past::default())
+            .is_some_and(|met| met.entity == stones)
+    };
+    let seen_along = |pixel: usize| {
+        let [across, down] = [pixel % SQUARE.width as usize, pixel / SQUARE.width as usize]
+            .map(|at| (at as f64 + 0.5) / f64::from(SQUARE.width) * 2.0 - 1.0);
+        let half = (FIELD_OF_IT.to_radians() * 0.5).tan();
+
+        DVec3::new(across * half, -1.0, down * half)
+    };
+
+    let pixels = (SQUARE.width * SQUARE.height) as usize;
+    let felt: Vec<bool> = (0..pixels)
+        .map(|pixel| is_met(DVec3::new(3.0, 40.5, -5.0), seen_along(pixel)))
+        .collect();
+    let felt_afar =
+        (0..pixels).any(|pixel| is_met(DVec3::new(-40.0, 40.5, 40.0), seen_along(pixel)));
+
+    let capture = Capture {
+        view: Some("above"),
+        size: SQUARE,
+        frames: 8,
+        filming: Filming::Settled,
+        hdr: false,
+        into: &into,
+    };
+
+    captured(&gpu, &mut stage, &capture).expect("a capture");
+
+    let (_, shown) = shown(&into);
+    let seen: Vec<bool> = shown
+        .as_chunks::<3>()
+        .0
+        .iter()
+        .map(|[red, green, _]| red.saturating_sub(*green) < LESS_RED)
+        .collect();
+    let share_of_either = |is_counted: fn(bool, bool) -> bool| {
+        felt.iter()
+            .zip(&seen)
+            .filter(|(felt, seen)| is_counted(**felt, **seen))
+            .count() as f32
+    };
+    let alike =
+        share_of_either(|felt, seen| felt && seen) / share_of_either(|felt, seen| felt || seen);
+
+    assert!(felt.iter().filter(|felt| **felt).count() > pixels / 50);
+    assert!(alike > LEAST_ALIKE, "{alike}");
+    assert!(!felt_afar);
+    assert!(stage.missing().is_empty());
 }

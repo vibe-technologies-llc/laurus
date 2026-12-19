@@ -1,6 +1,7 @@
 use std::f32::consts::TAU;
 
-use glam::{Vec2, Vec3};
+use glam::{Mat3, Quat, Vec2, Vec3};
+use laurus_core::across;
 
 use crate::terrain::{Covering, Ground, relief::rolling};
 
@@ -35,6 +36,15 @@ pub struct Grown {
     pub turn: f32,
     pub size: f32,
     pub goes_at: f32,
+}
+
+#[derive(Clone, Copy)]
+struct Plot {
+    stands: f32,
+    across: u32,
+    cell: f32,
+    corner: Vec2,
+    goes_at: [f32; 2],
 }
 
 struct Chance(u64);
@@ -91,6 +101,16 @@ impl Sowing {
         let share = ((found - least) / (most - least)).clamp(0.0, 1.0);
 
         share * share * (3.0 - 2.0 * share)
+    }
+}
+
+impl Grown {
+    pub fn turned(&self) -> Quat {
+        let [first, second] = across(self.up.to_array()).map(Vec3::from);
+
+        let x = first * self.turn.cos() + second * self.turn.sin();
+
+        Quat::from_mat3(&Mat3::from_cols(x, self.up, x.cross(self.up)))
     }
 }
 
@@ -152,11 +172,10 @@ impl Ground {
             })
     }
 
-    pub fn grown_in(&self, sowing: &Sowing, patch: PatchId) -> Vec<Grown> {
+    fn plot_of(&self, sowing: &Sowing, patch: PatchId) -> Plot {
         let top = self.top_of(sowing);
         let PatchId { level, x, z } = patch;
         let metres = sowing.metres_of(level);
-        let [least, most] = patch.goes_at(top);
 
         let left = if level == top {
             1.0
@@ -167,13 +186,72 @@ impl Ground {
         let wanted = STAND_IN_A_PATCH * left;
         let across = wanted.sqrt().ceil().min(MOST_ACROSS_A_PATCH);
 
-        let stands = wanted / (across * across);
-        let across = across as u32;
-        let cell = metres / across as f32;
         let half = self.size() * 0.5;
-        let corner = Vec2::new(x as f32, z as f32) * metres - Vec2::new(half.x, half.z);
 
-        (0..across * across)
+        Plot {
+            stands: wanted / (across * across),
+            across: across as u32,
+            cell: metres / across,
+            corner: Vec2::new(x as f32, z as f32) * metres - Vec2::new(half.x, half.z),
+            goes_at: patch.goes_at(top),
+        }
+    }
+
+    pub fn grown_in(&self, sowing: &Sowing, patch: PatchId) -> Vec<Grown> {
+        let plot = self.plot_of(sowing, patch);
+
+        self.grown_of(sowing, patch, plot, 0..plot.across * plot.across)
+    }
+
+    pub fn grown_between(&self, sowing: &Sowing, least: Vec2, most: Vec2) -> Vec<Grown> {
+        let middle = (least + most) * 0.5;
+        let reach = (most - least).max_element() * 0.5;
+        let around = Vec3::new(middle.x, 0.0, middle.y);
+
+        (0..=self.top_of(sowing))
+            .flat_map(|level| self.patches_near(sowing, level, around, reach))
+            .flat_map(|patch| {
+                let plot = self.plot_of(sowing, patch);
+                let cells = |from: f32, to: f32| {
+                    let last = plot.across as f32 - 1.0;
+
+                    (from / plot.cell).floor().clamp(0.0, last) as u32
+                        ..=(to / plot.cell).floor().clamp(0.0, last) as u32
+                };
+
+                let [from, to] = [least - plot.corner, most - plot.corner];
+
+                let numbers = cells(from.y, to.y).flat_map(|down| {
+                    cells(from.x, to.x).map(move |across| down * plot.across + across)
+                });
+
+                self.grown_of(sowing, patch, plot, numbers)
+            })
+            .filter(|grown| {
+                let at = Vec2::new(grown.at.x, grown.at.z);
+
+                at.cmpge(least).all() && at.cmplt(most).all()
+            })
+            .collect()
+    }
+
+    fn grown_of(
+        &self,
+        sowing: &Sowing,
+        patch: PatchId,
+        plot: Plot,
+        numbers: impl Iterator<Item = u32>,
+    ) -> Vec<Grown> {
+        let PatchId { level, x, z } = patch;
+        let Plot {
+            stands,
+            across,
+            cell,
+            corner,
+            goes_at: [least, most],
+        } = plot;
+
+        numbers
             .filter_map(|number| {
                 let mut chance = Chance::of([sowing.number, level, x, z, number, 0]);
 
@@ -211,9 +289,9 @@ impl Ground {
 mod tests {
     use std::sync::Arc;
 
-    use glam::Vec3;
+    use glam::{Vec2, Vec3};
 
-    use super::{PatchId, Sowing};
+    use super::{Grown, PatchId, Sowing};
     use crate::terrain::{Covering, Ground, Heights, Lay};
 
     const ACROSS: f32 = 512.0;
@@ -309,6 +387,40 @@ mod tests {
                 .patches_near(&sowing, 1, (least + most) * 0.5, 1.0)
                 .eq([patch])
         );
+    }
+
+    #[test]
+    fn what_grows_between_two_corners_is_what_the_patches_grow_there() {
+        let ground = ground();
+        let sowing = sowing();
+        let [least, most] = [Vec2::new(-31.0, 12.5), Vec2::new(-19.0, 24.5)];
+
+        let in_order = |mut grown: Vec<Grown>| {
+            grown.sort_by(|one, other| one.at.x.total_cmp(&other.at.x));
+            grown
+        };
+        let between = in_order(ground.grown_between(&sowing, least, most));
+        let wanted = in_order(
+            (0..=ground.top_of(&sowing))
+                .flat_map(|level| all_of(&ground, &sowing, level))
+                .flat_map(|patch| ground.grown_in(&sowing, patch))
+                .filter(|one| {
+                    (least.x..most.x).contains(&one.at.x) && (least.y..most.y).contains(&one.at.z)
+                })
+                .collect(),
+        );
+
+        assert!(between.len() > 40, "{}", between.len());
+        assert_eq!(between, wanted);
+        assert!(
+            ground
+                .grown_between(&sowing, Vec2::splat(ACROSS), Vec2::splat(ACROSS + 9.0))
+                .is_empty()
+        );
+
+        for one in &between {
+            assert!((one.turned() * Vec3::Y).abs_diff_eq(one.up, 1e-5));
+        }
     }
 
     #[test]

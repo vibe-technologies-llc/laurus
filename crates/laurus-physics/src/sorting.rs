@@ -129,22 +129,48 @@ fn shapes_of(
     forms: &Forms,
     scale: f64,
 ) -> Option<Vec<(Pose, SharedShape)>> {
+    match solid.cast() {
+        Some(cast) => cast_of(cast, looks, forms, scale),
+        None => plain_shape_of(solid, scale).map(|shape| vec![(Pose::IDENTITY, shape)]),
+    }
+}
+
+pub fn plain_shape_of(solid: &Solid, scale: f64) -> Option<SharedShape> {
     let [width, height, depth] = solid.size.map(|across| across * scale / 2.0);
-    let one = |shape| Some(vec![(Pose::IDENTITY, shape)]);
 
     match solid.shape() {
-        Shape::Box => one(SharedShape::cuboid(width, height, depth)),
-        Shape::Ball => one(SharedShape::ball(width)),
-        Shape::Cylinder => one(SharedShape::cylinder(height, width)),
+        Shape::Box => Some(SharedShape::cuboid(width, height, depth)),
+        Shape::Ball => Some(SharedShape::ball(width)),
+        Shape::Cylinder => Some(SharedShape::cylinder(height, width)),
 
         Shape::Capsule => {
             let round = width.min(height);
 
-            one(SharedShape::capsule_y(height - round, round))
+            Some(SharedShape::capsule_y(height - round, round))
         }
 
-        Shape::Cast(cast) => cast_of(cast, looks, forms, scale),
+        Shape::Cast(_) => None,
     }
+}
+
+pub fn made_of(solid: &Solid, shape: SharedShape) -> ColliderBuilder {
+    let told_of = if solid.lets_through {
+        ActiveCollisionTypes::all()
+    } else {
+        ActiveCollisionTypes::default()
+    };
+
+    ColliderBuilder::new(shape)
+        .friction(f64::from(solid.friction))
+        .restitution(f64::from(solid.bounce))
+        .density(f64::from(solid.density))
+        .sensor(solid.lets_through)
+        .active_collision_types(told_of)
+        .active_events(if solid.lets_through {
+            ActiveEvents::COLLISION_EVENTS
+        } else {
+            ActiveEvents::empty()
+        })
 }
 
 pub struct Sorting<'a, 'w, 's> {
@@ -345,11 +371,8 @@ impl Sorting<'_, '_, '_> {
         let solids = shapes
             .into_iter()
             .map(|(part, shape)| {
-                let built = ColliderBuilder::new(shape)
+                let built = made_of(solid, shape)
                     .position(within * part)
-                    .friction(f64::from(solid.friction))
-                    .restitution(f64::from(solid.bounce))
-                    .density(f64::from(solid.density))
                     .sensor(lets_through)
                     .active_events(tells)
                     .active_collision_types(told_of)
