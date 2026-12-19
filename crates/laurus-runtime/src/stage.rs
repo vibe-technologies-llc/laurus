@@ -8,7 +8,7 @@ use laurus_asset::{Library, Light, Made, Model, Wanted};
 use laurus_color::{Chromaticity, Primaries};
 use laurus_platform::Size;
 use laurus_render::{
-    ColoursIn, Cone, Cut, Exposure, Finish, Gpu, Lamp, Loader, Material, MaterialId, MeshId,
+    ColoursIn, Cone, Cut, Exposure, Finish, Fog, Gpu, Lamp, Loader, Material, MaterialId, MeshId,
     Placing, Room, RoughnessIn, Scene, Shape, Sky, Texels, TextureId, Textured, View, World,
 };
 use laurus_scene as scene;
@@ -21,6 +21,7 @@ const MOST_BYTES_OF_A_SCENE: u64 = 16 << 20;
 const METERED: Exposure = Exposure::Metered { brighter: 0.0 };
 const RADIUS_OF_A_LAMP: f32 = 0.04;
 const AS_GOOD_AS_WHITE: f32 = 0.02;
+const LOST_WHERE_NOTHING_IS_MADE_OUT: f32 = 3.912;
 const FOUR_PI: f32 = 4.0 * std::f32::consts::PI;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -58,6 +59,7 @@ pub struct Stage {
     placings: Vec<Placing>,
     lamps: Vec<Lamp>,
     sky: Sky,
+    fog: Option<Fog>,
     views: Vec<Named>,
 }
 
@@ -127,6 +129,16 @@ fn sky_of(sky: &scene::Sky) -> Sky {
         angle_across_the_sun: sky.sun_across.to_radians(),
         haze: sky.haze,
         ground_reflectance: sky.ground,
+    }
+}
+
+fn fog_of(fog: scene::Fog) -> Fog {
+    Fog {
+        lost_a_metre: LOST_WHERE_NOTHING_IS_MADE_OUT / fog.visibility,
+        reflects: Vec3::from(fog.colour),
+        forward: fog.forward,
+        level: fog.level,
+        thins_over: fog.thins_over,
     }
 }
 
@@ -475,6 +487,7 @@ impl Stage {
                 .chain(brought.iter().flat_map(Brought::lamps))
                 .collect(),
             sky: sky_of(&written.sky),
+            fog: written.fog.map(fog_of),
             views: written
                 .views
                 .iter()
@@ -489,6 +502,7 @@ impl Stage {
             placings: &self.placings,
             lamps: &self.lamps,
             sky: self.sky,
+            fog: self.fog,
         }
     }
 

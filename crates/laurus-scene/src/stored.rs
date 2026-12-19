@@ -18,6 +18,7 @@ const STEPS: &[Step] = &[];
 #[serde(default, deny_unknown_fields)]
 pub struct Scene {
     pub sky: Sky,
+    pub fog: Option<Fog>,
     pub models: Vec<Model>,
     pub lamps: Vec<Lamp>,
     pub views: Vec<View>,
@@ -33,6 +34,20 @@ pub struct Sky {
     pub kelvin: f32,
     pub haze: f32,
     pub ground: f32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Fog {
+    pub visibility: f32,
+    #[serde(default = "almost_white")]
+    pub colour: [f32; 3],
+    #[serde(default = "as_droplets_do")]
+    pub forward: f32,
+    #[serde(default)]
+    pub level: f64,
+    #[serde(default = "a_few_storeys")]
+    pub thins_over: f32,
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
@@ -90,6 +105,18 @@ pub struct View {
 
 const fn once() -> f32 {
     1.0
+}
+
+const fn almost_white() -> [f32; 3] {
+    [0.99; 3]
+}
+
+const fn as_droplets_do() -> f32 {
+    0.7
+}
+
+const fn a_few_storeys() -> f32 {
+    30.0
 }
 
 const fn warm() -> f32 {
@@ -159,6 +186,22 @@ impl Sky {
         said("kelvin", self.kelvin, 1000.0, 40_000.0)?;
         said("haze", self.haze, 0.0, 100.0)?;
         said("ground", self.ground, 0.0, 1.0)
+    }
+}
+
+impl Fog {
+    fn checked(&self) -> Result<()> {
+        let said =
+            |number, value: f32, least, most| within("fog", number, f64::from(value), least, most);
+
+        said("visibility", self.visibility, 0.1, 1e6)?;
+        self.colour
+            .into_iter()
+            .try_for_each(|part| said("colour", part, 0.0, 1.0))?;
+        said("forward", self.forward, -0.95, 0.95)?;
+        said("thins_over", self.thins_over, 0.01, 1e6)?;
+
+        within("fog", "level", self.level, -FARTHEST, FARTHEST)
     }
 }
 
@@ -263,6 +306,7 @@ impl Scene {
             })?;
 
         scene.sky.checked()?;
+        scene.fog.iter().try_for_each(Fog::checked)?;
         scene.models.iter().try_for_each(Model::checked)?;
         scene.lamps.iter().try_for_each(Lamp::checked)?;
         scene.views.iter().try_for_each(View::checked)?;
@@ -275,7 +319,7 @@ impl Scene {
 mod tests {
     use toml::Table;
 
-    use super::{Scene, Step, brought_up_to_date};
+    use super::{Fog, Scene, Step, brought_up_to_date};
     use crate::error::Error;
 
     const WHOLE: &str = r#"
@@ -285,6 +329,10 @@ mod tests {
         [sky]
         sun_height = 30
         lux = 100000
+
+        [fog]
+        visibility = 300
+        thins_over = 20
 
         [[models]]
         file = "a/b.gltf"
@@ -311,6 +359,16 @@ mod tests {
         assert_eq!(scene.lamps[0].kelvin.to_bits(), 2700.0_f32.to_bits());
         assert_eq!(scene.views[0].up, [0.0, 1.0, 0.0]);
         assert_eq!(scene.sky.ground.to_bits(), 0.3_f32.to_bits());
+        assert_eq!(
+            scene.fog,
+            Some(Fog {
+                visibility: 300.0,
+                colour: [0.99; 3],
+                forward: 0.7,
+                level: 0.0,
+                thins_over: 20.0,
+            })
+        );
     }
 
     #[test]
@@ -348,6 +406,8 @@ mod tests {
             ("at = [1, 2, 3]", "at = [inf, 2, 3]"),
             ("toward = [0, 0, -1]", "toward = [0, 0, 0]"),
             ("inner = 10", "inner = 40"),
+            ("visibility = 300", "visibility = 0"),
+            ("thins_over = 20", "forward = 1"),
         ] {
             assert!(
                 matches!(wrong(from, to), Some(Error::OutOfRange { .. })),

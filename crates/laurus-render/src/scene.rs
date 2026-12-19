@@ -56,11 +56,21 @@ pub struct Sky {
     pub ground_reflectance: f32,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Fog {
+    pub lost_a_metre: f32,
+    pub reflects: Vec3,
+    pub forward: f32,
+    pub level: f64,
+    pub thins_over: f32,
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct Scene<'a> {
     pub placings: &'a [Placing],
     pub lamps: &'a [Lamp],
     pub sky: Sky,
+    pub fog: Option<Fog>,
 }
 
 impl Default for Sky {

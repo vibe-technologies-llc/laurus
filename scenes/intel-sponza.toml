@@ -5,6 +5,10 @@ version = 1
 sun_height = -4.5
 sun_bearing = 285.0
 
+[fog]
+visibility = 320.0
+forward = 0.6
+
 [[models]]
 file = "NewSponza/NewSponza_Main_glTF_003.gltf"
 nits = 400.0

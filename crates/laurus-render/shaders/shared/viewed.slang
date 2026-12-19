@@ -25,6 +25,11 @@ public struct Frame
     public uint turns;
     public uint2 shown;
     public uint2 sizeBefore;
+    public float3 fogColour;
+    public float fogThickness;
+    public float eyeAboveTheFog;
+    public float fogThinning;
+    public float fogForward;
 };
 
 [[vk::binding(0, 0)]] public ConstantBuffer<Frame> frame;
@@ -39,6 +44,32 @@ public float3 throughPixel(float2 at)
 uint placeOf(uint2 pixel)
 {
     return frame.turns == 2 ? (pixel.x ^ pixel.y) & 1 : (pixel.x & 1) | ((pixel.y & 1) << 1);
+}
+
+uint2 asideInFour()
+{
+    uint now = frame.index % 4;
+
+    return uint2(now & 1, now >> 1);
+}
+
+public uint2 pixelWhoseFogIsMet(uint2 thread)
+{
+    return min(thread * 2 + asideInFour(), frame.size - 1);
+}
+
+public bool metsTheFog(uint2 pixel)
+{
+    return all((pixel & 1) == asideInFour());
+}
+
+public static const uint TURNS_AROUND_THE_FOG = 4;
+
+public bool fogLooksAround(uint2 thread)
+{
+    uint now = (frame.index / 4) % TURNS_AROUND_THE_FOG;
+
+    return ((thread.x & 1) | ((thread.y & 1) << 1)) == now;
 }
 
 public bool hasItsTurn(uint2 pixel)

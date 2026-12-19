@@ -1,0 +1,36 @@
+import shared.buffered;
+import shared.chance;
+import shared.fog;
+import shared.lighting;
+import shared.viewed;
+
+[[vk::binding(9, 0)]] Texture2D<float4> metered;
+[[vk::binding(15, 0)]] RWTexture2D<float4> straight;
+[[vk::binding(16, 0)]] RWTexture2D<float4> around;
+
+[shader("compute")]
+[numthreads(8, 8, 1)]
+void computeMain(uint3 thread : SV_DispatchThreadID)
+{
+    uint2 size;
+
+    straight.GetDimensions(size.x, size.y);
+
+    if (any(thread.xy >= size))
+    {
+        return;
+    }
+
+    uint2 pixel = pixelWhoseFogIsMet(thread.xy);
+    float3 through = throughPixel(float2(pixel) + 0.5 - frame.jitter);
+    float far = metresTo(pixel, through);
+    Chance chance = Chance.of(pixel, frame.index, 5);
+    float shown = frame.index == 0 ? 1.0 : metered[uint2(0, 0)].r;
+    float most = min(frame.brightest / max(shown, 1e-6), MOST_LIGHT);
+    bool looksAround = fogLooksAround(thread.xy) && frame.bounces > 0;
+    float counts = looksAround ? float(TURNS_AROUND_THE_FOG) : 0.0;
+    Glimpsed found = scatteredTowardTheEye(normalize(through), far, looksAround ? frame.bounces : 0, chance);
+
+    straight[thread.xy] = toTheNearestHalf(float4(sound(found.straight, most), 1.0));
+    around[thread.xy] = toTheNearestHalf(float4(sound(found.around, min(most, MOST_LIGHT / float(TURNS_AROUND_THE_FOG))), 1.0) * counts);
+}

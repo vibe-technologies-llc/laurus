@@ -1,6 +1,7 @@
 import shared.bounce;
 import shared.buffered;
 import shared.chance;
+import shared.fog;
 import shared.lighting;
 import shared.reservoir;
 import shared.scattering;
@@ -24,6 +25,27 @@ static const float REACH_OF_A_BOUNCE = 40.0;
 [[vk::binding(20, 0)]] Texture2D<float4> sharpBounce;
 [[vk::binding(21, 0)]] RWTexture2D<float4> raw;
 [[vk::binding(22, 0)]] RWTexture2D<float4> sunReached;
+[[vk::binding(23, 0)]] Texture2D<float4> fogStraight;
+[[vk::binding(24, 0)]] Texture2D<float4> fogAround;
+
+static const float PIXELS_TO_ONE_MET = 4.0;
+
+float4 throughTheFog(uint2 pixel, float3 found)
+{
+    if (thereIsFog())
+    {
+        float share = foggedShare(pixel);
+
+        found *= 1.0 - share;
+
+        if (metsTheFog(pixel))
+        {
+            found += (fogStraight[pixel / 2].rgb + fogAround[pixel / 2].rgb) * (share * PIXELS_TO_ONE_MET);
+        }
+    }
+
+    return toTheNearestHalf(float4(sound(found, MOST_LIGHT), 1.0));
+}
 
 struct Gathered
 {
@@ -161,7 +183,10 @@ Bounce sharedBounce(uint2 pixel, Surface surface, Lobes lobes, inout Chance chan
         Surface other = surfaceSeenAt(from[one]);
         Lobes theirs = lobesOf(other, -normalize(other.place));
 
-        over += strengthOf(merging.chosen, other, theirs) > 0.0 ? counts[one] : 0.0;
+        bool couldHave = strengthOf(merging.chosen, other, theirs) > 0.0
+            && stretchedBetween(merging.chosen, other.place, surface.place) > 0.0;
+
+        over += couldHave ? counts[one] : 0.0;
     }
 
     return merging.settledOver(over);
@@ -187,7 +212,7 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
         scatteredLight[pixel] = 0.0;
         mirroredLight[pixel] = 0.0;
         sunReached[pixel] = 0.0;
-        raw[pixel] = toTheNearestHalf(float4(sound(skyToward(along) + sunToward(along), MOST_LIGHT), 1.0));
+        raw[pixel] = throughTheFog(pixel, skyToward(along) + sunToward(along));
 
         return;
     }
@@ -254,7 +279,5 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
         sound(gathered.specular / specularShareOf(surface, -along), MOST_LIGHT),
         surface.roughness < SMOOTH_AS_A_MIRROR || surface.transmission > 0.0 ? sharp.a : max(sharp.a, 0.0)));
     sunReached[pixel] = float4(reached, 1.0);
-    raw[pixel] = toTheNearestHalf(float4(
-        sound(surface.glow + sunlight + freshLight[pixel].rgb + freshest, MOST_LIGHT),
-        1.0));
+    raw[pixel] = throughTheFog(pixel, surface.glow + sunlight + freshLight[pixel].rgb + freshest);
 }

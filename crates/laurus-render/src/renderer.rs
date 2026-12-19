@@ -36,7 +36,7 @@ pub struct Seen<'a> {
 pub enum Showing<'a> {
     Pattern,
     Waiting { since: Duration },
-    World(Seen<'a>),
+    World(Box<Seen<'a>>),
 }
 
 enum Backdrop {
@@ -150,7 +150,9 @@ impl Renderer {
 
         let size = self.swapchain.size();
         let (mut seen, backdrop) = match showing {
-            Showing::World(Seen { world, eye, shot }) => {
+            Showing::World(seen) => {
+                let Seen { world, eye, shot } = *seen;
+
                 let readied = eye.readied(world, &Shot { size, ..shot })?;
 
                 (Some((world, eye, readied)), Backdrop::Pattern)

@@ -9,7 +9,7 @@ use crate::{
     alias::picks,
     error::{Error, Result},
     lasting::Lasting,
-    scene::{Lamp, Placing, Scene, Sky, View},
+    scene::{Fog, Lamp, Placing, Scene, Sky, View},
     shaders,
     world::{MeshId, World},
 };
@@ -22,6 +22,13 @@ const LEAST_RADIUS_OF_A_LAMP: f32 = 1e-3;
 const LEAST_SINE_ACROSS_THE_SUN: f64 = 1e-4;
 const FOUR_PI: f32 = 4.0 * std::f32::consts::PI;
 const SECONDS_AN_EYE_TAKES: f32 = 0.35;
+const CLEAR: Fog = Fog {
+    lost_a_metre: 0.0,
+    reflects: Vec3::ZERO,
+    forward: 0.0,
+    level: 0.0,
+    thins_over: f32::INFINITY,
+};
 const HALTON: [u32; 2] = [2, 3];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -137,6 +144,7 @@ struct Looked {
     placings: Vec<Placing>,
     lamps: Vec<Lamp>,
     sky: Sky,
+    fog: Option<Fog>,
     effort: Effort,
 }
 
@@ -199,6 +207,13 @@ struct Basis {
     right: Vec3,
     down: Vec3,
     tangents: Vec2,
+}
+
+pub(crate) const fn fogged_over(size: Size) -> Size {
+    Size {
+        width: size.width.div_ceil(2),
+        height: size.height.div_ceil(2),
+    }
 }
 
 fn radical(mut index: u32, base: u32) -> f32 {
@@ -393,6 +408,14 @@ impl Readied {
         self.looked.effort.turns.over(self.size)
     }
 
+    pub const fn fogged_over(&self) -> Size {
+        fogged_over(self.size)
+    }
+
+    pub const fn sees_fog(&self) -> bool {
+        self.looked.fog.is_some()
+    }
+
     pub const fn reconstructs(&self) -> bool {
         self.looked.effort.reconstructed
     }
@@ -447,6 +470,7 @@ impl Eye {
             placings: scene.placings.to_vec(),
             lamps: scene.lamps.to_vec(),
             sky: scene.sky,
+            fog: scene.fog,
             effort: effort.however_hurried(),
         };
         let settled = if self.before.as_ref() == Some(&looked) {
@@ -552,6 +576,8 @@ impl Eye {
             .max(LEAST_SINE_ACROSS_THE_SUN);
         let cosine = (1.0 - half * half).sqrt();
 
+        let fog = scene.fog.unwrap_or(CLEAR);
+
         let frame = shaders::Frame {
             clip_from_world: basis.clip_from_world(shift).to_cols_array_2d(),
             clip_from_world_before: basis_before.clip_from_world(Vec2::ZERO).to_cols_array_2d(),
@@ -576,6 +602,11 @@ impl Eye {
             turns: effort.turns.frames(),
             shown: [shown.width, shown.height],
             size_before: [size_before.width, size_before.height],
+            fog_colour: fog.reflects.to_array(),
+            fog_thickness: fog.lost_a_metre,
+            eye_above_the_fog: (view.position.y - fog.level) as f32,
+            fog_thinning: fog.thins_over.recip(),
+            fog_forward: fog.forward,
         };
 
         Ok(Readied {

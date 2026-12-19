@@ -3,5 +3,5 @@ mod stored;
 
 pub use crate::{
     error::{Error, Result},
-    stored::{Lamp, Model, Scene, Sky, Spot, View},
+    stored::{Fog, Lamp, Model, Scene, Sky, Spot, View},
 };

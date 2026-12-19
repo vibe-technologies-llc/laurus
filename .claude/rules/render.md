@@ -67,6 +67,15 @@ missing.** Supporting one would mean writing the raster lighting path this desig
   where it is blue. The air is said once, in `air.rs`, which gives the shaders their `Dome` and
   works out the sunlight that reaches the ground. The sun is a disc with an angle, so its shadows
   soften.
+- **Fog is a medium the paths pass through** (`Fog`, `shared/fog.slang`): as thick everywhere below
+  a level, thinning by e every `thins_over` metres above it, so how much lies along a ray is an
+  exact sum and nothing is marched. Every ray that reaches light loses what the fog takes, and a
+  path may scatter in it and go on, turned by `forward` (Henyey and Greenstein). Where along a ray
+  it scatters towards a lamp is chosen together with the lamp, by what that place receives
+  (`fromTheLightsAlongTheFog`): chosen by the fog alone, the glow about a lantern was all sparks.
+  It reaches no end sideways, so a fog that does not thin hides sun and sky altogether.
+  `fog_that_takes_nothing_leaves_a_room_as_bright_as_its_walls` and
+  `what_is_seen_through_fog_is_dimmed_by_as_much_of_it_as_lies_between` hold it.
 - **`Effort` is what a frame spends**: bounces, candidates, and the brightest light from beyond
   the first surface may be, in what the meter shows as white. What the first surface receives and
   gives is never held down, so a lamp is as bright as it is.
@@ -120,6 +129,17 @@ missing.** Supporting one would mean writing the raster lighting path this desig
   the first, and a spark disagrees with all of them, so it sparkled for a dozen frames. The relief
   comes back over sixteen
   (`cloth_lit_by_what_a_wall_returns_does_not_sparkle_at_first_sight_or_stared_at`).
+- **Light hanging in fog is a picture of its own, at half of each side**, and made only where the
+  scene has fog. `fogged` meets the fog once behind every fourth pixel, a different one of the
+  four each frame; `drifted` mixes frames, and `softened` widens four times; `composed` lays it
+  over the surface by how much fog lies before it. It is kept divided by that share, so a
+  silhouette is cut by the pixel's own depth and not the half-size one. What comes straight from
+  sun and lamps is kept apart from what was around (`Glimpsed`): shafts have edges and are widened
+  little, the rest is smooth and is traced for a quarter of the threads a frame
+  (`fogLooksAround`), which took two fifths off the pass and changed the picture by one percent.
+  History is recalled through the middle of the block, not the pixel met this frame, or it crept
+  and darkened; and nothing is clamped as a spark, which threw away the fog of a whole nave
+  (`light_through_a_gap_hangs_in_the_fog_alike_live_and_traced_to_the_end`).
 - **A still view settles into the truth.** `lit` also writes `raw`, made only from this frame's
   own samples; the mean of it has no bias from reuse, and `eased` hands the picture over to it
   between 48 and 304 still frames, and only where its spread (`squares`) says it has converged:

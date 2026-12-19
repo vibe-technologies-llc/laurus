@@ -1,6 +1,8 @@
 module buffered;
 
+import shared.fog;
 import shared.shape;
+import shared.viewed;
 import shared.world;
 
 public static const float MOST_LIGHT = 60000.0;
@@ -50,4 +52,18 @@ public float4 toTheNearestHalf(float4 value)
     static const uint BITS_A_HALF_LACKS = 0x1fff;
 
     return asfloat((asuint(value) + HALF_A_STEP) & ~BITS_A_HALF_LACKS);
+}
+
+public float metresTo(uint2 pixel, float3 through)
+{
+    float far = away[pixel];
+
+    return far > 0.0 ? far * length(through) : WITHOUT_END;
+}
+
+public float foggedShare(uint2 pixel)
+{
+    float3 through = throughPixel(float2(pixel) + 0.5 - frame.jitter);
+
+    return 1.0 - clearOver(0.0, normalize(through), metresTo(pixel, through));
 }

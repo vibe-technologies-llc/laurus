@@ -28,7 +28,7 @@ pub use crate::{
     renderer::{
         Drawn, Renderer, Seen, Showing, developed_into, pattern_into, shown_into, waiting_into,
     },
-    scene::{Cone, Exposure, Lamp, Placing, Scene, Sky, View},
+    scene::{Cone, Exposure, Fog, Lamp, Placing, Scene, Sky, View},
     studio::{Filmed, Studio},
     world::{
         ColoursIn, Cut, Finish, Loader, Material, MaterialId, MeshId, Room, RoughnessIn, Shape,

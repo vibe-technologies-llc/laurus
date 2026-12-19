@@ -5,12 +5,13 @@ use laurus_vk::{
 
 use crate::{
     error::Result,
-    eye::Readied,
+    eye::{Readied, fogged_over},
     gpu::Gpu,
     painter::{Settled, Surfaces, shows_the_world},
     shaders::{
-        Blending, Easing, Merged, Resolving, Reusing, Shading, Smoothing, blended, bounced,
-        composed, eased, lit, merged, resolved, reused, shaded, smoothed,
+        Blending, Drifting, Easing, Merged, Resolving, Reusing, Shading, Smoothing, Softening,
+        blended, bounced, composed, drifted, eased, fogged, lit, merged, resolved, reused, shaded,
+        smoothed, softened,
     },
     world::World,
 };
@@ -18,6 +19,7 @@ use crate::{
 const BYTES_OF_A_RESERVOIR: u64 = 16;
 const BYTES_OF_A_BOUNCE: u64 = 32;
 const STEPS_OF_SMOOTHING: [u32; 5] = [1, 2, 4, 8, 16];
+const STEPS_OF_SOFTENING: [u32; 4] = [1, 2, 4, 8];
 const STILL_FRAMES_TO_EASE_FROM: f32 = 48.0;
 const STILL_FRAMES_TO_EASE_BY: f32 = 256.0;
 
@@ -32,6 +34,8 @@ pub struct Lasting {
     sun: Kept,
     moments: Kept,
     resolved: Kept,
+    fog_straight: Kept,
+    fog_around: Kept,
 }
 
 #[derive(Clone, Copy)]
@@ -63,6 +67,19 @@ struct Bounces {
 }
 
 #[derive(Clone, Copy)]
+struct Found {
+    chosen: Chosen,
+    bounces: Bounces,
+    fog: Option<Fog>,
+}
+
+#[derive(Clone, Copy)]
+struct Fog {
+    straight: Picture,
+    around: Picture,
+}
+
+#[derive(Clone, Copy)]
 struct Before {
     facing: Picture,
     away: Picture,
@@ -79,6 +96,9 @@ pub struct Reconstruction {
     composed: Compute,
     resolved: Compute,
     eased: Compute,
+    fogged: Compute,
+    drifted: Compute,
+    softened: Compute,
 }
 
 pub struct Reconstructed {
@@ -129,6 +149,9 @@ impl Reconstruction {
             composed: Compute::new(device, &composed::PROGRAM, &composed::COMPUTE_MAIN)?,
             resolved: Compute::new(device, &resolved::PROGRAM, &resolved::COMPUTE_MAIN)?,
             eased: Compute::new(device, &eased::PROGRAM, &eased::COMPUTE_MAIN)?,
+            fogged: Compute::new(device, &fogged::PROGRAM, &fogged::COMPUTE_MAIN)?,
+            drifted: Compute::new(device, &drifted::PROGRAM, &drifted::COMPUTE_MAIN)?,
+            softened: Compute::new(device, &softened::PROGRAM, &softened::COMPUTE_MAIN)?,
         })
     }
 
@@ -251,9 +274,14 @@ impl Reconstruction {
         world: &'a World,
         readied: &Readied,
         given: &Given,
-        chosen: Chosen,
-        bounces: Bounces,
+        found: Found,
     ) -> (Light, Picture) {
+        let Found {
+            chosen,
+            bounces,
+            fog,
+        } = found;
+
         let size = readied.size;
         let [scattered, mirrored, sun] = [(); 3].map(|()| graph.picture(size, Format::FourHalves));
         let raw = graph.picture(size, Format::FourHalves);
@@ -269,7 +297,15 @@ impl Reconstruction {
             .reads_records(lit::bound::BOUNCES, bounces.held)
             .reads(lit::bound::FRESH_LIGHT, chosen.fresh)
             .reads(lit::bound::FRESH_BOUNCE, bounces.fresh)
-            .reads(lit::bound::SHARP_BOUNCE, bounces.sharp);
+            .reads(lit::bound::SHARP_BOUNCE, bounces.sharp)
+            .reads(
+                lit::bound::FOG_STRAIGHT,
+                fog.map_or(given.sky, |fog| fog.straight),
+            )
+            .reads(
+                lit::bound::FOG_AROUND,
+                fog.map_or(given.sky, |fog| fog.around),
+            );
 
         let light = Light {
             scattered: pass.writes(lit::bound::SCATTERED_LIGHT, scattered),
@@ -408,12 +444,106 @@ impl Reconstruction {
         light
     }
 
+    fn fogged<'a>(
+        &'a self,
+        graph: &mut Graph<'a>,
+        world: &'a World,
+        readied: &Readied,
+        given: &Given,
+    ) -> Fog {
+        let size = readied.fogged_over();
+        let blank = [(); 2].map(|()| graph.picture(size, Format::FourHalves));
+        let mut pass = graph.compute(&self.fogged, size, &[]);
+
+        shows_the_world(&mut pass, world, readied);
+        pass.traces(fogged::bound::TRACED, given.structure)
+            .shares(fogged::bound::LIGHTS, &readied.lights)
+            .shares(fogged::bound::LAMPS, &readied.lamps)
+            .reads(fogged::bound::SKY, given.sky)
+            .reads(fogged::bound::AWAY, given.surfaces.away)
+            .reads(fogged::bound::METERED, given.metered.unwrap_or(given.sky));
+
+        Fog {
+            straight: pass.writes(fogged::bound::STRAIGHT, blank[0]),
+            around: pass.writes(fogged::bound::AROUND, blank[1]),
+        }
+    }
+
+    fn drifted<'a>(
+        &'a self,
+        graph: &mut Graph<'a>,
+        lasting: &'a Lasting,
+        readied: &Readied,
+        given: &Given,
+        met: Fog,
+        before: Option<Before>,
+    ) -> Fog {
+        let size = readied.fogged_over();
+        let size_before = fogged_over(readied.size_before);
+        let [straight, around] = [&lasting.fog_straight, &lasting.fog_around]
+            .map(|kept| graph.picture_left_in(kept, size_before, Format::FourHalves));
+
+        let had = before.zip(straight).zip(around);
+        let drifting = Drifting {
+            remembers: had.is_some().into(),
+        };
+        let ((before, straight), around) =
+            had.unwrap_or(((Before::of(&given.surfaces), met.straight), met.around));
+        let blank = [(); 2].map(|()| graph.picture(size, Format::FourHalves));
+
+        let mut pass = graph.compute(&self.drifted, size, &drifting.bytes());
+
+        pass.shares(drifted::bound::FRAME, &readied.frame)
+            .reads(drifted::bound::AWAY, given.surfaces.away)
+            .reads(drifted::bound::AWAY_BEFORE, before.away)
+            .reads(drifted::bound::STRAIGHT, met.straight)
+            .reads(drifted::bound::AROUND, met.around)
+            .reads(drifted::bound::STRAIGHT_BEFORE, straight)
+            .reads(drifted::bound::AROUND_BEFORE, around);
+
+        let fog = Fog {
+            straight: pass.writes(drifted::bound::STRAIGHT_NOW, blank[0]),
+            around: pass.writes(drifted::bound::AROUND_NOW, blank[1]),
+        };
+
+        graph.keep_picture(fog.straight, &lasting.fog_straight);
+        graph.keep_picture(fog.around, &lasting.fog_around);
+
+        fog
+    }
+
+    fn softened<'a>(
+        &'a self,
+        graph: &mut Graph<'a>,
+        readied: &Readied,
+        given: &Given,
+        fog: Fog,
+    ) -> Fog {
+        let size = readied.fogged_over();
+
+        STEPS_OF_SOFTENING.into_iter().fold(fog, |fog, step| {
+            let blank = [(); 2].map(|()| graph.picture(size, Format::FourHalves));
+            let mut pass = graph.compute(&self.softened, size, &Softening { step }.bytes());
+
+            pass.shares(softened::bound::FRAME, &readied.frame)
+                .reads(softened::bound::AWAY, given.surfaces.away)
+                .reads(softened::bound::STRAIGHT, fog.straight)
+                .reads(softened::bound::AROUND, fog.around);
+
+            Fog {
+                straight: pass.writes(softened::bound::STRAIGHT_NOW, blank[0]),
+                around: pass.writes(softened::bound::AROUND_NOW, blank[1]),
+            }
+        })
+    }
+
     fn composed<'a>(
         &'a self,
         graph: &mut Graph<'a>,
         readied: &Readied,
         given: &Given,
         light: Light,
+        fog: Option<Fog>,
     ) -> Picture {
         let blank = graph.picture(readied.size, Format::FourHalves);
         let mut pass = graph.compute(&self.composed, readied.size, &[]);
@@ -424,7 +554,15 @@ impl Reconstruction {
             .samples_with(composed::bound::REPEATED, Sampler::SmoothRepeated)
             .reads(composed::bound::SCATTERED_LIGHT, light.scattered)
             .reads(composed::bound::MIRRORED_LIGHT, light.mirrored)
-            .reads(composed::bound::SUN_REACHED, light.sun);
+            .reads(composed::bound::SUN_REACHED, light.sun)
+            .reads(
+                composed::bound::FOG_STRAIGHT,
+                fog.map_or(given.sky, |fog| fog.straight),
+            )
+            .reads(
+                composed::bound::FOG_AROUND,
+                fog.map_or(given.sky, |fog| fog.around),
+            );
 
         pass.writes(composed::bound::LIGHT, blank)
     }
@@ -482,13 +620,32 @@ impl Reconstruction {
         let bounces = self.bounced(graph, world, readied, given);
         let bounces = self.merged(graph, lasting, readied, given, bounces, before);
 
-        let (light, raw) = self.lit(graph, world, readied, given, chosen, bounces);
+        let met = readied
+            .sees_fog()
+            .then(|| self.fogged(graph, world, readied, given));
+        let fog = met.map(|met| {
+            let drifted = self.drifted(graph, lasting, readied, given, met, before);
+
+            self.softened(graph, readied, given, drifted)
+        });
+
+        let (light, raw) = self.lit(
+            graph,
+            world,
+            readied,
+            given,
+            Found {
+                chosen,
+                bounces,
+                fog: met,
+            },
+        );
         let light = self.shaded(graph, lasting, readied, &given.surfaces, light, before);
         let (light, moments) =
             self.blended(graph, lasting, readied, &given.surfaces, light, before);
 
         let light = self.smoothed(graph, lasting, readied, &given.surfaces, light, moments);
-        let light = self.composed(graph, readied, given, light);
+        let light = self.composed(graph, readied, given, light, fog);
         let resolved = self.resolved(graph, lasting, readied, given, light);
 
         graph.keep_picture(given.surfaces.facing, &lasting.facing);

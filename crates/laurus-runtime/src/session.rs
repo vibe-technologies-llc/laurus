@@ -253,7 +253,7 @@ impl Session {
                 playing.governor.aim(self.time_of_a_frame);
                 self.window.hold_the_pointer(playing.walk.is_turning());
 
-                Showing::World(Seen {
+                Showing::World(Box::new(Seen {
                     world: &playing.stage.world,
                     eye: &mut playing.eye,
                     shot: Shot {
@@ -263,7 +263,7 @@ impl Session {
                         size: self.renderer.size(),
                         since_the_last,
                     },
-                })
+                }))
             }
         };
 

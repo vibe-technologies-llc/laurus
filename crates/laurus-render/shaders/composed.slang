@@ -1,4 +1,5 @@
 import shared.buffered;
+import shared.fog;
 import shared.lighting;
 import shared.scattering;
 import shared.shape;
@@ -9,6 +10,38 @@ import shared.world;
 [[vk::binding(21, 0)]] Texture2D<float4> mirroredLight;
 [[vk::binding(22, 0)]] RWTexture2D<float4> light;
 [[vk::binding(23, 0)]] Texture2D<float4> sunReached;
+[[vk::binding(24, 0)]] Texture2D<float4> fogStraight;
+[[vk::binding(25, 0)]] Texture2D<float4> fogAround;
+
+static const float ALIKE = 12.0;
+
+float3 fogSeenBy(uint2 pixel, float share)
+{
+    int2 size;
+
+    fogStraight.GetDimensions(size.x, size.y);
+
+    float2 at = (float2(pixel) + 0.5) * 0.5 - 0.5;
+    int2 corner = int2(floor(at));
+    float2 part = frac(at);
+    float3 sum = 0.0;
+    float together = 0.0;
+
+    for (uint tap = 0; tap < 4; tap++)
+    {
+        int2 aside = int2(tap & 1, tap >> 1);
+        int2 one = clamp(corner + aside, int2(0), size - 1);
+        float2 near = lerp(1.0 - part, part, float2(aside));
+        float theirs = foggedShare(pixelWhoseFogIsMet(uint2(one)));
+        float weight = (near.x * near.y + 1e-3)
+            * (theirs > 0.0 ? exp(-ALIKE * abs(theirs - share)) : 1e-6);
+
+        sum += (fogStraight[one].rgb + fogAround[one].rgb) * weight;
+        together += weight;
+    }
+
+    return sum / together;
+}
 
 [shader("compute")]
 [numthreads(8, 8, 1)]
@@ -40,6 +73,13 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
             + sunReached[pixel].rgb * sunlightWithNothingInItsWay(lobes)
             + scatteredLight[pixel].rgb * diffuseShareOf(surface, -along)
             + mirroredLight[pixel].rgb * specularShareOf(surface, -along);
+    }
+
+    if (thereIsFog())
+    {
+        float share = foggedShare(pixel);
+
+        found = found * (1.0 - share) + (share > 0.0 ? fogSeenBy(pixel, share) * share : float3(0.0));
     }
 
     light[pixel] = toTheNearestHalf(float4(sound(found, MOST_LIGHT), 1.0));

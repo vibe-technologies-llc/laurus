@@ -1,5 +1,6 @@
 import shared.buffered;
 import shared.chance;
+import shared.fog;
 import shared.viewed;
 import shared.lighting;
 import shared.scattering;
@@ -24,14 +25,29 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
     float3 along = normalize(through);
     float far = away[pixel];
 
+    Chance chance = Chance.of(pixel, frame.index, 1);
+    float shown = frame.index == 0 ? 1.0 : metered[uint2(0, 0)].r;
+    float most = frame.brightest / max(shown, 1e-6);
+    float metres = metresTo(pixel, through);
+    float clear = clearOver(0.0, along, metres);
+    float3 fog = 0.0;
+
+    if (thereIsFog())
+    {
+        Glimpsed found = scatteredTowardTheEye(along, metres, frame.bounces, chance);
+
+        fog = sound(found.straight + found.around, most) * (1.0 - clear);
+    }
+
     if (far <= 0.0)
     {
-        light[pixel] = float4(sound(skyToward(along) + sunToward(along), MOST_LIGHT), 1.0);
+        light[pixel] = float4(
+            sound((skyToward(along) + sunToward(along)) * clear + fog, MOST_LIGHT),
+            1.0);
 
         return;
     }
 
-    Chance chance = Chance.of(pixel, frame.index, 1);
     Surface surface = surfaceAt(pixel, through * far);
     Lobes lobes = lobesOf(surface, -along);
     float3 found = surface.glow + arrivingAt(surface, lobes, frame.candidates, chance);
@@ -40,11 +56,8 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
     if (frame.bounces > 0 && any(next.weight > 0.0))
     {
         Ray ray = leaving(surface, lobes, next, far);
-        float shown = frame.index == 0 ? 1.0 : metered[uint2(0, 0)].r;
-        float most = frame.brightest / max(shown, 1e-6);
-
         found += sound(next.weight * gatheredAlong(ray, frame.bounces - 1, chance).light, most);
     }
 
-    light[pixel] = float4(sound(found, MOST_LIGHT), 1.0);
+    light[pixel] = float4(sound(found * clear + fog, MOST_LIGHT), 1.0);
 }

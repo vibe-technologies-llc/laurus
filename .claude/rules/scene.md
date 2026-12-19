@@ -11,7 +11,7 @@ paths:
 ## The authored file
 
 A scene is TOML a person writes and a diff can read (`laurus-scene`, `stored.rs`): it opens with
-`laurus = "scene"` and `version`, then one `[sky]`, and lists of `[[models]]`, `[[lamps]]` and
+`laurus = "scene"` and `version`, then one `[sky]`, a `[fog]` if there is any, and lists of `[[models]]`, `[[lamps]]` and
 `[[views]]`. Units are said once, here: degrees for every angle, metres, lumens for a lamp, lux
 above the air for the sun, kelvin for a colour of light, stops for an exposure.
 
@@ -21,6 +21,10 @@ above the air for the sun, kelvin for a colour of light, stops for an exposure.
 - **The sky is the scene's, never a model's.** A sun inside an imported model is ignored; its
   lamps are kept, times `lamps`, and what glows is times `nits`, since exporters write emission
   in no unit.
+- **Fog is written by how far one sees in it**: `visibility` in metres, where a dark thing still
+  stands out by a fiftieth; `colour` is what it gives back of the light it meets, `forward` how
+  much of that goes on ahead, `level` the height it is full up to and `thins_over` the metres in
+  which it falls to a third above that.
 - **North is −Z and a bearing turns clockwise seen from above**, for the sun and for a model.
 - **A model's `kelvin` colours only what shines white in it**, its lamps and its bare bulbs; a
   coloured bulb and a painted sign keep their colour.
@@ -37,8 +41,8 @@ then the models' own.
   relative path that may not climb
   (`a_model_is_looked_for_only_inside_the_folders_models_are_read_from`). `Folders` is
   `$XDG_DATA_HOME/laurus` with `sources` and `library` in it. The sample scenes in `scenes/` are
-  committed and their models never are: `bistro` at dusk and `bistro-day` (Amazon Lumberyard
-  Bistro in `bistro/`), `intel-sponza` by lantern light (Intel's new Sponza and its curtains in
+  committed and their models never are: `bistro` at dusk, `bistro-fog` and `bistro-day` (Amazon
+  Lumberyard Bistro in `bistro/`), `intel-sponza` by lantern light (Intel's new Sponza and its curtains in
   `NewSponza/`) and `sponza` at noon (Crytek's, in `Sponza/`).
 - **A scene opens on a thread of its own** and the window answers all the while: `Session::play`
   starts it, the picture is `Showing::Waiting` until it is done, and what was wrong with the
@@ -48,8 +52,8 @@ then the models' own.
   and the session waits for the picture being cooked and no further, so no thread is left in
   the driver when the process ends.
 - **A played stage is shown in the window** and a `Walk` moves the view: WASD or the
-  arrows, E and Q up and down, shift to hurry, the wheel for pace, a held button to look, which holds the pointer so it never meets an edge, the
-  digits to stand at a view.
+  arrows, E and Q up and down, shift to hurry, the wheel for pace, a held button to look, which holds
+  the pointer so it never meets an edge, the digits to stand at a view.
 - **`laurus capture` writes a PNG** of a view after so many frames of the reference, through the
   same display mapping as a window, with a cICP chunk that says what it is: sRGB in eight bits,
   or BT.2020 under PQ in sixteen

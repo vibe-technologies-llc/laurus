@@ -5,13 +5,17 @@ use laurus_color::ImageDescription;
 use laurus_core::{Coding, Corner, Grid};
 use laurus_platform::Size;
 use laurus_render::{
-    ColoursIn, Cone, Cut, Effort, Exposure, Finish, Gpu, Lamp, Loader, Material, MeshId, Placing,
-    Room, Scene, Shape, Shot, Sky, Studio, Texels, Textured, Traced, Turns, Validation, View,
-    World,
+    ColoursIn, Cone, Cut, Effort, Exposure, Finish, Fog, Gpu, Lamp, Loader, Material, MeshId,
+    Placing, Room, Scene, Shape, Shot, Sky, Studio, Texels, Textured, Traced, Turns, Validation,
+    View, World,
 };
 
 use crate::gpu_is_skipped;
 
+const WIDER_THAN_THE_FOG_IS_SMOOTHED: Size = Size {
+    width: 192,
+    height: 192,
+};
 const PICTURE: Size = Size {
     width: 48,
     height: 48,
@@ -44,6 +48,8 @@ struct Lit {
     studio: Studio,
     world: World,
     placings: Vec<Placing>,
+    fog: Option<Fog>,
+    size: Size,
 }
 
 const fn matt(reflects: f32, nits: f32) -> Material {
@@ -160,6 +166,8 @@ impl Lit {
             studio: Studio::new(&gpu).expect("a studio"),
             world: loader.finish().expect("a world"),
             placings,
+            fog: None,
+            size: PICTURE,
             gpu,
         }
     }
@@ -194,10 +202,11 @@ impl Lit {
                 placings: &self.placings,
                 lamps,
                 sky,
+                fog: self.fog,
             },
             view,
             effort,
-            size: PICTURE,
+            size: self.size,
             since_the_last: Duration::MAX,
         });
         let light = self
@@ -697,6 +706,7 @@ fn a_metered_picture_is_shown_alike_however_bright_the_scene_is() {
                         placings: &lit.placings,
                         lamps: &[],
                         sky: NIGHT,
+                        fog: None,
                     },
                     view,
                     effort: Effort::REFERENCE,
@@ -753,6 +763,184 @@ fn a_floor_half_in_the_shade_is_sunlit_alike_live_and_traced_to_the_end() {
             (found - wanted).abs().max_element() < wanted.max_element() * 0.02,
             "{step}: {found} against {wanted}"
         );
+    }
+
+    lit.heard_nothing();
+}
+
+const MIST: Fog = Fog {
+    lost_a_metre: 0.7,
+    reflects: Vec3::ZERO,
+    forward: 0.0,
+    level: 0.0,
+    thins_over: f32::INFINITY,
+};
+
+#[test]
+fn what_is_seen_through_fog_is_dimmed_by_as_much_of_it_as_lies_between() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let mut lit = Lit::of(&[Square {
+        material: matt(0.0, 10.0),
+        ..floor(0.0)
+    }]);
+    let layered = |level: f64| Fog {
+        level,
+        thins_over: 0.5,
+        ..MIST
+    };
+
+    let above_its_level = 0.5 * (1.0 - (-2.0_f32).exp());
+    let across_its_level = 0.4 + 0.5 * (1.0 - (-1.2_f32).exp());
+
+    for (fog, metres) in [
+        (MIST, 1.0),
+        (layered(0.0), above_its_level),
+        (layered(0.4), across_its_level),
+        (layered(3.0), 1.0),
+    ] {
+        lit.fog = Some(fog);
+
+        let wanted = 10.0 * (-0.7 * metres).exp();
+
+        for effort in [Effort::REFERENCE, Effort::LIVE] {
+            let views = repeat_n(down_at_the_floor(NO_STOPS), 4);
+            let found = mean_nits(&lit.filmed(&[], NIGHT, effort, views));
+
+            assert!(
+                near(found, wanted, 0.01),
+                "{found} against {wanted}, {fog:?}"
+            );
+        }
+    }
+
+    lit.heard_nothing();
+}
+
+#[test]
+fn fog_that_takes_nothing_leaves_a_room_as_bright_as_its_walls() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let mut lit = Lit::of(
+        &Chamber {
+            half: 2.0,
+            material: matt(0.0, 5.0),
+        }
+        .squares(),
+    );
+
+    for (forward, thins_over) in [(0.0, f32::INFINITY), (0.7, 1.0), (-0.4, f32::INFINITY)] {
+        let fog = Fog {
+            lost_a_metre: 0.3,
+            reflects: Vec3::ONE,
+            forward,
+            level: -1.0,
+            thins_over,
+        };
+        let thin_enough_for_few_bounces = Fog {
+            lost_a_metre: 0.1,
+            ..fog
+        };
+
+        for (effort, fog) in [
+            (Effort::REFERENCE, fog),
+            (Effort::LIVE, thin_enough_for_few_bounces),
+        ] {
+            lit.fog = Some(fog);
+
+            let view = held(DVec3::ZERO, Vec3::NEG_Z, Vec3::Y, NO_STOPS);
+            let found = mean_nits(&lit.filmed(&[], NIGHT, effort, repeat_n(view, 48)));
+
+            assert!(near(found, 5.0, 0.02), "{found}, forward {forward}");
+        }
+    }
+
+    lit.heard_nothing();
+}
+
+#[test]
+fn light_through_a_gap_hangs_in_the_fog_alike_live_and_traced_to_the_end() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let lid = |x: f32| Square {
+        centre: Vec3::new(x, 3.0, 0.0),
+        right: Vec3::X * 10.0,
+        up: Vec3::Z * 20.0,
+        material: matt(0.0, 0.0),
+    };
+    let mut lit = Lit::of(&[floor(0.5), lid(-10.5), lid(10.5)]);
+
+    lit.size = WIDER_THAN_THE_FOG_IS_SMOOTHED;
+    lit.fog = Some(Fog {
+        lost_a_metre: 0.08,
+        reflects: Vec3::new(0.9, 0.95, 1.0),
+        forward: 0.5,
+        level: 0.0,
+        thins_over: 4.0,
+    });
+
+    let lamp = Lamp {
+        at: DVec3::new(2.0, 1.0, -6.0),
+        toward: Vec3::NEG_Y,
+        candela: Vec3::splat(100.0),
+        radius: 0.05,
+        cone: None,
+    };
+    let sky = Sky {
+        toward_the_sun: Vec3::new(0.1, 1.0, 0.2).normalize(),
+        lux_above_the_air: 2000.0,
+        ..NIGHT
+    };
+    let view = View {
+        vertical_field: 0.9,
+        ..held(
+            DVec3::new(0.0, 1.5, 6.0),
+            Vec3::NEG_Z,
+            Vec3::Y,
+            Exposure::Held { stops: 12.0 },
+        )
+    };
+    let effort = Effort {
+        bounces: Effort::LIVE.bounces,
+        brightest: Effort::LIVE.brightest,
+        ..Effort::REFERENCE
+    };
+
+    let truth = lit.filmed(&[lamp], sky, effort, repeat_n(view, 400));
+    let live = lit.filmed(&[lamp], sky, Effort::LIVE, repeat_n(view, 40));
+
+    let together = mean_nits(&live) / mean_nits(&truth);
+
+    assert!(
+        (together - Vec3::ONE).abs().max_element() < 0.05,
+        "{together} of the light"
+    );
+
+    let across = lit.size.width as usize;
+    let block = 16;
+
+    for top in (0..across).step_by(block) {
+        for left in (0..across).step_by(block) {
+            let of = |picture: &[[f32; 4]]| {
+                let pixels: Vec<_> = (0..block * block)
+                    .map(|at| picture[(top + at / block) * across + left + at % block])
+                    .collect();
+
+                mean_nits(&pixels)
+            };
+            let [wanted, found] = [of(&truth), of(&live)];
+
+            assert!(
+                (found - wanted).abs().max_element() <= wanted.max_element() * 0.25,
+                "{found} against {wanted} at {left}, {top}"
+            );
+        }
     }
 
     lit.heard_nothing();

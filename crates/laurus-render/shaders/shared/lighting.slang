@@ -3,13 +3,13 @@ module lighting;
 import generated.colour;
 import shared.dome;
 import shared.chance;
+import shared.fog;
 import shared.viewed;
 import shared.scattering;
 import shared.shape;
 import shared.world;
 
 static const uint BOUNCES_BEFORE_A_PATH_MAY_END = 1;
-static const float FARTHEST = 1e6;
 public static const float SHORT_OF_THE_LIGHT = 0.999;
 static const float NEAREST_LIGHT = 1e-4;
 public static const uint NOT_CUT = 0xff;
@@ -99,7 +99,7 @@ public Struck struck(float3 from, float3 along, float width, inout Chance chance
     ray.Origin = from;
     ray.Direction = along;
     ray.TMin = 0.0;
-    ray.TMax = FARTHEST;
+    ray.TMax = WITHOUT_END;
 
     query.TraceRayInline(traced, RAY_FLAG_NONE, NOT_CUT, ray);
 
@@ -167,7 +167,9 @@ public float3 reaching(float3 from, float3 along, float far, inout Chance chance
         }
     }
 
-    return query.CommittedStatus() == COMMITTED_TRIANGLE_HIT ? float3(0.0) : through;
+    return query.CommittedStatus() == COMMITTED_TRIANGLE_HIT
+        ? float3(0.0)
+        : through * clearOver(from, along, far);
 }
 
 public float3 skyToward(float3 along)
@@ -349,17 +351,23 @@ public float3 sunlightWithNothingInItsWay(Lobes lobes)
     return sunlightToward(lobes, frame.towardTheSun) * scatteredBy(lobes, frame.towardTheSun);
 }
 
-public Sunlit sunlightOn(Surface surface, Lobes lobes, inout Chance chance)
+float3 somewhereInTheSun(inout Chance chance)
 {
     float2 two = chance.two();
     float cosine = lerp(frame.cosineOfTheSun, 1.0, two.x);
     float sine = sqrt(max(1.0 - cosine * cosine, 0.0));
     float around = 2.0 * PI * two.y;
-    Sunlit sunlit;
 
-    sunlit.toward = turnedTo(
+    return turnedTo(
         frame.towardTheSun,
         float3(sine * cos(around), sine * sin(around), cosine));
+}
+
+public Sunlit sunlightOn(Surface surface, Lobes lobes, inout Chance chance)
+{
+    Sunlit sunlit;
+
+    sunlit.toward = somewhereInTheSun(chance);
     sunlit.light = 0.0;
     sunlit.reached = 0.0;
 
@@ -368,7 +376,7 @@ public Sunlit sunlightOn(Surface surface, Lobes lobes, inout Chance chance)
         return sunlit;
     }
 
-    sunlit.reached = reaching(surface.leftFrom(false), sunlit.toward, FARTHEST, chance);
+    sunlit.reached = reaching(surface.leftFrom(false), sunlit.toward, WITHOUT_END, chance);
     sunlit.light = sunlightToward(lobes, sunlit.toward) * sunlit.reached;
 
     return sunlit;
@@ -391,6 +399,125 @@ public float3 arrivingAt(Surface surface, Lobes lobes, uint candidates, inout Ch
     }
 
     return light;
+}
+
+struct InTheFog
+{
+    float3 light;
+    float strength;
+    float together;
+    float3 place;
+    float3 toward;
+    float far;
+
+    static InTheFog nothing()
+    {
+        InTheFog found;
+
+        found.light = 0.0;
+        found.strength = 0.0;
+        found.together = 0.0;
+        found.place = 0.0;
+        found.toward = 0.0;
+        found.far = 0.0;
+
+        return found;
+    }
+
+    [mutating]
+    void considers(float3 at, float3 along, inout Chance chance)
+    {
+        Offered offered = offeredBy(picked(chance), chance.two(), at);
+
+        if (offered.density <= 0.0)
+        {
+            return;
+        }
+
+        float turned = phase(dot(along, offered.toward));
+        float3 arriving = offered.light * turned;
+
+        if (offered.hasAnArea)
+        {
+            arriving *= heeded(offered.density, turned);
+        }
+
+        float wanted = luminance(arriving);
+        float weight = wanted / offered.density;
+
+        together += weight;
+
+        if (weight > 0.0 && chance.one() * together < weight)
+        {
+            light = arriving;
+            strength = wanted;
+            place = at;
+            toward = offered.toward;
+            far = offered.far;
+        }
+    }
+
+    float3 reachedOver(uint candidates, inout Chance chance)
+    {
+        if (strength <= 0.0)
+        {
+            return 0.0;
+        }
+
+        return light * (together / (float(candidates) * strength))
+            * reaching(place, toward, far * SHORT_OF_THE_LIGHT, chance);
+    }
+};
+
+float3 fromTheSunInTheFog(float3 place, float3 along, inout Chance chance)
+{
+    if (luminance(frame.sunlight) <= 0.0)
+    {
+        return 0.0;
+    }
+
+    float3 toward = somewhereInTheSun(chance);
+    float turned = phase(dot(along, toward));
+
+    return frame.sunlight * turned
+        * heeded(1.0 / frame.solidAngleOfTheSun, turned)
+        * reaching(place, toward, WITHOUT_END, chance);
+}
+
+float3 arrivingInTheFog(float3 place, float3 along, uint candidates, inout Chance chance)
+{
+    float3 light = fromTheSunInTheFog(place, along, chance);
+
+    if (frame.lights == 0)
+    {
+        return light;
+    }
+
+    InTheFog found = InTheFog.nothing();
+
+    for (uint candidate = 0; candidate < candidates; candidate++)
+    {
+        found.considers(place, along, chance);
+    }
+
+    return light + found.reachedOver(candidates, chance);
+}
+
+float3 fromTheLightsAlongTheFog(float3 along, float far, uint candidates, inout Chance chance)
+{
+    if (frame.lights == 0)
+    {
+        return 0.0;
+    }
+
+    InTheFog found = InTheFog.nothing();
+
+    for (uint candidate = 0; candidate < candidates; candidate++)
+    {
+        found.considers(along * metWithin(0.0, along, far, chance.one()).far, along, chance);
+    }
+
+    return found.reachedOver(candidates, chance);
 }
 
 public struct Ray
@@ -425,13 +552,47 @@ public Ray leaving(Surface surface, Lobes lobes, Scattered next, float far)
     return ray;
 }
 
+static const uint CANDIDATES_OF_THE_FOG = 2;
+static const float SPREAD_BY_FOG = 0.2;
+
+Ray scatteredByFog(float3 place, float3 along, float width, float spread, inout Chance chance)
+{
+    Ray ray;
+
+    ray.from = place;
+    ray.along = turnedByFog(along, chance);
+    ray.width = width;
+    ray.spread = spread + SPREAD_BY_FOG;
+    ray.density = phase(dot(along, ray.along));
+    ray.straight = false;
+
+    return ray;
+}
+
+bool mayGoOn(uint bounce, inout float3 through, inout Chance chance)
+{
+    if (bounce >= BOUNCES_BEFORE_A_PATH_MAY_END)
+    {
+        float lasting = clamp(max(through.r, max(through.g, through.b)), 0.05, 1.0);
+
+        if (chance.one() >= lasting)
+        {
+            return false;
+        }
+
+        through /= lasting;
+    }
+
+    return any(through > 0.0);
+}
+
 public Along gatheredAlong(Ray ray, uint bounces, inout Chance chance)
 {
     Along found;
     float3 through = 1.0;
 
     found.light = 0.0;
-    found.far = FARTHEST;
+    found.far = WITHOUT_END;
     found.facing = -ray.along;
 
     bool onlyThrough = ray.straight;
@@ -439,6 +600,52 @@ public Along gatheredAlong(Ray ray, uint bounces, inout Chance chance)
     for (uint bounce = 0; bounce <= bounces; bounce++)
     {
         Struck hit = struck(ray.from, ray.along, ray.width, chance);
+
+        if (thereIsFog())
+        {
+            float reach = hit.anything ? hit.far : WITHOUT_END;
+            float thick = -log(1.0 - chance.one());
+
+            if (thick < thickOver(ray.from, ray.along, reach))
+            {
+                float met = clamp(metreAt(ray.from, ray.along, reach, thick), 0.0, reach);
+                float3 place = ray.from + ray.along * met;
+
+                if (bounce == 0)
+                {
+                    found.far = met;
+                }
+                else if (onlyThrough)
+                {
+                    found.far += met;
+                }
+
+                onlyThrough = false;
+                through *= frame.fogColour;
+
+                if (bounce == bounces)
+                {
+                    break;
+                }
+
+                found.light += through
+                    * arrivingInTheFog(place, ray.along, max(frame.candidates / 4, 1), chance);
+
+                if (!mayGoOn(bounce, through, chance))
+                {
+                    break;
+                }
+
+                ray = scatteredByFog(
+                    place,
+                    ray.along,
+                    ray.width + ray.spread * met,
+                    ray.spread,
+                    chance);
+
+                continue;
+            }
+        }
 
         if (!hit.anything)
         {
@@ -512,19 +719,7 @@ public Along gatheredAlong(Ray ray, uint bounces, inout Chance chance)
 
         through *= next.weight;
 
-        if (bounce >= BOUNCES_BEFORE_A_PATH_MAY_END)
-        {
-            float lasting = clamp(max(through.r, max(through.g, through.b)), 0.05, 1.0);
-
-            if (chance.one() >= lasting)
-            {
-                break;
-            }
-
-            through /= lasting;
-        }
-
-        if (all(through <= 0.0))
+        if (!mayGoOn(bounce, through, chance))
         {
             break;
         }
@@ -536,6 +731,45 @@ public Along gatheredAlong(Ray ray, uint bounces, inout Chance chance)
         ray.density = next.density;
         ray.straight = next.straight;
         onlyThrough = onlyThrough && next.straight;
+    }
+
+    return found;
+}
+
+public struct Glimpsed
+{
+    public float3 straight;
+    public float3 around;
+};
+
+public Glimpsed scatteredTowardTheEye(float3 along, float far, uint bounces, inout Chance chance)
+{
+    Met met = metWithin(0.0, along, far, chance.one());
+    Glimpsed found;
+
+    found.straight = 0.0;
+    found.around = 0.0;
+
+    if (met.share <= 0.0)
+    {
+        return found;
+    }
+
+    float3 place = along * met.far;
+
+    found.straight = frame.fogColour * (fromTheSunInTheFog(place, along, chance)
+        + fromTheLightsAlongTheFog(along, far, frame.candidates * CANDIDATES_OF_THE_FOG, chance));
+
+    if (bounces > 0)
+    {
+        Ray ray = scatteredByFog(
+            place,
+            along,
+            frame.angleOfAPixel * met.far,
+            frame.angleOfAPixel,
+            chance);
+
+        found.around = frame.fogColour * gatheredAlong(ray, bounces - 1, chance).light;
     }
 
     return found;

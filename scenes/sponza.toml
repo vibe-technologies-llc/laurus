@@ -5,6 +5,10 @@ version = 1
 sun_height = 74.0
 sun_bearing = 205.0
 
+[fog]
+visibility = 260.0
+forward = 0.6
+
 [[models]]
 file = "Sponza/Sponza.gltf"
 

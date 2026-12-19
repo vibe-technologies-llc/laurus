@@ -62,10 +62,10 @@ Each is taken when the work it belongs to starts, and recorded with its reason i
 - [L] **A material model for photorealism.** Layered surfaces (coat, sheen, transmission,
   subsurface), hair and cloth, measured against a reference, each a Slang implementation of
   one interface.
-- [L] **Atmosphere and volumes.** The sky is physical and seen from the ground (`render.md`).
-  Left: the air between the eye and what it looks at, an eye that climbs, clouds, and fog and
-  smoke as participating media the paths pass through; a moon and stars for a night that is not
-  black.
+- [L] **Atmosphere and volumes.** The sky is physical and seen from the ground, and fog is a
+  medium the paths pass through (`render.md`). Left: the clear air between the eye and what it
+  looks at, an eye that climbs, clouds, and smoke and fog that fill a place of their own rather
+  than the whole world; a moon and stars for a night that is not black.
 - [M] **Refractive surfaces.** Thin glass passes light straight on (`render.md`); a solid that
   bends it, and absorbs with depth, is not told apart from one.
 - [M] **Alpha-tested geometry at scale.** Foliage makes every ray pay for a texture read;
