@@ -37,8 +37,9 @@ pub use crate::{
     error::{Call, Error, Memory, Op, Refusals, Refused, Result},
     format::Format,
     graph::{
-        BYTES_OF_A_WRITTEN_DRAW, Bend, Clip, Draw, Filling, Flat, Graph, Kept, Misdeclared, Over,
-        Pass, Picture, Ran, Reading, Recorder, Records, Rendered, Run, Shared, Structure, Timed,
+        BYTES_OF_A_WRITTEN_DRAW, Bend, Clip, Draw, Filling, Flat, Graph, Kept, Landed, Misdeclared,
+        Over, Pass, Picture, Ran, Reading, Recorder, Records, Rendered, Run, Shared, Structure,
+        Timed,
     },
     heap::{Heap, Placed},
     instance::{Complaint, Complaints, Instance, Validation},

@@ -94,6 +94,53 @@ fn a_picture_kept_by_one_graph_is_read_by_the_next_with_frames_still_in_flight()
 }
 
 #[test]
+fn what_is_read_once_it_lands_is_there_when_its_frame_comes_round_again_and_once() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let bench = Bench::set_up();
+
+    let mut recorder = laurus_vk::Recorder::new(&bench.device).expect("a recorder");
+    let mut landed = Vec::new();
+
+    for frame in 0..6_u8 {
+        let mut graph = Graph::new();
+
+        let picture = filled(&mut graph, &bench.flat, SIZE, [f32::from(frame); 4]);
+
+        if frame < 3 {
+            graph.read_once_it_lands(picture, u64::from(frame) + 10);
+        } else {
+            graph.read(picture);
+        }
+
+        recorder.run(graph).expect("a graph that ran");
+        landed.push(
+            recorder
+                .landed()
+                .iter()
+                .map(|landed| (landed.named, landed.pixels()[0][0]))
+                .collect::<Vec<_>>(),
+        );
+    }
+
+    let nothing = Vec::new;
+
+    assert_eq!(
+        landed,
+        [
+            nothing(),
+            nothing(),
+            vec![(10, 0.0)],
+            vec![(11, 1.0)],
+            vec![(12, 2.0)],
+            nothing(),
+        ]
+    );
+}
+
+#[test]
 fn what_was_kept_at_another_size_or_forgotten_is_not_there() {
     if gpu_is_skipped() {
         return;

@@ -5,8 +5,8 @@ use laurus_platform::Size;
 use parking_lot::Mutex;
 
 use super::{
-    AsWritten, Bend, Bound, Clock, Does, Drawing, Graph, Onto, Over, Reading, Shared, Standing,
-    THE_FRAME, Timed, Work,
+    AsWritten, Bend, Bound, Clock, Does, Drawing, Graph, Onto, Over, ReadInto, Reading, Shared,
+    Standing, THE_FRAME, Timed, Work,
     plan::{Declared, Plan, Version},
     state::{Moved, State, Use},
 };
@@ -157,6 +157,7 @@ struct Flight {
     recorded_for: Submission,
     sets: Sets,
     given: Option<Buffer>,
+    lands: Vec<(u64, Buffer)>,
     clock: Clock,
 }
 
@@ -173,6 +174,31 @@ pub struct Ran {
     read: Vec<Vec<u8>>,
     passes: usize,
     images: usize,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Landed {
+    pub named: u64,
+    bytes: Vec<u8>,
+}
+
+impl Landed {
+    pub fn pixels(&self) -> Vec<[f32; 4]> {
+        pixels_of(&self.bytes)
+    }
+}
+
+fn pixels_of(bytes: &[u8]) -> Vec<[f32; 4]> {
+    let (pixels, _) = bytes.as_chunks::<BYTES_OF_FOUR_FLOATS>();
+
+    pixels
+        .iter()
+        .map(|pixel| {
+            let (parts, _) = pixel.as_chunks::<BYTES_OF_A_FLOAT>();
+
+            [0, 1, 2, 3].map(|part| f32::from_ne_bytes(parts[part]))
+        })
+        .collect()
 }
 
 impl Ran {
@@ -193,16 +219,7 @@ impl Ran {
     }
 
     pub fn pixels(&self, reading: Reading) -> Vec<[f32; 4]> {
-        let (pixels, _) = self.bytes(reading).as_chunks::<BYTES_OF_FOUR_FLOATS>();
-
-        pixels
-            .iter()
-            .map(|pixel| {
-                let (parts, _) = pixel.as_chunks::<BYTES_OF_A_FLOAT>();
-
-                [0, 1, 2, 3].map(|part| f32::from_ne_bytes(parts[part]))
-            })
-            .collect()
+        pixels_of(self.bytes(reading))
     }
 }
 
@@ -211,6 +228,7 @@ pub struct Recorder {
     flights: Vec<Flight>,
     next: usize,
     timed: Vec<Timed>,
+    landed: Vec<Landed>,
     scratch_for_bends: Option<Buffer>,
     commands: vk::CommandPool,
     device: Arc<device::Shared>,
@@ -579,6 +597,7 @@ impl Recorder {
             flights: Vec::new(),
             next: 0,
             timed: Vec::new(),
+            landed: Vec::new(),
             scratch_for_bends: None,
             commands: unsafe { raw.create_command_pool(&pooled, None) }
                 .map_err(Op::CreatingACommandPool.failed())?,
@@ -598,6 +617,7 @@ impl Recorder {
                 recorded_for: Submission::default(),
                 sets: Sets::new(device),
                 given: None,
+                lands: Vec::new(),
                 clock: Clock::new(device),
             });
         }
@@ -607,6 +627,10 @@ impl Recorder {
 
     pub fn timed(&self) -> &[Timed] {
         &self.timed
+    }
+
+    pub fn landed(&self) -> &[Landed] {
+        &self.landed
     }
 
     pub fn run(&mut self, graph: Graph<'_>) -> Result<Ran> {
@@ -774,6 +798,15 @@ impl Recorder {
         self.device.wait_for(self.flights[flight].recorded_for)?;
         self.flights[flight].sets.start_over()?;
         self.timed = self.flights[flight].clock.read()?;
+        self.landed = mem::take(&mut self.flights[flight].lands)
+            .into_iter()
+            .map(|(named, buffer)| {
+                Ok(Landed {
+                    named,
+                    bytes: buffer.read()?,
+                })
+            })
+            .collect::<Result<_>>()?;
 
         for pooled in &mut self.pool {
             pooled.used = false;
@@ -1179,7 +1212,7 @@ impl Recorder {
                         .record(commands, &handed, &upscales.upscaled)?;
                 }
 
-                Does::Read { from, reading } => {
+                Does::Read { from, into } => {
                     let Some(home) = homes.of[*from] else {
                         continue;
                     };
@@ -1191,7 +1224,14 @@ impl Recorder {
                     )?;
 
                     copied(&raw, commands, self.pool[home].place(), &buffer);
-                    read_into.push((*reading, buffer));
+
+                    match into {
+                        ReadInto::WhatRan(reading) => read_into.push((*reading, buffer)),
+
+                        ReadInto::WhatLands { named } => {
+                            self.flights[flight].lands.push((*named, buffer));
+                        }
+                    }
                 }
             }
 

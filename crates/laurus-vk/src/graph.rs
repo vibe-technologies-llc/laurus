@@ -15,7 +15,7 @@ use self::{
 pub use self::{
     clock::Timed,
     plan::Misdeclared,
-    recorder::{Kept, Ran, Recorder},
+    recorder::{Kept, Landed, Ran, Recorder},
 };
 use crate::{
     binding::Sampler,
@@ -82,6 +82,12 @@ pub struct Flat {
     pub corners: u32,
     pub number: u32,
     pub within: Clip,
+}
+
+#[derive(Clone, Copy, Debug)]
+enum ReadInto {
+    WhatRan(usize),
+    WhatLands { named: u64 },
 }
 
 pub struct Bend<'a> {
@@ -185,7 +191,7 @@ enum Does<'a> {
     Upscale(Box<Upscales<'a>>),
     Read {
         from: usize,
-        reading: usize,
+        into: ReadInto,
     },
 }
 
@@ -574,11 +580,7 @@ impl<'a> Graph<'a> {
         Structure(pass.replaced(unbuilt).unwrap_or(unbuilt))
     }
 
-    fn read_version(&mut self, from: Version) -> Reading {
-        let reading = self.readings;
-
-        self.readings += 1;
-
+    fn read_version(&mut self, from: Version, into: ReadInto) {
         if self.declared.is_lent(from) {
             self.wrong.get_or_insert(Error::FrameNotRead);
         }
@@ -586,23 +588,34 @@ impl<'a> Graph<'a> {
         let mut pass = self.pass(
             Does::Read {
                 from: from.resource(),
-                reading,
+                into,
             },
             &[],
             true,
         );
 
         pass.read(from);
+    }
+
+    fn read_now(&mut self, from: Version) -> Reading {
+        let reading = self.readings;
+
+        self.readings += 1;
+        self.read_version(from, ReadInto::WhatRan(reading));
 
         Reading(reading)
     }
 
     pub fn read(&mut self, from: Picture) -> Reading {
-        self.read_version(from.0)
+        self.read_now(from.0)
+    }
+
+    pub fn read_once_it_lands(&mut self, from: Picture, named: u64) {
+        self.read_version(from.0, ReadInto::WhatLands { named });
     }
 
     pub fn read_records(&mut self, from: Records) -> Reading {
-        self.read_version(from.0)
+        self.read_now(from.0)
     }
 }
 
