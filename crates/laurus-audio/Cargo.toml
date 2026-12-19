@@ -3,6 +3,7 @@ name = "laurus-audio"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+autotests = false
 
 [lib]
 doctest = false
@@ -12,6 +13,11 @@ glam.workspace = true
 rtrb.workspace = true
 symphonia.workspace = true
 thiserror.workspace = true
+tracing.workspace = true
+
+[[test]]
+name = "suite"
+path = "tests/suite.rs"
 
 [lints]
 workspace = true

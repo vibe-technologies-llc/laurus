@@ -1,0 +1,262 @@
+use std::{
+    fmt,
+    fs::File,
+    path::{Path, PathBuf},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    thread::{Builder, sleep},
+    time::Duration,
+};
+
+use rtrb::{Consumer, Producer, RingBuffer};
+
+use crate::{
+    decoding::{Decoding, Form, sound},
+    error::{Error, Result},
+    kernel::{BEFORE, TAPS},
+};
+
+const LONG_ENOUGH_TO_FLOW: Duration = Duration::from_secs(30);
+const SECONDS_AHEAD: f32 = 2.0;
+const SECONDS_BEFORE_IT_BEGINS: f32 = 0.1;
+const LOOKS_AGAIN_AFTER: Duration = Duration::from_millis(50);
+const READER: &str = "laurus-music";
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct Reel {
+    path: PathBuf,
+    form: Form,
+    lasts: Duration,
+}
+
+pub struct Flow {
+    samples: Consumer<f32>,
+    has_ended: Arc<AtomicBool>,
+    form: Form,
+    within: [[f32; 2]; TAPS],
+    share: f64,
+    has_begun: bool,
+    past_the_end: usize,
+}
+
+struct Flowing {
+    decoding: Decoding,
+    form: Form,
+    loops: bool,
+    into: Producer<f32>,
+}
+
+impl fmt::Debug for Reel {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("Reel")
+            .field("rate", &self.form.rate)
+            .field("channels", &self.form.channels)
+            .field("lasts", &self.lasts)
+            .finish_non_exhaustive()
+    }
+}
+
+fn opened(path: &Path) -> Result<Decoding> {
+    let file = File::open(path).map_err(|source| Error::Opening { source })?;
+
+    Decoding::of(
+        Box::new(file),
+        path.extension().and_then(|extension| extension.to_str()),
+    )
+}
+
+impl Reel {
+    pub fn of(path: &Path) -> Result<Option<Self>> {
+        let mut decoding = opened(path)?;
+
+        decoding.next(&mut Vec::new())?;
+
+        let is_long = |lasts: &Duration| *lasts >= LONG_ENOUGH_TO_FLOW;
+
+        Ok(decoding
+            .lasts()
+            .filter(is_long)
+            .zip(decoding.form())
+            .map(|(lasts, form)| Self {
+                path: path.to_owned(),
+                form,
+                lasts,
+            }))
+    }
+
+    pub const fn lasts(&self) -> Duration {
+        self.lasts
+    }
+
+    pub(crate) fn flows(&self, from: f64, loops: bool) -> Option<Flow> {
+        let Form { rate, channels } = self.form;
+
+        let ahead = (rate as f32 * SECONDS_AHEAD) as usize * channels;
+
+        let (into, samples) = RingBuffer::new(ahead);
+        let has_ended = Arc::new(AtomicBool::new(false));
+        let ended = has_ended.clone();
+        let (path, form) = (self.path.clone(), self.form);
+
+        let reads = move || {
+            let read = opened(&path).and_then(|decoding| {
+                Flowing {
+                    decoding,
+                    form,
+                    loops,
+                    into,
+                }
+                .from(from)
+            });
+
+            if let Err(error) = read {
+                tracing::warn!(
+                    error = &error as &dyn std::error::Error,
+                    path = %path.display(),
+                    "music breaks off"
+                );
+            }
+
+            ended.store(true, Ordering::Release);
+        };
+
+        Builder::new().name(READER.to_owned()).spawn(reads).ok()?;
+
+        Some(Flow {
+            samples,
+            has_ended,
+            form,
+            within: [[0.0; 2]; TAPS],
+            share: 0.0,
+            has_begun: false,
+            past_the_end: 0,
+        })
+    }
+}
+
+impl Flowing {
+    fn gives(&mut self, samples: &[f32]) -> bool {
+        for frame in samples.chunks_exact(self.form.channels) {
+            while self.into.slots() < frame.len() {
+                if self.into.is_abandoned() {
+                    return false;
+                }
+
+                sleep(LOOKS_AGAIN_AFTER);
+            }
+
+            for sample in frame {
+                self.into.push(sound(*sample)).ok();
+            }
+        }
+
+        !self.into.is_abandoned()
+    }
+
+    fn from(mut self, from: f64) -> Result<()> {
+        let mut from = from;
+        let mut samples = Vec::new();
+
+        if from > 0.0 {
+            self.decoding.seek(from)?;
+        }
+
+        loop {
+            let mut has_given = false;
+
+            while let Some(begins) = self.decoding.next(&mut samples)? {
+                let too_early = ((from - begins) * f64::from(self.form.rate))
+                    .round()
+                    .max(0.0);
+                let skipped = (too_early as usize)
+                    .saturating_mul(self.form.channels)
+                    .min(samples.len());
+
+                if self.decoding.form() != Some(self.form) || !self.gives(&samples[skipped..]) {
+                    return Ok(());
+                }
+
+                has_given |= skipped < samples.len();
+            }
+
+            if !self.loops || !has_given && from <= 0.0 {
+                return Ok(());
+            }
+
+            from = 0.0;
+            self.decoding.seek(from)?;
+        }
+    }
+}
+
+impl Flow {
+    pub const fn rate(&self) -> u32 {
+        self.form.rate
+    }
+
+    pub const fn channels(&self) -> usize {
+        self.form.channels
+    }
+
+    pub const fn share(&self) -> f32 {
+        self.share as f32
+    }
+
+    pub const fn frame(&self, tap: usize) -> [f32; 2] {
+        self.within[tap]
+    }
+
+    pub fn begins(&mut self) -> bool {
+        if self.has_begun {
+            return true;
+        }
+
+        let enough = (self.form.rate as f32 * SECONDS_BEFORE_IT_BEGINS) as usize;
+
+        if !self.has_ended.load(Ordering::Acquire)
+            && self.samples.slots() < enough * self.form.channels
+        {
+            return false;
+        }
+
+        self.has_begun = true;
+
+        for tap in BEFORE..TAPS {
+            self.within[tap] = self.pulled();
+        }
+
+        true
+    }
+
+    fn pulled(&mut self) -> [f32; 2] {
+        let has_ended = self.has_ended.load(Ordering::Acquire);
+        let mut frame = [0.0; 2];
+
+        if self.samples.slots() < self.form.channels {
+            self.past_the_end += usize::from(has_ended);
+
+            return frame;
+        }
+
+        for sample in frame.iter_mut().take(self.form.channels) {
+            *sample = self.samples.pop().unwrap_or_default();
+        }
+
+        frame
+    }
+
+    pub fn goes_on(&mut self, step: f64) -> bool {
+        self.share += step;
+
+        while self.share >= 1.0 && self.past_the_end < TAPS {
+            self.share -= 1.0;
+            self.within.copy_within(1.., 0);
+            self.within[TAPS - 1] = self.pulled();
+        }
+
+        self.past_the_end < TAPS
+    }
+}

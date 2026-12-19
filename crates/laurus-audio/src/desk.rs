@@ -1,19 +1,70 @@
-use std::sync::Arc;
+use std::{fs, path::Path, sync::Arc, time::Duration};
 
 use rtrb::{Consumer, Producer, RingBuffer};
 
-use crate::{MOST_VOICES, clip::Clip, heard::Heard, mixer::Mixer};
+use crate::{
+    MOST_VOICES,
+    clip::Clip,
+    error::{Error, Result},
+    flow::Reel,
+    heard::Heard,
+    mixer::{Mixer, Source},
+};
 
+const MOST_BYTES_READ_WHOLE: u64 = 256 << 20;
 const MOST_ORDERS: usize = 1024;
 const MOST_FINISHED: usize = 2 * MOST_VOICES;
+
+#[derive(Clone, Debug)]
+pub enum Piece {
+    Clip(Arc<Clip>),
+    Reel(Arc<Reel>),
+}
+
+impl Piece {
+    pub fn lasts(&self) -> Duration {
+        match self {
+            Self::Clip(clip) => clip.lasts(),
+            Self::Reel(reel) => reel.lasts(),
+        }
+    }
+
+    pub fn read(path: &Path) -> Result<Self> {
+        if let Some(reel) = Reel::of(path)? {
+            return Ok(Self::Reel(Arc::new(reel)));
+        }
+
+        let opening = |source| Error::Opening { source };
+        let bytes = fs::metadata(path).map_err(opening)?.len();
+
+        if bytes > MOST_BYTES_READ_WHOLE {
+            return Err(Error::TooLarge { bytes });
+        }
+
+        let bytes = fs::read(path).map_err(opening)?;
+        let extension = path.extension().and_then(|extension| extension.to_str());
+
+        Clip::read(bytes, extension).map(|clip| Self::Clip(Arc::new(clip)))
+    }
+
+    fn source(&self, from: f64, loops: bool) -> Option<Source> {
+        Some(match self {
+            Self::Clip(clip) => Source::Clip {
+                at: (from * f64::from(clip.rate())).max(0.0),
+                clip: clip.clone(),
+                loops,
+            },
+
+            Self::Reel(reel) => Source::Flow(Box::new(reel.flows(from, loops)?)),
+        })
+    }
+}
 
 pub(crate) enum Order {
     Begin {
         slot: usize,
         turn: u32,
-        clip: Arc<Clip>,
-        from: f64,
-        loops: bool,
+        source: Source,
         heard: Heard,
     },
 
@@ -32,7 +83,7 @@ pub(crate) enum Order {
 pub(crate) struct Finished {
     pub slot: usize,
     pub turn: u32,
-    pub clip: Arc<Clip>,
+    pub source: Source,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -70,7 +121,7 @@ pub fn desk_and_mixer() -> (Desk, Mixer) {
 impl Desk {
     pub fn begin(
         &mut self,
-        clip: &Arc<Clip>,
+        piece: &Piece,
         from: f64,
         loops: bool,
         heard: Heard,
@@ -79,14 +130,13 @@ impl Desk {
 
         let slot = self.slots.iter().position(|slot| !slot.is_taken)?;
         let turn = self.slots[slot].turn.wrapping_add(1);
+        let source = piece.source(from, loops)?;
 
         self.orders
             .push(Order::Begin {
                 slot,
                 turn,
-                clip: clip.clone(),
-                from,
-                loops,
+                source,
                 heard,
             })
             .ok()?;
@@ -133,7 +183,7 @@ impl Desk {
                 slot.is_taken = false;
             }
 
-            drop(finished.clip);
+            drop(finished.source);
         }
     }
 }

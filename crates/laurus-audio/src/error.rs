@@ -10,6 +10,13 @@ pub enum Error {
         #[source]
         source: Box<symphonia::core::errors::Error>,
     },
+    #[error("it could not be opened")]
+    Opening {
+        #[source]
+        source: std::io::Error,
+    },
+    #[error("it is {bytes} bytes long, and not music that can be read as it is heard")]
+    TooLarge { bytes: u64 },
     #[error("there is no sound in it")]
     HoldsNoSound,
     #[error("the sound has {channels} channels, where one or two can be played")]

@@ -7,7 +7,7 @@ use std::{
 };
 
 use glam::{DVec3, Vec3};
-use laurus_audio::{Clip, Desk, Ears, Mixer, desk_and_mixer};
+use laurus_audio::{Clip, Desk, Ears, Mixer, Piece, desk_and_mixer};
 use laurus_physics::Solid;
 use laurus_scene::{Clock, Id, Known, Place, Scene, Written};
 use laurus_script::{Faults, Script, Scripts};
@@ -64,8 +64,8 @@ impl Room {
         let (desk, mixer) = desk_and_mixer();
 
         sounds
-            .clips
-            .insert("bell.wav".to_owned(), Held::Here(bell()));
+            .pieces
+            .insert("bell.wav".to_owned(), Held::Here(Piece::Clip(bell())));
         game.begin(&Scene {
             entities: entities
                 .into_iter()

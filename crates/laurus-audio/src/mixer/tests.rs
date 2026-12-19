@@ -3,7 +3,8 @@ use std::{f32::consts::TAU, sync::Arc};
 use glam::{DVec3, Vec3};
 
 use crate::{
-    Clip, Desk, Ears, Heard, MOST_VOICES, Mixer, RATE, Seat, Sounding, Speakers, desk_and_mixer,
+    Clip, Desk, Ears, Heard, MOST_VOICES, Mixer, Piece, RATE, Seat, Sounding, Speakers,
+    desk_and_mixer,
 };
 
 const EARS: Ears = Ears {
@@ -76,7 +77,9 @@ fn hertz(samples: &[f32]) -> f32 {
 
 fn playing(clip: &Arc<Clip>, loops: bool, how: Heard) -> (Desk, Mixer, crate::VoiceId) {
     let (mut desk, mixer) = desk_and_mixer();
-    let voice = desk.begin(clip, 0.0, loops, how).expect("a voice");
+    let voice = desk
+        .begin(&Piece::Clip(clip.clone()), 0.0, loops, how)
+        .expect("a voice");
 
     (desk, mixer, voice)
 }
@@ -184,11 +187,11 @@ fn a_voice_told_to_leave_fades_and_goes() {
 
 #[test]
 fn there_are_only_so_many_voices_and_all_of_them_at_once_do_not_clip() {
-    let clip = tone(48_000, 100.0, 1.0);
+    let piece = Piece::Clip(tone(48_000, 100.0, 1.0));
     let (mut desk, mut mixer) = desk_and_mixer();
 
     let begun = (0..MOST_VOICES + 5)
-        .filter_map(|_| desk.begin(&clip, 0.0, true, everywhere()))
+        .filter_map(|_| desk.begin(&piece, 0.0, true, everywhere()))
         .count();
 
     assert_eq!(begun, MOST_VOICES);

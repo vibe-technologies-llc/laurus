@@ -16,8 +16,8 @@ for them (`Sink`, in `laurus-pipewire`).
 
 - **The sound callback is a real-time thread**: it takes no lock it could wait for, allocates
   nothing, frees nothing and logs nothing. The `Desk` and the `Mixer` (`desk_and_mixer`) share two
-  rings of a fixed size and nothing else; a `Clip` a voice is done with goes back through one of
-  them, so the last hold on it is let go outside.
+  rings of a fixed size; what a voice was reading from goes back through one of them when it is done,
+  so the last hold on it is let go outside.
 - **The mixer works in blocks of 64 frames at `RATE`**, 48 kHz, in as many speakers as the sink
   has. A voice is read between its samples by a windowed sinc, dulled by two poles, panned over the
   `Speakers` by their bearings and faded over 12 ms whenever what is heard of it changes, so nothing
@@ -27,8 +27,18 @@ for them (`Sink`, in `laurus-pipewire`).
 - **`Ears::hear` is where a place becomes what is heard**: half as loud twice as far away, duller
   with distance, higher as it nears, muffled behind a wall. It is arithmetic over plain numbers
   and is tested as such. Sound that is `everywhere` skips all of it and keeps its own channels.
-- **A clip is read whole and capped** (`Clip::read`): WAV, FLAC, Ogg Vorbis and MP3, one or two
-  channels, a quarter of an hour at most. Longer music waits for streaming.
+- **A sound is a `Piece`: a `Clip` read whole, or a `Reel` read as it is heard.** What says it lasts
+  half a minute or more is a `Reel`; what is shorter, or does not say, is a `Clip`, capped in bytes
+  and at a quarter of an hour. Both read WAV, FLAC, Ogg Vorbis and MP3 (`Decoding`), in one or two
+  channels, and are heard as the same samples from anywhere in them and round their end
+  (`music_is_heard_as_the_same_sound_read_whole_is_from_anywhere_in_it_and_round_its_end`).
+- **Each voice of a `Reel` has a thread of its own** that opens the file and keeps two seconds ahead in
+  a ring of the voice's own (`Flow`). The voice is silent until a tenth of a second is there, and where
+  the disk is late it is silent and goes on; it never waits. The thread ends when the voice is let go.
+  A place is found by starting a tenth of a second early and dropping what comes before it, since MP3
+  leans on the frames before the first one read.
+- **A voice that ended by itself is not begun again** while its sound goes on, so a file that breaks off
+  is silent and said once, rather than opened again every frame.
 
 ## In a world
 

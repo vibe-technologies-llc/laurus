@@ -6,6 +6,7 @@ use crate::{
     MOST_VOICES, RATE,
     clip::Clip,
     desk::{Finished, Order},
+    flow::Flow,
     heard::Heard,
     kernel::{BEFORE, Kernel, TAPS},
     limiter::Limiter,
@@ -27,11 +28,18 @@ struct Dulled {
     twice: f32,
 }
 
+pub enum Source {
+    Clip {
+        clip: Arc<Clip>,
+        at: f64,
+        loops: bool,
+    },
+    Flow(Box<Flow>),
+}
+
 struct Voice {
     turn: u32,
-    clip: Arc<Clip>,
-    at: f64,
-    loops: bool,
+    source: Source,
     heard: Heard,
     gains: [Gains; 2],
     step: f64,
@@ -71,20 +79,99 @@ impl Dulled {
     }
 }
 
+impl Source {
+    fn rate(&self) -> u32 {
+        match self {
+            Self::Clip { clip, .. } => clip.rate(),
+            Self::Flow(flow) => flow.rate(),
+        }
+    }
+
+    fn channels(&self) -> usize {
+        match self {
+            Self::Clip { clip, .. } => clip.channels(),
+            Self::Flow(flow) => flow.channels(),
+        }
+    }
+
+    fn begins(&mut self) -> bool {
+        match self {
+            Self::Clip { .. } => true,
+            Self::Flow(flow) => flow.begins(),
+        }
+    }
+
+    fn frame(&self, kernel: &Kernel, which: usize) -> [f32; 2] {
+        let mut sum = [0.0; 2];
+
+        match self {
+            Self::Clip { clip, at, loops } => {
+                let whole = at.floor();
+                let frames = clip.frames() as i64;
+                let first = whole as i64 - BEFORE as i64;
+                let taps = kernel.taps(which, (at - whole) as f32);
+
+                for (tap, weight) in taps.iter().enumerate().take(TAPS) {
+                    let frame = first + tap as i64;
+                    let frame = if *loops {
+                        frame.rem_euclid(frames) as usize
+                    } else if (0..frames).contains(&frame) {
+                        frame as usize
+                    } else {
+                        continue;
+                    };
+
+                    for (channel, sum) in sum.iter_mut().enumerate().take(clip.channels()) {
+                        *sum += clip.sample(frame, channel) * weight;
+                    }
+                }
+            }
+
+            Self::Flow(flow) => {
+                let taps = kernel.taps(which, flow.share());
+
+                for (tap, weight) in taps.iter().enumerate() {
+                    for (sample, sum) in flow.frame(tap).iter().zip(&mut sum) {
+                        *sum += sample * weight;
+                    }
+                }
+            }
+        }
+
+        sum
+    }
+
+    fn goes_on(&mut self, step: f64) -> bool {
+        match self {
+            Self::Clip { clip, at, loops } => {
+                let frames = clip.frames() as f64;
+
+                *at += step;
+
+                if *loops && *at >= frames {
+                    *at %= frames;
+                }
+
+                *at < frames + TAPS as f64
+            }
+
+            Self::Flow(flow) => flow.goes_on(step),
+        }
+    }
+}
+
 impl Voice {
-    fn begun(turn: u32, clip: Arc<Clip>, from: f64, loops: bool, heard: Heard) -> Self {
+    fn begun(turn: u32, source: Source, heard: Heard) -> Self {
         Self {
             turn,
-            at: from.max(0.0),
-            loops,
             heard,
             gains: [Gains::default(); 2],
-            step: heard.step(clip.rate()),
+            step: heard.step(source.rate()),
             follows: follows(heard.highest),
             dulled: [Dulled::default(); 2],
             is_leaving: false,
             is_done: false,
-            clip,
+            source,
         }
     }
 
@@ -93,7 +180,7 @@ impl Voice {
             return [Gains::default(); 2];
         }
 
-        let channels = self.clip.channels();
+        let channels = self.source.channels();
 
         let gains = if self.heard.is_everywhere {
             speakers.plain(channels)
@@ -106,37 +193,16 @@ impl Voice {
         gains.map(|gains| gains.map(|gain| gain * self.heard.gain))
     }
 
-    fn frame(&self, kernel: &Kernel, which: usize) -> [f32; 2] {
-        let whole = self.at.floor();
-        let share = (self.at - whole) as f32;
-        let frames = self.clip.frames();
-        let first = whole as i64 - BEFORE as i64;
-        let taps = kernel.taps(which, share);
-        let mut sum = [0.0; 2];
+    fn mixed(&mut self, kernel: &Kernel, speakers: &Speakers, into: &mut Block) {
+        if !self.source.begins() {
+            self.is_done = self.is_leaving;
 
-        for (tap, weight) in taps.iter().enumerate().take(TAPS) {
-            let frame = first + tap as i64;
-            let frame = if self.loops {
-                frame.rem_euclid(frames as i64) as usize
-            } else if (0..frames as i64).contains(&frame) {
-                frame as usize
-            } else {
-                continue;
-            };
-
-            for (channel, sum) in sum.iter_mut().enumerate().take(self.clip.channels()) {
-                *sum += self.clip.sample(frame, channel) * weight;
-            }
+            return;
         }
 
-        sum
-    }
-
-    fn mixed(&mut self, kernel: &Kernel, speakers: &Speakers, into: &mut Block) {
         let share = (Block::FRAMES as f32 / (FADES_OVER * RATE as f32)).min(1.0);
         let wanted = self.wanted(speakers);
-        let channels = self.clip.channels();
-        let frames = self.clip.frames() as f64;
+        let channels = self.source.channels();
         let mut steps = [Gains::default(); 2];
         let mut loudest = 0.0_f32;
 
@@ -151,7 +217,7 @@ impl Voice {
             }
         }
 
-        let step_wanted = self.heard.step(self.clip.rate());
+        let step_wanted = self.heard.step(self.source.rate());
         let follows_wanted = follows(self.heard.highest);
 
         self.step += (step_wanted - self.step) * f64::from(share);
@@ -161,7 +227,7 @@ impl Voice {
 
         for frame in &mut into.frames {
             if loudest > INAUDIBLE {
-                let sample = self.frame(kernel, which);
+                let sample = self.source.frame(kernel, which);
 
                 for channel in 0..channels {
                     let sample = self.dulled[channel].pass(sample[channel], self.follows);
@@ -173,16 +239,10 @@ impl Voice {
                 }
             }
 
-            self.at += self.step;
+            if !self.source.goes_on(self.step) {
+                self.is_done = true;
 
-            if self.at >= frames {
-                if self.loops {
-                    self.at %= frames;
-                } else if self.at >= frames + TAPS as f64 {
-                    self.is_done = true;
-
-                    return;
-                }
+                return;
             }
         }
 
@@ -216,11 +276,9 @@ impl Mixer {
                 Order::Begin {
                     slot,
                     turn,
-                    clip,
-                    from,
-                    loops,
+                    source,
                     heard,
-                } => self.voices[slot] = Some(Voice::begun(turn, clip, from, loops, heard)),
+                } => self.voices[slot] = Some(Voice::begun(turn, source, heard)),
 
                 Order::Hear { slot, turn, heard } => {
                     if let Some(voice) = self.voice(slot, turn) {
@@ -258,7 +316,7 @@ impl Mixer {
                     let gone = held.take().map(|voice| Finished {
                         slot,
                         turn: voice.turn,
-                        clip: voice.clip,
+                        source: voice.source,
                     });
 
                     if let Some(gone) = gone {

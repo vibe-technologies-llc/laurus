@@ -1,16 +1,21 @@
 mod clip;
+mod decoding;
 mod desk;
 mod error;
+mod flow;
 mod heard;
 mod kernel;
 mod limiter;
 mod mixer;
 mod speakers;
+#[cfg(test)]
+mod wave;
 
 pub use crate::{
     clip::Clip,
-    desk::{Desk, VoiceId, desk_and_mixer},
+    desk::{Desk, Piece, VoiceId, desk_and_mixer},
     error::{Error, Result},
+    flow::Reel,
     heard::{Ears, Heard, Sounding},
     mixer::Mixer,
     speakers::{MOST_SPEAKERS, Seat, Speakers},

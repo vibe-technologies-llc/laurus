@@ -244,11 +244,11 @@ distance. One system decides it for everything the frame pays for, and one gover
 
 ## Sound
 
-- [M] **Music, streamed.** A clip is read whole and capped at a quarter of an hour. Longer sound is
-  decoded ahead on a thread of its own into a ring the mixer reads, with Opus once a pure-Rust
-  decoder is weighed.
 - [M] **Two ears.** Headphones get the same panning as two speakers; a sink that says it is
   headphones could be given the delay, the shadow of the head and the colour of the ear.
+- [S] **Opus.** Several decoders in pure Rust are published now (`symphonia-opus`,
+  `symphonia-adapter-opus-rs`, `opus-rs`), all young: one is chosen by decoding the codec's own test
+  vectors and by what it does with files cut short.
 - [M] **Acoustics traced against the same world** the renderer traces.
 
 ## Platform

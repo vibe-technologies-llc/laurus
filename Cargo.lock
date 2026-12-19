@@ -1217,6 +1217,7 @@ dependencies = [
  "rtrb",
  "symphonia",
  "thiserror",
+ "tracing",
 ]
 
 [[package]]

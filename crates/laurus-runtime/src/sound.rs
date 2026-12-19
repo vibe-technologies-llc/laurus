@@ -1,16 +1,12 @@
 use std::{
     collections::{HashMap, HashSet},
-    fs,
-    sync::{
-        Arc,
-        mpsc::{Receiver, Sender, channel},
-    },
+    sync::mpsc::{Receiver, Sender, channel},
     time::Duration,
 };
 
 use bevy_ecs::{component::Component, entity::Entity, world::World};
 use glam::DVec3;
-use laurus_audio::{Clip, Desk, Ears, Heard, MOST_VOICES, Sounding, VoiceId};
+use laurus_audio::{Desk, Ears, Heard, MOST_VOICES, Piece, Sounding, VoiceId};
 use laurus_physics::Physics;
 use laurus_scene::{Clock, Kind, Standing};
 use rayon::prelude::*;
@@ -21,7 +17,6 @@ use crate::{
     roots::Roots,
 };
 
-const MOST_BYTES_OF_A_SOUND: u64 = 256 << 20;
 const INAUDIBLE: f32 = 1e-4;
 const WALLS_MATTER_WITHIN: f64 = 300.0;
 const SHORT_OF_THE_EARS: f64 = 0.6;
@@ -48,11 +43,11 @@ laurus_scene::part! {
 #[derive(Clone, Copy, Debug, Component)]
 pub struct GoesWhenHeard;
 
-type Read = (String, Option<Arc<Clip>>);
+type Read = (String, Option<Piece>);
 
 enum Held {
     Reading,
-    Here(Arc<Clip>),
+    Here(Piece),
     Missing,
 }
 
@@ -67,44 +62,31 @@ struct Playing {
 
 struct Audible {
     of: Entity,
-    clip: Arc<Clip>,
+    piece: Piece,
     loops: bool,
     heard: Heard,
 }
 
 pub struct Sounds {
     roots: Roots,
-    clips: HashMap<String, Held>,
+    pieces: HashMap<String, Held>,
     says: Sender<Read>,
     said: Receiver<Read>,
     playing: HashMap<Entity, Playing>,
 }
 
-fn read(roots: &Roots, file: &str) -> Result<Clip> {
+fn read(roots: &Roots, file: &str) -> Result<Piece> {
     let path = roots.found(file)?;
-    let reading = |source| Error::ReadingASound {
-        path: path.clone(),
-        source,
-    };
 
-    let bytes = fs::metadata(&path).map_err(reading)?.len();
-
-    if bytes > MOST_BYTES_OF_A_SOUND {
-        return Err(Error::SoundTooLarge { path, bytes });
-    }
-
-    let bytes = fs::read(&path).map_err(reading)?;
-    let extension = path.extension().and_then(|extension| extension.to_str());
-
-    Clip::read(bytes, extension).map_err(|source| Error::Sound { path, source })
+    Piece::read(&path).map_err(|source| Error::Sound { path, source })
 }
 
-fn read_or_said(roots: &Roots, file: &str) -> Option<Arc<Clip>> {
+fn read_or_said(roots: &Roots, file: &str) -> Option<Piece> {
     match read(roots, file) {
-        Ok(clip) => {
-            tracing::info!(file, ?clip, "read a sound");
+        Ok(piece) => {
+            tracing::info!(file, ?piece, "read a sound");
 
-            Some(Arc::new(clip))
+            Some(piece)
         }
 
         Err(error) => {
@@ -119,8 +101,8 @@ fn read_or_said(roots: &Roots, file: &str) -> Option<Arc<Clip>> {
     }
 }
 
-fn held(clip: Option<Arc<Clip>>) -> Held {
-    clip.map_or(Held::Missing, Held::Here)
+fn held(piece: Option<Piece>) -> Held {
+    piece.map_or(Held::Missing, Held::Here)
 }
 
 fn share(passed: f64, over: f64) -> f64 {
@@ -192,7 +174,7 @@ impl Sounds {
 
         Self {
             roots,
-            clips: HashMap::new(),
+            pieces: HashMap::new(),
             says,
             said,
             playing: HashMap::new(),
@@ -205,23 +187,23 @@ impl Sounds {
             .map(|file| (file.clone(), read_or_said(&self.roots, file)))
             .collect();
 
-        self.clips
-            .extend(read.into_iter().map(|(file, clip)| (file, held(clip))));
+        self.pieces
+            .extend(read.into_iter().map(|(file, piece)| (file, held(piece))));
     }
 
-    fn clip(&mut self, file: &str) -> Option<Arc<Clip>> {
-        match self.clips.get(file) {
-            Some(Held::Here(clip)) => Some(clip.clone()),
+    fn piece(&mut self, file: &str) -> Option<Piece> {
+        match self.pieces.get(file) {
+            Some(Held::Here(piece)) => Some(piece.clone()),
             Some(Held::Reading | Held::Missing) => None,
 
             None => {
                 let (file, roots, says) = (file.to_owned(), self.roots.clone(), self.says.clone());
 
-                self.clips.insert(file.clone(), Held::Reading);
+                self.pieces.insert(file.clone(), Held::Reading);
                 rayon::spawn(move || {
-                    let clip = read_or_said(&roots, &file);
+                    let piece = read_or_said(&roots, &file);
 
-                    says.send((file, clip)).ok();
+                    says.send((file, piece)).ok();
                 });
 
                 None
@@ -249,8 +231,8 @@ impl Sounds {
         ears: Ears,
         really_passed: Duration,
     ) {
-        while let Ok((file, clip)) = self.said.try_recv() {
-            self.clips.insert(file, held(clip));
+        while let Ok((file, piece)) = self.said.try_recv() {
+            self.pieces.insert(file, held(piece));
         }
 
         if let Some(desk) = &mut desk {
@@ -273,14 +255,14 @@ impl Sounds {
         let mut ended = Vec::new();
 
         for (of, sound, at) in &wanted {
-            let clip = self.clip(&sound.file);
-            let is_missing = matches!(self.clips.get(&sound.file), Some(Held::Missing));
+            let piece = self.piece(&sound.file);
+            let is_missing = matches!(self.pieces.get(&sound.file), Some(Held::Missing));
 
             if is_missing {
                 ended.push(*of);
             }
 
-            let Some(clip) = clip else {
+            let Some(piece) = piece else {
                 continue;
             };
             let (passed, pace) = if sound.everywhere {
@@ -310,7 +292,7 @@ impl Sounds {
 
             audible.push(Audible {
                 of: *of,
-                clip: clip.clone(),
+                piece: piece.clone(),
                 loops: sound.loops,
                 heard,
             });
@@ -319,7 +301,7 @@ impl Sounds {
                 continue;
             }
 
-            let lasts = clip.lasts().as_secs_f64();
+            let lasts = piece.lasts().as_secs_f64();
 
             playing.seconds += passed * heard.pace() / pace;
 
@@ -376,14 +358,13 @@ impl Sounds {
                     continue;
                 };
 
-                match playing.voice.filter(|voice| desk.is_heard(*voice)) {
+                match playing.voice {
                     Some(voice) => desk.hear(voice, one.heard),
                     None if ended.contains(&one.of) => {}
 
                     None => {
-                        let from = playing.seconds * f64::from(one.clip.rate());
-
-                        playing.voice = desk.begin(&one.clip, from, one.loops, one.heard);
+                        playing.voice =
+                            desk.begin(&one.piece, playing.seconds, one.loops, one.heard);
                     }
                 }
             }

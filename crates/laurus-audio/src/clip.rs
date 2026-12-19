@@ -1,20 +1,11 @@
-use std::{fmt, io::Cursor, ops::RangeInclusive, time::Duration};
+use std::{fmt, io::Cursor, time::Duration};
 
-use symphonia::{
-    core::{
-        codecs::audio::AudioDecoderOptions,
-        errors::Error as Foreign,
-        formats::{FormatOptions, TrackType, probe::Hint},
-        io::{MediaSourceStream, MediaSourceStreamOptions},
-        meta::MetadataOptions,
-    },
-    default::{get_codecs, get_probe},
+use crate::{
+    decoding::{Decoding, Form, sound},
+    error::{Error, Result},
 };
 
-use crate::error::{Error, Result};
-
 const LONGEST_IN_MINUTES: u32 = 15;
-const RATES: RangeInclusive<u32> = 4_000..=384_000;
 
 #[derive(Clone, PartialEq)]
 pub struct Clip {
@@ -34,23 +25,9 @@ impl fmt::Debug for Clip {
     }
 }
 
-fn sound(sample: f32) -> f32 {
-    if sample.is_finite() {
-        sample.clamp(-4.0, 4.0)
-    } else {
-        0.0
-    }
-}
-
 impl Clip {
     pub fn of(rate: u32, channels: usize, samples: Vec<f32>) -> Result<Self> {
-        if !RATES.contains(&rate) {
-            return Err(Error::AtNoSuchRate { rate });
-        }
-
-        if !(1..=2).contains(&channels) {
-            return Err(Error::TooManyChannels { channels });
-        }
+        Form { rate, channels }.checked()?;
 
         let mut samples = samples;
 
@@ -68,105 +45,25 @@ impl Clip {
     }
 
     pub fn read(bytes: Vec<u8>, extension: Option<&str>) -> Result<Self> {
-        let no_known_form = |source| Error::OfNoKnownForm {
-            source: Box::new(source),
-        };
-        let mut hint = Hint::new();
-
-        if let Some(extension) = extension {
-            hint.with_extension(extension);
-        }
-
-        let stream = MediaSourceStream::new(
-            Box::new(Cursor::new(bytes)),
-            MediaSourceStreamOptions::default(),
-        );
-        let mut format = get_probe()
-            .probe(
-                &hint,
-                stream,
-                FormatOptions::default(),
-                MetadataOptions::default(),
-            )
-            .map_err(no_known_form)?;
-
-        let track = format
-            .default_track(TrackType::Audio)
-            .ok_or(Error::HoldsNoSound)?;
-        let id = track.id;
-        let mut decoder = get_codecs()
-            .make_audio_decoder(
-                track
-                    .codec_params
-                    .as_ref()
-                    .and_then(|codec| codec.audio())
-                    .ok_or(Error::HoldsNoSound)?,
-                &AudioDecoderOptions::default(),
-            )
-            .map_err(no_known_form)?;
-
-        let mut form = None;
+        let mut decoding = Decoding::of(Box::new(Cursor::new(bytes)), extension)?;
         let mut samples: Vec<f32> = Vec::new();
         let mut decoded: Vec<f32> = Vec::new();
 
-        loop {
-            let packet = match format.next_packet() {
-                Ok(Some(packet)) => packet,
-                Ok(None) | Err(Foreign::ResetRequired) => break,
-                Err(_) if form.is_some() => break,
-
-                Err(source) => {
-                    return Err(Error::BreaksOff {
-                        source: Box::new(source),
-                    });
-                }
-            };
-
-            if packet.track_id != id {
-                continue;
-            }
-
-            let heard = match decoder.decode(&packet) {
-                Ok(heard) => heard,
-                Err(Foreign::DecodeError(_) | Foreign::IoError(_)) => continue,
-
-                Err(source) => {
-                    return Err(Error::BreaksOff {
-                        source: Box::new(source),
-                    });
-                }
-            };
-            let of_this = (heard.spec().rate(), heard.num_planes());
-
-            match form {
-                None if !RATES.contains(&of_this.0) => {
-                    return Err(Error::AtNoSuchRate { rate: of_this.0 });
-                }
-
-                None if !(1..=2).contains(&of_this.1) => {
-                    return Err(Error::TooManyChannels {
-                        channels: of_this.1,
-                    });
-                }
-
-                None => form = Some(of_this),
-                Some(form) if form != of_this => continue,
-                Some(_) => {}
-            }
-
-            heard.copy_to_vec_interleaved(&mut decoded);
+        while decoding.next(&mut decoded)?.is_some() {
             samples.extend_from_slice(&decoded);
 
-            let most = of_this.0 as usize * of_this.1 * 60 * LONGEST_IN_MINUTES as usize;
+            let a_minute = decoding
+                .form()
+                .map_or(0, |form| form.rate as usize * form.channels * 60);
 
-            if samples.len() > most {
+            if samples.len() > a_minute * LONGEST_IN_MINUTES as usize {
                 return Err(Error::TooLong {
                     minutes: LONGEST_IN_MINUTES,
                 });
             }
         }
 
-        let (rate, channels) = form.ok_or(Error::HoldsNoSound)?;
+        let Form { rate, channels } = decoding.form().ok_or(Error::HoldsNoSound)?;
 
         Self::of(rate, channels, samples)
     }
@@ -205,31 +102,7 @@ impl Clip {
 #[cfg(test)]
 mod tests {
     use super::Clip;
-    use crate::Error;
-
-    fn wave(channels: u16, rate: u32, samples: &[i16]) -> Vec<u8> {
-        let bytes = samples.len() as u32 * 2;
-        let a_frame = channels * 2;
-
-        [
-            b"RIFF".as_slice(),
-            &(36 + bytes).to_le_bytes(),
-            b"WAVEfmt ",
-            &16_u32.to_le_bytes(),
-            &1_u16.to_le_bytes(),
-            &channels.to_le_bytes(),
-            &rate.to_le_bytes(),
-            &(rate * u32::from(a_frame)).to_le_bytes(),
-            &a_frame.to_le_bytes(),
-            &16_u16.to_le_bytes(),
-            b"data",
-            &bytes.to_le_bytes(),
-        ]
-        .concat()
-        .into_iter()
-        .chain(samples.iter().flat_map(|sample| sample.to_le_bytes()))
-        .collect()
-    }
+    use crate::{Error, wave::wave};
 
     #[test]
     fn a_wave_is_read_as_it_was_written() {

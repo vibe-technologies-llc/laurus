@@ -1,7 +1,7 @@
 use std::{f32::consts::TAU, path::PathBuf, sync::Arc};
 
 use glam::{DVec3, Vec3};
-use laurus_audio::{Clip, Desk, Ears, RATE, Sounding, desk_and_mixer};
+use laurus_audio::{Clip, Desk, Ears, Piece, RATE, Sounding, desk_and_mixer};
 use laurus_pipewire::{Error, Sink};
 
 use crate::served::{Server, what_is_left_of};
@@ -16,7 +16,7 @@ fn a_tone_from(desk: &mut Desk, toward: DVec3) {
     let samples = (0..RATE)
         .map(|frame| 0.5 * (TAU * 440.0 * frame as f32 / RATE as f32).sin())
         .collect();
-    let tone = Arc::new(Clip::of(RATE, 1, samples).expect("a clip"));
+    let tone = Piece::Clip(Arc::new(Clip::of(RATE, 1, samples).expect("a clip")));
     let heard = EARS.hear(&Sounding {
         at: toward,
         decibels: 0.0,

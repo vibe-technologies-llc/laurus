@@ -74,8 +74,8 @@ clock or its closures, whose shared values would let a script tie a knot in memo
 keeps an engine movable between threads.
 
 Sound is read by **`symphonia`** with the formats `laurus-audio` takes and no others, and passed to the
-real-time thread over `rtrb`'s rings, both pure Rust (`sound.md`). Opus waits for a decoder that is
-Rust and for music long enough to want it.
+real-time thread over `rtrb`'s rings, both pure Rust (`sound.md`). Opus waits for one of the
+young decoders in Rust to be weighed.
 
 Waiting on the compositor's socket goes through `rustix`, which makes the system call itself
 and links no C.
