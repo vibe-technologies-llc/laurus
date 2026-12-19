@@ -128,6 +128,12 @@ crate::part! {
         kelvin: f32 = 5772.0, LIGHT_OF_A_BODY;
         haze: f32 = 1.0, Kind::number(0.0, 100.0, "×");
         ground: f32 = 0.3, SHARE;
+        above_the_sea: f64 = 200.0, Kind::number(-1e5, 1e5, "m");
+        moon_height: Option<f32> = None, Kind::number(-90.0, 90.0, "°");
+        moon_bearing: f32 = 0.0, WHOLE_TURNS;
+        moon_across: f32 = 0.52, Kind::number(0.0, 90.0, "°");
+        stars: f32 = 0.0, TIMES;
+        stars_bearing: f32 = 0.0, WHOLE_TURNS;
     }
 }
 

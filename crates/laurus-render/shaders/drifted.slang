@@ -1,5 +1,6 @@
 import shared.buffered;
 import shared.fog;
+import shared.haze;
 import shared.viewed;
 
 static const float MOST_FRAMES_STRAIGHT = 24.0;
@@ -66,7 +67,7 @@ Past recalled(uint2 thread, float far, float share)
         float2 near = lerp(1.0 - part, part, float2(aside));
         uint2 pixel = min(uint2(at) * 2, frame.sizeBefore - 1);
         float before = awayBefore[pixel];
-        float theirs = 1.0 - clearOver(0.0, along, before > 0.0 ? before : WITHOUT_END);
+        float theirs = 1.0 - clearOver(0.0, along, before > 0.0 ? before : metresOfNothing(0.0, along));
         float weight = near.x * near.y * (abs(theirs - share) < MOST_CHANGED ? 1.0 : 0.0);
 
         past.straight += straightBefore[at] * weight;

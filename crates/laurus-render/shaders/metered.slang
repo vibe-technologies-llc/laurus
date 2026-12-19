@@ -13,14 +13,15 @@ static const float SEEN_AS_MIDDLE_GREY = 0.104;
 static const float NITS_OF_STOP_ZERO = 0.125;
 static const float DIM_BELOW = 9.0;
 static const float DIMMED_FOR_EACH_STOP = 0.14;
-static const float LOWEST_STOP = -5.0;
 static const float HIGHEST_STOP = 17.0;
 
 struct Metering
 {
     uint2 size;
     float exposure;
+    float exposureBefore;
     float brighter;
+    float lowestStop;
     float share;
     uint held;
 };
@@ -110,7 +111,7 @@ void computeMain(uint index : SV_GroupIndex)
     float average = averaged();
     float scene = clamp(
         average - log2(metering.exposure * NITS_OF_STOP_ZERO),
-        LOWEST_STOP,
+        metering.lowestStop,
         HIGHEST_STOP);
     float dimmed = max(DIM_BELOW - scene, 0.0) * DIMMED_FOR_EACH_STOP;
     float wanted = log2(SEEN_AS_MIDDLE_GREY)
@@ -118,7 +119,7 @@ void computeMain(uint index : SV_GroupIndex)
         - scene
         - dimmed
         + metering.brighter;
-    float before = log2(max(had[uint2(0, 0)].r, 1e-12));
+    float before = log2(max(had[uint2(0, 0)].r, 1e-12)) + log2(metering.exposureBefore / metering.exposure);
 
     metered[uint2(0, 0)] = exp2(metering.share >= 1.0 ? wanted : lerp(before, wanted, metering.share));
 }

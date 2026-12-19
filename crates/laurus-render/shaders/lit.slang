@@ -2,10 +2,12 @@ import shared.bounce;
 import shared.buffered;
 import shared.chance;
 import shared.fog;
+import shared.haze;
 import shared.lighting;
 import shared.reservoir;
 import shared.scattering;
 import shared.shape;
+import shared.starlit;
 import shared.viewed;
 import shared.world;
 
@@ -34,14 +36,14 @@ float4 throughTheFog(uint2 pixel, float3 found)
 {
     if (thereIsFog())
     {
-        float share = foggedShare(pixel);
+        float3 through = throughPixel(float2(pixel) + 0.5 - frame.jitter);
+        Fogged fogged = foggedBefore(normalize(through), metresTo(pixel, through));
 
-        found *= 1.0 - share;
-
-        if (metsTheFog(pixel))
-        {
-            found += (fogStraight[pixel / 2].rgb + fogAround[pixel / 2].rgb) * (share * PIXELS_TO_ONE_MET);
-        }
+        found = fogged.over(
+            found,
+            metsTheFog(pixel)
+                ? (fogStraight[pixel / 2].rgb + fogAround[pixel / 2].rgb) * PIXELS_TO_ONE_MET
+                : float3(0.0));
     }
 
     return toTheNearestHalf(float4(sound(found, MOST_LIGHT), 1.0));
@@ -231,7 +233,7 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
         scatteredLight[pixel] = 0.0;
         mirroredLight[pixel] = 0.0;
         sunReached[pixel] = 0.0;
-        raw[pixel] = throughTheFog(pixel, skyToward(along) + sunToward(along));
+        raw[pixel] = throughTheFog(pixel, beyondTheAir(along));
 
         return;
     }
@@ -252,7 +254,7 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
         ? float3(0.0)
         : sharp.rgb * (surface.waved ? 1.0 - lobes.oftenThrough : 1.0);
 
-    if (luminance(frame.sunlight) > 0.0)
+    if (isSunlit(surface.place))
     {
         Sunlit sunlit = sunlightOn(surface, lobes, chance);
 
@@ -267,10 +269,10 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
         if (chosen.weight > 0.0)
         {
             Wanted wanted = wantedOf(chosen, surface, lobes);
-            float3 reached = reaching(
+            float3 reached = reachingTheLight(
                 surface.leftToward(wanted.toward),
                 wanted.toward,
-                wanted.far * SHORT_OF_THE_LIGHT,
+                wanted.far,
                 chance);
 
             gathered.adds(lobes, wanted.toward, wanted.light * chosen.weight * reached);
@@ -285,7 +287,7 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
         float3 to = bounce.place - from;
         float apart = length(to);
         float3 toward = to / apart;
-        float3 reached = reaching(from, toward, apart * SHORT_OF_THE_LIGHT, chance);
+        float3 reached = reachingThroughNothing(from, toward, apart * SHORT_OF_THE_LIGHT, chance);
         float3 light = bounce.arriving() * bounce.weight * reached;
 
         gathered.diffuse += light * diffusedToward(lobes, toward);
@@ -309,5 +311,8 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
     }
 
     sunReached[pixel] = float4(reached, 1.0);
-    raw[pixel] = throughTheFog(pixel, surface.glow + sunlight + freshLight[pixel].rgb + freshest);
+    raw[pixel] = throughTheFog(
+        pixel,
+        hazedBefore(along, far * length(through)).over(
+            surface.glow + sunlight + freshLight[pixel].rgb + freshest));
 }

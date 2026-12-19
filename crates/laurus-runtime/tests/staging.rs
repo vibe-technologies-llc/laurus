@@ -1049,6 +1049,61 @@ fn a_model_written_again_is_seen_and_felt_as_it_is_now_and_a_broken_one_as_it_wa
     assert_eq!(gpu.complaints().heard, 0, "{:?}", gpu.complaints().kept);
 }
 
+#[test]
+fn a_moon_stands_where_a_scene_puts_it_and_stars_only_where_it_asks_for_them() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let scratch = Scratch::with_a_scene();
+    let gpu = gpu();
+
+    let shown_under = |sky: &str| {
+        fs::write(
+            scratch.path("night.toml"),
+            format!(
+                r#"
+                    laurus = "scene"
+                    version = 1
+
+                    [sky]
+                    sun_height = -50.0
+                    sun_bearing = 250.0
+                    {sky}
+
+                    [entities.eye]
+                    name = "from the west"
+                    place = {{ pitch = 40.0, bearing = 70.0 }}
+                    view = {{ field = 4.0, stops = -2.0 }}
+                "#
+            ),
+        )
+        .expect("a scene");
+
+        let mut stage = Stage::open(
+            &gpu,
+            &scratch.path("night.toml"),
+            &scratch.folders(),
+            Game::default(),
+        )
+        .expect("a night");
+
+        of_the_square(&mut stage, &gpu, &scratch.path("night.png"))
+    };
+    let middle_of = |pixels: &[u8]| pixels[16 * 33 * 3 + 16 * 3];
+    let brightest_of = |pixels: &[u8]| pixels.iter().copied().max().expect("a picture");
+
+    let unsaid = shown_under("");
+    let starlit = shown_under("stars = 400.0");
+    let moonlit = shown_under("moon_height = 40.0\nmoon_bearing = 70.0");
+    let moonlit_beside = shown_under("moon_height = 40.0\nmoon_bearing = 64.0");
+
+    assert_eq!(brightest_of(&unsaid), 0);
+    assert!(brightest_of(&starlit) > 20);
+    assert!(middle_of(&moonlit) > 200);
+    assert!(middle_of(&moonlit_beside) < 100);
+}
+
 const ANYWHERE: &str = r#"
 laurus = "scene"
 version = 1

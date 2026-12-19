@@ -1,5 +1,6 @@
 import shared.buffered;
 import shared.fog;
+import shared.haze;
 import shared.lighting;
 import shared.scattering;
 import shared.shape;
@@ -61,7 +62,7 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
 
     if (far <= 0.0)
     {
-        found = skyToward(along) + sunToward(along);
+        found = skyToward(along).rgb + sunToward(0.0, along);
     }
     else
     {
@@ -70,16 +71,17 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
         Lobes lobes = lobesOf(surface, -along);
 
         found = surface.glow
-            + sunReached[pixel].rgb * sunlightWithNothingInItsWay(lobes)
+            + sunReached[pixel].rgb * sunlightWithNothingInItsWay(surface.place, lobes)
             + scatteredLight[pixel].rgb * diffuseShareOf(surface, -along)
             + mirroredLight[pixel].rgb * specularShareOf(surface, -along);
+        found = hazedBefore(along, far * length(through)).over(found);
     }
 
     if (thereIsFog())
     {
-        float share = foggedShare(pixel);
+        Fogged fogged = foggedBefore(along, metresTo(pixel, through));
 
-        found = found * (1.0 - share) + (share > 0.0 ? fogSeenBy(pixel, share) * share : float3(0.0));
+        found = fogged.over(found, fogged.share > 0.0 ? fogSeenBy(pixel, fogged.share) : float3(0.0));
     }
 
     light[pixel] = toTheNearestHalf(float4(sound(found, MOST_LIGHT), 1.0));

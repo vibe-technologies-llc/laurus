@@ -11,8 +11,14 @@ use crate::{
 const SUNLIGHT_ABOVE_THE_AIR: f32 = 128_000.0;
 const KELVIN_OF_THE_SUN: f32 = 5772.0;
 const ANGLE_ACROSS_THE_SUN: f32 = 0.0093;
+const ANGLE_ACROSS_THE_MOON: f32 = 0.009;
+const METRES_ABOVE_THE_SEA: f64 = 200.0;
 const NEAREST_ON_SCREEN: f32 = 0.05;
 const STOPS_UNTIL_METERED: f32 = 9.0;
+const STOPS_IN_THE_NIGHT: f32 = -3.0;
+const LOWEST_STOP_METERED: f32 = -5.0;
+const LOWEST_STOP_METERED_OF_A_NIGHT: f32 = -11.0;
+const SUN_AT_WHICH_IT_IS_NIGHT: f32 = -16.0;
 const NITS_AT_WHITE_FOR_NO_STOPS: f32 = 1.2;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -98,6 +104,21 @@ pub struct Sky {
     pub angle_across_the_sun: f32,
     pub haze: f32,
     pub ground_reflectance: f32,
+    pub above_the_sea: f64,
+    pub moon: Option<Moon>,
+    pub stars: Option<Stars>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Moon {
+    pub toward: Vec3,
+    pub angle_across: f32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Stars {
+    pub brightness: f32,
+    pub turned: f32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -155,24 +176,74 @@ impl Default for Sky {
             angle_across_the_sun: ANGLE_ACROSS_THE_SUN,
             haze: 1.0,
             ground_reflectance: 0.3,
+            above_the_sea: METRES_ABOVE_THE_SEA,
+            moon: None,
+            stars: None,
         }
     }
 }
 
-impl Exposure {
-    pub(crate) fn against_the_metered(self) -> f32 {
-        match self {
-            Self::Held { stops } => (STOPS_UNTIL_METERED - stops).exp2(),
-            Self::Metered { .. } => 1.0,
+impl Default for Moon {
+    fn default() -> Self {
+        Self {
+            toward: Vec3::Y,
+            angle_across: ANGLE_ACROSS_THE_MOON,
+        }
+    }
+}
+
+impl Default for Stars {
+    fn default() -> Self {
+        Self {
+            brightness: 1.0,
+            turned: 0.0,
+        }
+    }
+}
+
+impl Sky {
+    fn has_a_night(&self) -> bool {
+        self.moon.is_some() || self.stars.is_some()
+    }
+
+    pub(crate) fn lowest_stop_metered(&self) -> f32 {
+        if self.has_a_night() {
+            LOWEST_STOP_METERED_OF_A_NIGHT
+        } else {
+            LOWEST_STOP_METERED
         }
     }
 
-    pub fn while_tracing(self) -> f32 {
-        let stops = match self {
-            Self::Held { stops } => stops,
-            Self::Metered { .. } => STOPS_UNTIL_METERED,
-        };
+    fn stops_until_metered(&self) -> f32 {
+        if !self.has_a_night() {
+            return STOPS_UNTIL_METERED;
+        }
 
-        1.0 / (NITS_AT_WHITE_FOR_NO_STOPS * stops.exp2())
+        let height = self
+            .toward_the_sun
+            .normalize_or(Vec3::Y)
+            .y
+            .asin()
+            .to_degrees();
+
+        (STOPS_IN_THE_NIGHT + (height - SUN_AT_WHICH_IT_IS_NIGHT).ceil())
+            .clamp(STOPS_IN_THE_NIGHT, STOPS_UNTIL_METERED)
+    }
+}
+
+impl Exposure {
+    fn stops_under(self, sky: &Sky) -> f32 {
+        match self {
+            Self::Held { stops } => stops,
+            Self::Metered { .. } => sky.stops_until_metered(),
+        }
+    }
+
+    pub(crate) fn against_the_metered(self, sky: &Sky) -> f32 {
+        (STOPS_UNTIL_METERED - self.stops_under(sky)).exp2()
+    }
+
+    pub(crate) fn while_tracing(self, sky: &Sky) -> f32 {
+        1.0 / (NITS_AT_WHITE_FOR_NO_STOPS * self.stops_under(sky).exp2())
     }
 }

@@ -27,6 +27,9 @@ pub(crate) const NIGHT: Sky = Sky {
     angle_across_the_sun: 0.0093,
     haze: 1.0,
     ground_reflectance: 0.0,
+    above_the_sea: 200.0,
+    moon: None,
+    stars: None,
 };
 pub(crate) const NO_STOPS: Exposure = Exposure::Held { stops: 0.0 };
 const NITS_AT_ONE: f32 = 1.2;
@@ -48,7 +51,7 @@ pub(crate) struct Lit {
     pub(crate) studio: Studio,
     pub(crate) world: World,
     pub(crate) placings: Vec<Placing>,
-    fog: Option<Fog>,
+    pub(crate) fog: Option<Fog>,
     size: Size,
     pub(crate) wind: Option<Wind>,
     pub(crate) seconds_a_frame: f64,

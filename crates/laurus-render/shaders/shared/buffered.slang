@@ -1,6 +1,7 @@
 module buffered;
 
 import shared.fog;
+import shared.haze;
 import shared.shape;
 import shared.viewed;
 import shared.world;
@@ -51,15 +52,20 @@ public float4 toTheNearestHalf(float4 value)
 {
     static const uint HALF_A_STEP = 0x1000;
     static const uint BITS_A_HALF_LACKS = 0x1fff;
+    static const float LEAST_WITH_ALL_ITS_BITS = 6.103515625e-5;
+    static const float STEPS_BELOW_IT = 16777216.0;
 
-    return asfloat((asuint(value) + HALF_A_STEP) & ~BITS_A_HALF_LACKS);
+    return lerp(
+        asfloat((asuint(value) + HALF_A_STEP) & ~BITS_A_HALF_LACKS),
+        round(value * STEPS_BELOW_IT) / STEPS_BELOW_IT,
+        float4(abs(value) < LEAST_WITH_ALL_ITS_BITS));
 }
 
 public float metresTo(uint2 pixel, float3 through)
 {
     float far = away[pixel];
 
-    return far > 0.0 ? far * length(through) : WITHOUT_END;
+    return far > 0.0 ? far * length(through) : metresOfNothing(0.0, normalize(through));
 }
 
 public float foggedShare(uint2 pixel)

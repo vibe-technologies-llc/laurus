@@ -22,6 +22,9 @@ const NIGHT: Sky = Sky {
     angle_across_the_sun: 0.0093,
     haze: 1.0,
     ground_reflectance: 0.0,
+    above_the_sea: 200.0,
+    moon: None,
+    stars: None,
 };
 const VIEW: View = View {
     position: DVec3::ZERO,

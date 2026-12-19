@@ -25,7 +25,7 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
     float3 through = throughPixel(float2(pixel) + 0.5 - frame.jitter);
     float far = metresTo(pixel, through);
     Chance chance = Chance.of(pixel, frame.index, 5);
-    float shown = frame.index == 0 ? 1.0 : metered[uint2(0, 0)].r;
+    float shown = shownBy(metered[uint2(0, 0)].r);
     float most = min(frame.brightest / max(shown, 1e-6), MOST_LIGHT);
     bool looksAround = fogLooksAround(thread.xy) && frame.bounces > 0;
     float counts = looksAround ? float(TURNS_AROUND_THE_FOG) : 0.0;

@@ -44,7 +44,11 @@ display loses colour until the last step.
   than six stops over that average (one lit window in the dark washed out the picture), shows a dim
   scene dimmer than a bright one, and follows a change as an eye does. Buffers
   carry radiance already multiplied by the frame's exposure, since daylight in nits does not
-  fit a half float; a history buffer written under another exposure is rescaled when read.
+  fit a half float; a history buffer written under another exposure is rescaled when read. A sky with a moon or stars
+  is traced under an exposure that follows the sun down, a stop a degree until 12 are gone, since starlight
+  under the exposure of a day has three binary digits left, and its meter goes six stops lower
+  (`has_a_night`, `a_room_is_shown_alike_on_every_frame_while_the_sun_sinks_outside_of_it`). Without them a scene
+  keeps one exposure and a floor of −5 stops, so a lamp in a dark room stays a lamp in a dark room.
 - **White is the view's to say.** `white` in kelvin is the light an eye there has got used to, and
   the picture is adapted from it as it is developed (`display_seen_under`, `seen_under`); without
   it daylight is white. Lights are never recoloured to fake it.

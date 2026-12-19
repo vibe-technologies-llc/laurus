@@ -11,13 +11,13 @@ static const float GOLDEN = 2.39996323;
 [[vk::binding(4, 0)]] RWTexture2D<float4> gatheredLow;
 [[vk::binding(5, 0)]] RWTexture2D<float4> gatheredHigh;
 
-Bands passedToward(float3 place, float3 sun)
+Bands passedToward(Stood stood, float3 sun)
 {
-    float height = length(place);
+    float cosine = dot(stood.up, sun);
 
-    return strikesTheGround(place, sun)
+    return strikesTheGround(stood.above, cosine)
         ? Bands(0.0)
-        : tabled(passedLow, passedHigh, smooth, passedAt(height, dot(place / height, sun)));
+        : tabled(passedLow, passedHigh, smooth, passedAt(stood.above, cosine));
 }
 
 [shader("compute")]
@@ -37,7 +37,7 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
     float2 held = gatheredFrom(float2(thread.xy) / float2(width - 1, height - 1));
     float cosine = held.y;
     float3 sun = float3(sqrt(max(1.0 - cosine * cosine, 0.0)), cosine, 0.0);
-    float3 from = float3(0.0, held.x, 0.0);
+    float above = held.x;
     Bands once = 0.0;
     Bands again = 0.0;
 
@@ -47,15 +47,15 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
         float out = sqrt(1.0 - up * up);
         float around = float(direction) * GOLDEN;
         float3 along = float3(out * cos(around), up, out * sin(around));
-        bool grounded = strikesTheGround(from, along);
-        float far = toSphere(from, along, grounded ? dome.ground : dome.top);
+        bool grounded = strikesTheGround(above, up);
+        float far = grounded ? toTheGround(above, up) : toTheEdge(above, up);
         float step = far / float(STEPS);
         Bands through = 1.0;
 
         for (uint index = 0; index < STEPS; index++)
         {
-            float3 place = from + along * (step * (float(index) + 0.5));
-            Air air = airAt(length(place));
+            Stood place = stoodAlong(above, along, step * (float(index) + 0.5));
+            Air air = airAt(place.above);
             Bands scattering = air.rayleigh + air.mie;
             Bands left = passingThrough(air.taken, step);
             Bands kept = through * scattering * heldWithin(air.taken, left);
@@ -67,10 +67,11 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
 
         if (grounded)
         {
-            float3 place = from + along * far;
+            Stood place = stoodAlong(above, along, far);
 
-            once += through * passedToward(place * 1.0001, sun)
-                * (max(dot(normalize(place), sun), 0.0) * dome.reflectance / PI);
+            place.above = 0.0;
+            once += through * passedToward(place, sun)
+                * (max(dot(place.up, sun), 0.0) * dome.reflectance / PI);
         }
     }
 

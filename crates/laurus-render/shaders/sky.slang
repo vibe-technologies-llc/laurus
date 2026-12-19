@@ -1,31 +1,18 @@
 import shared.air;
 import shared.dome;
+import shared.lofty;
 import shared.shape;
+import shared.stars;
 
 static const uint STEPS = 40;
 
-[[vk::binding(1, 0)]] Texture2D<float4> passedLow;
-[[vk::binding(2, 0)]] Texture2D<float4> passedHigh;
-[[vk::binding(3, 0)]] Texture2D<float4> gatheredLow;
-[[vk::binding(4, 0)]] Texture2D<float4> gatheredHigh;
-[[vk::binding(5, 0)]] SamplerState smooth;
+struct Doming
+{
+    uint layers;
+};
+
 [[vk::binding(6, 0)]] RWTexture2D<float4> sky;
-
-Bands passedToward(float3 place, float3 sun)
-{
-    float height = length(place);
-
-    return strikesTheGround(place, sun)
-        ? Bands(0.0)
-        : tabled(passedLow, passedHigh, smooth, passedAt(height, dot(place / height, sun)));
-}
-
-Bands around(float3 place, float3 sun)
-{
-    float height = length(place);
-
-    return tabled(gatheredLow, gatheredHigh, smooth, gatheredAt(height, dot(place / height, sun)));
-}
+[[vk::push_constant]] Doming doming;
 
 [shader("compute")]
 [numthreads(8, 8, 1)]
@@ -41,14 +28,17 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
         return;
     }
 
-    float3 sun = dome.towardTheSun;
-    float3 from = float3(0.0, dome.ground + dome.heightOfTheEye, 0.0);
-    float3 along = skyFrom((float2(thread.xy) + 0.5) / float2(width, height), sun);
-    bool grounded = strikesTheGround(from, along);
-    float far = toSphere(from, along, grounded ? dome.ground : dome.top);
-    float cosine = dot(along, sun);
+    bool isOfTheEye = doming.layers == 0;
+    uint rows = isOfTheEye ? height : height / doming.layers;
+    float above = isOfTheEye ? dome.above : kilometresOfALayer(float(thread.y / rows));
+    float3 along = skyFrom(
+        (float2(thread.x, thread.y % rows) + 0.5) / float2(width, rows),
+        dome.bodies[0].toward,
+        dipOfTheHorizon(above / dome.ground));
+    bool grounded = strikesTheGround(above, along.y);
+    float far = grounded ? toTheGround(above, along.y) : toTheEdge(above, along.y);
     Bands through = 1.0;
-    Bands light = 0.0;
+    Bands light[MOST_BODIES] = { Bands(0.0), Bands(0.0) };
     float before = 0.0;
 
     for (uint index = 0; index < STEPS; index++)
@@ -56,27 +46,56 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
         float share = float(index + 1) / float(STEPS);
         float reached = far * share * share;
         float step = reached - before;
-        float3 place = from + along * (before + step * 0.5);
-        Air air = airAt(length(place));
-        Bands direct = passedToward(place, sun)
-            * (air.rayleigh * rayleighPhase(cosine) + air.mie * miePhase(cosine));
-        Bands scattered = direct + around(place, sun) * (air.rayleigh + air.mie);
+        Stood stood = stoodAlong(above, along, before + step * 0.5);
+        Air air = airAt(stood.above);
         Bands left = passingThrough(air.taken, step);
+        Bands held = through * heldWithin(air.taken, left);
 
-        light += through * scattered * heldWithin(air.taken, left);
+        for (uint body = 0; body < dome.shining; body++)
+        {
+            float3 toward = dome.bodies[body].toward;
+            float cosine = dot(along, toward);
+
+            light[body] += held * (passedToward(stood, toward)
+                    * (air.rayleigh * airPhase(cosine) + air.mie * miePhase(cosine))
+                + around(stood, toward) * (air.rayleigh + air.mie));
+        }
+
         through *= left;
         before = reached;
     }
 
+    float3 left = leftOfWhite(through);
+    float3 found = (1.0 - left) * dome.glow * AIR_LIT_BY_HALF_A_SKY;
+
     if (grounded)
     {
-        float3 place = from + along * far;
-        float3 up = normalize(place);
-        Bands fallen = passedToward(place * 1.0001, sun) * (max(dot(up, sun), 0.0) / PI)
-            + around(place, sun);
+        Stood stood = stoodAlong(above, along, far);
 
-        light += through * fallen * dome.reflectance;
+        stood.above = 0.0;
+
+        for (uint body = 0; body < dome.shining; body++)
+        {
+            float3 toward = dome.bodies[body].toward;
+
+            light[body] += through * dome.reflectance
+                * (passedToward(stood, toward) * (max(dot(stood.up, toward), 0.0) / PI)
+                    + around(stood, toward));
+        }
+
+        found += left * dome.glow * dome.reflectance;
+    }
+    else
+    {
+        float3 starry = dome.glow * (1.0 + bandOfStars(along, dome.poleOfTheBand, dome.middleOfTheBand));
+
+        found += left * (starry + (isOfTheEye ? float3(0.0) : dome.faintestStar * MEAN_OF_THE_STARS));
     }
 
-    sky[thread.xy] = float4(max(seenAsLight(light), 0.0), 1.0);
+    for (uint body = 0; body < dome.shining; body++)
+    {
+        found += dome.bodies[body].light.seen(light[body]);
+    }
+
+    sky[thread.xy] = float4(max(found, 0.0), grounded ? 0.0 : left.g);
 }

@@ -50,6 +50,10 @@ spot = { inner = 20.0, outer = 45.0 }
 - **The sky is the scene's, never a model's.** A sun inside an imported model is ignored; its
   lamps are kept, times `lamps`, and what glows is times `nits`, since exporters write emission
   in no unit.
+- **A night is asked for**: `moon_height`, unsaid, is no moon and `stars`, unsaid, none, so a scene from before them is
+  as dark as it was. The phase is not said: it follows from where sun and moon stand, full when they stand opposite.
+  `stars_bearing` turns the stars about what is straight up. `above_the_sea` is how high the scene's zero is
+  (`a_moon_stands_where_a_scene_puts_it_and_stars_only_where_it_asks_for_them`).
 - **Fog is written by how far one sees in it**: `visibility` in metres, where a dark thing still
   stands out by a fiftieth; `colour` is what it gives back of the light it meets, `forward` how
   much of that goes on ahead, `level` the height it is full up to and `thins_over` the metres in
@@ -238,7 +242,9 @@ frame before, so what moves is followed through time though others came and went
   Lumberyard Bistro in `bistro/`), `intel-sponza` by lantern light (Intel's new Sponza and its curtains in
   `NewSponza/`), and `sponza` at noon and `sponza-night` under lanterns that scripts sway
   (Crytek's, in `Sponza/`), each a `lantern.toml` placed there, and `valley`, a lake among hills grown over (in `valley/`:
-  hills and plants made by `laurus hills` and `laurus plant`, pictures of ground from Poly Haven). `scenes/sounds/` is synthesised, so it is committed and is nobody's.
+  hills and plants made by `laurus hills` and `laurus plant`, pictures of ground from Poly Haven), and `valley-night`,
+  the same under a moon, whose views say `white = 4100.0`, since an eye there has got used to that light.
+  `scenes/sounds/` is synthesised, so it is committed and is nobody's.
 - **A scene opens on a thread of its own** and the window answers all the while: `Session::play`
   starts it, the picture is `Showing::Waiting` until it is done, and what was wrong with the
   scene is the error of the frame that finds out

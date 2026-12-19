@@ -6,10 +6,11 @@ use laurus_platform::Size;
 use laurus_vk::{Draw, Kept, Records, Run, Shared};
 
 use crate::{
-    air::{dome, sunlight_at_the_ground},
+    air::Heavens,
     bodies::{Bodies, Cast, Key, Posing},
     crowd::{Crowd, Standing, Wind, shares},
     error::{Error, Result},
+    heavens::{Charted, Overhead},
     lasting::Lasting,
     lights::{Glows, Lights, lit},
     reveal::Reveal,
@@ -23,7 +24,6 @@ const MOST_STANDING: u32 = (1 << 24) - 1;
 pub(crate) const NEAREST: f32 = 0.02;
 const CORNER_OF_A_CUBE: f32 = 1.732_050_8;
 const LEAST_RADIUS_OF_A_LAMP: f32 = 1e-3;
-const LEAST_SINE_ACROSS_THE_SUN: f64 = 1e-4;
 const SECONDS_AN_EYE_TAKES: f32 = 0.35;
 const CLEAR: Fog = Fog {
     lost_a_metre: 0.0,
@@ -33,6 +33,7 @@ const CLEAR: Fog = Fog {
     thins_over: f32::INFINITY,
 };
 const HALTON: [u32; 2] = [2, 3];
+const NEVER_REACHED: f32 = 2.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Turns {
@@ -161,6 +162,7 @@ pub struct Eye {
     pub(crate) metered: Kept,
     pub(crate) lasting: Lasting,
     pub(crate) bodies: Bodies,
+    pub(crate) charted: Charted,
     before: Option<Looked>,
     traced_before: Option<Size>,
     settled: u32,
@@ -212,6 +214,11 @@ pub(crate) struct Readied {
     pub clip_from_world_held_still: [[f32; 4]; 4],
     pub basis: Basis,
     pub dome: Shared,
+    pub overhead: Overhead,
+    pub exposure: f32,
+    pub exposure_before: f32,
+    pub lowest_stop: f32,
+    pub shows_stars: bool,
     pub instances: Shared,
     pub lights: Shared,
     pub boughs: Shared,
@@ -626,7 +633,13 @@ impl Eye {
         let jitter =
             Vec2::from(HALTON.map(|base| radical(index % 4096 + 1, base))) - Vec2::splat(0.5);
         let shift = jitter * 2.0 / Vec2::new(size.width as f32, size.height as f32);
-        let exposure = view.exposure.while_tracing();
+        let exposure = view.exposure.while_tracing(&scene.sky);
+        let exposure_before = before.view.exposure.while_tracing(&before.sky);
+        let heavens = Heavens::over(&scene.sky, view.position.y);
+        let lost = heavens.lost();
+
+        let moon = heavens.moon(exposure);
+        let stars = heavens.stars(exposure);
         let mut stood_before = StoodBefore::among(&before.placings);
         let mut instances = Vec::new();
         let mut standing = Vec::with_capacity(scene.placings.len());
@@ -708,11 +721,6 @@ impl Eye {
             lamps.extend(shaders::Lamp::ZEROED.bytes());
         }
 
-        let half = (f64::from(scene.sky.angle_across_the_sun) * 0.5)
-            .sin()
-            .max(LEAST_SINE_ACROSS_THE_SUN);
-        let cosine = (1.0 - half * half).sqrt();
-
         let fog = scene.fog.unwrap_or(CLEAR);
 
         let frame = shaders::Frame {
@@ -721,15 +729,14 @@ impl Eye {
             forward: basis.forward.to_array(),
             exposure,
             rightward: (basis.right * basis.tangents.x).to_array(),
-            exposure_before: before.view.exposure.while_tracing(),
+            exposure_before,
             downward: (basis.down * basis.tangents.y).to_array(),
             angle_of_a_pixel: 2.0 * basis.tangents.y / size.height as f32,
             moved_by: (view.position - before.view.position).as_vec3().to_array(),
             index,
-            toward_the_sun: scene.sky.toward_the_sun.normalize_or(Vec3::Y).to_array(),
-            cosine_of_the_sun: cosine as f32,
-            sunlight: (sunlight_at_the_ground(&scene.sky) * exposure).to_array(),
-            solid_angle_of_the_sun: (std::f64::consts::TAU * half * half / (1.0 + cosine)) as f32,
+            toward_the_sun: heavens.toward().to_array(),
+            cosine_of_the_sun: heavens.cosine(),
+            solid_angle_of_the_sun: heavens.solid_angle(),
             size: [size.width, size.height],
             jitter: jitter.to_array(),
             lights: lit.count,
@@ -747,6 +754,29 @@ impl Eye {
             eye_above_the_fog: (view.position.y - fog.level) as f32,
             fog_thinning: fog.thins_over.recip(),
             fog_forward: fog.forward,
+            above_the_sea: heavens.metres_above_the_sea(),
+            radius_of_the_ground: Heavens::radius_of_the_ground(),
+            dip_of_the_horizon: heavens.dip_of_the_horizon(),
+            sun_shines: heavens.sun_shines.into(),
+            air_lost: lost.by_the_air.to_array(),
+            air_thinning: lost.air_thins,
+            haze_lost: lost.by_the_haze,
+            haze_thinning: lost.haze_thins,
+            haze_gives_back: lost.haze_gives_back,
+            forwardness_of_the_haze: lost.forwardness,
+            toward_the_moon: moon.map_or(Vec3::Y, |moon| moon.toward).to_array(),
+            cosine_of_the_moon: moon.map_or(NEVER_REACHED, |moon| moon.cosine),
+            toward_what_lights_the_moon: moon
+                .map_or(Vec3::Y, |moon| moon.toward_the_sun)
+                .to_array(),
+            sine_of_the_moon: moon.map_or(1.0, |moon| moon.sine),
+            moonlight: moon.map_or(Vec3::ZERO, |moon| moon.light).to_array(),
+            moon_over_its_disc: moon.map_or(0.0, |moon| moon.over_its_disc),
+            warm_star: stars.map_or(Vec3::ZERO, |stars| stars.warm).to_array(),
+            moon_shines: heavens.moon_shines.into(),
+            cool_star: stars.map_or(Vec3::ZERO, |stars| stars.cool).to_array(),
+            shows_stars: stars.is_some().into(),
+            stars_turned: stars.map_or([1.0, 0.0], |stars| stars.turned),
             waves: waves(looked.wind.as_ref(), view.position),
         };
 
@@ -754,7 +784,16 @@ impl Eye {
             frame: Shared::of(&frame.bytes()),
             clip_from_world_held_still: basis.clip_from_world(Vec2::ZERO).to_cols_array_2d(),
             basis,
-            dome: dome(&scene.sky, exposure),
+            dome: heavens.dome(exposure),
+            overhead: Overhead {
+                sky: scene.sky,
+                exposure,
+                kilometres: heavens.kilometres(),
+            },
+            exposure,
+            exposure_before,
+            lowest_stop: scene.sky.lowest_stop_metered(),
+            shows_stars: stars.is_some(),
             instances: Shared::of(&instances),
             lights: lit.table,
             boughs: lit.boughs,
@@ -781,6 +820,7 @@ impl Eye {
 
     pub(crate) fn saw(&mut self, readied: Readied) {
         self.bodies.stood(readied.posing);
+        self.charted.saw(readied.overhead);
         self.lasting.saw();
         self.before = Some(readied.looked);
         self.traced_before = Some(readied.size);

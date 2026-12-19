@@ -1,0 +1,37 @@
+laurus = "scene"
+version = 1
+
+[sky]
+sun_height = -38.0
+sun_bearing = 320.0
+moon_height = 34.0
+moon_bearing = 165.0
+stars = 1.0
+
+[wind]
+toward = 300.0
+speed = 2.0
+
+[fog]
+visibility = 14000.0
+colour = [0.97, 0.98, 1.0]
+level = 238.0
+thins_over = 400.0
+
+[entities.valley]
+from = "valley.toml"
+
+[entities.over-the-lake]
+name = "over the lake"
+place = { at = [330.0, 321.1, 300.0], bearing = 232.0, pitch = -2.0 }
+view = { field = 60.0, white = 4100.0 }
+
+[entities.moonwards]
+name = "moonwards"
+place = { at = [-90.0, 241.0, 170.0], bearing = 165.0, pitch = 12.0 }
+view = { field = 70.0, white = 4100.0 }
+
+[entities.overhead]
+name = "overhead"
+place = { at = [-60.0, 280.5, 620.0], bearing = 40.0, pitch = 40.0 }
+view = { field = 80.0, white = 4100.0 }

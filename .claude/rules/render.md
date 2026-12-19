@@ -120,19 +120,54 @@ missing.** Supporting one would mean writing the raster lighting path this desig
   (`SHARE_A_LEAF_SENDS_EVENLY`): behind a leaf no mirrored light keeps the density up where a direction grazes it, and
   one such path, used again by a blade turned another way, was a white speck in the grass.
 - **The sky is computed, not painted**: transmittance (`passed`), light scattered more than once
-  (`gathered`) and the dome (`sky`) are small tables made each frame from the sun's height, the
-  haze and the ground, in photometric units. **They are made in eight bands of wavelength**, not
-  in three colours: ozone takes yellow light, and in three colours a twilight came out purple
-  where it is blue. The air is said once, in `air.rs`, which gives the shaders their `Dome` and
-  works out the sunlight that reaches the ground. The sun is a disc with an angle, so its shadows
-  soften.
+  (`gathered`), the dome from where the eye is (`sky`), from eight heights for what paths meet, and the
+  light in the air at each height (`aloft`) are small tables (`Charts`), made again only when the sky,
+  the exposure or the eye's height changes. They are in photometric units and **in eight bands of
+  wavelength**, not in three colours: ozone takes yellow light, and in three colours a twilight came out
+  purple where it is blue. The air is said once, in `air.rs`, which gives the shaders their `Dome`. The
+  sun is a disc with an angle, so its shadows soften, and shines by how high the place it lights is.
+- **The eye is at a height above the sea** (`above_the_sea` and its own), and the planet is round to the
+  air alone: the dome is spread about the horizon where it dips to, up to the edge of the air at 100 km.
+  Heights are kept apart from the planet's radius, or single precision would lose them
+  (`the_sky_is_as_bright_from_any_height_as_the_air_above_it_adds_up_to`, against a sum in the test's own
+  constants: within 4.5% up to 11 km, 9% at 70).
+- **What is seen through clear air is hazed by the air the sky is made of** (`haze.slang`,
+  `shared/haze.slang`): the light of the air before the eye is summed over directions and distances to 400 km,
+  so a ridge there is the sky behind it (`a_ridge_at_the_limit_of_sight_melts_into_the_sky_behind_it`,
+  `far_things_are_hazed_as_much_as_the_air_before_them_adds_up_to`). It is laid on in `composed`, after the
+  filters, so nothing of it is noise. A path sums what its own ray crosses (`hazedAlong`) from `aloft`, with the
+  source taken at the middle: that is why a mirror and water show the same haze as a look
+  (`a_mirror_shows_far_things_as_hazed_as_they_are`). Shadow rays to lamps are dimmed by it; light scattered
+  aside between a lamp and a place is left out.
+  The shadow of a mountain on the air before it is not taken away: that needs marching.
+- **The nearest hundred metres of air hardly count** (`METRES_THAT_HARDLY_COUNT`), and under 25 m a path does not
+  ask at all. They are a few parts in a thousand outdoors, and a room whose air were lit as the open
+  sky is would glow.
+- **In `gatheredAlong` the haze comes after `surfaceOf`**: before it, it stays live across the textures and `bounced`
+  needs 256 registers for 240, a wave less at a time and 0.6 ms.
+- **One body shines at a time** (`Heavens`): the sun while it reaches 10 km up, or the eye if that is higher, then the
+  moon through the same machinery, so a night costs what a day does. The sun still lights the air as a
+  second source down to 20° under the horizon, so a twilight fades and does not switch off.
+- **A moon's light follows from where the two stand**: a full one gives a 400 000th of the sun's (14 magnitudes), and
+  less by Allen's law of the phase (`share_of_a_full_moon`), reddened to 4100 K. Its disc is lit from the sun's side
+  and as bright as its light says (`a_moon_shows_the_phase_it_lights_by`,
+  `the_moon_lights_the_ground_as_brightly_as_it_is_measured_to`, within a fifth). It has no seas on
+  its face and no earthshine.
+- **Stars are made from a number** (`shared/stars.slang`): some 9000 down to magnitude 6.5, hashed by the cell of a
+  cube they stand in, over a faint glow with a band across it. Together they give the ground a thousandth of a lux
+  (`a_night_without_a_moon_gives_the_ground_about_a_thousandth_of_a_lux`). **Single stars never pass through the
+  filters**: each is a soft dot of one width in pixels, wherever it is, drawn live by `starred` at the shown size and
+  without the jitter once the picture is whole, where nothing else covers the sky
+  (`stars_stay_where_they_are_and_as_bright_as_the_eye_turns`). Paths, and so mirrors, see only their mean.
 - **Fog is a medium the paths pass through** (`Fog`, `shared/fog.slang`): as thick everywhere below
   a level, thinning by e every `thins_over` metres above it, so how much lies along a ray is an
   exact sum and nothing is marched. Every ray that reaches light loses what the fog takes, and a
   path may scatter in it and go on, turned by `forward` (Henyey and Greenstein). Where along a ray
   it scatters towards a lamp is chosen together with the lamp, by what that place receives
   (`fromTheLightsAlongTheFog`): chosen by the fog alone, the glow about a lantern was all sparks.
-  It reaches no end sideways, so a fog that does not thin hides sun and sky altogether.
+  It reaches no end sideways, so a fog that does not thin hides sun and sky altogether; a ray that meets nothing
+  ends where the ground at the level of the sea would be (`metresOfNothing`), or a low fog seen from above was lit
+  from beyond the horizon. Light out of it is hazed by the clear air before where it was met.
   `fog_that_takes_nothing_leaves_a_room_as_bright_as_its_walls` and
   `what_is_seen_through_fog_is_dimmed_by_as_much_of_it_as_lies_between` hold it.
 - **`Effort` is what a frame spends**: bounces, candidates, and the brightest light from beyond

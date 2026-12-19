@@ -19,19 +19,18 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
         return;
     }
 
-    float up;
+    float above;
     float cosine;
 
-    passedFrom(float2(thread.xy) / float2(width - 1, height - 1), up, cosine);
+    passedFrom(float2(thread.xy) / float2(width - 1, height - 1), above, cosine);
 
-    float3 from = float3(0.0, up, 0.0);
     float3 along = float3(sqrt(max(1.0 - cosine * cosine, 0.0)), cosine, 0.0);
-    float step = toSphere(from, along, dome.top) / float(STEPS);
+    float step = toTheEdge(above, cosine) / float(STEPS);
     Bands depth = 0.0;
 
     for (uint index = 0; index < STEPS; index++)
     {
-        depth += airAt(length(from + along * (step * (float(index) + 0.5)))).taken * step;
+        depth += airAt(stoodAlong(above, along, step * (float(index) + 0.5)).above).taken * step;
     }
 
     Bands left = passingThrough(depth, 1.0);

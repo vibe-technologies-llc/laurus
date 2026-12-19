@@ -8,12 +8,13 @@ use crate::{
     error::Result,
     eye::{NEAREST, Readied, fogged_over},
     gpu::Gpu,
+    heavens::{Charts, knows_the_heavens},
     painter::{Settled, Surfaces, shows_the_world},
     reveal::Live,
     shaders::{
         Blending, Drifting, Easing, Handing, Merged, Resolving, Reusing, Shading, Smoothing,
         Softening, blended, bounced, composed, drifted, eased, fogged, handed, lit, merged,
-        resolved, reused, shaded, smoothed, softened,
+        resolved, reused, shaded, smoothed, softened, starred,
     },
     world::World,
 };
@@ -58,7 +59,7 @@ impl Lasting {
 pub struct Given {
     pub structure: Structure,
     pub surfaces: Surfaces,
-    pub sky: Picture,
+    pub charts: Charts,
     pub metered: Option<Picture>,
     pub seen: Picture,
 }
@@ -118,6 +119,7 @@ pub struct Reconstruction {
     fogged: Compute,
     drifted: Compute,
     softened: Compute,
+    starred: Compute,
 }
 
 pub struct Reconstructed {
@@ -173,6 +175,7 @@ impl Reconstruction {
             fogged: Compute::new(device, &fogged::PROGRAM, &fogged::COMPUTE_MAIN)?,
             drifted: Compute::new(device, &drifted::PROGRAM, &drifted::COMPUTE_MAIN)?,
             softened: Compute::new(device, &softened::PROGRAM, &softened::COMPUTE_MAIN)?,
+            starred: Compute::new(device, &starred::PROGRAM, &starred::COMPUTE_MAIN)?,
         })
     }
 
@@ -281,9 +284,12 @@ impl Reconstruction {
             .shares(bounced::bound::LIGHTS, &readied.lights)
             .shares(bounced::bound::BOUGHS, &readied.boughs)
             .shares(bounced::bound::LAMPS, &readied.lamps)
-            .reads(bounced::bound::SKY, given.sky)
             .reads(bounced::bound::SEEN, given.seen)
-            .reads(bounced::bound::METERED, given.metered.unwrap_or(given.sky));
+            .reads(
+                bounced::bound::METERED,
+                given.metered.unwrap_or(given.charts.sky),
+            );
+        knows_the_heavens(&mut pass, &given.charts);
 
         Bounces {
             held: pass.writes_records(bounced::bound::ARRIVED, blank),
@@ -357,7 +363,6 @@ impl Reconstruction {
             .shares(lit::bound::LIGHTS, &readied.lights)
             .shares(lit::bound::BOUGHS, &readied.boughs)
             .shares(lit::bound::LAMPS, &readied.lamps)
-            .reads(lit::bound::SKY, given.sky)
             .reads_records(lit::bound::HELD, chosen.held)
             .reads_records(lit::bound::BOUNCES, bounces.held)
             .reads(lit::bound::FRESH_LIGHT, chosen.fresh)
@@ -365,12 +370,14 @@ impl Reconstruction {
             .reads(lit::bound::SHARP_BOUNCE, bounces.sharp)
             .reads(
                 lit::bound::FOG_STRAIGHT,
-                fog.map_or(given.sky, |fog| fog.straight),
+                fog.map_or(given.charts.sky, |fog| fog.straight),
             )
             .reads(
                 lit::bound::FOG_AROUND,
-                fog.map_or(given.sky, |fog| fog.around),
+                fog.map_or(given.charts.sky, |fog| fog.around),
             );
+
+        knows_the_heavens(&mut pass, &given.charts);
 
         let light = Light {
             scattered: pass.writes(lit::bound::SCATTERED_LIGHT, scattered),
@@ -525,9 +532,12 @@ impl Reconstruction {
             .shares(fogged::bound::LIGHTS, &readied.lights)
             .shares(fogged::bound::BOUGHS, &readied.boughs)
             .shares(fogged::bound::LAMPS, &readied.lamps)
-            .reads(fogged::bound::SKY, given.sky)
             .reads(fogged::bound::AWAY, given.surfaces.away)
-            .reads(fogged::bound::METERED, given.metered.unwrap_or(given.sky));
+            .reads(
+                fogged::bound::METERED,
+                given.metered.unwrap_or(given.charts.sky),
+            );
+        knows_the_heavens(&mut pass, &given.charts);
 
         Fog {
             straight: pass.writes(fogged::bound::STRAIGHT, blank[0]),
@@ -616,19 +626,20 @@ impl Reconstruction {
 
         knows_the_surfaces(&mut pass, &given.surfaces);
         pass.shares(composed::bound::FRAME, &readied.frame)
-            .reads(composed::bound::SKY, given.sky)
             .samples_with(composed::bound::REPEATED, Sampler::SmoothRepeated)
             .reads(composed::bound::SCATTERED_LIGHT, light.scattered)
             .reads(composed::bound::MIRRORED_LIGHT, light.mirrored)
             .reads(composed::bound::SUN_REACHED, light.sun)
             .reads(
                 composed::bound::FOG_STRAIGHT,
-                fog.map_or(given.sky, |fog| fog.straight),
+                fog.map_or(given.charts.sky, |fog| fog.straight),
             )
             .reads(
                 composed::bound::FOG_AROUND,
-                fog.map_or(given.sky, |fog| fog.around),
+                fog.map_or(given.charts.sky, |fog| fog.around),
             );
+
+        knows_the_heavens(&mut pass, &given.charts);
 
         pass.writes(composed::bound::LIGHT, blank)
     }
@@ -677,6 +688,7 @@ impl Reconstruction {
     ) -> Picture {
         let size = readied.size;
         let view = readied.view();
+        let against_the_metered = view.exposure.against_the_metered(&readied.overhead.sky);
         let handing = Handing { nearest: NEAREST };
         let depth = graph.picture(size, Format::OneFloat);
         let motion = graph.picture(size, Format::TwoHalves);
@@ -701,12 +713,31 @@ impl Reconstruction {
             Upscaled {
                 jitter: readied.jitter,
                 since_the_last: readied.since_the_last,
-                exposed: view.exposure.against_the_metered(),
+                exposed: against_the_metered,
                 near: NEAREST,
                 field_of_view_down: view.vertical_field,
                 starts_over: !readied.follows || !learning.has_begun,
             },
         )
+    }
+
+    fn starred<'a>(
+        &'a self,
+        graph: &mut Graph<'a>,
+        readied: &Readied,
+        given: &Given,
+        resolved: Picture,
+    ) -> Picture {
+        let blank = graph.picture(readied.shown, Format::FourHalves);
+        let mut pass = graph.compute(&self.starred, readied.shown, &[]);
+
+        pass.shares(starred::bound::FRAME, &readied.frame)
+            .samples_with(starred::bound::REPEATED, Sampler::SmoothRepeated)
+            .reads(starred::bound::SKY, given.charts.sky)
+            .reads(starred::bound::AWAY, given.surfaces.away)
+            .reads(starred::bound::RESOLVED, resolved);
+
+        pass.writes(starred::bound::STARRED, blank)
     }
 
     pub fn of<'a>(
@@ -757,6 +788,11 @@ impl Reconstruction {
         let resolved = match &lasting.upscaling {
             Some(learning) => self.upscaled(graph, learning, readied, given, composed),
             None => self.resolved(graph, lasting, readied, given, composed),
+        };
+        let resolved = if readied.shows_stars {
+            self.starred(graph, readied, given, resolved)
+        } else {
+            resolved
         };
 
         graph.keep_picture(given.surfaces.facing, &lasting.facing);

@@ -24,6 +24,9 @@ const NOON: Sky = Sky {
     angle_across_the_sun: 0.0093,
     haze: 1.0,
     ground_reflectance: 0.0,
+    above_the_sea: 200.0,
+    moon: None,
+    stars: None,
 };
 
 fn square(along: Vec3, down: Vec3) -> (Grid, Vec<u8>) {

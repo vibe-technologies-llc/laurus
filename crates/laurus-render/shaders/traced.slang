@@ -2,10 +2,12 @@ import shared.buffered;
 import shared.chance;
 import shared.filled;
 import shared.fog;
+import shared.haze;
 import shared.viewed;
 import shared.lighting;
 import shared.scattering;
 import shared.shape;
+import shared.starlit;
 import shared.world;
 
 [[vk::binding(9, 0)]] Texture2D<float4> metered;
@@ -27,23 +29,28 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
     float far = away[pixel];
 
     Chance chance = Chance.of(pixel, frame.index, 1);
-    float shown = frame.index == 0 ? 1.0 : metered[uint2(0, 0)].r;
+    float shown = shownBy(metered[uint2(0, 0)].r);
     float most = frame.brightest / max(shown, 1e-6);
     float metres = metresTo(pixel, through);
-    float clear = clearOver(0.0, along, metres);
+    Fogged fogged;
     float3 fog = 0.0;
+
+    fogged.share = 0.0;
+    fogged.air = Hazed.notAtAll();
 
     if (thereIsFog())
     {
+        fogged = foggedBefore(along, metres);
+
         Glimpsed found = scatteredTowardTheEye(along, metres, frame.bounces, chance);
 
-        fog = sound(found.straight + found.around, most) * (1.0 - clear);
+        fog = sound(found.straight + found.around, most);
     }
 
     if (far <= 0.0)
     {
         light[pixel] = float4(
-            sound((skyToward(along) + sunToward(along)) * clear + fog, MOST_LIGHT),
+            sound(fogged.over(beyondTheAir(along), fog), MOST_LIGHT),
             1.0);
 
         return;
@@ -62,5 +69,6 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
         found += sound(next.weight * gatheredAlong(ray, bounces, chance).light, most);
     }
 
-    light[pixel] = float4(sound(found * clear + fog, MOST_LIGHT), 1.0);
+    found = hazedBefore(along, metres).over(found);
+    light[pixel] = float4(sound(fogged.over(found, fog), MOST_LIGHT), 1.0);
 }

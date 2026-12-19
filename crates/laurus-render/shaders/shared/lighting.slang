@@ -5,6 +5,7 @@ import shared.drawing;
 import shared.dome;
 import shared.chance;
 import shared.fog;
+import shared.haze;
 import shared.viewed;
 import shared.scattering;
 import shared.shape;
@@ -36,7 +37,6 @@ public struct Lamp
 [[vk::binding(5, 0)]] public RaytracingAccelerationStructure traced;
 [[vk::binding(6, 0)]] public StructuredBuffer<Light> lights;
 [[vk::binding(7, 0)]] public StructuredBuffer<Lamp> lamps;
-[[vk::binding(8, 0)]] public Texture2D<float4> sky;
 
 public struct Struck
 {
@@ -180,7 +180,7 @@ struct Dimmed
     }
 };
 
-public float3 reaching(float3 from, float3 along, float far, inout Chance chance)
+public float3 reachingThroughNothing(float3 from, float3 along, float far, inout Chance chance)
 {
     RayQuery<RAY_FLAG_NONE> query;
     RayDesc ray;
@@ -226,28 +226,50 @@ public float3 reaching(float3 from, float3 along, float far, inout Chance chance
 
     return query.CommittedStatus() == COMMITTED_TRIANGLE_HIT
         ? float3(0.0)
-        : dimmed.over(far) * clearOver(from, along, far);
+        : dimmed.over(far);
 }
 
-public float3 skyToward(float3 along)
+public float3 reaching(float3 from, float3 along, float far, inout Chance chance)
 {
-    uint width;
-    uint height;
-
-    sky.GetDimensions(width, height);
-
-    float2 at = skyAt(along, frame.towardTheSun);
-
-    at.y = clamp(at.y, 0.5 / float(height), 1.0 - 0.5 / float(height));
-
-    return sky.SampleLevel(repeated, at, 0.0).rgb;
+    return reachingThroughNothing(from, along, far, chance) * clearOver(from, along, far);
 }
 
-public float3 sunToward(float3 along)
+public float3 reachingTheLight(float3 from, float3 along, float far, inout Chance chance)
 {
-    return dot(along, frame.towardTheSun) >= frame.cosineOfTheSun
-        ? frame.sunlight / frame.solidAngleOfTheSun
+    return reaching(from, along, far * SHORT_OF_THE_LIGHT, chance) * passedOverTheAir(from, along, far);
+}
+
+float3 onTheDiscOfTheMoon(float3 along, float3 moonlight)
+{
+    float3 aside = (along - frame.towardTheMoon * dot(along, frame.towardTheMoon)) / frame.sineOfTheMoon;
+    float facing = sqrt(saturate(1.0 - dot(aside, aside)));
+    float lit = dot(aside - frame.towardTheMoon * facing, frame.towardWhatLightsTheMoon);
+
+    return lit > 0.0
+        ? moonlight * (frame.moonOverItsDisc * 2.0 * lit / (lit + facing))
         : float3(0.0);
+}
+
+public bool isOnTheMoon(float3 along)
+{
+    return dot(along, frame.towardTheMoon) >= frame.cosineOfTheMoon;
+}
+
+public float3 sunToward(float3 from, float3 along)
+{
+    float3 light = 0.0;
+
+    if (frame.moonShines == 0 && dot(along, frame.towardTheSun) >= frame.cosineOfTheSun)
+    {
+        light += sunlightAt(from) / frame.solidAngleOfTheSun;
+    }
+
+    if (isOnTheMoon(along))
+    {
+        light += onTheDiscOfTheMoon(along, frame.moonShines != 0 ? sunlightAt(from) : frame.moonlight);
+    }
+
+    return light;
 }
 
 float densityOfASpotOn(float3 spanned, float3 along, float far)
@@ -426,11 +448,7 @@ float3 fromTheLights(Surface surface, Lobes lobes, uint candidates, inout Chance
 
     float3 light = chosen * (together / (float(candidates) * chosenWeight));
 
-    return light * reaching(
-        surface.leftToward(toward),
-        toward,
-        far * SHORT_OF_THE_LIGHT,
-        chance);
+    return light * reachingTheLight(surface.leftToward(toward), toward, far, chance);
 }
 
 public struct Sunlit
@@ -440,15 +458,15 @@ public struct Sunlit
     public float3 reached;
 };
 
-float3 sunlightToward(Lobes lobes, float3 toward)
+float3 sunlightToward(float3 place, Lobes lobes, float3 toward)
 {
-    return frame.sunlight
+    return sunlightAt(place)
         * heeded(1.0 / frame.solidAngleOfTheSun, densityOf(lobes, toward));
 }
 
-public float3 sunlightWithNothingInItsWay(Lobes lobes)
+public float3 sunlightWithNothingInItsWay(float3 place, Lobes lobes)
 {
-    return sunlightToward(lobes, frame.towardTheSun) * scatteredBy(lobes, frame.towardTheSun);
+    return sunlightToward(place, lobes, frame.towardTheSun) * scatteredBy(lobes, frame.towardTheSun);
 }
 
 float3 somewhereInTheSun(inout Chance chance)
@@ -477,9 +495,14 @@ public Sunlit sunlightOn(Surface surface, Lobes lobes, inout Chance chance)
     }
 
     sunlit.reached = reaching(surface.leftToward(sunlit.toward), sunlit.toward, WITHOUT_END, chance);
-    sunlit.light = sunlightToward(lobes, sunlit.toward) * sunlit.reached;
+    sunlit.light = sunlightToward(surface.place, lobes, sunlit.toward) * sunlit.reached;
 
     return sunlit;
+}
+
+public bool isSunlit(float3 place)
+{
+    return luminance(sunlightAt(place)) > 0.0;
 }
 
 float3 fromTheSun(Surface surface, Lobes lobes, inout Chance chance)
@@ -491,7 +514,7 @@ float3 fromTheSun(Surface surface, Lobes lobes, inout Chance chance)
 
 public float3 arrivingAt(Surface surface, Lobes lobes, uint candidates, inout Chance chance)
 {
-    float3 light = luminance(frame.sunlight) > 0.0 ? fromTheSun(surface, lobes, chance) : float3(0.0);
+    float3 light = isSunlit(surface.place) ? fromTheSun(surface, lobes, chance) : float3(0.0);
 
     if (frame.lights > 0)
     {
@@ -567,13 +590,13 @@ struct InTheFog
         }
 
         return light * (together / (float(candidates) * strength))
-            * reaching(place, toward, far * SHORT_OF_THE_LIGHT, chance);
+            * reachingTheLight(place, toward, far, chance);
     }
 };
 
 float3 fromTheSunInTheFog(float3 place, float3 along, inout Chance chance)
 {
-    if (luminance(frame.sunlight) <= 0.0)
+    if (!isSunlit(place))
     {
         return 0.0;
     }
@@ -581,7 +604,7 @@ float3 fromTheSunInTheFog(float3 place, float3 along, inout Chance chance)
     float3 toward = somewhereInTheSun(chance);
     float turned = phase(dot(along, toward));
 
-    return frame.sunlight * turned
+    return sunlightAt(place) * turned
         * heeded(1.0 / frame.solidAngleOfTheSun, turned)
         * reaching(place, toward, WITHOUT_END, chance);
 }
@@ -754,7 +777,7 @@ public Along gatheredAlong(Ray first, uint bounces, inout Chance chance)
         }
         else if (thereIsFog())
         {
-            float reach = hit.anything ? hit.far : WITHOUT_END;
+            float reach = hit.anything ? hit.far : metresOfNothing(ray.from, ray.along);
             float thick = -log(1.0 - chance.one());
 
             if (thick < thickOver(ray.from, ray.along, reach))
@@ -772,7 +795,11 @@ public Along gatheredAlong(Ray first, uint bounces, inout Chance chance)
                 }
 
                 onlyThrough = false;
-                through *= frame.fogColour;
+
+                Hazed air = hazedAlong(ray.from, ray.along, met);
+
+                found.light += through * air.light;
+                through *= air.passed * frame.fogColour;
 
                 if (bounce == bounces)
                 {
@@ -801,14 +828,14 @@ public Along gatheredAlong(Ray first, uint bounces, inout Chance chance)
 
         if (!hit.anything)
         {
-            float3 sun = sunToward(ray.along);
+            float3 sun = sunToward(ray.from, ray.along);
 
             if (!ray.straight)
             {
                 sun *= heeded(ray.density, 1.0 / frame.solidAngleOfTheSun);
             }
 
-            found.light += through * (skyToward(ray.along) + sun);
+            found.light += through * (skyFromAt(ray.from, ray.along) + sun);
 
             return found;
         }
@@ -833,6 +860,14 @@ public Along gatheredAlong(Ray first, uint bounces, inout Chance chance)
         else if (onlyThrough)
         {
             found.far += hit.far;
+        }
+
+        if (!ray.inside)
+        {
+            Hazed air = hazedAlong(ray.from, ray.along, hit.far);
+
+            found.light += through * air.light;
+            through *= air.passed;
         }
 
         if (any(surface.glow > 0.0))

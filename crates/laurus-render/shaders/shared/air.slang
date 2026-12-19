@@ -1,8 +1,35 @@
 module air;
 
+import shared.dome;
 import shared.shape;
 
 public typealias Bands = float2x4;
+
+public static const uint MOST_BODIES = 2;
+
+public struct Spread
+{
+    public float4 redLow;
+    public float4 redHigh;
+    public float4 greenLow;
+    public float4 greenHigh;
+    public float4 blueLow;
+    public float4 blueHigh;
+
+    public float3 seen(Bands light)
+    {
+        return float3(
+            dot(light[0], redLow) + dot(light[1], redHigh),
+            dot(light[0], greenLow) + dot(light[1], greenHigh),
+            dot(light[0], blueLow) + dot(light[1], blueHigh));
+    }
+};
+
+public struct Body
+{
+    public Spread light;
+    public float3 toward;
+};
 
 public struct Dome
 {
@@ -10,16 +37,12 @@ public struct Dome
     public float4 rayleighHigh;
     public float4 ozoneLow;
     public float4 ozoneHigh;
-    public float4 redLow;
-    public float4 redHigh;
-    public float4 greenLow;
-    public float4 greenHigh;
-    public float4 blueLow;
-    public float4 blueHigh;
-    public float3 towardTheSun;
+    public Spread evenly;
+    public Body bodies[MOST_BODIES];
+    public uint shining;
     public float ground;
     public float top;
-    public float heightOfTheEye;
+    public float above;
     public float rayleighHeight;
     public float mieHeight;
     public float mie;
@@ -28,6 +51,10 @@ public struct Dome
     public float ozoneMiddle;
     public float ozoneReach;
     public float reflectance;
+    public float3 glow;
+    public float3 faintestStar;
+    public float3 poleOfTheBand;
+    public float3 middleOfTheBand;
 };
 
 [[vk::binding(0, 0)]] public ConstantBuffer<Dome> dome;
@@ -39,9 +66,8 @@ public struct Air
     public Bands taken;
 };
 
-public Air airAt(float height)
+public Air airAt(float above)
 {
-    float above = max(height - dome.ground, 0.0);
     float low = exp(-above / dome.mieHeight);
     float ozone = max(1.0 - abs(above - dome.ozoneMiddle) / dome.ozoneReach, 0.0);
     Air air;
@@ -65,83 +91,98 @@ public Bands heldWithin(Bands taken, Bands left)
         (1.0 - left[1]) / max(taken[1], 1e-7));
 }
 
-public float3 seenAsLight(Bands light)
+public float3 leftOfWhite(Bands through)
 {
-    return float3(
-        dot(light[0], dome.redLow) + dot(light[1], dome.redHigh),
-        dot(light[0], dome.greenLow) + dot(light[1], dome.greenHigh),
-        dot(light[0], dome.blueLow) + dot(light[1], dome.blueHigh));
-}
-
-public float rayleighPhase(float cosine)
-{
-    return 3.0 / (16.0 * PI) * (1.0 + cosine * cosine);
+    return clamp(dome.evenly.seen(through), 0.0, 1.0);
 }
 
 public float miePhase(float cosine)
 {
-    float squared = dome.forwardness * dome.forwardness;
-    float below = 1.0 + squared - 2.0 * dome.forwardness * cosine;
-
-    return 3.0 / (8.0 * PI) * ((1.0 - squared) * (1.0 + cosine * cosine))
-        / ((2.0 + squared) * pow(max(below, 1e-4), 1.5));
+    return hazePhase(dome.forwardness, cosine);
 }
 
-public float toSphere(float3 from, float3 along, float radius)
+float toTheHorizonSquared(float above)
 {
-    float nearest = dot(from, along);
-    float beneath = nearest * nearest - dot(from, from) + radius * radius;
-
-    if (beneath < 0.0)
-    {
-        return -1.0;
-    }
-
-    float half = sqrt(beneath);
-    float near = -nearest - half;
-
-    return near > 0.0 ? near : -nearest + half;
+    return above * (2.0 * dome.ground + above);
 }
 
-public bool strikesTheGround(float3 from, float3 along)
+public bool strikesTheGround(float above, float cosine)
 {
-    float nearest = dot(from, along);
+    float nearest = (dome.ground + above) * cosine;
 
-    return nearest < 0.0
-        && nearest * nearest - dot(from, from) + dome.ground * dome.ground >= 0.0;
+    return nearest < 0.0 && nearest * nearest >= toTheHorizonSquared(above);
 }
 
-public float2 passedAt(float height, float cosine)
+public float toTheEdge(float above, float cosine)
 {
-    float farthest = sqrt(dome.top * dome.top - dome.ground * dome.ground);
-    float horizon = sqrt(max(height * height - dome.ground * dome.ground, 0.0));
-    float beneath = height * height * (cosine * cosine - 1.0) + dome.top * dome.top;
-    float out = max(-height * cosine + sqrt(max(beneath, 0.0)), 0.0);
-    float nearest = dome.top - height;
+    float nearest = (dome.ground + above) * cosine;
+    float left = max((dome.top - dome.ground - above) * (dome.top + dome.ground + above), 0.0);
+    float root = sqrt(nearest * nearest + left);
 
-    return float2((out - nearest) / max(farthest + horizon - nearest, 1e-4), horizon / farthest);
+    return nearest > 0.0 ? left / (root + nearest) : root - nearest;
 }
 
-public void passedFrom(float2 at, out float height, out float cosine)
+public float toTheGround(float above, float cosine)
 {
-    float farthest = sqrt(dome.top * dome.top - dome.ground * dome.ground);
+    float nearest = -(dome.ground + above) * cosine;
+    float squared = toTheHorizonSquared(above);
+
+    return squared / max(nearest + sqrt(max(nearest * nearest - squared, 0.0)), 1e-6);
+}
+
+public struct Stood
+{
+    public float above;
+    public float3 up;
+};
+
+public Stood stoodAlong(float above, float3 along, float far)
+{
+    float from = dome.ground + above;
+    float grown = toTheHorizonSquared(above) + far * (far + 2.0 * from * along.y);
+    float height = sqrt(max(dome.ground * dome.ground + grown, 1.0));
+    Stood stood;
+
+    stood.above = max(grown / (height + dome.ground), 0.0);
+    stood.up = (float3(0.0, from, 0.0) + along * far) / height;
+
+    return stood;
+}
+
+public float2 passedAt(float above, float cosine)
+{
+    float farthest = sqrt(toTheHorizonSquared(dome.top - dome.ground));
+    float horizon = sqrt(toTheHorizonSquared(above));
+    float nearest = dome.top - dome.ground - above;
+
+    return float2(
+        (toTheEdge(above, cosine) - nearest) / max(farthest + horizon - nearest, 1e-4),
+        horizon / farthest);
+}
+
+public void passedFrom(float2 at, out float above, out float cosine)
+{
+    float farthest = sqrt(toTheHorizonSquared(dome.top - dome.ground));
     float horizon = farthest * at.y;
 
-    height = sqrt(horizon * horizon + dome.ground * dome.ground);
+    above = horizon * horizon / (sqrt(horizon * horizon + dome.ground * dome.ground) + dome.ground);
 
-    float nearest = dome.top - height;
+    float nearest = dome.top - dome.ground - above;
     float out = nearest + at.x * (farthest + horizon - nearest);
 
     cosine = out <= 0.0
         ? 1.0
-        : clamp((farthest * farthest - horizon * horizon - out * out) / (2.0 * height * out), -1.0, 1.0);
+        : clamp(
+            (farthest * farthest - horizon * horizon - out * out) / (2.0 * (dome.ground + above) * out),
+            -1.0,
+            1.0);
 }
 
-public float2 gatheredAt(float height, float cosine)
+public float2 gatheredAt(float above, float cosine)
 {
     return float2(
         0.5 + 0.5 * signed(cosine) * sqrt(abs(cosine)),
-        (height - dome.ground) / (dome.top - dome.ground));
+        sqrt(above / (dome.top - dome.ground)));
 }
 
 public float2 gatheredFrom(float2 at)
@@ -149,7 +190,7 @@ public float2 gatheredFrom(float2 at)
     float bent = at.x * 2.0 - 1.0;
 
     return float2(
-        dome.ground + 0.01 + at.y * (dome.top - dome.ground - 0.02),
+        at.y * at.y * (dome.top - dome.ground) * 0.999,
         signed(bent) * bent * bent);
 }
 

@@ -32,7 +32,7 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
 
     float far = away[pixel];
 
-    if (far <= 0.0 || luminance(frame.sunlight) <= 0.0)
+    if (far <= 0.0 || frame.sunShines == 0)
     {
         sunNow[pixel] = 0.0;
 

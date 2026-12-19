@@ -16,7 +16,6 @@ public struct Frame
     public uint index;
     public float3 towardTheSun;
     public float cosineOfTheSun;
-    public float3 sunlight;
     public float solidAngleOfTheSun;
     public uint2 size;
     public float2 jitter;
@@ -35,6 +34,27 @@ public struct Frame
     public float eyeAboveTheFog;
     public float fogThinning;
     public float fogForward;
+    public float aboveTheSea;
+    public float radiusOfTheGround;
+    public float dipOfTheHorizon;
+    public uint sunShines;
+    public float3 airLost;
+    public float airThinning;
+    public float hazeLost;
+    public float hazeThinning;
+    public float hazeGivesBack;
+    public float forwardnessOfTheHaze;
+    public float3 towardTheMoon;
+    public float cosineOfTheMoon;
+    public float3 towardWhatLightsTheMoon;
+    public float sineOfTheMoon;
+    public float3 moonlight;
+    public float moonOverItsDisc;
+    public float3 warmStar;
+    public uint moonShines;
+    public float3 coolStar;
+    public uint showsStars;
+    public float2 starsTurned;
     public float4 waves[MOST_WAVES];
 };
 
@@ -45,6 +65,11 @@ public float3 throughPixel(float2 at)
     float2 clip = at / float2(frame.size) * 2.0 - 1.0;
 
     return frame.forward + frame.rightward * clip.x + frame.downward * clip.y;
+}
+
+public float shownBy(float factor)
+{
+    return frame.index == 0 ? 1.0 : factor * frame.exposureBefore / frame.exposure;
 }
 
 uint placeOf(uint2 pixel)

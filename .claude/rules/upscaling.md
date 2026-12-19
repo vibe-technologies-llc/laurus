@@ -53,7 +53,7 @@ out a few percent darker in the shade than ours.
   jitter is the one the frame was drawn with, unturned. `slats_at_half_the_size_are_made_whole_still_and_moving`
   tells each sign from its opposite on detail finer than a traced pixel.
 - **What the light was multiplied by is told against the metered exposure**
-  (`against_the_metered`): one while metering, so told once and not divided away. Told as it is, a
+  (`against_the_metered`): one while metering by day, so told once and not divided away. Told as it is, a
   six hundredth, the shade came out darker for want of digits.
 - `a_view_passed_by_is_nearer_the_truth_made_whole_by_fsr_than_by_laurus_itself` holds the whole of it.
   The tests pass over where the libraries are not (`LAURUS_FSR` names another folder).

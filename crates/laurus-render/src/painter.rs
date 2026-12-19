@@ -12,30 +12,18 @@ use crate::{
     eye::{Basis, Eye, Readied, Shot, Strewn, Written},
     glare::Glare,
     gpu::Gpu,
+    heavens::{Charting, knows_the_heavens},
     lasting::{Given, Reconstruction},
     overlay::Outlines,
     reveal::{Revealer, Told},
     scene::Exposure,
     shaders::{
         self, Blanking, Cast, Casting, Drawing, Finding, Metering, Settling, Share, Strewing, bent,
-        cut, found, gathered, metered, passed, settled, silhouette, sky, strewn, surface, traced,
-        undrawn, visible,
+        cut, found, metered, settled, silhouette, strewn, surface, traced, undrawn, visible,
     },
     world::World,
 };
 
-const PASSED: Size = Size {
-    width: 256,
-    height: 64,
-};
-const GATHERED: Size = Size {
-    width: 65,
-    height: 32,
-};
-const SKY: Size = Size {
-    width: 512,
-    height: 256,
-};
 pub(crate) const ONE_NUMBER: Size = Size {
     width: 1,
     height: 1,
@@ -51,9 +39,7 @@ pub struct Painter {
     cut: Raster,
     silhouette: Raster,
     surface: Compute,
-    passed: Compute,
-    gathered: Compute,
-    sky: Compute,
+    charting: Charting,
     traced: Compute,
     settled: Compute,
     metered: Compute,
@@ -155,9 +141,7 @@ impl Painter {
                 Some(Format::Depth),
             )?,
             surface: Compute::new(device, &surface::PROGRAM, &surface::COMPUTE_MAIN)?,
-            passed: Compute::new(device, &passed::PROGRAM, &passed::COMPUTE_MAIN)?,
-            gathered: Compute::new(device, &gathered::PROGRAM, &gathered::COMPUTE_MAIN)?,
-            sky: Compute::new(device, &sky::PROGRAM, &sky::COMPUTE_MAIN)?,
+            charting: Charting::new(gpu)?,
             traced: Compute::new(device, &traced::PROGRAM, &traced::COMPUTE_MAIN)?,
             settled: Compute::new(device, &settled::PROGRAM, &settled::COMPUTE_MAIN)?,
             metered: Compute::new(device, &metered::PROGRAM, &metered::COMPUTE_MAIN)?,
@@ -187,43 +171,6 @@ impl Painter {
         self.reconstruction.makes_ready(&mut eye.lasting, &readied);
 
         Ok(readied)
-    }
-
-    fn sky<'a>(&'a self, graph: &mut Graph<'a>, readied: &Readied) -> Picture {
-        let blank = [(); 2].map(|()| graph.picture(PASSED, Format::FourHalves));
-        let mut pass = graph.compute(&self.passed, PASSED, &[]);
-
-        pass.shares(passed::bound::DOME, &readied.dome);
-
-        let passed = [
-            pass.writes(passed::bound::PASSED_LOW, blank[0]),
-            pass.writes(passed::bound::PASSED_HIGH, blank[1]),
-        ];
-
-        let blank = [(); 2].map(|()| graph.picture(GATHERED, Format::FourFloats));
-        let mut pass = graph.compute(&self.gathered, GATHERED, &[]);
-
-        pass.shares(gathered::bound::DOME, &readied.dome)
-            .reads(gathered::bound::PASSED_LOW, passed[0])
-            .reads(gathered::bound::PASSED_HIGH, passed[1])
-            .samples_with(gathered::bound::SMOOTH, Sampler::SmoothHeldAtTheEdge);
-
-        let gathered = [
-            pass.writes(gathered::bound::GATHERED_LOW, blank[0]),
-            pass.writes(gathered::bound::GATHERED_HIGH, blank[1]),
-        ];
-
-        let blank = graph.picture(SKY, Format::FourHalves);
-        let mut pass = graph.compute(&self.sky, SKY, &[]);
-
-        pass.shares(sky::bound::DOME, &readied.dome)
-            .reads(sky::bound::PASSED_LOW, passed[0])
-            .reads(sky::bound::PASSED_HIGH, passed[1])
-            .reads(sky::bound::GATHERED_LOW, gathered[0])
-            .reads(sky::bound::GATHERED_HIGH, gathered[1])
-            .samples_with(sky::bound::SMOOTH, Sampler::SmoothHeldAtTheEdge);
-
-        pass.writes(sky::bound::SKY, blank)
     }
 
     fn bent<'a>(
@@ -445,14 +392,17 @@ impl Painter {
             .shares(traced::bound::LIGHTS, &readied.lights)
             .shares(traced::bound::BOUGHS, &readied.boughs)
             .shares(traced::bound::LAMPS, &readied.lamps)
-            .reads(traced::bound::SKY, given.sky)
             .reads(traced::bound::SEEN, given.seen)
             .reads(traced::bound::DIFFUSE, given.surfaces.diffuse)
             .reads(traced::bound::SPECULAR, given.surfaces.specular)
             .reads(traced::bound::GLOW, given.surfaces.glow)
             .reads(traced::bound::FACING, given.surfaces.facing)
             .reads(traced::bound::AWAY, given.surfaces.away)
-            .reads(traced::bound::METERED, given.metered.unwrap_or(given.sky));
+            .reads(
+                traced::bound::METERED,
+                given.metered.unwrap_or(given.charts.sky),
+            );
+        knows_the_heavens(&mut pass, &given.charts);
 
         pass.writes(traced::bound::LIGHT, blank)
     }
@@ -518,13 +468,13 @@ impl Painter {
                 (&readied.instances, standing),
             )?,
         };
-        let sky = self.sky(graph, readied);
+        let charts = self.charting.charts(graph, &eye.charted, readied);
         let seen = self.seen(graph, world, readied);
 
         let given = Given {
             surfaces: self.surfaces(graph, world, readied, seen),
             structure,
-            sky,
+            charts,
             metered: graph.picture_left_in(&eye.metered, ONE_NUMBER, Format::FourFloats),
             seen,
         };
@@ -662,8 +612,10 @@ impl Painter {
 
         let metering = Metering {
             size: [readied.shown.width, readied.shown.height],
-            exposure: readied.view().exposure.while_tracing(),
+            exposure: readied.exposure,
+            exposure_before: readied.exposure_before,
             brighter,
+            lowest_stop: readied.lowest_stop,
             share: had.map_or(1.0, |_| readied.share_of_new_light),
             held,
         };

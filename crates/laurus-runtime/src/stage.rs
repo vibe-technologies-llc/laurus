@@ -21,8 +21,8 @@ use laurus_color::Primaries;
 use laurus_physics::Forms;
 use laurus_platform::Size;
 use laurus_render::{
-    Area, Cone, Crowd, Exposure, Fog, Found, Gpu, Lamp, Outlined, Outlines, Overlay, Placing,
-    Reveal, Scene, Sky, View, Wind, World,
+    Area, Cone, Crowd, Exposure, Fog, Found, Gpu, Lamp, Moon, Outlined, Outlines, Overlay, Placing,
+    Reveal, Scene, Sky, Stars, View, Wind, World,
 };
 use laurus_scene::{
     self as scene, Clock, Id, Known, Name, Registry, Spot, Standing, Unfolded, Value, Whole,
@@ -200,21 +200,30 @@ fn all_that_hangs_from(world: &Everything, pointed_out: &PointedOut) -> HashMap<
     outlines
 }
 
-fn sky_of(sky: &scene::Sky) -> Sky {
-    let height = sky.sun_height.to_radians();
-    let bearing = sky.sun_bearing.to_radians();
+fn toward(height: f32, bearing: f32) -> Vec3 {
+    let (up, flat) = height.to_radians().sin_cos();
+    let (east, north) = bearing.to_radians().sin_cos();
 
+    Vec3::new(east * flat, up, -north * flat)
+}
+
+fn sky_of(sky: &scene::Sky) -> Sky {
     Sky {
-        toward_the_sun: Vec3::new(
-            bearing.sin() * height.cos(),
-            height.sin(),
-            -bearing.cos() * height.cos(),
-        ),
+        toward_the_sun: toward(sky.sun_height, sky.sun_bearing),
         lux_above_the_air: sky.lux,
         kelvin: sky.kelvin,
         angle_across_the_sun: sky.sun_across.to_radians(),
         haze: sky.haze,
         ground_reflectance: sky.ground,
+        above_the_sea: sky.above_the_sea,
+        moon: sky.moon_height.map(|height| Moon {
+            toward: toward(height, sky.moon_bearing),
+            angle_across: sky.moon_across.to_radians(),
+        }),
+        stars: (sky.stars > 0.0).then(|| Stars {
+            brightness: sky.stars,
+            turned: sky.stars_bearing.to_radians(),
+        }),
     }
 }
 
