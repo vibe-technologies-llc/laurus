@@ -1,5 +1,6 @@
 use std::ffi::CString;
 
+use laurus_color::ImageDescription;
 use laurus_platform::{Event, Request, Size, Wait, Window as _};
 use laurus_render::{Complaints, Drawn, Renderer, Validation};
 
@@ -18,6 +19,7 @@ pub struct Session {
     renderer: Renderer,
     window: Window,
     events: Vec<Event>,
+    not_declarable: Option<ImageDescription>,
 }
 
 impl Session {
@@ -36,6 +38,7 @@ impl Session {
             renderer,
             window,
             events: Vec::new(),
+            not_declarable: None,
         })
     }
 
@@ -49,6 +52,34 @@ impl Session {
 
     pub fn complaints(&self) -> Complaints {
         self.renderer.complaints()
+    }
+
+    pub const fn pixels(&self) -> &ImageDescription {
+        self.renderer.pixels()
+    }
+
+    pub fn preferred(&self) -> ImageDescription {
+        self.window.preferred()
+    }
+
+    fn follow_the_display(&mut self) {
+        let wanted = self.renderer.would_encode_for(&self.window.preferred());
+
+        if wanted == *self.renderer.pixels() || self.not_declarable == Some(wanted) {
+            return;
+        }
+
+        match self.window.declare(&wanted) {
+            Ok(()) => self.renderer.encode_as(wanted),
+
+            Err(error) => {
+                tracing::warn!(
+                    error = &error as &dyn std::error::Error,
+                    "the window could not be told of new pixels; they stay as they were"
+                );
+                self.not_declarable = Some(wanted);
+            }
+        }
     }
 
     pub fn frame(&mut self) -> Result<Step> {
@@ -65,6 +96,7 @@ impl Session {
             }
         }
 
+        self.follow_the_display();
         self.renderer
             .draw()
             .map(Step::Drew)

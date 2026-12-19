@@ -8,6 +8,7 @@ license.workspace = true
 doctest = false
 
 [dependencies]
+laurus-color.workspace = true
 laurus-platform.workspace = true
 laurus-vk.workspace = true
 thiserror.workspace = true

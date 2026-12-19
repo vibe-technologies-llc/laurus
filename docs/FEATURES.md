@@ -229,6 +229,10 @@ distance. One system decides it for everything the frame pays for, and one gover
 
 ## Platform
 
+- [M] **Colour on compositors that take less.** Colour is managed only where a compositor
+  takes explicit primaries and luminances, as KWin does. One that takes named primaries
+  alone, or no luminances, could still be told of sRGB, Display P3 and BT.2020 pixels by
+  name and of PQ by its own defaults; none is on the development machine to test against.
 - [M] **Our own decorations** where the compositor offers none, as on GNOME: until then a
   window there has no title bar.
 - [S] **More than one window, and more than one seat.** A window is its own connection today

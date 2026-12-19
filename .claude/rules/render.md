@@ -107,9 +107,13 @@ world it must eventually hold, not for the test scene in front of it.
   than trusting the caller, and a surface and a device of two instances are
   `OfAnotherInstance`.
 - **A surface format is rated with the colour space it is paired with, never alone**
-  (`preferred`): until the colour-managed path lands only the sRGB colour space is taken, ten
-  bits before eight, and never a format the hardware would encode itself, since the display
-  mapping does the encoding (`color.md`).
+  (`preferred`): the pass-through colour space before the sRGB one and no other, since the
+  window describes the pixels and the driver must not (`color.md`); ten bits before eight;
+  never a format the hardware would encode itself, since the display mapping does the
+  encoding.
+- **The renderer encodes for one description at a time** (`pixels`), which the session
+  declares to the window before the frame that uses it (`follow_the_display`); `encoding_for`
+  is what it would encode given what the compositor prefers.
 - **The swapchain is the size of the window in pixels** where the surface leaves the size to
   it, as Wayland does (`extent_for`); one image more than the surface's least and never fewer
   than three, within its most (`image_count`); presented first in, first out.

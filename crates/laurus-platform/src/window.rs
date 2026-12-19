@@ -1,5 +1,7 @@
 use std::{any::Any, error::Error, time::Duration};
 
+use laurus_color::ImageDescription;
+
 use crate::{
     event::Event,
     geometry::{Extent, Scale, Size},
@@ -29,4 +31,8 @@ pub trait Window {
     fn size(&self) -> Size;
 
     fn scale(&self) -> Scale;
+
+    fn preferred(&self) -> ImageDescription;
+
+    fn declare(&mut self, pixels: &ImageDescription) -> Result<(), Self::Error>;
 }

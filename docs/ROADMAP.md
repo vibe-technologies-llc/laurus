@@ -33,19 +33,15 @@ hans (`~/workspace/hans`, the earlier engine) learnt the hard way.
 Chosen for 0.1.0, in the order they depend on each other: a path-traced frame of an imported
 scene, in a window whose colour is right.
 
-- [L · 0.1.0] **Colour-managed presentation.** The arithmetic is in (`color.md`). Left: an
-  image description in the platform seam, the surface's description set through the
-  colour-management protocol, the output's preferred description
-  read and followed as it changes, and a calibrated test pattern to see it by: primaries at
-  the gamut edge, a luminance ramp past reference white, a neutral grey scale. The pattern is the renderer's
-  first shader: `laurus-render` gains its build script over `laurus-shader`, `laurus-vk` the
-  vocabulary the generated module names and a pipeline to run it, and the constants a shader
-  needs for colour are generated from `laurus-color`. To prove first:
-  that under the pass-through colour space the Vulkan driver attaches no colour object of its
-  own to the surface (RADV offers pass-through on every format here; the behaviour is assumed
-  from the protocol allowing one object a surface). To decide: the encoding, 10-bit PQ in
-  BT.2020 or half-float extended linear, by what the preferred description asks for. Without
-  the protocol, sRGB and one report of why. `color.md`.
+- [L · 0.1.0] **A calibrated test pattern, colour managed.** The surface is described and the
+  compositor's preference followed (`color.md`); nothing is drawn through it yet but black.
+  Left: a pattern to see it by, encoded for the description in force: primaries at the gamut
+  edge, a luminance ramp past reference white, a neutral grey scale. The pattern is the
+  renderer's first shader: `laurus-render` gains its build script over `laurus-shader`,
+  `laurus-vk` the vocabulary the generated module names and a pipeline to run it, and the
+  constants a shader needs for colour are generated from `laurus-color`. To decide with it: a
+  floating-point swapchain for a compositor that prefers extended linear, which is answered with
+  gamma 2.2 until then.
 - [L · 0.1.0] **The frame graph.** Memory first: buffers and images allocated from blocks
   inside `laurus-vk`, behind types that know their size. Then passes declare what they read
   and write; order, barriers, lifetimes, transient reuse and the queue follow. A frame lends

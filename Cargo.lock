@@ -130,11 +130,15 @@ version = "0.1.0"
 [[package]]
 name = "laurus-platform"
 version = "0.1.0"
+dependencies = [
+ "laurus-color",
+]
 
 [[package]]
 name = "laurus-render"
 version = "0.1.0"
 dependencies = [
+ "laurus-color",
  "laurus-platform",
  "laurus-vk",
  "thiserror",
@@ -144,10 +148,12 @@ dependencies = [
 name = "laurus-runtime"
 version = "0.1.0"
 dependencies = [
+ "laurus-color",
  "laurus-platform",
  "laurus-render",
  "laurus-wayland",
  "thiserror",
+ "tracing",
 ]
 
 [[package]]
@@ -183,6 +189,7 @@ dependencies = [
 name = "laurus-wayland"
 version = "0.1.0"
 dependencies = [
+ "laurus-color",
  "laurus-platform",
  "rustix",
  "thiserror",

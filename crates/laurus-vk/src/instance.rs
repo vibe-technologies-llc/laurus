@@ -4,7 +4,10 @@ use std::{
     sync::Arc,
 };
 
-use ash::{ext::debug_utils, khr, vk};
+use ash::{
+    ext::{debug_utils, swapchain_colorspace},
+    khr, vk,
+};
 use parking_lot::Mutex;
 
 use crate::{
@@ -198,6 +201,7 @@ impl Instance {
             .api_version(BASELINE.packed());
         let offered = extensions_offered(&loader)?;
         let makes_surfaces_of_windows = offered.contains(WINDOW_SURFACES);
+        let names_colour_spaces = offered.contains(swapchain_colorspace::NAME);
 
         if !offered.contains(khr::surface::NAME) {
             return Err(Error::InstanceExtensionMissing {
@@ -210,6 +214,7 @@ impl Instance {
         let extensions: Vec<_> = [
             Some(khr::surface::NAME),
             makes_surfaces_of_windows.then_some(WINDOW_SURFACES),
+            names_colour_spaces.then_some(swapchain_colorspace::NAME),
             validating.then_some(debug_utils::NAME),
             validating.then_some(ash::ext::validation_features::NAME),
         ]

@@ -15,8 +15,7 @@ is said of those is what their first code is written against.
 ## The seam
 
 - **`laurus-platform` is vocabulary and contracts, with no backend in it**: a window, the
-  events it delivers, sizes and scales, and the trait a backend fills. Surface handles and the
-  description of the display (`color.md`) join it with the code that needs them.
+  events it delivers, sizes and scales, and the trait a backend fills.
   `laurus-audio` is the same for sound.
 - **A backend is a crate of its own, empty off its system**: `laurus-wayland` and
   `laurus-pipewire` on Linux, their Windows counterparts later. The crate's root is compiled
@@ -29,6 +28,11 @@ is said of those is what their first code is written against.
   what it is (on Wayland, the client library's own surface object), so neither the seam nor
   the renderer names a windowing system and no raw pointer is passed between crates that
   forbid `unsafe`.
+- **What the display wants and what the pixels are cross the seam as one type**, the
+  `ImageDescription` of `laurus-color`: `preferred` answers what the compositor would best be
+  given, `declare` says what the next picture is, and `PreferredDescriptionChanged` says the
+  first has changed. A backend that manages no colour prefers, and accepts, only what an
+  undescribed surface is taken for (`color.md`).
 - **The engine owns its event loop.** A window is pumped: `pump` sends what is waiting, reads
   what has come, and appends the events to a list the caller keeps, waiting as long as `Wait`
   says and no longer. Nothing calls back into the engine, and a frame is paced by the renderer

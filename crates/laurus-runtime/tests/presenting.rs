@@ -3,6 +3,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+use laurus_color::ImageDescription;
 use laurus_platform::{Event, Size};
 use laurus_render::Drawn;
 use laurus_runtime::{Extent, Request, Session, Step, Validation, Window};
@@ -106,6 +107,42 @@ fn the_picture_follows_the_scale_of_the_output_it_is_on() {
             usize::from(step == Step::Drew(Drawn::Presented) && session.drawn_size() == scaled);
     }
 
+    assert_eq!(
+        session.complaints().heard,
+        0,
+        "{:?}",
+        session.complaints().kept
+    );
+}
+
+#[test]
+fn the_pixels_are_described_as_the_compositor_prefers_and_by_nobody_else() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let Some(compositor) = Compositor::hosted("1") else {
+        return;
+    };
+
+    let mut session = session_in(&compositor);
+    let began = Instant::now();
+    let mut presented = 0;
+
+    assert_eq!(session.pixels(), &ImageDescription::UNDESCRIBED);
+    assert_ne!(session.preferred(), ImageDescription::UNDESCRIBED);
+
+    while presented < FRAMES_SHOWN {
+        assert!(began.elapsed() < SETTLES_WITHIN, "{presented} frames");
+
+        let step = session
+            .frame()
+            .expect("a connection no second colour object has ended");
+
+        presented += usize::from(step == Step::Drew(Drawn::Presented));
+    }
+
+    assert_eq!(session.pixels(), &session.preferred());
     assert_eq!(
         session.complaints().heard,
         0,

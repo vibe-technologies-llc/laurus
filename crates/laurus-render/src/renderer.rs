@@ -1,13 +1,16 @@
 use std::{ffi::CStr, time::Duration};
 
+use laurus_color::ImageDescription;
 use laurus_platform::{Size, Window};
 use laurus_vk::{
     Acquired, Complaints, Device, Instance, Presented, Surface, Swapchain, Validation,
 };
 
-use crate::error::Result;
+use crate::{
+    encoding::{black_in, encoding_for},
+    error::Result,
+};
 
-const BLACK: [f32; 4] = [0.0, 0.0, 0.0, 1.0];
 const LONGEST_WAIT_FOR_AN_IMAGE: Duration = Duration::from_millis(250);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -20,6 +23,7 @@ pub struct Renderer {
     swapchain: Swapchain,
     wanted: Size,
     stale: bool,
+    pixels: ImageDescription,
     instance: Instance,
 }
 
@@ -39,6 +43,7 @@ impl Renderer {
             swapchain: Swapchain::new(&device, &surface, wanted)?,
             wanted,
             stale: false,
+            pixels: ImageDescription::UNDESCRIBED,
             instance,
         })
     }
@@ -49,6 +54,18 @@ impl Renderer {
 
     pub const fn size(&self) -> Size {
         self.swapchain.size()
+    }
+
+    pub const fn pixels(&self) -> &ImageDescription {
+        &self.pixels
+    }
+
+    pub fn would_encode_for(&self, preferred: &ImageDescription) -> ImageDescription {
+        encoding_for(preferred, self.swapchain.passes_pixels_through())
+    }
+
+    pub const fn encode_as(&mut self, pixels: ImageDescription) {
+        self.pixels = pixels;
     }
 
     pub fn complaints(&self) -> Complaints {
@@ -67,7 +84,7 @@ impl Renderer {
 
         match self.swapchain.acquire(LONGEST_WAIT_FOR_AN_IMAGE)? {
             Acquired::Frame(frame) => {
-                self.stale = frame.clear(BLACK)? == Presented::Stale;
+                self.stale = frame.clear(black_in(&self.pixels))? == Presented::Stale;
 
                 Ok(Drawn::Presented)
             }

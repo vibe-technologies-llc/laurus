@@ -9,9 +9,11 @@ autotests = false
 doctest = false
 
 [dependencies]
+laurus-color.workspace = true
 laurus-platform.workspace = true
 laurus-render.workspace = true
 thiserror.workspace = true
+tracing.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
 laurus-wayland.workspace = true

@@ -40,7 +40,10 @@ use wayland_protocols::{
     },
 };
 
-use crate::keys::{button_of, key_at};
+use crate::{
+    colour::Colour,
+    keys::{button_of, key_at},
+};
 
 const PARTS_OF_A_NOTCH: f64 = 120.0;
 
@@ -67,6 +70,7 @@ pub struct State {
     pub pointer: Option<WlPointer>,
     pub cursor: Option<WpCursorShapeDeviceV1>,
     pub scroll: Scroll,
+    pub colour: Colour,
 }
 
 impl State {

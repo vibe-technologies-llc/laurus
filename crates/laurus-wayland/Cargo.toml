@@ -9,6 +9,7 @@ autotests = false
 doctest = false
 
 [target.'cfg(target_os = "linux")'.dependencies]
+laurus-color.workspace = true
 laurus-platform.workspace = true
 rustix.workspace = true
 thiserror.workspace = true

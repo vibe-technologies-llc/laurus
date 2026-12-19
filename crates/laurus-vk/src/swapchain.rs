@@ -15,6 +15,10 @@ const FORMATS_WANTED: [vk::Format; 4] = [
     vk::Format::B8G8R8A8_UNORM,
     vk::Format::R8G8B8A8_UNORM,
 ];
+const COLOUR_SPACES_WANTED: [vk::ColorSpaceKHR; 2] = [
+    vk::ColorSpaceKHR::PASS_THROUGH_EXT,
+    vk::ColorSpaceKHR::SRGB_NONLINEAR,
+];
 const IMAGES_WANTED: u32 = 3;
 const NO_LIMIT: u32 = 0;
 const THE_SWAPCHAIN_DECIDES: u32 = u32::MAX;
@@ -33,9 +37,12 @@ const WHOLE_COLOUR_IMAGE: vk::ImageSubresourceRange = vk::ImageSubresourceRange 
 };
 
 fn preferred(offered: &[vk::SurfaceFormatKHR]) -> Option<vk::SurfaceFormatKHR> {
-    FORMATS_WANTED.into_iter().find_map(|wanted| {
-        offered.iter().copied().find(|pair| {
-            pair.format == wanted && pair.color_space == vk::ColorSpaceKHR::SRGB_NONLINEAR
+    COLOUR_SPACES_WANTED.into_iter().find_map(|described| {
+        FORMATS_WANTED.into_iter().find_map(|wanted| {
+            offered
+                .iter()
+                .copied()
+                .find(|pair| pair.format == wanted && pair.color_space == described)
         })
     })
 }
@@ -79,6 +86,7 @@ struct Image {
 pub struct Swapchain {
     raw: vk::SwapchainKHR,
     extent: vk::Extent2D,
+    described: vk::ColorSpaceKHR,
     images: Vec<Image>,
     spare: vk::Semaphore,
     pool: vk::CommandPool,
@@ -123,6 +131,7 @@ impl Swapchain {
         let mut swapchain = Self {
             raw: vk::SwapchainKHR::null(),
             extent: vk::Extent2D::default(),
+            described: vk::ColorSpaceKHR::SRGB_NONLINEAR,
             images: Vec::new(),
             spare: vk::Semaphore::null(),
             pool: vk::CommandPool::null(),
@@ -147,6 +156,10 @@ impl Swapchain {
             width: self.extent.width,
             height: self.extent.height,
         }
+    }
+
+    pub fn passes_pixels_through(&self) -> bool {
+        self.described == vk::ColorSpaceKHR::PASS_THROUGH_EXT
     }
 
     pub fn resize(&mut self, size: Size) -> Result<()> {
@@ -255,6 +268,7 @@ impl Swapchain {
 
         self.raw = created.map_err(Op::CreatingTheSwapchain.failed())?;
         self.extent = extent;
+        self.described = format.color_space;
 
         let raw = self.device.raw();
         let images = unsafe { self.calls.get_swapchain_images(self.raw) }
@@ -486,7 +500,7 @@ mod tests {
     }
 
     #[test]
-    fn a_format_is_never_taken_in_a_colour_space_that_was_not_asked_for() {
+    fn a_format_is_never_taken_in_a_colour_space_the_driver_would_describe() {
         let offered = [
             pair(
                 vk::Format::A2B10G10R10_UNORM_PACK32,
@@ -504,6 +518,28 @@ mod tests {
 
         assert_eq!(preferred(&offered), Some(offered[2]));
         assert_eq!(preferred(&offered[..2]), None);
+    }
+
+    #[test]
+    fn pixels_are_passed_through_undescribed_wherever_that_is_offered() {
+        let offered = [
+            pair(
+                vk::Format::A2B10G10R10_UNORM_PACK32,
+                vk::ColorSpaceKHR::SRGB_NONLINEAR,
+            ),
+            pair(
+                vk::Format::B8G8R8A8_UNORM,
+                vk::ColorSpaceKHR::PASS_THROUGH_EXT,
+            ),
+            pair(
+                vk::Format::A2B10G10R10_UNORM_PACK32,
+                vk::ColorSpaceKHR::PASS_THROUGH_EXT,
+            ),
+        ];
+
+        assert_eq!(preferred(&offered), Some(offered[2]));
+        assert_eq!(preferred(&offered[..2]), Some(offered[1]));
+        assert_eq!(preferred(&offered[..1]), Some(offered[0]));
     }
 
     #[test]

@@ -14,6 +14,7 @@ pub enum Event {
     PointerLeft,
     PointerButton { button: Button, press: Press },
     Scrolled(Scroll),
+    PreferredDescriptionChanged,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

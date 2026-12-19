@@ -1,5 +1,6 @@
 use std::{any::Any, ops::RangeInclusive, os::unix::net::UnixStream};
 
+use laurus_color::ImageDescription;
 use laurus_platform::{Event, Request, Scale, Scroll, Size, Wait};
 use rustix::{
     event::{PollFd, PollFlags, Timespec, poll},
@@ -13,6 +14,7 @@ use wayland_client::{
 };
 use wayland_protocols::{
     wp::{
+        color_management::v1::client::wp_color_manager_v1::WpColorManagerV1,
         fractional_scale::v1::client::wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1,
         single_pixel_buffer::v1::client::wp_single_pixel_buffer_manager_v1::WpSinglePixelBufferManagerV1,
         viewporter::client::wp_viewporter::WpViewporter,
@@ -26,6 +28,7 @@ use wayland_protocols::{
 };
 
 use crate::{
+    colour::Colour,
     error::{Error, Op, Result},
     state::{Scaling, State},
 };
@@ -34,6 +37,7 @@ const COMPOSITOR: RangeInclusive<u32> = 4..=6;
 const SHELL: RangeInclusive<u32> = 1..=6;
 const SEAT: RangeInclusive<u32> = 5..=8;
 const ONLY_VERSION: RangeInclusive<u32> = 1..=1;
+const COLOUR_MANAGER: RangeInclusive<u32> = 1..=3;
 const SINGLE_PIXEL_BUFFER: &str = "wp_single_pixel_buffer_manager_v1";
 const VIEWPORTER: &str = "wp_viewporter";
 const OPAQUE: u32 = u32::MAX;
@@ -45,6 +49,10 @@ pub struct Window {
 }
 
 impl Window {
+    pub fn colour_is_managed(&self) -> bool {
+        self.state.colour.is_managed()
+    }
+
     pub fn open(request: &Request) -> Result<Self> {
         let connection =
             Connection::connect_to_env().map_err(|source| Error::NoSession { source })?;
@@ -129,17 +137,31 @@ impl Window {
             pointer: None,
             cursor: None,
             scroll: Scroll::default(),
+            colour: Colour::default(),
         };
+
+        match offered::<WpColorManagerV1>(&globals, &handle, COLOUR_MANAGER) {
+            Some(manager) => {
+                while !state.colour.heard_all_that_is_accepted {
+                    waited_on(&mut queue, &mut state)?;
+                }
+
+                state.colour.manage(manager, &state.surface, &handle);
+            }
+
+            None => missing(
+                WpColorManagerV1::interface().name,
+                "pixels are taken for sRGB, without wide gamut or HDR",
+            ),
+        }
 
         state.surface.commit();
 
-        while !state.configured {
-            queue
-                .blocking_dispatch(&mut state)
-                .map_err(|source| Error::Dispatch {
-                    source: Box::new(source),
-                })?;
+        while !state.configured || state.colour.is_reading() {
+            waited_on(&mut queue, &mut state)?;
         }
+
+        state.colour.says_when_the_preference_changes = true;
 
         Ok(Self {
             queue,
@@ -262,6 +284,33 @@ impl laurus_platform::Window for Window {
     fn scale(&self) -> Scale {
         self.state.scale
     }
+
+    fn preferred(&self) -> ImageDescription {
+        self.state.colour.preferred
+    }
+
+    fn declare(&mut self, pixels: &ImageDescription) -> Result<()> {
+        let Some(wire) = self.state.colour.wire_for(pixels)? else {
+            return Ok(());
+        };
+
+        self.state.colour.make(&wire, &self.queue.handle());
+
+        while self.state.colour.made.is_none() {
+            waited_on(&mut self.queue, &mut self.state)?;
+        }
+
+        self.state.colour.declare_what_was_made(pixels)
+    }
+}
+
+fn waited_on(queue: &mut EventQueue<State>, state: &mut State) -> Result<()> {
+    queue
+        .blocking_dispatch(state)
+        .map(drop)
+        .map_err(|source| Error::Dispatch {
+            source: Box::new(source),
+        })
 }
 
 fn required<I>(

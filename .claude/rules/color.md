@@ -11,8 +11,8 @@ paths:
 
 The contract every stage is held to. A picture whose colour is wrong on a correctly set up
 display is a defect, however good the frame is otherwise. The arithmetic of `laurus-color`
-is built (*Written once*, below); the rest is what the code is written against, and each part
-becomes a test as it lands (`docs/ROADMAP.md`).
+and what the surface declares are built; assets, units and the display mapping are what
+their code is written against, and each part becomes a test as it lands (`docs/ROADMAP.md`).
 
 ## One working space
 
@@ -75,24 +75,53 @@ The last step, and the only one that knows about a display.
 
 ## What the surface declares
 
-- **Laurus describes its pixels to the compositor itself** through `wp_color_manager_v1`: a
-  parametric image description of the primaries, transfer function and luminances it encoded
-  with, set on the surface through `wp_color_management_surface_v1`. The swapchain is created
-  in the pass-through colour space (`VK_COLOR_SPACE_PASS_THROUGH_EXT`), so the Vulkan driver
-  attaches no description of its own: a surface takes one colour-management object, and
-  whoever owns it also reads the preferred description
-  (`wp_color_management_surface_feedback_v1`), which Vulkan has no call for.
-- **The encoding follows the preferred description** where the compositor supports it as an
-  input, so pixels can pass through unconverted and a fullscreen surface can be scanned out
-  directly.
-- **The description always matches the pixels.** It changes in the same commit as the first
-  frame encoded the new way, never a frame before or after.
-- **Without the protocol, laurus presents sRGB**, which is what a compositor assumes of an
-  untagged surface, and reports once that wide gamut and HDR are unavailable and why. It never
-  guesses a wider encoding the compositor was not told about.
+An `ImageDescription` says what pixels are: primaries, transfer function, the luminances of
+black, peak and reference white, and the target volume a display can really show where it is
+narrower. It is what the compositor's preference is read into and what laurus declares back.
+
+- **Laurus describes its pixels to the compositor itself** through `wp_color_manager_v1`:
+  `declare` on the platform seam makes a parametric description (primaries by chromaticity,
+  a named transfer function, luminances, the target volume), waits for the compositor to
+  accept it and sets it on the surface through `wp_color_management_surface_v1`.
+- **The driver describes nothing.** A surface takes one colour object and a second ends the
+  connection (`a_second_colour_object_on_the_surface_ends_the_connection`), so the swapchain
+  is made in the pass-through colour space wherever that is offered
+  (`passes_pixels_through`, `VK_COLOR_SPACE_PASS_THROUGH_EXT`). Mesa 26.3 was seen to attach
+  an object of its own the moment a swapchain named an HDR colour space, and none under
+  pass-through: `the_pixels_are_described_as_the_compositor_prefers_and_by_nobody_else`
+  presents beside the window's own object and would lose its connection otherwise. Where
+  pass-through is not offered the sRGB colour space is taken and laurus declares nothing
+  (`encoding_for`).
+- **The description always matches the pixels.** What is declared is pending state that the
+  next commit carries, and the commit is the present: `follow_the_display` declares and the
+  renderer encodes that way from the very next frame, never a frame before or after.
+- **The encoding follows what the compositor prefers** (`preferred`,
+  `wp_color_management_surface_feedback_v1`), narrowed to what can be declared back: a curve
+  laurus does not encode (HLG, BT.1886, a power other than 2.2) gives way to gamma 2.2 and
+  then to the piecewise sRGB curve, a target is kept only where one can be declared, and a
+  description that is unsound is not followed at all (`Told`). When it changes the window
+  says `PreferredDescriptionChanged` and the next frame follows. Extended linear is answered
+  with gamma 2.2 over the same primaries and luminances until a floating-point swapchain
+  lands, since ten bits hold nothing past one.
+- **Nothing is sent that the compositor would answer with a protocol error**, because that
+  ends the connection and the window with it: a description is checked and put into the
+  protocol's own units first (`Wire`), and what cannot go is `Undeclarable`, by reason. What
+  the compositor itself turns down is `DescriptionRefused`. Either way the pixels stay as
+  they were and the frame goes on.
+- **Colour is managed only where a description can be made whole**: the compositor must take
+  parametric descriptions with explicit primaries and luminances (`lacks`). Without the
+  protocol, or without one of those, laurus presents what an undescribed surface is taken
+  for and reports once what is unavailable and why; anything else is `ColourUnmanaged`. It
+  never guesses a wider encoding the compositor was not told about.
+- **An undescribed surface is taken for sRGB primaries under a 2.2 power** (`UNDESCRIBED`),
+  not the piecewise curve: the protocol withdrew its `srgb` name for meaning both, KWin
+  prefers gamma 2.2 for an SDR output, and it is what an SDR display does.
+- KWin 6.8 takes explicit primaries, luminances and a target volume, and pixels in gamma 2.2,
+  PQ, extended linear and the piecewise curve; the fixtures of `Accepted`'s tests are what
+  it says.
 - **A capture is tagged.** A screenshot or recording carries the colour space it was written
   in (a cICP tag in PNG, chromaticities in EXR), in the display's encoding or the working
-  space as asked.
+  space as asked. Not built.
 - Windows fills the same contract through its own description of a swapchain's colour space;
   nothing above the platform seam changes.
 

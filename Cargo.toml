@@ -35,6 +35,7 @@ disallowed_types = "deny"
 [workspace.dependencies]
 ash = { version = "0.38.0", default-features = false, features = ["debug", "loaded", "std"] }
 parking_lot = { version = "0.13.0", default-features = false }
+laurus-color = { version = "0.1.0", path = "crates/laurus-color" }
 laurus-platform = { version = "0.1.0", path = "crates/laurus-platform" }
 laurus-render = { version = "0.1.0", path = "crates/laurus-render" }
 laurus-runtime = { version = "0.1.0", path = "crates/laurus-runtime" }

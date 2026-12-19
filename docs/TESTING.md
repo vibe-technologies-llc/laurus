@@ -15,6 +15,12 @@ Proof and plumbing that do not exist yet. `ROADMAP.md` explains the entries.
   pointer, resizes or closes the window, or reads the screen back: the event paths for those
   are held only by the tables beneath them. A small client of KWin's fake-input protocol, as
   resonate's drag driver is, a script that resizes and closes, and a screen capture.
+- [M] **A display that changes under the window.** Nothing yet drives the compositor's
+  preference: a hosted KWin's virtual output stays SDR however its layout is seeded, so the
+  preferred description read in tests is always sRGB at 80 nits, and following a change (HDR
+  switched on, a move to another output) is held only by the tables beneath it. A second
+  virtual output with another description, or a compositor made for the test that speaks
+  the colour protocol and says what it is told to.
 - [M] **Colour, checked end to end.** The test pattern's encoded pixels compared with what
   `laurus-color` predicts for the surface's description, in a hosted compositor with and
   without colour management. What the display then emits needs an instrument.
