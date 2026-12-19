@@ -180,8 +180,11 @@ fn a_scene_is_staged_as_it_is_written_and_captured_with_its_colour_described() {
 
     assert_eq!((info.width, info.height), (33, 33));
     assert_eq!(info.bit_depth, png::BitDepth::Eight);
-    assert!(row(16)[16 * 3..][..3].iter().all(|part| *part > 80));
-    assert!(row(0).iter().all(|part| *part < 40));
+
+    let glowing = &row(16)[16 * 3..][..3];
+
+    assert!(glowing.iter().all(|part| *part > 200));
+    assert!(row(0).iter().all(|part| *part < 120), "{:?}", row(0));
     assert_eq!(described, Some([1, 13, 0, 1]));
 
     capture.hdr = true;

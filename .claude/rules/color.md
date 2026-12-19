@@ -40,8 +40,9 @@ display loses colour until the last step.
   `Exposure::Metered`. What is traced is multiplied by a fixed exposure and the meter's factor is
   applied as the picture is developed, so the meter never disturbs what is accumulated
   (`a_metered_picture_is_shown_alike_however_bright_the_scene_is`). `metered.slang` averages the
-  logarithm of the light without its darkest and brightest parts, shows a dim scene dimmer than
-  a bright one, and follows a change as an eye does. Buffers
+  logarithm of the light without its darkest and brightest parts, lets what is left run no more
+  than six stops over that average (one lit window in the dark washed out the picture), shows a dim
+  scene dimmer than a bright one, and follows a change as an eye does. Buffers
   carry radiance already multiplied by the frame's exposure, since daylight in nits does not
   fit a half float; a history buffer written under another exposure is rescaled when read.
 - **White is the view's to say.** `white` in kelvin is the light an eye there has got used to, and
