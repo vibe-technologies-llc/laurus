@@ -224,14 +224,12 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 ## Editor
 
-- [S] **What a frame costs, in the editor**: how long the device took over each pass, as
-  `laurus capture --times` prints it, and how many rays each pixel cast, which no shader counts yet.
-- [S] **The keys of a project, in the editor**, which shows the rest of what a project says and leaves
-  `bindings` to its file.
-- [M] **Changes made while playing, kept.** The inspector shows the scene as it is written while it
-  plays; showing what the playing world holds, and taking a value of it over into the scene, is left.
-- [S] **An entity given another id**, with every place that names it following: parents, what is hung
-  inside a prefab, and the scripts that ask for it by its id, which can only be pointed out.
+- [S] **What was drawn, beside what it cost** (`editor.md`): how many things were drawn and how many culled, and how many
+  rays each pixel cast, which no shader counts yet.
+- [S] **An id that changes, followed further** (`editor.md`): into other scenes that place this one as a prefab, and into
+  saved games.
+- [S] **Things a game made without an id, kept** in the scene as those with one are.
+- [S] **A project's new keys heard at once**: the Controls page shows them after the scene is played or opened again.
 - [M] **More than one view** of the scene at once, each an eye of its own.
 
 ## Input
