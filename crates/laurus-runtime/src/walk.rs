@@ -165,6 +165,7 @@ mod tests {
             up: Vec3::new(0.1, 1.0, 0.0),
             vertical_field: 1.0,
             exposure: Exposure::Metered { brighter: 0.0 },
+            white: None,
         })
     }
 

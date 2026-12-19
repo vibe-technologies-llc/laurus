@@ -45,19 +45,29 @@ pub struct Capture<'a> {
     pub into: &'a Path,
 }
 
-fn samples(pixels: &[[f32; 4]], hdr: bool) -> Vec<u8> {
-    let colours = pixels
-        .iter()
-        .flat_map(|[red, green, blue, _]| [red, green, blue]);
+fn scattered(column: usize, row: usize) -> f32 {
+    let mixed = (0.067_110_56 * column as f32 + 0.005_837_15 * row as f32).fract();
+
+    (52.982_918 * mixed).fract() - 0.5
+}
+
+fn samples(pixels: &[[f32; 4]], width: u32, hdr: bool) -> Vec<u8> {
+    let most = f32::from(if hdr { u16::MAX } else { u8::MAX.into() });
+    let steps = pixels
+        .chunks(width as usize)
+        .enumerate()
+        .flat_map(|(row, line)| {
+            line.iter().enumerate().flat_map(move |(column, pixel)| {
+                let aside = scattered(column, row);
+
+                [0, 1, 2].map(|part| (pixel[part] * most + aside).round().clamp(0.0, most))
+            })
+        });
 
     if hdr {
-        colours
-            .flat_map(|part| ((part * f32::from(u16::MAX)).round() as u16).to_be_bytes())
-            .collect()
+        steps.flat_map(|step| (step as u16).to_be_bytes()).collect()
     } else {
-        colours
-            .map(|part| (part * f32::from(u8::MAX)).round() as u8)
-            .collect()
+        steps.map(|step| step as u8).collect()
     }
 }
 
@@ -109,11 +119,12 @@ pub fn captured(gpu: &Gpu, stage: &Stage, capture: &Capture<'_>) -> Result<()> {
         .developed(&settled, if capture.hdr { &HDR } else { &SDR })
         .map_err(render)?;
 
-    let bytes = encoded(capture, &samples(&pixels, capture.hdr)).map_err(|source| {
-        Error::EncodingACapture {
-            source: Box::new(source),
-        }
-    })?;
+    let bytes =
+        encoded(capture, &samples(&pixels, capture.size.width, capture.hdr)).map_err(|source| {
+            Error::EncodingACapture {
+                source: Box::new(source),
+            }
+        })?;
 
     write_whole(capture.into, &[&bytes]).map_err(|source| Error::Asset { source })
 }

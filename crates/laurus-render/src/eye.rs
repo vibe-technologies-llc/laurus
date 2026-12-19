@@ -5,6 +5,7 @@ use laurus_platform::Size;
 use laurus_vk::{Draw, Kept, Shared};
 
 use crate::{
+    air::{dome, sunlight_at_the_ground},
     alias::picks,
     error::{Error, Result},
     scene::{Lamp, Placing, Scene, Sky, View},
@@ -33,12 +34,12 @@ impl Effort {
     pub const LIVE: Self = Self {
         bounces: 3,
         candidates: 8,
-        brightest: 50.0,
+        brightest: 10.0,
     };
     pub const REFERENCE: Self = Self {
         bounces: 8,
         candidates: 16,
-        brightest: 1000.0,
+        brightest: 25.0,
     };
 }
 
@@ -91,6 +92,7 @@ pub(crate) struct Stood {
 
 pub(crate) struct Readied {
     pub frame: Shared,
+    pub dome: Shared,
     pub instances: Shared,
     pub lights: Shared,
     pub lamps: Shared,
@@ -304,6 +306,10 @@ impl Eye {
         Self::default()
     }
 
+    pub const fn start_over(&mut self) {
+        self.settled = 0;
+    }
+
     pub const fn settled(&self) -> u32 {
         self.settled
     }
@@ -447,7 +453,7 @@ impl Eye {
             index,
             toward_the_sun: scene.sky.toward_the_sun.normalize_or(Vec3::Y).to_array(),
             cosine_of_the_sun: cosine as f32,
-            sunlight: (scene.sky.lux_above_the_air * exposure).to_array(),
+            sunlight: (sunlight_at_the_ground(&scene.sky) * exposure).to_array(),
             solid_angle_of_the_sun: (std::f64::consts::TAU * half * half / (1.0 + cosine)) as f32,
             size: [size.width, size.height],
             jitter: jitter.to_array(),
@@ -455,12 +461,11 @@ impl Eye {
             bounces: effort.bounces,
             candidates: effort.candidates,
             brightest: effort.brightest,
-            haze: scene.sky.haze,
-            ground_reflectance: scene.sky.ground_reflectance,
         };
 
         Ok(Readied {
             frame: Shared::of(&frame.bytes()),
+            dome: dome(&scene.sky, exposure),
             instances: Shared::of(&instances),
             lights,
             lamps: Shared::of(&lamps),
@@ -504,6 +509,7 @@ mod tests {
                 up: Vec3::Y,
                 vertical_field: 1.0,
                 exposure: Exposure::Held { stops: 0.0 },
+                white: None,
             },
             SIZE,
         )

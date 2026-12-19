@@ -17,7 +17,7 @@ const PASSED: Size = Size {
     height: 64,
 };
 const GATHERED: Size = Size {
-    width: 32,
+    width: 65,
     height: 32,
 };
 const SKY: Size = Size {
@@ -46,12 +46,6 @@ pub struct Painter {
 pub(crate) struct Painted {
     pub light: Picture,
     pub metered: Picture,
-}
-
-#[derive(Clone, Copy)]
-struct Air {
-    passed: Picture,
-    sky: Picture,
 }
 
 #[derive(Clone, Copy)]
@@ -101,35 +95,41 @@ impl Painter {
         })
     }
 
-    fn air<'a>(&'a self, graph: &mut Graph<'a>, readied: &Readied) -> Air {
-        let blank = graph.picture(PASSED, Format::FourHalves);
+    fn sky<'a>(&'a self, graph: &mut Graph<'a>, readied: &Readied) -> Picture {
+        let blank = [(); 2].map(|()| graph.picture(PASSED, Format::FourHalves));
         let mut pass = graph.compute(&self.passed, PASSED, &[]);
 
-        pass.shares(passed::bound::FRAME, &readied.frame);
+        pass.shares(passed::bound::DOME, &readied.dome);
 
-        let through = pass.writes(passed::bound::PASSED, blank);
+        let passed = [
+            pass.writes(passed::bound::PASSED_LOW, blank[0]),
+            pass.writes(passed::bound::PASSED_HIGH, blank[1]),
+        ];
 
-        let blank = graph.picture(GATHERED, Format::FourFloats);
+        let blank = [(); 2].map(|()| graph.picture(GATHERED, Format::FourFloats));
         let mut pass = graph.compute(&self.gathered, GATHERED, &[]);
 
-        pass.shares(gathered::bound::FRAME, &readied.frame)
-            .reads(gathered::bound::PASSED, through)
+        pass.shares(gathered::bound::DOME, &readied.dome)
+            .reads(gathered::bound::PASSED_LOW, passed[0])
+            .reads(gathered::bound::PASSED_HIGH, passed[1])
             .samples_with(gathered::bound::SMOOTH, Sampler::SmoothHeldAtTheEdge);
 
-        let around = pass.writes(gathered::bound::GATHERED, blank);
+        let gathered = [
+            pass.writes(gathered::bound::GATHERED_LOW, blank[0]),
+            pass.writes(gathered::bound::GATHERED_HIGH, blank[1]),
+        ];
 
         let blank = graph.picture(SKY, Format::FourHalves);
         let mut pass = graph.compute(&self.sky, SKY, &[]);
 
-        pass.shares(sky::bound::FRAME, &readied.frame)
-            .reads(sky::bound::PASSED, through)
-            .reads(sky::bound::GATHERED, around)
+        pass.shares(sky::bound::DOME, &readied.dome)
+            .reads(sky::bound::PASSED_LOW, passed[0])
+            .reads(sky::bound::PASSED_HIGH, passed[1])
+            .reads(sky::bound::GATHERED_LOW, gathered[0])
+            .reads(sky::bound::GATHERED_HIGH, gathered[1])
             .samples_with(sky::bound::SMOOTH, Sampler::SmoothHeldAtTheEdge);
 
-        Air {
-            passed: through,
-            sky: pass.writes(sky::bound::SKY, blank),
-        }
+        pass.writes(sky::bound::SKY, blank)
     }
 
     fn seen<'a>(&'a self, graph: &mut Graph<'a>, world: &'a World, readied: &Readied) -> Picture {
@@ -209,11 +209,12 @@ impl Painter {
         readied: &Readied,
     ) -> Result<Painted> {
         let size = readied.size;
-        let air = self.air(graph, readied);
+        let sky = self.sky(graph, readied);
         let seen = self.seen(graph, world, readied);
         let surfaces = self.surfaces(graph, world, readied, seen);
         let structure = Self::structure(graph, world, readied)?;
 
+        let metered_before = graph.picture_left_in(&eye.metered, ONE_NUMBER, Format::FourFloats);
         let blank = graph.picture(size, Format::FourFloats);
         let mut pass = graph.compute(&self.traced, size, &[]);
 
@@ -221,13 +222,13 @@ impl Painter {
         pass.traces(traced::bound::TRACED, structure)
             .shares(traced::bound::LIGHTS, &readied.lights)
             .shares(traced::bound::LAMPS, &readied.lamps)
-            .reads(traced::bound::SKY, air.sky)
-            .reads(traced::bound::PASSED, air.passed)
+            .reads(traced::bound::SKY, sky)
             .reads(traced::bound::DIFFUSE, surfaces.diffuse)
             .reads(traced::bound::SPECULAR, surfaces.specular)
             .reads(traced::bound::GLOW, surfaces.glow)
             .reads(traced::bound::FACING, surfaces.facing)
-            .reads(traced::bound::AWAY, surfaces.away);
+            .reads(traced::bound::AWAY, surfaces.away)
+            .reads(traced::bound::METERED, metered_before.unwrap_or(sky));
 
         let light = pass.writes(traced::bound::LIGHT, blank);
 

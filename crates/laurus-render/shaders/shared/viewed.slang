@@ -22,8 +22,6 @@ public struct Frame
     public uint bounces;
     public uint candidates;
     public float brightest;
-    public float haze;
-    public float groundReflectance;
 };
 
 [[vk::binding(0, 0)]] public ConstantBuffer<Frame> frame;

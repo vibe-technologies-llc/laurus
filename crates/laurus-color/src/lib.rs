@@ -2,6 +2,7 @@ mod description;
 mod matrix;
 mod primaries;
 pub mod slang;
+pub mod spectrum;
 mod transfer;
 
 pub use crate::{

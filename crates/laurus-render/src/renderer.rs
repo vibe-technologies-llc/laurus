@@ -8,7 +8,7 @@ use laurus_vk::{
 };
 
 use crate::{
-    display::display_for,
+    display::{display_for, display_seen_under},
     encoding::encoding_for,
     error::{Error, Result},
     eye::{Eye, Shot},
@@ -152,10 +152,12 @@ impl Renderer {
 
         match &seen {
             Some((world, eye, readied)) => {
+                let display =
+                    display_seen_under(&self.pixels, readied.view().white).unwrap_or(self.display);
                 let painted = self.painter.painted(&mut graph, world, eye, readied)?;
 
                 graph
-                    .fill(screen, &self.developed, &self.display.bytes())
+                    .fill(screen, &self.developed, &display.bytes())
                     .reads(developed::bound::WORKING, painted.light)
                     .reads(developed::bound::METERED, painted.metered);
             }

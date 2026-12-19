@@ -10,6 +10,8 @@ import shared.world;
 [[vk::binding(10, 0)]] RWTexture2D<float> away;
 [[vk::binding(11, 0)]] RWTexture2D<float2> motion;
 
+static const float MOST_IN_A_HALF = 60000.0;
+
 float2 betweenCorners(float3 a, float3 b, float3 c, float3 along)
 {
     float3 first = b - a;
@@ -89,7 +91,7 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
 
     diffuse[pixel] = float4(surface.diffuse, surface.transmission);
     specular[pixel] = float4(surface.specular, surface.roughness);
-    glow[pixel] = float4(min(surface.glow, frame.brightest), surface.bulge);
+    glow[pixel] = float4(min(surface.glow, MOST_IN_A_HALF), surface.bulge);
     facing[pixel] = float4(folded(surface.normal), folded(surface.facing));
     away[pixel] = dot(surface.place, frame.forward);
     motion[pixel] = onScreen(frame.clipFromWorldBefore, before) - at;

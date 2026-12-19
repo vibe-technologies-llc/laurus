@@ -10,11 +10,21 @@ import shared.world;
 [[vk::binding(12, 0)]] Texture2D<float4> glow;
 [[vk::binding(13, 0)]] Texture2D<float4> facing;
 [[vk::binding(14, 0)]] Texture2D<float> away;
+[[vk::binding(9, 0)]] Texture2D<float4> metered;
 [[vk::binding(15, 0)]] RWTexture2D<float4> light;
 
-float3 sound(float3 found)
+static const float MOST_LIGHT = 60000.0;
+
+float3 sound(float3 found, float most)
 {
-    return all(isfinite(found)) ? clamp(found, 0.0, frame.brightest) : float3(0.0);
+    if (!all(isfinite(found)))
+    {
+        return 0.0;
+    }
+
+    float brightest = max(found.r, max(found.g, found.b));
+
+    return max(found, 0.0) * (brightest > most ? most / brightest : 1.0);
 }
 
 [shader("compute")]
@@ -34,7 +44,7 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
 
     if (far <= 0.0)
     {
-        light[pixel] = float4(sound(skyToward(along) + sunToward(along)), 1.0);
+        light[pixel] = float4(sound(skyToward(along) + sunToward(along), MOST_LIGHT), 1.0);
 
         return;
     }
@@ -70,8 +80,11 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
         ray.width = frame.angleOfAPixel * far;
         ray.density = next.density;
         ray.straight = next.straight;
-        found += next.weight * gatheredAlong(ray, frame.bounces - 1, chance);
+        float shown = frame.index == 0 ? 1.0 : metered[uint2(0, 0)].r;
+        float most = frame.brightest / max(shown, 1e-6);
+
+        found += sound(next.weight * gatheredAlong(ray, frame.bounces - 1, chance), most);
     }
 
-    light[pixel] = float4(sound(found), 1.0);
+    light[pixel] = float4(sound(found, MOST_LIGHT), 1.0);
 }

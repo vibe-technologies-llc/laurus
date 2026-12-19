@@ -1,30 +1,30 @@
-import generated.colour;
 import shared.air;
-import shared.viewed;
+import shared.dome;
 import shared.shape;
 
 static const uint STEPS = 40;
 
-[[vk::binding(1, 0)]] Texture2D<float4> passed;
-[[vk::binding(2, 0)]] Texture2D<float4> gathered;
-[[vk::binding(3, 0)]] SamplerState smooth;
-[[vk::binding(4, 0)]] RWTexture2D<float4> sky;
+[[vk::binding(1, 0)]] Texture2D<float4> passedLow;
+[[vk::binding(2, 0)]] Texture2D<float4> passedHigh;
+[[vk::binding(3, 0)]] Texture2D<float4> gatheredLow;
+[[vk::binding(4, 0)]] Texture2D<float4> gatheredHigh;
+[[vk::binding(5, 0)]] SamplerState smooth;
+[[vk::binding(6, 0)]] RWTexture2D<float4> sky;
 
-float3 passedToward(float3 place, float3 sun)
+Bands passedToward(float3 place, float3 sun)
 {
     float height = length(place);
 
     return strikesTheGround(place, sun)
-        ? float3(0.0)
-        : passed.SampleLevel(smooth, passedAt(height, dot(place / height, sun)), 0.0).rgb;
+        ? Bands(0.0)
+        : tabled(passedLow, passedHigh, smooth, passedAt(height, dot(place / height, sun)));
 }
 
-float3 gatheredAt(float3 place, float3 sun)
+Bands around(float3 place, float3 sun)
 {
     float height = length(place);
-    float2 at = float2(dot(place / height, sun) * 0.5 + 0.5, (height - GROUND) / (TOP - GROUND));
 
-    return gathered.SampleLevel(smooth, at, 0.0).rgb;
+    return tabled(gatheredLow, gatheredHigh, smooth, gatheredAt(height, dot(place / height, sun)));
 }
 
 [shader("compute")]
@@ -41,14 +41,14 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
         return;
     }
 
-    float3 sun = frame.towardTheSun;
-    float3 from = float3(0.0, GROUND + HEIGHT_OF_THE_EYE, 0.0);
+    float3 sun = dome.towardTheSun;
+    float3 from = float3(0.0, dome.ground + dome.heightOfTheEye, 0.0);
     float3 along = skyFrom((float2(thread.xy) + 0.5) / float2(width, height), sun);
     bool grounded = strikesTheGround(from, along);
-    float far = toSphere(from, along, grounded ? GROUND : TOP);
+    float far = toSphere(from, along, grounded ? dome.ground : dome.top);
     float cosine = dot(along, sun);
-    float3 through = 1.0;
-    float3 light = 0.0;
+    Bands through = 1.0;
+    Bands light = 0.0;
     float before = 0.0;
 
     for (uint index = 0; index < STEPS; index++)
@@ -57,13 +57,13 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
         float reached = far * share * share;
         float step = reached - before;
         float3 place = from + along * (before + step * 0.5);
-        Air air = airAt(length(place), frame.haze);
-        float3 direct = passedToward(place, sun)
+        Air air = airAt(length(place));
+        Bands direct = passedToward(place, sun)
             * (air.rayleigh * rayleighPhase(cosine) + air.mie * miePhase(cosine));
-        float3 scattered = direct + gatheredAt(place, sun) * (air.rayleigh + air.mie);
-        float3 left = exp(-air.taken * step);
+        Bands scattered = direct + around(place, sun) * (air.rayleigh + air.mie);
+        Bands left = passingThrough(air.taken, step);
 
-        light += through * scattered * (1.0 - left) / max(air.taken, 1e-7);
+        light += through * scattered * heldWithin(air.taken, left);
         through *= left;
         before = reached;
     }
@@ -72,11 +72,11 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
     {
         float3 place = from + along * far;
         float3 up = normalize(place);
-        float3 fallen = passedToward(place * 1.0001, sun) * max(dot(up, sun), 0.0) / PI
-            + gatheredAt(place, sun);
+        Bands fallen = passedToward(place * 1.0001, sun) * (max(dot(up, sun), 0.0) / PI)
+            + around(place, sun);
 
-        light += through * fallen * frame.groundReflectance;
+        light += through * fallen * dome.reflectance;
     }
 
-    sky[thread.xy] = float4(max(mul(WORKING_FROM_BT709, light) * frame.sunlight, 0.0), 1.0);
+    sky[thread.xy] = float4(max(seenAsLight(light), 0.0), 1.0);
 }

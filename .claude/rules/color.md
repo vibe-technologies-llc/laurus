@@ -44,6 +44,9 @@ display loses colour until the last step.
   a bright one, and follows a change as an eye does. Buffers
   carry radiance already multiplied by the frame's exposure, since daylight in nits does not
   fit a half float; a history buffer written under another exposure is rescaled when read.
+- **White is the view's to say.** `white` in kelvin is the light an eye there has got used to, and
+  the picture is adapted from it as it is developed (`display_seen_under`, `seen_under`); without
+  it daylight is white. Lights are never recoloured to fake it.
 - **A value stored in a half-float target is bounded to what the format holds, and a NaN is
   written as zero.** One unbounded sample otherwise poisons every filter that touches it.
 
@@ -154,6 +157,9 @@ dependency:
   (`adapting_from_d65_to_d50_is_the_bradford_matrix_as_published`). A display's white is
   rarely the working space's to the last digit, and a viewer is taken to be adapted to the
   display's. Primaries that span no gamut have no matrix either.
+- **The colour of a light comes from its spectrum** (`spectrum.rs`): the response of the eye as
+  fitted lobes, a black body by Planck's law, and `gathered` over any part of either. A colour
+  temperature is integrated, never looked up.
 - **A transfer function is a pair, `decoded` and `encoded`**, each the other's inverse over
   its range (`every_curve_undoes_itself_across_its_range`) and checked against the levels its
   standard prints. `Srgb` is the piecewise curve and `Gamma22` the pure power: they are two

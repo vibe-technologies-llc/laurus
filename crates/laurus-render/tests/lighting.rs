@@ -17,7 +17,8 @@ const PICTURE: Size = Size {
 };
 const NIGHT: Sky = Sky {
     toward_the_sun: Vec3::Y,
-    lux_above_the_air: Vec3::ZERO,
+    lux_above_the_air: 0.0,
+    kelvin: 5772.0,
     angle_across_the_sun: 0.0093,
     haze: 1.0,
     ground_reflectance: 0.0,
@@ -76,6 +77,7 @@ const fn held(position: DVec3, toward: Vec3, up: Vec3, exposure: Exposure) -> Vi
         up,
         vertical_field: 0.1,
         exposure,
+        white: None,
     }
 }
 

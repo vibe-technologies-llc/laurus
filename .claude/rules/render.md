@@ -62,8 +62,14 @@ missing.** Supporting one would mean writing the raster lighting path this desig
   chance, so both are one path and need no order.
 - **The sky is computed, not painted**: transmittance (`passed`), light scattered more than once
   (`gathered`) and the dome (`sky`) are small tables made each frame from the sun's height, the
-  haze and the ground, in photometric units. The sun is a disc with an angle, so its shadows soften.
-- **`Effort` is what a frame spends**: bounces, candidates, and the brightest one sample may be.
+  haze and the ground, in photometric units. **They are made in eight bands of wavelength**, not
+  in three colours: ozone takes yellow light, and in three colours a twilight came out purple
+  where it is blue. The air is said once, in `air.rs`, which gives the shaders their `Dome` and
+  works out the sunlight that reaches the ground. The sun is a disc with an angle, so its shadows
+  soften.
+- **`Effort` is what a frame spends**: bounces, candidates, and the brightest light from beyond
+  the first surface may be, in what the meter shows as white. What the first surface receives and
+  gives is never held down, so a lamp is as bright as it is.
   `Effort::REFERENCE` is the ground truth, accumulated by `settled` for as long as nothing in the
   shot changes; `Effort::LIVE` is the window's.
 - **It is held to arithmetic, not to pictures** (`laurus-render`'s `lighting` tests): a closed

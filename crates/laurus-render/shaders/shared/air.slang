@@ -1,40 +1,76 @@
 module air;
 
-import generated.colour;
 import shared.shape;
 
-public static const float GROUND = 6360.0;
-public static const float TOP = 6460.0;
-public static const float3 RAYLEIGH = float3(5.802e-3, 13.558e-3, 33.1e-3);
-public static const float MIE = 3.996e-3;
-public static const float MIE_TAKEN = 4.40e-3;
-public static const float3 OZONE = float3(0.650e-3, 1.881e-3, 0.085e-3);
-public static const float HEIGHT_OF_THE_EYE = 0.2;
+public typealias Bands = float2x4;
 
-static const float RAYLEIGH_HEIGHT = 8.0;
-static const float MIE_HEIGHT = 1.2;
-static const float FORWARDNESS = 0.8;
+public struct Dome
+{
+    public float4 rayleighLow;
+    public float4 rayleighHigh;
+    public float4 ozoneLow;
+    public float4 ozoneHigh;
+    public float4 redLow;
+    public float4 redHigh;
+    public float4 greenLow;
+    public float4 greenHigh;
+    public float4 blueLow;
+    public float4 blueHigh;
+    public float3 towardTheSun;
+    public float ground;
+    public float top;
+    public float heightOfTheEye;
+    public float rayleighHeight;
+    public float mieHeight;
+    public float mie;
+    public float mieTaken;
+    public float forwardness;
+    public float ozoneMiddle;
+    public float ozoneReach;
+    public float reflectance;
+};
+
+[[vk::binding(0, 0)]] public ConstantBuffer<Dome> dome;
 
 public struct Air
 {
-    public float3 rayleigh;
+    public Bands rayleigh;
     public float mie;
-    public float3 taken;
+    public Bands taken;
 };
 
-public Air airAt(float height, float haze)
+public Air airAt(float height)
 {
-    float above = max(height - GROUND, 0.0);
-    float thin = exp(-above / RAYLEIGH_HEIGHT);
-    float low = exp(-above / MIE_HEIGHT) * haze;
-    float ozone = max(1.0 - abs(above - 25.0) / 15.0, 0.0);
+    float above = max(height - dome.ground, 0.0);
+    float low = exp(-above / dome.mieHeight);
+    float ozone = max(1.0 - abs(above - dome.ozoneMiddle) / dome.ozoneReach, 0.0);
     Air air;
 
-    air.rayleigh = RAYLEIGH * thin;
-    air.mie = MIE * low;
-    air.taken = air.rayleigh + MIE_TAKEN * low + OZONE * ozone;
+    air.rayleigh = Bands(dome.rayleighLow, dome.rayleighHigh) * exp(-above / dome.rayleighHeight);
+    air.mie = dome.mie * low;
+    air.taken = air.rayleigh + Bands(dome.ozoneLow, dome.ozoneHigh) * ozone + dome.mieTaken * low;
 
     return air;
+}
+
+public Bands passingThrough(Bands taken, float length)
+{
+    return Bands(exp(-taken[0] * length), exp(-taken[1] * length));
+}
+
+public Bands heldWithin(Bands taken, Bands left)
+{
+    return Bands(
+        (1.0 - left[0]) / max(taken[0], 1e-7),
+        (1.0 - left[1]) / max(taken[1], 1e-7));
+}
+
+public float3 seenAsLight(Bands light)
+{
+    return float3(
+        dot(light[0], dome.redLow) + dot(light[1], dome.redHigh),
+        dot(light[0], dome.greenLow) + dot(light[1], dome.greenHigh),
+        dot(light[0], dome.blueLow) + dot(light[1], dome.blueHigh));
 }
 
 public float rayleighPhase(float cosine)
@@ -44,8 +80,8 @@ public float rayleighPhase(float cosine)
 
 public float miePhase(float cosine)
 {
-    float squared = FORWARDNESS * FORWARDNESS;
-    float below = 1.0 + squared - 2.0 * FORWARDNESS * cosine;
+    float squared = dome.forwardness * dome.forwardness;
+    float below = 1.0 + squared - 2.0 * dome.forwardness * cosine;
 
     return 3.0 / (8.0 * PI) * ((1.0 - squared) * (1.0 + cosine * cosine))
         / ((2.0 + squared) * pow(max(below, 1e-4), 1.5));
@@ -71,28 +107,29 @@ public bool strikesTheGround(float3 from, float3 along)
 {
     float nearest = dot(from, along);
 
-    return nearest < 0.0 && nearest * nearest - dot(from, from) + GROUND * GROUND >= 0.0;
+    return nearest < 0.0
+        && nearest * nearest - dot(from, from) + dome.ground * dome.ground >= 0.0;
 }
 
 public float2 passedAt(float height, float cosine)
 {
-    float farthest = sqrt(TOP * TOP - GROUND * GROUND);
-    float horizon = sqrt(max(height * height - GROUND * GROUND, 0.0));
-    float beneath = height * height * (cosine * cosine - 1.0) + TOP * TOP;
+    float farthest = sqrt(dome.top * dome.top - dome.ground * dome.ground);
+    float horizon = sqrt(max(height * height - dome.ground * dome.ground, 0.0));
+    float beneath = height * height * (cosine * cosine - 1.0) + dome.top * dome.top;
     float out = max(-height * cosine + sqrt(max(beneath, 0.0)), 0.0);
-    float nearest = TOP - height;
+    float nearest = dome.top - height;
 
     return float2((out - nearest) / max(farthest + horizon - nearest, 1e-4), horizon / farthest);
 }
 
 public void passedFrom(float2 at, out float height, out float cosine)
 {
-    float farthest = sqrt(TOP * TOP - GROUND * GROUND);
+    float farthest = sqrt(dome.top * dome.top - dome.ground * dome.ground);
     float horizon = farthest * at.y;
 
-    height = sqrt(horizon * horizon + GROUND * GROUND);
+    height = sqrt(horizon * horizon + dome.ground * dome.ground);
 
-    float nearest = TOP - height;
+    float nearest = dome.top - height;
     float out = nearest + at.x * (farthest + horizon - nearest);
 
     cosine = out <= 0.0
@@ -100,19 +137,29 @@ public void passedFrom(float2 at, out float height, out float cosine)
         : clamp((farthest * farthest - horizon * horizon - out * out) / (2.0 * height * out), -1.0, 1.0);
 }
 
-public float2 skyAt(float3 toward, float3 sun)
+public float2 gatheredAt(float height, float cosine)
 {
-    float around = atan2(toward.z, toward.x) - atan2(sun.z, sun.x);
-    float up = asin(clamp(toward.y, -1.0, 1.0)) / (0.5 * PI);
-
-    return float2(frac(around / (2.0 * PI)), 0.5 + 0.5 * signed(up) * sqrt(abs(up)));
+    return float2(
+        0.5 + 0.5 * signed(cosine) * sqrt(abs(cosine)),
+        (height - dome.ground) / (dome.top - dome.ground));
 }
 
-public float3 skyFrom(float2 at, float3 sun)
+public float2 gatheredFrom(float2 at)
 {
-    float around = at.x * 2.0 * PI + atan2(sun.z, sun.x);
-    float bent = at.y * 2.0 - 1.0;
-    float up = signed(bent) * bent * bent * 0.5 * PI;
+    float bent = at.x * 2.0 - 1.0;
 
-    return float3(cos(up) * cos(around), sin(up), cos(up) * sin(around));
+    return float2(
+        dome.ground + 0.01 + at.y * (dome.top - dome.ground - 0.02),
+        signed(bent) * bent * bent);
+}
+
+public Bands tabled(Texture2D<float4> low, Texture2D<float4> high, SamplerState smooth, float2 at)
+{
+    uint2 size;
+
+    low.GetDimensions(size.x, size.y);
+
+    float2 within = (at * (float2(size) - 1.0) + 0.5) / float2(size);
+
+    return Bands(low.SampleLevel(smooth, within, 0.0), high.SampleLevel(smooth, within, 0.0));
 }

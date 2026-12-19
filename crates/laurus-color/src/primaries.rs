@@ -1,4 +1,11 @@
-use crate::matrix::Matrix;
+use crate::{
+    matrix::Matrix,
+    spectrum::{of_a_black_body, whole},
+};
+
+const KELVIN_OF_DAYLIGHT: f64 = 6504.0;
+const COOLEST_THAT_GLOWS: f64 = 800.0;
+const HOTTEST_TOLD_APART: f64 = 100_000.0;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Chromaticity {
@@ -10,29 +17,12 @@ impl Chromaticity {
     pub const D65: Self = Self::at(0.3127, 0.3290);
 
     pub fn of_a_black_body(kelvin: f64) -> Self {
-        let kelvin = kelvin.clamp(1667.0, 25_000.0);
-        let cubic = |by: [f64; 4], of: f64| ((by[0] * of + by[1]) * of + by[2]) * of + by[3];
+        let kelvin = kelvin.clamp(COOLEST_THAT_GLOWS, HOTTEST_TOLD_APART);
+        let [x, y, z] = whole(|nanometres| of_a_black_body(kelvin, nanometres));
 
-        let x = cubic(
-            if kelvin <= 4000.0 {
-                [-0.266_123_9e9, -0.234_358_9e6, 0.877_695_6e3, 0.179_910]
-            } else {
-                [-3.025_846_9e9, 2.107_037_9e6, 0.222_634_7e3, 0.240_390]
-            },
-            1.0 / kelvin,
-        );
-        let y = cubic(
-            if kelvin <= 2222.0 {
-                [-1.106_381_4, -1.348_110_2, 2.185_558_32, -0.202_196_83]
-            } else if kelvin <= 4000.0 {
-                [-0.954_947_6, -1.374_185_93, 2.091_370_15, -0.167_488_67]
-            } else {
-                [3.081_758_0, -5.873_386_7, 3.751_129_97, -0.370_014_83]
-            },
-            x,
-        );
+        let sum = x + y + z;
 
-        Self::at(x, y)
+        Self::at(x / sum, y / sum)
     }
 
     pub const fn at(x: f64, y: f64) -> Self {
@@ -143,6 +133,15 @@ impl Primaries {
         Some(self.from_xyz()? * [x / y, 1.0, (1.0 - x - y) / y])
     }
 
+    pub fn seen_under(self, kelvin: f64) -> Option<Matrix> {
+        let adapted = adaptation(
+            Chromaticity::of_a_black_body(kelvin),
+            Chromaticity::of_a_black_body(KELVIN_OF_DAYLIGHT),
+        )?;
+
+        Some(self.from_xyz()? * adapted * self.to_xyz()?)
+    }
+
     pub fn luminance_weights(self) -> Option<[f64; 3]> {
         self.to_xyz().map(|to_xyz| to_xyz.rows[1])
     }
@@ -186,6 +185,22 @@ mod tests {
 
         assert!(warm[0] > warm[1] && warm[1] > warm[2]);
         assert!((luminance - 1.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_lamp_is_white_to_one_who_has_got_used_to_it() {
+        let working = Primaries::WORKING;
+        let light = |kelvin| {
+            working
+                .light_of(Chromaticity::of_a_black_body(kelvin))
+                .expect("light of a colour")
+        };
+
+        let seen = working.seen_under(2700.0).expect("a matrix") * light(2700.0);
+        let daylight = working.seen_under(6504.0).expect("a matrix");
+
+        assert!((0..3).all(|part| (seen[part] - light(6504.0)[part]).abs() < 1e-9));
+        assert!(within(1e-9, daylight, Matrix::IDENTITY.rows));
     }
 
     #[test]

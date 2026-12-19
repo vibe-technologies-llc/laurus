@@ -30,7 +30,7 @@ pub struct Sky {
     pub sun_bearing: f32,
     pub sun_across: f32,
     pub lux: f32,
-    pub kelvin: Option<f32>,
+    pub kelvin: f32,
     pub haze: f32,
     pub ground: f32,
 }
@@ -49,6 +49,7 @@ pub struct Model {
     pub nits: f32,
     #[serde(default = "once")]
     pub lamps: f32,
+    pub kelvin: Option<f32>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
@@ -84,6 +85,7 @@ pub struct View {
     pub stops: Option<f32>,
     #[serde(default)]
     pub brighter: f32,
+    pub white: Option<f32>,
 }
 
 const fn once() -> f32 {
@@ -113,7 +115,7 @@ impl Default for Sky {
             sun_bearing: 0.0,
             sun_across: 0.53,
             lux: 128_000.0,
-            kelvin: None,
+            kelvin: 5772.0,
             haze: 1.0,
             ground: 0.3,
         }
@@ -154,7 +156,7 @@ impl Sky {
         said("sun_bearing", self.sun_bearing, -360.0, 360.0)?;
         said("sun_across", self.sun_across, 0.0, 90.0)?;
         said("lux", self.lux, 0.0, f64::from(MOST_LIGHT))?;
-        said("kelvin", self.kelvin.unwrap_or(5000.0), 1000.0, 40_000.0)?;
+        said("kelvin", self.kelvin, 1000.0, 40_000.0)?;
         said("haze", self.haze, 0.0, 100.0)?;
         said("ground", self.ground, 0.0, 1.0)
     }
@@ -170,7 +172,8 @@ impl Model {
         said("bearing", self.bearing, -360.0, 360.0)?;
         said("scale", self.scale, 1e-6, 1e6)?;
         said("nits", self.nits, 0.0, f64::from(MOST_LIGHT))?;
-        said("lamps", self.lamps, 0.0, f64::from(MOST_LIGHT))
+        said("lamps", self.lamps, 0.0, f64::from(MOST_LIGHT))?;
+        said("kelvin", self.kelvin.unwrap_or(5000.0), 1000.0, 40_000.0)
     }
 }
 
@@ -211,6 +214,7 @@ impl View {
             f64::from(-MOST_STOPS),
             f64::from(MOST_STOPS),
         )?;
+        said("white", self.white.unwrap_or(5000.0), 1000.0, 40_000.0)?;
         said(
             "brighter",
             self.brighter,

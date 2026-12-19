@@ -20,6 +20,7 @@ const READ_AT_ONCE: usize = 16;
 const MOST_BYTES_OF_A_SCENE: u64 = 16 << 20;
 const METERED: Exposure = Exposure::Metered { brighter: 0.0 };
 const RADIUS_OF_A_LAMP: f32 = 0.04;
+const AS_GOOD_AS_WHITE: f32 = 0.02;
 const FOUR_PI: f32 = 4.0 * std::f32::consts::PI;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -71,8 +72,8 @@ struct Brought<'a> {
     moved: Moved,
 }
 
-fn working_light(kelvin: f32) -> Vec3 {
-    Primaries::WORKING
+fn light_of(kelvin: f32, primaries: Primaries) -> Vec3 {
+    primaries
         .light_of(Chromaticity::of_a_black_body(f64::from(kelvin)))
         .map_or(Vec3::ONE, |light| {
             Vec3::from(light.map(|part| part.max(0.0) as f32))
@@ -85,6 +86,17 @@ fn out_of_bt709(colour: [f32; 3]) -> Vec3 {
         .map_or(Vec3::from(colour), |matrix| {
             Vec3::from((matrix * colour.map(f64::from)).map(|part| part as f32))
         })
+}
+
+fn warmed(light: Vec3, kelvin: Option<f32>, primaries: Primaries) -> Vec3 {
+    match kelvin {
+        Some(kelvin) if is_white(light) => light_of(kelvin, primaries) * light.max_element(),
+        _ => light,
+    }
+}
+
+fn is_white(light: Vec3) -> bool {
+    light.max_element() - light.min_element() <= light.max_element() * AS_GOOD_AS_WHITE
 }
 
 impl Moved {
@@ -110,7 +122,8 @@ fn sky_of(sky: &scene::Sky) -> Sky {
             height.sin(),
             -bearing.cos() * height.cos(),
         ),
-        lux_above_the_air: sky.kelvin.map_or(Vec3::ONE, working_light) * sky.lux,
+        lux_above_the_air: sky.lux,
+        kelvin: sky.kelvin,
         angle_across_the_sun: sky.sun_across.to_radians(),
         haze: sky.haze,
         ground_reflectance: sky.ground,
@@ -128,7 +141,7 @@ fn lamp_of(lamp: &scene::Lamp) -> Lamp {
         toward: lamp
             .spot
             .map_or(Vec3::NEG_Y, |spot| Vec3::from(spot.toward)),
-        candela: working_light(lamp.kelvin) * (lamp.lumens / FOUR_PI),
+        candela: light_of(lamp.kelvin, Primaries::WORKING) * (lamp.lumens / FOUR_PI),
         radius: lamp.radius,
         cone,
     }
@@ -148,6 +161,7 @@ fn view_of(view: &scene::View) -> Named {
                 },
                 |stops| Exposure::Held { stops },
             ),
+            white: view.white,
         },
     }
 }
@@ -224,8 +238,17 @@ fn textures_of(loader: &mut Loader, library: &Library, model: &Model) -> Result<
     Ok(textures)
 }
 
-fn material_of(material: &laurus_asset::Material, textures: &[TextureId], nits: f32) -> Material {
+fn material_of(
+    material: &laurus_asset::Material,
+    textures: &[TextureId],
+    asked: &scene::Model,
+) -> Material {
     let texture = |index: u32| textures.get(index as usize).copied();
+    let glow = Vec3::from(material.glow.factor);
+    let glow = match material.glow.texture {
+        Some(_) => glow,
+        None => warmed(glow, asked.kelvin, Primaries::BT709),
+    };
 
     Material {
         colour: Textured {
@@ -261,7 +284,7 @@ fn material_of(material: &laurus_asset::Material, textures: &[TextureId], nits: 
             },
         },
         nits: Textured {
-            factor: Vec3::from(material.glow.factor) * nits,
+            factor: glow * asked.nits,
             texture: material.glow.texture.and_then(texture),
         },
         relief: Textured {
@@ -306,7 +329,7 @@ impl Brought<'_> {
             .model
             .materials
             .iter()
-            .map(|material| loader.material(&material_of(material, &textures, self.asked.nits)))
+            .map(|material| loader.material(&material_of(material, &textures, self.asked)))
             .collect::<std::result::Result<Vec<MaterialId>, _>>()
             .map_err(render)?;
 
@@ -362,7 +385,8 @@ impl Brought<'_> {
             (self.asked.lamps > 0.0).then(|| Lamp {
                 at: self.moved.place(Vec3::from(lamp.position)),
                 toward: self.moved.turned * Vec3::from(lamp.toward),
-                candela: out_of_bt709(candela) * self.asked.lamps,
+                candela: warmed(out_of_bt709(candela), self.asked.kelvin, Primaries::WORKING)
+                    * self.asked.lamps,
                 radius: RADIUS_OF_A_LAMP,
                 cone,
             })
@@ -378,6 +402,7 @@ impl Brought<'_> {
                 up: (self.moved.turned * Vec3::from(view.up)).normalize_or(Vec3::Y),
                 vertical_field: view.vertical_field,
                 exposure: METERED,
+                white: None,
             },
         })
     }
@@ -471,6 +496,7 @@ impl Stage {
                     up: Vec3::Y,
                     vertical_field: 0.9,
                     exposure: METERED,
+                    white: None,
                 },
                 |named| named.view,
             )),

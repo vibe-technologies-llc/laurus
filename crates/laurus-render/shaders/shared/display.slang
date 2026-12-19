@@ -15,7 +15,7 @@ static const float GAIN = 1.7;
 static const float CONTRAST = 1.12;
 static const float MIDDLE_GREY = 0.18;
 static const float COMPRESSED_ABOVE = 0.5;
-static const float PALING = 3.0;
+static const float PALING = 5.0;
 static const float GAMUT_COMPRESSED_BEYOND = 0.85;
 
 float curved(float light, uint transfer)

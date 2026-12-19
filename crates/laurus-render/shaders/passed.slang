@@ -1,9 +1,9 @@
 import shared.air;
-import shared.viewed;
 
 static const uint STEPS = 40;
 
-[[vk::binding(1, 0)]] RWTexture2D<float4> passed;
+[[vk::binding(1, 0)]] RWTexture2D<float4> passedLow;
+[[vk::binding(2, 0)]] RWTexture2D<float4> passedHigh;
 
 [shader("compute")]
 [numthreads(8, 8, 1)]
@@ -12,7 +12,7 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
     uint width;
     uint height;
 
-    passed.GetDimensions(width, height);
+    passedLow.GetDimensions(width, height);
 
     if (thread.x >= width || thread.y >= height)
     {
@@ -26,13 +26,16 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
 
     float3 from = float3(0.0, up, 0.0);
     float3 along = float3(sqrt(max(1.0 - cosine * cosine, 0.0)), cosine, 0.0);
-    float step = toSphere(from, along, TOP) / float(STEPS);
-    float3 depth = 0.0;
+    float step = toSphere(from, along, dome.top) / float(STEPS);
+    Bands depth = 0.0;
 
     for (uint index = 0; index < STEPS; index++)
     {
-        depth += airAt(length(from + along * (step * (float(index) + 0.5))), frame.haze).taken * step;
+        depth += airAt(length(from + along * (step * (float(index) + 0.5)))).taken * step;
     }
 
-    passed[thread.xy] = float4(exp(-depth), 1.0);
+    Bands left = passingThrough(depth, 1.0);
+
+    passedLow[thread.xy] = left[0];
+    passedHigh[thread.xy] = left[1];
 }

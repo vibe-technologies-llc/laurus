@@ -3,7 +3,7 @@ use laurus_platform::Size;
 use laurus_vk::{Canvas, Format, Graph, Kept, Pipeline, Recorder};
 
 use crate::{
-    display::display_for,
+    display::display_seen_under,
     error::{Error, Result},
     eye::{Eye, Shot},
     gpu::Gpu,
@@ -12,6 +12,8 @@ use crate::{
     shaders::developed,
     world::World,
 };
+
+const FRAMES_TO_METER_BY: u32 = 2;
 
 pub struct Studio {
     recorder: Recorder,
@@ -23,6 +25,7 @@ pub struct Settled {
     mean: Kept,
     metered: Kept,
     size: Size,
+    white: Option<f32>,
 }
 
 impl Studio {
@@ -39,7 +42,11 @@ impl Studio {
     pub fn settled(&mut self, world: &World, shot: &Shot<'_>, frames: u32) -> Result<Settled> {
         let mut eye = Eye::new();
 
-        for _ in 0..frames.max(1) {
+        for frame in 0..frames.max(1) + FRAMES_TO_METER_BY {
+            if frame == FRAMES_TO_METER_BY {
+                eye.start_over();
+            }
+
             let readied = eye.readied(world, shot)?;
             let mut graph = Graph::new();
 
@@ -52,6 +59,7 @@ impl Studio {
             mean: eye.mean,
             metered: eye.metered,
             size: shot.size,
+            white: shot.view.white,
         })
     }
 
@@ -71,7 +79,7 @@ impl Studio {
         settled: &Settled,
         pixels: &ImageDescription,
     ) -> Result<Vec<[f32; 4]>> {
-        let display = display_for(pixels).ok_or(Error::NoDisplay)?;
+        let display = display_seen_under(pixels, settled.white).ok_or(Error::NoDisplay)?;
         let mut graph = Graph::new();
 
         let light = graph

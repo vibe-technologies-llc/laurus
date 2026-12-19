@@ -22,6 +22,8 @@ above the air for the sun, kelvin for a colour of light, stops for an exposure.
   lamps are kept, times `lamps`, and what glows is times `nits`, since exporters write emission
   in no unit.
 - **North is −Z and a bearing turns clockwise seen from above**, for the sun and for a model.
+- **A model's `kelvin` colours only what shines white in it**, its lamps and its bare bulbs; a
+  coloured bulb and a painted sign keep their colour.
 - **A view without `stops` is metered**, `brighter` by so many stops; with them it is held there.
 
 ## Staging

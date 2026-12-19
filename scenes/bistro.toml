@@ -2,9 +2,17 @@ laurus = "scene"
 version = 1
 
 [sky]
-sun_height = 40.0
+sun_height = -3.5
 sun_bearing = 120.0
 
 [[models]]
 file = "bistro/bistro.gltf"
-nits = 100.0
+nits = 30.0
+kelvin = 2700.0
+
+[[views]]
+name = "corner"
+at = [-26.43, 3.16, 11.17]
+toward = [0.958, -0.032, 0.286]
+field = 36.0
+white = 3800.0

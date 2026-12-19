@@ -3,7 +3,15 @@ use laurus_color::{ImageDescription, Primaries, Transfer};
 use crate::shaders::Display;
 
 pub fn display_for(pixels: &ImageDescription) -> Option<Display> {
+    display_seen_under(pixels, None)
+}
+
+pub fn display_seen_under(pixels: &ImageDescription, white: Option<f32>) -> Option<Display> {
     let from_working = Primaries::WORKING.adapted_to(pixels.primaries)?;
+    let from_working = match white {
+        Some(kelvin) => from_working * Primaries::WORKING.seen_under(f64::from(kelvin))?,
+        None => from_working,
+    };
     let nits_of_one = match pixels.transfer {
         Transfer::Pq => Transfer::PQ_PEAK_NITS,
         Transfer::Linear | Transfer::Srgb | Transfer::Gamma22 => pixels.luminances.maximum,

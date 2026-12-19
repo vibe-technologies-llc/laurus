@@ -3,6 +3,7 @@ use glam::{DVec3, Mat3, Vec3};
 use crate::world::MeshId;
 
 const SUNLIGHT_ABOVE_THE_AIR: f32 = 128_000.0;
+const KELVIN_OF_THE_SUN: f32 = 5772.0;
 const ANGLE_ACROSS_THE_SUN: f32 = 0.0093;
 const STOPS_UNTIL_METERED: f32 = 9.0;
 const NITS_AT_WHITE_FOR_NO_STOPS: f32 = 1.2;
@@ -20,6 +21,7 @@ pub struct View {
     pub up: Vec3,
     pub vertical_field: f32,
     pub exposure: Exposure,
+    pub white: Option<f32>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -47,7 +49,8 @@ pub struct Lamp {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Sky {
     pub toward_the_sun: Vec3,
-    pub lux_above_the_air: Vec3,
+    pub lux_above_the_air: f32,
+    pub kelvin: f32,
     pub angle_across_the_sun: f32,
     pub haze: f32,
     pub ground_reflectance: f32,
@@ -64,7 +67,8 @@ impl Default for Sky {
     fn default() -> Self {
         Self {
             toward_the_sun: Vec3::new(0.4, 0.8, 0.3).normalize(),
-            lux_above_the_air: Vec3::splat(SUNLIGHT_ABOVE_THE_AIR),
+            lux_above_the_air: SUNLIGHT_ABOVE_THE_AIR,
+            kelvin: KELVIN_OF_THE_SUN,
             angle_across_the_sun: ANGLE_ACROSS_THE_SUN,
             haze: 1.0,
             ground_reflectance: 0.3,

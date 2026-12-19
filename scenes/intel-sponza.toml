@@ -2,11 +2,152 @@ laurus = "scene"
 version = 1
 
 [sky]
-sun_height = 60.0
-sun_bearing = 205.0
+sun_height = -4.5
+sun_bearing = 285.0
 
 [[models]]
 file = "NewSponza/NewSponza_Main_glTF_003.gltf"
+nits = 400.0
+kelvin = 2100.0
 
 [[models]]
 file = "NewSponza/NewSponza_Curtains_glTF.gltf"
+
+[[lamps]]
+at = [15.619, 3.276, -0.917]
+lumens = 900.0
+kelvin = 2100.0
+radius = 0.08
+
+[[lamps]]
+at = [10.024, 4.171, -4.791]
+lumens = 900.0
+kelvin = 2100.0
+radius = 0.08
+
+[[lamps]]
+at = [6.142, 4.171, -4.806]
+lumens = 900.0
+kelvin = 2100.0
+radius = 0.08
+
+[[lamps]]
+at = [2.194, 4.171, -4.806]
+lumens = 900.0
+kelvin = 2100.0
+radius = 0.08
+
+[[lamps]]
+at = [-1.849, 4.171, -4.806]
+lumens = 900.0
+kelvin = 2100.0
+radius = 0.08
+
+[[lamps]]
+at = [-5.929, 4.171, -4.806]
+lumens = 900.0
+kelvin = 2100.0
+radius = 0.08
+
+[[lamps]]
+at = [-9.825, 4.171, -4.806]
+lumens = 900.0
+kelvin = 2100.0
+radius = 0.08
+
+[[lamps]]
+at = [10.024, 4.171, 4.757]
+lumens = 900.0
+kelvin = 2100.0
+radius = 0.08
+
+[[lamps]]
+at = [6.142, 4.171, 4.742]
+lumens = 900.0
+kelvin = 2100.0
+radius = 0.08
+
+[[lamps]]
+at = [2.194, 4.171, 4.742]
+lumens = 900.0
+kelvin = 2100.0
+radius = 0.08
+
+[[lamps]]
+at = [-1.849, 4.171, 4.742]
+lumens = 900.0
+kelvin = 2100.0
+radius = 0.08
+
+[[lamps]]
+at = [-5.929, 4.171, 4.742]
+lumens = 900.0
+kelvin = 2100.0
+radius = 0.08
+
+[[lamps]]
+at = [-9.825, 4.171, 4.742]
+lumens = 900.0
+kelvin = 2100.0
+radius = 0.08
+
+[[lamps]]
+at = [-5.848, 9.285, 4.665]
+lumens = 900.0
+kelvin = 2100.0
+radius = 0.08
+
+[[lamps]]
+at = [-9.766, 9.285, 4.742]
+lumens = 900.0
+kelvin = 2100.0
+radius = 0.08
+
+[[lamps]]
+at = [2.161, 9.285, 4.665]
+lumens = 900.0
+kelvin = 2100.0
+radius = 0.08
+
+[[lamps]]
+at = [10.075, 9.285, 4.726]
+lumens = 900.0
+kelvin = 2100.0
+radius = 0.08
+
+[[lamps]]
+at = [10.075, 9.285, -4.727]
+lumens = 900.0
+kelvin = 2100.0
+radius = 0.08
+
+[[lamps]]
+at = [2.094, 9.285, -4.654]
+lumens = 900.0
+kelvin = 2100.0
+radius = 0.08
+
+[[lamps]]
+at = [-5.848, 9.285, -4.663]
+lumens = 900.0
+kelvin = 2100.0
+radius = 0.08
+
+[[lamps]]
+at = [-9.751, 9.285, -4.73]
+lumens = 900.0
+kelvin = 2100.0
+radius = 0.08
+
+[[lamps]]
+at = [-13.59, 3.868, 0.066]
+lumens = 900.0
+kelvin = 2100.0
+radius = 0.08
+
+[[views]]
+name = "nave"
+at = [-8.807, 1.592, -0.858]
+toward = [0.977, 0.18, 0.11]
+field = 58.5
+white = 4500.0

@@ -1,7 +1,7 @@
 module lighting;
 
 import generated.colour;
-import shared.air;
+import shared.dome;
 import shared.chance;
 import shared.viewed;
 import shared.scattering;
@@ -37,7 +37,6 @@ public struct Lamp
 [[vk::binding(6, 0)]] public StructuredBuffer<Light> lights;
 [[vk::binding(7, 0)]] public StructuredBuffer<Lamp> lamps;
 [[vk::binding(8, 0)]] public Texture2D<float4> sky;
-[[vk::binding(9, 0)]] public Texture2D<float4> passed;
 
 public struct Struck
 {
@@ -185,32 +184,10 @@ public float3 skyToward(float3 along)
     return sky.SampleLevel(repeated, at, 0.0).rgb;
 }
 
-public float3 sunlightHere()
-{
-    float3 from = float3(0.0, GROUND + HEIGHT_OF_THE_EYE, 0.0);
-
-    if (strikesTheGround(from, frame.towardTheSun))
-    {
-        return 0.0;
-    }
-
-    uint width;
-    uint height;
-
-    passed.GetDimensions(width, height);
-
-    float2 at = passedAt(length(from), frame.towardTheSun.y);
-    float2 size = float2(width, height);
-
-    at = (at * (size - 1.0) + 0.5) / size;
-
-    return max(mul(WORKING_FROM_BT709, passed.SampleLevel(repeated, at, 0.0).rgb), 0.0) * frame.sunlight;
-}
-
 public float3 sunToward(float3 along)
 {
     return dot(along, frame.towardTheSun) >= frame.cosineOfTheSun
-        ? sunlightHere() / frame.solidAngleOfTheSun
+        ? frame.sunlight / frame.solidAngleOfTheSun
         : float3(0.0);
 }
 
@@ -368,7 +345,7 @@ float3 fromTheSun(Surface surface, Lobes lobes, inout Chance chance)
         return 0.0;
     }
 
-    float3 light = sunlightHere() * scatteredBy(lobes, toward)
+    float3 light = frame.sunlight * scatteredBy(lobes, toward)
         * heeded(1.0 / frame.solidAngleOfTheSun, densityOf(lobes, toward));
 
     if (luminance(light) <= 0.0)
