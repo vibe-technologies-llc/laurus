@@ -3,6 +3,7 @@ use std::iter;
 use bevy_ecs::{
     entity::Entity,
     hierarchy::{ChildOf, Children},
+    resource::Resource,
     world::World,
 };
 use glam::{DVec3, Vec3};
@@ -13,7 +14,8 @@ use laurus_physics::{
 use laurus_platform::Rumble;
 use laurus_scene::{Part, Place, Standing, Value};
 use laurus_script::{
-    Allowance, Call, Hook, MOST_MADE, Refusal, Said, Takes, Telling, Told, Verb, scripts_touch,
+    Allowance, Call, Hook, MOST_MADE, Refusal, Said, Takes, Telling, Told, Verb, running_file,
+    scripts_touch,
 };
 
 use crate::{
@@ -42,7 +44,51 @@ const AT: (&str, Takes) = ("at", Takes::Vector);
 const REACH: (&str, Takes) = ("reach", Takes::Number);
 const PAST: (&str, Takes) = ("past", Takes::Text);
 
+#[derive(Resource)]
+pub struct PointerHeldBy {
+    entity: Entity,
+    file: String,
+}
+
+impl PointerHeldBy {
+    pub fn release_if_gone(world: &mut World) {
+        if let Some(owner) = world.get_resource::<Self>()
+            && running_file(world, owner.entity) != Some(owner.file.as_str())
+        {
+            world.remove_resource::<Self>();
+        }
+    }
+}
+
+fn hold_pointer(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
+    if call.flag(0)? {
+        let file = running_file(world, call.me).ok_or(Refusal::Gone)?;
+
+        if world
+            .get_resource::<PointerHeldBy>()
+            .is_none_or(|owner| owner.entity != call.me || owner.file != file)
+        {
+            world.insert_resource(PointerHeldBy {
+                entity: call.me,
+                file: file.to_owned(),
+            });
+        }
+    } else if world
+        .get_resource::<PointerHeldBy>()
+        .is_some_and(|owner| owner.entity == call.me)
+    {
+        world.remove_resource::<PointerHeldBy>();
+    }
+
+    Ok(Said::Nothing)
+}
+
 pub const VERBS: &[Verb] = &[
+    Verb {
+        name: "hold_pointer",
+        takes: &[("held", Takes::Flag)],
+        does: hold_pointer,
+    },
     Verb {
         name: "asks",
         takes: &[("action", Takes::Text), ("keys", Takes::Text)],
@@ -583,6 +629,7 @@ mod tests {
     use laurus_scene::{Id, Known, Lamp, Place, Scene, Value, View, Written};
     use laurus_script::{Faults, Script, Scripts};
 
+    use super::PointerHeldBy;
     use crate::{
         game::{Bound, Game},
         person::Person,
@@ -748,6 +795,44 @@ mod tests {
         runs(&mut game, 5);
 
         assert_eq!(place(&game, "door"), [1.0, 1.0, 0.0]);
+    }
+
+    #[test]
+    fn a_script_can_hold_and_release_the_pointer_and_loses_it_when_it_stops() {
+        let mut game = begun(
+            r#"
+            fn begins() {
+                asks("look", "Pointer");
+                asks("toggle", "KeyJ");
+                hold_pointer(true);
+            }
+            fn each_frame(seconds) {
+                if pressed("toggle") { hold_pointer(false); }
+            }
+        "#,
+            [],
+        );
+
+        assert!(game.world.contains_resource::<PointerHeldBy>());
+
+        hear(&mut game, Key::KeyJ, Press::Pressed);
+        runs(&mut game, 1);
+
+        assert!(!game.world.contains_resource::<PointerHeldBy>());
+
+        let mut game = begun("fn begins() { hold_pointer(true); }", []);
+
+        let owner = game.world.resource::<PointerHeldBy>().entity;
+
+        game.world.entity_mut(owner).remove::<Script>();
+        runs(&mut game, 1);
+
+        assert!(!game.world.contains_resource::<PointerHeldBy>());
+
+        let failed = begun(r#"fn begins() { hold_pointer(true); throw "oops"; }"#, []);
+
+        assert!(!failed.world.resource::<Faults>().0.is_empty());
+        assert!(!failed.world.contains_resource::<PointerHeldBy>());
     }
 
     #[test]

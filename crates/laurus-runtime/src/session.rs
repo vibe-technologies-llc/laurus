@@ -32,6 +32,7 @@ use crate::{
     settings::{FULL, opens},
     stage::{Folders, OpenedTo, Stage},
     upscaling::{Unavailable, UpscaledBy, upscaler_for},
+    verbs::PointerHeldBy,
     walk::{Walk, asked_to_stand_at},
 };
 
@@ -270,7 +271,9 @@ impl Playing {
             return false;
         }
 
-        seat.holds_the_pointer || (seat.watches.is_none() && self.walk.is_turning())
+        world.contains_resource::<PointerHeldBy>()
+            || seat.holds_the_pointer
+            || (seat.watches.is_none() && self.walk.is_turning())
     }
 }
 
@@ -435,6 +438,7 @@ impl Session {
     }
 
     fn give_up_what_is_shown(&mut self) {
+        self.window.hold_the_pointer(false);
         self.shakes_the_pads(Rumble::NOTHING, Duration::ZERO);
 
         match mem::replace(&mut self.shown, Shown::Pattern) {
@@ -774,7 +778,10 @@ impl Session {
                 }
 
                 self.window.hold_the_pointer(
-                    !in_settings && playing.holds_the_pointer() && !overseen.lets_the_pointer_go,
+                    self.is_focused
+                        && !in_settings
+                        && playing.holds_the_pointer()
+                        && !overseen.lets_the_pointer_go,
                 );
 
                 let view = playing.view();

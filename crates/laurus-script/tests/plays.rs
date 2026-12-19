@@ -1,5 +1,5 @@
 use glam::DVec3;
-use laurus_scene::{Known, Lamp, Model, Name, Place, Value};
+use laurus_scene::{Known, Lamp, Model, Name, Place, Value, Whole, Wind};
 use laurus_script::{Error, Said, Script, Scripts, Where};
 
 use crate::stood::{Stood, id};
@@ -331,4 +331,27 @@ fn a_part_refuses_what_it_does_not_take_and_is_left_as_it_was() {
         );
         assert!(stood.world.get::<Model>(one).is_none(), "{line}");
     }
+}
+
+#[test]
+fn the_scene_has_parts_even_when_it_began_with_none_and_cannot_be_removed() {
+    let (mut stood, one) = Stood::with(
+        r#"
+        fn begins() {
+            let weather = scene();
+            weather.wind = #{ speed: 9.0 };
+            weather.wind.speed += 3.0;
+            try { remove(weather); } catch { me.place.at += vec(1, 0, 0); }
+            try { weather.parent = me; } catch { me.place.at += vec(0, 1, 0); }
+            try { me.parent = weather; } catch { me.place.at += vec(0, 0, 1); }
+        }
+    "#,
+    );
+    let whole = stood.world.spawn(Whole).id();
+
+    stood.frames(1);
+    stood.nothing_went_wrong();
+
+    assert_eq!(stood.at(one), DVec3::ONE);
+    assert_eq!(stood.world.get::<Wind>(whole).expect("wind").speed, 12.0);
 }

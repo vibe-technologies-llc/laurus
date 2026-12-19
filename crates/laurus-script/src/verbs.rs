@@ -1,6 +1,6 @@
-use bevy_ecs::{entity::Entity, hierarchy::ChildOf, resource::Resource, world::World};
+use bevy_ecs::{entity::Entity, hierarchy::ChildOf, query::With, resource::Resource, world::World};
 use glam::Vec3;
-use laurus_scene::{Clock, Id, Known, Place, Registry, Standing, truly_standing};
+use laurus_scene::{Clock, Id, Known, Place, Registry, Standing, Whole, truly_standing};
 
 use crate::{
     said::Said,
@@ -14,6 +14,15 @@ const MOST_LINES: usize = 100;
 const MOST_WAITING: usize = 10_000;
 
 pub const VERBS: &[Verb] = &[
+    Verb {
+        name: "scene",
+        takes: &[],
+        does: |world, _| {
+            let mut whole = world.query_filtered::<Entity, With<Whole>>();
+
+            Ok(whole.single(world).map_or(Said::Nothing, Said::Entity))
+        },
+    },
     Verb {
         name: "find",
         takes: &[("id", Takes::Text)],
@@ -212,7 +221,13 @@ fn make(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
 }
 
 fn remove(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
-    Ok(Said::Flag(world.despawn(call.entity(0)?)))
+    let entity = call.entity(0)?;
+
+    if world.get::<Whole>(entity).is_some() {
+        return Err(Refusal::TheSceneItself);
+    }
+
+    Ok(Said::Flag(world.despawn(entity)))
 }
 
 fn exists(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {

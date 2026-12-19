@@ -6,7 +6,7 @@ use bevy_ecs::{
     world::World,
 };
 use glam::DVec3;
-use laurus_scene::{Id, Name, Registered, Registry, Value};
+use laurus_scene::{Id, Name, Registered, Registry, Value, Whole};
 use parking_lot::Mutex;
 use rhai::{Dynamic, Engine, EvalAltResult, ImmutableString, Position};
 use toml::Table;
@@ -269,6 +269,10 @@ impl Host {
         }
 
         match name {
+            "name" | "parent" if self.world.get::<Whole>(of).is_some() => {
+                return Err(Refusal::TheSceneItself);
+            }
+
             "id" => return Err(Refusal::Settled { name: "id" }),
             "children" => return Err(Refusal::Settled { name: "children" }),
             "parent" => return self.set_parent(of, to),
@@ -338,6 +342,10 @@ impl Host {
 
         if self.world.get_entity(parent).is_err() {
             return Err(Refusal::Gone);
+        }
+
+        if self.world.get::<Whole>(parent).is_some() {
+            return Err(Refusal::TheSceneItself);
         }
 
         if is_below(&self.world, parent, of) {

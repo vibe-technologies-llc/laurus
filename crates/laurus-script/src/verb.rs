@@ -43,6 +43,8 @@ pub enum Refusal {
     AlreadyThere { id: String },
     #[error("a parent cannot be below what it holds")]
     ParentOfItself,
+    #[error("the scene itself cannot be removed, named or parented")]
+    TheSceneItself,
     #[error("more than {most} {what}")]
     TooMany { what: &'static str, most: usize },
     #[error("{file} cannot be brought in; the log says why")]

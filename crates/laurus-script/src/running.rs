@@ -605,6 +605,13 @@ fn answers(world: &mut World, hook: Hook, with: Vec<(Entity, Vec<Said>)>) {
     );
 }
 
+pub fn running_file(world: &World, of: Entity) -> Option<&str> {
+    let running = world.get::<Running>(of)?;
+    let file = world.get::<Script>(of)?.file.as_str();
+
+    (!running.is_off && running.program.file == file).then_some(file)
+}
+
 pub fn scripts_begin(world: &mut World) {
     let mut written = world.query::<(Entity, Ref<'_, Script>, Option<&Running>)>();
     let mut running = world.query::<(Entity, &Running, Option<&Script>)>();

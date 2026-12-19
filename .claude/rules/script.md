@@ -41,6 +41,9 @@ fn each_frame(seconds) {
   puts one there, `me.lamp = other.lamp` copies it and `me.lamp = ()` takes it away. A part
   declared by `part!` needs nothing more to be reached. What a call returns cannot be
   assigned into in rhai: `let door = find("door"); door.place = ...`.
+- **`scene()` is the handle of the scene as a whole**, even if it has no parts yet. For example,
+  `let weather = scene(); weather.wind = #{ speed: 8.0 };` sets the wind everywhere. The scene
+  cannot be removed, given a name or made either end of a parent relationship.
 - **A verb is a `Verb`**: a name, what it takes and a function over the world. The engine's own are
   `VERBS` of `laurus-script` and of `laurus-runtime`, beside what they act on (`clips` and `lasts` in
   `motion.rs`); a plugin adds its own through `Game::verbs`.
@@ -104,6 +107,10 @@ ran (`a_key_a_script_asks_for_is_the_one_this_person_bound_it_to`).
   play will only appear then. No personal bindings or saves are loaded.
 - With two texts of keys it is an axis, less and then more; with four a way to go: left, right, back, forward. `Pointer` or
   `Wheel` alone is how far that was pushed or turned. `toward` answers a way or a push, `along` an axis or the wheel.
+- `hold_pointer(true)` asks for relative movement beyond the window edge. The script that took
+  the pointer can release it with `hold_pointer(false)`. Its request ends if it stops, faults or
+  is replaced by another file. Focus loss, the interface, settings and the editor take precedence.
+  The walk and the player's own view can still hold it independently.
 - An action asked for again as another kind is the new one, and a person's binding of the old kind is passed over.
 - What was asked is what is taped and saved, whatever its kind
   (`a_script_asks_for_an_axis_a_way_and_the_pointer_and_its_tape_plays_the_same`).

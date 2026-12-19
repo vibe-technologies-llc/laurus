@@ -50,7 +50,7 @@ use crate::{
     screen::{WINDOW, of_the_window},
     scripts::scripting,
     sound::Sound,
-    verbs::{SCRIPTED, VERBS, scripts_feel_what_touches},
+    verbs::{PointerHeldBy, SCRIPTED, VERBS, scripts_feel_what_touches},
     walk::{FLYING, flying},
 };
 
@@ -477,6 +477,7 @@ impl Game {
 
         self.world.resource_mut::<Asked>().0 = frame.clone();
         self.frame.run(&mut self.world);
+        PointerHeldBy::release_if_gone(&mut self.world);
         self.world.resource_mut::<Pointing>().has_moved = false;
 
         let strokes = self.world.resource_mut::<Strokes>().take_what_was_made();

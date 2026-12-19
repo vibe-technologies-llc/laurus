@@ -203,12 +203,6 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [S] **Sliders, ticks and buttons that shine**, as panels, words and pictures do, and a picker in the editor for
   colours outside of BT.709.
 
-## Scripting
-
-- [S] **Parts of the scene as a whole for a script to ask for**, by a name of their own.
-- [S] **The pointer held for a script**: one that asks for `Pointer` hears its push (`script.md`) and cannot keep it
-  in the window while one looks around by it.
-
 ## Editor
 
 - [M] **The frame graph, seen.** A pane that draws the graph a frame ran as it was planned: passes in their order with
