@@ -12,6 +12,7 @@ const SHARES: &str = "shares";
 const FRONT: &str = "front";
 const DEEPEST: usize = 16;
 const LARGEST_SHARE: f32 = 1e3;
+const ADDED_LATER: [(Pane, Pane); 1] = [(Pane::Costs, Pane::Messages)];
 
 fn written_tile(tiles: &Tiles<Pane>, id: TileId, depth: usize) -> Option<Value> {
     let depth = depth.checked_sub(1)?;
@@ -133,13 +134,49 @@ impl Reading {
     }
 }
 
+fn put_beside(tiles: &mut Tiles<Pane>, root: TileId, pane: Pane, beside: Pane) -> Option<TileId> {
+    let stood = tiles.find_pane(&beside)?;
+    let parent = tiles.parent_of(stood);
+    let added = tiles.insert_pane(pane);
+
+    if let Some(Tile::Container(Container::Tabs(tabs))) =
+        parent.and_then(|parent| tiles.get_mut(parent))
+    {
+        tabs.add_child(added);
+
+        return Some(root);
+    }
+
+    let mut tabs = Tabs::new(vec![stood, added]);
+
+    tabs.set_active(stood);
+
+    let both = tiles.insert_container(tabs);
+
+    let Some(parent) = parent else {
+        return Some(both);
+    };
+    let Some(Tile::Container(container)) = tiles.get_mut(parent) else {
+        return None;
+    };
+
+    container.replace_child(stood, both).map(|_| root)
+}
+
 pub fn read(written: &Value) -> Option<Tree<Pane>> {
     let mut reading = Reading {
         tiles: Tiles::default(),
         seen: BTreeSet::new(),
     };
 
-    let root = reading.tile(written, DEEPEST)?;
+    let mut root = reading.tile(written, DEEPEST)?;
+
+    for (pane, beside) in ADDED_LATER {
+        if reading.seen.insert(pane.word()) {
+            root = put_beside(&mut reading.tiles, root, pane, beside)?;
+        }
+    }
+
     let are_all_there = reading.seen.len() == Pane::ALL.len();
 
     are_all_there.then(|| dock_of(root, reading.tiles))
@@ -193,5 +230,39 @@ mod tests {
                 .is_none()
         );
         assert!(read(&deep).is_none());
+    }
+
+    #[test]
+    fn a_layout_stored_before_a_pane_was_added_keeps_all_it_says_and_has_the_pane_beside_another() {
+        let before = "[panes]
+shares = [0.5, 2.0, 0.5]
+[[panes.across]]
+tabs = [\"parts\"]
+front = 0
+[[panes.across]]
+down = [\"view\", { tabs = [\"files\", \"messages\"], front = 1 }]
+shares = [1.5, 0.5]
+[[panes.across]]
+tabs = [\"entities\"]
+front = 0
+";
+        let in_tabs = before.replace("\"messages\"]", "\"messages\", \"costs\"]");
+        let in_a_line = before.replace(
+            "{ tabs = [\"files\", \"messages\"], front = 1 }]",
+            "{ down = [\"files\", \"messages\"], shares = [1.0, 3.0] }]",
+        );
+        let tabbed = in_a_line.replace(
+            "\"messages\"]",
+            "{ tabs = [\"messages\", \"costs\"], front = 0 }]",
+        );
+
+        for (stored, becomes) in [(before, &in_tabs), (&in_a_line, &tabbed)] {
+            let [stored, becomes]: [toml::Table; 2] =
+                [stored, becomes].map(|text| text.parse().expect("a table"));
+
+            let tree = read(&stored["panes"]).expect("a tree");
+
+            assert_eq!(written(&tree), Some(becomes["panes"].clone()));
+        }
     }
 }

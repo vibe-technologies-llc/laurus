@@ -11,7 +11,7 @@ use laurus_asset::Plain;
 use laurus_platform::{
     Button, Cursor, Event, Key, Modifiers, PadModel, Position, Press, Size, Wire, WiredPad,
 };
-use laurus_render::{Overlay, View};
+use laurus_render::{Overlay, Timed, View};
 use laurus_runtime::{
     Around, Folders, Game, Gpu, Opened, Overseer as _, Oversight, Stage, Validation, Watched,
     without_a_window,
@@ -95,6 +95,7 @@ struct Driven {
     stage: Stage,
     view: View,
     pasted: Option<String>,
+    timed: Vec<Timed>,
     passes: Duration,
 }
 
@@ -135,6 +136,7 @@ impl Driven {
             stage,
             view,
             pasted: None,
+            timed: Vec::new(),
             passes: FRAME,
         };
 
@@ -164,6 +166,7 @@ impl Driven {
             .editor
             .oversees(Around {
                 gpu: &self.gpu,
+                timed: &self.timed,
                 events,
                 size,
                 points_a_pixel: 1.0 / scale,
@@ -224,6 +227,30 @@ impl Driven {
         self.frame(&[moved(at)]);
         self.frame(&[button(Button::Left, Press::Pressed)]);
         self.frame(&[button(Button::Left, Press::Released)]);
+    }
+
+    fn finds(&self, text: &str) -> Option<Pos2> {
+        self.editor
+            .face
+            .said
+            .iter()
+            .rfind(|(said, _)| said == text)
+            .map(|(_, within)| within.center())
+    }
+
+    fn said(&self) -> Vec<&str> {
+        let said = &self.editor.face.said;
+
+        said.iter().map(|(said, _)| said.as_str()).collect()
+    }
+
+    fn click_on(&mut self, text: &str) {
+        let Some(at) = self.finds(text) else {
+            panic!("{text} is not among {:?}", self.said());
+        };
+
+        self.click(at);
+        self.frame(&[]);
     }
 
     fn drag(&mut self, from: Pos2, to: Pos2) {
@@ -893,4 +920,33 @@ fn a_pad_is_named_in_the_editor_as_it_is_in_a_game() {
         fs::read_to_string(driven.folder.join("settings/pads.toml")).expect("what it was named");
 
     assert!(written.contains("PadSouth = \"button 288\""), "{written}");
+}
+
+#[test]
+fn what_the_device_takes_over_each_pass_is_told_while_the_editor_runs() {
+    let mut driven = Driven::new("costs");
+
+    driven.click_on("Costs");
+
+    assert!(driven.finds("Nothing measured yet").is_some());
+
+    driven.timed = [("raster", 1500), ("light", 4250), ("raster", 500)]
+        .map(|(pass, microseconds)| Timed {
+            pass,
+            took: Duration::from_micros(microseconds),
+        })
+        .to_vec();
+    driven.frame(&[]);
+
+    let heights = ["Raster", "Light"].map(|pass| driven.finds(pass).expect("a pass").y);
+
+    assert!(heights[0] < heights[1]);
+
+    for took in ["2.000 ms", "4.250 ms", "6.250 ms"] {
+        assert!(driven.finds(took).is_some(), "{took}: {:?}", driven.said());
+    }
+
+    driven.click_on("Files");
+
+    assert!(driven.finds("Raster").is_none());
 }

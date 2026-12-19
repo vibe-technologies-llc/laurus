@@ -16,6 +16,8 @@ pub enum Error {
     NoSuchAspect { word: String },
     #[error("{word} is not a brush: raise, lower, smooth, flatten, paint or unpaint")]
     NoSuchBrush { word: String },
+    #[error("{word} is not a pane: entities, view, parts, files, messages or costs")]
+    NoSuchPane { word: String },
     #[error("{word} is one word too many")]
     OneWordTooMany { word: String },
     #[error("a picture of the editor is of a scene, and none was named")]

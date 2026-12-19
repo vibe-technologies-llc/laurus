@@ -28,6 +28,7 @@ pub enum Icon {
     Inspector,
     Folder,
     Messages,
+    Costs,
     Scene,
     Model,
     Sound,
@@ -136,6 +137,13 @@ impl Icon {
                 outline([-7, -6], [7, 6]);
                 path(&[[-4, -3], [-1, 0], [-4, 3]]);
                 path(&[[0, 3], [4, 3]]);
+            }
+
+            Self::Costs => {
+                path(&[[-7, 6], [7, 6]]);
+                path(&[[-5, 6], [-5, 1]]);
+                path(&[[0, 6], [0, -6]]);
+                path(&[[5, 6], [5, -2]]);
             }
 
             Self::Scene => {

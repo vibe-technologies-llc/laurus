@@ -1,7 +1,7 @@
 use std::{path::Path, time::Duration};
 
 use laurus_platform::{Event, Position, Size};
-use laurus_render::Area;
+use laurus_render::{Area, Effort};
 use laurus_runtime::{
     Around, Capture, Filming, Folders, Game, Overseer as _, Stage, Validation, Watched,
     captured_under, scene_asked_for, without_a_window,
@@ -9,6 +9,7 @@ use laurus_runtime::{
 
 use crate::{
     asked::Stands,
+    dock::Pane,
     editor::Editor,
     error::{Error, Result},
     log::Messages,
@@ -16,6 +17,7 @@ use crate::{
 
 const FRAMES_BEFORE_IT_SETTLES: usize = 4;
 const FRAMES_OF_A_PICTURE: u32 = 128;
+const FRAMES_TO_TIME: u32 = 32;
 const FRAME: Duration = Duration::from_millis(16);
 
 fn points_at_the_middle(of: Area) -> Event {
@@ -45,15 +47,28 @@ pub fn taken(
     editor.opens(scene);
     editor.shows(stands.shows);
     editor.holds_a_brush(stands.shapes);
+    editor.brings_up(stands.pane);
 
     let mut view = stage.waits_for_all_seen_from(None, size).map_err(runtime)?;
     let mut world_in = Area::whole(size);
     let mut points_at = None;
+    let mut timed = Vec::new();
+
+    let taken_as = |filming, frames| Capture {
+        view: None,
+        size,
+        frames,
+        filming,
+        hdr: false,
+        upscaler: None,
+        into,
+    };
 
     for frame in 0..FRAMES_BEFORE_IT_SETTLES {
         let overseen = editor
             .oversees(Around {
                 gpu: &gpu,
+                timed: &timed,
                 events: points_at.as_slice(),
                 size,
                 points_a_pixel: 1.0,
@@ -82,21 +97,29 @@ pub fn taken(
         if let (0, Some(word)) = (frame, &stands.selects) {
             editor.choose(word)?;
         }
+
+        if frame + 2 == FRAMES_BEFORE_IT_SETTLES && stands.pane == Some(Pane::Costs) {
+            let as_played = Filming::Walking {
+                metres_a_second: 0.0,
+                effort: Effort::LIVE,
+            };
+
+            timed = captured_under(
+                &gpu,
+                &mut stage,
+                view,
+                &taken_as(as_played, FRAMES_TO_TIME),
+                (world_in, None),
+            )
+            .map_err(runtime)?;
+        }
     }
 
     captured_under(
         &gpu,
         &mut stage,
         view,
-        &Capture {
-            view: None,
-            size,
-            frames: FRAMES_OF_A_PICTURE,
-            filming: Filming::Settled,
-            hdr: false,
-            upscaler: None,
-            into,
-        },
+        &taken_as(Filming::Settled, FRAMES_OF_A_PICTURE),
         (world_in, editor.overlay()),
     )
     .map_err(runtime)?;

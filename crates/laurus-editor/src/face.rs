@@ -40,6 +40,39 @@ pub fn stands_in_the_world(context: &Context, within: Rect, standing: Standing) 
     });
 }
 
+#[cfg(test)]
+fn said_in(shapes: &[egui::epaint::ClippedShape]) -> Vec<(String, Rect)> {
+    use egui::Shape;
+
+    fn collect(shape: &Shape, within: Rect, said: &mut Vec<(String, Rect)>) {
+        match shape {
+            Shape::Vec(shapes) => {
+                for shape in shapes {
+                    collect(shape, within, said);
+                }
+            }
+
+            Shape::Text(text) => {
+                let seen = shape.visual_bounding_rect().intersect(within);
+
+                if seen.is_positive() {
+                    said.push((text.galley.text().to_owned(), seen));
+                }
+            }
+
+            _ => {}
+        }
+    }
+
+    let mut said = Vec::new();
+
+    for clipped in shapes {
+        collect(&clipped.shape, clipped.clip_rect, &mut said);
+    }
+
+    said
+}
+
 const fn key_of_a_rect(rect: Rect) -> [u32; 4] {
     [
         rect.min.x.to_bits(),
@@ -61,6 +94,8 @@ pub struct Face {
     sheets: Option<Sheets>,
     copies: BTreeMap<SheetId, Copied>,
     let_go: Vec<SheetId>,
+    #[cfg(test)]
+    pub said: Vec<(String, Rect)>,
     corners: Vec<Corner>,
     indices: Vec<u32>,
     pieces: Vec<Piece>,
@@ -198,6 +233,8 @@ impl Default for Face {
             sheets: None,
             copies: BTreeMap::new(),
             let_go: Vec::new(),
+            #[cfg(test)]
+            said: Vec::new(),
             corners: Vec::new(),
             indices: Vec::new(),
             pieces: Vec::new(),
@@ -264,6 +301,11 @@ impl Face {
                 | OutputCommand::CopyImage(_)
                 | OutputCommand::TextSelectionSettled(_) => {}
             }
+        }
+
+        #[cfg(test)]
+        {
+            self.said = said_in(&output.shapes);
         }
 
         let changed = mem::take(&mut output.textures_delta.set);
@@ -561,6 +603,7 @@ mod tests {
     ) -> Option<Writing> {
         let around = Around {
             gpu,
+            timed: &[],
             events,
             size: Size {
                 width: 600,

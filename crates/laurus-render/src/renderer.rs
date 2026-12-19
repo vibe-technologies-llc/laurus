@@ -3,7 +3,7 @@ use std::{ffi::CStr, path::Path, time::Duration};
 use laurus_color::ImageDescription;
 use laurus_platform::{Size, Window};
 use laurus_vk::{
-    Acquired, Canvas, Complaints, Format, Graph, Pipeline, Presented, Recorder, Swapchain,
+    Acquired, Canvas, Complaints, Format, Graph, Pipeline, Presented, Recorder, Swapchain, Timed,
     Upscaler, Validation,
 };
 
@@ -155,6 +155,10 @@ impl Renderer {
 
     pub const fn gpu(&self) -> &Gpu {
         &self.gpu
+    }
+
+    pub fn timed(&self) -> &[Timed] {
+        self.recorder.timed()
     }
 
     pub fn upscale_with(&mut self, folder: &Path) -> Result<()> {

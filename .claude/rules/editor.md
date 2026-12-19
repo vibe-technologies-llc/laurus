@@ -58,7 +58,9 @@ goes in the window, which events the world hears and where the eye stands.
   project is the one the scene stands in, never a state of the editor's own (`scene.md`).
 - **What the editor remembers is `editor.toml` among the person's settings** (`Memory`), text with a
   header and steps: what was opened, where one stood in each scene, and the panes (`layout.rs`, written as
-  what stands across, down and in tabs). A layout that lacks a pane or has one twice is passed over. It is
+  what stands across, down and in tabs). A layout that lacks a pane or has one twice is passed over, but one
+  stored before a pane was added (`ADDED_LATER`) keeps all it says and gets the new one in the tabs of another
+  (`a_layout_stored_before_a_pane_was_added_keeps_all_it_says_and_has_the_pane_beside_another`). It is
   written as a scene is left and when Settings closes, since a write waits for the disk. With nothing named it
   opens the scene last open, and a project opens the scene of it last open here. One that cannot be read is said and then left as it is, not written over, and an
   editor without a window (`--picture`) keeps nothing (`remembering`).
@@ -159,6 +161,10 @@ The Shape tool works on the terrain that is chosen, or the one a chosen `ground`
   (`a_motion_is_seen_at_any_moment_without_a_word_of_the_scene_changing`).
 - **A text is taken when it is finished**, not letter by letter, or each letter of a file's name would
   send the stage looking for it.
+- **What a frame costs is what the device took over each pass** (`Costs`), handed on by the session as the
+  renderer measured it (`Around`'s `timed`, the same `capture --times` prints). Passes of one name are one
+  cost, in the order they run, each averaged over the last frames, and one that no longer runs fades and goes.
+  A picture has no session to time, so with the pane in front `--picture` films a few frames as played first.
 - Errors of a panel, and whatever is logged, go to the messages pane (`log.rs`); only a window or a
   renderer that failed ends the editor.
 
@@ -166,6 +172,6 @@ The Shape tool works on the terrain that is chosen, or the one a chosen `ground`
 
 - `editor/tests.rs` drives the whole editor through `oversees` with platform events and a stage, and no
   window: clicks, drags, shortcuts, playing, what is asked before unsaved work is lost.
-- `laurus-editor <scene> --picture file.png [--size WxH] [--selects entity] [--shapes brush]` draws it into a
-  file, with a brush held over the middle of the view.
+- `laurus-editor <scene> --picture file.png [--size WxH] [--selects entity] [--shapes brush] [--pane name]`
+  draws it into a file, with a brush held over the middle of the view and a pane brought to the front.
   Every change to how it looks is looked at this way.

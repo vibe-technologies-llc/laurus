@@ -7,6 +7,7 @@ use egui::{
     Align, Button, Event as Heard, Frame, Key as Pressed, Layout, Margin, Modifiers, Panel,
     RichText, Slider, Ui, vec2,
 };
+use egui_tiles::Tile;
 use glam::DVec3;
 use laurus_platform::{Button as PointerButton, Event, Key, Press, Size};
 use laurus_render::{Area, Aspect, Exposure, Overlay, Room, View};
@@ -70,6 +71,7 @@ pub struct Editor {
     stood_before_the_game: Option<View>,
     passed: Passed,
     seconds_a_frame: f32,
+    brings_up: Option<Pane>,
 }
 
 impl Passed {
@@ -145,6 +147,7 @@ impl Editor {
             stood_before_the_game: None,
             passed: Passed::default(),
             seconds_a_frame: 0.0,
+            brings_up: None,
         }
     }
 
@@ -202,6 +205,10 @@ impl Editor {
 
     pub const fn shows(&mut self, aspect: Option<Aspect>) {
         self.bench.reveals = aspect;
+    }
+
+    pub const fn brings_up(&mut self, pane: Option<Pane>) {
+        self.brings_up = pane;
     }
 
     pub const fn holds_a_brush(&mut self, sculpt: Option<Sculpt>) {
@@ -678,6 +685,8 @@ impl Editor {
         self.seconds_a_frame +=
             (around.passed.as_secs_f32() - self.seconds_a_frame) * SHARE_OF_THE_LAST_FRAME;
 
+        self.panels.costs.hears(around.timed);
+
         let told = Told {
             fraction_of_a_second: self.seconds_a_frame,
             brings: sight
@@ -702,6 +711,7 @@ impl Editor {
             bench,
             dialog,
             is_in_the_game,
+            brings_up,
             ..
         } = self;
         let mut answer = None;
@@ -725,15 +735,21 @@ impl Editor {
 
             menu(ui, bench, views);
             status(ui, bench, &told, *is_in_the_game, memory.shows_metrics());
-            dock.get_or_insert_with(|| laid_out(ui.available_size()))
-                .ui(
-                    &mut Shown {
-                        bench,
-                        panels,
-                        sight: sight.as_ref(),
-                    },
-                    ui,
-                );
+
+            let dock = dock.get_or_insert_with(|| laid_out(ui.available_size()));
+
+            if let Some(asked) = brings_up.take() {
+                dock.make_active(|_, tile| matches!(tile, Tile::Pane(pane) if *pane == asked));
+            }
+
+            dock.ui(
+                &mut Shown {
+                    bench,
+                    panels,
+                    sight: sight.as_ref(),
+                },
+                ui,
+            );
 
             if settings.open && dialog.is_none() {
                 settings.show(

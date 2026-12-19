@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 use laurus_render::Aspect;
 
 use crate::{
+    dock::Pane,
     error::{Error, Result},
     shaping::Sculpt,
 };
@@ -13,7 +14,7 @@ const MOST_ACROSS: u32 = 16_384;
 
 pub const HELP: &str = "laurus-editor [scene]
 laurus-editor <scene> --picture file.png [--size WxH] [--selects entity]
-              [--shows aspect] [--shapes brush]
+              [--shows aspect] [--shapes brush] [--pane name]
 
 A scene is a path to its file, the name of one in the scenes folder, or the folder of a
 project, which says what it opens. With none, the project one stands in is opened.
@@ -23,7 +24,8 @@ With --picture no window is opened: the editor is drawn once, as it would show t
 scene, and written into the file. With --selects an entity of it is selected first,
 with --shows the view shows one aspect of the picture: colour, normals and so on, and
 with --shapes a brush is held over the middle of it: raise, lower, smooth, flatten,
-paint or unpaint.
+paint or unpaint. With --pane a pane is brought to the front: entities, view, parts,
+files, messages or costs.
 
 LAURUS_LOG says what is logged: warn, laurus_runtime=debug, or several with commas.";
 
@@ -32,6 +34,7 @@ pub struct Stands {
     pub selects: Option<String>,
     pub shows: Option<Aspect>,
     pub shapes: Option<Sculpt>,
+    pub pane: Option<Pane>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -105,6 +108,13 @@ impl Asked {
                         Some(Sculpt::named(&asked).ok_or(Error::NoSuchBrush { word: asked })?);
                 }
 
+                "--pane" => {
+                    let asked = value()?;
+
+                    stands.pane =
+                        Some(Pane::named(&asked).ok_or(Error::NoSuchPane { word: asked })?);
+                }
+
                 "--size" => {
                     let asked = value()?;
 
@@ -142,6 +152,7 @@ mod tests {
 
     use super::{Asked, Stands};
     use crate::{
+        dock::Pane,
         error::{Error, Result},
         shaping::Sculpt,
     };
@@ -164,7 +175,7 @@ mod tests {
     #[test]
     fn a_picture_takes_its_options_in_any_order() {
         assert_eq!(
-            asked("--size 64x32 a/b.toml --picture b.png --selects lamp --shows normals --shapes paint").unwrap(),
+            asked("--size 64x32 a/b.toml --picture b.png --selects lamp --shows normals --shapes paint --pane costs").unwrap(),
             Asked::Picture {
                 scene: PathBuf::from("a/b.toml"),
                 size: [64, 32],
@@ -172,6 +183,7 @@ mod tests {
                     selects: Some("lamp".to_owned()),
                     shows: Some(Aspect::Normals),
                     shapes: Some(Sculpt::Paint),
+                    pane: Some(Pane::Costs),
                 },
                 into: PathBuf::from("b.png"),
             }
@@ -196,6 +208,10 @@ mod tests {
         assert!(matches!(
             asked("bistro --shapes dig"),
             Err(Error::NoSuchBrush { word }) if word == "dig"
+        ));
+        assert!(matches!(
+            asked("bistro --pane doors"),
+            Err(Error::NoSuchPane { word }) if word == "doors"
         ));
         assert!(matches!(
             asked("bistro --picture"),

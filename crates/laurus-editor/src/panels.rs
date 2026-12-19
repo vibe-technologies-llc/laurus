@@ -1,3 +1,4 @@
+pub mod costs;
 pub mod files;
 pub mod inspector;
 pub mod messages;
