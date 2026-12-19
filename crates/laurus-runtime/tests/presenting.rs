@@ -581,3 +581,215 @@ fn a_scene_is_edited_and_played_and_edited_again_by_who_oversees_it() {
         session.complaints().kept
     );
 }
+
+#[test]
+fn the_game_menu_takes_the_keys_and_keeps_what_was_chosen() {
+    use laurus_runtime::{Key, Nobody, Press, settings::QUALITY};
+
+    struct Choosing {
+        key: Key,
+        quality: f32,
+        since: Duration,
+    }
+
+    impl Overseer for Choosing {
+        fn oversees(&mut self, around: Around<'_>) -> laurus_runtime::Result<Oversight> {
+            if let Some(watched) = &around.watched {
+                self.quality = watched.stage.setting(QUALITY);
+                self.since = watched
+                    .stage
+                    .game
+                    .world
+                    .resource::<laurus_scene::Clock>()
+                    .since_the_start;
+            }
+
+            let mut oversight = Nobody.oversees(around)?;
+
+            oversight.heard = [Press::Pressed, Press::Released]
+                .map(|press| Event::Key {
+                    key: self.key,
+                    press,
+                })
+                .to_vec();
+
+            Ok(oversight)
+        }
+
+        fn overlay(&self) -> Option<Overlay<'_>> {
+            None
+        }
+    }
+
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let Some(compositor) = Compositor::hosted("1") else {
+        return;
+    };
+    let scratch = Scratch::with_a_scene();
+    let mut session = session_in(&compositor);
+
+    session
+        .play(
+            &scratch.path("scene.toml"),
+            Some("its own"),
+            scratch.folders(),
+            || Ok(Game::default()),
+        )
+        .expect("a scene");
+
+    let began = Instant::now();
+
+    while !session.is_playing() {
+        assert!(began.elapsed() < SETTLES_WITHIN);
+
+        session.frame().expect("a frame");
+    }
+
+    let mut choosing = Choosing {
+        key: Key::F10,
+        quality: 0.0,
+        since: Duration::ZERO,
+    };
+
+    session.frame_under(&mut choosing).expect("open settings");
+
+    let since = choosing.since;
+
+    for key in [Key::ArrowDown, Key::ArrowDown, Key::Enter, Key::Escape] {
+        choosing.key = key;
+        session.frame_under(&mut choosing).expect("a menu frame");
+
+        assert_eq!(choosing.since, since);
+    }
+
+    assert_eq!(choosing.quality, 1.0);
+    assert_eq!(
+        session.complaints().heard,
+        0,
+        "{:?}",
+        session.complaints().kept
+    );
+
+    drop(session);
+
+    let written =
+        fs::read_to_string(scratch.path("settings/preferences.toml")).expect("preferences");
+
+    assert!(written.contains("Quality"), "{written}");
+}
+
+#[test]
+fn the_upscaler_can_change_in_both_directions_in_a_running_session() {
+    use laurus_runtime::{
+        Folders, Nobody, UpscaledBy,
+        settings::{Change, QUALITY, UPSCALER},
+        upscaler_for,
+    };
+
+    #[derive(Default)]
+    struct Switching {
+        changes: usize,
+        refused: bool,
+    }
+
+    impl Overseer for Switching {
+        fn oversees(&mut self, mut around: Around<'_>) -> laurus_runtime::Result<Oversight> {
+            if let Some(watched) = &mut around.watched {
+                let stage = &mut watched.stage;
+
+                if stage.fsr_unavailable().is_some() {
+                    self.refused = true;
+
+                    assert_eq!(stage.setting(UPSCALER), 1.0);
+                } else {
+                    match self.changes {
+                        0 => {
+                            stage.adjust(Change::Set(QUALITY, 2.0));
+                            stage.adjust(Change::Set(UPSCALER, 0.0));
+                        }
+
+                        1 => {
+                            assert_eq!(stage.setting(UPSCALER), 0.0);
+
+                            stage.adjust(Change::Set(UPSCALER, 1.0));
+                        }
+
+                        2 => {
+                            assert_eq!(stage.setting(UPSCALER), 1.0);
+
+                            stage.adjust(Change::Set(UPSCALER, 0.0));
+                        }
+
+                        _ => assert_eq!(stage.setting(UPSCALER), 0.0),
+                    }
+
+                    self.changes += 1;
+                }
+            }
+
+            Nobody.oversees(around)
+        }
+
+        fn overlay(&self) -> Option<Overlay<'_>> {
+            None
+        }
+    }
+
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let Some(compositor) = Compositor::hosted("1") else {
+        return;
+    };
+    let scratch = Scratch::with_a_scene();
+    let mut folders = scratch.folders();
+    let Ok(person) = Folders::of_this_person() else {
+        return;
+    };
+
+    folders.upscaler = person.upscaler;
+
+    if upscaler_for(Some(UpscaledBy::Fsr), &folders).is_err() {
+        return;
+    }
+
+    let mut session = session_in(&compositor);
+
+    session
+        .play(
+            &scratch.path("scene.toml"),
+            Some("its own"),
+            folders,
+            || Ok(Game::default()),
+        )
+        .expect("a scene");
+
+    let began = Instant::now();
+    let mut switching = Switching::default();
+
+    while !switching.refused && switching.changes < 5 {
+        assert!(began.elapsed() < SETTLES_WITHIN);
+
+        session.frame_under(&mut switching).expect("a frame");
+    }
+
+    assert_eq!(
+        session.complaints().heard,
+        0,
+        "{:?}",
+        session.complaints().kept
+    );
+
+    if !switching.refused {
+        drop(session);
+
+        let written =
+            fs::read_to_string(scratch.path("settings/preferences.toml")).expect("preferences");
+
+        assert!(written.contains("upscaler = \"fsr\""), "{written}");
+    }
+}

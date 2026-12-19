@@ -73,7 +73,9 @@ spot = { inner = 20.0, outer = 45.0 }
   (`a_project_binds_what_its_game_asks_for_and_takes_the_flying_out_of_it`). The order is the
   engine, the project, the person: their `bindings.toml` and `preferences.toml` (`fills_the_screen`,
   `frames_a_second`) have the last word. `window_for` is the window asked for. `frames_a_second` is a limit and no aim: frames
-  wait for it (`left_to_wait`), and without it for the display alone.
+  wait for it (`left_to_wait`), and without it for the display alone. The Display choice
+  writes "display" to the person's preferences to lift a project's limit. Resetting graphics
+  removes the override.
 - **`laurus new <folder>` and the editor begin one alike** (`Opened::begun`): scenes, a first one that
   can be walked, and `models/` with the plain shapes (`asset.md`). What is already there is never
   written over (`AlreadyThere`).
@@ -255,7 +257,7 @@ frame before, so what moves is followed through time though others came and went
   `--walking <pace>` it is the last frame of a walk to the view at sixty frames a second, as a
   window would show it (`Filming`), which is how the live picture is set beside the reference;
   `--after <seconds>` plays the game so long first; `--traced <percent>` traces it at that share of each side, where a window
-  traces the whole (`render.md`).
+  traces the whole by default (`render.md`).
 - **A stage can be opened to be edited** (`Stage::open_to_edit`, `Session::edit`): its world stands
   still, nothing of the game runs in it, no sound is heard, and its models arrive while one
   already looks around. It keeps the `Scene` it is of; `change` gives it the next one and the ids

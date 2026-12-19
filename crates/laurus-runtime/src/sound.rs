@@ -308,6 +308,7 @@ impl Sounds {
         mut desk: Option<&mut Desk>,
         ears: Ears,
         really_passed: Duration,
+        volume: f32,
     ) {
         self.takes_what_was_read(desk.as_deref_mut());
 
@@ -364,7 +365,7 @@ impl Sounds {
             let heard = ears
                 .hear(&playing.sounding(*of, sound, *at, &ears, physics, passed))
                 .paced(pace)
-                .quieted(volumes.share(&sound.group));
+                .quieted(volumes.share(&sound.group) * volume * volume);
 
             audible.push(Audible {
                 of: *of,

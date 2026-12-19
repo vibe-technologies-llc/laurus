@@ -1,0 +1,432 @@
+use std::{
+    fs,
+    io::{self, Read},
+    path::Path,
+};
+
+use laurus_input::{Binding, Source};
+use laurus_platform::{Event, Key, PadButton};
+use laurus_render::{Effort, Traced};
+use laurus_scene::Project;
+use toml::{Table, Value};
+
+use crate::{
+    preferences::{Volumes, WHOLE},
+    upscaling::UpscaledBy,
+};
+
+pub const MOST_BYTES: u64 = 1 << 20;
+
+pub fn read(path: &Path) -> io::Result<String> {
+    let found = fs::metadata(path)?;
+
+    if !found.is_file() || found.len() > MOST_BYTES {
+        return Err(io::ErrorKind::FileTooLarge.into());
+    }
+
+    let mut text = String::new();
+
+    fs::File::open(path)?
+        .take(MOST_BYTES + 1)
+        .read_to_string(&mut text)?;
+
+    if text.len() as u64 > MOST_BYTES {
+        return Err(io::ErrorKind::FileTooLarge.into());
+    }
+
+    Ok(text)
+}
+
+#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
+pub enum Page {
+    Graphics,
+    Audio,
+    Controls,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Kind {
+    Toggle,
+    Range {
+        least: f32,
+        most: f32,
+        step: f32,
+        unit: &'static str,
+    },
+    Choice(&'static [&'static str]),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Setting {
+    pub key: &'static str,
+    pub label: &'static str,
+    pub kind: Kind,
+    pub default: f32,
+}
+
+#[derive(Clone, Debug)]
+pub enum Change {
+    Set(Setting, f32),
+    Reset(Page),
+    Bind(Binding, Option<Vec<Source>>),
+}
+
+#[derive(Clone, Debug)]
+pub struct Listening {
+    pub binding: Binding,
+    pub slot: usize,
+}
+
+const TRACING: [u32; 4] = [100, 67, 59, 50];
+const DISPLAY: &str = "display";
+const BEFORE_THE_FIRST_RATE: f32 = *Project::FRAMES_A_SECOND.start() - 1.0;
+
+pub const UPSCALER: Setting = Setting {
+    key: "upscaler",
+    label: "Upscaler",
+    kind: Kind::Choice(&[UpscaledBy::Fsr.name(), UpscaledBy::Laurus.name()]),
+    default: 0.0,
+};
+
+pub const QUALITY: Setting = Setting {
+    key: "quality",
+    label: "Tracing quality",
+    kind: Kind::Choice(&["Native AA", "Quality", "Balanced", "Performance"]),
+    default: 0.0,
+};
+pub const RATE: Setting = Setting {
+    key: "frames_a_second",
+    label: "Frame rate limit",
+    kind: Kind::Range {
+        least: BEFORE_THE_FIRST_RATE,
+        most: *Project::FRAMES_A_SECOND.end(),
+        step: 1.0,
+        unit: " fps",
+    },
+    default: BEFORE_THE_FIRST_RATE,
+};
+pub const FULL: Setting = Setting::toggle("fills_the_screen", "Fullscreen", false);
+pub const SPEED: Setting = Setting {
+    key: "sensitivity",
+    label: "Mouse sensitivity",
+    kind: Kind::Range {
+        least: 0.1,
+        most: 4.0,
+        step: 0.05,
+        unit: "×",
+    },
+    default: 1.0,
+};
+pub const INVERT: Setting = Setting::toggle("invert_y", "Invert mouse Y", false);
+
+impl Page {
+    pub const ALL: [Self; 3] = [Self::Graphics, Self::Audio, Self::Controls];
+
+    pub const fn title(self) -> &'static str {
+        match self {
+            Self::Graphics => "Graphics",
+            Self::Audio => "Audio",
+            Self::Controls => "Controls",
+        }
+    }
+
+    pub fn settings(self) -> Vec<Setting> {
+        match self {
+            Self::Graphics => vec![QUALITY, UPSCALER, RATE, FULL],
+            Self::Audio => Volumes::named()
+                .map(|name| Setting::volume(name, if name == WHOLE { "Master" } else { name }))
+                .collect(),
+            Self::Controls => vec![SPEED, INVERT],
+        }
+    }
+}
+
+impl Setting {
+    pub const fn toggle(key: &'static str, label: &'static str, on: bool) -> Self {
+        Self {
+            key,
+            label,
+            kind: Kind::Toggle,
+            default: if on { 1.0 } else { 0.0 },
+        }
+    }
+
+    pub const fn volume(key: &'static str, label: &'static str) -> Self {
+        Self {
+            key,
+            label,
+            kind: Kind::Range {
+                least: 0.0,
+                most: 1.0,
+                step: 0.01,
+                unit: "%",
+            },
+            default: 1.0,
+        }
+    }
+
+    pub fn title(self) -> String {
+        capitalized(self.label)
+    }
+
+    pub fn read(self, table: &Table) -> Option<f32> {
+        let written = table.get(self.key)?;
+
+        if self == RATE {
+            return if written.as_str() == Some(DISPLAY) {
+                Some(RATE.default)
+            } else {
+                laurus_scene::frames_a_second(written)
+            };
+        }
+
+        match self.kind {
+            Kind::Toggle => Some(f32::from(u8::from(written.as_bool()?))),
+            Kind::Choice(names) => Some(
+                names
+                    .iter()
+                    .position(|name| Some(*name) == written.as_str())? as f32,
+            ),
+
+            Kind::Range { least, most, .. } => {
+                let value = written
+                    .as_float()
+                    .or_else(|| written.as_integer().map(|v| v as f64))?
+                    as f32;
+
+                (least..=most).contains(&value).then_some(value)
+            }
+        }
+    }
+
+    pub fn discard_invalid(self, table: &mut Table) {
+        if self.read(table).is_none() {
+            table.remove(self.key);
+        }
+    }
+
+    pub fn value(self, table: &Table) -> f32 {
+        self.read(table).unwrap_or(self.default)
+    }
+
+    pub fn store(self, table: &mut Table, value: f32) {
+        if !value.is_finite() {
+            return;
+        }
+
+        if self == RATE && value < *Project::FRAMES_A_SECOND.start() {
+            table.insert(self.key.to_owned(), Value::from(DISPLAY));
+
+            return;
+        }
+
+        let written = match self.kind {
+            Kind::Toggle => Value::Boolean(value != 0.0),
+
+            Kind::Choice(names) => {
+                let Some(name) = names.get(value as usize) else {
+                    return;
+                };
+
+                Value::String((*name).to_owned())
+            }
+
+            Kind::Range { least, most, .. } => Value::from(value.clamp(least, most)),
+        };
+
+        table.insert(self.key.to_owned(), written);
+    }
+
+    pub fn shown(self, value: f32) -> String {
+        if self == UPSCALER {
+            return if value == UPSCALER.default {
+                "AMD FSR 4"
+            } else {
+                "Laurus"
+            }
+            .to_owned();
+        }
+
+        if self == RATE && value == RATE.default {
+            return "Display".into();
+        }
+
+        if self == QUALITY
+            && let Some(percent) = TRACING.get(value as usize)
+            && let Kind::Choice(names) = self.kind
+        {
+            return format!("{} · {percent}%", names[value as usize]);
+        }
+
+        match self.kind {
+            Kind::Toggle => if value == 0.0 { "Off" } else { "On" }.to_owned(),
+            Kind::Choice(names) => names
+                .get(value as usize)
+                .copied()
+                .unwrap_or_default()
+                .to_owned(),
+            Kind::Range { unit: "%", .. } => format!("{:.0}%", value * 100.0),
+            Kind::Range { unit, step, .. } if step >= 1.0 => format!("{value:.0}{unit}"),
+            Kind::Range { unit, .. } => format!("{value:.2}{unit}"),
+        }
+    }
+}
+
+pub fn capitalized(text: &str) -> String {
+    let mut letters = text.chars();
+
+    letters.next().map_or_else(String::new, |first| {
+        format!("{}{}", first.to_uppercase(), letters.as_str())
+    })
+}
+
+pub fn effort(quality: f32) -> Effort {
+    let percent = TRACING.get(quality as usize).copied().unwrap_or(TRACING[0]);
+
+    Effort {
+        traced: Traced::percent_of_each_side(percent),
+        ..Effort::LIVE
+    }
+}
+
+pub fn opens(source: Source) -> bool {
+    matches!(
+        source,
+        Source::Key(Key::F10) | Source::Pad(PadButton::Guide)
+    )
+}
+
+impl Listening {
+    pub fn heard(&self, events: &[Event]) -> Option<Option<Change>> {
+        let source = events.iter().find_map(Source::struck)?;
+
+        if opens(source) || source == Source::Key(Key::Escape) {
+            return Some(None);
+        }
+
+        let mut sources = self.binding.sources.clone();
+
+        if self.slot < sources.len() {
+            sources.remove(self.slot);
+        }
+
+        if !sources.contains(&source) {
+            sources.insert(self.slot.min(sources.len()), source);
+        }
+
+        Some(Some(Change::Bind(self.binding.clone(), Some(sources))))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use laurus_input::{Context, Controls, Reads};
+    use laurus_platform::{Button, Event, Key, PadButton, Press};
+    use toml::{Table, Value};
+
+    use super::{Change, Listening, Page, QUALITY, RATE, SPEED, effort};
+
+    #[test]
+    fn each_setting_round_trips_and_invalid_values_fall_back_to_its_default() {
+        let mut table = Table::new();
+
+        for setting in Page::ALL.into_iter().flat_map(Page::settings) {
+            assert_eq!(setting.read(&table), None);
+
+            setting.store(&mut table, setting.default);
+
+            assert_eq!(setting.read(&table), Some(setting.default));
+        }
+
+        table.insert(SPEED.key.into(), Value::Float(f64::NAN));
+        table.insert(RATE.key.into(), Value::Integer(-1));
+        table.insert(QUALITY.key.into(), Value::from("unknown"));
+
+        assert_eq!(SPEED.value(&table), SPEED.default);
+        assert_eq!(RATE.value(&table), RATE.default);
+        assert_eq!(effort(QUALITY.value(&table)), effort(0.0));
+
+        table.insert(QUALITY.key.into(), Value::from("automatic"));
+
+        assert_eq!(QUALITY.value(&table), 0.0);
+
+        table.insert(QUALITY.key.into(), Value::from("Ultra Performance"));
+        QUALITY.discard_invalid(&mut table);
+
+        assert!(!table.contains_key(QUALITY.key));
+        assert_eq!(QUALITY.value(&table), 0.0);
+
+        let super::Kind::Choice(choices) = QUALITY.kind else {
+            panic!("quality choices")
+        };
+
+        assert_eq!(
+            choices,
+            &["Native AA", "Quality", "Balanced", "Performance"]
+        );
+
+        for (index, percent) in [100, 67, 59, 50].into_iter().enumerate() {
+            let chosen = effort(index as f32);
+
+            assert_eq!(
+                chosen.traced,
+                laurus_render::Traced::percent_of_each_side(percent)
+            );
+            assert_eq!(chosen.turns, laurus_render::Effort::LIVE.turns);
+        }
+    }
+
+    #[test]
+    fn rebinding_accepts_keys_mouse_and_pad_and_escape_cancels() {
+        let mut controls = Controls::default();
+
+        controls.declare(
+            "play",
+            Context::default().with("jump", Reads::button([Key::Space])),
+        );
+
+        let capture = Listening {
+            binding: controls.bindings().remove(0),
+            slot: 0,
+        };
+        let press = Press::Pressed;
+
+        for (event, source) in [
+            (
+                Event::Key {
+                    key: Key::KeyW,
+                    press,
+                },
+                laurus_input::Source::from(Key::KeyW),
+            ),
+            (
+                Event::PointerButton {
+                    button: Button::Middle,
+                    press,
+                },
+                Button::Middle.into(),
+            ),
+            (
+                Event::PadButton {
+                    button: PadButton::North,
+                    press,
+                },
+                PadButton::North.into(),
+            ),
+        ] {
+            let Some(Some(Change::Bind(_, Some(sources)))) = capture.heard(&[event]) else {
+                panic!("a binding")
+            };
+
+            assert_eq!(sources, vec![source]);
+        }
+
+        assert!(matches!(
+            capture.heard(&[Event::Key {
+                key: Key::Escape,
+                press
+            }]),
+            Some(None)
+        ));
+    }
+}

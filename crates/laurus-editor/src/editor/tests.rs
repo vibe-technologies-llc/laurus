@@ -826,3 +826,20 @@ fn what_hangs_from_a_joint_is_dragged_from_where_it_is_seen() {
         "{before} {after}"
     );
 }
+
+#[test]
+fn settings_take_the_shortcut_and_keep_the_game_keys_until_closed() {
+    let mut driven = Driven::new("settings");
+
+    driven.press_with_control(Key::Comma);
+
+    assert!(driven.editor.settings.open);
+
+    driven.press(Key::F5);
+
+    assert!(!driven.editor.bench.plays);
+
+    driven.press(Key::Escape);
+
+    assert!(!driven.editor.settings.open);
+}

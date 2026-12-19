@@ -45,7 +45,9 @@ fn times(written: &Value, key: &str) -> Option<f32> {
         .as_float()
         .or_else(|| times.as_integer().map(|whole| whole as f64))?;
 
-    times.is_finite().then_some(times as f32)
+    let times = times as f32;
+
+    times.is_finite().then_some(times)
 }
 
 impl Reads {
@@ -99,7 +101,7 @@ impl Reads {
         }
     }
 
-    fn read(&self, written: &Value) -> Result<Option<Self>> {
+    pub(crate) fn read(&self, written: &Value) -> Result<Option<Self>> {
         let side = |name: &str, unsaid: &Vec<Source>| match written
             .as_table()
             .and_then(|table| table.get(name))
@@ -169,6 +171,17 @@ fn brought_up_to_date(mut table: Table) -> Result<Table> {
 }
 
 impl Controls {
+    pub fn changes(&self) -> String {
+        let mut table = self.wishes.clone();
+
+        table.insert(DEAD_ZONE_KEY.into(), Value::from(self.listening.dead_zone));
+
+        format!(
+            "{KIND_KEY} = \"{KIND}\"\n{VERSION_KEY} = {}\n{table}",
+            STEPS.len() + 1
+        )
+    }
+
     pub fn written(&self) -> String {
         let mut text = format!(
             "{KIND_KEY} = \"{KIND}\"\n{VERSION_KEY} = {}\n{DEAD_ZONE_KEY} = {}\n",

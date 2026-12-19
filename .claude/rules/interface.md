@@ -13,6 +13,19 @@ and `button`, and what a button can be: `tick`, `slider`, `field`, hung from eac
 like the rest. `laurus-interface` lays them out and draws them as triangles of one sheet; it knows
 the scene and neither the renderer nor a device. `interface.rs` of `laurus-runtime` joins the two.
 
+## Player settings
+
+- F10 or the pad guide button opens Settings in a playing session, including an exported
+  game. Its `Menu` lays out its own world and sheet over the scene. The scene stops
+  advancing and lets go of the pointer while the menu takes input. Navigation uses
+  `among_buttons` with its original bindings so a player can always undo a change.
+  Escape backs out of capture before it closes the menu.
+- Both menus read the same `Setting` declarations for labels, bounds, choices,
+  defaults and storage. Graphics chooses a fixed tracing resolution, upscaler,
+  frame rate limit and whether the window fills the screen. Native AA is the default. Audio takes its groups from `Volumes`.
+  Controls lists actions and their directions from the running game.
+  `the_game_menu_takes_the_keys_and_keeps_what_was_chosen` exercises a hosted session.
+
 ## Where things stand
 
 - **A length is a share of the screen's height**, 1080 of them down it, so an interface takes as much

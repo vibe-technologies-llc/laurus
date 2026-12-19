@@ -215,6 +215,9 @@ missing.** Supporting one would mean writing the raster lighting path this desig
   `Effort::LIVE`, so the upscaler is given every pixel and only takes the stairs off the edges; a
   frame that takes longer is a slower frame, never a coarser one. What is traced sparser is so always and by
   design: paths every other pixel, fog at half of each side. Less is traced only where a person asks for it.
+  `fixed_quality` changes the share of each side alone. Native AA, Quality, Balanced
+  and Performance use 100, 67, 59 and 50 percent respectively
+  and keep the path rate of `Effort::LIVE`.
 
 ## Looking inside
 

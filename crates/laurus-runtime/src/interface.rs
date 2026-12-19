@@ -1,3 +1,4 @@
+pub(crate) mod menu;
 mod pictures;
 
 use std::{

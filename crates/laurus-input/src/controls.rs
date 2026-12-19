@@ -49,6 +49,8 @@ const IS_LET_GO_UNDER: f32 = 0.4;
 #[derive(Default)]
 pub struct Controls {
     pub(crate) contexts: BTreeMap<&'static str, Context>,
+    pub(crate) defaults: BTreeMap<&'static str, Context>,
+    pub(crate) pointer: Option<[f32; 2]>,
     entered: Vec<Entered>,
     held: BTreeSet<Source>,
     leans: BTreeMap<Source, f32>,
@@ -250,12 +252,20 @@ impl Audible<'_> {
 
 impl Controls {
     pub fn declare(&mut self, name: &'static str, context: Context) -> &mut Self {
+        self.defaults.insert(name, context.clone());
         self.contexts.insert(name, context);
         self
     }
 
     pub fn also_asks(&mut self, name: &'static str, action: impl Into<Word>, reads: Reads) {
         let action = action.into();
+
+        self.defaults
+            .entry(name)
+            .or_default()
+            .actions
+            .insert(action.clone(), reads.clone());
+
         let wished = self.wished(name, &action, &reads);
 
         self.contexts
@@ -268,9 +278,14 @@ impl Controls {
     pub fn forgets(&mut self, context: &str) {
         self.leave(context);
         self.contexts.remove(context);
+        self.defaults.remove(context);
     }
 
     pub fn no_longer_asks(&mut self, context: &str, action: &str) {
+        if let Some(context) = self.defaults.get_mut(context) {
+            context.actions.remove(action);
+        }
+
         if let Some(context) = self.contexts.get_mut(context) {
             context.actions.remove(action);
         }
@@ -355,8 +370,24 @@ impl Controls {
         self.keys_are_typed_with = are_typed_with;
     }
 
+    pub fn let_go(&mut self) {
+        self.hear(&Event::Focused(false));
+        self.hear(&Event::PointerLeft);
+
+        for heard in [&mut self.frame, &mut self.step] {
+            heard.struck.clear();
+            heard.pushed = [0.0; 2];
+            heard.notches = 0.0;
+        }
+    }
+
     pub fn hear(&mut self, event: &Event) {
         let mut news = self.listening.to(event);
+
+        if let Some([x, y]) = self.pointer {
+            news.pushed[0] *= x;
+            news.pushed[1] *= y;
+        }
 
         if news.everything_was_let_go {
             self.held.clear();

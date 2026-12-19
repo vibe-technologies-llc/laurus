@@ -16,7 +16,7 @@ use crate::{
     face::stands_in_the_world,
     files::Found,
     glyph::Icon,
-    handles::{Grip, Handles, Tool, paint_the_axes},
+    handles::{Grip, Handles, paint_the_axes},
     look,
     moving::is_held_by_a_joint,
 };
@@ -256,7 +256,7 @@ impl Viewport {
 
         self.answer(bench, sight, &camera);
 
-        if self.moves(ui, &response, &camera, &mut view) {
+        if self.moves(ui, &response, &camera, &mut view, bench.orbit) {
             self.stands_at = Some(view);
         }
 
@@ -355,7 +355,14 @@ impl Viewport {
         }
     }
 
-    fn moves(&mut self, ui: &Ui, response: &Response, camera: &Camera, view: &mut View) -> bool {
+    fn moves(
+        &mut self,
+        ui: &Ui,
+        response: &Response,
+        camera: &Camera,
+        view: &mut View,
+        orbit: [f32; 2],
+    ) -> bool {
         self.is_flying = if self.is_flying {
             ui.input(|input| input.pointer.secondary_down())
         } else {
@@ -387,8 +394,8 @@ impl Viewport {
             let middle = view.position + (camera.toward * self.metres_to_the_middle).as_dvec3();
             let turned = turned(
                 view,
-                moved_by.x * TURNED_A_POINT,
-                -moved_by.y * TURNED_A_POINT,
+                moved_by.x * TURNED_A_POINT * orbit[0],
+                -moved_by.y * TURNED_A_POINT * orbit[1],
             );
 
             view.toward = turned * Vec3::NEG_Z;
@@ -734,29 +741,12 @@ fn frustum(standing: &Standing, field: f32, aspect: f32, line: impl Fn(DVec3, DV
 }
 
 pub fn tools(ui: &mut Ui, bench: &mut Bench, compact: bool) {
-    const TOOLS: [(Tool, Icon, &str, &str); 4] = [
-        (Tool::Select, Icon::Select, "Select", "Select (Q)"),
-        (
-            Tool::Move,
-            Icon::Move,
-            "Move",
-            "Move (W)   Ctrl snaps to 0.25 m",
-        ),
-        (
-            Tool::Turn,
-            Icon::Turn,
-            "Turn",
-            "Turn (E)   Ctrl snaps to 15°",
-        ),
-        (
-            Tool::Scale,
-            Icon::Scale,
-            "Scale",
-            "Scale (R)   Ctrl snaps to 0.1",
-        ),
-    ];
+    for ((setting, tool, icon, hint), key) in
+        crate::settings::TOOLS.into_iter().zip(bench.tool_keys)
+    {
+        let said = setting.label;
+        let what = format!("{said} ({}){hint}", key.name());
 
-    for (tool, icon, said, what) in TOOLS {
         let response = if compact {
             ui.selectable_value(&mut bench.tool, tool, icon.atom())
         } else {

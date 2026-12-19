@@ -45,9 +45,21 @@ goes in the window, which events the world hears and where the eye stands.
 - **What the editor remembers is `editor.toml` among the person's settings** (`Memory`), text with a
   header and steps: what was opened, where one stood in each scene, and the panes (`layout.rs`, written as
   what stands across, down and in tabs). A layout that lacks a pane or has one twice is passed over. It is
-  written as a scene is left, never while one works, since a write waits for the disk. With nothing named it
+  written as a scene is left and when Settings closes, since a write waits for the disk. With nothing named it
   opens the scene last open, and a project opens the scene of it last open here. One that cannot be read is said and then left as it is, not written over, and an
   editor without a window (`--picture`) keeps nothing (`remembering`).
+
+## Settings
+
+- Edit opens Settings, as does Ctrl+comma. General remembers the interface scale, whether to
+  restore the camera and whether to show frame time and GPU usage. Viewport adjusts tracing
+  while editing. Audio adjusts play mode volume without changing what the game stores.
+  Controls sets the fly and orbit cameras and the four tool shortcuts. Assigning a letter
+  already taken exchanges the two tools. The toolbar reads the same keys as the shortcuts.
+- Game pages share the player's declarations and act on the open stage. Fullscreen is for
+  the game window. The editor keeps its own window, scale and viewport preferences.
+  Escape leaves capture first, then the window. Play keys wait while Settings is open
+  (`settings_take_the_shortcut_and_keep_the_game_keys_until_closed`).
 
 ## Drawing
 

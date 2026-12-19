@@ -29,6 +29,7 @@ const LOOPS: &str = "loops";
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Ask {
+    Settings,
     Play,
     Stop,
     Save,
@@ -59,6 +60,8 @@ pub struct Bench {
     pub chosen: BTreeSet<Id>,
     pub foremost: Option<Id>,
     pub tool: Tool,
+    pub tool_keys: [egui::Key; 4],
+    pub orbit: [f32; 2],
     pub in_its_own_axes: bool,
     pub messages: Messages,
     pub folders: Folders,
@@ -90,6 +93,8 @@ impl Bench {
             chosen: BTreeSet::new(),
             foremost: None,
             tool: Tool::default(),
+            tool_keys: crate::memory::Memory::default().tool_keys(),
+            orbit: [1.0; 2],
             in_its_own_axes: false,
             messages,
             folders,

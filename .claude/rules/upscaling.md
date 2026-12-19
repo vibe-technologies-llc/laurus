@@ -29,6 +29,11 @@ out a few percent darker in the shade than ours.
 - **`UpscaledBy` is asked for by `--upscaler`, else by `upscaler` in `preferences.toml`, else FSR**
   (`upscaler_for`). Asked for by name on the command line and not to be had, it is an error; wished
   for by a preference or by nobody, what keeps it from running is logged and ours runs.
+- The game and editor share the Upscaler choice. The change is applied at the next draw
+  and stored in the same preference. `upscale_without_fsr` drops the painter's upscaler
+  and the view gives up its history as it prepares the next frame. The menus show Laurus
+  and why FSR is unavailable if the libraries are absent, the device refuses them or a
+  view cannot be made for the frame size.
 - **The libraries are the person's.** Nothing is fetched and nothing of AMD's is in the tree:
   `laurus fsr <folder>` (`upscaler_taken_in`) knows each by what it holds, whatever it is named there,
   and puts it in the folder of data (`Folders`). A folder `fsr` beside the program is looked in first,

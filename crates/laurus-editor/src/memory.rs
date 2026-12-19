@@ -1,10 +1,11 @@
 use std::{
-    fs, io,
+    io,
     path::{self, Path, PathBuf},
 };
 
 use glam::{DVec3, Vec3};
 use laurus_asset::write_whole;
+use laurus_runtime::settings;
 use laurus_scene::{Step, headed, undated};
 use toml::{Table, Value};
 
@@ -20,7 +21,6 @@ const AT: &str = "at";
 const TOWARD: &str = "toward";
 const MOST_STOOD: usize = 64;
 const MOST_OPENED: usize = 12;
-const MOST_BYTES: u64 = 1 << 20;
 
 const STEPS: &[Step] = &[];
 
@@ -37,7 +37,7 @@ pub struct Memory {
     opened: Vec<PathBuf>,
     stood: Vec<Stood>,
     panes: Option<Value>,
-    besides: Table,
+    pub(crate) besides: Table,
 }
 
 fn three(written: &Value) -> Option<DVec3> {
@@ -83,6 +83,8 @@ impl Memory {
     fn understood(text: &str, path: &Path) -> laurus_scene::Result<Self> {
         let mut table = undated(text, KIND, STEPS)?;
 
+        settings::QUALITY.discard_invalid(&mut table);
+
         let opened = table
             .remove(OPENED)
             .as_ref()
@@ -119,7 +121,9 @@ impl Memory {
             source,
         };
 
-        match fs::metadata(&path) {
+        let text = match settings::read(&path) {
+            Ok(text) => text,
+
             Err(error) if error.kind() == io::ErrorKind::NotFound => {
                 return Ok(Self {
                     kept_at: Some(path),
@@ -128,15 +132,7 @@ impl Memory {
             }
 
             Err(error) => return Err(remembering(error)),
-
-            Ok(found) if found.len() > MOST_BYTES => {
-                return Err(remembering(io::ErrorKind::FileTooLarge.into()));
-            }
-
-            Ok(_) => {}
-        }
-
-        let text = fs::read_to_string(&path).map_err(remembering)?;
+        };
 
         Self::understood(&text, &path).map_err(|source| Error::Remembered { path, source })
     }
@@ -226,6 +222,8 @@ impl Memory {
 mod tests {
     use std::{env, fs, path::Path, process};
 
+    use laurus_runtime::settings::{INVERT, QUALITY, SPEED};
+
     use super::{FILE, MOST_OPENED, Memory};
     use crate::error::Error;
 
@@ -238,12 +236,18 @@ mod tests {
             memory.opens(&Path::new("/somewhere").join(turn.to_string()));
         }
 
+        QUALITY.store(&mut memory.besides, 2.0);
+        SPEED.store(&mut memory.besides, 1.25);
+        INVERT.store(&mut memory.besides, 1.0);
         memory.opens(Path::new("/somewhere/20"));
         memory.keep().expect("written");
 
         let again = Memory::within(&settings).expect("a memory");
 
         assert_eq!(again, memory);
+        assert_eq!(again.preview().quality, 2.0);
+        assert_eq!(again.preview().sensitivity, 1.25);
+        assert!(again.preview().inverted);
         assert_eq!(again.opened().len(), MOST_OPENED);
         assert_eq!(again.opened()[0], Path::new("/somewhere/20"));
         assert_eq!(again.opened()[1], Path::new("/somewhere/23"));

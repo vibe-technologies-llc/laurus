@@ -23,12 +23,12 @@ use crate::{
     error::{Error, Result},
     face::{Face, pixels_of},
     glyph::{self, Icon},
-    handles::Tool,
     layout,
     log::Messages,
     look,
     memory::Memory,
     panels::viewport::{Sight, pointed_out, shows_menu, tools, views_menu},
+    settings::{Settings, TOOLS},
     unsaved::Unsaved,
 };
 
@@ -54,6 +54,7 @@ pub struct Editor {
     panels: Panels,
     bench: Bench,
     memory: Memory,
+    settings: Settings,
     unsaved: Unsaved,
     stands: Option<View>,
     dialog: Option<Dialog>,
@@ -128,6 +129,7 @@ impl Editor {
             panels: Panels::default(),
             bench: Bench::new(messages, folders),
             memory: Memory::default(),
+            settings: Settings::default(),
             unsaved: Unsaved::default(),
             stands: None,
             dialog: None,
@@ -300,6 +302,7 @@ impl Editor {
                 }
             }
 
+            Ask::Settings => self.settings.open = true,
             Ask::PanesPutBack => self.dock = None,
 
             Ask::Save => {
@@ -592,7 +595,9 @@ impl Editor {
             self.memory.opens(remembered);
             self.bench.tried(self.memory.keep());
 
-            if let Some(stood) = self.memory.stood_in(&path) {
+            if self.memory.restores_camera()
+                && let Some(stood) = self.memory.stood_in(&path)
+            {
                 self.panels.viewport.stands_at = Some(View {
                     position: stood.at,
                     toward: stood.toward,
@@ -673,6 +678,8 @@ impl Editor {
 
         let Self {
             face,
+            memory,
+            settings,
             dock,
             panels,
             bench,
@@ -695,12 +702,12 @@ impl Editor {
                 bench.another_gesture();
             }
 
-            if dialog.is_none() {
+            if dialog.is_none() && !settings.open {
                 shortcuts(ui, bench, types);
             }
 
             menu(ui, bench, views);
-            status(ui, bench, &told, *is_in_the_game);
+            status(ui, bench, &told, *is_in_the_game, memory.shows_metrics());
             dock.get_or_insert_with(|| laid_out(ui.available_size()))
                 .ui(
                     &mut Shown {
@@ -710,6 +717,19 @@ impl Editor {
                     },
                     ui,
                 );
+
+            if settings.open && dialog.is_none() {
+                settings.show(
+                    ui.ctx(),
+                    memory,
+                    sight.as_ref().map(|s| s.stage),
+                    around.events,
+                );
+
+                if !settings.open {
+                    bench.tried(memory.keep());
+                }
+            }
 
             if let Some(dialog) = dialog
                 && let Some(given) = dialog.show(ui.ctx())
@@ -739,11 +759,29 @@ impl Editor {
 
 impl Overseer for Editor {
     fn oversees(&mut self, mut around: Around<'_>) -> laurus_runtime::Result<Oversight> {
+        around.points_a_pixel /= self.memory.scale();
+
+        let preview = self.memory.preview();
+
+        self.bench.tool_keys = self.memory.tool_keys();
+        self.bench.orbit = [
+            preview.sensitivity,
+            if preview.inverted {
+                -preview.sensitivity
+            } else {
+                preview.sensitivity
+            },
+        ];
+
         let pixels_a_point = 1.0 / around.points_a_pixel;
         let passed_before = self.panels.viewport.is_flying || self.is_in_the_game;
 
         self.takes_up_a_stage(&around);
-        self.hears_of_the_game(around.events);
+
+        if !self.settings.open {
+            self.hears_of_the_game(around.events);
+        }
+
         self.bench.lets_go_of_what_is_gone();
 
         let views = around
@@ -841,6 +879,11 @@ impl Overseer for Editor {
                 .stage
                 .hides_its_interface(self.bench.hides_the_interface);
             watched.stage.sound_at(self.bench.volumes);
+            watched.stage.preview(self.memory.preview());
+
+            for change in self.settings.changes.drain(..) {
+                watched.stage.adjust(change);
+            }
         }
 
         let passes = self.panels.viewport.is_flying || self.is_in_the_game;
@@ -875,14 +918,12 @@ fn shortcuts(ui: &Ui, bench: &mut Bench, types: bool) {
         (Pressed::O, Ask::Open),
         (Pressed::N, Ask::New),
     ];
-    const TOOLS: [(Pressed, Tool); 4] = [
-        (Pressed::Q, Tool::Select),
-        (Pressed::W, Tool::Move),
-        (Pressed::E, Tool::Turn),
-        (Pressed::R, Tool::Scale),
-    ];
 
     let pressed = |held, key| ui.input_mut(|input| input.consume_key(held, key));
+
+    if pressed(Modifiers::COMMAND, Pressed::Comma) {
+        bench.asks.push(Ask::Settings);
+    }
 
     if pressed(Modifiers::COMMAND.plus(Modifiers::SHIFT), Pressed::S) {
         bench.asks.push(Ask::SaveAs);
@@ -948,7 +989,7 @@ fn shortcuts(ui: &Ui, bench: &mut Bench, types: bool) {
         bench.in_its_own_axes = !bench.in_its_own_axes;
     }
 
-    for (key, tool) in TOOLS {
+    for ((_, tool, ..), key) in TOOLS.into_iter().zip(bench.tool_keys) {
         if pressed(Modifiers::NONE, key) {
             bench.tool = tool;
         }
@@ -1138,6 +1179,14 @@ fn edit_menu(ui: &mut Ui, bench: &mut Bench) {
         ui.add_enabled_ui(!bench.chosen.is_empty(), |ui| {
             crate::panels::tree::chosen_menu(ui, bench);
         });
+        ui.separator();
+
+        if ui
+            .add(Button::new("Settings…").shortcut_text("Ctrl+,"))
+            .clicked()
+        {
+            bench.asks.push(Ask::Settings);
+        }
     });
 }
 
@@ -1158,7 +1207,7 @@ fn play_button(ui: &mut Ui, bench: &mut Bench) {
     }
 }
 
-fn status(ui: &mut Ui, bench: &Bench, told: &Told, is_in_the_game: bool) {
+fn status(ui: &mut Ui, bench: &Bench, told: &Told, is_in_the_game: bool, metrics: bool) {
     Panel::bottom("status")
         .exact_size(look::STATUS)
         .frame(bar(look::WINDOW))
@@ -1197,7 +1246,7 @@ fn status(ui: &mut Ui, bench: &Bench, told: &Told, is_in_the_game: bool) {
                     ui.label(quiet(format!("{} selected", bench.chosen.len())));
                 }
 
-                if wide {
+                if wide && metrics {
                     let gibibytes = |bytes: u64| bytes as f64 / f64::from(1 << 30);
 
                     ui.separator();

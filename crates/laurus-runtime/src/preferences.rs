@@ -1,16 +1,17 @@
 use std::{
-    fs, io,
+    io,
     path::{Path, PathBuf},
     time::Duration,
 };
 
 use bevy_ecs::resource::Resource;
 use laurus_asset::write_whole;
-use laurus_scene::{Step, frames_a_second, headed, undated};
+use laurus_scene::{Step, headed, undated};
 use toml::{Table, Value};
 
 use crate::{
     error::{Error, Result},
+    settings::{self, FULL, RATE, Setting, UPSCALER},
     sound::GROUPS,
     upscaling::UpscaledBy,
 };
@@ -20,10 +21,6 @@ pub const WHOLE: &str = "whole";
 const KIND: &str = "preferences";
 const FILE: &str = "preferences.toml";
 const VOLUMES: &str = "volumes";
-const FRAMES_A_SECOND: &str = "frames_a_second";
-const FILLS_THE_SCREEN: &str = "fills_the_screen";
-const UPSCALER: &str = "upscaler";
-const MOST_BYTES: u64 = 1 << 20;
 const SETTLES_AFTER: Duration = Duration::from_secs(1);
 
 const STEPS: &[Step] = &[];
@@ -38,9 +35,6 @@ pub struct Volumes {
 pub struct Preferences {
     kept_at: Option<PathBuf>,
     volumes: Volumes,
-    frames_a_second: Option<f32>,
-    fills_the_screen: Option<bool>,
-    upscaled_by: Option<UpscaledBy>,
     besides: Table,
     unsaved_for: Option<Duration>,
 }
@@ -95,6 +89,8 @@ impl Preferences {
         let mut besides = undated(text, KIND, STEPS)?;
         let mut volumes = Volumes::default();
 
+        settings::QUALITY.discard_invalid(&mut besides);
+
         let written = besides.remove(VOLUMES);
 
         for (named, volume) in written.iter().filter_map(Value::as_table).flatten() {
@@ -107,21 +103,9 @@ impl Preferences {
             }
         }
 
-        let fills_the_screen = besides
-            .remove(FILLS_THE_SCREEN)
-            .and_then(|fills| fills.as_bool());
-
-        let upscaled_by = besides
-            .get(UPSCALER)
-            .and_then(Value::as_str)
-            .and_then(UpscaledBy::named);
-
         Ok(Self {
             kept_at: Some(path.to_owned()),
             volumes,
-            frames_a_second: besides.get(FRAMES_A_SECOND).and_then(frames_a_second),
-            fills_the_screen,
-            upscaled_by,
             besides,
             unsaved_for: None,
         })
@@ -134,7 +118,9 @@ impl Preferences {
             source,
         };
 
-        match fs::metadata(&path) {
+        let text = match settings::read(&path) {
+            Ok(text) => text,
+
             Err(error) if error.kind() == io::ErrorKind::NotFound => {
                 return Ok(Self {
                     kept_at: Some(path),
@@ -143,15 +129,7 @@ impl Preferences {
             }
 
             Err(error) => return Err(reading(error)),
-
-            Ok(found) if found.len() > MOST_BYTES => {
-                return Err(reading(io::ErrorKind::FileTooLarge.into()));
-            }
-
-            Ok(_) => {}
-        }
-
-        let text = fs::read_to_string(&path).map_err(reading)?;
+        };
 
         Self::understood(&text, &path).map_err(|source| Error::Preferences { path, source })
     }
@@ -171,20 +149,36 @@ impl Preferences {
         self.volumes
     }
 
-    pub const fn frames_a_second(&self) -> Option<f32> {
-        self.frames_a_second
+    pub fn frames_a_second(&self) -> Option<f32> {
+        RATE.read(&self.besides)
     }
 
-    pub const fn fills_the_screen(&self) -> Option<bool> {
-        self.fills_the_screen
+    pub fn fills_the_screen(&self) -> Option<bool> {
+        FULL.read(&self.besides).map(|fills| fills != 0.0)
     }
 
-    pub const fn upscaled_by(&self) -> Option<UpscaledBy> {
-        self.upscaled_by
+    pub fn upscaled_by(&self) -> Option<UpscaledBy> {
+        self.besides
+            .get(UPSCALER.key)
+            .and_then(Value::as_str)
+            .and_then(UpscaledBy::named)
     }
 
     pub fn prefers_the_screen_filled(&mut self, fills: bool) {
-        self.fills_the_screen = Some(fills);
+        self.set(FULL, Some(f32::from(u8::from(fills))));
+    }
+
+    pub fn value(&self, setting: Setting) -> f32 {
+        setting.value(&self.besides)
+    }
+
+    pub fn set(&mut self, setting: Setting, value: Option<f32>) {
+        if let Some(value) = value {
+            setting.store(&mut self.besides, value);
+        } else {
+            self.besides.remove(setting.key);
+        }
+
         self.unsaved_for = Some(Duration::ZERO);
     }
 
@@ -199,10 +193,6 @@ impl Preferences {
         let mut table = self.besides.clone();
 
         table.insert(VOLUMES.to_owned(), Value::Table(volumes));
-
-        if let Some(fills) = self.fills_the_screen {
-            table.insert(FILLS_THE_SCREEN.to_owned(), fills.into());
-        }
 
         format!("{}\n{table}", headed(KIND, STEPS))
     }
@@ -261,6 +251,28 @@ mod tests {
         fn drop(&mut self) {
             fs::remove_dir_all(&self.0).ok();
         }
+    }
+
+    #[test]
+    fn oversized_preferences_are_neither_loaded_nor_replaced() {
+        let scratch = Scratch::new("oversized");
+        let path = scratch.0.join(FILE);
+        let text = " ".repeat(crate::settings::MOST_BYTES as usize + 1);
+
+        fs::create_dir_all(&scratch.0).expect("a folder");
+        fs::write(&path, &text).expect("a large file");
+
+        assert!(matches!(
+            Preferences::within(&scratch.0),
+            Err(Error::ReadingPreferences { .. })
+        ));
+
+        let mut preferences = Preferences::of_this_person(&scratch.0);
+
+        preferences.prefers_the_screen_filled(true);
+        preferences.save();
+
+        assert_eq!(fs::metadata(path).expect("a file").len(), text.len() as u64);
     }
 
     #[test]
@@ -335,5 +347,40 @@ mod tests {
             fs::read_to_string(&path).ok().as_deref(),
             Some("volumes = [")
         );
+    }
+}
+
+#[cfg(test)]
+mod settings_tests {
+    use std::path::Path;
+
+    use super::Preferences;
+    use crate::settings::{FULL, INVERT, QUALITY, RATE, SPEED};
+
+    #[test]
+    fn old_preferences_and_unrelated_tables_survive_settings_changes() {
+        let path = Path::new("preferences.toml");
+        let text = "laurus = \"preferences\"\nversion = 1\nframes_a_second = 90\nfills_the_screen = true\n[volumes]\nmusic = 0.25\n[other]\nkey = 1";
+
+        let mut preferences = Preferences::understood(text, path).expect("old preferences");
+
+        assert_eq!(preferences.value(FULL), 1.0);
+        assert_eq!(preferences.value(RATE), 90.0);
+
+        preferences.set(QUALITY, Some(3.0));
+        preferences.set(SPEED, Some(1.25));
+        preferences.set(INVERT, Some(1.0));
+        preferences.set(FULL, None);
+
+        let written = preferences.written();
+        let again = Preferences::understood(&written, path).expect("written preferences");
+
+        assert!(written.contains("[other]"));
+        assert_eq!(again.fills_the_screen(), None);
+        assert_eq!(again.frames_a_second(), Some(90.0));
+        assert_eq!(again.volumes().of("music"), Some(0.25));
+        assert_eq!(again.value(QUALITY), 3.0);
+        assert_eq!(again.value(SPEED), 1.25);
+        assert_eq!(again.value(INVERT), 1.0);
     }
 }

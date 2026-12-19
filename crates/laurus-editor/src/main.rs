@@ -39,6 +39,8 @@ mod panels;
 #[cfg(target_os = "linux")]
 mod picture;
 #[cfg(target_os = "linux")]
+mod settings;
+#[cfg(target_os = "linux")]
 mod unsaved;
 #[cfg(target_os = "linux")]
 mod window;

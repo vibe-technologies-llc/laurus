@@ -9,11 +9,12 @@ use std::{
 use laurus_asset::Wanted;
 use laurus_audio::{Desk, desk_and_mixer};
 use laurus_color::ImageDescription;
+use laurus_input::Source;
 use laurus_interface::Interface;
 use laurus_platform::{Event, Request, Size, Wait, Window as _};
 use laurus_render::{
-    Area, Complaints, Cover, Drawn, Effort, Eye, Gpu, Outlines, Renderer, Seen, Shot, Showing,
-    Validation, View,
+    Area, Complaints, Cover, Drawn, Eye, Gpu, Outlines, Renderer, Seen, Shot, Showing, Validation,
+    View,
 };
 
 use crate::{
@@ -21,14 +22,15 @@ use crate::{
     course::{FillsTheScreen, Kept, Makes, Wish, Wished},
     error::{Error, Result},
     game::{Asked, Bound, Game, Seat},
-    interface::{Pointing, Strokes},
+    interface::{Pointing, Strokes, menu::Menu},
     overseer::{Around, Nobody, Overseer, Pointed, Watched},
     pace::{A_SIXTIETH, left_to_wait},
     person::stands_where_one_flew,
     saves::Saved,
     screen::FILLS_THE_SCREEN,
+    settings::{FULL, opens},
     stage::{Folders, OpenedTo, Stage},
-    upscaling::{UpscaledBy, upscaler_for},
+    upscaling::{Unavailable, UpscaledBy, upscaler_for},
     walk::{Walk, asked_to_stand_at},
 };
 
@@ -54,6 +56,7 @@ struct Playing {
     stage: Stage,
     eye: Eye,
     walk: Walk,
+    menu: Option<Menu>,
     found: Option<Option<Pointed>>,
 }
 
@@ -75,6 +78,7 @@ pub struct Session {
     is_left: bool,
     sounding: Option<Sounding>,
     renderer: Renderer,
+    fsr_unavailable: Option<Unavailable>,
     window: Window,
     pads: Pads,
     is_focused: bool,
@@ -137,7 +141,35 @@ fn granted(playing: &mut Playing, wish: &Wish, makes: &Makes) -> Result<Granted>
 }
 
 impl Playing {
+    fn settings(&mut self, gpu: &Gpu, events: &[Event], area: Area, passed: Duration) -> bool {
+        if let Some(menu) = &mut self.menu {
+            if !menu.hear(&mut self.stage, events, area, passed) {
+                self.menu = None;
+            }
+
+            return true;
+        }
+
+        if self.stage.written().is_some() || !events.iter().filter_map(Source::struck).any(opens) {
+            return false;
+        }
+
+        let world = &mut self.stage.game.world;
+
+        world
+            .resource_mut::<Pointing>()
+            .hears(&[Event::PointerLeft], area);
+        world.resource_mut::<Bound>().0.let_go();
+        world.resource_mut::<Strokes>().0.clear();
+
+        self.menu = Some(Menu::new(self.stage.screen_for_settings(gpu), &self.stage));
+
+        true
+    }
+
     fn follow(&mut self, events: &[Event], world_in: Area, passed: Duration) {
+        self.stage.follow_the_mouse();
+
         let world = &mut self.stage.game.world;
 
         world.resource_mut::<Pointing>().hears(events, world_in);
@@ -215,6 +247,7 @@ impl Session {
             is_left: false,
             sounding: None,
             renderer,
+            fsr_unavailable: None,
             window,
             pads: Pads::default(),
             is_focused: false,
@@ -233,10 +266,13 @@ impl Session {
         match self.renderer.upscale_with(&folder) {
             Err(source) if asked.is_some() => return Err(Error::Render { source }),
 
-            Err(error) => tracing::warn!(
-                error = &error as &dyn std::error::Error,
-                "FSR was taken in and is not used"
-            ),
+            Err(error) => {
+                self.fsr_unavailable = Some(Unavailable::Refused);
+                tracing::warn!(
+                    error = &error as &dyn std::error::Error,
+                    "FSR was taken in and is not used"
+                );
+            }
 
             Ok(()) => {}
         }
@@ -418,17 +454,20 @@ impl Session {
     fn follow_the_opening(&mut self) -> Result<()> {
         match mem::replace(&mut self.shown, Shown::Pattern) {
             Shown::Opening(opening) if opening.stage.is_finished() => {
-                let (stage, view) = opening
+                let (mut stage, view) = opening
                     .stage
                     .join()
                     .unwrap_or_else(|why| panic::resume_unwind(why))?;
 
+                stage.upscaling.uses_fsr = self.renderer.upscaled_by().is_some();
+                stage.upscaling.failure = self.fsr_unavailable.or(stage.upscaling.failure);
                 self.last = Instant::now();
 
                 self.shown = Shown::Playing(Box::new(Playing {
                     stage,
                     eye: Eye::new(),
                     walk: Walk::from(view),
+                    menu: None,
                     found: None,
                 }));
             }
@@ -603,18 +642,40 @@ impl Session {
                     .game
                     .world
                     .insert_resource(FillsTheScreen(fills));
-                playing.follow(&overseen.heard, overseen.world_in, passed);
+
+                let area = overseen.world_in;
+                let before = playing.stage.setting(FULL);
+
+                let in_settings = playing.settings(&gpu, &overseen.heard, area, passed);
+
+                if playing.stage.upscaling.follow(&mut self.renderer) {
+                    self.fsr_unavailable = playing.stage.upscaling.failure;
+
+                    if let Some(menu) = &mut playing.menu {
+                        menu.refresh(&playing.stage);
+                    }
+                }
+
+                if !in_settings {
+                    playing.follow(&overseen.heard, area, passed);
+                }
+
+                if before != playing.stage.setting(FULL) {
+                    self.window
+                        .fill_the_screen(playing.stage.setting(FULL) != 0.0);
+                }
 
                 let world = &mut playing.stage.game.world;
 
-                if world.resource::<Asked>().0.pressed(FILLS_THE_SCREEN) {
+                if !in_settings && world.resource::<Asked>().0.pressed(FILLS_THE_SCREEN) {
                     let wish = Wish::FillTheScreen { fills: !fills };
 
                     world.resource_mut::<Wished>().0.push(wish);
                 }
 
-                self.window
-                    .hold_the_pointer(playing.holds_the_pointer() && !overseen.lets_the_pointer_go);
+                self.window.hold_the_pointer(
+                    !in_settings && playing.holds_the_pointer() && !overseen.lets_the_pointer_go,
+                );
 
                 let view = playing.view();
 
@@ -630,6 +691,12 @@ impl Session {
                 let stage = &playing.stage;
 
                 overlays.extend(stage.overlay());
+
+                if let Some(menu) = &mut playing.menu {
+                    menu.show(area, &view)?;
+                    overlays.push(menu.overlay());
+                }
+
                 outlines = stage.outlines();
 
                 Showing::World(Box::new(Seen {
@@ -638,7 +705,7 @@ impl Session {
                     shot: Shot {
                         scene: stage.scene_seen_from(view.position),
                         view,
-                        effort: Effort::LIVE,
+                        effort: stage.fixed_quality(),
                         size: self.renderer.size(),
                         since_the_last: passed,
                         reveals: stage.revealed(),

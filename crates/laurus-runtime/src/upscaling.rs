@@ -6,7 +6,7 @@ use std::{
 };
 
 use laurus_asset::write_whole;
-use laurus_render::{name_of_the_upscalers_part, parts_of_the_upscaler};
+use laurus_render::{Renderer, name_of_the_upscalers_part, parts_of_the_upscaler};
 
 use crate::{
     error::{Error, Result},
@@ -53,6 +53,73 @@ pub fn upscaler_for(asked: Option<UpscaledBy>, folders: &Folders) -> Result<Opti
             }),
 
         None => Ok(found(folders).filter(|_| preferred())),
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Unavailable {
+    Missing,
+    Refused,
+    Size,
+}
+
+impl Unavailable {
+    pub const fn reason(self) -> &'static str {
+        match self {
+            Self::Missing => "FSR unavailable · Libraries missing",
+            Self::Refused => "FSR unavailable · Device or library error",
+            Self::Size => "FSR unavailable · Unsupported frame size",
+        }
+    }
+}
+
+pub(crate) struct Upscaling {
+    pub requested: Option<UpscaledBy>,
+    pub uses_fsr: bool,
+    pub failure: Option<Unavailable>,
+    folder: Option<PathBuf>,
+}
+
+impl Upscaling {
+    pub fn within(folders: &Folders, preferences: &Preferences) -> Self {
+        let folder = upscaler_for(Some(UpscaledBy::Fsr), folders).ok().flatten();
+
+        Self {
+            requested: None,
+            uses_fsr: folder.is_some() && preferences.upscaled_by() != Some(UpscaledBy::Laurus),
+            failure: folder.is_none().then_some(Unavailable::Missing),
+            folder,
+        }
+    }
+
+    pub fn follow(&mut self, renderer: &mut Renderer) -> bool {
+        let before = (self.uses_fsr, self.failure);
+
+        match self.requested.take() {
+            Some(UpscaledBy::Laurus) => renderer.upscale_without_fsr(),
+
+            Some(UpscaledBy::Fsr) if renderer.upscaled_by().is_none() && self.failure.is_none() => {
+                if let Some(folder) = &self.folder
+                    && let Err(error) = renderer.upscale_with(folder)
+                {
+                    tracing::warn!(
+                        error = &error as &dyn std::error::Error,
+                        "FSR could not be started"
+                    );
+                    self.failure = Some(Unavailable::Refused);
+                }
+            }
+
+            None if self.uses_fsr && renderer.upscaled_by().is_none() => {
+                self.failure = Some(Unavailable::Size)
+            }
+
+            _ => {}
+        }
+
+        self.uses_fsr = renderer.upscaled_by().is_some();
+
+        before != (self.uses_fsr, self.failure)
     }
 }
 

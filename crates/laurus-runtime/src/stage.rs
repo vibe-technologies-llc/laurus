@@ -1,6 +1,8 @@
+mod settings;
+
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap, HashSet, hash_map::Entry},
-    env, fs, mem,
+    env, io, mem,
     path::{self, Path, PathBuf},
     sync::{Arc, mpsc::Receiver},
     time::Duration,
@@ -28,6 +30,7 @@ use laurus_scene::{
 };
 use laurus_script::{Said, Scripts, Telling, Told};
 
+pub use self::settings::Preview;
 use crate::{
     course::{Kept, Wish, Wished},
     error::{Error, Result},
@@ -56,7 +59,6 @@ use crate::{
     water::{Beneath, Waters},
 };
 
-const MOST_BYTES_OF_BINDINGS: u64 = 1 << 20;
 const BINDINGS: &str = "bindings.toml";
 pub(crate) const LOST_WHERE_NOTHING_IS_MADE_OUT: f32 = 3.912;
 const MOST_TURNS_UNTIL_ALL_IS_HERE: usize = 1000;
@@ -118,6 +120,9 @@ pub struct Stage {
     edited: Option<Edited>,
     roots: Roots,
     preferences: Preferences,
+    preview: Option<Preview>,
+    pub(crate) upscaling: upscaling::Upscaling,
+    bindings_at: Option<PathBuf>,
     falls_silent: bool,
     waits_for_regions: bool,
     models: Models,
@@ -272,15 +277,18 @@ pub fn watched(world: &bevy_ecs::world::World) -> Option<View> {
     ))
 }
 
-fn bound_as_this_person_likes(controls: &mut Controls, folders: &Folders) {
+fn bound_as_this_person_likes(controls: &mut Controls, folders: &Folders) -> Option<PathBuf> {
     let path = folders.settings.join(BINDINGS);
-    let small = fs::metadata(&path).is_ok_and(|found| found.len() <= MOST_BYTES_OF_BINDINGS);
+    let read = crate::settings::read(&path);
 
-    if !small {
-        return;
+    if read
+        .as_ref()
+        .is_err_and(|error| error.kind() == io::ErrorKind::NotFound)
+    {
+        return Some(path);
     }
 
-    let read = fs::read_to_string(&path)
+    let read = read
         .map_err(|source| Error::ReadingBindings {
             path: path.clone(),
             source,
@@ -299,7 +307,11 @@ fn bound_as_this_person_likes(controls: &mut Controls, folders: &Folders) {
             error = &error as &dyn std::error::Error,
             "the bindings are left as the game has them"
         );
+
+        return None;
     }
+
+    Some(path)
 }
 
 fn made_as_its_project_says(game: &mut Game, project: &Opened) {
@@ -466,7 +478,8 @@ impl Stage {
             made_as_its_project_says(&mut game, project);
         }
 
-        bound_as_this_person_likes(&mut game.world.resource_mut::<Bound>().0, folders);
+        let bindings_at =
+            bound_as_this_person_likes(&mut game.world.resource_mut::<Bound>().0, folders);
 
         let saves = Saves::of_the_game_of(path, project.as_ref(), &folders.saves);
         let played = Played {
@@ -511,7 +524,10 @@ impl Stage {
             game,
             edited,
             roots,
+            upscaling: upscaling::Upscaling::within(folders, &preferences),
             preferences,
+            preview: None,
+            bindings_at,
             falls_silent: false,
             waits_for_regions: true,
             models,
@@ -693,7 +709,7 @@ impl Stage {
     }
 
     fn plays(&mut self, played: Played, saved: Option<Saved>, mut game: Game) -> Result<Game> {
-        let controls = self.game.world.resource::<Bound>().0.written();
+        let controls = self.game.world.resource::<Bound>().0.changes();
 
         self.project = Opened::around(&played.path);
 
@@ -752,12 +768,14 @@ impl Stage {
     }
 
     pub(crate) fn least_time_of_a_frame(&self) -> Option<Duration> {
-        let of_the_project = || self.project.as_ref()?.project.frames_a_second;
+        let limit = match self.preview {
+            Some(preview) if self.is_still() => preview.limit,
+            _ => self.setting(crate::settings::RATE),
+        };
 
-        self.preferences
-            .frames_a_second()
-            .or_else(of_the_project)
-            .map(|frames| Duration::from_secs_f32(frames.recip()))
+        laurus_scene::Project::FRAMES_A_SECOND
+            .contains(&limit)
+            .then(|| Duration::from_secs_f32(limit.recip()))
     }
 
     pub(crate) fn prefers_the_screen_filled(&mut self, fills: bool) {
@@ -1267,8 +1285,10 @@ impl Stage {
             up: view.up,
         };
 
+        let volume = self.preview.map_or(1.0, |preview| preview.volume);
+
         self.sounds
-            .hear(&mut self.game.world, desk, ears, really_passed);
+            .hear(&mut self.game.world, desk, ears, really_passed, volume);
     }
 
     pub(crate) fn named_by(&mut self, found: Found) -> Option<Pointed> {

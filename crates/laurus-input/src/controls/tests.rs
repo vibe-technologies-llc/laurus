@@ -383,3 +383,95 @@ fn a_stick_is_let_go_when_the_window_is_no_longer_heard() {
 
     assert_eq!(controls.since_the_last_frame().toward("walk"), [0.0; 2]);
 }
+
+#[test]
+fn a_person_can_change_one_direction_and_put_it_back_without_losing_the_rest() {
+    let mut first = controls();
+
+    first.bind_as_written("laurus = \"bindings\"\nversion = 1\n[on-foot.walk]\nleft = [\"MouseLeft\"]\n[away]\nunknown = [\"KeyQ\"]").expect("bindings");
+
+    let right = first
+        .bindings()
+        .into_iter()
+        .find(|binding| binding.side == "right")
+        .expect("right");
+
+    assert!(first.rebind(
+        &right,
+        Some(&[Button::Left.into(), PadButton::South.into()])
+    ));
+    assert_eq!(
+        first
+            .bindings()
+            .iter()
+            .filter(|binding| !binding.conflicts.is_empty())
+            .count(),
+        2
+    );
+
+    let mut second = controls();
+
+    second.bind_as_written(&first.changes()).expect("changes");
+
+    assert_eq!(first.bindings(), second.bindings());
+    assert!(second.rebind(&right, None));
+
+    let written = second.changes();
+
+    assert!(
+        written.contains("unknown") && written.contains("MouseLeft") && !written.contains("right")
+    );
+    assert!(
+        second
+            .bindings()
+            .iter()
+            .all(|binding| binding.conflicts.is_empty())
+    );
+}
+
+#[test]
+fn mouse_settings_act_on_both_steps_and_frames_and_leave_pad_sources_alone() {
+    let mut controls = controls();
+
+    controls.moves_the_pointer_by(2.0, true);
+    controls.hear(&Event::PointerPushed {
+        by: Position { x: 2.0, y: 3.0 },
+    });
+
+    for input in [
+        controls.since_the_last_frame(),
+        controls.since_the_last_step(),
+    ] {
+        assert_eq!(input.toward("look"), [2.0, -3.0]);
+    }
+
+    assert_eq!(
+        Source::struck(&Event::PadTrigger {
+            side: Side::Right,
+            to: 0.9
+        }),
+        Some(Source::Trigger(Side::Right))
+    );
+    assert_eq!(
+        Source::struck(&Event::PadTrigger {
+            side: Side::Right,
+            to: 0.2
+        }),
+        None
+    );
+    assert_eq!(Source::struck(&key(Key::KeyW, Press::Released)), None);
+}
+
+#[test]
+fn opening_a_menu_lets_go_of_held_keys_and_discards_presses_waiting_for_a_step() {
+    let mut controls = controls();
+
+    down(&mut controls, Key::Space);
+
+    assert!(controls.since_the_last_frame().held("jump"));
+
+    controls.let_go();
+
+    assert!(controls.since_the_last_frame().released("jump"));
+    assert!(!controls.since_the_last_step().pressed("jump"));
+}

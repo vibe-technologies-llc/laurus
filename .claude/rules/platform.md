@@ -64,6 +64,11 @@ paths:
   - Bindings are text (`written`, `laurus bindings` prints them), and a person's are read over
     the game's from `bindings.toml` among their settings. An action the game no longer has is
     passed over; one that makes no sense leaves them all as they were, and the log says so.
+  - The settings menus take a key, mouse button, wheel, pad button, stick direction or
+    trigger. A conflict is a source used twice in one context. A reset puts back the
+    declarations of the game and project. `changes` writes only the person's overrides
+    and the dead zone, keeping entries of actions not present here. A broken or oversized
+    file is left alone. Sensitivity and inversion apply to pointer movement before taping.
   - A `Taped` frame is how long it was and what was asked, not which keys were down, so a tape
     replays whatever they are bound to
     (`a_game_replayed_from_its_tape_ends_where_it_did_whatever_the_keys_are_bound_to`).

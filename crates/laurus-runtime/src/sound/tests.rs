@@ -87,6 +87,10 @@ impl Room {
     }
 
     fn passes(&mut self, with_a_desk: bool) -> f32 {
+        self.heard_at(with_a_desk, 1.0)
+    }
+
+    fn heard_at(&mut self, with_a_desk: bool, volume: f32) -> f32 {
         let mut samples = vec![0.0; FRAMES_OF_A_TWENTIETH * 2];
 
         self.game.advance(A_TWENTIETH);
@@ -95,6 +99,7 @@ impl Room {
             with_a_desk.then_some(&mut self.desk),
             EARS,
             A_TWENTIETH,
+            volume,
         );
         self.mixer.fill(&mut samples);
 
@@ -368,5 +373,14 @@ fn a_sound_written_again_goes_on_from_where_it_was_and_a_broken_one_as_it_was() 
     is_read(&room, Some(Piece::Clip(bell())));
     room.passes(true);
 
+    assert!(room.passes(true) > 0.01);
+}
+
+#[test]
+fn muting_the_preview_leaves_the_games_own_volumes_alone() {
+    let mut room = Room::with([("bell", at([0.0, 0.0, -1.0]).with(&ringing()))]);
+
+    assert!(room.heard_at(true, 0.0) < SILENT);
+    assert_eq!(*room.game.world.resource::<Volumes>(), Volumes::default());
     assert!(room.passes(true) > 0.01);
 }

@@ -1056,3 +1056,75 @@ fn a_thousand_kilometres_from_the_origin_all_looks_and_falls_as_it_does_beside_i
     assert!(near.iter().any(|part| *part > 100));
     assert!(differ.is_some_and(|differ| differ <= 1), "{differ:?}");
 }
+
+#[test]
+fn game_settings_survive_play_and_reset_to_the_project_without_overwriting_broken_bindings() {
+    use laurus_runtime::{
+        Key, Source,
+        settings::{Change, FULL, Page, RATE},
+    };
+
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let scratch = Scratch::with_a_scene();
+    let gpu = gpu();
+    let scene = scratch.path("scene.toml");
+    let bindings = scratch.path("settings/bindings.toml");
+
+    let open = || {
+        Stage::open_to_edit(&gpu, &scene, &scratch.folders(), Game::default())
+            .expect("a staged scene")
+    };
+
+    fs::write(scratch.path("project.toml"),"laurus = \"project\"\nversion = 1\nframes_a_second = 75\nwindow = { fills_the_screen = true }\n[bindings.flying]\nhurry = [\"KeyH\"]").expect("a project");
+
+    let hurry = |stage: &Stage| {
+        stage
+            .bindings()
+            .into_iter()
+            .find(|binding| binding.context == "flying" && binding.action.as_ref() == "hurry")
+            .expect("a flying action")
+    };
+    let mut stage = open();
+
+    assert_eq!(stage.setting(RATE), 75.0);
+    assert_eq!(stage.setting(FULL), 1.0);
+    assert!(stage.fsr_unavailable().is_some());
+
+    stage.adjust(Change::Set(RATE, 120.0));
+    stage.adjust(Change::Set(FULL, 0.0));
+
+    assert_eq!(stage.setting(RATE), 120.0);
+    assert_eq!(stage.setting(FULL), 0.0);
+
+    stage.adjust(Change::Set(RATE, RATE.default));
+
+    assert_eq!(RATE.shown(stage.setting(RATE)), "Display");
+
+    stage.adjust(Change::Reset(Page::Graphics));
+    stage.play(Game::default()).expect("play");
+    stage.adjust(Change::Bind(hurry(&stage), Some(vec![Key::KeyG.into()])));
+    stage.stop();
+
+    assert_eq!(stage.setting(RATE), 75.0);
+    assert_eq!(stage.setting(FULL), 1.0);
+    assert_eq!(hurry(&stage).sources, [Source::from(Key::KeyG)]);
+
+    let mut again = open();
+
+    assert_eq!(hurry(&again), hurry(&stage));
+
+    again.adjust(Change::Reset(Page::Controls));
+
+    assert_eq!(hurry(&open()).sources, [Source::from(Key::KeyH)]);
+
+    fs::write(&bindings, "[").expect("a broken file");
+
+    let mut broken = open();
+
+    broken.adjust(Change::Bind(hurry(&broken), Some(Vec::new())));
+
+    assert_eq!(fs::read_to_string(bindings).expect("still there"), "[");
+}

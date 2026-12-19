@@ -68,10 +68,11 @@ for them (`Sink`, in `laurus-pipewire`).
 - **What a person prefers is `preferences.toml` among their settings** (`Preferences`), text with a
   header and steps, written a second after the last change by a session alone: a capture or a test
   writes none. One that makes no sense is said in the log and left as it is. `volume` and `set_volume` are the
-  verbs for a game's own menu; the editor has them under *Sound*.
+  verbs for a game's own menu; the editor has them under *Sound* and under the game's Audio settings.
+  Play mode volume is a separate gain at the mixer, remembered in the editor alone.
 - **`play(file, at, decibels)`** is the verb for a sound that happens once: it makes an entity
   that goes when it has been heard (`GoesWhenHeard`).
-- **Only the `laurus` command asks for sound** (`Session::with_sound`). A session, a capture or a
+- **The game and editor windows ask for sound** (`Session::with_sound`). A session, a capture or a
   test makes none by itself, and a sink that does not open is a warning and a silent game.
 
 ## PipeWire

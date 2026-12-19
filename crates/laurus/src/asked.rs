@@ -55,6 +55,7 @@ shows the picture again. F11 fills the screen with the window and takes it back.
 A game is shown at full resolution, its edges smoothed by AMD's FSR 4 where it was taken in and the
 device can run it, and by laurus itself otherwise; --upscaler says which, and so does
 upscaler = \"laurus\" in preferences.toml.
+F10 or the pad guide button opens settings. Escape returns to the game.
 With --times it says how long the device took over each pass of a frame, and how much of its
 memory is in use. With --memory no more of that is used than so many megabytes, as on a smaller
 device.

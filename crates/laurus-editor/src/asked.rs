@@ -14,6 +14,7 @@ laurus-editor <scene> --picture file.png [--size WxH] [--selects entity]
 
 A scene is a path to its file, the name of one in the scenes folder, or the folder of a
 project, which says what it opens. With none, the project one stands in is opened.
+Open Settings from Edit or with Ctrl+, to adjust the editor and game.
 
 With --picture no window is opened: the editor is drawn once, as it would show the
 scene, and written into the file. With --selects an entity of it is selected first,

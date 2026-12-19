@@ -157,6 +157,10 @@ impl Renderer {
         Ok(())
     }
 
+    pub fn upscale_without_fsr(&mut self) {
+        self.painter.upscale_with(None);
+    }
+
     pub fn upscaled_by(&self) -> Option<&str> {
         self.painter.upscaled_by()
     }

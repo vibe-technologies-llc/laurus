@@ -42,6 +42,8 @@ mod scripts;
 #[cfg(target_os = "linux")]
 mod session;
 #[cfg(target_os = "linux")]
+pub mod settings;
+#[cfg(target_os = "linux")]
 mod sound;
 #[cfg(target_os = "linux")]
 mod stage;
@@ -57,6 +59,7 @@ mod watch;
 mod water;
 
 pub use laurus_asset::Plant;
+pub use laurus_input::{Binding, Source};
 pub use laurus_platform::{Event, Extent, Key, Press, Request, Size};
 pub use laurus_render::{
     Aspect, Complaints, Effort, Gpu, Overlay, Reveal, Room, Timed, Traced, Turns, Validation,
@@ -83,6 +86,6 @@ pub use crate::{
     screen::window_for,
     session::{Session, Step},
     sound::Sound,
-    stage::{Folders, PointedOut, Reach, Stage},
+    stage::{Folders, PointedOut, Preview, Reach, Stage},
     upscaling::{UpscaledBy, upscaler_for, upscaler_taken_in},
 };
