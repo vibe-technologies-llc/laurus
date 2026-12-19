@@ -2,6 +2,7 @@ mod developing;
 mod graph;
 mod lighting;
 mod memory;
+mod overlay;
 mod pattern;
 mod waiting;
 

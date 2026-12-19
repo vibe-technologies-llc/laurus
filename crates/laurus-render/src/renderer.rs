@@ -13,6 +13,7 @@ use crate::{
     error::{Error, Result},
     eye::{Eye, Shot},
     gpu::Gpu,
+    overlay::{Area, LIGHT, Layer, Overlay, unsignalled},
     painter::Painter,
     shaders::{Display, Pattern, Waiting, developed, pattern, shown, waiting},
     world::World,
@@ -40,8 +41,14 @@ pub enum Showing<'a> {
 }
 
 enum Backdrop {
+    Nothing,
     Pattern,
     Waiting { since: Duration },
+}
+
+struct Underneath {
+    shown: Pipeline,
+    developed: Pipeline,
 }
 
 pub struct Renderer {
@@ -51,6 +58,8 @@ pub struct Renderer {
     shown: Pipeline,
     painter: Painter,
     developed: Pipeline,
+    underneath: Underneath,
+    layer: Layer,
     display: Display,
     swapchain: Swapchain,
     wanted: Size,
@@ -77,6 +86,11 @@ impl Renderer {
             shown: shown_into(&swapchain.canvas())?,
             painter: Painter::new(&gpu)?,
             developed: developed_into(&swapchain.canvas())?,
+            underneath: Underneath {
+                shown: shown_into(&Canvas::of_pictures(gpu.device(), LIGHT))?,
+                developed: developed_into(&Canvas::of_pictures(gpu.device(), LIGHT))?,
+            },
+            layer: Layer::new(&gpu, &swapchain.canvas())?,
             display: display_for(&ImageDescription::UNDESCRIBED).ok_or(Error::NoDisplay)?,
             swapchain,
             wanted,
@@ -138,18 +152,31 @@ impl Renderer {
             self.developed = developed_into(&canvas)?;
         }
 
-        Ok(())
+        self.layer.fits(&canvas)
     }
 
     pub fn draw(&mut self, showing: Showing<'_>) -> Result<Drawn> {
+        self.draw_under(showing, None)
+    }
+
+    pub fn draw_under(
+        &mut self,
+        showing: Showing<'_>,
+        overlay: Option<&Overlay<'_>>,
+    ) -> Result<Drawn> {
         if self.wanted.width == 0 || self.wanted.height == 0 {
             return Ok(Drawn::Skipped);
         }
 
         self.fit()?;
 
-        let size = self.swapchain.size();
+        let whole = self.swapchain.size();
+        let world_in = overlay.map_or(Area::whole(whole), |overlay| overlay.world_in);
+        let size = world_in.size;
+
         let (mut seen, backdrop) = match showing {
+            Showing::World(_) if world_in.is_empty() => (None, Backdrop::Nothing),
+
             Showing::World(seen) => {
                 let Seen { world, eye, shot } = *seen;
 
@@ -174,47 +201,68 @@ impl Renderer {
         };
         let (mut graph, screen) = Graph::presenting(frame);
 
-        match &seen {
-            Some((world, eye, readied)) => {
-                let display =
-                    display_seen_under(&self.pixels, readied.view().white).unwrap_or(self.display);
-                let painted = self.painter.painted(&mut graph, world, eye, readied)?;
+        let display = seen
+            .as_ref()
+            .and_then(|(_, _, readied)| display_seen_under(&self.pixels, readied.view().white))
+            .unwrap_or(self.display);
+        let (into, display_under, developed, shown_through) = match overlay {
+            None => (screen, display, &self.developed, &self.shown),
 
-                graph
-                    .fill(screen, &self.developed, &display.bytes())
-                    .reads(developed::bound::WORKING, painted.light)
-                    .reads(developed::bound::METERED, painted.metered)
-                    .reads(developed::bound::GLARE, painted.glare)
-                    .samples_with(developed::bound::SMOOTH, Sampler::SmoothHeldAtTheEdge);
-            }
+            Some(_) => (
+                graph.picture(at_least_a_pixel(size), LIGHT),
+                unsignalled(&display),
+                &self.underneath.developed,
+                &self.underneath.shown,
+            ),
+        };
 
-            None => {
-                let blank = graph.picture(size, WORKING);
+        let under = if let Some((world, eye, readied)) = &seen {
+            let painted = self.painter.painted(&mut graph, world, eye, readied)?;
 
-                let working = match backdrop {
-                    Backdrop::Pattern => {
-                        let pattern = Pattern {
-                            headroom: self.display.headroom,
-                        };
+            graph
+                .fill(into, developed, &display_under.bytes())
+                .reads(developed::bound::WORKING, painted.light)
+                .reads(developed::bound::METERED, painted.metered)
+                .reads(developed::bound::GLARE, painted.glare)
+                .samples_with(developed::bound::SMOOTH, Sampler::SmoothHeldAtTheEdge)
+                .picture()
+        } else {
+            let blank = graph.picture(at_least_a_pixel(size), WORKING);
 
-                        graph.fill(blank, &self.pattern, &pattern.bytes())
-                    }
+            let working = match backdrop {
+                Backdrop::Pattern | Backdrop::Nothing => {
+                    let pattern = Pattern {
+                        headroom: self.display.headroom,
+                    };
 
-                    Backdrop::Waiting { since } => {
-                        let waiting = Waiting {
-                            seconds: since.as_secs_f32(),
-                            across_over_down: size.width as f32 / size.height as f32,
-                        };
-
-                        graph.fill(blank, &self.waiting, &waiting.bytes())
-                    }
+                    graph.fill(blank, &self.pattern, &pattern.bytes())
                 }
-                .picture();
 
-                graph
-                    .fill(screen, &self.shown, &self.display.bytes())
-                    .reads(shown::bound::WORKING, working);
+                Backdrop::Waiting { since } => {
+                    let waiting = Waiting {
+                        seconds: since.as_secs_f32(),
+                        across_over_down: size.width as f32 / size.height.max(1) as f32,
+                    };
+
+                    graph.fill(blank, &self.waiting, &waiting.bytes())
+                }
             }
+            .picture();
+
+            graph
+                .fill(into, shown_through, &display_under.bytes())
+                .reads(shown::bound::WORKING, working)
+                .picture()
+        };
+
+        if let Some(overlay) = overlay {
+            self.layer.lay(
+                &mut graph,
+                overlay,
+                under,
+                (screen, whole),
+                (&self.pixels, self.display),
+            )?;
         }
 
         self.stale = self.recorder.run(graph)?.presented() == Some(Presented::Stale);
@@ -224,6 +272,13 @@ impl Renderer {
         }
 
         Ok(Drawn::Presented)
+    }
+}
+
+const fn at_least_a_pixel(size: Size) -> Size {
+    Size {
+        width: if size.width == 0 { 1 } else { size.width },
+        height: if size.height == 0 { 1 } else { size.height },
     }
 }
 

@@ -87,8 +87,13 @@ The last step, and the only one that knows about a display.
   headroom is the one number that differs between SDR and HDR
   (`brighter_light_is_never_shown_darker_and_never_past_the_peak`,
   `colour_past_the_gamut_of_the_display_is_drawn_in_and_not_cut_off`).
-- **The interface is composited in the working space before the mapping**, not blended in
-  sRGB after it, so an editor panel and the viewport beneath it are one picture.
+- **The interface is laid over the developed world and encoded with it, once** (`laid.slang`), so a
+  panel and the viewport beneath it are one picture to the compositor. It never goes through the
+  operator: a tone curve made for light would turn the grey someone chose for a panel into another,
+  and exposure would follow the sun. Its white is reference white, its colours are BT.709's turned
+  into the display's primaries, and it is blended along the sRGB curve carried on past one, which
+  is what toolkits draw the edges of letters for
+  (`what_is_laid_over_the_world_covers_it_and_the_world_keeps_to_its_place`).
 
 - **A lens scatters a little of what passes through it** (`Glare`, `glare.rs`): the light is halved
   octave by octave across the whole picture and mixed back in equal parts, which falls off with the

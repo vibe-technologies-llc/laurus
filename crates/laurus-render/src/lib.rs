@@ -7,6 +7,7 @@ mod eye;
 mod glare;
 mod gpu;
 mod lasting;
+mod overlay;
 mod painter;
 mod renderer;
 mod scene;
@@ -24,6 +25,7 @@ pub use crate::{
     error::{Error, Result},
     eye::{Effort, Eye, Shot, Traced, Turns},
     gpu::Gpu,
+    overlay::{Area, Corner, Overlay, Piece, SheetId, Sheets},
     painter::Painter,
     renderer::{
         Drawn, Renderer, Seen, Showing, developed_into, pattern_into, shown_into, waiting_into,

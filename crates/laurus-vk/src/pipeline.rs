@@ -8,7 +8,7 @@ use crate::{
     device::{self, Device},
     error::{Error, Op, Result},
     format::Format,
-    graph::Draw,
+    graph::{Clip, Draw, Flat},
     heap::Heap,
     shader::{Entry, Program, Stage},
 };
@@ -48,6 +48,32 @@ pub struct Raster {
 pub struct Compute {
     laid: Laid,
     group: [u32; 3],
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Blending {
+    Replaces,
+    LaysOver,
+}
+
+impl Blending {
+    fn of_one_picture(self) -> vk::PipelineColorBlendAttachmentState {
+        let written = vk::PipelineColorBlendAttachmentState::default()
+            .color_write_mask(vk::ColorComponentFlags::RGBA);
+
+        match self {
+            Self::Replaces => written,
+
+            Self::LaysOver => written
+                .blend_enable(true)
+                .src_color_blend_factor(vk::BlendFactor::ONE)
+                .dst_color_blend_factor(vk::BlendFactor::ONE_MINUS_SRC_ALPHA)
+                .color_blend_op(vk::BlendOp::ADD)
+                .src_alpha_blend_factor(vk::BlendFactor::ONE)
+                .dst_alpha_blend_factor(vk::BlendFactor::ONE_MINUS_SRC_ALPHA)
+                .alpha_blend_op(vk::BlendOp::ADD),
+        }
+    }
 }
 
 struct Module<'a> {
@@ -109,6 +135,7 @@ fn graphics(
     layout: vk::PipelineLayout,
     formats: &[vk::Format],
     depth: vk::Format,
+    blending: Blending,
 ) -> Result<vk::Pipeline> {
     let is_depth_tested = depth != vk::Format::UNDEFINED;
     let no_vertices_are_fed = vk::PipelineVertexInputStateCreateInfo::default();
@@ -128,13 +155,7 @@ fn graphics(
         .depth_test_enable(is_depth_tested)
         .depth_write_enable(is_depth_tested)
         .depth_compare_op(vk::CompareOp::GREATER);
-    let written_whole: Vec<_> = formats
-        .iter()
-        .map(|_| {
-            vk::PipelineColorBlendAttachmentState::default()
-                .color_write_mask(vk::ColorComponentFlags::RGBA)
-        })
-        .collect();
+    let written_whole = vec![blending.of_one_picture(); formats.len()];
     let blended = vk::PipelineColorBlendStateCreateInfo::default().attachments(&written_whole);
     let set_each_frame = [vk::DynamicState::VIEWPORT, vk::DynamicState::SCISSOR];
     let dynamic = vk::PipelineDynamicStateCreateInfo::default().dynamic_states(&set_each_frame);
@@ -189,6 +210,21 @@ fn look_at_the_whole(raw: &ash::Device, commands: vk::CommandBuffer, extent: vk:
     }
 }
 
+fn clipped(clip: Clip, extent: vk::Extent2D) -> vk::Rect2D {
+    let (x, y) = (clip.at[0].min(extent.width), clip.at[1].min(extent.height));
+
+    vk::Rect2D {
+        offset: vk::Offset2D {
+            x: x.cast_signed(),
+            y: y.cast_signed(),
+        },
+        extent: vk::Extent2D {
+            width: clip.size.width.min(extent.width - x),
+            height: clip.size.height.min(extent.height - y),
+        },
+    }
+}
+
 const fn not_in_the_program(entry: &Entry) -> Error {
     Error::EntryNotInTheProgram {
         name: entry.name,
@@ -220,6 +256,7 @@ impl Pipeline {
             pipeline.laid.layout,
             &[canvas.format],
             vk::Format::UNDEFINED,
+            Blending::Replaces,
         )?;
 
         pipeline.laid.raw = raw;
@@ -258,6 +295,33 @@ impl Raster {
         onto: &[Format],
         depth: Option<Format>,
     ) -> Result<Self> {
+        Self::blending(
+            device,
+            program,
+            [vertex, fragment],
+            onto,
+            depth,
+            Blending::Replaces,
+        )
+    }
+
+    pub fn laying_over(
+        device: &Device,
+        program: &Program,
+        entries: [&Entry; 2],
+        onto: Format,
+    ) -> Result<Self> {
+        Self::blending(device, program, entries, &[onto], None, Blending::LaysOver)
+    }
+
+    fn blending(
+        device: &Device,
+        program: &Program,
+        [vertex, fragment]: [&Entry; 2],
+        onto: &[Format],
+        depth: Option<Format>,
+        blending: Blending,
+    ) -> Result<Self> {
         let (vertex_name, fragment_name) = drawing_entries(program, vertex, fragment)?;
         let device = device.shared();
         let module = Module::of(device, program)?;
@@ -274,6 +338,7 @@ impl Raster {
             raster.laid.layout,
             &raster.formats,
             raster.depth,
+            blending,
         )?;
 
         Ok(raster)
@@ -303,6 +368,32 @@ impl Raster {
 
             for draw in draws {
                 raw.cmd_draw_indexed(commands, draw.indices, 1, draw.first_index, 0, draw.number);
+            }
+        }
+    }
+}
+
+impl Raster {
+    pub(crate) fn draw_flat(
+        &self,
+        commands: vk::CommandBuffer,
+        extent: vk::Extent2D,
+        draws: &[Flat],
+    ) {
+        let raw = self.laid.device.raw();
+
+        look_at_the_whole(raw, commands, extent);
+
+        for draw in draws {
+            let within = clipped(draw.within, extent);
+
+            if within.extent.width == 0 || within.extent.height == 0 {
+                continue;
+            }
+
+            unsafe {
+                raw.cmd_set_scissor(commands, 0, &[within]);
+                raw.cmd_draw(commands, draw.corners, 1, 0, draw.number);
             }
         }
     }

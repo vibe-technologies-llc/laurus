@@ -1,3 +1,5 @@
+use crate::overlay::SheetId;
+
 pub type Result<T> = std::result::Result<T, Error>;
 
 #[derive(Debug, thiserror::Error)]
@@ -16,6 +18,14 @@ pub enum Error {
     NoSuchCorner { corner: u32, corners: usize },
     #[error("a view of no pixels sees nothing")]
     NothingToSee,
+    #[error("nothing was put up as the sheet {}", sheet.0)]
+    NoSuchSheet { sheet: SheetId },
+    #[error("{indices} indices from {first_index} are drawn of an overlay that has {held}")]
+    PieceOutOfItsIndices {
+        first_index: u32,
+        indices: u32,
+        held: usize,
+    },
 }
 
 #[cfg(test)]

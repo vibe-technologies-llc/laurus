@@ -1,6 +1,7 @@
 use std::iter;
 
 use laurus_color::ImageDescription;
+use laurus_platform::Size;
 use laurus_vk::{Canvas, Format, Graph, Pipeline, Recorder, Sampler, Timed};
 
 use crate::{
@@ -8,6 +9,7 @@ use crate::{
     error::{Error, Result},
     eye::{Eye, Shot},
     gpu::Gpu,
+    overlay::{LIGHT, Layer, Overlay, unsignalled},
     painter::Painter,
     renderer::developed_into,
     shaders::developed,
@@ -20,6 +22,8 @@ pub struct Studio {
     recorder: Recorder,
     painter: Painter,
     developed: Pipeline,
+    underneath: Pipeline,
+    layer: Layer,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -66,6 +70,8 @@ impl Studio {
             recorder: Recorder::new(gpu.device())?,
             painter: Painter::new(gpu)?,
             developed: developed_into(&canvas)?,
+            underneath: developed_into(&Canvas::of_pictures(gpu.device(), LIGHT))?,
+            layer: Layer::new(gpu, &canvas)?,
         })
     }
 
@@ -74,6 +80,16 @@ impl Studio {
         world: &World,
         shots: impl IntoIterator<Item = Shot<'a>>,
         pixels: &ImageDescription,
+    ) -> Result<Filmed> {
+        self.filmed_under(world, shots, pixels, None)
+    }
+
+    pub fn filmed_under<'a>(
+        &mut self,
+        world: &World,
+        shots: impl IntoIterator<Item = Shot<'a>>,
+        pixels: &ImageDescription,
+        overlay: Option<(&Overlay<'_>, Size)>,
     ) -> Result<Filmed> {
         let mut shots = shots.into_iter().peekable();
         let mut eye = Eye::new();
@@ -91,7 +107,7 @@ impl Studio {
         let mut times = Times::default();
 
         while let Some(shot) = shots.next() {
-            let last = shots.peek().is_none().then_some(pixels);
+            let last = shots.peek().is_none().then_some((pixels, overlay));
             let filmed = self.filmed_once(world, &mut eye, &shot, last)?;
 
             times.adds(self.recorder.timed());
@@ -112,25 +128,44 @@ impl Studio {
         world: &World,
         eye: &mut Eye,
         shot: &Shot<'_>,
-        pixels: Option<&ImageDescription>,
+        pixels: Option<(&ImageDescription, Option<(&Overlay<'_>, Size)>)>,
     ) -> Result<Option<Filmed>> {
         let readied = eye.readied(world, shot)?;
         let mut graph = Graph::new();
 
         let painted = self.painter.painted(&mut graph, world, eye, &readied)?;
         let readings = match pixels {
-            Some(pixels) => {
+            Some((pixels, overlay)) => {
                 let display =
                     display_seen_under(pixels, shot.view.white).ok_or(Error::NoDisplay)?;
-                let blank = graph.picture(shot.size, Format::FourFloats);
+                let (format, display_under, developed) = match overlay {
+                    None => (Format::FourFloats, display, &self.developed),
+                    Some(_) => (LIGHT, unsignalled(&display), &self.underneath),
+                };
+                let blank = graph.picture(shot.size, format);
 
-                let shown = graph
-                    .fill(blank, &self.developed, &display.bytes())
+                let under = graph
+                    .fill(blank, developed, &display_under.bytes())
                     .reads(developed::bound::WORKING, painted.light)
                     .reads(developed::bound::METERED, painted.metered)
                     .reads(developed::bound::GLARE, painted.glare)
                     .samples_with(developed::bound::SMOOTH, Sampler::SmoothHeldAtTheEdge)
                     .picture();
+                let shown = match overlay {
+                    None => under,
+
+                    Some((overlay, size)) => {
+                        let whole = graph.picture(size, Format::FourFloats);
+
+                        self.layer.lay(
+                            &mut graph,
+                            overlay,
+                            under,
+                            (whole, size),
+                            (pixels, display),
+                        )?
+                    }
+                };
 
                 Some((graph.read(painted.light), graph.read(shown)))
             }

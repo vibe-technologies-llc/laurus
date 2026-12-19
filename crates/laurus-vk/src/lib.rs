@@ -26,8 +26,8 @@ pub use crate::{
     error::{Error, Memory, Op, Refusals, Refused, Result},
     format::Format,
     graph::{
-        Draw, Filling, Graph, Kept, Misdeclared, Over, Pass, Picture, Ran, Reading, Recorder,
-        Records, Shared, Structure, Timed,
+        Clip, Draw, Filling, Flat, Graph, Kept, Misdeclared, Over, Pass, Picture, Ran, Reading,
+        Recorder, Records, Shared, Structure, Timed,
     },
     heap::{Heap, Placed},
     instance::{Complaint, Complaints, Instance, Validation},

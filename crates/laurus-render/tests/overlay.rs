@@ -1,0 +1,208 @@
+use std::time::Duration;
+
+use glam::{DVec3, Vec3};
+use laurus_color::{ImageDescription, Luminances, Primaries, Transfer};
+use laurus_platform::Size;
+use laurus_render::{
+    Area, Corner, Effort, Error, Exposure, Gpu, Overlay, Piece, Scene, SheetId, Sheets, Shot, Sky,
+    Studio, Validation, View, World,
+};
+
+use crate::gpu_is_skipped;
+
+const WHOLE: Size = Size {
+    width: 64,
+    height: 32,
+};
+const WORLD_IN: Area = Area {
+    at: [32, 8],
+    size: Size {
+        width: 24,
+        height: 16,
+    },
+};
+const PLAIN: SheetId = SheetId(1);
+const SRGB: ImageDescription = ImageDescription {
+    transfer: Transfer::Srgb,
+    ..ImageDescription::UNDESCRIBED
+};
+const WIDE: ImageDescription = ImageDescription {
+    primaries: Primaries::BT2020,
+    transfer: Transfer::Pq,
+    luminances: Luminances {
+        minimum: 0.005,
+        maximum: 1000.0,
+        reference: 200.0,
+    },
+    target: None,
+};
+
+fn square(from: [f32; 2], to: [f32; 2], colour: [u8; 4]) -> [Corner; 4] {
+    [from, [to[0], from[1]], to, [from[0], to[1]]].map(|at| Corner {
+        at,
+        within: [0.5, 0.5],
+        colour,
+    })
+}
+
+fn pixel(of: &[[f32; 4]], x: u32, y: u32) -> [f32; 3] {
+    let [red, green, blue, _] = of[(y * WHOLE.width + x) as usize];
+
+    [red, green, blue]
+}
+
+fn near(found: [f32; 3], wanted: [f32; 3]) -> bool {
+    found
+        .iter()
+        .zip(wanted)
+        .all(|(found, wanted)| (found - wanted).abs() < 0.004)
+}
+
+#[test]
+fn what_is_laid_over_the_world_covers_it_and_the_world_keeps_to_its_place() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let gpu = Gpu::without_a_window(c"laurus tests", Validation::Required).expect("a device");
+
+    let world = World::new(&gpu).expect("a world");
+    let mut studio = Studio::new(&gpu).expect("a studio");
+    let mut sheets = Sheets::new(&gpu);
+    let one = Size {
+        width: 1,
+        height: 1,
+    };
+
+    sheets.put(PLAIN, one, &[[255; 4]]).expect("a sheet");
+
+    let corners = [
+        square([0.0, 0.0], [16.0, 32.0], [255, 0, 0, 255]),
+        square([32.0, 0.0], [40.0, 32.0], [64, 64, 64, 128]),
+        square([48.0, 0.0], [64.0, 32.0], [0, 0, 255, 255]),
+    ];
+    let indices: Vec<u32> = (0..3)
+        .flat_map(|of| [0, 1, 2, 0, 2, 3].map(|corner| of * 4 + corner))
+        .collect();
+    let pieces = [
+        Piece {
+            first_index: 0,
+            indices: 12,
+            sheet: PLAIN,
+            within: Area::whole(WHOLE),
+        },
+        Piece {
+            first_index: 12,
+            indices: 6,
+            sheet: PLAIN,
+            within: Area {
+                at: [48, 0],
+                size: Size {
+                    width: 1000,
+                    height: 4,
+                },
+            },
+        },
+    ];
+
+    let overlay = Overlay {
+        corners: corners.as_flattened(),
+        indices: &indices,
+        pieces: &pieces,
+        sheets: &sheets,
+        world_in: WORLD_IN,
+    };
+    let looking_up = Shot {
+        scene: Scene {
+            placings: &[],
+            lamps: &[],
+            sky: Sky::default(),
+            fog: None,
+        },
+        view: View {
+            position: DVec3::ZERO,
+            toward: Vec3::Y,
+            up: Vec3::NEG_Z,
+            vertical_field: 1.0,
+            exposure: Exposure::Held { stops: -9.0 },
+            white: None,
+        },
+        effort: Effort::REFERENCE,
+        size: WORLD_IN.size,
+        since_the_last: Duration::MAX,
+    };
+
+    let mut seen = |overlay: &Overlay<'_>, pixels: &ImageDescription| {
+        studio
+            .filmed_under(&world, [looking_up], pixels, Some((overlay, WHOLE)))
+            .map(|filmed| filmed.developed)
+    };
+
+    let shown = seen(&overlay, &SRGB).expect("a picture");
+    let bare = pixel(&shown, 44, 20);
+    let veiled = pixel(&shown, 36, 20);
+
+    assert!(near(pixel(&shown, 8, 20), [1.0, 0.0, 0.0]));
+    assert!(near(pixel(&shown, 20, 20), [0.0; 3]));
+    assert!(near(pixel(&shown, 50, 2), [0.0, 0.0, 1.0]));
+    assert!(near(pixel(&shown, 60, 20), [0.0; 3]));
+    assert!(near(pixel(&shown, 44, 2), [0.0; 3]));
+    assert!(near(pixel(&shown, 36, 2), [64.0 / 255.0; 3]));
+    assert!(bare[2] > 0.1, "{bare:?}");
+    assert!(
+        near(
+            veiled,
+            bare.map(|under| 64.0 / 255.0 + under * (1.0 - 128.0 / 255.0))
+        ),
+        "{bare:?} {veiled:?}"
+    );
+
+    let wide = seen(&overlay, &WIDE).expect("a picture");
+    let [red, green, blue] = pixel(&wide, 8, 20);
+
+    assert!(red > green && green > blue && blue > 0.05, "{red} {green}");
+
+    let of_nothing = [Piece {
+        sheet: SheetId(2),
+        ..pieces[0]
+    }];
+    let too_far = [Piece {
+        first_index: 12,
+        indices: 9,
+        ..pieces[0]
+    }];
+
+    assert!(matches!(
+        seen(
+            &Overlay {
+                pieces: &of_nothing,
+                ..overlay
+            },
+            &SRGB
+        ),
+        Err(Error::NoSuchSheet { sheet: SheetId(2) })
+    ));
+    assert!(matches!(
+        seen(
+            &Overlay {
+                pieces: &too_far,
+                ..overlay
+            },
+            &SRGB
+        ),
+        Err(Error::PieceOutOfItsIndices { held: 18, .. })
+    ));
+
+    let empty = seen(
+        &Overlay {
+            pieces: &[],
+            ..overlay
+        },
+        &SRGB,
+    )
+    .expect("a picture");
+
+    assert!(near(pixel(&empty, 44, 20), bare));
+    assert!(near(pixel(&empty, 8, 20), [0.0; 3]));
+    assert_eq!(gpu.complaints().heard, 0, "{:?}", gpu.complaints().kept);
+}

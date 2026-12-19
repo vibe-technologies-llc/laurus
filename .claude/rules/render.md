@@ -285,6 +285,19 @@ world it must eventually hold, not for the test scene in front of it.
   (`frames_presented_through_vulkan_put_the_window_on_screen`,
   `the_picture_follows_the_scale_of_the_output_it_is_on`).
 
+## What lies over the world
+
+- **An `Overlay` is corners, indices and pieces**, each piece of one sheet and cut to an area, in
+  pixels of the whole picture and premultiplied; `world_in` says where in it the world is seen and
+  at what size it is rendered, so a viewport costs what its own pixels cost. It names no toolkit:
+  the editor's and a game's own panels come in the same way.
+- **`Sheets` are its pictures**, put up whole whenever they change, and one that is asked for and not
+  there is `NoSuchSheet`.
+- **`Layer` draws it in two passes**: the pieces into a picture of their own, and that over the
+  world while both are encoded (`color.md`). Without an overlay the world is developed straight into
+  the swapchain. `Studio::filmed_under` gives the same without a window, which is how a panel is
+  looked at by a test.
+
 ## Memory
 
 - **Memory is taken from the driver in blocks and divided inside `laurus-vk`.** A driver
@@ -379,7 +392,8 @@ replaced in the middle of play stalls nothing. A command buffer waits on the sam
 - **`Raster` draws a list of `Draw`s from a heap** into several pictures and a depth picture.
   There is no vertex input: the vertex stage reads the heap by the index it is given, and a
   draw's number arrives as its first instance. Depth is reversed, cleared to nothing and passed
-  by what is nearer, in the pipeline and nowhere else. Over what is there or over nothing is
+  by what is nearer, in the pipeline and nowhere else. `raster_flat` draws without a heap, each
+  `Flat` so many corners cut to a `Clip`, and `laying_over` blends premultiplied colour. Over what is there or over nothing is
   said as each target is named (`Over`). What is drawn is what a ray through the pixel hits
   (`what_is_rasterized_is_what_a_ray_through_the_pixel_hits`).
 - **`laurus-vk`'s own tests draw with shaders of their own**, `tests/shaders`, built by its

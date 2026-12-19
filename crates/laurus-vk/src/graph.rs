@@ -56,6 +56,24 @@ pub struct Draw {
     pub number: u32,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Clip {
+    pub at: [u32; 2],
+    pub size: Size,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Flat {
+    pub corners: u32,
+    pub number: u32,
+    pub within: Clip,
+}
+
+enum Drawing<'a> {
+    Indexed { indices: &'a Heap, draws: Vec<Draw> },
+    Flat(Vec<Flat>),
+}
+
 #[derive(Clone, Debug)]
 pub struct Shared(Arc<[u8]>);
 
@@ -97,8 +115,7 @@ enum Does<'a> {
     },
     Raster {
         pipeline: &'a Raster,
-        indices: &'a Heap,
-        draws: Vec<Draw>,
+        drawing: Drawing<'a>,
         onto: Vec<Onto>,
         depth: Option<Onto>,
     },
@@ -305,14 +322,26 @@ impl<'a> Graph<'a> {
         draws: Vec<Draw>,
         pushed: &[u8],
     ) -> Pass<'_, 'a> {
+        self.drawn(pipeline, Drawing::Indexed { indices, draws }, pushed)
+    }
+
+    pub fn raster_flat(
+        &mut self,
+        pipeline: &'a Raster,
+        draws: Vec<Flat>,
+        pushed: &[u8],
+    ) -> Pass<'_, 'a> {
+        self.drawn(pipeline, Drawing::Flat(draws), pushed)
+    }
+
+    fn drawn(&mut self, pipeline: &'a Raster, drawing: Drawing<'a>, pushed: &[u8]) -> Pass<'_, 'a> {
         let said = pipeline.laid().takes(pushed);
 
         self.heard(said);
         self.pass(
             Does::Raster {
                 pipeline,
-                indices,
-                draws,
+                drawing,
                 onto: Vec::new(),
                 depth: None,
             },

@@ -5,7 +5,7 @@ use laurus_platform::Size;
 use parking_lot::Mutex;
 
 use super::{
-    Bound, Clock, Does, Graph, Onto, Over, Reading, Shared, THE_FRAME, Timed, Work,
+    Bound, Clock, Does, Drawing, Graph, Onto, Over, Reading, Shared, THE_FRAME, Timed, Work,
     plan::{Declared, Plan, Version},
     state::{Moved, State, Use},
 };
@@ -224,7 +224,10 @@ impl Work<'_> {
             _ => true,
         });
         let indexed = match &self.does {
-            Does::Raster { indices, .. } => indices.is_of(device),
+            Does::Raster {
+                drawing: Drawing::Indexed { indices, .. },
+                ..
+            } => indices.is_of(device),
             _ => true,
         };
 
@@ -358,6 +361,26 @@ impl Work<'_> {
         };
 
         bound.chain(done).collect()
+    }
+}
+
+impl Drawing<'_> {
+    fn stays_within_its_indices(&self) -> Result<()> {
+        let Self::Indexed { indices, draws } = self else {
+            return Ok(());
+        };
+        let most = indices.bytes() / BYTES_OF_AN_INDEX;
+
+        match draws
+            .iter()
+            .find(|draw| u64::from(draw.first_index) + u64::from(draw.indices) > most)
+        {
+            Some(past) => Err(Error::IndicesPastTheEnd {
+                first_index: past.first_index,
+                indices: past.indices,
+            }),
+            None => Ok(()),
+        }
     }
 }
 
@@ -975,28 +998,26 @@ impl Recorder {
 
                 Does::Raster {
                     pipeline,
-                    indices,
-                    draws,
+                    drawing,
                     onto,
                     depth,
                 } => {
                     let targets = Targets::of(onto, depth.as_ref(), &place_of)
                         .filter(|targets| pipeline.draws_into(&targets.formats, targets.depth_of))
                         .ok_or(Error::DrawsIntoOthers)?;
-                    let most = indices.bytes() / BYTES_OF_AN_INDEX;
 
-                    if let Some(past) = draws
-                        .iter()
-                        .find(|draw| u64::from(draw.first_index) + u64::from(draw.indices) > most)
-                    {
-                        return Err(Error::IndicesPastTheEnd {
-                            first_index: past.first_index,
-                            indices: past.indices,
-                        });
-                    }
-
+                    drawing.stays_within_its_indices()?;
                     targets.begin(&raw, commands);
-                    pipeline.draw(commands, targets.extent, indices, draws);
+
+                    match drawing {
+                        Drawing::Indexed { indices, draws } => {
+                            pipeline.draw(commands, targets.extent, indices, draws);
+                        }
+
+                        Drawing::Flat(draws) => {
+                            pipeline.draw_flat(commands, targets.extent, draws);
+                        }
+                    }
 
                     unsafe { raw.cmd_end_rendering(commands) };
                 }
