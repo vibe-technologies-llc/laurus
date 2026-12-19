@@ -6,6 +6,7 @@ use std::{
 use ash::vk;
 use laurus_core::Coding;
 use laurus_platform::Size;
+use rayon::prelude::*;
 
 use crate::{
     device::{self, Device},
@@ -32,6 +33,19 @@ pub struct Pixels<'a> {
     pub levels: &'a [&'a [u8]],
 }
 
+fn aligned(bytes: u64) -> u64 {
+    bytes.next_multiple_of(16)
+}
+
+impl Pixels<'_> {
+    pub fn staged_bytes(&self) -> u64 {
+        self.levels
+            .iter()
+            .map(|level| aligned(level.len() as u64))
+            .sum()
+    }
+}
+
 struct ToAHeap {
     from: Buffer,
     into: Placed,
@@ -41,6 +55,16 @@ struct ToATexture {
     from: Buffer,
     into: Arc<Sampled>,
     regions: Vec<vk::BufferImageCopy>,
+}
+
+impl ToATexture {
+    fn write(&mut self, pixels: &Pixels<'_>) -> Result<()> {
+        for (region, bytes) in self.regions.iter().zip(pixels.levels) {
+            self.from.write(region.buffer_offset, bytes)?;
+        }
+
+        Ok(())
+    }
 }
 
 struct Batch {
@@ -112,7 +136,7 @@ impl Load {
         Ok(placed)
     }
 
-    pub fn texture(&mut self, pixels: &Pixels<'_>) -> Result<Texture> {
+    fn prepared(&self, pixels: &Pixels<'_>) -> Result<(Texture, ToATexture)> {
         let Pixels {
             format,
             size,
@@ -129,7 +153,17 @@ impl Load {
             });
         }
 
-        let mut together = Vec::new();
+        let most = self.device.largest_picture();
+
+        if size.width > most || size.height > most {
+            return Err(Error::PictureTooLarge {
+                width: size.width,
+                height: size.height,
+                most,
+            });
+        }
+
+        let mut offset = 0;
         let mut regions = Vec::with_capacity(levels.len());
 
         for (level, bytes) in (0..).zip(levels) {
@@ -148,7 +182,7 @@ impl Load {
 
             regions.push(
                 vk::BufferImageCopy::default()
-                    .buffer_offset(together.len() as u64)
+                    .buffer_offset(offset)
                     .image_subresource(vk::ImageSubresourceLayers {
                         aspect_mask: format.aspect(),
                         mip_level: level,
@@ -161,19 +195,55 @@ impl Load {
                         depth: 1,
                     }),
             );
-            together.extend_from_slice(bytes);
-            together.resize(together.len().next_multiple_of(16), 0);
+            offset += aligned(wanted);
         }
 
         let texture = Texture::new(&self.device, format, size, count, &self.landing)?;
-
-        self.to_textures.push(ToATexture {
-            from: self.staged(&together)?,
+        let copy = ToATexture {
+            from: Buffer::new(
+                &self.device,
+                offset,
+                vk::BufferUsageFlags::TRANSFER_SRC,
+                Memory::WrittenByTheHost,
+            )?,
             into: Arc::clone(texture.sampled()),
             regions,
-        });
+        };
+
+        Ok((texture, copy))
+    }
+
+    pub fn texture(&mut self, pixels: &Pixels<'_>) -> Result<Texture> {
+        let (texture, mut copy) = self.prepared(pixels)?;
+
+        copy.write(pixels)?;
+        self.to_textures.push(copy);
 
         Ok(texture)
+    }
+
+    pub fn textures(&mut self, pixels: &[Pixels<'_>]) -> Result<Vec<Texture>> {
+        if let [one] = pixels {
+            return Ok(vec![self.texture(one)?]);
+        }
+
+        let mut textures = Vec::with_capacity(pixels.len());
+        let mut copies = Vec::with_capacity(pixels.len());
+
+        for one in pixels {
+            let (texture, copy) = self.prepared(one)?;
+
+            textures.push(texture);
+            copies.push(copy);
+        }
+
+        copies
+            .par_iter_mut()
+            .zip(pixels)
+            .try_for_each(|(copy, one)| copy.write(one))?;
+        self.to_textures.extend(copies);
+
+        Ok(textures)
     }
 
     pub fn bottom(&mut self, triangles: &Triangles<'_>) -> Result<Bottom> {

@@ -178,20 +178,23 @@ pub fn textures_of(
             .collect::<std::result::Result<Vec<_>, _>>()
             .map_err(|source| Error::Asset { source })?;
 
-        for texture in read {
-            textures.push(
-                loader
-                    .texture(&Texels {
-                        coding: texture.coding,
-                        size: Size {
-                            width: texture.width,
-                            height: texture.height,
-                        },
-                        levels: &texture.levels,
-                    })
-                    .map_err(|source| Error::Render { source })?,
-            );
-        }
+        let texels: Vec<_> = read
+            .iter()
+            .map(|texture| Texels {
+                coding: texture.coding,
+                size: Size {
+                    width: texture.width,
+                    height: texture.height,
+                },
+                levels: &texture.levels,
+            })
+            .collect();
+
+        textures.extend(
+            loader
+                .textures(&texels)
+                .map_err(|source| Error::Render { source })?,
+        );
     }
 
     Ok(textures)

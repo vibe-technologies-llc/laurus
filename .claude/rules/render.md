@@ -604,6 +604,11 @@ replaced in the middle of play stalls nothing. A command buffer waits on the sam
   (`a_heap_holds_memory_under_what_is_placed_in_it_and_gives_it_back`). Binding is work of the
   lane loads go to: it waits for what that lane was given before and the next submission waits for
   it. Read this way a frame costs what it did from an ordinary buffer.
+- **Textures are staged side by side** (`Load::textures`). Slots are taken in order, then workers write the levels
+  straight to separate mapped buffers, each level starting on a 16-byte boundary. `Loader::textures` counts the padding
+  after shedding levels and splits the batch at the same 256 MiB limit as other uploads. In five warm development
+  runs of Bistro the median time spent staging textures including intervening submissions fell from 407 to 241 ms
+  (`textures_staged_together_keep_their_order_and_their_padded_levels` checks the pixels).
 - **A texture is a slot in one table for the whole device.** A shader declares
   `Texture2D textures[]` alone in a set and the table is bound to it without the pass saying
   so; a material holds the number. The table is only written once a texture has landed, and a

@@ -548,23 +548,51 @@ impl Loader {
     }
 
     pub fn texture(&mut self, texels: &Texels<'_>) -> Result<TextureId> {
-        let bytes = texels.levels.iter().map(|level| level.len() as u64).sum();
-        let shed = levels_shed(bytes, self.finest, texels.levels.len() as u32);
-        let levels: Vec<&[u8]> = texels
-            .levels
+        Ok(self.textures(&[*texels])?[0])
+    }
+
+    pub fn textures(&mut self, texels: &[Texels<'_>]) -> Result<Vec<TextureId>> {
+        let first = self.textures.len();
+        let kept: Vec<_> = texels
             .iter()
-            .skip(shed as usize)
-            .map(Vec::as_slice)
+            .map(|one| {
+                let bytes = one.levels.iter().map(|level| level.len() as u64).sum();
+                let shed = levels_shed(bytes, self.finest, one.levels.len() as u32);
+                let levels: Vec<_> = one
+                    .levels
+                    .iter()
+                    .skip(shed as usize)
+                    .map(Vec::as_slice)
+                    .collect();
+
+                (one.coding, size_after(one.size, shed), levels)
+            })
             .collect();
 
-        self.staging(levels.iter().map(|level| level.len() as u64).sum())?;
-        self.textures.push(self.load.texture(&Pixels {
-            format: texels.coding.into(),
-            size: size_after(texels.size, shed),
-            levels: &levels,
-        })?);
+        let mut batch = Vec::new();
 
-        Ok(TextureId(self.textures.len() as u32 - 1))
+        for (coding, size, levels) in &kept {
+            let pixels = Pixels {
+                format: (*coding).into(),
+                size: *size,
+                levels,
+            };
+            let bytes = pixels.staged_bytes();
+
+            if !batch.is_empty() && self.staged + bytes > BYTES_STAGED_AT_ONCE {
+                self.textures.extend(self.load.textures(&batch)?);
+                batch.clear();
+            }
+
+            self.staging(bytes)?;
+            batch.push(pixels);
+        }
+
+        self.textures.extend(self.load.textures(&batch)?);
+
+        Ok((first..self.textures.len())
+            .map(|index| TextureId(index as u32))
+            .collect())
     }
 
     pub fn material(&mut self, material: &Material) -> Result<MaterialId> {

@@ -1526,6 +1526,7 @@ dependencies = [
  "laurus-platform",
  "laurus-shader",
  "parking_lot 0.13.0",
+ "rayon",
  "thiserror",
  "tracing",
  "wayland-client",

@@ -9,7 +9,6 @@ What is shipped and slower than it should be, with what was measured. `ROADMAP.m
   pass left out where the last frames hid little.
 - [M] **Pipelines compiled side by side** (`render.md`). A first start, or one after a change of the driver or the shaders,
   compiles them one after another for four seconds; every later one takes them from the disk.
-- [S] **Textures laid out by more than one thread.** One writes the 1.9 GB of Bistro at 7 to 9 GB/s, where eight reached 29.
 - [S] **The still path tracer 0.6% slower in Bistro**, 135.4 ms where it was 134.6, and 0.2% in Intel's Sponza, since the table
   of materials is a `Ledger` or since calls are loaded by their core names; which of the two is not known.
 

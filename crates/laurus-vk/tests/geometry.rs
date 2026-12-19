@@ -763,6 +763,71 @@ fn is_sampled_by_its_slot_once_it_is(finished: impl FnOnce(Load) -> Result<(), E
 }
 
 #[test]
+fn textures_staged_together_keep_their_order_and_their_padded_levels() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let mut bench = Bench::set_up();
+
+    let mut load = Load::new(&bench.device);
+    let red = [255, 0, 0, 255];
+    let blue = [0, 0, 255, 255];
+
+    let first = Pixels {
+        format: Format::FourBytes,
+        size: Size {
+            width: 3,
+            height: 1,
+        },
+        levels: &[&red.repeat(3), &blue],
+    };
+    let second = Pixels {
+        levels: &[&blue.repeat(3), &red],
+        ..first
+    };
+    let broken = Pixels {
+        levels: &[&red.repeat(3), &[]],
+        ..first
+    };
+
+    assert_eq!(first.staged_bytes(), 32);
+    assert!(matches!(
+        load.textures(&[first, broken]),
+        Err(Error::LevelBytesDiffer { level: 1, .. })
+    ));
+
+    let textures = load.textures(&[first, second]).expect("two textures");
+
+    assert_eq!(textures.len(), 2);
+    assert!(textures.iter().all(|texture| !texture.has_landed()));
+
+    load.finish().expect("a load that landed");
+
+    let pipeline = Compute::new(&bench.device, &textured::PROGRAM, &textured::COMPUTE_MAIN)
+        .expect("a pipeline");
+    let mut colour = |index: usize, level| {
+        sampled(
+            &mut bench,
+            &pipeline,
+            Chosen {
+                texture: textures[index].slot(),
+                level,
+            },
+        )
+    };
+
+    assert_eq!(colour(0, 0.0), [1.0, 0.0, 0.0, 1.0]);
+    assert_eq!(colour(0, 1.0), [0.0, 0.0, 1.0, 1.0]);
+    assert_eq!(colour(1, 0.0), [0.0, 0.0, 1.0, 1.0]);
+    assert_eq!(colour(1, 1.0), [1.0, 0.0, 0.0, 1.0]);
+
+    drop(textures);
+    drop(pipeline);
+    bench.heard_nothing();
+}
+
+#[test]
 fn a_texture_is_sampled_by_its_slot_and_a_slot_let_go_is_white() {
     if gpu_is_skipped() {
         return;
