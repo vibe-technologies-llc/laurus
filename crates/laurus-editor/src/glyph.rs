@@ -275,6 +275,9 @@ mod tests {
     #[test]
     fn the_fonts_have_every_glyph_that_is_shown() {
         let context = Context::default();
+
+        crate::look::dressed(&context);
+
         let mut missing = Vec::new();
 
         let mut output = context.run_ui(RawInput::default(), |ui| {

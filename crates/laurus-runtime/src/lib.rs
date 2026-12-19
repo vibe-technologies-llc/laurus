@@ -60,6 +60,7 @@ mod water;
 
 pub use laurus_asset::Plant;
 pub use laurus_input::{Binding, Source};
+pub use laurus_interface::INTER;
 pub use laurus_platform::{Event, Extent, Key, Press, Request, Size};
 pub use laurus_render::{
     Aspect, Complaints, Effort, Gpu, Overlay, Reveal, Room, Timed, Traced, Turns, Validation,

@@ -102,8 +102,10 @@ owns its window or its renderer, which here must stay one picture in one colour 
 A game's own words are shaped by **`cosmic-text`**, pure Rust, with `swash` to rasterize and without
 the feature that searches the system's fonts: what a game looks like does not depend on the machine.
 It shapes every script, breaks lines and falls back between fonts, where egui's own text does
-neither of the first two well, and egui stays out of games. The fonts built in are those of
-**`epaint_default_fonts`**, data alone, which the editor carries already.
+neither of the first two well, and egui stays out of games. The signs built in are those of
+**`epaint_default_fonts`**, data alone, which the editor carries already. The letters are Inter 4.1, and the
+editor's fixed-width ones JetBrains Mono 2.304: the regular weight of each as its makers released it, under
+the SIL Open Font License, which lies beside it in the `fonts` folder of `laurus-interface` and `laurus-editor`.
 
 Each further one is argued in this list when it lands. The pure-Rust
 crate is tried first, every time.

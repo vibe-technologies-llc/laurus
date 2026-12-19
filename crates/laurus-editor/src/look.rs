@@ -1,11 +1,16 @@
+use std::sync::Arc;
+
 use egui::{
-    Button, Color32, Context, CornerRadius, FontId, Margin, Response, RichText, Stroke, Style,
-    TextEdit, TextStyle, Theme, Ui, Visuals,
+    Button, Color32, Context, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, Margin,
+    Response, RichText, Stroke, Style, TextEdit, TextStyle, Theme, Ui, Visuals,
     style::{Selection, WidgetVisuals},
     vec2,
 };
+use laurus_runtime::INTER;
 
 use crate::glyph::Icon;
+
+const JETBRAINS_MONO: &[u8] = include_bytes!("../fonts/JetBrainsMono-Regular.ttf");
 
 pub const UNDER_ALL: Color32 = Color32::from_rgb(14, 16, 20);
 pub const WINDOW: Color32 = Color32::from_rgb(22, 24, 29);
@@ -137,7 +142,28 @@ fn style(style: &mut Style) {
     style.animation_time = 0.1;
 }
 
+fn fonts() -> FontDefinitions {
+    let mut fonts = FontDefinitions::default();
+
+    for (family, name, font) in [
+        (FontFamily::Proportional, "Inter", INTER),
+        (FontFamily::Monospace, "JetBrains Mono", JETBRAINS_MONO),
+    ] {
+        fonts
+            .font_data
+            .insert(name.to_owned(), Arc::new(FontData::from_static(font)));
+        fonts
+            .families
+            .entry(family)
+            .or_default()
+            .insert(0, name.to_owned());
+    }
+
+    fonts
+}
+
 pub fn dressed(context: &Context) {
+    context.set_fonts(fonts());
     context.set_theme(Theme::Dark);
     context.all_styles_mut(style);
 }

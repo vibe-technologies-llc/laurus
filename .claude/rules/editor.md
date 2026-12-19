@@ -70,7 +70,9 @@ goes in the window, which events the world hears and where the eye stands.
   (`a_shortcut_follows_the_letter_and_not_the_place_on_the_board`).
 - **A sheet of glyphs that changes in part is put whole**, from a copy kept beside it: it happens only
   while new glyphs appear.
-- The dark surfaces, blue accent, type and spacing live in `look.rs`. Body text keeps at least 4.5:1
+- The dark surfaces, blue accent, type and spacing live in `look.rs`. Words are in Inter, the same file
+  games have (`INTER`), and what lines up in columns in JetBrains Mono; egui's own fonts stand behind them
+  for a glyph they lack. Body text keeps at least 4.5:1
   contrast (`text_has_enough_contrast_on_every_surface_it_is_drawn_on`). Icons are drawn in points
   in `glyph.rs`, whose test fails on a glyph the fonts lack.
 - A fresh dock takes its proportions from the first frame in points. The display scale is given

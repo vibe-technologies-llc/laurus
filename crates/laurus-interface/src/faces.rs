@@ -11,6 +11,8 @@ use cosmic_text::{
 
 use crate::sheet::Image;
 
+pub const INTER: &[u8] = include_bytes!("../fonts/Inter-Regular.ttf");
+
 const LINE: f32 = 1.25;
 const LOCALE: &str = "en";
 const MOST_LETTERS: usize = 1 << 16;
@@ -78,7 +80,7 @@ impl Default for Faces {
             frame: 0,
         };
 
-        faces.give("", epaint_default_fonts::UBUNTU_LIGHT.to_vec());
+        faces.give("", INTER.to_vec());
 
         for signs in [
             epaint_default_fonts::NOTO_EMOJI_REGULAR,

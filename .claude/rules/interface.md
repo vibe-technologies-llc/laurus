@@ -114,6 +114,6 @@ changed, and the script reads the value off the part: `with_it.slider.at`, `with
   captures and the viewport alike, in the world's own area. A debug view leaves it out, and the editor
   can.
 - Colours are authored in the working space and drawn in BT.709, eight bits each, as the editor is.
-- **Letters are shaped by `cosmic-text`** and come from Ubuntu Light and two fonts of signs built in,
+- **Letters are shaped by `cosmic-text`** and come from Inter and two fonts of signs built in,
   or from the file `words` names in `font`, found as a model is. A font that is missing or none is
   said once in the log and stood in for.
