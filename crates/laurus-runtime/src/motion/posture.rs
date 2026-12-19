@@ -511,7 +511,12 @@ impl Posture {
             .stands_under(&self.playing(), &above, self.carries)
     }
 
-    pub(super) fn stands(&mut self, over: Vec<LaidOver>, trodden: Option<Trodden>, bends: &[Bend]) {
+    pub(super) fn stands(
+        &mut self,
+        over: Vec<LaidOver>,
+        trodden: Option<Trodden>,
+        bends: &[Bend],
+    ) -> bool {
         let was_trodden = self.is_trodden;
 
         self.is_trodden = trodden
@@ -521,7 +526,7 @@ impl Posture {
         let is_bent = !bends.is_empty() || !self.seen.is_empty() || was_trodden || self.is_trodden;
 
         if !self.stands.is_empty() && self.over == over && !is_bent {
-            return;
+            return false;
         }
 
         let (mut stands, treading) = match trodden {
@@ -543,10 +548,17 @@ impl Posture {
             .filter_map(|bend| self.bent(bend, &mut stands))
             .collect();
         self.over = over;
+
+        if self.stands == stands {
+            return false;
+        }
+
         self.poses = (0..self.rig.skins.len())
             .map(|skin| Pose::of(self.rig.bends(skin, &stands)))
             .collect();
         self.stands = stands;
+
+        true
     }
 
     fn bent(&self, bend: &Bend, stands: &mut [Affine3A]) -> Option<(Entity, Quat)> {

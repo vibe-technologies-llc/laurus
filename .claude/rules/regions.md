@@ -57,7 +57,8 @@ region.reach = 250.0
 ## While it is edited
 
 Everything is unfolded, since all of it can be chosen and written back, but what is in a far region is
-`Afar`: its models are neither loaded nor drawn and its lamps are out (`far_regions_fade`).
+`Afar`: its models are neither loaded nor drawn and its lamps are out (`far_regions_fade`,
+`what_is_in_a_region_is_placed_only_while_one_is_near_it`).
 
 What a script `bring`s is unfolded whole, regions in it and all.
 

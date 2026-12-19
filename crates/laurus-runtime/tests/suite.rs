@@ -7,6 +7,7 @@ mod presenting;
 mod regions;
 mod scripting;
 mod staging;
+mod standing;
 mod strewn;
 mod terrains;
 mod walking;

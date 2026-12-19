@@ -690,7 +690,9 @@ fn move_on(world: &mut World, passed: Option<Duration>) {
                 .as_ref()
                 .is_some_and(|motion| !is_over && !motion.carries.is_empty());
 
-            let went = posture.follows(motion, passing, gaits);
+            let went = posture
+                .bypass_change_detection()
+                .follows(motion, passing, gaits);
 
             carries.then_some((entity, went))
         })
@@ -720,7 +722,14 @@ fn move_on(world: &mut World, passed: Option<Duration>) {
         .collect::<Vec<_>>()
         .into_par_iter()
         .for_each(|(entity, mut posture, over, trodden)| {
-            posture.stands(over, trodden, bends.get(&entity).map_or(&[], Vec::as_slice));
+            let bends = bends.get(&entity).map_or(&[][..], Vec::as_slice);
+
+            if posture
+                .bypass_change_detection()
+                .stands(over, trodden, bends)
+            {
+                posture.set_changed();
+            }
         });
 
     what_is_gripped_follows(world);

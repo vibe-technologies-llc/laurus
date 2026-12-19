@@ -1,5 +1,6 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
+    iter,
     sync::{
         Arc, LazyLock,
         atomic::{AtomicU64, Ordering},
@@ -135,20 +136,51 @@ impl Placings {
         }
     }
 
-    pub fn stand_as(&mut self, placings: impl IntoIterator<Item = Placing>) -> Vec<u32> {
-        let mut stood: BTreeMap<(u64, MeshId), Vec<u32>> = BTreeMap::new();
+    pub fn stand_as(&mut self, slots: &mut Vec<u32>, placings: impl IntoIterator<Item = Placing>) {
+        let is_the_same =
+            |had: &Placing, now: &Placing| (had.whose, had.mesh) == (now.whose, now.mesh);
 
-        for (slot, placing) in self.all().collect::<Vec<_>>().into_iter().rev() {
-            stood
-                .entry((placing.whose, placing.mesh))
-                .or_default()
-                .push(slot);
+        let mut placings = placings.into_iter();
+        let mut stood = 0;
+        let mut other = None;
+
+        for placing in placings.by_ref() {
+            let slot = slots.get(stood).copied().filter(|slot| {
+                self.get(*slot)
+                    .is_some_and(|had| is_the_same(had, &placing))
+            });
+            let Some(slot) = slot else {
+                other = Some(placing);
+
+                break;
+            };
+
+            self.change(slot, placing);
+            stood += 1;
         }
 
-        let placings: Vec<(Option<u32>, Placing)> = placings
-            .into_iter()
+        let left = slots.split_off(stood);
+
+        let Some(other) = other else {
+            for slot in left {
+                self.leave(slot);
+            }
+
+            return;
+        };
+
+        let mut left_by: BTreeMap<(u64, MeshId), Vec<u32>> = BTreeMap::new();
+
+        for slot in left.into_iter().rev() {
+            if let Some(had) = self.get(slot) {
+                left_by.entry((had.whose, had.mesh)).or_default().push(slot);
+            }
+        }
+
+        let matched: Vec<(Option<u32>, Placing)> = iter::once(other)
+            .chain(placings)
             .map(|placing| {
-                let slot = stood
+                let slot = left_by
                     .get_mut(&(placing.whose, placing.mesh))
                     .and_then(Vec::pop);
 
@@ -156,22 +188,19 @@ impl Placings {
             })
             .collect();
 
-        for slot in stood.into_values().flatten() {
+        for slot in left_by.into_values().flatten() {
             self.leave(slot);
         }
 
-        placings
-            .into_iter()
-            .map(|(slot, placing)| match slot {
-                Some(slot) => {
-                    self.change(slot, placing);
+        slots.extend(matched.into_iter().map(|(slot, placing)| match slot {
+            Some(slot) => {
+                self.change(slot, placing);
 
-                    slot
-                }
+                slot
+            }
 
-                None => self.stand(placing),
-            })
-            .collect()
+            None => self.stand(placing),
+        }));
     }
 
     pub fn get(&self, slot: u32) -> Option<&Placing> {
@@ -438,25 +467,52 @@ mod tests {
     fn what_stands_is_matched_by_whose_it_is_wherever_it_is_listed() {
         let mut placings = Placings::new();
 
-        let first = placings.stand_as([
-            standing(7, 0, 1.0),
-            standing(8, 0, 2.0),
-            standing(9, 1, 3.0),
-            standing(7, 0, 4.0),
-        ]);
-        let shown = placings.edition();
-        let then = placings.stand_as([
-            standing(8, 0, 2.5),
-            standing(9, 2, 3.0),
-            standing(7, 0, 1.0),
-        ]);
+        let alone = placings.stand(standing(1, 0, 9.0));
+        let mut slots = Vec::new();
 
-        assert_eq!(first, [0, 1, 2, 3]);
-        assert_eq!(then, [1, 2, 0]);
-        assert_eq!(changed(&placings, &shown), [1, 2]);
-        assert!(placings.has_stood_since(1, &shown));
-        assert!(!placings.has_stood_since(2, &shown));
-        assert_eq!(placings.slots(), 3);
+        placings.stand_as(
+            &mut slots,
+            [
+                standing(7, 0, 1.0),
+                standing(8, 0, 2.0),
+                standing(9, 1, 3.0),
+                standing(7, 0, 4.0),
+            ],
+        );
+
+        let shown = placings.edition();
+
+        assert_eq!((alone, &slots[..]), (0, &[1, 2, 3, 4][..]));
+
+        placings.stand_as(
+            &mut slots,
+            [
+                standing(8, 0, 2.5),
+                standing(9, 2, 3.0),
+                standing(7, 0, 1.0),
+            ],
+        );
+
+        assert_eq!(slots, [2, 3, 1]);
+        assert_eq!(changed(&placings, &shown), [2, 3]);
+        assert!(placings.has_stood_since(2, &shown));
+        assert!(!placings.has_stood_since(3, &shown));
+        assert_eq!(placings.slots(), 4);
+
+        let shown = placings.edition();
+
+        placings.stand_as(&mut slots, [standing(8, 0, 2.5), standing(9, 2, 3.0)]);
+
+        assert_eq!(slots, [2, 3]);
+        assert_eq!(changed(&placings, &shown), [1]);
+
+        placings.stand_as(&mut slots, []);
+
+        assert!(slots.is_empty());
+        assert_eq!(
+            placings.all().map(|(slot, _)| slot).collect::<Vec<_>>(),
+            [0]
+        );
     }
 
     #[test]

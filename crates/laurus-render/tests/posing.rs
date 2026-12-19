@@ -204,11 +204,12 @@ impl Stage {
 
     fn filmed(&mut self, effort: Effort, frames: &[Vec<Placing>]) -> Vec<[f32; 4]> {
         let mut standing = Placings::new();
+        let mut slots = Vec::new();
 
         let frames: Vec<Placings> = frames
             .iter()
             .map(|placings| {
-                standing.stand_as(placings.iter().cloned());
+                standing.stand_as(&mut slots, placings.iter().cloned());
 
                 standing.clone()
             })

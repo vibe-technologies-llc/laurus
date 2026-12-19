@@ -8,6 +8,7 @@ use std::{
 };
 
 use bevy_ecs::{
+    change_detection::DetectChangesMut,
     component::Component,
     entity::Entity,
     hierarchy::{ChildOf, Children},
@@ -17,8 +18,8 @@ use bevy_ecs::{
 use glam::DVec3;
 use laurus_physics::{Body, Cast, Forms, Solid, Walker};
 use laurus_scene::{
-    Id, Known, MadeFrom, Model, Part, Parts, Place, Region as Reaches, Registry, Scene, Terrain,
-    Unfolded, truly_standing,
+    Id, Known, MadeFrom, Model, Part, Parts, Place, Region as Reaches, Registry, Scene, Standing,
+    Terrain, Unfolded, truly_standing,
 };
 use laurus_script::{Said, Script, Telling, Told};
 use toml::Table;
@@ -890,6 +891,16 @@ pub fn far_regions_fade(world: &mut World) {
     world.resource_mut::<Faded>().0 = faded;
 }
 
+fn comes_near(world: &mut World, entity: Entity) {
+    let mut entity = world.entity_mut(entity);
+
+    if entity.take::<Afar>().is_some()
+        && let Some(mut standing) = entity.get_mut::<Standing>()
+    {
+        standing.set_changed();
+    }
+}
+
 fn fades(world: &mut World, root: Entity, is_far: bool) {
     let mut left = vec![root];
 
@@ -905,7 +916,7 @@ fn fades(world: &mut World, root: Entity, is_far: bool) {
             if is_far {
                 world.entity_mut(*child).insert(Afar);
             } else {
-                world.entity_mut(*child).remove::<Afar>();
+                comes_near(world, *child);
             }
         }
 

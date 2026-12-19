@@ -312,6 +312,7 @@ fn frames_of_a_busy_yard(yard: &Yard) -> Vec<Frame> {
     );
 
     let mut standing = Placings::new();
+    let mut slots = Vec::new();
 
     let mut at = |number: usize, blocks: u64, walled: bool, view: View, size: Size| {
         let turn = number as f32 * 0.3;
@@ -321,6 +322,7 @@ fn frames_of_a_busy_yard(yard: &Yard) -> Vec<Frame> {
             .map(|(whose, x)| yard.crowd(whose, DVec3::new(x, 0.0, -12.0)));
 
         standing.stand_as(
+            &mut slots,
             [yard.floor()]
                 .into_iter()
                 .chain(walled.then(|| wall.clone()))

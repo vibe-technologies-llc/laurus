@@ -1,6 +1,10 @@
 use std::{env, fs, process, sync::Arc, time::Duration};
 
-use bevy_ecs::entity::Entity;
+use bevy_ecs::{
+    entity::Entity,
+    query::Changed,
+    system::{Query, SystemState},
+};
 use glam::{Affine3A, DVec3, Quat, Vec3};
 use laurus_asset::{Library, Plain, Rig, imported};
 use laurus_scene::{Id, Known, Place, Scene, Standing};
@@ -434,6 +438,45 @@ fn feet_go_by_the_ground_alone_and_only_where_someone_is_near_to_see_it() {
     assert!((right - ANKLES_ARE_AT).abs() < 2e-3, "{right}");
     assert!(!is_plain);
     assert!(seen_from(60.0).2);
+}
+
+#[test]
+fn a_figure_is_said_to_have_moved_by_its_feet_alone_and_only_while_they_do() {
+    let mut game = begun(
+        &[
+            GROUND,
+            "\n[entities.stair]\nplace.at = [10.5, 0.08, 0.0]\nsolid.size = [1.0, 0.16, 1.0]\n",
+            &someone("someone", "motion = { clip = \"stand\", pace = 0.0 }"),
+            &feet_of("someone", ""),
+        ]
+        .concat(),
+    );
+
+    let mut asked = SystemState::<Query<'_, '_, Entity, Changed<Posture>>>::new(&mut game.world);
+
+    let mut moves_in = |game: &mut Game, frames: usize| {
+        (0..frames)
+            .filter(|_| {
+                plays(game, 1);
+
+                !asked.get(&game.world).expect("a query").is_empty()
+            })
+            .count()
+    };
+
+    moves_in(&mut game, FRAMES_A_SECOND);
+
+    let on_flat_ground = moves_in(&mut game, FRAMES_A_SECOND);
+    let stair = entity(&game, "stair");
+
+    game.world.get_mut::<Place>(stair).expect("a place").at[0] = 0.5;
+
+    let as_the_stair_comes = moves_in(&mut game, FRAMES_A_SECOND);
+    let on_the_stair = moves_in(&mut game, FRAMES_A_SECOND);
+
+    assert_eq!(on_flat_ground, 0);
+    assert!(as_the_stair_comes > 1, "{as_the_stair_comes}");
+    assert_eq!(on_the_stair, 0);
 }
 
 #[test]

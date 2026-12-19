@@ -21,7 +21,7 @@ use laurus_color::Primaries;
 use laurus_physics::Forms;
 use laurus_platform::Size;
 use laurus_render::{
-    Area, Cone, Crowd, Exposure, Fog, Found, Gpu, Lamp, Moon, Outlined, Outlines, Overlay, Placing,
+    Area, Cone, Crowd, Exposure, Fog, Found, Gpu, Lamp, Moon, Outlined, Outlines, Overlay,
     Placings, Reveal, Scene, Sky, Stars, View, Wind, World,
 };
 use laurus_scene::{
@@ -38,11 +38,12 @@ use crate::{
     game::{Bound, Game, Revealed, Seat},
     interface::Screen,
     models::{METERED, Models, Named, light_of},
-    motion::{HeldAt, Posture, Rigs, a_posture_is_lacking},
+    motion::{HeldAt, Rigs, a_posture_is_lacking},
     overseer::Pointed,
     pace::A_SIXTIETH,
     pads::Pads,
     person::who_is_played_takes_the_seat,
+    placed::Placed,
     prefabs::PrefabFiles,
     preferences::{Preferences, Volumes},
     project::Opened,
@@ -168,7 +169,7 @@ pub struct PointedOut {
 struct Shown {
     outlined: Vec<Outlined>,
     colours: Vec<[u8; 4]>,
-    placings: Placings,
+    placed: Placed,
     lamps: Vec<Lamp>,
     sky: Sky,
     fog: Option<Fog>,
@@ -1173,8 +1174,6 @@ impl Stage {
 
         let world = &mut game.world;
 
-        let mut placings: Vec<Placing> = Vec::new();
-
         shown.lamps.clear();
         shown.crowds.clear();
         shown.under_water.clear();
@@ -1184,72 +1183,26 @@ impl Stage {
             .colours
             .extend(pointed_out.of.iter().map(|(_, colour)| *colour));
 
-        let outlines = all_that_hangs_from(world, pointed_out);
+        shown.placed.follow(world, models, (terrains, waters));
+        shown.lamps.extend(shown.placed.lamps());
 
-        let mut standing_models = world
-            .query_filtered::<(Entity, &scene::Model, &Standing, Option<&Posture>), Without<Afar>>(
+        for (entity, outline) in all_that_hangs_from(world, pointed_out) {
+            shown.outlined.extend(
+                shown
+                    .placed
+                    .slots_of(entity)
+                    .map(|placing| Outlined { placing, outline }),
             );
-
-        for (entity, model, standing, posture) in standing_models.iter(world) {
-            if let Some(held) = models.worn_by(model) {
-                let first = placings.len() as u32;
-
-                placings.extend(held.stood(entity.index_u32(), &model.file, standing, posture));
-                shown.lamps.extend(held.lit(model, standing, posture));
-
-                if let Some(outline) = outlines.get(&entity) {
-                    let end = placings.len() as u32;
-
-                    shown.outlined.extend((first..end).map(|placing| Outlined {
-                        placing,
-                        outline: *outline,
-                    }));
-                }
-            }
-        }
-
-        let mut standing_terrains =
-            world.query_filtered::<(Entity, &Standing), (With<scene::Terrain>, Without<Afar>)>();
-
-        for (entity, standing) in standing_terrains.iter(world) {
-            let first = placings.len() as u32;
-
-            placings.extend(terrains.stood(entity, standing));
-
-            if let Some(outline) = outlines.get(&entity) {
-                let end = placings.len() as u32;
-
-                shown.outlined.extend((first..end).map(|placing| Outlined {
-                    placing,
-                    outline: *outline,
-                }));
-            }
         }
 
         let mut standing_waters =
             world.query_filtered::<(Entity, &Standing), (With<scene::Water>, Without<Afar>)>();
 
-        for (entity, standing) in standing_waters.iter(world) {
-            let Some(placing) = waters.stood(entity, standing) else {
-                continue;
-            };
-
-            if let Some(outline) = outlines.get(&entity) {
-                shown.outlined.push(Outlined {
-                    placing: placings.len() as u32,
-                    outline: *outline,
-                });
-            }
-
-            placings.push(placing);
-            shown.under_water.extend(waters.beneath(entity, standing));
-        }
-
-        let slots = shown.placings.stand_as(placings);
-
-        for outlined in &mut shown.outlined {
-            outlined.placing = slots[outlined.placing as usize];
-        }
+        shown.under_water.extend(
+            standing_waters
+                .iter(world)
+                .filter_map(|(entity, standing)| waters.beneath(entity, standing)),
+        );
 
         strewing.stood_into(world, *angle_of_a_pixel, &mut shown.crowds);
 
@@ -1345,6 +1298,10 @@ impl Stage {
         }
     }
 
+    pub const fn placings(&self) -> &Placings {
+        self.shown.placed.placings()
+    }
+
     pub(crate) fn scene_seen_from(&self, eye: DVec3) -> Scene<'_> {
         let beneath = self
             .shown
@@ -1353,7 +1310,7 @@ impl Stage {
             .find(|beneath| beneath.holds(eye));
 
         Scene {
-            placings: &self.shown.placings,
+            placings: self.placings(),
             lamps: &self.shown.lamps,
             sky: self.shown.sky,
             fog: beneath.map(|beneath| beneath.murk).or(self.shown.fog),

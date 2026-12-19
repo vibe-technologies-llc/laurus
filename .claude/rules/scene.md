@@ -222,8 +222,18 @@ gone = true
 (`asset.md`), textures read several at a time, loads materials and meshes into the renderer's
 `World`, and spawns the entities into the `Game` it was given. After each frame of the game
 `gather` turns what stands in it into the placings, lamps, sky and fog the renderer is fed; the
-renderer never sees an entity, only a number (`whose`) by which a placing is found again in the
-frame before, so what moves is followed through time though others came and went.
+renderer never sees an entity, only a number (`whose`) by which what is pointed at is found again.
+
+- **Only what changed is placed anew** (`Placed`, `placed.rs`): a model keeps its slots in the renderer's `Placings`
+  from frame to frame, and is looked at again when the world says that its `Model`, its `Standing` or its
+  `Posture` changed, or when `Models` took in, redressed or let go of one (`Models::changes`)
+  (`what_a_game_moves_takes_away_and_brings_back_is_what_is_placed`,
+  `a_scene_that_stands_still_sends_nothing_after_its_first_frame`). So whoever writes one of these parts writes it
+  only where it differs, and a posture is marked as changed only where it stands otherwise, by its clip, by what
+  bends it or by its feet alone (`a_figure_whose_feet_alone_find_other_ground_is_placed_as_it_now_stands`,
+  `a_figure_is_said_to_have_moved_by_its_feet_alone_and_only_while_they_do`). One that went is found by there being
+  fewer than were placed; one that comes near again was marked by whoever took its `Afar` away. Terrains and waters are
+  few and are asked each frame, and what is the same of them is sent no more than the rest.
 
 - **Entities of one file, `nits` and `kelvin` share their meshes** (`Shade`, `models.rs`).
 - **What a running game asks for is brought in while it plays.** `Models` asks each frame what the

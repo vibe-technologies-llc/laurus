@@ -119,6 +119,7 @@ pub struct Models {
     rigs: Rigs,
     only_moves: BTreeSet<String>,
     since_it_shed: Duration,
+    changes: u64,
     written_again: Receiver<String>,
     forms_outdated: BTreeMap<String, BTreeSet<Cast>>,
 }
@@ -777,6 +778,7 @@ impl Models {
             rigs: Rigs::default(),
             only_moves: BTreeSet::new(),
             since_it_shed: Duration::MAX,
+            changes: 0,
         }
     }
 
@@ -827,6 +829,10 @@ impl Models {
         &self.missing
     }
 
+    pub const fn changes(&self) -> u64 {
+        self.changes
+    }
+
     pub fn worn_by(&self, model: &scene::Model) -> Option<&Held> {
         let held = self.held.get(&model.file)?;
 
@@ -867,6 +873,7 @@ impl Models {
             world.let_go(before.parcel);
         }
 
+        self.changes += 1;
         held.push(Held {
             shade: seen.shade,
             reach: seen.reach,
@@ -1028,7 +1035,11 @@ impl Models {
         };
 
         match idle.redressed(&need.asked, world) {
-            Ok(()) => true,
+            Ok(()) => {
+                self.changes += 1;
+
+                true
+            }
 
             Err(error) => {
                 tracing::error!(
@@ -1091,6 +1102,7 @@ impl Models {
         for (file, held) in &mut self.held {
             for gone in held.extract_if(.., |held| held.unworn >= KEPT_WHILE_NOTHING_WEARS_IT) {
                 world.let_go(gone.parcel);
+                self.changes += 1;
                 tracing::info!(file, "let go of a model nothing wears");
             }
 
