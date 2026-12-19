@@ -204,14 +204,12 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 ## Interface
 
-- [S] **Labels, further** (`interface.md`): one that shrinks as it goes farther, one held to the edge of
-  the screen that points at what is out of sight, and one that cannot be chosen while it is hidden.
-- [S] **Boxes to type in, further** (`interface.md`): choosing a part of the text, copying and pasting, the
-  input methods that languages of many signs are written with, and letters on the screen for who has a pad.
-- [S] **A list without buttons gone through by keys or a stick**; only the wheel moves it today.
+- [S] **Letters on the screen for who has a pad**, to type into a box with (`interface.md`).
+- [S] **Boxes to type in, further** (`interface.md`): what was chosen last pasted by the middle button.
 - [S] **Panels chosen by a click in the editor's viewport** and outlined there, and words shown larger
   as a person asks for it.
-- [S] **Wide-gamut and brighter than white colours.** The ink is eight bits of BT.709.
+- [S] **Sliders, ticks and buttons that shine**, as panels, words and pictures do, and a picker in the editor for
+  colours outside of BT.709.
 
 ## Scripting
 
@@ -242,8 +240,8 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [M] **A pad each** for several people at one screen: all the pads there are make one person's today.
 - [S] **Files dropped on the window** from a file manager, as a model brought into the scene; the
   data device that carries text already is the protocol for it.
-- [M] **Input methods**: the text-input protocol, for what is composed outside the window, as Chinese
-  and Japanese are.
+- [S] **Input methods, further** (`platform.md`): the text around the caret told to them, so one can take letters back
+  there; and one tried for real, since the tests have a compositor without any.
 - [M] **Tablets**, which a native Wayland client can finally have (hans's window library had
   no tablet events).
 
