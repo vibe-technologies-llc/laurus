@@ -4,6 +4,7 @@ use crate::require::{Feature, Features};
 
 #[derive(Default)]
 struct Chain {
+    of_1_1: vk::PhysicalDeviceVulkan11Features<'static>,
     of_1_2: vk::PhysicalDeviceVulkan12Features<'static>,
     of_1_3: vk::PhysicalDeviceVulkan13Features<'static>,
     structures: vk::PhysicalDeviceAccelerationStructureFeaturesKHR<'static>,
@@ -14,6 +15,7 @@ struct Chain {
 impl Chain {
     const fn slot(&mut self, feature: Feature) -> &mut vk::Bool32 {
         match feature {
+            Feature::ShaderDrawParameters => &mut self.of_1_1.shader_draw_parameters,
             Feature::BufferDeviceAddress => &mut self.of_1_2.buffer_device_address,
             Feature::DescriptorIndexing => &mut self.of_1_2.descriptor_indexing,
             Feature::RuntimeDescriptorArray => &mut self.of_1_2.runtime_descriptor_array,
@@ -68,6 +70,7 @@ impl Chain {
 
     fn linked_once(&mut self) -> vk::PhysicalDeviceFeatures2<'_> {
         vk::PhysicalDeviceFeatures2::default()
+            .push_next(&mut self.of_1_1)
             .push_next(&mut self.of_1_2)
             .push_next(&mut self.of_1_3)
             .push_next(&mut self.structures)

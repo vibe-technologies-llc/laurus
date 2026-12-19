@@ -4,26 +4,23 @@ Proof and plumbing that do not exist yet. `ROADMAP.md` explains the entries.
 
 ## Harnesses
 
-- [L] **A GPU harness.** Headless frames under validation and synchronization validation with
-  waivers keyed by message id; a fixed clock, seeded noise and a camera path indexed by frame,
-  so two runs differ only by what the driver does. Pictures are compared against references
-  made on the machine running the test, with a stated noise floor: committed golden images
-  are settled against (`CLAUDE.md`). The accumulating reference renderer is the ground truth a
-  real-time frame is scored against.
-- [M] **A hosted compositor that is driven and read.** Window tests open in a hosted
-  `kwin_wayland --virtual` (`platform.md`), but nothing there presses a key, moves the
-  pointer, resizes or closes the window, or reads the screen back: the event paths for those
-  are held only by the tables beneath them. A small client of KWin's fake-input protocol, as
-  resonate's drag driver is, a script that resizes and closes, and a screen capture.
+- [L] **A GPU harness.** A picture is drawn into an offscreen target under validation and read
+  back (`render.md`), and the test pattern is held to the colour arithmetic that way. Left for
+  frames of a scene: validation waivers keyed by message id; a fixed clock, seeded noise and a
+  camera path indexed by frame, so two runs differ only by what the driver does; and pictures
+  compared against references made on the machine running the test, with a stated noise floor:
+  committed golden images are settled against (`CLAUDE.md`). The accumulating reference renderer
+  is the ground truth a real-time frame is scored against.
 - [M] **A display that changes under the window.** Nothing yet drives the compositor's
   preference: a hosted KWin's virtual output stays SDR however its layout is seeded, so the
   preferred description read in tests is always sRGB at 80 nits, and following a change (HDR
   switched on, a move to another output) is held only by the tables beneath it. A second
   virtual output with another description, or a compositor made for the test that speaks
   the colour protocol and says what it is told to.
-- [M] **Colour, checked end to end.** The test pattern's encoded pixels compared with what
-  `laurus-color` predicts for the surface's description, in a hosted compositor with and
-  without colour management. What the display then emits needs an instrument.
+- [M] **Colour, checked through the compositor.** The pattern's pixels are compared with what
+  `laurus-color` predicts as the shader writes them (`color.md`); what the compositor then does
+  with the declared description is not: a capture of the hosted compositor's output, with and
+  without colour management, compared the same way.
 - [L · blocked: a colorimeter] **Colour measured off the glass**, on an SDR, a wide-gamut and
   an HDR display.
 - [M] **Detail that can be held to a number.** A camera path flown through a dense scene,

@@ -7,9 +7,9 @@ paths:
 
 # The renderer
 
-The Vulkan instance, the choice of a device, the surface and the swapchain are built, and a
-frame that is only black is presented; the rest are the decisions the first code is written
-against. Each becomes a rule with its test as it lands, and the order of work
+The Vulkan instance, the choice of a device, the surface, the swapchain, the shader build and
+one pipeline are built, and what is presented is a calibrated test pattern; the rest are the
+decisions the first code is written against. Each becomes a rule with its test as it lands, and the order of work
 is `docs/ROADMAP.md`.
 
 ## The frame
@@ -63,8 +63,8 @@ world it must eventually hold, not for the test scene in front of it.
   extensions of `EXTENSIONS` (acceleration structures, ray tracing pipelines, ray queries and
   the deferred host operations they lean on); and every `Feature`: buffer device addresses,
   the descriptor indexing a global table of textures needs, timeline semaphores, the scalar
-  block layout every shader is compiled to, dynamic rendering, synchronization2 and the three
-  of ray tracing. What is merely useful (mesh
+  block layout every shader is compiled to, the draw parameters Slang writes a vertex's index
+  with, dynamic rendering, synchronization2 and the three of ray tracing. What is merely useful (mesh
   shaders, present timing, HDR metadata) is optional and probed when its code lands.
 - **A feature is declared once.** `Feature` is the list; the one `match` in `features.rs`
   ties each to its field of Vulkan's structures, and both asking a device what it offers and
@@ -118,8 +118,10 @@ world it must eventually hold, not for the test scene in front of it.
   it, as Wayland does (`extent_for`); one image more than the surface's least and never fewer
   than three, within its most (`image_count`); presented first in, first out.
 - **An acquired image is always presented.** `acquire` lends the swapchain to a `Frame`, and
-  the only thing a frame can do is fill itself and present, so nothing else touches the
-  swapchain meanwhile and no image is left acquired. A wait that runs out is `NotReady`, not
+  the only thing a frame can do is fill itself (`clear`, or `fill` with a pipeline) and
+  present, so nothing else touches the swapchain meanwhile and no image is left acquired: a
+  frame handed a pipeline that does not fit it is cleared and presented before the error is
+  returned. A wait that runs out is `NotReady`, not
   an error, so a hidden window never stalls the loop that also answers the compositor.
 - **A swapchain that no longer fits says so and is rebuilt before the next frame**
   (`Presented::Stale`, `Acquired::OutOfDate`). Rebuilding waits for the device first; retiring
@@ -131,6 +133,24 @@ world it must eventually hold, not for the test scene in front of it.
   (`frames_presented_through_vulkan_put_the_window_on_screen`,
   `the_picture_follows_the_scale_of_the_output_it_is_on`).
 
+## Pipelines and targets
+
+- **A pipeline is made for a `Canvas`**, which is what a swapchain or a `Target` says it is
+  drawn into: a pixel format on a device. `fits` says whether it still does after a swapchain
+  was rebuilt, and drawing through one that does not is `PipelineOfAnotherFormat`, never a
+  wrong picture.
+- **`Pipeline::filling` covers the picture with one triangle** and no vertex data, from a
+  program's vertex and fragment entry points; an entry the program does not hold at that
+  stage is `EntryNotInTheProgram`. What is pushed must be exactly as many bytes as the
+  program declares (`PushedBytesDiffer`). A program that binds resources is refused
+  (`ProgramBindsResources`) until descriptor sets land with the frame graph.
+- **A `Target` is a picture off screen that is read back**: thirty-two bit floats a channel,
+  so what a shader wrote is compared without the rounding of a display format. It is what a
+  test draws into. Its two allocations are asked of the driver directly (`kind_of` picks the
+  memory); allocation from blocks comes with the frame graph (`docs/ROADMAP.md`).
+- **The renderer's shaders are built by its build script** over `laurus-shader`, into a
+  module of the crate, `shaders`, whose vocabulary is `laurus-vk`'s `shader` module.
+
 ## Shaders
 
 - **Slang, compiled to SPIR-V by `slangc` while building**, never at run time and never linked
@@ -139,7 +159,9 @@ world it must eventually hold, not for the test scene in front of it.
 - **`laurus-shader` is the build step**, a library a build script calls (`build`, with a
   `Request` naming the folder, where to write, and where the vocabulary lives). Every `.slang`
   file directly in the folder is a program, compiled whole with all its entry points and
-  named as a Rust module is; a folder beneath holds the modules programs import. Beside each
+  named as a Rust module is; a folder beneath holds the modules programs import, and
+  `also_imported_from` names further folders, which is how a module generated while building
+  is found. Beside each
   program's SPIR-V it keeps the compiler's reflection, and it reports every source read
   (`read`) so the build script can tell cargo what to watch.
 - **A shader that warns does not build**, and a compiler that is not installed is
@@ -153,7 +175,10 @@ world it must eventually hold, not for the test scene in front of it.
   the padding spelled out as fields so no byte is left unnamed, a `ZEROED` constant, and a
   compile-time assertion of its size, its alignment and every field's offset: a mirror that
   disagrees with the shader does not compile
-  (`a_layout_assertion_that_is_wrong_stops_the_mirror_from_compiling`). A struct two programs
+  (`a_layout_assertion_that_is_wrong_stops_the_mirror_from_compiling`). Each mirror
+  gives its `bytes`, written field by field at the offsets the shader reads them from, so a
+  crate that forbids `unsafe` hands a struct to the GPU without a cast
+  (`the_bytes_of_a_mirror_are_its_fields_at_their_offsets`). A struct two programs
   share is written once and must be laid out the same by both (`StructDiffers`). What has no
   Rust counterpart is refused by name and reason (`FieldNotMirrored`, `Unmirrored`). Hans
   declared each struct twice and kept them equal by test, and layout drift was still one of

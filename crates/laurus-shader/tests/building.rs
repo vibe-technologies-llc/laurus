@@ -380,3 +380,100 @@ fn what_cannot_be_mirrored_says_why() {
         "View.half has no mirror in Rust: its scalar type has no Rust counterpart"
     );
 }
+
+#[test]
+fn a_module_is_found_in_a_folder_named_beside_the_sources() {
+    let sources = fixture("importing");
+    let elsewhere = fixture("elsewhere");
+    let out = scratch();
+
+    let alone = build(&Request::new(&sources, &out, VOCABULARY)).err();
+    let together = build(&Request {
+        also_imported_from: &[&elsewhere],
+        ..Request::new(&sources, &out, VOCABULARY)
+    })
+    .expect("a program that finds its module");
+
+    assert!(
+        matches!(&alone, Some(Error::DoesNotCompile { program, .. }) if program.ends_with("tinted.slang")),
+        "{alone:?}"
+    );
+    assert!(
+        together
+            .read
+            .iter()
+            .any(|read| read.ends_with("generated/tint.slang")),
+        "{:?}",
+        together.read
+    );
+}
+
+#[test]
+fn the_bytes_of_a_mirror_are_its_fields_at_their_offsets() {
+    let built = built("shaders").expect("shaders that build");
+    let out = built.mirror.parent().expect("the folder built into");
+    let harness = out.join("laid.rs");
+
+    fs::write(
+        &harness,
+        format!(
+            r"#![forbid(unsafe_code)]
+#![allow(dead_code)]
+mod vocabulary {{ include!({:?}); }}
+mod shaders {{ include!({:?}); }}
+
+fn main() {{
+    let mut view = shaders::View::ZEROED;
+
+    view.clip_from_world[1][2] = 7.0;
+    view.flipped = 0x0102_0304;
+    view.bias = -2;
+    view.time = 1.5;
+    view.sun.radius = 2.0;
+    view.weights = [1.0, 2.0, 3.0, 4.0, 5.0];
+
+    let bytes = view.bytes();
+
+    assert_eq!(bytes.len(), 208);
+    assert_eq!(bytes[24..28], 7.0_f32.to_ne_bytes());
+    assert_eq!(bytes[132..136], 0x0102_0304_u32.to_ne_bytes());
+    assert_eq!(bytes[136..138], (-2_i16).to_ne_bytes());
+    assert_eq!(bytes[138..144], [0; 6]);
+    assert_eq!(bytes[144..152], 1.5_f64.to_ne_bytes());
+    assert_eq!(bytes[164..168], 2.0_f32.to_ne_bytes());
+    assert_eq!(bytes[184..188], 1.0_f32.to_ne_bytes());
+    assert_eq!(bytes[200..204], 5.0_f32.to_ne_bytes());
+    assert_eq!(bytes.iter().filter(|byte| **byte != 0).count(), 20);
+    assert_eq!(shaders::View::ZEROED.bytes(), [0; 208]);
+}}
+",
+            fixture("fixtures").join("vocabulary.rs"),
+            built.mirror
+        ),
+    )
+    .expect("a harness");
+
+    let compiled = Command::new("rustc")
+        .args(["--edition", "2024", "--crate-name", "laid"])
+        .args(["-D", "warnings", "--out-dir"])
+        .arg(out)
+        .arg(&harness)
+        .output()
+        .expect("rustc");
+
+    assert!(
+        compiled.status.success(),
+        "{}",
+        String::from_utf8_lossy(&compiled.stderr)
+    );
+
+    let ran = Command::new(out.join("laid"))
+        .output()
+        .expect("the harness");
+
+    assert!(
+        ran.status.success(),
+        "{}",
+        String::from_utf8_lossy(&ran.stderr)
+    );
+}

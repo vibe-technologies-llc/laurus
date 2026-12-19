@@ -3,6 +3,7 @@ name = "laurus-render"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+autotests = false
 
 [lib]
 doctest = false
@@ -12,6 +13,15 @@ laurus-color.workspace = true
 laurus-platform.workspace = true
 laurus-vk.workspace = true
 thiserror.workspace = true
+
+[build-dependencies]
+laurus-color.workspace = true
+laurus-shader.workspace = true
+thiserror.workspace = true
+
+[[test]]
+name = "suite"
+path = "tests/suite.rs"
 
 [lints]
 workspace = true

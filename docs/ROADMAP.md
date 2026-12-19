@@ -33,22 +33,16 @@ hans (`~/workspace/hans`, the earlier engine) learnt the hard way.
 Chosen for 0.1.0, in the order they depend on each other: a path-traced frame of an imported
 scene, in a window whose colour is right.
 
-- [L · 0.1.0] **A calibrated test pattern, colour managed.** The surface is described and the
-  compositor's preference followed (`color.md`); nothing is drawn through it yet but black.
-  Left: a pattern to see it by, encoded for the description in force: primaries at the gamut
-  edge, a luminance ramp past reference white, a neutral grey scale. The pattern is the
-  renderer's first shader: `laurus-render` gains its build script over `laurus-shader`,
-  `laurus-vk` the vocabulary the generated module names and a pipeline to run it, and the
-  constants a shader needs for colour are generated from `laurus-color`. To decide with it: a
-  floating-point swapchain for a compositor that prefers extended linear, which is answered with
-  gamma 2.2 until then.
-- [L · 0.1.0] **The frame graph.** Memory first: buffers and images allocated from blocks
-  inside `laurus-vk`, behind types that know their size. Then passes declare what they read
-  and write; order, barriers, lifetimes, transient reuse and the queue follow. A frame lends
-  its image to the graph, where today it can only be cleared, and a swapchain being replaced
-  is retired for the frames in flight, where today it waits for the device. State is tracked per subresource and across
-  queues from the start, so acceleration-structure builds can leave the main queue without a
-  second graph. Objects replaced mid-frame are retired, not dropped. `render.md`.
+- [L · 0.1.0] **The frame graph.** Memory first: buffers and images allocated from blocks inside
+  `laurus-vk`, behind types that know their size, where today an offscreen target asks the
+  driver for each of its two allocations. Then passes declare what they read and write; order,
+  barriers, lifetimes, transient reuse and the queue follow. A frame lends its image to the
+  graph, where today it can only be cleared or filled by one pipeline, and a swapchain being
+  replaced is retired for the frames in flight, where today it waits for the device. A pipeline
+  that binds resources comes with it: descriptor sets from the bindings a program declares.
+  State is tracked per subresource and across queues from the start, so acceleration-structure
+  builds can leave the main queue without a second graph. Objects replaced mid-frame are
+  retired, not dropped. `render.md`.
 - [L · 0.1.0] **A G-buffer of an imported scene.** glTF read by a pure-Rust loader into
   GPU-ready resources through the renderer's own seam; a visibility pass; the deferred
   texturing pass that fills the G-buffer. Textures have global bindless handles (hans gave

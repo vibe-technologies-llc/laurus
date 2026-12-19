@@ -1,6 +1,7 @@
 mod description;
 mod matrix;
 mod primaries;
+pub mod slang;
 mod transfer;
 
 pub use crate::{

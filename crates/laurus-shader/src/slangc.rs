@@ -1,4 +1,5 @@
 use std::{
+    ffi::OsStr,
     fs, io,
     path::{Path, PathBuf},
     process::Command,
@@ -60,7 +61,7 @@ pub fn compile(
     compiler: &Path,
     program: &Path,
     stem: &str,
-    imports_from: &Path,
+    imported_from: &[&Path],
     out: &Path,
 ) -> Result<Compiled> {
     let spirv = out.join(format!("{stem}.spv"));
@@ -70,8 +71,11 @@ pub fn compile(
     let status = Command::new(compiler)
         .arg(program)
         .args(OPTIONS)
-        .arg("-I")
-        .arg(imports_from)
+        .args(
+            imported_from
+                .iter()
+                .flat_map(|folder| [OsStr::new("-I"), folder.as_os_str()]),
+        )
         .arg("-o")
         .arg(&spirv)
         .arg("-reflection-json")

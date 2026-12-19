@@ -62,24 +62,26 @@ impl Session {
         self.window.preferred()
     }
 
-    fn follow_the_display(&mut self) {
+    fn follow_the_display(&mut self) -> Result<()> {
         let wanted = self.renderer.would_encode_for(&self.window.preferred());
 
         if wanted == *self.renderer.pixels() || self.not_declarable == Some(wanted) {
-            return;
+            return Ok(());
         }
 
-        match self.window.declare(&wanted) {
-            Ok(()) => self.renderer.encode_as(wanted),
+        if let Err(error) = self.window.declare(&wanted) {
+            tracing::warn!(
+                error = &error as &dyn std::error::Error,
+                "the window could not be told of new pixels; they stay as they were"
+            );
+            self.not_declarable = Some(wanted);
 
-            Err(error) => {
-                tracing::warn!(
-                    error = &error as &dyn std::error::Error,
-                    "the window could not be told of new pixels; they stay as they were"
-                );
-                self.not_declarable = Some(wanted);
-            }
+            return Ok(());
         }
+
+        self.renderer
+            .encode_as(wanted)
+            .map_err(|source| Error::Render { source })
     }
 
     pub fn frame(&mut self) -> Result<Step> {
@@ -96,7 +98,7 @@ impl Session {
             }
         }
 
-        self.follow_the_display();
+        self.follow_the_display()?;
         self.renderer
             .draw()
             .map(Step::Drew)

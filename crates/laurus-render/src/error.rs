@@ -4,6 +4,8 @@ pub type Result<T> = std::result::Result<T, Error>;
 pub enum Error {
     #[error(transparent)]
     Vulkan(#[from] laurus_vk::Error),
+    #[error("the pixels asked for are of no display that can be encoded for")]
+    NoDisplay,
 }
 
 #[cfg(test)]

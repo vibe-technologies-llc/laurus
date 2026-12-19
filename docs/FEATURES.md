@@ -25,6 +25,10 @@ Each is taken when the work it belongs to starts, and recorded with its reason i
 
 ## Rendering
 
+- [M] **A floating-point swapchain.** A compositor that prefers extended linear light is
+  answered with gamma 2.2 in ten bits (`color.md`). Half-float images in the pass-through colour
+  space carry it as asked, and values past one with it; to decide then whether it is also the
+  better carrier of PQ.
 - [M] **The shader build, further.** Debug information in debug builds and optimisation in
   release, parameter blocks, half-precision fields mirrored, variants chosen by
   specialisation, and reloading a changed shader in the editor without a rebuild.

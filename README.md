@@ -3,8 +3,9 @@
 A game engine and editor in Rust, for open worlds and complex photorealistic scenes.
 
 Laurus is at its beginning: the workspace, its rules and its checks exist, a window opens on
-Wayland and a Vulkan device that can trace rays presents into it. What it presents is black:
-the renderer proper does not exist yet. [`docs/ROADMAP.md`](docs/ROADMAP.md) says what comes next.
+Wayland, tells the compositor what its pixels are, and a Vulkan device that can trace rays
+presents into it. What it presents is a calibrated test pattern, encoded for the display it
+is on: the renderer proper does not exist yet. [`docs/ROADMAP.md`](docs/ROADMAP.md) says what comes next.
 
 - **Rendering**: geometry rasterized into a G-buffer with deferred texturing, and all lighting
   path traced from it on Vulkan. There is no raster lighting path.

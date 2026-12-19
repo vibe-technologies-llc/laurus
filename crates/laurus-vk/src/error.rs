@@ -2,7 +2,7 @@ use std::{ffi::CStr, fmt};
 
 use ash::vk;
 
-use crate::{require::Missing, version::Version};
+use crate::{require::Missing, shader::Stage, version::Version};
 
 pub type Result<T> = std::result::Result<T, Error>;
 
@@ -39,6 +39,50 @@ pub enum Error {
     NoPresentableFormat,
     #[error("a swapchain of {width} by {height} pixels has nothing to present into")]
     EmptySwapchain { width: u32, height: u32 },
+    #[error(
+        "the program has no entry point {} for the {stage:?} stage",
+        name.to_string_lossy()
+    )]
+    EntryNotInTheProgram { name: &'static CStr, stage: Stage },
+    #[error(
+        "the program binds {bindings} resources, and a pipeline that binds any is not built yet"
+    )]
+    ProgramBindsResources { bindings: usize },
+    #[error("the pipeline was made for another pixel format than the swapchain now has")]
+    PipelineOfAnotherFormat,
+    #[error("the pipeline is pushed {wanted} bytes of constants, and {given} were given")]
+    PushedBytesDiffer { given: usize, wanted: u32 },
+    #[error("a target of {width} by {height} pixels has nothing to draw into")]
+    EmptyTarget { width: u32, height: u32 },
+    #[error("the device has no memory {wanted} that fits")]
+    NoMemoryOfTheKind { wanted: Memory },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Memory {
+    OnTheDevice,
+    SeenByTheHost,
+}
+
+impl Memory {
+    pub(crate) const fn in_vulkan(self) -> vk::MemoryPropertyFlags {
+        match self {
+            Self::OnTheDevice => vk::MemoryPropertyFlags::DEVICE_LOCAL,
+            Self::SeenByTheHost => vk::MemoryPropertyFlags::from_raw(
+                vk::MemoryPropertyFlags::HOST_VISIBLE.as_raw()
+                    | vk::MemoryPropertyFlags::HOST_COHERENT.as_raw(),
+            ),
+        }
+    }
+}
+
+impl fmt::Display for Memory {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(match self {
+            Self::OnTheDevice => "on the device",
+            Self::SeenByTheHost => "the host can read",
+        })
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -67,6 +111,14 @@ pub enum Op {
     RecordingCommands,
     Submitting,
     Presenting,
+    CreatingAShaderModule,
+    CreatingAPipelineLayout,
+    CreatingAPipeline,
+    CreatingAnImage,
+    CreatingABuffer,
+    AllocatingMemory,
+    BindingMemory,
+    MappingMemory,
 }
 
 impl fmt::Display for Op {
@@ -100,6 +152,14 @@ impl fmt::Display for Op {
             Self::RecordingCommands => "recording commands",
             Self::Submitting => "submitting commands",
             Self::Presenting => "presenting",
+            Self::CreatingAShaderModule => "creating a shader module",
+            Self::CreatingAPipelineLayout => "creating a pipeline layout",
+            Self::CreatingAPipeline => "creating a pipeline",
+            Self::CreatingAnImage => "creating an image",
+            Self::CreatingABuffer => "creating a buffer",
+            Self::AllocatingMemory => "allocating memory",
+            Self::BindingMemory => "binding memory",
+            Self::MappingMemory => "mapping memory",
         })
     }
 }

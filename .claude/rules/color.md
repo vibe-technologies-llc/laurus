@@ -11,8 +11,8 @@ paths:
 
 The contract every stage is held to. A picture whose colour is wrong on a correctly set up
 display is a defect, however good the frame is otherwise. The arithmetic of `laurus-color`
-and what the surface declares are built; assets, units and the display mapping are what
-their code is written against, and each part becomes a test as it lands (`docs/ROADMAP.md`).
+what the surface declares and the encoding for it are built; assets, units and the display
+mapping are what their code is written against, and each part becomes a test as it lands (`docs/ROADMAP.md`).
 
 ## One working space
 
@@ -135,9 +135,12 @@ dependency:
   the tests that check the derivation (`bt2020_to_xyz_is_the_matrix_of_bt_2087`,
   `bt709_to_bt2020_is_the_matrix_of_bt_2087` and their kin). `WORKING` names the working
   space once.
-- **Two spaces with different whites are not converted**: `to` answers nothing rather than a
-  matrix that would tint, until chromatic adaptation lands with the import that needs it.
-  Primaries that span no gamut have no matrix either.
+- **Two spaces with different whites are converted only by adapting**: `to` answers nothing
+  rather than a matrix that would tint, and `adapted_to` goes through the Bradford
+  `adaptation` of one white to the other, so white stays white
+  (`adapting_from_d65_to_d50_is_the_bradford_matrix_as_published`). A display's white is
+  rarely the working space's to the last digit, and a viewer is taken to be adapted to the
+  display's. Primaries that span no gamut have no matrix either.
 - **A transfer function is a pair, `decoded` and `encoded`**, each the other's inverse over
   its range (`every_curve_undoes_itself_across_its_range`) and checked against the levels its
   standard prints. `Srgb` is the piecewise curve and `Gamma22` the pure power: they are two
@@ -151,5 +154,32 @@ dependency:
   above zero, which is the curve and not an error
   (`pq_encodes_no_light_just_above_its_lowest_code`).
 
-A shader's constants and conversion functions are generated from it, so Rust and Slang cannot
-disagree; that generation lands with the first shader that needs them.
+**A shader's constants are generated from it**, so Rust and Slang cannot disagree:
+`constants` writes a Slang module of the curves' constants, the numbers the curves go by
+(`in_a_shader`), the matrices into the working space and its luminance weights, and
+`laurus-render`'s build script puts it where its shaders import it. No shader types one of
+them (`a_shader_is_given_the_constants_the_curves_are_computed_with`).
+
+## Encoding for the display
+
+The last thing a fragment does, in `shared/display.slang`, told what to do by a `Display` that
+`display_for` fills from the description in force.
+
+- **Working values count reference white as one.** They are taken into the display's
+  primaries by `adapted_to`, scaled so reference white lands at the description's reference
+  luminance, held between black and the peak of the target, and encoded with its curve.
+- **A power curve reaches one at the brightest the description holds; PQ counts from its own
+  peak.** So headroom is the peak over reference white, and where the display is dimmer than
+  reference white, white lands on its peak
+  (`a_reference_white_brighter_than_the_display_lands_on_its_peak`).
+- **Colour outside the display's gamut is held at its edge a channel at a time, for now.**
+  That is the clipping the display mapping is to replace with compression toward the
+  primaries, and it is why the pattern's wider primaries look alike on a narrow display.
+- **The test pattern is the proof.** A neutral grey scale, a ramp that goes on past reference
+  white with a mark where it passes it, and the primaries of BT.709, Display P3 and BT.2020
+  at full strength. `the_pattern_is_encoded_as_the_colour_arithmetic_predicts_for_every_kind_of_display`
+  draws it into a `Target` on the GPU for five kinds of display and holds every pixel to what
+  `laurus-color` computes in double precision; `a_picture_encoded_for_another_display_is_told_apart`
+  shows the comparison can fail. A power curve is steep at black, so a value that should be
+  nothing and is a rounding error away from it is the largest difference there is.
+

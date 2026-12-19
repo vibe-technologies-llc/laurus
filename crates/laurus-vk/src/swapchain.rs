@@ -6,6 +6,7 @@ use laurus_platform::Size;
 use crate::{
     device::{self, Device},
     error::{Error, Op, Result},
+    pipeline::{Canvas, Pipeline},
     surface::{self, Surface},
 };
 
@@ -20,6 +21,7 @@ const COLOUR_SPACES_WANTED: [vk::ColorSpaceKHR; 2] = [
     vk::ColorSpaceKHR::SRGB_NONLINEAR,
 ];
 const IMAGES_WANTED: u32 = 3;
+const NOTHING_DRAWN: [f32; 4] = [0.0, 0.0, 0.0, 1.0];
 const NO_LIMIT: u32 = 0;
 const THE_SWAPCHAIN_DECIDES: u32 = u32::MAX;
 const ALPHA_IN_ORDER_OF_PREFERENCE: [vk::CompositeAlphaFlagsKHR; 4] = [
@@ -87,6 +89,7 @@ pub struct Swapchain {
     raw: vk::SwapchainKHR,
     extent: vk::Extent2D,
     described: vk::ColorSpaceKHR,
+    format: vk::Format,
     images: Vec<Image>,
     spare: vk::Semaphore,
     pool: vk::CommandPool,
@@ -132,6 +135,7 @@ impl Swapchain {
             raw: vk::SwapchainKHR::null(),
             extent: vk::Extent2D::default(),
             described: vk::ColorSpaceKHR::SRGB_NONLINEAR,
+            format: vk::Format::UNDEFINED,
             images: Vec::new(),
             spare: vk::Semaphore::null(),
             pool: vk::CommandPool::null(),
@@ -160,6 +164,10 @@ impl Swapchain {
 
     pub fn passes_pixels_through(&self) -> bool {
         self.described == vk::ColorSpaceKHR::PASS_THROUGH_EXT
+    }
+
+    pub fn canvas(&self) -> Canvas {
+        Canvas::of(self.format, &self.device)
     }
 
     pub fn resize(&mut self, size: Size) -> Result<()> {
@@ -269,6 +277,7 @@ impl Swapchain {
         self.raw = created.map_err(Op::CreatingTheSwapchain.failed())?;
         self.extent = extent;
         self.described = format.color_space;
+        self.format = format.format;
 
         let raw = self.device.raw();
         let images = unsafe { self.calls.get_swapchain_images(self.raw) }
@@ -329,6 +338,33 @@ impl Drop for Swapchain {
 
 impl Frame<'_> {
     pub fn clear(self, encoded: [f32; 4]) -> Result<Presented> {
+        let cleared = vk::ClearValue {
+            color: vk::ClearColorValue { float32: encoded },
+        };
+
+        self.drawn(vk::AttachmentLoadOp::CLEAR, cleared, |_, _| {})
+    }
+
+    pub fn fill(self, pipeline: &Pipeline, pushed: &[u8]) -> Result<Presented> {
+        if let Err(unfit) = pipeline.drawn_through(self.swapchain.format, pushed) {
+            self.clear(NOTHING_DRAWN)?;
+
+            return Err(unfit);
+        }
+
+        self.drawn(
+            vk::AttachmentLoadOp::DONT_CARE,
+            vk::ClearValue::default(),
+            |commands, extent| pipeline.fill(commands, extent, pushed),
+        )
+    }
+
+    fn drawn(
+        self,
+        before: vk::AttachmentLoadOp,
+        cleared_to: vk::ClearValue,
+        draw: impl FnOnce(vk::CommandBuffer, vk::Extent2D),
+    ) -> Result<Presented> {
         let Swapchain {
             raw: swapchain,
             extent,
@@ -362,11 +398,9 @@ impl Frame<'_> {
         let cleared = [vk::RenderingAttachmentInfo::default()
             .image_view(image.view)
             .image_layout(vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL)
-            .load_op(vk::AttachmentLoadOp::CLEAR)
+            .load_op(before)
             .store_op(vk::AttachmentStoreOp::STORE)
-            .clear_value(vk::ClearValue {
-                color: vk::ClearColorValue { float32: encoded },
-            })];
+            .clear_value(cleared_to)];
         let rendered = vk::RenderingInfo::default()
             .render_area(vk::Rect2D {
                 offset: vk::Offset2D::default(),
@@ -390,6 +424,11 @@ impl Frame<'_> {
                 &vk::DependencyInfo::default().image_memory_barriers(&to_be_drawn_into),
             );
             raw.cmd_begin_rendering(image.commands, &rendered);
+        }
+
+        draw(image.commands, *extent);
+
+        unsafe {
             raw.cmd_end_rendering(image.commands);
             raw.cmd_pipeline_barrier2(
                 image.commands,

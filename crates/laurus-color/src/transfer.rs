@@ -9,6 +9,21 @@ const PQ_C1: f64 = 3424.0 / 4096.0;
 const PQ_C2: f64 = 2413.0 / 4096.0 * 32.0;
 const PQ_C3: f64 = 2392.0 / 4096.0 * 32.0;
 
+pub(crate) const CONSTANTS: [(&str, f64); 12] = [
+    ("SRGB_ENCODED_LINEAR_BELOW", SRGB_LINEAR_BELOW),
+    ("SRGB_LINEAR_BELOW", SRGB_LINEAR_BELOW / SRGB_SLOPE),
+    ("SRGB_SLOPE", SRGB_SLOPE),
+    ("SRGB_OFFSET", SRGB_OFFSET),
+    ("SRGB_EXPONENT", SRGB_EXPONENT),
+    ("GAMMA_22", GAMMA_22),
+    ("PQ_M1", PQ_M1),
+    ("PQ_M2", PQ_M2),
+    ("PQ_C1", PQ_C1),
+    ("PQ_C2", PQ_C2),
+    ("PQ_C3", PQ_C3),
+    ("PQ_PEAK_NITS", Transfer::PQ_PEAK_NITS),
+];
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Transfer {
     Linear,
@@ -19,6 +34,15 @@ pub enum Transfer {
 
 impl Transfer {
     pub const PQ_PEAK_NITS: f64 = 10_000.0;
+
+    pub const fn in_a_shader(self) -> u32 {
+        match self {
+            Self::Linear => 0,
+            Self::Srgb => 1,
+            Self::Gamma22 => 2,
+            Self::Pq => 3,
+        }
+    }
 
     pub fn decoded(self, encoded: f64) -> f64 {
         match self {

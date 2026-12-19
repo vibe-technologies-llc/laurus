@@ -140,6 +140,7 @@ version = "0.1.0"
 dependencies = [
  "laurus-color",
  "laurus-platform",
+ "laurus-shader",
  "laurus-vk",
  "thiserror",
 ]

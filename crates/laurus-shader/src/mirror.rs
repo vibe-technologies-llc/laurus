@@ -32,11 +32,67 @@ fn zero(shape: &Shape) -> String {
     }
 }
 
+const LAID_OUT: [Scalar; 10] = [
+    Scalar::I8,
+    Scalar::U8,
+    Scalar::I16,
+    Scalar::U16,
+    Scalar::I32,
+    Scalar::U32,
+    Scalar::I64,
+    Scalar::U64,
+    Scalar::F32,
+    Scalar::F64,
+];
+
+fn bytes_of(shape: &Shape, structs: &Structs) -> u32 {
+    match shape {
+        Shape::Scalar(of) => of.bytes(),
+        Shape::Vector { of, count } => of.bytes() * count,
+        Shape::Matrix { of, rows, columns } => of.bytes() * rows * columns,
+        Shape::Array { of, count } => bytes_of(of, structs) * count,
+        Shape::Struct(name) => structs.get(name).map_or(0, |laid| laid.bytes),
+    }
+}
+
+fn write_laying_out(out: &mut String) {
+    writeln!(out, "trait Laid {{").ok();
+    writeln!(out, "    fn lay(&self, into: &mut [u8]);").ok();
+    writeln!(out, "}}\n").ok();
+
+    for scalar in LAID_OUT {
+        let scalar = scalar.in_rust();
+
+        writeln!(out, "impl Laid for {scalar} {{").ok();
+        writeln!(out, "    fn lay(&self, into: &mut [u8]) {{").ok();
+        writeln!(out, "        into.copy_from_slice(&self.to_ne_bytes());").ok();
+        writeln!(out, "    }}").ok();
+        writeln!(out, "}}\n").ok();
+    }
+
+    writeln!(out, "impl<T: Laid, const N: usize> Laid for [T; N] {{").ok();
+    writeln!(out, "    fn lay(&self, into: &mut [u8]) {{").ok();
+    writeln!(
+        out,
+        "        let each = into.len().checked_div(N).unwrap_or(0).max(1);\n"
+    )
+    .ok();
+    writeln!(
+        out,
+        "        for (part, into) in self.iter().zip(into.chunks_exact_mut(each)) {{"
+    )
+    .ok();
+    writeln!(out, "            part.lay(into);").ok();
+    writeln!(out, "        }}").ok();
+    writeln!(out, "    }}").ok();
+    writeln!(out, "}}\n").ok();
+}
+
 fn padding(offset: u32) -> String {
     format!("padding_at_{offset}")
 }
 
-fn write_struct(out: &mut String, laid: &Struct) {
+fn write_struct(out: &mut String, laid: &Struct, structs: &Structs) {
     let name = &laid.name;
 
     writeln!(out, "#[repr(C)]").ok();
@@ -73,7 +129,35 @@ fn write_struct(out: &mut String, laid: &Struct) {
         .ok();
     }
 
-    writeln!(out, "    }};").ok();
+    writeln!(out, "    }};\n").ok();
+    writeln!(out, "    pub fn bytes(&self) -> [u8; {}] {{", laid.bytes).ok();
+    writeln!(out, "        let mut bytes = [0; {}];\n", laid.bytes).ok();
+    writeln!(out, "        self.lay(&mut bytes);").ok();
+    writeln!(out, "        bytes").ok();
+    writeln!(out, "    }}").ok();
+    writeln!(out, "}}\n").ok();
+    writeln!(out, "impl Laid for {name} {{").ok();
+    writeln!(out, "    fn lay(&self, into: &mut [u8]) {{").ok();
+
+    for field in &laid.fields {
+        let (field, offset, bytes) = match field {
+            Field::Named {
+                name,
+                shape,
+                offset,
+            } => (snake(name), *offset, bytes_of(shape, structs)),
+            Field::Padding { offset, bytes } => (padding(*offset), *offset, *bytes),
+        };
+
+        writeln!(
+            out,
+            "        self.{field}.lay(&mut into[{offset}..{}]);",
+            offset + bytes
+        )
+        .ok();
+    }
+
+    writeln!(out, "    }}").ok();
     writeln!(out, "}}\n").ok();
     writeln!(out, "const _: () = {{").ok();
     writeln!(
@@ -199,8 +283,12 @@ fn write_program(out: &mut String, program: &Program, vocabulary: &str) {
 pub fn written(programs: &[Program], structs: &Structs, vocabulary: &str) -> String {
     let mut out = String::new();
 
+    if !structs.is_empty() {
+        write_laying_out(&mut out);
+    }
+
     for laid in structs.values() {
-        write_struct(&mut out, laid);
+        write_struct(&mut out, laid, structs);
     }
 
     for program in programs {

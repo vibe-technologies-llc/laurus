@@ -1,0 +1,151 @@
+use laurus_color::{ImageDescription, Primaries, Transfer};
+
+use crate::shaders::Display;
+
+pub fn display_for(pixels: &ImageDescription) -> Option<Display> {
+    let from_working = Primaries::WORKING.adapted_to(pixels.primaries)?;
+    let nits_of_one = match pixels.transfer {
+        Transfer::Pq => Transfer::PQ_PEAK_NITS,
+        Transfer::Linear | Transfer::Srgb | Transfer::Gamma22 => pixels.luminances.maximum,
+    };
+
+    let peak = pixels.peak().min(nits_of_one);
+    let reference = pixels.luminances.reference.min(peak);
+    let [first, second, third] = from_working.rows;
+
+    let display = Display {
+        encoded_from_working: [
+            [first[0] as f32, second[0] as f32, third[0] as f32],
+            [first[1] as f32, second[1] as f32, third[1] as f32],
+            [first[2] as f32, second[2] as f32, third[2] as f32],
+        ],
+        signal_of_reference_white: (reference / nits_of_one) as f32,
+        signal_of_peak: (peak / nits_of_one) as f32,
+        headroom: (peak / reference) as f32,
+        transfer: pixels.transfer.in_a_shader(),
+    };
+    let finite = [
+        display.signal_of_reference_white,
+        display.signal_of_peak,
+        display.headroom,
+    ]
+    .iter()
+    .all(|value| value.is_finite() && *value > 0.0);
+
+    finite.then_some(display)
+}
+
+#[cfg(test)]
+mod tests {
+    use laurus_color::{Chromaticity, ImageDescription, Luminances, Primaries, Transfer, Volume};
+
+    use super::display_for;
+
+    fn hdr(transfer: Transfer) -> ImageDescription {
+        ImageDescription {
+            primaries: Primaries::BT2020,
+            transfer,
+            luminances: Luminances {
+                minimum: 0.01,
+                maximum: 1000.0,
+                reference: 250.0,
+            },
+            target: Some(Volume {
+                primaries: Primaries::DISPLAY_P3,
+                minimum: 0.01,
+                maximum: 750.0,
+            }),
+        }
+    }
+
+    fn close(found: f32, wanted: f32) -> bool {
+        (found - wanted).abs() < 1e-6
+    }
+
+    #[test]
+    fn what_is_undescribed_puts_reference_white_at_the_top_of_the_signal() {
+        let display = display_for(&ImageDescription::UNDESCRIBED).expect("a display");
+
+        assert!(close(display.signal_of_reference_white, 1.0));
+        assert!(close(display.signal_of_peak, 1.0));
+        assert!(close(display.headroom, 1.0));
+        assert_eq!(display.transfer, Transfer::Gamma22.in_a_shader());
+    }
+
+    #[test]
+    fn a_power_curve_reaches_one_at_the_brightest_the_description_holds() {
+        let display = display_for(&hdr(Transfer::Gamma22)).expect("a display");
+
+        assert!(close(display.signal_of_reference_white, 0.25));
+        assert!(close(display.signal_of_peak, 0.75));
+        assert!(close(display.headroom, 3.0));
+    }
+
+    #[test]
+    fn pq_counts_from_its_own_peak_whatever_the_display_reaches() {
+        let display = display_for(&hdr(Transfer::Pq)).expect("a display");
+
+        assert!(close(display.signal_of_reference_white, 0.025));
+        assert!(close(display.signal_of_peak, 0.075));
+        assert!(close(display.headroom, 3.0));
+        assert_eq!(display.transfer, Transfer::Pq.in_a_shader());
+    }
+
+    #[test]
+    fn a_reference_white_brighter_than_the_display_lands_on_its_peak() {
+        let dim = ImageDescription {
+            luminances: Luminances {
+                minimum: 0.1,
+                maximum: 150.0,
+                reference: 203.0,
+            },
+            target: None,
+            ..hdr(Transfer::Gamma22)
+        };
+        let display = display_for(&dim).expect("a display");
+
+        assert!(close(display.signal_of_reference_white, 1.0));
+        assert!(close(display.headroom, 1.0));
+    }
+
+    #[test]
+    fn the_matrix_is_stored_a_column_at_a_time_and_keeps_white_white() {
+        let nearly_d65 = Primaries {
+            white: Chromaticity::at(0.313_477, 0.329_102),
+            ..Primaries::BT709
+        };
+        let narrow = ImageDescription {
+            primaries: nearly_d65,
+            ..ImageDescription::UNDESCRIBED
+        };
+
+        let display = display_for(&narrow).expect("a display");
+        let derived = Primaries::WORKING.adapted_to(nearly_d65).expect("a matrix");
+        let columns = display.encoded_from_working;
+
+        let white = columns.iter().fold([0.0_f32; 3], |sum, column| {
+            [sum[0] + column[0], sum[1] + column[1], sum[2] + column[2]]
+        });
+
+        assert!(
+            white.iter().all(|part| (part - 1.0).abs() < 1e-5),
+            "{white:?}"
+        );
+
+        assert!(close(columns[1][0], derived.rows[0][1] as f32));
+        assert!(close(columns[0][2], derived.rows[2][0] as f32));
+    }
+
+    #[test]
+    fn pixels_whose_primaries_span_nothing_have_no_display() {
+        let flat = ImageDescription {
+            primaries: Primaries {
+                green: Primaries::BT709.red,
+                ..Primaries::BT709
+            },
+            ..ImageDescription::UNDESCRIBED
+        };
+
+        assert_eq!(display_for(&flat), None);
+    }
+}

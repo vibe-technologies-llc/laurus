@@ -19,6 +19,7 @@ pub const EXTENSIONS: [&CStr; 5] = [
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Feature {
+    ShaderDrawParameters,
     BufferDeviceAddress,
     DescriptorIndexing,
     RuntimeDescriptorArray,
@@ -36,7 +37,8 @@ pub enum Feature {
 }
 
 impl Feature {
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 15] = [
+        Self::ShaderDrawParameters,
         Self::BufferDeviceAddress,
         Self::DescriptorIndexing,
         Self::RuntimeDescriptorArray,
@@ -74,6 +76,7 @@ impl Feature {
 
             Self::TimelineSemaphore => "timelineSemaphore",
             Self::ScalarBlockLayout => "scalarBlockLayout",
+            Self::ShaderDrawParameters => "shaderDrawParameters",
             Self::DynamicRendering => "dynamicRendering",
             Self::Synchronization2 => "synchronization2",
             Self::AccelerationStructure => "accelerationStructure",

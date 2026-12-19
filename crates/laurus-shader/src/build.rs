@@ -19,6 +19,7 @@ const MIRROR: &str = "shaders.rs";
 #[derive(Clone, Copy, Debug)]
 pub struct Request<'a> {
     pub sources: &'a Path,
+    pub also_imported_from: &'a [&'a Path],
     pub out: &'a Path,
     pub vocabulary: &'a str,
     pub compiler: &'a Path,
@@ -28,6 +29,7 @@ impl<'a> Request<'a> {
     pub fn new(sources: &'a Path, out: &'a Path, vocabulary: &'a str) -> Self {
         Self {
             sources,
+            also_imported_from: &[],
             out,
             vocabulary,
             compiler: Path::new(slangc::ON_PATH),
@@ -74,7 +76,12 @@ fn built_program(
         .ok_or_else(|| Error::ProgramName {
             path: source.to_owned(),
         })?;
-    let compiled = slangc::compile(request.compiler, source, stem, request.sources, request.out)?;
+    let imported_from: Vec<&Path> = [request.sources]
+        .into_iter()
+        .chain(request.also_imported_from.iter().copied())
+        .collect();
+
+    let compiled = slangc::compile(request.compiler, source, stem, &imported_from, request.out)?;
 
     let not_spirv = || Error::NotSpirv {
         path: compiled.spirv.clone(),

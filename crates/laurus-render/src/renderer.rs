@@ -3,12 +3,14 @@ use std::{ffi::CStr, time::Duration};
 use laurus_color::ImageDescription;
 use laurus_platform::{Size, Window};
 use laurus_vk::{
-    Acquired, Complaints, Device, Instance, Presented, Surface, Swapchain, Validation,
+    Acquired, Complaints, Device, Instance, Pipeline, Presented, Surface, Swapchain, Validation,
 };
 
 use crate::{
-    encoding::{black_in, encoding_for},
-    error::Result,
+    display::display_for,
+    encoding::encoding_for,
+    error::{Error, Result},
+    shaders::{Display, pattern},
 };
 
 const LONGEST_WAIT_FOR_AN_IMAGE: Duration = Duration::from_millis(250);
@@ -20,6 +22,8 @@ pub enum Drawn {
 }
 
 pub struct Renderer {
+    pattern: Pipeline,
+    display: Display,
     swapchain: Swapchain,
     wanted: Size,
     stale: bool,
@@ -39,8 +43,12 @@ impl Renderer {
         let device = Device::open_to_present(&instance, &surface)?;
         let wanted = window.size();
 
+        let swapchain = Swapchain::new(&device, &surface, wanted)?;
+
         Ok(Self {
-            swapchain: Swapchain::new(&device, &surface, wanted)?,
+            pattern: pattern_into(&swapchain)?,
+            display: display_for(&ImageDescription::UNDESCRIBED).ok_or(Error::NoDisplay)?,
+            swapchain,
             wanted,
             stale: false,
             pixels: ImageDescription::UNDESCRIBED,
@@ -64,8 +72,11 @@ impl Renderer {
         encoding_for(preferred, self.swapchain.passes_pixels_through())
     }
 
-    pub const fn encode_as(&mut self, pixels: ImageDescription) {
+    pub fn encode_as(&mut self, pixels: ImageDescription) -> Result<()> {
+        self.display = display_for(&pixels).ok_or(Error::NoDisplay)?;
         self.pixels = pixels;
+
+        Ok(())
     }
 
     pub fn complaints(&self) -> Complaints {
@@ -80,11 +91,15 @@ impl Renderer {
         if self.stale || self.wanted != self.swapchain.size() {
             self.swapchain.resize(self.wanted)?;
             self.stale = false;
+
+            if !self.pattern.fits(&self.swapchain.canvas()) {
+                self.pattern = pattern_into(&self.swapchain)?;
+            }
         }
 
         match self.swapchain.acquire(LONGEST_WAIT_FOR_AN_IMAGE)? {
             Acquired::Frame(frame) => {
-                self.stale = frame.clear(black_in(&self.pixels))? == Presented::Stale;
+                self.stale = frame.fill(&self.pattern, &self.display.bytes())? == Presented::Stale;
 
                 Ok(Drawn::Presented)
             }
@@ -98,4 +113,13 @@ impl Renderer {
             }
         }
     }
+}
+
+fn pattern_into(swapchain: &Swapchain) -> Result<Pipeline> {
+    Ok(Pipeline::filling(
+        &swapchain.canvas(),
+        &pattern::PROGRAM,
+        &pattern::VERTEX_MAIN,
+        &pattern::FRAGMENT_MAIN,
+    )?)
 }

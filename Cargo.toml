@@ -39,6 +39,7 @@ laurus-color = { version = "0.1.0", path = "crates/laurus-color" }
 laurus-platform = { version = "0.1.0", path = "crates/laurus-platform" }
 laurus-render = { version = "0.1.0", path = "crates/laurus-render" }
 laurus-runtime = { version = "0.1.0", path = "crates/laurus-runtime" }
+laurus-shader = { version = "0.1.0", path = "crates/laurus-shader" }
 laurus-vk = { version = "0.1.0", path = "crates/laurus-vk" }
 laurus-wayland = { version = "0.1.0", path = "crates/laurus-wayland" }
 serde = { version = "1.0.230", default-features = false, features = ["derive", "std"] }
