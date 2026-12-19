@@ -145,7 +145,7 @@ impl Bench {
             .as_ref()
             .map_or(beside, |project| project.folder.as_path());
 
-        self.files = Files::within(&[beside, project, &self.folders.sources]);
+        self.files = Files::following(&[beside, project, &self.folders.sources]);
         self.document = Some(Document::of(
             path,
             written.clone(),
@@ -156,6 +156,7 @@ impl Bench {
 
     pub fn puts_away(&mut self) {
         self.document = None;
+        self.files = Files::default();
         self.chosen.clear();
         self.foremost = None;
         self.plays = false;

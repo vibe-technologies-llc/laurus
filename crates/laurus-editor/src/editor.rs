@@ -836,6 +836,7 @@ impl Overseer for Editor {
         let passed_before = self.panels.viewport.is_flying || self.is_in_the_game;
 
         self.takes_up_a_stage(&around);
+        self.bench.files.follow();
 
         let dialog_listens = self.dialog.as_ref().is_some_and(Dialog::listens);
 

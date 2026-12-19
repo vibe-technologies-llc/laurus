@@ -168,8 +168,6 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [S] **Exports, further.** `laurus export` makes a folder that runs by itself (`scene.md`). Left: the same
   from the editor; a desktop entry and an icon; the files only a script names; and several packs at once,
   one over another, for what is added to a game later.
-- [S] **Reload, further.** Every file a scene names is followed as it is written (`scene.md`). Left:
-  the editor's list of files, which is looked through only as a scene is opened, and shaders in the editor.
 
 ## Scene and runtime
 

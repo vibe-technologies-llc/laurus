@@ -1,10 +1,15 @@
 use std::{
+    collections::BTreeMap,
     fs,
     path::{Path, PathBuf},
+    sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, sync_channel},
+    thread::Builder,
+    time::{Duration, SystemTime},
 };
 
 use crate::glyph::Icon;
 
+const LOOKS_EVERY: Duration = Duration::from_millis(500);
 const MOST_LOOKED_AT: usize = 50_000;
 const PROJECT: &str = "project.toml";
 const DEEPEST: usize = 12;
@@ -24,10 +29,22 @@ pub struct Found {
     pub file: String,
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Default)]
 pub struct Files {
     found: Vec<Found>,
-    looked_in: Vec<PathBuf>,
+    following: Option<Following>,
+    roots: Vec<PathBuf>,
+}
+
+struct Following {
+    refresh: SyncSender<()>,
+    listed: Receiver<Vec<Found>>,
+}
+
+type Folders = BTreeMap<PathBuf, Option<SystemTime>>;
+
+fn changed_at(folder: &Path) -> Option<SystemTime> {
+    fs::metadata(folder).ok()?.modified().ok()
 }
 
 impl Kind {
@@ -82,67 +99,150 @@ fn relative(root: &Path, path: &Path) -> Option<String> {
     Some(parts.join("/"))
 }
 
-impl Files {
-    pub fn within(folders: &[&Path]) -> Self {
-        let mut files = Self {
-            found: Vec::new(),
-            looked_in: folders.iter().map(|folder| (*folder).to_owned()).collect(),
-        };
+fn listed(roots: &[&Path]) -> (Vec<Found>, Folders) {
+    let mut left = MOST_LOOKED_AT;
+    let mut found = Vec::new();
+    let mut seen = Folders::new();
 
-        files.look_again();
-        files
-    }
+    'roots: for &root in roots {
+        let mut folders = vec![(root.to_owned(), 0)];
 
-    pub fn look_again(&mut self) {
-        let mut left = MOST_LOOKED_AT;
+        while let Some((folder, depth)) = folders.pop() {
+            seen.insert(folder.clone(), changed_at(&folder));
 
-        self.found.clear();
+            let Ok(entries) = fs::read_dir(&folder) else {
+                continue;
+            };
 
-        for root in &self.looked_in {
-            let mut folders = vec![(root.clone(), 0)];
+            for entry in entries.flatten() {
+                if left == 0 {
+                    tracing::warn!(folder = %root.display(), "there are more files than are listed");
+                    break 'roots;
+                }
 
-            while let Some((folder, depth)) = folders.pop() {
-                let Ok(entries) = fs::read_dir(&folder) else {
+                left -= 1;
+
+                if entry.file_name().as_encoded_bytes().starts_with(b".") {
+                    continue;
+                }
+
+                let path = entry.path();
+                let Ok(kind) = entry.file_type() else {
                     continue;
                 };
 
-                for entry in entries.flatten() {
-                    if left == 0 {
-                        tracing::warn!(
-                            folder = %root.display(),
-                            "there are more files than are listed"
-                        );
-
-                        break;
+                if kind.is_dir() {
+                    if depth < DEEPEST {
+                        folders.push((path, depth + 1));
                     }
-
-                    left -= 1;
-
-                    let path = entry.path();
-                    let is_hidden = entry.file_name().as_encoded_bytes().starts_with(b".");
-                    let Ok(is) = fs::metadata(&path) else {
-                        continue;
-                    };
-
-                    if is_hidden {
-                        continue;
-                    }
-
-                    if is.is_dir() {
-                        if depth < DEEPEST {
-                            folders.push((path, depth + 1));
-                        }
-                    } else if let (Some(kind), Some(file)) =
-                        (Kind::of(&path), relative(root, &path))
-                    {
-                        self.found.push(Found { kind, file });
-                    }
+                } else if kind.is_file()
+                    && let (Some(kind), Some(file)) = (Kind::of(&path), relative(root, &path))
+                {
+                    found.push(Found { kind, file });
                 }
             }
         }
+    }
 
-        self.found.sort();
-        self.found.dedup();
+    found.sort();
+    found.dedup();
+
+    (found, seen)
+}
+
+impl Following {
+    fn start(roots: &[&Path], mut seen: Folders) -> Option<Self> {
+        let roots: Vec<PathBuf> = roots.iter().map(|root| root.to_path_buf()).collect();
+        let (refresh, asked) = sync_channel(1);
+        let (send, received) = sync_channel(1);
+
+        let started = Builder::new()
+            .name("laurus-files".to_owned())
+            .spawn(move || {
+                let roots: Vec<&Path> = roots.iter().map(PathBuf::as_path).collect();
+
+                loop {
+                    match asked.recv_timeout(LOOKS_EVERY) {
+                        Err(RecvTimeoutError::Disconnected) => return,
+
+                        Err(RecvTimeoutError::Timeout)
+                            if seen.iter().all(|(path, when)| changed_at(path) == *when) =>
+                        {
+                            continue;
+                        }
+
+                        Ok(()) | Err(RecvTimeoutError::Timeout) => {}
+                    }
+
+                    let (found, folders) = listed(&roots);
+
+                    seen = folders;
+
+                    if send.send(found).is_err() {
+                        return;
+                    }
+                }
+            });
+
+        if let Err(error) = started {
+            tracing::warn!(
+                error = &error as &dyn std::error::Error,
+                "the file list could not be followed"
+            );
+
+            return None;
+        }
+
+        Some(Self {
+            refresh,
+            listed: received,
+        })
+    }
+}
+
+impl Files {
+    pub fn within(folders: &[&Path]) -> Self {
+        Self {
+            found: listed(folders).0,
+            following: None,
+            roots: folders.iter().map(|root| root.to_path_buf()).collect(),
+        }
+    }
+
+    pub fn following(folders: &[&Path]) -> Self {
+        let mut roots = Vec::new();
+
+        for &root in folders {
+            if !roots.contains(&root) {
+                roots.push(root);
+            }
+        }
+
+        let (found, seen) = listed(&roots);
+
+        Self {
+            found,
+            following: Following::start(&roots, seen),
+            roots: roots.into_iter().map(Path::to_owned).collect(),
+        }
+    }
+
+    pub fn look_again(&mut self) {
+        if let Some(following) = &self.following {
+            following.refresh.try_send(()).ok();
+        } else {
+            let roots = self.roots.iter().map(PathBuf::as_path).collect::<Vec<_>>();
+
+            self.found = listed(&roots).0;
+        }
+    }
+
+    pub fn follow(&mut self) {
+        if let Some(following) = &self.following
+            && let Ok(found) = following.listed.try_recv()
+        {
+            self.found = found;
+        }
     }
 
     pub fn of(&self, kind: Kind) -> impl Iterator<Item = &Found> {
@@ -152,7 +252,10 @@ impl Files {
 
 #[cfg(test)]
 mod tests {
-    use std::{env, fs, process};
+    use std::{
+        env, fs, process, thread,
+        time::{Duration, Instant},
+    };
 
     use super::{Files, Found, Kind};
 
@@ -179,5 +282,48 @@ mod tests {
         assert_eq!(files.of(Kind::Script).count(), 0);
 
         fs::remove_dir_all(&folder).ok();
+    }
+
+    #[test]
+    fn new_folders_renames_and_deletions_reach_the_list_while_the_editor_is_open() {
+        let root = env::temp_dir().join(format!("laurus-files-{}-0", process::id()));
+        let mut files = Files::following(&[&root, &root]);
+        let until = |files: &mut Files, names: &[&str]| {
+            let began = Instant::now();
+
+            loop {
+                files.follow();
+
+                let found: Vec<_> = files
+                    .of(Kind::Script)
+                    .map(|file| file.file.as_str())
+                    .collect();
+
+                if found == names {
+                    return;
+                }
+
+                assert!(
+                    began.elapsed() < Duration::from_secs(8),
+                    "found {found:?}, expected {names:?}"
+                );
+
+                thread::sleep(Duration::from_millis(20));
+            }
+        };
+
+        fs::create_dir_all(root.join("scripts")).expect("a new folder");
+        fs::write(root.join("scripts/first.rhai"), []).expect("a script");
+        until(&mut files, &["scripts/first.rhai"]);
+
+        fs::rename(
+            root.join("scripts/first.rhai"),
+            root.join("scripts/second.rhai"),
+        )
+        .expect("renamed");
+        until(&mut files, &["scripts/second.rhai"]);
+
+        fs::remove_dir_all(&root).expect("removed");
+        until(&mut files, &[]);
     }
 }

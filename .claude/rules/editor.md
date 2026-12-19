@@ -137,6 +137,11 @@ goes in the window, which events the world hears and where the eye stands.
   not while something is dragged. Where a mark stands is asked of the stage. At most `MOST_MARKS` are
   marked, and rows of a list are drawn only where they are seen.
 
+The Files pane and file pickers share a list. A background thread checks directory modification times
+every half second, including roots that were missing, and rescans when one changes or Refresh is pressed.
+The window takes a finished list without waiting. Hidden entries and symbolic links below a root are
+skipped. A scan is bounded by `MOST_LOOKED_AT` and `DEEPEST`.
+
 ## Shaping a terrain
 
 The Shape tool works on the terrain that is chosen, or the one a chosen `ground` or `strewn` hangs from
