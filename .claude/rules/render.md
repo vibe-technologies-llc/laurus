@@ -115,6 +115,11 @@ missing.** Supporting one would mean writing the raster lighting path this desig
   (`amongThePixelsBefore`); dropping them darkened the picture for a dozen frames, the light being
   found again by chance (`what_is_remembered_outlives_a_change_of_how_much_is_traced`). Nor does it
   restart what a still view has settled into (`however_hurried`).
+- **What has just come into view is filtered without asking for the same shading normal or the same
+  brightness** (`smoothed`, by the frames in `moments`): a woven cloth's neighbours never agree on
+  the first, and a spark disagrees with all of them, so it sparkled for a dozen frames. The relief
+  comes back over sixteen
+  (`cloth_lit_by_what_a_wall_returns_does_not_sparkle_when_it_comes_into_view`).
 - **A still view settles into the truth.** `lit` also writes `raw`, made only from this frame's
   own samples; the mean of it has no bias from reuse, and `eased` hands the picture over to it
   between 48 and 304 still frames

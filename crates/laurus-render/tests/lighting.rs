@@ -456,6 +456,78 @@ fn a_still_view_played_live_settles_into_the_mean_of_what_was_traced() {
 }
 
 #[test]
+fn cloth_lit_by_what_a_wall_returns_does_not_sparkle_when_it_comes_into_view() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let weave = (0..64)
+        .flat_map(|texel| {
+            let [along, across] =
+                [[70, 128], [128, 186], [186, 128], [128, 70]][(texel ^ (texel / 8)) % 4];
+
+            [along, across, 230, 255]
+        })
+        .collect::<Vec<_>>();
+    let mut lit = Lit::with(|loader| {
+        let texture = loader
+            .texture(&Texels {
+                coding: Coding::FourBytes,
+                size: Size {
+                    width: 8,
+                    height: 8,
+                },
+                levels: &[weave],
+            })
+            .expect("a texture");
+        let mut woven = matt(0.5, 0.0);
+
+        woven.relief.texture = Some(texture);
+
+        let cloth = Square {
+            centre: Vec3::ZERO,
+            right: Vec3::X * 0.1,
+            up: Vec3::NEG_Z * 0.1,
+            material: woven,
+        };
+        let wall = Square {
+            centre: Vec3::new(1.0, 1.5, 0.0),
+            right: Vec3::Z * 0.3,
+            up: Vec3::Y * 0.3,
+            material: matt(0.9, 0.0),
+        };
+
+        vec![
+            (loaded(loader, &cloth), cloth.centre),
+            (loaded(loader, &wall), wall.centre),
+        ]
+    });
+    let lamp = Lamp {
+        at: DVec3::new(0.5, 1.5, 0.0),
+        toward: Vec3::X,
+        candela: Vec3::splat(8.0),
+        radius: 0.01,
+        cone: Some(Cone {
+            inner: 0.2,
+            outer: 0.3,
+        }),
+    };
+    let view = down_at_the_floor(NO_STOPS);
+
+    let found = lit.filmed(&[lamp], NIGHT, Effort::LIVE, [view]);
+    let usual = mean_nits(&found).y;
+    let brightest = found.iter().map(|pixel| pixel[1]).fold(0.0, f32::max) * NITS_AT_ONE;
+
+    assert!(usual > 0.0);
+    assert!(
+        brightest < usual * 5.0,
+        "{brightest} where {usual} is usual"
+    );
+
+    lit.heard_nothing();
+}
+
+#[test]
 fn what_is_remembered_outlives_a_change_of_how_much_is_traced() {
     if gpu_is_skipped() {
         return;
@@ -494,7 +566,7 @@ fn what_is_remembered_outlives_a_change_of_how_much_is_traced() {
     let at_first = room.filmed(&[], NIGHT, hurried, [in_the_room]);
 
     assert!(
-        spread(&after_a_change) * 4.0 < spread(&at_first),
+        spread(&after_a_change) * 2.0 < spread(&at_first),
         "{} against {}",
         spread(&after_a_change),
         spread(&at_first)

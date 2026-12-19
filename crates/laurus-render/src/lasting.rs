@@ -325,7 +325,7 @@ impl Reconstruction {
         surfaces: &Surfaces,
         light: Light,
         before: Option<Before>,
-    ) -> Light {
+    ) -> (Light, Picture) {
         let size = readied.size;
         let [scattered, mirrored, moments] =
             [&lasting.scattered, &lasting.mirrored, &lasting.moments]
@@ -365,7 +365,7 @@ impl Reconstruction {
 
         graph.keep_picture(moments, &lasting.moments);
 
-        blended
+        (blended, moments)
     }
 
     fn smoothed<'a>(
@@ -375,6 +375,7 @@ impl Reconstruction {
         readied: &Readied,
         surfaces: &Surfaces,
         light: Light,
+        moments: Picture,
     ) -> Light {
         let size = readied.size;
         let mut light = light;
@@ -389,7 +390,8 @@ impl Reconstruction {
                 .reads(smoothed::bound::FACING, surfaces.facing)
                 .reads(smoothed::bound::AWAY, surfaces.away)
                 .reads(smoothed::bound::SCATTERED_LIGHT, light.scattered)
-                .reads(smoothed::bound::MIRRORED_LIGHT, light.mirrored);
+                .reads(smoothed::bound::MIRRORED_LIGHT, light.mirrored)
+                .reads(smoothed::bound::MOMENTS, moments);
 
             light = Light {
                 scattered: pass.writes(smoothed::bound::SCATTERED_NOW, blank[0]),
@@ -482,8 +484,10 @@ impl Reconstruction {
 
         let (light, raw) = self.lit(graph, world, readied, given, chosen, bounces);
         let light = self.shaded(graph, lasting, readied, &given.surfaces, light, before);
-        let light = self.blended(graph, lasting, readied, &given.surfaces, light, before);
-        let light = self.smoothed(graph, lasting, readied, &given.surfaces, light);
+        let (light, moments) =
+            self.blended(graph, lasting, readied, &given.surfaces, light, before);
+
+        let light = self.smoothed(graph, lasting, readied, &given.surfaces, light, moments);
         let light = self.composed(graph, readied, given, light);
         let resolved = self.resolved(graph, lasting, readied, given, light);
 

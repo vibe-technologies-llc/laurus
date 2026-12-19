@@ -6,7 +6,10 @@ import shared.viewed;
 static const float KERNEL[3] = { 0.375, 0.25, 0.0625 };
 static const float SPREAD_OF_LIGHT = 3.0;
 static const float SHARPEST = 128.0;
+static const float SHARPEST_WHILE_YOUNG = 8.0;
+static const float FRAMES_OF_YOUTH = 16.0;
 static const float PIXELS_A_LOBE_SPREADS_OVER = 160.0;
+static const float PIXELS_A_LOBE_SPREADS_OVER_WHILE_YOUNG = 6.0;
 
 struct Smoothing
 {
@@ -17,6 +20,7 @@ struct Smoothing
 [[vk::binding(21, 0)]] Texture2D<float4> mirroredLight;
 [[vk::binding(22, 0)]] RWTexture2D<float4> scatteredNow;
 [[vk::binding(23, 0)]] RWTexture2D<float4> mirroredNow;
+[[vk::binding(24, 0)]] Texture2D<float4> moments;
 [[vk::push_constant]] Smoothing smoothing;
 
 float squareOf(float value)
@@ -77,8 +81,11 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
     float2 deviation = sqrt(max(varianceAround(int2(pixel)), 0.0)) * SPREAD_OF_LIGHT;
     float2 own = float2(luminance(scattered.rgb), luminance(mirrored.rgb));
     float within = frame.angleOfAPixel * far * float(smoothing.step) * 2.0;
-    float lobe = passesThrough ? 0.0 : roughness * roughness * PIXELS_A_LOBE_SPREADS_OVER;
     float sharpness = lerp(SHARPEST, 16.0, saturate(roughness));
+    float2 grown = saturate((moments[pixel].zw - 1.0) / FRAMES_OF_YOUTH);
+    float lobe = max(
+        passesThrough ? 0.0 : roughness * roughness * PIXELS_A_LOBE_SPREADS_OVER,
+        PIXELS_A_LOBE_SPREADS_OVER_WHILE_YOUNG * (1.0 - grown.y));
     float2 together = 1.0;
     float4 scatteredSum = float4(scattered.rgb, scattered.a * scattered.a);
     float4 mirroredSum = float4(mirrored.rgb, mirrored.a * mirrored.a);
@@ -106,15 +113,16 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
             float3 otherPlace = throughPixel(float2(at) + 0.5 - frame.jitter) * theirs;
             float off = abs(dot(otherPlace - place, plane)) / within;
             float alike = saturate(dot(unfolded(other.xy), normal));
+            float young = pow(saturate(dot(unfolded(other.zw), plane)), SHARPEST_WHILE_YOUNG);
             float4 scatteredThere = scatteredLight[at];
             float4 mirroredThere = mirroredLight[at];
             float2 bright = float2(luminance(scatteredThere.rgb), luminance(mirroredThere.rgb));
-            float2 apart = abs(bright - own) / (deviation + 1e-4 + own * 0.02);
+            float2 apart = abs(bright - own) / (deviation + 1e-4 + own * 0.02) * grown;
             float near = KERNEL[abs(x)] * KERNEL[abs(y)] / (KERNEL[0] * KERNEL[0]) * exp(-off * off * 4.0);
             float beyond = length(float2(aside)) / max(lobe, 1e-3);
             float2 shares = float2(
-                near * pow(alike, 32.0) * exp(-apart.x),
-                near * pow(alike, sharpness) * exp(-apart.y - beyond * beyond)
+                near * lerp(young, pow(alike, 32.0), grown.x) * exp(-apart.x),
+                near * lerp(young, pow(alike, sharpness), grown.y) * exp(-apart.y - beyond * beyond)
                     * exp(-abs(specular[at].a - roughness) * 12.0));
 
             scatteredSum += float4(scatteredThere.rgb * shares.x, squareOf(scatteredThere.a * shares.x));

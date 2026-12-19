@@ -39,9 +39,6 @@ scene, in a window whose colour is right.
   queue, with the dependency carried on a timeline, so acceleration-structure builds can leave
   the main queue without a second graph. A `Load` waits for what it copied; streaming needs one
   that is asked whether it has landed instead, and a heap that grows.
-- [S · 0.1.0] **Cloth where it has just come into view.** A heavily woven curtain sparkles for the
-  first dozen frames after it is uncovered: the filter asks its neighbours for the same shading
-  normal and finds none.
 - [L · 0.1.0] **Three sample scenes, lit.** Amazon Lumberyard Bistro, Intel's new Sponza and
   Crytek's Sponza, each imported, lit with a sun, a sky and its own lamps in photometric units,
   with a camera placed, and opened by name from the `laurus` command. The scenes are large and

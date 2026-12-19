@@ -40,7 +40,7 @@ struct Own
     float square;
 };
 
-Own ownOf(Texture2D<float4> light, int2 pixel, bool isFilled)
+Own ownOf(Texture2D<float4> light, int2 pixel, bool isFilled, float usual)
 {
     float4 plane = facing[pixel];
     float roughness = specular[pixel].a;
@@ -80,7 +80,7 @@ Own ownOf(Texture2D<float4> light, int2 pixel, bool isFilled)
         own.light = float4(filled / together, farthest);
     }
 
-    own.light.rgb *= min(1.0, SPARK * own.mean / max(luminance(own.light.rgb), 1e-6));
+    own.light.rgb *= min(1.0, SPARK * max(own.mean, usual) / max(luminance(own.light.rgb), 1e-6));
 
     return own;
 }
@@ -147,13 +147,13 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
     float framesScattered = past.share > 0.0 ? past.moments.z : 0.0;
     float framesMirrored = past.share > 0.0 ? past.moments.w : 0.0;
 
-    Own ownScattered = ownOf(scatteredLight, int2(pixel), false);
-    Own ownMirrored = ownOf(mirroredLight, int2(pixel), framesMirrored <= 0.0 || diffuse[pixel].a <= 0.0);
+    float rescaled = frame.exposure / frame.exposureBefore;
+    Own ownScattered = ownOf(scatteredLight, int2(pixel), false, luminance(past.scattered.rgb) * rescaled);
+    Own ownMirrored = ownOf(mirroredLight, int2(pixel), framesMirrored <= 0.0 || diffuse[pixel].a <= 0.0, luminance(past.mirrored.rgb) * rescaled);
     float4 scattered = ownScattered.light;
     float4 mirrored = ownMirrored.light;
     float2 means = float2(ownScattered.mean, ownMirrored.mean);
     float2 squares = float2(ownScattered.square, ownMirrored.square);
-    float rescaled = frame.exposure / frame.exposureBefore;
     float4 mirroredPast = past.mirrored;
 
     if (blending.remembers != 0 && roughness < SMOOTH_AS_A_MIRROR && past.share > 0.0)
