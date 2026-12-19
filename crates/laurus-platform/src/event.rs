@@ -17,6 +17,13 @@ pub enum Event {
         key: Key,
         press: Press,
     },
+    KeyRepeated {
+        key: Key,
+    },
+    Typed {
+        what: char,
+    },
+    Modified(Modifiers),
     PointerEntered {
         at: Position,
     },
@@ -44,6 +51,14 @@ pub enum Event {
 pub enum Press {
     Pressed,
     Released,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Modifiers {
+    pub shift: bool,
+    pub control: bool,
+    pub alt: bool,
+    pub logo: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

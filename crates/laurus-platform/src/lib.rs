@@ -4,8 +4,8 @@ pub mod key;
 pub mod window;
 
 pub use crate::{
-    event::{Button, Event, Press, Scroll},
+    event::{Button, Event, Modifiers, Press, Scroll},
     geometry::{Extent, Position, Scale, Size},
     key::Key,
-    window::{Request, Wait, Window},
+    window::{Cursor, Request, Wait, Window},
 };

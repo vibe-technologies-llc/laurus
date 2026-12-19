@@ -1,7 +1,7 @@
 use std::{any::Any, ops::RangeInclusive, os::unix::net::UnixStream};
 
 use laurus_color::ImageDescription;
-use laurus_platform::{Event, Request, Scale, Scroll, Size, Wait};
+use laurus_platform::{Cursor, Event, Key, Request, Scale, Scroll, Size, Wait};
 use rustix::{
     event::{PollFd, PollFlags, Timespec, poll},
     io::Errno,
@@ -33,7 +33,9 @@ use crate::{
     colour::Colour,
     error::{Error, Op, Result},
     held::{Holding, Protocols},
+    keys::code_of,
     state::{Scaling, State},
+    typing::Typing,
 };
 
 const COMPOSITOR: RangeInclusive<u32> = 4..=6;
@@ -141,6 +143,8 @@ impl Window {
             keyboard: None,
             pointer: None,
             cursor: None,
+            points_with: Cursor::default(),
+            typing: Typing::default(),
             holding: Holding::default(),
             scroll: Scroll::default(),
             colour: Colour::default(),
@@ -289,14 +293,17 @@ impl laurus_platform::Window for Window {
         self.flush()?;
         self.dispatch()?;
 
+        self.state.repeat();
+
         let wait = if self.state.events.is_empty() {
-            wait
+            self.state.typing.waits_no_longer_than(wait)
         } else {
             Wait::Not
         };
 
         self.read(wait)?;
         self.dispatch()?;
+        self.state.repeat();
         self.flush()?;
 
         events.append(&mut self.state.events);
@@ -317,6 +324,14 @@ impl laurus_platform::Window for Window {
 
     fn preferred(&self) -> ImageDescription {
         self.state.colour.preferred
+    }
+
+    fn typed_by(&self, key: Key) -> Option<char> {
+        self.state.typing.typed_by(code_of(key)?)
+    }
+
+    fn point_with(&mut self, cursor: Cursor) {
+        self.state.point_with(cursor);
     }
 
     fn hold_the_pointer(&mut self, held: bool) {

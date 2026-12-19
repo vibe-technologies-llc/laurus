@@ -80,8 +80,12 @@ Rust and for music long enough to want it.
 Waiting on the compositor's socket goes through `rustix`, which makes the system call itself
 and links no C.
 
-Each further one is argued in this list when it lands. Before any of keyboard
-maps, model import or compression is chosen, the pure-Rust crate is tried first.
+The keyboard's map is read by **`kbvm`**, pure Rust and without the features that reach X11 or the
+registry of layouts: it reads keymaps and compose files under a bound on their work. `xkbcommon-rs`, a
+port of the C library, is older and states no licence, and the binding to libxkbcommon was not needed.
+
+Each further one is argued in this list when it lands. The pure-Rust
+crate is tried first, every time.
 
 ## The crate graph
 

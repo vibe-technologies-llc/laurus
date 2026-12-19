@@ -4,7 +4,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use laurus_platform::{Event, Extent, Request, Scale, Size, Wait, Window as _};
+use laurus_platform::{Event, Extent, Key, Request, Scale, Size, Wait, Window as _};
 use laurus_wayland::{Error, Window};
 
 use crate::hosted::Compositor;
@@ -120,6 +120,8 @@ fn a_blank_window_is_mapped_and_given_the_keyboard() {
     let seen = seen_within(&mut window, |event| *event == Event::Focused(true));
 
     assert!(!seen.contains(&Event::CloseRequested), "{seen:?}");
+    assert_eq!(window.typed_by(Key::Digit7), Some('7'));
+    assert_eq!(window.typed_by(Key::ShiftLeft), None);
 }
 
 #[test]

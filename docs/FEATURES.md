@@ -230,10 +230,9 @@ distance. One system decides it for everything the frame pays for, and one gover
   mapped to and dead zones said in the bindings.
 - [S] **Rebinding from inside a game**: a screen that listens for the next source, says what it was
   bound to before, and writes `bindings.toml`.
-- [M] **Text input**: the compositor's keymap, so a key says what it types and what its
-  layout calls it, key repeat, and the text-input protocol for composed text. To decide here:
-  the keyboard-map library, the pure-Rust `xkbcommon-rs` tried before the binding to
-  libxkbcommon. Until then a key is only a place on the board (`platform.md`).
+- [S] **The clipboard**, both ways, as text.
+- [M] **Input methods**: the text-input protocol, for what is composed outside the window, as Chinese
+  and Japanese are.
 - [M] **Tablets**, which a native Wayland client can finally have (hans's window library had
   no tablet events).
 

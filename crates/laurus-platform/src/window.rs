@@ -5,6 +5,7 @@ use laurus_color::ImageDescription;
 use crate::{
     event::Event,
     geometry::{Extent, Scale, Size},
+    key::Key,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -21,6 +22,24 @@ pub enum Wait {
     UntilSomethingHappens,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Cursor {
+    #[default]
+    Arrow,
+    Hand,
+    Text,
+    Crosshair,
+    Wait,
+    Grab,
+    Grabbing,
+    Move,
+    NotAllowed,
+    ResizeAcross,
+    ResizeDown,
+    ResizeDownRight,
+    ResizeDownLeft,
+}
+
 pub trait Window {
     type Error: Error + Send + Sync + 'static;
 
@@ -33,6 +52,10 @@ pub trait Window {
     fn scale(&self) -> Scale;
 
     fn preferred(&self) -> ImageDescription;
+
+    fn typed_by(&self, key: Key) -> Option<char>;
+
+    fn point_with(&mut self, cursor: Cursor);
 
     fn hold_the_pointer(&mut self, held: bool);
 

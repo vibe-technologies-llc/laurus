@@ -7,6 +7,7 @@ mod held;
 mod keys;
 mod seen;
 mod state;
+mod typing;
 mod window;
 
 pub use crate::{

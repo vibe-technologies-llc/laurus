@@ -7,9 +7,6 @@ paths:
 
 # Platform
 
-The window is built; text is not, and what is said of it is what its first code is written
-against.
-
 ## The seam
 
 - **`laurus-platform` is vocabulary and contracts, with no backend in it**: a window, the
@@ -71,9 +68,11 @@ against.
     (`a_game_replayed_from_its_tape_ends_where_it_did_whatever_the_keys_are_bound_to`).
 - **A key is a place on the board, not a character.** `Key` names each by the label a US
   layout prints there, so movement keys stay under the same fingers on every layout; one the
-  table does not place keeps its number in `Unplaced`. What a key types, and what a layout
-  calls it, is text input: open work, and where the keyboard-map library is chosen
-  (`docs/FEATURES.md`).
+  table does not place keeps its number in `Unplaced`.
+- **What a key types is an event of its own** (`Typed`, a character at a time), from the compositor's
+  keymap and the dead keys of the person's locale, and so is a held key's `KeyRepeated`, which no
+  action hears. With control, alt or the logo key held nothing is typed. `typed_by` says what a key
+  types alone, for a shortcut that is written by its letter and for saying which key that is.
 - **A scroll is one event a pointer frame**, carrying pixels and wheel notches side by side
   so neither a touchpad nor a wheel is approximated from the other.
 
@@ -99,9 +98,14 @@ against.
   (`a_window_on_a_fractionally_scaled_output_is_sized_in_its_pixels`).
 - **The compositor draws the title bar** where it offers to (KWin does); where it does not
   the window has none yet, and says so once.
-- **Kernel key codes are mapped by one sorted table**, `PLACED`, searched by `key_at`; no
-  keymap is read. Its tests hold the order the search needs and that no code or key is placed
+- **Kernel key codes are mapped by one sorted table**, `PLACED`, searched by `key_at`. Its tests hold the order the search needs and that no code or key is placed
   twice.
+- **The keymap is the compositor's, read by `kbvm`** (`typing.rs`), never one of our own making: it is
+  capped, may include no file, and one that makes no sense leaves the layout there was. The pace of a
+  held key is the compositor's too; the repeats are ours to make, inside `pump`, whose wait ends when
+  the next is due, and what a late frame missed is made up by a few at most.
+- **The cursor is one of the shapes the compositor draws** (`Cursor`, `point_with`), so it is the
+  person's own theme at the display's own scale.
 - **A window with no picture is not on screen.** Where no renderer presents into it, `blank`
   attaches one opaque black pixel stretched by the viewport, which maps the window and lets
   it take the keyboard; without the two protocols that needs it answers `ProtocolMissing`.

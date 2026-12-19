@@ -1,10 +1,10 @@
-use laurus_platform::Event;
+use laurus_platform::{Cursor, Event};
 use wayland_client::{
     Connection, Dispatch, QueueHandle, delegate_noop,
     protocol::{wl_pointer::WlPointer, wl_surface::WlSurface},
 };
 use wayland_protocols::wp::{
-    cursor_shape::v1::client::wp_cursor_shape_device_v1::{Shape, WpCursorShapeDeviceV1},
+    cursor_shape::v1::client::wp_cursor_shape_device_v1::Shape,
     pointer_constraints::zv1::client::{
         zwp_locked_pointer_v1::{self, ZwpLockedPointerV1},
         zwp_pointer_constraints_v1::{Lifetime, ZwpPointerConstraintsV1},
@@ -99,7 +99,19 @@ impl State {
 
     pub fn show_the_cursor(&self) {
         if let (Some(cursor), Some(serial)) = (&self.cursor, self.holding.entered) {
-            show(cursor, serial);
+            cursor.set_shape(serial, shape_of(self.points_with));
+        }
+    }
+
+    pub fn point_with(&mut self, cursor: Cursor) {
+        if self.points_with == cursor {
+            return;
+        }
+
+        self.points_with = cursor;
+
+        if !self.holding.is_held() {
+            self.show_the_cursor();
         }
     }
 
@@ -111,8 +123,22 @@ impl State {
     }
 }
 
-fn show(cursor: &WpCursorShapeDeviceV1, serial: u32) {
-    cursor.set_shape(serial, Shape::Default);
+const fn shape_of(cursor: Cursor) -> Shape {
+    match cursor {
+        Cursor::Arrow => Shape::Default,
+        Cursor::Hand => Shape::Pointer,
+        Cursor::Text => Shape::Text,
+        Cursor::Crosshair => Shape::Crosshair,
+        Cursor::Wait => Shape::Wait,
+        Cursor::Grab => Shape::Grab,
+        Cursor::Grabbing => Shape::Grabbing,
+        Cursor::Move => Shape::Move,
+        Cursor::NotAllowed => Shape::NotAllowed,
+        Cursor::ResizeAcross => Shape::EwResize,
+        Cursor::ResizeDown => Shape::NsResize,
+        Cursor::ResizeDownRight => Shape::NwseResize,
+        Cursor::ResizeDownLeft => Shape::NeswResize,
+    }
 }
 
 impl Dispatch<ZwpLockedPointerV1, ()> for State {

@@ -129,6 +129,17 @@ const MIDDLE_BUTTON: u32 = 0x112;
 const SIDE_BUTTON: u32 = 0x113;
 const EXTRA_BUTTON: u32 = 0x114;
 
+pub fn code_of(key: Key) -> Option<u32> {
+    if let Key::Unplaced { code } = key {
+        return Some(code);
+    }
+
+    PLACED
+        .iter()
+        .find(|(_, placed)| *placed == key)
+        .map(|(code, _)| *code)
+}
+
 pub fn key_at(code: u32) -> Key {
     PLACED
         .binary_search_by_key(&code, |(placed, _)| *placed)

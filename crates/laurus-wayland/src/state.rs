@@ -1,13 +1,13 @@
-use std::num::NonZeroU32;
+use std::{num::NonZeroU32, time::Instant};
 
-use laurus_platform::{Event, Extent, Press, Scale, Scroll, Size};
+use laurus_platform::{Cursor, Event, Extent, Press, Scale, Scroll, Size};
 use wayland_client::{
     Connection, Dispatch, QueueHandle, WEnum, delegate_noop,
     globals::GlobalListContents,
     protocol::{
         wl_buffer::WlBuffer,
         wl_compositor::WlCompositor,
-        wl_keyboard::{self, KeyState, WlKeyboard},
+        wl_keyboard::{self, KeyState, KeymapFormat, WlKeyboard},
         wl_pointer::{self, Axis, ButtonState, WlPointer},
         wl_registry::WlRegistry,
         wl_seat::{self, Capability, WlSeat},
@@ -44,6 +44,7 @@ use crate::{
     colour::Colour,
     held::Holding,
     keys::{button_of, key_at},
+    typing::Typing,
 };
 
 const PARTS_OF_A_NOTCH: f64 = 120.0;
@@ -70,6 +71,8 @@ pub struct State {
     pub keyboard: Option<WlKeyboard>,
     pub pointer: Option<WlPointer>,
     pub cursor: Option<WpCursorShapeDeviceV1>,
+    pub points_with: Cursor,
+    pub typing: Typing,
     pub holding: Holding,
     pub scroll: Scroll,
     pub colour: Colour,
@@ -88,6 +91,10 @@ impl State {
         self.surface.attach(Some(blank), 0, 0);
         self.surface.damage_buffer(0, 0, 1, 1);
         self.surface.commit();
+    }
+
+    pub fn repeat(&mut self) {
+        self.typing.repeat(Instant::now(), &mut self.events);
     }
 
     fn announce(&mut self) {
@@ -316,6 +323,7 @@ impl Dispatch<WlKeyboard, ()> for State {
 
             wl_keyboard::Event::Leave { .. } => {
                 state.let_the_pointer_go();
+                state.typing.let_go(&mut state.events);
                 state.events.push(Event::Focused(false));
             }
 
@@ -323,10 +331,35 @@ impl Dispatch<WlKeyboard, ()> for State {
                 key,
                 state: WEnum::Value(pressed @ (KeyState::Pressed | KeyState::Released)),
                 ..
-            } => state.events.push(Event::Key {
-                key: key_at(key),
-                press: press_of(pressed == KeyState::Pressed),
-            }),
+            } => {
+                let press = press_of(pressed == KeyState::Pressed);
+
+                state.events.push(Event::Key {
+                    key: key_at(key),
+                    press,
+                });
+                state.typing.press(key, press, &mut state.events);
+            }
+
+            wl_keyboard::Event::Keymap {
+                format: WEnum::Value(KeymapFormat::XkbV1),
+                fd,
+                size,
+            } => state.typing.lay_out(fd, size),
+
+            wl_keyboard::Event::Modifiers {
+                mods_depressed,
+                mods_latched,
+                mods_locked,
+                group,
+                ..
+            } => state.typing.modify(
+                [mods_depressed, mods_latched, mods_locked],
+                group,
+                &mut state.events,
+            ),
+
+            wl_keyboard::Event::RepeatInfo { rate, delay } => state.typing.repeats(rate, delay),
             _ => {}
         }
     }
