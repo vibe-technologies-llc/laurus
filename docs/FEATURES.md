@@ -25,9 +25,12 @@ Each is taken when the work it belongs to starts, and recorded with its reason i
   answered with gamma 2.2 in ten bits (`color.md`). Half-float images in the pass-through colour
   space carry it as asked, and values past one with it; to decide then whether it is also the
   better carrier of PQ.
-- [M] **The frame graph, further.** State per subresource, for a pass that makes mip chains; and
-  passes of a graph on the second queue, which loads already have to themselves (`render.md`), so
-  work inside a frame can overlap its drawing. Nothing needs either yet.
+- [L] **The frame graph, further.** It sorts passes, drops those nothing needs, derives every barrier and shares an image
+  between pictures of one shape (`render.md`). Left, the first two before anything asks for the rest: memory shared
+  between things of different shapes that are never alive at once, pictures, records and structures alike, which is
+  shared today only where size and format are the same; an order that puts work between a writer and who waits for it, where
+  the order of declaration breaks every tie; state per subresource, for a pass that makes mip chains; and passes on the
+  second queue, which loads already have to themselves, so work inside a frame can overlap its drawing.
 - [M] **The shader build, further.** Debug information in debug builds and optimisation in
   release, parameter blocks, half-precision fields mirrored, variants chosen by
   specialisation, and reloading a changed shader in the editor without a rebuild.
@@ -223,6 +226,12 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 ## Editor
 
+- [M] **The frame graph, seen.** A pane that draws the graph a frame ran as it was planned: passes in their order with
+  what each reads and writes, which were dropped and why, the barriers between them, how long each picture and buffer
+  lives and which share an image, what each weighs, what is kept for the next frame, and what the device took over each pass,
+  which the Costs pane lists alone (`editor.md`). A pass or a picture chosen there is shown, the picture as it was right after
+  that pass. The planner hands it over as plain data, so `laurus capture` can write the same to a file and a test can hold a
+  frame to it; asked for only while the pane is open, so a frame nobody looks into pays nothing.
 - [S] **How many rays each pixel cast**, beside what a frame cost in the editor (`editor.md`); no shader counts them yet.
 - [S] **An id that changes, followed further** (`editor.md`): into other scenes that place this one as a prefab, and into
   saved games.
