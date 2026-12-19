@@ -13,7 +13,7 @@ use bevy_ecs::{
     system::{Query, Res},
 };
 use glam::{DVec3, Vec3};
-use laurus_asset::{Pack, Plain};
+use laurus_asset::{Library, Pack, Plain, imported};
 use laurus_physics::{Past, Physics};
 use laurus_runtime::{
     Bound, Capture, Error, Filming, Folders, Game, Gpu, Phase, Plugin, Result, Size, Stage,
@@ -214,6 +214,105 @@ fn a_scene_is_staged_as_it_is_written_and_captured_with_its_colour_described() {
 
     assert_eq!(info.bit_depth, png::BitDepth::Sixteen);
     assert_eq!(described, Some([9, 16, 0, 1]));
+    assert_eq!(gpu.complaints().heard, 0, "{:?}", gpu.complaints().kept);
+}
+
+fn two_posts(squares_a_side: u16) -> Vec<u8> {
+    let corners_a_side = squares_a_side + 1;
+    let step = |at: u16| f32::from(at) / f32::from(squares_a_side);
+
+    let places = [0.0, 0.8].into_iter().flat_map(|left| {
+        (0..corners_a_side * corners_a_side).map(move |corner| {
+            let [across, up] = [corner % corners_a_side, corner / corners_a_side].map(step);
+
+            [left + across * 0.2, up, 0.0]
+        })
+    });
+    let indices = [0, corners_a_side * corners_a_side]
+        .into_iter()
+        .flat_map(|first| {
+            (0..squares_a_side * squares_a_side).flat_map(move |square| {
+                let corner =
+                    first + square / squares_a_side * corners_a_side + square % squares_a_side;
+
+                [0, 1, corners_a_side, corners_a_side, 1, corners_a_side + 1]
+                    .map(|beside| corner + beside)
+            })
+        });
+
+    places
+        .flatten()
+        .flat_map(f32::to_le_bytes)
+        .chain(indices.flat_map(u16::to_le_bytes))
+        .collect()
+}
+
+#[test]
+fn every_clump_of_a_mesh_is_seen_where_the_mesh_was_placed() {
+    const SQUARES_A_SIDE: u16 = 12;
+    const ACROSS: usize = 65;
+
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let scratch = Scratch::with_a_scene();
+    let gpu = gpu();
+
+    let corners = 2 * (SQUARES_A_SIDE + 1).pow(2);
+    let indices = 2 * 6 * SQUARES_A_SIDE.pow(2);
+
+    let [places, all] = [corners * 12, corners * 12 + indices * 2];
+    let posts = GLOWING_SQUARE
+        .replace("\"byteLength\": 60", &format!("\"byteLength\": {all}"))
+        .replace("\"byteLength\": 48", &format!("\"byteLength\": {places}"))
+        .replace("\"byteOffset\": 48", &format!("\"byteOffset\": {places}"))
+        .replace(
+            "\"byteLength\": 12",
+            &format!("\"byteLength\": {}", indices * 2),
+        )
+        .replace("\"count\": 4", &format!("\"count\": {corners}"))
+        .replace("\"count\": 6", &format!("\"count\": {indices}"));
+
+    fs::write(scratch.path("models/square.gltf"), &posts).expect("a model");
+    fs::write(scratch.path("models/square.bin"), two_posts(SQUARES_A_SIDE)).expect("a buffer");
+
+    let library = Library::in_folder(scratch.path("library"));
+    let cooked = imported(&scratch.path("models/square.gltf"), &library).expect("a model");
+
+    assert!(cooked.it.meshes[0].clumps.len() > 1);
+
+    let mut stage = Stage::open(
+        &gpu,
+        &scratch.path("scene.toml"),
+        &scratch.folders(),
+        Game::default(),
+    )
+    .expect("a staged scene");
+    let into = scratch.path("shown.png");
+    let capture = Capture {
+        view: None,
+        size: Size {
+            width: ACROSS as u32,
+            height: ACROSS as u32,
+        },
+        frames: 1,
+        filming: Filming::Settled,
+        hdr: false,
+        upscaler: None,
+        into: &into,
+    };
+
+    captured(&gpu, &mut stage, &capture).expect("a capture");
+
+    let (info, pixels) = shown(&into);
+
+    let middle = &pixels[ACROSS / 2 * info.line_size..][..ACROSS * 3];
+    let shines: Vec<bool> = middle.chunks(3).map(|pixel| pixel[0] > 200).collect();
+    let posts_seen = shines.windows(2).filter(|beside| !beside[0] && beside[1]);
+
+    assert_eq!(posts_seen.count(), 2, "{shines:?}");
+    assert!(!shines[ACROSS / 2]);
     assert_eq!(gpu.complaints().heard, 0, "{:?}", gpu.complaints().kept);
 }
 

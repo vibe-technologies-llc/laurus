@@ -64,7 +64,7 @@ struct Seen {
     reach: Option<[Vec3; 2]>,
     model: Model,
     textures: Vec<TextureId>,
-    placings: Vec<Placing>,
+    placings: Vec<Following>,
     parcel: Parcel,
 }
 
@@ -73,6 +73,11 @@ struct Brought {
     seen: Option<Seen>,
     moves: Option<Arc<Rig>>,
     forms: Vec<(Cast, Form)>,
+}
+
+struct Following {
+    placing: Placing,
+    follows: Follows,
 }
 
 struct Shining {
@@ -86,7 +91,7 @@ pub struct Held {
     model: Model,
     textures: Vec<TextureId>,
     parcel: ParcelId,
-    placings: Vec<Placing>,
+    placings: Vec<Following>,
     lamps: Vec<Shining>,
     views: Vec<Named>,
     unworn: Duration,
@@ -276,7 +281,7 @@ fn meshes_of(
     model: &Model,
     textures: &[TextureId],
     asked: &scene::Model,
-) -> laurus_render::Result<Vec<MeshId>> {
+) -> laurus_render::Result<Vec<Vec<MeshId>>> {
     let materials = materials_of(model, textures, asked)
         .iter()
         .map(|material| loader.material(material))
@@ -286,13 +291,17 @@ fn meshes_of(
         .meshes
         .iter()
         .map(|mesh| {
-            loader.mesh(&Shape {
-                grid: mesh.grid,
-                corners: &mesh.corners,
-                indices: &mesh.indices,
-                material: materials[mesh.material as usize],
-                holds: &mesh.holds,
-            })
+            mesh.each_clump()
+                .map(|clump| {
+                    loader.mesh(&Shape {
+                        grid: mesh.grid,
+                        corners: clump.corners,
+                        indices: &clump.indices,
+                        material: materials[mesh.material as usize],
+                        holds: clump.holds,
+                    })
+                })
+                .collect()
         })
         .collect()
 }
@@ -305,17 +314,22 @@ pub fn materials_of(model: &Model, textures: &[TextureId], asked: &scene::Model)
         .collect()
 }
 
-fn placings_of(model: &Model, meshes: &[MeshId]) -> Vec<Placing> {
+fn placings_of(model: &Model, meshes: &[Vec<MeshId>]) -> Vec<Following> {
     let poses = at_rest(&model.rig);
 
     model
         .placings
         .iter()
+        .flat_map(|placing| {
+            meshes[placing.mesh as usize]
+                .iter()
+                .map(move |clump| (placing, *clump))
+        })
         .zip(0..)
-        .map(|(placing, whose)| {
-            let mesh = meshes[placing.mesh as usize];
+        .map(|((placing, mesh), whose)| {
+            let follows = placing.follows;
 
-            match placing.follows {
+            let placing = match follows {
                 Follows::Skin(skin) => Placing {
                     whose,
                     mesh,
@@ -335,7 +349,9 @@ fn placings_of(model: &Model, meshes: &[MeshId]) -> Vec<Placing> {
                         pose: None,
                     }
                 }
-            }
+            };
+
+            Following { placing, follows }
         })
         .collect()
 }
@@ -446,9 +462,8 @@ impl Held {
 
         self.placings
             .iter()
-            .zip(&self.model.placings)
-            .map(move |(placing, of)| {
-                let (turned, at, pose) = match of.follows {
+            .map(move |Following { placing, follows }| {
+                let (turned, at, pose) = match *follows {
                     Follows::Joint(joint) => {
                         let moved = posture.and_then(|posture| posture.joint(joint));
                         let (turned, at) = moved
