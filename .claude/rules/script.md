@@ -44,6 +44,10 @@ fn each_frame(seconds) {
   `VERBS` of `laurus-script` and of `laurus-runtime`; a plugin adds its own through `Game::verbs`.
   What is given is checked against `Takes` before the function sees it, and what a verb will not do
   is a `Refusal`, which a script can `catch`.
+- **`find` looks beside the one who asks first**: from `gate/flame`, `find("hook")` is `gate/hook` if
+  there is one, then outward to the scene's own
+  (`what_is_inside_something_placed_finds_what_stands_beside_it_first`), so a script in a prefab
+  works wherever it is placed.
 - **The world is the script's while it runs.** It is moved into the `Host` for a batch of calls
   (`change_places`) and back out, so a script sees at once what it and the ones before it did.
   Scripts run one after another, in the order of their entities, right after the engine's and the

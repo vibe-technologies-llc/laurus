@@ -37,6 +37,11 @@ pub enum Error {
         #[source]
         source: laurus_scene::Error,
     },
+    #[error("what the scene places cannot be placed")]
+    Placing {
+        #[source]
+        source: laurus_scene::Error,
+    },
     #[error("the bindings in {} could not be read", path.display())]
     ReadingBindings {
         path: PathBuf,

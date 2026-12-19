@@ -23,6 +23,7 @@ pub struct Registered {
     pub fields: &'static [Field],
     pub(crate) steps: &'static [Step],
     pub(crate) checked: fn(&Table) -> std::result::Result<(), Wrong>,
+    plain: fn(&Table) -> Option<Table>,
     pub(crate) inserted: fn(&Table, &mut EntityWorldMut<'_>) -> std::result::Result<(), Wrong>,
     pub(crate) written: fn(EntityRef<'_>) -> Option<Table>,
     every: fn(&mut World) -> Vec<Entity>,
@@ -44,6 +45,7 @@ impl Registered {
             fields: T::FIELDS,
             steps: T::STEPS,
             checked: |table| T::read(table).map(|_| ()),
+            plain: |table| T::read(table).ok().map(|part| part.written()),
 
             inserted: |table, entity| {
                 entity.insert(T::read(table)?);
@@ -74,6 +76,10 @@ impl Registered {
         u32::try_from(self.steps.len())
             .unwrap_or(u32::MAX)
             .saturating_add(1)
+    }
+
+    pub(crate) fn plain(&self, table: &Table) -> Option<Table> {
+        (self.plain)(table)
     }
 
     pub fn every(&self, world: &mut World) -> Vec<Entity> {

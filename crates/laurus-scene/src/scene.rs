@@ -7,13 +7,14 @@ use bevy_ecs::{
     component::Component,
     hierarchy::ChildOf,
     query::With,
-    world::{EntityRef, World},
+    resource::Resource,
+    world::{EntityRef, EntityWorldMut, World},
 };
 use toml::{Table, Value};
 
 use crate::{
     error::{Error, Result},
-    id::{Id, WITHIN},
+    id::Id,
     part::Part,
     registry::Registry,
     standing::Standing,
@@ -27,7 +28,10 @@ const VERSIONS_KEY: &str = "versions";
 const ENTITIES_KEY: &str = "entities";
 const NAME_KEY: &str = "name";
 const PARENT_KEY: &str = "parent";
-const DEEPEST: usize = 64;
+const FROM_KEY: &str = "from";
+const WITHOUT_KEY: &str = "without";
+const GONE_KEY: &str = "gone";
+pub const DEEPEST: usize = 64;
 
 const STEPS: &[Step] = &[];
 
@@ -37,13 +41,17 @@ pub type Parts = BTreeMap<String, Table>;
 pub struct Written {
     pub name: Option<String>,
     pub parent: Option<Id>,
+    pub from: Option<String>,
     pub parts: Parts,
+    pub without: BTreeSet<String>,
+    pub is_gone: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Scene {
     pub whole: Parts,
     pub entities: BTreeMap<Id, Written>,
+    pub strays: BTreeMap<Id, Written>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Component)]
@@ -52,8 +60,14 @@ pub struct Whole;
 #[derive(Clone, Debug, PartialEq, Eq, Component)]
 pub struct Name(pub String);
 
+#[derive(Clone, Debug, PartialEq, Eq, Component)]
+pub struct MadeFrom(pub String);
+
 #[derive(Clone, Debug, PartialEq, Component)]
 pub struct Unknown(pub Parts);
+
+#[derive(Clone, Debug, Default, PartialEq, Resource)]
+pub struct Strays(pub BTreeMap<Id, Written>);
 
 fn version_in(table: &mut Table) -> Option<u32> {
     table
@@ -127,11 +141,9 @@ impl Reading<'_> {
     }
 
     fn entity(&self, key: &str, written: Value) -> Result<(Id, Written)> {
-        let id = Id::new(key)
-            .filter(|id| !id.as_str().contains(WITHIN))
-            .ok_or_else(|| Error::NotAnId {
-                text: key.to_owned(),
-            })?;
+        let id = Id::new(key).ok_or_else(|| Error::NotAnId {
+            text: key.to_owned(),
+        })?;
         let Value::Table(mut table) = written else {
             return Err(Error::NotAnEntity { id: id.to_string() });
         };
@@ -146,6 +158,26 @@ impl Reading<'_> {
         let parent = text(PARENT_KEY)?
             .map(|parent| Id::new(&parent).ok_or(Error::NotAnId { text: parent }))
             .transpose()?;
+        let from = text(FROM_KEY)?;
+
+        let not_one = || Error::NotAnEntity { id: id.to_string() };
+        let is_gone = table
+            .remove(GONE_KEY)
+            .map_or(Some(false), |gone| gone.as_bool())
+            .ok_or_else(not_one)?;
+        let without: BTreeSet<String> = match table.remove(WITHOUT_KEY) {
+            None => BTreeSet::new(),
+            Some(Value::Array(without)) => without
+                .iter()
+                .map(|one| one.as_str().map(str::to_owned).ok_or_else(not_one))
+                .collect::<Result<_>>()?,
+            Some(_) => return Err(not_one()),
+        };
+
+        if !id.is_inside() && (is_gone || !without.is_empty()) {
+            return Err(Error::TakesAway { id: id.to_string() });
+        }
+
         let parts = table
             .into_iter()
             .map(|(name, written)| Ok((name.clone(), self.part(key, &name, written)?)))
@@ -156,10 +188,42 @@ impl Reading<'_> {
             Written {
                 name,
                 parent,
+                from,
                 parts,
+                without,
+                is_gone,
             },
         ))
     }
+}
+
+fn dressed(
+    spawning: &mut EntityWorldMut<'_>,
+    registry: &Registry,
+    entity: &str,
+    parts: &Parts,
+) -> Result<()> {
+    let mut unknown = Parts::new();
+
+    for (name, table) in parts {
+        let Some(part) = registry.part(name) else {
+            unknown.insert(name.clone(), table.clone());
+
+            continue;
+        };
+
+        (part.inserted)(table, spawning).map_err(|source| Error::Wrong {
+            entity: entity.to_owned(),
+            part: part.name,
+            source,
+        })?;
+    }
+
+    if !unknown.is_empty() {
+        spawning.insert(Unknown(unknown));
+    }
+
+    Ok(())
 }
 
 impl Written {
@@ -219,11 +283,32 @@ impl Scene {
                 .into_iter()
                 .map(|(key, written)| reading.entity(&key, written))
                 .collect::<Result<_>>()?,
+            strays: BTreeMap::new(),
         };
 
+        scene.changes_only_what_is_placed()?;
         scene.is_a_forest()?;
 
         Ok(scene)
+    }
+
+    pub(crate) fn is_placed(&self, id: &Id) -> bool {
+        self.entities
+            .get(id)
+            .is_some_and(|written| written.from.is_some())
+    }
+
+    pub(crate) fn is_placed_around(&self, id: &Id) -> bool {
+        id.around().any(|outer| self.is_placed(&outer))
+    }
+
+    fn changes_only_what_is_placed(&self) -> Result<()> {
+        self.entities
+            .keys()
+            .find(|id| id.is_inside() && !self.is_placed_around(id))
+            .map_or(Ok(()), |id| {
+                Err(Error::InsideNothing { id: id.to_string() })
+            })
     }
 
     pub fn is_a_forest(&self) -> Result<()> {
@@ -232,13 +317,17 @@ impl Scene {
             let mut depth = 0;
 
             while let Some(parent) = above {
-                let held = self
-                    .entities
-                    .get(parent)
-                    .ok_or_else(|| Error::NoSuchParent {
-                        entity: id.to_string(),
-                        parent: parent.to_string(),
-                    })?;
+                let held = match self.entities.get(parent) {
+                    Some(held) => held,
+                    None if self.is_placed_around(parent) => break,
+
+                    None => {
+                        return Err(Error::NoSuchParent {
+                            entity: id.to_string(),
+                            parent: parent.to_string(),
+                        });
+                    }
+                };
 
                 depth += 1;
 
@@ -307,7 +396,11 @@ impl Scene {
         }
 
         for (id, entity) in &self.entities {
-            writeln!(text, "\n[{ENTITIES_KEY}.{id}]").ok();
+            if id.is_inside() {
+                writeln!(text, "\n[{ENTITIES_KEY}.\"{id}\"]").ok();
+            } else {
+                writeln!(text, "\n[{ENTITIES_KEY}.{id}]").ok();
+            }
 
             if let Some(name) = &entity.name {
                 writeln!(text, "{NAME_KEY} = {}", quoted(name)).ok();
@@ -315,6 +408,20 @@ impl Scene {
 
             if let Some(parent) = &entity.parent {
                 writeln!(text, "{PARENT_KEY} = {}", quoted(parent.as_str())).ok();
+            }
+
+            if let Some(from) = &entity.from {
+                writeln!(text, "{FROM_KEY} = {}", quoted(from)).ok();
+            }
+
+            if entity.is_gone {
+                writeln!(text, "{GONE_KEY} = true").ok();
+            }
+
+            if !entity.without.is_empty() {
+                let without = entity.without.iter().cloned().map(Value::String).collect();
+
+                writeln!(text, "{WITHOUT_KEY} = {}", Value::Array(without)).ok();
             }
 
             for (name, table) in &entity.parts {
@@ -326,50 +433,27 @@ impl Scene {
     }
 
     pub fn spawned(&self, world: &mut World, registry: &Registry) -> Result<()> {
+        world.insert_resource(Strays(self.strays.clone()));
+        dressed(&mut world.spawn(Whole), registry, KIND, &self.whole)?;
+        self.entities_spawned(world, registry)
+    }
+
+    pub fn entities_spawned(&self, world: &mut World, registry: &Registry) -> Result<()> {
         let mut spawned = BTreeMap::new();
-        let mut dressed = |entity: &str, parts: &Parts, name: Option<&String>, id: Option<&Id>| {
-            let mut unknown = Parts::new();
-            let mut spawning = world.spawn_empty();
 
-            if let Some(id) = id {
-                spawning.insert((id.clone(), Standing::default()));
-            } else {
-                spawning.insert(Whole);
-            }
+        for (id, written) in &self.entities {
+            let mut spawning = world.spawn((id.clone(), Standing::default()));
 
-            if let Some(name) = name {
+            if let Some(name) = &written.name {
                 spawning.insert(Name(name.clone()));
             }
 
-            for (name, table) in parts {
-                match registry.part(name) {
-                    None => {
-                        unknown.insert(name.clone(), table.clone());
-                    }
-
-                    Some(part) => {
-                        (part.inserted)(table, &mut spawning).map_err(|source| Error::Wrong {
-                            entity: entity.to_owned(),
-                            part: part.name,
-                            source,
-                        })?
-                    }
-                }
+            if let Some(from) = &written.from {
+                spawning.insert(MadeFrom(from.clone()));
             }
 
-            if !unknown.is_empty() {
-                spawning.insert(Unknown(unknown));
-            }
-
-            Ok(spawning.id())
-        };
-
-        dressed(KIND, &self.whole, None, None)?;
-
-        for (id, written) in &self.entities {
-            let entity = dressed(id.as_str(), &written.parts, written.name.as_ref(), Some(id))?;
-
-            spawned.insert(id, entity);
+            dressed(&mut spawning, registry, id.as_str(), &written.parts)?;
+            spawned.insert(id, spawning.id());
         }
 
         for (id, written) in &self.entities {
@@ -415,12 +499,18 @@ impl Scene {
                     let written = Written {
                         name: entity.get::<Name>().map(|name| name.0.clone()),
                         parent,
+                        from: entity.get::<MadeFrom>().map(|from| from.0.clone()),
                         parts: parts_of(entity),
+                        ..Written::default()
                     };
 
                     Some((entity.get::<Id>()?.clone(), written))
                 })
                 .collect(),
+            strays: world
+                .get_resource::<Strays>()
+                .map(|strays| strays.0.clone())
+                .unwrap_or_default(),
         }
     }
 }

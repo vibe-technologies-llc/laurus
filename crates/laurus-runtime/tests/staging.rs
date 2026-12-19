@@ -11,11 +11,12 @@ use bevy_ecs::{
     query::With,
     system::{Query, Res},
 };
+use glam::DVec3;
 use laurus_runtime::{
     Bound, Capture, Error, Filming, Folders, Game, Gpu, Phase, Plugin, Result, Size, Stage,
     Validation, captured, without_a_window,
 };
-use laurus_scene::{Clock, Id, Known, Model, Place};
+use laurus_scene::{Clock, Id, Known, Model, Place, Standing};
 
 use crate::gpu_is_skipped;
 
@@ -381,4 +382,72 @@ fn bindings_a_person_wrote_are_taken_and_ones_that_make_no_sense_are_left() {
     assert!(bound.contains("hurry = [\"MouseForward\"]"), "{bound}");
     assert_ne!(bound, unsaid);
     assert_eq!(left, unsaid);
+}
+
+#[test]
+fn what_a_scene_places_and_what_a_script_brings_stand_with_all_that_is_in_them() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let scratch = Scratch::with_a_scene();
+
+    fs::write(
+        scratch.path("post.toml"),
+        "laurus = \"scene\"\nversion = 1\n\
+         [entities.lamp]\nplace.at = [0, 3, 0]\nlamp.lumens = 100\nparent = \"pole\"\n\
+         [entities.pole]\nplace.at = [0.5, 0, 0]\n",
+    )
+    .expect("a scene");
+    fs::write(
+        scratch.path("brings.rhai"),
+        "fn begins() { let post = bring(\"post.toml\", vec(7, 0, 0)); post.place.bearing = 180.0; }",
+    )
+    .expect("a script");
+    fs::write(
+        scratch.path("street.toml"),
+        "laurus = \"scene\"\nversion = 1\n\
+         [entities.post]\nfrom = \"post.toml\"\nplace.at = [1, 0, 0]\n\
+         [entities.\"post/lamp\"]\nlamp.kelvin = 5000\n\
+         [entities.one]\nscript.file = \"brings.rhai\"\n",
+    )
+    .expect("a scene");
+
+    let mut stage = Stage::open(
+        &gpu(),
+        &scratch.path("street.toml"),
+        &scratch.folders(),
+        Game::default(),
+    )
+    .expect("a scene");
+
+    stage.advance(Duration::from_millis(20));
+
+    let world = &stage.game.world;
+    let stands = |of: &str| {
+        let entity = world
+            .resource::<Known>()
+            .entity(&Id::new(of).expect("an id"))
+            .expect("an entity");
+
+        world.get::<Standing>(entity).expect("it stands").at
+    };
+
+    assert!(stands("post/lamp").distance(DVec3::new(1.5, 3.0, 0.0)) < 1e-6);
+    assert!(stands("brought-1/lamp").distance(DVec3::new(6.5, 3.0, 0.0)) < 1e-6);
+
+    fs::write(
+        scratch.path("post.toml"),
+        "laurus = \"scene\"\nversion = 1\n[entities.b]\nfrom = \"street.toml\"",
+    )
+    .expect("a scene");
+
+    let refused = Stage::open(
+        &gpu(),
+        &scratch.path("street.toml"),
+        &scratch.folders(),
+        Game::default(),
+    );
+
+    assert!(matches!(refused.err(), Some(Error::Scene { .. })));
 }

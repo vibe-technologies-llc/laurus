@@ -35,82 +35,82 @@ parent = "person"
 place = { at = [0.0, 1.65, 0.0], bearing = -93.0 }
 view = { rank = 10, field = 62.0 }
 
-[entities.hook-1]
-place.at = [-9.0, 3.3, -4.2]
-script = { file = "scripts/lantern.rhai", sways = 11.0, seconds_to_and_fro = 2.03 }
-
 [entities.lantern-1]
-parent = "hook-1"
-place.at = [0.0, -0.7, 0.0]
-lamp = { lumens = 1100.0, kelvin = 2000.0, radius = 0.06 }
-sound = { file = "sounds/flame.ogg", loops = true, decibels = -1.0, pitch = 0.90 }
+from = "lantern.toml"
+place.at = [-9.0, 3.3, -4.2]
 
-[entities.hook-2]
-place.at = [-3.0, 3.3, -4.2]
-script = { file = "scripts/lantern.rhai", sways = 9.0, seconds_to_and_fro = 2.16 }
+[entities."lantern-1/hook"]
+script = { sways = 11.0, seconds_to_and_fro = 2.03 }
+
+[entities."lantern-1/flame"]
+sound.pitch = 0.90
 
 [entities.lantern-2]
-parent = "hook-2"
-place.at = [0.0, -0.7, 0.0]
-lamp = { lumens = 1100.0, kelvin = 2000.0, radius = 0.06 }
-sound = { file = "sounds/flame.ogg", loops = true, decibels = -1.0, pitch = 0.94 }
+from = "lantern.toml"
+place.at = [-3.0, 3.3, -4.2]
 
-[entities.hook-3]
-place.at = [3.0, 3.3, -4.2]
-script = { file = "scripts/lantern.rhai", sways = 7.0, seconds_to_and_fro = 2.29 }
+[entities."lantern-2/hook"]
+script = { sways = 9.0, seconds_to_and_fro = 2.16 }
+
+[entities."lantern-2/flame"]
+sound.pitch = 0.94
 
 [entities.lantern-3]
-parent = "hook-3"
-place.at = [0.0, -0.7, 0.0]
-lamp = { lumens = 1100.0, kelvin = 2000.0, radius = 0.06 }
-sound = { file = "sounds/flame.ogg", loops = true, decibels = -1.0, pitch = 0.98 }
+from = "lantern.toml"
+place.at = [3.0, 3.3, -4.2]
 
-[entities.hook-4]
-place.at = [9.0, 3.3, -4.2]
-script = { file = "scripts/lantern.rhai", sways = 12.0, seconds_to_and_fro = 2.42 }
+[entities."lantern-3/hook"]
+script = { sways = 7.0, seconds_to_and_fro = 2.29 }
+
+[entities."lantern-3/flame"]
+sound.pitch = 0.98
 
 [entities.lantern-4]
-parent = "hook-4"
-place.at = [0.0, -0.7, 0.0]
-lamp = { lumens = 1100.0, kelvin = 2000.0, radius = 0.06 }
-sound = { file = "sounds/flame.ogg", loops = true, decibels = -1.0, pitch = 1.02 }
+from = "lantern.toml"
+place.at = [9.0, 3.3, -4.2]
 
-[entities.hook-5]
-place.at = [-9.0, 3.3, 4.2]
-script = { file = "scripts/lantern.rhai", sways = 10.0, seconds_to_and_fro = 2.55 }
+[entities."lantern-4/hook"]
+script = { sways = 12.0, seconds_to_and_fro = 2.42 }
+
+[entities."lantern-4/flame"]
+sound.pitch = 1.02
 
 [entities.lantern-5]
-parent = "hook-5"
-place.at = [0.0, -0.7, 0.0]
-lamp = { lumens = 1100.0, kelvin = 2000.0, radius = 0.06 }
-sound = { file = "sounds/flame.ogg", loops = true, decibels = -1.0, pitch = 1.06 }
+from = "lantern.toml"
+place.at = [-9.0, 3.3, 4.2]
 
-[entities.hook-6]
-place.at = [-3.0, 3.3, 4.2]
-script = { file = "scripts/lantern.rhai", sways = 8.0, seconds_to_and_fro = 2.68 }
+[entities."lantern-5/hook"]
+script = { sways = 10.0, seconds_to_and_fro = 2.55 }
+
+[entities."lantern-5/flame"]
+sound.pitch = 1.06
 
 [entities.lantern-6]
-parent = "hook-6"
-place.at = [0.0, -0.7, 0.0]
-lamp = { lumens = 1100.0, kelvin = 2000.0, radius = 0.06 }
-sound = { file = "sounds/flame.ogg", loops = true, decibels = -1.0, pitch = 1.10 }
+from = "lantern.toml"
+place.at = [-3.0, 3.3, 4.2]
 
-[entities.hook-7]
-place.at = [3.0, 3.3, 4.2]
-script = { file = "scripts/lantern.rhai", sways = 6.0, seconds_to_and_fro = 2.81 }
+[entities."lantern-6/hook"]
+script = { sways = 8.0, seconds_to_and_fro = 2.68 }
+
+[entities."lantern-6/flame"]
+sound.pitch = 1.10
 
 [entities.lantern-7]
-parent = "hook-7"
-place.at = [0.0, -0.7, 0.0]
-lamp = { lumens = 1100.0, kelvin = 2000.0, radius = 0.06 }
-sound = { file = "sounds/flame.ogg", loops = true, decibels = -1.0, pitch = 1.14 }
+from = "lantern.toml"
+place.at = [3.0, 3.3, 4.2]
 
-[entities.hook-8]
-place.at = [9.0, 3.3, 4.2]
-script = { file = "scripts/lantern.rhai", sways = 11.0, seconds_to_and_fro = 2.94 }
+[entities."lantern-7/hook"]
+script = { sways = 6.0, seconds_to_and_fro = 2.81 }
+
+[entities."lantern-7/flame"]
+sound.pitch = 1.14
 
 [entities.lantern-8]
-parent = "hook-8"
-place.at = [0.0, -0.7, 0.0]
-lamp = { lumens = 1100.0, kelvin = 2000.0, radius = 0.06 }
-sound = { file = "sounds/flame.ogg", loops = true, decibels = -1.0, pitch = 1.18 }
+from = "lantern.toml"
+place.at = [9.0, 3.3, 4.2]
+
+[entities."lantern-8/hook"]
+script = { sways = 11.0, seconds_to_and_fro = 2.94 }
+
+[entities."lantern-8/flame"]
+sound.pitch = 1.18

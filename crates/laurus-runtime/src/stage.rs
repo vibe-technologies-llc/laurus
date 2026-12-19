@@ -17,20 +17,20 @@ use laurus_render::{
     ColoursIn, Cone, Cut, Exposure, Finish, Fog, Gpu, Lamp, Loader, Material, MaterialId, MeshId,
     Placing, RoughnessIn, Scene, Shape, Sky, Texels, TextureId, Textured, View, World,
 };
-use laurus_scene::{self as scene, Id, Name, Registry, Spot, Standing, Whole};
+use laurus_scene::{self as scene, Id, Name, Spot, Standing, Whole};
 use rayon::prelude::*;
 
 use crate::{
     error::{Error, Result},
     game::{Bound, Game, Seat},
     governor::A_SIXTIETH,
+    prefabs::PrefabFiles,
     roots::Roots,
     scripts::ScriptFiles,
     sound::{Sound, Sounds},
 };
 
 const READ_AT_ONCE: usize = 16;
-const MOST_BYTES_OF_A_SCENE: u64 = 16 << 20;
 const MOST_BYTES_OF_BINDINGS: u64 = 1 << 20;
 const BINDINGS: &str = "bindings.toml";
 const METERED: Exposure = Exposure::Metered { brighter: 0.0 };
@@ -204,28 +204,6 @@ fn view_of(view: &scene::View, standing: &Standing) -> View {
         ),
         white: view.white,
     }
-}
-
-fn scene_at(path: &Path, registry: &Registry) -> Result<scene::Scene> {
-    let reading = |source| Error::ReadingAScene {
-        path: path.to_owned(),
-        source,
-    };
-    let bytes = fs::metadata(path).map_err(reading)?.len();
-
-    if bytes > MOST_BYTES_OF_A_SCENE {
-        return Err(Error::SceneTooLarge {
-            path: path.to_owned(),
-            bytes,
-        });
-    }
-
-    let text = fs::read_to_string(path).map_err(reading)?;
-
-    scene::Scene::read(&text, registry).map_err(|source| Error::Scene {
-        path: path.to_owned(),
-        source,
-    })
 }
 
 fn bound_as_this_person_likes(controls: &mut Controls, folders: &Folders) {
@@ -583,9 +561,11 @@ impl Stage {
         folders: &Folders,
         mut game: Game,
     ) -> Result<Self> {
-        let written = scene_at(path, game.registry())?;
         let library = Library::in_folder(&folders.library).while_it_is(wanted.clone());
         let roots = Roots::of(path, &folders.sources);
+        let mut prefabs = PrefabFiles::within(roots.clone());
+
+        let written = prefabs.opened(path, game.registry())?;
 
         for part in written.unknown_to(game.registry()) {
             tracing::warn!(
@@ -629,6 +609,7 @@ impl Stage {
         }
 
         game.world.insert_resource(forms);
+        game.world.insert_resource(prefabs);
         bound_as_this_person_likes(&mut game.world.resource_mut::<Bound>().0, folders);
 
         let mut scripts = ScriptFiles::within(roots.clone());

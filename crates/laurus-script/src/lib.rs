@@ -17,5 +17,5 @@ pub use crate::{
     said::Said,
     script::Script,
     verb::{Call, Refusal, Takes, Verb},
-    verbs::VERBS,
+    verbs::{Allowance, MOST_MADE, VERBS},
 };

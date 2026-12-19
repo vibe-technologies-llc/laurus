@@ -104,6 +104,39 @@ fn a_script_that_is_changed_for_another_begins_anew() {
 }
 
 #[test]
+fn what_is_inside_something_placed_finds_what_stands_beside_it_first() {
+    let mut stood = Stood::default();
+
+    stood.write(
+        "a.rhai",
+        r#"fn each_frame(seconds) { let lamp = find("lamp"); lamp.place.roll += 1.0; }"#,
+    );
+
+    for named in ["lamp", "gate/left/lamp"] {
+        stood.world.spawn((id(named), Place::default()));
+    }
+
+    for named in ["gate/left", "gate/left/post", "gate/right/post"] {
+        stood.put(named, "a.rhai", &[]);
+    }
+
+    stood.frames(1);
+    stood.nothing_went_wrong();
+
+    let roll = |of: &str| {
+        let entity = stood.world.resource::<Known>().entity(&id(of));
+
+        stood
+            .world
+            .get::<Place>(entity.expect("an entity"))
+            .map(|place| place.roll)
+    };
+
+    assert_eq!(roll("gate/left/lamp"), Some(2.0));
+    assert_eq!(roll("lamp"), Some(1.0));
+}
+
+#[test]
 fn scripts_make_find_dress_and_remove_entities() {
     let (mut stood, one) = Stood::with(
         r#"

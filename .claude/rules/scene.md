@@ -24,8 +24,8 @@ spot = { inner = 20.0, outer = 45.0 }
 
 - **The key is the stable id** (`Id`): small letters, digits and dashes, so it is unique by the
   format's own rule, stays when the `name` changes, and is what a parent, a script or an undo
-  step holds. `Known` finds the entity that has it now. A slash is kept for what stands inside
-  another scene.
+  step holds. `Known` finds the entity that has it now. A slash says what is inside something
+  placed (*Prefabs*).
 - **A part is declared once, by `part!`**: its name, and for each field its type, the value it has
   when nothing is said, and its `Kind` (the range, the unit, the choices). The component, its
   stored form, what it refuses, reading and setting a field by name, and the rows an inspector
@@ -58,6 +58,45 @@ spot = { inner = 20.0, outer = 45.0 }
   coloured bulb and a painted sign keep their colour.
 - **A view without `stops` is metered**, `brighter` by so many stops; with them it is held there.
   Views are listed by `rank`, and the first is where a scene is opened.
+
+## Prefabs
+
+A prefab is a scene placed in another, and any scene is one (`prefab.rs`):
+
+```toml
+[entities.gate]
+from = "lantern.toml"
+place.at = [4.0, 0.0, 0.0]
+
+[entities."gate/flame"]
+without = ["sound", "lamp.kelvin"]
+lamp.lumens = 70.0
+
+[entities."gate/soot"]
+gone = true
+```
+
+- **What is in it is known by ids under the one it was placed as**, as deep as prefabs go, and what
+  hung from nothing hangs from that entity. Its sky and fog stay behind.
+- **An entry with such an id is a change, a field at a time**: a field said replaces, `without` takes
+  away a part, or a field back to what it is unsaid, or `name`, `parent` and `from`; `gone` takes the
+  entity and what hangs from it. The change nearest the opened scene has the last word, and another
+  `from` there puts another prefab in the place of one.
+- **`Prefabs::unfolded` makes one flat `Scene` of it before anything else looks**, so spawning,
+  staging and preloading know nothing of prefabs; `MadeFrom` is what is left on the entity.
+- **`Prefabs::folded` is the way back**: what differs from the prefabs is written and nothing else,
+  so a change to a prefab reaches every place it stands
+  (`a_world_made_from_prefabs_is_written_as_what_changes_in_them_alone`). What is no longer made from
+  a prefab gets ids of its own.
+- **A change to something its prefab no longer has is kept, never dropped**
+  (`changes_outlive_a_change_to_what_they_are_changes_of`): it waits in `Strays` and is written back,
+  what hung from the missing thing hangs from what it was in, and both are said in the log
+  (`Amiss`).
+- **Files in a prefab are looked for as those of the opened scene are**, beside it and among the
+  sources, so a prefab sits in the folder of the scenes that place it.
+- **A prefab inside itself, more than `DEEPEST` deep or of more than a million entities is refused**
+  before it is built (`what_cannot_be_placed_is_refused`).
+- **A running game places them too**: the verb `bring(scene, at)` stands one as `brought-1` and so on.
 
 ## The world and its schedule
 
@@ -111,7 +150,7 @@ frame before, so what moves is followed through time though others came and went
   committed and their models never are: `bistro` at dusk, `bistro-fog` and `bistro-day` (Amazon
   Lumberyard Bistro in `bistro/`), `intel-sponza` by lantern light (Intel's new Sponza and its curtains in
   `NewSponza/`), and `sponza` at noon and `sponza-night` under lanterns that scripts sway
-  (Crytek's, in `Sponza/`). `scenes/sounds/` is synthesised, so it is committed and is nobody's.
+  (Crytek's, in `Sponza/`), each a `lantern.toml` placed there. `scenes/sounds/` is synthesised, so it is committed and is nobody's.
 - **A scene opens on a thread of its own** and the window answers all the while: `Session::play`
   starts it, the picture is `Showing::Waiting` until it is done, and what was wrong with the
   scene is the error of the frame that finds out

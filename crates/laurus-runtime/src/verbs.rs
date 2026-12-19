@@ -3,11 +3,13 @@ use glam::{DVec3, Vec3};
 use laurus_input::{Now, Reads, Source};
 use laurus_physics::{Body, Moving, Physics, Touches, Walker, Walking};
 use laurus_scene::{Part, Place, Standing, Value};
-use laurus_script::{Call, Hook, Refusal, Said, Takes, Verb, scripts_touch};
+use laurus_script::{Allowance, Call, Hook, MOST_MADE, Refusal, Said, Takes, Verb, scripts_touch};
 
 use crate::{
+    error::Error,
     game::{Asked, Bound, Seat},
     person::{Person, speed_of_a_leap},
+    prefabs::{instance, stood},
     sound::{GoesWhenHeard, Sound},
 };
 
@@ -60,6 +62,11 @@ pub const VERBS: &[Verb] = &[
             ("farthest", Takes::Number),
         ],
         does: ray,
+    },
+    Verb {
+        name: "bring",
+        takes: &[("scene", Takes::Text), ("at", Takes::Vector)],
+        does: bring,
     },
     Verb {
         name: "play",
@@ -210,6 +217,38 @@ fn ray(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
             .into(),
         )
     }))
+}
+
+fn bring(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
+    let file = call.text(0)?;
+    let at = call.vector(1)?;
+
+    let refused = || Refusal::NotBrought {
+        file: file.to_owned(),
+    };
+    let said = |error: Error| {
+        tracing::error!(
+            error = &error as &dyn std::error::Error,
+            file,
+            "a scene is not brought in"
+        );
+
+        refused()
+    };
+
+    world.resource_mut::<Allowance>().makes(1)?;
+
+    let (id, scene) = instance(world, file, at, MOST_MADE)
+        .ok_or_else(refused)?
+        .map_err(said)?;
+
+    world
+        .resource_mut::<Allowance>()
+        .makes(scene.entities.len().saturating_sub(1))?;
+
+    let brought = stood(world, &id, &scene).map_err(said)?;
+
+    Ok(brought.map_or(Said::Nothing, Said::Entity))
 }
 
 fn play(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {

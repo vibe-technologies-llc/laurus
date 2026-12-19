@@ -3,6 +3,7 @@ mod error;
 mod id;
 mod part;
 mod parts;
+mod prefab;
 mod registry;
 mod scene;
 mod standing;
@@ -16,8 +17,9 @@ pub use crate::{
     id::{Id, Known},
     part::{Part, Wrong, refusal},
     parts::{Fog, Lamp, Model, Place, Sky, Spot, View},
+    prefab::{Amiss, Prefabs, Unfolded},
     registry::{Registered, Registry},
-    scene::{Name, Parts, Scene, Unknown, Whole, Written},
+    scene::{MadeFrom, Name, Parts, Scene, Strays, Unknown, Whole, Written},
     standing::{Between, Standing, everything_stands, remembers_where_it_was, truly_standing},
     value::{Field, Holds, Kind, Refused, Step, Value},
 };

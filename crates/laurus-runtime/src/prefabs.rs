@@ -1,0 +1,149 @@
+use std::{collections::BTreeMap, fs, path::Path};
+
+use bevy_ecs::{
+    entity::Entity,
+    resource::Resource,
+    world::{Mut, World},
+};
+use glam::DVec3;
+use laurus_scene::{Id, Known, Place, Prefabs, Registry, Scene, Written};
+
+use crate::{
+    error::{Error, Result},
+    roots::Roots,
+};
+
+const MOST_BYTES_OF_A_SCENE: u64 = 16 << 20;
+const MOST_IN_A_SCENE: usize = 1 << 20;
+const BROUGHT: &str = "brought";
+
+#[derive(Resource)]
+pub struct PrefabFiles {
+    roots: Roots,
+    prefabs: Prefabs,
+    brought: u64,
+}
+
+fn read(path: &Path, registry: &Registry) -> Result<Scene> {
+    let reading = |source| Error::ReadingAScene {
+        path: path.to_owned(),
+        source,
+    };
+    let bytes = fs::metadata(path).map_err(reading)?.len();
+
+    if bytes > MOST_BYTES_OF_A_SCENE {
+        return Err(Error::SceneTooLarge {
+            path: path.to_owned(),
+            bytes,
+        });
+    }
+
+    let text = fs::read_to_string(path).map_err(reading)?;
+
+    Scene::read(&text, registry).map_err(|source| Error::Scene {
+        path: path.to_owned(),
+        source,
+    })
+}
+
+impl PrefabFiles {
+    pub fn within(roots: Roots) -> Self {
+        Self {
+            roots,
+            prefabs: Prefabs::default(),
+            brought: 0,
+        }
+    }
+
+    pub fn opened(&mut self, path: &Path, registry: &Registry) -> Result<Scene> {
+        let scene = read(path, registry)?;
+
+        self.unfolded(&scene, registry, MOST_IN_A_SCENE)
+            .map_err(|error| match error {
+                Error::Placing { source } => Error::Scene {
+                    path: path.to_owned(),
+                    source,
+                },
+                error => error,
+            })
+    }
+
+    fn unfolded(&mut self, scene: &Scene, registry: &Registry, most: usize) -> Result<Scene> {
+        loop {
+            let missing = self.prefabs.missing(scene);
+
+            if missing.is_empty() {
+                break;
+            }
+
+            for file in missing {
+                let prefab = read(&self.roots.found(&file)?, registry)?;
+
+                self.prefabs.keep(file, prefab);
+            }
+        }
+
+        let unfolded = self
+            .prefabs
+            .unfolded(scene, most)
+            .map_err(|source| Error::Placing { source })?;
+
+        for amiss in &unfolded.amiss {
+            tracing::warn!(%amiss, "a scene asks for what is not there");
+        }
+
+        Ok(unfolded.scene)
+    }
+
+    fn unused(&mut self, known: &Known) -> Option<Id> {
+        loop {
+            self.brought += 1;
+
+            let id = Id::new(&format!("{BROUGHT}-{}", self.brought))?;
+
+            if known.entity(&id).is_none() {
+                return Some(id);
+            }
+        }
+    }
+}
+
+pub fn instance(
+    world: &mut World,
+    file: &str,
+    at: DVec3,
+    most: usize,
+) -> Option<Result<(Id, Scene)>> {
+    world.try_resource_scope(|world, mut files: Mut<'_, PrefabFiles>| {
+        let id = files.unused(world.resource::<Known>())?;
+        let placed = Written {
+            from: Some(file.to_owned()),
+            ..Written::default()
+        }
+        .with(&Place {
+            at: at.to_array(),
+            ..Place::default()
+        });
+
+        let scene = Scene {
+            entities: BTreeMap::from([(id.clone(), placed)]),
+            ..Scene::default()
+        };
+
+        Some(
+            files
+                .unfolded(&scene, world.resource::<Registry>(), most)
+                .map(|scene| (id, scene)),
+        )
+    })?
+}
+
+pub fn stood(world: &mut World, id: &Id, scene: &Scene) -> Result<Option<Entity>> {
+    world
+        .resource_scope(|world, registry: Mut<'_, Registry>| {
+            scene.entities_spawned(world, &registry)
+        })
+        .map_err(|source| Error::Spawning { source })?;
+
+    Ok(world.resource::<Known>().entity(id))
+}

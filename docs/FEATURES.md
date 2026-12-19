@@ -188,11 +188,8 @@ distance. One system decides it for everything the frame pays for, and one gover
 
 ## Scene and runtime
 
-- [L] **Prefabs.** A scene placed inside another as an entity whose contents are known by ids
-  under its own (`scene.md`), overrides per field, and instances that survive a change to what they
-  were made from.
 - [M] **What a running game brings in.** A model no entity had when the scene was opened is not
-  shown: loading while playing, and letting go of what nothing uses, which streaming needs too.
+  shown, one a script brings in with a prefab included: loading while playing, and letting go of what nothing uses, which streaming needs too.
 - [M] **Session state the engine owns**: loading, playing, paused, in a menu.
 - [M] **Saves**, versioned and migrated like every stored format.
 - [L] **Animation**: skeletal clips, blending, graphs, retargeting.

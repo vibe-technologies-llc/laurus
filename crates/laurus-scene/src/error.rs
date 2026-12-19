@@ -36,6 +36,18 @@ pub enum Error {
     NoSuchParent { entity: String, parent: String },
     #[error("{entity} stands more than {deepest} deep, or belongs to itself")]
     TooDeep { entity: String, deepest: usize },
+    #[error("{id} says what changes in something placed here, and nothing is placed around it")]
+    InsideNothing { id: String },
+    #[error("{id} takes something away, which only what is inside something placed here can")]
+    TakesAway { id: String },
+    #[error("{file} is placed here and was not read")]
+    NotRead { file: String },
+    #[error("{file} is placed inside itself, or more than {deepest} deep")]
+    InsideItself { file: String, deepest: usize },
+    #[error("what is placed here comes to more than {most} entities")]
+    TooMany { most: usize },
+    #[error("{inner} inside {outer} has an id too long to be one")]
+    TooLong { outer: String, inner: String },
     #[error("two parts are called {part}")]
     RegisteredTwice { part: &'static str },
 }

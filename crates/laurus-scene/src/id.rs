@@ -9,7 +9,7 @@ use bevy_ecs::{
 };
 
 const LONGEST: usize = 255;
-pub const WITHIN: char = '/';
+const WITHIN: char = '/';
 
 #[derive(Clone, Debug, Hash, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Id(Arc<str>);
@@ -33,6 +33,30 @@ impl Id {
 
     pub fn as_str(&self) -> &str {
         &self.0
+    }
+
+    pub fn is_inside(&self) -> bool {
+        self.0.contains(WITHIN)
+    }
+
+    pub fn around(&self) -> impl Iterator<Item = Self> + '_ {
+        self.0
+            .rmatch_indices(WITHIN)
+            .map(|(end, _)| Self(self.0[..end].into()))
+    }
+
+    pub fn is_in(&self, outer: &Self) -> bool {
+        self.0
+            .strip_prefix(&*outer.0)
+            .is_some_and(|rest| rest.starts_with(WITHIN))
+    }
+
+    pub(crate) fn flattened(&self) -> String {
+        self.0.replace(WITHIN, "-")
+    }
+
+    pub(crate) fn moved(&self, from: &Self, to: &Self) -> Option<Self> {
+        Self::new(&format!("{to}{}", self.0.strip_prefix(&*from.0)?))
     }
 
     pub fn within(&self, outer: &Self) -> Option<Self> {
@@ -102,6 +126,19 @@ mod tests {
         assert!(said.iter().all(|text| Id::new(text).is_some()));
         assert!(not.iter().all(|text| Id::new(text).is_none()));
         assert!(Id::new(&"a".repeat(256)).is_none());
+    }
+
+    #[test]
+    fn an_id_says_what_it_is_inside() {
+        let id = |text| Id::new(text).expect("an id");
+        let lamp = id("hut-2/door/lamp");
+
+        let around: Vec<_> = lamp.around().collect();
+
+        assert_eq!(around, [id("hut-2/door"), id("hut-2")]);
+        assert!(lamp.is_in(&id("hut-2")) && lamp.is_in(&id("hut-2/door")));
+        assert!(!lamp.is_in(&id("hut")) && !lamp.is_in(&lamp));
+        assert_eq!(id("lamp").within(&id("hut-2/door")), Some(lamp));
     }
 
     #[test]

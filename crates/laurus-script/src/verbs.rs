@@ -7,7 +7,7 @@ use crate::{
     verb::{Call, Refusal, Takes, Verb},
 };
 
-const MOST_MADE: usize = 1_000;
+pub const MOST_MADE: usize = 1_000;
 const MOST_LOOKED_AT: usize = 100_000;
 const MOST_TOLD: usize = 1_000;
 const MOST_LINES: usize = 100;
@@ -141,6 +141,12 @@ fn spend(spent: &mut usize, more: usize, what: &'static str, most: usize) -> Res
     }
 }
 
+impl Allowance {
+    pub fn makes(&mut self, many: usize) -> Result<(), Refusal> {
+        spend(&mut self.made, many, "entities made in one call", MOST_MADE)
+    }
+}
+
 fn id_in(text: &str) -> Result<Id, Refusal> {
     Id::new(text).ok_or_else(|| Refusal::NotAnId {
         text: text.to_owned(),
@@ -149,7 +155,16 @@ fn id_in(text: &str) -> Result<Id, Refusal> {
 
 fn find(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
     let id = id_in(call.text(0)?)?;
-    let found = world.resource::<Known>().entity(&id);
+    let known = world.resource::<Known>();
+    let mine = world.get::<Id>(call.me);
+
+    let found = mine
+        .cloned()
+        .into_iter()
+        .chain(mine.into_iter().flat_map(Id::around))
+        .filter_map(|around| id.within(&around))
+        .chain([id.clone()])
+        .find_map(|id| known.entity(&id));
 
     Ok(found.map_or(Said::Nothing, Said::Entity))
 }
@@ -177,12 +192,7 @@ fn all_with(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
 }
 
 fn make(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
-    spend(
-        &mut world.resource_mut::<Allowance>().made,
-        1,
-        "entities made in one call",
-        MOST_MADE,
-    )?;
+    world.resource_mut::<Allowance>().makes(1)?;
 
     let id = match call.said(0) {
         Said::Text(text) => Some(id_in(text)?),
