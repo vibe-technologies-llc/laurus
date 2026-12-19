@@ -141,10 +141,10 @@ Measured and passed over:
 
 - **Everything cooked is named by a digest of what it was cooked from** and what it is for
   (`Library`), so cooking is incremental with no list to keep, the same picture is stored once, and
-  the folder can be thrown away. `TEXTURES_COOKED_AS` or `MODELS_COOKED_AS` is raised when the cook would
-  make something else of the same source, apart so that meshes cooked anew leave the textures be. A model is named by its document and by the length and time of every file it
-  links to, since reading two gigabytes to see that nothing changed is what a library is for
-  avoiding.
+  the folder can be thrown away. `TEXTURES_COOKED_AS` or `MODELS_COOKED_AS` is raised when the cook
+  would make something else of the same source, apart so that meshes cooked anew leave the textures
+  be. A model is named by its document and by the length and time of every file it links to, since
+  reading two gigabytes to see that nothing changed is what a library is for avoiding.
 - **Every stored file starts with one header** (`stored.rs`): what wrote it, its `Kind`, its
   version, its length and a digest of the rest. It is checked whole before anything reads it, and
   an older version goes through every `Step` since, in order
