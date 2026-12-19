@@ -9,6 +9,8 @@ mod game;
 #[cfg(target_os = "linux")]
 mod governor;
 #[cfg(target_os = "linux")]
+mod interface;
+#[cfg(target_os = "linux")]
 mod models;
 #[cfg(target_os = "linux")]
 mod overseer;
@@ -46,6 +48,7 @@ pub use crate::{
     capture::{Capture, Filming, captured, captured_under, without_a_window},
     error::{Error, Result},
     game::{Asked, Bound, Fixed, Game, Phase, Plugin, Revealed, Seat, Taped},
+    interface::{Chosen, Pointing},
     models::Named,
     overseer::{Around, Nobody, Overseer, Oversight, Pointed, Watched},
     person::Person,

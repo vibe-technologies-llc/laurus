@@ -9,14 +9,18 @@ use std::{
 use laurus_asset::Wanted;
 use laurus_audio::{Desk, desk_and_mixer};
 use laurus_color::ImageDescription;
+use laurus_interface::Interface;
 use laurus_platform::{Event, Request, Size, Wait, Window as _};
-use laurus_render::{Complaints, Drawn, Eye, Gpu, Renderer, Seen, Shot, Showing, Validation, View};
+use laurus_render::{
+    Area, Complaints, Cover, Drawn, Eye, Gpu, Renderer, Seen, Shot, Showing, Validation, View,
+};
 
 use crate::{
     backend::{Pads, Sink, Window},
     error::{Error, Result},
     game::{Asked, Bound, Game, Seat},
     governor::{A_SIXTIETH, Governor, time_for},
+    interface::Pointing,
     overseer::{Around, Nobody, Overseer, Pointed, Watched},
     person::stands_where_one_flew,
     stage::{Folders, OpenedTo, Stage},
@@ -69,8 +73,11 @@ pub struct Session {
 
 const OPENS_A_SCENE: &str = "laurus-scene";
 impl Playing {
-    fn follow(&mut self, events: &[Event], passed: Duration) {
+    fn follow(&mut self, events: &[Event], world_in: Area, passed: Duration) {
         let world = &mut self.stage.game.world;
+
+        world.resource_mut::<Pointing>().hears(events, world_in);
+
         let watched = world.resource::<Seat>().watches;
 
         for event in events {
@@ -113,7 +120,12 @@ impl Playing {
     }
 
     fn holds_the_pointer(&self) -> bool {
-        let seat = self.stage.game.world.resource::<Seat>();
+        let world = &self.stage.game.world;
+        let seat = world.resource::<Seat>();
+
+        if world.resource::<Interface>().has_buttons() {
+            return false;
+        }
 
         seat.holds_the_pointer || (seat.watches.is_none() && self.walk.is_turning())
     }
@@ -374,6 +386,8 @@ impl Session {
             self.window.ask_to_paste();
         }
 
+        let mut overlays = Vec::new();
+
         let showing = match &mut self.shown {
             Shown::Pattern => Showing::Pattern,
 
@@ -386,7 +400,7 @@ impl Session {
                     playing.walk.stand_at(view);
                 }
 
-                playing.follow(&overseen.heard, passed);
+                playing.follow(&overseen.heard, overseen.world_in, passed);
                 playing.governor.aim(self.time_of_a_frame);
                 self.window
                     .hold_the_pointer(playing.holds_the_pointer() && !overseen.lets_the_pointer_go);
@@ -399,16 +413,22 @@ impl Session {
                     passed,
                 );
 
+                playing.stage.lays_its_interface(overseen.world_in)?;
+
+                let stage = &playing.stage;
+
+                overlays.extend(stage.overlay());
+
                 Showing::World(Box::new(Seen {
-                    world: &playing.stage.world,
+                    world: &stage.world,
                     eye: &mut playing.eye,
                     shot: Shot {
-                        scene: playing.stage.scene(),
+                        scene: stage.scene(),
                         view,
                         effort: playing.governor.effort(),
                         size: self.renderer.size(),
                         since_the_last: passed,
-                        reveals: playing.stage.revealed(),
+                        reveals: stage.revealed(),
                     },
                     points_at: overseen.asks_what_is_at,
                 }))
@@ -417,9 +437,15 @@ impl Session {
 
         self.window.ask_when_the_next_picture_is_seen();
 
+        overlays.extend(overseer.overlay());
+
+        let cover = Cover {
+            world_in: overseen.world_in,
+            overlays: &overlays,
+        };
         let drawn = self
             .renderer
-            .draw_under(showing, overseer.overlay().as_ref())
+            .draw_under(showing, Some(&cover))
             .map_err(|source| Error::Render { source })?;
 
         if let (Shown::Playing(playing), Drawn::Presented) = (&mut self.shown, drawn) {

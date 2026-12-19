@@ -24,7 +24,7 @@ pub use crate::{
     prefab::{Amiss, Prefabs, Unfolded},
     project::Project,
     registry::{Registered, Registry},
-    scene::{MadeFrom, Name, Parts, Scene, Strays, Unknown, Whole, Written},
+    scene::{DEEPEST, MadeFrom, Name, Parts, Scene, Strays, Unknown, Whole, Written},
     standing::{Between, Standing, everything_stands, remembers_where_it_was, truly_standing},
     value::{Field, Holds, Kind, Refused, Step, Value},
 };

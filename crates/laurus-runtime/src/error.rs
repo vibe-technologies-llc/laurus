@@ -106,6 +106,16 @@ pub enum Error {
     NoSuchFile { path: PathBuf },
     #[error("the path {} leads out of the folders a scene's files are read from", path.display())]
     OutsideItsFolders { path: PathBuf },
+    #[error("the font {} could not be read", path.display())]
+    ReadingAFont {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
+    #[error("the font {} is {bytes} bytes long, which no font is", path.display())]
+    FontTooLarge { path: PathBuf, bytes: u64 },
+    #[error("the file {} is not a font", path.display())]
+    NotAFont { path: PathBuf },
     #[error("the script {} could not be read", path.display())]
     ReadingAScript {
         path: PathBuf,

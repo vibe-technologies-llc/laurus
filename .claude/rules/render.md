@@ -301,13 +301,14 @@ world it must eventually hold, not for the test scene in front of it.
 ## What lies over the world
 
 - **An `Overlay` is corners, indices and pieces**, each piece of one sheet and cut to an area, in
-  pixels of the whole picture and premultiplied; `world_in` says where in it the world is seen and
-  at what size it is rendered, so a viewport costs what its own pixels cost. It names no toolkit:
-  the editor's and a game's own panels come in the same way.
+  pixels of the whole picture and premultiplied. It names no toolkit: the editor's and a game's own
+  panels come in the same way, one `Overlay` each, laid in the order a `Cover` lists them.
+- **A `Cover` is the overlays and `world_in`**, which says where in the picture the world is seen and
+  at what size it is rendered, so a viewport costs what its own pixels cost.
 - **`Sheets` are its pictures**, put up whole whenever they change, and one that is asked for and not
   there is `NoSuchSheet`.
 - **`Layer` draws it in two passes**: the pieces into a picture of their own, and that over the
-  world while both are encoded (`color.md`). Without an overlay the world is developed straight into
+  world while both are encoded (`color.md`). With nothing to lay over a whole picture the world is developed straight into
   the swapchain. `Studio::filmed_under` gives the same without a window, which is how a panel is
   looked at by a test.
 

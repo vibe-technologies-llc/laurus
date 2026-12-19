@@ -18,6 +18,9 @@ sound = {
     group = "ambience"
 }
 
+[entities.menu]
+from = "menu.toml"
+
 [entities.sponza]
 model.file = "Sponza/Sponza.gltf"
 solid.shape = "mesh"

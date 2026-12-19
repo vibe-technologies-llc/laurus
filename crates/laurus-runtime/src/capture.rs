@@ -4,7 +4,7 @@ use glam::DVec3;
 use laurus_asset::write_whole;
 use laurus_color::{ImageDescription, Luminances, Primaries, Transfer};
 use laurus_platform::Size;
-use laurus_render::{Effort, Gpu, Overlay, Shot, Studio, Timed, Validation, View};
+use laurus_render::{Area, Cover, Effort, Gpu, Overlay, Shot, Studio, Timed, Validation, View};
 use png::{BitDepth, ColorType, EncodingError, chunk::ChunkType};
 
 use crate::{
@@ -130,19 +130,26 @@ pub fn captured(gpu: &Gpu, stage: &mut Stage, capture: &Capture<'_>) -> Result<V
 
     let view = stage.view(capture.view)?;
 
-    captured_under(gpu, stage, view, capture, None)
+    captured_under(gpu, stage, view, capture, (Area::whole(capture.size), None))
 }
 
 pub fn captured_under(
     gpu: &Gpu,
-    stage: &Stage,
+    stage: &mut Stage,
     view: View,
     capture: &Capture<'_>,
-    overlay: Option<&Overlay<'_>>,
+    (world_in, over): (Area, Option<Overlay<'_>>),
 ) -> Result<Vec<Timed>> {
     let render = |source| Error::Render { source };
     let mut studio = Studio::new(gpu).map_err(render)?;
 
+    stage.lays_its_interface(world_in)?;
+
+    let overlays: Vec<Overlay<'_>> = stage.overlay().into_iter().chain(over).collect();
+    let cover = Cover {
+        world_in,
+        overlays: &overlays,
+    };
     let reveals = stage.revealed();
     let settled = Shot {
         scene: stage.scene(),
@@ -151,12 +158,12 @@ pub fn captured_under(
             Some(reveal) if reveal.aspect.is_of_what_is_played() => Effort::LIVE,
             _ => Effort::REFERENCE,
         },
-        size: overlay.map_or(capture.size, |overlay| overlay.world_in.size),
+        size: world_in.size,
         since_the_last: Duration::MAX,
         reveals,
     };
     let pixels = if capture.hdr { &HDR } else { &SDR };
-    let over = overlay.map(|overlay| (overlay, capture.size));
+    let over = Some((&cover, capture.size));
 
     let filmed = match capture.filming {
         Filming::Settled => studio.filmed_under(

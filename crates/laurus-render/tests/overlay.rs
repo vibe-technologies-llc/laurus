@@ -4,8 +4,8 @@ use glam::{DVec3, Vec3};
 use laurus_color::{ImageDescription, Luminances, Primaries, Transfer};
 use laurus_platform::Size;
 use laurus_render::{
-    Area, Corner, Effort, Error, Exposure, Gpu, Overlay, Piece, Scene, SheetId, Sheets, Shot, Sky,
-    Studio, Validation, View, World,
+    Area, Corner, Cover, Effort, Error, Exposure, Gpu, Overlay, Piece, Scene, SheetId, Sheets,
+    Shot, Sky, Studio, Validation, View, World,
 };
 
 use crate::gpu_is_skipped;
@@ -110,7 +110,6 @@ fn what_is_laid_over_the_world_covers_it_and_the_world_keeps_to_its_place() {
         indices: &indices,
         pieces: &pieces,
         sheets: &sheets,
-        world_in: WORLD_IN,
     };
     let looking_up = Shot {
         scene: Scene {
@@ -133,11 +132,32 @@ fn what_is_laid_over_the_world_covers_it_and_the_world_keeps_to_its_place() {
         reveals: None,
     };
 
-    let mut seen = |overlay: &Overlay<'_>, pixels: &ImageDescription| {
+    let mut laid = |overlays: &[Overlay<'_>], pixels: &ImageDescription| {
+        let cover = Cover {
+            world_in: WORLD_IN,
+            overlays,
+        };
+
         studio
-            .filmed_under(&world, [looking_up], pixels, Some((overlay, WHOLE)))
+            .filmed_under(&world, [looking_up], pixels, Some((&cover, WHOLE)))
             .map(|filmed| filmed.developed)
     };
+
+    let first_two = Overlay {
+        pieces: &pieces[..2],
+        ..overlay
+    };
+    let last = Overlay {
+        pieces: &pieces[2..],
+        ..overlay
+    };
+
+    let shown_at_once = laid(&[overlay], &SRGB).expect("a picture");
+    let shown_one_by_one = laid(&[first_two, last], &SRGB).expect("a picture");
+
+    assert_eq!(shown_at_once, shown_one_by_one);
+
+    let mut seen = |overlay: &Overlay<'_>, pixels: &ImageDescription| laid(&[*overlay], pixels);
 
     let shown = seen(&overlay, &SRGB).expect("a picture");
     let bare = pixel(&shown, 44, 20);

@@ -1,0 +1,52 @@
+---
+paths:
+  - "crates/laurus-interface/**"
+  - "crates/laurus-runtime/**"
+  - "scenes/**"
+---
+
+# The interface of a game
+
+What a game shows over its world is entities of the scene with the parts `panel`, `words` and
+`button`, hung from each other as anything else is. So the inspector edits them, scripts change them
+(`me.words.says = "3 left"`), prefabs carry them (`scenes/menu.toml`), and they are saved and migrated
+like the rest. `laurus-interface` lays them out and draws them as triangles of one sheet; it knows
+the scene and neither the renderer nor a device. `interface.rs` of `laurus-runtime` joins the two.
+
+## Where things stand
+
+- **A length is a share of the screen's height**, 1080 of them down it, so an interface takes as much
+  of every screen (`an_interface_is_as_large_a_share_of_every_screen`). Letters are rasterized at the
+  size they are shown, never scaled.
+- **A panel holds what hangs from it** `down`, `across` or `over` each other, in the order of `rank`
+  and then of ids; `gap` between them, `within` its own edge, `apart` around it. It is as large as what
+  it holds unless it says `wide`, `high` or a `share` of the room, and one that `fills` takes what the
+  others leave. What has no panel above it stands over the whole screen where `stands` says.
+- **Laying out is arithmetic over plain blocks** (`laid.rs`): sizes from the inside out, then places
+  from the outside in, words measured in the room they are given. It is done anew each time, and only
+  shaping is remembered, for as long as a line is shown.
+- **What is drawn is one list on one sheet** (`Sheet`): letters, rounded corners and a white texel,
+  packed on shelves. A full sheet starts over larger, and the list is drawn again.
+
+## Buttons
+
+- **`the_interface_hears` once a frame, in `Sense`**, laying the interface out itself for the screen
+  `Pointing` names, so a tape, which holds what was pointed at, plays a menu again without a picture
+  (`a_button_is_chosen_where_the_pointer_presses_and_the_same_way_when_played_again`).
+- **While a button that `is_on` is shown, the context `interface` is above every other**: arrows,
+  the pad and its left stick go to the nearest button that way, Enter, Space and `PadSouth` choose,
+  and a press of the pointer chooses what is under it. It takes the push and the wheel as well, so
+  nobody looks around behind a menu, and the pointer is let go meanwhile. Other keys go on reaching
+  the game.
+- **A button chosen `tells`** its entity and everything it hangs from, by the hook `told` with the
+  button as `with_it`, so the script of a menu hears all of its buttons. Rust reads `Chosen`.
+
+## How it is seen
+
+- It is laid over the world at reference white, under the editor's panels (`render.md`), in windows,
+  captures and the viewport alike, in the world's own area. A debug view leaves it out, and the editor
+  can.
+- Colours are authored in the working space and drawn in BT.709, eight bits each, as the editor is.
+- **Letters are shaped by `cosmic-text`** and come from Ubuntu Light and two fonts of signs built in,
+  or from the file `words` names in `font`, found as a model is. A font that is missing or none is
+  said once in the log and stood in for.

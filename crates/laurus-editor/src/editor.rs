@@ -727,13 +727,14 @@ impl Overseer for Editor {
 
         if let Some(watched) = &mut watched {
             watched.stage.reveals(self.bench.reveal());
+            watched
+                .stage
+                .hides_its_interface(self.bench.hides_the_interface);
             watched.stage.sound_at(self.bench.volumes);
         }
 
         let passes = self.panels.viewport.is_flying || self.is_in_the_game;
         let world_in = self.shows_the_world_in(pixels_a_point, size);
-
-        self.face.shows_the_world_in(world_in);
 
         Ok(Oversight {
             world_in,

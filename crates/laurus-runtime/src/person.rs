@@ -369,6 +369,7 @@ mod tests {
             passed: A_SIXTIETH,
             steps: vec![asked([0.0; 2], walks)],
             frame: asked(looks, walks),
+            ..crate::game::Taped::default()
         };
 
         game.replay(&frame([90.0 / super::DEGREES_BY_ONE_UNIT, 1e6], [0.0; 2]));

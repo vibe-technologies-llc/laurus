@@ -16,7 +16,6 @@ use crate::{
 pub(crate) const LIGHT: Format = Format::FourHalves;
 
 const INK: Format = Format::FourHalves;
-const BYTES_OF_A_PIXEL: usize = 4;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Corner {
@@ -53,7 +52,12 @@ pub struct Overlay<'a> {
     pub indices: &'a [u32],
     pub pieces: &'a [Piece],
     pub sheets: &'a Sheets,
+}
+
+#[derive(Clone, Copy)]
+pub struct Cover<'a> {
     pub world_in: Area,
+    pub overlays: &'a [Overlay<'a>],
 }
 
 pub(crate) struct Layer {
@@ -106,47 +110,101 @@ impl Sheets {
     }
 }
 
-impl Overlay<'_> {
-    fn is_drawn(&self) -> Result<(Vec<OverlaidPiece>, Vec<Flat>)> {
-        let mut pieces = Vec::with_capacity(self.pieces.len());
-        let mut draws = Vec::with_capacity(self.pieces.len());
-
-        for piece in self.pieces {
-            let end = piece.first_index as usize + piece.indices as usize;
-            let indices = self.indices.get(piece.first_index as usize..end).ok_or(
-                Error::PieceOutOfItsIndices {
-                    first_index: piece.first_index,
-                    indices: piece.indices,
-                    held: self.indices.len(),
-                },
-            )?;
-
-            if let Some(corner) = indices
+impl Cover<'_> {
+    pub(crate) fn changes_what_is_seen(&self, whole: Size) -> bool {
+        self.world_in != Area::whole(whole)
+            || self
+                .overlays
                 .iter()
-                .copied()
-                .find(|index| *index as usize >= self.corners.len())
-            {
-                return Err(Error::NoSuchCorner {
-                    corner,
-                    corners: self.corners.len(),
-                });
-            }
+                .any(|overlay| !overlay.pieces.is_empty())
+    }
 
-            draws.push(Flat {
+    fn inked(&self) -> Result<Inked> {
+        let mut inked = Inked::default();
+
+        for overlay in self.overlays {
+            inked.adds(overlay)?;
+        }
+
+        Ok(inked)
+    }
+}
+
+#[derive(Default)]
+struct Inked {
+    corners: Vec<u8>,
+    indices: Vec<u8>,
+    pieces: Vec<u8>,
+    draws: Vec<Flat>,
+}
+
+impl Inked {
+    fn adds(&mut self, overlay: &Overlay<'_>) -> Result<()> {
+        let first_corner = (self.corners.len() / size_of::<OverlaidCorner>()) as u32;
+        let first_index = (self.indices.len() / size_of::<u32>()) as u32;
+
+        for piece in overlay.pieces {
+            overlay.has_all_of(piece)?;
+
+            self.draws.push(Flat {
                 corners: piece.indices,
-                number: pieces.len() as u32,
+                number: self.draws.len() as u32,
                 within: Clip {
                     at: piece.within.at,
                     size: piece.within.size,
                 },
             });
-            pieces.push(OverlaidPiece {
-                first_index: piece.first_index,
-                sheet: self.sheets.slot(piece.sheet)?,
-            });
+            self.pieces.extend(
+                OverlaidPiece {
+                    first_index: first_index + piece.first_index,
+                    sheet: overlay.sheets.slot(piece.sheet)?,
+                }
+                .bytes(),
+            );
         }
 
-        Ok((pieces, draws))
+        self.corners
+            .extend(overlay.corners.iter().flat_map(|corner| {
+                OverlaidCorner {
+                    at: corner.at,
+                    within: corner.within,
+                    colour: u32::from_le_bytes(corner.colour),
+                }
+                .bytes()
+            }));
+        self.indices.extend(
+            overlay
+                .indices
+                .iter()
+                .flat_map(|index| index.wrapping_add(first_corner).to_ne_bytes()),
+        );
+
+        Ok(())
+    }
+}
+
+impl Overlay<'_> {
+    fn has_all_of(&self, piece: &Piece) -> Result<()> {
+        let end = piece.first_index as usize + piece.indices as usize;
+        let indices = self.indices.get(piece.first_index as usize..end).ok_or(
+            Error::PieceOutOfItsIndices {
+                first_index: piece.first_index,
+                indices: piece.indices,
+                held: self.indices.len(),
+            },
+        )?;
+
+        match indices
+            .iter()
+            .find(|index| **index as usize >= self.corners.len())
+        {
+            None => Ok(()),
+
+            Some(corner) => Err(Error::NoSuchCorner {
+                corner: *corner,
+                corners: self.corners.len(),
+            }),
+        }
     }
 }
 
@@ -189,60 +247,42 @@ impl Layer {
     pub fn lay<'a>(
         &'a self,
         graph: &mut Graph<'a>,
-        overlay: &Overlay<'_>,
+        cover: &Cover<'_>,
         under: Picture,
         (screen, size): (Picture, Size),
         (pixels, display): (&ImageDescription, Display),
     ) -> Result<Picture> {
-        let (pieces, draws) = overlay.is_drawn()?;
+        let Inked {
+            mut corners,
+            mut indices,
+            mut pieces,
+            draws,
+        } = cover.inked()?;
         let ink = graph.picture(size, INK);
 
-        let inked = if draws.is_empty() {
-            graph
-                .raster_flat(&self.inked, draws, &Overlaid { size: [1.0, 1.0] }.bytes())
-                .is_given(overlaid::bound::CORNERS, &OverlaidCorner::ZEROED.bytes())
-                .is_given(overlaid::bound::INDICES, &[0; BYTES_OF_A_PIXEL])
-                .is_given(overlaid::bound::PIECES, &OverlaidPiece::ZEROED.bytes())
-                .samples_with(overlaid::bound::SMOOTH, Sampler::SmoothHeldAtTheEdge)
-                .draws_onto(ink, Over::Nothing)
-        } else {
-            let corners: Vec<u8> = overlay
-                .corners
-                .iter()
-                .flat_map(|corner| {
-                    OverlaidCorner {
-                        at: corner.at,
-                        within: corner.within,
-                        colour: u32::from_le_bytes(corner.colour),
-                    }
-                    .bytes()
-                })
-                .collect();
-            let indices: Vec<u8> = overlay
-                .indices
-                .iter()
-                .flat_map(|index| index.to_ne_bytes())
-                .collect();
-            let pieces: Vec<u8> = pieces.iter().flat_map(OverlaidPiece::bytes).collect();
-            let pushed = Overlaid {
-                size: [size.width as f32, size.height as f32],
-            };
+        if draws.is_empty() {
+            corners = OverlaidCorner::ZEROED.bytes().to_vec();
+            indices = vec![0; size_of::<u32>()];
+            pieces = OverlaidPiece::ZEROED.bytes().to_vec();
+        }
 
-            graph
-                .raster_flat(&self.inked, draws, &pushed.bytes())
-                .is_given(overlaid::bound::CORNERS, &corners)
-                .is_given(overlaid::bound::INDICES, &indices)
-                .is_given(overlaid::bound::PIECES, &pieces)
-                .samples_with(overlaid::bound::SMOOTH, Sampler::SmoothHeldAtTheEdge)
-                .draws_onto(ink, Over::Nothing)
+        let pushed = Overlaid {
+            size: [size.width, size.height].map(|side| side.max(1) as f32),
         };
+        let inked = graph
+            .raster_flat(&self.inked, draws, &pushed.bytes())
+            .is_given(overlaid::bound::CORNERS, &corners)
+            .is_given(overlaid::bound::INDICES, &indices)
+            .is_given(overlaid::bound::PIECES, &pieces)
+            .samples_with(overlaid::bound::SMOOTH, Sampler::SmoothHeldAtTheEdge)
+            .draws_onto(ink, Over::Nothing);
 
         let pushed = LaidOver {
             display,
             shown_from_bt709: across_matrix(Primaries::BT709, pixels.primaries)
                 .ok_or(Error::NoDisplay)?,
-            at: overlay.world_in.at,
-            size: [overlay.world_in.size.width, overlay.world_in.size.height],
+            at: cover.world_in.at,
+            size: [cover.world_in.size.width, cover.world_in.size.height],
         };
 
         Ok(graph

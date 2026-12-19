@@ -94,6 +94,12 @@ which the renderer lays over the world (`editor.md`). It brings more crates than
 none of them. A toolkit that keeps its widgets between frames would redraw less, and each weighed
 owns its window or its renderer, which here must stay one picture in one colour space.
 
+A game's own words are shaped by **`cosmic-text`**, pure Rust, with `swash` to rasterize and without
+the feature that searches the system's fonts: what a game looks like does not depend on the machine.
+It shapes every script, breaks lines and falls back between fonts, where egui's own text does
+neither of the first two well, and egui stays out of games. The fonts built in are those of
+**`epaint_default_fonts`**, data alone, which the editor carries already.
+
 Each further one is argued in this list when it lands. The pure-Rust
 crate is tried first, every time.
 
@@ -116,6 +122,8 @@ and `CLAUDE.md` in the same commit, and says why in the commit message.
   alternative is raw pointers crossing crates that forbid `unsafe`. Its build script reaches
   `laurus-shader`, for the shaders its own tests draw with.
 - `laurus-script` reaches `laurus-scene`, whose registry of parts is all it knows of an entity.
+- `laurus-interface` reaches `laurus-scene` for its parts and stays blind to the renderer: it gives
+  back triangles and a sheet, and `laurus-runtime` lays them over the world.
 - `laurus-wayland`, `laurus-evdev` and `laurus-pipewire` are reached by `laurus-runtime` alone.
 - `laurus-shader` and `xtask` reach no workspace crate: they are tools of the build.
 

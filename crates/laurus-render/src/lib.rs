@@ -30,7 +30,7 @@ pub use crate::{
     error::{Error, Result},
     eye::{Effort, Eye, Shot, Traced, Turns},
     gpu::Gpu,
-    overlay::{Area, Corner, Overlay, Piece, SheetId, Sheets},
+    overlay::{Area, Corner, Cover, Overlay, Piece, SheetId, Sheets},
     painter::Painter,
     renderer::{Drawn, Found, Renderer, Seen, Showing, pattern_into, shown_into, waiting_into},
     reveal::Reveal,

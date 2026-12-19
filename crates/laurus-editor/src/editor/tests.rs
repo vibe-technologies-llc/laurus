@@ -23,6 +23,7 @@ use crate::{
     document::Document,
     error::Error,
     log::Messages,
+    panels::tree::OF_AN_INTERFACE,
 };
 
 const SIZE: Size = Size {
@@ -344,6 +345,41 @@ fn what_plays_is_stopped_and_the_scene_is_as_it_was_written() {
 
     assert!(!driven.editor.bench.plays && driven.stage.is_still());
     assert_eq!(driven.document().scene(), &before);
+}
+
+#[test]
+fn what_is_added_to_an_interface_goes_below_the_rest_of_the_panel_it_is_added_to() {
+    let mut driven = Driven::new("interface");
+
+    for (said, parts) in OF_AN_INTERFACE {
+        let parts = toml::from_str(parts).expect("parts");
+
+        driven
+            .editor
+            .bench
+            .add_to_the_interface(&said.to_lowercase(), &parts);
+        driven.editor.choose("panel").expect("a panel");
+    }
+
+    driven.frame(&[]);
+
+    let entities = &driven.document().scene().entities;
+    let of_the_panel = |of: &str, rank: f64| {
+        let added = &entities[&id(of)];
+
+        assert_eq!(added.parent, Some(id("panel")));
+        assert_eq!(added.parts["panel"]["rank"].as_float(), Some(rank));
+    };
+
+    of_the_panel("words", 1.0);
+    of_the_panel("button", 2.0);
+
+    assert!(
+        driven
+            .stage
+            .written()
+            .is_some_and(|written| written.entities.contains_key(&id("button")))
+    );
 }
 
 #[test]

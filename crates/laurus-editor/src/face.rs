@@ -38,7 +38,6 @@ pub struct Face {
     corners: Vec<Corner>,
     indices: Vec<u32>,
     pieces: Vec<Piece>,
-    world_in: Area,
 }
 
 fn sheet_of(texture: TextureId) -> SheetId {
@@ -143,10 +142,6 @@ impl Default for Face {
             corners: Vec::new(),
             indices: Vec::new(),
             pieces: Vec::new(),
-            world_in: Area::whole(Size {
-                width: 0,
-                height: 0,
-            }),
         }
     }
 }
@@ -162,10 +157,6 @@ impl Face {
 
     pub fn takes_the_wish_to_paste(&mut self) -> bool {
         mem::take(&mut self.asks_to_paste)
-    }
-
-    pub fn shows_the_world_in(&mut self, area: Area) {
-        self.world_in = area;
     }
 
     pub fn drawn(
@@ -453,7 +444,6 @@ impl Face {
             indices: &self.indices,
             pieces: &self.pieces,
             sheets: self.sheets.as_ref()?,
-            world_in: self.world_in,
         })
     }
 }

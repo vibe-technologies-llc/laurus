@@ -6,7 +6,7 @@ use std::{
 use glam::DVec3;
 use laurus_render::{Aspect, Reveal, View};
 use laurus_runtime::{Folders, Opened, PrefabFiles, Stage, Volumes};
-use laurus_scene::{Id, Model, Place, Registry, Value, Written};
+use laurus_scene::{Id, Model, Parts, Place, Registry, Value, Written};
 
 use crate::{
     document::{Document, Hand, called_after},
@@ -19,6 +19,8 @@ use crate::{
 const SCENES: &str = "scenes";
 const SOUND: &str = "sound";
 const SCRIPT: &str = "script";
+const PANEL: &str = "panel";
+const RANK: &str = "rank";
 const FILE: &str = "file";
 const LOOPS: &str = "loops";
 
@@ -66,7 +68,12 @@ pub struct Bench {
     pub offered: Offered,
     pub reveals: Option<Aspect>,
     pub reveals_beside: bool,
+    pub hides_the_interface: bool,
     gesture: u64,
+}
+
+fn is_a_panel(written: &Written) -> bool {
+    written.parts.contains_key(PANEL)
 }
 
 impl Bench {
@@ -90,6 +97,7 @@ impl Bench {
             offered: Offered::default(),
             reveals: None,
             reveals_beside: false,
+            hides_the_interface: false,
             gesture: 0,
         }
     }
@@ -296,6 +304,37 @@ impl Bench {
             self.choose(&id, false);
             self.scrolls_to_the_foremost = true;
         }
+    }
+
+    pub fn add_to_the_interface(&mut self, like: &str, parts: &Parts) {
+        let Some(document) = &self.document else {
+            return;
+        };
+        let entities = &document.scene().entities;
+
+        let parent = self
+            .foremost
+            .clone()
+            .filter(|id| entities.get(id).is_some_and(is_a_panel));
+        let rank = entities
+            .values()
+            .filter(|beside| beside.parent == parent)
+            .filter_map(|beside| beside.parts.get(PANEL)?.get(RANK)?.as_float())
+            .fold(0.0, f64::max)
+            + 1.0;
+
+        let mut written = Written {
+            parent,
+            parts: parts.clone(),
+            ..Written::default()
+        };
+
+        written
+            .parts
+            .entry(PANEL.to_owned())
+            .or_default()
+            .insert(RANK.to_owned(), rank.into());
+        self.add(like, written);
     }
 
     pub fn place(&mut self, found: &Found, at: [f64; 3]) {

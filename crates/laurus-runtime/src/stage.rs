@@ -13,7 +13,7 @@ use laurus_color::Primaries;
 use laurus_input::Controls;
 use laurus_physics::Forms;
 use laurus_render::{
-    Cone, Exposure, Fog, Found, Gpu, Lamp, Placing, Reveal, Scene, Sky, View, World,
+    Area, Cone, Exposure, Fog, Found, Gpu, Lamp, Overlay, Placing, Reveal, Scene, Sky, View, World,
 };
 use laurus_scene::{self as scene, Id, Known, Name, Registry, Spot, Standing, Value, Whole};
 use laurus_script::Scripts;
@@ -22,6 +22,7 @@ use crate::{
     error::{Error, Result},
     game::{Bound, Game, Revealed, Seat},
     governor::A_SIXTIETH,
+    interface::Screen,
     models::{METERED, Models, Named, light_of},
     overseer::Pointed,
     prefabs::PrefabFiles,
@@ -92,6 +93,7 @@ pub struct Stage {
     scripts: ScriptFiles,
     pub(crate) sounds: Sounds,
     shown: Shown,
+    screen: Screen,
 }
 
 struct Edited {
@@ -247,6 +249,7 @@ impl Stage {
         game.world.insert_resource(preferences.volumes());
         bound_as_this_person_likes(&mut game.world.resource_mut::<Bound>().0, folders);
 
+        let screen = Screen::new(gpu, roots.clone());
         let mut scripts = ScriptFiles::within(roots.clone());
         let mut sounds = Sounds::within(roots.clone());
 
@@ -282,6 +285,7 @@ impl Stage {
             scripts,
             sounds,
             shown: Shown::default(),
+            screen,
         };
 
         stage.gather(Duration::ZERO);
@@ -410,6 +414,7 @@ impl Stage {
         self.scripts = ScriptFiles::within(self.roots.clone());
         self.scripts.bring_what_is_asked_for(&mut game.world);
         edited.set_aside = Some(mem::replace(&mut self.game, game));
+        self.screen.shows_another_game();
         self.advance(Duration::ZERO);
 
         Ok(())
@@ -431,6 +436,7 @@ impl Stage {
         world.insert_resource(mem::take(&mut *played.world.resource_mut::<Forms>()));
         world.insert_resource(*played.world.resource::<Volumes>());
         self.falls_silent = true;
+        self.screen.shows_another_game();
         self.advance(Duration::ZERO);
     }
 
@@ -573,6 +579,18 @@ impl Stage {
             .filter_map(|(name, said)| Some((name, said.value()?)))
             .filter(|(_, value)| *value != Value::Nothing)
             .collect()
+    }
+
+    pub const fn hides_its_interface(&mut self, is_hidden: bool) {
+        self.screen.is_hidden = is_hidden;
+    }
+
+    pub(crate) fn lays_its_interface(&mut self, world_in: Area) -> Result<()> {
+        self.screen.shows(&mut self.game.world, world_in)
+    }
+
+    pub(crate) fn overlay(&self) -> Option<Overlay<'_>> {
+        self.revealed().is_none().then(|| self.screen.overlay())
     }
 
     pub fn volumes(&self) -> Volumes {

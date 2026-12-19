@@ -750,6 +750,8 @@ pub fn shows_menu(ui: &mut Ui, bench: &mut Bench) {
         ui.separator();
         ui.checkbox(&mut bench.reveals_beside, "Beside the picture")
             .on_hover_text("The picture on the left and what is shown of it on the right");
+        ui.checkbox(&mut bench.hides_the_interface, "Without the interface")
+            .on_hover_text("Leave out the panels, words and buttons of the game");
     });
 }
 

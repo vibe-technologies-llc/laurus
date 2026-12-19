@@ -14,7 +14,7 @@ use crate::{
     error::{Error, Result},
     eye::{Eye, Shot},
     gpu::Gpu,
-    overlay::{Area, LIGHT, Layer, Overlay, unsignalled},
+    overlay::{Area, Cover, LIGHT, Layer, unsignalled},
     painter::Painter,
     shaders::{Display, Pattern, Waiting, pattern, shown, waiting},
     world::World,
@@ -177,11 +177,7 @@ impl Renderer {
         self.draw_under(showing, None)
     }
 
-    pub fn draw_under(
-        &mut self,
-        showing: Showing<'_>,
-        overlay: Option<&Overlay<'_>>,
-    ) -> Result<Drawn> {
+    pub fn draw_under(&mut self, showing: Showing<'_>, cover: Option<&Cover<'_>>) -> Result<Drawn> {
         if self.wanted.width == 0 || self.wanted.height == 0 {
             return Ok(Drawn::Skipped);
         }
@@ -189,7 +185,8 @@ impl Renderer {
         self.fit()?;
 
         let whole = self.swapchain.size();
-        let world_in = overlay.map_or(Area::whole(whole), |overlay| overlay.world_in);
+        let cover = cover.filter(|cover| cover.changes_what_is_seen(whole));
+        let world_in = cover.map_or(Area::whole(whole), |cover| cover.world_in);
         let size = world_in.size;
 
         let mut pointing = None;
@@ -232,7 +229,7 @@ impl Renderer {
             .as_ref()
             .and_then(|(_, _, readied)| display_seen_under(&self.pixels, readied.view().white))
             .unwrap_or(self.display);
-        let (into, display_under, developed, shown_through) = match overlay {
+        let (into, display_under, developed, shown_through) = match cover {
             None => (screen, display, &self.developed, &self.shown),
 
             Some(_) => (
@@ -283,10 +280,10 @@ impl Renderer {
                 .picture()
         };
 
-        if let Some(overlay) = overlay {
+        if let Some(cover) = cover {
             self.layer.lay(
                 &mut graph,
-                overlay,
+                cover,
                 under,
                 (screen, whole),
                 (&self.pixels, self.display),

@@ -1,0 +1,195 @@
+use crate::{
+    laid::Rect,
+    sheet::{Form, Full, Sheet, Spot},
+};
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Corner {
+    pub at: [f32; 2],
+    pub within: [f32; 2],
+    pub colour: [u8; 4],
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Drawn {
+    pub corners: Vec<Corner>,
+    pub indices: Vec<u32>,
+}
+
+const TURNED_OVER: [[bool; 2]; 4] = [[false, false], [true, false], [false, true], [true, true]];
+
+impl Drawn {
+    pub fn clear(&mut self) {
+        self.corners.clear();
+        self.indices.clear();
+    }
+
+    fn four(&mut self, at: [[f32; 2]; 2], within: [[f32; 2]; 2], colour: [u8; 4]) {
+        let first = self.corners.len() as u32;
+
+        for [x, y] in [[0, 0], [1, 0], [0, 1], [1, 1]] {
+            self.corners.push(Corner {
+                at: [at[x][0], at[y][1]],
+                within: [within[x][0], within[y][1]],
+                colour,
+            });
+        }
+
+        self.indices
+            .extend([0, 1, 2, 2, 1, 3].map(|corner| first + corner));
+    }
+
+    pub fn spot(&mut self, spot: &Spot, at: [i32; 2], colour: [u8; 4], sheet: &Sheet) {
+        let from = [0, 1].map(|axis| (at[axis] + spot.offset[axis]) as f32);
+        let to = [0, 1].map(|axis| from[axis] + spot.size[axis] as f32);
+
+        self.four([from, to], spread(spot, sheet, [false; 2]), colour);
+    }
+
+    pub fn rounded(
+        &mut self,
+        rect: &Rect,
+        radius: f32,
+        colour: [u8; 4],
+        sheet: &mut Sheet,
+    ) -> Result<(), Full> {
+        let from = rect.at.map(f32::round);
+        let to = [0, 1].map(|axis| (rect.at[axis] + rect.size[axis]).round());
+
+        let [wide, high] = [0, 1].map(|axis| to[axis] - from[axis]);
+
+        if wide <= 0.0 || high <= 0.0 || colour == [0; 4] {
+            return Ok(());
+        }
+
+        let Some(blank) = sheet.spot(Form::Blank, || None)? else {
+            return Ok(());
+        };
+        let middle = [0, 1].map(|axis| {
+            (blank.at[axis] as f32 + blank.size[axis] as f32 / 2.0) / sheet.across() as f32
+        });
+        let radius = radius.min(wide / 2.0).min(high / 2.0).floor();
+        let corner = if radius >= 1.0 {
+            sheet.spot(
+                Form::Rounded {
+                    radius: radius as u32,
+                },
+                || None,
+            )?
+        } else {
+            None
+        };
+        let Some(corner) = corner else {
+            self.four([from, to], [middle; 2], colour);
+
+            return Ok(());
+        };
+
+        for turned in TURNED_OVER {
+            let start = [0, 1].map(|axis| {
+                if turned[axis] {
+                    to[axis] - radius
+                } else {
+                    from[axis]
+                }
+            });
+
+            self.four(
+                [start, start.map(|start| start + radius)],
+                spread(&corner, sheet, turned),
+                colour,
+            );
+        }
+
+        let inner = [from[0] + radius, to[0] - radius];
+
+        for [start, end] in [
+            [[inner[0], from[1]], [inner[1], from[1] + radius]],
+            [[from[0], from[1] + radius], [to[0], to[1] - radius]],
+            [[inner[0], to[1] - radius], [inner[1], to[1]]],
+        ] {
+            if end[0] > start[0] && end[1] > start[1] {
+                self.four([start, end], [middle; 2], colour);
+            }
+        }
+
+        Ok(())
+    }
+}
+
+fn spread(spot: &Spot, sheet: &Sheet, turned: [bool; 2]) -> [[f32; 2]; 2] {
+    let across = sheet.across() as f32;
+    let start = spot.at.map(|at| at as f32 / across);
+    let end = [0, 1].map(|axis| (spot.at[axis] + spot.size[axis]) as f32 / across);
+
+    let of = |axis: usize, is_the_end: bool| {
+        if is_the_end == turned[axis] {
+            start[axis]
+        } else {
+            end[axis]
+        }
+    };
+
+    [[of(0, false), of(1, false)], [of(0, true), of(1, true)]]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Drawn;
+    use crate::{laid::Rect, sheet::Sheet};
+
+    #[test]
+    fn a_rounded_panel_covers_its_rectangle_and_nothing_twice() {
+        let mut sheet = Sheet::default();
+        let mut drawn = Drawn::default();
+        let rect = Rect {
+            at: [10.2, 20.0],
+            size: [100.0, 60.0],
+        };
+
+        drawn
+            .rounded(&rect, 12.0, [255; 4], &mut sheet)
+            .expect("room");
+
+        let area: f32 = drawn
+            .corners
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|four| (four[3].at[0] - four[0].at[0]) * (four[3].at[1] - four[0].at[1]))
+            .sum();
+
+        assert_eq!(area, 6000.0);
+        assert_eq!(drawn.corners[0].at, [10.0, 20.0]);
+        assert_eq!(drawn.indices.len(), 7 * 6);
+        assert!(
+            drawn
+                .corners
+                .iter()
+                .all(|corner| corner.within.iter().all(|part| (0.0..=1.0).contains(part)))
+        );
+    }
+
+    #[test]
+    fn what_is_clear_or_has_no_size_is_not_drawn() {
+        let mut sheet = Sheet::default();
+        let mut drawn = Drawn::default();
+        let rect = Rect {
+            at: [0.0; 2],
+            size: [0.2, 60.0],
+        };
+        let whole = Rect {
+            size: [10.0; 2],
+            ..rect
+        };
+
+        drawn
+            .rounded(&rect, 0.0, [255; 4], &mut sheet)
+            .expect("room");
+        drawn
+            .rounded(&whole, 0.0, [0; 4], &mut sheet)
+            .expect("room");
+
+        assert_eq!(drawn, Drawn::default());
+    }
+}

@@ -286,6 +286,20 @@ impl Controls {
         }
     }
 
+    pub fn enter_above_all(&mut self, context: &'static str) {
+        self.enter(context);
+
+        let is_above_all = |entered: &Entered| entered.context == context;
+
+        if !self.entered.last().is_some_and(is_above_all)
+            && let Some(at) = self.entered.iter().position(is_above_all)
+        {
+            let entered = self.entered.remove(at);
+
+            self.entered.push(entered);
+        }
+    }
+
     pub fn leave(&mut self, context: &str) {
         let left = self
             .entered

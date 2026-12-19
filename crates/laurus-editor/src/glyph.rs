@@ -17,6 +17,9 @@ glyphs! {
     WALKER = "🚶";
     SOLID = "◻";
     PLAIN = "○";
+    PANEL = "▣";
+    WORDS = "🔤";
+    BUTTON = "👆";
     WHOLE = "🌐";
     OPEN = "⏷";
     SHUT = "⏵";

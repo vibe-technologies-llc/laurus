@@ -33,7 +33,7 @@ pub struct Tree {
 struct Carried(BTreeSet<Id>);
 
 pub fn glyph_of(written: &Written) -> &'static str {
-    const KNOWN: [(&str, &str); 7] = [
+    const KNOWN: [(&str, &str); 10] = [
         ("view", glyph::VIEW),
         ("lamp", glyph::LAMP),
         ("walker", glyph::WALKER),
@@ -41,6 +41,9 @@ pub fn glyph_of(written: &Written) -> &'static str {
         ("sound", glyph::SOUND),
         ("script", glyph::SCRIPT),
         ("solid", glyph::SOLID),
+        ("button", glyph::BUTTON),
+        ("words", glyph::WORDS),
+        ("panel", glyph::PANEL),
     ];
 
     KNOWN
@@ -382,6 +385,32 @@ pub fn add_menu(ui: &mut Ui, bench: &mut Bench) {
             }
 
             bench.add(like, written);
+        }
+    }
+
+    ui.separator();
+    ui.menu_button("Interface", |ui| interface_menu(ui, bench));
+}
+
+pub const OF_AN_INTERFACE: [(&str, &str); 3] = [
+    (
+        "Panel",
+        "panel = { opacity = 0.8, within = 32.0, gap = 12.0, round = 12.0 }",
+    ),
+    ("Words", "words = { says = \"Words\", size = 28.0 }"),
+    (
+        "Button",
+        "panel = { within = 12.0, round = 8.0 }\nbutton = {}\n\
+         words = { says = \"Button\", size = 28.0, stands = \"middle\" }",
+    ),
+];
+
+fn interface_menu(ui: &mut Ui, bench: &mut Bench) {
+    for (said, parts) in OF_AN_INTERFACE {
+        if ui.button(said).clicked()
+            && let Ok(parts) = toml::from_str(parts)
+        {
+            bench.add_to_the_interface(&said.to_lowercase(), &parts);
         }
     }
 }

@@ -11,6 +11,7 @@ use bevy_ecs::{
     world::{Mut, World},
 };
 use laurus_input::{Context, Controls, Input};
+use laurus_interface::{Button, Interface, Panel, Words};
 use laurus_physics::{
     Body, Forms, Physics, Solid, Touches, Walker, bodies_move, bodies_take_their_places,
     walkers_walk,
@@ -26,6 +27,7 @@ use laurus_script::{
 
 use crate::{
     error::{Error, Result},
+    interface::{Chosen, INTERFACE, Pointing, among_buttons, the_interface_hears},
     person::{
         ON_FOOT, Person, a_person_walks_where_asked, eyes_look_around, on_foot,
         the_seat_is_taken_or_left,
@@ -92,6 +94,7 @@ pub struct Taped {
     pub passed: Duration,
     pub steps: Vec<Input>,
     pub frame: Input,
+    pub pointing: Pointing,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Resource)]
@@ -127,6 +130,7 @@ impl Default for Game {
         controls
             .declare(FLYING, flying())
             .declare(ON_FOOT, on_foot())
+            .declare(INTERFACE, among_buttons())
             .declare(SCRIPTED, Context::default());
         controls.enter(FLYING);
         controls.enter(SCRIPTED);
@@ -134,6 +138,9 @@ impl Default for Game {
         world.init_resource::<Asked>();
         world.init_resource::<Seat>();
         world.init_resource::<Revealed>();
+        world.init_resource::<Interface>();
+        world.init_resource::<Pointing>();
+        world.init_resource::<Chosen>();
         world.init_resource::<Volumes>();
         world.init_resource::<Physics>();
         world.init_resource::<Touches>();
@@ -145,7 +152,10 @@ impl Default for Game {
                 .with::<Walker>()
                 .with::<Person>()
                 .with::<Script>()
-                .with::<Sound>(),
+                .with::<Sound>()
+                .with::<Panel>()
+                .with::<Words>()
+                .with::<Button>(),
         );
         scripts_are_known(&mut world);
         world.resource_mut::<Scripts>().also_know(VERBS);
@@ -179,7 +189,11 @@ impl Default for Game {
         );
         fixed.add_systems(a_person_walks_where_asked.in_set(Fixed::Decide));
         frame.add_systems(
-            (the_seat_is_taken_or_left, eyes_look_around)
+            (
+                the_seat_is_taken_or_left,
+                the_interface_hears,
+                eyes_look_around,
+            )
                 .chain()
                 .in_set(Phase::Sense),
         );
@@ -306,6 +320,7 @@ impl Game {
     }
 
     pub fn replay(&mut self, taped: &Taped) {
+        self.world.insert_resource(taped.pointing);
         self.ran(
             taped.passed,
             |_, step| taped.steps.get(step).cloned().unwrap_or_default(),
@@ -356,6 +371,7 @@ impl Game {
         self.left_over = self.left_over.min(STEP);
 
         let frame = asked_of_the_frame(self);
+        let pointing = *self.world.resource::<Pointing>();
         let mut clock = self.world.resource_mut::<Clock>();
 
         clock.passed = passed;
@@ -365,12 +381,14 @@ impl Game {
 
         self.world.resource_mut::<Asked>().0 = frame.clone();
         self.frame.run(&mut self.world);
+        self.world.resource_mut::<Pointing>().has_moved = false;
         self.world.clear_trackers();
 
         Taped {
             passed: really_passed,
             steps,
             frame,
+            pointing,
         }
     }
 

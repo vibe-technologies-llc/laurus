@@ -1,7 +1,7 @@
 use std::{path::Path, time::Duration};
 
 use laurus_platform::Size;
-use laurus_render::Aspect;
+use laurus_render::{Area, Aspect};
 use laurus_runtime::{
     Around, Capture, Filming, Folders, Game, Overseer as _, Stage, Validation, Watched,
     captured_under, scene_asked_for, without_a_window,
@@ -38,6 +38,7 @@ pub fn taken(
     stage.wait_for_what_is_coming();
 
     let mut view = stage.view(None).map_err(runtime)?;
+    let mut world_in = Area::whole(size);
 
     for frame in 0..FRAMES_BEFORE_IT_SETTLES {
         let overseen = editor
@@ -58,6 +59,7 @@ pub fn taken(
             })
             .map_err(runtime)?;
 
+        world_in = overseen.world_in;
         view = overseen.stands_at.unwrap_or(view);
         stage.advance(FRAME);
 
@@ -68,7 +70,7 @@ pub fn taken(
 
     captured_under(
         &gpu,
-        &stage,
+        &mut stage,
         view,
         &Capture {
             view: None,
@@ -78,7 +80,7 @@ pub fn taken(
             hdr: false,
             into,
         },
-        editor.overlay().as_ref(),
+        (world_in, editor.overlay()),
     )
     .map_err(runtime)?;
 

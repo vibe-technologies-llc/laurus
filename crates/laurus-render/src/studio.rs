@@ -10,7 +10,7 @@ use crate::{
     error::{Error, Result},
     eye::{Eye, Shot},
     gpu::Gpu,
-    overlay::{LIGHT, Layer, Overlay, unsignalled},
+    overlay::{Cover, LIGHT, Layer, unsignalled},
     painter::Painter,
     world::World,
 };
@@ -88,8 +88,9 @@ impl Studio {
         world: &World,
         shots: impl IntoIterator<Item = Shot<'a>>,
         pixels: &ImageDescription,
-        overlay: Option<(&Overlay<'_>, Size)>,
+        cover: Option<(&Cover<'_>, Size)>,
     ) -> Result<Filmed> {
+        let cover = cover.filter(|(cover, whole)| cover.changes_what_is_seen(*whole));
         let mut shots = shots.into_iter().peekable();
         let mut eye = Eye::new();
         let metering = shots
@@ -106,7 +107,7 @@ impl Studio {
         let mut times = Times::default();
 
         while let Some(shot) = shots.next() {
-            let last = shots.peek().is_none().then_some((pixels, overlay));
+            let last = shots.peek().is_none().then_some((pixels, cover));
             let filmed = self.filmed_once(world, &mut eye, &shot, last)?;
 
             times.adds(self.recorder.timed());
@@ -127,32 +128,32 @@ impl Studio {
         world: &World,
         eye: &mut Eye,
         shot: &Shot<'_>,
-        pixels: Option<(&ImageDescription, Option<(&Overlay<'_>, Size)>)>,
+        pixels: Option<(&ImageDescription, Option<(&Cover<'_>, Size)>)>,
     ) -> Result<Option<Filmed>> {
         let readied = eye.readied(world, shot)?;
         let mut graph = Graph::new();
 
         let painted = self.painter.painted(&mut graph, world, eye, &readied)?;
         let readings = match pixels {
-            Some((pixels, overlay)) => {
+            Some((pixels, cover)) => {
                 let display =
                     display_seen_under(pixels, shot.view.white).ok_or(Error::NoDisplay)?;
-                let (format, display_under, developed) = match overlay {
+                let (format, display_under, developed) = match cover {
                     None => (Format::FourFloats, display, &self.developed),
                     Some(_) => (LIGHT, unsignalled(&display), &self.underneath),
                 };
                 let blank = graph.picture(shot.size, format);
 
                 let under = developed.developed(&mut graph, blank, &painted, &display_under);
-                let shown = match overlay {
+                let shown = match cover {
                     None => under,
 
-                    Some((overlay, size)) => {
+                    Some((cover, size)) => {
                         let whole = graph.picture(size, Format::FourFloats);
 
                         self.layer.lay(
                             &mut graph,
-                            overlay,
+                            cover,
                             under,
                             (whole, size),
                             (pixels, display),

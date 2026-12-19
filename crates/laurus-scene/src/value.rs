@@ -221,6 +221,19 @@ impl Holds for u32 {
     }
 }
 
+impl Holds for i32 {
+    fn shown(&self) -> Value {
+        Value::Number(f64::from(*self))
+    }
+
+    fn taken(value: &Value) -> Option<Self> {
+        let number = f64::taken(value)?;
+
+        (number.fract() == 0.0 && (f64::from(Self::MIN)..=f64::from(Self::MAX)).contains(&number))
+            .then_some(number as Self)
+    }
+}
+
 impl Holds for [f64; 3] {
     fn shown(&self) -> Value {
         Value::Three(*self)

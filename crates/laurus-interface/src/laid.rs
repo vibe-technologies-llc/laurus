@@ -1,0 +1,367 @@
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Rect {
+    pub at: [f32; 2],
+    pub size: [f32; 2],
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Holds {
+    #[default]
+    Down,
+    Across,
+    Over,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Gathers {
+    #[default]
+    Stretched,
+    At(f32),
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Shape {
+    pub holds: Holds,
+    pub gathers: Gathers,
+    pub stands: [f32; 2],
+    pub wide: Option<f32>,
+    pub high: Option<f32>,
+    pub share: Option<f32>,
+    pub fills: bool,
+    pub gap: f32,
+    pub within: f32,
+    pub apart: f32,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Block {
+    pub shape: Shape,
+    pub children: Vec<usize>,
+}
+
+pub struct Laying<'a, Words> {
+    pub blocks: &'a [Block],
+    pub words: Words,
+    pub rects: Vec<Rect>,
+}
+
+const ACROSS: usize = 0;
+const DOWN: usize = 1;
+
+impl Rect {
+    pub fn holds(&self, at: [f32; 2]) -> bool {
+        [ACROSS, DOWN]
+            .into_iter()
+            .all(|axis| at[axis] >= self.at[axis] && at[axis] < self.at[axis] + self.size[axis])
+    }
+
+    pub fn middle(&self) -> [f32; 2] {
+        [ACROSS, DOWN].map(|axis| self.at[axis] + self.size[axis] / 2.0)
+    }
+
+    pub fn within(&self, edge: f32) -> Self {
+        let edges = self.size.map(|size| edge.min(size / 2.0));
+
+        Self {
+            at: [self.at[0] + edges[0], self.at[1] + edges[1]],
+            size: [self.size[0] - 2.0 * edges[0], self.size[1] - 2.0 * edges[1]],
+        }
+    }
+
+    fn placing(&self, size: [f32; 2], shares: [f32; 2]) -> Self {
+        Self {
+            at: [ACROSS, DOWN]
+                .map(|axis| self.at[axis] + (self.size[axis] - size[axis]) * shares[axis]),
+            size,
+        }
+    }
+}
+
+impl<Words: FnMut(usize, f32) -> [f32; 2]> Laying<'_, Words> {
+    fn given(&self, block: usize, room: [f32; 2]) -> [Option<f32>; 2] {
+        let shape = &self.blocks[block].shape;
+
+        [
+            shape.share.map(|share| share * room[0]).or(shape.wide),
+            shape.high,
+        ]
+    }
+
+    fn size(&mut self, block: usize, room: [f32; 2]) -> [f32; 2] {
+        let given = self.given(block, room);
+
+        if let [Some(wide), Some(high)] = given {
+            return [wide, high];
+        }
+
+        let shape = self.blocks[block].shape;
+        let edges = 2.0 * shape.within;
+        let inside =
+            [ACROSS, DOWN].map(|axis| (given[axis].unwrap_or(room[axis]) - edges).max(0.0));
+
+        let words = (self.words)(block, inside[0]);
+        let children = self.size_of_children(block, inside);
+
+        [ACROSS, DOWN].map(|axis| given[axis].unwrap_or(words[axis].max(children[axis]) + edges))
+    }
+
+    fn outer(&mut self, block: usize, room: [f32; 2]) -> [f32; 2] {
+        let apart = 2.0 * self.blocks[block].shape.apart;
+
+        self.size(block, room.map(|room| (room - apart).max(0.0)))
+            .map(|size| size + apart)
+    }
+
+    fn size_of_children(&mut self, block: usize, inside: [f32; 2]) -> [f32; 2] {
+        let blocks = self.blocks;
+        let Block { shape, children } = &blocks[block];
+        let mut whole = [0.0_f32; 2];
+        let Some(along) = along(shape.holds) else {
+            for child in children {
+                let size = self.outer(*child, inside);
+
+                whole = [whole[0].max(size[0]), whole[1].max(size[1])];
+            }
+
+            return whole;
+        };
+
+        let gaps = shape.gap * children.len().saturating_sub(1) as f32;
+        let mut room = inside;
+
+        room[along] = (room[along] - gaps).max(0.0);
+
+        for child in children {
+            let size = self.outer(*child, room);
+
+            room[along] = (room[along] - size[along]).max(0.0);
+            whole[along] += size[along];
+            whole[1 - along] = whole[1 - along].max(size[1 - along]);
+        }
+
+        whole[along] += gaps;
+
+        whole
+    }
+
+    pub fn lay(&mut self, block: usize, rect: Rect) {
+        let blocks = self.blocks;
+        let Block { shape, children } = &blocks[block];
+        let inside = rect.within(shape.within);
+
+        self.rects[block] = rect;
+
+        match along(shape.holds) {
+            None => {
+                for child in children {
+                    self.lay_over(*child, inside);
+                }
+            }
+
+            Some(along) => self.lay_along(children, along, shape, inside),
+        }
+    }
+
+    pub fn lay_over(&mut self, block: usize, inside: Rect) {
+        let shape = self.blocks[block].shape;
+        let room = inside.within(shape.apart);
+
+        let rect = if shape.fills {
+            room
+        } else {
+            room.placing(self.size(block, room.size), shape.stands)
+        };
+
+        self.lay(block, rect);
+    }
+
+    fn lay_along(&mut self, children: &[usize], along: usize, shape: &Shape, inside: Rect) {
+        let across = 1 - along;
+        let mut room = inside.size;
+        let mut sizes = vec![[0.0; 2]; children.len()];
+
+        room[along] = (room[along] - shape.gap * children.len().saturating_sub(1) as f32).max(0.0);
+
+        for (size, child) in sizes.iter_mut().zip(children) {
+            if !self.blocks[*child].shape.fills {
+                *size = self.outer(*child, room);
+                room[along] = (room[along] - size[along]).max(0.0);
+            }
+        }
+
+        let fillers = children
+            .iter()
+            .filter(|child| self.blocks[**child].shape.fills)
+            .count();
+        let of_a_filler = room[along] / fillers.max(1) as f32;
+        let mut at = inside.at;
+
+        for (size, child) in sizes.into_iter().zip(children) {
+            let own = self.blocks[*child].shape;
+            let mut size = size;
+
+            if own.fills {
+                let mut room = room;
+
+                room[along] = of_a_filler;
+                size = self.outer(*child, room);
+                size[along] = of_a_filler;
+            }
+
+            let is_given = self.given(*child, inside.size)[across].is_some();
+            let shares = match shape.gathers {
+                Gathers::Stretched if !is_given => {
+                    size[across] = inside.size[across];
+
+                    0.0
+                }
+
+                Gathers::Stretched => 0.0,
+                Gathers::At(share) => share,
+            };
+            let mut stands = at;
+
+            stands[across] += (inside.size[across] - size[across]) * shares;
+            self.lay(*child, Rect { at: stands, size }.within(own.apart));
+            at[along] += size[along] + shape.gap;
+        }
+    }
+}
+
+fn along(holds: Holds) -> Option<usize> {
+    match holds {
+        Holds::Across => Some(ACROSS),
+        Holds::Down => Some(DOWN),
+        Holds::Over => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Block, Gathers, Holds, Laying, Rect, Shape};
+
+    const SCREEN: Rect = Rect {
+        at: [0.0; 2],
+        size: [1000.0, 500.0],
+    };
+
+    fn laid(blocks: &[Block], words: fn(usize, f32) -> [f32; 2]) -> Vec<Rect> {
+        let mut laying = Laying {
+            blocks,
+            words,
+            rects: vec![Rect::default(); blocks.len()],
+        };
+
+        laying.lay_over(0, SCREEN);
+        laying.rects
+    }
+
+    fn of(wide: f32, high: f32) -> Block {
+        Block {
+            shape: Shape {
+                wide: Some(wide),
+                high: Some(high),
+                ..Shape::default()
+            },
+            children: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn a_column_is_as_wide_as_the_widest_in_it_and_stands_where_it_is_put() {
+        let column = Block {
+            shape: Shape {
+                stands: [0.5, 1.0],
+                gap: 10.0,
+                within: 20.0,
+                apart: 5.0,
+                ..Shape::default()
+            },
+            children: vec![1, 2],
+        };
+        let words = Block::default();
+
+        let rects = laid(&[column, words, of(60.0, 40.0)], |block, _| {
+            if block == 1 { [100.0, 30.0] } else { [0.0; 2] }
+        });
+
+        assert_eq!(rects[0].size, [140.0, 120.0]);
+        assert_eq!(rects[0].at, [430.0, 375.0]);
+        assert_eq!(rects[1].at, [450.0, 395.0]);
+        assert_eq!(rects[1].size, [100.0, 30.0]);
+        assert_eq!(rects[2].at, [450.0, 435.0]);
+        assert_eq!(rects[2].size, [60.0, 40.0]);
+    }
+
+    #[test]
+    fn what_fills_takes_what_the_others_leave() {
+        let row = Block {
+            shape: Shape {
+                holds: Holds::Across,
+                gathers: Gathers::At(1.0),
+                fills: true,
+                ..Shape::default()
+            },
+            children: vec![1, 2, 3],
+        };
+        let filler = Block {
+            shape: Shape {
+                fills: true,
+                ..Shape::default()
+            },
+            children: Vec::new(),
+        };
+
+        let rects = laid(&[row, of(200.0, 50.0), filler, of(100.0, 20.0)], |_, _| {
+            [0.0; 2]
+        });
+
+        assert_eq!(rects[0], SCREEN);
+        assert_eq!(rects[1].at, [0.0, 450.0]);
+        assert_eq!(rects[2].size[0], 700.0);
+        assert_eq!(rects[3].at, [900.0, 480.0]);
+    }
+
+    #[test]
+    fn a_share_is_of_the_room_there_is() {
+        let frame = Block {
+            children: vec![1],
+            ..of(300.0, 20.0)
+        };
+        let bar = Block {
+            shape: Shape {
+                share: Some(0.25),
+                high: Some(20.0),
+                ..Shape::default()
+            },
+            children: Vec::new(),
+        };
+
+        let rects = laid(&[frame, bar], |_, _| [0.0; 2]);
+
+        assert_eq!(rects[1].size, [75.0, 20.0]);
+    }
+
+    #[test]
+    fn words_are_given_no_more_room_than_there_is() {
+        let narrow = Block {
+            shape: Shape {
+                wide: Some(120.0),
+                within: 10.0,
+                ..Shape::default()
+            },
+            children: vec![1],
+        };
+
+        let rects = laid(&[narrow, Block::default()], |block, room| {
+            if block == 1 {
+                [room.min(400.0), 20.0 * (400.0 / room).ceil()]
+            } else {
+                [0.0; 2]
+            }
+        });
+
+        assert_eq!(rects[1].size, [100.0, 80.0]);
+        assert_eq!(rects[0].size, [120.0, 100.0]);
+    }
+}

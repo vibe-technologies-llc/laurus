@@ -343,7 +343,6 @@ impl Overseer for Editing {
             indices: &[],
             pieces: &[],
             sheets: &self.sheets,
-            world_in: Self::WORLD_IN,
         })
     }
 }

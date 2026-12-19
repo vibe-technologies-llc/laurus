@@ -195,8 +195,19 @@ distance. One system decides it for everything the frame pays for, and one gover
 - [S] **A walk that does more**: crouching under what is low, ladders, swimming.
 - [L] **Networking**: an authoritative server with replication, encrypted and authenticated
   from the first packet (hans shipped neither).
-- [M] **Game interface**: authored layouts, text shaping and line breaking, drawn in the
-  working space at reference white.
+
+## Interface
+
+- [M] **Lists that scroll and are longer than their room**, cut to it and kept to the button that is
+  chosen; today what does not fit hangs over the edge.
+- [S] **Pictures in panels**, from an image file, sliced so that a frame keeps its corners.
+- [S] **Labels in the world**: a panel that stands where an entity is seen, and hides behind walls.
+- [M] **Boxes to type in, sliders and ticks** as parts of their own; a slider is two buttons and a bar
+  today (`scenes/menu.toml`).
+- [S] **Panels chosen by a click in the editor's viewport** and outlined there, and words shown larger
+  as a person asks for it.
+- [S] **Wide-gamut and brighter than white colours.** The ink is eight bits of BT.709.
+- [S] **Going on while a direction is held**, as a list is gone through.
 
 ## Scripting
 
