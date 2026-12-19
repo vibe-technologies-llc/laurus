@@ -10,7 +10,7 @@ paths:
 
 `laurus-physics` is the bodies, the solid shapes and the walk of a person, over **rapier**, which is
 pure Rust and named in no signature of the crate: a game sees parts, `Moving`, `Touches` and
-`Physics::ray`. `Game` runs its three systems in `Fixed::Collide`, after a step's own systems and
+`Physics::ray`. `Game` runs its systems in `Fixed::Collide`, after a step's own systems and
 before `Answer`.
 
 ## The parts
@@ -43,6 +43,51 @@ moving the origin, is one more thing every system would have to know.
   sixtieth is smooth on any display. Physics gives it to every body.
 - **A body taken away lets go of its shapes by a hook**, not by a list of what was removed, since
   that list is cleared each frame and not every frame has a step.
+
+- **A body that hangs from another is placed after it**, and as long as that one may have moved, since its
+  place is told from there (`bodies_that_hang_from_bodies_are_placed_from_where_those_are_now`).
+
+## Joints
+
+`hinge`, `slider`, `socket`, `weld`, `rope` and `spring` (`joints.rs`) are parts of an entity that stands where
+the joint is:
+
+```toml
+[entities.hinge]
+place.at = [4.0, 1.0, 0.0]
+hinge = { least = 0.0, most = 100.0 }
+
+[entities.door]
+parent = "hinge"
+place.at = [0.5, 0.0, 0.0]
+solid.size = [1.0, 2.0, 0.1]
+body = {}
+```
+
+- **What hangs from a joint is held to the body above it**, or to the world where there is none, and a joint
+  that nothing hangs from holds the body above it to the world, which is how a bridge has two ends. No id is
+  named, so a joint works inside a prefab and is dragged with what it holds.
+- **The axis is the joint's own up.** A hinge turns as a bearing does, and its limits and a slider's are said of
+  where the thing held stands from the joint by its own `place`, so a door placed open is open, and one that is
+  loaded half open knows how far it may still go
+  (`a_hinge_made_while_the_door_stands_open_knows_how_far_it_may_still_go`). Nothing is remembered from how
+  it was first made.
+- **A hinge and a slider have a motor**: the speed they seek and the most they push with; with a `strength` and
+  no speed it is a brake.
+- **A rope and a spring go from the joint to the middle of what hangs from them**, and the two still meet each
+  other; what the other joints hold does not touch what it is held to.
+- **`breaks_over` is in newtons**, of the pull along and not of the twist. One that breaks says `is_broken` in
+  its own part, so it is saved, and a script mends it by taking that back; the joint, what is above it and what
+  hangs from it are told `broke`.
+
+## Fluids
+
+- **A `fluid` fills the shape of the `solid` beside it**, which then stops nothing, and is water or wind by its
+  `density` and `speed`, the way it faces. What is in it is lifted by what it pushes aside and held back
+  by how fast it goes through, at eight points of each shape, so it tips and rights itself
+  (`what_is_lighter_than_water_floats_as_deep_as_it_is_heavy_and_what_is_heavier_sinks`).
+- **Its surface is the top of its shape**, level whichever way the shape leans. What rests in it sleeps as
+  anything does, until the fluid itself is changed. A `walker` does not feel it.
 
 ## Solid models
 

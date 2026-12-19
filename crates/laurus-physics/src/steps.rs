@@ -1,16 +1,17 @@
-use std::mem;
+use std::{iter, mem};
 
 use bevy_ecs::{
     change_detection::{DetectChanges, DetectChangesMut, Ref},
     entity::{Entity, EntityHashMap, EntityHashSet},
     hierarchy::ChildOf,
-    query::{Changed, Has, Or, With, Without},
+    query::{Added, Changed, Has, Or, With, Without},
     system::{Commands, Query, Res, ResMut, SystemParam},
 };
 use glam::{DQuat, DVec3, Mat3};
 use laurus_scene::{Between, Clock, Model, Place, Standing, truly_standing};
 
 use crate::{
+    fluids::Fluid,
     form::{Forms, vector},
     parts::{Body, Solid, Walker},
     physics::{Embodied, Heard, InSolids, Moving, Physics, Touches, near, pose_of},
@@ -30,6 +31,7 @@ type Solids<'a> = (
     Option<&'a Model>,
     Option<&'a mut InSolids>,
     Has<Walker>,
+    Has<Fluid>,
 );
 type ToBeBuilt = (
     With<Solid>,
@@ -38,6 +40,7 @@ type ToBeBuilt = (
         Changed<Model>,
         Changed<ChildOf>,
         Without<InSolids>,
+        Added<Fluid>,
     )>,
 );
 type PutElsewhere = Or<(Changed<Place>, Changed<ChildOf>)>;
@@ -82,7 +85,7 @@ pub fn bodies_take_their_places(
         to_build.extend(
             solids
                 .iter()
-                .filter(|(_, _, model, held, _)| {
+                .filter(|(_, _, model, held, ..)| {
                     held.is_some_and(|held| held.waits_for_its_form)
                         || model.is_some_and(|model| cast_anew.contains(&model.file))
                 })
@@ -156,7 +159,7 @@ pub fn bodies_take_their_places(
                 return false;
             }
 
-            if let Ok((_, _, _, Some(held), _)) = solids.get(entity)
+            if let Ok((_, _, _, Some(held), ..)) = solids.get(entity)
                 && !sorting.to_build.contains(&entity)
             {
                 sorting.placed_anew(entity, held);
@@ -167,7 +170,7 @@ pub fn bodies_take_their_places(
     }
 
     for entity in mem::take(&mut sorting.to_build) {
-        let Ok((_, solid, model, held, walks)) = solids.get_mut(entity) else {
+        let Ok((_, solid, model, held, walks, is_a_fluid)) = solids.get_mut(entity) else {
             continue;
         };
 
@@ -178,7 +181,7 @@ pub fn bodies_take_their_places(
         let built = if walks {
             InSolids::default()
         } else {
-            sorting.built(entity, solid, model, &forms)
+            sorting.built(entity, solid, is_a_fluid, model, &forms)
         };
 
         match held {
@@ -241,7 +244,26 @@ pub fn bodies_move(
     physics.world.step_with_events(&(), &heard);
     touches.hear(&physics, events.try_iter());
 
-    for (entity, mut embodied, mut moving) in &mut bodies {
+    let mut in_order: Vec<(usize, Entity)> = bodies
+        .iter()
+        .map(|(entity, ..)| {
+            let hangs_from = iter::successors(Some(entity), |entity| {
+                above.get(*entity).ok().map(ChildOf::parent)
+            })
+            .skip(1)
+            .filter(|above| bodies.contains(*above))
+            .count();
+
+            (hangs_from, entity)
+        })
+        .collect();
+
+    in_order.sort_by_key(|(hangs_from, _)| *hangs_from);
+
+    for (hangs_from, entity) in in_order {
+        let Ok((_, mut embodied, mut moving)) = bodies.get_mut(entity) else {
+            continue;
+        };
         let Some(body) = physics.world.bodies.get(embodied.body) else {
             continue;
         };
@@ -250,7 +272,9 @@ pub fn bodies_move(
             spin: near(body.angvel()),
         };
 
-        if !body.is_dynamic() || (moves == *moving && moves == Moving::default()) {
+        let is_at_rest = moves == *moving && moves == Moving::default();
+
+        if !body.is_dynamic() || (is_at_rest && hangs_from == 0) {
             continue;
         }
 

@@ -10,8 +10,9 @@ use bevy_ecs::{
 use glam::{DQuat, DVec3, Vec3};
 use laurus_scene::{Place, Standing};
 use rapier3d_f64::prelude::{
-    Collider, ColliderHandle, ColliderSet, CollisionEvent, ContactPair, EventHandler, PhysicsWorld,
-    Pose, QueryFilter, Ray, RigidBodyHandle, RigidBodySet, SoftBodySet, SoftBodyTearEvent, Vector,
+    Collider, ColliderHandle, ColliderSet, CollisionEvent, ContactPair, EventHandler,
+    ImpulseJointHandle, PhysicsWorld, Pose, QueryFilter, Ray, RigidBodyBuilder, RigidBodyHandle,
+    RigidBodySet, SoftBodySet, SoftBodyTearEvent, Vector,
 };
 
 use crate::form::{pose, vector};
@@ -26,6 +27,7 @@ pub struct Moving {
 pub struct Touches {
     pub began: Vec<[Entity; 2]>,
     pub ended: Vec<[Entity; 2]>,
+    pub broke: Vec<Entity>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -41,6 +43,7 @@ pub struct Physics {
     pub(crate) world: PhysicsWorld,
     let_go_bodies: Vec<RigidBodyHandle>,
     let_go_solids: Vec<ColliderHandle>,
+    ground: Option<RigidBodyHandle>,
 }
 
 #[derive(Component)]
@@ -190,6 +193,24 @@ impl Physics {
             facing: near(hit.normal),
             distance: hit.time_of_impact,
         })
+    }
+
+    pub(crate) fn ground(&mut self) -> RigidBodyHandle {
+        let Self { world, ground, .. } = self;
+
+        *ground.get_or_insert_with(|| world.insert_body(RigidBodyBuilder::fixed()))
+    }
+
+    pub(crate) fn pull_of(&self, joint: ImpulseJointHandle, seconds: f64) -> Option<f64> {
+        let joint = self.world.impulse_joints.get(joint)?;
+        let turns_a_step = self.world.integration_parameters.num_solver_iterations as f64;
+
+        let along = |axis: usize| {
+            joint.impulses[axis] + joint.data.limits[axis].impulse + joint.data.motors[axis].impulse
+        };
+        let of_a_turn = DVec3::new(along(0), along(1), along(2));
+
+        Some(of_a_turn.length() * turns_a_step / seconds)
     }
 
     pub(crate) fn owner_of(&self, solid: ColliderHandle) -> Option<Entity> {

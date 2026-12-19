@@ -201,11 +201,12 @@ distance. One system decides it for everything the frame pays for, and one gover
 - [S] **A motion seen in the editor.** It shows the moment `seconds` says. Left: playing it there, its
   clips and a model's joints to pick from by name, and a handle where a thing with a `grip` is seen
   rather than where its place says.
-- [M] **Joints and forces.** Hinges, sliders, ropes and springs as parts between two bodies, and
-  areas that push: wind, water that carries. Rapier has the joints; nothing here declares them.
+- [S] **Joints, further** (`physics.md`): a socket that swings only so far, a hinge that closes by itself, and
+  joints and the reach of solids drawn in the editor's viewport, which shows only where they stand.
 - [S] **More to ask of physics** than a ray: a shape swept, what is within a reach, which layer a
   solid is on and which it meets.
-- [S] **A walk that does more**: crouching under what is low, ladders, swimming.
+- [S] **A walk that does more**: crouching under what is low, ladders, swimming and being blown about by a
+  `fluid`, which a walker does not feel.
 - [L] **Networking**: an authoritative server with replication, encrypted and authenticated
   from the first packet (hans shipped neither).
 

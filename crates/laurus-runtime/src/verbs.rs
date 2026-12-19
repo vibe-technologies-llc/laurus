@@ -1,9 +1,17 @@
-use bevy_ecs::{entity::Entity, hierarchy::ChildOf, world::World};
+use std::iter;
+
+use bevy_ecs::{
+    entity::Entity,
+    hierarchy::{ChildOf, Children},
+    world::World,
+};
 use glam::{DVec3, Vec3};
 use laurus_input::{Now, Reads, Source, is_a_word};
 use laurus_physics::{Body, Moving, Physics, Touches, Walker, Walking};
 use laurus_scene::{Part, Place, Standing, Value};
-use laurus_script::{Allowance, Call, Hook, MOST_MADE, Refusal, Said, Takes, Verb, scripts_touch};
+use laurus_script::{
+    Allowance, Call, Hook, MOST_MADE, Refusal, Said, Takes, Telling, Told, Verb, scripts_touch,
+};
 
 use crate::{
     error::Error,
@@ -16,6 +24,7 @@ use crate::{
 
 pub const SCRIPTED: &str = "scripted";
 
+const BROKE: &str = "broke";
 const MOST_ACTIONS: usize = 256;
 const ENTITY: (&str, Takes) = ("entity", Takes::Entity);
 const ACTION: &[(&str, Takes)] = &[("action", Takes::Text)];
@@ -359,13 +368,35 @@ pub fn scripts_feel_what_touches(world: &mut World) {
 
     scripts_touch(world, Hook::Touches, &touches.began);
     scripts_touch(world, Hook::LetsGo, &touches.ended);
+
+    for joint in touches.broke {
+        all_that_hold_it_are_told(world, joint);
+    }
+}
+
+fn all_that_hold_it_are_told(world: &mut World, joint: Entity) {
+    let above = iter::successors(Some(joint), |entity| {
+        world.get::<ChildOf>(*entity).map(ChildOf::parent)
+    });
+    let below = world.get::<Children>(joint).into_iter().flatten().copied();
+
+    let telling: Vec<Telling> = above
+        .chain(below)
+        .map(|to| Telling {
+            to,
+            what: BROKE.to_owned(),
+            with_it: Said::Entity(joint),
+        })
+        .collect();
+
+    world.resource_mut::<Told>().0.extend(telling);
 }
 
 #[cfg(test)]
 mod tests {
     use std::time::Duration;
 
-    use laurus_physics::{Body, Solid, Walker};
+    use laurus_physics::{Body, Hinge, Solid, Walker, Weld};
     use laurus_platform::{Event, Key, Press};
     use laurus_scene::{Id, Known, Lamp, Place, Scene, Value, View, Written};
     use laurus_script::{Faults, Script, Scripts};
@@ -443,6 +474,72 @@ mod tests {
             .resource_mut::<Bound>()
             .0
             .hear(&Event::Key { key, press });
+    }
+
+    fn hung(from: &str, written: Written) -> Written {
+        Written {
+            parent: Some(id(from)),
+            ..written
+        }
+    }
+
+    #[test]
+    fn a_script_turns_a_hinge_and_hears_a_joint_break() {
+        let door = at([0.5, 1.0, 0.0])
+            .with(&Solid {
+                size: [1.0, 1.8, 0.1],
+                ..Solid::default()
+            })
+            .with(&Body::default());
+        let hinge = at([0.0, 0.5, 0.0]).with(&Hinge {
+            least: Some(0.0),
+            most: Some(90.0),
+            ..Hinge::default()
+        });
+        let weld = at([10.0, 5.0, 0.0]).with(&Weld {
+            breaks_over: Some(10.0),
+            ..Weld::default()
+        });
+        let shelf = Written::default()
+            .with(&Solid::default())
+            .with(&Body::default())
+            .with(&Script {
+                file: "a.rhai".to_owned(),
+                ..Script::default()
+            });
+
+        let mut game = begun(
+            r#"
+            fn begins() {
+                if me.id == "scripted" {
+                    let hinge = find("hinge");
+                    hinge.hinge.turns = 90.0;
+                    hinge.hinge.strength = 1000.0;
+                }
+            }
+
+            fn told(what, with_it) {
+                if what == "broke" && with_it.weld.is_broken {
+                    let floor = find("floor");
+                    floor.place.at.x = 1.0;
+                }
+            }
+            "#,
+            [
+                ("hinge", hinge),
+                ("door", hung("hinge", door)),
+                ("weld", weld),
+                ("shelf", hung("weld", shelf)),
+            ],
+        );
+
+        runs(&mut game, 120);
+
+        let door = place(&game, "door");
+
+        assert!(door[0].abs() < 0.05 && door[2] > 0.45, "{door:?}");
+        assert_eq!(place(&game, "floor")[0], 1.0);
+        assert!(place(&game, "shelf")[1] < -1.0);
     }
 
     #[test]

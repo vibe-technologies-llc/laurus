@@ -13,8 +13,8 @@ use bevy_ecs::{
 use laurus_input::{Context, Controls, Input};
 use laurus_interface::{Button, Interface, Panel, Words};
 use laurus_physics::{
-    Body, Forms, Physics, Solid, Touches, Walker, bodies_move, bodies_take_their_places,
-    walkers_walk,
+    Body, Fluid, Forms, Hinge, Physics, Rope, Slider, Socket, Solid, Spring, Touches, Walker, Weld,
+    bodies_move, bodies_take_their_places, fluids_push, joints_break, joints_hold, walkers_walk,
 };
 use laurus_render::Reveal;
 use laurus_scene::{
@@ -160,6 +160,13 @@ impl Default for Game {
                 .with::<Solid>()
                 .with::<Body>()
                 .with::<Walker>()
+                .with::<Hinge>()
+                .with::<Slider>()
+                .with::<Socket>()
+                .with::<Weld>()
+                .with::<Rope>()
+                .with::<Spring>()
+                .with::<Fluid>()
                 .with::<Person>()
                 .with::<Script>()
                 .with::<Sound>()
@@ -202,7 +209,14 @@ impl Default for Game {
         );
         fixed.add_systems(remembers_where_it_was.in_set(BeforeAStep));
         fixed.add_systems(
-            (bodies_take_their_places, bodies_move, walkers_walk)
+            (
+                bodies_take_their_places,
+                joints_hold,
+                fluids_push,
+                bodies_move,
+                joints_break,
+                walkers_walk,
+            )
                 .chain()
                 .in_set(Fixed::Collide),
         );

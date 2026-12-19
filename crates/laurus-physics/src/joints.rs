@@ -1,0 +1,553 @@
+use std::{f64::consts::PI, mem};
+
+use bevy_ecs::{
+    change_detection::{DetectChanges, Ref},
+    component::{Component, Mutable},
+    entity::Entity,
+    lifecycle::HookContext,
+    query::{Or, With},
+    system::{Commands, Query, Res, ResMut},
+    world::{DeferredWorld, Mut},
+};
+use glam::{DQuat, DVec3};
+use laurus_scene::{Clock, Kind, Place};
+use rapier3d_f64::prelude::{
+    GenericJoint, ImpulseJointHandle, JointAxesMask, JointAxis, MotorModel, Pose, RigidBodyHandle,
+    RopeJointBuilder, SpringJointBuilder, Vector,
+};
+
+use crate::{
+    form::pose,
+    physics::{Embodied, Physics, Touches, owner, pose_of, wide},
+    sorting::Whereabouts,
+};
+
+const DEGREES: Kind = Kind::number(-180.0, 180.0, "°");
+const METRES_ALONG: Kind = Kind::number(-1e4, 1e4, "m");
+const METRES_LONG: Kind = Kind::number(0.0, 1e4, "m");
+const NEWTONS: Kind = Kind::number(0.0, 1e12, "N");
+const FULL_STRENGTH_IS_REACHED_AT: f64 = 0.02;
+
+laurus_scene::part! {
+    "hinge" => Hinge {
+        least: Option<f32> = None, DEGREES;
+        most: Option<f32> = None, DEGREES;
+        turns: f32 = 0.0, Kind::number(-1e5, 1e5, "°/s");
+        strength: f32 = 0.0, Kind::number(0.0, 1e12, "N·m");
+        breaks_over: Option<f32> = None, NEWTONS;
+        is_broken: bool = false, Kind::Flag;
+    }
+}
+
+laurus_scene::part! {
+    "slider" => Slider {
+        least: Option<f32> = None, METRES_ALONG;
+        most: Option<f32> = None, METRES_ALONG;
+        goes: f32 = 0.0, Kind::number(-1000.0, 1000.0, "m/s");
+        strength: f32 = 0.0, NEWTONS;
+        breaks_over: Option<f32> = None, NEWTONS;
+        is_broken: bool = false, Kind::Flag;
+    }
+}
+
+laurus_scene::part! {
+    "socket" => Socket {
+        breaks_over: Option<f32> = None, NEWTONS;
+        is_broken: bool = false, Kind::Flag;
+    }
+}
+
+laurus_scene::part! {
+    "weld" => Weld {
+        breaks_over: Option<f32> = None, NEWTONS;
+        is_broken: bool = false, Kind::Flag;
+    }
+}
+
+laurus_scene::part! {
+    "rope" => Rope {
+        length: f32 = 1.0, METRES_LONG;
+        breaks_over: Option<f32> = None, NEWTONS;
+        is_broken: bool = false, Kind::Flag;
+    }
+}
+
+laurus_scene::part! {
+    "spring" => Spring {
+        length: f32 = 1.0, METRES_LONG;
+        stiffness: f32 = 1000.0, Kind::number(0.0, 1e12, "N/m");
+        damping: f32 = 50.0, Kind::number(0.0, 1e12, "N·s/m");
+        breaks_over: Option<f32> = None, NEWTONS;
+        is_broken: bool = false, Kind::Flag;
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Meeting {
+    joint_in_one: Pose,
+    other_in_joint: Pose,
+    other_to_its_body: Pose,
+}
+
+trait Holds {
+    fn breaks_over(&self) -> Option<f32>;
+    fn is_broken(&self) -> bool;
+    fn breaks(&mut self);
+    fn holds(&self, meeting: &Meeting) -> GenericJoint;
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct End {
+    of: Entity,
+    bodies: [RigidBodyHandle; 2],
+}
+
+#[derive(Default, Component)]
+#[component(on_discard = joints_are_let_go)]
+pub struct Jointed(Vec<(End, ImpulseJointHandle)>);
+
+type Joints<'a> = (
+    Entity,
+    Option<Ref<'a, Place>>,
+    Option<Ref<'a, Hinge>>,
+    Option<Ref<'a, Slider>>,
+    Option<Ref<'a, Socket>>,
+    Option<Ref<'a, Weld>>,
+    Option<Ref<'a, Rope>>,
+    Option<Ref<'a, Spring>>,
+    Option<&'a mut Jointed>,
+);
+type IsAJoint = Or<(
+    With<Hinge>,
+    With<Slider>,
+    With<Socket>,
+    With<Weld>,
+    With<Rope>,
+    With<Spring>,
+    With<Jointed>,
+)>;
+type Breaking<'a> = (
+    Entity,
+    &'a Jointed,
+    Option<&'a mut Hinge>,
+    Option<&'a mut Slider>,
+    Option<&'a mut Socket>,
+    Option<&'a mut Weld>,
+    Option<&'a mut Rope>,
+    Option<&'a mut Spring>,
+);
+
+fn joints_are_let_go(mut world: DeferredWorld<'_>, context: HookContext) {
+    let joints: Vec<ImpulseJointHandle> = world
+        .get::<Jointed>(context.entity)
+        .into_iter()
+        .flat_map(|jointed| jointed.0.iter().map(|(_, joint)| *joint))
+        .collect();
+
+    if let Some(mut physics) = world.get_resource_mut::<Physics>() {
+        for joint in joints {
+            physics.world.remove_impulse_joint(joint);
+        }
+    }
+}
+
+fn along(axis: DVec3) -> Pose {
+    pose(DVec3::ZERO, DQuat::from_rotation_arc(DVec3::X, axis))
+}
+
+fn turn_of(of: Pose) -> DQuat {
+    DQuat::from_array(of.rotation.to_array())
+}
+
+fn place_of(of: Pose) -> DVec3 {
+    wide(of.translation)
+}
+
+impl Meeting {
+    fn framed(&self, locked: JointAxesMask, frames: [Pose; 2]) -> GenericJoint {
+        let mut joint = GenericJoint::new(locked);
+
+        joint
+            .set_local_frame1(self.joint_in_one * frames[0])
+            .set_local_frame2(self.other_to_its_body * frames[1])
+            .set_contacts_enabled(false);
+
+        joint
+    }
+
+    fn joint_in_other(&self) -> Pose {
+        self.other_in_joint.inverse()
+    }
+
+    fn about(&self, axis: DVec3) -> [Pose; 2] {
+        let back = self.joint_in_other();
+        let leans = DQuat::from_rotation_arc(axis, (turn_of(back) * axis).normalize());
+
+        [along(axis), pose(place_of(back), leans) * along(axis)]
+    }
+
+    fn on(&self, axis: DVec3) -> [Pose; 2] {
+        let at = place_of(self.other_in_joint);
+        let beside = at - axis * at.dot(axis);
+
+        [
+            pose(beside, DQuat::IDENTITY) * along(axis),
+            pose(DVec3::ZERO, turn_of(self.joint_in_other())) * along(axis),
+        ]
+    }
+
+    fn anchors(&self) -> [Vector; 2] {
+        [
+            self.joint_in_one.translation,
+            self.other_to_its_body.translation,
+        ]
+    }
+}
+
+fn given_limits(joint: &mut GenericJoint, axis: JointAxis, limits: [Option<f64>; 2], far: f64) {
+    if limits != [None, None] {
+        let [least, most] = limits;
+        let least = least.unwrap_or(-far);
+
+        joint.set_limits(axis, [least, most.unwrap_or(far).max(least)]);
+    }
+}
+
+fn given_a_motor(joint: &mut GenericJoint, axis: JointAxis, speed: f64, strength: f64) {
+    if strength > 0.0 {
+        joint
+            .set_motor_model(axis, MotorModel::ForceBased)
+            .set_motor_velocity(axis, speed, strength / FULL_STRENGTH_IS_REACHED_AT)
+            .set_motor_max_force(axis, strength);
+    }
+}
+
+macro_rules! breaks {
+    () => {
+        fn breaks_over(&self) -> Option<f32> {
+            self.breaks_over
+        }
+
+        fn is_broken(&self) -> bool {
+            self.is_broken
+        }
+
+        fn breaks(&mut self) {
+            self.is_broken = true;
+        }
+    };
+}
+
+impl Holds for Hinge {
+    breaks!();
+
+    fn holds(&self, meeting: &Meeting) -> GenericJoint {
+        let radians = |degrees: f32| f64::from(degrees).to_radians();
+
+        let mut joint = meeting.framed(
+            JointAxesMask::LOCKED_REVOLUTE_AXES,
+            meeting.about(DVec3::NEG_Y),
+        );
+
+        given_limits(
+            &mut joint,
+            JointAxis::AngX,
+            [self.least.map(radians), self.most.map(radians)],
+            PI,
+        );
+        given_a_motor(
+            &mut joint,
+            JointAxis::AngX,
+            radians(self.turns),
+            f64::from(self.strength),
+        );
+
+        joint
+    }
+}
+
+impl Holds for Slider {
+    breaks!();
+
+    fn holds(&self, meeting: &Meeting) -> GenericJoint {
+        let mut joint = meeting.framed(JointAxesMask::LOCKED_PRISMATIC_AXES, meeting.on(DVec3::Y));
+
+        given_limits(
+            &mut joint,
+            JointAxis::LinX,
+            [self.least.map(f64::from), self.most.map(f64::from)],
+            f64::from(f32::MAX),
+        );
+        given_a_motor(
+            &mut joint,
+            JointAxis::LinX,
+            f64::from(self.goes),
+            f64::from(self.strength),
+        );
+
+        joint
+    }
+}
+
+impl Holds for Socket {
+    breaks!();
+
+    fn holds(&self, meeting: &Meeting) -> GenericJoint {
+        meeting.framed(
+            JointAxesMask::LOCKED_SPHERICAL_AXES,
+            [Pose::IDENTITY, meeting.joint_in_other()],
+        )
+    }
+}
+
+impl Holds for Weld {
+    breaks!();
+
+    fn holds(&self, meeting: &Meeting) -> GenericJoint {
+        meeting.framed(
+            JointAxesMask::LOCKED_FIXED_AXES,
+            [Pose::IDENTITY, meeting.joint_in_other()],
+        )
+    }
+}
+
+impl Holds for Rope {
+    breaks!();
+
+    fn holds(&self, meeting: &Meeting) -> GenericJoint {
+        let [one, other] = meeting.anchors();
+
+        RopeJointBuilder::new(f64::from(self.length))
+            .local_anchor1(one)
+            .local_anchor2(other)
+            .contacts_enabled(true)
+            .build()
+            .into()
+    }
+}
+
+impl Holds for Spring {
+    breaks!();
+
+    fn holds(&self, meeting: &Meeting) -> GenericJoint {
+        let [one, other] = meeting.anchors();
+
+        SpringJointBuilder::new(
+            f64::from(self.length),
+            f64::from(self.stiffness),
+            f64::from(self.damping),
+        )
+        .spring_model(MotorModel::ForceBased)
+        .local_anchor1(one)
+        .local_anchor2(other)
+        .contacts_enabled(true)
+        .build()
+        .into()
+    }
+}
+
+struct Holding<'a> {
+    how: &'a dyn Holds,
+    has_changed: bool,
+}
+
+fn holding<'a, T: Holds + Component>(part: &'a Option<Ref<'_, T>>) -> Option<Holding<'a>> {
+    part.as_ref().map(|part| Holding {
+        has_changed: part.is_changed(),
+        how: &**part,
+    })
+}
+
+struct Ends<'a, 'w, 's> {
+    whereabouts: &'a Whereabouts<'w, 's>,
+    bodies: &'a Query<'w, 's, &'static Embodied>,
+}
+
+impl Ends<'_, '_, '_> {
+    fn body(&self, entity: Entity) -> Option<RigidBodyHandle> {
+        self.bodies.get(entity).ok().map(|embodied| embodied.body)
+    }
+
+    fn of(&self, joint: Entity, physics: &mut Physics) -> Vec<End> {
+        let above = self
+            .whereabouts
+            .all_above(joint)
+            .find_map(|entity| self.body(entity));
+
+        let mut below = Vec::new();
+
+        self.whereabouts.each_below(joint, |entity| {
+            let body = self.body(entity).filter(|_| entity != joint);
+
+            below.extend(body.map(|body| (entity, body)));
+
+            body.is_none()
+        });
+
+        match above {
+            Some(above) if below.is_empty() => vec![End {
+                of: joint,
+                bodies: [above, physics.ground()],
+            }],
+
+            _ => {
+                let above = above.unwrap_or_else(|| physics.ground());
+
+                below
+                    .into_iter()
+                    .map(|(of, body)| End {
+                        of,
+                        bodies: [above, body],
+                    })
+                    .collect()
+            }
+        }
+    }
+
+    fn meeting(&self, joint: Entity, end: End, physics: &Physics) -> Meeting {
+        let pose_of_body = |body| {
+            physics
+                .world
+                .bodies
+                .get(body)
+                .and_then(|body| owner(body.user_data))
+                .map_or(Pose::IDENTITY, |entity| {
+                    pose_of(&self.whereabouts.standing(entity))
+                })
+        };
+
+        let stands = pose_of(&self.whereabouts.standing(joint));
+        let [one, other] = end.bodies.map(pose_of_body);
+        let is_held_to_the_world = end.of == joint;
+
+        let (other_in_joint, other_to_its_body) = if is_held_to_the_world {
+            (Pose::IDENTITY, other.inv_mul(&stands))
+        } else {
+            (stands.inv_mul(&other), Pose::IDENTITY)
+        };
+
+        Meeting {
+            joint_in_one: one.inv_mul(&stands),
+            other_in_joint,
+            other_to_its_body,
+        }
+    }
+}
+
+pub fn joints_hold(
+    mut commands: Commands<'_, '_>,
+    mut physics: ResMut<'_, Physics>,
+    whereabouts: Whereabouts<'_, '_>,
+    bodies: Query<'_, '_, &'static Embodied>,
+    mut joints: Query<'_, '_, Joints<'_>, IsAJoint>,
+) {
+    let ends = Ends {
+        whereabouts: &whereabouts,
+        bodies: &bodies,
+    };
+
+    for (entity, place, hinge, slider, socket, weld, rope, spring, jointed) in &mut joints {
+        let Some(Holding { how, has_changed }) = holding(&hinge)
+            .or_else(|| holding(&slider))
+            .or_else(|| holding(&socket))
+            .or_else(|| holding(&weld))
+            .or_else(|| holding(&rope))
+            .or_else(|| holding(&spring))
+        else {
+            commands.entity(entity).remove::<Jointed>();
+
+            continue;
+        };
+
+        let is_elsewhere = place.is_some_and(|place| place.is_changed());
+        let wanted = if how.is_broken() {
+            Vec::new()
+        } else {
+            ends.of(entity, &mut physics)
+        };
+
+        let goes_on = !has_changed
+            && !is_elsewhere
+            && jointed
+                .as_ref()
+                .is_some_and(|jointed| jointed.0.iter().map(|(end, _)| end).eq(&wanted));
+
+        if goes_on {
+            continue;
+        }
+
+        let before = jointed.map(|mut jointed| mem::take(&mut jointed.0));
+
+        for (_, joint) in before.into_iter().flatten() {
+            physics.world.remove_impulse_joint(joint);
+        }
+
+        let held = wanted
+            .into_iter()
+            .map(|end| {
+                let joint = how.holds(&ends.meeting(entity, end, &physics));
+                let [one, other] = end.bodies;
+
+                (end, physics.world.insert_impulse_joint(one, other, joint))
+            })
+            .collect();
+
+        commands.entity(entity).insert(Jointed(held));
+    }
+}
+
+pub fn joints_break(
+    physics: Res<'_, Physics>,
+    clock: Res<'_, Clock>,
+    mut touches: ResMut<'_, Touches>,
+    mut joints: Query<'_, '_, Breaking<'_>>,
+) {
+    let seconds = clock.passed.as_secs_f64();
+
+    touches.broke.clear();
+
+    if seconds <= 0.0 {
+        return;
+    }
+
+    for (entity, jointed, hinge, slider, socket, weld, rope, spring) in &mut joints {
+        let pulls = || {
+            jointed
+                .0
+                .iter()
+                .filter_map(|(_, joint)| physics.pull_of(*joint, seconds))
+                .fold(0.0, f64::max)
+        };
+
+        let is_too_much = |how: &dyn Holds| {
+            !how.is_broken()
+                && how
+                    .breaks_over()
+                    .is_some_and(|most| pulls() > f64::from(most))
+        };
+
+        let broke = breaks_if(hinge, is_too_much)
+            || breaks_if(slider, is_too_much)
+            || breaks_if(socket, is_too_much)
+            || breaks_if(weld, is_too_much)
+            || breaks_if(rope, is_too_much)
+            || breaks_if(spring, is_too_much);
+
+        if broke {
+            touches.broke.push(entity);
+        }
+    }
+}
+
+fn breaks_if<T: Holds + Component<Mutability = Mutable>>(
+    part: Option<Mut<'_, T>>,
+    is_too_much: impl Fn(&dyn Holds) -> bool,
+) -> bool {
+    let Some(mut part) = part.filter(|part| is_too_much(&**part)) else {
+        return false;
+    };
+
+    part.breaks();
+
+    true
+}

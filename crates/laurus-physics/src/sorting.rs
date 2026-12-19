@@ -33,6 +33,10 @@ impl Whereabouts<'_, '_> {
         self.above.get(entity).ok().map(ChildOf::parent)
     }
 
+    pub fn all_above(&self, entity: Entity) -> impl Iterator<Item = Entity> {
+        iter::successors(self.parent(entity), |entity| self.parent(*entity))
+    }
+
     pub fn standing(&self, entity: Entity) -> Standing {
         truly_standing(
             entity,
@@ -151,7 +155,7 @@ impl Sorting<'_, '_, '_> {
                 },
                 Between { before: place },
             ))
-            .insert_if_new(Moving::default());
+            .insert_if_new((Moving::default(), Place::default()));
 
         if walks {
             commands.insert_if_new(Walking::default());
@@ -250,6 +254,7 @@ impl Sorting<'_, '_, '_> {
         &mut self,
         entity: Entity,
         solid: &Solid,
+        is_a_fluid: bool,
         model: Option<&Model>,
         forms: &Forms,
     ) -> InSolids {
@@ -286,12 +291,13 @@ impl Sorting<'_, '_, '_> {
             tracing::warn!(%entity, "nothing to be solid as was found in its model");
         }
 
-        let tells = if body.is_some() || solid.lets_through {
+        let lets_through = solid.lets_through || is_a_fluid;
+        let tells = if body.is_some() || lets_through {
             ActiveEvents::COLLISION_EVENTS
         } else {
             ActiveEvents::empty()
         };
-        let meets = if solid.lets_through {
+        let meets = if lets_through {
             ActiveCollisionTypes::all()
         } else {
             ActiveCollisionTypes::default()
@@ -305,7 +311,7 @@ impl Sorting<'_, '_, '_> {
                     .friction(f64::from(solid.friction))
                     .restitution(f64::from(solid.bounce))
                     .density(f64::from(solid.density))
-                    .sensor(solid.lets_through)
+                    .sensor(lets_through)
                     .active_events(tells)
                     .active_collision_types(meets)
                     .user_data(owned_by(entity));

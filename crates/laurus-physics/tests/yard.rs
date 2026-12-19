@@ -9,7 +9,8 @@ use bevy_ecs::{
 };
 use glam::DVec3;
 use laurus_physics::{
-    Forms, Physics, Solid, Touches, bodies_move, bodies_take_their_places, walkers_walk,
+    Forms, Physics, Solid, Touches, bodies_move, bodies_take_their_places, fluids_push,
+    joints_break, joints_hold, walkers_walk,
 };
 use laurus_scene::{Clock, Place, remembers_where_it_was};
 
@@ -50,7 +51,10 @@ impl Yard {
             (
                 remembers_where_it_was,
                 bodies_take_their_places,
+                joints_hold,
+                fluids_push,
                 bodies_move,
+                joints_break,
                 walkers_walk,
             )
                 .chain(),

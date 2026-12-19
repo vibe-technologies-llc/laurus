@@ -1,0 +1,183 @@
+use bevy_ecs::{
+    change_detection::{DetectChanges, Ref},
+    entity::Entity,
+    system::{Query, Res, ResMut},
+};
+use glam::{DQuat, DVec3, Vec3};
+use laurus_scene::{Clock, Kind};
+use rapier3d_f64::prelude::{Aabb, Collider, RigidBodyHandle};
+
+use crate::{
+    form::vector,
+    physics::{InSolids, Physics, wide},
+    sorting::Whereabouts,
+};
+
+const WATER: f32 = 1000.0;
+const HOLDS_BACK_A_BLUNT_THING: f64 = 1.0;
+const HOLDS_BACK_A_SLOW_THING: f64 = 0.4;
+const SIDES: [f64; 2] = [-0.5, 0.5];
+const PARTS: f64 = 8.0;
+
+laurus_scene::part! {
+    "fluid" => Fluid {
+        density: f32 = WATER, Kind::number(0.0, 1e5, "kg/m³");
+        speed: f32 = 0.0, Kind::number(-1000.0, 1000.0, "m/s");
+        drags: f32 = 1.0, Kind::number(0.0, 1000.0, "×");
+    }
+}
+
+struct Push {
+    at: DVec3,
+    impulse: DVec3,
+}
+
+struct Flow<'a> {
+    fluid: &'a Fluid,
+    within: &'a Collider,
+    reaches: Aabb,
+    velocity: DVec3,
+    gravity: DVec3,
+    seconds: f64,
+}
+
+struct Sunk<'a> {
+    solid: &'a Collider,
+    moves_at: &'a dyn Fn(DVec3) -> DVec3,
+    kilograms: f64,
+}
+
+impl Flow<'_> {
+    fn covers(&self, at: DVec3, half_its_height: f64) -> f64 {
+        let (bottom, top) = (self.reaches.mins.y, self.reaches.maxs.y);
+        let share = ((top - at.y) / (2.0 * half_its_height) + 0.5).clamp(0.0, 1.0);
+
+        let just_under = top - half_its_height.min(top - bottom) / 2.0;
+        let under = DVec3::new(at.x, at.y.min(just_under), at.z);
+
+        let is_within = self
+            .within
+            .shape()
+            .contains_point(self.within.position(), vector(under));
+
+        if is_within { share } else { 0.0 }
+    }
+
+    fn pushes(&self, sunk: &Sunk<'_>) -> Vec<Push> {
+        let Sunk {
+            solid, kilograms, ..
+        } = sunk;
+        let density = f64::from(self.fluid.density);
+        let volume = solid.volume() / PARTS;
+        let around = solid.shape().compute_local_aabb();
+
+        let half = wide(around.half_extents());
+        let middle = wide(around.center());
+        let turned = DQuat::from_array(solid.position().rotation.to_array());
+        let stands = wide(solid.position().translation);
+
+        let half_its_height = [DVec3::X, DVec3::Y, DVec3::Z]
+            .into_iter()
+            .map(|axis| (turned * (axis * half)).y.abs())
+            .sum::<f64>()
+            / 2.0;
+        let face = solid.volume().cbrt().powi(2) / PARTS;
+
+        SIDES
+            .into_iter()
+            .flat_map(|x| SIDES.map(|y| [x, y]))
+            .flat_map(|[x, y]| SIDES.map(|z| DVec3::new(x, y, z)))
+            .filter_map(|side| {
+                let at = stands + turned * (middle + half * side);
+                let covered = self.covers(at, half_its_height.max(1e-6));
+
+                if covered <= 0.0 {
+                    return None;
+                }
+
+                let lifts = -self.gravity * density * volume * covered;
+                let slips = self.velocity - (sunk.moves_at)(at);
+                let resists = density
+                    * face
+                    * covered
+                    * f64::from(self.fluid.drags)
+                    * (HOLDS_BACK_A_BLUNT_THING / 2.0 * slips.length() + HOLDS_BACK_A_SLOW_THING);
+                let never_too_much = 1.0 + resists * self.seconds * PARTS / kilograms;
+
+                Some(Push {
+                    at,
+                    impulse: (lifts + slips * resists / never_too_much) * self.seconds,
+                })
+            })
+            .collect()
+    }
+}
+
+pub fn fluids_push(
+    mut physics: ResMut<'_, Physics>,
+    clock: Res<'_, Clock>,
+    whereabouts: Whereabouts<'_, '_>,
+    fluids: Query<'_, '_, (Entity, Ref<'_, Fluid>, &InSolids)>,
+) {
+    let seconds = clock.passed.as_secs_f64();
+    let gravity = wide(physics.world.gravity);
+
+    let mut pushed: Vec<(RigidBodyHandle, bool, Vec<Push>)> = Vec::new();
+
+    for (entity, fluid, held) in &fluids {
+        let toward = whereabouts.standing(entity).toward(Vec3::NEG_Z).as_dvec3();
+
+        for (_, within) in &held.solids {
+            let Some(area) = physics.world.colliders.get(*within) else {
+                continue;
+            };
+            let flow = Flow {
+                fluid: &fluid,
+                within: area,
+                reaches: area.compute_aabb(),
+                velocity: toward * f64::from(fluid.speed),
+                gravity,
+                seconds,
+            };
+
+            for (one, _, other, _, meets) in physics.world.intersection_pairs_with(*within) {
+                let solid = if one == *within { other } else { one };
+                let Some(solid) = physics.world.colliders.get(solid).filter(|_| meets) else {
+                    continue;
+                };
+                let Some((handle, body)) = solid
+                    .parent()
+                    .and_then(|handle| Some((handle, physics.world.bodies.get(handle)?)))
+                else {
+                    continue;
+                };
+
+                let is_pushed = body.is_dynamic()
+                    && !solid.is_sensor()
+                    && (!body.is_sleeping() || fluid.is_changed());
+
+                if !is_pushed {
+                    continue;
+                }
+
+                let sunk = Sunk {
+                    solid,
+                    moves_at: &|at| wide(body.velocity_at_point(vector(at))),
+                    kilograms: body.mass(),
+                };
+
+                pushed.push((handle, fluid.is_changed(), flow.pushes(&sunk)));
+            }
+        }
+    }
+
+    for (body, wakes, pushes) in pushed {
+        let Some(body) = physics.world.bodies.get_mut(body) else {
+            continue;
+        };
+
+        for Push { at, impulse } in pushes {
+            body.apply_impulse_at_point(vector(impulse), vector(at), wakes);
+        }
+    }
+}
