@@ -24,7 +24,7 @@ pub use crate::{
     part::{Part, Wrong, refusal},
     parts::{Fog, Lamp, Model, Place, Sky, Spot, View},
     prefab::{Amiss, Prefabs, Unfolded},
-    project::Project,
+    project::{Project, Windowed, frames_a_second},
     registry::{Registered, Registry},
     scene::{DEEPEST, MadeFrom, Name, Parts, Scene, Strays, Unknown, Whole, Written},
     standing::{Between, Standing, everything_stands, remembers_where_it_was, truly_standing},

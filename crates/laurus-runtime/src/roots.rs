@@ -13,10 +13,10 @@ pub struct Roots {
 }
 
 impl Roots {
-    pub fn of(scene: &Path, sources: &Path) -> Self {
+    pub fn of(scene: &Path, project: Option<&Opened>, sources: &Path) -> Self {
         Self {
             beside: scene.parent().unwrap_or(Path::new("")).to_owned(),
-            project: Opened::around(scene).map(|opened| opened.folder),
+            project: project.map(|opened| opened.folder.clone()),
             sources: sources.to_owned(),
         }
     }

@@ -59,7 +59,11 @@ fn at(at: [f64; 3]) -> Written {
 impl Room {
     fn with(entities: impl IntoIterator<Item = (&'static str, Written)>) -> Self {
         let mut game = Game::default();
-        let mut sounds = Sounds::within(Roots::of(Path::new("nowhere/scene.toml"), Path::new("")));
+        let mut sounds = Sounds::within(Roots::of(
+            Path::new("nowhere/scene.toml"),
+            None,
+            Path::new(""),
+        ));
 
         let (desk, mixer) = desk_and_mixer();
 

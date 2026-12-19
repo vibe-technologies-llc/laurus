@@ -35,6 +35,7 @@ pub enum Ask {
     Open,
     Paste,
     OpenFirst,
+    OfTheProject,
     OpenThis(PathBuf),
     Leave,
     Frame,

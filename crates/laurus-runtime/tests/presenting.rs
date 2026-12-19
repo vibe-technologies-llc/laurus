@@ -10,7 +10,7 @@ use laurus_platform::{Cursor, Event, Size};
 use laurus_render::{Area, Drawn, Overlay, Sheets, View};
 use laurus_runtime::{
     Around, Error, Extent, Game, Overseer, Oversight, Request, Session, Stage, Step, Validation,
-    Window,
+    Window, window_for,
 };
 use laurus_scene::Id;
 
@@ -27,6 +27,7 @@ fn request() -> Request {
             NonZeroU32::new(800).expect("a width"),
             NonZeroU32::new(600).expect("a height"),
         ),
+        fills_the_screen: false,
     }
 }
 
@@ -397,6 +398,57 @@ fn a_game_comes_back_from_another_scene_to_the_one_it_was_saved_in() {
     let complaints = session.complaints();
 
     assert_eq!(complaints.heard, 0, "{:?}", complaints.kept);
+}
+
+const FILLS_THE_SCREEN_AND_LEAVES: &str = r#"
+let was_small = false;
+
+fn each_frame(seconds) {
+    if !fills_the_screen() {
+        was_small = true;
+        fill_the_screen(true);
+    } else if was_small {
+        leave();
+    }
+}
+"#;
+
+#[test]
+fn a_script_fills_the_screen_and_it_is_remembered() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let Some(compositor) = Compositor::hosted("1") else {
+        return;
+    };
+
+    let scratch = Scratch::with_a_scene();
+    let folders = scratch.folders();
+
+    fs::write(scratch.path("guide.rhai"), FILLS_THE_SCREEN_AND_LEAVES).expect("a script");
+    fs::write(scratch.path("scene.toml"), GOES_ON).expect("a scene");
+
+    let mut session = session_in(&compositor);
+
+    session
+        .play(&scratch.path("scene.toml"), None, folders.clone(), || {
+            Ok(Game::default())
+        })
+        .expect("a thread to open a scene on");
+
+    let before = session.drawn_size();
+    let began = Instant::now();
+
+    while session.frame().expect("a frame") != Step::Closed {
+        assert!(began.elapsed() < SETTLES_WITHIN);
+    }
+
+    assert!(session.drawn_size().width > before.width);
+
+    drop(session);
+
+    assert!(window_for(None, &folders).fills_the_screen);
 }
 
 struct Editing {

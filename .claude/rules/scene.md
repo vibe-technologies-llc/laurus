@@ -66,6 +66,14 @@ spot = { inner = 20.0, outer = 45.0 }
   engine's, so a project can be moved, shared and diffed. What is not known of it is kept and written
   back. Every authored format opens with the same two lines, read and stepped by `header.rs` (`undated`,
   `headed`).
+- **A project says how its game is shown and played**, each thing left out being as the engine has it:
+  `window = { size = [1600, 900], fills_the_screen = true }`, `frames_a_second`, `flight = false` for a game
+  nobody flies out of (`nobody_flies`), and `bindings`, tables as `bindings.toml` has them. Those rebind the
+  engine's own actions, and under `bindings.scripted` add new ones of any kind for scripts to ask
+  (`a_project_binds_what_its_game_asks_for_and_takes_the_flying_out_of_it`). The order is the
+  engine, the project, the person: their `bindings.toml` and `preferences.toml` (`fills_the_screen`,
+  `frames_a_second`) have the last word. `window_for` is the window asked for, and `time_of_a_frame` of a
+  stage what the `Governor` is given.
 - **`laurus new <folder>` and the editor begin one alike** (`Opened::begun`): scenes, a first one that
   can be walked, and `models/` with the plain shapes (`asset.md`). What is already there is never
   written over (`AlreadyThere`).

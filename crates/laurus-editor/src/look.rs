@@ -8,6 +8,7 @@ pub const UNDER_ALL: Color32 = Color32::from_rgb(16, 17, 19);
 pub const PANEL: Color32 = Color32::from_rgb(27, 28, 31);
 pub const RAISED: Color32 = Color32::from_rgb(35, 37, 41);
 pub const SUNKEN: Color32 = Color32::from_rgb(19, 20, 22);
+pub const BOX: Color32 = Color32::from_rgb(64, 67, 74);
 pub const LINE: Color32 = Color32::from_rgb(48, 50, 55);
 pub const TEXT: Color32 = Color32::from_rgb(205, 208, 213);
 pub const QUIET: Color32 = Color32::from_rgb(132, 137, 145);
@@ -56,7 +57,10 @@ fn visuals() -> Visuals {
     };
 
     visuals.widgets.noninteractive = widget(PANEL, LINE, TEXT);
-    visuals.widgets.inactive = widget(RAISED, Color32::TRANSPARENT, TEXT);
+    visuals.widgets.inactive = WidgetVisuals {
+        bg_fill: BOX,
+        ..widget(RAISED, Color32::TRANSPARENT, TEXT)
+    };
     visuals.widgets.hovered = widget(Color32::from_rgb(46, 49, 54), LINE, Color32::WHITE);
     visuals.widgets.active = widget(CHOSEN, ACCENT, Color32::WHITE);
     visuals.widgets.open = widget(RAISED, LINE, Color32::WHITE);

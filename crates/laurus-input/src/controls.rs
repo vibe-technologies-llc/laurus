@@ -257,6 +257,17 @@ impl Controls {
             .insert(action, wished.unwrap_or(reads));
     }
 
+    pub fn forgets(&mut self, context: &str) {
+        self.leave(context);
+        self.contexts.remove(context);
+    }
+
+    pub fn no_longer_asks(&mut self, context: &str, action: &str) {
+        if let Some(context) = self.contexts.get_mut(context) {
+            context.actions.remove(action);
+        }
+    }
+
     pub fn context(&self, name: &str) -> Option<&Context> {
         self.contexts.get(name)
     }

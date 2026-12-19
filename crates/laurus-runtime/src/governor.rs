@@ -71,8 +71,8 @@ impl Level {
     }
 }
 
-pub fn time_for(refresh: Duration) -> Duration {
-    let refreshes = (A_SIXTIETH.as_secs_f64() / refresh.as_secs_f64() + ROUNDING).floor();
+pub fn time_for(refresh: Duration, wanted: Duration) -> Duration {
+    let refreshes = (wanted.as_secs_f64() / refresh.as_secs_f64() + ROUNDING).floor();
 
     refresh.mul_f64(refreshes.max(1.0))
 }
@@ -210,7 +210,7 @@ mod tests {
 
     use laurus_render::{Traced, Turns};
 
-    use super::{Governor, LEVELS, time_for};
+    use super::{A_SIXTIETH, Governor, LEVELS, time_for};
 
     const BUDGET: Duration = Duration::from_millis(16);
 
@@ -231,7 +231,7 @@ mod tests {
     #[test]
     fn a_frame_is_given_the_whole_refreshes_that_fit_in_a_sixtieth_and_never_less_than_one() {
         let milliseconds = |hertz: f64| {
-            let time = time_for(Duration::from_secs_f64(1.0 / hertz));
+            let time = time_for(Duration::from_secs_f64(1.0 / hertz), A_SIXTIETH);
 
             (time.as_secs_f64() * 1e4).round() / 10.0
         };
@@ -240,6 +240,10 @@ mod tests {
             [30.0, 59.94, 60.0, 75.0, 120.0, 144.0, 240.0].map(milliseconds),
             [33.3, 16.7, 16.7, 13.3, 16.7, 13.9, 16.7]
         );
+
+        let a_thirtieth = time_for(A_SIXTIETH, 2 * A_SIXTIETH);
+
+        assert_eq!(a_thirtieth.as_millis(), 33);
     }
 
     #[test]

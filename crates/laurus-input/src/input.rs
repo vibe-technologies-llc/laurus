@@ -2,6 +2,13 @@ use std::{borrow::Cow, collections::BTreeMap};
 
 pub type Word = Cow<'static, str>;
 
+pub fn is_a_word(action: &str) -> bool {
+    !action.is_empty()
+        && action
+            .bytes()
+            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Now {
     pub held: bool,

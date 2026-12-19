@@ -13,6 +13,7 @@ pub struct Request {
     pub title: String,
     pub application: String,
     pub extent: Extent,
+    pub fills_the_screen: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -50,6 +51,10 @@ pub trait Window {
     fn size(&self) -> Size;
 
     fn scale(&self) -> Scale;
+
+    fn fill_the_screen(&mut self, fills: bool);
+
+    fn fills_the_screen(&self) -> bool;
 
     fn preferred(&self) -> ImageDescription;
 

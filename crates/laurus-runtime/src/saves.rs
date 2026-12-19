@@ -91,8 +91,8 @@ fn plain(name: &str) -> String {
 }
 
 impl Saves {
-    pub fn of_the_game_of(scene: &Path, saves: &Path) -> Self {
-        let project = Opened::around(scene).map(|opened| opened.project.name);
+    pub fn of_the_game_of(scene: &Path, project: Option<&Opened>, saves: &Path) -> Self {
+        let project = project.map(|opened| opened.project.name.clone());
 
         let name = project.filter(|name| !name.is_empty()).or_else(|| {
             let folder = std::path::absolute(scene).ok()?;
@@ -563,6 +563,13 @@ impl Saved {
         let controls = &mut world.resource_mut::<Bound>().0;
 
         for (action, keys) in self.table(ASKS) {
+            if controls
+                .context(SCRIPTED)
+                .is_some_and(|scripted| scripted.reads(action).is_some())
+            {
+                continue;
+            }
+
             let sources: Vec<Source> = keys
                 .as_array()
                 .into_iter()

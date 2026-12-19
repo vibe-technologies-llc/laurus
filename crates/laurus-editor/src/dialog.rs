@@ -3,7 +3,10 @@ use std::{
     time::Duration,
 };
 
-use egui::{Context, Id, Key, Modal, RichText, ScrollArea, TextEdit, Ui};
+use egui::{
+    Checkbox, Context, DragValue, Grid, Id, Key, Modal, RichText, ScrollArea, TextEdit, Ui,
+};
+use laurus_scene::{Project, Windowed};
 
 use crate::{bench::Ask, files::Kind, look, unsaved::Left};
 
@@ -23,6 +26,7 @@ pub enum Dialog {
     SaveAs {
         typed: String,
     },
+    OfTheProject(Box<Project>),
     Unsaved {
         then: Ask,
     },
@@ -37,6 +41,7 @@ pub enum Answer {
     New(String),
     NewProject(String),
     SaveAs(String),
+    TheProjectIs(Box<Project>),
     SaveThen(Ask),
     LoseThen(Ask),
     TakesUp(String),
@@ -105,6 +110,7 @@ impl Dialog {
                         .map(Answer::SaveAs)
                 }
 
+                Self::OfTheProject(project) => of_the_project(ui, project),
                 Self::Unsaved { then } => unsaved(ui, then),
                 Self::Left(left) => not_saved_before(ui, left),
             }
@@ -205,6 +211,85 @@ fn to_open(
     chosen.or_else(|| {
         (entered && !typed.trim().is_empty()).then(|| Answer::Open(typed.trim().to_owned()))
     })
+}
+
+fn said_or_not<T: Copy>(
+    ui: &mut Ui,
+    label: &str,
+    said: &mut Option<T>,
+    unsaid: T,
+    edited: impl FnOnce(&mut Ui, &mut T),
+) {
+    let mut is_said = said.is_some();
+
+    if ui.add(Checkbox::new(&mut is_said, label)).changed() {
+        *said = is_said.then_some(unsaid);
+    }
+
+    ui.horizontal(|ui| match said {
+        Some(said) => edited(ui, said),
+
+        None => {
+            ui.label(RichText::new("as the engine has it").color(look::QUIET));
+        }
+    });
+    ui.end_row();
+}
+
+fn of_the_project(ui: &mut Ui, project: &mut Project) -> Option<Answer> {
+    ui.heading("The project");
+    ui.add_space(6.0);
+
+    Grid::new("of the project").num_columns(2).show(ui, |ui| {
+        ui.label("Name");
+        ui.add(TextEdit::singleline(&mut project.name).desired_width(f32::INFINITY));
+        ui.end_row();
+
+        ui.label("Opens");
+        ui.label(project.opens.as_deref().unwrap_or("nothing yet"));
+        ui.end_row();
+
+        said_or_not(
+            ui,
+            "Window's size",
+            &mut project.window.size,
+            [1280, 720],
+            |ui, size| {
+                for (side, unit) in size.iter_mut().zip([" wide", " high"]) {
+                    ui.add(DragValue::new(side).range(Windowed::SIDES).suffix(unit));
+                }
+            },
+        );
+        said_or_not(
+            ui,
+            "Frames a second",
+            &mut project.frames_a_second,
+            60.0,
+            |ui, frames| {
+                ui.add(DragValue::new(frames).range(Project::FRAMES_A_SECOND));
+            },
+        );
+
+        ui.checkbox(&mut project.window.fills_the_screen, "Fills the screen");
+        ui.label(RichText::new("until a player says otherwise").color(look::QUIET));
+        ui.end_row();
+
+        ui.checkbox(&mut project.flight, "One can fly about");
+        ui.label(RichText::new("as while a scene is made").color(look::QUIET));
+        ui.end_row();
+    });
+
+    ui.add_space(6.0);
+    ui.label(
+        RichText::new("What its game is played with is in project.toml, under bindings.")
+            .small()
+            .color(look::QUIET),
+    );
+    ui.add_space(8.0);
+
+    ui.button("Save")
+        .clicked()
+        .then(|| Answer::TheProjectIs(Box::new(project.clone())))
 }
 
 fn unsaved(ui: &mut Ui, then: &Ask) -> Option<Answer> {

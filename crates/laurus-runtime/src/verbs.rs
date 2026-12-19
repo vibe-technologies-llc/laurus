@@ -1,6 +1,6 @@
 use bevy_ecs::{entity::Entity, hierarchy::ChildOf, world::World};
 use glam::{DVec3, Vec3};
-use laurus_input::{Now, Reads, Source};
+use laurus_input::{Now, Reads, Source, is_a_word};
 use laurus_physics::{Body, Moving, Physics, Touches, Walker, Walking};
 use laurus_scene::{Part, Place, Standing, Value};
 use laurus_script::{Allowance, Call, Hook, MOST_MADE, Refusal, Said, Takes, Verb, scripts_touch};
@@ -185,12 +185,8 @@ fn now(world: &World, call: &Call<'_>) -> Result<Now, Refusal> {
 
 fn asks(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
     let (action, keys) = (call.text(0)?, call.text(1)?);
-    let is_a_word = !action.is_empty()
-        && action
-            .bytes()
-            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-');
 
-    if !is_a_word {
+    if !is_a_word(action) {
         return Err(Refusal::NotAnId {
             text: action.to_owned(),
         });

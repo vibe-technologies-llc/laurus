@@ -14,12 +14,16 @@ pub enum Wish {
     GoTo { scene: String },
     StartOver,
     Leave,
+    FillTheScreen { fills: bool },
     Save { slot: Id, by: Entity },
     Load { slot: Id, by: Entity },
 }
 
 #[derive(Debug, Default, Resource)]
 pub struct Wished(pub Vec<Wish>);
+
+#[derive(Clone, Copy, Debug, Default, Resource)]
+pub struct FillsTheScreen(pub bool);
 
 #[derive(Clone, Debug, Default, PartialEq, Resource)]
 pub struct Kept(pub BTreeMap<String, Said>);
@@ -107,6 +111,20 @@ pub const VERBS: &[Verb] = &[
         name: "leave",
         takes: &[],
         does: |world, _| Ok(wished(world, Wish::Leave)),
+    },
+    Verb {
+        name: "fill_the_screen",
+        takes: &[("fills", Takes::Flag)],
+        does: |world, call| {
+            let fills = call.flag(0)?;
+
+            Ok(wished(world, Wish::FillTheScreen { fills }))
+        },
+    },
+    Verb {
+        name: "fills_the_screen",
+        takes: &[],
+        does: |world, _| Ok(Said::Flag(world.resource::<FillsTheScreen>().0)),
     },
     Verb {
         name: "keep",

@@ -28,6 +28,7 @@ use crate::{
     overseer::Pointed,
     prefabs::PrefabFiles,
     preferences::{Preferences, Volumes},
+    project::Opened,
     roots::Roots,
     saves::{self, Saved, Saves},
     scripts::ScriptFiles,
@@ -100,6 +101,7 @@ pub struct Stage {
     screen: Screen,
     played: Played,
     saves: Saves,
+    project: Option<Opened>,
 }
 
 #[derive(Clone)]
@@ -210,6 +212,15 @@ fn bound_as_this_person_likes(controls: &mut Controls, folders: &Folders) {
     }
 }
 
+fn made_as_its_project_says(game: &mut Game, project: &Opened) {
+    if let Err(error) = project.makes_its_own(game) {
+        tracing::error!(
+            error = &error as &dyn std::error::Error,
+            "what the project binds is left out"
+        );
+    }
+}
+
 fn begun_or_come_back(game: &mut Game, began: &scene::Scene, saved: Option<Saved>) -> Result<()> {
     let Some(saved) = saved else {
         return game.bring_to_life(began);
@@ -268,7 +279,8 @@ impl Stage {
         (mut game, saved): (Game, Option<Saved>),
         opened_to: OpenedTo,
     ) -> Result<Self> {
-        let roots = Roots::of(path, &folders.sources);
+        let project = Opened::around(path);
+        let roots = Roots::of(path, project.as_ref(), &folders.sources);
         let preferences = Preferences::of_this_person(&folders.settings);
         let mut prefabs = PrefabFiles::within(roots.clone());
 
@@ -292,9 +304,14 @@ impl Stage {
         game.world.insert_resource(forms);
         game.world.insert_resource(prefabs);
         game.world.insert_resource(preferences.volumes());
+
+        if let Some(project) = &project {
+            made_as_its_project_says(&mut game, project);
+        }
+
         bound_as_this_person_likes(&mut game.world.resource_mut::<Bound>().0, folders);
 
-        let saves = Saves::of_the_game_of(path, &folders.saves);
+        let saves = Saves::of_the_game_of(path, project.as_ref(), &folders.saves);
         let played = Played {
             path: path.to_owned(),
             began: written.clone(),
@@ -345,6 +362,7 @@ impl Stage {
             screen,
             played,
             saves,
+            project,
         };
 
         stage.gather(Duration::ZERO);
@@ -466,6 +484,12 @@ impl Stage {
     fn plays(&mut self, played: Played, saved: Option<Saved>, mut game: Game) -> Result<Game> {
         let controls = self.game.world.resource::<Bound>().0.written();
 
+        self.project = Opened::around(&played.path);
+
+        if let Some(project) = &self.project {
+            made_as_its_project_says(&mut game, project);
+        }
+
         if let Err(error) = game
             .world
             .resource_mut::<Bound>()
@@ -504,6 +528,19 @@ impl Stage {
 
     pub(crate) fn found(&self, scene: &str) -> Result<PathBuf> {
         self.roots.found(scene)
+    }
+
+    pub(crate) fn time_of_a_frame(&self) -> Duration {
+        let of_the_project = || self.project.as_ref()?.project.frames_a_second;
+
+        self.preferences
+            .frames_a_second()
+            .or_else(of_the_project)
+            .map_or(A_SIXTIETH, |frames| Duration::from_secs_f32(frames.recip()))
+    }
+
+    pub(crate) fn prefers_the_screen_filled(&mut self, fills: bool) {
+        self.preferences.prefers_the_screen_filled(fills);
     }
 
     pub(crate) fn is_of(&self, path: &Path) -> bool {

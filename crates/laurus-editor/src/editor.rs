@@ -11,7 +11,7 @@ use laurus_runtime::{
     Around, Folders, Game, Opened, Overseer, Oversight, Stage, Volumes, Wish, begin_a_scene,
     scene_asked_for,
 };
-use laurus_scene::{Id, Place, Standing, View as Seen, Written};
+use laurus_scene::{Id, Place, Project, Standing, View as Seen, Written};
 
 use crate::{
     bench::{Ask, Bench, Offered},
@@ -280,6 +280,7 @@ impl Editor {
 
             Ask::Paste => self.face.asks_to_paste = true,
             Ask::OpenFirst => self.opens_first(),
+            Ask::OfTheProject => self.asks_of_the_project(),
 
             Ask::OpenThis(path) => {
                 if self.unless_unsaved(Ask::OpenThis(path.clone())) {
@@ -342,6 +343,8 @@ impl Editor {
 
     fn grants(&mut self, wish: &Wish, stage: &mut Stage) {
         let granted = match wish {
+            Wish::FillTheScreen { .. } => return,
+
             Wish::Leave => {
                 self.bench.asks.push(Ask::Stop);
 
@@ -378,24 +381,55 @@ impl Editor {
         }
     }
 
-    fn opens_first(&mut self) {
-        let (Some(project), Some(document)) = (&mut self.bench.project, &self.bench.document)
-        else {
+    fn changes_the_project(&mut self, changes: impl FnOnce(&Opened, &mut Project)) {
+        let Some(opened) = &self.bench.project else {
             return;
         };
 
-        let inside = std::path::absolute(document.path()).ok().and_then(|path| {
-            path.strip_prefix(&project.folder)
-                .ok()
-                .and_then(Path::to_str)
-                .map(str::to_owned)
+        let changed = Opened::at(&opened.folder).and_then(|mut opened| {
+            let mut project = opened.project.clone();
+
+            changes(&opened, &mut project);
+            opened.project = project;
+            opened.save()?;
+
+            Ok(opened)
         });
+        let changed = changed.map_err(|source| Error::Runtime { source });
 
-        project.project.opens = inside;
+        if let Some(opened) = self.bench.tried(changed) {
+            self.bench.project = Some(opened);
+        }
+    }
 
-        let saved = project.save().map_err(|source| Error::Runtime { source });
+    fn opens_first(&mut self) {
+        let Some(document) = &self.bench.document else {
+            return;
+        };
+        let path = document.path().to_owned();
 
-        self.bench.tried(saved);
+        self.changes_the_project(|opened, project| {
+            let inside = std::path::absolute(path).ok().and_then(|path| {
+                path.strip_prefix(&opened.folder)
+                    .ok()
+                    .and_then(Path::to_str)
+                    .map(str::to_owned)
+            });
+
+            project.opens = inside;
+        });
+    }
+
+    fn asks_of_the_project(&mut self) {
+        let Some(opened) = &self.bench.project else {
+            return;
+        };
+
+        let read = Opened::at(&opened.folder).map_err(|source| Error::Runtime { source });
+
+        if let Some(opened) = self.bench.tried(read) {
+            self.dialog = Some(Dialog::OfTheProject(Box::new(opened.project)));
+        }
     }
 
     fn adds_a_view(&mut self, view: &View) {
@@ -459,6 +493,10 @@ impl Editor {
                 if self.bench.tried(begun).is_some() {
                     self.goes_to(&folder);
                 }
+            }
+
+            Answer::TheProjectIs(said) => {
+                self.changes_the_project(|_, project| *project = *said);
             }
 
             Answer::SaveAs(word) => {
@@ -930,6 +968,10 @@ fn scene_menu(ui: &mut Ui, bench: &mut Bench) {
                 .clicked()
         {
             bench.asks.push(Ask::OpenFirst);
+        }
+
+        if bench.project.is_some() && ui.button("The project…").clicked() {
+            bench.asks.push(Ask::OfTheProject);
         }
 
         ui.separator();

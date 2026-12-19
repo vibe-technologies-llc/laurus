@@ -17,6 +17,11 @@ pub enum Error {
         held: u32,
         known: u32,
     },
+    #[error("{key} of this {kind} is nothing it can be")]
+    SaysWrong {
+        kind: &'static str,
+        key: &'static str,
+    },
     #[error("{path} leads out of the folder of its project")]
     LeadsOut { path: String },
     #[error("{part} was written by something newer, as version {held} where {known} is known")]

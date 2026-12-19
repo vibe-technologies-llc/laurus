@@ -121,6 +121,11 @@ paths:
   scale with the viewport, or that whole scale set on the buffer where there is no viewport.
   Nothing rounds a fractional scale to a whole one or assumes one
   (`a_window_on_a_fractionally_scaled_output_is_sized_in_its_pixels`).
+- **A window fills the screen when the compositor says so**: `fill_the_screen` asks, `fills_the_screen` is
+  what the last configure said, and taken back it has the size it had
+  (`a_window_fills_the_screen_and_goes_back_to_the_size_it_had`). `F11`, the context `window`, and the
+  verb `fill_the_screen` ask it of the session, which remembers it as preferred; the editor's window is the
+  editor's own.
 - **The compositor draws the title bar** where it offers to (KWin does); where it does not
   the window has none yet, and says so once.
 - **Kernel key codes are mapped by one sorted table**, `PLACED`, searched by `key_at`. Its tests hold the order the search needs and that no code or key is placed

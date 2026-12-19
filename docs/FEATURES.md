@@ -217,15 +217,15 @@ distance. One system decides it for everything the frame pays for, and one gover
   rules; rhai's modules are switched off until then.
 - [S] **More for a script to ask for**: an axis and the pointer rather than a button alone, gamepad
   sources once there are any, shapes swept, parts of the scene as a whole by a name of their own.
-- [S] **What a scene's scripts ask for in `laurus bindings`**, which prints the engine's own alone: it
-  opens no scene.
+- [S] **What a scene's scripts ask for in `laurus bindings`**, which prints the engine's own and the
+  project's: it opens no scene, so it does not know what `asks` adds.
 
 ## Editor
 
 - [S] **What a frame costs, in the editor**: how long the device took over each pass, as
   `laurus capture --times` prints it, and how many rays each pixel cast, which no shader counts yet.
-- [S] **What a project says of its own**: its actions and their keys, how large its window opens, how
-  its picture is made where a person has not said otherwise. `project.toml` holds a name and a scene.
+- [S] **The keys of a project, in the editor**, which shows the rest of what a project says and leaves
+  `bindings` to its file.
 - [M] **Changes made while playing, kept.** The inspector shows the scene as it is written while it
   plays; showing what the playing world holds, and taking a value of it over into the scene, is left.
 - [S] **An entity given another id**, with every place that names it following: parents, what is hung
@@ -237,7 +237,7 @@ distance. One system decides it for everything the frame pays for, and one gover
 ## Input
 
 - [S] **Rebinding from inside a game**: a screen that listens for the next source, says what it was
-  bound to before, and writes `bindings.toml`.
+  bound to before, and writes `bindings.toml`; a file for each game, since two may ask for one action.
 - [S] **Rumble**, which the kernel's event devices take as effects (`platform.md`).
 - [M] **Pads the kernel has no driver for.** They come as the order their buttons are wired in, so which is
   which has to be said by the person, in a file beside the bindings, from the screen that rebinds.

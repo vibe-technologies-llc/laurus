@@ -14,20 +14,16 @@ use crate::{
 #[cfg(target_os = "linux")]
 mod here {
     use std::{
-        num::NonZeroU32,
-        path::Path,
+        path::{Path, PathBuf},
         time::{Duration, Instant},
     };
 
     use laurus_runtime::{
-        Aspect, Bound, Capture, Effort, Extent, Filming, Folders, Game, Gpu, Opened, Request,
-        Reveal, Session, Size, Stage, Timed, Traced, Validation, captured, scene_asked_for,
+        Aspect, Bound, Capture, Effort, Filming, Folders, Game, Gpu, Opened, Reveal, Session, Size,
+        Stage, Timed, Traced, Validation, captured, scene_asked_for, window_for,
     };
 
     use crate::{asked::Asked, error::Result, looking::Looking};
-
-    const WIDTH: NonZeroU32 = NonZeroU32::new(1280).unwrap();
-    const HEIGHT: NonZeroU32 = NonZeroU32::new(720).unwrap();
 
     fn staged(scene: &Path) -> Result<(Gpu, Stage)> {
         let gpu = laurus_runtime::without_a_window(Validation::of_this_build())?;
@@ -36,6 +32,13 @@ mod here {
         let stage = Stage::open(&gpu, &scene, &Folders::of_this_person()?, Game::default())?;
 
         Ok((gpu, stage))
+    }
+
+    fn asked_for(scene: Option<PathBuf>) -> Result<Option<PathBuf>> {
+        let here = Path::new(".");
+        let scene = scene.or_else(|| Opened::is_at(here).then(|| here.to_owned()));
+
+        Ok(scene.as_deref().map(scene_asked_for).transpose()?)
     }
 
     fn print_times(timed: &[Timed]) {
@@ -58,8 +61,14 @@ mod here {
                 }
             }
 
-            Asked::Bindings => {
-                let game = Game::default();
+            Asked::Bindings { scene } => {
+                let mut game = Game::default();
+
+                let project = asked_for(scene)?.as_deref().and_then(Opened::around);
+
+                if let Some(project) = project {
+                    project.makes_its_own(&mut game)?;
+                }
 
                 print!("{}", game.world.resource::<Bound>().0.written());
             }
@@ -90,28 +99,16 @@ mod here {
             }
 
             Asked::Window { scene, view, shows } => {
-                let here = Path::new(".");
-                let scene = scene.or_else(|| Opened::is_at(here).then(|| here.to_owned()));
-                let scene = scene.as_deref().map(scene_asked_for).transpose()?;
+                let scene = asked_for(scene)?;
 
-                let request = Request {
-                    title: scene
-                        .as_deref()
-                        .and_then(Opened::around)
-                        .map(|opened| opened.project.name)
-                        .filter(|name| !name.is_empty())
-                        .unwrap_or_else(|| "Laurus".to_owned()),
-                    application: "laurus".to_owned(),
-                    extent: Extent::new(WIDTH, HEIGHT),
-                };
+                let folders = Folders::of_this_person()?;
+                let request = window_for(scene.as_deref(), &folders);
 
                 let mut session = Session::open(&request, Validation::of_this_build())?
                     .with_sound(&request.title);
 
                 if let Some(scene) = scene {
-                    session.play(&scene, view.as_deref(), Folders::of_this_person()?, || {
-                        Ok(Game::default())
-                    })?;
+                    session.play(&scene, view.as_deref(), folders, || Ok(Game::default()))?;
                 }
 
                 session.run_under(&mut Looking::at(shows))?;

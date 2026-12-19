@@ -5,6 +5,7 @@ use toml::{Table, Value};
 use crate::{
     controls::{Controls, Reads},
     error::{Error, Result},
+    input::is_a_word,
     listening::{DEAD_ZONE, WIDEST_DEAD_ZONE},
     source::Source,
 };
@@ -72,6 +73,29 @@ impl Reads {
 
                 format!("{{ {} }}", sides.join(", "))
             }
+        }
+    }
+
+    fn of_the_kind_of(written: &Value) -> Option<Self> {
+        let sides = || Vec::<Source>::new();
+
+        if written.is_array() {
+            return Some(Self::Button(sides()));
+        }
+
+        let table = written.as_table()?;
+        let says = |any: &[&str]| any.iter().any(|key| table.contains_key(*key));
+
+        if says(&["less", "more"]) {
+            Some(Self::between(sides(), sides()))
+        } else if says(&["left", "right", "back", "forward"]) {
+            Some(Self::way(sides(), sides(), sides(), sides()))
+        } else if says(&[PUSH]) {
+            Some(Self::Push { times: 1.0 })
+        } else if says(&[WHEEL]) {
+            Some(Self::Wheel { times: 1.0 })
+        } else {
+            None
         }
     }
 
@@ -167,6 +191,41 @@ impl Controls {
         let written = self.wishes.get(context)?.as_table()?.get(action)?;
 
         unsaid.read(written).ok().flatten()
+    }
+
+    pub fn bind_as_the_game_is_made(&mut self, made: &Table, adds_to: &'static str) -> Result<()> {
+        let mut bound = Vec::new();
+
+        for (name, written) in made {
+            let nothing = |action: &str| Error::NothingToBind {
+                context: name.clone(),
+                action: action.to_owned(),
+            };
+            let (name, context) = self
+                .contexts
+                .get_key_value(name.as_str())
+                .ok_or_else(|| nothing(""))?;
+
+            for (action, written) in written.as_table().ok_or_else(|| nothing(""))? {
+                let reads = match context.reads(action) {
+                    Some(reads) => Some(reads.clone()),
+                    None if *name == adds_to && is_a_word(action) => Reads::of_the_kind_of(written),
+                    None => None,
+                };
+                let reads = reads
+                    .ok_or_else(|| nothing(action))?
+                    .read(written)?
+                    .ok_or_else(|| nothing(action))?;
+
+                bound.push((*name, action.clone(), reads));
+            }
+        }
+
+        for (context, action, reads) in bound {
+            self.also_asks(context, action, reads);
+        }
+
+        Ok(())
     }
 
     pub fn bind_as_written(&mut self, text: &str) -> Result<()> {

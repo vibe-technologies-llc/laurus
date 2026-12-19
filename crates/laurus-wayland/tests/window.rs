@@ -20,6 +20,7 @@ fn request(width: u32, height: u32) -> Request {
             NonZeroU32::new(width).expect("a width"),
             NonZeroU32::new(height).expect("a height"),
         ),
+        fills_the_screen: false,
     }
 }
 
@@ -104,6 +105,44 @@ fn a_window_on_a_fractionally_scaled_output_is_sized_in_its_pixels() {
             height: 900
         }
     );
+}
+
+#[test]
+fn a_window_fills_the_screen_and_goes_back_to_the_size_it_had() {
+    let Some(compositor) = Compositor::hosted("1") else {
+        return;
+    };
+
+    let asked_for = Size {
+        width: 640,
+        height: 480,
+    };
+    let is_of = |size: Size| move |event: &Event| matches!(event, Event::Resized { size: now, .. } if *now == size);
+
+    let mut window = Window::open_over(
+        compositor.connection(),
+        &Request {
+            fills_the_screen: true,
+            ..request(640, 480)
+        },
+    )
+    .expect("a window");
+
+    let whole = window.size();
+
+    assert!(window.fills_the_screen());
+    assert!(whole.width > asked_for.width, "{whole:?}");
+
+    window.blank().expect("a blank window");
+    window.fill_the_screen(false);
+    seen_within(&mut window, is_of(asked_for));
+
+    assert!(!window.fills_the_screen());
+
+    window.fill_the_screen(true);
+    seen_within(&mut window, is_of(whole));
+
+    assert!(window.fills_the_screen());
 }
 
 #[test]

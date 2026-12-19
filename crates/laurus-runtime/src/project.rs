@@ -6,7 +6,12 @@ use std::{
 use laurus_asset::{Plain, write_whole};
 use laurus_scene::Project;
 
-use crate::error::{Error, Result};
+use crate::{
+    error::{Error, Result},
+    game::{Bound, Game},
+    person::nobody_flies,
+    verbs::SCRIPTED,
+};
 
 const FILE: &str = "project.toml";
 const SCENES: &str = "scenes";
@@ -158,6 +163,21 @@ impl Opened {
         Ok(opened)
     }
 
+    pub fn makes_its_own(&self, game: &mut Game) -> Result<()> {
+        let controls = &mut game.world.resource_mut::<Bound>().0;
+
+        if !self.project.flight {
+            nobody_flies(controls);
+        }
+
+        controls
+            .bind_as_the_game_is_made(&self.project.bindings, SCRIPTED)
+            .map_err(|source| Error::Bindings {
+                path: self.folder.join(FILE),
+                source,
+            })
+    }
+
     pub fn save(&self) -> Result<()> {
         written(&self.folder.join(FILE), self.project.written().as_bytes())
     }
@@ -207,8 +227,13 @@ fn written(path: &Path, bytes: &[u8]) -> Result<()> {
 mod tests {
     use std::{env, fs, path::PathBuf, process};
 
+    use laurus_scene::Project;
+
     use super::{EMPTY, Opened, START, begin_a_scene, scene_asked_for};
-    use crate::{error::Error, game::Game};
+    use crate::{
+        error::Error,
+        game::{Bound, Game},
+    };
 
     struct Scratch(PathBuf);
 
@@ -225,6 +250,64 @@ mod tests {
     impl Drop for Scratch {
         fn drop(&mut self) {
             fs::remove_dir_all(&self.0).ok();
+        }
+    }
+
+    #[test]
+    fn a_project_binds_what_its_game_asks_for_and_takes_the_flying_out_of_it() {
+        let bound = |says: &str| {
+            let project = Project::read(&format!("laurus = \"project\"\nversion = 1\n{says}"))
+                .expect("a project");
+            let opened = Opened {
+                folder: PathBuf::new(),
+                project,
+            };
+            let mut game = Game::default();
+
+            opened.makes_its_own(&mut game).map(|()| game)
+        };
+
+        let game = bound(
+            r#"
+            flight = false
+
+            [bindings.on-foot]
+            leap = ["KeyJ"]
+
+            [bindings.scripted]
+            open = ["KeyE", "PadWest"]
+            steer = { less = ["KeyA"], more = ["KeyD"] }
+            "#,
+        )
+        .expect("a game");
+
+        let controls = &game.world.resource::<Bound>().0;
+        let written = controls.written();
+
+        assert!(controls.context("flying").is_none());
+
+        for line in [
+            "\nleap = [\"KeyJ\"]",
+            "\nopen = [\"KeyE\", \"PadWest\"]",
+            "\nsteer = { less = [\"KeyA\"], more = [\"KeyD\"] }",
+        ] {
+            assert!(written.contains(line), "{written}");
+        }
+
+        assert!(!written.contains("\nfly ="), "{written}");
+
+        for wrong in [
+            "[bindings.on-foot]\nhop = [\"KeyJ\"]",
+            "[bindings.riding]\nleap = [\"KeyJ\"]",
+            "[bindings.on-foot]\nleap = { pointer = 1.0 }",
+            "[bindings.scripted]\n\"Open it\" = [\"KeyE\"]",
+            "[bindings.scripted]\nopen = [\"Enter it\"]",
+            "[bindings.scripted]\nopen = 4",
+        ] {
+            assert!(
+                matches!(bound(wrong), Err(Error::Bindings { .. })),
+                "{wrong}"
+            );
         }
     }
 

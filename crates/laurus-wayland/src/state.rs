@@ -57,13 +57,21 @@ pub enum Scaling {
     WholeThroughTheBuffer,
 }
 
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Suggested {
+    pub extent: Option<Extent>,
+    pub fills_the_screen: bool,
+}
+
 pub struct State {
     pub events: Vec<Event>,
     pub surface: WlSurface,
     pub viewport: Option<WpViewport>,
     pub scaling: Scaling,
-    pub suggested: Option<Extent>,
+    pub suggested: Suggested,
+    pub fills_the_screen: bool,
     pub extent: Extent,
+    pub extent_apart_from_the_screen: Extent,
     pub scale: Scale,
     pub announced: Option<(Size, Scale)>,
     pub configured: bool,
@@ -117,9 +125,24 @@ impl State {
     }
 
     fn settle(&mut self) {
-        if let Some(extent) = self.suggested.take() {
-            self.extent = extent;
+        let Suggested {
+            extent,
+            fills_the_screen,
+        } = self.suggested;
+
+        if !self.fills_the_screen && fills_the_screen {
+            self.extent_apart_from_the_screen = self.extent;
         }
+
+        let unsaid = if self.fills_the_screen && !fills_the_screen {
+            self.extent_apart_from_the_screen
+        } else {
+            self.extent
+        };
+
+        self.extent = extent.unwrap_or(unsaid);
+        self.fills_the_screen = fills_the_screen;
+        self.suggested.extent = None;
 
         if let Some(viewport) = &self.viewport {
             viewport.set_destination(points(self.extent.width), points(self.extent.height));
@@ -137,6 +160,15 @@ fn points(side: NonZeroU32) -> i32 {
 
 fn side(points: i32) -> Option<NonZeroU32> {
     u32::try_from(points).ok().and_then(NonZeroU32::new)
+}
+
+fn says_it_fills_the_screen(states: &[u8]) -> bool {
+    let fullscreen = u32::from(xdg_toplevel::State::Fullscreen);
+    let (states, _) = states.as_chunks();
+
+    states
+        .iter()
+        .any(|state| u32::from_ne_bytes(*state) == fullscreen)
 }
 
 fn press_of(pressed: bool) -> Press {
@@ -200,10 +232,17 @@ impl Dispatch<XdgToplevel, ()> for State {
         _: &QueueHandle<Self>,
     ) {
         match event {
-            xdg_toplevel::Event::Configure { width, height, .. } => {
-                state.suggested = side(width)
-                    .zip(side(height))
-                    .map(|(width, height)| Extent::new(width, height));
+            xdg_toplevel::Event::Configure {
+                width,
+                height,
+                states,
+            } => {
+                state.suggested = Suggested {
+                    extent: side(width)
+                        .zip(side(height))
+                        .map(|(width, height)| Extent::new(width, height)),
+                    fills_the_screen: says_it_fills_the_screen(&states),
+                };
             }
 
             xdg_toplevel::Event::Close => state.events.push(Event::CloseRequested),

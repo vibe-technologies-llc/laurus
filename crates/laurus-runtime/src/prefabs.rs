@@ -11,6 +11,7 @@ use laurus_scene::{Id, Known, Place, Prefabs, Registry, Scene, Written};
 
 use crate::{
     error::{Error, Result},
+    project::Opened,
     roots::Roots,
     stage::Folders,
 };
@@ -71,7 +72,9 @@ impl PrefabFiles {
     }
 
     pub fn beside(scene: &Path, folders: &Folders) -> Self {
-        Self::within(Roots::of(scene, &folders.sources))
+        let project = Opened::around(scene);
+
+        Self::within(Roots::of(scene, project.as_ref(), &folders.sources))
     }
 
     pub fn opened(&mut self, path: &Path, registry: &Registry) -> Result<Scene> {

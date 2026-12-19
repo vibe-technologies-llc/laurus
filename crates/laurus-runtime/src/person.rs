@@ -6,7 +6,7 @@ use bevy_ecs::{
     world::World,
 };
 use glam::{DVec3, Mat3, Quat, Vec3};
-use laurus_input::{Context, Reads, Source};
+use laurus_input::{Context, Controls, Reads, Source};
 use laurus_physics::{Walker, Walking};
 use laurus_platform::{Key, PadButton};
 use laurus_render::View;
@@ -41,6 +41,11 @@ scene::part! {
 
 fn gets_up_or_down() -> Reads {
     Reads::button([Source::from(Key::KeyF), PadButton::North.into()])
+}
+
+pub fn nobody_flies(controls: &mut Controls) {
+    controls.forgets(FLYING);
+    controls.no_longer_asks(ON_FOOT, FLIES_AGAIN);
 }
 
 pub fn goes_on_foot() -> (&'static str, Reads) {

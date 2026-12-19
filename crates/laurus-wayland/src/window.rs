@@ -27,7 +27,7 @@ use wayland_protocols::{
         decoration::zv1::client::{
             zxdg_decoration_manager_v1::ZxdgDecorationManagerV1, zxdg_toplevel_decoration_v1::Mode,
         },
-        shell::client::xdg_wm_base::XdgWmBase,
+        shell::client::{xdg_toplevel::XdgToplevel, xdg_wm_base::XdgWmBase},
     },
 };
 
@@ -37,7 +37,7 @@ use crate::{
     error::{Error, Op, Result},
     held::{Holding, Protocols},
     keys::code_of,
-    state::{Scaling, State},
+    state::{Scaling, State, Suggested},
     typing::Typing,
 };
 
@@ -54,6 +54,7 @@ const OPAQUE: u32 = u32::MAX;
 
 pub struct Window {
     queue: EventQueue<State>,
+    toplevel: XdgToplevel,
     state: State,
     presentation: Option<WpPresentation>,
     single_pixels: Option<WpSinglePixelBufferManagerV1>,
@@ -99,6 +100,10 @@ impl Window {
         toplevel.set_title(request.title.clone());
         toplevel.set_app_id(request.application.clone());
 
+        if request.fills_the_screen {
+            toplevel.set_fullscreen(None);
+        }
+
         match &decorations {
             Some(decorations) => decorations
                 .get_toplevel_decoration(&toplevel, &handle, ())
@@ -137,8 +142,10 @@ impl Window {
             surface,
             viewport,
             scaling,
-            suggested: None,
+            suggested: Suggested::default(),
+            fills_the_screen: false,
             extent: request.extent,
+            extent_apart_from_the_screen: request.extent,
             scale: Scale::ONE,
             announced: None,
             configured: false,
@@ -214,6 +221,7 @@ impl Window {
 
         Ok(Self {
             queue,
+            toplevel,
             state,
             presentation,
             single_pixels: offered(&globals, &handle, ONLY_VERSION),
@@ -355,6 +363,18 @@ impl laurus_platform::Window for Window {
 
     fn scale(&self) -> Scale {
         self.state.scale
+    }
+
+    fn fill_the_screen(&mut self, fills: bool) {
+        if fills {
+            self.toplevel.set_fullscreen(None);
+        } else {
+            self.toplevel.unset_fullscreen();
+        }
+    }
+
+    fn fills_the_screen(&self) -> bool {
+        self.state.fills_the_screen
     }
 
     fn preferred(&self) -> ImageDescription {

@@ -17,7 +17,7 @@ use laurus_render::{
 
 use crate::{
     backend::{Pads, Sink, Window},
-    course::{Kept, Makes, Wish},
+    course::{FillsTheScreen, Kept, Makes, Wish, Wished},
     error::{Error, Result},
     game::{Asked, Bound, Game, Seat},
     governor::{A_SIXTIETH, Governor, time_for},
@@ -25,6 +25,7 @@ use crate::{
     overseer::{Around, Nobody, Overseer, Pointed, Watched},
     person::stands_where_one_flew,
     saves::Saved,
+    screen::FILLS_THE_SCREEN,
     stage::{Folders, OpenedTo, Stage},
     walk::{Walk, asked_to_stand_at},
 };
@@ -77,7 +78,7 @@ pub struct Session {
     pads: Pads,
     is_focused: bool,
     events: Vec<Event>,
-    time_of_a_frame: Duration,
+    refresh: Duration,
     last: Instant,
     not_declarable: Option<ImageDescription>,
 }
@@ -86,6 +87,7 @@ const OPENS_A_SCENE: &str = "laurus-scene";
 
 enum Granted {
     Here,
+    Fills(bool),
     Leaves,
     Elsewhere { path: PathBuf, saved: Option<Saved> },
 }
@@ -102,6 +104,8 @@ fn granted(playing: &mut Playing, wish: &Wish, makes: &Makes) -> Result<Granted>
                 saved: None,
             });
         }
+
+        Wish::FillTheScreen { fills } => return Ok(Granted::Fills(*fills)),
 
         Wish::StartOver => {
             stage.start_over(makes.another()?)?;
@@ -212,7 +216,7 @@ impl Session {
             pads: Pads::default(),
             is_focused: false,
             events: Vec::new(),
-            time_of_a_frame: A_SIXTIETH,
+            refresh: A_SIXTIETH,
             last: Instant::now(),
             not_declarable: None,
         })
@@ -346,6 +350,13 @@ impl Session {
             let goes_to = match granted(playing, &wish, &played.makes) {
                 Ok(Granted::Here) => None,
 
+                Ok(Granted::Fills(fills)) => {
+                    self.window.fill_the_screen(fills);
+                    playing.stage.prefers_the_screen_filled(fills);
+
+                    None
+                }
+
                 Ok(Granted::Leaves) => {
                     self.is_left = true;
 
@@ -391,11 +402,14 @@ impl Session {
                     .unwrap_or_else(|why| panic::resume_unwind(why))?;
 
                 self.last = Instant::now();
+
+                let time = time_for(self.refresh, stage.time_of_a_frame());
+
                 self.shown = Shown::Playing(Box::new(Playing {
                     stage,
                     eye: Eye::new(),
                     walk: Walk::from(view),
-                    governor: Governor::new(self.time_of_a_frame),
+                    governor: Governor::new(time),
                     found: None,
                 }));
             }
@@ -476,7 +490,7 @@ impl Session {
                 Event::Seen {
                     refresh: Some(refresh),
                     ..
-                } => self.time_of_a_frame = time_for(*refresh),
+                } => self.refresh = *refresh,
 
                 _ => {}
             }
@@ -540,8 +554,26 @@ impl Session {
                     playing.walk.stand_at(view);
                 }
 
+                let fills = self.window.fills_the_screen();
+
+                playing
+                    .stage
+                    .game
+                    .world
+                    .insert_resource(FillsTheScreen(fills));
                 playing.follow(&overseen.heard, overseen.world_in, passed);
-                playing.governor.aim(self.time_of_a_frame);
+
+                let world = &mut playing.stage.game.world;
+
+                if world.resource::<Asked>().0.pressed(FILLS_THE_SCREEN) {
+                    let wish = Wish::FillTheScreen { fills: !fills };
+
+                    world.resource_mut::<Wished>().0.push(wish);
+                }
+
+                playing
+                    .governor
+                    .aim(time_for(self.refresh, playing.stage.time_of_a_frame()));
                 self.window
                     .hold_the_pointer(playing.holds_the_pointer() && !overseen.lets_the_pointer_go);
 

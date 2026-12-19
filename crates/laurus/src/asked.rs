@@ -21,7 +21,7 @@ laurus capture <scene> [--view name] [--frames n] [--size WxH] [--hdr] [--out fi
                [--shows aspect]
 laurus views <scene>
 laurus aspects
-laurus bindings
+laurus bindings [scene]
 laurus scripting
 
 A scene is a path to its file, the name of one in the scenes folder, or the folder of a
@@ -33,11 +33,12 @@ With --traced each side of a walk's frame is traced at that share of what is sho
 With --after the game of the scene is played for so long before it is looked at.
 With --shows one aspect of the picture is shown, as its normals or its roughness; aspects
 lists them. In a window F3 goes through them, F2 puts them beside the picture and F4
-shows the picture again.
+shows the picture again. F11 fills the screen with the window and takes it back.
 With --times it says how long the device took over each pass of a frame.
 
 Bindings are printed as they are written in bindings.toml, in the laurus folder of
-$XDG_CONFIG_HOME (~/.config), where those that are changed are put.
+$XDG_CONFIG_HOME (~/.config), where those that are changed are put. Those of a scene are
+with what its project asks for.
 
 Scripting prints what a script can be called with, what it can call, and the fields of
 every part an entity can have.
@@ -48,8 +49,11 @@ LAURUS_LOG says what is logged: warn, laurus_runtime=debug, or several with comm
 pub enum Asked {
     Help,
     Aspects,
-    Bindings,
     Scripting,
+
+    Bindings {
+        scene: Option<PathBuf>,
+    },
 
     New {
         folder: PathBuf,
@@ -214,7 +218,10 @@ impl Asked {
         match words.as_slice() {
             ["help"] => Ok(Self::Help),
             ["aspects"] => Ok(Self::Aspects),
-            ["bindings"] => Ok(Self::Bindings),
+            ["bindings"] => Ok(Self::Bindings { scene: None }),
+            ["bindings", word] => Ok(Self::Bindings {
+                scene: Some(scene(word)),
+            }),
             ["scripting"] => Ok(Self::Scripting),
             ["capture" | "views"] => Err(Error::NoScene),
             ["new"] => Err(Error::NoFolder),

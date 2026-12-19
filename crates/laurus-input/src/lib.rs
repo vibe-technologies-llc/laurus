@@ -8,6 +8,6 @@ mod written;
 pub use crate::{
     controls::{Context, Controls, Reads},
     error::{Error, Result},
-    input::{Input, Now, Word},
+    input::{Input, Now, Word, is_a_word},
     source::{Source, Way},
 };

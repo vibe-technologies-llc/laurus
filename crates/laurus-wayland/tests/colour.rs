@@ -29,6 +29,7 @@ fn request() -> Request {
             NonZeroU32::new(640).expect("a width"),
             NonZeroU32::new(480).expect("a height"),
         ),
+        fills_the_screen: false,
     }
 }
 

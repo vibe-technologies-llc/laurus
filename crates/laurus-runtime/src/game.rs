@@ -26,7 +26,7 @@ use laurus_script::{
 };
 
 use crate::{
-    course::{self, Kept, Wished},
+    course::{self, FillsTheScreen, Kept, Wished},
     error::{Error, Result},
     interface::{Chosen, INTERFACE, Pointing, among_buttons, the_interface_hears},
     person::{
@@ -35,6 +35,7 @@ use crate::{
     },
     preferences::Volumes,
     saves::Saves,
+    screen::{WINDOW, of_the_window},
     scripts::scripting,
     sound::Sound,
     verbs::{SCRIPTED, VERBS, scripts_feel_what_touches},
@@ -130,10 +131,12 @@ impl Default for Game {
         let controls = &mut world.resource_mut::<Bound>().0;
 
         controls
+            .declare(WINDOW, of_the_window())
             .declare(FLYING, flying())
             .declare(ON_FOOT, on_foot())
             .declare(INTERFACE, among_buttons())
             .declare(SCRIPTED, Context::default());
+        controls.enter(WINDOW);
         controls.enter(FLYING);
         controls.enter(SCRIPTED);
 
@@ -162,6 +165,7 @@ impl Default for Game {
         scripts_are_known(&mut world);
         world.init_resource::<Wished>();
         world.init_resource::<Kept>();
+        world.init_resource::<FillsTheScreen>();
         world.init_resource::<Saves>();
         world.resource_mut::<Scripts>().also_know(VERBS);
         world.resource_mut::<Scripts>().also_know(course::VERBS);

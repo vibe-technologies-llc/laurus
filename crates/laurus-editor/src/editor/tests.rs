@@ -510,6 +510,23 @@ fn a_project_begun_in_the_editor_opens_and_is_remembered() {
         Some("scenes/cellar.toml")
     );
 
+    driven.editor.bench.asks.push(Ask::OfTheProject);
+    driven.frame(&[]);
+
+    let Some(Dialog::OfTheProject(mut project)) = driven.editor.dialog.take() else {
+        panic!("{:?}", driven.editor.dialog);
+    };
+
+    project.flight = false;
+    project.window.size = Some([1600, 900]);
+    driven.editor.answered(Answer::TheProjectIs(project));
+
+    let project = Opened::at(&folder).expect("a project").project;
+
+    assert!(!project.flight);
+    assert_eq!(project.window.size, Some([1600, 900]));
+    assert_eq!(project.opens.as_deref(), Some("scenes/cellar.toml"));
+
     driven.editor.answered(Answer::New("cellar".to_owned()));
 
     assert_eq!(driven.editor.take_what_to_open(), None);

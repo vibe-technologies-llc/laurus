@@ -25,6 +25,7 @@ pub fn shown(messages: Messages, scene: Option<PathBuf>) -> Result<()> {
         title: "Laurus editor".to_owned(),
         application: "laurus-editor".to_owned(),
         extent: Extent::new(WIDTH, HEIGHT),
+        fills_the_screen: false,
     };
     let folders = Folders::of_this_person().map_err(runtime)?;
 

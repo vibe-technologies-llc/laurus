@@ -6,7 +6,7 @@ use std::{
 
 use bevy_ecs::resource::Resource;
 use laurus_asset::write_whole;
-use laurus_scene::{Step, headed, undated};
+use laurus_scene::{Step, frames_a_second, headed, undated};
 use toml::{Table, Value};
 
 use crate::{
@@ -19,6 +19,8 @@ pub const WHOLE: &str = "whole";
 const KIND: &str = "preferences";
 const FILE: &str = "preferences.toml";
 const VOLUMES: &str = "volumes";
+const FRAMES_A_SECOND: &str = "frames_a_second";
+const FILLS_THE_SCREEN: &str = "fills_the_screen";
 const MOST_BYTES: u64 = 1 << 20;
 const SETTLES_AFTER: Duration = Duration::from_secs(1);
 
@@ -34,6 +36,8 @@ pub struct Volumes {
 pub struct Preferences {
     kept_at: Option<PathBuf>,
     volumes: Volumes,
+    frames_a_second: Option<f32>,
+    fills_the_screen: Option<bool>,
     besides: Table,
     unsaved_for: Option<Duration>,
 }
@@ -100,9 +104,15 @@ impl Preferences {
             }
         }
 
+        let fills_the_screen = besides
+            .remove(FILLS_THE_SCREEN)
+            .and_then(|fills| fills.as_bool());
+
         Ok(Self {
             kept_at: Some(path.to_owned()),
             volumes,
+            frames_a_second: besides.get(FRAMES_A_SECOND).and_then(frames_a_second),
+            fills_the_screen,
             besides,
             unsaved_for: None,
         })
@@ -152,6 +162,19 @@ impl Preferences {
         self.volumes
     }
 
+    pub const fn frames_a_second(&self) -> Option<f32> {
+        self.frames_a_second
+    }
+
+    pub const fn fills_the_screen(&self) -> Option<bool> {
+        self.fills_the_screen
+    }
+
+    pub fn prefers_the_screen_filled(&mut self, fills: bool) {
+        self.fills_the_screen = Some(fills);
+        self.unsaved_for = Some(Duration::ZERO);
+    }
+
     fn written(&self) -> String {
         let volumes = Volumes::named()
             .filter_map(|named| {
@@ -163,6 +186,10 @@ impl Preferences {
         let mut table = self.besides.clone();
 
         table.insert(VOLUMES.to_owned(), Value::Table(volumes));
+
+        if let Some(fills) = self.fills_the_screen {
+            table.insert(FILLS_THE_SCREEN.to_owned(), fills.into());
+        }
 
         format!("{}\n{table}", headed(KIND, STEPS))
     }
