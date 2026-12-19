@@ -402,6 +402,20 @@ world it must eventually hold, not for the test scene in front of it.
   its subgroup (`SumsOverSubgroups`), which compacts what is drawn. What is merely useful is optional: what
   FSR 4 asks for is enabled whole where a device has it (`OF_AN_UPSCALER`, `upscaling.md`), and
   mesh shaders, present timing and HDR metadata are probed when their code lands.
+- **Passed over of what 1.4 offers**, each measured or read on RADV:
+  - Copying pictures from the host without staging: the 1.9 GB of Bistro's textures land 55 ms
+    sooner of a second, one thread laying them out at 7 GB/s; it takes 64 MB more of the device and a
+    second path beside staging, which a device without it still needs.
+  - Pushing what a pass binds in place of a flight's pools: 32 at once is all that is promised and
+    all there is here, `lit` reads 35, and a frame recorded with it took the processor no less.
+  - Reading back what was just drawn within one rendering: nothing here blends or lights in the
+    raster, and a compute pass cannot use it.
+  - Robustness told a pipeline at a time: none is asked of the device, and turned off by name the
+    same code comes out.
+  - One layout for every picture: an extension, so `State` would keep its layouts for the devices
+    without it and grow a second way.
+  - Indices of 64 bits and rotation over a subgroup: no mesh comes near 32 bits, and no shader
+    passes values around a subgroup.
 - **A feature is declared once.** `Feature` is the list; the one `match` in `features.rs`
   ties each to its field of Vulkan's structures, and both asking a device what it offers and
   asking for it at creation go through that match
@@ -640,8 +654,8 @@ replaced in the middle of play stalls nothing. A command buffer waits on the sam
   writes), and one of the same device under another name makes way when it is written. It is
   derived, so nothing migrates: a file cut short, changed or of another device is compiled over
   (`taken_out_of`, `was_compiled_by`), since a driver trusts what it is handed, and one that
-  cannot be written is a warning. It is written only when something new was compiled. The whole
-  of the 42 pipelines is two seconds to compile and a millisecond to take in; a driver that keeps
+  cannot be written is a warning. It is written only when something new was compiled.
+  All a capture compiles takes four seconds, and a millisecond to take in; a driver that keeps
   its own cache is as quick until it drops it to make room for another program's.
 - **`Raster` draws a list of `Draw`s from a heap** into several pictures and a depth picture.
   There is no vertex input: the vertex stage reads the heap by the index it is given, and a
