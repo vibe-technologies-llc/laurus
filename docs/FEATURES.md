@@ -48,10 +48,16 @@ Each is taken when the work it belongs to starts, and recorded with its reason i
 - [L] **A material model for photorealism.** Layered surfaces (coat, sheen, transmission,
   subsurface), hair and cloth, measured against a reference, each a Slang implementation of
   one interface.
-- [L] **Atmosphere and volumes.** The sky is physical and seen from the ground, and fog is a
-  medium the paths pass through (`render.md`). Left: the clear air between the eye and what it
-  looks at, an eye that climbs, clouds, and smoke and fog that fill a place of their own rather
-  than the whole world; a moon and stars for a night that is not black.
+- [M] **Clouds, and smoke and mist that stand in one place.** The air is clear or holds one fog for the whole world
+  (`render.md`). Left: clouds that light passes through and that throw shadows, and smoke and fog that fill a
+  place of their own.
+- [M] **The shadow of a mountain on the air before it**: shafts of light at dusk and dawn. The haze before the eye is
+  lit as if nothing stood in the sun's way.
+- [S] **The sky by night, further**: single stars in still water and in mirrors, which show their mean; seas on the
+  moon's face, and the light of the earth on its dark side; and a fog that follows the curve of the ground, since a
+  flat one covers the horizon seen from the edge of the air.
+- [M] **Leaves lit by the sky alone** are darker live than in the reference: 0.76 of it at dusk, 0.79 under stars and
+  0.88 under a moon.
 - [M] **Refraction, further.** Solids bend and absorb (`render.md`). Left: light gathered into
   bright patches by glass and water, which shadow rays pass straight through; a solid inside
   another, a drink in a glass, bent by what they share; textures of transmission and
