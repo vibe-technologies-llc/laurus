@@ -1,3 +1,5 @@
+use tracing_subscriber::filter::ParseError;
+
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     #[error("no scene was named")]
@@ -16,6 +18,12 @@ pub enum Error {
     NotASize { word: String },
     #[error("{word} is one word too many")]
     OneWordTooMany { word: String },
+    #[error("{word} does not say what to log")]
+    NotWhatToLog {
+        word: String,
+        #[source]
+        source: ParseError,
+    },
     #[cfg(target_os = "linux")]
     #[error(transparent)]
     Runtime(#[from] laurus_runtime::Error),

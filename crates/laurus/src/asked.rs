@@ -18,7 +18,9 @@ laurus views <scene>
 A scene is a path to its file, or the name of one in the scenes folder.
 A capture settles on a still view, or is the last frame of a walk to it as it is played.
 With --traced each side of a walk's frame is traced at that share of what is shown.
-With --times it says how long the device took over each pass of a frame.";
+With --times it says how long the device took over each pass of a frame.
+
+LAURUS_LOG says what is logged: warn, laurus_runtime=debug, or several with commas.";
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Asked {

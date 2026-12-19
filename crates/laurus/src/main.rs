@@ -1,5 +1,6 @@
 mod asked;
 mod error;
+mod log;
 
 use std::{env, error::Error as _, process::ExitCode};
 
@@ -141,6 +142,8 @@ mod here {
 }
 
 fn run() -> Result<()> {
+    log::heard()?;
+
     let asked = Asked::by(env::args().skip(1))?;
 
     if asked == Asked::Help {

@@ -51,3 +51,5 @@ then the models' own.
   window would show it (`Filming`), which is how the live picture is set beside the reference;
   `--traced <percent>` traces it at that share of each side. A window's own share is the
   `Governor`'s (`render.md`).
+- **`LAURUS_LOG` says what the command logs** to standard error (`log.rs`), as `warn` or
+  `laurus_runtime=debug`; warnings are, without it. A library only ever speaks through `tracing`.

@@ -53,6 +53,7 @@ png = { version = "0.18.1", default-features = false }
 rayon = { version = "1.12.0", default-features = false }
 rustix = { version = "1.1.6", default-features = false, features = ["std", "event"] }
 tracing = { version = "0.1.45", default-features = false, features = ["std"] }
+tracing-subscriber = { version = "0.3.24", default-features = false, features = ["ansi", "fmt"] }
 wayland-client = { version = "0.31.15", default-features = false, features = ["system"] }
 wayland-protocols = {
     version = "0.32.13",

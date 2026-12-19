@@ -17,9 +17,11 @@ const FIRST: usize = 3;
 const FRAMES_LISTENED_TO: usize = 7;
 const FRAMES_STILL_IN_FLIGHT: u32 = 4;
 const FRAMES_BEFORE_A_RISE: u32 = 60;
-const MOST_FRAMES_BEFORE_A_RISE: u32 = 60 * 60;
+const FRAMES_A_RISE_IS_ON_TRIAL: u32 = 300;
 const MOST_OF_THE_BUDGET: f64 = 0.95;
 const AIMED_AT_OF_THE_BUDGET: f64 = 0.85;
+const IDLE_ENOUGH_TO_TRY: f64 = 0.8;
+const CHEAPER_THAN_WHEN_REFUSED: f64 = 0.9;
 const SHARE_THAT_DOES_NOT_SHRINK: f64 = 0.06;
 const SHARE_OF_THE_BOUNCES: f64 = 0.4;
 
@@ -34,9 +36,15 @@ pub struct Governor {
     budget: Duration,
     level: usize,
     frames_here: u32,
-    patience: u32,
-    rose: bool,
+    rose_from: Option<Duration>,
+    refused: Option<Refused>,
     heard: Vec<Duration>,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Refused {
+    level: usize,
+    took_below: Duration,
 }
 
 impl Level {
@@ -67,8 +75,8 @@ impl Governor {
             budget,
             level: FIRST,
             frames_here: 0,
-            patience: FRAMES_BEFORE_A_RISE,
-            rose: false,
+            rose_from: None,
+            refused: None,
             heard: Vec::new(),
         }
     }
@@ -101,11 +109,12 @@ impl Governor {
         }
 
         let usual = self.usual();
+
         let aim = self.budget.mul_f64(AIMED_AT_OF_THE_BUDGET);
 
         if usual > self.budget.mul_f64(MOST_OF_THE_BUDGET) {
             self.fall(usual, aim);
-        } else if self.frames_here >= self.patience {
+        } else if self.frames_here >= FRAMES_BEFORE_A_RISE {
             self.rise(usual, aim);
         }
     }
@@ -130,29 +139,48 @@ impl Governor {
             return;
         }
 
-        self.patience = if self.rose {
-            (self.patience * 2).min(MOST_FRAMES_BEFORE_A_RISE)
-        } else {
-            FRAMES_BEFORE_A_RISE
-        };
+        self.refused = self
+            .rose_from
+            .filter(|_| self.frames_here < FRAMES_A_RISE_IS_ON_TRIAL)
+            .map(|took_below| Refused {
+                level: self.level,
+                took_below,
+            });
+        self.rose_from = None;
         self.move_to(level);
-        self.rose = false;
     }
 
     fn rise(&mut self, usual: Duration, aim: Duration) {
         let here = LEVELS[self.level];
+        let idle = usual <= self.budget.mul_f64(IDLE_ENOUGH_TO_TRY);
+
         let above = self
             .level
             .checked_sub(1)
-            .filter(|level| LEVELS[*level].would_take(usual, here) <= aim);
+            .filter(|level| idle || LEVELS[*level].would_take(usual, here) <= aim)
+            .filter(|level| !self.was_refused(*level, usual));
 
         if let Some(level) = above {
+            self.rose_from = Some(usual);
             self.move_to(level);
-            self.rose = true;
         }
     }
 
+    fn was_refused(&self, level: usize, usual: Duration) -> bool {
+        self.refused.is_some_and(|refused| {
+            refused.level == level && usual >= refused.took_below.mul_f64(CHEAPER_THAN_WHEN_REFUSED)
+        })
+    }
+
     fn move_to(&mut self, level: usize) {
+        let Level { turns, percent } = LEVELS[level];
+
+        tracing::debug!(
+            ?turns,
+            percent,
+            "the frame is traced otherwise to keep to its time"
+        );
+
         self.level = level;
         self.frames_here = 0;
         self.heard.clear();
@@ -165,7 +193,7 @@ mod tests {
 
     use laurus_render::{Traced, Turns};
 
-    use super::{FRAMES_BEFORE_A_RISE, Governor, LEVELS};
+    use super::{Governor, LEVELS};
 
     const BUDGET: Duration = Duration::from_millis(16);
 
@@ -236,20 +264,35 @@ mod tests {
     }
 
     #[test]
-    fn a_rise_that_did_not_hold_is_tried_ever_more_seldom() {
+    fn a_rise_that_did_not_hold_is_not_tried_again_until_the_scene_is_cheaper() {
         let mut governor = Governor::new(BUDGET);
         let mut moves = 0;
 
         for _ in 0..20_000 {
             let level = governor.level;
-            let took = if level < 2 { 17 } else { 8 };
+            let took = if level < 2 { 17 } else { 10 };
 
             governor.hear(Some(Duration::from_millis(took)));
             moves += u32::from(governor.level != level);
         }
 
-        assert!(moves < 24, "{moves}");
-        assert!(governor.patience > FRAMES_BEFORE_A_RISE * 8);
+        assert_eq!(moves, 4);
+        assert_eq!(governor.level, 2);
+
+        governed(&mut governor, 1000, Duration::from_millis(8));
+
+        assert_eq!(governor.level, 0);
+    }
+
+    #[test]
+    fn a_device_that_slows_down_when_it_idles_is_still_asked_for_more() {
+        let mut governor = Governor::new(BUDGET);
+
+        for _ in 0..1000 {
+            governor.hear(Some(Duration::from_micros(12_500)));
+        }
+
+        assert_eq!(governor.level, 0);
     }
 
     #[test]

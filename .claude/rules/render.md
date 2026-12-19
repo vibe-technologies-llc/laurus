@@ -135,7 +135,9 @@ missing.** Supporting one would mean writing the raster lighting path this desig
 - **The `Governor` keeps a frame inside its time** (`laurus-runtime`): it hears what the device
   took (`device_took`) and moves along `LEVELS`, pairs of `Turns` and traced size in falling cost.
   Down at once to the level predicted to fit, by the middle of the last few frames, so one late
-  frame moves nothing; up one at a time after a wait that doubles whenever a rise did not hold.
+  frame moves nothing. Up one at a time, where it is predicted to fit or where a fifth of the time
+  is idle: a device with little to do lowers its clocks and looks slower than it is. A rise that
+  did not hold is not tried again until the scene has become cheaper, or it would stutter each time.
 
 ## Scale
 
