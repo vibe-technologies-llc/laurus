@@ -30,6 +30,7 @@ use crate::{
         the_seat_is_taken_or_left,
     },
     scripts::scripting,
+    sound::Sound,
     verbs::{SCRIPTED, VERBS, scripts_feel_what_touches},
     walk::{FLYING, flying},
 };
@@ -133,7 +134,8 @@ impl Default for Game {
                 .with::<Body>()
                 .with::<Walker>()
                 .with::<Person>()
-                .with::<Script>(),
+                .with::<Script>()
+                .with::<Sound>(),
         );
         scripts_are_known(&mut world);
         world.resource_mut::<Scripts>().also_know(VERBS);

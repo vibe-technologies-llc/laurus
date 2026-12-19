@@ -71,7 +71,8 @@ mod here {
                     extent: Extent::new(WIDTH, HEIGHT),
                 };
 
-                let mut session = Session::open(&request, Validation::of_this_build())?;
+                let mut session = Session::open(&request, Validation::of_this_build())?
+                    .with_sound(&request.title);
 
                 if let Some(scene) = scene {
                     session.play(

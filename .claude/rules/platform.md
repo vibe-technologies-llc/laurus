@@ -3,20 +3,18 @@ paths:
   - "crates/laurus-platform/**"
   - "crates/laurus-wayland/**"
   - "crates/laurus-input/**"
-  - "crates/laurus-audio/**"
-  - "crates/laurus-pipewire/**"
 ---
 
 # Platform
 
-The window is built; text and sound are not, and what is said of those is what their first code
-is written against.
+The window is built; text is not, and what is said of it is what its first code is written
+against.
 
 ## The seam
 
 - **`laurus-platform` is vocabulary and contracts, with no backend in it**: a window, the
   events it delivers, sizes and scales, and the trait a backend fills.
-  `laurus-audio` is the same for sound.
+  `laurus-audio` is the same for sound (`sound.md`).
 - **A backend is a crate of its own, empty off its system**: `laurus-wayland` and
   `laurus-pipewire` on Linux, their Windows counterparts later. The crate's root is compiled
   for its system alone and its dependencies sit in that target's table, so the workspace
@@ -140,14 +138,6 @@ off the desktop it runs on:
 The output's scale is seeded through that layout file (`output_layout`), since KWin 6.8's
 virtual backend takes `--scale` as a larger mode and leaves the scale at one. The tests fail
 where no compositor can be hosted; `LAURUS_HOSTED_COMPOSITOR=skip` passes over them.
-
-## Sound
-
-- **A native PipeWire client**, not PulseAudio or ALSA compatibility, as a sink behind
-  `laurus-audio`. Which client library is open work: the pure-Rust one is tried before the
-  binding to the C library (`dependencies.md`).
-- **The sound callback is a real-time thread**: it takes no lock, allocates nothing and waits
-  on nothing.
 
 ## Windows
 

@@ -2,7 +2,6 @@ use std::{
     collections::BTreeMap,
     fmt::Write as _,
     fs,
-    path::{Path, PathBuf},
     time::{Duration, Instant, SystemTime},
 };
 
@@ -12,7 +11,7 @@ use laurus_script::{Hook, Scripts};
 
 use crate::{
     error::{Error, Result},
-    stage::found,
+    roots::Roots,
 };
 
 const MOST_BYTES_OF_A_SCRIPT: u64 = 1 << 20;
@@ -45,30 +44,29 @@ pub fn scripting(registry: &Registry, scripts: &Scripts) -> String {
 }
 
 pub struct ScriptFiles {
-    roots: [PathBuf; 2],
+    roots: Roots,
     written: BTreeMap<String, Option<SystemTime>>,
     looked: Instant,
 }
 
 impl ScriptFiles {
-    pub fn within(roots: [&Path; 2]) -> Self {
+    pub fn within(roots: Roots) -> Self {
         Self {
-            roots: roots.map(Path::to_owned),
+            roots,
             written: BTreeMap::new(),
             looked: Instant::now(),
         }
     }
 
-    fn path(&self, file: &str) -> Result<PathBuf> {
-        found(file, self.roots.each_ref().map(PathBuf::as_path))
-    }
-
     fn when_written(&self, file: &str) -> Option<SystemTime> {
-        fs::metadata(self.path(file).ok()?).ok()?.modified().ok()
+        fs::metadata(self.roots.found(file).ok()?)
+            .ok()?
+            .modified()
+            .ok()
     }
 
     fn text(&self, file: &str) -> Result<String> {
-        let path = self.path(file)?;
+        let path = self.roots.found(file)?;
         let reading = |source| Error::ReadingAScript {
             path: path.clone(),
             source,

@@ -57,8 +57,9 @@ returning findings, a test over the tree asserting none, and tests over inputs t
 - A crate with integration tests sets `autotests = false` and one `[[test]]` named `suite` at
   `tests/suite.rs`, whose modules are the files beside it: one binary to link, and `-p <crate>
   <module>::` runs one file.
-- A test needing the outside world (a GPU, a compositor, a sound server) skips without it,
-  and an environment variable of its suite makes the skip a failure. None exists yet.
+- A test needing the outside world (a GPU, a compositor, a sound server) fails without it, and an
+  environment variable of its suite set to `skip` passes over it: `LAURUS_GPU`,
+  `LAURUS_HOSTED_COMPOSITOR`, `LAURUS_HOSTED_SOUND`.
 
 ## Profiles
 

@@ -53,10 +53,9 @@ Proof and plumbing that do not exist yet. `ROADMAP.md` explains the entries.
   inherit the desktop session; the environment (`WAYLAND_DISPLAY`, `XDG_RUNTIME_DIR`) can be
   read from the running session's processes, as resonate's `run-ui` skill does. Written when
   there is a window to open.
-- [S] **Suite gates, checked.** A test that needs a GPU or a compositor fails without one,
-  and a variable passes over it (`render.md`, `platform.md`). Left: the same for a sound
-  server when its first test lands, and a check that every such variable a test reads is one
-  the readme documents.
+- [S] **Suite gates, checked.** A test that needs a GPU, a compositor or a sound server fails
+  without one, and a variable passes over it (`build.md`). Left: a check that every such variable a
+  test reads is one the readme documents.
 - [S] **`cargo xtask check --changed`**, narrowing lint and test to the crates a change
   reaches, once the workspace is slow enough to want it.
 - [M] **Sweeping build folders**, once worktrees and profiles multiply them.

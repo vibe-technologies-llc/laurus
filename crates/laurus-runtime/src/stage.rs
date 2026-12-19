@@ -1,13 +1,14 @@
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    collections::{BTreeMap, BTreeSet, HashSet},
     env, fs,
-    path::{Component, Path, PathBuf},
+    path::{Path, PathBuf},
     time::Duration,
 };
 
 use bevy_ecs::{entity::Entity, query::With};
 use glam::{DVec3, Mat3, Vec3};
 use laurus_asset::{Library, Light, Made, Model, Wanted};
+use laurus_audio::{Desk, Ears};
 use laurus_color::{Chromaticity, Primaries};
 use laurus_input::Controls;
 use laurus_physics::{Cast, Form, Forms, Piece, Solid};
@@ -23,7 +24,9 @@ use crate::{
     error::{Error, Result},
     game::{Bound, Game, Seat},
     governor::A_SIXTIETH,
+    roots::Roots,
     scripts::ScriptFiles,
+    sound::{Sound, Sounds},
 };
 
 const READ_AT_ONCE: usize = 16;
@@ -79,6 +82,7 @@ pub struct Stage {
     pub game: Game,
     models: BTreeMap<Dress, Loaded>,
     scripts: ScriptFiles,
+    pub(crate) sounds: Sounds,
     shown: Shown,
 }
 
@@ -200,27 +204,6 @@ fn view_of(view: &scene::View, standing: &Standing) -> View {
         ),
         white: view.white,
     }
-}
-
-pub fn found(file: &str, roots: [&Path; 2]) -> Result<PathBuf> {
-    let relative = Path::new(file);
-    let stays = relative
-        .components()
-        .all(|part| matches!(part, Component::Normal(_) | Component::CurDir));
-
-    if !stays {
-        return Err(Error::OutsideItsFolders {
-            path: relative.to_owned(),
-        });
-    }
-
-    roots
-        .into_iter()
-        .map(|root| root.join(relative))
-        .find(|path| path.is_file())
-        .ok_or_else(|| Error::NoSuchFile {
-            path: relative.to_owned(),
-        })
 }
 
 fn scene_at(path: &Path, registry: &Registry) -> Result<scene::Scene> {
@@ -526,6 +509,16 @@ fn dresses_of(written: &scene::Scene) -> BTreeMap<Dress, scene::Model> {
         .collect()
 }
 
+fn sounds_of(written: &scene::Scene) -> HashSet<String> {
+    written
+        .entities
+        .values()
+        .filter_map(scene::Written::part::<Sound>)
+        .map(|sound| sound.file)
+        .filter(|file| !file.is_empty())
+        .collect()
+}
+
 fn casts_of(written: &scene::Scene) -> BTreeMap<String, BTreeSet<Cast>> {
     let mut casts: BTreeMap<String, BTreeSet<Cast>> = BTreeMap::new();
 
@@ -592,7 +585,7 @@ impl Stage {
     ) -> Result<Self> {
         let written = scene_at(path, game.registry())?;
         let library = Library::in_folder(&folders.library).while_it_is(wanted.clone());
-        let beside = path.parent().unwrap_or(Path::new(""));
+        let roots = Roots::of(path, &folders.sources);
 
         for part in written.unknown_to(game.registry()) {
             tracing::warn!(
@@ -607,7 +600,7 @@ impl Stage {
         let casts = casts_of(&written);
 
         for (dress, asked) in dresses_of(&written) {
-            let file = found(&asked.file, [beside, &folders.sources])?;
+            let file = roots.found(&asked.file)?;
             let cooked = laurus_asset::imported(&file, &library)
                 .map_err(|source| Error::Asset { source })?;
 
@@ -638,8 +631,10 @@ impl Stage {
         game.world.insert_resource(forms);
         bound_as_this_person_likes(&mut game.world.resource_mut::<Bound>().0, folders);
 
-        let mut scripts = ScriptFiles::within([beside, &folders.sources]);
+        let mut scripts = ScriptFiles::within(roots.clone());
+        let mut sounds = Sounds::within(roots);
 
+        sounds.bring(&sounds_of(&written));
         game.bring_to_life(&written)?;
         scripts.bring_what_is_asked_for(&mut game.world);
         game.advance(Duration::ZERO);
@@ -649,6 +644,7 @@ impl Stage {
             game,
             models,
             scripts,
+            sounds,
             shown: Shown::default(),
         };
 
@@ -708,6 +704,17 @@ impl Stage {
 
         shown.sky = sky.map_or_else(|| sky_of(&scene::Sky::default()), sky_of);
         shown.fog = fog.map(fog_of);
+    }
+
+    pub(crate) fn hear(&mut self, desk: Option<&mut Desk>, view: &View, really_passed: Duration) {
+        let ears = Ears {
+            at: view.position,
+            ahead: view.toward,
+            up: view.up,
+        };
+
+        self.sounds
+            .hear(&mut self.game.world, desk, ears, really_passed);
     }
 
     pub(crate) fn watched(&self) -> Option<View> {

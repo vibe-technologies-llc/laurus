@@ -19,6 +19,7 @@ fn each_step(seconds) {
     light.place.at = stands_at(eyes) + ahead * 0.5;
     light.solid = #{ shape: "ball", size: vec(0.2, 0.2, 0.2), bounce: 0.6 };
     light.body = #{ kilograms: 0.4, drag: 0.1 };
+    light.script = #{ file: "scripts/taps.rhai" };
     light.lamp = #{ lumens: 900, kelvin: random(1500, 9000), radius: 0.1 };
     set_velocity(light, ahead * metres_a_second + velocity(me));
     thrown.push(light);

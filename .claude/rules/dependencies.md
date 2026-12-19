@@ -48,6 +48,11 @@ stays, and why:
 - **libwayland**, through `wayland-client`'s system backend: the Vulkan surface is made from
   libwayland's own display and surface pointers, so the pure-Rust backend cannot serve while
   presentation goes through Vulkan (`platform.md`).
+- **libpipewire**, through the `pipewire` crate, reached by `laurus-pipewire` alone: the
+  pure-Rust client (`pipewire-native`, at 0.2.0) says itself that it cannot send or receive sound
+  yet, and it loads the C plugins of the server all the same. The binding is generated while
+  building, so a build needs the headers of PipeWire and libclang. What is written in pure Rust
+  for PulseAudio's protocol was passed over: it reaches PipeWire through its compatibility layer.
 - **`slangc`**, run as a program while building and never linked (`render.md`).
 
 Images, hashes and threads are pure Rust: `png`, `zune-jpeg`, `blake3` with its `pure` feature,
@@ -68,10 +73,14 @@ Scripts are **`rhai`**, pure Rust, behind `laurus-script` (`script.md`), without
 clock or its closures, whose shared values would let a script tie a knot in memory. Its `sync`
 keeps an engine movable between threads.
 
+Sound is read by **`symphonia`** with the formats `laurus-audio` takes and no others, and passed to the
+real-time thread over `rtrb`'s rings, both pure Rust (`sound.md`). Opus waits for a decoder that is
+Rust and for music long enough to want it.
+
 Waiting on the compositor's socket goes through `rustix`, which makes the system call itself
 and links no C.
 
-Each further one is argued in this list when it lands. Before any of audio output, keyboard
+Each further one is argued in this list when it lands. Before any of keyboard
 maps, model import or compression is chosen, the pure-Rust crate is tried first.
 
 ## The crate graph

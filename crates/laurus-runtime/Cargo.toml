@@ -12,6 +12,7 @@ doctest = false
 bevy_ecs.workspace = true
 glam.workspace = true
 laurus-asset.workspace = true
+laurus-audio.workspace = true
 laurus-color.workspace = true
 laurus-core.workspace = true
 laurus-input.workspace = true
@@ -26,6 +27,7 @@ thiserror.workspace = true
 tracing.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
+laurus-pipewire.workspace = true
 laurus-wayland.workspace = true
 
 [[test]]

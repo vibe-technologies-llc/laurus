@@ -3,8 +3,9 @@
 A game engine and editor in Rust, for open worlds and complex photorealistic scenes.
 
 Laurus is young: it imports glTF, path traces it under a physical sky with its own lamps, and
-shows it in a Wayland window whose pixels are described to the compositor, in SDR or HDR. There
-is no editor, physics, sound or scripting yet. [`docs/ROADMAP.md`](docs/ROADMAP.md) says what
+shows it in a Wayland window whose pixels are described to the compositor, in SDR or HDR. What is
+in a scene can be solid and fall, be moved by rhai scripts and be heard where it stands. There is
+no editor yet. [`docs/ROADMAP.md`](docs/ROADMAP.md) says what
 comes next.
 
 - **Rendering**: geometry rasterized into a G-buffer with deferred texturing, and all lighting
@@ -21,6 +22,8 @@ comes next.
 - `rust-formatter`, [`cargo-nextest`](https://nexte.st) and `cargo-audit`
 - A Wayland session, and `kwin_wayland` for the window tests, which host a compositor of
   their own (`LAURUS_HOSTED_COMPOSITOR=skip` passes over them)
+- PipeWire with its headers, and `clang`, which the binding to it is generated with; the sound
+  tests host a server and a `wireplumber` of their own (`LAURUS_HOSTED_SOUND=skip` passes over them)
 - A GPU and driver with Vulkan 1.4 and hardware ray tracing, and the Vulkan validation
   layers for the tests that open a device (`LAURUS_GPU=skip` passes over them)
 - `slangc`, the Slang compiler (the `shader-slang` package), which builds the shaders

@@ -1,0 +1,247 @@
+use std::{
+    env, fs,
+    path::{Path, PathBuf},
+    process::{self, Child, Command, Stdio},
+    sync::atomic::{AtomicUsize, Ordering},
+    thread::sleep,
+    time::{Duration, Instant},
+};
+
+use laurus_audio::Clip;
+
+const HOSTING: &str = "LAURUS_HOSTED_SOUND";
+const SKIPPED: &str = "skip";
+const REMOTE: &str = "PIPEWIRE_REMOTE";
+const NO_BUS: &str = "unix:path=/nonexistent";
+const STARTS_WITHIN: Duration = Duration::from_secs(20);
+const LOOKED_AGAIN_AFTER: Duration = Duration::from_millis(50);
+
+const NO_DEVICES: &str = "wireplumber.profiles = {
+    main = {
+        hardware.audio = disabled
+        hardware.bluetooth = disabled
+        hardware.video-capture = disabled
+    }
+}";
+
+static HOSTED: AtomicUsize = AtomicUsize::new(0);
+
+pub struct Server {
+    running: Vec<Child>,
+    scratch: PathBuf,
+    pub name: String,
+}
+
+fn sink(name: &str, seats: &str) -> String {
+    format!(
+        "{{ factory = adapter args = {{ factory.name = support.null-audio-sink \
+         node.name = \"{name}\" media.class = \"Audio/Sink\" audio.position = [ {seats} ] \
+         object.linger = true }} }}"
+    )
+}
+
+fn configuration(name: &str) -> String {
+    let modules = [
+        "protocol-native args = { sockets = [ { name = \"NAME\" } ] }",
+        "metadata",
+        "spa-node-factory",
+        "client-node",
+        "access",
+        "adapter",
+        "link-factory",
+        "session-manager",
+    ]
+    .map(|module| format!("{{ name = libpipewire-module-{module} }}"))
+    .join("\n")
+    .replace("NAME", name);
+
+    format!(
+        "context.properties = {{ core.daemon = true core.name = \"{name}\" support.dbus = false }}
+         context.spa-libs = {{
+             audio.convert.* = audioconvert/libspa-audioconvert
+             support.* = support/libspa-support
+         }}
+         context.modules = [ {modules} ]
+         context.objects = [ {} {} ]",
+        sink("two", "FL FR"),
+        sink("six", "FL FR FC LFE RL RR"),
+    )
+}
+
+impl Server {
+    pub fn hosted() -> Option<Self> {
+        if env::var(HOSTING).as_deref() == Ok(SKIPPED) {
+            return None;
+        }
+
+        let name = format!(
+            "laurus-test-{}-{}",
+            process::id(),
+            HOSTED.fetch_add(1, Ordering::Relaxed)
+        );
+        let scratch = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(&name);
+        let manners = scratch.join("config/wireplumber/wireplumber.conf.d");
+
+        fs::create_dir_all(&manners).expect("a scratch folder");
+        fs::write(scratch.join("server.conf"), configuration(&name)).expect("a configuration");
+        fs::write(manners.join("no-devices.conf"), NO_DEVICES).expect("a configuration");
+
+        let mut server = Self {
+            running: Vec::new(),
+            scratch,
+            name,
+        };
+
+        let configuration = server.scratch.join("server.conf");
+
+        server.runs("pipewire", &["-c", &configuration.to_string_lossy()]);
+
+        assert!(
+            server.comes_to(|server| server.says("pw-cli", &["info", "0"]).is_some()),
+            "no sound server could be hosted; {HOSTING}={SKIPPED} passes over the tests that need one"
+        );
+
+        server.runs("wireplumber", &[]);
+
+        assert!(
+            server.comes_to(|server| server.default_sink().is_some()),
+            "the hosted sound server names no default"
+        );
+
+        Some(server)
+    }
+
+    fn command(&self, program: &str) -> Command {
+        let mut command = Command::new(program);
+
+        command
+            .env(REMOTE, &self.name)
+            .env("XDG_CONFIG_HOME", self.scratch.join("config"))
+            .env("XDG_STATE_HOME", self.scratch.join("state"))
+            .env("DBUS_SESSION_BUS_ADDRESS", NO_BUS)
+            .env("DBUS_SYSTEM_BUS_ADDRESS", NO_BUS)
+            .stdin(Stdio::null())
+            .stderr(Stdio::null());
+        command
+    }
+
+    fn runs(&mut self, program: &str, args: &[&str]) {
+        let child = self
+            .command(program)
+            .args(args)
+            .stdout(Stdio::null())
+            .spawn()
+            .unwrap_or_else(|error| panic!("{program}: {error}"));
+
+        self.running.push(child);
+    }
+
+    fn says(&self, program: &str, args: &[&str]) -> Option<String> {
+        let output = self.command(program).args(args).output().ok()?;
+
+        (output.status.success() && !output.stdout.is_empty())
+            .then(|| String::from_utf8_lossy(&output.stdout).into_owned())
+    }
+
+    fn default_sink(&self) -> Option<String> {
+        let said = self.says("pw-metadata", &["-n", "default", "0", "default.audio.sink"])?;
+
+        ["two", "six"]
+            .into_iter()
+            .find(|name| said.contains(&format!("\"{name}\"")))
+            .map(str::to_owned)
+    }
+
+    pub fn plays_on(&self, sink: &str) {
+        self.says(
+            "pw-metadata",
+            &[
+                "-n",
+                "default",
+                "0",
+                "default.configured.audio.sink",
+                &format!("{{\"name\":\"{sink}\"}}"),
+                "Spa:String:JSON",
+            ],
+        );
+
+        assert!(
+            self.comes_to(|server| server.default_sink().as_deref() == Some(sink)),
+            "{sink} is not made the default"
+        );
+    }
+
+    pub fn comes_to(&self, holds: impl Fn(&Self) -> bool) -> bool {
+        let began = Instant::now();
+
+        while began.elapsed() < STARTS_WITHIN {
+            if holds(self) {
+                return true;
+            }
+
+            sleep(LOOKED_AGAIN_AFTER);
+        }
+
+        false
+    }
+
+    pub fn heard_on(&self, sink: &str, channels: &str, seconds: f32) -> Clip {
+        let into = self.scratch.join("heard.wav");
+
+        let mut recording = self
+            .command("pw-record")
+            .args(["--target", sink, "--rate", "48000", "--format", "s16"])
+            .args(["--channels", "1", "--channel-map", channels])
+            .args([
+                "-P",
+                "{ stream.capture.sink = true stream.dont-remix = true }",
+            ])
+            .arg(&into)
+            .stdout(Stdio::null())
+            .spawn()
+            .expect("a recorder");
+
+        sleep(Duration::from_secs_f32(seconds));
+        self.interrupts(&recording);
+        recording.wait().expect("the recorder ends");
+
+        read(&into)
+    }
+
+    fn interrupts(&self, child: &Child) {
+        Command::new("kill")
+            .args(["-INT", &child.id().to_string()])
+            .status()
+            .expect("a signal");
+    }
+}
+
+pub fn what_is_left_of(server: &str) -> Vec<PathBuf> {
+    let runtime = PathBuf::from(env::var_os("XDG_RUNTIME_DIR").expect("a runtime folder"));
+
+    fs::read_dir(runtime)
+        .expect("a runtime folder")
+        .filter_map(Result::ok)
+        .filter(|entry| entry.file_name().to_string_lossy().starts_with(server))
+        .map(|entry| entry.path())
+        .collect()
+}
+
+fn read(path: &Path) -> Clip {
+    Clip::read(fs::read(path).expect("a recording"), Some("wav")).expect("a sound")
+}
+
+impl Drop for Server {
+    fn drop(&mut self) {
+        for child in self.running.iter_mut().rev() {
+            child.kill().ok();
+            child.wait().ok();
+        }
+
+        for left in what_is_left_of(&self.name) {
+            fs::remove_file(left).ok();
+        }
+
+        fs::remove_dir_all(&self.scratch).ok();
+    }
+}

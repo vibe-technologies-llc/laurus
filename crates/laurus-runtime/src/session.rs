@@ -7,12 +7,13 @@ use std::{
 };
 
 use laurus_asset::Wanted;
+use laurus_audio::{Desk, desk_and_mixer};
 use laurus_color::ImageDescription;
 use laurus_platform::{Event, Request, Size, Wait, Window as _};
 use laurus_render::{Complaints, Drawn, Eye, Renderer, Seen, Shot, Showing, Validation, View};
 
 use crate::{
-    backend::Window,
+    backend::{Sink, Window},
     error::{Error, Result},
     game::{Asked, Bound, Game, Seat},
     governor::{A_SIXTIETH, Governor, time_for},
@@ -47,8 +48,14 @@ struct Playing {
     last: Instant,
 }
 
+struct Sounding {
+    desk: Desk,
+    _sink: Sink,
+}
+
 pub struct Session {
     shown: Shown,
+    sounding: Option<Sounding>,
     renderer: Renderer,
     window: Window,
     events: Vec<Event>,
@@ -122,12 +129,29 @@ impl Session {
 
         Ok(Self {
             shown: Shown::Pattern,
+            sounding: None,
             renderer,
             window,
             events: Vec::new(),
             time_of_a_frame: A_SIXTIETH,
             not_declarable: None,
         })
+    }
+
+    #[must_use]
+    pub fn with_sound(mut self, application: &str) -> Self {
+        let (desk, mixer) = desk_and_mixer();
+
+        match Sink::open(application, None, mixer) {
+            Ok(sink) => self.sounding = Some(Sounding { desk, _sink: sink }),
+
+            Err(error) => tracing::warn!(
+                error = &error as &dyn std::error::Error,
+                "nothing will be heard"
+            ),
+        }
+
+        self
     }
 
     pub fn play(
@@ -137,7 +161,7 @@ impl Session {
         folders: Folders,
         game: Game,
     ) -> Result<()> {
-        self.give_up_the_opening();
+        self.give_up_what_is_shown();
 
         let wanted = Wanted::default();
         let heeded = wanted.clone();
@@ -166,10 +190,19 @@ impl Session {
         Ok(())
     }
 
-    fn give_up_the_opening(&mut self) {
-        if let Shown::Opening(opening) = mem::replace(&mut self.shown, Shown::Pattern) {
-            opening.wanted.give_up();
-            opening.stage.join().ok();
+    fn give_up_what_is_shown(&mut self) {
+        match mem::replace(&mut self.shown, Shown::Pattern) {
+            Shown::Pattern => {}
+
+            Shown::Opening(opening) => {
+                opening.wanted.give_up();
+                opening.stage.join().ok();
+            }
+
+            Shown::Playing(mut playing) => playing
+                .stage
+                .sounds
+                .fall_silent(self.sounding.as_mut().map(|sounding| &mut sounding.desk)),
         }
     }
 
@@ -283,6 +316,12 @@ impl Session {
 
                 let view = playing.view();
 
+                playing.stage.hear(
+                    self.sounding.as_mut().map(|sounding| &mut sounding.desk),
+                    &view,
+                    since_the_last,
+                );
+
                 Showing::World(Box::new(Seen {
                     world: &playing.stage.world,
                     eye: &mut playing.eye,
@@ -320,6 +359,6 @@ impl Session {
 
 impl Drop for Session {
     fn drop(&mut self) {
-        self.give_up_the_opening();
+        self.give_up_what_is_shown();
     }
 }

@@ -11,9 +11,13 @@ mod governor;
 #[cfg(target_os = "linux")]
 mod person;
 #[cfg(target_os = "linux")]
+mod roots;
+#[cfg(target_os = "linux")]
 mod scripts;
 #[cfg(target_os = "linux")]
 mod session;
+#[cfg(target_os = "linux")]
+mod sound;
 #[cfg(target_os = "linux")]
 mod stage;
 #[cfg(target_os = "linux")]
@@ -32,5 +36,6 @@ pub use crate::{
     game::{Asked, Bound, Fixed, Game, Phase, Plugin, Seat, Taped},
     person::Person,
     session::{Session, Step},
+    sound::Sound,
     stage::{Folders, Named, Stage},
 };

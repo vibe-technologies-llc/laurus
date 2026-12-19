@@ -1,0 +1,474 @@
+use std::{
+    cell::RefCell,
+    collections::BTreeMap,
+    io::Cursor,
+    rc::Rc,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+        mpsc::{self, Receiver, RecvTimeoutError},
+    },
+    thread::{Builder, JoinHandle},
+    time::Duration,
+};
+
+use laurus_audio::{Mixer, RATE, Speakers};
+use parking_lot::Mutex;
+use pipewire::{
+    channel,
+    context::ContextRc,
+    core::{CoreRc, PW_ID_CORE},
+    keys,
+    main_loop::MainLoopRc,
+    metadata::{Metadata, MetadataListener},
+    node::{Node, NodeChangeMask, NodeListener},
+    properties::{PropertiesBox, properties},
+    registry::{GlobalObject, RegistryRc},
+    spa::{
+        param::audio::{AudioFormat, AudioInfoRaw, MAX_CHANNELS},
+        pod::{Object, Pod, Value, serialize::PodSerializer},
+        sys,
+        utils::{Direction, dict::DictRef},
+    },
+    stream::{Stream, StreamFlags, StreamListener, StreamRc},
+    types::ObjectType,
+};
+
+use crate::{
+    error::{Error, Result},
+    speakers::{POSITION, channel_of, described},
+};
+
+const PLAYS_SOUND: &str = "laurus-sound";
+const FRAMES_AT_A_TIME: u32 = 512;
+const TRIES_AGAIN_AFTER: Duration = Duration::from_secs(2);
+const DEFAULTS: &str = "default";
+const DEFAULT_SINK: &str = "default.audio.sink";
+const A_SINK: &str = "Audio/Sink";
+const REMOTE: &str = "remote.name";
+
+struct Stop;
+
+#[derive(Default)]
+struct Leaving {
+    quit: Mutex<Option<channel::Sender<Stop>>>,
+    is_over: AtomicBool,
+}
+
+pub struct Sink {
+    stop: mpsc::Sender<Stop>,
+    leaving: Arc<Leaving>,
+    thread: Option<JoinHandle<()>>,
+}
+
+#[derive(Clone)]
+struct Wanted {
+    application: String,
+    server: Option<String>,
+    mixer: Arc<Mutex<Mixer>>,
+}
+
+struct Playing {
+    _listener: StreamListener<Arc<Mutex<Mixer>>>,
+    stream: StreamRc,
+}
+
+struct Kept {
+    _node: Node,
+    _listener: NodeListener,
+}
+
+#[derive(Default)]
+struct Room {
+    default: Option<String>,
+    sinks: BTreeMap<u32, (String, Option<Speakers>)>,
+    nodes: BTreeMap<u32, Kept>,
+    defaults: Option<(Metadata, MetadataListener)>,
+    is_known: bool,
+    sits_before: Option<Speakers>,
+    playing: Option<Playing>,
+}
+
+#[derive(Clone)]
+struct Player {
+    wanted: Wanted,
+    core: CoreRc,
+    room: Rc<RefCell<Room>>,
+}
+
+fn is_named(props: Option<&DictRef>, key: &str) -> Option<String> {
+    props?.get(key).map(str::to_owned)
+}
+
+fn name_in(value: &str) -> Option<String> {
+    let value: serde_json::Value = serde_json::from_str(value).ok()?;
+
+    value.get("name")?.as_str().map(str::to_owned)
+}
+
+fn form_of(speakers: &Speakers) -> Result<Vec<u8>> {
+    let mut form = AudioInfoRaw::new();
+    let mut positions = [0; MAX_CHANNELS];
+
+    for (position, seat) in positions.iter_mut().zip(speakers.seats()) {
+        *position = channel_of(*seat);
+    }
+
+    form.set_format(AudioFormat::F32LE);
+    form.set_rate(RATE);
+    form.set_channels(speakers.count() as u32);
+    form.set_position(positions);
+
+    let object = Value::Object(Object {
+        type_: sys::SPA_TYPE_OBJECT_Format,
+        id: sys::SPA_PARAM_EnumFormat,
+        properties: form.into(),
+    });
+
+    PodSerializer::serialize(Cursor::new(Vec::new()), &object)
+        .map(|(written, _)| written.into_inner())
+        .map_err(|_| Error::FormNotWritten)
+}
+
+fn fills(stream: &Stream, mixer: &Mutex<Mixer>) {
+    let Some(mut buffer) = stream.dequeue_buffer() else {
+        return;
+    };
+    let wanted = buffer.requested() as usize;
+    let Some(data) = buffer.datas_mut().first_mut() else {
+        return;
+    };
+    let mut stride = 0;
+    let mut filled = 0;
+
+    if let Some(bytes) = data.data()
+        && let Some(mut mixer) = mixer.try_lock()
+    {
+        stride = mixer.bytes_of_a_frame();
+
+        let room = bytes.len() / stride;
+        let frames = if wanted == 0 { room } else { wanted.min(room) };
+
+        filled = mixer.fill_bytes(&mut bytes[..frames * stride]);
+    }
+
+    let chunk = data.chunk_mut();
+
+    *chunk.offset_mut() = 0;
+    *chunk.stride_mut() = stride as i32;
+    *chunk.size_mut() = (filled * stride) as u32;
+}
+
+impl Player {
+    fn speakers(&self) -> Speakers {
+        let room = self.room.borrow();
+
+        room.default
+            .as_ref()
+            .and_then(|default| room.sinks.values().find(|(name, _)| name == default))
+            .and_then(|(_, speakers)| speakers.clone())
+            .unwrap_or_default()
+    }
+
+    fn begun(&self, speakers: &Speakers) -> Result<Playing> {
+        let no_stream = |source| Error::NoStream { source };
+        let form = form_of(speakers)?;
+
+        let stream = StreamRc::new(
+            self.core.clone(),
+            &self.wanted.application,
+            properties! {
+                *keys::MEDIA_TYPE => "Audio",
+                *keys::MEDIA_CATEGORY => "Playback",
+                *keys::MEDIA_ROLE => "Game",
+                *keys::NODE_NAME => self.wanted.application.as_str(),
+                *keys::NODE_LATENCY => format!("{FRAMES_AT_A_TIME}/{RATE}"),
+            },
+        )
+        .map_err(no_stream)?;
+        let listener = stream
+            .add_local_listener_with_user_data(self.wanted.mixer.clone())
+            .process(|stream, mixer| fills(stream, mixer))
+            .register()
+            .map_err(no_stream)?;
+
+        stream
+            .connect(
+                Direction::Output,
+                None,
+                StreamFlags::AUTOCONNECT | StreamFlags::MAP_BUFFERS | StreamFlags::RT_PROCESS,
+                &mut [Pod::from_bytes(&form).ok_or(Error::FormNotWritten)?],
+            )
+            .map_err(no_stream)?;
+
+        Ok(Playing {
+            _listener: listener,
+            stream,
+        })
+    }
+
+    fn follows_the_room(&self) {
+        if !self.room.borrow().is_known {
+            return;
+        }
+
+        let speakers = self.speakers();
+
+        if self.room.borrow().sits_before.as_ref() == Some(&speakers) {
+            return;
+        }
+
+        if let Some(playing) = self.room.borrow_mut().playing.take() {
+            playing.stream.disconnect().ok();
+        }
+
+        self.wanted.mixer.lock().sits_before(speakers.clone());
+
+        match self.begun(&speakers) {
+            Ok(playing) => {
+                tracing::info!(speakers = ?speakers.seats(), "sound plays");
+                self.room.borrow_mut().playing = Some(playing);
+            }
+
+            Err(error) => tracing::warn!(
+                error = &error as &dyn std::error::Error,
+                "nothing will be heard"
+            ),
+        }
+
+        self.room.borrow_mut().sits_before = Some(speakers);
+    }
+
+    fn meets(&self, registry: &RegistryRc, object: &GlobalObject<&DictRef>) {
+        match object.type_ {
+            ObjectType::Node
+                if is_named(object.props, *keys::MEDIA_CLASS).as_deref() == Some(A_SINK) =>
+            {
+                let Ok(node) = registry.bind::<Node, _>(object) else {
+                    return;
+                };
+                let Some(name) = is_named(object.props, *keys::NODE_NAME) else {
+                    return;
+                };
+                let (id, player) = (object.id, self.clone());
+
+                let listener = node
+                    .add_listener_local()
+                    .info(move |info| {
+                        if !info.change_mask().contains(NodeChangeMask::PROPS) {
+                            return;
+                        }
+
+                        let speakers =
+                            is_named(info.props(), POSITION).and_then(|said| described(&said));
+
+                        player
+                            .room
+                            .borrow_mut()
+                            .sinks
+                            .insert(id, (name.clone(), speakers));
+                        player.follows_the_room();
+                    })
+                    .register();
+
+                self.room.borrow_mut().nodes.insert(
+                    id,
+                    Kept {
+                        _node: node,
+                        _listener: listener,
+                    },
+                );
+            }
+
+            ObjectType::Metadata
+                if is_named(object.props, "metadata.name").as_deref() == Some(DEFAULTS) =>
+            {
+                let Ok(defaults) = registry.bind::<Metadata, _>(object) else {
+                    return;
+                };
+                let player = self.clone();
+
+                let listener = defaults
+                    .add_listener_local()
+                    .property(move |subject, key, _, value| {
+                        if subject == PW_ID_CORE && key == Some(DEFAULT_SINK) {
+                            player.room.borrow_mut().default = value.and_then(name_in);
+                            player.follows_the_room();
+                        }
+
+                        0
+                    })
+                    .register();
+
+                self.room.borrow_mut().defaults = Some((defaults, listener));
+            }
+
+            _ => {}
+        }
+    }
+}
+
+fn played(wanted: &Wanted, leaving: &Leaving, said: &dyn Fn()) -> Result<()> {
+    let no_server = |source| Error::NoServer { source };
+
+    let main = MainLoopRc::new(None).map_err(no_server)?;
+    let context = ContextRc::new(&main, None).map_err(no_server)?;
+
+    let server = wanted.server.as_ref().map(|server| {
+        let mut properties = PropertiesBox::new();
+
+        properties.insert(REMOTE, server.as_str());
+        properties
+    });
+    let core = context.connect_rc(server).map_err(no_server)?;
+    let registry = core.get_registry_rc().map_err(no_server)?;
+
+    let player = Player {
+        wanted: wanted.clone(),
+        core: core.clone(),
+        room: Rc::default(),
+    };
+
+    let (sender, receiver) = channel::channel();
+    let stops = main.clone();
+
+    let _stopped = receiver.attach(main.loop_(), move |Stop| stops.quit());
+
+    *leaving.quit.lock() = Some(sender);
+
+    if leaving.is_over.load(Ordering::SeqCst) {
+        return Ok(());
+    }
+
+    let met = player.clone();
+    let introduces = registry.downgrade();
+    let left = player.clone();
+
+    let _meeting = registry
+        .add_listener_local()
+        .global(move |object| {
+            if let Some(registry) = introduces.upgrade() {
+                met.meets(&registry, object);
+            }
+        })
+        .global_remove(move |id| {
+            let kept = {
+                let mut room = left.room.borrow_mut();
+
+                room.sinks.remove(&id);
+                room.nodes.remove(&id)
+            };
+
+            drop(kept);
+        })
+        .register();
+
+    let known = player.clone();
+    let asked_again = core.downgrade();
+    let first = core.sync(0).map_err(no_server)?;
+    let second = RefCell::new(None);
+    let lost = main.clone();
+
+    let _answers = core
+        .add_listener_local()
+        .done(move |id, heard| {
+            if id != PW_ID_CORE {
+                return;
+            }
+
+            if heard == first {
+                *second.borrow_mut() = asked_again.upgrade().and_then(|core| core.sync(0).ok());
+            } else if Some(heard) == *second.borrow() {
+                known.room.borrow_mut().is_known = true;
+                known.follows_the_room();
+            }
+        })
+        .error(move |id, _, code, message| {
+            tracing::warn!(id, code, message, "the sound server complains");
+
+            if id == PW_ID_CORE {
+                lost.quit();
+            }
+        })
+        .register();
+
+    said();
+    main.run();
+
+    let room = player.room.take();
+
+    drop(room);
+    leaving.quit.lock().take();
+
+    Ok(())
+}
+
+impl Sink {
+    pub fn open(application: &str, server: Option<&str>, mixer: Mixer) -> Result<Self> {
+        let wanted = Wanted {
+            application: application.to_owned(),
+            server: server.map(str::to_owned),
+            mixer: Arc::new(Mutex::new(mixer)),
+        };
+        let leaving = Arc::new(Leaving::default());
+        let leaves = leaving.clone();
+        let (stop, stopped) = mpsc::channel();
+        let (says, said) = mpsc::channel();
+
+        let thread = Builder::new()
+            .name(PLAYS_SOUND.to_owned())
+            .spawn(move || plays_until_told(&wanted, &leaves, &stopped, &says))
+            .map_err(|source| Error::NoThread { source })?;
+
+        said.recv().unwrap_or(Err(Error::EndedAtOnce))?;
+
+        Ok(Self {
+            stop,
+            leaving,
+            thread: Some(thread),
+        })
+    }
+}
+
+fn plays_until_told(
+    wanted: &Wanted,
+    leaving: &Leaving,
+    stopped: &Receiver<Stop>,
+    says: &mpsc::Sender<Result<()>>,
+) {
+    pipewire::init();
+
+    let begins = || {
+        says.send(Ok(())).ok();
+    };
+
+    if let Err(error) = played(wanted, leaving, &begins) {
+        says.send(Err(error)).ok();
+
+        return;
+    }
+
+    while matches!(
+        stopped.recv_timeout(TRIES_AGAIN_AFTER),
+        Err(RecvTimeoutError::Timeout)
+    ) {
+        if played(wanted, leaving, &|| ()).is_ok() {
+            tracing::info!("the sound server had gone and was spoken to again");
+        }
+    }
+}
+
+impl Drop for Sink {
+    fn drop(&mut self) {
+        self.leaving.is_over.store(true, Ordering::SeqCst);
+        self.stop.send(Stop).ok();
+
+        if let Some(quit) = self.leaving.quit.lock().take() {
+            quit.send(Stop).ok();
+        }
+
+        if let Some(thread) = self.thread.take() {
+            thread.join().ok();
+        }
+    }
+}

@@ -2,12 +2,13 @@ use bevy_ecs::{entity::Entity, hierarchy::ChildOf, world::World};
 use glam::{DVec3, Vec3};
 use laurus_input::{Now, Reads, Source};
 use laurus_physics::{Body, Moving, Physics, Touches, Walker, Walking};
-use laurus_scene::Part as _;
+use laurus_scene::{Part, Place, Standing, Value};
 use laurus_script::{Call, Hook, Refusal, Said, Takes, Verb, scripts_touch};
 
 use crate::{
     game::{Asked, Bound, Seat},
     person::{Person, speed_of_a_leap},
+    sound::{GoesWhenHeard, Sound},
 };
 
 pub const SCRIPTED: &str = "scripted";
@@ -59,6 +60,15 @@ pub const VERBS: &[Verb] = &[
             ("farthest", Takes::Number),
         ],
         does: ray,
+    },
+    Verb {
+        name: "play",
+        takes: &[
+            ("sound", Takes::Text),
+            ("at", Takes::Vector),
+            ("decibels", Takes::Number),
+        ],
+        does: play,
     },
     Verb {
         name: "velocity",
@@ -200,6 +210,30 @@ fn ray(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
             .into(),
         )
     }))
+}
+
+fn play(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
+    let at = call.vector(1)?;
+    let mut place = Place::default();
+    let mut sound = Sound::default();
+
+    let of_a_part = |part| move |source| Refusal::Part { part, source };
+
+    place
+        .set("at", &Value::Three(at.to_array()))
+        .map_err(of_a_part(Place::NAME))?;
+    sound
+        .set("decibels", &Value::Number(call.number(2)?))
+        .map_err(of_a_part(Sound::NAME))?;
+    call.text(0)?.clone_into(&mut sound.file);
+
+    let standing = Standing {
+        at,
+        ..Standing::default()
+    };
+    let made = world.spawn((place, standing, sound, GoesWhenHeard)).id();
+
+    Ok(Said::Entity(made))
 }
 
 fn moving(world: &World, call: &Call<'_>) -> Result<Moving, Refusal> {

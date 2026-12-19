@@ -9,6 +9,9 @@ sun_bearing = 285.0
 visibility = 160.0
 forward = 0.6
 
+[entities.night]
+sound = { file = "sounds/night-air.ogg", loops = true, decibels = -17.0, everywhere = true }
+
 [entities.sponza]
 model.file = "Sponza/Sponza.gltf"
 solid.shape = "mesh"
@@ -40,6 +43,7 @@ script = { file = "scripts/lantern.rhai", sways = 11.0, seconds_to_and_fro = 2.0
 parent = "hook-1"
 place.at = [0.0, -0.7, 0.0]
 lamp = { lumens = 1100.0, kelvin = 2000.0, radius = 0.06 }
+sound = { file = "sounds/flame.ogg", loops = true, decibels = -1.0, pitch = 0.90 }
 
 [entities.hook-2]
 place.at = [-3.0, 3.3, -4.2]
@@ -49,6 +53,7 @@ script = { file = "scripts/lantern.rhai", sways = 9.0, seconds_to_and_fro = 2.16
 parent = "hook-2"
 place.at = [0.0, -0.7, 0.0]
 lamp = { lumens = 1100.0, kelvin = 2000.0, radius = 0.06 }
+sound = { file = "sounds/flame.ogg", loops = true, decibels = -1.0, pitch = 0.94 }
 
 [entities.hook-3]
 place.at = [3.0, 3.3, -4.2]
@@ -58,6 +63,7 @@ script = { file = "scripts/lantern.rhai", sways = 7.0, seconds_to_and_fro = 2.29
 parent = "hook-3"
 place.at = [0.0, -0.7, 0.0]
 lamp = { lumens = 1100.0, kelvin = 2000.0, radius = 0.06 }
+sound = { file = "sounds/flame.ogg", loops = true, decibels = -1.0, pitch = 0.98 }
 
 [entities.hook-4]
 place.at = [9.0, 3.3, -4.2]
@@ -67,6 +73,7 @@ script = { file = "scripts/lantern.rhai", sways = 12.0, seconds_to_and_fro = 2.4
 parent = "hook-4"
 place.at = [0.0, -0.7, 0.0]
 lamp = { lumens = 1100.0, kelvin = 2000.0, radius = 0.06 }
+sound = { file = "sounds/flame.ogg", loops = true, decibels = -1.0, pitch = 1.02 }
 
 [entities.hook-5]
 place.at = [-9.0, 3.3, 4.2]
@@ -76,6 +83,7 @@ script = { file = "scripts/lantern.rhai", sways = 10.0, seconds_to_and_fro = 2.5
 parent = "hook-5"
 place.at = [0.0, -0.7, 0.0]
 lamp = { lumens = 1100.0, kelvin = 2000.0, radius = 0.06 }
+sound = { file = "sounds/flame.ogg", loops = true, decibels = -1.0, pitch = 1.06 }
 
 [entities.hook-6]
 place.at = [-3.0, 3.3, 4.2]
@@ -85,6 +93,7 @@ script = { file = "scripts/lantern.rhai", sways = 8.0, seconds_to_and_fro = 2.68
 parent = "hook-6"
 place.at = [0.0, -0.7, 0.0]
 lamp = { lumens = 1100.0, kelvin = 2000.0, radius = 0.06 }
+sound = { file = "sounds/flame.ogg", loops = true, decibels = -1.0, pitch = 1.10 }
 
 [entities.hook-7]
 place.at = [3.0, 3.3, 4.2]
@@ -94,6 +103,7 @@ script = { file = "scripts/lantern.rhai", sways = 6.0, seconds_to_and_fro = 2.81
 parent = "hook-7"
 place.at = [0.0, -0.7, 0.0]
 lamp = { lumens = 1100.0, kelvin = 2000.0, radius = 0.06 }
+sound = { file = "sounds/flame.ogg", loops = true, decibels = -1.0, pitch = 1.14 }
 
 [entities.hook-8]
 place.at = [9.0, 3.3, 4.2]
@@ -103,3 +113,4 @@ script = { file = "scripts/lantern.rhai", sways = 11.0, seconds_to_and_fro = 2.9
 parent = "hook-8"
 place.at = [0.0, -0.7, 0.0]
 lamp = { lumens = 1100.0, kelvin = 2000.0, radius = 0.06 }
+sound = { file = "sounds/flame.ogg", loops = true, decibels = -1.0, pitch = 1.18 }

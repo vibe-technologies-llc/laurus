@@ -76,6 +76,20 @@ pub enum Error {
     },
     #[error("the script {} is {bytes} bytes long, which no script is", path.display())]
     ScriptTooLarge { path: PathBuf, bytes: u64 },
+    #[error("the sound {} could not be read", path.display())]
+    ReadingASound {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
+    #[error("the sound {} is {bytes} bytes long, which no sound is", path.display())]
+    SoundTooLarge { path: PathBuf, bytes: u64 },
+    #[error("the sound {} cannot be played", path.display())]
+    Sound {
+        path: PathBuf,
+        #[source]
+        source: laurus_audio::Error,
+    },
     #[error("a script cannot be run")]
     Script {
         #[source]

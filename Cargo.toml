@@ -41,9 +41,11 @@ blake3 = { version = "1.8.9", default-features = false, features = ["std", "pure
 glam = { version = "0.34.3", default-features = false, features = ["std", "f64"] }
 laurus-core = { version = "0.1.0", path = "crates/laurus-core" }
 laurus-asset = { version = "0.1.0", path = "crates/laurus-asset" }
+laurus-audio = { version = "0.1.0", path = "crates/laurus-audio" }
 laurus-color = { version = "0.1.0", path = "crates/laurus-color" }
 laurus-input = { version = "0.1.0", path = "crates/laurus-input" }
 laurus-physics = { version = "0.1.0", path = "crates/laurus-physics" }
+laurus-pipewire = { version = "0.1.0", path = "crates/laurus-pipewire" }
 laurus-platform = { version = "0.1.0", path = "crates/laurus-platform" }
 laurus-render = { version = "0.1.0", path = "crates/laurus-render" }
 laurus-runtime = { version = "0.1.0", path = "crates/laurus-runtime" }
@@ -55,6 +57,7 @@ laurus-wayland = { version = "0.1.0", path = "crates/laurus-wayland" }
 serde = { version = "1.0.230", default-features = false, features = ["derive", "std"] }
 serde_json = { version = "1.0.157", default-features = false, features = ["std"] }
 png = { version = "0.18.1", default-features = false }
+pipewire = { version = "0.10.1", default-features = false, features = ["v0_3_49"] }
 rapier3d-f64 = { version = "0.36.1", default-features = false, features = ["dim3", "f64", "std"] }
 rayon = { version = "1.12.0", default-features = false }
 rhai = {
@@ -62,7 +65,13 @@ rhai = {
     default-features = false,
     features = ["default", "sync", "no_module", "no_time", "no_closure"]
 }
+rtrb = { version = "0.4.1", default-features = false, features = ["std"] }
 rustix = { version = "1.1.6", default-features = false, features = ["std", "event"] }
+symphonia = {
+    version = "0.6.1",
+    default-features = false,
+    features = ["flac", "mp3", "ogg", "opt-simd", "pcm", "vorbis", "wav"]
+}
 tracing = { version = "0.1.45", default-features = false, features = ["std"] }
 tracing-subscriber = { version = "0.3.24", default-features = false, features = ["ansi", "fmt"] }
 wayland-client = { version = "0.31.15", default-features = false, features = ["system"] }
@@ -90,6 +99,9 @@ opt-level = 1
 debug = false
 
 [profile.dev.package.laurus-asset]
+opt-level = 3
+
+[profile.dev.package.laurus-audio]
 opt-level = 3
 
 [profile.release]

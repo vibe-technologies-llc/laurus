@@ -1,0 +1,76 @@
+---
+paths:
+  - "crates/laurus-audio/**"
+  - "crates/laurus-pipewire/**"
+  - "crates/laurus-runtime/**"
+  - "scenes/**"
+---
+
+# Sound
+
+Three parts that never wait on each other: the world says what sounds (`Sounds`, in
+`laurus-runtime`), the `Desk` passes it on, and the `Mixer` makes samples wherever a backend asks
+for them (`Sink`, in `laurus-pipewire`).
+
+## The mixer
+
+- **The sound callback is a real-time thread**: it takes no lock it could wait for, allocates
+  nothing, frees nothing and logs nothing. The `Desk` and the `Mixer` (`desk_and_mixer`) share two
+  rings of a fixed size and nothing else; a `Clip` a voice is done with goes back through one of
+  them, so the last hold on it is let go outside.
+- **The mixer works in blocks of 64 frames at `RATE`**, 48 kHz, in as many speakers as the sink
+  has. A voice is read between its samples by a windowed sinc, dulled by two poles, panned over the
+  `Speakers` by their bearings and faded over 12 ms whenever what is heard of it changes, so nothing
+  clicks. The limiter after it is the only place loudness is bent.
+- **At most `MOST_VOICES`, the loudest.** All 64 cost about 9% of one core in a release build.
+  `laurus-audio` is built at `opt-level = 3` even for `dev`, as the callback is not in time at 0.
+- **`Ears::hear` is where a place becomes what is heard**: half as loud twice as far away, duller
+  with distance, higher as it nears, muffled behind a wall. It is arithmetic over plain numbers
+  and is tested as such. Sound that is `everywhere` skips all of it and keeps its own channels.
+- **A clip is read whole and capped** (`Clip::read`): WAV, FLAC, Ogg Vorbis and MP3, one or two
+  channels, a quarter of an hour at most. Longer music waits for streaming.
+
+## In a world
+
+- **`sound` is a part**: `file`, `plays`, `loops`, `decibels` (as it is heard a metre away), `pitch`,
+  `across` (within it a sound is all around) and `everywhere`. A file is found as a model is,
+  beside the scene or among the sources and never outside them (`Roots`).
+- **Where a sound has come to is the world's to know, not the mixer's.** `Sounds` counts on
+  while nothing is audible or no sink is open, so `plays` turns false at the same time on a machine
+  with no sound (`a_sound_ends_though_nothing_can_be_heard`), and one that comes into earshot is
+  heard from where it has got to. Setting `plays` again begins it again.
+- **The world's clock is the sound's**: paused is silent, half as fast is an octave lower. What is
+  `everywhere` keeps real time and pauses with the rest.
+- **A wall is a ray from the sound to the ears**, passing over what makes the sound and stopping
+  short of the listener's own body.
+- **What a scene names is read before it opens**; what a script names later is read on a thread of
+  its own and is heard when it is there. One that is missing or makes no sense is said once and is
+  over at once.
+- **`play(file, at, decibels)`** is the verb for a sound that happens once: it makes an entity
+  that goes when it has been heard (`GoesWhenHeard`).
+- **Only the `laurus` command asks for sound** (`Session::with_sound`). A session, a capture or a
+  test makes none by itself, and a sink that does not open is a warning and a silent game.
+
+## PipeWire
+
+- **A native client**, not PulseAudio or ALSA compatibility, on the C library
+  (`dependencies.md` says why). `Sink` owns a thread with PipeWire's loop on it; nothing of the
+  library leaves the crate.
+- **The stream is made in the shape of the sink it is heard from.** The default sink's
+  `audio.position` is read through the registry and the metadata, and the stream is made again when
+  the default or its speakers change, so six speakers get six channels mixed for where they stand
+  and not a stereo picture spread by the server
+  (`a_tone_is_heard_from_its_side_and_from_the_speakers_one_changes_to`).
+- **An `info` event carries only what changed**: one whose change mask lacks the properties comes
+  with none, which is not the same as a sink with no position.
+- **A server that goes away is waited for** and the stream made again; the game goes on.
+
+### Testing sound
+
+**No test plays on the speakers of whoever runs it.** `crates/laurus-pipewire/tests/served.rs`
+hosts a PipeWire and a WirePlumber of its own (`Server`), with its devices turned off, no session
+bus, and sinks that only pretend, and records from their monitors. Its socket is named in the runtime
+folder, since a path of more than 108 bytes is no socket, and goes with it
+(`a_hosted_server_leaves_nothing_in_the_runtime_folder`). The tests fail where none can be
+hosted; `LAURUS_HOSTED_SOUND=skip` passes over them. Everything above the sink is tested by filling
+from the `Mixer` by hand.

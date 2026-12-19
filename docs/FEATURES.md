@@ -159,7 +159,7 @@ distance. One system decides it for everything the frame pays for, and one gover
 - [M] **Import, further.** glTF is read (`asset.md`). Left: animation and skins, vertex colours,
   texture transforms and a second set of coordinates, sparse and compressed meshes, the other
   material extensions; images that are not glTF's with their colour tags read, and chromatic
-  adaptation for a source whose white is not the working space's; audio; fonts. Pure-Rust
+  adaptation for a source whose white is not the working space's; fonts. Pure-Rust
   readers throughout (hans imported models through a C++ library).
 - [L] **Automatic mesh optimization.** The cook optimizes every mesh with nothing authored
   and nothing to remember to run. It welds vertices that are the same and drops degenerate
@@ -242,9 +242,13 @@ distance. One system decides it for everything the frame pays for, and one gover
 
 ## Sound
 
-- [L] **The mixer and the PipeWire sink.** A real-time callback that never locks or
-  allocates, decoding by pure-Rust codecs, more than two channels (hans's mixer was stereo
-  only).
+- [M] **Music, streamed.** A clip is read whole and capped at a quarter of an hour. Longer sound is
+  decoded ahead on a thread of its own into a ring the mixer reads, with Opus once a pure-Rust
+  decoder is weighed.
+- [S] **Volumes a person sets**: music, voices and the rest as groups a `sound` belongs to, kept among
+  the person's settings.
+- [M] **Two ears.** Headphones get the same panning as two speakers; a sink that says it is
+  headphones could be given the delay, the shadow of the head and the colour of the ear.
 - [M] **Acoustics traced against the same world** the renderer traces.
 
 ## Platform

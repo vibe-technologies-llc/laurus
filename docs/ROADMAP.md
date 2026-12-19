@@ -33,6 +33,5 @@ hans (`~/workspace/hans`, the earlier engine) learnt the hard way.
 Chosen for 0.1.0, in the order they depend on each other: a game played in the pictures the
 renderer already makes, and an editor to build one with. Each is described in `FEATURES.md`.
 
-- [L · 0.1.0] **The mixer and the PipeWire sink** (*Sound*).
 - [L · 0.1.0] **Prefabs** (*Scene and runtime*).
 - [L · 0.1.0] **The editor shell** (*Editor*).
