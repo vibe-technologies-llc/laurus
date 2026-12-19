@@ -21,6 +21,7 @@ const SCRATCH_HOMES: [(&str, &str); 4] = [
 ];
 const SESSION_BUS: &str = "DBUS_SESSION_BUS_ADDRESS";
 const OUTPUT_LAYOUT: &str = "config/kwinoutputconfig.json";
+const INPUT_SOCKET: &str = "kwin-xwayland-eis-socket";
 const STARTS_WITHIN: Duration = Duration::from_secs(20);
 const LOOKED_AGAIN_AFTER: Duration = Duration::from_millis(20);
 
@@ -118,13 +119,30 @@ fn output_layout(scale: &str) -> String {
     )
 }
 
+impl Compositor {
+    pub fn left_in_the_runtime_folder(&self) -> [PathBuf; 4] {
+        let input_socket = self
+            .socket
+            .with_file_name(format!("{INPUT_SOCKET}.{}", self.running.id()));
+
+        [
+            self.socket.clone(),
+            self.socket.with_extension("lock"),
+            input_socket.with_added_extension("lock"),
+            input_socket,
+        ]
+    }
+}
+
 impl Drop for Compositor {
     fn drop(&mut self) {
         self.running.kill().ok();
         self.running.wait().ok();
 
         fs::remove_dir_all(&self.scratch).ok();
-        fs::remove_file(&self.socket).ok();
-        fs::remove_file(self.socket.with_extension("lock")).ok();
+
+        for left in self.left_in_the_runtime_folder() {
+            fs::remove_file(left).ok();
+        }
     }
 }

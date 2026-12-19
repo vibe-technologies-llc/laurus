@@ -105,7 +105,9 @@ off the desktop it runs on:
   the live compositor's otherwise.
 - **No session bus**: `DBUS_SESSION_BUS_ADDRESS` names a socket that does not exist, so
   nothing on the live bus is activated or renamed.
-- **Stopped through its own child handle**, never by name.
+- **Stopped through its own child handle**, never by name, and what it left in the runtime
+  folder is removed with it: its socket, the socket's lock, and the input socket KWin names
+  after its own process id (`a_hosted_compositor_leaves_nothing_in_the_runtime_folder`).
 
 The output's scale is seeded through that layout file (`output_layout`), since KWin 6.8's
 virtual backend takes `--scale` as a larger mode and leaves the scale at one. The tests fail

@@ -192,3 +192,24 @@ fn a_socket_nothing_answers_on_is_no_session() {
         refused.err()
     );
 }
+
+#[test]
+fn a_hosted_compositor_leaves_nothing_in_the_runtime_folder() {
+    let Some(compositor) = Compositor::hosted("1") else {
+        return;
+    };
+
+    let window = Window::open_over(compositor.connection(), &request(640, 480));
+    let left = compositor.left_in_the_runtime_folder();
+    let were_there = left.iter().filter(|left| left.exists()).count();
+
+    assert!(window.is_ok(), "{:?}", window.err());
+    assert!(were_there >= 3, "only {were_there} of {left:?} were there");
+
+    drop(window);
+    drop(compositor);
+
+    let remain: Vec<_> = left.iter().filter(|left| left.exists()).collect();
+
+    assert!(remain.is_empty(), "{remain:?}");
+}
