@@ -76,6 +76,10 @@ goes in the window, which events the world hears and where the eye stands.
   and no egui but its points, so they are tested without a window. What is dragged starts each frame
   from where everything stood when it was gripped, never from the last frame, so nothing drifts. A ring
   seen nearly from its edge turns by the length of the drag, since the plane it lies in cannot be met.
+- **What is chosen is outlined with all that hangs from it** (`PointedOut`), each by its own line; while a game
+  plays nothing is. A mark says where in the world it stands by the rectangle it is cut to
+  (`stands_in_the_world`), which is what tells its piece from the rest of a panel, and is dim behind a
+  wall; half a metre is forgiven it, or a lamp would be hidden by its own shade.
 - **What is dragged is dragged from where it is seen**, the stage's standing and not the document's, since
   what hangs from a joint stands where the motion has it
   (`what_hangs_from_a_joint_is_dragged_from_where_it_is_seen`). What a joint holds itself has no handles:

@@ -25,7 +25,7 @@ use crate::{
     log::Messages,
     look,
     memory::Memory,
-    panels::viewport::{Sight, shows_menu, tools, views_menu},
+    panels::viewport::{Sight, pointed_out, shows_menu, tools, views_menu},
     unsaved::Unsaved,
 };
 
@@ -813,6 +813,10 @@ impl Overseer for Editor {
                     .as_ref()
                     .map(|preview| (&preview.of, preview.seconds)),
             );
+
+            watched
+                .stage
+                .points_out(pointed_out(&self.bench, 1.0 / around.points_a_pixel));
 
             for wish in watched.stage.take_wishes() {
                 self.grants(&wish, watched.stage);

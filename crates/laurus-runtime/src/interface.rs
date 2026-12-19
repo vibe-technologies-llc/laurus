@@ -16,7 +16,7 @@ use laurus_color::{Matrix, Primaries, Transfer};
 use laurus_input::{Context, Input, Reads, Source, Way as Leaning};
 use laurus_interface::{Button, Interface, PictureId, Run, Seen, Source as From, Way};
 use laurus_platform::{Button as PointerButton, Event, Key, PadButton, Side, Size};
-use laurus_render::{Area, Corner, Gpu, Overlay, Piece, SheetId, Sheets, View};
+use laurus_render::{Area, Corner, Gpu, Overlay, Piece, SheetId, Sheets, Standing, View};
 
 use self::pictures::{Bringing, Come};
 use crate::{
@@ -432,7 +432,10 @@ impl Screen {
                 From::Picture(picture) => sheet_of(picture),
             },
             within: world_in,
-            ahead: run.ahead,
+            stands: run.ahead.map(|ahead| Standing {
+                ahead,
+                left_behind: 0.0,
+            }),
         }));
 
         Ok(())

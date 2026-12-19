@@ -73,5 +73,5 @@ pub use crate::{
     screen::window_for,
     session::{Session, Step},
     sound::Sound,
-    stage::{Folders, Reach, Stage},
+    stage::{Folders, PointedOut, Reach, Stage},
 };

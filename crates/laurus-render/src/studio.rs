@@ -10,7 +10,7 @@ use crate::{
     error::{Error, Result},
     eye::{Eye, Shot},
     gpu::Gpu,
-    overlay::{Cover, LIGHT, Layer, unsignalled},
+    overlay::{Cover, LIGHT, Layer, Under, unsignalled},
     painter::Painter,
     world::World,
 };
@@ -151,10 +151,18 @@ impl Studio {
                     Some((cover, size)) => {
                         let whole = graph.picture(size, Format::FourFloats);
 
+                        let silhouettes =
+                            self.painter
+                                .silhouettes(&mut graph, world, &readied, &cover.outlines);
+
                         self.layer.lay(
                             &mut graph,
                             cover,
-                            (under, Some(painted.away)),
+                            &Under {
+                                world: under,
+                                away: Some(painted.away),
+                                silhouettes,
+                            },
                             (whole, size),
                             (pixels, display),
                         )?

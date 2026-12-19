@@ -12,7 +12,8 @@ use laurus_color::ImageDescription;
 use laurus_interface::Interface;
 use laurus_platform::{Event, Request, Size, Wait, Window as _};
 use laurus_render::{
-    Area, Complaints, Cover, Drawn, Eye, Gpu, Renderer, Seen, Shot, Showing, Validation, View,
+    Area, Complaints, Cover, Drawn, Eye, Gpu, Outlines, Renderer, Seen, Shot, Showing, Validation,
+    View,
 };
 
 use crate::{
@@ -541,6 +542,7 @@ impl Session {
         }
 
         let mut overlays = Vec::new();
+        let mut outlines = Outlines::default();
 
         let showing = match &mut self.shown {
             Shown::Pattern => Showing::Pattern,
@@ -590,6 +592,7 @@ impl Session {
                 let stage = &playing.stage;
 
                 overlays.extend(stage.overlay());
+                outlines = stage.outlines();
 
                 Showing::World(Box::new(Seen {
                     world: &stage.world,
@@ -614,6 +617,7 @@ impl Session {
         let cover = Cover {
             world_in: overseen.world_in,
             overlays: &overlays,
+            outlines,
         };
         let drawn = self
             .renderer

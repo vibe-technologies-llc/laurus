@@ -14,7 +14,7 @@ use crate::{
     error::{Error, Result},
     eye::{Eye, Shot},
     gpu::Gpu,
-    overlay::{Area, Cover, LIGHT, Layer, unsignalled},
+    overlay::{Area, Cover, LIGHT, Layer, Under, unsignalled},
     painter::Painter,
     shaders::{Display, Pattern, Waiting, pattern, shown, waiting},
     world::World,
@@ -242,11 +242,16 @@ impl Renderer {
 
         let mut reading = None;
         let mut away = None;
+        let mut silhouettes = None;
 
         let under = if let Some((world, eye, readied)) = &seen {
             let painted = self.painter.painted(&mut graph, world, eye, readied)?;
 
             away = Some(painted.away);
+            silhouettes = cover.and_then(|cover| {
+                self.painter
+                    .silhouettes(&mut graph, world, readied, &cover.outlines)
+            });
 
             reading = pointing.map(|(at, placings)| {
                 let reading = self.painter.found(&mut graph, &painted, at, size);
@@ -288,7 +293,11 @@ impl Renderer {
             self.layer.lay(
                 &mut graph,
                 cover,
-                (under, away),
+                &Under {
+                    world: under,
+                    away,
+                    silhouettes,
+                },
                 (screen, whole),
                 (&self.pixels, self.display),
             )?;

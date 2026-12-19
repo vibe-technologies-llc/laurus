@@ -243,8 +243,6 @@ distance. One system decides it for everything the frame pays for, and one gover
 - [S] **An entity given another id**, with every place that names it following: parents, what is hung
   inside a prefab, and the scripts that ask for it by its id, which can only be pointed out.
 - [M] **More than one view** of the scene at once, each an eye of its own.
-- [M] **What is chosen, outlined** by its silhouette from the G-buffer rather than by its box, and
-  marks that fade behind a wall.
 
 ## Input
 

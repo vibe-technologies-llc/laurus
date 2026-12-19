@@ -1,11 +1,12 @@
 use std::collections::BTreeSet;
 
 use egui::{
-    Align2, Color32, Key, PointerButton, Pos2, Rect, Response, RichText, Sense, Stroke, Ui, vec2,
+    Align2, Color32, Key, PointerButton, Pos2, Rect, Response, RichText, Sense, Stroke, Ui, Vec2,
+    vec2,
 };
 use glam::{DVec3, EulerRot, Mat3, Quat, Vec3};
-use laurus_render::{Aspect, View};
-use laurus_runtime::{Pointed, Reach, Stage};
+use laurus_render::{Aspect, Standing as InTheWorld, View};
+use laurus_runtime::{Pointed, PointedOut, Reach, Stage};
 use laurus_scene::{Id, Lamp, Spot, Standing, View as Seen};
 
 use super::tree::{chosen_menu, glyph_of};
@@ -13,6 +14,7 @@ use crate::{
     bench::{Ask, Bench},
     camera::Camera,
     document::{Document, Hand, Stood},
+    face::stands_in_the_world,
     files::Found,
     glyph,
     handles::{Grip, Handles, Tool, paint_the_axes},
@@ -21,6 +23,9 @@ use crate::{
 };
 
 const MOST_MARKS: usize = 4096;
+const WIDTH_OF_AN_OUTLINE: f32 = 2.0;
+const METRES_A_MARK_STANDS_OUT: f32 = 0.5;
+const SHARE_OF_A_HIDDEN_MARK: f32 = 0.25;
 const MOST_OUTLINED: usize = 256;
 const FARTHEST_MARK: f64 = 250.0;
 const AROUND_A_MARK: f32 = 11.0;
@@ -31,21 +36,6 @@ const TURNED_A_POINT: f32 = 0.006;
 const STEEPEST: f32 = 1.55;
 const RADIUS_OF_WHAT_HAS_NONE: f32 = 0.4;
 const SIDES_OF_A_CIRCLE: usize = 32;
-
-const SIDES_OF_A_BOX: [[usize; 2]; 12] = [
-    [0, 1],
-    [2, 3],
-    [4, 5],
-    [6, 7],
-    [0, 2],
-    [1, 3],
-    [4, 6],
-    [5, 7],
-    [0, 4],
-    [1, 5],
-    [2, 6],
-    [3, 7],
-];
 
 fn where_it_stands(document: &Document, stage: &Stage, id: Id) -> Option<Stood> {
     let written = document.scene().entities.get(&id)?;
@@ -588,6 +578,19 @@ impl Viewport {
             let faint = (1.0 - away / FARTHEST_MARK) as f32;
             let colour = if is_chosen { look::ACCENT } else { look::TEXT };
 
+            let within = Rect::from_center_size(at, Vec2::splat(AROUND_A_MARK * 2.0 + 2.0))
+                .intersect(self.shown_in);
+            let ahead = (standing.at - camera.at).dot(camera.toward.as_dvec3()) as f32;
+            let painter = painter.with_clip_rect(within);
+
+            stands_in_the_world(
+                painter.ctx(),
+                within,
+                InTheWorld {
+                    ahead: (ahead - METRES_A_MARK_STANDS_OUT).max(f32::MIN_POSITIVE),
+                    left_behind: SHARE_OF_A_HIDDEN_MARK,
+                },
+            );
             painter.circle(
                 at,
                 AROUND_A_MARK,
@@ -632,25 +635,12 @@ impl Viewport {
         };
 
         for id in bench.chosen.iter().take(MOST_OUTLINED) {
-            let colour = if Some(id) == bench.foremost.as_ref() {
-                look::ACCENT
-            } else {
-                look::ACCENT.gamma_multiply(0.55)
-            };
-            let stroke = Stroke::new(1.5, colour);
+            let stroke = Stroke::new(WIDTH_OF_AN_OUTLINE, colour_around(bench, id));
             let line = |from, to| {
                 if let Some(shown) = camera.shows_line(from, to) {
                     painter.line_segment(shown, stroke);
                 }
             };
-
-            if let Some(reach) = stage.reach_of(id) {
-                let corners = corners_of(&reach);
-
-                for [from, to] in SIDES_OF_A_BOX {
-                    line(corners[from], corners[to]);
-                }
-            }
 
             let (Some(written), Some(standing)) =
                 (document.scene().entities.get(id), stage.standing_of(id))
@@ -670,6 +660,29 @@ impl Viewport {
                 }
             }
         }
+    }
+}
+
+fn colour_around(bench: &Bench, id: &Id) -> Color32 {
+    if Some(id) == bench.foremost.as_ref() {
+        look::ACCENT
+    } else {
+        look::ACCENT.gamma_multiply(0.55)
+    }
+}
+
+pub fn pointed_out(bench: &Bench, pixels_a_point: f32) -> PointedOut {
+    if bench.plays {
+        return PointedOut::default();
+    }
+
+    PointedOut {
+        of: bench
+            .chosen
+            .iter()
+            .map(|id| (id.clone(), colour_around(bench, id).to_array()))
+            .collect(),
+        wide: WIDTH_OF_AN_OUTLINE * pixels_a_point,
     }
 }
 

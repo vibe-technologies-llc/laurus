@@ -1,6 +1,8 @@
+use std::collections::HashMap;
+
 use laurus_platform::Size;
 use laurus_vk::{
-    Compute, Format, Graph, Over, Pass, Picture, Raster, Reading, Sampler, Structure, Traced,
+    Compute, Draw, Format, Graph, Over, Pass, Picture, Raster, Reading, Sampler, Structure, Traced,
 };
 
 use crate::{
@@ -9,11 +11,12 @@ use crate::{
     glare::Glare,
     gpu::Gpu,
     lasting::{Given, Reconstruction},
+    overlay::Outlines,
     reveal::{Revealer, Told},
     scene::Exposure,
     shaders::{
-        Finding, Metering, Settling, bent, cut, found, gathered, metered, passed, settled, sky,
-        surface, traced, visible,
+        Cast, Casting, Finding, Metering, Settling, bent, cut, found, gathered, metered, passed,
+        settled, silhouette, sky, surface, traced, visible,
     },
     world::World,
 };
@@ -40,6 +43,7 @@ pub struct Painter {
     bent: Compute,
     visible: Raster,
     cut: Raster,
+    silhouette: Raster,
     surface: Compute,
     passed: Compute,
     gathered: Compute,
@@ -105,6 +109,13 @@ impl Painter {
                 device,
                 &cut::PROGRAM,
                 [&cut::VERTEX_MAIN, &cut::FRAGMENT_MAIN],
+                &seen,
+                Some(Format::Depth),
+            )?,
+            silhouette: Raster::new(
+                device,
+                &silhouette::PROGRAM,
+                [&silhouette::VERTEX_MAIN, &silhouette::FRAGMENT_MAIN],
                 &seen,
                 Some(Format::Depth),
             )?,
@@ -382,6 +393,59 @@ impl Painter {
             seen,
             away: given.surfaces.away,
         })
+    }
+
+    pub(crate) fn silhouettes<'a>(
+        &'a self,
+        graph: &mut Graph<'a>,
+        world: &'a World,
+        readied: &Readied,
+        outlines: &Outlines<'_>,
+    ) -> Option<Picture> {
+        let outlined: HashMap<u32, u32> = outlines
+            .of
+            .iter()
+            .filter(|one| (one.outline as usize) < outlines.colours.len())
+            .map(|one| (one.placing, one.outline))
+            .collect();
+
+        let cast: Vec<(Draw, Cast)> = readied
+            .solid
+            .iter()
+            .chain(&readied.cut)
+            .filter_map(|draw| {
+                let outline = *outlined.get(&draw.number)?;
+                let instance = draw.number;
+
+                Some((*draw, Cast { instance, outline }))
+            })
+            .collect();
+
+        if cast.is_empty() {
+            return None;
+        }
+
+        let casts: Vec<u8> = cast.iter().flat_map(|(_, cast)| cast.bytes()).collect();
+        let draws = (0..)
+            .zip(&cast)
+            .map(|(number, (draw, _))| Draw { number, ..*draw })
+            .collect();
+        let casting = Casting {
+            clip_from_world: readied.clip_from_world_held_still,
+        };
+        let blank = graph.picture(readied.shown, Format::TwoUints);
+        let far = graph.picture(readied.shown, Format::Depth);
+
+        let mut pass = graph.raster(&self.silhouette, &world.heap, draws, &casting.bytes());
+
+        shows_the_world(&mut pass, world, readied);
+        pass.is_given(silhouette::bound::CASTS, &casts);
+
+        let silhouettes = pass.draws_onto(blank, Over::Nothing);
+
+        pass.tests_depth_in(far, Over::Nothing);
+
+        Some(silhouettes)
     }
 
     pub(crate) fn found<'a>(

@@ -10,12 +10,16 @@ use laurus_vk::{
 use crate::{
     error::{Error, Result},
     gpu::Gpu,
-    shaders::{Display, LaidOver, Overlaid, OverlaidCorner, OverlaidPiece, laid, overlaid},
+    shaders::{
+        Display, LaidOver, Outlining, Overlaid, OverlaidCorner, OverlaidPiece, laid, outlined,
+        overlaid,
+    },
 };
 
 pub(crate) const LIGHT: Format = Format::FourHalves;
 
 const INK: Format = Format::FourHalves;
+const WIDEST_OUTLINE: f32 = 6.0;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Corner {
@@ -34,12 +38,18 @@ pub struct Area {
 pub struct SheetId(pub u64);
 
 #[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Standing {
+    pub ahead: f32,
+    pub left_behind: f32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Piece {
     pub first_index: u32,
     pub indices: u32,
     pub sheet: SheetId,
     pub within: Area,
-    pub ahead: Option<f32>,
+    pub stands: Option<Standing>,
 }
 
 pub struct Sheets {
@@ -55,13 +65,35 @@ pub struct Overlay<'a> {
     pub sheets: &'a Sheets,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Outlined {
+    pub placing: u32,
+    pub outline: u32,
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Outlines<'a> {
+    pub colours: &'a [[u8; 4]],
+    pub of: &'a [Outlined],
+    pub wide: f32,
+}
+
 #[derive(Clone, Copy)]
 pub struct Cover<'a> {
     pub world_in: Area,
     pub overlays: &'a [Overlay<'a>],
+    pub outlines: Outlines<'a>,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct Under {
+    pub world: Picture,
+    pub away: Option<Picture>,
+    pub silhouettes: Option<Picture>,
 }
 
 pub(crate) struct Layer {
+    outlined: Pipeline,
     inked: Raster,
     laid: Pipeline,
 }
@@ -118,6 +150,7 @@ impl Sheets {
 impl Cover<'_> {
     pub(crate) fn changes_what_is_seen(&self, whole: Size) -> bool {
         self.world_in != Area::whole(whole)
+            || !self.outlines.of.is_empty()
             || self
                 .overlays
                 .iter()
@@ -163,7 +196,8 @@ impl Inked {
                 OverlaidPiece {
                     first_index: first_index + piece.first_index,
                     sheet: overlay.sheets.slot(piece.sheet)?,
-                    ahead: piece.ahead.unwrap_or(0.0),
+                    ahead: piece.stands.map_or(0.0, |stands| stands.ahead),
+                    left_behind: piece.stands.map_or(0.0, |stands| stands.left_behind),
                 }
                 .bytes(),
             );
@@ -232,6 +266,12 @@ fn across_matrix(from: Primaries, to: Primaries) -> Option<[[f32; 3]; 3]> {
 impl Layer {
     pub fn new(gpu: &Gpu, canvas: &Canvas) -> Result<Self> {
         Ok(Self {
+            outlined: Pipeline::filling(
+                &Canvas::of_pictures(gpu.device(), INK),
+                &outlined::PROGRAM,
+                &outlined::VERTEX_MAIN,
+                &outlined::FRAGMENT_MAIN,
+            )?,
             inked: Raster::laying_over(
                 gpu.device(),
                 &overlaid::PROGRAM,
@@ -250,11 +290,37 @@ impl Layer {
         Ok(())
     }
 
+    fn outlined<'a>(
+        &'a self,
+        graph: &mut Graph<'a>,
+        cover: &Cover<'_>,
+        under: &Under,
+        ink: Picture,
+    ) -> Option<Picture> {
+        let (silhouettes, away) = under.silhouettes.zip(under.away)?;
+        let colours: Vec<u8> = cover.outlines.colours.as_flattened().to_vec();
+
+        let pushed = Outlining {
+            world_at: cover.world_in.at,
+            world_size: [cover.world_in.size.width, cover.world_in.size.height],
+            wide: cover.outlines.wide.clamp(1.0, WIDEST_OUTLINE),
+        };
+
+        Some(
+            graph
+                .fill(ink, &self.outlined, &pushed.bytes())
+                .reads(outlined::bound::SILHOUETTES, silhouettes)
+                .reads(outlined::bound::AWAY, away)
+                .is_given(outlined::bound::COLOURS, &colours)
+                .picture(),
+        )
+    }
+
     pub fn lay<'a>(
         &'a self,
         graph: &mut Graph<'a>,
         cover: &Cover<'_>,
-        (under, away): (Picture, Option<Picture>),
+        under: &Under,
         (screen, size): (Picture, Size),
         (pixels, display): (&ImageDescription, Display),
     ) -> Result<Picture> {
@@ -264,7 +330,10 @@ impl Layer {
             mut pieces,
             draws,
         } = cover.inked()?;
-        let ink = graph.picture(size, INK);
+        let blank = graph.picture(size, INK);
+        let (ink, over) = self
+            .outlined(graph, cover, under, blank)
+            .map_or((blank, Over::Nothing), |ink| (ink, Over::WhatIsThere));
 
         if draws.is_empty() {
             corners = OverlaidCorner::ZEROED.bytes().to_vec();
@@ -277,16 +346,16 @@ impl Layer {
             world_at: cover.world_in.at.map(|side| side as f32),
             world_size: [cover.world_in.size.width, cover.world_in.size.height]
                 .map(|side| side.max(1) as f32),
-            hides: away.is_some().into(),
+            hides: under.away.is_some().into(),
         };
         let inked = graph
             .raster_flat(&self.inked, draws, &pushed.bytes())
             .is_given(overlaid::bound::CORNERS, &corners)
             .is_given(overlaid::bound::INDICES, &indices)
             .is_given(overlaid::bound::PIECES, &pieces)
-            .reads(overlaid::bound::AWAY, away.unwrap_or(under))
+            .reads(overlaid::bound::AWAY, under.away.unwrap_or(under.world))
             .samples_with(overlaid::bound::SMOOTH, Sampler::SmoothHeldAtTheEdge)
-            .draws_onto(ink, Over::Nothing);
+            .draws_onto(ink, over);
 
         let pushed = LaidOver {
             display,
@@ -298,7 +367,7 @@ impl Layer {
 
         Ok(graph
             .fill(screen, &self.laid, &pushed.bytes())
-            .reads(laid::bound::UNDER, under)
+            .reads(laid::bound::UNDER, under.world)
             .reads(laid::bound::OVER, inked)
             .picture())
     }

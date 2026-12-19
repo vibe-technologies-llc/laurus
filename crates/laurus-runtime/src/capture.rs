@@ -149,6 +149,7 @@ pub fn captured_under(
     let cover = Cover {
         world_in,
         overlays: &overlays,
+        outlines: stage.outlines(),
     };
     let reveals = stage.revealed();
     let settled = Shot {

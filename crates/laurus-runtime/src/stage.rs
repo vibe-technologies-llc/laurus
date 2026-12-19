@@ -1,12 +1,17 @@
 use std::{
-    collections::{BTreeSet, HashSet},
+    collections::{BTreeSet, HashMap, HashSet, hash_map::Entry},
     env, fs, mem,
     path::{self, Path, PathBuf},
     sync::{Arc, mpsc::Receiver},
     time::Duration,
 };
 
-use bevy_ecs::{entity::Entity, query::With, world::Mut};
+use bevy_ecs::{
+    entity::Entity,
+    hierarchy::Children,
+    query::With,
+    world::{Mut, World as Everything},
+};
 use glam::{DVec3, Vec3};
 use laurus_asset::{Rig, Wanted, files};
 use laurus_audio::{Desk, Ears};
@@ -14,7 +19,8 @@ use laurus_color::Primaries;
 use laurus_input::Controls;
 use laurus_physics::Forms;
 use laurus_render::{
-    Area, Cone, Exposure, Fog, Found, Gpu, Lamp, Overlay, Placing, Reveal, Scene, Sky, View, World,
+    Area, Cone, Exposure, Fog, Found, Gpu, Lamp, Outlined, Outlines, Overlay, Placing, Reveal,
+    Scene, Sky, View, World,
 };
 use laurus_scene::{self as scene, Id, Known, Name, Registry, Spot, Standing, Value, Whole};
 use laurus_script::{Said, Scripts, Telling, Told};
@@ -102,6 +108,7 @@ pub struct Stage {
     scripts: ScriptFiles,
     pub(crate) sounds: Sounds,
     shown: Shown,
+    pointed_out: PointedOut,
     screen: Screen,
     played: Played,
     saves: Saves,
@@ -125,12 +132,42 @@ struct Edited {
     written_again: BTreeSet<String>,
 }
 
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct PointedOut {
+    pub of: Vec<(Id, [u8; 4])>,
+    pub wide: f32,
+}
+
 #[derive(Default)]
 struct Shown {
+    outlined: Vec<Outlined>,
+    colours: Vec<[u8; 4]>,
     placings: Vec<Placing>,
     lamps: Vec<Lamp>,
     sky: Sky,
     fog: Option<Fog>,
+}
+
+fn all_that_hangs_from(world: &Everything, pointed_out: &PointedOut) -> HashMap<Entity, u32> {
+    let known = world.resource::<Known>();
+    let chosen: Vec<(Entity, u32)> = (0..)
+        .zip(&pointed_out.of)
+        .filter_map(|(outline, (id, _))| Some((known.entity(id)?, outline)))
+        .collect();
+
+    let mut outlines: HashMap<Entity, u32> = chosen.iter().copied().collect();
+    let mut left = chosen;
+
+    while let Some((entity, outline)) = left.pop() {
+        for child in world.get::<Children>(entity).into_iter().flatten() {
+            if let Entry::Vacant(vacant) = outlines.entry(*child) {
+                vacant.insert(outline);
+                left.push((*child, outline));
+            }
+        }
+    }
+
+    outlines
 }
 
 fn sky_of(sky: &scene::Sky) -> Sky {
@@ -391,6 +428,7 @@ impl Stage {
             scripts,
             sounds,
             shown: Shown::default(),
+            pointed_out: PointedOut::default(),
             screen,
             played,
             saves,
@@ -828,6 +866,7 @@ impl Stage {
             game,
             models,
             shown,
+            pointed_out,
             ..
         } = self;
 
@@ -835,12 +874,21 @@ impl Stage {
 
         shown.placings.clear();
         shown.lamps.clear();
+        shown.outlined.clear();
+        shown.colours.clear();
+        shown
+            .colours
+            .extend(pointed_out.of.iter().map(|(_, colour)| *colour));
+
+        let outlines = all_that_hangs_from(world, pointed_out);
 
         let mut standing_models =
             world.query::<(Entity, &scene::Model, &Standing, Option<&Posture>)>();
 
         for (entity, model, standing, posture) in standing_models.iter(world) {
             if let Some(held) = models.worn_by(model) {
+                let first = shown.placings.len() as u32;
+
                 shown.placings.extend(held.stood(
                     entity.index_u32(),
                     &model.file,
@@ -848,6 +896,15 @@ impl Stage {
                     posture,
                 ));
                 shown.lamps.extend(held.lit(model, standing, posture));
+
+                if let Some(outline) = outlines.get(&entity) {
+                    let end = shown.placings.len() as u32;
+
+                    shown.outlined.extend((first..end).map(|placing| Outlined {
+                        placing,
+                        outline: *outline,
+                    }));
+                }
             }
         }
 
@@ -912,6 +969,18 @@ impl Stage {
 
     pub(crate) fn watched(&self) -> Option<View> {
         watched(&self.game.world)
+    }
+
+    pub fn points_out(&mut self, pointed_out: PointedOut) {
+        self.pointed_out = pointed_out;
+    }
+
+    pub(crate) fn outlines(&self) -> Outlines<'_> {
+        Outlines {
+            colours: &self.shown.colours,
+            of: &self.shown.outlined,
+            wide: self.pointed_out.wide,
+        }
     }
 
     pub(crate) fn scene(&self) -> Scene<'_> {

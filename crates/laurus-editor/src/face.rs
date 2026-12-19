@@ -1,13 +1,16 @@
-use std::{collections::BTreeMap, mem};
+use std::{
+    collections::{BTreeMap, HashMap},
+    mem,
+};
 
 use egui::{
-    Context, CursorIcon, Event as Heard, MouseWheelSource, MouseWheelUnit, OutputCommand,
+    Context, CursorIcon, Event as Heard, Id, MouseWheelSource, MouseWheelUnit, OutputCommand,
     PointerButton, Pos2, RawInput, Rect, TextureId, TouchPhase, Ui,
     epaint::{ImageData, Primitive},
     vec2,
 };
 use laurus_platform::{Button, Cursor, Event, Key, Modifiers, Press, Size};
-use laurus_render::{Area, Corner, Overlay, Piece, SheetId, Sheets};
+use laurus_render::{Area, Corner, Overlay, Piece, SheetId, Sheets, Standing};
 use laurus_runtime::Around;
 
 use crate::{
@@ -22,6 +25,26 @@ const MOST_ACROSS_A_SHEET: usize = 8192;
 struct Copied {
     size: [usize; 2],
     pixels: Vec<[u8; 4]>,
+}
+
+#[derive(Clone, Default)]
+struct StandIn(Vec<(Rect, Standing)>);
+
+pub fn stands_in_the_world(context: &Context, within: Rect, standing: Standing) {
+    context.data_mut(|data| {
+        data.get_temp_mut_or_default::<StandIn>(Id::NULL)
+            .0
+            .push((within, standing));
+    });
+}
+
+const fn key_of_a_rect(rect: Rect) -> [u32; 4] {
+    [
+        rect.min.x.to_bits(),
+        rect.min.y.to_bits(),
+        rect.max.x.to_bits(),
+        rect.max.y.to_bits(),
+    ]
 }
 
 pub struct Face {
@@ -407,6 +430,15 @@ impl Face {
         self.indices.clear();
         self.pieces.clear();
 
+        let standing: HashMap<[u32; 4], Standing> = self
+            .context
+            .data_mut(|data| data.remove_temp::<StandIn>(Id::NULL))
+            .unwrap_or_default()
+            .0
+            .into_iter()
+            .map(|(within, standing)| (key_of_a_rect(within), standing))
+            .collect();
+
         for one in drawn {
             let Primitive::Mesh(mesh) = one.primitive else {
                 continue;
@@ -434,7 +466,7 @@ impl Face {
                 indices: mesh.indices.len() as u32,
                 sheet,
                 within,
-                ahead: None,
+                stands: standing.get(&key_of_a_rect(one.clip_rect)).copied(),
             });
         }
     }

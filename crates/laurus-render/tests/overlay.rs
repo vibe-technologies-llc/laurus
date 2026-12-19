@@ -4,8 +4,8 @@ use glam::{DVec3, Vec3};
 use laurus_color::{ImageDescription, Luminances, Primaries, Transfer};
 use laurus_platform::Size;
 use laurus_render::{
-    Area, Corner, Cover, Effort, Error, Exposure, Gpu, Overlay, Piece, Scene, SheetId, Sheets,
-    Shot, Sky, Studio, Validation, View, World,
+    Area, Corner, Cover, Effort, Error, Exposure, Gpu, Outlined, Outlines, Overlay, Piece, Scene,
+    SheetId, Sheets, Shot, Sky, Standing, Studio, Validation, View, World,
 };
 
 use crate::{
@@ -93,7 +93,7 @@ fn what_is_laid_over_the_world_covers_it_and_the_world_keeps_to_its_place() {
             indices: 12,
             sheet: PLAIN,
             within: Area::whole(WHOLE),
-            ahead: None,
+            stands: None,
         },
         Piece {
             first_index: 12,
@@ -106,7 +106,7 @@ fn what_is_laid_over_the_world_covers_it_and_the_world_keeps_to_its_place() {
                     height: 4,
                 },
             },
-            ahead: None,
+            stands: None,
         },
     ];
 
@@ -141,6 +141,7 @@ fn what_is_laid_over_the_world_covers_it_and_the_world_keeps_to_its_place() {
         let cover = Cover {
             world_in: WORLD_IN,
             overlays,
+            outlines: Outlines::default(),
         };
 
         studio
@@ -269,10 +270,13 @@ fn what_stands_in_the_world_hides_behind_what_is_nearer() {
         reveals: None,
     };
 
-    for (ahead, left, right) in [
+    let stands = |ahead, left_behind| Some(Standing { ahead, left_behind });
+
+    for (stands, left, right) in [
         (None, 1.0, 1.0),
-        (Some(2.0), 1.0, 1.0),
-        (Some(4.0), 0.0, 1.0),
+        (stands(2.0, 0.0), 1.0, 1.0),
+        (stands(4.0, 0.0), 0.0, 1.0),
+        (stands(4.0, 1.0), 1.0, 1.0),
     ] {
         let overlay = Overlay {
             corners: &square([0.0, 0.0], [64.0, 32.0], [255; 4]),
@@ -282,13 +286,14 @@ fn what_stands_in_the_world_hides_behind_what_is_nearer() {
                 indices: 6,
                 sheet: PLAIN,
                 within: WORLD_IN,
-                ahead,
+                stands,
             }],
             sheets: &sheets,
         };
         let cover = Cover {
             world_in: WORLD_IN,
             overlays: &[overlay],
+            outlines: Outlines::default(),
         };
 
         let shown = lit
@@ -297,9 +302,101 @@ fn what_stands_in_the_world_hides_behind_what_is_nearer() {
             .expect("a picture")
             .developed;
 
-        assert!(near(pixel(&shown, 36, 16), [left; 3]), "{ahead:?}");
-        assert!(near(pixel(&shown, 52, 16), [right; 3]), "{ahead:?}");
+        assert!(near(pixel(&shown, 36, 16), [left; 3]), "{stands:?}");
+        assert!(near(pixel(&shown, 52, 16), [right; 3]), "{stands:?}");
     }
+
+    lit.heard_nothing();
+}
+
+#[test]
+fn what_is_outlined_has_a_line_around_all_of_it_and_a_fainter_one_where_it_is_hidden() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let upright = |x: f32, z: f32, half: f32| Square {
+        centre: Vec3::new(x, 0.0, z),
+        right: Vec3::X * half,
+        up: Vec3::Y * half,
+        material: matt(0.0, 0.0),
+    };
+    let mut lit = Lit::of(&[upright(0.0, -4.0, 1.0), upright(1.6, -2.0, 1.5)]);
+
+    let shot = Shot {
+        scene: Scene {
+            placings: &lit.placings,
+            lamps: &[],
+            sky: NIGHT,
+            fog: None,
+        },
+        view: View {
+            vertical_field: 1.0,
+            ..held(DVec3::ZERO, Vec3::NEG_Z, Vec3::Y, NO_STOPS)
+        },
+        effort: Effort::REFERENCE,
+        size: WHOLE,
+        since_the_last: Duration::MAX,
+        reveals: None,
+    };
+    let mut lined = |of: &[Outlined], colours: &[[u8; 4]]| {
+        let cover = Cover {
+            world_in: Area::whole(WHOLE),
+            overlays: &[],
+            outlines: Outlines {
+                colours,
+                of,
+                wide: 1.0,
+            },
+        };
+
+        lit.studio
+            .filmed_under(&lit.world, [shot], &SRGB, Some((&cover, WHOLE)))
+            .expect("a picture")
+            .developed
+    };
+    let along_the_middle = |shown: &[[f32; 4]]| -> Vec<u32> {
+        (0..WHOLE.width)
+            .filter(|x| pixel(shown, *x, WHOLE.height / 2)[1] > 0.02)
+            .collect()
+    };
+
+    let first = Outlined {
+        placing: 0,
+        outline: 0,
+    };
+    let alone = lined(&[first], &[[0, 255, 0, 255]]);
+    let lines = along_the_middle(&alone);
+    let [left, right] = [lines[0], lines[lines.len() - 1]];
+
+    assert!(
+        left < WHOLE.width / 2 && right > WHOLE.width / 2,
+        "{lines:?}"
+    );
+    assert!(near(pixel(&alone, (left + right) / 2, 16), [0.0; 3]));
+    assert!(near(pixel(&alone, left, 16), [0.0, 0.5, 0.0]), "{lines:?}");
+    assert!(
+        near(pixel(&alone, right, 16), [0.0, 0.15, 0.0]),
+        "{lines:?}"
+    );
+
+    let nothing = lined(
+        &[Outlined {
+            placing: 7,
+            outline: 0,
+        }],
+        &[[0, 255, 0, 255]],
+    );
+    let of_no_colour = lined(
+        &[Outlined {
+            placing: 0,
+            outline: 3,
+        }],
+        &[[0, 255, 0, 255]],
+    );
+
+    assert!(along_the_middle(&nothing).is_empty());
+    assert!(along_the_middle(&of_no_colour).is_empty());
 
     lit.heard_nothing();
 }

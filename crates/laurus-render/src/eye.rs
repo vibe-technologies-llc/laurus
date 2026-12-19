@@ -221,6 +221,7 @@ impl<'a> StoodBefore<'a> {
 
 pub(crate) struct Readied {
     pub frame: Shared,
+    pub clip_from_world_held_still: [[f32; 4]; 4],
     pub dome: Shared,
     pub instances: Shared,
     pub lights: Shared,
@@ -663,6 +664,7 @@ impl Eye {
 
         Ok(Readied {
             frame: Shared::of(&frame.bytes()),
+            clip_from_world_held_still: basis.clip_from_world(Vec2::ZERO).to_cols_array_2d(),
             dome: dome(&scene.sky, exposure),
             instances: Shared::of(&instances),
             lights,

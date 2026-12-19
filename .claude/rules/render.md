@@ -328,6 +328,13 @@ world it must eventually hold, not for the test scene in front of it.
   panels come in the same way, one `Overlay` each, laid in the order a `Cover` lists them.
 - **A `Cover` is the overlays and `world_in`**, which says where in the picture the world is seen and
   at what size it is rendered, so a viewport costs what its own pixels cost.
+- **A `Piece` may stand in the world** (`Standing`): how far ahead it is, and what share of it is left
+  where something nearer is seen there, which is nothing of a label and a quarter of an editor's mark.
+- **What is outlined is drawn again, alone, at the size the picture is shown at** and through a view
+  that is not jittered (`silhouettes`), so its line neither shimmers nor has the steps of a picture traced
+  smaller, and is whole where something hides it, fainter there. The line lies outside of it and is made
+  of how far the nearest pixel of it is (`outlined.slang`). With nothing outlined nothing of this runs
+  (`what_is_outlined_has_a_line_around_all_of_it_and_a_fainter_one_where_it_is_hidden`).
 - **`Sheets` are its pictures**, put up whole whenever they change, and one that is asked for and not
   there is `NoSuchSheet`.
 - **`Layer` draws it in two passes**: the pieces into a picture of their own, and that over the

@@ -1,3 +1,5 @@
+import shared.hiding;
+
 public struct OverlaidCorner
 {
     public float2 at;
@@ -10,6 +12,7 @@ public struct OverlaidPiece
     public uint firstIndex;
     public uint sheet;
     public float ahead;
+    public float leftBehind;
 };
 
 public struct Overlaid
@@ -35,10 +38,8 @@ struct Varying
     float2 within : TEXCOORD0;
     nointerpolation uint sheet : SHEET;
     nointerpolation float ahead : AHEAD;
+    nointerpolation float leftBehind : LEFT_BEHIND;
 };
-
-static const float SHARE_OF_THE_WAY_FORGIVEN = 0.01;
-static const float METRES_FORGIVEN = 0.05;
 
 float shareBeforeTheWorld(float2 place, float ahead)
 {
@@ -54,7 +55,7 @@ float shareBeforeTheWorld(float2 place, float ahead)
     float2 at = (place - overlaid.worldAt) / overlaid.worldSize * float2(size) - 0.5;
     int2 first = int2(floor(at));
     float2 between = at - float2(first);
-    float nearest = ahead * (1.0 - SHARE_OF_THE_WAY_FORGIVEN) - METRES_FORGIVEN;
+    float nearest = leastThatHidesNothing(ahead);
     float share = 0.0;
 
     for (int corner = 0; corner < 4; corner++)
@@ -82,6 +83,7 @@ Varying vertexMain(uint corner : SV_VertexID, uint number : SV_StartInstanceLoca
     varying.within = held.within;
     varying.sheet = piece.sheet;
     varying.ahead = piece.ahead;
+    varying.leftBehind = piece.leftBehind;
 
     return varying;
 }
@@ -90,5 +92,5 @@ Varying vertexMain(uint corner : SV_VertexID, uint number : SV_StartInstanceLoca
 float4 fragmentMain(Varying varying) : SV_Target
 {
     return varying.colour * textures[varying.sheet].Sample(smooth, varying.within)
-        * shareBeforeTheWorld(varying.position.xy, varying.ahead);
+        * lerp(varying.leftBehind, 1.0, shareBeforeTheWorld(varying.position.xy, varying.ahead));
 }
