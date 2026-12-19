@@ -29,13 +29,62 @@ impl Default for SmallFloatFeatures {
 
 unsafe impl vk::ExtendsPhysicalDeviceFeatures2 for SmallFloatFeatures {}
 
+#[repr(C)]
+#[derive(Default)]
+struct CoreSince14 {
+    global_priority_query: vk::Bool32,
+    shader_subgroup_rotate: vk::Bool32,
+    shader_subgroup_rotate_clustered: vk::Bool32,
+    shader_float_controls2: vk::Bool32,
+    shader_expect_assume: vk::Bool32,
+    rectangular_lines: vk::Bool32,
+    bresenham_lines: vk::Bool32,
+    smooth_lines: vk::Bool32,
+    stippled_rectangular_lines: vk::Bool32,
+    stippled_bresenham_lines: vk::Bool32,
+    stippled_smooth_lines: vk::Bool32,
+    vertex_attribute_instance_rate_divisor: vk::Bool32,
+    vertex_attribute_instance_rate_zero_divisor: vk::Bool32,
+    index_type_uint8: vk::Bool32,
+    dynamic_rendering_local_read: vk::Bool32,
+    maintenance5: vk::Bool32,
+    maintenance6: vk::Bool32,
+    pipeline_protected_access: vk::Bool32,
+    pipeline_robustness: vk::Bool32,
+    host_image_copy: vk::Bool32,
+    push_descriptor: vk::Bool32,
+}
+
+#[repr(C)]
+struct Vulkan14Features {
+    s_type: vk::StructureType,
+    p_next: *mut c_void,
+    core: CoreSince14,
+}
+
+impl Vulkan14Features {
+    const TAG: vk::StructureType = vk::StructureType::from_raw(55);
+}
+
+impl Default for Vulkan14Features {
+    fn default() -> Self {
+        Self {
+            s_type: Self::TAG,
+            p_next: ptr::null_mut(),
+            core: CoreSince14::default(),
+        }
+    }
+}
+
+unsafe impl vk::ExtendsPhysicalDeviceFeatures2 for Vulkan14Features {}
+
 #[derive(Default)]
 struct Chain {
     of_1_0: vk::PhysicalDeviceFeatures,
     of_1_1: vk::PhysicalDeviceVulkan11Features<'static>,
     of_1_2: vk::PhysicalDeviceVulkan12Features<'static>,
     of_1_3: vk::PhysicalDeviceVulkan13Features<'static>,
-    maintained: vk::PhysicalDeviceMaintenance5FeaturesKHR<'static>,
+    of_1_4: Vulkan14Features,
     structures: vk::PhysicalDeviceAccelerationStructureFeaturesKHR<'static>,
     pipelines: vk::PhysicalDeviceRayTracingPipelineFeaturesKHR<'static>,
     queries: vk::PhysicalDeviceRayQueryFeaturesKHR<'static>,
@@ -59,7 +108,7 @@ impl Chain {
 
             Feature::DrawIndirectFirstInstance => &mut self.of_1_0.draw_indirect_first_instance,
             Feature::DrawIndirectCount => &mut self.of_1_2.draw_indirect_count,
-            Feature::Maintenance5 => &mut self.maintained.maintenance5,
+            Feature::Maintenance5 => &mut self.of_1_4.core.maintenance5,
 
             Feature::SparseBinding => &mut self.of_1_0.sparse_binding,
             Feature::SparseResidencyBuffer => &mut self.of_1_0.sparse_residency_buffer,
@@ -152,7 +201,7 @@ impl Chain {
             .push_next(&mut self.of_1_1)
             .push_next(&mut self.of_1_2)
             .push_next(&mut self.of_1_3)
-            .push_next(&mut self.maintained)
+            .push_next(&mut self.of_1_4)
             .push_next(&mut self.structures)
             .push_next(&mut self.pipelines)
             .push_next(&mut self.queries);

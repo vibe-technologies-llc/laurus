@@ -364,6 +364,7 @@ impl Raster {
         look_at_the_whole(raw, commands, extent);
         self.laid
             .device
+            .calls()
             .binds_indices(commands, indices.buffer().raw(), indices.bytes());
 
         unsafe {

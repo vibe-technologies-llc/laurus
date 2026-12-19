@@ -1,8 +1,7 @@
 use std::{
     cmp::Reverse,
     collections::BTreeSet,
-    ffi::{CStr, CString, c_void},
-    ptr,
+    ffi::{CStr, CString},
     sync::{
         Arc,
         atomic::{AtomicU64, Ordering},
@@ -14,6 +13,7 @@ use parking_lot::Mutex;
 
 use crate::{
     binding::Sampler,
+    calls::Calls,
     error::{Error, Memory, Op, Refusals, Refused, Result},
     features,
     format::Format,
@@ -77,7 +77,6 @@ const WHAT_A_SHADER_ADDS_UP_WITH: vk::SubgroupFeatureFlags = vk::SubgroupFeature
         | vk::SubgroupFeatureFlags::BALLOT.as_raw()
         | vk::SubgroupFeatureFlags::ARITHMETIC.as_raw(),
 );
-const OF_AN_EXTENSION: &[u8] = b"KHR";
 
 fn adds_up_over_subgroups(instance: &ash::Instance, physical: vk::PhysicalDevice) -> bool {
     let mut told = vk::PhysicalDeviceSubgroupProperties::default();
@@ -91,24 +90,6 @@ fn adds_up_over_subgroups(instance: &ash::Instance, physical: vk::PhysicalDevice
         && told
             .supported_operations
             .contains(WHAT_A_SHADER_ADDS_UP_WITH)
-}
-
-fn as_the_core_spells_it(name: &CStr) -> CString {
-    let spelled = name.to_bytes();
-
-    CString::new(spelled.strip_suffix(OF_AN_EXTENSION).unwrap_or(spelled)).unwrap_or_default()
-}
-
-fn calls_of_maintenance(
-    instance: &ash::Instance,
-    device: &ash::Device,
-) -> khr::maintenance5::DeviceFn {
-    khr::maintenance5::DeviceFn::load(|name| {
-        let name = as_the_core_spells_it(name);
-
-        unsafe { instance.get_device_proc_addr(device.handle(), name.as_ptr()) }
-            .map_or(ptr::null(), |call| call as *const c_void)
-    })
 }
 
 struct Candidate {
@@ -231,7 +212,7 @@ pub(crate) struct Shared {
     textures: Mutex<Table>,
     nothing: Mutex<(vk::Image, vk::ImageView)>,
     structures: khr::acceleration_structure::Device,
-    binding_indices: khr::maintenance5::DeviceFn,
+    calls: Calls,
     frames: Arc<Queue>,
     loads: Option<Arc<Queue>>,
     families: Vec<u32>,
@@ -279,21 +260,8 @@ impl Shared {
         &self.structures
     }
 
-    pub(crate) fn binds_indices(
-        &self,
-        commands: vk::CommandBuffer,
-        indices: vk::Buffer,
-        bytes: vk::DeviceSize,
-    ) {
-        unsafe {
-            (self.binding_indices.cmd_bind_index_buffer2_khr)(
-                commands,
-                indices,
-                0,
-                bytes,
-                vk::IndexType::UINT32,
-            );
-        }
+    pub(crate) const fn calls(&self) -> &Calls {
+        &self.calls
     }
 
     pub(crate) const fn scratch_alignment(&self) -> u64 {
@@ -656,7 +624,7 @@ impl Device {
             .min(indexed.max_per_stage_descriptor_update_after_bind_sampled_images);
 
         let structures = khr::acceleration_structure::Device::new(raw, &device);
-        let binding_indices = calls_of_maintenance(raw, &device);
+        let calls = Calls::of(raw, &device);
 
         let mut shared = Shared {
             raw: device,
@@ -672,7 +640,7 @@ impl Device {
             textures: Mutex::new(Table::unmade()),
             nothing: Mutex::default(),
             structures,
-            binding_indices,
+            calls,
             frames,
             loads,
             families: families.all(),
