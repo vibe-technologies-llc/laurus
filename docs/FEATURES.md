@@ -247,8 +247,10 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   window there has no title bar.
 - [S] **More than one window, and more than one seat.** A window is its own connection today
   and listens to the first seat alone.
-- [S] **Session niceties**: idle inhibition, activation, cursor shapes beyond the default
-  arrow and a hidden cursor, fullscreen and minimum sizes, the content-type hint, an icon.
 - [L · blocked: a Windows machine] **Windows.** A window and events backend, a sound backend,
   the swapchain's colour space described the Windows way, the upscaler DLLs loaded directly,
   and the workspace cross-checked from Linux before each push.
+- [M · blocked: the Windows backend] **DirectStorage on Windows.** What is loaded is read through it there, batched past the
+  file cache and into memory the graphics card copies from, behind the seam `laurus-asset` reads files through, so nothing above
+  knows. To decide: what becomes of the digests and the LZ4 blocks of a pack (`asset.md`), which are checked and undone on the
+  processor today, and whether it may write straight into memory shared with Vulkan, since it knows Direct3D 12 alone.

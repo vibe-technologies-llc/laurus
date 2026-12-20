@@ -34,7 +34,5 @@ Proof and plumbing that do not exist yet. `ROADMAP.md` explains the entries.
 
 ## Tools and plumbing
 
-- [S] **Narrowing, further** (`build.md`). A changed `Cargo.lock` reaches every crate, where
-  a difference of the two locks could name those whose dependencies changed.
 - [S · blocked: a Windows backend] **The cross-check**: `cargo xwin` over the workspace as a
   step of the gate.
