@@ -1,7 +1,7 @@
 use std::{path::Path, time::Duration};
 
 use laurus_color::ImageDescription;
-use laurus_platform::{Event, Position, Size};
+use laurus_platform::{Button, Event, Position, Press, Size};
 use laurus_render::{Area, Effort};
 use laurus_runtime::{
     Around, Capture, Filming, Folders, Game, Overseer as _, Spent, Stage, Validation, Watched,
@@ -9,7 +9,7 @@ use laurus_runtime::{
 };
 
 use crate::{
-    asked::Stands,
+    asked::{Does, Stands},
     dock::Pane,
     editor::Editor,
     error::{Error, Result},
@@ -19,6 +19,7 @@ use crate::{
 const FRAMES_BEFORE_IT_SETTLES: usize = 4;
 const FRAMES_PLAYED: usize = 60;
 const FRAMES_A_DIALOG_COMES_IN: usize = 16;
+const FRAMES_A_HINT_COMES_IN: usize = 48;
 const FRAMES_OF_A_PICTURE: u32 = 128;
 const FRAMES_TO_TIME: u32 = 32;
 const AS_PLAYED: Filming = Filming::Walking {
@@ -27,18 +28,64 @@ const AS_PLAYED: Filming = Filming::Walking {
 };
 const FRAME: Duration = Duration::from_millis(16);
 
-fn points_at_the_middle(of: Area) -> Event {
-    let [x, y] = [of.at[0] + of.size.width / 2, of.at[1] + of.size.height / 2].map(f64::from);
-
+fn points_at([x, y]: [u32; 2]) -> Event {
     Event::PointerMoved {
-        to: Position { x, y },
+        to: Position {
+            x: f64::from(x),
+            y: f64::from(y),
+        },
     }
+}
+
+fn points_at_the_middle(of: Area) -> Event {
+    points_at([of.at[0] + of.size.width / 2, of.at[1] + of.size.height / 2])
+}
+
+fn heard_of(does: &Does) -> Vec<Vec<Event>> {
+    let button = |press| Event::PointerButton {
+        button: Button::Left,
+        press,
+    };
+    let (heard, settles) = match does {
+        Does::Clicks(at) => (
+            vec![
+                vec![points_at(*at)],
+                vec![button(Press::Pressed)],
+                vec![button(Press::Released)],
+            ],
+            FRAMES_A_DIALOG_COMES_IN,
+        ),
+
+        Does::Holds(at) => (
+            vec![vec![points_at(*at)], vec![button(Press::Pressed)]],
+            FRAMES_BEFORE_IT_SETTLES,
+        ),
+
+        Does::Points(at) => (vec![vec![points_at(*at)]], FRAMES_A_HINT_COMES_IN),
+
+        Does::Presses(key) => (
+            [Press::Pressed, Press::Released]
+                .map(|press| vec![Event::Key { key: *key, press }])
+                .to_vec(),
+            FRAMES_BEFORE_IT_SETTLES,
+        ),
+
+        Does::Types(text) => (
+            vec![text.chars().map(|what| Event::Typed { what }).collect()],
+            FRAMES_BEFORE_IT_SETTLES,
+        ),
+    };
+
+    heard
+        .into_iter()
+        .chain(std::iter::repeat_n(Vec::new(), settles))
+        .collect()
 }
 
 pub fn taken(
     messages: Messages,
     scene: &Path,
-    [width, height]: [u32; 2],
+    ([width, height], scale): ([u32; 2], f32),
     stands: &Stands,
     into: &Path,
 ) -> Result<()> {
@@ -77,7 +124,7 @@ pub fn taken(
         into,
     };
 
-    let frames = [
+    let before = [
         (true, FRAMES_BEFORE_IT_SETTLES),
         (stands.plays, FRAMES_PLAYED),
         (
@@ -89,16 +136,24 @@ pub fn taken(
     .filter_map(|(is_asked, frames)| is_asked.then_some(frames))
     .sum::<usize>();
 
+    let done: Vec<Vec<Event>> = stands.does.iter().flat_map(heard_of).collect();
+    let frames = before + done.len();
+
     for frame in 0..frames {
+        let heard = match frame.checked_sub(before) {
+            Some(after) => done[after].as_slice(),
+            None => points_at.as_slice(),
+        };
+
         let overseen = editor
             .oversees(Around {
                 gpu: &gpu,
                 timed: &spent.timed,
                 culled: spent.culled,
                 account: spent.account.as_ref(),
-                events: points_at.as_slice(),
+                events: heard,
                 size,
-                points_a_pixel: 1.0,
+                points_a_pixel: 1.0 / scale,
                 display: ImageDescription::UNDESCRIBED,
                 passed: FRAME,
                 opens_for: None,

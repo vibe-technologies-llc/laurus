@@ -64,9 +64,10 @@ fn run() -> error::Result<()> {
         Asked::Picture {
             scene,
             size,
+            scale,
             stands,
             into,
-        } => picture::taken(messages, &scene, size, &stands, &into)?,
+        } => picture::taken(messages, &scene, (size, scale), &stands, &into)?,
     }
 
     Ok(())

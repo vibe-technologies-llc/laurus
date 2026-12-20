@@ -14,6 +14,12 @@ pub enum Error {
     WithoutItsValue { option: String },
     #[error("{word} is not a size, such as 1920x1080")]
     NotASize { word: String },
+    #[error("{word} is not a scale, such as 1.5")]
+    NotAScale { word: String },
+    #[error("{word} is not a place in the picture, such as 640,360")]
+    NotAPlace { word: String },
+    #[error("{word} is not a key by its place on the board, such as Tab or KeyA")]
+    NoSuchKey { word: String },
     #[error("{word} is not an aspect of the picture; laurus aspects lists them")]
     NoSuchAspect { word: String },
     #[error("{word} is not a brush: raise, lower, smooth, flatten, paint or unpaint")]

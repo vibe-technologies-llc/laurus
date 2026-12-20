@@ -1,5 +1,9 @@
-use std::path::{Path, PathBuf};
+use std::{
+    ops::RangeInclusive,
+    path::{Path, PathBuf},
+};
 
+use laurus_platform::Key;
 use laurus_render::Aspect;
 
 use crate::{
@@ -11,12 +15,14 @@ use crate::{
 const SCENES: &str = "scenes";
 const SIZE_OF_A_PICTURE: [u32; 2] = [1920, 1080];
 const MOST_ACROSS: u32 = 16_384;
+const SCALES: RangeInclusive<f32> = 0.5..=4.0;
 
 pub const HELP: &str = "laurus-editor [scene]
-laurus-editor <scene> --picture file.png [--size WxH] [--selects entity]
-              [--shows aspect] [--shapes brush] [--pane name]
-              [--peeks pass.picture] [--picks part.colour]
-              [--plays] [--project]
+laurus-editor <scene> --picture file.png [--size WxH] [--scale times]
+              [--selects entity] [--shows aspect] [--shapes brush] [--pane name]
+              [--peeks pass.picture] [--picks part.colour] [--plays] [--project]
+              [--clicks X,Y] [--holds X,Y] [--points X,Y] [--presses key]
+              [--types text]
 
 A scene is a path to its file, the name of one in the scenes folder, or the folder of a
 project, which says what it opens. With none, the project one stands in is opened.
@@ -31,9 +37,24 @@ files, messages, costs or graph, and with --plays the scene has played for a sec
 With --peeks the graph pane is in front and the view shows one picture of the frame as it
 was right after the pass that wrote it, named as that pane names it: surface.diffuse.
 With --picks the picker of one of the colours the selected entity has is open: panel.colour.
-With --project the settings of its project are open.
+With --project the settings of its project are open. With --scale a point of the
+interface is that many pixels, as on a display that asks for it: 1.25, 1.5, 2.
+
+What comes after is done in the order it is written, as often as it is written, with
+places in pixels of the picture: --clicks presses and lets go there, --holds presses and
+keeps it down, --points leaves the pointer there until a hint has come, --presses
+presses a key by its place on the board, Tab or KeyA, and --types types a text.
 
 LAURUS_LOG says what is logged: warn, laurus_runtime=debug, or several with commas.";
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Does {
+    Clicks([u32; 2]),
+    Holds([u32; 2]),
+    Points([u32; 2]),
+    Presses(Key),
+    Types(String),
+}
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Stands {
@@ -45,9 +66,10 @@ pub struct Stands {
     pub picks: Option<String>,
     pub plays: bool,
     pub project: bool,
+    pub does: Vec<Does>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Asked {
     Help,
 
@@ -58,9 +80,21 @@ pub enum Asked {
     Picture {
         scene: PathBuf,
         size: [u32; 2],
+        scale: f32,
         stands: Stands,
         into: PathBuf,
     },
+}
+
+fn place(value: &str) -> Option<[u32; 2]> {
+    let (across, down) = value.split_once(',')?;
+    let within = |part: &str| part.parse::<u32>().ok().filter(|part| *part <= MOST_ACROSS);
+
+    Some([within(across)?, within(down)?])
+}
+
+fn scale(value: &str) -> Option<f32> {
+    value.parse().ok().filter(|scale| SCALES.contains(scale))
 }
 
 fn size(value: &str) -> Option<[u32; 2]> {
@@ -91,6 +125,7 @@ impl Asked {
         let mut picture = None;
         let mut stands = Stands::default();
         let mut across = SIZE_OF_A_PICTURE;
+        let mut times = 1.0;
 
         while let Some(word) = words.next() {
             let mut value = || {
@@ -139,6 +174,32 @@ impl Asked {
                     across = size(&asked).ok_or(Error::NotASize { word: asked })?;
                 }
 
+                "--scale" => {
+                    let asked = value()?;
+
+                    times = scale(&asked).ok_or(Error::NotAScale { word: asked })?;
+                }
+
+                "--clicks" | "--holds" | "--points" => {
+                    let asked = value()?;
+                    let at = place(&asked).ok_or(Error::NotAPlace { word: asked })?;
+
+                    stands.does.push(match word.as_str() {
+                        "--clicks" => Does::Clicks(at),
+                        "--holds" => Does::Holds(at),
+                        _ => Does::Points(at),
+                    });
+                }
+
+                "--presses" => {
+                    let asked = value()?;
+                    let key = Key::named(&asked).ok_or(Error::NoSuchKey { word: asked })?;
+
+                    stands.does.push(Does::Presses(key));
+                }
+
+                "--types" => stands.does.push(Does::Types(value()?)),
+
                 option if option.starts_with('-') => {
                     return Err(Error::UnknownOption { option: word });
                 }
@@ -155,6 +216,7 @@ impl Asked {
             (Some(into), Some(scene)) => Ok(Self::Picture {
                 scene,
                 size: across,
+                scale: times,
                 stands,
                 into,
             }),
@@ -166,9 +228,10 @@ impl Asked {
 mod tests {
     use std::path::PathBuf;
 
+    use laurus_platform::Key;
     use laurus_render::Aspect;
 
-    use super::{Asked, Stands};
+    use super::{Asked, Does, Stands};
     use crate::{
         dock::Pane,
         error::{Error, Result},
@@ -193,10 +256,11 @@ mod tests {
     #[test]
     fn a_picture_takes_its_options_in_any_order() {
         assert_eq!(
-            asked("--size 64x32 a/b.toml --picture b.png --selects lamp --shows normals --shapes paint --pane costs --plays --project --peeks surface.diffuse --picks panel.colour").unwrap(),
+            asked("--size 64x32 a/b.toml --picture b.png --selects lamp --shows normals --shapes paint --pane costs --plays --project --peeks surface.diffuse --picks panel.colour --scale 1.5").unwrap(),
             Asked::Picture {
                 scene: PathBuf::from("a/b.toml"),
                 size: [64, 32],
+                scale: 1.5,
                 stands: Stands {
                     selects: Some("lamp".to_owned()),
                     shows: Some(Aspect::Normals),
@@ -206,9 +270,32 @@ mod tests {
                     picks: Some("panel.colour".to_owned()),
                     plays: true,
                     project: true,
+                    does: Vec::new(),
                 },
                 into: PathBuf::from("b.png"),
             }
+        );
+    }
+
+    #[test]
+    fn what_is_done_before_a_picture_is_kept_in_the_order_it_is_written() {
+        let Ok(Asked::Picture { stands, scale, .. }) = asked(
+            "bistro --picture b.png --clicks 40,20 --points 8,300 --presses Tab --types lamp --holds 0,0 --clicks 40,20",
+        ) else {
+            panic!("a picture");
+        };
+
+        assert_eq!(scale, 1.0);
+        assert_eq!(
+            stands.does,
+            [
+                Does::Clicks([40, 20]),
+                Does::Points([8, 300]),
+                Does::Presses(Key::Tab),
+                Does::Types("lamp".to_owned()),
+                Does::Holds([0, 0]),
+                Does::Clicks([40, 20]),
+            ]
         );
     }
 
@@ -234,6 +321,18 @@ mod tests {
         assert!(matches!(
             asked("bistro --pane doors"),
             Err(Error::NoSuchPane { word }) if word == "doors"
+        ));
+        assert!(matches!(
+            asked("bistro --scale 0"),
+            Err(Error::NotAScale { word }) if word == "0"
+        ));
+        assert!(matches!(
+            asked("bistro --clicks 40"),
+            Err(Error::NotAPlace { word }) if word == "40"
+        ));
+        assert!(matches!(
+            asked("bistro --presses Any"),
+            Err(Error::NoSuchKey { word }) if word == "Any"
         ));
         assert!(matches!(
             asked("bistro --picture"),

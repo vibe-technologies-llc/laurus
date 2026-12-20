@@ -266,8 +266,11 @@ The Shape tool works on the terrain that is chosen, or the one a chosen `ground`
 
 - `editor/tests.rs` drives the whole editor through `oversees` with platform events and a stage, and no
   window: clicks, drags, shortcuts, playing, what is asked before unsaved work is lost.
-- `laurus-editor <scene> --picture file.png [--size WxH] [--selects entity] [--shapes brush] [--pane name]
+- `laurus-editor <scene> --picture file.png [--size WxH] [--scale times] [--selects entity] [--shapes brush] [--pane name]
   [--peeks pass.picture] [--picks part.colour] [--plays] [--project]` draws it into a file, with a brush held over the middle of the view, a pane brought to the
   front, a picture of the graph chosen in its pane, the picker open over a colour of what is selected, the scene played for a second first or the
-  project's settings open over it.
+  project's settings open over it, at as many pixels a point as a display would ask for.
   Every change to how it looks is looked at this way.
+- **A state no flag names is reached as a person reaches it** (`Does`): `--clicks X,Y`, `--holds X,Y`, `--points X,Y`,
+  `--presses key` and `--types text` are done in the order they are written, places in pixels of the picture. A click opens
+  a menu or a dialog, a hold shows what is pressed or dragged, pointing waits until a hint has come, Tab shows what the keyboard is at.
