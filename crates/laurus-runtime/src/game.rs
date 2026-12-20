@@ -59,6 +59,7 @@ use crate::{
 const STEP: Duration = Duration::from_nanos(1_000_000_000 / 60);
 const MOST_STEPS_IN_A_FRAME: usize = 8;
 const LONGEST_FRAME: Duration = Duration::from_millis(250);
+const FASTEST_PACE: f32 = 100.0;
 
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, SystemSet)]
 pub enum Phase {
@@ -135,6 +136,10 @@ pub struct Game {
     still: Schedule,
     left_over: Duration,
     tape: Option<Vec<Taped>>,
+}
+
+pub(crate) fn pace_within_bounds(pace: f32) -> f32 {
+    pace.clamp(0.0, FASTEST_PACE)
 }
 
 pub fn asks_for_what_the_engine_hears(controls: &mut Controls) {
@@ -452,7 +457,7 @@ impl Game {
         } else {
             really_passed
                 .min(LONGEST_FRAME)
-                .mul_f32(clock.pace.clamp(0.0, 100.0))
+                .mul_f32(pace_within_bounds(clock.pace))
         };
         let crouch_stays = *self.world.resource::<CrouchStays>();
         let mut steps = Vec::new();

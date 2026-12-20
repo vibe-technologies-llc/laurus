@@ -1,0 +1,614 @@
+use std::{
+    fs,
+    path::{Component, Path},
+    sync::Arc,
+    time::Duration,
+};
+
+use bevy_ecs::resource::Resource;
+use laurus_fuzz::{Fuzzer, Scratch, Verdict};
+use laurus_physics::Moving;
+use laurus_scene::{Clock, Id, Place, Refused, Unfolded, Wrong};
+use laurus_script::Scripts;
+use toml::{Table, Value};
+
+use crate::{
+    course::Kept,
+    game::{Bound, Game, pace_within_bounds},
+    holdings::Holding,
+    prefabs::PrefabFiles,
+    preferences::{Preferences, Volumes},
+    project::Opened,
+    regions::with_the_regions,
+    roots::Roots,
+    saves::{Saved, picture_meant, plain, taken},
+    settings::Page,
+    stage::begun_or_come_back,
+};
+
+const START: &str = r#"laurus = "scene"
+version = 1
+
+[sky]
+sun_height = 38.0
+
+[entities.ground]
+place.at = [0.0, -0.25, 0.0]
+solid.size = [40.0, 0.5, 40.0]
+
+[entities.box]
+place = { at = [-0.8, 0.5, -3.0], bearing = 20.0 }
+solid = {}
+body = { kilograms = 4 }
+script = { file = "a.rhai", speed = 2 }
+
+[entities.ball]
+place = { at = [1.1, 0.5, -2.4], scale = 2 }
+solid = { shape = "ball", bounce = 0.6, layer = "balls", passes = "ghosts" }
+body = { drag = 0.1 }
+sound = { file = "sounds/tap.ogg" }
+
+[entities.hinge]
+place.at = [4, 1, 0]
+hinge = { least = 0, most = 90, turns = 90, strength = 1000, breaks_over = 1e6 }
+
+[entities.door]
+parent = "hinge"
+place.at = [0.5, 0, 0]
+solid = { size = [1, 1.8, 0.1] }
+body = {}
+
+[entities.rope]
+place.at = [8, 4, 0]
+rope = { length = 2 }
+
+[entities.weight]
+parent = "rope"
+solid = { shape = "capsule", size = [0.2, 1, 0.2] }
+body = {}
+
+[entities.pond]
+place.at = [-8, 0, 0]
+solid = { shape = "cylinder", size = [4, 2, 4], lets_through = true }
+fluid = { speed = 1, drags = 2 }
+
+[entities.person]
+place.at = [0.0, 0.05, 3.0]
+walker = { height = 1.8, crouched = 1.1 }
+person.is_played = true
+
+[entities.eyes]
+parent = "person"
+place.at = [0.0, 1.65, 0.0]
+view = { rank = 10, field = 60.0 }
+
+[entities.village]
+from = "village.toml"
+place.at = [10, 0, 0]
+region.reach = 50
+
+[entities.panel]
+panel = { wide = 620, gap = 10 }
+
+[entities.slider]
+parent = "panel"
+panel = { rank = 1, high = 52 }
+slider = { at = 1, step = 0.05 }
+button.tells = "volume"
+field = { hint = "name", most = 4 }
+words = { says = "Music" }
+"#;
+const AT_THE_ENDS_OF_WHAT_MAY_BE: &str = r#"laurus = "scene"
+version = 1
+
+[entities.far]
+place = { at = [1e7, 1e7, -1e7], scale = 1e6 }
+solid = { size = [1e7, 1e-4, 1e7], density = 1e5 }
+body = { kilograms = 1e6, gravity = -100 }
+
+[entities.small]
+place = { at = [0, 0, 0], scale = 1e-6 }
+solid = { shape = "ball", size = [1e-4, 1e-4, 1e-4], bounce = 1, friction = 100 }
+body = { gravity = 100 }
+
+[entities.within]
+solid = { shape = "cylinder", size = [1e-4, 1e7, 1e-4] }
+body = { moves = "led" }
+
+[entities.spring]
+place = { at = [0, 0, 0] }
+spring = { length = 0, stiffness = 1e12, damping = 1e12 }
+
+[entities.sprung]
+parent = "spring"
+solid = { shape = "capsule", size = [1e-4, 1e-4, 1e-4] }
+body = { spin_drag = 0 }
+
+[entities.turns]
+hinge = { least = 180, most = -180, turns = 1e5, strength = 1e12 }
+
+[entities.turned]
+parent = "turns"
+solid = {}
+body = {}
+
+[entities.sea]
+solid = { size = [1e7, 1e7, 1e7], lets_through = true }
+fluid = { density = 1e5, speed = -1000, drags = 1000 }
+
+[entities.person]
+place = { at = [0, 1e7, 0], pitch = 360, scale = 1e3 }
+walker = { height = 0.1, width = 10, crouched = 10, slope = 89, step = 100 }
+person.is_played = true
+"#;
+const VILLAGE: &str = r#"laurus = "scene"
+version = 1
+
+[entities.crate]
+place.at = [1, 2, 0]
+solid = {}
+body = {}
+
+[entities.mill]
+script.file = "a.rhai"
+"#;
+const SAVE: &str = r#"laurus = "save"
+version = 1
+scene = "start.toml"
+seconds = 12.5
+steps = 750
+pace = 1.0
+is_paused = false
+dice = -42
+holds_the_pointer = true
+watches = "eyes"
+looks_from = [0.0, 1.7, 3.0]
+later = [[13.0, "box", "later", { nothing = true }], [12.6, "village/mill", "hello", { table = { a = [1, 2.5] } }]]
+
+[changes]
+gone = ["ball"]
+
+[changes.versions]
+place = 1
+
+[changes.entities.box]
+place.at = [3.0, 4.0, 5.0]
+solid = {}
+body = {}
+script = { file = "a.rhai" }
+
+[changes.entities.made-1]
+parent = "box"
+lamp = { lumens = 40 }
+
+[asks]
+open = ["KeyE", "PadWest"]
+steer = { less = ["KeyA"], more = ["KeyD"] }
+
+[kept]
+coins = 4
+best = { vector = [1.0, 2.0, 3.0] }
+friend = { entity = "box" }
+
+[kept_before]
+coins = 3
+
+[moving]
+box = [[1.0, 0.0, 2.0], [0.0, 3.0, 0.0]]
+
+[scripts.box]
+speed = 5.0
+names = ["a", { table = { deep = true } }]
+
+[holds.purse]
+version = 1
+held = { gold = 2.0 }
+
+[holds.maps]
+version = 3
+held = { seen = [1, 2] }
+
+[regions.village]
+later = []
+
+[regions.village.changes]
+gone = ["village/crate"]
+
+[regions.village.changes.entities."village/mill"]
+parent = "village"
+script = { file = "a.rhai" }
+
+[regions.village.scripts."village/mill"]
+speed = 3.0
+
+[regions.village.moving]
+"#;
+const SCRIPT: &str = r#"let speed = 1.0;
+let names = [];
+fn comes_back() { speed += 1; }
+fn each_step(seconds) { if me.body != () { push(me, vec(speed, 0, 0)); } }
+fn told(what, with_it) { names.push(what); me.place.bearing += 1; }
+"#;
+const PREFERENCES: &str = r#"laurus = "preferences"
+version = 1
+frames_a_second = 120
+fills_the_screen = true
+quality = "Balanced"
+upscaler = "laurus"
+sensitivity = 0.5
+invert_y = true
+crouch = "Press once"
+rumble = 0.25
+theirs = { a = [1, 2] }
+
+[volumes]
+whole = 0.5
+music = 1
+effects = 0.25
+"#;
+const WORDS: [&str; 64] = [
+    "laurus",
+    "version",
+    "scene",
+    "changes",
+    "gone",
+    "versions",
+    "regions",
+    "scripts",
+    "moving",
+    "later",
+    "asks",
+    "kept",
+    "kept_before",
+    "holds",
+    "held",
+    "nothing",
+    "vector",
+    "entity",
+    "table",
+    "entities",
+    "parent",
+    "from",
+    "place",
+    "box",
+    "ball",
+    "village",
+    "\"village/mill\"",
+    "\"village\"",
+    "\"box\"",
+    "\"eyes\"",
+    "\"person\"",
+    "\"capsule\"",
+    "\"cylinder\"",
+    "\"hull\"",
+    "\"mesh\"",
+    "\"ball\"",
+    "\"led\"",
+    "\"display\"",
+    "\"village.toml\"",
+    "\"../village.toml\"",
+    "[1, 2, 3]",
+    "[1e7, -1e7, 1e-7]",
+    "[1e30, 0.0, 0.0]",
+    "[[1e38, 0.0, 0.0], [0.0, 1e38, 0.0]]",
+    "{ vector = [1, 2, 3] }",
+    "{ entity = \"box\" }",
+    "{ nothing = true }",
+    "true",
+    "false",
+    "whole",
+    "volumes",
+    "pace",
+    "seconds",
+    "1e-6",
+    "1e6",
+    "1e7",
+    "1e12",
+    "89",
+    "[entities.a]",
+    "[changes.entities.box]",
+    "{}",
+    "[]",
+    "\"\"",
+    "sphere",
+];
+const MEMORY: u64 = 1 << 30;
+const AS_LONG_AS_COLLISIONS_OF_THE_FASTEST_TAKE: Duration = Duration::from_secs(20);
+const A_FRAME: Duration = Duration::from_nanos(1_000_000_000 / 60);
+const FRAMES: usize = 3;
+const ROUNDED_OFF: f32 = 1e-3;
+const FARTHEST: f64 = 1e12;
+
+#[derive(Clone, Debug, PartialEq, Resource)]
+struct Purse(f64);
+
+impl Holding for Purse {
+    const NAME: &'static str = "purse";
+
+    fn handed_over(&self) -> Table {
+        Table::from_iter([("gold".to_owned(), self.0.into())])
+    }
+
+    fn taken_back(held: &Table) -> std::result::Result<Self, Wrong> {
+        held.get("gold")
+            .and_then(Value::as_float)
+            .map(Self)
+            .ok_or(Wrong::Field {
+                field: "gold",
+                refused: Refused::OfAnotherKind,
+            })
+    }
+}
+
+fn words(game: &Game) -> Vec<String> {
+    let of_the_parts = game.registry().parts().flat_map(|part| {
+        [part.name]
+            .into_iter()
+            .chain(part.fields.iter().map(|field| field.name))
+    });
+
+    of_the_parts.chain(WORDS).map(str::to_owned).collect()
+}
+
+fn game() -> Game {
+    let mut game = Game::default();
+
+    game.holds::<Purse>().expect("the first purse");
+    game.world.insert_resource(Purse(1.0));
+    game.world
+        .resource_mut::<Scripts>()
+        .read("a.rhai", SCRIPT)
+        .expect("a script");
+    game
+}
+
+fn around(scratch: &Scratch) -> PrefabFiles {
+    let scene = scratch.write("start.toml", START.as_bytes());
+
+    scratch.write("village.toml", VILLAGE.as_bytes());
+
+    PrefabFiles::within(Roots::of(&scene, None, scratch.folder()))
+}
+
+fn plays_on(game: &mut Game) {
+    for _ in 0..FRAMES {
+        game.advance(A_FRAME);
+    }
+
+    let mut places = game.world.query::<&Place>();
+    let mut moving = game.world.query::<&Moving>();
+
+    for place in places.iter(&game.world) {
+        let is_near = place.at.iter().all(|along| along.abs() <= FARTHEST);
+        let turned = [place.bearing, place.pitch, place.roll, place.scale];
+
+        assert!(
+            is_near && turned.iter().all(|number| number.is_finite()),
+            "{place:?}"
+        );
+    }
+
+    for moving in moving.iter(&game.world) {
+        assert!(
+            moving.velocity.is_finite() && moving.spin.is_finite(),
+            "{moving:?}"
+        );
+    }
+}
+
+fn saved_again(game: &mut Game, began: &Arc<Unfolded>, to: &Path) {
+    let taken = with_the_regions(&mut game.world, |regions, world| {
+        taken(world, regions, "start.toml", began, &Kept::default())
+    });
+
+    taken.written_to(to).expect("what is played is saved");
+
+    Saved::read(to, game.registry(), game.world.resource()).expect("what was saved is read again");
+}
+
+#[test]
+fn a_game_of_any_scene_plays_or_is_refused() {
+    let scratch = Scratch::made();
+    let files = around(&scratch);
+
+    Fuzzer::of_text([START, AT_THE_ENDS_OF_WHAT_MAY_BE], words(&game()))
+        .within(MEMORY)
+        .no_longer_than(AS_LONG_AS_COLLISIONS_OF_THE_FASTEST_TAKE)
+        .texts(|text| {
+            let mut game = game();
+            let mut files = files.clone();
+
+            let read = files.pasted(text, game.registry());
+
+            if let Ok(scene) = &read {
+                let copied = files
+                    .copied(scene, game.registry())
+                    .expect("what was pasted is copied");
+
+                files
+                    .pasted(&copied, game.registry())
+                    .expect("what was copied is pasted");
+
+                let began = files
+                    .to_play(scene, game.registry())
+                    .expect("what was pasted is played");
+                let files = files.leaving_regions_folded();
+
+                begun_or_come_back(&mut game, &began, files, None).expect("what was read is begun");
+                plays_on(&mut game);
+            }
+
+            Verdict::of(&read)
+        });
+}
+
+#[test]
+fn a_save_of_any_text_goes_on_and_is_saved_again_or_is_refused() {
+    let scratch = Scratch::made();
+    let files = around(&scratch).leaving_regions_folded();
+    let path = scratch.path("save.toml");
+
+    let began = files
+        .clone()
+        .opened_with_regions(&scratch.path("start.toml"), game().registry())
+        .expect("the scene it was begun from");
+    let began = Arc::new(began);
+
+    Fuzzer::of_text([SAVE], words(&game()))
+        .within(MEMORY)
+        .texts(|text| {
+            let mut game = game();
+
+            scratch.write("save.toml", text.as_bytes());
+
+            let read =
+                Saved::read(&path, game.registry(), game.world.resource()).and_then(|saved| {
+                    begun_or_come_back(&mut game, &began, files.clone(), Some(saved))
+                });
+
+            if read.is_ok() {
+                let pace = game.world.resource::<Clock>().pace;
+
+                assert_eq!(pace.to_bits(), pace_within_bounds(pace).to_bits());
+
+                plays_on(&mut game);
+                saved_again(&mut game, &began, &path);
+            }
+
+            Verdict::of(&read)
+        });
+}
+
+#[test]
+fn preferences_of_any_text_are_read_and_written_as_the_same_or_refused() {
+    let scratch = Scratch::made();
+
+    Fuzzer::of_text([PREFERENCES], WORDS).texts(|text| {
+        let path = scratch.write("preferences.toml", text.as_bytes());
+
+        let read = Preferences::within(scratch.folder());
+
+        if let Ok(preferences) = &read {
+            let settings = || Page::ALL.into_iter().flat_map(Page::settings);
+
+            scratch.write("preferences.toml", preferences.written().as_bytes());
+
+            let again = Preferences::within(scratch.folder()).expect("preferences");
+
+            assert!(Volumes::named().all(|name| {
+                let [was, is] = [preferences, &again].map(|of| of.volumes().of(name));
+
+                was.zip(is)
+                    .is_some_and(|(was, is)| (was - is).abs() <= ROUNDED_OFF)
+            }));
+
+            for setting in settings() {
+                let value = preferences.value(setting);
+
+                assert!(value.is_finite() && !setting.shown(value).is_empty());
+                assert_eq!(again.said(setting), preferences.said(setting));
+            }
+        }
+
+        fs::remove_file(path).expect("the preferences");
+        Verdict::of(&read)
+    });
+}
+
+#[test]
+fn a_file_of_any_name_is_found_within_its_folders_alone() {
+    const NAMES: [&str; 8] = [
+        "inside.toml",
+        "./inside.toml",
+        "deep/inside.toml",
+        "save:slot-1",
+        "../outside.toml",
+        "/etc/passwd",
+        "deep/../../outside.toml",
+        "My game: night \u{e9}",
+    ];
+
+    let scratch = Scratch::made();
+    let folder = scratch.path("project");
+
+    fs::create_dir_all(folder.join("deep")).expect("a folder");
+    fs::write(scratch.path("outside.toml"), b"").expect("a file");
+
+    for name in ["inside.toml", "deep/inside.toml"] {
+        fs::write(folder.join(name), b"").expect("a file");
+    }
+
+    let roots = Roots::of(&folder.join("start.toml"), None, &folder.join("deep"));
+    let stays = |path: &Path, folder: &Path| {
+        path.strip_prefix(folder).is_ok_and(|within| {
+            within
+                .components()
+                .all(|part| matches!(part, Component::Normal(_) | Component::CurDir))
+        })
+    };
+
+    Fuzzer::of_text(NAMES, NAMES).texts(|name| {
+        if let Ok(found) = roots.found(name) {
+            assert!(stays(&found, &folder), "{}", found.display());
+        }
+
+        if let Some(picture) = picture_meant(&folder, name) {
+            assert!(stays(&picture, &folder), "{}", picture.display());
+        }
+
+        let plain = folder.join(plain(name));
+
+        assert!(stays(&plain, &folder) && plain.parent() == Some(&folder));
+
+        if let Some(slot) = Id::new(name) {
+            assert!(!slot.as_str().contains(".."));
+        }
+
+        Verdict::Taken
+    });
+}
+
+#[test]
+fn a_project_of_any_text_makes_its_game_or_is_refused() {
+    const PROJECT: &str = r#"laurus = "project"
+version = 1
+flight = false
+frames_a_second = 60
+
+[bindings.on-foot]
+leap = ["KeyJ"]
+
+[bindings.scripted]
+open = ["KeyE", "PadWest"]
+steer = { less = ["KeyA"], more = ["KeyD"] }
+"#;
+
+    let scratch = Scratch::made();
+    let path = scratch.path("project.toml");
+
+    Fuzzer::of_text([PROJECT], WORDS).texts(|text| {
+        scratch.write("project.toml", text.as_bytes());
+
+        let read = Opened::at(&path).and_then(|opened| {
+            let mut game = Game::default();
+
+            opened.makes_its_own(&mut game)?;
+
+            let controls = &game.world.resource::<Bound>().0;
+            let mut again = Game::default();
+
+            again
+                .world
+                .resource_mut::<Bound>()
+                .0
+                .bind_as_written(&controls.changes())
+                .expect("no changes");
+            opened.save()?;
+
+            assert_eq!(Opened::at(&path)?.project.name, opened.project.name);
+            Ok(())
+        });
+
+        Verdict::of(&read)
+    });
+}

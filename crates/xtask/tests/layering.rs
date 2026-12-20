@@ -47,6 +47,7 @@ const ALLOWED: Allowed<'static> = &[
             "laurus-scene",
             "laurus-physics",
             "laurus-render",
+            "laurus-fuzz",
         ],
     ),
     ("laurus-physics", &["laurus-core", "laurus-scene"]),

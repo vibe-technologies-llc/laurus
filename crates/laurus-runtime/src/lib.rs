@@ -15,6 +15,8 @@ mod course;
 mod error;
 #[cfg(target_os = "linux")]
 mod export;
+#[cfg(all(test, target_os = "linux"))]
+mod fuzzed;
 #[cfg(target_os = "linux")]
 mod game;
 #[cfg(target_os = "linux")]

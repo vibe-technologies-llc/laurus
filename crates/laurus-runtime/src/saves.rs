@@ -31,7 +31,7 @@ pub use self::{
 use crate::{
     course::Kept,
     error::{Error, Result},
-    game::{Bound, Seat},
+    game::{Bound, Seat, pace_within_bounds},
     holdings::{Holdings, TakenBack},
     project::Opened,
     regions::Regions,
@@ -538,7 +538,7 @@ impl Saved {
             .filter(|played| *played <= LONGEST_PLAYED)
             .unwrap_or_default();
         clock.steps = steps.unwrap_or_default();
-        clock.pace = self.number(PACE).unwrap_or(1.0) as f32;
+        clock.pace = pace_within_bounds(self.number(PACE).unwrap_or(1.0) as f32);
         clock.is_paused = self.flag(IS_PAUSED);
 
         if let Some(dice) = whole(DICE) {
@@ -594,5 +594,27 @@ mod tests {
         }
 
         assert_eq!(picture_meant(Path::new(""), &picture_named(&slot)), None);
+    }
+
+    #[test]
+    fn a_saved_pace_no_clock_could_go_at_comes_back_within_what_one_can() {
+        let comes_back_at = |pace: &str| {
+            let text = format!(
+                "laurus = \"save\"\nversion = 1\nscene = \"a.toml\"\npace = {pace}\n\n[changes]\n"
+            );
+            let mut world = World::new();
+
+            world.init_resource::<Clock>();
+
+            Saved::understood(&text, &Registry::default())
+                .expect("a save")
+                .sets_the_clock(&mut world);
+
+            world.resource::<Clock>().pace
+        };
+
+        let paces = ["0.25", "1e300", "-4.0", "nan"].map(comes_back_at);
+
+        assert_eq!(paces, [0.25, 100.0, 0.0, 1.0]);
     }
 }

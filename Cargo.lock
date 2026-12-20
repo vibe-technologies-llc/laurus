@@ -1486,6 +1486,7 @@ dependencies = [
  "laurus-color",
  "laurus-core",
  "laurus-evdev",
+ "laurus-fuzz",
  "laurus-input",
  "laurus-interface",
  "laurus-physics",

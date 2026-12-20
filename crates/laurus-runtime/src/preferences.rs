@@ -186,7 +186,7 @@ impl Preferences {
         self.unsaved_for = Some(Duration::ZERO);
     }
 
-    fn written(&self) -> String {
+    pub fn written(&self) -> String {
         let volumes = Volumes::named()
             .filter_map(|named| {
                 let volume = f64::from(self.volumes.of(named)?);
