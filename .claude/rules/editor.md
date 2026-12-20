@@ -81,7 +81,7 @@ goes in the window, which events the world hears and where the eye stands.
   restore the camera and whether to show frame time and GPU usage. Viewport adjusts tracing
   while editing. Audio adjusts play mode volume without changing what the game stores.
   Controls sets the fly and orbit cameras and the five tool shortcuts. Assigning a letter
-  already taken exchanges the two tools. The toolbar reads the same keys as the shortcuts.
+  already taken exchanges the two tools. The hint of a tool in the viewport's strip says the key it has now.
 - Game pages share the player's declarations and act on the open stage. Fullscreen is for
   the game window. The editor keeps its own window, scale and viewport preferences.
   Escape leaves capture first, then the window. Play keys wait while Settings is open
@@ -100,17 +100,71 @@ goes in the window, which events the world hears and where the eye stands.
   (`a_shortcut_follows_the_letter_and_not_the_place_on_the_board`).
 - **A sheet of glyphs that changes in part is put whole**, from a copy kept beside it: it happens only
   while new glyphs appear.
-- The dark surfaces, blue accent, type and spacing live in `look.rs`. Words are in Inter, the same file
-  games have (`INTER`), and what lines up in columns in JetBrains Mono; egui's own fonts stand behind them
-  for a glyph they lack. Body text keeps at least 4.5:1
-  contrast (`text_has_enough_contrast_on_every_surface_it_is_drawn_on`). Icons are drawn in points
-  in `glyph.rs`, whose test fails on a glyph the fonts lack.
-- A fresh dock takes its proportions from the first frame in points. The display scale is given
+- How it looks is *The look* below: its colours, type and sizes live in `look.rs` and its icons in `glyph.rs`,
+  and no panel has a colour, a size or a corner of its own.
+- A fresh dock takes its proportions from the first frame in points (`laid_out`): the sides a share of the window
+  between a least and a most, the panes below a whole number of rows. The display scale is given
   to egui as the native pixels per point (`the_first_frame_lays_out_the_same_panes_at_every_display_scale`).
   Saved proportions take precedence.
 - **egui carries BT.709 in eight bits and no more**, a vertex's colour as a texel's, though the overlay takes any colour
   (`interface.md`). So a colour past it is drawn made paler whole (`drawn`), never cut channel by channel, and beside it
-  stands that it is: a corner of its swatch is amber and the picker says which it is past, BT.709 or the display.
+  stands that it is: a corner of its swatch is in the colour of a warning and the picker says which it is past, BT.709
+  or the display.
+
+## The look
+
+A neutral bench and one signal. The editor is the surround of a picture whose colour is judged, so it has no colour
+of its own: rank is told by lightness, weight and space, and one colour is kept for what the person has hold of.
+
+- **Surfaces are greys with no hue, in one order** (`the_surfaces_have_no_colour_of_their_own_and_stand_in_one_order`):
+  `UNDER_ALL` under the panes and behind a dialog, `WINDOW` for bars and tab strips, `PANEL` where work is read,
+  `INPUT` sunk for what is typed into or filled, `RAISED` for what is pressed. Not black, since a black surround makes
+  a picture look brighter and harder than it is.
+- **`ACCENT` means what one has hold of and nothing else**: the edge of a chosen row, the outline in the world, a
+  handle held, the ring of the keyboard's focus, the caret and what is selected of a text, what Enter does in a dialog,
+  a key being listened for, the brush, where a carried file would land. A tab, a tool that is on, a ticked box and Play
+  are not yellow. Yellow because an open world is sky, leaves, water and stone and no axis has it; a chosen row is a
+  lighter grey with a yellow edge, since a dark yellow fill is mud.
+- **A state has a colour and a meaning**: `WRONG` for what failed or destroys, `WARNING` for what is not as it will
+  be shown or differs, `SUCCESS` for what the game that plays has. `AXES` are X, Y and Z, on handles and on the letter
+  before a number alone. Every one keeps 4.5:1 on every surface it is written on
+  (`text_has_enough_contrast_on_every_surface_it_is_drawn_on`).
+- **An edge means that a thing floats.** A menu, a hint, a dialog and the bar of brushes have a `BORDER`, a shadow and
+  `FLOATS` for corners. A control at rest has no line round it and `ROUND` for corners; rows, bands and panes have
+  square ones. Panes are parted by one pixel of `UNDER_ALL`, and a `LINE` stands only where lightness does not
+  part two things: under a pane's own head and between the parts of a dialog.
+- **A line is a whole number of pixels at every scale** (`hair`, set again each frame by `fitted`), and every height
+  is one too at 1, 1.25, 1.5 and 2 (`every_height_is_a_whole_number_of_pixels_at_every_scale`): sizes are multiples
+  of four points. `CONTROL` and `ROW` are twenty, a row of properties is a control and four of air, `SECTION`
+  twenty-four, `TAB` twenty-eight, `BAR` thirty-two, `STATUS` twenty-four.
+- **Words are in Inter and weight carries rank**: regular for what is read and typed, medium for what is pressed and
+  for tabs, semibold for the titles of parts and dialogs; twelve points, eleven for the status line and the names
+  of groups, fourteen for a dialog's title and an entity's name. Sentence case, never capitals or spaced letters.
+  `InterVariable.ttf` is the editor's own, beside its licence, and games keep theirs: it is Inter 4.1's variable font
+  with the digits of its character map pointed at its own tabular figures, so a number does not jitter while it is
+  dragged and columns line up without a second face. JetBrains Mono is only for an id or a path as it is typed.
+  egui's fonts stand behind both for a glyph they lack.
+- **An icon is data** (`Icon`, its `Mark`s in half points from the middle of a sixteen point box), drawn by a `Pen`
+  that is a whole number of pixels across and puts every corner on the middle of a pixel, so one is as sharp at 1.25 as
+  at 2. Tests hold each inside its box and centred, what runs along an axis on whole points, no two alike
+  (`no_two_icons_are_drawn_alike`) and the pen whole at every scale. Nothing is an icon by being a glyph of a font, and
+  `the_fonts_have_every_glyph_that_is_written` fails on a sign the words use that Inter lacks.
+- **What has no words has a name** (`named`): an icon that is pressed says what it does to a screen reader and in its
+  hint, and tests press it by that name (`Named`), which is kept in constants where a test names it.
+- **A list runs from edge to edge**: a pane has no inset, a row is a `band` that is lit under the pointer and `Marked`
+  where it is chosen, the foremost brighter, and text stands eight points in.
+- **Properties stand in two columns that do not move** between entities or kinds of value: the label quiet, then
+  the value, with the
+  box of what may be left unsaid at the end of the label's column. A number is written without digits it does not
+  need, its unit dim after it.
+- **Nothing that is said is cut off sideways** from 1280 by 720 up, at any scale. A label too long ends in an ellipsis and says
+  itself whole in its hint. Where the view is too narrow for its strip (`ROOM_FOR_EVERY_CONTROL`), its axes and marks
+  go into one menu with what is displayed and the views, and the bar of brushes puts its sliders under one another.
+- **What is empty says so in one quiet line** where its content would begin. A hint says what its label does not: the
+  key, the modifier, what follows. Words are a verb and what it acts on.
+- **The application bar holds the application** (menus, Play, the scene's name with a dot while it is not saved), **the
+  strip of the view what acts on the view** (tools, axes and marks after its tab, what is displayed and the views at
+  its end), and the status line what is going on, the counts, and what a frame costs at its right.
 
 ## The viewport
 
@@ -196,10 +250,10 @@ The Shape tool works on the terrain that is chosen, or the one a chosen `ground`
   knows of a model, its clips and joints, which are offered by name: it is drawn from the `Registry`'s `Field`s and their `Kind`s, so a part a game declares is edited like any other. What
   a part holds beyond its fields, as a script's variables, is drawn by the kind of the value. What the script
   itself declares and the scene leaves to it is there too, dimmed, as the script has it (`Offered`), and
-  what the scene says that no script of it declares is amber. With
-  several entities chosen it shows what they share and changes all of them; a label turns amber where
+  what the scene says that no script of it declares is in the colour of a warning. With
+  several entities chosen it shows what they share and changes all of them; a label takes that colour where
   they differ.
-- **While a game plays, what it has made of a thing stands beside what the scene says** (`Beside`), green, each with
+- **While a game plays, what it has made of a thing stands beside what the scene says** (`Beside`), in `SUCCESS`, each with
   a Keep: a field, a variable of a script as it runs, a part, all of the entity, and what the game made
   that the scene does not have. Keeping is a deed of the document, undone while it plays too
   (`what_a_game_made_of_a_field_is_shown_beside_the_scene_and_kept_by_a_deed`). Only what is chosen is read of the
@@ -242,7 +296,7 @@ The Shape tool works on the terrain that is chosen, or the one a chosen `ground`
   long as the frame: its life, where it is written and read, and the others that lie in its place.
 - **A picture clicked in that pane is seen in the viewport as it was right after its pass** (`peeks_at`): a pass shows the
   first it writes, what it touches shows the version it touched, a row of *Pictures* the last one written. It is kept as
-  its `Spot`, so it stays chosen from frame to frame, is named beside the tabs with a way back to the world, in the
+  its `Spot`, so it stays chosen from frame to frame, is named in the pane's head with a way back to the world, in the
   colour of a warning where no pass writes it any more, and the world is seen again while the pane is hidden
   (`a_picture_chosen_in_the_graph_is_peeked_at_until_it_is_let_go_or_its_pane_is_left`). Buffers and what was dropped
   have nothing to show, and neither has what an earlier frame left.
@@ -253,6 +307,7 @@ The Shape tool works on the terrain that is chosen, or the one a chosen `ground`
 
 - **The project's settings show every action its game asks for and edit `bindings`** (`OfTheProject`): what scripts
   ask for first, then the engine's, each rebound, given another key, reset or, where it is the project's own, removed.
+  An action the project sets is heavier than one left to the engine, and a key two actions share is in `WARNING`.
 - **`laurus-input` reads and writes them, the editor never does** (`Making`, filled by `making_of`): the dialog
   shows what a play would hear, and only what differs from the engine is written, side by side of a pair.
 - What is written as nothing the game asks for makes a play leave out every key of the project, so it is said there

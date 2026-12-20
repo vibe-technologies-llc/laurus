@@ -285,6 +285,7 @@ impl Face {
             .or_default()
             .native_pixels_per_point = Some(pixels_a_point);
         self.context.set_zoom_factor(1.0);
+        look::fitted(&self.context, pixels_a_point);
 
         let mut output = self.context.run_ui(input, ui);
 
@@ -306,6 +307,9 @@ impl Face {
         #[cfg(test)]
         {
             self.said = said_in(&output.shapes);
+            self.said.extend(self.context.data_mut(|data| {
+                mem::take(&mut data.get_temp_mut_or_default::<look::Named>(Id::NULL).0)
+            }));
         }
 
         let changed = mem::take(&mut output.textures_delta.set);

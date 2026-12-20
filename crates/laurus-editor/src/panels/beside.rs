@@ -105,14 +105,12 @@ pub fn beside(bench: &Bench, stage: &Stage, id: &Id) -> Option<Beside> {
 }
 
 fn keep(ui: &mut Ui, hint: &str) -> bool {
-    ui.add(Button::new(RichText::new("Keep").small()))
-        .on_hover_text(hint)
-        .clicked()
+    ui.button("Keep").on_hover_text(hint).clicked()
 }
 
 fn row(ui: &mut Ui, said: &str, value: &str, hint: &str) -> bool {
     ui.horizontal(|ui| {
-        let said = RichText::new(said).small().color(look::SUCCESS);
+        let said = RichText::new(said).color(look::SUCCESS);
 
         if value.is_empty() {
             ui.label(said);
@@ -131,7 +129,8 @@ fn row(ui: &mut Ui, said: &str, value: &str, hint: &str) -> bool {
             let is_kept = keep(ui, hint);
 
             ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                ui.add(Label::new(RichText::new(value).monospace().color(look::TEXT)).truncate())
+                ui.add_space(look::SMALL);
+                ui.add(Label::new(RichText::new(value).color(look::TEXT)).truncate())
                     .on_hover_text(value);
             });
 
@@ -211,7 +210,7 @@ pub fn added_rows(ui: &mut Ui, beside: &Beside) -> Option<Keeps> {
 }
 
 fn note(ui: &mut Ui, said: &str) {
-    ui.label(RichText::new(said).small().color(look::QUIET));
+    ui.label(RichText::new(said).color(look::QUIET));
 }
 
 pub fn heading(ui: &mut Ui, in_the_game: &InTheGame) -> Option<Keeps> {
@@ -288,7 +287,7 @@ pub fn made_by_the_game(ui: &mut Ui, made: &Made) -> Option<Keeps> {
     let mut kept = None;
 
     ui.add_space(look::GAP);
-    ui.label(RichText::new("Made by the game").strong());
+    ui.label(look::title("Made by the game"));
 
     for id in made.found.iter().take(MOST_MADE_SHOWN) {
         let hint = "Put it into the scene where it stands, with all that hangs from it";

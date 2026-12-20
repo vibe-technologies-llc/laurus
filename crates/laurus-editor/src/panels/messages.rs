@@ -7,16 +7,26 @@ pub fn tone(level: Level) -> egui::Color32 {
     match level {
         Level::ERROR => look::WRONG,
         Level::WARN => look::WARNING,
-        Level::INFO => look::ACCENT,
-        _ => look::QUIET,
+        Level::INFO => look::QUIET,
+        _ => look::DIM,
     }
 }
 
 pub fn show(ui: &mut Ui, messages: &Messages) {
+    const LEVEL: f32 = 40.0;
+
     let count = messages.count();
 
-    ui.horizontal(|ui| {
-        ui.label(RichText::new(format!("{count} messages")).color(look::QUIET));
+    ui.spacing_mut().item_spacing.y = 0.0;
+
+    look::head(ui, |ui| {
+        let said = match count {
+            0 => "No messages".to_owned(),
+            1 => "1 message".to_owned(),
+            _ => format!("{count} messages"),
+        };
+
+        ui.label(RichText::new(said).color(look::QUIET));
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             if ui
                 .add_enabled(count > 0, egui::Button::new("Clear"))
@@ -26,15 +36,12 @@ pub fn show(ui: &mut Ui, messages: &Messages) {
             }
         });
     });
-
-    ui.separator();
+    look::rule(ui);
 
     if count == 0 {
-        look::empty(ui, "No messages", "Editor and game messages appear here");
         return;
     }
 
-    ui.spacing_mut().item_spacing.y = look::TIGHT;
     ScrollArea::both()
         .auto_shrink(false)
         .stick_to_bottom(true)
@@ -47,11 +54,13 @@ pub fn show(ui: &mut Ui, messages: &Messages) {
                 };
 
                 ui.horizontal(|ui| {
-                    let level = RichText::new(message.level.as_str())
-                        .monospace()
+                    let level = RichText::new(message.level.as_str().to_lowercase())
+                        .small()
                         .color(tone(message.level));
 
-                    ui.add_sized(vec2(look::CONTROL * 2.0, look::ROW), Label::new(level));
+                    ui.set_height(look::ROW);
+                    ui.add_space(look::PAD);
+                    ui.add_sized(vec2(LEVEL, look::ROW), Label::new(level).halign(Align::Min));
                     ui.add(
                         Label::new(said.replace('\n', " "))
                             .selectable(true)

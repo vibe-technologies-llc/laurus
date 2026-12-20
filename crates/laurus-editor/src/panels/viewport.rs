@@ -1,8 +1,6 @@
 use std::{collections::BTreeSet, f32::consts::FRAC_PI_2, time::Duration};
 
-use egui::{
-    Color32, Key, PointerButton, Pos2, Rect, Response, RichText, Sense, Stroke, Ui, Vec2, vec2,
-};
+use egui::{Color32, Key, PointerButton, Pos2, Rect, Response, Sense, Stroke, Ui, Vec2, vec2};
 use glam::{DVec3, EulerRot, Mat3, Quat, Vec3};
 use laurus_render::{Aspect, Standing as InTheWorld, View};
 use laurus_runtime::{Pointed, PointedOut, Reach, Stage};
@@ -316,7 +314,13 @@ impl Viewport {
             let start = corner.min(bounds.max - size).max(bounds.min);
             let label = Rect::from_min_size(start, size);
 
-            painter.rect_filled(label, look::ROUND, look::WINDOW);
+            painter.rect(
+                label,
+                look::ROUND,
+                look::WINDOW,
+                look::hairline(ui.ctx(), look::BORDER),
+                egui::StrokeKind::Inside,
+            );
             painter.galley(start + vec2(look::PAD, look::SMALL), text, look::TEXT);
         }
 
@@ -458,7 +462,7 @@ impl Viewport {
             line(stands, stands + DVec3::Y * f64::from(radius));
 
             if let Some(at) = camera.shows(stands) {
-                painter.circle_filled(at, look::HANDLE, look::ACCENT);
+                painter.circle_filled(at, look::RULE, look::ACCENT);
             }
         }
     }
@@ -651,7 +655,7 @@ impl Viewport {
             ui.set_min_width(150.0);
 
             if bench.chosen.is_empty() {
-                ui.label(RichText::new("Nothing is chosen").color(look::QUIET));
+                look::quiet(ui, "Nothing selected");
             } else {
                 chosen_menu(ui, bench);
             }
@@ -726,10 +730,10 @@ impl Viewport {
             let faint = (1.0 - away / FARTHEST_MARK) as f32;
             let hovered = pointer.is_some_and(|point| point.distance(at) <= AROUND_A_MARK);
 
-            let colour = if is_chosen || hovered {
-                look::ACCENT
-            } else {
-                look::TEXT
+            let colour = match (is_chosen, hovered) {
+                (true, _) => look::ACCENT,
+                (false, true) => look::BRIGHT,
+                (false, false) => look::TEXT,
             };
 
             let within = Rect::from_center_size(at, Vec2::splat(AROUND_A_MARK * 2.0 + 2.0))
@@ -749,7 +753,7 @@ impl Viewport {
                 at,
                 AROUND_A_MARK,
                 look::UNDER_ALL.gamma_multiply(0.88 * faint),
-                look::stroke(colour.gamma_multiply(0.8 * faint)),
+                look::hairline(painter.ctx(), colour.gamma_multiply(0.8 * faint)),
             );
             glyph.paint(&painter, at, colour.gamma_multiply(faint));
 
@@ -871,23 +875,32 @@ fn frustum(standing: &Standing, field: f32, aspect: f32, line: impl Fn(DVec3, DV
     }
 }
 
-pub fn tools(ui: &mut Ui, bench: &mut Bench, compact: bool) {
-    for ((setting, tool, icon, hint), key) in
+pub const ROOM_FOR_EVERY_CONTROL: f32 = 464.0;
+const FOLLOWS_ITS_OWN_AXES: &str = "Axes the handles follow (X)";
+const MARKS_WHAT_IS_NOT_SEEN: &str = "Marks of lamps, views, sounds and people";
+
+pub fn tools(ui: &mut Ui, bench: &mut Bench, is_folded: bool) {
+    ui.spacing_mut().item_spacing.x = look::TIGHT;
+
+    for ((setting, tool, icon, more), key) in
         crate::settings::TOOLS.into_iter().zip(bench.tool_keys)
     {
-        let said = setting.label;
-        let what = format!("{said} ({}){hint}", key.name());
+        let named = setting.label;
+        let hint = format!("{named} ({}){more}", key.name());
 
-        let response = if compact {
-            ui.selectable_value(&mut bench.tool, tool, icon.atom())
-        } else {
-            ui.selectable_value(&mut bench.tool, tool, (icon.atom(), said))
-        };
-
-        response.on_hover_text(what);
+        if look::icon_toggle(ui, icon, named, bench.tool == tool)
+            .on_hover_text(hint)
+            .clicked()
+        {
+            bench.tool = tool;
+        }
     }
 
-    ui.separator();
+    if is_folded {
+        return;
+    }
+
+    ui.add_space(look::PAD);
 
     let own = if bench.in_its_own_axes {
         "Local"
@@ -895,51 +908,43 @@ pub fn tools(ui: &mut Ui, bench: &mut Bench, compact: bool) {
         "World"
     };
 
-    if ui
-        .button(own)
-        .on_hover_text("Switch between local and world axes (X)")
+    if look::flat(ui, |ui| ui.button(own))
+        .on_hover_text(FOLLOWS_ITS_OWN_AXES)
         .clicked()
     {
         bench.in_its_own_axes = !bench.in_its_own_axes;
     }
 
-    if ui
-        .selectable_label(bench.shows_what_is_not_seen, Icon::Marks.atom())
-        .on_hover_text("Show lamps, views, sounds and people")
+    if look::icon_toggle(ui, Icon::Marks, "Marks", bench.shows_what_is_not_seen)
+        .on_hover_text(MARKS_WHAT_IS_NOT_SEEN)
         .clicked()
     {
         bench.shows_what_is_not_seen = !bench.shows_what_is_not_seen;
     }
 }
 
-pub fn shows_menu(ui: &mut Ui, bench: &mut Bench) {
-    let said = match bench.reveals {
-        None => RichText::new("Display"),
-        Some(aspect) => RichText::new(look::spoken(aspect.name())).color(look::ACCENT),
-    };
+fn aspects(ui: &mut Ui, bench: &mut Bench) {
+    look::choice(ui, &mut bench.reveals, None, "Picture");
+    ui.separator();
 
-    ui.menu_button(said, |ui| {
-        ui.selectable_value(&mut bench.reveals, None, "The picture");
-        ui.separator();
+    for aspect in Aspect::ALL {
+        look::choice(
+            ui,
+            &mut bench.reveals,
+            Some(aspect),
+            look::spoken(aspect.name()),
+        )
+        .on_hover_text(aspect.said());
+    }
 
-        for aspect in Aspect::ALL {
-            ui.selectable_value(
-                &mut bench.reveals,
-                Some(aspect),
-                look::spoken(aspect.name()),
-            )
-            .on_hover_text(aspect.said());
-        }
-
-        ui.separator();
-        look::checkbox(ui, &mut bench.reveals_beside, "Beside the picture")
-            .on_hover_text("The picture on the left and what is shown of it on the right");
-        look::checkbox(ui, &mut bench.hides_the_interface, "Without the interface")
-            .on_hover_text("Leave out the panels, words and buttons of the game");
-    });
+    ui.separator();
+    look::checkbox(ui, &mut bench.reveals_beside, "Side by side")
+        .on_hover_text("The picture on the left, what is shown of it on the right");
+    look::checkbox(ui, &mut bench.hides_the_interface, "Hide game interface")
+        .on_hover_text("Leaves out the panels, words and buttons of the game");
 }
 
-pub fn views_menu(ui: &mut Ui, bench: &mut Bench, views: &[(String, View)]) {
+fn views(ui: &mut Ui, bench: &mut Bench, views: &[(String, View)]) {
     for (name, view) in views {
         if ui.button(name).clicked() {
             bench.asks.push(Ask::StandAt(*view));
@@ -947,16 +952,59 @@ pub fn views_menu(ui: &mut Ui, bench: &mut Bench, views: &[(String, View)]) {
     }
 
     if views.is_empty() {
-        ui.label(RichText::new("The scene has none").color(look::QUIET));
+        look::quiet(ui, "No views in the scene");
     }
 
     ui.separator();
 
     if ui
-        .button("Add a view from here")
+        .button("Add view from here")
         .on_hover_text("A view that stands and looks as you do now")
         .clicked()
     {
         bench.asks.push(Ask::ViewFromHere);
     }
+}
+
+pub fn menus_of_the_view(
+    ui: &mut Ui,
+    bench: &mut Bench,
+    standing: &[(String, View)],
+    is_folded: bool,
+) {
+    ui.spacing_mut().item_spacing.x = look::TIGHT;
+
+    if is_folded {
+        look::icon_menu(ui, Icon::More, "Display, views and axes", |ui| {
+            look::submenu(ui, "Display", |ui| aspects(ui, bench));
+            look::submenu(ui, "Views", |ui| views(ui, bench, standing));
+            ui.separator();
+            look::checkbox(ui, &mut bench.in_its_own_axes, "Local axes")
+                .on_hover_text(FOLLOWS_ITS_OWN_AXES);
+            look::checkbox(ui, &mut bench.shows_what_is_not_seen, "Marks")
+                .on_hover_text(MARKS_WHAT_IS_NOT_SEEN);
+        });
+
+        return;
+    }
+
+    look::flat(ui, |ui| {
+        ui.menu_button(("Views", Icon::Open.atom()), |ui| {
+            views(ui, bench, standing);
+        });
+    });
+
+    let shown = bench.reveals.map(|aspect| look::spoken(aspect.name()));
+    let said = shown.as_deref().unwrap_or("Display");
+    let shows_the_picture = shown.is_none();
+
+    ui.scope(|ui| {
+        if shows_the_picture {
+            look::flatten(ui);
+        } else {
+            look::lift(ui);
+        }
+
+        ui.menu_button((said, Icon::Open.atom()), |ui| aspects(ui, bench));
+    });
 }

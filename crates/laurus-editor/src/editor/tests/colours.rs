@@ -1,14 +1,17 @@
 use std::fs;
 
-use egui::{Pos2, Vec2, vec2};
+use egui::{Pos2, vec2};
 use laurus_color::{ImageDescription, Primaries};
 use laurus_platform::{Button, Key, Press};
 
 use super::{Driven, button, id, moved};
-use crate::{error::Error, look};
+use crate::{
+    error::Error,
+    look,
+    panels::picker::{ACROSS, SHADES, SWATCH},
+};
 
 const WIDE: [f64; 3] = [0.012345, 0.876543, 0.1];
-const WITHIN_A_POPUP: Vec2 = Vec2::splat(7.0);
 const SIGN: &str = "laurus = \"scene\"
 version = 1
 
@@ -60,7 +63,7 @@ impl Driven {
             .find(|(said, _)| said == channels)
             .expect("its channels");
 
-        said.left_center() - vec2(look::GAP + look::CONTROL / 2.0, 0.0)
+        said.left_center() - vec2(look::GAP + SWATCH.x / 2.0, 0.0)
     }
 
     fn opens_the_picker(&mut self) -> Pos2 {
@@ -74,7 +77,15 @@ impl Driven {
 
         assert!(self.is_picking());
 
-        swatch + vec2(-look::CONTROL, look::CONTROL) / 2.0 + vec2(0.0, look::SMALL) + WITHIN_A_POPUP
+        let (_, square) = self
+            .editor
+            .face
+            .said
+            .iter()
+            .find(|(said, _)| said == SHADES)
+            .expect("the square of its shades");
+
+        square.left_top()
     }
 
     fn is_picking(&self) -> bool {
@@ -83,7 +94,7 @@ impl Driven {
 }
 
 fn across_the_square(corner: Pos2, saturation: f32, value: f32) -> Pos2 {
-    corner + vec2(saturation, (1.0 - value) * 0.75) * look::PICKER
+    corner + vec2(saturation, (1.0 - value) * 0.75) * ACROSS
 }
 
 #[test]
@@ -210,7 +221,7 @@ fn a_number_typed_in_the_picker_is_taken_at_tab_and_enter_and_given_up_at_escape
 
     assert_eq!(driven.colour(), [0.5, 1.0, WIDE[2]]);
 
-    driven.writes_over("0.100", "0.9");
+    driven.writes_over("0.1", "0.9");
     driven.press(Key::Escape);
 
     assert!(driven.is_picking());

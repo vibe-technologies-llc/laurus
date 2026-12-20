@@ -1,14 +1,14 @@
 use egui::{
-    Align2, Color32, CursorIcon, FontId, Frame, HighlightState, Id, Margin, Response, Role, Sense,
-    Stroke, Ui, Vec2, Visuals, WidgetInfo, WidgetText, vec2,
+    Align2, Color32, FontId, Frame, HighlightState, Id, Response, Role, Sense, Stroke, StrokeKind,
+    Ui, Vec2, Visuals, WidgetInfo, WidgetText, vec2,
 };
 use egui_tiles::{
-    Behavior, Container, SimplificationOptions, TabState, TileId, Tiles, Tree, UiResponse,
+    Behavior, Container, SimplificationOptions, TabState, Tabs, TileId, Tiles, Tree, UiResponse,
 };
+use laurus_render::View;
 
 use crate::{
     bench::Bench,
-    glyph::Icon,
     look,
     panels::{
         costs::Costs,
@@ -16,7 +16,7 @@ use crate::{
         graph::Graph,
         inspector, messages,
         tree::Tree as Entities,
-        viewport::{Sight, Viewport},
+        viewport::{ROOM_FOR_EVERY_CONTROL, Sight, Viewport, menus_of_the_view, tools},
     },
 };
 
@@ -42,15 +42,15 @@ impl Pane {
         Self::Graph,
     ];
 
-    const fn title(self) -> (&'static str, Icon) {
+    const fn title(self) -> &'static str {
         match self {
-            Self::Entities => ("Entities", Icon::Tree),
-            Self::View => ("Viewport", Icon::Viewport),
-            Self::Parts => ("Inspector", Icon::Inspector),
-            Self::Files => ("Files", Icon::Folder),
-            Self::Messages => ("Messages", Icon::Messages),
-            Self::Costs => ("Costs", Icon::Costs),
-            Self::Graph => ("Graph", Icon::Graph),
+            Self::Entities => "Entities",
+            Self::View => "Viewport",
+            Self::Parts => "Inspector",
+            Self::Files => "Files",
+            Self::Messages => "Messages",
+            Self::Costs => "Costs",
+            Self::Graph => "Graph",
         }
     }
 
@@ -84,6 +84,15 @@ pub struct Shown<'a, 'b> {
     pub bench: &'a mut Bench,
     pub panels: &'a mut Panels,
     pub sight: Option<&'a Sight<'b>>,
+    pub views: &'a [(String, View)],
+    pub hair: f32,
+    pub is_folded: bool,
+}
+
+fn shows_the_view(tiles: &Tiles<Pane>, tabs: &Tabs) -> bool {
+    tabs.active
+        .and_then(|active| tiles.get_pane(&active))
+        .is_some_and(|pane| *pane == Pane::View)
 }
 
 pub fn laid_out(size: Vec2) -> Tree<Pane> {
@@ -101,14 +110,14 @@ pub fn laid_out(size: Vec2) -> Tree<Pane> {
     let middle = tiles.insert_vertical_tile(vec![view, below]);
     let all = tiles.insert_horizontal_tile(vec![entities, middle, parts]);
 
-    let left = (size.x * 0.17).clamp(168.0, 300.0);
-    let right = (size.x * 0.26).clamp(252.0, 416.0);
-    let pitch = look::ROW + look::TIGHT;
-    let above =
-        look::TAB + 2.0 * f32::from(look::INSET) + look::CONTROL + 2.0 * look::SMALL + look::GAP;
+    let left = (size.x * 0.15).clamp(144.0, 280.0);
+    let right = (size.x * 0.21).clamp(232.0, 384.0);
+    let above = look::TAB + look::SECTION;
 
-    let rows = ((size.y * 0.25 - above) / pitch).round().clamp(3.0, 9.0);
-    let bottom = above + rows * pitch;
+    let rows = ((size.y * 0.24 - above) / look::ROW)
+        .round()
+        .clamp(4.0, 12.0);
+    let bottom = above + rows * look::ROW;
 
     share(
         &mut tiles,
@@ -150,33 +159,30 @@ impl Behavior<Pane> for Shown<'_, '_> {
             return UiResponse::None;
         }
 
-        Frame::new()
-            .fill(look::PANEL)
-            .inner_margin(Margin::same(look::INSET))
-            .show(ui, |ui| {
-                ui.set_min_size(ui.available_size());
+        Frame::new().fill(look::PANEL).show(ui, |ui| {
+            ui.set_min_size(ui.available_size());
 
-                match pane {
-                    Pane::Entities => self.panels.entities.show(ui, self.bench),
-                    Pane::Parts => inspector::show(ui, self.bench, self.sight),
-                    Pane::Messages => messages::show(ui, &self.bench.messages),
-                    Pane::Costs => self.panels.costs.show(ui),
-                    Pane::Graph => self.panels.graph.show(ui),
-                    Pane::View => {}
+            match pane {
+                Pane::Entities => self.panels.entities.show(ui, self.bench),
+                Pane::Parts => inspector::show(ui, self.bench, self.sight),
+                Pane::Messages => messages::show(ui, &self.bench.messages),
+                Pane::Costs => self.panels.costs.show(ui),
+                Pane::Graph => self.panels.graph.show(ui),
+                Pane::View => {}
 
-                    Pane::Files => {
-                        if let Some(found) = self.panels.files.show(ui, self.bench) {
-                            self.panels.viewport.places_in_the_middle(found);
-                        }
+                Pane::Files => {
+                    if let Some(found) = self.panels.files.show(ui, self.bench) {
+                        self.panels.viewport.places_in_the_middle(found);
                     }
                 }
-            });
+            }
+        });
 
         UiResponse::None
     }
 
     fn tab_title_for_pane(&mut self, pane: &Pane) -> WidgetText {
-        pane.title().0.into()
+        pane.title().into()
     }
 
     fn simplification_options(&self) -> SimplificationOptions {
@@ -191,21 +197,50 @@ impl Behavior<Pane> for Shown<'_, '_> {
     }
 
     fn gap_width(&self, _: &egui::Style) -> f32 {
-        look::SPLIT
+        self.hair
     }
 
     fn resize_stroke(&self, _: &Ui, _: Id, state: HighlightState) -> Stroke {
-        let colour = match state {
-            HighlightState::Idle => look::UNDER_ALL,
-            HighlightState::Hovered => look::DOWN,
-            HighlightState::Active => look::ACCENT,
-        };
-
-        Stroke::new(look::SPLIT, colour)
+        match state {
+            HighlightState::Idle => Stroke::new(self.hair, look::UNDER_ALL),
+            HighlightState::Hovered => Stroke::new(look::RULE, look::BORDER),
+            HighlightState::Active => Stroke::new(look::RULE, look::ACCENT),
+        }
     }
 
     fn tab_bar_color(&self, _: &Visuals) -> Color32 {
         look::WINDOW
+    }
+
+    fn drag_preview_stroke(&self, _: &Visuals) -> Stroke {
+        Stroke::new(self.hair, look::ACCENT)
+    }
+
+    fn drag_preview_color(&self, _: &Visuals) -> Color32 {
+        look::ACCENT.gamma_multiply(0.16)
+    }
+
+    fn tab_bar_trailing_ui(&mut self, tiles: &Tiles<Pane>, ui: &mut Ui, _: TileId, tabs: &Tabs) {
+        if shows_the_view(tiles, tabs) {
+            ui.add_space(look::PAD);
+            tools(ui, self.bench, self.is_folded);
+        }
+    }
+
+    fn top_bar_right_ui(
+        &mut self,
+        tiles: &Tiles<Pane>,
+        ui: &mut Ui,
+        _: TileId,
+        tabs: &Tabs,
+        _: &mut f32,
+    ) {
+        if shows_the_view(tiles, tabs) {
+            self.is_folded = ui.max_rect().width() < ROOM_FOR_EVERY_CONTROL;
+
+            ui.add_space(look::SMALL);
+            menus_of_the_view(ui, self.bench, self.views, self.is_folded);
+        }
     }
 
     fn tab_ui(
@@ -216,25 +251,20 @@ impl Behavior<Pane> for Shown<'_, '_> {
         tile: TileId,
         state: &TabState,
     ) -> Response {
-        let (name, icon) = match tiles.get(tile) {
+        let name = match tiles.get(tile) {
             Some(egui_tiles::Tile::Pane(pane)) => pane.title(),
-            _ => ("Group", Icon::Panel),
-        };
-        let colour = if state.active {
-            look::TEXT
-        } else {
-            look::QUIET
+            _ => "Group",
         };
 
-        let title =
-            ui.painter()
-                .layout_no_wrap(name.to_owned(), FontId::proportional(look::BODY), colour);
-        let width = look::SPACE * 2.0 + look::ICON + look::GAP + title.size().x;
+        let title = ui.painter().layout_no_wrap(
+            name.to_owned(),
+            FontId::new(look::BODY, look::medium()),
+            look::TEXT,
+        );
+        let width = look::SPACE * 2.0 + title.size().x;
 
         let (_, rect) = ui.allocate_space(vec2(width, ui.available_height()));
-        let response = ui
-            .interact(rect, id, Sense::click_and_drag())
-            .on_hover_cursor(CursorIcon::Grab);
+        let response = look::grabs(ui.interact(rect, id, Sense::click_and_drag()));
 
         response.widget_info(|| {
             WidgetInfo::selected(Role::Button, ui.is_enabled(), state.active, name)
@@ -242,40 +272,30 @@ impl Behavior<Pane> for Shown<'_, '_> {
 
         if !state.is_being_dragged {
             let paint = ui.painter();
-            let fill = if response.is_pointer_button_down_on() {
-                look::PRESSED
-            } else if response.hovered() {
-                look::HOVERED
-            } else if state.active {
-                look::PANEL
-            } else {
-                look::WINDOW
+            let lifted = response.hovered() || response.is_pointer_button_down_on();
+            let (fill, colour) = match (state.active, lifted) {
+                (true, _) => (look::PANEL, look::TEXT),
+                (false, true) => (look::WINDOW.lerp_to_gamma(look::PANEL, 0.5), look::TEXT),
+                (false, false) => (look::WINDOW, look::QUIET),
             };
 
             paint.rect_filled(rect, 0.0, fill);
-
-            if state.active || response.has_focus() {
-                paint.hline(
-                    rect.x_range(),
-                    rect.top() + look::THIN,
-                    Stroke::new(look::RULE, look::ACCENT),
-                );
-            }
-
-            let start = rect.left_center() + vec2(look::SPACE, 0.0);
-
-            icon.paint(
-                paint,
-                start + vec2(look::ICON * 0.5, 0.0),
-                if state.active { look::ACCENT } else { colour },
-            );
-            paint.galley(
-                Align2::LEFT_CENTER
-                    .anchor_size(start + vec2(look::ICON + look::GAP, 0.0), title.size())
+            paint.galley_with_override_text_color(
+                Align2::CENTER_CENTER
+                    .align_size_within_rect(title.size(), rect)
                     .min,
                 title,
                 colour,
             );
+
+            if response.has_focus() {
+                paint.rect_stroke(
+                    rect,
+                    0.0,
+                    look::hairline(ui.ctx(), look::ACCENT),
+                    StrokeKind::Inside,
+                );
+            }
         }
 
         response

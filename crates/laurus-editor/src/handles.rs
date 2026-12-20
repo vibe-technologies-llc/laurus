@@ -15,6 +15,7 @@ const AROUND_THE_MIDDLE: f32 = 11.0;
 const SIDES_OF_A_RING: usize = 72;
 const EDGE_ON: f32 = 0.25;
 const POINTS_TO_DOUBLE: f32 = 120.0;
+const ON_ONE_ANOTHER: f32 = 1.0;
 
 const METRES_A_SNAP: f64 = 0.25;
 const RADIANS_A_SNAP: f32 = TAU / 24.0;
@@ -306,7 +307,7 @@ impl Handles {
         };
         let coloured = |grip: Grip, axis: usize| {
             if held == Some(grip) {
-                look::BRIGHT
+                look::ACCENT
             } else {
                 look::AXES[axis]
             }
@@ -323,7 +324,7 @@ impl Handles {
                         painter.add(Shape::convex_polygon(
                             corners.to_vec(),
                             colour.gamma_multiply(0.35),
-                            look::stroke(colour),
+                            look::hairline(painter.ctx(), colour),
                         ));
                     }
                 }
@@ -332,7 +333,7 @@ impl Handles {
                     if let Some(tip) = camera.shows(self.tip(camera, axis)) {
                         let colour = coloured(Grip::Along(axis), axis);
 
-                        painter.line_segment([middle, tip], Stroke::new(look::HANDLE, colour));
+                        painter.line_segment([middle, tip], Stroke::new(look::RULE, colour));
                         arrow_head(painter, middle, tip, colour);
                     }
                 }
@@ -343,7 +344,7 @@ impl Handles {
                     let colour = coloured(Grip::Around(axis), axis);
 
                     for side in self.ring(camera, axis) {
-                        painter.line_segment(side, Stroke::new(look::HANDLE, colour));
+                        painter.line_segment(side, Stroke::new(look::RULE, colour));
                     }
                 }
             }
@@ -353,7 +354,7 @@ impl Handles {
                     if let Some(tip) = camera.shows(self.tip(camera, axis)) {
                         let colour = coloured(Grip::Whole, axis);
 
-                        painter.line_segment([middle, tip], Stroke::new(look::HANDLE, colour));
+                        painter.line_segment([middle, tip], Stroke::new(look::RULE, colour));
                         painter.rect_filled(
                             egui::Rect::from_center_size(tip, egui::Vec2::splat(9.0)),
                             1.0,
@@ -364,7 +365,12 @@ impl Handles {
             }
         }
 
-        painter.circle(middle, 3.5, look::BRIGHT, look::stroke(look::UNDER_ALL));
+        painter.circle(
+            middle,
+            3.5,
+            look::BRIGHT,
+            look::hairline(painter.ctx(), look::UNDER_ALL),
+        );
     }
 }
 
@@ -390,7 +396,7 @@ fn labels(mut tips: [Pos2; 3]) -> [Pos2; 3] {
         let between = tips[b] - tips[a];
 
         if between.length() < apart {
-            let direction = if between.length() < look::THIN {
+            let direction = if between.length() < ON_ONE_ANOTHER {
                 egui::Vec2::Y
             } else {
                 between.normalized()

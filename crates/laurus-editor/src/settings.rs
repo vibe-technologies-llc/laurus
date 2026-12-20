@@ -1,11 +1,13 @@
 use egui::{
-    Align, Button, ComboBox, Context, Frame, Id, Key, Layout, Modal, RichText, ScrollArea, Slider,
-    Ui, vec2,
+    Align, Atom, Button, ComboBox, Context, Frame, Id, Key, Layout, Modal, RichText, ScrollArea,
+    Sense, Slider, Ui, vec2,
 };
 use laurus_platform::{Event, WiredPad};
 use laurus_runtime::{
     Binding, HOW_TO_GO_ON, Heard, Naming, Preview, Stage,
-    settings::{Change, INVERT, Kind, Listening, Page, QUALITY, RATE, SPEED, Setting, UPSCALER},
+    settings::{
+        Change, INVERT, Kind, Listening, Page, QUALITY, RATE, SPEED, Setting, UPSCALER, capitalized,
+    },
 };
 use toml::Table;
 
@@ -52,25 +54,25 @@ pub const TOOLS: [(Setting, Tool, Icon, &str); 5] = [
         shortcut("move_key", "Move", 1.0),
         Tool::Move,
         Icon::Move,
-        "   Ctrl snaps to 0.25 m",
+        "\nCtrl snaps to 0.25 m",
     ),
     (
         shortcut("turn_key", "Turn", 2.0),
         Tool::Turn,
         Icon::Turn,
-        "   Ctrl snaps to 15°",
+        "\nCtrl snaps to 15°",
     ),
     (
         shortcut("scale_key", "Scale", 3.0),
         Tool::Scale,
         Icon::Scale,
-        "   Ctrl snaps to 0.1",
+        "\nCtrl snaps to 0.1",
     ),
     (
         shortcut("shape_key", "Shape", 5.0),
         Tool::Shape,
-        Icon::Shape,
-        "   Brushes over the terrain that is chosen",
+        Icon::Terrain,
+        "\nBrushes over the terrain that is chosen",
     ),
 ];
 
@@ -156,7 +158,7 @@ impl Section {
 
     fn detail(self) -> &'static str {
         match self {
-            Self::General => "Appearance and behavior on this computer.",
+            Self::General => "How the editor looks and behaves on this computer.",
 
             Self::Editor(Page::Graphics) => {
                 "Editing uses a fixed resolution. Play mode uses the game’s graphics settings."
@@ -177,7 +179,7 @@ impl Section {
             Self::Game(Page::Audio) => "Master volume affects every sound group.",
 
             Self::Game(Page::Controls) => {
-                "Choose a binding to replace it. Amber marks conflicts in the same context."
+                "Click a binding to replace it. Orange marks a conflict in the same context."
             }
         }
     }
@@ -215,13 +217,9 @@ impl Settings {
             .backdrop_color(look::UNDER_ALL.gamma_multiply(0.68))
             .show(context, |ui| {
                 ui.set_width(width);
-                ui.horizontal(|ui| {
-                    ui.heading("Settings");
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        ui.weak("Ctrl+,");
-                    });
-                });
-                ui.separator();
+                ui.heading("Settings");
+                ui.add_space(look::GAP);
+                look::rule(ui);
                 ui.add_enabled_ui(!listening, |ui| {
                     ui.horizontal_top(|ui| {
                         ui.set_height(height);
@@ -241,8 +239,7 @@ impl Settings {
                                     });
                             },
                         );
-                        ui.separator();
-                        ui.add_space(look::GAP);
+                        ui.add_space(look::SPACE);
                         ui.vertical(|ui| {
                             ui.set_width(ui.available_width());
                             ScrollArea::vertical()
@@ -255,22 +252,26 @@ impl Settings {
                         });
                     });
                 });
-                ui.separator();
+                look::rule(ui);
+                ui.add_space(look::GAP);
 
                 if let Some(naming) = &self.naming {
                     let (step, steps) = naming.step();
 
                     ui.horizontal(|ui| {
                         ui.colored_label(look::ACCENT, naming.asks());
-                        ui.weak(format!("{step} / {steps}   ·   {HOW_TO_GO_ON}"));
+                        ui.weak(format!("{step} of {steps}. {HOW_TO_GO_ON}"));
                     });
                 } else if let Some(capture) = &self.listening {
                     asks_for_a_key(ui, capture);
                 } else {
                     ui.horizontal(|ui| {
+                        let restores =
+                            Button::new("Restore defaults").min_size(vec2(0.0, look::SECTION));
+
                         if ui
-                            .button("Restore defaults")
-                            .on_hover_text("Reset this section")
+                            .add(restores)
+                            .on_hover_text("Only the settings of this section")
                             .clicked()
                         {
                             self.reset(&mut memory.besides);
@@ -280,8 +281,7 @@ impl Settings {
                             done = look::primary(
                                 ui,
                                 true,
-                                Button::new("Done")
-                                    .min_size(vec2(look::CONTROL * 3.0, look::SECTION)),
+                                Button::new("Done").min_size(vec2(72.0, look::SECTION)),
                             )
                             .clicked();
                         });
@@ -318,7 +318,7 @@ impl Settings {
     fn navigation(&mut self, ui: &mut Ui, available: bool) {
         let mut select = |ui: &mut Ui, section: Section| {
             let label = section.title();
-            let button = Button::selectable(section == self.section, label)
+            let button = Button::selectable(section == self.section, (label, Atom::grow()))
                 .min_size(vec2(ui.available_width(), look::SECTION));
 
             if ui.add(button).clicked() {
@@ -326,7 +326,9 @@ impl Settings {
             }
         };
 
-        group(ui, "EDITOR");
+        look::among_choices(ui);
+        ui.spacing_mut().item_spacing.y = look::TIGHT;
+        group(ui, "Editor");
         select(ui, Section::General);
 
         for page in Page::ALL {
@@ -334,7 +336,7 @@ impl Settings {
         }
 
         ui.add_space(look::SPACE);
-        group(ui, "GAME");
+        group(ui, "Game");
 
         ui.add_enabled_ui(available, |ui| {
             for page in Page::ALL {
@@ -386,7 +388,6 @@ impl Settings {
                     ui.strong("Laurus");
                     ui.weak(reason);
                 });
-                ui.separator();
 
                 continue;
             }
@@ -410,7 +411,7 @@ impl Settings {
 
             Section::Editor(Page::Controls) => {
                 ui.add_space(look::SPACE);
-                group(ui, "TOOL SHORTCUTS");
+                group(ui, "Tool shortcuts");
 
                 let mut keys = memory.tool_keys();
 
@@ -452,7 +453,7 @@ impl Settings {
         }
 
         ui.add_space(look::SPACE);
-        group(ui, "PADS UNKNOWN TO THE SYSTEM");
+        group(ui, "Pads unknown to the system");
 
         for there in pads {
             ui.horizontal_wrapped(|ui| {
@@ -472,7 +473,6 @@ impl Settings {
                     self.changes.push(Change::Wire(there.pad.model, None));
                 }
             });
-            ui.separator();
         }
     }
 
@@ -484,13 +484,12 @@ impl Settings {
                 context = binding.context;
 
                 ui.add_space(look::SPACE);
-                group(ui, &context.to_uppercase());
+                group(ui, &capitalized(context));
             }
 
             ui.horizontal_wrapped(|ui| {
                 self.binding(ui, &binding);
             });
-            ui.separator();
         }
     }
 
@@ -516,19 +515,16 @@ impl Settings {
 }
 
 fn row(ui: &mut Ui, setting: Setting, value: f32) -> Option<f32> {
+    const LABEL: f32 = 0.42;
+    const NUMBER: f32 = 72.0;
+
     let mut next = value;
 
     ui.horizontal(|ui| {
-        let width = ui.available_width();
+        let labelled = (ui.available_width() * LABEL).round();
+        let (label, _) = ui.allocate_exact_size(vec2(labelled, look::CONTROL), Sense::hover());
 
-        ui.allocate_ui_with_layout(
-            vec2(width * 0.45, look::TAB),
-            Layout::left_to_right(Align::Center),
-            |ui| {
-                ui.set_min_width(width * 0.45);
-                ui.label(setting.title());
-            },
-        );
+        look::name(ui, label, &setting.title(), look::QUIET);
 
         let width = ui.available_width() - look::INDENT;
 
@@ -536,21 +532,18 @@ fn row(ui: &mut Ui, setting: Setting, value: f32) -> Option<f32> {
             Kind::Toggle => {
                 let mut on = value != 0.0;
 
-                ui.checkbox(&mut on, setting.shown(value));
+                look::tick(ui, &mut on, &setting.title());
                 next = f32::from(u8::from(on));
             }
 
             Kind::Choice(names) => {
                 ComboBox::from_id_salt(setting.key)
+                    .icon(look::chevron)
                     .width(width)
                     .selected_text(setting.shown(value))
                     .show_ui(ui, |ui| {
                         for index in 0..names.len() {
-                            ui.selectable_value(
-                                &mut next,
-                                index as f32,
-                                setting.shown(index as f32),
-                            );
+                            look::choice(ui, &mut next, index as f32, setting.shown(index as f32));
                         }
                     });
             }
@@ -561,7 +554,7 @@ fn row(ui: &mut Ui, setting: Setting, value: f32) -> Option<f32> {
                 step,
                 unit,
             } => {
-                ui.spacing_mut().slider_width = (width - 82.0).max(54.0);
+                ui.spacing_mut().slider_width = (width - NUMBER).max(54.0);
 
                 let slider = Slider::new(&mut next, least..=most)
                     .step_by(f64::from(step))
@@ -586,11 +579,10 @@ fn row(ui: &mut Ui, setting: Setting, value: f32) -> Option<f32> {
                         })
                     });
 
-                ui.add(slider);
+                look::slider(ui, slider);
             }
         }
     });
-    ui.separator();
 
     (value != next).then_some(next)
 }

@@ -5,7 +5,7 @@ use std::{
 
 use egui::{
     Align, Button, Event as Heard, Frame, Key as Pressed, Layout, Margin, Modifiers, Panel, Pos2,
-    RichText, Slider, Ui, vec2,
+    Rect, RichText, Sense, Slider, Ui, UiBuilder, pos2, vec2,
 };
 use egui_tiles::Tile;
 use glam::DVec3;
@@ -13,7 +13,7 @@ use laurus_platform::{Button as PointerButton, Event, Key, Position, Press, Size
 use laurus_render::{Account, Area, Aspect, Exposure, Overlay, Room, View};
 use laurus_runtime::{
     Around, Folders, Game, Opened, Overseer, Oversight, Stage, Volumes, Wish, begin_a_scene,
-    scene_asked_for,
+    scene_asked_for, settings::Page,
 };
 use laurus_scene::{Id, Kind, Place, Project, Standing, View as Seen, Written};
 use tracing::Level;
@@ -26,7 +26,7 @@ use crate::{
     dock::{Pane, Panels, Shown, laid_out},
     error::{Error, Result},
     face::{Face, pixels_of},
-    glyph::{self, Icon},
+    glyph::Icon,
     handles::Tool,
     keys::OfTheProject,
     layout,
@@ -36,7 +36,7 @@ use crate::{
     panels::{
         graph::shown_as,
         shaping as brushes,
-        viewport::{Sight, pointed_out, shows_menu, tools, views_menu},
+        viewport::{Sight, pointed_out},
     },
     settings::{Settings, TOOLS},
     shaping::Sculpt,
@@ -850,7 +850,7 @@ impl Editor {
                 shortcuts(ui, bench, types);
             }
 
-            menu(ui, bench, views);
+            menu(ui, bench);
             bench.lets_go_of_what_is_gone();
             status(ui, bench, &told, *is_in_the_game, memory.shows_metrics());
 
@@ -865,6 +865,9 @@ impl Editor {
                     bench,
                     panels,
                     sight: sight.as_ref(),
+                    views,
+                    hair: look::hair(ui.ctx()),
+                    is_folded: false,
                 },
                 ui,
             );
@@ -1186,76 +1189,70 @@ fn shortcuts(ui: &Ui, bench: &mut Bench, types: bool) {
     }
 }
 
-fn bar(fill: egui::Color32) -> Frame {
+fn bar() -> Frame {
     Frame::new()
-        .fill(fill)
-        .inner_margin(Margin::symmetric(look::INSET, 0))
+        .fill(look::WINDOW)
+        .inner_margin(Margin::symmetric(look::PAD as i8, 0))
 }
 
-fn menu(ui: &mut Ui, bench: &mut Bench, views: &[(String, View)]) {
-    Panel::top("menu")
+fn menu(ui: &mut Ui, bench: &mut Bench) {
+    const PLAY: egui::Vec2 = vec2(72.0, look::SECTION);
+
+    let shown = Panel::top("menu")
         .exact_size(look::BAR)
-        .frame(bar(look::PANEL))
+        .frame(bar())
         .show(ui, |ui| {
+            let whole = ui.max_rect();
+
             ui.horizontal_centered(|ui| {
-                let width = ui.available_width();
-                let compact = width < 1000.0;
-                let (logo, _) =
-                    ui.allocate_exact_size(egui::Vec2::splat(look::ROW), egui::Sense::hover());
-
-                Icon::Laurus.paint(ui.painter(), logo.center(), look::ACCENT);
-
-                if !compact {
-                    ui.label(RichText::new("Laurus").heading().strong());
-                    ui.add_space(look::GAP);
-                }
-
-                ui.separator();
                 ui.spacing_mut().item_spacing.x = look::TIGHT;
 
-                let mut menus = |ui: &mut Ui| {
+                look::flat(ui, |ui| {
                     scene_menu(ui, bench);
                     edit_menu(ui, bench);
-                    ui.menu_button("Views", |ui| views_menu(ui, bench, views));
-                    shows_menu(ui, bench);
                     ui.menu_button("Sound", |ui| sound_menu(ui, bench));
-                };
-
-                if width < 780.0 {
-                    ui.menu_button("Menu", menus);
-                } else {
-                    ui.scope(|ui| {
-                        let inactive = &mut ui.visuals_mut().widgets.inactive;
-
-                        inactive.weak_bg_fill = egui::Color32::TRANSPARENT;
-                        inactive.bg_stroke = egui::Stroke::NONE;
-                        menus(ui);
-                    });
-                }
-
-                ui.separator();
-                tools(ui, bench, compact);
-
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    play_button(ui, bench);
-
-                    if let Some(document) = &bench.document
-                        && ui.available_width() > look::BAR
-                    {
-                        let unsaved = if document.is_unsaved() {
-                            glyph::UNSAVED
-                        } else {
-                            ""
-                        };
-                        let said = RichText::new(format!("{unsaved}  {}", bench.called(document)));
-
-                        ui.add_space(look::SPACE);
-                        ui.add(egui::Label::new(said.color(look::QUIET)).truncate())
-                            .on_hover_text(document.path().display().to_string());
-                    }
                 });
+
+                let least = ui.cursor().left() + look::SPACE + PLAY.x * 0.5;
+                let middle = pos2(whole.center().x.max(least), whole.center().y);
+                let play = Rect::from_center_size(middle, PLAY);
+                let free = whole.with_min_x(play.right() + look::SPACE);
+
+                play_button(ui, bench, play);
+                ui.scope_builder(
+                    UiBuilder::new()
+                        .max_rect(free)
+                        .layout(Layout::right_to_left(Align::Center)),
+                    |ui| scene_name(ui, bench),
+                );
             });
         });
+
+    look::rule_under(ui, shown.response.rect);
+}
+
+fn scene_name(ui: &mut Ui, bench: &Bench) {
+    const DOT: f32 = 2.5;
+
+    let Some(document) = &bench.document else {
+        return;
+    };
+    let is_unsaved = document.is_unsaved();
+    let (colour, state) = if is_unsaved {
+        (look::TEXT, "\nUnsaved changes")
+    } else {
+        (look::QUIET, "")
+    };
+
+    ui.spacing_mut().item_spacing.x = look::GAP;
+    ui.add(egui::Label::new(RichText::new(bench.called(document)).color(colour)).truncate())
+        .on_hover_text(format!("{}{state}", document.path().display()));
+
+    if is_unsaved {
+        let (dot, _) = ui.allocate_exact_size(vec2(2.0 * DOT, look::CONTROL), Sense::hover());
+
+        ui.painter().circle_filled(dot.center(), DOT, look::TEXT);
+    }
 }
 
 fn scene_menu(ui: &mut Ui, bench: &mut Bench) {
@@ -1279,46 +1276,63 @@ fn scene_menu(ui: &mut Ui, bench: &mut Bench) {
             }
         }
 
-        if bench.project.is_some()
-            && ui
-                .button("Make it what the project opens")
+        if bench.project.is_some() {
+            ui.separator();
+
+            if ui
+                .button("Set as start scene")
                 .on_hover_text("The scene a player starts in")
                 .clicked()
-        {
-            bench.asks.push(Ask::OpenFirst);
-        }
+            {
+                bench.asks.push(Ask::OpenFirst);
+            }
 
-        if bench.project.is_some() && ui.button("The project…").clicked() {
-            bench.asks.push(Ask::OfTheProject);
+            if ui.button("Project settings…").clicked() {
+                bench.asks.push(Ask::OfTheProject);
+            }
         }
 
         ui.separator();
 
-        if ui.button("Put the panes back").clicked() {
+        if ui.button("Reset layout").clicked() {
             bench.asks.push(Ask::PanesPutBack);
         }
 
-        if ui.button("Leave").clicked() {
+        if ui.button("Quit").clicked() {
             bench.asks.push(Ask::Leave);
         }
     });
 }
 
 fn sound_menu(ui: &mut Ui, bench: &mut Bench) {
-    for named in Volumes::named() {
+    const NAME: egui::Vec2 = vec2(64.0, look::CONTROL);
+
+    for (named, setting) in Volumes::named().zip(Page::Audio.settings()) {
         let Some(mut volume) = bench.volumes.of(named) else {
             continue;
         };
         let slider = Slider::new(&mut volume, 0.0..=1.0)
-            .custom_formatter(|volume, _| format!("{:.0} %", volume * 100.0))
+            .custom_formatter(|volume, _| format!("{:.0}%", volume * 100.0))
             .custom_parser(|text| {
                 let percent = text.trim_end_matches('%').trim().parse::<f64>().ok()?;
 
                 Some(percent / 100.0)
-            })
-            .text(look::spoken(named));
+            });
 
-        if ui.add(slider).changed() {
+        let is_changed = ui
+            .horizontal(|ui| {
+                let name = ui
+                    .allocate_ui_with_layout(NAME, Layout::left_to_right(Align::Center), |ui| {
+                        ui.set_min_size(NAME);
+                        ui.label(setting.title())
+                    })
+                    .inner;
+
+                look::slider(ui, slider).labelled_by(name.id).changed()
+            })
+            .inner;
+
+        if is_changed {
             bench.volumes.set(named, volume);
         }
     }
@@ -1335,7 +1349,7 @@ fn edit_menu(ui: &mut Ui, bench: &mut Bench) {
             .as_ref()
             .and_then(|document| document.can_redo());
         let said = |does: &str, what: Option<&str>| match what {
-            Some(what) => format!("{does}: {what}"),
+            Some(what) => format!("{does} {what}"),
             None => does.to_owned(),
         };
 
@@ -1380,55 +1394,110 @@ fn edit_menu(ui: &mut Ui, bench: &mut Bench) {
     });
 }
 
-fn play_button(ui: &mut Ui, bench: &mut Bench) {
-    let (said, ask) = if bench.plays {
-        (format!("{}  Stop", glyph::STOP), Ask::Stop)
+fn play_button(ui: &mut Ui, bench: &mut Bench, within: Rect) {
+    let (icon, tone, said, ask) = if bench.plays {
+        (Icon::Stop, look::WRONG, "Stop", Ask::Stop)
     } else {
-        (format!("{}  Play", glyph::PLAY), Ask::Play)
+        (Icon::Play, look::SUCCESS, "Play", Ask::Play)
     };
 
-    let button = Button::new(said).min_size(vec2(look::CONTROL * 3.0, look::SECTION));
+    let button = Button::new((icon.toned(tone), said)).min_size(within.size());
 
-    if look::primary(ui, bench.document.is_some(), button)
-        .on_hover_text("Play or stop (F5)\nEsc releases the pointer, then stops the game")
+    let pressed = ui
+        .scope_builder(UiBuilder::new().max_rect(within), |ui| {
+            ui.add_enabled(bench.document.is_some(), button)
+        })
+        .inner;
+
+    if pressed
+        .on_hover_text("F5\nWhile playing, Esc releases the pointer, then stops")
         .clicked()
     {
         bench.asks.push(ask);
     }
 }
 
+fn counted(count: usize, one: &str, several: &str) -> String {
+    format!("{count} {}", if count == 1 { one } else { several })
+}
+
+fn going_on(ui: &mut Ui, bench: &Bench, told: &Told) {
+    const TRACK: egui::Vec2 = vec2(48.0, look::SMALL);
+
+    let quiet = |said: String| RichText::new(said).small().color(look::QUIET);
+
+    if let Some(opens_for) = told.opens_for {
+        ui.label(quiet(format!("Opening {:.0} s", opens_for.as_secs_f32())));
+    }
+
+    if told.missing > 0 {
+        let said = counted(told.missing, "missing model", "missing models");
+
+        ui.label(RichText::new(said).small().color(look::WARNING));
+    }
+
+    if let Some(copying) = &told.copies {
+        let (track, _) = ui.allocate_exact_size(TRACK, Sense::hover());
+        let said = format!("Copying {}  {:.0}%", copying.file, copying.share() * 100.0);
+
+        look::share(ui, track, copying.share());
+        ui.add(egui::Label::new(quiet(said)).truncate());
+    } else if let Some(brings) = &told.brings {
+        ui.add(egui::Spinner::new().size(look::BODY).color(look::QUIET));
+        ui.add(egui::Label::new(quiet(format!("Loading {brings}"))).truncate());
+    } else if let Some(last) = bench.messages.last() {
+        let colour = crate::panels::messages::tone(last.level);
+
+        ui.add(egui::Label::new(RichText::new(last.said).small().color(colour)).truncate());
+    }
+}
+
+fn measured(ui: &mut Ui, told: &Told) {
+    let quiet = |said: String| RichText::new(said).small().color(look::QUIET);
+    let gibibytes = |bytes: u64| bytes as f64 / f64::from(1 << 30);
+
+    ui.label(quiet(format!(
+        "GPU {:.1} / {:.1} GiB",
+        gibibytes(told.room.used),
+        gibibytes(told.room.most)
+    )))
+    .on_hover_text("Graphics memory in use by all applications");
+
+    if told.fraction_of_a_second > 0.0 {
+        ui.label(quiet(format!("{:.1} ms", told.fraction_of_a_second * 1e3)))
+            .on_hover_text("Average frame time");
+    }
+}
+
 fn status(ui: &mut Ui, bench: &Bench, told: &Told, is_in_the_game: bool, metrics: bool) {
-    Panel::bottom("status")
+    const ROOM_FOR_WHAT_IS_MEASURED: f32 = 560.0;
+
+    let shown = Panel::bottom("status")
         .exact_size(look::STATUS)
-        .frame(bar(look::WINDOW))
+        .frame(bar())
         .show(ui, |ui| {
             ui.horizontal_centered(|ui| {
                 let quiet = |said: String| RichText::new(said).small().color(look::QUIET);
-                let wide = ui.available_width() > 900.0;
-                let (state, tone) = if bench.plays {
-                    ("Playing", look::SUCCESS)
-                } else {
-                    ("Editing", look::ACCENT)
-                };
+                let is_wide = ui.available_width() > ROOM_FOR_WHAT_IS_MEASURED;
 
-                ui.label(RichText::new(format!("{}  {state}", glyph::UNSAVED)).color(tone));
-                ui.separator();
+                ui.spacing_mut().item_spacing.x = look::INDENT;
 
                 if bench.plays {
                     let said = if is_in_the_game {
                         "Esc releases the pointer"
                     } else {
-                        "Click the viewport to resume control"
+                        "Click the viewport to take control"
                     };
 
+                    ui.label(RichText::new("Playing").small().color(look::SUCCESS));
                     ui.label(quiet(said.to_owned()));
-                    ui.separator();
                 }
 
                 if let Some(document) = &bench.document {
-                    ui.label(quiet(format!(
-                        "{} entities",
-                        document.scene().entities.len()
+                    ui.label(quiet(counted(
+                        document.scene().entities.len(),
+                        "entity",
+                        "entities",
                     )));
                 }
 
@@ -1436,58 +1505,19 @@ fn status(ui: &mut Ui, bench: &Bench, told: &Told, is_in_the_game: bool, metrics
                     ui.label(quiet(format!("{} selected", bench.chosen.len())));
                 }
 
-                if wide && metrics {
-                    let gibibytes = |bytes: u64| bytes as f64 / f64::from(1 << 30);
-
-                    ui.separator();
-
-                    if told.fraction_of_a_second > 0.0 {
-                        ui.label(quiet(format!("{:.1} ms", told.fraction_of_a_second * 1e3)))
-                            .on_hover_text("Average frame time");
-                        ui.separator();
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    if is_wide && metrics {
+                        measured(ui, told);
                     }
 
-                    ui.label(quiet(format!(
-                        "GPU  {:.1} / {:.1} GiB",
-                        gibibytes(told.room.used),
-                        gibibytes(told.room.most)
-                    )))
-                    .on_hover_text("Graphics memory in use by all applications");
-                }
-
-                if let Some(opens_for) = told.opens_for {
-                    ui.label(quiet(format!("Opening  {:.0} s", opens_for.as_secs_f32())));
-                }
-
-                if told.missing > 0 {
-                    ui.label(
-                        RichText::new(format!("{} missing models", told.missing))
-                            .small()
-                            .color(look::WARNING),
-                    );
-                }
-
-                if let Some(copying) = &told.copies {
-                    let share = copying.share() * 100.0;
-                    let said = format!("Copying {}  {share:.0} %", copying.file);
-
-                    ui.spinner();
-                    ui.add(egui::Label::new(quiet(said)).truncate());
-                } else if let Some(brings) = &told.brings {
-                    ui.spinner();
-                    ui.add(egui::Label::new(quiet(format!("Loading {brings}"))).truncate());
-                } else if let Some(last) = bench.messages.last() {
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        let colour = crate::panels::messages::tone(last.level);
-
-                        ui.add(
-                            egui::Label::new(RichText::new(last.said).small().color(colour))
-                                .truncate(),
-                        );
+                    ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                        going_on(ui, bench, told);
                     });
-                }
+                });
             });
         });
+
+    look::rule_over(ui, shown.response.rect);
 }
 
 #[cfg(test)]

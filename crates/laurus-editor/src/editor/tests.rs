@@ -34,10 +34,10 @@ use crate::{
     dialog::{Answer, Dialog},
     document::Document,
     error::Error,
-    glyph::REMOVE,
+    keys::{ADDS_A_BINDING, TAKES_OUT_OF_THE_PROJECT},
     log::Messages,
     moving::Preview,
-    panels::tree::OF_AN_INTERFACE,
+    panels::{graph::SHOWS_THE_WORLD_AGAIN, tree::OF_AN_INTERFACE},
 };
 
 const SIZE: Size = Size {
@@ -1135,8 +1135,6 @@ fn a_picture_chosen_in_the_graph_is_peeked_at_until_it_is_let_go_or_its_pane_is_
 
     let mut driven = Driven::new("peeked");
 
-    let lets_go = format!("{DRAWN}  {REMOVE}");
-
     driven.account = Some(an_account());
     driven.click_on("Graph");
     driven.frame(&[]);
@@ -1147,7 +1145,7 @@ fn a_picture_chosen_in_the_graph_is_peeked_at_until_it_is_let_go_or_its_pane_is_
 
     assert_eq!(driven.frame(&[]).peeks_at, Some(DRAWN));
 
-    driven.click_on(&lets_go);
+    driven.click_on(SHOWS_THE_WORLD_AGAIN);
 
     assert_eq!(driven.frame(&[]).peeks_at, None);
 
@@ -1545,11 +1543,11 @@ fn the_keys_of_a_project_are_shown_bound_added_and_taken_away() {
 
     let nothing = "driving brake is written as nothing that is asked for. Until it is gone, no key of the project is heard.";
 
-    driven.click_beside(nothing, "×");
+    driven.click_beside(nothing, TAKES_OUT_OF_THE_PROJECT);
 
     assert!(driven.finds(nothing).is_none());
 
-    driven.click_beside("Lift more", "+");
+    driven.click_beside("Lift more", ADDS_A_BINDING);
 
     assert!(driven.editor.dialog.as_ref().is_some_and(Dialog::listens));
 
@@ -1563,7 +1561,7 @@ fn the_keys_of_a_project_are_shown_bound_added_and_taken_away() {
             .is_some_and(|dialog| !dialog.listens())
     );
 
-    driven.click_beside("Lift more", "+");
+    driven.click_beside("Lift more", ADDS_A_BINDING);
     driven.press(Key::F5);
 
     assert!(!driven.editor.bench.plays);
@@ -1582,7 +1580,7 @@ fn the_keys_of_a_project_are_shown_bound_added_and_taken_away() {
     driven.press_with_control(Key::KeyA);
     driven.types("opens");
     driven.click_on("Add");
-    driven.click_beside("Opens", "+");
+    driven.click_beside("Opens", ADDS_A_BINDING);
     driven.press(Key::KeyO);
     driven.click_on("Save");
 

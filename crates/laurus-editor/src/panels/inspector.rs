@@ -1,8 +1,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use egui::{
-    Atom, Button, Color32, ComboBox, DragValue, Id as Salt, Rect, RichText, ScrollArea, Sense,
-    TextEdit, Ui, collapsing_header::CollapsingState, vec2,
+    Align2, Color32, ComboBox, DragValue, FontId, Frame, Id as Salt, Margin, Rect, RichText, Role,
+    ScrollArea, Sense, Slider, TextEdit, Ui, UiBuilder, Vec2, WidgetInfo,
+    collapsing_header::CollapsingState, pos2, vec2,
 };
 use laurus_scene::{Field, Id, Kind, Parts, Registered, Value, Written};
 
@@ -11,7 +12,7 @@ use crate::{
     bringing::Carried,
     document::{Beside, Document, Unfit},
     files::{Found, Kind as FileKind},
-    glyph::{self, Icon},
+    glyph::Icon,
     look,
     moving::{MOTION, Preview},
     panels::{
@@ -106,7 +107,7 @@ pub fn show(ui: &mut Ui, bench: &mut Bench, sight: Option<&Sight<'_>>) {
     }
 
     let Some(document) = &bench.document else {
-        look::empty(ui, "No scene open", "Open a scene with Ctrl+O");
+        look::quiet(ui, "No scene open");
 
         return;
     };
@@ -136,10 +137,12 @@ pub fn show(ui: &mut Ui, bench: &mut Bench, sight: Option<&Sight<'_>>) {
     let mut preview = bench.preview.clone();
 
     ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
-        headed = heading(ui, document, &bench.chosen, bench.foremost.as_ref());
-        kept = beside::heading(ui, &in_the_game);
+        ui.spacing_mut().item_spacing.y = 0.0;
 
-        ui.add_space(look::GAP);
+        within(ui, look::GAP, |ui| {
+            headed = heading(ui, document, &bench.chosen, bench.foremost.as_ref());
+            kept = beside::heading(ui, &in_the_game);
+        });
 
         for registered in &shared {
             let shown = Shown {
@@ -149,97 +152,56 @@ pub fn show(ui: &mut Ui, bench: &mut Bench, sight: Option<&Sight<'_>>) {
             let id = ui.make_persistent_id(("part", registered.name));
             let mut section = CollapsingState::load_with_default_open(ui.ctx(), id, true);
 
-            ui.horizontal(|ui| {
-                let icon = if section.is_open() {
-                    Icon::Open
-                } else {
-                    Icon::Closed
-                };
-                let title = RichText::new(look::spoken(registered.name)).strong();
-                let width = ui.available_width() - look::SECTION;
-
-                ui.spacing_mut().item_spacing.x = 0.0;
-                ui.visuals_mut().widgets.inactive.bg_stroke = egui::Stroke::NONE;
-
-                let header = Button::new((icon.atom(), title, Atom::grow()))
-                    .corner_radius(egui::CornerRadius {
-                        ne: 0,
-                        se: 0,
-                        ..look::ROUND
-                    })
-                    .min_size(vec2(width.max(0.0), look::SECTION))
-                    .truncate();
-
-                if ui.add(header).clicked() {
-                    section.toggle(ui);
-                }
-
-                ui.visuals_mut().widgets.hovered.fg_stroke.color = look::WRONG;
-                ui.visuals_mut().widgets.inactive.fg_stroke.color = look::QUIET;
-
-                if ui
-                    .add(
-                        Button::new(RichText::new(glyph::REMOVE).heading())
-                            .corner_radius(egui::CornerRadius {
-                                nw: 0,
-                                sw: 0,
-                                ..look::ROUND
-                            })
-                            .min_size(egui::Vec2::splat(look::SECTION)),
-                    )
-                    .on_hover_text(format!("Remove {}", registered.name))
-                    .clicked()
-                {
-                    removed = Some(registered.name);
-                }
-            });
+            if band(ui, &mut section, registered.name) {
+                removed = Some(registered.name);
+            }
 
             section.show_body_unindented(ui, |ui| {
-                ui.add_space(look::TIGHT);
+                within(ui, look::SMALL, |ui| {
+                    if let Some(beside) = in_the_game.here() {
+                        let keeps = beside::part_row(ui, beside, registered);
 
-                if let Some(beside) = in_the_game.here() {
-                    let keeps = beside::part_row(ui, beside, registered);
+                        kept = keeps.or(kept.take());
+                    }
 
-                    kept = keeps.or(kept.take());
-                }
+                    let mut playing = in_the_game
+                        .here()
+                        .map(|beside| Playing { beside, kept: None });
 
-                let mut playing = in_the_game
-                    .here()
-                    .map(|beside| Playing { beside, kept: None });
+                    if let Some(made) = fields(ui, &shown, bench, playing.as_mut()) {
+                        change = Some(made);
+                    }
 
-                if let Some(made) = fields(ui, &shown, bench, playing.as_mut()) {
-                    change = Some(made);
-                }
+                    if let Some(written) = playing.and_then(|playing| playing.kept) {
+                        kept = Some(Keeps::This(written));
+                    }
 
-                if let Some(written) = playing.and_then(|playing| playing.kept) {
-                    kept = Some(Keeps::This(written));
-                }
-
-                if registered.name == MOTION {
-                    played_here(ui, bench, document, &mut preview);
-                }
-
-                ui.add_space(look::GAP);
+                    if registered.name == MOTION {
+                        played_here(ui, bench, document, &mut preview);
+                    }
+                });
             });
         }
 
-        if let Some(beside) = in_the_game.here() {
-            let keeps = beside::added_rows(ui, beside);
+        within(ui, look::PAD, |ui| {
+            if let Some(beside) = in_the_game.here() {
+                let keeps = beside::added_rows(ui, beside);
 
-            kept = keeps.or(kept.take());
-        }
-
-        ui.menu_button((Icon::Add.atom(), "Add a part"), |ui| {
-            let of_the_whole = ["sky", "clouds", "fog", "wind"];
-
-            for part in document.registry().parts() {
-                let fits = of_the_whole.contains(&part.name) == bench.chosen.is_empty();
-                let is_there = shared.iter().any(|there| there.name == part.name);
-
-                if fits && !is_there && ui.button(look::spoken(part.name)).clicked() {
-                    added = Some(part.name);
-                }
+                kept = keeps.or(kept.take());
             }
+
+            ui.menu_button((Icon::Add.atom(), "Add part"), |ui| {
+                let of_the_whole = ["sky", "clouds", "fog", "wind"];
+
+                for part in document.registry().parts() {
+                    let fits = of_the_whole.contains(&part.name) == bench.chosen.is_empty();
+                    let is_there = shared.iter().any(|there| there.name == part.name);
+
+                    if fits && !is_there && ui.button(look::spoken(part.name)).clicked() {
+                        added = Some(part.name);
+                    }
+                }
+            });
         });
 
         let unknown: BTreeSet<&String> = tables
@@ -248,20 +210,19 @@ pub fn show(ui: &mut Ui, bench: &mut Bench, sight: Option<&Sight<'_>>) {
             .filter(|name| document.registry().part(name).is_none())
             .collect();
 
-        for name in unknown {
-            ui.label(
-                RichText::new(format!(
-                    "{name}: no part of this build; it is kept as it is"
-                ))
-                .color(look::QUIET),
-            );
-        }
+        within(ui, 0.0, |ui| {
+            for name in unknown {
+                let said = format!("{name} is no part of this build. It is kept as written.");
 
-        if bench.chosen.is_empty() {
-            let keeps = beside::made_by_the_game(ui, &bench.made);
+                ui.label(RichText::new(said).color(look::QUIET));
+            }
 
-            kept = keeps.or(kept.take());
-        }
+            if bench.chosen.is_empty() {
+                let keeps = beside::made_by_the_game(ui, &bench.made);
+
+                kept = keeps.or(kept.take());
+            }
+        });
     });
 
     bench.preview = preview;
@@ -342,6 +303,82 @@ struct Headed {
     called: Option<Id>,
 }
 
+fn within<Shown>(ui: &mut Ui, above: f32, shows: impl FnOnce(&mut Ui) -> Shown) -> Shown {
+    Frame::new()
+        .inner_margin(Margin {
+            left: look::PAD as i8,
+            right: look::PAD as i8,
+            top: above as i8,
+            bottom: above as i8,
+        })
+        .show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = look::SMALL;
+            shows(ui)
+        })
+        .inner
+}
+
+fn band(ui: &mut Ui, section: &mut CollapsingState, part: &str) -> bool {
+    let (rect, response) =
+        ui.allocate_exact_size(vec2(ui.available_width(), look::SECTION), Sense::click());
+    let title = look::spoken(part);
+    let turn_at = pos2(
+        rect.left() + look::SMALL + look::INDENT * 0.5,
+        rect.center().y,
+    );
+    let (icon, is_open) = if section.is_open() {
+        (Icon::Open, true)
+    } else {
+        (Icon::Closed, false)
+    };
+    let fill = if response.hovered() {
+        look::HOVERED
+    } else {
+        look::RAISED
+    };
+
+    response.widget_info(|| WidgetInfo::selected(Role::Button, ui.is_enabled(), is_open, &title));
+    ui.painter().rect_filled(rect, 0.0, fill);
+    icon.paint(ui.painter(), turn_at, look::QUIET);
+    ui.painter().text(
+        turn_at + vec2(look::INDENT * 0.5 + look::TIGHT, 0.0),
+        Align2::LEFT_CENTER,
+        &title,
+        FontId::new(look::BODY, look::strong()),
+        look::TEXT,
+    );
+    look::ring(ui, &response, rect);
+
+    if response.clicked() {
+        section.toggle(ui);
+    }
+
+    let removes = Rect::from_center_size(
+        pos2(
+            rect.right() - look::SMALL - look::CONTROL * 0.5,
+            rect.center().y,
+        ),
+        Vec2::splat(look::CONTROL),
+    );
+
+    ui.scope_builder(UiBuilder::new().max_rect(removes), |ui| {
+        look::icon_button(ui, Icon::Remove, &format!("Remove {part}")).clicked()
+    })
+    .inner
+}
+
+fn headline(ui: &mut Ui, icon: Icon, said: &str) {
+    let room = vec2(ui.available_width(), look::SECTION);
+    let (within, _) = ui.allocate_exact_size(room, Sense::hover());
+    let font = egui::TextStyle::Heading.resolve(ui.style());
+    let middle = within.left_center() + vec2(look::PAD + look::ICON / 2.0, 0.0);
+    let starts = within.left_center() + vec2(look::PAD + look::ICON + look::GAP, 0.0);
+
+    icon.paint(ui.painter(), middle, look::QUIET);
+    ui.painter()
+        .text(starts, Align2::LEFT_CENTER, said, font, look::TEXT);
+}
+
 fn heading(
     ui: &mut Ui,
     document: &Document,
@@ -349,15 +386,12 @@ fn heading(
     foremost: Option<&Id>,
 ) -> Headed {
     let Some(foremost) = foremost else {
-        ui.heading("Scene settings");
-        ui.label(RichText::new("Select an entity to inspect its parts.").color(look::QUIET));
+        headline(ui, Icon::Scene, "Scene settings");
 
         return Headed::default();
     };
 
     if chosen.len() > 1 {
-        ui.heading(format!("{} selected", chosen.len()));
-
         let named: Vec<&str> = chosen
             .iter()
             .take(NAMES_BEFORE_THEY_ARE_COUNTED)
@@ -369,7 +403,9 @@ fn heading(
         } else {
             String::new()
         };
+        let counted = format!("{} selected", chosen.len());
 
+        headline(ui, Icon::Entity, &counted);
         ui.label(RichText::new(format!("{}{more}", named.join(", "))).color(look::QUIET));
 
         return Headed::default();
@@ -386,32 +422,31 @@ fn heading(
 
             ui.add(
                 TextEdit::singleline(&mut name)
-                    .prefix(glyph_of(written).atom())
+                    .prefix(glyph_of(written).toned(look::QUIET))
                     .hint_text(RichText::new(foremost.as_str()).heading())
                     .font(egui::TextStyle::Heading)
                     .min_size(vec2(0.0, look::SECTION))
                     .desired_width(f32::INFINITY),
             )
-            .on_hover_text(format!("Entity name\nID   {foremost}"))
         })
         .inner;
 
+    edited.widget_info(|| WidgetInfo::text_edit(ui.is_enabled(), "", &name, "Name"));
+
     let called = id_row(ui, document, foremost);
 
-    if let Some(parent) = &written.parent {
-        ui.label(
-            RichText::new(format!("Parent   {parent}"))
-                .small()
-                .color(look::QUIET),
-        );
-    }
+    let hung = written.parent.as_ref().map(Id::as_str);
+    let placed = written.from.as_deref();
 
-    if let Some(from) = &written.from {
-        ui.label(
-            RichText::new(format!("Source   {from}"))
-                .small()
-                .color(look::QUIET),
-        );
+    for (said, id) in [("Parent", hung), ("Source", placed)] {
+        if let Some(id) = id {
+            ui.horizontal(|ui| {
+                label_in(ui, said, look::QUIET, 0.0);
+                ui.add(
+                    egui::Label::new(RichText::new(id).monospace().color(look::TEXT)).truncate(),
+                );
+            });
+        }
     }
 
     Headed {
@@ -429,25 +464,24 @@ fn id_row(ui: &mut Ui, document: &Document, id: &Id) -> Option<Id> {
     let fits = document.may_be_called(id, &typed);
 
     if let Err(given @ Unfit::GivenByItsPrefab { .. }) = &fits {
-        ui.label(
-            RichText::new(format!("ID   {id}"))
-                .monospace()
-                .color(look::QUIET),
-        )
-        .on_hover_text(given.to_string());
+        ui.horizontal(|ui| {
+            label_in(ui, "ID", look::QUIET, 0.0);
+            ui.add(
+                egui::Label::new(RichText::new(id.as_str()).monospace().color(look::QUIET))
+                    .truncate(),
+            )
+            .on_hover_text(given.to_string());
+        });
 
         return None;
     }
 
     let response = ui
         .horizontal(|ui| {
-            label_in(ui, "ID", look::QUIET)
+            label_in(ui, "ID", look::QUIET, 0.0)
                 .on_hover_text("What scripts and other entities name it by");
 
-            let colour = match &fits {
-                Err(_) => Some(look::WRONG),
-                Ok(anew) => (anew != id).then_some(look::HIGHLIGHT),
-            };
+            let colour = fits.is_err().then_some(look::WRONG);
 
             ui.add(
                 TextEdit::singleline(&mut typed)
@@ -496,17 +530,18 @@ fn played_here(ui: &mut Ui, bench: &Bench, document: &Document, preview: &mut Op
 
     ui.horizontal(|ui| {
         let plays = preview.as_ref().is_some_and(|preview| preview.plays);
-        let (glyph, said) = if plays {
-            (glyph::PAUSE, "Hold it here")
+        let (icon, said) = if plays {
+            (Icon::Pause, "Hold here")
         } else {
-            (glyph::PLAY, "Play it here, without a game")
+            (Icon::Play, "Play here, without a game")
         };
         let mut seconds = preview.as_ref().map_or(0.0, |preview| preview.seconds);
 
-        let is_turned = ui.button(glyph).on_hover_text(said).clicked();
-        let is_drawn = ui
-            .add(egui::Slider::new(&mut seconds, 0.0..=lasts).suffix(" s"))
-            .changed();
+        let is_turned = look::icon_button(ui, icon, said)
+            .on_hover_text(said)
+            .clicked();
+        let is_drawn =
+            look::slider(ui, Slider::new(&mut seconds, 0.0..=lasts).suffix(" s")).changed();
 
         if is_turned || is_drawn {
             *preview = Some(Preview {
@@ -517,9 +552,8 @@ fn played_here(ui: &mut Ui, bench: &Bench, document: &Document, preview: &mut Op
         }
 
         if preview.is_some()
-            && ui
-                .button(glyph::REMOVE)
-                .on_hover_text("Show the moment it begins at")
+            && look::icon_button(ui, Icon::Remove, "Show where it begins")
+                .on_hover_text("Show where it begins")
                 .clicked()
         {
             *preview = None;
@@ -533,9 +567,6 @@ fn fields(
     bench: &Bench,
     mut playing: Option<&mut Playing<'_>>,
 ) -> Option<Change> {
-    ui.visuals_mut().widgets.inactive.weak_bg_fill = look::INPUT;
-    ui.visuals_mut().widgets.inactive.bg_stroke = look::stroke(look::LINE);
-
     let mut change = None;
     let part = shown.registered.name;
 
@@ -615,36 +646,30 @@ pub fn width_of_a_label(ui: &Ui) -> f32 {
     (ui.available_width() * LABEL_SHARE).min(WIDEST_LABEL)
 }
 
-fn label(ui: &mut Ui, name: &str, alike: bool) -> egui::Response {
+fn label(ui: &mut Ui, name: &str, alike: bool, slot: f32) -> egui::Response {
     let colour = if alike { look::QUIET } else { look::WARNING };
-    let response = label_in(ui, name, colour);
+    let response = label_in(ui, name, colour, slot);
 
     if alike {
         response
     } else {
-        response.on_hover_text("Not the same in all that is chosen")
+        response.on_hover_text("Differs between what is selected")
     }
 }
 
-fn label_in(ui: &mut Ui, name: &str, colour: Color32) -> egui::Response {
-    let width = width_of_a_label(ui);
-    let galley = ui.painter().layout(
-        look::spoken(name),
-        egui::TextStyle::Body.resolve(ui.style()),
-        colour,
-        width,
-    );
+fn label_in(ui: &mut Ui, name: &str, colour: Color32, slot: f32) -> egui::Response {
+    let kept_free = if slot > 0.0 { slot + look::GAP } else { 0.0 };
+    let width = (width_of_a_label(ui) - kept_free).max(0.0);
 
-    let (rect, response) = ui.allocate_exact_size(
-        vec2(width, look::CONTROL.max(galley.size().y)),
-        Sense::hover(),
-    );
-    let start = egui::Align2::LEFT_CENTER
-        .align_size_within_rect(galley.size(), rect)
-        .min;
+    let (rect, response) = ui.allocate_exact_size(vec2(width, look::CONTROL), Sense::hover());
 
-    ui.painter().galley(start, galley, colour);
-    response
+    let said = look::spoken(name);
+
+    if look::name(ui, rect, &said, colour) {
+        response.on_hover_text(said)
+    } else {
+        response
+    }
 }
 
 fn row(
@@ -658,7 +683,9 @@ fn row(
 ) -> Option<Value> {
     ui.push_id((part, field.name), |ui| {
         ui.horizontal(|ui| {
-            label(ui, field.name, alike).on_hover_text(field.kind.to_string());
+            let slot = if field.may_be_nothing { look::BOX } else { 0.0 };
+
+            label(ui, field.name, alike, slot).on_hover_text(field.kind.to_string());
 
             if !field.may_be_nothing {
                 return edited(ui, part, field.name, field.kind, value, whole, bench);
@@ -666,8 +693,8 @@ fn row(
 
             let mut is_said = *value != Value::Nothing;
 
-            if look::checkbox(ui, &mut is_said, "")
-                .on_hover_text("Override the default")
+            if look::tick(ui, &mut is_said, &format!("Set {}", field.name))
+                .on_hover_text("Set it here instead of leaving the default")
                 .changed()
             {
                 return Some(if is_said {
@@ -680,6 +707,7 @@ fn row(
             if is_said {
                 edited(ui, part, field.name, field.kind, value, whole, bench)
             } else {
+                ui.add_space(look::SMALL);
                 ui.label(RichText::new("Default").color(look::DIM));
 
                 None
@@ -705,14 +733,20 @@ fn variable_row(
 
     ui.push_id((part, name), |ui| {
         ui.horizontal(|ui| {
+            let slot = if given == Given::ByTheScript {
+                0.0
+            } else {
+                look::CONTROL
+            };
+
             match given {
-                Given::ByTheScene { alike } => label(ui, name, alike),
+                Given::ByTheScene { alike } => label(ui, name, alike, slot),
 
                 Given::ByTheScript => {
-                    label_in(ui, name, look::DIM).on_hover_text("As the script has it")
+                    label_in(ui, name, look::DIM, slot).on_hover_text("As the script has it")
                 }
 
-                Given::ToNoOne => label_in(ui, name, look::WARNING)
+                Given::ToNoOne => label_in(ui, name, look::WARNING, slot)
                     .on_hover_text("The script has no variable of this name"),
             };
 
@@ -720,8 +754,7 @@ fn variable_row(
                 return edited(ui, part, name, kind, value, false, bench);
             }
 
-            if ui
-                .small_button(glyph::REMOVE)
+            if look::icon_button(ui, Icon::Remove, &format!("Leave {name} to the script"))
                 .on_hover_text("Leave it to the script")
                 .clicked()
             {
@@ -767,8 +800,8 @@ fn speed_at(number: f64, least: f64, most: f64) -> f64 {
     by_size.max(0.005).min(by_range)
 }
 
-fn said(ui: &Ui, number: f64) -> String {
-    ui.style().number_formatter.format(number, 0..=DIGITS_SHOWN)
+fn written(number: f64) -> String {
+    egui::emath::format_with_decimals_in_range(number, 0..=DIGITS_SHOWN)
 }
 
 fn number<'a>(number: &'a mut f64, least: f64, most: f64, unit: &str) -> DragValue<'a> {
@@ -783,8 +816,9 @@ fn number<'a>(number: &'a mut f64, least: f64, most: f64, unit: &str) -> DragVal
     DragValue::new(number)
         .speed(speed)
         .range(least..=most)
-        .max_decimals(4)
-        .suffix(spaced)
+        .max_decimals(DIGITS_SHOWN)
+        .custom_formatter(|number, _| written(number))
+        .suffix(RichText::new(spaced).color(look::DIM))
         .update_while_editing(false)
 }
 
@@ -796,48 +830,49 @@ pub fn three(
 ) -> Option<[f64; 3]> {
     let mut three = held;
     let each = (ui.available_width() - 2.0 * look::SMALL) / 3.0;
-    let stacked = each < NARROWEST_AXIS
-        || held.iter().any(|value| {
-            let text = said(ui, *value);
-            let font = ui.style().drag_value_text_style.resolve(ui.style());
+    let font = ui.style().drag_value_text_style.resolve(ui.style());
+    let letters = names.map(|name| format!("{} ", &name[..1]));
+    let wide = |ui: &Ui, text: String| {
+        ui.painter()
+            .layout_no_wrap(text, font.clone(), look::TEXT)
+            .size()
+            .x
+    };
 
-            ui.painter().layout_no_wrap(text, font, look::TEXT).size().x + 2.0 * look::SMALL > each
+    let stacked = each < NARROWEST_AXIS
+        || held.iter().zip(&letters).any(|(value, letter)| {
+            wide(ui, format!("{letter}{}", written(*value))) + 2.0 * look::SMALL > each
         });
 
-    ui.spacing_mut().item_spacing.x = look::SMALL;
-    ui.spacing_mut().button_padding.x = look::SMALL;
+    let speed_of = |part: f64| (part.abs() * 0.002).clamp(0.005, 1.0);
+
+    ui.spacing_mut().item_spacing = Vec2::splat(look::SMALL);
 
     let draw = |ui: &mut Ui| {
         let width = if stacked { ui.available_width() } else { each };
 
         for (axis, part) in three.iter_mut().enumerate() {
             let before = *part;
-            let speed = (part.abs() * 0.002).clamp(0.005, 1.0);
-            let response = ui.add_sized(
-                vec2(width, look::CONTROL),
+            let speed = speed_of(*part);
+            let letter = RichText::new(&letters[axis]).color(look::AXES[axis]);
+
+            let response = look::number(
+                ui,
+                width,
                 DragValue::new(part)
-                    .min_size(vec2(width, look::CONTROL))
-                    .clip_text(true)
+                    .prefix(letter)
                     .speed(speed)
                     .range(least..=most)
                     .max_decimals(DIGITS_SHOWN)
+                    .custom_formatter(|number, _| written(number))
                     .update_while_editing(false),
             );
 
-            if said(ui, *part) == said(ui, before) {
+            if written(*part) == written(before) {
                 *part = before;
             }
 
-            let response = response.on_hover_text(format!("{}   {part}", names[axis]));
-            let line = response.rect;
-
-            ui.painter().line_segment(
-                [
-                    line.left_top() + vec2(look::TIGHT, look::SMALL),
-                    line.left_bottom() + vec2(look::TIGHT, -look::SMALL),
-                ],
-                egui::Stroke::new(look::RULE, look::AXES[axis]),
-            );
+            response.on_hover_text(format!("{}  {part}", names[axis]));
         }
 
         (three != held).then_some(three)
@@ -863,14 +898,14 @@ fn edited(
         (Kind::Flag, Value::Flag(flag)) => {
             let mut flag = *flag;
 
-            look::checkbox(ui, &mut flag, "")
+            look::tick(ui, &mut flag, name)
                 .changed()
                 .then_some(Value::Flag(flag))
         }
 
         (Kind::Number { least, most, unit }, Value::Number(held)) => {
             let mut held = *held;
-            let wide = vec2(ui.available_width(), look::CONTROL);
+
             let drag = number(&mut held, least, most, unit);
             let drag = if whole {
                 drag.speed(0.05).max_decimals(0)
@@ -878,7 +913,7 @@ fn edited(
                 drag
             };
 
-            ui.add(drag.min_size(wide).clip_text(true))
+            look::number(ui, ui.available_width(), drag)
                 .changed()
                 .then_some(Value::Number(if whole { held.round() } else { held }))
         }
@@ -900,11 +935,8 @@ fn edited(
 
             let channels = held.map(|part| format!("{part:.2}")).join("  ");
 
-            ui.add(
-                egui::Label::new(RichText::new(&channels).monospace().color(look::QUIET))
-                    .truncate(),
-            )
-            .on_hover_text(channels);
+            ui.add(egui::Label::new(RichText::new(&channels).color(look::QUIET)).truncate())
+                .on_hover_text(held.map(|part| part.to_string()).join("  "));
 
             picked.map(Value::Three)
         }
@@ -912,7 +944,10 @@ fn edited(
         (Kind::OneOf(choices), Value::Text(held)) => {
             let mut picked = None;
 
+            ui.spacing_mut().button_padding.x = look::SMALL;
+
             ComboBox::from_id_salt("choice")
+                .icon(look::chevron)
                 .width(ui.available_width())
                 .truncate()
                 .selected_text(held)
@@ -972,7 +1007,7 @@ fn takes_what_is_carried(ui: &Ui, carried: &Carried, within: Rect, into: &FieldO
         ui.painter().rect_stroke(
             within,
             look::ROUND,
-            egui::Stroke::new(look::RULE, look::ACCENT),
+            look::hairline(ui.ctx(), look::ACCENT),
             egui::StrokeKind::Inside,
         );
     }
@@ -987,20 +1022,20 @@ fn text(ui: &mut Ui, held: &str, offers: &Offers<'_>, bench: &Bench) -> Option<V
     let has_a_choice =
         offers.files.is_some() || offers.entities.is_some() || !offers.names.is_empty();
     let room_for_a_choice = if has_a_choice {
-        look::SECTION + look::GAP
+        look::CONTROL + look::GAP
     } else {
         0.0
     };
+    let margin = Margin::symmetric(look::SMALL as i8, look::TIGHT as i8);
     let mut typed = ui
         .data(|data| data.get_temp::<String>(salt))
         .unwrap_or_else(|| held.to_owned());
     let mut picked = None;
 
-    let is_changed = typed != held;
     let response = ui.add(
         TextEdit::singleline(&mut typed)
-            .desired_width(ui.available_width() - room_for_a_choice)
-            .text_color_opt(is_changed.then_some(look::HIGHLIGHT)),
+            .margin(margin)
+            .desired_width(ui.available_width() - room_for_a_choice),
     );
 
     let response = if held.is_empty() {
@@ -1020,7 +1055,7 @@ fn text(ui: &mut Ui, held: &str, offers: &Offers<'_>, bench: &Bench) -> Option<V
     }
 
     if !offers.names.is_empty() {
-        ui.menu_button(glyph::MORE, |ui| {
+        look::icon_menu(ui, Icon::More, "Choose a name", |ui| {
             ScrollArea::vertical()
                 .max_height(look::MENU)
                 .show(ui, |ui| {
@@ -1035,7 +1070,7 @@ fn text(ui: &mut Ui, held: &str, offers: &Offers<'_>, bench: &Bench) -> Option<V
     }
 
     if let Some(entities) = offers.entities {
-        ui.menu_button(glyph::MORE, |ui| {
+        look::icon_menu(ui, Icon::More, "Choose an entity", |ui| {
             ScrollArea::vertical().max_height(look::MENU).show_rows(
                 ui,
                 look::CONTROL,
@@ -1068,7 +1103,7 @@ fn text(ui: &mut Ui, held: &str, offers: &Offers<'_>, bench: &Bench) -> Option<V
             picked = Some(found.file.clone());
         }
 
-        ui.menu_button(glyph::MORE, |ui| {
+        look::icon_menu(ui, Icon::More, "Choose a file", |ui| {
             ui.set_min_width(look::MENU);
             ScrollArea::vertical()
                 .max_height(look::MENU)

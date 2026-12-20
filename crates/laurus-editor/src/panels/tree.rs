@@ -1,13 +1,13 @@
 use std::{collections::BTreeSet, mem};
 
-use egui::{Button, Rect, RichText, ScrollArea, Sense, Ui, vec2};
+use egui::{Rect, Response, Role, ScrollArea, Sense, Ui, WidgetInfo, pos2, vec2};
 use laurus_scene::{Id, Place, Written};
 
 use crate::{
     bench::{Ask, Bench},
     document::{Document, called_anew},
     glyph::Icon,
-    look::{self, INDENT, ROW},
+    look::{self, INDENT, Marked, ROW},
 };
 
 struct Row {
@@ -31,18 +31,20 @@ pub struct Tree {
 struct Carried(BTreeSet<Id>);
 
 pub fn glyph_of(written: &Written) -> Icon {
-    const KNOWN: [(&str, Icon); 11] = [
+    const KNOWN: [(&str, Icon); 13] = [
         ("view", Icon::Camera),
         ("lamp", Icon::Lamp),
         ("walker", Icon::Person),
-        ("model", Icon::Model),
-        ("sound", Icon::Sound),
-        ("script", Icon::Script),
-        ("solid", Icon::Model),
-        ("button", Icon::Select),
+        ("terrain", Icon::Terrain),
+        ("water", Icon::Water),
+        ("button", Icon::Button),
         ("words", Icon::Words),
         ("picture", Icon::Picture),
         ("panel", Icon::Panel),
+        ("model", Icon::Model),
+        ("sound", Icon::Sound),
+        ("solid", Icon::Solid),
+        ("script", Icon::Script),
     ];
 
     KNOWN
@@ -114,24 +116,23 @@ fn rows_of(document: &Document, open: &BTreeSet<Id>, sought: &str) -> Vec<Row> {
 
 impl Tree {
     pub fn show(&mut self, ui: &mut Ui, bench: &mut Bench) {
-        ui.horizontal(|ui| {
-            let width = ui.available_width() - look::ICON - 2.0 * look::PAD - look::GAP;
+        ui.spacing_mut().item_spacing.y = 0.0;
+
+        look::head(ui, |ui| {
+            let width = ui.available_width() - look::CONTROL - look::GAP;
 
             if look::search(ui, &mut self.sought, width).changed() {
                 self.made_of = None;
             }
 
-            ui.menu_button(Icon::Add.atom(), |ui| add_menu(ui, bench))
-                .response
-                .on_hover_text("Add an entity");
+            look::icon_menu(ui, Icon::Add, "Add entity", |ui| add_menu(ui, bench));
         });
 
-        ui.add_space(look::SMALL);
         self.follows_what_is_called_anew(bench);
         self.opens_down_to_the_foremost(bench);
 
         let Some(document) = &bench.document else {
-            look::empty(ui, "No scene open", "Open a scene with Ctrl+O");
+            look::quiet(ui, "No scene open");
             return;
         };
 
@@ -140,14 +141,7 @@ impl Tree {
             self.made_of = Some(document.revision());
         }
 
-        let whole = ui.add(
-            Button::selectable(
-                bench.chosen.is_empty(),
-                (Icon::Scene.atom(), "Scene settings", egui::Atom::grow()),
-            )
-            .min_size(vec2(ui.available_width(), ROW))
-            .truncate(),
-        );
+        let whole = scene_row(ui, bench.chosen.is_empty());
 
         if whole.clicked() {
             bench.choose_nothing();
@@ -157,15 +151,16 @@ impl Tree {
             hangs(bench, &carried.0, None);
         }
 
-        ui.separator();
-        ui.spacing_mut().item_spacing.y = look::TIGHT;
+        look::rule(ui);
 
         if self.rows.is_empty() {
-            if self.sought.is_empty() {
-                look::empty(ui, "No entities", "Use + to add one");
+            let said = if self.sought.is_empty() {
+                "No entities"
             } else {
-                look::empty(ui, "No matching entities", "Try a name, ID or part");
-            }
+                "No matches"
+            };
+
+            look::quiet(ui, said);
         }
 
         let mut scroll = ScrollArea::vertical().auto_shrink(false);
@@ -253,20 +248,28 @@ impl Tree {
         let (rect, response) =
             ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::click_and_drag());
         let is_chosen = bench.chosen.contains(&row.id);
+        let marked = match (is_chosen, bench.foremost.as_ref() == Some(&row.id)) {
+            (true, true) => Marked::Foremost,
+            (true, false) => Marked::Chosen,
+            (false, _) => Marked::Not,
+        };
         let painter = ui.painter_at(rect);
 
-        look::row(ui, &response, is_chosen);
+        look::band(ui, &response, marked);
 
-        let inset = (row.depth as f32 * INDENT).min((rect.width() - 4.0 * INDENT).max(0.0));
-        let turn_at = rect.left_center() + vec2(look::GAP + INDENT * 0.5 + inset, 0.0);
-        let icon_at = turn_at + vec2(INDENT + look::TIGHT, 0.0);
+        let deepest = ((rect.width() - 4.0 * INDENT).max(0.0) / INDENT).floor();
+        let depth = (row.depth as f32).min(deepest);
+        let first_turn = rect.left() + look::SMALL + INDENT * 0.5;
+
+        let turn_at = pos2(first_turn + depth * INDENT, rect.center().y);
+        let icon_at = turn_at + vec2(INDENT, 0.0);
         let mut opens = false;
 
-        if row.depth > 0 {
+        for level in 0..depth as usize {
             painter.vline(
-                turn_at.x - INDENT,
-                rect.expand(look::THIN).y_range(),
-                look::stroke(look::BORDER),
+                first_turn + level as f32 * INDENT,
+                rect.y_range(),
+                look::hairline(ui.ctx(), look::LINE),
             );
         }
 
@@ -294,24 +297,35 @@ impl Tree {
             opens = turn.clicked();
         }
 
-        let colour = match (is_chosen, row.is_placed) {
-            (true, _) => look::BRIGHT,
-            (false, true) => look::HIGHLIGHT,
-            (false, false) => look::TEXT,
+        let (colour, drawn) = if is_chosen {
+            (look::BRIGHT, look::TEXT)
+        } else {
+            (look::TEXT, look::QUIET)
         };
 
-        row.glyph.paint(
-            &painter,
-            icon_at,
-            if is_chosen { look::ACCENT } else { look::QUIET },
-        );
+        row.glyph.paint(&painter, icon_at, drawn);
 
-        let mut text = rect.shrink(look::SMALL);
+        let mut text = rect;
 
-        text.min.x = icon_at.x + look::ICON * 0.5 + look::PAD;
-        look::name(ui, text, &row.named, colour);
+        text.min.x = icon_at.x + look::ICON * 0.5 + look::GAP;
+        text.max.x -= look::PAD;
 
-        let response = response.on_hover_text(format!("{}    Double-click to frame (F)", row.id));
+        if row.is_placed {
+            let mark_at = pos2(text.max.x - look::ICON * 0.5, rect.center().y);
+
+            Icon::Scene.paint(&painter, mark_at, look::DIM);
+            text.max.x -= look::ICON + look::GAP;
+        }
+
+        let is_cut_short = look::name(ui, text, &row.named, colour);
+
+        let response = if row.id.as_str() != row.named {
+            response.on_hover_text(row.id.as_str())
+        } else if is_cut_short {
+            response.on_hover_text(&row.named)
+        } else {
+            response
+        };
 
         if opens {
             return true;
@@ -342,8 +356,8 @@ impl Tree {
         if response.dnd_hover_payload::<Carried>().is_some() {
             painter.rect_stroke(
                 rect,
-                look::ROUND,
-                look::stroke(look::FOCUS),
+                0.0,
+                look::hairline(ui.ctx(), look::ACCENT),
                 egui::StrokeKind::Inside,
             );
         }
@@ -383,6 +397,30 @@ impl Tree {
     }
 }
 
+fn scene_row(ui: &mut Ui, is_chosen: bool) -> Response {
+    const SAID: &str = "Scene settings";
+
+    let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::click());
+    let (marked, colour, drawn) = if is_chosen {
+        (Marked::Foremost, look::BRIGHT, look::TEXT)
+    } else {
+        (Marked::Not, look::TEXT, look::QUIET)
+    };
+    let icon_at = pos2(rect.left() + look::SMALL + INDENT * 0.5, rect.center().y);
+
+    response.widget_info(|| WidgetInfo::selected(Role::Button, ui.is_enabled(), is_chosen, SAID));
+    look::band(ui, &response, marked);
+    Icon::Scene.paint(ui.painter(), icon_at, drawn);
+    look::name(
+        ui,
+        rect.with_min_x(icon_at.x + look::ICON * 0.5 + look::GAP),
+        SAID,
+        colour,
+    );
+
+    response
+}
+
 fn hangs(bench: &mut Bench, hung: &BTreeSet<Id>, from: Option<&Id>) {
     if let Some(document) = &mut bench.document {
         document.hang(hung, from);
@@ -392,7 +430,7 @@ fn hangs(bench: &mut Bench, hung: &BTreeSet<Id>, from: Option<&Id>) {
 
 pub fn add_menu(ui: &mut Ui, bench: &mut Bench) {
     const KINDS: [(&str, &str, &[&str]); 9] = [
-        ("Nothing yet", "entity", &[]),
+        ("Empty", "entity", &[]),
         ("Lamp", "lamp", &["lamp"]),
         ("Spotlight", "spotlight", &["lamp", "spot"]),
         ("View", "view", &["view"]),
@@ -419,7 +457,7 @@ pub fn add_menu(ui: &mut Ui, bench: &mut Bench) {
     }
 
     ui.separator();
-    ui.menu_button("Interface", |ui| interface_menu(ui, bench));
+    look::submenu(ui, "Interface", |ui| interface_menu(ui, bench));
 }
 
 pub const OF_AN_INTERFACE: [(&str, &str); 3] = [
@@ -473,7 +511,7 @@ pub fn chosen_menu(ui: &mut Ui, bench: &mut Bench) {
         bench.duplicate_the_chosen();
     }
 
-    if ui.button("Take off what it hangs from").clicked() {
+    if ui.button("Clear parent").clicked() {
         let chosen = bench.chosen.clone();
 
         hangs(bench, &chosen, None);
@@ -482,7 +520,7 @@ pub fn chosen_menu(ui: &mut Ui, bench: &mut Bench) {
     ui.separator();
 
     if ui
-        .add(egui::Button::new(RichText::new("Delete").color(look::WRONG)).shortcut_text("Del"))
+        .add(egui::Button::new("Delete").shortcut_text("Del"))
         .clicked()
     {
         bench.delete_the_chosen();

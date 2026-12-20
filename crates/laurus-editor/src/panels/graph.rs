@@ -1,12 +1,11 @@
 use egui::{
-    Align, Align2, Button, Color32, FontId, Layout, Rect, Response, RichText, ScrollArea, Sense,
-    Ui, pos2, vec2,
+    Align, Button, Color32, Layout, Rect, Response, RichText, ScrollArea, Sense, Ui, pos2, vec2,
 };
 use laurus_render::{Account, Life, Spot, Thing, Told, Touched, Weight, What};
 
 use crate::{
-    glyph::REMOVE,
-    look::{self, ROW},
+    glyph::Icon,
+    look::{self, Marked, ROW},
     panels::costs::milliseconds,
 };
 
@@ -14,12 +13,15 @@ const SHARE_OF_THE_LAST_FRAME: f64 = 0.05;
 const PART_OF_A_NAME: f32 = 0.3;
 const WIDTH_OF_A_PLACE: f32 = 18.0;
 const BEFORE_A_NAME: f32 = WIDTH_OF_A_PLACE + look::PAD;
-const WIDTH_OF_A_NUMBER: f32 = 76.0;
+const WIDTH_OF_A_NUMBER: f32 = 64.0;
 const WIDTH_OF_A_SIDE: f32 = 44.0;
 const SUMMARY_BESIDE_THE_TABS: f32 = 560.0;
 const SUMMARY_BESIDE_WHAT_IS_SHOWN: f32 = 800.0;
 const BARRIER_BESIDE_A_NAME: f32 = 420.0;
 const NARROWEST_MARK: f32 = 2.0;
+const LANE: f32 = 1.0;
+const WRITTEN: Color32 = look::AXES[2];
+pub const SHOWS_THE_WORLD_AGAIN: &str = "Show the world again";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum By {
@@ -201,18 +203,15 @@ impl Graph {
     pub fn show(&mut self, ui: &mut Ui) {
         self.is_shown = true;
 
+        ui.spacing_mut().item_spacing.y = 0.0;
+
         let Some(account) = self.account.take() else {
-            look::empty(
-                ui,
-                "No frame has been looked into yet",
-                "The passes of a frame and the pictures they make appear here",
-            );
+            look::quiet(ui, "No frame looked into yet");
             return;
         };
 
         self.heading(ui, &account);
-        ui.separator();
-        ui.spacing_mut().item_spacing.y = look::TIGHT;
+        look::rule(ui);
 
         let rows = self.rows(&account);
 
@@ -270,11 +269,14 @@ impl Graph {
                 SUMMARY_BESIDE_THE_TABS
             };
 
-        ui.horizontal(|ui| {
+        look::head(ui, |ui| {
+            ui.spacing_mut().item_spacing.x = look::TIGHT;
+
             for (by, name) in [(By::Passes, "Passes"), (By::Pictures, "Pictures")] {
-                ui.selectable_value(&mut self.by, by, name);
+                look::choice(ui, &mut self.by, by, name);
             }
 
+            ui.add_space(look::GAP);
             self.what_is_shown(ui, account);
 
             if is_beside {
@@ -283,7 +285,7 @@ impl Graph {
         });
 
         if !is_beside {
-            summary(ui);
+            look::head(ui, summary);
         }
     }
 
@@ -293,17 +295,27 @@ impl Graph {
         };
         let (colour, told) = match account.written_at(&spot) {
             Some(_) => (
-                look::ACCENT,
-                "Seen in the viewport as it was right after its pass. Click to see the world again",
+                look::BRIGHT,
+                "Seen in the viewport as it was right after its pass",
             ),
-            None => (
-                look::WARNING,
-                "No pass of this frame writes it. Click to see the world again",
-            ),
+            None => (look::WARNING, "No pass of this frame writes it"),
         };
-        let button = Button::new(RichText::new(format!("{spot}  {REMOVE}")).color(colour));
 
-        if ui.add(button).on_hover_text(told).clicked() {
+        let button = Button::new((
+            RichText::new(spot.to_string()).color(colour),
+            Icon::Remove.toned(look::QUIET),
+        ));
+
+        let shown = ui
+            .scope(|ui| {
+                look::lift(ui);
+                ui.add(button)
+            })
+            .inner;
+
+        look::named(ui, &shown, SHOWS_THE_WORLD_AGAIN);
+
+        if shown.on_hover_text(told).clicked() {
             self.chosen = None;
         }
     }
@@ -352,7 +364,7 @@ impl Graph {
         let seconds = self.seconds.get(at).copied().unwrap_or_default();
         let most = self.seconds.iter().copied().fold(f64::EPSILON, f64::max);
 
-        look::row(ui, &response, is_unfolded);
+        look::band(ui, &response, marked(is_unfolded, false));
 
         let inside = rect.shrink2(vec2(look::PAD, 0.0));
         let place = part(inside, 0.0, WIDTH_OF_A_PLACE);
@@ -367,10 +379,10 @@ impl Graph {
             inside.max - vec2(WIDTH_OF_A_NUMBER + look::GAP, look::PAD),
         );
 
-        number(ui, place, &(at + 1).to_string(), look::DIM);
+        look::figure(ui, place, &(at + 1).to_string(), look::DIM);
         look::name(ui, name, &look::spoken(&told.to_string()), look::TEXT);
         look::share(ui, track, (seconds / most) as f32);
-        number(ui, inside, &milliseconds(seconds), look::TEXT);
+        look::figure(ui, inside, &milliseconds(seconds), look::TEXT);
 
         let barriers = told
             .touches()
@@ -400,14 +412,12 @@ fn part(of: Rect, from: f32, wide: f32) -> Rect {
     )
 }
 
-fn number(ui: &Ui, within: Rect, said: &str, colour: Color32) {
-    ui.painter_at(within).text(
-        within.right_center(),
-        Align2::RIGHT_CENTER,
-        said,
-        FontId::monospace(look::SMALL_TYPE),
-        colour,
-    );
+const fn marked(is_chosen: bool, is_shown: bool) -> Marked {
+    match (is_chosen, is_shown) {
+        (_, true) => Marked::Foremost,
+        (true, false) => Marked::Chosen,
+        (false, false) => Marked::Not,
+    }
 }
 
 fn dropped(ui: &Ui, account: &Account, pass: usize, (rect, response): (Rect, Response)) {
@@ -430,7 +440,7 @@ fn dropped(ui: &Ui, account: &Account, pass: usize, (rect, response): (Rect, Res
         inside.width(),
     );
 
-    look::row(ui, &response, false);
+    look::band(ui, &response, Marked::Not);
     look::name(ui, name, &look::spoken(&told.to_string()), look::DIM);
     look::name(ui, reason, &format!("Dropped: {why}"), look::DIM);
 
@@ -452,7 +462,7 @@ fn touched(
         .as_ref()
         .map_or_else(|| "no barrier".to_owned(), ToString::to_string);
 
-    look::row(ui, &response, is_chosen);
+    look::band(ui, &response, marked(false, is_chosen));
 
     let inside = rect.shrink2(vec2(look::PAD, 0.0));
     let indent = BEFORE_A_NAME + look::INDENT;
@@ -543,26 +553,26 @@ fn lives(
         inside.max - vec2(WIDTH_OF_A_NUMBER + look::GAP, look::GAP),
     );
 
-    look::row(ui, &response, is_chosen);
+    look::band(ui, &response, marked(false, is_chosen));
     look::name(ui, name, &thing.named.to_string(), look::TEXT);
 
     if let Some(bytes) = thing.bytes {
-        number(ui, inside, &Weight(bytes).to_string(), look::TEXT);
+        look::figure(ui, inside, &Weight(bytes).to_string(), look::TEXT);
     }
 
     if lane.is_positive() {
         let paint = ui.painter();
 
-        paint.rect_filled(lane, look::TIGHT, look::INPUT);
+        paint.rect_filled(lane, LANE, look::INPUT);
 
         for other in account.shares_with(index) {
             if let Some(life) = account.things[other].lives {
-                paint.rect_filled(span(lane, life, passes), look::TIGHT, look::RAISED);
+                paint.rect_filled(span(lane, life, passes), LANE, look::RAISED);
             }
         }
 
         if let Some(life) = thing.lives {
-            paint.rect_filled(span(lane, life, passes), look::TIGHT, look::CHOSEN);
+            paint.rect_filled(span(lane, life, passes), LANE, look::BORDER);
         }
 
         for (at, (_, told)) in account.ran().enumerate() {
@@ -573,7 +583,7 @@ fn lives(
             let one = span(lane, at, passes);
             let mark = one.with_max_x(one.right().max(one.left() + NARROWEST_MARK));
 
-            for (side, colour) in [(Side::Reads, look::QUIET), (Side::Writes, look::DOWN)] {
+            for (side, colour) in [(Side::Reads, look::BRIGHT), (Side::Writes, WRITTEN)] {
                 if side.of(told).iter().any(|touched| touched.thing == index) {
                     paint.rect_filled(mark.shrink2(vec2(0.0, look::TIGHT)), 0.0, colour);
                 }

@@ -1,7 +1,7 @@
 use egui::{
     Color32, Context, Id, Key, Mesh, Modifiers, Painter, Popup, PopupCloseBehavior, Pos2, Rect,
-    Response, RichText, Sense, SetOpenCommand, Shape, Stroke, StrokeKind, Ui, Vec2, lerp, pos2,
-    remap, vec2,
+    Response, RichText, Role, Sense, SetOpenCommand, Shape, Stroke, StrokeKind, Ui, Vec2,
+    WidgetInfo, lerp, pos2, remap, vec2,
 };
 use laurus_color::{Gamut, Hued, ImageDescription};
 
@@ -18,6 +18,12 @@ const WHOLE_TURN: f32 = 360.0;
 const PARTS: [&str; 3] = ["Red", "Green", "Blue"];
 const PAST_THE_PANEL: &str = "Paler here than it is: past BT.709";
 const PAST_THE_DISPLAY: &str = "Paler than it is: past this display";
+pub const ACROSS: f32 = 232.0;
+pub const SHADES: &str = "Saturation and brightness";
+pub const SWATCH: Vec2 = vec2(2.0 * look::CONTROL, look::CONTROL);
+const MARK: f32 = 1.5;
+const UNDER_A_MARK: f32 = 3.0;
+const EDGE: f32 = 1.0;
 
 #[derive(Clone, Copy, Default)]
 struct Picking {
@@ -110,9 +116,8 @@ pub fn show(
 }
 
 fn picked(ui: &mut Ui, shades: &Shades, picking: &mut Picking) -> Option<[f64; 3]> {
-    ui.set_width(look::PICKER);
-    ui.visuals_mut().widgets.inactive.weak_bg_fill = look::INPUT;
-    ui.visuals_mut().widgets.inactive.bg_stroke = look::stroke(look::LINE);
+    ui.set_width(ACROSS);
+    ui.spacing_mut().item_spacing.y = look::GAP;
 
     let before = picking.held;
     let square = shade_square(ui, shades, picking);
@@ -150,20 +155,25 @@ fn picked(ui: &mut Ui, shades: &Shades, picking: &mut Picking) -> Option<[f64; 3
 }
 
 fn swatch(ui: &mut Ui, shades: &Shades, held: [f64; 3]) -> Response {
-    let (rect, response) = ui.allocate_exact_size(Vec2::splat(look::CONTROL), Sense::click());
+    let (rect, response) = ui.allocate_exact_size(SWATCH, Sense::click());
+    let edge = if response.hovered() {
+        look::TEXT
+    } else {
+        look::BORDER
+    };
 
-    let outline = ui.style().interact(&response).bg_stroke;
-
+    response.widget_info(|| WidgetInfo::labeled(Role::Button, ui.is_enabled(), "Pick a colour"));
     ui.painter().rect(
         rect,
         look::ROUND,
         shades.drawn(held),
-        outline,
+        look::hairline(ui.ctx(), edge),
         StrokeKind::Inside,
     );
+    look::ring(ui, &response, rect);
 
     if shades.panel.holds(held) {
-        return response.on_hover_text("Pick a colour");
+        return response;
     }
 
     let corner = rect.right_top() + vec2(-look::TIGHT, look::TIGHT);
@@ -176,7 +186,7 @@ fn swatch(ui: &mut Ui, shades: &Shades, held: [f64; 3]) -> Response {
     ui.painter().add(Shape::convex_polygon(
         mark,
         look::WARNING,
-        look::stroke(look::UNDER_ALL),
+        look::hairline(ui.ctx(), look::UNDER_ALL),
     ));
 
     response.on_hover_text(PAST_THE_PANEL)
@@ -198,8 +208,9 @@ fn held_at(response: &Response) -> Option<[f64; 2]> {
 }
 
 fn shade_square(ui: &mut Ui, shades: &Shades, picking: &mut Picking) -> Response {
-    let (rect, response) =
-        ui.allocate_exact_size(vec2(look::PICKER, look::PICKER * 0.75), Sense::DRAG);
+    let (rect, response) = ui.allocate_exact_size(vec2(ACROSS, ACROSS * 0.75), Sense::DRAG);
+
+    look::named_as(ui, &response, Role::Slider, SHADES);
 
     if let Some([across, down]) = held_at(&response) {
         picking.picks(Hued {
@@ -249,15 +260,17 @@ fn shade_square(ui: &mut Ui, shades: &Shades, picking: &mut Picking) -> Response
         picked,
         look::GAP,
         shades.drawn(picking.held),
-        Stroke::new(look::SMALL, look::UNDER_ALL),
+        Stroke::new(UNDER_A_MARK, look::UNDER_ALL),
     );
-    painter.circle_stroke(picked, look::GAP, Stroke::new(look::RULE, look::BRIGHT));
+    painter.circle_stroke(picked, look::GAP, Stroke::new(MARK, look::BRIGHT));
 
     response
 }
 
 fn hue_strip(ui: &mut Ui, shades: &Shades, picking: &mut Picking) -> Response {
-    let (rect, response) = ui.allocate_exact_size(vec2(look::PICKER, look::ICON), Sense::DRAG);
+    let (rect, response) = ui.allocate_exact_size(vec2(ACROSS, look::SPACE), Sense::DRAG);
+
+    look::named_as(ui, &response, Role::Slider, "Hue");
 
     if let Some([across, _]) = held_at(&response) {
         picking.picks(Hued {
@@ -288,7 +301,7 @@ fn hue_strip(ui: &mut Ui, shades: &Shades, picking: &mut Picking) -> Response {
     .clamp(rect.left() + look::SMALL, rect.right() - look::SMALL);
     let mark = Rect::from_center_size(pos2(x, rect.center().y), vec2(look::PAD, rect.height()));
 
-    for (wide, colour) in [(look::SMALL, look::UNDER_ALL), (look::RULE, look::BRIGHT)] {
+    for (wide, colour) in [(UNDER_A_MARK, look::UNDER_ALL), (MARK, look::BRIGHT)] {
         ui.painter().rect_stroke(
             mark,
             look::TIGHT,
@@ -335,8 +348,8 @@ fn edges(shades: &Shades) -> impl Iterator<Item = (&Gamut, bool)> {
 
 fn outline(painter: &Painter, along: &[Pos2], is_dashed: bool) {
     let [under, over] = [
-        Stroke::new(look::HANDLE, look::UNDER_ALL),
-        look::stroke(look::BRIGHT),
+        Stroke::new(UNDER_A_MARK, look::UNDER_ALL),
+        Stroke::new(EDGE, look::BRIGHT),
     ];
 
     if is_dashed {

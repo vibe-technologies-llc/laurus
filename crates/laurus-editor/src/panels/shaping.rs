@@ -1,8 +1,8 @@
 use std::{f32::consts::TAU, ops::RangeInclusive, time::Duration};
 
 use egui::{
-    Button, Event as Heard, Frame, Key, Margin, Modifiers, MouseWheelUnit, Painter, Pos2, Rect,
-    RichText, Sense, Slider, Stroke, Ui, UiBuilder, vec2,
+    Align, Event as Heard, Frame, Key, Layout, Margin, Modifiers, MouseWheelUnit, Painter, Pos2,
+    Rect, RichText, Sense, Slider, Stroke, Ui, UiBuilder,
 };
 use glam::{Vec2, Vec3};
 
@@ -16,12 +16,16 @@ use crate::{
 };
 
 const SIDES_OF_A_RING: usize = 96;
+const INNER_RING: f32 = 1.0;
 const NOTCHES_A_LINE: f32 = 1.0 / 3.0;
 const NOTCHES_A_POINT: f32 = 1.0 / 60.0;
 const SLIDER: f32 = 84.0;
 const SHORTEST_SLIDER: f32 = 24.0;
 const ROOM_FOR_ONE_ROW: f32 = 880.0;
 const ROOM_BESIDE_THE_SLIDERS: f32 = 420.0;
+const ROOM_FOR_TWO_ROWS: f32 = ROOM_BESIDE_THE_SLIDERS + 3.0 * SHORTEST_SLIDER;
+const ROOM_BESIDE_A_SLIDER: f32 = 148.0;
+const NAME: egui::Vec2 = egui::vec2(56.0, look::CONTROL);
 const BRUSHES: [Key; 6] = [
     Key::Num1,
     Key::Num2,
@@ -226,9 +230,9 @@ fn paint_the_ring(land: &Land, met: Vec3, shaping: &Shaping, camera: &Camera, pa
     let inner = radius * (1.0 - shaping.softness);
 
     let rings = [
-        (radius, look::RULE + 2.0 * look::THIN, look::UNDER_ALL, 0.5),
+        (radius, look::RULE + 2.0 * INNER_RING, look::UNDER_ALL, 0.5),
         (radius, look::RULE, look::ACCENT, 1.0),
-        (inner, look::THIN, look::ACCENT, 0.6),
+        (inner, INNER_RING, look::ACCENT, 0.6),
     ];
 
     for (radius, wide, colour, share) in rings {
@@ -260,14 +264,14 @@ fn slides(
     (said, hint): (&str, &str),
     value: &mut f32,
     range: RangeInclusive<f32>,
-    metres: bool,
+    (metres, is_stacked): (bool, bool),
 ) {
     let slider = Slider::new(value, range).logarithmic(metres);
     let slider = if metres {
         slider.suffix(" m").max_decimals(1)
     } else {
         slider
-            .custom_formatter(|share, _| format!("{:.0} %", share * 100.0))
+            .custom_formatter(|share, _| format!("{:.0}%", share * 100.0))
             .custom_parser(|text| {
                 let percent = text.trim_end_matches('%').trim().parse::<f64>().ok()?;
 
@@ -275,8 +279,20 @@ fn slides(
             })
     };
 
-    ui.label(RichText::new(said).color(look::QUIET));
-    ui.add(slider).on_hover_text(hint);
+    let said = RichText::new(said).color(look::QUIET);
+
+    if is_stacked {
+        ui.horizontal(|ui| {
+            ui.allocate_ui_with_layout(NAME, Layout::left_to_right(Align::Center), |ui| {
+                ui.set_min_size(NAME);
+                ui.label(said);
+            });
+            look::slider(ui, slider).on_hover_text(hint);
+        });
+    } else {
+        ui.label(said);
+        look::slider(ui, slider).on_hover_text(hint);
+    }
 }
 
 fn bar(
@@ -309,11 +325,8 @@ fn bar(
     }
 
     let shown = ui.scope_builder(UiBuilder::new().max_rect(within), |ui| {
-        Frame::new()
-            .fill(look::PANEL)
-            .stroke(look::stroke(look::BORDER))
-            .corner_radius(look::ROUND)
-            .inner_margin(Margin::symmetric(look::INSET, look::INSET / 2))
+        Frame::popup(ui.style())
+            .inner_margin(Margin::symmetric(look::PAD as i8, look::SMALL as i8))
             .show(ui, |ui| {
                 let shaped = &mut bench.shaping;
 
@@ -321,15 +334,21 @@ fn bar(
                     ui.spacing_mut().slider_width = SLIDER;
                     ui.horizontal(|ui| {
                         brushes(ui, shaped, shaping.does);
-                        ui.separator();
-                        sizes(ui, shaped);
+                        ui.add_space(look::SPACE);
+                        sizes(ui, shaped, false);
                     });
-                } else {
+                } else if within.width() > ROOM_FOR_TWO_ROWS {
                     let room = (within.width() - ROOM_BESIDE_THE_SLIDERS) / 3.0;
 
                     ui.spacing_mut().slider_width = room.clamp(SHORTEST_SLIDER, SLIDER);
                     ui.horizontal(|ui| brushes(ui, shaped, shaping.does));
-                    ui.horizontal(|ui| sizes(ui, shaped));
+                    ui.horizontal(|ui| sizes(ui, shaped, false));
+                } else {
+                    let room = within.width() - ROOM_BESIDE_A_SLIDER;
+
+                    ui.spacing_mut().slider_width = room.clamp(SHORTEST_SLIDER, SLIDER);
+                    ui.horizontal(|ui| brushes(ui, shaped, shaping.does));
+                    sizes(ui, shaped, true);
                 }
 
                 if let Some((said, colour)) = said {
@@ -344,50 +363,47 @@ fn bar(
 }
 
 fn brushes(ui: &mut Ui, shaping: &mut Shaping, does: Sculpt) {
-    for (sculpt, key) in Sculpt::ALL.into_iter().zip(BRUSHES) {
-        let button = Button::selectable(sculpt == does, sculpt.icon().atom())
-            .min_size(vec2(look::CONTROL, look::CONTROL));
+    ui.spacing_mut().item_spacing.x = look::TIGHT;
 
+    for (sculpt, key) in Sculpt::ALL.into_iter().zip(BRUSHES) {
         if sculpt == Sculpt::Paint {
-            ui.separator();
+            ui.add_space(look::PAD);
         }
 
-        if ui
-            .add(button)
+        if look::icon_toggle(ui, sculpt.icon(), sculpt.said(), sculpt == does)
             .on_hover_text(format!("{} ({})", sculpt.said(), key.symbol_or_name()))
             .clicked()
         {
             shaping.does = sculpt;
         }
     }
+
+    ui.spacing_mut().item_spacing.x = look::GAP;
 }
 
-fn sizes(ui: &mut Ui, shaping: &mut Shaping) {
+fn sizes(ui: &mut Ui, shaping: &mut Shaping, is_stacked: bool) {
     slides(
         ui,
-        (
-            "Size",
-            "How wide the brush is   [ and ], or Ctrl and the wheel",
-        ),
+        ("Size", "[ and ], or Ctrl and the wheel"),
         &mut shaping.across,
         Shaping::ACROSS,
-        true,
+        (true, is_stacked),
     );
     slides(
         ui,
         (
             "Strength",
-            "How fast it works   Shift with [ and ], or with the wheel",
+            "How fast it works. Shift with [ and ], or with the wheel",
         ),
         &mut shaping.strength,
         Shaping::STRENGTH,
-        false,
+        (false, is_stacked),
     );
     slides(
         ui,
         ("Softness", "How far in from the ring it grows weaker"),
         &mut shaping.softness,
         0.0..=1.0,
-        false,
+        (false, is_stacked),
     );
 }

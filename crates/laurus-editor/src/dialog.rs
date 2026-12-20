@@ -4,8 +4,8 @@ use std::{
 };
 
 use egui::{
-    Align, Atom, Button, Context, DragValue, Frame, Grid, Id, Key, Layout, Modal, RichText,
-    ScrollArea, TextEdit, Ui, vec2,
+    Align, Atom, AtomExt, Button, Context, DragValue, Frame, Id, Key, Layout, Modal, RichText,
+    ScrollArea, Sense, TextEdit, Ui, vec2,
 };
 use laurus_platform::Event;
 use laurus_scene::{Project, Windowed};
@@ -15,10 +15,13 @@ use crate::{
     document::Kept,
     files::Kind,
     glyph::Icon,
-    keys::{OfTheProject, asks_for_a_key},
+    keys::{OfTheProject, asks_for_a_key, room_of_a_label},
     look,
     unsaved::Left,
 };
+
+const BUTTON: egui::Vec2 = vec2(72.0, look::SECTION);
+const NUMBER: f32 = 96.0;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Dialog {
@@ -164,9 +167,15 @@ fn typed_path(ui: &mut Ui, hint: &'static str, typed: &mut String) -> bool {
 }
 
 fn confirm(ui: &mut Ui, does: &str, enabled: bool) -> bool {
-    let button = Button::new(does).min_size(vec2(look::SECTION * 3.0, look::SECTION));
+    let button = Button::new(does).min_size(BUTTON);
 
     look::primary(ui, enabled, button).clicked()
+}
+
+fn discards(ui: &mut Ui) -> bool {
+    let said = RichText::new("Discard").color(look::WRONG);
+
+    ui.add(Button::new(said).min_size(BUTTON)).clicked()
 }
 
 fn named(
@@ -206,9 +215,27 @@ fn choices(ui: &mut Ui, heading: &str, sought: &str, paths: &[PathBuf]) -> Optio
     }
 
     for (path, shown) in shown {
-        let button = Button::selectable(false, (Icon::Folder.atom(), shown.as_str(), Atom::grow()))
-            .min_size(vec2(ui.available_width(), look::ROW))
-            .truncate();
+        let icon = if path.is_dir() {
+            Icon::Folder
+        } else {
+            Icon::Scene
+        };
+        let name = path
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_else(|| shown.clone());
+        let folder = path
+            .parent()
+            .map(|folder| folder.display().to_string())
+            .unwrap_or_default();
+        let within = RichText::new(folder).color(look::DIM);
+
+        let button = Button::selectable(
+            false,
+            (icon.atom(), name, within.atom_shrink(true), Atom::grow()),
+        )
+        .min_size(vec2(ui.available_width(), look::ROW))
+        .truncate();
 
         if ui.add(button).on_hover_text(&shown).clicked() {
             chosen = Some(path.clone());
@@ -242,11 +269,7 @@ fn to_open(
             let here = choices(ui, "Scenes", &sought, scenes);
 
             if ui.min_size().y == 0.0 {
-                look::empty(
-                    ui,
-                    "No matching scenes",
-                    "Enter a file or project path to open it",
-                );
+                look::quiet(ui, "No matches. Enter opens what is typed as a path.");
             }
 
             before.or(here)
@@ -259,6 +282,16 @@ fn to_open(
     })
 }
 
+fn labelled(ui: &mut Ui, label: &str, shows: impl FnOnce(&mut Ui)) {
+    ui.horizontal(|ui| {
+        let room = vec2(room_of_a_label(ui), look::CONTROL);
+        let (within, _) = ui.allocate_exact_size(room, Sense::hover());
+
+        look::name(ui, within, label, look::QUIET);
+        shows(ui);
+    });
+}
+
 fn said_or_not<T: Copy>(
     ui: &mut Ui,
     label: &str,
@@ -266,20 +299,21 @@ fn said_or_not<T: Copy>(
     unsaid: T,
     edited: impl FnOnce(&mut Ui, &mut T),
 ) {
-    let mut is_said = said.is_some();
+    labelled(ui, label, |ui| {
+        let mut is_said = said.is_some();
 
-    if look::checkbox(ui, &mut is_said, label).changed() {
-        *said = is_said.then_some(unsaid);
-    }
+        if look::tick(ui, &mut is_said, label).changed() {
+            *said = is_said.then_some(unsaid);
+        }
 
-    ui.horizontal(|ui| match said {
-        Some(said) => edited(ui, said),
+        match said {
+            Some(said) => edited(ui, said),
 
-        None => {
-            ui.label(RichText::new("Engine default").color(look::QUIET));
+            None => {
+                ui.label(RichText::new("Default").color(look::DIM));
+            }
         }
     });
-    ui.end_row();
 }
 
 fn of_the_project(ui: &mut Ui, of: &mut OfTheProject) -> Option<Answer> {
@@ -307,43 +341,60 @@ fn of_the_project(ui: &mut Ui, of: &mut OfTheProject) -> Option<Answer> {
 }
 
 fn said_of_the_project(ui: &mut Ui, project: &mut Project) {
-    Grid::new("of the project").num_columns(2).show(ui, |ui| {
-        ui.label("Name");
+    ui.spacing_mut().item_spacing.y = look::SMALL;
+
+    labelled(ui, "Name", |ui| {
         ui.add(TextEdit::singleline(&mut project.name).desired_width(f32::INFINITY));
-        ui.end_row();
+    });
+    labelled(ui, "Start scene", |ui| {
+        match &project.opens {
+            Some(opens) => ui.label(opens),
+            None => ui.label(RichText::new("None").color(look::DIM)),
+        };
+    });
 
-        ui.label("Opens");
-        ui.label(project.opens.as_deref().unwrap_or("nothing yet"));
-        ui.end_row();
+    said_or_not(
+        ui,
+        "Window size",
+        &mut project.window.size,
+        [1280, 720],
+        |ui, size| {
+            for (side, unit) in size.iter_mut().zip([" wide", " high"]) {
+                let unit = RichText::new(unit).color(look::DIM);
 
-        said_or_not(
-            ui,
-            "Window size",
-            &mut project.window.size,
-            [1280, 720],
-            |ui, size| {
-                for (side, unit) in size.iter_mut().zip([" wide", " high"]) {
-                    ui.add(DragValue::new(side).range(Windowed::SIDES).suffix(unit));
-                }
-            },
-        );
-        said_or_not(
-            ui,
-            "Most frames a second",
-            &mut project.frames_a_second,
-            60.0,
-            |ui, frames| {
-                ui.add(DragValue::new(frames).range(Project::FRAMES_A_SECOND));
-            },
-        );
+                look::number(
+                    ui,
+                    NUMBER,
+                    DragValue::new(side).range(Windowed::SIDES).suffix(unit),
+                );
+            }
+        },
+    );
+    said_or_not(
+        ui,
+        "Frame rate limit",
+        &mut project.frames_a_second,
+        60.0,
+        |ui, frames| {
+            let unit = RichText::new(" fps").color(look::DIM);
 
-        look::checkbox(ui, &mut project.window.fills_the_screen, "Full screen");
-        ui.label(RichText::new("Initial window mode").color(look::QUIET));
-        ui.end_row();
+            look::number(
+                ui,
+                NUMBER,
+                DragValue::new(frames)
+                    .range(Project::FRAMES_A_SECOND)
+                    .suffix(unit),
+            );
+        },
+    );
 
-        look::checkbox(ui, &mut project.flight, "Allow flight");
-        ui.label(RichText::new("Use the editor flight controls").color(look::QUIET));
-        ui.end_row();
+    labelled(ui, "Full screen", |ui| {
+        look::tick(ui, &mut project.window.fills_the_screen, "Full screen");
+        ui.label(RichText::new("When the game starts").color(look::DIM));
+    });
+    labelled(ui, "Allow flight", |ui| {
+        look::tick(ui, &mut project.flight, "Allow flight");
+        ui.label(RichText::new("With the keys the editor flies by").color(look::DIM));
     });
 }
 
@@ -357,14 +408,13 @@ fn unsaved(ui: &mut Ui, then: &Ask) -> Option<Answer> {
             return Some(Answer::SaveThen(then.clone()));
         }
 
-        if ui
-            .button(RichText::new("Discard").color(look::WRONG))
-            .clicked()
-        {
+        if discards(ui) {
             return Some(Answer::LoseThen(then.clone()));
         }
 
-        ui.button("Cancel").clicked().then_some(Answer::Never)
+        ui.add(Button::new("Cancel").min_size(BUTTON))
+            .clicked()
+            .then_some(Answer::Never)
     })
     .inner
 }
@@ -395,9 +445,7 @@ fn not_saved_before(ui: &mut Ui, left: &Left) -> Option<Answer> {
             return Some(Answer::TakesUp(left.kept.clone()));
         }
 
-        ui.button(RichText::new("Discard").color(look::WRONG))
-            .clicked()
-            .then_some(Answer::LeavesIt)
+        discards(ui).then_some(Answer::LeavesIt)
     })
     .inner
 }

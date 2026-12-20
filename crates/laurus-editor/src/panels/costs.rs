@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use egui::{Align2, FontId, Rect, RichText, ScrollArea, Sense, Ui, vec2};
+use egui::{Rect, RichText, ScrollArea, Sense, Ui, vec2};
 use laurus_runtime::{Culled, Timed};
 
 use crate::look;
@@ -8,7 +8,7 @@ use crate::look;
 const SHARE_OF_THE_LAST_FRAME: f64 = 0.05;
 const TOO_LITTLE_TO_SHOW: f64 = 1e-6;
 const PART_OF_A_NAME: f32 = 0.3;
-const WIDTH_OF_A_NUMBER: f32 = 76.0;
+const WIDTH_OF_A_NUMBER: f32 = 64.0;
 
 #[derive(Clone, Debug, PartialEq)]
 struct Cost {
@@ -81,12 +81,10 @@ impl Costs {
     }
 
     pub fn show(&self, ui: &mut Ui) {
+        ui.spacing_mut().item_spacing.y = 0.0;
+
         if self.passes.is_empty() {
-            look::empty(
-                ui,
-                "Nothing measured yet",
-                "The time the device takes over each pass appears here",
-            );
+            look::quiet(ui, "Nothing measured yet");
             return;
         }
 
@@ -97,30 +95,28 @@ impl Costs {
             .map(|cost| cost.seconds)
             .fold(0.0, f64::max);
 
-        ui.horizontal(|ui| {
-            ui.label(RichText::new("The device, a frame").color(look::QUIET));
-            ui.label(RichText::new(milliseconds(together)).strong())
+        look::head(ui, |ui| {
+            ui.spacing_mut().item_spacing.x = look::GAP;
+            ui.label(RichText::new("GPU frame").color(look::QUIET));
+            ui.label(RichText::new(milliseconds(together)).color(look::TEXT))
                 .on_hover_text("Every pass together, averaged over the last frames");
-        });
 
-        if let Some(Culled {
-            drawn,
-            outside,
-            hidden,
-        }) = self.culled
-        {
-            ui.horizontal(|ui| {
+            if let Some(Culled {
+                drawn,
+                outside,
+                hidden,
+            }) = self.culled
+            {
+                ui.add_space(look::SPACE);
                 ui.label(RichText::new("What is drawn").color(look::QUIET));
                 ui.label(format!(
                     "{drawn}, {outside} outside the view, {hidden} hidden"
                 ))
-                .on_hover_text("Meshes standing in the world, as the device last judged them");
-            });
-        }
+                .on_hover_text("Meshes standing in the world, as the GPU last judged them");
+            }
+        });
+        look::rule(ui);
 
-        ui.separator();
-
-        ui.spacing_mut().item_spacing.y = look::TIGHT;
         ScrollArea::vertical().auto_shrink(false).show_rows(
             ui,
             look::ROW,
@@ -137,29 +133,20 @@ impl Costs {
 fn row(ui: &mut Ui, cost: &Cost, together: f64, most: f64) {
     let (rect, response) =
         ui.allocate_exact_size(vec2(ui.available_width(), look::ROW), Sense::hover());
-    let name = Rect::from_min_size(
-        rect.min,
-        vec2((rect.width() * PART_OF_A_NAME).round(), look::ROW),
-    );
+    let within = rect.shrink2(vec2(look::PAD, 0.0));
+    let name = within.with_max_x(within.left() + (within.width() * PART_OF_A_NAME).round());
+    let number = within.with_min_x(within.right() - WIDTH_OF_A_NUMBER);
 
-    let track = Rect::from_min_max(
-        name.right_top() + vec2(look::GAP, look::PAD),
-        rect.max - vec2(look::PAD + WIDTH_OF_A_NUMBER + look::GAP, look::PAD),
-    );
+    let track = Rect::from_center_size(rect.center(), vec2(0.0, look::SMALL))
+        .with_min_x(name.right() + look::GAP)
+        .with_max_x(number.left() - look::GAP);
 
     look::name(ui, name, &look::spoken(cost.pass), look::TEXT);
-
     look::share(ui, track, (cost.seconds / most) as f32);
+    look::figure(ui, number, &milliseconds(cost.seconds), look::TEXT);
 
-    ui.painter().text(
-        rect.right_center() - vec2(look::PAD, 0.0),
-        Align2::RIGHT_CENTER,
-        milliseconds(cost.seconds),
-        FontId::monospace(look::SMALL_TYPE),
-        look::TEXT,
-    );
     response.on_hover_text(format!(
-        "{:.0} % of what the device does in a frame",
+        "{:.0}% of the GPU frame",
         100.0 * cost.seconds / together
     ));
 }

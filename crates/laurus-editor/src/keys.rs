@@ -7,12 +7,16 @@ use laurus_runtime::{
 };
 use laurus_scene::Project;
 
-use crate::{glyph, look};
+use crate::{glyph::Icon, look};
 
 const SHARE_OF_A_LABEL: f32 = 0.32;
 const WIDEST_LABEL: f32 = 180.0;
 const MOST_TIMES: f32 = 100.0;
 const HIGHEST: f32 = 340.0;
+const TIMES: f32 = 72.0;
+pub const ADDS_A_BINDING: &str = "Add binding";
+pub const REMOVES_A_BINDING: &str = "Remove binding";
+pub const TAKES_OUT_OF_THE_PROJECT: &str = "Take out of the project";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum Sort {
@@ -78,15 +82,26 @@ impl Sort {
 }
 
 pub fn group(ui: &mut Ui, label: &str) {
-    ui.label(RichText::new(label).small().color(look::ACCENT).strong());
+    ui.label(
+        RichText::new(label)
+            .small()
+            .family(look::medium())
+            .color(look::QUIET),
+    );
+}
+
+pub fn room_of_a_label(ui: &Ui) -> f32 {
+    (ui.available_width() * SHARE_OF_A_LABEL).min(WIDEST_LABEL)
 }
 
 fn label(ui: &mut Ui, said: &str, is_changed: bool) {
-    let width = (ui.available_width() * SHARE_OF_A_LABEL).min(WIDEST_LABEL);
-    let colour = if is_changed {
-        look::HIGHLIGHT
+    let width = room_of_a_label(ui);
+    let said_as = if is_changed {
+        RichText::new(capitalized(said))
+            .family(look::medium())
+            .color(look::TEXT)
     } else {
-        look::TEXT
+        RichText::new(capitalized(said)).color(look::QUIET)
     };
 
     ui.allocate_ui_with_layout(
@@ -94,8 +109,7 @@ fn label(ui: &mut Ui, said: &str, is_changed: bool) {
         Layout::left_to_right(Align::Center),
         |ui| {
             ui.set_min_width(width);
-            ui.add(Label::new(RichText::new(capitalized(said)).color(colour)).truncate())
-                .on_hover_text(said);
+            ui.add(Label::new(said_as).truncate()).on_hover_text(said);
         },
     );
 }
@@ -121,24 +135,24 @@ pub fn row(
             asked = Some(Rowed::Listens(slot));
         }
 
-        if ui
-            .small_button(glyph::REMOVE)
-            .on_hover_text("Remove binding")
-            .clicked()
-        {
+        ui.add_space(-look::SMALL);
+
+        if look::icon_button(ui, Icon::Remove, REMOVES_A_BINDING).clicked() {
             let mut sources = binding.sources.clone();
 
             sources.remove(slot);
             asked = Some(Rowed::Becomes(sources));
         }
+
+        ui.add_space(look::SMALL);
     }
 
-    if ui.button("+").on_hover_text("Add binding").clicked() {
+    if look::icon_button(ui, Icon::Add, ADDS_A_BINDING).clicked() {
         asked = Some(Rowed::Listens(binding.sources.len()));
     }
 
     if let Some(hint) = resets
-        && ui.button("Reset").on_hover_text(hint).clicked()
+        && gives_up(ui, "Reset", hint)
     {
         asked = Some(Rowed::Resets);
     }
@@ -146,11 +160,19 @@ pub fn row(
     asked
 }
 
+fn gives_up(ui: &mut Ui, said: &str, hint: &str) -> bool {
+    look::flat(ui, |ui| {
+        ui.button(RichText::new(said).color(look::QUIET))
+            .on_hover_text(hint)
+            .clicked()
+    })
+}
+
 pub fn asks_for_a_key(ui: &mut Ui, listening: &Listening) {
     ui.colored_label(
         look::ACCENT,
         format!(
-            "{}   ·   Press a key, mouse or pad button. Esc cancels.",
+            "{}: press a key, a mouse button or a pad button. Esc cancels.",
             capitalized(&listening.binding.label())
         ),
     );
@@ -165,12 +187,14 @@ fn times(ui: &mut Ui, reads: &Reads) -> Option<Reads> {
 
     ui.label(RichText::new(said).color(look::QUIET));
 
-    ui.add(
+    look::number(
+        ui,
+        TIMES,
         DragValue::new(&mut times)
             .range(-MOST_TIMES..=MOST_TIMES)
             .speed(0.01)
             .max_decimals(3)
-            .suffix("×"),
+            .suffix(RichText::new("×").color(look::DIM)),
     )
     .on_hover_text("How much of each move is heard; below nothing it is turned round")
     .changed()
@@ -233,9 +257,9 @@ impl OfTheProject {
 
         let height = (ui.ctx().content_rect().height() - look::DIALOG).clamp(120.0, HIGHEST);
 
-        group(ui, "KEYS");
+        ui.label(look::title("Keys"));
         ui.label(
-            RichText::new("What differs from the engine is light blue. Amber marks conflicts.")
+            RichText::new("Bold actions are set by this project. Orange marks a conflict.")
                 .small()
                 .color(look::QUIET),
         );
@@ -254,7 +278,8 @@ impl OfTheProject {
                     .iter()
                     .partition(|one| one.context == making.adds_to());
 
-                group(ui, "ASKED FOR BY SCRIPTS");
+                ui.add_space(look::SMALL);
+                group(ui, "Asked for by scripts");
 
                 for one in scripted {
                     asked = action(ui, one).or(asked.take());
@@ -270,7 +295,7 @@ impl OfTheProject {
                     if one.context != context {
                         context = one.context;
                         ui.add_space(look::SPACE);
-                        group(ui, &context.to_uppercase());
+                        group(ui, &capitalized(context));
                     }
 
                     asked = action(ui, one).or(asked.take());
@@ -310,11 +335,12 @@ impl OfTheProject {
                         .desired_width(WIDEST_LABEL),
                 );
                 ComboBox::from_id_salt("sort")
+                    .icon(look::chevron)
                     .selected_text(self.sort.name())
                     .width(WIDEST_LABEL * 0.75)
                     .show_ui(ui, |ui| {
                         for sort in Sort::ALL {
-                            ui.selectable_value(&mut self.sort, sort, sort.name());
+                            look::choice(ui, &mut self.sort, sort, sort.name());
                         }
                     });
 
@@ -336,10 +362,7 @@ impl OfTheProject {
 
 fn bound_to_nothing(ui: &mut Ui, context: &str, action: &str) -> Option<Asks> {
     ui.horizontal(|ui| {
-        let removes = ui
-            .small_button(glyph::REMOVE)
-            .on_hover_text("Take it out of the project")
-            .clicked();
+        let removes = look::icon_button(ui, Icon::Remove, TAKES_OUT_OF_THE_PROJECT).clicked();
         let said = format!("{context} {action}");
 
         ui.add(
@@ -378,7 +401,7 @@ fn action(ui: &mut Ui, made: &Made) -> Option<Asks> {
                 }
 
                 if let Some(hint) = hint
-                    && ui.button(gives_up(made)).on_hover_text(hint).clicked()
+                    && gives_up(ui, given_up(made), hint)
                 {
                     asked = Some(leaves());
                 }
@@ -405,7 +428,7 @@ fn action(ui: &mut Ui, made: &Made) -> Option<Asks> {
 
                 if at == 0
                     && let Some(hint) = hint
-                    && ui.button(gives_up(made)).on_hover_text(hint).clicked()
+                    && gives_up(ui, given_up(made), hint)
                 {
                     asked = Some(leaves());
                 }
@@ -416,6 +439,6 @@ fn action(ui: &mut Ui, made: &Made) -> Option<Asks> {
     asked
 }
 
-const fn gives_up(made: &Made) -> &'static str {
+const fn given_up(made: &Made) -> &'static str {
     if made.is_its_own { "Remove" } else { "Reset" }
 }
