@@ -1,6 +1,7 @@
 use std::time::Duration;
 
 use laurus_asset::write_whole;
+use laurus_audio::HeardThrough;
 use laurus_input::Binding;
 use laurus_platform::{Rumble, WiredPad, Wirings};
 use laurus_render::{Effort, Gpu};
@@ -15,7 +16,8 @@ use crate::{
     project::Opened,
     rumble::felt_in,
     settings::{
-        CROUCH, Change, FULL, INVERT, Page, QUALITY, RATE, RUMBLE, SPEED, Setting, UPSCALER, effort,
+        CROUCH, Change, FULL, HEARD_THROUGH, INVERT, Page, QUALITY, RATE, RUMBLE, SPEED, Setting,
+        UPSCALER, effort, heard_through,
     },
     upscaling::UpscaledBy,
     verbs::player,
@@ -66,6 +68,10 @@ impl Stage {
         let said = self.preferences.said(CROUCH).map(|stays| stays != 0.0);
 
         self.game.world.insert_resource(CrouchStays(said));
+    }
+
+    pub(crate) fn heard_through(&self) -> HeardThrough {
+        heard_through(self.setting(HEARD_THROUGH))
     }
 
     pub(crate) fn rumbles(&self) -> Rumble {
@@ -197,7 +203,7 @@ impl Stage {
         if volumes.set(setting.key, value.unwrap_or(setting.default)) {
             self.sound_at(volumes);
             self.preferences.follow(volumes, Duration::ZERO);
-        } else if [Page::Graphics, Page::Controls]
+        } else if Page::ALL
             .into_iter()
             .any(|page| page.settings().contains(&setting))
         {
@@ -275,5 +281,84 @@ impl Stage {
                 );
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{env, fs, path::PathBuf, process, time::Duration};
+
+    use glam::{DVec3, Vec3};
+    use laurus_audio::{HeardThrough, desk_and_mixer};
+    use laurus_render::{Exposure, Validation, View};
+
+    use crate::{
+        capture::without_a_window,
+        game::Game,
+        settings::{Change, HEARD_THROUGH, Page},
+        stage::{Folders, Stage},
+    };
+
+    const VIEW: View = View {
+        position: DVec3::ZERO,
+        toward: Vec3::NEG_Z,
+        up: Vec3::Y,
+        vertical_field: 1.0,
+        exposure: Exposure::Metered { brighter: 0.0 },
+        white: None,
+    };
+
+    struct Scratch(PathBuf);
+
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            fs::remove_dir_all(&self.0).ok();
+        }
+    }
+
+    #[test]
+    fn what_a_person_hears_through_is_told_to_the_mixer_and_remembered() {
+        if env::var("LAURUS_GPU").as_deref() == Ok("skip") {
+            return;
+        }
+
+        let scratch = Scratch(env::temp_dir().join(format!("laurus-ears-{}", process::id())));
+        let folder = |name: &str| scratch.0.join(name);
+        let scene = folder("scene.toml");
+        let folders = Folders {
+            sources: folder("sources"),
+            library: folder("library"),
+            settings: folder("settings"),
+            saves: folder("saves"),
+            upscaler: folder("fsr"),
+        };
+
+        fs::create_dir_all(&scratch.0).expect("a folder");
+        fs::write(&scene, "laurus = \"scene\"\nversion = 1\n[sky]\n").expect("a scene");
+
+        let gpu = without_a_window(Validation::Required).expect("a device");
+        let opened = || Stage::open(&gpu, &scene, &folders, Game::default()).expect("a stage");
+        let (mut desk, _mixer) = desk_and_mixer();
+        let mut tells = |stage: &mut Stage| {
+            stage.hear(Some(&mut desk), &VIEW, Duration::ZERO);
+            desk.is_heard_through()
+        };
+
+        let mut stage = opened();
+
+        assert_eq!(tells(&mut stage), HeardThrough::WhatTheSinkSays);
+
+        stage.adjust(Change::Set(HEARD_THROUGH, 1.0));
+        stage.keep_what_is_preferred();
+
+        assert_eq!(tells(&mut stage), HeardThrough::Headphones);
+
+        let mut again = opened();
+
+        assert_eq!(tells(&mut again), HeardThrough::Headphones);
+
+        again.adjust(Change::Reset(Page::Audio));
+
+        assert_eq!(tells(&mut again), HeardThrough::WhatTheSinkSays);
     }
 }

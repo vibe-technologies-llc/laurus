@@ -22,11 +22,12 @@ for them (`Sink`, in `laurus-pipewire`).
   has. A voice is read between its samples by a windowed sinc, dulled by two poles, panned over the
   `Speakers` by their bearings and faded over 12 ms whenever what is heard of it changes, so nothing
   clicks. The limiter after it is the only place loudness is bent.
-- **At most `MOST_VOICES`, the loudest.** All 64 cost about 9% of one core in a release build.
+- **At most `MOST_VOICES`, the loudest.** All 64 cost about 7% of one core in a release build before speakers, and about 11%
+  through headphones as the head turns (`what_all_voices_cost_as_a_head_turns`).
   `laurus-audio` is built at `opt-level = 3` even for `dev`, as the callback is not in time at 0.
 - **`Ears::hear` is where a place becomes what is heard**: half as loud twice as far away, duller
   with distance, higher as it nears, muffled behind a wall. It is arithmetic over plain numbers
-  and is tested as such. Sound that is `everywhere` skips all of it and keeps its own channels.
+  and is tested as such. Sound that is `everywhere` skips all of it and keeps its own channels, through headphones too.
 - **A sound is a `Piece`: a `Clip` read whole, or a `Reel` read as it is heard.** What says it lasts
   half a minute or more is a `Reel`; what is shorter, or does not say, is a `Clip`, capped in bytes
   and at a quarter of an hour. Both read WAV, FLAC, Ogg Vorbis, Ogg Opus and MP3 (`Decoding`), in one or
@@ -58,6 +59,33 @@ for them (`Sink`, in `laurus-pipewire`).
 - **A voice that ended by itself is not begun again** while its sound goes on, so a file that breaks off
   is silent and said once, rather than opened again every frame.
 
+## Two ears
+
+- **Through headphones a voice goes through a `Head` of its own** (`head.rs`) and reaches both ears; before speakers it is panned
+  by the same samples as ever (`speakers_are_panned_to_the_same_samples_whatever_the_sink_says_it_is`). `Room` knows which,
+  and going from one to the other fades over the 12 ms anything does.
+- **The head is worked out, not measured.** The way to each ear is that round a sphere of 8.75 cm (Woodworth's), which
+  gives the delay and, close by, the difference in level. Its shadow is the one-pole one-zero filter of Brown and Duda. A
+  notch that rises from 5 to 10 kHz with height, a crest at 8 kHz from above, a shelf that takes the highs from behind
+  and from below, and one echo off the shoulder for what is above stand for the outer ear and the body. A measured set
+  was passed over: it is the ears of one person, data with a licence to keep in the tree, and known only in the directions
+  it was taken in, so the delay has to be cut out of it and put back to move between them. What this one knows less well
+  is height, which depends on whose ears they are.
+- **It is held to the exact answer for a hard sphere** (Duda and Martens, `at_a_sphere`): the delay to within 15%,
+  0.66 ms at the side for the highs and a third more for the lows, the near ear to within 2.5 dB up to 4 kHz and the far one
+  up to 1 kHz. Above that the far ear is darker than a sphere's by up to 11 dB, since the bright spot right behind a
+  sphere is in no head
+  (`each_ear_hears_the_highs_a_sphere_would_let_it`).
+- **Everything is told against what is straight ahead**, as headphones are made to sound right there: the shadow is
+  none in front, and what is left is a notch of 6 dB at 7.5 kHz, half as deep as ears have
+  (`what_is_straight_ahead_keeps_its_colour_and_what_is_all_around_has_none`). Within `across` it fades to nothing.
+- **A head turns by crossing over, never by a delay that glides**: each ear is heard as it was and as it is to be, four
+  lanes side by side, over 8 blocks, and the next turn begins from where that ended. A whole turn a second, told 60 times,
+  leaves what it adds to a tone 38 dB below it
+  (`a_head_that_turns_quickly_hears_neither_a_step_nor_a_second_tone`).
+- **A voice that ended rings out** for as long as a `Head` remembers (`BLOCKS_TO_RING_OUT`), so the far ear hears its end.
+  `KEEPS_NUMBERS_NORMAL` is added to what goes in, as filters that run out into silence are slow in subnormal numbers.
+
 ## In a world
 
 - **`sound` is a part**: `file`, `plays`, `loops`, `decibels` (as it is heard a metre away), `pitch`,
@@ -83,6 +111,9 @@ for them (`Sink`, in `laurus-pipewire`).
   writes none. One that makes no sense is said in the log and left as it is. `volume` and `set_volume` are the
   verbs for a game's own menu; the editor has them under *Sound* and under the game's Audio settings.
   Play mode volume is a separate gain at the mixer, remembered in the editor alone.
+- **What sound is heard through is the sink's to say and a person's to overrule** (`HEARD_THROUGH`, beside the volumes on the
+  Audio page): Automatic, Headphones or Speakers. The stage tells the `Desk` each frame and the mixer changes as it plays
+  (`what_a_person_hears_through_is_told_to_the_mixer_and_remembered`).
 - **`play(file, at, decibels)`** is the verb for a sound that happens once: it makes an entity
   that goes when it has been heard (`GoesWhenHeard`).
 - **The game and editor windows ask for sound** (`Session::with_sound`). A session, a capture or a
@@ -98,6 +129,15 @@ for them (`Sink`, in `laurus-pipewire`).
   the default or its speakers change, so six speakers get six channels mixed for where they stand
   and not a stereo picture spread by the server
   (`a_tone_is_heard_from_its_side_and_from_the_speakers_one_changes_to`).
+- **Headphones are known by what the server says of them** (`worn.rs`), and any one word is enough: the form factor or the icon
+  of the sink or of its device, or the `port.type` of the route the device takes, which is the only one that changes
+  as headphones are put into a socket. A route never says that a headset is none, since many name their
+  port a speaker. A sink is matched to its route by `device.id` and `card.profile.device`.
+- **A sink that says it is worn is heard through a `Head` only if it has two channels**: a headset with six spreads them
+  itself. A sink made by a program says nothing, and takes the person's word.
+- **What is worn is told to the callback by an atomic**, not through the lock on the mixer, which the callback
+  would fail to get and fall silent for. The stream is made again only where the speakers differ
+  (`headphones_bring_both_ears_what_is_at_the_side_while_it_goes_on_playing`).
 - **An `info` event carries only what changed**: one whose change mask lacks the properties comes
   with none, which is not the same as a sink with no position.
 - **A server that goes away is waited for** and the stream made again; the game goes on.
@@ -106,8 +146,8 @@ for them (`Sink`, in `laurus-pipewire`).
 
 **No test plays on the speakers of whoever runs it.** `crates/laurus-pipewire/tests/served.rs`
 hosts a PipeWire and a WirePlumber of its own (`Server`), with its devices turned off, no session
-bus, and sinks that only pretend, and records from their monitors. Its socket is named in the runtime
+bus, and sinks that only pretend (`SINKS`), some to be headphones, and records from their monitors. Its socket is named in the runtime
 folder, since a path of more than 108 bytes is no socket, and goes with it
 (`a_hosted_server_leaves_nothing_in_the_runtime_folder`). The tests fail where none can be
 hosted; `LAURUS_HOSTED_SOUND=skip` passes over them. Everything above the sink is tested by filling
-from the `Mixer` by hand.
+from the `Mixer` by hand. No device with routes can be hosted, so `Route` is read from pods written as the server writes them.

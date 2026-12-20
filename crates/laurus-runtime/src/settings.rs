@@ -4,6 +4,7 @@ use std::{
     path::Path,
 };
 
+use laurus_audio::HeardThrough;
 use laurus_input::{Binding, NamedPad, Source};
 use laurus_platform::{Event, Key, PadButton, PadModel};
 use laurus_render::{Effort, Traced};
@@ -107,6 +108,12 @@ pub const RATE: Setting = Setting {
     default: BEFORE_THE_FIRST_RATE,
 };
 pub const FULL: Setting = Setting::toggle("fills_the_screen", "Fullscreen", false);
+pub const HEARD_THROUGH: Setting = Setting {
+    key: "heard_through",
+    label: "Heard through",
+    kind: Kind::Choice(&["Automatic", "Headphones", "Speakers"]),
+    default: 0.0,
+};
 pub const SPEED: Setting = Setting {
     key: "sensitivity",
     label: "Mouse sensitivity",
@@ -143,6 +150,7 @@ impl Page {
             Self::Graphics => vec![QUALITY, UPSCALER, RATE, FULL],
             Self::Audio => Volumes::named()
                 .map(|name| Setting::volume(name, if name == WHOLE { "Master" } else { name }))
+                .chain([HEARD_THROUGH])
                 .collect(),
             Self::Controls => vec![SPEED, INVERT, RUMBLE, CROUCH],
         }
@@ -297,6 +305,17 @@ pub fn effort(quality: f32) -> Effort {
     }
 }
 
+pub fn heard_through(chosen: f32) -> HeardThrough {
+    [
+        HeardThrough::WhatTheSinkSays,
+        HeardThrough::Headphones,
+        HeardThrough::Speakers,
+    ]
+    .get(chosen as usize)
+    .copied()
+    .unwrap_or_default()
+}
+
 pub fn opens(source: Source) -> bool {
     matches!(
         source,
@@ -328,11 +347,14 @@ impl Listening {
 
 #[cfg(test)]
 mod tests {
+    use laurus_audio::HeardThrough;
     use laurus_input::{Context, Controls, Reads};
     use laurus_platform::{Button, Event, Key, PadButton, Press};
     use toml::{Table, Value};
 
-    use super::{Change, Listening, Page, QUALITY, RATE, SPEED, effort};
+    use super::{
+        Change, HEARD_THROUGH, Listening, Page, QUALITY, RATE, SPEED, effort, heard_through,
+    };
 
     #[test]
     fn each_setting_round_trips_and_invalid_values_fall_back_to_its_default() {
@@ -381,6 +403,26 @@ mod tests {
                 laurus_render::Traced::percent_of_each_side(percent)
             );
             assert_eq!(chosen.turns, laurus_render::Effort::LIVE.turns);
+        }
+    }
+
+    #[test]
+    fn what_sound_is_heard_through_is_left_to_the_sink_until_a_person_says() {
+        let mut table = Table::new();
+
+        let chosen = |table: &Table| heard_through(HEARD_THROUGH.value(table));
+
+        assert_eq!(chosen(&table), HeardThrough::WhatTheSinkSays);
+
+        for (written, meant) in [
+            ("Automatic", HeardThrough::WhatTheSinkSays),
+            ("Headphones", HeardThrough::Headphones),
+            ("Speakers", HeardThrough::Speakers),
+            ("a horn", HeardThrough::WhatTheSinkSays),
+        ] {
+            table.insert(HEARD_THROUGH.key.into(), Value::from(written));
+
+            assert_eq!(chosen(&table), meant, "{written}");
         }
     }
 

@@ -426,7 +426,9 @@ impl Menu {
                 "Native AA uses the full viewport. Lower presets use a fixed resolution."
             }
 
-            Page::Audio => "Master volume affects every sound group.",
+            Page::Audio => {
+                "Master affects every group. Automatic tells headphones from speakers by itself."
+            }
 
             Page::Controls => {
                 "Select a binding to replace it. Cycle with the counter.   +   Add      !   Conflict"

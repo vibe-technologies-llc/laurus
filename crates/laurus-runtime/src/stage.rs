@@ -1366,6 +1366,10 @@ impl Stage {
         self.preferences
             .follow(*self.game.world.resource::<Volumes>(), really_passed);
 
+        if let Some(desk) = &mut desk {
+            desk.hear_through(self.heard_through());
+        }
+
         if mem::take(&mut self.falls_silent) {
             self.sounds.fall_silent(desk.as_deref_mut());
         }
