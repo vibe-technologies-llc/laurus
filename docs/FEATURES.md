@@ -64,12 +64,12 @@ and holds what comes next.
   triangles of a bent mesh weighed by the area they have now rather than at rest, and volume kept
   where a joint twists, by dual quaternions or a corrective shape.
 - [M] **Mesh shaders for the visibility pass**, optional and probed.
-- [M] **Frame pacing on Wayland.** Each picture says when it was seen (`platform.md`). Left: the fifo and commit-timing protocols,
-  so a frame that takes two refreshes is shown at an even two; motion stepped by when a picture
-  will be seen rather than by when it was begun; tearing where asked for. Hans timed its
-  benchmarks under X11 because Wayland paced to the refresh; here Wayland is the only path and
-  must be measurable.
-- [S] **Latency.** The present-wait and vendor anti-lag paths.
+- [S] **Pacing on displays no test has.** The hosted compositor neither varies its refresh nor tears, so
+  both are worked out by numbers alone (`scene.md`). Look at a game on a display whose refresh varies and at
+  one that fills the screen with *Allow tearing*, and at whether a card that slows its clock while frames are
+  held to two refreshes comes back to one.
+- [S] **Latency.** The present-wait and vendor anti-lag paths. A light frame is seen about 75 ms after it is
+  begun, since the queue before the display is full.
 
 ## World and scale
 
