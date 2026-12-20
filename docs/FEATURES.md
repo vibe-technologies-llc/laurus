@@ -140,12 +140,12 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   (`asset.md`). Left: cooked files in chunks so they stream, and the authored text formats beyond
   the first. Hans's header had no type and one global version, and a changed component vanished
   from every scene.
-- [M] **Import, further.** glTF is read (`asset.md`). Left: how a texture goes on past its edge, clamped or mirrored, since all
-  repeat; textures in KTX2 and WebP (`KHR_texture_basisu`, `EXT_texture_webp`); instances of a mesh (`EXT_mesh_gpu_instancing`);
-  variants of a material chosen in a scene; clips that move more than joints (`KHR_animation_pointer`); transmission, thickness and the
-  colour of diffuse transmission by texture; images that are not glTF's with their colour tags read, and chromatic
-  adaptation for a source whose white is not the working space's; fonts. Pure-Rust
-  readers throughout (hans imported models through a C++ library).
+- [M] **Import, further.** glTF is read, with textures in KTX2 and WebP, each going on past its edges as asked, and instances of a
+  mesh (`asset.md`). Left: textures smoothed to the nearest texel where a sampler asks, since every one is filtered; variants of a material
+  chosen in a scene; clips that move more than joints (`KHR_animation_pointer`); transmission and the colour of diffuse transmission by
+  texture, which want two more words in the material the GPU reads and a second diffuse colour in the G-buffer; KTX2 for panels and
+  icons; images that are not glTF's with their colour tags read, and chromatic adaptation for a source whose white is not the working
+  space's; fonts. Pure-Rust readers throughout (hans imported models through a C++ library).
 - [M] **Meshes tidied, further** (`asset.md`). Left: corners kept smaller, whose coordinates are still eight whole
   bytes of twenty and whose indices are always of 32 bits; what is made lighter as it is loaded (`Mesh::lighter`,
   `Model::as_one_thing`) ordered and clumped too; and, with the first step that loses anything, its error stated
