@@ -162,9 +162,8 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   pieces that share a material are gathered by cell; a mesh larger than a cell is split so
   it streams; faces nothing can ever see are found and dropped. Each is derived data that
   names its sources, so an edit rebuilds only what it touched.
-- [M] **Texture compression, further.** Colour is BC7 in one mode, a line through each block
-  (`asset.md`); a block of several hues needs the modes with partitions. High dynamic range in
-  BC6H, and roughness widened where a coarse normal level has lost its spread.
+- [M] **Texture compression, further** (`asset.md`). Left: high dynamic range in BC6H, once something yields such texels;
+  and roughness widened where a coarse normal level has lost its spread.
 - [S] **Exports, further.** `laurus export` makes a folder that runs by itself (`scene.md`). Left: the same
   from the editor; a desktop entry and an icon; the files only a script names; and several packs at once,
   one over another, for what is added to a game later.
@@ -173,8 +172,6 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 - [S] **A picture while a scene is opened**: a panel of the game's own with how far it has come, over
   the moving one the engine shows.
-- [S] **Saves, further**: what a plugin holds outside parts, which it would hand over and take back by
-  name; a picture beside each save; and a save written off the frame, since a large scene is compared whole.
 - [S] **Motion in the editor, further** (`motion.md`): a layer looked at, where only the clip of the model itself is
   played; a mark set from the moment a motion is held at, where the clip of the motion is shown and not that of the
   mark; and feet on the ground, which an edited world has none of that is solid.
@@ -202,12 +199,6 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 ## Editor
 
-- [M] **The frame graph, seen.** A pane that draws the graph a frame ran as it was planned: passes in their order with
-  what each reads and writes, which were dropped and why, the barriers between them, how long each picture and buffer
-  lives and which share an image, what each weighs, what is kept for the next frame, and what the device took over each pass,
-  which the Costs pane lists alone (`editor.md`). A pass or a picture chosen there is shown, the picture as it was right after
-  that pass. The planner hands it over as plain data, so `laurus capture` can write the same to a file and a test can hold a
-  frame to it; asked for only while the pane is open, so a frame nobody looks into pays nothing.
 - [S] **How many rays each pixel cast**, beside what a frame cost in the editor (`editor.md`); no shader counts them yet.
 - [S] **An id that changes, followed further** (`editor.md`): into other scenes that place this one as a prefab, and into
   saved games.
@@ -232,9 +223,6 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 - [M] **Two ears.** Headphones get the same panning as two speakers; a sink that says it is
   headphones could be given the delay, the shadow of the head and the colour of the ear.
-- [S] **Opus.** Several decoders in pure Rust are published now (`symphonia-opus`,
-  `symphonia-adapter-opus-rs`, `opus-rs`), all young: one is chosen by decoding the codec's own test
-  vectors and by what it does with files cut short.
 - [M] **Acoustics traced against the same world** the renderer traces.
 
 ## Platform
