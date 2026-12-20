@@ -41,10 +41,10 @@ crate, so a broken engine crate never stops the gate from building. The alias is
 
 ## The lexed checks
 
-Five checks read the tree and run as tests of `xtask`'s `suite`, so `cargo xtask test` and the
+Six checks read the tree and run as tests of `xtask`'s `suite`, so `cargo xtask test` and the
 gate run them. The logic is in the library (`source.rs`, `manifests.rs`, `layering.rs`,
-`rules.rs`, `variables.rs`); what belongs to this tree (the roots walked, the crate graph, the
-exceptions, the names set aside) is in the tests.
+`rules.rs`, `variables.rs`, `decoders.rs`); what belongs to this tree (the roots walked, the crate
+graph, the exceptions, the names set aside, the list of decoders) is in the tests.
 
 | Module | Holds | Rules file |
 |---|---|---|
@@ -53,6 +53,7 @@ exceptions, the names set aside) is in the tests.
 | `layering` | no crate reaches one the graph keeps from it | `dependencies.md` |
 | `rules` | a rule names only code that is written | `rust-style.md` |
 | `variables` | every `LAURUS_*` variable the source names is in `README.md`, and every one it lists is named | `build.md` |
+| `decoders` | whatever reads what comes from outside is tried by a target or left out for a reason | `fuzzing.md` |
 
 A rule a machine can check becomes one of these rather than prose: a function in the library
 returning findings, a test over the tree asserting none, and tests over inputs that break it.

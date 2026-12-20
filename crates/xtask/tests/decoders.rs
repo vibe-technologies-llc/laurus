@@ -1,0 +1,402 @@
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::Path,
+};
+
+use xtask::decoders::{Answer, Slip, holds_targets, is_of_tests, reads, slips, targets_in};
+
+use self::{Answer::*, Why::*};
+
+const NOT_SOURCE: [&str; 2] = ["target", ".git"];
+const LEFT_OUT: [&str; 3] = ["laurus-editor", "laurus-fuzz", "xtask"];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Why {
+    AnyLettersWillDo,
+    CheckedByWhoeverHandsItOver,
+    GivenByThePerson,
+    GivenByTheSystem,
+    MadeByOurBuild,
+    MadeByUsInMemory,
+    ReadForTestsAlone,
+    VouchedForByItsDigest,
+}
+
+const PICTURES: &[&str] = &[
+    "a_png_of_any_bytes_is_a_picture_or_refused",
+    "a_jpeg_of_any_bytes_is_a_picture_or_refused",
+];
+const MODELS: &[&str] = &[
+    "a_model_of_any_bytes_is_whole_or_refused",
+    "a_file_on_a_shelf_is_whole_stepped_up_or_refused",
+];
+const STORED: &[&str] = &[
+    "a_model_of_any_bytes_is_whole_or_refused",
+    "a_texture_of_any_bytes_is_whole_or_refused",
+    "a_pack_of_any_bytes_is_read_to_its_end_or_refused",
+    "a_file_on_a_shelf_is_whole_stepped_up_or_refused",
+];
+const TEXTURES: &[&str] = &[
+    "a_texture_of_any_bytes_is_whole_or_refused",
+    "a_dds_of_any_bytes_is_a_texture_or_refused",
+];
+const IMPORTS: &[&str] = &[
+    "a_glb_of_any_bytes_is_a_model_or_refused",
+    "a_gltf_document_of_any_words_is_a_model_or_refused",
+    "a_glb_of_views_made_small_is_a_model_or_refused",
+    "a_gltf_document_that_says_anything_of_views_made_small_is_a_model_or_refused",
+];
+const FOLDED: &[&str] = &[
+    "a_folded_mesh_of_any_bytes_holds_no_more_than_was_promised_or_is_refused",
+    "a_glb_of_views_made_small_is_a_model_or_refused",
+];
+const SQUEEZED: &[&str] = &[
+    "what_is_squeezed_into_any_bytes_comes_out_as_long_as_it_says_or_is_refused",
+    "a_glb_of_views_made_small_is_a_model_or_refused",
+];
+const NAMES_OF_FILES: &[&str] = &[
+    "a_link_of_any_words_stays_in_its_folder_or_is_refused",
+    "a_file_of_any_name_is_found_within_its_folders_alone",
+];
+const SOUNDS: &[&str] = &[
+    "a_wave_of_any_bytes_is_a_sound_or_refused",
+    "an_mp3_of_any_bytes_is_a_sound_or_refused",
+    "a_vorbis_file_of_any_bytes_is_a_sound_or_refused",
+    "an_opus_file_of_any_bytes_is_a_sound_or_refused",
+    "a_flac_file_of_any_bytes_is_a_sound_or_refused",
+];
+const SCENES: &[&str] = &[
+    "a_scene_of_any_text_is_read_and_written_as_the_same_or_refused",
+    "prefabs_of_any_text_unfold_into_what_folds_back_or_are_refused",
+    "changes_of_any_text_are_read_and_written_as_the_same_or_refused",
+    "a_game_of_any_scene_plays_or_is_refused",
+];
+const PROJECTS: &[&str] = &[
+    "a_project_of_any_text_is_read_and_written_as_the_same_or_refused",
+    "a_project_of_any_text_makes_its_game_or_is_refused",
+];
+const PREFERENCES: &[&str] =
+    &["preferences_of_any_text_are_read_and_written_as_the_same_or_refused"];
+const SAVES: &[&str] = &["a_save_of_any_text_goes_on_and_is_saved_again_or_is_refused"];
+const BINDINGS: &[&str] = &[
+    "bindings_of_any_text_are_read_and_written_as_the_same_or_leave_all_as_it_was",
+    "what_a_project_says_of_its_bindings_is_bound_and_said_as_the_same_or_refused",
+];
+const PADS: &[&str] = &["pads_of_any_text_are_read_and_written_as_the_same_or_refused"];
+const SCRIPTS: &[&str] = &[
+    "a_script_of_any_text_plays_within_its_bounds_or_is_refused",
+    "what_a_script_quotes_and_takes_is_found_in_any_text",
+];
+const LIBRARIES_OF_OTHERS: &[&str] =
+    &["a_library_of_any_bytes_is_mapped_and_read_within_itself_or_refused"];
+const VERSIONS_OF_LIBRARIES: &[&str] =
+    &["the_version_a_library_of_any_bytes_tells_is_found_within_it_and_narrowed_into_its_room"];
+const FONTS: &[&str] = &["a_font_of_any_bytes_writes_words_or_is_refused"];
+const WORDS: &[&str] = &["words_of_any_letters_are_shaped_gone_through_and_written_into"];
+
+const DECODERS: &[(&str, Answer<'static, Why>)] = &[
+    ("laurus-asset/src/block.rs", TriedBy(TEXTURES)),
+    ("laurus-asset/src/dds.rs", TriedBy(TEXTURES)),
+    ("laurus-asset/src/files.rs", TriedBy(STORED)),
+    ("laurus-asset/src/folder.rs", TriedBy(NAMES_OF_FILES)),
+    ("laurus-asset/src/gltf.rs", TriedBy(IMPORTS)),
+    ("laurus-asset/src/gltf/data.rs", TriedBy(IMPORTS)),
+    ("laurus-asset/src/gltf/folded.rs", TriedBy(FOLDED)),
+    ("laurus-asset/src/gltf/squeezed.rs", TriedBy(SQUEEZED)),
+    (
+        "laurus-asset/src/gltf/squeezed/attributes.rs",
+        TriedBy(SQUEEZED),
+    ),
+    (
+        "laurus-asset/src/gltf/squeezed/sifted.rs",
+        TriedBy(SQUEEZED),
+    ),
+    ("laurus-asset/src/library.rs", TriedBy(STORED)),
+    ("laurus-asset/src/library/shelf.rs", TriedBy(STORED)),
+    (
+        "laurus-asset/src/library/sweep.rs",
+        TriedBy(&["a_file_of_any_name_in_a_library_is_ours_only_as_we_name_them"]),
+    ),
+    ("laurus-asset/src/model.rs", TriedBy(MODELS)),
+    ("laurus-asset/src/pack.rs", TriedBy(STORED)),
+    (
+        "laurus-asset/src/pack/sealing.rs",
+        LeftOut(ReadForTestsAlone),
+    ),
+    ("laurus-asset/src/packed.rs", TriedBy(STORED)),
+    ("laurus-asset/src/picture.rs", TriedBy(PICTURES)),
+    ("laurus-asset/src/rig.rs", TriedBy(MODELS)),
+    ("laurus-asset/src/stored.rs", TriedBy(STORED)),
+    (
+        "laurus-asset/src/terrain/heights.rs",
+        TriedBy(&["heights_of_any_bytes_are_ground_or_refused"]),
+    ),
+    ("laurus-asset/src/tidied.rs", LeftOut(MadeByUsInMemory)),
+    ("laurus-audio/src/clip.rs", TriedBy(SOUNDS)),
+    ("laurus-audio/src/desk.rs", TriedBy(SOUNDS)),
+    ("laurus-audio/src/guarded.rs", TriedBy(SOUNDS)),
+    ("laurus-core/src/beside.rs", TriedBy(MODELS)),
+    ("laurus-core/src/corner.rs", TriedBy(MODELS)),
+    ("laurus-core/src/hold.rs", TriedBy(MODELS)),
+    ("laurus-evdev/src/pads.rs", LeftOut(GivenByTheSystem)),
+    ("laurus-input/src/named.rs", TriedBy(PADS)),
+    ("laurus-input/src/source.rs", TriedBy(BINDINGS)),
+    ("laurus-input/src/written.rs", TriedBy(BINDINGS)),
+    ("laurus-interface/src/faces.rs", TriedBy(FONTS)),
+    ("laurus-interface/src/pen.rs", TriedBy(FONTS)),
+    ("laurus-interface/src/typed.rs", TriedBy(WORDS)),
+    ("laurus-pe/src/image.rs", TriedBy(LIBRARIES_OF_OTHERS)),
+    ("laurus-pe/src/module.rs", TriedBy(LIBRARIES_OF_OTHERS)),
+    (
+        "laurus-pe/src/shim/kernel32.rs",
+        LeftOut(VouchedForByItsDigest),
+    ),
+    (
+        "laurus-pe/src/shim/printf.rs",
+        LeftOut(VouchedForByItsDigest),
+    ),
+    (
+        "laurus-pe/src/shim/version.rs",
+        TriedBy(VERSIONS_OF_LIBRARIES),
+    ),
+    ("laurus-pe/src/teb.rs", LeftOut(VouchedForByItsDigest)),
+    ("laurus-pipewire/src/sink.rs", LeftOut(GivenByTheSystem)),
+    ("laurus-platform/src/key.rs", TriedBy(BINDINGS)),
+    ("laurus-platform/src/pad.rs", TriedBy(PADS)),
+    (
+        "laurus-render/src/bodies.rs",
+        LeftOut(CheckedByWhoeverHandsItOver),
+    ),
+    ("laurus-runtime/src/bindings.rs", TriedBy(BINDINGS)),
+    ("laurus-runtime/src/gathered.rs", TriedBy(SCENES)),
+    ("laurus-runtime/src/interface.rs", TriedBy(FONTS)),
+    (
+        "laurus-runtime/src/interface/pictures.rs",
+        TriedBy(PICTURES),
+    ),
+    ("laurus-runtime/src/pads.rs", TriedBy(PADS)),
+    ("laurus-runtime/src/prefabs.rs", TriedBy(SCENES)),
+    ("laurus-runtime/src/preferences.rs", TriedBy(PREFERENCES)),
+    ("laurus-runtime/src/project.rs", TriedBy(PROJECTS)),
+    ("laurus-runtime/src/regions.rs", TriedBy(SAVES)),
+    ("laurus-runtime/src/roots.rs", TriedBy(NAMES_OF_FILES)),
+    ("laurus-runtime/src/saves.rs", TriedBy(SAVES)),
+    ("laurus-runtime/src/scripts.rs", TriedBy(SCRIPTS)),
+    ("laurus-runtime/src/settings.rs", TriedBy(PREFERENCES)),
+    (
+        "laurus-runtime/src/upscaling.rs",
+        TriedBy(LIBRARIES_OF_OTHERS),
+    ),
+    ("laurus-scene/src/changes.rs", TriedBy(SCENES)),
+    ("laurus-scene/src/header.rs", TriedBy(SCENES)),
+    ("laurus-scene/src/part.rs", TriedBy(SCENES)),
+    ("laurus-scene/src/prefab.rs", TriedBy(SCENES)),
+    ("laurus-scene/src/project.rs", TriedBy(PROJECTS)),
+    ("laurus-scene/src/registry.rs", TriedBy(SCENES)),
+    ("laurus-scene/src/rewritten.rs", TriedBy(SCENES)),
+    ("laurus-scene/src/scene.rs", TriedBy(SCENES)),
+    ("laurus-scene/src/value.rs", TriedBy(SCENES)),
+    ("laurus-script/src/script.rs", TriedBy(SCRIPTS)),
+    ("laurus-script/src/tongue.rs", TriedBy(SCRIPTS)),
+    ("laurus-shader/src/build.rs", LeftOut(MadeByOurBuild)),
+    ("laurus-shader/src/slangc.rs", LeftOut(MadeByOurBuild)),
+    ("laurus-shader/src/spirv.rs", LeftOut(MadeByOurBuild)),
+    (
+        "laurus-vk/src/compiled.rs",
+        TriedBy(&["pipelines_stored_as_any_bytes_are_what_was_written_or_compiled_again"]),
+    ),
+    ("laurus-vk/src/upscaler.rs", LeftOut(VouchedForByItsDigest)),
+    ("laurus-wayland/src/clipboard.rs", LeftOut(AnyLettersWillDo)),
+    (
+        "laurus-wayland/src/described.rs",
+        TriedBy(&["a_display_told_in_any_numbers_is_described_soundly_or_not_at_all"]),
+    ),
+    (
+        "laurus-wayland/src/typing.rs",
+        TriedBy(&["a_keymap_of_any_bytes_types_letters_or_is_refused"]),
+    ),
+    (
+        "laurus-wayland/src/uris.rs",
+        TriedBy(&["files_listed_in_any_bytes_are_paths_from_the_root"]),
+    ),
+    ("laurus/src/asked.rs", LeftOut(GivenByThePerson)),
+    ("laurus/src/log.rs", LeftOut(GivenByThePerson)),
+];
+
+fn is_looked_at(within: &Path) -> bool {
+    let mut parts = within.iter();
+
+    let is_of_a_crate_looked_at = parts
+        .next()
+        .is_some_and(|name| !LEFT_OUT.iter().any(|left_out| name == *left_out));
+
+    is_of_a_crate_looked_at
+        && parts.next().is_some_and(|folder| folder == "src")
+        && within
+            .extension()
+            .is_some_and(|extension| extension == "rs")
+}
+
+fn written() -> (BTreeMap<String, bool>, BTreeSet<String>) {
+    let crates = crate::root().join("crates");
+    let files = xtask::source::files_under(std::slice::from_ref(&crates), &NOT_SOURCE)
+        .expect("a readable workspace");
+    let mut reading_by_file = BTreeMap::new();
+    let mut targets = BTreeSet::new();
+
+    for path in files {
+        let within = path.strip_prefix(&crates).expect("a file of the crates");
+
+        if !is_looked_at(within) {
+            continue;
+        }
+
+        let source = xtask::source::read(&path).expect("a readable source");
+
+        if holds_targets(within) {
+            targets.extend(targets_in(&source));
+        }
+
+        if !is_of_tests(within) {
+            reading_by_file.insert(within.display().to_string(), reads(&source));
+        }
+    }
+
+    (reading_by_file, targets)
+}
+
+fn files(reading: &[(&str, bool)]) -> BTreeMap<String, bool> {
+    reading
+        .iter()
+        .map(|(file, reads)| ((*file).to_owned(), *reads))
+        .collect()
+}
+
+#[test]
+fn every_decoder_is_given_broken_input_or_is_left_out_for_a_reason() {
+    let (reading_by_file, targets) = written();
+
+    let found: Vec<String> = slips(&reading_by_file, &targets, DECODERS)
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+
+    assert!(!targets.is_empty(), "no target was found in the source");
+    assert!(
+        found.is_empty(),
+        "what reads and what is tried disagree:\n{}",
+        found.join("\n")
+    );
+}
+
+#[test]
+fn a_new_decoder_nothing_tries_is_reported() {
+    let listed: &[(&str, Answer<'_, Why>)] = &[("a/src/old.rs", LeftOut(GivenByThePerson))];
+
+    let found = slips(
+        &files(&[
+            ("a/src/new.rs", true),
+            ("a/src/old.rs", true),
+            ("a/src/other.rs", false),
+        ]),
+        &BTreeSet::new(),
+        listed,
+    );
+
+    assert_eq!(
+        found,
+        [Slip::Untried {
+            file: "a/src/new.rs".to_owned()
+        }]
+    );
+}
+
+#[test]
+fn a_list_that_names_what_is_gone_is_reported() {
+    let listed: &[(&str, Answer<'_, Why>)] = &[
+        ("a/src/gone.rs", TriedBy(&["a_text_is_read"])),
+        ("a/src/quiet.rs", LeftOut(GivenByThePerson)),
+        (
+            "a/src/text.rs",
+            TriedBy(&["a_text_is_read", "a_word_is_read"]),
+        ),
+    ];
+    let targets = ["a_number_is_read", "a_text_is_read"].map(str::to_owned);
+
+    let found = slips(
+        &files(&[("a/src/quiet.rs", false), ("a/src/text.rs", true)]),
+        &targets.into(),
+        listed,
+    );
+
+    assert_eq!(
+        found,
+        [
+            Slip::Gone {
+                file: "a/src/gone.rs".to_owned()
+            },
+            Slip::LeftOutThoughItReadsNothing {
+                file: "a/src/quiet.rs".to_owned()
+            },
+            Slip::NoSuchTarget {
+                file: "a/src/text.rs".to_owned(),
+                target: "a_word_is_read".to_owned()
+            },
+            Slip::TargetOfNothing {
+                target: "a_number_is_read".to_owned()
+            },
+        ]
+    );
+}
+
+#[test]
+fn a_decoder_is_told_by_what_it_calls_outside_its_tests() {
+    let only_tested = "fn writes() {}\n\n#[cfg(test)]\nmod tests {\n    fs::read(path);\n}\n";
+    let declared_first = "#[cfg(test)]\nmod tests;\n\nfn reads() {\n    fs::read(path);\n}\n";
+
+    assert!(reads("let table: Table = text.parse().map_err(refused)?;"));
+    assert!(reads(declared_first));
+    assert!(!reads(only_tested));
+    assert!(!reads(
+        "fn writes(number: u32) -> [u8; 4] {\n    number.to_le_bytes()\n}\n"
+    ));
+}
+
+#[test]
+fn a_target_is_a_test_that_is_given_inputs() {
+    let source = "\
+#[test]
+fn a_text_is_read() {
+    over(SEEDS).texts(|text| Verdict::of(&read(text)));
+}
+
+#[test]
+fn a_fixture_is_whole() {
+    assert!(whole(FIXTURE));
+}
+
+#[test]
+fn bytes_are_read() {
+    Fuzzer::of_bytes([SEED])
+        .each(|bytes| Verdict::of(&read(bytes)));
+}
+";
+
+    assert_eq!(
+        targets_in(source),
+        ["a_text_is_read", "bytes_are_read"]
+            .map(str::to_owned)
+            .into()
+    );
+}
+
+#[test]
+fn the_tests_of_a_module_are_told_by_where_they_are() {
+    for path in ["a/src/fuzzed.rs", "a/src/fuzzed/small.rs"] {
+        assert!(holds_targets(Path::new(path)) && is_of_tests(Path::new(path)));
+    }
+
+    assert!(is_of_tests(Path::new("a/src/text/tests.rs")));
+    assert!(!holds_targets(Path::new("a/src/text/tests.rs")));
+    assert!(!is_of_tests(Path::new("a/src/text.rs")));
+}

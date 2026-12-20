@@ -3,6 +3,7 @@ paths:
   - "crates/laurus-fuzz/**"
   - "crates/**/fuzzed.rs"
   - "crates/**/fuzzed/**"
+  - "crates/xtask/**/decoders.rs"
 ---
 
 # Broken input for every decoder
@@ -44,3 +45,16 @@ written and read back as the same**, which is what finds a check the writer and 
   seed, the path and the command that plays it: `cargo xtask fuzz <target> --play <file>`. It runs the input alone
   in the test's own process, so a debugger sees it.
 - What is found is mended with a test of its own input beside the reader, never by narrowing the target.
+
+## Which decoders there are
+
+`DECODERS` in `crates/xtask/tests/decoders.rs` lists every file that reads what comes from outside, each with the targets that
+try it (`TriedBy`) or why none does (`LeftOut`). `every_decoder_is_given_broken_input_or_is_left_out_for_a_reason` finds
+such a file by the calls it makes outside its tests (`READS` in `xtask`'s `decoders.rs`: opening a file, taking a number out of
+bytes, reading text as a value), so **a new decoder fails the gate until it has a target**, and fails too on a target
+no file is listed with. A decoder that makes none of those calls goes unseen: add its call to `READS`, and
+its file to the list.
+
+- What is left out is vouched for by a digest (AMD's libraries once they are loaded), given by the person or the system
+  itself, made by our own build, or letters that any bytes will do for.
+- The editor is not looked at.
