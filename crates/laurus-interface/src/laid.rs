@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Rect {
@@ -62,10 +62,17 @@ pub struct Grows {
     pub air: f32,
 }
 
+#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
+pub struct Asked {
+    block: usize,
+    room: [u32; 2],
+}
+
 pub struct Laying<'a, Words> {
     pub blocks: &'a [Block],
     pub words: Words,
     pub grows: Option<Grows>,
+    pub grown_to: HashMap<Asked, [f32; 2]>,
     pub rects: Vec<Rect>,
     pub scrolled: BTreeMap<usize, Scrolled>,
 }
@@ -246,6 +253,27 @@ impl<Words: FnMut(usize, f32, Letters) -> [f32; 2]> Laying<'_, Words> {
     }
 
     fn size(&mut self, block: usize, room: [f32; 2]) -> [f32; 2] {
+        if self.grows.is_none() {
+            return self.size_worked_out(block, room);
+        }
+
+        let asked = Asked {
+            block,
+            room: room.map(f32::to_bits),
+        };
+
+        if let Some(size) = self.grown_to.get(&asked) {
+            return *size;
+        }
+
+        let size = self.size_worked_out(block, room);
+
+        self.grown_to.insert(asked, size);
+
+        size
+    }
+
+    fn size_worked_out(&mut self, block: usize, room: [f32; 2]) -> [f32; 2] {
         let said = self.given(block, room);
         let given = self.grown(block, room, said);
 
@@ -474,7 +502,7 @@ fn along(holds: Holds) -> Option<usize> {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeMap;
+    use std::collections::{BTreeMap, HashMap};
 
     use super::{Aim, Block, Gathers, Grows, Holds, Laying, Letters, Rect, Shape};
 
@@ -482,6 +510,9 @@ mod tests {
         at: [0.0; 2],
         size: [1000.0, 500.0],
     };
+
+    const MOST_ASKED_A_PANEL: usize = 12;
+    const MOST_TIMES_AS_OFTEN: usize = 5;
 
     fn laid(blocks: &[Block], words: fn(usize, f32) -> [f32; 2]) -> Vec<Rect> {
         laid_growing(blocks, |block, room, _| words(block, room), false)
@@ -499,6 +530,7 @@ mod tests {
                 to: SCREEN.size,
                 air: 10.0,
             }),
+            grown_to: HashMap::new(),
             rects: vec![Rect::default(); blocks.len()],
             scrolled: BTreeMap::new(),
         };
@@ -727,5 +759,87 @@ mod tests {
         assert_eq!(grown(200.0), [200.0, 50.0]);
         assert_eq!(grown(60.0), [90.0, 50.0]);
         assert_eq!(grown(45.0), [85.0, 50.0]);
+    }
+
+    fn one_inside_another(deep: usize, says: fn(f32) -> Shape) -> Vec<Block> {
+        let panel = |level: usize| Block {
+            shape: Shape {
+                within: 1.0,
+                ..says(2.0 * (deep - level) as f32 + 10.0)
+            },
+            children: vec![level + 1],
+        };
+
+        (0..deep).map(panel).chain([Block::default()]).collect()
+    }
+
+    fn times_words_are_asked_for(blocks: &[Block], grows: bool) -> usize {
+        let innermost = blocks.len() - 1;
+        let mut asked = 0;
+
+        laid_growing(
+            blocks,
+            |block, _, letters| {
+                asked += 1;
+
+                match letters {
+                    _ if block != innermost => [0.0; 2],
+                    Letters::AsAuthored => [10.0, 10.0],
+                    Letters::Larger => [20.0, 20.0],
+                }
+            },
+            grows,
+        );
+
+        asked
+    }
+
+    #[test]
+    fn larger_words_are_asked_for_in_proportion_to_the_panels_however_deep_they_are() {
+        let of_a_size = |size| Shape {
+            wide: Some(size),
+            high: Some(size),
+            ..Shape::default()
+        };
+
+        for deep in [12, 24, 48] {
+            let blocks = one_inside_another(deep, of_a_size);
+
+            let as_authored = times_words_are_asked_for(&blocks, false);
+            let larger = times_words_are_asked_for(&blocks, true);
+
+            assert_eq!(as_authored, 1);
+            assert!(
+                larger <= MOST_ASKED_A_PANEL * blocks.len(),
+                "{larger} times, {deep} deep"
+            );
+        }
+    }
+
+    #[test]
+    fn larger_words_in_panels_that_say_one_size_are_asked_for_a_few_times_as_often_as_others() {
+        let as_wide = |wide| Shape {
+            wide: Some(wide),
+            ..Shape::default()
+        };
+        let as_high = |high| Shape {
+            high: Some(high),
+            ..Shape::default()
+        };
+
+        for says in [as_wide, as_high] {
+            for deep in [12, 24, 48] {
+                let blocks = one_inside_another(deep, says);
+
+                let as_authored = times_words_are_asked_for(&blocks, false);
+                let larger = times_words_are_asked_for(&blocks, true);
+
+                assert_eq!(as_authored, (deep + 1) * (deep + 2) / 2);
+                assert!(
+                    larger <= MOST_TIMES_AS_OFTEN * as_authored,
+                    "{larger} times, {deep} deep"
+                );
+            }
+        }
     }
 }

@@ -1,7 +1,7 @@
 mod hands;
 
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    collections::{BTreeMap, BTreeSet, HashMap},
     iter, mem,
     sync::Arc,
     time::Duration,
@@ -835,6 +835,7 @@ impl Interface {
                 to: room,
                 air: whole.pixels(AIR_AROUND_WORDS),
             }),
+            grown_to: HashMap::new(),
             words: |block: usize, room: f32, letters: Letters| {
                 let shown = &shown[block];
                 let scale = match letters {

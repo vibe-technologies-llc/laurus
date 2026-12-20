@@ -61,6 +61,9 @@ the scene and neither the renderer nor a device. `interface.rs` of `laurus-runti
   before runs over by as much, and nothing grows past the screen
   (`a_panel_grows_by_what_larger_words_lack_and_no_farther_than_the_screen`). A `share` stays the share it says, its words
   broken into more lines. At the size they are made nothing is laid out differently.
+- **What a panel came to in a room is remembered within one `Laying`** (`grown_to`) while words are larger, since growing
+  works a panel out several times and each would work out all inside it again
+  (`larger_words_are_asked_for_in_proportion_to_the_panels_however_deep_they_are`).
 - **The factor is in `Pointing` and so on the tape** (`words_are_larger_by`): a button is pressed where it stood for the
   person who pressed it, whoever plays the tape again
   (`a_button_under_larger_words_is_chosen_where_it_stands_then_and_the_same_way_when_played_again`).
