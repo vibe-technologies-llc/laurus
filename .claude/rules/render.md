@@ -676,8 +676,27 @@ replaced in the middle of play stalls nothing. A command buffer waits on the sam
   derived, so nothing migrates: a file cut short, changed or of another device is compiled over
   (`taken_out_of`, `was_compiled_by`), since a driver trusts what it is handed, and one that
   cannot be written is a warning. It is written only when something new was compiled.
-  All a capture compiles takes four seconds, and a millisecond to take in; a driver that keeps
-  its own cache is as quick until it drops it to make room for another program's.
+  What a game compiles takes three quarters of a second, and a millisecond to take in; a driver that keeps
+  its own cache is as quick until it drops it to make room for another program's. The driver fills the one cache from
+  any thread (`FILLED_FROM_ANY_THREAD`) and only its destruction has to be alone, so that takes the cache itself
+  (`pipelines_compiled_side_by_side_are_all_kept_and_taken_in_whole_by_the_next_start`).
+- **A pipeline is declared where it is named and compiled when its `Device` says** (`Compiling`): at once from a device
+  as it was opened, side by side with all else declared in the same `compiling_together`, or
+  when a pass first runs with it from `compiling_once_used`. A `Canvas` says the same for what is drawn. So `Painter`
+  and what is below it name their pipelines one by one and know nothing of threads, and `Renderer::new` and
+  `Studio::new` compile them all. The longest shader is begun first, and the error is the first in the
+  order they were declared, whichever thread met it
+  (`the_first_declared_of_those_that_fail_is_told_whichever_failed_first`). Binding a pipeline is what asks for it
+  (`Laid::compiled`), so none reaches a command buffer uncompiled, and one that fails there is an error of `run`.
+- **What no game draws with waits for who asks**: `traced`, which only a still capture uses and which alone takes
+  1.7 s, `Peeks`, `Revealer` and `bared`
+  (`what_is_for_looking_inside_or_standing_still_is_compiled_only_once_it_is_asked_for`). The frame that asks first is
+  late by them, 10 ms for a peek. What a game may come to in the middle of play (clouds, water, an outline) is compiled
+  at the start instead, since a world streams it in without warning.
+- **Starting is as long as its longest shader.** One after another those of a game take two seconds, of which `fogged`
+  is 0.6, `bounced` 0.44, `lit` 0.28 and `metered` 0.25; two threads take 1.2 and four as long as sixteen, 0.75. Only a
+  shorter `fogged` would be quicker. `Renderer::new` compiles before the first frame and pumps no window meanwhile, so a
+  first start shows nothing for that long.
 - **`Raster` draws a list of `Draw`s from a heap** into several pictures and a depth picture.
   There is no vertex input: the vertex stage reads the heap by the index it is given, and a
   draw's number arrives as its first instance. Depth is reversed, cleared to nothing and passed

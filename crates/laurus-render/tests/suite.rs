@@ -16,6 +16,7 @@ mod murk;
 mod overlay;
 mod pattern;
 mod posing;
+mod starting;
 mod staying;
 mod upscaling;
 mod waiting;

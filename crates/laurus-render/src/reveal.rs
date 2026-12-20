@@ -111,8 +111,10 @@ impl Reveal {
 
 impl Revealer {
     pub fn new(gpu: &Gpu) -> Result<Self> {
+        let device = gpu.device().compiling_once_used();
+
         Ok(Self {
-            revealed: Compute::new(gpu.device(), &revealed::PROGRAM, &revealed::COMPUTE_MAIN)?,
+            revealed: Compute::new(&device, &revealed::PROGRAM, &revealed::COMPUTE_MAIN)?,
         })
     }
 

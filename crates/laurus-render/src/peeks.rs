@@ -38,10 +38,11 @@ const fn read_as(format: Format) -> Reads {
 
 impl Peeks {
     pub fn new(gpu: &Gpu) -> Result<Self> {
-        let canvas = Canvas::of_pictures(gpu.device(), LIGHT);
+        let device = gpu.device().compiling_once_used();
+        let canvas = Canvas::of_pictures(&device, LIGHT);
 
         Ok(Self {
-            gauged: Compute::new(gpu.device(), &gauged::PROGRAM, &gauged::COMPUTE_MAIN)?,
+            gauged: Compute::new(&device, &gauged::PROGRAM, &gauged::COMPUTE_MAIN)?,
             peeked: Pipeline::filling(
                 &canvas,
                 &peeked::PROGRAM,

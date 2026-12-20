@@ -98,6 +98,7 @@ pub(crate) fn shows_the_world<'a>(pass: &mut Pass<'_, 'a>, world: &'a World, rea
 impl Painter {
     pub fn new(gpu: &Gpu) -> Result<Self> {
         let device = gpu.device();
+        let for_what_stands_still = device.compiling_once_used();
         let seen = [Format::TwoUints];
 
         Ok(Self {
@@ -116,7 +117,11 @@ impl Painter {
             surface: Compute::new(device, &surface::PROGRAM, &surface::COMPUTE_MAIN)?,
             charting: Charting::new(gpu)?,
             forecast: Forecast::new(gpu)?,
-            traced: Compute::new(device, &traced::PROGRAM, &traced::COMPUTE_MAIN)?,
+            traced: Compute::new(
+                &for_what_stands_still,
+                &traced::PROGRAM,
+                &traced::COMPUTE_MAIN,
+            )?,
             settled: Compute::new(device, &settled::PROGRAM, &settled::COMPUTE_MAIN)?,
             metered: Compute::new(device, &metered::PROGRAM, &metered::COMPUTE_MAIN)?,
             found: Compute::new(device, &found::PROGRAM, &found::COMPUTE_MAIN)?,

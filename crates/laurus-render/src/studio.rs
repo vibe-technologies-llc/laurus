@@ -105,21 +105,24 @@ impl Times {
 
 impl Studio {
     pub fn new(gpu: &Gpu) -> Result<Self> {
-        let canvas = Canvas::of_pictures(gpu.device(), Format::FourFloats);
+        gpu.compiling_together(|together| {
+            let canvas = Canvas::of_pictures(together.device(), Format::FourFloats);
+            let light = Canvas::of_pictures(together.device(), LIGHT);
 
-        Ok(Self {
-            recorder: Recorder::new(gpu.device())?,
-            painter: Painter::new(gpu)?,
-            developed: Developing::onto(&canvas)?,
-            underneath: Developing::onto(&Canvas::of_pictures(gpu.device(), LIGHT))?,
-            layer: Layer::new(gpu, &canvas)?,
-            peeks: Peeks::new(gpu)?,
-            peeks_at: None,
-            waited: Duration::ZERO,
-            sent: 0,
-            culls: None,
-            accounts: false,
-            gpu: gpu.clone(),
+            Ok(Self {
+                recorder: Recorder::new(gpu.device())?,
+                painter: Painter::new(together)?,
+                developed: Developing::onto(&canvas)?,
+                underneath: Developing::onto(&light)?,
+                layer: Layer::new(together, &canvas)?,
+                peeks: Peeks::new(together)?,
+                peeks_at: None,
+                waited: Duration::ZERO,
+                sent: 0,
+                culls: None,
+                accounts: false,
+                gpu: gpu.clone(),
+            })
         })
     }
 

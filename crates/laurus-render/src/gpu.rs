@@ -40,6 +40,18 @@ impl Gpu {
         Ok(self)
     }
 
+    pub(crate) fn compiling_together<T>(
+        &self,
+        makes: impl FnOnce(&Self) -> Result<T>,
+    ) -> Result<T> {
+        self.device.compiling_together(|device| {
+            makes(&Self {
+                device: device.clone(),
+                instance: self.instance.clone(),
+            })
+        })
+    }
+
     pub(crate) const fn device(&self) -> &Device {
         &self.device
     }

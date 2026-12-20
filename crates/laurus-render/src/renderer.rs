@@ -104,31 +104,37 @@ impl Renderer {
 
         let swapchain = Swapchain::new(gpu.device(), &surface, wanted)?;
 
-        let renderer = Self {
-            recorder: Recorder::new(gpu.device())?,
-            pattern: pattern_into(&Canvas::of_pictures(gpu.device(), WORKING))?,
-            waiting: waiting_into(&Canvas::of_pictures(gpu.device(), WORKING))?,
-            shown: shown_into(&swapchain.canvas())?,
-            painter: Painter::new(&gpu)?,
-            developed: Developing::onto(&swapchain.canvas())?,
-            underneath: Underneath {
-                shown: shown_into(&Canvas::of_pictures(gpu.device(), LIGHT))?,
-                developed: Developing::onto(&Canvas::of_pictures(gpu.device(), LIGHT))?,
-            },
-            layer: Layer::new(&gpu, &swapchain.canvas())?,
-            peeks: Peeks::new(&gpu)?,
-            peeks_at: None,
-            sights: Sights::new(&gpu)?,
-            likenesses: Likenesses::new(&gpu)?,
-            display: display_for(&ImageDescription::UNDESCRIBED).ok_or(Error::NoDisplay)?,
-            swapchain,
-            wanted,
-            stale: false,
-            found: None,
-            accounts: false,
-            pixels: ImageDescription::UNDESCRIBED,
-            gpu,
-        };
+        let renderer = gpu.compiling_together(|together| {
+            let working = Canvas::of_pictures(together.device(), WORKING);
+            let light = Canvas::of_pictures(together.device(), LIGHT);
+            let screen = swapchain.canvas().compiling_as_on(together.device());
+
+            Ok(Self {
+                recorder: Recorder::new(gpu.device())?,
+                pattern: pattern_into(&working)?,
+                waiting: waiting_into(&working)?,
+                shown: shown_into(&screen)?,
+                painter: Painter::new(together)?,
+                developed: Developing::onto(&screen)?,
+                underneath: Underneath {
+                    shown: shown_into(&light)?,
+                    developed: Developing::onto(&light)?,
+                },
+                layer: Layer::new(together, &screen)?,
+                peeks: Peeks::new(together)?,
+                peeks_at: None,
+                sights: Sights::new(together)?,
+                likenesses: Likenesses::new(together)?,
+                display: display_for(&ImageDescription::UNDESCRIBED).ok_or(Error::NoDisplay)?,
+                swapchain,
+                wanted,
+                stale: false,
+                found: None,
+                accounts: false,
+                pixels: ImageDescription::UNDESCRIBED,
+                gpu: gpu.clone(),
+            })
+        })?;
 
         renderer.gpu.device().keep_what_is_compiled();
 

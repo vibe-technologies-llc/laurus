@@ -25,7 +25,7 @@ impl Developing {
         Ok(Self {
             plain: developed_into(canvas)?,
             bared: Pipeline::filling(
-                canvas,
+                &canvas.compiling_once_used(),
                 &bared::PROGRAM,
                 &bared::VERTEX_MAIN,
                 &bared::FRAGMENT_MAIN,
