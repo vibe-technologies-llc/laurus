@@ -168,6 +168,17 @@ impl Rigged {
         (!self.rig.is_empty()).then_some(number)
     }
 
+    pub fn joins(&mut self, under: Option<u32>, own: &Affine3A) -> Option<u32> {
+        under?;
+        self.rig.joints.push(Joint {
+            name: String::new(),
+            under,
+            rows: rows_of(own),
+        });
+
+        Some(self.rig.joints.len() as u32 - 1)
+    }
+
     pub fn holds(&self, mesh: usize, skin: usize, wanted: usize) -> Result<()> {
         let held = self
             .rig

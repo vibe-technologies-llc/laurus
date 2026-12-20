@@ -8,20 +8,12 @@ use laurus_asset::{Edged, Error, Part, Role, Texture, Unsupported, decoded};
 use laurus_core::{Edge, Edges};
 use serde_json::{Value, json};
 
-use crate::importing::{Bench, DOCUMENT, picture};
+use crate::importing::{Bench, picture, square};
 
 const CLAMPED: u32 = 33_071;
 const MIRRORED: u32 = 33_648;
 const REPEATED: u32 = 10_497;
 const CLAMPED_AS_LONG_AGO: u32 = 10_496;
-
-fn square(changed: impl FnOnce(&mut Value)) -> String {
-    let mut document: Value = serde_json::from_str(DOCUMENT).expect("a document");
-
-    changed(&mut document);
-
-    document.to_string()
-}
 
 fn wrapped(samplers: Value, of_each: [Option<usize>; 3]) -> String {
     square(|document| {

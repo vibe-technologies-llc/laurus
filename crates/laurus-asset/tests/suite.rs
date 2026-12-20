@@ -1,6 +1,7 @@
 mod dressing;
 mod folding;
 mod importing;
+mod instancing;
 mod packing;
 mod storing;
 #[cfg(unix)]

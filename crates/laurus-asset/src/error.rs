@@ -141,6 +141,10 @@ pub enum Error {
     },
     #[error("clip {clip} has keys out of order, or not one for every moment")]
     UnevenClip { clip: usize },
+    #[error("the instances of node {node} are told of by attributes of different lengths")]
+    UnevenInstances { node: usize },
+    #[error("the instances of node {node} bring the document past the {most} placings it may make")]
+    TooManyInstances { node: usize, most: usize },
     #[error("a mesh index names corner {corner} of {corners}")]
     IndexPastTheEnd { corner: u32, corners: u32 },
     #[error("node {node} has more than one parent, or is its own")]

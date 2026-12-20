@@ -31,7 +31,7 @@ result. It knows nothing of the GPU: what the two share is vocabulary in `laurus
   published crate does not read quantised attributes or what extensions carry without going
   around it. Read beyond the core: punctual lights, emissive strength, specular and gloss, specular (both factors and
   both textures), transmission, index of refraction, volume, diffuse transmission (the share alone: its own colour is not
-  read), unlit, texture transforms, quantised meshes, meshopt's and Draco's compression and textures in DDS, KTX2 and WebP, in that order where a texture has several, each
+  read), unlit, texture transforms, instances, quantised meshes, meshopt's and Draco's compression and textures in DDS, KTX2 and WebP, in that order where a texture has several, each
   before the picture that stands in for it. A document that requires anything else is `NeedsExtension`, never half read.
 - **A link stays inside the folder of its document** (`a_link_stays_inside_its_folder`), counts and
   offsets are checked before they are used, and nodes are walked with a list and a mark, so a
@@ -44,6 +44,12 @@ result. It knows nothing of the GPU: what the two share is vocabulary in `laurus
   (`a_number_too_large_to_hold_is_refused_wherever_the_document_gives_it`).
 - **A mesh is one primitive with one material**, and a `Placing` puts it in the world, so a node
   that shares a mesh shares its corners and its structure. Every mesh is tidied as it is cooked (below).
+- **An instance a node asks for is a placing of its own** (`EXT_mesh_gpu_instancing`, `instanced.rs`), within the node,
+  so a thousand stones are one mesh placed a thousand times. Its place, turn and size are read where the document gives
+  them and are as nothing where it does not; attributes of other lengths are `UnevenInstances`, and what instances
+  would place past a million in one document is `TooManyInstances`, counted before anything is read. In a model that moves
+  each instance is an unnamed joint under its node's, so it goes with it; what a skin holds is placed once, as its node's
+  place is nothing to it.
 - **A material is cut only where something can be let through**: one that says it is cut, whose picture and colour
   are nowhere below where it cuts, is solid, and rays skip the test for it
   (`a_material_is_cut_only_where_its_picture_or_its_colour_lets_something_through`). `least_alpha` reads it from the

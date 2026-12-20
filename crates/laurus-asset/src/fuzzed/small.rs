@@ -135,6 +135,7 @@ struct View {
 }
 
 struct Written {
+    node: Value,
     views: Vec<View>,
     accessors: Vec<Value>,
     primitive: Value,
@@ -174,7 +175,7 @@ impl Written {
 
         let document = json!({
             "asset": { "version": "2.0" },
-            "nodes": [{ "mesh": 0 }],
+            "nodes": [self.node],
             "meshes": [{ "primitives": [self.primitive] }],
             "accessors": self.accessors,
             "bufferViews": views,
@@ -203,6 +204,7 @@ fn floats(view: Option<usize>, shape: &str) -> Value {
 
 fn with_a_folded_mesh(speed: i32) -> Written {
     Written {
+        node: json!({ "mesh": 0 }),
         views: vec![View {
             bytes: folded(speed),
             says: json!({}),
@@ -238,6 +240,7 @@ fn with_squeezed_views() -> Written {
     };
 
     Written {
+        node: json!({ "mesh": 0 }),
         views: vec![
             view(squeezed_plainly(&bytes_of(0..3), 12), 12, 4, "ATTRIBUTES"),
             view(squeezed_plainly(&bytes_of(3..5), 8), 8, 4, "ATTRIBUTES"),
@@ -272,6 +275,7 @@ fn with_mended_accessors() -> Written {
     moved["sparse"] = sparse(1, 2);
 
     Written {
+        node: json!({ "mesh": 0 }),
         views: vec![
             plain(bytes_of(0..3)),
             plain(vec![0, 1, 2, 3]),
@@ -295,6 +299,25 @@ fn with_mended_accessors() -> Written {
     }
 }
 
+fn with_instances() -> Written {
+    let mut written = with_mended_accessors();
+
+    written.accessors.push(json!({
+        "bufferView": 2,
+        "componentType": 5121,
+        "normalized": true,
+        "count": 4,
+        "type": "VEC3",
+        "byteOffset": 0,
+    }));
+    written.views[2].says = json!({ "byteStride": 4 });
+    written.node = json!({ "mesh": 0, "extensions": { "EXT_mesh_gpu_instancing": {
+        "attributes": { "TRANSLATION": 1, "ROTATION": 2, "SCALE": 3 }
+    } } });
+
+    written
+}
+
 #[test]
 fn a_glb_of_views_made_small_is_a_model_or_refused() {
     let scratch = Scratch::made();
@@ -307,6 +330,7 @@ fn a_glb_of_views_made_small_is_a_model_or_refused() {
             with_a_folded_mesh(IN_A_ROW),
             with_squeezed_views(),
             with_mended_accessors(),
+            with_instances(),
         ]
         .map(Written::in_a_container),
     )
@@ -327,6 +351,7 @@ fn a_gltf_document_that_says_anything_of_views_made_small_is_a_model_or_refused(
         ("folded.bin", with_a_folded_mesh(SMALLEST)),
         ("squeezed.bin", with_squeezed_views()),
         ("mended.bin", with_mended_accessors()),
+        ("instances.bin", with_instances()),
     ]
     .map(|(link, written)| {
         let (document, binary) = written.told(Some(link));
@@ -346,6 +371,8 @@ fn a_gltf_document_that_says_anything_of_views_made_small_is_a_model_or_refused(
         "\"MAT4\"",
         "\"JOINTS_0\"",
         "\"TEXCOORD_5\"",
+        "\"ROTATION\"",
+        "\"SCALE\"",
         "5125",
         "20000000",
         "null",

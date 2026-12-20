@@ -6,12 +6,13 @@ use laurus_asset::{
     Surface, Unsupported, Wanted, imported,
 };
 use laurus_core::{BYTES_OF_A_HOLD, Coding};
+use serde_json::Value;
 
 use crate::Scratch;
 
 pub const DOCUMENT: &str = include_str!("square.gltf");
 
-fn buffer(indices: [u16; 4]) -> Vec<u8> {
+pub fn buffer(indices: [u16; 4]) -> Vec<u8> {
     let places: [[f32; 3]; 4] = [
         [0.0, 0.0, 0.0],
         [1.0, 0.0, 0.0],
@@ -32,6 +33,14 @@ fn buffer(indices: [u16; 4]) -> Vec<u8> {
         .chain(at.into_iter().flatten())
         .chain(indices.into_iter().flat_map(u16::to_le_bytes))
         .collect()
+}
+
+pub fn square(changed: impl FnOnce(&mut Value)) -> String {
+    let mut document: Value = serde_json::from_str(DOCUMENT).expect("a document");
+
+    changed(&mut document);
+
+    document.to_string()
 }
 
 pub fn picture(alphas: impl Fn(usize) -> u8) -> Vec<u8> {

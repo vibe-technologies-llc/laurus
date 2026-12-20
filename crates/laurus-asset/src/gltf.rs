@@ -1,6 +1,7 @@
 mod data;
 pub mod document;
 pub mod folded;
+mod instanced;
 mod laying;
 mod moving;
 mod shape;
@@ -25,6 +26,7 @@ use self::{
         TextureExtensions, TextureInfo, Volume, WRAPPED_BY_HOLDING, WRAPPED_BY_MIRRORING,
         WRAPPED_BY_REPEATING, Wraps,
     },
+    instanced::Instancer,
     laying::Layings,
     shape::Dressing,
 };
@@ -42,7 +44,8 @@ use crate::{
     tidied::Tidied,
 };
 
-const READ_EXTENSIONS: [&str; 17] = [
+const READ_EXTENSIONS: [&str; 18] = [
+    "EXT_mesh_gpu_instancing",
     "EXT_meshopt_compression",
     "EXT_texture_webp",
     "KHR_draco_mesh_compression",
@@ -79,6 +82,11 @@ struct Pictures {
     names: Vec<[u8; BYTES_OF_A_NAME]>,
     edged: Vec<Edged>,
     kept: BTreeMap<(usize, Role, Edges), Kept>,
+}
+
+struct Stands {
+    rows: [[f32; 4]; 3],
+    joint: Option<u32>,
 }
 
 struct Placed<'a> {
@@ -683,6 +691,32 @@ fn view_of(document: &Document, placed: &Placed<'_>) -> Result<Option<View>> {
     }))
 }
 
+fn stands_of(
+    placed: &Placed<'_>,
+    instances: &[Affine3A],
+    rigged: &mut moving::Rigged,
+    joint: Option<u32>,
+) -> Result<Vec<Stands>> {
+    instances
+        .iter()
+        .map(|own| {
+            let stands = placed.transform * *own;
+
+            if stands.is_finite() {
+                Ok(Stands {
+                    rows: rows_of(&stands),
+                    joint: rigged.joins(joint, own),
+                })
+            } else {
+                Err(Error::NotFinite {
+                    part: Part::Node,
+                    index: placed.index,
+                })
+            }
+        })
+        .collect()
+}
+
 fn made(
     document: &Document,
     folder: &Folder,
@@ -788,7 +822,8 @@ fn made(
     };
 
     let placed = placed(document)?;
-    let rigged = moving::Rigged::of(data, &placed)?;
+    let mut rigged = moving::Rigged::of(data, &placed)?;
+    let mut instancer = Instancer::default();
 
     for (number, placed) in (0..).zip(&placed) {
         let joint = rigged.joint(number);
@@ -800,6 +835,23 @@ fn made(
             })?;
             let first = first_of[index];
 
+            let stands = match &placed.node.extensions.instancing {
+                None => None,
+
+                Some(instancing) => {
+                    instancer.instances_of(data, placed.index, instancing, mesh.primitives.len())?
+                }
+            }
+            .map_or_else(
+                || {
+                    Ok(vec![Stands {
+                        rows: rows_of(&placed.transform),
+                        joint,
+                    }])
+                },
+                |instances| stands_of(placed, &instances, &mut rigged, joint),
+            )?;
+
             for mesh in numbers[first..first + mesh.primitives.len()]
                 .iter()
                 .copied()
@@ -808,24 +860,26 @@ fn made(
                 let held_by = model.meshes[mesh].joints();
                 let skin = placed.node.skin.filter(|_| held_by > 0);
 
-                let (rows, follows) = match skin {
-                    Some(skin) => {
-                        rigged.holds(index, skin, held_by)?;
+                let mesh = mesh as u32;
 
-                        (rigged.rows_at_rest(skin), Follows::Skin(skin as u32))
-                    }
+                if let Some(skin) = skin {
+                    rigged.holds(index, skin, held_by)?;
+                    model.placings.push(Placing {
+                        mesh,
+                        rows: rigged.rows_at_rest(skin),
+                        follows: Follows::Skin(skin as u32),
+                    });
 
-                    None => (
-                        rows_of(&placed.transform),
-                        joint.map_or(Follows::Nothing, Follows::Joint),
-                    ),
-                };
+                    continue;
+                }
 
-                model.placings.push(Placing {
-                    mesh: mesh as u32,
-                    rows,
-                    follows,
-                });
+                model
+                    .placings
+                    .extend(stands.iter().map(|Stands { rows, joint }| Placing {
+                        mesh,
+                        rows: *rows,
+                        follows: joint.map_or(Follows::Nothing, Follows::Joint),
+                    }));
             }
         }
 
