@@ -366,7 +366,7 @@ impl Work<'_> {
         bound && indexed && self.laid().is_none_or(|laid| laid.is_of(device))
     }
 
-    pub(super) const fn name(&self) -> &'static str {
+    pub(super) fn name(&self) -> &'static str {
         match &self.does {
             Does::Read { .. } => "read",
             Does::Build { .. } => "build",
@@ -391,7 +391,7 @@ impl Work<'_> {
         }
     }
 
-    const fn laid(&self) -> Option<&Laid> {
+    fn laid(&self) -> Option<&Laid> {
         match &self.does {
             Does::Fill { pipeline, .. } => Some(pipeline.laid()),
             Does::Compute { pipeline, .. } | Does::Bend { pipeline, .. } => Some(pipeline.laid()),
@@ -1312,7 +1312,7 @@ impl Recorder {
                 let filled = self.filled(*pass, work, homes, &given);
 
                 bound = self.flights[flight].sets.filled(laid, &filled)?;
-                laid.bind(commands, &bound, &work.pushed);
+                laid.bind(commands, &bound, &work.pushed)?;
             }
 
             let place_of = |resource: usize| match homes.of[resource] {
@@ -1538,7 +1538,7 @@ impl Recorder {
         }
 
         for bend in bends {
-            pipeline.laid().bind(commands, sets, &bend.pushed);
+            pipeline.laid().bind(commands, sets, &bend.pushed)?;
             self.dispatched(commands, pipeline, bend.over)?;
         }
 

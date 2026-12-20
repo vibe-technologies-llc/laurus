@@ -5,6 +5,7 @@ use laurus_platform::Size;
 
 use crate::{
     binding::Laid,
+    compiling::Compiling,
     device::{self, Device},
     error::{Error, Op, Result},
     format::Format,
@@ -18,40 +19,72 @@ const THICKNESS_OF_A_LINE: f32 = 1.0;
 
 pub struct Canvas {
     format: vk::Format,
+    compiling: Compiling,
     device: Arc<device::Shared>,
 }
 
 impl Canvas {
     pub fn of_pictures(device: &Device, format: Format) -> Self {
-        Self::of(format.in_vulkan(), device.shared())
+        Self::of(format.in_vulkan(), device.shared()).compiling_as_on(device)
     }
 
     pub(crate) fn of(format: vk::Format, device: &Arc<device::Shared>) -> Self {
         Self {
             format,
+            compiling: Compiling::AtOnce,
             device: Arc::clone(device),
+        }
+    }
+
+    #[must_use]
+    pub fn compiling_as_on(self, device: &Device) -> Self {
+        Self {
+            compiling: device.compiles().clone(),
+            ..self
+        }
+    }
+
+    #[must_use]
+    pub fn compiling_once_used(&self) -> Self {
+        Self {
+            format: self.format,
+            compiling: Compiling::OnceUsed,
+            device: Arc::clone(&self.device),
         }
     }
 }
 
 pub struct Pipeline {
-    laid: Laid,
+    laid: Arc<Laid>,
     format: vk::Format,
 }
 
 pub struct Raster {
-    laid: Laid,
+    laid: Arc<Laid>,
     formats: Vec<vk::Format>,
     depth: vk::Format,
 }
 
 pub struct Compute {
-    laid: Laid,
+    laid: Arc<Laid>,
     group: [u32; 3],
 }
 
+pub enum Recipe {
+    Drawn {
+        names: [&'static CStr; 2],
+        formats: Vec<vk::Format>,
+        depth: vk::Format,
+        blending: Blending,
+    },
+    Computed {
+        name: &'static CStr,
+        stage: Stage,
+    },
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Blending {
+pub enum Blending {
     Replaces,
     LaysOver,
 }
@@ -91,15 +124,70 @@ fn drawing_entries(
     Ok([vertex, fragment])
 }
 
+impl Recipe {
+    pub const fn bound_at(&self) -> vk::PipelineBindPoint {
+        match self {
+            Self::Drawn { .. } => vk::PipelineBindPoint::GRAPHICS,
+            Self::Computed { .. } => vk::PipelineBindPoint::COMPUTE,
+        }
+    }
+
+    pub fn compiled(&self, laid: &Laid) -> Result<vk::Pipeline> {
+        match self {
+            Self::Drawn {
+                names,
+                formats,
+                depth,
+                blending,
+            } => graphics(laid, *names, (formats, *depth), *blending),
+
+            Self::Computed { name, stage } => computing(laid, name, *stage),
+        }
+    }
+}
+
+fn computing(laid: &Laid, name: &CStr, stage: Stage) -> Result<vk::Pipeline> {
+    let device = &laid.device;
+
+    let mut coded = vk::ShaderModuleCreateInfo::default().code(laid.spirv);
+
+    let asked = [vk::ComputePipelineCreateInfo::default()
+        .stage(
+            vk::PipelineShaderStageCreateInfo::default()
+                .stage(stage.in_vulkan())
+                .name(name)
+                .push_next(&mut coded),
+        )
+        .layout(laid.layout)];
+    let created = unsafe {
+        device
+            .raw()
+            .create_compute_pipelines(device.pipeline_cache(), &asked, None)
+    };
+
+    the_one_of(created)
+}
+
+fn the_one_of(
+    created: std::result::Result<Vec<vk::Pipeline>, (Vec<vk::Pipeline>, vk::Result)>,
+) -> Result<vk::Pipeline> {
+    Ok(created
+        .map_err(|(_, source)| source)
+        .map_err(Op::CreatingAPipeline.failed())?
+        .into_iter()
+        .next()
+        .unwrap_or_default())
+}
+
 fn graphics(
-    device: &device::Shared,
-    (program, names): (&Program, [&CStr; 2]),
-    layout: vk::PipelineLayout,
-    formats: &[vk::Format],
-    depth: vk::Format,
+    laid: &Laid,
+    names: [&CStr; 2],
+    (formats, depth): (&[vk::Format], vk::Format),
     blending: Blending,
 ) -> Result<vk::Pipeline> {
-    let mut coded = [(); 2].map(|()| vk::ShaderModuleCreateInfo::default().code(program.spirv));
+    let device = &laid.device;
+
+    let mut coded = [(); 2].map(|()| vk::ShaderModuleCreateInfo::default().code(laid.spirv));
 
     let [vertex, fragment] = &mut coded;
 
@@ -149,7 +237,7 @@ fn graphics(
         .depth_stencil_state(&nearer_is_greater)
         .color_blend_state(&blended)
         .dynamic_state(&dynamic)
-        .layout(layout)
+        .layout(laid.layout)
         .push_next(&mut drawn_into)];
 
     let created = unsafe {
@@ -158,12 +246,7 @@ fn graphics(
             .create_graphics_pipelines(device.pipeline_cache(), &asked, None)
     };
 
-    Ok(created
-        .map_err(|(_, source)| source)
-        .map_err(Op::CreatingAPipeline.failed())?
-        .into_iter()
-        .next()
-        .unwrap_or_default())
+    the_one_of(created)
 }
 
 fn look_at_the_whole(raw: &ash::Device, commands: vk::CommandBuffer, extent: vk::Extent2D) {
@@ -217,25 +300,18 @@ impl Pipeline {
     ) -> Result<Self> {
         let names = drawing_entries(program, vertex, fragment)?;
 
-        let device = &canvas.device;
-
-        let mut pipeline = Self {
-            laid: Laid::out(device, program, vk::PipelineBindPoint::GRAPHICS)?,
-            format: canvas.format,
+        let recipe = Recipe::Drawn {
+            names,
+            formats: vec![canvas.format],
+            depth: vk::Format::UNDEFINED,
+            blending: Blending::Replaces,
         };
+        let laid = Laid::out(&canvas.device, program, recipe)?;
 
-        let raw = graphics(
-            device,
-            (program, names),
-            pipeline.laid.layout,
-            &[canvas.format],
-            vk::Format::UNDEFINED,
-            Blending::Replaces,
-        )?;
-
-        pipeline.laid.raw = raw;
-
-        Ok(pipeline)
+        Ok(Self {
+            laid: canvas.compiling.takes(laid)?,
+            format: canvas.format,
+        })
     }
 
     pub fn fits(&self, canvas: &Canvas) -> bool {
@@ -246,7 +322,7 @@ impl Pipeline {
         self.format == format
     }
 
-    pub(crate) const fn laid(&self) -> &Laid {
+    pub(crate) fn laid(&self) -> &Laid {
         &self.laid
     }
 
@@ -297,27 +373,25 @@ impl Raster {
         blending: Blending,
     ) -> Result<Self> {
         let names = drawing_entries(program, vertex, fragment)?;
-        let device = device.shared();
+        let formats: Vec<_> = onto.iter().map(|format| format.in_vulkan()).collect();
+        let depth = depth.map_or(vk::Format::UNDEFINED, Format::in_vulkan);
 
-        let mut raster = Self {
-            laid: Laid::out(device, program, vk::PipelineBindPoint::GRAPHICS)?,
-            formats: onto.iter().map(|format| format.in_vulkan()).collect(),
-            depth: depth.map_or(vk::Format::UNDEFINED, Format::in_vulkan),
-        };
-
-        raster.laid.raw = graphics(
-            device,
-            (program, names),
-            raster.laid.layout,
-            &raster.formats,
-            raster.depth,
+        let recipe = Recipe::Drawn {
+            names,
+            formats: formats.clone(),
+            depth,
             blending,
-        )?;
+        };
+        let laid = Laid::out(device.shared(), program, recipe)?;
 
-        Ok(raster)
+        Ok(Self {
+            laid: device.compiles().takes(laid)?,
+            formats,
+            depth,
+        })
     }
 
-    pub(crate) const fn laid(&self) -> &Laid {
+    pub(crate) fn laid(&self) -> &Laid {
         &self.laid
     }
 
@@ -402,40 +476,19 @@ impl Compute {
             .entry_of(entry, entry.stage)
             .ok_or_else(|| not_in_the_program(entry))?;
 
-        let device = device.shared();
+        let recipe = Recipe::Computed {
+            name,
+            stage: entry.stage,
+        };
+        let laid = Laid::out(device.shared(), program, recipe)?;
 
-        let mut compute = Self {
-            laid: Laid::out(device, program, vk::PipelineBindPoint::COMPUTE)?,
+        Ok(Self {
+            laid: device.compiles().takes(laid)?,
             group,
-        };
-
-        let mut coded = vk::ShaderModuleCreateInfo::default().code(program.spirv);
-
-        let asked = [vk::ComputePipelineCreateInfo::default()
-            .stage(
-                vk::PipelineShaderStageCreateInfo::default()
-                    .stage(entry.stage.in_vulkan())
-                    .name(name)
-                    .push_next(&mut coded),
-            )
-            .layout(compute.laid.layout)];
-        let created = unsafe {
-            device
-                .raw()
-                .create_compute_pipelines(device.pipeline_cache(), &asked, None)
-        };
-
-        compute.laid.raw = created
-            .map_err(|(_, source)| source)
-            .map_err(Op::CreatingAPipeline.failed())?
-            .into_iter()
-            .next()
-            .unwrap_or_default();
-
-        Ok(compute)
+        })
     }
 
-    pub(crate) const fn laid(&self) -> &Laid {
+    pub(crate) fn laid(&self) -> &Laid {
         &self.laid
     }
 

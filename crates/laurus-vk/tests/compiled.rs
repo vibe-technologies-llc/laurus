@@ -5,9 +5,32 @@ use std::{
     sync::atomic::{AtomicU32, Ordering},
 };
 
-use laurus_vk::{Compute, Device, Instance, Validation};
+use laurus_platform::Size;
+use laurus_vk::{
+    Canvas, Compute, Device, Error, Format, Graph, Instance, Pipeline, Recorder, Validation,
+    shader::{Entry, Program},
+};
 
-use crate::{gpu_is_skipped, shaders};
+use crate::{filled, gpu_is_skipped, grown, shaders};
+
+const SIZE: Size = Size {
+    width: 16,
+    height: 8,
+};
+const MOST_PADDING: u64 = 64;
+const COMPUTED: [(&Program, &Entry); 8] = [
+    (&shaders::grow::PROGRAM, &shaders::grow::COMPUTE_MAIN),
+    (&shaders::count::PROGRAM, &shaders::count::COMPUTE_MAIN),
+    (&shaders::follow::PROGRAM, &shaders::follow::COMPUTE_MAIN),
+    (&shaders::copied::PROGRAM, &shaders::copied::COMPUTE_MAIN),
+    (&shaders::slats::PROGRAM, &shaders::slats::COMPUTE_MAIN),
+    (&shaders::swayed::PROGRAM, &shaders::swayed::COMPUTE_MAIN),
+    (
+        &shaders::textured::PROGRAM,
+        &shaders::textured::COMPUTE_MAIN,
+    ),
+    (&shaders::struck::PROGRAM, &shaders::struck::TRACE_MAIN),
+];
 
 struct Scratch(PathBuf);
 
@@ -38,6 +61,10 @@ impl Scratch {
 
         kept.clone()
     }
+
+    fn bytes_kept(&self) -> u64 {
+        fs::metadata(self.only_kept()).expect("pipelines").len()
+    }
 }
 
 impl Drop for Scratch {
@@ -47,6 +74,51 @@ impl Drop for Scratch {
 }
 
 fn started_in(scratch: &Scratch, made_of: &[u8; 32]) {
+    started_making(scratch, made_of, |device| {
+        grow_on(device).expect("a pipeline");
+    });
+}
+
+fn grow_on(device: &Device) -> Result<Compute, Error> {
+    Compute::new(
+        device,
+        &shaders::grow::PROGRAM,
+        &shaders::grow::COMPUTE_MAIN,
+    )
+}
+
+fn flat_on(device: &Device) -> Result<Pipeline, Error> {
+    Pipeline::filling(
+        &Canvas::of_pictures(device, Format::FourFloats),
+        &shaders::flat::PROGRAM,
+        &shaders::flat::VERTEX_MAIN,
+        &shaders::flat::FRAGMENT_MAIN,
+    )
+}
+
+fn all_computed_on(device: &Device) -> Result<Vec<Compute>, Error> {
+    COMPUTED
+        .into_iter()
+        .map(|(program, entry)| Compute::new(device, program, entry))
+        .collect()
+}
+
+fn draws_with(device: &Device, flat: &Pipeline, grow: &Compute) {
+    let mut recorder = Recorder::new(device).expect("a recorder");
+    let mut graph = Graph::new();
+
+    let drawn = filled(&mut graph, flat, SIZE, [1.0; 4]);
+    let twice = grown(&mut graph, grow, SIZE, drawn, [2.0; 4]);
+    let reading = graph.read(twice);
+    let pixels = recorder
+        .run(graph)
+        .expect("a graph that ran")
+        .pixels(reading);
+
+    assert!(pixels.iter().all(|pixel| *pixel == [3.0; 4]));
+}
+
+fn started_making(scratch: &Scratch, made_of: &[u8; 32], makes: impl FnOnce(&Device)) {
     let instance = Instance::new(c"laurus-vk tests", Validation::Required).expect("an instance");
     let device = Device::open(&instance).expect("a device that can trace rays");
 
@@ -54,14 +126,7 @@ fn started_in(scratch: &Scratch, made_of: &[u8; 32]) {
         .compile_beside(&scratch.0, made_of)
         .expect("a place for pipelines");
 
-    let grow = Compute::new(
-        &device,
-        &shaders::grow::PROGRAM,
-        &shaders::grow::COMPUTE_MAIN,
-    )
-    .expect("a pipeline");
-
-    drop(grow);
+    makes(&device);
     drop(device);
 
     let complaints = instance.complaints();
@@ -143,4 +208,105 @@ fn a_folder_that_cannot_be_written_stops_nothing() {
     fs::remove_file(&scratch.0).expect("the file");
 
     assert!(is_still_a_file);
+}
+
+#[test]
+fn pipelines_compiled_side_by_side_are_all_kept_and_taken_in_whole_by_the_next_start() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let [in_turn, together] = [(); 2].map(|()| Scratch::new());
+
+    started_making(&in_turn, &shaders::DIGEST, |device| {
+        all_computed_on(device).expect("pipelines");
+    });
+
+    started_making(&together, &shaders::DIGEST, |device| {
+        let made = device
+            .compiling_together(all_computed_on)
+            .expect("pipelines");
+
+        assert_eq!(made.len(), COMPUTED.len());
+    });
+
+    let all = in_turn.bytes_kept();
+
+    assert!(together.bytes_kept().abs_diff(all) < MOST_PADDING);
+
+    started_making(&together, &shaders::DIGEST, |device| {
+        flat_on(device).expect("a pipeline");
+    });
+
+    assert!(together.bytes_kept() > all + MOST_PADDING);
+}
+
+#[test]
+fn pipelines_compiled_side_by_side_draw_as_those_compiled_in_turn_do() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    started_making(&Scratch::new(), &shaders::DIGEST, |device| {
+        let (flat, grow) = device
+            .compiling_together(|device| Ok::<_, Error>((flat_on(device)?, grow_on(device)?)))
+            .expect("pipelines");
+
+        draws_with(device, &flat, &grow);
+    });
+}
+
+#[test]
+fn a_pipeline_compiled_once_it_is_used_is_not_compiled_before() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let scratch = Scratch::new();
+
+    started_making(&scratch, &shaders::DIGEST, |device| {
+        let flat = flat_on(device).expect("a pipeline");
+
+        device.keep_what_is_compiled();
+
+        let before = scratch.bytes_kept();
+        let grow = device
+            .compiling_together(|device| grow_on(&device.compiling_once_used()))
+            .expect("a pipeline");
+
+        device.keep_what_is_compiled();
+
+        assert_eq!(scratch.bytes_kept(), before);
+
+        draws_with(device, &flat, &grow);
+        device.keep_what_is_compiled();
+
+        assert!(scratch.bytes_kept() > before);
+    });
+}
+
+#[test]
+fn what_is_made_after_those_compiled_together_is_compiled_at_once() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let scratch = Scratch::new();
+
+    started_making(&scratch, &shaders::DIGEST, |device| {
+        let (flat, kept_for_later) = device
+            .compiling_together(|device| Ok::<_, Error>((flat_on(device)?, device.clone())))
+            .expect("a pipeline");
+
+        device.keep_what_is_compiled();
+
+        let before = scratch.bytes_kept();
+        let grow = grow_on(&kept_for_later).expect("a pipeline");
+
+        device.keep_what_is_compiled();
+
+        assert!(scratch.bytes_kept() > before);
+
+        draws_with(device, &flat, &grow);
+    });
 }

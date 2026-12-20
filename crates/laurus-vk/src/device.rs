@@ -15,6 +15,7 @@ use crate::{
     binding::Sampler,
     calls::Calls,
     compiled::Compiled,
+    compiling::Compiling,
     error::{Error, Memory, Op, Refusals, Refused, Result},
     features,
     format::Format,
@@ -280,7 +281,7 @@ impl Shared {
 
     pub(crate) fn compiles_into(&self, compiled: Compiled) {
         if let Err(unused) = self.compiled.set(compiled) {
-            unsafe { self.raw.destroy_pipeline_cache(unused.raw(), None) };
+            unused.destroyed(&self.raw);
         }
     }
 
@@ -469,8 +470,7 @@ impl Drop for Shared {
 
         if let Some(compiled) = self.compiled.take() {
             compiled.keep(&self.raw);
-
-            unsafe { self.raw.destroy_pipeline_cache(compiled.raw(), None) };
+            compiled.destroyed(&self.raw);
         }
 
         let (image, view) = *self.nothing.get_mut();
@@ -555,6 +555,7 @@ fn texture_of_nothing(device: &Arc<Shared>) -> Result<Image> {
 #[derive(Clone)]
 pub struct Device {
     shared: Arc<Shared>,
+    compiles: Compiling,
 }
 
 impl Device {
@@ -695,7 +696,10 @@ impl Device {
         *shared.nothing.lock() = (image, view);
         shared.with_the_textures(|table, raw| table.make(raw, textures_offered, view))?;
 
-        Ok(Self { shared })
+        Ok(Self {
+            shared,
+            compiles: Compiling::AtOnce,
+        })
     }
 
     pub fn description(&self) -> &Description {
@@ -724,6 +728,17 @@ impl Device {
 
     pub(crate) const fn shared(&self) -> &Arc<Shared> {
         &self.shared
+    }
+
+    pub(crate) const fn compiles(&self) -> &Compiling {
+        &self.compiles
+    }
+
+    pub(crate) fn compiling(&self, compiles: Compiling) -> Self {
+        Self {
+            shared: Arc::clone(&self.shared),
+            compiles,
+        }
     }
 }
 

@@ -1,10 +1,12 @@
 use std::{mem, slice, sync::Arc};
 
 use ash::vk;
+use parking_lot::Mutex;
 
 use crate::{
     device,
     error::{Error, Op, Result},
+    pipeline::Recipe,
     retired::Retired,
     shader::{Binding, Count, Kind, Program},
     texture,
@@ -65,8 +67,9 @@ const fn descriptor_of(kind: Kind) -> vk::DescriptorType {
 }
 
 pub struct Laid {
-    pub raw: vk::Pipeline,
-    pub point: vk::PipelineBindPoint,
+    raw: Mutex<Option<vk::Pipeline>>,
+    recipe: Recipe,
+    pub spirv: &'static [u32],
     pub layout: vk::PipelineLayout,
     pub sets: Vec<vk::DescriptorSetLayout>,
     pub textures_at: Option<usize>,
@@ -79,11 +82,7 @@ pub struct Laid {
 }
 
 impl Laid {
-    pub fn out(
-        device: &Arc<device::Shared>,
-        program: &Program,
-        point: vk::PipelineBindPoint,
-    ) -> Result<Self> {
+    pub fn out(device: &Arc<device::Shared>, program: &Program, recipe: Recipe) -> Result<Self> {
         for binding in program.bindings {
             let is_alone = program
                 .bindings
@@ -103,8 +102,9 @@ impl Laid {
 
         let raw = device.raw();
         let mut laid = Self {
-            raw: vk::Pipeline::null(),
-            point,
+            raw: Mutex::default(),
+            recipe,
+            spirv: program.spirv,
             layout: vk::PipelineLayout::null(),
             sets: Vec::new(),
             textures_at: None,
@@ -195,20 +195,38 @@ impl Laid {
         Ok(())
     }
 
-    pub fn bind(&self, commands: vk::CommandBuffer, sets: &[vk::DescriptorSet], pushed: &[u8]) {
+    pub fn compiled(&self) -> Result<vk::Pipeline> {
+        let mut raw = self.raw.lock();
+
+        match *raw {
+            Some(compiled) => Ok(compiled),
+            None => Ok(*raw.insert(self.recipe.compiled(self)?)),
+        }
+    }
+
+    pub fn bind(
+        &self,
+        commands: vk::CommandBuffer,
+        sets: &[vk::DescriptorSet],
+        pushed: &[u8],
+    ) -> Result<()> {
+        let compiled = self.compiled()?;
+        let point = self.recipe.bound_at();
         let raw = self.device.raw();
 
         unsafe {
-            raw.cmd_bind_pipeline(commands, self.point, self.raw);
+            raw.cmd_bind_pipeline(commands, point, compiled);
 
             if !sets.is_empty() {
-                raw.cmd_bind_descriptor_sets(commands, self.point, self.layout, 0, sets, &[]);
+                raw.cmd_bind_descriptor_sets(commands, point, self.layout, 0, sets, &[]);
             }
 
             if !pushed.is_empty() {
                 raw.cmd_push_constants(commands, self.layout, SEEN_BY, 0, pushed);
             }
         }
+
+        Ok(())
     }
 }
 
@@ -216,7 +234,7 @@ impl Drop for Laid {
     fn drop(&mut self) {
         self.device.retire(
             Retired::Pipeline {
-                raw: self.raw,
+                raw: self.raw.get_mut().unwrap_or_default(),
                 layout: self.layout,
                 sets: mem::take(&mut self.sets),
             },

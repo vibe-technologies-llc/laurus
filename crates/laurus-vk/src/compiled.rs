@@ -19,6 +19,7 @@ const ENDING: &str = "compiled";
 const TITLE: [u8; 16] = *b"laurus pipes v1\n";
 const BYTES_OF_A_DIGEST: usize = 32;
 const MOST_BYTES: u64 = 256 << 20;
+const FILLED_FROM_ANY_THREAD: vk::PipelineCacheCreateFlags = vk::PipelineCacheCreateFlags::empty();
 
 pub struct Compiled {
     raw: vk::PipelineCache,
@@ -150,7 +151,9 @@ impl Compiled {
 
         let path = folder.join(FOLDER).join(whole);
         let compiled = fitting(&path, properties);
-        let asked = vk::PipelineCacheCreateInfo::default().initial_data(&compiled);
+        let asked = vk::PipelineCacheCreateInfo::default()
+            .flags(FILLED_FROM_ANY_THREAD)
+            .initial_data(&compiled);
 
         Ok(Self {
             raw: unsafe { device.raw().create_pipeline_cache(&asked, None) }
@@ -163,6 +166,10 @@ impl Compiled {
 
     pub const fn raw(&self) -> vk::PipelineCache {
         self.raw
+    }
+
+    pub fn destroyed(self, device: &ash::Device) {
+        unsafe { device.destroy_pipeline_cache(self.raw, None) };
     }
 
     fn kept(&self, device: &ash::Device) -> Result<()> {

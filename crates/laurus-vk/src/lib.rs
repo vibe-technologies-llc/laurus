@@ -6,6 +6,7 @@
 mod binding;
 mod calls;
 mod compiled;
+mod compiling;
 mod device;
 mod error;
 mod features;
