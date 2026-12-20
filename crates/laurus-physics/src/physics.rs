@@ -143,6 +143,10 @@ pub fn wide(one: Vector) -> DVec3 {
     DVec3::from_array(one.to_array())
 }
 
+pub fn turn_of(of: Pose) -> DQuat {
+    DQuat::from_array(of.rotation.to_array())
+}
+
 pub fn near(one: Vector) -> Vec3 {
     wide(one).as_vec3()
 }

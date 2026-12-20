@@ -13,9 +13,10 @@ use laurus_scene::{Between, Clock, Model, Place, Standing, Strewn, Terrain, trul
 use crate::{
     fluids::Fluid,
     form::{Forms, vector},
+    hanging::{Hanging, Whereabouts},
     parts::{Body, Solid, Walker},
     physics::{Embodied, Heard, InSolids, Moving, Physics, Touches, near, pose_of},
-    sorting::{Looks, Sorting, Whereabouts, dressed},
+    sorting::{Looks, Sorting, dressed},
     walking::Walking,
 };
 

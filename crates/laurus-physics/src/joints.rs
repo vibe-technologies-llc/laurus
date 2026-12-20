@@ -17,11 +17,12 @@ use rapier3d_f64::prelude::{
 };
 
 use crate::{
+    allowed::{Allows, Sliding, Swinging, Turning},
     closers::Closer,
     form::pose,
+    hanging::{Hanging, Whereabouts},
     motors::{Motor, Seeks},
-    physics::{Embodied, Physics, Touches, owner, pose_of, wide},
-    sorting::Whereabouts,
+    physics::{Embodied, Physics, Touches, pose_of, turn_of, wide},
 };
 
 const DEGREES: Kind = Kind::number(-180.0, 180.0, "°");
@@ -31,6 +32,9 @@ const NEWTONS: Kind = Kind::number(0.0, 1e12, "N");
 const NEWTON_METRES: Kind = Kind::number(0.0, 1e12, "N·m");
 const DEGREES_EITHER_WAY: Kind = Kind::number(0.0, 180.0, "°");
 const LESS_THAN_ANY_LEAN: f64 = -1.0;
+const ANY_WAY_ALONG: f64 = f32::MAX as f64;
+
+pub const AXIS_OF_A_HINGE: DVec3 = DVec3::NEG_Y;
 
 laurus_scene::part! {
     "hinge" => Hinge {
@@ -92,17 +96,24 @@ laurus_scene::part! {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct Meeting {
+pub struct Meeting {
     joint_in_one: Pose,
-    other_in_joint: Pose,
+    pub other_in_joint: Pose,
     other_to_its_body: Pose,
 }
 
-trait Holds {
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Held {
+    pub above: Option<Entity>,
+    pub below: Option<Entity>,
+}
+
+pub trait Holds {
     fn breaks_over(&self) -> Option<f32>;
     fn is_broken(&self) -> bool;
     fn breaks(&mut self);
     fn holds(&self, meeting: &Meeting) -> GenericJoint;
+    fn allows(&self, meeting: &Meeting) -> Allows;
 
     fn closer(&self) -> Option<Closer> {
         None
@@ -115,7 +126,7 @@ trait Holds {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct End {
-    of: Entity,
+    held: Held,
     bodies: [RigidBodyHandle; 2],
 }
 
@@ -170,10 +181,6 @@ fn along(axis: DVec3) -> Pose {
     pose(DVec3::ZERO, DQuat::from_rotation_arc(DVec3::X, axis))
 }
 
-fn turn_of(of: Pose) -> DQuat {
-    DQuat::from_array(of.rotation.to_array())
-}
-
 fn place_of(of: Pose) -> DVec3 {
     wide(of.translation)
 }
@@ -182,7 +189,50 @@ fn radians(degrees: f32) -> f64 {
     f64::from(degrees).to_radians()
 }
 
+impl Held {
+    pub fn by(
+        hanging: &impl Hanging,
+        joint: Entity,
+        is_a_body: impl Fn(Entity) -> bool,
+    ) -> Vec<Self> {
+        let above = hanging.all_above(joint).find(|entity| is_a_body(*entity));
+        let mut held = Vec::new();
+
+        hanging.each_below(joint, |entity| {
+            let is_held = entity != joint && is_a_body(entity);
+
+            if is_held {
+                held.push(Self {
+                    above,
+                    below: Some(entity),
+                });
+            }
+
+            !is_held
+        });
+
+        if held.is_empty() && above.is_some() {
+            held.push(Self { above, below: None });
+        }
+
+        held
+    }
+}
+
 impl Meeting {
+    pub fn of(stands: Pose, one: Option<Pose>, other: Option<Pose>) -> Self {
+        let (other_in_joint, other_to_its_body) = match other {
+            Some(other) => (stands.inv_mul(&other), Pose::IDENTITY),
+            None => (Pose::IDENTITY, stands),
+        };
+
+        Self {
+            joint_in_one: one.unwrap_or(Pose::IDENTITY).inv_mul(&stands),
+            other_in_joint,
+            other_to_its_body,
+        }
+    }
+
     fn framed(&self, locked: JointAxesMask, frames: [Pose; 2]) -> GenericJoint {
         let mut joint = GenericJoint::new(locked);
 
@@ -198,7 +248,7 @@ impl Meeting {
         self.other_in_joint.inverse()
     }
 
-    fn about(&self, axis: DVec3) -> [Pose; 2] {
+    pub fn about(&self, axis: DVec3) -> [Pose; 2] {
         let back = self.joint_in_other();
         let leans = DQuat::from_rotation_arc(axis, (turn_of(back) * axis).normalize());
 
@@ -229,20 +279,25 @@ impl Meeting {
     }
 }
 
-fn given_limits(joint: &mut GenericJoint, axis: JointAxis, limits: [Option<f64>; 2], far: f64) {
-    if limits != [None, None] {
-        let [least, most] = limits;
-        let least = least.unwrap_or(-far);
+fn limited([least, most]: [Option<f64>; 2], far: f64) -> Option<[f64; 2]> {
+    if [least, most] == [None, None] {
+        return None;
+    }
 
-        joint.set_limits(axis, [least, most.unwrap_or(far).max(least)]);
+    let least = least.unwrap_or(-far);
+
+    Some([least, most.unwrap_or(far).max(least)])
+}
+
+fn given_limits(joint: &mut GenericJoint, axis: JointAxis, limits: Option<[f64; 2]>) {
+    if let Some(limits) = limits {
+        joint.set_limits(axis, limits);
     }
 }
 
 fn given_a_cone_about_up(joint: &mut GenericJoint, leans: f64) {
-    if leans < PI {
-        joint.coupled_axes = JointAxesMask::ANG_X | JointAxesMask::ANG_Z;
-        joint.set_limits(JointAxis::AngX, [LESS_THAN_ANY_LEAN, leans]);
-    }
+    joint.coupled_axes = JointAxesMask::ANG_X | JointAxesMask::ANG_Z;
+    joint.set_limits(JointAxis::AngX, [LESS_THAN_ANY_LEAN, leans]);
 }
 
 macro_rules! breaks {
@@ -261,21 +316,49 @@ macro_rules! breaks {
     };
 }
 
+impl Hinge {
+    fn limits(&self) -> Option<[f64; 2]> {
+        limited([self.least, self.most].map(|end| end.map(radians)), PI)
+    }
+}
+
+impl Rail {
+    fn limits(&self) -> Option<[f64; 2]> {
+        limited(
+            [self.least, self.most].map(|end| end.map(f64::from)),
+            ANY_WAY_ALONG,
+        )
+    }
+}
+
+impl Socket {
+    fn lean(&self) -> Option<f64> {
+        self.leans.map(radians).filter(|leans| *leans < PI)
+    }
+
+    fn twist(&self) -> Option<f64> {
+        self.twists.map(radians)
+    }
+}
+
 impl Holds for Hinge {
     breaks!();
+
+    fn allows(&self, meeting: &Meeting) -> Allows {
+        Allows::Turning(Turning::of(
+            meeting,
+            self.limits(),
+            self.rests_at.map(radians),
+        ))
+    }
 
     fn holds(&self, meeting: &Meeting) -> GenericJoint {
         let mut joint = meeting.framed(
             JointAxesMask::LOCKED_REVOLUTE_AXES,
-            meeting.about(DVec3::NEG_Y),
+            meeting.about(AXIS_OF_A_HINGE),
         );
 
-        given_limits(
-            &mut joint,
-            JointAxis::AngX,
-            [self.least.map(radians), self.most.map(radians)],
-            PI,
-        );
+        given_limits(&mut joint, JointAxis::AngX, self.limits());
 
         joint
     }
@@ -301,15 +384,20 @@ impl Holds for Hinge {
 impl Holds for Rail {
     breaks!();
 
+    fn allows(&self, meeting: &Meeting) -> Allows {
+        let [along, _] = meeting.on(DVec3::Y);
+
+        Allows::Sliding(Sliding {
+            beside: place_of(along),
+            stands: place_of(meeting.other_in_joint).y,
+            limits: self.limits(),
+        })
+    }
+
     fn holds(&self, meeting: &Meeting) -> GenericJoint {
         let mut joint = meeting.framed(JointAxesMask::LOCKED_PRISMATIC_AXES, meeting.on(DVec3::Y));
 
-        given_limits(
-            &mut joint,
-            JointAxis::LinX,
-            [self.least.map(f64::from), self.most.map(f64::from)],
-            f64::from(f32::MAX),
-        );
+        given_limits(&mut joint, JointAxis::LinX, self.limits());
 
         joint
     }
@@ -325,14 +413,23 @@ impl Holds for Rail {
 impl Holds for Socket {
     breaks!();
 
+    fn allows(&self, meeting: &Meeting) -> Allows {
+        Allows::Swinging(Swinging {
+            hangs: place_of(meeting.other_in_joint),
+            up: turn_of(meeting.other_in_joint) * DVec3::Y,
+            leans: self.lean(),
+            twists: self.twist(),
+        })
+    }
+
     fn holds(&self, meeting: &Meeting) -> GenericJoint {
         let mut joint = meeting.framed(JointAxesMask::LOCKED_SPHERICAL_AXES, meeting.swung());
 
-        if let Some(leans) = self.leans.map(radians) {
+        if let Some(leans) = self.lean() {
             given_a_cone_about_up(&mut joint, leans);
         }
 
-        if let Some(twists) = self.twists.map(radians) {
+        if let Some(twists) = self.twist() {
             joint.set_limits(JointAxis::AngY, [-twists, twists]);
         }
 
@@ -342,6 +439,10 @@ impl Holds for Socket {
 
 impl Holds for Weld {
     breaks!();
+
+    fn allows(&self, _: &Meeting) -> Allows {
+        Allows::Nothing
+    }
 
     fn holds(&self, meeting: &Meeting) -> GenericJoint {
         meeting.framed(
@@ -353,6 +454,12 @@ impl Holds for Weld {
 
 impl Holds for Rope {
     breaks!();
+
+    fn allows(&self, _: &Meeting) -> Allows {
+        Allows::Straying {
+            as_far_as: f64::from(self.length),
+        }
+    }
 
     fn holds(&self, meeting: &Meeting) -> GenericJoint {
         let [one, other] = meeting.anchors();
@@ -368,6 +475,12 @@ impl Holds for Rope {
 
 impl Holds for Spring {
     breaks!();
+
+    fn allows(&self, _: &Meeting) -> Allows {
+        Allows::Springing {
+            rests_at: f64::from(self.length),
+        }
+    }
 
     fn holds(&self, meeting: &Meeting) -> GenericJoint {
         let [one, other] = meeting.anchors();
@@ -409,68 +522,27 @@ impl Ends<'_, '_, '_> {
     }
 
     fn of(&self, joint: Entity, physics: &mut Physics) -> Vec<End> {
-        let above = self
-            .whereabouts
-            .all_above(joint)
-            .find_map(|entity| self.body(entity));
+        let mut body_or_ground = |entity: Option<Entity>| {
+            entity
+                .and_then(|entity| self.body(entity))
+                .unwrap_or_else(|| physics.ground())
+        };
 
-        let mut below = Vec::new();
-
-        self.whereabouts.each_below(joint, |entity| {
-            let body = self.body(entity).filter(|_| entity != joint);
-
-            below.extend(body.map(|body| (entity, body)));
-
-            body.is_none()
-        });
-
-        match above {
-            Some(above) if below.is_empty() => vec![End {
-                of: joint,
-                bodies: [above, physics.ground()],
-            }],
-
-            _ => {
-                let above = above.unwrap_or_else(|| physics.ground());
-
-                below
-                    .into_iter()
-                    .map(|(of, body)| End {
-                        of,
-                        bodies: [above, body],
-                    })
-                    .collect()
-            }
-        }
+        Held::by(self.whereabouts, joint, |entity| {
+            self.bodies.contains(entity)
+        })
+        .into_iter()
+        .map(|held| End {
+            held,
+            bodies: [held.above, held.below].map(&mut body_or_ground),
+        })
+        .collect()
     }
 
-    fn meeting(&self, joint: Entity, end: End, physics: &Physics) -> Meeting {
-        let pose_of_body = |body| {
-            physics
-                .world
-                .bodies
-                .get(body)
-                .and_then(|body| owner(body.user_data))
-                .map_or(Pose::IDENTITY, |entity| {
-                    pose_of(&self.whereabouts.standing(entity))
-                })
-        };
+    fn meeting(&self, joint: Entity, held: Held) -> Meeting {
+        let pose = |entity| pose_of(&self.whereabouts.standing(entity));
 
-        let stands = pose_of(&self.whereabouts.standing(joint));
-        let [one, other] = end.bodies.map(pose_of_body);
-        let is_held_to_the_world = end.of == joint;
-
-        let (other_in_joint, other_to_its_body) = if is_held_to_the_world {
-            (Pose::IDENTITY, other.inv_mul(&stands))
-        } else {
-            (stands.inv_mul(&other), Pose::IDENTITY)
-        };
-
-        Meeting {
-            joint_in_one: one.inv_mul(&stands),
-            other_in_joint,
-            other_to_its_body,
-        }
+        Meeting::of(pose(joint), held.above.map(pose), held.below.map(pose))
     }
 }
 
@@ -544,7 +616,7 @@ pub fn joints_hold(
         let held: Vec<(End, ImpulseJointHandle)> = wanted
             .into_iter()
             .map(|end| {
-                let mut joint = how.holds(&ends.meeting(entity, end, &physics));
+                let mut joint = how.holds(&ends.meeting(entity, end.held));
                 let [one, other] = end.bodies;
 
                 if let Some(motor) = &motor {

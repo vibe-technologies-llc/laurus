@@ -1,7 +1,10 @@
+mod allowed;
 mod around;
+mod bulk;
 mod closers;
 mod fluids;
 mod form;
+mod hanging;
 mod joints;
 mod layers;
 mod motors;
@@ -15,6 +18,8 @@ mod underfoot;
 mod walking;
 
 pub use crate::{
+    allowed::{Allows, End, Hold, Joint, Sliding, Swinging, Turning, joint_of, joints_that_hold},
+    bulk::{Bulk, Contour, all_one_with, bulk_of},
     fluids::{Fluid, fluids_push},
     form::{Cast, Form, Forms, Piece},
     joints::{Hinge, Rail, Rope, Socket, Spring, Weld, joints_break, joints_hold},

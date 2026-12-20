@@ -1,11 +1,10 @@
-use std::{collections::HashSet, iter};
+use std::collections::HashSet;
 
 use bevy_ecs::{
     entity::{Entity, EntityHashMap, EntityHashSet},
-    hierarchy::{ChildOf, Children},
-    system::{EntityCommands, Query, SystemParam},
+    system::EntityCommands,
 };
-use laurus_scene::{Between, Model, Place, Standing, Terrain, truly_standing};
+use laurus_scene::{Between, Model, Place, Terrain};
 use rapier3d_f64::prelude::{
     ActiveCollisionTypes, ActiveEvents, Collider, ColliderBuilder, ColliderHandle,
     InteractionGroups, MassProperties, Pose, RigidBody, RigidBodyBuilder, RigidBodyHandle,
@@ -13,7 +12,8 @@ use rapier3d_f64::prelude::{
 };
 
 use crate::{
-    form::{Cast, Forms, vector},
+    form::{Cast, Form, Forms, vector},
+    hanging::{Hanging, Whereabouts},
     parts::{Body, Shape, Solid, Walker},
     physics::{Embodied, InSolids, Moving, Physics, owned_by, pose_of, solid_of},
     walking::Walking,
@@ -21,43 +21,6 @@ use crate::{
 
 const A_BALL_OF_NOTHING_ELSE: f64 = 0.25;
 const KILOGRAMS_OF_NOTHING_ELSE: f64 = 1.0;
-
-#[derive(SystemParam)]
-pub struct Whereabouts<'w, 's> {
-    pub places: Query<'w, 's, &'static Place>,
-    above: Query<'w, 's, &'static ChildOf>,
-    below: Query<'w, 's, &'static Children>,
-}
-
-impl Whereabouts<'_, '_> {
-    fn parent(&self, entity: Entity) -> Option<Entity> {
-        self.above.get(entity).ok().map(ChildOf::parent)
-    }
-
-    pub fn all_above(&self, entity: Entity) -> impl Iterator<Item = Entity> {
-        iter::successors(self.parent(entity), |entity| self.parent(*entity))
-    }
-
-    pub fn standing(&self, entity: Entity) -> Standing {
-        truly_standing(
-            entity,
-            |entity| self.places.get(entity).ok().cloned(),
-            |entity| self.parent(entity),
-        )
-    }
-
-    pub fn each_below(&self, top: Entity, mut goes_on_below: impl FnMut(Entity) -> bool) {
-        let mut to_see = vec![top];
-
-        while let Some(entity) = to_see.pop() {
-            if goes_on_below(entity)
-                && let Ok(children) = self.below.get(entity)
-            {
-                to_see.extend(children.iter());
-            }
-        }
-    }
-}
 
 fn kind_of(body: &Body) -> RigidBodyType {
     if body.is_led() {
@@ -75,7 +38,7 @@ pub fn dressed(body: &mut RigidBody, as_written: &Body) {
     body.enable_ccd(!as_written.is_led());
 }
 
-fn middle_of(walker: &Walker) -> Vector {
+pub fn middle_of(walker: &Walker) -> Vector {
     Vector::new(0.0, walker.height(walker.is_low) / 2.0, 0.0)
 }
 
@@ -103,38 +66,62 @@ impl Looks<'_> {
     }
 }
 
-fn cast_of(
-    cast: Cast,
-    looks: Looks<'_>,
-    forms: &Forms,
-    scale: f64,
-) -> Option<Vec<(Pose, SharedShape)>> {
-    let terrain = looks.terrain.filter(|terrain| !terrain.heights.is_empty());
+pub enum Made<'a> {
+    Plainly(&'a Solid),
+    AsItsModel(&'a Form),
+    AsItsGround {
+        form: &'a Form,
+        across: f64,
+        rises: f64,
+    },
+    OfNothing,
+}
 
-    if let Some(terrain) = terrain {
-        let [across, rises] = [terrain.across, terrain.rises].map(|size| f64::from(size) * scale);
+impl<'a> Made<'a> {
+    pub fn of(solid: &'a Solid, looks: Looks<'_>, forms: &'a Forms) -> Option<Self> {
+        let Some(cast) = solid.cast() else {
+            return Some(Self::Plainly(solid));
+        };
+        let terrain = looks.terrain.filter(|terrain| !terrain.heights.is_empty());
 
-        return forms
-            .of(&terrain.heights, Cast::Mesh)
-            .map(|form| form.laid_out(across, rises));
+        if let Some(terrain) = terrain {
+            return forms
+                .of(&terrain.heights, Cast::Mesh)
+                .map(|form| Self::AsItsGround {
+                    form,
+                    across: f64::from(terrain.across),
+                    rises: f64::from(terrain.rises),
+                });
+        }
+
+        match looks.model.filter(|model| !model.file.is_empty()) {
+            Some(model) => forms.of(&model.file, cast).map(Self::AsItsModel),
+            None => Some(Self::OfNothing),
+        }
     }
 
-    match looks.model.filter(|model| !model.file.is_empty()) {
-        Some(model) => forms.of(&model.file, cast).map(|form| form.scaled(scale)),
-        None => Some(Vec::new()),
+    fn shapes(&self, scale: f64) -> Vec<(Pose, SharedShape)> {
+        match self {
+            Self::Plainly(solid) => plain_shape_of(solid, scale)
+                .map(|shape| (Pose::IDENTITY, shape))
+                .into_iter()
+                .collect(),
+
+            Self::AsItsModel(form) => form.scaled(scale),
+
+            Self::AsItsGround {
+                form,
+                across,
+                rises,
+            } => form.laid_out(across * scale, rises * scale),
+
+            Self::OfNothing => Vec::new(),
+        }
     }
 }
 
-fn shapes_of(
-    solid: &Solid,
-    looks: Looks<'_>,
-    forms: &Forms,
-    scale: f64,
-) -> Option<Vec<(Pose, SharedShape)>> {
-    match solid.cast() {
-        Some(cast) => cast_of(cast, looks, forms, scale),
-        None => plain_shape_of(solid, scale).map(|shape| vec![(Pose::IDENTITY, shape)]),
-    }
+pub fn has_no_inside_to_be_loose_by(solid: &Solid, is_loose: bool) -> bool {
+    is_loose && solid.shape() == Shape::Cast(Cast::Mesh)
 }
 
 pub fn plain_shape_of(solid: &Solid, scale: f64) -> Option<SharedShape> {
@@ -271,8 +258,8 @@ impl Sorting<'_, '_, '_> {
     }
 
     fn bearer(&self, entity: Entity) -> Option<Entity> {
-        iter::successors(Some(entity), |entity| self.whereabouts.parent(*entity))
-            .find(|entity| self.borne.contains_key(entity))
+        self.whereabouts
+            .itself_or_above(entity, |entity| self.borne.contains_key(&entity))
     }
 
     fn pose_within(&self, entity: Entity, bearer: Option<Entity>) -> (Pose, f32) {
@@ -343,7 +330,7 @@ impl Sorting<'_, '_, '_> {
         let body = bearer.and_then(|bearer| self.borne.get(&bearer).copied());
         let would_tumble = body.is_some_and(|(_, is_loose)| is_loose);
 
-        if would_tumble && solid.shape() == Shape::Cast(Cast::Mesh) {
+        if has_no_inside_to_be_loose_by(solid, would_tumble) {
             tracing::warn!(
                 %entity,
                 "a loose body cannot be solid as a mesh; it is given no shape, a hull would do"
@@ -357,7 +344,7 @@ impl Sorting<'_, '_, '_> {
 
         self.to_weigh.extend(bearer);
 
-        let Some(shapes) = shapes_of(solid, looks, forms, f64::from(scale)) else {
+        let Some(made) = Made::of(solid, looks, forms) else {
             self.held_up.extend(bearer);
 
             return InSolids {
@@ -366,6 +353,8 @@ impl Sorting<'_, '_, '_> {
                 ..InSolids::default()
             };
         };
+
+        let shapes = made.shapes(f64::from(scale));
 
         if shapes.is_empty() {
             tracing::warn!(%entity, "nothing to be solid as was found in its model");

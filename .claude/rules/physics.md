@@ -68,6 +68,23 @@ moving the origin, is one more thing every system would have to know.
 - **A body that hangs from another is placed after it**, and as long as that one may have moved, since its
   place is told from there (`bodies_that_hang_from_bodies_are_placed_from_where_those_are_now`).
 
+## What is told without a step
+
+A world that stands still, as one being edited does, has no bodies in it, and what is solid there and what its joints
+allow is read from the parts alone.
+
+- **`bulk_of` is the shape an entity is to the touch and `joint_of` what its joint allows and whom it holds**
+  (`bulk.rs`, `allowed.rs`), each worked out by what a step uses: `Made` says what a solid is made of, `Held` which two
+  a joint holds, `Meeting` where they stand, and each joint's own `limits` what it is stopped at. So a shape or a limit is
+  resolved once, and what is drawn is what is felt
+  (`a_ray_meets_each_shape_where_what_is_told_of_it_says_it_ends`, `a_door_is_stopped_where_the_ends_of_its_arc_are_told`).
+- **`Hanging` is how both climb**: the world itself or a system's `Whereabouts`, so what a system finds above and below an
+  entity is what is found with the whole world at hand.
+- **What a joint allows is told in the joint's own axes**, the bearings of a hinge as turns about its down, and
+  `Turning::arm_at` is where the middle of what it holds then is.
+- **A hull is told by its edges**, up to `MOST_EDGES_TOLD_OF_A_HULL`; what has more, a mesh and a terrain by the box around it.
+  What waits for its form, is strewn or is a loose mesh has no shape to tell.
+
 ## Joints
 
 `hinge`, `rail`, `socket`, `weld`, `rope` and `spring` (`joints.rs`) are parts of an entity that stands where

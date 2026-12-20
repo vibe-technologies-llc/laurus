@@ -9,9 +9,9 @@ use rapier3d_f64::prelude::{Aabb, Collider, RigidBodyHandle};
 
 use crate::{
     form::vector,
+    hanging::{Hanging, Whereabouts},
     parts::Walker,
     physics::{InSolids, Physics, owner, wide},
-    sorting::Whereabouts,
     walking::{Steeped, Walking},
 };
 

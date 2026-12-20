@@ -18,9 +18,10 @@ use rapier3d_f64::prelude::{Aabb, ColliderHandle, PhysicsWorld, Pose, RigidBody,
 
 use crate::{
     form::{Forms, pose},
+    hanging::{Hanging, Whereabouts},
     parts::{Solid, Walker},
     physics::{Embodied, Physics, pose_of, solid_of, wide},
-    sorting::{Whereabouts, made_of, plain_shape_of},
+    sorting::{made_of, plain_shape_of},
 };
 
 const METRES_OF_A_CELL: f64 = 8.0;
