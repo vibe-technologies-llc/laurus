@@ -178,8 +178,6 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [S] **Palms between skeletons of other poses**: how a bone is turned about its own length is not seen from where it
   points, and not corrected (`motion.md`).
 - [S · blocked: glTF has no word for a moment of a clip] **Marks a model brings with it.**
-- [S] **A slow motor that falls asleep while it drives** (`physics.md`): a hinge at 3° a second stops after a degree and a
-  half, a rail at 4 cm a second after half a second. A closer is kept awake by a lower speed to count as still, which motors are to be given too.
 - [S] **Joints drawn in the editor's viewport**, and the reach of solids; it shows only where they stand (`physics.md`).
 - [S] **A walk that does more, further** (`physics.md`): a save made on a ladder that comes back holding it; something
   loose, as a raft, climbed onto out of the water; and a `fluid` in the lake of `valley`, which is walked through on

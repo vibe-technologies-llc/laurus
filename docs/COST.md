@@ -16,4 +16,5 @@ What is shipped and slower than it should be, with what was measured. `ROADMAP.m
 
 ## Scene and runtime
 
-- [S] **Models that ask every entity each frame what it lacks** (`scene.md`), where only those that changed need to.
+- [S] **Places asked of every entity at rest** (`scene.md`): `everything_stands` each frame and `bodies_take_their_places` each step go
+  over the ticks of every place, 0.1 and 0.15 to 0.5 ms for 100 000, where a table in which none changed could be passed over.
