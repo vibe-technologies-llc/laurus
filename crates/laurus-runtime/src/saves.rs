@@ -23,6 +23,7 @@ use crate::{
     course::Kept,
     error::{Error, Result},
     game::{Bound, Seat},
+    holdings::{Holdings, TakenBack},
     project::Opened,
     regions::{Regions, from_where_one_looks},
     sound::GoesWhenHeard,
@@ -57,6 +58,7 @@ const LATER: &str = "later";
 const ASKS: &str = "asks";
 const REGIONS: &str = "regions";
 const LOOKS_FROM: &str = "looks_from";
+const HOLDS: &str = "holds";
 
 const NOTHING: &str = "nothing";
 const VECTOR: &str = "vector";
@@ -73,6 +75,7 @@ pub struct Saved {
     pub changes: Changes,
     pub regions: BTreeMap<Id, Table>,
     held: Table,
+    holds: TakenBack,
 }
 
 pub fn plain(name: &str) -> String {
@@ -427,7 +430,7 @@ pub fn taken(
     scene: &str,
     began: &Scene,
     kept_before: &Kept,
-) -> String {
+) -> Result<String> {
     regions.settle(world);
     names_what_has_none(world, regions);
 
@@ -440,6 +443,7 @@ pub fn taken(
         .collect();
 
     let began = began.clone().plainly(world.resource::<Registry>());
+    let holds = world.resource::<Holdings>().copied(world).written()?;
     let mut table = section_of(world, &began, &outside);
     let clock = world.resource::<Clock>();
     let seat = world.resource::<Seat>();
@@ -467,6 +471,7 @@ pub fn taken(
             table_of(&kept_before.0, world).into(),
         ),
         (ASKS.to_owned(), asked_in(world).into()),
+        (HOLDS.to_owned(), holds.into()),
         (
             REGIONS.to_owned(),
             sections
@@ -485,7 +490,7 @@ pub fn taken(
         table.insert(LOOKS_FROM.to_owned(), three(from));
     }
 
-    format!("{}\n{table}", headed(KIND, STEPS))
+    Ok(format!("{}\n{table}", headed(KIND, STEPS)))
 }
 
 pub fn kept_at(path: &Path, text: &str) -> Result<()> {
@@ -493,7 +498,7 @@ pub fn kept_at(path: &Path, text: &str) -> Result<()> {
 }
 
 impl Saved {
-    pub fn read(path: &Path, registry: &Registry) -> Result<Self> {
+    pub fn read(path: &Path, registry: &Registry, holdings: &Holdings) -> Result<Self> {
         let reading = |source| Error::ReadingASave {
             path: path.to_owned(),
             source,
@@ -504,12 +509,21 @@ impl Saved {
             return Err(reading(io::ErrorKind::FileTooLarge.into()));
         }
 
-        Self::understood(&fs::read_to_string(path).map_err(reading)?, registry).map_err(|source| {
-            Error::Save {
-                path: path.to_owned(),
-                source,
-            }
-        })
+        let not_one = |source| Error::Save {
+            path: path.to_owned(),
+            source,
+        };
+
+        let text = fs::read_to_string(path).map_err(reading)?;
+        let mut saved = Self::understood(&text, registry).map_err(not_one)?;
+
+        saved.holds = match saved.held.remove(HOLDS) {
+            None => TakenBack::default(),
+            Some(Value::Table(holds)) => holdings.reads(holds)?,
+            Some(_) => return Err(not_one(laurus_scene::Error::NotOfItsKind { kind: KIND })),
+        };
+
+        Ok(saved)
     }
 
     fn understood(text: &str, registry: &Registry) -> laurus_scene::Result<Self> {
@@ -547,6 +561,7 @@ impl Saved {
                 })
                 .collect::<laurus_scene::Result<_>>()?,
             held,
+            holds: TakenBack::default(),
         })
     }
 
@@ -590,7 +605,7 @@ impl Saved {
         self.held.get(LOOKS_FROM).and_then(is_three)
     }
 
-    pub fn comes_back_to(&self, world: &mut World) {
+    pub fn comes_back_to(self, world: &mut World) {
         let known = world.resource::<Known>();
         let entity = |id: &str| known.entity(&Id::new(id)?);
 
@@ -609,6 +624,7 @@ impl Saved {
         });
         self.sets_the_clock(world);
         self.asks_again(world);
+        self.holds.comes_back_to(world);
     }
 
     fn sets_the_clock(&self, world: &mut World) {

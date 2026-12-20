@@ -890,13 +890,17 @@ impl Stage {
 
         let text = with_the_regions(&mut self.game.world, |regions, world| {
             saves::taken(world, regions, &scene, &began.scene, kept_before)
-        });
+        })?;
 
         saves::kept_at(&self.saves.path(slot), &text)
     }
 
     pub(crate) fn saved(&self, slot: &Id) -> Result<(PathBuf, Saved)> {
-        let saved = Saved::read(&self.saves.path(slot), self.game.registry())?;
+        let saved = Saved::read(
+            &self.saves.path(slot),
+            self.game.registry(),
+            self.game.world.resource(),
+        )?;
 
         Ok((self.roots.found(&saved.scene)?, saved))
     }

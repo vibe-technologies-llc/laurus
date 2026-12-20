@@ -32,6 +32,7 @@ use laurus_script::{
 use crate::{
     course::{self, FillsTheScreen, Kept, Wished},
     error::{Error, Result},
+    holdings::{Holding, Holdings},
     interface::{
         Chosen, Going, INTERFACE, Pointing, Strokes, Unseen, among_buttons, the_interface_hears,
     },
@@ -221,6 +222,7 @@ impl Default for Game {
         world.init_resource::<Kept>();
         world.init_resource::<FillsTheScreen>();
         world.init_resource::<Saves>();
+        world.init_resource::<Holdings>();
         world.resource_mut::<Scripts>().also_know(VERBS);
         world.resource_mut::<Scripts>().also_know(course::VERBS);
         world.resource_mut::<Scripts>().also_know(motion::VERBS);
@@ -343,6 +345,12 @@ impl Game {
             .resource_mut::<Registry>()
             .register::<T>()
             .map_err(|source| Error::Registering { source })?;
+
+        Ok(self)
+    }
+
+    pub fn holds<T: Holding>(&mut self) -> Result<&mut Self> {
+        self.world.resource_mut::<Holdings>().register::<T>()?;
 
         Ok(self)
     }

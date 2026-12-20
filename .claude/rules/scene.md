@@ -234,10 +234,16 @@ gone = true
   `saves/<the project's name>/<slot>.toml` beside the library. `load` opens the scene anew, makes the
   changes to it and puts the rest back
   (`a_game_that_comes_back_goes_on_as_the_one_that_was_saved_did`), whichever scene it was saved in, so a scene
-  edited since shows its edits wherever the game had changed nothing. **What a plugin holds outside
-  parts is not saved.** An entity made while playing is given an id, `made-1`, as it is saved. Who
+  edited since shows its edits wherever the game had changed nothing. An entity made while playing is given an id, `made-1`, as it is saved. Who
   asked is told `saved`, `not saved` or `not loaded`, with the slot; a save that makes no sense leaves the
   game going on (`a_save_that_makes_no_sense_is_refused_and_the_game_goes_on`).
+- **What a plugin holds outside parts is saved by a name it gives** (`Holding`, `Game::holds`, `holdings.rs`): a resource that is
+  copied as the game is saved, `handed_over` as a table and `taken_back` from one, with `STEPS` of its own for what
+  it wrote before. It names an entity by its id. It is put back last, over what the game was made with, and a save that says nothing
+  of it leaves that as it is (`a_save_from_before_a_plugin_held_anything_loads_and_one_the_plugin_refuses_does_not`).
+  A name nobody holds is kept and written back, as an unknown part is
+  (`what_a_plugin_holds_comes_back_with_a_save_and_outlives_a_game_without_the_plugin`). Two of one name are refused as the
+  game is made, and a number that is not finite is refused both ways, so nothing is saved that could not be loaded.
 - **`pause` stops the `Clock`**: no step runs and the world is silent, while frames go on with no time in
   them, so scripts and menus are heard (`a_game_that_is_paused_stands_still_and_hears_that_it_goes_on`).
 - **`Standing` is where a thing is in the world, `Place` where it is from its parent.**

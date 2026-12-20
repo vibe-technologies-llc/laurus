@@ -113,7 +113,10 @@ enum Granted {
     Here,
     Fills(bool),
     Leaves,
-    Elsewhere { path: PathBuf, saved: Option<Saved> },
+    Elsewhere {
+        path: PathBuf,
+        saved: Option<Box<Saved>>,
+    },
 }
 
 fn granted(playing: &mut Playing, wish: &Wish, makes: &Makes) -> Result<Granted> {
@@ -147,7 +150,7 @@ fn granted(playing: &mut Playing, wish: &Wish, makes: &Makes) -> Result<Granted>
             if !stage.is_of(&path) {
                 return Ok(Granted::Elsewhere {
                     path,
-                    saved: Some(saved),
+                    saved: Some(Box::new(saved)),
                 });
             }
 
@@ -518,7 +521,7 @@ impl Session {
                 game.world
                     .insert_resource(playing.stage.game.world.resource::<Kept>().clone());
 
-                return self.opens(&path, None, &played, (game, saved));
+                return self.opens(&path, None, &played, (game, saved.map(|saved| *saved)));
             }
         }
 

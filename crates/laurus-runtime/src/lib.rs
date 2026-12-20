@@ -16,6 +16,8 @@ mod hands;
 #[cfg(target_os = "linux")]
 mod held;
 #[cfg(target_os = "linux")]
+mod holdings;
+#[cfg(target_os = "linux")]
 mod icon;
 #[cfg(target_os = "linux")]
 mod interface;
@@ -94,6 +96,7 @@ pub use crate::{
     export::{Exported, exported, packed_beside},
     game::{Asked, Bound, Fixed, Game, Phase, Plugin, Revealed, Seat, Taped},
     held::Held,
+    holdings::Holding,
     icon::mark,
     interface::{Chosen, Pointing, Strokes, Unseen},
     making::{hills_into, plant_into},

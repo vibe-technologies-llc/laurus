@@ -110,6 +110,26 @@ pub enum Error {
         #[source]
         source: laurus_scene::Error,
     },
+    #[error("two plugins hold something under the name {name}")]
+    HeldTwice { name: &'static str },
+    #[error("what is held as {name} is written as nothing that could be taken back")]
+    HeldAsNothingKnown { name: &'static str },
+    #[error("what is held as {name} has a number that is none, or goes too deep")]
+    HeldUnsoundly { name: &'static str },
+    #[error(
+        "what is held as {name} was written by something newer, as version {held} where {known} is known"
+    )]
+    HeldFromTheFuture {
+        name: &'static str,
+        held: u32,
+        known: u32,
+    },
+    #[error("what is held as {name} is refused by who holds it")]
+    NotTakenBack {
+        name: &'static str,
+        #[source]
+        source: laurus_scene::Wrong,
+    },
     #[error(
         "the scene is neither beside the one first opened nor in its project, so no save can name it"
     )]
