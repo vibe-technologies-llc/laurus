@@ -18,6 +18,7 @@ mod ground;
 mod heavens;
 mod lasting;
 mod lights;
+mod likeness;
 mod murk;
 mod overlay;
 mod painter;
@@ -51,6 +52,7 @@ pub use crate::{
     fitting::Fitting,
     gpu::Gpu,
     ground::{Covered, Ground, Look, MOST_COVERS},
+    likeness::{Likeness, LikenessId},
     murk::{Form, Murk},
     overlay::{Area, Corner, Cover, Outlined, Outlines, Overlay, Piece, SheetId, Sheets, Standing},
     painter::Painter,

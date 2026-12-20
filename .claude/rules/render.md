@@ -739,9 +739,12 @@ replaced in the middle of play stalls nothing. A command buffer waits on the sam
 - **What is read once it lands comes back the same way** (`Graph::read_once_it_lands` of a picture,
   `Graph::read_records_once_they_land` of records, `Recorder::landed`), into buffers the flight keeps for the
   next time. Each is given a name by who asks: the tally of what was culled has one of its own (`THE_TALLY`)
-  that no question about what is seen is ever given.
+  that no question about what is seen is ever given, and so has the small picture kept beside a save (`THE_LIKENESS`).
+- **A likeness is the frame made small** (`likened.slang`, `likeness.rs`): the developed light before anything is laid over it, every
+  small pixel the mean of those beneath it, drawn only in a frame that was asked for one (`wants_a_likeness`). It is taken where
+  it has landed (`take_likenesses`), and who is about to stop drawing lands it with `wait_for_likenesses`.
 - **Reading a picture back waits for its frame to land**, so it is for tests and captures;
-  a frame that is presented reads nothing. A picture is of a `Format` named for what it holds;
+  a frame that is presented waits for nothing it reads. A picture is of a `Format` named for what it holds;
   tests draw into thirty-two bit floats, so what a shader wrote is compared without the
   rounding of a display format.
 

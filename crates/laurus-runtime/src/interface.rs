@@ -5,7 +5,7 @@ mod strokes;
 use std::{
     collections::BTreeSet,
     mem,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{Arc, mpsc::Receiver},
     time::Duration,
 };
@@ -35,6 +35,7 @@ use crate::{
     error::{Error, Result},
     game::{Asked, Bound},
     roots::Roots,
+    saves::picture_meant,
     stage::watched,
     verbs::tells_it_and_all_above,
     watch::{Eye, Watcher},
@@ -409,6 +410,8 @@ pub struct Screen {
     sheet_shown: Option<u64>,
     eye: Eye,
     written_again: Receiver<String>,
+    saves: PathBuf,
+    saved_again: Vec<String>,
     is_of_another_game: bool,
     pub is_hidden: bool,
 }
@@ -420,6 +423,8 @@ impl Screen {
         Self {
             eye,
             written_again,
+            saves: PathBuf::new(),
+            saved_again: Vec::new(),
             roots: Arc::new(roots),
             bringing: Bringing::default(),
             pictures_held: Vec::new(),
@@ -431,6 +436,24 @@ impl Screen {
             is_of_another_game: false,
             is_hidden: false,
         }
+    }
+
+    #[must_use]
+    pub fn showing_the_saves_in(self, folder: &Path) -> Self {
+        Self {
+            saves: folder.to_owned(),
+            ..self
+        }
+    }
+
+    pub fn shows_again(&mut self, picture: String) {
+        self.saved_again.push(picture);
+    }
+
+    fn brings(&mut self, picture: String) {
+        let kept_at = picture_meant(&self.saves, &picture);
+
+        self.bringing.brings(&self.roots, picture, kept_at);
     }
 
     pub fn shows_another_game(&mut self) {
@@ -551,9 +574,15 @@ impl Screen {
 
             while let Ok(file) = self.written_again.try_recv() {
                 if interface.picture(&file).is_some() {
-                    self.bringing.brings(&self.roots, file);
+                    self.brings(file);
                 } else {
                     self.brings_a_font(&file, &mut interface);
+                }
+            }
+
+            for picture in mem::take(&mut self.saved_again) {
+                if interface.picture(&picture).is_some() {
+                    self.brings(picture);
                 }
             }
 
@@ -565,7 +594,7 @@ impl Screen {
 
             for lacking in interface.pictures_lacking() {
                 self.eye.on(&lacking.file);
-                self.bringing.brings(&self.roots, lacking.file);
+                self.brings(lacking.file);
             }
 
             let lacking = interface.fonts_lacking();

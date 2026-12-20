@@ -20,6 +20,7 @@ use laurus_scene::Clock;
 
 use crate::{
     backend::{Pads, Sink, Window},
+    capture::SDR,
     course::{FillsTheScreen, Kept, Makes, Wish, Wished},
     error::{Error, Result},
     game::{Asked, Bound, Game, Seat},
@@ -157,6 +158,12 @@ fn granted(playing: &mut Playing, wish: &Wish, makes: &Makes) -> Result<Granted>
     }
 
     Ok(Granted::Here)
+}
+
+fn shows_its_likenesses(stage: &Stage, renderer: &mut Renderer) {
+    for likeness in renderer.take_likenesses() {
+        stage.is_shown(likeness);
+    }
 }
 
 impl Playing {
@@ -461,6 +468,15 @@ impl Session {
 
             Shown::Playing(mut playing) => {
                 playing.stage.keep_what_is_preferred();
+
+                if let Err(error) = self.renderer.wait_for_likenesses() {
+                    tracing::warn!(
+                        error = &error as &dyn std::error::Error,
+                        "what was saved last has no picture"
+                    );
+                }
+
+                shows_its_likenesses(&playing.stage, &mut self.renderer);
                 playing
                     .stage
                     .sounds
@@ -810,6 +826,10 @@ impl Session {
                         && !overseen.lets_the_pointer_go,
                 );
 
+                if playing.stage.is_about_to_be_saved() {
+                    self.renderer.wants_a_likeness(SDR);
+                }
+
                 let view = playing.view();
 
                 playing.stage.is_seen_by(&view, self.renderer.size());
@@ -880,6 +900,19 @@ impl Session {
             && let Some(seen) = self.renderer.take_what_was_seen()
         {
             hears_what_was_seen(&mut playing.stage.game.world, &seen);
+        }
+
+        if drawn == Drawn::Skipped {
+            self.renderer
+                .wait_for_likenesses()
+                .map_err(|source| Error::Render { source })?;
+        }
+
+        if let Shown::Playing(playing) = &mut self.shown {
+            let drawn = self.renderer.likeness_drawn();
+
+            playing.stage.is_pictured_as(drawn);
+            shows_its_likenesses(&playing.stage, &mut self.renderer);
         }
 
         if let (Shown::Playing(playing), Drawn::Presented) = (&mut self.shown, drawn)

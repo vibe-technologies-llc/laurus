@@ -249,6 +249,17 @@ gone = true
   (`a_slot_saved_to_again_and_loaded_at_once_comes_back_as_it_was_last_asked_for`), and a stage that goes waits for all it was asked to
   save, so none is lost to leaving (`a_save_asked_for_as_the_game_is_left_is_on_the_disk_whole`,
   `a_game_that_saves_and_leaves_at_once_is_saved`). More than `MOST_WAITING` slots at once make the frame wait.
+- **A save has a picture beside it**, `<slot>.png`, of the world as it looked in the frame the save was asked for, without what is
+  laid over it: 480 pixels at the longer side, in sRGB as a capture is. The session asks the renderer for it as it sees the wish
+  (`Renderer::wants_a_likeness`), it is read once it lands and made into a PNG by the same thread, so no frame waits
+  (`a_save_has_a_small_picture_beside_it_of_the_world_without_what_is_laid_over_it`). The save itself is there before it and never
+  depends on it: one that cannot be written is a warning in the log. `saved` is told after both. A picture of what the
+  slot held before goes first, and a game played with nothing drawn, or in the editor, makes none
+  (`a_save_made_with_nothing_drawn_has_no_picture_and_a_menu_shows_the_one_a_save_has`). The scribe's waits give up pictures still
+  coming before they wait, since the thread that waits is the one that would bring them; the session lets them land before it leaves a stage.
+- **`saves()` gives each save's `picture`**, `save:<slot>` or nothing, which is what a `picture` part takes as its `file`
+  (`interface.md`). It names a slot and no path (`a_picture_of_a_save_is_named_by_its_slot_and_never_climbs_out_of_the_folder`).
+  `remove_save` takes the picture too.
 - **What a plugin holds outside parts is saved by a name it gives** (`Holding`, `Game::holds`, `holdings.rs`): a resource that is
   copied as the game is saved, `handed_over` as a table and `taken_back` from one, with `STEPS` of its own for what
   it wrote before. It names an entity by its id. It is put back last, over what the game was made with, and a save that says nothing

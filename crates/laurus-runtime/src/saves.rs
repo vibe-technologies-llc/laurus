@@ -18,6 +18,7 @@ use bevy_ecs::{
 use glam::DVec3;
 use laurus_input::{Reads, is_a_word};
 use laurus_physics::Moving;
+use laurus_render::{Likeness, LikenessId};
 use laurus_scene::{Changes, Clock, Id, Known, Registry, Step, Whole, undated};
 use laurus_script::{Dice, Later, Resumes, Said, Telling};
 use toml::{Table, Value};
@@ -40,6 +41,8 @@ use crate::{
 
 const KIND: &str = "save";
 const EXTENSION: &str = "toml";
+const PICTURED_AS: &str = "png";
+const PICTURE_OF: &str = "save:";
 const STEPS: &[Step] = &[];
 const MOST_BYTES_OF_A_SAVE: u64 = 64 << 20;
 const MOST_SAVES: usize = 1000;
@@ -106,6 +109,16 @@ pub fn plain(name: &str) -> String {
     }
 }
 
+pub fn picture_meant(folder: &Path, file: &str) -> Option<PathBuf> {
+    let slot = Id::new(file.strip_prefix(PICTURE_OF)?).filter(|slot| !slot.is_inside())?;
+
+    (!folder.as_os_str().is_empty()).then(|| folder.join(slot.as_str()).with_extension(PICTURED_AS))
+}
+
+pub fn picture_named(slot: &Id) -> String {
+    format!("{PICTURE_OF}{slot}")
+}
+
 impl Saves {
     pub fn of_the_game_of(scene: &Path, project: Option<&Opened>, saves: &Path) -> Self {
         let project = project.map(|opened| opened.project.name.clone());
@@ -136,18 +149,18 @@ impl Saves {
 
         let mut all: Vec<_> = found
             .flatten()
-            .take(MOST_SAVES)
             .filter_map(|entry| {
                 let path = entry.path();
                 let slot = path.file_stem()?.to_str()?;
+
+                (path.extension()? == EXTENSION && Id::new(slot).is_some())
+                    .then(|| (slot.to_owned(), entry))
+            })
+            .take(MOST_SAVES)
+            .filter_map(|(slot, entry)| {
                 let written = entry.metadata().ok()?.modified().ok()?;
 
-                (path.extension()? == EXTENSION && Id::new(slot).is_some()).then(|| {
-                    (
-                        slot.to_owned(),
-                        now.duration_since(written).unwrap_or_default(),
-                    )
-                })
+                Some((slot, now.duration_since(written).unwrap_or_default()))
             })
             .collect();
 
@@ -157,17 +170,42 @@ impl Saves {
         all
     }
 
-    pub fn writes(&self, slot: &Id, taken: Taken, by: Option<Entity>) {
+    pub fn folder(&self) -> &Path {
+        &self.folder
+    }
+
+    pub fn picture_of(&self, slot: &str) -> Option<String> {
+        let named = picture_named(&Id::new(slot)?);
+
+        picture_meant(&self.folder, &named)?
+            .is_file()
+            .then_some(named)
+    }
+
+    pub fn writes(
+        &self,
+        slot: &Id,
+        (taken, likeness): (Taken, Option<LikenessId>),
+        by: Option<Entity>,
+    ) {
+        let path = self.path(slot);
+
         self.scribe.takes(Order {
             slot: slot.clone(),
-            path: self.path(slot),
+            picture: path.with_extension(PICTURED_AS),
+            path,
+            likeness,
             by: by.into_iter().collect(),
             taken,
         });
     }
 
+    pub fn is_shown(&self, likeness: Likeness) {
+        self.scribe.is_shown(likeness);
+    }
+
     pub fn wait_for(&self, slot: &Id) {
-        self.scribe.waits_for(slot);
+        self.scribe.waits_until_there(slot);
     }
 
     pub fn wait_for_all(&self) {
@@ -183,9 +221,16 @@ impl Saves {
     }
 
     pub fn forget(&self, slot: &Id) -> bool {
-        self.wait_for(slot);
+        if self.folder.as_os_str().is_empty() {
+            return false;
+        }
 
-        !self.folder.as_os_str().is_empty() && fs::remove_file(self.path(slot)).is_ok()
+        self.scribe.waits_until_done_with(slot);
+
+        let path = self.path(slot);
+
+        fs::remove_file(path.with_extension(PICTURED_AS)).ok();
+        fs::remove_file(path).is_ok()
     }
 }
 
@@ -518,5 +563,36 @@ impl Saved {
                 controls.also_asks(SCRIPTED, action.clone(), reads);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_picture_of_a_save_is_named_by_its_slot_and_never_climbs_out_of_the_folder() {
+        let folder = Path::new("saves/a game");
+        let slot = Id::new("slot-1").expect("an id");
+
+        assert_eq!(
+            picture_meant(folder, &picture_named(&slot)),
+            Some(folder.join("slot-1.png"))
+        );
+
+        for climbs in [
+            "save:",
+            "save:..",
+            "save:../slot-1",
+            "save:/etc/slot-1",
+            "save:other/slot-1",
+            "save:slot-1.png",
+            "slot-1",
+            "pictures/slot-1.png",
+        ] {
+            assert_eq!(picture_meant(folder, climbs), None, "{climbs}");
+        }
+
+        assert_eq!(picture_meant(Path::new(""), &picture_named(&slot)), None);
     }
 }

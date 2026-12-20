@@ -18,7 +18,11 @@ use laurus_vk::{
     Acquired, Device, Error as VulkanError, Graph, Instance, Recorder, Surface, Swapchain,
 };
 
-use crate::{gpu_is_skipped, hosted::Compositor, staging::Scratch};
+use crate::{
+    gpu_is_skipped,
+    hosted::Compositor,
+    staging::{Scratch, shown},
+};
 
 const SETTLES_WITHIN: Duration = Duration::from_secs(20);
 const FRAMES_SHOWN: usize = 5;
@@ -518,7 +522,7 @@ fn a_game_that_saves_and_leaves_at_once_is_saved() {
         .expect("a thread to open a scene on");
     session.run().expect("it is left");
 
-    let saved: Vec<PathBuf> = fs::read_dir(&folders.saves)
+    let mut saved: Vec<PathBuf> = fs::read_dir(&folders.saves)
         .expect("a folder of saves")
         .flatten()
         .flat_map(|game| fs::read_dir(game.path()).expect("a folder"))
@@ -526,8 +530,104 @@ fn a_game_that_saves_and_leaves_at_once_is_saved() {
         .map(|file| file.path())
         .collect();
 
-    assert_eq!(saved.len(), 1, "{saved:?}");
-    assert!(saved[0].ends_with("last.toml"), "{saved:?}");
+    saved.sort();
+
+    assert_eq!(saved.len(), 2, "{saved:?}");
+    assert!(saved[0].ends_with("last.png"), "{saved:?}");
+    assert!(saved[1].ends_with("last.toml"), "{saved:?}");
+}
+
+const BEHIND_RED: &str = r#"
+laurus = "scene"
+version = 1
+
+[sky]
+lux = 0.0
+
+[entities.square]
+place = { at = [10.0, 0.0, 0.0], bearing = 90.0, scale = 2.0 }
+model = { file = "models/square.gltf", nits = 100.0 }
+
+[entities.eyes]
+place = { at = [5.0, 1.0, 1.0], bearing = 90.0 }
+view = { field = 45.0 }
+
+[entities.cover]
+panel = { stands = "middle", wide = 5000.0, high = 5000.0, colour = [1.0, 0.0, 0.0], opacity = 1.0 }
+
+[entities.guide]
+script.file = "guide.rhai"
+"#;
+
+const SAVES_WHAT_IS_SEEN: &str = r#"
+let frames = 0;
+
+fn each_frame(seconds) {
+    frames += 1;
+
+    if frames == 20 { save("seen"); }
+}
+
+fn told(what, with_it) {
+    if what == "saved" && saves()[0].picture == "save:seen" { leave(); }
+}
+"#;
+
+#[test]
+fn a_save_has_a_small_picture_beside_it_of_the_world_without_what_is_laid_over_it() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let Some(compositor) = Compositor::hosted("1") else {
+        return;
+    };
+
+    let scratch = Scratch::with_a_scene();
+    let folders = scratch.folders();
+
+    fs::write(scratch.path("guide.rhai"), SAVES_WHAT_IS_SEEN).expect("a script");
+    fs::write(scratch.path("scene.toml"), BEHIND_RED).expect("a scene");
+
+    let mut session = session_in(&compositor);
+
+    session
+        .play(&scratch.path("scene.toml"), None, folders.clone(), || {
+            Ok(Game::default())
+        })
+        .expect("a thread to open a scene on");
+
+    let began = Instant::now();
+
+    while session.frame().expect("a frame") != Step::Closed {
+        assert!(began.elapsed() < SETTLES_WITHIN);
+    }
+
+    let complaints = session.complaints();
+
+    assert_eq!(complaints.heard, 0, "{:?}", complaints.kept);
+
+    let game = fs::read_dir(&folders.saves)
+        .expect("a folder of saves")
+        .flatten()
+        .next()
+        .expect("a game that was saved");
+
+    let (info, pixels) = shown(&game.path().join("seen.png"));
+
+    let at = |across: usize, down: usize| {
+        let first = down * info.line_size + across * 3;
+
+        [0, 1, 2].map(|part| pixels[first + part])
+    };
+
+    assert_eq!((info.width, info.height), (480, 360));
+    assert_eq!(info.color_type, png::ColorType::Rgb);
+
+    let [middle, corner] = [at(240, 180), at(2, 2)];
+
+    assert!(middle.iter().all(|part| *part > 100), "{middle:?}");
+    assert!(corner.iter().all(|part| *part < 10), "{corner:?}");
 }
 
 const FILLS_THE_SCREEN_AND_LEAVES: &str = r#"

@@ -155,20 +155,22 @@ fn slot(call: &Call<'_>) -> Refused<Id> {
 }
 
 fn saves(world: &World) -> Said {
-    let all = world.resource::<Saves>().all().into_iter();
+    let saves = world.resource::<Saves>();
 
-    Said::List(
-        all.map(|(name, ago)| {
-            Said::Table(
-                [
-                    ("name".to_owned(), Said::Text(name)),
-                    ("seconds_ago".to_owned(), Said::Number(ago.as_secs_f64())),
-                ]
-                .into(),
-            )
-        })
-        .collect(),
-    )
+    let all = saves.all().into_iter().map(|(name, ago)| {
+        let picture = saves.picture_of(&name).map_or(Said::Nothing, Said::Text);
+
+        Said::Table(
+            [
+                ("name".to_owned(), Said::Text(name)),
+                ("seconds_ago".to_owned(), Said::Number(ago.as_secs_f64())),
+                ("picture".to_owned(), picture),
+            ]
+            .into(),
+        )
+    });
+
+    Said::List(all.collect())
 }
 
 fn paused(world: &mut World, is_paused: bool) -> Said {

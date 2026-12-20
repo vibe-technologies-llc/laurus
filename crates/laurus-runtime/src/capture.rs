@@ -24,7 +24,7 @@ const HDR: ImageDescription = ImageDescription {
     },
     target: None,
 };
-const SDR: ImageDescription = ImageDescription {
+pub const SDR: ImageDescription = ImageDescription {
     transfer: Transfer::Srgb,
     ..ImageDescription::UNDESCRIBED
 };
@@ -85,15 +85,23 @@ fn samples(pixels: &[[f32; 4]], width: u32, hdr: bool) -> Vec<u8> {
     }
 }
 
-fn encoded(capture: &Capture<'_>, samples: &[u8]) -> std::result::Result<Vec<u8>, EncodingError> {
-    let (depth, described) = if capture.hdr {
+pub fn as_png(pixels: &[[f32; 4]], size: Size, hdr: bool) -> Result<Vec<u8>> {
+    encoded(&samples(pixels, size.width, hdr), size, hdr).map_err(|source| {
+        Error::EncodingACapture {
+            source: Box::new(source),
+        }
+    })
+}
+
+fn encoded(samples: &[u8], size: Size, hdr: bool) -> std::result::Result<Vec<u8>, EncodingError> {
+    let (depth, described) = if hdr {
         (BitDepth::Sixteen, DESCRIBED_AS_HDR)
     } else {
         (BitDepth::Eight, DESCRIBED_AS_SDR)
     };
     let mut bytes = Vec::new();
 
-    let mut encoder = png::Encoder::new(&mut bytes, capture.size.width, capture.size.height);
+    let mut encoder = png::Encoder::new(&mut bytes, size.width, size.height);
 
     encoder.set_color(ColorType::Rgb);
     encoder.set_depth(depth);
@@ -197,13 +205,7 @@ pub fn captured_under(
     };
     let filmed = filmed.map_err(render)?;
 
-    let bytes = encoded(
-        capture,
-        &samples(&filmed.developed, capture.size.width, capture.hdr),
-    )
-    .map_err(|source| Error::EncodingACapture {
-        source: Box::new(source),
-    })?;
+    let bytes = as_png(&filmed.developed, capture.size, capture.hdr)?;
 
     write_whole(capture.into, &[&bytes]).map_err(|source| Error::Asset { source })?;
 

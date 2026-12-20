@@ -21,8 +21,8 @@ use laurus_color::Primaries;
 use laurus_physics::Forms;
 use laurus_platform::Size;
 use laurus_render::{
-    Area, Clouds, Cone, Crowd, Exposure, Fog, Form, Found, Gpu, Lamp, Moon, Murk, Outlined,
-    Outlines, Overlay, Placings, Reveal, Scene, Sky, Stars, View, Wind, World,
+    Area, Clouds, Cone, Crowd, Exposure, Fog, Form, Found, Gpu, Lamp, Likeness, LikenessId, Moon,
+    Murk, Outlined, Outlines, Overlay, Placings, Reveal, Scene, Sky, Stars, View, Wind, World,
 };
 use laurus_scene::{
     self as scene, Clock, Id, Known, Name, Registry, Spot, Standing, Unfolded, Value, Whole,
@@ -51,7 +51,7 @@ use crate::{
         Afar, LooksFrom, Regions, from_where_one_looks, where_it_truly_is, with_the_regions,
     },
     roots::Roots,
-    saves::{self, Saved, Saves, Went},
+    saves::{self, Saved, Saves, Went, picture_named},
     scripts::ScriptFiles,
     sound::{Sound, Sounds},
     strewn::Strewing,
@@ -144,6 +144,7 @@ pub struct Stage {
     played: Played,
     saves: Saves,
     not_saved: Option<Error>,
+    pictured: Option<LikenessId>,
     project: Option<Opened>,
     watcher: Watcher,
     eye: Eye,
@@ -509,7 +510,7 @@ impl Stage {
 
         game.world.insert_resource(saves.clone());
 
-        let screen = Screen::new(gpu, roots.clone(), &watcher);
+        let screen = Screen::new(gpu, roots.clone(), &watcher).showing_the_saves_in(saves.folder());
         let mut scripts = ScriptFiles::within(roots.clone(), &watcher);
         let mut sounds = Sounds::within(roots.clone(), &watcher);
 
@@ -562,6 +563,7 @@ impl Stage {
             played,
             saves,
             not_saved: None,
+            pictured: None,
             project,
             watcher,
             eye,
@@ -901,9 +903,23 @@ impl Stage {
             saves::taken(world, regions, &scene, began, kept_before)
         });
 
-        self.saves.writes(slot, taken, by);
+        self.saves.writes(slot, (taken, self.pictured), by);
 
         Ok(())
+    }
+
+    pub(crate) fn is_about_to_be_saved(&self) -> bool {
+        let wished = &self.game.world.resource::<Wished>().0;
+
+        !self.is_still() && wished.iter().any(|wish| matches!(wish, Wish::Save { .. }))
+    }
+
+    pub(crate) const fn is_pictured_as(&mut self, likeness: Option<LikenessId>) {
+        self.pictured = likeness;
+    }
+
+    pub(crate) fn is_shown(&self, likeness: Likeness) {
+        self.saves.is_shown(likeness);
     }
 
     pub fn wait_for_its_saves(&mut self) -> Result<()> {
@@ -920,6 +936,8 @@ impl Stage {
     fn hears_how_its_saves_went(&mut self) {
         for Went { slot, by, how } in self.saves.take_how_it_went() {
             let what = if how.is_ok() { SAVED } else { NOT_SAVED };
+
+            self.screen.shows_again(picture_named(&slot));
 
             for by in by {
                 self.tells_of_a_slot(by, what, &slot);

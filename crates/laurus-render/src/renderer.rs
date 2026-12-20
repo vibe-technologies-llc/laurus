@@ -15,6 +15,7 @@ use crate::{
     error::{Error, Result},
     eye::{Eye, Shot},
     gpu::Gpu,
+    likeness::{Likeness, LikenessId, Likenesses},
     overlay::{Area, Cover, LIGHT, Layer, Under, unsignalled},
     painter::Painter,
     shaders::{Display, Pattern, Waiting, pattern, shown, waiting},
@@ -24,6 +25,7 @@ use crate::{
 
 const WORKING: Format = Format::FourHalves;
 const LONGEST_WAIT_FOR_AN_IMAGE: Duration = Duration::from_millis(250);
+const FRAMES_UNTIL_ALL_LANDED: usize = 3;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Drawn {
@@ -72,6 +74,7 @@ pub struct Renderer {
     underneath: Underneath,
     layer: Layer,
     sights: Sights,
+    likenesses: Likenesses,
     display: Display,
     swapchain: Swapchain,
     wanted: Size,
@@ -110,6 +113,7 @@ impl Renderer {
             },
             layer: Layer::new(&gpu, &swapchain.canvas())?,
             sights: Sights::new(&gpu)?,
+            likenesses: Likenesses::new(&gpu)?,
             display: display_for(&ImageDescription::UNDESCRIBED).ok_or(Error::NoDisplay)?,
             swapchain,
             wanted,
@@ -142,6 +146,34 @@ impl Renderer {
 
     pub fn take_what_was_seen(&mut self) -> Option<Vec<Seeable>> {
         self.sights.take_what_was_seen()
+    }
+
+    pub const fn wants_a_likeness(&mut self, pixels: ImageDescription) {
+        self.likenesses.wants(pixels);
+    }
+
+    pub const fn likeness_drawn(&self) -> Option<LikenessId> {
+        self.likenesses.drawn()
+    }
+
+    pub fn take_likenesses(&mut self) -> Vec<Likeness> {
+        self.likenesses.take_those_here()
+    }
+
+    pub fn wait_for_likenesses(&mut self) -> Result<()> {
+        for _ in 0..FRAMES_UNTIL_ALL_LANDED {
+            if !self.likenesses.are_coming() {
+                return Ok(());
+            }
+
+            self.recorder.run(Graph::new())?;
+            self.likenesses.hears(None, self.recorder.landed());
+            self.sights.hears(None, self.recorder.landed());
+        }
+
+        self.likenesses.none_will_come();
+
+        Ok(())
     }
 
     pub fn culled(&self) -> Option<Culled> {
@@ -214,6 +246,8 @@ impl Renderer {
     }
 
     pub fn draw_under(&mut self, showing: Showing<'_>, cover: Option<&Cover<'_>>) -> Result<Drawn> {
+        let likeness = self.likenesses.take_what_is_wanted();
+
         if self.wanted.width == 0 || self.wanted.height == 0 {
             return Ok(Drawn::Skipped);
         }
@@ -285,6 +319,7 @@ impl Renderer {
         let mut away = None;
         let mut silhouettes = None;
         let mut asked = None;
+        let mut likened = None;
 
         let under = if let Some((world, eye, readied)) = &seen {
             let painted = self.painter.painted(&mut graph, world, eye, readied)?;
@@ -297,6 +332,13 @@ impl Renderer {
 
             reading = pointing.map(|at| self.painter.found(&mut graph, &painted, at, size));
             asked = self.sights.looks(&mut graph, painted.away, looked_for);
+
+            likened = likeness.and_then(|pixels| {
+                let seen_as = (size, readied.view().white);
+
+                self.likenesses
+                    .likens(&mut graph, &painted, seen_as, &pixels)
+            });
 
             developed.developed(&mut graph, into, &painted, &display_under)
         } else {
@@ -345,6 +387,7 @@ impl Renderer {
         let ran = self.recorder.run(graph)?;
 
         self.sights.hears(asked, self.recorder.landed());
+        self.likenesses.hears(likened, self.recorder.landed());
         self.stale = ran.presented() == Some(Presented::Stale);
         self.found = reading.and_then(|reading| {
             let [number, metres_ahead, ..] = *ran.pixels(reading).first()?;

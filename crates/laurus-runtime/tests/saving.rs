@@ -1,6 +1,6 @@
 use std::{
     fmt::Write as _,
-    fs,
+    fs::{self, File},
     path::Path,
     sync::Arc,
     time::{Duration, Instant},
@@ -8,8 +8,8 @@ use std::{
 
 use bevy_ecs::resource::Resource;
 use laurus_runtime::{
-    Error, Folders, Game, Gpu, Holding, Kept, Plugin, Result, Saves, Stage, Validation,
-    without_a_window,
+    Capture, Error, Filming, Folders, Game, Gpu, Holding, Kept, Plugin, Result, Saves, Size, Stage,
+    Validation, captured, without_a_window,
 };
 use laurus_scene::{Id, Known, Place, Refused, Wrong};
 use laurus_script::Said;
@@ -18,7 +18,7 @@ use toml::{Table, Value};
 
 use crate::{
     gpu_is_skipped,
-    staging::{Scratch, gpu},
+    staging::{Scratch, gpu, shown},
 };
 
 const COINS: &str = "coins";
@@ -384,6 +384,108 @@ fn a_save_that_cannot_be_written_is_said_not_to_be_and_the_next_one_is_tried() {
     stage.advance(A_FRAME);
 
     assert_eq!(heard(&stage), ["not saved one of 0", "saved one of 1"]);
+}
+
+const SHOWS_ITS_SAVE: &str = r#"
+laurus = "scene"
+version = 1
+
+[entities.shown]
+panel.stands = "middle"
+picture = {}
+script.file = "shows.rhai"
+"#;
+
+const SHOWS_WHAT_HAS_A_PICTURE: &str = r#"
+let shown = "nothing";
+
+fn each_frame(seconds) {
+    for one in saves() {
+        if one.picture != () {
+            shown = one.picture;
+            me.picture.file = one.picture;
+        }
+    }
+
+    keep("heard", [shown]);
+}
+"#;
+
+const GREEN: [u8; 3] = [0, 255, 0];
+const OF_THE_MENU: Size = Size {
+    width: 64,
+    height: 64,
+};
+
+fn a_green_picture(path: &Path) {
+    let file = File::create(path).expect("a file");
+    let mut encoder = png::Encoder::new(file, OF_THE_MENU.width, OF_THE_MENU.height);
+
+    encoder.set_color(png::ColorType::Rgb);
+
+    let mut writer = encoder.write_header().expect("a picture");
+
+    writer
+        .write_image_data(&GREEN.repeat((OF_THE_MENU.width * OF_THE_MENU.height) as usize))
+        .expect("its pixels");
+    writer.finish().expect("a picture");
+}
+
+#[test]
+fn a_save_made_with_nothing_drawn_has_no_picture_and_a_menu_shows_the_one_a_save_has() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let scratch = Scratch::with_a_scene();
+    let gpu = gpu();
+    let slot = Id::new("one").expect("an id");
+    let into = scratch.path("menu.png");
+
+    fs::write(scratch.path("scene.toml"), SHOWS_ITS_SAVE).expect("a scene");
+    fs::write(scratch.path("shows.rhai"), SHOWS_WHAT_HAS_A_PICTURE).expect("a script");
+
+    let mut stage = opened(&gpu, &scratch, Game::default());
+
+    let saved = stage.game.world.resource::<Saves>().path(&slot);
+    let picture = saved.with_extension("png");
+
+    fs::create_dir_all(saved.parent().expect("a folder")).expect("a folder");
+    a_green_picture(&picture);
+    stage.save(&slot, None).expect("it is being saved");
+    stage.wait_for_its_saves().expect("it is saved");
+    stage.advance(A_FRAME);
+
+    assert!(saved.is_file());
+    assert!(!picture.exists());
+    assert_eq!(heard(&stage), ["nothing"]);
+
+    a_green_picture(&picture);
+    stage.advance(A_FRAME);
+
+    assert_eq!(heard(&stage), ["save:one"]);
+
+    let capture = Capture {
+        view: None,
+        size: OF_THE_MENU,
+        frames: 1,
+        filming: Filming::Settled,
+        hdr: false,
+        upscaler: None,
+        into: &into,
+    };
+
+    captured(&gpu, &mut stage, &capture).expect("a capture");
+
+    let (info, pixels) = shown(&into);
+
+    let middle = &pixels[32 * info.line_size + 32 * 3..][..3];
+
+    assert!(middle[1] > 200 && middle[0] < 60, "{middle:?}");
+
+    assert!(stage.game.world.resource::<Saves>().forget(&slot));
+    assert!(!saved.exists());
+    assert!(!picture.exists());
 }
 
 fn many(count: usize) -> String {

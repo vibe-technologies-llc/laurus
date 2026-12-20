@@ -112,6 +112,12 @@ pub enum Error {
     },
     #[error("the save {} would be {bytes} bytes long, which could not be loaded again", path.display())]
     SaveTooLarge { path: PathBuf, bytes: u64 },
+    #[error("the picture {} of a save that is no more could not be taken away", path.display())]
+    TakingAPictureAway {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
     #[error("two plugins hold something under the name {name}")]
     HeldTwice { name: &'static str },
     #[error("what is held as {name} is written as nothing that could be taken back")]

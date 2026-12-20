@@ -160,7 +160,7 @@ impl Bringing {
         self.coming = 0;
     }
 
-    pub fn brings(&mut self, roots: &Arc<Roots>, file: String) {
+    pub fn brings(&mut self, roots: &Arc<Roots>, file: String, kept_at: Option<PathBuf>) {
         let send = self.send.clone();
         let roots = Arc::clone(roots);
         let era = self.era;
@@ -168,8 +168,8 @@ impl Bringing {
         self.coming += 1;
 
         rayon::spawn(move || {
-            let picture = roots
-                .found(&file)
+            let picture = kept_at
+                .map_or_else(|| roots.found(&file), Ok)
                 .and_then(|path| Levels::read(path, Most::OF_AN_INTERFACE));
 
             drop(send.send(Come { file, picture, era }));

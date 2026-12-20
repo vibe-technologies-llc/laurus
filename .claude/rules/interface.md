@@ -58,6 +58,8 @@ the scene and neither the renderer nor a device. `interface.rs` of `laurus-runti
   shown when it has come, so no frame waits for one; a capture waits for all. Its texels are
   multiplied by what they cover before they are halved, so what is clear lends no colour to an edge.
 - It is followed as it is written again, and packed with a project, as a font is.
+- **`save:<slot>` is the picture beside a save** (`picture_meant`, `scene.md`): looked for in the game's own saves and nowhere else,
+  never packed, and read again as its slot is saved again.
 
 ## Labels
 
