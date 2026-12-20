@@ -1,5 +1,6 @@
 mod data;
 mod document;
+mod folded;
 mod laying;
 mod moving;
 mod shape;
@@ -39,8 +40,9 @@ use crate::{
     tidied::Tidied,
 };
 
-const READ_EXTENSIONS: [&str; 14] = [
+const READ_EXTENSIONS: [&str; 15] = [
     "EXT_meshopt_compression",
+    "KHR_draco_mesh_compression",
     "KHR_lights_punctual",
     "KHR_materials_diffuse_transmission",
     "KHR_materials_emissive_strength",

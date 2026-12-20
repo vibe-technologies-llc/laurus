@@ -1,4 +1,4 @@
-use std::{borrow::Cow, io::Read, path::Path};
+use std::{borrow::Cow, collections::BTreeMap, io::Read, path::Path};
 
 use rayon::prelude::*;
 
@@ -7,7 +7,8 @@ use crate::{
     files,
     folder::Folder,
     gltf::{
-        document::{Accessor, Document, Sparse, Squeezing},
+        document::{Document, Sparse, Squeezing},
+        folded::{Column, promised_by, unfolded},
         squeezed::Squeezed,
     },
     stored::read_whole,
@@ -20,14 +21,14 @@ const BYTES_BEFORE_THE_JSON: usize = 20;
 const JSON_CHUNK: u32 = 0x4E4F_534A;
 const BINARY_CHUNK: u32 = 0x004E_4942;
 const MOST_BYTES: u64 = 4 << 30;
-const MOST_BYTES_OUT_OF_NOTHING: usize = 256 << 20;
+pub const MOST_BYTES_OUT_OF_NOTHING: usize = 256 << 20;
 
-const BYTE: u32 = 5120;
-const UNSIGNED_BYTE: u32 = 5121;
-const SHORT: u32 = 5122;
-const UNSIGNED_SHORT: u32 = 5123;
-const UNSIGNED_INT: u32 = 5125;
-const FLOAT: u32 = 5126;
+pub const BYTE: u32 = 5120;
+pub const UNSIGNED_BYTE: u32 = 5121;
+pub const SHORT: u32 = 5122;
+pub const UNSIGNED_SHORT: u32 = 5123;
+pub const UNSIGNED_INT: u32 = 5125;
+pub const FLOAT: u32 = 5126;
 
 const ALPHA: usize = 3;
 
@@ -40,6 +41,8 @@ pub struct Data<'a> {
     pub document: &'a Document,
     buffers: Vec<Vec<u8>>,
     unpacked: Vec<Option<Vec<u8>>>,
+    columns: BTreeMap<usize, Column>,
+    triangles: BTreeMap<usize, Vec<u32>>,
 }
 
 struct Span<'a> {
@@ -47,7 +50,8 @@ struct Span<'a> {
     stride: usize,
     count: usize,
     components: usize,
-    accessor: &'a Accessor,
+    kind: u32,
+    is_normalized: bool,
 }
 
 impl Source {
@@ -217,6 +221,8 @@ impl<'a> Data<'a> {
             document,
             buffers,
             unpacked: Vec::new(),
+            columns: BTreeMap::new(),
+            triangles: BTreeMap::new(),
         };
 
         data.unpacked = document
@@ -231,7 +237,35 @@ impl<'a> Data<'a> {
             })
             .collect::<Result<_>>()?;
 
+        data.unfold()?;
+
         Ok(data)
+    }
+
+    fn unfold(&mut self) -> Result<()> {
+        let bytes_held = self.buffers.iter().map(Vec::len).sum();
+        let all = promised_by(self.document, bytes_held)?
+            .par_iter()
+            .map(|(view, promised)| {
+                let (bytes, _) = self.view(*view)?;
+
+                unfolded(*view, bytes, promised).map(|unfolded| (*view, unfolded))
+            })
+            .collect::<Result<Vec<_>>>()?;
+
+        for (view, unfolded) in all {
+            self.triangles.insert(view, unfolded.triangles);
+            self.columns.extend(unfolded.columns);
+        }
+
+        Ok(())
+    }
+
+    pub fn triangles_in(&self, view: usize) -> Result<Vec<u32>> {
+        self.triangles
+            .get(&view)
+            .cloned()
+            .ok_or(Error::DamagedView { index: view })
     }
 
     fn unsqueezed(&self, index: usize, wanted: usize, squeezing: &Squeezing) -> Result<Vec<u8>> {
@@ -364,6 +398,19 @@ impl<'a> Data<'a> {
             index,
         };
 
+        if let Some(column) = self.columns.get(&index) {
+            let stride = bytes_of(column.kind).unwrap_or(1) * column.components.max(1);
+
+            return Ok(Span {
+                bytes: Cow::Borrowed(&column.bytes),
+                stride,
+                count: column.bytes.len() / stride,
+                components: column.components,
+                kind: column.kind,
+                is_normalized: accessor.normalized,
+            });
+        }
+
         let width = bytes_of(accessor.component_type).ok_or(Error::Unsupported(
             Unsupported::ComponentType(accessor.component_type),
         ))?;
@@ -375,7 +422,8 @@ impl<'a> Data<'a> {
             stride,
             count: accessor.count,
             components,
-            accessor,
+            kind: accessor.component_type,
+            is_normalized: accessor.normalized,
         };
 
         let mended = |base| {
@@ -417,7 +465,7 @@ impl<'a> Data<'a> {
 
     pub fn floats<const N: usize>(&self, index: usize) -> Result<Vec<[f32; N]>> {
         let span = self.span(index)?;
-        let kind = span.accessor.component_type;
+        let kind = span.kind;
         let width = bytes_of(kind).unwrap_or(1);
 
         if span.components < N {
@@ -432,7 +480,7 @@ impl<'a> Data<'a> {
                 let bytes = &span.bytes[at * span.stride..];
 
                 std::array::from_fn(|part| {
-                    component(kind, span.accessor.normalized, &bytes[part * width..])
+                    component(kind, span.is_normalized, &bytes[part * width..])
                 })
             })
             .collect())
@@ -453,7 +501,7 @@ impl<'a> Data<'a> {
 
     pub fn indices(&self, index: usize) -> Result<Vec<u32>> {
         let span = self.span(index)?;
-        let kind = span.accessor.component_type;
+        let kind = span.kind;
 
         (0..span.count)
             .map(|at| {
@@ -465,7 +513,7 @@ impl<'a> Data<'a> {
 
     pub fn tints(&self, index: usize) -> Result<Vec<[f32; 4]>> {
         let span = self.span(index)?;
-        let kind = span.accessor.component_type;
+        let kind = span.kind;
         let width = bytes_of(kind).unwrap_or(1);
         let has_alpha = span.components > ALPHA;
 

@@ -1,5 +1,7 @@
 use std::{io, path::PathBuf};
 
+use draco_core::DracoError;
+
 use crate::stored::Kind;
 
 pub type Result<T> = std::result::Result<T, Error>;
@@ -35,8 +37,6 @@ pub enum Unsupported {
     ComponentType(u32),
     #[error("a primitive mode of {0}")]
     PrimitiveMode(u32),
-    #[error("meshes compressed with an extension")]
-    CompressedMeshes,
     #[error("an image coded as none of PNG, JPEG and DDS")]
     ImageCoding,
     #[error("a DDS file in DXGI format {0}")]
@@ -101,6 +101,14 @@ pub enum Error {
     },
     #[error("buffer view {index} is compressed and does not unpack into what it says it holds")]
     DamagedView { index: usize },
+    #[error("buffer view {view} holds a compressed mesh that cannot be unpacked")]
+    DamagedMesh {
+        view: usize,
+        #[source]
+        source: DracoError,
+    },
+    #[error("accessor {accessor} is unpacked out of compressed meshes in two ways")]
+    UnfoldedTwice { accessor: usize },
     #[error("{part:?} {index} holds a number that is not finite")]
     NotFinite { part: Part, index: usize },
     #[error("mesh {mesh} has attributes of different lengths, or none for its positions")]

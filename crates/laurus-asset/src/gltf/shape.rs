@@ -15,7 +15,6 @@ const TINTS: &str = "COLOR_0";
 const TRIANGLES: u32 = 4;
 const STRIP: u32 = 5;
 const FAN: u32 = 6;
-const COMPRESSING: &str = "KHR_draco_mesh_compression";
 const MOST_SETS_OF_JOINTS: usize = 4;
 
 pub struct Dressing<'a> {
@@ -174,17 +173,14 @@ pub fn rough_of(
         layings,
     }: &Dressing<'_>,
 ) -> Result<Rough> {
-    if primitive.extensions.contains_key(COMPRESSING) {
-        return Err(Error::Unsupported(Unsupported::CompressedMeshes));
-    }
-
     let uneven = || Error::UnevenMesh { mesh };
 
     let places = data.finite_floats::<3>(primitive.attribute("POSITION").ok_or_else(uneven)?)?;
     let count = u32::try_from(places.len()).map_err(|_| uneven())?;
-    let indices = match primitive.indices {
-        Some(indices) => data.indices(indices)?,
-        None => (0..count).collect(),
+    let (mode, indices) = match (&primitive.extensions.folding, primitive.indices) {
+        (Some(folding), _) => (TRIANGLES, data.triangles_in(folding.buffer_view)?),
+        (None, Some(indices)) => (primitive.mode, data.indices(indices)?),
+        (None, None) => (primitive.mode, (0..count).collect()),
     };
 
     if let Some(corner) = indices.iter().copied().find(|index| *index >= count) {
@@ -194,7 +190,7 @@ pub fn rough_of(
         });
     }
 
-    let mut indices = in_triangles(primitive.mode, indices)?;
+    let mut indices = in_triangles(mode, indices)?;
 
     indices.truncate(indices.len() / 3 * 3);
 

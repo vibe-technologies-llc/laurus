@@ -73,6 +73,11 @@ Independent blocks let a sound seek and a model load without inflating the rest 
 into a bounded slice needs no frame wrapper, dictionary or length supplied by the codec. A block that
 does not shrink stays plain. The working library stays uncompressed for repeated local loads.
 
+Draco's meshes are unfolded by **`draco-core`**, its decoder alone: fifty thousand lines that forbid `unsafe`, keep the
+limits they are given and, over the meshes of ten of Khronos's folded samples and six hundred thousand damaged copies of
+them, neither panicked nor took more than a few megabytes. Its encoder is asked for by the tests of `laurus-asset` alone. What decodes
+streams older than 2.2, the one version glTF allows, stays off.
+
 Tangents are **`bevy_mikktspace`**'s: normal maps are baked in that one algorithm, down to the order it meets corners
 in, so it is taken and not written again. It forbids `unsafe`, is held to the C original by its tests, and its two
 `corrected` features mend a comparison of the original's and what it makes of a corner that is no number. Ordering for the vertex cache is our own:

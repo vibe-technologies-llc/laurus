@@ -11,6 +11,7 @@ doctest = false
 [dependencies]
 bevy_mikktspace.workspace = true
 blake3.workspace = true
+draco-core.workspace = true
 glam.workspace = true
 laurus-color.workspace = true
 laurus-core.workspace = true
@@ -24,6 +25,9 @@ thiserror.workspace = true
 tracing.workspace = true
 zune-core.workspace = true
 zune-jpeg.workspace = true
+
+[dev-dependencies]
+draco-core = { workspace = true, features = ["encoder"] }
 
 [[test]]
 name = "suite"

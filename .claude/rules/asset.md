@@ -31,8 +31,8 @@ result. It knows nothing of the GPU: what the two share is vocabulary in `laurus
   published crate does not read quantised attributes or what extensions carry without going
   around it. Read beyond the core: punctual lights, emissive strength, specular and gloss, specular (both factors and
   both textures), transmission, index of refraction, volume, diffuse transmission (the share alone: its own colour is not
-  read), unlit, texture transforms, quantised meshes, meshopt's compression and textures in DDS. A document that requires
-  anything else is `NeedsExtension`, never half read.
+  read), unlit, texture transforms, quantised meshes, meshopt's and Draco's compression and textures in DDS. A document that
+  requires anything else is `NeedsExtension`, never half read.
 - **A link stays inside the folder of its document** (`a_link_stays_inside_its_folder`), counts and
   offsets are checked before they are used, and nodes are walked with a list and a mark, so a
   tangle is `TangledNodes` and no depth overflows.
@@ -67,6 +67,12 @@ result. It knows nothing of the GPU: what the two share is vocabulary in `laurus
   its size, ends early or late, or says what the specification calls invalid is `DamagedView`. No crate was worth taking:
   the one in pure Rust is all of meshoptimizer, and agrees with ours on every stream of its encoders, but that a filter
   may round half a step the other way.
+- **Draco's compression is undone by `draco-core`** (`folded.rs`), one thread to a mesh and the meshes side by side.
+  Each folded mesh is unfolded before anything is read, and its columns stand in for the accessors that name them, so
+  the rest of the reader knows nothing of it; its triangles are a list whatever mode the primitive says. The accessors
+  are what the file promises: a mesh that unfolds into more is `DamagedMesh`, and all of them together may promise
+  `MOST_BYTES_OUT_OF_NOTHING` or a thousandfold of the document's bytes, whichever is more.
+  An accessor that two of them would fill otherwise is `UnfoldedTwice`.
 - **What asks for no light is matt and reflects nothing** (`KHR_materials_unlit`). Its colour is no brightness a world in
   nits could give it, and what is written so is mostly scans and drawings, which are to stand in the scene's light.
 - **An index past the most the renderer bends light by reflects by its colour** (`reflects_of`): converters write 1000,
