@@ -1,5 +1,6 @@
 #![cfg(target_os = "linux")]
 
+mod cooking;
 #[path = "../../laurus-wayland/tests/hosted.rs"]
 mod hosted;
 mod many;

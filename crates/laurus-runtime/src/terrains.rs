@@ -19,7 +19,7 @@ use laurus_physics::{Cast, Forms, Solid};
 use laurus_render::{MeshId, ParcelId, Placing, World};
 use laurus_scene::{Ground as Cover, Id, Standing, Terrain};
 
-pub use crate::terrains::bringing::Shaped;
+pub use crate::terrains::bringing::{Shaped, pictures_of};
 use crate::{
     error::{Error, Result},
     hands::{IN_ITS_TIME, SOON},

@@ -1,0 +1,311 @@
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::{self, Path, PathBuf},
+    sync::atomic::{AtomicUsize, Ordering},
+    thread,
+    time::{Duration, Instant},
+};
+
+use laurus_asset::{Library, Made, Role, Swept, files, imported, links_of};
+use parking_lot::{Condvar, Mutex};
+
+use crate::{
+    error::{Error, Result},
+    gathered::Gathered,
+    project::Opened,
+    stage::Folders,
+};
+
+const COOKED_AT_ONCE: usize = 4;
+const MOST_BYTES_OF_SOURCES_AT_ONCE: u64 = 1 << 30;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Is {
+    Model,
+    Picture(Role),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ToCook {
+    pub named: String,
+    pub path: PathBuf,
+    pub is: Is,
+}
+
+#[derive(Clone, Debug)]
+pub struct OnItsShelf {
+    pub path: PathBuf,
+    pub textures: Vec<PathBuf>,
+    pub made: Made,
+    pub took: Duration,
+}
+
+#[derive(Debug)]
+pub enum OneCooked<'a> {
+    Made {
+        file: &'a str,
+        bytes: u64,
+        took: Duration,
+    },
+    Failed {
+        file: &'a str,
+        error: &'a Error,
+    },
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct CookedAhead {
+    pub made: usize,
+    pub there_before: usize,
+    pub failed: usize,
+    pub bytes: u64,
+    pub took: Duration,
+    pub missing: BTreeSet<String>,
+}
+
+#[derive(Default)]
+struct Room {
+    taken: Mutex<u64>,
+    freed: Condvar,
+}
+
+struct Taken<'a> {
+    room: &'a Room,
+    bytes: u64,
+}
+
+impl Room {
+    fn for_as_many(&self, bytes: u64) -> Taken<'_> {
+        let mut taken = self.taken.lock();
+
+        while *taken > 0 && taken.saturating_add(bytes) > MOST_BYTES_OF_SOURCES_AT_ONCE {
+            self.freed.wait(&mut taken);
+        }
+
+        *taken = taken.saturating_add(bytes);
+
+        Taken { room: self, bytes }
+    }
+}
+
+impl Drop for Taken<'_> {
+    fn drop(&mut self) {
+        let mut taken = self.room.taken.lock();
+
+        *taken = taken.saturating_sub(self.bytes);
+        self.room.freed.notify_all();
+    }
+}
+
+impl ToCook {
+    fn bytes_of_its_sources(&self) -> u64 {
+        let linked = match self.is {
+            Is::Model => links_of(&self.path).unwrap_or_default(),
+            Is::Picture(_) => Vec::new(),
+        };
+
+        linked
+            .iter()
+            .chain([&self.path])
+            .filter_map(|path| files::bytes_of(path).ok())
+            .sum()
+    }
+
+    fn cooked(&self, library: &Library) -> Result<OnItsShelf> {
+        let began = Instant::now();
+        let asset = |source| Error::Asset { source };
+
+        let (path, textures, made) = match self.is {
+            Is::Model => {
+                let cooked = imported(&self.path, library).map_err(asset)?;
+                let textures = cooked
+                    .it
+                    .textures
+                    .iter()
+                    .map(|name| library.path_of_texture(name))
+                    .collect();
+
+                (library.path_of_model(&cooked.name), textures, cooked.made)
+            }
+
+            Is::Picture(role) => {
+                let cooked = library.picture(&self.path, role).map_err(asset)?;
+
+                (
+                    library.path_of_picture(&cooked.name),
+                    Vec::new(),
+                    cooked.made,
+                )
+            }
+        };
+
+        Ok(OnItsShelf {
+            path,
+            textures,
+            made,
+            took: began.elapsed(),
+        })
+    }
+}
+
+impl OnItsShelf {
+    pub fn files(&self) -> impl Iterator<Item = &PathBuf> {
+        self.textures.iter().chain([&self.path])
+    }
+}
+
+fn bytes_together<'a>(files: impl IntoIterator<Item = &'a PathBuf>) -> u64 {
+    files
+        .into_iter()
+        .filter_map(|path| files::bytes_of(path).ok())
+        .sum()
+}
+
+pub fn to_cook(
+    models: BTreeMap<String, PathBuf>,
+    pictures: BTreeMap<(PathBuf, Role), String>,
+) -> Vec<ToCook> {
+    let models = models.into_iter().map(|(named, path)| ToCook {
+        named,
+        path,
+        is: Is::Model,
+    });
+    let pictures = pictures.into_iter().map(|((path, role), named)| ToCook {
+        named,
+        path,
+        is: Is::Picture(role),
+    });
+
+    models.chain(pictures).collect()
+}
+
+pub fn all_cooked(
+    all: &[ToCook],
+    library: &Library,
+    told: impl Fn(&ToCook, &Result<OnItsShelf>) + Sync,
+) -> Vec<Result<OnItsShelf>> {
+    let next = AtomicUsize::new(0);
+    let room = Room::default();
+    let cooked = Mutex::new(BTreeMap::new());
+
+    let cooks = || {
+        while let nth = next.fetch_add(1, Ordering::Relaxed)
+            && let Some(one) = all.get(nth)
+        {
+            let taken = room.for_as_many(one.bytes_of_its_sources());
+            let done = one.cooked(library);
+
+            drop(taken);
+            told(one, &done);
+            cooked.lock().insert(nth, done);
+        }
+    };
+
+    thread::scope(|scope| {
+        for _ in 0..all.len().min(COOKED_AT_ONCE) {
+            scope.spawn(cooks);
+        }
+    });
+
+    cooked.into_inner().into_values().collect()
+}
+
+pub fn cooked_ahead(
+    project: &Path,
+    folders: &Folders,
+    told: impl Fn(OneCooked<'_>) + Sync,
+) -> Result<CookedAhead> {
+    let began = Instant::now();
+    let project = path::absolute(project).map_err(|source| Error::ReadingAFolder {
+        path: project.to_owned(),
+        source,
+    })?;
+
+    let opened = Opened::at(&project)?;
+    let Gathered {
+        models,
+        pictures,
+        missing,
+        ..
+    } = Gathered::of(&opened, &folders.sources, None)?;
+
+    let all = all_cooked(
+        &to_cook(models, pictures),
+        &Library::in_folder(&folders.library),
+        |one, done| match done {
+            Ok(shelved) if shelved.made == Made::JustNow => told(OneCooked::Made {
+                file: &one.named,
+                bytes: bytes_together(shelved.files()),
+                took: shelved.took,
+            }),
+
+            Ok(_) => {}
+
+            Err(error) => told(OneCooked::Failed {
+                file: &one.named,
+                error,
+            }),
+        },
+    );
+
+    let shelved: Vec<&OnItsShelf> = all.iter().flatten().collect();
+    let made = shelved
+        .iter()
+        .filter(|shelved| shelved.made == Made::JustNow)
+        .count();
+    let files: BTreeSet<&PathBuf> = shelved.iter().flat_map(|shelved| shelved.files()).collect();
+
+    Ok(CookedAhead {
+        made,
+        there_before: shelved.len() - made,
+        failed: all.len() - shelved.len(),
+        bytes: bytes_together(files),
+        took: began.elapsed(),
+        missing,
+    })
+}
+
+pub fn stale_in_the_library(folders: &Folders, unused_for: Duration) -> Result<Swept> {
+    Library::in_folder(&folders.library)
+        .stale(unused_for)
+        .map_err(|source| Error::Library { source })
+}
+
+pub fn library_swept(folders: &Folders, unused_for: Duration) -> Result<Swept> {
+    Library::in_folder(&folders.library)
+        .swept(unused_for)
+        .map_err(|source| Error::Library { source })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{thread, time::Duration};
+
+    use super::{MOST_BYTES_OF_SOURCES_AT_ONCE, Room};
+
+    #[test]
+    fn what_is_too_large_waits_for_the_rest_and_is_cooked_alone() {
+        const TOO_LARGE: u64 = MOST_BYTES_OF_SOURCES_AT_ONCE * 2;
+
+        let room = Room::default();
+        let first = room.for_as_many(1);
+
+        thread::scope(|scope| {
+            let large = scope.spawn(|| {
+                let _all_of_it = room.for_as_many(TOO_LARGE);
+
+                *room.taken.lock()
+            });
+
+            thread::sleep(Duration::from_millis(20));
+
+            assert!(!large.is_finished());
+
+            drop(first);
+
+            assert_eq!(large.join().expect("it was let in"), TOO_LARGE);
+        });
+
+        assert_eq!(*room.taken.lock(), 0);
+    }
+}

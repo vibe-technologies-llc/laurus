@@ -239,6 +239,14 @@ fn all_cut(
         .collect())
 }
 
+pub fn pictures_of(cover: &Cover) -> [(&str, Role); 3] {
+    [
+        (&cover.colour, Role::Colour),
+        (&cover.relief, Role::Normal),
+        (&cover.rough, Role::RoughnessAndMetalness),
+    ]
+}
+
 impl Reshaping {
     fn reshaped(self) -> laurus_render::Result<Reshaped> {
         let Self {
@@ -396,10 +404,15 @@ impl Bringer {
             || {
                 covers
                     .par_iter()
-                    .map(|cover| Pictures {
-                        colour: self.picture(&cover.colour, Role::Colour),
-                        relief: self.picture(&cover.relief, Role::Normal),
-                        rough: self.picture(&cover.rough, Role::RoughnessAndMetalness),
+                    .map(|cover| {
+                        let [colour, relief, rough] =
+                            pictures_of(cover).map(|(file, role)| self.picture(file, role));
+
+                        Pictures {
+                            colour,
+                            relief,
+                            rough,
+                        }
                     })
                     .collect::<Vec<_>>()
             },

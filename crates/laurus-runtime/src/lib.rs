@@ -5,6 +5,8 @@ mod bindings;
 #[cfg(target_os = "linux")]
 mod capture;
 #[cfg(target_os = "linux")]
+mod cook;
+#[cfg(target_os = "linux")]
 mod course;
 #[cfg(target_os = "linux")]
 mod error;
@@ -12,6 +14,8 @@ mod error;
 mod export;
 #[cfg(target_os = "linux")]
 mod game;
+#[cfg(target_os = "linux")]
+mod gathered;
 mod hands;
 #[cfg(target_os = "linux")]
 mod held;
@@ -76,7 +80,7 @@ mod walk;
 mod watch;
 mod water;
 
-pub use laurus_asset::Plant;
+pub use laurus_asset::{Plant, Stale, Swept, Why};
 pub use laurus_input::{Binding, Source};
 pub use laurus_interface::INTER;
 pub use laurus_platform::{Event, Extent, Key, Press, Request, Rumble, Size};
@@ -92,6 +96,7 @@ pub use crate::{
         Capture, Filming, account_into, captured, captured_under, without_a_window,
         without_a_window_beside,
     },
+    cook::{CookedAhead, OneCooked, cooked_ahead, library_swept, stale_in_the_library},
     course::{Kept, Makes, Wish, Wished},
     error::{Error, Result},
     export::{Exported, exported, packed_beside},

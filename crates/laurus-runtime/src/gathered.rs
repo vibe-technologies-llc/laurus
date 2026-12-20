@@ -1,0 +1,265 @@
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fs, iter,
+    path::{Path, PathBuf},
+};
+
+use laurus_asset::{Role, files, links_of};
+use laurus_interface::{Picture, Words};
+use laurus_scene::{Ground, Model, Registry, Scene, Strewn, Terrain};
+use laurus_script::{Script, files_used_by};
+
+use crate::{
+    error::{Error, Result},
+    export::GAME,
+    game::Game,
+    motion::Motion,
+    project::Opened,
+    roots::Roots,
+    sound::Sound,
+    terrains::pictures_of,
+};
+
+const DEEPEST: usize = 32;
+
+#[derive(Debug, Default)]
+pub struct Gathered {
+    pub plain: BTreeMap<String, PathBuf>,
+    pub models: BTreeMap<String, PathBuf>,
+    pub pictures: BTreeMap<(PathBuf, Role), String>,
+    pub missing: BTreeSet<String>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Is {
+    Scene,
+    Model,
+    Script,
+    Plain,
+}
+
+struct Gathering<'a> {
+    opened: &'a Opened,
+    sources: &'a Path,
+    registry: Registry,
+    gathered: Gathered,
+}
+
+fn kind_of(path: &Path) -> Is {
+    match path.extension().and_then(|extension| extension.to_str()) {
+        Some("gltf" | "glb") => Is::Model,
+        Some("toml") => Is::Scene,
+        Some("rhai") => Is::Script,
+        _ => Is::Plain,
+    }
+}
+
+pub fn named_within(folder: &Path, path: &Path) -> Option<String> {
+    let parts: Option<Vec<&str>> = path
+        .strip_prefix(folder)
+        .ok()?
+        .iter()
+        .map(|part| part.to_str())
+        .collect();
+
+    Some(parts?.join("/"))
+}
+
+fn files_in(
+    folder: &Path,
+    but_not: Option<&Path>,
+    deep: usize,
+    all: &mut Vec<PathBuf>,
+) -> Result<()> {
+    let reading = |source| Error::ReadingAFolder {
+        path: folder.to_owned(),
+        source,
+    };
+
+    for entry in fs::read_dir(folder).map_err(reading)? {
+        let entry = entry.map_err(reading)?;
+        let path = entry.path();
+        let is = entry.file_type().map_err(reading)?;
+        let is_hidden = entry.file_name().as_encoded_bytes().starts_with(b".");
+
+        if is_hidden || but_not == Some(&path) {
+            continue;
+        }
+
+        if is.is_file() {
+            all.push(path);
+        } else if is.is_dir() && deep < DEEPEST && !path.join(GAME).is_file() {
+            files_in(&path, but_not, deep + 1, all)?;
+        }
+    }
+
+    Ok(())
+}
+
+fn files_asked_for(scene: &Scene) -> BTreeSet<String> {
+    scene
+        .entities
+        .values()
+        .flat_map(|entity| {
+            let ground = entity.part::<Ground>().unwrap_or_default();
+            let strewn = entity.part::<Strewn>().unwrap_or_default();
+
+            [
+                entity.part::<Terrain>().map(|terrain| terrain.heights),
+                Some(ground.colour),
+                Some(ground.relief),
+                Some(ground.rough),
+                Some(ground.painted),
+                Some(strewn.model),
+                Some(strewn.painted),
+                entity.from.clone(),
+                entity.part::<Model>().map(|model| model.file),
+                entity.part::<Motion>().map(|motion| motion.clips_of),
+                entity.part::<Sound>().map(|sound| sound.file),
+                entity.part::<Script>().map(|script| script.file),
+                entity.part::<Words>().map(|words| words.font),
+                entity.part::<Picture>().map(|picture| picture.file),
+            ]
+        })
+        .flatten()
+        .filter(|file| !file.is_empty())
+        .collect()
+}
+
+fn pictures_laid_on_grounds(scene: &Scene) -> BTreeSet<(String, Role)> {
+    scene
+        .entities
+        .values()
+        .filter_map(|entity| entity.part::<Ground>())
+        .flat_map(|ground| pictures_of(&ground).map(|(file, role)| (file.to_owned(), role)))
+        .filter(|(file, _)| !file.is_empty())
+        .collect()
+}
+
+impl Gathering<'_> {
+    fn has(&self, name: &str) -> bool {
+        self.gathered.plain.contains_key(name) || self.gathered.models.contains_key(name)
+    }
+
+    fn roots_around(&self, by: &Path) -> Vec<Roots> {
+        let within_the_project = by
+            .ancestors()
+            .take_while(|above| *above != self.opened.folder);
+
+        iter::once(by)
+            .chain(within_the_project.skip(1))
+            .map(|by| Roots::of(by, Some(self.opened), self.sources))
+            .collect()
+    }
+
+    fn read(&self, path: &Path) -> Option<Scene> {
+        let text = files::read_to_string(path).ok()?;
+
+        Scene::read(&text, &self.registry)
+            .inspect_err(|error| {
+                if !matches!(error, laurus_scene::Error::NotOfItsKind { .. }) {
+                    tracing::warn!(
+                        error = error as &dyn std::error::Error,
+                        scene = %path.display(),
+                        "a scene makes no sense, and what it asks for is not known"
+                    );
+                }
+            })
+            .ok()
+    }
+
+    fn scene(&mut self, path: &Path) {
+        let Some(scene) = self.read(path) else {
+            return;
+        };
+
+        let roots = self.roots_around(path);
+
+        for (file, role) in pictures_laid_on_grounds(&scene) {
+            if let Some(found) = found_among(&roots, &file) {
+                self.gathered.pictures.entry((found, role)).or_insert(file);
+            }
+        }
+
+        self.takes_what_is_asked_for(&roots, files_asked_for(&scene));
+    }
+
+    fn takes(&mut self, name: String, path: PathBuf) {
+        if self.has(&name) {
+            return;
+        }
+
+        let is = kind_of(&path);
+
+        if is == Is::Model {
+            self.gathered.models.insert(name, path);
+
+            return;
+        }
+
+        self.gathered.plain.insert(name, path.clone());
+
+        match is {
+            Is::Scene => self.scene(&path),
+
+            Is::Script => {
+                let used = files::read_to_string(&path)
+                    .map(|text| files_used_by(&text).into_iter().collect())
+                    .unwrap_or_default();
+
+                self.takes_what_is_asked_for(&self.roots_around(&path), used);
+            }
+
+            Is::Model | Is::Plain => {}
+        }
+    }
+
+    fn takes_what_is_asked_for(&mut self, roots: &[Roots], asked_for: BTreeSet<String>) {
+        for file in asked_for {
+            match found_among(roots, &file) {
+                Some(path) if path.starts_with(&self.opened.folder) => {}
+                Some(path) => self.takes(file, path),
+
+                None => {
+                    self.gathered.missing.insert(file);
+                }
+            }
+        }
+    }
+}
+
+fn found_among(roots: &[Roots], file: &str) -> Option<PathBuf> {
+    roots.iter().find_map(|roots| roots.found(file).ok())
+}
+
+impl Gathered {
+    pub fn of(opened: &Opened, sources: &Path, but_not: Option<&Path>) -> Result<Self> {
+        let mut found = Vec::new();
+
+        files_in(&opened.folder, but_not, 0, &mut found)?;
+        found.sort();
+
+        let mut linked = BTreeSet::new();
+
+        for model in found.iter().filter(|path| kind_of(path) == Is::Model) {
+            linked.extend(links_of(model).unwrap_or_default());
+        }
+
+        found.retain(|path| !linked.contains(path));
+
+        let mut gathering = Gathering {
+            opened,
+            sources,
+            registry: Game::default().registry().clone(),
+            gathered: Self::default(),
+        };
+
+        for path in found {
+            if let Some(name) = named_within(&opened.folder, &path) {
+                gathering.takes(name, path);
+            }
+        }
+
+        Ok(gathering.gathered)
+    }
+}

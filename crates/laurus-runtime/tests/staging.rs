@@ -29,7 +29,7 @@ const DEVELOPED: Spot = Spot {
     nth: 0,
     through: "drawn",
 };
-const GLOWING_SQUARE: &str = r#"{
+pub const GLOWING_SQUARE: &str = r#"{
     "asset": { "version": "2.0" },
     "buffers": [{ "uri": "square.bin", "byteLength": 60 }],
     "bufferViews": [

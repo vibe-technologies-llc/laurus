@@ -122,11 +122,26 @@ sound output, mesh and terrain collision assets and travel between regions stay 
   (`an_exported_project_is_one_file_that_looks_as_its_folder_does_and_needs_nothing_else`). A file asked
   for and not found is said and stops nothing. **What only a script names is not seen**: it has to be in
   the project's folder.
-- **A packed game is cooked**, so no models or textures are cooked where it is played. The device may
+- **A packed game is cooked**, its models and the pictures of its grounds
+  (`an_exported_ground_has_the_pictures_laid_on_it`), so none is cooked where it is played. The device may
   still cache pipelines. Its settings and saves are the person's, as ever.
 - **`--frames n` in a window counts presentations of the game** after it opens. The gate starts an exported
   program on a hosted compositor and runs it for five such frames with the source and library removed
   (`the_exported_program_presents_its_game_without_the_project_or_library`).
+
+### Cooking ahead
+
+- **What a project needs is gathered once, for both** (`Gathered`, `gathered.rs`): `exported` packs it and
+  `laurus cook [project]` (`cooked_ahead`, `cook.rs`) cooks what of it is cooked, so a part that names another kind of file
+  is added to `files_asked_for` and both know of it. A ground's pictures are cooked by what each is for, which
+  `pictures_of` says to them and to the terrain alike.
+- **Nothing is left to cook when it is opened** (`a_project_cooked_ahead_is_opened_with_nothing_left_to_cook`), and
+  a second cook makes nothing. One that fails is said, stops nothing, and the command ends with an error.
+- **Models and pictures are cooked `COOKED_AT_ONCE` at a time**, sharing one pool of threads, and wait while more than
+  `MOST_BYTES_OF_SOURCES_AT_ONCE` of sources are being cooked: a model holds its buffers for as long as it takes. One larger
+  than that is cooked alone. Both Sponzas and the valley, 1.9 GB of cooked files, take 16 to 22 s and 4.5 to 5.1 GB of memory on
+  a busy machine, no more memory than Intel's Sponza takes alone.
+- **`laurus sweep [--remove] [--days n]`** says what can go of the library and frees it (`asset.md`).
 
 ### Files written again
 

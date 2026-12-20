@@ -23,6 +23,11 @@ pub enum Error {
         #[source]
         source: laurus_asset::Error,
     },
+    #[error("the library could not be gone through")]
+    Library {
+        #[source]
+        source: laurus_asset::Error,
+    },
     #[error("the scene {} could not be read", path.display())]
     ReadingAScene {
         path: PathBuf,
