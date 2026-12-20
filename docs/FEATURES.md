@@ -181,6 +181,12 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 ## Interface
 
+- [M] **A toolkit of a game's own.** The renderer takes any toolkit's triangles as an `Overlay` and the editor draws egui that way
+  (`render.md`, `editor.md`), but a game has `laurus-interface` alone. Left: a seam a plugin fills with a toolkit it brings, egui, iced,
+  Slint or one it wrote, that is handed the window's events and gives back an overlay of its own, laid among the others in the
+  `Cover`; who has the pointer and the keys between it, the game's actions and the interface's panels; its textures and fonts
+  given to the renderer; text it takes through the input method; the display's scale; and its colours said in a space it names,
+  since most toolkits carry BT.709 in eight bits. A game made with egui is the first to try it with.
 - [S] **Letters on the screen for who has a pad**, to type into a box with (`interface.md`).
 - [S] **Boxes to type in, further** (`interface.md`): what was chosen last pasted by the middle button.
 
