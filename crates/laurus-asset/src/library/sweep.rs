@@ -23,7 +23,7 @@ pub enum Why {
     CookedOtherwise,
     NamedByNothing,
     LongUnused,
-    Broken,
+    Unreadable,
     NeverFinished,
 }
 
@@ -74,7 +74,7 @@ impl Why {
         Self::CookedOtherwise,
         Self::NamedByNothing,
         Self::LongUnused,
-        Self::Broken,
+        Self::Unreadable,
         Self::NeverFinished,
     ];
 
@@ -83,7 +83,7 @@ impl Why {
             Self::CookedOtherwise => "cooked as an older laurus did",
             Self::NamedByNothing => "textures no model names",
             Self::LongUnused => "not used for long",
-            Self::Broken => "damaged",
+            Self::Unreadable => "damaged, or of a shape nothing reads",
             Self::NeverFinished => "never written to their end",
         }
     }
@@ -195,7 +195,7 @@ impl Judge {
 
     fn of_a_picture(&self, found: &Found) -> Option<Why> {
         match found.is {
-            Is::Broken => Some(Why::Broken),
+            Is::Broken => Some(Why::Unreadable),
 
             Is::Unfinished => self
                 .has_been_idle_for(found, A_DAY)
@@ -233,7 +233,7 @@ impl Judge {
         }
 
         let Some(textures) = textures_named_by(&found.path)? else {
-            return Ok(Some(Why::Broken));
+            return Ok(Some(Why::Unreadable));
         };
 
         self.named.extend(textures);

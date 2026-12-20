@@ -385,8 +385,8 @@ fn what_is_damaged_goes_at_once_and_what_was_never_finished_after_a_day() {
     assert_eq!(
         told(&swept),
         [
-            (model.as_path(), Why::Broken),
-            (textures[0].as_path(), Why::Broken),
+            (model.as_path(), Why::Unreadable),
+            (textures[0].as_path(), Why::Unreadable),
             (long_left.as_path(), Why::NeverFinished),
         ]
     );

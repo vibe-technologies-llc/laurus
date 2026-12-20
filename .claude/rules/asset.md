@@ -224,9 +224,10 @@ serves every project of the person and no file says whose it is, so only this is
 - **Unused for so many days**, read off the file's modification time, which the engine sets as it reads one, once in
   `MARKED_AGAIN_AFTER` at most (access times are not kept everywhere). Nothing else reads that time of the
   library's files. A look marks nothing.
-- **Damaged, or never finished and a day old.**
+- **What cannot be read goes at once** (`Unreadable`): damaged, or of a shape from before its kind had steps. What
+  was never finished goes after a day.
 
-**Nothing but what is damaged or older goes within a day of its last use**, whatever is asked for (`A_DAY`): textures
+**Nothing else goes within a day of its last use**, whatever is asked for (`A_DAY`): textures
 are written before the model that names them, so one just cooked or read looks like an orphan until its model is there.
 A texture is read without a second try once its model was, so models go first, each only if nobody has used it since it
 was listed, and the rest is judged anew against the models left.
