@@ -15,6 +15,7 @@ const MOST_ACROSS: u32 = 16_384;
 pub const HELP: &str = "laurus-editor [scene]
 laurus-editor <scene> --picture file.png [--size WxH] [--selects entity]
               [--shows aspect] [--shapes brush] [--pane name]
+              [--peeks pass.picture]
               [--plays] [--project]
 
 A scene is a path to its file, the name of one in the scenes folder, or the folder of a
@@ -27,6 +28,8 @@ with --shows the view shows one aspect of the picture: colour, normals and so on
 with --shapes a brush is held over the middle of it: raise, lower, smooth, flatten,
 paint or unpaint. With --pane a pane is brought to the front: entities, view, parts,
 files, messages, costs or graph, and with --plays the scene has played for a second.
+With --peeks the graph pane is in front and the view shows one picture of the frame as it
+was right after the pass that wrote it, named as that pane names it: surface.diffuse.
 With --project the settings of its project are open.
 
 LAURUS_LOG says what is logged: warn, laurus_runtime=debug, or several with commas.";
@@ -37,6 +40,7 @@ pub struct Stands {
     pub shows: Option<Aspect>,
     pub shapes: Option<Sculpt>,
     pub pane: Option<Pane>,
+    pub peeks: Option<String>,
     pub plays: bool,
     pub project: bool,
 }
@@ -99,6 +103,11 @@ impl Asked {
                 "--plays" => stands.plays = true,
                 "--project" => stands.project = true,
                 "--selects" => stands.selects = Some(value()?),
+
+                "--peeks" => {
+                    stands.peeks = Some(value()?);
+                    stands.pane = Some(Pane::Graph);
+                }
 
                 "--shows" => {
                     let asked = value()?;
@@ -181,7 +190,7 @@ mod tests {
     #[test]
     fn a_picture_takes_its_options_in_any_order() {
         assert_eq!(
-            asked("--size 64x32 a/b.toml --picture b.png --selects lamp --shows normals --shapes paint --pane costs --plays --project").unwrap(),
+            asked("--size 64x32 a/b.toml --picture b.png --selects lamp --shows normals --shapes paint --pane costs --plays --project --peeks surface.diffuse").unwrap(),
             Asked::Picture {
                 scene: PathBuf::from("a/b.toml"),
                 size: [64, 32],
@@ -189,7 +198,8 @@ mod tests {
                     selects: Some("lamp".to_owned()),
                     shows: Some(Aspect::Normals),
                     shapes: Some(Sculpt::Paint),
-                    pane: Some(Pane::Costs),
+                    pane: Some(Pane::Graph),
+                    peeks: Some("surface.diffuse".to_owned()),
                     plays: true,
                     project: true,
                 },

@@ -731,6 +731,7 @@ impl Session {
 
         self.window.point_with(overseen.cursor);
         self.renderer.accounts(overseen.asks_for_an_account);
+        self.renderer.peeks_at(overseen.peeks_at);
 
         if let Some(text) = &overseen.copies {
             self.window.copy(text);

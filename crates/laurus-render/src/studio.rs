@@ -6,7 +6,7 @@ use std::{
 
 use laurus_color::ImageDescription;
 use laurus_platform::Size;
-use laurus_vk::{Account, Canvas, Format, Graph, Recorder, Timed, Upscaler};
+use laurus_vk::{Account, Canvas, Format, Graph, Recorder, Spot, Timed, Upscaler};
 
 use crate::{
     culling::{Culled, Culls},
@@ -17,6 +17,7 @@ use crate::{
     gpu::Gpu,
     overlay::{Cover, LIGHT, Layer, Under, unsignalled},
     painter::Painter,
+    peeks::Peeks,
     world::World,
 };
 
@@ -28,6 +29,8 @@ pub struct Studio {
     developed: Developing,
     underneath: Developing,
     layer: Layer,
+    peeks: Peeks,
+    peeks_at: Option<Spot>,
     waited: Duration,
     sent: u32,
     culls: Option<Culls>,
@@ -110,6 +113,8 @@ impl Studio {
             developed: Developing::onto(&canvas)?,
             underneath: Developing::onto(&Canvas::of_pictures(gpu.device(), LIGHT))?,
             layer: Layer::new(gpu, &canvas)?,
+            peeks: Peeks::new(gpu)?,
+            peeks_at: None,
             waited: Duration::ZERO,
             sent: 0,
             culls: None,
@@ -124,6 +129,10 @@ impl Studio {
 
     pub const fn accounts(&mut self, is_asked: bool) {
         self.accounts = is_asked;
+    }
+
+    pub const fn peeks_at(&mut self, spot: Option<Spot>) {
+        self.peeks_at = spot;
     }
 
     pub fn upscale_with(&mut self, folder: &Path) -> Result<()> {
@@ -197,7 +206,8 @@ impl Studio {
         pixels: &ImageDescription,
         cover: Option<(&Cover<'_>, Size)>,
     ) -> Result<Filmed> {
-        let cover = cover.filter(|(cover, whole)| cover.changes_what_is_seen(*whole));
+        let cover = cover
+            .filter(|(cover, whole)| self.peeks_at.is_some() || cover.changes_what_is_seen(*whole));
         let mut shots = shots.into_iter().peekable();
         let mut eye = Eye::new();
 
@@ -281,15 +291,29 @@ impl Studio {
                             &cover.outlines,
                         );
 
-                        self.layer.lay(
+                        let beneath = Under {
+                            world: under,
+                            away: Some(painted.away),
+                            silhouettes,
+                        };
+                        let inked = self.layer.inks(&mut graph, cover, &beneath, size)?;
+                        let world = self
+                            .peeks_at
+                            .and_then(|spot| {
+                                self.peeks.over(
+                                    &mut graph,
+                                    &spot,
+                                    (under, shot.size),
+                                    &display_under,
+                                )
+                            })
+                            .unwrap_or(under);
+
+                        self.layer.lays(
                             &mut graph,
                             cover,
-                            &Under {
-                                world: under,
-                                away: Some(painted.away),
-                                silhouettes,
-                            },
-                            (whole, size),
+                            (world, inked),
+                            whole,
                             (pixels, display),
                         )?
                     }

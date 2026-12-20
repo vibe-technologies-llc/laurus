@@ -350,6 +350,7 @@ renderer never sees an entity, only a number (`whose`) by which what is pointed 
   hears, where to stand, and what to lay over it (`render.md`). Asked what is at a pixel, the next
   frame says which entity and how far ahead, read from the G-buffer, so what is picked is what is
   seen. What the frame's graph did is asked for and answered the same way (`asks_for_an_account`), two frames
-  later, and is nothing where nobody asked.
+  later, and is nothing where nobody asked. `peeks_at` names a picture of that graph to be seen where the world is
+  (`render.md`, *Looking inside*).
 - **`LAURUS_LOG` says what the command logs** to standard error (`log.rs`), as `warn` or
   `laurus_runtime=debug`; warnings are, without it. A library only ever speaks through `tracing`.

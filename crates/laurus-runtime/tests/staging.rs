@@ -194,6 +194,7 @@ fn a_scene_is_staged_as_it_is_written_and_captured_with_its_colour_described() {
         hdr: false,
         upscaler: None,
         accounts: false,
+        peeks_at: None,
         into: &into,
     };
 
@@ -322,6 +323,7 @@ fn every_clump_of_a_mesh_is_seen_where_the_mesh_was_placed() {
         hdr: false,
         upscaler: None,
         accounts: false,
+        peeks_at: None,
         into: &into,
     };
 
@@ -423,6 +425,7 @@ fn what_a_game_moves_is_moved_in_the_picture() {
             hdr: false,
             upscaler: None,
             accounts: false,
+            peeks_at: None,
             into: &into,
         };
 
@@ -495,6 +498,7 @@ fn a_model_nobody_had_when_the_scene_was_opened_arrives_while_it_plays() {
             hdr: false,
             upscaler: None,
             accounts: false,
+            peeks_at: None,
             into: &into,
         };
 
@@ -776,6 +780,7 @@ fn a_reed_that_bows_leaves_the_place_it_stood_in_and_comes_back_to_it() {
             hdr: false,
             upscaler: None,
             accounts: false,
+            peeks_at: None,
             into: &into,
         };
 
@@ -839,6 +844,7 @@ fn a_device_that_fills_up_while_a_game_plays_has_its_textures_made_coarser() {
                 hdr: false,
                 upscaler: None,
                 accounts: false,
+                peeks_at: None,
                 into: &into,
             },
         )
@@ -886,6 +892,7 @@ fn of_the_square(stage: &mut Stage, gpu: &Gpu, into: &Path) -> Vec<u8> {
         hdr: false,
         upscaler: None,
         accounts: false,
+        peeks_at: None,
         into,
     };
 

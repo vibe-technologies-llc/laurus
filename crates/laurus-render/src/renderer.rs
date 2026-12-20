@@ -3,8 +3,8 @@ use std::{ffi::CStr, path::Path, time::Duration};
 use laurus_color::ImageDescription;
 use laurus_platform::{Size, Window};
 use laurus_vk::{
-    Account, Acquired, Canvas, Complaints, Format, Graph, Pipeline, Presented, Recorder, Swapchain,
-    Timed, Upscaler, Validation,
+    Account, Acquired, Canvas, Complaints, Format, Graph, Pipeline, Presented, Recorder, Spot,
+    Swapchain, Timed, Upscaler, Validation,
 };
 
 use crate::{
@@ -18,6 +18,7 @@ use crate::{
     likeness::{Likeness, LikenessId, Likenesses},
     overlay::{Area, Cover, LIGHT, Layer, Under, unsignalled},
     painter::Painter,
+    peeks::Peeks,
     shaders::{Display, Pattern, Waiting, pattern, shown, waiting},
     sight::{Seeable, Sight, Sights},
     world::World,
@@ -73,6 +74,8 @@ pub struct Renderer {
     developed: Developing,
     underneath: Underneath,
     layer: Layer,
+    peeks: Peeks,
+    peeks_at: Option<Spot>,
     sights: Sights,
     likenesses: Likenesses,
     display: Display,
@@ -113,6 +116,8 @@ impl Renderer {
                 developed: Developing::onto(&Canvas::of_pictures(gpu.device(), LIGHT))?,
             },
             layer: Layer::new(&gpu, &swapchain.canvas())?,
+            peeks: Peeks::new(&gpu)?,
+            peeks_at: None,
             sights: Sights::new(&gpu)?,
             likenesses: Likenesses::new(&gpu)?,
             display: display_for(&ImageDescription::UNDESCRIBED).ok_or(Error::NoDisplay)?,
@@ -213,6 +218,10 @@ impl Renderer {
         self.accounts = is_asked;
     }
 
+    pub const fn peeks_at(&mut self, spot: Option<Spot>) {
+        self.peeks_at = spot;
+    }
+
     pub const fn account(&self) -> Option<&Account> {
         self.recorder.account()
     }
@@ -265,7 +274,8 @@ impl Renderer {
         self.fit()?;
 
         let whole = self.swapchain.size();
-        let cover = cover.filter(|cover| cover.changes_what_is_seen(whole));
+        let cover =
+            cover.filter(|cover| self.peeks_at.is_some() || cover.changes_what_is_seen(whole));
         let world_in = cover.map_or(Area::whole(whole), |cover| cover.world_in);
         let size = world_in.size;
 
@@ -381,15 +391,29 @@ impl Renderer {
         };
 
         if let Some(cover) = cover {
-            self.layer.lay(
+            let beneath = Under {
+                world: under,
+                away,
+                silhouettes,
+            };
+            let inked = self.layer.inks(&mut graph, cover, &beneath, whole)?;
+            let world = self
+                .peeks_at
+                .and_then(|spot| {
+                    self.peeks.over(
+                        &mut graph,
+                        &spot,
+                        (under, at_least_a_pixel(size)),
+                        &display_under,
+                    )
+                })
+                .unwrap_or(under);
+
+            self.layer.lays(
                 &mut graph,
                 cover,
-                &Under {
-                    world: under,
-                    away,
-                    silhouettes,
-                },
-                (screen, whole),
+                (world, inked),
+                screen,
                 (&self.pixels, self.display),
             )?;
         }

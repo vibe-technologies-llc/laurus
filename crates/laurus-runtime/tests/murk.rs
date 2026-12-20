@@ -69,6 +69,7 @@ fn pictured(gpu: &Gpu, scene: &str) -> Vec<u8> {
         hdr: false,
         upscaler: None,
         accounts: false,
+        peeks_at: None,
         into: &into,
     };
 

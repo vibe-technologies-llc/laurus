@@ -1,10 +1,11 @@
 use egui::{
-    Align, Align2, Color32, FontId, Layout, Rect, Response, RichText, ScrollArea, Sense, Ui, pos2,
-    vec2,
+    Align, Align2, Button, Color32, FontId, Layout, Rect, Response, RichText, ScrollArea, Sense,
+    Ui, pos2, vec2,
 };
-use laurus_render::{Account, Life, Thing, Told, Touched, Weight};
+use laurus_render::{Account, Life, Spot, Thing, Told, Touched, Weight, What};
 
 use crate::{
+    glyph::REMOVE,
     look::{self, ROW},
     panels::costs::milliseconds,
 };
@@ -16,6 +17,7 @@ const BEFORE_A_NAME: f32 = WIDTH_OF_A_PLACE + look::PAD;
 const WIDTH_OF_A_NUMBER: f32 = 76.0;
 const WIDTH_OF_A_SIDE: f32 = 44.0;
 const SUMMARY_BESIDE_THE_TABS: f32 = 560.0;
+const SUMMARY_BESIDE_WHAT_IS_SHOWN: f32 = 800.0;
 const BARRIER_BESIDE_A_NAME: f32 = 420.0;
 const NARROWEST_MARK: f32 = 2.0;
 
@@ -47,6 +49,7 @@ pub struct Graph {
     account: Option<Account>,
     seconds: Vec<f64>,
     unfolded: Option<(&'static str, usize)>,
+    chosen: Option<Spot>,
 }
 
 impl Side {
@@ -65,6 +68,39 @@ impl Side {
     }
 }
 
+fn shown_by(account: &Account, thing: usize, version: usize) -> Option<Spot> {
+    let is_a_picture = matches!(account.things.get(thing)?.what, What::Picture { .. });
+    let (pass, write) = account.writer_of(thing, version)?;
+    let told = &account.passes[pass];
+
+    (is_a_picture && told.ran()).then(|| told.spot(write.through))
+}
+
+pub fn shown_as(account: &Account, word: &str) -> Option<Spot> {
+    account
+        .ran()
+        .flat_map(|(_, told)| &told.writes)
+        .filter_map(|write| shown_by(account, write.thing, write.version))
+        .find(|spot| spot.to_string() == word)
+}
+
+fn first_shown_by(account: &Account, told: &Told) -> Option<Spot> {
+    told.writes
+        .iter()
+        .find_map(|write| shown_by(account, write.thing, write.version))
+}
+
+fn last_shown_of(account: &Account, thing: usize) -> Option<Spot> {
+    let written = account
+        .ran()
+        .flat_map(|(_, told)| &told.writes)
+        .filter(|write| write.thing == thing)
+        .map(|write| write.version)
+        .max()?;
+
+    shown_by(account, thing, written)
+}
+
 fn runs_the_same_passes(one: &Account, other: &Account) -> bool {
     one.ran()
         .map(|(_, told)| (told.name, told.nth))
@@ -79,6 +115,19 @@ fn seconds_of(account: &Account) -> Vec<f64> {
 }
 
 impl Graph {
+    pub fn peeks_at(&self) -> Option<Spot> {
+        self.chosen.filter(|_| self.is_shown)
+    }
+
+    pub const fn peeks(&mut self, spot: Spot) {
+        self.unfolded = Some((spot.pass, spot.nth));
+        self.chosen = Some(spot);
+    }
+
+    fn turns_to(&mut self, spot: Option<Spot>) {
+        self.chosen = spot.filter(|spot| self.chosen != Some(*spot));
+    }
+
     pub fn hears(&mut self, account: Option<&Account>) {
         let Some(account) = account else {
             if !self.is_shown {
@@ -214,12 +263,19 @@ impl Graph {
             ui.label(RichText::new(&said).color(look::QUIET))
                 .on_hover_text(legend);
         };
-        let is_beside = ui.available_width() >= SUMMARY_BESIDE_THE_TABS;
+        let is_beside = ui.available_width()
+            >= if self.chosen.is_some() {
+                SUMMARY_BESIDE_WHAT_IS_SHOWN
+            } else {
+                SUMMARY_BESIDE_THE_TABS
+            };
 
         ui.horizontal(|ui| {
             for (by, name) in [(By::Passes, "Passes"), (By::Pictures, "Pictures")] {
                 ui.selectable_value(&mut self.by, by, name);
             }
+
+            self.what_is_shown(ui, account);
 
             if is_beside {
                 ui.with_layout(Layout::right_to_left(Align::Center), summary);
@@ -231,6 +287,27 @@ impl Graph {
         }
     }
 
+    fn what_is_shown(&mut self, ui: &mut Ui, account: &Account) {
+        let Some(spot) = self.chosen else {
+            return;
+        };
+        let (colour, told) = match account.written_at(&spot) {
+            Some(_) => (
+                look::ACCENT,
+                "Seen in the viewport as it was right after its pass. Click to see the world again",
+            ),
+            None => (
+                look::WARNING,
+                "No pass of this frame writes it. Click to see the world again",
+            ),
+        };
+        let button = Button::new(RichText::new(format!("{spot}  {REMOVE}")).color(colour));
+
+        if ui.add(button).on_hover_text(told).clicked() {
+            self.chosen = None;
+        }
+    }
+
     fn row(&mut self, ui: &mut Ui, account: &Account, row: Row) {
         let (rect, response) =
             ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::click());
@@ -238,15 +315,24 @@ impl Graph {
         match row {
             Row::Pass(pass) => self.pass(ui, account, pass, (rect, response)),
             Row::Dropped(pass) => dropped(ui, account, pass, (rect, response)),
-            Row::Thing(thing) => lives(ui, account, thing, (rect, response)),
+
+            Row::Thing(thing) => {
+                let shows = last_shown_of(account, thing);
+                let is_chosen = self.chosen.is_some() && self.chosen == shows;
+
+                if lives(ui, account, (thing, is_chosen), (rect, response)).clicked() {
+                    self.turns_to(shows);
+                }
+            }
 
             Row::Touched { pass, side, at } => {
-                touched(
-                    ui,
-                    account,
-                    (side, &side.of(&account.passes[pass])[at]),
-                    (rect, response),
-                );
+                let one = &side.of(&account.passes[pass])[at];
+                let shows = shown_by(account, one.thing, one.version);
+                let is_chosen = self.chosen.is_some() && self.chosen == shows;
+
+                if touched(ui, account, (side, one, is_chosen), (rect, response)).clicked() {
+                    self.turns_to(shows);
+                }
             }
         }
     }
@@ -298,6 +384,11 @@ impl Graph {
 
         if response.clicked() {
             self.unfolded = (!is_unfolded).then_some(key);
+            self.chosen = if is_unfolded {
+                None
+            } else {
+                first_shown_by(account, told)
+            };
         }
     }
 }
@@ -351,9 +442,9 @@ fn dropped(ui: &Ui, account: &Account, pass: usize, (rect, response): (Rect, Res
 fn touched(
     ui: &Ui,
     account: &Account,
-    (side, touched): (Side, &Touched),
+    (side, touched, is_chosen): (Side, &Touched, bool),
     (rect, response): (Rect, Response),
-) {
+) -> Response {
     let thing = &account.things[touched.thing];
     let name = account.name_of(touched);
     let barrier = touched
@@ -361,7 +452,7 @@ fn touched(
         .as_ref()
         .map_or_else(|| "no barrier".to_owned(), ToString::to_string);
 
-    look::row(ui, &response, false);
+    look::row(ui, &response, is_chosen);
 
     let inside = rect.shrink2(vec2(look::PAD, 0.0));
     let indent = BEFORE_A_NAME + look::INDENT;
@@ -403,7 +494,7 @@ fn touched(
         thing.what,
         look::spoken(side.word()),
         touched.through
-    ));
+    ))
 }
 
 fn span(lane: Rect, life: Life, passes: usize) -> Rect {
@@ -436,7 +527,12 @@ fn told_of(account: &Account, index: usize, thing: &Thing) -> String {
     )
 }
 
-fn lives(ui: &Ui, account: &Account, index: usize, (rect, response): (Rect, Response)) {
+fn lives(
+    ui: &Ui,
+    account: &Account,
+    (index, is_chosen): (usize, bool),
+    (rect, response): (Rect, Response),
+) -> Response {
     let thing = &account.things[index];
     let passes = account.order.len();
     let inside = rect.shrink2(vec2(look::PAD, 0.0));
@@ -447,7 +543,7 @@ fn lives(ui: &Ui, account: &Account, index: usize, (rect, response): (Rect, Resp
         inside.max - vec2(WIDTH_OF_A_NUMBER + look::GAP, look::GAP),
     );
 
-    look::row(ui, &response, false);
+    look::row(ui, &response, is_chosen);
     look::name(ui, name, &thing.named.to_string(), look::TEXT);
 
     if let Some(bytes) = thing.bytes {
@@ -485,5 +581,5 @@ fn lives(ui: &Ui, account: &Account, index: usize, (rect, response): (Rect, Resp
         }
     }
 
-    response.on_hover_text(told_of(account, index, thing));
+    response.on_hover_text(told_of(account, index, thing))
 }

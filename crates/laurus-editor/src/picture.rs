@@ -20,6 +20,10 @@ const FRAMES_PLAYED: usize = 60;
 const FRAMES_A_DIALOG_COMES_IN: usize = 16;
 const FRAMES_OF_A_PICTURE: u32 = 128;
 const FRAMES_TO_TIME: u32 = 32;
+const AS_PLAYED: Filming = Filming::Walking {
+    metres_a_second: 0.0,
+    effort: Effort::LIVE,
+};
 const FRAME: Duration = Duration::from_millis(16);
 
 fn points_at_the_middle(of: Area) -> Event {
@@ -56,6 +60,7 @@ pub fn taken(
     let mut world_in = Area::whole(size);
     let mut points_at = None;
     let mut spent = Spent::default();
+    let mut peeks_at = None;
 
     let is_timed = matches!(stands.pane, Some(Pane::Costs | Pane::Graph));
 
@@ -67,6 +72,7 @@ pub fn taken(
         hdr: false,
         upscaler: None,
         accounts: stands.pane == Some(Pane::Graph),
+        peeks_at: None,
         into,
     };
 
@@ -102,6 +108,7 @@ pub fn taken(
             .map_err(runtime)?;
 
         world_in = overseen.world_in;
+        peeks_at = overseen.peeks_at;
         view = overseen.stands_at.unwrap_or(view);
         stage.looks_from(view.position);
         stage.advance(FRAME);
@@ -120,27 +127,35 @@ pub fn taken(
         }
 
         if frame + 2 == frames && is_timed {
-            let as_played = Filming::Walking {
-                metres_a_second: 0.0,
-                effort: Effort::LIVE,
-            };
-
             spent = captured_under(
                 &gpu,
                 &mut stage,
                 view,
-                &taken_as(as_played, FRAMES_TO_TIME),
+                &taken_as(AS_PLAYED, FRAMES_TO_TIME),
                 (world_in, None),
             )
             .map_err(runtime)?;
+
+            if let Some(word) = &stands.peeks {
+                editor.peeks(word, spent.account.as_ref())?;
+            }
         }
     }
+
+    let filming = if peeks_at.is_some() {
+        taken_as(AS_PLAYED, FRAMES_TO_TIME)
+    } else {
+        taken_as(Filming::Settled, FRAMES_OF_A_PICTURE)
+    };
 
     captured_under(
         &gpu,
         &mut stage,
         view,
-        &taken_as(Filming::Settled, FRAMES_OF_A_PICTURE),
+        &Capture {
+            peeks_at,
+            ..filming
+        },
         (world_in, editor.overlay()),
     )
     .map_err(runtime)?;

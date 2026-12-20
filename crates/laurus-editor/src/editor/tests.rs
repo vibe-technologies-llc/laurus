@@ -31,6 +31,7 @@ use crate::{
     dialog::{Answer, Dialog},
     document::Document,
     error::Error,
+    glyph::REMOVE,
     log::Messages,
     moving::Preview,
     panels::tree::OF_AN_INTERFACE,
@@ -1114,6 +1115,58 @@ fn the_graph_of_a_frame_is_asked_for_only_while_its_pane_is_seen_and_told_whole(
     driven.click_on("Files");
 
     assert!(!driven.frame(&[]).asks_for_an_account);
+}
+
+#[test]
+fn a_picture_chosen_in_the_graph_is_peeked_at_until_it_is_let_go_or_its_pane_is_left() {
+    const DRAWN: Spot = Spot {
+        pass: "raster",
+        nth: 0,
+        through: "drawn",
+    };
+
+    let mut driven = Driven::new("peeked");
+
+    let lets_go = format!("{DRAWN}  {REMOVE}");
+
+    driven.account = Some(an_account());
+    driven.click_on("Graph");
+    driven.frame(&[]);
+
+    assert_eq!(driven.frame(&[]).peeks_at, None);
+
+    driven.click_on("Raster");
+
+    assert_eq!(driven.frame(&[]).peeks_at, Some(DRAWN));
+
+    driven.click_on(&lets_go);
+
+    assert_eq!(driven.frame(&[]).peeks_at, None);
+
+    driven.click_on("Unread");
+
+    assert_eq!(driven.frame(&[]).peeks_at, None);
+
+    driven.click_on("Light");
+
+    assert_eq!(driven.frame(&[]).peeks_at, None);
+
+    driven.click_on("raster.drawn");
+
+    assert_eq!(driven.frame(&[]).peeks_at, Some(DRAWN));
+
+    driven.click_on("Files");
+
+    assert_eq!(driven.frame(&[]).peeks_at, None);
+
+    driven.click_on("Graph");
+
+    assert_eq!(driven.frame(&[]).peeks_at, Some(DRAWN));
+
+    driven.click_on("Pictures");
+    driven.click_on("raster.drawn");
+
+    assert_eq!(driven.frame(&[]).peeks_at, None);
 }
 
 const A_GATE: &str = "laurus = \"scene\"

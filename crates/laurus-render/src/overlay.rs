@@ -316,13 +316,12 @@ impl Layer {
         )
     }
 
-    pub fn lay<'a>(
+    pub fn inks<'a>(
         &'a self,
         graph: &mut Graph<'a>,
         cover: &Cover<'_>,
         under: &Under,
-        (screen, size): (Picture, Size),
-        (pixels, display): (&ImageDescription, Display),
+        size: Size,
     ) -> Result<Picture> {
         let Inked {
             mut corners,
@@ -348,15 +347,25 @@ impl Layer {
                 .map(|side| side.max(1) as f32),
             hides: under.away.is_some().into(),
         };
-        let inked = graph
+
+        Ok(graph
             .raster_flat(&self.inked, draws, &pushed.bytes())
             .is_given(overlaid::bound::CORNERS, &corners)
             .is_given(overlaid::bound::INDICES, &indices)
             .is_given(overlaid::bound::PIECES, &pieces)
             .reads(overlaid::bound::AWAY, under.away.unwrap_or(under.world))
             .samples_with(overlaid::bound::SMOOTH, Sampler::SmoothHeldAtTheEdge)
-            .draws_onto(ink, over);
+            .draws_onto(ink, over))
+    }
 
+    pub fn lays<'a>(
+        &'a self,
+        graph: &mut Graph<'a>,
+        cover: &Cover<'_>,
+        (world, inked): (Picture, Picture),
+        screen: Picture,
+        (pixels, display): (&ImageDescription, Display),
+    ) -> Result<Picture> {
         let pushed = LaidOver {
             display,
             shown_from_bt709: across_matrix(Primaries::BT709, pixels.primaries)
@@ -367,7 +376,7 @@ impl Layer {
 
         Ok(graph
             .fill(screen, &self.laid, &pushed.bytes())
-            .reads(laid::bound::UNDER, under.world)
+            .reads(laid::bound::UNDER, world)
             .reads(laid::bound::OVER, inked)
             .picture())
     }

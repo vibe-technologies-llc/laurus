@@ -5,7 +5,7 @@ use laurus_asset::write_whole;
 use laurus_color::{ImageDescription, Luminances, Primaries, Transfer};
 use laurus_platform::Size;
 use laurus_render::{
-    Account, Area, Cover, Effort, Gpu, Overlay, Shot, Spent, Studio, Validation, View,
+    Account, Area, Cover, Effort, Gpu, Overlay, Shot, Spent, Spot, Studio, Validation, View,
 };
 use png::{BitDepth, ColorType, EncodingError, chunk::ChunkType};
 
@@ -59,6 +59,7 @@ pub struct Capture<'a> {
     pub hdr: bool,
     pub upscaler: Option<&'a Path>,
     pub accounts: bool,
+    pub peeks_at: Option<Spot>,
     pub into: &'a Path,
 }
 
@@ -170,6 +171,7 @@ pub fn captured_under(
     }
 
     studio.accounts(capture.accounts);
+    studio.peeks_at(capture.peeks_at);
     stage.lays_its_whole_interface(world_in, &view)?;
 
     let overlays: Vec<Overlay<'_>> = stage.overlay().into_iter().chain(over).collect();

@@ -198,6 +198,12 @@ The Shape tool works on the terrain that is chosen, or the one a chosen `ground`
   with the time of each, averaged while the same passes run, and after them what was dropped and why; one unfolds into what it
   reads and writes and what each waits for. Pictures and buffers stand by when they are first used, each on a lane as
   long as the frame: its life, where it is written and read, and the others that lie in its place.
+- **A picture clicked in that pane is seen in the viewport as it was right after its pass** (`peeks_at`): a pass shows the
+  first it writes, what it touches shows the version it touched, a row of *Pictures* the last one written. It is kept as
+  its `Spot`, so it stays chosen from frame to frame, is named beside the tabs with a way back to the world, in the
+  colour of a warning where no pass writes it any more, and the world is seen again while the pane is hidden
+  (`a_picture_chosen_in_the_graph_is_peeked_at_until_it_is_let_go_or_its_pane_is_left`). Buffers and what was dropped
+  have nothing to show, and neither has what an earlier frame left.
 - Errors of a panel, and whatever is logged, go to the messages pane (`log.rs`); only a window or a
   renderer that failed ends the editor.
 
@@ -219,6 +225,6 @@ The Shape tool works on the terrain that is chosen, or the one a chosen `ground`
 - `editor/tests.rs` drives the whole editor through `oversees` with platform events and a stage, and no
   window: clicks, drags, shortcuts, playing, what is asked before unsaved work is lost.
 - `laurus-editor <scene> --picture file.png [--size WxH] [--selects entity] [--shapes brush] [--pane name]
-  [--plays] [--project]` draws it into a file, with a brush held over the middle of the view, a pane brought to the
-  front, the scene played for a second first or the project's settings open over it.
+  [--peeks pass.picture] [--plays] [--project]` draws it into a file, with a brush held over the middle of the view, a pane brought to the
+  front, a picture of the graph chosen in its pane, the scene played for a second first or the project's settings open over it.
   Every change to how it looks is looked at this way.

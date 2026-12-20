@@ -98,6 +98,7 @@ fn grown_at_either_end(stage: &mut Stage, gpu: &Gpu, into: &Path) -> [usize; 2] 
         hdr: false,
         upscaler: None,
         accounts: false,
+        peeks_at: None,
         into,
     };
 
@@ -250,6 +251,7 @@ fn stones_strewn_about_are_felt_as_they_are_around_who_walks_and_nowhere_else() 
         hdr: false,
         upscaler: None,
         accounts: false,
+        peeks_at: None,
         into: &into,
     };
 

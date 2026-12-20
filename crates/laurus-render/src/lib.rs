@@ -22,6 +22,7 @@ mod likeness;
 mod murk;
 mod overlay;
 mod painter;
+mod peeks;
 mod placings;
 mod renderer;
 mod reveal;

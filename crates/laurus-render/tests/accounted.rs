@@ -2,7 +2,10 @@ use std::{iter::repeat_n, time::Duration};
 
 use laurus_color::ImageDescription;
 use laurus_platform::Size;
-use laurus_render::{Account, Effort, Filmed, Named, Origin, Placings, Scene, Shot, Spot, Told};
+use laurus_render::{
+    Account, Area, Cover, Effort, Filmed, Named, Origin, Outlines, Placings, Scene, Shot, Spot,
+    Told, What,
+};
 use laurus_vk::Format;
 
 use crate::{
@@ -14,6 +17,24 @@ const SIZE: Size = Size {
     width: 48,
     height: 32,
 };
+
+const WHOLE: Size = Size {
+    width: 64,
+    height: 48,
+};
+const WORLD_IN: Area = Area {
+    at: [8, 8],
+    size: SIZE,
+};
+const COLOUR_OF_THE_FLOOR: f32 = 0.5;
+
+const fn written(pass: &'static str, through: &'static str) -> Spot {
+    Spot {
+        pass,
+        nth: 0,
+        through,
+    }
+}
 
 fn shot(placings: &Placings, effort: Effort) -> Shot<'_> {
     Shot {
@@ -45,6 +66,34 @@ fn filmed(lit: &mut Lit, effort: Effort, frames: usize) -> Filmed {
             &ImageDescription::UNDESCRIBED,
         )
         .expect("frames that ran")
+}
+
+fn peeked(lit: &mut Lit, spot: Option<Spot>) -> Filmed {
+    let Lit {
+        studio,
+        world,
+        placings,
+        ..
+    } = lit;
+    let cover = Cover {
+        world_in: WORLD_IN,
+        overlays: &[],
+        outlines: Outlines::default(),
+    };
+
+    studio.peeks_at(spot);
+    studio
+        .filmed_under(
+            world,
+            repeat_n(shot(placings, Effort::LIVE), 4),
+            &ImageDescription::UNDESCRIBED,
+            Some((&cover, WHOLE)),
+        )
+        .expect("frames that ran")
+}
+
+fn at(developed: &[[f32; 4]], x: u32, y: u32) -> [f32; 4] {
+    developed[(y * WHOLE.width + x) as usize]
 }
 
 fn every_read_is_of_what_was_written_before_it(account: &Account) {
@@ -114,11 +163,7 @@ fn the_account_of_a_frame_of_a_scene_holds_together_and_names_what_it_is_made_of
         assert!(account.ran().all(|(_, told)| told.took().is_some()));
         assert!(account.ran().any(|(_, told)| told.name == traces));
 
-        let spot = Spot {
-            pass: "surface",
-            nth: 0,
-            through: "away",
-        };
+        let spot = written("surface", "away");
         let (_, write) = account.written_at(&spot).expect("how far away all is");
         let away = &account.things[write.thing];
 
@@ -131,6 +176,103 @@ fn the_account_of_a_frame_of_a_scene_holds_together_and_names_what_it_is_made_of
         for word in [traces, "surface.diffuse", "metered.metered", "left for"] {
             assert!(report.contains(word), "{word} is not in:\n{report}");
         }
+    }
+
+    lit.heard_nothing();
+}
+
+#[test]
+fn a_picture_peeked_at_is_shown_where_the_world_is_and_the_frame_is_made_as_ever() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let mut lit = Lit::of(&[floor(COLOUR_OF_THE_FLOOR)]);
+
+    lit.studio.accounts(true);
+
+    let plain = peeked(&mut lit, None);
+    let unknown = peeked(&mut lit, Some(written("surface", "nothing")));
+    let colour = peeked(&mut lit, Some(written("surface", "diffuse")));
+
+    let middle = [WHOLE.width / 2, WHOLE.height / 2];
+    let encoded = COLOUR_OF_THE_FLOOR.powf(1.0 / 2.2);
+    let is_the_colour = |[red, green, blue, _]: [f32; 4]| {
+        [red, green, blue].map(|part| (part - encoded).abs() < 0.01)
+    };
+
+    assert_eq!(unknown.developed, plain.developed);
+    assert_eq!(colour.light, plain.light);
+
+    for [x, y] in [WORLD_IN.at, middle] {
+        let found = at(&colour.developed, x, y);
+
+        assert_eq!(is_the_colour(found), [true; 3], "{found:?}");
+    }
+
+    assert_ne!(
+        is_the_colour(at(&plain.developed, middle[0], middle[1])),
+        [true; 3]
+    );
+    assert_eq!(at(&colour.developed, 0, 0), at(&plain.developed, 0, 0));
+
+    let account = colour.spent.account.expect("an account");
+    let (_, write) = account
+        .written_at(&written("surface", "diffuse"))
+        .expect("the colour of what is seen");
+
+    let (reads_last, _) = account
+        .ran()
+        .filter(|(_, told)| told.reads.iter().any(|read| read.thing == write.thing))
+        .last()
+        .expect("a pass that reads it");
+
+    assert_eq!(account.passes[reads_last].name, "peeked");
+
+    every_read_is_of_what_was_written_before_it(&account);
+    nothing_in_one_place_lives_at_once(&account);
+    lit.heard_nothing();
+}
+
+#[test]
+fn every_picture_written_before_the_frame_is_laid_together_can_be_peeked_at() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let mut lit = Lit::of(&[floor(COLOUR_OF_THE_FLOOR)]);
+
+    lit.studio.accounts(true);
+
+    let plain = peeked(&mut lit, None);
+    let account = plain.spent.account.expect("an account");
+    let [x, y] = [WHOLE.width / 2, WHOLE.height / 2];
+
+    let pictures: Vec<Spot> = account
+        .ran()
+        .filter(|(_, told)| told.name != "laid")
+        .flat_map(|(_, told)| {
+            told.writes
+                .iter()
+                .map(|write| (told.spot(write.through), write))
+        })
+        .filter(|(_, write)| matches!(account.things[write.thing].what, What::Picture { .. }))
+        .map(|(spot, _)| spot)
+        .collect();
+
+    assert!(pictures.len() > 20, "{pictures:?}");
+
+    for spot in pictures {
+        let filmed = peeked(&mut lit, Some(spot));
+        let ran = filmed.spent.account.expect("an account");
+        let found = at(&filmed.developed, x, y);
+
+        assert!(
+            found.iter().all(|part| part.is_finite()),
+            "{spot}: {found:?}"
+        );
+        assert!(ran.ran().any(|(_, told)| told.name == "framed"), "{spot}");
+        assert_eq!(filmed.light, plain.light, "{spot}");
     }
 
     lit.heard_nothing();

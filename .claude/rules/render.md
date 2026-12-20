@@ -358,6 +358,20 @@ missing.** Supporting one would mean writing the raster lighting path this desig
 - The list is one enum (`aspect.rs`), which the build script also reads to number it for the shader.
 - It is the engine's, not the editor's: a game sets `Revealed` in its world, `laurus` goes through
   them with F3 and captures one with `--shows`, the editor has a menu.
+- **Any picture of the graph can be shown instead of the world, as it stood right after the pass that wrote it**
+  (`Peeks`, `peeks_at` with a `Spot`). It is read in the graph by the version that pass wrote, so it outlives what
+  later replaces it, and nothing is copied out or read back. The frame is made in full beneath, its light and its
+  histories untouched (`a_picture_peeked_at_is_shown_where_the_world_is_and_the_frame_is_made_as_ever`), and what
+  lies over the world still does. It costs a frame nothing unless asked.
+- **Looking is seen in what is looked at**: the `Account` of a frame peeked at has the passes of it, `gauged`,
+  `peeked` or `numbered`, and `framed`, and the picture lives until they have read it.
+- The chosen picture is taken by one pass and laid over the world by another, `framed`: a single pass reading both
+  would have to run before whatever replaces the chosen picture and after the whole of the world is developed, which
+  is a cycle where the second follows from the first.
+- How its numbers become colours is told by its format and by a coarse measure of what it holds (`gauged`): one
+  number is a ramp, in doublings where it spans many; two are a way, grey where still; whole numbers are a colour each; a
+  colour is as it is, a light is developed by its own mean, and what goes below nothing has grey for nothing. What is
+  no number is magenta. A picture of another shape is fitted in, the world dim around it.
 
 ## Scale
 

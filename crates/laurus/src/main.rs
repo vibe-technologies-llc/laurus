@@ -270,6 +270,7 @@ mod here {
                         hdr,
                         upscaler: upscaler.as_deref().filter(|_| pace.is_some()),
                         accounts: graph.is_some(),
+                        peeks_at: None,
                         into: &into,
                     },
                 )?;

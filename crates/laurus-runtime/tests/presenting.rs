@@ -8,7 +8,7 @@ use std::{
 
 use laurus_color::ImageDescription;
 use laurus_platform::{Cursor, Event, Size, Wait, Window as _};
-use laurus_render::{Account, Area, Drawn, Named, Overlay, Sheets, View};
+use laurus_render::{Account, Area, Drawn, Named, Overlay, Sheets, Spot, View};
 use laurus_runtime::{
     Around, Error, Extent, Game, Key, Nobody, Overseer, Oversight, Press, Request, Session, Stage,
     Step, Validation, Window, window_for,
@@ -690,6 +690,12 @@ struct Editing {
     accounts: Vec<Option<Account>>,
 }
 
+const LIT: Spot = Spot {
+    pass: "surface",
+    nth: 0,
+    through: "diffuse",
+};
+
 impl Editing {
     const WORLD_IN: Area = Area {
         at: [200, 100],
@@ -756,6 +762,7 @@ impl Overseer for Editing {
             lets_the_pointer_go: true,
             asks_what_is_at: self.looks.map(|_| [150, 150]),
             asks_for_an_account: self.asks_for_an_account(),
+            peeks_at: self.asks_for_an_account().then_some(LIT),
             copies: None,
             asks_to_paste: false,
             writes_at: None,
@@ -842,6 +849,7 @@ fn a_scene_is_edited_and_played_and_edited_again_by_who_oversees_it() {
         (laid.name, account.things[laid.writes[0].thing].named),
         ("laid", Named::Frame)
     );
+    assert!(account.ran().any(|(_, told)| told.name == "peeked"));
     assert!(account.presented.is_some() && laid.took().is_some());
 
     assert_eq!(

@@ -10,7 +10,7 @@ use egui::{
 use egui_tiles::Tile;
 use glam::DVec3;
 use laurus_platform::{Button as PointerButton, Event, Key, Press, Size};
-use laurus_render::{Area, Aspect, Exposure, Overlay, Room, View};
+use laurus_render::{Account, Area, Aspect, Exposure, Overlay, Room, View};
 use laurus_runtime::{
     Around, Folders, Game, Opened, Overseer, Oversight, Stage, Volumes, Wish, begin_a_scene,
     scene_asked_for,
@@ -32,6 +32,7 @@ use crate::{
     look,
     memory::Memory,
     panels::{
+        graph::shown_as,
         shaping as brushes,
         viewport::{Sight, pointed_out, shows_menu, tools, views_menu},
     },
@@ -249,6 +250,18 @@ impl Editor {
     pub fn complain(&mut self, error: &Error) {
         self.opening = None;
         self.bench.messages.complain(error);
+    }
+
+    pub fn peeks(&mut self, word: &str, account: Option<&Account>) -> Result<()> {
+        let spot = account
+            .and_then(|account| shown_as(account, word))
+            .ok_or_else(|| Error::NoSuchPicture {
+                word: word.to_owned(),
+            })?;
+
+        self.panels.graph.peeks(spot);
+
+        Ok(())
     }
 
     pub fn choose(&mut self, word: &str) -> Result<()> {
@@ -976,6 +989,7 @@ impl Overseer for Editor {
             lets_the_pointer_go: !passes,
             asks_what_is_at: self.panels.viewport.asks_what_is_at(pixels_a_point),
             asks_for_an_account: self.panels.graph.is_shown,
+            peeks_at: self.panels.graph.peeks_at(),
             copies: self.face.take_what_was_copied(),
             asks_to_paste: self.face.takes_the_wish_to_paste(),
             writes_at: self.face.writes_at(),
