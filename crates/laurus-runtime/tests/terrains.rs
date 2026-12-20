@@ -118,6 +118,7 @@ fn is_covered(stage: &mut Stage, gpu: &Gpu, view: &str, into: &Path) -> bool {
         filming: Filming::Settled,
         hdr: false,
         upscaler: None,
+        accounts: false,
         into,
     };
 

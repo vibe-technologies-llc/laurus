@@ -3,8 +3,8 @@ use std::{ffi::CStr, path::Path, time::Duration};
 use laurus_color::ImageDescription;
 use laurus_platform::{Size, Window};
 use laurus_vk::{
-    Acquired, Canvas, Complaints, Format, Graph, Pipeline, Presented, Recorder, Swapchain, Timed,
-    Upscaler, Validation,
+    Account, Acquired, Canvas, Complaints, Format, Graph, Pipeline, Presented, Recorder, Swapchain,
+    Timed, Upscaler, Validation,
 };
 
 use crate::{
@@ -80,6 +80,7 @@ pub struct Renderer {
     wanted: Size,
     stale: bool,
     found: Option<Found>,
+    accounts: bool,
     pixels: ImageDescription,
     gpu: Gpu,
 }
@@ -119,6 +120,7 @@ impl Renderer {
             wanted,
             stale: false,
             found: None,
+            accounts: false,
             pixels: ImageDescription::UNDESCRIBED,
             gpu,
         };
@@ -205,6 +207,14 @@ impl Renderer {
 
     pub fn timed(&self) -> &[Timed] {
         self.recorder.timed()
+    }
+
+    pub const fn accounts(&mut self, is_asked: bool) {
+        self.accounts = is_asked;
+    }
+
+    pub const fn account(&self) -> Option<&Account> {
+        self.recorder.account()
     }
 
     pub fn upscale_with(&mut self, folder: &Path) -> Result<()> {
@@ -382,6 +392,10 @@ impl Renderer {
                 (screen, whole),
                 (&self.pixels, self.display),
             )?;
+        }
+
+        if self.accounts {
+            graph.is_accounted_for();
         }
 
         let ran = self.recorder.run(graph)?;

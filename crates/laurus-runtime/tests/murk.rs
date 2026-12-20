@@ -68,6 +68,7 @@ fn pictured(gpu: &Gpu, scene: &str) -> Vec<u8> {
         filming: Filming::Settled,
         hdr: false,
         upscaler: None,
+        accounts: false,
         into: &into,
     };
 

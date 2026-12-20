@@ -604,6 +604,7 @@ mod tests {
         let around = Around {
             gpu,
             timed: &[],
+            account: None,
             culled: None,
             events,
             size: Size {

@@ -15,14 +15,20 @@ use bevy_ecs::{
 use glam::{DVec3, Vec3};
 use laurus_asset::{Library, Pack, Plain, imported};
 use laurus_physics::{Past, Physics};
+use laurus_render::Spot;
 use laurus_runtime::{
     Bound, Capture, Error, Filming, Folders, Game, Gpu, Phase, Plugin, Result, Size, Stage,
-    Validation, captured, exported, packed_beside, without_a_window,
+    Validation, account_into, captured, exported, packed_beside, without_a_window,
 };
 use laurus_scene::{Clock, Id, Known, Model, Place, Standing};
 
 use crate::gpu_is_skipped;
 
+const DEVELOPED: Spot = Spot {
+    pass: "developed",
+    nth: 0,
+    through: "drawn",
+};
 const GLOWING_SQUARE: &str = r#"{
     "asset": { "version": "2.0" },
     "buffers": [{ "uri": "square.bin", "byteLength": 60 }],
@@ -187,10 +193,13 @@ fn a_scene_is_staged_as_it_is_written_and_captured_with_its_colour_described() {
         filming: Filming::Settled,
         hdr: false,
         upscaler: None,
+        accounts: false,
         into: &into,
     };
 
-    captured(&gpu, &mut stage, &capture).expect("a capture");
+    let spent = captured(&gpu, &mut stage, &capture).expect("a capture");
+
+    assert!(spent.account.is_none());
 
     let (info, pixels) = shown(&into);
 
@@ -207,7 +216,19 @@ fn a_scene_is_staged_as_it_is_written_and_captured_with_its_colour_described() {
     assert_eq!(described, Some([1, 13, 0, 1]));
 
     capture.hdr = true;
-    captured(&gpu, &mut stage, &capture).expect("a capture");
+    capture.accounts = true;
+
+    let spent = captured(&gpu, &mut stage, &capture).expect("a capture");
+    let account = spent.account.expect("an account");
+    let report = scratch.path("graph.txt");
+
+    account_into(&report, &account).expect("a file");
+
+    assert!(account.written_at(&DEVELOPED).is_some());
+    assert_eq!(
+        fs::read_to_string(&report).expect("the file"),
+        account.to_string()
+    );
 
     let (info, _) = shown(&into);
     let described = chunk(&fs::read(&into).expect("the file"), b"cICP");
@@ -300,6 +321,7 @@ fn every_clump_of_a_mesh_is_seen_where_the_mesh_was_placed() {
         filming: Filming::Settled,
         hdr: false,
         upscaler: None,
+        accounts: false,
         into: &into,
     };
 
@@ -400,6 +422,7 @@ fn what_a_game_moves_is_moved_in_the_picture() {
             filming: Filming::Settled,
             hdr: false,
             upscaler: None,
+            accounts: false,
             into: &into,
         };
 
@@ -471,6 +494,7 @@ fn a_model_nobody_had_when_the_scene_was_opened_arrives_while_it_plays() {
             filming: Filming::Settled,
             hdr: false,
             upscaler: None,
+            accounts: false,
             into: &into,
         };
 
@@ -751,6 +775,7 @@ fn a_reed_that_bows_leaves_the_place_it_stood_in_and_comes_back_to_it() {
             filming: Filming::Settled,
             hdr: false,
             upscaler: None,
+            accounts: false,
             into: &into,
         };
 
@@ -813,6 +838,7 @@ fn a_device_that_fills_up_while_a_game_plays_has_its_textures_made_coarser() {
                 filming: Filming::Settled,
                 hdr: false,
                 upscaler: None,
+                accounts: false,
                 into: &into,
             },
         )
@@ -859,6 +885,7 @@ fn of_the_square(stage: &mut Stage, gpu: &Gpu, into: &Path) -> Vec<u8> {
         filming: Filming::Settled,
         hdr: false,
         upscaler: None,
+        accounts: false,
         into,
     };
 

@@ -21,8 +21,8 @@ mod here {
 
     use laurus_runtime::{
         Aspect, Bound, Capture, Culled, Drawn, Effort, Filming, Folders, Game, Gpu, Opened, Reveal,
-        Room, Scenario, Session, Size, Spent, Stage, Step, Timed, Traced, Validation, captured,
-        exported, hills_into, packed_beside, plant_into, scene_asked_for, upscaler_for,
+        Room, Scenario, Session, Size, Spent, Stage, Step, Timed, Traced, Validation, account_into,
+        captured, exported, hills_into, packed_beside, plant_into, scene_asked_for, upscaler_for,
         upscaler_taken_in, window_for, without_a_window_beside,
     };
 
@@ -64,6 +64,7 @@ mod here {
             processor,
             sent,
             culled,
+            account: _,
         } = spent;
         let whole = timed.iter().map(|one| one.took).sum::<Duration>();
 
@@ -238,6 +239,7 @@ mod here {
                 shows,
                 memory,
                 upscaler,
+                graph,
                 into,
             } => {
                 let upscaler = upscaler_for(upscaler, &Folders::of_this_person()?)?;
@@ -267,6 +269,7 @@ mod here {
                         }),
                         hdr,
                         upscaler: upscaler.as_deref().filter(|_| pace.is_some()),
+                        accounts: graph.is_some(),
                         into: &into,
                     },
                 )?;
@@ -277,6 +280,11 @@ mod here {
                     (started.elapsed() - staged).as_secs_f32(),
                     staged.as_secs_f32()
                 );
+
+                if let Some((graph, account)) = graph.zip(spent.account.as_ref()) {
+                    account_into(&graph, account)?;
+                    println!("{}: the graph of the last frame", graph.display());
+                }
 
                 if times {
                     print_times(&spent);

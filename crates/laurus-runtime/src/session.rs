@@ -708,6 +708,7 @@ impl Session {
             gpu: &gpu,
             timed: self.renderer.timed(),
             culled: self.renderer.culled(),
+            account: self.renderer.account(),
             events: &self.events,
             size: self.renderer.wanted(),
             points_a_pixel: 1.0 / self.window.scale().factor() as f32,
@@ -729,6 +730,7 @@ impl Session {
         })?;
 
         self.window.point_with(overseen.cursor);
+        self.renderer.accounts(overseen.asks_for_an_account);
 
         if let Some(text) = &overseen.copies {
             self.window.copy(text);

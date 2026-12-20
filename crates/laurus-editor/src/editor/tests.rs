@@ -12,7 +12,7 @@ use laurus_input::Reads;
 use laurus_platform::{
     Button, Cursor, Event, Key, Modifiers, PadModel, Position, Press, Size, Wire, WiredPad,
 };
-use laurus_render::{Culled, Overlay, Timed, View};
+use laurus_render::{Account, Culled, Overlay, Timed, View};
 use laurus_runtime::{
     Around, Bound, Folders, Game, Gpu, Opened, Overseer as _, Oversight, Stage, Validation,
     Watched, without_a_window,
@@ -98,6 +98,7 @@ struct Driven {
     pasted: Option<String>,
     timed: Vec<Timed>,
     culled: Option<Culled>,
+    account: Option<Account>,
     passes: Duration,
 }
 
@@ -140,6 +141,7 @@ impl Driven {
             pasted: None,
             timed: Vec::new(),
             culled: None,
+            account: None,
             passes: FRAME,
         };
 
@@ -171,6 +173,7 @@ impl Driven {
                 gpu: &self.gpu,
                 timed: &self.timed,
                 culled: self.culled,
+                account: self.account.as_ref(),
                 events,
                 size,
                 points_a_pixel: 1.0 / scale,

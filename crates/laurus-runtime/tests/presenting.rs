@@ -8,7 +8,7 @@ use std::{
 
 use laurus_color::ImageDescription;
 use laurus_platform::{Cursor, Event, Size, Wait, Window as _};
-use laurus_render::{Area, Drawn, Overlay, Sheets, View};
+use laurus_render::{Account, Area, Drawn, Named, Overlay, Sheets, View};
 use laurus_runtime::{
     Around, Error, Extent, Game, Key, Nobody, Overseer, Oversight, Press, Request, Session, Stage,
     Step, Validation, Window, window_for,
@@ -687,6 +687,7 @@ struct Editing {
     looks: Option<View>,
     found: Vec<Option<Id>>,
     was_still: Vec<bool>,
+    accounts: Vec<Option<Account>>,
 }
 
 impl Editing {
@@ -697,6 +698,10 @@ impl Editing {
             height: 300,
         },
     };
+
+    const fn asks_for_an_account(&self) -> bool {
+        self.frames >= 10
+    }
 
     fn works_on(&mut self, stage: &mut Stage) {
         let square = Id::new("square").expect("an id");
@@ -733,6 +738,8 @@ impl Editing {
 
 impl Overseer for Editing {
     fn oversees(&mut self, around: Around<'_>) -> laurus_runtime::Result<Oversight> {
+        self.accounts.push(around.account.cloned());
+
         if let Some(watched) = around.watched {
             if let Some(found) = watched.found {
                 self.found.push(found.map(|pointed| pointed.id));
@@ -748,6 +755,7 @@ impl Overseer for Editing {
             stands_at: self.looks,
             lets_the_pointer_go: true,
             asks_what_is_at: self.looks.map(|_| [150, 150]),
+            asks_for_an_account: self.asks_for_an_account(),
             copies: None,
             asks_to_paste: false,
             writes_at: None,
@@ -799,6 +807,7 @@ fn a_scene_is_edited_and_played_and_edited_again_by_who_oversees_it() {
         looks: None,
         found: Vec::new(),
         was_still: Vec::new(),
+        accounts: Vec::new(),
     };
 
     while editing.frames < 20 {
@@ -823,6 +832,18 @@ fn a_scene_is_edited_and_played_and_edited_again_by_who_oversees_it() {
     assert!(editing.was_still[..10].iter().all(|is_still| *is_still));
     assert!(editing.was_still[10..15].iter().all(|is_still| !is_still));
     assert!(editing.was_still[15..].iter().all(|is_still| *is_still));
+
+    let last = editing.accounts.len();
+    let account = editing.accounts[last - 1].as_ref().expect("an account");
+    let (_, laid) = account.ran().last().expect("a pass that ran");
+
+    assert!(editing.accounts[..last - 10].iter().all(Option::is_none));
+    assert_eq!(
+        (laid.name, account.things[laid.writes[0].thing].named),
+        ("laid", Named::Frame)
+    );
+    assert!(account.presented.is_some() && laid.took().is_some());
+
     assert_eq!(
         session.complaints().heard,
         0,

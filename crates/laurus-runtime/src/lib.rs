@@ -81,15 +81,16 @@ pub use laurus_input::{Binding, Source};
 pub use laurus_interface::INTER;
 pub use laurus_platform::{Event, Extent, Key, Press, Request, Rumble, Size};
 pub use laurus_render::{
-    Aspect, Complaints, Culled, Drawn, Effort, Gpu, Overlay, Placing, Placings, Reveal, Room,
-    Spent, Timed, Traced, Turns, Validation,
+    Account, Aspect, Complaints, Culled, Drawn, Effort, Gpu, Overlay, Placing, Placings, Reveal,
+    Room, Spent, Timed, Traced, Turns, Validation,
 };
 
 #[cfg(target_os = "linux")]
 pub use crate::{
     backend::Window,
     capture::{
-        Capture, Filming, captured, captured_under, without_a_window, without_a_window_beside,
+        Capture, Filming, account_into, captured, captured_under, without_a_window,
+        without_a_window_beside,
     },
     course::{Kept, Makes, Wish, Wished},
     error::{Error, Result},

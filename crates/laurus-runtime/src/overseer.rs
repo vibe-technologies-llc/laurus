@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use laurus_platform::{Cursor, Event, Key, Size, Writing};
-use laurus_render::{Area, Culled, Gpu, Overlay, Timed, View};
+use laurus_render::{Account, Area, Culled, Gpu, Overlay, Timed, View};
 use laurus_scene::Id;
 
 use crate::{error::Result, stage::Stage};
@@ -22,6 +22,7 @@ pub struct Around<'a> {
     pub gpu: &'a Gpu,
     pub timed: &'a [Timed],
     pub culled: Option<Culled>,
+    pub account: Option<&'a Account>,
     pub events: &'a [Event],
     pub size: Size,
     pub points_a_pixel: f32,
@@ -40,6 +41,7 @@ pub struct Oversight {
     pub stands_at: Option<View>,
     pub lets_the_pointer_go: bool,
     pub asks_what_is_at: Option<[u32; 2]>,
+    pub asks_for_an_account: bool,
     pub copies: Option<String>,
     pub asks_to_paste: bool,
     pub writes_at: Option<Writing>,
@@ -62,6 +64,7 @@ impl Overseer for Nobody {
             stands_at: None,
             lets_the_pointer_go: false,
             asks_what_is_at: None,
+            asks_for_an_account: false,
             copies: None,
             asks_to_paste: false,
             writes_at: None,

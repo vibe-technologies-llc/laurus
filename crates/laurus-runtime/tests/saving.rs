@@ -472,6 +472,7 @@ fn a_save_made_with_nothing_drawn_has_no_picture_and_a_menu_shows_the_one_a_save
         filming: Filming::Settled,
         hdr: false,
         upscaler: None,
+        accounts: false,
         into: &into,
     };
 

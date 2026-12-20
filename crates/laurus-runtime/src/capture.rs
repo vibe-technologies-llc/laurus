@@ -4,7 +4,9 @@ use glam::DVec3;
 use laurus_asset::write_whole;
 use laurus_color::{ImageDescription, Luminances, Primaries, Transfer};
 use laurus_platform::Size;
-use laurus_render::{Area, Cover, Effort, Gpu, Overlay, Shot, Spent, Studio, Validation, View};
+use laurus_render::{
+    Account, Area, Cover, Effort, Gpu, Overlay, Shot, Spent, Studio, Validation, View,
+};
 use png::{BitDepth, ColorType, EncodingError, chunk::ChunkType};
 
 use crate::{
@@ -56,6 +58,7 @@ pub struct Capture<'a> {
     pub filming: Filming,
     pub hdr: bool,
     pub upscaler: Option<&'a Path>,
+    pub accounts: bool,
     pub into: &'a Path,
 }
 
@@ -140,6 +143,12 @@ pub fn without_a_window_beside(folders: &Folders, validation: Validation) -> Res
         .map_err(|source| Error::Render { source })
 }
 
+pub fn account_into(into: &Path, account: &Account) -> Result<()> {
+    let text = account.to_string();
+
+    write_whole(into, &[text.as_bytes()]).map_err(|source| Error::Asset { source })
+}
+
 pub fn captured(gpu: &Gpu, stage: &mut Stage, capture: &Capture<'_>) -> Result<Spent> {
     let view = stage.waits_for_all_seen_from(capture.view, capture.size)?;
 
@@ -160,6 +169,7 @@ pub fn captured_under(
         studio.upscale_with(folder).map_err(render)?;
     }
 
+    studio.accounts(capture.accounts);
     stage.lays_its_whole_interface(world_in, &view)?;
 
     let overlays: Vec<Overlay<'_>> = stage.overlay().into_iter().chain(over).collect();

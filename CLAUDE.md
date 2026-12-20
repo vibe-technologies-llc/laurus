@@ -176,7 +176,7 @@ Decided; do not propose again without new evidence.
   (`scene.md`); `-- hills <file.png>` makes a picture of hills for a terrain (`terrain.md`) and
   `-- plant <what> <file.glb>` a plant to strew over it (`plants.md`); `-- fsr <folder>` takes AMD's upscaler in from where it was downloaded (`upscaling.md`); `-- capture <scene>`
   writes a PNG of one, which is how a change to the picture is looked at (`scene.md`), with
-  `--shows <aspect>` of one part of it alone (`render.md`), and
+  `--shows <aspect>` of one part of it alone (`render.md`) and `--graph <file>` for what its graph did, and
   `-- scripting` prints what scripts can do (`script.md`).
 - `cargo run --release -p laurus-editor -- <scene>` edits one; `--picture file.png` draws the
   editor into a file instead, which is how a change to it is looked at (`editor.md`).

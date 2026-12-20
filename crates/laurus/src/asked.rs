@@ -26,6 +26,7 @@ laurus export [project] [--out folder]
 laurus capture <scene> [--view name] [--frames n] [--size WxH] [--hdr] [--out file.png]
                [--walking metres-a-second] [--traced percent] [--times] [--after seconds]
                [--shows aspect] [--memory megabytes] [--upscaler fsr|laurus]
+               [--graph file.txt]
 laurus fsr <folder>
 laurus hills <file.png> [--samples n] [--number n]
 laurus plant <what> <file.glb> [--number n]
@@ -61,6 +62,10 @@ F10 or the pad guide button opens settings. Escape returns to the game.
 With --times it says how long the device took over each pass of a frame, and how much of its
 memory is in use. With --memory no more of that is used than so many megabytes, as on a smaller
 device.
+With --graph the last frame is written down as it was planned and run: each pass with what it
+reads and writes, what it waits for and how long it took, what was dropped and why, and how long
+each picture and buffer lives, where, and what it weighs. It is for reading, and nothing reads it
+back. With --walking it is of a frame as it is played.
 
 Bindings are printed as they are written in bindings.toml. Those changed for a project's game are
 in games/<its name>/bindings.toml, in the laurus folder of $XDG_CONFIG_HOME (~/.config); what
@@ -136,6 +141,7 @@ pub enum Asked {
         shows: Option<Aspect>,
         memory: Option<u64>,
         upscaler: Option<UpscaledBy>,
+        graph: Option<PathBuf>,
         into: PathBuf,
     },
 }
@@ -154,6 +160,7 @@ struct Options {
     shows: Option<Aspect>,
     memory: Option<u64>,
     upscaler: Option<UpscaledBy>,
+    graph: Option<PathBuf>,
     out: Option<PathBuf>,
     samples: Option<u32>,
     number: Option<u32>,
@@ -238,6 +245,7 @@ impl Options {
                 "--hdr" => options.hdr = true,
                 "--times" => options.times = true,
                 "--out" => options.out = Some(value()?.into()),
+                "--graph" => options.graph = Some(value()?.into()),
 
                 "--frames" => {
                     let frames = value()?;
@@ -399,6 +407,7 @@ impl Asked {
                 shows: options.shows,
                 memory: options.memory,
                 upscaler: options.upscaler,
+                graph: options.graph,
                 into: options.out.unwrap_or_else(|| {
                     Path::new(Path::new(named).file_stem().unwrap_or_default())
                         .with_extension("png")
@@ -453,7 +462,7 @@ mod tests {
     #[test]
     fn a_capture_takes_its_options_in_any_order() {
         assert_eq!(
-            asked("capture --size 64x32 bistro --hdr --frames 8 --view Camera --out a.png --walking 1.5 --times --traced 50 --after 2.5 --shows mirrored-colour --memory 4096 --upscaler laurus")
+            asked("capture --size 64x32 bistro --hdr --frames 8 --view Camera --out a.png --walking 1.5 --times --traced 50 --after 2.5 --shows mirrored-colour --memory 4096 --upscaler laurus --graph a.txt")
                 .unwrap(),
             Asked::Capture {
                 scene: PathBuf::from("scenes/bistro.toml"),
@@ -468,6 +477,7 @@ mod tests {
                 shows: Some(Aspect::MirroredColour),
                 memory: Some(4096),
                 upscaler: Some(UpscaledBy::Laurus),
+                graph: Some(PathBuf::from("a.txt")),
                 into: PathBuf::from("a.png"),
             }
         );

@@ -64,6 +64,7 @@ pub fn taken(
         filming,
         hdr: false,
         upscaler: None,
+        accounts: false,
         into,
     };
 
@@ -82,6 +83,7 @@ pub fn taken(
                 gpu: &gpu,
                 timed: &spent.timed,
                 culled: spent.culled,
+                account: spent.account.as_ref(),
                 events: points_at.as_slice(),
                 size,
                 points_a_pixel: 1.0,

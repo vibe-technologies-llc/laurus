@@ -6,7 +6,7 @@ use std::{
 
 use laurus_color::ImageDescription;
 use laurus_platform::Size;
-use laurus_vk::{Canvas, Format, Graph, Recorder, Timed, Upscaler};
+use laurus_vk::{Account, Canvas, Format, Graph, Recorder, Timed, Upscaler};
 
 use crate::{
     culling::{Culled, Culls},
@@ -31,6 +31,7 @@ pub struct Studio {
     waited: Duration,
     sent: u32,
     culls: Option<Culls>,
+    accounts: bool,
     gpu: Gpu,
 }
 
@@ -44,6 +45,7 @@ pub struct Filmed {
 #[derive(Clone, Debug, Default)]
 pub struct Spent {
     pub timed: Vec<Timed>,
+    pub account: Option<Account>,
     pub processor: Duration,
     pub sent: u32,
     pub culled: Option<Culled>,
@@ -90,6 +92,7 @@ impl Times {
                     ..timed
                 })
                 .collect(),
+            account: None,
             processor: self.processor / self.shots.max(1),
             sent: self.sent / self.shots.max(1),
             culled: self.culled,
@@ -110,12 +113,17 @@ impl Studio {
             waited: Duration::ZERO,
             sent: 0,
             culls: None,
+            accounts: false,
             gpu: gpu.clone(),
         })
     }
 
     pub const fn culls(&mut self, culls: Culls) {
         self.culls = Some(culls);
+    }
+
+    pub const fn accounts(&mut self, is_asked: bool) {
+        self.accounts = is_asked;
     }
 
     pub fn upscale_with(&mut self, folder: &Path) -> Result<()> {
@@ -226,7 +234,10 @@ impl Studio {
 
             if let Some(filmed) = filmed {
                 return Ok(Filmed {
-                    spent: times.of_a_frame(),
+                    spent: Spent {
+                        account: self.recorder.waits_for_the_account_of_the_last()?,
+                        ..times.of_a_frame()
+                    },
                     ..filmed
                 });
             }
@@ -289,6 +300,11 @@ impl Studio {
 
             None => None,
         };
+
+        if self.accounts && pixels.is_some() {
+            graph.is_accounted_for();
+        }
+
         let ran = self.recorder.run(graph)?;
 
         self.waited = ran.waited();

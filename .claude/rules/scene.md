@@ -333,7 +333,10 @@ renderer never sees an entity, only a number (`whose`) by which what is pointed 
   `--walking <pace>` it is the last frame of a walk to the view at sixty frames a second, as a
   window would show it (`Filming`), which is how the live picture is set beside the reference;
   `--after <seconds>` plays the game so long first; `--traced <percent>` traces it at that share of each side, where a window
-  traces the whole by default (`render.md`).
+  traces the whole by default (`render.md`). `--graph <file>` writes the `Account` of the last frame (`render.md`)
+  as text, whole with its developing and its readings: a report a person or a diff reads, never read back, so it
+  carries no version and is free to change (`account_into`). Plain, it is of the reference's graph; with `--walking 0`
+  of the one a game runs.
 - **A stage can be opened to be edited** (`Stage::open_to_edit`, `Session::edit`): its world stands
   still, nothing of the game runs in it, no sound is heard, and its models arrive while one
   already looks around. It keeps the `Scene` it is of; `change` gives it the next one and the ids
@@ -346,6 +349,7 @@ renderer never sees an entity, only a number (`whose`) by which what is pointed 
   events and the stage before each frame, it answers where the world is seen, which events the game
   hears, where to stand, and what to lay over it (`render.md`). Asked what is at a pixel, the next
   frame says which entity and how far ahead, read from the G-buffer, so what is picked is what is
-  seen.
+  seen. What the frame's graph did is asked for and answered the same way (`asks_for_an_account`), two frames
+  later, and is nothing where nobody asked.
 - **`LAURUS_LOG` says what the command logs** to standard error (`log.rs`), as `warn` or
   `laurus_runtime=debug`; warnings are, without it. A library only ever speaks through `tracing`.

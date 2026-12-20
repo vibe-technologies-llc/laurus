@@ -973,6 +973,7 @@ impl Overseer for Editor {
             stands_at: self.panels.viewport.stands_at.take(),
             lets_the_pointer_go: !passes,
             asks_what_is_at: self.panels.viewport.asks_what_is_at(pixels_a_point),
+            asks_for_an_account: false,
             copies: self.face.take_what_was_copied(),
             asks_to_paste: self.face.takes_the_wish_to_paste(),
             writes_at: self.face.writes_at(),

@@ -97,6 +97,7 @@ fn grown_at_either_end(stage: &mut Stage, gpu: &Gpu, into: &Path) -> [usize; 2] 
         filming: Filming::Settled,
         hdr: false,
         upscaler: None,
+        accounts: false,
         into,
     };
 
@@ -248,6 +249,7 @@ fn stones_strewn_about_are_felt_as_they_are_around_who_walks_and_nowhere_else() 
         filming: Filming::Settled,
         hdr: false,
         upscaler: None,
+        accounts: false,
         into: &into,
     };
 
