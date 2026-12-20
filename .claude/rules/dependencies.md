@@ -98,8 +98,8 @@ Sound is read by **`symphonia`** with the formats `laurus-audio` takes and no ot
 real-time thread over `rtrb`'s rings, both pure Rust (`sound.md`). Opus waits for one of the
 young decoders in Rust to be weighed.
 
-Waiting on the compositor's socket goes through `rustix`, which makes the system call itself
-and links no C.
+Waiting on the compositor's socket and the memory an icon is shared through go through `rustix`, which
+makes the system calls itself and links no C.
 
 Gamepads are read through **`evdev`**, pure Rust over the kernel's own calls, and found through sysfs
 rather than libudev. `gilrs` was passed over: it links libudev and keeps its own idea of a pad.

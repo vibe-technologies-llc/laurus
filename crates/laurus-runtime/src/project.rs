@@ -223,6 +223,10 @@ impl Opened {
         self.folder.join(SCENES)
     }
 
+    pub(crate) fn icon(&self) -> Option<PathBuf> {
+        Some(self.folder.join(self.project.icon.as_ref()?))
+    }
+
     pub fn first_scene(&self) -> Result<PathBuf> {
         self.project
             .opens

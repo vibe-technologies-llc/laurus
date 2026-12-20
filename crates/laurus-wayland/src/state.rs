@@ -16,6 +16,9 @@ use wayland_client::{
 };
 use wayland_protocols::{
     wp::{
+        content_type::v1::client::{
+            wp_content_type_manager_v1::WpContentTypeManagerV1, wp_content_type_v1::WpContentTypeV1,
+        },
         cursor_shape::v1::client::{
             wp_cursor_shape_device_v1::WpCursorShapeDeviceV1,
             wp_cursor_shape_manager_v1::WpCursorShapeManagerV1,
@@ -156,7 +159,7 @@ impl State {
     }
 }
 
-fn points(side: NonZeroU32) -> i32 {
+pub fn points(side: NonZeroU32) -> i32 {
     i32::try_from(side.get()).unwrap_or(i32::MAX)
 }
 
@@ -505,6 +508,8 @@ impl Dispatch<WlPointer, ()> for State {
 }
 
 delegate_noop!(State: WlCompositor);
+delegate_noop!(State: WpContentTypeManagerV1);
+delegate_noop!(State: WpContentTypeV1);
 delegate_noop!(State: WpViewporter);
 delegate_noop!(State: WpViewport);
 delegate_noop!(State: WpFractionalScaleManagerV1);

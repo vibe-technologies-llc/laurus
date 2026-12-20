@@ -162,7 +162,7 @@ pub enum Error {
         #[source]
         source: io::Error,
     },
-    #[error("the picture {} is too large for an interface", path.display())]
+    #[error("the picture {} is too large for what it is shown as", path.display())]
     PictureTooLarge { path: PathBuf },
     #[error("the file {} is not a picture that is understood", path.display())]
     NotAPicture {

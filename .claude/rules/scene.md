@@ -88,7 +88,7 @@ sound output, mesh and terrain collision assets and travel between regions stay 
   back. Every authored format opens with the same two lines, read and stepped by `header.rs` (`undated`,
   `headed`).
 - **A project says how its game is shown and played**, each thing left out being as the engine has it:
-  `window = { size = [1600, 900], fills_the_screen = true }`, `frames_a_second`, `flight = false` for a game
+  `window = { size = [1600, 900], fills_the_screen = true }`, `icon`, `frames_a_second`, `flight = false` for a game
   nobody flies out of (`nobody_flies`), and `bindings`, tables as `bindings.toml` has them. Those rebind the
   engine's own actions, and under `bindings.scripted` add new ones of any kind for scripts to ask
   (`a_project_binds_what_its_game_asks_for_and_takes_the_flying_out_of_it`), and the editor shows and writes them
@@ -98,6 +98,9 @@ sound output, mesh and terrain collision assets and travel between regions stay 
   wait for it (`left_to_wait`), and without it for the display alone. The Display choice
   writes "display" to the person's preferences to lift a project's limit. Resetting graphics
   removes the override.
+- **`icon = "file.png"` is the picture of the game's window** (`icon_of`), a PNG or a JPEG inside the folder as `opens` is.
+  It is halved down to every size worth showing and laid in the middle of a square. One that cannot be read is said in the log
+  and the engine's own stands in. The editor keeps the line and has no row for it.
 - **`laurus new <folder>` and the editor begin one alike** (`Opened::begun`): scenes, a first one that
   can be walked, and `models/` with the plain shapes (`asset.md`). What is already there is never
   written over (`AlreadyThere`).

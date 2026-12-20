@@ -5,6 +5,7 @@ use laurus_color::ImageDescription;
 use crate::{
     event::Event,
     geometry::{Extent, Position, Scale, Size},
+    icon::Icon,
     key::Key,
 };
 
@@ -13,7 +14,10 @@ pub struct Request {
     pub title: String,
     pub application: String,
     pub extent: Extent,
+    pub least: Option<Extent>,
     pub fills_the_screen: bool,
+    pub is_a_game: bool,
+    pub icon: Vec<Icon>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -62,6 +66,8 @@ pub trait Window {
     fn fill_the_screen(&mut self, fills: bool);
 
     fn fills_the_screen(&self) -> bool;
+
+    fn keep_the_screen_lit(&mut self, lit: bool);
 
     fn preferred(&self) -> ImageDescription;
 

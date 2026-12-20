@@ -1,4 +1,4 @@
-use std::{any::Any, ops::RangeInclusive, os::unix::net::UnixStream, time::Instant};
+use std::{any::Any, ffi::OsStr, ops::RangeInclusive, os::unix::net::UnixStream, time::Instant};
 
 use laurus_color::ImageDescription;
 use laurus_platform::{Cursor, Event, Key, Request, Scale, Scroll, Size, Wait, Writing};
@@ -12,12 +12,18 @@ use wayland_client::{
     globals::{GlobalList, registry_queue_init},
     protocol::{
         wl_compositor::WlCompositor, wl_data_device_manager::WlDataDeviceManager, wl_seat::WlSeat,
+        wl_surface::WlSurface,
     },
 };
 use wayland_protocols::{
     wp::{
         color_management::v1::client::wp_color_manager_v1::WpColorManagerV1,
+        content_type::v1::client::{
+            wp_content_type_manager_v1::WpContentTypeManagerV1, wp_content_type_v1::Type,
+        },
+        cursor_shape::v1::client::wp_cursor_shape_manager_v1::WpCursorShapeManagerV1,
         fractional_scale::v1::client::wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1,
+        idle_inhibit::zv1::client::zwp_idle_inhibit_manager_v1::ZwpIdleInhibitManagerV1,
         pointer_constraints::zv1::client::zwp_pointer_constraints_v1::ZwpPointerConstraintsV1,
         presentation_time::client::wp_presentation::WpPresentation,
         single_pixel_buffer::v1::client::wp_single_pixel_buffer_manager_v1::WpSinglePixelBufferManagerV1,
@@ -25,21 +31,26 @@ use wayland_protocols::{
         viewporter::client::wp_viewporter::WpViewporter,
     },
     xdg::{
+        activation::v1::client::xdg_activation_v1::XdgActivationV1,
         decoration::zv1::client::{
             zxdg_decoration_manager_v1::ZxdgDecorationManagerV1, zxdg_toplevel_decoration_v1::Mode,
         },
         shell::client::{xdg_toplevel::XdgToplevel, xdg_wm_base::XdgWmBase},
+        toplevel_icon::v1::client::xdg_toplevel_icon_manager_v1::XdgToplevelIconManagerV1,
     },
 };
 
 use crate::{
+    activation::Token,
+    awake::Awake,
     clipboard::Clipboard,
     colour::Colour,
     composing::Composing,
     error::{Error, Op, Result},
     held::{Holding, Protocols},
+    icon,
     keys::code_of,
-    state::{Scaling, State, Suggested},
+    state::{Scaling, State, Suggested, points},
     typing::Typing,
 };
 
@@ -52,6 +63,7 @@ const ONLY_VERSION: RangeInclusive<u32> = 1..=1;
 const COLOUR_MANAGER: RangeInclusive<u32> = 1..=3;
 const SINGLE_PIXEL_BUFFER: &str = "wp_single_pixel_buffer_manager_v1";
 const VIEWPORTER: &str = "wp_viewporter";
+const SHARED_MEMORY: RangeInclusive<u32> = 1..=1;
 const PRESENTATION: RangeInclusive<u32> = 1..=2;
 const OPAQUE: u32 = u32::MAX;
 
@@ -61,6 +73,7 @@ pub struct Window {
     state: State,
     presentation: Option<WpPresentation>,
     single_pixels: Option<WpSinglePixelBufferManagerV1>,
+    awake: Awake,
 }
 
 impl Window {
@@ -72,17 +85,32 @@ impl Window {
         let connection =
             Connection::connect_to_env().map_err(|source| Error::NoSession { source })?;
 
-        Self::opened(&connection, request)
+        Self::opened(&connection, request, Token::of_the_launcher())
     }
 
     pub fn open_over(compositor: UnixStream, request: &Request) -> Result<Self> {
         let connection =
             Connection::from_socket(compositor).map_err(|source| Error::NoSession { source })?;
 
-        Self::opened(&connection, request)
+        Self::opened(&connection, request, None)
     }
 
-    fn opened(connection: &Connection, request: &Request) -> Result<Self> {
+    pub fn open_over_as_launched(
+        compositor: UnixStream,
+        request: &Request,
+        handed: &OsStr,
+    ) -> Result<Self> {
+        let connection =
+            Connection::from_socket(compositor).map_err(|source| Error::NoSession { source })?;
+
+        Self::opened(&connection, request, Token::out_of(handed))
+    }
+
+    fn opened(
+        connection: &Connection,
+        request: &Request,
+        launched_by: Option<Token>,
+    ) -> Result<Self> {
         let (globals, mut queue) =
             registry_queue_init::<State>(connection).map_err(|source| Error::Globals { source })?;
         let handle = queue.handle();
@@ -103,8 +131,34 @@ impl Window {
         toplevel.set_title(request.title.clone());
         toplevel.set_app_id(request.application.clone());
 
+        if let Some(least) = request.least {
+            toplevel.set_min_size(points(least.width), points(least.height));
+        }
+
         if request.fills_the_screen {
             toplevel.set_fullscreen(None);
+        }
+
+        introduced(request, &surface, &toplevel, &globals, &handle);
+
+        if let Some(Token(token)) = launched_by {
+            match offered::<XdgActivationV1>(&globals, &handle, ONLY_VERSION) {
+                Some(activation) => activation.activate(token, &surface),
+
+                None => missing(
+                    XdgActivationV1::interface().name,
+                    "the window may open behind the one it was started from",
+                ),
+            }
+        }
+
+        let awake = Awake::through(offered(&globals, &handle, ONLY_VERSION));
+
+        if !awake.can_be_kept() {
+            missing(
+                ZwpIdleInhibitManagerV1::interface().name,
+                "the screen may go dark while a game is played",
+            );
         }
 
         match &decorations {
@@ -174,6 +228,13 @@ impl Window {
             ),
         };
 
+        if state.cursor_shapes.is_none() {
+            missing(
+                WpCursorShapeManagerV1::interface().name,
+                "the pointer keeps the shape it came with",
+            );
+        }
+
         if !state.clipboard.is_shared() {
             missing(
                 WlDataDeviceManager::interface().name,
@@ -240,6 +301,7 @@ impl Window {
             state,
             presentation,
             single_pixels: offered(&globals, &handle, ONLY_VERSION),
+            awake,
         })
     }
 
@@ -392,6 +454,11 @@ impl laurus_platform::Window for Window {
         self.state.fills_the_screen
     }
 
+    fn keep_the_screen_lit(&mut self, lit: bool) {
+        self.awake
+            .keep(lit, &self.state.surface, &self.queue.handle());
+    }
+
     fn preferred(&self) -> ImageDescription {
         self.state.colour.preferred
     }
@@ -500,6 +567,43 @@ where
     State: Dispatch<I, ()>,
 {
     globals.bind(handle, versions, ()).ok()
+}
+
+fn introduced(
+    request: &Request,
+    surface: &WlSurface,
+    toplevel: &XdgToplevel,
+    globals: &GlobalList,
+    handle: &QueueHandle<State>,
+) {
+    if request.is_a_game {
+        match offered::<WpContentTypeManagerV1>(globals, handle, ONLY_VERSION) {
+            Some(contents) => contents
+                .get_surface_content_type(surface, handle, ())
+                .set_content_type(Type::Game),
+
+            None => missing(
+                WpContentTypeManagerV1::interface().name,
+                "the display is not told that a game is shown",
+            ),
+        }
+    }
+
+    if !request.icon.is_empty() {
+        let offered = offered::<XdgToplevelIconManagerV1>(globals, handle, ONLY_VERSION)
+            .zip(offered(globals, handle, SHARED_MEMORY));
+
+        match offered {
+            Some((icons, memory)) => {
+                icon::shown(&request.icon, toplevel, &icons, &memory, handle);
+            }
+
+            None => missing(
+                XdgToplevelIconManagerV1::interface().name,
+                "the window has no icon of its own",
+            ),
+        }
+    }
 }
 
 fn missing(protocol: &'static str, lost: &'static str) {

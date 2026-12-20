@@ -14,7 +14,7 @@ use crate::hosted::Compositor;
 const SETTLES_WITHIN: Duration = Duration::from_secs(10);
 const EACH_WAIT: Duration = Duration::from_millis(50);
 
-fn request(width: u32, height: u32) -> Request {
+pub fn request(width: u32, height: u32) -> Request {
     Request {
         title: "laurus window test".to_owned(),
         application: "laurus.test".to_owned(),
@@ -22,7 +22,10 @@ fn request(width: u32, height: u32) -> Request {
             NonZeroU32::new(width).expect("a width"),
             NonZeroU32::new(height).expect("a height"),
         ),
+        least: None,
         fills_the_screen: false,
+        is_a_game: false,
+        icon: Vec::new(),
     }
 }
 
@@ -30,7 +33,7 @@ fn parts(parts: u32) -> Scale {
     Scale::of_parts(NonZeroU32::new(parts).expect("a scale"))
 }
 
-fn seen_within(window: &mut Window, wanted: impl Fn(&Event) -> bool) -> Vec<Event> {
+pub fn seen_within(window: &mut Window, wanted: impl Fn(&Event) -> bool) -> Vec<Event> {
     let began = Instant::now();
     let mut seen = Vec::new();
 

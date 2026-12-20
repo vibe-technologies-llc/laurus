@@ -4,7 +4,7 @@ use std::{
 };
 
 use laurus_runtime::{
-    Error as Failed, Extent, Folders, Game, Opened, Request, Session, Step, Validation,
+    Error as Failed, Extent, Folders, Game, Opened, Request, Session, Step, Validation, mark,
 };
 
 use crate::{
@@ -15,18 +15,27 @@ use crate::{
 
 const WIDTH: NonZeroU32 = NonZeroU32::new(1600).unwrap();
 const HEIGHT: NonZeroU32 = NonZeroU32::new(900).unwrap();
+const LEAST_WIDTH: NonZeroU32 = NonZeroU32::new(960).unwrap();
+const LEAST_HEIGHT: NonZeroU32 = NonZeroU32::new(600).unwrap();
 
 fn runtime(source: Failed) -> Error {
     Error::Runtime { source }
 }
 
-pub fn shown(messages: Messages, scene: Option<PathBuf>) -> Result<()> {
-    let request = Request {
+fn request() -> Request {
+    Request {
         title: "Laurus editor".to_owned(),
         application: "laurus-editor".to_owned(),
         extent: Extent::new(WIDTH, HEIGHT),
+        least: Some(Extent::new(LEAST_WIDTH, LEAST_HEIGHT)),
         fills_the_screen: false,
-    };
+        is_a_game: false,
+        icon: mark(),
+    }
+}
+
+pub fn shown(messages: Messages, scene: Option<PathBuf>) -> Result<()> {
+    let request = request();
     let folders = Folders::of_this_person().map_err(runtime)?;
 
     let mut editor = Editor::new(messages, folders.clone()).remembering();
@@ -69,4 +78,18 @@ pub fn shown(messages: Messages, scene: Option<PathBuf>) -> Result<()> {
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::request;
+
+    #[test]
+    fn the_editor_is_no_game_and_may_be_made_smaller_than_it_opens() {
+        let request = request();
+        let least = request.least.expect("a least size");
+
+        assert!(!request.is_a_game && !request.icon.is_empty());
+        assert!(least.width < request.extent.width && least.height < request.extent.height);
+    }
 }

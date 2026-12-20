@@ -2,4 +2,7 @@
 
 mod colour;
 mod hosted;
+mod narrowed;
+mod session;
 mod window;
+mod witness;

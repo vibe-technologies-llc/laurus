@@ -21,6 +21,7 @@ const SCRATCH_HOMES: [(&str, &str); 4] = [
 ];
 const SESSION_BUS: &str = "DBUS_SESSION_BUS_ADDRESS";
 const OUTPUT_LAYOUT: &str = "config/kwinoutputconfig.json";
+const WINDOW_RULES: &str = "config/kwinrc";
 const INPUT_SOCKET: &str = "kwin-xwayland-eis-socket";
 const STARTS_WITHIN: Duration = Duration::from_secs(20);
 const LOOKED_AGAIN_AFTER: Duration = Duration::from_millis(20);
@@ -35,11 +36,15 @@ pub struct Compositor {
 
 impl Compositor {
     pub fn hosted(scale: &str) -> Option<Self> {
+        Self::hosted_under(scale, "")
+    }
+
+    pub fn hosted_under(scale: &str, window_rules: &str) -> Option<Self> {
         if env::var(HOSTING).as_deref() == Ok(SKIPPED) {
             return None;
         }
 
-        let hosted = Self::started(scale);
+        let hosted = Self::started(scale, window_rules);
 
         assert!(
             hosted.is_some(),
@@ -53,7 +58,7 @@ impl Compositor {
         UnixStream::connect(&self.socket).expect("the hosted compositor's socket")
     }
 
-    fn started(scale: &str) -> Option<Self> {
+    fn started(scale: &str, window_rules: &str) -> Option<Self> {
         let runtime = PathBuf::from(env::var_os(RUNTIME_DIR)?);
         let name = format!(
             "laurus-test-{}-{}",
@@ -88,6 +93,7 @@ impl Compositor {
         );
 
         fs::write(scratch.join(OUTPUT_LAYOUT), output_layout(scale)).ok()?;
+        fs::write(scratch.join(WINDOW_RULES), window_rules).ok()?;
 
         let mut hosted = Self {
             running: compositor.spawn().ok()?,

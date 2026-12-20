@@ -14,8 +14,18 @@ use crate::{
     roots::Roots,
 };
 
-const MOST_BYTES: u64 = 1 << 28;
-const LONGEST_SIDE: u32 = 8192;
+#[derive(Clone, Copy, Debug)]
+pub struct Most {
+    pub bytes: u64,
+    pub side: u32,
+}
+
+impl Most {
+    const OF_AN_INTERFACE: Self = Self {
+        bytes: 1 << 28,
+        side: 8192,
+    };
+}
 
 pub struct Levels {
     pub size: Size,
@@ -96,7 +106,7 @@ fn halved(pixels: &[[u8; 4]], size: Size) -> (Vec<[u8; 4]>, Size) {
 }
 
 impl Levels {
-    fn of(size: Size, pixels: &[[u8; 4]]) -> Self {
+    pub fn of(size: Size, pixels: &[[u8; 4]]) -> Self {
         let mut levels = vec![pixels.iter().copied().map(covered).collect::<Vec<_>>()];
         let mut left = size;
 
@@ -112,10 +122,10 @@ impl Levels {
         Self { size, levels }
     }
 
-    fn read(path: PathBuf) -> Result<Self> {
+    pub fn read(path: PathBuf, most: Most) -> Result<Self> {
         let bytes = files::bytes_of(&path)
             .and_then(|bytes| {
-                if bytes > MOST_BYTES {
+                if bytes > most.bytes {
                     Ok(None)
                 } else {
                     files::read(&path).map(Some)
@@ -131,7 +141,7 @@ impl Levels {
             source: Box::new(source),
         })?;
 
-        if picture.width.max(picture.height) > LONGEST_SIDE {
+        if picture.width.max(picture.height) > most.side {
             return Err(Error::PictureTooLarge { path });
         }
 
@@ -158,7 +168,9 @@ impl Bringing {
         self.coming += 1;
 
         rayon::spawn(move || {
-            let picture = roots.found(&file).and_then(Levels::read);
+            let picture = roots
+                .found(&file)
+                .and_then(|path| Levels::read(path, Most::OF_AN_INTERFACE));
 
             drop(send.send(Come { file, picture, era }));
         });

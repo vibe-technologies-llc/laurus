@@ -16,6 +16,7 @@ use laurus_render::{
     Area, Complaints, Cover, Drawn, Eye, Gpu, Outlines, Renderer, Seen, Shot, Showing, Validation,
     View,
 };
+use laurus_scene::Clock;
 
 use crate::{
     backend::{Pads, Sink, Window},
@@ -86,6 +87,7 @@ pub struct Session {
     pads: Pads,
     told_the_pads: Told,
     is_focused: bool,
+    keeps_the_screen_lit: bool,
     events: Vec<Event>,
     refresh: Duration,
     last: Instant,
@@ -263,6 +265,13 @@ impl Playing {
         self.stage.watched().unwrap_or_else(|| self.walk.view())
     }
 
+    fn is_being_played(&self) -> bool {
+        let clock = self.stage.game.world.resource::<Clock>();
+        let goes_on = !clock.is_paused && clock.pace > 0.0;
+
+        goes_on && self.menu.is_none() && !self.stage.is_still()
+    }
+
     fn holds_the_pointer(&self) -> bool {
         let world = &self.stage.game.world;
         let seat = world.resource::<Seat>();
@@ -310,6 +319,7 @@ impl Session {
             pads: Pads::default(),
             told_the_pads: Told::default(),
             is_focused: false,
+            keeps_the_screen_lit: false,
             events: Vec::new(),
             refresh: A_SIXTIETH,
             last: Instant::now(),
@@ -517,6 +527,19 @@ impl Session {
 
     pub const fn is_playing(&self) -> bool {
         matches!(self.shown, Shown::Playing(_))
+    }
+
+    pub const fn keeps_the_screen_lit(&self) -> bool {
+        self.keeps_the_screen_lit
+    }
+
+    fn keeps_the_screen_lit_while_played(&mut self) {
+        self.keeps_the_screen_lit = match &self.shown {
+            Shown::Playing(playing) => self.is_focused && playing.is_being_played(),
+            Shown::Pattern | Shown::Opening(_) => false,
+        };
+
+        self.window.keep_the_screen_lit(self.keeps_the_screen_lit);
     }
 
     fn follow_the_opening(&mut self) -> Result<()> {
@@ -869,6 +892,7 @@ impl Session {
             );
         }
 
+        self.keeps_the_screen_lit_while_played();
         self.grants()?;
 
         Ok(Step::Drew(drawn))

@@ -9,10 +9,10 @@ use laurus_color::ImageDescription;
 use laurus_platform::{Cursor, Event, Size, Wait, Window as _};
 use laurus_render::{Area, Drawn, Overlay, Sheets, View};
 use laurus_runtime::{
-    Around, Error, Extent, Game, Overseer, Oversight, Request, Session, Stage, Step, Validation,
-    Window, window_for,
+    Around, Error, Extent, Game, Key, Nobody, Overseer, Oversight, Press, Request, Session, Stage,
+    Step, Validation, Window, window_for,
 };
-use laurus_scene::Id;
+use laurus_scene::{Clock, Id};
 use laurus_vk::{
     Acquired, Device, Error as VulkanError, Graph, Instance, Recorder, Surface, Swapchain,
 };
@@ -30,7 +30,10 @@ fn request() -> Request {
             NonZeroU32::new(800).expect("a width"),
             NonZeroU32::new(600).expect("a height"),
         ),
+        least: None,
         fills_the_screen: false,
+        is_a_game: false,
+        icon: Vec::new(),
     }
 }
 
@@ -631,6 +634,16 @@ fn a_scene_is_edited_and_played_and_edited_again_by_who_oversees_it() {
 
     let scratch = Scratch::with_a_scene();
     let mut session = session_in(&compositor);
+    let began = Instant::now();
+
+    while !session
+        .events_of_the_last_frame()
+        .contains(&Event::Focused(true))
+    {
+        assert!(began.elapsed() < SETTLES_WITHIN);
+
+        session.frame().expect("a frame");
+    }
 
     session
         .edit(&scratch.path("scene.toml"), scratch.folders(), || {
@@ -645,12 +658,20 @@ fn a_scene_is_edited_and_played_and_edited_again_by_who_oversees_it() {
         found: Vec::new(),
         was_still: Vec::new(),
     };
-    let began = Instant::now();
 
     while editing.frames < 20 {
         assert!(began.elapsed() < SETTLES_WITHIN, "{}", editing.frames);
 
         session.frame_under(&mut editing).expect("a frame");
+
+        let is_played = (10..15).contains(&editing.frames);
+
+        assert_eq!(
+            session.keeps_the_screen_lit(),
+            is_played,
+            "{}",
+            editing.frames
+        );
     }
 
     let square = Id::new("square").expect("an id");
@@ -670,7 +691,7 @@ fn a_scene_is_edited_and_played_and_edited_again_by_who_oversees_it() {
 
 #[test]
 fn the_game_menu_takes_the_keys_and_keeps_what_was_chosen() {
-    use laurus_runtime::{Key, Nobody, Press, settings::QUALITY};
+    use laurus_runtime::settings::QUALITY;
 
     struct Choosing {
         key: Key,
@@ -990,4 +1011,101 @@ fn a_label_behind_a_wall_is_known_to_be_unseen_until_the_wall_is_gone() {
         "{:?}",
         session.complaints().kept
     );
+}
+
+#[derive(Default)]
+struct Disturbed {
+    strikes: Option<Key>,
+    goes_at: Option<f32>,
+    is_paused: bool,
+}
+
+impl Overseer for Disturbed {
+    fn oversees(&mut self, mut around: Around<'_>) -> laurus_runtime::Result<Oversight> {
+        if let Some(watched) = &mut around.watched {
+            let mut clock = watched.stage.game.world.resource_mut::<Clock>();
+
+            clock.is_paused = self.is_paused;
+            clock.pace = self.goes_at.unwrap_or(1.0);
+        }
+
+        let mut oversight = Nobody.oversees(around)?;
+        let struck = self.strikes.into_iter();
+
+        oversight.heard = struck
+            .flat_map(|key| {
+                [Press::Pressed, Press::Released].map(|press| Event::Key { key, press })
+            })
+            .collect();
+
+        Ok(oversight)
+    }
+
+    fn overlay(&self) -> Option<Overlay<'_>> {
+        None
+    }
+}
+
+#[test]
+fn the_screen_is_kept_lit_only_while_a_game_goes_on_before_whoever_plays_it() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let Some(compositor) = Compositor::hosted("1") else {
+        return;
+    };
+
+    let scratch = Scratch::with_a_scene();
+    let mut session = session_in(&compositor);
+    let began = Instant::now();
+
+    session
+        .play(&scratch.path("scene.toml"), None, scratch.folders(), || {
+            Ok(Game::default())
+        })
+        .expect("a thread to open a scene on");
+
+    while !session.keeps_the_screen_lit() {
+        assert!(began.elapsed() < SETTLES_WITHIN);
+
+        session.frame().expect("a frame");
+    }
+
+    assert!(session.is_playing());
+
+    let strikes = |key| Disturbed {
+        strikes: Some(key),
+        ..Disturbed::default()
+    };
+    let paused = Disturbed {
+        is_paused: true,
+        ..Disturbed::default()
+    };
+    let at_no_pace = Disturbed {
+        goes_at: Some(0.0),
+        ..Disturbed::default()
+    };
+
+    for (mut disturbed, is_lit, why) in [
+        (paused, false, "paused"),
+        (Disturbed::default(), true, "going on"),
+        (at_no_pace, false, "at no pace"),
+        (strikes(Key::F10), false, "in the settings"),
+        (strikes(Key::Escape), true, "out of the settings"),
+    ] {
+        session.frame_under(&mut disturbed).expect("a frame");
+
+        assert_eq!(session.keeps_the_screen_lit(), is_lit, "{why}");
+    }
+
+    let mut over_it = Window::open_over(compositor.connection(), &request()).expect("a window");
+
+    over_it.blank().expect("a blank window");
+
+    while session.keeps_the_screen_lit() {
+        assert!(began.elapsed() < SETTLES_WITHIN);
+
+        session.frame().expect("a frame");
+    }
 }

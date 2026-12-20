@@ -155,7 +155,9 @@ paths:
 - **A protocol the compositor lacks costs the feature it carries, never the window.** The core
   (`wl_compositor`, `xdg_wm_base`, `wl_seat`) is required and its absence is
   `ProtocolRequired`; everything else is bound when offered and its absence is logged once,
-  by name, with what is lost. Colour management is the case that matters most (`color.md`).
+  by name, with what is lost
+  (`a_compositor_that_offers_less_costs_what_it_carried_and_not_the_window`); one whose feature nobody asked for is
+  not missed. Colour management is the case that matters most (`color.md`).
 - **The surface's size is the compositor's to say.** A configure that suggests a size is
   obeyed; one that suggests none leaves the size asked for. The scale comes one of three ways,
   `Scaling`: the fractional-scale protocol with the viewport, the surface's preferred whole
@@ -167,6 +169,24 @@ paths:
   (`a_window_fills_the_screen_and_goes_back_to_the_size_it_had`). `F11`, the context `window`, and the
   verb `fill_the_screen` ask it of the session, which remembers it as preferred; the editor's window is the
   editor's own.
+- **A window is never asked to be smaller than `least`**, an `Extent` of the `Request`: a game's is held to the size
+  the game asks for where that is smaller still (`window_for`), since a least size past the size makes no sense.
+- **A game says that it is one** (`is_a_game`), so the display may be driven for little delay; the editor does not, playing
+  or not.
+- **The session does not go idle while a game is played**: `keep_the_screen_lit` is said every frame and the backend
+  tells only what changed (`Awake`). `Session` asks it while its window has the keyboard, the settings are
+  closed and the world goes on, neither paused nor at no pace, and in the editor only while the scene is played
+  (`the_screen_is_kept_lit_only_while_a_game_goes_on_before_whoever_plays_it`). That a window nobody sees holds
+  nothing is the protocol's own.
+- **A window started from another takes the focus with the token it was handed** (`Token`), read from
+  `XDG_ACTIVATION_TOKEN` by `Window::open` alone and spent before the first commit, so it counts as the window appears
+  (`a_window_handed_a_token_takes_the_focus_where_another_is_not_given_it`). It is text from outside: a long one, one
+  with a null and one that is no text is passed over. The variable stays set, since taking it out is `unsafe`: nothing here
+  starts another program while it runs, and what comes to takes it out of what the child is given (`env_remove`).
+- **An `Icon` crosses the seam as a square of pixels**, sRGB with the colour already times what it covers, of sides up to
+  `LONGEST_SIDE`, and a `Request` carries one for each size. The compositor is lent them through shared memory and gives them back at
+  once. It is said always, as the engine installs no desktop entry. `mark` draws the engine's own in code, and a
+  project may name another (`scene.md`).
 - **The compositor draws the title bar** where it offers to (KWin does); where it does not
   the window has none yet, and says so once.
 - **Kernel key codes are mapped by one sorted table**, `PLACED`, searched by `key_at`. Its tests hold the order the search needs and that no code or key is placed
@@ -224,6 +244,13 @@ off the desktop it runs on:
 - **Stopped through its own child handle**, never by name, and what it left in the runtime
   folder is removed with it: its socket, the socket's lock, and the input socket KWin names
   after its own process id (`a_hosted_compositor_leaves_nothing_in_the_runtime_folder`).
+
+Two things stand beside it. `without` (`narrowed.rs`) is a relay between a window and the compositor that keeps chosen
+protocols out of the registry, and `what_is_missed` hears what the window logs as lost. `Witness` and `Launcher`
+(`witness.rs`) are a client of the test's own: the one is told by the compositor when the session goes idle, the other has a
+window, the focus and a token to hand over. A new window takes the focus from any other unless `hosted_under` is given rules that guard it.
+KWin refuses an icon that is no square with a protocol error, and says nothing of a least size or of what a window shows, so
+those two are tested as what is asked for.
 
 The output's scale is seeded through that layout file (`output_layout`), since KWin 6.8's
 virtual backend takes `--scale` as a larger mode and leaves the scale at one. The tests fail

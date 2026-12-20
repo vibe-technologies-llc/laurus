@@ -18,6 +18,9 @@ tracing.workspace = true
 wayland-client.workspace = true
 wayland-protocols.workspace = true
 
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+rustix = { workspace = true, features = ["net"] }
+
 [[test]]
 name = "suite"
 path = "tests/suite.rs"

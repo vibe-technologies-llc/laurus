@@ -1,5 +1,5 @@
 pub(crate) mod menu;
-mod pictures;
+pub(crate) mod pictures;
 mod strokes;
 
 use std::{
