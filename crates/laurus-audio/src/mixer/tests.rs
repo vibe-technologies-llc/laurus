@@ -3,8 +3,8 @@ use std::{f32::consts::TAU, sync::Arc};
 use glam::{DVec3, Vec3};
 
 use crate::{
-    Clip, Desk, Ears, Heard, MOST_VOICES, Mixer, Piece, RATE, Seat, Sounding, Speakers,
-    desk_and_mixer,
+    Clip, Desk, Ears, Heard, HeardThrough, MOST_VOICES, Mixer, Piece, RATE, Seat, Sounding,
+    Speakers, desk_and_mixer,
 };
 
 const EARS: Ears = Ears {
@@ -226,4 +226,158 @@ fn more_speakers_are_each_given_their_own() {
 
     assert!(six[2] > 0.3, "{six:?}");
     assert!(six[0] < 0.01 && six[3] < 0.01 && six[4] < 0.01, "{six:?}");
+}
+
+fn steepest(heard: &[Vec<f32>]) -> f32 {
+    heard
+        .iter()
+        .flat_map(|samples| samples.windows(2))
+        .map(|pair| (pair[1] - pair[0]).abs())
+        .fold(0.0, f32::max)
+}
+
+fn behind_to_the_right() -> Heard {
+    at(DVec3::new(1.0, 0.0, 0.3), 1.0)
+}
+
+#[test]
+fn headphones_bring_a_sound_at_the_side_to_both_ears_and_speakers_to_one() {
+    let (mut desk, mut mixer, _) = playing(&tone(48_000, 100.0, 1.0), true, at(DVec3::X, 1.0));
+
+    mixer.is_worn(true);
+    heard(&mut mixer, 9600, 2);
+
+    let worn = heard(&mut mixer, 9600, 2);
+
+    assert!(strength(&worn[0]) > 0.2 && strength(&worn[1]) > 0.2);
+
+    desk.hear_through(HeardThrough::Speakers);
+
+    let changing = heard(&mut mixer, 9600, 2);
+    let panned = heard(&mut mixer, 9600, 2);
+
+    assert!(steepest(&changing) < 0.01, "{}", steepest(&changing));
+    assert!(strength(&panned[0]) < 0.001 && strength(&panned[1]) > 0.3);
+
+    desk.hear_through(HeardThrough::Headphones);
+    mixer.is_worn(false);
+
+    let changing = heard(&mut mixer, 9600, 2);
+    let chosen = heard(&mut mixer, 9600, 2);
+
+    assert!(steepest(&changing) < 0.01, "{}", steepest(&changing));
+    assert!(strength(&chosen[0]) > 0.2 && strength(&chosen[1]) > 0.2);
+}
+
+#[test]
+fn speakers_are_panned_to_the_same_samples_whatever_the_sink_says_it_is() {
+    let of = |is_worn: bool, through: HeardThrough, how: Heard| {
+        let (mut desk, mut mixer, _) = playing(&tone(44_100, 440.0, 1.0), true, how);
+
+        mixer.is_worn(is_worn);
+        desk.hear_through(through);
+        heard(&mut mixer, 9600, 2)
+    };
+    let panned = of(false, HeardThrough::WhatTheSinkSays, behind_to_the_right());
+
+    assert_eq!(
+        of(true, HeardThrough::Speakers, behind_to_the_right()),
+        panned
+    );
+    assert_ne!(
+        of(true, HeardThrough::WhatTheSinkSays, behind_to_the_right()),
+        panned
+    );
+    assert_eq!(
+        of(true, HeardThrough::Headphones, everywhere()),
+        of(false, HeardThrough::Speakers, everywhere())
+    );
+}
+
+#[test]
+fn a_headset_that_spreads_many_channels_itself_is_given_them_unless_one_says_otherwise() {
+    let seats = [
+        Seat::FrontLeft,
+        Seat::FrontRight,
+        Seat::Centre,
+        Seat::Low,
+        Seat::RearLeft,
+        Seat::RearRight,
+    ];
+    let (mut desk, mut mixer, _) = playing(
+        &tone(48_000, 440.0, 1.0),
+        true,
+        at(DVec3::new(0.7, 0.0, 0.7), 1.0),
+    );
+
+    mixer.sits_before(Speakers::seated(&seats));
+    mixer.is_worn(true);
+
+    let mut strengths = || -> Vec<f32> {
+        heard(&mut mixer, 9600, 6);
+        heard(&mut mixer, 9600, 6)
+            .iter()
+            .map(|samples| strength(samples))
+            .collect()
+    };
+
+    let spread = strengths();
+
+    assert!(spread[5] > 0.3 && spread[0] < 0.001, "{spread:?}");
+
+    desk.hear_through(HeardThrough::Headphones);
+
+    let worn = strengths();
+
+    assert!(worn[0] > 0.1 && worn[1] > 0.2, "{worn:?}");
+    assert!(
+        worn[2..].iter().all(|strength| *strength < 0.001),
+        "{worn:?}"
+    );
+}
+
+#[test]
+fn a_sound_that_ends_is_heard_out_by_the_far_ear_before_its_voice_is_given_back() {
+    let clip = tone(48_000, 440.0, 0.1);
+    let (mut desk, mut mixer, voice) = playing(&clip, false, at(DVec3::X, 1.0));
+
+    mixer.is_worn(true);
+
+    let ended = heard(&mut mixer, 5100, 2);
+    let last_heard = |samples: &[f32]| {
+        samples
+            .iter()
+            .rposition(|sample| sample.abs() > 1e-4)
+            .expect("a sound")
+    };
+
+    assert!(last_heard(&ended[0]) > last_heard(&ended[1]) + 20);
+
+    desk.tidy();
+
+    assert!(!desk.is_heard(voice));
+    assert_eq!(Arc::strong_count(&clip), 1);
+}
+
+#[test]
+fn silence_after_a_sound_is_mixed_as_fast_as_the_sound_is() {
+    let mut samples = vec![0.0_f32; 4800];
+
+    samples[0] = 1.0;
+    samples.resize(48_000, 0.0);
+
+    let clip = Arc::new(Clip::of(48_000, 1, samples).expect("a clip"));
+    let (_desk, mut mixer, _) = playing(&clip, true, at(DVec3::X, 1.0));
+
+    mixer.is_worn(true);
+    heard(&mut mixer, 24_000, 2);
+
+    let silent = heard(&mut mixer, 4800, 2);
+
+    assert!(
+        silent
+            .iter()
+            .flatten()
+            .all(|sample| !sample.is_subnormal() && sample.abs() < 1e-12)
+    );
 }

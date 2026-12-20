@@ -1,14 +1,14 @@
 use glam::{DVec3, FloatExt, Vec3};
 
-use crate::RATE;
+use crate::{RATE, head::Posed};
 
-const SOUND_GOES: f64 = 343.0;
+pub const CLOSEST: f32 = 0.25;
+pub const SOUND_GOES: f64 = 343.0;
 const FASTEST: f64 = 250.0;
 const HIGHEST_HEARD: f32 = 20_000.0;
 const AIR_HALVES_THE_HIGHEST_OVER: f32 = 60.0;
 const HIGHEST_THROUGH_A_WALL: f32 = 700.0;
 const LOUDNESS_THROUGH_A_WALL: f32 = 0.18;
-const CLOSEST: f32 = 0.25;
 const DECIBELS_OF_TEN_TIMES: f32 = 20.0;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -32,6 +32,7 @@ pub struct Sounding {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Heard {
     pub(crate) toward: Vec3,
+    pub(crate) away: f32,
     pub(crate) gain: f32,
     pub(crate) pace: f64,
     pub(crate) highest: f32,
@@ -42,6 +43,14 @@ pub struct Heard {
 impl Heard {
     pub(crate) fn step(&self, rate: u32) -> f64 {
         self.pace * f64::from(rate) / f64::from(RATE)
+    }
+
+    pub(crate) const fn posed(&self) -> Posed {
+        Posed {
+            toward: self.toward,
+            away: self.away,
+            spread: self.spread,
+        }
     }
 
     #[must_use]
@@ -88,6 +97,7 @@ impl Ears {
         if sounding.is_everywhere {
             return Heard {
                 toward: Vec3::ZERO,
+                away: CLOSEST,
                 gain: loud,
                 pace: pitch,
                 highest: HIGHEST_HEARD,
@@ -99,6 +109,8 @@ impl Ears {
         let apart = (sounding.at - self.at).as_vec3();
         let distance = apart.length();
         let around = (sounding.across / 2.0).max(CLOSEST);
+
+        let away = distance.max(around);
         let behind = sounding.behind_a_wall.clamp(0.0, 1.0);
 
         let through_air = HIGHEST_HEARD / (1.0 + distance / AIR_HALVES_THE_HIGHEST_OVER);
@@ -115,7 +127,8 @@ impl Ears {
 
         Heard {
             toward: self.turned(apart.normalize_or_zero()),
-            gain: loud / distance.max(around) * 1.0.lerp(LOUDNESS_THROUGH_A_WALL, behind),
+            away,
+            gain: loud / away * 1.0.lerp(LOUDNESS_THROUGH_A_WALL, behind),
             pace: pitch * doppler,
             highest,
             spread: (1.0 - distance / around).clamp(0.0, 1.0),

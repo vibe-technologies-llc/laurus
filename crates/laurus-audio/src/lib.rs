@@ -3,12 +3,14 @@ mod decoding;
 mod desk;
 mod error;
 mod flow;
+mod head;
 mod heard;
 mod kernel;
 mod limiter;
 mod mixer;
 #[cfg(test)]
 mod ogg;
+mod section;
 mod speakers;
 #[cfg(test)]
 mod wave;
@@ -21,7 +23,7 @@ pub use crate::{
     error::{Error, Result},
     flow::{Opens, Reel},
     heard::{Ears, Heard, Sounding},
-    mixer::Mixer,
+    mixer::{HeardThrough, Mixer},
     speakers::{MOST_SPEAKERS, Seat, Speakers},
 };
 

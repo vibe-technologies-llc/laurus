@@ -102,6 +102,14 @@ impl Speakers {
             .all(|(bearing, _)| bearing.cos() > 1e-3)
     }
 
+    pub(crate) fn at_the_ears(&self) -> Option<(usize, usize)> {
+        let seated = |wanted: Seat| self.seats().iter().position(|seat| *seat == wanted);
+        let in_front = seated(Seat::FrontLeft).zip(seated(Seat::FrontRight));
+        let (left, right) = in_front.unwrap_or_else(|| self.outermost());
+
+        (left != right).then_some((left, right))
+    }
+
     fn outermost(&self) -> (usize, usize) {
         let aside = |(bearing, _): &(f32, usize)| bearing.sin();
         let by_side =

@@ -8,7 +8,7 @@ use crate::{
     error::{Error, Result},
     flow::{Opens, Reel},
     heard::Heard,
-    mixer::{Mixer, Source},
+    mixer::{HeardThrough, Mixer, Source},
 };
 
 const MOST_BYTES_READ_WHOLE: u64 = 256 << 20;
@@ -87,6 +87,8 @@ pub(crate) enum Order {
         slot: usize,
         turn: u32,
     },
+
+    HearThrough(HeardThrough),
 }
 
 pub(crate) struct Finished {
@@ -111,6 +113,7 @@ pub struct Desk {
     orders: Producer<Order>,
     finished: Consumer<Finished>,
     slots: [Slot; MOST_VOICES],
+    heard_through: HeardThrough,
 }
 
 pub fn desk_and_mixer() -> (Desk, Mixer) {
@@ -122,6 +125,7 @@ pub fn desk_and_mixer() -> (Desk, Mixer) {
             orders,
             finished,
             slots: [Slot::default(); MOST_VOICES],
+            heard_through: HeardThrough::default(),
         },
         Mixer::new(obeyed, gone),
     )
@@ -165,6 +169,16 @@ impl Desk {
                 heard,
             })
             .ok();
+    }
+
+    pub const fn is_heard_through(&self) -> HeardThrough {
+        self.heard_through
+    }
+
+    pub fn hear_through(&mut self, wanted: HeardThrough) {
+        if wanted != self.heard_through && self.orders.push(Order::HearThrough(wanted)).is_ok() {
+            self.heard_through = wanted;
+        }
     }
 
     pub fn leave(&mut self, voice: VoiceId) -> bool {

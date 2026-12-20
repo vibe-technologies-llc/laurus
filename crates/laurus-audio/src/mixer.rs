@@ -7,6 +7,7 @@ use crate::{
     clip::Clip,
     desk::{Finished, Order},
     flow::Flow,
+    head::{BLOCKS_TO_RING_OUT, Head},
     heard::Heard,
     kernel::{BEFORE, Kernel, TAPS},
     limiter::Limiter,
@@ -14,6 +15,7 @@ use crate::{
 };
 
 const FADES_OVER: f32 = 0.012;
+const SHARE_OF_A_FADE: f32 = Block::FRAMES as f32 / (FADES_OVER * RATE as f32);
 const INAUDIBLE: f32 = 1e-5;
 const HIGHEST: f32 = RATE as f32 * 0.45;
 
@@ -37,25 +39,49 @@ pub enum Source {
     Flow(Box<Flow>),
 }
 
+#[derive(Clone, Copy, Debug, Default, Hash, PartialEq, Eq)]
+pub enum HeardThrough {
+    #[default]
+    WhatTheSinkSays,
+    Headphones,
+    Speakers,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Course {
+    Sounds,
+    RingsOut { blocks: u8 },
+    IsDone,
+}
+
+struct Room {
+    speakers: Speakers,
+    ears: Option<(usize, usize)>,
+    sink_is_worn: bool,
+    heard_through: HeardThrough,
+}
+
 struct Voice {
     turn: u32,
     source: Source,
     heard: Heard,
     gains: [Gains; 2],
+    at_the_head: f32,
     step: f64,
     follows: f32,
     dulled: [Dulled; 2],
     is_leaving: bool,
-    is_done: bool,
+    course: Course,
 }
 
 pub struct Mixer {
     orders: Consumer<Order>,
     finished: Producer<Finished>,
     voices: [Option<Voice>; MOST_VOICES],
+    heads: Box<[Head]>,
     kernel: Kernel,
     limiter: Limiter,
-    speakers: Speakers,
+    room: Room,
     now: Block,
     given: usize,
 }
@@ -166,26 +192,31 @@ impl Voice {
             turn,
             heard,
             gains: [Gains::default(); 2],
+            at_the_head: 0.0,
             step: heard.step(source.rate()),
             follows: follows(heard.highest),
             dulled: [Dulled::default(); 2],
             is_leaving: false,
-            is_done: false,
+            course: Course::Sounds,
             source,
         }
     }
 
-    fn wanted(&self, speakers: &Speakers) -> [Gains; 2] {
-        if self.is_leaving {
+    fn goes_through_the_head(&self, room: &Room) -> bool {
+        !self.heard.is_everywhere && room.ears.is_some() && room.is_worn()
+    }
+
+    fn wanted(&self, room: &Room) -> [Gains; 2] {
+        if self.is_leaving || self.goes_through_the_head(room) {
             return [Gains::default(); 2];
         }
 
         let channels = self.source.channels();
 
         let gains = if self.heard.is_everywhere {
-            speakers.plain(channels)
+            room.speakers.plain(channels)
         } else {
-            let toward = speakers.toward(self.heard.toward, self.heard.spread);
+            let toward = room.speakers.toward(self.heard.toward, self.heard.spread);
 
             [toward.map(|gain| gain / channels as f32); 2]
         };
@@ -193,22 +224,76 @@ impl Voice {
         gains.map(|gains| gains.map(|gain| gain * self.heard.gain))
     }
 
-    fn mixed(&mut self, kernel: &Kernel, speakers: &Speakers, into: &mut Block) {
-        if !self.source.begins() {
-            self.is_done = self.is_leaving;
+    fn wanted_at_the_head(&self, room: &Room) -> f32 {
+        if self.is_leaving || !self.goes_through_the_head(room) {
+            return 0.0;
+        }
+
+        self.heard.gain / self.source.channels() as f32
+    }
+
+    fn mixed(&mut self, head: &mut Head, kernel: &Kernel, room: &Room, into: &mut Block) {
+        if self.course == Course::Sounds && !self.source.begins() {
+            if self.is_leaving {
+                self.course = Course::IsDone;
+            }
 
             return;
         }
 
-        let share = (Block::FRAMES as f32 / (FADES_OVER * RATE as f32)).min(1.0);
-        let wanted = self.wanted(speakers);
+        let wanted_at_the_head = self.wanted_at_the_head(room);
+        let ears = room
+            .ears
+            .filter(|_| self.at_the_head.max(wanted_at_the_head) > INAUDIBLE);
+
+        let sounds = match self.course {
+            Course::Sounds => self.sounds(ears.is_some(), kernel, room, into),
+            Course::RingsOut { .. } | Course::IsDone => [0.0; Block::FRAMES],
+        };
+
+        if let Some((left, right)) = ears {
+            let step =
+                (wanted_at_the_head - self.at_the_head) * SHARE_OF_A_FADE / Block::FRAMES as f32;
+            let heard = head.hears(&sounds, &self.heard.posed(), kernel);
+
+            for (frame, [at_the_left, at_the_right]) in into.frames.iter_mut().zip(heard) {
+                self.at_the_head += step;
+                frame[left] += at_the_left * self.at_the_head;
+                frame[right] += at_the_right * self.at_the_head;
+            }
+        } else {
+            self.at_the_head = 0.0;
+        }
+
+        self.course = match self.course {
+            Course::RingsOut { blocks } if blocks > 1 && ears.is_some() => {
+                Course::RingsOut { blocks: blocks - 1 }
+            }
+
+            Course::RingsOut { .. } | Course::IsDone => Course::IsDone,
+            Course::Sounds => Course::Sounds,
+        };
+    }
+
+    fn sounds(
+        &mut self,
+        is_at_the_head: bool,
+        kernel: &Kernel,
+        room: &Room,
+        into: &mut Block,
+    ) -> [f32; Block::FRAMES] {
+        let wanted = self.wanted(room);
         let channels = self.source.channels();
+        let speakers = room.speakers.count();
+
         let mut steps = [Gains::default(); 2];
         let mut loudest = 0.0_f32;
+        let mut sounds = [0.0; Block::FRAMES];
 
         for channel in 0..channels {
-            for speaker in 0..speakers.count() {
-                let step = (wanted[channel][speaker] - self.gains[channel][speaker]) * share;
+            for speaker in 0..speakers {
+                let step =
+                    (wanted[channel][speaker] - self.gains[channel][speaker]) * SHARE_OF_A_FADE;
 
                 steps[channel][speaker] = step / Block::FRAMES as f32;
                 loudest = loudest
@@ -220,19 +305,22 @@ impl Voice {
         let step_wanted = self.heard.step(self.source.rate());
         let follows_wanted = follows(self.heard.highest);
 
-        self.step += (step_wanted - self.step) * f64::from(share);
-        self.follows += (follows_wanted - self.follows) * share;
+        self.step += (step_wanted - self.step) * f64::from(SHARE_OF_A_FADE);
+        self.follows += (follows_wanted - self.follows) * SHARE_OF_A_FADE;
 
         let which = Kernel::which(self.step);
+        let is_audible = loudest > INAUDIBLE || is_at_the_head;
 
-        for frame in &mut into.frames {
-            if loudest > INAUDIBLE {
+        for (frame, sound) in into.frames.iter_mut().zip(&mut sounds) {
+            if is_audible {
                 let sample = self.source.frame(kernel, which);
 
                 for channel in 0..channels {
                     let sample = self.dulled[channel].pass(sample[channel], self.follows);
 
-                    for (speaker, heard) in frame.iter_mut().enumerate().take(speakers.count()) {
+                    *sound += sample;
+
+                    for (speaker, heard) in frame.iter_mut().enumerate().take(speakers) {
                         self.gains[channel][speaker] += steps[channel][speaker];
                         *heard += sample * self.gains[channel][speaker];
                     }
@@ -240,14 +328,37 @@ impl Voice {
             }
 
             if !self.source.goes_on(self.step) {
-                self.is_done = true;
+                self.course = Course::RingsOut {
+                    blocks: BLOCKS_TO_RING_OUT,
+                };
 
-                return;
+                return sounds;
             }
         }
 
-        if self.is_leaving && loudest <= INAUDIBLE {
-            self.is_done = true;
+        if self.is_leaving && !is_audible {
+            self.course = Course::IsDone;
+        }
+
+        sounds
+    }
+}
+
+impl Room {
+    fn before(speakers: Speakers) -> Self {
+        Self {
+            ears: speakers.at_the_ears(),
+            speakers,
+            sink_is_worn: false,
+            heard_through: HeardThrough::default(),
+        }
+    }
+
+    fn is_worn(&self) -> bool {
+        match self.heard_through {
+            HeardThrough::WhatTheSinkSays => self.sink_is_worn && self.speakers.count() == 2,
+            HeardThrough::Headphones => true,
+            HeardThrough::Speakers => false,
         }
     }
 }
@@ -258,16 +369,22 @@ impl Mixer {
             orders,
             finished,
             voices: [const { None }; MOST_VOICES],
+            heads: (0..MOST_VOICES).map(|_| Head::new()).collect(),
             kernel: Kernel::new(),
             limiter: Limiter::new(),
-            speakers: Speakers::default(),
+            room: Room::before(Speakers::default()),
             now: Block::SILENT,
             given: Block::FRAMES,
         }
     }
 
     pub fn sits_before(&mut self, speakers: Speakers) {
-        self.speakers = speakers;
+        self.room.ears = speakers.at_the_ears();
+        self.room.speakers = speakers;
+    }
+
+    pub const fn is_worn(&mut self, is_worn: bool) {
+        self.room.sink_is_worn = is_worn;
     }
 
     fn obeys(&mut self) {
@@ -278,7 +395,10 @@ impl Mixer {
                     turn,
                     source,
                     heard,
-                } => self.voices[slot] = Some(Voice::begun(turn, source, heard)),
+                } => {
+                    self.heads[slot].forgets();
+                    self.voices[slot] = Some(Voice::begun(turn, source, heard));
+                }
 
                 Order::Hear { slot, turn, heard } => {
                     if let Some(voice) = self.voice(slot, turn) {
@@ -291,6 +411,8 @@ impl Mixer {
                         voice.is_leaving = true;
                     }
                 }
+
+                Order::HearThrough(heard_through) => self.room.heard_through = heard_through,
             }
         }
     }
@@ -306,13 +428,13 @@ impl Mixer {
 
         self.obeys();
 
-        for (slot, held) in self.voices.iter_mut().enumerate() {
+        for (slot, (held, head)) in self.voices.iter_mut().zip(&mut self.heads).enumerate() {
             if let Some(voice) = held {
-                if !voice.is_done {
-                    voice.mixed(&self.kernel, &self.speakers, &mut block);
+                if voice.course != Course::IsDone {
+                    voice.mixed(head, &self.kernel, &self.room, &mut block);
                 }
 
-                if voice.is_done && !self.finished.is_full() {
+                if voice.course == Course::IsDone && !self.finished.is_full() {
                     let gone = held.take().map(|voice| Finished {
                         slot,
                         turn: voice.turn,
@@ -330,7 +452,7 @@ impl Mixer {
     }
 
     pub fn fill(&mut self, into: &mut [f32]) {
-        let count = self.speakers.count();
+        let count = self.room.speakers.count();
 
         for frame in into.chunks_mut(count) {
             if self.given == Block::FRAMES {
@@ -344,7 +466,7 @@ impl Mixer {
     }
 
     pub const fn bytes_of_a_frame(&self) -> usize {
-        self.speakers.count() * size_of::<f32>()
+        self.room.speakers.count() * size_of::<f32>()
     }
 
     pub fn fill_bytes(&mut self, into: &mut [u8]) -> usize {
@@ -354,7 +476,7 @@ impl Mixer {
         for frame in into.chunks_exact_mut(stride) {
             let mut samples = [0.0; MOST_SPEAKERS];
 
-            let samples = &mut samples[..self.speakers.count()];
+            let samples = &mut samples[..self.room.speakers.count()];
 
             self.fill(samples);
 
