@@ -1,5 +1,6 @@
 mod binding;
 mod controls;
+mod ears;
 mod error;
 #[cfg(test)]
 mod fuzzed;
@@ -7,6 +8,7 @@ mod input;
 mod listening;
 mod made;
 mod named;
+mod players;
 mod source;
 mod written;
 
@@ -17,6 +19,7 @@ pub use crate::{
     input::{Input, Now, Word, is_a_word},
     made::{Made, MadeOf, Making},
     named::{NamedPad, NamedPads},
+    players::Player,
     source::Source,
     written::Wishes,
 };

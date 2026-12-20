@@ -706,20 +706,23 @@ fn seconds_of(world: &World) -> Said {
     Said::Number(world.resource::<Clock>().passed.as_secs_f64())
 }
 
-fn everyone(world: &mut World, hook: Hook) {
-    let seconds = seconds_of(world);
-    let all = everyone_with(world, hook, &[seconds]);
+pub fn scripts_answer(world: &mut World, hook: Hook, with: &[Said]) {
+    let all = everyone_with(world, hook, with);
     let tools = world.resource::<Scripts>().tools.clone();
 
     tools.answer_all(world, all);
 }
 
 pub fn scripts_each_frame(world: &mut World) {
-    everyone(world, Hook::EachFrame);
+    let seconds = seconds_of(world);
+
+    scripts_answer(world, Hook::EachFrame, &[seconds]);
 }
 
 pub fn scripts_each_step(world: &mut World) {
-    everyone(world, Hook::EachStep);
+    let seconds = seconds_of(world);
+
+    scripts_answer(world, Hook::EachStep, &[seconds]);
 }
 
 pub fn scripts_hear(world: &mut World) {

@@ -35,6 +35,7 @@ laurus-pipewire.workspace = true
 laurus-wayland.workspace = true
 
 [target.'cfg(target_os = "linux")'.dev-dependencies]
+evdev.workspace = true
 laurus-fuzz.workspace = true
 laurus-vk.workspace = true
 rustix = { workspace = true, features = ["net"] }

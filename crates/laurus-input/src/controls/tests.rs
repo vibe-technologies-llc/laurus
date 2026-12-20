@@ -1,7 +1,9 @@
-use laurus_platform::{Button, Event, Key, Lean, PadButton, Position, Press, Scroll, Side};
+use laurus_platform::{Button, Event, Key, Lean, PadButton, PadId, Position, Press, Scroll, Side};
 
 use super::{Context, Controls, Reads};
 use crate::{error::Error, input::Now, source::Source};
+
+const PAD: PadId = PadId(1);
 
 fn on_foot() -> Context {
     Context::default()
@@ -315,6 +317,7 @@ fn with_a_pad() -> Controls {
 
 fn leaned(controls: &mut Controls, right: f32, up: f32) -> [f32; 2] {
     controls.hear(&Event::PadStick {
+        pad: PAD,
         side: Side::Left,
         to: Lean { right, up },
     });
@@ -353,6 +356,7 @@ fn a_trigger_that_trembles_where_it_is_pressed_is_pressed_once() {
         .into_iter()
         .filter(|to| {
             controls.hear(&Event::PadTrigger {
+                pad: PAD,
                 side: Side::Right,
                 to: *to,
             });
@@ -363,6 +367,7 @@ fn a_trigger_that_trembles_where_it_is_pressed_is_pressed_once() {
     assert_eq!(presses, 1);
 
     controls.hear(&Event::PadTrigger {
+        pad: PAD,
         side: Side::Right,
         to: 0.1,
     });
@@ -370,6 +375,7 @@ fn a_trigger_that_trembles_where_it_is_pressed_is_pressed_once() {
     assert!(controls.since_the_last_frame().released("jump"));
 
     controls.hear(&Event::PadButton {
+        pad: PAD,
         button: PadButton::South,
         press: Press::Pressed,
     });
@@ -451,6 +457,7 @@ fn mouse_settings_act_on_both_steps_and_frames_and_leave_pad_sources_alone() {
 
     assert_eq!(
         Source::struck(&Event::PadTrigger {
+            pad: PAD,
             side: Side::Right,
             to: 0.9
         }),
@@ -458,6 +465,7 @@ fn mouse_settings_act_on_both_steps_and_frames_and_leave_pad_sources_alone() {
     );
     assert_eq!(
         Source::struck(&Event::PadTrigger {
+            pad: PAD,
             side: Side::Right,
             to: 0.2
         }),

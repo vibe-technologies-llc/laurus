@@ -41,6 +41,14 @@ impl Makes {
     pub fn another(&self) -> Result<Game> {
         (self.0)()
     }
+
+    pub fn another_after(&self, before: &Game) -> Result<Game> {
+        let mut game = self.another()?;
+
+        game.has_the_players_of(before);
+
+        Ok(game)
+    }
 }
 
 const SLOT: &[(&str, Takes)] = &[("name", Takes::Text)];

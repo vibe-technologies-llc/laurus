@@ -45,6 +45,7 @@ use crate::{
         CrouchStays, ON_FOOT, Person, a_person_walks_where_asked, eyes_go_down_and_up,
         eyes_look_around, on_foot, the_seat_is_taken_or_left, who_is_played_takes_the_seat,
     },
+    players::{self, WhoPlayed, players_come_and_go},
     preferences::Volumes,
     regions::{Faded, LooksFrom, Regions, far_regions_fade},
     rumble::{Rumbling, rumbles_wear_off},
@@ -179,6 +180,7 @@ impl Default for Game {
         world.init_resource::<Going>();
         world.init_resource::<Chosen>();
         world.init_resource::<Volumes>();
+        world.init_resource::<WhoPlayed>();
         world.init_resource::<Rumbling>();
         world.init_resource::<CrouchStays>();
         world.init_resource::<Physics>();
@@ -231,6 +233,7 @@ impl Default for Game {
         world.init_resource::<Saves>();
         world.init_resource::<Holdings>();
         world.resource_mut::<Scripts>().also_know(VERBS);
+        world.resource_mut::<Scripts>().also_know(players::VERBS);
         world.resource_mut::<Scripts>().also_know(course::VERBS);
         world.resource_mut::<Scripts>().also_know(motion::VERBS);
         frame.configure_sets(
@@ -285,7 +288,12 @@ impl Default for Game {
         fixed.add_systems(scripts_each_step.in_set(Scripted::Decides));
         fixed.add_systems(scripts_feel_what_touches.in_set(Scripted::Answers));
         frame.add_systems(
-            (scripts_begin, scripts_hear, scripts_each_frame)
+            (
+                scripts_begin,
+                players_come_and_go,
+                scripts_hear,
+                scripts_each_frame,
+            )
                 .chain()
                 .in_set(Scripted::Thinks),
         );
@@ -369,6 +377,13 @@ impl Game {
 
     pub fn scripting(&self) -> String {
         scripting(self.registry(), self.world.resource())
+    }
+
+    pub fn has_the_players_of(&mut self, before: &Self) {
+        self.world
+            .resource_mut::<Bound>()
+            .0
+            .keep_the_players_of(&before.world.resource::<Bound>().0);
     }
 
     pub fn begin(&mut self, scene: &Scene) -> Result<()> {

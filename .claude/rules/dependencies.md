@@ -136,6 +136,7 @@ makes the system calls itself and links no C.
 
 Gamepads are read through **`evdev`**, pure Rust over the kernel's own calls, and found through sysfs
 rather than libudev. `gilrs` was passed over: it links libudev and keeps its own idea of a pad.
+`laurus-runtime` has `evdev` for its tests alone, which make pads of the kernel's to play with.
 
 The keyboard's map is read by **`kbvm`**, pure Rust and without the features that reach X11 or the
 registry of layouts: it reads keymaps and compose files under a bound on their work. `xkbcommon-rs`, a

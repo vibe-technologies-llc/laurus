@@ -749,7 +749,7 @@ mod tests {
 
     use laurus_interface::{Interface, Rect};
     use laurus_platform::{
-        Event, Key, PadButton, PadModel, PadPart, Press, Size, Toward, Wire, WiredPad,
+        Event, Key, PadButton, PadId, PadModel, PadPart, Press, Size, Toward, Wire, WiredPad,
     };
     use laurus_render::{Area, Gpu, Validation};
 
@@ -806,6 +806,7 @@ mod tests {
         fn strikes(&mut self, wire: Wire) {
             for press in [Press::Pressed, Press::Released] {
                 self.hears(&[Event::PadWired {
+                    pad: PadId(1),
                     model: MODEL,
                     wire,
                     press,

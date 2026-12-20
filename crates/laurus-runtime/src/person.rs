@@ -7,7 +7,7 @@ use bevy_ecs::{
     world::World,
 };
 use glam::{DVec3, Mat3, Quat, Vec3};
-use laurus_input::{Context, Controls, Reads, Source};
+use laurus_input::{Context, Controls, Player, Reads, Source};
 use laurus_physics::{Doing, Walker, Walking};
 use laurus_platform::{Key, PadButton};
 use laurus_render::View;
@@ -142,10 +142,11 @@ pub fn the_seat_is_taken_or_left(
     mut bound: ResMut<'_, Bound>,
     mut walking: Query<'_, '_, (&mut Walker, &mut Walking)>,
 ) {
+    let asked = asked.0.of(Player::FIRST);
     let sits = seat.watches.and_then(|eyes| people.who_looks_from(eyes));
 
     if let Some(person) = sits
-        && asked.0.pressed(FLIES_AGAIN)
+        && asked.pressed(FLIES_AGAIN)
     {
         *seat = Seat::default();
 
@@ -157,7 +158,7 @@ pub fn the_seat_is_taken_or_left(
             }
         }
     } else if seat.watches.is_none()
-        && asked.0.pressed(GOES_ON_FOOT)
+        && asked.pressed(GOES_ON_FOOT)
         && let Some(eyes) = people.eyes_of_the_first(|_| true)
     {
         *seat = Seat {
@@ -188,8 +189,9 @@ pub fn eyes_look_around(
         return;
     }
 
-    let pushed = asked.0.toward(LOOK).map(|by| by * DEGREES_BY_ONE_UNIT);
-    let swivelled = swivelled(&asked.0, clock.passed);
+    let asked = asked.0.of(Player::FIRST);
+    let pushed = asked.toward(LOOK).map(|by| by * DEGREES_BY_ONE_UNIT);
+    let swivelled = swivelled(asked, clock.passed);
 
     let [right, down] = [pushed[0] + swivelled[0], pushed[1] + swivelled[1]];
 
@@ -271,11 +273,12 @@ pub fn a_person_walks_where_asked(
             .with_y(0.0)
             .normalize_or(Vec3::NEG_Z),
     );
-    let [rightward, forward] = asked.0.toward(WALK);
+    let asked = asked.0.of(Player::FIRST);
+    let [rightward, forward] = asked.toward(WALK);
     let swims = walking.does() == Doing::Swimming;
     let pace = if walker.is_low {
         person.pace * person.creep
-    } else if asked.0.held(HURRY) {
+    } else if asked.held(HURRY) {
         person.pace * person.hurry
     } else {
         person.pace
@@ -284,7 +287,7 @@ pub fn a_person_walks_where_asked(
     let rightward = ahead.cross(Vec3::Y) * rightward;
 
     let way = if swims {
-        let [rises, dives] = [LEAP, CROUCH].map(|action| f32::from(asked.0.held(action)));
+        let [rises, dives] = [LEAP, CROUCH].map(|action| f32::from(asked.held(action)));
 
         faces.toward(Vec3::NEG_Z) * forward + rightward + Vec3::Y * (rises - dives)
     } else {
@@ -293,14 +296,14 @@ pub fn a_person_walks_where_asked(
 
     walking.wanted = way.clamp_length_max(1.0) * pace;
 
-    if asked.0.pressed(LEAP) && !swims {
+    if asked.pressed(LEAP) && !swims {
         walking.leaps = speed_of_a_leap(person.leap);
     }
 
     let crouches = if crouch_stays.0.unwrap_or(person.crouch_stays) {
-        walker.crouches != (asked.0.pressed(CROUCH) && !swims)
+        walker.crouches != (asked.pressed(CROUCH) && !swims)
     } else {
-        asked.0.held(CROUCH)
+        asked.held(CROUCH)
     };
 
     if walker.crouches != crouches {
@@ -346,9 +349,9 @@ pub fn stands_where_one_flew(world: &mut World, eyes: Entity, view: &View) {
 mod tests {
     use std::time::Duration;
 
-    use laurus_input::{Input, Now};
+    use laurus_input::{Input, Now, Player};
     use laurus_physics::{Solid, Walker};
-    use laurus_platform::{Event, Press};
+    use laurus_platform::{Event, Lean, PadButton, PadId, Press, Side};
     use laurus_scene::{Id, Known, Place, Scene, View, Written};
 
     use super::{CrouchStays, Key, Person};
@@ -456,6 +459,58 @@ mod tests {
         tap(&mut game, Key::KeyF);
 
         assert_eq!(*game.world.resource::<Seat>(), Seat::default());
+    }
+
+    #[test]
+    fn a_person_is_led_by_the_first_player_and_by_nobody_elses_pad() {
+        let walked_by = |pad: PadId| {
+            let mut game = with_a_person_on_a_floor(true);
+
+            game.advance(A_SIXTIETH);
+
+            let hears = |game: &mut Game, event: Event| {
+                game.world.resource_mut::<Bound>().0.hear(&event);
+            };
+
+            game.world
+                .resource_mut::<Bound>()
+                .0
+                .ask_for_players(Player::LAST);
+
+            for pad in [1, 2].map(PadId) {
+                for press in [Press::Pressed, Press::Released] {
+                    hears(
+                        &mut game,
+                        Event::PadButton {
+                            pad,
+                            button: PadButton::Back,
+                            press,
+                        },
+                    );
+                }
+            }
+
+            hears(
+                &mut game,
+                Event::PadStick {
+                    pad,
+                    side: Side::Left,
+                    to: Lean {
+                        right: 0.0,
+                        up: 1.0,
+                    },
+                },
+            );
+
+            for _ in 0..60 {
+                game.advance(A_SIXTIETH);
+            }
+
+            place(&game, "someone").at[2]
+        };
+
+        assert!(walked_by(PadId(1)) < -1.2);
+        assert!(walked_by(PadId(2)).abs() < 1e-6);
     }
 
     #[test]

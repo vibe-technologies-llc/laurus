@@ -13,12 +13,11 @@ pub struct Listening {
     pub dead_zone: f32,
 }
 
-#[derive(Default)]
+#[derive(Clone, Debug, Default)]
 pub struct News {
     pub struck: Vec<Source>,
     pub stays_held: bool,
     pub let_go: Vec<Source>,
-    pub everything_was_let_go: bool,
     pub pushed: [f32; 2],
     pub notches: f32,
     pub leans: Vec<(Source, f32)>,
@@ -76,23 +75,18 @@ impl Listening {
             Event::Key { key, press } => pressed(key.into(), press),
             Event::PointerButton { button, press } => pressed(button.into(), press),
 
-            Event::PadButton { button, press } => pressed(button.into(), press),
+            Event::PadButton { button, press, .. } => pressed(button.into(), press),
 
-            Event::PadStick { side, to } => News {
+            Event::PadStick { side, to, .. } => News {
                 leans: leans(side, to, self.dead_zone),
                 ..News::default()
             },
 
-            Event::PadTrigger { side, to } => News {
+            Event::PadTrigger { side, to, .. } => News {
                 leans: vec![(
                     Source::Trigger(side),
                     past(A_TRIGGER_IS_LET_GO_UNDER, 1.0, to),
                 )],
-                ..News::default()
-            },
-
-            Event::Focused(false) => News {
-                everything_was_let_go: true,
                 ..News::default()
             },
 

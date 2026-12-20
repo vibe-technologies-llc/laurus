@@ -7,10 +7,12 @@ pub enum Hook {
     Touches,
     LetsGo,
     Told,
+    Joins,
+    Leaves,
 }
 
 impl Hook {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 9] = [
         Self::Begins,
         Self::ComesBack,
         Self::EachFrame,
@@ -18,6 +20,8 @@ impl Hook {
         Self::Touches,
         Self::LetsGo,
         Self::Told,
+        Self::Joins,
+        Self::Leaves,
     ];
 
     pub const fn name(self) -> &'static str {
@@ -29,6 +33,8 @@ impl Hook {
             Self::Touches => "touches",
             Self::LetsGo => "lets_go",
             Self::Told => "told",
+            Self::Joins => "joins",
+            Self::Leaves => "leaves",
         }
     }
 
@@ -38,6 +44,7 @@ impl Hook {
             Self::EachFrame | Self::EachStep => &["seconds"],
             Self::Touches | Self::LetsGo => &["other"],
             Self::Told => &["what", "with_it"],
+            Self::Joins | Self::Leaves => &["player"],
         }
     }
 

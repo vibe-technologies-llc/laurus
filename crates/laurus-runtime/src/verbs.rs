@@ -22,6 +22,7 @@ use crate::{
     error::Error,
     game::{Asked, Bound, Seat},
     person::{Person, speed_of_a_leap},
+    players::player_in,
     prefabs::{instance, stood},
     preferences::Volumes,
     rumble::Rumbling,
@@ -36,6 +37,7 @@ const BROKE: &str = "broke";
 const MOST_ACTIONS: usize = 256;
 const ENTITY: (&str, Takes) = ("entity", Takes::Entity);
 const ACTION: &[(&str, Takes)] = &[("action", Takes::Text)];
+const ACTION_OF: &[(&str, Takes)] = &[("action", Takes::Text), ("player", Takes::Number)];
 const FROM: (&str, Takes) = ("from", Takes::Vector);
 const TOWARD: (&str, Takes) = ("toward", Takes::Vector);
 const FARTHEST: (&str, Takes) = ("farthest", Takes::Number);
@@ -117,31 +119,52 @@ pub const VERBS: &[Verb] = &[
     Verb {
         name: "held",
         takes: ACTION,
-        does: |world, call| Ok(Said::Flag(now(world, call)?.held)),
+        does: held,
+    },
+    Verb {
+        name: "held",
+        takes: ACTION_OF,
+        does: held,
     },
     Verb {
         name: "pressed",
         takes: ACTION,
-        does: |world, call| Ok(Said::Flag(now(world, call)?.pressed)),
+        does: pressed,
+    },
+    Verb {
+        name: "pressed",
+        takes: ACTION_OF,
+        does: pressed,
     },
     Verb {
         name: "released",
         takes: ACTION,
-        does: |world, call| Ok(Said::Flag(now(world, call)?.released)),
+        does: released,
+    },
+    Verb {
+        name: "released",
+        takes: ACTION_OF,
+        does: released,
     },
     Verb {
         name: "toward",
         takes: ACTION,
-        does: |world, call| {
-            let [x, y] = now(world, call)?.by.map(f64::from);
-
-            Ok(Said::Vector(DVec3::new(x, y, 0.0)))
-        },
+        does: toward,
+    },
+    Verb {
+        name: "toward",
+        takes: ACTION_OF,
+        does: toward,
     },
     Verb {
         name: "along",
         takes: ACTION,
-        does: |world, call| Ok(Said::Number(f64::from(now(world, call)?.by[0]))),
+        does: along,
+    },
+    Verb {
+        name: "along",
+        takes: ACTION_OF,
+        does: along,
     },
     Verb {
         name: "rumble",
@@ -151,11 +174,26 @@ pub const VERBS: &[Verb] = &[
             ("seconds", Takes::Number),
         ],
         does: |world, call| {
-            let [low, high, seconds] = [call.number(0)?, call.number(1)?, call.number(2)?];
-
-            let rumble = Rumble::new(low as f32, high as f32, seconds as f32);
+            let rumble = rumble_in(call)?;
 
             world.resource_mut::<Rumbling>().feels(rumble);
+
+            Ok(Said::Nothing)
+        },
+    },
+    Verb {
+        name: "rumble",
+        takes: &[
+            ("low", Takes::Number),
+            ("high", Takes::Number),
+            ("seconds", Takes::Number),
+            ("player", Takes::Number),
+        ],
+        does: |world, call| {
+            let rumble = rumble_in(call)?;
+            let player = player_in(call, 3)?;
+
+            world.resource_mut::<Rumbling>().is_felt_by(player, rumble);
 
             Ok(Said::Nothing)
         },
@@ -345,7 +383,42 @@ fn finite(call: &Call<'_>, index: usize) -> Result<Vec3, Refusal> {
 }
 
 fn now(world: &World, call: &Call<'_>) -> Result<Now, Refusal> {
-    Ok(world.resource::<Asked>().0.now(call.text(0)?))
+    let asked = &world.resource::<Asked>().0;
+    let action = call.text(0)?;
+
+    Ok(if call.count() > 1 {
+        asked.of(player_in(call, 1)?).now(action)
+    } else {
+        asked.now(action)
+    })
+}
+
+fn held(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
+    Ok(Said::Flag(now(world, call)?.held))
+}
+
+fn pressed(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
+    Ok(Said::Flag(now(world, call)?.pressed))
+}
+
+fn released(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
+    Ok(Said::Flag(now(world, call)?.released))
+}
+
+fn toward(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
+    let [x, y] = now(world, call)?.by.map(f64::from);
+
+    Ok(Said::Vector(DVec3::new(x, y, 0.0)))
+}
+
+fn along(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
+    Ok(Said::Number(f64::from(now(world, call)?.by[0])))
+}
+
+fn rumble_in(call: &Call<'_>) -> Result<Rumble, Refusal> {
+    let [low, high, seconds] = [call.number(0)?, call.number(1)?, call.number(2)?];
+
+    Ok(Rumble::new(low as f32, high as f32, seconds as f32))
 }
 
 fn sources_in(keys: &str) -> Result<Vec<Source>, Refusal> {
@@ -625,7 +698,7 @@ mod tests {
     use std::time::Duration;
 
     use laurus_physics::{Body, Hinge, Solid, Walker, Weld};
-    use laurus_platform::{Event, Key, Position, Press, Scroll, Side};
+    use laurus_platform::{Event, Key, PadId, Position, Press, Scroll, Side};
     use laurus_scene::{Id, Known, Lamp, Place, Scene, Value, View, Written};
     use laurus_script::{Faults, Script, Scripts};
 
@@ -870,6 +943,7 @@ mod tests {
 
             match frame {
                 2 => controls.hear(&Event::PadTrigger {
+                    pad: PadId(1),
                     side: Side::Right,
                     to: 0.5,
                 }),

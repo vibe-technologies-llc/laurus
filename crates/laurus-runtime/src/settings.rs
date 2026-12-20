@@ -363,7 +363,7 @@ impl Listening {
 mod tests {
     use laurus_audio::HeardThrough;
     use laurus_input::{Context, Controls, Reads};
-    use laurus_platform::{Button, Event, Key, PadButton, Press};
+    use laurus_platform::{Button, Event, Key, PadButton, PadId, Press};
     use toml::{Table, Value};
 
     use super::{
@@ -488,6 +488,7 @@ mod tests {
             ),
             (
                 Event::PadButton {
+                    pad: PadId(1),
                     button: PadButton::North,
                     press,
                 },

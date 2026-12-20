@@ -2,6 +2,11 @@ use std::{collections::BTreeMap, fmt, time::Duration};
 
 use crate::event::Event;
 
+pub const MOST_PADS: usize = 32;
+
+#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, PartialOrd, Ord)]
+pub struct PadId(pub u64);
+
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, PartialOrd, Ord)]
 pub enum PadButton {
     South,
@@ -93,9 +98,9 @@ pub struct Rumble {
 pub trait Gamepads {
     fn pump(&mut self, is_listened_to: bool, events: &mut Vec<Event>);
 
-    fn are_put_down(&mut self);
+    fn there(&self) -> &[PadId];
 
-    fn rumble(&mut self, rumble: Rumble);
+    fn rumble(&mut self, pad: PadId, rumble: Rumble);
 
     fn wired(&self) -> &[WiredPad];
 
@@ -106,6 +111,15 @@ const BUTTON: &str = "button";
 const AXIS: &str = "axis";
 const LESS: &str = "less";
 const MORE: &str = "more";
+
+impl Side {
+    pub const fn index(self) -> usize {
+        match self {
+            Self::Left => 0,
+            Self::Right => 1,
+        }
+    }
+}
 
 impl Toward {
     #[must_use]

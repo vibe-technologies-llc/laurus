@@ -247,7 +247,7 @@ gone = true
   leave, by the verbs `go_to`, `start_over` and `leave`, to save or load, or written to `Wished` by a plugin. It is granted after the
   frame, by the session for a played stage and by the editor for one it plays, where leaving stops
   the play. Started over, a scene begins anew on the same stage, its models still there; another one
-  is opened as the first was. A game is therefore given as what makes it (`Makes`), once for each scene.
+  is opened as the first was. A game is therefore given as what makes it (`Makes`), once for each scene, and `another_after` has the players of the one before.
 - **`Kept` goes from scene to scene**: plain values by name, `keep` and `kept` for scripts. Started over,
   it is what it was as the scene began. An entity is of its own scene and is refused.
 - **A game is saved as what its scene has become** (`saves.rs`): `save("slot")` writes what each entity
@@ -265,6 +265,9 @@ gone = true
   not copied. Of 30 000 things, a tenth of them moved, the frame spends 2.3 ms where it spent 320 to 440, and the file is there after
   170; in `bistro` and `valley` 0.1 ms where the disk alone took 2.5
   (`what_a_save_costs_the_frame_that_asks_for_it`). A region that is half here or half gone is settled first, on the frame.
+- **A save holds how many may play** (`players`), since `begins` is not called again, and nothing of who does: they are
+  who sits there as it is loaded, or join anew. One without it is of a game for one
+  (`a_save_from_before_there_were_several_players_comes_back_to_one_and_none_to_more_than_may_be`).
 - **`saved` is told once the file is there** (`a_game_goes_on_while_it_is_saved_and_hears_of_it_once_the_file_is_there`), to
   whoever asked in the game that goes on: one loaded or started over since has other entities. Slots are written in the order they
   were asked for, and one asked for again while it waits is written once, as it was last asked for. Loading a slot or taking it away waits for it

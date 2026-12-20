@@ -20,6 +20,7 @@ mod starting;
 mod strewn;
 mod taskbar;
 mod terrains;
+mod together;
 mod walking;
 mod water;
 

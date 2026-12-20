@@ -1,4 +1,5 @@
 use std::{
+    collections::BTreeMap,
     ffi::CString,
     mem, panic,
     path::{Path, PathBuf},
@@ -9,9 +10,9 @@ use std::{
 use laurus_asset::Wanted;
 use laurus_audio::{Desk, desk_and_mixer};
 use laurus_color::ImageDescription;
-use laurus_input::Source;
+use laurus_input::{Player, Source};
 use laurus_interface::Interface;
-use laurus_platform::{Event, Gamepads as _, Key, Press, Request, Rumble, Size, Wait, Window as _};
+use laurus_platform::{Event, Gamepads as _, Key, PadId, Request, Rumble, Size, Wait, Window as _};
 use laurus_render::{
     Area, Complaints, Cover, Drawn, Eye, Gpu, Outlines, Presents, Renderer, Seen, Shot, Showing,
     Validation, View,
@@ -28,10 +29,10 @@ use crate::{
     overseer::{Around, Nobody, Overseer, Pointed, Watched},
     pace::{Pace, Took},
     person::stands_where_one_flew,
-    rumble::Told,
+    rumble::{Shaking, felt_by_one},
     saves::Saved,
     screen::FILLS_THE_SCREEN,
-    settings::{FULL, TEARS, opens},
+    settings::{FULL, RUMBLE, TEARS, opens},
     stage::{Folders, OpenedTo, Stage},
     upscaling::{Unavailable, UpscaledBy, upscaler_for},
     verbs::PointerHeldBy,
@@ -86,7 +87,7 @@ pub struct Session {
     fsr_unavailable: Option<Unavailable>,
     window: Window,
     pads: Pads,
-    told_the_pads: Told,
+    shaking: Shaking,
     is_focused: bool,
     keeps_the_screen_lit: bool,
     events: Vec<Event>,
@@ -96,19 +97,6 @@ pub struct Session {
 }
 
 const OPENS_A_SCENE: &str = "laurus-scene";
-
-const fn is_pressed_without_a_pad(event: &Event) -> bool {
-    matches!(
-        event,
-        Event::Key {
-            press: Press::Pressed,
-            ..
-        } | Event::PointerButton {
-            press: Press::Pressed,
-            ..
-        }
-    )
-}
 
 enum Granted {
     Here,
@@ -136,7 +124,7 @@ fn granted(playing: &mut Playing, wish: &Wish, makes: &Makes) -> Result<Granted>
         Wish::FillTheScreen { fills } => return Ok(Granted::Fills(*fills)),
 
         Wish::StartOver => {
-            stage.start_over(makes.another()?)?;
+            stage.start_over(makes.another_after(&stage.game)?)?;
             playing.eye.start_over();
         }
 
@@ -152,7 +140,7 @@ fn granted(playing: &mut Playing, wish: &Wish, makes: &Makes) -> Result<Granted>
                 });
             }
 
-            stage.comes_back(path, saved, makes.another()?)?;
+            stage.comes_back(path, saved, makes.another_after(&stage.game)?)?;
             playing.eye.start_over();
         }
     }
@@ -163,6 +151,15 @@ fn granted(playing: &mut Playing, wish: &Wish, makes: &Makes) -> Result<Granted>
 fn shows_its_likenesses(stage: &Stage, renderer: &mut Renderer) {
     for likeness in renderer.take_likenesses() {
         stage.is_shown(likeness);
+    }
+}
+
+impl Shown {
+    fn whose(&self, pad: PadId) -> Option<Player> {
+        match self {
+            Self::Playing(playing) => playing.stage.game.world.resource::<Bound>().0.whose(pad),
+            Self::Pattern | Self::Opening(_) => Some(Player::FIRST),
+        }
     }
 }
 
@@ -228,7 +225,14 @@ impl Playing {
             return;
         }
 
-        let asked = self.stage.game.world.resource::<Asked>().0.clone();
+        let asked = self
+            .stage
+            .game
+            .world
+            .resource::<Asked>()
+            .0
+            .of(Player::FIRST)
+            .clone();
 
         if let Some(view) = asked_to_stand_at(&asked)
             && let Some(named) = self.stage.views().into_iter().nth(view)
@@ -325,7 +329,7 @@ impl Session {
             fsr_unavailable: None,
             window,
             pads: Pads::default(),
-            told_the_pads: Told::default(),
+            shaking: Shaking::default(),
             is_focused: false,
             keeps_the_screen_lit: false,
             events: Vec::new(),
@@ -456,15 +460,9 @@ impl Session {
         Ok(())
     }
 
-    fn shakes_the_pads(&mut self, rumble: Rumble, passed: Duration) {
-        if let Some(rumble) = self.told_the_pads.news(rumble, passed) {
-            self.pads.rumble(rumble);
-        }
-    }
-
     fn give_up_what_is_shown(&mut self) {
         self.window.hold_the_pointer(false);
-        self.shakes_the_pads(Rumble::NOTHING, Duration::ZERO);
+        self.shaking.lets_go(&mut self.pads);
 
         match mem::replace(&mut self.shown, Shown::Pattern) {
             Shown::Pattern => {}
@@ -537,10 +535,11 @@ impl Session {
             };
 
             if let Some((path, saved)) = goes_to {
-                let mut game = played.makes.another()?;
+                let before = &playing.stage.game;
+                let mut game = played.makes.another_after(before)?;
 
                 game.world
-                    .insert_resource(playing.stage.game.world.resource::<Kept>().clone());
+                    .insert_resource(before.world.resource::<Kept>().clone());
 
                 return self.opens(&path, None, &played, (game, saved.map(|saved| *saved)));
             }
@@ -727,11 +726,9 @@ impl Session {
             }
         }
 
-        if self.events.iter().any(is_pressed_without_a_pad) {
-            self.pads.are_put_down();
-        }
-
         self.pads.pump(self.is_focused, &mut self.events);
+        self.shaking
+            .hears(&self.events, |pad| self.shown.whose(pad));
         self.follow_the_display()?;
 
         self.follow_the_opening()?;
@@ -794,6 +791,7 @@ impl Session {
 
         let mut overlays = Vec::new();
         let mut rumble = Rumble::NOTHING;
+        let mut of_one = BTreeMap::new();
         let mut outlines = Outlines::default();
 
         let showing = match &mut self.shown {
@@ -822,6 +820,14 @@ impl Session {
                 let rebound = playing.stage.follow_bindings();
                 let others = playing.stage.pads_are_there(self.pads.wired());
 
+                playing
+                    .stage
+                    .game
+                    .world
+                    .resource_mut::<Bound>()
+                    .0
+                    .have_these_pads(self.pads.there());
+
                 if (others || rebound)
                     && let Some(menu) = &mut playing.menu
                 {
@@ -846,6 +852,11 @@ impl Session {
 
                     if self.is_focused {
                         rumble = playing.stage.rumbles();
+                        of_one = felt_by_one(
+                            &playing.stage.game.world,
+                            playing.stage.setting(RUMBLE),
+                            self.pads.there(),
+                        );
                     }
                 }
 
@@ -924,9 +935,8 @@ impl Session {
             }
         };
 
-        if let Some(rumble) = self.told_the_pads.news(rumble, passed) {
-            self.pads.rumble(rumble);
-        }
+        self.shaking
+            .shakes(&mut self.pads, (rumble, &of_one), passed);
 
         self.window.takes_text(writing);
 

@@ -469,6 +469,10 @@ impl Editor {
     }
 
     fn grants(&mut self, wish: &Wish, stage: &mut Stage) {
+        let mut game = Game::default();
+
+        game.has_the_players_of(&stage.game);
+
         let granted = match wish {
             Wish::FillTheScreen { .. } => return,
 
@@ -478,10 +482,10 @@ impl Editor {
                 return;
             }
 
-            Wish::StartOver => stage.start_over(Game::default()),
-            Wish::GoTo { scene } => stage.go_to(scene, Game::default()),
+            Wish::StartOver => stage.start_over(game),
+            Wish::GoTo { scene } => stage.go_to(scene, game),
             Wish::Save { slot, by } => stage.save(slot, Some(*by)),
-            Wish::Load { slot, .. } => stage.load(slot, Game::default()),
+            Wish::Load { slot, .. } => stage.load(slot, game),
         };
         let granted = granted.map_err(|source| Error::Runtime { source });
 

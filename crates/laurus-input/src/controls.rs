@@ -1,13 +1,15 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
-    mem,
+    iter, mem,
 };
 
-use laurus_platform::Event;
+use laurus_platform::{Event, MOST_PADS, PadId, PadState, Press};
 
 use crate::{
-    input::{Input, Now, Word},
+    ears::{Ears, Heard, is_a_key},
+    input::{Apart, Input, Now, Word},
     listening::Listening,
+    players::{Player, Players, Taken},
     source::Source,
     written::Wishes,
 };
@@ -38,14 +40,6 @@ pub struct Context {
     pub(crate) actions: BTreeMap<Word, Reads>,
 }
 
-struct Entered {
-    context: &'static str,
-    deaf_to: BTreeSet<Source>,
-}
-
-const IS_HELD_FROM: f32 = 0.5;
-const IS_LET_GO_UNDER: f32 = 0.4;
-
 #[derive(Clone, Default)]
 struct Declarations {
     before: BTreeMap<&'static str, Context>,
@@ -58,30 +52,21 @@ pub struct Controls {
     pub(crate) contexts: BTreeMap<&'static str, Context>,
     pub(crate) defaults: BTreeMap<&'static str, Context>,
     pub(crate) pointer: Option<[f32; 2]>,
-    entered: Vec<Entered>,
-    held: BTreeSet<Source>,
-    leans: BTreeMap<Source, f32>,
-    frame: Heard,
-    step: Heard,
+    entered: Vec<&'static str>,
+    everyone: Ears,
+    apart: BTreeMap<Player, Ears>,
+    players: Players,
+    pub(crate) pads: BTreeMap<PadId, PadState>,
     keys_are_typed_with: bool,
     pub(crate) listening: Listening,
     pub(crate) wishes: Wishes,
 }
 
-#[derive(Default)]
-struct Heard {
-    struck: BTreeSet<Source>,
-    pushed: [f32; 2],
-    notches: f32,
-    before: Input,
-}
-
 struct Audible<'a> {
+    ears: &'a Ears,
     heard: &'a Heard,
-    held: &'a BTreeSet<Source>,
-    leans: &'a BTreeMap<Source, f32>,
+    context: &'static str,
     taken: &'a BTreeSet<Source>,
-    deaf_to: &'a BTreeSet<Source>,
     push_is_taken: bool,
     wheel_is_taken: bool,
     keys_are_typed_with: bool,
@@ -144,10 +129,6 @@ impl Reads {
     }
 }
 
-const fn is_a_key(source: &Source) -> bool {
-    matches!(source, Source::Key(_))
-}
-
 fn all<S: Into<Source>>(sources: impl IntoIterator<Item = S>) -> Vec<Source> {
     sources.into_iter().map(Into::into).collect()
 }
@@ -176,13 +157,15 @@ impl Audible<'_> {
     fn is_heard(&self, source: Source) -> bool {
         let is_typed_with = self.keys_are_typed_with && is_a_key(&source);
 
-        !is_typed_with && !self.taken.contains(&source) && !self.deaf_to.contains(&source)
+        !is_typed_with
+            && !self.taken.contains(&source)
+            && !self.ears.is_deaf_to(self.context, source)
     }
 
     fn is_held(&self, sources: &[Source]) -> bool {
         sources
             .iter()
-            .any(|source| self.held.contains(source) && self.is_heard(*source))
+            .any(|source| self.ears.held.contains(source) && self.is_heard(*source))
     }
 
     fn was_struck(&self, sources: &[Source]) -> bool {
@@ -196,10 +179,10 @@ impl Audible<'_> {
             if !self.is_heard(*source) {
                 0.0
             } else if source.gives_by_how_much() {
-                self.leans.get(source).copied().unwrap_or_default()
+                self.ears.leans.get(source).copied().unwrap_or_default()
             } else {
                 f32::from(u8::from(
-                    self.held.contains(source) || self.heard.struck.contains(source),
+                    self.ears.held.contains(source) || self.heard.struck.contains(source),
                 ))
             }
         };
@@ -360,64 +343,58 @@ impl Controls {
     }
 
     pub fn is_in(&self, context: &str) -> bool {
-        self.entered
-            .iter()
-            .any(|entered| entered.context == context)
+        self.entered.contains(&context)
+    }
+
+    fn all_ears(&mut self) -> impl Iterator<Item = &mut Ears> {
+        iter::once(&mut self.everyone).chain(self.apart.values_mut())
     }
 
     pub fn enter(&mut self, context: &'static str) {
         if !self.is_in(context) {
-            self.entered.push(Entered {
-                context,
-                deaf_to: self.held.clone(),
-            });
+            self.entered.push(context);
+
+            for ears in self.all_ears() {
+                ears.enter(context);
+            }
         }
     }
 
     pub fn enter_above_all(&mut self, context: &'static str) {
         self.enter(context);
 
-        let is_above_all = |entered: &Entered| entered.context == context;
-
-        if !self.entered.last().is_some_and(is_above_all)
-            && let Some(at) = self.entered.iter().position(is_above_all)
-        {
-            let entered = self.entered.remove(at);
-
-            self.entered.push(entered);
+        if self.entered.last() != Some(&context) {
+            self.entered.retain(|entered| *entered != context);
+            self.entered.push(context);
         }
     }
 
     pub fn leave(&mut self, context: &str) {
-        let left = self
-            .entered
-            .iter()
-            .any(|entered| entered.context == context);
-
-        if !left {
+        if !self.is_in(context) {
             return;
         }
 
-        let used_there: Vec<_> = self
+        let used_there: BTreeSet<Source> = self
             .context(context)
             .into_iter()
             .flat_map(Context::sources)
-            .filter(|source| self.held.contains(source))
             .collect();
 
-        self.entered.retain(|entered| entered.context != context);
+        self.entered.retain(|entered| *entered != context);
 
-        for entered in &mut self.entered {
-            entered.deaf_to.extend(&used_there);
+        let entered = self.entered.clone();
+
+        for ears in self.all_ears() {
+            ears.leave(context, &entered, &used_there);
         }
     }
 
     pub fn keys_are_typed_with(&mut self, are_typed_with: bool) {
         if self.keys_are_typed_with && !are_typed_with {
-            for entered in &mut self.entered {
-                entered
-                    .deaf_to
-                    .extend(self.held.iter().filter(|source| is_a_key(source)));
+            let entered = self.entered.clone();
+
+            for ears in self.all_ears() {
+                ears.are_deaf_to_what_is_held(&entered, is_a_key);
             }
         }
 
@@ -428,14 +405,37 @@ impl Controls {
         self.hear(&Event::Focused(false));
         self.hear(&Event::PointerLeft);
 
-        for heard in [&mut self.frame, &mut self.step] {
-            heard.struck.clear();
-            heard.pushed = [0.0; 2];
-            heard.notches = 0.0;
+        for ears in self.all_ears() {
+            ears.forget_what_was_struck();
         }
     }
 
     pub fn hear(&mut self, event: &Event) {
+        match event {
+            Event::PadCame { pad } => self.players.has_come(*pad),
+
+            Event::PadGone { pad } => {
+                self.players.has_gone(*pad);
+                self.pads.remove(pad);
+                self.follow_who_plays();
+            }
+
+            Event::Focused(false) => {
+                self.pads.clear();
+
+                for ears in self.all_ears() {
+                    ears.let_everything_go();
+                }
+            }
+
+            event => match event.struck_on() {
+                Some(pad) => self.hear_a_pad(pad, event),
+                None => self.hear_the_first(event),
+            },
+        }
+    }
+
+    fn hear_the_first(&mut self, event: &Event) {
         let mut news = self.listening.to(event);
 
         if let Some([x, y]) = self.pointer {
@@ -443,68 +443,121 @@ impl Controls {
             news.pushed[1] *= y;
         }
 
-        if news.everything_was_let_go {
-            self.held.clear();
-            self.leans.clear();
+        if let Some(first) = self.apart.get_mut(&Player::FIRST) {
+            first.hear(news.clone(), self.keys_are_typed_with);
         }
 
-        for (source, by) in &news.leans {
-            let was_held = self.held.contains(source);
+        self.everyone.hear(news, self.keys_are_typed_with);
+    }
 
-            self.leans.insert(*source, *by);
+    fn hear_a_pad(&mut self, pad: PadId, event: &Event) {
+        let mut state = self.pads.remove(&pad).unwrap_or_default();
 
-            if !was_held && *by >= IS_HELD_FROM {
-                news.struck.push(*source);
-                news.stays_held = true;
-            } else if was_held && *by < IS_LET_GO_UNDER {
-                news.let_go.push(*source);
+        state.hears(event);
+
+        if state != PadState::default() && self.pads.len() < MOST_PADS {
+            self.pads.insert(pad, state);
+        }
+
+        self.players.has_come(pad);
+
+        let is_pressed = matches!(
+            event,
+            Event::PadButton {
+                press: Press::Pressed,
+                ..
             }
-        }
+        );
+        let taken = is_pressed.then(|| self.players.is_pressed(pad)).flatten();
 
-        for source in news.let_go {
-            self.held.remove(&source);
-        }
+        self.follow_who_plays();
 
-        for source in &news.struck {
-            if news.stays_held {
-                self.held.insert(*source);
-            }
-        }
-
-        if self.keys_are_typed_with {
-            news.struck.retain(|source| !is_a_key(source));
-        }
-
-        for heard in [&mut self.frame, &mut self.step] {
-            heard.struck.extend(&news.struck);
-            heard.notches += news.notches;
-
-            for (pushed, by) in heard.pushed.iter_mut().zip(news.pushed) {
-                *pushed += by;
-            }
-        }
-
-        for entered in &mut self.entered {
-            entered.deaf_to.retain(|source| self.held.contains(source));
+        if let Some(Taken::ByWhoJoins(player)) = taken
+            && let Some(ears) = self.apart.get_mut(&player)
+        {
+            ears.forget_what_was_struck();
+            ears.are_deaf_to_what_is_held(&self.entered, |_| true);
         }
     }
 
-    fn taken(&self, heard: &Heard) -> Input {
+    fn follow_who_plays(&mut self) {
+        let there: BTreeSet<Player> = if self.players.are_several() {
+            self.players.there().collect()
+        } else {
+            BTreeSet::new()
+        };
+
+        self.apart.retain(|player, _| there.contains(player));
+
+        for player in there {
+            self.apart.entry(player).or_insert_with(|| {
+                if player == Player::FIRST {
+                    self.everyone.clone()
+                } else {
+                    Ears::default()
+                }
+            });
+        }
+
+        self.everyone
+            .hear_pads(self.pads.values(), &mut self.listening);
+
+        for (player, ears) in &mut self.apart {
+            let pad = self.players.pad_of(*player);
+            let holds = pad.and_then(|pad| self.pads.get(&pad));
+
+            ears.hear_pads(holds, &mut self.listening);
+        }
+    }
+
+    pub fn ask_for_players(&mut self, most: Player) {
+        self.players.are_at_most(most);
+        self.follow_who_plays();
+    }
+
+    pub const fn most_players(&self) -> Player {
+        self.players.most()
+    }
+
+    pub fn send_away(&mut self, player: Player) {
+        self.players.is_sent_away(player);
+        self.follow_who_plays();
+    }
+
+    pub fn keep_the_players_of(&mut self, before: &Self) {
+        self.players.stay_seated_as_in(&before.players);
+        self.follow_who_plays();
+    }
+
+    pub fn have_these_pads(&mut self, there: &[PadId]) {
+        self.players.have_these_pads(there);
+        self.pads.retain(|pad, _| there.contains(pad));
+        self.follow_who_plays();
+    }
+
+    pub fn whose(&self, pad: PadId) -> Option<Player> {
+        if self.players.are_several() {
+            self.players.whose(pad)
+        } else {
+            Some(Player::FIRST)
+        }
+    }
+
+    fn taken(&self, ears: &Ears, heard: &Heard) -> Input {
         let mut taken = BTreeSet::new();
         let mut push_is_taken = false;
         let mut wheel_is_taken = false;
         let mut input = Input::default();
 
         for entered in self.entered.iter().rev() {
-            let Some(context) = self.contexts.get(entered.context) else {
+            let Some(context) = self.contexts.get(entered) else {
                 continue;
             };
             let audible = Audible {
+                ears,
                 heard,
-                held: &self.held,
-                leans: &self.leans,
+                context: entered,
                 taken: &taken,
-                deaf_to: &entered.deaf_to,
                 push_is_taken,
                 wheel_is_taken,
                 keys_are_typed_with: self.keys_are_typed_with,
@@ -546,21 +599,45 @@ impl Controls {
         input
     }
 
-    fn since(&mut self, which: fn(&mut Self) -> &mut Heard) -> Input {
-        let heard = mem::take(which(self));
-        let input = self.taken(&heard);
+    fn since(&mut self, which: fn(&mut Ears) -> &mut Heard) -> Input {
+        let mut everyone = mem::take(&mut self.everyone);
+        let mut apart = mem::take(&mut self.apart);
 
-        which(self).before = input.clone();
+        let asked_by = |ears: &mut Ears| {
+            let heard = mem::take(which(ears));
+            let input = self.taken(ears, &heard);
 
-        input
+            which(ears).before = input.clone();
+
+            input
+        };
+
+        let together = asked_by(&mut everyone);
+        let each = apart
+            .iter_mut()
+            .map(|(player, ears)| {
+                let apart = Apart {
+                    asks: asked_by(ears),
+                    stay: self.players.stay_of(*player),
+                    has_lost_a_pad: self.players.has_lost_a_pad(*player),
+                };
+
+                (*player, apart)
+            })
+            .collect();
+
+        self.everyone = everyone;
+        self.apart = apart;
+
+        together.heard_apart(each)
     }
 
     pub fn since_the_last_frame(&mut self) -> Input {
-        self.since(|controls| &mut controls.frame)
+        self.since(|ears| &mut ears.frame)
     }
 
     pub fn since_the_last_step(&mut self) -> Input {
-        self.since(|controls| &mut controls.step)
+        self.since(|ears| &mut ears.step)
     }
 }
 

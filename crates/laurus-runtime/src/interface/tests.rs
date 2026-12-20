@@ -1,8 +1,9 @@
 use std::time::Duration;
 
 use bevy_ecs::{entity::Entity, query::With};
+use laurus_input::Player;
 use laurus_interface::{Button as Pressable, Interface, Panel, Rect, Scrolls, Slider, Words};
-use laurus_platform::{Button, Event, Key, Modifiers, Position, Press, Size};
+use laurus_platform::{Button, Event, Key, Modifiers, PadButton, PadId, Position, Press, Size};
 use laurus_render::{Area, Seeable};
 use laurus_scene::{Clock, Id, Known, Scene};
 use laurus_script::{Faults, Scripts};
@@ -103,6 +104,42 @@ fn the_sample_menu_is_gone_through_by_its_keys() {
 
     assert!(!is_open(&game));
     assert!(!game.world.resource::<Bound>().0.is_in(INTERFACE));
+}
+
+#[test]
+fn the_sample_menu_is_answered_by_the_pad_of_any_player_and_by_one_that_is_nobodys() {
+    for pad in [1, 2, 3].map(PadId) {
+        let mut game = with_the_sample_menu();
+
+        let press = |game: &mut Game, pad: PadId, button: PadButton| {
+            for press in [Press::Pressed, Press::Released] {
+                game.world
+                    .resource_mut::<Bound>()
+                    .0
+                    .hear(&Event::PadButton { pad, button, press });
+                game.advance(A_SIXTIETH);
+            }
+        };
+
+        game.world
+            .resource_mut::<Bound>()
+            .0
+            .ask_for_players(Player::numbered(2).expect("a player"));
+
+        for pad in [1, 2].map(PadId) {
+            press(&mut game, pad, PadButton::Back);
+        }
+
+        tap(&mut game, Key::Escape);
+
+        assert!(is_open(&game));
+
+        press(&mut game, pad, PadButton::Down);
+        press(&mut game, pad, PadButton::Up);
+        press(&mut game, pad, PadButton::South);
+
+        assert!(!is_open(&game), "{pad:?}");
+    }
 }
 
 #[test]

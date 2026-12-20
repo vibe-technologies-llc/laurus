@@ -27,7 +27,8 @@ fn each_frame(seconds) {
 
 - **What a script is called with is a `Hook`**: `begins` once, `comes_back` in its place when a saved game is
   loaded (its variables are already what they were), `each_frame` and `each_step` with the
-  seconds, `touches` and `lets_go` with the other entity, `told` with what `tell` or `after` said. A
+  seconds, `touches` and `lets_go` with the other entity, `told` with what `tell` or `after` said, `joins` and `leaves` with a
+  player's number. A
   hook written to take another number of things is an error, never silence, since rhai finds a
   function by its name and its arity.
 - **What is declared at the top with `let` is what the script keeps**, for each entity its own, from
@@ -118,10 +119,23 @@ ran (`a_key_a_script_asks_for_is_the_one_this_person_bound_it_to`).
 The walk on foot sits above
 it, so a key the walk uses is not heard by a script meanwhile.
 
-**`rumble(low, high, seconds)` shakes the pad that is played with**, the slow motor and the quick one from 0 to 1; a plugin calls
-`feels` of `Rumbling`. Several at once are the strongest of each motor, so one asked for every frame adds up to
+**Several play once a script calls `asks_for_players(most)`**, `most` from 1 to 8 (`platform.md`, *Players*).
+
+- `held`, `pressed`, `released`, `toward` and `along` take a player's number last, `pressed("hop", 2)`, and without one mean
+  everybody together, as in a game for one. A number there may be and nobody has asks for nothing; any other is refused
+  (`more_players_than_there_may_be_are_refused_and_so_is_one_that_is_no_number_of_one`).
+- `players()` is the list of who is there, the first always, and `has_lost_a_pad(player)` holds from when one is unplugged until they have one again.
+- **The hooks `joins(player)` and `leaves(player)`** are called of every script that has them (`players_come_and_go`), before `told`, and never of the first
+  player. In another scene, started over or loaded, whoever still plays is said to join again, so things are made for them in `joins` alone
+  (`who_plays_is_told_again_to_the_next_game_and_to_one_that_asks_for_nobody_never`).
+- `send_away(player)` lets one go. That and `asks_for_players` show in `players()` from the next frame on.
+- A plugin calls `ask_for_players` and `send_away` of `Bound`'s controls and reads `asked.0.of(player)`
+  (`a_plugin_asks_for_several_and_reads_each_of_them`).
+
+**`rumble(low, high, seconds)` shakes the pad that is played with**, the slow motor and the quick one from 0 to 1, and `rumble(low, high,
+seconds, player)` that player's alone; a plugin calls `feels` or `is_felt_by` of `Rumbling`. Several at once are the strongest of each motor, so one asked for every frame adds up to
 nothing more. It ends with the game's pause, when the window loses the keyboard, in the settings and with the scene, and is not
-taken up again. The world only holds it (`felt_in`); `Session` tells the pads of what changes.
+taken up again. The world only holds it (`felt_in`, `felt_by_one`); `Session` tells the pads of what changes.
 
 **A walker is led by `walk`, `leap` and its part** (`me.walker.crouches = true`), and `doing` answers `on foot`, `in the air`,
 `climbing` or `swimming` (`physics.md`).

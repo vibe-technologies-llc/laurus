@@ -11,7 +11,7 @@ use laurus_asset::Plain;
 use laurus_color::ImageDescription;
 use laurus_input::Reads;
 use laurus_platform::{
-    Button, Cursor, Event, Key, Modifiers, PadModel, Position, Press, Size, Wire, WiredPad,
+    Button, Cursor, Event, Key, Modifiers, PadId, PadModel, Position, Press, Size, Wire, WiredPad,
 };
 use laurus_render::{
     Account, Barrier, Culled, Dropped, Fate, Format, LaidOut, Life, Lying, Named, Origin, Overlay,
@@ -947,6 +947,7 @@ fn a_pad_is_named_in_the_editor_as_it_is_in_a_game() {
     driven.editor.settings.names(pad.clone());
     driven.frame(&[]);
     driven.frame(&[Event::PadWired {
+        pad: PadId(1),
         model: pad.model,
         wire: Wire::Button { number: 288 },
         press: Press::Pressed,

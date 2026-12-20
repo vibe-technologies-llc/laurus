@@ -10,6 +10,7 @@ use bevy_ecs::{
 };
 use glam::DVec3;
 use laurus_asset::write_whole;
+use laurus_input::Player;
 use laurus_physics::Moving;
 use laurus_scene::{Changes, Clock, Id, Moment, Registry, Remembered, Scene, Unfolded, headed};
 use laurus_script::{Dice, Later, Said, Telling, Told, scripts_keep};
@@ -17,8 +18,8 @@ use toml::{Table, Value};
 
 use super::{
     ASKS, CHANGES, DICE, ENTITY, HOLDS, HOLDS_THE_POINTER, IS_PAUSED, KEPT, KEPT_BEFORE, KIND,
-    LATER, LOOKS_FROM, MOST_BYTES_OF_A_SAVE, MOVING, NOTHING, PACE, REGIONS, SCENE, SCRIPTS,
-    SECONDS, STEPS, STEPS_TAKEN, TABLE, VECTOR, WATCHES, names_what_has_none,
+    LATER, LOOKS_FROM, MOST_BYTES_OF_A_SAVE, MOVING, NOTHING, PACE, PLAYERS, REGIONS, SCENE,
+    SCRIPTS, SECONDS, STEPS, STEPS_TAKEN, TABLE, VECTOR, WATCHES, names_what_has_none,
 };
 use crate::{
     course::Kept,
@@ -214,6 +215,8 @@ fn besides(world: &World, scene: &str) -> Table {
     let clock = world.resource::<Clock>();
     let seat = world.resource::<Seat>();
     let watches = seat.watches.and_then(|eyes| world.get::<Id>(eyes));
+    let most = world.resource::<Bound>().0.most_players();
+    let several = (most > Player::FIRST).then(|| (PLAYERS, most.number().into()));
 
     [
         (SCENE, scene.into()),
@@ -228,6 +231,7 @@ fn besides(world: &World, scene: &str) -> Table {
     .into_iter()
     .chain(watches.map(|eyes| (WATCHES, eyes.as_str().into())))
     .chain(from_where_one_looks(world).map(|from| (LOOKS_FROM, three(from))))
+    .chain(several)
     .map(|(key, value)| (key.to_owned(), value))
     .collect()
 }

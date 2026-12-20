@@ -3,6 +3,7 @@ pub mod geometry;
 pub mod icon;
 pub mod key;
 pub mod pad;
+pub mod pad_state;
 pub mod window;
 
 pub use crate::{
@@ -11,8 +12,9 @@ pub use crate::{
     icon::Icon,
     key::Key,
     pad::{
-        Gamepads, Lean, PadButton, PadModel, PadPart, Rumble, Side, Toward, Way, Wire, WiredPad,
-        Wiring, Wirings,
+        Gamepads, Lean, MOST_PADS, PadButton, PadId, PadModel, PadPart, Rumble, Side, Toward, Way,
+        Wire, WiredPad, Wiring, Wirings,
     },
+    pad_state::PadState,
     window::{Cursor, Request, Wait, Window, Writing},
 };

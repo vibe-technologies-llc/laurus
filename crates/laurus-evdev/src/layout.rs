@@ -1,9 +1,7 @@
 use std::collections::BTreeMap;
 
 use evdev::{AbsoluteAxisCode as Axis, KeyCode as Code};
-use laurus_platform::{Lean, PadButton};
-
-use crate::state::State;
+use laurus_platform::{Lean, PadButton, PadState};
 
 const LEFT: usize = 0;
 const RIGHT: usize = 1;
@@ -153,7 +151,7 @@ impl Layout {
             .any(|(part, _)| *part == Part::Trigger(side))
     }
 
-    pub fn press(&self, code: u16, is_down: bool, state: &mut State) {
+    pub fn press(&self, code: u16, is_down: bool, state: &mut PadState) {
         let trigger = [(Code::BTN_TL2, LEFT), (Code::BTN_TR2, RIGHT)]
             .into_iter()
             .find(|(placed, _)| placed.0 == code);
@@ -171,7 +169,7 @@ impl Layout {
         }
     }
 
-    pub fn lean(&self, axis: u16, value: i32, state: &mut State) {
+    pub fn lean(&self, axis: u16, value: i32, state: &mut PadState) {
         let Some((part, reach)) = self.axes.get(&axis) else {
             return;
         };
@@ -212,10 +210,9 @@ impl Layout {
 #[cfg(test)]
 mod tests {
     use evdev::{AbsoluteAxisCode as Axis, KeyCode as Code};
-    use laurus_platform::{Lean, PadButton};
+    use laurus_platform::{Lean, PadButton, PadState};
 
     use super::{Layout, Maker, Reach};
-    use crate::state::State;
 
     const A_BYTE: Reach = Reach {
         least: 0,
@@ -256,7 +253,7 @@ mod tests {
     }
 
     fn pressed(layout: &Layout, code: Code) -> Vec<PadButton> {
-        let mut state = State::default();
+        let mut state = PadState::default();
 
         layout.press(code.0, true, &mut state);
 
@@ -283,7 +280,7 @@ mod tests {
     #[test]
     fn sticks_lean_up_and_right_and_rest_at_nothing() {
         let layout = of_an_xbox();
-        let mut state = State::default();
+        let mut state = PadState::default();
 
         layout.lean(Axis::ABS_X.0, 32_767, &mut state);
         layout.lean(Axis::ABS_Y.0, -32_768, &mut state);
@@ -304,8 +301,8 @@ mod tests {
     fn a_trigger_gives_where_it_can_and_is_all_or_nothing_where_it_cannot() {
         let gives = of_an_xbox();
         let clicks = laid(0x057e, "nintendo", &[]);
-        let mut given = State::default();
-        let mut clicked = State::default();
+        let mut given = PadState::default();
+        let mut clicked = PadState::default();
 
         gives.lean(Axis::ABS_Z.0, 51, &mut given);
         gives.press(Code::BTN_TL2.0, true, &mut given);
@@ -326,7 +323,7 @@ mod tests {
                 (Axis::ABS_GAS, A_BYTE),
             ],
         );
-        let mut state = State::default();
+        let mut state = PadState::default();
 
         layout.lean(Axis::ABS_Z.0, -32_768, &mut state);
         layout.lean(Axis::ABS_GAS.0, 255, &mut state);
@@ -338,7 +335,7 @@ mod tests {
     #[test]
     fn a_hat_is_four_buttons_of_which_two_at_most_are_down() {
         let layout = of_an_xbox();
-        let mut state = State::default();
+        let mut state = PadState::default();
 
         layout.lean(Axis::ABS_HAT0X.0, 1, &mut state);
         layout.lean(Axis::ABS_HAT0Y.0, -1, &mut state);

@@ -24,8 +24,8 @@ paths:
   what it is (on Wayland, the client library's own surface object), so neither the seam nor
   the renderer names a windowing system and no raw pointer is passed between crates that
   forbid `unsafe`.
-- **Pads are behind `Gamepads`**: their events, what shakes them (`Rumble`) and those the system does not know. It names no
-  system.
+- **Pads are behind `Gamepads`**: their events, which there are, what shakes one (`Rumble`) and those the system does not
+  know. It names no system, and knows nothing of players or of what several pads are together.
 - **What the display wants and what the pixels are cross the seam as one type**, the
   `ImageDescription` of `laurus-color`: `preferred` answers what the compositor would best be
   given, `declare` says what the next picture is, and `PreferredDescriptionChanged` says the
@@ -112,9 +112,14 @@ paths:
 ## Pads
 
 - **A gamepad is read from the kernel's event devices** (`Pads`, in `laurus-evdev`), by `Session` beside
-  the window's own events and only while the window has the keyboard, as the kernel tells everybody. All the
-  pads there are make one person's: a button is held while any holds it, and the stick that leans most is
-  the one heard.
+  the window's own events. What is struck on one is said only while the window has the keyboard, as the kernel tells everybody;
+  that one came or went (`PadCame`, `PadGone`) is said always.
+- **Every event of a pad says which it is**, a `PadId` the backend gives, never used for two at once. It stays while the pad is plugged in,
+  and **a pad that comes back has the one it had** (`Numbers`): known by the name it has of its own, or by what it is and where it is
+  plugged in where it has none. So many gone ones are remembered
+  (`however_many_pads_come_and_go_only_so_many_are_remembered_and_none_that_is_there_is_forgotten`), and no more than
+  `MOST_PADS` are opened.
+- **What a pad holds is a `PadState`**, of the seam, so any backend tells what changed in one by `says_since`.
 - **What is a pad is asked of sysfs, once a second, and nothing else is opened**: opening and closing a
   device can wait on the kernel for longer than a frame has. One that may not be read yet is tried again,
   since the right to read it is given a moment after it appears.
@@ -128,8 +133,10 @@ paths:
   what is long over.
   - The kernel stops and forgets an effect as the file closes, so a game that ends or crashes leaves no pad shaking
     (`a_pad_falls_still_when_the_game_that_shook_it_crashes`).
-  - A `Rumble` has both motors and how long it lasts, `LONGEST` at most. It goes to the pads that were played with since a
-    key or a button of the mouse was last pressed (`are_put_down`), so one that lies on the table is still.
+  - A `Rumble` has both motors and how long it lasts, `LONGEST` at most, and is told to one pad. Which ones are meant is
+    `Shaking`'s to say (`laurus-runtime`, `rumble.rs`): the pads that were played with since a key or a button of the mouse
+    was last pressed, so one that lies on the table is still. Where several play, a key puts down the first player's alone
+    (`a_key_puts_down_the_first_players_pad_and_nobody_elses`).
   - One that may only be read, or has no motor, is played with and does not rumble, said once in the log.
 - **A pad the kernel has no driver for names no button**: it is a joystick of numbers and axes (`Kind`). It is `wired`, and
   says what is struck as `PadWired`, which no action hears. Once the person has named its buttons it is a pad like any
@@ -142,9 +149,34 @@ paths:
     with an axis to itself has the whole of it, so it gives nothing at the end it rests at; two that share one have half each.
 - What was looked at and is no pad is passed over by its inode, as the kernel gives the number of an event device
   again. One whose sysfs could not be read is asked again.
-- A pad's own state is remembered and what differs from what was last said becomes events, so a pad
-  unplugged lets everything go. `LAURUS_VIRTUAL_PAD=1` runs tests over virtual pads of the kernel's;
-  they are asked for because the desktop they run on sees the pads too. They take turns, since each would see the others' pads.
+- What differs from what was last said of a pad becomes events, so one unplugged lets everything go before it is said to be
+  gone. `LAURUS_VIRTUAL_PAD=1` runs tests over virtual pads of the kernel's, here and in `laurus-runtime`
+  (`two_of_the_kernels_pads_drive_two_things_apart_and_one_unplugged_drives_on_once_it_is_back`); they are asked for because the
+  desktop they run on sees the pads too. They take turns, since each would see the others' pads.
+
+### Players
+
+**`Controls` makes one person or several of the pads there are** (`laurus-input`), and is the only place that does.
+
+- **Until a game asks for several there is one player, with the keyboard, the mouse and every pad**: a button is held while any
+  holds it, and the stick that leans most is the one heard (`a_game_that_asks_for_nobody_else_hears_two_pads_as_one`).
+- **`ask_for_players` says how many at most**, a `Player` being a number from one to `Player::LAST`. A pad is then nobody's until a button
+  of it is pressed; a stick or a trigger takes nothing, since one may drift. The first player has the keyboard, the mouse and the
+  first pad pressed, or the one they were playing with as the game asked.
+- **Who lacks a pad comes before who joins** (`another_pad_takes_the_place_of_one_that_is_gone_before_anybody_joins`): a pad pressed that
+  nobody has goes to the first player there without one, and only then makes a new player of the lowest number free. With no room it is
+  nobody's. **The press that joins does nothing else** until it is let go and made again
+  (`the_press_that_joins_is_not_heard_until_it_is_let_go_and_made_again`); one that takes up a place is heard.
+- **A pad unplugged keeps its player's place and lets go of everything it held**, and its player has it again as it comes back, without a press
+  (`a_pad_unplugged_lets_go_and_its_player_stays_until_it_is_back`). `send_away` lets a player go; the first only loses their pad.
+- **An `Input` is of everybody, and `of` a player is theirs alone.** What names no player is what it was before there were any: all
+  pads and the keyboard as one. So a menu, the interface and an old script are answered by any pad
+  (`the_sample_menu_is_answered_by_the_pad_of_any_player_and_by_one_that_is_nobodys`), and who plays is in the tape with what they asked.
+- **Bindings and contexts are one set for everyone.** A context takes its sources from every player, so while the first walks on foot
+  another's stick is read as `walk`. Each has `Ears` of their own: what is held, and what one is deaf to as a context comes.
+- **The walk, the flight and the `person` are led by the first player** (`a_person_is_led_by_the_first_player_and_by_nobody_elses_pad`).
+- **Players stay seated from scene to scene** (`has_the_players_of`), hidden while a scene asks for nobody else. A backend's `there` is told to `Controls` each frame
+  (`have_these_pads`), as a pad may go while a scene opens or the settings are shown, when the game hears nothing.
 
 ## Wayland
 

@@ -53,6 +53,8 @@ pub enum Refusal {
     NoSuchGroup { name: String },
     #[error("an entity is of its own scene alone and is not kept from one to another")]
     OfItsSceneAlone,
+    #[error("a player is a whole number from 1 to {most}")]
+    NoSuchPlayer { most: u8 },
     #[error("{name} is no key or button")]
     NoSuchKey { name: String },
 }

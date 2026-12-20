@@ -46,6 +46,8 @@ mod pads;
 mod person;
 mod placed;
 #[cfg(target_os = "linux")]
+mod players;
+#[cfg(target_os = "linux")]
 mod prefabs;
 
 #[cfg(target_os = "linux")]
@@ -85,7 +87,7 @@ mod watch;
 mod water;
 
 pub use laurus_asset::{Plant, Stale, Swept, Why};
-pub use laurus_input::{Binding, Source};
+pub use laurus_input::{Binding, Player, Source};
 pub use laurus_interface::INTER;
 pub use laurus_physics::{Allows, Bulk, Contour, End, Hold, Joint, Sliding, Swinging, Turning};
 pub use laurus_platform::{Event, Extent, Key, Press, Request, Rumble, Size};

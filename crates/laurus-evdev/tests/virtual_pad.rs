@@ -15,7 +15,7 @@ use evdev::{
 };
 use laurus_evdev::Pads;
 use laurus_platform::{
-    Event, Gamepads as _, PadButton, PadModel, PadPart, Press, Rumble, Side, Wire, Wiring,
+    Event, Gamepads as _, PadButton, PadId, PadModel, PadPart, Press, Rumble, Side, Wire, Wiring,
 };
 
 const ASKED_FOR: &str = "LAURUS_VIRTUAL_PAD";
@@ -229,26 +229,37 @@ const fn is_pressed(event: &Event) -> bool {
         Event::PadButton {
             button: PadButton::South,
             press: Press::Pressed,
+            ..
         }
     )
 }
 
-fn is_heard_tapped(pads: &mut Pads, mut taps: impl FnMut()) -> bool {
+fn pressed_on(pads: &mut Pads, mut taps: impl FnMut()) -> PadId {
     let began = Instant::now();
 
-    while began.elapsed() < A_LONG_WAIT {
+    loop {
         let mut events = Vec::new();
 
         taps();
         sleep(Duration::from_millis(50));
         pads.pump(true, &mut events);
 
-        if events.iter().any(is_pressed) {
-            return true;
-        }
-    }
+        let pressed = events.iter().find(|event| is_pressed(event));
 
-    false
+        if let Some(pad) = pressed.and_then(Event::struck_on) {
+            return pad;
+        }
+
+        assert!(began.elapsed() < A_LONG_WAIT, "{events:?}");
+    }
+}
+
+fn emits(device: &mut VirtualDevice, code: KeyCode) {
+    for value in [1, 0] {
+        device
+            .emit(&[*KeyEvent::new(code, value)])
+            .expect("a button that is pressed");
+    }
 }
 
 #[test]
@@ -263,7 +274,7 @@ fn a_pad_that_comes_is_heard_and_one_that_goes_lets_everything_go() {
 
     let mut device = pad();
     let began = Instant::now();
-    let leans = |right: f32| move |event: &Event| matches!(event, Event::PadStick { side: Side::Right, to } if (to.right - right).abs() < 0.01);
+    let leans = |right: f32| move |event: &Event| matches!(event, Event::PadStick { side: Side::Right, to, .. } if (to.right - right).abs() < 0.01);
     let mut is_there = false;
 
     while !is_there && began.elapsed() < A_LONG_WAIT {
@@ -296,16 +307,13 @@ fn a_pad_rumbles_without_a_frame_waiting_and_falls_still_as_it_is_let_go() {
     let mut pads = Pads::default();
     let mut plugged = Plugged::one_that_rumbles();
 
-    assert!(is_heard_tapped(&mut pads, || plugged.taps()));
+    let pad = pressed_on(&mut pads, || plugged.taps());
 
-    pads.are_put_down();
-    pads.rumble(Rumble::new(1.0, 1.0, 9.0));
-
-    assert!(is_heard_tapped(&mut pads, || plugged.taps()));
+    pads.rumble(PadId(u64::MAX), Rumble::new(1.0, 1.0, 9.0));
 
     let began = Instant::now();
 
-    pads.rumble(Rumble::new(1.0, 0.0, 2.0));
+    pads.rumble(pad, Rumble::new(1.0, 0.0, 2.0));
 
     let waited = began.elapsed();
 
@@ -320,7 +328,7 @@ fn a_pad_rumbles_without_a_frame_waiting_and_falls_still_as_it_is_let_go() {
     );
     assert_eq!(plugged.felt(), Felt::Played(1));
 
-    pads.rumble(Rumble::new(0.0, 1.0, 30.0));
+    pads.rumble(pad, Rumble::new(0.0, 1.0, 30.0));
 
     assert_eq!(
         plugged.felt(),
@@ -332,11 +340,11 @@ fn a_pad_rumbles_without_a_frame_waiting_and_falls_still_as_it_is_let_go() {
     );
     assert_eq!(plugged.felt(), Felt::Played(1));
 
-    pads.rumble(Rumble::NOTHING);
+    pads.rumble(pad, Rumble::NOTHING);
 
     assert_eq!(plugged.felt(), Felt::Played(0));
 
-    pads.rumble(Rumble::new(0.0, 1.0, 30.0));
+    pads.rumble(pad, Rumble::new(0.0, 1.0, 30.0));
 
     assert!(matches!(plugged.felt(), Felt::Taken { .. }));
     assert_eq!(plugged.felt(), Felt::Played(1));
@@ -355,9 +363,9 @@ fn rumbles_and_dies() {
 
     let mut pads = Pads::default();
 
-    assert!(heard(&mut pads, is_pressed));
+    let pad = pressed_on(&mut pads, || {});
 
-    pads.rumble(Rumble::new(1.0, 1.0, 30.0));
+    pads.rumble(pad, Rumble::new(1.0, 1.0, 30.0));
     sleep(A_SLOW_ANSWER * 2);
     process::abort();
 }
@@ -412,12 +420,15 @@ fn a_pad_the_kernel_does_not_know_is_asked_about_and_heard_once_it_is_named() {
     let mut events = Vec::new();
 
     let is_struck = |event: &Event| {
-        *event
-            == Event::PadWired {
+        matches!(
+            event,
+            Event::PadWired {
                 model: WIRED,
-                wire,
+                wire: struck,
                 press: Press::Pressed,
-            }
+                ..
+            } if *struck == wire
+        )
     };
 
     while !events.iter().any(is_struck) {
@@ -435,6 +446,59 @@ fn a_pad_the_kernel_does_not_know_is_asked_about_and_heard_once_it_is_named() {
 
     pads.are_wired_as([(WIRED, named)].into());
 
-    assert!(is_heard_tapped(&mut pads, taps));
+    let pad = pressed_on(&mut pads, taps);
+
+    assert!(events.contains(&Event::PadCame { pad }), "{events:?}");
+    assert!(!events.contains(&Event::PadGone { pad }), "{events:?}");
     assert!(pads.wired().iter().any(|pad| pad.model == WIRED));
+}
+
+fn one_of_two(version: u16) -> VirtualDevice {
+    pad_with(
+        &[KeyCode::BTN_SOUTH],
+        PadModel {
+            vendor: 0x1209,
+            product: 0xfff3,
+            version,
+        },
+        false,
+    )
+}
+
+#[test]
+fn two_pads_are_told_apart_and_one_that_comes_back_has_the_number_it_had() {
+    let Some(_turn) = alone_with_the_pads() else {
+        return;
+    };
+
+    let [mut first, mut second] = [1, 2].map(one_of_two);
+    let mut pads = Pads::default();
+
+    let [of_the_first, of_the_second] = [&mut first, &mut second]
+        .map(|device| pressed_on(&mut pads, || emits(device, KeyCode::BTN_SOUTH)));
+
+    assert_ne!(of_the_first, of_the_second);
+    assert!(
+        [of_the_first, of_the_second]
+            .iter()
+            .all(|pad| pads.there().contains(pad))
+    );
+
+    drop(first);
+
+    let is_told_gone = |event: &Event| *event == Event::PadGone { pad: of_the_first };
+
+    assert!(heard(&mut pads, is_told_gone));
+    assert!(!pads.there().contains(&of_the_first));
+
+    let mut first = one_of_two(1);
+
+    assert_eq!(
+        pressed_on(&mut pads, || emits(&mut first, KeyCode::BTN_SOUTH)),
+        of_the_first
+    );
+    assert_eq!(
+        pressed_on(&mut pads, || emits(&mut second, KeyCode::BTN_SOUTH)),
+        of_the_second
+    );
 }

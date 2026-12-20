@@ -6,6 +6,7 @@ use std::{
 
 use bevy_ecs::world::{Mut, World};
 use laurus_asset::files;
+use laurus_input::Player;
 use laurus_scene::Registry;
 use laurus_script::{Hook, Scripts, files_used_by};
 
@@ -35,6 +36,13 @@ pub fn scripting(registry: &Registry, scripts: &Scripts) -> String {
         text,
         "\nkeys are keys and buttons by their names, with commas between; alone, {THE_POINTER} is how far the\n\
          pointer is pushed and {THE_WHEEL} how many notches it turns, which toward and along answer"
+    )
+    .ok();
+    writeln!(
+        text,
+        "\na player is a number from 1 to {}, the first having the keyboard and the mouse; whoever joins pressed a\n\
+         button of a pad nobody had, and what names no player is of all of them",
+        Player::LAST.number()
     )
     .ok();
     text.push_str("\nan entity has id, name, parent, children, and the parts\n");

@@ -6,7 +6,7 @@ use std::{
 use crate::{
     geometry::{Position, Scale, Size},
     key::Key,
-    pad::{Lean, PadButton, PadModel, Side, Wire},
+    pad::{Lean, PadButton, PadId, PadModel, Side, Wire},
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -62,19 +62,29 @@ pub enum Event {
         at: Position,
         files: Vec<PathBuf>,
     },
+    PadCame {
+        pad: PadId,
+    },
+    PadGone {
+        pad: PadId,
+    },
     PadButton {
+        pad: PadId,
         button: PadButton,
         press: Press,
     },
     PadStick {
+        pad: PadId,
         side: Side,
         to: Lean,
     },
     PadTrigger {
+        pad: PadId,
         side: Side,
         to: f32,
     },
     PadWired {
+        pad: PadId,
         model: PadModel,
         wire: Wire,
         press: Press,
@@ -120,6 +130,18 @@ pub struct Scroll {
     pub pixels_down: f64,
     pub notches_right: f64,
     pub notches_down: f64,
+}
+
+impl Event {
+    pub const fn struck_on(&self) -> Option<PadId> {
+        match self {
+            Self::PadButton { pad, .. }
+            | Self::PadStick { pad, .. }
+            | Self::PadTrigger { pad, .. } => Some(*pad),
+
+            _ => None,
+        }
+    }
 }
 
 impl Scroll {

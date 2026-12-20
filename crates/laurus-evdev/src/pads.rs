@@ -12,12 +12,14 @@ use std::{
 };
 
 use evdev::{Device, EventType, FFEffectCode, KeyCode};
-use laurus_platform::{Event, Gamepads, PadModel, Rumble, WiredPad, Wiring, Wirings};
+use laurus_platform::{
+    Event, Gamepads, MOST_PADS, PadId, PadModel, PadState, Rumble, WiredPad, Wiring, Wirings,
+};
 
 use crate::{
     layout::{Layout, Maker, Reach},
+    numbers::{KnownBy, Numbers},
     shaker::Shaker,
-    state::State,
     wires::Wires,
 };
 
@@ -44,22 +46,24 @@ enum Laid {
 }
 
 struct Pad {
+    id: PadId,
     device: Device,
     laid: Laid,
+    state: PadState,
     about: WiredPad,
     rumbles: bool,
     shaker: Option<Shaker>,
-    is_played_with: bool,
 }
 
 #[derive(Default)]
 pub struct Pads {
     pads: BTreeMap<OsString, Pad>,
-    states: BTreeMap<OsString, State>,
     passed_over: BTreeMap<OsString, Plugged>,
     tried: BTreeMap<OsString, u32>,
     looked: Option<Instant>,
-    said: State,
+    numbers: Numbers,
+    said: BTreeMap<PadId, PadState>,
+    there: Vec<PadId>,
     wirings: Wirings,
     wired: Vec<WiredPad>,
 }
@@ -118,7 +122,12 @@ fn there_are() -> BTreeMap<OsString, Plugged> {
 }
 
 impl Pad {
-    fn open(name: &OsString, kind: Kind, wirings: &Wirings) -> io::Result<(Self, State)> {
+    fn open(
+        name: &OsString,
+        kind: Kind,
+        wirings: &Wirings,
+        numbered: impl FnOnce(&KnownBy) -> PadId,
+    ) -> io::Result<Self> {
         let device = Device::open(Path::new(DEVICES).join(name))?;
 
         device.set_nonblocking(true)?;
@@ -150,8 +159,13 @@ impl Pad {
 
         let held: Vec<u16> = device.get_key_state()?.iter().map(|code| code.0).collect();
 
+        let id = numbered(&KnownBy::of(
+            model,
+            device.unique_name(),
+            device.physical_path(),
+        ));
         let wiring = wirings.get(&model).cloned();
-        let mut state = State::default();
+        let mut state = PadState::default();
 
         let laid = if kind == Kind::Pad && wiring.is_none() {
             let layout = Layout::of(
@@ -180,7 +194,12 @@ impl Pad {
 
             tracing::info!(name = called, %model, is_named, "a pad's buttons are a person's to name");
 
-            Laid::Wired(Wires::of(model, wiring.unwrap_or_default(), &leans, held))
+            Laid::Wired(Wires::of(
+                (id, model),
+                wiring.unwrap_or_default(),
+                &leans,
+                held,
+            ))
         };
         let rumbles = device
             .supported_ff()
@@ -188,63 +207,66 @@ impl Pad {
 
         tracing::info!(name = called, driver, rumbles, "a pad is there");
 
-        Ok((
-            Self {
-                device,
-                laid,
-                about: WiredPad {
-                    model,
-                    name: called,
-                },
-                rumbles,
-                shaker: None,
-                is_played_with: false,
-            },
+        Ok(Self {
+            id,
+            device,
+            laid,
             state,
-        ))
+            about: WiredPad {
+                model,
+                name: called,
+            },
+            rumbles,
+            shaker: None,
+        })
     }
 
-    fn reads(&mut self, mut state: State, wired: &mut Vec<Event>) -> io::Result<Vec<State>> {
-        let mut states = Vec::new();
+    fn says_since(&self, said: &mut PadState, events: &mut Vec<Event>) {
+        self.state.says_since(said, self.id, events);
+        said.clone_from(&self.state);
+    }
+
+    fn reads(&mut self, said: &mut PadState, events: &mut Vec<Event>) -> io::Result<()> {
+        self.says_since(said, events);
 
         for _ in 0..MOST_READS_A_FRAME {
-            let events = match self.device.fetch_events() {
-                Ok(events) => events,
+            let read: Vec<_> = match self.device.fetch_events() {
+                Ok(read) => read.collect(),
                 Err(error) if error.kind() == ErrorKind::WouldBlock => break,
                 Err(error) if error.kind() == ErrorKind::Interrupted => continue,
                 Err(error) => return Err(error),
             };
 
-            for event in events {
+            for event in read {
                 let (code, value) = (event.code(), event.value());
 
                 match (event.event_type(), &mut self.laid) {
                     (EventType::KEY, Laid::Known(layout)) => {
-                        layout.press(code, value != 0, &mut state);
+                        layout.press(code, value != 0, &mut self.state);
                     }
 
                     (EventType::ABSOLUTE, Laid::Known(layout)) => {
-                        layout.lean(code, value, &mut state);
+                        layout.lean(code, value, &mut self.state);
                     }
 
                     (EventType::KEY, Laid::Wired(wires)) => {
-                        wires.press(code, value != 0, wired);
-                        state = wires.state();
+                        wires.press(code, value != 0, events);
+                        self.state = wires.state();
                     }
 
                     (EventType::ABSOLUTE, Laid::Wired(wires)) => {
-                        wires.lean(code, value, wired);
-                        state = wires.state();
+                        wires.lean(code, value, events);
+                        self.state = wires.state();
                     }
 
                     _ => continue,
                 }
 
-                states.push(state.clone());
+                self.says_since(said, events);
             }
         }
 
-        Ok(states)
+        Ok(())
     }
 
     fn rumble(&mut self, name: &OsString, rumble: Rumble) {
@@ -256,7 +278,7 @@ impl Pad {
             return;
         }
 
-        if !self.rumbles || !self.is_played_with {
+        if !self.rumbles {
             return;
         }
 
@@ -268,7 +290,7 @@ impl Pad {
                     self.rumbles = false;
                     tracing::warn!(
                         error = &error as &dyn error::Error,
-                        "no pad can be made to rumble"
+                        "a pad cannot be made to rumble"
                     );
                 }
             }
@@ -299,6 +321,10 @@ impl Pads {
         self.tried.retain(|name, _| there_are.contains_key(name));
 
         for (name, plugged) in there_are {
+            if self.pads.len() >= MOST_PADS {
+                break;
+            }
+
             if self.pads.contains_key(&name) || self.passed_over.contains_key(&name) {
                 continue;
             }
@@ -315,10 +341,15 @@ impl Pads {
                 Err(_) => continue,
             };
 
-            match Pad::open(&name, kind, &self.wirings) {
-                Ok((pad, state)) => {
+            let there = &self.pads;
+            let numbers = &mut self.numbers;
+            let is_there = |id| there.values().any(|pad| pad.id == id);
+
+            match Pad::open(&name, kind, &self.wirings, |known_by| {
+                numbers.number_of(known_by, is_there)
+            }) {
+                Ok(pad) => {
                     self.tried.remove(&name);
-                    self.states.insert(name.clone(), state);
                     self.pads.insert(name, pad);
                 }
 
@@ -363,64 +394,77 @@ impl Pads {
     }
 }
 
+impl Pads {
+    fn says_who_came(&mut self, events: &mut Vec<Event>) {
+        for pad in self.pads.values() {
+            self.said.entry(pad.id).or_insert_with(|| {
+                events.push(Event::PadCame { pad: pad.id });
+
+                PadState::default()
+            });
+        }
+    }
+
+    fn says_who_went(&mut self, events: &mut Vec<Event>) {
+        self.there = self.pads.values().map(|pad| pad.id).collect();
+
+        self.said.retain(|pad, said| {
+            let is_there = self.there.contains(pad);
+
+            if !is_there {
+                PadState::default().says_since(said, *pad, events);
+                events.push(Event::PadGone { pad: *pad });
+            }
+
+            is_there
+        });
+    }
+}
+
 impl Gamepads for Pads {
     fn pump(&mut self, is_listened_to: bool, events: &mut Vec<Event>) {
         let has_looked = self.looks_for_pads();
         let mut gone = Vec::new();
 
+        self.says_who_came(events);
+
         for (name, pad) in &mut self.pads {
-            let state = self.states.get(name).cloned().unwrap_or_default();
+            let said = self.said.entry(pad.id).or_default();
+            let mut unheard = Vec::new();
 
-            let mut wired = Vec::new();
+            let heard = if is_listened_to {
+                &mut *events
+            } else {
+                &mut unheard
+            };
 
-            match pad.reads(state, &mut wired) {
-                Ok(states) => {
-                    if is_listened_to {
-                        pad.is_played_with |= states.iter().any(State::is_played_with);
-                        events.append(&mut wired);
-                    }
+            if let Err(error) = pad.reads(said, heard) {
+                tracing::info!(
+                    error = &error as &dyn error::Error,
+                    device = %name.to_string_lossy(),
+                    "a pad is gone"
+                );
+                gone.push(name.clone());
+            }
 
-                    for state in states {
-                        self.states.insert(name.clone(), state);
-
-                        if is_listened_to {
-                            says(&self.states, &mut self.said, events);
-                        }
-                    }
-                }
-
-                Err(error) => {
-                    tracing::info!(
-                        error = &error as &dyn error::Error,
-                        device = %name.to_string_lossy(),
-                        "a pad is gone"
-                    );
-                    gone.push(name.clone());
-                }
+            if !is_listened_to {
+                *said = PadState::default();
             }
         }
 
         if has_looked || !gone.is_empty() {
             self.pads.retain(|name, _| !gone.contains(name));
-            self.states.retain(|name, _| !gone.contains(name));
             self.says_which_are_wired();
-        }
-
-        if is_listened_to {
-            says(&self.states, &mut self.said, events);
-        } else {
-            self.said = State::default();
+            self.says_who_went(events);
         }
     }
 
-    fn are_put_down(&mut self) {
-        for pad in self.pads.values_mut() {
-            pad.is_played_with = false;
-        }
+    fn there(&self) -> &[PadId] {
+        &self.there
     }
 
-    fn rumble(&mut self, rumble: Rumble) {
-        for (name, pad) in &mut self.pads {
+    fn rumble(&mut self, id: PadId, rumble: Rumble) {
+        for (name, pad) in self.pads.iter_mut().filter(|(_, pad)| pad.id == id) {
             pad.rumble(name, rumble);
         }
     }
@@ -438,21 +482,13 @@ impl Gamepads for Pads {
 
         self.pads
             .retain(|_, pad| of(&before, pad) == of(&self.wirings, pad));
-        self.states.retain(|name, _| self.pads.contains_key(name));
         self.looked = None;
     }
 }
 
-fn says(states: &BTreeMap<OsString, State>, said: &mut State, events: &mut Vec<Event>) {
-    let all = State::of_all(states.values());
-
-    all.says_since(said, events);
-    *said = all;
-}
-
 #[cfg(test)]
 mod tests {
-    use laurus_platform::Gamepads as _;
+    use laurus_platform::{Event, Gamepads as _};
 
     use super::{Kind, Pads, has_bit, kind_said_by};
 
@@ -493,6 +529,11 @@ mod tests {
         pads.pump(false, &mut events);
         pads.pump(false, &mut events);
 
-        assert_eq!(events, []);
+        assert!(
+            events
+                .iter()
+                .all(|event| matches!(event, Event::PadCame { .. } | Event::PadGone { .. })),
+            "{events:?}"
+        );
     }
 }

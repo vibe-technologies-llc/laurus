@@ -16,7 +16,7 @@ use bevy_ecs::{
     world::{EntityRef, World},
 };
 use glam::DVec3;
-use laurus_input::{Reads, is_a_word};
+use laurus_input::{Player, Reads, is_a_word};
 use laurus_physics::Moving;
 use laurus_render::{Likeness, LikenessId};
 use laurus_scene::{Changes, Clock, Id, Known, Registry, Step, Whole, undated};
@@ -67,6 +67,7 @@ const SCRIPTS: &str = "scripts";
 const MOVING: &str = "moving";
 const LATER: &str = "later";
 const ASKS: &str = "asks";
+const PLAYERS: &str = "players";
 const REGIONS: &str = "regions";
 const LOOKS_FROM: &str = "looks_from";
 const HOLDS: &str = "holds";
@@ -563,6 +564,15 @@ impl Saved {
                 controls.also_asks(SCRIPTED, action.clone(), reads);
             }
         }
+
+        if let Some(most) = self
+            .held
+            .get(PLAYERS)
+            .and_then(Value::as_integer)
+            .and_then(|most| Player::numbered(most.try_into().ok()?))
+        {
+            controls.ask_for_players(most);
+        }
     }
 }
 
@@ -616,5 +626,35 @@ mod tests {
         let paces = ["0.25", "1e300", "-4.0", "nan"].map(comes_back_at);
 
         assert_eq!(paces, [0.25, 100.0, 0.0, 1.0]);
+    }
+
+    #[test]
+    fn a_save_from_before_there_were_several_players_comes_back_to_one_and_none_to_more_than_may_be()
+     {
+        let comes_back_with = |players: &str| {
+            let text = format!(
+                "laurus = \"save\"\nversion = 1\nscene = \"a.toml\"\n{players}\n\n[changes]\n"
+            );
+            let mut world = World::new();
+
+            world.init_resource::<Bound>();
+
+            Saved::understood(&text, &Registry::default())
+                .expect("a save")
+                .asks_again(&mut world);
+
+            world.resource::<Bound>().0.most_players().number()
+        };
+
+        let most = [
+            "",
+            "players = 4",
+            "players = 9",
+            "players = -3",
+            "players = 4.5",
+        ]
+        .map(comes_back_with);
+
+        assert_eq!(most, [1, 4, 1, 1, 1]);
     }
 }

@@ -1,18 +1,21 @@
 use std::collections::BTreeSet;
 
-use laurus_platform::{Event, Lean, PadButton, Press, Side};
+use crate::{
+    event::{Event, Press},
+    pad::{Lean, PadButton, PadId, Side},
+};
 
 const SIDES: [Side; 2] = [Side::Left, Side::Right];
 const PLAYED_WITH_FROM: f32 = 0.5;
 
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct State {
+pub struct PadState {
     pub held: BTreeSet<PadButton>,
     pub sticks: [Lean; 2],
     pub triggers: [f32; 2],
 }
 
-impl State {
+impl PadState {
     pub fn is_played_with(&self) -> bool {
         !self.held.is_empty()
             || self
@@ -23,29 +26,36 @@ impl State {
                 .any(|by| by > PLAYED_WITH_FROM)
     }
 
-    pub fn of_all<'a>(pads: impl IntoIterator<Item = &'a Self>) -> Self {
-        pads.into_iter().fold(Self::default(), |mut all, pad| {
-            all.held.extend(&pad.held);
-
-            for (most, stick) in all.sticks.iter_mut().zip(pad.sticks) {
-                if stick.length() > most.length() {
-                    *most = stick;
-                }
+    pub fn hears(&mut self, event: &Event) {
+        match *event {
+            Event::PadButton {
+                button,
+                press: Press::Pressed,
+                ..
+            } => {
+                self.held.insert(button);
             }
 
-            for (most, trigger) in all.triggers.iter_mut().zip(pad.triggers) {
-                *most = most.max(trigger);
+            Event::PadButton {
+                button,
+                press: Press::Released,
+                ..
+            } => {
+                self.held.remove(&button);
             }
 
-            all
-        })
+            Event::PadStick { side, to, .. } => self.sticks[side.index()] = to,
+            Event::PadTrigger { side, to, .. } => self.triggers[side.index()] = to,
+            _ => {}
+        }
     }
 
-    pub fn says_since(&self, before: &Self, events: &mut Vec<Event>) {
+    pub fn says_since(&self, before: &Self, pad: PadId, events: &mut Vec<Event>) {
         let buttons = |of: &Self, not_in: &Self, press| -> Vec<Event> {
             of.held
                 .difference(&not_in.held)
                 .map(|button| Event::PadButton {
+                    pad,
                     button: *button,
                     press,
                 })
@@ -58,6 +68,7 @@ impl State {
         for (index, side) in SIDES.into_iter().enumerate() {
             if self.sticks[index] != before.sticks[index] {
                 events.push(Event::PadStick {
+                    pad,
                     side,
                     to: self.sticks[index],
                 });
@@ -65,6 +76,7 @@ impl State {
 
             if self.triggers[index] != before.triggers[index] {
                 events.push(Event::PadTrigger {
+                    pad,
                     side,
                     to: self.triggers[index],
                 });
@@ -75,36 +87,25 @@ impl State {
 
 #[cfg(test)]
 mod tests {
-    use laurus_platform::{Event, Lean, PadButton, Press, Side};
+    use super::PadState;
+    use crate::{
+        event::{Event, Press},
+        pad::{Lean, PadButton, PadId, Side},
+    };
 
-    use super::State;
+    const PAD: PadId = PadId(7);
 
-    fn holding(button: PadButton, right: f32) -> State {
-        State {
+    fn holding(button: PadButton, right: f32) -> PadState {
+        PadState {
             held: [button].into(),
             sticks: [Lean { right, up: 0.0 }, Lean::default()],
-            ..State::default()
+            ..PadState::default()
         }
     }
 
     #[test]
-    fn pads_are_heard_as_one_and_an_idle_one_hides_nothing() {
-        let held = holding(PadButton::South, -0.75);
-        let idle = State {
-            triggers: [0.0, 0.25],
-            ..State::default()
-        };
-
-        let both = State::of_all([&held, &idle]);
-
-        assert_eq!(both.held, held.held);
-        assert_eq!(both.sticks, held.sticks);
-        assert_eq!(both.triggers, idle.triggers);
-    }
-
-    #[test]
     fn a_pad_that_trembles_where_it_lies_is_not_played_with() {
-        let drifts = State {
+        let drifts = PadState {
             sticks: [
                 Lean {
                     right: 0.1,
@@ -113,11 +114,11 @@ mod tests {
                 Lean::default(),
             ],
             triggers: [0.05, 0.0],
-            ..State::default()
+            ..PadState::default()
         };
-        let pulled = State {
+        let pulled = PadState {
             triggers: [0.0, 0.8],
-            ..State::default()
+            ..PadState::default()
         };
 
         assert!(!drifts.is_played_with());
@@ -131,16 +132,18 @@ mod tests {
         let after = holding(PadButton::East, 0.5);
         let mut events = Vec::new();
 
-        after.says_since(&before, &mut events);
+        after.says_since(&before, PAD, &mut events);
 
         assert_eq!(
             events,
             [
                 Event::PadButton {
+                    pad: PAD,
                     button: PadButton::South,
                     press: Press::Released
                 },
                 Event::PadButton {
+                    pad: PAD,
                     button: PadButton::East,
                     press: Press::Pressed
                 },
@@ -148,11 +151,32 @@ mod tests {
         );
 
         events.clear();
-        State::default().says_since(&after, &mut events);
+        PadState::default().says_since(&after, PAD, &mut events);
 
         assert!(events.contains(&Event::PadStick {
+            pad: PAD,
             side: Side::Left,
             to: Lean::default()
         }));
+    }
+
+    #[test]
+    fn who_hears_all_that_is_said_of_a_pad_knows_what_it_holds() {
+        let first = holding(PadButton::South, 0.5);
+        let then = PadState {
+            triggers: [0.25, 1.0],
+            ..holding(PadButton::East, -0.5)
+        };
+        let mut heard = PadState::default();
+        let mut events = Vec::new();
+
+        first.says_since(&PadState::default(), PAD, &mut events);
+        then.says_since(&first, PAD, &mut events);
+
+        for event in &events {
+            heard.hears(event);
+        }
+
+        assert_eq!(heard, then);
     }
 }

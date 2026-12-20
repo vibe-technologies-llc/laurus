@@ -1,8 +1,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use laurus_platform::{Event, PadModel, PadPart, Press, Side, Toward, Way, Wire, Wiring};
+use laurus_platform::{
+    Event, PadId, PadModel, PadPart, PadState, Press, Toward, Way, Wire, Wiring,
+};
 
-use crate::{layout::Reach, state::State};
+use crate::layout::Reach;
 
 const IS_STRUCK_FROM: f32 = 0.6;
 const IS_LET_GO_UNDER: f32 = 0.4;
@@ -11,6 +13,7 @@ const WAYS: [Toward; 2] = [Toward::Less, Toward::More];
 
 #[derive(Debug)]
 pub struct Wires {
+    pad: PadId,
     model: PadModel,
     wiring: Wiring,
     reaches: BTreeMap<u16, Reach>,
@@ -26,21 +29,15 @@ fn on_its_way(off_the_middle: f32, toward: Toward) -> f32 {
     }
 }
 
-const fn index(side: Side) -> usize {
-    match side {
-        Side::Left => 0,
-        Side::Right => 1,
-    }
-}
-
 impl Wires {
     pub fn of(
-        model: PadModel,
+        (pad, model): (PadId, PadModel),
         wiring: Wiring,
         axes: &BTreeMap<u16, (Reach, i32)>,
         held: impl IntoIterator<Item = u16>,
     ) -> Self {
         let mut wires = Self {
+            pad,
             model,
             wiring,
             reaches: axes
@@ -66,6 +63,7 @@ impl Wires {
 
     fn says(&self, wire: Wire, press: Press) -> Event {
         Event::PadWired {
+            pad: self.pad,
             model: self.model,
             wire,
             press,
@@ -141,8 +139,8 @@ impl Wires {
         }
     }
 
-    pub fn state(&self) -> State {
-        let mut state = State::default();
+    pub fn state(&self) -> PadState {
+        let mut state = PadState::default();
 
         for (part, wire) in &self.wiring {
             match *part {
@@ -152,10 +150,10 @@ impl Wires {
                     }
                 }
 
-                PadPart::Trigger(side) => state.triggers[index(side)] = self.pulled(*wire),
+                PadPart::Trigger(side) => state.triggers[side.index()] = self.pulled(*wire),
 
                 PadPart::Stick { side, way } => {
-                    let stick = &mut state.sticks[index(side)];
+                    let stick = &mut state.sticks[side.index()];
                     let by = self.gives(*wire);
 
                     match way {
@@ -175,12 +173,14 @@ impl Wires {
 #[cfg(test)]
 mod tests {
     use laurus_platform::{
-        Event, Lean, PadButton, PadModel, PadPart, Press, Side, Toward, Way, Wire, Wiring,
+        Event, Lean, PadButton, PadId, PadModel, PadPart, PadState, Press, Side, Toward, Way, Wire,
+        Wiring,
     };
 
     use super::Wires;
     use crate::layout::Reach;
 
+    const PAD: PadId = PadId(1);
     const MODEL: PadModel = PadModel {
         vendor: 0x0810,
         product: 0xe501,
@@ -200,7 +200,7 @@ mod tests {
 
     fn wires(wiring: impl IntoIterator<Item = (PadPart, Wire)>) -> Wires {
         Wires::of(
-            MODEL,
+            (PAD, MODEL),
             Wiring::from_iter(wiring),
             &[(ACROSS, (A_BYTE, 127)), (PULLS, (A_BYTE, 0))].into(),
             [],
@@ -224,6 +224,7 @@ mod tests {
             .iter()
             .filter_map(|event| match event {
                 Event::PadWired {
+                    pad: PAD,
                     model: MODEL,
                     wire,
                     press: Press::Pressed,
@@ -240,7 +241,7 @@ mod tests {
                 axis(ACROSS, Toward::Less),
             ]
         );
-        assert_eq!(wires.state(), crate::state::State::default());
+        assert_eq!(wires.state(), PadState::default());
     }
 
     #[test]

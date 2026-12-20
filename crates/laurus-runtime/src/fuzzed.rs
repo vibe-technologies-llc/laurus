@@ -171,6 +171,7 @@ dice = -42
 holds_the_pointer = true
 watches = "eyes"
 looks_from = [0.0, 1.7, 3.0]
+players = 3
 later = [[13.0, "box", "later", { nothing = true }], [12.6, "village/mill", "hello", { table = { a = [1, 2.5] } }]]
 
 [changes]
@@ -254,7 +255,7 @@ whole = 0.5
 music = 1
 effects = 0.25
 "#;
-const WORDS: [&str; 64] = [
+const WORDS: [&str; 65] = [
     "laurus",
     "version",
     "scene",
@@ -266,6 +267,7 @@ const WORDS: [&str; 64] = [
     "moving",
     "later",
     "asks",
+    "players",
     "kept",
     "kept_before",
     "holds",

@@ -216,7 +216,9 @@ impl Naming {
 
         for event in events {
             let heard = match *event {
-                Event::PadWired { model, wire, press } if model == self.pad.model => match press {
+                Event::PadWired {
+                    model, wire, press, ..
+                } if model == self.pad.model => match press {
                     Press::Pressed => self.strikes(wire),
 
                     Press::Released => {
@@ -259,7 +261,8 @@ impl Naming {
 #[cfg(test)]
 mod tests {
     use laurus_platform::{
-        Event, Key, PadButton, PadModel, PadPart, Press, Side, Toward, Way, Wire, WiredPad, Wiring,
+        Event, Key, PadButton, PadId, PadModel, PadPart, Press, Side, Toward, Way, Wire, WiredPad,
+        Wiring,
     };
 
     use super::{ASKED, Heard, Naming};
@@ -280,6 +283,7 @@ mod tests {
 
     fn wired(wire: Wire, press: Press) -> Event {
         Event::PadWired {
+            pad: PadId(1),
             model: MODEL,
             wire,
             press,
