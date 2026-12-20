@@ -15,7 +15,7 @@ const MOST_ACROSS: u32 = 16_384;
 pub const HELP: &str = "laurus-editor [scene]
 laurus-editor <scene> --picture file.png [--size WxH] [--selects entity]
               [--shows aspect] [--shapes brush] [--pane name]
-              [--peeks pass.picture]
+              [--peeks pass.picture] [--picks part.colour]
               [--plays] [--project]
 
 A scene is a path to its file, the name of one in the scenes folder, or the folder of a
@@ -30,6 +30,7 @@ paint or unpaint. With --pane a pane is brought to the front: entities, view, pa
 files, messages, costs or graph, and with --plays the scene has played for a second.
 With --peeks the graph pane is in front and the view shows one picture of the frame as it
 was right after the pass that wrote it, named as that pane names it: surface.diffuse.
+With --picks the picker of one of the colours the selected entity has is open: panel.colour.
 With --project the settings of its project are open.
 
 LAURUS_LOG says what is logged: warn, laurus_runtime=debug, or several with commas.";
@@ -41,6 +42,7 @@ pub struct Stands {
     pub shapes: Option<Sculpt>,
     pub pane: Option<Pane>,
     pub peeks: Option<String>,
+    pub picks: Option<String>,
     pub plays: bool,
     pub project: bool,
 }
@@ -103,6 +105,7 @@ impl Asked {
                 "--plays" => stands.plays = true,
                 "--project" => stands.project = true,
                 "--selects" => stands.selects = Some(value()?),
+                "--picks" => stands.picks = Some(value()?),
 
                 "--peeks" => {
                     stands.peeks = Some(value()?);
@@ -190,7 +193,7 @@ mod tests {
     #[test]
     fn a_picture_takes_its_options_in_any_order() {
         assert_eq!(
-            asked("--size 64x32 a/b.toml --picture b.png --selects lamp --shows normals --shapes paint --pane costs --plays --project --peeks surface.diffuse").unwrap(),
+            asked("--size 64x32 a/b.toml --picture b.png --selects lamp --shows normals --shapes paint --pane costs --plays --project --peeks surface.diffuse --picks panel.colour").unwrap(),
             Asked::Picture {
                 scene: PathBuf::from("a/b.toml"),
                 size: [64, 32],
@@ -200,6 +203,7 @@ mod tests {
                     shapes: Some(Sculpt::Paint),
                     pane: Some(Pane::Graph),
                     peeks: Some("surface.diffuse".to_owned()),
+                    picks: Some("panel.colour".to_owned()),
                     plays: true,
                     project: true,
                 },

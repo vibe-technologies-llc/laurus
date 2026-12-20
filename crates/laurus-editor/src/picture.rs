@@ -1,5 +1,6 @@
 use std::{path::Path, time::Duration};
 
+use laurus_color::ImageDescription;
 use laurus_platform::{Event, Position, Size};
 use laurus_render::{Area, Effort};
 use laurus_runtime::{
@@ -79,7 +80,10 @@ pub fn taken(
     let frames = [
         (true, FRAMES_BEFORE_IT_SETTLES),
         (stands.plays, FRAMES_PLAYED),
-        (stands.project, FRAMES_A_DIALOG_COMES_IN),
+        (
+            stands.project || stands.picks.is_some(),
+            FRAMES_A_DIALOG_COMES_IN,
+        ),
     ]
     .into_iter()
     .filter_map(|(is_asked, frames)| is_asked.then_some(frames))
@@ -95,6 +99,7 @@ pub fn taken(
                 events: points_at.as_slice(),
                 size,
                 points_a_pixel: 1.0,
+                display: ImageDescription::UNDESCRIBED,
                 passed: FRAME,
                 opens_for: None,
                 spells: &|_| None,
@@ -120,6 +125,10 @@ pub fn taken(
 
         if let (0, Some(word)) = (frame, &stands.selects) {
             editor.choose(word)?;
+        }
+
+        if let (0, Some(word)) = (frame, &stands.picks) {
+            editor.picks(word)?;
         }
 
         if frame == 0 {

@@ -590,6 +590,7 @@ mod tests {
     use std::time::Duration;
 
     use egui::{Rect, pos2};
+    use laurus_color::ImageDescription;
     use laurus_platform::{Event, Key, Size, Writing};
     use laurus_runtime::{Around, Gpu, Validation, without_a_window};
 
@@ -612,6 +613,7 @@ mod tests {
                 height: 400,
             },
             points_a_pixel: 0.5,
+            display: ImageDescription::UNDESCRIBED,
             passed: Duration::from_millis(16),
             opens_for: None,
             spells: &|_| None,

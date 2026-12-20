@@ -6,6 +6,7 @@ use std::{
 };
 
 use glam::DVec3;
+use laurus_color::ImageDescription;
 use laurus_render::{Aspect, Reveal, View};
 use laurus_runtime::{Folders, Opened, PrefabFiles, Stage, Volumes};
 use laurus_scene::{Id, Model, Parts, Place, Registry, Value, Written};
@@ -86,6 +87,8 @@ pub struct Bench {
     pub preview: Option<Preview>,
     pub called_anew: Vec<[Id; 2]>,
     pub made: Made,
+    pub display: ImageDescription,
+    pub picks: Option<(String, String)>,
     gesture: u64,
 }
 
@@ -122,6 +125,8 @@ impl Bench {
             preview: None,
             called_anew: Vec::new(),
             made: Made::default(),
+            display: ImageDescription::UNDESCRIBED,
+            picks: None,
             gesture: 0,
         }
     }

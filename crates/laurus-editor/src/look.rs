@@ -53,6 +53,7 @@ pub const TAB: f32 = 34.0;
 pub const SPLIT: f32 = 4.0;
 pub const BAR: f32 = 44.0;
 pub const STATUS: f32 = 26.0;
+pub const PICKER: f32 = 232.0;
 pub const MENU: f32 = 360.0;
 pub const DIALOG: f32 = 424.0;
 pub const WIDE_DIALOG: f32 = 680.0;

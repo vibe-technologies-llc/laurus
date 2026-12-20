@@ -712,6 +712,7 @@ impl Session {
             events: &self.events,
             size: self.renderer.wanted(),
             points_a_pixel: 1.0 / self.window.scale().factor() as f32,
+            display: *self.renderer.pixels(),
             passed,
             opens_for: match &self.shown {
                 Shown::Opening(opening) => Some(opening.since.elapsed()),

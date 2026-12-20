@@ -80,6 +80,8 @@ pub enum Error {
     },
     #[error("the scene has no entity named {word}")]
     NoSuchEntity { word: String },
+    #[error("nothing that is selected has a colour named {word}, such as panel.colour")]
+    NoSuchColour { word: String },
     #[error("the engine failed")]
     Runtime {
         #[source]

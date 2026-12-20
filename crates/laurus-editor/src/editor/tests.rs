@@ -8,6 +8,7 @@ use std::{
 use egui::{Pos2, pos2, vec2};
 use glam::DVec3;
 use laurus_asset::Plain;
+use laurus_color::ImageDescription;
 use laurus_input::Reads;
 use laurus_platform::{
     Button, Cursor, Event, Key, Modifiers, PadModel, Position, Press, Size, Wire, WiredPad,
@@ -22,6 +23,7 @@ use laurus_runtime::{
 };
 use laurus_scene::{Id, Lamp, Place, Value};
 
+mod colours;
 mod shaping;
 
 use super::Editor;
@@ -104,6 +106,7 @@ struct Driven {
     culled: Option<Culled>,
     account: Option<Account>,
     passes: Duration,
+    display: ImageDescription,
 }
 
 impl Driven {
@@ -147,6 +150,7 @@ impl Driven {
             culled: None,
             account: None,
             passes: FRAME,
+            display: ImageDescription::UNDESCRIBED,
         };
 
         for _ in 0..3 {
@@ -181,6 +185,7 @@ impl Driven {
                 events,
                 size,
                 points_a_pixel: 1.0 / scale,
+                display: self.display,
                 passed: self.passes,
                 opens_for: None,
                 spells: &|_| None,

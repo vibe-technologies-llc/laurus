@@ -8,7 +8,6 @@ use laurus_scene::{Field, Id, Kind, Parts, Registered, Value, Written};
 
 use crate::{
     bench::Bench,
-    colour::{reflecting, shown},
     document::{Beside, Document, Unfit},
     files::{Found, Kind as FileKind},
     glyph::{self, Icon},
@@ -16,6 +15,7 @@ use crate::{
     moving::{MOTION, Preview},
     panels::{
         beside::{self, InTheGame, Keeps, value_row},
+        picker,
         tree::glyph_of,
         viewport::Sight,
     },
@@ -29,6 +29,8 @@ const SCRIPT: &str = "script";
 const FARTHEST: f64 = 1e7;
 const THINNEST: f64 = 1e-4;
 const NAMES_BEFORE_THEY_ARE_COUNTED: usize = 4;
+const AXES: [&str; 3] = ["X", "Y", "Z"];
+const DIGITS_SHOWN: usize = 4;
 
 struct Change {
     part: &'static str,
@@ -262,6 +264,7 @@ pub fn show(ui: &mut Ui, bench: &mut Bench, sight: Option<&Sight<'_>>) {
     });
 
     bench.preview = preview;
+    bench.picks = None;
 
     if let (Some(kept), Some(stage)) = (kept, stage) {
         bench.keeps(kept, stage);
@@ -280,6 +283,10 @@ pub fn show(ui: &mut Ui, bench: &mut Bench, sight: Option<&Sight<'_>>) {
 
     if let Some(Change { part, field, value }) = change {
         document.set(&bench.chosen, part, &field, &value, Some(hand));
+    }
+
+    if picker::is_given_up(ui.ctx()) {
+        document.takes_back(hand);
     }
 
     if let Some(part) = removed {
@@ -751,6 +758,10 @@ fn speed_at(number: f64, least: f64, most: f64) -> f64 {
     by_size.max(0.005).min(by_range)
 }
 
+fn said(ui: &Ui, number: f64) -> String {
+    ui.style().number_formatter.format(number, 0..=DIGITS_SHOWN)
+}
+
 fn number<'a>(number: &'a mut f64, least: f64, most: f64, unit: &str) -> DragValue<'a> {
     let spaced = if unit.is_empty() || unit == "°" || unit == "×" {
         unit.to_owned()
@@ -768,13 +779,17 @@ fn number<'a>(number: &'a mut f64, least: f64, most: f64, unit: &str) -> DragVal
         .update_while_editing(false)
 }
 
-fn three(ui: &mut Ui, held: [f64; 3], least: f64, most: f64) -> Option<Value> {
+pub fn three(
+    ui: &mut Ui,
+    held: [f64; 3],
+    [least, most]: [f64; 2],
+    names: [&str; 3],
+) -> Option<[f64; 3]> {
     let mut three = held;
-    let mut changed = false;
     let each = (ui.available_width() - 2.0 * look::SMALL) / 3.0;
     let stacked = each < NARROWEST_AXIS
         || held.iter().any(|value| {
-            let text = ui.style().number_formatter.format(*value, 0..=4);
+            let text = said(ui, *value);
             let font = ui.style().drag_value_text_style.resolve(ui.style());
 
             ui.painter().layout_no_wrap(text, font, look::TEXT).size().x + 2.0 * look::SMALL > each
@@ -787,6 +802,7 @@ fn three(ui: &mut Ui, held: [f64; 3], least: f64, most: f64) -> Option<Value> {
         let width = if stacked { ui.available_width() } else { each };
 
         for (axis, part) in three.iter_mut().enumerate() {
+            let before = *part;
             let speed = (part.abs() * 0.002).clamp(0.005, 1.0);
             let response = ui.add_sized(
                 vec2(width, look::CONTROL),
@@ -795,11 +811,15 @@ fn three(ui: &mut Ui, held: [f64; 3], least: f64, most: f64) -> Option<Value> {
                     .clip_text(true)
                     .speed(speed)
                     .range(least..=most)
-                    .max_decimals(4)
+                    .max_decimals(DIGITS_SHOWN)
                     .update_while_editing(false),
             );
-            let axis_name = ["X", "Y", "Z"][axis];
-            let response = response.on_hover_text(format!("{axis_name}   {part}"));
+
+            if said(ui, *part) == said(ui, before) {
+                *part = before;
+            }
+
+            let response = response.on_hover_text(format!("{}   {part}", names[axis]));
             let line = response.rect;
 
             ui.painter().line_segment(
@@ -809,10 +829,9 @@ fn three(ui: &mut Ui, held: [f64; 3], least: f64, most: f64) -> Option<Value> {
                 ],
                 egui::Stroke::new(look::RULE, look::AXES[axis]),
             );
-            changed |= response.changed();
         }
 
-        changed.then_some(Value::Three(three))
+        (three != held).then_some(three)
     };
 
     if stacked {
@@ -855,13 +874,20 @@ fn edited(
                 .then_some(Value::Number(if whole { held.round() } else { held }))
         }
 
-        (Kind::Place, Value::Three(held)) => three(ui, *held, -FARTHEST, FARTHEST),
-        (Kind::Size, Value::Three(held)) => three(ui, *held, THINNEST, FARTHEST),
+        (Kind::Place, Value::Three(held)) => {
+            three(ui, *held, [-FARTHEST, FARTHEST], AXES).map(Value::Three)
+        }
+
+        (Kind::Size, Value::Three(held)) => {
+            three(ui, *held, [THINNEST, FARTHEST], AXES).map(Value::Three)
+        }
 
         (Kind::Colour, Value::Three(held)) => {
-            let mut seen = shown(*held);
-
-            let picked = ui.color_edit_button_rgb(&mut seen).changed();
+            let opens = bench
+                .picks
+                .as_ref()
+                .is_some_and(|picks| picks.0 == part && picks.1 == name);
+            let picked = picker::show(ui, *held, &bench.display, opens);
 
             let channels = held.map(|part| format!("{part:.2}")).join("  ");
 
@@ -871,7 +897,7 @@ fn edited(
             )
             .on_hover_text(channels);
 
-            picked.then(|| Value::Three(reflecting(seen)))
+            picked.map(Value::Three)
         }
 
         (Kind::OneOf(choices), Value::Text(held)) => {

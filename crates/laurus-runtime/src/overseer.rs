@@ -1,5 +1,6 @@
 use std::time::Duration;
 
+use laurus_color::ImageDescription;
 use laurus_platform::{Cursor, Event, Key, Size, Writing};
 use laurus_render::{Account, Area, Culled, Gpu, Overlay, Spot, Timed, View};
 use laurus_scene::Id;
@@ -26,6 +27,7 @@ pub struct Around<'a> {
     pub events: &'a [Event],
     pub size: Size,
     pub points_a_pixel: f32,
+    pub display: ImageDescription,
     pub passed: Duration,
     pub opens_for: Option<Duration>,
     pub spells: &'a dyn Fn(Key) -> Option<char>,

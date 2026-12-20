@@ -1,33 +1,150 @@
-use laurus_color::Primaries;
+use egui::Color32;
+use laurus_color::{Gamut, Hued, ImageDescription, Primaries, Transfer};
 
-fn seen_in(from: Primaries, to: Primaries, colour: [f64; 3]) -> [f64; 3] {
-    from.to(to)
-        .map_or(colour, |to| to * colour)
-        .map(|part| part.clamp(0.0, 1.0))
+const HALVINGS_TO_AN_EDGE: usize = 12;
+const DIGITS_KEPT: f64 = 1e4;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Shades {
+    pub panel: Gamut,
+    pub display: Gamut,
 }
 
-pub fn shown(reflected: [f64; 3]) -> [f32; 3] {
-    seen_in(Primaries::WORKING, Primaries::BT709, reflected).map(|part| part as f32)
+impl Shades {
+    pub fn on(display: &ImageDescription) -> Option<Self> {
+        let panel = Gamut::of(Primaries::BT709, 1.0)?;
+
+        Some(Self {
+            panel,
+            display: Gamut::shown_by(display).unwrap_or(panel),
+        })
+    }
+
+    pub fn drawn(&self, working: [f64; 3]) -> Color32 {
+        let [red, green, blue] = self
+            .panel
+            .nearest(working)
+            .map(|part| (Transfer::Srgb.encoded(part) * 255.0).round() as u8);
+
+        Color32::from_rgb(red, green, blue)
+    }
 }
 
-pub fn reflecting(seen: [f32; 3]) -> [f64; 3] {
-    seen_in(Primaries::BT709, Primaries::WORKING, seen.map(f64::from))
-        .map(|part| (part * 1e4).round() / 1e4)
+pub fn hued(working: [f64; 3]) -> Hued {
+    Hued::of(working.map(|part| Transfer::Srgb.encoded(part)))
+}
+
+pub fn lit(hued: Hued) -> [f64; 3] {
+    hued.signal().map(|part| Transfer::Srgb.decoded(part))
+}
+
+pub fn kept(hued: Hued) -> [f64; 3] {
+    lit(hued).map(|part| (part.clamp(0.0, 1.0) * DIGITS_KEPT).round() / DIGITS_KEPT)
+}
+
+pub fn most_saturated_within(gamut: &Gamut, degrees: f64, value: f64) -> f64 {
+    let holds = |saturation| {
+        gamut.holds(lit(Hued {
+            degrees,
+            saturation,
+            value,
+        }))
+    };
+
+    if holds(1.0) {
+        return 1.0;
+    }
+
+    let [within, _] = (0..HALVINGS_TO_AN_EDGE).fold([0.0, 1.0], |[within, past], _| {
+        let middle = f64::midpoint(within, past);
+
+        if holds(middle) {
+            [middle, past]
+        } else {
+            [within, middle]
+        }
+    });
+
+    within
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{reflecting, shown};
+    use egui::Color32;
+    use laurus_color::{Hued, ImageDescription, Primaries};
+
+    use super::{Shades, hued, kept, lit, most_saturated_within};
+
+    const WIDE: ImageDescription = ImageDescription {
+        primaries: Primaries::DISPLAY_P3,
+        ..ImageDescription::UNDESCRIBED
+    };
+
+    fn shades() -> Shades {
+        Shades::on(&WIDE).expect("shades")
+    }
 
     #[test]
-    fn a_colour_picked_is_the_colour_kept() {
-        let picked = [0.8, 0.2, 0.05];
-        let again = shown(reflecting(picked));
-
-        for (one, other) in picked.into_iter().zip(again) {
-            assert!((one - other).abs() < 1e-3, "{again:?}");
+    fn every_colour_a_field_may_hold_is_reached_and_kept_to_its_last_digit() {
+        for colour in [
+            [1.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0],
+            [0.0, 0.0, 1.0],
+            [1.0; 3],
+            [0.0; 3],
+            [0.0123, 0.9876, 0.4321],
+            [0.0001, 0.0002, 0.0001],
+            [0.16, 0.16, 0.2],
+        ] {
+            assert_eq!(kept(hued(colour)), colour);
         }
+    }
 
-        assert_eq!(reflecting([1.0; 3]), [1.0; 3]);
+    #[test]
+    fn what_lies_past_bt709_is_drawn_paler_and_what_lies_within_as_it_is() {
+        let shades = shades();
+
+        assert_eq!(shades.drawn([1.0; 3]), Color32::WHITE);
+        assert_eq!(shades.drawn([0.0; 3]), Color32::BLACK);
+        assert_eq!(
+            shades.drawn([0.6274, 0.0691, 0.0164]),
+            Color32::from_rgb(255, 0, 0)
+        );
+
+        let [red, green, blue, _] = shades.drawn([1.0, 0.0, 0.0]).to_array();
+
+        assert_eq!([red, green], [255, 0]);
+        assert!(blue > 50, "{blue}");
+    }
+
+    #[test]
+    fn one_edge_parts_what_a_gamut_holds_from_what_it_does_not_along_every_row() {
+        let shades = shades();
+
+        for degrees in (0..360).step_by(15).map(f64::from) {
+            for value in (1..=20).map(|step| f64::from(step) / 20.0) {
+                let [panel, display] = [shades.panel, shades.display].map(|gamut| {
+                    let edge = most_saturated_within(&gamut, degrees, value);
+
+                    for saturation in (0..=100).map(|step| f64::from(step) / 100.0) {
+                        let colour = lit(Hued {
+                            degrees,
+                            saturation,
+                            value,
+                        });
+
+                        assert!(
+                            gamut.holds(colour) == (saturation <= edge)
+                                || (saturation - edge).abs() < 1e-3,
+                            "{degrees} {saturation} {value}, {edge}"
+                        );
+                    }
+
+                    edge
+                });
+
+                assert!(panel <= display + 1e-3, "{degrees} {value}");
+            }
+        }
     }
 }

@@ -15,7 +15,7 @@ use laurus_runtime::{
     Around, Folders, Game, Opened, Overseer, Oversight, Stage, Volumes, Wish, begin_a_scene,
     scene_asked_for,
 };
-use laurus_scene::{Id, Place, Project, Standing, View as Seen, Written};
+use laurus_scene::{Id, Kind, Place, Project, Standing, View as Seen, Written};
 
 use crate::{
     asked::Stands,
@@ -280,6 +280,37 @@ impl Editor {
 
         self.bench.choose(&id, false);
         self.bench.scrolls_to_the_foremost = true;
+
+        Ok(())
+    }
+
+    pub fn picks(&mut self, word: &str) -> Result<()> {
+        let bench = &mut self.bench;
+
+        bench.picks = bench.document.as_ref().and_then(|document| {
+            let (part, field) = word.split_once('.')?;
+            let parts = match &bench.foremost {
+                Some(id) => &document.scene().entities.get(id)?.parts,
+                None => &document.scene().whole,
+            };
+
+            let known = document
+                .registry()
+                .part(part)
+                .filter(|known| parts.contains_key(known.name))?;
+
+            known
+                .fields
+                .iter()
+                .any(|known| known.name == field && known.kind == Kind::Colour)
+                .then(|| (part.to_owned(), field.to_owned()))
+        });
+
+        if bench.picks.is_none() {
+            return Err(Error::NoSuchColour {
+                word: word.to_owned(),
+            });
+        }
 
         Ok(())
     }
@@ -837,6 +868,7 @@ impl Overseer for Editor {
 
         let preview = self.memory.preview();
 
+        self.bench.display = around.display;
         self.bench.tool_keys = self.memory.tool_keys();
         self.bench.orbit = [
             preview.sensitivity,

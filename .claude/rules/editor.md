@@ -108,7 +108,9 @@ goes in the window, which events the world hears and where the eye stands.
 - A fresh dock takes its proportions from the first frame in points. The display scale is given
   to egui as the native pixels per point (`the_first_frame_lays_out_the_same_panes_at_every_display_scale`).
   Saved proportions take precedence.
-- **A reflectance is shown in the display's primaries and kept in the working ones** (`colour.rs`).
+- **egui carries BT.709 in eight bits and no more**, a vertex's colour as a texel's, though the overlay takes any colour
+  (`interface.md`). So a colour past it is drawn made paler whole (`drawn`), never cut channel by channel, and beside it
+  stands that it is: a corner of its swatch is amber and the picker says which it is past, BT.709 or the display.
 
 ## The viewport
 
@@ -184,6 +186,20 @@ The Shape tool works on the terrain that is chosen, or the one a chosen `ground`
 - **A motion is played where it stands** under its part, without a game: `Preview` is the editor's alone,
   is not written to the document, and is over when something else is chosen
   (`a_motion_is_seen_at_any_moment_without_a_word_of_the_scene_changing`).
+- **A colour is picked in the editor's own picker** (`picker.rs`), since egui's reaches BT.709 alone. Its strip and square are
+  hue, saturation and value of the working primaries along the sRGB curve (`colour.rs`): what a colour field may hold is
+  the cube of those primaries, so every point of the square is a colour it takes and none it takes is missing, where the
+  edge of a perceptual space would run across the square and bend with the hue; the curve keeps the steps even enough to
+  the eye. The numbers are the field's own, linear, as the scene writes them.
+  - A solid line parts what BT.709 holds from the rest and a dashed one what the display does, left out where they are one.
+    The display is what the window's pixels are described as (`Around`'s `display`), as bright as its headroom; a picture
+    of the editor has none and is taken for BT.709. Near black the lines run out to the side, since nothing is told
+    apart there.
+  - Opening, reading and tabbing through it changes no digit, nor does leaving one of its numbers as it was shown
+    (`a_colour_past_bt709_is_opened_read_and_closed_without_a_digit_of_it_changing`). What is dragged is kept to four.
+  - A drag is one deed. Escape takes it back, or gives up a number being typed, and only the next one closes the picker
+    (`escape_takes_a_drag_in_the_picker_back_first_and_closes_it_after`). The hue is kept through grey and black while it
+    is open.
 - **A text is taken when it is finished**, not letter by letter, or each letter of a file's name would
   send the stage looking for it.
 - **What a frame costs is what the device took over each pass** (`Costs`), handed on by the session as the
@@ -225,6 +241,7 @@ The Shape tool works on the terrain that is chosen, or the one a chosen `ground`
 - `editor/tests.rs` drives the whole editor through `oversees` with platform events and a stage, and no
   window: clicks, drags, shortcuts, playing, what is asked before unsaved work is lost.
 - `laurus-editor <scene> --picture file.png [--size WxH] [--selects entity] [--shapes brush] [--pane name]
-  [--peeks pass.picture] [--plays] [--project]` draws it into a file, with a brush held over the middle of the view, a pane brought to the
-  front, a picture of the graph chosen in its pane, the scene played for a second first or the project's settings open over it.
+  [--peeks pass.picture] [--picks part.colour] [--plays] [--project]` draws it into a file, with a brush held over the middle of the view, a pane brought to the
+  front, a picture of the graph chosen in its pane, the picker open over a colour of what is selected, the scene played for a second first or the
+  project's settings open over it.
   Every change to how it looks is looked at this way.

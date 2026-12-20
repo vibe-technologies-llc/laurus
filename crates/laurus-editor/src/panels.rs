@@ -4,6 +4,7 @@ pub mod files;
 pub mod graph;
 pub mod inspector;
 pub mod messages;
+pub mod picker;
 pub mod shaping;
 pub mod tree;
 pub mod viewport;
