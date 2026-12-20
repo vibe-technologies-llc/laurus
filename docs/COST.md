@@ -13,6 +13,9 @@ What is shipped and slower than it should be, with what was measured. `ROADMAP.m
   how a light is chosen, inlined three times.
 - [S] **The still path tracer 0.6% slower in Bistro**, 135.4 ms where it was 134.6, and 0.2% in Intel's Sponza, since the table
   of materials is a `Ledger` or since calls are loaded by their core names; which of the two is not known.
+- [S] **The top structure built slower where pictures lay before**: a third of a millisecond of 30 in the valley, since a frame's
+  things share one stretch of memory (`render.md`). A stretch for buffers alone takes most of it back for 288 MB more there. Why
+  is not known, and it was measured on one card.
 
 ## Scene and runtime
 

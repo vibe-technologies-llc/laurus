@@ -15,12 +15,10 @@ and holds what comes next.
   answered with gamma 2.2 in ten bits (`color.md`). Half-float images in the pass-through colour
   space carry it as asked, and values past one with it; to decide then whether it is also the
   better carrier of PQ.
-- [L] **The frame graph, further.** It sorts passes, drops those nothing needs, derives every barrier and shares an image
-  between pictures of one shape (`render.md`). Left, the first two before anything asks for the rest: memory shared
-  between things of different shapes that are never alive at once, pictures, records and structures alike, which is
-  shared today only where size and format are the same; an order that puts work between a writer and who waits for it, where
-  the order of declaration breaks every tie; state per subresource, for a pass that makes mip chains; and passes on the
-  second queue, which loads already have to themselves, so work inside a frame can overlap its drawing.
+- [L] **The frame graph, further.** It sorts passes, drops those nothing needs, derives every barrier and lays what a frame makes
+  over one another in one stretch of memory (`render.md`). Left, once anything asks for it: state per subresource, for a pass that
+  makes mip chains; and passes on the second queue, which loads already have to themselves, so work inside a frame can
+  overlap its drawing. Who used a byte last is kept for one queue alone (`Trail`), so the second queue has to begin there.
 - [M] **The shader build, further.** Debug information in debug builds and optimisation in
   release, parameter blocks, half-precision fields mirrored, variants chosen by
   specialisation, and reloading a changed shader in the editor without a rebuild.
