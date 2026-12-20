@@ -5,7 +5,7 @@ use rayon::prelude::*;
 use crate::{
     error::{Coded, Error, Result},
     files,
-    picture::sound,
+    picture::png_in,
     terrain::paged::{Area, Paged},
 };
 
@@ -58,16 +58,9 @@ impl Heights {
 
     pub fn decoded(bytes: &[u8]) -> Result<Self> {
         let damaged = || Error::DamagedPicture { coded: Coded::Png };
-        let mut decoder = png::Decoder::new(Cursor::new(bytes));
+        let mut reader = png_in(bytes, png::Transformations::EXPAND)?;
 
-        decoder.set_transformations(png::Transformations::EXPAND);
-
-        let Ok(mut reader) = decoder.read_info() else {
-            return Err(damaged());
-        };
         let (wide, deep) = (reader.info().width, reader.info().height);
-
-        sound(wide, deep)?;
 
         if wide < FEWEST_ACROSS || deep < FEWEST_ACROSS {
             return Err(Error::PictureSize {

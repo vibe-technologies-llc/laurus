@@ -177,6 +177,9 @@ Measured and passed over:
   roughness and metalness in BC5, where they cannot pull on each other. Intel's Sponza, 80
   textures of 4096 pixels, is cooked in thirteen seconds on sixteen threads, where one mode took seven
   and a half; that crate is compiled optimised even in a debug build for it.
+- **A PNG is opened in one place** (`png_in`), heights too: one whose bytes could not inflate to the size it claims is
+  refused before room is made for it, and so is a palette that ends within a colour, on which the `png` crate panics
+  (`a_palette_that_ends_within_a_colour_or_holds_too_many_is_refused`).
 - **A DDS is taken as it is**, its blocks read in the curve its role asks for. Roughness then sits
   where glTF puts it, which `RoughnessIn` says.
 
@@ -291,7 +294,9 @@ nor removed, and a folder that holds no shelf, or is a link itself, is `NotALibr
   reads its index alone and no byte reaches a caller unchecked. Where a file begins is added up from
   the lengths rather than written, so no index can name a place twice or outside the pack.
 - **Each mebibyte is an independent LZ4 block if it shrinks.** The index gives its stored length and
-  digest. A reader checks the stored bytes before decoding into exactly the space left in that chunk.
+  digest. A reader checks the stored bytes before decoding into exactly the space left in that chunk. A length that its
+  stored bytes could not reach is refused with the index (`MOST_ONE_BYTE_DECOMPRESSES_TO`), so what a file says it
+  holds never makes room for more than 255 times the pack.
   `with_stored_lengths` migrates the original index in memory. Data still starts just past the index
   as it was on disk.
 - **A model in a pack is already cooked**, under the name of the document it was cooked from, and its

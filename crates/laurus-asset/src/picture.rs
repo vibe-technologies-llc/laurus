@@ -7,6 +7,8 @@ use crate::error::{Coded, Error, Result, Unsupported};
 
 pub const LONGEST_SIDE: u32 = 16_384;
 
+const MOST_ONE_BYTE_INFLATES_TO: u64 = 1032;
+const MOST_OF_A_PALETTE: usize = 256 * 3;
 const STARTS_A_PNG: &[u8] = b"\x89PNG\r\n\x1a\n";
 const STARTS_A_JPEG: &[u8] = b"\xff\xd8\xff";
 
@@ -33,17 +35,34 @@ fn spread<const N: usize>(bytes: &[u8], to: impl Fn([u8; N]) -> [u8; 4]) -> Vec<
         .collect()
 }
 
-fn out_of_png(bytes: &[u8]) -> Result<Picture> {
-    let damaged = Error::DamagedPicture { coded: Coded::Png };
+fn has_whole_colours(palette: &[u8]) -> bool {
+    !palette.is_empty() && palette.len() <= MOST_OF_A_PALETTE && palette.len().is_multiple_of(3)
+}
+
+pub fn png_in(bytes: &[u8], read_as: png::Transformations) -> Result<png::Reader<Cursor<&[u8]>>> {
+    let damaged = || Error::DamagedPicture { coded: Coded::Png };
     let mut decoder = png::Decoder::new(Cursor::new(bytes));
 
-    decoder.set_transformations(png::Transformations::normalize_to_color8());
+    decoder.set_transformations(read_as);
 
-    let Ok(mut reader) = decoder.read_info() else {
-        return Err(damaged);
-    };
+    let reader = decoder.read_info().map_err(|_| damaged())?;
+    let info = reader.info();
 
-    sound(reader.info().width, reader.info().height)?;
+    sound(info.width, info.height)?;
+
+    let inflated = info.raw_bytes() as u64;
+    let could_hold = (bytes.len() as u64).saturating_mul(MOST_ONE_BYTE_INFLATES_TO);
+
+    if inflated > could_hold || !info.palette.as_deref().is_none_or(has_whole_colours) {
+        return Err(damaged());
+    }
+
+    Ok(reader)
+}
+
+fn out_of_png(bytes: &[u8]) -> Result<Picture> {
+    let damaged = Error::DamagedPicture { coded: Coded::Png };
+    let mut reader = png_in(bytes, png::Transformations::normalize_to_color8())?;
 
     let mut bytes = vec![0; reader.output_buffer_size().unwrap_or(0)];
 
@@ -107,5 +126,56 @@ pub fn decoded(bytes: &[u8]) -> Result<Picture> {
         out_of_jpeg(bytes)
     } else {
         Err(Error::Unsupported(Unsupported::ImageCoding))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{LONGEST_SIDE, decoded};
+    use crate::{
+        error::{Coded, Error},
+        terrain::Heights,
+    };
+
+    fn png_with(palette: Option<&[u8]>, (width, height): (u32, u32)) -> Vec<u8> {
+        let mut bytes = Vec::new();
+
+        let mut info = png::Info::with_size(width, height);
+
+        if let Some(palette) = palette {
+            info.color_type = png::ColorType::Indexed;
+            info.palette = Some(palette.into());
+        }
+
+        let mut writer = png::Encoder::with_info(&mut bytes, info)
+            .and_then(png::Encoder::write_header)
+            .expect("a header");
+
+        writer
+            .write_chunk(png::chunk::IDAT, &[0x78, 0x9C, 0x63, 0x60, 0, 0])
+            .expect("the beginning of samples");
+        drop(writer);
+        bytes
+    }
+
+    fn is_refused(bytes: &[u8]) -> bool {
+        let damaged = |error| matches!(error, Error::DamagedPicture { coded: Coded::Png });
+
+        decoded(bytes).is_err_and(damaged) && Heights::decoded(bytes).is_err_and(damaged)
+    }
+
+    #[test]
+    fn a_palette_that_ends_within_a_colour_or_holds_too_many_is_refused() {
+        for length in [0, 1, 20, 257 * 3] {
+            assert!(
+                is_refused(&png_with(Some(&vec![9; length]), (8, 8))),
+                "{length}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_picture_larger_than_its_bytes_could_hold_is_refused_before_it_is_made_room_for() {
+        assert!(is_refused(&png_with(None, (LONGEST_SIDE, LONGEST_SIDE))));
     }
 }

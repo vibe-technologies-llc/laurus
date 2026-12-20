@@ -17,6 +17,7 @@ use crate::{
 
 const BYTES_OF_A_CHUNK: u64 = 1 << 20;
 const BYTES_OF_A_DIGEST: usize = 32;
+const MOST_ONE_BYTE_DECOMPRESSES_TO: u64 = 255;
 const MOST_BYTES_OF_AN_INDEX: u64 = 256 << 20;
 const STEPS: &[Step] = &[with_stored_lengths];
 
@@ -215,8 +216,12 @@ fn entries_of(index: &[u8], mut begins: u64) -> Result<(BTreeMap<String, Arc<Ent
 
         let chunks = reader.each(|reader| {
             let stored = reader.number()?;
+            let length = length_of(bytes, number);
 
-            if stored == 0 || stored > length_of(bytes, number) {
+            if stored == 0
+                || stored > length
+                || u64::from(stored) * MOST_ONE_BYTE_DECOMPRESSES_TO < u64::from(length)
+            {
                 return Err(reader.unreadable());
             }
 
@@ -443,5 +448,35 @@ impl Seek for PackedFile {
         self.at = at.ok_or(io::ErrorKind::InvalidInput)?;
 
         Ok(self.at)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use lz4_flex::block::compress;
+
+    use super::{BYTES_OF_A_CHUNK, BYTES_OF_A_DIGEST, Chunk, Entry, entries_of, index_of};
+
+    #[test]
+    fn a_chunk_that_says_it_holds_more_than_its_bytes_could_is_refused() {
+        let whole = vec![0; BYTES_OF_A_CHUNK as usize];
+        let smallest = compress(&whole).len() as u32;
+
+        let is_taken = |stored: u32| {
+            let entry = Entry {
+                bytes: BYTES_OF_A_CHUNK,
+                chunks: vec![Chunk {
+                    begins: 0,
+                    stored,
+                    digest: [0; BYTES_OF_A_DIGEST],
+                }],
+            };
+
+            entries_of(&index_of(&[("zeros", entry)]), 0).is_ok()
+        };
+
+        assert!(is_taken(smallest));
+        assert!(!is_taken(smallest - 16));
+        assert!(!is_taken(1));
     }
 }
