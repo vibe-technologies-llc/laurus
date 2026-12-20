@@ -108,6 +108,7 @@ pub const RATE: Setting = Setting {
     default: BEFORE_THE_FIRST_RATE,
 };
 pub const FULL: Setting = Setting::toggle("fills_the_screen", "Fullscreen", false);
+pub const TEARS: Setting = Setting::toggle("tears", "Allow tearing", false);
 pub const HEARD_THROUGH: Setting = Setting {
     key: "heard_through",
     label: "Heard through",
@@ -147,7 +148,7 @@ impl Page {
 
     pub fn settings(self) -> Vec<Setting> {
         match self {
-            Self::Graphics => vec![QUALITY, UPSCALER, RATE, FULL],
+            Self::Graphics => vec![QUALITY, UPSCALER, RATE, FULL, TEARS],
             Self::Audio => Volumes::named()
                 .map(|name| Setting::volume(name, if name == WHOLE { "Master" } else { name }))
                 .chain([HEARD_THROUGH])

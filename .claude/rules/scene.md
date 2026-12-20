@@ -98,8 +98,8 @@ sound output, mesh and terrain collision assets and travel between regions stay 
   (`a_project_binds_what_its_game_asks_for_and_takes_the_flying_out_of_it`), and the editor shows and writes them
   through the same `Making` (`editor.md`). The order is the
   engine, the project, the person: what they bound for every game, then for this one (`platform.md`), and
-  `preferences.toml` (`fills_the_screen`, `frames_a_second`, `crouch`) have the last word. `window_for` is the window asked for. `frames_a_second` is a limit and no aim: frames
-  wait for it (`left_to_wait`), and without it for the display alone. The Display choice
+  `preferences.toml` (`fills_the_screen`, `frames_a_second`, `tears`, `crouch`) have the last word. `window_for` is the window asked for. `frames_a_second` is a limit and no aim: frames
+  wait for it (`begins_at`), and without it for the display alone. The Display choice
   writes "display" to the person's preferences to lift a project's limit. Resetting graphics
   removes the override.
 - **`icon = "file.png"` is the picture of the game's window** (`icon_of`), a PNG or a JPEG inside the folder as `opens` is.
@@ -223,6 +223,8 @@ gone = true
   far on every machine
   (`what_moves_by_steps_goes_as_far_however_long_the_frames_are`). A frame that took too long is
   dropped rather than caught up with, or each would make the next one longer.
+- **How much time a frame of a window has in it is when its picture will be seen, less when the one before it will be**
+  (*When a frame is begun*).
 - **What moves by steps is shown between the last two.** A thing with `Between` remembers its place
   before the step, and `everything_stands` puts it as far along as the frame is
   (`what_moves_by_steps_stands_between_the_last_two_of_them`): `Place` is the truth, `Standing`
@@ -291,6 +293,37 @@ gone = true
 - **`Standing` is where a thing is in the world, `Place` where it is from its parent.**
   `everything_stands` works out the first from the second in `Settle`, for what moved and what
   hangs from it and nothing else.
+
+## When a frame is begun
+
+`Pace` (`laurus-runtime`, `pace.rs`) is arithmetic over instants, tested against a display made up of numbers. Only a
+session has one: a capture, a stage played by itself and a `Scenario` are told how much time has passed.
+
+- **The world is advanced to when its picture will be seen.** The refreshes to come are counted from the last one heard
+  of (`platform.md`); a picture is due at the first that comes after the one before it and after it is ready. What is
+  added is the way from where the world is to there and never less than nothing, so a wrong guess is made up for by the
+  next and the world neither drifts nor goes back (`the_world_keeps_to_real_time_whatever_the_frames_do`). In a hosted
+  compositor what moves evenly is within a millisecond of its place in every picture of a second, though one frame in eight takes
+  28 ms; stepped by when frames were begun it was out by 4 ms in the mean and 17 at most with frames that kept up.
+- **Frames that do not fit a refresh are shown for a whole number of them** (`refreshes_each`), by the mean work of the last
+  sixteen without the two longest and shortest. Over 1.15 refreshes of work goes to two, and 1.05 or less comes back to one, so a
+  frame that just fails to fit is now and then late, not halved
+  (`frames_of_a_refresh_and_a_half_are_shown_at_an_even_two_with_the_world_in_its_place`,
+  `a_frame_that_is_late_once_changes_nothing_of_how_long_the_rest_are_shown`).
+- **How long before a refresh the compositor takes a picture up is learnt** (`taken_up_ahead`) from pictures that came
+  sooner than thought or missed a refresh they were ready for. KWin moves it from one millisecond to two refreshes by how
+  long it last took to compose, and goes between two and three buffers. A frame that is held is begun so
+  that it is ready half a refresh from that moment, where it can be early or late by most of half a refresh
+  (`frames_are_begun_clear_of_when_the_compositor_takes_pictures_up_wherever_that_moves`). Held to a fixed moment, frames
+  begun evenly were still shown at 2, 2, 1, 2, 3.
+- **A limit of whole refreshes is held to them, any other waits its own time**
+  (`a_limit_of_whole_refreshes_is_kept_evenly_and_any_other_by_its_own_time`).
+- **Where the refresh varies, or nothing is heard for a quarter of a second, or pictures do not wait their turn, the step is the time
+  since the last frame was begun** and nothing is held but a limit. A varying display shows a picture as long after its frame was
+  begun as the frame took, and every smoothing of that tried was farther off than none (1.8 to 3.1 ms against 1.7).
+- **`tears` lets a game's pictures tear** (`TEARS`, *Allow tearing*): off unless a person asks, for a game that is played and never in
+  the editor. The compositor tears only what fills the screen
+  (`pictures_wait_their_turn_until_a_person_lets_them_tear_and_again_once_they_do_not`).
 
 ## Staging
 

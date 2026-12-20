@@ -27,7 +27,7 @@ use crate::{
 pub const SETTLES_WITHIN: Duration = Duration::from_secs(20);
 const FRAMES_SHOWN: usize = 5;
 
-fn request() -> Request {
+pub fn request() -> Request {
     Request {
         title: "laurus presenting test".to_owned(),
         application: "laurus.test".to_owned(),

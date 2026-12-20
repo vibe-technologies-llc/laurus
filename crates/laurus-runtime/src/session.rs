@@ -13,8 +13,8 @@ use laurus_input::Source;
 use laurus_interface::Interface;
 use laurus_platform::{Event, Gamepads as _, Key, Press, Request, Rumble, Size, Wait, Window as _};
 use laurus_render::{
-    Area, Complaints, Cover, Drawn, Eye, Gpu, Outlines, Renderer, Seen, Shot, Showing, Validation,
-    View,
+    Area, Complaints, Cover, Drawn, Eye, Gpu, Outlines, Presents, Renderer, Seen, Shot, Showing,
+    Validation, View,
 };
 use laurus_scene::Clock;
 
@@ -26,12 +26,12 @@ use crate::{
     game::{Asked, Bound, Game, Seat},
     interface::{Pointing, Strokes, hears_what_was_seen, looked_for, menu::Menu, writes_at},
     overseer::{Around, Nobody, Overseer, Pointed, Watched},
-    pace::{A_SIXTIETH, left_to_wait},
+    pace::{Pace, Took},
     person::stands_where_one_flew,
     rumble::Told,
     saves::Saved,
     screen::FILLS_THE_SCREEN,
-    settings::{FULL, opens},
+    settings::{FULL, TEARS, opens},
     stage::{Folders, OpenedTo, Stage},
     upscaling::{Unavailable, UpscaledBy, upscaler_for},
     verbs::PointerHeldBy,
@@ -90,8 +90,8 @@ pub struct Session {
     is_focused: bool,
     keeps_the_screen_lit: bool,
     events: Vec<Event>,
-    refresh: Duration,
-    last: Instant,
+    pace: Pace,
+    is_unpaced: bool,
     not_declarable: Option<ImageDescription>,
 }
 
@@ -328,8 +328,8 @@ impl Session {
             is_focused: false,
             keeps_the_screen_lit: false,
             events: Vec::new(),
-            refresh: A_SIXTIETH,
-            last: Instant::now(),
+            pace: Pace::from(Instant::now()),
+            is_unpaced: false,
             not_declarable: None,
         })
     }
@@ -368,6 +368,13 @@ impl Session {
                 "nothing will be heard"
             ),
         }
+
+        self
+    }
+
+    #[must_use]
+    pub const fn unpaced(mut self) -> Self {
+        self.is_unpaced = true;
 
         self
     }
@@ -573,7 +580,7 @@ impl Session {
 
                 stage.upscaling.uses_fsr = self.renderer.upscaled_by().is_some();
                 stage.upscaling.failure = self.fsr_unavailable.or(stage.upscaling.failure);
-                self.last = Instant::now();
+                self.pace.starts_over(Instant::now());
 
                 self.shown = Shown::Playing(Box::new(Playing {
                     stage,
@@ -639,12 +646,15 @@ impl Session {
 
     fn hears_until_a_frame_is_due(&mut self) -> Result<()> {
         let limit = match &self.shown {
-            Shown::Playing(playing) => playing.stage.least_time_of_a_frame(),
-            Shown::Pattern | Shown::Opening(_) => None,
+            Shown::Playing(playing) if !self.is_unpaced => playing.stage.least_time_of_a_frame(),
+            _ => None,
         };
+        let due = self.pace.begins_at(limit, Instant::now());
 
         loop {
-            let left = left_to_wait(limit, self.refresh, self.last.elapsed());
+            let left = due.map_or(Duration::ZERO, |due| {
+                due.saturating_duration_since(Instant::now())
+            });
             let wait = if left.is_zero() {
                 Wait::Not
             } else {
@@ -659,6 +669,30 @@ impl Session {
                 return Ok(());
             }
         }
+    }
+
+    fn presents_as_asked(&mut self) {
+        let tears = match &self.shown {
+            Shown::Playing(playing) => {
+                playing.stage.setting(TEARS) != 0.0
+                    && self
+                        .played
+                        .as_ref()
+                        .is_some_and(|played| matches!(played.opened_to, OpenedTo::Play))
+            }
+
+            Shown::Pattern | Shown::Opening(_) => false,
+        };
+
+        self.renderer.presents(if self.is_unpaced {
+            Presents::TheNewest
+        } else if tears {
+            Presents::AtOnce
+        } else {
+            Presents::InTurn
+        });
+        self.pace
+            .shows_in_turn(self.renderer.presented() == Presents::InTurn);
     }
 
     pub fn frame(&mut self) -> Result<Step> {
@@ -681,9 +715,12 @@ impl Session {
                 Event::Resized { size, .. } => self.renderer.resize(*size),
 
                 Event::Seen {
-                    refresh: Some(refresh),
-                    ..
-                } => self.refresh = *refresh,
+                    picture,
+                    at,
+                    refresh,
+                } => self.pace.sees(*picture, *at, *refresh),
+
+                Event::NeverSeen { picture } => self.pace.never_sees(*picture),
 
                 _ => {}
             }
@@ -698,9 +735,9 @@ impl Session {
 
         self.follow_the_opening()?;
 
-        let passed = self.last.elapsed();
+        self.presents_as_asked();
 
-        self.last += passed;
+        let passed = self.pace.begins(Instant::now());
 
         let gpu = self.renderer.gpu().clone();
         let mut pasted = self.window.take_what_was_pasted();
@@ -891,7 +928,8 @@ impl Session {
         }
 
         self.window.takes_text(writing);
-        self.window.ask_when_the_next_picture_is_seen();
+
+        let picture = self.window.ask_when_the_next_picture_is_seen();
 
         overlays.extend(overseer.overlay());
 
@@ -904,6 +942,15 @@ impl Session {
             .renderer
             .draw_under(showing, Some(&cover))
             .map_err(|source| Error::Render { source })?;
+
+        if drawn == Drawn::Presented {
+            let took = Took {
+                waited: self.renderer.waited(),
+                on_the_device: self.renderer.timed().iter().map(|timed| timed.took).sum(),
+            };
+
+            self.pace.drew(picture, Instant::now(), took);
+        }
 
         if let Shown::Playing(playing) = &mut self.shown
             && let Some(seen) = self.renderer.take_what_was_seen()

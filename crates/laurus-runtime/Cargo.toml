@@ -36,6 +36,7 @@ laurus-wayland.workspace = true
 
 [target.'cfg(target_os = "linux")'.dev-dependencies]
 laurus-vk.workspace = true
+rustix = { workspace = true, features = ["net"] }
 wayland-client.workspace = true
 wayland-protocols-plasma.workspace = true
 

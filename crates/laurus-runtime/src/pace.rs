@@ -1,44 +1,329 @@
-use std::time::Duration;
+use std::{
+    collections::VecDeque,
+    time::{Duration, Instant},
+};
+
+use laurus_platform::Picture;
 
 pub const A_SIXTIETH: Duration = Duration::from_nanos(16_666_667);
-const ROUNDING: f64 = 1.02;
+const ROUNDING: f64 = 0.02;
+const SELDOM_LATE: f64 = 0.15;
+const HARDLY_EVER_LATE: f64 = 0.05;
+const FRAMES_WEIGHED: usize = 16;
+const OUTLIERS_EACH_WAY: usize = 2;
+const TAKEN_UP_AHEAD_AT_FIRST: Duration = Duration::from_micros(4_500);
+const MOST_REFRESHES_AHEAD: u32 = 3;
+const CLEAR_OF_THE_EDGE: Duration = Duration::from_micros(500);
+const UNHEARD_FOR_TOO_LONG: Duration = Duration::from_millis(250);
 
-pub fn left_to_wait(limit: Option<Duration>, refresh: Duration, passed: Duration) -> Duration {
-    limit
-        .filter(|limit| *limit > refresh.mul_f64(ROUNDING))
-        .map_or(Duration::ZERO, |limit| limit.saturating_sub(passed))
+#[derive(Clone, Copy, Debug)]
+pub struct Took {
+    pub waited: Duration,
+    pub on_the_device: Duration,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Worked {
+    processor: Duration,
+    device: Duration,
+}
+
+impl Worked {
+    fn at_once(self) -> Duration {
+        self.processor.max(self.device)
+    }
+}
+
+#[derive(Debug, Default)]
+struct Works(VecDeque<Worked>);
+
+impl Works {
+    fn add(&mut self, worked: Worked) {
+        if self.0.len() == FRAMES_WEIGHED {
+            self.0.pop_front();
+        }
+
+        self.0.push_back(worked);
+    }
+
+    fn are_enough(&self) -> bool {
+        self.0.len() == FRAMES_WEIGHED
+    }
+
+    fn usual(&self, of: impl Fn(Worked) -> Duration) -> Duration {
+        let mut sorted: Vec<_> = self.0.iter().copied().map(of).collect();
+
+        sorted.sort_unstable();
+
+        let kept = if sorted.len() > 2 * OUTLIERS_EACH_WAY {
+            &sorted[OUTLIERS_EACH_WAY..sorted.len() - OUTLIERS_EACH_WAY]
+        } else {
+            &sorted[..]
+        };
+
+        u32::try_from(kept.len())
+            .ok()
+            .and_then(|count| kept.iter().sum::<Duration>().checked_div(count))
+            .unwrap_or_default()
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Awaited {
+    picture: Picture,
+    ready: Instant,
+}
+
+#[derive(Debug)]
+pub struct Pace {
+    is_in_turn: bool,
+    refresh: Duration,
+    varies: bool,
+    sighted: Option<Instant>,
+    awaited: VecDeque<Awaited>,
+    taken_up_ahead: Duration,
+    works: Works,
+    refreshes_each: u32,
+    weighed_for: usize,
+    began: Instant,
+    due: Option<Instant>,
+    world: Option<Instant>,
+}
+
+fn refresh_no_sooner(sighted: Instant, refresh: Duration, than: Instant) -> Instant {
+    let after = than.saturating_duration_since(sighted);
+    let refreshes = after.as_nanos().div_ceil(refresh.as_nanos().max(1));
+
+    sighted + refresh * u32::try_from(refreshes).unwrap_or(u32::MAX)
+}
+
+fn nearest_refresh(sighted: Instant, refresh: Duration, to: Instant) -> Instant {
+    let before = refresh_no_sooner(sighted, refresh, to);
+
+    if before.saturating_duration_since(to) > refresh / 2 {
+        before - refresh
+    } else {
+        before
+    }
+}
+
+impl Pace {
+    pub fn from(now: Instant) -> Self {
+        Self {
+            is_in_turn: true,
+            refresh: A_SIXTIETH,
+            varies: false,
+            sighted: None,
+            awaited: VecDeque::new(),
+            taken_up_ahead: TAKEN_UP_AHEAD_AT_FIRST,
+            works: Works::default(),
+            refreshes_each: 1,
+            weighed_for: 0,
+            began: now,
+            due: None,
+            world: Some(now),
+        }
+    }
+
+    pub fn starts_over(&mut self, now: Instant) {
+        self.works = Works::default();
+        self.refreshes_each = 1;
+        self.weighed_for = 0;
+        self.began = now;
+        self.world = None;
+    }
+
+    pub fn shows_in_turn(&mut self, in_turn: bool) {
+        self.is_in_turn = in_turn;
+    }
+
+    pub fn sees(&mut self, picture: Picture, at: Instant, refresh: Option<Duration>) {
+        self.varies = refresh.is_none();
+        self.refresh = refresh
+            .filter(|refresh| !refresh.is_zero())
+            .unwrap_or(self.refresh);
+
+        let ready = self
+            .awaited
+            .iter()
+            .find(|awaited| awaited.picture == picture)
+            .map(|awaited| awaited.ready);
+
+        if let Some(ready) = ready {
+            self.learns_when_pictures_are_taken_up(ready, at);
+        }
+
+        self.awaited.retain(|awaited| awaited.picture > picture);
+        self.sighted = Some(at);
+    }
+
+    fn learns_when_pictures_are_taken_up(&mut self, ready: Instant, seen: Instant) {
+        let before_it_was_seen = seen.saturating_duration_since(ready);
+        let before_the_refresh_it_missed = before_it_was_seen.saturating_sub(self.refresh);
+        let was_free_to_be_seen_sooner = self.sighted.is_some_and(|before| {
+            seen.saturating_duration_since(before) > self.refresh.mul_f64(1.5)
+        });
+
+        if before_it_was_seen < self.taken_up_ahead + CLEAR_OF_THE_EDGE {
+            self.taken_up_ahead = before_it_was_seen.saturating_sub(CLEAR_OF_THE_EDGE);
+        } else if was_free_to_be_seen_sooner && before_the_refresh_it_missed > self.taken_up_ahead {
+            self.taken_up_ahead = (before_the_refresh_it_missed + CLEAR_OF_THE_EDGE)
+                .min(self.refresh * MOST_REFRESHES_AHEAD);
+        }
+    }
+
+    pub fn never_sees(&mut self, picture: Picture) {
+        self.awaited.retain(|awaited| awaited.picture != picture);
+    }
+
+    pub fn begins_at(&self, limit: Option<Duration>, now: Instant) -> Option<Instant> {
+        if !self.is_in_turn || self.varies {
+            return limit.map(|limit| self.began + limit);
+        }
+
+        let limit = limit.filter(|limit| *limit > self.refresh.mul_f64(1.0 + ROUNDING));
+        let refreshes = limit.map_or(1.0, |limit| limit.div_duration_f64(self.refresh));
+        let falls_on_a_refresh = (refreshes - refreshes.round()).abs() < ROUNDING * refreshes;
+        let held_for = f64::from(self.refreshes_each);
+
+        if !falls_on_a_refresh && refreshes > held_for {
+            return limit.map(|limit| self.began + limit);
+        }
+
+        let held_for = held_for.max(refreshes.round()) as u32;
+
+        if held_for == 1 {
+            return None;
+        }
+
+        let begins = self.began + self.refresh * held_for;
+
+        let Some(sighted) = self.sighted.filter(|_| !self.is_unheard(now)) else {
+            return limit.map(|limit| self.began + limit);
+        };
+
+        let in_the_middle = self.works.usual(|worked| worked.processor)
+            + self.works.usual(|worked| worked.device)
+            + self.taken_up_ahead
+            + self.refresh / 2;
+
+        let seen = begins + in_the_middle;
+
+        nearest_refresh(sighted, self.refresh, seen).checked_sub(in_the_middle)
+    }
+
+    fn is_unheard(&self, now: Instant) -> bool {
+        self.sighted.is_none_or(|sighted| {
+            now.saturating_duration_since(sighted)
+                > UNHEARD_FOR_TOO_LONG.max(self.refresh * (self.refreshes_each + 1) * 4)
+        })
+    }
+
+    fn due_by_the_refreshes(&self, sighted: Instant, now: Instant) -> Instant {
+        let refresh = self.refresh;
+        let usual = |of: fn(Worked) -> Duration| self.works.usual(of);
+
+        let none_yet_seen = refresh_no_sooner(sighted, refresh, now - refresh / 2);
+
+        let shown =
+            |ready: Instant| refresh_no_sooner(sighted, refresh, ready + self.taken_up_ahead);
+
+        let before = self.awaited.iter().fold(sighted, |before, awaited| {
+            (before + refresh)
+                .max(shown(awaited.ready))
+                .max(none_yet_seen)
+        });
+
+        let begun = now + usual(|worked| worked.processor);
+        let free = self
+            .awaited
+            .back()
+            .map_or(begun, |awaited| awaited.ready.max(begun));
+
+        (before + refresh).max(shown(free + usual(|worked| worked.device)))
+    }
+
+    fn due(&self, now: Instant) -> Option<Instant> {
+        if !self.is_in_turn || self.varies || self.is_unheard(now) {
+            return None;
+        }
+
+        self.sighted
+            .map(|sighted| self.due_by_the_refreshes(sighted, now))
+    }
+
+    pub fn begins(&mut self, now: Instant) -> Duration {
+        let since_the_last = now.saturating_duration_since(self.began);
+
+        self.began = now;
+        self.due = self.due(now);
+
+        if self.due.is_none() {
+            self.awaited.clear();
+        }
+
+        let Some(world) = self.world else {
+            self.world = Some(self.due.unwrap_or(now));
+
+            return Duration::ZERO;
+        };
+
+        let passed = self
+            .due
+            .map_or(since_the_last, |due| due.saturating_duration_since(world));
+
+        self.world = Some(world + passed);
+
+        passed
+    }
+
+    pub fn drew(&mut self, picture: Picture, now: Instant, took: Took) {
+        self.works.add(Worked {
+            processor: now
+                .saturating_duration_since(self.began)
+                .saturating_sub(took.waited),
+            device: took.on_the_device,
+        });
+
+        let free = self
+            .awaited
+            .back()
+            .map_or(now, |awaited| awaited.ready.max(now));
+
+        self.awaited.push_back(Awaited {
+            picture,
+            ready: free + self.works.usual(|worked| worked.device),
+        });
+
+        self.weigh();
+    }
+
+    fn weigh(&mut self) {
+        self.weighed_for += 1;
+
+        if !self.works.are_enough() || self.weighed_for < FRAMES_WEIGHED {
+            return;
+        }
+
+        let refreshes = self
+            .works
+            .usual(Worked::at_once)
+            .div_duration_f64(self.refresh);
+        let [needed, surely_enough] =
+            [SELDOM_LATE, HARDLY_EVER_LATE].map(|late| (refreshes - late).ceil().max(1.0) as u32);
+
+        let held_for = if needed > self.refreshes_each {
+            needed
+        } else {
+            self.refreshes_each.min(surely_enough)
+        };
+
+        if held_for != self.refreshes_each {
+            self.refreshes_each = held_for;
+            self.weighed_for = 0;
+        }
+    }
 }
 
 #[cfg(test)]
-mod tests {
-    use std::time::Duration;
-
-    use super::{A_SIXTIETH, left_to_wait};
-
-    const A_THIRTIETH: Duration = Duration::from_nanos(33_333_333);
-    const A_WHILE: Duration = Duration::from_millis(10);
-
-    #[test]
-    fn frames_wait_for_nothing_but_the_display_unless_they_are_limited() {
-        assert_eq!(left_to_wait(None, A_SIXTIETH, A_WHILE), Duration::ZERO);
-        assert_eq!(
-            left_to_wait(Some(A_SIXTIETH), A_SIXTIETH, A_WHILE),
-            Duration::ZERO
-        );
-        assert_eq!(
-            left_to_wait(Some(A_WHILE / 2), A_SIXTIETH, Duration::ZERO),
-            Duration::ZERO
-        );
-    }
-
-    #[test]
-    fn a_frame_that_is_limited_waits_for_what_is_left_of_its_time() {
-        let left = left_to_wait(Some(A_THIRTIETH), A_SIXTIETH, A_WHILE);
-
-        assert_eq!(left, A_THIRTIETH - A_WHILE);
-        assert_eq!(
-            left_to_wait(Some(A_THIRTIETH), A_SIXTIETH, A_THIRTIETH * 2),
-            Duration::ZERO
-        );
-    }
-}
+mod tests;

@@ -6,6 +6,9 @@ mod hosted;
 mod joints;
 mod many;
 mod murk;
+#[path = "../../laurus-wayland/tests/narrowed.rs"]
+mod narrowed;
+mod pacing;
 mod presenting;
 mod regions;
 mod saving;
