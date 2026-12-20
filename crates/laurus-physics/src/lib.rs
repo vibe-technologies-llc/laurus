@@ -22,6 +22,7 @@ pub use crate::{
     bulk::{Bulk, Contour, all_one_with, bulk_of},
     fluids::{Fluid, fluids_push},
     form::{Cast, Form, Forms, Piece},
+    hanging::would_be_a_body,
     joints::{Hinge, Rail, Rope, Socket, Spring, Weld, joints_break, joints_hold},
     parts::{Body, Solid, Walker},
     physics::{Met, Moving, Past, Physics, Touches, would_meet},

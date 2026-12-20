@@ -1,5 +1,6 @@
 mod panels;
 mod settings;
+mod touch;
 
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap, HashSet, hash_map::Entry},
@@ -33,6 +34,7 @@ use laurus_script::{Said, Scripts, Telling, Told};
 pub use self::{
     panels::{InPixels, PanelThere},
     settings::Preview,
+    touch::{Felt, Touch},
 };
 use crate::{
     bindings::{BindingFiles, bound_as_this_person_likes},

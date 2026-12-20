@@ -3,11 +3,12 @@ use std::{collections::BTreeSet, f32::consts::FRAC_PI_2, time::Duration};
 use egui::{Color32, Key, PointerButton, Pos2, Rect, Response, Sense, Stroke, Ui, Vec2, vec2};
 use glam::{DVec3, EulerRot, Mat3, Quat, Vec3};
 use laurus_render::{Aspect, Standing as InTheWorld, View};
-use laurus_runtime::{Pointed, PointedOut, Reach, Stage};
-use laurus_scene::{Id, Lamp, Spot, Standing, View as Seen};
+use laurus_runtime::{InPixels, PanelThere, Pointed, PointedOut, Reach, Stage};
+use laurus_scene::{Id, Lamp, Spot, Standing, View as Seen, Written};
 
 use super::{
     shaping::{Brushes, Pointed as PointedAt},
+    touch::AllFelt,
     tree::{chosen_menu, glyph_of},
 };
 use crate::{
@@ -26,8 +27,8 @@ use crate::{
 const AROUND_WHERE_FILES_GO: f32 = 26.0;
 const MOST_MARKS: usize = 4096;
 const METRES_A_MARK_STANDS_OUT: f32 = 0.5;
-const SHARE_OF_A_HIDDEN_MARK: f32 = 0.25;
-const MOST_OUTLINED: usize = 256;
+pub const SHARE_OF_WHAT_IS_HIDDEN: f32 = 0.25;
+pub const MOST_OUTLINED: usize = 256;
 const FARTHEST_MARK: f64 = 250.0;
 const AROUND_A_MARK: f32 = 13.0;
 const METRES_AHEAD_AT_FIRST: f32 = 5.0;
@@ -37,6 +38,16 @@ const TURNED_A_POINT: f32 = 0.006;
 const STEEPEST: f32 = 1.55;
 const RADIUS_OF_WHAT_HAS_NONE: f32 = 0.4;
 const SIDES_OF_A_CIRCLE: usize = 32;
+const ON_THE_SCREEN: [&str; 3] = ["panel", "words", "picture"];
+const IN_THE_WORLD: [&str; 2] = ["place", "label"];
+const THE_SAME_SPOT: f32 = 4.0;
+const NEARER_THAN_A_LABEL: f32 = 0.99;
+
+fn stands_on_the_screen_alone(written: &Written) -> bool {
+    let has = |part: &str| written.parts.contains_key(part);
+
+    ON_THE_SCREEN.iter().any(|part| has(part)) && !IN_THE_WORLD.iter().any(|part| has(part))
+}
 
 fn where_it_stands(document: &Document, stage: &Stage, id: Id) -> Option<Stood> {
     let written = document.scene().entities.get(&id)?;
@@ -46,7 +57,7 @@ fn where_it_stands(document: &Document, stage: &Stage, id: Id) -> Option<Stood> 
             .unwrap_or_else(|| document.standing(id))
     };
 
-    if is_held_by_a_joint(written, stage) {
+    if is_held_by_a_joint(written, stage) || stands_on_the_screen_alone(written) {
         return None;
     }
 
@@ -67,7 +78,10 @@ struct Gripped {
 
 #[derive(Clone, Debug, PartialEq)]
 enum Why {
-    Choosing { adds: bool },
+    Choosing {
+        adds: bool,
+        label: Option<PanelThere>,
+    },
     Placing(Found),
     Carrying,
     Dropping(Ticket),
@@ -77,6 +91,17 @@ enum Why {
 struct Pointing {
     at: Pos2,
     why: Why,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+struct Stepped {
+    at: Pos2,
+    to: Option<Id>,
+}
+
+struct Under {
+    mark: Option<Id>,
+    is_shaped: bool,
 }
 
 #[derive(Default)]
@@ -95,7 +120,9 @@ pub struct Viewport {
     pub would_stand: Option<DVec3>,
     gripped: Option<Gripped>,
     pointing: Option<Pointing>,
+    stepped: Option<Stepped>,
     marks: Marks,
+    all_felt: AllFelt,
     metres_to_the_middle: f32,
 }
 
@@ -117,7 +144,9 @@ impl Default for Viewport {
             brushes: Brushes::default(),
             gripped: None,
             pointing: None,
+            stepped: None,
             marks: Marks::default(),
+            all_felt: AllFelt::default(),
             metres_to_the_middle: METRES_AHEAD_AT_FIRST,
             would_stand: None,
         }
@@ -280,9 +309,18 @@ impl Viewport {
             .filter(|_| response.hovered() || self.gripped.is_some() || self.brushes.are_at_work());
 
         self.outline(bench, sight.stage, &camera, &painter);
+        self.shows_what_is_felt(bench, sight.stage, &camera, &painter);
         self.shows_where_files_go(bench, &camera, &painter);
 
+        self.outline_the_panels(bench, sight.stage, &painter);
+
         let marked = self.mark(bench, sight.stage, &camera, &painter, pointer);
+        let is_under_a_panel = pointer.is_some_and(|at| {
+            !sight
+                .stage
+                .panels_at(self.in_pixels(ui.ctx(), at))
+                .is_empty()
+        });
         let handles = self.handles(bench, sight.stage);
         let held = match (&self.gripped, &handles, pointer) {
             (Some(gripped), ..) => Some(gripped.grip),
@@ -300,7 +338,9 @@ impl Viewport {
             &painter,
         );
 
-        if let (Some(id), Some(pointer), None) = (&marked, pointer, &self.gripped) {
+        if let (Some(id), Some(pointer), None, false) =
+            (&marked, pointer, &self.gripped, is_under_a_panel)
+        {
             let text = egui::WidgetText::from(id.as_str()).into_galley(
                 ui,
                 Some(egui::TextWrapMode::Truncate),
@@ -333,7 +373,15 @@ impl Viewport {
             .show(ui, bench, sight, (&camera, self.shown_in), &pointed);
 
         self.drags(ui, &response, (bench, sight.stage), handles, held, &camera);
-        self.clicks(ui, &response, bench, (marked, shapes));
+        self.clicks(
+            ui,
+            &response,
+            (bench, sight.stage),
+            Under {
+                mark: marked,
+                is_shaped: shapes,
+            },
+        );
 
         if let Some(found) = response.dnd_release_payload::<Found>()
             && let Some(at) = ui.input(|input| input.pointer.latest_pos())
@@ -354,14 +402,25 @@ impl Viewport {
         };
 
         match (why, found) {
-            (Why::Choosing { adds }, Some(pointed)) => {
+            (
+                Why::Choosing {
+                    adds,
+                    label: Some(label),
+                },
+                found,
+            ) if !is_hidden_by(&label, found.as_ref()) => {
+                bench.choose(&label.id, adds);
+                bench.scrolls_to_the_foremost = true;
+            }
+
+            (Why::Choosing { adds, .. }, Some(pointed)) => {
                 self.metres_to_the_middle = pointed.metres_ahead;
                 bench.choose(&pointed.id, adds);
                 bench.scrolls_to_the_foremost = true;
             }
 
-            (Why::Choosing { adds: false }, None) => bench.choose_nothing(),
-            (Why::Choosing { adds: true }, None) => {}
+            (Why::Choosing { adds: false, .. }, None) => bench.choose_nothing(),
+            (Why::Choosing { adds: true, .. }, None) => {}
 
             (Why::Placing(file), found) => {
                 bench.place(&file, rounded(self.point_under(camera, at, found.as_ref())));
@@ -540,7 +599,8 @@ impl Viewport {
 
         let standing = stage
             .standing_of(foremost)
-            .filter(|_| !is_held_by_a_joint(written, stage))?;
+            .filter(|_| !is_held_by_a_joint(written, stage))
+            .filter(|_| !stands_on_the_screen_alone(written))?;
 
         let axes = if bench.in_its_own_axes {
             standing.turned * (1.0 / standing.scale())
@@ -641,8 +701,8 @@ impl Viewport {
         &mut self,
         ui: &Ui,
         response: &Response,
-        bench: &mut Bench,
-        (marked, shapes): (Option<Id>, bool),
+        (bench, stage): (&mut Bench, &Stage),
+        under: Under,
     ) {
         let (adds, orbits) = ui.input(|input| {
             (
@@ -668,24 +728,102 @@ impl Viewport {
 
         if !response.clicked()
             || orbits
-            || shapes
+            || under.is_shaped
             || learns_where_files_go
             || self.gripped.is_some()
         {
             return;
         }
 
-        if let Some(id) = marked {
-            bench.choose(&id, adds);
+        let Some(at) = response.interact_pointer_pos() else {
+            return;
+        };
+        let panel = self.next_panel_at(bench, stage, (ui.ctx(), at), adds);
+
+        self.stepped = Some(Stepped {
+            at,
+            to: panel.as_ref().map(|panel| panel.id.clone()),
+        });
+
+        let chosen = match &panel {
+            Some(panel) if panel.ahead.is_none() => Some(&panel.id),
+            Some(_) => None,
+            None => under.mark.as_ref(),
+        };
+
+        if let Some(id) = chosen {
+            bench.choose(id, adds);
             bench.scrolls_to_the_foremost = true;
 
             return;
         }
 
-        self.pointing = response.interact_pointer_pos().map(|at| Pointing {
+        self.pointing = Some(Pointing {
             at,
-            why: Why::Choosing { adds },
+            why: Why::Choosing { adds, label: panel },
         });
+    }
+
+    fn in_pixels(&self, context: &egui::Context, at: Pos2) -> [f32; 2] {
+        let pixels_a_point = context.pixels_per_point();
+        let corner = (self.shown_in.min.to_vec2() * pixels_a_point).round();
+
+        let at = at.to_vec2() * pixels_a_point - corner;
+
+        at.into()
+    }
+
+    fn next_panel_at(
+        &self,
+        bench: &Bench,
+        stage: &Stage,
+        (context, at): (&egui::Context, Pos2),
+        adds: bool,
+    ) -> Option<PanelThere> {
+        let there = stage.panels_at(self.in_pixels(context, at));
+
+        let stepped_to = self
+            .stepped
+            .as_ref()
+            .filter(|stepped| !adds && stepped.at.distance(at) <= THE_SAME_SPOT)
+            .and_then(|stepped| stepped.to.as_ref())
+            .filter(|to| bench.foremost.as_ref() == Some(*to));
+
+        let already = stepped_to
+            .and_then(|last| there.iter().position(|panel| panel.id == *last))
+            .map_or(0, |last| last + 1);
+
+        there.into_iter().nth(already)
+    }
+
+    fn outline_the_panels(&self, bench: &Bench, stage: &Stage, painter: &egui::Painter) {
+        let pixels_a_point = painter.ctx().pixels_per_point();
+        let corner = (self.shown_in.min.to_vec2() * pixels_a_point).round();
+        let inside = self.shown_in.shrink(look::RULE);
+
+        for id in bench.chosen.iter().take(MOST_OUTLINED) {
+            let Some(InPixels { at, size }) = stage.panel_of(id) else {
+                continue;
+            };
+            let from = (Vec2::from(at) + corner).round();
+
+            let to = (Vec2::from(at) + Vec2::from(size) + corner).round();
+
+            let rect = Rect::from_min_max(
+                (from / pixels_a_point).to_pos2(),
+                (to / pixels_a_point).to_pos2(),
+            )
+            .intersect(inside);
+
+            if rect.is_positive() {
+                painter.rect_stroke(
+                    rect,
+                    0.0,
+                    Stroke::new(look::RULE, colour_around(bench, id)),
+                    egui::StrokeKind::Outside,
+                );
+            }
+        }
     }
 
     fn mark(
@@ -739,16 +877,17 @@ impl Viewport {
             let within = Rect::from_center_size(at, Vec2::splat(AROUND_A_MARK * 2.0 + 2.0))
                 .intersect(self.shown_in);
             let ahead = (standing.at - camera.at).dot(camera.toward.as_dvec3()) as f32;
-            let painter = painter.with_clip_rect(within);
 
-            stands_in_the_world(
+            let within = stands_in_the_world(
                 painter.ctx(),
                 within,
                 InTheWorld {
                     ahead: (ahead - METRES_A_MARK_STANDS_OUT).max(f32::MIN_POSITIVE),
-                    left_behind: SHARE_OF_A_HIDDEN_MARK,
+                    left_behind: SHARE_OF_WHAT_IS_HIDDEN,
                 },
             );
+            let painter = painter.with_clip_rect(within);
+
             painter.circle(
                 at,
                 AROUND_A_MARK,
@@ -767,6 +906,24 @@ impl Viewport {
         }
 
         marked.map(|(_, id)| id.clone())
+    }
+
+    fn shows_what_is_felt(
+        &mut self,
+        bench: &Bench,
+        stage: &Stage,
+        camera: &Camera,
+        painter: &egui::Painter,
+    ) {
+        let Some(document) = &bench.document else {
+            return;
+        };
+
+        if bench.shows_what_is_felt && self.gripped.is_none() {
+            self.all_felt.follow(document);
+        }
+
+        self.all_felt.paint(bench, stage, camera, painter);
     }
 
     fn outline(&self, bench: &Bench, stage: &Stage, camera: &Camera, painter: &egui::Painter) {
@@ -803,7 +960,14 @@ impl Viewport {
     }
 }
 
-fn colour_around(bench: &Bench, id: &Id) -> Color32 {
+fn is_hidden_by(label: &PanelThere, found: Option<&Pointed>) -> bool {
+    label
+        .ahead
+        .zip(found)
+        .is_some_and(|(ahead, found)| found.metres_ahead < ahead * NEARER_THAN_A_LABEL)
+}
+
+pub fn colour_around(bench: &Bench, id: &Id) -> Color32 {
     if Some(id) == bench.foremost.as_ref() {
         look::ACCENT
     } else {
@@ -940,6 +1104,9 @@ fn aspects(ui: &mut Ui, bench: &mut Bench) {
     });
 
     ui.separator();
+    look::checkbox(ui, &mut bench.shows_what_is_felt, "Solids and joints").on_hover_text(
+        "The shapes things are solid in and what their joints allow, of all that is near",
+    );
     look::checkbox(ui, &mut bench.reveals_beside, "Side by side")
         .on_hover_text("The picture on the left, what is shown of it on the right");
     look::checkbox(ui, &mut bench.hides_the_interface, "Hide game interface")

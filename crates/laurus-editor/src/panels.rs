@@ -6,5 +6,6 @@ pub mod inspector;
 pub mod messages;
 pub mod picker;
 pub mod shaping;
+pub mod touch;
 pub mod tree;
 pub mod viewport;

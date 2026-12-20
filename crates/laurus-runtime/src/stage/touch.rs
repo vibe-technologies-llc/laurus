@@ -1,0 +1,80 @@
+use std::collections::BTreeSet;
+
+use bevy_ecs::entity::Entity;
+use laurus_physics::{
+    Bulk, Joint, all_one_with, bulk_of, joint_of, joints_that_hold, would_be_a_body,
+};
+use laurus_scene::{Id, Known};
+
+use super::Stage;
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Felt {
+    pub bulks: Vec<Bulk>,
+    pub joints: Vec<Joint>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Touch {
+    pub own: Felt,
+    pub held_with: Felt,
+}
+
+impl Stage {
+    pub fn felt_alone(&self, id: &Id) -> Felt {
+        let world = &self.game.world;
+
+        world
+            .resource::<Known>()
+            .entity(id)
+            .map_or_else(Felt::default, |entity| Felt {
+                bulks: bulk_of(world, entity).into_iter().collect(),
+                joints: joint_of(world, entity).into_iter().collect(),
+            })
+    }
+
+    pub fn touch_of(&self, id: &Id) -> Touch {
+        let world = &self.game.world;
+        let Some(entity) = world.resource::<Known>().entity(id) else {
+            return Touch::default();
+        };
+
+        let solids_of = |body: Entity| {
+            all_one_with(world, body)
+                .into_iter()
+                .filter_map(|solid| bulk_of(world, solid))
+        };
+        let joint = joint_of(world, entity);
+
+        let held: BTreeSet<Entity> = joint
+            .iter()
+            .flat_map(|joint| &joint.holds)
+            .flat_map(|hold| [hold.one, hold.other])
+            .flatten()
+            .map(|end| end.of)
+            .collect();
+
+        Touch {
+            own: Felt {
+                bulks: if would_be_a_body(world, entity) {
+                    solids_of(entity).collect()
+                } else {
+                    bulk_of(world, entity).into_iter().collect()
+                },
+                joints: joint.into_iter().collect(),
+            },
+            held_with: Felt {
+                bulks: held
+                    .into_iter()
+                    .filter(|body| *body != entity)
+                    .flat_map(solids_of)
+                    .collect(),
+                joints: joints_that_hold(world, entity)
+                    .into_iter()
+                    .filter(|joint| *joint != entity)
+                    .filter_map(|joint| joint_of(world, joint))
+                    .collect(),
+            },
+        }
+    }
+}

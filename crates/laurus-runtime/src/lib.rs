@@ -88,6 +88,7 @@ mod water;
 pub use laurus_asset::{Plant, Stale, Swept, Why};
 pub use laurus_input::{Binding, Source};
 pub use laurus_interface::INTER;
+pub use laurus_physics::{Allows, Bulk, Contour, End, Hold, Joint, Sliding, Swinging, Turning};
 pub use laurus_platform::{Event, Extent, Key, Press, Request, Rumble, Size};
 pub use laurus_render::{
     Account, Aspect, Complaints, Culled, Drawn, Effort, Gpu, Overlay, Placing, Placings, Reveal,
@@ -126,6 +127,6 @@ pub use crate::{
     screen::window_for,
     session::{Session, Step},
     sound::Sound,
-    stage::{Folders, InPixels, PanelThere, PointedOut, Preview, Reach, Stage},
+    stage::{Felt, Folders, InPixels, PanelThere, PointedOut, Preview, Reach, Stage, Touch},
     upscaling::{UpscaledBy, upscaler_for, upscaler_taken_in},
 };

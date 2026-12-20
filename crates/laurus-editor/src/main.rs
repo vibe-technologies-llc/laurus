@@ -20,6 +20,7 @@ mod editor;
 mod error;
 #[cfg(target_os = "linux")]
 mod face;
+mod felt;
 #[cfg(target_os = "linux")]
 mod files;
 #[cfg(target_os = "linux")]

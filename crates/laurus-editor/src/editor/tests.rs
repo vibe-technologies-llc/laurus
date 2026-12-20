@@ -26,7 +26,9 @@ use laurus_scene::{Id, Lamp, Place, Value};
 mod colours;
 mod dropped;
 mod looks;
+mod panels;
 mod shaping;
+mod touch;
 
 use super::Editor;
 use crate::{
@@ -204,6 +206,9 @@ impl Driven {
 
         self.view = overseen.stands_at.unwrap_or(self.view);
         self.stage.advance(FRAME);
+        self.stage
+            .lays_its_interface(overseen.world_in, &self.view)
+            .expect("an interface");
 
         overseen
     }

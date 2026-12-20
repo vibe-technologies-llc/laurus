@@ -172,6 +172,9 @@ pub fn taken(
         view = overseen.stands_at.unwrap_or(view);
         stage.looks_from(view.position);
         stage.advance(FRAME);
+        stage
+            .lays_its_whole_interface(world_in, &view)
+            .map_err(runtime)?;
 
         points_at = stands
             .shapes

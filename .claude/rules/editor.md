@@ -174,7 +174,7 @@ of its own: rank is told by lightness, weight and space, and one colour is kept 
 
 ## The viewport
 
-- **What it asks of the renderer comes back a frame or more later**: a click on no mark asks what is
+- **What it asks of the renderer comes back a frame or more later**: a click on no panel and no mark asks what is
   seen at that pixel and keeps asking until it is answered, and a file dropped waits the same way to
   learn where the surface is.
 - **The world hears nothing unless one flies or plays.** Holding the right button in the view flies
@@ -190,9 +190,32 @@ of its own: rank is told by lightness, weight and space, and one colour is kept 
   A plane seen from its edge is left out, neither drawn nor gripped: its outline would be a spike across the view
   (`a_plane_seen_from_its_edge_is_neither_drawn_nor_gripped`).
 - **What is chosen is outlined with all that hangs from it** (`PointedOut`), each by its own line; while a game
-  plays nothing is. A mark says where in the world it stands by the rectangle it is cut to
-  (`stands_in_the_world`), which is what tells its piece from the rest of a panel, and is dim behind a
-  wall; half a metre is forgiven it, or a lamp would be hidden by its own shade.
+  plays nothing is. What is drawn over the world says how far ahead it stands by the rectangle it is cut to
+  (`stands_in_the_world`), which is what tells its piece from the rest of a panel, and is dim behind a wall. The
+  rectangle that comes back is the one to cut to: it is a hair smaller than the one before, so many depths share one place
+  (`what_stands_at_several_depths_in_one_rect_is_told_apart_and_covers_the_same_pixels`). A mark is forgiven half a
+  metre, or a lamp would be hidden by its own shade.
+- **What is chosen shows its solid and its joint as lines**: the shape it is to the touch, whatever it looks like, and of a
+  joint its axis or anchor, what its limits leave it and the two it holds. Both come from physics (`Stage::touch_of`,
+  *What is told without a step* in `physics.md`), and `felt.rs` makes lines of them over a `Camera`, with no egui
+  but its points, as handles are. What limits leave is a line from the least to the most; without limits it goes all
+  round or on and on, fainter.
+- **The lines of what is chosen are in the colour of its outline**, and the two bodies of a joint, which one does not have
+  hold of, in `TEXT` made fainter. `AXES` are not used: a hinge's axis is no X, Y or Z.
+- **A line is dim where it is hidden, not whole**: `Sliced` parts it by how far ahead it is, each slice a piece of its
+  own with the depth of its nearest end, and what follows on in a slice is one run, or the ends would show through each
+  other (`what_is_drawn_of_a_solid_stands_as_far_ahead_as_it_is_and_is_dim_behind_a_wall`).
+- **"Solids and joints" in the view's menu shows those of everything near**, at most `MOST_FELT` within `FARTHEST_FELT`, the
+  nearest first. Never while a game plays
+  (`every_solid_and_joint_is_shown_only_when_it_is_asked_for_and_never_while_one_plays`).
+- **A click goes to what is in front**: a handle, then a panel of the game's interface, then a mark, then the world. The
+  innermost panel is chosen first and each more click on the same spot chooses the one around it, then what is behind; a click elsewhere,
+  or after something else was chosen, begins anew
+  (`a_click_on_a_panel_chooses_the_innermost_and_each_more_the_one_around_it`). A label stands in the world, so what is
+  seen there is asked first and the nearer of the two is chosen (`a_label_is_chosen_unless_the_world_hides_it`).
+- **A chosen panel is outlined by its rectangle** on whole pixels, as far as it is seen. What stands on the screen alone has
+  no handles and no mark (`what_stands_on_the_screen_alone_is_not_moved_through_the_world`). An interface that is hidden, by the menu or
+  under a view of one aspect, takes no click.
 - **What is dragged is dragged from where it is seen**, the stage's standing and not the document's, since
   what hangs from a joint stands where the motion has it
   (`what_hangs_from_a_joint_is_dragged_from_where_it_is_seen`). What a joint holds itself has no handles:

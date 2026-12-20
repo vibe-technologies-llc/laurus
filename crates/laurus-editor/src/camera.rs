@@ -3,6 +3,7 @@ use glam::{DVec3, Vec3};
 use laurus_render::View;
 
 const NEAREST: f32 = 0.02;
+const PAST_THE_NEAREST: f64 = 1.001;
 const ROOM_AROUND_WHAT_IS_FRAMED: f32 = 1.25;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -107,6 +108,26 @@ impl Camera {
         }
 
         Some([from, to].map(|seen| self.on_the_screen(seen)))
+    }
+
+    pub fn ahead(&self, point: DVec3) -> f64 {
+        (point - self.at).dot(self.toward.as_dvec3())
+    }
+
+    pub fn before_the_eye(&self, from: DVec3, to: DVec3) -> Option<[DVec3; 2]> {
+        let least = f64::from(NEAREST) * PAST_THE_NEAREST;
+        let [one, other] = [from, to].map(|point| self.ahead(point));
+
+        if one < least && other < least {
+            return None;
+        }
+
+        let cut = || from.lerp(to, (least - one) / (other - one));
+
+        Some([
+            if one < least { cut() } else { from },
+            if other < least { cut() } else { to },
+        ])
     }
 
     pub fn ray(&self, through: Pos2) -> Ray {

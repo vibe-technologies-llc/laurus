@@ -23,6 +23,7 @@ use crate::{
 const OF_SOMEONE_ELSE: u64 = 1 << 63;
 const LINES_A_NOTCH: f32 = 3.0;
 const MOST_ACROSS_A_SHEET: usize = 8192;
+const STEPS_OF_ONE_SIDE: u32 = 64;
 
 struct Copied {
     size: [usize; 2],
@@ -30,14 +31,29 @@ struct Copied {
 }
 
 #[derive(Clone, Default)]
-struct StandIn(Vec<(Rect, Standing)>);
+struct StandIn(HashMap<[u32; 4], Standing>);
 
-pub fn stands_in_the_world(context: &Context, within: Rect, standing: Standing) {
+fn told_apart_as(within: Rect, number: u32) -> Rect {
+    let less = |side: f32, steps| f32::from_bits(side.to_bits().saturating_sub(steps));
+
+    Rect {
+        min: within.min,
+        max: Pos2::new(
+            less(within.max.x, number % STEPS_OF_ONE_SIDE),
+            less(within.max.y, number / STEPS_OF_ONE_SIDE),
+        ),
+    }
+}
+
+pub fn stands_in_the_world(context: &Context, within: Rect, standing: Standing) -> Rect {
     context.data_mut(|data| {
-        data.get_temp_mut_or_default::<StandIn>(Id::NULL)
-            .0
-            .push((within, standing));
-    });
+        let StandIn(told) = data.get_temp_mut_or_default::<StandIn>(Id::NULL);
+        let within = told_apart_as(within, told.len() as u32 + 1);
+
+        told.insert(key_of_a_rect(within), standing);
+
+        within
+    })
 }
 
 #[cfg(test)]
@@ -580,14 +596,10 @@ impl Face {
         self.indices.clear();
         self.pieces.clear();
 
-        let standing: HashMap<[u32; 4], Standing> = self
+        let StandIn(standing) = self
             .context
             .data_mut(|data| data.remove_temp::<StandIn>(Id::NULL))
-            .unwrap_or_default()
-            .0
-            .into_iter()
-            .map(|(within, standing)| (key_of_a_rect(within), standing))
-            .collect();
+            .unwrap_or_default();
 
         for one in drawn {
             let Primitive::Mesh(mesh) = one.primitive else {
@@ -633,14 +645,14 @@ impl Face {
 
 #[cfg(test)]
 mod tests {
-    use std::time::Duration;
+    use std::{collections::HashSet, time::Duration};
 
     use egui::{Rect, pos2};
     use laurus_color::ImageDescription;
     use laurus_platform::{Event, Key, Size, Writing};
     use laurus_runtime::{Around, Gpu, Validation, without_a_window};
 
-    use super::{Face, key_of, letters_of, pixels_of};
+    use super::{Face, key_of, key_of_a_rect, letters_of, pixels_of, told_apart_as};
 
     fn writes_in_a_field(
         face: &mut Face,
@@ -741,6 +753,28 @@ mod tests {
         assert_eq!(
             key_of(Key::BracketLeft, &french),
             Some(egui::Key::OpenBracket)
+        );
+    }
+
+    #[test]
+    fn what_stands_at_several_depths_in_one_rect_is_told_apart_and_covers_the_same_pixels() {
+        let size = Size {
+            width: 3000,
+            height: 2000,
+        };
+        let within = Rect::from_min_max(pos2(400.0, 38.0), pos2(1600.0, 1012.0));
+
+        let rects: Vec<Rect> = (0..300)
+            .map(|number| told_apart_as(within, number))
+            .collect();
+        let keys: HashSet<[u32; 4]> = rects.iter().map(|rect| key_of_a_rect(*rect)).collect();
+
+        assert_eq!(rects[0], within);
+        assert_eq!(keys.len(), rects.len());
+        assert!(
+            rects
+                .iter()
+                .all(|rect| pixels_of(*rect, 1.5, size) == pixels_of(within, 1.5, size))
         );
     }
 
