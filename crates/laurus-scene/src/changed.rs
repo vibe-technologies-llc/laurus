@@ -16,6 +16,14 @@ impl<'w> Rows<'w> {
         (parts, changed)
     }
 
+    pub fn each_of<T: Component>(parts: ContiguousRef<'w, T>) -> (&'w [T], Self) {
+        const { assert!(!T::HAS_SUMMARY_TICK) };
+
+        let (parts, ticks) = ContiguousRef::split(parts);
+
+        (parts, Self(ticks))
+    }
+
     pub fn is_changed(&self, row: usize) -> bool {
         let Self(ticks) = self;
 
@@ -23,5 +31,14 @@ impl<'w> Rows<'w> {
             .changed()
             .get(row)
             .is_some_and(|changed| changed.is_newer_than(ticks.last_run(), ticks.this_run()))
+    }
+
+    pub fn is_added(&self, row: usize) -> bool {
+        let Self(ticks) = self;
+
+        ticks
+            .added()
+            .get(row)
+            .is_some_and(|added| added.is_newer_than(ticks.last_run(), ticks.this_run()))
     }
 }

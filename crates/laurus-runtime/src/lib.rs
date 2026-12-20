@@ -6,7 +6,6 @@ mod backend;
 mod bindings;
 #[cfg(target_os = "linux")]
 mod capture;
-mod changed;
 #[cfg(target_os = "linux")]
 mod cook;
 #[cfg(target_os = "linux")]

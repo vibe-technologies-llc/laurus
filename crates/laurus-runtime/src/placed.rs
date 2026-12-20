@@ -7,12 +7,9 @@ use bevy_ecs::{
     world::{Ref, World as Entities, WorldId},
 };
 use laurus_render::{Lamp, Placing, Placings};
-use laurus_scene::{Model, Standing, Terrain, Water};
+use laurus_scene::{Model, Rows, Standing, Terrain, Water};
 
-use crate::{
-    changed::Rows, models::Models, motion::Posture, regions::Afar, terrains::Terrains,
-    water::Waters,
-};
+use crate::{models::Models, motion::Posture, regions::Afar, terrains::Terrains, water::Waters};
 
 type Showing<'a> = (Entity, &'a Model, &'a Standing, Option<&'a Posture>);
 type MayStandOtherwise = (

@@ -5,12 +5,17 @@ use bevy_ecs::{
     entity::{Entity, EntityHashSet},
     hierarchy::{ChildOf, Children},
     lifecycle::RemovedComponents,
-    query::{Added, Changed, Or},
-    system::{ParamSet, Query, Res, SystemParam},
+    system::{Local, ParamSet, Query, Res, SystemParam},
+    world::Ref,
 };
 use glam::{DVec3, EulerRot, Mat3, Quat, Vec3};
 
-use crate::{clock::Clock, parts::Place};
+use crate::{
+    changed::Rows,
+    clock::Clock,
+    elsewhere::{Elsewhere, Found},
+    parts::Place,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Component)]
 #[component(summary_tick)]
@@ -20,6 +25,7 @@ pub struct Standing {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Component)]
+#[component(summary_tick)]
 pub struct Between {
     pub before: Place,
 }
@@ -122,13 +128,100 @@ impl Standing {
     }
 }
 
-type Moved = Or<(
-    Changed<Place>,
-    Changed<ChildOf>,
-    Changed<Between>,
-    Added<Standing>,
-)>;
-type Moving<'a> = (Entity, &'a Place, &'a Between);
+type Held = (Entity, Ref<'static, Place>, Ref<'static, Between>);
+
+#[derive(SystemParam)]
+pub struct Moved<'w, 's> {
+    elsewhere: Elsewhere<'w, 's>,
+    between: Query<'w, 's, Held>,
+    standing: Query<'w, 's, (Entity, Ref<'static, Standing>)>,
+    shown: Query<'w, 's, (&'static Place, &'static Between)>,
+    in_between: Local<'s, EntityHashSet>,
+}
+
+impl Moved<'_, '_> {
+    pub fn found(&mut self) -> Found {
+        let mut found = self.elsewhere.put();
+
+        found.looked_at += self.stirred_between(&mut found.entities);
+        found.looked_at += self.newly_standing(&mut found.entities);
+        found.looked_at += self.in_between.len();
+
+        let shown = &self.shown;
+
+        self.in_between.retain(|entity| {
+            let is_between = shown
+                .get(*entity)
+                .is_ok_and(|(place, between)| between.before != *place);
+
+            if is_between {
+                found.entities.insert(*entity);
+            }
+
+            is_between
+        });
+
+        found
+    }
+
+    fn stirred_between(&mut self, moved: &mut EntityHashSet) -> usize {
+        let mut looked_at = 0;
+
+        for (entities, places, betweens) in self
+            .between
+            .contiguous_iter()
+            .expect("parts stand in tables")
+        {
+            let (_, places) = Rows::changed_among(places);
+            let (_, betweens) = Rows::changed_among(betweens);
+
+            if places.is_none() && betweens.is_none() {
+                continue;
+            }
+
+            looked_at += entities.len();
+
+            for (row, entity) in entities.iter().enumerate() {
+                if places.as_ref().is_some_and(|rows| rows.is_changed(row))
+                    || betweens.as_ref().is_some_and(|rows| rows.is_changed(row))
+                {
+                    self.in_between.insert(*entity);
+                }
+
+                if betweens.as_ref().is_some_and(|rows| rows.is_changed(row)) {
+                    moved.insert(*entity);
+                }
+            }
+        }
+
+        looked_at
+    }
+
+    fn newly_standing(&self, moved: &mut EntityHashSet) -> usize {
+        let mut looked_at = 0;
+
+        for (entities, standing) in self
+            .standing
+            .contiguous_iter()
+            .expect("parts stand in tables")
+        {
+            let (_, Some(rows)) = Rows::changed_among(standing) else {
+                continue;
+            };
+
+            looked_at += entities.len();
+            moved.extend(
+                entities
+                    .iter()
+                    .enumerate()
+                    .filter(|(row, _)| rows.is_added(*row))
+                    .map(|(_, entity)| *entity),
+            );
+        }
+
+        looked_at
+    }
+}
 
 #[derive(SystemParam)]
 pub struct Forest<'w, 's> {
@@ -181,20 +274,14 @@ impl Forest<'_, '_> {
 }
 
 pub fn everything_stands(
-    mut found: ParamSet<'_, '_, (Query<Entity, Moved>, Query<Moving<'_>>, Forest<'_, '_>)>,
+    mut found: ParamSet<'_, '_, (Moved<'_, '_>, Forest<'_, '_>)>,
     mut let_go: RemovedComponents<ChildOf>,
 ) {
-    let mut moved: EntityHashSet = found.p0().iter().chain(let_go.read()).collect();
+    let mut moved = found.p0().found().entities;
 
-    moved.extend(
-        found
-            .p1()
-            .iter()
-            .filter(|(_, place, between)| between.before != **place)
-            .map(|(entity, ..)| entity),
-    );
+    moved.extend(let_go.read());
 
-    let mut forest = found.p2();
+    let mut forest = found.p1();
 
     for entity in &moved {
         if !forest.has_moved_below(*entity, &moved) {

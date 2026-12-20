@@ -4,11 +4,13 @@ use bevy_ecs::{
     change_detection::{DetectChanges, DetectChangesMut, Ref},
     entity::{Entity, EntityHashMap, EntityHashSet},
     hierarchy::ChildOf,
-    query::{Added, Changed, Has, Or, With, Without},
+    query::{Has, Or, With, Without},
     system::{Commands, Query, Res, ResMut, SystemParam},
 };
 use glam::{DQuat, DVec3, Mat3};
-use laurus_scene::{Between, Clock, Model, Place, Standing, Strewn, Terrain, truly_standing};
+use laurus_scene::{
+    Between, Clock, Elsewhere, Found, Model, Place, Rows, Standing, Strewn, Terrain, truly_standing,
+};
 
 use crate::{
     fluids::Fluid,
@@ -36,29 +38,87 @@ type Solids<'a> = (
     Has<Walker>,
     Has<Fluid>,
 );
-type ToBeBuilt = (
-    With<Solid>,
-    Without<Strewn>,
-    Or<(
-        Changed<Solid>,
-        Changed<Model>,
-        Changed<Terrain>,
-        Changed<ChildOf>,
-        Without<InSolids>,
-        Added<Fluid>,
-    )>,
+type Rebuilt = (
+    Entity,
+    Ref<'static, Solid>,
+    Option<Ref<'static, Model>>,
+    Option<Ref<'static, Terrain>>,
+    Option<Ref<'static, Fluid>>,
 );
-type PutElsewhere = Or<(Changed<Place>, Changed<ChildOf>)>;
+type NotBuilt = (With<Solid>, Without<Strewn>, Without<InSolids>);
 type IsABody = Or<(With<Body>, With<Walker>)>;
 type NoLongerABody = (With<Embodied>, Without<Body>, Without<Walker>);
 type NoLongerSolid = (With<InSolids>, Or<(Without<Solid>, With<Strewn>)>);
 
 #[derive(SystemParam)]
 pub struct Changes<'w, 's> {
-    moved: Query<'w, 's, Entity, PutElsewhere>,
-    to_build: Query<'w, 's, Entity, ToBeBuilt>,
+    elsewhere: Elsewhere<'w, 's>,
+    rebuilt: Query<'w, 's, Rebuilt, Without<Strewn>>,
+    not_built: Query<'w, 's, Entity, NotBuilt>,
+    solid: Query<'w, 's, (), AsOneThing>,
     no_longer_bodies: Query<'w, 's, Entity, NoLongerABody>,
     no_longer_solid: Query<'w, 's, Entity, NoLongerSolid>,
+}
+
+pub struct Asked {
+    pub moved: Found,
+    pub to_be_built: Found,
+}
+
+impl Changes<'_, '_> {
+    pub fn asked(&self) -> Asked {
+        let hung = self.elsewhere.hung_from_another();
+        let to_be_built = self.to_be_built(&hung);
+        let mut moved = self.elsewhere.put_in_another_place();
+
+        moved.looked_at += hung.looked_at;
+        moved.entities.extend(hung.entities);
+
+        Asked { moved, to_be_built }
+    }
+
+    fn to_be_built(&self, hung: &Found) -> Found {
+        let mut found = Found::default();
+
+        found.entities.extend(
+            hung.entities
+                .iter()
+                .filter(|entity| self.solid.contains(**entity)),
+        );
+        found.entities.extend(&self.not_built);
+
+        for (entities, solids, models, terrains, fluids) in self
+            .rebuilt
+            .contiguous_iter()
+            .expect("parts stand in tables")
+        {
+            let (_, solids) = Rows::changed_among(solids);
+            let (_, models) = models.map(Rows::changed_among).unzip();
+            let (_, terrains) = terrains.map(Rows::changed_among).unzip();
+            let (_, fluids) = fluids.map(Rows::changed_among).unzip();
+
+            let changed = [solids, models.flatten(), terrains.flatten()];
+            let fluids = fluids.flatten();
+
+            if changed.iter().all(Option::is_none) && fluids.is_none() {
+                continue;
+            }
+
+            found.looked_at += entities.len();
+            found.entities.extend(
+                entities
+                    .iter()
+                    .enumerate()
+                    .filter(|(row, _)| {
+                        changed.iter().flatten().any(|rows| rows.is_changed(*row))
+                            || fluids.as_ref().is_some_and(|rows| rows.is_added(*row))
+                    })
+                    .map(|(_, entity)| *entity),
+            );
+        }
+
+        found
+    }
 }
 
 pub fn bodies_take_their_places(
@@ -82,7 +142,9 @@ pub fn bodies_take_their_places(
 
     let mut to_build = physics.lets_go();
 
-    to_build.extend(&changes.to_build);
+    let asked = changes.asked();
+
+    to_build.extend(asked.to_be_built.entities);
 
     if forms.is_changed() {
         let cast_anew = forms.bypass_change_detection().take_what_was_cast_anew();
@@ -161,7 +223,7 @@ pub fn bodies_take_their_places(
         sorting.rebuild_below(entity);
     }
 
-    for top in &changes.moved {
+    for top in asked.moved.entities {
         if sorting.borne.contains_key(&top) {
             continue;
         }
@@ -323,3 +385,6 @@ pub fn bodies_move(
         place.set_if_neq(stands);
     }
 }
+
+#[cfg(test)]
+mod tests;

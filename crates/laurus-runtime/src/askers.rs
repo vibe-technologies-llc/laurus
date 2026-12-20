@@ -14,9 +14,9 @@ use bevy_ecs::{
     world::{DeferredWorld, EntityRef, Ref, World as Entities},
 };
 use laurus_physics::{Cast, Solid};
-use laurus_scene::{Model, Strewn};
+use laurus_scene::{Model, Rows, Strewn};
 
-use crate::{changed::Rows, models::Shade, motion::Motion, regions::Afar};
+use crate::{models::Shade, motion::Motion, regions::Afar};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Ask<File> {

@@ -1,5 +1,7 @@
+mod changed;
 mod changes;
 mod clock;
+mod elsewhere;
 mod error;
 mod following;
 #[cfg(test)]
@@ -20,8 +22,10 @@ mod value;
 pub use bevy_ecs as ecs;
 
 pub use crate::{
+    changed::Rows,
     changes::Changes,
     clock::Clock,
+    elsewhere::{Elsewhere, Found},
     error::{Error, Result},
     header::{headed, undated},
     id::{Id, Known},

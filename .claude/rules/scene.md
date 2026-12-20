@@ -368,9 +368,18 @@ renderer never sees an entity, only a number (`whose`) by which what is pointed 
   frame. What is taken away, or goes `Afar` and comes back, is told by hooks, and only of entities already
   counted, so a game nobody stages gathers nothing. A part that comes to say what is asked for is added to `asks_of`,
   to what is watched and to the hooks together.
-- **At rest `Models::follow` takes 2 µs and what is placed another 2, whether 10 000 or 100 000 entities stand there.** What still grows
-  with them is `everything_stands` and, in a step, `bodies_take_their_places`, which read the ticks of every place: 0.1 ms and
-  0.15 to 0.5 ms for 100 000.
+- **At rest `Models::follow` takes 2 µs and what is placed another 2, whether 10 000 or 100 000 entities stand there**, and so do
+  `everything_stands` and, in a step, `bodies_take_their_places`: 4 to 6 µs for 100 000 places, with or without a solid each. Both
+  ask `Elsewhere` (`elsewhere.rs`, `Rows` is in `changed.rs` of `laurus-scene`) what was put in another place, by the summary tick of
+  `Place`, and `Between` has one too. What hangs from another is still looked at one by one, as `ChildOf` is bevy's and has no summary
+  tick: 0.4 µs for a thousand, 40 µs for 90 000 of them. `Found::looked_at` counts the rows whose ticks were read, and
+  a test holds it at none (`nothing_is_looked_at_while_nothing_that_stands_changes_however_many_there_are`,
+  `no_place_and_no_solid_is_looked_at_while_nothing_changes_however_many_there_are`).
+- **What stands between two steps is remembered, not looked for.** `Moved` keeps the entities whose `Between` still says another place than
+  `Place`, which only begins where one of them is written, and asks them again each frame until a step catches them up
+  (`a_thing_between_two_places_is_found_each_frame_until_a_step_catches_it_up`); a full pass over every entity agrees with it after every
+  change (`what_stands_is_what_a_full_pass_finds_after_every_change`). `bodies_take_their_places` rebuilds a solid from what changed in its
+  `Solid`, `Model`, `Terrain` or `Fluid` and from what hangs elsewhere, and one that holds no `InSolids` yet each time.
 - **A model that cannot be brought in is left out and said once**, and asked for again when someone
   names it anew; only what the opened scene names refuses the scene.
 - **A capture and `play_for` wait for what is coming**, so a picture never depends on how fast the

@@ -11,6 +11,7 @@ mod narrowed;
 mod pacing;
 mod presenting;
 mod regions;
+mod resting;
 mod saving;
 mod scripting;
 mod staging;
