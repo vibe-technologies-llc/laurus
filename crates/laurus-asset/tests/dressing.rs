@@ -431,18 +431,20 @@ fn an_accessor_is_mended_where_it_says_so_and_stands_on_zeros_without_a_view() {
 
 #[test]
 fn an_accessor_of_nothing_may_not_ask_for_more_than_could_be_meant() {
-    let mut vast = Written::square();
+    for count in [1_u64 << 40, 20_000_000] {
+        let mut vast = Written::square();
 
-    vast.accessors[0] = json!({
-        "componentType": FLOAT,
-        "count": 1_u64 << 40,
-        "type": "VEC3",
-    });
+        vast.accessors[0] = json!({
+            "componentType": FLOAT,
+            "count": count,
+            "type": "VEC3",
+        });
 
-    assert!(matches!(
-        vast.imported().err(),
-        Some(Error::PastTheEnd { .. })
-    ));
+        assert!(matches!(
+            vast.imported().err(),
+            Some(Error::PastTheEnd { .. })
+        ));
+    }
 }
 
 fn squeezed(whole: &[u8], stride: usize) -> Vec<u8> {
@@ -511,6 +513,37 @@ fn a_document_squeezed_by_meshopt_is_the_one_it_was_before() {
             Some(Error::DamagedView { index: 0 })
         ));
     }
+}
+
+#[test]
+fn views_squeezed_into_the_same_bytes_may_not_together_claim_more_than_there_could_be() {
+    let mut written = Written::square();
+
+    let elements = 20_000;
+    let bytes = squeezed(&bytes_of(&PLACES), BYTES_OF_A_PLACE);
+    let begins = written.bytes.len();
+
+    written.bytes.extend(&bytes);
+
+    for _ in 0..2 {
+        written.views.push(json!({
+            "buffer": 0,
+            "byteLength": BYTES_OF_A_PLACE * elements,
+            "extensions": { "EXT_meshopt_compression": {
+                "buffer": 0,
+                "byteOffset": begins,
+                "byteLength": bytes.len(),
+                "byteStride": BYTES_OF_A_PLACE,
+                "count": elements,
+                "mode": "ATTRIBUTES",
+            } },
+        }));
+    }
+
+    assert!(matches!(
+        written.imported().err(),
+        Some(Error::DamagedView { index: 3 })
+    ));
 }
 
 #[test]

@@ -21,7 +21,7 @@ const BYTES_BEFORE_THE_JSON: usize = 20;
 const JSON_CHUNK: u32 = 0x4E4F_534A;
 const BINARY_CHUNK: u32 = 0x004E_4942;
 const MOST_BYTES: u64 = 4 << 30;
-pub const MOST_BYTES_OUT_OF_NOTHING: usize = 256 << 20;
+pub const MOST_OUT_OF_A_BYTE: usize = 1024;
 
 pub const BYTE: u32 = 5120;
 pub const UNSIGNED_BYTE: u32 = 5121;
@@ -225,6 +225,7 @@ impl<'a> Data<'a> {
             triangles: BTreeMap::new(),
         };
 
+        data.squeezes_no_more_than_it_may()?;
         data.unpacked = document
             .buffer_views
             .par_iter()
@@ -242,9 +243,32 @@ impl<'a> Data<'a> {
         Ok(data)
     }
 
+    fn most_out_of_it(&self) -> usize {
+        let bytes_held: usize = self.buffers.iter().map(Vec::len).sum();
+
+        bytes_held.saturating_mul(MOST_OUT_OF_A_BYTE)
+    }
+
+    fn squeezes_no_more_than_it_may(&self) -> Result<()> {
+        let mut left = self.most_out_of_it();
+
+        for (index, view) in self.document.buffer_views.iter().enumerate() {
+            let Some(squeezing) = view.extensions.squeezing() else {
+                continue;
+            };
+
+            left = squeezing
+                .count
+                .checked_mul(squeezing.byte_stride)
+                .and_then(|bytes| left.checked_sub(bytes))
+                .ok_or(Error::DamagedView { index })?;
+        }
+
+        Ok(())
+    }
+
     fn unfold(&mut self) -> Result<()> {
-        let bytes_held = self.buffers.iter().map(Vec::len).sum();
-        let all = promised_by(self.document, bytes_held)?
+        let all = promised_by(self.document, self.most_out_of_it())?
             .par_iter()
             .map(|(view, promised)| {
                 let (bytes, _) = self.view(*view)?;
@@ -337,7 +361,7 @@ impl<'a> Data<'a> {
         };
         let bytes = count
             .checked_mul(tight)
-            .filter(|bytes| base.is_some() || *bytes <= MOST_BYTES_OUT_OF_NOTHING)
+            .filter(|bytes| base.is_some() || *bytes <= self.most_out_of_it())
             .ok_or_else(past_the_end)?;
         let mut whole = match base {
             None => vec![0; bytes],

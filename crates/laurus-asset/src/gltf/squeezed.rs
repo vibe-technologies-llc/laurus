@@ -4,7 +4,7 @@ mod sifted;
 
 use serde::Deserialize;
 
-const MOST_OUT_OF_A_BYTE: usize = 1024;
+use crate::gltf::data::MOST_OUT_OF_A_BYTE;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "UPPERCASE")]
@@ -71,4 +71,4 @@ impl Squeezed<'_> {
 }
 
 #[cfg(test)]
-mod tests;
+pub mod tests;

@@ -62,19 +62,19 @@ result. It knows nothing of the GPU: what the two share is vocabulary in `laurus
   (`colours_that_are_white_or_only_let_through_what_is_whole_are_kept_nowhere`). The least alpha among them counts towards
   whether a material is cut at all.
 - **A sparse accessor is mended as it is read** (`Data::mended`): onto its view, or onto zeros without one, which may then
-  ask for `MOST_BYTES_OUT_OF_NOTHING` at most, for nothing in the file bounds it. An element it has not is
+  ask for `MOST_OUT_OF_A_BYTE` times the bytes the document holds at most, for nothing else bounds it. An element it has not is
   `NoSuchElement`.
 - **Meshopt's compression is undone by a decoder of our own** (`squeezed.rs`), both versions of its attributes, its
   triangles and sequences and its four filters, for the extension of either name. Every compressed view is unpacked before
   anything is read, so the rest of the reader knows nothing of it; one that claims more than `MOST_OUT_OF_A_BYTE` times
-  its size, ends early or late, or says what the specification calls invalid is `DamagedView`. No crate was worth taking:
+  its size, or views that together claim more than that of all the document holds, ends early or late, or says what the specification calls invalid is `DamagedView`. No crate was worth taking:
   the one in pure Rust is all of meshoptimizer, and agrees with ours on every stream of its encoders, but that a filter
   may round half a step the other way.
 - **Draco's compression is undone by `draco-core`** (`folded.rs`), one thread to a mesh and the meshes side by side.
   Each folded mesh is unfolded before anything is read, and its columns stand in for the accessors that name them, so
   the rest of the reader knows nothing of it; its triangles are a list whatever mode the primitive says. The accessors
   are what the file promises: a mesh that unfolds into more is `DamagedMesh`, and all of them together may promise
-  `MOST_BYTES_OUT_OF_NOTHING` or a thousandfold of the document's bytes, whichever is more.
+  `ANY_MESH_MAY_HOLD_BYTES` or `MOST_OUT_OF_A_BYTE` times the document's bytes, whichever is more.
   An accessor that two of them would fill otherwise is `UnfoldedTwice`.
 - **What asks for no light is matt and reflects nothing** (`KHR_materials_unlit`). Its colour is no brightness a world in
   nits could give it, and what is written so is mostly scans and drawings, which are to stand in the scene's light.

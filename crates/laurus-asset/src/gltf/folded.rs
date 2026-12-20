@@ -5,17 +5,14 @@ use draco_core::{DataType, DecodeLimits, DecoderBuffer, DracoError, Mesh, MeshDe
 use crate::{
     error::{Error, Part, Result},
     gltf::{
-        data::{
-            BYTE, FLOAT, MOST_BYTES_OUT_OF_NOTHING, SHORT, UNSIGNED_BYTE, UNSIGNED_INT,
-            UNSIGNED_SHORT,
-        },
+        data::{BYTE, FLOAT, SHORT, UNSIGNED_BYTE, UNSIGNED_INT, UNSIGNED_SHORT},
         document::{Document, Folding, Primitive},
     },
 };
 
 const MOST_BYTES_OF_A_CORNER: usize = 160;
 const BYTES_OF_A_TRIANGLE: usize = 12;
-const MOST_OUT_OF_A_BYTE: usize = 1024;
+const ANY_MESH_MAY_HOLD_BYTES: usize = 256 << 20;
 
 pub struct Column {
     pub kind: u32,
@@ -85,12 +82,13 @@ impl Promised {
     }
 }
 
-pub fn promised_by(document: &Document, bytes_held: usize) -> Result<BTreeMap<usize, Promised>> {
+pub fn promised_by(
+    document: &Document,
+    most_out_of_it: usize,
+) -> Result<BTreeMap<usize, Promised>> {
     let mut all = BTreeMap::<usize, Promised>::new();
     let mut unfolded_from = BTreeMap::new();
-    let mut left = bytes_held
-        .saturating_mul(MOST_OUT_OF_A_BYTE)
-        .max(MOST_BYTES_OUT_OF_NOTHING);
+    let mut left = most_out_of_it.max(ANY_MESH_MAY_HOLD_BYTES);
 
     for primitive in document.meshes.iter().flat_map(|mesh| &mesh.primitives) {
         if let Some(folding) = &primitive.extensions.folding {
