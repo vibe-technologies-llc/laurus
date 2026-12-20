@@ -1,5 +1,6 @@
 use std::{
     collections::BTreeSet,
+    fs,
     path::{Path, PathBuf},
     process::{Command, Output},
 };
@@ -8,6 +9,7 @@ use serde_json::Value;
 
 use crate::{
     Error, Result,
+    lock::{self, Difference},
     manifests::{MANIFEST, MEMBERS_FOLDER},
     source::Tongue,
 };
@@ -17,7 +19,7 @@ pub const READ_BY_ITS_OWN_TESTS: &str = "xtask";
 const GIT: &str = "git";
 const CARGO: &str = "cargo";
 const LOCK: &str = "Cargo.lock";
-const EVERYTHING_BY_NAME: [&str; 4] = [MANIFEST, LOCK, "rust-toolchain.toml", "clippy.toml"];
+const EVERYTHING_BY_NAME: [&str; 3] = [MANIFEST, "rust-toolchain.toml", "clippy.toml"];
 const EVERYTHING_UNDER: [&str; 3] = [".cargo", ".config", "scenes"];
 const READ_BY_NAME: [&str; 3] = ["CLAUDE.md", "README.md", "rust-formatter.toml"];
 const READ_UNDER: [&str; 1] = [".claude"];
@@ -62,6 +64,20 @@ impl Reach {
 pub struct Changes {
     pub base: String,
     pub files: Vec<PathBuf>,
+    pub lock_before: Option<String>,
+}
+
+impl Changes {
+    pub fn lock_difference(&self, root: &Path, graph: &Graph) -> Difference {
+        if !self.files.iter().any(|path| is_the_lock(path)) {
+            return Difference::Crates(BTreeSet::new());
+        }
+
+        match fs::read_to_string(root.join(LOCK)) {
+            Ok(now) => lock::difference(self.lock_before.as_deref(), &now, &graph.names()),
+            Err(_) => Difference::Everything,
+        }
+    }
 }
 
 enum Touch<'graph> {
@@ -140,6 +156,13 @@ impl Graph {
         Ok(Self { members })
     }
 
+    fn names(&self) -> BTreeSet<String> {
+        self.members
+            .iter()
+            .map(|member| member.name.clone())
+            .collect()
+    }
+
     fn owner_of(&self, path: &Path) -> Option<&Member> {
         self.members
             .iter()
@@ -167,11 +190,20 @@ impl Graph {
     }
 }
 
-pub fn reached(changed: &[PathBuf], graph: &Graph) -> Reach {
+pub fn reached(changed: &[PathBuf], graph: &Graph, lock: &Difference) -> Reach {
     let mut everything = false;
     let mut seeds = BTreeSet::new();
 
     for path in changed {
+        if is_the_lock(path) {
+            match lock {
+                Difference::Everything => everything = true,
+                Difference::Crates(names) => seeds.extend(names.iter().cloned()),
+            }
+
+            continue;
+        }
+
         match touch(path, graph) {
             Touch::Nothing => {}
             Touch::Everything => everything = true,
@@ -220,9 +252,17 @@ pub fn since_base(root: &Path) -> Result<Changes> {
         .chain(listed(&untracked.stdout))
         .collect();
 
+    let files: Vec<PathBuf> = files.into_iter().collect();
+    let lock_before = if files.iter().any(|path| is_the_lock(path)) {
+        text_of_git(root, "git show", &["show", &format!("{base}:./{LOCK}")]).ok()
+    } else {
+        None
+    };
+
     Ok(Changes {
         base: upstream,
-        files: files.into_iter().collect(),
+        files,
+        lock_before,
     })
 }
 
@@ -271,6 +311,10 @@ fn touch<'graph>(path: &Path, graph: &'graph Graph) -> Touch<'graph> {
     }
 
     Touch::Everything
+}
+
+fn is_the_lock(path: &Path) -> bool {
+    path == Path::new(LOCK)
 }
 
 fn is_a_manifest_or_the_lock(path: &Path) -> bool {

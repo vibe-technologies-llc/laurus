@@ -69,6 +69,19 @@ pub enum Error {
         #[source]
         source: io::Error,
     },
+    #[error("Cargo.lock is not TOML")]
+    LockNotToml {
+        #[source]
+        source: Box<toml::de::Error>,
+    },
+    #[error("Cargo.lock is of version {version:?}, which xtask does not read")]
+    LockVersion { version: Option<i64> },
+    #[error("Cargo.lock has a package without {field}")]
+    LockShape { field: &'static str },
+    #[error("Cargo.lock lists the dependency `{word}`, which is no package of it")]
+    LockDependencyUnresolved { word: String },
+    #[error("Cargo.lock lists the dependency `{word}`, which fits more than one package of it")]
+    LockDependencyAmbiguous { word: String },
     #[error("{path} is not a manifest cargo would read")]
     Manifest {
         path: PathBuf,

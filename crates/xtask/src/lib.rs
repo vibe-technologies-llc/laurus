@@ -1,6 +1,7 @@
 pub mod changes;
 pub mod error;
 pub mod layering;
+pub mod lock;
 pub mod manifests;
 pub mod rules;
 pub mod source;

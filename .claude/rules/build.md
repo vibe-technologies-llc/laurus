@@ -63,16 +63,27 @@ spell made-up names. A variable is a whole word of capitals, digits and undersco
 `--changed` asks git for the files that differ from the branch's upstream (`origin/HEAD` when it
 has none) at their merge base: committed, staged, unstaged and untracked (`since_base`), and
 `cargo metadata` for the crates and what depends on them (`Graph`). Which crates those files reach
-is a pure function of the two (`reached`, over `Reach` and `Scope`), so it is tested without git:
+is a pure function of the two and of the lock's difference (`reached`, over `Reach`, `Scope` and
+`Difference`), so it is tested without git:
 
 - A file under a crate reaches it and, through every kind of dependency, each crate that depends
   on it. A source or manifest there also reaches `xtask`, whose tests read every source of
   `crates` for comments and names.
 - `.claude`, `CLAUDE.md`, `README.md`, `rust-formatter.toml` and a folder of `crates` that is no
   member reach `xtask` alone.
-- The root manifest, `Cargo.lock`, `rust-toolchain.toml`, `clippy.toml`, `.cargo`, `.config`,
-  `scenes` and any file this list does not know reach everything: what is not known is not
-  skipped. `docs`, `LICENSE` and `.gitignore` reach nothing.
+- A changed `Cargo.lock` reaches the members whose resolved dependencies differ and what depends
+  on them. `since_base` keeps the lock as it was at the merge base (`Changes::lock_before`) and
+  `lock::difference` parses both (`Lock`), resolves each entry of `dependencies` to one package of
+  its own lock (a name, a name and version or a full source are the same dependency however it
+  is abbreviated), and walks from each member over the packages it reaches, each told by name,
+  version, source and checksum, with the edges between them. A member is changed when that set
+  or an edge in it differs, or when it is missing from either lock. The lock unites normal,
+  build and dev dependencies, so it errs toward more. A lock missing at the base, unreadable,
+  of a version other than 3 or 4, or with a dependency that resolves to no package or to
+  several reaches everything.
+- The root manifest (a lock beside it too), `rust-toolchain.toml`, `clippy.toml`, `.cargo`,
+  `.config`, `scenes` and any file this list does not know reach everything: what is not known
+  is not skipped. `docs`, `LICENSE` and `.gitignore` reach nothing.
 - Formatting stays whole-tree. `audit` runs only where a `Cargo.toml` or `Cargo.lock` changed.
   Clippy and nextest are given `-p` for each crate reached, and what follows `--` after them.
 - With nothing changed it says so and passes; with a change that reaches no crate only the

@@ -1,6 +1,7 @@
 mod changes;
 mod comments;
 mod layering;
+mod lock;
 mod manifests;
 mod rules;
 mod sweep;

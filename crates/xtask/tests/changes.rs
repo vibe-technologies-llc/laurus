@@ -9,6 +9,7 @@ use std::{
 use xtask::{
     Error,
     changes::{Graph, Member, Reach, Scope, listed, reached, since_base},
+    lock::Difference,
 };
 
 const METADATA: &str = r#"{
@@ -64,7 +65,15 @@ fn crates(names: &[&str]) -> Scope {
 }
 
 fn scope_of(changed: &[&str]) -> Scope {
-    reached(&paths(changed), &graph()).scope
+    scope_with_lock(changed, &Difference::Everything)
+}
+
+fn scope_with_lock(changed: &[&str], lock: &Difference) -> Scope {
+    reached(&paths(changed), &graph(), lock).scope
+}
+
+fn lock_reaching(names: &[&str]) -> Difference {
+    Difference::Crates(names.iter().map(|name| (*name).to_owned()).collect())
 }
 
 fn scratch_folder() -> PathBuf {
@@ -112,6 +121,10 @@ fn write(folder: &Path, name: &str, text: &str) {
 }
 
 fn cloned_repository() -> PathBuf {
+    cloned_repository_holding(&[])
+}
+
+fn cloned_repository_holding(files: &[(&str, &str)]) -> PathBuf {
     let folder = scratch_folder();
     let origin = folder.join("origin");
     let clone = folder.join("clone");
@@ -121,6 +134,11 @@ fn cloned_repository() -> PathBuf {
     write(&origin, "kept.rs", "fn kept() {}\n");
     write(&origin, "staged.rs", "fn staged() {}\n");
     write(&origin, "edited.rs", "fn edited() {}\n");
+
+    for (name, text) in files {
+        write(&origin, name, text);
+    }
+
     git(&origin, &["add", "."]);
     git(&origin, &["commit", "-m", "first"]);
     git(
@@ -298,7 +316,15 @@ fn audit_is_wanted_only_where_a_manifest_or_the_lock_file_changed() {
     let graph = graph();
 
     for name in ["Cargo.toml", "Cargo.lock", "crates/render/Cargo.toml"] {
-        assert!(reached(&paths(&[name]), &graph).audit, "{name}");
+        assert!(
+            reached(
+                &paths(&[name]),
+                &graph,
+                &Difference::Crates(BTreeSet::new())
+            )
+            .audit,
+            "{name}"
+        );
     }
 
     for name in [
@@ -308,7 +334,15 @@ fn audit_is_wanted_only_where_a_manifest_or_the_lock_file_changed() {
         "rust-toolchain.toml",
         ".cargo/config.toml",
     ] {
-        assert!(!reached(&paths(&[name]), &graph).audit, "{name}");
+        assert!(
+            !reached(
+                &paths(&[name]),
+                &graph,
+                &Difference::Crates(BTreeSet::new())
+            )
+            .audit,
+            "{name}"
+        );
     }
 }
 
@@ -407,4 +441,124 @@ fn a_branch_with_nothing_to_compare_against_is_refused() {
     git(&folder, &["commit", "-m", "first"]);
 
     assert!(matches!(since_base(&folder), Err(Error::NoBase)));
+}
+
+#[test]
+fn a_lock_that_changed_for_some_crates_reaches_them_and_what_depends_on_them() {
+    assert_eq!(
+        scope_with_lock(&["Cargo.lock"], &lock_reaching(&["render"])),
+        crates(&["render", "runtime"])
+    );
+    assert_eq!(
+        scope_with_lock(&["Cargo.lock"], &lock_reaching(&["probe"])),
+        crates(&["probe", "runtime"])
+    );
+    assert_eq!(
+        scope_with_lock(&["Cargo.lock"], &lock_reaching(&["xtask"])),
+        crates(&["xtask"])
+    );
+}
+
+#[test]
+fn a_lock_that_changed_for_no_crate_reaches_no_crate_and_still_audits() {
+    let reach = reached(&paths(&["Cargo.lock"]), &graph(), &lock_reaching(&[]));
+
+    assert_eq!(reach.scope, Scope::Nothing);
+    assert!(reach.audit);
+}
+
+#[test]
+fn a_lock_that_cannot_be_compared_reaches_everything() {
+    let reach = reached(&paths(&["Cargo.lock"]), &graph(), &Difference::Everything);
+
+    assert_eq!(reach.scope, Scope::Everything);
+    assert!(reach.audit);
+}
+
+#[test]
+fn the_root_manifest_beside_a_narrow_lock_reaches_everything() {
+    assert_eq!(
+        scope_with_lock(&["Cargo.toml", "Cargo.lock"], &lock_reaching(&["probe"])),
+        Scope::Everything
+    );
+}
+
+#[test]
+fn a_lock_beside_a_source_reaches_both_what_the_lock_and_the_source_reach() {
+    assert_eq!(
+        scope_with_lock(
+            &["Cargo.lock", "crates/core/src/lib.rs"],
+            &lock_reaching(&["probe"])
+        ),
+        crates(&["core", "probe", "render", "runtime", "xtask"])
+    );
+}
+
+#[test]
+fn a_lock_inside_a_crate_is_no_lock_of_the_workspace() {
+    assert_eq!(
+        scope_with_lock(&["crates/probe/Cargo.lock"], &lock_reaching(&["core"])),
+        crates(&["probe", "runtime"])
+    );
+}
+
+#[test]
+fn the_lock_before_is_read_from_the_merge_base_only_when_the_lock_changed() {
+    let clone = cloned_repository_holding(&[("Cargo.lock", "version = 4\n")]);
+
+    write(&clone, "Cargo.lock", "version = 4\n# edited\n");
+
+    let changes = since_base(&clone).expect("changes");
+
+    assert_eq!(changes.files, paths(&["Cargo.lock"]));
+    assert_eq!(changes.lock_before.as_deref(), Some("version = 4"));
+
+    write(&clone, "other.rs", "fn other() {}\n");
+    git(&clone, &["checkout", "Cargo.lock"]);
+
+    assert_eq!(since_base(&clone).expect("changes").lock_before, None);
+}
+
+#[test]
+fn a_lock_new_to_the_branch_has_no_lock_before() {
+    let clone = cloned_repository();
+
+    write(&clone, "Cargo.lock", "version = 4\n");
+
+    let changes = since_base(&clone).expect("changes");
+
+    assert_eq!(changes.files, paths(&["Cargo.lock"]));
+    assert_eq!(changes.lock_before, None);
+    assert_eq!(
+        changes.lock_difference(&clone, &graph()),
+        Difference::Everything
+    );
+}
+
+#[test]
+fn a_lock_that_is_gone_from_the_tree_reaches_everything() {
+    let clone = cloned_repository_holding(&[("Cargo.lock", "version = 4\n")]);
+
+    fs::remove_file(clone.join("Cargo.lock")).expect("a deleted file");
+
+    let changes = since_base(&clone).expect("changes");
+
+    assert_eq!(
+        changes.lock_difference(&clone, &graph()),
+        Difference::Everything
+    );
+}
+
+#[test]
+fn a_change_that_is_no_lock_has_no_lock_difference() {
+    let clone = cloned_repository_holding(&[("Cargo.lock", "version = 4\n")]);
+
+    write(&clone, "other.rs", "fn other() {}\n");
+
+    assert_eq!(
+        since_base(&clone)
+            .expect("changes")
+            .lock_difference(&clone, &graph()),
+        lock_reaching(&[])
+    );
 }

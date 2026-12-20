@@ -13,7 +13,12 @@ pub fn reach(root: &Path) -> Result<Option<Reach>> {
         return Ok(None);
     }
 
-    let reach = changes::reached(&changes.files, &Graph::read(root)?);
+    let graph = Graph::read(root)?;
+    let reach = changes::reached(
+        &changes.files,
+        &graph,
+        &changes.lock_difference(root, &graph),
+    );
 
     println!(
         "{} changed since {}; lint and test reach {}; advisories {}",
