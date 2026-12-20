@@ -1,0 +1,351 @@
+use std::{
+    collections::{BTreeMap, HashSet},
+    path::Path,
+    sync::Arc,
+};
+
+use bevy_ecs::{
+    entity::Entity,
+    world::{Mut, World},
+};
+use glam::DVec3;
+use laurus_asset::write_whole;
+use laurus_physics::Moving;
+use laurus_scene::{Changes, Clock, Id, Moment, Registry, Remembered, Scene, Unfolded, headed};
+use laurus_script::{Dice, Later, Said, Telling, Told, scripts_keep};
+use toml::{Table, Value};
+
+use super::{
+    ASKS, CHANGES, DICE, ENTITY, HOLDS, HOLDS_THE_POINTER, IS_PAUSED, KEPT, KEPT_BEFORE, KIND,
+    LATER, LOOKS_FROM, MOST_BYTES_OF_A_SAVE, MOVING, NOTHING, PACE, REGIONS, SCENE, SCRIPTS,
+    SECONDS, STEPS, STEPS_TAKEN, TABLE, VECTOR, WATCHES, names_what_has_none,
+};
+use crate::{
+    course::Kept,
+    error::{Error, Result},
+    game::{Bound, Seat},
+    holdings::{self, Holdings},
+    regions::{Here, Regions, from_where_one_looks},
+    verbs::SCRIPTED,
+};
+
+type Names<'a> = &'a dyn Fn(Entity) -> Option<Id>;
+
+struct GoesOn {
+    scripts: Vec<(Entity, BTreeMap<String, Said>)>,
+    moving: Vec<(Entity, Moving)>,
+    later: Vec<(f64, Telling)>,
+}
+
+pub struct Taken {
+    registry: Registry,
+    began: Arc<Unfolded>,
+    moment: Moment,
+    goes_on: GoesOn,
+    left: BTreeMap<Id, Arc<Table>>,
+    here: Vec<Here>,
+    holds: holdings::Copied,
+    kept: Kept,
+    kept_before: Kept,
+    besides: Table,
+}
+
+fn single(key: &str, value: Value) -> Value {
+    Value::Table(Table::from_iter([(key.to_owned(), value)]))
+}
+
+fn three(three: DVec3) -> Value {
+    Value::Array(three.to_array().map(Value::Float).to_vec())
+}
+
+fn written(said: &Said, names: Names<'_>) -> Value {
+    match said {
+        Said::Nothing => single(NOTHING, true.into()),
+        Said::Flag(flag) => (*flag).into(),
+        Said::Count(count) => (*count).into(),
+        Said::Number(number) => (*number).into(),
+        Said::Text(text) => text.as_str().into(),
+        Said::Vector(vector) => single(VECTOR, three(*vector)),
+        Said::List(list) => Value::Array(list.iter().map(|said| written(said, names)).collect()),
+
+        Said::Entity(entity) => names(*entity).map_or_else(
+            || single(NOTHING, true.into()),
+            |id| single(ENTITY, id.as_str().into()),
+        ),
+
+        Said::Table(table) => single(TABLE, Value::Table(table_of(table, names))),
+    }
+}
+
+fn table_of(said: &BTreeMap<String, Said>, names: Names<'_>) -> Table {
+    said.iter()
+        .map(|(name, said)| (name.clone(), written(said, names)))
+        .collect()
+}
+
+impl GoesOn {
+    fn of(world: &mut World) -> Self {
+        let now = world.resource::<Clock>().since_the_start.as_secs_f64();
+        let told = world.resource::<Told>().0.iter().map(|told| (now, told));
+        let later = world
+            .resource::<Later>()
+            .0
+            .iter()
+            .map(|(when, telling)| (*when, telling));
+
+        let later = told
+            .chain(later)
+            .map(|(when, telling)| (when, telling.clone()))
+            .collect();
+
+        let mut moving = world.query::<(Entity, &Moving)>();
+
+        Self {
+            moving: moving
+                .iter(world)
+                .filter(|(_, moving)| **moving != Moving::default())
+                .map(|(entity, moving)| (entity, *moving))
+                .collect(),
+            scripts: scripts_keep(world),
+            later,
+        }
+    }
+
+    fn take_those(&mut self, among: &HashSet<Entity>) -> Self {
+        Self {
+            scripts: self
+                .scripts
+                .extract_if(.., |(of, _)| among.contains(of))
+                .collect(),
+            moving: self
+                .moving
+                .extract_if(.., |(entity, _)| among.contains(entity))
+                .collect(),
+            later: self
+                .later
+                .extract_if(.., |(_, telling)| among.contains(&telling.to))
+                .collect(),
+        }
+    }
+
+    fn written(&self, names: Names<'_>) -> [(&'static str, Value); 3] {
+        let scripts: Table = self
+            .scripts
+            .iter()
+            .filter_map(|(of, keeps)| {
+                Some((
+                    names(*of)?.to_string(),
+                    Value::Table(table_of(keeps, names)),
+                ))
+            })
+            .collect();
+        let moving: Table = self
+            .moving
+            .iter()
+            .filter_map(|(entity, moving)| {
+                let ways = vec![
+                    three(moving.velocity.as_dvec3()),
+                    three(moving.spin.as_dvec3()),
+                ];
+
+                Some((names(*entity)?.to_string(), Value::Array(ways)))
+            })
+            .collect();
+        let later: Vec<Value> = self
+            .later
+            .iter()
+            .filter_map(|(when, telling)| {
+                Some(Value::Array(vec![
+                    (*when).into(),
+                    names(telling.to)?.as_str().into(),
+                    telling.what.as_str().into(),
+                    written(&telling.with_it, names),
+                ]))
+            })
+            .collect();
+
+        [
+            (SCRIPTS, scripts.into()),
+            (MOVING, moving.into()),
+            (LATER, later.into()),
+        ]
+    }
+}
+
+fn section(
+    (began, now): (&Scene, &Scene),
+    goes_on: &GoesOn,
+    names: Names<'_>,
+    registry: &Registry,
+) -> Table {
+    let changes = Changes::between(began, now).written(registry);
+
+    goes_on
+        .written(names)
+        .into_iter()
+        .chain([(CHANGES, changes.into())])
+        .map(|(key, value)| (key.to_owned(), value))
+        .collect()
+}
+
+pub fn section_of(world: &mut World, began: &Scene, among: &[Entity]) -> Table {
+    let goes_on = GoesOn::of(world).take_those(&among.iter().copied().collect());
+
+    world.resource_scope(|world, registry: Mut<'_, Registry>| {
+        let now = Scene::of_those(world, &registry, among.iter().copied());
+        let names = |entity| world.get::<Id>(entity).cloned();
+
+        section((began, &now), &goes_on, &names, &registry)
+    })
+}
+
+fn asked_in(world: &World) -> Table {
+    let Some(scripted) = world.resource::<Bound>().0.context(SCRIPTED) else {
+        return Table::new();
+    };
+
+    scripted
+        .actions()
+        .filter_map(|action| Some((action.to_owned(), scripted.reads(action)?.as_said())))
+        .collect()
+}
+
+fn besides(world: &World, scene: &str) -> Table {
+    let clock = world.resource::<Clock>();
+    let seat = world.resource::<Seat>();
+    let watches = seat.watches.and_then(|eyes| world.get::<Id>(eyes));
+
+    [
+        (SCENE, scene.into()),
+        (SECONDS, clock.since_the_start.as_secs_f64().into()),
+        (STEPS_TAKEN, clock.steps.cast_signed().into()),
+        (PACE, f64::from(clock.pace).into()),
+        (IS_PAUSED, clock.is_paused.into()),
+        (DICE, world.resource::<Dice>().0.cast_signed().into()),
+        (HOLDS_THE_POINTER, seat.holds_the_pointer.into()),
+        (ASKS, asked_in(world).into()),
+    ]
+    .into_iter()
+    .chain(watches.map(|eyes| (WATCHES, eyes.as_str().into())))
+    .chain(from_where_one_looks(world).map(|from| (LOOKS_FROM, three(from))))
+    .map(|(key, value)| (key.to_owned(), value))
+    .collect()
+}
+
+pub fn taken(
+    world: &mut World,
+    regions: &mut Regions,
+    scene: &str,
+    began: &Arc<Unfolded>,
+    kept_before: &Kept,
+) -> Taken {
+    regions.settle(world);
+    names_what_has_none(world, regions);
+
+    let registry = world.resource::<Registry>().clone();
+
+    Taken {
+        moment: Moment::of(world, &registry),
+        registry,
+        began: Arc::clone(began),
+        goes_on: GoesOn::of(world),
+        left: regions.left(),
+        here: regions.here(world),
+        holds: world.resource::<Holdings>().copied(world),
+        kept: world.resource::<Kept>().clone(),
+        kept_before: kept_before.clone(),
+        besides: besides(world, scene),
+    }
+}
+
+impl Here {
+    fn section(
+        self,
+        remembered: &mut Remembered,
+        goes_on: &mut GoesOn,
+        registry: &Registry,
+    ) -> Table {
+        let among: HashSet<Entity> = self.contents.into_iter().collect();
+        let mut began = Arc::unwrap_or_clone(self.flat);
+
+        began.entities.remove(&self.id);
+
+        let now = remembered.take_those(&among);
+
+        section(
+            (&began, &now),
+            &goes_on.take_those(&among),
+            &|entity| remembered.id(entity),
+            registry,
+        )
+    }
+}
+
+impl Taken {
+    fn table(self) -> Result<Table> {
+        let Self {
+            registry,
+            began,
+            moment,
+            mut goes_on,
+            left,
+            here,
+            holds,
+            kept,
+            kept_before,
+            besides,
+        } = self;
+
+        let holds = holds.written()?;
+        let began = began.scene.clone().plainly(&registry);
+        let mut remembered = moment.remembered();
+
+        let mut regions: Table = left
+            .into_iter()
+            .map(|(id, left)| (id.to_string(), Arc::unwrap_or_clone(left).into()))
+            .collect();
+
+        for here in here {
+            let id = here.id.to_string();
+
+            regions.insert(
+                id,
+                here.section(&mut remembered, &mut goes_on, &registry)
+                    .into(),
+            );
+        }
+
+        let now = remembered.take_the_rest();
+        let names: Names<'_> = &|entity| remembered.id(entity);
+
+        let mut table = section((&began, &now), &goes_on, names, &registry);
+
+        table.extend(besides);
+        table.extend(
+            [
+                (KEPT, table_of(&kept.0, names)),
+                (KEPT_BEFORE, table_of(&kept_before.0, names)),
+                (HOLDS, holds),
+                (REGIONS, regions),
+            ]
+            .map(|(key, table)| (key.to_owned(), table.into())),
+        );
+
+        Ok(table)
+    }
+
+    pub fn written_to(self, path: &Path) -> Result<()> {
+        let table = self.table()?;
+        let text = format!("{}\n{table}", headed(KIND, STEPS));
+        let bytes = text.len() as u64;
+
+        if bytes > MOST_BYTES_OF_A_SAVE {
+            return Err(Error::SaveTooLarge {
+                path: path.to_owned(),
+                bytes,
+            });
+        }
+
+        write_whole(path, &[text.as_bytes()]).map_err(|source| Error::Asset { source })
+    }
+}

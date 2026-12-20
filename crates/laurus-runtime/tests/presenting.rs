@@ -2,6 +2,7 @@ use std::{
     collections::BTreeSet,
     fs,
     num::NonZeroU32,
+    path::PathBuf,
     time::{Duration, Instant},
 };
 
@@ -486,6 +487,47 @@ fn a_game_comes_back_from_another_scene_to_the_one_it_was_saved_in() {
     let complaints = session.complaints();
 
     assert_eq!(complaints.heard, 0, "{:?}", complaints.kept);
+}
+
+const SAVES_AND_LEAVES: &str = r#"
+fn each_frame(seconds) { save("last"); leave(); }
+"#;
+
+#[test]
+fn a_game_that_saves_and_leaves_at_once_is_saved() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let Some(compositor) = Compositor::hosted("1") else {
+        return;
+    };
+
+    let scratch = Scratch::with_a_scene();
+    let folders = scratch.folders();
+
+    fs::write(scratch.path("guide.rhai"), SAVES_AND_LEAVES).expect("a script");
+    fs::write(scratch.path("scene.toml"), GOES_ON).expect("a scene");
+
+    let mut session = session_in(&compositor);
+
+    session
+        .play(&scratch.path("scene.toml"), None, folders.clone(), || {
+            Ok(Game::default())
+        })
+        .expect("a thread to open a scene on");
+    session.run().expect("it is left");
+
+    let saved: Vec<PathBuf> = fs::read_dir(&folders.saves)
+        .expect("a folder of saves")
+        .flatten()
+        .flat_map(|game| fs::read_dir(game.path()).expect("a folder"))
+        .flatten()
+        .map(|file| file.path())
+        .collect();
+
+    assert_eq!(saved.len(), 1, "{saved:?}");
+    assert!(saved[0].ends_with("last.toml"), "{saved:?}");
 }
 
 const FILLS_THE_SCREEN_AND_LEAVES: &str = r#"

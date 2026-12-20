@@ -230,12 +230,12 @@ fn a_game_that_comes_back_goes_on_as_the_one_that_was_saved_did() {
     goes_on(&mut stage, 9);
 
     let wishes = stage.take_wishes();
-    let [wish @ Wish::Save { slot, .. }] = wishes.as_slice() else {
+    let [Wish::Save { slot, by }] = wishes.as_slice() else {
         panic!("{wishes:?}");
     };
 
-    stage.save(slot).expect("it is saved");
-    stage.says_how_it_went(wish, true);
+    stage.save(slot, Some(*by)).expect("it is being saved");
+    stage.wait_for_its_saves().expect("it is saved");
 
     let halfway = seen(&stage);
 
@@ -317,7 +317,8 @@ fn a_save_that_makes_no_sense_is_refused_and_the_game_goes_on() {
     let mut stage =
         Stage::open(&gpu, &scratch.path("scene.toml"), &folders, Game::default()).expect("a scene");
 
-    stage.save(&slot).expect("it is saved");
+    stage.save(&slot, None).expect("it is being saved");
+    stage.wait_for_its_saves().expect("it is saved");
 
     let path = stage.game.world.resource::<Saves>().path(&slot);
     let good = fs::read_to_string(&path).expect("a save");

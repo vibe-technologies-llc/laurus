@@ -237,6 +237,18 @@ gone = true
   edited since shows its edits wherever the game had changed nothing. An entity made while playing is given an id, `made-1`, as it is saved. Who
   asked is told `saved`, `not saved` or `not loaded`, with the slot; a save that makes no sense leaves the
   game going on (`a_save_that_makes_no_sense_is_refused_and_the_game_goes_on`).
+- **A save is taken on the frame and written off it.** What must see the world is copied there: every part as it is, a
+  kind at a time (`Moment`), what scripts keep, bodies and what is asked for later (`Taken`). Nothing is written as tables,
+  compared or made into text until a thread of its own has it (`Scribe`), and what the scene began as and what regions left are shared,
+  not copied. Of 30 000 things, a tenth of them moved, the frame spends 2.3 ms where it spent 320 to 440, and the file is there after
+  170; in `bistro` and `valley` 0.1 ms where the disk alone took 2.5
+  (`what_a_save_costs_the_frame_that_asks_for_it`). A region that is half here or half gone is settled first, on the frame.
+- **`saved` is told once the file is there** (`a_game_goes_on_while_it_is_saved_and_hears_of_it_once_the_file_is_there`), to
+  whoever asked in the game that goes on: one loaded or started over since has other entities. Slots are written in the order they
+  were asked for, and one asked for again while it waits is written once, as it was last asked for. Loading a slot or taking it away waits for it
+  (`a_slot_saved_to_again_and_loaded_at_once_comes_back_as_it_was_last_asked_for`), and a stage that goes waits for all it was asked to
+  save, so none is lost to leaving (`a_save_asked_for_as_the_game_is_left_is_on_the_disk_whole`,
+  `a_game_that_saves_and_leaves_at_once_is_saved`). More than `MOST_WAITING` slots at once make the frame wait.
 - **What a plugin holds outside parts is saved by a name it gives** (`Holding`, `Game::holds`, `holdings.rs`): a resource that is
   copied as the game is saved, `handed_over` as a table and `taken_back` from one, with `STEPS` of its own for what
   it wrote before. It names an entity by its id. It is put back last, over what the game was made with, and a save that says nothing

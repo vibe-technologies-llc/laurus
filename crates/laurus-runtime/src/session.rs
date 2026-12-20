@@ -139,10 +139,7 @@ fn granted(playing: &mut Playing, wish: &Wish, makes: &Makes) -> Result<Granted>
             playing.eye.start_over();
         }
 
-        Wish::Save { slot, .. } => {
-            stage.save(slot)?;
-            stage.says_how_it_went(wish, true);
-        }
+        Wish::Save { slot, by } => stage.save(slot, Some(*by))?,
 
         Wish::Load { slot, .. } => {
             let (path, saved) = stage.saved(slot)?;
@@ -509,7 +506,7 @@ impl Session {
                         error = &error as &dyn std::error::Error,
                         "the game goes on as it is"
                     );
-                    playing.stage.says_how_it_went(&wish, false);
+                    playing.stage.says_it_could_not(&wish);
 
                     None
                 }

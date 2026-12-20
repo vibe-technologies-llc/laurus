@@ -10,6 +10,7 @@ use toml::Table;
 
 use crate::{
     error::{Error, Result},
+    moment::of_every,
     part::{Part, Wrong},
     parts::{
         Clouds, Fog, Ground, Lamp, Model, Murk, Place, Region, Sky, Spot, Strewn, Terrain, View,
@@ -19,6 +20,7 @@ use crate::{
 };
 
 type Parts = BTreeMap<&'static str, Registered>;
+pub type Copies = Box<dyn FnOnce() -> Vec<(Entity, Table)> + Send>;
 
 #[derive(Clone, Copy)]
 pub struct Registered {
@@ -29,6 +31,7 @@ pub struct Registered {
     plain: fn(&Table) -> Option<Table>,
     pub(crate) inserted: fn(&Table, &mut EntityWorldMut<'_>) -> std::result::Result<(), Wrong>,
     pub(crate) written: fn(EntityRef<'_>) -> Option<Table>,
+    copied: fn(&mut World) -> Copies,
     every: fn(&mut World) -> Vec<Entity>,
     has: fn(EntityRef<'_>) -> bool,
     taken: fn(&mut EntityWorldMut<'_>),
@@ -59,6 +62,17 @@ impl Registered {
             },
 
             written: |entity| entity.get::<T>().map(Part::written),
+
+            copied: |world| {
+                let copies = of_every::<&T, _>(world, Clone::clone);
+
+                Box::new(move || {
+                    copies
+                        .into_iter()
+                        .map(|(entity, part)| (entity, part.written()))
+                        .collect()
+                })
+            },
 
             every: |world| {
                 let mut found = world.query_filtered::<Entity, With<T>>();
@@ -108,6 +122,10 @@ impl Registered {
 
     pub fn within(&self, table: &Table, field: &str) -> Option<Value> {
         (self.within)(table, field)
+    }
+
+    pub(crate) fn copied(&self, world: &mut World) -> Copies {
+        (self.copied)(world)
     }
 
     pub fn every(&self, world: &mut World) -> Vec<Entity> {

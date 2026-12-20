@@ -1,8 +1,19 @@
-use std::fs;
+use std::{
+    fmt::Write as _,
+    fs,
+    path::Path,
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 use bevy_ecs::resource::Resource;
-use laurus_runtime::{Error, Game, Gpu, Holding, Plugin, Result, Saves, Stage};
-use laurus_scene::{Id, Refused, Wrong};
+use laurus_runtime::{
+    Error, Folders, Game, Gpu, Holding, Kept, Plugin, Result, Saves, Stage, Validation,
+    without_a_window,
+};
+use laurus_scene::{Id, Known, Place, Refused, Wrong};
+use laurus_script::Said;
+use parking_lot::Mutex;
 use toml::{Table, Value};
 
 use crate::{
@@ -12,6 +23,10 @@ use crate::{
 
 const COINS: &str = "coins";
 const AT_FIRST: i64 = 3;
+const A_FRAME: Duration = Duration::from_nanos(1_000_000_000 / 60);
+const MANY: usize = 2000;
+const MEASURED: usize = 30_000;
+const TIMES: usize = 10;
 
 #[derive(Clone, Debug, PartialEq, Eq, Resource)]
 struct Purse(i64);
@@ -83,7 +98,8 @@ fn what_a_plugin_holds_comes_back_with_a_save_and_outlives_a_game_without_the_pl
     let mut stage = opened(&gpu, &scratch, banking());
 
     stage.game.world.insert_resource(Purse(70));
-    stage.save(&rich).expect("it is saved");
+    stage.save(&rich, None).expect("it is being saved");
+    stage.wait_for_its_saves().expect("it is saved");
     stage.start_over(banking()).expect("it starts over");
 
     assert_eq!(coins(&stage), Some(AT_FIRST));
@@ -95,7 +111,8 @@ fn what_a_plugin_holds_comes_back_with_a_save_and_outlives_a_game_without_the_pl
     let mut without = opened(&gpu, &scratch, Game::default());
 
     without.load(&rich, Game::default()).expect("it comes back");
-    without.save(&passed_on).expect("it is saved");
+    without.save(&passed_on, None).expect("it is being saved");
+    without.wait_for_its_saves().expect("it is saved");
 
     assert_eq!(coins(&without), None);
 
@@ -117,7 +134,8 @@ fn a_save_from_before_a_plugin_held_anything_loads_and_one_the_plugin_refuses_do
 
     let mut stage = opened(&gpu, &scratch, banking());
 
-    stage.save(&slot).expect("it is saved");
+    stage.save(&slot, None).expect("it is being saved");
+    stage.wait_for_its_saves().expect("it is saved");
 
     let path = stage.game.world.resource::<Saves>().path(&slot);
     let good = fs::read_to_string(&path).expect("a save");
@@ -140,4 +158,298 @@ fn a_save_from_before_a_plugin_held_anything_loads_and_one_the_plugin_refuses_do
         Err(Error::NotTakenBack { name: "purse", .. })
     ));
     assert_eq!(coins(&stage), Some(9));
+}
+
+#[derive(Clone, Resource)]
+struct Heavy(Arc<Mutex<()>>);
+
+impl Holding for Heavy {
+    const NAME: &'static str = "heavy";
+
+    fn handed_over(&self) -> Table {
+        drop(self.0.lock());
+
+        Table::new()
+    }
+
+    fn taken_back(_: &Table) -> std::result::Result<Self, Wrong> {
+        Ok(Self(Arc::default()))
+    }
+}
+
+struct Carrying(Arc<Mutex<()>>);
+
+impl Plugin for Carrying {
+    fn plugged(&self, into: &mut Game) -> Result<()> {
+        into.holds::<Heavy>()?;
+        into.world.insert_resource(Heavy(Arc::clone(&self.0)));
+
+        Ok(())
+    }
+}
+
+fn carrying(hand: &Arc<Mutex<()>>) -> Game {
+    Game::with(&[&Banking, &Carrying(Arc::clone(hand))]).expect("a game")
+}
+
+const HEARS: &str = r#"
+laurus = "scene"
+version = 1
+
+[entities.hearer]
+script.file = "hearer.rhai"
+"#;
+
+const HEARER: &str = r#"
+let heard = [];
+
+fn told(what, with_it) {
+    heard.push(`${what} ${with_it} of ${saves().len()}`);
+    keep("heard", heard);
+}
+"#;
+
+fn with_a_hearer() -> Scratch {
+    let scratch = Scratch::with_a_scene();
+
+    fs::write(scratch.path("scene.toml"), HEARS).expect("a scene");
+    fs::write(scratch.path("hearer.rhai"), HEARER).expect("a script");
+
+    scratch
+}
+
+fn saves_for_the_hearer(stage: &mut Stage, slot: &Id) {
+    let hearer = stage
+        .game
+        .world
+        .resource::<Known>()
+        .entity(&Id::new("hearer").expect("an id"));
+
+    stage.save(slot, hearer).expect("it is being saved");
+}
+
+fn heard(stage: &Stage) -> Vec<String> {
+    match stage.game.world.resource::<Kept>().0.get("heard") {
+        Some(Said::List(heard)) => heard
+            .iter()
+            .map(|said| match said {
+                Said::Text(text) => text.clone(),
+                _ => panic!("{said:?}"),
+            })
+            .collect(),
+
+        _ => Vec::new(),
+    }
+}
+
+fn names(stage: &Stage) -> Vec<String> {
+    stage
+        .game
+        .world
+        .resource::<Saves>()
+        .all()
+        .into_iter()
+        .map(|(name, _)| name)
+        .collect()
+}
+
+#[test]
+fn a_game_goes_on_while_it_is_saved_and_hears_of_it_once_the_file_is_there() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let scratch = with_a_hearer();
+    let gpu = gpu();
+    let hand = Arc::new(Mutex::new(()));
+    let slot = Id::new("one").expect("an id");
+
+    let mut stage = opened(&gpu, &scratch, carrying(&hand));
+
+    let holds_it_up = hand.lock();
+
+    saves_for_the_hearer(&mut stage, &slot);
+
+    for _ in 0..5 {
+        stage.advance(A_FRAME);
+    }
+
+    assert_eq!(heard(&stage), Vec::<String>::new());
+    assert_eq!(names(&stage), Vec::<String>::new());
+
+    drop(holds_it_up);
+    stage.wait_for_its_saves().expect("it is saved");
+
+    for _ in 0..5 {
+        stage.advance(A_FRAME);
+    }
+
+    assert_eq!(heard(&stage), ["saved one of 1"]);
+    assert_eq!(names(&stage), ["one"]);
+}
+
+#[test]
+fn a_slot_saved_to_again_and_loaded_at_once_comes_back_as_it_was_last_asked_for() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let scratch = Scratch::with_a_scene();
+    let gpu = gpu();
+    let hand = Arc::new(Mutex::new(()));
+    let [one, other] = ["one", "other"].map(|slot| Id::new(slot).expect("an id"));
+
+    let mut stage = opened(&gpu, &scratch, carrying(&hand));
+    let holds_it_up = hand.lock();
+
+    for held in 10..15 {
+        stage.game.world.insert_resource(Purse(held));
+        stage.save(&one, None).expect("it is being saved");
+    }
+
+    stage.game.world.insert_resource(Purse(99));
+    stage.save(&other, None).expect("it is being saved");
+    drop(holds_it_up);
+    stage.load(&one, carrying(&hand)).expect("it comes back");
+
+    assert_eq!(coins(&stage), Some(14));
+
+    stage.load(&other, carrying(&hand)).expect("it comes back");
+
+    assert_eq!(coins(&stage), Some(99));
+}
+
+#[test]
+fn a_save_asked_for_as_the_game_is_left_is_on_the_disk_whole() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let scratch = Scratch::with_a_scene();
+    let gpu = gpu();
+    let slot = Id::new("last").expect("an id");
+
+    fs::write(scratch.path("scene.toml"), many(MANY)).expect("a scene");
+
+    let mut left = opened(&gpu, &scratch, banking());
+
+    left.game.world.insert_resource(Purse(5));
+
+    let mut places = left.game.world.query::<&mut Place>();
+
+    for mut place in places.iter_mut(&mut left.game.world) {
+        place.at[1] += 1.0;
+    }
+
+    left.save(&slot, None).expect("it is being saved");
+    drop(left);
+
+    let mut again = opened(&gpu, &scratch, banking());
+
+    again.load(&slot, banking()).expect("it comes back");
+
+    let mut places = again.game.world.query::<&Place>();
+
+    assert_eq!(coins(&again), Some(5));
+    assert_eq!(places.iter(&again.game.world).len(), MANY);
+    assert!(
+        places
+            .iter(&again.game.world)
+            .all(|place| (place.at[1] - 1.0).abs() < 1e-9)
+    );
+}
+
+#[test]
+fn a_save_that_cannot_be_written_is_said_not_to_be_and_the_next_one_is_tried() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let scratch = with_a_hearer();
+    let gpu = gpu();
+    let slot = Id::new("one").expect("an id");
+
+    fs::write(scratch.path("saves"), "no folder").expect("a file in the way");
+
+    let mut stage = opened(&gpu, &scratch, banking());
+
+    saves_for_the_hearer(&mut stage, &slot);
+
+    assert!(stage.wait_for_its_saves().is_err());
+
+    stage.advance(A_FRAME);
+    fs::remove_file(scratch.path("saves")).expect("nothing in the way");
+    saves_for_the_hearer(&mut stage, &slot);
+    stage.wait_for_its_saves().expect("it is saved");
+    stage.advance(A_FRAME);
+
+    assert_eq!(heard(&stage), ["not saved one of 0", "saved one of 1"]);
+}
+
+fn many(count: usize) -> String {
+    let mut scene = String::from("laurus = \"scene\"\nversion = 1\n");
+
+    for number in 0..count {
+        writeln!(
+            scene,
+            "[entities.thing-{number}]\nplace.at = [{}, 0.0, {}]\nmodel.file = \"models/square.gltf\"",
+            number % 200,
+            number / 200
+        )
+        .expect("a line");
+    }
+
+    scene
+}
+
+#[test]
+#[ignore = "it measures and proves nothing"]
+fn what_a_save_costs_the_frame_that_asks_for_it() {
+    let gpu = without_a_window(Validation::Off).expect("a device that can trace rays");
+    let scratch = Scratch::with_a_scene();
+    let slot = Id::new("measured").expect("an id");
+    let folders = Folders {
+        saves: scratch.path("saves"),
+        ..Folders::of_this_person().expect("folders")
+    };
+    let scenes = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scenes");
+
+    fs::write(scratch.path("many.toml"), many(MEASURED)).expect("a scene");
+
+    for (path, folders) in [
+        (scratch.path("many.toml"), scratch.folders()),
+        (scenes.join("bistro.toml"), folders.clone()),
+        (scenes.join("valley.toml"), folders),
+    ] {
+        let mut stage = Stage::open(&gpu, &path, &folders, Game::default()).expect("a stage");
+
+        for _ in 0..4 {
+            stage.advance(A_FRAME);
+        }
+
+        let mut places = stage.game.world.query::<&mut Place>();
+
+        for mut place in places.iter_mut(&mut stage.game.world).step_by(10) {
+            place.at[1] += 1.0;
+        }
+
+        for _ in 0..TIMES {
+            let begun = Instant::now();
+
+            stage.save(&slot, None).expect("it is being saved");
+
+            let asked = begun.elapsed();
+
+            stage.wait_for_its_saves().expect("it is saved");
+            println!(
+                "{}: {asked:?} of the frame, there after {:?}",
+                path.display(),
+                begun.elapsed()
+            );
+        }
+
+        let saved = stage.game.world.resource::<Saves>().path(&slot);
+
+        println!("{} bytes", fs::metadata(saved).expect("a save").len());
+    }
 }

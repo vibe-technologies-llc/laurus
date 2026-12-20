@@ -1,31 +1,39 @@
+mod scribe;
+mod taking;
+
 use std::{
-    collections::{BTreeMap, HashSet},
+    collections::BTreeMap,
     fs, io,
     path::{Path, PathBuf},
+    sync::Arc,
     time::{Duration, SystemTime},
 };
 
 use bevy_ecs::{
     entity::Entity,
-    query::{With, Without},
+    query::Without,
     resource::Resource,
-    world::{EntityRef, Mut, World},
+    world::{EntityRef, World},
 };
 use glam::DVec3;
-use laurus_asset::write_whole;
 use laurus_input::{Reads, is_a_word};
 use laurus_physics::Moving;
-use laurus_scene::{Changes, Clock, Id, Known, Registry, Scene, Step, Whole, headed, undated};
-use laurus_script::{Dice, Later, Resumes, Said, Telling, Told, scripts_keep};
+use laurus_scene::{Changes, Clock, Id, Known, Registry, Step, Whole, undated};
+use laurus_script::{Dice, Later, Resumes, Said, Telling};
 use toml::{Table, Value};
 
+use self::scribe::{Order, Scribe};
+pub use self::{
+    scribe::Went,
+    taking::{Taken, section_of, taken},
+};
 use crate::{
     course::Kept,
     error::{Error, Result},
     game::{Bound, Seat},
     holdings::{Holdings, TakenBack},
     project::Opened,
-    regions::{Regions, from_where_one_looks},
+    regions::Regions,
     sound::GoesWhenHeard,
     verbs::SCRIPTED,
 };
@@ -65,15 +73,16 @@ const VECTOR: &str = "vector";
 const ENTITY: &str = "entity";
 const TABLE: &str = "table";
 
-#[derive(Clone, Debug, Default, Resource)]
+#[derive(Clone, Default, Resource)]
 pub struct Saves {
     folder: PathBuf,
+    scribe: Arc<Scribe>,
 }
 
 pub struct Saved {
     pub scene: String,
     pub changes: Changes,
-    pub regions: BTreeMap<Id, Table>,
+    pub regions: BTreeMap<Id, Arc<Table>>,
     held: Table,
     holds: TakenBack,
 }
@@ -109,6 +118,7 @@ impl Saves {
 
         Self {
             folder: saves.join(plain(name.as_deref().unwrap_or_default())),
+            scribe: Arc::default(),
         }
     }
 
@@ -147,17 +157,36 @@ impl Saves {
         all
     }
 
+    pub fn writes(&self, slot: &Id, taken: Taken, by: Option<Entity>) {
+        self.scribe.takes(Order {
+            slot: slot.clone(),
+            path: self.path(slot),
+            by: by.into_iter().collect(),
+            taken,
+        });
+    }
+
+    pub fn wait_for(&self, slot: &Id) {
+        self.scribe.waits_for(slot);
+    }
+
+    pub fn wait_for_all(&self) {
+        self.scribe.waits_for_all();
+    }
+
+    pub fn tell_nobody(&self) {
+        self.scribe.tells_nobody();
+    }
+
+    pub fn take_how_it_went(&self) -> Vec<Went> {
+        self.scribe.take_how_it_went()
+    }
+
     pub fn forget(&self, slot: &Id) -> bool {
+        self.wait_for(slot);
+
         !self.folder.as_os_str().is_empty() && fs::remove_file(self.path(slot)).is_ok()
     }
-}
-
-fn single(key: &str, value: Value) -> Value {
-    Value::Table(Table::from_iter([(key.to_owned(), value)]))
-}
-
-fn three(three: DVec3) -> Value {
-    Value::Array(three.to_array().map(Value::Float).to_vec())
 }
 
 fn is_three(value: &Value) -> Option<DVec3> {
@@ -168,31 +197,6 @@ fn is_three(value: &Value) -> Option<DVec3> {
         .collect::<Option<_>>()?;
 
     Some(DVec3::from(<[f64; 3]>::try_from(parts).ok()?)).filter(|three| three.is_finite())
-}
-
-fn written(said: &Said, world: &World) -> Value {
-    match said {
-        Said::Nothing => single(NOTHING, true.into()),
-        Said::Flag(flag) => (*flag).into(),
-        Said::Count(count) => (*count).into(),
-        Said::Number(number) => (*number).into(),
-        Said::Text(text) => text.as_str().into(),
-        Said::Vector(vector) => single(VECTOR, three(*vector)),
-        Said::List(list) => Value::Array(list.iter().map(|said| written(said, world)).collect()),
-
-        Said::Entity(entity) => world.get::<Id>(*entity).map_or_else(
-            || single(NOTHING, true.into()),
-            |id| single(ENTITY, id.as_str().into()),
-        ),
-
-        Said::Table(table) => single(TABLE, Value::Table(table_of(table, world))),
-    }
-}
-
-fn table_of(said: &BTreeMap<String, Said>, world: &World) -> Table {
-    said.iter()
-        .map(|(name, said)| (name.clone(), written(said, world)))
-        .collect()
 }
 
 fn said(value: &Value, known: &Known, deep: usize) -> Option<Said> {
@@ -274,72 +278,6 @@ pub fn names_what_has_none(world: &mut World, regions: &Regions) {
     }
 }
 
-fn moving_in(world: &World, among: &[Entity]) -> Table {
-    among
-        .iter()
-        .filter_map(|entity| Some((world.get::<Id>(*entity)?, world.get::<Moving>(*entity)?)))
-        .filter(|(_, moving)| **moving != Moving::default())
-        .map(|(id, moving)| {
-            (
-                id.to_string(),
-                Value::Array(vec![
-                    three(moving.velocity.as_dvec3()),
-                    three(moving.spin.as_dvec3()),
-                ]),
-            )
-        })
-        .collect()
-}
-
-fn awaited_in(world: &World, among: &HashSet<Entity>) -> Vec<Value> {
-    let now = world.resource::<Clock>().since_the_start.as_secs_f64();
-    let told = world.resource::<Told>().0.iter().map(|told| (now, told));
-    let later = world
-        .resource::<Later>()
-        .0
-        .iter()
-        .map(|(when, telling)| (*when, telling));
-
-    told.chain(later)
-        .filter(|(_, telling)| among.contains(&telling.to))
-        .filter_map(|(when, telling)| {
-            Some(Value::Array(vec![
-                when.into(),
-                world.get::<Id>(telling.to)?.as_str().into(),
-                telling.what.as_str().into(),
-                written(&telling.with_it, world),
-            ]))
-        })
-        .collect()
-}
-
-pub fn section_of(world: &mut World, began: &Scene, among: &[Entity]) -> Table {
-    let changes = world.resource_scope(|world, registry: Mut<'_, Registry>| {
-        let now = Scene::of_those(world, &registry, among.iter().copied());
-
-        Changes::between(began, &now).written(&registry)
-    });
-
-    let entities: HashSet<Entity> = among.iter().copied().collect();
-    let scripts: Table = scripts_keep(world)
-        .into_iter()
-        .filter(|(of, _)| entities.contains(of))
-        .filter_map(|(of, keeps)| {
-            Some((
-                world.get::<Id>(of)?.to_string(),
-                Value::Table(table_of(&keeps, world)),
-            ))
-        })
-        .collect();
-
-    Table::from_iter([
-        (LATER.to_owned(), awaited_in(world, &entities).into()),
-        (MOVING.to_owned(), moving_in(world, among).into()),
-        (SCRIPTS.to_owned(), scripts.into()),
-        (CHANGES.to_owned(), changes.into()),
-    ])
-}
-
 pub fn changes_in(section: &Table, registry: &Registry) -> laurus_scene::Result<Changes> {
     match section.get(CHANGES) {
         Some(Value::Table(changes)) => Changes::read(changes.clone(), registry),
@@ -413,90 +351,6 @@ pub fn comes_back_in(world: &mut World, section: &Table) {
     world.resource_mut::<Later>().0.extend(later);
 }
 
-fn asked_in(world: &World) -> Table {
-    let Some(scripted) = world.resource::<Bound>().0.context(SCRIPTED) else {
-        return Table::new();
-    };
-
-    scripted
-        .actions()
-        .filter_map(|action| Some((action.to_owned(), scripted.reads(action)?.as_said())))
-        .collect()
-}
-
-pub fn taken(
-    world: &mut World,
-    regions: &mut Regions,
-    scene: &str,
-    began: &Scene,
-    kept_before: &Kept,
-) -> Result<String> {
-    regions.settle(world);
-    names_what_has_none(world, regions);
-
-    let (sections, inside) = regions.sections(world);
-    let mut entities = world.query_filtered::<Entity, With<Id>>();
-
-    let outside: Vec<Entity> = entities
-        .iter(world)
-        .filter(|entity| !inside.contains(entity))
-        .collect();
-
-    let began = began.clone().plainly(world.resource::<Registry>());
-    let holds = world.resource::<Holdings>().copied(world).written()?;
-    let mut table = section_of(world, &began, &outside);
-    let clock = world.resource::<Clock>();
-    let seat = world.resource::<Seat>();
-
-    table.extend([
-        (SCENE.to_owned(), Value::from(scene)),
-        (
-            SECONDS.to_owned(),
-            clock.since_the_start.as_secs_f64().into(),
-        ),
-        (STEPS_TAKEN.to_owned(), clock.steps.cast_signed().into()),
-        (PACE.to_owned(), f64::from(clock.pace).into()),
-        (IS_PAUSED.to_owned(), clock.is_paused.into()),
-        (
-            DICE.to_owned(),
-            world.resource::<Dice>().0.cast_signed().into(),
-        ),
-        (HOLDS_THE_POINTER.to_owned(), seat.holds_the_pointer.into()),
-        (
-            KEPT.to_owned(),
-            table_of(&world.resource::<Kept>().0, world).into(),
-        ),
-        (
-            KEPT_BEFORE.to_owned(),
-            table_of(&kept_before.0, world).into(),
-        ),
-        (ASKS.to_owned(), asked_in(world).into()),
-        (HOLDS.to_owned(), holds.into()),
-        (
-            REGIONS.to_owned(),
-            sections
-                .into_iter()
-                .map(|(id, section)| (id.to_string(), section.into()))
-                .collect::<Table>()
-                .into(),
-        ),
-    ]);
-
-    if let Some(watches) = seat.watches.and_then(|eyes| world.get::<Id>(eyes)) {
-        table.insert(WATCHES.to_owned(), watches.as_str().into());
-    }
-
-    if let Some(from) = from_where_one_looks(world) {
-        table.insert(LOOKS_FROM.to_owned(), three(from));
-    }
-
-    Ok(format!("{}\n{table}", headed(KIND, STEPS)))
-}
-
-pub fn kept_at(path: &Path, text: &str) -> Result<()> {
-    write_whole(path, &[text.as_bytes()]).map_err(|source| Error::Asset { source })
-}
-
 impl Saved {
     pub fn read(path: &Path, registry: &Registry, holdings: &Holdings) -> Result<Self> {
         let reading = |source| Error::ReadingASave {
@@ -556,7 +410,7 @@ impl Saved {
 
                     Ok((
                         Id::new(&id).ok_or(laurus_scene::Error::NotAnId { text: id })?,
-                        section,
+                        Arc::new(section),
                     ))
                 })
                 .collect::<laurus_scene::Result<_>>()?,

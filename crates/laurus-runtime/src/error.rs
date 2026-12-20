@@ -110,6 +110,8 @@ pub enum Error {
         #[source]
         source: laurus_scene::Error,
     },
+    #[error("the save {} would be {bytes} bytes long, which could not be loaded again", path.display())]
+    SaveTooLarge { path: PathBuf, bytes: u64 },
     #[error("two plugins hold something under the name {name}")]
     HeldTwice { name: &'static str },
     #[error("what is held as {name} is written as nothing that could be taken back")]

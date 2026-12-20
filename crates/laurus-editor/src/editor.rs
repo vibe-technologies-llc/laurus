@@ -401,14 +401,14 @@ impl Editor {
 
             Wish::StartOver => stage.start_over(Game::default()),
             Wish::GoTo { scene } => stage.go_to(scene, Game::default()),
-            Wish::Save { slot, .. } => stage.save(slot),
+            Wish::Save { slot, by } => stage.save(slot, Some(*by)),
             Wish::Load { slot, .. } => stage.load(slot, Game::default()),
         };
-        let went = granted.is_ok();
+        let granted = granted.map_err(|source| Error::Runtime { source });
 
-        self.bench
-            .tried(granted.map_err(|source| Error::Runtime { source }));
-        stage.says_how_it_went(wish, went);
+        if self.bench.tried(granted).is_none() {
+            stage.says_it_could_not(wish);
+        }
     }
 
     fn plays(&mut self, stage: &mut Stage, view: View) {
@@ -933,6 +933,10 @@ impl Overseer for Editor {
 
             for wish in watched.stage.take_wishes() {
                 self.grants(&wish, watched.stage);
+            }
+
+            if let Some(source) = watched.stage.take_why_it_was_not_saved() {
+                self.bench.messages.complain(&Error::Runtime { source });
             }
         }
 

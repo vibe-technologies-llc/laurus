@@ -3,6 +3,7 @@ use std::{
     mem,
     ops::Bound,
     panic,
+    sync::Arc,
     thread::{Builder, JoinHandle},
     time::{Duration, Instant},
 };
@@ -55,7 +56,7 @@ pub struct Faded(BTreeMap<Id, bool>);
 #[derive(Default, Resource)]
 pub struct Regions {
     all: BTreeMap<Id, Region>,
-    left: BTreeMap<Id, Table>,
+    left: BTreeMap<Id, Arc<Table>>,
     files: Option<PrefabFiles>,
     coming: Option<Coming>,
     awake: BTreeSet<Id>,
@@ -64,9 +65,15 @@ pub struct Regions {
 
 struct Region {
     folded: Scene,
-    flat: Scene,
+    flat: Arc<Scene>,
     stands: Stands,
     cannot_come: bool,
+}
+
+pub struct Here {
+    pub id: Id,
+    pub flat: Arc<Scene>,
+    pub contents: Vec<Entity>,
 }
 
 #[derive(Default)]
@@ -295,7 +302,11 @@ fn begins_to_act(world: &mut World, acts: &[(Id, Parts)]) {
 }
 
 impl Regions {
-    pub fn of(folded: BTreeMap<Id, Scene>, left: BTreeMap<Id, Table>, files: PrefabFiles) -> Self {
+    pub fn of(
+        folded: BTreeMap<Id, Scene>,
+        left: BTreeMap<Id, Arc<Table>>,
+        files: PrefabFiles,
+    ) -> Self {
         let mut regions = Self {
             left,
             files: Some(files),
@@ -312,7 +323,7 @@ impl Regions {
                 id,
                 Region {
                     folded,
-                    flat: Scene::default(),
+                    flat: Arc::default(),
                     stands: Stands::Away,
                     cannot_come: false,
                 },
@@ -447,7 +458,7 @@ impl Regions {
         let reading = Builder::new()
             .name(BRINGS_A_REGION.to_owned())
             .spawn(move || {
-                let read = read(&mut files, &wanted, &folded, left.as_ref(), &registry);
+                let read = read(&mut files, &wanted, &folded, left.as_deref(), &registry);
 
                 Come { files, read }
             });
@@ -496,7 +507,7 @@ impl Regions {
                 let (flat, entering) = Entering::of(read, &id);
 
                 self.files = Some(come.files.without(&itself));
-                region.flat = flat;
+                region.flat = Arc::new(flat);
                 region.stands = Stands::Entering(entering);
             }
 
@@ -594,7 +605,7 @@ impl Regions {
         };
 
         let began = mem::take(&mut region.flat);
-        let left = saves::section_of(world, &without(began, id), &contents);
+        let left = saves::section_of(world, &without(Arc::unwrap_or_clone(began), id), &contents);
         let goes = world
             .resource::<Known>()
             .entity(id)
@@ -603,7 +614,7 @@ impl Regions {
             .unwrap_or_default();
 
         region.stands = Stands::Leaving(goes);
-        self.left.insert(id.clone(), left);
+        self.left.insert(id.clone(), Arc::new(left));
         self.all.retain(|other, _| !other.is_in(id));
     }
 
@@ -748,21 +759,20 @@ impl Regions {
         }
     }
 
-    pub fn sections(&self, world: &mut World) -> (BTreeMap<Id, Table>, HashSet<Entity>) {
-        let mut sections = self.left.clone();
-        let mut inside = HashSet::new();
+    pub fn left(&self) -> BTreeMap<Id, Arc<Table>> {
+        self.left.clone()
+    }
 
-        for (id, region) in &self.all {
-            if matches!(region.stands, Stands::Here) {
-                let contents = self.contents(id, world);
-                let began = without(region.flat.clone(), id);
-
-                sections.insert(id.clone(), saves::section_of(world, &began, &contents));
-                inside.extend(contents);
-            }
-        }
-
-        (sections, inside)
+    pub fn here(&self, world: &World) -> Vec<Here> {
+        self.all
+            .iter()
+            .filter(|(_, region)| matches!(region.stands, Stands::Here))
+            .map(|(id, region)| Here {
+                id: id.clone(),
+                flat: Arc::clone(&region.flat),
+                contents: self.contents(id, world),
+            })
+            .collect()
     }
 
     pub fn with_what_is_here(&self, began: &Scene) -> Scene {
@@ -771,7 +781,7 @@ impl Regions {
             self.all
                 .iter()
                 .filter(|(_, region)| matches!(region.stands, Stands::Here))
-                .map(|(id, region)| (id, &region.flat)),
+                .map(|(id, region)| (id, &*region.flat)),
         )
     }
 
@@ -809,7 +819,7 @@ impl Regions {
         for (id, folded) in folded {
             let region = self.all.entry(id.clone()).or_insert_with(|| Region {
                 folded: Scene::default(),
-                flat: Scene::default(),
+                flat: Arc::default(),
                 stands: Stands::Away,
                 cannot_come: false,
             });
@@ -817,7 +827,7 @@ impl Regions {
             region.folded = folded;
 
             if let Some(flat) = flats.remove(&id) {
-                region.flat = flat;
+                region.flat = Arc::new(flat);
             }
         }
     }

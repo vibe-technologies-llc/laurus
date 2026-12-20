@@ -4,6 +4,7 @@ mod error;
 mod following;
 mod header;
 mod id;
+mod moment;
 mod part;
 mod parts;
 mod prefab;
@@ -22,6 +23,7 @@ pub use crate::{
     error::{Error, Result},
     header::{headed, undated},
     id::{Id, Known},
+    moment::{Moment, Remembered},
     part::{Part, Wrong, refusal},
     parts::{
         Clouds, Fog, Ground, Lamp, Model, Murk, Place, Region, Sky, Spot, Strewn, Terrain, View,

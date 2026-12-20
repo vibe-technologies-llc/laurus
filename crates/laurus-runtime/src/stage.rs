@@ -51,7 +51,7 @@ use crate::{
         Afar, LooksFrom, Regions, from_where_one_looks, where_it_truly_is, with_the_regions,
     },
     roots::Roots,
-    saves::{self, Saved, Saves},
+    saves::{self, Saved, Saves, Went},
     scripts::ScriptFiles,
     sound::{Sound, Sounds},
     strewn::Strewing,
@@ -64,6 +64,9 @@ use crate::{
 pub(crate) const LOST_WHERE_NOTHING_IS_MADE_OUT: f32 = 3.912;
 const MOST_TURNS_UNTIL_ALL_IS_HERE: usize = 1000;
 const ANGLE_OF_A_PIXEL_UNTIL_SEEN: f32 = 0.8 / 1080.0;
+const SAVED: &str = "saved";
+const NOT_SAVED: &str = "not saved";
+const NOT_LOADED: &str = "not loaded";
 const FOUR_PI: f32 = 4.0 * std::f32::consts::PI;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -140,6 +143,7 @@ pub struct Stage {
     screen: Screen,
     played: Played,
     saves: Saves,
+    not_saved: Option<Error>,
     project: Option<Opened>,
     watcher: Watcher,
     eye: Eye,
@@ -149,7 +153,7 @@ pub struct Stage {
 #[derive(Clone)]
 struct Played {
     path: PathBuf,
-    began: Unfolded,
+    began: Arc<Unfolded>,
     kept_before: Kept,
 }
 
@@ -456,6 +460,7 @@ impl Stage {
             OpenedTo::Play => leaving_regions.opened_with_regions(path, game.registry())?,
             OpenedTo::Edit => prefabs.opened_with_regions(path, game.registry())?,
         };
+        let began = Arc::new(began);
         let written = began.scene.clone();
 
         for part in written.unknown_to(game.registry()) {
@@ -496,7 +501,7 @@ impl Stage {
         let saves = Saves::of_the_game_of(path, project.as_ref(), &folders.saves);
         let played = Played {
             path: path.to_owned(),
-            began: began.clone(),
+            began: Arc::clone(&began),
             kept_before: saved
                 .as_ref()
                 .map_or_else(|| game.world.resource::<Kept>().clone(), Saved::kept_before),
@@ -556,6 +561,7 @@ impl Stage {
             screen,
             played,
             saves,
+            not_saved: None,
             project,
             watcher,
             eye,
@@ -716,7 +722,8 @@ impl Stage {
                 .game
                 .world
                 .resource::<PrefabFiles>()
-                .to_play(&edited.written, self.game.registry())?,
+                .to_play(&edited.written, self.game.registry())
+                .map(Arc::new)?,
             kept_before: Kept::default(),
         };
 
@@ -769,6 +776,8 @@ impl Stage {
         self.scripts.bring_what_is_asked_for(&mut game.world);
 
         self.waits_for_regions = true;
+
+        self.saves.tell_nobody();
 
         let before = mem::replace(&mut self.game, game);
 
@@ -866,7 +875,7 @@ impl Stage {
 
         let path = self.roots.found(scene)?;
         let played = Played {
-            began: self.written_in(&path)?,
+            began: self.written_in(&path).map(Arc::new)?,
             kept_before: self.game.world.resource::<Kept>().clone(),
             path,
         };
@@ -876,7 +885,7 @@ impl Stage {
         Ok(())
     }
 
-    pub fn save(&mut self, slot: &Id) -> Result<()> {
+    pub fn save(&mut self, slot: &Id, by: Option<Entity>) -> Result<()> {
         if self.is_still() {
             return Ok(());
         }
@@ -888,14 +897,48 @@ impl Stage {
         } = &self.played;
         let scene = self.roots.named(path).ok_or(Error::NotToBeNamed)?;
 
-        let text = with_the_regions(&mut self.game.world, |regions, world| {
-            saves::taken(world, regions, &scene, &began.scene, kept_before)
-        })?;
+        let taken = with_the_regions(&mut self.game.world, |regions, world| {
+            saves::taken(world, regions, &scene, began, kept_before)
+        });
 
-        saves::kept_at(&self.saves.path(slot), &text)
+        self.saves.writes(slot, taken, by);
+
+        Ok(())
+    }
+
+    pub fn wait_for_its_saves(&mut self) -> Result<()> {
+        self.saves.wait_for_all();
+        self.hears_how_its_saves_went();
+
+        self.take_why_it_was_not_saved().map_or(Ok(()), Err)
+    }
+
+    pub const fn take_why_it_was_not_saved(&mut self) -> Option<Error> {
+        self.not_saved.take()
+    }
+
+    fn hears_how_its_saves_went(&mut self) {
+        for Went { slot, by, how } in self.saves.take_how_it_went() {
+            let what = if how.is_ok() { SAVED } else { NOT_SAVED };
+
+            for by in by {
+                self.tells_of_a_slot(by, what, &slot);
+            }
+
+            if let Err(error) = how {
+                tracing::error!(
+                    error = &error as &dyn std::error::Error,
+                    %slot,
+                    "the game could not be saved"
+                );
+                self.not_saved = Some(error);
+            }
+        }
     }
 
     pub(crate) fn saved(&self, slot: &Id) -> Result<(PathBuf, Saved)> {
+        self.saves.wait_for(slot);
+
         let saved = Saved::read(
             &self.saves.path(slot),
             self.game.registry(),
@@ -917,7 +960,7 @@ impl Stage {
         }
 
         let played = Played {
-            began: self.written_in(&path)?,
+            began: self.written_in(&path).map(Arc::new)?,
             kept_before: saved.kept_before(),
             path,
         };
@@ -927,16 +970,19 @@ impl Stage {
         Ok(())
     }
 
-    pub fn says_how_it_went(&mut self, wish: &Wish, went: bool) {
-        let (by, slot, what) = match (wish, went) {
-            (Wish::Save { by, slot }, true) => (by, slot, "saved"),
-            (Wish::Save { by, slot }, false) => (by, slot, "not saved"),
-            (Wish::Load { by, slot }, false) => (by, slot, "not loaded"),
+    pub fn says_it_could_not(&mut self, wish: &Wish) {
+        let (by, slot, what) = match wish {
+            Wish::Save { by, slot } => (by, slot, NOT_SAVED),
+            Wish::Load { by, slot } => (by, slot, NOT_LOADED),
             _ => return,
         };
 
+        self.tells_of_a_slot(*by, what, slot);
+    }
+
+    fn tells_of_a_slot(&mut self, to: Entity, what: &str, slot: &Id) {
         self.game.world.resource_mut::<Told>().0.push(Telling {
-            to: *by,
+            to,
             what: what.to_owned(),
             with_it: Said::Text(slot.to_string()),
         });
@@ -1040,7 +1086,7 @@ impl Stage {
             .world
             .resource_mut::<Regions>()
             .are_as_written(anew);
-        self.played.began = after;
+        self.played.began = Arc::new(after);
 
         Ok(taken_up)
     }
@@ -1060,6 +1106,7 @@ impl Stage {
         world.insert_resource(mem::take(&mut *played.world.resource_mut::<Forms>()));
         world.insert_resource(*played.world.resource::<Volumes>());
         self.falls_silent = true;
+        self.saves.tell_nobody();
         self.screen.shows_another_game();
         self.advance(Duration::ZERO);
     }
@@ -1067,6 +1114,7 @@ impl Stage {
     pub fn advance(&mut self, passed: Duration) {
         self.follow_bindings();
         self.follows_its_files();
+        self.hears_how_its_saves_went();
         self.scripts.bring_what_is_asked_for(&mut self.game.world);
 
         if self.is_still() {

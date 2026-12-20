@@ -183,14 +183,16 @@ fn a_region_comes_as_one_nears_it_and_is_found_as_it_was_left() {
         .expect("a pot");
 
     stage.game.world.despawn(pot);
-    stage.save(&here).expect("it is saved");
+    stage.save(&here, None).expect("it is being saved");
+    stage.wait_for_its_saves().expect("it is saved");
     stage.looks_from(FAR);
 
     assert!(until(&mut stage, |stage| !is_there(stage, "village/mill")));
     assert!(until(&mut stage, |stage| !is_there(stage, "village/yard")));
     assert!(is_there(&stage, "village"));
 
-    stage.save(&away).expect("it is saved");
+    stage.save(&away, None).expect("it is being saved");
+    stage.wait_for_its_saves().expect("it is saved");
 
     let is_as_it_was_left = |stage: &Stage| {
         assert_eq!(

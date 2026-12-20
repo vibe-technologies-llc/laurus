@@ -1475,6 +1475,7 @@ dependencies = [
  "laurus-script",
  "laurus-vk",
  "laurus-wayland",
+ "parking_lot 0.13.0",
  "png",
  "rayon",
  "thiserror 2.0.21",
