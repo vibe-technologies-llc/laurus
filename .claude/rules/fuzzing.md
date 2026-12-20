@@ -57,4 +57,12 @@ its file to the list.
 
 - What is left out is vouched for by a digest (AMD's libraries once they are loaded), given by the person or the system
   itself, made by our own build, or letters that any bytes will do for.
-- The editor is not looked at.
+- **The editor is looked at like the rest**, in `fuzzed` modules beside the readers: what it remembers of its own
+  (`memory/fuzzed.rs`: settings, what was opened, where each scene was stood in, the raw layout), the layout alone
+  (`layout/fuzzed.rs`: every pane once, shares finite and within their cap, nesting within its guard, and the dock
+  drawn once in a headless frame), and what was left unsaved (`unsaved/fuzzed.rs`, pictures beside it included). The
+  layout reads a value another file already parsed, so no call in `READS` shows it and its line in the list is kept by
+  hand. What the person types into a field, and what the editor only copies or hashes, is left out.
+- **A seed that is taken may carry what the reader must drop** (a direction of no length, a picture that leads out of its
+  folder, an entry of no absolute path): a reader broken to keep it fails on the seed itself, in the gate's second, where
+  random breaking would take longer to meet it.

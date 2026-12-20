@@ -1365,6 +1365,7 @@ dependencies = [
  "glam 0.34.3",
  "laurus-asset",
  "laurus-color",
+ "laurus-fuzz",
  "laurus-input",
  "laurus-platform",
  "laurus-render",

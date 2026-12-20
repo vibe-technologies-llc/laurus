@@ -22,5 +22,8 @@ toml.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 
+[dev-dependencies]
+laurus-fuzz.workspace = true
+
 [lints]
 workspace = true

@@ -8,7 +8,7 @@ use xtask::decoders::{Answer, Slip, holds_targets, is_of_tests, reads, slips, ta
 use self::{Answer::*, Why::*};
 
 const NOT_SOURCE: [&str; 2] = ["target", ".git"];
-const LEFT_OUT: [&str; 3] = ["laurus-editor", "laurus-fuzz", "xtask"];
+const LEFT_OUT: [&str; 2] = ["laurus-fuzz", "xtask"];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Why {
@@ -82,6 +82,12 @@ const BINDINGS: &[&str] = &[
     "bindings_of_any_text_are_read_and_written_as_the_same_or_leave_all_as_it_was",
     "what_a_project_says_of_its_bindings_is_bound_and_said_as_the_same_or_refused",
 ];
+const EDITOR_MEMORY: &[&str] =
+    &["what_an_editor_remembers_in_any_text_is_read_and_written_as_the_same_or_refused"];
+const EDITOR_LAYOUTS: &[&str] =
+    &["a_layout_of_any_text_is_a_dock_of_every_pane_once_or_is_passed_over"];
+const EDITOR_UNSAVED: &[&str] =
+    &["what_is_left_of_a_scene_in_any_text_is_read_and_written_as_the_same_or_refused"];
 const PADS: &[&str] = &["pads_of_any_text_are_read_and_written_as_the_same_or_refused"];
 const SCRIPTS: &[&str] = &[
     "a_script_of_any_text_plays_within_its_bounds_or_is_refused",
@@ -139,6 +145,26 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
     ("laurus-core/src/corner.rs", TriedBy(MODELS)),
     ("laurus-core/src/hold.rs", TriedBy(MODELS)),
     ("laurus-evdev/src/pads.rs", LeftOut(GivenByTheSystem)),
+    ("laurus-editor/src/asked.rs", LeftOut(GivenByThePerson)),
+    (
+        "laurus-editor/src/bringing/copying.rs",
+        LeftOut(AnyLettersWillDo),
+    ),
+    ("laurus-editor/src/document.rs", LeftOut(AnyLettersWillDo)),
+    ("laurus-editor/src/editor.rs", LeftOut(GivenByThePerson)),
+    ("laurus-editor/src/layout.rs", TriedBy(EDITOR_LAYOUTS)),
+    ("laurus-editor/src/log.rs", LeftOut(GivenByThePerson)),
+    ("laurus-editor/src/memory.rs", TriedBy(EDITOR_MEMORY)),
+    (
+        "laurus-editor/src/panels/shaping.rs",
+        LeftOut(GivenByThePerson),
+    ),
+    (
+        "laurus-editor/src/panels/tree.rs",
+        LeftOut(MadeByUsInMemory),
+    ),
+    ("laurus-editor/src/settings.rs", LeftOut(GivenByThePerson)),
+    ("laurus-editor/src/unsaved.rs", TriedBy(EDITOR_UNSAVED)),
     ("laurus-input/src/named.rs", TriedBy(PADS)),
     ("laurus-input/src/source.rs", TriedBy(BINDINGS)),
     ("laurus-input/src/written.rs", TriedBy(BINDINGS)),

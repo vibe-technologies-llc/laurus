@@ -383,6 +383,9 @@ impl Drop for Unsaved {
 }
 
 #[cfg(test)]
+mod fuzzed;
+
+#[cfg(test)]
 mod tests {
     use std::{env, fs, path::Path, process};
 

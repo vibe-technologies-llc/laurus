@@ -27,6 +27,7 @@ const ALLOWED: Allowed<'static> = &[
             "laurus-script",
             "laurus-render",
             "laurus-runtime",
+            "laurus-fuzz",
         ],
     ),
     (

@@ -14,13 +14,14 @@ use crate::error::{Error, Result};
 const KIND: &str = "editor";
 const FILE: &str = "editor.toml";
 const OPENED: &str = "opened";
-const PANES: &str = "panes";
+pub(crate) const PANES: &str = "panes";
 const STOOD: &str = "stood";
 const SCENE: &str = "scene";
 const AT: &str = "at";
 const TOWARD: &str = "toward";
 const MOST_STOOD: usize = 64;
 const MOST_OPENED: usize = 12;
+const LENGTH_OF_A_UNIT_WITHIN: f32 = 1e-6;
 
 const STEPS: &[Step] = &[];
 
@@ -56,7 +57,14 @@ fn three(written: &Value) -> Option<DVec3> {
 impl Stood {
     fn read(written: &Value) -> Option<Self> {
         let path = PathBuf::from(written.get(SCENE)?.as_str()?);
-        let toward = three(written.get(TOWARD)?)?.as_vec3().try_normalize()?;
+        let toward = three(written.get(TOWARD)?)?.as_vec3();
+        let is_a_unit = (toward.length() - 1.0).abs() <= LENGTH_OF_A_UNIT_WITHIN;
+
+        let toward = if is_a_unit {
+            toward
+        } else {
+            toward.try_normalize()?
+        };
 
         Some(Self {
             scene: Some(path).filter(|path| path.is_absolute())?,
@@ -219,6 +227,9 @@ impl Memory {
 }
 
 #[cfg(test)]
+mod fuzzed;
+
+#[cfg(test)]
 mod tests {
     use std::{env, fs, path::Path, process};
 
@@ -226,6 +237,15 @@ mod tests {
 
     use super::{FILE, MOST_OPENED, Memory};
     use crate::error::Error;
+
+    const TOWARD_NOT_OF_A_LENGTH_OF_ONE: &str = "laurus = \"editor\"
+version = 1
+
+[[stood]]
+scene = \"/\"
+at = [1.5, 2.0, 3.0]
+toward = [0.0, 0.5, 1.0]
+";
 
     #[test]
     fn what_was_opened_is_remembered_the_latest_first() {
@@ -260,5 +280,29 @@ mod tests {
         ));
 
         fs::remove_dir_all(&settings).ok();
+    }
+
+    #[test]
+    fn a_direction_that_was_made_a_unit_is_the_same_when_it_is_written_and_read_again() {
+        let settings = env::temp_dir().join(format!("laurus-editor-toward-{}", process::id()));
+
+        fs::create_dir_all(&settings).expect("a folder");
+        fs::write(settings.join(FILE), TOWARD_NOT_OF_A_LENGTH_OF_ONE).expect("a file");
+
+        let first = Memory::within(&settings).expect("a memory");
+
+        first.keep().expect("written");
+
+        let second = Memory::within(&settings).expect("a memory");
+
+        first.keep().expect("written");
+
+        let third = Memory::within(&settings).expect("a memory");
+
+        fs::remove_dir_all(&settings).ok();
+
+        assert_eq!(second.stood, first.stood);
+        assert_eq!(third.stood, first.stood);
+        assert_eq!(first.stood.len(), 1);
     }
 }

@@ -1,0 +1,168 @@
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    sync::Arc,
+};
+
+use laurus_asset::Heights;
+use laurus_fuzz::{Fuzzer, Scratch, Verdict};
+
+use super::{
+    Beside, FOLDER, MOST_PICTURES, Unsaved, picture_beside, stays_within, written as written_text,
+};
+use crate::document::Drawn;
+
+const SCENE: &str = "/somewhere/scene.toml";
+const HILLS: &str = "hills.png";
+const WORDS: [&str; 31] = [
+    "laurus",
+    "version",
+    "\"unsaved\"",
+    "scene",
+    "text",
+    "pictures",
+    "[[pictures]]",
+    "file",
+    "path",
+    "drawn",
+    "\"/somewhere/scene.toml\"",
+    "\"/somewhere/hills.png\"",
+    "\"hills.png\"",
+    "\"../hills.png\"",
+    "\"/somewhere/../hills.png\"",
+    "\"../../hills.png\"",
+    "\"\"",
+    "\"scene.toml.unsaved\"",
+    "\"%somewhere%scene.toml.unsaved\"",
+    "\"laurus = \\\"scene\\\"\\nversion = 1\\n\"",
+    "\"\\u0000\"",
+    "[]",
+    "{}",
+    "1",
+    "-1",
+    "1.5",
+    "true",
+    "nan",
+    "0x10",
+    "\"a\" = ",
+    "'''",
+];
+
+fn leads_elsewhere(drawn: &str) -> String {
+    format!(
+        r#"
+[[pictures]]
+file = "../hills.png"
+path = "/somewhere/../hills.png"
+drawn = "{drawn}"
+
+[[pictures]]
+file = "hills.png"
+path = "/somewhere/hills.png"
+drawn = "../{drawn}"
+
+[[pictures]]
+file = "hills.png"
+path = "relative/hills.png"
+drawn = "{drawn}"
+"#
+    )
+}
+
+fn hills() -> Drawn {
+    Drawn {
+        file: HILLS.to_owned(),
+        path: PathBuf::from("/somewhere").join(HILLS),
+        heights: Arc::new(Heights::made(8, 6, |x, z| (x + z) as f32)),
+    }
+}
+
+fn beside_of(place: &Path, drawn: Drawn) -> Beside {
+    Beside {
+        place: picture_beside(place, &drawn.file),
+        drawn,
+        is_written: false,
+    }
+}
+
+fn are_distinct(pictures: &[Drawn]) -> bool {
+    pictures.iter().enumerate().all(|(at, one)| {
+        pictures[at + 1..]
+            .iter()
+            .all(|other| other.file != one.file)
+    })
+}
+
+#[test]
+fn what_is_left_of_a_scene_in_any_text_is_read_and_written_as_the_same_or_refused() {
+    let scratch = Scratch::made();
+    let unsaved = Unsaved::within(scratch.folder());
+    let scene = Path::new(SCENE);
+
+    let (scene, place) = unsaved.place_of(scene).expect("a place");
+
+    fs::create_dir_all(scratch.path(FOLDER)).expect("a folder");
+
+    let pictures = vec![beside_of(&place, hills())];
+
+    pictures[0].write().expect("a picture");
+
+    let drawn = pictures[0]
+        .place
+        .file_name()
+        .expect("a name")
+        .to_string_lossy();
+
+    let seeds = [
+        written_text(&scene, "laurus = \"scene\"\nversion = 1\n".to_owned(), &[]),
+        written_text(&scene, "a scene".to_owned(), &pictures),
+        format!(
+            "{}{}",
+            written_text(&scene, "a scene".to_owned(), &[]),
+            leads_elsewhere(&drawn)
+        ),
+    ];
+
+    Fuzzer::of_text(seeds, WORDS).texts(|text| {
+        fs::write(&place, text).expect("a file");
+
+        let read = unsaved.left_of(&scene);
+
+        if let Ok(Some(left)) = &read {
+            let kept = &left.kept;
+
+            assert!(kept.pictures.len() <= MOST_PICTURES);
+            assert!(kept.pictures.iter().all(|drawn| {
+                stays_within(Path::new(&drawn.file))
+                    && drawn.path.is_absolute()
+                    && drawn.path.ends_with(&drawn.file)
+            }));
+
+            let besides: Vec<Beside> = kept
+                .pictures
+                .iter()
+                .map(|drawn| beside_of(&place, drawn.clone()))
+                .collect();
+
+            for beside in &besides {
+                beside.write().expect("the picture is written");
+            }
+
+            fs::write(&place, written_text(&scene, kept.text.clone(), &besides)).expect("a file");
+
+            let again = unsaved
+                .left_of(&scene)
+                .expect("what was written is read")
+                .expect("something is left");
+
+            assert_eq!(again.kept.text, kept.text);
+
+            if are_distinct(&kept.pictures) {
+                assert_eq!(again.kept, *kept);
+            }
+        }
+
+        fs::remove_file(&place).expect("the place");
+        Verdict::of(&read)
+    });
+}

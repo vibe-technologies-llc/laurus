@@ -183,6 +183,9 @@ pub fn read(written: &Value) -> Option<Tree<Pane>> {
 }
 
 #[cfg(test)]
+mod fuzzed;
+
+#[cfg(test)]
 mod tests {
     use toml::Value;
 
