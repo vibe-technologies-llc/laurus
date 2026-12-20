@@ -63,6 +63,11 @@ impl ImageDescription {
             && self.target.is_none_or(Volume::is_sound)
     }
 
+    pub fn gamut(&self) -> Primaries {
+        self.target
+            .map_or(self.primaries, |target| target.primaries)
+    }
+
     pub fn peak(&self) -> f64 {
         self.target
             .map_or(self.luminances.maximum, |target| target.maximum)

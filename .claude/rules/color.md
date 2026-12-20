@@ -184,6 +184,11 @@ dependency:
   standard prints. `Srgb` is the piecewise curve and `Gamma22` the pure power: they are two
   curves, a display is one or the other, and the difference is largest near black
   (`srgb_and_gamma_22_are_two_curves_and_part_most_near_black`).
+- **A `Gamut` says what a display holds** of the working space, by its primaries and its headroom, and the `nearest` it has
+  to what it does not: paler and darker as a whole, as `laid.slang` does it on the device
+  (`what_is_past_a_gamut_is_made_paler_and_darker_whole_and_what_is_within_is_left_alone`). What eight bits cannot tell
+  from its edge counts as held. `Hued` is the hue, saturation and value of a signal, of whichever primaries it is, for
+  picking a colour and never for light.
 - **Out of range is kept where the encoding can carry it.** The sRGB and power curves are
   mirrored through zero, so a negative or a value past one survives a round trip, as an
   extended-range surface needs; PQ has no such range and holds at its ends. No finite input
