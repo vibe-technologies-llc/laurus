@@ -162,6 +162,7 @@ of its own: rank is told by lightness, weight and space, and one colour is kept 
   (`nothing_said_is_cut_short_sideways_in_any_window_at_any_scale`). A label too long ends in an ellipsis and says
   itself whole in its hint. Where the view is too narrow for its strip (`ROOM_FOR_EVERY_CONTROL`), its axes and marks
   go into one menu with what is displayed and the views, and the bar of brushes puts its sliders under one another.
+  A menu longer than the window is scrolled (`long_menu`).
 - **What is empty says so in one quiet line** where its content would begin. A hint says what its label does not: the
   key, the modifier, what follows. Words are a verb and what it acts on.
 - **The application bar holds the application** (menus, Play, the scene's name with a dot while it is not saved), **the

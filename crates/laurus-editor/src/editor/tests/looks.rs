@@ -193,3 +193,25 @@ fn a_window_too_narrow_for_what_is_said_cuts_it_short() {
 
     assert!(!driven.editor.face.cut_short.is_empty());
 }
+
+#[test]
+fn a_menu_longer_than_the_window_is_scrolled_inside_it() {
+    let mut driven = Driven::with_things("long-menu");
+
+    driven.chooses("lamp");
+    driven.click_on("Add part");
+    driven.frame(&[]);
+
+    let lower_edge = SIZE.height as f32;
+    let lowest = driven
+        .editor
+        .face
+        .said
+        .iter()
+        .map(|(_, within)| within.bottom())
+        .fold(0.0, f32::max);
+
+    assert!(driven.finds("Body").is_some(), "{:?}", driven.said());
+    assert!(driven.finds("Words").is_none());
+    assert!(lowest < lower_edge, "{lowest}");
+}

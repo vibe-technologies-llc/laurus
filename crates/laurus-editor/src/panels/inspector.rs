@@ -193,14 +193,16 @@ pub fn show(ui: &mut Ui, bench: &mut Bench, sight: Option<&Sight<'_>>) {
             ui.menu_button((Icon::Add.atom(), "Add part"), |ui| {
                 let of_the_whole = ["sky", "clouds", "fog", "wind"];
 
-                for part in document.registry().parts() {
-                    let fits = of_the_whole.contains(&part.name) == bench.chosen.is_empty();
-                    let is_there = shared.iter().any(|there| there.name == part.name);
+                look::long_menu(ui, |ui| {
+                    for part in document.registry().parts() {
+                        let fits = of_the_whole.contains(&part.name) == bench.chosen.is_empty();
+                        let is_there = shared.iter().any(|there| there.name == part.name);
 
-                    if fits && !is_there && ui.button(look::spoken(part.name)).clicked() {
-                        added = Some(part.name);
+                        if fits && !is_there && ui.button(look::spoken(part.name)).clicked() {
+                            added = Some(part.name);
+                        }
                     }
-                }
+                });
             });
         });
 

@@ -3,8 +3,8 @@ use std::sync::Arc;
 use egui::{
     Align, Align2, Button, Color32, Context, CornerRadius, CursorIcon, DragValue, FontData,
     FontDefinitions, FontFamily, FontId, FontTweak, Frame, Galley, IntoAtoms, Layout, Margin, Rect,
-    Response, RichText, Role, Sense, Shadow, Slider, Stroke, StrokeKind, Style, TextEdit,
-    TextStyle, TextWrapMode, Theme, Ui, Vec2, Visuals, WidgetInfo, WidgetText,
+    Response, RichText, Role, ScrollArea, Sense, Shadow, Slider, Stroke, StrokeKind, Style,
+    TextEdit, TextStyle, TextWrapMode, Theme, Ui, Vec2, Visuals, WidgetInfo, WidgetText,
     containers::menu::SubMenuButton,
     epaint::text::VariationCoords,
     style::{HandleShape, Selection, WidgetVisuals},
@@ -516,6 +516,19 @@ pub fn submenu<Shown>(ui: &mut Ui, text: &str, shows: impl FnOnce(&mut Ui) -> Sh
     let button = Button::new(text).right_text(Icon::Closed.toned(DIM));
 
     SubMenuButton::from_button(button).ui(ui, shows);
+}
+
+pub fn long_menu<Shown>(ui: &mut Ui, shows: impl FnOnce(&mut Ui) -> Shown) -> Shown {
+    let room = ui.ctx().content_rect().height() - BAR - TAB - STATUS;
+
+    ScrollArea::vertical()
+        .max_height(room.clamp(CONTROL, MENU))
+        .show(ui, |ui| {
+            ui.style_mut().wrap_mode = Some(TextWrapMode::Extend);
+            ui.set_min_width(MENU * 0.5);
+            shows(ui)
+        })
+        .inner
 }
 
 pub fn search(ui: &mut Ui, sought: &mut String, width: f32) -> Response {

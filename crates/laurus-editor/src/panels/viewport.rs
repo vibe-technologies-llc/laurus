@@ -927,15 +927,17 @@ fn aspects(ui: &mut Ui, bench: &mut Bench) {
     look::choice(ui, &mut bench.reveals, None, "Picture");
     ui.separator();
 
-    for aspect in Aspect::ALL {
-        look::choice(
-            ui,
-            &mut bench.reveals,
-            Some(aspect),
-            look::spoken(aspect.name()),
-        )
-        .on_hover_text(aspect.said());
-    }
+    look::long_menu(ui, |ui| {
+        for aspect in Aspect::ALL {
+            look::choice(
+                ui,
+                &mut bench.reveals,
+                Some(aspect),
+                look::spoken(aspect.name()),
+            )
+            .on_hover_text(aspect.said());
+        }
+    });
 
     ui.separator();
     look::checkbox(ui, &mut bench.reveals_beside, "Side by side")
