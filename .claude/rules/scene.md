@@ -42,7 +42,8 @@ spot = { inner = 20.0, outer = 45.0 }
   scene around them. Steps work on the table, before anything is read from it.
 - **A part nothing here knows is kept and written back**
   (`a_part_nothing_here_knows_is_kept_and_written_back`), and said in the log: a scene of a game
-  opened without it loses nothing.
+  opened without it loses nothing, whatever the part and its fields are called, as a name is written in quotes
+  where it needs them (`what_nothing_here_knows_is_written_back_whatever_it_is_called`).
 - **What makes no sense is refused before anything is built from it** (`Wrong`, inside the error
   that names the entity and the part): a number out of its range or not finite, a field no one
   reads, a parent that is not there, a chain of them deeper than `DEEPEST` or closed on itself. Fields that one

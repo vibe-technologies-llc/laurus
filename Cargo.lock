@@ -1398,6 +1398,7 @@ dependencies = [
 name = "laurus-input"
 version = "0.1.0"
 dependencies = [
+ "laurus-fuzz",
  "laurus-platform",
  "thiserror 2.0.21",
  "toml",
@@ -1512,6 +1513,7 @@ version = "0.1.0"
 dependencies = [
  "bevy_ecs",
  "glam 0.34.3",
+ "laurus-fuzz",
  "thiserror 2.0.21",
  "toml",
 ]

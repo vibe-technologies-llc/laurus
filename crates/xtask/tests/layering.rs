@@ -51,7 +51,10 @@ const ALLOWED: Allowed<'static> = &[
     ),
     ("laurus-physics", &["laurus-core", "laurus-scene"]),
     ("laurus-interface", &["laurus-core", "laurus-scene"]),
-    ("laurus-scene", &["laurus-core", "laurus-asset"]),
+    (
+        "laurus-scene",
+        &["laurus-core", "laurus-asset", "laurus-fuzz"],
+    ),
     (
         "laurus-asset",
         &["laurus-core", "laurus-color", "laurus-fuzz"],
@@ -84,7 +87,10 @@ const ALLOWED: Allowed<'static> = &[
         &["laurus-core", "laurus-color", "laurus-platform"],
     ),
     ("laurus-evdev", &["laurus-core", "laurus-platform"]),
-    ("laurus-input", &["laurus-core", "laurus-platform"]),
+    (
+        "laurus-input",
+        &["laurus-core", "laurus-platform", "laurus-fuzz"],
+    ),
     ("laurus-audio", &["laurus-core", "laurus-fuzz"]),
     ("laurus-pipewire", &["laurus-core", "laurus-audio"]),
     ("laurus-script", &["laurus-core", "laurus-scene"]),

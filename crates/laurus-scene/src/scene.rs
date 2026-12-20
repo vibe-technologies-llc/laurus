@@ -244,6 +244,34 @@ fn parts_of(entity: EntityRef<'_>, registry: &Registry) -> Parts {
         .collect()
 }
 
+fn as_a_key(name: &str) -> String {
+    let is_plain = !name.is_empty()
+        && name
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'));
+
+    if is_plain {
+        return name.to_owned();
+    }
+
+    let mut key = String::from("\"");
+
+    for letter in name.chars() {
+        match letter {
+            '"' | '\\' => key.extend(['\\', letter]),
+
+            letter if letter.is_control() => {
+                write!(key, "\\u{:04X}", u32::from(letter)).ok();
+            }
+
+            letter => key.push(letter),
+        }
+    }
+
+    key.push('"');
+    key
+}
+
 impl Written {
     pub fn of(world: &World, registry: &Registry, entity: Entity) -> Option<Self> {
         let entity = world.get_entity(entity).ok()?;
@@ -281,8 +309,17 @@ impl Written {
             (FROM_KEY, self.from.as_deref()),
         ];
 
+        let without: Vec<_> = self.without.iter().cloned().map(Value::String).collect();
+        let without = (!without.is_empty()).then_some(Value::Array(without));
+        let gone = self.is_gone.then_some(Value::Boolean(true));
+
         said.into_iter()
             .filter_map(|(key, said)| Some((key.to_owned(), Value::String(said?.to_owned()))))
+            .chain(
+                [(WITHOUT_KEY, without), (GONE_KEY, gone)]
+                    .into_iter()
+                    .filter_map(|(key, said)| Some((key.to_owned(), said?))),
+            )
             .chain(
                 self.parts
                     .iter()
@@ -416,24 +453,20 @@ impl Scene {
             writeln!(text, "\n[{VERSIONS_KEY}]").ok();
 
             for part in versions {
-                writeln!(text, "{} = {}", part.name, part.version()).ok();
+                writeln!(text, "{} = {}", as_a_key(part.name), part.version()).ok();
             }
         }
 
         for (name, table) in &self.whole {
-            writeln!(text, "\n[{name}]").ok();
+            writeln!(text, "\n[{}]", as_a_key(name)).ok();
 
             for (field, value) in table {
-                writeln!(text, "{field} = {value}").ok();
+                writeln!(text, "{} = {value}", as_a_key(field)).ok();
             }
         }
 
         for (id, entity) in &self.entities {
-            if id.is_inside() {
-                writeln!(text, "\n[{ENTITIES_KEY}.\"{id}\"]").ok();
-            } else {
-                writeln!(text, "\n[{ENTITIES_KEY}.{id}]").ok();
-            }
+            writeln!(text, "\n[{ENTITIES_KEY}.{}]", as_a_key(id.as_str())).ok();
 
             if let Some(name) = &entity.name {
                 writeln!(text, "{NAME_KEY} = {}", quoted(name)).ok();
@@ -458,7 +491,7 @@ impl Scene {
             }
 
             for (name, table) in &entity.parts {
-                writeln!(text, "{name} = {}", Value::Table(table.clone())).ok();
+                writeln!(text, "{} = {}", as_a_key(name), Value::Table(table.clone())).ok();
             }
         }
 

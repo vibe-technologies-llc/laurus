@@ -375,3 +375,23 @@ fn a_number_is_written_as_a_person_would_write_it() {
     );
     assert_eq!(Place::read(&Table::new()), Ok(Place::default()));
 }
+
+#[test]
+fn what_nothing_here_knows_is_written_back_whatever_it_is_called() {
+    let registry = Registry::default();
+    let scene = Scene::read(
+        &WHOLE
+            .replace("swing = {", "\"a swing \\\"of\\\" 3.5\\n\" = {")
+            .replace(
+                "[entities.street]",
+                "[\"\"]\n\"how high\" = 2\n\n[entities.street]",
+            ),
+        &registry,
+    )
+    .expect("a scene");
+
+    let again = Scene::read(&scene.written(&registry), &registry).expect("a scene");
+
+    assert!(scene.whole[""].contains_key("how high"));
+    assert_eq!(again, scene);
+}

@@ -2,6 +2,8 @@ mod changes;
 mod clock;
 mod error;
 mod following;
+#[cfg(test)]
+mod fuzzed;
 mod header;
 mod id;
 mod moment;

@@ -1,0 +1,342 @@
+use std::path::{Component, Path};
+
+use bevy_ecs::world::World;
+use laurus_fuzz::{Fuzzer, Verdict};
+use toml::{Table, Value};
+
+use crate::{
+    changes::Changes,
+    id::Known,
+    prefab::Prefabs,
+    project::{Project, Windowed},
+    registry::Registry,
+    scene::{Parts, Scene},
+};
+
+const VALLEY: &str = include_str!("../../../scenes/valley.toml");
+const LANTERN: &str = include_str!("../../../scenes/lantern.toml");
+const EVERY_KEY: &str = r#"laurus = "scene"
+version = 1
+
+[versions]
+lamp = 1
+swing = 2
+
+[sky]
+sun_height = 30
+kelvin = 5772.5
+
+[entities.street]
+name = "The street"
+from = "town"
+place = { at = [1, 2.5, 3], scale = 1e-3 }
+
+[entities."street/lamp"]
+parent = "street"
+without = ["name", "lamp.kelvin", "spot"]
+lamp = { lumens = 900 }
+
+[entities."street/door"]
+gone = true
+
+[entities.murk]
+murk = { shape = "ball", size = [1, 2, 3], colour = [0.5, 0, 1] }
+swing = { by = "the wind", times = [1, nan, inf], since = 2026-01-02T03:04:05Z, of = { a = true } }
+"#;
+const SAVED: &str = r#"gone = ["well", "street/door"]
+
+[versions]
+place = 1
+
+[whole]
+wind = { speed = 3 }
+
+[entities.box]
+name = "A box"
+parent = "street"
+place = { at = [1, 2, 3] }
+
+[entities."street/lamp"]
+without = ["lamp.kelvin"]
+lamp = { lumens = 4 }
+
+[entities."street/stone"]
+gone = true
+"#;
+const PROJECT: &str = r#"laurus = "project"
+version = 1
+
+name = "Walk"
+opens = "scenes/start.toml"
+icon = "pictures/walk.png"
+flight = false
+frames_a_second = 120
+
+[window]
+size = [1600, 900]
+fills_the_screen = true
+corner = "left"
+
+[bindings.on-foot]
+leap = ["KeyJ"]
+
+[made]
+by = "hand"
+"#;
+const PREFABS: &str = r#"laurus = "scene"
+version = 1
+
+[entities.hook]
+place = { at = [0, 1, 0] }
+
+[entities.flame]
+name = "A flame"
+parent = "hook"
+lamp = { lumens = 900, kelvin = 2000 }
+=====
+laurus = "scene"
+version = 1
+
+[entities.left]
+from = "lantern"
+place = { at = [-2, 0, 0] }
+
+[entities.right]
+from = "lantern"
+
+[entities."right/flame"]
+lamp = { lumens = 500 }
+=====
+laurus = "scene"
+version = 1
+
+[entities.north]
+from = "gate"
+place = { bearing = 90 }
+
+[entities.south]
+from = "gate"
+
+[entities."south/right/flame"]
+name = "The one by the well"
+without = ["lamp.kelvin"]
+lamp = { lumens = 70 }
+
+[entities."south/left/flame"]
+gone = true
+
+[entities.sign]
+parent = "south/right/hook"
+region = { reach = 10 }
+"#;
+const BETWEEN_FILES: &str = "=====\n";
+const FILES: [&str; 2] = ["lantern", "gate"];
+const MOST_UNFOLDED: usize = 1000;
+
+fn words() -> Vec<String> {
+    let of_the_parts = Registry::default()
+        .parts()
+        .fold(Vec::new(), |mut words, part| {
+            words.push(part.name);
+            words.extend(part.fields.iter().map(|field| field.name));
+            words
+        });
+    let of_the_files = [
+        "laurus",
+        "version",
+        "versions",
+        "scene",
+        "project",
+        "save",
+        "entities",
+        "whole",
+        "name",
+        "parent",
+        "from",
+        "without",
+        "gone",
+        "true",
+        "false",
+        "\"street\"",
+        "\"a b\"",
+        "\"\"",
+        "\"lantern\"",
+        "\"gate\"",
+        "\"../up.toml\"",
+        "\"/etc/passwd\"",
+        "\"lamp.kelvin\"",
+        "\"x/y\"",
+        "[1, 2, 3]",
+        "[[entities]]",
+        "[entities.box]",
+        "[entities.\"street/box\"]",
+        "{}",
+        "[]",
+        "1979-05-27",
+        BETWEEN_FILES,
+    ];
+
+    of_the_parts
+        .into_iter()
+        .chain(of_the_files)
+        .map(str::to_owned)
+        .collect()
+}
+
+fn said(of: &impl std::fmt::Debug) -> String {
+    format!("{of:?}")
+}
+
+fn is_finite(value: &Value) -> bool {
+    match value {
+        Value::Float(number) => number.is_finite(),
+        Value::Array(values) => values.iter().all(is_finite),
+        Value::Table(table) => table.values().all(is_finite),
+        _ => true,
+    }
+}
+
+fn are_sound(parts: &Parts, registry: &Registry) -> bool {
+    parts
+        .iter()
+        .filter(|(name, _)| registry.part(name).is_some())
+        .flat_map(|(_, table)| table.values())
+        .all(is_finite)
+}
+
+fn is_sound(scene: &Scene, registry: &Registry) -> bool {
+    scene
+        .entities
+        .values()
+        .map(|written| &written.parts)
+        .chain([&scene.whole])
+        .all(|parts| are_sound(parts, registry))
+}
+
+fn lived(scene: &Scene, registry: &Registry) -> Scene {
+    let mut world = World::new();
+
+    world.init_resource::<Known>();
+    scene
+        .spawned(&mut world, registry)
+        .expect("what was read is spawned");
+
+    Scene::of(&mut world, registry)
+}
+
+#[test]
+fn a_scene_of_any_text_is_read_and_written_as_the_same_or_refused() {
+    let registry = Registry::default();
+
+    Fuzzer::of_text([VALLEY, LANTERN, EVERY_KEY], words()).texts(|text| {
+        let read = Scene::read(text, &registry);
+
+        if let Ok(scene) = &read {
+            let again = Scene::read(&scene.written(&registry), &registry).expect("a scene");
+            let lived = lived(scene, &registry);
+            let of_the_lived = Scene::read(&lived.written(&registry), &registry).expect("a scene");
+
+            assert!(is_sound(scene, &registry) && is_sound(&lived, &registry));
+            assert_eq!(said(&again), said(scene));
+            assert_eq!(said(&of_the_lived), said(&lived));
+        }
+
+        Verdict::of(&read)
+    });
+}
+
+#[test]
+fn a_project_of_any_text_is_read_and_written_as_the_same_or_refused() {
+    Fuzzer::of_text([PROJECT], words()).texts(|text| {
+        let read = Project::read(text);
+
+        if let Ok(project) = &read {
+            let again = Project::read(&project.written()).expect("a project");
+            let files = [&project.opens, &project.icon].into_iter().flatten();
+
+            assert_eq!(said(&again), said(project));
+            assert!(
+                files
+                    .flat_map(|file| Path::new(file).components())
+                    .all(|part| matches!(part, Component::Normal(_) | Component::CurDir))
+            );
+            assert!(
+                project
+                    .frames_a_second
+                    .is_none_or(|frames| Project::FRAMES_A_SECOND.contains(&frames))
+            );
+            assert!(
+                project
+                    .window
+                    .size
+                    .is_none_or(|size| size.iter().all(|side| Windowed::SIDES.contains(side)))
+            );
+        }
+
+        Verdict::of(&read)
+    });
+}
+
+#[test]
+fn changes_of_any_text_are_read_and_written_as_the_same_or_refused() {
+    let registry = Registry::default();
+    let scene = Scene::read(EVERY_KEY, &registry).expect("a scene");
+
+    Fuzzer::of_text([SAVED], words()).texts(|text| {
+        let Ok(table) = text.parse::<Table>() else {
+            return Verdict::REFUSED;
+        };
+        let read = Changes::read(table, &registry);
+
+        if let Ok(changes) = &read {
+            let written = changes.written(&registry).to_string();
+            let written = written.parse().expect("the text of a table");
+            let again = Changes::read(written, &registry).expect("changes");
+
+            assert_eq!(said(&again), said(changes));
+
+            if let Ok(changed) = again.made_to(scene.clone()) {
+                assert!(is_sound(&changed, &registry));
+
+                lived(&changed, &registry);
+            }
+        }
+
+        Verdict::of(&read)
+    });
+}
+
+#[test]
+fn prefabs_of_any_text_unfold_into_what_folds_back_or_are_refused() {
+    let registry = Registry::default();
+
+    Fuzzer::of_text([PREFABS], words()).texts(|text| {
+        let mut prefabs = Prefabs::default();
+        let mut texts = text.splitn(FILES.len() + 1, BETWEEN_FILES);
+
+        for (file, text) in FILES.into_iter().zip(&mut texts) {
+            match Scene::read(text, &registry) {
+                Ok(scene) => prefabs.keep(file.to_owned(), scene),
+                Err(error) => return Verdict::refused_for(&error),
+            }
+        }
+
+        let read = Scene::read(texts.next().unwrap_or_default(), &registry)
+            .and_then(|scene| prefabs.unfolded(&scene, MOST_UNFOLDED));
+
+        if let Ok(unfolded) = &read {
+            let world = lived(&unfolded.scene, &registry);
+
+            let folded = prefabs.folded(&world, &registry).expect("it folds back");
+            let folded = Scene::read(&folded.written(&registry), &registry).expect("a scene");
+            let again = prefabs
+                .unfolded(&folded, MOST_UNFOLDED)
+                .expect("it unfolds again");
+
+            assert!(unfolded.scene.entities.len() <= MOST_UNFOLDED);
+            assert_eq!(said(&lived(&again.scene, &registry)), said(&world));
+        }
+
+        Verdict::of(&read)
+    });
+}
