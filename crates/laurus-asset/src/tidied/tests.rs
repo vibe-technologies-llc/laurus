@@ -4,10 +4,13 @@ use std::{
 };
 
 use glam::Vec3;
-use laurus_core::{BYTES_OF_A_CORNER, BYTES_OF_A_HOLD, Corner, Hold};
+use laurus_core::{
+    BYTES_OF_A_CORNER, BYTES_OF_A_HOLD, Beside, Besides, Corner, Hold, Sets, packed_spot,
+    packed_tint,
+};
 
 use super::{Place, Rough, Tidied, place_of};
-use crate::model::{Cut, Inside, Material, Mesh, Surface, Textured};
+use crate::model::{Cut, Inside, Material, Mesh, Reflects, Surface, Textured};
 
 const SIDE_OF_THE_SHEET: u32 = 48;
 const MISSES_OF_A_GOOD_ORDER: f32 = 0.8;
@@ -36,6 +39,8 @@ const fn solid() -> Material {
         index: 1.5,
         inside: Inside::Nothing,
         lets_through: 0.0,
+        reflects: Reflects::AS_ITS_INDEX_SAYS,
+        sets: Sets::THE_CORNERS_OWN,
     }
 }
 
@@ -84,6 +89,7 @@ fn rough(places: Vec<[f32; 3]>, indices: Vec<u32>) -> Rough {
         normals: Some(normals),
         tangents: None,
         holds: Vec::new(),
+        besides: Besides::default(),
         places,
         indices,
     }
@@ -218,6 +224,7 @@ fn copied(rough: &Rough) -> Rough {
         tangents: rough.tangents.clone(),
         at: rough.at.clone(),
         holds: rough.holds.clone(),
+        besides: rough.besides.clone(),
         indices: rough.indices.clone(),
     }
 }
@@ -499,6 +506,7 @@ fn tangents_run_along_the_picture_and_turn_over_where_it_is_mirrored() {
         normals: Some(vec![Vec3::Z; 6]),
         tangents: None,
         holds: Vec::new(),
+        besides: Besides::default(),
         places,
         indices: vec![0, 1, 4, 0, 4, 3, 1, 2, 5, 1, 5, 4],
     };
@@ -526,6 +534,113 @@ fn tangents_run_along_the_picture_and_turn_over_where_it_is_mirrored() {
             assert!(up_the_picture.distance(Vec3::Y) < 1e-3, "{corner:?}");
         }
     }
+}
+
+fn with_beside(rough: Rough, of_corner: impl Fn(usize) -> ([f32; 4], [f32; 2])) -> Rough {
+    let bytes = (0..rough.places.len()).flat_map(|corner| {
+        let (tint, spot) = of_corner(corner);
+
+        packed_tint(tint).into_iter().chain(packed_spot(spot))
+    });
+
+    Rough {
+        besides: Besides {
+            what: Beside {
+                is_tinted: true,
+                sets: 1,
+            },
+            bytes: bytes.collect(),
+        },
+        ..rough
+    }
+}
+
+#[test]
+fn what_stands_beside_a_corner_stays_beside_it_through_the_tidying() {
+    let source = sheet();
+    let reach = SIDE_OF_THE_SHEET as f32 * 0.1;
+    let places = source.places.clone();
+
+    let source = with_beside(source, |corner| {
+        let [x, _, z] = places[corner];
+
+        ([x / reach, 0.5, z / reach, 1.0], [-x, z * 2.0])
+    });
+    let (mesh, report) = made(source, &solid());
+    let (corners, _) = mesh.corners.as_chunks();
+
+    assert_eq!(report.triangles.after, report.triangles.before);
+    assert!(mesh.besides.is_for(corners.len()));
+
+    for (number, corner) in corners.iter().enumerate() {
+        let [x, _, z] = mesh.grid.unpacked(corner).position;
+        let [red, _, blue, _] = mesh.besides.tint(number);
+        let spot = mesh.besides.spot(number, 1).expect("a second set");
+
+        assert!((red * reach - x).abs() < 1e-3 && (blue * reach - z).abs() < 1e-3);
+        assert!((spot[0] + x).abs() < 1e-3 && (spot[1] - z * 2.0).abs() < 1e-3);
+    }
+}
+
+#[test]
+fn corners_that_differ_only_in_what_stands_beside_them_are_not_one() {
+    let square = |second: [f32; 4]| {
+        let places = [[0.0; 3], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [1.0, 1.0, 0.0]];
+        let corners = [0, 1, 2, 2, 1, 3];
+
+        let mut source = rough(
+            corners.map(|corner| places[corner]).to_vec(),
+            (0..6).collect(),
+        );
+
+        source.normals = Some(vec![Vec3::Z; 6]);
+
+        with_beside(source, |corner| {
+            (if corner < 3 { [1.0; 4] } else { second }, [0.0; 2])
+        })
+    };
+    let corners_of_one = |second| {
+        let (mesh, _) = made(square(second), &solid());
+
+        mesh.corners.len() / BYTES_OF_A_CORNER
+    };
+
+    assert_eq!(corners_of_one([1.0; 4]), 4);
+    assert_eq!(corners_of_one([1.0, 0.0, 0.0, 1.0]), 6);
+}
+
+#[test]
+fn tangents_run_along_the_coordinates_the_relief_is_read_by() {
+    let places = vec![[0.0; 3], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [1.0, 1.0, 0.0]];
+    let mut source = rough(places.clone(), vec![0, 1, 2, 2, 1, 3]);
+
+    source.normals = Some(vec![Vec3::Z; 4]);
+    source.at = places.iter().map(|[x, y, _]| [*x, -y]).collect();
+
+    let source = with_beside(source, |corner| {
+        let [x, y, _] = places[corner];
+
+        ([1.0; 4], [y, x])
+    });
+    let along_for = |set| {
+        let material = Material {
+            sets: Sets {
+                relief: set,
+                ..Sets::THE_CORNERS_OWN
+            },
+            ..in_relief()
+        };
+        let (mesh, _) = made(copied(&source), &material);
+        let [x, y, z, _] = mesh
+            .grid
+            .unpacked(mesh.corners.first_chunk().expect("a corner"))
+            .tangent;
+
+        Vec3::new(x, y, z)
+    };
+
+    assert!(along_for(0).distance(Vec3::X) < 1e-3);
+    assert!(along_for(1).distance(Vec3::Y) < 1e-3);
 }
 
 #[test]
@@ -700,6 +815,7 @@ fn no_number_a_file_can_hold_stops_a_mesh_from_being_tidied() {
             tangents: None,
             at,
             holds: Vec::new(),
+            besides: Besides::default(),
             indices,
         };
 

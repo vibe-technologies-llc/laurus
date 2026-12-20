@@ -72,8 +72,9 @@ fn cooked_as(path: &Path, (kind, steps): (Kind, &[Step]), numbers: &[u32], packe
 
 const A_TEXTURE: (Kind, &[Step]) = (Kind::Texture, &[unstepped]);
 const A_TEXTURE_BEFORE_IT_SAID_HOW: (Kind, &[Step]) = (Kind::Texture, &[]);
-const A_MODEL: (Kind, &[Step]) = (Kind::Model, &[unstepped, unstepped]);
+const A_MODEL: (Kind, &[Step]) = (Kind::Model, &[unstepped, unstepped, unstepped]);
 const A_MODEL_BEFORE_IT_SAID_HOW: (Kind, &[Step]) = (Kind::Model, &[unstepped]);
+const BYTES_OF_NOTHING_BESIDE: usize = 4 + 4;
 
 struct Shelved {
     model: PathBuf,
@@ -226,11 +227,13 @@ fn what_was_cooked_before_it_said_how_is_read_all_the_same_and_goes_by_its_age()
         .join("textures")
         .join(strange_name('c'));
 
+    let packed = now.it.packed();
+
     cooked_as(
         &now.model,
         A_MODEL_BEFORE_IT_SAID_HOW,
         &[],
-        &now.it.packed(),
+        &packed[..packed.len() - BYTES_OF_NOTHING_BESIDE],
     );
 
     for path in [&now.textures[0], &nobodys] {

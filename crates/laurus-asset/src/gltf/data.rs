@@ -1,10 +1,15 @@
-use std::{io::Read, path::Path};
+use std::{borrow::Cow, io::Read, path::Path};
+
+use rayon::prelude::*;
 
 use crate::{
     error::{Error, Part, Result, Unsupported},
     files,
     folder::Folder,
-    gltf::document::{Accessor, Document},
+    gltf::{
+        document::{Accessor, Document, Sparse, Squeezing},
+        squeezed::Squeezed,
+    },
     stored::read_whole,
 };
 
@@ -15,6 +20,7 @@ const BYTES_BEFORE_THE_JSON: usize = 20;
 const JSON_CHUNK: u32 = 0x4E4F_534A;
 const BINARY_CHUNK: u32 = 0x004E_4942;
 const MOST_BYTES: u64 = 4 << 30;
+const MOST_BYTES_OUT_OF_NOTHING: usize = 256 << 20;
 
 const BYTE: u32 = 5120;
 const UNSIGNED_BYTE: u32 = 5121;
@@ -23,6 +29,8 @@ const UNSIGNED_SHORT: u32 = 5123;
 const UNSIGNED_INT: u32 = 5125;
 const FLOAT: u32 = 5126;
 
+const ALPHA: usize = 3;
+
 pub struct Source {
     pub json: Vec<u8>,
     pub inside: Option<Vec<u8>>,
@@ -30,11 +38,12 @@ pub struct Source {
 
 pub struct Data<'a> {
     pub document: &'a Document,
-    pub buffers: Vec<Vec<u8>>,
+    buffers: Vec<Vec<u8>>,
+    unpacked: Vec<Option<Vec<u8>>>,
 }
 
 struct Span<'a> {
-    bytes: &'a [u8],
+    bytes: Cow<'a, [u8]>,
     stride: usize,
     count: usize,
     components: usize,
@@ -164,27 +173,101 @@ fn component(kind: u32, normalized: bool, bytes: &[u8]) -> f32 {
     }
 }
 
+fn whole_number(kind: u32, bytes: &[u8]) -> Option<u32> {
+    match (kind, bytes) {
+        (UNSIGNED_BYTE, [a, ..]) => Some(u32::from(*a)),
+        (UNSIGNED_SHORT, [a, b, ..]) => Some(u32::from(u16::from_le_bytes([*a, *b]))),
+        (UNSIGNED_INT, [a, b, c, d, ..]) => Some(u32::from_le_bytes([*a, *b, *c, *d])),
+        _ => None,
+    }
+}
+
 impl<'a> Data<'a> {
     pub fn fetched(
         document: &'a Document,
         folder: &Folder,
         mut inside: Option<Vec<u8>>,
     ) -> Result<Self> {
+        let only_stands_in = |index: usize| {
+            document
+                .buffer_views
+                .iter()
+                .any(|view| view.buffer == index && view.extensions.squeezing().is_some())
+        };
+
         let buffers = document
             .buffers
             .iter()
             .enumerate()
             .map(|(index, buffer)| match &buffer.uri {
+                _ if buffer.extensions.only_stands_in() => Ok(Vec::new()),
                 Some(link) => folder.fetched(link),
 
-                None => inside.take().ok_or(Error::Missing {
-                    part: Part::Buffer,
-                    index,
-                }),
+                None => inside
+                    .take()
+                    .or_else(|| only_stands_in(index).then(Vec::new))
+                    .ok_or(Error::Missing {
+                        part: Part::Buffer,
+                        index,
+                    }),
             })
             .collect::<Result<_>>()?;
 
-        Ok(Self { document, buffers })
+        let mut data = Self {
+            document,
+            buffers,
+            unpacked: Vec::new(),
+        };
+
+        data.unpacked = document
+            .buffer_views
+            .par_iter()
+            .enumerate()
+            .map(|(index, view)| {
+                view.extensions
+                    .squeezing()
+                    .map(|squeezing| data.unsqueezed(index, view.byte_length, squeezing))
+                    .transpose()
+            })
+            .collect::<Result<_>>()?;
+
+        Ok(data)
+    }
+
+    fn unsqueezed(&self, index: usize, wanted: usize, squeezing: &Squeezing) -> Result<Vec<u8>> {
+        let bytes = self.within(
+            index,
+            squeezing.buffer,
+            squeezing.byte_offset,
+            squeezing.byte_length,
+        )?;
+        let squeezed = Squeezed {
+            bytes,
+            stride: squeezing.byte_stride,
+            count: squeezing.count,
+            mode: squeezing.mode,
+            filter: squeezing.filter,
+        };
+
+        squeezed
+            .unpacked()
+            .filter(|unpacked| unpacked.len() == wanted)
+            .ok_or(Error::DamagedView { index })
+    }
+
+    fn within(&self, view: usize, buffer: usize, from: usize, count: usize) -> Result<&[u8]> {
+        self.buffers
+            .get(buffer)
+            .ok_or(Error::Missing {
+                part: Part::Buffer,
+                index: buffer,
+            })?
+            .get(from..)
+            .and_then(|rest| rest.get(..count))
+            .ok_or(Error::PastTheEnd {
+                part: Part::BufferView,
+                index: view,
+            })
     }
 
     pub fn view(&self, index: usize) -> Result<(&[u8], Option<usize>)> {
@@ -196,19 +279,79 @@ impl<'a> Data<'a> {
                 part: Part::BufferView,
                 index,
             })?;
-        let buffer = self.buffers.get(view.buffer).ok_or(Error::Missing {
-            part: Part::Buffer,
-            index: view.buffer,
-        })?;
 
-        buffer
-            .get(view.byte_offset..)
-            .and_then(|rest| rest.get(..view.byte_length))
+        if let (Some(squeezing), Some(Some(unpacked))) =
+            (view.extensions.squeezing(), self.unpacked.get(index))
+        {
+            return Ok((unpacked, Some(squeezing.byte_stride)));
+        }
+
+        self.within(index, view.buffer, view.byte_offset, view.byte_length)
             .map(|bytes| (bytes, view.byte_stride))
-            .ok_or(Error::PastTheEnd {
-                part: Part::BufferView,
-                index,
-            })
+    }
+
+    fn mended(
+        &self,
+        index: usize,
+        base: Option<(&[u8], usize)>,
+        (count, tight): (usize, usize),
+        sparse: Option<&Sparse>,
+    ) -> Result<Vec<u8>> {
+        let past_the_end = || Error::PastTheEnd {
+            part: Part::Accessor,
+            index,
+        };
+        let bytes = count
+            .checked_mul(tight)
+            .filter(|bytes| base.is_some() || *bytes <= MOST_BYTES_OUT_OF_NOTHING)
+            .ok_or_else(past_the_end)?;
+        let mut whole = match base {
+            None => vec![0; bytes],
+            Some((held, stride)) => (0..count)
+                .flat_map(|at| &held[at * stride..][..tight])
+                .copied()
+                .collect(),
+        };
+        let Some(sparse) = sparse else {
+            return Ok(whole);
+        };
+
+        let at = &sparse.indices;
+        let each = match at.component_type {
+            kind @ (UNSIGNED_BYTE | UNSIGNED_SHORT | UNSIGNED_INT) => bytes_of(kind),
+            _ => None,
+        }
+        .ok_or(Error::Unsupported(Unsupported::ComponentType(
+            at.component_type,
+        )))?;
+        let tightly = |view: usize, from: usize, each: usize| {
+            let (bytes, _) = self.view(view)?;
+
+            sparse
+                .count
+                .checked_mul(each)
+                .and_then(|wanted| bytes.get(from..)?.get(..wanted))
+                .ok_or_else(past_the_end)
+        };
+
+        let places = tightly(at.buffer_view, at.byte_offset, each)?;
+        let values = tightly(sparse.values.buffer_view, sparse.values.byte_offset, tight)?;
+
+        for (place, value) in places.chunks_exact(each).zip(values.chunks_exact(tight)) {
+            let element = whole_number(at.component_type, place).unwrap_or(u32::MAX);
+
+            whole
+                .chunks_exact_mut(tight)
+                .nth(element as usize)
+                .ok_or(Error::NoSuchElement {
+                    accessor: index,
+                    element,
+                    count,
+                })?
+                .copy_from_slice(value);
+        }
+
+        Ok(whole)
     }
 
     fn span(&self, index: usize) -> Result<Span<'_>> {
@@ -221,21 +364,36 @@ impl<'a> Data<'a> {
             index,
         };
 
-        if accessor.sparse.is_some() {
-            return Err(Error::Unsupported(Unsupported::SparseAccessors));
-        }
-
         let width = bytes_of(accessor.component_type).ok_or(Error::Unsupported(
             Unsupported::ComponentType(accessor.component_type),
         ))?;
         let components = components_of(&accessor.shape).ok_or_else(past_the_end)?;
-        let (bytes, stride) = match accessor.buffer_view {
-            Some(view) => self.view(view)?,
-            None => return Err(past_the_end()),
-        };
-        let bytes = bytes.get(accessor.byte_offset..).ok_or_else(past_the_end)?;
 
         let tight = width * components;
+        let span = |bytes, stride| Span {
+            bytes,
+            stride,
+            count: accessor.count,
+            components,
+            accessor,
+        };
+
+        let mended = |base| {
+            self.mended(
+                index,
+                base,
+                (accessor.count, tight),
+                accessor.sparse.as_ref(),
+            )
+            .map(|whole| span(Cow::Owned(whole), tight))
+        };
+
+        let Some(view) = accessor.buffer_view else {
+            return mended(None);
+        };
+        let (bytes, stride) = self.view(view)?;
+        let bytes = bytes.get(accessor.byte_offset..).ok_or_else(past_the_end)?;
+
         let stride = stride.unwrap_or(tight);
 
         let wanted = match accessor.count.checked_sub(1) {
@@ -250,13 +408,11 @@ impl<'a> Data<'a> {
             return Err(past_the_end());
         }
 
-        Ok(Span {
-            bytes,
-            stride,
-            count: accessor.count,
-            components,
-            accessor,
-        })
+        if accessor.sparse.is_some() {
+            return mended(Some((bytes, stride)));
+        }
+
+        Ok(span(Cow::Borrowed(bytes), stride))
     }
 
     pub fn floats<const N: usize>(&self, index: usize) -> Result<Vec<[f32; N]>> {
@@ -300,12 +456,44 @@ impl<'a> Data<'a> {
         let kind = span.accessor.component_type;
 
         (0..span.count)
-            .map(|at| match (kind, &span.bytes[at * span.stride..]) {
-                (UNSIGNED_BYTE, [a, ..]) => Ok(u32::from(*a)),
-                (UNSIGNED_SHORT, [a, b, ..]) => Ok(u32::from(u16::from_le_bytes([*a, *b]))),
-                (UNSIGNED_INT, [a, b, c, d, ..]) => Ok(u32::from_le_bytes([*a, *b, *c, *d])),
-                _ => Err(Error::Unsupported(Unsupported::ComponentType(kind))),
+            .map(|at| {
+                whole_number(kind, &span.bytes[at * span.stride..])
+                    .ok_or(Error::Unsupported(Unsupported::ComponentType(kind)))
             })
             .collect()
+    }
+
+    pub fn tints(&self, index: usize) -> Result<Vec<[f32; 4]>> {
+        let span = self.span(index)?;
+        let kind = span.accessor.component_type;
+        let width = bytes_of(kind).unwrap_or(1);
+        let has_alpha = span.components > ALPHA;
+
+        if span.components < ALPHA {
+            return Err(Error::PastTheEnd {
+                part: Part::Accessor,
+                index,
+            });
+        }
+
+        Ok((0..span.count)
+            .map(|at| {
+                let bytes = &span.bytes[at * span.stride..];
+
+                std::array::from_fn(|part| {
+                    let share = if part < ALPHA || has_alpha {
+                        component(kind, true, &bytes[part * width..])
+                    } else {
+                        1.0
+                    };
+
+                    if share.is_nan() {
+                        1.0
+                    } else {
+                        share.clamp(0.0, 1.0)
+                    }
+                })
+            })
+            .collect())
     }
 }

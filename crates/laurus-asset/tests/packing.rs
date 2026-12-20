@@ -4,7 +4,8 @@ use std::{
 };
 
 use laurus_asset::{
-    Error, Kind, Library, Made, Pack, Packing, Plain, Step, files, imported, links_of, write_stored,
+    Error, Kind, Library, Made, Model, Pack, Packing, Plain, Step, files, imported, links_of,
+    write_stored,
 };
 
 use crate::Scratch;
@@ -129,28 +130,21 @@ fn a_name_that_leads_out_of_a_pack_or_is_there_twice_is_refused() {
     }
 }
 
-#[test]
-fn a_model_packed_before_meshes_had_clumps_is_read_all_the_same() {
-    const ORIGINAL: &[Step] = &[];
-
+fn is_read_as_it_is_now(steps: &[Step], older: impl FnOnce(&Model) -> Vec<u8>) {
     let scratch = Scratch::made();
     let source = scratch.write("box.glb", &Plain::Box.as_glb());
     let library = Library::in_folder(scratch.path("library"));
 
     let now = imported(&source, &library).expect("a model").it;
-    let older = scratch.path("older");
+    let stored = scratch.path("older");
     let path = scratch.path("game.laurus");
-    let bytes_of_the_clumps = 4 + now.meshes.len() * (4 + 8);
 
-    let mut payload = now.packed();
-
-    payload.truncate(payload.len() - bytes_of_the_clumps);
-    write_stored(&older, Kind::Model, ORIGINAL, &payload).expect("a stored file");
+    write_stored(&stored, Kind::Model, steps, &older(&now)).expect("a stored file");
     Pack::written(
         &path,
         &[Packing {
             name: "models/box.glb".to_owned(),
-            from: older,
+            from: stored,
         }],
     )
     .expect("a pack");
@@ -162,6 +156,38 @@ fn a_model_packed_before_meshes_had_clumps_is_read_all_the_same() {
     .expect("a model");
 
     assert!(packed.it == now);
+}
+
+fn without_the_last(bytes: usize, mut packed: Vec<u8>) -> Vec<u8> {
+    packed.truncate(packed.len() - bytes);
+
+    packed
+}
+
+const BYTES_OF_NOTHING_BESIDE: usize = 4 + 4;
+
+#[test]
+fn a_model_packed_before_meshes_had_clumps_is_read_all_the_same() {
+    is_read_as_it_is_now(&[], |now| {
+        let bytes_of_the_clumps = 4 + now.meshes.len() * (4 + 8);
+
+        without_the_last(bytes_of_the_clumps + BYTES_OF_NOTHING_BESIDE, now.packed())
+    });
+}
+
+#[test]
+fn a_model_packed_before_anything_stood_beside_its_corners_is_read_all_the_same() {
+    const COOKED_AS: [u32; 2] = [5, 5];
+
+    is_read_as_it_is_now(&[Ok, Ok], |now| {
+        let says_how = COOKED_AS.map(u32::to_le_bytes).concat();
+
+        [
+            says_how,
+            without_the_last(BYTES_OF_NOTHING_BESIDE, now.packed()),
+        ]
+        .concat()
+    });
 }
 
 #[test]

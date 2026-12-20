@@ -10,7 +10,7 @@ use std::{
 };
 
 use glam::Vec3;
-use laurus_core::{BYTES_OF_A_CORNER, BYTES_OF_A_HOLD, Corner, Grid};
+use laurus_core::{BYTES_OF_A_CORNER, BYTES_OF_A_HOLD, Besides, Corner, Grid};
 
 use crate::{
     model::{Clump, Cut, Material, Mesh},
@@ -30,6 +30,7 @@ pub struct Rough {
     pub tangents: Option<Vec<[f32; 4]>>,
     pub at: Vec<[f32; 2]>,
     pub holds: Vec<PackedHold>,
+    pub besides: Besides<Vec<u8>>,
     pub indices: Vec<u32>,
 }
 
@@ -62,16 +63,18 @@ enum Layers {
 }
 
 #[derive(Clone, Copy, Hash, PartialEq, Eq, PartialOrd, Ord)]
-struct Stood {
+struct Stood<'a> {
     place: Place,
     at: [u32; 2],
     hold: Option<PackedHold>,
+    beside: &'a [u8],
 }
 
 struct Welded {
     grid: Grid,
     corners: Vec<PackedCorner>,
     holds: Vec<PackedHold>,
+    besides: Besides<Vec<u8>>,
     triangles: Vec<[u32; 3]>,
 }
 
@@ -171,6 +174,14 @@ impl Rough {
             tangents: self.tangents.map(|tangents| unshared(&tangents, of)),
             at: unshared(&self.at, of),
             holds: unshared(&self.holds, of),
+            besides: Besides {
+                what: self.besides.what,
+                bytes: of
+                    .iter()
+                    .flat_map(|index| self.besides.of_corner(*index as usize))
+                    .copied()
+                    .collect(),
+            },
             indices: (0..of.len() as u32).collect(),
         }
     }
@@ -190,13 +201,21 @@ impl Rough {
         }
     }
 
-    fn with_the_tangents_relief_is_read_by(self, has_relief: bool) -> Self {
-        if !has_relief {
+    fn spots_of(&self, set: u8) -> Vec<[f32; 2]> {
+        self.at
+            .iter()
+            .enumerate()
+            .map(|(corner, own)| self.besides.spot(corner, set).unwrap_or(*own))
+            .collect()
+    }
+
+    fn with_the_tangents_relief_is_read_by(self, relief_is_in: Option<u8>) -> Self {
+        let Some(set) = relief_is_in else {
             return Self {
                 tangents: None,
                 ..self
             };
-        }
+        };
 
         if self.tangents.is_some() {
             return self;
@@ -206,7 +225,7 @@ impl Rough {
         let tangents = leaning::tangents(
             &apart.places,
             apart.normals.as_deref().unwrap_or_default(),
-            &apart.at,
+            &apart.spots_of(set),
         );
 
         Self {
@@ -240,6 +259,7 @@ impl Rough {
         let mut first_alike = HashMap::new();
         let mut corners = Vec::new();
         let mut holds = Vec::new();
+        let mut beside = Vec::new();
         let mut becomes = vec![None; self.places.len()];
 
         let triangles = self
@@ -255,9 +275,13 @@ impl Rough {
                         let corner = packed(index);
                         let hold = self.holds.get(index).copied();
 
-                        *first_alike.entry((corner, hold)).or_insert_with(|| {
+                        let stands_beside = self.besides.of_corner(index);
+                        let key = (corner, hold, stands_beside);
+
+                        *first_alike.entry(key).or_insert_with(|| {
                             corners.push(corner);
                             holds.extend(hold);
+                            beside.extend_from_slice(stands_beside);
 
                             corners.len() as u32 - 1
                         })
@@ -270,6 +294,10 @@ impl Rough {
             grid,
             corners,
             holds,
+            besides: Besides {
+                what: self.besides.what,
+                bytes: beside,
+            },
             triangles,
         })
     }
@@ -285,7 +313,8 @@ impl Rough {
                 after: 0,
             },
             bytes: Change {
-                before: bytes_in(self.places.len(), self.holds.len(), self.indices.len()),
+                before: bytes_in(self.places.len(), self.holds.len(), self.indices.len())
+                    + self.besides.bytes.len() as u64,
                 after: 0,
             },
             misses: Change {
@@ -299,7 +328,9 @@ impl Rough {
 
         let Some(mut welded) = self
             .with_normals()
-            .with_the_tangents_relief_is_read_by(material.relief.texture.is_some())
+            .with_the_tangents_relief_is_read_by(
+                material.relief.texture.map(|_| material.sets.relief),
+            )
             .welded()
         else {
             return (None, given);
@@ -331,6 +362,7 @@ impl Rough {
             bytes: Change {
                 after: (mesh.corners.len()
                     + mesh.holds.len()
+                    + mesh.besides.bytes.len()
                     + mesh.indices.len() * BYTES_OF_AN_INDEX) as u64,
                 ..given.bytes
             },
@@ -370,6 +402,7 @@ impl Welded {
         }
 
         let holds = self.holds.clone();
+        let besides = self.besides.clone();
         let mut covered = HashSet::with_capacity(self.triangles.len());
 
         self.drops(|corners, triangle| {
@@ -387,6 +420,11 @@ impl Welded {
                         [word(12), word(16)]
                     },
                     hold: holds.get(corner as usize).copied(),
+                    beside: if layers == Layers::FirstSeen {
+                        &[]
+                    } else {
+                        besides.of_corner(corner as usize)
+                    },
                 }
             });
 
@@ -405,6 +443,7 @@ impl Welded {
             grid,
             corners,
             holds,
+            besides,
             triangles,
         } = self;
 
@@ -423,6 +462,10 @@ impl Welded {
             indices: Vec::new(),
             material,
             holds: Vec::with_capacity(holds.len() * BYTES_OF_A_HOLD),
+            besides: Besides {
+                what: besides.what,
+                bytes: Vec::with_capacity(besides.bytes.len()),
+            },
             clumps: Vec::with_capacity(clumps.len()),
         };
 
@@ -451,6 +494,9 @@ impl Welded {
                 mesh.corners.extend(corners[*corner as usize]);
                 mesh.holds
                     .extend(holds.get(*corner as usize).into_iter().flatten());
+                mesh.besides
+                    .bytes
+                    .extend_from_slice(besides.of_corner(*corner as usize));
             }
 
             mesh.clumps.push(Clump {

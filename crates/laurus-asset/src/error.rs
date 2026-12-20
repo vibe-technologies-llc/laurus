@@ -31,8 +31,6 @@ pub enum Coded {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum Unsupported {
-    #[error("sparse accessors")]
-    SparseAccessors,
     #[error("a component type of {0}")]
     ComponentType(u32),
     #[error("a primitive mode of {0}")]
@@ -95,6 +93,14 @@ pub enum Error {
     Missing { part: Part, index: usize },
     #[error("{part:?} {index} reaches past the bytes it is cut from")]
     PastTheEnd { part: Part, index: usize },
+    #[error("accessor {accessor} of {count} elements is told of element {element}")]
+    NoSuchElement {
+        accessor: usize,
+        element: u32,
+        count: usize,
+    },
+    #[error("buffer view {index} is compressed and does not unpack into what it says it holds")]
+    DamagedView { index: usize },
     #[error("{part:?} {index} holds a number that is not finite")]
     NotFinite { part: Part, index: usize },
     #[error("mesh {mesh} has attributes of different lengths, or none for its positions")]

@@ -23,7 +23,7 @@ pub use crate::{
     library::{Cooked, Library, Made, Stale, Swept, Wanted, Why},
     model::{
         Clump, Cut, Follows, Inside, Lamp, Light, Material, Mesh, Model, OneClump, Placing,
-        RoughnessIn, Surface, Textured, View,
+        Reflects, RoughnessIn, Surface, Textured, View,
     },
     pack::{Pack, PackedFile, Packing},
     picture::{Picture, decoded},

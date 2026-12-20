@@ -1,10 +1,12 @@
 use std::f32::consts::{PI, TAU};
 
 use glam::Vec3;
-use laurus_core::Corner;
+use laurus_core::{Beside, Besides, Corner, Sets, packed_spot, packed_tint};
 
-use super::{corners_of, packed, pieces_of};
-use crate::model::{Cut, Follows, Inside, Material, Mesh, Model, Placing, Surface, Textured};
+use super::{Loose, corners_of, packed, pieces_of};
+use crate::model::{
+    Cut, Follows, Inside, Material, Mesh, Model, Placing, Reflects, Surface, Textured,
+};
 
 const fn plain() -> Material {
     Material {
@@ -30,6 +32,8 @@ const fn plain() -> Material {
         index: 1.5,
         inside: Inside::Nothing,
         lets_through: 0.0,
+        reflects: Reflects::AS_ITS_INDEX_SAYS,
+        sets: Sets::THE_CORNERS_OWN,
     }
 }
 
@@ -74,7 +78,7 @@ fn bush() -> Mesh {
         strip(&mut corners, &mut indices, root, [0.05, 0.1]);
     }
 
-    packed(&corners, indices, 3).expect("a mesh")
+    packed(&corners, &Loose::default(), indices, 3).expect("a mesh")
 }
 
 #[test]
@@ -130,7 +134,7 @@ fn long_blades_grow_wider_and_no_longer() {
         );
     }
 
-    let sparser = packed(&corners, indices, 0)
+    let sparser = packed(&corners, &Loose::default(), indices, 0)
         .and_then(|tuft| tuft.sparser(0.25))
         .expect("a sparser one");
 
@@ -155,7 +159,7 @@ fn what_is_of_one_piece_is_not_made_sparser() {
 
     strip(&mut corners, &mut indices, Vec3::ZERO, [1.0, 1.0]);
 
-    let whole = packed(&corners, indices, 0).expect("a mesh");
+    let whole = packed(&corners, &Loose::default(), indices, 0).expect("a mesh");
 
     assert!(whole.sparser(0.1).is_none());
 }
@@ -167,7 +171,8 @@ fn a_model_becomes_a_mesh_a_material_with_all_of_it_where_it_was_placed() {
 
     strip(&mut corners, &mut indices, Vec3::ZERO, [1.0, 2.0]);
 
-    let mesh = |material| packed(&corners, indices.clone(), material).expect("a mesh");
+    let mesh =
+        |material| packed(&corners, &Loose::default(), indices.clone(), material).expect("a mesh");
     let placed = |mesh, at: [f32; 3], flip: f32| Placing {
         mesh,
         rows: [
@@ -244,7 +249,7 @@ fn a_thing_of_one_piece_is_made_of_fewer_triangles_and_keeps_its_shape() {
         }
     }
 
-    let ball = packed(&corners, indices, 0).expect("a ball");
+    let ball = packed(&corners, &Loose::default(), indices, 0).expect("a ball");
     let coarse = ball.coarser(0.1).expect("a coarser one");
 
     let share = coarse.triangles() as f32 / ball.triangles() as f32;
@@ -260,4 +265,105 @@ fn a_thing_of_one_piece_is_made_of_fewer_triangles_and_keeps_its_shape() {
     }
 
     assert!(coarse.coarser(1.0).is_none());
+}
+
+fn with_its_place_beside(mesh: Mesh) -> Mesh {
+    let bytes = corners_of(&mesh)
+        .into_iter()
+        .flat_map(|corner| {
+            let [x, y, z] = corner.position;
+
+            packed_tint([0.5 + x / 8.0, 0.5 + y / 8.0, 0.5 + z / 8.0, 1.0])
+                .into_iter()
+                .chain(packed_spot([x, y]))
+        })
+        .collect();
+
+    Mesh {
+        besides: Besides {
+            what: Beside {
+                is_tinted: true,
+                sets: 1,
+            },
+            bytes,
+        },
+        ..mesh
+    }
+}
+
+#[test]
+fn what_stands_beside_the_corners_comes_along_into_a_lighter_mesh() {
+    let bush = with_its_place_beside(bush());
+
+    let coarser = bush.coarser(0.3).expect("a coarser one");
+    let sparser = bush.sparser(0.3).expect("a sparser one");
+
+    assert!(coarser.besides.is_for(corners_of(&coarser).len()));
+    assert!(sparser.besides.is_for(corners_of(&sparser).len()));
+
+    let was: Vec<_> = (0..corners_of(&bush).len())
+        .map(|corner| bush.besides.of_corner(corner))
+        .collect();
+
+    for corner in 0..corners_of(&sparser).len() {
+        assert!(was.contains(&sparser.besides.of_corner(corner)));
+    }
+
+    for (number, corner) in corners_of(&coarser).iter().enumerate() {
+        let [red, ..] = coarser.besides.tint(number);
+        let [x, _] = coarser.besides.spot(number, 1).expect("a second set");
+
+        assert!((x - corner.position[0]).abs() < 0.3, "{x} at {corner:?}");
+        assert!(((red - 0.5) * 8.0 - x).abs() < 1e-2);
+    }
+}
+
+#[test]
+fn a_mesh_with_nothing_beside_it_is_white_and_read_by_its_own_coordinates_among_those_with_more() {
+    let mut corners = Vec::new();
+    let mut indices = Vec::new();
+
+    strip(&mut corners, &mut indices, Vec3::ZERO, [1.0, 2.0]);
+
+    let plainly = packed(&corners, &Loose::default(), indices, 0).expect("a mesh");
+
+    let placed = |mesh| Placing {
+        mesh,
+        rows: [
+            [1.0, 0.0, 0.0, mesh as f32 * 5.0],
+            [0.0, 1.0, 0.0, 0.0],
+            [0.0, 0.0, 1.0, 0.0],
+        ],
+        follows: Follows::Nothing,
+    };
+    let model = Model {
+        materials: vec![plain()],
+        meshes: vec![plainly.clone(), with_its_place_beside(plainly)],
+        placings: vec![placed(0), placed(1)],
+        ..Model::default()
+    };
+
+    let whole = model.as_one_thing();
+    let half = corners.len();
+
+    assert!(whole[0].besides.is_for(half * 2));
+
+    for (number, corner) in corners_of(&whole[0]).iter().enumerate() {
+        let [x, y, _] = corner.position;
+        let is_the_first = number < half;
+
+        let spot = whole[0].besides.spot(number, 1).expect("a second set");
+        let wanted = if is_the_first {
+            corner.at
+        } else {
+            [x - 5.0, y]
+        };
+
+        assert_eq!(whole[0].besides.tint(number) == [1.0; 4], is_the_first);
+        assert!(
+            spot.iter()
+                .zip(wanted)
+                .all(|(found, wanted)| (found - wanted).abs() < 2e-3)
+        );
+    }
 }

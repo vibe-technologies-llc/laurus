@@ -1,6 +1,8 @@
 use std::sync::Arc;
 
-use laurus_core::{BYTES_OF_A_CORNER, BYTES_OF_A_HOLD, Grid, Hold};
+use laurus_core::{
+    BYTES_OF_A_CORNER, BYTES_OF_A_HOLD, Beside, Besides, Grid, Hold, MOST_SETS_BESIDE, Sets,
+};
 
 use crate::{
     error::Result,
@@ -51,6 +53,12 @@ pub enum Inside {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Reflects {
+    pub strength: Textured<f32>,
+    pub colour: Textured<[f32; 3]>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Material {
     pub colour: Textured<[f32; 4]>,
     pub surface: Surface,
@@ -61,6 +69,8 @@ pub struct Material {
     pub index: f32,
     pub inside: Inside,
     pub lets_through: f32,
+    pub reflects: Reflects,
+    pub sets: Sets,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -70,6 +80,7 @@ pub struct Mesh {
     pub indices: Vec<u32>,
     pub material: u32,
     pub holds: Vec<u8>,
+    pub besides: Besides<Vec<u8>>,
     pub clumps: Vec<Clump>,
 }
 
@@ -83,6 +94,7 @@ pub struct Clump {
 pub struct OneClump<'a> {
     pub corners: &'a [u8],
     pub holds: &'a [u8],
+    pub besides: Besides<&'a [u8]>,
     pub indices: Vec<u32>,
 }
 
@@ -270,7 +282,42 @@ fn read_material(reader: &mut Reader<'_>) -> Result<Material> {
             _ => return Err(reader.unreadable()),
         },
         lets_through: reader.float()?,
+        reflects: Reflects::AS_ITS_INDEX_SAYS,
+        sets: Sets::THE_CORNERS_OWN,
     })
+}
+
+fn write_what_came_later(writer: &mut Writer, material: &Material) {
+    let Reflects { strength, colour } = &material.reflects;
+
+    for set in material.sets.each() {
+        writer.byte(set);
+    }
+
+    writer.floats(&[strength.factor]);
+    writer.maybe(strength.texture.as_ref(), |writer, texture| {
+        writer.number(*texture);
+    });
+    writer.floats(&colour.factor);
+    writer.maybe(colour.texture.as_ref(), |writer, texture| {
+        writer.number(*texture);
+    });
+}
+
+fn read_what_came_later(reader: &mut Reader<'_>) -> Result<(Sets, Reflects)> {
+    Ok((
+        Sets::of_each(reader.array()?),
+        Reflects {
+            strength: Textured {
+                factor: reader.float()?,
+                texture: reader.maybe(Reader::number)?,
+            },
+            colour: Textured {
+                factor: reader.floats()?,
+                texture: reader.maybe(Reader::number)?,
+            },
+        },
+    ))
 }
 
 fn write_lamp(writer: &mut Writer, lamp: &Lamp) {
@@ -323,7 +370,24 @@ fn read_lamp(reader: &mut Reader<'_>) -> Result<Lamp> {
     })
 }
 
+impl Reflects {
+    pub const AS_ITS_INDEX_SAYS: Self = Self {
+        strength: Textured {
+            factor: 1.0,
+            texture: None,
+        },
+        colour: Textured {
+            factor: [1.0; 3],
+            texture: None,
+        },
+    };
+}
+
 impl Material {
+    fn says_what_came_later(&self) -> bool {
+        self.sets != Sets::THE_CORNERS_OWN || self.reflects != Reflects::AS_ITS_INDEX_SAYS
+    }
+
     fn textures(&self) -> impl Iterator<Item = u32> {
         let of_the_surface = match self.surface {
             Surface::MetalAndRoughness { texture, .. } => texture.map(|(texture, _)| texture),
@@ -335,6 +399,8 @@ impl Material {
             of_the_surface,
             self.glow.texture,
             self.relief.texture,
+            self.reflects.strength.texture,
+            self.reflects.colour.texture,
         ]
         .into_iter()
         .flatten()
@@ -349,29 +415,58 @@ pub fn with_every_mesh_in_one_clump(mut bytes: Vec<u8>) -> Result<Vec<u8>> {
     Ok(bytes)
 }
 
-fn read_clumps(reader: &mut Reader<'_>, meshes: &mut [Mesh]) -> Result<()> {
-    let clumps = reader.each(|reader| {
-        reader.each(|reader| {
-            Ok(Clump {
-                corners: reader.number()?,
-                indices: reader.number()?,
-            })
-        })
-    })?;
+pub fn with_nothing_beside_its_corners(mut bytes: Vec<u8>) -> Result<Vec<u8>> {
+    const NO_MATERIAL_SAYS_WHAT_CAME_LATER: u32 = 0;
+    const NO_MESH_SAYS_WHAT_STANDS_BESIDE: u32 = 0;
 
-    if clumps.is_empty() {
-        return Ok(());
-    }
+    bytes.extend_from_slice(&NO_MATERIAL_SAYS_WHAT_CAME_LATER.to_le_bytes());
+    bytes.extend_from_slice(&NO_MESH_SAYS_WHAT_STANDS_BESIDE.to_le_bytes());
 
-    if clumps.len() != meshes.len() {
+    Ok(bytes)
+}
+
+fn read_each_or_none<T, R>(
+    reader: &mut Reader<'_>,
+    of: &mut [T],
+    read: impl FnMut(&mut Reader<'_>) -> Result<R>,
+    into: impl Fn(&mut T, R),
+) -> Result<()> {
+    let read = reader.each(read)?;
+
+    if !read.is_empty() && read.len() != of.len() {
         return Err(reader.unreadable());
     }
 
-    for (mesh, clumps) in meshes.iter_mut().zip(clumps) {
-        mesh.clumps = clumps;
+    for (one, read) in of.iter_mut().zip(read) {
+        into(one, read);
     }
 
     Ok(())
+}
+
+fn read_besides(reader: &mut Reader<'_>) -> Result<Besides<Vec<u8>>> {
+    let word = reader.number()?;
+
+    Ok(Besides {
+        what: Beside::from_a_word(word).ok_or_else(|| reader.unreadable())?,
+        bytes: reader.bytes()?.to_vec(),
+    })
+}
+
+fn read_clumps(reader: &mut Reader<'_>, meshes: &mut [Mesh]) -> Result<()> {
+    let clump = |reader: &mut Reader<'_>| {
+        Ok(Clump {
+            corners: reader.number()?,
+            indices: reader.number()?,
+        })
+    };
+
+    read_each_or_none(
+        reader,
+        meshes,
+        |reader| reader.each(clump),
+        |mesh, clumps| mesh.clumps = clumps,
+    )
 }
 
 impl Mesh {
@@ -431,6 +526,7 @@ impl Mesh {
                     .holds
                     .get(from * BYTES_OF_A_HOLD..to * BYTES_OF_A_HOLD)
                     .unwrap_or_default(),
+                besides: self.besides.of_corners(from..to),
                 indices: own,
             }
         })
@@ -443,6 +539,7 @@ impl Mesh {
         rest.is_empty()
             && rest_of_the_holds.is_empty()
             && (holds.is_empty() || holds.len() == corners.len())
+            && self.besides.is_for(corners.len())
             && !self.clumps.is_empty()
             && self.clumps_are_sound()
     }
@@ -506,6 +603,25 @@ impl Model {
             });
         });
 
+        if self.materials.iter().any(Material::says_what_came_later) {
+            writer.each(&self.materials, write_what_came_later);
+        } else {
+            writer.number(0);
+        }
+
+        if self
+            .meshes
+            .iter()
+            .any(|mesh| mesh.besides.what.is_anything())
+        {
+            writer.each(&self.meshes, |writer, mesh| {
+                writer.number(mesh.besides.what.in_a_word());
+                writer.bytes(&mesh.besides.bytes);
+            });
+        } else {
+            writer.number(0);
+        }
+
         writer.done()
     }
 
@@ -532,6 +648,7 @@ impl Model {
             material
                 .textures()
                 .all(|texture| (texture as usize) < self.textures.len())
+                && material.sets.most() <= MOST_SETS_BESIDE
         }) && self
             .meshes
             .iter()
@@ -566,6 +683,7 @@ impl Model {
                     indices: reader.numbers()?,
                     material: reader.number()?,
                     holds: reader.bytes()?.to_vec(),
+                    besides: Besides::default(),
                     clumps: Vec::new(),
                 }
                 .in_one_clump())
@@ -596,6 +714,21 @@ impl Model {
         };
 
         read_clumps(&mut reader, &mut model.meshes)?;
+        read_each_or_none(
+            &mut reader,
+            &mut model.materials,
+            read_what_came_later,
+            |material, (sets, reflects)| {
+                material.sets = sets;
+                material.reflects = reflects;
+            },
+        )?;
+        read_each_or_none(
+            &mut reader,
+            &mut model.meshes,
+            read_besides,
+            |mesh, besides| mesh.besides = besides,
+        )?;
         reader.end()?;
 
         if model.is_whole() {
@@ -610,11 +743,15 @@ impl Model {
 mod tests {
     use std::sync::Arc;
 
-    use laurus_core::{BYTES_OF_A_CORNER, BYTES_OF_A_HOLD, Corner, Grid, Hold};
+    use laurus_core::{
+        BYTES_OF_A_CORNER, BYTES_OF_A_HOLD, Beside, Besides, Corner, Grid, Hold, MOST_SETS_BESIDE,
+        Sets, packed_spot, packed_tint,
+    };
 
     use super::{
         Clump, Cut, Follows, Inside, Lamp, Light, Material, Mesh, Model, OneClump, Placing,
-        RoughnessIn, Surface, Textured, View, with_every_mesh_in_one_clump,
+        Reflects, RoughnessIn, Surface, Textured, View, with_every_mesh_in_one_clump,
+        with_nothing_beside_its_corners,
     };
     use crate::rig::{Between, Clip, Joint, Keys, Rig, Skin, Track};
 
@@ -623,6 +760,14 @@ mod tests {
         [0.0, 1.0, 0.0, 8.0],
         [0.0, 0.0, 1.0, 7.0],
     ];
+
+    const WHAT_STANDS_BESIDE: Beside = Beside {
+        is_tinted: true,
+        sets: 2,
+    };
+
+    const BYTES_OF_THE_CLUMPS: usize = 4 + 4 + CLUMPS.len() * 8;
+    const BYTES_OF_NOTHING_BESIDE: usize = 4 + 4;
 
     const CLUMPS: [Clump; 2] = [
         Clump {
@@ -672,6 +817,21 @@ mod tests {
         }
     }
 
+    fn besides() -> Besides<Vec<u8>> {
+        let bytes = (0..7_u8).map(f32::from).flat_map(|corner| {
+            let spots = [[corner, 0.5], [-corner, 0.25]].map(packed_spot);
+
+            packed_tint([corner / 8.0, 0.5, 0.25, 1.0])
+                .into_iter()
+                .chain(spots.into_iter().flatten())
+        });
+
+        Besides {
+            what: WHAT_STANDS_BESIDE,
+            bytes: bytes.collect(),
+        }
+    }
+
     fn one_of_everything() -> Model {
         let grid = Grid {
             centre: [1.0, 2.0, 3.0],
@@ -705,6 +865,17 @@ mod tests {
                 after_metres: 3.0,
             },
             lets_through: 0.25,
+            reflects: Reflects {
+                strength: Textured {
+                    factor: 0.75,
+                    texture: Some(0),
+                },
+                colour: Textured {
+                    factor: [0.5, 1.0, 2.0],
+                    texture: None,
+                },
+            },
+            sets: Sets::of_each([0, 1, 0, 2, 0]),
         };
 
         Model {
@@ -739,6 +910,7 @@ mod tests {
                 .packed()
                 .repeat(7),
                 clumps: CLUMPS.to_vec(),
+                besides: besides(),
             }],
             placings: [Follows::Nothing, Follows::Joint(1), Follows::Skin(0)]
                 .map(|follows| Placing {
@@ -782,6 +954,19 @@ mod tests {
         }
     }
 
+    fn before_anything_stood_beside() -> Model {
+        let mut model = one_of_everything();
+
+        for material in &mut model.materials {
+            material.reflects = Reflects::AS_ITS_INDEX_SAYS;
+            material.sets = Sets::THE_CORNERS_OWN;
+        }
+
+        model.meshes[0].besides = Besides::default();
+
+        model
+    }
+
     #[test]
     fn a_model_comes_back_as_it_was_packed() {
         let model = one_of_everything();
@@ -790,6 +975,15 @@ mod tests {
             Model::unpacked(&model.packed()).expect("what was packed"),
             model
         );
+    }
+
+    #[test]
+    fn a_model_with_nothing_beside_its_corners_says_so_in_two_numbers() {
+        let model = before_anything_stood_beside();
+        let packed = model.packed();
+
+        assert_eq!(packed[packed.len() - BYTES_OF_NOTHING_BESIDE..], [0; 8]);
+        assert_eq!(Model::unpacked(&packed).expect("what was packed"), model);
     }
 
     #[test]
@@ -803,20 +997,38 @@ mod tests {
         assert_eq!(clumps[1].indices, [0, 1, 2, 1, 2, 3]);
         assert_eq!(clumps[1].corners, &mesh.corners[3 * BYTES_OF_A_CORNER..]);
         assert_eq!(clumps[1].holds, &mesh.holds[3 * BYTES_OF_A_HOLD..]);
+        assert_eq!(clumps[1].besides.what, WHAT_STANDS_BESIDE);
+        assert!(clumps[0].besides.is_for(3) && clumps[1].besides.is_for(4));
+        assert_eq!(clumps[1].besides.spot(0, 1), Some([3.0, 0.5]));
+        assert_eq!(clumps[1].besides.spot(3, 2), Some([-6.0, 0.25]));
+    }
+
+    #[test]
+    fn a_model_stored_before_anything_stood_beside_its_corners_comes_back_as_it_was() {
+        let model = before_anything_stood_beside();
+        let mut older = model.packed();
+
+        older.truncate(older.len() - BYTES_OF_NOTHING_BESIDE);
+
+        assert!(Model::unpacked(&older).is_err());
+
+        let stepped = with_nothing_beside_its_corners(older).expect("a newer shape");
+
+        assert_eq!(Model::unpacked(&stepped).expect("the same model"), model);
     }
 
     #[test]
     fn a_model_stored_before_meshes_had_clumps_comes_back_with_each_in_one() {
-        let model = one_of_everything();
+        let model = before_anything_stood_beside();
         let mut older = model.packed();
 
-        let bytes_of_the_clumps = 4 + 4 + CLUMPS.len() * 8;
-
-        older.truncate(older.len() - bytes_of_the_clumps);
+        older.truncate(older.len() - BYTES_OF_THE_CLUMPS - BYTES_OF_NOTHING_BESIDE);
 
         assert!(Model::unpacked(&older).is_err());
 
-        let stepped = with_every_mesh_in_one_clump(older).expect("a newer shape");
+        let stepped = with_every_mesh_in_one_clump(older)
+            .and_then(with_nothing_beside_its_corners)
+            .expect("a newer shape");
         let back = Model::unpacked(&stepped).expect("a model in one clump");
 
         assert_eq!(
@@ -841,7 +1053,7 @@ mod tests {
 
     #[test]
     fn a_model_that_names_what_it_does_not_hold_is_refused() {
-        let naming_wrongly: [fn(&mut Model); 16] = [
+        let naming_wrongly: [fn(&mut Model); 21] = [
             |model| model.meshes[0].indices[2] = 3,
             |model| model.meshes[0].indices[8] = 7,
             |model| model.meshes[0].clumps.clear(),
@@ -863,6 +1075,11 @@ mod tests {
             |model| model.placings[2].follows = Follows::Skin(1),
             |model| model.lamps[0].joint = Some(2),
             |model| Arc::make_mut(&mut model.rig).skins[0].joints.truncate(1),
+            |model| model.materials[0].reflects.strength.texture = Some(2),
+            |model| model.materials[0].reflects.colour.texture = Some(2),
+            |model| model.materials[0].sets.glow = MOST_SETS_BESIDE + 1,
+            |model| model.meshes[0].besides.bytes.truncate(24),
+            |model| model.meshes[0].besides.what.sets = MOST_SETS_BESIDE + 1,
         ];
 
         for name_wrongly in naming_wrongly {

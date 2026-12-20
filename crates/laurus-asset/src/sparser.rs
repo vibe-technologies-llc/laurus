@@ -1,9 +1,14 @@
+mod loose;
+
 use std::collections::{HashMap, HashSet, hash_map::Entry};
 
 use glam::{Mat3, Vec3, Vec4};
-use laurus_core::{BYTES_OF_A_CORNER, Corner, Grid};
+use laurus_core::{BYTES_OF_A_CORNER, Beside, Corner, Grid};
 
-use crate::model::{Follows, Mesh, Model};
+use crate::{
+    model::{Follows, Mesh, Model},
+    sparser::loose::Loose,
+};
 
 const FEWEST_PIECES: usize = 8;
 const MOST_WIDENED: f32 = 4096.0;
@@ -63,7 +68,7 @@ fn corners_of(mesh: &Mesh) -> Vec<Corner> {
         .collect()
 }
 
-fn packed(corners: &[Corner], indices: Vec<u32>, material: u32) -> Option<Mesh> {
+fn packed(corners: &[Corner], loose: &Loose, indices: Vec<u32>, material: u32) -> Option<Mesh> {
     let grid = Grid::around(corners.iter().map(|corner| corner.position))?;
 
     let mesh = Mesh {
@@ -75,6 +80,7 @@ fn packed(corners: &[Corner], indices: Vec<u32>, material: u32) -> Option<Mesh> 
         indices,
         material,
         holds: Vec::new(),
+        besides: loose.packed(),
         clumps: Vec::new(),
     };
 
@@ -319,10 +325,11 @@ fn joined_by_their_triangles(corners: usize, triangles: &[[u32; 3]]) -> Joined {
 
 fn gathered(
     corners: &[Corner],
+    loose: &Loose,
     indices: &[u32],
     grid: Grid,
     cells: u32,
-) -> (Vec<Corner>, Vec<u32>) {
+) -> (Vec<Corner>, Loose, Vec<u32>) {
     let (triangles, _) = indices.as_chunks::<3>();
     let mut sheets = joined_by_their_triangles(corners.len(), triangles);
     let least = Vec3::from(grid.centre) - grid.half;
@@ -353,6 +360,7 @@ fn gathered(
 
     let mut numbers = HashMap::new();
     let mut merged: Vec<Merged> = Vec::new();
+    let mut mingled = loose.another();
 
     let becomes: Vec<u32> = (0..corners.len() as u32)
         .map(|corner| {
@@ -369,16 +377,22 @@ fn gathered(
                         position: sum / count,
                         ..Merged::default()
                     });
+                    mingled.takes_nothing_yet();
 
                     *new.insert(merged.len() as u32 - 1)
                 }
             };
 
             merged[number as usize].adds(&corners[corner as usize]);
+            mingled.adds(number as usize, loose, corner as usize);
 
             number
         })
         .collect();
+
+    for (number, merged) in merged.iter().enumerate() {
+        mingled.shares_among(number, merged.count);
+    }
 
     let mut laid = HashSet::new();
 
@@ -403,23 +417,30 @@ fn gathered(
             .iter()
             .map(|merged| merged.corner(merged.position))
             .collect(),
+        mingled,
         indices,
     )
 }
 
-fn without_the_unused(corners: &[Corner], indices: &mut [u32]) -> Vec<Corner> {
+fn without_the_unused(
+    corners: &[Corner],
+    loose: &Loose,
+    indices: &mut [u32],
+) -> (Vec<Corner>, Loose) {
     let mut again = HashMap::new();
     let mut kept = Vec::new();
+    let mut kept_loose = loose.another();
 
     for index in indices {
         *index = *again.entry(*index).or_insert_with(|| {
             kept.push(corners[*index as usize]);
+            kept_loose.takes_as_it_is(loose, *index as usize);
 
             kept.len() as u32 - 1
         });
     }
 
-    kept
+    (kept, kept_loose)
 }
 
 impl Mesh {
@@ -442,6 +463,7 @@ impl Mesh {
 
     pub fn coarser(&self, share: f32) -> Option<Self> {
         let corners = corners_of(self);
+        let loose = Loose::of(self, corners.len());
         let wanted = ((self.triangles() as f32 * share) as usize).max(FEWEST_TRIANGLES);
 
         if wanted >= self.triangles() {
@@ -452,7 +474,7 @@ impl Mesh {
 
         while most - fewest > 1 {
             let cells = fewest.midpoint(most);
-            let (_, indices) = gathered(&corners, &self.indices, self.grid, cells);
+            let (_, _, indices) = gathered(&corners, &loose, &self.indices, self.grid, cells);
 
             if indices.len() / 3 > wanted {
                 most = cells;
@@ -461,11 +483,12 @@ impl Mesh {
             }
         }
 
-        let (corners, mut indices) = gathered(&corners, &self.indices, self.grid, fewest);
+        let (corners, loose, mut indices) =
+            gathered(&corners, &loose, &self.indices, self.grid, fewest);
 
-        let corners = without_the_unused(&corners, &mut indices);
+        let (corners, loose) = without_the_unused(&corners, &loose, &mut indices);
 
-        packed(&corners, indices, self.material)
+        packed(&corners, &loose, indices, self.material)
     }
 
     pub fn sparser(&self, share: f32) -> Option<Self> {
@@ -478,7 +501,9 @@ impl Mesh {
 
         let chances = kept_with(&pieces, share);
         let reach = self.grid.half * 2.0;
+        let loose = Loose::of(self, corners.len());
         let mut kept = Vec::new();
+        let mut kept_loose = loose.another();
         let mut indices = Vec::new();
 
         for number in chosen(&chances) {
@@ -488,6 +513,8 @@ impl Mesh {
 
             for corner in piece.triangles.iter().flatten() {
                 indices.push(*again.entry(*corner).or_insert_with(|| {
+                    kept_loose.takes_as_it_is(&loose, *corner as usize);
+
                     let corner = corners[*corner as usize];
 
                     kept.push(Corner {
@@ -500,7 +527,7 @@ impl Mesh {
             }
         }
 
-        packed(&kept, indices, self.material)
+        packed(&kept, &kept_loose, indices, self.material)
     }
 
     pub const fn triangles(&self) -> usize {
@@ -508,44 +535,59 @@ impl Mesh {
     }
 }
 
+fn all_beside<'a>(meshes: impl Iterator<Item = &'a Mesh>) -> Beside {
+    meshes.fold(Beside::NOTHING, |all, mesh| Beside {
+        is_tinted: all.is_tinted || mesh.besides.what.is_tinted,
+        sets: all.sets.max(mesh.besides.what.sets),
+    })
+}
+
 impl Model {
     pub fn as_one_thing(&self) -> Vec<Mesh> {
         (0..self.materials.len() as u32)
             .filter_map(|material| {
+                let placed = || {
+                    self.placings
+                        .iter()
+                        .filter(|placing| !matches!(placing.follows, Follows::Skin(_)))
+                        .map(|placing| (placing, &self.meshes[placing.mesh as usize]))
+                        .filter(|(_, mesh)| mesh.material == material)
+                };
+
                 let mut corners = Vec::new();
+                let mut loose = Loose::empty(all_beside(placed().map(|(_, mesh)| mesh)));
                 let mut indices = Vec::new();
 
-                for placing in &self.placings {
-                    let mesh = &self.meshes[placing.mesh as usize];
-
-                    if mesh.material != material || matches!(placing.follows, Follows::Skin(_)) {
-                        continue;
-                    }
-
+                for (placing, mesh) in placed() {
                     let column = |column: usize| Vec3::from(placing.rows.map(|row| row[column]));
                     let turned = Mat3::from_cols(column(0), column(1), column(2));
                     let is_mirrored = turned.determinant() < 0.0;
                     let facing = turned.inverse().transpose();
                     let first = corners.len() as u32;
 
-                    corners.extend(corners_of(mesh).into_iter().map(|corner| {
-                        let [x, y, z, handed] = corner.tangent;
+                    corners.extend(corners_of(mesh).into_iter().zip(0..).map(
+                        |(corner, number)| {
+                            loose.takes(mesh, number, corner.at);
 
-                        let along = turned * Vec3::new(x, y, z);
+                            let [x, y, z, handed] = corner.tangent;
 
-                        Corner {
-                            position: (turned * Vec3::from(corner.position) + column(3)).to_array(),
-                            normal: (facing * Vec3::from(corner.normal))
-                                .normalize_or(Vec3::Y)
+                            let along = turned * Vec3::new(x, y, z);
+
+                            Corner {
+                                position: (turned * Vec3::from(corner.position) + column(3))
+                                    .to_array(),
+                                normal: (facing * Vec3::from(corner.normal))
+                                    .normalize_or(Vec3::Y)
+                                    .to_array(),
+                                tangent: Vec4::from((
+                                    along.normalize_or(Vec3::X),
+                                    if is_mirrored { -handed } else { handed },
+                                ))
                                 .to_array(),
-                            tangent: Vec4::from((
-                                along.normalize_or(Vec3::X),
-                                if is_mirrored { -handed } else { handed },
-                            ))
-                            .to_array(),
-                            at: corner.at,
-                        }
-                    }));
+                                at: corner.at,
+                            }
+                        },
+                    ));
                     indices.extend(
                         mesh.indices
                             .as_chunks::<3>()
@@ -559,7 +601,7 @@ impl Model {
                     );
                 }
 
-                packed(&corners, indices, material)
+                packed(&corners, &loose, indices, material)
             })
             .collect()
     }

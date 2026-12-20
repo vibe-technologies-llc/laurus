@@ -2,6 +2,8 @@ use std::collections::BTreeMap;
 
 use serde::Deserialize;
 
+use crate::gltf::squeezed::{Filter, Mode};
+
 pub const INDEX_OF_GLASS: f32 = 1.5;
 
 #[derive(Debug, Default, Deserialize)]
@@ -157,6 +159,40 @@ impl Default for Material {
     }
 }
 
+impl Material {
+    pub fn is_lit_though_it_asks_not_to_be(&mut self) {
+        if self.extensions.unlit.is_none() {
+            return;
+        }
+
+        let MetallicRoughness {
+            base_color_factor,
+            base_color_texture,
+            ..
+        } = self.pbr_metallic_roughness;
+
+        *self = Self {
+            pbr_metallic_roughness: MetallicRoughness {
+                base_color_factor,
+                base_color_texture,
+                metallic_factor: 0.0,
+                roughness_factor: 1.0,
+                metallic_roughness_texture: None,
+            },
+            alpha_mode: self.alpha_mode,
+            alpha_cutoff: self.alpha_cutoff,
+            extensions: MaterialExtensions {
+                specular: Specular {
+                    specular_factor: 0.0,
+                    ..Specular::default()
+                },
+                ..MaterialExtensions::default()
+            },
+            ..Self::default()
+        };
+    }
+}
+
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 pub struct MaterialExtensions {
@@ -172,6 +208,33 @@ pub struct MaterialExtensions {
     pub volume: Volume,
     #[serde(rename = "KHR_materials_emissive_strength")]
     pub emissive_strength: EmissiveStrength,
+    #[serde(rename = "KHR_materials_specular")]
+    pub specular: Specular,
+    #[serde(rename = "KHR_materials_unlit")]
+    pub unlit: Option<Unlit>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct Unlit {}
+
+#[derive(Debug, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Specular {
+    pub specular_factor: f32,
+    pub specular_texture: Option<TextureInfo>,
+    pub specular_color_factor: [f32; 3],
+    pub specular_color_texture: Option<TextureInfo>,
+}
+
+impl Default for Specular {
+    fn default() -> Self {
+        Self {
+            specular_factor: 1.0,
+            specular_texture: None,
+            specular_color_factor: [1.0; 3],
+            specular_color_texture: None,
+        }
+    }
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -280,8 +343,39 @@ impl Default for MetallicRoughness {
 #[serde(rename_all = "camelCase")]
 pub struct TextureInfo {
     pub index: usize,
+    #[serde(default)]
+    pub tex_coord: usize,
     #[serde(default = "one")]
     pub scale: f32,
+    #[serde(default)]
+    pub extensions: TextureInfoExtensions,
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct TextureInfoExtensions {
+    #[serde(rename = "KHR_texture_transform")]
+    pub transform: Option<TextureTransform>,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct TextureTransform {
+    pub offset: [f32; 2],
+    pub rotation: f32,
+    pub scale: [f32; 2],
+    pub tex_coord: Option<usize>,
+}
+
+impl Default for TextureTransform {
+    fn default() -> Self {
+        Self {
+            offset: [0.0; 2],
+            rotation: 0.0,
+            scale: [1.0; 2],
+            tex_coord: None,
+        }
+    }
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -322,7 +416,31 @@ pub struct Accessor {
     pub count: usize,
     #[serde(rename = "type")]
     pub shape: String,
-    pub sparse: Option<serde_json::Value>,
+    pub sparse: Option<Sparse>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct Sparse {
+    pub count: usize,
+    pub indices: SparseIndices,
+    pub values: SparseValues,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SparseIndices {
+    pub buffer_view: usize,
+    #[serde(default)]
+    pub byte_offset: usize,
+    pub component_type: u32,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SparseValues {
+    pub buffer_view: usize,
+    #[serde(default)]
+    pub byte_offset: usize,
 }
 
 #[derive(Debug, Deserialize)]
@@ -333,12 +451,65 @@ pub struct BufferView {
     pub byte_offset: usize,
     pub byte_length: usize,
     pub byte_stride: Option<usize>,
+    #[serde(default)]
+    pub extensions: BufferViewExtensions,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct BufferViewExtensions {
+    #[serde(rename = "KHR_meshopt_compression")]
+    khronos: Option<Squeezing>,
+    #[serde(rename = "EXT_meshopt_compression")]
+    earlier: Option<Squeezing>,
+}
+
+impl BufferViewExtensions {
+    pub fn squeezing(&self) -> Option<&Squeezing> {
+        self.khronos.as_ref().or(self.earlier.as_ref())
+    }
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Squeezing {
+    pub buffer: usize,
+    #[serde(default)]
+    pub byte_offset: usize,
+    pub byte_length: usize,
+    pub byte_stride: usize,
+    pub count: usize,
+    pub mode: Mode,
+    #[serde(default)]
+    pub filter: Filter,
 }
 
 #[derive(Debug, Default, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Buffer {
     pub uri: Option<String>,
+    pub extensions: BufferExtensions,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct BufferExtensions {
+    #[serde(rename = "KHR_meshopt_compression")]
+    khronos: StandsIn,
+    #[serde(rename = "EXT_meshopt_compression")]
+    earlier: StandsIn,
+}
+
+impl BufferExtensions {
+    pub const fn only_stands_in(&self) -> bool {
+        self.khronos.fallback || self.earlier.fallback
+    }
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+struct StandsIn {
+    fallback: bool,
 }
 
 #[derive(Debug, Deserialize)]

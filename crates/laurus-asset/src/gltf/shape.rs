@@ -1,20 +1,32 @@
 use glam::Vec3;
-use laurus_core::{BYTES_OF_A_HOLD, Grid, Hold};
+use laurus_core::{BYTES_OF_A_HOLD, Beside, Besides, Grid, Hold, WHITE, packed_spot, packed_tint};
 
 use crate::{
     error::{Error, Result, Unsupported},
-    gltf::{data::Data, document::Primitive},
+    gltf::{
+        data::Data,
+        document::{AlphaMode, Primitive},
+        laying::{Laying, Layings},
+    },
     tidied::Rough,
 };
 
+const TINTS: &str = "COLOR_0";
 const TRIANGLES: u32 = 4;
 const STRIP: u32 = 5;
 const FAN: u32 = 6;
-const COMPRESSING: [&str; 2] = ["KHR_draco_mesh_compression", "KHR_meshopt_compression"];
+const COMPRESSING: &str = "KHR_draco_mesh_compression";
 const MOST_SETS_OF_JOINTS: usize = 4;
 
-fn finite_or_nothing(part: f32) -> f32 {
-    if part.is_finite() { part } else { 0.0 }
+pub struct Dressing<'a> {
+    pub alpha_mode: AlphaMode,
+    pub layings: &'a Layings,
+}
+
+impl Primitive {
+    fn attribute(&self, name: &str) -> Option<usize> {
+        self.attributes.get(name).copied()
+    }
 }
 
 fn in_triangles(mode: u32, indices: Vec<u32>) -> Result<Vec<u32>> {
@@ -83,18 +95,92 @@ fn holds_of(
     }))
 }
 
-pub fn rough_of(data: &Data<'_>, mesh: usize, primitive: &Primitive) -> Result<Rough> {
-    if COMPRESSING
-        .iter()
-        .any(|name| primitive.extensions.contains_key(*name))
-    {
+pub fn least_alpha_of(data: &Data<'_>, primitive: &Primitive) -> Result<f32> {
+    let Some(tints) = primitive.attribute(TINTS) else {
+        return Ok(1.0);
+    };
+
+    Ok(data
+        .tints(tints)?
+        .into_iter()
+        .fold(1.0, |least, [_, _, _, alpha]| least.min(alpha)))
+}
+
+fn tints_of(
+    data: &Data<'_>,
+    primitive: &Primitive,
+    alpha_mode: AlphaMode,
+) -> Result<Option<Vec<[f32; 4]>>> {
+    let Some(tints) = primitive.attribute(TINTS) else {
+        return Ok(None);
+    };
+    let mut tints = data.tints(tints)?;
+
+    if alpha_mode == AlphaMode::Opaque {
+        for tint in &mut tints {
+            tint[3] = 1.0;
+        }
+    }
+
+    Ok(tints.iter().any(|tint| *tint != WHITE).then_some(tints))
+}
+
+fn spots_of(
+    data: &Data<'_>,
+    primitive: &Primitive,
+    laying: &Laying,
+    corners: usize,
+) -> Result<Vec<[f32; 2]>> {
+    let spots = primitive
+        .attribute(&format!("TEXCOORD_{}", laying.set))
+        .map(|spots| data.floats::<2>(spots))
+        .transpose()?
+        .unwrap_or_else(|| vec![[0.0; 2]; corners]);
+
+    Ok(laying.lays(&spots))
+}
+
+fn besides_of(
+    tints: Option<&[[f32; 4]]>,
+    others: &[Vec<[f32; 2]>],
+    corners: usize,
+) -> Besides<Vec<u8>> {
+    let what = Beside {
+        is_tinted: tints.is_some(),
+        sets: others.len() as u8,
+    };
+    let mut bytes = Vec::with_capacity(corners * what.bytes_a_corner());
+
+    if what.is_anything() {
+        for corner in 0..corners {
+            bytes.extend(
+                tints
+                    .into_iter()
+                    .flat_map(|tints| packed_tint(tints[corner])),
+            );
+            bytes.extend(others.iter().flat_map(|spots| packed_spot(spots[corner])));
+        }
+    }
+
+    Besides { what, bytes }
+}
+
+pub fn rough_of(
+    data: &Data<'_>,
+    mesh: usize,
+    primitive: &Primitive,
+    Dressing {
+        alpha_mode,
+        layings,
+    }: &Dressing<'_>,
+) -> Result<Rough> {
+    if primitive.extensions.contains_key(COMPRESSING) {
         return Err(Error::Unsupported(Unsupported::CompressedMeshes));
     }
 
     let uneven = || Error::UnevenMesh { mesh };
-    let attribute = |name: &str| primitive.attributes.get(name).copied();
 
-    let places = data.finite_floats::<3>(attribute("POSITION").ok_or_else(uneven)?)?;
+    let places = data.finite_floats::<3>(primitive.attribute("POSITION").ok_or_else(uneven)?)?;
     let count = u32::try_from(places.len()).map_err(|_| uneven())?;
     let indices = match primitive.indices {
         Some(indices) => data.indices(indices)?,
@@ -114,7 +200,8 @@ pub fn rough_of(data: &Data<'_>, mesh: usize, primitive: &Primitive) -> Result<R
 
     Grid::around(places.iter().copied()).ok_or_else(uneven)?;
 
-    let normals = attribute("NORMAL")
+    let normals = primitive
+        .attribute("NORMAL")
         .map(|normals| data.floats::<3>(normals))
         .transpose()?
         .map(|normals| {
@@ -123,23 +210,31 @@ pub fn rough_of(data: &Data<'_>, mesh: usize, primitive: &Primitive) -> Result<R
                 .map(|normal| Vec3::from(normal).normalize_or(Vec3::Y))
                 .collect::<Vec<_>>()
         });
-    let tangents = attribute("TANGENT")
+    let tangents = primitive
+        .attribute("TANGENT")
         .map(|tangents| data.floats::<4>(tangents))
         .transpose()?;
-    let at = attribute("TEXCOORD_0")
-        .map(|at| data.floats::<2>(at))
-        .transpose()?
-        .map_or_else(
-            || vec![[0.0; 2]; places.len()],
-            |at| at.into_iter().map(|at| at.map(finite_or_nothing)).collect(),
-        );
+    let at = spots_of(data, primitive, &layings.own, places.len())?;
+    let tints = tints_of(data, primitive, *alpha_mode)?;
+
+    let mut others = layings
+        .others
+        .iter()
+        .map(|laying| spots_of(data, primitive, laying, places.len()))
+        .collect::<Result<Vec<_>>>()?;
+
+    if others.iter().all(|spots| *spots == at) {
+        others.clear();
+    }
 
     let is_even = [
         normals.as_ref().map_or(places.len(), Vec::len),
         tangents.as_ref().map_or(places.len(), Vec::len),
+        tints.as_ref().map_or(places.len(), Vec::len),
         at.len(),
     ]
     .into_iter()
+    .chain(others.iter().map(Vec::len))
     .all(|corners| corners == places.len());
 
     if !is_even || indices.is_empty() || u32::try_from(indices.len()).is_err() {
@@ -148,6 +243,7 @@ pub fn rough_of(data: &Data<'_>, mesh: usize, primitive: &Primitive) -> Result<R
 
     Ok(Rough {
         holds: holds_of(data, primitive, places.len())?.ok_or_else(uneven)?,
+        besides: besides_of(tints.as_deref(), &others, places.len()),
         places,
         normals,
         tangents,

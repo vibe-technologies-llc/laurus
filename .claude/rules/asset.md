@@ -18,6 +18,10 @@ result. It knows nothing of the GPU: what the two share is vocabulary in `laurus
   (`a_corner_comes_back_within_a_step_of_where_it_was`).
 - **A `Hold` is sixteen bytes a corner** (`BYTES_OF_A_HOLD`): four joints of the mesh's skin and
   the share each has in it, which add up to one. glTF may name more; the strongest four are kept.
+- **What few corners have stands beside them** (`Besides`, `beside.rs`), in a stream of its own that a mesh without it
+  does not carry: a colour of four channels of sixteen bits, then up to `MOST_SETS_BESIDE` further pairs of coordinates,
+  corner by corner. `Beside` says in one word which of these there are. `Sets` is a material's, and says which pair each
+  of its textures but the colour is read by; zero is the corner's own.
 - **A `Coding` is how texels are stored**, block compressed or not, and says how many bytes a
   level takes and how levels halve.
 
@@ -25,9 +29,10 @@ result. It knows nothing of the GPU: what the two share is vocabulary in `laurus
 
 - **glTF is read by a reader of our own** over `serde_json` (`gltf.rs`), text or binary. The
   published crate does not read quantised attributes or what extensions carry without going
-  around it. Read beyond the core: punctual lights, emissive strength, specular and gloss,
-  transmission, index of refraction, volume, diffuse transmission (the share alone: its own colour is not read), quantised
-  meshes and textures in DDS. A document that requires anything else is `NeedsExtension`, never half read.
+  around it. Read beyond the core: punctual lights, emissive strength, specular and gloss, specular (both factors and
+  both textures), transmission, index of refraction, volume, diffuse transmission (the share alone: its own colour is not
+  read), unlit, texture transforms, quantised meshes, meshopt's compression and textures in DDS. A document that requires
+  anything else is `NeedsExtension`, never half read.
 - **A link stays inside the folder of its document** (`a_link_stays_inside_its_folder`), counts and
   offsets are checked before they are used, and nodes are walked with a list and a mark, so a
   tangle is `TangledNodes` and no depth overflows.
@@ -40,6 +45,30 @@ result. It knows nothing of the GPU: what the two share is vocabulary in `laurus
   are nowhere below where it cuts, is solid, and rays skip the test for it
   (`a_material_is_cut_only_where_its_picture_or_its_colour_lets_something_through`). `least_alpha` reads it from the
   blocks' end points, which bound what is in them, so it never claims too much.
+- **How a texture is laid is settled as it is cooked, never in a frame** (`laying.rs`). Each set of coordinates a
+  material's textures name, moved, turned and scaled as each asks, is a `Laying`, and equal ones are one. The colour's is
+  the corner's own `at`, so whatever cuts by alpha reads one place; each other is a further pair beside the corners,
+  dropped again where a mesh's are all the same as its own
+  (`a_second_set_of_coordinates_is_kept_for_what_reads_it_and_folded_into_the_first_where_it_may_be`). A transform given
+  to every texture of a material therefore costs nothing, as does a set only the occlusion reads, which no one does: light
+  is traced. The tangents are made along the coordinates the relief is read by.
+- **The colours of corners multiply the material's**, in the same primaries, and are dropped where all are white, as in
+  Intel's Sponza; the alpha of a solid material is none
+  (`colours_that_are_white_or_only_let_through_what_is_whole_are_kept_nowhere`). The least alpha among them counts towards
+  whether a material is cut at all.
+- **A sparse accessor is mended as it is read** (`Data::mended`): onto its view, or onto zeros without one, which may then
+  ask for `MOST_BYTES_OUT_OF_NOTHING` at most, for nothing in the file bounds it. An element it has not is
+  `NoSuchElement`.
+- **Meshopt's compression is undone by a decoder of our own** (`squeezed.rs`), both versions of its attributes, its
+  triangles and sequences and its four filters, for the extension of either name. Every compressed view is unpacked before
+  anything is read, so the rest of the reader knows nothing of it; one that claims more than `MOST_OUT_OF_A_BYTE` times
+  its size, ends early or late, or says what the specification calls invalid is `DamagedView`. No crate was worth taking:
+  the one in pure Rust is all of meshoptimizer, and agrees with ours on every stream of its encoders, but that a filter
+  may round half a step the other way.
+- **What asks for no light is matt and reflects nothing** (`KHR_materials_unlit`). Its colour is no brightness a world in
+  nits could give it, and what is written so is mostly scans and drawings, which are to stand in the scene's light.
+- **An index past the most the renderer bends light by reflects by its colour** (`reflects_of`): converters write 1000,
+  or 0 for one without end, to let the specular colour alone say what is reflected.
 - **Factors stay in the primaries they were written in** (BT.709 for glTF, which says to ignore
   what an image claims); the shader multiplies factor by texel first and converts the product
   once (`color.md`).
@@ -76,8 +105,9 @@ nothing to turn off. In order:
    glTF says and what normal maps are baked in. Where normals are missing the tangents beside them are made again too.
    glTF's coordinates run down the picture, so the handedness is MikkTSpace's turned over; Khronos's Sponza carries it
    so (`tangents_run_along_the_picture_and_turn_over_where_it_is_mirrored`). A mesh whose material has no relief keeps
-   no tangents: nothing reads them, and they would hold corners apart.
-2. **Corners are one where every byte kept of them is the same**, their hold among it, so one that differs in normal
+   no tangents: nothing reads them, and they would hold corners apart. Where the relief is read by coordinates beside the
+   corner's own, the tangents run along those.
+2. **Corners are one where every byte kept of them is the same**, their hold and what stands beside them among it, so one that differs in normal
    or coordinates stays two. Corners nothing names are gone and the `Grid` is laid round what is left.
 3. **A triangle with two corners in one place of the grid goes.** It is a line, and its two other edges are the same
    edge, so what lies beside it still meets
@@ -122,7 +152,7 @@ Measured and passed over:
   (`sparser`): the large outlast the small, and what is left grows wider by what is gone, so as much is covered
   (`a_sparser_mesh_has_the_share_asked_for_and_covers_as_much`). Collapsing edges would eat them instead. One of
   a single piece, or with pieces too large to lose, is gathered into cells (`coarser`), its sheets of texture kept
-  apart.
+  apart. What stands beside the corners comes along (`loose.rs`), as it is or as a mean.
 - **`Model::as_one_thing` is a model as a mesh a material**, every placing folded in: what is strewn is an instance a
   material, however many nodes its file has.
 

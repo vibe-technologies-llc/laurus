@@ -1,7 +1,9 @@
 mod data;
 mod document;
+mod laying;
 mod moving;
 mod shape;
+mod squeezed;
 
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -17,7 +19,11 @@ use rayon::prelude::*;
 
 use self::{
     data::{Data, Source, json_of},
-    document::{AlphaMode, Document, INDEX_OF_GLASS, LightKind, Node, TextureInfo, Volume},
+    document::{
+        AlphaMode, Document, INDEX_OF_GLASS, LightKind, Node, Specular, TextureInfo, Volume,
+    },
+    laying::Layings,
+    shape::Dressing,
 };
 use crate::{
     error::{Error, Part, Result},
@@ -25,29 +31,36 @@ use crate::{
     folder::{Folder, INLINE},
     library::{Cooked, Library},
     model::{
-        BYTES_OF_A_NAME, Cut, Follows, Inside, Lamp, Light, Material, Model, Placing, RoughnessIn,
-        Surface, Textured, View,
+        BYTES_OF_A_NAME, Cut, Follows, Inside, Lamp, Light, Material, Model, Placing, Reflects,
+        RoughnessIn, Surface, Textured, View,
     },
     rig::rows_of,
     texture::Role,
     tidied::Tidied,
 };
 
-const READ_EXTENSIONS: [&str; 9] = [
+const READ_EXTENSIONS: [&str; 14] = [
+    "EXT_meshopt_compression",
     "KHR_lights_punctual",
     "KHR_materials_diffuse_transmission",
     "KHR_materials_emissive_strength",
     "KHR_materials_ior",
     "KHR_materials_pbrSpecularGlossiness",
+    "KHR_materials_specular",
     "KHR_materials_transmission",
+    "KHR_materials_unlit",
     "KHR_materials_volume",
     "KHR_mesh_quantization",
+    "KHR_meshopt_compression",
+    "KHR_texture_transform",
     "MSFT_texture_dds",
 ];
 const LEAST_INDEX: f32 = 1.0;
 const MOST_INDEX: f32 = 4.0;
 const LEAST_FIELD: f32 = 0.01;
 const MOST_FIELD: f32 = 3.0;
+const WITHOUT_END: f32 = 0.0;
+const MOST_TIMES_REFLECTED: f32 = 1e4;
 const SURELY_ABOVE_WHERE_IT_IS_CUT: f32 = 1.0 / 512.0;
 
 struct Kept {
@@ -111,6 +124,16 @@ fn images_of(material: &document::Material) -> impl Iterator<Item = (TextureInfo
         material
             .normal_texture
             .map(|texture| (texture, Role::Normal)),
+        material
+            .extensions
+            .specular
+            .specular_texture
+            .map(|texture| (texture, Role::Colour)),
+        material
+            .extensions
+            .specular
+            .specular_color_texture
+            .map(|texture| (texture, Role::Colour)),
     ]
     .into_iter()
     .flatten()
@@ -226,9 +249,54 @@ fn cut_of(mode: AlphaMode, cutoff: f32, least_alpha: f32) -> Cut {
 fn index_of(asked: f32) -> f32 {
     if (LEAST_INDEX..=MOST_INDEX).contains(&asked) {
         asked
+    } else if asked > MOST_INDEX || asked == WITHOUT_END {
+        MOST_INDEX
     } else {
         INDEX_OF_GLASS
     }
+}
+
+fn reflected_by(index: f32) -> f32 {
+    if index == WITHOUT_END || index.is_infinite() {
+        return 1.0;
+    }
+
+    let root = (index - 1.0) / (index + 1.0);
+
+    root * root
+}
+
+fn reflects_of(
+    material: &document::Material,
+    mut place: impl FnMut(Option<TextureInfo>) -> Result<Option<u32>>,
+) -> Result<Reflects> {
+    let Specular {
+        specular_factor,
+        specular_texture,
+        specular_color_factor,
+        specular_color_texture,
+    } = &material.extensions.specular;
+
+    let asked = material.extensions.bending.ior;
+    let index = index_of(asked);
+
+    let past_the_most = if index == MOST_INDEX {
+        reflected_by(asked) / reflected_by(index)
+    } else {
+        1.0
+    };
+
+    Ok(Reflects {
+        strength: Textured {
+            factor: specular_factor.clamp(0.0, 1.0),
+            texture: place(*specular_texture)?,
+        },
+        colour: Textured {
+            factor: specular_color_factor
+                .map(|part| (part * past_the_most).clamp(0.0, MOST_TIMES_REFLECTED)),
+            texture: place(*specular_color_texture)?,
+        },
+    })
 }
 
 fn inside_of(volume: &Volume) -> Inside {
@@ -255,6 +323,7 @@ fn material_of(
     document: &Document,
     pictures: &Pictures,
     material: &document::Material,
+    least_tint: f32,
 ) -> Result<Material> {
     let place = |texture, role| {
         pictures
@@ -329,7 +398,7 @@ fn material_of(
         cut: cut_of(
             material.alpha_mode,
             material.alpha_cutoff,
-            f32::from(least_alpha) / 255.0 * colour.factor[3],
+            f32::from(least_alpha) / 255.0 * colour.factor[3] * least_tint,
         ),
         transmission: material
             .extensions
@@ -343,7 +412,30 @@ fn material_of(
             .diffuse_transmission
             .diffuse_transmission_factor
             .clamp(0.0, 1.0),
+        reflects: reflects_of(material, |texture| place(texture, Role::Colour))?,
+        sets: Layings::of(material).sets,
     })
+}
+
+fn least_tints(data: &Data<'_>) -> Result<Vec<f32>> {
+    let materials = &data.document.materials;
+    let mut least = vec![1.0_f32; materials.len() + 1];
+
+    for primitive in data
+        .document
+        .meshes
+        .iter()
+        .flat_map(|mesh| &mesh.primitives)
+    {
+        if let Some(index) = primitive.material
+            && let Some(material) = materials.get(index)
+            && material.alpha_mode != AlphaMode::Opaque
+        {
+            least[index] = least[index].min(shape::least_alpha_of(data, primitive)?);
+        }
+    }
+
+    Ok(least)
 }
 
 fn transform_of(node: &Node) -> Affine3A {
@@ -517,7 +609,8 @@ fn made(
         .materials
         .iter()
         .chain([&plain])
-        .map(|material| material_of(document, &pictures, material))
+        .zip(least_tints(data)?)
+        .map(|(material, least_tint)| material_of(document, &pictures, material, least_tint))
         .collect::<Result<Vec<_>>>()?;
 
     let mut first_of = Vec::with_capacity(document.meshes.len());
@@ -540,6 +633,13 @@ fn made(
         }
     }
 
+    let layings: Vec<Layings> = document
+        .materials
+        .iter()
+        .chain([&plain])
+        .map(Layings::of)
+        .collect();
+
     let found_solid = document
         .materials
         .iter()
@@ -552,9 +652,14 @@ fn made(
     let tidied = asked
         .par_iter()
         .map(|(index, primitive, material)| {
-            let rough = shape::rough_of(data, *index, primitive)?;
+            let number = *material as usize;
+            let dressing = Dressing {
+                alpha_mode: document.materials.get(number).unwrap_or(&plain).alpha_mode,
+                layings: &layings[number],
+            };
+            let rough = shape::rough_of(data, *index, primitive, &dressing)?;
 
-            Ok(rough.tidied(&materials[*material as usize], *material))
+            Ok(rough.tidied(&materials[number], *material))
         })
         .collect::<Result<Vec<_>>>()?;
 
@@ -693,7 +798,7 @@ pub fn imported(path: &Path, library: &Library) -> Result<Cooked<Model>> {
 
     let folder = Folder::holding(path);
     let source = Source::read(path)?;
-    let document = document_in(&source.json, path)?;
+    let mut document = document_in(&source.json, path)?;
 
     if let Some(name) = document
         .extensions_required
@@ -701,6 +806,10 @@ pub fn imported(path: &Path, library: &Library) -> Result<Cooked<Model>> {
         .find(|name| !READ_EXTENSIONS.contains(&name.as_str()))
     {
         return Err(Error::NeedsExtension { name: name.clone() });
+    }
+
+    for material in &mut document.materials {
+        material.is_lit_though_it_asks_not_to_be();
     }
 
     let stamps: Vec<Vec<u8>> = links_in(&document)
