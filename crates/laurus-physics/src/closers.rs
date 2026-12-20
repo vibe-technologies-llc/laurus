@@ -1,13 +1,10 @@
 use std::f64::consts::FRAC_PI_2;
 
-use rapier3d_f64::{
-    dynamics::RigidBodyActivation,
-    prelude::{ImpulseJointHandle, JointAxis, MotorModel, Pose, RigidBodyHandle, Vector},
+use rapier3d_f64::prelude::{
+    ImpulseJointHandle, JointAxis, MotorModel, Pose, RigidBodyHandle, Vector,
 };
 
-use crate::physics::Physics;
-
-const METRES_A_SECOND_THAT_COUNT_AS_STILL: f64 = 1e-4;
+use crate::{physics::Physics, resting::METRES_A_SECOND_THAT_COUNT_AS_STILL};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Closer {
@@ -66,25 +63,6 @@ impl Physics {
         }
     }
 
-    pub(crate) fn lets_go_of(&mut self, joint: ImpulseJointHandle, bodies: [RigidBodyHandle; 2]) {
-        self.world.remove_impulse_joint(joint);
-
-        for body in bodies {
-            self.sleeps_below(
-                body,
-                RigidBodyActivation::default_normalized_linear_threshold(),
-            );
-        }
-    }
-
-    fn sleeps_below(&mut self, body: RigidBodyHandle, metres_a_second: f64) {
-        if let Some(body) = self.world.bodies.get_mut(body)
-            && body.activation().normalized_linear_threshold != metres_a_second
-        {
-            body.activation_mut().normalized_linear_threshold = metres_a_second;
-        }
-    }
-
     fn inertia_about(&self, body: RigidBodyHandle, hinge: Pose) -> Option<f64> {
         let body = self
             .world
@@ -124,11 +102,7 @@ mod tests {
             RevoluteJointBuilder::new(Vector::NEG_Y),
         );
         let closer = Closer::pulling(0.0, 50.0, 1.0).expect("it pulls");
-        let sleeps_below = |physics: &Physics| {
-            physics.world.bodies[leaf]
-                .activation()
-                .normalized_linear_threshold
-        };
+        let sleeps_below = |physics: &Physics| physics.rests_at_less_than(leaf).expect("a body");
 
         let before = sleeps_below(&physics);
 

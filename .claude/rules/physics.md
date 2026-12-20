@@ -105,8 +105,15 @@ body = {}
   script shuts it by taking the strength away (`a_motor_has_the_last_word_over_a_closer_while_it_has_any_strength`).
   Limits outdo both, and a rest past one presses the door against its stop. It is drawn the shorter way round, even
   into a limit, so a rest stands no more than half a turn from either.
-- **What has a closer sleeps only once it truly stands still**: what rapier calls still by itself is a door stopped several degrees
-  ajar (`lets_go_of` gives that back).
+- **What has a closer or is driven sleeps only once it truly stands still** (`resting.rs`): what rapier calls still by itself is
+  anything slower than a tenth of a metre a second, so a door stopped several degrees ajar or a motor half a second after it began.
+  `sleeps_below` lowers that for both bodies and never raises it, since two joints may want it of one body; `lets_go_of` gives it back.
+- **A motor counts as still at a twentieth of the speed it seeks**, or sooner where that is fast (`motors.rs`), so an hour hand goes on
+  (`a_slow_hinge_goes_on_for_a_minute_and_sleeps_at_its_limit`, `a_slow_rail_goes_on_for_a_minute_and_sleeps_at_its_limit`).
+  At its limit, or against what it cannot push, it sleeps and is woken as anything is. A brake is left to sleep as any body does, so
+  parked doors cost nothing (`a_brake_sleeps_and_a_motor_that_becomes_one_does_too`).
+- **A motor gives way to a load before it is at its strength**, which it reaches only 0.02 of a metre or a radian a second away from the speed it
+  seeks: a lift as strong as twenty-five times its weight rises 0.8 mm/s slower than said, so a very slow one needs strength to spare.
 - **A socket `leans` so far from the joint's own up and `twists` so far about it**, either way, each a free choice. Both are said
   of the held thing's own up by its `place`, as a hinge's limits are. The lean is a true cone, rapier's limit of two coupled
   axes; its limits axis by axis are none. The cone's least is below nought, or what hangs dead straight is

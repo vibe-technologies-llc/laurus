@@ -19,6 +19,7 @@ use rapier3d_f64::prelude::{
 use crate::{
     closers::Closer,
     form::pose,
+    motors::{Motor, Seeks},
     physics::{Embodied, Physics, Touches, owner, pose_of, wide},
     sorting::Whereabouts,
 };
@@ -30,7 +31,6 @@ const NEWTONS: Kind = Kind::number(0.0, 1e12, "N");
 const NEWTON_METRES: Kind = Kind::number(0.0, 1e12, "N·m");
 const DEGREES_EITHER_WAY: Kind = Kind::number(0.0, 180.0, "°");
 const LESS_THAN_ANY_LEAN: f64 = -1.0;
-const FULL_STRENGTH_IS_REACHED_AT: f64 = 0.02;
 
 laurus_scene::part! {
     "hinge" => Hinge {
@@ -105,6 +105,10 @@ trait Holds {
     fn holds(&self, meeting: &Meeting) -> GenericJoint;
 
     fn closer(&self) -> Option<Closer> {
+        None
+    }
+
+    fn motor(&self) -> Option<Motor> {
         None
     }
 }
@@ -241,15 +245,6 @@ fn given_a_cone_about_up(joint: &mut GenericJoint, leans: f64) {
     }
 }
 
-fn given_a_motor(joint: &mut GenericJoint, axis: JointAxis, speed: f64, strength: f64) {
-    if strength > 0.0 {
-        joint
-            .set_motor_model(axis, MotorModel::ForceBased)
-            .set_motor_velocity(axis, speed, strength / FULL_STRENGTH_IS_REACHED_AT)
-            .set_motor_max_force(axis, strength);
-    }
-}
-
 macro_rules! breaks {
     () => {
         fn breaks_over(&self) -> Option<f32> {
@@ -281,18 +276,19 @@ impl Holds for Hinge {
             [self.least.map(radians), self.most.map(radians)],
             PI,
         );
-        given_a_motor(
-            &mut joint,
-            JointAxis::AngX,
-            radians(self.turns),
-            f64::from(self.strength),
-        );
 
         joint
     }
 
+    fn motor(&self) -> Option<Motor> {
+        Motor::seeking(
+            Seeks::RadiansASecond(radians(self.turns)),
+            f64::from(self.strength),
+        )
+    }
+
     fn closer(&self) -> Option<Closer> {
-        let rests_at = self.rests_at.filter(|_| self.strength <= 0.0)?;
+        let rests_at = self.rests_at.filter(|_| self.motor().is_none())?;
 
         Closer::pulling(
             radians(rests_at),
@@ -314,14 +310,15 @@ impl Holds for Rail {
             [self.least.map(f64::from), self.most.map(f64::from)],
             f64::from(f32::MAX),
         );
-        given_a_motor(
-            &mut joint,
-            JointAxis::LinX,
-            f64::from(self.goes),
-            f64::from(self.strength),
-        );
 
         joint
+    }
+
+    fn motor(&self) -> Option<Motor> {
+        Motor::seeking(
+            Seeks::MetresASecond(f64::from(self.goes)),
+            f64::from(self.strength),
+        )
     }
 }
 
@@ -516,12 +513,23 @@ pub fn joints_hold(
                 .is_some_and(|jointed| jointed.0.iter().map(|(end, _)| end).eq(&wanted));
 
         let closer = how.closer();
+        let motor = how.motor();
+
+        let works_on = |physics: &mut Physics, held: &[(End, ImpulseJointHandle)]| {
+            for (end, joint) in held {
+                if let Some(closer) = &closer {
+                    physics.pulls_to_rest(*joint, end.bodies, closer);
+                }
+
+                if let Some(motor) = &motor {
+                    physics.keeps_driving(end.bodies, motor);
+                }
+            }
+        };
 
         if goes_on {
-            if let (Some(closer), Some(jointed)) = (closer, jointed) {
-                for (end, joint) in &jointed.0 {
-                    physics.pulls_to_rest(*joint, end.bodies, &closer);
-                }
+            if let Some(jointed) = jointed {
+                works_on(&mut physics, &jointed.0);
             }
 
             continue;
@@ -536,19 +544,18 @@ pub fn joints_hold(
         let held: Vec<(End, ImpulseJointHandle)> = wanted
             .into_iter()
             .map(|end| {
-                let joint = how.holds(&ends.meeting(entity, end, &physics));
+                let mut joint = how.holds(&ends.meeting(entity, end, &physics));
                 let [one, other] = end.bodies;
+
+                if let Some(motor) = &motor {
+                    motor.drives(&mut joint);
+                }
 
                 (end, physics.world.insert_impulse_joint(one, other, joint))
             })
             .collect();
 
-        if let Some(closer) = closer {
-            for (end, joint) in &held {
-                physics.pulls_to_rest(*joint, end.bodies, &closer);
-            }
-        }
-
+        works_on(&mut physics, &held);
         commands.entity(entity).insert(Jointed(held));
     }
 }

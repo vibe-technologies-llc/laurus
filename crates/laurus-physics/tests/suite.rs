@@ -4,6 +4,7 @@ mod closing;
 mod crouching;
 mod fluids;
 mod joints;
+mod motors;
 mod swimming;
 mod swinging;
 mod thickets;
