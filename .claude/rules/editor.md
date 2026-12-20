@@ -181,6 +181,8 @@ of its own: rank is told by lightness, weight and space, and one colour is kept 
   and no egui but its points, so they are tested without a window. What is dragged starts each frame
   from where everything stood when it was gripped, never from the last frame, so nothing drifts. A ring
   seen nearly from its edge turns by the length of the drag, since the plane it lies in cannot be met.
+  A plane seen from its edge is left out, neither drawn nor gripped: its outline would be a spike across the view
+  (`a_plane_seen_from_its_edge_is_neither_drawn_nor_gripped`).
 - **What is chosen is outlined with all that hangs from it** (`PointedOut`), each by its own line; while a game
   plays nothing is. A mark says where in the world it stands by the rectangle it is cut to
   (`stands_in_the_world`), which is what tells its piece from the rest of a panel, and is dim behind a

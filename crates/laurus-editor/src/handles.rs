@@ -16,6 +16,7 @@ const SIDES_OF_A_RING: usize = 72;
 const EDGE_ON: f32 = 0.25;
 const POINTS_TO_DOUBLE: f32 = 120.0;
 const ON_ONE_ANOTHER: f32 = 1.0;
+const THINNEST_PLANE: f32 = 48.0;
 
 const METRES_A_SNAP: f64 = 0.25;
 const RADIANS_A_SNAP: f32 = TAU / 24.0;
@@ -116,12 +117,14 @@ impl Handles {
 
         let corner = |a: f32, b: f32| camera.shows(self.at + (one * a + other * b).as_dvec3());
 
-        Some([
+        let corners = [
             corner(PLANE_FROM, PLANE_FROM)?,
             corner(PLANE_TO, PLANE_FROM)?,
             corner(PLANE_TO, PLANE_TO)?,
             corner(PLANE_FROM, PLANE_TO)?,
-        ])
+        ];
+
+        (covered(corners) >= THINNEST_PLANE).then_some(corners)
     }
 
     fn ring(&self, camera: &Camera, around: usize) -> Vec<[Pos2; 2]> {
@@ -374,6 +377,18 @@ impl Handles {
     }
 }
 
+fn covered(corners: [Pos2; 4]) -> f32 {
+    let twice: f32 = (0..4)
+        .map(|at| {
+            let (from, to) = (corners[at], corners[(at + 1) % 4]);
+
+            from.x * to.y - to.x * from.y
+        })
+        .sum();
+
+    twice.abs() * 0.5
+}
+
 fn arrow_head(painter: &Painter, from: Pos2, tip: Pos2, colour: Color32) {
     let along = (tip - from).normalized();
     let aside = along.rot90();
@@ -448,7 +463,7 @@ mod tests {
     use laurus_render::{Exposure, View};
     use laurus_scene::Standing;
 
-    use super::{Change, Grip, Handles, Tool, labels};
+    use super::{Change, Grip, Handles, PLANE_FROM, PLANE_TO, Tool, labels};
     use crate::camera::Camera;
 
     const HANDLES: Handles = Handles {
@@ -457,10 +472,17 @@ mod tests {
     };
 
     fn camera() -> Camera {
+        camera_at(
+            DVec3::new(3.0, 4.0, 1.0),
+            Vec3::new(-2.5, -3.0, -7.0).normalize(),
+        )
+    }
+
+    fn camera_at(position: DVec3, toward: Vec3) -> Camera {
         Camera::of(
             &View {
-                position: DVec3::new(3.0, 4.0, 1.0),
-                toward: Vec3::new(-2.5, -3.0, -7.0).normalize(),
+                position,
+                toward,
                 up: Vec3::Y,
                 vertical_field: 1.0,
                 exposure: Exposure::Metered { brighter: 0.0 },
@@ -530,6 +552,31 @@ mod tests {
 
         assert!((by - moved).length() < 1e-3, "{by}");
         assert_eq!(by.y, 0.0);
+    }
+
+    #[test]
+    fn a_plane_seen_from_its_edge_is_neither_drawn_nor_gripped() {
+        let camera = camera_at(HANDLES.at + DVec3::X * 8.0, Vec3::NEG_X);
+
+        let reach = f64::from(HANDLES.length(&camera) * (PLANE_FROM + PLANE_TO) * 0.5);
+        let facing_the_eye = camera
+            .shows(HANDLES.at + (DVec3::Y + DVec3::Z) * reach)
+            .expect("a point ahead");
+        let seen_from_its_edge = camera
+            .shows(HANDLES.at + (DVec3::Z + DVec3::X) * reach)
+            .expect("a point ahead");
+
+        assert!(HANDLES.plane(&camera, 0).is_some());
+        assert!(HANDLES.plane(&camera, 1).is_none());
+        assert!(HANDLES.plane(&camera, 2).is_none());
+        assert_eq!(
+            HANDLES.grip_at(Tool::Move, &camera, facing_the_eye),
+            Some(Grip::Across(0))
+        );
+        assert_ne!(
+            HANDLES.grip_at(Tool::Move, &camera, seen_from_its_edge),
+            Some(Grip::Across(1))
+        );
     }
 
     #[test]
