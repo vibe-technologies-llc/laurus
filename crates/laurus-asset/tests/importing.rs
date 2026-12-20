@@ -9,7 +9,7 @@ use laurus_core::{BYTES_OF_A_HOLD, Coding};
 
 use crate::Scratch;
 
-const DOCUMENT: &str = r#"{
+pub const DOCUMENT: &str = r#"{
   "asset": { "version": "2.0" },
   "scene": 0,
   "scenes": [{ "nodes": [0] }],
@@ -74,7 +74,7 @@ fn buffer(indices: [u16; 4]) -> Vec<u8> {
         .collect()
 }
 
-fn picture(alphas: impl Fn(usize) -> u8) -> Vec<u8> {
+pub fn picture(alphas: impl Fn(usize) -> u8) -> Vec<u8> {
     let texels: Vec<u8> = (0..64)
         .flat_map(|texel| [200, 100, 50, alphas(texel)])
         .collect();
@@ -97,13 +97,13 @@ const fn with_a_hole(texel: usize) -> u8 {
     if texel == 0 { 0 } else { 255 }
 }
 
-struct Bench {
-    scratch: Scratch,
-    library: Library,
+pub struct Bench {
+    pub scratch: Scratch,
+    pub library: Library,
 }
 
 impl Bench {
-    fn set_up() -> Self {
+    pub fn set_up() -> Self {
         let scratch = Scratch::made();
 
         scratch.write("square.bin", &buffer([0, 1, 2, 3]));
@@ -115,7 +115,7 @@ impl Bench {
         }
     }
 
-    fn document(&self, text: &str) -> PathBuf {
+    pub fn document(&self, text: &str) -> PathBuf {
         self.scratch.write("scene.gltf", text.as_bytes())
     }
 

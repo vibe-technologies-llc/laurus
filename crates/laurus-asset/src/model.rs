@@ -6,10 +6,8 @@ use crate::{
     error::Result,
     packed::{Reader, Writer},
     rig::{Rig, read_name, read_rows},
-    stored::{Kind, Step},
+    stored::Kind,
 };
-
-pub const STEPS: &[Step] = &[with_every_mesh_in_one_clump];
 
 pub const BYTES_OF_A_NAME: usize = 32;
 
@@ -343,7 +341,7 @@ impl Material {
     }
 }
 
-fn with_every_mesh_in_one_clump(mut bytes: Vec<u8>) -> Result<Vec<u8>> {
+pub fn with_every_mesh_in_one_clump(mut bytes: Vec<u8>) -> Result<Vec<u8>> {
     const NO_MESH_SAYS_ITS_CLUMPS: u32 = 0;
 
     bytes.extend_from_slice(&NO_MESH_SAYS_ITS_CLUMPS.to_le_bytes());
@@ -616,7 +614,7 @@ mod tests {
 
     use super::{
         Clump, Cut, Follows, Inside, Lamp, Light, Material, Mesh, Model, OneClump, Placing,
-        RoughnessIn, STEPS, Surface, Textured, View,
+        RoughnessIn, Surface, Textured, View, with_every_mesh_in_one_clump,
     };
     use crate::rig::{Between, Clip, Joint, Keys, Rig, Skin, Track};
 
@@ -818,10 +816,7 @@ mod tests {
 
         assert!(Model::unpacked(&older).is_err());
 
-        let stepped = STEPS
-            .iter()
-            .try_fold(older, |bytes, step| step(bytes))
-            .expect("a newer shape");
+        let stepped = with_every_mesh_in_one_clump(older).expect("a newer shape");
         let back = Model::unpacked(&stepped).expect("a model in one clump");
 
         assert_eq!(

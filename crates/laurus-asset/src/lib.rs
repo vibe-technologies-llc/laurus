@@ -20,7 +20,7 @@ mod tidied;
 pub use crate::{
     error::{Coded, Error, Part, Result, Unsupported},
     gltf::{imported, links_of},
-    library::{Cooked, Library, Made, Wanted},
+    library::{Cooked, Library, Made, Stale, Swept, Wanted, Why},
     model::{
         Clump, Cut, Follows, Inside, Lamp, Light, Material, Mesh, Model, OneClump, Placing,
         RoughnessIn, Surface, Textured, View,

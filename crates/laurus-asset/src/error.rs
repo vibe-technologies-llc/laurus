@@ -63,6 +63,14 @@ pub enum Error {
         #[source]
         source: io::Error,
     },
+    #[error("{} could not be removed", path.display())]
+    Removing {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
+    #[error("{} does not look like a library of what laurus cooked", path.display())]
+    NotALibrary { path: PathBuf },
     #[error("{} holds {bytes} bytes, more than the {most} read at once", path.display())]
     TooLarge {
         path: PathBuf,

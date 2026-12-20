@@ -13,6 +13,7 @@ use crate::{
 
 const MAGIC: [u8; 8] = *b"LAURUS\r\n";
 const BYTES_OF_A_DIGEST: usize = 32;
+pub const UNFINISHED: &str = ".part";
 pub const BYTES_OF_A_HEADER: usize = MAGIC.len() + 4 + 4 + 8 + BYTES_OF_A_DIGEST;
 const MOST_BYTES: u64 = 8 << 30;
 
@@ -37,10 +38,10 @@ impl Kind {
     }
 }
 
-struct Header {
-    kind: Kind,
-    version: u32,
-    bytes: u64,
+pub struct Header {
+    pub kind: Kind,
+    pub version: u32,
+    pub bytes: u64,
     digest: [u8; BYTES_OF_A_DIGEST],
 }
 
@@ -57,7 +58,7 @@ impl Header {
         header
     }
 
-    fn read(bytes: &[u8]) -> Option<Self> {
+    pub fn read(bytes: &[u8]) -> Option<Self> {
         let rest = bytes.strip_prefix(&MAGIC)?;
         let (tag, rest) = rest.split_first_chunk::<4>()?;
         let (version, rest) = rest.split_first_chunk::<4>()?;
@@ -97,7 +98,7 @@ fn beside(path: &Path) -> PathBuf {
     let mut name = path.file_name().unwrap_or_default().to_owned();
 
     name.push(format!(
-        ".{}-{}.part",
+        ".{}-{}{UNFINISHED}",
         process::id(),
         WRITTEN.fetch_add(1, Ordering::Relaxed)
     ));
@@ -162,7 +163,7 @@ pub fn write_stored(path: &Path, kind: Kind, steps: &[Step], payload: &[u8]) -> 
     write_whole(path, &[&header_of(kind, steps, payload), payload])
 }
 
-fn version_after(steps: &[Step]) -> u32 {
+pub fn version_after(steps: &[Step]) -> u32 {
     u32::try_from(steps.len())
         .unwrap_or(u32::MAX)
         .saturating_add(1)

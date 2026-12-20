@@ -1,0 +1,213 @@
+use std::{
+    fs::{self, File},
+    io::{self, Read as _},
+    iter,
+    path::Path,
+    time::{Duration, SystemTime},
+};
+
+use crate::{
+    error::{Error, Result},
+    files, model,
+    stored::{BYTES_OF_A_HEADER, Header, Kind, Step, read_stored, version_after, write_stored},
+};
+
+pub const TEXTURES_COOKED_AS: u32 = 5;
+pub const MODELS_COOKED_AS: u32 = 5;
+
+const NOT_SAID: u32 = 0;
+const BYTES_OF_A_NUMBER: usize = 4;
+const MARKED_AGAIN_AFTER: Duration = Duration::from_secs(60 * 60);
+
+pub const MODELS: Shelf = Shelf {
+    folder: "models",
+    kind: Kind::Model,
+    steps: &[
+        model::with_every_mesh_in_one_clump,
+        without_saying_how_it_was_cooked::<2>,
+    ],
+    says_how_since: 3,
+    today: &[MODELS_COOKED_AS, TEXTURES_COOKED_AS],
+};
+
+pub const TEXTURES: Shelf = Shelf {
+    folder: "textures",
+    kind: Kind::Texture,
+    steps: &[without_saying_how_it_was_cooked::<1>],
+    says_how_since: 2,
+    today: &[TEXTURES_COOKED_AS],
+};
+
+pub const PICTURES: Shelf = Shelf {
+    folder: "pictures",
+    ..TEXTURES
+};
+
+pub struct Shelf {
+    pub folder: &'static str,
+    kind: Kind,
+    steps: &'static [Step],
+    says_how_since: u32,
+    today: &'static [u32],
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Cook {
+    Before,
+    Today,
+    Later,
+    NotSaid,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Looks {
+    Strange,
+    Broken,
+    Cooked(Cook),
+}
+
+fn without_saying_how_it_was_cooked<const NUMBERS: usize>(mut bytes: Vec<u8>) -> Result<Vec<u8>> {
+    let not_said = iter::repeat_n(NOT_SAID.to_le_bytes(), NUMBERS).flatten();
+
+    bytes.splice(0..0, not_said.collect::<Vec<u8>>());
+
+    Ok(bytes)
+}
+
+fn cook_of(said: &[u8], today: &[u32]) -> Cook {
+    let (numbers, _) = said.as_chunks::<BYTES_OF_A_NUMBER>();
+    let beside_today = || {
+        numbers
+            .iter()
+            .map(|number| u32::from_le_bytes(*number))
+            .zip(today)
+    };
+
+    if beside_today().any(|(said, _)| said == NOT_SAID) {
+        Cook::NotSaid
+    } else if beside_today().any(|(said, today)| said < *today) {
+        Cook::Before
+    } else if beside_today().any(|(said, today)| said > *today) {
+        Cook::Later
+    } else {
+        Cook::Today
+    }
+}
+
+fn marked_as_used(path: &Path) {
+    if files::pack_around(path).is_some() {
+        return;
+    }
+
+    let now = SystemTime::now();
+    let is_due = fs::metadata(path)
+        .and_then(|held| held.modified())
+        .is_ok_and(|used| {
+            now.duration_since(used)
+                .is_ok_and(|since| since >= MARKED_AGAIN_AFTER)
+        });
+
+    if !is_due {
+        return;
+    }
+
+    let marked = File::options()
+        .write(true)
+        .open(path)
+        .and_then(|file| file.set_modified(now));
+
+    if let Err(error) = marked {
+        tracing::debug!(
+            error = &error as &dyn std::error::Error,
+            path = %path.display(),
+            "what is used of the library could not be marked so"
+        );
+    }
+}
+
+impl Shelf {
+    const fn bytes_that_say_how(&self) -> usize {
+        self.today.len() * BYTES_OF_A_NUMBER
+    }
+
+    pub fn keeps(&self, path: &Path, packed: &[u8]) -> Result<()> {
+        let payload: Vec<u8> = self
+            .today
+            .iter()
+            .flat_map(|number| number.to_le_bytes())
+            .chain(packed.iter().copied())
+            .collect();
+
+        write_stored(path, self.kind, self.steps, &payload)
+    }
+
+    pub fn looked_into<T>(
+        &self,
+        path: &Path,
+        unpacked: impl FnOnce(&[u8]) -> Result<T>,
+    ) -> Result<T> {
+        let payload = read_stored(path, self.kind, self.steps)?;
+        let packed = payload
+            .get(self.bytes_that_say_how()..)
+            .ok_or(Error::Unreadable { kind: self.kind })?;
+
+        unpacked(packed)
+    }
+
+    pub fn used<T>(&self, path: &Path, unpacked: impl FnOnce(&[u8]) -> Result<T>) -> Result<T> {
+        marked_as_used(path);
+
+        self.looked_into(path, unpacked)
+    }
+
+    pub fn looks(&self, path: &Path) -> io::Result<Looks> {
+        let file = File::open(path)?;
+        let length = file.metadata()?.len();
+        let before_what_it_is = BYTES_OF_A_HEADER + self.bytes_that_say_how();
+
+        let mut beginning = Vec::with_capacity(before_what_it_is);
+
+        file.take(before_what_it_is as u64)
+            .read_to_end(&mut beginning)?;
+
+        let Some(header) = Header::read(&beginning).filter(|header| header.kind == self.kind)
+        else {
+            return Ok(Looks::Strange);
+        };
+
+        let is_whole = header.version > 0
+            && header.bytes.checked_add(BYTES_OF_A_HEADER as u64) == Some(length)
+            && beginning.len() == before_what_it_is;
+
+        Ok(if !is_whole {
+            Looks::Broken
+        } else if header.version > version_after(self.steps) {
+            Looks::Cooked(Cook::Later)
+        } else if header.version < self.says_how_since {
+            Looks::Cooked(Cook::NotSaid)
+        } else {
+            Looks::Cooked(cook_of(&beginning[BYTES_OF_A_HEADER..], self.today))
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Cook, cook_of};
+
+    #[test]
+    fn what_was_cooked_is_told_by_what_it_says_of_how() {
+        let said = |numbers: [u32; 2]| {
+            let bytes: Vec<u8> = numbers.into_iter().flat_map(u32::to_le_bytes).collect();
+
+            cook_of(&bytes, &[5, 7])
+        };
+
+        assert_eq!(said([5, 7]), Cook::Today);
+        assert_eq!(said([4, 7]), Cook::Before);
+        assert_eq!(said([5, 6]), Cook::Before);
+        assert_eq!(said([6, 6]), Cook::Before);
+        assert_eq!(said([5, 8]), Cook::Later);
+        assert_eq!(said([0, 0]), Cook::NotSaid);
+    }
+}

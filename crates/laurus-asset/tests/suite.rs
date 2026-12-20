@@ -1,6 +1,8 @@
 mod importing;
 mod packing;
 mod storing;
+#[cfg(unix)]
+mod sweeping;
 
 use std::{
     fs,

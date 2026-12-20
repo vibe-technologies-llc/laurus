@@ -9,10 +9,8 @@ use crate::{
     error::Result,
     packed::{Reader, Writer},
     picture::{Picture, decoded, sound},
-    stored::{Kind, Step},
+    stored::Kind,
 };
-
-pub const STEPS: &[Step] = &[];
 
 const LEVELS_AT_ONCE: usize = 1 << 12;
 const LEAST_WEIGHT_OF_A_TEXEL: f32 = 1e-3;

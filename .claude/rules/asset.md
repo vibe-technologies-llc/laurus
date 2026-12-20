@@ -198,9 +198,42 @@ again; **half of `UNSEEN`**, 0.05 dB for as much.
   an older version goes through every `Step` since, in order
   (`each_older_shape_goes_through_every_step_since_and_the_newest_through_none`). A kind's version
   is the number of its steps and one more, so a step cannot be forgotten in it.
+- **There are three shelves** (`Shelf`, `library/shelf.rs`): `models`, `textures`, which models name, and
+  `pictures`, textures cooked for themselves as a ground's are (`Library::picture`), kept apart because no model
+  would name them and they would look like orphans. One found among the textures is copied over rather than cooked
+  again. `pipelines` beside them is `laurus-vk`'s. Inside a pack nothing is ever written.
+- **What is stored begins with the versions it was cooked by** (`TEXTURES_COOKED_AS`, for a model `MODELS_COOKED_AS`
+  before it), so a file tells how it was cooked though its name is a digest. What was stored before that says
+  zero, put there by a step: not said. Every later step keeps these numbers first.
 - **Written beside, synced and renamed** (`write_whole`).
 - What is read back is checked again for sense: an index names a corner the mesh has, a material a
   texture the model names (`a_model_that_names_what_it_does_not_hold_is_refused`).
+
+### Sweeping
+
+`Library::stale` lists what can go and `Library::swept` frees it (`library/sweep.rs`, `laurus sweep`). The library
+serves every project of the person and no file says whose it is, so only this is known of one:
+
+- **Cooked by an older version: goes at once**, as no name this build works out leads to it. By a newer one, or not
+  said: by its age, since another build may be reading it
+  (`what_an_older_laurus_cooked_goes_at_once_and_what_a_newer_one_did_goes_by_its_age`).
+- **A texture stays while a model that stays names it**, whatever its age, and goes when none does
+  (`NamedByNothing`). A model whose source changed has another name, so the one before it is only an unused
+  model: it goes by its age and its textures with it
+  (`what_a_model_was_before_its_picture_changed_goes_and_what_it_is_now_stays`).
+- **Unused for so many days**, read off the file's modification time, which the engine sets as it reads one, once in
+  `MARKED_AGAIN_AFTER` at most (access times are not kept everywhere). Nothing else reads that time of the
+  library's files. A look marks nothing.
+- **Damaged, or never finished and a day old.**
+
+**Nothing but what is damaged or older goes within a day of its last use**, whatever is asked for (`A_DAY`): textures
+are written before the model that names them, so one just cooked or read looks like an orphan until its model is there.
+A texture is read without a second try once its model was, so models go first, each only if nobody has used it since it
+was listed, and the rest is judged anew against the models left.
+
+It takes regular files with a name and a header of the library's own, on its three shelves; links are neither followed
+nor removed, and a folder that holds no shelf, or is a link itself, is `NotALibrary`
+(`links_and_what_strangers_put_there_are_left_alone`).
 
 ## Packs
 
