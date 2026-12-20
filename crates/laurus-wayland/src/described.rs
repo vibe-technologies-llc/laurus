@@ -235,7 +235,7 @@ fn rounded(value: f64) -> u32 {
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use laurus_color::{ImageDescription, Luminances, Primaries, Transfer, Volume};
     use wayland_protocols::wp::color_management::v1::client::wp_color_manager_v1::{
         Feature, TransferFunction,
@@ -246,11 +246,11 @@ mod tests {
     };
     use crate::error::Undeclarable;
 
-    const KWIN_DISPLAY: [i32; 8] = [
+    pub const KWIN_DISPLAY: [i32; 8] = [
         641_602, 329_102, 308_594, 625_977, 150_391, 53_711, 313_477, 329_102,
     ];
 
-    fn as_kwin_accepts() -> Accepted {
+    pub fn as_kwin_accepts() -> Accepted {
         Accepted {
             features: vec![
                 Feature::Parametric,

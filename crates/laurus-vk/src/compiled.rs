@@ -53,7 +53,7 @@ impl Named {
     }
 }
 
-fn written_around(compiled: &[u8]) -> Vec<u8> {
+pub fn written_around(compiled: &[u8]) -> Vec<u8> {
     [&TITLE, &blake3::hash(compiled).as_bytes()[..], compiled].concat()
 }
 
@@ -89,7 +89,7 @@ fn read(path: &Path) -> io::Result<Vec<u8>> {
     Ok(stored)
 }
 
-fn fitting(path: &Path, device: &vk::PhysicalDeviceProperties) -> Vec<u8> {
+pub fn fitting(path: &Path, device: &vk::PhysicalDeviceProperties) -> Vec<u8> {
     let stored = match read(path) {
         Ok(stored) => stored,
 
@@ -250,14 +250,14 @@ impl Device {
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use ash::vk;
 
     use super::{Named, TITLE, taken_out_of, was_compiled_by, written_around};
 
     const MADE_OF: [u8; 32] = [7; 32];
 
-    fn device() -> vk::PhysicalDeviceProperties {
+    pub fn device() -> vk::PhysicalDeviceProperties {
         vk::PhysicalDeviceProperties {
             vendor_id: 0x1002,
             device_id: 0x7550,
@@ -267,7 +267,7 @@ mod tests {
         }
     }
 
-    fn compiled_by(device: &vk::PhysicalDeviceProperties) -> Vec<u8> {
+    pub fn compiled_by(device: &vk::PhysicalDeviceProperties) -> Vec<u8> {
         let starts = [32, 1, device.vendor_id, device.device_id].map(u32::to_le_bytes);
 
         [&starts.concat(), &device.pipeline_cache_uuid[..], b"code"].concat()

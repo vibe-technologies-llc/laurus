@@ -18,6 +18,9 @@ rayon.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
 
+[dev-dependencies]
+laurus-fuzz.workspace = true
+
 [build-dependencies]
 laurus-shader.workspace = true
 thiserror.workspace = true

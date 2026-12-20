@@ -11,6 +11,8 @@ mod device;
 mod error;
 mod features;
 mod format;
+#[cfg(test)]
+mod fuzzed;
 mod graph;
 mod heap;
 mod instance;

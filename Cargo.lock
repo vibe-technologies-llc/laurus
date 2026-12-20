@@ -1556,6 +1556,7 @@ dependencies = [
  "ash",
  "blake3",
  "laurus-core",
+ "laurus-fuzz",
  "laurus-pe",
  "laurus-platform",
  "laurus-shader",
@@ -1572,6 +1573,7 @@ version = "0.1.0"
 dependencies = [
  "kbvm",
  "laurus-color",
+ "laurus-fuzz",
  "laurus-platform",
  "rustix",
  "thiserror 2.0.21",

@@ -14,7 +14,7 @@ const MOST_FILES: usize = 1024;
 const MOST_BYTES_OF_A_PATH: usize = 4096;
 
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
-enum NoFile {
+pub enum NoFile {
     #[error("it is something else than a file")]
     OfAnotherKind,
     #[error("it is on another machine, {}", host.display())]
@@ -104,7 +104,7 @@ fn path_on(this_machine: &[u8], line: &[u8]) -> Result<PathBuf, NoFile> {
     Ok(PathBuf::from(OsString::from_vec(path)))
 }
 
-fn listed(this_machine: &[u8], list: &[u8]) -> (Vec<PathBuf>, Vec<NoFile>) {
+pub fn listed(this_machine: &[u8], list: &[u8]) -> (Vec<PathBuf>, Vec<NoFile>) {
     let lines = list
         .split(|byte| *byte == b'\n')
         .map(<[u8]>::trim_ascii)

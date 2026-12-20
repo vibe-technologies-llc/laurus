@@ -22,7 +22,7 @@ const MOST_BYTES_OF_A_KEYMAP: u32 = 4 << 20;
 const MOST_REPEATS_AT_ONCE: usize = 8;
 const MOST_A_SECOND: u32 = 1000;
 
-struct Composer {
+pub struct Composer {
     table: ComposeTable,
     composing: Composing,
 }
@@ -48,7 +48,7 @@ pub struct Typing {
 }
 
 #[derive(Debug, thiserror::Error)]
-enum NoLayout {
+pub enum NoLayout {
     #[error("it is {bytes} bytes long, which no keymap is")]
     TooLarge { bytes: u32 },
     #[error("it could not be read")]
@@ -81,7 +81,7 @@ fn read(keymap: OwnedFd, bytes: u32) -> Result<Vec<u8>, NoLayout> {
     Ok(text)
 }
 
-fn layout_in(keymap: &[u8]) -> Result<LookupTable, NoLayout> {
+pub fn layout_in(keymap: &[u8]) -> Result<LookupTable, NoLayout> {
     let mut nothing_is_included = Context::builder();
 
     nothing_is_included.clear();
@@ -145,7 +145,7 @@ impl Typing {
         }
     }
 
-    fn speak(&mut self, layout: LookupTable, composer: Option<Composer>) {
+    pub fn speak(&mut self, layout: LookupTable, composer: Option<Composer>) {
         self.layout = Some(layout);
         self.composer = composer;
         self.repeating = None;
@@ -278,4 +278,4 @@ impl Typing {
 }
 
 #[cfg(test)]
-mod tests;
+pub mod tests;

@@ -80,6 +80,7 @@ const ALLOWED: Allowed<'static> = &[
             "laurus-platform",
             "laurus-pe",
             "laurus-shader",
+            "laurus-fuzz",
         ],
     ),
     ("laurus-pe", &["laurus-fuzz"]),
@@ -88,7 +89,12 @@ const ALLOWED: Allowed<'static> = &[
     ("laurus-platform", &["laurus-core", "laurus-color"]),
     (
         "laurus-wayland",
-        &["laurus-core", "laurus-color", "laurus-platform"],
+        &[
+            "laurus-core",
+            "laurus-color",
+            "laurus-platform",
+            "laurus-fuzz",
+        ],
     ),
     ("laurus-evdev", &["laurus-core", "laurus-platform"]),
     (

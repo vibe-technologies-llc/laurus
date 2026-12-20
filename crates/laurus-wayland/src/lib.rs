@@ -8,6 +8,8 @@ mod composing;
 mod described;
 mod dragging;
 mod error;
+#[cfg(test)]
+mod fuzzed;
 mod held;
 mod icon;
 mod keys;

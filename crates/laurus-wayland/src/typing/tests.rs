@@ -10,7 +10,7 @@ use laurus_platform::{Event, Key, Modifiers, Press};
 
 use super::{Composer, MOST_REPEATS_AT_ONCE, Typing, layout_in};
 
-const FRENCH_AND_ENGLISH: &str = r#"
+pub const FRENCH_AND_ENGLISH: &str = r#"
     xkb_keymap {
         xkb_keycodes {
             <q> = 24;
