@@ -1,0 +1,46 @@
+---
+paths:
+  - "crates/laurus-fuzz/**"
+  - "crates/**/fuzzed.rs"
+  - "crates/**/fuzzed/**"
+---
+
+# Broken input for every decoder
+
+Whatever reads a file, a socket, a clipboard or a script is a target of `laurus-fuzz`, a small fuzzer of
+our own in safe Rust: `cargo-fuzz` needs nightly, a C++ runtime and a build of its own, and knows neither
+our seals nor what we call sound.
+
+## How it works
+
+- **A target is a test**: a `Fuzzer` over seeds (`of_bytes`, or `of_text` with the words of the language) and
+  a closure that reads one input and says its `Verdict`. Each crate keeps its own in `src/fuzzed.rs`, and the
+  nextest profile `fuzz` runs the tests of every module of that name.
+- **The test runs its own binary again as a child** and watches it: memory is held to a limit of the process
+  (`limits.rs`), so an allocation out of proportion ends it, and a child that says nothing new for too long is
+  ended by the parent. A panic is caught in the child by a hook that keeps where it was (`trial.rs`). The input being tried is
+  written down before it is tried, so it is there whatever the child died of.
+- **Every seed must be taken.** A seed that is refused tests the refusal and nothing behind it, and fails the target.
+- What is taken, and what is refused for a reason not seen before, joins the seeds (`pool.rs`), so a run works
+  its way in.
+- **A digest is made right again** (`sealed_by`) on all inputs but one in `SEALED_BUT_ONE_IN`, or nothing behind it would
+  ever be reached.
+- The dice are told apart by the seed and the target's name. The gate's seed is fixed, so the gate is the same
+  every time; a run by hand takes one from the clock and prints it.
+
+## What is watched
+
+No panic, overflow or index past an end; no more memory than `within` allows (256 MiB unless said); no input
+that takes longer than `no_longer_than` (2 s unless said). The rest is the closure's to assert of what was
+taken: every number finite, every index naming something, every path inside its folder, and **what is taken can be
+written and read back as the same**, which is what finds a check the writer and the reader do not share.
+
+## Running it
+
+- The gate gives each target a thousand inputs or a second, whichever is first.
+- `cargo xtask fuzz --for 10m` runs every target ten minutes, `cargo xtask fuzz packs --for 10m` those with `packs`
+  in their names, `-- -p laurus-asset` those of one crate.
+- **A failure is shrunk and left behind** under `target/tmp/fuzz/<crate>.<target>/`, and the test prints the
+  seed, the path and the command that plays it: `cargo xtask fuzz <target> --play <file>`. It runs the input alone
+  in the test's own process, so a debugger sees it.
+- What is found is mended with a test of its own input beside the reader, never by narrowing the target.

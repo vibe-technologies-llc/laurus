@@ -8,6 +8,7 @@ Rules live in `.claude/rules/` and load where their `paths:` match:
 | `errors.md` | always | the `thiserror` architecture, findings against failures, the size guard |
 | `dependencies.md` | `**/Cargo.toml`, `clippy.toml`, `laurus-vk` | version pinning, the workspace table, pure Rust first and the C that stays, the crate graph and its test, the `unsafe` exception |
 | `build.md` | `crates/xtask`, `.cargo`, `.config`, the root manifest, `.claude/settings.json` | the gate (`cargo xtask`), each step, the lexed checks, nextest, the profiles |
+| `fuzzing.md` | `laurus-fuzz`, `fuzzed.rs` everywhere | broken input for every decoder: what is watched, how a target is written, running it long, playing a failure back, the list of decoders |
 | `color.md` | `laurus-color`, `laurus-wayland`, `laurus-platform`, `laurus-render`, `laurus-asset` | the colour contract: the working space, units and exposure, tagged assets, display mapping, what the surface declares, the fallback |
 | `asset.md` | `laurus-asset`, `laurus-core` | the vocabulary shared with the renderer, glTF import, cooked textures, the library and its stored header |
 | `render.md` | `laurus-render`, `laurus-vk`, `laurus-shader` | the frame (raster to G-buffer, path-traced lighting, display mapping), scale, the Vulkan baseline, shaders, the invariants carried over from hans |
@@ -64,7 +65,7 @@ wholesale: its lessons are the *Settled* list below and the invariants in `rende
 
 ## Architecture
 
-Twenty-one crates, most of them skeletons until their first code lands. `laurus-core` is the
+Twenty-two crates, most of them skeletons until their first code lands. `laurus-core` is the
 only universal dependency. A crate declares a dependency when its code imports it, never before.
 
 ```
@@ -92,6 +93,8 @@ laurus-editor     bin: the editor, egui drawn through the renderer's overlay
   ├── laurus-color      primaries, transfer functions, image descriptions, gamut maths
   └── laurus-core       vocabulary two mutually blind crates share
 
+laurus-fuzz       for tests alone: breaks the input a decoder is given and watches what it does;
+                  reaches no workspace crate
 xtask             bin and lib: the checks (`cargo xtask`); reaches no workspace crate
 ```
 
@@ -164,7 +167,7 @@ Decided; do not propose again without new evidence.
   Each step prints one line and keeps its output under `target/xtask/`, a failure showing its
   last lines; `--verbose` streams instead and `--keep-going` runs the rest after a failure.
   `cargo xtask fmt [--check]`, `audit`, `lint`, `test [-- <nextest args>]` and `help` are the
-  rest, `lint`, `test` and `check` take `--changed` to run only the crates a change reaches and
+  rest, `fuzz [name] [--for 10m]` gives every decoder broken input for as long as one likes (`fuzzing.md`), `lint`, `test` and `check` take `--changed` to run only the crates a change reaches and
   what depends on them, and `sweep [--remove] [--days n]` lists and frees the stale of every
   worktree's `target` (`build.md`).
 - **Tests run through `cargo nextest run`, never `cargo test`**: every test is a process of

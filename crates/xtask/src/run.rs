@@ -142,7 +142,10 @@ fn logs_within(root: &Path) -> PathBuf {
 fn command(root: &Path, step: &Step) -> Command {
     let mut command = Command::new(step.program.path());
 
-    command.current_dir(root).args(&step.args);
+    command
+        .current_dir(root)
+        .args(&step.args)
+        .envs(step.given.iter().map(|(name, value)| (name, value)));
     command
 }
 

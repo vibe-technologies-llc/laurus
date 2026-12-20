@@ -1,0 +1,638 @@
+use std::{
+    fs,
+    io::{Read as _, Seek as _, SeekFrom},
+    path::{Component, Path},
+};
+
+use laurus_core::Coding;
+use laurus_fuzz::{Fuzzer, Scratch, Verdict};
+
+use crate::{
+    dds,
+    files::{self, Opened},
+    folder::Folder,
+    gltf::{imported, links_of},
+    library::{
+        Library,
+        shelf::{MODELS, TEXTURES},
+        sweep::{is_of_an_unfinished_one, named_as_ours},
+    },
+    model::{
+        Model,
+        tests::{
+            BYTES_OF_NOTHING_BESIDE, BYTES_OF_THE_CLUMPS, before_anything_stood_beside,
+            one_of_everything,
+        },
+    },
+    pack::{Pack, Packing, sealing::with_right_digests},
+    packed::Writer,
+    picture::decoded,
+    rig::Playing,
+    stored::{BYTES_OF_A_HEADER, Kind, Step, header_of, write_stored},
+    terrain::Heights,
+    texture::{Role, Texture},
+};
+
+const SQUARE: &str = include_str!("../tests/square.gltf");
+const HELD: &str = include_str!("../tests/held.gltf");
+const JPEGS: [&[u8]; 3] = [
+    include_bytes!("../tests/coloured.jpg"),
+    include_bytes!("../tests/progressive.jpg"),
+    include_bytes!("../tests/grey.jpg"),
+];
+const LARGEST_PICTURE: u64 = 3 << 30;
+const BC5: u32 = 83;
+const BC7: u32 = 98;
+
+fn png_of(colour: png::ColorType, depth: png::BitDepth, samples: &[u8]) -> Vec<u8> {
+    let mut bytes = Vec::new();
+
+    let mut encoder = png::Encoder::new(&mut bytes, 8, 4);
+
+    encoder.set_color(colour);
+    encoder.set_depth(depth);
+
+    if colour == png::ColorType::Indexed {
+        encoder.set_palette(vec![10, 20, 30, 40, 50, 60]);
+        encoder.set_trns(vec![0, 255]);
+    }
+
+    let mut writer = encoder.write_header().expect("a header");
+
+    writer.write_image_data(samples).expect("samples");
+    drop(writer);
+    bytes
+}
+
+fn pngs() -> Vec<Vec<u8>> {
+    let counted: Vec<u8> = (0..=255).collect();
+
+    vec![
+        png_of(png::ColorType::Rgba, png::BitDepth::Eight, &counted[..128]),
+        png_of(png::ColorType::Rgb, png::BitDepth::Eight, &counted[..96]),
+        png_of(
+            png::ColorType::Grayscale,
+            png::BitDepth::Sixteen,
+            &counted[..64],
+        ),
+        png_of(
+            png::ColorType::GrayscaleAlpha,
+            png::BitDepth::Eight,
+            &counted[..64],
+        ),
+        png_of(
+            png::ColorType::Indexed,
+            png::BitDepth::One,
+            &[0xA5, 0x0F, 0, 255],
+        ),
+    ]
+}
+
+fn png_with_right_sums(bytes: &[u8]) -> Vec<u8> {
+    const SIGNATURE: usize = 8;
+    const AROUND_A_CHUNK: usize = 12;
+
+    let mut whole = bytes.to_vec();
+    let mut at = SIGNATURE;
+
+    while let Some(length) = whole.get(at..).and_then(|rest| rest.first_chunk::<4>()) {
+        let length = u32::from_be_bytes(*length) as usize;
+        let Some(end) = at
+            .checked_add(length)
+            .and_then(|end| end.checked_add(AROUND_A_CHUNK))
+            .filter(|end| *end <= whole.len())
+        else {
+            break;
+        };
+
+        let sum = crc_of(&whole[at + 4..end - 4]);
+
+        whole[end - 4..end].copy_from_slice(&sum.to_be_bytes());
+        at = end;
+    }
+
+    whole
+}
+
+fn crc_of(bytes: &[u8]) -> u32 {
+    !bytes.iter().fold(u32::MAX, |sum, byte| {
+        (0..8).fold(sum ^ u32::from(*byte), |sum, _| {
+            (sum >> 1) ^ (0xEDB8_8320 & (sum & 1).wrapping_neg())
+        })
+    })
+}
+
+fn dds_of(width: u32, height: u32, format: u32, blocks: usize) -> Vec<u8> {
+    let mut bytes = b"DDS ".to_vec();
+
+    bytes.resize(148, 0);
+
+    for (at, number) in [
+        (12, height),
+        (16, width),
+        (28, Coding::most_levels(width, height)),
+        (84, u32::from_le_bytes(*b"DX10")),
+        (128, format),
+        (132, 3),
+        (140, 1),
+    ] {
+        bytes[at..at + 4].copy_from_slice(&number.to_le_bytes());
+    }
+
+    bytes.extend((0..blocks * 16).map(|byte| byte as u8));
+    bytes
+}
+
+fn ddses() -> [Vec<u8>; 2] {
+    [dds_of(8, 8, BC7, 4 + 1 + 1 + 1), dds_of(4, 4, BC5, 3)]
+}
+
+fn sealed(bytes: &[u8], kind: Kind, steps: &[Step]) -> Vec<u8> {
+    match bytes.split_at_checked(BYTES_OF_A_HEADER) {
+        Some((_, payload)) => [&header_of(kind, steps, payload), payload].concat(),
+        None => bytes.to_vec(),
+    }
+}
+
+fn poses(model: &Model) {
+    for clip in 0..=model.rig.clips.len() {
+        for seconds in [0.0, 0.7, -1.0, f32::MAX] {
+            let stands = model.rig.stands(&[Playing {
+                clip,
+                seconds,
+                share: 1.0,
+            }]);
+
+            for skin in 0..=model.rig.skins.len() {
+                model.rig.bends(skin, &stands);
+            }
+        }
+    }
+}
+
+fn model_holds(model: &Model) {
+    let again = Model::unpacked(&model.packed()).expect("what was packed is read again");
+
+    assert_eq!(&again, model);
+
+    for mesh in &model.meshes {
+        let corners: usize = mesh.each_clump().map(|clump| clump.corners.len()).sum();
+
+        assert_eq!(corners, mesh.corners.len());
+    }
+
+    poses(model);
+}
+
+fn texture_holds(texture: &Texture) {
+    let again = Texture::unpacked(&texture.packed()).expect("what was packed is read again");
+
+    assert_eq!(&again, texture);
+}
+
+#[test]
+fn a_model_of_any_bytes_is_whole_or_refused() {
+    Fuzzer::of_bytes([one_of_everything().packed(), Model::default().packed()]).each(|bytes| {
+        let read = Model::unpacked(bytes);
+
+        if let Ok(model) = &read {
+            model_holds(model);
+        }
+
+        Verdict::of(&read)
+    });
+}
+
+#[test]
+fn a_texture_of_any_bytes_is_whole_or_refused() {
+    let textures = pngs()
+        .into_iter()
+        .map(|png| Texture::from_source(&png, Role::Colour).expect("a texture"))
+        .chain(ddses().map(|dds| dds::read(&dds).expect("a texture")));
+
+    Fuzzer::of_bytes(textures.map(|texture| texture.packed())).each(|bytes| {
+        let read = Texture::unpacked(bytes);
+
+        if let Ok(texture) = &read {
+            texture_holds(texture);
+            texture.least_alpha();
+        }
+
+        Verdict::of(&read)
+    });
+}
+
+#[test]
+fn a_file_on_a_shelf_is_whole_stepped_up_or_refused() {
+    let scratch = Scratch::made();
+    let path = scratch.path("stored");
+
+    let model = one_of_everything().packed();
+    let png = &pngs()[0];
+    let texture = Texture::from_source(png, Role::Colour).expect("a texture");
+
+    let before_besides = before_anything_stood_beside().packed();
+    let before_besides = &before_besides[..before_besides.len() - BYTES_OF_NOTHING_BESIDE];
+    let before_clumps = &before_besides[..before_besides.len() - BYTES_OF_THE_CLUMPS];
+    let saying_how = [&[1, 0, 0, 0, 2, 0, 0, 0], before_besides].concat();
+
+    let mut seeds = Vec::new();
+
+    let mut kept = |write: &dyn Fn()| {
+        write();
+        seeds.push(fs::read(&path).expect("what was kept"));
+    };
+
+    kept(&|| MODELS.keeps(&path, &model).expect("a model is kept"));
+    kept(&|| {
+        TEXTURES
+            .keeps(&path, &texture.packed())
+            .expect("a texture is kept")
+    });
+
+    for (steps, older) in [before_clumps, before_besides, &saying_how]
+        .into_iter()
+        .enumerate()
+    {
+        kept(&|| {
+            write_stored(&path, Kind::Model, &MODELS.steps[..steps], older)
+                .expect("an older model is kept");
+        });
+    }
+
+    kept(&|| write_stored(&path, Kind::Texture, &[], &texture.packed()).expect("it is kept"));
+
+    Fuzzer::of_bytes(seeds)
+        .sealed_by(|bytes| {
+            let newest = |kind, steps: &[Step]| sealed(bytes, kind, steps);
+            let mut whole = if bytes.get(8) == Some(&b'M') {
+                newest(Kind::Model, &[])
+            } else {
+                newest(Kind::Texture, &[])
+            };
+
+            if let (Some(version), Some(asked)) = (whole.get_mut(12..16), bytes.get(12..16)) {
+                version.copy_from_slice(asked);
+            }
+
+            whole
+        })
+        .each(|bytes| {
+            fs::write(&path, bytes).expect("a scratch file");
+
+            MODELS.looks(&path).expect("a file that is there");
+            TEXTURES.looks(&path).expect("a file that is there");
+
+            let model = MODELS.looked_into(&path, Model::unpacked);
+            let texture = TEXTURES.looked_into(&path, Texture::unpacked);
+
+            if let Ok(model) = &model {
+                model_holds(model);
+            }
+
+            if let Ok(texture) = &texture {
+                texture_holds(texture);
+            }
+
+            match (model, texture) {
+                (Err(not_a_model), Err(not_a_texture)) => {
+                    Verdict::refused_for(&(not_a_model, not_a_texture))
+                }
+
+                _ => Verdict::Taken,
+            }
+        });
+}
+
+fn pack_before_lengths_were_stored() -> Vec<u8> {
+    let inside = b"the only file";
+    let mut index = Writer::default();
+
+    index.each(&["only.txt"], |index, name| {
+        index.bytes(name.as_bytes());
+        index.long(inside.len() as u64);
+        index.bytes(blake3::hash(inside).as_bytes());
+    });
+
+    let index = index.done();
+
+    [&header_of(Kind::Pack, &[], &index)[..], &index, inside].concat()
+}
+
+#[test]
+fn a_pack_of_any_bytes_is_read_to_its_end_or_refused() {
+    let scratch = Scratch::made();
+    let path = scratch.path("game.laurus");
+
+    let packing = |name: &str, bytes: &[u8]| Packing {
+        name: name.to_owned(),
+        from: scratch.write(&name.replace('/', "-"), bytes),
+    };
+    let packed = [
+        packing("project.toml", b"name = \"a game\"\n"),
+        packing("sounds/long.wav", &[7; 5000]),
+        packing("empty", b""),
+    ];
+
+    Pack::written(&path, &packed).expect("a pack");
+
+    let seeds = [
+        fs::read(&path).expect("the pack"),
+        pack_before_lengths_were_stored(),
+    ];
+
+    Fuzzer::of_bytes(seeds)
+        .sealed_by(with_right_digests)
+        .each(|bytes| {
+            fs::write(&path, bytes).expect("a scratch file");
+
+            let read = Pack::opened(&path);
+
+            if let Ok(pack) = &read {
+                for name in pack.names() {
+                    reads(pack, name);
+                }
+            }
+
+            Verdict::of(&read)
+        });
+}
+
+fn reads(pack: &Pack, name: &str) {
+    let file = || pack.file(name).expect("a file the pack names");
+    let length = file().length();
+
+    assert!(stays_inside(Path::new(name)), "{name}");
+    assert_eq!(pack.bytes_of(name), Some(length));
+
+    let Ok(whole) = files::whole(Opened::Packed(file())) else {
+        return;
+    };
+
+    assert_eq!(whole.len() as u64, length);
+
+    for at in [0, length / 2, length.saturating_sub(1), length, u64::MAX] {
+        let mut file = file();
+        let mut byte = [0];
+
+        file.seek(SeekFrom::Start(at)).expect("any place");
+
+        let count = file.read(&mut byte).expect("what was whole");
+
+        assert_eq!(count == 1, at < length);
+        assert!(count == 0 || byte[0] == whole[at as usize]);
+    }
+}
+
+#[test]
+fn a_png_of_any_bytes_is_a_picture_or_refused() {
+    Fuzzer::of_bytes(pngs())
+        .sealed_by(png_with_right_sums)
+        .within(LARGEST_PICTURE)
+        .each(is_a_picture);
+}
+
+#[test]
+fn a_jpeg_of_any_bytes_is_a_picture_or_refused() {
+    Fuzzer::of_bytes(JPEGS)
+        .within(LARGEST_PICTURE)
+        .each(is_a_picture);
+}
+
+fn is_a_picture(bytes: &[u8]) -> Verdict {
+    const SMALL_ENOUGH_TO_COOK: usize = 64 * 64;
+
+    let read = decoded(bytes);
+
+    if let Ok(picture) = &read {
+        assert_eq!(
+            picture.pixels.len(),
+            picture.width as usize * picture.height as usize
+        );
+
+        if picture.pixels.len() <= SMALL_ENOUGH_TO_COOK {
+            for role in [Role::Normal, Role::CutColour { below: 128 }] {
+                texture_holds(&Texture::from_source(bytes, role).expect("a picture is cooked"));
+            }
+        }
+    }
+
+    Verdict::of(&read.map(|_| ()))
+}
+
+#[test]
+fn a_dds_of_any_bytes_is_a_texture_or_refused() {
+    Fuzzer::of_bytes(ddses()).each(|bytes| {
+        let read = dds::read(bytes);
+
+        if let Ok(texture) = &read {
+            texture_holds(texture);
+        }
+
+        Verdict::of(&read)
+    });
+}
+
+#[test]
+fn heights_of_any_bytes_are_ground_or_refused() {
+    let made = Heights::made(9, 5, |x, z| (x + z) as f32 / 20.0);
+
+    Fuzzer::of_bytes(pngs().into_iter().chain([made.as_png()]))
+        .sealed_by(png_with_right_sums)
+        .within(LARGEST_PICTURE)
+        .each(|bytes| {
+            let read = Heights::decoded(bytes);
+
+            if let Ok(heights) = &read {
+                for (x, z) in [(0.0, 0.0), (-1.0, 1e9), (f32::NAN, f32::INFINITY)] {
+                    assert!((0.0..=1.0).contains(&heights.between(x, z)));
+                }
+
+                if heights.wide() < 256 && heights.deep() < 256 {
+                    let again = Heights::decoded(&heights.as_png()).expect("heights as written");
+
+                    assert_eq!(&again, heights);
+                }
+            }
+
+            Verdict::of(&read.map(|_| ()))
+        });
+}
+
+fn with_what_they_name(scratch: &Scratch) {
+    let places: [[f32; 3]; 4] = [
+        [0.0, 0.0, 0.0],
+        [1.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0],
+        [1.0, 1.0, 0.0],
+    ];
+    let square: Vec<u8> = places
+        .as_flattened()
+        .iter()
+        .flat_map(|part| part.to_le_bytes())
+        .chain([0, 0, 9, 9, 255, 0, 9, 9, 0, 255, 9, 9, 255, 255, 9, 9])
+        .chain([0, 0, 1, 0, 2, 0, 3, 0])
+        .collect();
+
+    scratch.write("square.bin", &square);
+    scratch.write("a picture.png", &pngs()[0]);
+    scratch.write("blocks.dds", &ddses()[0]);
+}
+
+fn imports(path: &Path, shelved: &Path) -> Verdict {
+    fs::remove_dir_all(shelved).ok();
+
+    let links = links_of(path);
+    let folder = path.parent().expect("a folder around the document");
+
+    for link in links.iter().flatten() {
+        let inside = link.strip_prefix(folder).expect("a link inside the folder");
+
+        assert!(stays_inside(inside), "{}", link.display());
+    }
+
+    let library = Library::in_folder(shelved);
+    let read = imported(path, &library);
+
+    if let Ok(cooked) = &read {
+        model_holds(&cooked.it);
+    }
+
+    Verdict::of(&read.map(|_| ()))
+}
+
+fn stays_inside(path: &Path) -> bool {
+    path.components()
+        .all(|part| matches!(part, Component::Normal(_) | Component::CurDir))
+}
+
+#[test]
+fn a_gltf_document_of_any_words_is_a_model_or_refused() {
+    let scratch = Scratch::made();
+    let path = scratch.path("scene.gltf");
+    let shelved = scratch.path("library");
+
+    with_what_they_name(&scratch);
+
+    let words = [
+        "\"JOINTS_1\"",
+        "\"KHR_draco_mesh_compression\"",
+        "\"MASK\"",
+        "\"STEP\"",
+        "\"../up.bin\"",
+        "\"data:;base64,AAAA\"",
+        "\"extensionsRequired\"",
+        "\"normalized\"",
+        "\"sparse\"",
+        "\"byteStride\"",
+        "5120",
+        "5125",
+        "true",
+        "null",
+        "[]",
+    ];
+
+    Fuzzer::of_text([SQUARE, HELD], words).texts(|text| {
+        fs::write(&path, text).expect("a scratch file");
+
+        imports(&path, &shelved)
+    });
+}
+
+fn glb_of(json: &str, binary: &[u8]) -> Vec<u8> {
+    let mut json = json.as_bytes().to_vec();
+
+    json.resize(json.len().next_multiple_of(4), b' ');
+
+    let length = 12 + 8 + json.len() + 8 + binary.len();
+    let number = |number: usize| (number as u32).to_le_bytes();
+
+    [
+        b"glTF",
+        &number(2)[..],
+        &number(length),
+        &number(json.len()),
+        b"JSON",
+        &json,
+        &number(binary.len()),
+        b"BIN\0",
+        binary,
+    ]
+    .concat()
+}
+
+#[test]
+fn a_glb_of_any_bytes_is_a_model_or_refused() {
+    let scratch = Scratch::made();
+    let path = scratch.path("scene.glb");
+    let shelved = scratch.path("library");
+
+    with_what_they_name(&scratch);
+
+    let square = fs::read(scratch.path("square.bin")).expect("the buffer");
+    let inside = SQUARE.replace(r#""uri": "square.bin", "#, "");
+    let narrow: String = HELD.split_whitespace().collect();
+    let held = narrow
+        .split('"')
+        .find(|word| word.starts_with("data:"))
+        .expect("the document's own data");
+    let without = narrow.replace(&format!(r#","uri":"{held}""#), "");
+    let held = Folder::holding(&path).fetched(held).expect("its bytes");
+
+    assert_ne!(without, narrow);
+
+    Fuzzer::of_bytes([glb_of(&inside, &square), glb_of(&without, &held)]).each(|bytes| {
+        fs::write(&path, bytes).expect("a scratch file");
+
+        imports(&path, &shelved)
+    });
+}
+
+#[test]
+fn a_link_of_any_words_stays_in_its_folder_or_is_refused() {
+    let folder = Folder::holding(Path::new("/models/one/scene.gltf"));
+
+    Fuzzer::of_text(
+        [
+            "a%20picture.png",
+            "./textures/stone.png",
+            "data:image/png;base64,iVBORw0KGgo=",
+        ],
+        ["..", "%2E", "%2F", "://", "/etc", "~", "C:\\"],
+    )
+    .texts(|link| {
+        let inside = folder.inside(link);
+
+        if let Ok(path) = &inside {
+            let within = path
+                .strip_prefix("/models/one")
+                .expect("a path in the folder");
+
+            assert!(stays_inside(within), "{link}");
+        }
+
+        if link.starts_with("data:") {
+            return Verdict::of(&folder.fetched(link));
+        }
+
+        Verdict::of(&inside)
+    });
+}
+
+#[test]
+fn a_file_of_any_name_in_a_library_is_ours_only_as_we_name_them() {
+    let whole = "0123456789abcdef".repeat(4);
+    let unfinished = format!("{whole}.12-3.part");
+
+    Fuzzer::of_text([whole, unfinished], ["a", "é"]).texts(|name| {
+        is_of_an_unfinished_one(name);
+
+        if named_as_ours(name).is_none() {
+            return Verdict::REFUSED;
+        }
+
+        assert!(name.len() >= 64 && name.is_ascii(), "{name}");
+        assert!(!name.contains('/'), "{name}");
+        Verdict::Taken
+    });
+}

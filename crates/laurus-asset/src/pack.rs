@@ -1,3 +1,6 @@
+#[cfg(test)]
+pub mod sealing;
+
 use std::{
     collections::BTreeMap,
     fs::File,

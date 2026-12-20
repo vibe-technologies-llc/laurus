@@ -3,6 +3,8 @@ mod dds;
 mod error;
 pub mod files;
 mod folder;
+#[cfg(test)]
+mod fuzzed;
 mod gltf;
 mod library;
 mod model;

@@ -47,7 +47,7 @@ pub const PICTURES: Shelf = Shelf {
 pub struct Shelf {
     pub folder: &'static str,
     kind: Kind,
-    steps: &'static [Step],
+    pub steps: &'static [Step],
     says_how_since: u32,
     today: &'static [u32],
 }

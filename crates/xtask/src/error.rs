@@ -59,6 +59,12 @@ pub enum Error {
     MetadataShape { field: &'static str },
     #[error("`--days` takes a whole number of days, not `{word}`")]
     NotADay { word: String },
+    #[error("`--for` takes a number of inputs or a time as 30s, 10m or 1h, not `{word}`")]
+    NotABudget { word: String },
+    #[error("`--seed` takes a whole number, not `{word}`")]
+    NotASeed { word: String },
+    #[error("`--play` gives an input to one target, and none is named")]
+    NothingToPlayTo,
     #[error("`{flag}` takes a value")]
     NoValue { flag: &'static str },
     #[error("{path} is not inside the target folder of a worktree; nothing there is removed")]

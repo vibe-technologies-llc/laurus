@@ -42,7 +42,7 @@ pub struct Swept {
     pub bytes_kept: u64,
 }
 
-enum Named {
+pub enum Named {
     Whole([u8; BYTES_OF_A_NAME]),
     Unfinished,
 }
@@ -109,7 +109,7 @@ fn name_in(hex: &str) -> Option<[u8; BYTES_OF_A_NAME]> {
     Some(name)
 }
 
-fn is_of_an_unfinished_one(said: &str) -> bool {
+pub fn is_of_an_unfinished_one(said: &str) -> bool {
     let is_a_number =
         |part: &str| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit());
 
@@ -118,7 +118,7 @@ fn is_of_an_unfinished_one(said: &str) -> bool {
         .is_some_and(|(process, nth)| is_a_number(process) && is_a_number(nth))
 }
 
-fn named_as_ours(file: &str) -> Option<Named> {
+pub fn named_as_ours(file: &str) -> Option<Named> {
     match file.split_once('.') {
         None => name_in(file).map(Named::Whole),
 

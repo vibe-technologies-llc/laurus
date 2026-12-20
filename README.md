@@ -34,6 +34,7 @@ built in its editor, and a game has a menu for its graphics, sound and controls 
 ```sh
 cargo xtask check            # format, advisories, clippy and tests
 cargo xtask check --changed  # clippy and tests only of the crates a change reaches
+cargo xtask fuzz --for 10m   # broken input for every decoder, ten minutes each
 cargo xtask sweep            # how large the build folders of the worktrees are, and what is stale
 cargo xtask help             # the other tasks
 ```
@@ -45,6 +46,9 @@ There is no CI; `cargo xtask check` is the gate.
 - `LAURUS_GPU`, `LAURUS_HOSTED_COMPOSITOR` and `LAURUS_HOSTED_SOUND` set to `skip` pass over the
   tests that need a GPU, a compositor or a sound server
 - `LAURUS_FSR` names the folder the tests look for AMD's FSR libraries in, before the data folder
+- `LAURUS_FUZZ` is how long each target is fuzzed, as `30s`, `10m` or `1h`, or how many inputs it is
+  given, and `LAURUS_FUZZ_SEED` where its dice begin; `LAURUS_FUZZ_INPUT` names one input to give it
+  instead. `cargo xtask fuzz` sets the three, and the fuzzer sets `LAURUS_FUZZ_WITHIN` for itself
 - `LAURUS_VIRTUAL_PAD`, when set, runs the tests over virtual gamepads of the kernel's, which the
   desktop sees too
 - `LAURUS_LOG` says what the game and the editor log: `warn` (the default),

@@ -13,6 +13,7 @@ pub const MEMBERS_FOLDER: &str = "crates";
 
 const LIBRARY: &str = "src/lib.rs";
 const DEPENDENCY_TABLES: [&str; 3] = ["dependencies", "dev-dependencies", "build-dependencies"];
+const TABLES_OF_WHAT_SHIPS: [&str; 2] = ["dependencies", "build-dependencies"];
 const INHERITED_FIELDS: [&str; 3] = ["version", "edition", "license"];
 const MINIMUM_TOOLCHAIN: &str = "rust-version";
 const PARTS_OF_A_VERSION: usize = 3;
@@ -46,6 +47,14 @@ impl Manifest {
     }
 
     pub fn dependencies(&self) -> Vec<(&str, &Value)> {
+        self.declared_in(&DEPENDENCY_TABLES)
+    }
+
+    pub fn ships_with(&self) -> Vec<(&str, &Value)> {
+        self.declared_in(&TABLES_OF_WHAT_SHIPS)
+    }
+
+    fn declared_in(&self, kinds: &[&str]) -> Vec<(&str, &Value)> {
         let targets = self
             .table
             .get("target")
@@ -56,7 +65,7 @@ impl Manifest {
 
         std::iter::once(&self.table)
             .chain(targets)
-            .flat_map(|table| DEPENDENCY_TABLES.iter().filter_map(|kind| table.get(*kind)))
+            .flat_map(|table| kinds.iter().filter_map(|kind| table.get(*kind)))
             .filter_map(Value::as_table)
             .flat_map(|declared| declared.iter().map(|(name, value)| (name.as_str(), value)))
             .collect()

@@ -1,0 +1,17 @@
+[package]
+name = "laurus-fuzz"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+doctest = false
+
+[dependencies]
+parking_lot.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+rustix = { workspace = true, features = ["process"] }
+
+[lints]
+workspace = true

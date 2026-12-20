@@ -21,6 +21,9 @@ crate, so a broken engine crate never stops the gate from building. The alias is
   audit`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo nextest run
   --workspace` (`the_gate_formats_audits_lints_and_tests_in_that_order`). It never rewrites
   what it checks. `fmt [--check]`, `audit`, `lint` and `test [-- <nextest args>]` run one step.
+- **`fuzz [name] [--for 10m] [--seed n] [--play file]`** runs the tests of the nextest profile `fuzz`,
+  which are those of every module named `fuzzed`, and streams what they say (`fuzzing.md`). A step carries what
+  it sets in the environment beside its arguments (`given`).
 - **`--changed` narrows `lint`, `test` and `check`** to what a change reaches, for the work between
   gates; the gate before a push stays whole. See *Narrowing to a change*.
 - **`sweep` lists, and with `--remove` frees, the stale of every worktree's `target`.** See

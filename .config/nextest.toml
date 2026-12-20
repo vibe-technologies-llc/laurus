@@ -4,3 +4,9 @@ dir = "target/nextest"
 [profile.default]
 fail-fast = false
 slow-timeout = { period = "30s", terminate-after = 10 }
+
+[profile.fuzz]
+default-filter = "test(/(^|::)fuzzed::/)"
+slow-timeout = "1h"
+success-output = "immediate"
+failure-output = "immediate"

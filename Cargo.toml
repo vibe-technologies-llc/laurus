@@ -8,6 +8,7 @@ members = [
     "crates/laurus-core",
     "crates/laurus-editor",
     "crates/laurus-evdev",
+    "crates/laurus-fuzz",
     "crates/laurus-input",
     "crates/laurus-interface",
     "crates/laurus-pe",
@@ -78,6 +79,7 @@ laurus-asset = { version = "0.1.0", path = "crates/laurus-asset" }
 laurus-audio = { version = "0.1.0", path = "crates/laurus-audio" }
 laurus-color = { version = "0.1.0", path = "crates/laurus-color" }
 laurus-evdev = { version = "0.1.0", path = "crates/laurus-evdev" }
+laurus-fuzz = { version = "0.1.0", path = "crates/laurus-fuzz" }
 laurus-input = { version = "0.1.0", path = "crates/laurus-input" }
 laurus-interface = { version = "0.1.0", path = "crates/laurus-interface" }
 laurus-pe = { version = "0.1.0", path = "crates/laurus-pe" }
@@ -142,6 +144,9 @@ debug = false
 opt-level = 3
 
 [profile.dev.package.laurus-audio]
+opt-level = 3
+
+[profile.dev.package.laurus-fuzz]
 opt-level = 3
 
 [profile.release]

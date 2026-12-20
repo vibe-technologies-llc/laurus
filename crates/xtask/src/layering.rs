@@ -7,6 +7,7 @@ pub type Allowed<'a> = &'a [(&'a str, &'a [&'a str])];
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Stray {
     Edge { from: String, to: String },
+    Shipped { from: String, to: String },
     Unplanned { member: String },
     Unbuilt { planned: String },
 }
@@ -17,6 +18,11 @@ impl fmt::Display for Stray {
             Self::Edge { from, to } => write!(
                 formatter,
                 "{from} reaches {to}, which the graph does not allow it"
+            ),
+
+            Self::Shipped { from, to } => write!(
+                formatter,
+                "{from} ships with {to}, which is for its tests alone"
             ),
 
             Self::Unplanned { member } => {
@@ -64,4 +70,23 @@ pub fn strays(workspace: &Workspace, allowed: Allowed<'_>) -> Vec<Stray> {
     }
 
     found
+}
+
+pub fn shipped_though_for_tests(workspace: &Workspace, for_tests: &[&str]) -> Vec<Stray> {
+    workspace
+        .members
+        .iter()
+        .flat_map(|member| {
+            let from = member.name().unwrap_or_default();
+
+            member
+                .ships_with()
+                .into_iter()
+                .filter(|(to, _)| for_tests.contains(to))
+                .map(move |(to, _)| Stray::Shipped {
+                    from: from.to_owned(),
+                    to: to.to_owned(),
+                })
+        })
+        .collect()
 }

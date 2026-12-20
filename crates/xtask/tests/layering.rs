@@ -1,5 +1,5 @@
 use xtask::{
-    layering::{Allowed, Stray, strays},
+    layering::{Allowed, Stray, shipped_though_for_tests, strays},
     manifests::Workspace,
 };
 
@@ -52,7 +52,10 @@ const ALLOWED: Allowed<'static> = &[
     ("laurus-physics", &["laurus-core", "laurus-scene"]),
     ("laurus-interface", &["laurus-core", "laurus-scene"]),
     ("laurus-scene", &["laurus-core", "laurus-asset"]),
-    ("laurus-asset", &["laurus-core", "laurus-color"]),
+    (
+        "laurus-asset",
+        &["laurus-core", "laurus-color", "laurus-fuzz"],
+    ),
     (
         "laurus-render",
         &[
@@ -86,8 +89,10 @@ const ALLOWED: Allowed<'static> = &[
     ("laurus-pipewire", &["laurus-core", "laurus-audio"]),
     ("laurus-script", &["laurus-core", "laurus-scene"]),
     ("laurus-core", &[]),
+    ("laurus-fuzz", &[]),
     ("xtask", &[]),
 ];
+const FOR_TESTS: [&str; 1] = ["laurus-fuzz"];
 const SMALL: Allowed<'static> = &[("laurus-core", &[]), ("laurus-vk", &["laurus-core"])];
 
 #[test]
@@ -104,6 +109,39 @@ fn no_crate_reaches_one_the_graph_keeps_from_it() {
         "the crate graph is broken:\n{}",
         found.join("\n")
     );
+}
+
+#[test]
+fn nothing_that_ships_carries_what_is_for_tests() {
+    let workspace = Workspace::read(&crate::root()).expect("the workspace's manifests");
+
+    assert_eq!(shipped_though_for_tests(&workspace, &FOR_TESTS), []);
+}
+
+#[test]
+fn a_crate_for_tests_is_refused_in_any_table_of_what_ships() {
+    let tables = [
+        ("dependencies", true),
+        ("build-dependencies", true),
+        ("target.'cfg(unix)'.dependencies", true),
+        ("dev-dependencies", false),
+    ];
+
+    for (table, is_refused) in tables {
+        let core = format!("{CORE_MANIFEST}\n[{table}]\nlaurus-vk.workspace = true\n")
+            .replace("[dependencies]\nthiserror.workspace = true\n\n", "");
+        let found = shipped_though_for_tests(
+            &workspace(ROOT_MANIFEST, &core, VK_MANIFEST),
+            &["laurus-vk"],
+        );
+
+        let refused = Stray::Shipped {
+            from: "laurus-core".to_owned(),
+            to: "laurus-vk".to_owned(),
+        };
+
+        assert_eq!(found.contains(&refused), is_refused, "{table}");
+    }
 }
 
 #[test]

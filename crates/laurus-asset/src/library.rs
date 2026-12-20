@@ -1,5 +1,5 @@
-mod shelf;
-mod sweep;
+pub mod shelf;
+pub mod sweep;
 
 use std::{
     fmt::Write as _,

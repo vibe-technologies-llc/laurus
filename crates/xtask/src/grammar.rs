@@ -1,3 +1,5 @@
+use std::path::{self, PathBuf};
+
 use xtask::{Error, Result};
 
 use crate::run::Output;
@@ -9,8 +11,9 @@ tasks:
   fmt [--check]             rust-formatter over the workspace
   audit                     cargo audit over Cargo.lock against the advisory database
   lint                      cargo clippy over the workspace and every target, -D warnings
-  test [-- <nextest args>]  cargo nextest run over the workspace
+  test [-- <nextest args>]  cargo nextest run over the workspace; fuzz takes them too
   check                     fmt --check, audit, lint and test: the gate before a push
+  fuzz [name]               broken input for every decoder, or for the targets a name is in
   sweep                     how large the target folders of the worktrees are, and what is stale
   help                      this
 
@@ -18,6 +21,10 @@ flags:
   --changed                 lint, test and check: only the crates a change reaches, and the
                             crates that depend on them, against the upstream branch; audit
                             only where a manifest or Cargo.lock changed; formatting stays whole
+  --for <time>              fuzz: how long each target runs, as 30s, 10m or 1h, or the number
+                            of inputs it is given (default 1m)
+  --seed <n>                fuzz: where the dice begin, to run again what a run printed
+  --play <file>             fuzz: give the one target named an input that was left behind
   --remove                  sweep: remove what is stale; without it sweep only lists
   --days <n>                sweep: stale is superseded or not touched for n days (default 3)
   --keep-going              run every step though one fails
@@ -29,6 +36,9 @@ const PASSED_ON: &str = "--";
 const CHANGED: &str = "--changed";
 const REMOVE: &str = "--remove";
 const DAYS: &str = "--days";
+const FOR: &str = "--for";
+const SEED: &str = "--seed";
+const PLAY: &str = "--play";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Task {
@@ -37,17 +47,19 @@ pub enum Task {
     Lint,
     Test,
     Check,
+    Fuzz,
     Sweep,
     Help,
 }
 
 impl Task {
-    const ALL: [Self; 7] = [
+    const ALL: [Self; 8] = [
         Self::Format,
         Self::Audit,
         Self::Lint,
         Self::Test,
         Self::Check,
+        Self::Fuzz,
         Self::Sweep,
         Self::Help,
     ];
@@ -59,6 +71,7 @@ impl Task {
             Self::Lint => "lint",
             Self::Test => "test",
             Self::Check => "check",
+            Self::Fuzz => "fuzz",
             Self::Sweep => "sweep",
             Self::Help => "help",
         }
@@ -69,6 +82,14 @@ impl Task {
     }
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Fuzzing {
+    pub name: Option<String>,
+    pub budget: Option<String>,
+    pub seed: Option<u64>,
+    pub play: Option<PathBuf>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Asked {
     pub task: Task,
@@ -76,6 +97,7 @@ pub struct Asked {
     pub changed: bool,
     pub remove: bool,
     pub days: Option<u64>,
+    pub fuzzing: Fuzzing,
     pub keep_going: bool,
     pub output: Output,
     pub passed_on: Vec<String>,
@@ -89,6 +111,7 @@ pub fn parsed(words: impl IntoIterator<Item = String>) -> Result<Asked> {
     let mut changed = false;
     let mut remove = false;
     let mut days = None;
+    let mut fuzzing = Fuzzing::default();
     let mut keep_going = false;
     let mut verbose = false;
     let mut help = false;
@@ -101,11 +124,15 @@ pub fn parsed(words: impl IntoIterator<Item = String>) -> Result<Asked> {
             CHANGED => changed = true,
             REMOVE => remove = true,
             DAYS => days = Some(days_of(words.next())?),
+            FOR => fuzzing.budget = Some(budget_of(words.next())?),
+            SEED => fuzzing.seed = Some(seed_of(words.next())?),
+            PLAY => fuzzing.play = Some(file_of(words.next())?),
             "--keep-going" => keep_going = true,
             "-v" | "--verbose" => verbose = true,
             "-h" | "--help" => help = true,
             flag if flag.starts_with('-') => return Err(Error::UnknownFlag { flag: word }),
             name => match (task, Task::named(name)) {
+                (Some(Task::Fuzz), _) if fuzzing.name.is_none() => fuzzing.name = Some(word),
                 (None, Some(named)) => task = Some(named),
                 (None, None) => return Err(Error::UnknownTask { word }),
                 (Some(_), _) => return Err(Error::SecondTask { word }),
@@ -147,7 +174,24 @@ pub fn parsed(words: impl IntoIterator<Item = String>) -> Result<Asked> {
         });
     }
 
-    if passed_on.is_some() && !matches!(task, Task::Test | Task::Help) {
+    for (flag, is_given) in [
+        (FOR, fuzzing.budget.is_some()),
+        (SEED, fuzzing.seed.is_some()),
+        (PLAY, fuzzing.play.is_some()),
+    ] {
+        if is_given && !matches!(task, Task::Fuzz | Task::Help) {
+            return Err(Error::NotForTask {
+                flag,
+                task: task.word(),
+            });
+        }
+    }
+
+    if fuzzing.play.is_some() && fuzzing.name.is_none() {
+        return Err(Error::NothingToPlayTo);
+    }
+
+    if passed_on.is_some() && !matches!(task, Task::Test | Task::Fuzz | Task::Help) {
         return Err(Error::NotForTask {
             flag: PASSED_ON,
             task: task.word(),
@@ -160,8 +204,9 @@ pub fn parsed(words: impl IntoIterator<Item = String>) -> Result<Asked> {
         changed,
         remove,
         days,
+        fuzzing,
         keep_going,
-        output: if verbose {
+        output: if verbose || task == Task::Fuzz {
             Output::Streamed
         } else {
             Output::Kept
@@ -176,11 +221,36 @@ fn days_of(word: Option<String>) -> Result<u64> {
     word.parse().map_err(|_| Error::NotADay { word })
 }
 
+fn budget_of(word: Option<String>) -> Result<String> {
+    let word = word.ok_or(Error::NoValue { flag: FOR })?;
+    let digits = word.strip_suffix(['s', 'm', 'h']).unwrap_or(&word);
+
+    if digits.parse::<u32>().is_ok() {
+        Ok(word)
+    } else {
+        Err(Error::NotABudget { word })
+    }
+}
+
+fn seed_of(word: Option<String>) -> Result<u64> {
+    let word = word.ok_or(Error::NoValue { flag: SEED })?;
+
+    word.parse().map_err(|_| Error::NotASeed { word })
+}
+
+fn file_of(word: Option<String>) -> Result<PathBuf> {
+    let file = PathBuf::from(word.ok_or(Error::NoValue { flag: PLAY })?);
+
+    path::absolute(&file).map_err(|source| Error::Read { path: file, source })
+}
+
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
+
     use xtask::Error;
 
-    use super::{Asked, Task, parsed};
+    use super::{Asked, Fuzzing, Task, parsed};
     use crate::run::Output;
 
     fn asked(words: &[&str]) -> Result<Asked, Error> {
@@ -199,6 +269,7 @@ mod tests {
                 changed: false,
                 remove: false,
                 days: None,
+                fuzzing: Fuzzing::default(),
                 keep_going: false,
                 output: Output::Kept,
                 passed_on: Vec::new(),
@@ -344,5 +415,87 @@ mod tests {
             asked(&["sweep", "--days", "0"]).expect("a task").days,
             Some(0)
         );
+    }
+
+    #[test]
+    fn fuzz_takes_a_name_a_budget_a_seed_and_what_is_passed_on() {
+        let words = [
+            "fuzz",
+            "packs",
+            "--for",
+            "10m",
+            "--seed",
+            "7",
+            "--",
+            "-p",
+            "laurus-asset",
+        ];
+        let fuzz = asked(&words).expect("a task");
+
+        assert_eq!(
+            fuzz.fuzzing,
+            Fuzzing {
+                name: Some("packs".to_owned()),
+                budget: Some("10m".to_owned()),
+                seed: Some(7),
+                play: None,
+            }
+        );
+        assert_eq!(fuzz.passed_on, ["-p", "laurus-asset"]);
+        assert_eq!(fuzz.output, Output::Streamed);
+        assert_eq!(
+            asked(&["fuzz"]).expect("a task").fuzzing,
+            Fuzzing::default()
+        );
+        assert!(matches!(
+            asked(&["fuzz", "packs", "models"]),
+            Err(Error::SecondTask { word }) if word == "models"
+        ));
+        assert!(matches!(
+            asked(&["test", "--for", "10m"]),
+            Err(Error::NotForTask {
+                flag: "--for",
+                task: "test"
+            })
+        ));
+    }
+
+    #[test]
+    fn a_budget_is_a_number_of_inputs_or_a_time_and_a_seed_a_whole_number() {
+        for sound in ["5000", "30s", "10m", "1h"] {
+            assert!(asked(&["fuzz", "--for", sound]).is_ok(), "{sound}");
+        }
+
+        for word in ["soon", "", "m", "10d", "-1", "1.5h"] {
+            assert!(
+                matches!(
+                    asked(&["fuzz", "--for", word]),
+                    Err(Error::NotABudget { .. })
+                ),
+                "{word}"
+            );
+        }
+
+        assert!(matches!(
+            asked(&["fuzz", "--for"]),
+            Err(Error::NoValue { flag: "--for" })
+        ));
+        assert!(matches!(
+            asked(&["fuzz", "--seed", "x"]),
+            Err(Error::NotASeed { word }) if word == "x"
+        ));
+    }
+
+    #[test]
+    fn an_input_is_played_to_a_target_that_is_named() {
+        let fuzz = asked(&["fuzz", "packs", "--play", "left/behind"]).expect("a task");
+        let play = fuzz.fuzzing.play.expect("a file");
+
+        assert!(play.is_absolute());
+        assert!(play.ends_with(Path::new("left/behind")));
+        assert!(matches!(
+            asked(&["fuzz", "--play", "left/behind"]),
+            Err(Error::NothingToPlayTo)
+        ));
     }
 }

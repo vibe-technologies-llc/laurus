@@ -1,15 +1,20 @@
+use std::{ffi::OsString, path::PathBuf};
+
 use xtask::{
     Tool,
     changes::{Reach, Scope},
 };
 
-use crate::grammar::{Asked, Task};
+use crate::grammar::{Asked, Fuzzing, Task};
+
+const FUZZED_FOR_UNLESS_SAID: &str = "1m";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Step {
     pub name: &'static str,
     pub program: Program,
     pub args: Vec<String>,
+    pub given: Vec<(&'static str, OsString)>,
     pub needs: Option<Tool>,
     pub summary: Summary,
 }
@@ -24,6 +29,7 @@ impl Step {
             name,
             program,
             args: args.into_iter().map(Into::into).collect(),
+            given: Vec::new(),
             needs: None,
             summary: Summary::Nothing,
         }
@@ -63,6 +69,7 @@ pub fn of(asked: &Asked, reach: &Reach) -> Vec<Step> {
         Task::Audit => vec![audit()],
         Task::Lint => lint(&reach.scope).into_iter().collect(),
         Task::Test => test(&reach.scope, &asked.passed_on).into_iter().collect(),
+        Task::Fuzz => vec![fuzz(&asked.fuzzing, &asked.passed_on)],
         Task::Check => [
             Some(format(true)),
             reach.audit.then(audit),
@@ -126,9 +133,36 @@ fn test(scope: &Scope, passed_on: &[String]) -> Option<Step> {
     Some(step)
 }
 
+fn fuzz(fuzzing: &Fuzzing, passed_on: &[String]) -> Step {
+    let mut step = Step::new(
+        "fuzzing",
+        Program::Cargo,
+        ["nextest", "run", "--profile", "fuzz"],
+    )
+    .needing(Tool::Nextest);
+
+    if passed_on.is_empty() {
+        step.args.push("--workspace".to_owned());
+    }
+
+    let budget = fuzzing.budget.as_deref().unwrap_or(FUZZED_FOR_UNLESS_SAID);
+    let seed = fuzzing.seed.map(|seed| seed.to_string().into());
+    let play = fuzzing.play.clone().map(PathBuf::into_os_string);
+
+    step.args.extend(fuzzing.name.clone());
+    step.args.extend(passed_on.iter().cloned());
+    step.given.push(("LAURUS_FUZZ", budget.into()));
+    step.given
+        .extend(seed.map(|seed| ("LAURUS_FUZZ_SEED", seed)));
+    step.given
+        .extend(play.map(|play| ("LAURUS_FUZZ_INPUT", play)));
+
+    step
+}
+
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeSet;
+    use std::{collections::BTreeSet, path::PathBuf};
 
     use xtask::{
         Tool,
@@ -137,7 +171,7 @@ mod tests {
 
     use super::{Program, of};
     use crate::{
-        grammar::{Asked, Task},
+        grammar::{Asked, Fuzzing, Task},
         run::Output,
     };
 
@@ -148,6 +182,7 @@ mod tests {
             changed: false,
             remove: false,
             days: None,
+            fuzzing: Fuzzing::default(),
             keep_going: false,
             output: Output::Kept,
             passed_on: Vec::new(),
@@ -201,6 +236,39 @@ mod tests {
         };
 
         assert_eq!(lines(&narrowed), ["cargo nextest run -p xtask"]);
+    }
+
+    #[test]
+    fn fuzzing_runs_the_targets_alone_for_as_long_as_was_asked() {
+        let whole = of(&asked(Task::Fuzz), &Reach::whole());
+        let narrowed = Asked {
+            fuzzing: Fuzzing {
+                name: Some("packs".to_owned()),
+                budget: Some("10m".to_owned()),
+                seed: Some(7),
+                play: Some(PathBuf::from("/left/behind")),
+            },
+            passed_on: vec!["-p".to_owned(), "laurus-asset".to_owned()],
+            ..asked(Task::Fuzz)
+        };
+
+        assert_eq!(
+            whole[0].args,
+            ["nextest", "run", "--profile", "fuzz", "--workspace"]
+        );
+        assert_eq!(whole[0].given, [("LAURUS_FUZZ", "1m".into())]);
+        assert_eq!(
+            lines(&narrowed),
+            ["cargo nextest run --profile fuzz packs -p laurus-asset"]
+        );
+        assert_eq!(
+            of(&narrowed, &Reach::whole())[0].given,
+            [
+                ("LAURUS_FUZZ", "10m".into()),
+                ("LAURUS_FUZZ_SEED", "7".into()),
+                ("LAURUS_FUZZ_INPUT", "/left/behind".into()),
+            ]
+        );
     }
 
     #[test]

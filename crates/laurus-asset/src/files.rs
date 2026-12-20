@@ -106,8 +106,10 @@ pub fn opened(path: &Path) -> io::Result<Opened> {
 }
 
 pub fn read(path: &Path) -> io::Result<Vec<u8>> {
-    let mut file = opened(path)?;
+    whole(opened(path)?)
+}
 
+pub fn whole(mut file: Opened) -> io::Result<Vec<u8>> {
     let mut bytes = Vec::with_capacity(usize::try_from(file.length()?).unwrap_or(0));
 
     file.read_to_end(&mut bytes)?;

@@ -176,6 +176,8 @@ and `CLAUDE.md` in the same commit, and says why in the commit message.
   back triangles and a sheet, and `laurus-runtime` lays them over the world.
 - `laurus-wayland`, `laurus-evdev` and `laurus-pipewire` are reached by `laurus-runtime` alone.
 - `laurus-shader` and `xtask` reach no workspace crate: they are tools of the build.
+- `laurus-fuzz` reaches no workspace crate, and whoever reads what it did not write reaches it as a
+  dev-dependency alone (`fuzzing.md`): `nothing_that_ships_carries_what_is_for_tests` refuses it in every other table.
 
 ## The unsafe exception
 
