@@ -32,6 +32,7 @@ const NUMBERS: [&str; 26] = [
     "nan",
     "inf",
 ];
+const TIMES: [f64; 8] = [-1.0, 0.001, 0.1, 0.5, 3.0, 10.0, 1e3, 1e6];
 const ODDITIES: [&str; 20] = [
     "\0",
     "\u{FEFF}",
@@ -178,6 +179,13 @@ fn pieces_changed(
 
 fn word_for(here: &str, words: &[String], dice: &mut Dice) -> String {
     let a_number = here.starts_with(|first: char| first.is_ascii_digit());
+
+    if a_number
+        && dice.one_in(2)
+        && let Ok(number) = here.parse::<f64>()
+    {
+        return (number * TIMES[dice.below(TIMES.len())]).to_string();
+    }
 
     if words.is_empty() || (a_number && !dice.one_in(6)) || dice.one_in(6) {
         NUMBERS[dice.below(NUMBERS.len())].to_owned()
