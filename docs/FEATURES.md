@@ -145,9 +145,6 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   (`asset.md`). Left: cooked files in chunks so they stream, and the authored text formats beyond
   the first. Hans's header had no type and one global version, and a changed component vanished
   from every scene.
-- [M] **The cook, further.** Textures and models are cooked by digest into a library
-  (`asset.md`). Left: sweeping out what nothing names any more, a report of what was made, and
-  cooking a whole project ahead of time.
 - [M] **Import, further.** glTF is read (`asset.md`). Left: morph targets, vertex colours,
   texture transforms and a second set of coordinates, sparse and compressed meshes, the other
   material extensions; images that are not glTF's with their colour tags read, and chromatic
@@ -180,6 +177,8 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [S] **Palms between skeletons of other poses**: how a bone is turned about its own length is not seen from where it
   points, and not corrected (`motion.md`).
 - [S · blocked: glTF has no word for a moment of a clip] **Marks a model brings with it.**
+- [S] **Two parts called `slider`**: a joint of `laurus-physics` and a control of `laurus-interface`. The later one registered
+  takes the name in silence, so the joint cannot be written in a scene.
 - [S] **Joints, further** (`physics.md`): a socket that swings only so far, a hinge that closes by itself, and
   joints and the reach of solids drawn in the editor's viewport, which shows only where they stand.
 - [S] **A walk that does more, further** (`physics.md`): a save made on a ladder that comes back holding it; something
@@ -194,8 +193,6 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [S] **Boxes to type in, further** (`interface.md`): what was chosen last pasted by the middle button.
 - [S] **Panels chosen by a click in the editor's viewport** and outlined there, and words shown larger
   as a person asks for it.
-- [S] **Sliders, ticks and buttons that shine**, as panels, words and pictures do, and a picker in the editor for
-  colours outside of BT.709.
 
 ## Editor
 
@@ -212,8 +209,6 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [S] **Pads that claim a gamepad's buttons in the wrong order.** The kernel takes them for known, so they are
   not offered for naming and `pads.toml` does not reach them.
 - [M] **A pad each** for several people at one screen: all the pads there are make one person's today.
-- [S] **Files dropped on the window** from a file manager, as a model brought into the scene; the
-  data device that carries text already is the protocol for it.
 - [S] **Input methods, further** (`platform.md`): the text around the caret told to them, so one can take letters back
   there; and one tried for real, since the tests have a compositor without any.
 - [M] **Tablets**, which a native Wayland client can finally have (hans's window library had
