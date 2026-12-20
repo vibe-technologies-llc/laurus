@@ -1,8 +1,13 @@
+mod beside;
 mod coding;
 mod corner;
 mod hold;
 
 pub use crate::{
+    beside::{
+        BYTES_OF_A_SPOT, BYTES_OF_A_TINT, Beside, Besides, MOST_SETS_BESIDE, Sets, WHITE,
+        packed_spot, packed_tint, unpacked_spot, unpacked_tint,
+    },
     coding::Coding,
     corner::{BYTES_OF_A_CORNER, Corner, Grid, across},
     hold::{BYTES_OF_A_HOLD, Hold},
