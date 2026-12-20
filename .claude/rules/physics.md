@@ -95,6 +95,26 @@ body = {}
   it was first made.
 - **A hinge and a rail have a motor**: the speed they seek and the most they push with; with a `strength` and
   no speed it is a brake.
+- **A hinge closes by itself if it `rests_at` some bearing** (`closers.rs`): drawn there with the `pull` it has a quarter turn
+  away, and less the nearer it is, and `slowed` by a share of what it takes not to swing past. At 1, unsaid, a door just shuts; below,
+  it swings through and comes to rest, as a saloon's does; above, it creeps; at 0 it swings on and on. The share is the same for a
+  light door and a heavy one (`a_closer_slows_a_light_door_and_a_heavy_one_by_the_same_share`), since the damping is worked
+  out from what the leaf weighs about its hinge, again each step, as a hull may come late. What it hangs from is taken to stand
+  still, so between two loose bodies it swings less than said.
+- **The motor has the last word**: while a hinge has any `strength` its closer does nothing, so a brake holds a door open and a
+  script shuts it by taking the strength away (`a_motor_has_the_last_word_over_a_closer_while_it_has_any_strength`).
+  Limits outdo both, and a rest past one presses the door against its stop. It is drawn the shorter way round, even
+  into a limit, so a rest stands no more than half a turn from either.
+- **What has a closer sleeps only once it truly stands still**: what rapier calls still by itself is a door stopped several degrees
+  ajar (`lets_go_of` gives that back).
+- **A socket `leans` so far from the joint's own up and `twists` so far about it**, either way, each a free choice. Both are said
+  of the held thing's own up by its `place`, as a hinge's limits are. The lean is a true cone, rapier's limit of two coupled
+  axes; its limits axis by axis are none. The cone's least is below nought, or what hangs dead straight is
+  locked one way (`within_its_limits_a_socket_swings_as_one_without_them`).
+- **A limit is met once it is passed**, by what is turned through in a quarter of a step: a degree at five radians a
+  second, two in a chain of loose limbs. Upside down there is no telling a twist from a lean, so what `twists` so far and may
+  fall all the way over is given a `leans` too.
+- **A joint that nothing hangs from has no such place**: what it says of angles is from how it stood as it was made.
 - **A rope and a spring go from the joint to the middle of what hangs from them**, and the two still meet each
   other; what the other joints hold does not touch what it is held to.
 - **`breaks_over` is in newtons**, of the pull along and not of the twist. One that breaks says `is_broken` in

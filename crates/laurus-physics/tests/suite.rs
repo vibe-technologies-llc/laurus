@@ -1,9 +1,11 @@
 mod bodies;
 mod climbing;
+mod closing;
 mod crouching;
 mod fluids;
 mod joints;
 mod swimming;
+mod swinging;
 mod thickets;
 mod walkers;
 mod wind;

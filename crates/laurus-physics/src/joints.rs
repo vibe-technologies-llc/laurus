@@ -17,6 +17,7 @@ use rapier3d_f64::prelude::{
 };
 
 use crate::{
+    closers::Closer,
     form::pose,
     physics::{Embodied, Physics, Touches, owner, pose_of, wide},
     sorting::Whereabouts,
@@ -26,6 +27,9 @@ const DEGREES: Kind = Kind::number(-180.0, 180.0, "°");
 const METRES_ALONG: Kind = Kind::number(-1e4, 1e4, "m");
 const METRES_LONG: Kind = Kind::number(0.0, 1e4, "m");
 const NEWTONS: Kind = Kind::number(0.0, 1e12, "N");
+const NEWTON_METRES: Kind = Kind::number(0.0, 1e12, "N·m");
+const DEGREES_EITHER_WAY: Kind = Kind::number(0.0, 180.0, "°");
+const LESS_THAN_ANY_LEAN: f64 = -1.0;
 const FULL_STRENGTH_IS_REACHED_AT: f64 = 0.02;
 
 laurus_scene::part! {
@@ -33,7 +37,10 @@ laurus_scene::part! {
         least: Option<f32> = None, DEGREES;
         most: Option<f32> = None, DEGREES;
         turns: f32 = 0.0, Kind::number(-1e5, 1e5, "°/s");
-        strength: f32 = 0.0, Kind::number(0.0, 1e12, "N·m");
+        strength: f32 = 0.0, NEWTON_METRES;
+        rests_at: Option<f32> = None, DEGREES;
+        pull: f32 = 50.0, NEWTON_METRES;
+        slowed: f32 = 1.0, Kind::number(0.0, 100.0, "");
         breaks_over: Option<f32> = None, NEWTONS;
         is_broken: bool = false, Kind::Flag;
     }
@@ -52,6 +59,8 @@ laurus_scene::part! {
 
 laurus_scene::part! {
     "socket" => Socket {
+        leans: Option<f32> = None, DEGREES_EITHER_WAY;
+        twists: Option<f32> = None, DEGREES_EITHER_WAY;
         breaks_over: Option<f32> = None, NEWTONS;
         is_broken: bool = false, Kind::Flag;
     }
@@ -94,6 +103,10 @@ trait Holds {
     fn is_broken(&self) -> bool;
     fn breaks(&mut self);
     fn holds(&self, meeting: &Meeting) -> GenericJoint;
+
+    fn closer(&self) -> Option<Closer> {
+        None
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -138,15 +151,13 @@ type Breaking<'a> = (
 );
 
 fn joints_are_let_go(mut world: DeferredWorld<'_>, context: HookContext) {
-    let joints: Vec<ImpulseJointHandle> = world
-        .get::<Jointed>(context.entity)
-        .into_iter()
-        .flat_map(|jointed| jointed.0.iter().map(|(_, joint)| *joint))
-        .collect();
+    let held = world
+        .get_mut::<Jointed>(context.entity)
+        .map(|mut jointed| mem::take(&mut jointed.0));
 
     if let Some(mut physics) = world.get_resource_mut::<Physics>() {
-        for joint in joints {
-            physics.world.remove_impulse_joint(joint);
+        for (end, joint) in held.into_iter().flatten() {
+            physics.lets_go_of(joint, end.bodies);
         }
     }
 }
@@ -161,6 +172,10 @@ fn turn_of(of: Pose) -> DQuat {
 
 fn place_of(of: Pose) -> DVec3 {
     wide(of.translation)
+}
+
+fn radians(degrees: f32) -> f64 {
+    f64::from(degrees).to_radians()
 }
 
 impl Meeting {
@@ -184,6 +199,12 @@ impl Meeting {
         let leans = DQuat::from_rotation_arc(axis, (turn_of(back) * axis).normalize());
 
         [along(axis), pose(place_of(back), leans) * along(axis)]
+    }
+
+    fn swung(&self) -> [Pose; 2] {
+        let at = place_of(self.joint_in_other());
+
+        [Pose::IDENTITY, pose(at, DQuat::IDENTITY)]
     }
 
     fn on(&self, axis: DVec3) -> [Pose; 2] {
@@ -210,6 +231,13 @@ fn given_limits(joint: &mut GenericJoint, axis: JointAxis, limits: [Option<f64>;
         let least = least.unwrap_or(-far);
 
         joint.set_limits(axis, [least, most.unwrap_or(far).max(least)]);
+    }
+}
+
+fn given_a_cone_about_up(joint: &mut GenericJoint, leans: f64) {
+    if leans < PI {
+        joint.coupled_axes = JointAxesMask::ANG_X | JointAxesMask::ANG_Z;
+        joint.set_limits(JointAxis::AngX, [LESS_THAN_ANY_LEAN, leans]);
     }
 }
 
@@ -242,8 +270,6 @@ impl Holds for Hinge {
     breaks!();
 
     fn holds(&self, meeting: &Meeting) -> GenericJoint {
-        let radians = |degrees: f32| f64::from(degrees).to_radians();
-
         let mut joint = meeting.framed(
             JointAxesMask::LOCKED_REVOLUTE_AXES,
             meeting.about(DVec3::NEG_Y),
@@ -263,6 +289,16 @@ impl Holds for Hinge {
         );
 
         joint
+    }
+
+    fn closer(&self) -> Option<Closer> {
+        let rests_at = self.rests_at.filter(|_| self.strength <= 0.0)?;
+
+        Closer::pulling(
+            radians(rests_at),
+            f64::from(self.pull),
+            f64::from(self.slowed),
+        )
     }
 }
 
@@ -293,10 +329,17 @@ impl Holds for Socket {
     breaks!();
 
     fn holds(&self, meeting: &Meeting) -> GenericJoint {
-        meeting.framed(
-            JointAxesMask::LOCKED_SPHERICAL_AXES,
-            [Pose::IDENTITY, meeting.joint_in_other()],
-        )
+        let mut joint = meeting.framed(JointAxesMask::LOCKED_SPHERICAL_AXES, meeting.swung());
+
+        if let Some(leans) = self.leans.map(radians) {
+            given_a_cone_about_up(&mut joint, leans);
+        }
+
+        if let Some(twists) = self.twists.map(radians) {
+            joint.set_limits(JointAxis::AngY, [-twists, twists]);
+        }
+
+        joint
     }
 }
 
@@ -472,17 +515,25 @@ pub fn joints_hold(
                 .as_ref()
                 .is_some_and(|jointed| jointed.0.iter().map(|(end, _)| end).eq(&wanted));
 
+        let closer = how.closer();
+
         if goes_on {
+            if let (Some(closer), Some(jointed)) = (closer, jointed) {
+                for (end, joint) in &jointed.0 {
+                    physics.pulls_to_rest(*joint, end.bodies, &closer);
+                }
+            }
+
             continue;
         }
 
         let before = jointed.map(|mut jointed| mem::take(&mut jointed.0));
 
-        for (_, joint) in before.into_iter().flatten() {
-            physics.world.remove_impulse_joint(joint);
+        for (end, joint) in before.into_iter().flatten() {
+            physics.lets_go_of(joint, end.bodies);
         }
 
-        let held = wanted
+        let held: Vec<(End, ImpulseJointHandle)> = wanted
             .into_iter()
             .map(|end| {
                 let joint = how.holds(&ends.meeting(entity, end, &physics));
@@ -491,6 +542,12 @@ pub fn joints_hold(
                 (end, physics.world.insert_impulse_joint(one, other, joint))
             })
             .collect();
+
+        if let Some(closer) = closer {
+            for (end, joint) in &held {
+                physics.pulls_to_rest(*joint, end.bodies, &closer);
+            }
+        }
 
         commands.entity(entity).insert(Jointed(held));
     }
