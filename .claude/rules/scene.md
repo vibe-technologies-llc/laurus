@@ -324,6 +324,8 @@ session has one: a capture, a stage played by itself and a `Scenario` are told h
 - **`tears` lets a game's pictures tear** (`TEARS`, *Allow tearing*): off unless a person asks, for a game that is played and never in
   the editor. The compositor tears only what fills the screen
   (`pictures_wait_their_turn_until_a_person_lets_them_tear_and_again_once_they_do_not`).
+- **`--unpaced` is for measuring** (`Session::unpaced`): no display is waited for and no limit kept, and with `--frames n` it says how long a frame took
+  (`a_session_that_is_not_paced_draws_more_than_the_display_shows`).
 
 ## Staging
 

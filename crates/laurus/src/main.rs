@@ -199,6 +199,7 @@ mod here {
 
             Asked::Window {
                 frames,
+                is_unpaced,
                 scene,
                 view,
                 shows,
@@ -217,19 +218,40 @@ mod here {
                     .upscaled_by(upscaler, &folders)?
                     .with_sound(&request.title);
 
+                if is_unpaced {
+                    session = session.unpaced();
+                }
+
                 if let Some(scene) = scene {
                     session.play(&scene, view.as_deref(), folders, || Ok(Game::default()))?;
                 }
 
                 let mut looking = Looking::at(shows);
 
-                if let Some(mut left) = frames {
+                if let Some(frames) = frames {
+                    let mut left = frames;
+                    let mut began = Instant::now();
+
                     while left > 0 {
                         match session.frame_under(&mut looking)? {
                             Step::Closed => return Err(Error::ClosedEarly { left }),
                             Step::Drew(Drawn::Presented) if session.is_playing() => left -= 1,
                             Step::Drew(_) => {}
                         }
+
+                        if left == frames {
+                            began = Instant::now();
+                        }
+                    }
+
+                    if is_unpaced {
+                        let took = began.elapsed();
+
+                        println!(
+                            "{frames} frames in {:.2} s, {:.2} ms each",
+                            took.as_secs_f64(),
+                            took.as_secs_f64() * 1e3 / f64::from(frames)
+                        );
                     }
                 } else {
                     session.run_under(&mut looking)?;

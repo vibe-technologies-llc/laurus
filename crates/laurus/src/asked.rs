@@ -24,6 +24,7 @@ const LONGEST_PLAYED: Duration = Duration::from_secs(3600);
 
 pub const HELP: &str =
     "laurus [scene] [--frames n] [--view name] [--shows aspect] [--upscaler fsr|laurus]
+       [--unpaced]
 laurus new <folder>
 laurus export [project] [--out folder]
 laurus cook [project]
@@ -43,6 +44,10 @@ laurus scripting
 A scene is a path to its file, the name of one in the scenes folder, or the folder of a
 project, which says what it opens. With none, the project one stands in is opened.
 In a window --frames closes the game after that many presented frames of the scene.
+With --unpaced it waits for no display and keeps to no limit, and what is drawn too soon to be seen is
+thrown away: it is for measuring, and with --frames it says how long they took.
+A game shows every picture whole. With tears = true in preferences.toml, or Allow tearing in its
+settings, one that fills the screen is shown as soon as it is drawn, over half of the one before.
 New begins a project: a scene to walk about in and a few plain shapes to build with.
 
 Hills writes the heights of hills that rain has worn, for a terrain to be laid out by: as many
@@ -146,6 +151,7 @@ pub enum Asked {
 
     Window {
         frames: Option<u32>,
+        is_unpaced: bool,
         scene: Option<PathBuf>,
         view: Option<String>,
         shows: Option<Aspect>,
@@ -175,6 +181,7 @@ struct Options {
     words: Vec<String>,
     view: Option<String>,
     frames: Option<u32>,
+    is_unpaced: bool,
     pace: Option<f32>,
     traced: Option<u32>,
     size: Option<[u32; 2]>,
@@ -276,6 +283,7 @@ impl Options {
             match word.as_str() {
                 "--view" => options.view = Some(value()?),
                 "--hdr" => options.hdr = true,
+                "--unpaced" => options.is_unpaced = true,
                 "--times" => options.times = true,
                 "--remove" => options.removes = true,
                 "--out" => options.out = Some(value()?.into()),
@@ -407,6 +415,7 @@ impl Asked {
 
             [] => Ok(Self::Window {
                 frames: options.frames,
+                is_unpaced: options.is_unpaced,
                 scene: None,
                 view: options.view,
                 shows: options.shows,
@@ -465,6 +474,7 @@ impl Asked {
 
             [named] => Ok(Self::Window {
                 frames: options.frames,
+                is_unpaced: options.is_unpaced,
                 scene: Some(scene(named)),
                 view: options.view,
                 shows: options.shows,
@@ -495,6 +505,7 @@ mod tests {
     fn a_name_is_a_scene_in_the_folder_of_them_and_a_file_is_itself() {
         let window = |path: &str| Asked::Window {
             frames: None,
+            is_unpaced: false,
             scene: Some(PathBuf::from(path)),
             view: None,
             shows: None,
@@ -506,6 +517,19 @@ mod tests {
             asked("elsewhere/my.toml").unwrap(),
             window("elsewhere/my.toml")
         );
+    }
+
+    #[test]
+    fn a_window_waits_for_its_display_unless_it_is_to_be_measured() {
+        let Ok(Asked::Window {
+            frames, is_unpaced, ..
+        }) = asked("bistro --unpaced --frames 600")
+        else {
+            panic!("a window was asked for");
+        };
+
+        assert_eq!(frames, Some(600));
+        assert!(is_unpaced);
     }
 
     #[test]
