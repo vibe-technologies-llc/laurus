@@ -1,17 +1,124 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
-    fs,
-    path::PathBuf,
+    fs, io,
+    path::{Path, PathBuf},
     process,
-    sync::Arc,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, AtomicUsize, Ordering},
+    },
+    thread::{sleep, spawn},
+    time::{Duration, Instant},
 };
 
 use glam::DVec3;
-use laurus_asset::Heights;
+use laurus_asset::{Heights, write_whole};
 use laurus_runtime::{Folders, Game, Held, PrefabFiles};
 use laurus_scene::{Id, Lamp, Part as _, Place, Registry, Scene, Sky, Value, Written};
 
 use super::{Document, Hand, Hung, Unfit, called_after};
+use crate::error::{Error, Result};
+
+const HILLS: &str = "hills.png";
+const COMES_WITHIN: Duration = Duration::from_secs(20);
+
+struct Gate {
+    open: Arc<AtomicBool>,
+    refuses: Arc<AtomicBool>,
+    began: Arc<AtomicUsize>,
+}
+
+impl Gate {
+    fn closed() -> Self {
+        Self {
+            open: Arc::new(AtomicBool::new(false)),
+            refuses: Arc::new(AtomicBool::new(false)),
+            began: Arc::new(AtomicUsize::new(0)),
+        }
+    }
+
+    fn lets_through(&self) {
+        self.open.store(true, Ordering::SeqCst);
+    }
+
+    fn holds_back(&self) {
+        self.open.store(false, Ordering::SeqCst);
+    }
+
+    fn times_begun(&self) -> usize {
+        self.began.load(Ordering::SeqCst)
+    }
+
+    fn writer(&self) -> impl Fn(&Path, &Heights) -> laurus_asset::Result<()> + Send + Sync + use<> {
+        let (open, refuses, began) = (
+            Arc::clone(&self.open),
+            Arc::clone(&self.refuses),
+            Arc::clone(&self.began),
+        );
+
+        move |path, heights| {
+            began.fetch_add(1, Ordering::SeqCst);
+
+            while !open.load(Ordering::SeqCst) {
+                sleep(Duration::from_millis(1));
+            }
+
+            if refuses.load(Ordering::SeqCst) {
+                return Err(laurus_asset::Error::Writing {
+                    path: path.to_owned(),
+                    source: io::ErrorKind::PermissionDenied.into(),
+                });
+            }
+
+            write_whole(path, &[&heights.as_png()])
+        }
+    }
+}
+
+fn a_document_over_a_picture(scratch: &Scratch, gate: &Gate) -> (Document, Arc<Heights>, PathBuf) {
+    let path = scratch.0.join(HILLS);
+    let first = Arc::new(Heights::made(65, 65, |_, _| 0.1));
+    let mut document = scratch.opened(STREET);
+
+    fs::write(&path, first.as_png()).expect("a picture");
+    document
+        .takes_in_a_picture(HILLS, &path, || Ok(Arc::clone(&first)))
+        .expect("a picture");
+    document.writes_pictures_with(gate.writer());
+
+    (document, first, path)
+}
+
+fn drawn(document: &mut Document, level: f32) -> Arc<Heights> {
+    let before = Arc::clone(document.picture(HILLS).expect("a picture"));
+    let heights = Arc::new(before.filled_like(level));
+
+    document.edit("raise", None, |editing| editing.draw(HILLS, &heights));
+
+    heights
+}
+
+fn written_in(path: &Path) -> Heights {
+    Heights::read(path).expect("a picture")
+}
+
+fn finishes_saving(document: &mut Document) -> Result<()> {
+    let began = Instant::now();
+
+    loop {
+        let finished = document.finishes_saving();
+
+        if let Some(finished) = finished
+            && (finished.is_err() || !document.is_saving())
+        {
+            return finished;
+        }
+
+        assert!(began.elapsed() < COMES_WITHIN, "it never finished");
+
+        sleep(Duration::from_millis(1));
+    }
+}
 
 struct Scratch(PathBuf);
 
@@ -717,4 +824,162 @@ fn what_a_game_holds_is_kept_tidied_and_never_under_a_parent_the_scene_does_not_
     assert!(document.keeps([(Some(id("post")), around_itself)]).is_err());
     assert_eq!(document.scene(), &opened);
     assert_eq!(document.can_redo(), None);
+}
+
+#[test]
+fn a_save_goes_on_beside_the_document_and_the_old_file_is_whole_until_it_is_done() {
+    let scratch = Scratch::new("saving-beside");
+    let gate = Gate::closed();
+
+    let (mut document, first, path) = a_document_over_a_picture(&scratch, &gate);
+
+    let shaped = drawn(&mut document, 0.6);
+
+    document.save().expect("a save begins");
+
+    assert!(document.is_saving());
+    assert!(document.is_unsaved());
+    assert_eq!(written_in(&path), *first);
+
+    gate.lets_through();
+    finishes_saving(&mut document).expect("a save");
+
+    assert!(!document.is_saving());
+    assert!(!document.is_unsaved());
+    assert_eq!(written_in(&path), *shaped);
+}
+
+#[test]
+fn a_save_asked_while_one_goes_on_ends_with_the_newest() {
+    let scratch = Scratch::new("saving-again");
+    let gate = Gate::closed();
+
+    let (mut document, _, path) = a_document_over_a_picture(&scratch, &gate);
+
+    drawn(&mut document, 0.4);
+    document.save().expect("a save begins");
+
+    let newest = drawn(&mut document, 0.8);
+
+    document.save().expect("a save is asked for again");
+
+    assert!(document.is_saving());
+
+    gate.lets_through();
+    finishes_saving(&mut document).expect("a save");
+
+    assert_eq!(written_in(&path), *newest);
+    assert_eq!(gate.times_begun(), 2);
+    assert!(!document.is_unsaved());
+}
+
+#[test]
+fn a_save_that_fails_leaves_the_document_unsaved_and_the_scene_as_it_was() {
+    let scratch = Scratch::new("saving-fails");
+    let gate = Gate::closed();
+
+    let (mut document, first, path) = a_document_over_a_picture(&scratch, &gate);
+
+    let shaped = drawn(&mut document, 0.7);
+
+    document.add("wall", Written::default());
+
+    let scene = fs::read_to_string(scratch.0.join("scene.toml")).expect("a scene");
+
+    gate.refuses.store(true, Ordering::SeqCst);
+    gate.lets_through();
+    document.save().expect("a save begins");
+
+    let failed = finishes_saving(&mut document);
+
+    assert!(
+        matches!(failed, Err(Error::SavingAPicture { .. })),
+        "{failed:?}"
+    );
+    assert!(document.is_unsaved());
+    assert!(!document.is_saving());
+    assert_eq!(written_in(&path), *first);
+    assert_eq!(
+        fs::read_to_string(scratch.0.join("scene.toml")).expect("a scene"),
+        scene
+    );
+
+    gate.refuses.store(false, Ordering::SeqCst);
+    document.save().expect("a save begins");
+    finishes_saving(&mut document).expect("a save");
+
+    assert!(!document.is_unsaved());
+    assert_eq!(written_in(&path), *shaped);
+    assert!(
+        fs::read_to_string(scratch.0.join("scene.toml"))
+            .expect("a scene")
+            .contains("wall")
+    );
+}
+
+#[test]
+fn what_a_save_wrote_is_not_taken_for_what_another_program_wrote() {
+    let scratch = Scratch::new("saving-own-write");
+    let gate = Gate::closed();
+
+    let (mut document, _, path) = a_document_over_a_picture(&scratch, &gate);
+
+    let shaped = drawn(&mut document, 0.5);
+    let files = BTreeSet::from([HILLS.to_owned()]);
+
+    document.save().expect("a save begins");
+    gate.lets_through();
+
+    let began = Instant::now();
+
+    while written_in(&path) != *shaped {
+        assert!(began.elapsed() < COMES_WITHIN, "it was never written");
+
+        sleep(Duration::from_millis(1));
+    }
+
+    let times = document.times_changed();
+
+    assert!(!document.follows_its_files(&files).expect("followed"));
+    assert_eq!(document.times_changed(), times);
+    assert!(Arc::ptr_eq(
+        document.picture(HILLS).expect("a picture"),
+        &shaped
+    ));
+
+    finishes_saving(&mut document).expect("a save");
+
+    assert!(!document.follows_its_files(&files).expect("followed"));
+    assert_eq!(document.times_changed(), times);
+    assert!(Arc::ptr_eq(
+        document.picture(HILLS).expect("a picture"),
+        &shaped
+    ));
+    assert!(!document.is_unsaved());
+}
+
+#[test]
+fn a_document_that_is_let_go_of_finishes_what_it_was_writing() {
+    let scratch = Scratch::new("saving-let-go");
+    let gate = Gate::closed();
+
+    let (mut document, _, path) = a_document_over_a_picture(&scratch, &gate);
+
+    let shaped = drawn(&mut document, 0.9);
+
+    document.save().expect("a save begins");
+
+    let opens = Arc::clone(&gate.open);
+    let later = spawn(move || {
+        sleep(Duration::from_millis(50));
+        opens.store(true, Ordering::SeqCst);
+    });
+
+    drop(document);
+    later.join().expect("it opens");
+
+    assert_eq!(written_in(&path), *shaped);
+    assert_eq!(gate.times_begun(), 1);
+
+    gate.holds_back();
 }

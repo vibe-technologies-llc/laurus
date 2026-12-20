@@ -49,6 +49,13 @@ pub enum Error {
         #[source]
         source: laurus_asset::Error,
     },
+    #[error("the pictures could not be saved on a thread of their own")]
+    PicturesNotStartedWriting {
+        #[source]
+        source: io::Error,
+    },
+    #[error("the thread that saves the pictures stopped before it was done")]
+    PictureWriterStopped,
     #[error("the picture could not be read from {}", path.display())]
     ReadingAPicture {
         path: PathBuf,

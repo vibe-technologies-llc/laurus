@@ -24,6 +24,7 @@ use crate::{
     bringing::{Copying, Dropped},
     dialog::{Answer, Dialog},
     dock::{Pane, Panels, Shown, laid_out},
+    document::Document,
     error::{Error, Result},
     face::{Face, pixels_of},
     glyph::Icon,
@@ -78,6 +79,7 @@ pub struct Editor {
     passed: Passed,
     seconds_a_frame: f32,
     brings_up: Option<Pane>,
+    after_saving: Option<Ask>,
 }
 
 impl Passed {
@@ -154,6 +156,7 @@ impl Editor {
             passed: Passed::default(),
             seconds_a_frame: 0.0,
             brings_up: None,
+            after_saving: None,
         }
     }
 
@@ -319,17 +322,46 @@ impl Editor {
     }
 
     fn unless_unsaved(&mut self, then: Ask) -> bool {
-        let is_unsaved = self
-            .bench
-            .document
-            .as_ref()
-            .is_some_and(|document| document.is_unsaved());
+        let document = self.bench.document.as_ref();
+
+        if document.is_some_and(Document::is_saving) {
+            self.after_saving = Some(then);
+
+            return false;
+        }
+
+        let is_unsaved = document.is_some_and(Document::is_unsaved);
 
         if is_unsaved {
             self.dialog = Some(Dialog::Unsaved { then });
         }
 
         !is_unsaved
+    }
+
+    fn finishes_saving(&mut self) {
+        let Some(document) = &mut self.bench.document else {
+            return;
+        };
+        let Some(finished) = document.finishes_saving() else {
+            return;
+        };
+
+        let is_saving = document.is_saving();
+        let is_done = self.bench.tried(finished).is_some();
+
+        if !is_done {
+            self.after_saving = None;
+        } else if !is_saving && let Some(then) = self.after_saving.take() {
+            self.bench.asks.push(then);
+        }
+    }
+
+    fn is_saving(&self) -> bool {
+        self.bench
+            .document
+            .as_ref()
+            .is_some_and(Document::is_saving)
     }
 
     fn save(&mut self) -> bool {
@@ -612,7 +644,11 @@ impl Editor {
 
             Answer::SaveThen(then) => {
                 if self.save() {
-                    self.bench.asks.push(then);
+                    if self.is_saving() {
+                        self.after_saving = Some(then);
+                    } else {
+                        self.bench.asks.push(then);
+                    }
                 }
             }
 
@@ -942,6 +978,7 @@ impl Overseer for Editor {
         }
 
         self.bench.lets_go_of_what_is_gone();
+        self.finishes_saving();
 
         let views = around
             .watched

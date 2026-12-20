@@ -1,14 +1,17 @@
 use std::{
-    fs,
+    fs, io,
     path::Path,
-    sync::Arc,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
     thread::sleep,
     time::{Duration, Instant},
 };
 
 use egui::{Pos2, pos2};
 use glam::DVec3;
-use laurus_asset::{Ground, Heights};
+use laurus_asset::{Ground, Heights, write_whole};
 use laurus_platform::{Button, Event, Key, Modifiers, Press, Scroll};
 use laurus_scene::{Ground as Cover, Strewn};
 
@@ -49,6 +52,28 @@ lamp = {}
 place = { at = [0.0, 45.0, 30.0], pitch = -50.0 }
 view = {}
 ";
+
+fn waits_to_write(
+    open: &Arc<AtomicBool>,
+    refuses: bool,
+) -> impl Fn(&Path, &Heights) -> laurus_asset::Result<()> + Send + Sync + use<> {
+    let open = Arc::clone(open);
+
+    move |path, heights| {
+        while !open.load(Ordering::SeqCst) {
+            sleep(Duration::from_millis(1));
+        }
+
+        if refuses {
+            return Err(laurus_asset::Error::Writing {
+                path: path.to_owned(),
+                source: io::ErrorKind::PermissionDenied.into(),
+            });
+        }
+
+        write_whole(path, &[&heights.as_png()])
+    }
+}
 
 fn rolls(x: u32, z: u32) -> f32 {
     0.4 + 0.05 * (x as f32 * 0.1).sin() + 0.05 * (z as f32 * 0.13).cos()
@@ -111,6 +136,23 @@ impl Driven {
         Arc::clone(self.document().picture(file).expect("a picture"))
     }
 
+    fn writes_pictures_with(
+        &mut self,
+        writer: impl Fn(&Path, &Heights) -> laurus_asset::Result<()> + Send + Sync + 'static,
+    ) {
+        self.editor
+            .bench
+            .document
+            .as_mut()
+            .expect("a document")
+            .writes_pictures_with(writer);
+    }
+
+    fn saves(&mut self) {
+        self.press_with_control(Key::KeyS);
+        self.frames_until(|driven| !driven.document().is_saving());
+    }
+
     fn frames_until(&mut self, holds: impl Fn(&Self) -> bool) {
         let began = Instant::now();
 
@@ -164,7 +206,7 @@ fn a_terrain_is_shaped_seen_undone_saved_and_opened_again_as_it_was_left() {
 
     driven.frames_until(|driven| **driven.ground().heights() == before);
     driven.press_with_control(Key::KeyY);
-    driven.press_with_control(Key::KeyS);
+    driven.saves();
 
     assert!(!driven.document().is_unsaved());
     assert_eq!(written_in(&driven.folder), *shaped);
@@ -267,7 +309,7 @@ fn what_is_painted_for_the_first_time_gets_a_picture_of_its_own_in_the_same_step
     assert_eq!(driven.painted("snow"), "");
     assert!(!driven.document().is_unsaved());
 
-    driven.press_with_control(Key::KeyS);
+    driven.saves();
 
     assert!(!at.exists());
 
@@ -275,7 +317,7 @@ fn what_is_painted_for_the_first_time_gets_a_picture_of_its_own_in_the_same_step
     driven.strokes(0.0, 0.0);
     driven.holds("snow", Sculpt::Paint);
     driven.strokes(0.0, 0.0);
-    driven.press_with_control(Key::KeyS);
+    driven.saves();
 
     let grass = driven.painted("grass");
     let thinned = Heights::read(&driven.folder.join(&grass)).expect("a picture");
@@ -301,7 +343,7 @@ fn a_picture_that_cannot_be_written_stays_unsaved_and_is_written_once_it_can() {
 
     fs::rename(&land, &away).expect("the folder goes");
     fs::write(&land, "in the way").expect("a file");
-    driven.press_with_control(Key::KeyS);
+    driven.saves();
 
     assert!(driven.document().is_unsaved());
     assert!(
@@ -315,7 +357,7 @@ fn a_picture_that_cannot_be_written_stays_unsaved_and_is_written_once_it_can() {
 
     fs::remove_file(&land).expect("the file goes");
     fs::rename(&away, &land).expect("the folder comes back");
-    driven.press_with_control(Key::KeyS);
+    driven.saves();
 
     assert!(!driven.document().is_unsaved());
     assert_eq!(written_in(&driven.folder), *shaped);
@@ -345,7 +387,7 @@ fn a_picture_written_elsewhere_is_taken_up_beside_the_strokes_that_are_not_saved
     assert!(driven.document().is_unsaved());
 
     driven.frames_until(|driven| Arc::ptr_eq(driven.ground().heights(), &both));
-    driven.press_with_control(Key::KeyS);
+    driven.saves();
 
     assert_eq!(written_in(&driven.folder), *both);
 
@@ -371,7 +413,7 @@ fn what_was_written_elsewhere_a_moment_before_a_save_is_not_written_over() {
     );
 
     fs::write(driven.folder.join(HILLS), theirs.as_png()).expect("a picture");
-    driven.press_with_control(Key::KeyS);
+    driven.saves();
 
     let written = written_in(&driven.folder);
 
@@ -381,7 +423,7 @@ fn what_was_written_elsewhere_a_moment_before_a_save_is_not_written_over() {
 
     driven.strokes(0.0, 0.0);
     fs::write(driven.folder.join(HILLS), "no picture at all").expect("a file");
-    driven.press_with_control(Key::KeyS);
+    driven.saves();
 
     assert!(driven.document().is_unsaved());
     assert_eq!(
@@ -422,7 +464,7 @@ fn strokes_that_were_not_saved_when_the_editor_stopped_are_offered_again() {
     assert_eq!(driven.painted("snow"), SNOW);
     assert!(driven.document().is_unsaved());
 
-    driven.press_with_control(Key::KeyS);
+    driven.saves();
     driven.frame(&[]);
 
     let kept = fs::read_dir(driven.folder.join("settings/unsaved")).expect("a folder");
@@ -542,4 +584,72 @@ fn a_brush_is_chosen_and_sized_from_the_keys_and_the_wheel_and_the_eye_stays() {
 
     assert_eq!(driven.document().can_undo(), None);
     assert_eq!(driven.editor.bench.foremost, Some(id("hills")));
+}
+
+#[test]
+fn leaving_waits_for_the_pictures_that_are_still_being_written_and_then_goes() {
+    let mut driven = Driven::over_a_terrain("leaving-waits");
+    let open = Arc::new(AtomicBool::new(false));
+
+    driven.strokes(0.0, 0.0);
+
+    let shaped = driven.picture(HILLS);
+
+    driven.writes_pictures_with(waits_to_write(&open, false));
+    driven.press_with_control(Key::KeyS);
+
+    assert!(driven.document().is_saving());
+
+    driven.editor.is_asked_to_leave();
+    driven.frame(&[]);
+    driven.frame(&[]);
+
+    assert!(!driven.editor.leaves());
+    assert!(driven.editor.dialog.is_none());
+    assert!(driven.document().is_saving());
+    assert_ne!(written_in(&driven.folder), *shaped);
+
+    open.store(true, Ordering::SeqCst);
+    driven.frames_until(|driven| driven.editor.leaves());
+
+    assert_eq!(written_in(&driven.folder), *shaped);
+    assert!(!driven.document().is_unsaved());
+    assert!(driven.editor.dialog.is_none());
+}
+
+#[test]
+fn a_save_that_fails_while_leaving_waits_says_so_and_stays_unsaved() {
+    let mut driven = Driven::over_a_terrain("leaving-fails");
+    let open = Arc::new(AtomicBool::new(false));
+
+    driven.strokes(0.0, 0.0);
+
+    let before = written_in(&driven.folder);
+
+    driven.writes_pictures_with(waits_to_write(&open, true));
+    driven.press_with_control(Key::KeyS);
+    driven.editor.is_asked_to_leave();
+    driven.frame(&[]);
+
+    open.store(true, Ordering::SeqCst);
+    driven.frames_until(|driven| !driven.document().is_saving());
+    driven.frame(&[]);
+
+    assert!(!driven.editor.leaves());
+    assert!(driven.document().is_unsaved());
+    assert_eq!(written_in(&driven.folder), before);
+    assert!(
+        driven
+            .editor
+            .bench
+            .messages
+            .last()
+            .is_some_and(|last| last.said.contains("could not be saved"))
+    );
+
+    driven.editor.is_asked_to_leave();
+    driven.frame(&[]);
+
+    assert!(!driven.editor.leaves());
+    assert!(driven.editor.dialog.is_some());
 }

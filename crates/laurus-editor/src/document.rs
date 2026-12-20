@@ -97,6 +97,8 @@ pub struct Document {
     bottom: u64,
     saved: u64,
     revision: u64,
+    to_save_again: bool,
+    path_before_saving_as: Option<PathBuf>,
 }
 
 pub struct Editing<'a> {
@@ -237,6 +239,8 @@ impl Document {
             bottom: 0,
             saved: 0,
             revision: 0,
+            to_save_again: false,
+            path_before_saving_as: None,
         }
     }
 
@@ -500,6 +504,47 @@ impl Document {
     }
 
     pub fn save(&mut self) -> Result<()> {
+        if self.pictures.is_writing() {
+            self.to_save_again = true;
+
+            return Ok(());
+        }
+
+        self.begins_saving()
+    }
+
+    #[cfg(test)]
+    pub fn writes_pictures_with(
+        &mut self,
+        writer: impl Fn(&Path, &Heights) -> laurus_asset::Result<()> + Send + Sync + 'static,
+    ) {
+        self.pictures.writes_with(Arc::new(writer));
+    }
+
+    pub fn is_saving(&self) -> bool {
+        self.pictures.is_writing()
+    }
+
+    pub fn finishes_saving(&mut self) -> Option<Result<()>> {
+        let pictures = self.pictures.finishes_writing()?;
+
+        let finished = pictures.and_then(|()| {
+            if mem::take(&mut self.to_save_again) {
+                self.begins_saving()
+            } else {
+                self.writes_the_scene()
+            }
+        });
+
+        if finished.is_err() {
+            self.to_save_again = false;
+            self.goes_back_to_its_path();
+        }
+
+        Some(finished)
+    }
+
+    fn begins_saving(&mut self) -> Result<()> {
         let scene = &self.scene;
         let elsewhere = self
             .pictures
@@ -509,7 +554,17 @@ impl Document {
 
         let scene = &self.scene;
 
-        self.pictures.save(|file| is_named_in(scene, file))?;
+        if self
+            .pictures
+            .begins_writing(|file| is_named_in(scene, file))?
+        {
+            return Ok(());
+        }
+
+        self.writes_the_scene()
+    }
+
+    fn writes_the_scene(&mut self) -> Result<()> {
         self.prefabs
             .save(&self.scene, &self.path, &self.registry)
             .map_err(|source| Error::Saving {
@@ -520,8 +575,15 @@ impl Document {
         self.saved = self.now();
         self.as_saved.clone_from(&self.scene);
         self.on_disk = what_is_at(&self.path);
+        self.path_before_saving_as = None;
 
         Ok(())
+    }
+
+    fn goes_back_to_its_path(&mut self) {
+        if let Some(before) = self.path_before_saving_as.take() {
+            self.path = before;
+        }
     }
 
     pub fn follows_its_files(&mut self, files: &BTreeSet<String>) -> Result<bool> {
@@ -677,10 +739,13 @@ impl Document {
 
     pub fn save_as(&mut self, path: &Path) -> Result<()> {
         let before = mem::replace(&mut self.path, path.to_owned());
+
+        self.path_before_saving_as.get_or_insert(before);
+
         let saved = self.save();
 
         if saved.is_err() {
-            self.path = before;
+            self.goes_back_to_its_path();
         }
 
         saved

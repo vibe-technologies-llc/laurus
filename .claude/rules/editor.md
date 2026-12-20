@@ -49,11 +49,26 @@ goes in the window, which events the world hears and where the eye stands.
   that fails leaves what is not written unsaved
   (`a_picture_that_cannot_be_written_stays_unsaved_and_is_written_once_it_can`). A new picture no part names any more is
   not written.
+- **The pictures are encoded and written on a thread of their own**, one after another, each through a temporary file and a
+  rename, so the file that was there is whole until the new one is (`a_save_goes_on_beside_the_document_and_the_old_file_is_whole_until_it_is_done`).
+  `Document::save` only begins it; `finishes_saving` is asked each frame, takes in what the thread wrote and only then writes the
+  scene, so a document is unsaved all the while. A save asked for while one goes on ends with the newest, in a round of its own
+  (`a_save_asked_while_one_goes_on_ends_with_the_newest`), and the scene is written once, after the last. A failure of any
+  picture stops the round, leaves the document unsaved, writes no scene and is said
+  (`a_save_that_fails_leaves_the_document_unsaved_and_the_scene_as_it_was`). A document with no picture to write saves in the
+  frame as before.
+- **What waits for a save is asked again when it is done.** Leaving, a new scene or another one to open, asked while the pictures
+  are being written, is kept (`after_saving`) instead of offering to lose them, and goes on once the scene is written; a failure
+  drops it (`leaving_waits_for_the_pictures_that_are_still_being_written_and_then_goes`,
+  `a_save_that_fails_while_leaving_waits_says_so_and_stays_unsaved`). A document let go of while it writes waits for the thread
+  (`a_document_that_is_let_go_of_finishes_what_it_was_writing`).
 - **A picture written elsewhere is taken up as a deed, a sample at a time**: theirs where they changed it, mine elsewhere,
   and undo gives mine back whole (`a_picture_written_elsewhere_is_taken_up_beside_the_strokes_that_are_not_saved`). It is looked for
   again as it is saved, and what cannot be read is not written over
   (`what_was_written_elsewhere_a_moment_before_a_save_is_not_written_over`). The editor's own writing is known by the length
-  and the time it left.
+  and the time it left, taken by the thread as it is done, and a picture that is being written is not looked at for what was written
+  elsewhere, so a save is never taken up as another program's
+  (`what_a_save_wrote_is_not_taken_for_what_another_program_wrote`).
 - **What another program writes to the scene or its prefabs is taken up as a deed** (`follows_its_files`), a
   field at a time beside what is not saved here, so neither is lost and it can be undone
   (`what_is_written_elsewhere_is_taken_up_beside_what_is_not_saved_and_can_be_undone`). The editor's own

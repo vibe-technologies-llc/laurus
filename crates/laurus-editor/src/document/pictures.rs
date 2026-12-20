@@ -3,6 +3,7 @@ use std::{
     fs, mem,
     path::{Path, PathBuf},
     sync::Arc,
+    thread::{Builder, JoinHandle},
     time::SystemTime,
 };
 
@@ -10,7 +11,11 @@ use laurus_asset::{Heights, write_whole};
 
 use crate::error::{Error, Result};
 
+const WRITER: &str = "laurus-pictures";
+
 pub type Sides = [Arc<Heights>; 2];
+
+pub type Writer = Arc<dyn Fn(&Path, &Heights) -> laurus_asset::Result<()> + Send + Sync>;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Stamp {
@@ -33,11 +38,89 @@ struct Picture {
     written_here: Option<Stamp>,
 }
 
-#[derive(Default)]
+struct Job {
+    file: String,
+    path: PathBuf,
+    heights: Arc<Heights>,
+}
+
+struct Written {
+    file: String,
+    heights: Arc<Heights>,
+    stamp: Option<Stamp>,
+}
+
+struct Outcome {
+    written: Vec<Written>,
+    failed: Option<Error>,
+}
+
+struct Round {
+    files: BTreeSet<String>,
+    thread: JoinHandle<Outcome>,
+}
+
 pub struct Pictures {
     held: BTreeMap<String, Picture>,
     to_show: BTreeSet<String>,
     times_drawn: u64,
+    round: Option<Round>,
+    writer: Writer,
+}
+
+fn written_whole(path: &Path, heights: &Heights) -> laurus_asset::Result<()> {
+    write_whole(path, &[&heights.as_png()])
+}
+
+fn writes(writer: &Writer, jobs: Vec<Job>) -> Outcome {
+    let mut written = Vec::new();
+
+    for Job {
+        file,
+        path,
+        heights,
+    } in jobs
+    {
+        if let Err(source) = writer(&path, &heights) {
+            return Outcome {
+                written,
+                failed: Some(Error::SavingAPicture { path, source }),
+            };
+        }
+
+        let stamp = Stamp::of(&path);
+
+        written.push(Written {
+            file,
+            heights,
+            stamp,
+        });
+    }
+
+    Outcome {
+        written,
+        failed: None,
+    }
+}
+
+impl Default for Pictures {
+    fn default() -> Self {
+        Self {
+            held: BTreeMap::new(),
+            to_show: BTreeSet::new(),
+            times_drawn: 0,
+            round: None,
+            writer: Arc::new(written_whole),
+        }
+    }
+}
+
+impl Drop for Pictures {
+    fn drop(&mut self) {
+        if let Some(round) = self.round.take() {
+            round.thread.join().ok();
+        }
+    }
 }
 
 impl Stamp {
@@ -102,19 +185,6 @@ impl Picture {
 
     fn is_written_elsewhere(&self) -> bool {
         Stamp::of(&self.path).is_some_and(|on_disk| Some(on_disk) != self.on_disk)
-    }
-
-    fn saves(&mut self) -> Result<()> {
-        write_whole(&self.path, &[&self.now.as_png()]).map_err(|source| Error::SavingAPicture {
-            path: self.path.clone(),
-            source,
-        })?;
-
-        self.saved = Some(Arc::clone(&self.now));
-        self.on_disk = Stamp::of(&self.path);
-        self.written_here = self.on_disk;
-
-        Ok(())
     }
 }
 
@@ -240,29 +310,100 @@ impl Pictures {
             .collect()
     }
 
+    #[cfg(test)]
+    pub fn writes_with(&mut self, writer: Writer) {
+        self.writer = writer;
+    }
+
+    pub fn is_writing(&self) -> bool {
+        self.round.is_some()
+    }
+
+    fn is_being_written(&self, file: &str) -> bool {
+        self.round
+            .as_ref()
+            .is_some_and(|round| round.files.contains(file))
+    }
+
     pub fn written_elsewhere(&self, is_named: impl Fn(&str) -> bool) -> Vec<String> {
         self.held
             .iter()
             .filter(|(file, picture)| {
-                picture.is_written_elsewhere() && picture.is_to_be_written(|| is_named(file))
+                !self.is_being_written(file)
+                    && picture.is_written_elsewhere()
+                    && picture.is_to_be_written(|| is_named(file))
             })
             .map(|(file, _)| file.clone())
             .collect()
     }
 
     pub fn with_what_was_written_elsewhere(&mut self, file: &str) -> Result<Option<Arc<Heights>>> {
+        if self.is_being_written(file) {
+            return Ok(None);
+        }
+
         self.held
             .get_mut(file)
             .map_or(Ok(None), Picture::with_what_was_written_elsewhere)
     }
 
-    pub fn save(&mut self, is_named: impl Fn(&str) -> bool) -> Result<()> {
-        for (file, picture) in &mut self.held {
-            if picture.is_to_be_written(|| is_named(file)) {
-                picture.saves()?;
+    pub fn begins_writing(&mut self, is_named: impl Fn(&str) -> bool) -> Result<bool> {
+        if self.round.is_some() {
+            return Ok(true);
+        }
+
+        let jobs: Vec<Job> = self
+            .held
+            .iter()
+            .filter(|(file, picture)| picture.is_to_be_written(|| is_named(file)))
+            .map(|(file, picture)| Job {
+                file: file.clone(),
+                path: picture.path.clone(),
+                heights: Arc::clone(&picture.now),
+            })
+            .collect();
+
+        if jobs.is_empty() {
+            return Ok(false);
+        }
+
+        let files = jobs.iter().map(|job| job.file.clone()).collect();
+        let writer = Arc::clone(&self.writer);
+        let thread = Builder::new()
+            .name(WRITER.to_owned())
+            .spawn(move || writes(&writer, jobs))
+            .map_err(|source| Error::PicturesNotStartedWriting { source })?;
+
+        self.round = Some(Round { files, thread });
+
+        Ok(true)
+    }
+
+    pub fn finishes_writing(&mut self) -> Option<Result<()>> {
+        let round = self.round.take_if(|round| round.thread.is_finished())?;
+
+        Some(self.puts_down(round))
+    }
+
+    fn puts_down(&mut self, round: Round) -> Result<()> {
+        let Outcome { written, failed } = round
+            .thread
+            .join()
+            .map_err(|_| Error::PictureWriterStopped)?;
+
+        for Written {
+            file,
+            heights,
+            stamp,
+        } in written
+        {
+            if let Some(picture) = self.held.get_mut(&file) {
+                picture.saved = Some(heights);
+                picture.on_disk = stamp;
+                picture.written_here = stamp;
             }
         }
 
-        Ok(())
+        failed.map_or(Ok(()), Err)
     }
 }
