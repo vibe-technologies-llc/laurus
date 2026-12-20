@@ -16,6 +16,7 @@ glam.workspace = true
 laurus-color.workspace = true
 laurus-core.workspace = true
 lz4_flex.workspace = true
+meshoptimizer-rs.workspace = true
 parking_lot.workspace = true
 png.workspace = true
 rayon.workspace = true

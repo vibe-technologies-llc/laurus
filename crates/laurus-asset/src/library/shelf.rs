@@ -13,7 +13,7 @@ use crate::{
 };
 
 pub const TEXTURES_COOKED_AS: u32 = 5;
-pub const MODELS_COOKED_AS: u32 = 6;
+pub const MODELS_COOKED_AS: u32 = 7;
 
 const NOT_SAID: u32 = 0;
 const BYTES_OF_A_NUMBER: usize = 4;
@@ -26,6 +26,7 @@ pub const MODELS: Shelf = Shelf {
         model::with_every_mesh_in_one_clump,
         without_saying_how_it_was_cooked::<2>,
         model::with_nothing_beside_its_corners,
+        model::with_no_hierarchy,
     ],
     says_how_since: 3,
     today: &[MODELS_COOKED_AS, TEXTURES_COOKED_AS],

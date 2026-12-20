@@ -141,8 +141,6 @@ nothing to turn off. In order:
   same, as the bytes are, whatever the number of threads.
 - **MikkTSpace walks by recursion round a place**, so a mesh with more than `MOST_ROUND_ONE_PLACE` corners in one is
   given its tangents a stretch at a time, and a tangent that is no unit vector is not taken.
-- **A hierarchy of clusters goes where `clumped` is**, between what is dropped and what is ordered: it is handed welded
-  corners and the triangles that stay, and gives back lists of triangles, each kept with corners of its own.
 
 What it buys (RX 9070 XT, Bistro and Sponza): clumps take 5 to 11 % off the traced pass and 7 to 8 % off a whole frame,
 for 0.03 ms more of building the top structure. Welding and order take 7 % off the raster of what is cut, which the
@@ -156,6 +154,97 @@ Measured and passed over:
   of a raster of a quarter of a millisecond, for seams that open.
 - **Welding tangents that are nearly the same**: 0.3 % of the corners, and the one lossy step.
 - **Marking single triangles of a cut material solid**: 2 % of Bistro's cut triangles, 0.05 % of their area.
+
+## Hierarchies of clusters
+
+`Model::in_hierarchies` (`clusters.rs`) gives every mesh no joint holds a `Hierarchy`: its triangles in clusters, groups
+of clusters made lighter together and cut anew, again and again, so that each part of it can be drawn as coarse as its
+distance allows. Nothing is drawn from it yet.
+
+**It stands beside the clumps and changes nothing of them.** Corners, indices and `Clump`s are what they were to the last
+bit, and the traced world is loaded from them. Its finest clusters are the same triangles over the same corners
+(`the_finest_clusters_are_the_mesh_to_the_last_bit`), and coarser ones name corners of the mesh too, so no level brings a
+corner of its own: one buffer of corners serves both, and a cluster costs four bytes a corner and three a triangle.
+
+### The layout
+
+- **A `Cluster` has at most `MOST_CORNERS_OF_A_CLUSTER` corners and `MOST_TRIANGLES_OF_A_CLUSTER` triangles**, its
+  corners as indices into the mesh's and its triangles as three bytes into those. Both lists are cut up in the order of
+  the clusters, so where a cluster's begin is added up and never written.
+- **A `Group` says one `Sphere` and one error for two sides**: the clusters that go into it, which follow in the order of
+  the groups, and those it `made_by`, which name it. The first `topmost` clusters go into none, the finest are made by none.
+- **The coarsest come first.** A cluster is made by a group that stands after the one it goes into, so any beginning of
+  the groups is a hierarchy whose finest are not there yet. That order is what pages are to be cut along.
+- **No count is a limit a mesh can meet**: every number but those within a cluster is as wide as an index of the mesh.
+
+### The test a cluster makes
+
+A group is served by a view (`Seen::is_served_by`) when `error <= told_apart_a_metre_away * max(|eye - centre| - radius, 0)`.
+**A cluster is drawn when what made it is served, or nothing did, and what it goes into is not, or it goes into nothing**
+(`OneCluster::is_drawn`). Each decides alone, and exactly one covering comes of it because a group's error and sphere hold
+those of every group that made its clusters: served above is served below, whatever the eye, in the arithmetic of a
+shader as well, for both are kept larger by more than its rounding. `Hierarchy::cut` is the reference a shader is to agree with.
+
+- **What is told apart is measured in the middle of the picture** (`Seen::by_an_eye`). In the corner of one of 16 by 9 with a
+  field of 60 degrees the same error spans up to 2.4 times as much.
+- **The sphere and the error are in metres of the mesh.** Under a placing the centre is moved as a corner is, and both the
+  radius and the error grow by the most it stretches anything. Between scales that differ by axis that is more than is
+  needed and never less.
+- **Nothing is ever served where the eye is inside a group's sphere**, so what is touched is always at its finest.
+
+### What an error says
+
+It is measured on what was made, not taken from the simplifier, whose quadrics are no distance:
+
+- **No corner of the finest mesh under a group is farther from it than its error**, counting how far its texture slid,
+  in metres of the surface, and how far its normal turned (`A_TURN_IS_WORTH`, over the longest edge it leans on). The last two count no more
+  than the reach of the piece the corner is of.
+- **No place of the group is farther from the finest mesh.** It is asked at as many places of a triangle as finest corners
+  stand behind it, then closed in on from the farthest (`farthest_off`). Four fixed places a triangle were wrong by up to
+  22 % on coarse lumps; now 12 by 12 find nothing beyond it
+  (`no_place_of_a_cut_or_of_the_mesh_is_farther_from_the_other_than_the_cut_says`).
+- It is asked of the finest every time, so it does not add up from level to level.
+
+### What meets and what does not
+
+- **Places two groups share stay**, all corners there with them, so two neighbours of any two levels meet
+  (`any_cut_of_a_closed_mesh_is_closed_whatever_levels_meet_in_it`). Next time the groups are drawn otherwise and other
+  places stay. A seam of normals, coordinates or colours is simplified from both sides at once, and no triangle spans it.
+- **An open border moves along itself, but where a border of another placing stands at the same place** (`that_must_stay`,
+  within what the two grids may have moved it). Holding every border cost up to twice the triangles from afar. Past
+  `MOST_PLACES_COMPARED` all are held.
+- **Two things may still part by no more than the error, under a pixel**: meshes that meet where one has a corner and
+  the other only an edge, and meshes of two model files, which are cooked apart.
+
+### What becomes lighter
+
+- **A group that keeps more than `MOST_LEFT_OF_A_GROUP` is left as it was** and its clusters may be grouped otherwise next
+  time; the climb ends at one cluster or when a whole round keeps more than `MOST_LEFT_OF_A_ROUND`. What is left is the top,
+  whatever its size.
+- **Leaves, blades and twigs stop early.** No piece is dropped, since a crown would thin: `lighter` drops them and
+  widens the rest, which takes corners of their own that no level here has. So a mesh of a thousand pieces hardly goes below
+  a few triangles a piece, whether its material is cut or not.
+- **What a joint holds has none**, for its spheres and errors would be those of a body at rest.
+- A model stored before this, in a pack for one, has empty hierarchies (`with_no_hierarchy`); one in the library is cooked again.
+- **What is read is checked** (`Hierarchy::is_of`): counts that add up, indices the mesh has, as many finest triangles as the mesh, and each group
+  above what made its clusters, all of it finite. So what was read is cut without a look outside the mesh, and no
+  cluster is drawn together with one above it.
+
+At a pixel of 1440 and 60 degrees, the share of all triangles a cut draws from the middle of the scene and so far beside it:
+
+| | triangles | clusters, finest and all | topmost | at 0 m | 10 m | 100 m | 1 km | the cook, s | the model, MB |
+|---|---|---|---|---|---|---|---|---|---|
+| Bistro | 1 713 854 | 16 339, 36 967 | 280 317 | 85 % | 78 % | 58 % | 25 % | 0.9 to 5.2 | 56 to 81 |
+| Khronos's Sponza | 262 205 | 2 291, 4 892 | 22 569 | 99 % | 92 % | 42 % | 14 % | 0.1 to 0.5 | 7 to 10 |
+| Intel's Sponza | 3 746 624 | 30 078, 64 419 | 32 983 | 64 % | 56 % | 17 % | 3 % | 0.9 to 5.9 | 86 to 130 |
+| its curtains | 1 997 358 | 15 788, 33 735 | 4 708 | 91 % | 75 % | 15 % | 2 % | 0.3 to 5.0 | 46 to 69 |
+
+Nearly all that stays of Bistro is foliage in pieces of two to twelve triangles. Reading a model again takes 3 to 30 ms more.
+
+Measured and passed over: **two tries a group**, at half and then three quarters, 5 to 8 % fewer triangles for twice the
+time and a quarter more to store; **clusters built for rays**, no fewer triangles; **groups of other sizes than
+`CLUSTERS_IN_A_GROUP`**, no better; **a way back to the finest that counts texture and normal too**, minutes
+of a processor's time on Intel's curtains alone.
 
 ## Lighter meshes
 

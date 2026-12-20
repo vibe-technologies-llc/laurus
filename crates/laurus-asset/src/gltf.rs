@@ -759,6 +759,13 @@ fn made(
 
     model.rig = Arc::new(rigged.rig);
 
+    let model = model.in_hierarchies();
+    let report = model.meshes.iter().fold(report, |report, mesh| Tidied {
+        clusters: report.clusters + mesh.hierarchy.clusters.len() as u64,
+        at_the_coarsest: report.at_the_coarsest + mesh.hierarchy.triangles_at_the_coarsest(),
+        ..report
+    });
+
     Ok((model, report))
 }
 

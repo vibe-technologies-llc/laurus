@@ -1,4 +1,5 @@
 mod block;
+mod clusters;
 mod dds;
 mod error;
 pub mod files;
@@ -20,6 +21,10 @@ mod texture;
 mod tidied;
 
 pub use crate::{
+    clusters::{
+        Cluster, Group, Hierarchy, MOST_CORNERS_OF_A_CLUSTER, MOST_TRIANGLES_OF_A_CLUSTER,
+        OneCluster, Seen, Sphere,
+    },
     error::{Coded, Error, Part, Result, Unsupported},
     gltf::{imported, links_of},
     library::{Cooked, Library, Made, Stale, Swept, Wanted, Why},

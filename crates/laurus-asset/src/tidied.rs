@@ -1,6 +1,6 @@
 mod clumped;
 mod leaning;
-mod ordered;
+pub mod ordered;
 
 use std::{
     collections::{HashMap, HashSet},
@@ -13,6 +13,7 @@ use glam::Vec3;
 use laurus_core::{BYTES_OF_A_CORNER, BYTES_OF_A_HOLD, Besides, Corner, Grid};
 
 use crate::{
+    clusters::Hierarchy,
     model::{Clump, Cut, Material, Mesh},
     tidied::ordered::{Renumbered, misses},
 };
@@ -22,7 +23,7 @@ const BYTES_OF_AN_INDEX: usize = 4;
 
 type PackedCorner = [u8; BYTES_OF_A_CORNER];
 type PackedHold = [u8; BYTES_OF_A_HOLD];
-type Place = [i16; 3];
+pub type Place = [i16; 3];
 
 pub struct Rough {
     pub places: Vec<[f32; 3]>,
@@ -49,6 +50,8 @@ pub struct Tidied {
     pub collapsed: u64,
     pub doubled: u64,
     pub clumps: u64,
+    pub clusters: u64,
+    pub at_the_coarsest: u64,
     pub given_normals: u64,
     pub given_tangents: u64,
     pub found_solid: u64,
@@ -101,6 +104,8 @@ impl Add for Tidied {
             collapsed: self.collapsed + other.collapsed,
             doubled: self.doubled + other.doubled,
             clumps: self.clumps + other.clumps,
+            clusters: self.clusters + other.clusters,
+            at_the_coarsest: self.at_the_coarsest + other.at_the_coarsest,
             given_normals: self.given_normals + other.given_normals,
             given_tangents: self.given_tangents + other.given_tangents,
             found_solid: self.found_solid + other.found_solid,
@@ -120,6 +125,8 @@ impl Tidied {
             collapsed = self.collapsed,
             doubled = self.doubled,
             clumps = self.clumps,
+            clusters = self.clusters,
+            at_the_coarsest = self.at_the_coarsest,
             given_normals = self.given_normals,
             given_tangents = self.given_tangents,
             found_solid = self.found_solid,
@@ -149,7 +156,7 @@ impl Layers {
     }
 }
 
-fn place_of(corner: &PackedCorner) -> Place {
+pub fn place_of(corner: &PackedCorner) -> Place {
     [0, 2, 4].map(|at| i16::from_le_bytes([corner[at], corner[at + 1]]))
 }
 
@@ -467,6 +474,7 @@ impl Welded {
                 bytes: Vec::with_capacity(besides.bytes.len()),
             },
             clumps: Vec::with_capacity(clumps.len()),
+            hierarchy: Hierarchy::default(),
         };
 
         for clump in clumps {

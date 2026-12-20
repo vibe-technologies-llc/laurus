@@ -10,7 +10,7 @@ Rules live in `.claude/rules/` and load where their `paths:` match:
 | `build.md` | `crates/xtask`, `.cargo`, `.config`, the root manifest, `.claude/settings.json` | the gate (`cargo xtask`), each step, the lexed checks, nextest, the profiles |
 | `fuzzing.md` | `laurus-fuzz`, `fuzzed.rs` everywhere | broken input for every decoder: what is watched, how a target is written, running it long, playing a failure back, the list of decoders |
 | `color.md` | `laurus-color`, `laurus-wayland`, `laurus-platform`, `laurus-render`, `laurus-asset` | the colour contract: the working space, units and exposure, tagged assets, display mapping, what the surface declares, the fallback |
-| `asset.md` | `laurus-asset`, `laurus-core` | the vocabulary shared with the renderer, glTF import, cooked textures, the library and its stored header |
+| `asset.md` | `laurus-asset`, `laurus-core` | the vocabulary shared with the renderer, glTF import, hierarchies of clusters, cooked textures, the library and its stored header |
 | `render.md` | `laurus-render`, `laurus-vk`, `laurus-shader` | the frame (raster to G-buffer, path-traced lighting, display mapping), scale, the Vulkan baseline, shaders, the invariants carried over from hans |
 | `scene.md` | `laurus-scene`, `laurus-runtime`, `laurus`, `scenes` | the authored scene file, its entities and their parts, the world and its schedule, the plugin seam, staging for the renderer, playing and capturing |
 | `regions.md` | regions in `laurus-runtime` and `laurus-scene` | a world that is never loaded whole: what comes and goes as one nears it, what is kept of it, far from the origin |

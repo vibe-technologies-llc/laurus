@@ -6,6 +6,7 @@ use glam::{Mat3, Vec3, Vec4};
 use laurus_core::{BYTES_OF_A_CORNER, Beside, Corner, Grid};
 
 use crate::{
+    clusters::Hierarchy,
     model::{Follows, Mesh, Model},
     sparser::loose::Loose,
 };
@@ -20,7 +21,7 @@ const IS_FLAT: f32 = 0.3;
 const FEWEST_TRIANGLES: usize = 24;
 const CELLS_ACROSS: [u32; 2] = [2, 512];
 
-struct Joined {
+pub struct Joined {
     of: Vec<u32>,
 }
 
@@ -41,7 +42,7 @@ struct Axes {
 }
 
 impl Joined {
-    fn root(&mut self, mut one: u32) -> u32 {
+    pub fn root(&mut self, mut one: u32) -> u32 {
         while self.of[one as usize] != one {
             let above = self.of[one as usize];
 
@@ -82,6 +83,7 @@ fn packed(corners: &[Corner], loose: &Loose, indices: Vec<u32>, material: u32) -
         holds: Vec::new(),
         besides: loose.packed(),
         clumps: Vec::new(),
+        hierarchy: Hierarchy::default(),
     };
 
     Some(mesh.in_one_clump())
@@ -310,7 +312,7 @@ impl Merged {
     }
 }
 
-fn joined_by_their_triangles(corners: usize, triangles: &[[u32; 3]]) -> Joined {
+pub fn joined_by_their_triangles(corners: usize, triangles: &[[u32; 3]]) -> Joined {
     let mut joined = Joined {
         of: (0..corners as u32).collect(),
     };

@@ -13,6 +13,8 @@ use std::{
     sync::atomic::{AtomicUsize, Ordering},
 };
 
+use laurus_asset::{Hierarchy, Model};
+
 pub struct Scratch(PathBuf);
 
 impl Scratch {
@@ -47,4 +49,14 @@ impl Drop for Scratch {
     fn drop(&mut self) {
         fs::remove_dir_all(&self.0).ok();
     }
+}
+
+pub fn in_no_hierarchies(model: &Model) -> Model {
+    let mut model = model.clone();
+
+    for mesh in &mut model.meshes {
+        mesh.hierarchy = Hierarchy::default();
+    }
+
+    model
 }

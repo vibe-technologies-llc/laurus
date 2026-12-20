@@ -6,10 +6,11 @@ use std::{
     path::{Component, Path},
 };
 
-use laurus_core::Coding;
+use laurus_core::{BYTES_OF_A_CORNER, Coding};
 use laurus_fuzz::{Fuzzer, Scratch, Verdict};
 
 use crate::{
+    clusters::Seen,
     dds,
     files::{self, Opened},
     folder::Folder,
@@ -20,10 +21,10 @@ use crate::{
         sweep::{is_of_an_unfinished_one, named_as_ours},
     },
     model::{
-        Model,
+        Mesh, Model,
         tests::{
-            BYTES_OF_NOTHING_BESIDE, BYTES_OF_THE_CLUMPS, before_anything_stood_beside,
-            one_of_everything,
+            BYTES_OF_NO_HIERARCHY, BYTES_OF_NOTHING_BESIDE, BYTES_OF_THE_CLUMPS,
+            before_anything_stood_beside, one_of_everything, with_a_hierarchy,
         },
     },
     pack::{Pack, Packing, sealing::with_right_digests},
@@ -172,6 +173,27 @@ fn poses(model: &Model) {
     }
 }
 
+fn hierarchy_holds(mesh: &Mesh) {
+    let corners = mesh.corners.len() / BYTES_OF_A_CORNER;
+
+    for (from, pixels) in [
+        ([0.0; 3], 0.0),
+        ([5.0, 1.0, -3.0], 1.0),
+        ([f32::MAX; 3], 1e9),
+    ] {
+        let seen = Seen::by_an_eye(from, 1.0, 1080.0, pixels);
+
+        for cluster in mesh.hierarchy.cut(&seen) {
+            assert!(
+                cluster
+                    .indices()
+                    .flatten()
+                    .all(|corner| (corner as usize) < corners)
+            );
+        }
+    }
+}
+
 fn model_holds(model: &Model) {
     let again = Model::unpacked(&model.packed()).expect("what was packed is read again");
 
@@ -181,6 +203,8 @@ fn model_holds(model: &Model) {
         let corners: usize = mesh.each_clump().map(|clump| clump.corners.len()).sum();
 
         assert_eq!(corners, mesh.corners.len());
+
+        hierarchy_holds(mesh);
     }
 
     poses(model);
@@ -194,7 +218,9 @@ fn texture_holds(texture: &Texture) {
 
 #[test]
 fn a_model_of_any_bytes_is_whole_or_refused() {
-    Fuzzer::of_bytes([one_of_everything().packed(), Model::default().packed()]).each(|bytes| {
+    let models = [with_a_hierarchy(), one_of_everything(), Model::default()];
+
+    Fuzzer::of_bytes(models.map(|model| model.packed())).each(|bytes| {
         let read = Model::unpacked(bytes);
 
         if let Ok(model) = &read {
@@ -229,14 +255,19 @@ fn a_file_on_a_shelf_is_whole_stepped_up_or_refused() {
     let scratch = Scratch::made();
     let path = scratch.path("stored");
 
-    let model = one_of_everything().packed();
+    let model = with_a_hierarchy().packed();
     let png = &pngs()[0];
     let texture = Texture::from_source(png, Role::Colour).expect("a texture");
 
-    let before_besides = before_anything_stood_beside().packed();
-    let before_besides = &before_besides[..before_besides.len() - BYTES_OF_NOTHING_BESIDE];
+    let before_hierarchies = before_anything_stood_beside().packed();
+    let before_hierarchies =
+        &before_hierarchies[..before_hierarchies.len() - BYTES_OF_NO_HIERARCHY];
+    let before_besides = &before_hierarchies[..before_hierarchies.len() - BYTES_OF_NOTHING_BESIDE];
     let before_clumps = &before_besides[..before_besides.len() - BYTES_OF_THE_CLUMPS];
-    let saying_how = [&[1, 0, 0, 0, 2, 0, 0, 0], before_besides].concat();
+    let saying_how = |older: &[u8]| [&[1, 0, 0, 0, 2, 0, 0, 0], older].concat();
+
+    let [saying_before_besides, saying_before_hierarchies] =
+        [before_besides, before_hierarchies].map(saying_how);
 
     let mut seeds = Vec::new();
 
@@ -252,9 +283,14 @@ fn a_file_on_a_shelf_is_whole_stepped_up_or_refused() {
             .expect("a texture is kept")
     });
 
-    for (steps, older) in [before_clumps, before_besides, &saying_how]
-        .into_iter()
-        .enumerate()
+    for (steps, older) in [
+        before_clumps,
+        before_besides,
+        &saying_before_besides,
+        &saying_before_hierarchies,
+    ]
+    .into_iter()
+    .enumerate()
     {
         kept(&|| {
             write_stored(&path, Kind::Model, &MODELS.steps[..steps], older)

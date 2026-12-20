@@ -6,6 +6,7 @@ use laurus_core::{
 };
 
 use crate::{
+    clusters::Hierarchy,
     error::Result,
     packed::{Reader, Writer},
     rig::{Rig, read_name, read_rows},
@@ -83,6 +84,7 @@ pub struct Mesh {
     pub holds: Vec<u8>,
     pub besides: Besides<Vec<u8>>,
     pub clumps: Vec<Clump>,
+    pub hierarchy: Hierarchy,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -441,6 +443,14 @@ pub fn with_every_mesh_in_one_clump(mut bytes: Vec<u8>) -> Result<Vec<u8>> {
     Ok(bytes)
 }
 
+pub fn with_no_hierarchy(mut bytes: Vec<u8>) -> Result<Vec<u8>> {
+    const NO_MESH_HAS_A_HIERARCHY: u32 = 0;
+
+    bytes.extend_from_slice(&NO_MESH_HAS_A_HIERARCHY.to_le_bytes());
+
+    Ok(bytes)
+}
+
 pub fn with_nothing_beside_its_corners(mut bytes: Vec<u8>) -> Result<Vec<u8>> {
     const NO_MATERIAL_SAYS_WHAT_CAME_LATER: u32 = 0;
     const NO_MESH_SAYS_WHAT_STANDS_BESIDE: u32 = 0;
@@ -574,6 +584,7 @@ impl Mesh {
             && self.besides.is_finite()
             && !self.clumps.is_empty()
             && self.clumps_are_sound()
+            && self.hierarchy.is_of(self)
     }
 
     pub fn joints(&self) -> usize {
@@ -654,6 +665,16 @@ impl Model {
             writer.number(0);
         }
 
+        if self
+            .meshes
+            .iter()
+            .any(|mesh| mesh.hierarchy != Hierarchy::default())
+        {
+            writer.each(&self.meshes, |writer, mesh| mesh.hierarchy.write(writer));
+        } else {
+            writer.number(0);
+        }
+
         writer.done()
     }
 
@@ -717,6 +738,7 @@ impl Model {
                     holds: reader.bytes()?.to_vec(),
                     besides: Besides::default(),
                     clumps: Vec::new(),
+                    hierarchy: Hierarchy::default(),
                 }
                 .in_one_clump())
             })?,
@@ -761,6 +783,12 @@ impl Model {
             read_besides,
             |mesh, besides| mesh.besides = besides,
         )?;
+        read_each_or_none(
+            &mut reader,
+            &mut model.meshes,
+            Hierarchy::read,
+            |mesh, hierarchy| mesh.hierarchy = hierarchy,
+        )?;
         reader.end()?;
 
         if model.is_whole() {
@@ -783,9 +811,12 @@ pub mod tests {
     use super::{
         Clump, Cut, Follows, Inside, Lamp, Light, Material, Mesh, Model, OneClump, Placing,
         Reflects, RoughnessIn, Surface, Textured, View, with_every_mesh_in_one_clump,
-        with_nothing_beside_its_corners,
+        with_no_hierarchy, with_nothing_beside_its_corners,
     };
-    use crate::rig::{Between, Clip, Joint, Keys, Rig, Skin, Track};
+    use crate::{
+        clusters::Hierarchy,
+        rig::{Between, Clip, Joint, Keys, Rig, Skin, Track},
+    };
 
     const STRAIGHT: [[f32; 4]; 3] = [
         [1.0, 0.0, 0.0, 9.0],
@@ -800,6 +831,7 @@ pub mod tests {
 
     pub const BYTES_OF_THE_CLUMPS: usize = 4 + 4 + CLUMPS.len() * 8;
     pub const BYTES_OF_NOTHING_BESIDE: usize = 4 + 4;
+    pub const BYTES_OF_NO_HIERARCHY: usize = 4;
 
     const CLUMPS: [Clump; 2] = [
         Clump {
@@ -943,6 +975,7 @@ pub mod tests {
                 .repeat(7),
                 clumps: CLUMPS.to_vec(),
                 besides: besides(),
+                hierarchy: Hierarchy::default(),
             }],
             placings: [Follows::Nothing, Follows::Joint(1), Follows::Skin(0)]
                 .map(|follows| Placing {
@@ -986,6 +1019,53 @@ pub mod tests {
         }
     }
 
+    pub fn with_a_hierarchy() -> Model {
+        const ACROSS: u32 = 24;
+
+        let grid = Grid {
+            centre: [5.0, 0.0, -3.0],
+            half: 2.0,
+        };
+        let corners = (0..(ACROSS + 1) * (ACROSS + 1)).flat_map(|corner| {
+            let at = [corner % (ACROSS + 1), corner / (ACROSS + 1)]
+                .map(|step| step as f32 / ACROSS as f32);
+
+            grid.packed(&Corner {
+                position: [
+                    at[0] * 4.0 + 3.0,
+                    (at[0] * 6.0).sin() * (at[1] * 5.0).cos() * 0.5,
+                    at[1] * 4.0 - 5.0,
+                ],
+                normal: [0.0, 1.0, 0.0],
+                tangent: [1.0, 0.0, 0.0, 1.0],
+                at,
+            })
+        });
+        let indices = (0..ACROSS * ACROSS).flat_map(|square| {
+            let first = square / ACROSS * (ACROSS + 1) + square % ACROSS;
+
+            [0, ACROSS + 1, 1, 1, ACROSS + 1, ACROSS + 2].map(|corner| first + corner)
+        });
+
+        let mut model = one_of_everything();
+
+        model.meshes.push(
+            Mesh {
+                grid,
+                corners: corners.collect(),
+                indices: indices.collect(),
+                material: 0,
+                holds: Vec::new(),
+                besides: Besides::default(),
+                clumps: Vec::new(),
+                hierarchy: Hierarchy::default(),
+            }
+            .in_one_clump(),
+        );
+
+        model.in_hierarchies()
+    }
+
     pub fn before_anything_stood_beside() -> Model {
         let mut model = one_of_everything();
 
@@ -1010,11 +1090,47 @@ pub mod tests {
     }
 
     #[test]
-    fn a_model_with_nothing_beside_its_corners_says_so_in_two_numbers() {
+    fn a_model_with_a_hierarchy_comes_back_as_it_was_packed_and_is_refused_cut_short() {
+        let model = with_a_hierarchy();
+        let packed = model.packed();
+
+        assert!(model.meshes[0].hierarchy.is_empty());
+        assert!(!model.meshes[1].hierarchy.groups.is_empty());
+        assert_eq!(Model::unpacked(&packed).expect("what was packed"), model);
+
+        for length in (0..packed.len()).step_by(97) {
+            assert!(Model::unpacked(&packed[..length]).is_err(), "{length}");
+        }
+    }
+
+    #[test]
+    fn a_model_stored_before_meshes_had_a_hierarchy_comes_back_without_one() {
+        let mut model = with_a_hierarchy();
+
+        for mesh in &mut model.meshes {
+            mesh.hierarchy = Hierarchy::default();
+        }
+
+        let mut older = model.packed();
+
+        older.truncate(older.len() - BYTES_OF_NO_HIERARCHY);
+
+        assert!(Model::unpacked(&older).is_err());
+
+        let stepped = with_no_hierarchy(older).expect("a newer shape");
+
+        assert_eq!(Model::unpacked(&stepped).expect("the same model"), model);
+    }
+
+    #[test]
+    fn a_model_with_nothing_beside_its_corners_and_no_hierarchy_says_so_in_three_numbers() {
         let model = before_anything_stood_beside();
         let packed = model.packed();
 
-        assert_eq!(packed[packed.len() - BYTES_OF_NOTHING_BESIDE..], [0; 8]);
+        assert_eq!(
+            packed[packed.len() - BYTES_OF_NOTHING_BESIDE - BYTES_OF_NO_HIERARCHY..],
+            [0; 12]
+        );
         assert_eq!(Model::unpacked(&packed).expect("what was packed"), model);
     }
 
@@ -1040,11 +1156,13 @@ pub mod tests {
         let model = before_anything_stood_beside();
         let mut older = model.packed();
 
-        older.truncate(older.len() - BYTES_OF_NOTHING_BESIDE);
+        older.truncate(older.len() - BYTES_OF_NOTHING_BESIDE - BYTES_OF_NO_HIERARCHY);
 
         assert!(Model::unpacked(&older).is_err());
 
-        let stepped = with_nothing_beside_its_corners(older).expect("a newer shape");
+        let stepped = with_nothing_beside_its_corners(older)
+            .and_then(with_no_hierarchy)
+            .expect("a newer shape");
 
         assert_eq!(Model::unpacked(&stepped).expect("the same model"), model);
     }
@@ -1054,12 +1172,15 @@ pub mod tests {
         let model = before_anything_stood_beside();
         let mut older = model.packed();
 
-        older.truncate(older.len() - BYTES_OF_THE_CLUMPS - BYTES_OF_NOTHING_BESIDE);
+        older.truncate(
+            older.len() - BYTES_OF_THE_CLUMPS - BYTES_OF_NOTHING_BESIDE - BYTES_OF_NO_HIERARCHY,
+        );
 
         assert!(Model::unpacked(&older).is_err());
 
         let stepped = with_every_mesh_in_one_clump(older)
             .and_then(with_nothing_beside_its_corners)
+            .and_then(with_no_hierarchy)
             .expect("a newer shape");
         let back = Model::unpacked(&stepped).expect("a model in one clump");
 
@@ -1126,7 +1247,8 @@ pub mod tests {
 
     #[test]
     fn a_model_that_names_what_it_does_not_hold_is_refused() {
-        let naming_wrongly: [fn(&mut Model); 21] = [
+        let naming_wrongly: [fn(&mut Model); 22] = [
+            |model| model.meshes[0].hierarchy.topmost = 1,
             |model| model.meshes[0].indices[2] = 3,
             |model| model.meshes[0].indices[8] = 7,
             |model| model.meshes[0].clumps.clear(),

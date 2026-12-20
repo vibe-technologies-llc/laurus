@@ -83,8 +83,15 @@ in, so it is taken and not written again. It forbids `unsafe`, is held to the C 
 `corrected` features mend a comparison of the original's and what it makes of a corner that is no number. Ordering for the vertex cache is our own:
 the ports of meshoptimizer in Rust (`meshopt-pure`, `meshoptimizer-rs`, `rmeshopt`) give exactly the C library's order,
 and sixty lines of tipsify came within a hundredth of its misses on every sample model, so a crate would be carried for
-nothing. `meshoptimizer-rs`, whose limits are checked and which has the hierarchy of clusters, is the first to weigh
-when that is built. The `meshopt` crate binds the C++.
+nothing.
+
+A hierarchy of clusters (`asset.md`) is climbed with **`meshoptimizer-rs`**: it simplifies with corners held and looks
+weighed, cuts clusters and gathers them into groups. It forbids `unsafe` without its `simd`, which stays off, returns an
+error of its own where it is given nonsense, and gives the very bytes of meshoptimizer 1.3. The climb is ours and not its
+`clusterlod`: that one's error is a quadric's guess or a distance sampled by position alone, says nothing of a texture
+that slid, and knows no border between two placings, and it stores a form of its own. Passed over: `meshopt-pure`, one
+release, without limits or a hierarchy; `rmeshopt`, full of `unsafe`; `meshopt`, which binds the C++. It pins `libm` to one
+version, so a crate that asks for a newer one would not resolve beside it.
 
 The world is **`bevy_ecs` alone**, without the rest of Bevy and without its reflection: queries,
 change detection, relationships and a schedule that can say where two systems could run either way

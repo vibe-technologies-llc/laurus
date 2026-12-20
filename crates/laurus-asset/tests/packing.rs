@@ -8,7 +8,7 @@ use laurus_asset::{
     write_stored,
 };
 
-use crate::Scratch;
+use crate::{Scratch, in_no_hierarchies};
 
 const LONGER_THAN_A_CHUNK: usize = (2 << 20) + 77;
 
@@ -135,7 +135,9 @@ fn is_read_as_it_is_now(steps: &[Step], older: impl FnOnce(&Model) -> Vec<u8>) {
     let source = scratch.write("box.glb", &Plain::Box.as_glb());
     let library = Library::in_folder(scratch.path("library"));
 
-    let now = imported(&source, &library).expect("a model").it;
+    let cooked = imported(&source, &library).expect("a model").it;
+    let now = in_no_hierarchies(&cooked);
+
     let stored = scratch.path("older");
     let path = scratch.path("game.laurus");
 
@@ -155,7 +157,7 @@ fn is_read_as_it_is_now(steps: &[Step], older: impl FnOnce(&Model) -> Vec<u8>) {
     )
     .expect("a model");
 
-    assert!(packed.it == now);
+    assert!(packed.it == now && now != cooked);
 }
 
 fn without_the_last(bytes: usize, mut packed: Vec<u8>) -> Vec<u8> {
@@ -165,13 +167,17 @@ fn without_the_last(bytes: usize, mut packed: Vec<u8>) -> Vec<u8> {
 }
 
 const BYTES_OF_NOTHING_BESIDE: usize = 4 + 4;
+const BYTES_OF_NO_HIERARCHY: usize = 4;
 
 #[test]
 fn a_model_packed_before_meshes_had_clumps_is_read_all_the_same() {
     is_read_as_it_is_now(&[], |now| {
         let bytes_of_the_clumps = 4 + now.meshes.len() * (4 + 8);
 
-        without_the_last(bytes_of_the_clumps + BYTES_OF_NOTHING_BESIDE, now.packed())
+        without_the_last(
+            bytes_of_the_clumps + BYTES_OF_NOTHING_BESIDE + BYTES_OF_NO_HIERARCHY,
+            now.packed(),
+        )
     });
 }
 
@@ -184,7 +190,25 @@ fn a_model_packed_before_anything_stood_beside_its_corners_is_read_all_the_same(
 
         [
             says_how,
-            without_the_last(BYTES_OF_NOTHING_BESIDE, now.packed()),
+            without_the_last(
+                BYTES_OF_NOTHING_BESIDE + BYTES_OF_NO_HIERARCHY,
+                now.packed(),
+            ),
+        ]
+        .concat()
+    });
+}
+
+#[test]
+fn a_model_packed_before_meshes_had_hierarchies_is_read_all_the_same() {
+    const COOKED_AS: [u32; 2] = [6, 5];
+
+    is_read_as_it_is_now(&[Ok, Ok, Ok], |now| {
+        let says_how = COOKED_AS.map(u32::to_le_bytes).concat();
+
+        [
+            says_how,
+            without_the_last(BYTES_OF_NO_HIERARCHY, now.packed()),
         ]
         .concat()
     });
