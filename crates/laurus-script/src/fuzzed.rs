@@ -1,0 +1,281 @@
+use std::{collections::BTreeMap, time::Duration};
+
+use bevy_ecs::{entity::Entity, world::World};
+use laurus_fuzz::{Fuzzer, Verdict};
+use laurus_scene::{Clock, Id, Known, Lamp, Place, Registry, Value};
+
+use crate::{
+    Hook, Result, Resumes, Script, Scripts, VERBS, files_used_by, quoted_in, script_keeps,
+    scripts_are_known, scripts_begin, scripts_each_frame, scripts_each_step, scripts_hear,
+    scripts_touch,
+};
+
+const SHIPPED: [&str; 4] = [
+    include_str!("../../../scenes/scripts/lantern.rhai"),
+    include_str!("../../../scenes/scripts/menu.rhai"),
+    include_str!("../../../scenes/scripts/taps.rhai"),
+    include_str!("../../../scenes/scripts/throws.rhai"),
+];
+const EVERY_HOOK: &str = r#"use "shared.rhai";
+
+let speed = 1.0;
+let names = ["a", "b"];
+let table = #{ lit: true, deep: #{ it: [1, 2, (3)] } };
+const LIMIT = 8;
+
+fn walks(by) { me.place.at += vec(by, 0, 1 / 2) * speed; }
+fn begins() {
+    let lamp = make("lamp-2");
+    lamp.parent = me;
+    lamp.lamp = #{ lumens: 40, kelvin: 2700.0 };
+    lamp.name = `lamp ${names.len() + 1}`;
+    tell(lamp, "hello", table);
+    after(0.1, "later");
+}
+fn comes_back() { speed = 3; }
+fn each_frame(seconds) {
+    walks(seconds);
+    for it in all_with("lamp") { it.place.at = me.place.at.toward(stands_at(it), 0.5); }
+    if names.len() > LIMIT { names.shift(); } else { names.push("c".to_upper()); }
+}
+fn each_step(seconds) {
+    let i = 0;
+    while i < 4 { i += 1; if i == 2 { continue; } speed *= 1.01; }
+    print(speed);
+}
+fn touches(other) { if other != me && exists(other) { remove(other); } }
+fn lets_go(other) { throw "let go"; }
+fn told(what, with_it) {
+    switch what { "later" => twice(), "hello" if speed > 1 => { me.lamp = (); } _ => tell(me, what) }
+    try { let gone = find("not there"); gone.place.at.x = 4; } catch (error) { debug(error); }
+}
+"#;
+const GREEDY: &str = r#"let kept = [];
+fn begins() { let text = "a"; loop { text += text; } }
+fn told(what, with_it) { tell(me, what); tell(me, what); }
+fn each_step(seconds) { let list = [1]; loop { list += list; } }
+fn each_frame(seconds) { let it = []; loop { it = [#{ it: it }]; } }
+fn touches(other) { loop { kept.push("a".pad(10000, "b")); } }
+fn lets_go(other) { loop { make(); after(1e9, "again"); } }
+"#;
+const DEEP: &str = r#"fn deeper(by) { if by > 0 { if by > 1 { switch by { _ => { for i in 0..1 { deeper(by + 1 * (1 + (1 + (1 + (1 + 0)))));
+} } } } } }
+fn begins() { [deeper(2)]; }
+"#;
+const SHARED: &str = "fn twice() { speed = speed * 2 % 100; } fn begins() { twice(); }";
+const WORDS: [&str; 78] = [
+    "let",
+    "const",
+    "fn",
+    "if",
+    "else",
+    "for",
+    "in",
+    "while",
+    "loop",
+    "do",
+    "until",
+    "break",
+    "continue",
+    "return",
+    "throw",
+    "try",
+    "catch",
+    "switch",
+    "true",
+    "false",
+    "this",
+    "me",
+    "use",
+    "\"shared.rhai\"",
+    "\"a.rhai\"",
+    "()",
+    "[]",
+    "#{}",
+    "||",
+    "&&",
+    "==",
+    "!=",
+    "+=",
+    "*=",
+    "**",
+    "<<",
+    ">>",
+    "%",
+    "..",
+    "..=",
+    "?.",
+    "??",
+    "`${",
+    "}`",
+    "/*",
+    "'a'",
+    "0x7fffffffffffffff",
+    "1e308",
+    "vec(1, 2, 3)",
+    "place",
+    "lamp",
+    "script",
+    "at",
+    "x",
+    "parent",
+    "children",
+    "name",
+    "lumens",
+    "push",
+    "pad",
+    "insert",
+    "len",
+    "sort",
+    "split",
+    "splice",
+    "drain",
+    "repeat",
+    "extract",
+    "reverse",
+    "to_string",
+    "to_int",
+    "parse_int",
+    "keys",
+    "values",
+    "speed",
+    "normalized",
+    "loop { speed += speed }",
+    "fn each_frame(seconds) {",
+];
+const A_FRAME: Duration = Duration::from_millis(100);
+const FRAMES: usize = 2;
+const MEMORY: u64 = 512 << 20;
+const LONGEST: Duration = Duration::from_secs(4);
+
+fn words() -> Vec<String> {
+    VERBS
+        .iter()
+        .map(|verb| verb.name)
+        .chain(Hook::ALL.map(Hook::name))
+        .chain(WORDS)
+        .map(str::to_owned)
+        .collect()
+}
+
+struct Stood {
+    world: World,
+    one: Entity,
+    other: Entity,
+}
+
+fn id(text: &str) -> Id {
+    Id::new(text).expect("an id")
+}
+
+impl Stood {
+    fn with(text: &str) -> (Self, Result<()>) {
+        let mut world = World::new();
+
+        world.init_resource::<Known>();
+        world.insert_resource(Clock {
+            passed: A_FRAME,
+            ..Clock::default()
+        });
+        world.insert_resource(Registry::default().with::<Script>());
+        scripts_are_known(&mut world);
+
+        let script = Script {
+            file: "a.rhai".to_owned(),
+            variables: BTreeMap::from([
+                ("speed".to_owned(), Value::Number(2.0)),
+                ("names".to_owned(), Value::Three([1.0, 2.0, 3.0])),
+            ]),
+        };
+        let one = world.spawn((id("one"), Place::default(), script)).id();
+        let other = world
+            .spawn((id("other"), Place::default(), Lamp::default()))
+            .id();
+
+        let mut scripts = world.resource_mut::<Scripts>();
+
+        scripts
+            .read("shared.rhai", SHARED)
+            .expect("what is shared is a script");
+
+        let read = scripts.read("a.rhai", text);
+
+        (Self { world, one, other }, read)
+    }
+
+    fn plays(&mut self) {
+        for _ in 0..FRAMES {
+            self.world.resource_mut::<Clock>().since_the_start += A_FRAME;
+            self.world.increment_change_tick();
+            scripts_each_step(&mut self.world);
+            scripts_begin(&mut self.world);
+            scripts_hear(&mut self.world);
+            scripts_each_frame(&mut self.world);
+        }
+
+        for hook in [Hook::Touches, Hook::LetsGo] {
+            scripts_touch(&mut self.world, hook, &[[self.one, self.other]]);
+        }
+    }
+
+    fn is_sound(&mut self) -> bool {
+        let mut places = self.world.query::<&Place>();
+
+        places.iter(&self.world).all(|place| {
+            place.at.iter().all(|along| along.is_finite())
+                && [place.bearing, place.pitch, place.roll, place.scale]
+                    .iter()
+                    .all(|number| number.is_finite())
+        })
+    }
+}
+
+#[test]
+fn a_script_of_any_text_plays_within_its_bounds_or_is_refused() {
+    let seeds = SHIPPED.into_iter().chain([EVERY_HOOK, GREEDY, DEEP]);
+
+    Fuzzer::of_text(seeds, words())
+        .within(MEMORY)
+        .no_longer_than(LONGEST)
+        .texts(|text| {
+            let (mut stood, read) = Stood::with(text);
+
+            stood.plays();
+
+            let kept = script_keeps(&stood.world, stood.one);
+            let (mut again, _) = Stood::with(text);
+
+            again.world.entity_mut(again.one).insert(Resumes(kept));
+            again.plays();
+            again
+                .world
+                .resource_mut::<Scripts>()
+                .read("a.rhai", EVERY_HOOK)
+                .expect("a script that is sound");
+            again.plays();
+
+            assert!(stood.is_sound() && again.is_sound());
+
+            Verdict::of(&read)
+        });
+}
+
+#[test]
+fn what_a_script_quotes_and_takes_is_found_in_any_text() {
+    let seeds = SHIPPED.into_iter().chain([EVERY_HOOK]);
+
+    Fuzzer::of_text(seeds, words()).texts(|text| {
+        let lines = text.lines().count().max(1);
+
+        for quoted in quoted_in(text) {
+            assert!(
+                text.contains(&quoted.text) && (1..=lines).contains(&quoted.line),
+                "{quoted:?}"
+            );
+        }
+
+        files_used_by(text);
+
+        Verdict::Taken
+    });
+}

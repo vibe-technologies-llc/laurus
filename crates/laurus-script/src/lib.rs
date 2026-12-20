@@ -1,4 +1,6 @@
 mod error;
+#[cfg(test)]
+mod fuzzed;
 mod hook;
 mod quoted;
 mod running;

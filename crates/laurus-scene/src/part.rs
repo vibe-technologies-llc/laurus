@@ -7,6 +7,8 @@ use crate::value::{Field, Refused, Step, Value};
 pub enum Wrong {
     #[error("there is no {field} in it")]
     NoSuchField { field: String },
+    #[error("its {field} is no number there is")]
+    NotFinite { field: String },
     #[error("its {field} {refused}")]
     Field {
         field: &'static str,

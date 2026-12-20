@@ -13,6 +13,14 @@ pub struct Script {
     pub variables: BTreeMap<String, Value>,
 }
 
+fn is_finite(value: &Value) -> bool {
+    match value {
+        Value::Number(number) => number.is_finite(),
+        Value::Three(three) => three.iter().all(|part| part.is_finite()),
+        Value::Nothing | Value::Flag(_) | Value::Text(_) => true,
+    }
+}
+
 impl Part for Script {
     const NAME: &'static str = "script";
     const FIELDS: &'static [Field] = &[Field {
@@ -54,6 +62,12 @@ impl Part for Script {
                 });
             }
 
+            (variable, value) if !is_finite(value) => {
+                return Err(Wrong::NotFinite {
+                    field: variable.to_owned(),
+                });
+            }
+
             (variable, value) => {
                 self.variables.insert(variable.to_owned(), value.clone());
             }
@@ -72,5 +86,36 @@ impl Part for Script {
             .into_iter()
             .chain(variables)
             .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use laurus_scene::{Part, Wrong};
+    use toml::Table;
+
+    use super::Script;
+
+    #[test]
+    fn a_variable_that_is_no_number_is_refused() {
+        let read = |text: &str| Script::read(&text.parse::<Table>().expect("a table"));
+
+        let sound = read("file = \"a.rhai\"\nspeed = 2\nto = [1, 2, 3]");
+        let endless = read("file = \"a.rhai\"\nspeed = inf");
+        let nowhere = read("file = \"a.rhai\"\nto = [0, nan, 0]");
+
+        assert_eq!(sound.map(|script| script.variables.len()), Ok(2));
+        assert_eq!(
+            endless,
+            Err(Wrong::NotFinite {
+                field: "speed".to_owned()
+            })
+        );
+        assert_eq!(
+            nowhere,
+            Err(Wrong::NotFinite {
+                field: "to".to_owned()
+            })
+        );
     }
 }
