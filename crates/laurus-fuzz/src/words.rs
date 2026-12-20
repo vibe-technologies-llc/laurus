@@ -32,7 +32,7 @@ const NUMBERS: [&str; 26] = [
     "nan",
     "inf",
 ];
-const TIMES: [f64; 8] = [-1.0, 0.001, 0.1, 0.5, 3.0, 10.0, 1e3, 1e6];
+const TIMES: [f64; 9] = [-1.0, 0.001, 0.1, 0.5, 3.0, 10.0, 1e3, 1e6, 1e7];
 const ODDITIES: [&str; 20] = [
     "\0",
     "\u{FEFF}",

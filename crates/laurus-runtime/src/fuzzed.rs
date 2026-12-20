@@ -132,6 +132,14 @@ parent = "turns"
 solid = {}
 body = {}
 
+[entities.slides]
+rail = { least = 1e4, most = -1e4, goes = 1000, strength = 1e12 }
+
+[entities.slid]
+parent = "slides"
+solid = {}
+body = { kilograms = 1e9 }
+
 [entities.sea]
 solid = { size = [1e7, 1e7, 1e7], lets_through = true }
 fluid = { density = 1e5, speed = -1000, drags = 1000 }
