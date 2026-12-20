@@ -270,7 +270,10 @@ pub fn primary(ui: &mut Ui, enabled: bool, button: Button<'_>) -> Response {
 }
 
 pub fn flatten(ui: &mut Ui) {
-    ui.visuals_mut().widgets.inactive.weak_bg_fill = Color32::TRANSPARENT;
+    let widgets = &mut ui.visuals_mut().widgets;
+
+    widgets.inactive.weak_bg_fill = Color32::TRANSPARENT;
+    widgets.hovered.weak_bg_fill = RAISED;
 }
 
 pub fn lift(ui: &mut Ui) {
@@ -377,10 +380,10 @@ fn held(ui: &Ui, response: &Response, is_on: bool) -> (Color32, Color32) {
         (Color32::TRANSPARENT, DIM.gamma_multiply(0.5))
     } else if response.is_pointer_button_down_on() {
         (PRESSED, BRIGHT)
-    } else if response.hovered() {
-        (HOVERED, BRIGHT)
     } else if is_on {
         (CHOSEN, BRIGHT)
+    } else if response.hovered() {
+        (RAISED, BRIGHT)
     } else {
         (Color32::TRANSPARENT, QUIET)
     }

@@ -133,6 +133,9 @@ of its own: rank is told by lightness, weight and space, and one colour is kept 
   `FLOATS` for corners. A control at rest has no line round it and `ROUND` for corners; rows, bands and panes have
   square ones. Panes are parted by one pixel of `UNDER_ALL`, and a `LINE` stands only where lightness does not
   part two things: under a pane's own head and between the parts of a dialog.
+- **Under the pointer a thing is one step lighter**: what is flat becomes `RAISED`, what is raised `HOVERED`, and a
+  tool or a choice that is on is `CHOSEN`, lighter than either, so the one pointed at is never taken for the one
+  that is on. What is pressed is `PRESSED`, darker again.
 - **A line is a whole number of pixels at every scale** (`hair`, set again each frame by `fitted`), and every height
   is one too at 1, 1.25, 1.5 and 2 (`every_height_is_a_whole_number_of_pixels_at_every_scale`): sizes are multiples
   of four points. `CONTROL` and `ROW` are twenty, a row of properties is a control and four of air, `SECTION`
