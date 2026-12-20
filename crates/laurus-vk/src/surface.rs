@@ -136,6 +136,14 @@ impl Shared {
         }
         .map_err(Op::ReadingWhatTheSurfaceOffers.failed())
     }
+
+    pub(crate) fn modes(&self, physical: vk::PhysicalDevice) -> Result<Vec<vk::PresentModeKHR>> {
+        unsafe {
+            self.calls
+                .get_physical_device_surface_present_modes(physical, self.raw)
+        }
+        .map_err(Op::ReadingWhatTheSurfaceOffers.failed())
+    }
 }
 
 impl Drop for Shared {

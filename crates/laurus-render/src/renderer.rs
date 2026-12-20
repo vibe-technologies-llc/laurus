@@ -1,10 +1,14 @@
-use std::{ffi::CStr, path::Path, time::Duration};
+use std::{
+    ffi::CStr,
+    path::Path,
+    time::{Duration, Instant},
+};
 
 use laurus_color::ImageDescription;
 use laurus_platform::{Size, Window};
 use laurus_vk::{
-    Account, Acquired, Behind, Canvas, Complaints, Format, Graph, Pipeline, Presented, Recorder,
-    Spot, Swapchain, Timed, Upscaler, Validation,
+    Account, Acquired, Behind, Canvas, Complaints, Format, Graph, Pipeline, Presented, Presents,
+    Recorder, Spot, Swapchain, Timed, Upscaler, Validation,
 };
 
 use crate::{
@@ -91,6 +95,9 @@ pub struct Renderer {
     swapchain: Swapchain,
     wanted: Size,
     stale: bool,
+    presents: Presents,
+    gave_way: bool,
+    waited: Duration,
     found: Option<Found>,
     accounts: bool,
     pixels: ImageDescription,
@@ -157,6 +164,9 @@ impl Renderer {
             swapchain,
             wanted,
             stale: false,
+            presents: Presents::InTurn,
+            gave_way: false,
+            waited: Duration::ZERO,
             found: None,
             accounts: false,
             pixels: ImageDescription::UNDESCRIBED,
@@ -174,6 +184,22 @@ impl Renderer {
 
     pub const fn resize(&mut self, size: Size) {
         self.wanted = size;
+    }
+
+    pub fn presents(&mut self, presents: Presents) {
+        if presents != self.presents {
+            self.presents = presents;
+            self.gave_way = false;
+            self.stale = true;
+        }
+    }
+
+    pub const fn presented(&self) -> Presents {
+        self.swapchain.presents()
+    }
+
+    pub const fn waited(&self) -> Duration {
+        self.waited
     }
 
     pub const fn size(&self) -> Size {
@@ -284,8 +310,19 @@ impl Renderer {
             return Ok(());
         }
 
-        self.swapchain.resize(self.wanted)?;
+        self.swapchain.remade(self.wanted, self.presents)?;
         self.stale = false;
+
+        let gives_way = self.swapchain.presents() != self.presents;
+
+        if gives_way && !self.gave_way {
+            tracing::warn!(
+                asked = ?self.presents,
+                "this display is not presented to so; every picture is shown in its turn"
+            );
+        }
+
+        self.gave_way = gives_way;
 
         let canvas = self.swapchain.canvas();
 
@@ -303,6 +340,8 @@ impl Renderer {
 
     pub fn draw_under(&mut self, showing: Showing<'_>, cover: Option<&Cover<'_>>) -> Result<Drawn> {
         let likeness = self.likenesses.take_what_is_wanted();
+
+        self.waited = Duration::ZERO;
 
         self.is_ready_for_worlds()?;
 
@@ -347,7 +386,12 @@ impl Renderer {
             Showing::Waiting { since } => (None, Backdrop::Waiting { since }),
         };
 
-        let frame = match self.swapchain.acquire(LONGEST_WAIT_FOR_AN_IMAGE)? {
+        let asked_for_an_image = Instant::now();
+        let acquired = self.swapchain.acquire(LONGEST_WAIT_FOR_AN_IMAGE)?;
+
+        self.waited = asked_for_an_image.elapsed();
+
+        let frame = match acquired {
             Acquired::Frame(frame) => frame,
             Acquired::NotReady => return Ok(Drawn::Skipped),
 
@@ -462,6 +506,8 @@ impl Renderer {
         }
 
         let ran = self.recorder.run(graph)?;
+
+        self.waited += ran.waited();
 
         self.sights.hears(asked, self.recorder.landed());
         self.likenesses.hears(likened, self.recorder.landed());

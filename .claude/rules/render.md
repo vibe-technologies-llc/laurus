@@ -505,7 +505,18 @@ world it must eventually hold, not for the test scene in front of it.
   is what it would encode given what the compositor prefers.
 - **The swapchain is the size of the window in pixels** where the surface leaves the size to
   it, as Wayland does (`extent_for`); one image more than the surface's least and never fewer
-  than three, within its most (`image_count`); presented first in, first out.
+  than three, within its most (`image_count`).
+- **A picture is presented one of three ways** (`Presents`): in its turn, which is how a game is shown; the newest
+  alone, which is how one is measured unpaced; at once, tearing, where a person asks for it. One the surface does not
+  offer gives way to the first and is said once
+  (`a_way_to_present_that_is_not_offered_gives_way_to_first_in_first_out`): a compositor without the tearing protocol
+  offers no tearing. Changing it makes the swapchain again as a resize does.
+- **In its turn, no picture is shown for less than one refresh, and nothing holds one for two.** Mesa sets a barrier with
+  each commit and names the refresh after the last as its time, so frames of a refresh and a half came out at 2, 1, 2, 2.
+  The time of a commit cannot be named from here: the older extension for it is not offered on Wayland, and the newer,
+  present timing, is in no header of `ash` (`dependencies.md`). So what is paced is when a frame is begun (`scene.md`).
+- **How long a frame waited is told apart from how long it worked** (`Renderer::waited`): for an image and for the
+  recorder's turn.
 - **An acquired image is always presented.** `acquire` lends the swapchain to a `Frame`, and a
   frame can only be cleared and presented (`clear`) or lent on to a graph (`presenting`), which
   presents it when it is run, so nothing else touches the swapchain meanwhile and no image is

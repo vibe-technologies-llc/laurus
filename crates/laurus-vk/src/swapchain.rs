@@ -45,6 +45,32 @@ fn preferred(offered: &[vk::SurfaceFormatKHR]) -> Option<vk::SurfaceFormatKHR> {
     })
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Presents {
+    #[default]
+    InTurn,
+    TheNewest,
+    AtOnce,
+}
+
+impl Presents {
+    const fn mode(self) -> vk::PresentModeKHR {
+        match self {
+            Self::InTurn => vk::PresentModeKHR::FIFO,
+            Self::TheNewest => vk::PresentModeKHR::MAILBOX,
+            Self::AtOnce => vk::PresentModeKHR::IMMEDIATE,
+        }
+    }
+
+    fn among(self, offered: &[vk::PresentModeKHR]) -> Self {
+        if offered.contains(&self.mode()) {
+            self
+        } else {
+            Self::InTurn
+        }
+    }
+}
+
 fn image_count(least: u32, most: u32) -> u32 {
     let wanted = IMAGES_WANTED.max(least.saturating_add(1));
 
@@ -83,6 +109,7 @@ struct Image {
 
 pub struct Swapchain {
     raw: vk::SwapchainKHR,
+    presents: Presents,
     extent: vk::Extent2D,
     described: vk::ColorSpaceKHR,
     format: vk::Format,
@@ -129,6 +156,7 @@ impl Swapchain {
 
         let mut swapchain = Self {
             raw: vk::SwapchainKHR::null(),
+            presents: Presents::InTurn,
             extent: vk::Extent2D::default(),
             described: vk::ColorSpaceKHR::SRGB_NONLINEAR,
             format: vk::Format::UNDEFINED,
@@ -141,7 +169,7 @@ impl Swapchain {
         };
 
         swapchain.spare = swapchain.semaphore()?;
-        swapchain.rebuild(size)?;
+        swapchain.rebuild(size, Presents::InTurn)?;
 
         Ok(swapchain)
     }
@@ -161,8 +189,12 @@ impl Swapchain {
         Canvas::of(self.format, &self.device)
     }
 
-    pub fn resize(&mut self, size: Size) -> Result<()> {
-        self.rebuild(size)
+    pub const fn presents(&self) -> Presents {
+        self.presents
+    }
+
+    pub fn remade(&mut self, size: Size, presents: Presents) -> Result<()> {
+        self.rebuild(size, presents)
     }
 
     pub fn acquire(&mut self, wait: Duration) -> Result<Acquired<'_>> {
@@ -226,11 +258,12 @@ impl Swapchain {
         }))
     }
 
-    fn rebuild(&mut self, size: Size) -> Result<()> {
+    fn rebuild(&mut self, size: Size, presents: Presents) -> Result<()> {
         let physical = self.device.physical();
         let limits = self.surface.limits(physical)?;
         let format =
             preferred(&self.surface.formats(physical)?).ok_or(Error::NoPresentableFormat)?;
+        let presents = presents.among(&self.surface.modes(physical)?);
         let extent = extent_for(size, &limits);
 
         if extent.width == 0 || extent.height == 0 {
@@ -255,7 +288,7 @@ impl Swapchain {
             .image_sharing_mode(vk::SharingMode::EXCLUSIVE)
             .pre_transform(limits.current_transform)
             .composite_alpha(alpha)
-            .present_mode(vk::PresentModeKHR::FIFO)
+            .present_mode(presents.mode())
             .clipped(true)
             .old_swapchain(self.raw);
 
@@ -265,6 +298,7 @@ impl Swapchain {
         self.device.retire_past_the_next_submission(replaced);
 
         self.raw = created.map_err(Op::CreatingTheSwapchain.failed())?;
+        self.presents = presents;
         self.extent = extent;
         self.described = format.color_space;
         self.format = format.format;
@@ -475,7 +509,7 @@ mod tests {
     use ash::vk;
     use laurus_platform::Size;
 
-    use super::{extent_for, image_count, preferred};
+    use super::{Presents, extent_for, image_count, preferred};
 
     const fn pair(format: vk::Format, color_space: vk::ColorSpaceKHR) -> vk::SurfaceFormatKHR {
         vk::SurfaceFormatKHR {
@@ -576,6 +610,15 @@ mod tests {
         )];
 
         assert_eq!(preferred(&offered), None);
+    }
+
+    #[test]
+    fn a_way_to_present_that_is_not_offered_gives_way_to_first_in_first_out() {
+        let offered = [vk::PresentModeKHR::FIFO, vk::PresentModeKHR::MAILBOX];
+
+        assert_eq!(Presents::AtOnce.among(&offered), Presents::InTurn);
+        assert_eq!(Presents::TheNewest.among(&offered), Presents::TheNewest);
+        assert_eq!(Presents::InTurn.among(&offered), Presents::InTurn);
     }
 
     #[test]
