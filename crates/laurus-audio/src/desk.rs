@@ -7,7 +7,7 @@ use crate::{
     clip::Clip,
     error::{Error, Result},
     flow::{Opens, Reel},
-    heard::Heard,
+    heard::{Echoes, Heard},
     mixer::{HeardThrough, Mixer, Source},
 };
 
@@ -89,6 +89,8 @@ pub(crate) enum Order {
     },
 
     HearThrough(HeardThrough),
+
+    Echoes(Echoes),
 }
 
 pub(crate) struct Finished {
@@ -114,6 +116,7 @@ pub struct Desk {
     finished: Consumer<Finished>,
     slots: [Slot; MOST_VOICES],
     heard_through: HeardThrough,
+    echoes: Echoes,
 }
 
 pub fn desk_and_mixer() -> (Desk, Mixer) {
@@ -126,6 +129,7 @@ pub fn desk_and_mixer() -> (Desk, Mixer) {
             finished,
             slots: [Slot::default(); MOST_VOICES],
             heard_through: HeardThrough::default(),
+            echoes: Echoes::default(),
         },
         Mixer::new(obeyed, gone),
     )
@@ -178,6 +182,12 @@ impl Desk {
     pub fn hear_through(&mut self, wanted: HeardThrough) {
         if wanted != self.heard_through && self.orders.push(Order::HearThrough(wanted)).is_ok() {
             self.heard_through = wanted;
+        }
+    }
+
+    pub fn echoes(&mut self, echoes: Echoes) {
+        if echoes != self.echoes && self.orders.push(Order::Echoes(echoes)).is_ok() {
+            self.echoes = echoes;
         }
     }
 

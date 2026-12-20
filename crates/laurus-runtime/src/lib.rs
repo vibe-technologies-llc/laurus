@@ -51,6 +51,8 @@ mod players;
 mod prefabs;
 
 #[cfg(target_os = "linux")]
+mod acoustics;
+#[cfg(target_os = "linux")]
 mod preferences;
 #[cfg(target_os = "linux")]
 mod project;

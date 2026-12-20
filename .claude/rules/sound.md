@@ -26,8 +26,8 @@ for them (`Sink`, in `laurus-pipewire`).
   through headphones as the head turns (`what_all_voices_cost_as_a_head_turns`).
   `laurus-audio` is built at `opt-level = 3` even for `dev`, as the callback is not in time at 0.
 - **`Ears::hear` is where a place becomes what is heard**: half as loud twice as far away, duller
-  with distance, higher as it nears, muffled behind a wall. It is arithmetic over plain numbers
-  and is tested as such. Sound that is `everywhere` skips all of it and keeps its own channels, through headphones too, and is
+  with distance, higher as it nears, kept by what it passes through in three `Bands`, and heard from round
+  an edge where it is `Bent`. It is arithmetic over plain numbers and is tested as such. Sound that is `everywhere` skips all of it and keeps its own channels, through headphones too, and is
   heard from the front pair where there is one, however many stand behind.
 - **A sound is a `Piece`: a `Clip` read whole, or a `Reel` read as it is heard.** What says it lasts
   half a minute or more is a `Reel`; what is shorter, or does not say, is a `Clip`, capped in bytes
@@ -103,8 +103,28 @@ for them (`Sink`, in `laurus-pipewire`).
   heard from where it has got to. Setting `plays` again begins it again.
 - **The world's clock is the sound's**: paused is silent, half as fast is an octave lower. What is
   `everywhere` keeps real time and pauses with the rest.
-- **A wall is a ray from the sound to the ears**, passing over what makes the sound and stopping
-  short of the listener's own body.
+- **What lies between is traced against the solids** (`acoustics.rs`), passing over what makes the sound and
+  stopping short of the listener's own body (`SHORT_OF_THE_EARS`). Each thing crossed, up to four, keeps of the sound
+  what its `sounds_like` lets through, so a curtain and a wall are not the same
+  (`a_curtain_lets_more_through_than_a_wall_and_two_walls_less_than_one`). Where the way is not open, points round where
+  it was stopped, in eight ways and four widths, are tried for one both ends see, and the shortest is heard from there,
+  later and duller by Maekawa's loss over how much farther it is, at most 24 dB
+  (`a_sound_round_a_corner_is_heard_from_its_edge_farther_away_and_duller`). Both glide over 0.15 s. Sounds are traced
+  on rayon's threads.
+- **The room is traced from the ears once a frame**: 64 rays over a sphere turned each frame, three bounces each, give
+  the mean free path and what is absorbed in each band, a ray that leaves counting as absorbed whole. Eyring's
+  formula gives how long each band rings, within a fifth of it for a closed box
+  (`a_closed_room_rings_as_long_as_eyring_says_and_by_what_its_walls_absorb`), and the critical distance how much a
+  sound sends to the room, times what reaches the room of it. Six more rays, one to each side, are the walls an echo
+  comes back from. It glides over half a second and reaches the mixer as `Echoes` through `Desk::echoes`, sent only as it changes.
+  What is traced is the solids, not the renderer's triangles: what has no `solid` neither stops nor echoes a sound.
+- **The room rings in the mixer** (`reverb.rs`): sixteen lines of prime lengths mixed by a Householder matrix, each
+  keeping its three bands by how long they ring, after a pre-delay, with the six echoes tapped from the same line and
+  panned from their sides. Each voice sends to it as much as `sent` says, faded with the rest, so a voice that ends rings
+  on and one sent nothing does not
+  (`a_sound_sent_to_a_room_rings_on_after_it_ends_and_one_sent_nowhere_does_not`). It rings for as long as it is told in
+  each band (`a_room_rings_for_as_long_as_it_is_told_in_each_band`) and gives back about what it is sent however long
+  that is. Silent, it does nothing.
 - **What a scene names is read before it opens**; what a script names later is read on a thread of
   its own and is heard when it is there. One that is missing or makes no sense is said once and is
   over at once.

@@ -13,6 +13,7 @@ mod limiter;
 mod mixer;
 #[cfg(test)]
 mod ogg;
+mod reverb;
 mod section;
 mod speakers;
 #[cfg(test)]
@@ -25,7 +26,9 @@ pub use crate::{
     desk::{Desk, Piece, VoiceId, desk_and_mixer},
     error::{Error, Result},
     flow::{Opens, Reel},
-    heard::{Ears, Heard, Sounding},
+    heard::{
+        Bands, Bent, Ears, Echoes, Heard, MOST_REFLECTIONS, Reflection, Sounding, Space, Wall,
+    },
     mixer::{HeardThrough, Mixer},
     speakers::{MOST_SPEAKERS, Seat, Speakers},
 };

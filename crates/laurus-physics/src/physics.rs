@@ -23,10 +23,15 @@ use crate::{
     form::{pose, vector},
     layers::Layers,
     parts::Solid,
+    sounds::Sounds,
     thickets::Thickets,
 };
 
 const IS_CLIMBED: u128 = 1 << u64::BITS;
+const ENTITY_BITS: u128 = u64::MAX as u128;
+const SOUNDS_BEGIN_AT: u32 = u64::BITS + 1;
+const SOUNDS_BITS: u128 = 0xff;
+const PAST_A_CROSSING: f64 = 1e-3;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Component)]
 pub struct Moving {
@@ -116,7 +121,7 @@ fn solids_are_let_go(mut world: DeferredWorld<'_>, context: HookContext) {
 }
 
 pub fn owner(of: u128) -> Option<Entity> {
-    u64::try_from(of & !IS_CLIMBED)
+    u64::try_from(of & ENTITY_BITS)
         .ok()
         .and_then(Entity::try_from_bits)
 }
@@ -126,7 +131,13 @@ pub fn owned_by(entity: Entity) -> u128 {
 }
 
 pub fn solid_of(entity: Entity, solid: &Solid) -> u128 {
-    owned_by(entity) | if solid.is_climbed { IS_CLIMBED } else { 0 }
+    let sounds = u128::from(Sounds::named(&solid.sounds_like).number()) << SOUNDS_BEGIN_AT;
+
+    owned_by(entity) | sounds | if solid.is_climbed { IS_CLIMBED } else { 0 }
+}
+
+pub fn sounds_of(of: u128) -> Sounds {
+    Sounds::numbered(u8::try_from((of >> SOUNDS_BEGIN_AT) & SOUNDS_BITS).unwrap_or_default())
 }
 
 pub fn is_climbed(of: u128) -> bool {
@@ -354,6 +365,74 @@ impl Physics {
             facing: near(hit.normal),
             distance: hit.time_of_impact,
         })
+    }
+
+    pub fn sounds_met(
+        &self,
+        from: DVec3,
+        toward: Vec3,
+        farthest: f64,
+        past: Past<'_>,
+    ) -> Option<(Met, Sounds)> {
+        self.sounds_crossed(from, toward, farthest, past, 1)
+            .into_iter()
+            .next()
+    }
+
+    pub fn sounds_crossed(
+        &self,
+        from: DVec3,
+        toward: Vec3,
+        farthest: f64,
+        past: Past<'_>,
+        most: usize,
+    ) -> Vec<(Met, Sounds)> {
+        let Some(toward) = toward.as_dvec3().try_normalize() else {
+            return Vec::new();
+        };
+        let is_met = past.predicate();
+        let mut crossed: Vec<(ColliderHandle, Met, Sounds)> = Vec::with_capacity(most);
+        let mut gone = 0.0;
+
+        while crossed.len() < most && gone < farthest {
+            let is_new = |handle: ColliderHandle, solid: &Collider| {
+                is_met(handle, solid) && crossed.iter().all(|(met, ..)| *met != handle)
+            };
+            let filter = self.filter(past).predicate(&is_new);
+            let start = from + toward * gone;
+            let ray = Ray::new(vector(start), vector(toward));
+
+            let Some((handle, hit)) =
+                self.world
+                    .cast_ray_and_get_normal(&ray, farthest - gone, true, filter)
+            else {
+                break;
+            };
+            let Some(solid) = self.world.colliders.get(handle) else {
+                break;
+            };
+            let Some(entity) = owner(solid.user_data) else {
+                break;
+            };
+
+            gone += hit.time_of_impact;
+            crossed.push((
+                handle,
+                Met {
+                    entity,
+                    at: from + toward * gone,
+                    facing: near(hit.normal),
+                    distance: gone,
+                },
+                sounds_of(solid.user_data),
+            ));
+            gone += PAST_A_CROSSING;
+        }
+
+        crossed
+            .into_iter()
+            .map(|(_, met, sounds)| (met, sounds))
+            .collect()
     }
 
     pub(crate) fn ground(&mut self) -> RigidBodyHandle {

@@ -1,7 +1,7 @@
 use std::{f32::consts::TAU, path::PathBuf, sync::Arc};
 
 use glam::{DVec3, Vec3};
-use laurus_audio::{Clip, Desk, Ears, HeardThrough, Piece, RATE, Sounding, desk_and_mixer};
+use laurus_audio::{Bands, Clip, Desk, Ears, HeardThrough, Piece, RATE, Sounding, desk_and_mixer};
 use laurus_pipewire::{Error, Sink};
 
 use crate::served::{Server, what_is_left_of};
@@ -24,7 +24,9 @@ fn a_tone_from(desk: &mut Desk, toward: DVec3) {
         across: 0.1,
         is_everywhere: false,
         comes_nearer: 0.0,
-        behind_a_wall: 0.0,
+        passes: Bands::OPEN,
+        bent: None,
+        sent: 0.0,
     });
 
     desk.begin(&tone, 0.0, true, heard).expect("a voice");

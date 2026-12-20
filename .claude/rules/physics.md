@@ -25,6 +25,10 @@ before `Answer`.
 - **A loose body is never a `mesh`**: a surface has no inside to be heavy or to be pushed out of.
   It is warned about and given no shape; a hull is what is meant.
 - **`kilograms` wins over `density`**, spread over the solids by their volume.
+- **`sounds_like` is what a solid is to sound** (`Sounds`): stone unless said, or wood, glass, cloth, metal, earth or
+  water, each with what it absorbs and what it lets through in three bands. It is packed into the collider beside the
+  entity, so `sounds_met` and `sounds_crossed` answer it without the world; the second crosses each thing once, up
+  to as many as it is asked for (`a_ray_of_sound_crosses_each_thing_once_and_says_what_it_is_made_of`).
 - **`walker` stands upright on its feet**, where its place is, and is no `solid` of its own.
 
 ## Layers

@@ -1,6 +1,8 @@
+use bevy_ecs::entity::Entity;
 use glam::{DVec3, Mat3, Vec3};
 use laurus_physics::{
-    Body, Cast, Form, Forms, Moving, Past, Physics, Piece, Solid, Touches, Walker, would_meet,
+    Body, Cast, Form, Forms, Moving, Past, Physics, Piece, Solid, Sounds, Touches, Walker,
+    would_meet,
 };
 use laurus_scene::{Model, Place, Terrain};
 
@@ -336,6 +338,63 @@ fn a_ray_says_what_it_met_and_where() {
     assert!((met.facing - Vec3::Z).length() < 1e-6, "{met:?}");
     assert_eq!(physics.ray(from, Vec3::NEG_Z, 4.0, Past::default()), None);
     assert_eq!(physics.ray(from, Vec3::NEG_Z, 100.0, Past::one(wall)), None);
+}
+
+#[test]
+fn a_ray_of_sound_crosses_each_thing_once_and_says_what_it_is_made_of() {
+    let mut yard = Yard::with_ground();
+
+    let curtain = yard.put((
+        at([0.0, 1.0, -2.0]),
+        Solid {
+            sounds_like: "cloth".to_owned(),
+            ..slab([2.0, 2.0, 0.1])
+        },
+    ));
+    let wall = yard.put((at([0.0, 1.0, -5.0]), slab([2.0, 2.0, 1.0])));
+    let behind = yard.put((
+        at([0.0, 1.0, -8.0]),
+        Solid {
+            sounds_like: "wood".to_owned(),
+            is_climbed: true,
+            ..slab([2.0, 2.0, 0.2])
+        },
+    ));
+
+    yard.steps(1);
+
+    let physics = yard.world.resource::<Physics>();
+    let from = DVec3::new(0.0, 1.0, 0.0);
+
+    let crossed = physics.sounds_crossed(from, Vec3::NEG_Z, 100.0, Past::default(), 4);
+    let two = physics.sounds_crossed(from, Vec3::NEG_Z, 100.0, Past::default(), 2);
+    let first = physics.sounds_met(from, Vec3::NEG_Z, 100.0, Past::default());
+
+    let whose: Vec<(Entity, Sounds)> = crossed
+        .iter()
+        .map(|(met, sounds)| (met.entity, *sounds))
+        .collect();
+
+    assert_eq!(
+        whose,
+        [
+            (curtain, Sounds::Cloth),
+            (wall, Sounds::Stone),
+            (behind, Sounds::Wood)
+        ]
+    );
+    assert!((crossed[1].0.distance - 4.5).abs() < 1e-6, "{crossed:?}");
+    assert_eq!(two.len(), 2);
+    assert_eq!(
+        first.map(|(met, sounds)| (met.entity, sounds)),
+        Some((curtain, Sounds::Cloth))
+    );
+    assert_eq!(
+        physics
+            .ray(from, Vec3::NEG_Z, 100.0, Past::one(curtain))
+            .map(|met| met.entity),
+        Some(wall)
+    );
 }
 
 #[test]

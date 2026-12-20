@@ -3,8 +3,8 @@ use std::{f32::consts::TAU, sync::Arc};
 use glam::{DVec3, Vec3};
 
 use crate::{
-    Clip, Desk, Ears, Heard, HeardThrough, MOST_VOICES, Mixer, Piece, RATE, Seat, Sounding,
-    Speakers, desk_and_mixer,
+    Bands, Clip, Desk, Ears, Echoes, Heard, HeardThrough, MOST_VOICES, Mixer, Piece, RATE, Seat,
+    Sounding, Speakers, desk_and_mixer,
 };
 
 const EARS: Ears = Ears {
@@ -30,7 +30,9 @@ fn at(toward: DVec3, pitch: f32) -> Heard {
         across: 0.1,
         is_everywhere: false,
         comes_nearer: 0.0,
-        behind_a_wall: 0.0,
+        passes: Bands::OPEN,
+        bent: None,
+        sent: 0.0,
     })
 }
 
@@ -42,7 +44,9 @@ fn everywhere() -> Heard {
         across: 0.1,
         is_everywhere: true,
         comes_nearer: 0.0,
-        behind_a_wall: 0.0,
+        passes: Bands::OPEN,
+        bent: None,
+        sent: 0.0,
     })
 }
 
@@ -380,4 +384,40 @@ fn silence_after_a_sound_is_mixed_as_fast_as_the_sound_is() {
             .flatten()
             .all(|sample| !sample.is_subnormal() && sample.abs() < 1e-12)
     );
+}
+
+#[test]
+fn a_sound_sent_to_a_room_rings_on_after_it_ends_and_one_sent_nowhere_does_not() {
+    let clap = tone(48_000, 800.0, 0.05);
+    let sent = |share: f32| {
+        EARS.hear(&Sounding {
+            at: DVec3::NEG_Z * 3.0,
+            decibels: 0.0,
+            pitch: 1.0,
+            across: 0.1,
+            is_everywhere: false,
+            comes_nearer: 0.0,
+            passes: Bands::OPEN,
+            bent: None,
+            sent: share,
+        })
+    };
+
+    let after = |share: f32| {
+        let (mut desk, mut mixer, _) = playing(&clap, false, sent(share));
+
+        desk.echoes(Echoes {
+            rings_for: Bands::splat(1.5),
+            ..Echoes::default()
+        });
+        heard(&mut mixer, 4800, 2);
+
+        strength(&heard(&mut mixer, 9600, 2)[0])
+    };
+
+    let in_a_room = after(0.3);
+    let nowhere = after(0.0);
+
+    assert!(in_a_room > 1e-3, "{in_a_room}");
+    assert!(nowhere < 1e-9, "{nowhere}");
 }

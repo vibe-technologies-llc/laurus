@@ -12,6 +12,7 @@ mod parts;
 mod physics;
 mod resting;
 mod sorting;
+mod sounds;
 mod steps;
 mod thickets;
 mod underfoot;
@@ -26,6 +27,7 @@ pub use crate::{
     joints::{Hinge, Rail, Rope, Socket, Spring, Weld, joints_break, joints_hold},
     parts::{Body, Solid, Walker},
     physics::{Met, Moving, Past, Physics, Touches, would_meet},
+    sounds::Sounds,
     steps::{bodies_move, bodies_take_their_places},
     thickets::{Grows, Stem, Thicket, thickets_stand},
     underfoot::{ground_under, who_walks},

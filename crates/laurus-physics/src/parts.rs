@@ -1,7 +1,7 @@
 use laurus_scene::Kind;
 use rapier3d_f64::prelude::SharedShape;
 
-use crate::form::Cast;
+use crate::{form::Cast, sounds::Sounds};
 
 const BOX: &str = "box";
 const BALL: &str = "ball";
@@ -29,6 +29,7 @@ laurus_scene::part! {
         is_climbed: bool = false, Kind::Flag;
         layer: String = String::new(), Kind::Text;
         passes: String = String::new(), Kind::Text;
+        sounds_like: String = Sounds::Stone.name().to_owned(), Kind::OneOf(&Sounds::NAMES);
     }
 }
 

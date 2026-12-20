@@ -2,7 +2,8 @@ use std::{f32::consts::TAU, sync::Arc, time::Instant};
 
 use glam::{DVec3, Vec3};
 use laurus_audio::{
-    Clip, Ears, HeardThrough, MOST_VOICES, Piece, RATE, Seat, Sounding, Speakers, desk_and_mixer,
+    Bands, Clip, Ears, HeardThrough, MOST_VOICES, Piece, RATE, Seat, Sounding, Speakers,
+    desk_and_mixer,
 };
 
 const FRAMES_OF_A_PICTURE: usize = RATE as usize / 60;
@@ -44,7 +45,9 @@ fn standing_around(voice: usize) -> Sounding {
         across: 0.5,
         is_everywhere: voice % 16 == 5,
         comes_nearer: 0.0,
-        behind_a_wall: 0.0,
+        passes: Bands::OPEN,
+        bent: None,
+        sent: 0.0,
     }
 }
 

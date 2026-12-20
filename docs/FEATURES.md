@@ -219,7 +219,9 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 - [S] **Two ears, listened to** (`sound.md`): what headphones get is held to a sphere's numbers and has been heard by no one. To be tried with
   headphones in a socket and over Bluetooth, for whether they are known for what they are and how well ahead, behind and above are told apart.
-- [M] **Acoustics traced against the same world** the renderer traces.
+- [S] **Acoustics, further** (`sound.md`): traced against the solids, so a model without a `solid` neither stops nor
+  echoes a sound; echoes come from the listener's six sides and not from where each sound is; and nothing is told of a
+  sound that moves through a door as the door turns.
 
 ## Platform
 
