@@ -163,3 +163,50 @@ fn begins() {
     assert!(text.contains(r#"shake = ["KeyJ"]"#), "{text}");
     assert!(scratch.0.join("project.toml").is_file());
 }
+
+#[test]
+fn a_project_is_cooked_once_and_what_fails_ends_the_command_with_an_error() {
+    let scratch = Scratch::made();
+    let said = |args: &[&str]| {
+        let output = scratch
+            .program(PROGRAM)
+            .args(args)
+            .output()
+            .expect("laurus");
+
+        (
+            output.status.success(),
+            String::from_utf8(output.stdout).expect("words"),
+            String::from_utf8(output.stderr).expect("words"),
+        )
+    };
+
+    assert!(said(&["new", "orchard"]).0);
+
+    let (cooked, first, _) = said(&["cook", "orchard"]);
+    let (cooked_again, second, _) = said(&["cook", "orchard"]);
+
+    assert!(cooked && cooked_again);
+    assert!(first.contains("made and 0 there before"), "{first}");
+    assert!(second.starts_with("0 made and "), "{second}");
+
+    fs::write(scratch.0.join("orchard/models/broken.glb"), "no model").expect("a broken model");
+
+    let (cooked, third, wrong) = said(&["cook", "orchard"]);
+
+    assert!(!cooked);
+    assert!(third.starts_with("0 made and "), "{third}");
+    assert!(
+        wrong.contains("models/broken.glb could not be cooked"),
+        "{wrong}"
+    );
+
+    let library = scratch.0.join("data/laurus/library/models");
+    let models = || fs::read_dir(&library).expect("a shelf").count();
+    let before = models();
+
+    let (swept, kept, _) = said(&["sweep", "--remove", "--days", "1"]);
+
+    assert!(swept && kept.contains("0 files removed"), "{kept}");
+    assert_eq!(models(), before);
+}

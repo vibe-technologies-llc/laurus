@@ -37,6 +37,8 @@ pub enum Error {
     NotMegabytes { word: String },
     #[error("{word} is not a time in seconds, of an hour at most")]
     NotSeconds { word: String },
+    #[error("{word} is not a number of days from 1 to 36500")]
+    NotDays { word: String },
     #[error("{word} is not a size such as 1920x1080")]
     NotASize { word: String },
     #[error("{word} is not an aspect of the picture; laurus aspects lists them")]
@@ -57,6 +59,9 @@ pub enum Error {
         #[source]
         source: std::io::Error,
     },
+    #[cfg(target_os = "linux")]
+    #[error("{failed} of what the project needs could not be cooked")]
+    NotAllCooked { failed: usize },
     #[cfg(target_os = "linux")]
     #[error(transparent)]
     Runtime(#[from] laurus_runtime::Error),

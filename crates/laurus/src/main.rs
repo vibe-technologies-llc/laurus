@@ -3,8 +3,10 @@ mod error;
 mod log;
 #[cfg(target_os = "linux")]
 mod looking;
+#[cfg(target_os = "linux")]
+mod shelved;
 
-use std::{env, error::Error as _, process::ExitCode};
+use std::{env, error::Error as Failure, process::ExitCode};
 
 use crate::{
     asked::{Asked, HELP},
@@ -30,6 +32,7 @@ mod here {
         asked::Asked,
         error::{Error, Result},
         looking::Looking,
+        shelved::{cooked, swept},
     };
 
     fn staged(scene: &Path, held_to: Option<u64>) -> Result<(Gpu, Stage)> {
@@ -160,6 +163,13 @@ mod here {
                     println!("{file} is asked for and was not found");
                 }
             }
+
+            Asked::Cook { project } => cooked(&project)?,
+
+            Asked::Sweep {
+                unused_for,
+                removes,
+            } => swept(unused_for, removes)?,
 
             Asked::Hills {
                 into,
@@ -313,6 +323,15 @@ mod here {
     }
 }
 
+fn print_causes(error: &dyn Failure) {
+    let mut cause = error.source();
+
+    while let Some(because) = cause {
+        eprintln!("  because {because}");
+        cause = because.source();
+    }
+}
+
 fn run() -> Result<()> {
     log::heard()?;
 
@@ -331,13 +350,7 @@ fn main() -> ExitCode {
     };
 
     eprintln!("laurus: {error}");
-
-    let mut cause = error.source();
-
-    while let Some(because) = cause {
-        eprintln!("  because {because}");
-        cause = because.source();
-    }
+    print_causes(&error);
 
     ExitCode::FAILURE
 }

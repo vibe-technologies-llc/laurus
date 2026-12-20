@@ -17,12 +17,17 @@ const SAMPLES_OF_HILLS: u32 = 1025;
 const FEWEST_SAMPLES: u32 = 65;
 const MOST_SAMPLES: u32 = 8193;
 const MOST_MEGABYTES: u64 = 1 << 20;
+const A_DAY: Duration = Duration::from_secs(24 * 60 * 60);
+const DAYS_UNUSED: u32 = 30;
+const MOST_DAYS: u32 = 36_500;
 const LONGEST_PLAYED: Duration = Duration::from_secs(3600);
 
 pub const HELP: &str =
     "laurus [scene] [--frames n] [--view name] [--shows aspect] [--upscaler fsr|laurus]
 laurus new <folder>
 laurus export [project] [--out folder]
+laurus cook [project]
+laurus sweep [--remove] [--days n]
 laurus capture <scene> [--view name] [--frames n] [--size WxH] [--hdr] [--out file.png]
                [--walking metres-a-second] [--traced percent] [--times] [--after seconds]
                [--shows aspect] [--memory megabytes] [--upscaler fsr|laurus]
@@ -48,6 +53,16 @@ another one of its kind for another number.
 
 Export makes a folder of a project's game that runs by itself: the program, and one file with
 everything the project holds, its models cooked. It goes to export in the project's folder.
+
+Cook makes ready everything a project needs, so that nothing is left to cook when it is opened:
+the models in its folder, and the models and pictures of the ground its scenes ask for. What is
+there already is not cooked again. One that fails is said and the rest goes on. What only a
+script names is not seen unless it is in the project's folder.
+
+Sweep says what can go of the library everything cooked is kept in, and --remove frees it: what
+an older laurus cooked otherwise, textures no model names, and what was not used for so many
+days, 30 unless said. Files from before laurus wrote down how it cooked them go by their age alone.
+Whatever of it is asked for again is cooked again.
 
 A capture settles on a still view, or is the last frame of a walk to it as it is played.
 With --traced each side of a walk's frame is traced at that share of what is shown.
@@ -102,6 +117,15 @@ pub enum Asked {
     Export {
         project: PathBuf,
         into: PathBuf,
+    },
+
+    Cook {
+        project: PathBuf,
+    },
+
+    Sweep {
+        unused_for: Duration,
+        removes: bool,
     },
 
     Hills {
@@ -164,6 +188,8 @@ struct Options {
     out: Option<PathBuf>,
     samples: Option<u32>,
     number: Option<u32>,
+    removes: bool,
+    days: Option<u32>,
 }
 
 fn size(value: &str) -> Option<[u32; 2]> {
@@ -195,6 +221,13 @@ fn seconds(value: &str) -> Option<Duration> {
     Duration::try_from_secs_f32(value.parse().ok()?)
         .ok()
         .filter(|seconds| *seconds <= LONGEST_PLAYED)
+}
+
+fn days(value: &str) -> Option<u32> {
+    value
+        .parse::<u32>()
+        .ok()
+        .filter(|days| (1..=MOST_DAYS).contains(days))
 }
 
 fn percent(value: &str) -> Option<u32> {
@@ -244,6 +277,7 @@ impl Options {
                 "--view" => options.view = Some(value()?),
                 "--hdr" => options.hdr = true,
                 "--times" => options.times = true,
+                "--remove" => options.removes = true,
                 "--out" => options.out = Some(value()?.into()),
                 "--graph" => options.graph = Some(value()?.into()),
 
@@ -273,6 +307,12 @@ impl Options {
                             .parse()
                             .map_err(|_| Error::NotANumber { word: asked })?,
                     );
+                }
+
+                "--days" => {
+                    let asked = value()?;
+
+                    options.days = Some(days(&asked).ok_or(Error::NotDays { word: asked })?);
                 }
 
                 "--walking" => {
@@ -390,6 +430,15 @@ impl Asked {
                 })
             }
 
+            ["cook", project @ ..] if project.len() <= 1 => Ok(Self::Cook {
+                project: PathBuf::from(project.first().unwrap_or(&".")),
+            }),
+
+            ["sweep"] => Ok(Self::Sweep {
+                unused_for: A_DAY * options.days.unwrap_or(DAYS_UNUSED),
+                removes: options.removes,
+            }),
+
             ["views", named] => Ok(Self::Views {
                 scene: scene(named),
             }),
@@ -497,6 +546,44 @@ mod tests {
         assert_eq!(here, exported(".", "./export"));
         assert_eq!(named, exported("games/mine", "games/mine/export"));
         assert_eq!(sent, exported("games/mine", "/tmp/it"));
+    }
+
+    #[test]
+    fn a_project_is_cooked_where_one_stands_unless_it_is_named() {
+        let cooked = |project: &str| Asked::Cook {
+            project: project.into(),
+        };
+
+        assert_eq!(asked("cook").expect("the project here"), cooked("."));
+        assert_eq!(
+            asked("cook games/mine").expect("a project by its folder"),
+            cooked("games/mine")
+        );
+        assert!(matches!(
+            asked("cook games/mine games/yours"),
+            Err(Error::OneWordTooMany { .. })
+        ));
+    }
+
+    #[test]
+    fn a_sweep_removes_only_where_that_is_said() {
+        let swept = |days: u64, removes| Asked::Sweep {
+            unused_for: Duration::from_secs(days * 24 * 60 * 60),
+            removes,
+        };
+
+        assert_eq!(asked("sweep").expect("a look"), swept(30, false));
+        assert_eq!(
+            asked("sweep --days 3 --remove").expect("a sweep"),
+            swept(3, true)
+        );
+
+        for none in ["0", "-1", "soon", "40000"] {
+            assert!(matches!(
+                asked(&format!("sweep --days {none}")),
+                Err(Error::NotDays { word }) if word == none
+            ));
+        }
     }
 
     #[test]

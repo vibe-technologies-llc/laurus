@@ -172,8 +172,9 @@ Decided; do not propose again without new evidence.
   tests are one binary, `suite`, a module a file, so `-p xtask manifests::` runs one file.
 - `rust-formatter` formats Rust and TOML, `rust-formatter --check` checks; never `cargo fmt`.
 - `cargo run --release -p laurus -- <scene>` plays a scene of `scenes/` or a project's folder;
-  `-- new <folder>` begins a project and `-- export [project]` makes a folder of one that runs by itself
-  (`scene.md`); `-- hills <file.png>` makes a picture of hills for a terrain (`terrain.md`) and
+  `-- new <folder>` begins a project and `-- export [project]` makes a folder of one that runs by itself,
+  `-- cook [project]` cooks all it needs ahead and `-- sweep [--remove] [--days n]` frees what the library no longer needs
+  (`scene.md`, `asset.md`); `-- hills <file.png>` makes a picture of hills for a terrain (`terrain.md`) and
   `-- plant <what> <file.glb>` a plant to strew over it (`plants.md`); `-- fsr <folder>` takes AMD's upscaler in from where it was downloaded (`upscaling.md`); `-- capture <scene>`
   writes a PNG of one, which is how a change to the picture is looked at (`scene.md`), with
   `--shows <aspect>` of one part of it alone (`render.md`) and `--graph <file>` for what its graph did, and
