@@ -201,7 +201,8 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   Only the kernel's virtual pads have been shaken.
 - [S] **Pads that claim a gamepad's buttons in the wrong order.** The kernel takes them for known, so they are
   not offered for naming and `pads.toml` does not reach them.
-- [M] **A pad each** for several people at one screen: all the pads there are make one person's today.
+- [S] **Several at one screen, further** (`platform.md`, *Players*). Left: one at the keyboard and another with the only pad, since the
+  first pad pressed is the first player's; and a `person` that says whose it is, where the first player alone leads one and a script the rest.
 - [S] **Input methods, further** (`platform.md`): the text around the caret told to them, so one can take letters back
   there; and one tried for real, since the tests have a compositor without any.
 - [M] **Tablets**, which a native Wayland client can finally have (hans's window library had
