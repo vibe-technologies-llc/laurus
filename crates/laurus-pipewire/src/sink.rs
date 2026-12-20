@@ -18,6 +18,7 @@ use pipewire::{
     channel,
     context::ContextRc,
     core::{CoreRc, PW_ID_CORE},
+    device::{Device, DeviceChangeMask, DeviceListener},
     keys,
     main_loop::MainLoopRc,
     metadata::{Metadata, MetadataListener},
@@ -25,7 +26,10 @@ use pipewire::{
     properties::{PropertiesBox, properties},
     registry::{GlobalObject, RegistryRc},
     spa::{
-        param::audio::{AudioFormat, AudioInfoRaw, MAX_CHANNELS},
+        param::{
+            ParamType,
+            audio::{AudioFormat, AudioInfoRaw, MAX_CHANNELS},
+        },
         pod::{Object, Pod, Value, serialize::PodSerializer},
         sys,
         utils::{Direction, dict::DictRef},
@@ -37,6 +41,7 @@ use pipewire::{
 use crate::{
     error::{Error, Result},
     speakers::{POSITION, channel_of, described},
+    worn::{Devices, Outlet, Route, says_it_is_worn},
 };
 
 const PLAYS_SOUND: &str = "laurus-sound";
@@ -45,6 +50,7 @@ const TRIES_AGAIN_AFTER: Duration = Duration::from_secs(2);
 const DEFAULTS: &str = "default";
 const DEFAULT_SINK: &str = "default.audio.sink";
 const A_SINK: &str = "Audio/Sink";
+const A_DEVICE: &str = "Audio/Device";
 const REMOTE: &str = "remote.name";
 
 struct Stop;
@@ -65,11 +71,17 @@ pub struct Sink {
 struct Wanted {
     application: String,
     server: Option<String>,
+    fills: Fills,
+}
+
+#[derive(Clone)]
+struct Fills {
     mixer: Arc<Mutex<Mixer>>,
+    is_worn: Arc<AtomicBool>,
 }
 
 struct Playing {
-    _listener: StreamListener<Arc<Mutex<Mixer>>>,
+    _listener: StreamListener<Fills>,
     stream: StreamRc,
 }
 
@@ -78,11 +90,25 @@ struct Kept {
     _listener: NodeListener,
 }
 
+struct KeptDevice {
+    _device: Device,
+    _listener: DeviceListener,
+}
+
+struct Met {
+    name: String,
+    speakers: Option<Speakers>,
+    is_worn: bool,
+    outlet: Option<Outlet>,
+}
+
 #[derive(Default)]
 struct Room {
     default: Option<String>,
-    sinks: BTreeMap<u32, (String, Option<Speakers>)>,
+    sinks: BTreeMap<u32, Met>,
+    devices: Devices,
     nodes: BTreeMap<u32, Kept>,
+    kept_devices: BTreeMap<u32, KeptDevice>,
     defaults: Option<(Metadata, MetadataListener)>,
     is_known: bool,
     sits_before: Option<Speakers>,
@@ -130,7 +156,7 @@ fn form_of(speakers: &Speakers) -> Result<Vec<u8>> {
         .map_err(|_| Error::FormNotWritten)
 }
 
-fn fills(stream: &Stream, mixer: &Mutex<Mixer>) {
+fn fills(stream: &Stream, from: &Fills) {
     let Some(mut buffer) = stream.dequeue_buffer() else {
         return;
     };
@@ -142,8 +168,9 @@ fn fills(stream: &Stream, mixer: &Mutex<Mixer>) {
     let mut filled = 0;
 
     if let Some(bytes) = data.data()
-        && let Some(mut mixer) = mixer.try_lock()
+        && let Some(mut mixer) = from.mixer.try_lock()
     {
+        mixer.is_worn(from.is_worn.load(Ordering::Relaxed));
         stride = mixer.bytes_of_a_frame();
 
         let room = bytes.len() / stride;
@@ -159,17 +186,30 @@ fn fills(stream: &Stream, mixer: &Mutex<Mixer>) {
     *chunk.size_mut() = (filled * stride) as u32;
 }
 
-impl Player {
-    fn speakers(&self) -> Speakers {
-        let room = self.room.borrow();
+impl Room {
+    fn heard_from(&self) -> Option<&Met> {
+        let default = self.default.as_ref()?;
 
-        room.default
-            .as_ref()
-            .and_then(|default| room.sinks.values().find(|(name, _)| name == default))
-            .and_then(|(_, speakers)| speakers.clone())
+        self.sinks.values().find(|sink| sink.name == *default)
+    }
+
+    fn speakers(&self) -> Speakers {
+        self.heard_from()
+            .and_then(|sink| sink.speakers.clone())
             .unwrap_or_default()
     }
 
+    fn is_worn(&self) -> bool {
+        self.heard_from().is_some_and(|sink| {
+            sink.is_worn
+                || sink
+                    .outlet
+                    .is_some_and(|outlet| self.devices.end_on_a_head(outlet))
+        })
+    }
+}
+
+impl Player {
     fn begun(&self, speakers: &Speakers) -> Result<Playing> {
         let no_stream = |source| Error::NoStream { source };
         let form = form_of(speakers)?;
@@ -187,8 +227,8 @@ impl Player {
         )
         .map_err(no_stream)?;
         let listener = stream
-            .add_local_listener_with_user_data(self.wanted.mixer.clone())
-            .process(|stream, mixer| fills(stream, mixer))
+            .add_local_listener_with_user_data(self.wanted.fills.clone())
+            .process(|stream, from| fills(stream, from))
             .register()
             .map_err(no_stream)?;
 
@@ -212,7 +252,12 @@ impl Player {
             return;
         }
 
-        let speakers = self.speakers();
+        let speakers = self.room.borrow().speakers();
+        let is_worn = self.room.borrow().is_worn();
+
+        if self.wanted.fills.is_worn.swap(is_worn, Ordering::Relaxed) != is_worn {
+            tracing::info!(is_worn, "sound is heard from another kind of sink");
+        }
 
         if self.room.borrow().sits_before.as_ref() == Some(&speakers) {
             return;
@@ -222,7 +267,7 @@ impl Player {
             playing.stream.disconnect().ok();
         }
 
-        self.wanted.mixer.lock().sits_before(speakers.clone());
+        self.wanted.fills.mixer.lock().sits_before(speakers.clone());
 
         match self.begun(&speakers) {
             Ok(playing) => {
@@ -259,14 +304,15 @@ impl Player {
                             return;
                         }
 
-                        let speakers =
-                            is_named(info.props(), POSITION).and_then(|said| described(&said));
+                        let met = Met {
+                            name: name.clone(),
+                            speakers: is_named(info.props(), POSITION)
+                                .and_then(|said| described(&said)),
+                            is_worn: says_it_is_worn(info.props()),
+                            outlet: Outlet::of(info.props()),
+                        };
 
-                        player
-                            .room
-                            .borrow_mut()
-                            .sinks
-                            .insert(id, (name.clone(), speakers));
+                        player.room.borrow_mut().sinks.insert(id, met);
                         player.follows_the_room();
                     })
                     .register();
@@ -275,6 +321,43 @@ impl Player {
                     id,
                     Kept {
                         _node: node,
+                        _listener: listener,
+                    },
+                );
+            }
+
+            ObjectType::Device
+                if is_named(object.props, *keys::MEDIA_CLASS).as_deref() == Some(A_DEVICE) =>
+            {
+                let Ok(device) = registry.bind::<Device, _>(object) else {
+                    return;
+                };
+                let id = object.id;
+                let (told, routed) = (self.clone(), self.clone());
+
+                let listener = device
+                    .add_listener_local()
+                    .info(move |info| {
+                        if info.change_mask().contains(DeviceChangeMask::PROPS) {
+                            let is_worn = says_it_is_worn(info.props());
+
+                            told.room.borrow_mut().devices.is(id, is_worn);
+                            told.follows_the_room();
+                        }
+                    })
+                    .param(move |_, _, _, _, param| {
+                        if let Some(route) = param.and_then(Route::read) {
+                            routed.room.borrow_mut().devices.goes_by(id, route);
+                            routed.follows_the_room();
+                        }
+                    })
+                    .register();
+
+                device.subscribe_params(&[ParamType::Route]);
+                self.room.borrow_mut().kept_devices.insert(
+                    id,
+                    KeptDevice {
+                        _device: device,
                         _listener: listener,
                     },
                 );
@@ -356,7 +439,8 @@ fn played(wanted: &Wanted, leaving: &Leaving, said: &dyn Fn()) -> Result<()> {
                 let mut room = left.room.borrow_mut();
 
                 room.sinks.remove(&id);
-                room.nodes.remove(&id)
+                room.devices.is_gone(id);
+                (room.nodes.remove(&id), room.kept_devices.remove(&id))
             };
 
             drop(kept);
@@ -412,7 +496,10 @@ impl Sink {
         let wanted = Wanted {
             application: without_nulls(application),
             server: server.map(without_nulls),
-            mixer: Arc::new(Mutex::new(mixer)),
+            fills: Fills {
+                mixer: Arc::new(Mutex::new(mixer)),
+                is_worn: Arc::default(),
+            },
         };
         let leaving = Arc::new(Leaving::default());
         let leaves = leaving.clone();

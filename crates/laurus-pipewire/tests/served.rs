@@ -24,6 +24,22 @@ const NO_DEVICES: &str = "wireplumber.profiles = {
     }
 }";
 
+const SINKS: [(&str, &str, &str); 5] = [
+    ("two", "FL FR", ""),
+    ("six", "FL FR FC LFE RL RR", ""),
+    ("worn", "FL FR", "device.form-factor = headphone"),
+    (
+        "headset",
+        "FL FR",
+        "device.icon-name = audio-headset-bluetooth",
+    ),
+    (
+        "spreads",
+        "FL FR FC LFE RL RR",
+        "device.form-factor = headset",
+    ),
+];
+
 static HOSTED: AtomicUsize = AtomicUsize::new(0);
 
 pub struct Server {
@@ -32,10 +48,10 @@ pub struct Server {
     pub name: String,
 }
 
-fn sink(name: &str, seats: &str) -> String {
+fn sink((name, seats, says): (&str, &str, &str)) -> String {
     format!(
         "{{ factory = adapter args = {{ factory.name = support.null-audio-sink \
-         node.name = \"{name}\" media.class = \"Audio/Sink\" audio.position = [ {seats} ] \
+         node.name = \"{name}\" media.class = \"Audio/Sink\" audio.position = [ {seats} ] {says} \
          object.linger = true }} }}"
     )
 }
@@ -62,9 +78,8 @@ fn configuration(name: &str) -> String {
              support.* = support/libspa-support
          }}
          context.modules = [ {modules} ]
-         context.objects = [ {} {} ]",
-        sink("two", "FL FR"),
-        sink("six", "FL FR FC LFE RL RR"),
+         context.objects = [ {} ]",
+        SINKS.map(sink).join(" "),
     )
 }
 
@@ -146,8 +161,9 @@ impl Server {
     fn default_sink(&self) -> Option<String> {
         let said = self.says("pw-metadata", &["-n", "default", "0", "default.audio.sink"])?;
 
-        ["two", "six"]
+        SINKS
             .into_iter()
+            .map(|(name, ..)| name)
             .find(|name| said.contains(&format!("\"{name}\"")))
             .map(str::to_owned)
     }

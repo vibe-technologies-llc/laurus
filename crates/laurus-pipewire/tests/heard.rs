@@ -1,7 +1,7 @@
 use std::{f32::consts::TAU, path::PathBuf, sync::Arc};
 
 use glam::{DVec3, Vec3};
-use laurus_audio::{Clip, Desk, Ears, Piece, RATE, Sounding, desk_and_mixer};
+use laurus_audio::{Clip, Desk, Ears, HeardThrough, Piece, RATE, Sounding, desk_and_mixer};
 use laurus_pipewire::{Error, Sink};
 
 use crate::served::{Server, what_is_left_of};
@@ -59,6 +59,63 @@ fn a_tone_is_heard_from_its_side_and_from_the_speakers_one_changes_to() {
     drop(sink);
 
     assert!(server.comes_to(|server| server.heard_on("six", "FR", 0.3).strength() < 0.001));
+}
+
+#[test]
+fn headphones_bring_both_ears_what_is_at_the_side_while_it_goes_on_playing() {
+    let Some(server) = Server::hosted() else {
+        return;
+    };
+    let (mut desk, mixer) = desk_and_mixer();
+
+    server.plays_on("two");
+
+    let sink = Sink::open("laurus-test", Some(&server.name), mixer).expect("a sink");
+
+    a_tone_from(&mut desk, DVec3::X);
+
+    let strengths =
+        |on: &str, seats: [&str; 2]| seats.map(|seat| server.heard_on(on, seat, 0.6).strength());
+    let is_at_one_side = |on: &str| {
+        let [left, right] = strengths(on, ["FL", "FR"]);
+
+        left < 0.01 && right > 0.2
+    };
+    let is_at_both_ears = |on: &str| {
+        let [left, right] = strengths(on, ["FL", "FR"]);
+
+        left > 0.1 && right > left * 1.1
+    };
+
+    assert!(server.comes_to(|_| is_at_one_side("two")));
+
+    for worn in ["worn", "headset"] {
+        server.plays_on(worn);
+
+        assert!(server.comes_to(|_| is_at_both_ears(worn)), "{worn}");
+
+        server.plays_on("two");
+
+        assert!(server.comes_to(|_| is_at_one_side("two")), "{worn}");
+    }
+
+    server.plays_on("spreads");
+
+    assert!(server.comes_to(|_| {
+        let [left, right] = strengths("spreads", ["RL", "RR"]);
+
+        left < 0.01 && right > 0.2
+    }));
+
+    server.plays_on("worn");
+
+    assert!(server.comes_to(|_| is_at_both_ears("worn")));
+
+    desk.hear_through(HeardThrough::Speakers);
+
+    assert!(server.comes_to(|_| is_at_one_side("worn")));
+
+    drop(sink);
 }
 
 #[test]
