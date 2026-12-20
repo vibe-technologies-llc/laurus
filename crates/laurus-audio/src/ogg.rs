@@ -4,9 +4,9 @@ const RATE: u32 = 48_000;
 const A_TONE: &[u8] = include_bytes!("../tests/tone.opus");
 const PACKETS_OF_HEADERS: usize = 2;
 const PACKETS_A_REPEAT_IS_SHIFTED_BY: usize = 7;
-const BYTES_OF_A_PAGE_BEFORE_ITS_LACES: usize = 27;
-const WHERE_A_PAGE_COUNTS_ITS_LACES: usize = 26;
-const WHERE_A_PAGE_IS_SUMMED: usize = 22;
+pub const BYTES_OF_A_PAGE_BEFORE_ITS_LACES: usize = 27;
+pub const WHERE_A_PAGE_COUNTS_ITS_LACES: usize = 26;
+pub const WHERE_A_PAGE_IS_SUMMED: usize = 22;
 const A_FULL_LACE: usize = 255;
 const SERIAL: u32 = 7;
 
@@ -54,7 +54,7 @@ fn packets_in(mut bytes: &[u8]) -> Vec<Vec<u8>> {
     packets
 }
 
-fn summed(page: &[u8]) -> u32 {
+pub fn summed(page: &[u8]) -> u32 {
     page.iter().fold(0, |sum, byte| {
         (0..8).fold(sum ^ u32::from(*byte) << 24, |sum: u32, _| {
             sum << 1 ^ if sum >> 31 == 1 { 0x04c1_1db7 } else { 0 }

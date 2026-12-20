@@ -128,6 +128,9 @@ looked into sit directly under `target` or one level down for a target triple.
 
 ## Profiles
 
+- **The crates of `symphonia` that read FLAC, Vorbis, Ogg and RIFF are built for `dev` with
+  `overflow-checks` off**, as their arithmetic wraps on damaged files and is meant to: in `release` it does,
+  and in a test the check would call a sound file's reader broken.
 - `dev`: no optimisation, line tables only, debug info split out of the link; dependencies at
   `opt-level = 1` with no debug info. A crate with hot code gets its own `opt-level` override
   when it lands, as a renderer or a decoder at level 0 is not usable.

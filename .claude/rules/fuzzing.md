@@ -24,7 +24,7 @@ our seals nor what we call sound.
 - What is taken, and what is refused for a reason not seen before, joins the seeds (`pool.rs`), so a run works
   its way in.
 - **A digest is made right again** (`sealed_by`) on all inputs but one in `SEALED_BUT_ONE_IN`, or nothing behind it would
-  ever be reached.
+  ever be reached. `a_sealed_file_is_the_one_it_was_made_from` holds a seal to a file nobody broke.
 - The dice are told apart by the seed and the target's name. The gate's seed is fixed, so the gate is the same
   every time; a run by hand takes one from the clock and prints it.
 

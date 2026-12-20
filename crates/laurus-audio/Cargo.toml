@@ -16,6 +16,9 @@ symphonia-opus.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
 
+[dev-dependencies]
+laurus-fuzz.workspace = true
+
 [[test]]
 name = "suite"
 path = "tests/suite.rs"

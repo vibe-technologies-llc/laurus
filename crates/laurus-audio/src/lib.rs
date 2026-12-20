@@ -3,6 +3,9 @@ mod decoding;
 mod desk;
 mod error;
 mod flow;
+#[cfg(test)]
+mod fuzzed;
+mod guarded;
 mod head;
 mod heard;
 mod kernel;

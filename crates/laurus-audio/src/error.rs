@@ -5,6 +5,8 @@ pub enum Error {
         #[source]
         source: Box<symphonia::core::errors::Error>,
     },
+    #[error("the headers of an Ogg file are damaged")]
+    DamagedHeaders,
     #[error("the sound breaks off")]
     BreaksOff {
         #[source]

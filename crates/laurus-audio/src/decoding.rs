@@ -17,7 +17,10 @@ use symphonia::{
 };
 use symphonia_opus::OpusDecoder;
 
-use crate::error::{Error, Result};
+use crate::{
+    error::{Error, Result},
+    guarded::Guarded,
+};
 
 pub const RATES: RangeInclusive<u32> = 4_000..=384_000;
 pub const CHANNELS: RangeInclusive<usize> = 1..=2;
@@ -164,6 +167,7 @@ impl Decoding {
             hint.with_extension(extension);
         }
 
+        let source = Box::new(Guarded::around(source)?);
         let stream = MediaSourceStream::new(source, MediaSourceStreamOptions::default());
         let format = get_probe()
             .probe(

@@ -149,6 +149,18 @@ opt-level = 3
 [profile.dev.package.laurus-fuzz]
 opt-level = 3
 
+[profile.dev.package.symphonia-bundle-flac]
+overflow-checks = false
+
+[profile.dev.package.symphonia-codec-vorbis]
+overflow-checks = false
+
+[profile.dev.package.symphonia-format-ogg]
+overflow-checks = false
+
+[profile.dev.package.symphonia-format-riff]
+overflow-checks = false
+
 [profile.release]
 opt-level = 3
 codegen-units = 1

@@ -57,6 +57,11 @@ for them (`Sink`, in `laurus-pipewire`).
 - **A damaged Opus file is an error or what can be heard of it**, held by sweeps of cuts, flipped bytes and
   packets of nonsense under a checksum made right again, as a checksum that is wrong only loses the page.
   `Recording` (`ogg.rs`) writes such files for the tests out of one second of a tone.
+- **What a Vorbis file sets its decoder up with is looked through before the decoder sees it** (`Guarded`,
+  between the file and `symphonia`): 0.6.1 asserts and divides by what the setup says, and a panic ends the game. A
+  codebook with no dimension, no word or values that do not fill its lattice, a floor with two points in one place
+  or with sixteen books, is `Error::DamagedHeaders`. What nobody looked through, as a stream chained after the
+  first, is where the sound ends. Once symphonia refuses these itself, `Guarded` goes.
 - **A voice that ended by itself is not begun again** while its sound goes on, so a file that breaks off
   is silent and said once, rather than opened again every frame.
 
