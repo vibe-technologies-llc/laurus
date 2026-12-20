@@ -2,7 +2,7 @@ mod hands;
 
 use std::{
     collections::{BTreeMap, BTreeSet},
-    mem,
+    iter, mem,
     sync::Arc,
     time::Duration,
 };
@@ -20,7 +20,7 @@ pub use self::hands::{Stroke, Taken, Toward};
 use crate::{
     drawn::Drawn,
     faces::{Faces, Line, Shaped},
-    laid::{Aim, Block, Gathers, Holds, Laying, Rect, Scrolled, Shape},
+    laid::{Aim, Block, Gathers, Grows, Holds, Laying, Letters, Rect, Scrolled, Shape},
     parts::{
         ACROSS, Button, END, Field, Label, MIDDLE, OVER, Panel, Picture, START, STRETCHED, Scrolls,
         Slider, Tick, Words, shares_of,
@@ -48,6 +48,8 @@ const WIDTH_OF_A_BAR: f32 = 6.0;
 const WIDER_WHERE_IT_IS_GONE_THROUGH: f32 = 2.0;
 const SIZES_AN_OCTAVE: f32 = 24.0;
 const ROOM_FOR_ONE_LINE: f32 = 1e6;
+const MOST_TIMES_LARGER: f32 = 4.0;
+const AIR_AROUND_WORDS: f32 = 32.0;
 
 pub type Ink<'a> = &'a dyn Fn([f32; 3], f32) -> [f32; 4];
 
@@ -79,6 +81,12 @@ pub struct Sight {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Lying {
+    pub of: Entity,
+    pub ahead: Option<f32>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct WritesAt {
     pub caret: Rect,
     pub is_secret: bool,
@@ -102,6 +110,7 @@ pub struct Interface {
     breaks_off: bool,
     copied: Option<String>,
     unseen: BTreeSet<Id>,
+    larger: TimesLarger,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -154,6 +163,7 @@ struct Laid {
 struct Within {
     cut: Option<Rect>,
     list: Option<usize>,
+    above: Option<usize>,
 }
 
 #[derive(Clone, Copy)]
@@ -210,16 +220,42 @@ struct Track {
     knob: Rect,
 }
 
-#[derive(Clone, Copy, Default)]
-struct Scale(f32);
+#[derive(Clone, Copy)]
+struct Scale {
+    a_unit: f32,
+    letters: f32,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+struct TimesLarger(f32);
+
+impl Default for TimesLarger {
+    fn default() -> Self {
+        Self(1.0)
+    }
+}
 
 impl Scale {
     fn times(self, share: f32) -> Self {
-        Self(self.0 * share)
+        Self {
+            a_unit: self.a_unit * share,
+            ..self
+        }
     }
 
     fn pixels(&self, units: f32) -> f32 {
-        units * self.0
+        units * self.a_unit
+    }
+
+    const fn as_authored(self) -> Self {
+        Self {
+            letters: 1.0,
+            ..self
+        }
+    }
+
+    fn letters(&self, words: &Words) -> f32 {
+        self.pixels(words.size) * self.letters
     }
 
     fn shape(&self, shown: &Shown) -> Shape {
@@ -265,7 +301,7 @@ impl Scale {
             Does::Nothing => [0.0; 2],
             Does::Tick(tick) => [self.pixels(tick.size); 2],
             Does::Slide(_) => A_PLAIN_SLIDER.map(|side| self.pixels(side)),
-            Does::Type(_) => [self.pixels(A_PLAIN_FIELD), 0.0],
+            Does::Type(_) => [self.pixels(A_PLAIN_FIELD) * self.letters, 0.0],
         }
     }
 
@@ -301,10 +337,28 @@ impl Scale {
         faces.shaped(&Line {
             says: &words.says,
             font: &words.font,
-            size: self.pixels(words.size),
+            size: self.letters(words),
             within: words.wraps.then_some(room),
             across: shares_of(&words.stands)[0],
         })
+    }
+
+    fn longest_word(&self, faces: &mut Faces, words: &Words) -> f32 {
+        words
+            .says
+            .split_whitespace()
+            .map(|word| {
+                faces
+                    .shaped(&Line {
+                        says: word,
+                        font: &words.font,
+                        size: self.letters(words),
+                        within: None,
+                        across: 0.0,
+                    })
+                    .size[0]
+            })
+            .fold(0.0, f32::max)
     }
 }
 
@@ -631,6 +685,10 @@ impl Interface {
         }
     }
 
+    pub const fn writes_larger(&mut self, times: f32) {
+        self.larger = TimesLarger(times.max(1.0).min(MOST_TIMES_LARGER));
+    }
+
     pub fn sights(&self) -> Vec<Sight> {
         self.laid
             .buttons()
@@ -645,6 +703,45 @@ impl Interface {
                 })
             })
             .collect()
+    }
+
+    pub fn lies_at(&self, at: [f32; 2]) -> Vec<Lying> {
+        let there: Vec<Reachable> = self
+            .laid
+            .opened()
+            .map(|ordered| self.laid.reached(ordered))
+            .filter(|one| one.is_at(at))
+            .collect();
+
+        let mut belongs_to_what_is_seen = BTreeSet::new();
+
+        for seen in there.iter().filter(|one| self.laid.is_seen(one.block)) {
+            belongs_to_what_is_seen.extend(self.laid.itself_and_above(seen.block));
+        }
+
+        there
+            .iter()
+            .rev()
+            .filter(|one| {
+                belongs_to_what_is_seen.contains(&one.block)
+                    || self
+                        .laid
+                        .itself_and_above(one.block)
+                        .any(|above| self.laid.is_seen(above))
+            })
+            .map(|one| Lying {
+                of: one.of,
+                ahead: self.laid.tops[one.top].ahead,
+            })
+            .collect()
+    }
+
+    pub fn is_laid_in(&self, of: Entity) -> Option<Rect> {
+        self.laid
+            .opened()
+            .map(|ordered| self.laid.reached(ordered))
+            .find(|one| one.of == of)
+            .map(|one| one.rect.cut_to(one.cut.as_ref()))
     }
 
     pub const fn take_what_is_copied(&mut self) -> Option<String> {
@@ -702,7 +799,11 @@ impl Interface {
             return;
         }
 
-        let whole = Scale(size[1] as f32 / UNITS_DOWN_THE_SCREEN);
+        let TimesLarger(letters) = self.larger;
+        let whole = Scale {
+            a_unit: size[1] as f32 / UNITS_DOWN_THE_SCREEN,
+            letters,
+        };
         let order = in_order(&blocks, &shown, &tops);
         let mut scales = vec![whole; blocks.len()];
 
@@ -725,18 +826,34 @@ impl Interface {
 
         faces.another_frame();
 
+        let is_larger = letters > 1.0;
+        let room = size.map(|part| part as f32);
+
         let mut laying = Laying {
             blocks: &blocks,
-            words: |block: usize, room: f32| {
-                let (shown, scale) = (&shown[block], scales[block]);
+            grows: is_larger.then_some(Grows {
+                to: room,
+                air: whole.pixels(AIR_AROUND_WORDS),
+            }),
+            words: |block: usize, room: f32, letters: Letters| {
+                let shown = &shown[block];
+                let scale = match letters {
+                    Letters::AsAuthored => scales[block].as_authored(),
+                    Letters::Larger => scales[block],
+                };
 
                 let beside = scale.beside_the_words(&shown.does);
                 let does = scale.size_of_what_it_does(&shown.does);
 
                 let words = shown.words.as_ref().map_or([0.0; 2], |words| {
                     let [wide, high] = scale.shaped(faces, words, (room - beside).max(0.0)).size;
+                    let least = if is_larger && words.wraps {
+                        scale.longest_word(faces, words)
+                    } else {
+                        0.0
+                    };
 
-                    [wide + beside, high]
+                    [wide.max(least) + beside, high]
                 });
                 let picture = shown
                     .picture
@@ -744,7 +861,7 @@ impl Interface {
                     .and_then(|picture| {
                         let (_, size) = pictures.of(&picture.file)?;
 
-                        Some(size_in(picture, size, scale.0, room))
+                        Some(size_in(picture, size, scale.a_unit, room))
                     })
                     .unwrap_or_default();
 
@@ -833,9 +950,9 @@ impl Interface {
             .max(caret - room)
             .min(caret)
             .clamp(0.0, longest);
-        let high = scale.pixels(written.words.size);
+        let high = scale.letters(&written.words);
 
-        typing.slid = slid / scale.0;
+        typing.slid = slid / scale.a_unit;
         self.writes_at = Some(WritesAt {
             caret: Rect {
                 at: [inside.at[0] + caret - slid, inside.middle()[1] - high / 2.0],
@@ -891,8 +1008,12 @@ fn within(
             Some(scrolled) => Within {
                 cut: Some(scrolled.inside.cut_to(own.cut.as_ref())),
                 list: Some(*block),
+                above: Some(*block),
             },
-            None => own,
+            None => Within {
+                above: Some(*block),
+                ..own
+            },
         };
 
         for child in &blocks[*block].children {
@@ -948,6 +1069,20 @@ impl Typing {
 }
 
 impl Laid {
+    fn is_seen(&self, block: usize) -> bool {
+        let shown = &self.shown[block];
+
+        shown.panel.opacity > 0.0
+            || shown.words.is_some()
+            || shown.picture.is_some()
+            || shown.button.is_some()
+            || !matches!(shown.does, Does::Nothing)
+    }
+
+    fn itself_and_above(&self, block: usize) -> impl Iterator<Item = usize> {
+        iter::successors(Some(block), |below| self.within[*below].above)
+    }
+
     fn inside(&self, block: usize) -> Rect {
         self.rects[block].within(self.scales[block].pixels(self.shown[block].panel.within))
     }
@@ -1057,7 +1192,7 @@ impl Pen {
             {
                 let colour = ink(shining(picture.colour, picture.shines), picture.opacity);
 
-                for cut in cut(picture, size, scale.0, rect, &inside) {
+                for cut in cut(picture, size, scale.a_unit, rect, &inside) {
                     if !picture.points {
                         into.picture(id, &cut, colour);
                     } else if let Some(toward) = under.held_toward {
@@ -1205,7 +1340,7 @@ impl Pen {
         let slid = typing.map_or(0.0, |typing| scale.pixels(typing.slid));
 
         let [left, middle] = [inside.at[0] - slid, inside.middle()[1]];
-        let high = scale.pixels(words.size);
+        let high = scale.letters(words);
         let across = |[from, to]: [f32; 2], top: f32, high: f32| Rect {
             at: [left + from, top],
             size: [to - from, high],

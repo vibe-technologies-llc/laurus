@@ -1,7 +1,7 @@
 use std::time::Duration;
 
-use bevy_ecs::entity::Entity;
-use laurus_interface::{Interface, Panel, Scrolls, Slider, Words};
+use bevy_ecs::{entity::Entity, query::With};
+use laurus_interface::{Button as Pressable, Interface, Panel, Rect, Scrolls, Slider, Words};
 use laurus_platform::{Button, Event, Key, Modifiers, Position, Press, Size};
 use laurus_render::{Area, Seeable};
 use laurus_scene::{Clock, Id, Known, Scene};
@@ -148,6 +148,62 @@ fn a_button_is_chosen_where_the_pointer_presses_and_the_same_way_when_played_aga
 
     assert_eq!(*again.world.resource::<Chosen>(), chosen);
     assert!(!is_open(&again));
+}
+
+fn lowest_button(game: &mut Game) -> (Entity, Rect) {
+    let world = &mut game.world;
+    let mut buttons = world.query_filtered::<Entity, With<Pressable>>();
+
+    let buttons: Vec<Entity> = buttons.iter(world).collect();
+    let interface = world.resource::<Interface>();
+
+    buttons
+        .into_iter()
+        .filter_map(|button| Some((button, interface.is_laid_in(button)?)))
+        .max_by(|(_, one), (_, other)| one.at[1].total_cmp(&other.at[1]))
+        .expect("a button")
+}
+
+#[test]
+fn a_button_under_larger_words_is_chosen_where_it_stands_then_and_the_same_way_when_played_again() {
+    let mut game = with_the_sample_menu();
+
+    game.record();
+    tap(&mut game, Key::Escape);
+
+    let (_, as_made) = lowest_button(&mut game);
+
+    game.world.resource_mut::<Pointing>().words_are_larger_by = 2.0;
+    game.advance(A_SIXTIETH);
+
+    let (lowest, larger) = lowest_button(&mut game);
+    let [x, y] = larger.middle().map(f64::from);
+
+    assert!(larger.size[1] > as_made.size[1]);
+    assert!(!as_made.holds(larger.middle()));
+
+    hears(
+        &mut game,
+        &[
+            Event::PointerMoved {
+                to: Position { x, y },
+            },
+            Event::PointerButton {
+                button: Button::Left,
+                press: Press::Pressed,
+            },
+        ],
+    );
+
+    assert_eq!(game.world.resource::<Chosen>().0, [lowest]);
+
+    let mut again = with_the_sample_menu();
+
+    for taped in game.recorded() {
+        again.replay(&taped);
+    }
+
+    assert_eq!(again.world.resource::<Chosen>().0, [lowest]);
 }
 
 const A_FORM: &str = r#"

@@ -50,9 +50,22 @@ pub struct Block {
     pub children: Vec<usize>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Letters {
+    AsAuthored,
+    Larger,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Grows {
+    pub to: [f32; 2],
+    pub air: f32,
+}
+
 pub struct Laying<'a, Words> {
     pub blocks: &'a [Block],
     pub words: Words,
+    pub grows: Option<Grows>,
     pub rects: Vec<Rect>,
     pub scrolled: BTreeMap<usize, Scrolled>,
 }
@@ -159,7 +172,7 @@ impl Rect {
     }
 }
 
-impl<Words: FnMut(usize, f32) -> [f32; 2]> Laying<'_, Words> {
+impl<Words: FnMut(usize, f32, Letters) -> [f32; 2]> Laying<'_, Words> {
     fn given(&self, block: usize, room: [f32; 2]) -> [Option<f32>; 2] {
         let shape = &self.blocks[block].shape;
 
@@ -169,26 +182,80 @@ impl<Words: FnMut(usize, f32) -> [f32; 2]> Laying<'_, Words> {
         ]
     }
 
-    fn size(&mut self, block: usize, room: [f32; 2]) -> [f32; 2] {
-        let given = self.given(block, room);
-
-        if let [Some(wide), Some(high)] = given {
-            return [wide, high];
-        }
-
+    fn needs(&mut self, block: usize, room: [f32; 2], given: [Option<f32>; 2]) -> [f32; 2] {
         let shape = self.blocks[block].shape;
         let edges = 2.0 * shape.within;
         let inside =
             [ACROSS, DOWN].map(|axis| (given[axis].unwrap_or(room[axis]) - edges).max(0.0));
 
-        let words = (self.words)(block, inside[0]);
+        let letters = match self.grows {
+            Some(_) => Letters::Larger,
+            None => Letters::AsAuthored,
+        };
+        let words = (self.words)(block, inside[0], letters);
         let mut children = self.size_of_children(block, shape.room_for_children(inside));
 
         if let Some(along) = shape.scrolls_along() {
             children[along] = children[along].min(inside[along]);
         }
 
-        [ACROSS, DOWN].map(|axis| given[axis].unwrap_or(words[axis].max(children[axis]) + edges))
+        [ACROSS, DOWN].map(|axis| words[axis].max(children[axis]) + edges)
+    }
+
+    fn needs_as_authored(
+        &mut self,
+        block: usize,
+        room: [f32; 2],
+        given: [Option<f32>; 2],
+    ) -> [f32; 2] {
+        let grows = self.grows.take();
+        let needs = self.needs(block, room, given);
+
+        self.grows = grows;
+
+        needs
+    }
+
+    fn grown(&mut self, block: usize, room: [f32; 2], said: [Option<f32>; 2]) -> [Option<f32>; 2] {
+        let Some(Grows { to: most, air }) = self.grows else {
+            return said;
+        };
+        let Block { shape, children } = &self.blocks[block];
+        let is_a_share = shape.share.is_some();
+
+        let air = if children.is_empty() { air } else { 0.0 };
+        let mut given = said;
+
+        for axis in [ACROSS, DOWN] {
+            let Some(said) = said[axis].filter(|_| axis == DOWN || !is_a_share) else {
+                continue;
+            };
+            let larger = self.needs(block, room, given)[axis];
+
+            if larger + air > said {
+                let as_authored = self.needs_as_authored(block, room, given)[axis];
+                let around = (said - as_authored).clamp(0.0, air);
+
+                let lacks = (larger + around - as_authored.max(said)).max(0.0);
+
+                given[axis] = Some((said + lacks).min(most[axis].max(said)));
+            }
+        }
+
+        given
+    }
+
+    fn size(&mut self, block: usize, room: [f32; 2]) -> [f32; 2] {
+        let said = self.given(block, room);
+        let given = self.grown(block, room, said);
+
+        if let [Some(wide), Some(high)] = given {
+            return [wide, high];
+        }
+
+        let needs = self.needs(block, room, given);
+
+        [ACROSS, DOWN].map(|axis| given[axis].unwrap_or(needs[axis]))
     }
 
     fn outer(&mut self, block: usize, room: [f32; 2]) -> [f32; 2] {
@@ -409,7 +476,7 @@ fn along(holds: Holds) -> Option<usize> {
 mod tests {
     use std::collections::BTreeMap;
 
-    use super::{Aim, Block, Gathers, Holds, Laying, Rect, Shape};
+    use super::{Aim, Block, Gathers, Grows, Holds, Laying, Letters, Rect, Shape};
 
     const SCREEN: Rect = Rect {
         at: [0.0; 2],
@@ -417,9 +484,21 @@ mod tests {
     };
 
     fn laid(blocks: &[Block], words: fn(usize, f32) -> [f32; 2]) -> Vec<Rect> {
+        laid_growing(blocks, |block, room, _| words(block, room), false)
+    }
+
+    fn laid_growing(
+        blocks: &[Block],
+        words: impl FnMut(usize, f32, Letters) -> [f32; 2],
+        grows: bool,
+    ) -> Vec<Rect> {
         let mut laying = Laying {
             blocks,
             words,
+            grows: grows.then_some(Grows {
+                to: SCREEN.size,
+                air: 10.0,
+            }),
             rects: vec![Rect::default(); blocks.len()],
             scrolled: BTreeMap::new(),
         };
@@ -558,5 +637,95 @@ mod tests {
 
         assert_eq!(rects[1].size, [100.0, 80.0]);
         assert_eq!(rects[0].size, [120.0, 100.0]);
+    }
+
+    fn letters(wide: f32) -> impl FnMut(usize, f32, Letters) -> [f32; 2] {
+        move |block, room, letters| {
+            let times = match letters {
+                Letters::AsAuthored => 1.0,
+                Letters::Larger => 2.0,
+            };
+
+            if block == 1 {
+                let lines = (wide * times / room).ceil().max(1.0);
+
+                [(wide * times).min(room), 20.0 * times * lines]
+            } else {
+                [0.0; 2]
+            }
+        }
+    }
+
+    fn around_words(shape: Shape) -> [Block; 2] {
+        let around = Block {
+            shape,
+            children: vec![1],
+        };
+
+        [around, Block::default()]
+    }
+
+    #[test]
+    fn a_panel_grows_by_what_larger_words_lack_and_no_farther_than_the_screen() {
+        let blocks = around_words(Shape {
+            wide: Some(120.0),
+            high: Some(50.0),
+            within: 10.0,
+            ..Shape::default()
+        });
+        let grown = |wide, grows| laid_growing(&blocks, letters(wide), grows)[0].size;
+
+        assert_eq!(grown(100.0, false), [120.0, 50.0]);
+        assert_eq!(grown(40.0, true), [120.0, 60.0]);
+        assert_eq!(grown(100.0, true), [120.0, 100.0]);
+        assert_eq!(grown(1500.0, true), [120.0, 500.0]);
+    }
+
+    #[test]
+    fn what_ran_over_its_panel_before_its_words_were_larger_runs_over_by_as_much() {
+        let blocks = around_words(Shape {
+            high: Some(10.0),
+            ..Shape::default()
+        });
+
+        let before = laid_growing(&blocks, letters(40.0), false)[0].size;
+        let after = laid_growing(&blocks, letters(40.0), true)[0].size;
+
+        assert_eq!(before, [40.0, 10.0]);
+        assert_eq!(after, [80.0, 30.0]);
+    }
+
+    #[test]
+    fn a_panel_without_larger_words_in_it_keeps_the_size_it_says() {
+        let narrow = Block {
+            children: vec![1],
+            ..of(30.0, 30.0)
+        };
+
+        let rects = laid_growing(&[narrow, of(200.0, 90.0)], |_, _, _| [0.0; 2], true);
+
+        assert_eq!(rects[0].size, [30.0, 30.0]);
+        assert_eq!(rects[1].size, [200.0, 90.0]);
+    }
+
+    #[test]
+    fn words_that_grow_keep_the_air_around_them_up_to_some() {
+        let on_one_line = |block: usize, _: f32, letters: Letters| match (block, letters) {
+            (1, Letters::AsAuthored) => [40.0, 20.0],
+            (1, Letters::Larger) => [80.0, 40.0],
+            _ => [0.0; 2],
+        };
+        let grown = |wide| {
+            let around = Block {
+                children: vec![1],
+                ..Block::default()
+            };
+
+            laid_growing(&[around, of(wide, 50.0)], on_one_line, true)[1].size
+        };
+
+        assert_eq!(grown(200.0), [200.0, 50.0]);
+        assert_eq!(grown(60.0), [90.0, 50.0]);
+        assert_eq!(grown(45.0), [85.0, 50.0]);
     }
 }

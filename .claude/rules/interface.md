@@ -22,12 +22,14 @@ the scene and neither the renderer nor a device. `interface.rs` of `laurus-runti
   Escape backs out of capture before it closes the menu.
 - Both menus read the same `Setting` declarations for labels, bounds, choices,
   defaults and storage. Graphics chooses a fixed tracing resolution, upscaler,
-  frame rate limit, whether the window fills the screen and whether pictures may tear (`scene.md`). Native AA is the
-  default. Audio takes its groups from `Volumes`, and what sound is heard through (`sound.md`).
+  frame rate limit, whether the window fills the screen, whether pictures may tear (`scene.md`) and how large words are
+  (below). Native AA is the default. Audio takes its groups from `Volumes`, and what sound is heard through (`sound.md`).
   Controls lists actions and their directions from the running game, how strongly a pad shakes
   (`RUMBLE`) and whether crouching is held or pressed once (`CROUCH`), which until a person
   chooses is as the one who is played has it.
   `the_game_menu_takes_the_keys_and_keeps_what_was_chosen` exercises a hosted session.
+- **A page of the game's menu shows all of Graphics without a list at the size words are made** (`HIGH`), and scrolls where
+  larger words need it to.
 - **Controls offers to name each pad the system does not know** (`platform.md`), and only those.
   `Naming` walks through the pad part by part and is the same in both menus. It is told by
   where a button is. It goes on by the keyboard alone, since the pad cannot be asked
@@ -48,6 +50,24 @@ the scene and neither the renderer nor a device. `interface.rs` of `laurus-runti
   shaping is remembered, for as long as a line is shown.
 - **What is drawn is one list on one sheet** (`Sheet`): letters, rounded corners and a white texel,
   packed on shelves. A full sheet starts over larger, and the list is drawn again.
+
+## Larger words
+
+- **A person asks for words larger than they were made** (`WORDS`, up to twice): every word, button, label and box of a
+  game and of its settings menu. `Interface::writes_larger` takes the factor, and letters are shaped and rasterized at the
+  size they then have. Only words grow; the world and pictures stay as they are.
+- **The layout follows.** What is as large as what it holds needs nothing, and a panel that says a size grows by what its
+  larger words lack of it (`grown` in `laid.rs`): words keep up to `AIR_AROUND_WORDS` of the slack they had, what ran over
+  before runs over by as much, and nothing grows past the screen
+  (`a_panel_grows_by_what_larger_words_lack_and_no_farther_than_the_screen`). A `share` stays the share it says, its words
+  broken into more lines. At the size they are made nothing is laid out differently.
+- **The factor is in `Pointing` and so on the tape** (`words_are_larger_by`): a button is pressed where it stood for the
+  person who pressed it, whoever plays the tape again
+  (`a_button_under_larger_words_is_chosen_where_it_stands_then_and_the_same_way_when_played_again`).
+- **What is edited or captured is as it is authored**, whatever the person at the machine reads best
+  (`words_are_larger_in_what_is_played_and_as_they_are_written_in_what_is_edited`).
+- The menu is written anew as the setting changes and brings what is chosen back into sight, so the setting is undone
+  from where it was made (`the_menu_itself_is_written_larger_as_it_is_chosen_and_stays_on_the_screen`).
 
 ## Pictures
 
@@ -159,6 +179,15 @@ changed, and the script reads the value off the part: `with_it.slider.at`, `with
   (`a_list_without_buttons_is_gone_through_and_left_at_its_ends`). Where no button is shown at all a list
   takes the keys only if it `takes_the_keys`, since a log beside a game would take its arrows otherwise
   (`a_list_alone_takes_the_keys_only_where_it_says_so`).
+
+## What lies under a point
+
+- **`Interface::lies_at` tells every panel under a point**, the topmost first and from the innermost out, with how far
+  ahead it is for a label; `Interface::is_laid_in` tells the rectangle of one, cut as it is seen. They answer from the
+  last layout and are for whoever edits an interface, not for a game's buttons. A panel with nothing to see of
+  its own is told of only within or around one that is seen there, so a clear panel over the whole screen takes no click
+  from the world (`what_lies_under_a_point_is_told_the_innermost_first_and_what_nobody_sees_is_not`).
+- `Stage::panels_at` and `Stage::panel_of` say the same by stable ids, and nothing while the interface is not shown.
 
 ## How it is seen
 

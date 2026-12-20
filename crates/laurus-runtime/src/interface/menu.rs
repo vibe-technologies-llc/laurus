@@ -1,4 +1,4 @@
-use std::{collections::BTreeMap, time::Duration};
+use std::{collections::BTreeMap, mem, time::Duration};
 
 use bevy_ecs::{
     entity::Entity,
@@ -15,7 +15,7 @@ use crate::{
     error::Result,
     naming::{HOW_TO_GO_ON, Heard, Naming},
     pads::PadThere,
-    settings::{Change, Kind, Listening, Page, Setting, UPSCALER, capitalized, opens},
+    settings::{Change, Kind, Listening, Page, Setting, UPSCALER, WORDS, capitalized, opens},
     stage::Stage,
 };
 
@@ -33,6 +33,7 @@ const GAP: f32 = 12.0;
 const PAD: f32 = 32.0;
 const ROUND: f32 = 8.0;
 const WIDE: f32 = 1110.0;
+const HIGH: f32 = 76.0;
 const LONGEST_NAME_OF_A_PAD: usize = 36;
 
 #[derive(Clone, Copy)]
@@ -71,6 +72,7 @@ pub(crate) struct Menu {
     pointing: Pointing,
     going: Going,
     controls: Controls,
+    is_written_anew: bool,
 }
 
 impl Layout {
@@ -157,8 +159,8 @@ impl Layout {
             list,
             Panel {
                 holds: "across".into(),
-                high: Some(92.0),
-                within: 16.0,
+                high: Some(HIGH),
+                within: 10.0,
                 gap: 16.0,
                 colour: PANEL,
                 round: ROUND,
@@ -206,7 +208,7 @@ impl Layout {
             list,
             Panel {
                 holds: "across".into(),
-                high: Some(76.0),
+                high: Some(HIGH),
                 within: 10.0,
                 gap: 8.0,
                 colour: PANEL,
@@ -262,7 +264,7 @@ impl Layout {
             list,
             Panel {
                 holds: "across".into(),
-                high: Some(76.0),
+                high: Some(HIGH),
                 within: 10.0,
                 gap: 8.0,
                 colour: PANEL,
@@ -357,6 +359,7 @@ impl Menu {
             pointing: Pointing::default(),
             going: Going::default(),
             controls,
+            is_written_anew: false,
         };
 
         menu.build(stage, false);
@@ -373,12 +376,13 @@ impl Menu {
             .cloned()
             .filter(|_| keep)
             .unwrap_or_default();
-        let interface = self
+        let mut interface = self
             .layout
             .world
             .remove_resource::<Interface>()
             .unwrap_or_default();
 
+        interface.writes_larger(stage.times_words_are_larger());
         layout.world.insert_resource(interface);
 
         let shade = layout
@@ -431,12 +435,17 @@ impl Menu {
             }
 
             Page::Controls => {
-                "Select a binding to replace it. Cycle with the counter.   +   Add      !   Conflict"
+                "Select a binding to replace it. Cycle with the counter.   +\u{a0}\u{a0}\u{a0}Add      !\u{a0}\u{a0}\u{a0}Conflict"
             }
         };
         let row = layout.row(root, 36.0);
 
         self.hint = layout.text(row, help, 23.0, SECONDARY, None);
+
+        if let Some(mut hint) = layout.world.get_mut::<Words>(self.hint) {
+            hint.wraps = true;
+        }
+
         self.list = layout.panel(
             root,
             Panel {
@@ -486,7 +495,7 @@ impl Menu {
             if setting == UPSCALER
                 && let Some(reason) = stage.fsr_unavailable()
             {
-                let row = layout.row(self.list, 92.0);
+                let row = layout.row(self.list, HIGH);
 
                 layout.text(row, "Upscaler    ·    Laurus", TYPE, INK, Some(355.0));
                 layout.text(row, reason, TYPE, SECONDARY, None);
@@ -589,6 +598,14 @@ impl Menu {
 
         stage.adjust(Change::Set(setting, value));
 
+        if setting == WORDS {
+            self.layout
+                .world
+                .resource_mut::<Interface>()
+                .writes_larger(stage.times_words_are_larger());
+            self.is_written_anew = true;
+        }
+
         for (&entity, does) in &self.layout.does {
             if matches!(does, Does::Alter(s) if *s == setting)
                 && let Some(mut words) = self.layout.world.get_mut::<Words>(entity)
@@ -638,11 +655,18 @@ impl Menu {
         }
 
         let asked = self.controls.since_the_last_frame();
+        let is_written_anew = mem::take(&mut self.is_written_anew);
+
         let chosen =
             self.layout
                 .world
                 .resource_scope(|world, mut interface: Mut<'_, Interface>| {
                     interface.lays_out(world, self.pointing.screen, &|_| None);
+
+                    if is_written_anew {
+                        interface.brings_what_is_over_into_sight(world);
+                        interface.lays_out(world, self.pointing.screen, &|_| None);
+                    }
 
                     let mut hearing = Hearing {
                         world,
@@ -723,16 +747,17 @@ impl Menu {
 mod tests {
     use std::{env, fs, path::PathBuf, process, time::Duration};
 
+    use laurus_interface::{Interface, Rect};
     use laurus_platform::{
         Event, Key, PadButton, PadModel, PadPart, Press, Size, Toward, Wire, WiredPad,
     };
-    use laurus_render::{Area, Validation};
+    use laurus_render::{Area, Gpu, Validation};
 
-    use super::Menu;
+    use super::{Does, Menu};
     use crate::{
         capture::without_a_window,
         game::Game,
-        settings::Page,
+        settings::{Page, Setting, WORDS},
         stage::{Folders, Stage},
     };
 
@@ -789,13 +814,12 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_pad_that_is_not_known_is_named_from_the_controls_page() {
+    fn opened(named: &str) -> Option<(Scratch, Gpu, Seen)> {
         if env::var("LAURUS_GPU").as_deref() == Ok("skip") {
-            return;
+            return None;
         }
 
-        let scratch = Scratch(env::temp_dir().join(format!("laurus-menu-{}", process::id())));
+        let scratch = Scratch(env::temp_dir().join(format!("laurus-{named}-{}", process::id())));
         let folder = |name: &str| scratch.0.join(name);
         let folders = Folders {
             sources: folder("sources"),
@@ -819,7 +843,15 @@ mod tests {
         assert!(stage.take_what_pads_were_named().is_some());
 
         let menu = Menu::new(stage.screen_for_settings(&gpu), &stage);
-        let mut seen = Seen { menu, stage };
+
+        Some((scratch, gpu, Seen { menu, stage }))
+    }
+
+    #[test]
+    fn a_pad_that_is_not_known_is_named_from_the_controls_page() {
+        let Some((scratch, _gpu, mut seen)) = opened("menu") else {
+            return;
+        };
 
         seen.taps(&[Key::ArrowDown, Key::ArrowRight, Key::ArrowRight, Key::Enter]);
 
@@ -854,7 +886,7 @@ mod tests {
             .stage
             .take_what_pads_were_named()
             .expect("what it was named");
-        let written = fs::read_to_string(folder("settings/pads.toml")).expect("a file");
+        let written = fs::read_to_string(scratch.0.join("settings/pads.toml")).expect("a file");
 
         assert_eq!(
             wirings[&MODEL],
@@ -879,5 +911,95 @@ mod tests {
         );
         assert!(written.contains("USB Gamepad"), "{written}");
         assert!(seen.stage.pads()[0].is_named);
+    }
+
+    impl Seen {
+        fn goes_down_to(&mut self, wanted: Setting) {
+            self.taps(&[Key::ArrowUp; 20]);
+
+            for _ in 0..20 {
+                self.taps(&[Key::ArrowDown]);
+
+                if matches!(self.over(), Some(Does::Alter(setting)) if setting == wanted) {
+                    return;
+                }
+            }
+
+            panic!("{} is not gone to", wanted.label);
+        }
+
+        fn interface(&self) -> &Interface {
+            self.menu.layout.world.resource()
+        }
+
+        fn over(&self) -> Option<Does> {
+            let over = self.interface().over()?;
+
+            self.menu.layout.does.get(&over).copied()
+        }
+
+        fn rects_of_its_buttons(&self) -> Vec<Rect> {
+            self.menu
+                .layout
+                .does
+                .keys()
+                .filter_map(|button| self.interface().is_laid_in(*button))
+                .filter(|rect| rect.size[1] > 0.0)
+                .collect()
+        }
+    }
+
+    #[test]
+    fn the_menu_itself_is_written_larger_as_it_is_chosen_and_stays_on_the_screen() {
+        let Some((_scratch, _gpu, mut seen)) = opened("larger") else {
+            return;
+        };
+
+        seen.goes_down_to(WORDS);
+
+        let of_the_row = seen.interface().over().expect("a button");
+        let high = |seen: &Seen| {
+            seen.interface()
+                .is_laid_in(of_the_row)
+                .expect("it is laid out")
+                .size[1]
+        };
+
+        let before = high(&seen);
+
+        seen.taps(&[Key::Enter; 4]);
+
+        assert_eq!(seen.stage.setting(WORDS), 4.0);
+        assert_eq!(seen.interface().over(), Some(of_the_row));
+
+        seen.hears(&[]);
+
+        assert!(high(&seen) > before, "{} {before}", high(&seen));
+
+        for page in Page::ALL {
+            seen.menu.page = page;
+            seen.menu.build(&seen.stage, false);
+            seen.hears(&[]);
+
+            let rects = seen.rects_of_its_buttons();
+
+            assert!(rects.len() > 4);
+            assert!(
+                rects.iter().all(|rect| {
+                    rect.at[0] >= 0.0
+                        && rect.at[1] >= 0.0
+                        && rect.at[0] + rect.size[0] <= SIZE.width as f32
+                        && rect.at[1] + rect.size[1] <= SIZE.height as f32
+                }),
+                "{page:?} {rects:?}"
+            );
+        }
+
+        seen.menu.page = Page::Graphics;
+        seen.menu.build(&seen.stage, false);
+        seen.goes_down_to(WORDS);
+        seen.taps(&[Key::Enter]);
+
+        assert_eq!(seen.stage.setting(WORDS), 0.0);
     }
 }

@@ -80,6 +80,7 @@ pub struct Listening {
 }
 
 const TRACING: [u32; 4] = [100, 67, 59, 50];
+const LARGER: [u32; 5] = [100, 125, 150, 175, 200];
 const DISPLAY: &str = "display";
 const BEFORE_THE_FIRST_RATE: f32 = *Project::FRAMES_A_SECOND.start() - 1.0;
 
@@ -109,6 +110,12 @@ pub const RATE: Setting = Setting {
 };
 pub const FULL: Setting = Setting::toggle("fills_the_screen", "Fullscreen", false);
 pub const TEARS: Setting = Setting::toggle("tears", "Allow tearing", false);
+pub const WORDS: Setting = Setting {
+    key: "larger_words",
+    label: "Larger words",
+    kind: Kind::Choice(&["Off", "125%", "150%", "175%", "200%"]),
+    default: 0.0,
+};
 pub const HEARD_THROUGH: Setting = Setting {
     key: "heard_through",
     label: "Heard through",
@@ -148,7 +155,7 @@ impl Page {
 
     pub fn settings(self) -> Vec<Setting> {
         match self {
-            Self::Graphics => vec![QUALITY, UPSCALER, RATE, FULL, TEARS],
+            Self::Graphics => vec![QUALITY, UPSCALER, RATE, FULL, TEARS, WORDS],
             Self::Audio => Volumes::named()
                 .map(|name| Setting::volume(name, if name == WHOLE { "Master" } else { name }))
                 .chain([HEARD_THROUGH])
@@ -306,6 +313,12 @@ pub fn effort(quality: f32) -> Effort {
     }
 }
 
+pub fn times_larger(chosen: f32) -> f32 {
+    let percent = LARGER.get(chosen as usize).copied().unwrap_or(LARGER[0]);
+
+    percent as f32 / 100.0
+}
+
 pub fn heard_through(chosen: f32) -> HeardThrough {
     [
         HeardThrough::WhatTheSinkSays,
@@ -354,7 +367,8 @@ mod tests {
     use toml::{Table, Value};
 
     use super::{
-        Change, HEARD_THROUGH, Listening, Page, QUALITY, RATE, SPEED, effort, heard_through,
+        Change, HEARD_THROUGH, Listening, Page, QUALITY, RATE, SPEED, WORDS, effort, heard_through,
+        times_larger,
     };
 
     #[test]
@@ -404,6 +418,21 @@ mod tests {
                 laurus_render::Traced::percent_of_each_side(percent)
             );
             assert_eq!(chosen.turns, laurus_render::Effort::LIVE.turns);
+        }
+    }
+
+    #[test]
+    fn words_are_as_large_as_they_are_made_until_a_person_says() {
+        let mut table = Table::new();
+
+        let times = |table: &Table| times_larger(WORDS.value(table));
+
+        assert_eq!(times(&table), 1.0);
+
+        for (written, meant) in [("Off", 1.0), ("125%", 1.25), ("200%", 2.0), ("900%", 1.0)] {
+            table.insert(WORDS.key.into(), Value::from(written));
+
+            assert_eq!(times(&table), meant, "{written}");
         }
     }
 

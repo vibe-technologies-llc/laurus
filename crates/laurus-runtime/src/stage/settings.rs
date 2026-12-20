@@ -10,14 +10,14 @@ use super::Stage;
 use crate::{
     error::Result,
     game::Bound,
-    interface::Screen,
+    interface::{Pointing, Screen},
     pads::PadThere,
     person::{CrouchStays, Person},
     project::Opened,
     rumble::felt_in,
     settings::{
         CROUCH, Change, FULL, HEARD_THROUGH, INVERT, Page, QUALITY, RATE, RUMBLE, SPEED, Setting,
-        UPSCALER, effort, heard_through,
+        UPSCALER, WORDS, effort, heard_through, times_larger,
     },
     upscaling::UpscaledBy,
     verbs::player,
@@ -68,6 +68,23 @@ impl Stage {
         let said = self.preferences.said(CROUCH).map(|stays| stays != 0.0);
 
         self.game.world.insert_resource(CrouchStays(said));
+    }
+
+    pub(crate) fn times_words_are_larger(&self) -> f32 {
+        times_larger(self.setting(WORDS))
+    }
+
+    pub(crate) fn follow_how_large_words_are(&mut self) {
+        let times = if self.is_still() {
+            1.0
+        } else {
+            self.times_words_are_larger()
+        };
+
+        self.game
+            .world
+            .resource_mut::<Pointing>()
+            .words_are_larger_by = times;
     }
 
     pub(crate) fn heard_through(&self) -> HeardThrough {
@@ -290,12 +307,14 @@ mod tests {
 
     use glam::{DVec3, Vec3};
     use laurus_audio::{HeardThrough, desk_and_mixer};
-    use laurus_render::{Exposure, Validation, View};
+    use laurus_platform::Size;
+    use laurus_render::{Area, Exposure, Gpu, Validation, View};
 
     use crate::{
         capture::without_a_window,
         game::Game,
-        settings::{Change, HEARD_THROUGH, Page},
+        interface::Pointing,
+        settings::{Change, HEARD_THROUGH, Page, WORDS},
         stage::{Folders, Stage},
     };
 
@@ -316,13 +335,12 @@ mod tests {
         }
     }
 
-    #[test]
-    fn what_a_person_hears_through_is_told_to_the_mixer_and_remembered() {
+    fn with_a_scene(named: &str) -> Option<(Scratch, Gpu, PathBuf, Folders)> {
         if env::var("LAURUS_GPU").as_deref() == Ok("skip") {
-            return;
+            return None;
         }
 
-        let scratch = Scratch(env::temp_dir().join(format!("laurus-ears-{}", process::id())));
+        let scratch = Scratch(env::temp_dir().join(format!("laurus-{named}-{}", process::id())));
         let folder = |name: &str| scratch.0.join(name);
         let scene = folder("scene.toml");
         let folders = Folders {
@@ -337,6 +355,16 @@ mod tests {
         fs::write(&scene, "laurus = \"scene\"\nversion = 1\n[sky]\n").expect("a scene");
 
         let gpu = without_a_window(Validation::Required).expect("a device");
+
+        Some((scratch, gpu, scene, folders))
+    }
+
+    #[test]
+    fn what_a_person_hears_through_is_told_to_the_mixer_and_remembered() {
+        let Some((_scratch, gpu, scene, folders)) = with_a_scene("ears") else {
+            return;
+        };
+
         let opened = || Stage::open(&gpu, &scene, &folders, Game::default()).expect("a stage");
         let (mut desk, _mixer) = desk_and_mixer();
         let mut tells = |stage: &mut Stage| {
@@ -360,5 +388,29 @@ mod tests {
         again.adjust(Change::Reset(Page::Audio));
 
         assert_eq!(tells(&mut again), HeardThrough::WhatTheSinkSays);
+    }
+
+    #[test]
+    fn words_are_larger_in_what_is_played_and_as_they_are_written_in_what_is_edited() {
+        let Some((_scratch, gpu, scene, folders)) = with_a_scene("words") else {
+            return;
+        };
+        let larger = |mut stage: Stage| {
+            let area = Area::whole(Size {
+                width: 640,
+                height: 360,
+            });
+
+            stage.adjust(Change::Set(WORDS, 2.0));
+            stage.lays_its_interface(area, &VIEW).expect("an interface");
+
+            stage.game.world.resource::<Pointing>().words_are_larger_by
+        };
+
+        let played = Stage::open(&gpu, &scene, &folders, Game::default()).expect("a stage");
+        let edited = Stage::open_to_edit(&gpu, &scene, &folders, Game::default()).expect("a stage");
+
+        assert_eq!(larger(played), 1.5);
+        assert_eq!(larger(edited), 1.0);
     }
 }

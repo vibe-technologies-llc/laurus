@@ -1064,3 +1064,145 @@ fn a_list_alone_takes_the_keys_only_where_it_says_so() {
         assert!(!interface.drawn().indices.is_empty());
     }
 }
+
+#[test]
+fn what_lies_under_a_point_is_told_the_innermost_first_and_what_nobody_sees_is_not() {
+    let mut world = World::new();
+    let mut interface = Interface::default();
+
+    let unseen = world
+        .spawn(Panel {
+            fills: true,
+            ..Panel::default()
+        })
+        .id();
+    let window = world
+        .spawn((
+            Panel {
+                wide: Some(400.0),
+                high: Some(200.0),
+                opacity: 0.5,
+                ..Panel::default()
+            },
+            ChildOf(unseen),
+        ))
+        .id();
+    let row = world
+        .spawn((
+            Panel {
+                high: Some(60.0),
+                ..Panel::default()
+            },
+            ChildOf(window),
+        ))
+        .id();
+    let chosen = button(&mut world, row, 1);
+
+    interface.lays_out(&mut world, SIZE, &|_| None);
+
+    let there = |at| -> Vec<Entity> { interface.lies_at(at).iter().map(|one| one.of).collect() };
+    let [window_at, button_at] =
+        [window, chosen].map(|of| interface.is_laid_in(of).expect("it is laid out"));
+
+    assert_eq!(there(button_at.middle()), [chosen, row, window, unseen]);
+    assert_eq!(
+        there([window_at.at[0] + 390.0, window_at.at[1] + 190.0]),
+        [window, unseen]
+    );
+    assert_eq!(there([1900.0, 1000.0]), []);
+}
+
+#[test]
+fn what_a_list_has_cut_off_does_not_lie_there() {
+    let (mut world, menu, buttons) = with_a_menu();
+    let mut interface = Interface::default();
+
+    world.entity_mut(menu).insert(Scrolls::default());
+    world.get_mut::<Panel>(menu).expect("a menu").high = Some(60.0);
+    interface.lays_out(&mut world, SIZE, &|_| None);
+
+    let list = interface.is_laid_in(menu).expect("a list");
+    let cut = interface.is_laid_in(buttons[1]).expect("a button");
+
+    let below = [cut.at[0] + 5.0, list.at[1] + list.size[1] + 5.0];
+
+    assert!((cut.size[1] - 10.0).abs() < 1e-3, "{cut:?}");
+    assert_eq!(interface.lies_at(below), []);
+}
+
+#[test]
+fn larger_words_take_more_room_and_what_is_around_them_gives_it() {
+    let (mut world, menu, buttons) = with_a_menu();
+    let mut interface = Interface::default();
+
+    let long = world
+        .spawn((
+            Panel {
+                rank: 9,
+                wide: Some(200.0),
+                high: Some(40.0),
+                ..Panel::default()
+            },
+            Words {
+                says: "Incomprehensibilities of every kind".to_owned(),
+                ..Words::default()
+            },
+            ChildOf(menu),
+        ))
+        .id();
+
+    let mut laid = |times: f32| {
+        interface.writes_larger(times);
+        interface.lays_out(&mut world, SIZE, &|_| None);
+
+        [menu, buttons[0], long].map(|of| interface.is_laid_in(of).expect("it is laid out"))
+    };
+
+    let as_authored = laid(1.0);
+    let larger = laid(2.0);
+    let back = laid(1.0);
+
+    assert_eq!(as_authored, back);
+    assert_eq!(as_authored[1].size, [200.0, 40.0]);
+    assert_eq!(as_authored[2].size, [200.0, 40.0]);
+    assert!(larger[1].size[1] > 45.0, "{larger:?}");
+    assert!(larger[2].size[0] > 300.0, "{larger:?}");
+    assert!(larger[2].size[1] > 90.0, "{larger:?}");
+    assert!(larger[0].size[1] > as_authored[0].size[1] + 50.0);
+    assert!(larger[0].at[1] < as_authored[0].at[1]);
+}
+
+#[test]
+fn a_box_one_types_in_and_its_caret_are_as_large_as_its_words() {
+    let mut world = World::new();
+    let mut interface = Interface::default();
+    let field = world
+        .spawn((
+            Panel::default(),
+            Words::default(),
+            Button::default(),
+            Field::default(),
+        ))
+        .id();
+
+    let mut typed = |times: f32| {
+        interface.writes_larger(times);
+        interface.lays_out(&mut world, SIZE, &|_| None);
+
+        let at = interface.is_laid_in(field).expect("a field");
+
+        interface.presses(&mut world, at.middle(), false);
+        interface.lays_out(&mut world, SIZE, &|_| None);
+
+        (
+            at.size,
+            interface.writes_at().expect("a caret").caret.size[1],
+        )
+    };
+
+    let (plain, caret) = typed(1.0);
+    let (larger, higher) = typed(1.5);
+
+    assert!((larger[0] - plain[0] * 1.5).abs() < 1e-3);
+    assert!((higher - caret * 1.5).abs() < 1e-3);
+}

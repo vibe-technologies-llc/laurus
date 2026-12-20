@@ -126,6 +126,6 @@ pub use crate::{
     screen::window_for,
     session::{Session, Step},
     sound::Sound,
-    stage::{Folders, PointedOut, Preview, Reach, Stage},
+    stage::{Folders, InPixels, PanelThere, PointedOut, Preview, Reach, Stage},
     upscaling::{UpscaledBy, upscaler_for, upscaler_taken_in},
 };

@@ -202,6 +202,7 @@ impl Playing {
     ) {
         self.stage.follow_the_mouse();
         self.stage.follow_how_one_crouches();
+        self.stage.follow_how_large_words_are();
 
         self.stage.game.hear(events, world_in, spells);
 

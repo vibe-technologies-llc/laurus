@@ -89,6 +89,7 @@ pub struct Pointing {
     pub has_moved: bool,
     pub chooses_as_far_as_there: bool,
     pub screen: [u32; 2],
+    pub words_are_larger_by: f32,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Resource)]
@@ -107,6 +108,7 @@ impl Default for Pointing {
             has_moved: false,
             chooses_as_far_as_there: false,
             screen: [1920, 1080],
+            words_are_larger_by: 1.0,
         }
     }
 }
@@ -290,6 +292,7 @@ pub fn the_interface_hears(world: &mut World) {
     let chosen = world.resource_scope(|world, mut interface: Mut<'_, Interface>| {
         interface.knows_what_is_unseen(&unseen);
         interface.time_passes(passed);
+        interface.writes_larger(pointing.words_are_larger_by);
         interface.lays_out(world, pointing.screen, &eye);
 
         if !interface.takes_the_keys() {
@@ -564,6 +567,10 @@ impl Screen {
 
             if let Some(Unseen(unseen)) = world.get_resource() {
                 interface.knows_what_is_unseen(unseen);
+            }
+
+            if let Some(pointing) = world.get_resource::<Pointing>() {
+                interface.writes_larger(pointing.words_are_larger_by);
             }
 
             let eye = seen_by(Some(*view), size);

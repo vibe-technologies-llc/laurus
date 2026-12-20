@@ -65,7 +65,7 @@ pub(super) struct Line {
 }
 
 impl Reachable {
-    fn is_at(&self, at: [f32; 2]) -> bool {
+    pub(super) fn is_at(&self, at: [f32; 2]) -> bool {
         self.rect.holds(at) && self.cut.is_none_or(|cut| cut.holds(at))
     }
 
@@ -214,9 +214,15 @@ impl Interface {
             return false;
         }
 
-        scrolls.at = to / scale.0;
+        scrolls.at = to / scale.a_unit;
 
         true
+    }
+
+    pub fn brings_what_is_over_into_sight(&self, world: &mut World) {
+        if let Some(over) = self.over.and_then(|over| self.reachable(over)) {
+            self.brings_into_sight(world, over);
+        }
     }
 
     fn brings_into_sight(&self, world: &mut World, button: &Reachable) {
@@ -248,7 +254,7 @@ impl Interface {
         if let Some(mut scrolls) = world.get_mut::<Scrolls>(self.laid.shown[list].of)
             && to != scrolled.at
         {
-            scrolls.at = to / self.laid.scales[list].0;
+            scrolls.at = to / self.laid.scales[list].a_unit;
         }
     }
 

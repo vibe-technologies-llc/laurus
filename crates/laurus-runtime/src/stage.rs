@@ -1,3 +1,4 @@
+mod panels;
 mod settings;
 
 use std::{
@@ -29,7 +30,10 @@ use laurus_scene::{
 };
 use laurus_script::{Said, Scripts, Telling, Told};
 
-pub use self::settings::Preview;
+pub use self::{
+    panels::{InPixels, PanelThere},
+    settings::Preview,
+};
 use crate::{
     bindings::{BindingFiles, bound_as_this_person_likes},
     course::{Kept, Wish, Wished},
@@ -1468,11 +1472,12 @@ impl Stage {
         self.screen.is_hidden = is_hidden;
     }
 
-    pub(crate) fn lays_its_interface(&mut self, world_in: Area, view: &View) -> Result<()> {
+    pub fn lays_its_interface(&mut self, world_in: Area, view: &View) -> Result<()> {
+        self.follow_how_large_words_are();
         self.screen.shows(&mut self.game.world, world_in, view)
     }
 
-    pub(crate) fn lays_its_whole_interface(&mut self, world_in: Area, view: &View) -> Result<()> {
+    pub fn lays_its_whole_interface(&mut self, world_in: Area, view: &View) -> Result<()> {
         self.screen
             .shows_once_all_is_there(&mut self.game.world, world_in, view)
     }
