@@ -1,16 +1,21 @@
-use std::{ops::RangeInclusive, time::Duration};
+use std::{ops::RangeInclusive, sync::LazyLock, time::Duration};
 
 use symphonia::{
     core::{
-        codecs::audio::{AudioDecoder, AudioDecoderOptions},
+        audio::Channels,
+        codecs::{
+            audio::{AudioDecoder, AudioDecoderOptions, well_known::CODEC_ID_OPUS},
+            registry::CodecRegistry,
+        },
         errors::Error as Foreign,
-        formats::{FormatOptions, FormatReader, SeekMode, SeekTo, TrackType, probe::Hint},
+        formats::{FormatOptions, FormatReader, SeekMode, SeekTo, Track, TrackType, probe::Hint},
         io::{MediaSource, MediaSourceStream, MediaSourceStreamOptions},
         meta::MetadataOptions,
-        units::{Time, TimeBase},
+        units::{Duration as Ticks, Time, TimeBase, Timestamp},
     },
-    default::{get_codecs, get_probe},
+    default::{get_probe, register_enabled_codecs},
 };
+use symphonia_opus::OpusDecoder;
 
 use crate::error::{Error, Result};
 
@@ -18,6 +23,18 @@ pub const RATES: RangeInclusive<u32> = 4_000..=384_000;
 pub const CHANNELS: RangeInclusive<usize> = 1..=2;
 
 const SECONDS_A_DECODER_SETTLES_IN: f64 = 0.1;
+const SECONDS_OPUS_SETTLES_IN: f64 = 1.0;
+const MOST_PACKETS_OF_A_PAGE: i64 = 255;
+const MOST_TICKS_OF_AN_OPUS_PACKET: i64 = 5_760;
+
+static CODECS: LazyLock<CodecRegistry> = LazyLock::new(|| {
+    let mut codecs = CodecRegistry::new();
+
+    register_enabled_codecs(&mut codecs);
+    codecs.register_audio_decoder::<OpusDecoder>();
+
+    codecs
+});
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Form {
@@ -25,11 +42,20 @@ pub struct Form {
     pub channels: usize,
 }
 
+#[derive(Clone, Copy)]
+struct LeftToTrim {
+    begins: Timestamp,
+    is_heard_from: Timestamp,
+    ends: Option<Timestamp>,
+    is_decoded_from: Timestamp,
+}
+
 pub struct Decoding {
     format: Box<dyn FormatReader>,
     decoder: Box<dyn AudioDecoder>,
     track: u32,
     ticks: Option<TimeBase>,
+    left_to_trim: Option<LeftToTrim>,
     form: Option<Form>,
     lasts: Option<Duration>,
 }
@@ -55,6 +81,69 @@ impl Form {
         }
 
         Ok(self)
+    }
+}
+
+impl LeftToTrim {
+    fn of(track: &Track) -> Self {
+        Self {
+            begins: track.start_ts,
+            is_heard_from: track
+                .start_ts
+                .saturating_add(track.delay.unwrap_or_default().into()),
+            ends: track
+                .duration
+                .and_then(|ends| Timestamp::try_from(ends.get()).ok()),
+            is_decoded_from: track.start_ts,
+        }
+    }
+
+    fn lasts(self) -> Option<Ticks> {
+        self.ends?.duration_from(self.is_heard_from)
+    }
+
+    fn heard_at(self, at: Timestamp) -> Timestamp {
+        Timestamp::new(at.get().saturating_sub(self.is_heard_from.get()))
+    }
+
+    fn written_at(self, heard: Timestamp) -> Timestamp {
+        Timestamp::new(heard.get().saturating_add(self.is_heard_from.get()))
+    }
+
+    fn is_passed_over(self, begins: Timestamp, lasts: Ticks) -> bool {
+        begins.saturating_add(lasts) < self.is_decoded_from
+    }
+
+    fn begun_before_the_last_page(self) -> Timestamp {
+        let most_of_a_page = MOST_PACKETS_OF_A_PAGE * MOST_TICKS_OF_AN_OPUS_PACKET;
+
+        self.ends
+            .map_or(self.is_decoded_from, |ends| {
+                Timestamp::new(ends.get().saturating_sub(most_of_a_page)).min(self.is_decoded_from)
+            })
+            .max(self.begins)
+    }
+
+    fn trims(
+        self,
+        samples: &mut Vec<f32>,
+        channels: usize,
+        begins: Timestamp,
+        padding: Ticks,
+    ) -> Timestamp {
+        let frames = samples.len() / channels;
+        let frames_in =
+            |ticks: Ticks| usize::try_from(ticks.get()).map_or(frames, |n| n.min(frames));
+
+        let until = frames - frames_in(padding);
+        let early = self.is_heard_from.duration_from(begins).unwrap_or_default();
+
+        let from = frames_in(early).min(until);
+
+        samples.truncate(until * channels);
+        samples.drain(..from * channels);
+
+        self.heard_at(begins.saturating_add(Ticks::from(from as u64)))
     }
 }
 
@@ -93,18 +182,30 @@ impl Decoding {
             .as_ref()
             .and_then(|codec| codec.audio())
             .ok_or(Error::HoldsNoSound)?;
+
+        if let Some(channels) = codec.channels.as_ref().map(Channels::count)
+            && !CHANNELS.contains(&channels)
+        {
+            return Err(Error::TooManyChannels { channels });
+        }
+
+        let left_to_trim = (codec.codec == CODEC_ID_OPUS).then(|| LeftToTrim::of(track));
         let lasts = track
             .time_base
-            .zip(track.duration)
+            .zip(match left_to_trim {
+                Some(left) => left.lasts(),
+                None => track.duration,
+            })
             .and_then(|(ticks, lasts)| ticks.calc_duration(lasts))
             .and_then(|lasts| Duration::try_from_secs_f64(lasts.as_secs_f64()).ok());
-        let decoder = get_codecs()
+        let decoder = CODECS
             .make_audio_decoder(codec, &AudioDecoderOptions::default())
             .map_err(no_known_form)?;
 
         Ok(Self {
             track: track.id,
             ticks: track.time_base,
+            left_to_trim,
             form: None,
             lasts,
             decoder,
@@ -133,10 +234,15 @@ impl Decoding {
                 continue;
             }
 
-            let begins = self
-                .ticks
-                .and_then(|ticks| ticks.calc_time(packet.pts.saturating_add(packet.trim_start)))
-                .map_or(0.0, |time| time.as_secs_f64());
+            let begins = packet.pts.saturating_add(packet.trim_start);
+
+            if self
+                .left_to_trim
+                .is_some_and(|left| left.is_passed_over(begins, packet.dur))
+            {
+                continue;
+            }
+
             let heard = match self.decoder.decode(&packet) {
                 Ok(heard) => heard,
                 Err(Foreign::DecodeError(_) | Foreign::IoError(_)) => continue,
@@ -155,24 +261,47 @@ impl Decoding {
 
             heard.copy_to_vec_interleaved(into);
 
-            return Ok(Some(begins));
+            let begins = self.left_to_trim.map_or(begins, |left| {
+                left.trims(into, form.channels, begins, packet.trim_end)
+            });
+
+            return Ok(Some(
+                self.ticks
+                    .and_then(|ticks| ticks.calc_time(begins))
+                    .map_or(0.0, |time| time.as_secs_f64()),
+            ));
         }
     }
 
     pub fn seek(&mut self, seconds: f64) -> Result<()> {
+        let to = match self.left_to_trim.as_mut().zip(self.ticks) {
+            Some((left, ticks)) => {
+                left.is_decoded_from = Time::try_from_secs_f64(seconds - SECONDS_OPUS_SETTLES_IN)
+                    .and_then(|time| ticks.calc_timestamp(time))
+                    .map_or(left.begins, |heard| left.written_at(heard));
+
+                SeekTo::Timestamp {
+                    ts: left.begun_before_the_last_page(),
+                    track_id: self.track,
+                }
+            }
+
+            None => SeekTo::Time {
+                time: Time::try_from_secs_f64(seconds - SECONDS_A_DECODER_SETTLES_IN)
+                    .filter(|time| !time.is_negative())
+                    .unwrap_or(Time::ZERO),
+                track_id: Some(self.track),
+            },
+        };
+
         self.format
-            .seek(
-                SeekMode::Accurate,
-                SeekTo::Time {
-                    time: Time::try_from_secs_f64(seconds - SECONDS_A_DECODER_SETTLES_IN)
-                        .filter(|time| !time.is_negative())
-                        .unwrap_or(Time::ZERO),
-                    track_id: Some(self.track),
-                },
-            )
+            .seek(SeekMode::Accurate, to)
             .map_err(breaks_off)?;
         self.decoder.reset();
 
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests;

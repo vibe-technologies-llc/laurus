@@ -12,6 +12,7 @@ doctest = false
 glam.workspace = true
 rtrb.workspace = true
 symphonia.workspace = true
+symphonia-opus.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
 

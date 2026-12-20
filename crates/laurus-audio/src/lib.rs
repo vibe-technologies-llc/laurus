@@ -7,6 +7,8 @@ mod heard;
 mod kernel;
 mod limiter;
 mod mixer;
+#[cfg(test)]
+mod ogg;
 mod speakers;
 #[cfg(test)]
 mod wave;

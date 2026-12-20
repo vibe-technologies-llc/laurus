@@ -29,8 +29,8 @@ for them (`Sink`, in `laurus-pipewire`).
   and is tested as such. Sound that is `everywhere` skips all of it and keeps its own channels.
 - **A sound is a `Piece`: a `Clip` read whole, or a `Reel` read as it is heard.** What says it lasts
   half a minute or more is a `Reel`; what is shorter, or does not say, is a `Clip`, capped in bytes
-  and at a quarter of an hour. Both read WAV, FLAC, Ogg Vorbis and MP3 (`Decoding`), in one or two
-  channels, and are heard as the same samples from anywhere in them and round their end
+  and at a quarter of an hour. Both read WAV, FLAC, Ogg Vorbis, Ogg Opus and MP3 (`Decoding`), in one or
+  two channels, and are heard as the same samples from anywhere in them and round their end
   (`music_is_heard_as_the_same_sound_read_whole_is_from_anywhere_in_it_and_round_its_end`).
 - **What opens a sound is given to it** (`Piece::read_through`, `Opens`), since a file may be in a pack
   (`asset.md`) and the mixer knows nothing of assets. A `Reel` keeps it and opens the file again for each
@@ -41,7 +41,20 @@ for them (`Sink`, in `laurus-pipewire`).
   a ring of the voice's own (`Flow`). The voice is silent until a tenth of a second is there, and where
   the disk is late it is silent and goes on; it never waits. The thread ends when the voice is let go.
   A place is found by starting a tenth of a second early and dropping what comes before it, since MP3
-  leans on the frames before the first one read.
+  leans on the frames before the first one read. Opus is started a whole second early
+  (`SECONDS_OPUS_SETTLES_IN`): after the 80 ms its specification asks for, music is still a tenth of full
+  scale from what it is read whole, it is the same after 0.4 s, and speech takes up to a second.
+- **What an encoder put around an Opus sound is cut off in `Decoding`** (`LeftToTrim`), as neither the Ogg
+  reader nor the decoder does it: the samples its header says to skip, and those past the count its last
+  page gives. Places are counted from the first sample heard, wherever the file's own count begins, so a
+  loop closes exactly (`what_opus_puts_around_a_sound_is_never_heard_wherever_its_count_begins`). The gain in
+  the header is the decoder's doing.
+- **A seek in Opus never lands on the last page.** The Ogg reader takes the padding there for sound and
+  places all of the page too early, so the search stops the most a page can last before the end and packets
+  are passed over undecoded from there.
+- **A damaged Opus file is an error or what can be heard of it**, held by sweeps of cuts, flipped bytes and
+  packets of nonsense under a checksum made right again, as a checksum that is wrong only loses the page.
+  `Recording` (`ogg.rs`) writes such files for the tests out of one second of a tone.
 - **A voice that ended by itself is not begun again** while its sound goes on, so a file that breaks off
   is silent and said once, rather than opened again every frame.
 

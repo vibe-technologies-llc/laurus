@@ -13,7 +13,7 @@ use std::{
 use glam::{DVec3, Vec3};
 use laurus_audio::{Clip, Desk, Ears, Heard, Mixer, Piece, Sounding, desk_and_mixer};
 
-use crate::wave::wave;
+use crate::{ogg::Recording, wave::wave};
 
 const RATE: u32 = 8_000;
 const LASTS: u32 = 40;
@@ -21,6 +21,11 @@ const SPEAKERS: usize = 2;
 const FRAMES_OF_A_BLOCK: usize = 64;
 const FRAMES_COMPARED: usize = 4_000;
 const A_LONG_WAIT: Duration = Duration::from_secs(10);
+
+struct Music {
+    form: &'static str,
+    bytes: Vec<u8>,
+}
 
 struct Scratch {
     folder: PathBuf,
@@ -41,10 +46,10 @@ impl Scratch {
         Self { folder }
     }
 
-    fn holding(&self, bytes: &[u8]) -> PathBuf {
-        let path = self.folder.join("music.wav");
+    fn holding(&self, music: &Music) -> PathBuf {
+        let path = self.folder.join("music").with_extension(music.form);
 
-        fs::write(&path, bytes).expect("a file");
+        fs::write(&path, &music.bytes).expect("a file");
 
         path
     }
@@ -56,7 +61,20 @@ impl Drop for Scratch {
     }
 }
 
-fn music(seconds: u32) -> Vec<u8> {
+fn music(seconds: u32) -> [Music; 2] {
+    [
+        Music {
+            form: "wav",
+            bytes: waves(seconds),
+        },
+        Music {
+            form: "opus",
+            bytes: Recording::lasting(seconds as usize).written(),
+        },
+    ]
+}
+
+fn waves(seconds: u32) -> Vec<u8> {
     let samples: Vec<i16> = (0..seconds * RATE)
         .flat_map(|frame| {
             let at = f64::from(frame) / f64::from(RATE);
@@ -128,74 +146,80 @@ fn farthest(one: &[f32], other: &[f32]) -> f32 {
 #[test]
 fn music_is_heard_as_the_same_sound_read_whole_is_from_anywhere_in_it_and_round_its_end() {
     let scratch = Scratch::new();
-    let bytes = music(LASTS);
 
-    let music = Piece::read(&scratch.holding(&bytes)).expect("music");
-    let whole = Piece::Clip(Arc::new(
-        Clip::read(bytes, Some("wav")).expect("a sound read whole"),
-    ));
+    for written in music(LASTS) {
+        let form = written.form;
+        let music = Piece::read(&scratch.holding(&written)).expect("music");
+        let whole = Piece::Clip(Arc::new(
+            Clip::read(written.bytes, Some(form)).expect("a sound read whole"),
+        ));
 
-    assert!(matches!(music, Piece::Reel(_)), "{music:?}");
-    assert_eq!(music.lasts(), Duration::from_secs(LASTS.into()));
+        assert!(matches!(music, Piece::Reel(_)), "{music:?}");
+        assert_eq!(music.lasts(), Duration::from_secs(LASTS.into()));
 
-    for from in [1.25, 20.031_25, f64::from(LASTS) - 0.05] {
-        let (_, streamed) = first_heard(&music, from, true);
-        let (_, read) = first_heard(&whole, from, true);
+        for from in [1.25, 20.031_25, f64::from(LASTS) - 0.05] {
+            let (_, streamed) = first_heard(&music, from, true);
+            let (_, read) = first_heard(&whole, from, true);
 
-        assert!(read.iter().any(|sample| sample.abs() > 0.05));
-        assert!(
-            farthest(&streamed[SPEAKERS * 64..], &read[SPEAKERS * 64..]) < 0.01,
-            "from {from}: {}",
-            farthest(&streamed[SPEAKERS * 64..], &read[SPEAKERS * 64..])
-        );
+            let strays_by = farthest(&streamed[SPEAKERS * 64..], &read[SPEAKERS * 64..]);
+
+            assert!(read.iter().any(|sample| sample.abs() > 0.05));
+            assert!(strays_by < 0.01, "{form} from {from}: {strays_by}");
+        }
     }
 }
 
 #[test]
 fn music_comes_to_its_end_and_its_voice_is_free() {
     let scratch = Scratch::new();
-    let music = Piece::read(&scratch.holding(&music(LASTS))).expect("music");
 
-    let (mut desk, mut mixer) = desk_and_mixer();
-    let began = Instant::now();
-    let voice = desk
-        .begin(&music, f64::from(LASTS) - 0.5, false, everywhere())
-        .expect("a voice");
-    let mut most: f32 = 0.0;
+    for written in music(LASTS) {
+        let music = Piece::read(&scratch.holding(&written)).expect("music");
 
-    while desk.is_heard(voice) {
-        assert!(began.elapsed() < A_LONG_WAIT, "the music never ends");
+        let (mut desk, mut mixer) = desk_and_mixer();
+        let began = Instant::now();
+        let voice = desk
+            .begin(&music, f64::from(LASTS) - 0.5, false, everywhere())
+            .expect("a voice");
+        let mut most: f32 = 0.0;
 
-        most = block(&mut mixer).into_iter().fold(most, f32::max);
-        desk.tidy();
-        sleep(Duration::from_micros(500));
+        while desk.is_heard(voice) {
+            assert!(began.elapsed() < A_LONG_WAIT, "the music never ends");
+
+            most = block(&mut mixer).into_iter().fold(most, f32::max);
+            desk.tidy();
+            sleep(Duration::from_micros(500));
+        }
+
+        assert!(most > 0.1, "{most}");
     }
-
-    assert!(most > 0.1, "{most}");
 }
 
 #[test]
 fn a_file_that_goes_while_it_is_named_is_silent_and_a_short_one_is_read_whole() {
     let scratch = Scratch::new();
-    let path = scratch.holding(&music(LASTS));
 
-    let gone = Piece::read(&path).expect("music");
-    let (mut desk, mut mixer) = desk_and_mixer();
+    for (long, short) in music(LASTS).into_iter().zip(music(2)) {
+        let path = scratch.holding(&long);
 
-    fs::remove_file(&path).expect("a file to remove");
+        let gone = Piece::read(&path).expect("music");
+        let (mut desk, mut mixer) = desk_and_mixer();
 
-    let began = Instant::now();
-    let voice = desk.begin(&gone, 0.0, true, everywhere()).expect("a voice");
+        fs::remove_file(&path).expect("a file to remove");
 
-    while desk.is_heard(voice) {
-        assert!(began.elapsed() < A_LONG_WAIT, "the silence never ends");
-        assert!(block(&mut mixer).iter().all(|sample| *sample == 0.0));
+        let began = Instant::now();
+        let voice = desk.begin(&gone, 0.0, true, everywhere()).expect("a voice");
 
-        desk.tidy();
-        sleep(Duration::from_millis(1));
+        while desk.is_heard(voice) {
+            assert!(began.elapsed() < A_LONG_WAIT, "the silence never ends");
+            assert!(block(&mut mixer).iter().all(|sample| *sample == 0.0));
+
+            desk.tidy();
+            sleep(Duration::from_millis(1));
+        }
+
+        let short = Piece::read(&scratch.holding(&short)).expect("a sound");
+
+        assert!(matches!(short, Piece::Clip(_)), "{short:?}");
     }
-
-    let short = Piece::read(&scratch.holding(&music(2))).expect("a sound");
-
-    assert!(matches!(short, Piece::Clip(_)), "{short:?}");
 }

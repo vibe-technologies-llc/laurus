@@ -95,8 +95,28 @@ clock or its closures, whose shared values would let a script tie a knot in memo
 keeps an engine movable between threads.
 
 Sound is read by **`symphonia`** with the formats `laurus-audio` takes and no others, and passed to the
-real-time thread over `rtrb`'s rings, both pure Rust (`sound.md`). Opus waits for one of the
-young decoders in Rust to be weighed.
+real-time thread over `rtrb`'s rings, both pure Rust (`sound.md`).
+
+Opus is **`symphonia-opus`**, which forbids `unsafe`, is made for the symphonia we have and is offered to
+symphonia itself. It is weeks old and every decoder of Opus in Rust is young, so it was taken for what it
+does: the codec's twelve test vectors score 99.8 or more out of 100 in stereo and 96 in mono, with the range
+coder's state right after every packet; whole files come within a 16-bit step of libopus; and no damage made
+it panic, overflow or stall. A voice costs 0.2% of a core, two or three times Vorbis. It brings the older
+`thiserror` along. What was passed over:
+
+- **`opus-rs`**, which fails a vector, and **`rusty-opus`**, which fails half of them in mono.
+- **`opus-decoder`**, which fails half of them in mono, takes a third of a core and overflows on damage.
+- **`symphonia-adapter-opus-rs`**, whose reset does nothing, so a seek keeps what came before it, and the
+  `ruopus` it wraps, as fast and nearly as right, with `unsafe` of its own and a crate of transforms.
+- **`opuscule`**, right and safe, but it takes half as long again and overflows on a damaged packet.
+- **`opura`** and Fabric Media's decoder, right, safe and whole under damage, but slower by as much and more, and
+  as new.
+- **`opus-pure`**, as right and as fast, with over a hundred uses of `unsafe`.
+- **`ropus`**, whose build compiles C where it finds the reference.
+
+**`kodecs-opus`**, as right and as fast behind a single `unsafe` call, is the first to weigh if this one is
+let go. Once symphonia has a decoder of its own, that one replaces it, and what is trimmed here
+(`sound.md`) is looked at again.
 
 Waiting on the compositor's socket and the memory an icon is shared through go through `rustix`, which
 makes the system calls itself and links no C.
