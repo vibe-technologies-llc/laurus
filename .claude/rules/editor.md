@@ -144,6 +144,32 @@ every half second, including roots that were missing, and rescans when one chang
 The window takes a finished list without waiting. Hidden entries and symbolic links below a root are
 skipped. A scan is bounded by `MOST_LOOKED_AT` and `DEEPEST`.
 
+## Files from another program
+
+A file carried over the window from a file manager is taken by the view and by the `file` of a part (`bringing.rs`).
+
+- **egui is not told of them.** What it has for this names files and no place, and a pointer moved for it would light up
+  everything on the way. `Carried` holds where they are in points, and a panel asks whether they are over a rect of its own
+  that nothing lies on (`is_under`).
+- **Over the view the renderer is asked every frame what is there**, and a ring lies on it where the file would stand
+  (`what_is_carried_over_the_view_is_shown_where_it_would_stand_until_it_is_gone`). Once dropped it is asked for that
+  pixel alone, so a copy that takes long stands where it was dropped though the eye has moved on since
+  (`a_model_dropped_in_the_view_stands_where_it_was_dropped_and_its_file_is_in_the_project`). It is placed as one from
+  the Files pane is, each in a deed of its own, and not while something is dragged.
+- **A file the scene can name already is named where it is**, beside the scene, in the project or among the sources. Any
+  other is copied into the project by its kind, into `models/`, `sounds/`, `pictures/` or `scripts/`
+  (`a_file_from_elsewhere_is_copied_by_its_kind_and_never_over_another`): one of the same bytes is used as it is, and one
+  of the same name and other bytes gets a number, as does one that another beside the scene would hide.
+- **A model that links to files gets a folder of its own** with all of them, so its links are whole and two documents that
+  each have a `scene.bin` do not meet. A link that leads out of its folder, through a symbolic link as well, refuses the model
+  (`a_link_that_leads_out_of_its_folder_refuses_the_model`).
+- **What is not taken says why** (`NotTaken`): folders, symbolic links, what is of no kind, a scene from elsewhere, whose own
+  files would stay behind, anything new where there is no project or in an exported game.
+- **Copies are written through `write_through`, a mebibyte at a time, by one thread** (`Bringer`), so two files never choose
+  the same name, the document last, so it is never there without what it links to. One that fails takes away what it
+  wrote, and so does one given up as another scene is opened or the editor is left. The status bar says how far it is.
+- **An undo takes the entity away and leaves the file**, as it would one that was there before.
+
 ## Shaping a terrain
 
 The Shape tool works on the terrain that is chosen, or the one a chosen `ground` or `strewn` hangs from

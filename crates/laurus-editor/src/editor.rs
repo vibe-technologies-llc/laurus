@@ -4,22 +4,24 @@ use std::{
 };
 
 use egui::{
-    Align, Button, Event as Heard, Frame, Key as Pressed, Layout, Margin, Modifiers, Panel,
+    Align, Button, Event as Heard, Frame, Key as Pressed, Layout, Margin, Modifiers, Panel, Pos2,
     RichText, Slider, Ui, vec2,
 };
 use egui_tiles::Tile;
 use glam::DVec3;
-use laurus_platform::{Button as PointerButton, Event, Key, Press, Size};
+use laurus_platform::{Button as PointerButton, Event, Key, Position, Press, Size};
 use laurus_render::{Account, Area, Aspect, Exposure, Overlay, Room, View};
 use laurus_runtime::{
     Around, Folders, Game, Opened, Overseer, Oversight, Stage, Volumes, Wish, begin_a_scene,
     scene_asked_for,
 };
 use laurus_scene::{Id, Kind, Place, Project, Standing, View as Seen, Written};
+use tracing::Level;
 
 use crate::{
     asked::Stands,
     bench::{Ask, Bench, Offered},
+    bringing::{Copying, Dropped},
     dialog::{Answer, Dialog},
     dock::{Pane, Panels, Shown, laid_out},
     error::{Error, Result},
@@ -51,6 +53,7 @@ struct Passed {
 
 struct Told {
     fraction_of_a_second: f32,
+    copies: Option<Copying>,
     brings: Option<String>,
     missing: usize,
     opens_for: Option<Duration>,
@@ -739,6 +742,48 @@ impl Editor {
         }
     }
 
+    fn hears_of_files(&mut self, events: &[Event], points_a_pixel: f32) {
+        let carried = &mut self.bench.bringing.carried;
+        let in_points =
+            |at: Position| Pos2::new(at.x as f32 * points_a_pixel, at.y as f32 * points_a_pixel);
+
+        for event in events {
+            match event {
+                Event::FilesOver { at } => carried.over = Some(in_points(*at)),
+                Event::FilesGone => carried.over = None,
+
+                Event::FilesDropped { at, files } => {
+                    carried.over = None;
+                    carried.dropped = Some(Dropped {
+                        at: in_points(*at),
+                        files: files.clone(),
+                    });
+                }
+
+                _ => {}
+            }
+        }
+    }
+
+    fn takes_in_files(&mut self) {
+        if self.bench.bringing.carried.dropped.take().is_some() {
+            let said = if self.bench.plays {
+                "Files are taken once the game is stopped"
+            } else {
+                "Files are taken by the view, and by the file of a part"
+            };
+
+            self.bench.messages.say(Level::WARN, said.to_owned());
+        }
+
+        let viewport = &self.panels.viewport;
+
+        if !viewport.is_at_work() {
+            self.bench
+                .takes_in_what_came(|ticket| viewport.still_learns_where(ticket));
+        }
+    }
+
     fn drawn(
         &mut self,
         around: &Around<'_>,
@@ -759,6 +804,7 @@ impl Editor {
 
         let told = Told {
             fraction_of_a_second: self.seconds_a_frame,
+            copies: self.bench.bringing.copying(),
             brings: sight
                 .as_ref()
                 .and_then(|sight| sight.stage.is_bringing())
@@ -884,6 +930,7 @@ impl Overseer for Editor {
 
         self.takes_up_a_stage(&around);
         self.bench.files.follow();
+        self.hears_of_files(around.events, around.points_a_pixel);
 
         let dialog_listens = self.dialog.as_ref().is_some_and(Dialog::listens);
 
@@ -933,6 +980,8 @@ impl Overseer for Editor {
 
         let drawn = self.drawn(&around, &views);
         let cursor = self.bench.tried(drawn).unwrap_or_default();
+
+        self.takes_in_files();
 
         let Around {
             events,
@@ -1418,7 +1467,13 @@ fn status(ui: &mut Ui, bench: &Bench, told: &Told, is_in_the_game: bool, metrics
                     );
                 }
 
-                if let Some(brings) = &told.brings {
+                if let Some(copying) = &told.copies {
+                    let share = copying.share() * 100.0;
+                    let said = format!("Copying {}  {share:.0} %", copying.file);
+
+                    ui.spinner();
+                    ui.add(egui::Label::new(quiet(said)).truncate());
+                } else if let Some(brings) = &told.brings {
                     ui.spinner();
                     ui.add(egui::Label::new(quiet(format!("Loading {brings}"))).truncate());
                 } else if let Some(last) = bench.messages.last() {

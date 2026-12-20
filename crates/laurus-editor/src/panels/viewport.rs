@@ -1,4 +1,4 @@
-use std::{collections::BTreeSet, time::Duration};
+use std::{collections::BTreeSet, f32::consts::FRAC_PI_2, time::Duration};
 
 use egui::{
     Color32, Key, PointerButton, Pos2, Rect, Response, RichText, Sense, Stroke, Ui, Vec2, vec2,
@@ -14,6 +14,7 @@ use super::{
 };
 use crate::{
     bench::{Ask, Bench},
+    bringing::{Dropped, Goes, Ticket},
     camera::Camera,
     document::{Document, Hand, Stood},
     face::stands_in_the_world,
@@ -24,6 +25,7 @@ use crate::{
     moving::is_held_by_a_joint,
 };
 
+const AROUND_WHERE_FILES_GO: f32 = 26.0;
 const MOST_MARKS: usize = 4096;
 const METRES_A_MARK_STANDS_OUT: f32 = 0.5;
 const SHARE_OF_A_HIDDEN_MARK: f32 = 0.25;
@@ -69,6 +71,8 @@ struct Gripped {
 enum Why {
     Choosing { adds: bool },
     Placing(Found),
+    Carrying,
+    Dropping(Ticket),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -90,6 +94,7 @@ pub struct Viewport {
     pub is_hovered: bool,
     pub stands_at: Option<View>,
     pub brushes: Brushes,
+    pub would_stand: Option<DVec3>,
     gripped: Option<Gripped>,
     pointing: Option<Pointing>,
     marks: Marks,
@@ -116,6 +121,7 @@ impl Default for Viewport {
             pointing: None,
             marks: Marks::default(),
             metres_to_the_middle: METRES_AHEAD_AT_FIRST,
+            would_stand: None,
         }
     }
 }
@@ -256,12 +262,14 @@ impl Viewport {
             self.is_flying = false;
             self.gripped = None;
             self.pointing = None;
+            self.would_stand = None;
             self.brushes.let_go(bench);
 
             return;
         }
 
         self.answer(bench, sight, &camera);
+        self.takes_what_is_carried(ui, bench, &camera);
         self.brushes.hear_the_wheel(ui, bench, response.hovered());
 
         if self.moves(ui, &response, &camera, &mut view, bench.orbit) {
@@ -274,6 +282,7 @@ impl Viewport {
             .filter(|_| response.hovered() || self.gripped.is_some() || self.brushes.are_at_work());
 
         self.outline(bench, sight.stage, &camera, &painter);
+        self.shows_where_files_go(bench, &camera, &painter);
 
         let marked = self.mark(bench, sight.stage, &camera, &painter, pointer);
         let handles = self.handles(bench, sight.stage);
@@ -351,22 +360,105 @@ impl Viewport {
             (Why::Choosing { adds: true }, None) => {}
 
             (Why::Placing(file), found) => {
-                let stands = match found {
-                    Some(pointed) => camera.point_shown_at(at, pointed.metres_ahead),
+                bench.place(&file, rounded(self.point_under(camera, at, found.as_ref())));
+            }
 
-                    None => {
-                        let ray = camera.ray(at);
+            (Why::Carrying, found) => {
+                self.would_stand = Some(self.point_under(camera, at, found.as_ref()));
+            }
 
-                        ray.meets_plane(DVec3::ZERO, Vec3::Y)
-                            .filter(|met| (*met - ray.from).length() < f64::from(FARTHEST_PLACED))
-                            .unwrap_or_else(|| ray.point(self.metres_to_the_middle))
-                    }
-                };
-                let stands = stands
-                    .to_array()
-                    .map(|part| (part * 1000.0).round() / 1000.0);
+            (Why::Dropping(ticket), found) => {
+                let stands = rounded(self.point_under(camera, at, found.as_ref()));
 
-                bench.place(&file, stands);
+                bench.bringing.is_seen_to_stand(ticket, stands);
+            }
+        }
+    }
+
+    fn point_under(&self, camera: &Camera, at: Pos2, found: Option<&Pointed>) -> DVec3 {
+        if let Some(pointed) = found {
+            return camera.point_shown_at(at, pointed.metres_ahead);
+        }
+
+        let ray = camera.ray(at);
+
+        ray.meets_plane(DVec3::ZERO, Vec3::Y)
+            .filter(|met| (*met - ray.from).length() < f64::from(FARTHEST_PLACED))
+            .unwrap_or_else(|| ray.point(self.metres_to_the_middle))
+    }
+
+    pub fn still_learns_where(&self, ticket: Ticket) -> bool {
+        self.pointing
+            .as_ref()
+            .is_some_and(|pointing| pointing.why == Why::Dropping(ticket))
+    }
+
+    pub const fn is_at_work(&self) -> bool {
+        self.gripped.is_some() || self.brushes.are_at_work()
+    }
+
+    fn takes_what_is_carried(&mut self, ui: &Ui, bench: &mut Bench, camera: &Camera) {
+        let carried = &mut bench.bringing.carried;
+        let over = carried.over.filter(|_| carried.is_over(ui, self.shown_in));
+        let is_free = self
+            .pointing
+            .as_ref()
+            .is_none_or(|pointing| pointing.why == Why::Carrying);
+
+        if over.is_none() {
+            self.would_stand = None;
+        }
+
+        if is_free {
+            self.pointing = over.map(|at| Pointing {
+                at,
+                why: Why::Carrying,
+            });
+        }
+
+        if !carried.is_dropped_on(ui, self.shown_in) {
+            return;
+        }
+
+        if let Some(Dropped { at, files }) = carried.dropped.take() {
+            let stands = rounded(self.point_under(camera, at, None));
+
+            self.pointing = bench
+                .brings_into_the_view(files, stands)
+                .map(|ticket| Pointing {
+                    at,
+                    why: Why::Dropping(ticket),
+                });
+        }
+    }
+
+    fn shows_where_files_go(&self, bench: &Bench, camera: &Camera, painter: &egui::Painter) {
+        let coming = bench
+            .bringing
+            .coming()
+            .iter()
+            .filter_map(|coming| match coming.goes {
+                Goes::IntoTheView { stands } => Some(DVec3::from(stands)),
+                Goes::IntoAField { .. } => None,
+            });
+
+        for stands in self.would_stand.into_iter().chain(coming) {
+            let radius = camera.metres_a_point_at(stands) * AROUND_WHERE_FILES_GO;
+            let flat = Standing {
+                at: stands,
+                turned: Mat3::from_rotation_x(FRAC_PI_2),
+            };
+            let line = |from, to| {
+                if let Some(shown) = camera.shows_line(from, to) {
+                    painter.line_segment(shown, Stroke::new(look::RULE, look::ACCENT));
+                }
+            };
+
+            circle(&flat, 0.0, radius, line);
+            line(stands, stands + DVec3::Y * f64::from(radius));
+
+            if let Some(at) = camera.shows(stands) {
+                painter.circle_filled(at, look::HANDLE, look::ACCENT);
             }
         }
     }
@@ -565,7 +657,17 @@ impl Viewport {
             }
         });
 
-        if !response.clicked() || orbits || shapes || self.gripped.is_some() {
+        let learns_where_files_go = self
+            .pointing
+            .as_ref()
+            .is_some_and(|pointing| matches!(pointing.why, Why::Dropping(_)));
+
+        if !response.clicked()
+            || orbits
+            || shapes
+            || learns_where_files_go
+            || self.gripped.is_some()
+        {
             return;
         }
 
@@ -718,6 +820,12 @@ pub fn pointed_out(bench: &Bench, pixels_a_point: f32) -> PointedOut {
             .collect(),
         wide: look::RULE * pixels_a_point,
     }
+}
+
+fn rounded(stands: DVec3) -> [f64; 3] {
+    stands
+        .to_array()
+        .map(|part| (part * 1000.0).round() / 1000.0)
 }
 
 fn circle(standing: &Standing, ahead: f32, radius: f32, line: impl Fn(DVec3, DVec3)) {

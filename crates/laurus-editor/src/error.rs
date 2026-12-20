@@ -2,6 +2,8 @@ use std::{io, path::PathBuf};
 
 use tracing_subscriber::filter::ParseError;
 
+use crate::bringing::NotTaken;
+
 pub type Result<T> = std::result::Result<T, Error>;
 
 #[derive(Debug, thiserror::Error)]
@@ -54,6 +56,12 @@ pub enum Error {
         file: String,
         #[source]
         source: Box<laurus_runtime::Error>,
+    },
+    #[error("{} cannot be brought in", file.display())]
+    Bringing {
+        file: PathBuf,
+        #[source]
+        source: Box<NotTaken>,
     },
     #[error("the editor could not be drawn")]
     Drawing {

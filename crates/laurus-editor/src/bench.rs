@@ -13,6 +13,7 @@ use laurus_scene::{Id, Model, Parts, Place, Registry, Value, Written};
 use tracing::Level;
 
 use crate::{
+    bringing::{Bringing, Brought, Dropped, Goes, NotTaken, Roots, Ticket, refused},
     document::{Document, Hand, StillSaid, called_after, called_anew},
     error::{Error, Result},
     files::{Files, Found, Kind},
@@ -54,6 +55,13 @@ pub enum Ask {
     PanesPutBack,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FieldOfAFile {
+    pub part: String,
+    pub field: String,
+    pub takes: Kind,
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Offered {
     pub file: String,
@@ -73,6 +81,7 @@ pub struct Bench {
     pub messages: Messages,
     pub folders: Folders,
     pub files: Files,
+    pub bringing: Bringing,
     pub asks: Vec<Ask>,
     pub plays: bool,
     pub shows_what_is_not_seen: bool,
@@ -111,6 +120,7 @@ impl Bench {
             messages,
             folders,
             files: Files::default(),
+            bringing: Bringing::default(),
             asks: Vec::new(),
             plays: false,
             shows_what_is_not_seen: true,
@@ -151,6 +161,11 @@ impl Bench {
             .map_or(beside, |project| project.folder.as_path());
 
         self.files = Files::following(&[beside, project, &self.folders.sources]);
+        self.bringing = Bringing::within(Roots {
+            beside: beside.to_owned(),
+            project: self.project.as_ref().map(|project| project.folder.clone()),
+            sources: self.folders.sources.clone(),
+        });
         self.document = Some(Document::of(
             path,
             written.clone(),
@@ -162,6 +177,7 @@ impl Bench {
     pub fn puts_away(&mut self) {
         self.document = None;
         self.files = Files::default();
+        self.bringing = Bringing::default();
         self.chosen.clear();
         self.foremost = None;
         self.plays = false;
@@ -505,6 +521,71 @@ impl Bench {
             .or_default()
             .insert(RANK.to_owned(), rank.into());
         self.add(like, written);
+    }
+
+    pub fn brings_into_the_view(
+        &mut self,
+        files: Vec<PathBuf>,
+        stands: [f64; 3],
+    ) -> Option<Ticket> {
+        let begun = self.bringing.begins(files, Goes::IntoTheView { stands });
+
+        self.tried(begun)
+    }
+
+    pub fn brings_into_a_field(&mut self, dropped: Dropped, into: FieldOfAFile) {
+        let FieldOfAFile { part, field, takes } = into;
+
+        let Some(first) = dropped.files.first().cloned() else {
+            return;
+        };
+        let goes = Goes::IntoAField {
+            of: self.chosen.clone(),
+            part,
+            field,
+        };
+
+        let fits = dropped
+            .files
+            .into_iter()
+            .find(|file| Kind::of(file) == Some(takes));
+        let begun = fits
+            .ok_or_else(|| refused(first, NotTaken::OfAnotherKind))
+            .and_then(|file| self.bringing.begins(vec![file], goes));
+
+        self.tried(begun);
+    }
+
+    pub fn takes_in_what_came(&mut self, is_still_learned: impl Fn(Ticket) -> bool) {
+        for brought in self.bringing.hears_what_came() {
+            if let Some(Brought {
+                found,
+                is_copied: true,
+            }) = self.tried(brought)
+            {
+                self.files.look_again();
+                self.messages
+                    .say(Level::INFO, format!("{} is in the project now", found.file));
+            }
+        }
+
+        for (goes, found) in self.bringing.take_what_is_ready(is_still_learned) {
+            match goes {
+                Goes::IntoTheView { stands } => {
+                    for found in &found {
+                        self.place(found, stands);
+                    }
+                }
+
+                Goes::IntoAField { of, part, field } => {
+                    if let (Some(document), Some(found)) = (&mut self.document, found.first()) {
+                        let file = Value::Text(found.file.clone());
+
+                        document.set(&of, &part, &field, &file, None);
+                    }
+                }
+            }
+        }
     }
 
     pub fn place(&mut self, found: &Found, at: [f64; 3]) {

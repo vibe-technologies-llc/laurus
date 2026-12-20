@@ -32,7 +32,7 @@ pub use crate::{
         Above, Between, Clip, Gone, Joint, Keys, Pairing, Playing, Rig, Skin, Sole, Track,
         Unpaired, rows_of,
     },
-    stored::{Kind, Step, read_stored, write_stored, write_whole},
+    stored::{Kind, Step, read_stored, write_stored, write_through, write_whole},
     terrain::{
         Area, Brush, Covering, Does, Ground, Grown, Heights, Lay, MOST_LAID_OVER, PatchId, Sowing,
         Stroke, Tile, TileId,

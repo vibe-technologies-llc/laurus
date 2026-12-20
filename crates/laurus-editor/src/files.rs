@@ -56,7 +56,7 @@ impl Kind {
         Self::Picture,
     ];
 
-    fn of(path: &Path) -> Option<Self> {
+    pub fn of(path: &Path) -> Option<Self> {
         match path.extension()?.to_str()?.to_ascii_lowercase().as_str() {
             "toml" if path.file_name()? != PROJECT => Some(Self::Scene),
             "gltf" | "glb" => Some(Self::Model),
@@ -88,7 +88,7 @@ impl Kind {
     }
 }
 
-fn relative(root: &Path, path: &Path) -> Option<String> {
+pub fn relative(root: &Path, path: &Path) -> Option<String> {
     let parts = path
         .strip_prefix(root)
         .ok()?

@@ -205,7 +205,7 @@ again; **half of `UNSEEN`**, 0.05 dB for as much.
 - **What is stored begins with the versions it was cooked by** (`TEXTURES_COOKED_AS`, for a model `MODELS_COOKED_AS`
   before it), so a file tells how it was cooked though its name is a digest. What was stored before that says
   zero, put there by a step: not said. Every later step keeps these numbers first.
-- **Written beside, synced and renamed** (`write_whole`).
+- **Written beside, synced and renamed** (`write_whole`, and `write_through` for what is written a piece at a time).
 - What is read back is checked again for sense: an index names a corner the mesh has, a material a
   texture the model names (`a_model_that_names_what_it_does_not_hold_is_refused`).
 

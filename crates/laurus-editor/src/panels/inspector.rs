@@ -1,13 +1,14 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use egui::{
-    Atom, Button, Color32, ComboBox, DragValue, Id as Salt, RichText, ScrollArea, Sense, TextEdit,
-    Ui, collapsing_header::CollapsingState, vec2,
+    Atom, Button, Color32, ComboBox, DragValue, Id as Salt, Rect, RichText, ScrollArea, Sense,
+    TextEdit, Ui, collapsing_header::CollapsingState, vec2,
 };
 use laurus_scene::{Field, Id, Kind, Parts, Registered, Value, Written};
 
 use crate::{
-    bench::Bench,
+    bench::{Bench, FieldOfAFile},
+    bringing::Carried,
     document::{Beside, Document, Unfit},
     files::{Found, Kind as FileKind},
     glyph::{self, Icon},
@@ -265,6 +266,14 @@ pub fn show(ui: &mut Ui, bench: &mut Bench, sight: Option<&Sight<'_>>) {
 
     bench.preview = preview;
     bench.picks = None;
+
+    if let Some(DroppedOn(Some(into))) = ui.data_mut(|data| data.remove_temp(Salt::NULL))
+        && let Some(dropped) = bench.bringing.carried.dropped.take()
+    {
+        bench.brings_into_a_field(dropped, into);
+
+        return;
+    }
 
     if let (Some(kept), Some(stage)) = (kept, stage) {
         bench.keeps(kept, stage);
@@ -919,11 +928,15 @@ fn edited(
         }
 
         (_, Value::Text(held)) => {
-            let files = (name == FILE).then_some(match part {
-                "sound" => FileKind::Sound,
-                "script" => FileKind::Script,
-                "picture" => FileKind::Picture,
-                _ => FileKind::Model,
+            let files = (name == FILE).then(|| FieldOfAFile {
+                part: part.to_owned(),
+                field: name.to_owned(),
+                takes: match part {
+                    "sound" => FileKind::Sound,
+                    "script" => FileKind::Script,
+                    "picture" => FileKind::Picture,
+                    _ => FileKind::Model,
+                },
             });
 
             text(
@@ -946,9 +959,27 @@ fn edited(
 }
 
 struct Offers<'a> {
-    files: Option<FileKind>,
+    files: Option<FieldOfAFile>,
     names: Vec<&'a str>,
     entities: Option<&'a BTreeMap<Id, Written>>,
+}
+
+#[derive(Clone, Default)]
+struct DroppedOn(Option<FieldOfAFile>);
+
+fn takes_what_is_carried(ui: &Ui, carried: &Carried, within: Rect, into: &FieldOfAFile) {
+    if carried.is_over(ui, within) {
+        ui.painter().rect_stroke(
+            within,
+            look::ROUND,
+            egui::Stroke::new(look::RULE, look::ACCENT),
+            egui::StrokeKind::Inside,
+        );
+    }
+
+    if carried.is_dropped_on(ui, within) {
+        ui.data_mut(|data| data.insert_temp(Salt::NULL, DroppedOn(Some(into.clone()))));
+    }
 }
 
 fn text(ui: &mut Ui, held: &str, offers: &Offers<'_>, bench: &Bench) -> Option<Value> {
@@ -1026,7 +1057,11 @@ fn text(ui: &mut Ui, held: &str, offers: &Offers<'_>, bench: &Bench) -> Option<V
         });
     }
 
-    if let Some(kind) = offers.files {
+    if let Some(into) = &offers.files {
+        let kind = into.takes;
+
+        takes_what_is_carried(ui, &bench.bringing.carried, response.rect, into);
+
         if let Some(found) = response.dnd_release_payload::<Found>()
             && found.kind == kind
         {

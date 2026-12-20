@@ -18,12 +18,13 @@ use laurus_render::{
     Spot, Thing, Timed, Told, Touched, View, What,
 };
 use laurus_runtime::{
-    Around, Bound, Folders, Game, Gpu, Opened, Overseer as _, Oversight, Stage, Validation,
-    Watched, without_a_window,
+    Around, Bound, Folders, Game, Gpu, Opened, Overseer as _, Oversight, Pointed, Stage,
+    Validation, Watched, without_a_window,
 };
 use laurus_scene::{Id, Lamp, Place, Value};
 
 mod colours;
+mod dropped;
 mod shaping;
 
 use super::Editor;
@@ -102,6 +103,7 @@ struct Driven {
     stage: Stage,
     view: View,
     pasted: Option<String>,
+    found: Option<Option<Pointed>>,
     timed: Vec<Timed>,
     culled: Option<Culled>,
     account: Option<Account>,
@@ -146,6 +148,7 @@ impl Driven {
             stage,
             view,
             pasted: None,
+            found: None,
             timed: Vec::new(),
             culled: None,
             account: None,
@@ -193,7 +196,7 @@ impl Driven {
                 watched: Some(Watched {
                     stage: &mut self.stage,
                     view: self.view,
-                    found: None,
+                    found: self.found.take(),
                 }),
             })
             .expect("a frame");
