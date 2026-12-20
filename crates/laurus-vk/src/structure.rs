@@ -119,6 +119,15 @@ impl Asked {
     }
 }
 
+pub const HOLDS_A_STRUCTURE: vk::BufferUsageFlags = vk::BufferUsageFlags::from_raw(
+    vk::BufferUsageFlags::ACCELERATION_STRUCTURE_STORAGE_KHR.as_raw()
+        | vk::BufferUsageFlags::SHADER_DEVICE_ADDRESS.as_raw(),
+);
+pub const IS_SCRATCH: vk::BufferUsageFlags = vk::BufferUsageFlags::from_raw(
+    vk::BufferUsageFlags::STORAGE_BUFFER.as_raw()
+        | vk::BufferUsageFlags::SHADER_DEVICE_ADDRESS.as_raw(),
+);
+
 pub struct Built {
     raw: vk::AccelerationStructureKHR,
     address: vk::DeviceAddress,
@@ -132,16 +141,18 @@ impl Built {
         bytes: u64,
         level: vk::AccelerationStructureTypeKHR,
     ) -> Result<Self> {
-        let buffer = Buffer::new(
-            device,
-            bytes,
-            vk::BufferUsageFlags::ACCELERATION_STRUCTURE_STORAGE_KHR
-                | vk::BufferUsageFlags::SHADER_DEVICE_ADDRESS,
-            Memory::OnTheDevice,
-        )?;
+        Self::within(
+            Buffer::new(device, bytes, HOLDS_A_STRUCTURE, Memory::OnTheDevice)?,
+            level,
+        )
+    }
+
+    pub fn within(buffer: Buffer, level: vk::AccelerationStructureTypeKHR) -> Result<Self> {
+        let device = Arc::clone(buffer.device());
+
         let asked = vk::AccelerationStructureCreateInfoKHR::default()
             .buffer(buffer.raw())
-            .size(bytes)
+            .size(buffer.bytes())
             .ty(level);
         let calls = device.structures();
 
@@ -154,7 +165,7 @@ impl Built {
             raw,
             address: unsafe { calls.get_acceleration_structure_device_address(&addressed) },
             buffer,
-            device: Arc::clone(device),
+            device,
         })
     }
 
@@ -461,60 +472,54 @@ pub fn sizes_of(
     }
 }
 
-pub struct Top {
-    pub built: Built,
-    pub scratch: Buffer,
-}
-
-impl Top {
-    pub fn new(device: &Arc<device::Shared>, most: u32) -> Result<Self> {
-        let level = vk::AccelerationStructureTypeKHR::TOP_LEVEL;
-        let geometries = [placed_at(0)];
-
-        let sizes = sizes_of(
-            device,
-            &asking(level, IS_BUILT_EVERY_FRAME, &geometries),
-            most,
-        );
-
-        Ok(Self {
-            built: Built::new(device, sizes.structure, level)?,
-            scratch: scratch_of(device, sizes.scratch)?,
-        })
-    }
-
-    pub const fn bytes(&self) -> u64 {
-        self.built.bytes() + self.scratch.bytes()
-    }
-
-    pub fn build(&self, commands: vk::CommandBuffer, instances: vk::DeviceAddress, count: u32) {
-        let device = &self.built.device;
-        let geometries = [placed_at(instances)];
-
-        let asked = asking(
+pub fn sizes_of_a_top(device: &device::Shared, most: u32) -> Sizes {
+    sizes_of(
+        device,
+        &asking(
             vk::AccelerationStructureTypeKHR::TOP_LEVEL,
             IS_BUILT_EVERY_FRAME,
-            &geometries,
-        )
-        .dst_acceleration_structure(self.built.raw())
-        .scratch_data(vk::DeviceOrHostAddressKHR {
-            device_address: aligned_for_scratch(device, &self.scratch),
-        });
-        let range = [vk::AccelerationStructureBuildRangeInfoKHR::default().primitive_count(count)];
+            &[placed_at(0)],
+        ),
+        most,
+    )
+}
 
-        unsafe {
-            device
-                .structures()
-                .cmd_build_acceleration_structures(commands, &[asked], &[&range]);
-        }
+pub fn build_top(
+    commands: vk::CommandBuffer,
+    (built, scratch): (&Built, &Buffer),
+    instances: vk::DeviceAddress,
+    count: u32,
+) {
+    let device = &built.device;
+    let geometries = [placed_at(instances)];
+
+    let asked = asking(
+        vk::AccelerationStructureTypeKHR::TOP_LEVEL,
+        IS_BUILT_EVERY_FRAME,
+        &geometries,
+    )
+    .dst_acceleration_structure(built.raw())
+    .scratch_data(vk::DeviceOrHostAddressKHR {
+        device_address: aligned_for_scratch(device, scratch),
+    });
+    let range = [vk::AccelerationStructureBuildRangeInfoKHR::default().primitive_count(count)];
+
+    unsafe {
+        device
+            .structures()
+            .cmd_build_acceleration_structures(commands, &[asked], &[&range]);
     }
+}
+
+pub const fn bytes_of_scratch(device: &device::Shared, bytes: u64) -> u64 {
+    bytes + device.scratch_alignment()
 }
 
 pub fn scratch_of(device: &Arc<device::Shared>, bytes: u64) -> Result<Buffer> {
     Buffer::new(
         device,
-        bytes + device.scratch_alignment(),
-        vk::BufferUsageFlags::STORAGE_BUFFER | vk::BufferUsageFlags::SHADER_DEVICE_ADDRESS,
+        bytes_of_scratch(device, bytes),
+        IS_SCRATCH,
         Memory::OnTheDevice,
     )
 }

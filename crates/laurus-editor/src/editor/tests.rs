@@ -14,8 +14,8 @@ use laurus_platform::{
     Button, Cursor, Event, Key, Modifiers, PadModel, Position, Press, Size, Wire, WiredPad,
 };
 use laurus_render::{
-    Account, Barrier, Culled, Dropped, Fate, Format, LaidOut, Life, Named, Origin, Overlay, Point,
-    Spot, Thing, Timed, Told, Touched, View, What,
+    Account, Barrier, Culled, Dropped, Fate, Format, LaidOut, Life, Lying, Named, Origin, Overlay,
+    Point, Spot, Thing, Timed, Told, Touched, View, What,
 };
 use laurus_runtime::{
     Around, Bound, Folders, Game, Gpu, Opened, Overseer as _, Oversight, Pointed, Stage,
@@ -1030,7 +1030,11 @@ fn picture_of(pass: &'static str, lives: Option<Life>) -> Thing {
         origin: Origin::Made,
         is_kept: false,
         lives,
-        home: lives.map(|_| 0),
+        laid: lives.map(|_| Lying {
+            stretch: 0,
+            offset: 0,
+            bytes: 3 << 20,
+        }),
         bytes: lives.map(|_| 3 << 20),
     }
 }
@@ -1081,7 +1085,7 @@ fn an_account() -> Account {
             ),
             picture_of("unread", None),
         ],
-        homes: 1,
+        stretches: vec![3 << 20],
         presented: None,
     }
 }

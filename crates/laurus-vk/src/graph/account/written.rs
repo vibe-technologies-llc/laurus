@@ -4,7 +4,7 @@ use std::{
 };
 
 use super::{
-    Account, Barrier, Dropped, Fate, LaidOut, Life, Named, Origin, Point, Spot, Thing, Told,
+    Account, Barrier, Dropped, Fate, LaidOut, Life, Lying, Named, Origin, Point, Spot, Thing, Told,
     Touched, What,
 };
 
@@ -159,6 +159,17 @@ impl Display for Named {
     }
 }
 
+impl Display for Lying {
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
+        write!(formatter, "at {}", Weight(self.offset))?;
+
+        match self.stretch {
+            0 => Ok(()),
+            stretch => write!(formatter, " of stretch {}", stretch + 1),
+        }
+    }
+}
+
 impl Display for What {
     fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
         match self {
@@ -174,6 +185,7 @@ impl Display for What {
 
             Self::Records { bytes } => write!(formatter, "records of {}", Weight(*bytes)),
             Self::Structure { most } => write!(formatter, "structure of {most}"),
+            Self::Scratch => formatter.write_str("scratch to build in"),
             Self::Bent => formatter.write_str("bent bodies"),
         }
     }
@@ -288,16 +300,16 @@ pub fn report(account: &Account, formatter: &mut Formatter<'_>) -> fmt::Result {
 
     writeln!(
         formatter,
-        "{} passes ran in {}, {dropped} were dropped\n{} pictures and buffers lay in {} places, {} together\n",
+        "{} passes ran in {}, {dropped} were dropped\n{} pictures and buffers took {} together, {} of them laid over one another in {}\n",
         account.order.len(),
         Milliseconds((account.took() != Duration::ZERO).then(|| account.took())),
         things.len(),
-        account.homes
-            + things
-                .iter()
-                .filter(|(_, thing)| thing.is_held_apart())
-                .count(),
         Weight(account.bytes()),
+        things
+            .iter()
+            .filter(|(_, thing)| thing.laid.is_some())
+            .count(),
+        Weight(account.bytes_shared()),
     )?;
 
     writeln!(formatter, "passes in the order they ran")?;
@@ -363,16 +375,16 @@ pub fn report(account: &Account, formatter: &mut Formatter<'_>) -> fmt::Result {
             thing.lasts()
         )?;
 
-        if let Some(home) = thing.home {
+        if let Some(lying) = thing.laid {
             let others: Vec<&Named> = account
                 .shares_with(index)
                 .map(|other| &account.things[other].named)
                 .collect();
 
-            write!(formatter, ", in place {}", home + 1)?;
+            write!(formatter, ", {lying}")?;
 
             if !others.is_empty() {
-                write!(formatter, " with {}", Listed(&others))?;
+                write!(formatter, " over {}", Listed(&others))?;
             }
         }
 

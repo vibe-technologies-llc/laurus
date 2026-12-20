@@ -138,6 +138,8 @@ pub enum Error {
     OfAnotherDevice,
     #[error("the device has no memory {wanted} that fits")]
     NoMemoryOfTheKind { wanted: Memory },
+    #[error("{bytes} bytes do not fit at {at} of the memory they share")]
+    LaidWhereItDoesNotFit { at: u64, bytes: u64 },
     #[error("the buffer's memory is on the device, where the host cannot reach it")]
     NotSeenByTheHost,
     #[error("{bytes} bytes were written at {at}, past the end of the buffer")]

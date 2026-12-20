@@ -235,7 +235,6 @@ impl Graph {
             .iter()
             .filter(|thing| thing.lives.is_some())
             .count();
-        let apart = account.things.iter().filter(|thing| thing.is_held_apart());
 
         let said = match self.by {
             By::Passes => format!(
@@ -244,9 +243,9 @@ impl Graph {
                 milliseconds(together)
             ),
             By::Pictures => format!(
-                "{living} pictures and buffers in {} places, {}",
-                account.homes + apart.count(),
-                Weight(account.bytes())
+                "{living} pictures and buffers in {}, {} of it shared",
+                Weight(account.bytes()),
+                Weight(account.bytes_shared())
             ),
         };
 
@@ -255,7 +254,7 @@ impl Graph {
 
             By::Pictures => {
                 "From the first pass to the last that touches each: blue where it is written, \
-                 white where it is read, grey while others lie in its place"
+                 white where it is read, grey while others lie in its memory"
             }
         };
         let summary = |ui: &mut Ui| {
@@ -525,7 +524,7 @@ fn told_of(account: &Account, index: usize, thing: &Thing) -> String {
     let shares = if others.is_empty() {
         String::new()
     } else {
-        format!("\nShares its place with {}", others.join(", "))
+        format!("\nShares its memory with {}", others.join(", "))
     };
 
     format!(

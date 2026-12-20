@@ -6,6 +6,7 @@ mod geometry;
 mod keeping;
 mod ledger;
 mod memory;
+mod sharing;
 #[path = "../../laurus-asset/src/block/tests/specified.rs"]
 #[expect(dead_code)]
 mod specified;

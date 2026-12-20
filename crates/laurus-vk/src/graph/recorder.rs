@@ -1,5 +1,6 @@
 use std::{
-    mem,
+    collections::BTreeSet,
+    iter, mem,
     sync::Arc,
     time::{Duration, Instant},
 };
@@ -12,19 +13,24 @@ use super::{
     AsCounted, Bend, Bound, Clock, Does, Drawing, Graph, Left, Onto, Over, ReadInto, Reading,
     Shared, Standing, THE_FRAME, Timed, Work,
     account::{Account, Lies, Moves},
-    plan::{Declared, Plan, Version},
-    state::{Moved, State, Use},
+    placing::{Extent, Lying, Placing, Wanted},
+    plan::{Declared, Lived, Plan, Version},
+    state::{Done, Moved, State, UNDONE, Use},
+    trail::Trail,
 };
 use crate::{
     binding::{Filled, Laid, Sets, is_the_table_of_textures},
     device::{self, Device},
     error::{Error, Memory, Op, Result},
     format::Format,
-    memory::{Buffer, Image, WHOLE_COLOUR_IMAGE},
+    memory::{Buffer, Image, Needed, Stretch, WHOLE_COLOUR_IMAGE},
     pipeline::Compute,
     queue::{Lane, Submission},
     shader::{Binding, Kind},
-    structure::{BYTES_OF_AN_INSTANCE, Top, aligned_for_scratch, scratch_of},
+    structure::{
+        BYTES_OF_AN_INSTANCE, Built, HOLDS_A_STRUCTURE, IS_SCRATCH, aligned_for_scratch, build_top,
+        bytes_of_scratch, sizes_of_a_top,
+    },
     swapchain::{Frame, NOTHING_DRAWN, Presented},
     upscaled::Handed,
 };
@@ -34,6 +40,7 @@ const MOST_REFITS: u32 = 24;
 const THE_INSTANCES: usize = usize::MAX;
 const LEAST_GIVEN_UP: u64 = 16 << 20;
 const SO_MANY_TIMES_TOO_LARGE: u64 = 8;
+const RUNS_A_PLACE_OUTLIVES_ITS_USE: u32 = 16;
 const BYTES_OF_AN_INDEX: u64 = 4;
 const BYTES_OF_A_FLOAT: usize = size_of::<f32>();
 const BYTES_OF_FOUR_FLOATS: usize = 4 * BYTES_OF_A_FLOAT;
@@ -50,8 +57,19 @@ const EITHER_DRAWING_SHADER: vk::PipelineStageFlags2 = vk::PipelineStageFlags2::
     vk::PipelineStageFlags2::VERTEX_SHADER.as_raw()
         | vk::PipelineStageFlags2::FRAGMENT_SHADER.as_raw(),
 );
+const SPOILT: Done = (
+    vk::PipelineStageFlags2::ALL_TRANSFER,
+    vk::AccessFlags2::TRANSFER_WRITE,
+);
 const WHAT_A_LATER_GRAPH_MAY_DO: vk::ImageUsageFlags = vk::ImageUsageFlags::from_raw(
     vk::ImageUsageFlags::SAMPLED.as_raw() | vk::ImageUsageFlags::TRANSFER_SRC.as_raw(),
+);
+const HOLDS_RECORDS: vk::BufferUsageFlags = vk::BufferUsageFlags::from_raw(
+    vk::BufferUsageFlags::STORAGE_BUFFER.as_raw()
+        | vk::BufferUsageFlags::TRANSFER_SRC.as_raw()
+        | vk::BufferUsageFlags::INDIRECT_BUFFER.as_raw()
+        | vk::BufferUsageFlags::SHADER_DEVICE_ADDRESS.as_raw()
+        | vk::BufferUsageFlags::ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_KHR.as_raw(),
 );
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -59,6 +77,8 @@ pub enum Shape {
     Picture { format: Format, size: Size },
     Records { bytes: u64 },
     Structure { most: u32 },
+    ScratchToBuild { most: u32 },
+    ScratchToBend { bytes: u64 },
     Bent,
 }
 
@@ -68,7 +88,29 @@ impl Shape {
             Self::Picture { format, size } => format.bytes_of(size),
 
             Self::Records { bytes } => bytes,
-            Self::Structure { .. } | Self::Bent => 0,
+
+            Self::Structure { .. }
+            | Self::ScratchToBuild { .. }
+            | Self::ScratchToBend { .. }
+            | Self::Bent => 0,
+        }
+    }
+
+    fn as_a_buffer(self, device: &device::Shared) -> Option<(u64, vk::BufferUsageFlags)> {
+        match self {
+            Self::Records { bytes } => Some((bytes, HOLDS_RECORDS)),
+
+            Self::Structure { most } => {
+                Some((sizes_of_a_top(device, most).structure, HOLDS_A_STRUCTURE))
+            }
+
+            Self::ScratchToBuild { most } => Some((
+                bytes_of_scratch(device, sizes_of_a_top(device, most).scratch),
+                IS_SCRATCH,
+            )),
+
+            Self::ScratchToBend { bytes } => Some((bytes_of_scratch(device, bytes), IS_SCRATCH)),
+            Self::Picture { .. } | Self::Bent => None,
         }
     }
 }
@@ -90,16 +132,58 @@ const fn size_of_extent(extent: vk::Extent2D) -> Size {
 enum Thing {
     Image(Image),
     Buffer(Buffer),
-    Structure(Top),
+    Structure(Built),
     Bent,
 }
 
 impl Thing {
+    fn new(
+        device: &Arc<device::Shared>,
+        shape: Shape,
+        usage: vk::ImageUsageFlags,
+        laid: Option<(&Arc<Stretch>, u64)>,
+    ) -> Result<Self> {
+        if let Shape::Picture { format, size } = shape {
+            let extent = extent_of(size);
+
+            return Ok(Self::Image(match laid {
+                Some((stretch, at)) => Image::upon(stretch, at, format, extent, usage)?,
+                None => Image::new(device, format, extent, usage)?,
+            }));
+        }
+
+        let Some((bytes, holds)) = shape.as_a_buffer(device) else {
+            return Ok(Self::Bent);
+        };
+
+        let buffer = match laid {
+            Some((stretch, at)) => Buffer::upon(stretch, at, bytes, holds)?,
+            None => Buffer::new(device, bytes, holds, Memory::OnTheDevice)?,
+        };
+
+        Ok(match shape {
+            Shape::Structure { .. } => Self::Structure(Built::within(
+                buffer,
+                vk::AccelerationStructureTypeKHR::TOP_LEVEL,
+            )?),
+            _ => Self::Buffer(buffer),
+        })
+    }
+
+    fn is_of(&self, device: &Arc<device::Shared>) -> bool {
+        match self {
+            Self::Image(image) => image.is_of(device),
+            Self::Buffer(buffer) => buffer.is_of(device),
+            Self::Structure(built) => built.is_of(device),
+            Self::Bent => true,
+        }
+    }
+
     fn bytes(&self) -> u64 {
         match self {
             Self::Image(image) => image.bytes(),
             Self::Buffer(buffer) => buffer.bytes(),
-            Self::Structure(top) => top.bytes(),
+            Self::Structure(built) => built.bytes(),
             Self::Bent => 0,
         }
     }
@@ -110,7 +194,9 @@ struct Pooled {
     usage: vk::ImageUsageFlags,
     thing: Thing,
     state: State,
-    used: bool,
+    laid: Option<(Lying, Needed)>,
+    until: Option<usize>,
+    idle_for: u32,
 }
 
 #[derive(Default)]
@@ -176,11 +262,64 @@ impl Pooled {
                 raw: buffer.raw(),
                 bytes: buffer.bytes(),
             },
-            (Thing::Structure(top), _) => Place::Structure {
-                raw: top.built.raw(),
-            },
+            (Thing::Structure(built), _) => Place::Structure { raw: built.raw() },
             (Thing::Bent, _) => Place::Bent,
         }
+    }
+
+    fn bytes(&self) -> u64 {
+        self.laid
+            .map_or_else(|| self.thing.bytes(), |(lying, _)| lying.bytes)
+    }
+
+    fn is_worth_holding(&mut self) -> bool {
+        self.idle_for = match self.until {
+            Some(_) => 0,
+            None => self.idle_for + 1,
+        };
+
+        self.until.is_some()
+            || (self.laid.is_some() && self.idle_for <= RUNS_A_PLACE_OUTLIVES_ITS_USE)
+    }
+}
+
+struct Footing {
+    states: Vec<State>,
+    trails: Vec<Trail>,
+}
+
+struct Trodden {
+    memory: Arc<Stretch>,
+    trail: Trail,
+    whole: Option<Buffer>,
+}
+
+impl Trodden {
+    fn spoil(&mut self, commands: vk::CommandBuffer, lying: Lying, with: u32) -> Result<()> {
+        let mut barriers = Barriers::default();
+
+        let whole = match self.whole.take() {
+            Some(whole) => whole,
+            None => Buffer::upon(
+                &self.memory,
+                0,
+                self.memory.bytes(),
+                vk::BufferUsageFlags::TRANSFER_DST,
+            )?,
+        };
+        let raw = whole.device().raw();
+
+        barriers.over_all_memory(self.trail.over(lying), SPOILT);
+        barriers.record(raw, commands);
+
+        unsafe {
+            raw.cmd_fill_buffer(commands, whole.raw(), lying.offset, lying.bytes, with);
+        }
+
+        self.trail.marks(lying, SPOILT);
+        self.whole = Some(whole);
+
+        Ok(())
     }
 }
 
@@ -215,6 +354,7 @@ struct Recorded {
     account: Option<Account>,
     passes: usize,
     images: usize,
+    made_anew: usize,
     waited: Duration,
 }
 
@@ -225,6 +365,7 @@ pub struct Ran {
     read: Vec<Vec<u8>>,
     passes: usize,
     images: usize,
+    made_anew: usize,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -273,6 +414,10 @@ impl Ran {
         self.images
     }
 
+    pub const fn made_anew(&self) -> usize {
+        self.made_anew
+    }
+
     pub fn bytes(&self, reading: Reading) -> &[u8] {
         self.read.get(reading.0).map_or(&[], Vec::as_slice)
     }
@@ -284,18 +429,29 @@ impl Ran {
 
 pub struct Recorder {
     pool: Vec<Pooled>,
+    stretches: Vec<Trodden>,
+    spoiled_with: Option<u32>,
     flights: Vec<Flight>,
     next: usize,
     timed: Vec<Timed>,
     account: Option<Account>,
     landed: Vec<Landed>,
-    scratch_for_bends: Option<Buffer>,
     commands: vk::CommandPool,
     device: Arc<device::Shared>,
 }
 
+struct Living {
+    resource: usize,
+    shape: Shape,
+    usage: vk::ImageUsageFlags,
+    lived: Lived,
+    is_kept: bool,
+}
+
 struct Homes {
     of: Vec<Option<usize>>,
+    places: usize,
+    made_anew: usize,
 }
 
 struct Pictured {
@@ -513,15 +669,32 @@ impl Work<'_> {
                 used: Use::DRAWN_INTO,
             }],
             Does::Read { from, .. } => vec![own("from", *from, Use::COPIED_FROM)],
-            Does::Build { into, standing } => match standing {
-                Standing::Given(_) => vec![own("structure", *into, Use::BUILT)],
 
-                Standing::Written { records, .. } => vec![
-                    own("standing", *records, Use::BUILT_FROM),
+            Does::Build {
+                into,
+                scratch,
+                standing,
+            } => {
+                let built = [
                     own("structure", *into, Use::BUILT),
-                ],
-            },
-            Does::Bend { into, .. } => vec![own("bodies", *into, Use::BENT)],
+                    own("scratch", *scratch, Use::BUILT),
+                ];
+
+                match standing {
+                    Standing::Given(_) => built.into(),
+
+                    Standing::Written { records, .. } => {
+                        iter::once(own("standing", *records, Use::BUILT_FROM))
+                            .chain(built)
+                            .collect()
+                    }
+                }
+            }
+
+            Does::Bend { into, scratch, .. } => vec![
+                own("bodies", *into, Use::BENT),
+                own("scratch", *scratch, Use::BUILT),
+            ],
             Does::Compute { .. } => Vec::new(),
 
             Does::Upscale(upscales) => vec![
@@ -637,23 +810,15 @@ fn usage_of(used: Use) -> vk::ImageUsageFlags {
     }
 }
 
-fn usages(
-    plan: &Plan<Shape>,
-    works: &[Work<'_>],
-    kept: &[(Version, &Kept)],
-) -> Vec<vk::ImageUsageFlags> {
-    let mut usages = vec![vk::ImageUsageFlags::empty(); plan.shapes.len()];
+fn usages(plan: &Plan, works: &[Work<'_>], kept: &[(Version, &Kept)]) -> Vec<vk::ImageUsageFlags> {
+    let mut usages = vec![vk::ImageUsageFlags::empty(); plan.lives.len()];
 
     for touch in plan.order.iter().flat_map(|pass| works[*pass].uses()) {
-        if let Some(home) = plan.homes[touch.resource] {
-            usages[home] |= usage_of(touch.used);
-        }
+        usages[touch.resource] |= usage_of(touch.used);
     }
 
     for (version, _) in kept {
-        if let Some(home) = plan.homes[version.resource()] {
-            usages[home] |= WHAT_A_LATER_GRAPH_MAY_DO;
-        }
+        usages[version.resource()] |= WHAT_A_LATER_GRAPH_MAY_DO;
     }
 
     usages
@@ -696,13 +861,28 @@ impl Barriers {
                     .buffer(raw)
                     .size(vk::WHOLE_SIZE),
             ),
-            Place::Structure { .. } | Place::Bent => self.memory.push(
-                vk::MemoryBarrier2::default()
-                    .src_stage_mask(moved.from.0)
-                    .src_access_mask(moved.from.1)
-                    .dst_stage_mask(moved.to.0)
-                    .dst_access_mask(moved.to.1),
-            ),
+            Place::Structure { .. } | Place::Bent => self.over_all_memory(moved.from, moved.to),
+        }
+    }
+
+    fn over_all_memory(&mut self, from: Done, to: Done) {
+        self.memory.push(
+            vk::MemoryBarrier2::default()
+                .src_stage_mask(from.0)
+                .src_access_mask(from.1)
+                .dst_stage_mask(to.0)
+                .dst_access_mask(to.1),
+        );
+    }
+
+    fn take_over(&mut self, place: Place, moved: Moved) {
+        let writes_through_other_things = moved.from != UNDONE;
+        let is_of_all_memory = matches!(place, Place::Structure { .. } | Place::Bent);
+
+        self.add(place, moved);
+
+        if writes_through_other_things && !is_of_all_memory {
+            self.over_all_memory(moved.from, moved.to);
         }
     }
 
@@ -752,12 +932,13 @@ impl Recorder {
 
         let mut recorder = Self {
             pool: Vec::new(),
+            stretches: Vec::new(),
+            spoiled_with: None,
             flights: Vec::new(),
             next: 0,
             timed: Vec::new(),
             account: None,
             landed: Vec::new(),
-            scratch_for_bends: None,
             commands: unsafe { raw.create_command_pool(&pooled, None) }
                 .map_err(Op::CreatingACommandPool.failed())?,
             device: Arc::clone(device),
@@ -784,6 +965,10 @@ impl Recorder {
         }
 
         Ok(recorder)
+    }
+
+    pub const fn spoils_what_is_taken_over(&mut self, with: Option<u32>) {
+        self.spoiled_with = with;
     }
 
     pub fn timed(&self) -> &[Timed] {
@@ -846,70 +1031,148 @@ impl Recorder {
         }
     }
 
-    fn home_for(&mut self, shape: Shape, usage: vk::ImageUsageFlags) -> Result<usize> {
-        let free = self
-            .pool
-            .iter()
-            .position(|pooled| !pooled.used && pooled.shape == shape && pooled.usage == usage);
-
-        if let Some(free) = free {
-            self.pool[free].used = true;
-
-            return Ok(free);
-        }
-
-        let thing = match shape {
-            Shape::Picture { format, size } => {
-                Thing::Image(Image::new(&self.device, format, extent_of(size), usage)?)
-            }
-
-            Shape::Records { bytes } => Thing::Buffer(Buffer::new(
-                &self.device,
-                bytes,
-                vk::BufferUsageFlags::STORAGE_BUFFER
-                    | vk::BufferUsageFlags::TRANSFER_SRC
-                    | vk::BufferUsageFlags::INDIRECT_BUFFER
-                    | vk::BufferUsageFlags::SHADER_DEVICE_ADDRESS
-                    | vk::BufferUsageFlags::ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_KHR,
-                Memory::OnTheDevice,
-            )?),
-            Shape::Structure { most } => Thing::Structure(Top::new(&self.device, most)?),
-            Shape::Bent => Thing::Bent,
-        };
-        let state = match shape {
-            Shape::Bent => State::AFTER_ANYTHING,
-            _ => State::UNWRITTEN,
-        };
-
-        self.pool.push(Pooled {
-            shape,
-            usage,
-            thing,
-            state,
-            used: true,
+    fn home_apart(
+        &mut self,
+        shape: Shape,
+        usage: vk::ImageUsageFlags,
+        lived: Lived,
+    ) -> Result<usize> {
+        let free = self.pool.iter().position(|pooled| {
+            pooled.laid.is_none()
+                && pooled.shape == shape
+                && pooled.usage == usage
+                && pooled.until.is_none_or(|until| until < lived.first)
         });
 
-        Ok(self.pool.len() - 1)
+        match free {
+            Some(free) => self.pool[free].until = Some(lived.last),
+
+            None => self.pool.push(Pooled {
+                shape,
+                usage,
+                thing: Thing::new(&self.device, shape, usage, None)?,
+                state: match shape {
+                    Shape::Bent => State::AFTER_ANYTHING,
+                    _ => State::UNWRITTEN,
+                },
+                laid: None,
+                until: Some(lived.last),
+                idle_for: 0,
+            }),
+        }
+
+        Ok(free.unwrap_or(self.pool.len() - 1))
+    }
+
+    fn home_laid(
+        &mut self,
+        shape: Shape,
+        usage: vk::ImageUsageFlags,
+        lived: Lived,
+        (lying, needed): (Lying, Needed),
+    ) -> Result<usize> {
+        let there = self.pool.iter().position(|pooled| {
+            pooled.laid.is_some_and(|(laid, _)| laid == lying)
+                && pooled.shape == shape
+                && pooled.usage == usage
+        });
+
+        match there {
+            Some(there) => self.pool[there].until = Some(lived.last),
+
+            None => {
+                let stretch = &self.stretches[lying.stretch].memory;
+
+                self.pool.push(Pooled {
+                    shape,
+                    usage,
+                    thing: Thing::new(&self.device, shape, usage, Some((stretch, lying.offset)))?,
+                    state: State::UNWRITTEN,
+                    laid: Some((lying, needed)),
+                    until: Some(lived.last),
+                    idle_for: 0,
+                });
+            }
+        }
+
+        Ok(there.unwrap_or(self.pool.len() - 1))
+    }
+
+    fn needs(&self, shape: Shape, usage: vk::ImageUsageFlags) -> Result<Option<Needed>> {
+        let known = self
+            .pool
+            .iter()
+            .filter(|pooled| pooled.shape == shape && pooled.usage == usage)
+            .find_map(|pooled| Some(pooled.laid?.1));
+
+        if known.is_some() {
+            return Ok(known);
+        }
+
+        if let Shape::Picture { format, size } = shape {
+            return Image::needs(&self.device, format, extent_of(size), usage);
+        }
+
+        Ok(shape
+            .as_a_buffer(&self.device)
+            .and_then(|(bytes, holds)| Buffer::needs(&self.device, bytes, holds)))
+    }
+
+    fn stretched_for(&mut self, extents: &[Extent]) -> Result<()> {
+        let had = mem::take(&mut self.stretches);
+        let mut gone: BTreeSet<usize> = (extents.len()..had.len()).collect();
+
+        for (index, (extent, had)) in extents
+            .iter()
+            .zip(had.into_iter().map(Some).chain(iter::repeat_with(|| None)))
+            .enumerate()
+        {
+            let Extent {
+                kind,
+                bytes,
+                alignment,
+            } = *extent;
+
+            let stays = had.filter(|had| had.memory.serves(bytes, alignment, kind));
+
+            if stays.is_none() {
+                gone.insert(index);
+            }
+
+            self.stretches.push(match stays {
+                Some(stays) => stays,
+                None => Trodden {
+                    memory: Arc::new(Stretch::new(&self.device, bytes, alignment, kind)?),
+                    trail: Trail::default(),
+                    whole: None,
+                },
+            });
+        }
+
+        self.pool.retain(|pooled| {
+            pooled
+                .laid
+                .is_none_or(|(lying, _)| !gone.contains(&lying.stretch))
+        });
+
+        Ok(())
     }
 
     fn taken_in(&mut self, kept: &Kept, shape: Shape) -> Result<usize> {
         let mut slot = kept.pooled.lock();
 
-        let is_whole = slot.as_ref().is_some_and(|pooled| {
-            pooled.shape == shape
-                && match &pooled.thing {
-                    Thing::Image(image) => image.is_of(&self.device),
-                    Thing::Buffer(buffer) => buffer.is_of(&self.device),
-                    Thing::Structure(top) => top.built.is_of(&self.device),
-                    Thing::Bent => true,
-                }
-        });
+        let is_whole = slot
+            .as_ref()
+            .is_some_and(|pooled| pooled.shape == shape && pooled.thing.is_of(&self.device));
 
         if !is_whole {
             return Err(Error::OfAnotherDevice);
         }
 
-        self.pool.extend(slot.take());
+        self.pool.extend(slot.take().map(|pooled| Pooled {
+            until: Some(usize::MAX),
+            ..pooled
+        }));
 
         Ok(self.pool.len() - 1)
     }
@@ -938,7 +1201,7 @@ impl Recorder {
             .into_iter()
             .flatten()
             .chain(replaced)
-            .filter(|pooled| pooled.used)
+            .filter_map(|mut pooled| pooled.is_worth_holding().then_some(pooled))
             .collect();
     }
 
@@ -994,16 +1257,19 @@ impl Recorder {
         self.landed = self.flights[flight].what_landed()?;
 
         for pooled in &mut self.pool {
-            pooled.used = false;
+            pooled.until = None;
         }
 
         let mut taken_in = Vec::with_capacity(left.len());
 
-        let homed = self.homed(&plan, works, left, keeps, &mut taken_in);
+        let homed = self.homed(declared, &plan, works, (left, keeps), &mut taken_in);
         let recorded = homed.and_then(|homes| {
             let mut moves = is_accounted_for.then(Moves::default);
 
-            let recorded = self.recorded_into(flight, &plan, works, frame, &homes, &mut moves)?;
+            let footing = self.footing();
+            let recorded = self
+                .recorded_into(flight, &plan, works, frame, &homes, &mut moves)
+                .inspect_err(|_| self.steps_back_to(footing))?;
             let account = moves.map(|moves| {
                 Account::of(
                     declared,
@@ -1011,12 +1277,21 @@ impl Recorder {
                     works,
                     &moves,
                     frame.map(|frame| size_of_extent(frame.extent())),
-                    |resource| {
-                        homes.of[resource].map(|home| Lies {
-                            shape: self.pool[home].shape,
-                            bytes: self.pool[home].thing.bytes(),
-                        })
-                    },
+                    (
+                        |resource| {
+                            let pooled = &self.pool[homes.of[resource]?];
+
+                            Some(Lies {
+                                shape: pooled.shape,
+                                bytes: pooled.bytes(),
+                                laid: pooled.laid.map(|(lying, _)| lying),
+                            })
+                        },
+                        self.stretches
+                            .iter()
+                            .map(|stretch| stretch.memory.bytes())
+                            .collect(),
+                    ),
                 )
             });
 
@@ -1051,23 +1326,67 @@ impl Recorder {
 
     fn homed<'k>(
         &mut self,
-        plan: &Plan<Shape>,
+        declared: &Declared<Shape>,
+        plan: &Plan,
         works: &[Work<'_>],
-        left: &[Left<'k>],
-        keeps: &[(Version, &Kept)],
+        (left, keeps): (&[Left<'k>], &[(Version, &Kept)]),
         taken_in: &mut Vec<(usize, &'k Kept)>,
     ) -> Result<Homes> {
-        let pooled = plan
-            .shapes
-            .iter()
+        let mut made: Vec<Living> = declared
+            .resources()
+            .zip(&plan.lives)
             .zip(usages(plan, works, keeps))
-            .map(|(shape, usage)| self.home_for(*shape, usage))
-            .collect::<Result<Vec<usize>>>()?;
-        let mut of: Vec<Option<usize>> = plan
-            .homes
-            .iter()
-            .map(|home| home.map(|home| pooled[home]))
+            .enumerate()
+            .filter_map(|(resource, (((_, shape, is_kept), lived), usage))| {
+                Some(Living {
+                    resource,
+                    shape: *shape?,
+                    usage,
+                    lived: (*lived)?,
+                    is_kept,
+                })
+            })
             .collect();
+
+        made.sort_by_key(|living| (living.lived.first, living.resource));
+
+        let mut shared = Vec::new();
+        let mut apart = Vec::new();
+
+        for living in made {
+            let needed = if living.is_kept {
+                None
+            } else {
+                self.needs(living.shape, living.usage)?
+            };
+
+            match needed {
+                Some(needed) => shared.push((living, needed)),
+                None => apart.push(living),
+            }
+        }
+
+        let placing = self.placed(&shared)?;
+        let mut of = vec![None; plan.lives.len()];
+
+        self.stretched_for(&placing.stretches)?;
+
+        let had = self.pool.len();
+
+        for ((living, needed), lying) in shared.into_iter().zip(placing.lies) {
+            let laid = (lying, needed);
+
+            of[living.resource] =
+                Some(self.home_laid(living.shape, living.usage, living.lived, laid)?);
+        }
+
+        for living in apart {
+            of[living.resource] =
+                Some(self.home_apart(living.shape, living.usage, living.lived)?);
+        }
+
+        let places = of.iter().flatten().collect::<BTreeSet<_>>().len();
+        let made_anew = self.pool.len() - had;
 
         for Left {
             version,
@@ -1082,10 +1401,43 @@ impl Recorder {
             of[version.resource()] = Some(index);
         }
 
-        Ok(Homes { of })
+        Ok(Homes {
+            of,
+            places,
+            made_anew,
+        })
     }
 
-    fn given(&mut self, flight: usize, plan: &Plan<Shape>, works: &[Work<'_>]) -> Result<Given> {
+    fn placed(&self, shared: &[(Living, Needed)]) -> Result<Placing> {
+        let granularity = self.device.limits().buffer_image_granularity;
+        let fits_all = shared
+            .iter()
+            .fold(u32::MAX, |fitting, (_, needed)| fitting & needed.kinds);
+        let kind_for_all = self.device.kind_on_the_device(fits_all);
+
+        let wanted = shared
+            .iter()
+            .map(|(living, needed)| {
+                let kind = kind_for_all
+                    .or_else(|| self.device.kind_on_the_device(needed.kinds))
+                    .ok_or(Error::NoMemoryOfTheKind {
+                        wanted: Memory::OnTheDevice,
+                    })?;
+
+                Ok(Wanted {
+                    lived: living.lived,
+                    bytes: needed.size,
+                    alignment: needed.alignment,
+                    kind,
+                }
+                .in_whole_pages_of(granularity))
+            })
+            .collect::<Result<Vec<_>>>()?;
+
+        Ok(Placing::of(&wanted, self.device.largest_allocation()))
+    }
+
+    fn given(&mut self, flight: usize, plan: &Plan, works: &[Work<'_>]) -> Result<Given> {
         let limits = self.device.limits();
         let apart = limits
             .min_uniform_buffer_offset_alignment
@@ -1267,7 +1619,7 @@ impl Recorder {
     fn recorded_into(
         &mut self,
         flight: usize,
-        plan: &Plan<Shape>,
+        plan: &Plan,
         works: &[Work<'_>],
         frame: Option<&Frame<'_>>,
         homes: &Homes,
@@ -1301,10 +1653,20 @@ impl Recorder {
             .clock
             .starts(commands, plan.order.len())?;
 
-        for pass in &plan.order {
+        for (at, pass) in plan.order.iter().enumerate() {
             let work = &works[*pass];
 
-            self.reached(commands, work, homes, pictured.as_mut(), moves.as_mut());
+            if let Some(with) = self.spoiled_with {
+                self.spoiled(commands, at, (plan, homes), with)?;
+            }
+
+            self.reached(
+                commands,
+                (at, work),
+                (plan, homes),
+                pictured.as_mut(),
+                moves.as_mut(),
+            );
 
             let mut bound = Vec::new();
 
@@ -1389,7 +1751,11 @@ impl Recorder {
                     unsafe { raw.cmd_end_rendering(commands) };
                 }
 
-                Does::Build { into, standing } => {
+                Does::Build {
+                    into,
+                    scratch,
+                    standing,
+                } => {
                     let thing_of =
                         |resource: usize| homes.of[resource].map(|home| &self.pool[home].thing);
                     let from = match standing {
@@ -1406,18 +1772,28 @@ impl Recorder {
                         },
                     };
 
-                    if let Some(Thing::Structure(top)) = thing_of(*into)
+                    if let Some(Thing::Structure(built)) = thing_of(*into)
+                        && let Some(Thing::Buffer(scratch)) = thing_of(*scratch)
                         && let Some((address, count)) = from
                     {
-                        top.build(commands, address, count);
+                        build_top(commands, (built, scratch), address, count);
                     }
                 }
 
                 Does::Compute { pipeline, over } => self.dispatched(commands, pipeline, *over)?,
 
                 Does::Bend {
-                    pipeline, bends, ..
-                } => self.bent(commands, pipeline, &bound, bends)?,
+                    pipeline,
+                    bends,
+                    scratch,
+                    ..
+                } => {
+                    if let Some(home) = homes.of[*scratch]
+                        && let Thing::Buffer(scratch) = &self.pool[home].thing
+                    {
+                        self.bent(commands, pipeline, &bound, bends, scratch)?;
+                    }
+                }
 
                 Does::Upscale(upscales) => {
                     let image_of = |resource: usize| match place_of(resource) {
@@ -1484,7 +1860,8 @@ impl Recorder {
             lands,
             account: None,
             passes: plan.order.len(),
-            images: plan.shapes.len(),
+            images: homes.places,
+            made_anew: homes.made_anew,
             waited: Duration::ZERO,
         })
     }
@@ -1514,24 +1891,13 @@ impl Recorder {
         Ok(())
     }
 
-    fn scratch_for(&mut self, bytes: u64) -> Result<vk::DeviceAddress> {
-        let scratch = match self.scratch_for_bends.take() {
-            Some(scratch) if scratch.bytes() >= bytes + self.device.scratch_alignment() => scratch,
-            _ => scratch_of(&self.device, bytes.next_power_of_two())?,
-        };
-
-        Ok(aligned_for_scratch(
-            &self.device,
-            self.scratch_for_bends.insert(scratch),
-        ))
-    }
-
     fn bent(
-        &mut self,
+        &self,
         commands: vk::CommandBuffer,
         pipeline: &Compute,
         sets: &[vk::DescriptorSet],
         bends: &[Bend<'_>],
+        scratch: &Buffer,
     ) -> Result<()> {
         if bends.iter().any(|bend| !bend.of.fits_over(&bend.into)) {
             return Err(Error::BentIntoTooLittle);
@@ -1562,7 +1928,7 @@ impl Recorder {
             .max()
             .filter(|(refitted, _)| *refitted >= MOST_REFITS)
             .map(|(_, index)| index);
-        let mut at = self.scratch_for(bends.iter().map(|bend| bend.of.scratch()).sum())?;
+        let mut at = aligned_for_scratch(&self.device, scratch);
 
         for (index, bend) in bends.iter().enumerate() {
             let from_nothing = bend.of.refitted().is_none() || most_refitted == Some(index);
@@ -1574,11 +1940,71 @@ impl Recorder {
         Ok(())
     }
 
+    fn trodden_by(&mut self, home: usize, used: Use, begins: bool) -> (Place, Option<Moved>, bool) {
+        let pooled = &mut self.pool[home];
+        let place = pooled.place();
+
+        let Some((lying, _)) = pooled.laid else {
+            return (place, pooled.state.moved_to(used), false);
+        };
+        let trail = &mut self.stretches[lying.stretch].trail;
+
+        if begins {
+            pooled.state = State::over(trail.over(lying));
+        }
+
+        let moved = pooled.state.moved_to(used);
+
+        trail.marks(lying, pooled.state.done());
+
+        (place, moved, begins)
+    }
+
+    fn spoiled(
+        &mut self,
+        commands: vk::CommandBuffer,
+        at: usize,
+        (plan, homes): (&Plan, &Homes),
+        with: u32,
+    ) -> Result<()> {
+        for (lived, home) in plan.lives.iter().zip(&homes.of) {
+            if lived.is_some_and(|lived| lived.first == at)
+                && let Some(home) = home
+                && let Some((lying, _)) = self.pool[*home].laid
+            {
+                self.stretches[lying.stretch].spoil(commands, lying, with)?;
+            }
+        }
+
+        Ok(())
+    }
+
+    fn footing(&self) -> Footing {
+        Footing {
+            states: self.pool.iter().map(|pooled| pooled.state).collect(),
+            trails: self
+                .stretches
+                .iter()
+                .map(|stretch| stretch.trail.clone())
+                .collect(),
+        }
+    }
+
+    fn steps_back_to(&mut self, footing: Footing) {
+        for (pooled, state) in self.pool.iter_mut().zip(footing.states) {
+            pooled.state = state;
+        }
+
+        for (stretch, trail) in self.stretches.iter_mut().zip(footing.trails) {
+            stretch.trail = trail;
+        }
+    }
+
     fn reached(
         &mut self,
         commands: vk::CommandBuffer,
-        work: &Work<'_>,
-        homes: &Homes,
+        (at, work): (usize, &Work<'_>),
+        (plan, homes): (&Plan, &Homes),
         mut pictured: Option<&mut Pictured>,
         moves: Option<&mut Moves>,
     ) {
@@ -1586,27 +2012,25 @@ impl Recorder {
         let mut noted = moves.is_some().then(Vec::new);
 
         for Touch { resource, used, .. } in work.uses() {
-            let (place, state) = match homes.of[resource] {
-                Some(home) => {
-                    let pooled = &mut self.pool[home];
+            let begins = plan.lives[resource].is_some_and(|lived| lived.first == at);
 
-                    (pooled.place(), &mut pooled.state)
-                }
+            let (place, moved, takes_over) = match homes.of[resource] {
+                Some(home) => self.trodden_by(home, used, begins),
 
                 None => match pictured.as_deref_mut() {
-                    Some(pictured) => (pictured.place, &mut pictured.state),
+                    Some(pictured) => (pictured.place, pictured.state.moved_to(used), false),
                     None => continue,
                 },
             };
-
-            let moved = state.moved_to(used);
 
             if let Some(noted) = &mut noted {
                 noted.push(moved);
             }
 
-            if let Some(moved) = moved {
-                barriers.add(place, moved);
+            match moved {
+                Some(moved) if takes_over => barriers.take_over(place, moved),
+                Some(moved) => barriers.add(place, moved),
+                None => {}
             }
         }
 
@@ -1630,6 +2054,7 @@ impl Recorder {
             account,
             passes,
             images,
+            made_anew,
             waited,
         } = recorded;
 
@@ -1670,6 +2095,7 @@ impl Recorder {
             read: read?,
             passes,
             images,
+            made_anew,
         })
     }
 

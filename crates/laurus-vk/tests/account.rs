@@ -1,7 +1,7 @@
 use laurus_platform::Size;
 use laurus_vk::{
-    Account, Compute, Dropped, Fate, Format, Graph, Kept, LaidOut, Life, Named, Origin, Picture,
-    Point, Spot, What,
+    Account, Compute, Dropped, Fate, Format, Graph, Kept, LaidOut, Life, Lying, Named, Origin,
+    Picture, Point, Spot, What,
 };
 
 use crate::{
@@ -128,12 +128,18 @@ fn an_account_tells_what_ran_what_was_dropped_what_shares_a_place_and_what_is_ke
     };
 
     assert!(first.things.iter().all(|thing| thing.what == picture));
+    assert_eq!(passing.laid, later.laid);
     assert_eq!(
-        (passing.home, kept.home, later.home),
-        (Some(0), Some(1), Some(0))
+        passing.laid,
+        Some(Lying {
+            stretch: 0,
+            offset: 0,
+            bytes: passing.bytes.expect("a weight")
+        })
     );
     assert_eq!(first.shares_with(0).collect::<Vec<_>>(), [4]);
-    assert_eq!((first.homes, first.shares_with(1).count()), (2, 0));
+    assert_eq!(first.stretches, [passing.bytes.expect("a weight")]);
+    assert!(kept.is_held_apart() && first.shares_with(1).count() == 0);
     assert_eq!(
         (kept.is_kept, kept.lives),
         (
@@ -199,8 +205,9 @@ fn an_account_tells_what_ran_what_was_dropped_what_shares_a_place_and_what_is_ke
         "flat#2          only follow#2 would read it, and was dropped too",
         "follow#2        nothing reads what it writes",
         "waits for drawing and what was written before compute, from drawn into to sampled",
-        "from pass 2 and is kept for the next frame, in place 2",
-        "from pass 1 to pass 2, in place 1 with flat#3.drawn",
+        "3 pictures and buffers took",
+        "from pass 2 and is kept for the next frame\n",
+        "from pass 1 to pass 2, at 0 B over flat#3.drawn",
     ] {
         assert!(said.contains(line), "{line} is not in:\n{said}");
     }

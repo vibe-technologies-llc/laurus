@@ -324,7 +324,7 @@ The Shape tool works on the terrain that is chosen, or the one a chosen `ground`
   (`the_graph_of_a_frame_is_asked_for_only_while_its_pane_is_seen_and_told_whole`). Passes stand in the order they ran
   with the time of each, averaged while the same passes run, and after them what was dropped and why; one unfolds into what it
   reads and writes and what each waits for. Pictures and buffers stand by when they are first used, each on a lane as
-  long as the frame: its life, where it is written and read, and the others that lie in its place.
+  long as the frame: its life, where it is written and read, and the others that lie in its memory.
 - **A picture clicked in that pane is seen in the viewport as it was right after its pass** (`peeks_at`): a pass shows the
   first it writes, what it touches shows the version it touched, a row of *Pictures* the last one written. It is kept as
   its `Spot`, so it stays chosen from frame to frame, is named in the pane's head with a way back to the world, in the

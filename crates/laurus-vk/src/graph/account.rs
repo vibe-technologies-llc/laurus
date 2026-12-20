@@ -10,6 +10,7 @@ pub use super::plan::{Dropped, Life, Origin};
 use super::{
     Work,
     clock::Timed,
+    placing::Lying,
     plan::{Declared, Plan, Version},
     recorder::Shape,
     state::Moved,
@@ -92,6 +93,7 @@ pub enum What {
     Picture { format: Format, size: Size },
     Records { bytes: u64 },
     Structure { most: u32 },
+    Scratch,
     Bent,
 }
 
@@ -102,7 +104,7 @@ pub struct Thing {
     pub origin: Origin,
     pub is_kept: bool,
     pub lives: Option<Life>,
-    pub home: Option<usize>,
+    pub laid: Option<Lying>,
     pub bytes: Option<u64>,
 }
 
@@ -135,7 +137,7 @@ pub struct Account {
     pub passes: Vec<Told>,
     pub order: Vec<usize>,
     pub things: Vec<Thing>,
-    pub homes: usize,
+    pub stretches: Vec<u64>,
     pub presented: Option<Barrier>,
 }
 
@@ -149,6 +151,7 @@ pub struct Moves {
 pub struct Lies {
     pub shape: Shape,
     pub bytes: u64,
+    pub laid: Option<Lying>,
 }
 
 fn points_in(stages: vk::PipelineStageFlags2) -> Vec<Point> {
@@ -192,6 +195,7 @@ impl From<Shape> for What {
             Shape::Picture { format, size } => Self::Picture { format, size },
             Shape::Records { bytes } => Self::Records { bytes },
             Shape::Structure { most } => Self::Structure { most },
+            Shape::ScratchToBuild { .. } | Shape::ScratchToBend { .. } => Self::Scratch,
             Shape::Bent => Self::Bent,
         }
     }
@@ -230,18 +234,18 @@ impl Told {
 
 impl Thing {
     pub const fn is_held_apart(&self) -> bool {
-        self.home.is_none() && self.lives.is_some() && self.bytes.is_some()
+        self.laid.is_none() && self.lives.is_some() && self.bytes.is_some()
     }
 }
 
 impl Account {
     pub(super) fn of(
         declared: &Declared<Shape>,
-        plan: &Plan<Shape>,
+        plan: &Plan,
         works: &[Work<'_>],
         moves: &Moves,
         frame: Option<Size>,
-        lies: impl Fn(usize) -> Option<Lies>,
+        (lies, stretches): (impl Fn(usize) -> Option<Lies>, Vec<u64>),
     ) -> Self {
         let mut things: Vec<Thing> = declared
             .resources()
@@ -264,7 +268,7 @@ impl Account {
                     origin,
                     is_kept,
                     lives: plan.life_of(resource),
-                    home: plan.homes.get(resource).copied().flatten(),
+                    laid: lies.and_then(|lies| lies.laid),
                     bytes: lies.map(|lies| lies.bytes),
                 }
             })
@@ -328,7 +332,7 @@ impl Account {
             passes,
             order: plan.order.clone(),
             things,
-            homes: plan.shapes.len(),
+            stretches,
             presented: moves.presented.map(|moved| Barrier::of(moved, true)),
         }
     }
@@ -359,29 +363,33 @@ impl Account {
     }
 
     pub fn shares_with(&self, thing: usize) -> impl Iterator<Item = usize> {
-        let home = self.things.get(thing).and_then(|thing| thing.home);
+        let laid = self.things.get(thing).and_then(|thing| thing.laid);
 
         self.things
             .iter()
             .enumerate()
-            .filter(move |(other, held)| *other != thing && home.is_some() && held.home == home)
+            .filter(move |(other, held)| {
+                *other != thing
+                    && laid
+                        .zip(held.laid)
+                        .is_some_and(|(one, other)| one.meets(other))
+            })
             .map(|(other, _)| other)
     }
 
+    pub fn bytes_shared(&self) -> u64 {
+        self.stretches.iter().sum()
+    }
+
     pub fn bytes(&self) -> u64 {
-        let homes = (0..self.homes).filter_map(|home| {
-            self.things
-                .iter()
-                .find(|thing| thing.home == Some(home))?
-                .bytes
-        });
-        let apart = self
+        let apart: u64 = self
             .things
             .iter()
             .filter(|thing| thing.is_held_apart())
-            .filter_map(|thing| thing.bytes);
+            .filter_map(|thing| thing.bytes)
+            .sum();
 
-        homes.chain(apart).sum()
+        self.bytes_shared() + apart
     }
 
     pub fn writer_of(&self, thing: usize, version: usize) -> Option<(usize, &Touched)> {

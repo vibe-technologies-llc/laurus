@@ -1,8 +1,10 @@
 mod account;
 mod clock;
+mod placing;
 mod plan;
 mod recorder;
 mod state;
+mod trail;
 
 use std::{ptr, sync::Arc};
 
@@ -14,6 +16,7 @@ pub use self::{
         Touched, Weight, What,
     },
     clock::Timed,
+    placing::Lying,
     plan::Misdeclared,
     recorder::{Kept, Landed, Ran, Recorder},
 };
@@ -186,6 +189,7 @@ enum Does<'a> {
         pipeline: &'a Compute,
         bends: Vec<Bend<'a>>,
         into: usize,
+        scratch: usize,
     },
     Raster {
         pipeline: &'a Raster,
@@ -195,6 +199,7 @@ enum Does<'a> {
     },
     Build {
         into: usize,
+        scratch: usize,
         standing: Standing<'a>,
     },
     Upscale(Box<Upscales<'a>>),
@@ -516,18 +521,26 @@ impl<'a> Graph<'a> {
 
         self.heard(said);
 
+        let bytes: u64 = bends.iter().map(|bend| bend.of.scratch()).sum();
         let straight = self.declared.transient(Shape::Bent);
+        let scratch = self.declared.transient(Shape::ScratchToBend {
+            bytes: bytes.next_power_of_two(),
+        });
+
         let mut pass = self.pass(
             Does::Bend {
                 pipeline,
                 bends,
                 into: straight.resource(),
+                scratch: scratch.resource(),
             },
             &[],
             false,
         );
 
         let bent = pass.replaced(straight);
+
+        pass.replaced(scratch);
 
         pass.bind(binding, Bound::HeapWritten(heap));
         pass.graph.bent = bent;
@@ -619,9 +632,12 @@ impl<'a> Graph<'a> {
             .checked_next_power_of_two()
             .unwrap_or(u32::MAX);
         let unbuilt = self.declared.transient(Shape::Structure { most });
+        let scratch = self.declared.transient(Shape::ScratchToBuild { most });
+
         let mut pass = self.pass(
             Does::Build {
                 into: unbuilt.resource(),
+                scratch: scratch.resource(),
                 standing,
             },
             &[],
@@ -633,6 +649,7 @@ impl<'a> Graph<'a> {
         }
 
         pass.waits_for_what_is_bent();
+        pass.replaced(scratch);
 
         Structure(pass.replaced(unbuilt).unwrap_or(unbuilt))
     }

@@ -1,10 +1,11 @@
 use std::{iter::repeat_n, time::Duration};
 
+use glam::{DVec3, Mat3, Vec3};
 use laurus_color::ImageDescription;
 use laurus_platform::Size;
 use laurus_render::{
-    Account, Area, Cover, Effort, Filmed, Named, Origin, Outlines, Placings, Scene, Shot, Spot,
-    Told, What,
+    Account, Area, Clouds, Cover, Effort, Filmed, Fog, Form, Lamp, Lying, Murk, Named, Origin,
+    Outlines, Placings, Scene, Shot, Sky, Spot, Thing, Told, What,
 };
 use laurus_vk::Format;
 
@@ -112,21 +113,94 @@ fn every_read_is_of_what_was_written_before_it(account: &Account) {
     }
 }
 
-fn nothing_in_one_place_lives_at_once(account: &Account) {
-    for (index, thing) in account.things.iter().enumerate() {
-        for other in account.shares_with(index) {
-            let [one, another] = [thing, &account.things[other]]
-                .map(|thing| thing.lives.expect("a life"))
-                .map(|life| (life.first, life.last.unwrap_or(usize::MAX)));
+fn nothing_alive_at_once_meets_in_a_byte(account: &Account) {
+    let living: Vec<(&Thing, Lying, usize, usize)> = account
+        .things
+        .iter()
+        .filter_map(|thing| {
+            let life = thing.lives?;
+
+            Some((
+                thing,
+                thing.laid?,
+                life.first,
+                life.last.unwrap_or(usize::MAX),
+            ))
+        })
+        .collect();
+
+    for (index, (one, laid, first, last)) in living.iter().enumerate() {
+        assert!(laid.offset + laid.bytes <= account.stretches[laid.stretch]);
+        assert!(!one.is_kept && one.origin == Origin::Made);
+        assert!(one.bytes == Some(laid.bytes) && !one.is_held_apart());
+
+        for (other, beside, starts, ends) in &living[..index] {
+            let are_apart = last < starts || ends < first;
+            let is_past = |one: &Lying, other: &Lying| one.offset >= other.offset + other.bytes;
 
             assert!(
-                one.1 < another.0 || another.1 < one.0,
+                are_apart
+                    || laid.stretch != beside.stretch
+                    || is_past(laid, beside)
+                    || is_past(beside, laid),
                 "{} and {}",
-                thing.named,
-                account.things[other].named
+                one.named,
+                other.named
             );
         }
     }
+}
+
+fn what_takes_memory_over_waits_for_who_had_it_last(account: &Account) {
+    let last_of = |thing: usize| Some(account.things[thing].lives?.last.unwrap_or(usize::MAX));
+    let touches = |pass: usize, thing: usize| {
+        account.passes[account.order[pass]]
+            .touches()
+            .find(|touched| touched.thing == thing)
+            .and_then(|touched| touched.barrier.clone())
+    };
+    let mut taken_over = 0;
+
+    for (index, thing) in account.things.iter().enumerate() {
+        let Some(life) = thing.lives.filter(|_| thing.laid.is_some()) else {
+            continue;
+        };
+        let before = account
+            .shares_with(index)
+            .filter(|other| last_of(*other) < Some(life.first))
+            .max_by_key(|other| last_of(*other));
+
+        let Some((had, last)) = before.and_then(|had| Some((had, last_of(had)?))) else {
+            continue;
+        };
+        let takes = touches(life.first, index).expect("a barrier before what is taken over");
+
+        assert!(takes.flushes, "{}", thing.named);
+
+        if let Some(used) = touches(last, had) {
+            assert!(
+                used.before.iter().all(|point| takes.after.contains(point)),
+                "{} does not wait for {}",
+                thing.named,
+                account.things[had].named
+            );
+
+            taken_over += 1;
+        }
+    }
+
+    assert!(taken_over > 10, "{taken_over}");
+}
+
+fn weighs_less_than_its_things_apart(account: &Account) {
+    let laid: u64 = account
+        .things
+        .iter()
+        .filter_map(|thing| Some(thing.laid?.bytes))
+        .sum();
+
+    assert!(account.bytes_shared() < laid);
+    assert!(account.bytes_shared() < account.bytes());
 }
 
 #[test]
@@ -151,7 +225,9 @@ fn the_account_of_a_frame_of_a_scene_holds_together_and_names_what_it_is_made_of
             .expect("an account");
 
         every_read_is_of_what_was_written_before_it(&account);
-        nothing_in_one_place_lives_at_once(&account);
+        nothing_alive_at_once_meets_in_a_byte(&account);
+        weighs_less_than_its_things_apart(&account);
+        what_takes_memory_over_waits_for_who_had_it_last(&account);
 
         assert!(
             account
@@ -179,6 +255,92 @@ fn the_account_of_a_frame_of_a_scene_holds_together_and_names_what_it_is_made_of
     }
 
     lit.heard_nothing();
+}
+
+#[test]
+fn a_frame_is_the_same_whatever_lay_in_its_memory_before() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    const NOT_A_NUMBER: u32 = u32::MAX;
+    const TWELVE_AND_A_BIT: u32 = 0x4141_4141;
+
+    let smoke = Murk {
+        form: Form::Box,
+        at: DVec3::new(0.0, 0.5, 0.0),
+        turned: Mat3::IDENTITY,
+        half: Vec3::splat(0.2),
+        lost_a_metre: 1.0,
+        reflects: Vec3::splat(0.5),
+        forward: 0.0,
+        thins_over: 0.1,
+    };
+    let lamp = Lamp {
+        at: DVec3::new(0.3, 0.8, 0.0),
+        toward: Vec3::NEG_Y,
+        candela: Vec3::splat(2000.0),
+        radius: 0.05,
+        cone: None,
+    };
+    let fog = Fog {
+        lost_a_metre: 0.1,
+        reflects: Vec3::splat(0.9),
+        forward: 0.5,
+        level: 0.0,
+        thins_over: 5.0,
+    };
+    let clouds = Clouds {
+        covers: 0.5,
+        base: 1500.0,
+        thick: 800.0,
+        lost_a_metre: 0.05,
+        across: 2500.0,
+        number: 0,
+    };
+
+    let seen = |effort, with| {
+        let mut lit = Lit::of(&[floor(0.5)]);
+
+        lit.studio.spoils_what_is_taken_over(with);
+
+        let Lit {
+            studio,
+            world,
+            placings,
+            ..
+        } = &mut lit;
+        let whole = shot(placings, effort);
+        let shot = Shot {
+            scene: Scene {
+                sky: Sky::default(),
+                lamps: &[lamp],
+                murks: &[smoke],
+                fog: Some(fog),
+                clouds: Some(clouds),
+                ..whole.scene
+            },
+            ..whole
+        };
+
+        let filmed = studio
+            .filmed(world, repeat_n(shot, 4), &ImageDescription::UNDESCRIBED)
+            .expect("frames that ran");
+
+        lit.heard_nothing();
+
+        filmed.light
+    };
+
+    for effort in [Effort::LIVE, Effort::REFERENCE] {
+        let untouched = seen(effort, None);
+
+        assert!(untouched.iter().any(|pixel| pixel[0] > 0.0));
+
+        for with in [0, NOT_A_NUMBER, TWELVE_AND_A_BIT] {
+            assert!(untouched == seen(effort, Some(with)), "{with:x}");
+        }
+    }
 }
 
 #[test]
@@ -230,7 +392,7 @@ fn a_picture_peeked_at_is_shown_where_the_world_is_and_the_frame_is_made_as_ever
     assert_eq!(account.passes[reads_last].name, "peeked");
 
     every_read_is_of_what_was_written_before_it(&account);
-    nothing_in_one_place_lives_at_once(&account);
+    nothing_alive_at_once_meets_in_a_byte(&account);
     lit.heard_nothing();
 }
 

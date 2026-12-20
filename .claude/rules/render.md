@@ -594,7 +594,9 @@ world it must eventually hold, not for the test scene in front of it.
   comes back to its neighbours, so a block whose contents are all returned is whole again
   (`spans_taken_and_given_back_at_random_never_overlap_and_all_come_back`).
 - **Buffers and images never share a block** (`Holding`), so the granularity a device asks
-  between the two never has to be padded for. Blocks are also apart by the kind of memory:
+  between the two never has to be padded for, but for the `Stretch`es a graph lays both in: there each fills
+  whole pages of that granularity, so no two alive at once touch one page
+  (`what_fills_whole_pages_shares_none_with_what_is_alive_beside_it`), and a stretch is in a block with stretches alone. Blocks are also apart by the kind of memory:
   `kind_of` takes the first kind the driver lists that fits and has what is wanted, which is
   the order the driver prefers them in.
 - **Memory the host reads is mapped once, for the life of its block**; a buffer in it reads
@@ -771,11 +773,40 @@ replaced in the middle of play stalls nothing. A command buffer waits on the sam
   (`a_reader_of_an_older_version_runs_before_the_pass_that_replaces_it`); a pass whose work
   reaches neither a reading nor the frame is not run
   (`a_pass_whose_work_reaches_nothing_kept_is_not_run`); passes that each wait on another are
-  `PassesWaitOnEachOther`, never a hang. The order of declaration only breaks ties.
-- **Pictures share an image when they are the same shape and one is done before the other
-  starts** (`two_things_in_use_at_once_never_share_a_home`), so a frame holds as many images
-  as are alive at once, not as many as it names
-  (`pictures_share_an_image_only_when_one_is_done_before_the_other_starts`).
+  `PassesWaitOnEachOther`, never a hang. The order of declaration breaks every tie, the same way every frame.
+- **No order is sought that puts work between a writer and who waits for it.** Tried and measured at 2560x1440: of the passes
+  free to run, the first that does not wait for the one just run. It carried the fog, the metering and what is handed to the
+  upscaler in between the passes of the light, took 16 MB more or less, and gained nothing that could be told from noise: over eight rounds by turns the middle
+  difference was 0.3 ms of 28 in Sponza, 0.1 in Bistro and in its fog and none in the valley, while rounds of one scene differed
+  by up to 4 ms, and by the fastest round it was slower in Bistro and the valley. A frame is nearly one chain, its few free passes end behind one that fills the device, and
+  one that begins a thing waits for the stages that used its memory anyway. With those waits left out, which is not
+  allowed and so the most any order could win, it was 0.3 ms of 69 in Bistro's fog and 0.2 of 31 in the valley.
+- **What a frame makes and is done with lies in one stretch of memory, whatever its shape**: pictures, records, structures
+  and the scratch they are built in are laid over one another wherever one is done before the other starts, so a
+  frame holds the bytes that are alive at once and not those it names. `Placing` is arithmetic with no device in it:
+  from how long each lives and what the driver says it needs (asked of the description, before anything is made) the
+  largest is laid first, at the lowest offset that nothing alive beside it reaches
+  (`however_a_graph_is_declared_no_two_things_alive_at_once_meet_in_a_byte`), which comes within a tenth of the least
+  there could be (`things_take_little_more_than_what_is_alive_at_once`). There is a stretch for each kind of memory,
+  one in all where one kind serves everything, and more where the driver grants none so large. What is kept, left or stays,
+  and an image the driver would rather allocate for alone, lie apart, shared as ever by what has the same shape and uses.
+  At 2560x1440 as played, all a graph holds went from 1435 to 1187 MB in Sponza, 1378 to 1158 in Bistro, 1442 to 1204 in
+  its fog and 2206 to 1667 in the valley, whose structure of a million instances needs its scratch for one pass. Frames take as
+  long as they did, but for a third of a millisecond of 30 in the valley, nearly all of it where its structure is built. A stretch
+  for buffers alone takes most of that back and 288 MB more, 96 in Bistro, so it seems that records are written slower
+  where pictures lay before, on the one card it was measured on (RDNA 4); why is not known.
+- **Who takes memory over waits for everyone who used a byte of it**, in this frame or the one still in flight before it,
+  since both are of one queue and a barrier reaches back over submissions. `Trail` keeps for each byte of a stretch
+  who used it last, and a thing that begins starts from that (`State::over`), so its image comes from no layout and
+  nothing of before is carried over, which is also all the specification asks of an image that was written through another.
+  A barrier on an image speaks only of writes through that image, so one over all memory goes beside it (`take_over`):
+  validation hears the difference between buffers and is deaf to it between images, so
+  `the_account_of_a_frame_of_a_scene_holds_together_and_names_what_it_is_made_of` reads the barriers themselves. A graph that fails
+  while it is recorded leaves the trails as they were (`steps_back_to`), since what it recorded never ran.
+- **A pass that replaces a thing writes all of it that anyone reads.** What it leaves out is whatever another thing had there, no
+  longer what the last frame drew. `spoils_what_is_taken_over` fills memory with a word each time it is taken over, and
+  `a_frame_is_the_same_whatever_lay_in_its_memory_before` holds the frame to the same bits under three of them; a new pass is
+  tried the same way.
 - **A pass replaces what it writes or builds upon it.** Replacing needs nothing of the version
   before and does not carry its pixels over; building upon one (`writes_upon`) needs the pass
   that wrote it and keeps what is there
@@ -788,6 +819,11 @@ replaced in the middle of play stalls nothing. A command buffer waits on the sam
   its stage has seen already (`a_second_reader_at_the_same_stage_waits_for_nothing`). A resource
   keeps its state from frame to frame, and an image a swapchain has just lent starts as
   `ACQUIRED`, waiting at the stage its semaphore is waited at.
+- **A place is found again while the plan stays the same**, so a steady frame makes nothing
+  (`a_steady_frame_makes_nothing_and_a_changed_one_only_what_it_needs`, `Ran::made_anew`). One not in use is held for
+  `RUNS_A_PLACE_OUTLIVES_ITS_USE` graphs, its memory being shared anyway, so a pass that comes and goes costs nothing
+  after the first time. A stretch stays while what is asked fits and fills three quarters of it, and one larger than
+  a block grows by steps, so a window drawn larger by hand does not ask the driver for memory every frame.
 - **An image is made for the uses the plan gives it**, so one that is only drawn into and
   sampled is never made storable, which costs it the hardware's compression.
 - **What outlives a graph is put in a `Kept`.** `keep_picture` says that a picture is there for
@@ -807,15 +843,15 @@ replaced in the middle of play stalls nothing. A command buffer waits on the sam
 - **A `Recorder` runs graphs and keeps between frames what they need**: the images pictures
   live in, and `FRAMES_IN_FLIGHT` command buffers, each waited for only when its turn comes
   again, so recording a frame never waits for the one before it.
-- **An image no graph uses any more is dropped from the pool**, and so retired like anything
+- **Memory no graph uses any more is let go**, and so retired like anything
   else (*Retiring*, above;
   `an_image_no_graph_uses_any_more_is_given_back_once_its_last_frame_has_landed`).
 - **Every pass is timed by the device** between two marks (`Clock`), read without waiting when
   the flight that wrote them comes round again: `Recorder::timed` is the frame before last.
 - **A graph that asks for it is accounted for** (`is_accounted_for`, `Account`): passes in the order they ran with
   what each read and wrote, as which version, through which binding and after which barrier, what was dropped and
-  why (`Dropped`), and for each picture and buffer how long it lives, its place and what shares it, what it weighs and
-  whether it is kept. It is plain data, no handle and nothing borrowed, and a graph that does not ask pays a branch
+  why (`Dropped`), and for each picture and buffer how long it lives, where it lies to the byte (`Lying`) and what shares any of
+  those bytes, what it weighs and whether it is kept. It is plain data, no handle and nothing borrowed, and a graph that does not ask pays a branch
   a pass. **It travels with its flight**, so the times in it are of that very graph: `Recorder::account` is the frame
   before last as `timed` is, and `waits_for_the_account_of_the_last` waits, for a capture
   (`an_account_comes_with_its_own_frame_and_only_where_one_was_asked_for`).

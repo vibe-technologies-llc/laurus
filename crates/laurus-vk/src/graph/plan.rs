@@ -78,6 +78,22 @@ pub struct Life {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Lived {
+    pub first: usize,
+    pub last: usize,
+}
+
+impl Lived {
+    pub const fn meets(self, other: Self) -> bool {
+        self.first <= other.last && other.first <= self.last
+    }
+
+    pub const fn lasts_past_the_end(self) -> bool {
+        self.last == PAST_THE_END
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Write {
     pub makes: Version,
     pub is_built_upon: bool,
@@ -126,11 +142,9 @@ pub struct Declared<S> {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Plan<S> {
+pub struct Plan {
     pub order: Vec<usize>,
-    pub homes: Vec<Option<usize>>,
-    pub shapes: Vec<S>,
-    pub lives: Vec<Option<(usize, usize)>>,
+    pub lives: Vec<Option<Lived>>,
 }
 
 impl<S: Clone + PartialEq> Default for Declared<S> {
@@ -452,7 +466,7 @@ impl<S: Clone + PartialEq> Declared<S> {
         }
     }
 
-    fn lives(&self, order: &[usize]) -> Vec<Option<(usize, usize)>> {
+    fn lives(&self, order: &[usize]) -> Vec<Option<Lived>> {
         (0..self.resources.len())
             .map(|resource| {
                 let mut touched = order
@@ -469,66 +483,26 @@ impl<S: Clone + PartialEq> Declared<S> {
                     touched.next_back().unwrap_or(first)
                 };
 
-                Some((first, last))
+                Some(Lived { first, last })
             })
             .collect()
     }
 
-    pub fn plan(&self) -> Result<Plan<S>, Cycle> {
+    pub fn plan(&self) -> Result<Plan, Cycle> {
         let order = self.ordered(&self.kept())?;
         let lives = self.lives(&order);
 
-        let mut by_first_use: Vec<(usize, usize, usize, &S)> = lives
-            .iter()
-            .enumerate()
-            .filter_map(|(resource, life)| {
-                let (first, last) = (*life)?;
-
-                Some((
-                    first,
-                    last,
-                    resource,
-                    self.resources[resource].shape.as_ref()?,
-                ))
-            })
-            .collect();
-        let mut homes = vec![None; self.resources.len()];
-        let mut shapes: Vec<S> = Vec::new();
-        let mut free_after: Vec<usize> = Vec::new();
-
-        by_first_use.sort_by_key(|(first, _, resource, _)| (*first, *resource));
-
-        for (first, last, resource, shape) in by_first_use {
-            let reused =
-                (0..shapes.len()).find(|home| shapes[*home] == *shape && free_after[*home] < first);
-            let home = reused.unwrap_or(shapes.len());
-
-            if reused.is_some() {
-                free_after[home] = last;
-            } else {
-                shapes.push(shape.clone());
-                free_after.push(last);
-            }
-
-            homes[resource] = Some(home);
-        }
-
-        Ok(Plan {
-            order,
-            homes,
-            shapes,
-            lives,
-        })
+        Ok(Plan { order, lives })
     }
 }
 
-impl<S> Plan<S> {
+impl Plan {
     pub fn life_of(&self, resource: usize) -> Option<Life> {
-        let (first, last) = (*self.lives.get(resource)?)?;
+        let lived = (*self.lives.get(resource)?)?;
 
         Some(Life {
-            first,
-            last: (last != PAST_THE_END).then_some(last),
+            first: lived.first,
+            last: (!lived.lasts_past_the_end()).then_some(lived.last),
         })
     }
 }
@@ -538,7 +512,6 @@ mod tests {
     use super::{Cycle, Declared, Dropped, Life, Misdeclared, Version};
 
     const LARGE: u32 = 1080;
-    const SMALL: u32 = 540;
 
     fn passed(
         declared: &mut Declared<u32>,
@@ -608,8 +581,10 @@ mod tests {
 
         assert!(unused_too.is_written());
         assert_eq!(plan.order, [0, 3]);
-        assert_eq!(plan.homes, [Some(0), None, None]);
-        assert_eq!(plan.shapes, [LARGE]);
+        assert_eq!(
+            [0, 1, 2].map(|resource| plan.life_of(resource).is_some()),
+            [true, false, false]
+        );
     }
 
     #[test]
@@ -676,7 +651,7 @@ mod tests {
         let plan = declared.plan().expect("a plan");
 
         assert!(plan.order.is_empty());
-        assert!(plan.shapes.is_empty());
+        assert_eq!(plan.lives, [None]);
     }
 
     #[test]
@@ -693,7 +668,6 @@ mod tests {
         let plan = declared.plan().expect("a plan");
 
         assert_eq!(plan.order, [0, 2]);
-        assert_eq!(plan.homes, [None, Some(0)]);
     }
 
     #[test]
@@ -796,7 +770,7 @@ mod tests {
     }
 
     #[test]
-    fn what_writes_upon_what_stays_is_run_though_nobody_reads_it_and_has_no_home() {
+    fn what_writes_upon_what_stays_is_run_though_nobody_reads_it() {
         let mut declared = Declared::<u32>::default();
 
         let staying = declared.staying();
@@ -806,104 +780,7 @@ mod tests {
 
         assert!(upon.is_written());
 
-        let plan = declared.plan().expect("a plan");
-
-        assert_eq!((plan.order, plan.homes), (vec![0], vec![None]));
-    }
-
-    #[test]
-    fn two_things_of_one_shape_share_a_home_when_one_is_done_before_the_other_starts() {
-        let mut declared = Declared::default();
-
-        let first = declared.transient(LARGE);
-        let first = written(&mut declared, first);
-
-        observed(&mut declared, &[first]);
-
-        let second = declared.transient(LARGE);
-        let second = written(&mut declared, second);
-
-        observed(&mut declared, &[second]);
-
-        let plan = declared.plan().expect("a plan");
-
-        assert_eq!(plan.homes, [Some(0), Some(0)]);
-        assert_eq!(plan.shapes, [LARGE]);
-    }
-
-    #[test]
-    fn two_things_in_use_at_once_never_share_a_home() {
-        let mut declared = Declared::default();
-
-        let first = declared.transient(LARGE);
-        let first = written(&mut declared, first);
-        let second = derived(&mut declared, &[first], LARGE);
-        let third = derived(&mut declared, &[second], LARGE);
-
-        observed(&mut declared, &[third]);
-
-        let plan = declared.plan().expect("a plan");
-
-        assert_eq!(plan.homes, [Some(0), Some(1), Some(0)]);
-        assert_eq!(plan.shapes, [LARGE, LARGE]);
-    }
-
-    #[test]
-    fn things_of_different_shapes_never_share_a_home() {
-        let mut declared = Declared::default();
-
-        let first = declared.transient(LARGE);
-        let first = written(&mut declared, first);
-
-        observed(&mut declared, &[first]);
-
-        let second = declared.transient(SMALL);
-        let second = written(&mut declared, second);
-
-        observed(&mut declared, &[second]);
-
-        let plan = declared.plan().expect("a plan");
-
-        assert_eq!(plan.homes, [Some(0), Some(1)]);
-        assert_eq!(plan.shapes, [LARGE, SMALL]);
-    }
-
-    #[test]
-    fn however_a_chain_is_declared_no_two_things_alive_at_once_share_a_home() {
-        for length in 1..12_usize {
-            for reach in 1..4_usize {
-                let mut declared = Declared::default();
-                let mut made: Vec<Version> = Vec::new();
-
-                for index in 0..length {
-                    let from: Vec<Version> = made[index.saturating_sub(reach)..index].to_vec();
-
-                    made.push(derived(&mut declared, &from, LARGE));
-                }
-
-                observed(&mut declared, &made[length - 1..]);
-
-                let plan = declared.plan().expect("a plan");
-                let lives = declared.lives(&plan.order);
-
-                for one in 0..length {
-                    for other in 0..one {
-                        let (Some(a), Some(b)) = (lives[one], lives[other]) else {
-                            continue;
-                        };
-
-                        let apart = a.1 < b.0 || b.1 < a.0;
-
-                        assert!(
-                            apart || plan.homes[one] != plan.homes[other],
-                            "{length} {reach}: {one} and {other}"
-                        );
-                    }
-                }
-
-                assert!(plan.shapes.len() <= reach + 1, "{length} {reach}");
-            }
-        }
+        assert_eq!(declared.plan().expect("a plan").order, [0]);
     }
 
     #[test]
@@ -944,24 +821,6 @@ mod tests {
         let plan = declared.plan().expect("a plan");
 
         assert_eq!(plan.order, [0]);
-        assert_eq!(plan.homes, [Some(0)]);
-    }
-
-    #[test]
-    fn what_is_kept_shares_its_home_with_nothing_that_comes_after_it() {
-        let mut declared = Declared::default();
-
-        let history = declared.transient(LARGE);
-        let history = written(&mut declared, history);
-        let later = declared.transient(LARGE);
-
-        declared.keeps(history).expect("a picture to keep");
-
-        let later = written(&mut declared, later);
-
-        observed(&mut declared, &[later]);
-
-        assert_eq!(declared.plan().expect("a plan").homes, [Some(0), Some(1)]);
     }
 
     #[test]
@@ -994,7 +853,6 @@ mod tests {
         let plan = declared.plan().expect("a plan");
 
         assert_eq!(plan.order, [0]);
-        assert_eq!(plan.homes, [None]);
         assert_eq!(
             passed(&mut declared, &[], &[left], false),
             Err(Misdeclared::OnlyRead)

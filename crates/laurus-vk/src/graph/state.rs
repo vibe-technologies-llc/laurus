@@ -167,10 +167,14 @@ impl Use {
     }
 }
 
+pub type Done = (vk::PipelineStageFlags2, vk::AccessFlags2);
+
+pub const UNDONE: Done = (vk::PipelineStageFlags2::NONE, vk::AccessFlags2::NONE);
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Moved {
-    pub from: (vk::PipelineStageFlags2, vk::AccessFlags2),
-    pub to: (vk::PipelineStageFlags2, vk::AccessFlags2),
+    pub from: Done,
+    pub to: Done,
     pub old: vk::ImageLayout,
     pub new: vk::ImageLayout,
 }
@@ -178,15 +182,15 @@ pub struct Moved {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct State {
     layout: vk::ImageLayout,
-    written: (vk::PipelineStageFlags2, vk::AccessFlags2),
-    seen: (vk::PipelineStageFlags2, vk::AccessFlags2),
+    written: Done,
+    seen: Done,
 }
 
 impl State {
     pub const UNWRITTEN: Self = Self {
         layout: vk::ImageLayout::UNDEFINED,
-        written: (vk::PipelineStageFlags2::NONE, vk::AccessFlags2::NONE),
-        seen: (vk::PipelineStageFlags2::NONE, vk::AccessFlags2::NONE),
+        written: UNDONE,
+        seen: UNDONE,
     };
     pub const ACQUIRED: Self = Self {
         layout: vk::ImageLayout::UNDEFINED,
@@ -194,7 +198,7 @@ impl State {
             vk::PipelineStageFlags2::COLOR_ATTACHMENT_OUTPUT,
             vk::AccessFlags2::NONE,
         ),
-        seen: (vk::PipelineStageFlags2::NONE, vk::AccessFlags2::NONE),
+        seen: UNDONE,
     };
 
     pub const AFTER_ANYTHING: Self = Self {
@@ -203,8 +207,19 @@ impl State {
             vk::PipelineStageFlags2::ALL_COMMANDS,
             vk::AccessFlags2::MEMORY_WRITE,
         ),
-        seen: (vk::PipelineStageFlags2::NONE, vk::AccessFlags2::NONE),
+        seen: UNDONE,
     };
+
+    pub const fn over(done: Done) -> Self {
+        Self {
+            written: done,
+            ..Self::UNWRITTEN
+        }
+    }
+
+    pub fn done(self) -> Done {
+        (self.written.0 | self.seen.0, self.written.1)
+    }
 
     pub fn moved_to(&mut self, next: Use) -> Option<Moved> {
         let already_seen = !next.writes
@@ -217,7 +232,7 @@ impl State {
         }
 
         let moved = Moved {
-            from: (self.written.0 | self.seen.0, self.written.1),
+            from: self.done(),
             to: (next.stage, next.access),
             old: if next.needs_what_is_there {
                 self.layout
@@ -247,7 +262,7 @@ impl State {
 mod tests {
     use ash::vk;
 
-    use super::{State, Use};
+    use super::{State, UNDONE, Use};
 
     const FRAGMENT: vk::PipelineStageFlags2 = vk::PipelineStageFlags2::FRAGMENT_SHADER;
     const COMPUTE: vk::PipelineStageFlags2 = vk::PipelineStageFlags2::COMPUTE_SHADER;
@@ -319,6 +334,29 @@ mod tests {
         let moved = state.moved_to(Use::DRAWN_INTO).expect("a barrier");
 
         assert_eq!(moved.old, vk::ImageLayout::UNDEFINED);
+    }
+
+    #[test]
+    fn what_is_laid_over_others_waits_for_all_they_did_and_carries_none_of_it_over() {
+        let mut first = State::UNWRITTEN;
+
+        first.moved_to(Use::DRAWN_INTO);
+        first.moved_to(Use::sampled_at(FRAGMENT));
+        first.moved_to(Use::sampled_at(COMPUTE));
+
+        let moved = State::over(first.done())
+            .moved_to(Use::stored_into_at(COMPUTE, false))
+            .expect("a barrier");
+
+        assert_eq!(
+            moved.from,
+            (
+                Use::DRAWN_INTO.stage | FRAGMENT | COMPUTE,
+                Use::DRAWN_INTO.access
+            )
+        );
+        assert_eq!(moved.old, vk::ImageLayout::UNDEFINED);
+        assert_eq!(State::UNWRITTEN.done(), UNDONE);
     }
 
     #[test]

@@ -209,6 +209,7 @@ pub(crate) struct Shared {
     description: Description,
     limits: vk::PhysicalDeviceLimits,
     largest_buffer: u64,
+    largest_allocation: u64,
     scratch_alignment: u64,
     samplers: Vec<vk::Sampler>,
     textures: Mutex<Table>,
@@ -419,6 +420,14 @@ impl Shared {
 
     pub(crate) fn hold(&self, needed: Needed, wanted: Memory, holding: Holding) -> Result<Held> {
         self.memory.lock().hold(&self.raw, needed, wanted, holding)
+    }
+
+    pub(crate) fn kind_on_the_device(&self, fitting: u32) -> Option<u32> {
+        self.memory.lock().kind_on_the_device(fitting)
+    }
+
+    pub(crate) const fn largest_allocation(&self) -> u64 {
+        self.largest_allocation
     }
 
     fn room(&self) -> Room {
@@ -641,11 +650,13 @@ impl Device {
         let mut structured = vk::PhysicalDeviceAccelerationStructurePropertiesKHR::default();
         let mut indexed = vk::PhysicalDeviceVulkan12Properties::default();
         let mut maintained = vk::PhysicalDeviceVulkan13Properties::default();
+        let mut allocated = vk::PhysicalDeviceVulkan11Properties::default();
 
         let mut properties = vk::PhysicalDeviceProperties2::default()
             .push_next(&mut structured)
             .push_next(&mut indexed)
-            .push_next(&mut maintained);
+            .push_next(&mut maintained)
+            .push_next(&mut allocated);
 
         unsafe { raw.get_physical_device_properties2(physical, &mut properties) };
 
@@ -663,6 +674,7 @@ impl Device {
             description,
             limits,
             largest_buffer: maintained.max_buffer_size,
+            largest_allocation: allocated.max_memory_allocation_size,
             scratch_alignment: u64::from(
                 structured.min_acceleration_structure_scratch_offset_alignment,
             )

@@ -16,6 +16,7 @@ use crate::{
 };
 
 const BYTES_OF_A_BLOCK: u64 = 64 << 20;
+const A_LARGE_STRETCH_GROWS_BY: u64 = 16 << 20;
 const KEPT_AFTER_IT_EMPTIES: Duration = Duration::from_secs(2);
 const SHARE_SPOKEN_FOR_BY_OTHERS: u64 = 5;
 pub const WHOLE_COLOUR_IMAGE: vk::ImageSubresourceRange = vk::ImageSubresourceRange {
@@ -30,6 +31,7 @@ pub const WHOLE_COLOUR_IMAGE: vk::ImageSubresourceRange = vk::ImageSubresourceRa
 pub enum Holding {
     Buffers,
     Images,
+    Stretches,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -69,6 +71,11 @@ impl From<vk::MemoryRequirements> for Needed {
     }
 }
 
+fn is_better_alone(dedicated: &vk::MemoryDedicatedRequirements<'_>) -> bool {
+    dedicated.prefers_dedicated_allocation == vk::TRUE
+        || dedicated.requires_dedicated_allocation == vk::TRUE
+}
+
 impl Needed {
     fn by(device: &ash::Device, image: vk::Image) -> Self {
         let asked = vk::ImageMemoryRequirementsInfo2::default().image(image);
@@ -79,14 +86,98 @@ impl Needed {
         unsafe { device.get_image_memory_requirements2(&asked, &mut needed) };
 
         let needed = needed.memory_requirements;
-        let is_better_alone = dedicated.prefers_dedicated_allocation == vk::TRUE
-            || dedicated.requires_dedicated_allocation == vk::TRUE
-            || needed.size > BYTES_OF_A_BLOCK;
+        let is_alone = is_better_alone(&dedicated) || needed.size > BYTES_OF_A_BLOCK;
 
         Self {
-            alone: is_better_alone.then_some(image),
+            alone: is_alone.then_some(image),
             ..needed.into()
         }
+    }
+
+    pub const fn fits_at(&self, offset: u64, within: u64) -> bool {
+        match offset.checked_add(self.size) {
+            Some(end) => end <= within && offset.is_multiple_of(self.alignment),
+            None => false,
+        }
+    }
+}
+
+fn bytes_of_a_stretch(needed: u64, most: u64) -> u64 {
+    if needed > BYTES_OF_A_BLOCK {
+        needed
+            .next_multiple_of(A_LARGE_STRETCH_GROWS_BY)
+            .min(most.max(needed))
+    } else {
+        needed
+    }
+}
+
+pub struct Stretch {
+    held: Option<Held>,
+    raw: vk::DeviceMemory,
+    offset: u64,
+    bytes: u64,
+    kind: u32,
+    device: Arc<device::Shared>,
+}
+
+impl Stretch {
+    pub fn new(
+        device: &Arc<device::Shared>,
+        bytes: u64,
+        alignment: u64,
+        kind: u32,
+    ) -> Result<Self> {
+        let bytes = bytes_of_a_stretch(bytes, device.largest_allocation());
+        let needed = Needed {
+            size: bytes,
+            alignment,
+            kinds: 1 << kind,
+            alone: None,
+        };
+        let held = device.hold(needed, Memory::OnTheDevice, Holding::Stretches)?;
+
+        Ok(Self {
+            raw: held.raw(),
+            offset: held.offset(),
+            held: Some(held),
+            bytes,
+            kind,
+            device: Arc::clone(device),
+        })
+    }
+
+    pub const fn bytes(&self) -> u64 {
+        self.bytes
+    }
+
+    pub fn serves(&self, bytes: u64, alignment: u64, kind: u32) -> bool {
+        self.kind == kind
+            && self.offset.is_multiple_of(alignment)
+            && bytes <= self.bytes
+            && bytes_of_a_stretch(bytes, self.bytes) >= self.bytes / 4 * 3
+    }
+
+    fn at(&self, offset: u64, needed: &Needed) -> Result<u64> {
+        let is_of_a_kind_that_fits = needed.kinds & (1 << self.kind) != 0;
+
+        if is_of_a_kind_that_fits
+            && needed.fits_at(offset, self.bytes)
+            && self.offset.is_multiple_of(needed.alignment)
+        {
+            Ok(self.offset + offset)
+        } else {
+            Err(Error::LaidWhereItDoesNotFit {
+                at: offset,
+                bytes: needed.size,
+            })
+        }
+    }
+}
+
+impl Drop for Stretch {
+    fn drop(&mut self) {
+        self.device.retire(Retired::Memory, self.held.take());
     }
 }
 
@@ -232,6 +323,13 @@ impl Allocator {
         }
     }
 
+    pub fn kind_on_the_device(&self, fitting: u32) -> Option<u32> {
+        Memory::OnTheDevice
+            .in_order_of_preference()
+            .into_iter()
+            .find_map(|wanted| kind_of(&self.offered, fitting, wanted))
+    }
+
     pub fn hold(
         &mut self,
         device: &ash::Device,
@@ -305,7 +403,7 @@ impl Allocator {
             .memory_type_index(kind);
 
         let allocated = match (holding, needed.alone) {
-            (Holding::Buffers, _) => allocated.push_next(&mut addressed),
+            (Holding::Buffers | Holding::Stretches, _) => allocated.push_next(&mut addressed),
             (Holding::Images, Some(_)) => allocated.push_next(&mut alone),
             (Holding::Images, None) => allocated,
         };
@@ -430,9 +528,23 @@ const fn shared_between(families: &[u32]) -> (vk::SharingMode, &[u32]) {
     }
 }
 
+fn asked_of_a_buffer(
+    bytes: u64,
+    usage: vk::BufferUsageFlags,
+    sharing: vk::SharingMode,
+    families: &[u32],
+) -> vk::BufferCreateInfo<'_> {
+    vk::BufferCreateInfo::default()
+        .size(bytes)
+        .usage(usage)
+        .sharing_mode(sharing)
+        .queue_family_indices(families)
+}
+
 pub struct Buffer {
     raw: vk::Buffer,
     held: Option<Held>,
+    upon: Option<Arc<Stretch>>,
     bytes: u64,
     device: Arc<device::Shared>,
 }
@@ -446,16 +558,12 @@ impl Buffer {
     ) -> Result<(Self, vk::MemoryRequirements)> {
         let (sharing, families) = shared_between(device.families());
 
-        let asked = vk::BufferCreateInfo::default()
-            .flags(flags)
-            .size(bytes)
-            .usage(usage)
-            .sharing_mode(sharing)
-            .queue_family_indices(families);
+        let asked = asked_of_a_buffer(bytes, usage, sharing, families).flags(flags);
         let buffer = Self {
             raw: unsafe { device.raw().create_buffer(&asked, None) }
                 .map_err(Op::CreatingABuffer.failed())?,
             held: None,
+            upon: None,
             bytes,
             device: Arc::clone(device),
         };
@@ -496,6 +604,53 @@ impl Buffer {
 
         buffer.held = Some(held);
         bound.map_err(Op::BindingMemory.failed())?;
+
+        Ok(buffer)
+    }
+
+    pub fn needs(
+        device: &device::Shared,
+        bytes: u64,
+        usage: vk::BufferUsageFlags,
+    ) -> Option<Needed> {
+        let (sharing, families) = shared_between(device.families());
+
+        let asked = asked_of_a_buffer(bytes, usage, sharing, families);
+        let asked = vk::DeviceBufferMemoryRequirements::default().create_info(&asked);
+        let mut dedicated = vk::MemoryDedicatedRequirements::default();
+
+        let mut needed = vk::MemoryRequirements2::default().push_next(&mut dedicated);
+
+        unsafe {
+            device
+                .raw()
+                .get_device_buffer_memory_requirements(&asked, &mut needed);
+        }
+
+        let needed = needed.memory_requirements.into();
+
+        (!is_better_alone(&dedicated)).then_some(needed)
+    }
+
+    pub fn upon(
+        stretch: &Arc<Stretch>,
+        at: u64,
+        bytes: u64,
+        usage: vk::BufferUsageFlags,
+    ) -> Result<Self> {
+        let device = &stretch.device;
+        let (mut buffer, needed) =
+            Self::unbound(device, bytes, usage, vk::BufferCreateFlags::empty())?;
+        let offset = stretch.at(at, &needed.into())?;
+
+        buffer.upon = Some(Arc::clone(stretch));
+
+        unsafe {
+            device
+                .raw()
+                .bind_buffer_memory(buffer.raw, stretch.raw, offset)
+        }
+        .map_err(Op::BindingMemory.failed())?;
 
         Ok(buffer)
     }
@@ -566,10 +721,45 @@ impl Drop for Buffer {
     }
 }
 
+fn asked_of_an_image(
+    format: Format,
+    extent: vk::Extent2D,
+    levels: u32,
+    usage: vk::ImageUsageFlags,
+) -> vk::ImageCreateInfo<'static> {
+    vk::ImageCreateInfo::default()
+        .image_type(vk::ImageType::TYPE_2D)
+        .format(format.in_vulkan())
+        .extent(extent.into())
+        .mip_levels(levels)
+        .array_layers(1)
+        .samples(vk::SampleCountFlags::TYPE_1)
+        .tiling(vk::ImageTiling::OPTIMAL)
+        .usage(usage)
+        .sharing_mode(vk::SharingMode::EXCLUSIVE)
+        .initial_layout(vk::ImageLayout::UNDEFINED)
+}
+
+fn is_no_larger_than_is_drawn(device: &device::Shared, extent: vk::Extent2D) -> Result<()> {
+    let most = device.largest_picture();
+
+    if extent.width > most || extent.height > most {
+        return Err(Error::PictureTooLarge {
+            width: extent.width,
+            height: extent.height,
+            most,
+        });
+    }
+
+    Ok(())
+}
+
 pub struct Image {
     raw: vk::Image,
     view: vk::ImageView,
     held: Option<Held>,
+    upon: Option<Arc<Stretch>>,
+    bytes: u64,
     device: Arc<device::Shared>,
 }
 
@@ -590,15 +780,7 @@ impl Image {
         levels: u32,
         usage: vk::ImageUsageFlags,
     ) -> Result<Self> {
-        let most = device.largest_picture();
-
-        if extent.width > most || extent.height > most {
-            return Err(Error::PictureTooLarge {
-                width: extent.width,
-                height: extent.height,
-                most,
-            });
-        }
+        is_no_larger_than_is_drawn(device, extent)?;
 
         let (sharing, families) = if usage.contains(vk::ImageUsageFlags::TRANSFER_DST) {
             shared_between(device.families())
@@ -606,25 +788,10 @@ impl Image {
             NOT_SHARED
         };
 
-        let asked = vk::ImageCreateInfo::default()
-            .image_type(vk::ImageType::TYPE_2D)
-            .format(format.in_vulkan())
-            .extent(extent.into())
-            .mip_levels(levels)
-            .array_layers(1)
-            .samples(vk::SampleCountFlags::TYPE_1)
-            .tiling(vk::ImageTiling::OPTIMAL)
-            .usage(usage)
+        let asked = asked_of_an_image(format, extent, levels, usage)
             .sharing_mode(sharing)
-            .queue_family_indices(families)
-            .initial_layout(vk::ImageLayout::UNDEFINED);
-        let mut image = Self {
-            raw: unsafe { device.raw().create_image(&asked, None) }
-                .map_err(Op::CreatingAnImage.failed())?,
-            view: vk::ImageView::null(),
-            held: None,
-            device: Arc::clone(device),
-        };
+            .queue_family_indices(families);
+        let mut image = Self::unbound(device, &asked)?;
 
         let needed = Needed::by(device.raw(), image.raw);
         let held = device.hold(needed, Memory::OnTheDevice, Holding::Images)?;
@@ -634,11 +801,82 @@ impl Image {
                 .bind_image_memory(image.raw, held.raw(), held.offset())
         };
 
+        image.bytes = held.span.bytes();
         image.held = Some(held);
         bound.map_err(Op::BindingMemory.failed())?;
 
+        image.viewed(format)
+    }
+
+    pub fn needs(
+        device: &device::Shared,
+        format: Format,
+        extent: vk::Extent2D,
+        usage: vk::ImageUsageFlags,
+    ) -> Result<Option<Needed>> {
+        is_no_larger_than_is_drawn(device, extent)?;
+
+        let asked = asked_of_an_image(format, extent, 1, usage);
+        let asked = vk::DeviceImageMemoryRequirements::default().create_info(&asked);
+        let mut dedicated = vk::MemoryDedicatedRequirements::default();
+
+        let mut needed = vk::MemoryRequirements2::default().push_next(&mut dedicated);
+
+        unsafe {
+            device
+                .raw()
+                .get_device_image_memory_requirements(&asked, &mut needed);
+        }
+
+        let needed = needed.memory_requirements.into();
+
+        Ok((!is_better_alone(&dedicated)).then_some(needed))
+    }
+
+    pub fn upon(
+        stretch: &Arc<Stretch>,
+        at: u64,
+        format: Format,
+        extent: vk::Extent2D,
+        usage: vk::ImageUsageFlags,
+    ) -> Result<Self> {
+        let device = &stretch.device;
+
+        is_no_larger_than_is_drawn(device, extent)?;
+
+        let mut image = Self::unbound(device, &asked_of_an_image(format, extent, 1, usage))?;
+
+        let needed = Needed::by(device.raw(), image.raw);
+        let offset = stretch.at(at, &needed)?;
+
+        image.bytes = needed.size;
+        image.upon = Some(Arc::clone(stretch));
+
+        unsafe {
+            device
+                .raw()
+                .bind_image_memory(image.raw, stretch.raw, offset)
+        }
+        .map_err(Op::BindingMemory.failed())?;
+
+        image.viewed(format)
+    }
+
+    fn unbound(device: &Arc<device::Shared>, asked: &vk::ImageCreateInfo<'_>) -> Result<Self> {
+        Ok(Self {
+            raw: unsafe { device.raw().create_image(asked, None) }
+                .map_err(Op::CreatingAnImage.failed())?,
+            view: vk::ImageView::null(),
+            held: None,
+            upon: None,
+            bytes: 0,
+            device: Arc::clone(device),
+        })
+    }
+
+    fn viewed(mut self, format: Format) -> Result<Self> {
         let viewed = vk::ImageViewCreateInfo::default()
-            .image(image.raw)
+            .image(self.raw)
             .view_type(vk::ImageViewType::TYPE_2D)
             .format(format.in_vulkan())
             .subresource_range(vk::ImageSubresourceRange {
@@ -646,10 +884,10 @@ impl Image {
                 ..WHOLE_COLOUR_IMAGE
             });
 
-        image.view = unsafe { device.raw().create_image_view(&viewed, None) }
+        self.view = unsafe { self.device.raw().create_image_view(&viewed, None) }
             .map_err(Op::CreatingAnImageView.failed())?;
 
-        Ok(image)
+        Ok(self)
     }
 
     pub const fn raw(&self) -> vk::Image {
@@ -678,8 +916,8 @@ impl Image {
         self.view
     }
 
-    pub fn bytes(&self) -> u64 {
-        self.held.as_ref().map_or(0, |held| held.span.bytes())
+    pub const fn bytes(&self) -> u64 {
+        self.bytes
     }
 }
 
@@ -699,7 +937,10 @@ impl Drop for Image {
 mod tests {
     use ash::vk;
 
-    use super::{BYTES_OF_A_BLOCK, bytes_of_a_block_holding, kind_of};
+    use super::{
+        A_LARGE_STRETCH_GROWS_BY, BYTES_OF_A_BLOCK, Needed, bytes_of_a_block_holding,
+        bytes_of_a_stretch, kind_of,
+    };
     use crate::error::Memory;
 
     fn offering(kinds: &[vk::MemoryPropertyFlags]) -> vk::PhysicalDeviceMemoryProperties {
@@ -772,5 +1013,33 @@ mod tests {
             bytes_of_a_block_holding(BYTES_OF_A_BLOCK + 1),
             BYTES_OF_A_BLOCK + 1
         );
+    }
+
+    #[test]
+    fn a_stretch_is_what_is_asked_for_until_it_is_larger_than_a_block_and_then_grows_by_steps() {
+        const MOST: u64 = BYTES_OF_A_BLOCK * 2 + 5;
+
+        assert_eq!(bytes_of_a_stretch(1, MOST), 1);
+        assert_eq!(bytes_of_a_stretch(BYTES_OF_A_BLOCK, MOST), BYTES_OF_A_BLOCK);
+        assert_eq!(
+            bytes_of_a_stretch(BYTES_OF_A_BLOCK + 1, MOST),
+            BYTES_OF_A_BLOCK + A_LARGE_STRETCH_GROWS_BY
+        );
+        assert_eq!(bytes_of_a_stretch(MOST - 1, MOST), MOST);
+        assert_eq!(bytes_of_a_stretch(MOST + 1, MOST), MOST + 1);
+    }
+
+    #[test]
+    fn a_thing_fits_only_on_its_alignment_and_before_the_end() {
+        let needed = Needed {
+            size: 100,
+            alignment: 64,
+            kinds: 1,
+            alone: None,
+        };
+
+        assert!(needed.fits_at(0, 100) && needed.fits_at(128, 228));
+        assert!(!needed.fits_at(0, 99) && !needed.fits_at(128, 227));
+        assert!(!needed.fits_at(32, 1000) && !needed.fits_at(u64::MAX - 63, u64::MAX));
     }
 }

@@ -134,6 +134,10 @@ impl Studio {
         self.accounts = is_asked;
     }
 
+    pub const fn spoils_what_is_taken_over(&mut self, with: Option<u32>) {
+        self.recorder.spoils_what_is_taken_over(with);
+    }
+
     pub const fn peeks_at(&mut self, spot: Option<Spot>) {
         self.peeks_at = spot;
     }
