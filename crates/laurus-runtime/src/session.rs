@@ -559,8 +559,13 @@ impl Session {
     }
 
     fn follow_the_opening(&mut self) -> Result<()> {
+        let is_ready = self
+            .renderer
+            .is_ready_for_worlds()
+            .map_err(|source| Error::Render { source })?;
+
         match mem::replace(&mut self.shown, Shown::Pattern) {
-            Shown::Opening(opening) if opening.stage.is_finished() => {
+            Shown::Opening(opening) if is_ready && opening.stage.is_finished() => {
                 let (mut stage, view) = opening
                     .stage
                     .join()
@@ -948,6 +953,7 @@ impl Session {
 
 impl Drop for Session {
     fn drop(&mut self) {
+        self.renderer.gives_up_getting_ready();
         self.give_up_what_is_shown();
     }
 }

@@ -335,7 +335,8 @@ renderer never sees an entity, only a number (`whose`) by which what is pointed 
   the same under a moon, whose views say `white = 4100.0`, since an eye there has got used to that light.
   `scenes/sounds/` is synthesised, so it is committed and is nobody's.
 - **A scene opens on a thread of its own** and the window answers all the while: `Session::play`
-  starts it, the picture is `Showing::Waiting` until it is done, and what was wrong with the
+  starts it, the picture is `Showing::Waiting` until it is done and what draws worlds is compiled
+  (`is_ready_for_worlds`), and what was wrong with the
   scene is the error of the frame that finds out
   (`what_is_wrong_with_a_scene_is_said_by_a_frame_after_it_was_asked_for`). Closing the window,
   or playing another scene, tells the `Library` through its `Wanted` that the work is given up,

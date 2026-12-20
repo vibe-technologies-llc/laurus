@@ -24,7 +24,7 @@ use crate::{
     staging::{Scratch, shown},
 };
 
-const SETTLES_WITHIN: Duration = Duration::from_secs(20);
+pub const SETTLES_WITHIN: Duration = Duration::from_secs(20);
 const FRAMES_SHOWN: usize = 5;
 
 fn request() -> Request {
@@ -42,7 +42,7 @@ fn request() -> Request {
     }
 }
 
-fn session_in(compositor: &Compositor) -> Session {
+pub fn session_in(compositor: &Compositor) -> Session {
     let window = Window::open_over(compositor.connection(), &request()).expect("a window");
 
     Session::over(window, "laurus runtime tests", Validation::Required, None).expect("a session")

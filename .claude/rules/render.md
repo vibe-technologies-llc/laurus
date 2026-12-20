@@ -676,15 +676,15 @@ replaced in the middle of play stalls nothing. A command buffer waits on the sam
   derived, so nothing migrates: a file cut short, changed or of another device is compiled over
   (`taken_out_of`, `was_compiled_by`), since a driver trusts what it is handed, and one that
   cannot be written is a warning. It is written only when something new was compiled.
-  What a game compiles takes three quarters of a second, and a millisecond to take in; a driver that keeps
+  What a game compiles takes over half a second, and a millisecond to take in; a driver that keeps
   its own cache is as quick until it drops it to make room for another program's. The driver fills the one cache from
   any thread (`FILLED_FROM_ANY_THREAD`) and only its destruction has to be alone, so that takes the cache itself
   (`pipelines_compiled_side_by_side_are_all_kept_and_taken_in_whole_by_the_next_start`).
 - **A pipeline is declared where it is named and compiled when its `Device` says** (`Compiling`): at once from a device
-  as it was opened, side by side with all else declared in the same `compiling_together`, or
-  when a pass first runs with it from `compiling_once_used`. A `Canvas` says the same for what is drawn. So `Painter`
-  and what is below it name their pipelines one by one and know nothing of threads, and `Renderer::new` and
-  `Studio::new` compile them all. The longest shader is begun first, and the error is the first in the
+  as it was opened, side by side with all else declared in the same `compiling_together` or, while who asked goes on, in the same
+  `compiling_behind`, or when a pass first runs with it from `compiling_once_used`. A `Canvas` says the same for what is drawn. So `Painter`
+  and what is below it name their pipelines one by one and know nothing of threads, and `Studio::new` compiles them
+  all before it returns. The longest shader is begun first, and the error is the first in the
   order they were declared, whichever thread met it
   (`the_first_declared_of_those_that_fail_is_told_whichever_failed_first`). Binding a pipeline is what asks for it
   (`Laid::compiled`), so none reaches a command buffer uncompiled, and one that fails there is an error of `run`.
@@ -693,6 +693,17 @@ replaced in the middle of play stalls nothing. A command buffer waits on the sam
   (`what_is_for_looking_inside_or_standing_still_is_compiled_only_once_it_is_asked_for`). The frame that asks first is
   late by them, 10 ms for a peek. What a game may come to in the middle of play (clouds, water, an outline) is compiled
   at the start instead, since a world streams it in without warning.
+- **A window is drawn to while what draws worlds is still compiled.** `Renderer::new` compiles what the pattern, the
+  waiting picture and an overlay are drawn with, and leaves the rest to a thread behind it (`Behind`), so a first picture
+  is up 25 ms after the device is open, 50 where AMD's upscaler is loaded, instead of after 0.75 s. Every pipeline is there and laid out from the
+  start, so nothing is drawn with one that is missing: a pass that comes to one not yet compiled waits for it on
+  binding it. The session shows a world only once `is_ready_for_worlds`
+  (`a_window_moves_and_answers_while_what_draws_its_world_is_still_compiled`), and what failed to compile is the error of the
+  next frame, whatever that shows. The thread keeps what was compiled for the next start, gives up what it has not begun
+  when the session is left and is waited for, so leaving takes as long as the shaders being compiled, 0.6 s at most
+  (`letting_go_of_what_compiles_behind_gives_it_up_and_waits_for_it`).
+- **AMD's upscaler compiles its own at its first dispatch**, not when its context is made, so the first frame of a world is
+  late by 0.8 s the first time it runs on a machine.
 - **A first start compiles for as long as its longest shader takes**: `fogged` 0.5 s, `bounced` 0.36, `lit` 0.26; four
   threads are as quick as sixteen. Two things made shaders slow to compile, and neither shows in the Slang:
   - **RADV unrolls a loop of up to 128 turns over memory a group shares**, which made `metered` take 250 ms. Its loops over

@@ -1,7 +1,7 @@
 use std::{ffi::CStr, path::Path};
 
 use laurus_platform::Window;
-use laurus_vk::{Complaints, Device, Instance, MemoryUse, Room, Surface, Validation};
+use laurus_vk::{Behind, Complaints, Device, Instance, MemoryUse, Room, Surface, Validation};
 
 use crate::{error::Result, shaders};
 
@@ -44,12 +44,23 @@ impl Gpu {
         &self,
         makes: impl FnOnce(&Self) -> Result<T>,
     ) -> Result<T> {
-        self.device.compiling_together(|device| {
-            makes(&Self {
-                device: device.clone(),
-                instance: self.instance.clone(),
-            })
-        })
+        self.device
+            .compiling_together(|device| makes(&self.on(device)))
+    }
+
+    pub(crate) fn compiling_behind<T>(
+        &self,
+        makes: impl FnOnce(&Self) -> Result<T>,
+    ) -> Result<(T, Behind)> {
+        self.device
+            .compiling_behind(|device| makes(&self.on(device)))
+    }
+
+    fn on(&self, device: &Device) -> Self {
+        Self {
+            device: device.clone(),
+            instance: self.instance.clone(),
+        }
     }
 
     pub(crate) const fn device(&self) -> &Device {

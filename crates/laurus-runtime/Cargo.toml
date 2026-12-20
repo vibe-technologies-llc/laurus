@@ -36,6 +36,8 @@ laurus-wayland.workspace = true
 
 [target.'cfg(target_os = "linux")'.dev-dependencies]
 laurus-vk.workspace = true
+wayland-client.workspace = true
+wayland-protocols-plasma.workspace = true
 
 [[test]]
 name = "suite"

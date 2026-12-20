@@ -3,8 +3,8 @@ use std::{ffi::CStr, path::Path, time::Duration};
 use laurus_color::ImageDescription;
 use laurus_platform::{Size, Window};
 use laurus_vk::{
-    Account, Acquired, Canvas, Complaints, Format, Graph, Pipeline, Presented, Recorder, Spot,
-    Swapchain, Timed, Upscaler, Validation,
+    Account, Acquired, Behind, Canvas, Complaints, Format, Graph, Pipeline, Presented, Recorder,
+    Spot, Swapchain, Timed, Upscaler, Validation,
 };
 
 use crate::{
@@ -65,7 +65,16 @@ struct Underneath {
     developed: Developing,
 }
 
+struct ForWorlds {
+    painter: Painter,
+    developed: Developing,
+    developed_underneath: Developing,
+    sights: Sights,
+    likenesses: Likenesses,
+}
+
 pub struct Renderer {
+    compiling: Behind,
     recorder: Recorder,
     pattern: Pipeline,
     waiting: Pipeline,
@@ -104,41 +113,63 @@ impl Renderer {
 
         let swapchain = Swapchain::new(gpu.device(), &surface, wanted)?;
 
-        let renderer = gpu.compiling_together(|together| {
-            let working = Canvas::of_pictures(together.device(), WORKING);
-            let light = Canvas::of_pictures(together.device(), LIGHT);
-            let screen = swapchain.canvas().compiling_as_on(together.device());
+        let canvas = swapchain.canvas();
+        let working = Canvas::of_pictures(gpu.device(), WORKING);
+        let light = Canvas::of_pictures(gpu.device(), LIGHT);
 
-            Ok(Self {
-                recorder: Recorder::new(gpu.device())?,
-                pattern: pattern_into(&working)?,
-                waiting: waiting_into(&working)?,
-                shown: shown_into(&screen)?,
-                painter: Painter::new(together)?,
-                developed: Developing::onto(&screen)?,
-                underneath: Underneath {
-                    shown: shown_into(&light)?,
-                    developed: Developing::onto(&light)?,
-                },
-                layer: Layer::new(together, &screen)?,
-                peeks: Peeks::new(together)?,
-                peeks_at: None,
-                sights: Sights::new(together)?,
-                likenesses: Likenesses::new(together)?,
-                display: display_for(&ImageDescription::UNDESCRIBED).ok_or(Error::NoDisplay)?,
-                swapchain,
-                wanted,
-                stale: false,
-                found: None,
-                accounts: false,
-                pixels: ImageDescription::UNDESCRIBED,
-                gpu: gpu.clone(),
+        let pattern = pattern_into(&working)?;
+        let waiting = waiting_into(&working)?;
+        let shown = shown_into(&canvas)?;
+        let shown_underneath = shown_into(&light)?;
+        let layer = Layer::new(&gpu, &canvas)?;
+
+        let (for_worlds, compiling) = gpu.compiling_behind(|behind| {
+            let canvas = canvas.compiling_as_on(behind.device());
+            let light = light.compiling_as_on(behind.device());
+
+            Ok(ForWorlds {
+                painter: Painter::new(behind)?,
+                developed: Developing::onto(&canvas)?,
+                developed_underneath: Developing::onto(&light)?,
+                sights: Sights::new(behind)?,
+                likenesses: Likenesses::new(behind)?,
             })
         })?;
 
-        renderer.gpu.device().keep_what_is_compiled();
+        Ok(Self {
+            compiling,
+            recorder: Recorder::new(gpu.device())?,
+            pattern,
+            waiting,
+            shown,
+            painter: for_worlds.painter,
+            developed: for_worlds.developed,
+            underneath: Underneath {
+                shown: shown_underneath,
+                developed: for_worlds.developed_underneath,
+            },
+            layer,
+            peeks: Peeks::new(&gpu)?,
+            peeks_at: None,
+            sights: for_worlds.sights,
+            likenesses: for_worlds.likenesses,
+            display: display_for(&ImageDescription::UNDESCRIBED).ok_or(Error::NoDisplay)?,
+            swapchain,
+            wanted,
+            stale: false,
+            found: None,
+            accounts: false,
+            pixels: ImageDescription::UNDESCRIBED,
+            gpu,
+        })
+    }
 
-        Ok(renderer)
+    pub fn is_ready_for_worlds(&mut self) -> Result<bool> {
+        Ok(self.compiling.is_done()?)
+    }
+
+    pub fn gives_up_getting_ready(&self) {
+        self.compiling.give_up();
     }
 
     pub const fn resize(&mut self, size: Size) {
@@ -272,6 +303,8 @@ impl Renderer {
 
     pub fn draw_under(&mut self, showing: Showing<'_>, cover: Option<&Cover<'_>>) -> Result<Drawn> {
         let likeness = self.likenesses.take_what_is_wanted();
+
+        self.is_ready_for_worlds()?;
 
         if self.wanted.width == 0 || self.wanted.height == 0 {
             return Ok(Drawn::Skipped);

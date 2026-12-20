@@ -1481,6 +1481,8 @@ dependencies = [
  "thiserror 2.0.21",
  "toml",
  "tracing",
+ "wayland-client",
+ "wayland-protocols-plasma",
 ]
 
 [[package]]

@@ -265,6 +265,8 @@ protocols out of the registry, and `what_is_missed` hears what the window logs a
 window, the focus and a token to hand over. A new window takes the focus from any other unless `hosted_under` is given rules that guard it.
 `Carrier` presses, carries and drops with a pointer of its own through KWin's fake input, which the hosted compositor lets
 anyone use; it raises whatever files are carried over, so a window that filled the screen hides the one they came from.
+`Taskbar` (`laurus-runtime/tests/taskbar.rs`) closes a window or fills the screen with it as a person's taskbar does, and finds
+it by its uuid, since KWin takes a window asked for by number to be gone at once.
 KWin refuses an icon that is no square with a protocol error, and says nothing of a least size or of what a window shows, so
 those two are tested as what is asked for.
 
