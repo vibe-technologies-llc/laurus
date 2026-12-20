@@ -178,7 +178,6 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [S] **Palms between skeletons of other poses**: how a bone is turned about its own length is not seen from where it
   points, and not corrected (`motion.md`).
 - [S · blocked: glTF has no word for a moment of a clip] **Marks a model brings with it.**
-- [S] **Joints drawn in the editor's viewport**, and the reach of solids; it shows only where they stand (`physics.md`).
 - [S] **A walk that does more, further** (`physics.md`): a save made on a ladder that comes back holding it; something
   loose, as a raft, climbed onto out of the water; and a `fluid` in the lake of `valley`, which is walked through on
   its bed.
@@ -189,8 +188,6 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 - [S] **Letters on the screen for who has a pad**, to type into a box with (`interface.md`).
 - [S] **Boxes to type in, further** (`interface.md`): what was chosen last pasted by the middle button.
-- [S] **Panels chosen by a click in the editor's viewport** and outlined there, and words shown larger
-  as a person asks for it.
 
 ## Editor
 
