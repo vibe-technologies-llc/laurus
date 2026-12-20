@@ -3,6 +3,7 @@ import generated.colour;
 static const uint BINS = 128;
 static const uint ACROSS = 256;
 static const uint DOWN = 144;
+static const uint SAMPLES = ACROSS * DOWN;
 static const uint THREADS = 256;
 static const float DARKEST = -24.0;
 static const float STOPS_HELD = 40.0;
@@ -38,29 +39,28 @@ struct Metering
 groupshared Atomic<uint> bins[BINS];
 groupshared Atomic<uint> binsOfClouds[BINS];
 
+float heldIn(uint bin, bool ofClouds)
+{
+    return float(ofClouds ? binsOfClouds[bin].load() : bins[bin].load());
+}
+
 float stopsIn(uint bin)
 {
     return DARKEST + (float(bin) + 0.5) * STOPS_HELD / float(BINS);
 }
 
-float averaged(float held[BINS])
+float averaged(float seen, bool ofClouds)
 {
-    float seen = 0.0;
-
-    for (uint bin = 0; bin < BINS; bin++)
-    {
-        seen += held[bin];
-    }
-
     float passing = seen * SHARE_TOO_DARK;
     float left = seen * (1.0 - SHARE_TOO_DARK - SHARE_TOO_BRIGHT);
     float counted = 0.0;
     float together = 0.0;
     float brightest = DARKEST;
 
+    [loop]
     for (uint bin = 0; bin < BINS; bin++)
     {
-        float there = held[bin];
+        float there = heldIn(bin, ofClouds);
         float passed = min(there, passing);
 
         passing -= passed;
@@ -76,24 +76,23 @@ float averaged(float held[BINS])
         : 0.0;
 }
 
-float averagedBesideTheClouds(float rest)
+float countedOfClouds()
 {
-    float held[BINS];
-    float cloudy = 0.0;
+    float counted = 0.0;
 
+    [loop]
     for (uint bin = 0; bin < BINS; bin++)
     {
-        held[bin] = float(binsOfClouds[bin].load());
-        cloudy += held[bin];
+        counted += heldIn(bin, true);
     }
 
-    if (cloudy <= 0.0)
-    {
-        return rest;
-    }
+    return counted;
+}
 
-    float clouds = averaged(held) - STOPS_A_CLOUD_IS_OVER_THE_REST;
-    float share = 1.0 - cloudy / float(ACROSS * DOWN);
+float averagedBesideTheClouds(float rest, float cloudy)
+{
+    float clouds = averaged(cloudy, true) - STOPS_A_CLOUD_IS_OVER_THE_REST;
+    float share = 1.0 - cloudy / float(SAMPLES);
 
     return max(clouds, lerp(clouds, rest, saturate(share / SHARE_THAT_IS_HEEDED)));
 }
@@ -131,7 +130,7 @@ void computeMain(uint index : SV_GroupIndex)
 
     GroupMemoryBarrierWithGroupSync();
 
-    for (uint sample = index; sample < ACROSS * DOWN; sample += THREADS)
+    for (uint sample = index; sample < SAMPLES; sample += THREADS)
     {
         float2 at = (float2(sample % ACROSS, sample / ACROSS) + 0.5) / float2(ACROSS, DOWN);
         float found = dot(light[uint2(at * float2(metering.size))].rgb, WORKING_LUMINANCE);
@@ -156,18 +155,12 @@ void computeMain(uint index : SV_GroupIndex)
         return;
     }
 
-    float held[BINS];
+    float cloudy = metering.cloudy != 0 ? countedOfClouds() : 0.0;
+    float average = averaged(float(SAMPLES) - cloudy, false);
 
-    for (uint bin = 0; bin < BINS; bin++)
+    if (cloudy > 0.0)
     {
-        held[bin] = float(bins[bin].load());
-    }
-
-    float average = averaged(held);
-
-    if (metering.cloudy != 0)
-    {
-        average = averagedBesideTheClouds(average);
+        average = averagedBesideTheClouds(average, cloudy);
     }
 
     float scene = clamp(

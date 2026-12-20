@@ -101,6 +101,7 @@ float metresOfAnEdge(Murk murk, Crossing crossing, float from, float to)
         return 0.0;
     }
 
+    [loop]
     for (uint index = 0; index < PANELS_OF_AN_EDGE; index++)
     {
         sum += filledAt(murk, crossing, from + panel * (float(index) + 0.5));
@@ -126,6 +127,7 @@ bool isWithinAnEdge(
         return false;
     }
 
+    [loop]
     for (uint index = 0; index < PANELS_OF_AN_EDGE; index++)
     {
         float filled = filledAt(murk, crossing, from + panel * (float(index) + 0.5));

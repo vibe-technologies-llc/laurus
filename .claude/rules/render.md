@@ -693,10 +693,13 @@ replaced in the middle of play stalls nothing. A command buffer waits on the sam
   (`what_is_for_looking_inside_or_standing_still_is_compiled_only_once_it_is_asked_for`). The frame that asks first is
   late by them, 10 ms for a peek. What a game may come to in the middle of play (clouds, water, an outline) is compiled
   at the start instead, since a world streams it in without warning.
-- **Starting is as long as its longest shader.** One after another those of a game take two seconds, of which `fogged`
-  is 0.6, `bounced` 0.44, `lit` 0.28 and `metered` 0.25; two threads take 1.2 and four as long as sixteen, 0.75. Only a
-  shorter `fogged` would be quicker. `Renderer::new` compiles before the first frame and pumps no window meanwhile, so a
-  first start shows nothing for that long.
+- **A first start compiles for as long as its longest shader takes**: `fogged` 0.5 s, `bounced` 0.36, `lit` 0.26; four
+  threads are as quick as sixteen. Two things made shaders slow to compile, and neither shows in the Slang:
+  - **RADV unrolls a loop of up to 128 turns over memory a group shares**, which made `metered` take 250 ms. Its loops over
+    the bins and those over `PANELS_OF_AN_EDGE` say `[loop]`, and it takes 2.
+  - **Everything is inlined, once for each place that calls it**, and a shadow ray is long. So the sun and the lights are
+    two turns of one loop that share one ray (`Aimed`), which also took two fifths off the frame time of `fogged`. What is
+    left of `fogged` is mostly choosing among the lights, inlined three times.
 - **`Raster` draws a list of `Draw`s from a heap** into several pictures and a depth picture.
   There is no vertex input: the vertex stage reads the heap by the index it is given, and a
   draw's number arrives as its first instance. Depth is reversed, cleared to nothing and passed

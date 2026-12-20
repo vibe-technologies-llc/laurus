@@ -240,6 +240,63 @@ public float3 reachingTheLight(float3 from, float3 along, float far, inout Chanc
     return reaching(from, along, far * SHORT_OF_THE_LIGHT, chance) * passedOverTheAir(from, along, far);
 }
 
+struct Aimed
+{
+    float3 light;
+    float3 from;
+    float3 toward;
+    float far;
+    bool isAtAll;
+    bool isAtTheSun;
+
+    static Aimed atALight(float3 light, float3 from, float3 toward, float far)
+    {
+        Aimed aimed;
+
+        aimed.light = light;
+        aimed.from = from;
+        aimed.toward = toward;
+        aimed.far = far;
+        aimed.isAtAll = true;
+        aimed.isAtTheSun = false;
+
+        return aimed;
+    }
+
+    static Aimed atTheSun(float3 light, float3 from, float3 toward)
+    {
+        Aimed aimed = atALight(light, from, toward, WITHOUT_END);
+
+        aimed.isAtTheSun = true;
+
+        return aimed;
+    }
+
+    static Aimed atNothing()
+    {
+        Aimed aimed = atALight(0.0, 0.0, float3(0.0, 1.0, 0.0), 0.0);
+
+        aimed.isAtAll = false;
+
+        return aimed;
+    }
+
+    float3 reached(inout Chance chance)
+    {
+        if (!isAtAll)
+        {
+            return 0.0;
+        }
+
+        float3 clear = reaching(from, toward, isAtTheSun ? far : far * SHORT_OF_THE_LIGHT, chance);
+
+        return light * (isAtTheSun ? clear : clear * passedOverTheAir(from, toward, far));
+    }
+};
+
+static const uint AT_THE_SUN = 0;
+static const uint AT_THE_SUN_AND_THE_LIGHTS = 2;
+
 float3 onTheDiscOfTheMoon(float3 along, float3 moonlight)
 {
     float3 aside = (along - frame.towardTheMoon * dot(along, frame.towardTheMoon)) / frame.sineOfTheMoon;
@@ -398,7 +455,7 @@ float heededAsFound(float byChance, float densityOfASpot, Instance instance, uin
         : heeded(byChance, shareOfTheTriangle(instance, triangle, stands) * densityOfASpot);
 }
 
-float3 fromTheLights(Surface surface, Lobes lobes, uint candidates, inout Chance chance)
+Aimed atTheLights(Surface surface, Lobes lobes, uint candidates, inout Chance chance)
 {
     float3 chosen = 0.0;
     float chosenWeight = 0.0;
@@ -444,12 +501,12 @@ float3 fromTheLights(Surface surface, Lobes lobes, uint candidates, inout Chance
 
     if (chosenWeight <= 0.0)
     {
-        return 0.0;
+        return Aimed.atNothing();
     }
 
     float3 light = chosen * (together / (float(candidates) * chosenWeight));
 
-    return light * reachingTheLight(surface.leftToward(toward), toward, far, chance);
+    return Aimed.atALight(light, surface.leftToward(toward), toward, far);
 }
 
 public struct Sunlit
@@ -482,6 +539,11 @@ float3 somewhereInTheSun(inout Chance chance)
         float3(sine * cos(around), sine * sin(around), cosine));
 }
 
+bool mayTheSunReach(Surface surface, Lobes lobes, float3 toward)
+{
+    return surface.mayBeLitFrom(toward) && densityOf(lobes, toward) > 0.0;
+}
+
 public Sunlit sunlightOn(Surface surface, Lobes lobes, inout Chance chance)
 {
     Sunlit sunlit;
@@ -490,7 +552,7 @@ public Sunlit sunlightOn(Surface surface, Lobes lobes, inout Chance chance)
     sunlit.light = 0.0;
     sunlit.reached = 0.0;
 
-    if (!surface.mayBeLitFrom(sunlit.toward) || densityOf(lobes, sunlit.toward) <= 0.0)
+    if (!mayTheSunReach(surface, lobes, sunlit.toward))
     {
         return sunlit;
     }
@@ -506,20 +568,43 @@ public bool isSunlit(float3 place)
     return luminance(sunlightAt(place)) > 0.0;
 }
 
-float3 fromTheSun(Surface surface, Lobes lobes, inout Chance chance)
+Aimed atTheSun(Surface surface, Lobes lobes, inout Chance chance)
 {
-    Sunlit sunlit = sunlightOn(surface, lobes, chance);
+    float3 toward = somewhereInTheSun(chance);
 
-    return sunlit.light * scatteredBy(lobes, sunlit.toward);
+    if (!mayTheSunReach(surface, lobes, toward))
+    {
+        return Aimed.atNothing();
+    }
+
+    return Aimed.atTheSun(
+        sunlightToward(surface.place, lobes, toward) * scatteredBy(lobes, toward),
+        surface.leftToward(toward),
+        toward);
 }
 
 public float3 arrivingAt(Surface surface, Lobes lobes, uint candidates, inout Chance chance)
 {
-    float3 light = isSunlit(surface.place) ? fromTheSun(surface, lobes, chance) : float3(0.0);
+    float3 light = 0.0;
 
-    if (frame.lights > 0)
+    [loop]
+    for (uint turn = 0; turn < AT_THE_SUN_AND_THE_LIGHTS; turn++)
     {
-        light += fromTheLights(surface, lobes, candidates, chance);
+        Aimed aimed = Aimed.atNothing();
+
+        if (turn == AT_THE_SUN)
+        {
+            if (isSunlit(surface.place))
+            {
+                aimed = atTheSun(surface, lobes, chance);
+            }
+        }
+        else if (frame.lights > 0)
+        {
+            aimed = atTheLights(surface, lobes, candidates, chance);
+        }
+
+        light += aimed.reached(chance);
     }
 
     return light;
@@ -583,42 +668,33 @@ struct InTheFog
         }
     }
 
-    float3 reachedOver(uint candidates, inout Chance chance)
+    Aimed chosenOf(uint candidates)
     {
-        if (strength <= 0.0)
-        {
-            return 0.0;
-        }
-
-        return light * (together / (float(candidates) * strength))
-            * reachingTheLight(place, toward, far, chance);
+        return strength > 0.0
+            ? Aimed.atALight(light * (together / (float(candidates) * strength)), place, toward, far)
+            : Aimed.atNothing();
     }
 };
 
-float3 fromTheSunInTheFog(Met met, float3 place, float3 along, inout Chance chance)
+Aimed atTheSunFromTheFog(Met met, float3 place, float3 along, inout Chance chance)
 {
     if (!isSunlit(place))
     {
-        return 0.0;
+        return Aimed.atNothing();
     }
 
     float3 toward = somewhereInTheSun(chance);
     float turned = met.phase(dot(along, toward));
 
-    return sunlightAt(place) * met.colour() * (turned * met.weight)
-        * heeded(1.0 / frame.solidAngleOfTheSun, turned)
-        * reaching(place, toward, WITHOUT_END, chance);
+    return Aimed.atTheSun(
+        sunlightAt(place) * met.colour() * (turned * met.weight)
+            * heeded(1.0 / frame.solidAngleOfTheSun, turned),
+        place,
+        toward);
 }
 
-float3 arrivingInTheFog(Met met, float3 place, float3 along, uint candidates, inout Chance chance)
+Aimed atTheLightsFromTheFog(Met met, float3 place, float3 along, uint candidates, inout Chance chance)
 {
-    float3 light = fromTheSunInTheFog(met, place, along, chance);
-
-    if (frame.lights == 0)
-    {
-        return light;
-    }
-
     InTheFog found = InTheFog.nothing();
 
     for (uint candidate = 0; candidate < candidates; candidate++)
@@ -626,18 +702,35 @@ float3 arrivingInTheFog(Met met, float3 place, float3 along, uint candidates, in
         found.considers(candidate, candidates, met, place, along, chance);
     }
 
-    return light + found.reachedOver(candidates, chance);
+    return found.chosenOf(candidates);
 }
 
-float3 fromTheLightsAlongTheFog(float3 along, float far, uint candidates, inout Chance chance, out float from)
+float3 arrivingInTheFog(Met met, float3 place, float3 along, uint candidates, inout Chance chance)
 {
-    from = 0.0;
+    float3 light = 0.0;
 
-    if (frame.lights == 0)
+    [loop]
+    for (uint turn = 0; turn < AT_THE_SUN_AND_THE_LIGHTS; turn++)
     {
-        return 0.0;
+        Aimed aimed = Aimed.atNothing();
+
+        if (turn == AT_THE_SUN)
+        {
+            aimed = atTheSunFromTheFog(met, place, along, chance);
+        }
+        else if (frame.lights > 0)
+        {
+            aimed = atTheLightsFromTheFog(met, place, along, candidates, chance);
+        }
+
+        light += aimed.reached(chance);
     }
 
+    return light;
+}
+
+Aimed atTheLightsAlongTheFog(float3 along, float far, uint candidates, inout Chance chance)
+{
     InTheFog found = InTheFog.nothing();
 
     for (uint candidate = 0; candidate < candidates; candidate++)
@@ -647,9 +740,7 @@ float3 fromTheLightsAlongTheFog(float3 along, float far, uint candidates, inout 
         found.considers(candidate, candidates, met, along * met.far, along, chance);
     }
 
-    from = length(found.place);
-
-    return found.reachedOver(candidates, chance);
+    return found.chosenOf(candidates);
 }
 
 public struct Ray
@@ -971,17 +1062,29 @@ public Glimpsed scatteredTowardTheEye(float3 along, float far, uint bounces, ino
 
     float3 place = along * met.far;
 
-    float from;
-    float3 sun = fromTheSunInTheFog(met, place, along, chance);
-    float3 lamps = fromTheLightsAlongTheFog(
-        along,
-        far,
-        frame.candidates * CANDIDATES_OF_THE_FOG,
-        chance,
-        from);
+    float brightest = 0.0;
 
-    found.straight = sun + lamps;
-    found.far = luminance(lamps) > luminance(sun) ? from : met.far;
+    [loop]
+    for (uint turn = 0; turn < AT_THE_SUN_AND_THE_LIGHTS; turn++)
+    {
+        Aimed aimed = Aimed.atNothing();
+
+        if (turn == AT_THE_SUN)
+        {
+            aimed = atTheSunFromTheFog(met, place, along, chance);
+        }
+        else if (frame.lights > 0)
+        {
+            aimed = atTheLightsAlongTheFog(along, far, frame.candidates * CANDIDATES_OF_THE_FOG, chance);
+        }
+
+        float3 light = aimed.reached(chance);
+        float bright = luminance(light);
+
+        found.straight += light;
+        found.far = turn != AT_THE_SUN && bright > brightest ? length(aimed.from) : found.far;
+        brightest = bright;
+    }
 
     if (bounces > 0)
     {
