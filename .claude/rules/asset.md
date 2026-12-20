@@ -188,7 +188,9 @@ again; **half of `UNSEEN`**, 0.05 dB for as much.
   (`Library`), so cooking is incremental with no list to keep, the same picture is stored once, and
   the folder can be thrown away. `TEXTURES_COOKED_AS` or `MODELS_COOKED_AS` is raised when the cook
   would make something else of the same source, apart so that meshes cooked anew leave the textures
-  be. A model already cooked names the textures it was cooked with, and goes on with those until it is cooked again.
+  be. A model holds the names of its textures, so the version of both is in its own name, and one already cooked takes up
+  better textures by being cooked again
+  (`a_model_is_cooked_again_when_either_it_or_its_textures_would_be_cooked_otherwise`).
   A model is named by its document and by the length and time of every file it links to, since
   reading two gigabytes to see that nothing changed is what a library is for avoiding.
 - **Every stored file starts with one header** (`stored.rs`): what wrote it, its `Kind`, its

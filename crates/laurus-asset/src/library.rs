@@ -72,6 +72,12 @@ fn named(kind: &[u8], cooked_as: u32, parts: &[&[u8]]) -> [u8; BYTES_OF_A_NAME] 
     *hasher.finalize().as_bytes()
 }
 
+fn name_of_a_model([model, textures]: [u32; 2], source: &[&[u8]]) -> [u8; BYTES_OF_A_NAME] {
+    let textures = textures.to_le_bytes();
+
+    named(b"model", model, &[&[&textures[..]], source].concat())
+}
+
 impl Library {
     pub fn in_folder(folder: impl Into<PathBuf>) -> Self {
         Self {
@@ -191,7 +197,7 @@ impl Library {
     ) -> Result<Cooked<Model>> {
         self.wanted.still()?;
 
-        let name = named(b"model", MODELS_COOKED_AS, source);
+        let name = name_of_a_model([MODELS_COOKED_AS, TEXTURES_COOKED_AS], source);
         let path = self.path_of_model(&name);
         let before =
             read_stored(&path, Kind::Model, model::STEPS).and_then(|bytes| Model::unpacked(&bytes));
@@ -222,5 +228,20 @@ impl Library {
             tidied: Some(tidied),
             it,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::name_of_a_model;
+
+    #[test]
+    fn a_model_is_cooked_again_when_either_it_or_its_textures_would_be_cooked_otherwise() {
+        let source: &[&[u8]] = &[b"a document", b"a buffer"];
+        let name = name_of_a_model([5, 5], source);
+
+        assert_eq!(name, name_of_a_model([5, 5], source));
+        assert_ne!(name, name_of_a_model([6, 5], source));
+        assert_ne!(name, name_of_a_model([5, 6], source));
     }
 }
