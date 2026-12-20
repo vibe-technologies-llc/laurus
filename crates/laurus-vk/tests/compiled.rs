@@ -2,7 +2,8 @@ use std::{
     fs,
     path::{Path, PathBuf},
     process,
-    sync::atomic::{AtomicU32, Ordering},
+    sync::atomic::{AtomicU32, AtomicUsize, Ordering},
+    thread,
 };
 
 use laurus_platform::Size;
@@ -10,6 +11,7 @@ use laurus_vk::{
     Canvas, Compute, Device, Error, Format, Graph, Instance, Pipeline, Recorder, Validation,
     shader::{Entry, Program},
 };
+use parking_lot::{RwLock, RwLockWriteGuard};
 
 use crate::{filled, gpu_is_skipped, grown, shaders};
 
@@ -309,4 +311,86 @@ fn what_is_made_after_those_compiled_together_is_compiled_at_once() {
 
         draws_with(device, &flat, &grow);
     });
+}
+
+static COMPILES: RwLock<()> = RwLock::new(());
+
+fn nothing_compiles_behind() -> RwLockWriteGuard<'static, ()> {
+    static HELD_UP: AtomicUsize = AtomicUsize::new(0);
+
+    let held = COMPILES.write();
+
+    rayon::spawn_broadcast(|_| {
+        HELD_UP.fetch_add(1, Ordering::Relaxed);
+        drop(COMPILES.read());
+    });
+
+    while HELD_UP.load(Ordering::Relaxed) < rayon::current_num_threads() {
+        thread::yield_now();
+    }
+
+    held
+}
+
+#[test]
+fn pipelines_compiled_behind_are_drawn_with_before_their_turn_came_and_all_are_kept() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let [in_turn, behind] = [(); 2].map(|()| Scratch::new());
+
+    started_making(&in_turn, &shaders::DIGEST, |device| {
+        all_computed_on(device).expect("pipelines");
+        flat_on(device).expect("a pipeline");
+    });
+
+    started_making(&behind, &shaders::DIGEST, |device| {
+        let held = nothing_compiles_behind();
+
+        let ((flat, computed), mut compiling) = device
+            .compiling_behind(|device| Ok::<_, Error>((flat_on(device)?, all_computed_on(device)?)))
+            .expect("pipelines");
+
+        draws_with(device, &flat, &computed[0]);
+
+        assert!(!compiling.is_done().expect("nothing wrong"));
+
+        drop(held);
+
+        while !compiling.is_done().expect("nothing wrong") {
+            thread::yield_now();
+        }
+    });
+
+    assert!(
+        behind.bytes_kept().abs_diff(in_turn.bytes_kept()) < MOST_PADDING,
+        "{} bytes and {} in turn",
+        behind.bytes_kept(),
+        in_turn.bytes_kept()
+    );
+}
+
+#[test]
+fn pipelines_given_up_before_their_turn_came_are_not_compiled() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let [given_up, whole] = [(); 2].map(|()| Scratch::new());
+
+    started_making(&whole, &shaders::DIGEST, |device| {
+        grow_on(device).expect("a pipeline");
+    });
+
+    started_making(&given_up, &shaders::DIGEST, |device| {
+        let held = nothing_compiles_behind();
+
+        let (_, compiling) = device.compiling_behind(all_computed_on).expect("pipelines");
+
+        compiling.give_up();
+        drop(held);
+    });
+
+    assert!(given_up.bytes_kept() < whole.bytes_kept());
 }

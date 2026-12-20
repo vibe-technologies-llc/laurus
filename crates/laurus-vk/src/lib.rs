@@ -37,6 +37,7 @@ mod version;
 
 pub use crate::{
     binding::Sampler,
+    compiling::Behind,
     device::{Description, Device, Kind},
     error::{Call, Error, Memory, Op, Refusals, Refused, Result},
     format::Format,

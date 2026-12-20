@@ -1,13 +1,19 @@
 use std::{
     cmp::Reverse,
-    mem,
-    sync::{Arc, Weak},
+    mem, panic,
+    sync::{
+        Arc, Weak,
+        atomic::{AtomicBool, Ordering},
+    },
+    thread::{Builder, JoinHandle},
 };
 
 use parking_lot::Mutex;
 use rayon::prelude::*;
 
 use crate::{binding::Laid, device::Device, error::Error};
+
+const COMPILES_BEHIND: &str = "laurus-compiles";
 
 type Declared = Mutex<Vec<Arc<Laid>>>;
 
@@ -59,23 +65,118 @@ fn side_by_side<T: Sync, E: Send>(
     first_declared_that_failed.map_or(Ok(()), |(_, wrong)| Err(wrong))
 }
 
+fn compiled_side_by_side(declared: &[Arc<Laid>], is_given_up: &AtomicBool) -> Result<(), Error> {
+    side_by_side(
+        declared,
+        |laid| laid.spirv.len(),
+        |laid| {
+            if is_given_up.load(Ordering::Relaxed) {
+                return Ok(());
+            }
+
+            laid.compiled().map(drop)
+        },
+    )
+}
+
+pub struct Behind {
+    compiles: Option<JoinHandle<Result<(), Error>>>,
+    is_given_up: Arc<AtomicBool>,
+}
+
+impl Behind {
+    fn doing(
+        compiles: impl FnOnce(&AtomicBool) -> Result<(), Error> + Send + 'static,
+    ) -> Result<Self, Error> {
+        let is_given_up = Arc::new(AtomicBool::new(false));
+        let heeded = Arc::clone(&is_given_up);
+
+        let compiles = Builder::new()
+            .name(COMPILES_BEHIND.to_owned())
+            .spawn(move || compiles(&heeded))
+            .map_err(|source| Error::NoThreadToCompileOn { source })?;
+
+        Ok(Self {
+            compiles: Some(compiles),
+            is_given_up,
+        })
+    }
+
+    pub fn is_done(&mut self) -> Result<bool, Error> {
+        if self
+            .compiles
+            .as_ref()
+            .is_some_and(|compiles| !compiles.is_finished())
+        {
+            return Ok(false);
+        }
+
+        if let Some(compiles) = self.compiles.take() {
+            compiles
+                .join()
+                .unwrap_or_else(|why| panic::resume_unwind(why))?;
+        }
+
+        Ok(true)
+    }
+
+    pub fn give_up(&self) {
+        self.is_given_up.store(true, Ordering::Relaxed);
+    }
+}
+
+impl Drop for Behind {
+    fn drop(&mut self) {
+        self.give_up();
+
+        if let Some(compiles) = self.compiles.take() {
+            compiles.join().ok();
+        }
+    }
+}
+
 impl Device {
-    pub fn compiling_together<T, E: From<Error>>(
+    fn declaring<T, E>(
         &self,
         declares: impl FnOnce(&Self) -> Result<T, E>,
-    ) -> Result<T, E> {
+    ) -> Result<(T, Vec<Arc<Laid>>), E> {
         let declared = Arc::new(Declared::default());
 
         let made = declares(&self.compiling(Compiling::Together(Arc::downgrade(&declared))))?;
         let declared = mem::take(&mut *declared.lock());
 
-        side_by_side(
-            &declared,
-            |laid| laid.spirv.len(),
-            |laid| laid.compiled().map(drop),
-        )?;
+        Ok((made, declared))
+    }
+
+    pub fn compiling_together<T, E: From<Error>>(
+        &self,
+        declares: impl FnOnce(&Self) -> Result<T, E>,
+    ) -> Result<T, E> {
+        let (made, declared) = self.declaring(declares)?;
+
+        compiled_side_by_side(&declared, &AtomicBool::new(false))?;
 
         Ok(made)
+    }
+
+    pub fn compiling_behind<T, E: From<Error>>(
+        &self,
+        declares: impl FnOnce(&Self) -> Result<T, E>,
+    ) -> Result<(T, Behind), E> {
+        let (made, declared) = self.declaring(declares)?;
+        let device = self.clone();
+
+        let behind = Behind::doing(move |is_given_up| {
+            compiled_side_by_side(&declared, is_given_up)?;
+
+            if !is_given_up.load(Ordering::Relaxed) {
+                device.keep_what_is_compiled();
+            }
+
+            Ok(())
+        })?;
+
+        Ok((made, behind))
     }
 
     #[must_use]
@@ -86,9 +187,16 @@ impl Device {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+        mpsc,
+    };
+
     use parking_lot::Mutex;
 
-    use super::side_by_side;
+    use super::{Behind, side_by_side};
+    use crate::error::Error;
 
     const LENGTHS: [usize; 6] = [3, 9, 1, 40, 2, 7];
 
@@ -128,5 +236,60 @@ mod tests {
 
             assert_eq!(told, Err(1));
         }
+    }
+
+    #[test]
+    fn what_compiles_behind_is_done_once_it_ended_and_not_before() {
+        let (goes_on, waits) = mpsc::channel();
+
+        let mut behind = Behind::doing(move |_| {
+            waits.recv().ok();
+
+            Ok(())
+        })
+        .expect("a thread");
+
+        for _ in 0..100 {
+            assert!(!behind.is_done().expect("nothing wrong"));
+        }
+
+        goes_on.send(()).expect("one that waits");
+
+        while !behind.is_done().expect("nothing wrong") {}
+
+        assert!(behind.is_done().expect("nothing wrong"));
+    }
+
+    #[test]
+    fn what_fails_to_compile_behind_is_told_to_who_asks_after_it() {
+        let mut behind = Behind::doing(|_| Err(Error::NoPresentableFormat)).expect("a thread");
+
+        let told = loop {
+            match behind.is_done() {
+                Ok(false) => {}
+                told => break told,
+            }
+        };
+
+        assert!(matches!(told, Err(Error::NoPresentableFormat)));
+    }
+
+    #[test]
+    fn letting_go_of_what_compiles_behind_gives_it_up_and_waits_for_it() {
+        let has_ended = Arc::new(AtomicBool::new(false));
+        let ends = Arc::clone(&has_ended);
+
+        let behind = Behind::doing(move |is_given_up| {
+            while !is_given_up.load(Ordering::Relaxed) {}
+
+            ends.store(true, Ordering::Relaxed);
+
+            Ok(())
+        })
+        .expect("a thread");
+
+        drop(behind);
+
+        assert!(has_ended.load(Ordering::Relaxed));
     }
 }

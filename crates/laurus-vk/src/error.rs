@@ -30,6 +30,11 @@ pub enum Error {
         #[source]
         source: io::Error,
     },
+    #[error("no thread could be started to compile pipelines on")]
+    NoThreadToCompileOn {
+        #[source]
+        source: io::Error,
+    },
     #[error("the Vulkan loader does not offer {}", name.to_string_lossy())]
     InstanceExtensionMissing { name: &'static CStr },
     #[error("no Vulkan device here can run laurus{refused}")]
