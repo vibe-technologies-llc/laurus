@@ -102,6 +102,15 @@ const VERSIONS_OF_LIBRARIES: &[&str] =
 const FONTS: &[&str] = &["a_font_of_any_bytes_writes_words_or_is_refused"];
 const WORDS: &[&str] = &["words_of_any_letters_are_shaped_gone_through_and_written_into"];
 
+const DATAGRAMS: &[&str] = &[
+    "a_datagram_of_any_bytes_is_read_as_it_was_written_or_refused",
+    "frames_of_any_bytes_keep_a_link_within_its_bounds",
+    "an_endpoint_given_any_datagram_keeps_no_more_than_one_caller_of_it",
+];
+const LOBBIES: &[&str] =
+    &["what_a_rendezvous_is_asked_and_told_in_any_bytes_is_read_as_it_was_written_or_refused"];
+const KEYS: &[&str] = &["a_key_of_any_bytes_is_a_key_or_refused"];
+
 const DECODERS: &[(&str, Answer<'static, Why>)] = &[
     ("laurus-asset/src/block.rs", TriedBy(TEXTURES)),
     ("laurus-asset/src/dds.rs", TriedBy(TEXTURES)),
@@ -174,6 +183,11 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
     ("laurus-input/src/source.rs", TriedBy(BINDINGS)),
     ("laurus-input/src/written.rs", TriedBy(BINDINGS)),
     ("laurus-interface/src/faces.rs", TriedBy(FONTS)),
+    ("laurus-net/src/endpoint.rs", TriedBy(DATAGRAMS)),
+    ("laurus-net/src/key.rs", TriedBy(KEYS)),
+    ("laurus-net/src/link.rs", TriedBy(DATAGRAMS)),
+    ("laurus-net/src/lobby.rs", TriedBy(LOBBIES)),
+    ("laurus-net/src/wire.rs", TriedBy(DATAGRAMS)),
     ("laurus-interface/src/pen.rs", TriedBy(FONTS)),
     ("laurus-interface/src/typed.rs", TriedBy(WORDS)),
     ("laurus-pe/src/image.rs", TriedBy(LIBRARIES_OF_OTHERS)),

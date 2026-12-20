@@ -51,6 +51,7 @@ const ALLOWED: Allowed<'static> = &[
             "laurus-fuzz",
         ],
     ),
+    ("laurus-net", &["laurus-fuzz"]),
     ("laurus-physics", &["laurus-core", "laurus-scene"]),
     (
         "laurus-interface",

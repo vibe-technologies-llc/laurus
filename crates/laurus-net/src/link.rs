@@ -1,0 +1,459 @@
+use std::{
+    collections::{BTreeMap, VecDeque},
+    time::{Duration, Instant},
+};
+
+use crate::{
+    error::{Error, Result},
+    wire::{Channel, Frame, LARGEST_MESSAGE, PART_BYTES, Piece, ROOM_FOR_PIECES},
+};
+
+const FIRST_SEQUENCE: u64 = 1;
+const ACKS_KEPT: u64 = 64;
+const REPLAY_WINDOW: u64 = 1024;
+const WORDS_OF_THE_WINDOW: usize = (REPLAY_WINDOW / 64) as usize;
+const FIRST_ROUND_TRIP: Duration = Duration::from_millis(100);
+const SOONEST_RESEND: Duration = Duration::from_millis(20);
+const LATEST_RESEND: Duration = Duration::from_secs(1);
+const RESENT_AFTER_ROUND_TRIPS: f64 = 1.5;
+const ROUND_TRIP_HEEDS_THE_NEWEST_BY: f64 = 0.125;
+const KEEPS_ALIVE_EVERY: Duration = Duration::from_millis(250);
+const MESSAGES_AHEAD_TAKEN: u64 = 1024;
+const MOST_BYTES_WAITING: usize = 4 * LARGEST_MESSAGE;
+const MOST_IN_FLIGHT: usize = 4096;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Received {
+    pub channel: Channel,
+    pub bytes: Vec<u8>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Heard {
+    Messages(Vec<Received>),
+    Closed(Vec<Received>),
+    Replayed,
+    Nonsense,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Window {
+    highest: u64,
+    seen: [u64; WORDS_OF_THE_WINDOW],
+}
+
+struct Flight {
+    sent: Instant,
+    parts: Vec<Piece>,
+}
+
+struct Assembly {
+    parts: Vec<Option<Vec<u8>>>,
+    have: usize,
+}
+
+pub struct Link {
+    next_sequence: u64,
+    window: Window,
+    in_flight: BTreeMap<u64, Flight>,
+    waiting: VecDeque<Piece>,
+    unreliable: VecDeque<Vec<u8>>,
+    sequenced: Option<(u64, Vec<u8>)>,
+    next_message: u64,
+    next_sequenced: u64,
+    delivered_up_to: u64,
+    assembling: BTreeMap<u64, Assembly>,
+    bytes_waiting: usize,
+    last_sequenced: u64,
+    round_trip: Duration,
+    owes_an_ack: bool,
+    closes: bool,
+    last_sent: Option<Instant>,
+}
+
+impl Window {
+    const fn new() -> Self {
+        Self {
+            highest: 0,
+            seen: [0; WORDS_OF_THE_WINDOW],
+        }
+    }
+
+    fn bit(sequence: u64) -> (usize, u64) {
+        let at = sequence % REPLAY_WINDOW;
+
+        ((at / 64) as usize, 1 << (at % 64))
+    }
+
+    fn takes(&mut self, sequence: u64) -> bool {
+        if sequence == 0 || sequence + REPLAY_WINDOW <= self.highest {
+            return false;
+        }
+
+        if sequence > self.highest {
+            let forgotten = (sequence - self.highest).min(REPLAY_WINDOW);
+
+            for gone in 1..=forgotten {
+                let (word, bit) = Self::bit(self.highest + gone);
+
+                self.seen[word] &= !bit;
+            }
+
+            self.highest = sequence;
+        }
+
+        let (word, bit) = Self::bit(sequence);
+
+        let was_seen = self.seen[word] & bit != 0;
+
+        self.seen[word] |= bit;
+        !was_seen
+    }
+
+    fn has_seen(&self, sequence: u64) -> bool {
+        if sequence == 0 || sequence > self.highest || sequence + REPLAY_WINDOW <= self.highest {
+            return false;
+        }
+
+        let (word, bit) = Self::bit(sequence);
+
+        self.seen[word] & bit != 0
+    }
+
+    fn acks(&self) -> u64 {
+        (1..=ACKS_KEPT)
+            .filter(|back| self.highest > *back && self.has_seen(self.highest - back))
+            .fold(0, |acks, back| acks | 1 << (back - 1))
+    }
+}
+
+impl Link {
+    pub fn new() -> Self {
+        Self {
+            next_sequence: FIRST_SEQUENCE,
+            window: Window::new(),
+            in_flight: BTreeMap::new(),
+            waiting: VecDeque::new(),
+            unreliable: VecDeque::new(),
+            sequenced: None,
+            next_message: 0,
+            next_sequenced: 1,
+            delivered_up_to: 0,
+            assembling: BTreeMap::new(),
+            bytes_waiting: 0,
+            last_sequenced: 0,
+            round_trip: FIRST_ROUND_TRIP,
+            owes_an_ack: false,
+            closes: false,
+            last_sent: None,
+        }
+    }
+
+    pub const fn round_trip(&self) -> Duration {
+        self.round_trip
+    }
+
+    pub fn send(&mut self, channel: Channel, bytes: &[u8]) -> Result<()> {
+        let most = match channel {
+            Channel::Unreliable | Channel::Sequenced => PART_BYTES,
+            Channel::Reliable => LARGEST_MESSAGE,
+        };
+
+        if bytes.len() > most {
+            return Err(Error::TooLarge {
+                length: bytes.len(),
+                most,
+            });
+        }
+
+        match channel {
+            Channel::Unreliable => self.unreliable.push_back(bytes.to_vec()),
+
+            Channel::Sequenced => {
+                self.sequenced = Some((self.next_sequenced, bytes.to_vec()));
+                self.next_sequenced += 1;
+            }
+
+            Channel::Reliable => {
+                let parts = bytes.len().div_ceil(PART_BYTES).max(1);
+                let message = self.next_message;
+
+                self.next_message += 1;
+
+                for part in 0..parts {
+                    let begins = part * PART_BYTES;
+                    let ends = (begins + PART_BYTES).min(bytes.len());
+
+                    self.waiting.push_back(Piece::Reliable {
+                        message,
+                        part: u16::try_from(part).unwrap_or(u16::MAX),
+                        parts: u16::try_from(parts).unwrap_or(u16::MAX),
+                        bytes: bytes[begins..ends].to_vec(),
+                    });
+                }
+            }
+        }
+
+        Ok(())
+    }
+
+    pub fn close(&mut self) {
+        self.closes = true;
+    }
+
+    fn resend_after(&self) -> Duration {
+        self.round_trip
+            .mul_f64(RESENT_AFTER_ROUND_TRIPS)
+            .clamp(SOONEST_RESEND, LATEST_RESEND)
+    }
+
+    fn lost(&mut self, now: Instant) {
+        let after = self.resend_after();
+        let lost: Vec<u64> = self
+            .in_flight
+            .iter()
+            .filter(|(_, flight)| now.duration_since(flight.sent) >= after)
+            .map(|(sequence, _)| *sequence)
+            .collect();
+
+        for sequence in lost.into_iter().rev() {
+            if let Some(flight) = self.in_flight.remove(&sequence) {
+                for part in flight.parts.into_iter().rev() {
+                    self.waiting.push_front(part);
+                }
+            }
+        }
+    }
+
+    fn has_more(&self) -> bool {
+        !self.waiting.is_empty()
+            || !self.unreliable.is_empty()
+            || self.sequenced.is_some()
+            || self.closes
+    }
+
+    pub fn frames(&mut self, now: Instant) -> Vec<(u64, Vec<u8>)> {
+        self.lost(now);
+
+        let is_quiet_too_long = self
+            .last_sent
+            .is_none_or(|last| now.duration_since(last) >= KEEPS_ALIVE_EVERY);
+        let mut frames = Vec::new();
+
+        while self.has_more() || (frames.is_empty() && (self.owes_an_ack || is_quiet_too_long)) {
+            if self.in_flight.len() >= MOST_IN_FLIGHT && !self.waiting.is_empty() {
+                break;
+            }
+
+            let mut frame = Frame {
+                ack: self.window.highest,
+                acks: self.window.acks(),
+                pieces: Vec::new(),
+            };
+            let mut room = ROOM_FOR_PIECES;
+            let mut reliable = Vec::new();
+
+            if let Some((number, bytes)) = self.sequenced.take() {
+                let piece = Piece::Sequenced { number, bytes };
+
+                room -= piece.room();
+                frame.pieces.push(piece);
+            }
+
+            while let Some(part) = self.waiting.front() {
+                if part.room() > room {
+                    break;
+                }
+
+                room -= part.room();
+
+                if let Some(part) = self.waiting.pop_front() {
+                    reliable.push(part.clone());
+                    frame.pieces.push(part);
+                }
+            }
+
+            while let Some(bytes) = self.unreliable.front() {
+                let piece = Piece::Unreliable(bytes.clone());
+
+                if piece.room() > room {
+                    break;
+                }
+
+                room -= piece.room();
+                self.unreliable.pop_front();
+                frame.pieces.push(piece);
+            }
+
+            if self.closes && self.waiting.is_empty() {
+                frame.pieces.push(Piece::Close);
+                self.closes = false;
+            }
+
+            let sequence = self.next_sequence;
+
+            self.next_sequence += 1;
+
+            if !reliable.is_empty() {
+                self.in_flight.insert(
+                    sequence,
+                    Flight {
+                        sent: now,
+                        parts: reliable,
+                    },
+                );
+            }
+
+            frames.push((sequence, frame.written()));
+        }
+
+        if !frames.is_empty() {
+            self.owes_an_ack = false;
+            self.last_sent = Some(now);
+        }
+
+        frames
+    }
+
+    fn acked(&mut self, ack: u64, acks: u64, now: Instant) {
+        let is_acked = |sequence: u64| {
+            sequence == ack
+                || (sequence < ack
+                    && ack - sequence <= ACKS_KEPT
+                    && acks & 1 << (ack - sequence - 1) != 0)
+        };
+        let acked: Vec<u64> = self
+            .in_flight
+            .range(..=ack)
+            .map(|(sequence, _)| *sequence)
+            .filter(|sequence| is_acked(*sequence))
+            .collect();
+
+        for sequence in acked {
+            if let Some(flight) = self.in_flight.remove(&sequence)
+                && sequence == ack
+            {
+                let took = now.duration_since(flight.sent);
+
+                self.round_trip = self
+                    .round_trip
+                    .mul_f64(1.0 - ROUND_TRIP_HEEDS_THE_NEWEST_BY)
+                    + took.mul_f64(ROUND_TRIP_HEEDS_THE_NEWEST_BY);
+            }
+        }
+    }
+
+    fn assembled(&mut self, message: u64, part: u16, parts: u16, bytes: Vec<u8>) -> bool {
+        let is_in_reach = message >= self.delivered_up_to
+            && message < self.delivered_up_to + MESSAGES_AHEAD_TAKEN;
+
+        if !is_in_reach {
+            return true;
+        }
+
+        let assembly = self.assembling.entry(message).or_insert_with(|| Assembly {
+            parts: vec![None; usize::from(parts)],
+            have: 0,
+        });
+
+        if assembly.parts.len() != usize::from(parts) {
+            return false;
+        }
+
+        let Some(slot) = assembly.parts.get_mut(usize::from(part)) else {
+            return false;
+        };
+
+        if slot.is_none() {
+            if self.bytes_waiting + bytes.len() > MOST_BYTES_WAITING {
+                return false;
+            }
+
+            self.bytes_waiting += bytes.len();
+            *slot = Some(bytes);
+            assembly.have += 1;
+        }
+
+        true
+    }
+
+    fn delivered(&mut self, into: &mut Vec<Received>) {
+        while let Some(assembly) = self.assembling.get(&self.delivered_up_to) {
+            if assembly.have != assembly.parts.len() {
+                break;
+            }
+
+            let Some(assembly) = self.assembling.remove(&self.delivered_up_to) else {
+                break;
+            };
+            let bytes: Vec<u8> = assembly.parts.into_iter().flatten().flatten().collect();
+
+            self.bytes_waiting -= bytes.len();
+            self.delivered_up_to += 1;
+            into.push(Received {
+                channel: Channel::Reliable,
+                bytes,
+            });
+        }
+    }
+
+    pub fn heard(&mut self, sequence: u64, plain: &[u8], now: Instant) -> Heard {
+        let Some(frame) = Frame::read(plain) else {
+            return Heard::Nonsense;
+        };
+
+        if !self.window.takes(sequence) {
+            return Heard::Replayed;
+        }
+
+        self.acked(frame.ack, frame.acks, now);
+
+        let mut received = Vec::new();
+        let mut is_closed = false;
+
+        for piece in frame.pieces {
+            match piece {
+                Piece::Unreliable(bytes) => received.push(Received {
+                    channel: Channel::Unreliable,
+                    bytes,
+                }),
+
+                Piece::Sequenced { number, bytes } => {
+                    if number > self.last_sequenced {
+                        self.last_sequenced = number;
+                        received.push(Received {
+                            channel: Channel::Sequenced,
+                            bytes,
+                        });
+                    }
+                }
+
+                Piece::Reliable {
+                    message,
+                    part,
+                    parts,
+                    bytes,
+                } => {
+                    self.owes_an_ack = true;
+
+                    if !self.assembled(message, part, parts, bytes) {
+                        return Heard::Nonsense;
+                    }
+                }
+
+                Piece::Close => is_closed = true,
+            }
+        }
+
+        self.delivered(&mut received);
+
+        if is_closed {
+            Heard::Closed(received)
+        } else {
+            Heard::Messages(received)
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

@@ -168,6 +168,12 @@ neither of the first two well, and egui stays out of games. The signs built in a
 editor's fixed-width ones JetBrains Mono 2.304: the regular weight of each as its makers released it, under
 the SIL Open Font License, which lies beside it in the `fonts` folder of `laurus-interface` and `laurus-editor`.
 
+The network is our own protocol over UDP, sealed by **`snow`**'s Noise with its pure-Rust resolver (ChaCha20-Poly1305,
+BLAKE2s and `curve25519-dalek`), and its cookies by `blake3` (`net.md`). QUIC through `quinn` was passed over: its TLS is
+`rustls`, whose providers that are not pre-release build C or assembly (`ring`, `aws-lc-rs`), and `rustls-rustcrypto` is
+not yet released. `curve25519-dalek` is named by us only for its precomputed tables, without which 5.1.0 does not build
+on a machine with AVX-512's IFMA. Nothing waits on a socket: `std::net` alone, turned by the game.
+
 Each further one is argued in this list when it lands. The pure-Rust
 crate is tried first, every time.
 

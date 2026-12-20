@@ -24,6 +24,7 @@ Rules live in `.claude/rules/` and load where their `paths:` match:
 | `interface.md` | `laurus-interface`, `laurus-runtime`, `scenes` | panels, words, pictures, labels and buttons as parts, their layout, how buttons are heard, fonts |
 | `editor.md` | `laurus-editor` | the document and its deeds, the frame of the editor, the toolkit and what it is drawn by, the viewport and its handles, how the editor is tested and looked at |
 | `sound.md` | `laurus-audio`, `laurus-pipewire`, `laurus-runtime`, `scenes` | the mixer and its real-time rules, what a place does to a sound, sounds in a world, the PipeWire sink, the hosted server sound tests run in |
+| `net.md` | `laurus-net` | the network: datagrams and the Noise handshake, cookies, the link and its channels, a rendezvous and its relay |
 | `platform.md` | `laurus-platform`, `laurus-wayland`, `laurus-evdev`, `laurus-input` | the platform seam (the pumped window, sizes and scale, events, physical keys), pads and the players who have them, the native Wayland client and why libwayland stays, protocols, the hosted compositor window tests run in, Windows later |
 
 ## Project
@@ -65,7 +66,7 @@ wholesale: its lessons are the *Settled* list below and the invariants in `rende
 
 ## Architecture
 
-Twenty-two crates, most of them skeletons until their first code lands. `laurus-core` is the
+Twenty-three crates, most of them skeletons until their first code lands. `laurus-core` is the
 only universal dependency. A crate declares a dependency when its code imports it, never before.
 
 ```
@@ -93,6 +94,8 @@ laurus-editor     bin: the editor, egui drawn through the renderer's overlay
   ├── laurus-color      primaries, transfer functions, image descriptions, gamut maths
   └── laurus-core       vocabulary two mutually blind crates share
 
+laurus-net        the network: a sealed protocol over UDP, its channels, a rendezvous and a
+                  relay; reaches no workspace crate
 laurus-fuzz       for tests alone: breaks the input a decoder is given and watches what it does;
                   reaches no workspace crate
 xtask             bin and lib: the checks (`cargo xtask`); reaches no workspace crate

@@ -176,8 +176,10 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [S] **A walk that does more, further** (`physics.md`): a save made on a ladder that comes back holding it; something
   loose, as a raft, climbed onto out of the water; and a `fluid` in the lake of `valley`, which is walked through on
   its bed.
-- [L] **Networking**: an authoritative server with replication, encrypted and authenticated
-  from the first packet (hans shipped neither).
+- [L] **Networking, further** (`net.md`): the transport is there, sealed from the first packet, with a rendezvous and
+  a relay. Left: an authoritative server that replicates parts through the registry to who is near them, input taken
+  on a step of its own, what is played predicted and put right, `laurus serve` and `laurus rendezvous`, and a game's own
+  messages to scripts.
 
 ## Interface
 
