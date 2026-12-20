@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use laurus_core::{
-    BYTES_OF_A_CORNER, BYTES_OF_A_HOLD, Beside, Besides, Grid, Hold, MOST_SETS_BESIDE, Sets,
+    BYTES_OF_A_CORNER, BYTES_OF_A_HOLD, Beside, Besides, Edges, Grid, Hold, MOST_SETS_BESIDE, Sets,
     spot_of_a_corner,
 };
 
@@ -147,9 +147,16 @@ pub struct View {
     pub vertical_field: f32,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Edged {
+    pub texture: u32,
+    pub edges: Edges,
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Model {
     pub textures: Vec<[u8; BYTES_OF_A_NAME]>,
+    pub edged: Vec<Edged>,
     pub materials: Vec<Material>,
     pub meshes: Vec<Mesh>,
     pub placings: Vec<Placing>,
@@ -451,6 +458,14 @@ pub fn with_no_hierarchy(mut bytes: Vec<u8>) -> Result<Vec<u8>> {
     Ok(bytes)
 }
 
+pub fn with_textures_that_repeat(mut bytes: Vec<u8>) -> Result<Vec<u8>> {
+    const NO_TEXTURE_HAS_OTHER_EDGES: u32 = 0;
+
+    bytes.extend_from_slice(&NO_TEXTURE_HAS_OTHER_EDGES.to_le_bytes());
+
+    Ok(bytes)
+}
+
 pub fn with_nothing_beside_its_corners(mut bytes: Vec<u8>) -> Result<Vec<u8>> {
     const NO_MATERIAL_SAYS_WHAT_CAME_LATER: u32 = 0;
     const NO_MESH_SAYS_WHAT_STANDS_BESIDE: u32 = 0;
@@ -478,6 +493,13 @@ fn read_each_or_none<T, R>(
     }
 
     Ok(())
+}
+
+fn read_edged(reader: &mut Reader<'_>) -> Result<Edged> {
+    Ok(Edged {
+        texture: reader.number()?,
+        edges: Edges::numbered(reader.byte()?).ok_or_else(|| reader.unreadable())?,
+    })
 }
 
 fn read_besides(reader: &mut Reader<'_>) -> Result<Besides<Vec<u8>>> {
@@ -675,6 +697,11 @@ impl Model {
             writer.number(0);
         }
 
+        writer.each(&self.edged, |writer, edged| {
+            writer.number(edged.texture);
+            writer.byte(edged.edges.number());
+        });
+
         writer.done()
     }
 
@@ -696,16 +723,21 @@ impl Model {
 
     pub(crate) fn is_whole(&self) -> bool {
         let joints: Vec<usize> = self.meshes.iter().map(Mesh::joints).collect();
+        let textures = self.textures.len() + self.edged.len();
 
         self.materials.iter().all(|material| {
             material
                 .textures()
-                .all(|texture| (texture as usize) < self.textures.len())
+                .all(|texture| (texture as usize) < textures)
                 && material.sets.most() <= MOST_SETS_BESIDE
         }) && self
-            .meshes
+            .edged
             .iter()
-            .all(|mesh| (mesh.material as usize) < self.materials.len() && mesh.is_whole())
+            .all(|edged| (edged.texture as usize) < self.textures.len())
+            && self
+                .meshes
+                .iter()
+                .all(|mesh| (mesh.material as usize) < self.materials.len() && mesh.is_whole())
             && self.placings.iter().all(|placing| {
                 (placing.mesh as usize) < self.meshes.len() && self.is_followed(placing, &joints)
             })
@@ -725,6 +757,7 @@ impl Model {
 
                 reader.bytes()?.try_into().map_err(|_| unreadable)
             })?,
+            edged: Vec::new(),
             materials: reader.each(read_material)?,
             meshes: reader.each(|reader| {
                 Ok(Mesh {
@@ -789,6 +822,7 @@ impl Model {
             Hierarchy::read,
             |mesh, hierarchy| mesh.hierarchy = hierarchy,
         )?;
+        model.edged = reader.each(read_edged)?;
         reader.end()?;
 
         if model.is_whole() {
@@ -804,14 +838,14 @@ pub mod tests {
     use std::sync::Arc;
 
     use laurus_core::{
-        BYTES_OF_A_CORNER, BYTES_OF_A_HOLD, Beside, Besides, Corner, Grid, Hold, MOST_SETS_BESIDE,
-        Sets, packed_spot, packed_tint,
+        BYTES_OF_A_CORNER, BYTES_OF_A_HOLD, Beside, Besides, Corner, Edge, Edges, Grid, Hold,
+        MOST_SETS_BESIDE, Sets, packed_spot, packed_tint,
     };
 
     use super::{
-        Clump, Cut, Follows, Inside, Lamp, Light, Material, Mesh, Model, OneClump, Placing,
+        Clump, Cut, Edged, Follows, Inside, Lamp, Light, Material, Mesh, Model, OneClump, Placing,
         Reflects, RoughnessIn, Surface, Textured, View, with_every_mesh_in_one_clump,
-        with_no_hierarchy, with_nothing_beside_its_corners,
+        with_no_hierarchy, with_nothing_beside_its_corners, with_textures_that_repeat,
     };
     use crate::{
         clusters::Hierarchy,
@@ -831,7 +865,8 @@ pub mod tests {
 
     pub const BYTES_OF_THE_CLUMPS: usize = 4 + 4 + CLUMPS.len() * 8;
     pub const BYTES_OF_NOTHING_BESIDE: usize = 4 + 4;
-    pub const BYTES_OF_NO_HIERARCHY: usize = 4;
+    pub const BYTES_SINCE_HIERARCHIES: usize = 4 + BYTES_OF_TEXTURES_THAT_REPEAT;
+    pub const BYTES_OF_TEXTURES_THAT_REPEAT: usize = 4;
 
     const CLUMPS: [Clump; 2] = [
         Clump {
@@ -915,7 +950,7 @@ pub mod tests {
             surface,
             glow: Textured {
                 factor: [5.0, 6.0, 7.0],
-                texture: None,
+                texture: Some(2),
             },
             relief: Textured {
                 factor: 1.0,
@@ -944,6 +979,13 @@ pub mod tests {
 
         Model {
             textures: vec![[7; 32], [8; 32]],
+            edged: vec![Edged {
+                texture: 1,
+                edges: Edges {
+                    across: Edge::Held,
+                    down: Edge::Mirrored,
+                },
+            }],
             materials: vec![
                 material(
                     Surface::MetalAndRoughness {
@@ -1066,8 +1108,18 @@ pub mod tests {
         model.in_hierarchies()
     }
 
+    pub fn before_edges_were_told_apart(mut model: Model) -> Model {
+        model.edged.clear();
+
+        for material in &mut model.materials {
+            material.glow.texture = None;
+        }
+
+        model
+    }
+
     pub fn before_anything_stood_beside() -> Model {
-        let mut model = one_of_everything();
+        let mut model = before_edges_were_told_apart(one_of_everything());
 
         for material in &mut model.materials {
             material.reflects = Reflects::AS_ITS_INDEX_SAYS;
@@ -1105,7 +1157,7 @@ pub mod tests {
 
     #[test]
     fn a_model_stored_before_meshes_had_a_hierarchy_comes_back_without_one() {
-        let mut model = with_a_hierarchy();
+        let mut model = before_edges_were_told_apart(with_a_hierarchy());
 
         for mesh in &mut model.meshes {
             mesh.hierarchy = Hierarchy::default();
@@ -1113,23 +1165,39 @@ pub mod tests {
 
         let mut older = model.packed();
 
-        older.truncate(older.len() - BYTES_OF_NO_HIERARCHY);
+        older.truncate(older.len() - BYTES_SINCE_HIERARCHIES);
 
         assert!(Model::unpacked(&older).is_err());
 
-        let stepped = with_no_hierarchy(older).expect("a newer shape");
+        let stepped = with_no_hierarchy(older)
+            .and_then(with_textures_that_repeat)
+            .expect("a newer shape");
 
         assert_eq!(Model::unpacked(&stepped).expect("the same model"), model);
     }
 
     #[test]
-    fn a_model_with_nothing_beside_its_corners_and_no_hierarchy_says_so_in_three_numbers() {
+    fn a_model_stored_before_textures_had_edges_comes_back_with_all_of_them_repeated() {
+        let model = before_edges_were_told_apart(with_a_hierarchy());
+        let mut older = model.packed();
+
+        older.truncate(older.len() - BYTES_OF_TEXTURES_THAT_REPEAT);
+
+        assert!(Model::unpacked(&older).is_err());
+
+        let stepped = with_textures_that_repeat(older).expect("a newer shape");
+
+        assert_eq!(Model::unpacked(&stepped).expect("the same model"), model);
+    }
+
+    #[test]
+    fn a_model_with_nothing_that_came_later_says_so_in_a_number_each() {
         let model = before_anything_stood_beside();
         let packed = model.packed();
 
         assert_eq!(
-            packed[packed.len() - BYTES_OF_NOTHING_BESIDE - BYTES_OF_NO_HIERARCHY..],
-            [0; 12]
+            packed[packed.len() - BYTES_OF_NOTHING_BESIDE - BYTES_SINCE_HIERARCHIES..],
+            [0; BYTES_OF_NOTHING_BESIDE + BYTES_SINCE_HIERARCHIES]
         );
         assert_eq!(Model::unpacked(&packed).expect("what was packed"), model);
     }
@@ -1156,12 +1224,13 @@ pub mod tests {
         let model = before_anything_stood_beside();
         let mut older = model.packed();
 
-        older.truncate(older.len() - BYTES_OF_NOTHING_BESIDE - BYTES_OF_NO_HIERARCHY);
+        older.truncate(older.len() - BYTES_OF_NOTHING_BESIDE - BYTES_SINCE_HIERARCHIES);
 
         assert!(Model::unpacked(&older).is_err());
 
         let stepped = with_nothing_beside_its_corners(older)
             .and_then(with_no_hierarchy)
+            .and_then(with_textures_that_repeat)
             .expect("a newer shape");
 
         assert_eq!(Model::unpacked(&stepped).expect("the same model"), model);
@@ -1173,7 +1242,7 @@ pub mod tests {
         let mut older = model.packed();
 
         older.truncate(
-            older.len() - BYTES_OF_THE_CLUMPS - BYTES_OF_NOTHING_BESIDE - BYTES_OF_NO_HIERARCHY,
+            older.len() - BYTES_OF_THE_CLUMPS - BYTES_OF_NOTHING_BESIDE - BYTES_SINCE_HIERARCHIES,
         );
 
         assert!(Model::unpacked(&older).is_err());
@@ -1181,6 +1250,7 @@ pub mod tests {
         let stepped = with_every_mesh_in_one_clump(older)
             .and_then(with_nothing_beside_its_corners)
             .and_then(with_no_hierarchy)
+            .and_then(with_textures_that_repeat)
             .expect("a newer shape");
         let back = Model::unpacked(&stepped).expect("a model in one clump");
 
@@ -1247,7 +1317,7 @@ pub mod tests {
 
     #[test]
     fn a_model_that_names_what_it_does_not_hold_is_refused() {
-        let naming_wrongly: [fn(&mut Model); 22] = [
+        let naming_wrongly: [fn(&mut Model); 24] = [
             |model| model.meshes[0].hierarchy.topmost = 1,
             |model| model.meshes[0].indices[2] = 3,
             |model| model.meshes[0].indices[8] = 7,
@@ -1263,15 +1333,17 @@ pub mod tests {
             },
             |model| model.meshes[0].material = 2,
             |model| model.placings[0].mesh = 1,
-            |model| model.materials[0].colour.texture = Some(2),
+            |model| model.materials[0].colour.texture = Some(3),
+            |model| model.edged[0].texture = 2,
+            |model| model.edged.clear(),
             |model| model.meshes[0].holds.truncate(32),
             |model| model.meshes[0].holds.clear(),
             |model| model.placings[1].follows = Follows::Joint(2),
             |model| model.placings[2].follows = Follows::Skin(1),
             |model| model.lamps[0].joint = Some(2),
             |model| Arc::make_mut(&mut model.rig).skins[0].joints.truncate(1),
-            |model| model.materials[0].reflects.strength.texture = Some(2),
-            |model| model.materials[0].reflects.colour.texture = Some(2),
+            |model| model.materials[0].reflects.strength.texture = Some(3),
+            |model| model.materials[0].reflects.colour.texture = Some(3),
             |model| model.materials[0].sets.glow = MOST_SETS_BESIDE + 1,
             |model| model.meshes[0].besides.bytes.truncate(24),
             |model| model.meshes[0].besides.what.sets = MOST_SETS_BESIDE + 1,

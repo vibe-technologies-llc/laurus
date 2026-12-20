@@ -5,6 +5,9 @@ use serde::Deserialize;
 use crate::gltf::squeezed::{Filter, Mode};
 
 pub const INDEX_OF_GLASS: f32 = 1.5;
+pub const WRAPPED_BY_REPEATING: u32 = 10_497;
+pub const WRAPPED_BY_HOLDING: u32 = 33_071;
+pub const WRAPPED_BY_MIRRORING: u32 = 33_648;
 
 #[derive(Debug, Default, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -16,6 +19,7 @@ pub struct Document {
     pub meshes: Vec<Mesh>,
     pub materials: Vec<Material>,
     pub textures: Vec<Texture>,
+    pub samplers: Vec<Wraps>,
     pub images: Vec<Image>,
     pub accessors: Vec<Accessor>,
     pub buffer_views: Vec<BufferView>,
@@ -396,7 +400,26 @@ impl Default for TextureTransform {
 #[serde(default)]
 pub struct Texture {
     pub source: Option<usize>,
+    pub sampler: Option<usize>,
     pub extensions: TextureExtensions,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(default)]
+pub struct Wraps {
+    #[serde(rename = "wrapS")]
+    pub across: u32,
+    #[serde(rename = "wrapT")]
+    pub down: u32,
+}
+
+impl Default for Wraps {
+    fn default() -> Self {
+        Self {
+            across: WRAPPED_BY_REPEATING,
+            down: WRAPPED_BY_REPEATING,
+        }
+    }
 }
 
 #[derive(Debug, Default, Deserialize)]

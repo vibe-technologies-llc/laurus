@@ -79,7 +79,7 @@ impl Bench {
         self.scratch.write("scene.gltf", text.as_bytes())
     }
 
-    fn model(&self, text: &str) -> Result<Model, Error> {
+    pub fn model(&self, text: &str) -> Result<Model, Error> {
         imported(&self.document(text), &self.library).map(|cooked| cooked.it)
     }
 }

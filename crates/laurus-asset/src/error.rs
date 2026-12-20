@@ -22,6 +22,7 @@ pub enum Part {
     Skin,
     Clip,
     Sampler,
+    TextureSampler,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -37,6 +38,8 @@ pub enum Unsupported {
     ComponentType(u32),
     #[error("a primitive mode of {0}")]
     PrimitiveMode(u32),
+    #[error("a texture wrapped at its edge by {0}")]
+    Wrap(u32),
     #[error("an image coded as none of PNG, JPEG and DDS")]
     ImageCoding,
     #[error("a DDS file in DXGI format {0}")]

@@ -23,8 +23,9 @@ use crate::{
     model::{
         Mesh, Model,
         tests::{
-            BYTES_OF_NO_HIERARCHY, BYTES_OF_NOTHING_BESIDE, BYTES_OF_THE_CLUMPS,
-            before_anything_stood_beside, one_of_everything, with_a_hierarchy,
+            BYTES_OF_NOTHING_BESIDE, BYTES_OF_TEXTURES_THAT_REPEAT, BYTES_OF_THE_CLUMPS,
+            BYTES_SINCE_HIERARCHIES, before_anything_stood_beside, before_edges_were_told_apart,
+            one_of_everything, with_a_hierarchy,
         },
     },
     pack::{Pack, Packing, sealing::with_right_digests},
@@ -261,13 +262,18 @@ fn a_file_on_a_shelf_is_whole_stepped_up_or_refused() {
 
     let before_hierarchies = before_anything_stood_beside().packed();
     let before_hierarchies =
-        &before_hierarchies[..before_hierarchies.len() - BYTES_OF_NO_HIERARCHY];
+        &before_hierarchies[..before_hierarchies.len() - BYTES_SINCE_HIERARCHIES];
+    let before_edges = before_edges_were_told_apart(with_a_hierarchy()).packed();
+    let before_edges = &before_edges[..before_edges.len() - BYTES_OF_TEXTURES_THAT_REPEAT];
     let before_besides = &before_hierarchies[..before_hierarchies.len() - BYTES_OF_NOTHING_BESIDE];
     let before_clumps = &before_besides[..before_besides.len() - BYTES_OF_THE_CLUMPS];
     let saying_how = |older: &[u8]| [&[1, 0, 0, 0, 2, 0, 0, 0], older].concat();
 
-    let [saying_before_besides, saying_before_hierarchies] =
-        [before_besides, before_hierarchies].map(saying_how);
+    let [
+        saying_before_besides,
+        saying_before_hierarchies,
+        saying_before_edges,
+    ] = [before_besides, before_hierarchies, before_edges].map(saying_how);
 
     let mut seeds = Vec::new();
 
@@ -288,6 +294,7 @@ fn a_file_on_a_shelf_is_whole_stepped_up_or_refused() {
         before_besides,
         &saying_before_besides,
         &saying_before_hierarchies,
+        &saying_before_edges,
     ]
     .into_iter()
     .enumerate()

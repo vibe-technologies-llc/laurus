@@ -261,6 +261,13 @@ of a processor's time on Intel's curtains alone.
 - **Texels are halved in linear light**, colour weighted by its alpha so what is cut away does not
   bleed in, normals made unit again, and a cut-out keeps the share of it that is kept at every
   level (`a_coarse_level_covers_as_much_as_the_finest`), so foliage does not thin with distance.
+- **How a texture goes on past its edges is said once a pair** (`Edged`): a model's textures are named once each, and
+  `Model::edged` follows them with one of those by its place and the `Edges` it is used by, so a material counts through
+  both and a picture clamped here and repeated there is kept and loaded once
+  (`a_texture_used_past_its_edges_in_two_ways_is_kept_once`). Any use a material gains has edges without asking. What
+  repeats is not listed, and a model stored before has none (`with_textures_that_repeat`). A document that wraps by a
+  number glTF does not know is refused (`Unsupported::Wrap`), as is one that names no sampler it holds. Its filters are passed over:
+  all is smooth (`render.md`). Coordinates are never brought back between zero and one, which would undo it.
 - **What is not already compressed is, in pure Rust** (`block.rs`): colour in BC7, each block in the
   mode that serves it (below), normals in two independent channels of BC5 with the third derived, and
   roughness and metalness in BC5, where they cannot pull on each other. Intel's Sponza, 80

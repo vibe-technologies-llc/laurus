@@ -15,26 +15,26 @@ use std::{
 };
 
 use glam::{Affine3A, Mat4, Quat, Vec3};
-use laurus_core::Coding;
+use laurus_core::{Coding, Edge, Edges};
 use rayon::prelude::*;
 
 use self::{
     data::{Data, Source, json_of},
     document::{
         AlphaMode, Document, INDEX_OF_GLASS, LightKind, Node, NodeLight, Specular, TextureInfo,
-        Volume,
+        Volume, WRAPPED_BY_HOLDING, WRAPPED_BY_MIRRORING, WRAPPED_BY_REPEATING, Wraps,
     },
     laying::Layings,
     shape::Dressing,
 };
 use crate::{
-    error::{Error, Part, Result},
+    error::{Error, Part, Result, Unsupported},
     files,
     folder::{Folder, INLINE},
     library::{Cooked, Library},
     model::{
-        BYTES_OF_A_NAME, Cut, Follows, Inside, Lamp, Light, Material, Model, Placing, Reflects,
-        RoughnessIn, Surface, Textured, View,
+        BYTES_OF_A_NAME, Cut, Edged, Follows, Inside, Lamp, Light, Material, Model, Placing,
+        Reflects, RoughnessIn, Surface, Textured, View,
     },
     rig::{name_short_enough_to_keep, rows_of},
     texture::Role,
@@ -74,7 +74,8 @@ struct Kept {
 
 struct Pictures {
     names: Vec<[u8; BYTES_OF_A_NAME]>,
-    kept: BTreeMap<(usize, Role), Kept>,
+    edged: Vec<Edged>,
+    kept: BTreeMap<(usize, Role, Edges), Kept>,
 }
 
 struct Placed<'a> {
@@ -159,6 +160,34 @@ fn image_of(document: &Document, texture: TextureInfo) -> Result<usize> {
         })
 }
 
+fn edge_of(wrapped: u32) -> Result<Edge> {
+    match wrapped {
+        WRAPPED_BY_REPEATING => Ok(Edge::Repeated),
+        WRAPPED_BY_HOLDING => Ok(Edge::Held),
+        WRAPPED_BY_MIRRORING => Ok(Edge::Mirrored),
+        other => Err(Error::Unsupported(Unsupported::Wrap(other))),
+    }
+}
+
+fn edges_of(document: &Document, texture: TextureInfo) -> Result<Edges> {
+    let Some(index) = document
+        .textures
+        .get(texture.index)
+        .and_then(|held| held.sampler)
+    else {
+        return Ok(Edges::REPEATED);
+    };
+    let Wraps { across, down } = document.samplers.get(index).ok_or(Error::Missing {
+        part: Part::TextureSampler,
+        index,
+    })?;
+
+    Ok(Edges {
+        across: edge_of(*across)?,
+        down: edge_of(*down)?,
+    })
+}
+
 fn bytes_of_image(data: &Data<'_>, folder: &Folder, index: usize) -> Result<Vec<u8>> {
     let missing = || Error::Missing {
         part: Part::Image,
@@ -175,13 +204,24 @@ fn bytes_of_image(data: &Data<'_>, folder: &Folder, index: usize) -> Result<Vec<
 
 impl Pictures {
     fn cooked(data: &Data<'_>, folder: &Folder, library: &Library) -> Result<Self> {
-        let wanted = data
+        let asked = data
             .document
             .materials
             .iter()
             .flat_map(images_of)
-            .map(|(texture, role)| Ok((image_of(data.document, texture)?, role)))
+            .map(|(texture, role)| {
+                Ok((
+                    image_of(data.document, texture)?,
+                    role,
+                    edges_of(data.document, texture)?,
+                ))
+            })
             .collect::<Result<BTreeSet<_>>>()?;
+
+        let wanted: BTreeSet<(usize, Role)> = asked
+            .iter()
+            .map(|(image, role, _)| (*image, *role))
+            .collect();
 
         let wanted: Vec<_> = wanted.into_iter().collect();
         let cooked = wanted
@@ -201,18 +241,45 @@ impl Pictures {
             .collect::<Result<Vec<_>>>()?;
 
         let mut names = Vec::new();
-        let mut kept = BTreeMap::new();
         let mut places = BTreeMap::new();
 
-        for (asked, (name, coding, least_alpha)) in wanted.into_iter().zip(cooked) {
-            let place = *places.entry(name).or_insert_with(|| {
-                names.push(name);
+        let cooked: BTreeMap<_, _> = wanted
+            .into_iter()
+            .zip(cooked)
+            .map(|(asked, (name, coding, least_alpha))| {
+                let place = *places.entry(name).or_insert_with(|| {
+                    names.push(name);
 
-                names.len() as u32 - 1
-            });
+                    names.len() as u32 - 1
+                });
+
+                (asked, (place, coding, least_alpha))
+            })
+            .collect();
+
+        let mut edged = Vec::new();
+        let mut kept = BTreeMap::new();
+
+        for (image, role, edges) in asked {
+            let (texture, coding, least_alpha) = cooked[&(image, role)];
+
+            let place = if edges == Edges::REPEATED {
+                texture
+            } else {
+                let asked = Edged { texture, edges };
+
+                let at = edged.iter().position(|held| *held == asked);
+                let at = at.unwrap_or_else(|| {
+                    edged.push(asked);
+
+                    edged.len() - 1
+                });
+
+                (names.len() + at) as u32
+            };
 
             kept.insert(
-                asked,
+                (image, role, edges),
                 Kept {
                     place,
                     coding,
@@ -221,7 +288,7 @@ impl Pictures {
             );
         }
 
-        Ok(Self { names, kept })
+        Ok(Self { names, edged, kept })
     }
 
     fn of(
@@ -230,10 +297,13 @@ impl Pictures {
         texture: Option<TextureInfo>,
         role: Role,
     ) -> Result<Option<&Kept>> {
-        texture
-            .map(|texture| image_of(document, texture).map(|image| self.kept.get(&(image, role))))
-            .transpose()
-            .map(Option::flatten)
+        let Some(texture) = texture else {
+            return Ok(None);
+        };
+        let image = image_of(document, texture)?;
+        let edges = edges_of(document, texture)?;
+
+        Ok(self.kept.get(&(image, role, edges)))
     }
 }
 
@@ -706,6 +776,7 @@ fn made(
 
     let mut model = Model {
         textures: pictures.names,
+        edged: pictures.edged,
         materials,
         meshes,
         ..Model::default()

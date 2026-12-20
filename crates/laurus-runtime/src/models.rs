@@ -207,6 +207,10 @@ pub fn textures_of(
         );
     }
 
+    for laurus_asset::Edged { texture, edges } in &model.edged {
+        textures.push(textures[*texture as usize].past_its_edges(*edges));
+    }
+
     Ok(textures)
 }
 

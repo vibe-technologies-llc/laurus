@@ -10,7 +10,7 @@ use laurus_asset::{
 };
 
 use crate::{
-    Scratch,
+    BYTES_SINCE_ANYTHING_STOOD_BESIDE, Scratch,
     importing::{Bench, DOCUMENT, picture},
     in_no_hierarchies,
 };
@@ -73,9 +73,11 @@ fn cooked_as(path: &Path, (kind, steps): (Kind, &[Step]), numbers: &[u32], packe
 
 const A_TEXTURE: (Kind, &[Step]) = (Kind::Texture, &[unstepped]);
 const A_TEXTURE_BEFORE_IT_SAID_HOW: (Kind, &[Step]) = (Kind::Texture, &[]);
-const A_MODEL: (Kind, &[Step]) = (Kind::Model, &[unstepped, unstepped, unstepped, unstepped]);
+const A_MODEL: (Kind, &[Step]) = (
+    Kind::Model,
+    &[unstepped, unstepped, unstepped, unstepped, unstepped],
+);
 const A_MODEL_BEFORE_IT_SAID_HOW: (Kind, &[Step]) = (Kind::Model, &[unstepped]);
-const BYTES_OF_NOTHING_BESIDE_AND_NO_HIERARCHY: usize = 4 + 4 + 4;
 
 struct Shelved {
     model: PathBuf,
@@ -235,7 +237,7 @@ fn what_was_cooked_before_it_said_how_is_read_all_the_same_and_goes_by_its_age()
         &now.model,
         A_MODEL_BEFORE_IT_SAID_HOW,
         &[],
-        &packed[..packed.len() - BYTES_OF_NOTHING_BESIDE_AND_NO_HIERARCHY],
+        &packed[..packed.len() - BYTES_SINCE_ANYTHING_STOOD_BESIDE],
     );
 
     for path in [&now.textures[0], &nobodys] {
