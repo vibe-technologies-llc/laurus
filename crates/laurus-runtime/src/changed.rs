@@ -1,0 +1,27 @@
+use bevy_ecs::{
+    change_detection::{ContiguousComponentTicksRef, ContiguousRef},
+    component::Component,
+};
+
+pub struct Rows<'w>(ContiguousComponentTicksRef<'w>);
+
+impl<'w> Rows<'w> {
+    pub fn changed_among<T: Component>(parts: ContiguousRef<'w, T>) -> (&'w [T], Option<Self>) {
+        const { assert!(T::HAS_SUMMARY_TICK) };
+
+        let (parts, ticks) = ContiguousRef::split(parts);
+
+        let changed = (ticks.summary_tick_is_changed() == Some(true)).then_some(Self(ticks));
+
+        (parts, changed)
+    }
+
+    pub fn is_changed(&self, row: usize) -> bool {
+        let Self(ticks) = self;
+
+        ticks
+            .changed()
+            .get(row)
+            .is_some_and(|changed| changed.is_newer_than(ticks.last_run(), ticks.this_run()))
+    }
+}

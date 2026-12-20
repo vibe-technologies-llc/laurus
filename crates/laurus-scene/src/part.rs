@@ -102,6 +102,7 @@ macro_rules! part {
         impl $crate::ecs::component::Component for $part {
             const STORAGE_TYPE: $crate::ecs::component::StorageType =
                 $crate::ecs::component::StorageType::Table;
+            const HAS_SUMMARY_TICK: bool = true;
 
             type Mutability = $crate::ecs::component::Mutable;
         }

@@ -2,23 +2,28 @@ use std::{collections::BTreeMap, mem};
 
 use bevy_ecs::{
     entity::{Entity, EntityHashMap},
-    query::{Changed, Or, With, Without},
+    query::{With, Without},
     system::{Query, SystemState},
-    world::{World as Entities, WorldId},
+    world::{Ref, World as Entities, WorldId},
 };
 use laurus_render::{Lamp, Placing, Placings};
 use laurus_scene::{Model, Standing, Terrain, Water};
 
-use crate::{models::Models, motion::Posture, regions::Afar, terrains::Terrains, water::Waters};
+use crate::{
+    changed::Rows, models::Models, motion::Posture, regions::Afar, terrains::Terrains,
+    water::Waters,
+};
 
 type Showing<'a> = (Entity, &'a Model, &'a Standing, Option<&'a Posture>);
-type Otherwise = (
-    Without<Afar>,
-    Or<(Changed<Model>, Changed<Standing>, Changed<Posture>)>,
+type MayStandOtherwise = (
+    Entity,
+    Ref<'static, Model>,
+    Ref<'static, Standing>,
+    Option<Ref<'static, Posture>>,
 );
 type Shows = (With<Model>, With<Standing>, Without<Afar>);
 type Asked = (
-    Query<'static, 'static, Showing<'static>, Otherwise>,
+    Query<'static, 'static, MayStandOtherwise, Without<Afar>>,
     Query<'static, 'static, Entity, Shows>,
 );
 
@@ -85,14 +90,37 @@ impl Placed {
 
         asking.changes_of_the_models = changes;
 
-        let (otherwise, showing) = asking
+        let (may_stand_otherwise, showing) = asking
             .asked
             .get(entities)
             .expect("queries that only read a world");
         let all_that_show = showing.iter().len();
 
-        for one in &otherwise {
-            self.shows(one, models);
+        for (entities, dressed, standing, postures) in may_stand_otherwise
+            .contiguous_iter()
+            .expect("parts stand in tables")
+        {
+            let (dressed, are_dressed) = Rows::changed_among(dressed);
+            let (standing, have_moved) = Rows::changed_among(standing);
+            let (postures, are_bent) = postures.map(Rows::changed_among).unzip();
+
+            let changed = [are_dressed, have_moved, are_bent.flatten()];
+
+            if changed.iter().all(Option::is_none) {
+                continue;
+            }
+
+            let stands_otherwise = (0..entities.len())
+                .filter(|row| changed.iter().flatten().any(|rows| rows.is_changed(*row)));
+
+            for row in stands_otherwise {
+                let posture = postures.map(|postures| &postures[row]);
+
+                self.shows(
+                    (entities[row], &dressed[row], &standing[row], posture),
+                    models,
+                );
+            }
         }
 
         if self.models.len() != all_that_show {

@@ -84,6 +84,7 @@ pub(super) enum Passing {
 }
 
 #[derive(Debug, Default, Component)]
+#[component(summary_tick)]
 pub struct Posture {
     file: String,
     rig: Arc<Rig>,

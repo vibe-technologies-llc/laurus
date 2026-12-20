@@ -13,6 +13,7 @@ use glam::{DVec3, EulerRot, Mat3, Quat, Vec3};
 use crate::{clock::Clock, parts::Place};
 
 #[derive(Clone, Copy, Debug, PartialEq, Component)]
+#[component(summary_tick)]
 pub struct Standing {
     pub at: DVec3,
     pub turned: Mat3,
