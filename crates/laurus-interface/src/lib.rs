@@ -1,8 +1,11 @@
 mod drawn;
 mod faces;
+#[cfg(test)]
+mod fuzzed;
 mod interface;
 mod laid;
 mod parts;
+mod pen;
 mod pictures;
 mod sheet;
 mod typed;

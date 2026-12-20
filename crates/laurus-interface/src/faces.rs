@@ -5,13 +5,15 @@ use std::{
 };
 
 use cosmic_text::{
-    Align, Attrs, Buffer, CacheKey, Family, FontSystem, Metrics, Shaping, SwashCache, SwashContent,
-    Wrap,
+    Align, Attrs, Buffer, CacheKey, Family, FontSystem, Metrics, Shaping, Wrap,
     fontdb::{Database, ID, Source, Stretch, Style, Weight},
 };
 use unicode_segmentation::UnicodeSegmentation;
 
-use crate::sheet::Image;
+use crate::{
+    pen::{Letter, Pen},
+    sheet::Image,
+};
 
 pub const INTER: &[u8] = include_bytes!("../fonts/Inter-Regular.ttf");
 
@@ -22,6 +24,7 @@ const SMALLEST: f32 = 1.0;
 const LARGEST: f32 = 2000.0;
 const KEPT_UNSEEN_FOR: u64 = 4;
 const TOUCHES: f32 = 0.5;
+const FARTHEST_ALONG_A_LINE: i32 = 1 << 24;
 
 #[derive(Clone, Debug)]
 struct Face {
@@ -168,7 +171,7 @@ impl Shaped {
 
 pub struct Faces {
     system: FontSystem,
-    drawn: SwashCache,
+    pen: Pen,
     faces: BTreeMap<String, Face>,
     lacking: BTreeSet<String>,
     shaped: HashMap<Wanted, (Arc<Shaped>, u64)>,
@@ -179,7 +182,7 @@ impl Default for Faces {
     fn default() -> Self {
         let mut faces = Self {
             system: FontSystem::new_with_locale_and_db(LOCALE.to_owned(), Database::new()),
-            drawn: SwashCache::new(),
+            pen: Pen::default(),
             faces: BTreeMap::new(),
             lacking: BTreeSet::new(),
             shaped: HashMap::new(),
@@ -366,7 +369,8 @@ impl Faces {
 
                 Glyph {
                     form: placed.cache_key,
-                    at: [placed.x, placed.y + run.line_y.round() as i32],
+                    at: [placed.x, placed.y.saturating_add(run.line_y.round() as i32)]
+                        .map(|at| at.clamp(-FARTHEST_ALONG_A_LINE, FARTHEST_ALONG_A_LINE)),
                 }
             }));
         }
@@ -380,30 +384,13 @@ impl Faces {
     }
 
     pub fn image(&mut self, form: CacheKey) -> Option<Image> {
-        let image = self.drawn.get_image_uncached(&mut self.system, form)?;
-        let pixels = match image.content {
-            SwashContent::Mask => image.data.iter().map(|covered| [*covered; 4]).collect(),
+        let face = self.system.db().face(form.font_id)?.index;
+        let font = self.system.get_font(form.font_id, form.font_weight)?;
 
-            SwashContent::Color => image
-                .data
-                .as_chunks::<4>()
-                .0
-                .iter()
-                .map(|[red, green, blue, covered]| {
-                    let under = |part: &u8| (u16::from(*part) * u16::from(*covered) / 255) as u8;
-
-                    [under(red), under(green), under(blue), *covered]
-                })
-                .collect(),
-
-            SwashContent::SubpixelMask => return None,
-        };
-
-        Some(Image {
-            size: [image.placement.width, image.placement.height],
-            offset: [image.placement.left, -image.placement.top],
-            has_its_own_colour: image.content == SwashContent::Color,
-            pixels,
+        self.pen.draws(Letter {
+            font: &font,
+            face,
+            form,
         })
     }
 }
@@ -411,6 +398,43 @@ impl Faces {
 #[cfg(test)]
 mod tests {
     use super::{Faces, Line};
+    use crate::fuzzed::{FEW_LETTERS, FEW_SIGNS};
+
+    const UNITS_PER_EM_IN_HEAD: usize = 18;
+    const STRIKES_IN_SBIX: usize = 4;
+
+    fn table(font: &[u8], tag: &[u8; 4]) -> usize {
+        let record = font
+            .windows(tag.len())
+            .position(|bytes| bytes == tag)
+            .expect("the font has the table");
+        let starts = font[record + 8..].first_chunk().expect("where it starts");
+
+        u32::from_be_bytes(*starts) as usize
+    }
+
+    fn written_over(font: &[u8], at: usize, with: &[u8]) -> Vec<u8> {
+        let mut font = font.to_vec();
+
+        font[at..at + with.len()].copy_from_slice(with);
+
+        font
+    }
+
+    fn faces_of(font: Vec<u8>) -> Faces {
+        let mut faces = Faces::default();
+
+        assert!(faces.give("other.ttf", font));
+
+        faces
+    }
+
+    fn signs(says: &str) -> Line<'_> {
+        Line {
+            font: "other.ttf",
+            ..line(says)
+        }
+    }
 
     fn line(says: &str) -> Line<'_> {
         Line {
@@ -524,5 +548,58 @@ mod tests {
         assert_ne!(hack.size, ubuntu.size);
         assert_eq!(hack.size, again.size);
         assert_eq!(faces.system.db().len(), fonts);
+    }
+
+    #[test]
+    fn a_sign_kept_as_a_picture_or_as_coloured_layers_is_drawn_in_its_own_colours() {
+        let mut faces = faces_of(FEW_SIGNS.to_vec());
+
+        let shaped = faces.shaped(&Line {
+            size: 48.0,
+            ..signs("AV")
+        });
+        let images: Vec<_> = shaped
+            .glyphs
+            .iter()
+            .map(|glyph| faces.image(glyph.form).expect("an image"))
+            .collect();
+
+        assert!(images.iter().all(|image| image.has_its_own_colour));
+        assert_eq!(images[0].size, [24, 24]);
+        assert_eq!(images[0].offset, [0, -24]);
+    }
+
+    #[test]
+    fn a_font_that_claims_more_sizes_of_its_pictures_than_it_holds_draws_none_of_them() {
+        let strikes = table(FEW_SIGNS, b"sbix") + STRIKES_IN_SBIX;
+
+        let mut faces = faces_of(written_over(FEW_SIGNS, strikes, &u32::MAX.to_be_bytes()));
+
+        let sign = faces.shaped(&signs("A")).glyphs[0];
+
+        assert!(
+            faces
+                .image(sign.form)
+                .is_none_or(|image| !image.has_its_own_colour)
+        );
+    }
+
+    #[test]
+    fn a_letter_too_large_for_any_screen_is_not_drawn() {
+        let units = table(FEW_LETTERS, b"head") + UNITS_PER_EM_IN_HEAD;
+
+        let mut faces = faces_of(written_over(FEW_LETTERS, units, &16_u16.to_be_bytes()));
+
+        let letter = faces.shaped(&Line {
+            size: 2000.0,
+            ..signs("A")
+        });
+
+        assert!(
+            letter
+                .glyphs
+                .iter()
+                .all(|glyph| faces.image(glyph.form).is_none())
+        );
     }
 }

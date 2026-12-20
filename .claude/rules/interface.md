@@ -175,3 +175,10 @@ changed, and the script reads the value off the part: `with_it.slider.at`, `with
 - **Letters are shaped by `cosmic-text`** and come from Inter and two fonts of signs built in,
   or from the file `words` names in `font`, found as a model is. A font that is missing or none is
   said once in the log and stood in for.
+- **Letters are drawn by `swash`, through `Pen` (`pen.rs`)**, which asks for a letter's bounds first: an outline
+  farther out than `FARTHEST_FROM_ITS_PLACE`, larger than `MOST_PIXELS` or of more than `MOST_LAYERS` colours is not drawn,
+  as it would be filled in memory nobody has. **The pictures a font holds of its signs never reach `swash`**, whose
+  reader of them loops over counts and makes room for sizes it only read: `ttf-parser` finds such a picture,
+  and `laurus-asset` reads it as it does every PNG
+  (`a_font_that_claims_more_sizes_of_its_pictures_than_it_holds_draws_none_of_them`). A sign held as bare
+  pixels rather than as a PNG is drawn by its outline, if it has one.

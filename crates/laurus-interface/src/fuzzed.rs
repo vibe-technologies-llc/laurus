@@ -1,0 +1,163 @@
+use bevy_ecs::world::World;
+use laurus_fuzz::{Fuzzer, Verdict};
+
+use crate::{
+    faces::{Faces, Line},
+    interface::Interface,
+    parts::{Field, MOST_TYPED, Panel, Words},
+    typed::{Caret, Composed, Written, after, before, put_in, word_after, word_at, word_before},
+};
+
+pub const FEW_LETTERS: &[u8] = include_bytes!("fuzzed/few-letters.ttf");
+pub const FEW_SIGNS: &[u8] = include_bytes!("fuzzed/few-signs.ttf");
+const SAYS: &str = "AVffi é1/2→ ffA";
+const FONT: &str = "font.ttf";
+const SIZE: [u32; 2] = [1920, 1080];
+const A_WHOLE_SHEET_AND_WHAT_GOES_ON_IT: u64 = 1 << 30;
+const ROOM: usize = 40;
+
+fn ink(colour: [f32; 3], opacity: f32) -> [f32; 4] {
+    let [red, green, blue] = colour;
+
+    [red, green, blue, opacity]
+}
+
+fn shows(words: Words, wide: f32) -> (Panel, Words) {
+    (
+        Panel {
+            wide: Some(wide),
+            high: Some(200.0),
+            ..Panel::default()
+        },
+        Words {
+            says: SAYS.to_owned(),
+            font: FONT.to_owned(),
+            ..words
+        },
+    )
+}
+
+#[test]
+fn a_font_of_any_bytes_writes_words_or_is_refused() {
+    Fuzzer::of_bytes([FEW_LETTERS, FEW_SIGNS])
+        .within(A_WHOLE_SHEET_AND_WHAT_GOES_ON_IT)
+        .each(|bytes| {
+            let mut world = World::new();
+            let mut interface = Interface::default();
+
+            if !interface.give_font(FONT, bytes.to_vec()) {
+                return Verdict::REFUSED;
+            }
+
+            world.spawn(shows(Words::default(), 800.0));
+            world.spawn(shows(
+                Words {
+                    wraps: true,
+                    ..Words::default()
+                },
+                60.0,
+            ));
+
+            interface.lays_out(&mut world, SIZE, &|_| None);
+            interface.draws(&ink);
+
+            for corner in &interface.drawn().corners {
+                assert!(
+                    corner
+                        .at
+                        .iter()
+                        .chain(&corner.within)
+                        .all(|part| part.is_finite()),
+                    "{corner:?}"
+                );
+            }
+
+            Verdict::Taken
+        });
+}
+
+#[test]
+fn words_of_any_letters_are_shaped_gone_through_and_written_into() {
+    let mut faces = Faces::default();
+
+    faces.give(FONT, FEW_LETTERS.to_vec());
+
+    let faces = std::cell::RefCell::new(faces);
+
+    Fuzzer::of_text(
+        [
+            "abאבגcd 👨‍👩‍👧e\u{301}🇵🇱z",
+            "one,  two żółw\r\n\tthree",
+            "नमस्ते ไทย 漢字\u{200d}",
+        ],
+        ["\u{2029}", "\u{202e}", "ﷺ", "👩🏽‍🚀", "\u{feff}", "ก็็็็็", "अ्"],
+    )
+    .no_larger_than(1 << 12)
+    .texts(|says| {
+        let mut faces = faces.borrow_mut();
+
+        let places = [0, 1, says.len() / 2, says.len(), says.len() + 9, usize::MAX];
+
+        faces.another_frame();
+
+        for at in places {
+            assert!(before(says, at) <= says.len() && says.is_char_boundary(before(says, at)));
+            assert!(says.is_char_boundary(after(says, at)));
+            assert!(says.is_char_boundary(word_before(says, at)));
+            assert!(says.is_char_boundary(word_after(says, at)));
+            assert!(says.get(word_at(says, at)).is_some());
+
+            let caret = Caret {
+                at,
+                from: says.len() / 3,
+            };
+            let composed = Composed::of(says, Some([at, says.len() / 3]));
+            let mut text = says.chars().take(ROOM).collect::<String>();
+
+            let stands = put_in(&mut text, caret, says, ROOM);
+
+            assert!(text.chars().count() <= ROOM && text.is_char_boundary(stands.at));
+
+            for field in [false, true].map(|is_secret| Field {
+                is_secret,
+                ..Field::default()
+            }) {
+                let words = Words {
+                    says: text.clone(),
+                    ..Words::default()
+                };
+                let written = Written::of(
+                    &field,
+                    Some(&words),
+                    composed.as_ref().map(|composed| (stands.at, composed)),
+                );
+                let shaped = faces.shaped(&Line {
+                    says: &written.words.says,
+                    font: FONT,
+                    size: 24.0,
+                    within: None,
+                    across: 0.0,
+                });
+
+                let line = written.line(&shaped, 0.0);
+                let spans = written
+                    .lit(&shaped, stands)
+                    .into_iter()
+                    .chain(written.underlined(&shaped));
+
+                assert!(spans.flatten().all(f32::is_finite));
+                assert!(line.x_of(stands.at).is_finite());
+                assert!(line.nearest_to(7.0) <= text.len());
+                assert!(line.left_of(stands.at) <= text.len());
+
+                if let Some(composed) = &composed {
+                    assert!(composed.says.chars().count() <= MOST_TYPED);
+
+                    written.caret_of(&shaped, composed);
+                }
+            }
+        }
+
+        Verdict::Taken
+    });
+}

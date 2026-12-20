@@ -1411,8 +1411,12 @@ dependencies = [
  "bevy_ecs",
  "cosmic-text",
  "epaint_default_fonts",
+ "laurus-asset",
+ "laurus-fuzz",
  "laurus-scene",
+ "swash",
  "tracing",
+ "ttf-parser",
  "unicode-segmentation",
 ]
 
