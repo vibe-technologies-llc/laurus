@@ -60,7 +60,7 @@ impl Kind {
         match path.extension()?.to_str()?.to_ascii_lowercase().as_str() {
             "toml" if path.file_name()? != PROJECT => Some(Self::Scene),
             "gltf" | "glb" => Some(Self::Model),
-            "ogg" | "wav" | "flac" | "mp3" => Some(Self::Sound),
+            "ogg" | "opus" | "wav" | "flac" | "mp3" => Some(Self::Sound),
             "rhai" => Some(Self::Script),
             "png" | "jpg" | "jpeg" => Some(Self::Picture),
             _ => None,
@@ -265,7 +265,13 @@ mod tests {
 
         fs::create_dir_all(folder.join("a/b")).expect("a folder");
 
-        for file in ["a/b/Chair.GLB", "a/b/chair.bin", "hum.ogg", ".hidden.ogg"] {
+        for file in [
+            "a/b/Chair.GLB",
+            "a/b/chair.bin",
+            "hum.ogg",
+            "hymn.opus",
+            ".hidden.ogg",
+        ] {
             fs::write(folder.join(file), []).expect("a file");
         }
 
@@ -278,7 +284,7 @@ mod tests {
                 file: "a/b/Chair.GLB".to_owned(),
             }]
         );
-        assert_eq!(files.of(Kind::Sound).count(), 1);
+        assert_eq!(files.of(Kind::Sound).count(), 2);
         assert_eq!(files.of(Kind::Script).count(), 0);
 
         fs::remove_dir_all(&folder).ok();
