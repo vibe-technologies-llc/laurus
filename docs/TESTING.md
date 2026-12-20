@@ -27,10 +27,9 @@ Proof and plumbing that do not exist yet. `ROADMAP.md` explains the entries.
   scored three ways: the picture's change between neighbouring frames stays under a bound
   where a pop would break it; the rasterized and the traced silhouettes disagree by no more
   than the errors allow; and frame time is reported in percentiles.
-- [S] **Broken input, longer and for the editor** (`fuzzing.md`). Twelve of the asset crate's targets have had five minutes each
-  and found nothing more; the rest, sounds, fonts, scenes, saves, scripts and the compositor's words among them, have had the gate's
-  second and whatever they were written with. Run all for ten minutes. The editor's stored layout and settings
-  have no target.
+- [S] **Broken input, run long** (`fuzzing.md`). Twelve of the asset crate's targets have had five minutes each and found nothing
+  more; the rest, the editor's among them, have had the gate's second and whatever they were written with. Run all for ten minutes,
+  on a machine nothing else is building or drawing on, since they take every core.
 - [M] **Benchmarks against a machine-local baseline**, timed on Wayland through presentation
   feedback rather than by leaving it.
 
