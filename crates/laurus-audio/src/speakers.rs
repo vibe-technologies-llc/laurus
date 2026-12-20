@@ -102,10 +102,15 @@ impl Speakers {
             .all(|(bearing, _)| bearing.cos() > 1e-3)
     }
 
-    pub(crate) fn at_the_ears(&self) -> Option<(usize, usize)> {
+    fn left_and_right(&self) -> (usize, usize) {
         let seated = |wanted: Seat| self.seats().iter().position(|seat| *seat == wanted);
         let in_front = seated(Seat::FrontLeft).zip(seated(Seat::FrontRight));
-        let (left, right) = in_front.unwrap_or_else(|| self.outermost());
+
+        in_front.unwrap_or_else(|| self.outermost())
+    }
+
+    pub(crate) fn at_the_ears(&self) -> Option<(usize, usize)> {
+        let (left, right) = self.left_and_right();
 
         (left != right).then_some((left, right))
     }
@@ -175,7 +180,7 @@ impl Speakers {
     }
 
     pub(crate) fn plain(&self, channels: usize) -> [Gains; 2] {
-        let (left, right) = self.outermost();
+        let (left, right) = self.left_and_right();
         let mut gains = [Gains::default(); 2];
 
         if left == right {
@@ -251,5 +256,12 @@ mod tests {
         assert!((behind[4] - behind[5]).abs() < 1e-3, "{behind:?}");
         assert!(ahead[2] > 0.99, "{ahead:?}");
         assert!(six.toward(Vec3::Y, 0.0)[3].abs() < 1e-6);
+    }
+    #[test]
+    fn what_is_everywhere_is_heard_from_the_front_where_speakers_stand_behind_too() {
+        let [left, right] = Speakers::seated(&AROUND).plain(2);
+
+        assert_eq!(left, [1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]);
+        assert_eq!(right, [0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]);
     }
 }

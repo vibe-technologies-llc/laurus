@@ -214,8 +214,8 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 ## Sound
 
-- [M] **Two ears.** Headphones get the same panning as two speakers; a sink that says it is
-  headphones could be given the delay, the shadow of the head and the colour of the ear.
+- [S] **Two ears, listened to** (`sound.md`): what headphones get is held to a sphere's numbers and has been heard by no one. To be tried with
+  headphones in a socket and over Bluetooth, for whether they are known for what they are and how well ahead, behind and above are told apart.
 - [M] **Acoustics traced against the same world** the renderer traces.
 
 ## Platform

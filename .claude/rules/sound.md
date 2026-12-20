@@ -27,7 +27,8 @@ for them (`Sink`, in `laurus-pipewire`).
   `laurus-audio` is built at `opt-level = 3` even for `dev`, as the callback is not in time at 0.
 - **`Ears::hear` is where a place becomes what is heard**: half as loud twice as far away, duller
   with distance, higher as it nears, muffled behind a wall. It is arithmetic over plain numbers
-  and is tested as such. Sound that is `everywhere` skips all of it and keeps its own channels, through headphones too.
+  and is tested as such. Sound that is `everywhere` skips all of it and keeps its own channels, through headphones too, and is
+  heard from the front pair where there is one, however many stand behind.
 - **A sound is a `Piece`: a `Clip` read whole, or a `Reel` read as it is heard.** What says it lasts
   half a minute or more is a `Reel`; what is shorter, or does not say, is a `Clip`, capped in bytes
   and at a quarter of an hour. Both read WAV, FLAC, Ogg Vorbis, Ogg Opus and MP3 (`Decoding`), in one or
