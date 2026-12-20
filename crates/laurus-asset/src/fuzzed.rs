@@ -1,3 +1,5 @@
+mod small;
+
 use std::{
     fs,
     io::{Read as _, Seek as _, SeekFrom},

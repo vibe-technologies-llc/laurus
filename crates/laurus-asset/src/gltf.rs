@@ -1,10 +1,10 @@
 mod data;
-mod document;
-mod folded;
+pub mod document;
+pub mod folded;
 mod laying;
 mod moving;
 mod shape;
-mod squeezed;
+pub mod squeezed;
 
 use std::{
     collections::{BTreeMap, BTreeSet},

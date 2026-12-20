@@ -1,12 +1,12 @@
 use super::{Filter, Mode, Squeezed};
 
 const FIRST_VERSION: u8 = 0xa0;
-const SECOND_VERSION: u8 = 0xa1;
+pub const SECOND_VERSION: u8 = 0xa1;
 const EACH_IN_EIGHT_BITS: u8 = 0xff;
-const TRIANGLES: u8 = 0xe1;
-const SEQUENCE: u8 = 0xd1;
+pub const TRIANGLES: u8 = 0xe1;
+pub const SEQUENCE: u8 = 0xd1;
 
-const PAIRS: [u8; 16] = [
+pub const PAIRS: [u8; 16] = [
     0x00, 0x76, 0x87, 0x56, 0x67, 0x78, 0xa9, 0x86, 0x65, 0x89, 0x68, 0x98, 0x01, 0x69, 0x00, 0x00,
 ];
 
@@ -27,7 +27,7 @@ const fn attributes(bytes: &[u8], count: usize, stride: usize, filter: Filter) -
     }
 }
 
-fn squeezed_plainly(whole: &[u8], stride: usize) -> Vec<u8> {
+pub fn squeezed_plainly(whole: &[u8], stride: usize) -> Vec<u8> {
     let mut bytes = vec![FIRST_VERSION];
     let mut before = whole[..stride].to_vec();
 
