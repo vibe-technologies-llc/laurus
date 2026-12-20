@@ -86,7 +86,6 @@ Laurus is for open worlds. These are what "a frame's cost follows what is seen" 
 - [M] **Plants, further** (`plants.md`). Left: a box to strew in for what has no terrain; grass
   that bends under who treads on it; rays and sweeps of a script that meet a trunk nothing moves near; and thick
   growth that costs fewer rays.
-- [S] **A shaped picture saved outside the frame** (`terrain.md`): it is encoded and written within the one that saves it.
 - [M] **Terrain, further.** A terrain is one picture held whole (`terrain.md`). Left: several side by side that meet without a seam, each a region; stones
   and ledges that stand out of it by the relief of its covers; and roads and river beds laid into it.
 
