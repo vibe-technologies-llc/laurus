@@ -46,6 +46,7 @@ use crate::{
     clipboard::Clipboard,
     colour::Colour,
     composing::Composing,
+    dragging::Dragging,
     error::{Error, Op, Result},
     held::{Holding, Protocols},
     icon,
@@ -221,6 +222,7 @@ impl Window {
                 offered(&globals, &handle, DATA_DEVICE_MANAGER),
                 &handle,
             ),
+            dragging: Dragging::default(),
             composing: Composing::at(
                 &seat,
                 offered(&globals, &handle, TEXT_INPUT_MANAGER),
@@ -238,7 +240,7 @@ impl Window {
         if !state.clipboard.is_shared() {
             missing(
                 WlDataDeviceManager::interface().name,
-                "nothing is copied to other programs or pasted from them",
+                "nothing is copied to other programs or pasted from them, and no file can be dropped",
             );
         }
 
@@ -370,6 +372,8 @@ impl Window {
         watched.extend(
             clipboard
                 .reads_from()
+                .into_iter()
+                .chain(self.state.dragging.reads_from())
                 .map(|end| PollFd::from_borrowed_fd(end, PollFlags::IN)),
         );
         watched.extend(
@@ -412,6 +416,7 @@ impl laurus_platform::Window for Window {
             [
                 self.state.typing.repeats_at(),
                 self.state.clipboard.gives_up_at(),
+                self.state.dragging.gives_up_at(),
             ]
             .into_iter()
             .flatten()
@@ -424,6 +429,7 @@ impl laurus_platform::Window for Window {
         self.dispatch()?;
         self.state.repeat();
         self.state.clipboard.goes_on();
+        self.state.dragging.goes_on(&mut self.state.events);
         self.flush()?;
 
         events.append(&mut self.state.events);

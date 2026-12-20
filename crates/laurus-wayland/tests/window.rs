@@ -11,8 +11,8 @@ use laurus_wayland::{Error, Window};
 
 use crate::hosted::Compositor;
 
-const SETTLES_WITHIN: Duration = Duration::from_secs(10);
-const EACH_WAIT: Duration = Duration::from_millis(50);
+pub const SETTLES_WITHIN: Duration = Duration::from_secs(10);
+pub const EACH_WAIT: Duration = Duration::from_millis(50);
 
 pub fn request(width: u32, height: u32) -> Request {
     Request {

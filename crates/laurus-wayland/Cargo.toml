@@ -12,7 +12,7 @@ doctest = false
 kbvm.workspace = true
 laurus-color.workspace = true
 laurus-platform.workspace = true
-rustix.workspace = true
+rustix = { workspace = true, features = ["system"] }
 thiserror.workspace = true
 tracing.workspace = true
 wayland-client.workspace = true
@@ -20,6 +20,7 @@ wayland-protocols.workspace = true
 
 [target.'cfg(target_os = "linux")'.dev-dependencies]
 rustix = { workspace = true, features = ["net"] }
+wayland-protocols-plasma.workspace = true
 
 [[test]]
 name = "suite"

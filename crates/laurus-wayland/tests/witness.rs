@@ -1,15 +1,23 @@
 use std::{
+    fs::File,
+    io::Write as _,
+    ops::RangeInclusive,
     os::unix::net::UnixStream,
     time::{Duration, Instant},
 };
 
 use wayland_client::{
-    Connection, Dispatch, EventQueue, Proxy, QueueHandle, delegate_noop,
+    Connection, Dispatch, EventQueue, Proxy, QueueHandle, delegate_noop, event_created_child,
     globals::{GlobalList, GlobalListContents, registry_queue_init},
     protocol::{
         wl_buffer::WlBuffer,
         wl_compositor::WlCompositor,
+        wl_data_device::{self, WlDataDevice},
+        wl_data_device_manager::{DndAction, WlDataDeviceManager},
+        wl_data_offer::{self, WlDataOffer},
+        wl_data_source::{self, WlDataSource},
         wl_keyboard::{self, WlKeyboard},
+        wl_pointer::{self, WlPointer},
         wl_registry::{self, WlRegistry},
         wl_seat::{self, WlSeat},
         wl_surface::WlSurface,
@@ -36,10 +44,15 @@ use wayland_protocols::{
         },
     },
 };
+use wayland_protocols_plasma::fake_input::client::org_kde_kwin_fake_input::OrgKdeKwinFakeInput;
 
 const ANSWERS_WITHIN: Duration = Duration::from_secs(10);
 const LOOKED_AGAIN_AFTER: Duration = Duration::from_millis(5);
 const SIDE: i32 = 200;
+const ONLY_VERSION: RangeInclusive<u32> = 1..=1;
+const THAT_FINISHES_A_DRAG: RangeInclusive<u32> = 3..=3;
+const THAT_PUTS_THE_POINTER_SOMEWHERE: RangeInclusive<u32> = 3..=4;
+const LEFT_BUTTON: u32 = 0x110;
 
 #[derive(Default)]
 struct Seen {
@@ -47,6 +60,15 @@ struct Seen {
     focused_by: Option<u32>,
     token: Option<String>,
     is_idle: bool,
+    pressed_by: Option<u32>,
+    carries: Vec<u8>,
+    ends: Option<CarryEnds>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CarryEnds {
+    Copied,
+    Refused,
 }
 
 pub struct Witness {
@@ -59,6 +81,13 @@ pub struct Witness {
 pub struct Launcher {
     witness: Witness,
     surface: WlSurface,
+}
+
+pub struct Carrier {
+    launcher: Launcher,
+    hand: OrgKdeKwinFakeInput,
+    manager: WlDataDeviceManager,
+    device: WlDataDevice,
 }
 
 impl Witness {
@@ -82,8 +111,15 @@ impl Witness {
     where
         Seen: Dispatch<I, ()>,
     {
+        self.bound_at(ONLY_VERSION)
+    }
+
+    fn bound_at<I: Proxy + 'static>(&self, versions: RangeInclusive<u32>) -> I
+    where
+        Seen: Dispatch<I, ()>,
+    {
         self.globals
-            .bind(&self.queue.handle(), 1..=1, ())
+            .bind(&self.queue.handle(), versions, ())
             .expect("a protocol the compositor offers")
     }
 
@@ -172,6 +208,150 @@ impl Launcher {
         );
 
         self.witness.seen.token.take().expect("a token")
+    }
+}
+
+impl Carrier {
+    pub fn of(compositor: UnixStream) -> Self {
+        let mut launcher = Launcher::of(compositor);
+
+        assert!(launcher.has_the_focus(ANSWERS_WITHIN));
+
+        let witness = &launcher.witness;
+        let queue = witness.queue.handle();
+
+        let hand: OrgKdeKwinFakeInput = witness.bound_at(THAT_PUTS_THE_POINTER_SOMEWHERE);
+        let manager: WlDataDeviceManager = witness.bound_at(THAT_FINISHES_A_DRAG);
+        let device = manager.get_data_device(&witness.seat, &queue, ());
+
+        witness.seat.get_pointer(&queue, ());
+        hand.authenticate(
+            "laurus".to_owned(),
+            "a test of its own compositor".to_owned(),
+        );
+
+        Self {
+            launcher,
+            hand,
+            manager,
+            device,
+        }
+    }
+
+    pub fn picks_up(&mut self, at: [f64; 2], kinds: &[&str], carries: &[u8]) {
+        let Self {
+            launcher,
+            hand,
+            manager,
+            device,
+        } = self;
+        let witness = &mut launcher.witness;
+
+        witness.seen.pressed_by = None;
+        witness.seen.ends = None;
+        witness.seen.carries = carries.to_vec();
+        hand.pointer_motion_absolute(at[0], at[1]);
+        hand.button(LEFT_BUTTON, 1);
+
+        assert!(witness.waits_for(ANSWERS_WITHIN, |seen| seen.pressed_by.is_some()));
+
+        let source = manager.create_data_source(&witness.queue.handle(), ());
+        let pressed_by = witness.seen.pressed_by.expect("a press");
+
+        for kind in kinds {
+            source.offer((*kind).to_owned());
+        }
+
+        source.set_actions(DndAction::Copy | DndAction::Move);
+        device.start_drag(Some(&source), &launcher.surface, None, pressed_by);
+        self.goes_on();
+    }
+
+    pub fn carries_to(&mut self, at: [f64; 2]) {
+        self.hand.pointer_motion_absolute(at[0], at[1]);
+        self.goes_on();
+    }
+
+    pub fn lets_go(&mut self) {
+        self.hand.button(LEFT_BUTTON, 0);
+        self.goes_on();
+    }
+
+    pub fn goes_on(&mut self) {
+        let witness = &mut self.launcher.witness;
+
+        witness
+            .queue
+            .roundtrip(&mut witness.seen)
+            .expect("a living connection");
+    }
+
+    pub const fn ends(&self) -> Option<CarryEnds> {
+        self.launcher.witness.seen.ends
+    }
+}
+
+impl Dispatch<WlPointer, ()> for Seen {
+    fn event(
+        seen: &mut Self,
+        _: &WlPointer,
+        event: wl_pointer::Event,
+        (): &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        if let wl_pointer::Event::Button { serial, .. } = event {
+            seen.pressed_by = Some(serial);
+        }
+    }
+}
+
+impl Dispatch<WlDataSource, ()> for Seen {
+    fn event(
+        seen: &mut Self,
+        _: &WlDataSource,
+        event: wl_data_source::Event,
+        (): &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        match event {
+            wl_data_source::Event::Send { fd, .. } => {
+                File::from(fd).write_all(&seen.carries).expect("a reader");
+            }
+
+            wl_data_source::Event::DndFinished => seen.ends = Some(CarryEnds::Copied),
+            wl_data_source::Event::Cancelled => seen.ends = Some(CarryEnds::Refused),
+            _ => {}
+        }
+    }
+}
+
+impl Dispatch<WlDataDevice, ()> for Seen {
+    event_created_child!(Seen, WlDataDevice, [
+        wl_data_device::EVT_DATA_OFFER_OPCODE => (WlDataOffer, ()),
+    ]);
+
+    fn event(
+        _: &mut Self,
+        _: &WlDataDevice,
+        _: wl_data_device::Event,
+        (): &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+    }
+}
+
+impl Dispatch<WlDataOffer, ()> for Seen {
+    fn event(
+        _: &mut Self,
+        _: &WlDataOffer,
+        _: wl_data_offer::Event,
+        (): &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
     }
 }
 
@@ -284,3 +464,5 @@ delegate_noop!(Seen: XdgActivationV1);
 delegate_noop!(Seen: ignore XdgToplevel);
 delegate_noop!(Seen: ignore WlSurface);
 delegate_noop!(Seen: ignore WlBuffer);
+delegate_noop!(Seen: WlDataDeviceManager);
+delegate_noop!(Seen: OrgKdeKwinFakeInput);

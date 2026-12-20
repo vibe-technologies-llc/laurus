@@ -50,7 +50,8 @@ stays, and why:
   name of 1.3.281 stands for (present timing, unified image layouts, maintenance7 and after).
 - **libwayland**, through `wayland-client`'s system backend: the Vulkan surface is made from
   libwayland's own display and surface pointers, so the pure-Rust backend cannot serve while
-  presentation goes through Vulkan (`platform.md`).
+  presentation goes through Vulkan (`platform.md`). `wayland-protocols-plasma` is for the tests alone, whose
+  compositor is KWin.
 - **libpipewire**, through the `pipewire` crate, reached by `laurus-pipewire` alone: the
   pure-Rust client (`pipewire-native`, at 0.2.0) says itself that it cannot send or receive sound
   yet, and it loads the C plugins of the server all the same. The binding is generated while

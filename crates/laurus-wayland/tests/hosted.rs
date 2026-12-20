@@ -20,6 +20,7 @@ const SCRATCH_HOMES: [(&str, &str); 4] = [
     ("XDG_STATE_HOME", "state"),
 ];
 const SESSION_BUS: &str = "DBUS_SESSION_BUS_ADDRESS";
+const ANYONE_MAY_MOVE_THE_POINTER: (&str, &str) = ("KWIN_WAYLAND_NO_PERMISSION_CHECKS", "1");
 const OUTPUT_LAYOUT: &str = "config/kwinoutputconfig.json";
 const WINDOW_RULES: &str = "config/kwinrc";
 const INPUT_SOCKET: &str = "kwin-xwayland-eis-socket";
@@ -87,6 +88,9 @@ impl Compositor {
             compositor.env(variable, home);
         }
 
+        let (variable, said) = ANYONE_MAY_MOVE_THE_POINTER;
+
+        compositor.env(variable, said);
         compositor.env(
             SESSION_BUS,
             format!("unix:path={}", scratch.join("no-bus").display()),

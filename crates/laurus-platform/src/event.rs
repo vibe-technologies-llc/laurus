@@ -1,4 +1,4 @@
-use std::time::Duration;
+use std::{path::PathBuf, time::Duration};
 
 use crate::{
     geometry::{Position, Scale, Size},
@@ -48,6 +48,14 @@ pub enum Event {
         press: Press,
     },
     Scrolled(Scroll),
+    FilesOver {
+        at: Position,
+    },
+    FilesGone,
+    FilesDropped {
+        at: Position,
+        files: Vec<PathBuf>,
+    },
     PadButton {
         button: PadButton,
         press: Press,

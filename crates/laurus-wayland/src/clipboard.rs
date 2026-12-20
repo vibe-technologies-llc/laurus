@@ -1,14 +1,12 @@
 use std::{
-    fs::File,
-    io::{self, ErrorKind, Read, Write},
-    os::fd::{AsFd, BorrowedFd, OwnedFd},
+    io,
+    os::fd::{AsFd, BorrowedFd},
     sync::Arc,
-    time::{Duration, Instant},
+    time::Instant,
 };
 
-use rustix::io::ioctl_fionbio;
 use wayland_client::{
-    Connection, Dispatch, Proxy, QueueHandle, delegate_noop, event_created_child,
+    Connection, Dispatch, QueueHandle, WEnum, delegate_noop, event_created_child,
     protocol::{
         wl_data_device::{self, WlDataDevice},
         wl_data_device_manager::WlDataDeviceManager,
@@ -18,7 +16,11 @@ use wayland_client::{
     },
 };
 
-use crate::state::State;
+use crate::{
+    pipes::{Incoming, Outgoing, Went},
+    state::State,
+    uris::LISTED_AS,
+};
 
 const TEXT: [&str; 5] = [
     "text/plain;charset=utf-8",
@@ -28,28 +30,13 @@ const TEXT: [&str; 5] = [
     "STRING",
 ];
 const MOST_BYTES_PASTED: usize = 16 << 20;
-const BYTES_A_READ: usize = 64 << 10;
-const MOST_READS_A_PUMP: usize = 64;
 const MOST_ASKING_AT_ONCE: usize = 16;
 const MOST_OFFERS: usize = 64;
-const LONGEST_TRANSFER: Duration = Duration::from_secs(5);
 
-struct Offered {
-    offer: WlDataOffer,
+pub struct Offered {
+    pub offer: WlDataOffer,
+    pub lists_files: bool,
     text: Option<usize>,
-}
-
-struct Incoming {
-    from: File,
-    read: Vec<u8>,
-    until: Instant,
-}
-
-struct Outgoing {
-    into: File,
-    text: Arc<str>,
-    written: usize,
-    until: Instant,
 }
 
 struct Copied {
@@ -65,65 +52,19 @@ pub struct Clipboard {
     copied: Option<Copied>,
     offers: Vec<Offered>,
     selected: Option<WlDataOffer>,
-    dragged: Option<WlDataOffer>,
     incoming: Option<Incoming>,
     outgoing: Vec<Outgoing>,
     pasted: Option<String>,
 }
 
-enum Went {
-    Whole,
-    Further,
-    Nowhere,
-}
+impl Offered {
+    fn hears_of(&mut self, kind: &str) {
+        self.lists_files |= kind == LISTED_AS;
 
-impl Incoming {
-    fn goes_on(&mut self) -> Went {
-        let mut bytes = vec![0; BYTES_A_READ];
-
-        for _ in 0..MOST_READS_A_PUMP {
-            match self.from.read(&mut bytes) {
-                Ok(0) => return Went::Whole,
-
-                Ok(read) if self.read.len() + read <= MOST_BYTES_PASTED => {
-                    self.read.extend_from_slice(&bytes[..read]);
-                }
-
-                Ok(_) => return Went::Nowhere,
-                Err(error) if error.kind() == ErrorKind::Interrupted => {}
-                Err(error) if error.kind() == ErrorKind::WouldBlock => return Went::Further,
-                Err(_) => return Went::Nowhere,
-            }
-        }
-
-        Went::Further
-    }
-}
-
-impl Outgoing {
-    fn goes_on(&mut self) -> Went {
-        loop {
-            let left = &self.text.as_bytes()[self.written..];
-
-            if left.is_empty() {
-                return Went::Whole;
-            }
-
-            match self.into.write(left) {
-                Ok(0) => return Went::Nowhere,
-                Ok(written) => self.written += written,
-                Err(error) if error.kind() == ErrorKind::Interrupted => {}
-                Err(error) if error.kind() == ErrorKind::WouldBlock => return Went::Further,
-                Err(_) => return Went::Nowhere,
-            }
+        if let Some(kind) = TEXT.iter().position(|text| *text == kind) {
+            self.text = Some(self.text.map_or(kind, |had| had.min(kind)));
         }
     }
-}
-
-fn never_waiting(end: OwnedFd) -> io::Result<File> {
-    ioctl_fionbio(&end, true)?;
-
-    Ok(File::from(end))
 }
 
 impl Clipboard {
@@ -197,16 +138,8 @@ impl Clipboard {
         let Some((offer, kind)) = text else {
             return Ok(None);
         };
-        let (from, into) = io::pipe()?;
-        let from = never_waiting(from.into())?;
 
-        offer.receive(kind.to_owned(), into.as_fd());
-
-        Ok(Some(Incoming {
-            from,
-            read: Vec::new(),
-            until: Instant::now() + LONGEST_TRANSFER,
-        }))
+        Incoming::begun(offer, kind, MOST_BYTES_PASTED).map(Some)
     }
 
     pub const fn take_what_was_pasted(&mut self) -> Option<String> {
@@ -217,19 +150,19 @@ impl Clipboard {
         let now = Instant::now();
 
         self.outgoing
-            .retain_mut(|one| now < one.until && matches!(one.goes_on(), Went::Further));
+            .retain_mut(|one| matches!(one.goes_on(now), Went::Further));
 
         let Some(mut incoming) = self.incoming.take() else {
             return;
         };
 
-        match incoming.goes_on() {
+        match incoming.goes_on(now) {
             Went::Whole => {
                 self.pasted = Some(String::from_utf8_lossy(&incoming.read).into_owned());
             }
 
-            Went::Further if now < incoming.until => self.incoming = Some(incoming),
-            Went::Further | Went::Nowhere => tracing::warn!("what was copied elsewhere never came"),
+            Went::Further => self.incoming = Some(incoming),
+            Went::Nowhere => tracing::warn!("what was copied elsewhere never came"),
         }
     }
 
@@ -247,6 +180,12 @@ impl Clipboard {
 
     pub fn writes_into(&self) -> impl Iterator<Item = BorrowedFd<'_>> {
         self.outgoing.iter().map(|outgoing| outgoing.into.as_fd())
+    }
+
+    fn hands_over(&mut self, offer: &WlDataOffer) -> Option<Offered> {
+        let at = self.offers.iter().position(|one| one.offer == *offer)?;
+
+        Some(self.offers.swap_remove(at))
     }
 
     fn lets_go_of(&mut self, offer: Option<WlDataOffer>) {
@@ -273,12 +212,14 @@ impl Dispatch<WlDataDevice, ()> for State {
         _: &QueueHandle<Self>,
     ) {
         let clipboard = &mut state.clipboard;
+        let at = |x, y| state.scale.position_in_pixels(x, y);
 
         match event {
             wl_data_device::Event::DataOffer { id } => {
                 if clipboard.offers.len() < MOST_OFFERS {
                     clipboard.offers.push(Offered {
                         offer: id,
+                        lists_files: false,
                         text: None,
                     });
                 } else {
@@ -294,18 +235,22 @@ impl Dispatch<WlDataDevice, ()> for State {
                 }
             }
 
-            wl_data_device::Event::Enter { id, .. } => {
-                let before = std::mem::replace(&mut clipboard.dragged, id);
+            wl_data_device::Event::Enter {
+                id, serial, x, y, ..
+            } => {
+                let carried = id.and_then(|offer| clipboard.hands_over(&offer));
 
-                clipboard.lets_go_of(before);
+                state
+                    .dragging
+                    .enters(carried, serial, at(x, y), &mut state.events);
             }
 
-            wl_data_device::Event::Leave => {
-                let before = clipboard.dragged.take();
-
-                clipboard.lets_go_of(before);
+            wl_data_device::Event::Motion { x, y, .. } => {
+                state.dragging.moves(at(x, y), &mut state.events);
             }
 
+            wl_data_device::Event::Leave => state.dragging.leaves(&mut state.events),
+            wl_data_device::Event::Drop => state.dragging.drops(&mut state.events),
             _ => {}
         }
     }
@@ -320,20 +265,20 @@ impl Dispatch<WlDataOffer, ()> for State {
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
-        let wl_data_offer::Event::Offer { mime_type } = event else {
-            return;
-        };
-        let Some(kind) = TEXT.iter().position(|kind| *kind == mime_type) else {
-            return;
-        };
+        match event {
+            wl_data_offer::Event::Offer { mime_type } => {
+                let offered = state.clipboard.offers.iter_mut();
 
-        if let Some(offered) = state
-            .clipboard
-            .offers
-            .iter_mut()
-            .find(|one| one.offer.id() == offer.id())
-        {
-            offered.text = Some(offered.text.map_or(kind, |had| had.min(kind)));
+                if let Some(offered) = offered.into_iter().find(|one| one.offer == *offer) {
+                    offered.hears_of(&mime_type);
+                }
+            }
+
+            wl_data_offer::Event::Action {
+                dnd_action: WEnum::Value(action),
+            } => state.dragging.is_to(offer, action),
+
+            _ => {}
         }
     }
 }
@@ -359,14 +304,9 @@ impl Dispatch<WlDataSource, ()> for State {
 
                 if let Some(text) = text
                     && clipboard.outgoing.len() < MOST_ASKING_AT_ONCE
-                    && let Ok(into) = never_waiting(fd)
+                    && let Ok(outgoing) = Outgoing::begun(fd, text)
                 {
-                    clipboard.outgoing.push(Outgoing {
-                        into,
-                        text,
-                        written: 0,
-                        until: Instant::now() + LONGEST_TRANSFER,
-                    });
+                    clipboard.outgoing.push(outgoing);
                 }
             }
 

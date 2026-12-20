@@ -6,13 +6,16 @@ mod clipboard;
 mod colour;
 mod composing;
 mod described;
+mod dragging;
 mod error;
 mod held;
 mod icon;
 mod keys;
+mod pipes;
 mod seen;
 mod state;
 mod typing;
+mod uris;
 mod window;
 
 pub use crate::{

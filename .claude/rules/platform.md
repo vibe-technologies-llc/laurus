@@ -104,6 +104,10 @@ paths:
   backend tells only what changed.
 - **A scroll is one event a pointer frame**, carrying pixels and wheel notches side by side
   so neither a touchpad nor a wheel is approximated from the other.
+- **Files carried over the window are `FilesOver`, at every move and where, until `FilesGone` or `FilesDropped`**, one of which
+  ends every carrying. While it lasts the pointer says nothing. The paths come with the drop alone, some frames after it,
+  and say only what was dropped: whether it is there and may be read is for whoever takes it. A game hears them as it
+  hears anything, and nothing in the engine acts on them there.
 
 ## Pads
 
@@ -207,6 +211,13 @@ paths:
   the protocol that still works. A selection is set with the number of the last press heard, which is
   what a compositor allows it by
   (`what_one_window_copies_is_pasted_into_another_and_into_itself`).
+- **Files are dropped through the data device that carries text** (`dragging.rs`, over the same `pipes.rs`), as a
+  `text/uri-list`. What lists files is taken and to be copied, anything else refused, and the source is told when it is
+  done, or a file manager would think it failed
+  (`files_carried_over_the_window_are_followed_and_told_once_they_are_dropped`). The list is read once it is dropped.
+- **A list is text from another program** (`uris.rs`): a `file:` of this machine, whole from the root, its path any bytes
+  but a null, so one that is no UTF-8 is a path all the same. What is none of this is passed over and said once, and
+  the rest is taken (`what_is_no_file_here_is_passed_over_and_the_rest_is_read`).
 - **An input method is spoken to through text-input-v3** (`composing.rs`), enabled only while a box is typed
   in, with the caret's rect and a password's purpose for a secret; its events are gathered and acted on at the
   `done` that closes them, as the protocol asks. **A caret that only moves is not told while something is
@@ -252,6 +263,8 @@ Two things stand beside it. `without` (`narrowed.rs`) is a relay between a windo
 protocols out of the registry, and `what_is_missed` hears what the window logs as lost. `Witness` and `Launcher`
 (`witness.rs`) are a client of the test's own: the one is told by the compositor when the session goes idle, the other has a
 window, the focus and a token to hand over. A new window takes the focus from any other unless `hosted_under` is given rules that guard it.
+`Carrier` presses, carries and drops with a pointer of its own through KWin's fake input, which the hosted compositor lets
+anyone use; it raises whatever files are carried over, so a window that filled the screen hides the one they came from.
 KWin refuses an icon that is no square with a protocol error, and says nothing of a least size or of what a window shows, so
 those two are tested as what is asked for.
 

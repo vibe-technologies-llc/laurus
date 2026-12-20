@@ -47,6 +47,7 @@ use crate::{
     clipboard::Clipboard,
     colour::Colour,
     composing::Composing,
+    dragging::Dragging,
     held::Holding,
     keys::{button_of, key_at},
     typing::Typing,
@@ -90,6 +91,7 @@ pub struct State {
     pub scroll: Scroll,
     pub colour: Colour,
     pub clipboard: Clipboard,
+    pub dragging: Dragging,
     pub composing: Composing,
 }
 
