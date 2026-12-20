@@ -29,6 +29,22 @@ pub fn request(width: u32, height: u32) -> Request {
     }
 }
 
+#[test]
+fn a_window_whose_name_has_a_null_in_it_opens_all_the_same() {
+    let Some(compositor) = Compositor::hosted("1") else {
+        return;
+    };
+    let named = Request {
+        title: "a\0 game\0".to_owned(),
+        application: "\0laurus.test".to_owned(),
+        ..request(640, 480)
+    };
+
+    let mut window = Window::open_over(compositor.connection(), &named).expect("a window");
+
+    seen_within(&mut window, |event| matches!(event, Event::Resized { .. }));
+}
+
 fn parts(parts: u32) -> Scale {
     Scale::of_parts(NonZeroU32::new(parts).expect("a scale"))
 }

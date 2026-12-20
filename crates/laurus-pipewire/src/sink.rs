@@ -403,11 +403,15 @@ fn played(wanted: &Wanted, leaving: &Leaving, said: &dyn Fn()) -> Result<()> {
     Ok(())
 }
 
+fn without_nulls(text: &str) -> String {
+    text.replace('\0', "")
+}
+
 impl Sink {
     pub fn open(application: &str, server: Option<&str>, mixer: Mixer) -> Result<Self> {
         let wanted = Wanted {
-            application: application.to_owned(),
-            server: server.map(str::to_owned),
+            application: without_nulls(application),
+            server: server.map(without_nulls),
             mixer: Arc::new(Mutex::new(mixer)),
         };
         let leaving = Arc::new(Leaving::default());

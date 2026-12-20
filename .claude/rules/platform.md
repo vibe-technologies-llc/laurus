@@ -183,6 +183,9 @@ paths:
   (`a_window_handed_a_token_takes_the_focus_where_another_is_not_given_it`). It is text from outside: a long one, one
   with a null and one that is no text is passed over. The variable stays set, since taking it out is `unsafe`: nothing here
   starts another program while it runs, and what comes to takes it out of what the child is given (`env_remove`).
+- **No text a file holds reaches the protocol with a null in it** (`without_nulls`): the client library panics on one,
+  and a project's `name` is the title (`a_window_whose_name_has_a_null_in_it_opens_all_the_same`). The sink does the same
+  with the name a game is heard under, and what else is said to either is the backend's own words.
 - **An `Icon` crosses the seam as a square of pixels**, sRGB with the colour already times what it covers, of sides up to
   `LONGEST_SIDE`, and a `Request` carries one for each size. The compositor is lent them through shared memory and gives them back at
   once. It is said always, as the engine installs no desktop entry. `mark` draws the engine's own in code, and a

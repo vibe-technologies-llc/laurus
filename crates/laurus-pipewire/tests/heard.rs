@@ -62,6 +62,24 @@ fn a_tone_is_heard_from_its_side_and_from_the_speakers_one_changes_to() {
 }
 
 #[test]
+fn a_game_whose_name_has_a_null_in_it_is_heard_all_the_same() {
+    let Some(server) = Server::hosted() else {
+        return;
+    };
+    let (mut desk, mixer) = desk_and_mixer();
+
+    server.plays_on("two");
+
+    let sink = Sink::open("laurus\0-test\0", Some(&server.name), mixer).expect("a sink");
+
+    a_tone_from(&mut desk, DVec3::X);
+
+    assert!(server.comes_to(|server| server.heard_on("two", "FR", 0.6).strength() > 0.2));
+
+    drop(sink);
+}
+
+#[test]
 fn a_hosted_server_leaves_nothing_in_the_runtime_folder() {
     let Some(server) = Server::hosted() else {
         return;

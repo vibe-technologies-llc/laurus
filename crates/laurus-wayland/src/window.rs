@@ -128,8 +128,8 @@ impl Window {
         let shell_surface = shell.get_xdg_surface(&surface, &handle, ());
         let toplevel = shell_surface.get_toplevel(&handle, ());
 
-        toplevel.set_title(request.title.clone());
-        toplevel.set_app_id(request.application.clone());
+        toplevel.set_title(without_nulls(&request.title));
+        toplevel.set_app_id(without_nulls(&request.application));
 
         if let Some(least) = request.least {
             toplevel.set_min_size(points(least.width), points(least.height));
@@ -519,6 +519,10 @@ impl laurus_platform::Window for Window {
 
         self.state.colour.declare_what_was_made(pixels)
     }
+}
+
+fn without_nulls(text: &str) -> String {
+    text.replace('\0', "")
 }
 
 fn no_later_than(wait: Wait, at: Instant) -> Wait {
