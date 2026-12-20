@@ -16,7 +16,7 @@ use crate::{
     tidied::Tidied,
 };
 
-const TEXTURES_COOKED_AS: u32 = 4;
+const TEXTURES_COOKED_AS: u32 = 5;
 const MODELS_COOKED_AS: u32 = 5;
 const MOST_BYTES_OF_A_PICTURE: u64 = 1 << 29;
 

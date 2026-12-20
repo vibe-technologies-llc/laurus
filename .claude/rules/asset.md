@@ -131,13 +131,56 @@ Measured and passed over:
 - **Texels are halved in linear light**, colour weighted by its alpha so what is cut away does not
   bleed in, normals made unit again, and a cut-out keeps the share of it that is kept at every
   level (`a_coarse_level_covers_as_much_as_the_finest`), so foliage does not thin with distance.
-- **What is not already compressed is, in pure Rust** (`block.rs`): colour in BC7 by its mode of
-  one line with alpha, normals in two independent channels of BC5 with the third derived, and
+- **What is not already compressed is, in pure Rust** (`block.rs`): colour in BC7, each block in the
+  mode that serves it (below), normals in two independent channels of BC5 with the third derived, and
   roughness and metalness in BC5, where they cannot pull on each other. Intel's Sponza, 80
-  textures of 4096 pixels, is cooked in seven seconds on sixteen threads; that crate is compiled
-  optimised even in a debug build for it.
+  textures of 4096 pixels, is cooked in thirteen seconds on sixteen threads, where one mode took seven
+  and a half; that crate is compiled optimised even in a debug build for it.
 - **A DDS is taken as it is**, its blocks read in the curve its role asks for. Roughness then sits
   where glTF puts it, which `RoughnessIn` says.
+
+### Colour in blocks
+
+A block of BC7 is sixteen bytes in one of eight modes, and its first bits say which. `chosen_for` picks, and
+`Coded` writes:
+
+1. **One line through the block, with alpha (`ONE_LINE`, mode 6), is tried first** and kept where it is off by about
+   a step of 255 a channel or less (`UNSEEN`, a sum of squares over the block). Four blocks of five of Intel's
+   Sponza stay in it, which is what makes the rest affordable.
+2. **What else might serve is guessed before it is tried** (`guess.rs`): for every partition, what a line through each
+   part would leave, from the spread of the part's pixels about its mean, with what the steps of the indices and of
+   the ends add. All 64 partitions go side by side in plain arrays. `TRIES` of the lowest guesses are fitted in full
+   (`Line::through`) and the least true error wins.
+3. **Three parts are guessed only where nothing with two was good enough.**
+
+- **Error is squared distance in the curve the texels are stored in**, alpha counted as a channel. What a `Coded`
+  claims is exactly what is unpacked (`every_mode_that_is_taken_is_unpacked_to_the_error_it_claims`).
+- **An opaque block is opaque to the last bit**: it takes a mode without alpha, or one whose alpha ends are 255
+  (`SetInBoth` in mode 6), since what is cut and `least_alpha` rest on it
+  (`an_opaque_block_stays_opaque_whatever_mode_it_takes`).
+- **A lowest bit shared by the channels of an end costs more than its place says**, for it cannot suit them all:
+  2.4 times the error of a bit of their own over three channels, 2.9 where both ends share it
+  (`times_more_is_left_by_sharing`). Without it the modes of fine steps are never tried.
+- **The partitions, anchors and fields are the specification's** (Khronos Data Format, BPTC), written twice: as masks in
+  `modes.rs`, and as it draws them in `tests/specified.rs`, whose decoder shares nothing with the encoder. Pillow's
+  decoder agrees with it on a block of each mode, and the GPU on every partition of every mode: `laurus-vk`'s tests take that
+  file by its path, so no crate reaches another
+  (`a_block_of_any_mode_is_unpacked_by_the_gpu_as_the_specification_says`).
+
+In decibels over every pixel of the finest level, against mode 6 alone:
+
+| | mean | worst block in a thousand | worst block |
+|---|---|---|---|
+| Intel's Sponza, 25 textures | 46.6 to 48.7 | 30.0 to 36.2 | 20.8 to 29.3 |
+| Khronos's Sponza, 25 textures | 39.9 to 43.1 | 25.3 to 32.0 | 16.5 to 21.8 |
+| blocks of two unrelated hues | 41.9 to 47.8 | 38.2 to 41.8 | 35.6 to 40.8 |
+| blocks of three | 22.4 to 43.0 | 14.6 to 39.1 | 12.5 to 35.4 |
+
+What each mode is worth, left out of Khronos's hued and cut textures: two parts (1) 0.6 dB; one channel kept apart (4)
+0.2, and 1.1 in their coarse levels, where alpha follows no colour; three parts (0 and 2) 0.07, with 11 in the worst
+block of three hues; two parts with alpha (7) 0.1 to 0.2; two parts in fine steps (3) nothing there, and 0.4 in flat
+blocks of two hues. Measured and passed over: **mode 5**, 0.01 dB; **eight tries for four**, 0.05 dB for half as much time
+again; **half of `UNSEEN`**, 0.05 dB for as much.
 
 ## The library
 
@@ -145,7 +188,8 @@ Measured and passed over:
   (`Library`), so cooking is incremental with no list to keep, the same picture is stored once, and
   the folder can be thrown away. `TEXTURES_COOKED_AS` or `MODELS_COOKED_AS` is raised when the cook
   would make something else of the same source, apart so that meshes cooked anew leave the textures
-  be. A model is named by its document and by the length and time of every file it links to, since
+  be. A model already cooked names the textures it was cooked with, and goes on with those until it is cooked again.
+  A model is named by its document and by the length and time of every file it links to, since
   reading two gigabytes to see that nothing changed is what a library is for avoiding.
 - **Every stored file starts with one header** (`stored.rs`): what wrote it, its `Kind`, its
   version, its length and a digest of the rest. It is checked whole before anything reads it, and

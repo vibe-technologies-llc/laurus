@@ -494,6 +494,33 @@ mod tests {
     }
 
     #[test]
+    fn a_picture_is_cooked_to_the_same_bytes_however_many_threads_there_are() {
+        let picture = Picture {
+            width: 512,
+            height: 512,
+            pixels: (0_u32..512 * 512)
+                .map(|at| {
+                    at.wrapping_mul(0x9e37_79b1)
+                        .rotate_left(at % 32)
+                        .to_le_bytes()
+                })
+                .collect(),
+        };
+        let with = |threads: usize| {
+            rayon::ThreadPoolBuilder::new()
+                .num_threads(threads)
+                .build()
+                .expect("some threads")
+                .install(|| cooked(&picture, Role::Colour))
+        };
+
+        let alone = with(1);
+
+        assert_eq!(alone, with(3));
+        assert_eq!(alone, with(16));
+    }
+
+    #[test]
     fn a_coarse_level_covers_as_much_as_the_finest() {
         let mut pixels: Vec<[u8; 4]> = (0..100).map(|step| [0, 0, 0, step]).collect();
 

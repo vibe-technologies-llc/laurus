@@ -5,6 +5,10 @@ mod geometry;
 mod keeping;
 mod ledger;
 mod memory;
+#[path = "../../laurus-asset/src/block/tests/specified.rs"]
+#[expect(dead_code)]
+mod specified;
+mod unpacking;
 mod upscaling;
 
 #[expect(dead_code)]
