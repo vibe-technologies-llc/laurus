@@ -14,6 +14,7 @@ use crate::{
 const KIND: &str = "project";
 const NAME: &str = "name";
 const OPENS: &str = "opens";
+const ICON: &str = "icon";
 const FLIGHT: &str = "flight";
 const FRAMES_A_SECOND: &str = "frames_a_second";
 const BINDINGS: &str = "bindings";
@@ -27,6 +28,7 @@ const STEPS: &[Step] = &[];
 pub struct Project {
     pub name: String,
     pub opens: Option<String>,
+    pub icon: Option<String>,
     pub flight: bool,
     pub frames_a_second: Option<f32>,
     pub window: Windowed,
@@ -46,6 +48,7 @@ impl Default for Project {
         Self {
             name: String::new(),
             opens: None,
+            icon: None,
             flight: true,
             frames_a_second: None,
             window: Windowed::default(),
@@ -78,6 +81,22 @@ fn table(said: Value) -> Option<Table> {
         Value::Table(table) => Some(table),
         _ => None,
     }
+}
+
+fn file_within(says: &mut Table, key: &'static str) -> Result<Option<String>> {
+    let file = said(says, key, text)?;
+
+    if let Some(path) = &file {
+        let stays = Path::new(path)
+            .components()
+            .all(|part| matches!(part, Component::Normal(_) | Component::CurDir));
+
+        if !stays {
+            return Err(Error::LeadsOut { path: path.clone() });
+        }
+    }
+
+    Ok(file)
 }
 
 pub fn frames_a_second(said: &Value) -> Option<f32> {
@@ -146,25 +165,14 @@ impl Project {
     pub fn read(written: &str) -> Result<Self> {
         let mut says = undated(written, KIND, STEPS)?;
 
-        let opens = said(&mut says, OPENS, text)?;
-
-        if let Some(opens) = &opens {
-            let stays = Path::new(opens)
-                .components()
-                .all(|part| matches!(part, Component::Normal(_) | Component::CurDir));
-
-            if !stays {
-                return Err(Error::LeadsOut {
-                    path: opens.clone(),
-                });
-            }
-        }
-
+        let opens = file_within(&mut says, OPENS)?;
+        let icon = file_within(&mut says, ICON)?;
         let window = said(&mut says, WINDOW, table)?.unwrap_or_default();
 
         Ok(Self {
             name: said(&mut says, NAME, text)?.unwrap_or_default(),
             opens,
+            icon,
             flight: said(&mut says, FLIGHT, |said| said.as_bool())?.unwrap_or(true),
             frames_a_second: said(&mut says, FRAMES_A_SECOND, |said| frames_a_second(&said))?,
             window: Windowed::read(window)?,
@@ -180,8 +188,10 @@ impl Project {
         ];
         let mut says = Table::from_iter([(NAME.to_owned(), Value::String(self.name.clone()))]);
 
-        if let Some(opens) = &self.opens {
-            says.insert(OPENS.to_owned(), Value::String(opens.clone()));
+        for (key, file) in [(OPENS, &self.opens), (ICON, &self.icon)] {
+            if let Some(file) = file {
+                says.insert(key.to_owned(), Value::String(file.clone()));
+            }
         }
 
         if !self.flight {
@@ -230,6 +240,7 @@ mod tests {
 version = 1
 
 name = "Walk"
+icon = "pictures/walk.png"
 flight = false
 frames_a_second = 120
 
@@ -246,6 +257,7 @@ leap = ["KeyJ"]
         let plain = Project::named("Walk", "start.toml");
 
         assert!(!project.flight && project.window.fills_the_screen);
+        assert_eq!(project.icon.as_deref(), Some("pictures/walk.png"));
         assert_eq!(project.frames_a_second, Some(120.0));
         assert_eq!(project.window.size, Some([1600, 900]));
         assert!(project.bindings.contains_key("on-foot"));
@@ -272,6 +284,7 @@ leap = ["KeyJ"]
 
         for (wrong, of) in [
             ("name = 4", "name"),
+            ("icon = [\"walk.png\"]", "icon"),
             ("flight = 0", "flight"),
             ("frames_a_second = 0", "frames_a_second"),
             ("frames_a_second = nan", "frames_a_second"),
@@ -286,10 +299,15 @@ leap = ["KeyJ"]
             );
         }
 
-        for opens in ["../other.toml", "/etc/scene.toml"] {
+        for (key, file) in [
+            ("opens", "../other.toml"),
+            ("opens", "/etc/scene.toml"),
+            ("icon", "../other.png"),
+            ("icon", "/etc/icon.png"),
+        ] {
             assert!(matches!(
-                read(&format!("opens = \"{opens}\"")),
-                Err(Error::LeadsOut { path }) if path == opens
+                read(&format!("{key} = \"{file}\"")),
+                Err(Error::LeadsOut { path }) if path == file
             ));
         }
     }
