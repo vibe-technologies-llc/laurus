@@ -1,6 +1,8 @@
 mod binding;
 mod controls;
 mod error;
+#[cfg(test)]
+mod fuzzed;
 mod input;
 mod listening;
 mod made;

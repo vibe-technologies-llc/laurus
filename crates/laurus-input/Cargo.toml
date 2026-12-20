@@ -12,5 +12,8 @@ laurus-platform.workspace = true
 thiserror.workspace = true
 toml.workspace = true
 
+[dev-dependencies]
+laurus-fuzz.workspace = true
+
 [lints]
 workspace = true
