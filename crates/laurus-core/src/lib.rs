@@ -9,6 +9,6 @@ pub use crate::{
         packed_spot, packed_tint, unpacked_spot, unpacked_tint,
     },
     coding::Coding,
-    corner::{BYTES_OF_A_CORNER, Corner, Grid, across},
+    corner::{BYTES_OF_A_CORNER, Corner, Grid, across, spot_of_a_corner},
     hold::{BYTES_OF_A_HOLD, Hold},
 };

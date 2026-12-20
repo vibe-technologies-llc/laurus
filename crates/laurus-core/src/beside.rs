@@ -144,6 +144,21 @@ impl<B: AsRef<[u8]>> Besides<B> {
         corners.checked_mul(self.what.bytes_a_corner()) == Some(self.bytes.as_ref().len())
     }
 
+    pub fn is_finite(&self) -> bool {
+        let each = self.what.bytes_a_corner().max(1);
+
+        self.bytes
+            .as_ref()
+            .chunks_exact(each)
+            .flat_map(|corner| {
+                corner[self.what.bytes_of_the_tint()..]
+                    .as_chunks::<BYTES_OF_A_SPOT>()
+                    .0
+            })
+            .flat_map(unpacked_spot)
+            .all(f32::is_finite)
+    }
+
     pub fn tint(&self, corner: usize) -> [f32; 4] {
         self.what
             .tint_within()

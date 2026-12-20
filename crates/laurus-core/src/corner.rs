@@ -98,6 +98,10 @@ fn unturned(normal: Vector, turn: i16) -> [f32; 4] {
     [along[0], along[1], along[2], signed(f32::from(turn))]
 }
 
+pub fn spot_of_a_corner(bytes: &[u8; BYTES_OF_A_CORNER]) -> [f32; 2] {
+    [12, 16].map(|at| f32::from_le_bytes([bytes[at], bytes[at + 1], bytes[at + 2], bytes[at + 3]]))
+}
+
 impl Grid {
     pub fn around(positions: impl IntoIterator<Item = [f32; 3]>) -> Option<Self> {
         let mut least = [f32::INFINITY; 3];
@@ -121,6 +125,12 @@ impl Grid {
 
         (centre.iter().all(|part| part.is_finite()) && half.is_finite())
             .then_some(Self { centre, half })
+    }
+
+    pub fn is_finite(&self) -> bool {
+        self.centre
+            .iter()
+            .all(|part| (part.abs() + self.half.abs()).is_finite())
     }
 
     pub fn moves_a_place_at_most(&self) -> f32 {
@@ -160,16 +170,13 @@ impl Grid {
 
     pub fn unpacked(&self, bytes: &[u8; BYTES_OF_A_CORNER]) -> Corner {
         let step = |index: usize| i16::from_le_bytes([bytes[index * 2], bytes[index * 2 + 1]]);
-        let float = |at: usize| {
-            f32::from_le_bytes([bytes[at], bytes[at + 1], bytes[at + 2], bytes[at + 3]])
-        };
         let normal = unfolded([unstepped(step(4)), unstepped(step(5))]);
 
         Corner {
             position: [0, 1, 2].map(|axis| self.centre[axis] + self.half * unstepped(step(axis))),
             normal,
             tangent: unturned(normal, step(3)),
-            at: [float(12), float(16)],
+            at: spot_of_a_corner(bytes),
         }
     }
 }

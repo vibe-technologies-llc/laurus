@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use laurus_core::{
     BYTES_OF_A_CORNER, BYTES_OF_A_HOLD, Beside, Besides, Grid, Hold, MOST_SETS_BESIDE, Sets,
+    spot_of_a_corner,
 };
 
 use crate::{
@@ -565,6 +566,12 @@ impl Mesh {
             && rest_of_the_holds.is_empty()
             && (holds.is_empty() || holds.len() == corners.len())
             && self.besides.is_for(corners.len())
+            && self.grid.is_finite()
+            && corners
+                .iter()
+                .flat_map(spot_of_a_corner)
+                .all(f32::is_finite)
+            && self.besides.is_finite()
             && !self.clumps.is_empty()
             && self.clumps_are_sound()
     }
@@ -791,8 +798,8 @@ pub mod tests {
         sets: 2,
     };
 
-    const BYTES_OF_THE_CLUMPS: usize = 4 + 4 + CLUMPS.len() * 8;
-    const BYTES_OF_NOTHING_BESIDE: usize = 4 + 4;
+    pub const BYTES_OF_THE_CLUMPS: usize = 4 + 4 + CLUMPS.len() * 8;
+    pub const BYTES_OF_NOTHING_BESIDE: usize = 4 + 4;
 
     const CLUMPS: [Clump; 2] = [
         Clump {
@@ -979,7 +986,7 @@ pub mod tests {
         }
     }
 
-    fn before_anything_stood_beside() -> Model {
+    pub fn before_anything_stood_beside() -> Model {
         let mut model = one_of_everything();
 
         for material in &mut model.materials {
@@ -1089,6 +1096,32 @@ pub mod tests {
         damaged[at] = 0xFF;
 
         assert!(Model::unpacked(&damaged).is_err());
+    }
+
+    #[test]
+    fn a_model_whose_corners_lie_nowhere_is_refused() {
+        let lying_nowhere: [fn(&mut Mesh); 3] = [
+            |mesh| {
+                mesh.grid = Grid {
+                    centre: [f32::MAX; 3],
+                    half: f32::MAX,
+                };
+            },
+            |mesh| mesh.corners[12..16].copy_from_slice(&f32::NAN.to_le_bytes()),
+            |mesh| {
+                let last = mesh.besides.bytes.len() - 4;
+
+                mesh.besides.bytes[last..].copy_from_slice(&f32::INFINITY.to_le_bytes());
+            },
+        ];
+
+        for (index, wrong) in lying_nowhere.into_iter().enumerate() {
+            let mut model = one_of_everything();
+
+            wrong(&mut model.meshes[0]);
+
+            assert!(Model::unpacked(&model.packed()).is_err(), "{index}");
+        }
     }
 
     #[test]
