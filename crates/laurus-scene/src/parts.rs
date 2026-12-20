@@ -28,6 +28,12 @@ crate::part! {
 }
 
 crate::part! {
+    "static" => Static {
+        bakes: bool = true, Kind::Flag;
+    }
+}
+
+crate::part! {
     "terrain" => Terrain {
         heights: String = String::new(), Kind::Text;
         across: f32 = 1000.0, Kind::number(1.0, 1e5, "m");

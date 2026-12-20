@@ -70,6 +70,7 @@ public struct Instance
     public uint boughs;
     public uint slotAmongTheBoughs;
     public uint beside;
+    public uint stillness;
 };
 
 public struct Material

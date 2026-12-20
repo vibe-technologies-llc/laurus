@@ -56,6 +56,7 @@ void computeMain(uint3 group : SV_GroupID, uint thread : SV_GroupIndex)
     instance.boughs = berth.boughs;
     instance.slotAmongTheBoughs = berth.slotAmongTheBoughs;
     instance.beside = berth.beside;
+    instance.stillness = berth.stillness;
 
     bool isCut = (materials[berth.material].flags & (CUT_BELOW | CUT_BY_CHANCE)) != 0;
     Boxed boxed;
@@ -67,6 +68,6 @@ void computeMain(uint3 group : SV_GroupID, uint thread : SV_GroupIndex)
     boxed.slotBefore = slot < placing.slotsBefore ? slot : STOOD_NOWHERE;
 
     allInstances[slot] = instance;
-    allStanding[slot] = Standing.of(rows, slot, berth.bottom);
+    allStanding[slot] = Standing.of(rows, slot, berth.bottom, berth.stillness);
     allBoxes[slot] = boxed;
 }

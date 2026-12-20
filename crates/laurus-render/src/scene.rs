@@ -8,6 +8,7 @@ use crate::{
     crowd::{Crowd, Wind},
     murk::Murk,
     placings::Placings,
+    stillness::Stillness,
     world::MeshId,
 };
 
@@ -111,6 +112,7 @@ pub struct Placing {
     pub turned: Mat3,
     pub at: DVec3,
     pub pose: Option<Pose>,
+    pub stillness: Stillness,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

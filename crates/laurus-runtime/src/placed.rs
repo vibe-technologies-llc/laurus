@@ -1,27 +1,40 @@
 use std::{collections::BTreeMap, mem};
 
 use bevy_ecs::{
-    entity::{Entity, EntityHashMap},
-    query::{With, Without},
+    entity::{Entity, EntityHashMap, EntityHashSet},
+    hierarchy::ChildOf,
+    query::{Has, With, Without},
     system::{Query, SystemState},
     world::{Ref, World as Entities, WorldId},
 };
-use laurus_render::{Lamp, Placing, Placings};
-use laurus_scene::{Model, Rows, Standing, Terrain, Water};
+use laurus_physics::Body;
+use laurus_render::{Lamp, Placing, Placings, Stillness};
+use laurus_scene::{Model, Rows, Standing, Static, Terrain, Water};
 
 use crate::{models::Models, motion::Posture, regions::Afar, terrains::Terrains, water::Waters};
 
-type Showing<'a> = (Entity, &'a Model, &'a Standing, Option<&'a Posture>);
+const DEEPEST_HANGING: usize = 64;
+
+type Showing<'a> = (
+    Entity,
+    &'a Model,
+    &'a Standing,
+    Option<&'a Posture>,
+    Option<&'a Static>,
+);
 type MayStandOtherwise = (
     Entity,
     Ref<'static, Model>,
     Ref<'static, Standing>,
     Option<Ref<'static, Posture>>,
+    Option<Ref<'static, Static>>,
 );
 type Shows = (With<Model>, With<Standing>, Without<Afar>);
+type Hanging<'w, 's> = Query<'w, 's, (Option<&'static ChildOf>, Has<Body>)>;
 type Asked = (
     Query<'static, 'static, MayStandOtherwise, Without<Afar>>,
     Query<'static, 'static, Entity, Shows>,
+    Hanging<'static, 'static>,
 );
 
 struct Asking {
@@ -37,6 +50,25 @@ pub struct Placed {
     models: EntityHashMap<Vec<u32>>,
     lit: BTreeMap<Entity, Vec<Lamp>>,
     sheets: BTreeMap<Entity, Vec<u32>>,
+    told_it_moves: EntityHashSet,
+}
+
+fn is_carried(hanging: &Hanging<'_, '_>, entity: Entity) -> bool {
+    let mut at = Some(entity);
+
+    for _ in 0..DEEPEST_HANGING {
+        let Some((parent, has_a_body)) = at.and_then(|entity| hanging.get(entity).ok()) else {
+            return false;
+        };
+
+        if has_a_body {
+            return true;
+        }
+
+        at = parent.map(ChildOf::parent);
+    }
+
+    false
 }
 
 impl Placed {
@@ -87,21 +119,27 @@ impl Placed {
 
         asking.changes_of_the_models = changes;
 
-        let (may_stand_otherwise, showing) = asking
+        let (may_stand_otherwise, showing, hanging) = asking
             .asked
             .get(entities)
             .expect("queries that only read a world");
         let all_that_show = showing.iter().len();
 
-        for (entities, dressed, standing, postures) in may_stand_otherwise
+        for (entities, dressed, standing, postures, statics) in may_stand_otherwise
             .contiguous_iter()
             .expect("parts stand in tables")
         {
             let (dressed, are_dressed) = Rows::changed_among(dressed);
             let (standing, have_moved) = Rows::changed_among(standing);
             let (postures, are_bent) = postures.map(Rows::changed_among).unzip();
+            let (statics, are_stilled) = statics.map(Rows::changed_among).unzip();
 
-            let changed = [are_dressed, have_moved, are_bent.flatten()];
+            let changed = [
+                are_dressed,
+                have_moved,
+                are_bent.flatten(),
+                are_stilled.flatten(),
+            ];
 
             if changed.iter().all(Option::is_none) {
                 continue;
@@ -112,9 +150,11 @@ impl Placed {
 
             for row in stands_otherwise {
                 let posture = postures.map(|postures| &postures[row]);
+                let still = statics.map(|statics| &statics[row]);
 
                 self.shows(
-                    (entities[row], &dressed[row], &standing[row], posture),
+                    (entities[row], &dressed[row], &standing[row], posture, still),
+                    &hanging,
                     models,
                 );
             }
@@ -136,15 +176,53 @@ impl Placed {
         if are_dressed_otherwise {
             let mut all = entities.query_filtered::<Showing<'_>, Without<Afar>>();
 
+            let mut hanging = SystemState::<Hanging<'static, 'static>>::new(entities);
+
+            let hanging = hanging
+                .get(entities)
+                .expect("a query that only reads a world");
+
             for one in all.iter(entities) {
-                self.shows(one, models);
+                self.shows(one, &hanging, models);
             }
         }
 
         self.asking = Some(asking);
     }
 
-    fn shows(&mut self, (entity, model, standing, posture): Showing<'_>, models: &Models) {
+    fn stillness_of(
+        &mut self,
+        entity: Entity,
+        (posture, still): (Option<&Posture>, Option<&Static>),
+        hanging: &Hanging<'_, '_>,
+    ) -> Stillness {
+        if still.is_none() {
+            return Stillness::Moves;
+        }
+
+        let moves = posture.is_some() || is_carried(hanging, entity);
+
+        if !moves {
+            return Stillness::Still;
+        }
+
+        if self.told_it_moves.insert(entity) {
+            tracing::warn!(
+                ?entity,
+                "something said to be static is posed or hangs from a body, so it is lit as what moves"
+            );
+        }
+
+        Stillness::Moves
+    }
+
+    fn shows(
+        &mut self,
+        (entity, model, standing, posture, still): Showing<'_>,
+        hanging: &Hanging<'_, '_>,
+        models: &Models,
+    ) {
+        let stillness = self.stillness_of(entity, (posture, still), hanging);
         let slots = self.models.entry(entity).or_default();
         let Some(held) = models.worn_by(model) else {
             self.placings.stand_as(slots, []);
@@ -155,7 +233,13 @@ impl Placed {
 
         self.placings.stand_as(
             slots,
-            held.stood(entity.index_u32(), &model.file, standing, posture),
+            held.stood(
+                entity.index_u32(),
+                &model.file,
+                standing,
+                posture,
+                stillness,
+            ),
         );
 
         let lamps: Vec<Lamp> = held.lit(model, standing, posture).collect();
@@ -203,3 +287,6 @@ impl Placed {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

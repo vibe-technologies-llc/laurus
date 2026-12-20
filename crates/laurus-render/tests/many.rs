@@ -5,8 +5,8 @@ use laurus_color::ImageDescription;
 use laurus_core::{Besides, Corner, Grid};
 use laurus_platform::Size;
 use laurus_render::{
-    Effort, Gpu, Loader, MeshId, Placing, Placings, Scene, Shape, Shot, Sky, Studio, Validation,
-    View,
+    Effort, Gpu, Loader, MeshId, Placing, Placings, Scene, Shape, Shot, Sky, Stillness, Studio,
+    Validation, View,
 };
 
 use crate::{
@@ -86,6 +86,7 @@ fn spent_among(count: usize) {
                 turned: Mat3::IDENTITY,
                 at: DVec3::new(x, ((number * 7919) % 5) as f64 * 0.6, z),
                 pose: None,
+                stillness: Stillness::Moves,
             }
         })
         .collect();

@@ -1,5 +1,7 @@
 #[path = "src/aspect.rs"]
 mod aspect;
+#[path = "src/stillness.rs"]
+mod stillness;
 
 use std::{
     env,
@@ -10,6 +12,7 @@ use std::{
 };
 
 use aspect::Aspect;
+use stillness::Stillness;
 
 const OUT_DIR: &str = "OUT_DIR";
 const MANIFEST_DIR: &str = "CARGO_MANIFEST_DIR";
@@ -19,6 +22,7 @@ const GENERATED_UNDER: &str = "slang";
 const COLOUR_MODULE: &str = "generated/colour.slang";
 const COLOUR_MODULE_NAME: &str = "colour";
 const ASPECT_MODULE: &str = "generated/aspect.slang";
+const STILLNESS_MODULE: &str = "generated/stillness.slang";
 const VOCABULARY: &str = "laurus_vk::shader";
 
 #[derive(Debug, thiserror::Error)]
@@ -70,6 +74,18 @@ fn aspects() -> String {
     format!("module aspect;\n\n{}", numbered.concat())
 }
 
+fn stillness() -> String {
+    let masks = Stillness::ALL.map(|stillness| {
+        format!(
+            "public static const uint {} = {};\n",
+            stillness.name().to_uppercase(),
+            stillness.mask()
+        )
+    });
+
+    format!("module stillness;\n\n{}", masks.concat())
+}
+
 fn built() -> Result<(), Error> {
     let out = told_by_cargo(OUT_DIR)?;
     let sources = told_by_cargo(MANIFEST_DIR)?.join(SOURCES);
@@ -81,6 +97,7 @@ fn built() -> Result<(), Error> {
     )?;
 
     written(&generated.join(ASPECT_MODULE), &aspects())?;
+    written(&generated.join(STILLNESS_MODULE), &stillness())?;
 
     let built = laurus_shader::build(&laurus_shader::Request {
         also_imported_from: &[&generated],

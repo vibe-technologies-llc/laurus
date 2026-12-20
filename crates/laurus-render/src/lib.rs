@@ -28,6 +28,7 @@ mod renderer;
 mod reveal;
 mod scene;
 mod sight;
+mod stillness;
 mod studio;
 mod waves;
 mod world;
@@ -65,6 +66,7 @@ pub use crate::{
         Aside, Cone, Exposure, Fog, Lamp, Moon, OnScreen, Placing, Pose, Scene, Sky, Stars, View,
     },
     sight::{Seeable, Sight},
+    stillness::Stillness,
     studio::{Filmed, Sighting, Spent, Studio},
     world::{
         ColoursIn, Cut, Finish, INDEX_OF_GLASS, Inside, Loader, Material, MaterialId, MeshId,

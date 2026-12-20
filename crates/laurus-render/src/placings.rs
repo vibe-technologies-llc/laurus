@@ -353,6 +353,7 @@ mod tests {
 
     use super::Placings;
     use crate::{
+        Stillness,
         scene::{Placing, Pose},
         world::MeshId,
     };
@@ -364,6 +365,7 @@ mod tests {
             turned: Mat3::IDENTITY,
             at: DVec3::X * x,
             pose: None,
+            stillness: Stillness::Moves,
         }
     }
 

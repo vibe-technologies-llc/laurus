@@ -6,7 +6,7 @@ use laurus_core::{Besides, Corner, Grid, Hold};
 use laurus_platform::Size;
 use laurus_render::{
     Effort, Exposure, Finish, Gpu, Lamp, Loader, Material, MeshId, Placing, Placings, Pose, Scene,
-    Shape, Shot, Sky, Studio, Textured, Validation, View, World,
+    Shape, Shot, Sky, Stillness, Studio, Textured, Validation, View, World,
 };
 
 use crate::gpu_is_skipped;
@@ -182,6 +182,7 @@ const fn placed(mesh: MeshId, at: DVec3, pose: Option<Pose>) -> Placing {
         turned: Mat3::IDENTITY,
         at,
         pose,
+        stillness: Stillness::Moves,
     }
 }
 

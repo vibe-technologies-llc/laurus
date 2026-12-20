@@ -6,8 +6,8 @@ use laurus_core::{Besides, Corner, Grid};
 use laurus_platform::Size;
 use laurus_render::{
     BedId, Crowd, Culled, Culls, Cut, Detail, Details, Effort, Eye, Finish, Gpu, Loader, Material,
-    MeshId, Placing, Placings, Pose, Scene, Shape, Shot, Sighting, Sky, Sprig, Studio, Textured,
-    Validation, View, Wind, World,
+    MeshId, Placing, Placings, Pose, Scene, Shape, Shot, Sighting, Sky, Sprig, Stillness, Studio,
+    Textured, Validation, View, Wind, World,
 };
 
 use crate::{
@@ -293,6 +293,7 @@ pub(crate) fn standing(whose: u64, mesh: MeshId, at: DVec3, grown: Vec3) -> Plac
         turned: Mat3::from_diagonal(grown),
         at,
         pose: None,
+        stillness: Stillness::Moves,
     }
 }
 

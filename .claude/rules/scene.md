@@ -68,6 +68,10 @@ spot = { inner = 20.0, outer = 45.0 }
 - **A `murk` is fog in a place of its own**, an entity's: a `shape` (`box` or `ball`) of a `size`, with fog's `visibility`,
   `colour` and `forward`, which `thins_over` so many metres at its edges. It turns, moves and grows with its entity
   (`murk_a_scene_asks_for_stands_where_its_entity_does_and_as_large_as_it`).
+- **`static` says a thing never moves** (`Static`): it is lit as still, which is what a cache of bounced light is made of.
+  Unsaid, it moves, so a scene from before it is as it was. One that is posed, or hangs from a `body` however far up, is
+  lit as what moves, and that is said in the log once (`what_says_it_is_static_stands_still_unless_it_is_posed_or_hangs_from_a_body`);
+  the scene's crate knows no body, so it is not refused. `bakes` says whether its light goes into the cache.
 - **`clouds` are of the whole scene**: the share of the sky they `covers`, the `level` of their base above the sea, how
   `thick` the layer is, the `visibility` within them, how far `across` a cloud is and the `pattern` that tells one sky from another. The
   scene's `wind` carries them (`clouds_a_scene_asks_for_hide_its_sky`).

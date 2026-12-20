@@ -15,8 +15,8 @@ use laurus_physics::{Cast, Form, Forms, Piece, Solid};
 use laurus_platform::Size;
 use laurus_render::{
     ColoursIn, Cone, Cut, Exposure, Finish, Inside, Lamp, Loader, Material, MaterialId, MeshId,
-    Parcel, ParcelId, Placing, Reflects, RoughnessIn, Shape, Texels, TextureId, Textured, View,
-    World,
+    Parcel, ParcelId, Placing, Reflects, RoughnessIn, Shape, Stillness, Texels, TextureId,
+    Textured, View, World,
 };
 use laurus_scene::{self as scene, Standing, Strewn};
 use rayon::prelude::*;
@@ -366,6 +366,7 @@ fn placings_of(model: &Model, meshes: &[Vec<MeshId>]) -> Vec<Following> {
                     turned: Mat3::IDENTITY,
                     at: DVec3::ZERO,
                     pose: poses.get(skin as usize).cloned(),
+                    stillness: Stillness::Moves,
                 },
 
                 Follows::Nothing | Follows::Joint(_) => {
@@ -377,6 +378,7 @@ fn placings_of(model: &Model, meshes: &[Vec<MeshId>]) -> Vec<Following> {
                         turned,
                         at: at.as_dvec3(),
                         pose: None,
+                        stillness: Stillness::Moves,
                     }
                 }
             };
@@ -487,6 +489,7 @@ impl Held {
         file: &str,
         standing: &'a Standing,
         posture: Option<&'a Posture>,
+        stillness: Stillness,
     ) -> impl Iterator<Item = Placing> + use<'a> {
         let posture = self.posture(file, posture);
 
@@ -523,6 +526,7 @@ impl Held {
                     at: standing.point(at),
                     mesh: placing.mesh,
                     pose,
+                    stillness,
                 }
             })
     }

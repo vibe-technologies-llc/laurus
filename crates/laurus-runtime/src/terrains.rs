@@ -16,7 +16,7 @@ use bevy_ecs::{entity::Entity, hierarchy::Children, query::Without, world::World
 use glam::{DVec3, Vec3};
 use laurus_asset::{Covering, Ground, Heights, Library, MOST_LAID_OVER, TileId, Wanted};
 use laurus_physics::{Cast, Forms, Solid};
-use laurus_render::{MeshId, ParcelId, Placing, World};
+use laurus_render::{MeshId, ParcelId, Placing, Stillness, World};
 use laurus_scene::{Ground as Cover, Id, Standing, Terrain};
 
 pub use crate::terrains::bringing::{Shaped, pictures_of};
@@ -904,6 +904,7 @@ impl Terrains {
                     turned: standing.turned,
                     at: standing.at,
                     pose: None,
+                    stillness: Stillness::Moves,
                 })
             })
         })

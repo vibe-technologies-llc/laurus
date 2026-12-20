@@ -6,7 +6,7 @@ use crate::{
     error::Error,
     id::{Id, Known},
     part::{Part, Wrong},
-    parts::{Fog, Lamp, Model, Place, Spot, View},
+    parts::{Fog, Lamp, Model, Place, Spot, Static, View},
     registry::Registry,
     value::{Kind, Refused, Value},
 };
@@ -200,6 +200,27 @@ fn a_scene_goes_through_a_world_and_back_to_the_same_text() {
         scene.entities[&id("front")].part::<View>()
     );
     assert!(!written.contains("kelvin"), "{written}");
+}
+
+#[test]
+fn what_stands_still_says_so_and_what_says_nothing_moves() {
+    let registry = Registry::default();
+    let text = format!(
+        "{WHOLE}\n[entities.wall]\nstatic = {{}}\n\n[entities.hut]\nstatic = {{ bakes = false }}\n"
+    );
+
+    let scene = Scene::read(&text, &registry).expect("a scene");
+
+    let wall = scene.entities[&id("wall")].part::<Static>();
+    let hut = scene.entities[&id("hut")].part::<Static>();
+    let street = scene.entities[&id("street")].part::<Static>();
+    let written = scene.written(&registry);
+
+    assert_eq!(wall, Some(Static { bakes: true }));
+    assert_eq!(hut, Some(Static { bakes: false }));
+    assert_eq!(street, None);
+    assert_eq!(Scene::read(&written, &registry).expect("a scene"), scene);
+    assert!(written.contains("static = {}"), "{written}");
 }
 
 #[test]

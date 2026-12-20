@@ -2,8 +2,8 @@ use glam::{DVec3, Mat3, Vec3};
 use laurus_core::{Besides, Coding, Corner, Grid};
 use laurus_platform::Size;
 use laurus_render::{
-    ColoursIn, Covered, Cut, Error, Finish, Ground, Look, Material, Placing, Shape, Sky, Texels,
-    TextureId, Textured, View,
+    ColoursIn, Covered, Cut, Error, Finish, Ground, Look, Material, Placing, Shape, Sky, Stillness,
+    Texels, TextureId, Textured, View,
 };
 
 use crate::{
@@ -142,6 +142,7 @@ fn laid(
         turned: Mat3::IDENTITY,
         at: DVec3::ZERO,
         pose: None,
+        stillness: Stillness::Moves,
     });
 }
 

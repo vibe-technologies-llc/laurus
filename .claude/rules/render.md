@@ -943,6 +943,10 @@ Each of these cost hans a bug no validation layer reported.
   or not, and is built from the same vertices the rasterizer drew.
 - **A ray names the instances it may hit** with an explicit mask; none is traced against
   everything by default.
+- **The mask of an instance says whether it moves** (`Stillness`, `stillness.rs`): `MOVES` or `STILL`, written into the
+  high eight bits of its record in the top structure and into its `Instance`. Both lie inside `NOT_CUT`, so a live
+  trace sees both alike, and what traces still things alone names the one. The Slang constants are generated from the Rust
+  enum while building (`generated/stillness.slang`), and what is strewn is always `MOVES`, as the wind bows it.
 - **Light is counted once.** An emitter that is sampled as a light does not also contribute
   through a path that happens to hit it.
 - **A resource shared across queues carries its dependency on a timeline**, and one queue's

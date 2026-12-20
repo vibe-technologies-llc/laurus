@@ -7,8 +7,8 @@ use laurus_platform::Size;
 use laurus_render::{
     Aspect, Clouds, ColoursIn, Cone, Cut, Effort, Error, Exposure, Finish, Fog, Gpu,
     INDEX_OF_GLASS, Inside, Lamp, Loader, Material, MeshId, Murk, Placing, Placings, Reflects,
-    Reveal, Scene, Shape, Shot, Sky, Studio, Texels, Textured, Traced, Turns, Validation, View,
-    Wind, World,
+    Reveal, Scene, Shape, Shot, Sky, Stillness, Studio, Texels, Textured, Traced, Turns,
+    Validation, View, Wind, World,
 };
 
 use crate::gpu_is_skipped;
@@ -194,6 +194,7 @@ impl Lit {
                 turned: Mat3::IDENTITY,
                 at: centre.as_dvec3(),
                 pose: None,
+                stillness: Stillness::Moves,
             })
             .collect();
 
@@ -381,6 +382,7 @@ fn a_world_takes_in_redresses_and_lets_go_of_what_is_loaded_while_it_is_seen() {
             turned: Mat3::IDENTITY,
             at: square.centre.as_dvec3(),
             pose: None,
+            stillness: Stillness::Moves,
         })
         .collect();
 

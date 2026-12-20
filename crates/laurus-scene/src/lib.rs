@@ -32,8 +32,8 @@ pub use crate::{
     moment::{Moment, Remembered},
     part::{Part, Wrong, refusal},
     parts::{
-        Clouds, Fog, Ground, Lamp, Model, Murk, Place, Region, Sky, Spot, Strewn, Terrain, View,
-        Water, Wind,
+        Clouds, Fog, Ground, Lamp, Model, Murk, Place, Region, Sky, Spot, Static, Strewn, Terrain,
+        View, Water, Wind,
     },
     prefab::{Amiss, Prefabs, Unfolded},
     project::{Project, Windowed, frames_a_second},

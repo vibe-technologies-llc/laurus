@@ -4,8 +4,8 @@ use bevy_ecs::{entity::Entity, query::Without, world::World as Entities};
 use glam::{DVec3, Mat3, Vec3};
 use laurus_core::{Besides, Corner, Grid};
 use laurus_render::{
-    ColoursIn, Finish, Fog, Inside, Material, MeshId, Parcel, ParcelId, Placing, Shape, Textured,
-    World,
+    ColoursIn, Finish, Fog, Inside, Material, MeshId, Parcel, ParcelId, Placing, Shape, Stillness,
+    Textured, World,
 };
 use laurus_scene::{Standing, Water};
 
@@ -175,6 +175,7 @@ impl Waters {
             turned: standing.turned,
             at: standing.at,
             pose: None,
+            stillness: Stillness::Moves,
         })
     }
 }

@@ -6,7 +6,7 @@ use laurus_core::{Beside, Besides, packed_tint};
 use laurus_platform::Size;
 use laurus_render::{
     BedId, Crowd, Detail, Details, Effort, Error, Gpu, Loader, MeshId, Placing, Placings, Scene,
-    Shot, Sky, Sprig, Studio, Validation, View, Wind, World,
+    Shot, Sky, Sprig, Stillness, Studio, Validation, View, Wind, World,
 };
 
 use crate::{
@@ -129,6 +129,7 @@ impl Field {
             turned: Mat3::IDENTITY,
             at: DVec3::ZERO,
             pose: None,
+            stillness: Stillness::Moves,
         }]
         .into_iter()
         .chain(fins.iter().cloned())
@@ -220,6 +221,7 @@ fn a_crowd_stands_and_shades_as_each_of_it_placed_alone_would() {
             turned: turned * Mat3::from_rotation_y(sprig.turn) * sprig.size,
             at: BESIDE + (turned * sprig.at).as_dvec3(),
             pose: None,
+            stillness: Stillness::Moves,
         })
         .collect();
 
@@ -268,6 +270,7 @@ fn a_crowd_thins_with_distance_and_what_is_left_of_it_stands_wider() {
                 * Mat3::from_diagonal(Vec3::new(1.5, 1.0, 1.5) * sprig.size),
             at: BESIDE + sprig.at.as_dvec3(),
             pose: None,
+            stillness: Stillness::Moves,
         })
         .collect();
 

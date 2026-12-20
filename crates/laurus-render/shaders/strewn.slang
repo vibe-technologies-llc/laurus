@@ -1,3 +1,4 @@
+import generated.stillness;
 import shared.boxed;
 import shared.shape;
 import shared.slots;
@@ -230,6 +231,7 @@ void computeMain(uint3 group : SV_GroupID, uint thread : SV_GroupIndex)
     instance.boughs = 0;
     instance.slotAmongTheBoughs = 0;
     instance.beside = detail.beside;
+    instance.stillness = MOVES;
 
     float3x4 rows = instance.worldFromGrid;
     bool isGone = all(rows[1].xyz == 0.0);
@@ -242,6 +244,6 @@ void computeMain(uint3 group : SV_GroupID, uint thread : SV_GroupIndex)
     boxed.slotBefore = member < crowd.countBefore ? crowd.firstSlotBefore + member : STOOD_NOWHERE;
 
     allInstances[slot] = instance;
-    allStanding[slot] = Standing.of(rows, slot, isGone ? uint2(0) : detail.bottom);
+    allStanding[slot] = Standing.of(rows, slot, isGone ? uint2(0) : detail.bottom, MOVES);
     allBoxes[slot] = boxed;
 }
