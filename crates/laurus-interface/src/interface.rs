@@ -1033,7 +1033,10 @@ impl Pen {
             }
 
             let colour = match &shown.button {
-                Some(button) if Some(shown.of) == over => ink(button.over, button.over_opacity),
+                Some(button) if Some(shown.of) == over => {
+                    ink(shining(button.over, button.shines), button.over_opacity)
+                }
+
                 _ => ink(
                     shining(shown.panel.colour, shown.panel.shines),
                     shown.panel.opacity,
@@ -1155,8 +1158,9 @@ impl Pen {
 
                 if tick.is_ticked {
                     let lit = whole.within(across * WITHIN_A_TICK);
+                    let colour = ink(shining(tick.colour, tick.shines), 1.0);
 
-                    into.rounded(&lit, round / 2.0, ink(tick.colour, 1.0), &mut self.sheet)?;
+                    into.rounded(&lit, round / 2.0, colour, &mut self.sheet)?;
                 }
 
                 Ok(())
@@ -1165,11 +1169,13 @@ impl Pen {
             Does::Slide(slider) => {
                 let Track { bar, lit, knob } = scale.track(slider, inside);
                 let round = bar.size[1] / 2.0;
+                let [colour, shown_knob] =
+                    [slider.colour, slider.knob].map(|colour| shining(colour, slider.shines));
 
                 for (rect, round, colour) in [
                     (bar, round, slider.ground),
-                    (lit, round, slider.colour),
-                    (knob, knob.size[0] / 2.0, slider.knob),
+                    (lit, round, colour),
+                    (knob, knob.size[0] / 2.0, shown_knob),
                 ] {
                     into.rounded(&rect, round, ink(colour, 1.0), &mut self.sheet)?;
                 }

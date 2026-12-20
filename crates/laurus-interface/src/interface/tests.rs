@@ -1,7 +1,7 @@
 use std::{collections::BTreeSet, time::Duration};
 
 use bevy_ecs::{entity::Entity, hierarchy::ChildOf, world::World};
-use laurus_scene::{Id, Standing};
+use laurus_scene::{Id, Registry, Scene, Standing};
 
 use super::{Interface, Seen, Stroke, Taken, Toward, Way};
 use crate::parts::{Button, Field, Label, Panel, Scrolls, Slider, Tick, Words};
@@ -91,6 +91,148 @@ fn what_shines_is_drawn_brighter_than_white_and_covers_no_more() {
     interface.draws(&ink);
 
     assert_eq!(interface.drawn().corners[0].colour, [2.0, 1.0, 0.0, 0.5]);
+}
+
+fn colours_drawn(world: &mut World, interface: &mut Interface) -> Vec<[f32; 4]> {
+    interface.lays_out(world, SIZE, &|_| None);
+    interface.draws(&ink);
+
+    let mut colours: Vec<_> = interface
+        .drawn()
+        .corners
+        .iter()
+        .map(|corner| corner.colour)
+        .collect();
+
+    colours.dedup();
+    colours
+}
+
+fn of_a_plain_size() -> Panel {
+    Panel {
+        wide: Some(240.0),
+        high: Some(60.0),
+        ..Panel::default()
+    }
+}
+
+#[test]
+fn a_button_that_shines_is_brighter_than_white_only_while_it_is_chosen() {
+    let mut world = World::new();
+    let mut interface = Interface::default();
+
+    let button = world
+        .spawn((
+            of_a_plain_size(),
+            Button {
+                over: [1.0, 0.5, 0.0],
+                over_opacity: 0.5,
+                shines: 4.0,
+                ..Button::default()
+            },
+        ))
+        .id();
+
+    let left_alone = colours_drawn(&mut world, &mut interface);
+
+    interface.moves(&mut world, Way::Down);
+
+    let chosen = colours_drawn(&mut world, &mut interface);
+
+    assert_eq!(interface.over(), Some(button));
+    assert!(left_alone.is_empty(), "{left_alone:?}");
+    assert_eq!(chosen, [[2.0, 1.0, 0.0, 0.5]]);
+}
+
+#[test]
+fn the_mark_of_a_tick_shines_and_the_ground_under_it_does_not() {
+    let mut world = World::new();
+    let mut interface = Interface::default();
+
+    world.spawn((
+        of_a_plain_size(),
+        Tick {
+            is_ticked: true,
+            colour: [1.0, 0.5, 0.25],
+            ground: [0.5; 3],
+            shines: 4.0,
+            ..Tick::default()
+        },
+    ));
+
+    assert_eq!(
+        colours_drawn(&mut world, &mut interface),
+        [[0.5, 0.5, 0.5, 1.0], [4.0, 2.0, 1.0, 1.0]]
+    );
+}
+
+#[test]
+fn a_slider_shines_as_far_as_it_is_filled_and_at_its_knob() {
+    let mut world = World::new();
+    let mut interface = Interface::default();
+
+    world.spawn((
+        of_a_plain_size(),
+        Slider {
+            at: 0.5,
+            colour: [1.0, 0.5, 0.25],
+            ground: [0.5; 3],
+            knob: [0.75; 3],
+            shines: 4.0,
+            ..Slider::default()
+        },
+    ));
+
+    assert_eq!(
+        colours_drawn(&mut world, &mut interface),
+        [
+            [0.5, 0.5, 0.5, 1.0],
+            [4.0, 2.0, 1.0, 1.0],
+            [3.0, 3.0, 3.0, 1.0]
+        ]
+    );
+}
+
+#[test]
+fn what_an_older_scene_says_of_buttons_ticks_and_sliders_looks_as_it_did() {
+    let registry = Registry::default()
+        .with::<Panel>()
+        .with::<Button>()
+        .with::<Tick>()
+        .with::<Slider>();
+    let older = "laurus = \"scene\"
+version = 1
+
+[entities.one]
+panel = { wide = 240.0, high = 60.0, stands = \"top\" }
+button.over = [0.5, 0.25, 0.125]
+tick = { is_ticked = true, colour = [0.25, 0.5, 0.75], ground = [0.125, 0.125, 0.125] }
+
+[entities.two]
+panel = { wide = 240.0, high = 60.0, stands = \"bottom\" }
+slider = { at = 0.5, colour = [1.0, 0.5, 0.25], ground = [0.25, 0.25, 0.25], knob = [1.0, 1.0, 1.0] }
+";
+    let mut world = World::new();
+    let mut interface = Interface::default();
+
+    let scene = Scene::read(older, &registry).expect("a scene");
+
+    scene.spawned(&mut world, &registry).expect("its entities");
+    interface.lays_out(&mut world, SIZE, &|_| None);
+    interface.moves(&mut world, Way::Down);
+
+    assert!(!scene.written(&registry).contains("shines"));
+    assert_eq!(
+        colours_drawn(&mut world, &mut interface),
+        [
+            [0.5, 0.25, 0.125, 1.0],
+            [0.125, 0.125, 0.125, 1.0],
+            [0.25, 0.5, 0.75, 1.0],
+            [0.25, 0.25, 0.25, 1.0],
+            [1.0, 0.5, 0.25, 1.0],
+            [1.0, 1.0, 1.0, 1.0],
+        ]
+    );
 }
 
 #[test]

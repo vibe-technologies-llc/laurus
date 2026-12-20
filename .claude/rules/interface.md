@@ -166,8 +166,11 @@ changed, and the script reads the value off the part: `with_it.slider.at`, `with
   can.
 - **Colours are authored in the working space and reach the display whole.** They go to the overlay as
   BT.709 along the sRGB curve, which is carried on below nothing and past one, so a wide colour is wide
-  there, and a panel, words or a picture that `shines` is so many times as bright as reference white
-  (`color.md` for what a display cannot show).
+  there, and what `shines` is so many times as bright as reference white (`color.md` for what a display cannot show).
+  It is said by the part whose colours it is for: a `panel`, `words` and a `picture` whole, a `button` in the colour it has
+  while it is chosen, a `tick` in its mark and a `slider` in what is filled of it and its knob. The `ground` of either
+  never shines, or the mark would not stand out of it
+  (`the_mark_of_a_tick_shines_and_the_ground_under_it_does_not`).
 - **Letters are shaped by `cosmic-text`** and come from Inter and two fonts of signs built in,
   or from the file `words` names in `font`, found as a model is. A font that is missing or none is
   said once in the log and stood in for.

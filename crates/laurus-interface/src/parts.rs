@@ -73,6 +73,7 @@ laurus_scene::part! {
         is_on: bool = true, Kind::Flag;
         over: [f32; 3] = [0.16, 0.16, 0.2], Kind::Colour;
         over_opacity: f32 = 1.0, SHARE;
+        shines: f32 = 1.0, SHINES;
     }
 }
 
@@ -82,6 +83,7 @@ laurus_scene::part! {
         size: f32 = 28.0, Kind::number(1.0, 1000.0, "");
         colour: [f32; 3] = LIT, Kind::Colour;
         ground: [f32; 3] = GROUND, Kind::Colour;
+        shines: f32 = 1.0, SHINES;
     }
 }
 
@@ -95,6 +97,7 @@ laurus_scene::part! {
         colour: [f32; 3] = LIT, Kind::Colour;
         ground: [f32; 3] = GROUND, Kind::Colour;
         knob: [f32; 3] = [0.95; 3], Kind::Colour;
+        shines: f32 = 1.0, SHINES;
     }
 }
 
