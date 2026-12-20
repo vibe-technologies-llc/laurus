@@ -1,9 +1,11 @@
 use std::sync::Arc;
 
 use ash::vk;
+use laurus_core::Edges;
 use laurus_platform::Size;
 
 use crate::{
+    binding,
     device::{self, Device},
     error::{Error, Op, Result},
     format::Format,
@@ -11,6 +13,9 @@ use crate::{
     memory::Image,
     retired::Retired,
 };
+
+pub const TEXTURES_AT: u32 = 0;
+pub const SAMPLERS_AT: u32 = 1;
 
 const MOST_TEXTURES: u32 = 1 << 16;
 
@@ -110,6 +115,7 @@ pub struct Table {
     pool: vk::DescriptorPool,
     set: vk::DescriptorSet,
     nothing: vk::ImageView,
+    samplers: Vec<vk::Sampler>,
     free: Vec<u32>,
     untouched: u32,
     most: u32,
@@ -122,6 +128,7 @@ impl Table {
             pool: vk::DescriptorPool::null(),
             set: vk::DescriptorSet::null(),
             nothing: vk::ImageView::null(),
+            samplers: Vec::new(),
             free: Vec::new(),
             untouched: 0,
             most: 0,
@@ -136,11 +143,21 @@ impl Table {
     ) -> Result<()> {
         self.most = MOST_TEXTURES.min(offered);
         self.nothing = nothing;
-        self.layout = layout_of(device, self.most)?;
 
-        let sizes = [vk::DescriptorPoolSize::default()
-            .ty(vk::DescriptorType::SAMPLED_IMAGE)
-            .descriptor_count(self.most)];
+        for edges in Edges::all() {
+            self.samplers.push(binding::of_a_texture(device, edges)?);
+        }
+
+        self.layout = self.layout_alike(device)?;
+
+        let sizes = [
+            vk::DescriptorPoolSize::default()
+                .ty(vk::DescriptorType::SAMPLED_IMAGE)
+                .descriptor_count(self.most),
+            vk::DescriptorPoolSize::default()
+                .ty(vk::DescriptorType::SAMPLER)
+                .descriptor_count(u32::from(Edges::COUNT)),
+        ];
         let pooled = vk::DescriptorPoolCreateInfo::default()
             .flags(vk::DescriptorPoolCreateFlags::UPDATE_AFTER_BIND)
             .max_sets(1)
@@ -172,6 +189,36 @@ impl Table {
         self.most
     }
 
+    pub fn layout_alike(&self, device: &ash::Device) -> Result<vk::DescriptorSetLayout> {
+        let bindings = [
+            vk::DescriptorSetLayoutBinding::default()
+                .binding(TEXTURES_AT)
+                .descriptor_type(vk::DescriptorType::SAMPLED_IMAGE)
+                .descriptor_count(self.most)
+                .stage_flags(binding::SEEN_BY),
+            vk::DescriptorSetLayoutBinding::default()
+                .binding(SAMPLERS_AT)
+                .descriptor_type(vk::DescriptorType::SAMPLER)
+                .immutable_samplers(&self.samplers)
+                .stage_flags(binding::SEEN_BY),
+        ];
+        let flags = [
+            vk::DescriptorBindingFlags::UPDATE_AFTER_BIND
+                | vk::DescriptorBindingFlags::UPDATE_UNUSED_WHILE_PENDING,
+            vk::DescriptorBindingFlags::empty(),
+        ];
+        let mut flagged =
+            vk::DescriptorSetLayoutBindingFlagsCreateInfo::default().binding_flags(&flags);
+
+        let asked = vk::DescriptorSetLayoutCreateInfo::default()
+            .flags(vk::DescriptorSetLayoutCreateFlags::UPDATE_AFTER_BIND_POOL)
+            .bindings(&bindings)
+            .push_next(&mut flagged);
+
+        unsafe { device.create_descriptor_set_layout(&asked, None) }
+            .map_err(Op::CreatingADescriptorSetLayout.failed())
+    }
+
     fn write(&self, device: &ash::Device, first: u32, views: &[vk::ImageView]) {
         let images: Vec<_> = views
             .iter()
@@ -183,7 +230,7 @@ impl Table {
             .collect();
         let written = [vk::WriteDescriptorSet::default()
             .dst_set(self.set)
-            .dst_binding(0)
+            .dst_binding(TEXTURES_AT)
             .dst_array_element(first)
             .descriptor_type(vk::DescriptorType::SAMPLED_IMAGE)
             .image_info(&images)];
@@ -214,28 +261,12 @@ impl Table {
         unsafe {
             device.destroy_descriptor_pool(self.pool, None);
             device.destroy_descriptor_set_layout(self.layout, None);
+
+            for sampler in self.samplers.drain(..) {
+                device.destroy_sampler(sampler, None);
+            }
         }
     }
-}
-
-pub fn layout_of(device: &ash::Device, most: u32) -> Result<vk::DescriptorSetLayout> {
-    let bindings = [vk::DescriptorSetLayoutBinding::default()
-        .binding(0)
-        .descriptor_type(vk::DescriptorType::SAMPLED_IMAGE)
-        .descriptor_count(most)
-        .stage_flags(crate::binding::SEEN_BY)];
-    let flags = [vk::DescriptorBindingFlags::UPDATE_AFTER_BIND
-        | vk::DescriptorBindingFlags::UPDATE_UNUSED_WHILE_PENDING];
-    let mut flagged =
-        vk::DescriptorSetLayoutBindingFlagsCreateInfo::default().binding_flags(&flags);
-
-    let asked = vk::DescriptorSetLayoutCreateInfo::default()
-        .flags(vk::DescriptorSetLayoutCreateFlags::UPDATE_AFTER_BIND_POOL)
-        .bindings(&bindings)
-        .push_next(&mut flagged);
-
-    unsafe { device.create_descriptor_set_layout(&asked, None) }
-        .map_err(Op::CreatingADescriptorSetLayout.failed())
 }
 
 impl Device {

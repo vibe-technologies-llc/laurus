@@ -1,5 +1,6 @@
 use std::collections::BTreeSet;
 
+use laurus_core::{Edge, Edges};
 use laurus_platform::Size;
 use laurus_vk::{
     BYTES_OF_A_COUNT, BYTES_OF_A_WRITTEN_DRAW, Bend, Bending, Bottom, Bottoms, Compute, Counted,
@@ -10,8 +11,8 @@ use laurus_vk::{
 use crate::{
     Bench, gpu_is_skipped,
     shaders::{
-        Chosen, Looked, Placing, Strewing, Strided, Sway, copied, drawn, strewn, struck, swayed,
-        textured,
+        Asked, Chosen, Looked, Placing, Strewing, Strided, Sway, copied, drawn, edged, strewn,
+        struck, swayed, textured,
     },
 };
 
@@ -906,6 +907,106 @@ fn a_texture_made_coarser_is_its_smaller_levels_and_takes_less_room() {
 
     drop((whole, coarser));
     drop(pipeline);
+    bench.heard_nothing();
+}
+
+const fn texel_past(edge: Edge, at: i32, of: i32) -> i32 {
+    match edge {
+        Edge::Repeated => at.rem_euclid(of),
+
+        Edge::Held => {
+            if at < 0 {
+                0
+            } else if at < of {
+                at
+            } else {
+                of - 1
+            }
+        }
+
+        Edge::Mirrored => {
+            let within = at.rem_euclid(of * 2);
+
+            if within < of {
+                within
+            } else {
+                of * 2 - 1 - within
+            }
+        }
+    }
+}
+
+#[test]
+fn a_texture_goes_on_past_each_of_its_edges_as_its_sampler_says() {
+    const ACROSS: i32 = 4;
+    const SEEN: i32 = ACROSS * 5;
+
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let mut bench = Bench::set_up();
+
+    let pipeline =
+        Compute::new(&bench.device, &edged::PROGRAM, &edged::COMPUTE_MAIN).expect("a pipeline");
+    let numbered: Vec<u8> = (0..ACROSS * ACROSS)
+        .flat_map(|texel| [texel as u8 * 16, 0, 0, 255])
+        .collect();
+    let mut load = Load::new(&bench.device);
+
+    let texture = plain(
+        &mut load,
+        &[&numbered],
+        Size {
+            width: ACROSS as u32,
+            height: ACROSS as u32,
+        },
+    )
+    .expect("a texture");
+
+    load.finish().expect("a load that landed");
+
+    for edges in Edges::all() {
+        let size = Size {
+            width: SEEN as u32,
+            height: SEEN as u32,
+        };
+        let asked = Asked {
+            texture: texture.slot(),
+            edges: u32::from(edges.number()),
+            across: size.width,
+            down: size.height,
+            begins: -2.0,
+            each: 1.0 / ACROSS as f32,
+        };
+        let mut graph = Graph::new();
+
+        let blank = graph.picture(size, Format::FourFloats);
+        let shown = graph
+            .compute(&pipeline, size, &asked.bytes())
+            .writes(edged::bound::SHOWN, blank);
+        let reading = graph.read(shown);
+        let pixels = bench
+            .recorder
+            .run(graph)
+            .expect("a graph that ran")
+            .pixels(reading);
+
+        for (at, pixel) in (0..SEEN * SEEN).zip(&pixels) {
+            let across = texel_past(edges.across, at % SEEN - ACROSS * 2, ACROSS);
+            let down = texel_past(edges.down, at / SEEN - ACROSS * 2, ACROSS);
+
+            let wanted = ((down * ACROSS + across) * 16) as f32 / 255.0;
+
+            assert!(
+                (pixel[0] - wanted).abs() < 1e-3,
+                "{edges:?} at {at}: {} against {wanted}",
+                pixel[0]
+            );
+        }
+    }
+
+    drop((texture, pipeline));
     bench.heard_nothing();
 }
 

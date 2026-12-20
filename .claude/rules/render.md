@@ -655,10 +655,22 @@ replaced in the middle of play stalls nothing. A command buffer waits on the sam
   runs of Bistro the median time spent staging textures including intervening submissions fell from 407 to 241 ms
   (`textures_staged_together_keep_their_order_and_their_padded_levels` checks the pixels).
 - **A texture is a slot in one table for the whole device.** A shader declares
-  `Texture2D textures[]` alone in a set and the table is bound to it without the pass saying
-  so; a material holds the number. The table is only written once a texture has landed, and a
-  slot nothing holds shows a white texel, so no number a shader can form reads a missing
-  descriptor (`a_texture_is_sampled_by_its_slot_and_a_slot_let_go_is_white`).
+  `Texture2D textures[]` first in a set, with nothing beside it but the samplers below, and the
+  table is bound to it without the pass saying so; a material holds the number. The table is only
+  written once a texture has landed, and a slot nothing holds shows a white texel, so no number a
+  shader can form reads a missing descriptor
+  (`a_texture_is_sampled_by_its_slot_and_a_slot_let_go_is_white`).
+- **How a texture goes on past its edges belongs to its use, not to the texture** (`Edges`: across and
+  down, each `Repeated`, `Held` or `Mirrored`). The nine pairs are nine samplers made with the
+  device and fixed in the table's own set (`a_texture_goes_on_past_each_of_its_edges_as_its_sampler_says`),
+  and the number of a pair sits above the slot in the word a material holds (`EDGES_FROM`), put there by
+  `TextureId::past_its_edges`. `sampled` is the one place that reads the word, so a cut, a shadow ray and an outline
+  see the same edge as the surface
+  (`what_is_cut_past_the_edge_of_its_texture_is_cut_for_the_eye_and_for_the_light_alike`), and what swaps slots
+  swaps the bits of the slot alone. Repeating is number zero and costs nothing: over five runs in turn
+  Bistro's and Sponza's medians lay within 0.2 ms of the build without it, and picking the sampler by a branch was
+  no faster. **Every one of them is smooth**: a texture asking for its nearest texel is smoothed, as it would take nine samplers
+  more for what no photographed surface asks.
 - **A bottom structure is compacted as it is loaded** (`Triangles` to `Bottom`), built in
   batches whose scratch memory is bounded. The first bytes of a vertex are its position, four
   normalised sixteen-bit integers, read by the build as they are stored; what undoes the

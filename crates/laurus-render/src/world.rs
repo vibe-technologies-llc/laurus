@@ -11,7 +11,7 @@ use std::{
 use glam::Vec3;
 use laurus_color::Primaries;
 use laurus_core::{
-    BYTES_OF_A_CORNER, BYTES_OF_A_HOLD, Besides, Coding, Grid, MOST_SETS_BESIDE, Sets,
+    BYTES_OF_A_CORNER, BYTES_OF_A_HOLD, Besides, Coding, Edges, Grid, MOST_SETS_BESIDE, Sets,
 };
 use laurus_platform::Size;
 use laurus_vk::{
@@ -48,6 +48,8 @@ const GROUND: u32 = 128;
 const WAVES: u32 = 256;
 const REFLECTS_IN_COLOUR: u32 = 512;
 const SETS_FROM: u32 = 10;
+const EDGES_FROM: u32 = 28;
+const BITS_OF_THE_SLOT: u32 = (1 << EDGES_FROM) - 1;
 const NOTHING_BESIDE: u32 = u32::MAX;
 
 pub const INDEX_OF_GLASS: f32 = 1.5;
@@ -57,7 +59,10 @@ const LEAST_LEFT: f64 = 1e-4;
 const LEAST_METRES: f64 = 1e-6;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub struct TextureId(u32);
+pub struct TextureId {
+    index: u32,
+    edges: Edges,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct MaterialId(u32);
@@ -298,6 +303,12 @@ impl Drop for MaterialNumber {
     }
 }
 
+impl TextureId {
+    pub const fn past_its_edges(self, edges: Edges) -> Self {
+        Self { edges, ..self }
+    }
+}
+
 impl Reflects {
     pub const AS_ITS_INDEX_SAYS: Self = Self {
         strength: Textured {
@@ -375,10 +386,10 @@ fn brightest_of(colour: [f32; 3]) -> f32 {
 }
 
 fn slot_among(textures: &[Texture], texture: Option<TextureId>) -> Result<u32> {
-    texture.map_or(Ok(NO_TEXTURE), |TextureId(index)| {
+    texture.map_or(Ok(NO_TEXTURE), |TextureId { index, edges }| {
         textures
             .get(index as usize)
-            .map(Texture::slot)
+            .map(|texture| texture.slot() | u32::from(edges.number()) << EDGES_FROM)
             .ok_or(Error::NotOfThisWorld { index })
     })
 }
@@ -673,7 +684,10 @@ impl Loader {
         self.textures.extend(self.load.textures(&batch)?);
 
         Ok((first..self.textures.len())
-            .map(|index| TextureId(index as u32))
+            .map(|index| TextureId {
+                index: index as u32,
+                edges: Edges::REPEATED,
+            })
             .collect())
     }
 
@@ -1183,7 +1197,9 @@ impl World {
                 &mut material.strength_texture,
                 &mut material.reflected_texture,
             ] {
-                *slot = slots.get(slot).copied().unwrap_or(*slot);
+                if let Some(coarser) = slots.get(&(*slot & BITS_OF_THE_SLOT)) {
+                    *slot = *slot & !BITS_OF_THE_SLOT | coarser;
+                }
             }
         }
 

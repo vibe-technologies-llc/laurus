@@ -19,7 +19,7 @@ use super::{
     trail::Trail,
 };
 use crate::{
-    binding::{Filled, Laid, Sets, is_the_table_of_textures},
+    binding::{Filled, Laid, Sets, is_the_devices_own},
     device::{self, Device},
     error::{Error, Memory, Op, Result},
     format::Format,
@@ -601,7 +601,7 @@ impl Work<'_> {
 
         match used
             .iter()
-            .filter(|wanted| !is_the_table_of_textures(wanted))
+            .filter(|wanted| !is_the_devices_own(wanted, declared))
             .find(|wanted| !self.bound.iter().any(|(binding, _)| binding == *wanted))
         {
             Some(missing) => Err(Error::NothingBound {

@@ -25,6 +25,9 @@ static const float HELD_OF_WAVES = 2.0;
 static const float HELD_OF_A_LEAF = 4.0;
 static const float STEPS = 32767.0;
 static const uint SETS_FROM = 10;
+static const uint EDGES_FROM = 28;
+static const uint BITS_OF_THE_SLOT = 0x0fffffff;
+static const uint WAYS_PAST_THE_EDGES = 9;
 static const uint BITS_OF_A_SET = 3;
 static const uint SET_OF_THE_SURFACE = 0;
 static const uint SET_OF_THE_GLOW = 1;
@@ -97,6 +100,7 @@ public struct Material
 [[vk::binding(3, 0)]] public StructuredBuffer<Material> materials;
 [[vk::binding(4, 0)]] public SamplerState repeated;
 [[vk::binding(0, 1)]] public Texture2D<float4> textures[];
+[[vk::binding(1, 1)]] SamplerState samplers[WAYS_PAST_THE_EDGES];
 
 public struct Corner
 {
@@ -531,11 +535,12 @@ public Reached reachedIn(Instance instance, Triangle triangle, float2 between)
 
 public float4 sampled(uint texture, float2 at, Reach reach)
 {
-    Texture2D<float4> held = textures[NonUniformResourceIndex(texture)];
+    Texture2D<float4> held = textures[NonUniformResourceIndex(texture & BITS_OF_THE_SLOT)];
+    SamplerState edges = samplers[NonUniformResourceIndex(texture >> EDGES_FROM)];
 
     if (reach.level < 0.0)
     {
-        return held.SampleGrad(repeated, at, reach.over, reach.under);
+        return held.SampleGrad(edges, at, reach.over, reach.under);
     }
 
     float width;
@@ -543,7 +548,7 @@ public float4 sampled(uint texture, float2 at, Reach reach)
 
     held.GetDimensions(width, height);
 
-    return held.SampleLevel(repeated, at, log2(max(reach.level * sqrt(width * height), 1e-6)));
+    return held.SampleLevel(edges, at, log2(max(reach.level * sqrt(width * height), 1e-6)));
 }
 
 float4 sampled(uint texture, Read read)

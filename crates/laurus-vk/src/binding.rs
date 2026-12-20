@@ -1,6 +1,7 @@
 use std::{mem, slice, sync::Arc};
 
 use ash::vk;
+use laurus_core::{Edge, Edges};
 use parking_lot::Mutex;
 
 use crate::{
@@ -13,6 +14,10 @@ use crate::{
 };
 
 const ANISOTROPY: f32 = 8.0;
+const HELD: Edges = Edges {
+    across: Edge::Held,
+    down: Edge::Held,
+};
 pub const SEEN_BY: vk::ShaderStageFlags = vk::ShaderStageFlags::ALL;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -25,33 +30,66 @@ impl Sampler {
     pub(crate) const ALL: [Self; 2] = [Self::SmoothHeldAtTheEdge, Self::SmoothRepeated];
 
     pub(crate) fn created(self, device: &ash::Device) -> Result<vk::Sampler> {
-        let asked = match self {
-            Self::SmoothHeldAtTheEdge => vk::SamplerCreateInfo::default()
-                .mag_filter(vk::Filter::LINEAR)
-                .min_filter(vk::Filter::LINEAR)
-                .mipmap_mode(vk::SamplerMipmapMode::LINEAR)
-                .address_mode_u(vk::SamplerAddressMode::CLAMP_TO_EDGE)
-                .address_mode_v(vk::SamplerAddressMode::CLAMP_TO_EDGE)
-                .address_mode_w(vk::SamplerAddressMode::CLAMP_TO_EDGE)
-                .max_lod(vk::LOD_CLAMP_NONE),
-            Self::SmoothRepeated => vk::SamplerCreateInfo::default()
-                .mag_filter(vk::Filter::LINEAR)
-                .min_filter(vk::Filter::LINEAR)
-                .mipmap_mode(vk::SamplerMipmapMode::LINEAR)
-                .address_mode_u(vk::SamplerAddressMode::REPEAT)
-                .address_mode_v(vk::SamplerAddressMode::REPEAT)
-                .address_mode_w(vk::SamplerAddressMode::REPEAT)
-                .anisotropy_enable(true)
-                .max_anisotropy(ANISOTROPY)
-                .max_lod(vk::LOD_CLAMP_NONE),
-        };
-
-        unsafe { device.create_sampler(&asked, None) }.map_err(Op::CreatingASampler.failed())
+        match self {
+            Self::SmoothHeldAtTheEdge => made(device, &smooth_past(HELD)),
+            Self::SmoothRepeated => of_a_texture(device, Edges::REPEATED),
+        }
     }
 }
 
+const fn address_past(edge: Edge) -> vk::SamplerAddressMode {
+    match edge {
+        Edge::Repeated => vk::SamplerAddressMode::REPEAT,
+        Edge::Held => vk::SamplerAddressMode::CLAMP_TO_EDGE,
+        Edge::Mirrored => vk::SamplerAddressMode::MIRRORED_REPEAT,
+    }
+}
+
+fn smooth_past(edges: Edges) -> vk::SamplerCreateInfo<'static> {
+    vk::SamplerCreateInfo::default()
+        .mag_filter(vk::Filter::LINEAR)
+        .min_filter(vk::Filter::LINEAR)
+        .mipmap_mode(vk::SamplerMipmapMode::LINEAR)
+        .address_mode_u(address_past(edges.across))
+        .address_mode_v(address_past(edges.down))
+        .address_mode_w(address_past(edges.down))
+        .max_lod(vk::LOD_CLAMP_NONE)
+}
+
+fn made(device: &ash::Device, asked: &vk::SamplerCreateInfo<'_>) -> Result<vk::Sampler> {
+    unsafe { device.create_sampler(asked, None) }.map_err(Op::CreatingASampler.failed())
+}
+
+pub fn of_a_texture(device: &ash::Device, edges: Edges) -> Result<vk::Sampler> {
+    made(
+        device,
+        &smooth_past(edges)
+            .anisotropy_enable(true)
+            .max_anisotropy(ANISOTROPY),
+    )
+}
+
 pub fn is_the_table_of_textures(binding: &Binding) -> bool {
-    binding.count == Count::Unbounded && binding.kind == Kind::SampledImage && binding.binding == 0
+    binding.count == Count::Unbounded
+        && binding.kind == Kind::SampledImage
+        && binding.binding == texture::TEXTURES_AT
+}
+
+fn is_how_textures_go_on(binding: &Binding) -> bool {
+    binding.count == Count::Many(u32::from(Edges::COUNT))
+        && binding.kind == Kind::Sampler
+        && binding.binding == texture::SAMPLERS_AT
+}
+
+fn is_in_the_set_of_the_table(binding: &Binding, bindings: &[Binding]) -> bool {
+    bindings
+        .iter()
+        .any(|other| other.set == binding.set && is_the_table_of_textures(other))
+}
+
+pub fn is_the_devices_own(binding: &Binding, bindings: &[Binding]) -> bool {
+    (is_the_table_of_textures(binding) || is_how_textures_go_on(binding))
+        && is_in_the_set_of_the_table(binding, bindings)
 }
 
 const fn descriptor_of(kind: Kind) -> vk::DescriptorType {
@@ -84,15 +122,13 @@ pub struct Laid {
 impl Laid {
     pub fn out(device: &Arc<device::Shared>, program: &Program, recipe: Recipe) -> Result<Self> {
         for binding in program.bindings {
-            let is_alone = program
-                .bindings
-                .iter()
-                .filter(|other| other.set == binding.set)
-                .count()
-                == 1;
-            let is_the_table = is_the_table_of_textures(binding) && is_alone;
+            let is_fit = if is_in_the_set_of_the_table(binding, program.bindings) {
+                is_the_devices_own(binding, program.bindings)
+            } else {
+                binding.count == Count::One
+            };
 
-            if binding.count != Count::One && !is_the_table {
+            if !is_fit {
                 return Err(Error::BindsMoreThanOne {
                     set: binding.set,
                     binding: binding.binding,
@@ -128,9 +164,8 @@ impl Laid {
                 .iter()
                 .any(|binding| binding.set == set && is_the_table_of_textures(binding))
             {
-                let most = device.with_the_textures(|table, _| table.most());
-
-                laid.sets.push(texture::layout_of(raw, most)?);
+                laid.sets
+                    .push(device.with_the_textures(|table, raw| table.layout_alike(raw))?);
                 laid.textures_at = Some(set as usize);
 
                 continue;
