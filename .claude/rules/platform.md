@@ -239,9 +239,17 @@ paths:
   again until it is asked for. Without the protocols nothing is held and the pointer's own
   movement is what there is, so whoever looks around with it hears both, as `Walk` does.
 - **`Seen` says when a picture reached the display** and how long one refresh of it lasts, for
-  the next picture after `ask_when_the_next_picture_is_seen`
-  (`a_picture_is_said_to_be_seen_with_the_refresh_of_the_display_it_was_on`). The request rides
+  the next picture after `ask_when_the_next_picture_is_seen`, which gives the `Picture` its number; one that was
+  replaced before it was shown is `NeverSeen`
+  (`pictures_are_told_by_their_numbers_to_be_seen_and_when_on_our_own_clock`). The time crosses the seam as an
+  `Instant`, whatever clock the compositor counts by. The request rides
   on the commit the driver makes when it presents, so it is asked just before drawing.
+- **`wp_presentation` is bound at its first version on purpose**: there a refresh of nothing says that the display
+  refreshes as pictures come (`refresh` is `None`), which the second hides behind the fastest it can.
+- **The driver owns the protocols that hold a picture back.** Mesa makes the fifo and the commit-timing object of a
+  surface for every swapchain, whatever its mode, and the tearing one where it presents at once. A surface may have
+  one of each, and a second ends the connection, so laurus makes none of them, and learns when pictures are shown
+  from feedback alone, which any number may ask for. What is done with it is `scene.md`'s, *When a frame is begun*.
 
 ### Testing a window
 

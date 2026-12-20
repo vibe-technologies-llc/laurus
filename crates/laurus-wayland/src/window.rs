@@ -1,7 +1,7 @@
 use std::{any::Any, ffi::OsStr, ops::RangeInclusive, os::unix::net::UnixStream, time::Instant};
 
 use laurus_color::ImageDescription;
-use laurus_platform::{Cursor, Event, Key, Request, Scale, Scroll, Size, Wait, Writing};
+use laurus_platform::{Cursor, Event, Key, Picture, Request, Scale, Scroll, Size, Wait, Writing};
 use rustix::{
     event::{PollFd, PollFlags, Timespec, poll},
     io::Errno,
@@ -65,7 +65,7 @@ const COLOUR_MANAGER: RangeInclusive<u32> = 1..=3;
 const SINGLE_PIXEL_BUFFER: &str = "wp_single_pixel_buffer_manager_v1";
 const VIEWPORTER: &str = "wp_viewporter";
 const SHARED_MEMORY: RangeInclusive<u32> = 1..=1;
-const PRESENTATION: RangeInclusive<u32> = 1..=2;
+const PRESENTATION_THAT_SAYS_WHEN_THE_REFRESH_VARIES: RangeInclusive<u32> = 1..=1;
 const OPAQUE: u32 = u32::MAX;
 
 pub struct Window {
@@ -73,6 +73,7 @@ pub struct Window {
     toplevel: XdgToplevel,
     state: State,
     presentation: Option<WpPresentation>,
+    next: Picture,
     single_pixels: Option<WpSinglePixelBufferManagerV1>,
     awake: Awake,
 }
@@ -208,6 +209,7 @@ impl Window {
             announced: None,
             configured: false,
             blank: None,
+            seen_by: None,
             cursor_shapes: offered(&globals, &handle, ONLY_VERSION),
             keyboard: None,
             pointer: None,
@@ -265,12 +267,16 @@ impl Window {
             );
         }
 
-        let presentation = offered(&globals, &handle, PRESENTATION);
+        let presentation = offered(
+            &globals,
+            &handle,
+            PRESENTATION_THAT_SAYS_WHEN_THE_REFRESH_VARIES,
+        );
 
         if presentation.is_none() {
             missing(
                 WpPresentation::interface().name,
-                "a frame is held to a sixtieth of a second whatever the display's refresh",
+                "what moves is stepped by when a frame is begun and not by when it is seen",
             );
         }
 
@@ -302,6 +308,7 @@ impl Window {
             toplevel,
             state,
             presentation,
+            next: Picture(0),
             single_pixels: offered(&globals, &handle, ONLY_VERSION),
             awake,
         })
@@ -506,10 +513,16 @@ impl laurus_platform::Window for Window {
         }
     }
 
-    fn ask_when_the_next_picture_is_seen(&mut self) {
+    fn ask_when_the_next_picture_is_seen(&mut self) -> Picture {
+        let picture = self.next;
+
+        self.next = Picture(picture.0 + 1);
+
         if let Some(presentation) = &self.presentation {
-            presentation.feedback(&self.state.surface, &self.queue.handle(), ());
+            presentation.feedback(&self.state.surface, &self.queue.handle(), picture);
         }
+
+        picture
     }
 
     fn declare(&mut self, pixels: &ImageDescription) -> Result<()> {

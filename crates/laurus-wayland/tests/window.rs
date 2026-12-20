@@ -185,7 +185,7 @@ fn a_blank_window_is_mapped_and_given_the_keyboard() {
 }
 
 #[test]
-fn a_picture_is_said_to_be_seen_with_the_refresh_of_the_display_it_was_on() {
+fn pictures_are_told_by_their_numbers_to_be_seen_and_when_on_our_own_clock() {
     let Some(compositor) = Compositor::hosted("1") else {
         return;
     };
@@ -196,19 +196,35 @@ fn a_picture_is_said_to_be_seen_with_the_refresh_of_the_display_it_was_on() {
     window.blank().expect("map the window");
     seen_within(&mut window, |event| *event == Event::Focused(true));
 
-    window.ask_when_the_next_picture_is_seen();
-    window.blank().expect("a blank window");
+    let mut before = None;
 
-    let seen = seen_within(&mut window, |event| matches!(event, Event::Seen { .. }));
-    let refresh = seen.iter().find_map(|event| match event {
-        Event::Seen { refresh, .. } => *refresh,
-        _ => None,
-    });
+    for _ in 0..3 {
+        let asked = Instant::now();
+        let asked_for = window.ask_when_the_next_picture_is_seen();
 
-    assert!(
-        refresh.is_some_and(|refresh| refresh.as_millis() == 16),
-        "{seen:?}"
-    );
+        window.blank().expect("a blank window");
+
+        let seen = seen_within(&mut window, |event| matches!(event, Event::Seen { .. }));
+        let told = seen.iter().find_map(|event| match event {
+            Event::Seen {
+                picture,
+                at,
+                refresh,
+            } => Some((*picture, *at, *refresh)),
+            _ => None,
+        });
+
+        let Some((picture, at, Some(refresh))) = told else {
+            panic!("{seen:?}");
+        };
+
+        assert_eq!(picture, asked_for);
+        assert!(before.is_none_or(|before| before < picture));
+        assert_eq!(refresh.as_millis(), 16);
+        assert!(at >= asked && at <= Instant::now() + refresh, "{seen:?}");
+
+        before = Some(picture);
+    }
 }
 
 #[test]

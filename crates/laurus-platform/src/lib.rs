@@ -6,7 +6,7 @@ pub mod pad;
 pub mod window;
 
 pub use crate::{
-    event::{Button, Event, Modifiers, Press, Scroll},
+    event::{Button, Event, Modifiers, Picture, Press, Scroll},
     geometry::{Extent, Position, Scale, Size},
     icon::Icon,
     key::Key,

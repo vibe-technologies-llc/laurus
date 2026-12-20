@@ -1,10 +1,16 @@
-use std::{path::PathBuf, time::Duration};
+use std::{
+    path::PathBuf,
+    time::{Duration, Instant},
+};
 
 use crate::{
     geometry::{Position, Scale, Size},
     key::Key,
     pad::{Lean, PadButton, PadModel, Side, Wire},
 };
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Picture(pub u64);
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Event {
@@ -75,8 +81,12 @@ pub enum Event {
     },
     PreferredDescriptionChanged,
     Seen {
-        at: Duration,
+        picture: Picture,
+        at: Instant,
         refresh: Option<Duration>,
+    },
+    NeverSeen {
+        picture: Picture,
     },
 }
 

@@ -124,7 +124,7 @@ it panic, overflow or stall. A voice costs 0.2% of a core, two or three times Vo
 let go. Once symphonia has a decoder of its own, that one replaces it, and what is trimmed here
 (`sound.md`) is looked at again.
 
-Waiting on the compositor's socket and the memory an icon is shared through go through `rustix`, which
+Waiting on the compositor's socket, the clock it counts by and the memory an icon is shared through go through `rustix`, which
 makes the system calls itself and links no C.
 
 Gamepads are read through **`evdev`**, pure Rust over the kernel's own calls, and found through sysfs

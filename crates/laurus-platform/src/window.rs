@@ -3,7 +3,7 @@ use std::{any::Any, error::Error, time::Duration};
 use laurus_color::ImageDescription;
 
 use crate::{
-    event::Event,
+    event::{Event, Picture},
     geometry::{Extent, Position, Scale, Size},
     icon::Icon,
     key::Key,
@@ -85,7 +85,7 @@ pub trait Window {
 
     fn hold_the_pointer(&mut self, held: bool);
 
-    fn ask_when_the_next_picture_is_seen(&mut self);
+    fn ask_when_the_next_picture_is_seen(&mut self) -> Picture;
 
     fn declare(&mut self, pixels: &ImageDescription) -> Result<(), Self::Error>;
 }

@@ -1,6 +1,7 @@
 use std::{num::NonZeroU32, time::Instant};
 
 use laurus_platform::{Cursor, Event, Extent, Press, Scale, Scroll, Size};
+use rustix::time::ClockId;
 use wayland_client::{
     Connection, Dispatch, QueueHandle, WEnum, delegate_noop,
     globals::GlobalListContents,
@@ -81,6 +82,7 @@ pub struct State {
     pub announced: Option<(Size, Scale)>,
     pub configured: bool,
     pub blank: Option<WlBuffer>,
+    pub seen_by: Option<ClockId>,
     pub cursor_shapes: Option<WpCursorShapeManagerV1>,
     pub keyboard: Option<WlKeyboard>,
     pub pointer: Option<WlPointer>,
