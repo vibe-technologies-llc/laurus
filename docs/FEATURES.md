@@ -33,8 +33,8 @@ and holds what comes next.
   becomes available on Vulkan: FidelityFX SDK 2.4 ships its ray regeneration for Direct3D 12
   alone, and hans noted `ffx_denoiser.h` as the interface to bind when a Vulkan one exists.
 - [L] **A material model for photorealism.** Layered surfaces (coat, sheen, transmission,
-  subsurface), hair and cloth, measured against a reference, each a Slang implementation of
-  one interface.
+  subsurface), grain along the tangent, thin films, hair and cloth, measured against a reference, each a Slang implementation of
+  one interface; glTF's extensions say most of them (`asset.md`).
 - [M] **Clouds, further** (`render.md`). Left: a second, thin layer high up; clouds lit from beneath once the sun is
   under the horizon, whose light is now never taken to stand lower than a steepness of 0.1; what a cloud takes of a
   lamp's light where the ray between them crosses the layer; and a scene of `scenes/` that has clouds.
@@ -145,9 +145,10 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   (`asset.md`). Left: cooked files in chunks so they stream, and the authored text formats beyond
   the first. Hans's header had no type and one global version, and a changed component vanished
   from every scene.
-- [M] **Import, further.** glTF is read (`asset.md`). Left: morph targets, vertex colours,
-  texture transforms and a second set of coordinates, sparse and compressed meshes, the other
-  material extensions; images that are not glTF's with their colour tags read, and chromatic
+- [M] **Import, further.** glTF is read (`asset.md`). Left: how a texture goes on past its edge, clamped or mirrored, since all
+  repeat; textures in KTX2 and WebP (`KHR_texture_basisu`, `EXT_texture_webp`); instances of a mesh (`EXT_mesh_gpu_instancing`);
+  variants of a material chosen in a scene; clips that move more than joints (`KHR_animation_pointer`); transmission, thickness and the
+  colour of diffuse transmission by texture; images that are not glTF's with their colour tags read, and chromatic
   adaptation for a source whose white is not the working space's; fonts. Pure-Rust
   readers throughout (hans imported models through a C++ library).
 - [M] **Meshes tidied, further** (`asset.md`). Left: corners kept smaller, whose coordinates are still eight whole
