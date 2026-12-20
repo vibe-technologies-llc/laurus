@@ -282,6 +282,20 @@ fn write_program(out: &mut String, program: &Program, vocabulary: &str) {
     )
     .ok();
 
+    let names: Vec<String> = program
+        .bindings
+        .iter()
+        .map(|bound| format!("{:?}", snake(&bound.name)))
+        .collect();
+
+    writeln!(
+        out,
+        "    pub const NAMES: [&str; {}] = [{}];\n",
+        names.len(),
+        names.join(", ")
+    )
+    .ok();
+
     let entries: Vec<String> = program
         .entries
         .iter()
@@ -303,6 +317,7 @@ fn write_program(out: &mut String, program: &Program, vocabulary: &str) {
     writeln!(out, "        spirv: &SPIRV,").ok();
     writeln!(out, "        entries: &[{}],", entries.join(", ")).ok();
     writeln!(out, "        bindings: &BINDINGS,").ok();
+    writeln!(out, "        names: &NAMES,").ok();
     writeln!(out, "        used: &USED,").ok();
     writeln!(out, "        push_constant_bytes: PUSH_CONSTANT_BYTES,").ok();
     writeln!(out, "    }};").ok();

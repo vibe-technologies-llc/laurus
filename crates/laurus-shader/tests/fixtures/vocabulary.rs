@@ -53,6 +53,7 @@ pub struct Program {
     pub spirv: &'static [u32],
     pub entries: &'static [Entry],
     pub bindings: &'static [Binding],
+    pub names: &'static [&'static str],
     pub used: &'static [Binding],
     pub push_constant_bytes: u32,
 }

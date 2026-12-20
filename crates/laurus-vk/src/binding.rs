@@ -71,6 +71,7 @@ pub struct Laid {
     pub sets: Vec<vk::DescriptorSetLayout>,
     pub textures_at: Option<usize>,
     pub bindings: &'static [Binding],
+    pub names: &'static [&'static str],
     pub used: &'static [Binding],
     pub program: &'static str,
     pub pushed_bytes: u32,
@@ -108,6 +109,7 @@ impl Laid {
             sets: Vec::new(),
             textures_at: None,
             bindings: program.bindings,
+            names: program.names,
             used: program.used,
             program: program.name,
             pushed_bytes: program.push_constant_bytes,
@@ -174,6 +176,12 @@ impl Laid {
 
     pub fn is_of(&self, device: &Arc<device::Shared>) -> bool {
         Arc::ptr_eq(&self.device, device)
+    }
+
+    pub fn name_of(&self, binding: &Binding) -> Option<&'static str> {
+        let at = self.bindings.iter().position(|bound| bound == binding)?;
+
+        self.names.get(at).copied()
     }
 
     pub const fn takes(&self, pushed: &[u8]) -> Result<()> {

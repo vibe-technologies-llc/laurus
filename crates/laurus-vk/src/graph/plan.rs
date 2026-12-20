@@ -13,8 +13,19 @@ impl Version {
         self.resource
     }
 
+    pub const fn number(self) -> usize {
+        self.number
+    }
+
     pub const fn is_written(self) -> bool {
         self.number > 0
+    }
+
+    const fn replaced(self) -> Self {
+        Self {
+            resource: self.resource,
+            number: self.number + 1,
+        }
     }
 }
 
@@ -47,11 +58,29 @@ pub struct Cycle {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Origin {
+pub enum Origin {
     Made,
     Lent,
     LeftByAnEarlierGraph,
     Staying,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Dropped {
+    ReadByNobody,
+    ReadOnlyByDropped { passes: Vec<usize> },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Life {
+    pub first: usize,
+    pub last: Option<usize>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Write {
+    pub makes: Version,
+    pub is_built_upon: bool,
 }
 
 struct Resource<S> {
@@ -101,6 +130,7 @@ pub struct Plan<S> {
     pub order: Vec<usize>,
     pub homes: Vec<Option<usize>>,
     pub shapes: Vec<S>,
+    pub lives: Vec<Option<(usize, usize)>>,
 }
 
 impl<S: Clone + PartialEq> Default for Declared<S> {
@@ -265,10 +295,7 @@ impl<S: Clone + PartialEq> Declared<S> {
             is_built_upon,
         });
 
-        Ok(Version {
-            resource: version.resource,
-            number: version.number + 1,
-        })
+        Ok(version.replaced())
     }
 
     pub fn keeps(&mut self, version: Version) -> Result<(), Misdeclared> {
@@ -295,6 +322,36 @@ impl<S: Clone + PartialEq> Declared<S> {
             .get(before)
             .copied()
             .flatten()
+    }
+
+    pub fn resources(&self) -> impl Iterator<Item = (Origin, Option<&S>, bool)> {
+        self.resources
+            .iter()
+            .map(|resource| (resource.origin, resource.shape.as_ref(), resource.is_kept))
+    }
+
+    pub fn read_by(&self, pass: usize) -> &[Version] {
+        &self.passes[pass].reads
+    }
+
+    pub fn written_by(&self, pass: usize) -> impl Iterator<Item = Write> {
+        self.passes[pass].replaces.iter().map(|replaced| Write {
+            makes: replaced.version.replaced(),
+            is_built_upon: replaced.is_built_upon,
+        })
+    }
+
+    pub fn why_dropped(&self, pass: usize) -> Dropped {
+        let made: Vec<Version> = self.written_by(pass).map(|write| write.makes).collect();
+        let passes: Vec<usize> = (0..self.passes.len())
+            .filter(|other| self.passes[*other].needs().any(|need| made.contains(&need)))
+            .collect();
+
+        if passes.is_empty() {
+            Dropped::ReadByNobody
+        } else {
+            Dropped::ReadOnlyByDropped { passes }
+        }
     }
 
     fn kept(&self) -> Vec<bool> {
@@ -353,10 +410,7 @@ impl<S: Clone + PartialEq> Declared<S> {
                 let pass = &self.passes[later];
                 let writers = pass.needs().filter_map(|needed| self.writer_of(needed));
                 let users_of_what_is_replaced = pass.replaces.iter().flat_map(|replaced| {
-                    let written = Version {
-                        resource: replaced.version.resource,
-                        number: replaced.version.number + 1,
-                    };
+                    let written = replaced.version.replaced();
 
                     (0..self.passes.len())
                         .filter(move |earlier| self.uses_an_older_version(*earlier, written))
@@ -463,13 +517,25 @@ impl<S: Clone + PartialEq> Declared<S> {
             order,
             homes,
             shapes,
+            lives,
+        })
+    }
+}
+
+impl<S> Plan<S> {
+    pub fn life_of(&self, resource: usize) -> Option<Life> {
+        let (first, last) = (*self.lives.get(resource)?)?;
+
+        Some(Life {
+            first,
+            last: (last != PAST_THE_END).then_some(last),
         })
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Cycle, Declared, Misdeclared, Version};
+    use super::{Cycle, Declared, Dropped, Life, Misdeclared, Version};
 
     const LARGE: u32 = 1080;
     const SMALL: u32 = 540;
@@ -544,6 +610,59 @@ mod tests {
         assert_eq!(plan.order, [0, 3]);
         assert_eq!(plan.homes, [Some(0), None, None]);
         assert_eq!(plan.shapes, [LARGE]);
+    }
+
+    #[test]
+    fn a_dropped_pass_is_told_apart_by_whether_anything_at_all_reads_it() {
+        let mut declared = Declared::default();
+
+        let first = declared.transient(LARGE);
+        let first = written(&mut declared, first);
+        let second = derived(&mut declared, &[first], LARGE);
+
+        derived(&mut declared, &[second], LARGE);
+
+        assert_eq!(
+            [0, 1, 2].map(|pass| declared.why_dropped(pass)),
+            [
+                Dropped::ReadOnlyByDropped { passes: vec![1] },
+                Dropped::ReadOnlyByDropped { passes: vec![2] },
+                Dropped::ReadByNobody,
+            ]
+        );
+    }
+
+    #[test]
+    fn a_life_runs_from_the_first_touch_to_the_last_and_past_the_end_where_it_is_kept() {
+        let mut declared = Declared::default();
+
+        let passing = declared.transient(LARGE);
+        let history = declared.transient(LARGE);
+        let passing = written(&mut declared, passing);
+
+        let history = passed(&mut declared, &[passing], &[history], false).expect("a pass")[0];
+        let unread = declared.transient(LARGE);
+
+        written(&mut declared, unread);
+        declared.keeps(history).expect("a picture to keep");
+        observed(&mut declared, &[passing]);
+
+        let plan = declared.plan().expect("a plan");
+
+        assert_eq!(
+            [0, 1, 2].map(|resource| plan.life_of(resource)),
+            [
+                Some(Life {
+                    first: 0,
+                    last: Some(2),
+                }),
+                Some(Life {
+                    first: 1,
+                    last: None,
+                }),
+                None,
+            ]
+        );
     }
 
     #[test]

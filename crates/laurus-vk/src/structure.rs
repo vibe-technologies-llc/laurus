@@ -483,6 +483,10 @@ impl Top {
         })
     }
 
+    pub const fn bytes(&self) -> u64 {
+        self.built.bytes() + self.scratch.bytes()
+    }
+
     pub fn build(&self, commands: vk::CommandBuffer, instances: vk::DeviceAddress, count: u32) {
         let device = &self.built.device;
         let geometries = [placed_at(instances)];

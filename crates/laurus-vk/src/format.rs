@@ -46,6 +46,22 @@ impl Format {
         }
     }
 
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::FourFloats => "four floats",
+            Self::FourHalves => "four halves",
+            Self::TwoHalves => "two halves",
+            Self::OneFloat => "one float",
+            Self::TwoUints => "two uints",
+            Self::FourBytes => "four bytes",
+            Self::FourCurvedBytes => "four curved bytes",
+            Self::TwoChannelBlocks => "two-channel blocks",
+            Self::FourChannelBlocks => "four-channel blocks",
+            Self::FourCurvedChannelBlocks => "four-channel curved blocks",
+            Self::Depth => "depth",
+        }
+    }
+
     pub const fn bytes_of(self, size: Size) -> u64 {
         let bytes_a_pixel = match self {
             Self::FourFloats => 16,

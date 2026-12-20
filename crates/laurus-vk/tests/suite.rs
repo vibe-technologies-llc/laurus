@@ -1,3 +1,4 @@
+mod account;
 mod binding;
 mod compiled;
 mod device;

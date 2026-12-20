@@ -11,6 +11,7 @@ use parking_lot::Mutex;
 use super::{
     AsCounted, Bend, Bound, Clock, Does, Drawing, Graph, Left, Onto, Over, ReadInto, Reading,
     Shared, Standing, THE_FRAME, Timed, Work,
+    account::{Account, Lies, Moves},
     plan::{Declared, Plan, Version},
     state::{Moved, State, Use},
 };
@@ -36,6 +37,9 @@ const SO_MANY_TIMES_TOO_LARGE: u64 = 8;
 const BYTES_OF_AN_INDEX: u64 = 4;
 const BYTES_OF_A_FLOAT: usize = size_of::<f32>();
 const BYTES_OF_FOUR_FLOATS: usize = 4 * BYTES_OF_A_FLOAT;
+const DRAWN_THROUGH: [&str; 8] = [
+    "drawn", "drawn_2", "drawn_3", "drawn_4", "drawn_5", "drawn_6", "drawn_7", "drawn_8",
+];
 const ONE_LAYER: vk::ImageSubresourceLayers = vk::ImageSubresourceLayers {
     aspect_mask: vk::ImageAspectFlags::COLOR,
     mip_level: 0,
@@ -76,11 +80,29 @@ const fn extent_of(size: Size) -> vk::Extent2D {
     }
 }
 
+const fn size_of_extent(extent: vk::Extent2D) -> Size {
+    Size {
+        width: extent.width,
+        height: extent.height,
+    }
+}
+
 enum Thing {
     Image(Image),
     Buffer(Buffer),
     Structure(Top),
     Bent,
+}
+
+impl Thing {
+    fn bytes(&self) -> u64 {
+        match self {
+            Self::Image(image) => image.bytes(),
+            Self::Buffer(buffer) => buffer.bytes(),
+            Self::Structure(top) => top.bytes(),
+            Self::Bent => 0,
+        }
+    }
 }
 
 struct Pooled {
@@ -162,6 +184,19 @@ impl Pooled {
     }
 }
 
+#[derive(Clone, Copy)]
+pub enum Through {
+    Bound(usize),
+    Onto(usize),
+    Own(&'static str),
+}
+
+pub struct Touch {
+    pub resource: usize,
+    pub through: Through,
+    pub used: Use,
+}
+
 struct Flight {
     commands: vk::CommandBuffer,
     recorded_for: Submission,
@@ -170,12 +205,14 @@ struct Flight {
     lands: Vec<(u64, Buffer)>,
     has_landed_in: Vec<Buffer>,
     clock: Clock,
+    account: Option<Account>,
 }
 
 struct Recorded {
     flight: usize,
     read_into: Vec<(usize, Buffer)>,
     lands: Vec<(u64, Buffer)>,
+    account: Option<Account>,
     passes: usize,
     images: usize,
     waited: Duration,
@@ -250,6 +287,7 @@ pub struct Recorder {
     flights: Vec<Flight>,
     next: usize,
     timed: Vec<Timed>,
+    account: Option<Account>,
     landed: Vec<Landed>,
     scratch_for_bends: Option<Buffer>,
     commands: vk::CommandPool,
@@ -328,7 +366,7 @@ impl Work<'_> {
         bound && indexed && self.laid().is_none_or(|laid| laid.is_of(device))
     }
 
-    const fn name(&self) -> &'static str {
+    pub(super) const fn name(&self) -> &'static str {
         match &self.does {
             Does::Read { .. } => "read",
             Does::Build { .. } => "build",
@@ -338,6 +376,18 @@ impl Work<'_> {
                 Some(laid) => laid.program,
                 None => "",
             },
+        }
+    }
+
+    pub(super) fn word_of(&self, through: Through) -> &'static str {
+        match through {
+            Through::Bound(at) => self
+                .bound
+                .get(at)
+                .and_then(|(binding, _)| self.laid()?.name_of(binding))
+                .unwrap_or_default(),
+            Through::Onto(at) => DRAWN_THROUGH.get(at).copied().unwrap_or_default(),
+            Through::Own(word) => word,
         }
     }
 
@@ -419,48 +469,71 @@ impl Work<'_> {
         }
     }
 
-    fn uses(&self) -> Vec<(usize, Use)> {
+    pub(super) fn uses(&self) -> Vec<Touch> {
         let at = self.shaders_run_at();
-        let bound = self.bound.iter().filter_map(|(_, bound)| match bound {
-            Bound::Sampled(resource) => Some((*resource, Use::sampled_at(at))),
-            Bound::RecordsRead(resource) => Some((*resource, Use::records_read_at(at))),
-            Bound::Stored {
-                into,
-                builds_upon_it: needs_what_is_there,
-            }
-            | Bound::RecordsWritten {
-                into,
-                builds_upon_them: needs_what_is_there,
-            } => Some((*into, Use::stored_into_at(at, *needs_what_is_there))),
-            Bound::Traced(resource) => Some((*resource, Use::traced_at(at))),
-            Bound::Bytes(_)
-            | Bound::Sampler(_)
-            | Bound::Heap(_)
-            | Bound::HeapWritten(_)
-            | Bound::Ledger(_) => None,
-        });
-        let done = match &self.does {
-            Does::Fill { into, .. } => vec![(*into, Use::DRAWN_INTO)],
-            Does::Read { from, .. } => vec![(*from, Use::COPIED_FROM)],
-            Does::Build { into, standing } => match standing {
-                Standing::Given(_) => vec![(*into, Use::BUILT)],
+        let bound = self
+            .bound
+            .iter()
+            .enumerate()
+            .filter_map(|(index, (_, bound))| {
+                let (resource, used) = match bound {
+                    Bound::Sampled(resource) => (*resource, Use::sampled_at(at)),
+                    Bound::RecordsRead(resource) => (*resource, Use::records_read_at(at)),
+                    Bound::Stored {
+                        into,
+                        builds_upon_it: needs_what_is_there,
+                    }
+                    | Bound::RecordsWritten {
+                        into,
+                        builds_upon_them: needs_what_is_there,
+                    } => (*into, Use::stored_into_at(at, *needs_what_is_there)),
+                    Bound::Traced(resource) => (*resource, Use::traced_at(at)),
+                    Bound::Bytes(_)
+                    | Bound::Sampler(_)
+                    | Bound::Heap(_)
+                    | Bound::HeapWritten(_)
+                    | Bound::Ledger(_) => return None,
+                };
 
-                Standing::Written { records, .. } => {
-                    vec![(*records, Use::BUILT_FROM), (*into, Use::BUILT)]
-                }
+                Some(Touch {
+                    resource,
+                    through: Through::Bound(index),
+                    used,
+                })
+            });
+        let own = |word, resource: usize, used| Touch {
+            resource,
+            through: Through::Own(word),
+            used,
+        };
+        let done = match &self.does {
+            Does::Fill { into, .. } => vec![Touch {
+                resource: *into,
+                through: Through::Onto(0),
+                used: Use::DRAWN_INTO,
+            }],
+            Does::Read { from, .. } => vec![own("from", *from, Use::COPIED_FROM)],
+            Does::Build { into, standing } => match standing {
+                Standing::Given(_) => vec![own("structure", *into, Use::BUILT)],
+
+                Standing::Written { records, .. } => vec![
+                    own("standing", *records, Use::BUILT_FROM),
+                    own("structure", *into, Use::BUILT),
+                ],
             },
-            Does::Bend { into, .. } => vec![(*into, Use::BENT)],
+            Does::Bend { into, .. } => vec![own("bodies", *into, Use::BENT)],
             Does::Compute { .. } => Vec::new(),
 
-            Does::Upscale(upscales) => {
-                let handed = [upscales.light, upscales.depth, upscales.motion]
-                    .map(|read| (read, Use::HANDED_OVER));
-
-                handed
-                    .into_iter()
-                    .chain([(upscales.into, Use::HANDED_OVER.and_what_is_there(false))])
-                    .collect()
-            }
+            Does::Upscale(upscales) => vec![
+                own("light", upscales.light, Use::HANDED_OVER),
+                own("depth", upscales.depth, Use::HANDED_OVER),
+                own("motion", upscales.motion, Use::HANDED_OVER),
+                own(
+                    "shown",
+                    upscales.into,
+                    Use::HANDED_OVER.and_what_is_there(false),
+                ),
+            ],
 
             Does::Raster {
                 onto,
@@ -469,31 +542,38 @@ impl Work<'_> {
                 ..
             } => onto
                 .iter()
-                .map(|onto| match onto.over {
-                    Over::Nothing => (onto.resource, Use::DRAWN_INTO),
-                    Over::WhatIsThere => (onto.resource, Use::DRAWN_UPON),
+                .enumerate()
+                .map(|(index, onto)| Touch {
+                    resource: onto.resource,
+                    through: Through::Onto(index),
+                    used: match onto.over {
+                        Over::Nothing => Use::DRAWN_INTO,
+                        Over::WhatIsThere => Use::DRAWN_UPON,
+                    },
                 })
                 .chain(depth.iter().map(|onto| {
                     let is_needed = onto.over == Over::WhatIsThere;
 
-                    (
+                    own(
+                        "depth",
                         onto.resource,
                         Use::DEPTH_TESTED.and_what_is_there(is_needed),
                     )
                 }))
-                .chain(
-                    drawing
-                        .as_counted()
-                        .into_iter()
-                        .flat_map(|counted| [counted.draws, counted.counts])
-                        .map(|records| (records, Use::DRAWN_AS_WRITTEN)),
-                )
+                .chain(drawing.as_counted().into_iter().flat_map(|counted| {
+                    [("draws", counted.draws), ("counts", counted.counts)]
+                        .map(|(word, records)| own(word, records, Use::DRAWN_AS_WRITTEN))
+                }))
                 .collect(),
         };
 
-        let after = self.after_what_was_bent.map(|bent| match self.does {
-            Does::Build { .. } => (bent, Use::traced_at(at)),
-            _ => (bent, Use::bent_read_at(at)),
+        let after = self.after_what_was_bent.map(|bent| {
+            let used = match self.does {
+                Does::Build { .. } => Use::traced_at(at),
+                _ => Use::bent_read_at(at),
+            };
+
+            own("bodies", bent, used)
         });
 
         bound.chain(done).chain(after).collect()
@@ -564,9 +644,9 @@ fn usages(
 ) -> Vec<vk::ImageUsageFlags> {
     let mut usages = vec![vk::ImageUsageFlags::empty(); plan.shapes.len()];
 
-    for (resource, used) in plan.order.iter().flat_map(|pass| works[*pass].uses()) {
-        if let Some(home) = plan.homes[resource] {
-            usages[home] |= usage_of(used);
+    for touch in plan.order.iter().flat_map(|pass| works[*pass].uses()) {
+        if let Some(home) = plan.homes[touch.resource] {
+            usages[home] |= usage_of(touch.used);
         }
     }
 
@@ -675,6 +755,7 @@ impl Recorder {
             flights: Vec::new(),
             next: 0,
             timed: Vec::new(),
+            account: None,
             landed: Vec::new(),
             scratch_for_bends: None,
             commands: unsafe { raw.create_command_pool(&pooled, None) }
@@ -698,6 +779,7 @@ impl Recorder {
                 lands: Vec::new(),
                 has_landed_in: Vec::new(),
                 clock: Clock::new(device),
+                account: None,
             });
         }
 
@@ -706,6 +788,21 @@ impl Recorder {
 
     pub fn timed(&self) -> &[Timed] {
         &self.timed
+    }
+
+    pub const fn account(&self) -> Option<&Account> {
+        self.account.as_ref()
+    }
+
+    pub fn waits_for_the_account_of_the_last(&mut self) -> Result<Option<Account>> {
+        let last = (self.next + self.flights.len() - 1) % self.flights.len();
+        let flight = &mut self.flights[last];
+
+        self.device.wait_for(flight.recorded_for)?;
+
+        let timed = flight.clock.read()?;
+
+        Ok(flight.account.take().map(|account| account.timed(&timed)))
     }
 
     pub fn landed(&self) -> &[Landed] {
@@ -720,13 +817,20 @@ impl Recorder {
             left,
             keeps,
             readings,
+            is_accounted_for,
             wrong,
             bent: _,
         } = graph;
 
         let recorded = match wrong {
             Some(wrong) => Err(wrong),
-            None => self.recorded(&declared, &works, frame.as_ref(), &left, &keeps),
+            None => self.recorded(
+                &declared,
+                &works,
+                frame.as_ref(),
+                (&left, &keeps),
+                is_accounted_for,
+            ),
         };
 
         match recorded {
@@ -843,8 +947,8 @@ impl Recorder {
         declared: &Declared<Shape>,
         works: &[Work<'_>],
         frame: Option<&Frame<'_>>,
-        left: &[Left<'_>],
-        keeps: &[(Version, &Kept)],
+        (left, keeps): (&[Left<'_>], &[(Version, &Kept)]),
+        is_accounted_for: bool,
     ) -> Result<Recorded> {
         let of_another_device = works.iter().any(|work| !work.is_of(&self.device))
             || frame.is_some_and(|frame| !frame.is_of(&self.device));
@@ -883,6 +987,10 @@ impl Recorder {
 
         self.flights[flight].sets.start_over()?;
         self.timed = self.flights[flight].clock.read()?;
+        self.account = self.flights[flight]
+            .account
+            .take()
+            .map(|account| account.timed(&self.timed));
         self.landed = self.flights[flight].what_landed()?;
 
         for pooled in &mut self.pool {
@@ -893,9 +1001,32 @@ impl Recorder {
 
         let homed = self.homed(&plan, works, left, keeps, &mut taken_in);
         let recorded = homed.and_then(|homes| {
-            let recorded = self.recorded_into(flight, &plan, works, frame, &homes);
+            let mut moves = is_accounted_for.then(Moves::default);
 
-            recorded.map(|recorded| (recorded, homes))
+            let recorded = self.recorded_into(flight, &plan, works, frame, &homes, &mut moves)?;
+            let account = moves.map(|moves| {
+                Account::of(
+                    declared,
+                    &plan,
+                    works,
+                    &moves,
+                    frame.map(|frame| size_of_extent(frame.extent())),
+                    |resource| {
+                        homes.of[resource].map(|home| Lies {
+                            shape: self.pool[home].shape,
+                            bytes: self.pool[home].thing.bytes(),
+                        })
+                    },
+                )
+            });
+
+            Ok((
+                Recorded {
+                    account,
+                    ..recorded
+                },
+                homes,
+            ))
         });
 
         match recorded {
@@ -1140,6 +1271,7 @@ impl Recorder {
         works: &[Work<'_>],
         frame: Option<&Frame<'_>>,
         homes: &Homes,
+        moves: &mut Option<Moves>,
     ) -> Result<Recorded> {
         let given = self.given(flight, plan, works)?;
         let mut pictured = frame.map(|frame| Pictured {
@@ -1172,7 +1304,7 @@ impl Recorder {
         for pass in &plan.order {
             let work = &works[*pass];
 
-            self.reached(commands, work, homes, pictured.as_mut());
+            self.reached(commands, work, homes, pictured.as_mut(), moves.as_mut());
 
             let mut bound = Vec::new();
 
@@ -1336,6 +1468,10 @@ impl Recorder {
         {
             let mut barriers = Barriers::default();
 
+            if let Some(moves) = moves {
+                moves.presented = Some(moved);
+            }
+
             barriers.add(*place, moved);
             barriers.record(&raw, commands);
         }
@@ -1346,6 +1482,7 @@ impl Recorder {
             flight,
             read_into,
             lands,
+            account: None,
             passes: plan.order.len(),
             images: plan.shapes.len(),
             waited: Duration::ZERO,
@@ -1443,10 +1580,12 @@ impl Recorder {
         work: &Work<'_>,
         homes: &Homes,
         mut pictured: Option<&mut Pictured>,
+        moves: Option<&mut Moves>,
     ) {
         let mut barriers = Barriers::default();
+        let mut noted = moves.is_some().then(Vec::new);
 
-        for (resource, used) in work.uses() {
+        for Touch { resource, used, .. } in work.uses() {
             let (place, state) = match homes.of[resource] {
                 Some(home) => {
                     let pooled = &mut self.pool[home];
@@ -1460,12 +1599,22 @@ impl Recorder {
                 },
             };
 
-            if let Some(moved) = state.moved_to(used) {
+            let moved = state.moved_to(used);
+
+            if let Some(noted) = &mut noted {
+                noted.push(moved);
+            }
+
+            if let Some(moved) = moved {
                 barriers.add(place, moved);
             }
         }
 
         barriers.record(self.device.raw(), commands);
+
+        if let Some((moves, noted)) = moves.zip(noted) {
+            moves.of_a_pass.push(noted);
+        }
     }
 
     fn submitted(
@@ -1478,6 +1627,7 @@ impl Recorder {
             flight,
             read_into,
             lands,
+            account,
             passes,
             images,
             waited,
@@ -1509,6 +1659,7 @@ impl Recorder {
 
         self.flights[flight].recorded_for = submission;
         self.flights[flight].lands = lands;
+        self.flights[flight].account = account;
 
         let presented = frame.map(Frame::present).transpose();
         let read = self.read_back(submission, &read_into, readings);

@@ -736,6 +736,18 @@ replaced in the middle of play stalls nothing. A command buffer waits on the sam
   `an_image_no_graph_uses_any_more_is_given_back_once_its_last_frame_has_landed`).
 - **Every pass is timed by the device** between two marks (`Clock`), read without waiting when
   the flight that wrote them comes round again: `Recorder::timed` is the frame before last.
+- **A graph that asks for it is accounted for** (`is_accounted_for`, `Account`): passes in the order they ran with
+  what each read and wrote, as which version, through which binding and after which barrier, what was dropped and
+  why (`Dropped`), and for each picture and buffer how long it lives, its place and what shares it, what it weighs and
+  whether it is kept. It is plain data, no handle and nothing borrowed, and a graph that does not ask pays a branch
+  a pass. **It travels with its flight**, so the times in it are of that very graph: `Recorder::account` is the frame
+  before last as `timed` is, and `waits_for_the_account_of_the_last` waits, for a capture
+  (`an_account_comes_with_its_own_frame_and_only_where_one_was_asked_for`).
+- **Nothing in a graph is given a name by who declares it.** A `Spot` is made of what wrote a thing: the pass, which
+  of that name it is, and the name the shader gives the binding (`NAMES`, beside a program's bindings), so
+  `surface.diffuse` or `smoothed#2.after`. Within one `Account` a pass is its index; from frame to frame, as passes
+  come and go, it is found by its `Spot`, which `Graph::picture_at` answers with the version that pass wrote
+  (`a_picture_is_found_by_the_pass_that_wrote_it_and_seen_as_it_was_right_after`).
 - **What is read once it lands comes back the same way** (`Graph::read_once_it_lands` of a picture,
   `Graph::read_records_once_they_land` of records, `Recorder::landed`), into buffers the flight keeps for the
   next time. Each is given a name by who asks: the tally of what was culled has one of its own (`THE_TALLY`)

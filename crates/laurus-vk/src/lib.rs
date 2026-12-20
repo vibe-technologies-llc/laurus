@@ -40,9 +40,10 @@ pub use crate::{
     error::{Call, Error, Memory, Op, Refusals, Refused, Result},
     format::Format,
     graph::{
-        BYTES_OF_A_COUNT, BYTES_OF_A_WRITTEN_DRAW, Bend, Clip, Counted, Draw, Filling, Flat, Graph,
-        Kept, Landed, Misdeclared, Over, Pass, Picture, Ran, Reading, Recorder, Records, Rendered,
-        Shared, Structure, Timed,
+        Account, BYTES_OF_A_COUNT, BYTES_OF_A_WRITTEN_DRAW, Barrier, Bend, Clip, Counted, Draw,
+        Dropped, Fate, Filling, Flat, Graph, Kept, LaidOut, Landed, Life, Misdeclared, Named,
+        Origin, Over, Pass, Picture, Point, Ran, Reading, Recorder, Records, Rendered, Shared,
+        Spot, Structure, Thing, Timed, Told, Touched, Weight, What,
     },
     heap::{Heap, Placed},
     instance::{Complaint, Complaints, Instance, Validation},

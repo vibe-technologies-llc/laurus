@@ -1,3 +1,4 @@
+mod account;
 mod clock;
 mod plan;
 mod recorder;
@@ -7,15 +8,19 @@ use std::{ptr, sync::Arc};
 
 use laurus_platform::Size;
 
+pub use self::{
+    account::{
+        Account, Barrier, Dropped, Fate, LaidOut, Life, Named, Origin, Point, Spot, Thing, Told,
+        Touched, Weight, What,
+    },
+    clock::Timed,
+    plan::Misdeclared,
+    recorder::{Kept, Landed, Ran, Recorder},
+};
 use self::{
     clock::Clock,
     plan::{Declared, Version},
     recorder::Shape,
-};
-pub use self::{
-    clock::Timed,
-    plan::Misdeclared,
-    recorder::{Kept, Landed, Ran, Recorder},
 };
 use crate::{
     binding::Sampler,
@@ -223,6 +228,7 @@ pub struct Graph<'a> {
     left: Vec<Left<'a>>,
     keeps: Vec<(Version, &'a Kept)>,
     readings: usize,
+    is_accounted_for: bool,
     wrong: Option<Error>,
 }
 
@@ -239,6 +245,34 @@ impl<'a> Graph<'a> {
         graph.frame = Some(frame);
 
         (graph, shown)
+    }
+
+    pub const fn is_accounted_for(&mut self) {
+        self.is_accounted_for = true;
+    }
+
+    pub fn picture_at(&self, spot: &Spot) -> Option<(Picture, Size, Format)> {
+        let (pass, work) = self
+            .works
+            .iter()
+            .enumerate()
+            .filter(|(_, work)| work.name() == spot.pass)
+            .nth(spot.nth)?;
+        let touch = work
+            .uses()
+            .into_iter()
+            .find(|touch| touch.used.writes && work.word_of(touch.through) == spot.through)?;
+
+        let version = self
+            .declared
+            .written_by(pass)
+            .map(|write| write.makes)
+            .find(|made| made.resource() == touch.resource)?;
+        let Some(Shape::Picture { format, size }) = self.declared.shape_of(version) else {
+            return None;
+        };
+
+        Some((Picture(version), *size, *format))
     }
 
     fn heard<T>(&mut self, said: Result<T>) -> Option<T> {
