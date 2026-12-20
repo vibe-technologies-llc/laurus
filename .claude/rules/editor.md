@@ -190,7 +190,14 @@ The Shape tool works on the terrain that is chosen, or the one a chosen `ground`
   renderer measured it (`Around`'s `timed`, the same `capture --times` prints), and above them
   how many meshes were drawn, outside the view and hidden (`Around`'s `culled`). Passes of one name are one
   cost, in the order they run, each averaged over the last frames, and one that no longer runs fades and goes.
-  A picture has no session to time, so with the pane in front `--picture` films a few frames as played first.
+  A picture has no session to time, so with the pane in front `--picture` films a few frames as played first,
+  and so it does for the graph.
+- **What a frame's graph did is told by the `Graph` pane** from the `Account` the renderer hands over (`render.md`), which is
+  asked for only while the pane is seen, so it costs a frame nothing otherwise
+  (`the_graph_of_a_frame_is_asked_for_only_while_its_pane_is_seen_and_told_whole`). Passes stand in the order they ran
+  with the time of each, averaged while the same passes run, and after them what was dropped and why; one unfolds into what it
+  reads and writes and what each waits for. Pictures and buffers stand by when they are first used, each on a lane as
+  long as the frame: its life, where it is written and read, and the others that lie in its place.
 - Errors of a panel, and whatever is logged, go to the messages pane (`log.rs`); only a window or a
   renderer that failed ends the editor.
 

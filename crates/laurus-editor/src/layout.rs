@@ -12,7 +12,7 @@ const SHARES: &str = "shares";
 const FRONT: &str = "front";
 const DEEPEST: usize = 16;
 const LARGEST_SHARE: f32 = 1e3;
-const ADDED_LATER: [(Pane, Pane); 1] = [(Pane::Costs, Pane::Messages)];
+const ADDED_LATER: [(Pane, Pane); 2] = [(Pane::Costs, Pane::Messages), (Pane::Graph, Pane::Costs)];
 
 fn written_tile(tiles: &Tiles<Pane>, id: TileId, depth: usize) -> Option<Value> {
     let depth = depth.checked_sub(1)?;
@@ -246,17 +246,23 @@ shares = [1.5, 0.5]
 tabs = [\"entities\"]
 front = 0
 ";
-        let in_tabs = before.replace("\"messages\"]", "\"messages\", \"costs\"]");
+        let in_tabs = before.replace("\"messages\"]", "\"messages\", \"costs\", \"graph\"]");
         let in_a_line = before.replace(
             "{ tabs = [\"files\", \"messages\"], front = 1 }]",
             "{ down = [\"files\", \"messages\"], shares = [1.0, 3.0] }]",
         );
         let tabbed = in_a_line.replace(
             "\"messages\"]",
-            "{ tabs = [\"messages\", \"costs\"], front = 0 }]",
+            "{ tabs = [\"messages\", \"costs\", \"graph\"], front = 0 }]",
         );
 
-        for (stored, becomes) in [(before, &in_tabs), (&in_a_line, &tabbed)] {
+        let before_the_last = in_tabs.replace(", \"graph\"", "");
+
+        for (stored, becomes) in [
+            (before, &in_tabs),
+            (&before_the_last, &in_tabs),
+            (&in_a_line, &tabbed),
+        ] {
             let [stored, becomes]: [toml::Table; 2] =
                 [stored, becomes].map(|text| text.parse().expect("a table"));
 

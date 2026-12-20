@@ -37,7 +37,7 @@ fn of_one_frame(timed: &[Timed]) -> Vec<Cost> {
     costs
 }
 
-fn milliseconds(seconds: f64) -> String {
+pub fn milliseconds(seconds: f64) -> String {
     format!("{:.3} ms", seconds * 1e3)
 }
 
@@ -146,22 +146,12 @@ fn row(ui: &mut Ui, cost: &Cost, together: f64, most: f64) {
         name.right_top() + vec2(look::GAP, look::PAD),
         rect.max - vec2(look::PAD + WIDTH_OF_A_NUMBER + look::GAP, look::PAD),
     );
-    let length = track.width().max(0.0) * (cost.seconds / most) as f32;
 
     look::name(ui, name, &look::spoken(cost.pass), look::TEXT);
 
-    let paint = ui.painter();
+    look::share(ui, track, (cost.seconds / most) as f32);
 
-    if track.is_positive() {
-        paint.rect_filled(track, look::TIGHT, look::INPUT);
-        paint.rect_filled(
-            Rect::from_min_size(track.min, vec2(length, track.height())),
-            look::TIGHT,
-            look::DOWN,
-        );
-    }
-
-    paint.text(
+    ui.painter().text(
         rect.right_center() - vec2(look::PAD, 0.0),
         Align2::RIGHT_CENTER,
         milliseconds(cost.seconds),

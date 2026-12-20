@@ -1,6 +1,7 @@
 pub mod beside;
 pub mod costs;
 pub mod files;
+pub mod graph;
 pub mod inspector;
 pub mod messages;
 pub mod shaping;

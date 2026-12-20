@@ -57,6 +57,8 @@ pub fn taken(
     let mut points_at = None;
     let mut spent = Spent::default();
 
+    let is_timed = matches!(stands.pane, Some(Pane::Costs | Pane::Graph));
+
     let taken_as = |filming, frames| Capture {
         view: None,
         size,
@@ -64,7 +66,7 @@ pub fn taken(
         filming,
         hdr: false,
         upscaler: None,
-        accounts: false,
+        accounts: stands.pane == Some(Pane::Graph),
         into,
     };
 
@@ -117,7 +119,7 @@ pub fn taken(
             editor.is_asked_first(stands);
         }
 
-        if frame + 2 == frames && stands.pane == Some(Pane::Costs) {
+        if frame + 2 == frames && is_timed {
             let as_played = Filming::Walking {
                 metres_a_second: 0.0,
                 effort: Effort::LIVE,

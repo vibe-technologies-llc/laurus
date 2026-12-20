@@ -26,7 +26,7 @@ scene, and written into the file. With --selects an entity of it is selected fir
 with --shows the view shows one aspect of the picture: colour, normals and so on, and
 with --shapes a brush is held over the middle of it: raise, lower, smooth, flatten,
 paint or unpaint. With --pane a pane is brought to the front: entities, view, parts,
-files, messages or costs, and with --plays the scene has played for a second.
+files, messages, costs or graph, and with --plays the scene has played for a second.
 With --project the settings of its project are open.
 
 LAURUS_LOG says what is logged: warn, laurus_runtime=debug, or several with commas.";

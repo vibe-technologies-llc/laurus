@@ -36,9 +36,9 @@ pub mod shaders {
 }
 
 pub use laurus_vk::{
-    Account, Barrier, Complaint, Complaints, Dropped, Fate, LaidOut, Life, Named, Origin, Point,
-    Room, Spot, Thing, Timed, Told, Touched, Validation, Weight, What, name_of_the_upscalers_part,
-    parts_of_the_upscaler,
+    Account, Barrier, Complaint, Complaints, Dropped, Fate, Format, LaidOut, Life, Named, Origin,
+    Point, Room, Spot, Thing, Timed, Told, Touched, Validation, Weight, What,
+    name_of_the_upscalers_part, parts_of_the_upscaler,
 };
 
 pub use crate::{

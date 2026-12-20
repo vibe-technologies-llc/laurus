@@ -12,7 +12,10 @@ use laurus_input::Reads;
 use laurus_platform::{
     Button, Cursor, Event, Key, Modifiers, PadModel, Position, Press, Size, Wire, WiredPad,
 };
-use laurus_render::{Account, Culled, Overlay, Timed, View};
+use laurus_render::{
+    Account, Barrier, Culled, Dropped, Fate, Format, LaidOut, Life, Named, Origin, Overlay, Point,
+    Spot, Thing, Timed, Told, Touched, View, What,
+};
 use laurus_runtime::{
     Around, Bound, Folders, Game, Gpu, Opened, Overseer as _, Oversight, Stage, Validation,
     Watched, without_a_window,
@@ -986,6 +989,131 @@ fn what_the_device_takes_over_each_pass_is_told_while_the_editor_runs() {
     driven.click_on("Files");
 
     assert!(driven.finds("Raster").is_none());
+}
+
+fn touched(thing: usize, through: &'static str, barrier: Option<Barrier>) -> Touched {
+    Touched {
+        thing,
+        version: 1,
+        through,
+        is_built_upon: false,
+        barrier,
+    }
+}
+
+fn picture_of(pass: &'static str, lives: Option<Life>) -> Thing {
+    Thing {
+        named: Named::Written(Spot {
+            pass,
+            nth: 0,
+            through: "drawn",
+        }),
+        what: What::Picture {
+            format: Format::FourHalves,
+            size: SIZE,
+        },
+        origin: Origin::Made,
+        is_kept: false,
+        lives,
+        home: lives.map(|_| 0),
+        bytes: lives.map(|_| 3 << 20),
+    }
+}
+
+fn an_account() -> Account {
+    let ran = |at| Fate::Ran {
+        at,
+        took: Some(Duration::from_micros(1500)),
+    };
+    let sampled = Barrier {
+        after: vec![Point::Drawing],
+        before: vec![Point::Compute],
+        flushes: true,
+        laid_out: Some((LaidOut::Drawn, LaidOut::Sampled)),
+    };
+    let told = |name, fate, reads, writes| Told {
+        name,
+        nth: 0,
+        fate,
+        reads,
+        writes,
+    };
+
+    Account {
+        passes: vec![
+            told("raster", ran(0), vec![], vec![touched(0, "drawn", None)]),
+            told(
+                "unread",
+                Fate::Dropped(Dropped::ReadByNobody),
+                vec![],
+                vec![touched(1, "drawn", None)],
+            ),
+            told(
+                "light",
+                ran(1),
+                vec![touched(0, "seen", Some(sampled))],
+                vec![],
+            ),
+        ],
+        order: vec![0, 2],
+        things: vec![
+            picture_of(
+                "raster",
+                Some(Life {
+                    first: 0,
+                    last: Some(1),
+                }),
+            ),
+            picture_of("unread", None),
+        ],
+        homes: 1,
+        presented: None,
+    }
+}
+
+#[test]
+fn the_graph_of_a_frame_is_asked_for_only_while_its_pane_is_seen_and_told_whole() {
+    let mut driven = Driven::new("graph");
+
+    driven.account = Some(an_account());
+
+    assert!(!driven.frame(&[]).asks_for_an_account);
+
+    driven.click_on("Graph");
+
+    assert!(driven.frame(&[]).asks_for_an_account);
+
+    for word in [
+        "Raster",
+        "1.500 ms",
+        "2 passes in 3.000 ms, 1 dropped",
+        "Dropped: nothing reads what it writes",
+    ] {
+        assert!(driven.finds(word).is_some(), "{word}: {:?}", driven.said());
+    }
+
+    let barrier =
+        "waits for drawing and what was written before compute, from drawn into to sampled";
+
+    assert!(driven.finds(barrier).is_none());
+
+    driven.click_on("Light");
+
+    for word in ["reads", "raster.drawn", barrier] {
+        assert!(driven.finds(word).is_some(), "{word}: {:?}", driven.said());
+    }
+
+    driven.click_on("Pictures");
+
+    for word in ["raster.drawn", "3.0 MB"] {
+        assert!(driven.finds(word).is_some(), "{word}: {:?}", driven.said());
+    }
+
+    assert!(driven.finds("unread.drawn").is_none());
+
+    driven.click_on("Files");
+
+    assert!(!driven.frame(&[]).asks_for_an_account);
 }
 
 const A_GATE: &str = "laurus = \"scene\"

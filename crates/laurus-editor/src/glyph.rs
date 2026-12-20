@@ -29,6 +29,7 @@ pub enum Icon {
     Folder,
     Messages,
     Costs,
+    Graph,
     Scene,
     Model,
     Sound,
@@ -144,6 +145,14 @@ impl Icon {
                 path(&[[-5, 6], [-5, 1]]);
                 path(&[[0, 6], [0, -6]]);
                 path(&[[5, 6], [5, -2]]);
+            }
+
+            Self::Graph => {
+                circle([-5, 0], 2.0);
+                circle([5, -4], 2.0);
+                circle([5, 4], 2.0);
+                path(&[[-3, -1], [3, -4]]);
+                path(&[[-3, 1], [3, 4]]);
             }
 
             Self::Scene => {

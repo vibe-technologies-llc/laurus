@@ -257,6 +257,15 @@ pub fn name(ui: &Ui, rect: egui::Rect, text: &str, colour: Color32) {
     ui.painter_at(rect).galley(start, galley, colour);
 }
 
+pub fn share(ui: &Ui, track: egui::Rect, share: f32) {
+    if track.is_positive() {
+        let filled = track.with_max_x(track.left() + track.width() * share.clamp(0.0, 1.0));
+
+        ui.painter().rect_filled(track, TIGHT, INPUT);
+        ui.painter().rect_filled(filled, TIGHT, DOWN);
+    }
+}
+
 pub fn empty(ui: &mut Ui, title: &str, hint: &str) {
     ui.vertical_centered(|ui| {
         ui.add_space(PAD);

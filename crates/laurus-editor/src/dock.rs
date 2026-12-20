@@ -13,6 +13,7 @@ use crate::{
     panels::{
         costs::Costs,
         files::Files,
+        graph::Graph,
         inspector, messages,
         tree::Tree as Entities,
         viewport::{Sight, Viewport},
@@ -27,16 +28,18 @@ pub enum Pane {
     Files,
     Messages,
     Costs,
+    Graph,
 }
 
 impl Pane {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::Entities,
         Self::View,
         Self::Parts,
         Self::Files,
         Self::Messages,
         Self::Costs,
+        Self::Graph,
     ];
 
     const fn title(self) -> (&'static str, Icon) {
@@ -47,6 +50,7 @@ impl Pane {
             Self::Files => ("Files", Icon::Folder),
             Self::Messages => ("Messages", Icon::Messages),
             Self::Costs => ("Costs", Icon::Costs),
+            Self::Graph => ("Graph", Icon::Graph),
         }
     }
 
@@ -58,6 +62,7 @@ impl Pane {
             Self::Files => "files",
             Self::Messages => "messages",
             Self::Costs => "costs",
+            Self::Graph => "graph",
         }
     }
 
@@ -72,6 +77,7 @@ pub struct Panels {
     pub viewport: Viewport,
     pub files: Files,
     pub costs: Costs,
+    pub graph: Graph,
 }
 
 pub struct Shown<'a, 'b> {
@@ -89,8 +95,9 @@ pub fn laid_out(size: Vec2) -> Tree<Pane> {
     let files = tiles.insert_pane(Pane::Files);
     let messages = tiles.insert_pane(Pane::Messages);
     let costs = tiles.insert_pane(Pane::Costs);
+    let graph = tiles.insert_pane(Pane::Graph);
 
-    let below = tiles.insert_tab_tile(vec![files, messages, costs]);
+    let below = tiles.insert_tab_tile(vec![files, messages, costs, graph]);
     let middle = tiles.insert_vertical_tile(vec![view, below]);
     let all = tiles.insert_horizontal_tile(vec![entities, middle, parts]);
 
@@ -154,6 +161,7 @@ impl Behavior<Pane> for Shown<'_, '_> {
                     Pane::Parts => inspector::show(ui, self.bench, self.sight),
                     Pane::Messages => messages::show(ui, &self.bench.messages),
                     Pane::Costs => self.panels.costs.show(ui),
+                    Pane::Graph => self.panels.graph.show(ui),
                     Pane::View => {}
 
                     Pane::Files => {

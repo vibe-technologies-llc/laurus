@@ -711,6 +711,7 @@ impl Editor {
             (around.passed.as_secs_f32() - self.seconds_a_frame) * SHARE_OF_THE_LAST_FRAME;
 
         self.panels.costs.hears(around.timed, around.culled);
+        self.panels.graph.hears(around.account);
 
         let told = Told {
             fraction_of_a_second: self.seconds_a_frame,
@@ -742,6 +743,7 @@ impl Editor {
         let mut answer = None;
 
         panels.viewport.is_shown = false;
+        panels.graph.is_shown = false;
 
         let cursor = face.drawn(around, hears_keys, |ui| {
             let is_another = ui.input(|input| {
@@ -973,7 +975,7 @@ impl Overseer for Editor {
             stands_at: self.panels.viewport.stands_at.take(),
             lets_the_pointer_go: !passes,
             asks_what_is_at: self.panels.viewport.asks_what_is_at(pixels_a_point),
-            asks_for_an_account: false,
+            asks_for_an_account: self.panels.graph.is_shown,
             copies: self.face.take_what_was_copied(),
             asks_to_paste: self.face.takes_the_wish_to_paste(),
             writes_at: self.face.writes_at(),
