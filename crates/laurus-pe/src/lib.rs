@@ -55,4 +55,6 @@ pub fn device_functions_through(
 }
 
 #[cfg(test)]
+mod fuzzed;
+#[cfg(test)]
 mod tests;

@@ -88,7 +88,10 @@ stand-in that cannot be made (`absent.rs`).
   `an_image_asked_for_by_another_is_held_to_the_pins_of_what_is_loaded`). A library is opened by its whole path, never by
   a name the working directory could answer.
 - **An image is untrusted bytes until it is mapped**: every offset goes through `rva_plus`, `offset_of` or `read`, and
-  every size it declares is capped, so a crafted one is an `ImageError`.
+  every size it declares is capped, so a crafted one is an `ImageError`. Tables may share their rows, so what an image
+  imports, exports and names is capped too (`MOST_IMPORTS`, `MOST_EXPORTS`, `LONGEST_NAME`).
+- **The version a library tells is read from files no pin vouches for**: `version_resource` gives no more than the block
+  says it is, and text is cut to the room its reader was told to bring (`narrowed`), as UTF-8 may outgrow UTF-16.
 - **An import nothing provides fails the load by its name**, never a stub, so a newer SDK says what to add
   under `shim/`. What AMD throws ends the process: there is no unwinder, and it throws only when memory is out.
 - **A thread calls `enter` before it calls into an image.** Windows code reads its thread's block through

@@ -1,6 +1,6 @@
 use super::*;
 
-const IMAGE_BASE: u64 = 0x1_8000_0000;
+pub const IMAGE_BASE: u64 = 0x1_8000_0000;
 const SECTION_RVA: u32 = 0x1000;
 const SECTION_OFFSET: usize = 0x200;
 const SECTION_SIZE: usize = 0x400;
@@ -18,7 +18,7 @@ fn rva(offset: usize) -> u32 {
     SECTION_RVA + offset as u32
 }
 
-fn fixture() -> Vec<u8> {
+pub fn fixture() -> Vec<u8> {
     let mut file = vec![0u8; SECTION_OFFSET + SECTION_SIZE];
 
     put(&mut file, 0, &DOS_MAGIC.to_le_bytes());
@@ -479,7 +479,7 @@ fn an_export_table_claiming_every_name_a_u32_holds_is_refused_rather_than_alloca
 
     assert!(matches!(
         exports(&image, directory),
-        Err(ImageError::TooShort { .. })
+        Err(ImageError::TooManyExports(names)) if names == u32::MAX as usize
     ));
 }
 
@@ -537,4 +537,50 @@ fn a_tls_template_asking_for_more_zeroed_bytes_than_allowed_is_refused() {
         tls(&image, directory).expect("at the cap").zero_fill,
         MAX_TLS_ZERO_FILL
     );
+}
+
+#[test]
+fn many_libraries_sharing_one_table_of_imports_are_refused_before_they_fill_memory() {
+    const NAMES: usize = 0x8000;
+    const TABLE: usize = 0x4000;
+    const SHARED_BY: usize = 400;
+    const IN_THE_TABLE: usize = 400;
+
+    let mut image = vec![0u8; 0x1_0000];
+    let directory = Directory { rva: 0, size: 0 };
+
+    put(&mut image, NAMES, b"a.dll\0");
+
+    for library in 0..SHARED_BY {
+        put(&mut image, library * 20 + 12, &(NAMES as u32).to_le_bytes());
+        put(&mut image, library * 20 + 16, &(TABLE as u32).to_le_bytes());
+    }
+
+    for thunk in 0..IN_THE_TABLE {
+        put(
+            &mut image,
+            TABLE + thunk * 8,
+            &(ORDINAL_FLAG | 1).to_le_bytes(),
+        );
+    }
+
+    assert!(matches!(
+        imports(&image, directory),
+        Err(ImageError::TooManyImports)
+    ));
+}
+
+#[test]
+fn a_name_that_never_seems_to_end_is_refused() {
+    let mut image = vec![b'a'; LONGEST_NAME + 2];
+
+    image[LONGEST_NAME] = 0;
+
+    let shorter = c_string_at(&image, 1).expect("a name as long as one may be");
+
+    assert_eq!(shorter.len(), LONGEST_NAME - 1);
+    assert!(matches!(
+        c_string_at(&image, 0),
+        Err(ImageError::NameTooLong(0))
+    ));
 }

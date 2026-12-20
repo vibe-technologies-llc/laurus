@@ -3,7 +3,7 @@ mod msvcp;
 mod printf;
 mod ucrt;
 mod vcruntime;
-mod version;
+pub mod version;
 mod vulkan;
 
 use std::{

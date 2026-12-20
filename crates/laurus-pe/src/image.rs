@@ -7,6 +7,8 @@ const PE32_PLUS: u16 = 0x020b;
 
 const DIRECTORY_COUNT: usize = 16;
 const SECTION_HEADER_SIZE: usize = 40;
+const IMPORT_SIZE: usize = 20;
+const DELAYED_IMPORT_SIZE: usize = 32;
 
 const RELOCATION_ABSOLUTE: u16 = 0;
 const RELOCATION_DIR64: u16 = 10;
@@ -18,6 +20,10 @@ pub const MAX_IMAGE_BYTES: u32 = 512 << 20;
 
 pub const MAX_TLS_ZERO_FILL: u32 = 16 << 20;
 const VERSION_RESOURCE_TYPE: u32 = 16;
+
+const MOST_IMPORTS: usize = 1 << 16;
+const MOST_EXPORTS: usize = 1 << 16;
+const LONGEST_NAME: usize = 1 << 12;
 
 pub const SECTION_EXECUTE: u32 = 0x2000_0000;
 pub const SECTION_READ: u32 = 0x4000_0000;
@@ -49,6 +55,15 @@ pub enum ImageError {
 
     #[error("the name at {0:#x} is not UTF-8")]
     Name(u32),
+
+    #[error("the name at {0:#x} is longer than the {LONGEST_NAME} bytes a name may take")]
+    NameTooLong(u32),
+
+    #[error("the image imports more than the {MOST_IMPORTS} symbols it may")]
+    TooManyImports,
+
+    #[error("the image exports {0} names, past the {MOST_EXPORTS} it may")]
+    TooManyExports(usize),
 
     #[error("{base:#x} + {offset:#x} runs past a 32-bit address")]
     RvaOverflow { base: u32, offset: usize },
@@ -235,14 +250,18 @@ pub fn c_string_at(bytes: &[u8], rva: u32) -> Result<String, ImageError> {
         len: bytes.len(),
     })?;
 
-    let end = tail
-        .iter()
-        .position(|&byte| byte == 0)
-        .ok_or(ImageError::TooShort {
-            offset: start,
-            needed: tail.len() + 1,
-            len: bytes.len(),
-        })?;
+    let end = match tail.iter().take(LONGEST_NAME).position(|&byte| byte == 0) {
+        Some(end) => end,
+        None if tail.len() >= LONGEST_NAME => return Err(ImageError::NameTooLong(rva)),
+
+        None => {
+            return Err(ImageError::TooShort {
+                offset: start,
+                needed: tail.len() + 1,
+                len: bytes.len(),
+            });
+        }
+    };
 
     std::str::from_utf8(&tail[..end])
         .map(str::to_owned)
@@ -406,6 +425,7 @@ pub fn relocate(image: &mut [u8], directory: Directory, delta: u64) -> Result<us
 
 pub fn imports(image: &[u8], directory: Directory) -> Result<Vec<ImportedLibrary>, ImageError> {
     let mut libraries = Vec::new();
+    let mut left = MOST_IMPORTS;
     let mut at = directory.rva as usize;
 
     loop {
@@ -414,7 +434,7 @@ pub fn imports(image: &[u8], directory: Directory) -> Result<Vec<ImportedLibrary
         let slots = u32_at(image, at + 16)?;
 
         if name == 0 && slots == 0 {
-            break;
+            return Ok(libraries);
         }
 
         let table = match lookup {
@@ -422,35 +442,68 @@ pub fn imports(image: &[u8], directory: Directory) -> Result<Vec<ImportedLibrary
             _ => lookup,
         };
 
-        let mut imports = Vec::new();
+        libraries.push(imported(image, name, table, slots, &mut left)?);
+        at += IMPORT_SIZE;
+    }
+}
 
-        for index in 0.. {
-            let thunk = u64_at(image, table as usize + index * 8)?;
+pub fn delay_imports(
+    image: &[u8],
+    directory: Directory,
+) -> Result<Vec<ImportedLibrary>, ImageError> {
+    let mut libraries = Vec::new();
+    let mut left = MOST_IMPORTS;
+    let mut at = directory.rva as usize;
 
-            if thunk == 0 {
-                break;
-            }
+    loop {
+        let name = u32_at(image, at + 4)?;
+        let slots = u32_at(image, at + 12)?;
+        let table = u32_at(image, at + 16)?;
 
-            let symbol = match thunk & ORDINAL_FLAG {
-                0 => Symbol::Name(c_string_at(image, rva_plus(thunk as u32, 2)?)?),
-                _ => Symbol::Ordinal(thunk as u16),
-            };
-
-            imports.push(Import {
-                slot: rva_plus(slots, index * 8)?,
-                symbol,
-            });
+        if name == 0 {
+            return Ok(libraries);
         }
 
-        libraries.push(ImportedLibrary {
-            name: c_string_at(image, name)?,
-            imports,
-        });
+        libraries.push(imported(image, name, table, slots, &mut left)?);
+        at += DELAYED_IMPORT_SIZE;
+    }
+}
 
-        at += 20;
+fn imported(
+    image: &[u8],
+    name: u32,
+    table: u32,
+    slots: u32,
+    left: &mut usize,
+) -> Result<ImportedLibrary, ImageError> {
+    let mut imports = Vec::new();
+
+    *left = left.checked_sub(1).ok_or(ImageError::TooManyImports)?;
+
+    for index in 0.. {
+        let thunk = u64_at(image, table as usize + index * 8)?;
+
+        if thunk == 0 {
+            break;
+        }
+
+        *left = left.checked_sub(1).ok_or(ImageError::TooManyImports)?;
+
+        let symbol = match thunk & ORDINAL_FLAG {
+            0 => Symbol::Name(c_string_at(image, rva_plus(thunk as u32, 2)?)?),
+            _ => Symbol::Ordinal(thunk as u16),
+        };
+
+        imports.push(Import {
+            slot: rva_plus(slots, index * 8)?,
+            symbol,
+        });
     }
 
-    Ok(libraries)
+    Ok(ImportedLibrary {
+        name: c_string_at(image, name)?,
+        imports,
+    })
 }
 
 pub fn exports(image: &[u8], directory: Directory) -> Result<Vec<Export>, ImageError> {
@@ -462,6 +515,10 @@ pub fn exports(image: &[u8], directory: Directory) -> Result<Vec<Export>, ImageE
     let ordinal_table = u32_at(image, at + 36)? as usize;
 
     let forwarded = directory.rva..rva_plus(directory.rva, directory.size as usize)?;
+
+    if names > MOST_EXPORTS {
+        return Err(ImageError::TooManyExports(names));
+    }
 
     let mut exports = Vec::with_capacity(names.min(image.len() / 4));
 
@@ -571,8 +628,11 @@ pub fn version_resource(image: &[u8], directory: Directory) -> Option<&[u8]> {
     let data = u32_at(image, entry).ok()? as usize;
     let size = u32_at(image, entry + 4).ok()? as usize;
 
-    image.get(data..data.checked_add(size)?)
+    let block = image.get(data..data.checked_add(size)?)?;
+    let length = u16_at(block, 0).ok()? as usize;
+
+    block.get(..length)
 }
 
 #[cfg(test)]
-mod tests;
+pub mod tests;

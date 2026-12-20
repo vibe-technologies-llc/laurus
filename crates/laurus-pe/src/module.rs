@@ -313,7 +313,7 @@ fn attach(module: &Module, headers: &image::Headers) -> Result<()> {
         };
 
         let libraries = match kind {
-            DirectoryKind::DelayImport => delay_imports(image_of(module), directory),
+            DirectoryKind::DelayImport => image::delay_imports(image_of(module), directory),
             _ => image::imports(image_of(module), directory),
         }
         .map_err(image_error)?;
@@ -411,56 +411,6 @@ fn thread_storage(module: &Module, directory: image::Directory) -> Result<Vec<us
     }
 
     Ok(callbacks)
-}
-
-fn delay_imports(
-    image: &[u8],
-    directory: image::Directory,
-) -> std::result::Result<Vec<image::ImportedLibrary>, ImageError> {
-    let mut libraries = Vec::new();
-    let mut at = directory.rva as usize;
-
-    loop {
-        let name = image::u32_at(image, at + 4)?;
-        let slots = image::u32_at(image, at + 12)?;
-        let names = image::u32_at(image, at + 16)?;
-
-        if name == 0 {
-            break;
-        }
-
-        let mut imports = Vec::new();
-
-        for index in 0.. {
-            let thunk = image::u64_at(image, names as usize + index * 8)?;
-
-            if thunk == 0 {
-                break;
-            }
-
-            let symbol = match thunk >> 63 {
-                0 => Symbol::Name(image::c_string_at(
-                    image,
-                    image::rva_plus(thunk as u32, 2)?,
-                )?),
-                _ => Symbol::Ordinal(thunk as u16),
-            };
-
-            imports.push(image::Import {
-                slot: image::rva_plus(slots, index * 8)?,
-                symbol,
-            });
-        }
-
-        libraries.push(image::ImportedLibrary {
-            name: image::c_string_at(image, name)?,
-            imports,
-        });
-
-        at += 32;
-    }
-
-    Ok(libraries)
 }
 
 fn bind(library: &str, symbol: &Symbol, pins: &Arc<[Pin]>) -> Option<usize> {

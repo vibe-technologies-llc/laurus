@@ -1421,6 +1421,7 @@ name = "laurus-pe"
 version = "0.1.0"
 dependencies = [
  "blake3",
+ "laurus-fuzz",
  "libc",
  "parking_lot 0.13.0",
  "parking_lot_core 0.10.0",

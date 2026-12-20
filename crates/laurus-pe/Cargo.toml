@@ -15,6 +15,9 @@ parking_lot_core.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
 
+[target.'cfg(all(target_os = "linux", target_arch = "x86_64"))'.dev-dependencies]
+laurus-fuzz.workspace = true
+
 [lints.rust]
 unsafe_code = "allow"
 unsafe_op_in_unsafe_fn = "deny"
