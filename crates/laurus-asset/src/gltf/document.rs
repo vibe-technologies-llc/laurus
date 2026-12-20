@@ -426,12 +426,16 @@ impl Default for Wraps {
 #[serde(default)]
 pub struct TextureExtensions {
     #[serde(rename = "MSFT_texture_dds")]
-    pub dds: Option<DdsSource>,
+    pub dds: Option<OtherSource>,
+    #[serde(rename = "KHR_texture_basisu")]
+    pub ktx2: Option<OtherSource>,
+    #[serde(rename = "EXT_texture_webp")]
+    pub webp: Option<OtherSource>,
 }
 
 #[derive(Debug, Deserialize)]
-pub struct DdsSource {
-    pub source: usize,
+pub struct OtherSource {
+    pub source: Option<usize>,
 }
 
 #[derive(Debug, Default, Deserialize)]

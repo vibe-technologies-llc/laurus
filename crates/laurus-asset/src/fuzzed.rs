@@ -4,8 +4,14 @@ use std::{
     fs,
     io::{Read as _, Seek as _, SeekFrom},
     path::{Component, Path},
+    time::Duration,
 };
 
+use imgio::{
+    Format,
+    basis::BasisCodec,
+    ktx2::{Supercompression, WriteOptions},
+};
 use laurus_core::{BYTES_OF_A_CORNER, Coding};
 use laurus_fuzz::{Fuzzer, Scratch, Verdict};
 
@@ -15,6 +21,10 @@ use crate::{
     files::{self, Opened},
     folder::Folder,
     gltf::{imported, links_of},
+    ktx2::{
+        self, Held,
+        tests::{ZSTD, around_blocks, by_basis, sloped},
+    },
     library::{
         Library,
         shelf::{MODELS, TEXTURES},
@@ -30,7 +40,10 @@ use crate::{
     },
     pack::{Pack, Packing, sealing::with_right_digests},
     packed::Writer,
-    picture::decoded,
+    picture::{
+        decoded,
+        tests::{as_webp, in_a_canvas},
+    },
     rig::Playing,
     stored::{BYTES_OF_A_HEADER, Kind, Step, header_of, write_stored},
     terrain::Heights,
@@ -45,6 +58,7 @@ const JPEGS: [&[u8]; 3] = [
     include_bytes!("../tests/grey.jpg"),
 ];
 const LARGEST_PICTURE: u64 = 3 << 30;
+const LONG_ENOUGH_FOR_THE_LARGEST_PICTURE: Duration = Duration::from_secs(8);
 const BC5: u32 = 83;
 const BC7: u32 = 98;
 
@@ -476,6 +490,79 @@ fn a_dds_of_any_bytes_is_a_texture_or_refused() {
 
         Verdict::of(&read)
     });
+}
+
+#[test]
+fn a_webp_of_any_bytes_is_a_picture_or_refused() {
+    let drawn = sloped(19, 9, true);
+    let whole = [false, true].map(|is_lossy| as_webp(&drawn, is_lossy, true));
+    let without_alpha = [false, true].map(|is_lossy| as_webp(&drawn, is_lossy, false));
+    let around = in_a_canvas(&whole[0], 0, (19, 9));
+
+    Fuzzer::of_bytes(whole.into_iter().chain(without_alpha).chain([around]))
+        .within(LARGEST_PICTURE)
+        .no_longer_than(LONG_ENOUGH_FOR_THE_LARGEST_PICTURE)
+        .each(is_a_picture);
+}
+
+fn ktx2s() -> Vec<Vec<u8>> {
+    let drawn = sloped(18, 9, true);
+    let packed = |codec, zstd| by_basis(&drawn, codec, zstd);
+    let blocks = |format, bytes: &[usize], supercompression| {
+        let levels: Vec<Vec<u8>> = bytes
+            .iter()
+            .map(|bytes| (0..*bytes).map(|byte| byte as u8 | 0x40).collect())
+            .collect();
+
+        around_blocks(
+            format,
+            (9, 5),
+            &levels,
+            &WriteOptions {
+                supercompression,
+                key_values: &[("KTXorientation", b"rd\0")],
+            },
+        )
+    };
+
+    vec![
+        packed(BasisCodec::Etc1s, None),
+        packed(BasisCodec::UastcLdr4x4, None),
+        packed(BasisCodec::UastcLdr4x4, Some(3)),
+        blocks(Format::Bc7Srgb, &[96, 16, 16, 16], Supercompression::None),
+        blocks(Format::Bc7Unorm, &[96], ZSTD),
+        blocks(Format::Bc5Unorm, &[96, 16], ZSTD),
+        blocks(Format::Bc3Srgb, &[96, 16], ZSTD),
+        blocks(Format::Bc1Unorm, &[48], Supercompression::None),
+        blocks(Format::Bc4Unorm, &[48, 8], Supercompression::None),
+    ]
+}
+
+#[test]
+fn a_ktx2_of_any_bytes_is_a_texture_or_refused() {
+    Fuzzer::of_bytes(ktx2s())
+        .within(LARGEST_PICTURE)
+        .no_longer_than(LONG_ENOUGH_FOR_THE_LARGEST_PICTURE)
+        .each(|bytes| {
+            if !ktx2::is_ktx2(bytes) {
+                return Verdict::of(&decoded(bytes).map(|_| ()));
+            }
+
+            let read = ktx2::read(bytes);
+
+            match &read {
+                Ok(Held::Blocks(texture)) => texture_holds(texture),
+
+                Ok(Held::Picture(picture)) => assert_eq!(
+                    picture.pixels.len(),
+                    picture.width as usize * picture.height as usize
+                ),
+
+                Err(_) => {}
+            }
+
+            Verdict::of(&read.map(|_| ()))
+        });
 }
 
 #[test]

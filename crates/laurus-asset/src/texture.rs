@@ -7,6 +7,7 @@ use rayon::prelude::*;
 use crate::{
     block, dds,
     error::Result,
+    ktx2::{self, Held},
     packed::{Reader, Writer},
     picture::{Picture, decoded, sound},
     stored::Kind,
@@ -348,16 +349,22 @@ fn cooked(picture: &Picture, role: Role) -> Texture {
 
 impl Texture {
     pub fn from_source(bytes: &[u8], role: Role) -> Result<Self> {
-        if dds::is_dds(bytes) {
-            let texture = dds::read(bytes)?;
+        let held = if dds::is_dds(bytes) {
+            Held::Blocks(dds::read(bytes)?)
+        } else if ktx2::is_ktx2(bytes) {
+            ktx2::read(bytes)?
+        } else {
+            Held::Picture(decoded(bytes)?)
+        };
 
-            return Ok(Self {
+        Ok(match held {
+            Held::Blocks(texture) => Self {
                 coding: role.coding_of_blocks(texture.coding),
                 ..texture
-            });
-        }
+            },
 
-        Ok(cooked(&decoded(bytes)?, role))
+            Held::Picture(picture) => cooked(&picture, role),
+        })
     }
 
     const fn coding_tag(&self) -> u8 {

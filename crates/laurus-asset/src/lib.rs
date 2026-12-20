@@ -7,6 +7,7 @@ mod folder;
 #[cfg(test)]
 mod fuzzed;
 mod gltf;
+mod ktx2;
 mod library;
 mod model;
 mod pack;

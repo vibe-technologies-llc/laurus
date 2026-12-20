@@ -64,7 +64,7 @@ stays, and why:
   (`upscaling.md`): there is no other FSR 4, and where it is not, ours runs.
 - **`slangc`**, run as a program while building and never linked (`render.md`).
 
-Images, hashes and threads are pure Rust: `png`, `zune-jpeg`, `blake3` with its `pure` feature,
+Images, hashes and threads are pure Rust: `png`, `zune-jpeg`, `image-webp`, `blake3` with its `pure` feature,
 which keeps it from building its C, and `rayon`. glTF is read over `serde_json`, and block
 compression is our own (`asset.md`).
 
@@ -72,6 +72,17 @@ Cooked data in a pack uses **LZ4** through `lz4_flex` with its safe encoder and 
 Independent blocks let a sound seek and a model load without inflating the rest of the pack. Decoding
 into a bounded slice needs no frame wrapper, dictionary or length supplied by the codec. A block that
 does not shrink stays plain. The working library stays uncompressed for repeated local loads.
+
+WebP is read by **`image-webp`**, of the `image-rs` project like `png`: it forbids `unsafe` and gave libwebp's very bytes for
+thirty-two pictures of libwebp's making, with and without loss and alpha. Its encoder writes the pictures of the tests,
+in whole blocks of sixteen where there is loss, as it spoils the rest of other sizes. Passed over: `zenwebp`, under the AGPL.
+
+What Basis Universal packed is unpacked by **`basisu`**, which is months old, so it was taken for what it does: forty-eight pictures
+came out bit for bit as from another port of the same transcoder, and seventy million damaged files took it nowhere it
+should not go. It has ten uses of `unsafe` and brings only **`ruzstd`**, which undoes zstd wherever a KTX2 was packed by it.
+The file around it is read by us (`ktx2.rs`), as is every block that is not Basis'. **`imgio`** writes the KTX2 files of the
+tests of `laurus-asset` and is the other port: whole, but weeks old and with over a hundred uses of `unsafe`, so nothing that ships
+reaches it. Passed over: `basis-universal`, which builds C++, and `ktx2`, which reads the header alone.
 
 Draco's meshes are unfolded by **`draco-core`**, its decoder alone: fifty thousand lines that forbid `unsafe`, keep the
 limits they are given and, over the meshes of ten of Khronos's folded samples and six hundred thousand damaged copies of

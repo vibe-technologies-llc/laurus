@@ -30,6 +30,8 @@ pub enum Coded {
     Png,
     Jpeg,
     Dds,
+    Ktx2,
+    Webp,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
@@ -40,12 +42,26 @@ pub enum Unsupported {
     PrimitiveMode(u32),
     #[error("a texture wrapped at its edge by {0}")]
     Wrap(u32),
-    #[error("an image coded as none of PNG, JPEG and DDS")]
+    #[error("an image coded as none of PNG, JPEG, WebP, DDS and KTX2")]
     ImageCoding,
     #[error("a DDS file in DXGI format {0}")]
     DdsFormat(u32),
     #[error("a DDS file that is not one flat picture")]
     DdsShape,
+    #[error("a KTX2 file in Vulkan format {0}")]
+    Ktx2Format(u32),
+    #[error("a KTX2 file that is not one flat picture")]
+    Ktx2Shape,
+    #[error("a KTX2 file packed by scheme {0}")]
+    Ktx2Packing(u32),
+    #[error("a KTX2 file in a form of Basis Universal that is neither ETC1S nor UASTC")]
+    Ktx2Basis,
+    #[error("a KTX2 file that keeps two channels where its colours would be")]
+    Ktx2Channels,
+    #[error("a KTX2 file that asks to be turned over or to have its channels exchanged")]
+    Ktx2Laying,
+    #[error("a WebP file of more than one frame")]
+    MovingWebp,
     #[error("a link to somewhere else than a file or inline data")]
     Link,
 }

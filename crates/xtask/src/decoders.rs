@@ -4,7 +4,7 @@ use std::{
     path::Path,
 };
 
-const READS: [&str; 19] = [
+const READS: [&str; 20] = [
     "fs::read(",
     "files::read(",
     "settings::read(",
@@ -22,6 +22,7 @@ const READS: [&str; 19] = [
     ".parse(",
     ".parse::<",
     "Decoder::new(",
+    "Transcoder::new(",
     "undated(",
     "toml::Table",
 ];

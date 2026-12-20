@@ -1,8 +1,14 @@
-use laurus_asset::{Edged, Error, Part, Unsupported};
+use image_webp::{ColorType, WebPEncoder};
+use imgio::{
+    Format, Surface,
+    basis::{BasisCodec, BasisEncodeOptions},
+    ktx2::{BasisKtx2Options, encode_basis},
+};
+use laurus_asset::{Edged, Error, Part, Role, Texture, Unsupported, decoded};
 use laurus_core::{Edge, Edges};
 use serde_json::{Value, json};
 
-use crate::importing::{Bench, DOCUMENT};
+use crate::importing::{Bench, DOCUMENT, picture};
 
 const CLAMPED: u32 = 33_071;
 const MIRRORED: u32 = 33_648;
@@ -123,4 +129,125 @@ fn a_sampler_that_is_not_there_or_wraps_by_no_known_way_is_refused() {
         ),
         Some(Error::Unsupported(Unsupported::Wrap(CLAMPED_AS_LONG_AGO)))
     ));
+}
+
+const HELD_IN: [(&str, &str); 2] = [
+    ("KHR_texture_basisu", "a picture.ktx2"),
+    ("EXT_texture_webp", "a picture.webp"),
+];
+
+const fn faded(texel: usize) -> u8 {
+    200 + (texel % 50) as u8
+}
+
+fn as_webp(bytes: &[u8]) -> Vec<u8> {
+    let picture = decoded(bytes).expect("a picture");
+    let mut webp = Vec::new();
+
+    WebPEncoder::new(&mut webp)
+        .encode(
+            picture.pixels.as_flattened(),
+            picture.width,
+            picture.height,
+            ColorType::Rgba8,
+        )
+        .expect("a WebP file");
+
+    webp
+}
+
+fn as_ktx2(bytes: &[u8]) -> Vec<u8> {
+    let picture = decoded(bytes).expect("a picture");
+    let surface = Surface::new(
+        Format::Rgba8Srgb,
+        picture.width,
+        picture.height,
+        picture.pixels.as_flattened(),
+    )
+    .expect("a surface");
+    let options = BasisEncodeOptions {
+        codec: BasisCodec::UastcLdr4x4,
+        threads: 1,
+        ..BasisEncodeOptions::default()
+    };
+
+    encode_basis(&[surface], &options, &BasisKtx2Options::default())
+        .expect("a KTX2 file")
+        .to_vec()
+}
+
+fn held_by(extensions: &Value, has_a_fallback: bool) -> String {
+    square(|document| {
+        let mut texture = json!({ "extensions": extensions });
+
+        if has_a_fallback {
+            texture["source"] = json!(0);
+        }
+
+        document["textures"][0] = texture;
+        document["images"] = json!([
+            { "uri": "a%20picture.png" },
+            { "uri": "a%20picture.ktx2" },
+            { "uri": "a%20picture.webp" },
+        ]);
+        document["materials"][0]["alphaMode"] = json!("OPAQUE");
+        document["extensionsRequired"] = json!(
+            extensions
+                .as_object()
+                .expect("extensions")
+                .keys()
+                .collect::<Vec<_>>()
+        );
+    })
+}
+
+#[test]
+fn a_texture_in_ktx2_or_webp_is_read_before_what_stands_in_for_it() {
+    let bench = Bench::set_up();
+    let drawn = picture(faded);
+
+    for ((_, name), bytes) in HELD_IN.into_iter().zip([as_ktx2(&drawn), as_webp(&drawn)]) {
+        bench.scratch.write(name, &bytes);
+    }
+
+    let colour_of = |extensions: Value, has_a_fallback| {
+        let text = held_by(&extensions, has_a_fallback);
+        let model = bench.model(&text).expect("a model");
+        let place = model.materials[0].colour.texture.expect("a texture");
+
+        bench
+            .library
+            .texture(&model.textures[place as usize])
+            .expect("the texture on its shelf")
+    };
+    let cooked = |name: &str| {
+        let bytes = std::fs::read(bench.scratch.path(name)).expect("its bytes");
+
+        Texture::from_source(&bytes, Role::Colour).expect("a texture")
+    };
+
+    let [(basis, ktx2), (webp, lossless)] = HELD_IN;
+
+    for has_a_fallback in [false, true] {
+        assert_eq!(
+            colour_of(json!({ basis: { "source": 1 } }), has_a_fallback),
+            cooked(ktx2)
+        );
+        assert_eq!(
+            colour_of(json!({ webp: { "source": 2 } }), has_a_fallback),
+            cooked(lossless)
+        );
+    }
+
+    assert_eq!(
+        colour_of(
+            json!({ webp: { "source": 2 }, basis: { "source": 1 } }),
+            true
+        ),
+        cooked(ktx2)
+    );
+    assert_eq!(
+        cooked(lossless),
+        Texture::from_source(&drawn, Role::Colour).expect("a texture")
+    );
 }

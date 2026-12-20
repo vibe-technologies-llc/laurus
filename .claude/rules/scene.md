@@ -103,7 +103,7 @@ sound output, mesh and terrain collision assets and travel between regions stay 
   wait for it (`begins_at`), and without it for the display alone. The Display choice
   writes "display" to the person's preferences to lift a project's limit. Resetting graphics
   removes the override.
-- **`icon = "file.png"` is the picture of the game's window** (`icon_of`), a PNG or a JPEG inside the folder as `opens` is.
+- **`icon = "file.png"` is the picture of the game's window** (`icon_of`), a PNG, a JPEG or a WebP inside the folder as `opens` is.
   It is halved down to every size worth showing and laid in the middle of a square. One that cannot be read is said in the log
   and the engine's own stands in. The editor keeps the line and has no row for it.
 - **`laurus new <folder>` and the editor begin one alike** (`Opened::begun`): scenes, a first one that

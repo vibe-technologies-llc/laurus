@@ -21,8 +21,9 @@ use rayon::prelude::*;
 use self::{
     data::{Data, Source, json_of},
     document::{
-        AlphaMode, Document, INDEX_OF_GLASS, LightKind, Node, NodeLight, Specular, TextureInfo,
-        Volume, WRAPPED_BY_HOLDING, WRAPPED_BY_MIRRORING, WRAPPED_BY_REPEATING, Wraps,
+        AlphaMode, Document, INDEX_OF_GLASS, LightKind, Node, NodeLight, Specular,
+        TextureExtensions, TextureInfo, Volume, WRAPPED_BY_HOLDING, WRAPPED_BY_MIRRORING,
+        WRAPPED_BY_REPEATING, Wraps,
     },
     laying::Layings,
     shape::Dressing,
@@ -41,8 +42,9 @@ use crate::{
     tidied::Tidied,
 };
 
-const READ_EXTENSIONS: [&str; 15] = [
+const READ_EXTENSIONS: [&str; 17] = [
     "EXT_meshopt_compression",
+    "EXT_texture_webp",
     "KHR_draco_mesh_compression",
     "KHR_lights_punctual",
     "KHR_materials_diffuse_transmission",
@@ -55,6 +57,7 @@ const READ_EXTENSIONS: [&str; 15] = [
     "KHR_materials_volume",
     "KHR_mesh_quantization",
     "KHR_meshopt_compression",
+    "KHR_texture_basisu",
     "KHR_texture_transform",
     "MSFT_texture_dds",
 ];
@@ -149,10 +152,12 @@ fn image_of(document: &Document, texture: TextureInfo) -> Result<usize> {
         index: texture.index,
     })?;
 
-    held.extensions
-        .dds
-        .as_ref()
-        .map(|dds| dds.source)
+    let TextureExtensions { dds, ktx2, webp } = &held.extensions;
+
+    [dds, ktx2, webp]
+        .into_iter()
+        .flatten()
+        .find_map(|other| other.source)
         .or(held.source)
         .ok_or(Error::Missing {
             part: Part::Image,

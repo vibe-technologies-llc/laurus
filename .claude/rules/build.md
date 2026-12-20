@@ -135,6 +135,7 @@ looked into sit directly under `target` or one level down for a target triple.
 - **So is `skrifa`**, which fits letters to pixels as FreeType does and wraps where a font is broken, and `ttf-parser` is
   built without its `debug-assertions`: one of them calls a count no table could hold a mistake of the caller, where
   in `release` it is simply nothing read.
+- **And `basisu`**, whose count of blocks alike wraps where a file is damaged, as the C++ it follows does.
 - `dev`: no optimisation, line tables only, debug info split out of the link; dependencies at
   `opt-level = 1` with no debug info. A crate with hot code gets its own `opt-level` override
   when it lands, as a renderer or a decoder at level 0 is not usable.

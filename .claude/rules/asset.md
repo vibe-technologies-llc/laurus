@@ -31,8 +31,8 @@ result. It knows nothing of the GPU: what the two share is vocabulary in `laurus
   published crate does not read quantised attributes or what extensions carry without going
   around it. Read beyond the core: punctual lights, emissive strength, specular and gloss, specular (both factors and
   both textures), transmission, index of refraction, volume, diffuse transmission (the share alone: its own colour is not
-  read), unlit, texture transforms, quantised meshes, meshopt's and Draco's compression and textures in DDS. A document that
-  requires anything else is `NeedsExtension`, never half read.
+  read), unlit, texture transforms, quantised meshes, meshopt's and Draco's compression and textures in DDS, KTX2 and WebP, in that order where a texture has several, each
+  before the picture that stands in for it. A document that requires anything else is `NeedsExtension`, never half read.
 - **A link stays inside the folder of its document** (`a_link_stays_inside_its_folder`), counts and
   offsets are checked before they are used, and nodes are walked with a list and a mark, so a
   tangle is `TangledNodes` and no depth overflows.
@@ -278,6 +278,15 @@ of a processor's time on Intel's curtains alone.
   (`a_palette_that_ends_within_a_colour_or_holds_too_many_is_refused`).
 - **A DDS is taken as it is**, its blocks read in the curve its role asks for. Roughness then sits
   where glTF puts it, which `RoughnessIn` says.
+- **A KTX2 is a file around one of three things** (`ktx2.rs`). BC5 and BC7 are ours already and are taken as a DDS is, to the
+  bit and with every level they bring. BC1, BC3 and BC4 are unfolded to pixels (`Older`), and what Basis Universal packed,
+  ETC1S or UASTC, is drawn out to pixels too, and both are cooked as a PNG would be, with levels of our own: blocks made
+  straight from Basis would stay in the two modes it can reach, lose more, and bring levels that were not halved in light nor kept a
+  cut-out's share. Levels packed by zstd are unpacked into the length their size asks for and no other.
+- **What a KTX2 says that would show a wrong picture is refused by name** (`Unsupported`): cubes, layers and depths, other formats
+  and packings, a picture turned over or with its channels exchanged, and Basis' two ways of keeping two channels where
+  colours would be, which glTF allows none of.
+- **A WebP is read with and without loss** in `decoded`, so a panel may show one too; one that moves is refused.
 
 ### Colour in blocks
 

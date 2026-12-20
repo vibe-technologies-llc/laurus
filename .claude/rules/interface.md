@@ -74,7 +74,7 @@ the scene and neither the renderer nor a device. `interface.rs` of `laurus-runti
 
 ## Pictures
 
-- **A `picture` is a PNG or a JPEG**, shown in the shape it has within its panel and as large as its
+- **A `picture` is a PNG, a JPEG or a WebP**, shown in the shape it has within its panel and as large as its
   pixels, `times` so many, where the panel names no size. With an `edge` it is cut in nine: the
   corners keep their size and what is between them stretches over the whole panel, so a frame fits any
   panel (`a_sliced_picture_keeps_its_corners_and_stretches_what_lies_between`).

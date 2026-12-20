@@ -25,7 +25,9 @@ enum Why {
 const PICTURES: &[&str] = &[
     "a_png_of_any_bytes_is_a_picture_or_refused",
     "a_jpeg_of_any_bytes_is_a_picture_or_refused",
+    "a_webp_of_any_bytes_is_a_picture_or_refused",
 ];
+const KTX2S: &[&str] = &["a_ktx2_of_any_bytes_is_a_texture_or_refused"];
 const MODELS: &[&str] = &[
     "a_model_of_any_bytes_is_whole_or_refused",
     "a_file_on_a_shelf_is_whole_stepped_up_or_refused",
@@ -117,6 +119,9 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
         "laurus-asset/src/gltf/squeezed/sifted.rs",
         TriedBy(SQUEEZED),
     ),
+    ("laurus-asset/src/ktx2.rs", TriedBy(KTX2S)),
+    ("laurus-asset/src/ktx2/described.rs", TriedBy(KTX2S)),
+    ("laurus-asset/src/ktx2/older.rs", TriedBy(KTX2S)),
     ("laurus-asset/src/library.rs", TriedBy(STORED)),
     ("laurus-asset/src/library/shelf.rs", TriedBy(STORED)),
     (

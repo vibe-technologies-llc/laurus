@@ -38,6 +38,7 @@ result_large_err = "deny"
 disallowed_types = "deny"
 
 [workspace.dependencies]
+basisu = { version = "0.1.1", default-features = false, features = ["std", "zstd"] }
 bevy_mikktspace = {
     version = "1.0.0",
     default-features = false,
@@ -74,6 +75,8 @@ epaint_default_fonts = {
 }
 evdev = { version = "0.13.2", default-features = false }
 glam = { version = "0.34.3", default-features = false, features = ["std", "f64"] }
+image-webp = { version = "0.2.5", default-features = false }
+imgio = { version = "0.2.0", default-features = false }
 kbvm = { version = "0.2.0", default-features = false, features = ["compose"] }
 laurus-core = { version = "0.1.0", path = "crates/laurus-core" }
 laurus-asset = { version = "0.1.0", path = "crates/laurus-asset" }
@@ -105,6 +108,7 @@ rhai = {
     default-features = false,
     features = ["default", "sync", "no_module", "no_time", "no_closure"]
 }
+ruzstd = { version = "0.9.1", default-features = false, features = ["std"] }
 rtrb = { version = "0.4.1", default-features = false, features = ["std"] }
 rustix = { version = "1.1.6", default-features = false, features = ["std", "event", "fs"] }
 symphonia = {
@@ -151,6 +155,9 @@ opt-level = 3
 
 [profile.dev.package.laurus-fuzz]
 opt-level = 3
+
+[profile.dev.package.basisu]
+overflow-checks = false
 
 [profile.dev.package.skrifa]
 overflow-checks = false

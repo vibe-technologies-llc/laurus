@@ -62,7 +62,7 @@ impl Kind {
             "gltf" | "glb" => Some(Self::Model),
             "ogg" | "opus" | "wav" | "flac" | "mp3" => Some(Self::Sound),
             "rhai" => Some(Self::Script),
-            "png" | "jpg" | "jpeg" => Some(Self::Picture),
+            "png" | "jpg" | "jpeg" | "webp" => Some(Self::Picture),
             _ => None,
         }
     }

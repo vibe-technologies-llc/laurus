@@ -1,5 +1,6 @@
 use std::io::Cursor;
 
+use image_webp::WebPDecoder;
 use zune_core::{bytestream::ZCursor, colorspace::ColorSpace, options::DecoderOptions};
 use zune_jpeg::JpegDecoder;
 
@@ -11,6 +12,9 @@ const MOST_ONE_BYTE_INFLATES_TO: u64 = 1032;
 const MOST_OF_A_PALETTE: usize = 256 * 3;
 const STARTS_A_PNG: &[u8] = b"\x89PNG\r\n\x1a\n";
 const STARTS_A_JPEG: &[u8] = b"\xff\xd8\xff";
+const STARTS_A_RIFF: &[u8] = b"RIFF";
+const SAYS_A_RIFF_IS_A_WEBP: &[u8] = b"WEBP";
+const SAID_WITHIN_A_RIFF_AT: usize = 8;
 
 pub struct Picture {
     pub width: u32,
@@ -105,6 +109,33 @@ fn out_of_jpeg(bytes: &[u8]) -> Result<Picture> {
     )
 }
 
+fn out_of_webp(bytes: &[u8]) -> Result<Picture> {
+    let damaged = || Error::DamagedPicture { coded: Coded::Webp };
+    let mut decoder = WebPDecoder::new(Cursor::new(bytes)).map_err(|_| damaged())?;
+
+    let (width, height) = decoder.dimensions();
+    let has_alpha = decoder.has_alpha();
+
+    sound(width, height)?;
+
+    if decoder.is_animated() {
+        return Err(Error::Unsupported(Unsupported::MovingWebp));
+    }
+
+    let mut bytes = vec![0; decoder.output_buffer_size().ok_or_else(damaged)?];
+
+    decoder.read_image(&mut bytes).map_err(|_| damaged())?;
+    drop(decoder);
+
+    let pixels = if has_alpha {
+        spread(&bytes, |pixel| pixel)
+    } else {
+        spread(&bytes, |[r, g, b]| [r, g, b, 255])
+    };
+
+    whole(width, height, pixels, damaged())
+}
+
 fn whole(width: u32, height: u32, pixels: Vec<[u8; 4]>, damaged: Error) -> Result<Picture> {
     sound(width, height)?;
 
@@ -119,23 +150,189 @@ fn whole(width: u32, height: u32, pixels: Vec<[u8; 4]>, damaged: Error) -> Resul
     }
 }
 
+fn is_webp(bytes: &[u8]) -> bool {
+    bytes.starts_with(STARTS_A_RIFF)
+        && bytes
+            .get(SAID_WITHIN_A_RIFF_AT..)
+            .is_some_and(|said| said.starts_with(SAYS_A_RIFF_IS_A_WEBP))
+}
+
 pub fn decoded(bytes: &[u8]) -> Result<Picture> {
     if bytes.starts_with(STARTS_A_PNG) {
         out_of_png(bytes)
     } else if bytes.starts_with(STARTS_A_JPEG) {
         out_of_jpeg(bytes)
+    } else if is_webp(bytes) {
+        out_of_webp(bytes)
     } else {
         Err(Error::Unsupported(Unsupported::ImageCoding))
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{LONGEST_SIDE, decoded};
+pub mod tests {
+    use image_webp::{ColorType, EncoderParams, WebPEncoder};
+
+    use super::{LONGEST_SIDE, Picture, decoded};
     use crate::{
-        error::{Coded, Error},
+        error::{Coded, Error, Unsupported},
         terrain::Heights,
     };
+
+    const HAS_ALPHA: u8 = 1 << 4;
+    const MOVES: u8 = 1 << 1;
+
+    pub fn as_webp(picture: &Picture, is_lossy: bool, with_alpha: bool) -> Vec<u8> {
+        let mut bytes = Vec::new();
+
+        let mut asked = EncoderParams::default();
+        let mut encoder = WebPEncoder::new(&mut bytes);
+
+        asked.use_lossy = is_lossy;
+        asked.lossy_quality = 95;
+        encoder.set_params(asked);
+
+        let (texels, colour) = if with_alpha {
+            (picture.pixels.as_flattened().to_vec(), ColorType::Rgba8)
+        } else {
+            let without = picture.pixels.iter().flat_map(|[r, g, b, _]| [*r, *g, *b]);
+
+            (without.collect(), ColorType::Rgb8)
+        };
+
+        encoder
+            .encode(&texels, picture.width, picture.height, colour)
+            .expect("a WebP file");
+
+        bytes
+    }
+
+    pub fn in_a_canvas(webp: &[u8], flags: u8, (width, height): (u32, u32)) -> Vec<u8> {
+        let mut inside = b"WEBPVP8X".to_vec();
+
+        inside.extend(10_u32.to_le_bytes());
+        inside.extend([flags, 0, 0, 0]);
+
+        for side in [width, height] {
+            inside.extend(&(side - 1).to_le_bytes()[..3]);
+        }
+
+        inside.extend(&webp[12..]);
+
+        [
+            b"RIFF",
+            &(inside.len() as u32).to_le_bytes()[..],
+            &inside[..],
+        ]
+        .concat()
+    }
+
+    fn in_one_frame(webp: &[u8], (width, height): (u32, u32)) -> Vec<u8> {
+        const BYTES_OF_THE_PLACE: usize = 6;
+        const BYTES_OF_THE_TIME: usize = 4;
+
+        let mut frame = vec![0; BYTES_OF_THE_PLACE];
+
+        for side in [width, height] {
+            frame.extend(&(side - 1).to_le_bytes()[..3]);
+        }
+
+        frame.extend([0; BYTES_OF_THE_TIME]);
+        frame.extend(&webp[12..]);
+
+        [
+            &webp[..12],
+            b"ANIM\x06\0\0\0\0\0\0\0\0\0ANMF",
+            &(frame.len() as u32).to_le_bytes()[..],
+            &frame,
+        ]
+        .concat()
+    }
+
+    fn waves(width: u32, height: u32) -> Picture {
+        let wave = |at: u32| ((f64::from(at) * 0.2).sin() * 100.0 + 128.0) as u8;
+
+        Picture {
+            width,
+            height,
+            pixels: (0..width * height)
+                .map(|at| {
+                    let (x, y) = (at % width, at / width);
+
+                    [wave(x), wave(x), wave(x), wave(y)]
+                })
+                .collect(),
+        }
+    }
+
+    #[test]
+    fn a_webp_without_loss_comes_back_to_the_bit_and_one_with_loss_comes_near() {
+        const MOST_OFF_WITH_LOSS: u8 = 6;
+
+        const ODD: (u32, u32) = (61, 35);
+        const OF_WHOLE_BLOCKS: (u32, u32) = (64, 48);
+
+        for (is_lossy, (width, height)) in [(false, ODD), (true, OF_WHOLE_BLOCKS)] {
+            let drawn = waves(width, height);
+
+            for with_alpha in [true, false] {
+                let wanted: Vec<[u8; 4]> = drawn
+                    .pixels
+                    .iter()
+                    .map(|[r, g, b, a]| [*r, *g, *b, if with_alpha { *a } else { 255 }])
+                    .collect();
+
+                let read = decoded(&as_webp(&drawn, is_lossy, with_alpha)).expect("a picture");
+                let furthest = read
+                    .pixels
+                    .iter()
+                    .zip(&wanted)
+                    .flat_map(|(read, wanted)| {
+                        [0, 1, 2].map(|part| read[part].abs_diff(wanted[part]))
+                    })
+                    .max();
+                let most_off = if is_lossy { MOST_OFF_WITH_LOSS } else { 0 };
+
+                assert_eq!((read.width, read.height), (width, height));
+                assert!(furthest <= Some(most_off), "{is_lossy}: {furthest:?}");
+                assert!(
+                    read.pixels
+                        .iter()
+                        .zip(&wanted)
+                        .all(|(read, wanted)| read[3] == wanted[3])
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_webp_that_moves_is_too_large_or_is_cut_short_is_refused_by_what_is_wrong() {
+        let whole = as_webp(&waves(8, 8), false, true);
+
+        let around = in_a_canvas(&whole, HAS_ALPHA, (8, 8));
+        let too_large = in_a_canvas(&whole, HAS_ALPHA, (LONGEST_SIDE + 1, 8));
+        let moving = in_a_canvas(&in_one_frame(&whole, (8, 8)), MOVES, (8, 8));
+
+        assert!(decoded(&around).is_ok());
+        assert!(matches!(
+            decoded(&too_large),
+            Err(Error::PictureSize { .. })
+        ));
+        assert!(matches!(
+            decoded(&moving),
+            Err(Error::Unsupported(Unsupported::MovingWebp))
+        ));
+
+        for length in 12..whole.len() - 1 {
+            assert!(
+                matches!(
+                    decoded(&whole[..length]),
+                    Err(Error::DamagedPicture { coded: Coded::Webp })
+                ),
+                "{length}"
+            );
+        }
+    }
 
     fn png_with(palette: Option<&[u8]>, (width, height): (u32, u32)) -> Vec<u8> {
         let mut bytes = Vec::new();
