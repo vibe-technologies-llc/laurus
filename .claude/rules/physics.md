@@ -70,7 +70,7 @@ moving the origin, is one more thing every system would have to know.
 
 ## Joints
 
-`hinge`, `slider`, `socket`, `weld`, `rope` and `spring` (`joints.rs`) are parts of an entity that stands where
+`hinge`, `rail`, `socket`, `weld`, `rope` and `spring` (`joints.rs`) are parts of an entity that stands where
 the joint is:
 
 ```toml
@@ -88,12 +88,12 @@ body = {}
 - **What hangs from a joint is held to the body above it**, or to the world where there is none, and a joint
   that nothing hangs from holds the body above it to the world, which is how a bridge has two ends. No id is
   named, so a joint works inside a prefab and is dragged with what it holds.
-- **The axis is the joint's own up.** A hinge turns as a bearing does, and its limits and a slider's are said of
+- **The axis is the joint's own up.** A hinge turns as a bearing does, and its limits and a rail's are said of
   where the thing held stands from the joint by its own `place`, so a door placed open is open, and one that is
   loaded half open knows how far it may still go
   (`a_hinge_made_while_the_door_stands_open_knows_how_far_it_may_still_go`). Nothing is remembered from how
   it was first made.
-- **A hinge and a slider have a motor**: the speed they seek and the most they push with; with a `strength` and
+- **A hinge and a rail have a motor**: the speed they seek and the most they push with; with a `strength` and
   no speed it is a brake.
 - **A rope and a spring go from the joint to the middle of what hangs from them**, and the two still meet each
   other; what the other joints hold does not touch what it is held to.

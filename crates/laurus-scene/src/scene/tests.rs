@@ -269,6 +269,45 @@ fn two_parts_of_one_name_are_refused() {
 }
 
 #[test]
+#[should_panic(expected = "two parts are called door")]
+fn two_parts_of_one_name_never_make_a_registry() {
+    let registry = with_doors().with::<Door>();
+
+    assert!(registry.part("door").is_some());
+}
+
+#[test]
+fn what_only_another_part_can_say_is_refused_with_the_name_of_that_one() {
+    let said = |of: &str| {
+        let text = format!("laurus = \"scene\"\nversion = 1\n\n[entities.lift]\n{of}");
+
+        Scene::read(&text, &with_doors()).err()
+    };
+
+    assert!(matches!(
+        said("lamp = { width = 1.5, hung = \"right\" }"),
+        Some(Error::SaidOfAnother {
+            part: "lamp",
+            meant: "door",
+            source: Wrong::NoSuchField { .. },
+            ..
+        })
+    ));
+    assert!(matches!(
+        said("lamp = { width = 1.5, lumens = 900 }"),
+        Some(Error::Wrong { part: "lamp", .. })
+    ));
+    assert!(matches!(
+        said("lamp = { width = 1.5 }"),
+        Some(Error::Wrong { part: "lamp", .. })
+    ));
+    assert!(matches!(
+        said("door = { width = 100.0 }"),
+        Some(Error::Wrong { part: "door", .. })
+    ));
+}
+
+#[test]
 fn a_field_is_read_and_set_by_its_name_within_what_it_may_be() {
     let registry = with_doors();
     let mut world = World::new();

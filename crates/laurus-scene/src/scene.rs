@@ -17,7 +17,7 @@ use crate::{
     error::{Error, Result},
     header::{headed, undated},
     id::{Id, Known},
-    part::Part,
+    part::{Part, Wrong},
     registry::Registry,
     standing::Standing,
     value::Step,
@@ -119,10 +119,27 @@ impl<'a> Reading<'a> {
             .skip(held as usize - 1)
             .fold(table, |table, step| step(table));
 
-        (part.checked)(&table).map_err(|source| Error::Wrong {
-            entity: entity.to_owned(),
-            part: part.name,
-            source,
+        (part.checked)(&table).map_err(|source| {
+            let entity = entity.to_owned();
+            let part = part.name;
+
+            let meant = matches!(source, Wrong::NoSuchField { .. })
+                .then(|| self.registry.only_part_that_could_say(&table))
+                .flatten();
+
+            match meant {
+                Some(meant) => Error::SaidOfAnother {
+                    entity,
+                    part,
+                    meant,
+                    source,
+                },
+                None => Error::Wrong {
+                    entity,
+                    part,
+                    source,
+                },
+            }
         })?;
 
         Ok(table)

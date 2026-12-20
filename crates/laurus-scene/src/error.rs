@@ -43,6 +43,14 @@ pub enum Error {
         #[source]
         source: Wrong,
     },
+    #[error("{part} of {entity} says what only {meant} can: is it {meant} that is meant?")]
+    SaidOfAnother {
+        entity: String,
+        part: &'static str,
+        meant: &'static str,
+        #[source]
+        source: Wrong,
+    },
     #[error("{entity} belongs to {parent}, which is not in the scene")]
     NoSuchParent { entity: String, parent: String },
     #[error("{entity} stands more than {deepest} deep, or belongs to itself")]

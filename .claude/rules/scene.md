@@ -29,7 +29,9 @@ spot = { inner = 20.0, outer = 45.0 }
 - **A part is declared once, by `part!`**: its name, and for each field its type, the value it has
   when nothing is said, and its `Kind` (the range, the unit, the choices). The component, its
   stored form, what it refuses, reading and setting a field by name, and the rows an inspector
-  shows all come from that. A game registers its own in the `Registry`. **A field that names an entity says so
+  shows all come from that. A game registers its own in the `Registry`. **No two parts share a name**: `register`
+  refuses the second and `with`, which the engine lists its own by, stops the program
+  (`every_part_the_engine_plays_with_has_a_name_of_its_own`). **A field that names an entity says so
   by its kind** (`Kind::Entity`), which is how the editor finds it as the entity gets another id; any text fits, since
   who is meant may come later. From inside a prefab the nearest of that id is meant (`may_mean_to`).
 - **Only what differs from the unsaid value is written**, so changing one is a change of format
@@ -43,7 +45,9 @@ spot = { inner = 20.0, outer = 45.0 }
   opened without it loses nothing.
 - **What makes no sense is refused before anything is built from it** (`Wrong`, inside the error
   that names the entity and the part): a number out of its range or not finite, a field no one
-  reads, a parent that is not there, a chain of them deeper than `DEEPEST` or closed on itself.
+  reads, a parent that is not there, a chain of them deeper than `DEEPEST` or closed on itself. Fields that one
+  other part alone has all of are refused with the name of that one
+  (`a_joint_written_as_a_slider_is_told_that_a_rail_is_meant`).
 - **Units are said once, in the `Kind`**: degrees for every angle, metres, lumens for a lamp, lux
   above the air for the sun, kelvin for a colour of light, stops for an exposure.
 - **North is −Z, a bearing turns clockwise seen from above**, a pitch looks up and a roll leans

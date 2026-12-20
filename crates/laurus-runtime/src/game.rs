@@ -12,10 +12,10 @@ use bevy_ecs::{
 };
 use laurus_input::{Context, Controls, Input};
 use laurus_interface::{
-    Button, Field, Interface, Label, Panel, Picture, Scrolls, Slider as SliderShown, Tick, Words,
+    Button, Field, Interface, Label, Panel, Picture, Scrolls, Slider, Tick, Words,
 };
 use laurus_physics::{
-    Body, Fluid, Forms, Hinge, Physics, Rope, Slider, Socket, Solid, Spring, Touches, Walker, Weld,
+    Body, Fluid, Forms, Hinge, Physics, Rail, Rope, Socket, Solid, Spring, Touches, Walker, Weld,
     bodies_move, bodies_take_their_places, fluids_push, joints_break, joints_hold, thickets_stand,
     walkers_walk,
 };
@@ -190,7 +190,7 @@ impl Default for Game {
                 .with::<Body>()
                 .with::<Walker>()
                 .with::<Hinge>()
-                .with::<Slider>()
+                .with::<Rail>()
                 .with::<Socket>()
                 .with::<Weld>()
                 .with::<Rope>()
@@ -213,7 +213,7 @@ impl Default for Game {
                 .with::<Label>()
                 .with::<Button>()
                 .with::<Tick>()
-                .with::<SliderShown>()
+                .with::<Slider>()
                 .with::<Field>()
                 .with::<Scrolls>(),
         );
@@ -530,7 +530,8 @@ mod tests {
     };
     use laurus_input::{Context, Reads};
     use laurus_platform::{Event, Key, Press};
-    use laurus_scene::{Clock, Id, Place, Scene, Standing, Written};
+    use laurus_scene::{Clock, Id, Kind, Place, Registered, Scene, Standing, Written};
+    use toml::Table;
 
     use super::{Asked, Bound, Fixed, Game, Phase, Plugin, STEP};
     use crate::error::{Error, Result};
@@ -727,6 +728,58 @@ mod tests {
         assert!(played[0] > 5.0, "{played:?}");
         assert!((played[1] - 2.0).abs() < 1e-9, "{played:?}");
         assert_eq!(played, replayed);
+    }
+
+    #[test]
+    fn every_part_the_engine_plays_with_has_a_name_of_its_own() {
+        let mut game = Game::default();
+
+        let parts: Vec<Registered> = game.registry().parts().copied().collect();
+
+        for part in &parts {
+            let mut bearing = game.world.spawn_empty();
+
+            part.put(&mut bearing, &Table::new())
+                .expect("a part as it is unsaid");
+
+            let borne: Vec<&str> = parts
+                .iter()
+                .filter(|other| other.is_in(bearing.as_readonly()))
+                .map(|other| other.name)
+                .collect();
+
+            assert_eq!(borne, [part.name]);
+        }
+
+        for name in ["hinge", "rail", "slider", "socket"] {
+            assert!(parts.iter().any(|part| part.name == name), "{name}");
+        }
+    }
+
+    #[test]
+    fn a_plugin_is_refused_a_part_by_a_name_the_engine_has() {
+        laurus_scene::part! {
+            "rail" => OfAFence {
+                planks: f32 = 2.0, Kind::number(1.0, 9.0, "");
+            }
+        }
+
+        struct Fencing;
+
+        impl Plugin for Fencing {
+            fn plugged(&self, into: &mut Game) -> Result<()> {
+                into.part::<OfAFence>()?;
+
+                Ok(())
+            }
+        }
+
+        assert!(matches!(
+            Game::with(&[&Fencing]),
+            Err(Error::Registering {
+                source: laurus_scene::Error::RegisteredTwice { part: "rail" }
+            })
+        ));
     }
 
     #[test]

@@ -3,6 +3,7 @@
 mod cooking;
 #[path = "../../laurus-wayland/tests/hosted.rs"]
 mod hosted;
+mod joints;
 mod many;
 mod murk;
 mod presenting;

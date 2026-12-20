@@ -19,6 +19,8 @@ use crate::{
     value::{Field, Step, Value},
 };
 
+const FIELDS_THAT_TELL_A_PART: usize = 2;
+
 type Parts = BTreeMap<&'static str, Registered>;
 pub type Copies = Box<dyn FnOnce() -> Vec<(Entity, Table)> + Send>;
 
@@ -107,6 +109,12 @@ impl Registered {
             .saturating_add(1)
     }
 
+    fn has_every_field_of(&self, written: &Table) -> bool {
+        written
+            .keys()
+            .all(|key| self.fields.iter().any(|field| field.name == key))
+    }
+
     pub fn plain(&self, table: &Table) -> Option<Table> {
         (self.plain)(table)
     }
@@ -168,34 +176,35 @@ impl Registered {
 
 impl Default for Registry {
     fn default() -> Self {
-        let parts = [
-            Registered::of::<Place>(),
-            Registered::of::<Model>(),
-            Registered::of::<Terrain>(),
-            Registered::of::<Ground>(),
-            Registered::of::<Strewn>(),
-            Registered::of::<Region>(),
-            Registered::of::<Lamp>(),
-            Registered::of::<Spot>(),
-            Registered::of::<View>(),
-            Registered::of::<Sky>(),
-            Registered::of::<Fog>(),
-            Registered::of::<Clouds>(),
-            Registered::of::<Murk>(),
-            Registered::of::<Water>(),
-            Registered::of::<Wind>(),
-        ];
+        let empty = Self {
+            parts: Parts::new(),
+        };
 
-        Self {
-            parts: parts.into_iter().map(|part| (part.name, part)).collect(),
-        }
+        empty
+            .with::<Place>()
+            .with::<Model>()
+            .with::<Terrain>()
+            .with::<Ground>()
+            .with::<Strewn>()
+            .with::<Region>()
+            .with::<Lamp>()
+            .with::<Spot>()
+            .with::<View>()
+            .with::<Sky>()
+            .with::<Fog>()
+            .with::<Clouds>()
+            .with::<Murk>()
+            .with::<Water>()
+            .with::<Wind>()
     }
 }
 
 impl Registry {
     #[must_use]
+    #[track_caller]
     pub fn with<T: Part>(mut self) -> Self {
-        self.parts.insert(T::NAME, Registered::of::<T>());
+        self.register::<T>()
+            .unwrap_or_else(|refused| panic!("{refused}"));
         self
     }
 
@@ -215,5 +224,16 @@ impl Registry {
 
     pub fn parts(&self) -> impl Iterator<Item = &Registered> {
         self.parts.values()
+    }
+
+    pub(crate) fn only_part_that_could_say(&self, written: &Table) -> Option<&'static str> {
+        let mut could = self
+            .parts()
+            .filter(|part| part.has_every_field_of(written) && (part.checked)(written).is_ok())
+            .map(|part| part.name);
+
+        could
+            .next()
+            .filter(|_| written.len() >= FIELDS_THAT_TELL_A_PART && could.next().is_none())
     }
 }

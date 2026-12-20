@@ -40,7 +40,7 @@ laurus_scene::part! {
 }
 
 laurus_scene::part! {
-    "slider" => Slider {
+    "rail" => Rail {
         least: Option<f32> = None, METRES_ALONG;
         most: Option<f32> = None, METRES_ALONG;
         goes: f32 = 0.0, Kind::number(-1000.0, 1000.0, "m/s");
@@ -110,7 +110,7 @@ type Joints<'a> = (
     Entity,
     Option<Ref<'a, Place>>,
     Option<Ref<'a, Hinge>>,
-    Option<Ref<'a, Slider>>,
+    Option<Ref<'a, Rail>>,
     Option<Ref<'a, Socket>>,
     Option<Ref<'a, Weld>>,
     Option<Ref<'a, Rope>>,
@@ -119,7 +119,7 @@ type Joints<'a> = (
 );
 type IsAJoint = Or<(
     With<Hinge>,
-    With<Slider>,
+    With<Rail>,
     With<Socket>,
     With<Weld>,
     With<Rope>,
@@ -130,7 +130,7 @@ type Breaking<'a> = (
     Entity,
     &'a Jointed,
     Option<&'a mut Hinge>,
-    Option<&'a mut Slider>,
+    Option<&'a mut Rail>,
     Option<&'a mut Socket>,
     Option<&'a mut Weld>,
     Option<&'a mut Rope>,
@@ -266,7 +266,7 @@ impl Holds for Hinge {
     }
 }
 
-impl Holds for Slider {
+impl Holds for Rail {
     breaks!();
 
     fn holds(&self, meeting: &Meeting) -> GenericJoint {
@@ -446,9 +446,9 @@ pub fn joints_hold(
         bodies: &bodies,
     };
 
-    for (entity, place, hinge, slider, socket, weld, rope, spring, jointed) in &mut joints {
+    for (entity, place, hinge, rail, socket, weld, rope, spring, jointed) in &mut joints {
         let Some(Holding { how, has_changed }) = holding(&hinge)
-            .or_else(|| holding(&slider))
+            .or_else(|| holding(&rail))
             .or_else(|| holding(&socket))
             .or_else(|| holding(&weld))
             .or_else(|| holding(&rope))
@@ -510,7 +510,7 @@ pub fn joints_break(
         return;
     }
 
-    for (entity, jointed, hinge, slider, socket, weld, rope, spring) in &mut joints {
+    for (entity, jointed, hinge, rail, socket, weld, rope, spring) in &mut joints {
         let pulls = || {
             jointed
                 .0
@@ -527,7 +527,7 @@ pub fn joints_break(
         };
 
         let broke = breaks_if(hinge, is_too_much)
-            || breaks_if(slider, is_too_much)
+            || breaks_if(rail, is_too_much)
             || breaks_if(socket, is_too_much)
             || breaks_if(weld, is_too_much)
             || breaks_if(rope, is_too_much)

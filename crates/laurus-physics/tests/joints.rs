@@ -1,7 +1,7 @@
 use bevy_ecs::entity::Entity;
 use glam::{DVec3, Vec3};
 use laurus_physics::{
-    Body, Hinge, Moving, Physics, Rope, Slider, Socket, Solid, Spring, Touches, Weld,
+    Body, Hinge, Moving, Physics, Rail, Rope, Socket, Solid, Spring, Touches, Weld,
 };
 use laurus_scene::{Place, Standing, truly_standing};
 
@@ -116,21 +116,21 @@ fn a_hinge_made_while_the_door_stands_open_knows_how_far_it_may_still_go() {
 }
 
 #[test]
-fn a_slider_lifts_what_is_on_it_up_its_own_up_and_no_further() {
+fn a_rail_lifts_what_is_on_it_up_its_own_up_and_no_further() {
     let mut yard = Yard::empty();
 
-    let slider = yard.put((
+    let rail = yard.put((
         at([5.0, 0.0, 0.0]),
-        Slider {
+        Rail {
             least: Some(0.0),
             most: Some(3.0),
             goes: 2.0,
             strength: 1e5,
-            ..Slider::default()
+            ..Rail::default()
         },
     ));
     let lift = yard.put_in(
-        slider,
+        rail,
         (at([1.0, 0.0, 0.0]), slab([2.0, 0.2, 2.0]), weighing(200.0)),
     );
     let on_it = yard.put((at([6.0, 0.6, 0.0]), slab([0.5; 3]), weighing(50.0)));
