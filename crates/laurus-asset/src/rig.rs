@@ -334,7 +334,13 @@ pub fn read_name(reader: &mut Reader<'_>) -> Result<String> {
         return Err(reader.unreadable());
     }
 
-    Ok(String::from_utf8_lossy(name).into_owned())
+    str::from_utf8(name)
+        .map(str::to_owned)
+        .map_err(|_| reader.unreadable())
+}
+
+pub fn name_short_enough_to_keep(name: &str) -> String {
+    name[..name.floor_char_boundary(LONGEST_NAME)].to_owned()
 }
 
 pub fn read_rows(reader: &mut Reader<'_>) -> Result<[[f32; 4]; 3]> {

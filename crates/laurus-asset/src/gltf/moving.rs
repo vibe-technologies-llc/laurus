@@ -9,7 +9,9 @@ use crate::{
         data::Data,
         document::{Animation, Channel, Interpolation},
     },
-    rig::{Between, Clip, Joint, Keys, Rig, Skin, Track, affine_of, rows_of},
+    rig::{
+        Between, Clip, Joint, Keys, Rig, Skin, Track, affine_of, name_short_enough_to_keep, rows_of,
+    },
 };
 
 pub struct Rigged {
@@ -111,8 +113,8 @@ fn clip_of(
     Ok(Clip {
         name: animation
             .name
-            .clone()
-            .unwrap_or_else(|| format!("clip {}", number + 1)),
+            .as_deref()
+            .map_or_else(|| format!("clip {}", number + 1), name_short_enough_to_keep),
         seconds: tracks
             .iter()
             .filter_map(|track| track.seconds.last())
@@ -140,7 +142,11 @@ impl Rigged {
                 joints: placed
                     .iter()
                     .map(|placed| Joint {
-                        name: placed.node.name.clone().unwrap_or_default(),
+                        name: placed
+                            .node
+                            .name
+                            .as_deref()
+                            .map_or_else(String::new, name_short_enough_to_keep),
                         under: placed.under.map(|under| under as u32),
                         rows: rows_of(&placed.own),
                     })

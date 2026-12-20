@@ -388,6 +388,31 @@ impl Material {
         self.sets != Sets::THE_CORNERS_OWN || self.reflects != Reflects::AS_ITS_INDEX_SAYS
     }
 
+    pub fn is_finite(&self) -> bool {
+        let of_the_surface = match self.surface {
+            Surface::MetalAndRoughness {
+                metalness,
+                roughness,
+                ..
+            } => [metalness, roughness, 0.0, 0.0],
+
+            Surface::SpecularAndGloss {
+                specular: [r, g, b],
+                gloss,
+                ..
+            } => [r, g, b, gloss],
+        };
+
+        self.colour
+            .factor
+            .iter()
+            .chain(&self.glow.factor)
+            .chain(&of_the_surface)
+            .chain(&[self.relief.factor, self.reflects.strength.factor])
+            .chain(&self.reflects.colour.factor)
+            .all(|part| part.is_finite())
+    }
+
     fn textures(&self) -> impl Iterator<Item = u32> {
         let of_the_surface = match self.surface {
             Surface::MetalAndRoughness { texture, .. } => texture.map(|(texture, _)| texture),
@@ -740,7 +765,7 @@ impl Model {
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use std::sync::Arc;
 
     use laurus_core::{
@@ -832,7 +857,7 @@ mod tests {
         }
     }
 
-    fn one_of_everything() -> Model {
+    pub fn one_of_everything() -> Model {
         let grid = Grid {
             centre: [1.0, 2.0, 3.0],
             half: 4.0,
@@ -1049,6 +1074,21 @@ mod tests {
         for length in 0..packed.len() {
             assert!(Model::unpacked(&packed[..length]).is_err(), "{length}");
         }
+    }
+
+    #[test]
+    fn a_name_that_is_not_utf_8_is_refused() {
+        let packed = one_of_everything().packed();
+        let at = packed
+            .windows(4)
+            .position(|bytes| bytes == b"knee")
+            .expect("a joint's name");
+
+        let mut damaged = packed;
+
+        damaged[at] = 0xFF;
+
+        assert!(Model::unpacked(&damaged).is_err());
     }
 
     #[test]

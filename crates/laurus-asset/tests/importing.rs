@@ -2,54 +2,14 @@ use std::path::PathBuf;
 
 use glam::Vec3;
 use laurus_asset::{
-    Cut, Error, Follows, Library, Light, Made, Model, Plain, Plant, Playing, RoughnessIn, Surface,
-    Unsupported, Wanted, imported,
+    Cut, Error, Follows, Library, Light, Made, Model, Part, Plain, Plant, Playing, RoughnessIn,
+    Surface, Unsupported, Wanted, imported,
 };
 use laurus_core::{BYTES_OF_A_HOLD, Coding};
 
 use crate::Scratch;
 
-pub const DOCUMENT: &str = r#"{
-  "asset": { "version": "2.0" },
-  "scene": 0,
-  "scenes": [{ "nodes": [0] }],
-  "nodes": [
-    { "children": [1, 2, 3], "translation": [10, 0, 0], "scale": [2, 2, 2] },
-    { "mesh": 0, "translation": [0, 1, 0] },
-    { "extensions": { "KHR_lights_punctual": { "light": 0 } }, "translation": [0, 3, 0] },
-    { "name": "Front", "camera": 0, "rotation": [0, 0.70710678, 0, 0.70710678] }
-  ],
-  "cameras": [{ "type": "perspective", "perspective": { "yfov": 0.8, "znear": 0.1 } }],
-  "extensions": { "KHR_lights_punctual": { "lights": [
-    { "type": "point", "color": [1, 0.5, 0], "intensity": 40 }
-  ] } },
-  "meshes": [{ "primitives": [
-    { "attributes": { "POSITION": 0, "TEXCOORD_0": 1 }, "indices": 2, "material": 0 }
-  ] }],
-  "materials": [{
-    "alphaMode": "MASK",
-    "emissiveFactor": [1, 2, 3],
-    "extensions": { "KHR_materials_diffuse_transmission": { "diffuseTransmissionFactor": 0.4 } },
-    "pbrMetallicRoughness": {
-      "baseColorTexture": { "index": 0 },
-      "metallicRoughnessTexture": { "index": 0 },
-      "roughnessFactor": 0.5
-    }
-  }],
-  "textures": [{ "source": 0 }],
-  "images": [{ "uri": "a%20picture.png" }],
-  "accessors": [
-    { "bufferView": 0, "componentType": 5126, "count": 4, "type": "VEC3" },
-    { "bufferView": 1, "componentType": 5121, "normalized": true, "count": 4, "type": "VEC2" },
-    { "bufferView": 2, "componentType": 5123, "count": 4, "type": "SCALAR" }
-  ],
-  "bufferViews": [
-    { "buffer": 0, "byteOffset": 0, "byteLength": 48 },
-    { "buffer": 0, "byteOffset": 48, "byteLength": 16, "byteStride": 4 },
-    { "buffer": 0, "byteOffset": 64, "byteLength": 8 }
-  ],
-  "buffers": [{ "uri": "square.bin", "byteLength": 72 }]
-}"#;
+pub const DOCUMENT: &str = include_str!("square.gltf");
 
 fn buffer(indices: [u16; 4]) -> Vec<u8> {
     let places: [[f32; 3]; 4] = [
@@ -658,4 +618,49 @@ fn what_stands_on_a_moving_node_follows_it_and_clips_that_make_no_sense_are_refu
         matches!(backwards, Some(Error::UnevenClip { clip: 0 })),
         "{backwards:?}"
     );
+}
+
+#[test]
+fn a_number_too_large_to_hold_is_refused_wherever_the_document_gives_it() {
+    let bench = Bench::set_up();
+
+    for (from, to, part) in [
+        (
+            r#""emissiveFactor": [1, 2, 3]"#,
+            r#""emissiveFactor": [1, 2, 1e39]"#,
+            Part::Material,
+        ),
+        (
+            r#""roughnessFactor": 0.5"#,
+            r#""roughnessFactor": -1e40"#,
+            Part::Material,
+        ),
+        (
+            r#""type": "point""#,
+            r#""type": "spot", "spot": { "innerConeAngle": 1e39 }"#,
+            Part::Light,
+        ),
+    ] {
+        let refused = bench.model(&DOCUMENT.replace(from, to)).err();
+
+        assert!(
+            matches!(refused, Some(Error::NotFinite { part: named, index: 0 }) if named == part),
+            "{to}: {refused:?}"
+        );
+    }
+}
+
+#[test]
+fn a_name_longer_than_is_kept_is_cut_short_and_the_model_is_read_again() {
+    let bench = Bench::set_up();
+    let long = DOCUMENT.replace("Front", &"é".repeat(4000));
+
+    let document = bench.document(&long);
+
+    let cooked = imported(&document, &bench.library).expect("a model");
+    let again = imported(&document, &bench.library).expect("what was cooked");
+
+    assert_eq!(cooked.it.views[0].name, "é".repeat(2048));
+    assert_eq!(again.made, Made::Before);
+    assert_eq!(again.it, cooked.it);
 }

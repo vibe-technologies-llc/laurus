@@ -21,7 +21,8 @@ use rayon::prelude::*;
 use self::{
     data::{Data, Source, json_of},
     document::{
-        AlphaMode, Document, INDEX_OF_GLASS, LightKind, Node, Specular, TextureInfo, Volume,
+        AlphaMode, Document, INDEX_OF_GLASS, LightKind, Node, NodeLight, Specular, TextureInfo,
+        Volume,
     },
     laying::Layings,
     shape::Dressing,
@@ -35,7 +36,7 @@ use crate::{
         BYTES_OF_A_NAME, Cut, Follows, Inside, Lamp, Light, Material, Model, Placing, Reflects,
         RoughnessIn, Surface, Textured, View,
     },
-    rig::rows_of,
+    rig::{name_short_enough_to_keep, rows_of},
     texture::Role,
     tidied::Tidied,
 };
@@ -526,18 +527,27 @@ fn placed(document: &Document) -> Result<Vec<Placed<'_>>> {
 }
 
 fn lamp_of(document: &Document, placed: &Placed<'_>, joint: Option<u32>) -> Result<Option<Lamp>> {
-    let Some(light) = &placed.node.extensions.light else {
+    let Some(NodeLight { light: index }) = placed.node.extensions.light else {
         return Ok(None);
     };
     let light = document
         .extensions
         .lights
         .lights
-        .get(light.light)
+        .get(index)
         .ok_or(Error::Missing {
             part: Part::Light,
-            index: light.light,
+            index,
         })?;
+    let angles = [light.spot.inner_cone_angle, light.spot.outer_cone_angle];
+
+    if !angles.iter().all(|angle| angle.is_finite()) {
+        return Err(Error::NotFinite {
+            part: Part::Light,
+            index,
+        });
+    }
+
     let strength = light.color.map(|part| part * light.intensity);
 
     if strength.iter().any(|part| !part.is_finite()) || strength.iter().all(|part| *part <= 0.0) {
@@ -588,9 +598,9 @@ fn view_of(document: &Document, placed: &Placed<'_>) -> Result<Option<View>> {
         name: placed
             .node
             .name
-            .clone()
-            .or_else(|| camera.name.clone())
-            .unwrap_or_default(),
+            .as_ref()
+            .or(camera.name.as_ref())
+            .map_or_else(String::new, |name| name_short_enough_to_keep(name)),
         position: placed.transform.translation.into(),
         toward: turned(Vec3::NEG_Z),
         up: turned(Vec3::Y),
@@ -612,7 +622,18 @@ fn made(
         .iter()
         .chain([&plain])
         .zip(least_tints(data)?)
-        .map(|(material, least_tint)| material_of(document, &pictures, material, least_tint))
+        .enumerate()
+        .map(|(index, (material, least_tint))| {
+            material_of(document, &pictures, material, least_tint).and_then(|material| {
+                material
+                    .is_finite()
+                    .then_some(material)
+                    .ok_or(Error::NotFinite {
+                        part: Part::Material,
+                        index,
+                    })
+            })
+        })
         .collect::<Result<Vec<_>>>()?;
 
     let mut first_of = Vec::with_capacity(document.meshes.len());

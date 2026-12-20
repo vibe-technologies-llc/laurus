@@ -1,0 +1,41 @@
+{
+  "asset": { "version": "2.0" },
+  "scene": 0,
+  "scenes": [{ "nodes": [0] }],
+  "nodes": [
+    { "children": [1, 2, 3], "translation": [10, 0, 0], "scale": [2, 2, 2] },
+    { "mesh": 0, "translation": [0, 1, 0] },
+    { "extensions": { "KHR_lights_punctual": { "light": 0 } }, "translation": [0, 3, 0] },
+    { "name": "Front", "camera": 0, "rotation": [0, 0.70710678, 0, 0.70710678] }
+  ],
+  "cameras": [{ "type": "perspective", "perspective": { "yfov": 0.8, "znear": 0.1 } }],
+  "extensions": { "KHR_lights_punctual": { "lights": [
+    { "type": "point", "color": [1, 0.5, 0], "intensity": 40 }
+  ] } },
+  "meshes": [{ "primitives": [
+    { "attributes": { "POSITION": 0, "TEXCOORD_0": 1 }, "indices": 2, "material": 0 }
+  ] }],
+  "materials": [{
+    "alphaMode": "MASK",
+    "emissiveFactor": [1, 2, 3],
+    "extensions": { "KHR_materials_diffuse_transmission": { "diffuseTransmissionFactor": 0.4 } },
+    "pbrMetallicRoughness": {
+      "baseColorTexture": { "index": 0 },
+      "metallicRoughnessTexture": { "index": 0 },
+      "roughnessFactor": 0.5
+    }
+  }],
+  "textures": [{ "source": 0 }],
+  "images": [{ "uri": "a%20picture.png" }],
+  "accessors": [
+    { "bufferView": 0, "componentType": 5126, "count": 4, "type": "VEC3" },
+    { "bufferView": 1, "componentType": 5121, "normalized": true, "count": 4, "type": "VEC2" },
+    { "bufferView": 2, "componentType": 5123, "count": 4, "type": "SCALAR" }
+  ],
+  "bufferViews": [
+    { "buffer": 0, "byteOffset": 0, "byteLength": 48 },
+    { "buffer": 0, "byteOffset": 48, "byteLength": 16, "byteStride": 4 },
+    { "buffer": 0, "byteOffset": 64, "byteLength": 8 }
+  ],
+  "buffers": [{ "uri": "square.bin", "byteLength": 72 }]
+}

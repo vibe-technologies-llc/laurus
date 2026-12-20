@@ -39,6 +39,9 @@ result. It knows nothing of the GPU: what the two share is vocabulary in `laurus
 - **A position that is no number refuses the mesh; a normal, tangent or coordinate that is none is
   put right.** Bistro carries such tangents
   (`a_normal_or_a_coordinate_that_is_no_number_spoils_nothing_but_a_place_does`).
+- **A factor, or an angle of a lamp, too large for a 32-bit float refuses the document** (`NotFinite`): JSON may hold
+  `1e39`, and nothing that is not finite leaves a loader
+  (`a_number_too_large_to_hold_is_refused_wherever_the_document_gives_it`).
 - **A mesh is one primitive with one material**, and a `Placing` puts it in the world, so a node
   that shares a mesh shares its corners and its structure. Every mesh is tidied as it is cooked (below).
 - **A material is cut only where something can be let through**: one that says it is cut, whose picture and colour
@@ -245,7 +248,9 @@ again; **half of `UNSEEN`**, 0.05 dB for as much.
   zero, put there by a step: not said. Every later step keeps these numbers first.
 - **Written beside, synced and renamed** (`write_whole`, and `write_through` for what is written a piece at a time).
 - What is read back is checked again for sense: an index names a corner the mesh has, a material a
-  texture the model names (`a_model_that_names_what_it_does_not_hold_is_refused`).
+  texture the model names (`a_model_that_names_what_it_does_not_hold_is_refused`). So nothing is kept that would not be
+  read again: a name is at most `LONGEST_NAME` bytes, and the importer cuts a longer one short
+  (`a_name_longer_than_is_kept_is_cut_short_and_the_model_is_read_again`).
 
 ### Sweeping
 
