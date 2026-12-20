@@ -312,12 +312,29 @@ renderer never sees an entity, only a number (`whose`) by which what is pointed 
   few and are asked each frame, and what is the same of them is sent no more than the rest.
 
 - **Entities of one file, `nits` and `kelvin` share their meshes** (`Shade`, `models.rs`).
-- **What a running game asks for is brought in while it plays.** `Models` asks each frame what the
-  entities name, sends for what is lacking one model at a time on a thread of its own, and takes it
-  in between two frames; what nothing has worn for half a minute is let go of
+- **What a running game asks for is brought in while it plays.** `Models` goes each frame over what is asked
+  for, each thing once however many ask for it, sends for what is lacking one model at a time on a thread of its own,
+  what is seen before what is only felt or moved by and the one asked for longest first, and takes it in between two frames; what nothing has worn for half a minute is let go of
   (`a_model_nobody_had_when_the_scene_was_opened_arrives_while_it_plays`). Until another glow of a
   model is here the one there is stands in, and where nobody else wears that one it is only
   redressed, so a glow being dragged loads nothing.
+- **Who asks is counted as it changes, never gone over** (`Askers`, `askers.rs`): an `Ask` is a file seen with a `Shade` and
+  a cast, one only felt, or one whose clips are worn, and is there while anything asks it. What is remembered of each entity
+  is put right from the entity as it is now, never added to, so being told twice of a change, or of what is no change, is no harm
+  (`what_is_kept_is_what_a_full_count_finds_after_every_change_and_after_many_unseen`). `Askers` is a resource of
+  the world it counts, so playing, stopping and loading bring the right count with the world they bring
+  (`what_a_stage_keeps_is_a_full_count_through_play_saves_regions_and_files_written_again`).
+- **A change is heard of in two ways.** What is written or put on is found by its tick: every `part!`, `Standing` and `Posture`
+  have a summary tick, one for a whole table, and a table in which it has not moved is passed over without a look
+  (`Rows`), so at rest the frame looks at no entity
+  (`nothing_is_looked_at_while_nothing_that_asks_changes_however_many_there_are`); in a table where one changed the ticks of
+  all its rows are read, and a part that surely asks as before costs no more than that, as a motion that plays writes its own every
+  frame. What is taken away, or goes `Afar` and comes back, is told by hooks, and only of entities already
+  counted, so a game nobody stages gathers nothing. A part that comes to say what is asked for is added to `asks_of`,
+  to what is watched and to the hooks together.
+- **At rest `Models::follow` takes 2 µs and what is placed another 2, whether 10 000 or 100 000 entities stand there.** What still grows
+  with them is `everything_stands` and, in a step, `bodies_take_their_places`, which read the ticks of every place: 0.1 ms and
+  0.15 to 0.5 ms for 100 000.
 - **A model that cannot be brought in is left out and said once**, and asked for again when someone
   names it anew; only what the opened scene names refuses the scene.
 - **A capture and `play_for` wait for what is coming**, so a picture never depends on how fast the

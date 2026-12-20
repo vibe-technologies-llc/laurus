@@ -1,4 +1,6 @@
 #[cfg(target_os = "linux")]
+mod askers;
+#[cfg(target_os = "linux")]
 mod backend;
 #[cfg(target_os = "linux")]
 mod bindings;

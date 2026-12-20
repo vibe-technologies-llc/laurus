@@ -30,6 +30,7 @@ use laurus_script::{
 };
 
 use crate::{
+    askers::Askers,
     course::{self, FillsTheScreen, Kept, Wished},
     error::{Error, Result},
     holdings::{Holding, Holdings},
@@ -183,6 +184,7 @@ impl Default for Game {
         world.init_resource::<Faded>();
         world.init_resource::<Rigs>();
         world.init_resource::<Worn>();
+        Askers::listen_in(&mut world);
         world.init_resource::<HeldAt>();
         world.insert_resource(
             Registry::default()

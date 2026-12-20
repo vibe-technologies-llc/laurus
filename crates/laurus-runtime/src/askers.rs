@@ -1,0 +1,341 @@
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    mem,
+    sync::Arc,
+};
+
+use bevy_ecs::{
+    component::Component,
+    entity::{Entity, EntityHashMap},
+    lifecycle::HookContext,
+    query::{ArchetypeFilter, Or, With},
+    resource::Resource,
+    system::{Query, SystemState},
+    world::{DeferredWorld, EntityRef, Ref, World as Entities},
+};
+use laurus_physics::{Cast, Solid};
+use laurus_scene::{Model, Strewn};
+
+use crate::{changed::Rows, models::Shade, motion::Motion, regions::Afar};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Ask<File> {
+    Seen {
+        file: File,
+        shade: Shade,
+        cast: Option<Cast>,
+    },
+    Felt {
+        file: File,
+        cast: Cast,
+    },
+    Moves {
+        file: File,
+    },
+}
+
+type AsksOf<File> = [Option<Ask<File>>; 3];
+type Kept = [Option<Arc<Ask<String>>>; 3];
+
+#[derive(Debug, Default)]
+struct Asking {
+    by: usize,
+    since: u64,
+}
+
+type Parts<T, Beside = ()> = Query<'static, 'static, (Entity, Ref<'static, T>), Beside>;
+type Watching = (
+    Parts<Model>,
+    Parts<Strewn>,
+    Parts<Motion>,
+    Parts<Solid, Or<(With<Model>, With<Strewn>)>>,
+);
+
+trait MayAsk: Component {
+    fn surely_asks_as(&self, _before: &Kept) -> bool {
+        false
+    }
+}
+
+#[derive(Default, Resource)]
+pub struct Askers {
+    asks: BTreeMap<Arc<Ask<String>>, Asking>,
+    of: EntityHashMap<Kept>,
+    stirred: BTreeSet<Entity>,
+    first_asked: u64,
+    watching: Option<SystemState<Watching>>,
+}
+
+impl Ask<&str> {
+    fn owned(self) -> Ask<String> {
+        match self {
+            Self::Seen { file, shade, cast } => Ask::Seen {
+                file: file.to_owned(),
+                shade,
+                cast,
+            },
+
+            Self::Felt { file, cast } => Ask::Felt {
+                file: file.to_owned(),
+                cast,
+            },
+
+            Self::Moves { file } => Ask::Moves {
+                file: file.to_owned(),
+            },
+        }
+    }
+}
+
+impl Ask<String> {
+    fn borrowed(&self) -> Ask<&str> {
+        match self {
+            Self::Seen { file, shade, cast } => Ask::Seen {
+                file,
+                shade: *shade,
+                cast: *cast,
+            },
+
+            Self::Felt { file, cast } => Ask::Felt { file, cast: *cast },
+            Self::Moves { file } => Ask::Moves { file },
+        }
+    }
+}
+
+impl MayAsk for Model {
+    fn surely_asks_as(&self, [seen, ..]: &Kept) -> bool {
+        match seen.as_deref() {
+            Some(Ask::Seen { file, shade, .. }) => *shade == Shade::of(self) && *file == self.file,
+
+            _ => self.file.is_empty(),
+        }
+    }
+}
+
+impl MayAsk for Motion {
+    fn surely_asks_as(&self, [.., moves]: &Kept) -> bool {
+        match moves.as_deref() {
+            Some(Ask::Moves { file }) => *file == self.clips_of,
+            _ => self.clips_of.is_empty(),
+        }
+    }
+}
+
+impl MayAsk for Strewn {}
+
+impl MayAsk for Solid {}
+
+fn asks_of(entity: EntityRef<'_>) -> Option<AsksOf<&str>> {
+    let model = entity.get::<Model>();
+    let strewn = entity.get::<Strewn>();
+    let motion = entity.get::<Motion>();
+
+    if model.is_none() && strewn.is_none() && motion.is_none() {
+        return None;
+    }
+
+    if entity.contains::<Afar>() {
+        return Some([None; 3]);
+    }
+
+    let cast = entity.get::<Solid>().and_then(Solid::cast);
+
+    let seen = model
+        .filter(|model| !model.file.is_empty())
+        .map(|model| Ask::Seen {
+            file: model.file.as_str(),
+            shade: Shade::of(model),
+            cast,
+        });
+    let felt = strewn
+        .filter(|strewn| !strewn.model.is_empty())
+        .zip(cast)
+        .map(|(strewn, cast)| Ask::Felt {
+            file: strewn.model.as_str(),
+            cast,
+        });
+    let moves = motion
+        .filter(|motion| !motion.clips_of.is_empty())
+        .map(|motion| Ask::Moves {
+            file: motion.clips_of.as_str(),
+        });
+
+    Some([seen, felt, moves])
+}
+
+fn is_stirred(mut entities: DeferredWorld<'_>, context: HookContext) {
+    if let Some(mut askers) = entities.get_resource_mut::<Askers>()
+        && askers.of.contains_key(&context.entity)
+    {
+        askers.stirred.insert(context.entity);
+    }
+}
+
+impl Askers {
+    pub fn listen_in(entities: &mut Entities) {
+        fn hears_of_the_loss_of<T: Component>(entities: &mut Entities) {
+            entities
+                .register_component_hooks::<T>()
+                .on_remove(is_stirred);
+        }
+
+        entities.init_resource::<Self>();
+
+        hears_of_the_loss_of::<Model>(entities);
+        hears_of_the_loss_of::<Strewn>(entities);
+        hears_of_the_loss_of::<Motion>(entities);
+        hears_of_the_loss_of::<Solid>(entities);
+
+        entities
+            .register_component_hooks::<Afar>()
+            .on_add(is_stirred)
+            .on_remove(is_stirred);
+    }
+
+    pub fn asks(&self) -> impl Iterator<Item = (&Ask<String>, u64)> {
+        self.asks.iter().map(|(ask, asking)| (&**ask, asking.since))
+    }
+
+    pub fn ask_for_the_moves_of(&self, file: &str) -> bool {
+        self.asks.contains_key(&Ask::Moves {
+            file: file.to_owned(),
+        })
+    }
+
+    pub fn catch_up_with(entities: &mut Entities) -> usize {
+        let mut askers = mem::take(&mut *entities.resource_mut::<Self>());
+
+        let looked_at = askers.look_at_what_changed(entities);
+
+        *entities.resource_mut::<Self>() = askers;
+
+        looked_at
+    }
+
+    fn look_at_what_changed(&mut self, entities: &mut Entities) -> usize {
+        let mut watching = self
+            .watching
+            .take()
+            .unwrap_or_else(|| SystemState::new(entities));
+        let mut stirred = mem::take(&mut self.stirred);
+
+        let (models, strewn, motions, solids) = watching
+            .get(entities)
+            .expect("queries that only read a world");
+
+        let rows_gone_through = self.stir(&mut stirred, &models)
+            + self.stir(&mut stirred, &strewn)
+            + self.stir(&mut stirred, &motions)
+            + self.stir(&mut stirred, &solids);
+
+        for entity in &stirred {
+            let asks = entities.get_entity(*entity).ok().and_then(asks_of);
+
+            self.asks_now(*entity, asks);
+        }
+
+        self.watching = Some(watching);
+
+        rows_gone_through + stirred.len()
+    }
+
+    fn stir<T: MayAsk, Beside: ArchetypeFilter>(
+        &self,
+        stirred: &mut BTreeSet<Entity>,
+        parts: &Query<'_, '_, (Entity, Ref<'static, T>), Beside>,
+    ) -> usize {
+        let mut gone_through = 0;
+
+        for (entities, parts) in parts.contiguous_iter().expect("parts stand in tables") {
+            let (parts, Some(rows)) = Rows::changed_among(parts) else {
+                continue;
+            };
+
+            let asks_otherwise = |entity: &Entity, part: &T| {
+                self.of
+                    .get(entity)
+                    .is_none_or(|kept| !part.surely_asks_as(kept))
+            };
+
+            stirred.extend(
+                entities
+                    .iter()
+                    .zip(parts)
+                    .enumerate()
+                    .filter(|(row, (entity, part))| {
+                        rows.is_changed(*row) && asks_otherwise(entity, part)
+                    })
+                    .map(|(_, (entity, _))| *entity),
+            );
+            gone_through += entities.len();
+        }
+
+        gone_through
+    }
+
+    fn asks_now(&mut self, entity: Entity, asks: Option<AsksOf<&str>>) {
+        let before = self.of.get(&entity);
+
+        let is_as_before = match (before, &asks) {
+            (Some(before), Some(asks)) => before
+                .iter()
+                .map(|ask| ask.as_deref().map(Ask::borrowed))
+                .eq(asks.iter().copied()),
+
+            (None, None) => true,
+            _ => false,
+        };
+
+        if is_as_before {
+            return;
+        }
+
+        let before = match asks {
+            Some(asks) => {
+                let kept = asks.map(|ask| ask.map(|ask| self.one_more_asks(ask.owned())));
+
+                self.of.insert(entity, kept)
+            }
+
+            None => self.of.remove(&entity),
+        };
+
+        for ask in before.into_iter().flatten().flatten() {
+            self.one_less_asks(&ask);
+        }
+    }
+
+    fn one_more_asks(&mut self, ask: Ask<String>) -> Arc<Ask<String>> {
+        let ask = self
+            .asks
+            .get_key_value(&ask)
+            .map_or_else(|| Arc::new(ask), |(known, _)| Arc::clone(known));
+
+        self.asks
+            .entry(Arc::clone(&ask))
+            .or_insert_with(|| {
+                self.first_asked += 1;
+
+                Asking {
+                    by: 0,
+                    since: self.first_asked,
+                }
+            })
+            .by += 1;
+
+        ask
+    }
+
+    fn one_less_asks(&mut self, ask: &Arc<Ask<String>>) {
+        if let Some(asking) = self.asks.get_mut(ask) {
+            asking.by -= 1;
+
+            if asking.by == 0 {
+                self.asks.remove(ask);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

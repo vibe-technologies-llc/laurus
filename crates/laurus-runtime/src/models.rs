@@ -7,7 +7,7 @@ use std::{
     time::Duration,
 };
 
-use bevy_ecs::{query::Without, world::World as Entities};
+use bevy_ecs::world::World as Entities;
 use glam::{DVec3, Mat3, Vec3};
 use laurus_asset::{Follows, Library, Light, Made, Model, Rig, Wanted};
 use laurus_color::{Chromaticity, Primaries};
@@ -22,9 +22,9 @@ use laurus_scene::{self as scene, Standing, Strewn};
 use rayon::prelude::*;
 
 use crate::{
+    askers::{Ask, Askers},
     error::{Error, Result},
     motion::{Motion, Posture, Rigs, at_rest},
-    regions::Afar,
     roots::Roots,
     watch::{Eye, Watcher},
 };
@@ -46,8 +46,8 @@ pub struct Named {
     pub view: View,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Shade {
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Shade {
     nits: u32,
     kelvin: Option<u32>,
 }
@@ -126,10 +126,19 @@ pub struct Models {
 }
 
 impl Shade {
-    fn of(model: &scene::Model) -> Self {
+    pub fn of(model: &scene::Model) -> Self {
         Self {
             nits: model.nits.to_bits(),
             kelvin: model.kelvin.map(f32::to_bits),
+        }
+    }
+
+    fn asked_of(self, file: &str) -> scene::Model {
+        scene::Model {
+            file: file.to_owned(),
+            nits: f32::from_bits(self.nits),
+            kelvin: self.kelvin.map(f32::from_bits),
+            ..scene::Model::default()
         }
     }
 
@@ -753,18 +762,16 @@ fn needs_of(models: impl Iterator<Item = (scene::Model, Option<Solid>)>) -> Vec<
     needs
 }
 
-fn only_felt(strewn: &Strewn, solid: &Solid) -> Option<Need> {
-    let cast = solid.cast().filter(|_| !strewn.model.is_empty())?;
-
-    Some(Need {
+fn only_felt(file: &str, cast: Cast) -> Need {
+    Need {
         asked: scene::Model {
-            file: strewn.model.clone(),
+            file: file.to_owned(),
             ..scene::Model::default()
         },
         is_seen: false,
         only_moves: false,
         casts: BTreeSet::from([cast]),
-    })
+    }
 }
 
 fn only_moves(file: &str) -> Need {
@@ -819,10 +826,12 @@ impl Models {
             .filter_map(|entity| Some(entity.part::<Motion>()?.clips_of))
             .filter(|file| !file.is_empty())
             .collect();
-        let strewn = written
-            .entities
-            .values()
-            .filter_map(|entity| only_felt(&entity.part()?, &entity.part()?));
+        let strewn = written.entities.values().filter_map(|entity| {
+            let Strewn { model, .. } = entity.part()?;
+            let cast = entity.part::<Solid>()?.cast()?;
+
+            (!model.is_empty()).then(|| only_felt(&model, cast))
+        });
 
         let needs = needs_of(asked)
             .into_iter()
@@ -910,77 +919,86 @@ impl Models {
         Ok(())
     }
 
-    fn lacking(&mut self, entities: &mut Entities) -> Vec<Need> {
-        let mut asking =
-            entities.query_filtered::<(&scene::Model, Option<&Solid>), Without<Afar>>();
+    fn lacking(&mut self, askers: &Askers, forms: &Forms) -> Vec<Need> {
+        self.let_go_of_moves_nothing_asks_for(askers);
 
-        let forms = entities.resource::<Forms>();
-        let mut lacking = Vec::new();
+        let mut seen = Vec::new();
+        let mut felt = Vec::new();
+        let mut moves = Vec::new();
 
-        for (model, solid) in asking.iter(entities) {
-            let shade = Shade::of(model);
-            let held = self
-                .held
-                .get_mut(&model.file)
-                .and_then(|held| held.iter_mut().find(|held| held.shade == shade));
-            let outdated = self.forms_outdated.get(&model.file);
-            let cast = solid.and_then(Solid::cast).filter(|cast| {
-                !forms.has(&model.file, *cast)
-                    || outdated.is_some_and(|outdated| outdated.contains(cast))
-            });
+        for (ask, since) in askers.asks() {
+            match ask {
+                Ask::Seen { file, shade, cast } => {
+                    let need = self.lacks_to_be_seen(file, *shade, *cast, forms);
 
-            let is_seen = held.as_ref().is_none_or(|held| held.is_outdated);
+                    seen.extend(need.map(|need| (since, need)));
+                }
 
-            if let Some(held) = held {
-                held.unworn = Duration::ZERO;
-            }
+                Ask::Felt { file, cast } => {
+                    if self.lacks_a_form(file, *cast, forms) {
+                        felt.push((since, only_felt(file, *cast)));
+                    }
+                }
 
-            if (is_seen || cast.is_some()) && !model.file.is_empty() {
-                lacking.push(Need {
-                    asked: model.clone(),
-                    is_seen,
-                    only_moves: false,
-                    casts: cast.into_iter().collect(),
-                });
+                Ask::Moves { file } => {
+                    if !self.only_moves.contains(file) {
+                        moves.push((since, only_moves(file)));
+                    }
+                }
             }
         }
 
-        lacking.extend(self.felt_lacking(entities));
-        lacking.extend(self.moves_lacking(entities));
-
-        lacking
-    }
-
-    fn felt_lacking(&self, entities: &mut Entities) -> Vec<Need> {
-        let mut strewn = entities.query_filtered::<(&Strewn, &Solid), Without<Afar>>();
-        let forms = entities.resource::<Forms>();
-
-        strewn
-            .iter(entities)
-            .filter_map(|(strewn, solid)| only_felt(strewn, solid))
-            .filter(|need| {
-                let file = &need.asked.file;
-                let outdated = self.forms_outdated.get(file);
-
-                need.casts.iter().any(|cast| {
-                    !forms.has(file, *cast)
-                        || outdated.is_some_and(|outdated| outdated.contains(cast))
-                })
+        [seen, felt, moves]
+            .into_iter()
+            .flat_map(|mut needs| {
+                needs.sort_by_key(|(since, _)| *since);
+                needs
             })
+            .map(|(_, need)| need)
             .collect()
     }
 
-    fn moves_lacking(&mut self, entities: &mut Entities) -> Vec<Need> {
-        let mut asking = entities.query_filtered::<&Motion, Without<Afar>>();
+    fn lacks_to_be_seen(
+        &mut self,
+        file: &str,
+        shade: Shade,
+        cast: Option<Cast>,
+        forms: &Forms,
+    ) -> Option<Need> {
+        let cast = cast.filter(|cast| self.lacks_a_form(file, *cast, forms));
 
-        let asked: BTreeSet<&str> = asking
-            .iter(entities)
-            .map(|motion| motion.clips_of.as_str())
-            .filter(|file| !file.is_empty())
-            .collect();
+        let held = self
+            .held
+            .get_mut(file)
+            .and_then(|held| held.iter_mut().find(|held| held.shade == shade));
+        let is_seen = held.as_ref().is_none_or(|held| held.is_outdated);
+
+        if let Some(held) = held {
+            held.unworn = Duration::ZERO;
+        }
+
+        (is_seen || cast.is_some()).then(|| Need {
+            asked: shade.asked_of(file),
+            is_seen,
+            only_moves: false,
+            casts: cast.into_iter().collect(),
+        })
+    }
+
+    fn lacks_a_form(&self, file: &str, cast: Cast, forms: &Forms) -> bool {
+        let is_outdated = || {
+            self.forms_outdated
+                .get(file)
+                .is_some_and(|outdated| outdated.contains(&cast))
+        };
+
+        !forms.has(file, cast) || is_outdated()
+    }
+
+    fn let_go_of_moves_nothing_asks_for(&mut self, askers: &Askers) {
         let no_longer_asked: Vec<String> = self
             .only_moves
-            .extract_if(.., |file| !asked.contains(file.as_str()))
+            .extract_if(.., |file| !askers.ask_for_the_moves_of(file))
             .collect();
 
         for file in no_longer_asked {
@@ -988,12 +1006,6 @@ impl Models {
                 self.rigs.let_go(&file);
             }
         }
-
-        asked
-            .into_iter()
-            .filter(|file| !self.only_moves.contains(*file))
-            .map(only_moves)
-            .collect()
     }
 
     pub fn follow(&mut self, entities: &mut Entities, world: &mut World, passed: Duration) {
@@ -1004,7 +1016,9 @@ impl Models {
             held.unworn += passed.max(Duration::from_nanos(1));
         }
 
-        let mut lacking = self.lacking(entities);
+        Askers::catch_up_with(entities);
+
+        let mut lacking = self.lacking(entities.resource(), entities.resource());
 
         self.missing
             .retain(|file| lacking.iter().any(|need| need.asked.file == *file));
