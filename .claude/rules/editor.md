@@ -136,7 +136,8 @@ of its own: rank is told by lightness, weight and space, and one colour is kept 
 - **A line is a whole number of pixels at every scale** (`hair`, set again each frame by `fitted`), and every height
   is one too at 1, 1.25, 1.5 and 2 (`every_height_is_a_whole_number_of_pixels_at_every_scale`): sizes are multiples
   of four points. `CONTROL` and `ROW` are twenty, a row of properties is a control and four of air, `SECTION`
-  twenty-four, `TAB` twenty-eight, `BAR` thirty-two, `STATUS` twenty-four.
+  twenty-four, `TAB` twenty-eight, `BAR` thirty-two, `STATUS` twenty-four
+  (`entities_stand_a_row_apart_and_properties_a_control_and_its_gap_apart`).
 - **Words are in Inter and weight carries rank**: regular for what is read and typed, medium for what is pressed and
   for tabs, semibold for the titles of parts and dialogs; twelve points, eleven for the status line and the names
   of groups, fourteen for a dialog's title and an entity's name. Sentence case, never capitals or spaced letters.
@@ -153,11 +154,12 @@ of its own: rank is told by lightness, weight and space, and one colour is kept 
   hint, and tests press it by that name (`Named`), which is kept in constants where a test names it.
 - **A list runs from edge to edge**: a pane has no inset, a row is a `band` that is lit under the pointer and `Marked`
   where it is chosen, the foremost brighter, and text stands eight points in.
-- **Properties stand in two columns that do not move** between entities or kinds of value: the label quiet, then
-  the value, with the
+- **Properties stand in two columns that do not move** between entities or kinds of value
+  (`labels_and_values_begin_where_they_began_whichever_entity_is_chosen`): the label quiet, then the value, with the
   box of what may be left unsaid at the end of the label's column. A number is written without digits it does not
   need, its unit dim after it.
-- **Nothing that is said is cut off sideways** from 1280 by 720 up, at any scale. A label too long ends in an ellipsis and says
+- **Nothing that is said is cut off sideways** from 1280 by 720 up, at any scale
+  (`nothing_said_is_cut_short_sideways_in_any_window_at_any_scale`). A label too long ends in an ellipsis and says
   itself whole in its hint. Where the view is too narrow for its strip (`ROOM_FOR_EVERY_CONTROL`), its axes and marks
   go into one menu with what is displayed and the views, and the bar of brushes puts its sliders under one another.
 - **What is empty says so in one quiet line** where its content would begin. A hint says what its label does not: the
@@ -323,6 +325,9 @@ The Shape tool works on the terrain that is chosen, or the one a chosen `ground`
 
 - `editor/tests.rs` drives the whole editor through `oversees` with platform events and a stage, and no
   window: clicks, drags, shortcuts, playing, what is asked before unsaved work is lost.
+- **A test reads what was drawn**: `Face` keeps every word of the last frame with where it was laid out (`said`), the
+  names of what has no words among them, and the words a clip rect cut sideways (`cut_short`).
+  `editor/tests/looks.rs` holds the look to its rules with them, at every window and scale it promises.
 - `laurus-editor <scene> --picture file.png [--size WxH] [--scale times] [--selects entity] [--shapes brush] [--pane name]
   [--peeks pass.picture] [--picks part.colour] [--plays] [--project]` draws it into a file, with a brush held over the middle of the view, a pane brought to the
   front, a picture of the graph chosen in its pane, the picker open over a colour of what is selected, the scene played for a second first or the

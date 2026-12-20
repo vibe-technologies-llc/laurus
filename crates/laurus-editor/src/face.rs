@@ -53,7 +53,8 @@ fn said_in(shapes: &[egui::epaint::ClippedShape]) -> Vec<(String, Rect)> {
             }
 
             Shape::Text(text) => {
-                let seen = shape.visual_bounding_rect().intersect(within);
+                let laid_out = text.galley.rect.translate(text.pos.to_vec2());
+                let seen = laid_out.intersect(within);
 
                 if seen.is_positive() {
                     said.push((text.galley.text().to_owned(), seen));
@@ -71,6 +72,42 @@ fn said_in(shapes: &[egui::epaint::ClippedShape]) -> Vec<(String, Rect)> {
     }
 
     said
+}
+
+#[cfg(test)]
+fn cut_short_in(shapes: &[egui::epaint::ClippedShape]) -> Vec<String> {
+    use egui::Shape;
+
+    const SLACK: f32 = 0.5;
+
+    fn collect(shape: &Shape, within: Rect, cut: &mut Vec<String>) {
+        match shape {
+            Shape::Vec(shapes) => {
+                for shape in shapes {
+                    collect(shape, within, cut);
+                }
+            }
+
+            Shape::Text(text) => {
+                let whole = shape.visual_bounding_rect();
+                let seen = whole.intersect(within);
+
+                if seen.is_positive() && seen.width() + SLACK < whole.width() {
+                    cut.push(text.galley.text().to_owned());
+                }
+            }
+
+            _ => {}
+        }
+    }
+
+    let mut cut = Vec::new();
+
+    for clipped in shapes {
+        collect(&clipped.shape, clipped.clip_rect, &mut cut);
+    }
+
+    cut
 }
 
 const fn key_of_a_rect(rect: Rect) -> [u32; 4] {
@@ -96,6 +133,8 @@ pub struct Face {
     let_go: Vec<SheetId>,
     #[cfg(test)]
     pub said: Vec<(String, Rect)>,
+    #[cfg(test)]
+    pub cut_short: Vec<String>,
     corners: Vec<Corner>,
     indices: Vec<u32>,
     pieces: Vec<Piece>,
@@ -235,6 +274,8 @@ impl Default for Face {
             let_go: Vec::new(),
             #[cfg(test)]
             said: Vec::new(),
+            #[cfg(test)]
+            cut_short: Vec::new(),
             corners: Vec::new(),
             indices: Vec::new(),
             pieces: Vec::new(),
@@ -307,6 +348,7 @@ impl Face {
         #[cfg(test)]
         {
             self.said = said_in(&output.shapes);
+            self.cut_short = cut_short_in(&output.shapes);
             self.said.extend(self.context.data_mut(|data| {
                 mem::take(&mut data.get_temp_mut_or_default::<look::Named>(Id::NULL).0)
             }));

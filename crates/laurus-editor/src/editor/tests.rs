@@ -25,6 +25,7 @@ use laurus_scene::{Id, Lamp, Place, Value};
 
 mod colours;
 mod dropped;
+mod looks;
 mod shaping;
 
 use super::Editor;
