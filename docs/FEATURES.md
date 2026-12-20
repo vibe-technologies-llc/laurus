@@ -98,16 +98,14 @@ Detail is chosen every frame from what the view can resolve, never authored as a
 distance. One system decides it for everything the frame pays for, by the error it shows and never by the
 clock: nothing is made coarser to keep a frame on time (`render.md`).
 
-- [L] **Dynamic detail for geometry.** A mesh is cooked into a hierarchy of clusters: groups
-  of triangles simplified together with their shared borders locked, so two neighbours drawn
-  at different levels still meet without a crack. Each frame the GPU cuts through the
-  hierarchy, cluster by cluster, taking the coarsest whose error projects to under a pixel
-  for that view, so detail follows distance, field of view and resolution with no level per
-  object, no popping and nothing to cross-fade. Hans picked one level a mesh by screen
-  coverage on the CPU, hid the swap with a ghost that was rasterized but never traced, and
-  refused a level past 32 767 clusters; here the count is not a limit a mesh can meet. The
-  cook cuts meshes into clumps where the hierarchy will be built (`asset.md`). To decide: the simplifier and
-  the cluster builder; `meshoptimizer-rs`, in pure Rust, is weighed first.
+- [L] **Dynamic detail for geometry.** Every mesh no joint holds is cooked into a hierarchy of clusters, and nothing is drawn
+  from it yet (`asset.md`). Left: each frame the GPU cuts through the hierarchy, cluster by cluster, taking the coarsest
+  whose error projects to under a pixel for that view, so detail follows distance, field of view and resolution with no
+  level per object, no popping and nothing to cross-fade. Hans picked one level a mesh by screen coverage on the CPU and hid
+  the swap with a ghost that was rasterized but never traced. `Hierarchy::cut` is what the shader is held to.
+- [M] **Foliage lighter within its hierarchy.** Leaves, blades and twigs are pieces of a few triangles, and no piece is dropped, so
+  280 000 of Bistro's 1.7 million triangles are left at the top (`asset.md`). Dropping pieces and widening the rest, as
+  `Mesh::lighter` does, takes corners of their own, which no level has today.
 - [L] **Detail the rays agree with.** An acceleration structure cannot follow a cut that
   changes per cluster per frame, so the traced world keeps a cut of its own: coarser, chosen
   per instance with hysteresis, rebuilt under the streaming budget. The distance between the
