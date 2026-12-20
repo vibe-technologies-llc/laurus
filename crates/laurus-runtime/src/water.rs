@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use bevy_ecs::{entity::Entity, query::Without, world::World as Entities};
 use glam::{DVec3, Mat3, Vec3};
-use laurus_core::{Corner, Grid};
+use laurus_core::{Besides, Corner, Grid};
 use laurus_render::{
     ColoursIn, Finish, Fog, Inside, Material, MeshId, Parcel, ParcelId, Placing, Shape, Textured,
     World,
@@ -101,6 +101,7 @@ fn sheet(Asked { water, scale }: &Asked, world: &World) -> laurus_render::Result
         indices: &TWO_TRIANGLES,
         material,
         holds: &[],
+        besides: Besides::NOTHING,
     })?;
 
     Ok((mesh, loader.parcel()?))

@@ -2,12 +2,13 @@ use std::{f32::consts::PI, iter::repeat_n, time::Duration};
 
 use glam::{DVec2, DVec3, Mat3, Vec3};
 use laurus_color::ImageDescription;
-use laurus_core::{Coding, Corner, Grid};
+use laurus_core::{Besides, Coding, Corner, Grid, Sets};
 use laurus_platform::Size;
 use laurus_render::{
     Aspect, Clouds, ColoursIn, Cone, Cut, Effort, Error, Exposure, Finish, Fog, Gpu,
-    INDEX_OF_GLASS, Inside, Lamp, Loader, Material, MeshId, Murk, Placing, Placings, Reveal, Scene,
-    Shape, Shot, Sky, Studio, Texels, Textured, Traced, Turns, Validation, View, Wind, World,
+    INDEX_OF_GLASS, Inside, Lamp, Loader, Material, MeshId, Murk, Placing, Placings, Reflects,
+    Reveal, Scene, Shape, Shot, Sky, Studio, Texels, Textured, Traced, Turns, Validation, View,
+    Wind, World,
 };
 
 use crate::gpu_is_skipped;
@@ -32,6 +33,7 @@ pub(crate) const NIGHT: Sky = Sky {
     stars: None,
 };
 pub(crate) const NO_STOPS: Exposure = Exposure::Held { stops: 0.0 };
+pub(crate) const CORNERS: [[f32; 2]; 4] = [[-1.0, -1.0], [1.0, -1.0], [1.0, 1.0], [-1.0, 1.0]];
 const NITS_AT_ONE: f32 = 1.2;
 
 pub(crate) struct Square {
@@ -86,6 +88,8 @@ pub(crate) const fn matt(reflects: f32, nits: f32) -> Material {
         lets_through: 0.0,
         waves: 0.0,
         colours_in: ColoursIn::Working,
+        reflects: Reflects::AS_ITS_INDEX_SAYS,
+        sets: Sets::THE_CORNERS_OWN,
     }
 }
 
@@ -119,13 +123,34 @@ impl Chamber {
     }
 }
 
+pub(crate) struct Dressing<'a> {
+    pub(crate) laid: fn([f32; 2]) -> [f32; 2],
+    pub(crate) besides: Besides<&'a [u8]>,
+}
+
 pub(crate) fn loaded(loader: &mut Loader, square: &Square) -> MeshId {
+    dressed(
+        loader,
+        square,
+        &Dressing {
+            laid: |across| across,
+            besides: Besides::NOTHING,
+        },
+    )
+    .expect("a mesh")
+}
+
+pub(crate) fn dressed(
+    loader: &mut Loader,
+    square: &Square,
+    dressing: &Dressing<'_>,
+) -> Result<MeshId, Error> {
     let normal = square.right.cross(square.up).normalize();
-    let corners = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)].map(|(x, y)| Corner {
+    let corners = CORNERS.map(|[x, y]| Corner {
         position: (square.right * x + square.up * y).to_array(),
         normal: normal.to_array(),
         tangent: square.right.normalize().extend(1.0).to_array(),
-        at: [x * 0.5 + 0.5, y * 0.5 + 0.5],
+        at: (dressing.laid)([x * 0.5 + 0.5, y * 0.5 + 0.5]),
     });
     let grid = Grid::around(corners.map(|corner| corner.position)).expect("a grid");
 
@@ -135,15 +160,14 @@ pub(crate) fn loaded(loader: &mut Loader, square: &Square) -> MeshId {
         .collect::<Vec<_>>();
     let material = loader.material(&square.material).expect("a material");
 
-    loader
-        .mesh(&Shape {
-            grid,
-            corners: &packed,
-            indices: &[0, 1, 2, 0, 2, 3],
-            material,
-            holds: &[],
-        })
-        .expect("a mesh")
+    loader.mesh(&Shape {
+        grid,
+        corners: &packed,
+        indices: &[0, 1, 2, 0, 2, 3],
+        material,
+        holds: &[],
+        besides: dressing.besides,
+    })
 }
 
 impl Lit {
@@ -156,7 +180,7 @@ impl Lit {
         })
     }
 
-    fn with(load: impl FnOnce(&mut Loader) -> Vec<(MeshId, Vec3)>) -> Self {
+    pub(crate) fn with(load: impl FnOnce(&mut Loader) -> Vec<(MeshId, Vec3)>) -> Self {
         let gpu = Gpu::without_a_window(c"laurus-render tests", Validation::Required)
             .expect("a device that can trace rays");
         let mut loader = Loader::new(&gpu).expect("a loader");

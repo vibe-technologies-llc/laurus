@@ -54,6 +54,24 @@ missing.** Supporting one would mean writing the raster lighting path this desig
   (`a_frame_sends_only_what_came_went_or_moved_and_nothing_where_all_stands_still`): what they add up to is
   kept while the same meshes stand (`Known`), the lights while none of them changed (`Lighting`), the bodies while no page
   was turned, and what holds the bottom structures alive is the world's own `Bottoms`.
+- **What few meshes have costs the others one test of a word** (`beside`, of an `Instance`, its `Berth` and a crowd's
+  `Detail`): a `Shape`'s `besides` go into the heap as a stream of their own, a word that says what is in it before
+  them, and a mesh without them has `NOTHING_BESIDE`. Wherever a material is read for a hit it is `tinted` by the
+  colours there, so the G-buffer, every bounce, a pane a shadow ray crosses and the alpha a ray, a cut and a silhouette
+  ask for all agree
+  (`the_colours_of_corners_multiply_what_is_scattered_seen_straight_and_in_a_mirror`). Bending moves
+  corners and not their numbers, so it knows nothing of this.
+- **A texture is read by the set its material says** (`Sets`, three bits a use in the flags): `Laying.by` gives the
+  coordinates and the level of that set, from the same triangle and the same width
+  (`every_use_of_a_texture_is_read_by_its_own_set_at_the_level_that_set_asks_for`). The colour is always read by the
+  corner's own, so what cuts looks in one place. No shader knows of a moved or turned texture: that is in the
+  coordinates (`asset.md`).
+- **What a surface reflects is its index's, by a strength and a colour** (`Reflects`), worked out as the material is
+  written where no texture has a say and all channels are alike. Otherwise `REFLECTS_IN_COLOUR` sends the shader to the end of the
+  `Material`, which nothing else loads, and the difference is added to the plain answer: as one interpolation between
+  three unlike numbers the driver rounds every other surface another way. Edge on a surface with any strength still
+  reflects all, as `reflectedHead` has it. Where light goes through a material its index alone speaks, since the index is
+  read back from what it reflects; a ground's covers do the same.
 - **Everything the shaders see is relative to the camera.** A `Placing` is a `DVec3` and a matrix. A berth has its
   place as a cell of a metre and how far into it, with what undoes the grid folded in, and the eye's is said
   the same way, so the device subtracts whole numbers and nothing is rounded by how far from the origin it is.

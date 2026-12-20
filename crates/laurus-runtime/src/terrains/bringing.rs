@@ -7,6 +7,7 @@ use glam::Vec3;
 use laurus_asset::{
     Covering, Ground, Heights, Lay, Library, MOST_LAID_OVER, Role, Texture, Tile, TileId,
 };
+use laurus_core::Besides;
 use laurus_physics::Form;
 use laurus_platform::Size;
 use laurus_render::{
@@ -215,6 +216,7 @@ fn cut(
         indices,
         material,
         holds: &[],
+        besides: Besides::NOTHING,
     })?;
 
     Ok(Some(((id, mesh), loader)))

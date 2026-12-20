@@ -10,7 +10,9 @@ use std::{
 
 use glam::Vec3;
 use laurus_color::Primaries;
-use laurus_core::{BYTES_OF_A_CORNER, BYTES_OF_A_HOLD, Coding, Grid};
+use laurus_core::{
+    BYTES_OF_A_CORNER, BYTES_OF_A_HOLD, Besides, Coding, Grid, MOST_SETS_BESIDE, Sets,
+};
 use laurus_platform::Size;
 use laurus_vk::{
     Bottom, Bottoms, Device, Heap, Ledger, Load, Pixels, Placed, Room, Texture, Triangles,
@@ -44,6 +46,9 @@ const IN_DISPLAY_P3: u32 = 32;
 const SOLID: u32 = 64;
 const GROUND: u32 = 128;
 const WAVES: u32 = 256;
+const REFLECTS_IN_COLOUR: u32 = 512;
+const SETS_FROM: u32 = 10;
+const NOTHING_BESIDE: u32 = u32::MAX;
 
 pub const INDEX_OF_GLASS: f32 = 1.5;
 const LEAST_INDEX: f32 = 1.0;
@@ -121,6 +126,12 @@ pub enum Inside {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Reflects {
+    pub strength: Textured<f32>,
+    pub colour: Textured<Vec3>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Material {
     pub colour: Textured<[f32; 4]>,
     pub finish: Finish,
@@ -133,6 +144,8 @@ pub struct Material {
     pub lets_through: f32,
     pub waves: f32,
     pub colours_in: ColoursIn,
+    pub reflects: Reflects,
+    pub sets: Sets,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -142,6 +155,7 @@ pub struct Shape<'a> {
     pub indices: &'a [u32],
     pub material: MaterialId,
     pub holds: &'a [u8],
+    pub besides: Besides<&'a [u8]>,
 }
 
 pub(crate) struct Mesh {
@@ -153,6 +167,7 @@ pub(crate) struct Mesh {
     pub bottom: Bottom,
     pub is_opaque: bool,
     pub held: Option<Held>,
+    pub besides: Option<Placed>,
     pub material: u32,
     pub glowing: Option<Glowing>,
 }
@@ -283,6 +298,27 @@ impl Drop for MaterialNumber {
     }
 }
 
+impl Reflects {
+    pub const AS_ITS_INDEX_SAYS: Self = Self {
+        strength: Textured {
+            factor: 1.0,
+            texture: None,
+        },
+        colour: Textured {
+            factor: Vec3::ONE,
+            texture: None,
+        },
+    };
+}
+
+impl Mesh {
+    pub fn beside(&self) -> u32 {
+        self.besides.as_ref().map_or(NOTHING_BESIDE, |placed| {
+            (placed.offset() / AT_A_WORD) as u32
+        })
+    }
+}
+
 impl Default for Material {
     fn default() -> Self {
         Self {
@@ -310,6 +346,8 @@ impl Default for Material {
             lets_through: 0.0,
             waves: 0.0,
             colours_in: ColoursIn::Working,
+            reflects: Reflects::AS_ITS_INDEX_SAYS,
+            sets: Sets::THE_CORNERS_OWN,
         }
     }
 }
@@ -356,6 +394,38 @@ fn reflected_by(index: f32) -> f32 {
     root * root
 }
 
+struct Reflected {
+    alike: f32,
+    in_colour: Option<Vec3>,
+}
+
+fn reflected_as(material: &Material) -> Reflected {
+    let by_index = reflected_by(material.index);
+
+    if material.transmission > 0.0 {
+        return Reflected {
+            alike: by_index,
+            in_colour: None,
+        };
+    }
+
+    let Reflects { strength, colour } = material.reflects;
+    let reflected = colour.factor.max(Vec3::ZERO) * by_index;
+
+    let is_alike = strength.texture.is_none()
+        && colour.texture.is_none()
+        && colour.factor == Vec3::splat(colour.factor.x);
+
+    Reflected {
+        alike: reflected.x.min(1.0) * strength.factor,
+        in_colour: (!is_alike).then_some(reflected),
+    }
+}
+
+fn of_the_sets(sets: Sets) -> u32 {
+    Sets::of_each(sets.each().map(|set| set.min(MOST_SETS_BESIDE))).in_bits() << SETS_FROM
+}
+
 fn absorbed_by(left: Vec3, after_metres: f32, colours_in: ColoursIn) -> [f32; 3] {
     let after = f64::from(after_metres);
 
@@ -387,7 +457,7 @@ fn written(material: &Material, textures: &[Texture]) -> Result<shaders::Materia
                 Some((_, RoughnessIn::Green)) => ROUGHNESS_IN_GREEN,
                 _ => 0,
             },
-            [metalness, roughness, 0.0],
+            [metalness, roughness, material.reflects.strength.factor],
             0.0,
             slot(texture.map(|(texture, _)| texture))?,
         ),
@@ -408,6 +478,9 @@ fn written(material: &Material, textures: &[Texture]) -> Result<shaders::Materia
         Cut::Below(alpha) => (CUT_BELOW, alpha),
         Cut::ByChance => (CUT_BY_CHANCE, 0.0),
     };
+    let Reflected { alike, in_colour } = reflected_as(material);
+    let of_what_is_reflected = in_colour.map_or(0, |_| REFLECTS_IN_COLOUR);
+
     let of_the_colours = match material.colours_in {
         ColoursIn::Working => 0,
         ColoursIn::Bt709 => IN_BT709,
@@ -439,10 +512,19 @@ fn written(material: &Material, textures: &[Texture]) -> Result<shaders::Materia
         surface_texture,
         glow_texture: slot(material.nits.texture)?,
         relief_texture: slot(material.relief.texture)?,
-        flags: of_the_finish | of_the_cut | of_the_colours | of_the_inside | of_the_waves,
+        flags: of_the_finish
+            | of_the_cut
+            | of_the_colours
+            | of_the_inside
+            | of_the_waves
+            | of_what_is_reflected
+            | of_the_sets(material.sets),
         ground: 0,
         absorbed,
-        reflects: reflected_by(material.index),
+        reflects: alike,
+        reflected: in_colour.unwrap_or_default().to_array(),
+        strength_texture: slot(material.reflects.strength.texture)?,
+        reflected_texture: slot(material.reflects.colour.texture)?,
         lets_through: if material.transmission > 0.0 {
             0.0
         } else {
@@ -656,13 +738,30 @@ impl Loader {
             return Err(Error::NotHeldEverywhere { holds, corners });
         }
 
+        let what = shape.besides.what;
+
+        if !shape.besides.is_for(corners) {
+            return Err(Error::NotBesideEveryCorner {
+                bytes: shape.besides.bytes.len(),
+                wanted: corners * what.bytes_a_corner(),
+            });
+        }
+
+        let besides: Vec<u8> = what
+            .in_a_word()
+            .to_ne_bytes()
+            .into_iter()
+            .chain(shape.besides.bytes.iter().copied())
+            .collect();
         let indices: Vec<u8> = shape
             .indices
             .iter()
             .flat_map(|index| index.to_ne_bytes())
             .collect();
 
-        self.staging((shape.corners.len() + indices.len() + shape.holds.len()) as u64)?;
+        self.staging(
+            (shape.corners.len() + indices.len() + shape.holds.len() + besides.len()) as u64,
+        )?;
 
         let corners = self.load.place(&self.heap, shape.corners, AT_A_CORNER)?;
         let indices = self.load.place(&self.heap, &indices, AT_A_WORD)?;
@@ -682,6 +781,11 @@ impl Loader {
                 reaches: reaches_of(shape.corners, &shape.grid, shape.holds),
             })
         };
+        let besides = if what.is_anything() {
+            Some(self.load.place(&self.heap, &besides, AT_A_WORD)?)
+        } else {
+            None
+        };
         let nits = brightest_of(material.glow);
         let glowing = if nits > 0.0 {
             Some(self.glowing(shape, nits)?)
@@ -699,6 +803,7 @@ impl Loader {
             bottom,
             is_opaque,
             held,
+            besides,
             material: of_the_material,
             glowing,
         };
@@ -1075,6 +1180,8 @@ impl World {
                 &mut material.surface_texture,
                 &mut material.glow_texture,
                 &mut material.relief_texture,
+                &mut material.strength_texture,
+                &mut material.reflected_texture,
             ] {
                 *slot = slots.get(slot).copied().unwrap_or(*slot);
             }

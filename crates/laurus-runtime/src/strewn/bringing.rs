@@ -169,6 +169,7 @@ fn meshes_into(
                 indices: &mesh.indices,
                 material: materials[mesh.material as usize],
                 holds: &[],
+                besides: mesh.besides.as_slice(),
             })
         })
         .collect()

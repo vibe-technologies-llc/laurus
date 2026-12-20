@@ -228,6 +228,7 @@ impl Detail {
             corners: (mesh.corners.offset() / AT_A_CORNER) as u32,
             indices: (mesh.indices.offset() / AT_A_CORNER) as u32,
             material: mesh.material,
+            beside: mesh.beside(),
             from: self.from,
             count: mesh.count,
             kind,

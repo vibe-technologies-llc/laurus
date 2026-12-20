@@ -20,6 +20,8 @@ pub enum Error {
     GroundIsNotRedressed,
     #[error("a mesh of {corners} corners says what holds {holds} of them")]
     NotHeldEverywhere { holds: usize, corners: usize },
+    #[error("{bytes} bytes stand beside the corners of a mesh that needs {wanted}")]
+    NotBesideEveryCorner { bytes: usize, wanted: usize },
     #[error("a mesh of {corners} corners is drawn from corner {corner}")]
     NoSuchCorner { corner: u32, corners: usize },
     #[error("a bed is given nothing that grows in it")]

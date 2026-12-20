@@ -15,7 +15,8 @@ use laurus_physics::{Cast, Form, Forms, Piece, Solid};
 use laurus_platform::Size;
 use laurus_render::{
     ColoursIn, Cone, Cut, Exposure, Finish, Inside, Lamp, Loader, Material, MaterialId, MeshId,
-    Parcel, ParcelId, Placing, RoughnessIn, Shape, Texels, TextureId, Textured, View, World,
+    Parcel, ParcelId, Placing, Reflects, RoughnessIn, Shape, Texels, TextureId, Textured, View,
+    World,
 };
 use laurus_scene::{self as scene, Standing, Strewn};
 use rayon::prelude::*;
@@ -271,6 +272,17 @@ fn material_of(
         lets_through: material.lets_through,
         waves: 0.0,
         colours_in: ColoursIn::Bt709,
+        reflects: Reflects {
+            strength: Textured {
+                factor: material.reflects.strength.factor,
+                texture: material.reflects.strength.texture.and_then(texture),
+            },
+            colour: Textured {
+                factor: Vec3::from(material.reflects.colour.factor),
+                texture: material.reflects.colour.texture.and_then(texture),
+            },
+        },
+        sets: material.sets,
     }
 }
 
@@ -303,6 +315,7 @@ fn meshes_of(
                         indices: &clump.indices,
                         material: materials[mesh.material as usize],
                         holds: clump.holds,
+                        besides: clump.besides,
                     })
                 })
                 .collect()
@@ -587,7 +600,11 @@ fn bytes_of_meshes(model: &Model) -> u64 {
     model
         .meshes
         .iter()
-        .map(|mesh| (mesh.corners.len() + size_of_val(&mesh.indices[..]) + mesh.holds.len()) as u64)
+        .map(|mesh| {
+            let indices = size_of_val(&mesh.indices[..]);
+
+            (mesh.corners.len() + indices + mesh.holds.len() + mesh.besides.bytes.len()) as u64
+        })
         .sum()
 }
 

@@ -2,7 +2,7 @@ use std::{iter::repeat_n, time::Duration};
 
 use glam::{Affine3A, DVec2, DVec3, Mat3, Vec2, Vec3};
 use laurus_color::ImageDescription;
-use laurus_core::{Corner, Grid};
+use laurus_core::{Besides, Corner, Grid};
 use laurus_platform::Size;
 use laurus_render::{
     BedId, Crowd, Culled, Culls, Cut, Detail, Details, Effort, Eye, Finish, Gpu, Loader, Material,
@@ -93,6 +93,7 @@ fn block(loader: &mut Loader, material: &Material) -> MeshId {
             indices: &indices,
             material,
             holds: &[],
+            besides: Besides::NOTHING,
         })
         .expect("a mesh")
 }

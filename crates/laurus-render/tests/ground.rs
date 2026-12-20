@@ -1,5 +1,5 @@
 use glam::{DVec3, Mat3, Vec3};
-use laurus_core::{Coding, Corner, Grid};
+use laurus_core::{Besides, Coding, Corner, Grid};
 use laurus_platform::Size;
 use laurus_render::{
     ColoursIn, Covered, Cut, Error, Finish, Ground, Look, Material, Placing, Shape, Sky, Texels,
@@ -129,6 +129,7 @@ fn laid(
             indices: &[0, 3, 1, 3, 2, 1],
             material,
             holds: &[],
+            besides: Besides::NOTHING,
         })
         .expect("a mesh");
 

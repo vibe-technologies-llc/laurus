@@ -20,7 +20,7 @@ static const float HALF_A_CHANCE = 0.5;
 struct Varying
 {
     float4 position : SV_Position;
-    float2 at : TEXCOORD0;
+    float3 atAndAlpha : TEXCOORD0;
     float ahead : AHEAD;
     nointerpolation uint number : NUMBER;
 };
@@ -33,7 +33,7 @@ Varying vertexMain(uint corner : SV_VertexID, uint number : SV_VulkanInstanceID)
     Varying varying;
 
     varying.position = mul(casting.clipFromWorld, float4(place, 1.0));
-    varying.at = textureAt(instance.corners, corner);
+    varying.atAndAlpha = float3(textureAt(instance.corners, corner), tintedAlphaOf(instance, corner));
     varying.ahead = varying.position.w;
     varying.number = number;
 
@@ -44,13 +44,18 @@ Varying vertexMain(uint corner : SV_VertexID, uint number : SV_VulkanInstanceID)
 uint2 fragmentMain(Varying varying) : SV_Target
 {
     Cast cast = casts[varying.number];
+    float2 at = varying.atAndAlpha.xy;
     Reach reach;
 
-    reach.over = ddx(varying.at);
-    reach.under = ddy(varying.at);
+    reach.over = ddx(at);
+    reach.under = ddy(at);
     reach.level = -1.0;
 
-    if (isCutAway(materials[instances[cast.instance].material], varying.at, reach, HALF_A_CHANCE))
+    Material material = materials[instances[cast.instance].material];
+
+    material.colour.a *= varying.atAndAlpha.z;
+
+    if (isCutAway(material, at, reach, HALF_A_CHANCE))
     {
         discard;
     }

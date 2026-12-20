@@ -51,7 +51,9 @@ result. It knows nothing of the GPU: what the two share is vocabulary in `laurus
   dropped again where a mesh's are all the same as its own
   (`a_second_set_of_coordinates_is_kept_for_what_reads_it_and_folded_into_the_first_where_it_may_be`). A transform given
   to every texture of a material therefore costs nothing, as does a set only the occlusion reads, which no one does: light
-  is traced. The tangents are made along the coordinates the relief is read by.
+  is traced. The tangents are made along the coordinates the relief is read by. A transform turns coordinates
+  anticlockwise as the picture is seen, right becoming `cos·u + sin·v`: the extension's words, its example and Khronos's
+  sample say so, and the GLSL beside them the other way round.
 - **The colours of corners multiply the material's**, in the same primaries, and are dropped where all are white, as in
   Intel's Sponza; the alpha of a solid material is none
   (`colours_that_are_white_or_only_let_through_what_is_whole_are_kept_nowhere`). The least alpha among them counts towards

@@ -15,7 +15,6 @@ import shared.world;
 static const float MOST_IN_A_HALF = 60000.0;
 static const float DEEP_IN_THE_CLOUDS = 0.3;
 static const float EDGE_ON = 1e-24;
-static const float MOST_OF_A_TEXTURE_A_PIXEL = 64.0;
 
 float2 betweenCorners(float3 a, float3 b, float3 c, float3 along)
 {
@@ -34,13 +33,6 @@ float2 betweenCorners(float3 a, float3 b, float3 c, float3 along)
     float under = dot(along, cross(-a, first)) * inverse;
 
     return float2(over, under);
-}
-
-float2 heldToATexture(float2 stretched)
-{
-    float sharper = float(frame.size.y) / float(frame.shown.y);
-
-    return clamp(stretched * sharper, -MOST_OF_A_TEXTURE_A_PIXEL, MOST_OF_A_TEXTURE_A_PIXEL);
 }
 
 float2 onScreen(float4x4 clipFromWorld, float3 place)
@@ -140,7 +132,13 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
     reach.level = -1.0;
 
     Reached reached = reachedIn(instance, triangle, between);
-    Surface surface = surfaceOf(instance, reached, materials[instance.material], reach, -normalize(along));
+    Laying laying = Laying.onATriangle(instance, found.y, between, reached.at, reach);
+
+    laying.over = nextOver - between;
+    laying.under = nextUnder - between;
+
+    Material material = tinted(materials[instance.material], instance, found.y, between);
+    Surface surface = surfaceOf(instance, reached, material, laying, -normalize(along));
     float3 before = placed(
         instance.worldFromGridBefore,
         gridPlaceBefore(instance, found.y, triangle, between));

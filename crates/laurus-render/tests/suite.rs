@@ -5,6 +5,7 @@ mod crowded;
 mod crowds;
 mod culled;
 mod developing;
+mod dressing;
 mod glass;
 mod graph;
 mod ground;

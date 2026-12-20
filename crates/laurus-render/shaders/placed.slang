@@ -55,6 +55,7 @@ void computeMain(uint3 group : SV_GroupID, uint thread : SV_GroupIndex)
     instance.firstLight = berth.firstLight;
     instance.boughs = berth.boughs;
     instance.slotAmongTheBoughs = berth.slotAmongTheBoughs;
+    instance.beside = berth.beside;
 
     bool isCut = (materials[berth.material].flags & (CUT_BELOW | CUT_BY_CHANCE)) != 0;
     Boxed boxed;

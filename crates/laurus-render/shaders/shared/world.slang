@@ -17,11 +17,24 @@ public static const uint IN_DISPLAY_P3 = 32;
 public static const uint SOLID = 64;
 public static const uint GROUND = 128;
 public static const uint WAVES = 256;
+public static const uint REFLECTS_IN_COLOUR = 512;
+public static const uint NOTHING_BESIDE = 0xffffffff;
 
 static const float HELD_OF_A_SOLID = 1.0;
 static const float HELD_OF_WAVES = 2.0;
 static const float HELD_OF_A_LEAF = 4.0;
 static const float STEPS = 32767.0;
+static const uint SETS_FROM = 10;
+static const uint BITS_OF_A_SET = 3;
+static const uint SET_OF_THE_SURFACE = 0;
+static const uint SET_OF_THE_GLOW = 1;
+static const uint SET_OF_THE_RELIEF = 2;
+static const uint SET_OF_THE_STRENGTH = 3;
+static const uint SET_OF_WHAT_IS_REFLECTED = 4;
+static const uint IS_TINTED = 1;
+static const uint WORDS_OF_A_TINT = 2;
+static const uint WORDS_OF_A_SPOT = 2;
+static const float MOST_OF_A_TEXTURE_A_PIXEL = 64.0;
 static const uint WORDS_OF_A_CORNER = 5;
 static const uint WORDS_OF_A_GROUND = 6;
 static const uint WORDS_OF_A_COVER = 5;
@@ -53,6 +66,7 @@ public struct Instance
     public uint firstLight;
     public uint boughs;
     public uint slotAmongTheBoughs;
+    public uint beside;
 };
 
 public struct Material
@@ -73,6 +87,9 @@ public struct Material
     public float3 absorbed;
     public float reflects;
     public float letsThrough;
+    public float3 reflected;
+    public uint strengthTexture;
+    public uint reflectedTexture;
 };
 
 [[vk::binding(1, 0)]] public StructuredBuffer<uint> heap;
@@ -104,6 +121,7 @@ public struct Reached
     public float handed;
     public float2 at;
     public float texelsAcross;
+    public float area;
     public float3 bulgeOver;
     public float3 bulgeUnder;
 };
@@ -114,6 +132,179 @@ public struct Reach
     public float2 under;
     public float level;
 };
+
+struct Stream
+{
+    uint first;
+    uint tints;
+    uint sets;
+
+    static Stream at(uint beside)
+    {
+        uint what = heap[beside];
+        Stream stream;
+
+        stream.first = beside + 1;
+        stream.tints = (what & IS_TINTED) != 0 ? WORDS_OF_A_TINT : 0;
+        stream.sets = what >> 1;
+
+        return stream;
+    }
+
+    uint of(uint corner)
+    {
+        return first + corner * (tints + sets * WORDS_OF_A_SPOT);
+    }
+
+    float4 tint(uint corner)
+    {
+        uint at = of(corner);
+        uint2 words = uint2(heap[at], heap[at + 1]);
+
+        return float4(words.x & 0xffff, words.x >> 16, words.y & 0xffff, words.y >> 16) / 65535.0;
+    }
+
+    float2 spot(uint corner, uint set)
+    {
+        uint at = of(corner) + tints + (set - 1) * WORDS_OF_A_SPOT;
+
+        return float2(asfloat(heap[at]), asfloat(heap[at + 1]));
+    }
+};
+
+struct Read
+{
+    float2 at;
+    Reach reach;
+};
+
+public struct Laying
+{
+    public float2 at;
+    public Reach reach;
+    public uint beside;
+    public uint indices;
+    public uint dressedIn;
+    public float2 between;
+    public float2 over;
+    public float2 under;
+    public float metresAcross;
+
+    public static Laying alone(float2 at, Reach reach)
+    {
+        Laying laying;
+
+        laying.at = at;
+        laying.reach = reach;
+        laying.beside = NOTHING_BESIDE;
+        laying.indices = 0;
+        laying.dressedIn = 0;
+        laying.between = 0.0;
+        laying.over = 0.0;
+        laying.under = 0.0;
+        laying.metresAcross = 0.0;
+
+        return laying;
+    }
+
+    public static Laying onATriangle(
+        Instance instance,
+        uint triangle,
+        float2 between,
+        float2 at,
+        Reach reach)
+    {
+        Laying laying = Laying.alone(at, reach);
+
+        laying.beside = instance.beside;
+        laying.indices = instance.indices + triangle * 3;
+        laying.dressedIn = instance.material;
+        laying.between = between;
+
+        return laying;
+    }
+
+    Read by(Material material, uint use)
+    {
+        uint set = (material.flags >> (SETS_FROM + use * BITS_OF_A_SET)) & ((1 << BITS_OF_A_SET) - 1);
+        Read read;
+
+        read.at = at;
+        read.reach = reach;
+
+        if (set == 0 || beside == NOTHING_BESIDE)
+        {
+            return read;
+        }
+
+        Stream stream = Stream.at(beside);
+
+        if (set > stream.sets)
+        {
+            return read;
+        }
+
+        float2 first = stream.spot(heap[indices], set);
+        float2 right = stream.spot(heap[indices + 1], set) - first;
+        float2 down = stream.spot(heap[indices + 2], set) - first;
+
+        read.at = first + right * between.x + down * between.y;
+
+        if (reach.level < 0.0)
+        {
+            read.reach.over = heldToATexture(right * over.x + down * over.y);
+            read.reach.under = heldToATexture(right * under.x + down * under.y);
+        }
+        else
+        {
+            read.reach.level = sqrt(abs(right.x * down.y - right.y * down.x)) * metresAcross;
+        }
+
+        return read;
+    }
+};
+
+public float2 heldToATexture(float2 stretched)
+{
+    float sharper = float(frame.size.y) / float(frame.shown.y);
+
+    return clamp(stretched * sharper, -MOST_OF_A_TEXTURE_A_PIXEL, MOST_OF_A_TEXTURE_A_PIXEL);
+}
+
+public float tintedAlphaOf(Instance instance, uint corner)
+{
+    if (instance.beside == NOTHING_BESIDE)
+    {
+        return 1.0;
+    }
+
+    Stream stream = Stream.at(instance.beside);
+
+    return stream.tints == 0 ? 1.0 : stream.tint(corner).a;
+}
+
+public Material tinted(Material material, Instance instance, uint triangle, float2 between)
+{
+    if (instance.beside == NOTHING_BESIDE)
+    {
+        return material;
+    }
+
+    Stream stream = Stream.at(instance.beside);
+
+    if (stream.tints == 0)
+    {
+        return material;
+    }
+
+    uint3 corners = cornersOf(instance, triangle);
+
+    material.colour *= stream.tint(corners.x) * (1.0 - between.x - between.y)
+        + stream.tint(corners.y) * between.x
+        + stream.tint(corners.z) * between.y;
+
+    return material;
+}
 
 public struct Stands
 {
@@ -332,6 +523,7 @@ public Reached reachedIn(Instance instance, Triangle triangle, float2 between)
         + triangle.corners[2].at * weights.z;
     reached.bulgeOver = bulgeOf(reached.place, corners, normals, weights, 1.0);
     reached.bulgeUnder = bulgeOf(reached.place, corners, normals, weights, -1.0);
+    reached.area = area;
     reached.texelsAcross = sqrt(abs(over.x * under.y - over.y * under.x) / area);
 
     return reached;
@@ -352,6 +544,11 @@ public float4 sampled(uint texture, float2 at, Reach reach)
     held.GetDimensions(width, height);
 
     return held.SampleLevel(repeated, at, log2(max(reach.level * sqrt(width * height), 1e-6)));
+}
+
+float4 sampled(uint texture, Read read)
+{
+    return sampled(texture, read.at, read.reach);
 }
 
 float3 working(float3 colour, uint flags)
@@ -393,13 +590,13 @@ public bool isCutAway(Material material, float2 at, Reach reach, float chance)
     return (material.flags & CUT_BELOW) != 0 ? alpha < material.cutBelow : alpha <= chance;
 }
 
-public float3 glowOf(Material material, float2 at, Reach reach)
+public float3 glowOf(Material material, Laying laying)
 {
     float3 glow = material.glow;
 
     if (any(glow > 0.0) && material.glowTexture != NO_TEXTURE)
     {
-        glow *= sampled(material.glowTexture, at, reach).rgb;
+        glow *= sampled(material.glowTexture, laying.by(material, SET_OF_THE_GLOW)).rgb;
     }
 
     return max(working(glow, material.flags), 0.0) * frame.exposure;
@@ -412,9 +609,28 @@ struct Looks
     float roughness;
 };
 
-Looks looksOf(Material material, float2 at, Reach reach)
+float3 reflectedInColour(Laying laying)
 {
-    float3 colour = colourOf(material, at, reach).rgb;
+    Material material = materials[laying.dressedIn];
+    float3 reflects = material.reflected;
+    float strength = material.surface.z;
+
+    if (material.reflectedTexture != NO_TEXTURE)
+    {
+        reflects *= sampled(material.reflectedTexture, laying.by(material, SET_OF_WHAT_IS_REFLECTED)).rgb;
+    }
+
+    if (material.strengthTexture != NO_TEXTURE)
+    {
+        strength *= sampled(material.strengthTexture, laying.by(material, SET_OF_THE_STRENGTH)).a;
+    }
+
+    return min(reflects, 1.0) * strength;
+}
+
+Looks looksOf(Material material, Laying laying)
+{
+    float3 colour = colourOf(material, laying.at, laying.reach).rgb;
     Looks looks;
 
     if ((material.flags & SPECULAR_AND_GLOSS) != 0)
@@ -423,7 +639,7 @@ Looks looksOf(Material material, float2 at, Reach reach)
 
         if (material.surfaceTexture != NO_TEXTURE)
         {
-            specular *= sampled(material.surfaceTexture, at, reach);
+            specular *= sampled(material.surfaceTexture, laying.by(material, SET_OF_THE_SURFACE));
         }
 
         float strongest = max(specular.r, max(specular.g, specular.b));
@@ -439,7 +655,7 @@ Looks looksOf(Material material, float2 at, Reach reach)
 
         if (material.surfaceTexture != NO_TEXTURE)
         {
-            float4 held = sampled(material.surfaceTexture, at, reach);
+            float4 held = sampled(material.surfaceTexture, laying.by(material, SET_OF_THE_SURFACE));
             float2 found = (material.flags & ROUGHNESS_IN_GREEN) != 0 ? held.gb : held.rg;
 
             roughness *= found.x;
@@ -448,6 +664,12 @@ Looks looksOf(Material material, float2 at, Reach reach)
 
         looks.diffuse = colour * (1.0 - metalness);
         looks.specular = lerp(float3(material.reflects), colour, metalness);
+
+        if ((material.flags & REFLECTS_IN_COLOUR) != 0)
+        {
+            looks.specular += (reflectedInColour(laying) - material.reflects) * (1.0 - metalness);
+        }
+
         looks.roughness = roughness;
     }
 
@@ -458,9 +680,9 @@ Looks looksOf(Material material, float2 at, Reach reach)
     return looks;
 }
 
-float3 leanedBy(Material material, float2 at, Reach reach)
+float3 leanedBy(Material material, Read read)
 {
-    float2 slope = (sampled(material.reliefTexture, at, reach).rg * 2.0 - 1.0) * material.relief;
+    float2 slope = (sampled(material.reliefTexture, read).rg * 2.0 - 1.0) * material.relief;
 
     return float3(slope, max(sqrt(max(1.0 - dot(slope, slope), 0.0)), 1e-3));
 }
@@ -564,7 +786,7 @@ Laid laidAt(Material material, float2 at, Reach reach, uint side, float3 up)
 {
     Laid laid;
 
-    laid.looks = looksOf(material, at, reach);
+    laid.looks = looksOf(material, Laying.alone(at, reach));
     laid.normal = up;
 
     if (material.reliefTexture == NO_TEXTURE)
@@ -572,7 +794,12 @@ Laid laidAt(Material material, float2 at, Reach reach, uint side, float3 up)
         return laid;
     }
 
-    float3 leaned = leanedBy(material, at, reach);
+    Read read;
+
+    read.at = at;
+    read.reach = reach;
+
+    float3 leaned = leanedBy(material, read);
 
     if (side == 0)
     {
@@ -600,6 +827,9 @@ float2 seenAlong(uint side, float3 metres)
 Laid laidAlong(Ground ground, Cover cover, float3 metres, float3x3 footprint, float level, uint side, float3 up)
 {
     Material material = materials[cover.material];
+
+    material.flags &= ~REFLECTS_IN_COLOUR;
+
     float2 at = seenAlong(side, metres * cover.turnsAMetre + cover.begins);
     Reach reach;
 
@@ -638,7 +868,7 @@ Laid laidAlong(Ground ground, Cover cover, float3 metres, float3x3 footprint, fl
     everywhere.under = 0.0;
     everywhere.level = 1.0;
 
-    Looks mean = looksOf(material, 0.5, everywhere);
+    Looks mean = looksOf(material, Laying.alone(0.5, everywhere));
     float shown = repeatsSeen(reach);
 
     laid.looks.diffuse = saturate(
@@ -669,7 +899,7 @@ float3 broadly(Material material, float2 whole, Reach reach, float3 mean)
         / REPEATS_IN_A_BROAD_ONE;
     wide.level = reach.level;
 
-    float3 broad = looksOf(material, turned / REPEATS_IN_A_BROAD_ONE, wide).diffuse;
+    float3 broad = looksOf(material, Laying.alone(turned / REPEATS_IN_A_BROAD_ONE, wide)).diffuse;
     float3 against = clamp(broad / max(mean, 1e-3), 0.4, 2.2);
     float drifting = rolling(whole / REPEATS_IN_A_DRIFT) + rolling(turned / REPEATS_IN_A_LONG_DRIFT);
 
@@ -827,7 +1057,7 @@ float3 mirroringWhatIsAbove(float3 normal, float3 facing, float3 toward)
     return lacks > 0.0 ? normalize(toward + normalize(mirrored + facing * lacks)) : normal;
 }
 
-public Surface surfaceOf(Instance instance, Reached reached, Material material, Reach reach, float3 toward)
+public Surface surfaceOf(Instance instance, Reached reached, Material material, Laying laying, float3 toward)
 {
     Looks looks;
     Surface surface;
@@ -835,7 +1065,7 @@ public Surface surfaceOf(Instance instance, Reached reached, Material material, 
     surface.place = reached.place;
     surface.facing = reached.facing;
     surface.normal = reached.normal;
-    surface.glow = glowOf(material, reached.at, reach);
+    surface.glow = glowOf(material, laying);
     surface.transmission = material.transmission;
     surface.solid = (material.flags & SOLID) != 0;
     surface.within = false;
@@ -845,18 +1075,18 @@ public Surface surfaceOf(Instance instance, Reached reached, Material material, 
 
     if ((material.flags & GROUND) != 0)
     {
-        Laid laid = groundAt(instance, reached, material, reach);
+        Laid laid = groundAt(instance, reached, material, laying.reach);
 
         looks = laid.looks;
         surface.normal = laid.normal;
     }
     else
     {
-        looks = looksOf(material, reached.at, reach);
+        looks = looksOf(material, laying);
 
         if ((material.flags & WAVES) != 0)
         {
-            Waving waving = wavesAt(reached.place.xz, reach, material.relief);
+            Waving waving = wavesAt(reached.place.xz, laying.reach, material.relief);
             float3 leaned = float3(-waving.slope.x, 0.0, -waving.slope.y);
 
             surface.normal = normalize(reached.normal + (reached.normal.y < 0.0 ? -leaned : leaned));
@@ -864,7 +1094,7 @@ public Surface surfaceOf(Instance instance, Reached reached, Material material, 
         }
         else if (material.reliefTexture != NO_TEXTURE && dot(reached.tangent, reached.tangent) > 0.0)
         {
-            float3 leaned = leanedBy(material, reached.at, reach);
+            float3 leaned = leanedBy(material, laying.by(material, SET_OF_THE_RELIEF));
             float3 tangent = normalize(reached.tangent);
             float3 other = cross(reached.normal, tangent) * reached.handed;
 

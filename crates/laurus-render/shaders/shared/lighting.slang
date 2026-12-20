@@ -81,6 +81,21 @@ Reach reachOf(float level)
     return reach;
 }
 
+Laying layingAlong(Instance instance, Struck hit, Reached reached, float width, float3 along)
+{
+    float across = width / max(abs(dot(reached.facing, along)), 0.1);
+    Laying laying = Laying.onATriangle(
+        instance,
+        hit.triangle,
+        hit.between,
+        reached.at,
+        reachOf(levelAt(reached, width, along)));
+
+    laying.metresAcross = max(across / sqrt(reached.area), 0.0);
+
+    return laying;
+}
+
 public float levelAt(Reached reached, float width, float3 along)
 {
     return reached.texelsAcross * width / max(abs(dot(reached.facing, along)), 0.1);
@@ -100,6 +115,8 @@ bool isPassedBy(uint instance, uint triangle, float2 between, float width, float
     float2 at = textureAt(held.corners, corners.x) * (1.0 - between.x - between.y)
         + textureAt(held.corners, corners.y) * between.x
         + textureAt(held.corners, corners.z) * between.y;
+
+    material = tinted(material, held, triangle, between);
 
     return isCutAway(material, at, reachOf(width), chance);
 }
@@ -207,7 +224,11 @@ public float3 reachingThroughNothing(float3 from, float3 along, float far, inout
         if (material.transmission > 0.0)
         {
             dimmed.crosses(
-                material,
+                tinted(
+                    material,
+                    instances[instance],
+                    query.CandidatePrimitiveIndex(),
+                    query.CandidateTriangleBarycentrics()),
                 query.CandidateTriangleFrontFace(),
                 query.CandidateTriangleRayT());
 
@@ -389,7 +410,9 @@ Offered offeredByTheTriangle(Instance instance, uint triangle, float2 two, float
     offered.toward = to / far;
     offered.far = far;
     offered.hasAnArea = true;
-    offered.light = glowOf(materials[instance.material], at, reachOf(0.0));
+    offered.light = glowOf(
+        materials[instance.material],
+        Laying.onATriangle(instance, triangle, weights.yz, at, reachOf(0.0)));
     offered.densityOfASpot = densityOfASpotOn(cross(b - a, c - a), offered.toward, far);
 
     return offered;
@@ -946,7 +969,11 @@ public Along gatheredAlong(Ray first, uint bounces, inout Chance chance)
         }
 
         Instance instance = instances[hit.instance];
-        Material material = materials[instance.material];
+        Material material = tinted(
+            materials[instance.material],
+            instance,
+            hit.triangle,
+            hit.between);
         Triangle triangle = triangleOf(instance, hit.triangle);
         Reached reached = reachedIn(instance, triangle, hit.between);
         float width = ray.width + ray.spread * hit.far;
@@ -954,7 +981,7 @@ public Along gatheredAlong(Ray first, uint bounces, inout Chance chance)
             instance,
             reached,
             material,
-            reachOf(levelAt(reached, width, ray.along)),
+            layingAlong(instance, hit, reached, width, ray.along),
             -ray.along);
 
         if (step == 0)

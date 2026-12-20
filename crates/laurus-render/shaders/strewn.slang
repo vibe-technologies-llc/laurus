@@ -32,6 +32,7 @@ struct Detail
     uint corners;
     uint indices;
     uint material;
+    uint beside;
     float from;
     uint count;
     uint kind;
@@ -228,6 +229,7 @@ void computeMain(uint3 group : SV_GroupID, uint thread : SV_GroupIndex)
     instance.firstLight = NO_LIGHT;
     instance.boughs = 0;
     instance.slotAmongTheBoughs = 0;
+    instance.beside = detail.beside;
 
     float3x4 rows = instance.worldFromGrid;
     bool isGone = all(rows[1].xyz == 0.0);

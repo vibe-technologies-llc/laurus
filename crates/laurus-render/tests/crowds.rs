@@ -2,6 +2,7 @@ use std::{iter::repeat_n, time::Duration};
 
 use glam::{DVec2, DVec3, Mat3, Vec2, Vec3};
 use laurus_color::ImageDescription;
+use laurus_core::{Beside, Besides, packed_tint};
 use laurus_platform::Size;
 use laurus_render::{
     BedId, Crowd, Detail, Details, Effort, Error, Gpu, Loader, MeshId, Placing, Placings, Scene,
@@ -10,7 +11,7 @@ use laurus_render::{
 
 use crate::{
     gpu_is_skipped,
-    lighting::{NO_STOPS, Square, floor, held, loaded, matt},
+    lighting::{Dressing, NO_STOPS, Square, dressed, floor, held, loaded, matt},
 };
 
 const PICTURE: Size = Size {
@@ -58,15 +59,27 @@ impl Field {
         let mut loader = Loader::new(&gpu).expect("a loader");
 
         let floor = loaded(&mut loader, &floor(0.5));
-        let fin = loaded(
+        let half_as_pale = packed_tint([0.5, 0.5, 0.5, 1.0]).repeat(4);
+        let fin = dressed(
             &mut loader,
             &Square {
                 centre: Vec3::ZERO,
                 right: Vec3::X * 0.2,
                 up: Vec3::Y * 0.5,
-                material: matt(0.2, 0.0),
+                material: matt(0.4, 0.0),
             },
-        );
+            &Dressing {
+                laid: |across| across,
+                besides: Besides {
+                    what: Beside {
+                        is_tinted: true,
+                        sets: 0,
+                    },
+                    bytes: &half_as_pale,
+                },
+            },
+        )
+        .expect("a fin");
         let pale = loaded(
             &mut loader,
             &Square {

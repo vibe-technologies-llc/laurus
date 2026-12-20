@@ -2,7 +2,7 @@ use std::{iter::repeat_n, time::Duration};
 
 use glam::{Affine3A, DVec3, Mat3, Mat4, Vec3};
 use laurus_color::ImageDescription;
-use laurus_core::{Corner, Grid, Hold};
+use laurus_core::{Besides, Corner, Grid, Hold};
 use laurus_platform::Size;
 use laurus_render::{
     Effort, Exposure, Finish, Gpu, Lamp, Loader, Material, MeshId, Placing, Placings, Pose, Scene,
@@ -170,6 +170,7 @@ pub fn loaded(loader: &mut Loader, strip: &Strip) -> MeshId {
             indices: &strip.indices,
             material,
             holds: &holds,
+            besides: Besides::NOTHING,
         })
         .expect("a mesh")
 }

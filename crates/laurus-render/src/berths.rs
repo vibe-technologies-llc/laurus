@@ -143,6 +143,7 @@ impl Dressed<'_> {
             first_light: glows.first_light,
             boughs: glows.boughs,
             slot_among_the_boughs: glows.slot,
+            beside: mesh.beside(),
             bottom: [cast.bottom as u32, (cast.bottom >> 32) as u32],
             box_centre: cast.over.centre.to_array(),
             box_halves: cast.over.half.to_array(),

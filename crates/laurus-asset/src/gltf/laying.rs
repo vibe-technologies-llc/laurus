@@ -43,7 +43,7 @@ impl Laying {
             };
         };
         let moved = Moved {
-            turned: turned_by(transform.rotation)
+            turned: turned_by(-transform.rotation)
                 * Mat2::from_diagonal(Vec2::from(transform.scale)),
             by: Vec2::from(transform.offset),
         };

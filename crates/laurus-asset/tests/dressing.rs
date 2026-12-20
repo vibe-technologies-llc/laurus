@@ -233,7 +233,7 @@ fn a_texture_moved_turned_and_scaled_is_read_by_coordinates_that_are() {
         "scale": [2.0, 3.0],
     });
     let moved = json!({ "index": 0, "extensions": { "KHR_texture_transform": transform } });
-    let by_hand = |[right, down]: [f32; 2]| [0.5 - 3.0 * down, 0.25 + 2.0 * right];
+    let by_hand = |[right, down]: [f32; 2]| [0.5 + 3.0 * down, 0.25 - 2.0 * right];
 
     let everywhere = Written::square().drawn(json!({
         "pbrMetallicRoughness": {
@@ -267,6 +267,30 @@ fn a_texture_moved_turned_and_scaled_is_read_by_coordinates_that_are() {
     has_spots(&mesh, 0, |first, _| first);
     has_spots(&mesh, 1, |first, _| by_hand(first));
     has_spots(&mesh, 2, |[right, down], _| [right, down + 0.5]);
+}
+
+#[test]
+fn a_transform_turned_by_a_quarter_takes_the_quadrant_the_extension_says_it_does() {
+    let lower_left_turned_clockwise = json!({
+        "offset": [0, 1],
+        "rotation": std::f32::consts::FRAC_PI_2,
+        "scale": [0.5, 0.5],
+    });
+    let (mesh, _) = Written::square()
+        .drawn(json!({
+            "emissiveTexture": { "index": 0, "extensions": {
+                "KHR_texture_transform": lower_left_turned_clockwise
+            } },
+        }))
+        .made();
+
+    has_spots(&mesh, 0, |[right, down], _| [0.5 * down, 1.0 - 0.5 * right]);
+
+    for corner in mesh.corners.as_chunks().0 {
+        let [right, down] = mesh.grid.unpacked(corner).at;
+
+        assert!((0.0..=0.5).contains(&right) && (0.5..=1.0).contains(&down));
+    }
 }
 
 #[test]

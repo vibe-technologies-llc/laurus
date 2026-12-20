@@ -68,6 +68,6 @@ pub use crate::{
     studio::{Filmed, Sighting, Spent, Studio},
     world::{
         ColoursIn, Cut, Finish, INDEX_OF_GLASS, Inside, Loader, Material, MaterialId, MeshId,
-        Parcel, ParcelId, RoughnessIn, Shape, Texels, TextureId, Textured, World,
+        Parcel, ParcelId, Reflects, RoughnessIn, Shape, Texels, TextureId, Textured, World,
     },
 };

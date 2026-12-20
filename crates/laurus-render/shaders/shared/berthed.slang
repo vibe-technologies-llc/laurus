@@ -27,6 +27,7 @@ public struct Berth
     public uint firstLight;
     public uint boughs;
     public uint slotAmongTheBoughs;
+    public uint beside;
     public uint2 bottom;
     public float3 boxCentre;
     public float3 boxHalves;

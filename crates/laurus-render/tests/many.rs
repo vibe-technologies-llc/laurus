@@ -2,7 +2,7 @@ use std::{iter::repeat_n, time::Duration};
 
 use glam::{DVec3, Mat3, Vec3};
 use laurus_color::ImageDescription;
-use laurus_core::{Corner, Grid};
+use laurus_core::{Besides, Corner, Grid};
 use laurus_platform::Size;
 use laurus_render::{
     Effort, Gpu, Loader, MeshId, Placing, Placings, Scene, Shape, Shot, Sky, Studio, Validation,
@@ -59,6 +59,7 @@ fn ball(loader: &mut Loader, reflects: f32) -> MeshId {
             indices: &indices,
             material,
             holds: &[],
+            besides: Besides::NOTHING,
         })
         .expect("a mesh")
 }

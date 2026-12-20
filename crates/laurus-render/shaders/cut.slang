@@ -6,7 +6,7 @@ import shared.world;
 struct Varying
 {
     float4 position : SV_Position;
-    float2 at : TEXCOORD0;
+    float3 atAndAlpha : TEXCOORD0;
     nointerpolation uint instance : INSTANCE;
 };
 
@@ -19,7 +19,7 @@ Varying vertexMain(uint corner : SV_VertexID, uint number : SV_VulkanInstanceID)
     Varying varying;
 
     varying.position = mul(frame.clipFromWorld, float4(place, 1.0));
-    varying.at = textureAt(instance.corners, corner);
+    varying.atAndAlpha = float3(textureAt(instance.corners, corner), tintedAlphaOf(instance, corner));
     varying.instance = which;
 
     return varying;
@@ -29,13 +29,18 @@ Varying vertexMain(uint corner : SV_VertexID, uint number : SV_VulkanInstanceID)
 uint2 fragmentMain(Varying varying, uint triangle : SV_PrimitiveID) : SV_Target
 {
     Chance chance = Chance.of(uint2(varying.position.xy), frame.index, varying.instance);
+    float2 at = varying.atAndAlpha.xy;
     Reach reach;
 
-    reach.over = ddx(varying.at);
-    reach.under = ddy(varying.at);
+    reach.over = ddx(at);
+    reach.under = ddy(at);
     reach.level = -1.0;
 
-    if (isCutAway(materials[instances[varying.instance].material], varying.at, reach, chance.one()))
+    Material material = materials[instances[varying.instance].material];
+
+    material.colour.a *= varying.atAndAlpha.z;
+
+    if (isCutAway(material, at, reach, chance.one()))
     {
         discard;
     }
