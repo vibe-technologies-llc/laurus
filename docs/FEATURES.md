@@ -226,8 +226,6 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   is played.
 - [S] **Ragdolls, further** (`physics.md`, *Ragdolls*): limbs a `fluid` lifts and a wind pushes, a figure lying limp
   told to who joined a world over the network, and the time it has lain still and a rise half done kept by a save.
-- [S] **The sample car from its seat**: the eyes of who drives `scenes/car.toml` sit inside its opaque cabin and see black.
-  Give the model windows, or move the cabin clear of the seat.
 - [L] **Cloth and things that break**: cloth simulated and drawn over a figure or hung in the world, and a model broken
   into pieces that fall as bodies of their own where it is struck hard enough.
 - [L] **Networking, further** (`net.md`): the transport is there, a host's world is told to who joined it, scripts
@@ -272,17 +270,13 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   hinted and gone to as the file's own are; a fault the running game found (`Faults`) shown on its line beside those
   found as it is written; and the pane opened beside the view rather than among its tabs, where a script opened now
   hides the scene it acts on.
-- [S] **Drag and drop, further** (`editor.md`): a video's `file` takes a model and refuses a video, and a font field takes
-  no drop at all, since the Files pane knows no kind for either; and files carried in from another program show a
-  ghost that names no file, since the platform tells their paths only as they are dropped.
+- [S] **Drag and drop, further** (`editor.md`): a font field takes no drop at all, since the Files pane knows no kind for
+  fonts; and files carried in from another program show a ghost that names no file, since the platform tells their paths
+  only as they are dropped.
 - [M] **A profiler**: where each frame's time went on the processor and on the graphics card, thread by thread and pass
   by pass, kept over a while and looked through in the editor, beyond the Costs pane's averages; and a view of memory,
   what each kind of thing holds on the processor and on the card.
 - [M] **Git in the editor, further** (`git.md`): large binary assets by Git LFS.
-- [S] **A prefab placed for the first time, played at once** (`editor.md`): `Stage::play` folds the scene with the prefabs it
-  was opened with, which the editor never gives it anew, so Play very likely refuses a file placed since ("is placed here and
-  was not read"). It should be given the document's, as the server for agents gives it (`mcp.md`). Seen there, not yet
-  tried in the editor itself.
 - [S] **An id that changes, followed further** (`editor.md`): into other scenes that place this one as a prefab, and into
   saved games.
 - [S] **Things a game made without an id, kept** in the scene as those with one are.
@@ -290,10 +284,6 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [L] **Siblings in an order the person chooses** (`editor.md`, `scene.md`): the scene keeps its entities by id, so a drop
   between rows of the tree says only under which parent it goes and the rows stand in the order of their ids. An order
   written in the scene, with its migration, would let a drop there put it where it was let go.
-- [S] **A prefab made by dragging stands in for what it was made of** (`editor.md`): entities dropped on the Files pane are
-  written as a prefab and stay as they were, where one placing the prefab could take their place in the same deed.
-- [S] **Pictures of videos in the Files pane** (`editor.md`, *The Files pane*): a tile of a WebM showing a frame of it, as
-  one of a picture shows the picture; the pane lists no videos yet.
 - [S] **The look where no picture reaches** (`editor.md`): the question after a crash, the heading of several chosen, the menu of an entity,
   a file carried over the window with its ring and the field it would fill, the line that says what is copied, and pads the system does not know.
   They follow the look in code and have been seen by no one.
