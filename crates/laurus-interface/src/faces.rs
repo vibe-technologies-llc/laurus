@@ -1,3 +1,6 @@
+mod inked;
+mod leftward;
+
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap},
     ops::Range,
@@ -8,8 +11,11 @@ use cosmic_text::{
     Align, Attrs, Buffer, CacheKey, Family, FontSystem, Metrics, Shaping, Wrap,
     fontdb::{Database, ID, Source, Stretch, Style, Weight},
 };
+use unicode_script::{Script, UnicodeScript};
 use unicode_segmentation::UnicodeSegmentation;
 
+pub use self::inked::Inked;
+use self::leftward::each_after_the_one_before;
 use crate::{
     pen::{Letter, Pen},
     sheet::Image,
@@ -25,6 +31,13 @@ const LARGEST: f32 = 2000.0;
 const KEPT_UNSEEN_FOR: u64 = 4;
 const TOUCHES: f32 = 0.5;
 const FARTHEST_ALONG_A_LINE: i32 = 1 << 24;
+const NO_LETTER: u16 = 0;
+
+#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
+pub struct Unwritten {
+    pub letter: char,
+    pub script: &'static str,
+}
 
 #[derive(Clone, Debug)]
 struct Face {
@@ -73,6 +86,16 @@ pub struct Line<'a> {
     pub size: f32,
     pub within: Option<f32>,
     pub across: f32,
+}
+
+impl Face {
+    fn attributes(&self) -> Attrs<'_> {
+        Attrs::new()
+            .family(Family::Name(&self.family))
+            .weight(self.weight)
+            .style(self.style)
+            .stretch(self.stretch)
+    }
 }
 
 impl Cluster {
@@ -169,8 +192,48 @@ impl Shaped {
     }
 }
 
+fn name_in_small(script: Script) -> String {
+    script.full_name().to_lowercase().replace('_', "-")
+}
+
+pub fn is_a_script(name: &str) -> bool {
+    let full: String = name
+        .split('-')
+        .map(|word| {
+            let mut letters = word.chars();
+
+            letters.next().map_or_else(String::new, |first| {
+                format!("{}{}", first.to_uppercase(), letters.as_str())
+            })
+        })
+        .collect::<Vec<_>>()
+        .join("_");
+
+    Script::from_full_name(&full).is_some_and(|script| name_in_small(script) == name)
+}
+
+const fn is_seen(letter: char) -> bool {
+    !matches!(
+        letter,
+        '\0'..=' '
+            | '\u{7f}'..='\u{a0}'
+            | '\u{ad}'
+            | '\u{34f}'
+            | '\u{61c}'
+            | '\u{200b}'..='\u{200f}'
+            | '\u{2028}'..='\u{202f}'
+            | '\u{2060}'..='\u{206f}'
+            | '\u{fe00}'..='\u{fe0f}'
+            | '\u{feff}'
+            | '\u{e0000}'..='\u{e0fff}'
+    )
+}
+
 pub struct Faces {
     system: FontSystem,
+    fonts_of_scripts: BTreeMap<String, String>,
+    unwritten: BTreeSet<&'static str>,
+    newly_unwritten: Vec<Unwritten>,
     pen: Pen,
     faces: BTreeMap<String, Face>,
     lacking: BTreeSet<String>,
@@ -182,6 +245,9 @@ impl Default for Faces {
     fn default() -> Self {
         let mut faces = Self {
             system: FontSystem::new_with_locale_and_db(LOCALE.to_owned(), Database::new()),
+            fonts_of_scripts: BTreeMap::new(),
+            unwritten: BTreeSet::new(),
+            newly_unwritten: Vec::new(),
             pen: Pen::default(),
             faces: BTreeMap::new(),
             lacking: BTreeSet::new(),
@@ -257,6 +323,98 @@ impl Faces {
         std::mem::take(&mut self.lacking)
     }
 
+    pub fn follow_the_fonts_of(&mut self, scripts: &BTreeMap<String, String>) {
+        if self.fonts_of_scripts != *scripts {
+            self.fonts_of_scripts.clone_from(scripts);
+            self.unwritten.clear();
+            self.shaped.clear();
+        }
+    }
+
+    pub fn take_what_no_font_writes(&mut self) -> Vec<Unwritten> {
+        std::mem::take(&mut self.newly_unwritten)
+    }
+
+    fn has(&mut self, face: &Face, letter: char) -> bool {
+        self.system
+            .get_font(face.id, face.weight)
+            .is_some_and(|font| font.as_swash().charmap().map(letter) != NO_LETTER)
+    }
+
+    fn face_of_script(&mut self, script: Script) -> Option<Face> {
+        let file = self.fonts_of_scripts.get(&name_in_small(script))?;
+        let face = self.faces.get(file).cloned();
+
+        if face.is_none() {
+            self.lacking.insert(file.clone());
+        }
+
+        face
+    }
+
+    fn face_for(&mut self, letter: char, own: &Face, before: &Face) -> Face {
+        if !is_seen(letter) || letter.script() == Script::Inherited {
+            return before.clone();
+        }
+
+        if self.has(own, letter) {
+            return own.clone();
+        }
+
+        if let Some(face) = self.face_of_script(letter.script()) {
+            return face;
+        }
+
+        if self.has(before, letter) {
+            return before.clone();
+        }
+
+        let named: Vec<Face> = self
+            .fonts_of_scripts
+            .values()
+            .filter_map(|file| self.faces.get(file).cloned())
+            .collect();
+
+        named
+            .into_iter()
+            .find(|face| self.has(face, letter))
+            .unwrap_or_else(|| own.clone())
+    }
+
+    fn by_font(&mut self, says: &str, own: &Face) -> Vec<(Range<usize>, Face)> {
+        if self.fonts_of_scripts.is_empty() || says.is_ascii() {
+            return vec![(0..says.len(), own.clone())];
+        }
+
+        let mut parts: Vec<(Range<usize>, Face)> = Vec::new();
+        let mut before = own.clone();
+
+        for (at, letter) in says.char_indices() {
+            let face = self.face_for(letter, own, &before);
+            let ends = at + letter.len_utf8();
+
+            match parts.last_mut().filter(|(_, last)| last.id == face.id) {
+                Some((range, _)) => range.end = ends,
+                None => parts.push((at..ends, face.clone())),
+            }
+
+            before = face;
+        }
+
+        parts
+    }
+
+    fn knows_what_is_unwritten(&mut self, letter: Option<char>) {
+        let Some(letter) = letter.filter(|letter| is_seen(*letter)) else {
+            return;
+        };
+        let script = letter.script().full_name();
+
+        if self.lacking.is_empty() && self.unwritten.insert(script) {
+            self.newly_unwritten.push(Unwritten { letter, script });
+        }
+    }
+
     pub fn another_frame(&mut self) {
         let frame = self.frame + 1;
 
@@ -301,11 +459,7 @@ impl Faces {
         else {
             return Shaped::default();
         };
-        let attributes = Attrs::new()
-            .family(Family::Name(&face.family))
-            .weight(face.weight)
-            .style(face.style)
-            .stretch(face.stretch);
+        let parts = self.by_font(&wanted.says, &face);
         let across = match wanted.across {
             0 => Align::Left,
             1 => Align::Center,
@@ -322,9 +476,11 @@ impl Faces {
         } else {
             Wrap::None
         });
-        buffer.set_text(
-            &wanted.says,
-            &attributes,
+        buffer.set_rich_text(
+            parts
+                .iter()
+                .map(|(range, face)| (&wanted.says[range.clone()], face.attributes())),
+            &face.attributes(),
             Shaping::Advanced,
             Some(Align::Left),
         );
@@ -351,11 +507,14 @@ impl Faces {
         let mut glyphs = Vec::new();
         let mut clusters = Vec::new();
         let mut runs_left = false;
+        let mut unwritten = Vec::new();
 
         for run in buffer.layout_runs() {
+            let laid = each_after_the_one_before(run.glyphs.to_vec());
+
             if wanted.within.is_none() && clusters.is_empty() {
                 runs_left = run.rtl;
-                clusters = clustered(run.glyphs.iter().map(|glyph| Cluster {
+                clusters = clustered(laid.iter().map(|glyph| Cluster {
                     of: glyph.start..glyph.end,
                     left: glyph.x,
                     right: glyph.x + glyph.w,
@@ -363,8 +522,13 @@ impl Faces {
                 }));
             }
 
+            unwritten.extend(
+                laid.iter()
+                    .filter(|glyph| glyph.glyph_id == NO_LETTER)
+                    .map(|glyph| run.text.get(glyph.start..glyph.end)?.chars().next()),
+            );
             high = high.max(run.line_top + run.line_height);
-            glyphs.extend(run.glyphs.iter().map(|glyph| {
+            glyphs.extend(laid.iter().map(|glyph| {
                 let placed = glyph.physical((0.0, 0.0), 1.0);
 
                 Glyph {
@@ -373,6 +537,10 @@ impl Faces {
                         .map(|at| at.clamp(-FARTHEST_ALONG_A_LINE, FARTHEST_ALONG_A_LINE)),
                 }
             }));
+        }
+
+        for letter in unwritten {
+            self.knows_what_is_unwritten(letter);
         }
 
         Shaped {

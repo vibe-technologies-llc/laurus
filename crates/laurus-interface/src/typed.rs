@@ -280,6 +280,10 @@ impl Written {
         }
     }
 
+    pub fn wide(&self, shaped: &Shaped) -> f32 {
+        if self.is_a_hint { 0.0 } else { shaped.size[0] }
+    }
+
     pub fn letters_end(&self) -> usize {
         self.stops.last().map_or(0, |stop| stop.said)
     }

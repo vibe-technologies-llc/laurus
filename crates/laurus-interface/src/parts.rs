@@ -1,6 +1,9 @@
 use laurus_scene::Kind;
 
-use crate::easing::{CURVES, Curve, EASED_OUT};
+use crate::{
+    easing::{CURVES, Curve, EASED_OUT},
+    speech::{given::Given, language::Number},
+};
 
 pub const STANDS: [&str; 9] = [
     "top-left",
@@ -59,13 +62,14 @@ laurus_scene::part! {
         opacity: f32 = 0.0, SHARE, "How much it hides what is behind it, from 0 to 1.";
         shines: f32 = 1.0, SHINES, "How many times as bright as white it shines, for a screen that can show more.";
         round: f32 = 0.0, LENGTH, "How round its corners are.";
+        mirrors: bool = true, Kind::Flag, "Whether what it holds, and on the screen where it stands, is mirrored in a language written from right to left.";
     },
-    looks: [stands, holds, gathers, wide, high, share, fills, gap, within, apart, colour, opacity, shines, round]
+    looks: [stands, holds, gathers, wide, high, share, fills, gap, within, apart, colour, opacity, shines, round, mirrors]
 }
 
 laurus_scene::part! {
     "words" => Words says "Words shown in a panel." {
-        says: String = String::new(), Kind::Text, "The words themselves.";
+        says: String = String::new(), Kind::Text, "The words themselves, or where a key is said what stands while no table has it.";
         size: f32 = 24.0, Kind::number(1.0, 1000.0, ""), "How tall the letters are.";
         colour: [f32; 3] = [1.0; 3], Kind::Colour, "The colour of the letters.";
         opacity: f32 = 1.0, SHARE, "How much the letters hide what is behind them, from 0 to 1.";
@@ -73,6 +77,8 @@ laurus_scene::part! {
         stands: String = LEFT.to_owned(), Kind::OneOf(&STANDS), "Which point of the room they are given the words stand at.";
         wraps: bool = true, Kind::Flag, "Whether a line that is too long goes on in the next.";
         font: String = String::new(), Kind::Text, "The font's file; nothing uses the engine's own.";
+        key: String = String::new(), Kind::Text, "The key the words are looked up by in the tables of each language; nothing shows them as they are written.";
+        given: String = String::new(), Kind::Text, "The values the looked up words name in braces, a line each, as coins = 3.";
     },
     looks: [size, colour, opacity, shines, stands, wraps, font]
 }
@@ -117,6 +123,7 @@ laurus_scene::part! {
 laurus_scene::part! {
     "field" => Field says "A line of words that is typed into, beside a button that chooses it." {
         hint: String = String::new(), Kind::Text, "What stands there while it is empty.";
+        hint_key: String = String::new(), Kind::Text, "The key the hint is looked up by in the tables of each language.";
         most: i32 = 64, Kind::number(1.0, MOST_TYPED as f64, ""), "How many letters it holds at most.";
         is_secret: bool = false, Kind::Flag, "Whether what is typed is hidden, as a password is.";
         chosen: [f32; 3] = CHOSEN, Kind::Colour, "The colour behind the letters that are chosen.";
@@ -240,6 +247,7 @@ impl Slider {
 pub struct Followed {
     pub share: f32,
     pub says: Option<String>,
+    pub given: Option<(String, Given)>,
 }
 
 impl Follows {
@@ -247,6 +255,7 @@ impl Follows {
         Followed {
             share: self.share_of(value),
             says: self.says(value),
+            given: Some((self.variable.clone(), Given::Number(self.number(value)))),
         }
     }
 
@@ -254,6 +263,7 @@ impl Follows {
         Followed {
             share: 0.0,
             says: (!self.writes.is_empty()).then(String::new),
+            given: None,
         }
     }
 
@@ -261,23 +271,18 @@ impl Follows {
         Curve::named(&self.eases).unwrap_or_default()
     }
 
+    fn number(&self, value: f64) -> Number {
+        Number {
+            is: value,
+            decimals: Some(self.decimals.clamp(0, MOST_DECIMALS) as usize),
+        }
+    }
+
     fn says(&self, value: f64) -> Option<String> {
-        if self.writes.is_empty() {
-            return None;
-        }
-
-        let decimals = self.decimals.clamp(0, MOST_DECIMALS) as usize;
-        let mut number = format!("{value:.decimals$}");
-
-        if number.starts_with('-')
-            && number
-                .bytes()
-                .all(|byte| matches!(byte, b'-' | b'0' | b'.'))
-        {
-            number.remove(0);
-        }
-
-        Some(self.writes.replace(THE_VALUE, &number))
+        (!self.writes.is_empty()).then(|| {
+            self.writes
+                .replace(THE_VALUE, &self.number(value).plainly())
+        })
     }
 
     pub fn share_of(&self, value: f64) -> f32 {

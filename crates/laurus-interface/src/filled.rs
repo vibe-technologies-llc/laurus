@@ -9,6 +9,7 @@ use crate::{
 pub enum Fill {
     #[default]
     Across,
+    Back,
     Down,
     Up,
     Around,
@@ -42,6 +43,13 @@ impl Fill {
             UP => Self::Up,
             AROUND => Self::Around,
             _ => Self::Across,
+        }
+    }
+
+    pub fn where_it_mirrors(way: &str, mirrors: bool) -> Self {
+        match Self::named(way) {
+            Self::Across if mirrors => Self::Back,
+            way => way,
         }
     }
 }
@@ -110,6 +118,10 @@ impl Filled {
         match self.way {
             Fill::Across => Rect {
                 at: of.at,
+                size: [wide * self.share, high],
+            },
+            Fill::Back => Rect {
+                at: [of.at[0] + wide * (1.0 - self.share), of.at[1]],
                 size: [wide * self.share, high],
             },
             Fill::Down => Rect {
@@ -244,7 +256,7 @@ mod tests {
 
     #[test]
     fn every_way_covers_nothing_at_none_and_all_when_whole() {
-        for way in [Fill::Across, Fill::Down, Fill::Up, Fill::Around] {
+        for way in [Fill::Across, Fill::Back, Fill::Down, Fill::Up, Fill::Around] {
             let none = Filled::new(way, 0.0);
             let whole = Filled::new(way, 1.0);
 

@@ -61,6 +61,8 @@ pub enum Error {
     NoSuchUpscaler { word: String },
     #[error("{word} is no latency; there are low and usual")]
     NoSuchLatency { word: String },
+    #[error("{word} is no language laurus knows; one is said by its code, as en or ar")]
+    NoSuchLanguage { word: String },
     #[error("{word} is no lighting; there are traced and rasterized")]
     NoSuchLighting { word: String },
     #[error("{word} is one word too many")]

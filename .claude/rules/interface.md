@@ -27,7 +27,7 @@ an entity and numbers that rise where something was struck, every look of them f
   says beneath it what runs now in full (`upscaling.md`), the model of DLSS,
   frame rate limit, whether the window fills the screen, whether pictures may tear and latency is kept low (`scene.md`),
   how large words are
-  (below), and beside it whether subtitles are shown, how large and in which language (`video.md`). Native AA is the default. Audio takes its groups from `Volumes`, and what sound is heard through (`sound.md`).
+  (below), the language a game speaks (*Words in every language*), and beside it whether subtitles are shown and how large (`video.md`). Native AA is the default. Audio takes its groups from `Volumes`, and what sound is heard through (`sound.md`).
   Controls lists actions and their directions from the running game, how strongly a pad shakes
   (`RUMBLE`) and whether crouching is held or pressed once (`CROUCH`), which until a person
   chooses is as the one who is played has it.
@@ -184,6 +184,78 @@ bar.share = 0.5
   exactly. The share of a bar or a picture beside it counts the same way. It goes by the game's clock, so it stands still
   while the game is paused, and a value found again after it was missing is shown at once
   (`followed_words_are_written_as_the_part_says_and_count_up_to_land_on_the_value`). While a scene opens nothing counts.
+
+## Words in every language
+
+- **Words are looked up where a part says a `key`, and plain where it does not.** `words.key` stands beside `words.says`,
+  and `field.hint_key` beside `hint`, so what a scene has said all along is shown as written in every language
+  (`a_scene_written_before_there_were_tables_is_laid_as_it_was_in_every_language`,
+  `words_by_a_key_follow_the_language_and_words_as_they_are_written_do_not`). A key was not hidden in a sign at the start
+  of `says`, since a text could then begin with it by chance.
+- **A table is one text file a language**, `words/<code>.toml` (`WORDS`, `file_of`), read as every authored text is
+  (`Vocabulary`): `laurus = "words"`, `version = 1`, then keys. A table of names holds more keys, joined by dots:
+  `[stall]` with `title` is `stall.title`. It is looked for beside the scene, in the project, then in each pack at
+  `packs/<name>/words/`, and the nearest that has a key says it, so a pack brings words and a game may say them otherwise
+  (`a_table_beside_the_scene_is_heeded_before_its_projects_and_that_before_its_packs`). It is not looked for among the
+  person's `sources`, where an export would not find it. Tables are watched and read again off the frame
+  (`WordFiles`, `a_table_written_again_or_anew_is_read_while_the_game_goes_on`). One key that makes no sense is left out and
+  told of, and a table too large or none at all is left out whole
+  (`a_table_that_makes_no_sense_or_is_too_large_is_left_out_and_the_others_are_read`).
+- **The language is the person's** (`LANGUAGE` of the Settings, or the system's), and Settings offers only those the game
+  or its subtitles have. `project.toml` says which one the game is made in, `language = "en"`, English unless said. While a scene is
+  edited, and for a picture of `laurus capture`, that is the one spoken; `--language` and the viewport ask for another
+  (`SpokenIn`).
+- **A key the language lacks is said in the one the game is made in, then in English, then in any that has it**, and one no
+  table has is shown as `says`, or as the key itself where that is empty. Never nothing, and each is told of once
+  (`a_key_one_language_lacks_is_said_in_the_one_the_game_was_made_in_then_english_then_any`,
+  `a_key_no_table_has_shows_what_is_written_or_itself_and_is_told_of_once`). A game with no table of the language asked for speaks the
+  first of that order whole, laid out as that one is and with nothing lacking
+  (`a_language_no_table_is_of_is_not_spoken_and_lacks_nothing`).
+- **Words name values in braces**, `"{coins} coins"`, and a brace that is meant is written twice. They are given by
+  `words.given`, a line each (`coins = 3`), which a script writes with `given(#{ coins: 3 })`, and by a `follows` beside
+  the words, whose variable is a value by its name and counts on as ever, `decimals` and all, while `writes` is for words
+  that have no key (`a_followed_number_is_a_value_the_words_name_and_one_that_is_gone_says_nothing`). A value not
+  given shows as its name in braces and is told of once a game has begun to give them
+  (`a_value_that_is_not_given_is_told_of_once_what_is_shown_was_given_its_values`).
+- **A count has a form for each its language counts by**: a table of `one`, `other` and what else Unicode's CLDR gives that
+  language, `zero`, `two`, `few` and `many`, chosen by the first number `other` names or by the one `by` names. `other` is
+  owed always and stands for a form left out (`a_count_is_said_in_the_form_its_language_has_for_it`). Numbers are
+  written as the language writes them (`a_number_is_written_as_its_language_writes_it`). `icu_plurals` and `icu_decimal`
+  hold both (`dependencies.md`).
+- **The engine's own words are a table like a game's**, `words/en.toml` of `laurus-runtime` under `engine.`
+  (`EngineWords`), so the menus follow the language with everything else, and a game's table says any of them otherwise or
+  in a language laurus has none for
+  (`a_game_says_the_engines_words_in_its_own_way_and_what_it_leaves_is_the_engines`). Only English is there: another
+  is a file beside it and a line in `TABLES`, once somebody can vouch for it. A new setting or action owes its line
+  (`the_english_table_says_all_the_settings_and_actions_show_and_as_the_editor_does`). The editor is English and reads
+  the same table through `in_english`.
+- **All of it changes at once while a game plays.** `Speech`, a resource of the world, is what is asked: laying out looks
+  each key up anew, so nothing shown remembers a language. Scripts hear `speaks(language)` and look up with `words_of`
+  (`script.md`), and the language is on the tape
+  (`a_language_changed_while_a_game_plays_is_shown_heard_by_its_scripts_and_replayed`).
+- **In a language written from right to left the interface is mirrored** (`mirrored.rs`): where a panel stands, the order
+  of a row, the side words begin at and the end a bar or a slider grows from. A panel that is not to be, as a map or a
+  dial, says `mirrors = false`. Plain words in a game with no table never bring it about
+  (`a_row_begins_at_the_right_in_a_language_that_does_and_stands_across_the_screen`,
+  `a_slider_grows_from_the_right_where_it_is_mirrored_and_goes_the_way_it_is_pushed`,
+  `a_game_with_no_words_by_a_key_is_laid_as_ever_whatever_language_is_asked_for`). Left and right of a pad or a key go by
+  sight, in a field too (`a_field_begins_at_the_right_and_its_caret_goes_by_sight`).
+- **Which way a line runs is its language's, not its first letter's**: what is looked up opens with a mark of its direction,
+  and a value that runs the other way is set apart by isolates, so a Latin name in an Arabic line moves nothing around
+  it (`what_runs_otherwise_is_set_apart_and_a_line_runs_as_its_language_does`).
+- **A project names a font for each script it shows**, `fonts.arabic = "fonts/arabic.ttf"`, by the script's Unicode name in
+  small letters. The words' own font writes what it can, that font the rest, and it is read once a letter asks for it
+  (`the_font_of_a_script_is_asked_for_when_a_letter_of_it_is_shown_and_not_before`). An export takes them along
+  (`the_tables_of_words_and_the_fonts_of_their_scripts_go_with_an_export`). No more are built in, since fonts for
+  every script weigh tens of megabytes, and those of the machine are never used, since a game would look otherwise on
+  another. A letter no font has is told of once with its script
+  (`a_letter_no_font_has_is_told_of_once_for_its_script_and_one_that_is_not_seen_never`).
+- **`leftward.rs` puts right what `cosmic-text` 0.19 places wrong**: in a word that runs left and takes two fonts, as Arabic
+  with a Latin exclamation mark, it lays the parts in the order they are written
+  (`a_sign_of_another_font_stays_where_the_letters_of_its_word_run_to`). It goes once a release does so itself.
+- `scenes/market` is a stall in English and Arabic with a count, a value, a field and a bar:
+  `laurus capture scenes/market --language ar` shows it mirrored. Its font holds the letters of its table and no others, so
+  a new word there may need a new font.
 
 ## What eases
 

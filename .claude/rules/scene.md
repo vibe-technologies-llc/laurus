@@ -128,6 +128,9 @@ sound output, mesh and terrain collision assets and travel between regions stay 
   and the engine's own stands in. The editor keeps the line and has no row for it.
 - **`waiting = "panels/opening.toml"` is a panel of the game's own while a scene opens**, a prefab inside the folder as `opens` is
   (*Staging*). A project without it shows the engine's picture alone; the editor keeps the line and has no row for it.
+- **`language = "en"` is the language the game is made in and `fonts.arabic = "fonts/arabic.ttf"` the font of a script**
+  (`interface.md`, *Words in every language*). One laurus does not know is said in the log and left out. The editor keeps
+  the lines and has no row for them.
 - **`laurus new <folder>` and the editor begin one alike** (`Opened::begun`), from a `Template`: scenes, a first
   one, and `models/` with the plain shapes (`asset.md`). `Template::Walk`, which `laurus new` takes, begins with a lit
   ground and a person who walks it; `Template::Empty` with a sky and a view
@@ -545,6 +548,7 @@ renderer never sees an entity, only a number (`whose`) by which what is pointed 
   whose pictures were drawn by a program, nobody's too (`2d.md`).
   `crowd` is walkers crossing a wall of boxes and climbing a stair (`navigation.md`), over the plain models a new
   project is given, which a program makes and so are in `scenes/models/`, nobody's.
+  `market` is a project in two languages (`interface.md`), whose font is a few letters of Noto's under the licence beside it.
 - **A scene opens on a thread of its own** and the window answers all the while: `Session::play`
   starts it, the picture is `Showing::Waiting` until it is done and what draws worlds is compiled
   (`is_ready_for_worlds`), and what was wrong with the

@@ -12,8 +12,8 @@ use bevy_ecs::{
 };
 use laurus_input::{Context, Controls, Input};
 use laurus_interface::{
-    Bar, Button, Field, Follows, Interface, Label, Panel, Picture, Scrolls, Slider, Style, Tick,
-    Wears, Words,
+    Bar, Button, Field, Follows, Interface, Label, Language, Panel, Picture, Scrolls, Slider,
+    Speech, Style, Tick, Wears, Words,
 };
 use laurus_physics::{
     Boat, Body, Fluid, Forms, Hinge, Physics, Rail, Rope, Rudder, Screw, Seating, Socket, Solid,
@@ -72,6 +72,7 @@ use crate::{
     screen::{WINDOW, of_the_window},
     scripts::scripting,
     sound::{Sound, engine::Engine},
+    speech::{self, LastHeard, is_spoken_as_asked, scripts_hear_the_language},
     sprites::{self, flipbooks_show, flipbooks_turn},
     verbs::{PointerHeldBy, SCRIPTED, VERBS, scripts_feel_what_touches},
     walk::{FLYING, flying},
@@ -146,6 +147,7 @@ pub struct Taped {
     pub strokes: Strokes,
     pub crouch_stays: CrouchStays,
     pub unseen: Unseen,
+    pub language: Option<Language>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Resource)]
@@ -213,6 +215,8 @@ impl Default for Game {
         world.init_resource::<Easing>();
         world.init_resource::<Going>();
         world.init_resource::<Chosen>();
+        world.init_resource::<Speech>();
+        world.init_resource::<LastHeard>();
         world.init_resource::<Volumes>();
         world.init_resource::<WhoPlayed>();
         world.init_resource::<Rumbling>();
@@ -301,6 +305,7 @@ impl Default for Game {
         world.resource_mut::<Scripts>().also_know(net::VERBS);
         world.resource_mut::<Scripts>().also_know(motion::VERBS);
         world.resource_mut::<Scripts>().also_know(interface::VERBS);
+        world.resource_mut::<Scripts>().also_know(speech::VERBS);
         world.resource_mut::<Scripts>().also_know(films::VERBS);
         world.resource_mut::<Scripts>().also_know(sprites::VERBS);
         world.resource_mut::<Scripts>().also_know(particles::VERBS);
@@ -392,6 +397,7 @@ impl Default for Game {
         fixed.add_systems(scripts_feel_what_touches.in_set(Scripted::Answers));
         frame.add_systems(
             (
+                scripts_hear_the_language,
                 scripts_begin,
                 players_come_and_go,
                 scripts_hear,
@@ -579,6 +585,7 @@ impl Game {
         self.world.insert_resource(taped.strokes.clone());
         self.world.insert_resource(taped.crouch_stays);
         self.world.insert_resource(taped.unseen.clone());
+        is_spoken_as_asked(&mut self.world, taped.language);
         self.ran(
             taped.passed,
             |_, step| taped.steps.get(step).cloned().unwrap_or_default(),
@@ -632,6 +639,7 @@ impl Game {
         let frame = asked_of_the_frame(self);
         let pointing = *self.world.resource::<Pointing>();
         let unseen = self.world.resource::<Unseen>().clone();
+        let language = self.world.resource::<Speech>().asked();
         let mut clock = self.world.resource_mut::<Clock>();
 
         clock.passed = passed;
@@ -657,6 +665,7 @@ impl Game {
             strokes,
             crouch_stays,
             unseen,
+            language,
         }
     }
 

@@ -139,6 +139,9 @@ const FILMS: &[&str] = &[
     "a_film_of_any_bytes_is_shown_or_refused",
     "a_sequence_of_any_bytes_is_read_or_refused",
 ];
+const TABLES_OF_WORDS: &[&str] = &["a_table_of_any_words_is_said_in_any_language_or_refused"];
+const VALUES_OF_WORDS: &[&str] =
+    &["values_of_any_text_are_read_back_as_they_are_written_or_refused"];
 const SUBTITLES: &[&str] = &["subtitles_of_any_text_are_read_and_written_as_the_same_or_refused"];
 
 const DECODERS: &[(&str, Answer<'static, Why>)] = &[
@@ -264,6 +267,18 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
     ("laurus-net/src/lobby.rs", TriedBy(LOBBIES)),
     ("laurus-net/src/wire.rs", TriedBy(DATAGRAMS)),
     ("laurus-interface/src/pen.rs", TriedBy(FONTS)),
+    (
+        "laurus-interface/src/speech/given.rs",
+        TriedBy(VALUES_OF_WORDS),
+    ),
+    (
+        "laurus-interface/src/speech/language.rs",
+        TriedBy(TABLES_OF_WORDS),
+    ),
+    (
+        "laurus-interface/src/speech/vocabulary.rs",
+        TriedBy(TABLES_OF_WORDS),
+    ),
     ("laurus-interface/src/typed.rs", TriedBy(WORDS)),
     ("laurus-pe/src/image.rs", TriedBy(LIBRARIES_OF_OTHERS)),
     ("laurus-pe/src/module.rs", TriedBy(LIBRARIES_OF_OTHERS)),
@@ -331,6 +346,7 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
     ("laurus-runtime/src/saves.rs", TriedBy(SAVES)),
     ("laurus-runtime/src/scripts.rs", TriedBy(SCRIPTS)),
     ("laurus-runtime/src/settings.rs", TriedBy(PREFERENCES)),
+    ("laurus-runtime/src/speech.rs", TriedBy(TABLES_OF_WORDS)),
     ("laurus-runtime/src/subtitles.rs", TriedBy(SUBTITLES)),
     (
         "laurus-runtime/src/upscaling.rs",

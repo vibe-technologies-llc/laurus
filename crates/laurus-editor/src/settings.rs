@@ -259,7 +259,7 @@ impl Settings {
                     let (step, steps) = naming.step();
 
                     ui.horizontal(|ui| {
-                        ui.colored_label(look::ACCENT, naming.asks());
+                        ui.colored_label(look::ACCENT, naming.asks().to_string());
                         ui.weak(format!("{step} of {steps}. {HOW_TO_GO_ON}"));
                     });
                 } else if let Some(capture) = &self.listening {
@@ -384,7 +384,7 @@ impl Settings {
                 ui.horizontal(|ui| {
                     ui.label(setting.title());
                     ui.strong(shown_in(stage, setting, value));
-                    ui.weak(reason);
+                    ui.weak(reason.to_string());
                 });
 
                 if let Some(stage) = stage.filter(|_| setting == UPSCALER) {
@@ -399,7 +399,7 @@ impl Settings {
                 .filter(|_| setting == UPSCALER);
 
             if let Some(unavailable) = unavailable {
-                ui.weak(unavailable.reason());
+                ui.weak(unavailable.reason().to_string());
             }
 
             if let Some(value) = row(ui, setting, value, stage.filter(|_| game)) {

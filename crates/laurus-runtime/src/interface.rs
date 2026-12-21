@@ -22,7 +22,8 @@ use laurus_asset::files;
 use laurus_color::{Matrix, Primaries, Transfer};
 use laurus_input::{Context, Input, Reads, Source};
 use laurus_interface::{
-    Button, Eye as Eyes, Interface, PictureId, Run, Seen, Source as From, Way, Words, WritesAt,
+    Button, Eye as Eyes, Inked, Interface, PictureId, Run, Seen, Source as From, Speech, Unwritten,
+    Way, Words, WritesAt,
 };
 use laurus_platform::{
     Button as PointerButton, Event, Key, PadButton, Position, Side, Size, Way as Leaning, Writing,
@@ -281,11 +282,12 @@ impl Hearing<'_> {
     fn the_keyboard_follows(&mut self, pointing: &Pointing) {
         let typed_in = self.interface.typed_in();
         let by_a_pad = *self.world.resource::<LastPress>() == LastPress::Pad;
+        let speech = self.world.get_resource_or_init::<Speech>().clone();
 
         let room = self
             .world
             .resource_scope(|_, mut keyboard: Mut<'_, Keyboard>| {
-                keyboard.follows(typed_in, by_a_pad, pointing);
+                keyboard.follows(typed_in, by_a_pad, pointing, &speech);
                 keyboard.room_below(pointing.screen)
             });
         let bound = &mut self.world.resource_mut::<Bound>().0;
@@ -337,6 +339,20 @@ fn says_what_is_unworn(interface: &mut Interface) {
     }
 }
 
+pub(crate) fn says_what_is_not_said(interface: &mut Interface) {
+    for unsaid in interface.take_what_is_newly_unsaid() {
+        tracing::warn!("{unsaid}");
+    }
+
+    for Unwritten { letter, script } in interface.take_what_no_font_writes() {
+        tracing::warn!(
+            %letter,
+            script,
+            "no font has a letter that is shown; a project names one for a script under fonts"
+        );
+    }
+}
+
 fn is_told(world: &mut World, button: Entity) {
     let what = world
         .get::<Button>(button)
@@ -360,6 +376,7 @@ pub fn the_interface_hears(world: &mut World) {
         interface.writes_larger(pointing.words_are_larger_by);
         interface.lays_out(world, pointing.screen, &eye);
         says_what_is_unworn(&mut interface);
+        says_what_is_not_said(&mut interface);
 
         if !interface.takes_the_keys() {
             world.resource_mut::<Bound>().0.leave(INTERFACE);
@@ -630,6 +647,23 @@ impl Screen {
         }
     }
 
+    pub fn inks(&self, world: &mut World, speech: &Speech, (says, size): (&str, f32)) -> Inked {
+        let mut interface = world.resource_mut::<Interface>();
+
+        let inked = interface.inks(says, size, speech);
+        let lacking = interface.fonts_lacking();
+
+        if lacking.is_empty() {
+            return inked;
+        }
+
+        for file in &lacking {
+            self.brings_a_font(file, &mut interface);
+        }
+
+        interface.inks(says, size, speech)
+    }
+
     pub fn shows(&mut self, world: &mut World, world_in: Area, view: &View) -> Result<()> {
         self.shows_seen_from(world, world_in, Some(*view))
     }
@@ -689,6 +723,7 @@ impl Screen {
 
             interface.lays_out(world, size, &eye);
             says_what_is_unworn(&mut interface);
+            says_what_is_not_said(&mut interface);
 
             for lacking in interface.pictures_lacking() {
                 self.eye.on(&lacking.file);
@@ -703,6 +738,7 @@ impl Screen {
                 }
 
                 interface.lays_out(world, size, &eye);
+                says_what_is_not_said(&mut interface);
             }
 
             let to_bt709 = Primaries::WORKING.to(Primaries::BT709);
@@ -734,8 +770,10 @@ impl Screen {
         let to_bt709 = Primaries::WORKING.to(Primaries::BT709);
         let size = [world_in.size.width, world_in.size.height];
 
-        if let Some(said) = captions.shows(size, &|colour, opacity| ink(to_bt709, colour, opacity))
-        {
+        let ink = |colour, opacity| ink(to_bt709, colour, opacity);
+        let brings = |file: &str, interface: &mut Interface| self.brings_a_font(file, interface);
+
+        if let Some(said) = captions.shows(size, &ink, &brings) {
             self.subtitles_sheet_shown = self.takes_on(
                 said,
                 world_in,

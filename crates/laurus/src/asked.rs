@@ -6,7 +6,8 @@ use std::{
 };
 
 use laurus_runtime::{
-    Aspect, Brand, Latency, Lighting, MeetingCode, PORT, Plant, Role, UpscaledBy,
+    Aspect, Brand, Language, Latency, Lighting, MeetingCode, PORT, Plant, Role, UpscaledBy,
+    settings::understood,
 };
 
 use crate::error::{Error, Result};
@@ -27,7 +28,7 @@ const LONGEST_PLAYED: Duration = Duration::from_secs(3600);
 
 pub const HELP: &str =
     "laurus [scene] [--frames n] [--view name] [--shows aspect] [--upscaler dlss|fsr|xess|laurus]
-       [--latency low|usual] [--unpaced] [--rendezvous address:port] [--hosts [--port n] | --join address:port|code]
+       [--language code] [--latency low|usual] [--unpaced] [--rendezvous address:port] [--hosts [--port n] | --join address:port|code]
 laurus serve <scene> [--port n]
 laurus rendezvous [--port n]
 laurus new <folder>
@@ -39,7 +40,7 @@ laurus mcp [project]
 laurus capture <scene> [--view name] [--frames n] [--size WxH] [--hdr] [--out file.png]
                [--walking metres-a-second] [--traced percent] [--times] [--scored] [--after seconds]
                [--shows aspect] [--memory megabytes] [--upscaler dlss|fsr|xess|laurus]
-               [--lighting traced|rasterized] [--graph file.txt]
+               [--lighting traced|rasterized] [--language code] [--graph file.txt]
 laurus dlss <folder>
 laurus fsr <folder>
 laurus xess <folder>
@@ -106,6 +107,8 @@ With --after the game of the scene is played for so long before it is looked at.
 With --lighting it is lit as asked and not as its project says: traced, or rasterized, where
 the sun and the lamps cast shadows from maps of what they see and the sky lights what faces it.
 With --times it is also told how many lamps were lit so and how many of them by maps.
+With --language its words are said in that language, as ar or pl. A capture says them otherwise in
+the one its project is made in, and a game in a window in the one of its settings or the system.
 With --shows one aspect of the picture is shown, as its normals or its roughness; aspects
 lists them. In a window F3 goes through them, F2 puts them beside the picture and F4
 shows the picture again. F11 fills the screen with the window and takes it back.
@@ -261,6 +264,7 @@ pub enum Asked {
         shows: Option<Aspect>,
         upscaler: Option<UpscaledBy>,
         latency: Option<Latency>,
+        language: Option<Language>,
     },
 
     Capture {
@@ -278,6 +282,7 @@ pub enum Asked {
         memory: Option<u64>,
         upscaler: Option<UpscaledBy>,
         lighting: Option<Lighting>,
+        language: Option<Language>,
         graph: Option<PathBuf>,
         into: PathBuf,
     },
@@ -301,6 +306,7 @@ struct Options {
     upscaler: Option<UpscaledBy>,
     latency: Option<Latency>,
     lighting: Option<Lighting>,
+    language: Option<Language>,
     graph: Option<PathBuf>,
     reference: Option<PathBuf>,
     definitions: Option<PathBuf>,
@@ -530,6 +536,13 @@ impl Options {
                         Some(Lighting::named(&asked).ok_or(Error::NoSuchLighting { word: asked })?);
                 }
 
+                "--language" => {
+                    let asked = value()?;
+
+                    options.language =
+                        Some(understood(&asked).ok_or(Error::NoSuchLanguage { word: asked })?);
+                }
+
                 "--traced" => {
                     let asked = value()?;
 
@@ -624,6 +637,7 @@ impl Asked {
                 shows: options.shows,
                 upscaler: options.upscaler,
                 latency: options.latency,
+                language: options.language,
             }),
 
             ["dlss", from] => Ok(Self::TakeIn {
@@ -686,6 +700,7 @@ impl Asked {
                 memory: options.memory,
                 upscaler: options.upscaler,
                 lighting: options.lighting,
+                language: options.language,
                 graph: options.graph,
                 into: options.out.unwrap_or_else(|| {
                     Path::new(Path::new(named).file_stem().unwrap_or_default())
@@ -703,6 +718,7 @@ impl Asked {
                 shows: options.shows,
                 upscaler: options.upscaler,
                 latency: options.latency,
+                language: options.language,
             }),
 
             [_, extra, ..] => Err(Error::OneWordTooMany {
@@ -737,6 +753,7 @@ mod tests {
             shows: None,
             upscaler: None,
             latency: None,
+            language: None,
         };
 
         assert_eq!(asked("bistro").unwrap(), window("scenes/bistro.toml"));
@@ -910,6 +927,21 @@ mod tests {
     }
 
     #[test]
+    fn a_language_is_said_by_its_code_and_one_that_is_not_known_is_refused() {
+        assert!(matches!(
+            asked("bistro --language iw"),
+            Ok(Asked::Window {
+                language: Some("he"),
+                ..
+            })
+        ));
+        assert!(matches!(
+            asked("capture bistro --language klingon"),
+            Err(Error::NoSuchLanguage { word }) if word == "klingon"
+        ));
+    }
+
+    #[test]
     fn a_capture_is_lit_as_its_project_says_unless_asked_and_nothing_else_is_a_lighting() {
         let lighting = |line| match asked(line) {
             Ok(Asked::Capture { lighting, .. }) => lighting,
@@ -930,7 +962,7 @@ mod tests {
     #[test]
     fn a_capture_takes_its_options_in_any_order() {
         assert_eq!(
-            asked("capture --size 64x32 bistro --hdr --frames 8 --view Camera --out a.png --walking 1.5 --times --scored --traced 50 --after 2.5 --shows mirrored-colour --memory 4096 --upscaler laurus --lighting rasterized --graph a.txt")
+            asked("capture --size 64x32 bistro --hdr --frames 8 --view Camera --out a.png --walking 1.5 --times --scored --traced 50 --after 2.5 --shows mirrored-colour --memory 4096 --upscaler laurus --lighting rasterized --language AR --graph a.txt")
                 .unwrap(),
             Asked::Capture {
                 scene: PathBuf::from("scenes/bistro.toml"),
@@ -947,6 +979,7 @@ mod tests {
                 memory: Some(4096),
                 upscaler: Some(UpscaledBy::Laurus),
                 lighting: Some(Lighting::Rasterized),
+                language: Some("ar"),
                 graph: Some(PathBuf::from("a.txt")),
                 into: PathBuf::from("a.png"),
             }

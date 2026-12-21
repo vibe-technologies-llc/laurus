@@ -25,7 +25,7 @@ Rules live in `.claude/rules/` and load where their `paths:` match:
 | `script.md` | `laurus-script`, `laurus-runtime`, `scenes` | the seam scripts come through, hooks, variables, handles and verbs, what a script may take, reload |
 | `physics.md` | `laurus-physics`, `laurus-runtime`, `scenes` | solid shapes, loose and led bodies, what has the last word on a place, solid models, the walk and the person, vehicles, boats and their seats, ragdolls |
 | `navigation.md` | `laurus-navigation`, navigation in `laurus-runtime`, `scenes` | where walkers can stand, laid in tiles around who needs them; ways over it, crowds that step around one another, walkers sent somewhere and scripts that send them |
-| `interface.md` | `laurus-interface`, `laurus-runtime`, `scenes` | panels, words, pictures, labels and buttons as parts, their layout, how buttons are heard, fonts |
+| `interface.md` | `laurus-interface`, `laurus-runtime`, `scenes` | panels, words, pictures, labels and buttons as parts, their layout, how buttons are heard, words in every language and fonts for them |
 | `editor.md` | `laurus-editor` | the document and its deeds, the frame of the editor, the toolkit and what it is drawn by, the viewport and its handles, how the editor is tested and looked at |
 | `mcp.md` | the server in `laurus-editor`, `laurus` | an AI agent at work on a project over the Model Context Protocol: the conversation, the tools, one deed a call, what is seen and played, paths, what is never said |
 | `git.md` | `laurus-git`, git in `laurus-editor` | a project's repository: what changed, committing, moving the working files, merging and its conflicts, pulling and pushing and over what, the Git pane |
@@ -202,7 +202,7 @@ Decided; do not propose again without new evidence.
   (`scene.md`, `asset.md`); `-- mcp [project]` lets an AI agent work on one over standard input and output (`mcp.md`); `-- hills <file.png>` makes a picture of hills for a terrain (`terrain.md`) and
   `-- plant <what> <file.glb>` a plant to strew over it (`plants.md`); `-- dlss <folder>`, `-- fsr <folder>` and `-- xess <folder>` take NVIDIA's, AMD's and Intel's upscalers in from where they were downloaded (`upscaling.md`); `-- capture <scene>`
   writes a PNG of one, which is how a change to the picture is looked at (`scene.md`), with
-  `--shows <aspect>` of one part of it alone (`render.md`), `--lighting rasterized` lit by raster and not by paths and `--graph <file>` for what its graph did, and
+  `--shows <aspect>` of one part of it alone (`render.md`), `--lighting rasterized` lit by raster and not by paths, `--language ar` in a language of its tables and `--graph <file>` for what its graph did, and
   `-- scripting` prints what scripts can do, `--reference <folder>` writes it with an example of each as Markdown and
   HTML and `--definitions <folder>` as rhai's definitions for an editor's language server (`script.md`).
 - `cargo run --release -p laurus-editor -- <scene>` edits one, and with none it opens on the hub; `--picture file.png`

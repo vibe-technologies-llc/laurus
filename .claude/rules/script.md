@@ -224,6 +224,11 @@ it, so a key the walk uses is not heard by a script meanwhile.
 - A plugin calls `ask_for_players` and `send_away` of `Bound`'s controls and reads `asked.0.of(player)`
   (`a_plugin_asks_for_several_and_reads_each_of_them`).
 
+**`words_of(key)` and `words_of(key, #{ coins: 3 })` look words up** in the language the game speaks (`interface.md`, *Words in
+every language*), for a text a script makes itself; what a part shows by its `key` follows alone. `given(#{ coins: 3 })`
+writes values as `words.given` holds them, `language()` is the code of the language, and the hook `speaks(language)` is
+called of every script once it changes, or once a table was written again. They are `VERBS` of `scripted.rs`.
+
 **`rumble(low, high, seconds)` shakes the pad that is played with**, the slow motor and the quick one from 0 to 1, and `rumble(low, high,
 seconds, player)` that player's alone; a plugin calls `feels` or `is_felt_by` of `Rumbling`. Several at once are the strongest of each motor, so one asked for every frame adds up to
 nothing more. It ends with the game's pause, when the window loses the keyboard, in the settings and with the scene, and is not

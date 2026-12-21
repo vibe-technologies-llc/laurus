@@ -1,4 +1,5 @@
 use std::{
+    collections::BTreeMap,
     ops::RangeInclusive,
     path::{Component, Path},
 };
@@ -25,6 +26,8 @@ const FILLS_THE_SCREEN: &str = "fills_the_screen";
 const PACKS: &str = "packs";
 const LONGEST_NAME_OF_A_PACK: usize = 64;
 const LIGHTING: &str = "lighting";
+const LANGUAGE: &str = "language";
+const FONTS: &str = "fonts";
 const TRACED: &str = "traced";
 const RASTERIZED: &str = "rasterized";
 
@@ -48,6 +51,8 @@ pub struct Project {
     pub window: Windowed,
     pub bindings: Table,
     pub packs: Vec<String>,
+    pub language: Option<String>,
+    pub fonts: BTreeMap<String, String>,
     besides: Table,
 }
 
@@ -71,6 +76,8 @@ impl Default for Project {
             window: Windowed::default(),
             bindings: Table::new(),
             packs: Vec::new(),
+            language: None,
+            fonts: BTreeMap::new(),
             besides: Table::new(),
         }
     }
@@ -154,19 +161,31 @@ fn table(said: Value) -> Option<Table> {
 }
 
 fn file_within(says: &mut Table, key: &'static str) -> Result<Option<String>> {
-    let file = said(says, key, text)?;
+    said(says, key, text)?.map(staying_within).transpose()
+}
 
-    if let Some(path) = &file {
-        let stays = Path::new(path)
-            .components()
-            .all(|part| matches!(part, Component::Normal(_) | Component::CurDir));
+fn staying_within(path: String) -> Result<String> {
+    let stays = Path::new(&path)
+        .components()
+        .all(|part| matches!(part, Component::Normal(_) | Component::CurDir));
 
-        if !stays {
-            return Err(Error::LeadsOut { path: path.clone() });
-        }
+    if stays {
+        Ok(path)
+    } else {
+        Err(Error::LeadsOut { path })
     }
+}
 
-    Ok(file)
+fn files_by_name(says: &mut Table, key: &'static str) -> Result<BTreeMap<String, String>> {
+    said(says, key, table)?
+        .unwrap_or_default()
+        .into_iter()
+        .map(|(name, file)| {
+            let file = text(file).ok_or(Error::SaysWrong { kind: KIND, key })?;
+
+            Ok((name, staying_within(file)?))
+        })
+        .collect()
 }
 
 pub fn frames_a_second(said: &Value) -> Option<f32> {
@@ -239,6 +258,7 @@ impl Project {
         let icon = file_within(&mut says, ICON)?;
         let waiting = file_within(&mut says, WAITING)?;
         let window = said(&mut says, WINDOW, table)?.unwrap_or_default();
+        let fonts = files_by_name(&mut says, FONTS)?;
 
         Ok(Self {
             name: said(&mut says, NAME, text)?.unwrap_or_default(),
@@ -251,24 +271,32 @@ impl Project {
             window: Windowed::read(window)?,
             bindings: said(&mut says, BINDINGS, table)?.unwrap_or_default(),
             packs: said(&mut says, PACKS, packs)?.unwrap_or_default(),
+            language: said(&mut says, LANGUAGE, text)?,
+            fonts,
             besides: says,
         })
     }
 
     pub fn written(&self) -> String {
+        let fonts = self
+            .fonts
+            .iter()
+            .map(|(script, file)| (script.clone(), Value::String(file.clone())));
         let tables = [
             (WINDOW, self.window.written()),
             (BINDINGS, self.bindings.clone()),
+            (FONTS, fonts.collect()),
         ];
         let mut says = Table::from_iter([(NAME.to_owned(), Value::String(self.name.clone()))]);
 
-        for (key, file) in [
+        for (key, said) in [
             (OPENS, &self.opens),
             (ICON, &self.icon),
             (WAITING, &self.waiting),
+            (LANGUAGE, &self.language),
         ] {
-            if let Some(file) = file {
-                says.insert(key.to_owned(), Value::String(file.clone()));
+            if let Some(said) = said {
+                says.insert(key.to_owned(), Value::String(said.clone()));
             }
         }
 
@@ -414,6 +442,9 @@ leap = ["KeyJ"]
             ("packs = [3]", "packs"),
             ("packs = [\"../forest\"]", "packs"),
             ("packs = [\"forest\", \"forest\"]", "packs"),
+            ("language = 7", "language"),
+            ("fonts = \"arabic.ttf\"", "fonts"),
+            ("fonts.arabic = [\"arabic.ttf\"]", "fonts"),
         ] {
             assert!(
                 matches!(read(wrong), Err(Error::SaysWrong { key, .. }) if key == of),
@@ -428,6 +459,8 @@ leap = ["KeyJ"]
             ("icon", "/etc/icon.png"),
             ("waiting", "../waiting.toml"),
             ("waiting", "/etc/waiting.toml"),
+            ("fonts.arabic", "../arabic.ttf"),
+            ("fonts.arabic", "/etc/arabic.ttf"),
         ] {
             assert!(matches!(
                 read(&format!("{key} = \"{file}\"")),
@@ -447,6 +480,21 @@ leap = ["KeyJ"]
         assert!(project.packs.is_empty());
         assert!(!written.contains("packs"), "{written}");
         assert_eq!(Project::read(&written).expect("a project"), project);
+    }
+
+    #[test]
+    fn a_project_says_the_language_it_is_made_in_and_a_font_for_each_script() {
+        let text = "laurus = \"project\"\nversion = 2\nname = \"Letters\"\nlanguage = \"pl\"\n\n[fonts]\narabic = \"fonts/arabic.ttf\"\nhebrew = \"fonts/hebrew.ttf\"\n";
+
+        let project = Project::read(text).expect("a project");
+
+        assert_eq!(project.language.as_deref(), Some("pl"));
+        assert_eq!(project.fonts["arabic"], "fonts/arabic.ttf");
+        assert_eq!(project.fonts.len(), 2);
+        assert_eq!(
+            Project::read(&project.written()).expect("a project"),
+            project
+        );
     }
 
     #[test]

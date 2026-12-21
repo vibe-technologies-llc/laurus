@@ -1,0 +1,40 @@
+laurus = "words"
+version = 1
+
+[stall]
+title = "السوق"
+apples = "تفاح"
+eat = "كُل واحدة"
+leave = "غادر السوق"
+
+[stall.buy]
+zero = "خذها بلا ثمن"
+one = "اشترِ بقطعة واحدة"
+two = "اشترِ بقطعتين"
+few = "اشترِ بثمن {price} قطع"
+many = "اشترِ بثمن {price} قطعة"
+other = "اشترِ بثمن {price} قطعة"
+
+[who]
+hint = "ما اسمك؟"
+welcome = "أهلًا بك يا {who}!"
+stranger = "أهلًا بك أيها الغريب!"
+
+[coins.have]
+zero = "ليس معك نقود"
+one = "معك قطعة نقدية واحدة"
+two = "معك قطعتان نقديتان"
+few = "معك {coins} قطع نقدية"
+many = "معك {coins} قطعة نقدية"
+other = "معك {coins} قطعة نقدية"
+
+[basket]
+title = "السلة"
+
+[basket.holds]
+zero = "ليس فيها شيء"
+one = "فيها تفاحة واحدة"
+two = "فيها تفاحتان"
+few = "فيها {apples} تفاحات"
+many = "فيها {apples} تفاحة"
+other = "فيها {apples} تفاحة"

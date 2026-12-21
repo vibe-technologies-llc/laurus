@@ -3,6 +3,7 @@ use std::time::Duration;
 use laurus_asset::write_whole;
 use laurus_audio::HeardThrough;
 use laurus_input::Binding;
+use laurus_interface::{Given, Inked, Language, Speech};
 use laurus_platform::{Rumble, WiredPad, Wirings};
 use laurus_render::{Effort, Gpu, MadeWhole, Renderer};
 
@@ -20,8 +21,15 @@ use crate::{
         RATE, RUMBLE, SPEED, SUBTITLE_SIZE, SUBTITLES, Setting, UPSCALER, WORDS, effort,
         heard_through, language, times_larger,
     },
+    speech::{
+        SpokenIn,
+        engine::{EngineWords, in_english},
+        is_spoken_in,
+    },
     subtitles::Asked,
-    upscaling::{MAY_RUN_ANOTHER_MODEL, Requested, Unavailable, UpscaledBy},
+    upscaling::{
+        MAY_RUN_ANOTHER_MODEL, NOTHING_YET, NOW_RUNNING, Requested, Unavailable, UpscaledBy,
+    },
     verbs::player,
 };
 
@@ -95,8 +103,51 @@ impl Stage {
         Asked {
             on: self.setting(SUBTITLES) != 0.0,
             larger: times_larger(self.setting(SUBTITLE_SIZE)),
-            language: language(self.setting(LANGUAGE)),
+            language: match self.spoken {
+                SpokenIn::WhatThePersonChose => language(self.setting(LANGUAGE)),
+                SpokenIn::WhatItIsMadeIn => Some(self.made_in()),
+                SpokenIn::This(language) => Some(language),
+            },
         }
+    }
+
+    pub fn speaks(&mut self, spoken: SpokenIn) {
+        self.spoken = spoken;
+        self.follow_the_language();
+    }
+
+    pub(crate) const fn speech(&self) -> &Speech {
+        self.words.speech()
+    }
+
+    pub(crate) const fn made_in(&self) -> Language {
+        self.words.made_in()
+    }
+
+    pub fn speech_as_asked(&self) -> Speech {
+        let played_by = (!self.is_still()).then_some(&self.preferences);
+
+        self.speech()
+            .speaking(self.words.asked_for(self.spoken, played_by))
+    }
+
+    pub fn inks(&mut self, says: &str, size: f32) -> Inked {
+        let speech = self.speech_as_asked();
+
+        self.screen
+            .inks(&mut self.game.world, &speech, (says, size))
+    }
+
+    pub(crate) fn follow_the_language(&mut self) {
+        let speech = self.speech_as_asked();
+
+        is_spoken_in(&mut self.game.world, speech);
+    }
+
+    fn may_speak(&self, language: Language) -> bool {
+        let spoken = self.speech().languages_of_the_game();
+
+        spoken.is_empty() || spoken.contains(&language) || self.captions.are_said_in(language)
     }
 
     pub(crate) fn heard_through(&self) -> HeardThrough {
@@ -123,7 +174,7 @@ impl Stage {
         self.upscaling.failure
     }
 
-    pub fn unavailable(&self, setting: Setting) -> Option<&'static str> {
+    pub fn unavailable(&self, setting: Setting) -> Option<EngineWords> {
         if setting == UPSCALER {
             return self
                 .upscaling
@@ -144,7 +195,11 @@ impl Stage {
     }
 
     pub fn shown(&self, setting: Setting, value: f32) -> String {
-        let shown = setting.shown(value);
+        self.shown_by(in_english(), setting, value)
+    }
+
+    pub(crate) fn shown_by(&self, speech: &Speech, setting: Setting, value: f32) -> String {
+        let shown = setting.shown_by(speech, value);
 
         match self.upscaling.mode_of_dlss() {
             Some(mode) if setting == MODEL && value == MODEL.default => {
@@ -156,6 +211,10 @@ impl Stage {
     }
 
     pub fn offers(&self, setting: Setting, value: f32) -> bool {
+        if setting == LANGUAGE {
+            return language(value).is_none_or(|language| self.may_speak(language));
+        }
+
         setting != UPSCALER
             || UpscaledBy::ALL
                 .get(value as usize)
@@ -166,7 +225,10 @@ impl Stage {
         let chosen = self.setting(setting);
 
         if setting != UPSCALER {
-            return (chosen + 1.0) % choices as f32;
+            return (1..=choices)
+                .map(|on| ((chosen as usize + on) % choices) as f32)
+                .find(|next| self.offers(setting, *next))
+                .unwrap_or(chosen);
         }
 
         let next = self
@@ -181,14 +243,27 @@ impl Stage {
     }
 
     pub fn said_of_what_upscales(&self) -> impl Iterator<Item = String> {
+        self.said_of_what_upscales_by(in_english())
+    }
+
+    pub(crate) fn said_of_what_upscales_by(
+        &self,
+        speech: &Speech,
+    ) -> impl Iterator<Item = String> + use<> {
+        let made_whole = &self.upscaling.made_whole;
+
+        let what = match made_whole {
+            MadeWhole::NothingYet => NOTHING_YET.said_by(speech),
+            MadeWhole::ByLaurus | MadeWhole::By(_) => made_whole.to_string(),
+        };
+        let running =
+            NOW_RUNNING.said_with(speech, &[("what".to_owned(), Given::Text(what))].into());
         let doubt = self
             .upscaling
             .may_run_another_model()
-            .then(|| MAY_RUN_ANOTHER_MODEL.to_owned());
+            .then(|| MAY_RUN_ANOTHER_MODEL.said_by(speech));
 
-        [format!("Now running: {}", self.upscaling.made_whole)]
-            .into_iter()
-            .chain(doubt)
+        [running].into_iter().chain(doubt)
     }
 
     pub(crate) fn follow_the_upscaler(&mut self, renderer: &mut Renderer) -> bool {

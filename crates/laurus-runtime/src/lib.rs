@@ -104,6 +104,8 @@ mod session;
 pub mod settings;
 #[cfg(target_os = "linux")]
 mod sound;
+#[cfg(target_os = "linux")]
+mod speech;
 mod sprites;
 #[cfg(target_os = "linux")]
 mod stage;
@@ -124,7 +126,9 @@ mod water;
 
 pub use laurus_asset::{Plant, Stale, Swept, Why};
 pub use laurus_input::{Binding, Player, Source};
-pub use laurus_interface::{FoundStyle, INTER, Style, Styles, Wears};
+pub use laurus_interface::{
+    Answer, FoundStyle, INTER, Inked, Lack, Language, Speech, Style, Styles, Wears, values_read,
+};
 pub use laurus_net::{Code as MeetingCode, Key as NetworkKey, PublicKey};
 pub use laurus_physics::{
     Allows, Bulk, Contour, End, Hold, Joint, Sliding, Swinging, Tread, Turning,
@@ -185,6 +189,7 @@ pub use crate::{
     serving::{MeetingPlace, Server, key_of_this_person, rendezvous_of_this_person},
     session::{Session, Step},
     sound::{Sound, engine::Engine},
+    speech::{SpokenIn, engine::EngineWords, is_a_table_of_words},
     stage::{Felt, Folders, Given, InPixels, PanelThere, PointedOut, Preview, Reach, Stage, Touch},
     upscaling::{Unavailable, UpscaledBy, Upscalers, upscaler_taken_in, upscalers_for},
 };

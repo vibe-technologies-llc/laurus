@@ -14,6 +14,7 @@ use crate::{
     regions::{Regions, with_the_regions},
     roots::Roots,
     scripts::ScriptFiles,
+    speech::{SpokenIn, Tells, WordFiles},
     stage::{Folders, begun_or_come_back},
     watch::Watcher,
 };
@@ -57,6 +58,18 @@ impl Scenario {
         (project, roots): (Option<Opened>, Roots),
         mut game: Game,
     ) -> Result<Self> {
+        let words = WordFiles::within(
+            roots.clone(),
+            project.as_ref(),
+            &Watcher::default(),
+            Tells::WhatIsWrong,
+        );
+        let spoken = *game.world.get_resource_or_init::<SpokenIn>();
+
+        let asked = words.asked_for(spoken, None);
+
+        game.world.insert_resource(words.speech().speaking(asked));
+
         if let Some(project) = project {
             project.makes_its_own(&mut game)?;
         }

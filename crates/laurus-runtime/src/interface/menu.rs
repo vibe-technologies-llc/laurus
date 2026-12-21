@@ -6,7 +6,7 @@ use bevy_ecs::{
     world::{Mut, World},
 };
 use laurus_input::{Binding, Controls, Source};
-use laurus_interface::{Button, Interface, Panel, Scrolls, Slider, Words};
+use laurus_interface::{Button, Given, Interface, Panel, Scrolls, Slider, Speech, Words};
 use laurus_platform::{Event, Key, PadButton};
 use laurus_render::{Area, Overlay, View};
 
@@ -15,7 +15,10 @@ use crate::{
     error::Result,
     naming::{HOW_TO_GO_ON, Heard, Naming},
     pads::PadThere,
-    settings::{Change, Kind, Listening, Page, Setting, UPSCALER, WORDS, capitalized, opens},
+    settings::{
+        Change, Kind, LANGUAGE, Listening, Page, Setting, UPSCALER, WORDS, capitalized, opens,
+    },
+    speech::engine::{EngineWords, said_by_the_name},
     stage::Stage,
 };
 
@@ -38,6 +41,25 @@ const TYPE_OF_WHAT_IS_SAID: f32 = 23.0;
 const WIDE_OF_WHAT_CANNOT_BE_CHANGED: f32 = 385.0;
 const LONGEST_NAME_OF_A_PAD: usize = 36;
 
+const TITLE: &str = "engine.menu.settings";
+const KEYS_THAT_CLOSE: EngineWords = EngineWords::by("engine.menu.keys-that-close");
+const RESTORE_DEFAULTS: EngineWords = EngineWords::by("engine.menu.restore-defaults");
+const DONE: EngineWords = EngineWords::by("engine.menu.done");
+const UNBOUND: EngineWords = EngineWords::by("engine.menu.unbound");
+const CLEAR: EngineWords = EngineWords::by("engine.menu.clear");
+const RESET: EngineWords = EngineWords::by("engine.menu.reset");
+const PRESS_ANYTHING: EngineWords = EngineWords::by("engine.menu.press-anything");
+const PADS_UNKNOWN: EngineWords = EngineWords::by("engine.menu.pads-unknown");
+const PADS_KNOWN: EngineWords = EngineWords::by("engine.menu.pads-known");
+const NAME_ITS_BUTTONS: EngineWords = EngineWords::by("engine.pads.name-its-buttons");
+const NAME_AGAIN: EngineWords = EngineWords::by("engine.pads.name-again");
+const NAME_IT_AGAIN: EngineWords = EngineWords::by("engine.pads.name-it-again");
+const FORGET: EngineWords = EngineWords::by("engine.pads.forget");
+const HELP_NAMING: EngineWords = EngineWords::by("engine.help.naming");
+const HELP_GRAPHICS: EngineWords = EngineWords::by("engine.help.graphics");
+const HELP_AUDIO: EngineWords = EngineWords::by("engine.help.audio");
+const HELP_CONTROLS: EngineWords = EngineWords::by("engine.help.controls");
+
 #[derive(Clone, Copy)]
 enum Does {
     Show(Page),
@@ -58,6 +80,7 @@ struct Layout {
     world: World,
     does: BTreeMap<Entity, Does>,
     rank: i32,
+    speech: Speech,
 }
 
 pub(crate) struct Menu {
@@ -172,9 +195,9 @@ impl Layout {
             },
         );
 
-        self.text(row, &setting.title(), TYPE, INK, Some(355.0));
+        self.text(row, &setting.title_by(&self.speech), TYPE, INK, Some(355.0));
 
-        let shown = stage.shown(setting, value);
+        let shown = stage.shown_by(&self.speech, setting, value);
         let does = Does::Alter(setting);
 
         if let Kind::Range {
@@ -207,7 +230,10 @@ impl Layout {
     }
 
     fn says_what_upscales(&mut self, list: Entity, stage: &Stage) {
-        for (said, colour) in stage.said_of_what_upscales().zip([INK, SECONDARY]) {
+        for (said, colour) in stage
+            .said_of_what_upscales_by(&self.speech)
+            .zip([INK, SECONDARY])
+        {
             let line = self.panel(
                 list,
                 Panel {
@@ -243,16 +269,41 @@ impl Layout {
         self.text(row, &name, TYPE, INK, None);
 
         if there.pad.is_known {
-            self.button(row, "Name it again", Some(250.0), Does::Name(index));
+            self.button(
+                row,
+                &NAME_IT_AGAIN.said_by(&self.speech),
+                Some(250.0),
+                Does::Name(index),
+            );
 
             if there.is_named {
-                self.button(row, "Forget", Some(130.0), Does::Forget(index));
+                self.button(
+                    row,
+                    &FORGET.said_by(&self.speech),
+                    Some(130.0),
+                    Does::Forget(index),
+                );
             }
         } else if there.is_named {
-            self.button(row, "Name again", Some(220.0), Does::Name(index));
-            self.button(row, "Forget", Some(130.0), Does::Forget(index));
+            self.button(
+                row,
+                &NAME_AGAIN.said_by(&self.speech),
+                Some(220.0),
+                Does::Name(index),
+            );
+            self.button(
+                row,
+                &FORGET.said_by(&self.speech),
+                Some(130.0),
+                Does::Forget(index),
+            );
         } else {
-            let button = self.button(row, "Name its buttons", Some(290.0), Does::Name(index));
+            let button = self.button(
+                row,
+                &NAME_ITS_BUTTONS.said_by(&self.speech),
+                Some(290.0),
+                Does::Name(index),
+            );
 
             self.highlight(button, SELECTED, INK);
         }
@@ -282,8 +333,8 @@ impl Layout {
             SECONDARY,
             None,
         );
-        self.text(room, naming.asks(), 42.0, INK, None);
-        self.text(room, HOW_TO_GO_ON, TYPE, BLUE, None);
+        self.text(room, &naming.asks().said_by(&self.speech), 42.0, INK, None);
+        self.text(room, &HOW_TO_GO_ON.said_by(&self.speech), TYPE, BLUE, None);
     }
 
     fn binding(&mut self, list: Entity, binding: &Binding, index: usize, slot: usize) {
@@ -301,7 +352,7 @@ impl Layout {
             },
         );
         let conflict = !binding.conflicts.is_empty();
-        let mut title = limited(&capitalized(&binding.label()), 20);
+        let mut title = limited(&title_of(binding, &self.speech), 20);
 
         if conflict {
             title.insert_str(0, "!  ");
@@ -316,7 +367,7 @@ impl Layout {
         );
 
         let source = binding.sources.get(slot);
-        let label = source.map_or_else(|| "Unbound".into(), |source| source.label());
+        let label = source.map_or_else(|| UNBOUND.said_by(&self.speech), |source| source.label());
         let count = binding.sources.len();
         let next = format!("{}/{}", if count == 0 { 0 } else { slot + 1 }, count);
         let button = self.button(row, &label, None, Does::Listen(index));
@@ -334,13 +385,30 @@ impl Layout {
         self.button(row, "+", Some(58.0), Does::Add(index));
 
         if count > 0 {
-            self.button(row, "Clear", Some(100.0), Does::Remove(index));
+            self.button(
+                row,
+                &CLEAR.said_by(&self.speech),
+                Some(100.0),
+                Does::Remove(index),
+            );
         } else {
             self.text(row, "", TYPE, SECONDARY, Some(100.0));
         }
 
-        self.button(row, "Reset", Some(110.0), Does::Restore(index));
+        self.button(
+            row,
+            &RESET.said_by(&self.speech),
+            Some(110.0),
+            Does::Restore(index),
+        );
     }
+}
+
+fn title_of(binding: &Binding, speech: &Speech) -> String {
+    let label = binding.label();
+
+    said_by_the_name(speech, &format!("action.{}", binding.context), &label)
+        .unwrap_or_else(|| capitalized(&label))
 }
 
 fn limited(text: &str, most: usize) -> String {
@@ -395,7 +463,11 @@ impl Menu {
     }
 
     fn build(&mut self, stage: &Stage, keep: bool) {
-        let mut layout = Layout::default();
+        let speech = stage.speech_as_asked().as_it_says(TITLE);
+        let mut layout = Layout {
+            speech: speech.clone(),
+            ..Layout::default()
+        };
         let scroll = self
             .layout
             .world
@@ -411,6 +483,7 @@ impl Menu {
 
         interface.writes_larger(stage.times_words_are_larger());
         layout.world.insert_resource(interface);
+        layout.world.insert_resource(speech.clone());
 
         let shade = layout
             .world
@@ -437,13 +510,25 @@ impl Menu {
         );
         let top = layout.row(root, 60.0);
 
-        layout.text(top, "Settings", 42.0, INK, None);
-        layout.text(top, "F10   /   Esc", 23.0, SECONDARY, Some(132.0));
+        layout.text(
+            top,
+            &EngineWords::by(TITLE).said_by(&speech),
+            42.0,
+            INK,
+            None,
+        );
+        layout.text(
+            top,
+            &KEYS_THAT_CLOSE.said_by(&speech),
+            23.0,
+            SECONDARY,
+            Some(132.0),
+        );
 
         let tabs = layout.row(root, 66.0);
 
         for page in Page::ALL {
-            let tab = layout.button(tabs, page.title(), None, Does::Show(page));
+            let tab = layout.button(tabs, &page.title_by(&speech), None, Does::Show(page));
 
             if self.page == page {
                 layout.highlight(tab, SELECTED, INK);
@@ -451,23 +536,14 @@ impl Menu {
         }
 
         let help = match self.page {
-            _ if self.naming.is_some() => "Each button is named by where it is on the pad.",
-
-            Page::Graphics => {
-                "Native AA uses the full viewport. Lower presets use a fixed resolution."
-            }
-
-            Page::Audio => {
-                "Master affects every group. Automatic tells headphones from speakers by itself."
-            }
-
-            Page::Controls => {
-                "Select a binding to replace it. Cycle with the counter.   +\u{a0}\u{a0}\u{a0}Add      !\u{a0}\u{a0}\u{a0}Conflict"
-            }
+            _ if self.naming.is_some() => HELP_NAMING,
+            Page::Graphics => HELP_GRAPHICS,
+            Page::Audio => HELP_AUDIO,
+            Page::Controls => HELP_CONTROLS,
         };
         let row = layout.row(root, 36.0);
 
-        self.hint = layout.text(row, help, 23.0, SECONDARY, None);
+        self.hint = layout.text(row, &help.said_by(&speech), 23.0, SECONDARY, None);
 
         if let Some(mut hint) = layout.world.get_mut::<Words>(self.hint) {
             hint.wraps = true;
@@ -492,10 +568,15 @@ impl Menu {
         if self.naming.is_none() {
             let bottom = layout.row(root, 64.0);
 
-            layout.button(bottom, "Restore defaults", Some(268.0), Does::Reset);
+            layout.button(
+                bottom,
+                &RESTORE_DEFAULTS.said_by(&speech),
+                Some(268.0),
+                Does::Reset,
+            );
             layout.text(bottom, "", TYPE, INK, None);
 
-            let done = layout.button(bottom, "Done", Some(192.0), Does::Close);
+            let done = layout.button(bottom, &DONE.said_by(&speech), Some(192.0), Does::Close);
 
             layout.highlight(done, SELECTED, INK);
         }
@@ -507,10 +588,7 @@ impl Menu {
         if self.page == Page::Controls {
             self.pads = stage.pads();
 
-            for (heading, is_known) in [
-                ("PADS UNKNOWN TO THE SYSTEM", false),
-                ("PADS THE SYSTEM KNOWS", true),
-            ] {
+            for (heading, is_known) in [(PADS_UNKNOWN, false), (PADS_KNOWN, true)] {
                 let those = || {
                     self.pads
                         .iter()
@@ -524,7 +602,7 @@ impl Menu {
 
                 let row = layout.row(self.list, 46.0);
 
-                layout.text(row, heading, 22.0, BLUE, None);
+                layout.text(row, &heading.said_by(&layout.speech), 22.0, BLUE, None);
 
                 for (index, there) in those() {
                     layout.pad(self.list, there, index);
@@ -537,13 +615,14 @@ impl Menu {
                 let row = layout.row(self.list, HIGH);
                 let shown = format!(
                     "{}    ·    {}",
-                    setting.title(),
-                    stage.shown(setting, stage.setting(setting))
+                    setting.title_by(&layout.speech),
+                    stage.shown_by(&layout.speech, setting, stage.setting(setting))
                 );
 
                 layout.text(row, &shown, TYPE, INK, Some(WIDE_OF_WHAT_CANNOT_BE_CHANGED));
 
-                let reason = layout.text(row, reason, TYPE, SECONDARY, None);
+                let reason =
+                    layout.text(row, &reason.said_by(&layout.speech), TYPE, SECONDARY, None);
 
                 if let Some(mut words) = layout.world.get_mut::<Words>(reason) {
                     words.wraps = true;
@@ -556,7 +635,13 @@ impl Menu {
                 if let Some(unavailable) = unavailable {
                     let row = layout.row(self.list, HIGH);
 
-                    layout.text(row, unavailable.reason(), TYPE, SECONDARY, None);
+                    layout.text(
+                        row,
+                        &unavailable.reason().said_by(&layout.speech),
+                        TYPE,
+                        SECONDARY,
+                        None,
+                    );
                 }
             }
 
@@ -577,9 +662,11 @@ impl Menu {
             if binding.context != context {
                 context = binding.context;
 
+                let heading = said_by_the_name(&layout.speech, "context", context)
+                    .unwrap_or_else(|| context.to_uppercase());
                 let row = layout.row(self.list, 46.0);
 
-                layout.text(row, &context.to_uppercase(), 22.0, BLUE, None);
+                layout.text(row, &heading, 22.0, BLUE, None);
             }
 
             let slot = self.slots.entry(index).or_default();
@@ -630,9 +717,11 @@ impl Menu {
         let binding = self.bindings[index].clone();
 
         if let Some(mut hint) = self.layout.world.get_mut::<Words>(self.hint) {
-            hint.says = format!(
-                "{}   /   Press a key, mouse or pad button.   Esc   Cancel",
-                limited(&capitalized(&binding.label()), 24)
+            let action = limited(&title_of(&binding, &self.layout.speech), 24);
+
+            hint.says = PRESS_ANYTHING.said_with(
+                &self.layout.speech,
+                &[("action".to_owned(), Given::Text(action))].into(),
             );
             hint.colour = BLUE;
         }
@@ -665,11 +754,18 @@ impl Menu {
             self.is_written_anew = true;
         }
 
+        if setting == LANGUAGE {
+            stage.follow_the_language();
+            self.build(stage, true);
+
+            return;
+        }
+
         for (&entity, does) in &self.layout.does {
             if matches!(does, Does::Alter(s) if *s == setting)
                 && let Some(mut words) = self.layout.world.get_mut::<Words>(entity)
             {
-                words.says = stage.shown(setting, value);
+                words.says = stage.shown_by(&self.layout.speech, setting, value);
             }
         }
     }
@@ -819,7 +915,7 @@ mod tests {
         capture::without_a_window,
         game::Game,
         interface::Words,
-        settings::{Page, Setting, WORDS},
+        settings::{Change, LANGUAGE, Page, Setting, WORDS},
         stage::{Folders, Stage},
         upscaling::MAY_RUN_ANOTHER_MODEL,
     };
@@ -878,6 +974,10 @@ mod tests {
         }
     }
 
+    fn folder_of(named: &str) -> PathBuf {
+        env::temp_dir().join(format!("laurus-{named}-{}", process::id()))
+    }
+
     fn opened(named: &str) -> Option<(Scratch, Gpu, Seen)> {
         opened_with(named, false)
     }
@@ -887,7 +987,7 @@ mod tests {
             return None;
         }
 
-        let scratch = Scratch(env::temp_dir().join(format!("laurus-{named}-{}", process::id())));
+        let scratch = Scratch(folder_of(named));
         let folder = |name: &str| scratch.0.join(name);
         let folders = Folders {
             sources: folder("sources"),
@@ -938,7 +1038,7 @@ mod tests {
             .menu
             .naming
             .as_ref()
-            .is_some_and(|naming| naming.asks() != "Press up on the cross")
+            .is_some_and(|naming| naming.asks().to_string() != "Press up on the cross")
         {
             seen.taps(&[Key::Space]);
         }
@@ -1077,7 +1177,9 @@ mod tests {
 
             assert!(words.iter().any(|said| said == wanted), "{words:?}");
             assert_eq!(
-                words.iter().any(|said| said == MAY_RUN_ANOTHER_MODEL),
+                words
+                    .iter()
+                    .any(|said| *said == MAY_RUN_ANOTHER_MODEL.to_string()),
                 may_be_another
             );
         }
@@ -1151,6 +1253,71 @@ mod tests {
                 .filter(|rect| rect.size[1] > 0.0)
                 .collect()
         }
+    }
+
+    #[test]
+    fn the_menu_speaks_the_language_as_it_is_chosen_and_offers_only_those_the_game_has() {
+        const ENGLISH: f32 = 1.0;
+
+        let written_into = Scratch(folder_of("speaks"));
+
+        let table = |file: &str, says: &str| {
+            let folder = written_into.0.join("words");
+
+            fs::create_dir_all(&folder).expect("a folder");
+            fs::write(
+                folder.join(file),
+                format!("laurus = \"words\"\nversion = 1\n{says}"),
+            )
+            .expect("a table");
+        };
+
+        table("en.toml", "play = \"Play\"\n");
+        table(
+            "ar.toml",
+            "play = \"العب\"\nengine.menu.settings = \"الإعدادات\"\nengine.setting.language = \"اللغة\"\n",
+        );
+
+        let Some((_scratch, _gpu, mut seen)) = opened("speaks") else {
+            return;
+        };
+        let done_stands_at = |seen: &Seen| {
+            let (done, _) = seen
+                .menu
+                .layout
+                .does
+                .iter()
+                .find(|(_, does)| matches!(does, Does::Close))
+                .expect("a button that closes");
+
+            seen.interface()
+                .is_laid_in(*done)
+                .expect("it is laid out")
+                .at[0]
+        };
+        let middle = SIZE.width as f32 / 2.0;
+
+        seen.stage.adjust(Change::Set(LANGUAGE, ENGLISH));
+        seen.menu.build(&seen.stage, false);
+        seen.goes_down_to(LANGUAGE);
+
+        assert!(seen.words().contains(&"Settings".to_owned()));
+        assert!(done_stands_at(&seen) > middle);
+
+        seen.taps(&[Key::Enter]);
+        seen.hears(&[]);
+
+        let words = seen.words();
+
+        assert_eq!(seen.stage.speech_as_asked().language(), "ar");
+        assert!(words.contains(&"الإعدادات".to_owned()), "{words:?}");
+        assert!(words.contains(&"Restore defaults".to_owned()));
+        assert!(done_stands_at(&seen) < middle);
+        assert!(matches!(seen.over(), Some(Does::Alter(LANGUAGE))));
+
+        seen.taps(&[Key::Enter]);
+
+        assert_eq!(seen.stage.setting(LANGUAGE), LANGUAGE.default);
     }
 
     #[test]

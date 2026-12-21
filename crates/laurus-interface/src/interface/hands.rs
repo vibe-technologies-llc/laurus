@@ -138,7 +138,11 @@ impl Interface {
         if along == 0
             && let Some(mut slider) = world.get_mut::<Slider>(from.of)
         {
-            let to = slider.a_step_on(sign);
+            let to = slider.a_step_on(if self.laid.mirrors[from.block] {
+                -sign
+            } else {
+                sign
+            });
 
             if slider.at == to {
                 return None;
@@ -149,7 +153,13 @@ impl Interface {
             return Some(from.of);
         }
 
-        if self.goes_on_through_the_list(world, &from, along, sign) {
+        let onward = if along == 0 && self.laid.mirrors[from.block] {
+            -sign
+        } else {
+            sign
+        };
+
+        if self.goes_on_through_the_list(world, &from, along, onward) {
             return None;
         }
 
@@ -244,6 +254,12 @@ impl Interface {
         let before = inside.at[along] - button.rect.at[along];
         let past =
             button.rect.at[along] + button.rect.size[along] - inside.at[along] - inside.size[along];
+
+        let [before, past] = if along == 0 && self.laid.mirrors[list] {
+            [past, before]
+        } else {
+            [before, past]
+        };
 
         if before > 0.0 {
             self.scrolls_by(world, list, -before);
@@ -370,10 +386,15 @@ impl Interface {
         let words = worn.over_any(world.get::<Words>(of));
 
         let written = Written::of(field, words.as_ref(), None);
-        let shaped = scale.shaped(&mut self.pen.as_mut()?.faces, &written.words, 0.0);
+        let mirrors = self.laid.mirrors[block];
+
+        let shaped = scale.shaped(&mut self.pen.as_mut()?.faces, &written.words, 0.0, mirrors);
         let slid = self.typing.as_ref().map_or(0.0, |typing| typing.slid);
 
-        let places = written.line(&shaped, self.laid.inside(block).at[0] - scale.pixels(slid));
+        let begins = self
+            .laid
+            .line_begins_at(block, written.wide(&shaped), scale.pixels(slid));
+        let places = written.line(&shaped, begins);
 
         Some(Line {
             written,
@@ -484,9 +505,15 @@ impl Interface {
         };
 
         let inside = self.laid.inside(block);
-        let knob = self.laid.scales[block].track(shown, &inside).knob.size[0];
+        let mirrors = self.laid.mirrors[block];
 
-        let share = (at[0] - inside.at[0] - knob / 2.0) / (inside.size[0] - knob).max(1.0);
+        let knob = self.laid.scales[block]
+            .track(shown, &inside, mirrors)
+            .knob
+            .size[0];
+
+        let along = (at[0] - inside.at[0] - knob / 2.0) / (inside.size[0] - knob).max(1.0);
+        let share = if mirrors { 1.0 - along } else { along };
 
         let mut slider = world.get_mut::<Slider>(of)?;
 

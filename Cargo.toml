@@ -104,6 +104,9 @@ gix = {
 }
 gix-pack = { version = "0.78.0", default-features = false, features = ["generate"] }
 glam = { version = "0.34.4", default-features = false, features = ["std", "f64"] }
+icu_decimal = { version = "2.4.0", default-features = false, features = ["compiled_data"] }
+icu_locale_core = { version = "2.4.0", default-features = false }
+icu_plurals = { version = "2.4.0", default-features = false, features = ["compiled_data"] }
 image-webp = { version = "0.2.5", default-features = false }
 imgio = { version = "0.2.0", default-features = false }
 kbvm = { version = "0.2.0", default-features = false, features = ["compose"] }
@@ -164,6 +167,8 @@ tokio = { version = "1.55.0", default-features = false, features = ["net", "rt",
 tracing = { version = "0.1.45", default-features = false, features = ["std"] }
 tracing-subscriber = { version = "0.3.24", default-features = false, features = ["ansi", "fmt"] }
 ttf-parser = { version = "0.25.1", default-features = false, features = ["std"] }
+unicode-bidi = { version = "0.3.18", default-features = false, features = ["hardcoded-data"] }
+unicode-script = { version = "0.5.9", default-features = false }
 unicode-segmentation = { version = "1.14.0", default-features = false }
 wayland-client = { version = "0.31.15", default-features = false, features = ["system"] }
 wayland-protocols = {

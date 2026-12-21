@@ -1,0 +1,475 @@
+pub mod given;
+pub mod language;
+mod phrase;
+mod vocabulary;
+
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fmt,
+    sync::Arc,
+};
+
+use bevy_ecs::resource::Resource;
+
+pub use self::vocabulary::{Fault, KIND, MOST_BYTES_OF_WORDS, Saying, Vocabulary, Wrong};
+use self::{
+    given::{Given, Values},
+    language::{
+        ENGLISH, Form, form_of, forms_in, is_written_from_right_to_left, number_in, running_as,
+        set_apart,
+    },
+    phrase::{Phrase, Piece},
+};
+
+pub const OF_THE_ENGINE: &str = "engine.";
+
+pub type Language = &'static str;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Tongue {
+    pub language: Language,
+    pub of_the_game: Vec<Arc<Vocabulary>>,
+    pub of_the_engine: Option<Arc<Vocabulary>>,
+}
+
+#[derive(Debug, Default)]
+struct Held {
+    tongues: Vec<Tongue>,
+    made_in: Option<Language>,
+    fonts: BTreeMap<String, String>,
+}
+
+#[derive(Clone, Debug, Resource)]
+pub struct Speech {
+    held: Arc<Held>,
+    order: Arc<[usize]>,
+    asked: Option<Language>,
+    language: Language,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Lack {
+    SaidIn {
+        language: Language,
+        instead: Language,
+    },
+    Nowhere,
+    Ungiven {
+        name: String,
+    },
+    MakesNoSense,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Unsaid {
+    pub key: String,
+    pub lacks: Lack,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Answer {
+    pub says: Option<String>,
+    pub lacks: Vec<Lack>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Gap {
+    Missing { instead: Language },
+    WithoutForm { form: Form },
+    NamesAlone { name: String },
+    Wrong(Wrong),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Incomplete {
+    pub language: Language,
+    pub key: String,
+    pub gap: Gap,
+}
+
+impl Default for Speech {
+    fn default() -> Self {
+        Self {
+            held: Arc::default(),
+            order: Arc::default(),
+            asked: None,
+            language: ENGLISH,
+        }
+    }
+}
+
+impl PartialEq for Speech {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.held, &other.held)
+            && self.asked == other.asked
+            && self.language == other.language
+    }
+}
+
+impl fmt::Display for Unsaid {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let key = &self.key;
+
+        match &self.lacks {
+            Lack::SaidIn { language, instead } => write!(
+                formatter,
+                "no table of `{language}` says `{key}`, which is shown in `{instead}`"
+            ),
+            Lack::Nowhere => write!(
+                formatter,
+                "no table says `{key}`, which is shown as it is written"
+            ),
+
+            Lack::Ungiven { name } => {
+                write!(
+                    formatter,
+                    "`{key}` names the value `{name}`, which is not given"
+                )
+            }
+
+            Lack::MakesNoSense => write!(
+                formatter,
+                "the values given to `{key}` make no sense, a line each as `coins = 3`"
+            ),
+        }
+    }
+}
+
+impl fmt::Display for Incomplete {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let Self { language, key, gap } = self;
+
+        match gap {
+            Gap::Missing { instead } => {
+                write!(
+                    formatter,
+                    "`{key}` is said in `{instead}` and not in `{language}`"
+                )
+            }
+
+            Gap::WithoutForm { form } => write!(
+                formatter,
+                "`{key}` in `{language}` has no form called {}, which that language counts by",
+                form.name()
+            ),
+            Gap::NamesAlone { name } => write!(
+                formatter,
+                "`{key}` in `{language}` names the value `{name}`, which no other language does"
+            ),
+            Gap::Wrong(wrong) => write!(formatter, "`{key}` in `{language}` {wrong}"),
+        }
+    }
+}
+
+impl Tongue {
+    fn has_words_of_the_game(&self) -> bool {
+        self.of_the_game
+            .iter()
+            .flat_map(|vocabulary| vocabulary.keys())
+            .any(|key| !key.starts_with(OF_THE_ENGINE))
+    }
+
+    fn says(&self, key: &str) -> Option<&Saying> {
+        self.of_the_game
+            .iter()
+            .chain(&self.of_the_engine)
+            .find_map(|vocabulary| vocabulary.says(key))
+    }
+
+    fn keys_of_the_game(&self) -> impl Iterator<Item = &str> {
+        self.of_the_game
+            .iter()
+            .flat_map(|vocabulary| vocabulary.keys())
+            .filter(|key| !key.starts_with(OF_THE_ENGINE))
+    }
+}
+
+fn names_in(saying: &Saying) -> BTreeSet<&str> {
+    saying
+        .phrases()
+        .into_iter()
+        .flat_map(Phrase::names)
+        .collect()
+}
+
+fn phrase_for<'a>(language: Language, saying: &'a Saying, values: &Values) -> Option<&'a Phrase> {
+    let forms = match saying {
+        Saying::Plain(phrase) => return Some(phrase),
+        Saying::Counted { forms, .. } => forms,
+    };
+    let is_a_number = |name: &str| matches!(values.get(name), Some(Given::Number(_)));
+
+    let form = saying
+        .counted_by(is_a_number)
+        .and_then(|name| values.get(name))
+        .map_or(Form::Other, |given| match given {
+            Given::Number(number) => form_of(language, number),
+            Given::Text(_) => Form::Other,
+        });
+
+    forms.get(&form).or_else(|| forms.get(&Form::Other))
+}
+
+fn said_with(language: Language, saying: &Saying, values: &Values) -> Answer {
+    let Some(phrase) = phrase_for(language, saying, values) else {
+        return Answer::default();
+    };
+    let mut lacks = Vec::new();
+    let mut says = String::new();
+
+    for piece in phrase.pieces() {
+        match piece {
+            Piece::Text(text) => says.push_str(text),
+
+            Piece::Value(name) => match values.get(name) {
+                Some(Given::Number(number)) => says.push_str(&number_in(language, number)),
+                Some(Given::Text(text)) => says.push_str(&set_apart(language, text)),
+
+                None => {
+                    says.push_str(&format!("{{{name}}}"));
+                    lacks.push(Lack::Ungiven { name: name.clone() });
+                }
+            },
+        }
+    }
+
+    Answer {
+        says: Some(running_as(language, says)),
+        lacks,
+    }
+}
+
+impl Held {
+    fn tongue(&self, language: Language) -> Option<(usize, &Tongue)> {
+        self.tongues
+            .iter()
+            .enumerate()
+            .find(|(_, tongue)| tongue.language == language)
+    }
+
+    fn order_after(&self, asked: Option<Language>) -> Arc<[usize]> {
+        let mut order: Vec<usize> = [asked, self.made_in, Some(ENGLISH)]
+            .into_iter()
+            .flatten()
+            .filter_map(|language| self.tongue(language))
+            .map(|(place, _)| place)
+            .chain(0..self.tongues.len())
+            .collect();
+        let mut passed = BTreeSet::new();
+
+        order.retain(|place| passed.insert(*place));
+
+        order.into()
+    }
+}
+
+impl Speech {
+    pub fn of(
+        tongues: Vec<Tongue>,
+        made_in: Option<Language>,
+        fonts: BTreeMap<String, String>,
+    ) -> Self {
+        let held = Arc::new(Held {
+            tongues,
+            made_in,
+            fonts,
+        });
+
+        Self {
+            held,
+            ..Self::default()
+        }
+        .speaking(None)
+    }
+
+    #[must_use]
+    pub fn speaking(&self, asked: Option<Language>) -> Self {
+        let mut speech = Self {
+            held: Arc::clone(&self.held),
+            order: self.held.order_after(asked),
+            asked,
+            language: ENGLISH,
+        };
+
+        if let Some(language) = speech.spoken_by_the_game() {
+            speech.language = language;
+        }
+
+        speech
+    }
+
+    fn spoken_by_the_game(&self) -> Option<Language> {
+        self.in_order()
+            .find(|tongue| tongue.has_words_of_the_game())
+            .map(|tongue| tongue.language)
+    }
+
+    #[must_use]
+    pub fn as_it_says(&self, key: &str) -> Self {
+        let language = self
+            .in_order()
+            .find(|tongue| tongue.says(key).is_some())
+            .map_or(self.language, |tongue| tongue.language);
+
+        Self {
+            language,
+            ..self.clone()
+        }
+    }
+
+    pub const fn asked(&self) -> Option<Language> {
+        self.asked
+    }
+
+    pub const fn language(&self) -> Language {
+        self.language
+    }
+
+    pub fn runs_left(&self) -> bool {
+        is_written_from_right_to_left(self.language)
+    }
+
+    pub fn fonts(&self) -> &BTreeMap<String, String> {
+        &self.held.fonts
+    }
+
+    pub fn languages_of_the_game(&self) -> Vec<Language> {
+        self.held
+            .tongues
+            .iter()
+            .filter(|tongue| tongue.has_words_of_the_game())
+            .map(|tongue| tongue.language)
+            .collect()
+    }
+
+    pub fn keys(&self) -> BTreeSet<&str> {
+        self.held
+            .tongues
+            .iter()
+            .flat_map(Tongue::keys_of_the_game)
+            .collect()
+    }
+
+    fn in_order(&self) -> impl Iterator<Item = &Tongue> {
+        self.order
+            .iter()
+            .filter_map(|place| self.held.tongues.get(*place))
+    }
+
+    pub fn saying(&self, key: &str) -> Option<(Language, &Saying)> {
+        self.in_order()
+            .find_map(|tongue| Some((tongue.language, tongue.says(key)?)))
+    }
+
+    pub fn says(&self, key: &str, values: &Values) -> Answer {
+        let Some((language, saying)) = self.saying(key) else {
+            return Answer {
+                says: None,
+                lacks: vec![Lack::Nowhere],
+            };
+        };
+
+        let mut answer = said_with(language, saying, values);
+
+        let asked = self.asked.unwrap_or(self.language);
+
+        if language != asked && self.is_spoken_beside(asked, key) {
+            answer.lacks.push(Lack::SaidIn {
+                language: asked,
+                instead: language,
+            });
+        }
+
+        answer
+    }
+
+    fn is_spoken_beside(&self, language: Language, key: &str) -> bool {
+        self.held.tongue(language).is_some_and(|(_, tongue)| {
+            if key.starts_with(OF_THE_ENGINE) {
+                tongue.of_the_engine.is_some()
+            } else {
+                tongue.has_words_of_the_game()
+            }
+        })
+    }
+
+    pub fn incomplete(&self) -> Vec<Incomplete> {
+        let spoken: Vec<&Tongue> = self
+            .held
+            .tongues
+            .iter()
+            .filter(|tongue| tongue.has_words_of_the_game())
+            .collect();
+        let keys = self.keys();
+
+        self.held
+            .tongues
+            .iter()
+            .flat_map(|tongue| {
+                let wrong = tongue
+                    .of_the_game
+                    .iter()
+                    .flat_map(|vocabulary| vocabulary.faults())
+                    .map(|fault| Incomplete {
+                        language: tongue.language,
+                        key: fault.key.clone(),
+                        gap: Gap::Wrong(fault.wrong),
+                    });
+                let gaps = keys
+                    .iter()
+                    .filter(|_| tongue.has_words_of_the_game())
+                    .flat_map(|key| self.gaps_of(tongue, key, &spoken));
+
+                wrong.chain(gaps).collect::<Vec<_>>()
+            })
+            .collect()
+    }
+
+    fn gaps_of(&self, tongue: &Tongue, key: &str, spoken: &[&Tongue]) -> Vec<Incomplete> {
+        let gap = |gap| Incomplete {
+            language: tongue.language,
+            key: key.to_owned(),
+            gap,
+        };
+        let elsewhere: Vec<&Saying> = spoken
+            .iter()
+            .filter(|other| other.language != tongue.language)
+            .filter_map(|other| other.says(key))
+            .collect();
+
+        let Some(saying) = tongue.says(key) else {
+            let instead = self.saying(key).map_or(ENGLISH, |(language, _)| language);
+
+            return vec![gap(Gap::Missing { instead })];
+        };
+
+        let lacking: Vec<Form> = match saying {
+            Saying::Plain(_) => Vec::new(),
+            Saying::Counted { forms, .. } => forms_in(tongue.language)
+                .into_iter()
+                .filter(|form| !forms.contains_key(form))
+                .collect(),
+        };
+        let named_elsewhere: BTreeSet<&str> = elsewhere
+            .iter()
+            .flat_map(|saying| names_in(saying))
+            .collect();
+        let alone: Vec<&str> = names_in(saying)
+            .into_iter()
+            .filter(|name| !elsewhere.is_empty() && !named_elsewhere.contains(name))
+            .collect();
+
+        lacking
+            .into_iter()
+            .map(|form| gap(Gap::WithoutForm { form }))
+            .chain(alone.into_iter().map(|name| {
+                gap(Gap::NamesAlone {
+                    name: name.to_owned(),
+                })
+            }))
+            .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests;

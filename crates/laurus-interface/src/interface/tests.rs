@@ -1,3 +1,5 @@
+mod spoken;
+
 use std::{collections::BTreeSet, time::Duration};
 
 use bevy_ecs::{entity::Entity, hierarchy::ChildOf, world::World};
@@ -1699,6 +1701,7 @@ fn shown(share: f32, says: Option<&str>) -> Followed {
     Followed {
         share,
         says: says.map(str::to_owned),
+        given: None,
     }
 }
 

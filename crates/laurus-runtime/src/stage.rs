@@ -70,6 +70,7 @@ use crate::{
     scripts::ScriptFiles,
     settings::{WORDS, times_larger},
     sound::{Sound, Sounds},
+    speech::{SpokenIn, Tells, WordFiles},
     sprites::{Seen, Sprites},
     strewn::Strewing,
     subtitles::{Captions, Speaking},
@@ -161,6 +162,8 @@ pub struct Stage {
     of_particles: PicturesOfParticles,
     angle_of_a_pixel: f32,
     scripts: ScriptFiles,
+    words: WordFiles,
+    spoken: SpokenIn,
     pub(crate) sounds: Sounds,
     captions: Captions,
     shown: Shown,
@@ -518,12 +521,28 @@ impl Stage {
         let watcher = Watcher::within(roots.clone());
         let (eye, written_again) = watcher.eye();
 
+        let words = WordFiles::within(
+            roots.clone(),
+            project.as_ref(),
+            &watcher,
+            match opened_to {
+                OpenedTo::Play => Tells::WhatIsWrong,
+                OpenedTo::Edit => Tells::WhatIsMissingToo,
+            },
+        );
+        let spoken = *game.world.get_resource_or_init::<SpokenIn>();
+        let played_by = (opened_to == OpenedTo::Play).then_some(&preferences);
+
+        let speech = words.speech().speaking(words.asked_for(spoken, played_by));
+
+        game.world.insert_resource(speech.clone());
+
         tidings.tell_of_the_panel(
             gpu,
             project.as_ref(),
             &roots,
             game.registry(),
-            times_larger(preferences.value(WORDS)),
+            (speech, times_larger(preferences.value(WORDS))),
         );
 
         let binding_files = BindingFiles::new(&watcher, &folders.settings, project.as_ref());
@@ -654,6 +673,8 @@ impl Stage {
             of_particles,
             angle_of_a_pixel: ANGLE_OF_A_PIXEL_UNTIL_SEEN,
             scripts,
+            words,
+            spoken,
             sounds,
             captions,
             shown: Shown::default(),
@@ -852,10 +873,16 @@ impl Stage {
         let wishes = self.game.world.resource::<Bound>().0.wishes().clone();
 
         self.project = Opened::around(&played.path);
+        self.words.is_of(self.project.as_ref());
 
         if let Some(project) = &self.project {
             made_as_its_project_says(&mut game, project);
         }
+
+        let asked = self.words.asked_for(self.spoken, Some(&self.preferences));
+
+        game.world
+            .insert_resource(self.words.speech().speaking(asked));
 
         if let Err(error) = game.world.resource_mut::<Bound>().0.wishes_are(wishes) {
             tracing::warn!(
@@ -1245,6 +1272,8 @@ impl Stage {
         self.follows_its_files();
         self.hears_how_its_saves_went();
         self.scripts.bring_what_is_asked_for(&mut self.game.world);
+        self.words.follows_its_files();
+        self.follow_the_language();
 
         if self.is_still() {
             self.lets_the_tried_go_on(passed);
@@ -1653,6 +1682,7 @@ impl Stage {
 
     pub fn lays_its_interface(&mut self, world_in: Area, view: &View) -> Result<()> {
         self.follow_how_large_words_are();
+        self.follow_the_language();
         self.follows_what_is_said(view);
         self.screen.shows(&mut self.game.world, world_in, view)?;
         self.screen.shows_captions(&mut self.captions, world_in)
@@ -1683,7 +1713,8 @@ impl Stage {
         let speaking = self.speaking();
         let asked = self.subtitling();
 
-        self.captions.follow(&speaking, view.position, asked);
+        self.captions
+            .follow(&speaking, view.position, asked, self.words.speech());
     }
 
     pub fn subtitles_shown(&self) -> Vec<(String, Rect)> {

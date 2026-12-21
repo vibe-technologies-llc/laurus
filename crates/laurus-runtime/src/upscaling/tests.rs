@@ -367,8 +367,8 @@ fn the_model_is_chosen_only_while_dlss_runs_and_the_reason_is_said_otherwise() {
         Some(Unavailable::Missing(Brand::Dlss).reason())
     );
     assert_eq!(
-        offered.chooses_no_model(),
-        Some("Needs NVIDIA DLSS as the upscaler")
+        offered.chooses_no_model().map(|said| said.to_string()),
+        Some("Needs NVIDIA DLSS as the upscaler".to_owned())
     );
 
     offered.failure = Some(Unavailable::Refused(Brand::Dlss));

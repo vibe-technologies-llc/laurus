@@ -15,13 +15,15 @@ use bevy_ecs::{
 };
 use glam::DVec3;
 use laurus_asset::files;
-use laurus_interface::{Interface, Panel, Rect, Words};
+use laurus_interface::{Interface, Language, Panel, Rect, Speech, Words};
 use laurus_video::{MOST_BYTES_OF_SUBTITLES, Subtitles};
 
 use crate::{
     error::{Error, Result},
+    interface::says_what_is_not_said,
     roots::Roots,
     settings::{language_of_the_system, languages},
+    speech::is_spoken_in,
 };
 
 pub const EXTENSION: &str = "vtt";
@@ -241,8 +243,19 @@ impl Captions {
         }
     }
 
-    pub fn follow(&mut self, speaking: &[Speaking], ears: DVec3, asked: Asked) {
+    pub fn are_said_in(&self, language: Language) -> bool {
+        self.held.values().any(|held| match held {
+            Held::Looking => false,
+            Held::Here(subtitled) => subtitled
+                .said
+                .iter()
+                .any(|(said_in, _)| *said_in == Some(language)),
+        })
+    }
+
+    pub fn follow(&mut self, speaking: &[Speaking], ears: DVec3, asked: Asked, speech: &Speech) {
         self.takes_what_was_found();
+        is_spoken_in(&mut self.world, speech.clone());
 
         let mut said: Vec<(f32, String)> = Vec::new();
 
@@ -379,6 +392,7 @@ impl Captions {
         &mut self,
         screen: [u32; 2],
         ink: &dyn Fn([f32; 3], f32) -> [f32; 4],
+        brings_a_font: &dyn Fn(&str, &mut Interface),
     ) -> Option<&Interface> {
         if self.shown.is_empty() {
             return None;
@@ -387,6 +401,18 @@ impl Captions {
         self.world
             .resource_scope(|world, mut interface: Mut<'_, Interface>| {
                 interface.lays_out(world, screen, &|_| None);
+
+                let lacking = interface.fonts_lacking();
+
+                if !lacking.is_empty() {
+                    for file in &lacking {
+                        brings_a_font(file, &mut interface);
+                    }
+
+                    interface.lays_out(world, screen, &|_| None);
+                }
+
+                says_what_is_not_said(&mut interface);
                 interface.draws(ink);
             });
 

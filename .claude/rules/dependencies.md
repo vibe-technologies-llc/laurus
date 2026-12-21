@@ -126,6 +126,12 @@ Scripts are **`rhai`**, pure Rust, behind `laurus-script` (`script.md`), without
 clock or its closures, whose shared values would let a script tie a knot in memory. Its `sync`
 keeps an engine movable between threads.
 
+How a language counts and writes numbers is **`icu_plurals`** and **`icu_decimal`**, Unicode's own ICU4X, with
+`icu_locale_core` to name the language: pure Rust, with the tables of CLDR for every language compiled in, all of it
+some hundred and fifty kilobytes of a program, and rules found in under a microsecond, so none are kept. Dates, sorting and
+the rest of ICU stay out. **`unicode-bidi`** says which way a letter runs and **`unicode-script`** which script it is of; both were in the tree
+already, through `cosmic-text`. Fluent was passed over: its files are a language of their own beside our TOML.
+
 Sound is read by **`symphonia`** with the formats `laurus-audio` takes and no others, and passed to the
 real-time thread over `rtrb`'s rings, both pure Rust (`sound.md`).
 

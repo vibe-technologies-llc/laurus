@@ -42,6 +42,20 @@ pub enum Error {
         #[source]
         source: laurus_scene::Error,
     },
+    #[error("the table of words {} could not be read", path.display())]
+    ReadingWords {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
+    #[error("the table of words {} is {bytes} bytes long, which no table of words is", path.display())]
+    WordsTooLarge { path: PathBuf, bytes: u64 },
+    #[error("the table of words {} makes no sense", path.display())]
+    Words {
+        path: PathBuf,
+        #[source]
+        source: laurus_interface::Error,
+    },
     #[error("the network could not be begun")]
     Network {
         #[source]

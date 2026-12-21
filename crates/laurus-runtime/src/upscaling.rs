@@ -15,16 +15,19 @@ use crate::{
     error::{Error, Result},
     preferences::Preferences,
     settings::GENERATED,
+    speech::engine::EngineWords,
     stage::Folders,
 };
 
 const MOST_BYTES_OF_A_PART: u64 = 96 << 20;
 const EXTENSION_OF_WINDOWS_LIBRARIES: &str = "dll";
 const MARK_OF_LINUX_LIBRARIES: &str = ".so";
-const WITHOUT_DLSS: &str = "Needs NVIDIA DLSS as the upscaler";
+const WITHOUT_DLSS: EngineWords = EngineWords::by("engine.upscaling.needs-dlss");
 
-pub const MAY_RUN_ANOTHER_MODEL: &str =
-    "NVIDIA's driver can put another model in its place and does not tell";
+pub const MAY_RUN_ANOTHER_MODEL: EngineWords =
+    EngineWords::by("engine.upscaling.may-run-another-model");
+pub const NOTHING_YET: EngineWords = EngineWords::by("engine.upscaling.nothing-yet");
+pub const NOW_RUNNING: EngineWords = EngineWords::by("engine.upscaling.now-running");
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum UpscaledBy {
@@ -196,20 +199,20 @@ pub enum Unavailable {
 }
 
 impl Unavailable {
-    pub const fn reason(self) -> &'static str {
-        match self {
-            Self::NothingTakenIn => "No libraries of DLSS, FSR or XeSS",
-            Self::Card => "DLSS needs an NVIDIA RTX card and driver",
-            Self::Missing(Brand::Dlss) => "DLSS unavailable · Library missing",
-            Self::Missing(Brand::Fsr) => "FSR unavailable · Libraries missing",
-            Self::Missing(Brand::Xess) => "XeSS unavailable · Libraries missing",
-            Self::Refused(Brand::Dlss) => "DLSS unavailable · Card, driver or library error",
-            Self::Refused(Brand::Fsr) => "FSR unavailable · Device or library error",
-            Self::Refused(Brand::Xess) => "XeSS unavailable · Device or library error",
-            Self::Size(Brand::Dlss) => "DLSS unavailable · Unsupported frame size",
-            Self::Size(Brand::Fsr) => "FSR unavailable · Unsupported frame size",
-            Self::Size(Brand::Xess) => "XeSS unavailable · Unsupported frame size",
-        }
+    pub const fn reason(self) -> EngineWords {
+        EngineWords::by(match self {
+            Self::NothingTakenIn => "engine.upscaling.nothing-taken-in",
+            Self::Card => "engine.upscaling.card",
+            Self::Missing(Brand::Dlss) => "engine.upscaling.dlss-missing",
+            Self::Missing(Brand::Fsr) => "engine.upscaling.fsr-missing",
+            Self::Missing(Brand::Xess) => "engine.upscaling.xess-missing",
+            Self::Refused(Brand::Dlss) => "engine.upscaling.dlss-refused",
+            Self::Refused(Brand::Fsr) => "engine.upscaling.fsr-refused",
+            Self::Refused(Brand::Xess) => "engine.upscaling.xess-refused",
+            Self::Size(Brand::Dlss) => "engine.upscaling.dlss-size",
+            Self::Size(Brand::Fsr) => "engine.upscaling.fsr-size",
+            Self::Size(Brand::Xess) => "engine.upscaling.xess-size",
+        })
     }
 
     pub const fn leaves_no_choice(self) -> bool {
@@ -233,12 +236,12 @@ pub(crate) enum Ungenerated {
 }
 
 impl Ungenerated {
-    pub const fn reason(self) -> &'static str {
-        match self {
-            Self::WithoutFsr => "Needs AMD FSR 4 as the upscaler",
-            Self::Missing => "Frame generation unavailable · Library missing",
-            Self::Refused => "Frame generation unavailable · Device or library error",
-        }
+    pub const fn reason(self) -> EngineWords {
+        EngineWords::by(match self {
+            Self::WithoutFsr => "engine.upscaling.needs-fsr",
+            Self::Missing => "engine.upscaling.generation-missing",
+            Self::Refused => "engine.upscaling.generation-refused",
+        })
     }
 }
 
@@ -310,7 +313,7 @@ impl Upscaling {
             .unwrap_or(last)
     }
 
-    pub fn chooses_no_model(&self) -> Option<&'static str> {
+    pub fn chooses_no_model(&self) -> Option<EngineWords> {
         const BRAND: Brand = Brand::Dlss;
 
         if self.running == Some(BRAND) {

@@ -1,0 +1,118 @@
+laurus = "scene"
+version = 1
+
+[sky]
+sun_height = 32.0
+sun_bearing = 140.0
+
+[entities.ground]
+place.at = [0.0, -0.25, 0.0]
+model.file = "models/ground.glb"
+
+[entities.crate]
+place = { at = [2.2, 0.5, 0.0], bearing = 24.0 }
+model.file = "models/box.glb"
+
+[entities.eyes]
+place = { at = [0.0, 1.7, 5.0], pitch = -10.0 }
+view = {}
+
+[entities.plate]
+style = {}
+panel = {
+    within = 28.0,
+    gap = 14.0,
+    apart = 48.0,
+    colour = [0.012, 0.016, 0.024],
+    opacity = 0.8,
+    round = 16.0
+}
+
+[entities.chosen]
+style = {}
+panel = { high = 56.0, within = 14.0, colour = [0.06, 0.08, 0.12], opacity = 1.0, round = 10.0 }
+words = { size = 26.0, stands = "left" }
+
+[entities.market]
+script.file = "scripts/stall.rhai"
+
+[entities.stall]
+parent = "market"
+wears.style = "plate"
+panel = { stands = "left", wide = 620.0 }
+
+[entities.title]
+parent = "stall"
+panel.rank = 1
+words = { key = "stall.title", size = 44.0 }
+
+[entities.greeting]
+parent = "stall"
+panel.rank = 2
+words = { key = "who.stranger", size = 24.0, colour = [0.62, 0.68, 0.76] }
+
+[entities.name]
+parent = "stall"
+wears.style = "chosen"
+panel.rank = 3
+words = {}
+field = { hint_key = "who.hint", most = 24 }
+button.tells = "name"
+
+[entities.apples]
+parent = "stall"
+panel = { rank = 4, holds = "across", gathers = "middle", gap = 14.0 }
+
+[entities.apples-said]
+parent = "apples"
+panel = { rank = 1, fills = true }
+words = { key = "stall.apples", size = 28.0 }
+
+[entities.buy]
+parent = "apples"
+wears.style = "chosen"
+panel.rank = 2
+words = { key = "stall.buy", given = "price = 2" }
+button.tells = "buy"
+
+[entities.eat]
+parent = "apples"
+wears.style = "chosen"
+panel.rank = 3
+words.key = "stall.eat"
+button.tells = "eat"
+
+[entities.coins]
+parent = "stall"
+panel.rank = 5
+words = { key = "coins.have", size = 26.0 }
+follows = { variable = "coins", counts_over = 0.3 }
+
+[entities.leave]
+parent = "stall"
+wears.style = "chosen"
+panel.rank = 6
+words.key = "stall.leave"
+button.tells = "leave"
+
+[entities.basket]
+parent = "market"
+wears.style = "plate"
+panel = { stands = "bottom-right", wide = 420.0 }
+
+[entities.basket-title]
+parent = "basket"
+panel.rank = 1
+words = { key = "basket.title", size = 30.0 }
+
+[entities.basket-bar]
+parent = "basket"
+panel = { rank = 2, high = 14.0 }
+bar = { thick = 14.0, round = 7.0, colour = [0.3, 0.6, 0.3], ground = [0.1, 0.12, 0.14] }
+follows = { variable = "apples", most = 12.0 }
+
+[entities.basket-holds]
+parent = "basket"
+panel.rank = 3
+words = { key = "basket.holds", size = 24.0 }
+follows.variable = "apples"

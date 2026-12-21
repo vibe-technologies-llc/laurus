@@ -5,6 +5,10 @@ use crate::{
     faces::{Faces, Line},
     interface::Interface,
     parts::{Field, MOST_TYPED, Panel, Words},
+    speech::{
+        Lack, Language, Saying, Speech, Tongue, Vocabulary,
+        given::{Values, values_read, values_written},
+    },
     typed::{Caret, Composed, Written, after, before, put_in, word_after, word_at, word_before},
 };
 
@@ -15,6 +19,23 @@ const FONT: &str = "font.ttf";
 const SIZE: [u32; 2] = [1920, 1080];
 const A_WHOLE_SHEET_AND_WHAT_GOES_ON_IT: u64 = 1 << 30;
 const ROOM: usize = 40;
+const MOST_OF_A_TABLE: u64 = 1 << 26;
+const SPOKEN: [Language; 3] = ["en", "ar", "fa"];
+const A_TABLE: &str = r#"laurus = "words"
+version = 1
+
+[menu]
+play = "Play {who}, {{again}}"
+
+[coins]
+have = { by = "coins", one = "{who} has {coins} coin", other = "{who} has {coins} coins" }
+"#;
+const ANOTHER_TABLE: &str = r#"laurus = "words"
+version = 1
+menu.play = "العب"
+coins.have.zero = "لا شيء"
+coins.have.other = "{coins} עוד"
+"#;
 
 fn ink(colour: [f32; 3], opacity: f32) -> [f32; 4] {
     let [red, green, blue] = colour;
@@ -157,6 +178,90 @@ fn words_of_any_letters_are_shaped_gone_through_and_written_into() {
                 }
             }
         }
+
+        Verdict::Taken
+    });
+}
+
+#[test]
+fn a_table_of_any_words_is_said_in_any_language_or_refused() {
+    let values = values_read("coins = 3\nwho = \"Anna\"").expect("values");
+
+    Fuzzer::of_text(
+        [A_TABLE, ANOTHER_TABLE],
+        [
+            "{",
+            "}",
+            "{{",
+            "{who}",
+            "other = \"\"",
+            "by = \"\"",
+            "[a.b]",
+            "a.a.a.a.",
+            "\\u2068",
+            "\"\"\"",
+        ],
+    )
+    .within(MOST_OF_A_TABLE)
+    .texts(|text| {
+        let Ok(words) = Vocabulary::read(text) else {
+            return Verdict::REFUSED;
+        };
+
+        let words = std::sync::Arc::new(words);
+        let tongues = SPOKEN.map(|language| Tongue {
+            language,
+            of_the_game: vec![std::sync::Arc::clone(&words)],
+            of_the_engine: None,
+        });
+        let speech = Speech::of(tongues.into(), None, [].into());
+
+        for asked in SPOKEN {
+            let speech = speech.speaking(Some(asked));
+
+            for key in words.keys() {
+                let said = speech.says(key, &values);
+
+                assert!(said.says.is_some(), "{key}");
+                assert!(!said.lacks.contains(&Lack::Nowhere), "{key}");
+                assert!(speech.says(key, &Values::new()).says.is_some());
+            }
+        }
+
+        for key in words.keys() {
+            assert!(words.says(key).is_some_and(|saying| match saying {
+                Saying::Plain(_) => true,
+                Saying::Counted { forms, .. } => !forms.is_empty(),
+            }));
+        }
+
+        speech.incomplete();
+
+        Verdict::Taken
+    });
+}
+
+#[test]
+fn values_of_any_text_are_read_back_as_they_are_written_or_refused() {
+    Fuzzer::of_text(
+        ["coins = 3\nshare = 0.25\nwho = \"Anna\""],
+        [
+            "nan",
+            "-0.0",
+            "1e308",
+            "0x7fffffffffffffff",
+            "\"\"\"",
+            "[a]",
+            "'",
+            "= 1\n",
+        ],
+    )
+    .texts(|text| {
+        let Some(values) = values_read(text) else {
+            return Verdict::REFUSED;
+        };
+
+        assert_eq!(values_read(&values_written(&values)), Some(values));
 
         Verdict::Taken
     });

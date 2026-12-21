@@ -25,12 +25,12 @@ mod here {
 
     use laurus_runtime::{
         Aspect, Bound, Capture, Culled, Drawn, Effort, FRAMES_THE_TRUTH_SETTLES_OVER, Filming,
-        Folders, Game, Gpu, Lags, MeetingPlace, Net, Opened, Reveal, Room, Scenario, Score, Scored,
-        Server, Session, Size, Spent, Stage, Step, Template, Timed, Traced, Validation,
-        account_into, captured, definitions_written, exported, hills_into, key_of_this_person,
-        pack_made, packed_beside, plant_into, reference_written, rendezvous_of_this_person,
-        scene_asked_for, scored as scored_against_the_truth, upscaler_taken_in, upscalers_for,
-        window_for, without_a_window_beside,
+        Folders, Game, Gpu, Lags, Language, MeetingPlace, Net, Opened, Reveal, Room, Scenario,
+        Score, Scored, Server, Session, Size, Spent, SpokenIn, Stage, Step, Template, Timed,
+        Traced, Validation, account_into, captured, definitions_written, exported, hills_into,
+        key_of_this_person, pack_made, packed_beside, plant_into, reference_written,
+        rendezvous_of_this_person, scene_asked_for, scored as scored_against_the_truth,
+        upscaler_taken_in, upscalers_for, window_for, without_a_window_beside,
     };
 
     use crate::{
@@ -45,7 +45,11 @@ mod here {
     const HALF_OF_THEM: f64 = 0.5;
     const ALL_BUT_THE_LATEST: f64 = 0.95;
 
-    fn staged(scene: &Path, held_to: Option<u64>) -> Result<(Gpu, Stage)> {
+    fn staged(
+        scene: &Path,
+        held_to: Option<u64>,
+        language: Option<Language>,
+    ) -> Result<(Gpu, Stage)> {
         let folders = Folders::of_this_person()?;
         let gpu = without_a_window_beside(&folders, Validation::of_this_build())?;
 
@@ -55,7 +59,12 @@ mod here {
 
         let scene = scene_asked_for(scene)?;
 
-        let stage = Stage::open(&gpu, &scene, &folders, Game::default())?;
+        let mut game = Game::default();
+
+        game.world
+            .insert_resource(language.map_or(SpokenIn::WhatItIsMadeIn, SpokenIn::This));
+
+        let stage = Stage::open(&gpu, &scene, &folders, game)?;
 
         Ok((gpu, stage))
     }
@@ -337,7 +346,7 @@ mod here {
             }
 
             Asked::Views { scene } => {
-                let (_, mut stage) = staged(&scene, None)?;
+                let (_, mut stage) = staged(&scene, None, None)?;
 
                 for named in stage.views() {
                     println!("{}", named.name);
@@ -385,6 +394,7 @@ mod here {
                 shows,
                 upscaler,
                 latency,
+                language,
             } => {
                 let scene = asked_for(scene)?;
 
@@ -416,6 +426,10 @@ mod here {
 
                     session.play(&scene, view.as_deref(), folders, move || {
                         let mut game = Game::default();
+
+                        if let Some(language) = language {
+                            game.world.insert_resource(SpokenIn::This(language));
+                        }
 
                         if let (Some(role), Some(key)) = (role, &key) {
                             let net = Net::of(role, key.clone())?
@@ -478,11 +492,12 @@ mod here {
                 memory,
                 upscaler,
                 lighting,
+                language,
                 graph,
                 into,
             } => {
                 let started = Instant::now();
-                let (gpu, mut stage) = staged(&scene, memory)?;
+                let (gpu, mut stage) = staged(&scene, memory, language)?;
                 let staged = started.elapsed();
                 let upscalers = upscalers_for(upscaler, gpu.vendor(), &Folders::of_this_person()?)?;
 

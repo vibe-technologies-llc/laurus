@@ -76,6 +76,10 @@ opens = "scenes/start.toml"
 icon = "pictures/walk.png"
 flight = false
 frames_a_second = 120
+language = "ar"
+
+[fonts]
+arabic = "fonts/arabic.ttf"
 
 [window]
 size = [1600, 900]
@@ -400,7 +404,10 @@ fn a_project_of_any_text_is_read_and_written_as_the_same_or_refused() {
 
         if let Ok(project) = &read {
             let again = Project::read(&project.written()).expect("a project");
-            let files = [&project.opens, &project.icon].into_iter().flatten();
+            let files = [&project.opens, &project.icon]
+                .into_iter()
+                .flatten()
+                .chain(project.fonts.values());
 
             assert_eq!(said(&again), said(project));
             assert!(

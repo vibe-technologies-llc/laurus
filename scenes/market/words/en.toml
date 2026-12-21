@@ -1,0 +1,25 @@
+laurus = "words"
+version = 1
+
+[stall]
+title = "The market"
+apples = "Apples"
+buy = { one = "Buy for {price} coin", other = "Buy for {price} coins" }
+eat = "Eat one"
+leave = "Leave the market"
+
+[who]
+hint = "What is your name?"
+welcome = "Welcome, {who}!"
+stranger = "Welcome, stranger!"
+
+[coins]
+have = {
+    zero = "You have no coins",
+    one = "You have {coins} coin",
+    other = "You have {coins} coins"
+}
+
+[basket]
+title = "Basket"
+holds = { one = "{apples} apple in it", other = "{apples} apples in it" }

@@ -229,6 +229,12 @@ impl Gathering<'_> {
         }
     }
 
+    fn takes_the_fonts_of_scripts(&mut self) {
+        let fonts = self.opened.project.fonts.values().cloned().collect();
+
+        self.takes_what_is_asked_for(&self.roots_around(&self.opened.folder), fonts);
+    }
+
     fn has(&self, name: &str) -> bool {
         self.gathered.plain.contains_key(name) || self.gathered.models.contains_key(name)
     }
@@ -368,6 +374,7 @@ impl Gathered {
             }
         }
 
+        gathering.takes_the_fonts_of_scripts();
         gathering.takes_what_its_packs_hold();
 
         Ok(gathering.gathered)

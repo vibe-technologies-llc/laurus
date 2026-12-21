@@ -52,17 +52,33 @@ impl Roots {
             });
         }
 
-        [
-            Some(&self.beside),
-            self.project.as_ref(),
-            Some(&self.sources),
-        ]
-        .into_iter()
-        .flatten()
-        .map(|root| root.join(relative))
-        .find(|path| files::is_file(path))
-        .ok_or_else(|| Error::NoSuchFile {
-            path: relative.to_owned(),
-        })
+        self.of_the_game()
+            .chain([&self.sources])
+            .map(|root| root.join(relative))
+            .find(|path| files::is_file(path))
+            .ok_or_else(|| Error::NoSuchFile {
+                path: relative.to_owned(),
+            })
+    }
+
+    fn of_the_game(&self) -> impl Iterator<Item = &PathBuf> {
+        [Some(&self.beside), self.project.as_ref()]
+            .into_iter()
+            .flatten()
+    }
+
+    pub fn places_in_the_game_of(&self, file: &str) -> Vec<PathBuf> {
+        let mut places: Vec<PathBuf> = Vec::new();
+
+        for root in self.of_the_game() {
+            let place = root.join(file);
+            let place = path::absolute(&place).unwrap_or(place);
+
+            if !places.contains(&place) {
+                places.push(place);
+            }
+        }
+
+        places
     }
 }

@@ -9,7 +9,7 @@ use std::{
 };
 
 use bevy_ecs::{entity::Entity, world::World};
-use laurus_interface::{Followed, Follows, Interface};
+use laurus_interface::{Followed, Follows, Interface, Speech};
 use laurus_render::{Area, Gpu, Overlay};
 use laurus_scene::{Known, Registry};
 
@@ -76,7 +76,7 @@ impl Tidings {
         project: Option<&Opened>,
         roots: &Roots,
         registry: &Registry,
-        words_are_larger_by: f32,
+        (speech, words_are_larger_by): (Speech, f32),
     ) {
         let Some(sends) = &self.waiting else {
             return;
@@ -87,7 +87,9 @@ impl Tidings {
         };
 
         match panel_at(&path, roots, registry, words_are_larger_by) {
-            Ok(world) => {
+            Ok(mut world) => {
+                world.insert_resource(speech);
+
                 let screen = Screen::new(gpu, roots.clone(), &Watcher::default());
 
                 sends.send(Waiting::new(world, screen)).ok();

@@ -58,6 +58,7 @@ pub enum Refuses {
     NoSuchValue,
     NoSuchClip,
     NoSuchState,
+    NotToBeSaid,
 }
 
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
@@ -114,6 +115,8 @@ pub enum Refusal {
     NoSuchClip { name: String },
     #[error("its mind has no state called {name}")]
     NoSuchState { name: String },
+    #[error("{name} is neither a number nor a text, which are what words name in braces")]
+    NotToBeSaid { name: String },
 }
 
 #[derive(Clone, Copy)]
@@ -234,6 +237,7 @@ impl fmt::Display for Refuses {
             Self::NoSuchValue => "when nothing below the entity is a value of that name",
             Self::NoSuchClip => "when the entity's flipbook has no clip of that name",
             Self::NoSuchState => "when nothing below the entity's mind is an intent of that name",
+            Self::NotToBeSaid => "when a value is neither a number nor a text",
         })
     }
 }
@@ -267,6 +271,7 @@ impl Refusal {
             Self::NoSuchValue { .. } => Refuses::NoSuchValue,
             Self::NoSuchClip { .. } => Refuses::NoSuchClip,
             Self::NoSuchState { .. } => Refuses::NoSuchState,
+            Self::NotToBeSaid { .. } => Refuses::NotToBeSaid,
         })
     }
 }

@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 use laurus_input::{NamedPad, Source};
 use laurus_platform::{Event, Key, PadButton, PadPart, Press, Side, Way, Wire, WiredPad, Wiring};
 
-use crate::settings::Change;
+use crate::{settings::Change, speech::engine::EngineWords};
 
 const fn button(button: PadButton) -> PadPart {
     PadPart::Button(button)
@@ -13,52 +13,91 @@ const fn stick(side: Side, way: Way) -> PadPart {
     PadPart::Stick { side, way }
 }
 
-const ASKED: [(PadPart, &str); 21] = [
+const ASKED: [(PadPart, EngineWords); 21] = [
     (
         button(PadButton::South),
-        "Press the bottom button of the four",
+        EngineWords::by("engine.pad-asks.south"),
     ),
     (
         button(PadButton::East),
-        "Press the right button of the four",
+        EngineWords::by("engine.pad-asks.east"),
     ),
-    (button(PadButton::West), "Press the left button of the four"),
-    (button(PadButton::North), "Press the top button of the four"),
+    (
+        button(PadButton::West),
+        EngineWords::by("engine.pad-asks.west"),
+    ),
+    (
+        button(PadButton::North),
+        EngineWords::by("engine.pad-asks.north"),
+    ),
     (
         button(PadButton::LeftShoulder),
-        "Press the left shoulder button",
+        EngineWords::by("engine.pad-asks.left-shoulder"),
     ),
     (
         button(PadButton::RightShoulder),
-        "Press the right shoulder button",
+        EngineWords::by("engine.pad-asks.right-shoulder"),
     ),
-    (PadPart::Trigger(Side::Left), "Pull the left trigger"),
-    (PadPart::Trigger(Side::Right), "Pull the right trigger"),
-    (button(PadButton::Back), "Press Back or Select"),
-    (button(PadButton::Start), "Press Start"),
+    (
+        PadPart::Trigger(Side::Left),
+        EngineWords::by("engine.pad-asks.left-trigger"),
+    ),
+    (
+        PadPart::Trigger(Side::Right),
+        EngineWords::by("engine.pad-asks.right-trigger"),
+    ),
+    (
+        button(PadButton::Back),
+        EngineWords::by("engine.pad-asks.back"),
+    ),
+    (
+        button(PadButton::Start),
+        EngineWords::by("engine.pad-asks.start"),
+    ),
     (
         button(PadButton::Guide),
-        "Press Guide, the button in the middle",
+        EngineWords::by("engine.pad-asks.guide"),
     ),
-    (button(PadButton::LeftStick), "Press the left stick in"),
-    (button(PadButton::RightStick), "Press the right stick in"),
-    (button(PadButton::Up), "Press up on the cross"),
-    (button(PadButton::Down), "Press down on the cross"),
-    (button(PadButton::Left), "Press left on the cross"),
-    (button(PadButton::Right), "Press right on the cross"),
+    (
+        button(PadButton::LeftStick),
+        EngineWords::by("engine.pad-asks.left-stick"),
+    ),
+    (
+        button(PadButton::RightStick),
+        EngineWords::by("engine.pad-asks.right-stick"),
+    ),
+    (button(PadButton::Up), EngineWords::by("engine.pad-asks.up")),
+    (
+        button(PadButton::Down),
+        EngineWords::by("engine.pad-asks.down"),
+    ),
+    (
+        button(PadButton::Left),
+        EngineWords::by("engine.pad-asks.left"),
+    ),
+    (
+        button(PadButton::Right),
+        EngineWords::by("engine.pad-asks.right"),
+    ),
     (
         stick(Side::Left, Way::Right),
-        "Push the left stick to the right",
+        EngineWords::by("engine.pad-asks.left-stick-right"),
     ),
-    (stick(Side::Left, Way::Up), "Push the left stick up"),
+    (
+        stick(Side::Left, Way::Up),
+        EngineWords::by("engine.pad-asks.left-stick-up"),
+    ),
     (
         stick(Side::Right, Way::Right),
-        "Push the right stick to the right",
+        EngineWords::by("engine.pad-asks.right-stick-right"),
     ),
-    (stick(Side::Right, Way::Up), "Push the right stick up"),
+    (
+        stick(Side::Right, Way::Up),
+        EngineWords::by("engine.pad-asks.right-stick-up"),
+    ),
 ];
 
-pub const HOW_TO_GO_ON: &str = "Space   It has none        Backspace   Go back        Esc   Cancel";
+pub const HOW_TO_GO_ON: EngineWords = EngineWords::by("engine.pads.how-to-go-on");
 
 #[derive(Clone, Debug)]
 pub struct Naming {
@@ -122,8 +161,10 @@ impl Naming {
         &self.pad.name
     }
 
-    pub fn asks(&self) -> &'static str {
-        ASKED.get(self.at).map_or("", |(_, asks)| asks)
+    pub fn asks(&self) -> EngineWords {
+        let last = ASKED.len() - 1;
+
+        ASKED[self.at.min(last)].1
     }
 
     pub const fn step(&self) -> (usize, usize) {
@@ -305,7 +346,7 @@ mod tests {
     }
 
     fn skips_to(naming: &mut Naming, asks: &str) {
-        while naming.asks() != asks {
+        while naming.asks().to_string() != asks {
             assert!(
                 matches!(naming.heard(&[struck(Key::Space)]), Heard::AsksForTheNext),
                 "{asks}"
@@ -372,11 +413,11 @@ mod tests {
         naming.heard(&pulled);
         naming.heard(&let_go);
 
-        assert_eq!(naming.asks(), "Pull the right trigger");
+        assert_eq!(naming.asks().to_string(), "Pull the right trigger");
 
         naming.heard(&tapped(axis(4, Toward::More)));
 
-        assert_eq!(naming.asks(), "Press Back or Select");
+        assert_eq!(naming.asks().to_string(), "Press Back or Select");
         assert_eq!(
             ends(&mut naming)[&PadPart::Trigger(Side::Left)],
             Wire::Button { number: 294 }
@@ -402,7 +443,10 @@ mod tests {
             naming.heard(&tapped(wire));
         }
 
-        assert_eq!(naming.asks(), "Push the left stick to the right");
+        assert_eq!(
+            naming.asks().to_string(),
+            "Push the left stick to the right"
+        );
         assert_eq!(ends(&mut naming).len(), 4);
     }
 

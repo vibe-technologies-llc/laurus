@@ -6,6 +6,7 @@ use std::{
 
 use laurus_audio::HeardThrough;
 use laurus_input::{Binding, NamedPad, Source};
+use laurus_interface::Speech;
 use laurus_platform::{Event, Key, PadButton, PadModel};
 use laurus_render::{Effort, Model, Traced};
 use laurus_scene::Project;
@@ -13,6 +14,7 @@ use toml::{Table, Value};
 
 use crate::{
     preferences::{Volumes, WHOLE},
+    speech::engine::{EngineWords, in_english, said_by_the_name},
     upscaling::UpscaledBy,
 };
 
@@ -82,12 +84,14 @@ pub struct Listening {
 const BY_THE_MODE: &str = "By the mode";
 const TRACING: [u32; 4] = [100, 67, 59, 50];
 const LARGER: [u32; 5] = [100, 125, 150, 175, 200];
+const ON: EngineWords = EngineWords::by("engine.on");
+const OFF: EngineWords = EngineWords::by("engine.off");
 const AUTOMATIC: &str = "automatic";
-const LANGUAGES: [&str; 27] = [
+const LANGUAGES: [&str; 30] = [
     AUTOMATIC, "en", "fr", "de", "es", "it", "pt", "nl", "pl", "cs", "sv", "da", "nb", "fi", "hu",
-    "ro", "el", "tr", "ru", "uk", "ar", "th", "vi", "id", "ja", "ko", "zh",
+    "ro", "el", "tr", "ru", "uk", "ar", "he", "fa", "hi", "th", "vi", "id", "ja", "ko", "zh",
 ];
-const NAMES_OF_LANGUAGES: [&str; 27] = [
+const NAMES_OF_LANGUAGES: [&str; 30] = [
     "Automatic",
     "English",
     "French",
@@ -109,6 +113,9 @@ const NAMES_OF_LANGUAGES: [&str; 27] = [
     "Russian",
     "Ukrainian",
     "Arabic",
+    "Hebrew",
+    "Persian",
+    "Hindi",
     "Thai",
     "Vietnamese",
     "Indonesian",
@@ -117,7 +124,7 @@ const NAMES_OF_LANGUAGES: [&str; 27] = [
     "Chinese",
 ];
 const SAID_OF_THE_SYSTEM: [&str; 4] = ["LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"];
-const ALSO_CALLED: [(&str, &str); 2] = [("no", "nb"), ("nn", "nb")];
+const ALSO_CALLED: [(&str, &str); 3] = [("no", "nb"), ("nn", "nb"), ("iw", "he")];
 const DISPLAY: &str = "display";
 const BEFORE_THE_FIRST_RATE: f32 = *Project::FRAMES_A_SECOND.start() - 1.0;
 
@@ -180,7 +187,7 @@ pub const SUBTITLE_SIZE: Setting = Setting {
 };
 pub const LANGUAGE: Setting = Setting {
     key: "language",
-    label: "Subtitle language",
+    label: "Language",
     kind: Kind::Choice(&LANGUAGES),
     default: 0.0,
 };
@@ -219,6 +226,10 @@ impl Page {
             Self::Audio => "Audio",
             Self::Controls => "Controls",
         }
+    }
+
+    pub(crate) fn title_by(self, speech: &Speech) -> String {
+        said_by_the_name(speech, "page", self.title()).unwrap_or_else(|| self.title().to_owned())
     }
 
     pub fn settings(self) -> Vec<Setting> {
@@ -271,7 +282,11 @@ impl Setting {
     }
 
     pub fn title(self) -> String {
-        capitalized(self.label)
+        self.title_by(in_english())
+    }
+
+    pub(crate) fn title_by(self, speech: &Speech) -> String {
+        said_by_the_name(speech, "setting", self.key).unwrap_or_else(|| capitalized(self.label))
     }
 
     pub fn read(self, table: &Table) -> Option<f32> {
@@ -343,6 +358,15 @@ impl Setting {
     }
 
     pub fn shown(self, value: f32) -> String {
+        self.shown_by(in_english(), value)
+    }
+
+    pub(crate) fn shown_by(self, speech: &Speech, value: f32) -> String {
+        let chosen = |named: &str| {
+            said_by_the_name(speech, &format!("choice.{}", self.key), named)
+                .unwrap_or_else(|| named.to_owned())
+        };
+
         if self == UPSCALER {
             return UpscaledBy::ALL
                 .get(value as usize)
@@ -357,31 +381,29 @@ impl Setting {
         }
 
         if self == RATE && value == RATE.default {
-            return "Display".into();
+            return chosen(DISPLAY);
         }
 
         if self == LANGUAGE {
             return NAMES_OF_LANGUAGES
                 .get(value as usize)
-                .copied()
-                .unwrap_or_default()
-                .to_owned();
+                .map(|named| chosen(named))
+                .unwrap_or_default();
         }
 
         if self == QUALITY
             && let Some(percent) = TRACING.get(value as usize)
             && let Kind::Choice(names) = self.kind
         {
-            return format!("{} · {percent}%", names[value as usize]);
+            return format!("{} · {percent}%", chosen(names[value as usize]));
         }
 
         match self.kind {
-            Kind::Toggle => if value == 0.0 { "Off" } else { "On" }.to_owned(),
+            Kind::Toggle => if value == 0.0 { OFF } else { ON }.said_by(speech),
             Kind::Choice(names) => names
                 .get(value as usize)
-                .copied()
-                .unwrap_or_default()
-                .to_owned(),
+                .map(|named| chosen(named))
+                .unwrap_or_default(),
             Kind::Range { unit: "%", .. } => format!("{:.0}%", value * 100.0),
             Kind::Range { unit, step, .. } if step >= 1.0 => format!("{value:.0}{unit}"),
             Kind::Range { unit, .. } => format!("{value:.2}{unit}"),
@@ -418,6 +440,13 @@ pub fn times_larger(chosen: f32) -> f32 {
     percent as f32 / 100.0
 }
 
+pub fn name_of_a_language(code: &str) -> &'static str {
+    LANGUAGES
+        .iter()
+        .position(|known| *known == code)
+        .map_or("", |at| NAMES_OF_LANGUAGES[at])
+}
+
 pub fn languages() -> &'static [&'static str] {
     &LANGUAGES[1..]
 }
@@ -434,6 +463,11 @@ pub fn language_of_the_system(said: impl Fn(&str) -> Option<String>) -> Option<&
         .iter()
         .filter_map(|variable| said(variable))
         .find(|value| !value.is_empty())?;
+
+    understood(&named)
+}
+
+pub fn understood(named: &str) -> Option<&'static str> {
     let code = named
         .split([':', '_', '-', '.', '@'])
         .next()?

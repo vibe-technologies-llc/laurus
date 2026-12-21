@@ -2,7 +2,7 @@ use std::{env, path::PathBuf, time::Instant};
 
 use laurus_render::{Brand, Overlay, parts_of, parts_that_generate_frames};
 use laurus_runtime::{
-    Around, Folders, Game, Nobody, Overseer, Oversight,
+    Around, EngineWords, Folders, Game, Nobody, Overseer, Oversight,
     settings::{Change, GENERATED, QUALITY, UPSCALER},
     upscaler_taken_in,
 };
@@ -33,7 +33,7 @@ const PLACE_OF_FSR: f32 = 1.0;
 #[derive(Default)]
 struct Generating {
     asked: bool,
-    refused: Option<&'static str>,
+    refused: Option<EngineWords>,
 }
 
 impl Overseer for Generating {

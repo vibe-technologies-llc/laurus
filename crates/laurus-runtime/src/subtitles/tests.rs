@@ -9,6 +9,7 @@ use std::{
 
 use glam::{DVec3, Vec3};
 use laurus_audio::Ears;
+use laurus_interface::Speech;
 use laurus_scene::{Id, Known, Place, Scene, Written};
 
 use super::{Asked, Captions, HeardFrom, Speaking, Subtitled, names_beside};
@@ -194,7 +195,7 @@ fn a_sound_s_subtitles_follow_the_sound_and_none_are_said_once_it_is_over() {
         let speaking = sounds.speaking(&game.world);
 
         captions.wait_for_all_of(&speaking);
-        captions.follow(&speaking, EARS.at, SAID);
+        captions.follow(&speaking, EARS.at, SAID, &Speech::default());
 
         let seconds = speaking.first().map(|one| one.seconds);
 
@@ -248,7 +249,12 @@ fn what_is_too_far_away_to_be_heard_well_is_not_subtitled_and_what_is_everywhere
         (at(40.0), false),
         (spoken_by("voice.wav", 0.1), true),
     ] {
-        captions.follow(std::slice::from_ref(&speaking), DVec3::ZERO, SAID);
+        captions.follow(
+            std::slice::from_ref(&speaking),
+            DVec3::ZERO,
+            SAID,
+            &Speech::default(),
+        );
 
         assert_eq!(!captions.said().is_empty(), is_said, "{speaking:?}");
     }
@@ -257,6 +263,7 @@ fn what_is_too_far_away_to_be_heard_well_is_not_subtitled_and_what_is_everywhere
         &[spoken_by("voice.wav", 0.1)],
         DVec3::ZERO,
         Asked { on: false, ..SAID },
+        &Speech::default(),
     );
 
     assert!(captions.said().is_empty());
@@ -274,8 +281,15 @@ fn subtitles_stand_at_the_bottom_in_the_middle_and_grow_as_they_are_asked_to() {
     captions.wait_for_all_of(&speaking);
 
     let mut laid = |larger: f32| {
-        captions.follow(&speaking, DVec3::ZERO, Asked { larger, ..SAID });
-        captions.shows(SCREEN, &ink).expect("words are shown");
+        captions.follow(
+            &speaking,
+            DVec3::ZERO,
+            Asked { larger, ..SAID },
+            &Speech::default(),
+        );
+        captions
+            .shows(SCREEN, &ink, &|_, _| {})
+            .expect("words are shown");
 
         let laid = captions.laid_in();
         let [(said, rect)] = laid.as_slice() else {

@@ -1,5 +1,6 @@
 mod drawn;
 mod easing;
+mod error;
 mod faces;
 mod filled;
 #[cfg(test)]
@@ -10,13 +11,15 @@ mod parts;
 mod pen;
 mod pictures;
 mod sheet;
+mod speech;
 mod typed;
 mod worn;
 
 pub use crate::{
     drawn::{Corner, Drawn, Run, Source},
     easing::{CURVES, Curve, Ease, Eased, Eases, Over},
-    faces::INTER,
+    error::{Error, Result},
+    faces::{INTER, Inked, Unwritten, is_a_script},
     interface::{
         Eye, Interface, Lying, Seen, Sight, Stroke, Taken, Toward, Way, WritesAt,
         is_of_the_interface,
@@ -28,6 +31,12 @@ pub use crate::{
     },
     pictures::{Lacking, PictureId},
     sheet::Sheet,
+    speech::{
+        Answer, Fault, Gap, Incomplete, KIND as KIND_OF_WORDS, Lack, Language, MOST_BYTES_OF_WORDS,
+        OF_THE_ENGINE, Saying, Speech, Tongue, Unsaid, Vocabulary, Wrong,
+        given::{Given, Values, values_read, values_written},
+        language::{ENGLISH, Form, Number, is_written_from_right_to_left},
+    },
     typed::on_one_line,
     worn::{FoundStyle, LacksAStyle, MOST_STYLES_RESTED_ON, Styles, Unworn},
 };

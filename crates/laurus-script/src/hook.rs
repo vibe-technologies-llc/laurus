@@ -13,6 +13,7 @@ pub enum Hook {
     Leaves,
     Ends,
     TurnsTo,
+    Speaks,
 }
 
 const SECONDS: &[(&str, Takes)] = &[("seconds", Takes::Number)];
@@ -20,7 +21,7 @@ const OTHER: &[(&str, Takes)] = &[("other", Takes::Entity)];
 const PLAYER: &[(&str, Takes)] = &[("player", Takes::Number)];
 
 impl Hook {
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 12] = [
         Self::Begins,
         Self::ComesBack,
         Self::EachFrame,
@@ -32,6 +33,7 @@ impl Hook {
         Self::Leaves,
         Self::Ends,
         Self::TurnsTo,
+        Self::Speaks,
     ];
 
     pub const fn name(self) -> &'static str {
@@ -47,6 +49,7 @@ impl Hook {
             Self::Leaves => "leaves",
             Self::Ends => "ends",
             Self::TurnsTo => "turns_to",
+            Self::Speaks => "speaks",
         }
     }
 
@@ -59,6 +62,7 @@ impl Hook {
             Self::Joins | Self::Leaves => PLAYER,
             Self::Ends => &[("video", Takes::Entity)],
             Self::TurnsTo => &[("state", Takes::Text)],
+            Self::Speaks => &[("language", Takes::Text)],
         }
     }
 
@@ -98,6 +102,10 @@ impl Hook {
             Self::TurnsTo => {
                 "Called when the entity's mind turns to another state, with the name of that state."
             }
+
+            Self::Speaks => {
+                "Called when the game speaks another language while it is played, with its code, so words written by words_of are written again."
+            }
         }
     }
 
@@ -128,6 +136,8 @@ impl Hook {
             Self::Leaves => "fn leaves(player) {\n    print(`player ${player} leaves`);\n}",
             Self::Ends => "fn ends(video) {\n    print(`${video.id} is over`);\n}",
             Self::TurnsTo => "fn turns_to(state) {\n    print(`now it ${state}`);\n}",
+
+            Self::Speaks => "fn speaks(language) {\n    print(words_of(\"menu.play\"));\n}",
         }
     }
 

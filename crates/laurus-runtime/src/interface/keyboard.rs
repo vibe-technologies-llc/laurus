@@ -7,13 +7,14 @@ use bevy_ecs::{
     world::{Mut, World},
 };
 use laurus_input::{Context, Input, Reads, Source};
-use laurus_interface::{Button, Interface, Panel, Stroke, Taken, Toward, Way, Words};
+use laurus_interface::{Button, Interface, Panel, Speech, Stroke, Taken, Toward, Way, Words};
 use laurus_platform::{Event, PadButton, Press, Side, Way as Leaning};
 
 use super::{
     Going, Pointing, goes_by,
     menu::{INK, OVER, RAISED, SELECTED, WINDOW, words},
 };
+use crate::speech::engine::EngineWords;
 
 pub const KEYBOARD: &str = "keyboard";
 
@@ -145,23 +146,28 @@ pub struct Keyboard {
     up: Option<Up>,
 }
 
-fn key_of(does: Does, layer: Layer, is_shifted: bool) -> Key {
+const SPACE: EngineWords = EngineWords::by("engine.keyboard.space");
+const DELETE: EngineWords = EngineWords::by("engine.keyboard.delete");
+const SHIFT: EngineWords = EngineWords::by("engine.keyboard.shift");
+const DONE: &str = "engine.keyboard.done";
+
+fn key_of(does: Does, layer: Layer, is_shifted: bool, speech: &Speech) -> Key {
     let label = match does {
         Does::Letter(letter) if is_shifted => letter.to_ascii_uppercase().to_string(),
         Does::Letter(letter) => letter.to_string(),
-        Does::Space => "Space".to_owned(),
-        Does::Delete => "Del".to_owned(),
-        Does::Shift => "Shift".to_owned(),
+        Does::Space => SPACE.said_by(speech),
+        Does::Delete => DELETE.said_by(speech),
+        Does::Shift => SHIFT.said_by(speech),
         Does::Layers if layer == Layer::Letters => "?123".to_owned(),
         Does::Layers => "ABC".to_owned(),
-        Does::Done => "Done".to_owned(),
+        Does::Done => EngineWords::by(DONE).said_by(speech),
     };
 
     Key { does, label }
 }
 
-fn rows_of(layer: Layer, is_shifted: bool) -> Vec<Vec<Key>> {
-    let key = |does| key_of(does, layer, is_shifted);
+fn rows_of(layer: Layer, is_shifted: bool, speech: &Speech) -> Vec<Vec<Key>> {
+    let key = |does| key_of(does, layer, is_shifted, speech);
     let letters = |letters: &str| -> Vec<Key> {
         letters
             .chars()
@@ -276,7 +282,7 @@ impl Builder {
 }
 
 impl Up {
-    fn new(pointing: &Pointing) -> Self {
+    fn new(pointing: &Pointing, speech: &Speech) -> Self {
         let layer = Layer::Letters;
         let mut builder = Builder {
             world: World::new(),
@@ -284,11 +290,13 @@ impl Up {
         };
 
         builder.world.insert_resource(Interface::default());
+        builder.world.insert_resource(speech.as_it_says(DONE));
 
         let root = builder
             .world
             .spawn(Panel {
                 stands: "bottom".into(),
+                mirrors: false,
                 wide: Some(BOARD_WIDE),
                 within: BOARD_WITHIN,
                 gap: KEY_GAP,
@@ -302,7 +310,7 @@ impl Up {
 
         let mut caps = Vec::new();
 
-        for row in rows_of(layer, false) {
+        for row in rows_of(layer, false, speech) {
             let above = builder.row(root);
             let is_centred = row.len() == KEYS_ACROSS - 1;
 
@@ -354,7 +362,8 @@ impl Up {
     }
 
     fn written_anew(&mut self) {
-        let rows = rows_of(self.layer, self.is_shifted);
+        let speech = self.world.get_resource_or_init::<Speech>().clone();
+        let rows = rows_of(self.layer, self.is_shifted, &speech);
 
         for (cap, key) in self.caps.iter_mut().zip(rows.into_iter().flatten()) {
             cap.key = key;
@@ -488,13 +497,19 @@ impl Keyboard {
         self.up = None;
     }
 
-    pub fn follows(&mut self, typing: Option<Entity>, by_a_pad: bool, pointing: &Pointing) {
+    pub fn follows(
+        &mut self,
+        typing: Option<Entity>,
+        by_a_pad: bool,
+        pointing: &Pointing,
+        speech: &Speech,
+    ) {
         if typing == self.typing {
             return;
         }
 
         self.typing = typing;
-        self.up = (typing.is_some() && by_a_pad).then(|| Up::new(pointing));
+        self.up = (typing.is_some() && by_a_pad).then(|| Up::new(pointing, speech));
     }
 
     pub fn hears(

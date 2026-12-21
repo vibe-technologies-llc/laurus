@@ -102,11 +102,12 @@ renderer, the mixer or the scene.
   of the Settings (`languages`, codes of ISO 639-1), found as any file a scene names is (`Roots`), so in a pack too.
   `Subtitled::found_beside` reads them all on rayon the first time the file speaks, and a file that is missing,
   too large or no WebVTT is said once and left out. The same goes for a sound's file, so a voice line has its own.
-- **Which language**: the one chosen in Settings (`LANGUAGE`, kept as its code in `language`), or with `Automatic` the
+- **Which language**: the one everything a game shows is in (`interface.md`, *Words in every language*), chosen in
+  Settings (`LANGUAGE`, kept as its code in `language`), or with `Automatic` the
   system's (`language_of_the_system`: `LANGUAGE`, `LC_ALL`, `LC_MESSAGES` and `LANG`, the first said, cut at `_`, `.`,
   `@` or `-`, and taken only if it is one of the languages), else what is made without a language, else the first
-  found in the order of the Settings. The setting is named for all words, so the general choice of a language a game's
-  words follow takes it over.
+  found in the order of the Settings. A language that only the subtitles have is offered too. They are set right to left
+  as their letters run, in the fonts the project names for their scripts.
 - **Timed by the clock of what speaks**: a video's cue is the one of where it is played (`Films::speaking`, the
   seconds its `Playhead` is given, which follow the sound once it is heard), and a sound's the one of where its own
   count stands (`Sounds::speaking`), so a sound that is paused, slowed or looped is said as it is heard. A film is said
@@ -122,7 +123,7 @@ renderer, the mixer or the scene.
   thirds, within four fifths of the screen's width and broken into lines there.
 - **The person says** (`interface.md`, the Graphics page beside how large words are): whether they are shown
   (`SUBTITLES`, on until said), how large (`SUBTITLE_SIZE`, up to twice, through `Interface::writes_larger`, so only the
-  words and what holds them grow) and in which language. All three are kept in `preferences.toml` and followed as they
+  words and what holds them grow) and, for all words, in which language. All three are kept in `preferences.toml` and followed as they
   change. Nothing is said while a scene is edited.
 - **Packing**: an export packs the subtitles beside every sound or video it gathers from outside the project
   (`names_beside`), as everything inside the project goes anyway

@@ -8,7 +8,7 @@ use std::{
 };
 
 use bevy_ecs::entity::Entity;
-use laurus_interface::Panel;
+use laurus_interface::{Panel, Words};
 use laurus_physics::{Boat, Body, Seating, Solid, Vehicle, Walker, Wheel};
 use laurus_scene::{Id, Known, Lamp, Place, Scene, Written};
 use laurus_script::{
@@ -18,7 +18,7 @@ use laurus_script::{
 
 use crate::{
     brought, course, driving, films, game::Game, interface, minds, motion, navigation, net,
-    particles, players, prefabs::PrefabFiles, ragdolls, roots::Roots, sprites, verbs,
+    particles, players, prefabs::PrefabFiles, ragdolls, roots::Roots, speech, sprites, verbs,
 };
 
 const A_SIXTIETH: Duration = Duration::from_nanos(1_000_000_000 / 60 + 1);
@@ -86,7 +86,12 @@ fn small_world() -> Scene {
         ("guard", at([3.0, 0.0, 0.0]).with(&Walker::default())),
         ("door", at([0.0, 0.0, -6.0])),
         ("lamp", at([0.0, 3.0, 0.0]).with(&Lamp::default())),
-        ("label", Written::default().with(&Panel::default())),
+        (
+            "label",
+            Written::default()
+                .with(&Panel::default())
+                .with(&Words::default()),
+        ),
         (
             "car",
             at([8.0, 0.6, 0.0])
@@ -454,6 +459,7 @@ fn the_description_lists_every_verb_the_runtime_registers() {
         minds::VERBS,
         ragdolls::VERBS,
         particles::VERBS,
+        speech::VERBS,
     ]
     .into_iter()
     .flat_map(known)

@@ -1,0 +1,6 @@
+laurus = "project"
+version = 2
+name = "Market"
+opens = "stall.toml"
+language = "en"
+fonts.arabic = "fonts/arabic.ttf"

@@ -11,11 +11,18 @@ doctest = false
 bevy_ecs.workspace = true
 cosmic-text.workspace = true
 epaint_default_fonts.workspace = true
+icu_decimal.workspace = true
+icu_locale_core.workspace = true
+icu_plurals.workspace = true
 laurus-asset.workspace = true
 laurus-scene.workspace = true
 swash.workspace = true
+thiserror.workspace = true
+toml.workspace = true
 tracing.workspace = true
 ttf-parser.workspace = true
+unicode-bidi.workspace = true
+unicode-script.workspace = true
 unicode-segmentation.workspace = true
 
 [dev-dependencies]
