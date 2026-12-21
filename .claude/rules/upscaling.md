@@ -107,6 +107,27 @@ meters darker than the settled picture, so the numbers are worth only beside one
 - **What validation says of AMD's own shaders is set aside by name, and only while inside a call**
   (`FAULTS_WITHIN_THE_UPSCALER`, `within_the_upscaler`). One that is not on that list is heard as ever.
 
+## Frame generation
+
+Not built: AMD's newest does not run on Mesa yet (`FEATURES.md`).
+
+- **The library that generates frames** is AMD's amd_fidelityfx_framegeneration_vk.dll of SDK 2.4, beside the others
+  wherever they were downloaded (BLAKE3 f99433525534220b1ee1e49259e42c253f084cd01af2cff33f74356a1d20e1bc, as AMD
+  publishes it). Asked through the loader, it offers this device 4.0.2, which learned, and 3.1.6, which did not.
+- **4.0.2 crashes RADV of Mesa 26.3.2 as its context is made.** Six of its 487 shaders (passes 151, 152 and 190, of
+  its 4k and its 8k sets) declare a storage image of 16-bit floats with no capability that allows it, which Vulkan
+  forbids (VUID-StandaloneSpirv-OpTypeImage-04656). Mesa's reader of SPIR-V refuses the type and RADV goes on with the
+  shader it did not get (radv_shader.c:547). A compute shader of 268 bytes that declares one such image and does
+  nothing crashes the making of a compute pipeline by itself, with no code of AMD's. A RADV that failed the pipeline
+  instead would only turn the crash into a refusal: what runs needs AMD to write valid SPIR-V or Mesa to take the type.
+- **3.1.6 makes its context and its pipelines here**, and validation hears nothing of it.
+- **Loading the library asks more of Windows than the upscaler does**: threads, events and critical sections of
+  kernel32, nine calls of user32 for windows and screens (there are none to find), sqrt, sqrtf, a wide getenv and
+  terminate of the C runtime, and the two places vcruntime keeps the exception being handled.
+- **A context can be told to leave the swapchain alone**: prepared with depth and motion each frame, it is dispatched
+  by the caller on a picture of the caller's, and the frame it makes is the caller's to present. That is the way for
+  us: AMD's own swapchain presents from threads of its own, past what the surface declares and the latency seam.
+
 ## The loader, `laurus-pe`
 
 AMD ships FSR 4 and Intel ships XeSS as signed Windows libraries alone. `laurus-pe` loads an x86-64 Windows DLL into a Linux

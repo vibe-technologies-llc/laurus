@@ -25,14 +25,20 @@ and holds what comes next.
   specialisation, and reloading a changed shader in the editor without a rebuild.
 - [M] **FSR 4, further** (`upscaling.md`). Left: carrying AMD's libraries with an exported game, which their
   licence allows with its notice beside them; telling the upscaler where a reflection or glass moves apart from
-  its surface, by a mask; thin wires, which neither upscaler holds together at half of each side; and frame
-  generation, whose 4.0.2 crashed Mesa 26.2.5 in pipeline creation and is to be tried again.
+  its surface, by a mask; and thin wires, which neither upscaler holds together at half of each side.
 - [M] **NVIDIA's DLSS and DLAA** (`upscaling.md`), a third `Brand` taken in, pinned and loaded as XeSS is, whose DLAA
   takes the first place of the default order on NVIDIA's cards, where the order now goes to FSR.
 - [S] **XeSS, further** (`upscaling.md`). Left: running it on an Intel card, whose path through the driver's store and
   the configuration manager has not been; and the slats test moving, which XeSS passes at 0.152 against 0.16.
 - [M · blocked: the Windows backend] **Intel's frame generation** (XeFG): the 3.0.2 SDK offers it for Direct3D 12 alone,
   through a swapchain of its own.
+- [M] **FSR frame generation** (`upscaling.md`, *Frame generation*): between two frames the engine makes, AMD's makes
+  one more. Its 4.0.2, the newest (SDK 2.4), still crashes Mesa 26.3.2 as its pipelines are made: six of its shaders
+  declare storage images of 16-bit floats, which Vulkan forbids, and RADV crashes on the shader it fails to read. It
+  waits on AMD or Mesa. To decide: whether to build on 3.1.6, which the same library offers and which makes its
+  context here. Whichever runs, its frames are to be presented through our own swapchain, so what the surface declares,
+  the present waits and Anti-Lag 2 stay; it is to be handed the picture before the interface, so the interface is drawn
+  over both frames; and it is to be a setting in Graphics, off by default and offered with FSR alone.
 - [L] **Reuse and reconstruction worth the name.** Reservoir reuse in space and time for
   direct and indirect light, a denoiser built for it, and a ray-reconstruction path if one
   becomes available on Vulkan: FidelityFX SDK 2.4 ships its ray regeneration for Direct3D 12
