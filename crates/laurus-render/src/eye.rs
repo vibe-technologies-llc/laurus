@@ -182,6 +182,7 @@ pub struct Eye {
     pub(crate) metered: Kept,
     pub(crate) lasting: Lasting,
     pub(crate) seen: Kept,
+    pub(crate) rays: Kept,
     pub(crate) bodies: Bodies,
     pub(crate) charted: Charted,
     pub(crate) berths: Berths,
@@ -190,6 +191,7 @@ pub struct Eye {
     before: Option<Looked>,
     traced_before: Option<Size>,
     settled: u32,
+    rays_counted: u32,
     index: u32,
     lighting: Lighting,
     lights_numbered: u32,
@@ -257,6 +259,8 @@ pub(crate) struct Readied {
     pub shown: Size,
     pub jitter: [f32; 2],
     pub settled: u32,
+    pub counts_rays: bool,
+    pub rays_remembered: u32,
     index: u32,
     pub follows: bool,
     pub same_lights: bool,
@@ -547,6 +551,7 @@ impl Eye {
 
     pub const fn start_over(&mut self) {
         self.settled = 0;
+        self.rays_counted = 0;
     }
 
     pub const fn settled(&self) -> u32 {
@@ -782,6 +787,12 @@ impl Eye {
             shown,
             jitter: jitter.to_array(),
             settled,
+            counts_rays: false,
+            rays_remembered: if size_before == size {
+                self.rays_counted
+            } else {
+                0
+            },
             index,
             follows,
             same_lights,
@@ -808,6 +819,11 @@ impl Eye {
         self.before = Some(readied.looked);
         self.traced_before = Some(readied.size);
         self.settled = readied.settled + 1;
+        self.rays_counted = if readied.counts_rays {
+            self.rays_counted.saturating_add(1)
+        } else {
+            0
+        };
         self.lights_seen = readied.lights_numbered;
         self.index = self.index.wrapping_add(1);
     }

@@ -268,9 +268,6 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [S] **Drag and drop, further** (`editor.md`): a video's `file` takes a model and refuses a video, and a font field takes
   no drop at all, since the Files pane knows no kind for either; and files carried in from another program show a
   ghost that names no file, since the platform tells their paths only as they are dropped.
-- [S] **Rays counted, steadier** (`editor.md`, *Costs*): the picture of the rays each pixel cast changes every frame with
-  the paths' own chance and reads as speckle; counted over frames, or over a tile, it would show where the cost lies
-  at a glance.
 - [M] **A profiler**: where each frame's time went on the processor and on the graphics card, thread by thread and pass
   by pass, kept over a while and looked through in the editor, beyond the Costs pane's averages; and a view of memory,
   what each kind of thing holds on the processor and on the card.

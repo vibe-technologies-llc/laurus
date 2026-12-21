@@ -3,11 +3,11 @@ use std::{iter::repeat_n, time::Duration};
 use glam::{DVec3, Vec3};
 use laurus_color::ImageDescription;
 use laurus_platform::Size;
-use laurus_render::{Aspect, Effort, Filmed, Lamp, Rays, Reveal, Scene, Shot, Sky};
+use laurus_render::{Aspect, Effort, Filmed, Lamp, Rays, Reveal, Scene, Shot, Sky, Traced};
 
 use crate::{
     gpu_is_skipped,
-    lighting::{Lit, NIGHT, NO_STOPS, down_at_the_floor, floor},
+    lighting::{Chamber, Lit, NIGHT, NO_STOPS, down_at_the_floor, floor, held, matt},
 };
 
 const PICTURE: Size = Size {
@@ -221,6 +221,122 @@ fn the_picture_of_rays_is_a_heat_and_asking_for_it_counts_by_itself() {
 
     assert_ne!(heat.developed[middle], plain.developed[middle]);
     assert!(heat.spent.rays.is_some());
+
+    lit.heard_nothing();
+}
+
+fn heat_after(lit: &mut Lit, plan: &[(Effort, usize)]) -> Vec<[f32; 4]> {
+    let Lit {
+        studio,
+        world,
+        placings,
+        ..
+    } = lit;
+
+    let shots: Vec<Shot<'_>> = plan
+        .iter()
+        .flat_map(|(effort, frames)| {
+            repeat_n(
+                Shot {
+                    scene: Scene {
+                        placings,
+                        sky: NIGHT,
+                        ..Scene::default()
+                    },
+                    view: held(DVec3::ZERO, Vec3::NEG_Z, Vec3::Y, NO_STOPS),
+                    effort: *effort,
+                    size: PICTURE,
+                    since_the_last: Duration::MAX,
+                    reveals: Some(Reveal::of(Aspect::Rays)),
+                },
+                *frames,
+            )
+        })
+        .collect();
+
+    studio.counts_rays(false);
+    studio
+        .filmed(world, shots, &ImageDescription::UNDESCRIBED)
+        .expect("frames that ran")
+        .developed
+}
+
+fn how_far_apart(one: &[[f32; 4]], other: &[[f32; 4]]) -> f32 {
+    let total: f32 = one
+        .iter()
+        .zip(other)
+        .map(|(one, other)| {
+            (0..3)
+                .map(|channel| (one[channel] - other[channel]).abs())
+                .sum::<f32>()
+        })
+        .sum();
+
+    total / one.len() as f32
+}
+
+#[test]
+fn the_picture_of_rays_of_a_still_view_changes_far_less_once_frames_are_counted() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let mut lit = Lit::of(
+        &Chamber {
+            half: 2.0,
+            material: matt(0.5, 3.0),
+        }
+        .squares(),
+    );
+
+    let early = how_far_apart(
+        &heat_after(&mut lit, &[(Effort::LIVE, 1)]),
+        &heat_after(&mut lit, &[(Effort::LIVE, 2)]),
+    );
+    let late = how_far_apart(
+        &heat_after(&mut lit, &[(Effort::LIVE, 40)]),
+        &heat_after(&mut lit, &[(Effort::LIVE, 41)]),
+    );
+
+    assert!(late * 3.0 < early, "{early} then {late}");
+
+    lit.heard_nothing();
+}
+
+#[test]
+fn a_change_of_traced_size_starts_the_count_of_frames_over_and_nothing_leaks_across() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let mut lit = Lit::of(
+        &Chamber {
+            half: 2.0,
+            material: matt(0.5, 3.0),
+        }
+        .squares(),
+    );
+
+    let deep = traced_to_the_end(3);
+    let shallow = traced_to_the_end(0);
+    let halved = Effort {
+        traced: Traced::percent_of_each_side(50),
+        ..shallow
+    };
+
+    let fresh = heat_after(&mut lit, &[(halved, 1)]);
+    let resized = heat_after(&mut lit, &[(deep, 12), (halved, 1)]);
+    let same_size = heat_after(&mut lit, &[(deep, 12), (shallow, 1)]);
+    let fresh_same_size = heat_after(&mut lit, &[(shallow, 1)]);
+
+    let leaked = how_far_apart(&same_size, &fresh_same_size);
+    let carried_over = how_far_apart(&resized, &fresh);
+
+    assert!(leaked > 0.1, "{leaked}");
+    assert!(
+        carried_over < leaked / 10.0,
+        "{carried_over} against {leaked}"
+    );
 
     lit.heard_nothing();
 }

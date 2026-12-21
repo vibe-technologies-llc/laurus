@@ -182,7 +182,13 @@ impl Painter {
         eye: &mut Eye,
         shot: &Shot<'_>,
     ) -> Result<Readied> {
-        let readied = eye.readied(world, shot)?;
+        let mut readied = eye.readied(world, shot)?;
+
+        readied.counts_rays = (self.counts_rays
+            || readied
+                .reveals
+                .is_some_and(|reveal| reveal.aspect == Aspect::Rays))
+            && readied.shone.is_none();
 
         self.reconstruction.makes_ready(&mut eye.lasting, &readied);
 
@@ -446,10 +452,6 @@ impl Painter {
             .shiner
             .shone(graph, (world, &self.culler), readied, &given, stands.boxes);
 
-        let is_counting = self.counts_rays
-            || readied
-                .reveals
-                .is_some_and(|reveal| reveal.aspect == Aspect::Rays);
         let mut tally = Tally::not_counting();
 
         let (light, reference, live, handed) = if let Some(shone) = shone {
@@ -474,7 +476,9 @@ impl Painter {
                 (mean, mean, None, None)
             }
         } else if readied.reconstructs() {
-            tally = self.counter.begins(graph, readied.size, is_counting);
+            tally = self
+                .counter
+                .begins(graph, readied.size, readied.counts_rays);
 
             let found =
                 self.reconstruction
@@ -491,7 +495,9 @@ impl Painter {
 
             (eased, settled.mean, Some(found.live), found.handed)
         } else {
-            tally = self.counter.begins(graph, readied.size, is_counting);
+            tally = self
+                .counter
+                .begins(graph, readied.size, readied.counts_rays);
 
             let light = self.traced(graph, world, readied, &given, &mut tally);
 
@@ -505,7 +511,13 @@ impl Painter {
             surfaces: given.surfaces,
             reference,
             live,
-            rays: self.counter.ends(graph, readied.size, tally),
+            rays: self.counter.ends(
+                graph,
+                &eye.rays,
+                readied.size,
+                readied.rays_remembered,
+                tally,
+            ),
         };
         let bare = readied
             .reveals

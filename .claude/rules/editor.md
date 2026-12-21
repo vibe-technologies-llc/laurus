@@ -517,7 +517,9 @@ The Shape tool works on the terrain that is chosen, or the one a chosen `ground`
   the total, each averaged over the last frames while they come, and gone once they stop (`Costs`, `Cast`). The renderer
   counts them (`render.md`) only while the pane is in front, as the graph is asked for, so nothing is spent otherwise
   (`the_rays_each_pixel_cast_are_asked_for_only_while_the_costs_are_seen_and_told_beside_the_frame`). `--picture` counts
-  them for the Costs pane as it films the frames it times.
+  them for the Costs pane as it films the frames it times. They are the frame's own count; the picture of rays (the
+  `Rays` aspect of the view) is a mean over the last few frames, so it reads steadily where the pane's numbers read each frame
+  (`render.md`).
 - **What a frame's graph did is told by the `Graph` pane** from the `Account` the renderer hands over (`render.md`), which is
   asked for only while the pane is seen, so it costs a frame nothing otherwise
   (`the_graph_of_a_frame_is_asked_for_only_while_its_pane_is_seen_and_told_whole`). Passes stand in the order they ran

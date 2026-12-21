@@ -68,7 +68,7 @@ impl Aspect {
             Self::Fresh => "What one frame traced, before anything is reused or smoothed",
 
             Self::Rays => {
-                "How many rays each traced pixel cast this frame, from none to thirty-two"
+                "How many rays each traced pixel casts, a mean over the last few frames, from none to thirty-two"
             }
 
             Self::Reference => "The mean of all that was traced since the view last moved",

@@ -1,6 +1,6 @@
 use laurus_platform::Size;
 use laurus_vk::{
-    Compute, Counts, Device, Format, Graph, Landed, Pass, Picture, Records,
+    Compute, Counts, Device, Format, Graph, Kept, Landed, Pass, Picture, Records,
     shader::{Binding, Entry, Program},
 };
 
@@ -144,12 +144,25 @@ impl Counter {
         }
     }
 
-    pub fn ends<'a>(&'a self, graph: &mut Graph<'a>, size: Size, tally: Tally) -> Option<Picture> {
+    pub fn ends<'a>(
+        &'a self,
+        graph: &mut Graph<'a>,
+        kept: &'a Kept,
+        size: Size,
+        remembered: u32,
+        tally: Tally,
+    ) -> Option<Picture> {
         let Counted { counts, totals } = tally.counted?;
-        let heat = graph.picture(size, Format::FourHalves);
+        let bytes = u64::from(size.width) * u64::from(size.height) * BYTES_OF_A_WORD;
+        let had = graph.records_staying_in(kept, bytes);
         let raying = Raying {
             size: [size.width, size.height],
+            remembered: had.map_or(0, |_| remembered),
         };
+        let heat = graph.picture(size, Format::FourHalves);
+
+        let is_fresh = had.is_none();
+        let room = had.unwrap_or_else(|| graph.records(bytes));
 
         let mut pass = graph.compute(&self.rayed, size, &raying.bytes());
 
@@ -157,6 +170,14 @@ impl Counter {
 
         let totals = pass.writes_upon_records(rayed::bound::TOTALS, totals);
         let picture = pass.writes(rayed::bound::HEAT, heat);
+
+        if is_fresh {
+            let means = pass.writes_records(rayed::bound::MEANS, room);
+
+            graph.keep_records(means, kept);
+        } else {
+            pass.writes_upon_records(rayed::bound::MEANS, room);
+        }
 
         graph.read_records_once_they_land(totals, THE_RAYS);
 

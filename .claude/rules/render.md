@@ -512,8 +512,23 @@ once and nothing of colour is written twice.
   nothing waits for them. The total is of the pixels traced, not the ones shown.
 - **It is looked at as `Aspect::Rays`**: a heat from none to thirty-two a traced pixel, on a scale that is also drawn
   at the foot of the picture, and asking for it counts by itself (`the_picture_of_rays_is_a_heat_and_asking_for_it_counts_by_itself`).
-- **It costs the two small passes, about forty microseconds at 1920x1080, and the shaders no time that could be measured**
-  (bistro-day, 42.1 ms with it and 42.2 without). Rasterized lighting casts none and counts none.
+- **The picture is a running mean of the frames, the totals are not.** A frame's own count is chance: a path ends or goes on,
+  a light is picked or not, so the raw picture is speckle and says little of where the cost lies. `rayed` keeps a mean per pixel in
+  records that stay in `Eye` (`records_staying_in`, updated in place), each frame's share of it the larger of one over the
+  frames counted so far and `LEAST_SHARE_OF_A_FRAME` (a quarter), so the first frames are a plain mean and later ones
+  forget what is older than about four. The mean follows no motion, as a mean in place cannot, so a walk smears it along;
+  an eighth or a sixteenth smeared it into a blur that hid the structure, and a quarter keeps the structure and
+  still takes the speckle down (a still view's picture changes several times less from frame to frame,
+  `the_picture_of_rays_of_a_still_view_changes_far_less_once_frames_are_counted`). A tile's mean
+  was passed over: it blocks the edges that the heat is looked at for. What is told beside the frame (`Rays`) stays each
+  frame's own count, which the pane averages itself (`editor.md`).
+- **The mean starts over** where nothing it holds is true any more: the first frame a pixel is counted, a frame after one
+  that was not counted (`counts_rays`, so asking for the picture again never shows an old one), `Eye::start_over` (a cut,
+  and the end of the frames that meter the light) and a change of the traced size, where the records held no longer fit
+  their size and are made again (`a_change_of_traced_size_starts_the_count_of_frames_over_and_nothing_leaks_across`).
+- **It costs the two small passes, about eighty microseconds at 1920x1080 (`unrayed` 19, `rayed` 59 with the mean, 28
+  without; sponza, a walk on a Radeon), and the shaders no time that could be measured** (bistro-day, 42.1 ms with it and
+  42.2 without, before the mean). Rasterized lighting casts none and counts none.
 - **What it says is held to what the settings allow** (`a_pixel_lit_by_the_sun_alone_casts_one_ray_and_one_lit_by_the_sun_and_a_lamp_two`,
   `a_bounce_that_leaves_the_floor_for_the_sky_casts_about_one_ray_more_a_pixel`,
   `what_is_played_casts_as_many_rays_as_the_settings_allow_and_no_more`): a path may end early, so a bounce adds at most
