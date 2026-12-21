@@ -289,6 +289,10 @@ impl Files {
         self.revision
     }
 
+    pub fn all(&self) -> impl Iterator<Item = &Found> {
+        self.found.iter()
+    }
+
     pub fn of(&self, kind: Kind) -> impl Iterator<Item = &Found> {
         self.found.iter().filter(move |found| found.kind == kind)
     }

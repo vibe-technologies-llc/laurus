@@ -7,6 +7,65 @@ use crate::look;
 const HALVES_A_POINT: f32 = 2.0;
 const PEN: f32 = 1.1;
 const DEGREES_A_STEP: f32 = 6.0;
+const PEN_GROWS_BY_A_TIME: f32 = 0.5;
+const PARTS: [(&str, Icon); 56] = [
+    ("place", Icon::Place),
+    ("model", Icon::Model),
+    ("static", Icon::Stop),
+    ("terrain", Icon::Terrain),
+    ("ground", Icon::Paint),
+    ("strewn", Icon::Plant),
+    ("wind", Icon::Wind),
+    ("water", Icon::Water),
+    ("fluid", Icon::Water),
+    ("region", Icon::Region),
+    ("lamp", Icon::Lamp),
+    ("spot", Icon::Spot),
+    ("view", Icon::Camera),
+    ("sky", Icon::Sun),
+    ("fog", Icon::Fog),
+    ("murk", Icon::Fog),
+    ("clouds", Icon::Cloud),
+    ("flat", Icon::Picture),
+    ("sprite", Icon::Picture),
+    ("tilemap", Icon::Tiles),
+    ("video", Icon::Film),
+    ("sound", Icon::Sound),
+    ("script", Icon::Script),
+    ("person", Icon::Person),
+    ("walker", Icon::Person),
+    ("solid", Icon::Solid),
+    ("body", Icon::Body),
+    ("hinge", Icon::Joint),
+    ("rail", Icon::Joint),
+    ("socket", Icon::Joint),
+    ("weld", Icon::Joint),
+    ("rope", Icon::Joint),
+    ("spring", Icon::Joint),
+    ("panel", Icon::Panel),
+    ("words", Icon::Words),
+    ("label", Icon::Words),
+    ("button", Icon::Button),
+    ("picture", Icon::Picture),
+    ("tick", Icon::Check),
+    ("slider", Icon::Adjust),
+    ("bar", Icon::Adjust),
+    ("field", Icon::Field),
+    ("scrolls", Icon::Panel),
+    ("follows", Icon::Script),
+    ("motion", Icon::Motion),
+    ("over", Icon::Motion),
+    ("gait", Icon::Motion),
+    ("reach", Icon::Motion),
+    ("foot", Icon::Motion),
+    ("grip", Icon::Motion),
+    ("mark", Icon::Motion),
+    ("gaze", Icon::Marks),
+    ("space", Icon::States),
+    ("state", Icon::States),
+    ("way", Icon::States),
+    ("value", Icon::States),
+];
 
 macro_rules! icons {
     ($($name:ident,)*) => {
@@ -63,6 +122,31 @@ icons! {
     Maximize,
     Restore,
     Close,
+    Place,
+    Part,
+    Sun,
+    Cloud,
+    Fog,
+    Wind,
+    Plant,
+    Region,
+    Spot,
+    Tiles,
+    Film,
+    Body,
+    Joint,
+    Adjust,
+    Field,
+    States,
+    Motion,
+    Messages,
+    Gauge,
+    Pack,
+    Branch,
+    Hierarchy,
+    Grid,
+    List,
+    Edit,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -78,16 +162,21 @@ enum Mark {
 struct Pen {
     centre: Pos2,
     pixels_a_point: f32,
+    times: f32,
     across: f32,
     colour: Color32,
 }
 
 impl Pen {
-    fn at(pixels_a_point: f32, centre: Pos2, colour: Color32) -> Self {
+    fn times(pixels_a_point: f32, centre: Pos2, colour: Color32, times: u8) -> Self {
+        let times = f32::from(times.max(1));
+        let grown = 1.0 + (times - 1.0) * PEN_GROWS_BY_A_TIME;
+
         Self {
             centre,
             pixels_a_point,
-            across: (PEN * pixels_a_point).round().max(1.0),
+            times,
+            across: (PEN * grown * pixels_a_point).round().max(1.0),
             colour,
         }
     }
@@ -115,24 +204,24 @@ impl Pen {
         (at * self.pixels_a_point).round() / self.pixels_a_point
     }
 
-    fn drawn([x, y]: [i8; 2]) -> Vec2 {
-        Vec2::new(f32::from(x), f32::from(y)) / HALVES_A_POINT
+    fn drawn(&self, [x, y]: [i8; 2]) -> Vec2 {
+        Vec2::new(f32::from(x), f32::from(y)) / HALVES_A_POINT * self.times
     }
 
     fn inked(&self, at: [i8; 2]) -> Pos2 {
-        let at = self.centre + Self::drawn(at) + Vec2::splat(0.5);
+        let at = self.centre + self.drawn(at) + Vec2::splat(0.5);
 
         pos2(self.on_a_line(at.x), self.on_a_line(at.y))
     }
 
     fn filled(&self, at: [i8; 2]) -> Pos2 {
-        let at = self.centre + Self::drawn(at);
+        let at = self.centre + self.drawn(at);
 
         pos2(self.on_an_edge(at.x), self.on_an_edge(at.y))
     }
 
     fn reach(&self, halves: i8) -> f32 {
-        let pixels = f32::from(halves) / HALVES_A_POINT * self.pixels_a_point;
+        let pixels = f32::from(halves) / HALVES_A_POINT * self.times * self.pixels_a_point;
 
         pixels.round().max(1.0) / self.pixels_a_point
     }
@@ -182,7 +271,7 @@ impl Pen {
             Mark::Frame(one, other, round) => {
                 painter.rect_stroke(
                     Rect::from_two_pos(self.inked(one), self.inked(other)),
-                    f32::from(round) / HALVES_A_POINT,
+                    f32::from(round) / HALVES_A_POINT * self.times,
                     self.stroke(),
                     StrokeKind::Middle,
                 );
@@ -204,8 +293,19 @@ impl Icon {
         })
     }
 
+    pub fn of_part(name: &str) -> Self {
+        PARTS
+            .into_iter()
+            .find(|(part, _)| *part == name)
+            .map_or(Self::Part, |(_, icon)| icon)
+    }
+
     pub fn paint(self, painter: &Painter, centre: Pos2, colour: Color32) {
-        let pen = Pen::at(painter.pixels_per_point(), centre, colour);
+        self.paint_times(painter, centre, colour, 1);
+    }
+
+    pub fn paint_times(self, painter: &Painter, centre: Pos2, colour: Color32, times: u8) {
+        let pen = Pen::times(painter.pixels_per_point(), centre, colour, times);
 
         for mark in self.marks() {
             pen.draws(painter, *mark);
@@ -377,6 +477,148 @@ impl Icon {
                 Line(&[[-2, -2], [-2, -6], [6, -6], [6, 2], [2, 2]]),
             ],
             Self::Close => &[Line(&[[-6, -6], [6, 6]]), Line(&[[-6, 6], [6, -6]])],
+            Self::Place => &[
+                Ring([0, 0], 6),
+                Line(&[[0, -12], [0, -8]]),
+                Line(&[[0, 8], [0, 12]]),
+                Line(&[[-12, 0], [-8, 0]]),
+                Line(&[[8, 0], [12, 0]]),
+            ],
+            Self::Part => &[Loop(&[[0, -10], [10, 0], [0, 10], [-10, 0]])],
+            Self::Sun => &[
+                Ring([0, 0], 4),
+                Line(&[[0, -12], [0, -8]]),
+                Line(&[[0, 8], [0, 12]]),
+                Line(&[[-12, 0], [-8, 0]]),
+                Line(&[[8, 0], [12, 0]]),
+                Line(&[[-9, -9], [-6, -6]]),
+                Line(&[[9, -9], [6, -6]]),
+                Line(&[[-9, 9], [-6, 6]]),
+                Line(&[[9, 9], [6, 6]]),
+            ],
+            Self::Cloud => &[
+                Line(&[[-6, 8], [8, 8]]),
+                Arc([-6, 2], 6, [90, 272]),
+                Arc([2, -2], 8, [194, 377]),
+                Arc([8, 4], 4, [-66, 90]),
+            ],
+            Self::Fog => &[
+                Line(&[[-12, -6], [8, -6]]),
+                Line(&[[-8, 0], [12, 0]]),
+                Line(&[[-12, 6], [8, 6]]),
+            ],
+            Self::Wind => &[
+                Line(&[[-12, -2], [8, -2]]),
+                Arc([8, -6], 4, [-150, 90]),
+                Line(&[[-12, 4], [4, 4]]),
+                Arc([4, 8], 4, [-90, 150]),
+            ],
+            Self::Plant => &[
+                Line(&[[0, 12], [0, -2]]),
+                Loop(&[[0, 4], [-6, 2], [-10, -4], [-4, -2]]),
+                Loop(&[[0, -2], [2, -8], [10, -12], [8, -4]]),
+            ],
+            Self::Region => &[
+                Line(&[[-12, -6], [-12, -12], [-6, -12]]),
+                Line(&[[6, -12], [12, -12], [12, -6]]),
+                Line(&[[12, 6], [12, 12], [6, 12]]),
+                Line(&[[-6, 12], [-12, 12], [-12, 6]]),
+            ],
+            Self::Spot => &[
+                Loop(&[[-4, -12], [4, -12], [6, -4], [-6, -4]]),
+                Line(&[[-8, 2], [-12, 10]]),
+                Line(&[[0, 2], [0, 12]]),
+                Line(&[[8, 2], [12, 10]]),
+            ],
+            Self::Tiles => &[
+                Frame([-12, -12], [12, 12], 2),
+                Line(&[[0, -12], [0, 12]]),
+                Line(&[[-12, 0], [12, 0]]),
+            ],
+            Self::Film => &[
+                Frame([-12, -10], [12, 10], 3),
+                Solid(&[[-4, -6], [6, 0], [-4, 6]]),
+            ],
+            Self::Body => &[
+                Ring([2, 0], 8),
+                Line(&[[-12, -4], [-8, -4]]),
+                Line(&[[-12, 4], [-8, 4]]),
+            ],
+            Self::Joint => &[
+                Ring([-6, 6], 4),
+                Ring([6, -6], 4),
+                Line(&[[-3, 3], [3, -3]]),
+            ],
+            Self::Adjust => &[
+                Line(&[[-12, -8], [12, -8]]),
+                Line(&[[-12, 0], [12, 0]]),
+                Line(&[[-12, 8], [12, 8]]),
+                Solid(&[[-8, -10], [-4, -10], [-4, -6], [-8, -6]]),
+                Solid(&[[2, -2], [6, -2], [6, 2], [2, 2]]),
+                Solid(&[[-4, 6], [0, 6], [0, 10], [-4, 10]]),
+            ],
+            Self::Field => &[Frame([-12, -6], [12, 6], 2), Line(&[[-6, -2], [-6, 2]])],
+            Self::States => &[
+                Frame([-12, -12], [-2, -4], 2),
+                Frame([2, 4], [12, 12], 2),
+                Line(&[[-6, -4], [-6, 8], [2, 8]]),
+            ],
+            Self::Motion => &[
+                Line(&[[-12, 10], [-4, -2], [4, 2], [12, -10]]),
+                Solid(&[[-4, -6], [0, -2], [-4, 2], [-8, -2]]),
+                Solid(&[[4, -2], [8, 2], [4, 6], [0, 2]]),
+            ],
+            Self::Messages => &[Loop(&[
+                [-12, -10],
+                [12, -10],
+                [12, 6],
+                [-2, 6],
+                [-8, 12],
+                [-8, 6],
+                [-12, 6],
+            ])],
+            Self::Gauge => &[
+                Arc([0, 6], 12, [180, 360]),
+                Line(&[[-12, 6], [12, 6]]),
+                Line(&[[0, 6], [6, -2]]),
+            ],
+            Self::Pack => &[
+                Frame([-12, -4], [12, 10], 2),
+                Line(&[[-12, -4], [-8, -10], [8, -10], [12, -4]]),
+                Line(&[[-4, 2], [4, 2]]),
+            ],
+            Self::Branch => &[
+                Ring([-6, -8], 4),
+                Ring([-6, 8], 4),
+                Ring([6, -4], 4),
+                Line(&[[-6, -4], [-6, 4]]),
+                Line(&[[6, 0], [-2, 8]]),
+            ],
+            Self::Hierarchy => &[
+                Line(&[[-12, -10], [4, -10]]),
+                Line(&[[-8, -10], [-8, 8], [0, 8]]),
+                Line(&[[-8, 0], [0, 0]]),
+                Line(&[[4, 0], [12, 0]]),
+                Line(&[[4, 8], [12, 8]]),
+            ],
+            Self::Grid => &[
+                Frame([-12, -12], [-2, -2], 2),
+                Frame([2, -12], [12, -2], 2),
+                Frame([-12, 2], [-2, 12], 2),
+                Frame([2, 2], [12, 12], 2),
+            ],
+            Self::Edit => &[
+                Loop(&[[4, -10], [10, -4], [-6, 12], [-12, 12], [-12, 6]]),
+                Line(&[[0, -6], [6, 0]]),
+            ],
+            Self::List => &[
+                Line(&[[-12, -8], [-8, -8]]),
+                Line(&[[-4, -8], [12, -8]]),
+                Line(&[[-12, 0], [-8, 0]]),
+                Line(&[[-4, 0], [12, 0]]),
+                Line(&[[-12, 8], [-8, 8]]),
+                Line(&[[-4, 8], [12, 8]]),
+            ],
         }
     }
 }
@@ -384,12 +626,14 @@ impl Icon {
 #[cfg(test)]
 mod tests {
     use egui::{Color32, Context, FontId, RawInput, pos2};
+    use laurus_runtime::Game;
 
-    use super::{ALL, Icon, Mark, Pen};
+    use super::{ALL, Icon, Mark, PARTS, Pen};
     use crate::look;
 
     const WRITTEN_BESIDE_ICONS: [&str; 5] = ["×", "°", "²", "…", "·"];
     const SCALES: [f32; 6] = [0.85, 1.0, 1.25, 1.5, 2.0, 3.0];
+    const TIMES: [u8; 4] = [1, 2, 3, 4];
     const HALF_A_BOX: i16 = 14;
     const OFF_THE_MIDDLE: i16 = 2;
 
@@ -511,9 +755,12 @@ mod tests {
 
     #[test]
     fn a_pen_is_whole_pixels_across_and_its_lines_cover_whole_pixels_at_every_scale() {
-        for scale in SCALES {
+        for (scale, times) in SCALES
+            .into_iter()
+            .flat_map(|scale| TIMES.map(|times| (scale, times)))
+        {
             for middle in [10.0, 10.5, 33.3] {
-                let pen = Pen::at(scale, pos2(middle, middle), Color32::WHITE);
+                let pen = Pen::times(scale, pos2(middle, middle), Color32::WHITE, times);
 
                 let across = pen.stroke().width * scale;
 
@@ -523,8 +770,14 @@ mod tests {
                     let edge = pen.inked([drawn, 0]).x * scale - across / 2.0;
                     let side = pen.filled([drawn, 0]).x * scale;
 
-                    assert!((edge - edge.round()).abs() < 1e-3, "{drawn} at {scale}");
-                    assert!((side - side.round()).abs() < 1e-3, "{drawn} at {scale}");
+                    assert!(
+                        (edge - edge.round()).abs() < 1e-3,
+                        "{drawn} at {scale} {times}"
+                    );
+                    assert!(
+                        (side - side.round()).abs() < 1e-3,
+                        "{drawn} at {scale} {times}"
+                    );
                 }
             }
         }
@@ -533,11 +786,48 @@ mod tests {
     #[test]
     fn a_line_drawn_on_a_whole_point_is_where_it_was_drawn_at_scale_one_and_two() {
         for scale in [1.0, 2.0] {
-            let pen = Pen::at(scale, pos2(8.0, 8.0), Color32::WHITE);
+            let pen = Pen::times(scale, pos2(8.0, 8.0), Color32::WHITE, 1);
 
             assert_eq!(pen.inked([-12, 12]), pos2(2.5, 14.5));
             assert_eq!(pen.filled([-12, 12]), pos2(2.0, 14.0));
         }
+    }
+
+    #[test]
+    fn an_icon_drawn_larger_keeps_its_shape_and_a_bolder_pen() {
+        let middle = pos2(40.0, 40.0);
+        let once = Pen::times(1.0, middle, Color32::WHITE, 1);
+        let thrice = Pen::times(1.0, middle, Color32::WHITE, 3);
+
+        assert_eq!(
+            thrice.filled([12, -8]) - middle,
+            (once.filled([12, -8]) - middle) * 3.0
+        );
+        assert!(thrice.stroke().width > once.stroke().width);
+        assert!(thrice.stroke().width < once.stroke().width * 3.0);
+    }
+
+    #[test]
+    fn every_part_the_engine_declares_has_an_icon_of_its_kind() {
+        let game = Game::default();
+        let names = game
+            .registry()
+            .parts()
+            .map(|part| part.name)
+            .collect::<Vec<_>>();
+
+        let plain = names
+            .iter()
+            .filter(|name| Icon::of_part(name) == Icon::Part)
+            .collect::<Vec<_>>();
+        let unknown = PARTS
+            .iter()
+            .filter(|(name, _)| !names.contains(name))
+            .collect::<Vec<_>>();
+
+        assert!(plain.is_empty(), "{plain:?}");
+        assert!(unknown.is_empty(), "{unknown:?}");
+        assert_eq!(Icon::of_part("a part of a game"), Icon::Part);
     }
 
     #[test]

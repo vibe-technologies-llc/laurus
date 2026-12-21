@@ -9,6 +9,7 @@ use laurus_render::View;
 
 use crate::{
     bench::Bench,
+    glyph::Icon,
     look,
     panels::{
         costs::Costs,
@@ -23,6 +24,8 @@ use crate::{
         viewport::{ROOM_FOR_EVERY_CONTROL, Sight, Viewport, menus_of_the_view, tools},
     },
 };
+
+const TAB_INSET: f32 = 10.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Pane {
@@ -70,6 +73,22 @@ impl Pane {
         }
     }
 
+    pub const fn icon(self) -> Icon {
+        match self {
+            Self::Entities => Icon::Hierarchy,
+            Self::View => Icon::Camera,
+            Self::Scripts => Icon::Script,
+            Self::Parts => Icon::Adjust,
+            Self::Files => Icon::Folder,
+            Self::Git => Icon::Branch,
+            Self::Messages => Icon::Messages,
+            Self::Costs => Icon::Gauge,
+            Self::Graph => Icon::States,
+            Self::Packs => Icon::Pack,
+            Self::Motion => Icon::Motion,
+        }
+    }
+
     pub const fn word(self) -> &'static str {
         match self {
             Self::Entities => "entities",
@@ -102,6 +121,8 @@ pub struct Panels {
     pub graph: Graph,
     pub packs: Packs,
     pub motion: Motion,
+    pub tools_take: f32,
+    pub menus_take: f32,
 }
 
 pub struct Shown<'a, 'b> {
@@ -111,6 +132,7 @@ pub struct Shown<'a, 'b> {
     pub views: &'a [(String, View)],
     pub hair: f32,
     pub is_folded: bool,
+    pub has_room_for_icons: bool,
 }
 
 fn shows_the_view(tiles: &Tiles<Pane>, tabs: &Tabs) -> bool {
@@ -180,6 +202,45 @@ fn share(tiles: &mut Tiles<Pane>, within: TileId, shares: &[(TileId, f32)]) {
         for (tile, size) in shares {
             line.shares.set_share(*tile, size / average);
         }
+    }
+}
+
+fn tab_width(ui: &Ui, name: &str, with_an_icon: bool) -> f32 {
+    let title = ui
+        .painter()
+        .layout_no_wrap(
+            name.to_owned(),
+            FontId::new(look::BODY, look::medium()),
+            look::TEXT,
+        )
+        .size()
+        .x;
+    let before = if with_an_icon {
+        TAB_INSET + look::ICON + look::GAP
+    } else {
+        look::SPACE
+    };
+
+    before + title + look::SPACE
+}
+
+impl Shown<'_, '_> {
+    fn is_roomy(&self, tiles: &Tiles<Pane>, ui: &Ui, tabs: &Tabs) -> bool {
+        let panes = tabs
+            .children
+            .iter()
+            .filter_map(|child| tiles.get_pane(child));
+        let wanted: f32 = panes
+            .clone()
+            .map(|pane| tab_width(ui, pane.title(), true))
+            .sum();
+        let beside = if panes.clone().any(|pane| *pane == Pane::View) {
+            self.panels.tools_take + self.panels.menus_take
+        } else {
+            0.0
+        };
+
+        wanted + beside <= ui.max_rect().width()
     }
 }
 
@@ -259,7 +320,10 @@ impl Behavior<Pane> for Shown<'_, '_> {
     fn tab_bar_trailing_ui(&mut self, tiles: &Tiles<Pane>, ui: &mut Ui, _: TileId, tabs: &Tabs) {
         if shows_the_view(tiles, tabs) {
             ui.add_space(look::PAD);
-            tools(ui, self.bench, self.is_folded);
+
+            let shown = ui.scope(|ui| tools(ui, self.bench, self.is_folded));
+
+            self.panels.tools_take = look::PAD + shown.response.rect.width();
         }
     }
 
@@ -271,11 +335,17 @@ impl Behavior<Pane> for Shown<'_, '_> {
         tabs: &Tabs,
         _: &mut f32,
     ) {
+        self.has_room_for_icons = self.is_roomy(tiles, ui, tabs);
+
         if shows_the_view(tiles, tabs) {
             self.is_folded = ui.max_rect().width() < ROOM_FOR_EVERY_CONTROL;
 
+            let room = ui.available_width();
+
             ui.add_space(look::SMALL);
             menus_of_the_view(ui, self.bench, self.views, self.is_folded);
+
+            self.panels.menus_take = room - ui.available_width();
         }
     }
 
@@ -287,17 +357,19 @@ impl Behavior<Pane> for Shown<'_, '_> {
         tile: TileId,
         state: &TabState,
     ) -> Response {
-        let name = match tiles.get(tile) {
-            Some(egui_tiles::Tile::Pane(pane)) => pane.title(),
-            _ => "Group",
+        let (name, icon) = match tiles.get(tile) {
+            Some(egui_tiles::Tile::Pane(pane)) => (pane.title(), Some(pane.icon())),
+            _ => ("Group", None),
         };
+        let icon = icon.filter(|_| self.has_room_for_icons);
 
         let title = ui.painter().layout_no_wrap(
             name.to_owned(),
             FontId::new(look::BODY, look::medium()),
             look::TEXT,
         );
-        let width = look::SPACE * 2.0 + title.size().x;
+        let before = icon.map_or(look::SPACE, |_| TAB_INSET + look::ICON + look::GAP);
+        let width = tab_width(ui, name, icon.is_some());
 
         let (_, rect) = ui.allocate_space(vec2(width, ui.available_height()));
         let response = look::grabs(ui.interact(rect, id, Sense::click_and_drag()));
@@ -309,16 +381,28 @@ impl Behavior<Pane> for Shown<'_, '_> {
         if !state.is_being_dragged {
             let paint = ui.painter();
             let lifted = response.hovered() || response.is_pointer_button_down_on();
-            let (fill, colour) = match (state.active, lifted) {
-                (true, _) => (look::PANEL, look::TEXT),
-                (false, true) => (look::WINDOW.lerp_to_gamma(look::PANEL, 0.5), look::TEXT),
-                (false, false) => (look::WINDOW, look::QUIET),
+            let (fill, colour, tone) = match (state.active, lifted) {
+                (true, _) => (look::PANEL, look::TEXT, look::QUIET),
+                (false, true) => (
+                    look::WINDOW.lerp_to_gamma(look::PANEL, 0.5),
+                    look::TEXT,
+                    look::QUIET,
+                ),
+                (false, false) => (look::WINDOW, look::QUIET, look::DIM),
             };
+            let words = rect.with_min_x(rect.left() + before);
 
             paint.rect_filled(rect, 0.0, fill);
+
+            if let Some(icon) = icon {
+                let at = rect.left_center() + vec2(TAB_INSET + look::ICON * 0.5, 0.0);
+
+                icon.paint(paint, at, tone);
+            }
+
             paint.galley_with_override_text_color(
-                Align2::CENTER_CENTER
-                    .align_size_within_rect(title.size(), rect)
+                Align2::LEFT_CENTER
+                    .align_size_within_rect(title.size(), words)
                     .min,
                 title,
                 colour,

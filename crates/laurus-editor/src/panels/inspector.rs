@@ -4,7 +4,7 @@ use std::{
 };
 
 use egui::{
-    Align2, Color32, ComboBox, DragValue, FontId, Frame, Id as Salt, Margin, Rect, RichText, Role,
+    Color32, ComboBox, DragValue, FontId, Frame, Id as Salt, Margin, Rect, RichText, Role,
     ScrollArea, Sense, Slider, TextEdit, Ui, UiBuilder, Vec2, WidgetInfo,
     collapsing_header::CollapsingState, pos2, vec2,
 };
@@ -174,7 +174,7 @@ pub fn show(ui: &mut Ui, bench: &mut Bench, sight: Option<&Sight<'_>>) {
             }
 
             section.show_body_unindented(ui, |ui| {
-                within(ui, look::SMALL, |ui| {
+                within_apart(ui, [look::SMALL, look::PAD], |ui| {
                     if let Some(beside) = in_the_game.here() {
                         let keeps = beside::part_row(ui, beside, registered);
 
@@ -215,7 +215,12 @@ pub fn show(ui: &mut Ui, bench: &mut Bench, sight: Option<&Sight<'_>>) {
                         let fits = of_the_whole.contains(&part.name) == bench.chosen.is_empty();
                         let is_there = shared.iter().any(|there| there.name == part.name);
 
-                        if fits && !is_there && ui.button(look::spoken(part.name)).clicked() {
+                        if fits
+                            && !is_there
+                            && ui
+                                .button((Icon::of_part(part.name).atom(), look::spoken(part.name)))
+                                .clicked()
+                        {
                             added = Some(part.name);
                         }
                     }
@@ -330,12 +335,20 @@ struct Headed {
 }
 
 fn within<Shown>(ui: &mut Ui, above: f32, shows: impl FnOnce(&mut Ui) -> Shown) -> Shown {
+    within_apart(ui, [above, above], shows)
+}
+
+fn within_apart<Shown>(
+    ui: &mut Ui,
+    [above, below]: [f32; 2],
+    shows: impl FnOnce(&mut Ui) -> Shown,
+) -> Shown {
     Frame::new()
         .inner_margin(Margin {
             left: look::PAD as i8,
             right: look::PAD as i8,
             top: above as i8,
-            bottom: above as i8,
+            bottom: below as i8,
         })
         .show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = look::SMALL;
@@ -371,31 +384,35 @@ fn band(
     let (rect, response) =
         ui.allocate_exact_size(vec2(ui.available_width(), look::SECTION), Sense::click());
     let title = look::spoken(part);
-    let turn_at = pos2(
-        rect.left() + look::SMALL + look::INDENT * 0.5,
-        rect.center().y,
-    );
+    let turn_at = pos2(rect.left() + look::PAD + look::ICON * 0.5, rect.center().y);
+    let kind_at = turn_at + vec2(look::ICON + look::TIGHT, 0.0);
     let (icon, is_open) = if section.is_open() {
         (Icon::Open, true)
     } else {
         (Icon::Closed, false)
     };
-    let fill = if response.hovered() {
-        look::HOVERED
+    let (fill, colour) = if response.hovered() {
+        (look::HOVERED, look::BRIGHT)
     } else {
-        look::RAISED
+        (look::RAISED, look::TEXT)
     };
+    let actions = if script.is_some() { 2.0 } else { 1.0 };
+
+    let named = rect
+        .with_min_x(kind_at.x + look::ICON * 0.5 + look::GAP)
+        .with_max_x(rect.right() - look::SMALL - actions * (look::CONTROL + look::TIGHT));
 
     response.widget_info(|| WidgetInfo::selected(Role::Button, ui.is_enabled(), is_open, &title));
     ui.painter().rect_filled(rect, 0.0, fill);
-    icon.paint(ui.painter(), turn_at, look::QUIET);
-    ui.painter().text(
-        turn_at + vec2(look::INDENT * 0.5 + look::TIGHT, 0.0),
-        Align2::LEFT_CENTER,
-        &title,
-        FontId::new(look::BODY, look::strong()),
-        look::TEXT,
-    );
+    icon.paint(ui.painter(), turn_at, look::DIM);
+    Icon::of_part(part).paint(ui.painter(), kind_at, look::QUIET);
+
+    let response = if look::named_in(ui, named, &title, colour, look::strong()) {
+        response.on_hover_text(&title)
+    } else {
+        response
+    };
+
     look::ring(ui, &response, rect);
 
     if response.clicked() {
@@ -413,7 +430,7 @@ fn band(
     let opens = removes.translate(vec2(-(look::CONTROL + look::TIGHT), 0.0));
     let opens_the_script = script.is_some_and(|file| {
         ui.scope_builder(UiBuilder::new().max_rect(opens), |ui| {
-            look::icon_button(ui, Icon::Script, OPENS_THE_SCRIPT)
+            look::icon_button(ui, Icon::Edit, OPENS_THE_SCRIPT)
                 .on_hover_text(format!("Open {file} in the Scripts pane"))
                 .clicked()
         })
@@ -434,14 +451,17 @@ fn band(
 
 fn headline(ui: &mut Ui, icon: Icon, said: &str) {
     let room = vec2(ui.available_width(), look::SECTION);
-    let (within, _) = ui.allocate_exact_size(room, Sense::hover());
+    let (within, response) = ui.allocate_exact_size(room, Sense::hover());
     let font = egui::TextStyle::Heading.resolve(ui.style());
-    let middle = within.left_center() + vec2(look::PAD + look::ICON / 2.0, 0.0);
-    let starts = within.left_center() + vec2(look::PAD + look::ICON + look::GAP, 0.0);
+    let middle = within.left_center() + vec2(look::SMALL + look::ICON / 2.0, 0.0);
+
+    let words = within.with_min_x(middle.x + look::ICON / 2.0 + look::GAP);
 
     icon.paint(ui.painter(), middle, look::QUIET);
-    ui.painter()
-        .text(starts, Align2::LEFT_CENTER, said, font, look::TEXT);
+
+    if look::said_in(ui, words, said, look::TEXT, font) {
+        response.on_hover_text(said);
+    }
 }
 
 fn heading(
@@ -485,14 +505,26 @@ fn heading(
         .scope(|ui| {
             ui.visuals_mut().weak_text_color = Some(look::TEXT);
 
-            ui.add(
-                TextEdit::singleline(&mut name)
-                    .prefix(glyph_of(written).toned(look::QUIET))
-                    .hint_text(RichText::new(foremost.as_str()).heading())
-                    .font(egui::TextStyle::Heading)
-                    .min_size(vec2(0.0, look::SECTION))
-                    .desired_width(f32::INFINITY),
-            )
+            let field = Salt::unique("named").with(foremost);
+            let mut short = look::ends_short(
+                egui::TextStyle::Heading.resolve(ui.style()),
+                ui.visuals().widgets.inactive.text_color(),
+            );
+            let edit = TextEdit::singleline(&mut name)
+                .id(field)
+                .prefix(glyph_of(written).toned(look::QUIET))
+                .hint_text(RichText::new(foremost.as_str()).heading())
+                .font(egui::TextStyle::Heading)
+                .min_size(vec2(0.0, look::SECTION))
+                .desired_width(f32::INFINITY);
+
+            let edit = if look::is_typed_in(ui, field) {
+                edit
+            } else {
+                edit.layouter(&mut short)
+            };
+
+            ui.add(edit)
         })
         .inner;
 
@@ -598,13 +630,24 @@ fn id_row(ui: &mut Ui, document: &Document, id: &Id) -> Option<Id> {
                 .on_hover_text("What scripts and other entities name it by");
 
             let colour = fits.is_err().then_some(look::WRONG);
+            let field = salt.with("field");
+            let mut short = look::ends_short(
+                egui::TextStyle::Monospace.resolve(ui.style()),
+                colour.unwrap_or_else(|| ui.visuals().widgets.inactive.text_color()),
+            );
 
-            ui.add(
-                TextEdit::singleline(&mut typed)
-                    .font(egui::TextStyle::Monospace)
-                    .text_color_opt(colour)
-                    .desired_width(f32::INFINITY),
-            )
+            let edit = TextEdit::singleline(&mut typed)
+                .id(field)
+                .font(egui::TextStyle::Monospace)
+                .text_color_opt(colour)
+                .desired_width(f32::INFINITY);
+            let edit = if look::is_typed_in(ui, field) {
+                edit
+            } else {
+                edit.layouter(&mut short)
+            };
+
+            ui.add(edit)
         })
         .inner;
 
@@ -1047,14 +1090,7 @@ fn edited(
                 .picks
                 .as_ref()
                 .is_some_and(|picks| picks.0 == part && picks.1 == name);
-            let picked = picker::show(ui, *held, &bench.display, opens);
-
-            let channels = held.map(|part| format!("{part:.2}")).join("  ");
-
-            ui.add(egui::Label::new(RichText::new(&channels).color(look::QUIET)).truncate())
-                .on_hover_text(held.map(|part| part.to_string()).join("  "));
-
-            picked.map(Value::Three)
+            picker::show(ui, *held, &bench.display, opens).map(Value::Three)
         }
 
         (Kind::OneOf(choices), Value::Text(held)) => {
@@ -1187,11 +1223,23 @@ fn text(ui: &mut Ui, held: &str, offers: &Offers<'_>, bench: &Bench) -> Option<V
         .unwrap_or_else(|| held.to_owned());
     let mut picked = None;
 
-    let response = ui.add(
-        TextEdit::singleline(&mut typed)
-            .margin(margin)
-            .desired_width(ui.available_width() - room_for_a_choice),
+    let field = salt.with("field");
+    let mut short = look::ends_short(
+        FontId::proportional(look::BODY),
+        ui.visuals().widgets.inactive.text_color(),
     );
+    let edit = TextEdit::singleline(&mut typed)
+        .id(field)
+        .margin(margin)
+        .desired_width(ui.available_width() - room_for_a_choice);
+
+    let edit = if look::is_typed_in(ui, field) {
+        edit
+    } else {
+        edit.layouter(&mut short)
+    };
+
+    let response = ui.add(edit);
 
     let response = if held.is_empty() {
         response

@@ -238,10 +238,25 @@ colour of its own: rank is told by lightness, weight and space, and one colour i
   at 2. Tests hold each inside its box and centred, what runs along an axis on whole points, no two alike
   (`no_two_icons_are_drawn_alike`) and the pen whole at every scale. Nothing is an icon by being a glyph of a font, and
   `the_fonts_have_every_glyph_that_is_written` fails on a sign the words use that Inter lacks.
+- **An icon stands beside the word where it reads faster**: before the name of every part on its band and in the Add part
+  menu, chosen by the part's name (`of_part`, a part a game declares has the plain one and
+  `every_part_the_engine_declares_has_an_icon_of_its_kind` holds the table to the registry), before each kind in the
+  Add entity menu, and before the title of every pane's tab (`Pane`'s `icon`). A strip of tabs shows them only where
+  every tab, and on the view's strip its tools and menus as they last stood, fit at their full width
+  (`has_room_for_icons`); otherwise its tabs are words alone as before, so a narrow window cuts nothing. A larger
+  icon is the same data drawn a whole number of times larger (`paint_times`), its pen growing by half as much, so it
+  stays sharp.
 - **What has no words has a name** (`named`): an icon that is pressed says what it does to a screen reader and in its
   hint, and tests press it by that name (`Named`), which is kept in constants where a test names it.
 - **A list runs from edge to edge**: a pane has no inset, a row is a `band` that is lit under the pointer and `Marked`
-  where it is chosen, the foremost brighter, and text stands eight points in.
+  where it is chosen, the foremost brighter, and text stands eight points in. Tiles are the one grid (*The Files
+  pane*): they stand eight points in, `GAP` apart, with `ROUND` corners, `RAISED` under the pointer, `CHOSEN` where
+  chosen and the foremost outlined in `ACCENT`, as a chosen row is edged with it.
+- **A part's band** is `SECTION` high and `RAISED`, `HOVERED` under the pointer: its fold `DIM`, its icon `QUIET`, its
+  name semibold and ending in an ellipsis where the pane is narrow, and what acts on the part (open its script,
+  remove it) as flat icons at its right end. Its properties stand four points below it and eight above the next band.
+- **A text that is too long for its field ends in an ellipsis** while it is not typed in (`ends_short`), whole in its
+  hint, and is shown whole and scrolled while it is: a file's path, an id, an entity's name.
 - **Properties stand in two columns that do not move** between entities or kinds of value
   (`labels_and_values_begin_where_they_began_whichever_entity_is_chosen`): the label quiet, then the value, with the
   box of what may be left unsaid at the end of the label's column. A number is written without digits it does not
@@ -329,10 +344,34 @@ colour of its own: rank is told by lightness, weight and space, and one colour i
   below the rows is the scroll area's own rest (`below_the_rows`), laid over it after the rows: a click there chooses
   nothing and a drop lands at the root.
 
+## The Files pane
+
 The Files pane and file pickers share a list. A background thread checks directory modification times
 every half second, including roots that were missing, and rescans when one changes or Refresh is pressed.
 The window takes a finished list without waiting. Hidden entries and symbolic links below a root are
 skipped. A scan is bounded by `MOST_LOOKED_AT` and `DEEPEST`.
+
+- **One folder at a time, as square tiles** (`panels/files.rs`): its folders first, then its files, each by name
+  without regard to case, a tile a large icon of its kind on a sunk well and the name under it, ending in an
+  ellipsis and whole in its hint (`the_files_are_listed_as_rows_or_tiles_and_nothing_said_is_cut_short_in_either`).
+  A folder is one some listed file lies under, so the roots read as one tree, and a folder emptied of what is shown
+  gives way to the nearest one above it that is not.
+- **Tiles fill the width in whole steps of four points** (`tile_across`): as many columns as the size asked for
+  allows, each widened to share what is left, so they are sharp at every scale. The size is a slider beside the
+  toggles where the head has room; a list of rows (`SHOWS_ROWS`) is the other way to see the same folder, rows
+  as the tree's are. Only the rows of tiles that are seen are drawn.
+- **A folder opens on a double click** and the path above the tiles goes back up, the top named after the project or
+  the scene's folder; where the path is too long its first folders give way to an ellipsis
+  (`files_are_tiles_a_folder_opens_on_a_double_click_and_its_path_goes_back_up`). Searching lists every file whose
+  path holds what is typed, from all folders, with its folder beside it in a list.
+- **A click chooses, Ctrl adds or takes away one and Shift takes all between** the last one clicked and this one; a
+  click on the room below lets go of all (`a_click_chooses_a_file_control_adds_one_and_shift_takes_all_between`). The
+  choice is the pane's alone and nothing else reads it.
+- **What is carried is carried as from a row**: a tile gives its `Load`, a folder tile and every step of the path take a
+  drop into that folder, a file tile beside it and the room below into the folder shown. Held over a folder tile or a
+  step of the path for `OPENS_AFTER`, a drag opens it, so a file is carried anywhere in one gesture.
+- The kinds above the tiles (All first and chosen at first, then each kind) narrow what is shown, and become one
+  menu where the head is narrow. Pictures and models show their kind's icon, not themselves.
 
 ## Dragging and dropping
 
@@ -363,12 +402,12 @@ folder of the Files pane, entities of the tree, a pack, or files from elsewhere.
 - **The inspector** takes a file on a field that names one of its kind (`names_a_file`) and refuses one of another kind
   by the kind it takes; one entity on a field that names an entity, and on the Parent of the heading, which hangs what is
   chosen from it.
-- **The Files pane** shows folders as rows, files under them. A file or folder dropped on a folder, or beside a file in
+- **The Files pane** (*The Files pane* above): a file or folder dropped on a folder, a step of its path, or beside a file in
   it, is moved there (`Shelves::moving`): every name of it in the document follows in the same deed, and undo moves it
   back (`moves_what_was_undone`). A move is refused, saying which, where another scene, script or `project.toml` names it,
   where an entity is placed from it or a picture of it is painted unsaved, where the name is taken, into itself, or for
-  the scene that is open. Entities dropped there are made a prefab in that folder, in `scenes/` below the rows; files
-  from elsewhere are copied into that folder.
+  the scene that is open. Entities dropped there are made a prefab in that folder, in the folder shown below the tiles, or in `scenes/` where
+  that is the top; files from elsewhere are copied into that folder.
 - **A pack** dragged from the library onto *In the project* of the Packs pane is added, as its button does.
 
 ### Files from another program
@@ -420,7 +459,8 @@ The Shape tool works on the terrain that is chosen, or the one a chosen `ground`
 
 ## The panels
 
-- **The inspector knows no part by name** but for which of its fields name a file and of what kind (`names_a_file`), and what `Moves`
+- **The inspector knows no part by name** but for which of its fields name a file and of what kind (`names_a_file`), the
+  icon on its band (`of_part`), and what `Moves`
   knows of a model, its clips and joints, which are offered by name: it is drawn from the `Registry`'s `Field`s and their `Kind`s, so a part a game declares is edited like any other. What
   a part holds beyond its fields, as a script's variables, is drawn by the kind of the value. What the script
   itself declares and the scene leaves to it is there too, dimmed, as the script has it (`Offered`), and
@@ -440,6 +480,9 @@ The Shape tool works on the terrain that is chosen, or the one a chosen `ground`
 - **A motion is played where it stands** under its part, without a game: `Preview` is the editor's alone,
   is not written to the document, and is over when something else is chosen
   (`a_motion_is_seen_at_any_moment_without_a_word_of_the_scene_changing`).
+- **A colour field is one control**, sunk as a number is: a swatch at its left, the three channels after it, and the
+  picker opens from a press anywhere along it
+  (`a_colour_field_is_one_control_that_opens_its_picker_from_anywhere_along_it`).
 - **A colour is picked in the editor's own picker** (`picker.rs`), since egui's reaches BT.709 alone. Its strip and square are
   hue, saturation and value of the working primaries along the sRGB curve (`colour.rs`): what a colour field may hold is
   the cube of those primaries, so every point of the square is a colour it takes and none it takes is missing, where the

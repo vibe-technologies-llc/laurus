@@ -133,12 +133,32 @@ impl Driven {
     }
 
     fn below_the_files(&self, word: &str) -> Pos2 {
-        self.place_of_said(word) + vec2(0.0, 3.0 * look::ROW)
+        self.place_of_said(word) + vec2(0.0, look::ROW)
     }
 
     fn place_of_said(&self, word: &str) -> Pos2 {
         self.finds(word)
             .unwrap_or_else(|| panic!("{word} is not among {:?}", self.said()))
+    }
+
+    fn carries_into_props(&mut self) {
+        let top = self.place_of_said("game");
+
+        self.opens_among_the_files("models");
+
+        let chair = self.place_of_said("chair.glb");
+
+        assert!(self.finds("props").is_none());
+
+        self.drags(chair, top);
+
+        for _ in 0..FRAMES_A_ROW_IS_LINGERED_OVER {
+            self.frame(&[]);
+        }
+
+        let props = self.place_of_said("props");
+
+        self.carries(top, props);
     }
 
     fn grips(&mut self, from: Pos2) {
@@ -188,6 +208,8 @@ fn a_file_dragged_from_the_files_pane_into_the_view_stands_where_it_is_dropped()
     let Some(mut driven) = Driven::to_drag_in("drag-view") else {
         return;
     };
+
+    driven.opens_among_the_files("models");
 
     let chair = driven.place_of_said("chair.glb");
     let pixel = driven.editor.panels.viewport.shown_in.center() + vec2(80.0, 30.0);
@@ -243,6 +265,8 @@ fn a_file_dragged_onto_a_row_is_placed_under_it_and_between_rows_beside_it() {
         return;
     };
 
+    driven.opens_among_the_files("models");
+
     let chair = driven.place_of_said("chair.glb");
     let lamp = driven.row_of("lamp");
 
@@ -291,6 +315,8 @@ fn a_file_dragged_onto_a_field_of_its_kind_sets_it_and_one_of_another_kind_is_re
     driven.frame(&[]);
     driven.frame(&[]);
 
+    driven.opens_among_the_files("models");
+
     let field = driven.place_of_said("File") + vec2(150.0, 0.0);
     let chair = driven.place_of_said("chair.glb");
 
@@ -307,6 +333,7 @@ fn a_file_dragged_onto_a_field_of_its_kind_sets_it_and_one_of_another_kind_is_re
     assert_eq!(driven.document().can_undo(), None);
 
     driven.click_on("Sounds");
+    driven.opens_among_the_files("sounds");
 
     let hums = driven.place_of_said("hums.ogg");
 
@@ -516,7 +543,7 @@ fn an_entity_dragged_into_the_files_pane_is_made_a_prefab_there() {
         return;
     };
 
-    let models = driven.place_of_said("models/");
+    let models = driven.place_of_said("models");
 
     driven.drags(driven.row_of("lamp"), models);
 
@@ -535,7 +562,7 @@ fn an_entity_dragged_into_the_files_pane_is_made_a_prefab_there() {
     assert!(driven.was_told("models/lamp.toml"));
     assert_eq!(driven.document().can_undo(), None);
 
-    let below = driven.below_the_files("stool.glb");
+    let below = driven.below_the_files("scene.toml");
 
     driven.drags(driven.row_of("post"), below);
 
@@ -609,7 +636,7 @@ fn files_from_elsewhere_dropped_on_a_folder_are_copied_into_it() {
     };
 
     let lamp = driven.elsewhere("Old Lamp.glb", &Plain::Reed.as_glb());
-    let props = driven.place_of_said("props/");
+    let props = driven.place_of_said("props");
 
     driven.frame(&[Event::FilesOver { at: at(props) }]);
     driven.frame(&[Event::FilesOver { at: at(props) }]);
@@ -666,12 +693,10 @@ fn a_file_moved_into_another_folder_is_named_anew_and_undo_moves_it_back() {
         return;
     };
 
-    let chair = driven.place_of_said("chair.glb");
-    let props = driven.place_of_said("props/");
     let before = driven.game().join("models/chair.glb");
     let after = driven.game().join("props/chair.glb");
 
-    driven.drags(chair, props);
+    driven.carries_into_props();
 
     assert!(driven.says("Move to props/"), "{:?}", driven.said());
 
@@ -709,10 +734,7 @@ fn a_move_that_would_break_a_name_elsewhere_is_refused_and_says_which_file() {
         driven.frame(&[]);
     }
 
-    let chair = driven.place_of_said("chair.glb");
-    let props = driven.place_of_said("props/");
-
-    driven.drags(chair, props);
+    driven.carries_into_props();
 
     assert!(
         driven.says("another.toml names it and would lose it"),

@@ -29,6 +29,7 @@ mod decorations;
 mod dragging;
 mod dropped;
 mod exporting;
+mod files;
 mod flat;
 mod git;
 mod hub;
@@ -59,6 +60,7 @@ const SIZE: Size = Size {
     height: 900,
 };
 const FRAME: Duration = Duration::from_millis(16);
+const FRAMES_A_CLICK_IS_ALONE: usize = 24;
 const CONTROL: Modifiers = Modifiers {
     control: true,
     shift: false,
@@ -276,6 +278,24 @@ impl Driven {
         self.frame(&[moved(at)]);
         self.frame(&[button(Button::Left, Press::Pressed)]);
         self.frame(&[button(Button::Left, Press::Released)]);
+    }
+
+    fn double_click(&mut self, at: Pos2) {
+        for _ in 0..FRAMES_A_CLICK_IS_ALONE {
+            self.frame(&[]);
+        }
+
+        self.click(at);
+        self.click(at);
+        self.frame(&[]);
+    }
+
+    fn opens_among_the_files(&mut self, folder: &str) {
+        let Some(at) = self.finds(folder) else {
+            panic!("{folder} is not among {:?}", self.said());
+        };
+
+        self.double_click(at);
     }
 
     fn finds(&self, text: &str) -> Option<Pos2> {

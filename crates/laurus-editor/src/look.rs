@@ -4,9 +4,10 @@ use egui::{
     Align, Align2, Button, Color32, Context, CornerRadius, CursorIcon, DragValue, FontData,
     FontDefinitions, FontFamily, FontId, FontTweak, Frame, Galley, IntoAtoms, Layout, Margin, Rect,
     Response, RichText, Role, ScrollArea, Sense, Shadow, Slider, Stroke, StrokeKind, Style,
-    TextEdit, TextStyle, TextWrapMode, Theme, Ui, Vec2, Visuals, WidgetInfo, WidgetText,
+    TextBuffer, TextEdit, TextStyle, TextWrapMode, Theme, Ui, Vec2, Visuals, WidgetInfo,
+    WidgetText,
     containers::menu::SubMenuButton,
-    epaint::text::VariationCoords,
+    epaint::text::{LayoutJob, TextWrapping, VariationCoords},
     style::{HandleShape, Selection, WidgetVisuals},
     vec2,
 };
@@ -545,6 +546,17 @@ pub fn submenu<Shown>(ui: &mut Ui, text: &str, shows: impl FnOnce(&mut Ui) -> Sh
     SubMenuButton::from_button(button).ui(ui, shows);
 }
 
+pub fn icon_submenu<Shown>(
+    ui: &mut Ui,
+    icon: Icon,
+    text: &str,
+    shows: impl FnOnce(&mut Ui) -> Shown,
+) {
+    let button = Button::new((icon.atom(), text)).right_text(Icon::Closed.toned(DIM));
+
+    SubMenuButton::from_button(button).ui(ui, shows);
+}
+
 pub fn long_menu<Shown>(ui: &mut Ui, shows: impl FnOnce(&mut Ui) -> Shown) -> Shown {
     let room = ui.ctx().content_rect().height() - BAR - TAB - STATUS;
 
@@ -556,6 +568,22 @@ pub fn long_menu<Shown>(ui: &mut Ui, shows: impl FnOnce(&mut Ui) -> Shown) -> Sh
             shows(ui)
         })
         .inner
+}
+
+pub fn ends_short(
+    font: FontId,
+    colour: Color32,
+) -> impl FnMut(&Ui, &dyn TextBuffer, f32) -> Arc<Galley> {
+    move |ui, text, room| {
+        let mut job = LayoutJob::simple_singleline(text.as_str().to_owned(), font.clone(), colour);
+
+        job.wrap = TextWrapping::truncate_at_width(room);
+        ui.fonts_mut(|fonts| fonts.layout_job(job))
+    }
+}
+
+pub fn is_typed_in(ui: &Ui, field: egui::Id) -> bool {
+    ui.memory(|memory| memory.has_focus(field))
 }
 
 pub fn search(ui: &mut Ui, sought: &mut String, width: f32) -> Response {
@@ -594,7 +622,15 @@ pub fn band(ui: &Ui, response: &Response, marked: Marked) {
 }
 
 pub fn name(ui: &Ui, rect: Rect, text: &str, colour: Color32) -> bool {
-    let galley = WidgetText::from(text).into_galley(
+    named_in(ui, rect, text, colour, FontFamily::Proportional)
+}
+
+pub fn named_in(ui: &Ui, rect: Rect, text: &str, colour: Color32, family: FontFamily) -> bool {
+    said_in(ui, rect, text, colour, FontId::new(BODY, family))
+}
+
+pub fn said_in(ui: &Ui, rect: Rect, text: &str, colour: Color32, font: FontId) -> bool {
+    let galley = WidgetText::from(RichText::new(text).font(font)).into_galley(
         ui,
         Some(TextWrapMode::Truncate),
         rect.width().max(0.0),

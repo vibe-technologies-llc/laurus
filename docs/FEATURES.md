@@ -263,18 +263,16 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 - [S] **Scripts written in the editor, further** (`editor.md`): a function of another file a script `use`s, offered,
   hinted and gone to as the file's own are; a fault the running game found (`Faults`) shown on its line beside those
-  found as it is written; a file's path in the inspector ending in an ellipsis where its field is too narrow, as a
-  label does, where at 1280 by 720 and 1.25 it is cut short now; and the pane opened beside the view rather than
-  among its tabs, where a script opened now hides the scene it acts on.
+  found as it is written; and the pane opened beside the view rather than among its tabs, where a script opened now
+  hides the scene it acts on.
 - [S] **Drag and drop, further** (`editor.md`): a file dropped on a field of a prefab's or a panel's part that names one,
   which takes none yet; the Parent of the inspector's heading shown for an entity at the root, so one can be dropped
-  there, where it shows only once there is a parent; a ghost for files carried in from another program, which show
-  the line alone; and the heading *Scene settings* in the inspector, cut short at 1280 by 720 and a scale of 2.
+  there, where it shows only once there is a parent; and a ghost for files carried in from another program, which show
+  the line alone.
 - [S] **Graphs of motion, further** (`editor.md`, *Graphs of motion*): a graph of a few states fitted to the canvas it
   has, where it is drawn at one size and a tall pane leaves most of the canvas empty around it.
 - [S] **Handles where nothing moves** (`editor.md`): the view shows handles to move a child entity that has no place of
-  its own, as the states and ways of a graph are; and the inspector's row of a model's file is cut short at 1280 by 720
-  and a scale of 2.
+  its own, as the states and ways of a graph are.
 - [S] **Rays counted, steadier** (`editor.md`, *Costs*): the picture of the rays each pixel cast changes every frame with
   the paths' own chance and reads as speckle; counted over frames, or over a tile, it would show where the cost lies
   at a glance.
@@ -300,6 +298,9 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   written in the scene, with its migration, would let a drop there put it where it was let go.
 - [S] **A prefab made by dragging stands in for what it was made of** (`editor.md`): entities dropped on the Files pane are
   written as a prefab and stay as they were, where one placing the prefab could take their place in the same deed.
+- [M] **Pictures of what the Files pane holds** (`editor.md`, *The Files pane*): a tile of a picture showing the picture,
+  shrunk on a thread of its own and kept within a budget of bytes, and one of a model the model, drawn by the renderer
+  once and kept beside the cooked library; each shows its kind's icon now.
 - [S] **The look where no picture reaches** (`editor.md`): the question after a crash, the heading of several chosen, the menu of an entity,
   a file carried over the window with its ring and the field it would fill, the line that says what is copied, and pads the system does not know.
   They follow the look in code and have been seen by no one.

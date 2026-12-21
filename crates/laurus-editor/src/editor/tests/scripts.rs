@@ -120,6 +120,10 @@ fn a_script_is_opened_from_the_files_pane_and_from_the_inspector() {
 
     driven.click(filter);
 
+    assert!(driven.waits_until(|driven| driven.finds("scripts").is_some()));
+
+    driven.opens_among_the_files("scripts");
+
     assert!(driven.waits_until(|driven| driven.finds("cart.rhai").is_some()));
 
     driven.right_click(driven.finds("cart.rhai").expect("the script"));

@@ -154,29 +154,46 @@ fn picked(ui: &mut Ui, shades: &Shades, picking: &mut Picking) -> Option<[f64; 3
     (picking.held != before).then_some(picking.held)
 }
 
+pub fn channels(held: [f64; 3]) -> String {
+    held.map(|part| format!("{part:.2}")).join("  ")
+}
+
 fn swatch(ui: &mut Ui, shades: &Shades, held: [f64; 3]) -> Response {
-    let (rect, response) = ui.allocate_exact_size(SWATCH, Sense::click());
-    let edge = if response.hovered() {
-        look::TEXT
+    let (rect, response) =
+        ui.allocate_exact_size(vec2(ui.available_width(), look::CONTROL), Sense::click());
+    let fill = if response.hovered() || response.is_pointer_button_down_on() {
+        look::WINDOW
     } else {
-        look::BORDER
+        look::INPUT
     };
+    let chip = Rect::from_min_size(
+        rect.left_top() + Vec2::splat(look::TIGHT),
+        SWATCH - Vec2::splat(2.0 * look::TIGHT),
+    );
+
+    let said = rect
+        .with_min_x(chip.right() + look::GAP)
+        .with_max_x(rect.right() - look::SMALL);
 
     response.widget_info(|| WidgetInfo::labeled(Role::Button, ui.is_enabled(), "Pick a colour"));
+    ui.painter().rect_filled(rect, look::ROUND, fill);
     ui.painter().rect(
-        rect,
-        look::ROUND,
+        chip,
+        look::TIGHT,
         shades.drawn(held),
-        look::hairline(ui.ctx(), edge),
+        look::hairline(ui.ctx(), look::BORDER),
         StrokeKind::Inside,
     );
+    look::name(ui, said, &channels(held), look::TEXT);
     look::ring(ui, &response, rect);
+
+    let response = response.on_hover_text(held.map(|part| part.to_string()).join("  "));
 
     if shades.panel.holds(held) {
         return response;
     }
 
-    let corner = rect.right_top() + vec2(-look::TIGHT, look::TIGHT);
+    let corner = chip.right_top();
     let mark = vec![
         corner,
         corner - vec2(look::PAD, 0.0),

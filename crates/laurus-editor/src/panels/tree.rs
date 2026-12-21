@@ -75,28 +75,16 @@ struct Rowed {
 }
 
 pub fn glyph_of(written: &Written) -> Icon {
-    const KNOWN: [(&str, Icon); 15] = [
-        ("view", Icon::Camera),
-        ("lamp", Icon::Lamp),
-        ("walker", Icon::Person),
-        ("terrain", Icon::Terrain),
-        ("tilemap", Icon::Terrain),
-        ("sprite", Icon::Picture),
-        ("water", Icon::Water),
-        ("button", Icon::Button),
-        ("words", Icon::Words),
-        ("picture", Icon::Picture),
-        ("panel", Icon::Panel),
-        ("model", Icon::Model),
-        ("sound", Icon::Sound),
-        ("solid", Icon::Solid),
-        ("script", Icon::Script),
+    const FIRST_SAID: [&str; 27] = [
+        "view", "spot", "lamp", "walker", "person", "terrain", "tilemap", "sprite", "water",
+        "strewn", "ground", "region", "video", "button", "words", "picture", "panel", "label",
+        "model", "sound", "murk", "solid", "body", "hinge", "rope", "script", "motion",
     ];
 
-    KNOWN
+    FIRST_SAID
         .into_iter()
-        .find(|(part, _)| written.parts.contains_key(*part))
-        .map_or(Icon::Entity, |(_, glyph)| glyph)
+        .find(|part| written.parts.contains_key(*part))
+        .map_or(Icon::Entity, Icon::of_part)
 }
 
 fn rows_of(document: &Document, open: &BTreeSet<Id>, sought: &str) -> Vec<Row> {
@@ -668,20 +656,20 @@ fn hangs(bench: &mut Bench, hung: &BTreeSet<Id>, from: Option<&Id>) {
 }
 
 pub fn add_menu(ui: &mut Ui, bench: &mut Bench) {
-    const KINDS: [(&str, &str, &[&str]); 9] = [
-        ("Empty", "entity", &[]),
-        ("Lamp", "lamp", &["lamp"]),
-        ("Spotlight", "spotlight", &["lamp", "spot"]),
-        ("View", "view", &["view"]),
-        ("Solid box", "solid", &["solid"]),
-        ("Smoke or mist", "murk", &["murk"]),
-        ("Sound", "sound", &["sound"]),
-        ("Script", "script", &["script"]),
-        ("Person", "person", &["walker", "person"]),
+    const KINDS: [(&str, &str, &[&str], Icon); 9] = [
+        ("Empty", "entity", &[], Icon::Entity),
+        ("Lamp", "lamp", &["lamp"], Icon::Lamp),
+        ("Spotlight", "spotlight", &["lamp", "spot"], Icon::Spot),
+        ("View", "view", &["view"], Icon::Camera),
+        ("Solid box", "solid", &["solid"], Icon::Solid),
+        ("Smoke or mist", "murk", &["murk"], Icon::Fog),
+        ("Sound", "sound", &["sound"], Icon::Sound),
+        ("Script", "script", &["script"], Icon::Script),
+        ("Person", "person", &["walker", "person"], Icon::Person),
     ];
 
-    for (said, like, parts) in KINDS {
-        if ui.button(said).clicked() {
+    for (said, like, parts, icon) in KINDS {
+        if ui.button((icon.atom(), said)).clicked() {
             let mut written = Written::default().with(&Place {
                 at: bench.ahead.to_array(),
                 ..Place::default()
@@ -696,7 +684,7 @@ pub fn add_menu(ui: &mut Ui, bench: &mut Bench) {
     }
 
     ui.separator();
-    look::submenu(ui, "Interface", |ui| interface_menu(ui, bench));
+    look::icon_submenu(ui, Icon::Panel, "Interface", |ui| interface_menu(ui, bench));
 }
 
 pub const OF_AN_INTERFACE: [(&str, &str); 3] = [
@@ -714,7 +702,9 @@ pub const OF_AN_INTERFACE: [(&str, &str); 3] = [
 
 fn interface_menu(ui: &mut Ui, bench: &mut Bench) {
     for (said, parts) in OF_AN_INTERFACE {
-        if ui.button(said).clicked()
+        let icon = Icon::of_part(&said.to_lowercase());
+
+        if ui.button((icon.atom(), said)).clicked()
             && let Ok(parts) = toml::from_str(parts)
         {
             bench.add_to_the_interface(&said.to_lowercase(), &parts);

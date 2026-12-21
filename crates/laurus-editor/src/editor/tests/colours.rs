@@ -269,3 +269,27 @@ fn buttons_ticks_and_sliders_say_how_much_they_shine_and_only_a_colour_is_picked
 
     assert!(driven.is_picking());
 }
+
+#[test]
+fn a_colour_field_is_one_control_that_opens_its_picker_from_anywhere_along_it() {
+    let Some(mut driven) = Driven::with_a_sign("one-field") else {
+        return;
+    };
+
+    let channels = driven
+        .finds("0.01  0.88  0.10")
+        .expect("the channels in the field");
+    let swatch = driven.swatch_beside("0.01  0.88  0.10");
+
+    assert!(!driven.is_picking());
+
+    driven.click(channels + vec2(SWATCH.x, 0.0));
+
+    for _ in 0..3 {
+        driven.frame(&[]);
+    }
+
+    assert!(driven.is_picking());
+    assert!((swatch.y - channels.y).abs() < 1.0);
+    assert_eq!(driven.colour(), WIDE);
+}

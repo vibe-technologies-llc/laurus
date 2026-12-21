@@ -1289,6 +1289,7 @@ impl Editor {
                         views,
                         hair: look::hair(ui.ctx()),
                         is_folded: false,
+                        has_room_for_icons: true,
                     },
                     ui,
                 );
