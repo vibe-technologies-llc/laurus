@@ -326,7 +326,7 @@ gone = true
   it is what it was as the scene began. An entity is of its own scene and is refused.
 - **A game is saved as what its scene has become** (`saves.rs`): `save("slot")` writes what each entity
   and part differs in from the scene as it began (`Changes`), what scripts keep, what is asked for later, how
-  bodies move, what motions are midway through (`motion.md`), the clock, the dice and `Kept`. It is text of the kind `save`, migrated like the rest, at
+  bodies move, what motions are midway through (`motion.md`), how a limp figure's limbs lie (`physics.md`), the clock, the dice and `Kept`. It is text of the kind `save`, migrated like the rest, at
   `saves/<the project's name>/<slot>.toml` beside the library. `load` opens the scene anew, makes the
   changes to it and puts the rest back
   (`a_game_that_comes_back_goes_on_as_the_one_that_was_saved_did`), whichever scene it was saved in, so a scene

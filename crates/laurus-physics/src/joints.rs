@@ -295,7 +295,7 @@ fn given_limits(joint: &mut GenericJoint, axis: JointAxis, limits: Option<[f64; 
     }
 }
 
-fn given_a_cone_about_up(joint: &mut GenericJoint, leans: f64) {
+pub(crate) fn given_a_cone_about_up(joint: &mut GenericJoint, leans: f64) {
     joint.coupled_axes = JointAxesMask::ANG_X | JointAxesMask::ANG_Z;
     joint.set_limits(JointAxis::AngX, [LESS_THAN_ANY_LEAN, leans]);
 }

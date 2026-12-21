@@ -68,6 +68,8 @@ mod players;
 mod portrait;
 #[cfg(target_os = "linux")]
 mod prefabs;
+#[cfg(target_os = "linux")]
+mod ragdolls;
 
 #[cfg(target_os = "linux")]
 mod acoustics;

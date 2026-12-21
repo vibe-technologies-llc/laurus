@@ -20,6 +20,7 @@ use super::{
     graph::{Below, Moment, Steering, written},
     in_step::{Steps, Synced, in_step, steps_of},
     inertia::{Inertia, Posed, nudged},
+    lying::{Lying, risen},
     midway::{Midway, Played},
     parts::{ACROSS, ALONG, Motion, State, Way},
     space::Laid,
@@ -162,6 +163,7 @@ pub struct Posture {
     point: Option<[f32; 2]>,
     switch: Option<Way>,
     resumed: Option<Midway>,
+    lying: Lying,
     pub(super) footing: Footing,
     pub(super) passage: Option<Passage>,
 }
@@ -441,8 +443,48 @@ impl Posture {
         self.plays_clips_of(&own);
     }
 
-    pub(super) fn rig(&self) -> &Rig {
+    pub(crate) fn rig(&self) -> &Rig {
         &self.rig
+    }
+
+    pub(crate) fn stood(&self) -> &[Affine3A] {
+        &self.stands
+    }
+
+    pub(crate) fn is_limp(&self) -> bool {
+        matches!(self.lying, Lying::Limp(_))
+    }
+
+    pub(crate) fn lies_as(&mut self, stands: Vec<Affine3A>) {
+        self.lying = Lying::Limp(stands);
+    }
+
+    pub(crate) fn rises_over(&mut self, over: f32) {
+        let from = match mem::take(&mut self.lying) {
+            Lying::Limp(from) | Lying::Rising { from, .. } => from,
+            Lying::Standing => self.stands.clone(),
+        };
+
+        self.lying = if over > 0.0 {
+            Lying::Rising {
+                from,
+                seconds: 0.0,
+                over,
+            }
+        } else {
+            Lying::Standing
+        };
+        self.stands.clear();
+    }
+
+    pub(super) fn rises_on(&mut self, passed: f32) {
+        let was_rising = matches!(self.lying, Lying::Rising { .. });
+
+        self.lying.goes_on(passed);
+
+        if was_rising && self.lying == Lying::Standing {
+            self.stands.clear();
+        }
     }
 
     pub(super) fn moves(&self) -> &Rig {
@@ -1353,13 +1395,31 @@ impl Posture {
         trodden: Option<Trodden>,
         bends: &[Bend],
     ) -> bool {
+        if let Lying::Limp(lies) = &self.lying {
+            if self.stands == *lies {
+                return false;
+            }
+
+            self.stands.clone_from(lies);
+            self.poses = (0..self.rig.skins.len())
+                .map(|skin| Pose::of(self.rig.bends(skin, &self.stands)))
+                .collect();
+
+            return true;
+        }
+
         let was_trodden = self.is_trodden;
 
         self.is_trodden = trodden
             .as_ref()
             .is_some_and(|trodden| trodden.treading.is_some());
 
-        let is_bent = !bends.is_empty() || !self.seen.is_empty() || was_trodden || self.is_trodden;
+        let is_rising = matches!(self.lying, Lying::Rising { .. });
+        let is_bent = !bends.is_empty()
+            || !self.seen.is_empty()
+            || was_trodden
+            || self.is_trodden
+            || is_rising;
 
         if !self.stands.is_empty() && self.over == over && !is_bent {
             return false;
@@ -1384,6 +1444,15 @@ impl Posture {
             .filter_map(|bend| self.bent(bend, &mut stands))
             .collect();
         self.over = over;
+
+        if let Lying::Rising {
+            from,
+            seconds,
+            over,
+        } = &self.lying
+        {
+            stands = risen(&self.rig, from, &stands, seconds / over);
+        }
 
         if self.stands == stands {
             return false;

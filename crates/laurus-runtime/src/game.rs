@@ -17,7 +17,7 @@ use laurus_interface::{
 use laurus_physics::{
     Body, Fluid, Forms, Hinge, Physics, Rail, Rope, Seating, Socket, Solid, Spring, Touches,
     Vehicle, Walker, Weld, Wheel, bodies_move, bodies_take_their_places, fluids_push, joints_break,
-    joints_hold, thickets_stand, vehicles_drive, walkers_walk,
+    joints_hold, limbs_follow, limbs_hold, thickets_stand, vehicles_drive, walkers_walk,
 };
 use laurus_platform::{Event, Key};
 use laurus_render::{Area, Reveal};
@@ -57,6 +57,10 @@ use crate::{
     },
     players::{self, WhoPlayed, players_come_and_go},
     preferences::Volumes,
+    ragdolls::{
+        self, Bone, Ragdoll, figures_are_glimpsed, figures_go_limp, limp_figures_are_posed,
+        limp_figures_lie_and_rise, who_is_played_rises,
+    },
     regions::{Faded, LooksFrom, Regions, far_regions_fade},
     rumble::{Rumbling, rumbles_wear_off},
     saves::Saves,
@@ -94,6 +98,12 @@ struct BeforeAStep;
 
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, SystemSet)]
 struct Moving;
+
+#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, SystemSet)]
+enum Limp {
+    Falls,
+    Lies,
+}
 
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, SystemSet)]
 enum Scripted {
@@ -235,6 +245,8 @@ impl Default for Game {
                 .with::<Wheel>()
                 .with::<Seating>()
                 .with::<Person>()
+                .with::<Ragdoll>()
+                .with::<Bone>()
                 .with::<Script>()
                 .with::<Sound>()
                 .with::<Video>()
@@ -279,6 +291,7 @@ impl Default for Game {
         world.resource_mut::<Scripts>().also_know(driving::VERBS);
         world.resource_mut::<Scripts>().also_know(navigation::VERBS);
         world.resource_mut::<Scripts>().also_know(minds::VERBS);
+        world.resource_mut::<Scripts>().also_know(ragdolls::VERBS);
         frame.configure_sets(
             (
                 Phase::Sense,
@@ -296,7 +309,9 @@ impl Default for Game {
                 Fixed::Decide,
                 Scripted::Decides,
                 Fixed::Step,
+                Limp::Falls,
                 Fixed::Collide,
+                Limp::Lies,
                 Fixed::Answer,
                 Scripted::Answers,
             )
@@ -308,18 +323,23 @@ impl Default for Game {
                 bodies_take_their_places,
                 thickets_stand,
                 joints_hold,
+                limbs_hold,
                 fluids_push,
                 vehicles_drive,
                 bodies_move,
+                limbs_follow,
                 joints_break,
                 walkers_walk,
             )
                 .chain()
                 .in_set(Fixed::Collide),
         );
+        fixed.add_systems(figures_go_limp.in_set(Limp::Falls));
+        fixed.add_systems(limp_figures_lie_and_rise.in_set(Limp::Lies));
         fixed.add_systems(
             (
                 people_get_in_and_out,
+                who_is_played_rises,
                 a_person_walks_where_asked,
                 minds_think,
                 agents_go,
@@ -369,7 +389,11 @@ impl Default for Game {
                 .chain()
                 .in_set(Phase::Settle),
         );
-        frame.add_systems(motions_go_on.in_set(Moving));
+        frame.add_systems(
+            (limp_figures_are_posed, motions_go_on, figures_are_glimpsed)
+                .chain()
+                .in_set(Moving),
+        );
         still.add_systems(
             (
                 motions_hold_still,

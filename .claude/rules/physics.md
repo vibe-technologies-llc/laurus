@@ -5,6 +5,8 @@ paths:
   - "crates/laurus-runtime/src/game.rs"
   - "crates/laurus-runtime/src/driving.rs"
   - "crates/laurus-runtime/src/driving/**"
+  - "crates/laurus-runtime/src/ragdolls.rs"
+  - "crates/laurus-runtime/src/ragdolls/**"
   - "scenes/**"
 ---
 
@@ -359,3 +361,67 @@ seat = {}
 
 `scenes/drive.toml` is the sample: two cars of `scenes/car.toml` on a floor with a ramp, one to get into and one a script
 drives round (`the_sample_scene_stands_its_cars_on_their_wheels_and_drives_one_round_and_one_away`).
+
+## Ragdolls
+
+A figure with a `ragdoll` is handed to the physics as bodies joined at its bones when it is struck or falls, and taken
+back into its motion when it rises (`ragdolls.rs` of `laurus-runtime`, `limbs.rs` of `laurus-physics`):
+
+```toml
+[entities.guard]
+walker = {}
+model.file = "models/figure.glb"
+motion.clip = "stand"
+ragdoll = { rises_after = 1.5, rises_with = "get-up" }
+
+[entities.guard-head]
+parent = "guard"
+bone = { joint = "head", width = 0.22 }
+```
+
+- **The physics knows no rig.** `Limbs` is a list of `Limb`s, each a capsule from its joint along `reaches`, its
+  `kilograms`, the `Bends` it allows about its `axis` and where it rests on the one above, and `Laid` is how each lies
+  and moves; the runtime makes it from the rig and reads it back. `limbs_hold` makes the bodies, their solids and their
+  joints and lands each `Blow` on the limb nearest, and `limbs_follow` reads them after the bodies move.
+- **A ragdoll is made from the rig, with words only where the defaults are wrong** (`planned`, `plan.rs`). Every joint
+  whose bone reaches `SHARE_OF_THE_HEIGHT_A_LIMB_IS_AT_LEAST` of the figure's height is a limb, along to the child it
+  goes on to; a root with a single child moves the figure and is none, and so are fingers, toes and a short head. A
+  `bone` below the figure names a joint and says what it `bends` by (`socket`, `hinge`, or `stiff` to have no limb of
+  it), its `length`, its `width`, how far it `leans` and `twists`, and a hinge's `least` and `most`.
+- **The joint's name says its kind**: forearms and shins are hinges, one bending forward and the other back, thighs,
+  arms, collars, hands, feet and the neck are sockets of their own reach, and the rest is the trunk. Weight is shared
+  as a person's is, a tenth to each thigh and half to the trunk spread along its length, and no limb weighs less than a
+  third of one it is joined to (`LIGHTEST_AS_A_SHARE_OF_WHAT_IT_IS_JOINED_TO`): rapier's joints give way between very
+  unlike masses.
+- **A limit is held after the step as well** (`kept_together`). Rapier's limit acts only once passed and pushes a twist
+  about the upper limb's axis, so a hard blow or a fall onto a light hip carries a limb far past. One more than
+  `RADIANS_A_LIMB_MAY_GO_PAST_A_LIMIT` past is put back to it, what hangs below it with it, and loses the spin that took
+  it there. `MORE_SOLVED_OVER` adds solver iterations to a figure.
+- **The limbs of one figure pass through each other** (`LimbsApart`, by the entity each solid's user data names), and
+  meet everything else as the walker's layer says.
+- **It goes limp when `is_limp` is set**: by `go_limp` or `strike`, when what is loose hits its walker or its solids
+  with `struck_over` newton-seconds in a step (`struck`), or when its walker falls faster than `falls_at`
+  (`figures_go_limp`, between a step's own systems and `Fixed::Collide`).
+- **Without a pop**: the limbs start from the pose of the last frame shown and the speeds between the last two
+  (`Glimpses`), and the pose is written back through the motion each frame, between the last two steps, so the
+  renderer and the skins see nothing new.
+- **The walker is out of the world while it lies** (`Limp`, as a seat takes it), and carried with the hips: to the
+  ground under them each step (`limp_figures_lie_and_rise`), so the eyes, a save and what is near go with the body.
+- **It rises when `is_limp` is cleared**: by `rise`, by the leap of who is played once the limbs lie still
+  (`who_is_played_rises`), or by itself after lying still `rises_after` seconds. The walker stands where the hips lie,
+  turned the way the body faced, its eyes turned back so the view does not swing, and the motion takes it back from how
+  it lay over `rises_over` (`motion.md`), playing `rises_with` over everything where the rig has that clip.
+- **A save keeps how each limb lay and moved** (`limp` beside `moving`, `Lain`), so a figure saved falling comes back
+  falling from there; a save without it starts the fall again from how the figure stood. How long it has lain still
+  and a rise half done are not kept.
+- **What the tests hold it to**: a struck figure within its limits all the way down and lying still on the ground
+  (`crates/laurus-physics/tests/limbs.rs`, `a_figure_struck_goes_limp_and_its_bones_stay_within_their_limits`,
+  `a_figure_struck_lands_and_comes_to_rest_on_the_ground`), standing where it lay
+  (`a_figure_rises_and_ends_standing_where_it_lay`), no pop (`going_limp_keeps_the_pose_of_the_frame_before`), a save
+  (`a_game_saved_while_a_figure_falls_comes_back_falling_from_where_it_was`) and a tape that ends alike at thirty and
+  at a hundred and forty-four frames a second
+  (`a_figure_struck_from_a_tape_ends_alike_at_thirty_and_at_a_hundred_and_forty_four_frames_a_second`).
+
+`scenes/ragdoll.toml` is the sample: a figure a script strikes down a second in, and every eight seconds after or on
+`F`, which gets up once it has lain still a second and a half
+(`the_sample_scene_strikes_its_figure_down_and_it_rises_where_it_lay`).

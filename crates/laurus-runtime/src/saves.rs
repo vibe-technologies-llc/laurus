@@ -35,6 +35,7 @@ use crate::{
     holdings::{Holdings, TakenBack},
     motion::Midway,
     project::Opened,
+    ragdolls::Lain,
     regions::Regions,
     sound::GoesWhenHeard,
     verbs::SCRIPTED,
@@ -74,6 +75,7 @@ const STEER: &str = "steer";
 const BRAKE: &str = "brake";
 const HANDBRAKE: &str = "handbrake";
 const MIDWAY: &str = "midway";
+const LIMP: &str = "limp";
 const LATER: &str = "later";
 const ASKS: &str = "asks";
 const PLAYERS: &str = "players";
@@ -411,6 +413,9 @@ pub fn comes_back_in(world: &mut World, section: &Table) {
             Some((entity(id)?, midway))
         })
         .collect();
+    let lain: Vec<(Entity, Lain)> = table(LIMP)
+        .filter_map(|(id, value)| Some((entity(id)?, Lain::read(value)?)))
+        .collect();
     let resumes: Vec<(Entity, Resumes)> = table(SCRIPTS)
         .filter_map(|(id, value)| {
             let keeps = said_in(value.as_table()?, known, DEEPEST_SAID);
@@ -449,6 +454,10 @@ pub fn comes_back_in(world: &mut World, section: &Table) {
 
     for (entity, midway) in midway {
         world.entity_mut(entity).insert(midway);
+    }
+
+    for (entity, lain) in lain {
+        world.entity_mut(entity).insert(lain);
     }
 
     for (entity, resumes) in resumes {

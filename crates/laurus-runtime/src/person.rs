@@ -26,7 +26,7 @@ const FLIES_AGAIN: &str = "fly";
 const LOOK: &str = "look";
 const WALK: &str = "walk";
 const HURRY: &str = "hurry";
-const LEAP: &str = "leap";
+pub(crate) const LEAP: &str = "leap";
 const CROUCH: &str = "crouch";
 
 const DEGREES_BY_ONE_UNIT: f32 = 0.17;

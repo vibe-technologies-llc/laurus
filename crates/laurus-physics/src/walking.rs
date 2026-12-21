@@ -22,6 +22,7 @@ use self::{climbing::Hold, steeped::Urge};
 use crate::{
     around::{Around, Bar, Meeting},
     form::vector,
+    limbs::Limp,
     parts::Walker,
     physics::{Embodied, Moving, Physics, wide},
     vehicles::Seating,
@@ -567,6 +568,7 @@ pub fn walkers_walk(
     mut places: Query<'_, '_, &mut Place>,
     above: Query<'_, '_, &ChildOf>,
     seats: Query<'_, '_, (), With<Seating>>,
+    limp: Query<'_, '_, (), With<Limp>>,
 ) {
     let seconds = clock.passed.as_secs_f64();
     let gravity = physics.world.gravity.y;
@@ -587,7 +589,8 @@ pub fn walkers_walk(
         let steeped = mem::take(&mut walking.steeped);
         let stood = parent.with(&place).at;
         let kilograms = f64::from(walker.kilograms);
-        let sits = above_it(entity).is_some_and(|seat| seats.contains(seat));
+        let sits =
+            above_it(entity).is_some_and(|seat| seats.contains(seat)) || limp.contains(entity);
 
         if let Some(body) = physics.world.bodies.get_mut(embodied.body)
             && body.is_enabled() == sits

@@ -3,6 +3,7 @@ mod footing;
 mod graph;
 mod in_step;
 mod inertia;
+mod lying;
 mod midway;
 mod parts;
 mod posture;
@@ -664,7 +665,7 @@ fn what_is_laid_over(world: &mut World) -> EntityHashMap<Vec<LaidOver>> {
     laid
 }
 
-fn stands_now(world: &World, entity: Entity) -> Standing {
+pub(crate) fn stands_now(world: &World, entity: Entity) -> Standing {
     truly_standing(
         entity,
         |entity| world.get::<Place>(entity).cloned(),
@@ -753,7 +754,7 @@ fn what_bends(world: &mut World, passing: Passing) -> EntityHashMap<Vec<Bend>> {
     bends
 }
 
-fn shown_now(world: &World, entity: Entity) -> Standing {
+pub(crate) fn shown_now(world: &World, entity: Entity) -> Standing {
     let share = world.resource::<Clock>().share_of_a_step;
     let chain: Vec<Entity> = successors(Some(entity), |entity| {
         world.get::<ChildOf>(*entity).map(ChildOf::parent)
@@ -902,7 +903,7 @@ fn feet_tread(
 
     let clips: Vec<(Entity, Vec<Affine3A>)> = standing
         .iter(world)
-        .filter(|(entity, _)| feet.contains_key(entity))
+        .filter(|(entity, posture)| feet.contains_key(entity) && !posture.is_limp())
         .collect::<Vec<_>>()
         .into_par_iter()
         .map(|(entity, posture)| {
@@ -939,7 +940,7 @@ fn feet_tread(
         .collect()
 }
 
-fn turned_about_the_upright(place: &Place, by: f32) -> Place {
+pub(crate) fn turned_about_the_upright(place: &Place, by: f32) -> Place {
     if place.pitch == 0.0 && place.roll == 0.0 {
         Place {
             bearing: (place.bearing - by.to_degrees() + 180.0).rem_euclid(360.0) - 180.0,
@@ -1001,6 +1002,13 @@ fn move_on(world: &mut World, passed: Option<Duration>) {
     midways_are_taken_up(world);
 
     let wait = clips_are_taken_from_others(world, &rigs);
+    let mut lying = world.query::<(Entity, &Posture)>();
+
+    let limp: EntityHashSet = lying
+        .iter(world)
+        .filter(|(_, posture)| posture.is_limp())
+        .map(|(entity, _)| entity)
+        .collect();
     let walked = how_each_walks(world);
     let held = world.resource::<HeldAt>().0;
     let alone = *world.resource::<GoesOnAlone>();
@@ -1035,9 +1043,15 @@ fn move_on(world: &mut World, passed: Option<Duration>) {
                         },
                         Passing::By,
                     );
-                    let below = below
-                        .get(&whose_gaits(entity, above, is_over))
-                        .unwrap_or(&nothing);
+                    let whose = whose_gaits(entity, above, is_over);
+
+                    if limp.contains(&whose) {
+                        posture.bypass_change_detection().passage = None;
+
+                        return (entity, false, Followed::default());
+                    }
+
+                    let below = below.get(&whose).unwrap_or(&nothing);
                     let carries = motion
                         .as_ref()
                         .is_some_and(|motion| !is_over && !motion.carries.is_empty());
@@ -1090,6 +1104,12 @@ fn move_on(world: &mut World, passed: Option<Duration>) {
         .into_par_iter()
         .for_each(|(entity, mut posture, over, trodden)| {
             let bends = bends.get(&entity).map_or(&[][..], Vec::as_slice);
+
+            if let Some(passed) = passed {
+                posture
+                    .bypass_change_detection()
+                    .rises_on(passed.as_secs_f32());
+            }
 
             if posture
                 .bypass_change_detection()

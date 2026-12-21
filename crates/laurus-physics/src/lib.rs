@@ -7,6 +7,7 @@ mod form;
 mod hanging;
 mod joints;
 mod layers;
+mod limbs;
 mod motors;
 mod parts;
 mod physics;
@@ -27,6 +28,7 @@ pub use crate::{
     form::{Cast, Form, Forms, Piece},
     hanging::would_be_a_body,
     joints::{Hinge, Rail, Rope, Socket, Spring, Weld, joints_break, joints_hold},
+    limbs::{Bends, Bent, Blow, Laid, Limb, Limbs, Limp, limbs_follow, limbs_hold, struck},
     parts::{Body, Solid, Walker},
     physics::{Met, Moving, Past, Physics, Touches, would_meet},
     sounds::Sounds,

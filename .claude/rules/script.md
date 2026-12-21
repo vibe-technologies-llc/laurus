@@ -231,3 +231,8 @@ until it is asked again; a throttle lets the handbrake go (`physics.md`, *Vehicl
 `wheels_touching` answer how it goes, `shift(car, gear)` shifts it, `driver(car)` is who sits in a seat that drives it,
 and `get_in(walker, seat)` and `get_out(walker)` sit someone down and stand them up as the person's key does. They are
 `VERBS` of `driving.rs`, and a script asked in the same step as the person drives after them and has the last word.
+
+**A figure with a `ragdoll` is felled by `go_limp(figure)` or `strike(figure, at, impulse)`** and stood up by
+`rise(figure)`; `is_limp` asks. A blow lands on the limb nearest `at`, and on a standing figure only if it is as hard as
+its `struck_over`, so a script's push and a thrown ball fell it alike. They are `VERBS` of `ragdolls.rs`
+(`physics.md`, *Ragdolls*).

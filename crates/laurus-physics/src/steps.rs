@@ -16,6 +16,7 @@ use crate::{
     fluids::Fluid,
     form::{Forms, vector},
     hanging::{Hanging, Whereabouts},
+    limbs::LimbsApart,
     parts::{Body, Solid, Walker},
     physics::{Embodied, Heard, InSolids, Moving, Physics, Touches, near, pose_of},
     sorting::{Looks, Sorting, dressed},
@@ -317,7 +318,7 @@ pub fn bodies_move(
     let (heard, events) = Heard::listening();
 
     physics.world.integration_parameters.dt = clock.passed.as_secs_f64();
-    physics.world.step_with_events(&(), &heard);
+    physics.world.step_with_events(&LimbsApart, &heard);
     touches.hear(&physics, events.try_iter());
 
     let mut in_order: Vec<(usize, Entity)> = bodies

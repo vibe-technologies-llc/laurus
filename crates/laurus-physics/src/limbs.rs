@@ -1,0 +1,545 @@
+use std::{f64::consts::PI, mem};
+
+use bevy_ecs::{
+    component::Component,
+    entity::Entity,
+    lifecycle::HookContext,
+    system::{Query, ResMut},
+    world::{DeferredWorld, World},
+};
+use glam::{DQuat, DVec3};
+use rapier3d_f64::prelude::{
+    ActiveHooks, ColliderBuilder, ColliderHandle, GenericJoint, JointAxesMask, JointAxis,
+    PairFilterContext, PhysicsHooks, RigidBodyBuilder, RigidBodyHandle, SharedShape, SolverFlags,
+};
+
+use crate::{
+    form::{pose, vector},
+    joints::given_a_cone_about_up,
+    physics::{Embodied, InSolids, Physics, owner, sounding_as, turn_of, wide},
+    sounds::Sounds,
+};
+
+const FRICTION_OF_A_LIMB: f64 = 0.8;
+const DRAG_OF_A_LIMB: f64 = 0.05;
+const SPIN_DRAG_OF_A_LIMB: f64 = 2.0;
+const MORE_SOLVED_OVER: usize = 4;
+const RADIANS_A_LIMB_MAY_GO_PAST_A_LIMIT: f64 = 0.035;
+const SHORTEST_LIMB: f64 = 1e-3;
+const LEAST_ROUND: f64 = 1e-3;
+const LIGHTEST_LIMB: f64 = 0.05;
+const METRES_A_SECOND_OF_A_LIMB_LYING_STILL: f64 = 0.15;
+const RADIANS_A_SECOND_OF_A_LIMB_LYING_STILL: f64 = 0.6;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Bends {
+    Socket { leans: f64, twists: f64 },
+    Hinge { least: f64, most: f64 },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Bent {
+    Socket { leans: f64, twists: f64 },
+    Hinge(f64),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Laid {
+    pub at: DVec3,
+    pub turned: DQuat,
+    pub velocity: DVec3,
+    pub spin: DVec3,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Limb {
+    pub under: Option<usize>,
+    pub starts: Laid,
+    pub reaches: DVec3,
+    pub round: f64,
+    pub kilograms: f64,
+    pub bends: Bends,
+    pub axis: DVec3,
+    pub rests_at: DVec3,
+    pub rests_turned: DQuat,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Blow {
+    pub at: DVec3,
+    pub impulse: DVec3,
+}
+
+#[derive(Debug, Default, Component)]
+#[component(on_discard = limbs_are_let_go)]
+pub struct Limbs {
+    pub limbs: Vec<Limb>,
+    pub layer: String,
+    pub passes: String,
+    pub blows: Vec<Blow>,
+    pub was: Vec<Laid>,
+    pub is: Vec<Laid>,
+    held: Vec<RigidBodyHandle>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Component)]
+pub struct Limp;
+
+pub struct LimbsApart;
+
+fn limbs_are_let_go(mut world: DeferredWorld<'_>, context: HookContext) {
+    let held = world
+        .get_mut::<Limbs>(context.entity)
+        .map(|mut limbs| mem::take(&mut limbs.held));
+
+    if let (Some(held), Some(mut physics)) = (held, world.get_resource_mut::<Physics>()) {
+        physics.let_go_limbs.extend(held);
+    }
+}
+
+impl PhysicsHooks for LimbsApart {
+    fn filter_contact_pair(&self, context: &PairFilterContext<'_>) -> Option<SolverFlags> {
+        let whose = |solid: ColliderHandle| {
+            context
+                .colliders
+                .get(solid)
+                .and_then(|solid| owner(solid.user_data))
+        };
+        let [one, other] = [context.collider1, context.collider2].map(whose);
+
+        (one.is_none() || one != other).then_some(SolverFlags::COMPUTE_RIGID_IMPULSES)
+    }
+}
+
+fn wrapped(radians: f64) -> f64 {
+    radians - 2.0 * PI * (radians / (2.0 * PI)).round()
+}
+
+impl Bends {
+    fn about(self) -> DVec3 {
+        match self {
+            Self::Socket { .. } => DVec3::Y,
+            Self::Hinge { .. } => DVec3::X,
+        }
+    }
+}
+
+impl Limb {
+    fn own_axes(&self) -> DQuat {
+        let axis = self.axis.try_normalize().unwrap_or(self.bends.about());
+
+        DQuat::from_rotation_arc(self.bends.about(), axis)
+    }
+
+    fn shape(&self) -> SharedShape {
+        let round = self.round.max(LEAST_ROUND);
+
+        if self.reaches.length() < SHORTEST_LIMB {
+            SharedShape::ball(round)
+        } else {
+            SharedShape::capsule(vector(DVec3::ZERO), vector(self.reaches), round)
+        }
+    }
+
+    fn held_to_the_one_above(&self) -> GenericJoint {
+        let own = self.own_axes();
+        let locked = match self.bends {
+            Bends::Socket { .. } => JointAxesMask::LOCKED_SPHERICAL_AXES,
+            Bends::Hinge { .. } => JointAxesMask::LOCKED_REVOLUTE_AXES,
+        };
+
+        let mut joint = GenericJoint::new(locked);
+
+        joint
+            .set_local_frame1(pose(self.rests_at, self.rests_turned * own))
+            .set_local_frame2(pose(DVec3::ZERO, own))
+            .set_contacts_enabled(false);
+
+        match self.bends {
+            Bends::Socket { leans, twists } => {
+                if leans < PI {
+                    given_a_cone_about_up(&mut joint, leans.max(0.0));
+                }
+
+                if twists < PI {
+                    joint.set_limits(JointAxis::AngY, [-twists.max(0.0), twists.max(0.0)]);
+                }
+            }
+
+            Bends::Hinge { least, most } => {
+                joint.set_limits(JointAxis::AngX, [least, most.max(least)]);
+            }
+        }
+
+        joint
+    }
+
+    fn kept_within(&self, turned: DQuat) -> DQuat {
+        let slack = RADIANS_A_LIMB_MAY_GO_PAST_A_LIMIT;
+
+        match self.bends {
+            Bends::Socket { leans, twists } => {
+                let twist = DQuat::from_xyzw(0.0, turned.y, 0.0, turned.w);
+                let twist = if twist.length() > 0.0 {
+                    twist.normalize()
+                } else {
+                    DQuat::IDENTITY
+                };
+                let swing = turned * twist.inverse();
+                let swing = if swing.w < 0.0 { -swing } else { swing };
+                let (across, lean) = swing.to_axis_angle();
+                let leans = leans.max(0.0) + slack;
+                let twists = twists.max(0.0) + slack;
+                let twisted = wrapped(2.0 * twist.y.atan2(twist.w));
+
+                if lean <= leans && twisted.abs() <= twists {
+                    return turned;
+                }
+
+                let kept_swing = if lean > leans {
+                    DQuat::from_axis_angle(across, leans)
+                } else {
+                    swing
+                };
+
+                kept_swing * DQuat::from_rotation_y(twisted.clamp(-twists, twists))
+            }
+
+            Bends::Hinge { least, most } => {
+                let by = wrapped(2.0 * turned.x.atan2(turned.w));
+                let [least, most] = [least - slack, most.max(least) + slack];
+
+                if (least..=most).contains(&by) {
+                    return turned;
+                }
+
+                DQuat::from_rotation_x(by.clamp(least, most))
+            }
+        }
+    }
+
+    fn bent_from(&self, above: &Laid, own: &Laid) -> Bent {
+        let axes = self.own_axes();
+        let frame_above = above.turned * self.rests_turned * axes;
+        let frame_own = own.turned * axes;
+
+        let turned = (frame_above.inverse() * frame_own).normalize();
+
+        match self.bends {
+            Bends::Socket { .. } => Bent::Socket {
+                leans: (turned * DVec3::Y).angle_between(DVec3::Y),
+                twists: wrapped(2.0 * turned.y.atan2(turned.w)),
+            },
+
+            Bends::Hinge { .. } => Bent::Hinge(wrapped(2.0 * turned.x.atan2(turned.w))),
+        }
+    }
+
+    fn nearest_to(&self, laid: &Laid, at: DVec3) -> f64 {
+        let reaches = laid.turned * self.reaches;
+        let along = reaches.length_squared();
+
+        let share = if along > 0.0 {
+            ((at - laid.at).dot(reaches) / along).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+
+        (laid.at + reaches * share).distance(at) - self.round
+    }
+}
+
+impl Laid {
+    pub fn still(at: DVec3, turned: DQuat) -> Self {
+        Self {
+            at,
+            turned,
+            velocity: DVec3::ZERO,
+            spin: DVec3::ZERO,
+        }
+    }
+
+    pub fn lies_still(&self) -> bool {
+        self.velocity.length() < METRES_A_SECOND_OF_A_LIMB_LYING_STILL
+            && self.spin.length() < RADIANS_A_SECOND_OF_A_LIMB_LYING_STILL
+    }
+
+    #[must_use]
+    pub fn between(&self, after: &Self, share: f64) -> Self {
+        Self {
+            at: self.at.lerp(after.at, share),
+            turned: self.turned.slerp(after.turned, share).normalize(),
+            velocity: self.velocity.lerp(after.velocity, share),
+            spin: self.spin.lerp(after.spin, share),
+        }
+    }
+}
+
+impl Limbs {
+    pub fn of(limbs: Vec<Limb>) -> Self {
+        Self {
+            limbs,
+            ..Self::default()
+        }
+    }
+
+    pub fn has_stepped(&self) -> bool {
+        !self.held.is_empty() && self.is.len() == self.limbs.len()
+    }
+
+    pub fn lie_still(&self) -> bool {
+        self.has_stepped() && self.is.iter().all(Laid::lies_still)
+    }
+
+    pub fn bends(&self) -> Vec<Option<Bent>> {
+        self.limbs
+            .iter()
+            .zip(&self.is)
+            .map(|(limb, own)| {
+                let above = self.is.get(limb.under?)?;
+
+                Some(limb.bent_from(above, own))
+            })
+            .collect()
+    }
+
+    fn nearest_to(&self, at: DVec3) -> Option<usize> {
+        self.limbs
+            .iter()
+            .zip(&self.is)
+            .enumerate()
+            .map(|(index, (limb, laid))| (index, limb.nearest_to(laid, at)))
+            .min_by(|(_, near), (_, far)| near.total_cmp(far))
+            .map(|(index, _)| index)
+    }
+
+    fn made(&mut self, physics: &mut Physics, entity: Entity) {
+        let meets = physics.layers.of(&self.layer, &self.passes);
+        let mut held: Vec<RigidBodyHandle> = Vec::with_capacity(self.limbs.len());
+
+        for limb in &self.limbs {
+            let body = physics.world.insert_body(
+                RigidBodyBuilder::dynamic()
+                    .pose(pose(limb.starts.at, limb.starts.turned))
+                    .linvel(vector(limb.starts.velocity))
+                    .angvel(vector(limb.starts.spin))
+                    .linear_damping(DRAG_OF_A_LIMB)
+                    .angular_damping(SPIN_DRAG_OF_A_LIMB)
+                    .ccd_enabled(true)
+                    .additional_solver_iterations(MORE_SOLVED_OVER),
+            );
+
+            physics.world.insert_collider(
+                ColliderBuilder::new(limb.shape())
+                    .mass(limb.kilograms.max(LIGHTEST_LIMB))
+                    .friction(FRICTION_OF_A_LIMB)
+                    .collision_groups(meets)
+                    .active_hooks(ActiveHooks::FILTER_CONTACT_PAIRS)
+                    .user_data(sounding_as(entity, Sounds::Cloth))
+                    .build(),
+                Some(body),
+            );
+
+            if let Some(above) = limb.under.and_then(|under| held.get(under)) {
+                physics
+                    .world
+                    .insert_impulse_joint(*above, body, limb.held_to_the_one_above());
+            }
+
+            held.push(body);
+        }
+
+        self.held = held;
+        self.is = self.limbs.iter().map(|limb| limb.starts).collect();
+        self.was.clone_from(&self.is);
+    }
+
+    fn kept_together(&self, physics: &mut Physics) {
+        let mut is_moved = vec![false; self.held.len()];
+        let laid = |physics: &Physics, body: RigidBodyHandle| {
+            physics.world.bodies.get(body).map(|body| {
+                let stands = body.position();
+
+                (
+                    wide(stands.translation),
+                    turn_of(*stands),
+                    wide(body.angvel()),
+                )
+            })
+        };
+
+        for (index, limb) in self.limbs.iter().enumerate() {
+            let Some(under) = limb.under.filter(|under| *under < index) else {
+                continue;
+            };
+            let (Some((above_at, above_turned, above_spin)), Some((_, own_turned, own_spin))) = (
+                laid(physics, self.held[under]),
+                laid(physics, self.held[index]),
+            ) else {
+                continue;
+            };
+
+            let axes = limb.own_axes();
+            let frame_above = above_turned * limb.rests_turned * axes;
+
+            let turned = (frame_above.inverse() * own_turned * axes).normalize();
+            let kept = limb.kept_within(turned);
+
+            let is_past = kept != turned;
+
+            if !is_past && !is_moved[under] {
+                continue;
+            }
+
+            let (back, _) = (kept * turned.inverse()).to_axis_angle();
+            let back = frame_above * back;
+            let deeper = (own_spin - above_spin).dot(back).min(0.0);
+
+            if let Some(body) = physics.world.bodies.get_mut(self.held[index]) {
+                let at = above_at + above_turned * limb.rests_at;
+
+                body.set_position(
+                    pose(at, (frame_above * kept * axes.inverse()).normalize()),
+                    true,
+                );
+
+                if is_past && back.is_finite() {
+                    body.set_angvel(vector(own_spin - back * deeper), true);
+                }
+            }
+
+            is_moved[index] = true;
+        }
+    }
+
+    fn takes_its_blows(&mut self, physics: &mut Physics) {
+        for blow in mem::take(&mut self.blows) {
+            if !blow.at.is_finite() || !blow.impulse.is_finite() {
+                continue;
+            }
+
+            if let Some(body) = self
+                .nearest_to(blow.at)
+                .and_then(|nearest| self.held.get(nearest))
+                .and_then(|body| physics.world.bodies.get_mut(*body))
+            {
+                body.apply_impulse_at_point(vector(blow.impulse), vector(blow.at), true);
+            }
+        }
+    }
+}
+
+pub fn limbs_hold(
+    mut physics: ResMut<'_, Physics>,
+    mut figures: Query<'_, '_, (Entity, &mut Limbs)>,
+) {
+    for body in mem::take(&mut physics.let_go_limbs) {
+        physics.world.remove_body_with_colliders(body, true);
+    }
+
+    for (entity, mut limbs) in &mut figures {
+        if limbs.held.is_empty() && !limbs.limbs.is_empty() {
+            limbs.made(&mut physics, entity);
+        }
+
+        if !limbs.blows.is_empty() {
+            limbs.takes_its_blows(&mut physics);
+        }
+    }
+}
+
+pub fn limbs_follow(mut physics: ResMut<'_, Physics>, mut figures: Query<'_, '_, &mut Limbs>) {
+    for mut limbs in &mut figures {
+        if limbs.held.is_empty() {
+            continue;
+        }
+
+        limbs.kept_together(&mut physics);
+
+        let now: Vec<Laid> = limbs
+            .held
+            .iter()
+            .zip(&limbs.is)
+            .map(|(body, before)| {
+                physics.world.bodies.get(*body).map_or(*before, |body| {
+                    let stands = body.position();
+
+                    Laid {
+                        at: wide(stands.translation),
+                        turned: turn_of(*stands).normalize(),
+                        velocity: wide(body.linvel()),
+                        spin: wide(body.angvel()),
+                    }
+                })
+            })
+            .collect();
+
+        limbs.was = mem::replace(&mut limbs.is, now);
+    }
+}
+
+pub fn struck(world: &World, entity: Entity) -> Option<Blow> {
+    let physics = world.get_resource::<Physics>()?;
+    let body = world
+        .get::<Embodied>(entity)
+        .and_then(|embodied| physics.world.bodies.get(embodied.body))
+        .filter(|body| body.is_enabled());
+
+    let solids: Vec<ColliderHandle> = match body {
+        Some(body) => body.colliders().to_vec(),
+        None => world
+            .get::<InSolids>(entity)?
+            .solids
+            .iter()
+            .map(|(_, solid)| *solid)
+            .collect(),
+    };
+
+    let is_loose = |solid: ColliderHandle| {
+        physics
+            .world
+            .colliders
+            .get(solid)
+            .and_then(|solid| solid.parent())
+            .and_then(|body| physics.world.bodies.get(body))
+            .is_some_and(|body| body.is_dynamic())
+    };
+
+    let mut whole = DVec3::ZERO;
+    let mut hardest: Option<(f64, DVec3)> = None;
+
+    for solid in &solids {
+        for pair in physics.world.narrow_phase.contact_pairs_with(*solid) {
+            let is_first = pair.collider1 == *solid;
+            let other = if is_first {
+                pair.collider2
+            } else {
+                pair.collider1
+            };
+
+            if !pair.has_any_active_contact() || solids.contains(&other) || !is_loose(other) {
+                continue;
+            }
+
+            let total = wide(pair.total_impulse());
+            let on_it = if is_first { -total } else { total };
+            let at = pair.find_deepest_contact().and_then(|(_, contact)| {
+                let first = physics.world.colliders.get(pair.collider1)?;
+
+                Some(wide(first.position().transform_point(contact.local_p1)))
+            });
+
+            whole += on_it;
+
+            if let Some(at) = at
+                && hardest.is_none_or(|(most, _)| on_it.length() > most)
+            {
+                hardest = Some((on_it.length(), at));
+            }
+        }
+    }
+
+    let (_, at) = hardest?;
+
+    (whole.is_finite() && whole != DVec3::ZERO).then_some(Blow { at, impulse: whole })
+}

@@ -2,6 +2,8 @@
 paths:
   - "crates/laurus-runtime/src/motion.rs"
   - "crates/laurus-runtime/src/motion/**"
+  - "crates/laurus-runtime/src/ragdolls.rs"
+  - "crates/laurus-runtime/src/ragdolls/**"
   - "crates/laurus-asset/src/rig.rs"
   - "crates/laurus-asset/src/rig/**"
   - "crates/laurus-editor/src/moving.rs"
@@ -272,6 +274,20 @@ and the sole is turned to the slope, no further than `most`
 - **Farther than `METRES_FEET_ARE_SEEN_FROM` from who looks, nothing is asked.** A figure with two feet costs about two
   microseconds. The renderer says nothing of what is in view, so one behind the eyes costs the same.
 - **Nothing of it is saved or written**, and a world being edited has no solid ground, so it shows the clip alone.
+
+## Lying limp and rising
+
+A figure whose `ragdoll` has gone limp is posed by the physics (`physics.md`, *Ragdolls*), and its motion is the way
+that pose reaches the skins.
+
+- **`Posture` holds how it lies** (`Lying`, `lying.rs`): standing, limp in a pose the physics gave, or rising from one.
+  While limp it follows no gait and its feet tread nothing, and `limp_figures_are_posed`, before the motions go on each
+  frame, lays the joints where the limbs lie between the last two steps; a joint that is no limb hangs from the one
+  above as it hung when the figure fell. `figures_are_glimpsed`, after them, keeps the last two poses shown, which a fall starts from.
+- **Rising blends each joint from how it lay to what the motion plays** (`risen`), in the joint's own space so a limb
+  turns about its joint and never cuts across, eased in and out over `rises_over`, the graph playing under it all the
+  while; `rises_with` is a clip played over the whole, as `play_over` plays one, fading in over the same time. The pose
+  it lay in is said again from where the walker stood up, so the blend starts where the body was.
 
 ## Clips of another model
 

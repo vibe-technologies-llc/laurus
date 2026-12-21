@@ -67,6 +67,7 @@ pub struct Physics {
     pub(crate) thickets: Thickets,
     let_go_bodies: Vec<RigidBodyHandle>,
     let_go_solids: Vec<ColliderHandle>,
+    pub(crate) let_go_limbs: Vec<RigidBodyHandle>,
     ground: Option<RigidBodyHandle>,
 }
 
@@ -130,10 +131,13 @@ pub fn owned_by(entity: Entity) -> u128 {
     u128::from(entity.to_bits())
 }
 
-pub fn solid_of(entity: Entity, solid: &Solid) -> u128 {
-    let sounds = u128::from(Sounds::named(&solid.sounds_like).number()) << SOUNDS_BEGIN_AT;
+pub fn sounding_as(entity: Entity, sounds: Sounds) -> u128 {
+    owned_by(entity) | u128::from(sounds.number()) << SOUNDS_BEGIN_AT
+}
 
-    owned_by(entity) | sounds | if solid.is_climbed { IS_CLIMBED } else { 0 }
+pub fn solid_of(entity: Entity, solid: &Solid) -> u128 {
+    sounding_as(entity, Sounds::named(&solid.sounds_like))
+        | if solid.is_climbed { IS_CLIMBED } else { 0 }
 }
 
 pub fn sounds_of(of: u128) -> Sounds {

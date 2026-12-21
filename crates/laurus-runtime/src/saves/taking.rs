@@ -11,16 +11,16 @@ use bevy_ecs::{
 use glam::DVec3;
 use laurus_asset::write_whole;
 use laurus_input::Player;
-use laurus_physics::{Driving, Moving};
+use laurus_physics::{Driving, Limbs, Moving};
 use laurus_scene::{Changes, Clock, Id, Moment, Registry, Remembered, Scene, Unfolded, headed};
 use laurus_script::{Dice, Later, Said, Telling, Told, scripts_keep};
 use toml::{Table, Value};
 
 use super::{
     ASKS, BRAKE, CHANGES, DICE, DRIVING, ENTITY, GEAR, HANDBRAKE, HOLDS, HOLDS_THE_POINTER,
-    IS_PAUSED, KEPT, KEPT_BEFORE, KIND, LATER, LOOKS_FROM, MIDWAY, MOST_BYTES_OF_A_SAVE, MOVING,
-    NOTHING, PACE, PLAYERS, REGIONS, RPM, SCENE, SCRIPTS, SECONDS, STEER, STEPS, STEPS_TAKEN,
-    TABLE, THROTTLE, VECTOR, WATCHES, names_what_has_none,
+    IS_PAUSED, KEPT, KEPT_BEFORE, KIND, LATER, LIMP, LOOKS_FROM, MIDWAY, MOST_BYTES_OF_A_SAVE,
+    MOVING, NOTHING, PACE, PLAYERS, REGIONS, RPM, SCENE, SCRIPTS, SECONDS, STEER, STEPS,
+    STEPS_TAKEN, TABLE, THROTTLE, VECTOR, WATCHES, names_what_has_none,
 };
 use crate::{
     course::Kept,
@@ -28,6 +28,7 @@ use crate::{
     game::{Bound, Seat},
     holdings::{self, Holdings},
     motion::{Midway, Over, Posture},
+    ragdolls::Lain,
     regions::{Here, Regions, from_where_one_looks},
     verbs::SCRIPTED,
 };
@@ -39,6 +40,7 @@ struct GoesOn {
     moving: Vec<(Entity, Moving)>,
     driving: Vec<(Entity, Driving)>,
     midway: Vec<(Entity, Midway)>,
+    limp: Vec<(Entity, Lain)>,
     later: Vec<(f64, Telling)>,
 }
 
@@ -106,6 +108,7 @@ impl GoesOn {
         let mut moving = world.query::<(Entity, &Moving)>();
         let mut driving = world.query::<(Entity, &Driving)>();
         let mut postures = world.query::<(Entity, &Posture, Option<&Over>)>();
+        let mut limp = world.query::<(Entity, &Limbs)>();
 
         Self {
             moving: moving
@@ -124,6 +127,11 @@ impl GoesOn {
 
                     Some((entity, posture.midway(fading_over)?))
                 })
+                .collect(),
+            limp: limp
+                .iter(world)
+                .filter(|(_, limbs)| limbs.has_stepped())
+                .map(|(entity, limbs)| (entity, Lain(limbs.is.clone())))
                 .collect(),
             scripts: scripts_keep(world),
             later,
@@ -148,6 +156,10 @@ impl GoesOn {
                 .midway
                 .extract_if(.., |(entity, _)| among.contains(entity))
                 .collect(),
+            limp: self
+                .limp
+                .extract_if(.., |(entity, _)| among.contains(entity))
+                .collect(),
             later: self
                 .later
                 .extract_if(.., |(_, telling)| among.contains(&telling.to))
@@ -155,7 +167,7 @@ impl GoesOn {
         }
     }
 
-    fn written(&self, names: Names<'_>) -> [(&'static str, Value); 5] {
+    fn written(&self, names: Names<'_>) -> [(&'static str, Value); 6] {
         let scripts: Table = self
             .scripts
             .iter()
@@ -199,6 +211,11 @@ impl GoesOn {
             .iter()
             .filter_map(|(entity, midway)| Some((names(*entity)?.to_string(), midway.written())))
             .collect();
+        let limp: Table = self
+            .limp
+            .iter()
+            .filter_map(|(entity, lain)| Some((names(*entity)?.to_string(), lain.written())))
+            .collect();
         let later: Vec<Value> = self
             .later
             .iter()
@@ -217,6 +234,7 @@ impl GoesOn {
             (MOVING, moving.into()),
             (DRIVING, driving.into()),
             (MIDWAY, midway.into()),
+            (LIMP, limp.into()),
             (LATER, later.into()),
         ]
     }

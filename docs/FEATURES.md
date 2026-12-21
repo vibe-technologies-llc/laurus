@@ -212,8 +212,8 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   polygons that a walker is led across; what is strewn standing in it, as trunks do to the walk; its tiles shown
   by `--shows` and in the editor; and tiles cooked ahead, if a world is found whose tiles take too long to lay as it
   is played.
-- [M] **Ragdolls**: a figure handed to the physics as bodies joined at its bones when it falls or is struck, and taken
-  back into motion when it rises (`motion.md`, `physics.md`).
+- [S] **Ragdolls, further** (`physics.md`, *Ragdolls*): limbs a `fluid` lifts and a wind pushes, a figure lying limp
+  told to who joined a world over the network, and the time it has lain still and a rise half done kept by a save.
 - [M] **Boats** (`physics.md`, *Vehicles*): a hull the `fluid` it sits in lifts, pushed by a screw and turned by a
   rudder, got into and driven from a `seat` as a car is.
 - [S] **Vehicles, further** (`physics.md`): an engine heard at the pitch of its rpm, a view that follows behind a car
