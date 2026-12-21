@@ -257,12 +257,10 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 ## Interface
 
-- [M] **What a game shows while it is played**: health, ammunition, a compass, a map, what was struck and by how much. Panels,
-  words, pictures, bars and rings filled by a share, labels over entities, words that say and count up to a value they follow,
-  and parts a script fades, slides, grows and shakes are there (`interface.md`). Left: looks written once and taken by many
-  panels, as a style; a panel or a label made from a prefab many times and let go, for numbers that rise over who was struck;
-  a view of the world from another eye shown in a panel, for a map or a mirror; and a heads-up display in `scenes/` that uses
-  all of it.
+- [M] **A view of the world from another eye shown in a panel**, for a map or a mirror: what is left of what a game shows
+  while it is played (`interface.md`), and `scenes/heads-up.toml` shows it once it is there.
+- [S] **Styles, further** (`interface.md`, *Styles*): a wearer that says "nothing" of a field its style gives, such as `wide`; and a
+  prefab brought again and again whose style is missing, which is said in the log once for each copy.
 
 - [M] **Words in every language**: every word a game shows looked up by a key in a table of each language, chosen in
   Settings by the language subtitles already follow (`video.md`), with fonts for every script and text that runs from
