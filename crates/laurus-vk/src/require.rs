@@ -6,7 +6,10 @@ use std::{
 
 use ash::{ext, khr, nv};
 
-use crate::version::Version;
+use crate::{
+    brand::{Brand, Brands},
+    version::Version,
+};
 
 pub const BASELINE: Version = Version::new(1, 4, 0);
 pub const EXTENSIONS: [&CStr; 5] = [
@@ -16,8 +19,6 @@ pub const EXTENSIONS: [&CStr; 5] = [
     khr::ray_query::NAME,
     khr::deferred_host_operations::NAME,
 ];
-pub const EXTENSIONS_OF_AN_UPSCALER: [&CStr; 2] =
-    [khr::cooperative_matrix::NAME, c"VK_EXT_shader_float8"];
 pub const TELLS_THE_ROOM_LEFT: &CStr = ext::memory_budget::NAME;
 pub const EXTENSIONS_TO_WAIT_FOR_PRESENTS: [&CStr; 2] =
     [khr::present_id::NAME, khr::present_wait::NAME];
@@ -72,6 +73,8 @@ pub enum Feature {
     PresentId2,
     PresentWait2,
     AntiLag,
+    ShaderIntegerDotProduct,
+    MutableDescriptorType,
 }
 
 impl Feature {
@@ -104,7 +107,7 @@ impl Feature {
         Self::RayTracingPipeline,
         Self::RayQuery,
     ];
-    pub const OF_AN_UPSCALER: [Self; 12] = [
+    pub const OF_FSR: [Self; 12] = [
         Self::ShaderInt8,
         Self::ShaderFloat16,
         Self::StorageBuffer16BitAccess,
@@ -118,14 +121,24 @@ impl Feature {
         Self::ShaderFloat8,
         Self::ShaderFloat8CooperativeMatrix,
     ];
+    pub const OF_XESS: [Self; 3] = [
+        Self::ShaderInt8,
+        Self::ShaderIntegerDotProduct,
+        Self::MutableDescriptorType,
+    ];
 
     pub const TO_WAIT_FOR_PRESENTS: [Self; 2] = [Self::PresentId, Self::PresentWait];
     pub const TO_WAIT_FOR_PRESENTS_SECOND: [Self; 2] = [Self::PresentId2, Self::PresentWait2];
 
     pub fn every() -> impl Iterator<Item = Self> {
+        let only_of_xess = Self::OF_XESS
+            .into_iter()
+            .filter(|feature| !Self::OF_FSR.contains(feature));
+
         Self::REQUIRED
             .into_iter()
-            .chain(Self::OF_AN_UPSCALER)
+            .chain(Self::OF_FSR)
+            .chain(only_of_xess)
             .chain(Self::TO_WAIT_FOR_PRESENTS)
             .chain(Self::TO_WAIT_FOR_PRESENTS_SECOND)
             .chain([Self::AntiLag])
@@ -191,6 +204,8 @@ impl Feature {
             Self::PresentId2 => "presentId2",
             Self::PresentWait2 => "presentWait2",
             Self::AntiLag => "antiLag",
+            Self::ShaderIntegerDotProduct => "shaderIntegerDotProduct",
+            Self::MutableDescriptorType => "mutableDescriptorType",
         }
     }
 
@@ -217,8 +232,15 @@ impl Features {
         Feature::REQUIRED.into_iter().collect()
     }
 
-    pub fn of_an_upscaler() -> Self {
-        Feature::OF_AN_UPSCALER.into_iter().collect()
+    pub fn of(brand: Brand) -> Self {
+        brand.features().iter().copied().collect()
+    }
+
+    pub fn of_each(brands: Brands) -> Self {
+        brands
+            .each()
+            .flat_map(|brand| brand.features().iter().copied())
+            .collect()
     }
 
     pub const fn and(self, others: Self) -> Self {
@@ -260,15 +282,27 @@ pub struct Capabilities {
 }
 
 impl Capabilities {
-    pub fn takes_an_upscaler(&self) -> bool {
-        let is_extended = EXTENSIONS_OF_AN_UPSCALER
-            .into_iter()
-            .all(|name| self.extensions.contains(name));
-        let does_all = Feature::OF_AN_UPSCALER
-            .into_iter()
-            .all(|feature| self.features.has(feature));
+    pub fn is_extended_for(&self, brand: Brand) -> bool {
+        brand
+            .extensions()
+            .iter()
+            .all(|name| self.extensions.contains(*name))
+    }
 
-        is_extended && does_all
+    pub fn takes(&self, brand: Brand) -> bool {
+        let does_all = brand
+            .features()
+            .iter()
+            .all(|feature| self.features.has(*feature));
+
+        self.is_extended_for(brand) && does_all
+    }
+
+    pub fn brands_taken(&self) -> Brands {
+        Brand::ALL
+            .into_iter()
+            .filter(|brand| self.takes(*brand))
+            .collect()
     }
 }
 
@@ -329,11 +363,8 @@ pub fn missing(capabilities: &Capabilities) -> Vec<Missing> {
 mod tests {
     use std::collections::BTreeSet;
 
-    use super::{
-        BASELINE, Capabilities, EXTENSIONS, EXTENSIONS_OF_AN_UPSCALER, Feature, Features, Missing,
-        missing,
-    };
-    use crate::version::Version;
+    use super::{BASELINE, Capabilities, EXTENSIONS, Feature, Features, Missing, missing};
+    use crate::{brand::Brand, version::Version};
 
     fn capable() -> Capabilities {
         Capabilities {
@@ -401,37 +432,55 @@ mod tests {
 
     #[test]
     fn an_upscaler_is_taken_whole_or_not_at_all_and_nothing_is_missing_without_one() {
-        let whole = Capabilities {
+        for brand in Brand::ALL {
+            let whole = Capabilities {
+                extensions: EXTENSIONS
+                    .iter()
+                    .chain(brand.extensions())
+                    .map(|name| (*name).into())
+                    .collect(),
+                features: Features::required().and(Features::of(brand)),
+                ..capable()
+            };
+
+            assert!(whole.takes(brand), "{brand}");
+            assert!(!capable().takes(brand), "{brand}");
+
+            for left_out in brand.features() {
+                let device = Capabilities {
+                    features: whole.features.without(*left_out),
+                    ..whole.clone()
+                };
+
+                assert!(!device.takes(brand), "{brand}: {left_out}");
+                assert_eq!(missing(&device), []);
+            }
+
+            for left_out in brand.extensions() {
+                let mut device = whole.clone();
+
+                device.extensions.remove(*left_out);
+
+                assert!(!device.takes(brand), "{brand}: {left_out:?}");
+                assert_eq!(missing(&device), []);
+            }
+        }
+    }
+
+    #[test]
+    fn a_device_takes_each_upscaler_it_has_all_of_and_no_other() {
+        let fsr = Capabilities {
             extensions: EXTENSIONS
-                .into_iter()
-                .chain(EXTENSIONS_OF_AN_UPSCALER)
-                .map(Into::into)
+                .iter()
+                .chain(Brand::Fsr.extensions())
+                .map(|name| (*name).into())
                 .collect(),
-            features: Features::required().and(Features::of_an_upscaler()),
+            features: Features::required().and(Features::of(Brand::Fsr)),
             ..capable()
         };
 
-        assert!(whole.takes_an_upscaler());
-        assert!(!capable().takes_an_upscaler());
-
-        for left_out in Feature::OF_AN_UPSCALER {
-            let device = Capabilities {
-                features: whole.features.without(left_out),
-                ..whole.clone()
-            };
-
-            assert!(!device.takes_an_upscaler(), "{left_out}");
-            assert_eq!(missing(&device), []);
-        }
-
-        for left_out in EXTENSIONS_OF_AN_UPSCALER {
-            let mut device = whole.clone();
-
-            device.extensions.remove(left_out);
-
-            assert!(!device.takes_an_upscaler(), "{left_out:?}");
-            assert_eq!(missing(&device), []);
-        }
+        assert_eq!(fsr.brands_taken().each().collect::<Vec<_>>(), [Brand::Fsr]);
+        assert_eq!(capable().brands_taken().each().count(), 0);
     }
 
     #[test]

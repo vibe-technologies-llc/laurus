@@ -2,7 +2,8 @@ use std::collections::BTreeMap;
 
 use laurus_platform::Size;
 use laurus_vk::{
-    Compute, Draw, Format, Graph, Over, Pass, Picture, Raster, Reading, Records, Sampler, Upscaler,
+    Brand, Compute, Draw, Format, Graph, Over, Pass, Picture, Raster, Reading, Records, Sampler,
+    Upscaler,
 };
 
 use crate::{
@@ -135,7 +136,7 @@ impl Painter {
         self.reconstruction.upscale_with(upscaler);
     }
 
-    pub(crate) fn upscaled_by(&self) -> Option<&str> {
+    pub(crate) fn upscaled_by(&self) -> Option<(Brand, &str)> {
         self.reconstruction.upscaled_by()
     }
 

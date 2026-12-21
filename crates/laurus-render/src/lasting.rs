@@ -1,7 +1,7 @@
 use laurus_platform::Size;
 use laurus_vk::{
-    Compute, Format, Graph, Kept, Pass, Picture, Records, Rendered, Sampler, Structure, Upscaled,
-    Upscaler, Upscaling, shader::Binding,
+    Brand, Compute, Format, Graph, Kept, Pass, Picture, Records, Rendered, Sampler, Structure,
+    Upscaled, Upscaler, Upscaling, shader::Binding,
 };
 
 use crate::{
@@ -185,12 +185,14 @@ impl Reconstruction {
         self.upscaler = upscaler;
     }
 
-    pub fn upscaled_by(&self) -> Option<&str> {
-        self.upscaler.as_ref().map(Upscaler::version)
+    pub fn upscaled_by(&self) -> Option<(Brand, &str)> {
+        self.upscaler
+            .as_ref()
+            .map(|upscaler| (upscaler.brand(), upscaler.version()))
     }
 
     pub fn makes_ready(&mut self, lasting: &mut Lasting, readied: &Readied) {
-        let most = readied.shown;
+        let (shown, rendered) = (readied.shown, readied.size);
         let Some(upscaler) = self.upscaler.as_ref().filter(|_| readied.reconstructs()) else {
             lasting.upscaling = None;
 
@@ -200,19 +202,22 @@ impl Reconstruction {
         if lasting
             .upscaling
             .as_ref()
-            .is_some_and(|learning| learning.upscaling.most() == most)
+            .is_some_and(|learning| learning.upscaling.suits(upscaler, shown, rendered))
         {
             return;
         }
 
-        lasting.upscaling = match Upscaling::new(upscaler, most) {
+        lasting.upscaling = None;
+        lasting.upscaling = match Upscaling::new(upscaler, shown, rendered) {
             Ok(upscaling) => Some(Learning {
                 upscaling,
                 has_begun: false,
             }),
 
             Err(wrong) => {
-                tracing::error!(%wrong, "upscales without FSR from here on");
+                let brand = upscaler.brand();
+
+                tracing::error!(%wrong, %brand, "upscales by laurus itself from here on");
 
                 self.upscaler = None;
 

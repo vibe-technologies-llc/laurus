@@ -1,4 +1,4 @@
-use std::ffi::CString;
+use std::ffi::{CStr, CString};
 
 use super::*;
 
@@ -143,4 +143,98 @@ fn an_image_that_failed_to_attach_leaves_no_exit_handler_or_table_behind() {
     unsafe { execute_onexit_table(&mut outside) };
 
     assert_eq!(RAN.load(std::sync::atomic::Ordering::Relaxed), 1);
+}
+
+fn units(text: &str) -> Vec<u16> {
+    text.encode_utf16().collect()
+}
+
+#[test]
+fn a_whole_number_is_read_in_the_base_it_is_written_in() {
+    assert_eq!(whole_number_in(&units("  -42x"), 10), (-42, 5));
+    assert_eq!(whole_number_in(&units("0x1F"), 0), (31, 4));
+    assert_eq!(whole_number_in(&units("017"), 0), (15, 3));
+    assert_eq!(whole_number_in(&units("+9"), 0), (9, 2));
+    assert_eq!(whole_number_in(&units("ff"), 16), (255, 2));
+}
+
+#[test]
+fn what_is_no_number_reads_nothing_and_what_is_too_large_stops_at_the_bound() {
+    assert_eq!(whole_number_in(&units("none"), 10), (0, 0));
+    assert_eq!(whole_number_in(&units("-"), 10), (0, 0));
+    assert_eq!(whole_number_in(&units("99999999999"), 10), (i32::MAX, 11));
+    assert_eq!(whole_number_in(&units("-99999999999"), 10), (i32::MIN, 12));
+}
+
+#[test]
+fn a_path_is_split_into_drive_folder_name_and_extension() {
+    let split = |path: &str| {
+        parts_of_a_path(path.as_bytes()).map(|part| String::from_utf8_lossy(part).into_owned())
+    };
+
+    assert_eq!(
+        split("C:\\drivers\\store\\libxess.dll"),
+        ["C:", "\\drivers\\store\\", "libxess", ".dll"]
+    );
+    assert_eq!(split("libxess"), ["", "", "libxess", ""]);
+    assert_eq!(split("a.b/c"), ["", "a.b/", "c", ""]);
+}
+
+#[test]
+fn a_secure_copy_or_join_refuses_what_would_not_fit_and_empties_the_room() {
+    let mut room = [b'x' as c_char; 8];
+    let lib = CString::new("lib").expect("text");
+    let xess = CString::new("xess").expect("text");
+    let long = CString::new("longer than eight").expect("text");
+
+    assert_eq!(
+        unsafe { strcpy_s(room.as_mut_ptr(), room.len(), lib.as_ptr()) },
+        0
+    );
+    assert_eq!(
+        unsafe { strcat_s(room.as_mut_ptr(), room.len(), xess.as_ptr()) },
+        0
+    );
+    assert_eq!(
+        unsafe { CStr::from_ptr(room.as_ptr()) }.to_bytes(),
+        b"libxess"
+    );
+    assert_eq!(
+        unsafe { strcat_s(room.as_mut_ptr(), room.len(), lib.as_ptr()) },
+        ERANGE
+    );
+    assert_eq!(room[0], 0);
+    assert_eq!(
+        unsafe { strcpy_s(room.as_mut_ptr(), room.len(), long.as_ptr()) },
+        ERANGE
+    );
+    assert_eq!(
+        unsafe { strcpy_s(room.as_mut_ptr(), 0, lib.as_ptr()) },
+        EINVAL
+    );
+}
+
+#[test]
+fn a_variable_is_duplicated_where_it_is_set_and_left_null_where_it_is_not() {
+    let name = unset_name();
+    let mut copied: *mut c_char = std::ptr::dangling_mut();
+    let mut length = 99;
+
+    assert_eq!(
+        unsafe { dupenv_s(&raw mut copied, &raw mut length, name.as_ptr()) },
+        0
+    );
+    assert!(copied.is_null());
+    assert_eq!(length, 0);
+
+    let path = CString::new("PATH").expect("a name");
+
+    assert_eq!(
+        unsafe { dupenv_s(&raw mut copied, &raw mut length, path.as_ptr()) },
+        0
+    );
+    assert!(!copied.is_null());
+    assert_eq!(length, unsafe { libc::strlen(copied) } + 1);
+
+    unsafe { libc::free(copied.cast()) };
 }

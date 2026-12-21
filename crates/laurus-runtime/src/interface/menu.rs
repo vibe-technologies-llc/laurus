@@ -512,18 +512,26 @@ impl Menu {
         }
 
         for setting in self.page.settings() {
-            if setting == UPSCALER
-                && let Some(reason) = stage.fsr_unavailable()
+            let unavailable = stage.upscaler_unavailable().filter(|_| setting == UPSCALER);
+
+            if let Some(unavailable) = unavailable
+                && unavailable.leaves_no_choice()
             {
                 let row = layout.row(self.list, HIGH);
 
                 layout.text(row, "Upscaler    ·    Laurus", TYPE, INK, Some(355.0));
-                layout.text(row, reason, TYPE, SECONDARY, None);
+                layout.text(row, unavailable.reason(), TYPE, SECONDARY, None);
 
                 continue;
             }
 
             layout.setting(self.list, setting, stage.setting(setting));
+
+            if let Some(unavailable) = unavailable {
+                let row = layout.row(self.list, HIGH);
+
+                layout.text(row, unavailable.reason(), TYPE, SECONDARY, None);
+            }
         }
 
         if self.page != Page::Controls {
@@ -851,7 +859,7 @@ mod tests {
             library: folder("library"),
             settings: folder("settings"),
             saves: folder("saves"),
-            upscaler: folder("fsr"),
+            upscalers: folder("data"),
             packs: folder("packs"),
         };
 

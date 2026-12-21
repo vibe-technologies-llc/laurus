@@ -115,6 +115,54 @@ fn locimp() -> usize {
     &**LOCIMP as *const Locimp as usize
 }
 
+const LOCALE_BYTES: usize = size_of::<usize>();
+
+fn facet_call<T>(facet: usize, pick: impl FnOnce(&Vtable) -> T) -> T {
+    let table = unsafe { &**(facet as *const *const Vtable) };
+
+    pick(table)
+}
+
+pub fn locale_made() -> usize {
+    let locale = unsafe { libc::malloc(LOCALE_BYTES) } as usize;
+    let imp = locimp();
+
+    unsafe {
+        facet_call(imp, |table| (table.incref)(imp));
+        *(locale as *mut usize) = imp;
+    }
+
+    locale
+}
+
+pub fn locale_copy(from: usize, to: usize) {
+    let imp = unsafe { *(from as *const usize) };
+
+    if imp != 0 {
+        unsafe { facet_call(imp, |table| (table.incref)(imp)) };
+    }
+
+    unsafe { *(to as *mut usize) = imp };
+}
+
+pub fn locale_drop(locale: usize) {
+    if locale == 0 {
+        return;
+    }
+
+    let imp = unsafe { *(locale as *const usize) };
+
+    if imp != 0 {
+        let gone = unsafe { facet_call(imp, |table| (table.decref)(imp)) };
+
+        if gone != 0 {
+            unsafe { facet_call(gone, |table| (table.destroy)(gone, 1)) };
+        }
+    }
+
+    unsafe { libc::free(locale as *mut libc::c_void) };
+}
+
 unsafe extern "win64" fn facet_destroy(this: usize, _flags: u32) -> usize {
     this
 }

@@ -1,9 +1,19 @@
-use std::{ffi::CStr, fmt, io, path::PathBuf};
+use std::{
+    ffi::{CStr, CString},
+    fmt, io,
+    path::PathBuf,
+};
 
 use ash::vk;
 use laurus_platform::Size;
 
-use crate::{graph::Misdeclared, require::Missing, shader::Stage, version::Version};
+use crate::{
+    brand::Brand,
+    graph::Misdeclared,
+    require::{Feature, Missing},
+    shader::Stage,
+    version::Version,
+};
 
 pub type Result<T> = std::result::Result<T, Error>;
 
@@ -146,16 +156,17 @@ pub enum Error {
     WrittenPastTheEnd { at: u64, bytes: usize },
     #[error("{bytes} bytes were written at {at}, and a ledger is written in whole words")]
     WrittenApartFromAWord { at: u64, bytes: usize },
-    #[error("the device does not do all that AMD's FSR asks of it")]
-    DeviceCannotUpscale,
+    #[error("the device does not do all that {brand} asks of it")]
+    DeviceCannotUpscale { brand: Brand },
     #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-    #[error("AMD's FSR could not be loaded")]
+    #[error("{brand} could not be loaded")]
     UpscalerNotLoaded {
+        brand: Brand,
         #[source]
         source: Box<laurus_pe::Error>,
     },
     #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-    #[error("the thread could not be made ready for AMD's FSR")]
+    #[error("the thread could not be made ready for an upscaler")]
     UpscalerNotEntered {
         #[source]
         source: laurus_pe::ThreadError,
@@ -166,12 +177,34 @@ pub enum Error {
         #[source]
         source: &'static laurus_pe::VulkanError,
     },
-    #[error("AMD's FSR has no function {function}")]
-    UpscalerLacks { function: &'static str },
+    #[error("{brand} has no function {function}")]
+    UpscalerLacks {
+        brand: Brand,
+        function: &'static str,
+    },
+    #[error("{brand} asks for the extension {name:?}, which the device was not opened with")]
+    UpscalerWantsAnExtension { brand: Brand, name: CString },
+    #[error("{brand} asks for the feature {feature}, which the device was not opened with")]
+    UpscalerWantsAFeature { brand: Brand, feature: Feature },
+    #[error(
+        "{brand} asks for features in a structure of type {structure} that laurus does not know"
+    )]
+    UpscalerWantsAStructure { brand: Brand, structure: i32 },
+    #[error("{brand} asks for features in more structures than laurus reads")]
+    UpscalerWantsEndlessly { brand: Brand },
     #[error("AMD's FSR offers this device no version that upscales by what it has learned")]
     NoUpscalerThatLearned,
-    #[error("AMD's FSR answered {code} while {call}")]
-    UpscalerFailed { call: Call, code: u32 },
+    #[error("{brand} answered {code} while {call}")]
+    UpscalerFailed { brand: Brand, call: Call, code: i64 },
+    #[error(
+        "{brand} does not make {}x{} pixels of {}x{}",
+        shown.width, shown.height, rendered.width, rendered.height
+    )]
+    UpscaledTooFar {
+        brand: Brand,
+        rendered: Size,
+        shown: Size,
+    },
     #[error("a graph upscales pictures of other formats or sizes than an upscaler takes")]
     NotUpscaledFrom,
     #[error(
@@ -188,13 +221,20 @@ pub enum Error {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Call {
     AskingForVersions,
+    AskingWhatItNeeds,
     CreatingAContext,
+    AskingForSizes,
+    Initialising,
     Upscaling,
 }
 
 impl Call {
-    pub(crate) fn failed(self) -> impl FnOnce(u32) -> Error {
-        move |code| Error::UpscalerFailed { call: self, code }
+    pub(crate) fn failed(self, brand: Brand) -> impl FnOnce(i64) -> Error {
+        move |code| Error::UpscalerFailed {
+            brand,
+            call: self,
+            code,
+        }
     }
 }
 
@@ -202,7 +242,10 @@ impl fmt::Display for Call {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(match self {
             Self::AskingForVersions => "asked for its versions",
+            Self::AskingWhatItNeeds => "asked what it needs of the device",
             Self::CreatingAContext => "being made ready",
+            Self::AskingForSizes => "asked what sizes it takes",
+            Self::Initialising => "being made ready for a size",
             Self::Upscaling => "upscaling a frame",
         })
     }

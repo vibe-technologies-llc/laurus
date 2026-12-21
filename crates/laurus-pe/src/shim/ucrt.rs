@@ -2,7 +2,7 @@ use std::{collections::HashMap, ffi::c_char, sync::LazyLock};
 
 use parking_lot::Mutex;
 
-use super::{narrow, printf};
+use super::{narrow, printf, wide};
 
 const EINVAL: i32 = 22;
 const ERANGE: i32 = 34;
@@ -190,12 +190,225 @@ unsafe extern "win64" fn getenv_s(
     0
 }
 
+fn value_of(name: &str) -> Option<String> {
+    std::env::var_os(name).map(|value| value.to_string_lossy().into_owned())
+}
+
+unsafe extern "win64" fn dupenv_s(
+    buffer: *mut *mut c_char,
+    length: *mut usize,
+    name: *const c_char,
+) -> i32 {
+    if buffer.is_null() || name.is_null() {
+        return EINVAL;
+    }
+
+    let value = value_of(&unsafe { narrow(name) });
+    let copied = value.map_or(std::ptr::null_mut(), |value| {
+        let bytes = value.len() + 1;
+        let into = unsafe { libc::calloc(bytes, 1) }.cast::<c_char>();
+
+        if !into.is_null() {
+            unsafe { into.copy_from_nonoverlapping(value.as_ptr().cast(), value.len()) };
+        }
+
+        into
+    });
+
+    unsafe { buffer.write(copied) };
+
+    if !length.is_null() {
+        let bytes = match copied.is_null() {
+            true => 0,
+            false => unsafe { libc::strlen(copied) + 1 },
+        };
+
+        unsafe { length.write(bytes) };
+    }
+
+    0
+}
+
+unsafe extern "win64" fn wgetenv_s(
+    required: *mut usize,
+    buffer: *mut u16,
+    room: usize,
+    name: *const u16,
+) -> i32 {
+    if required.is_null() || name.is_null() || (buffer.is_null() && room != 0) {
+        return EINVAL;
+    }
+
+    let value: Vec<u16> = value_of(&unsafe { wide(name) })
+        .map(|value| value.encode_utf16().chain([0]).collect())
+        .unwrap_or_default();
+
+    unsafe { required.write(value.len()) };
+
+    if buffer.is_null() {
+        return 0;
+    }
+
+    unsafe { buffer.write(0) };
+
+    if value.len() > room {
+        return ERANGE;
+    }
+
+    unsafe { buffer.copy_from_nonoverlapping(value.as_ptr(), value.len()) };
+
+    0
+}
+
+unsafe extern "win64" fn errno() -> *mut i32 {
+    unsafe { libc::__errno_location() }
+}
+
+unsafe extern "win64" fn abort() -> ! {
+    tracing::error!("Windows code called abort; the process stops");
+
+    std::process::abort()
+}
+
+unsafe extern "win64" fn invalid_parameter() -> ! {
+    tracing::error!("Windows code passed an invalid parameter to the C runtime; the process stops");
+
+    std::process::abort()
+}
+
+unsafe extern "win64" fn crt_at_quick_exit(_handler: usize) -> i32 {
+    0
+}
+
+unsafe extern "win64" fn atoi(text: *const c_char) -> i32 {
+    unsafe { libc::atoi(text) }
+}
+
+unsafe extern "win64" fn atof(text: *const c_char) -> f64 {
+    unsafe { libc::atof(text) }
+}
+
+const LONGEST_NUMBER: usize = 512;
+
+unsafe extern "win64" fn wcstol(text: *const u16, end: *mut *const u16, base: i32) -> i32 {
+    let units: Vec<u16> = (0..LONGEST_NUMBER)
+        .map(|at| unsafe { text.add(at).read() })
+        .take_while(|unit| *unit != 0)
+        .collect();
+    let (value, read) = whole_number_in(&units, base);
+
+    if !end.is_null() {
+        unsafe { end.write(text.add(read)) };
+    }
+
+    value
+}
+
+pub fn whole_number_in(units: &[u16], base: i32) -> (i32, usize) {
+    let char_at = |at: usize| {
+        units
+            .get(at)
+            .and_then(|unit| char::from_u32(u32::from(*unit)))
+    };
+
+    let mut at = 0;
+
+    while char_at(at).is_some_and(char::is_whitespace) {
+        at += 1;
+    }
+
+    let is_negative = char_at(at) == Some('-');
+
+    if matches!(char_at(at), Some('-' | '+')) {
+        at += 1;
+    }
+
+    let has_a_hex_prefix = char_at(at) == Some('0')
+        && matches!(char_at(at + 1), Some('x' | 'X'))
+        && char_at(at + 2).is_some_and(|letter| letter.is_ascii_hexdigit());
+    let radix = match base {
+        0 if has_a_hex_prefix => 16,
+        0 if char_at(at) == Some('0') => 8,
+        0 => 10,
+        base => base.unsigned_abs(),
+    };
+
+    if radix == 16 && has_a_hex_prefix {
+        at += 2;
+    }
+
+    let first = at;
+    let mut value: i64 = 0;
+
+    while let Some(digit) = char_at(at).and_then(|letter| letter.to_digit(radix)) {
+        value = (value * i64::from(radix) + i64::from(digit)).min(i64::from(i32::MAX) + 1);
+        at += 1;
+    }
+
+    if at == first {
+        return (0, 0);
+    }
+
+    let value = if is_negative { -value } else { value };
+
+    (
+        value.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32,
+        at,
+    )
+}
+
+unsafe extern "win64" fn strcpy_s(into: *mut c_char, room: usize, from: *const c_char) -> i32 {
+    unsafe { copied_after(into, room, 0, from) }
+}
+
+unsafe extern "win64" fn strcat_s(into: *mut c_char, room: usize, from: *const c_char) -> i32 {
+    if into.is_null() {
+        return EINVAL;
+    }
+
+    let already = unsafe { libc::strnlen(into, room) };
+
+    unsafe { copied_after(into, room, already, from) }
+}
+
+unsafe fn copied_after(into: *mut c_char, room: usize, at: usize, from: *const c_char) -> i32 {
+    if into.is_null() || room == 0 {
+        return EINVAL;
+    }
+
+    if from.is_null() || at >= room {
+        unsafe { into.write(0) };
+
+        return EINVAL;
+    }
+
+    let length = unsafe { libc::strlen(from) };
+
+    if at + length + 1 > room {
+        unsafe { into.write(0) };
+
+        return ERANGE;
+    }
+
+    unsafe { into.add(at).copy_from_nonoverlapping(from, length + 1) };
+
+    0
+}
+
+unsafe extern "win64" fn getenv(name: *const c_char) -> *const c_char {
+    unsafe { libc::getenv(name) }
+}
+
 unsafe extern "win64" fn lc_codepage() -> u32 {
     0
 }
 
 unsafe extern "win64" fn strcmp(left: *const c_char, right: *const c_char) -> i32 {
     unsafe { libc::strcmp(left, right) }
+}
+
+unsafe extern "win64" fn strncmp(left: *const c_char, right: *const c_char, count: usize) -> i32 {
+    unsafe { libc::strncmp(left, right, count) }
 }
 
 unsafe extern "win64" fn strlen(text: *const c_char) -> usize {
@@ -232,6 +445,79 @@ unsafe extern "win64" fn strncpy_s(
     }
 
     answer
+}
+
+unsafe extern "win64" fn stricmp(left: *const c_char, right: *const c_char) -> i32 {
+    unsafe { libc::strcasecmp(left, right) }
+}
+
+fn parts_of_a_path(path: &[u8]) -> [&[u8]; 4] {
+    let (drive, rest) = match path {
+        [letter, b':', ..] if letter.is_ascii_alphabetic() => path.split_at(2),
+        _ => path.split_at(0),
+    };
+
+    let (folder, file) = match rest.iter().rposition(|&byte| byte == b'\\' || byte == b'/') {
+        Some(at) => rest.split_at(at + 1),
+        None => rest.split_at(0),
+    };
+
+    let (name, extension) = match file.iter().rposition(|&byte| byte == b'.') {
+        Some(at) => file.split_at(at),
+        None => file.split_at(file.len()),
+    };
+
+    [drive, folder, name, extension]
+}
+
+#[allow(clippy::too_many_arguments)]
+unsafe extern "win64" fn splitpath_s(
+    path: *const c_char,
+    drive: *mut u8,
+    drive_size: usize,
+    folder: *mut u8,
+    folder_size: usize,
+    name: *mut u8,
+    name_size: usize,
+    extension: *mut u8,
+    extension_size: usize,
+) -> i32 {
+    let targets = [
+        (drive, drive_size),
+        (folder, folder_size),
+        (name, name_size),
+        (extension, extension_size),
+    ];
+
+    if path.is_null() {
+        return EINVAL;
+    }
+
+    let path = unsafe { std::ffi::CStr::from_ptr(path) }.to_bytes();
+    let parts = parts_of_a_path(path);
+
+    let fits = targets
+        .iter()
+        .zip(parts)
+        .all(|(&(target, size), part)| target.is_null() || part.len() < size);
+
+    for (&(target, size), part) in targets.iter().zip(parts) {
+        if target.is_null() || size == 0 {
+            continue;
+        }
+
+        let copied = if fits { part.len() } else { 0 };
+
+        unsafe {
+            std::ptr::copy_nonoverlapping(part.as_ptr(), target, copied);
+            *target.add(copied) = 0;
+        }
+    }
+
+    match fits {
+        true => 0,
+        false => ERANGE,
+    }
 }
 
 unsafe extern "win64" fn wcscpy_s(target: *mut u16, size: usize, source: *const u16) -> i32 {
@@ -311,6 +597,10 @@ unsafe extern "win64" fn floor(value: f64) -> f64 {
     value.floor()
 }
 
+unsafe extern "win64" fn ceilf(value: f32) -> f32 {
+    value.ceil()
+}
+
 unsafe extern "win64" fn floorf(value: f32) -> f32 {
     value.floor()
 }
@@ -364,6 +654,29 @@ pub fn symbols() -> Vec<(&'static str, usize)> {
         ("_invoke_watson", invoke_watson as *const () as usize),
         ("_seh_filter_dll", seh_filter_dll as *const () as usize),
         ("getenv_s", getenv_s as *const () as usize),
+        ("getenv", getenv as *const () as usize),
+        ("_dupenv_s", dupenv_s as *const () as usize),
+        ("_wgetenv_s", wgetenv_s as *const () as usize),
+        ("_errno", errno as *const () as usize),
+        ("abort", abort as *const () as usize),
+        ("terminate", abort as *const () as usize),
+        (
+            "_invalid_parameter_noinfo",
+            invalid_parameter as *const () as usize,
+        ),
+        (
+            "_invalid_parameter_noinfo_noreturn",
+            invalid_parameter as *const () as usize,
+        ),
+        (
+            "_crt_at_quick_exit",
+            crt_at_quick_exit as *const () as usize,
+        ),
+        ("atoi", atoi as *const () as usize),
+        ("atof", atof as *const () as usize),
+        ("wcstol", wcstol as *const () as usize),
+        ("strcpy_s", strcpy_s as *const () as usize),
+        ("strcat_s", strcat_s as *const () as usize),
         ("___lc_codepage_func", lc_codepage as *const () as usize),
         (
             "__stdio_common_vsprintf",
@@ -378,8 +691,11 @@ pub fn symbols() -> Vec<(&'static str, usize)> {
             printf::vswprintf_s as *const () as usize,
         ),
         ("strcmp", strcmp as *const () as usize),
+        ("strncmp", strncmp as *const () as usize),
         ("strlen", strlen as *const () as usize),
         ("strncpy_s", strncpy_s as *const () as usize),
+        ("_stricmp", stricmp as *const () as usize),
+        ("_splitpath_s", splitpath_s as *const () as usize),
         ("wcscpy_s", wcscpy_s as *const () as usize),
         ("_dclass", dclass as *const () as usize),
         ("_ldclass", dclass as *const () as usize),
@@ -393,6 +709,7 @@ pub fn symbols() -> Vec<(&'static str, usize)> {
         ("tanf", tanf as *const () as usize),
         ("exp2f", exp2f as *const () as usize),
         ("floor", floor as *const () as usize),
+        ("ceilf", ceilf as *const () as usize),
         ("floorf", floorf as *const () as usize),
         ("log2", log2 as *const () as usize),
         ("log2f", log2f as *const () as usize),

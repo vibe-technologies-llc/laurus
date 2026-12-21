@@ -1,7 +1,9 @@
 use std::{ffi::CStr, path::Path};
 
 use laurus_platform::Window;
-use laurus_vk::{Behind, Complaints, Device, Instance, MemoryUse, Room, Surface, Validation};
+use laurus_vk::{
+    Behind, Complaints, Device, Instance, MemoryUse, Room, Surface, Validation, Vendor,
+};
 
 use crate::{error::Result, shaders};
 
@@ -32,6 +34,10 @@ impl Gpu {
         let device = Device::open_to_present(&instance, &surface)?;
 
         Ok((Self { device, instance }, surface))
+    }
+
+    pub fn vendor(&self) -> Vendor {
+        self.device.description().vendor
     }
 
     pub fn compiling_beside(self, folder: &Path) -> Result<Self> {

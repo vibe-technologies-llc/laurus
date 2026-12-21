@@ -140,7 +140,7 @@ impl Yard {
             library: self.path("library"),
             settings: self.path("settings"),
             saves: self.path("saves"),
-            upscaler: self.path("fsr"),
+            upscalers: self.path("data"),
             packs: self.path("packs"),
         };
 

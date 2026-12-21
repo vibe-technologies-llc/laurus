@@ -89,7 +89,7 @@ pub struct Folders {
     pub library: PathBuf,
     pub settings: PathBuf,
     pub saves: PathBuf,
-    pub upscaler: PathBuf,
+    pub upscalers: PathBuf,
     pub packs: PathBuf,
 }
 
@@ -115,9 +115,9 @@ impl Folders {
             sources: data.join("sources"),
             library: data.join("library"),
             saves: data.join("saves"),
-            upscaler: data.join(upscaling::FOLDER),
             packs: data.join(PACKS),
             settings,
+            upscalers: data,
         })
     }
 }
@@ -573,7 +573,7 @@ impl Stage {
             game,
             edited,
             roots,
-            upscaling: upscaling::Upscaling::within(folders, &preferences),
+            upscaling: upscaling::Upscaling::within(folders),
             preferences,
             preview: None,
             bindings_at,

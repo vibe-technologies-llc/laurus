@@ -26,8 +26,8 @@ mod here {
         MeetingPlace, Net, Opened, Reveal, Room, Scenario, Server, Session, Size, Spent, Stage,
         Step, Template, Timed, Traced, Validation, account_into, captured, definitions_written,
         exported, hills_into, key_of_this_person, pack_made, packed_beside, plant_into,
-        reference_written, rendezvous_of_this_person, scene_asked_for, upscaler_for,
-        upscaler_taken_in, window_for, without_a_window_beside,
+        reference_written, rendezvous_of_this_person, scene_asked_for, upscaler_taken_in,
+        upscalers_for, window_for, without_a_window_beside,
     };
 
     use crate::{
@@ -177,8 +177,8 @@ mod here {
                 }
             }
 
-            Asked::Fsr { from } => {
-                let folder = upscaler_taken_in(&from, &Folders::of_this_person()?)?;
+            Asked::TakeIn { brand, from } => {
+                let folder = upscaler_taken_in(brand, &from, &Folders::of_this_person()?)?;
 
                 println!("{}", folder.display());
             }
@@ -404,10 +404,10 @@ mod here {
                 graph,
                 into,
             } => {
-                let upscaler = upscaler_for(upscaler, &Folders::of_this_person()?)?;
                 let started = Instant::now();
                 let (gpu, mut stage) = staged(&scene, memory)?;
                 let staged = started.elapsed();
+                let upscalers = upscalers_for(upscaler, gpu.vendor(), &Folders::of_this_person()?)?;
 
                 stage.play_for(after);
                 stage.reveals(shows.map(Reveal::of));
@@ -430,7 +430,7 @@ mod here {
                             }
                         }),
                         hdr,
-                        upscaler: upscaler.as_deref().filter(|_| pace.is_some()),
+                        upscalers: pace.is_some().then_some(&upscalers),
                         accounts: graph.is_some(),
                         peeks_at: None,
                         into: &into,

@@ -150,7 +150,7 @@ impl Scratch {
             library: self.0.clone(),
             settings: self.0.clone(),
             saves: self.0.clone(),
-            upscaler: self.0.clone(),
+            upscalers: self.0.clone(),
             packs: self.0.join("packs"),
         };
 

@@ -263,8 +263,11 @@ pub enum Error {
         #[source]
         source: Box<png::EncodingError>,
     },
-    #[error("FSR was not taken in: {} does not hold its libraries", folder.display())]
-    NoUpscalerTakenIn { folder: PathBuf },
+    #[error("{brand} was not taken in: {} does not hold its libraries", folder.display())]
+    NoUpscalerTakenIn {
+        brand: laurus_render::Brand,
+        folder: PathBuf,
+    },
     #[error("{} could not be read", path.display())]
     ReadingTheUpscaler {
         path: PathBuf,
@@ -272,11 +275,12 @@ pub enum Error {
         source: io::Error,
     },
     #[error(
-        "{} does not hold {} as AMD signed them for FidelityFX SDK 2.4.0",
+        "{} does not hold {} of {brand} as laurus pins them",
         from.display(),
         missing.join(" and ")
     )]
     PartsOfTheUpscalerMissing {
+        brand: laurus_render::Brand,
         from: PathBuf,
         missing: Vec<&'static str>,
     },

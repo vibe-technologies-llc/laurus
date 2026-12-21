@@ -977,9 +977,9 @@ fn the_game_menu_takes_the_keys_and_keeps_what_was_chosen() {
 #[test]
 fn the_upscaler_can_change_in_both_directions_in_a_running_session() {
     use laurus_runtime::{
-        Folders, Nobody, UpscaledBy,
+        Folders, Nobody, UpscaledBy, Vendor,
         settings::{Change, QUALITY, UPSCALER},
-        upscaler_for,
+        upscalers_for,
     };
 
     #[derive(Default)]
@@ -993,10 +993,10 @@ fn the_upscaler_can_change_in_both_directions_in_a_running_session() {
             if let Some(watched) = &mut around.watched {
                 let stage = &mut watched.stage;
 
-                if stage.fsr_unavailable().is_some() {
+                if stage.upscaler_unavailable().is_some() {
                     self.refused = true;
 
-                    assert_eq!(stage.setting(UPSCALER), 1.0);
+                    assert_eq!(stage.setting(UPSCALER), 2.0);
                 } else {
                     match self.changes {
                         0 => {
@@ -1007,11 +1007,11 @@ fn the_upscaler_can_change_in_both_directions_in_a_running_session() {
                         1 => {
                             assert_eq!(stage.setting(UPSCALER), 0.0);
 
-                            stage.adjust(Change::Set(UPSCALER, 1.0));
+                            stage.adjust(Change::Set(UPSCALER, 2.0));
                         }
 
                         2 => {
-                            assert_eq!(stage.setting(UPSCALER), 1.0);
+                            assert_eq!(stage.setting(UPSCALER), 2.0);
 
                             stage.adjust(Change::Set(UPSCALER, 0.0));
                         }
@@ -1044,9 +1044,9 @@ fn the_upscaler_can_change_in_both_directions_in_a_running_session() {
         return;
     };
 
-    folders.upscaler = person.upscaler;
+    folders.upscalers = person.upscalers;
 
-    if upscaler_for(Some(UpscaledBy::Fsr), &folders).is_err() {
+    if upscalers_for(Some(UpscaledBy::Fsr), Vendor::Amd, &folders).is_err() {
         return;
     }
 

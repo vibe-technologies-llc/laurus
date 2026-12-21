@@ -2,14 +2,13 @@ use std::{env, iter::successors, path::PathBuf};
 
 use glam::{DVec3, Vec3};
 use laurus_platform::Size;
-use laurus_render::{Effort, Error, Exposure, Traced, View, parts_of_the_upscaler};
+use laurus_render::{Brand, Effort, Error, Exposure, Traced, View, parts_of};
 
 use crate::{
     gpu_is_skipped,
     lighting::{Lit, NIGHT, Square, held, matt},
 };
 
-const FOLDER: &str = "LAURUS_FSR";
 const SHOWN: Size = Size {
     width: 256,
     height: 256,
@@ -23,16 +22,32 @@ const HALF_AS_MANY_ACROSS: Effort = Effort {
 };
 const METERED: Exposure = Exposure::Metered { brighter: 0.0 };
 
-fn folder() -> Option<PathBuf> {
-    let folder = env::var_os(FOLDER).map(PathBuf::from).or_else(|| {
-        let data = env::var_os("XDG_DATA_HOME")
-            .map(PathBuf::from)
-            .or_else(|| Some(PathBuf::from(env::var_os("HOME")?).join(".local/share")))?;
+const fn variable_of(brand: Brand) -> &'static str {
+    match brand {
+        Brand::Fsr => "LAURUS_FSR",
+        Brand::Xess => "LAURUS_XESS",
+    }
+}
 
-        Some(data.join("laurus/fsr"))
-    })?;
+const fn folder_of(brand: Brand) -> &'static str {
+    match brand {
+        Brand::Fsr => "laurus/fsr",
+        Brand::Xess => "laurus/xess",
+    }
+}
 
-    parts_of_the_upscaler()
+fn folder(brand: Brand) -> Option<PathBuf> {
+    let folder = env::var_os(variable_of(brand))
+        .map(PathBuf::from)
+        .or_else(|| {
+            let data = env::var_os("XDG_DATA_HOME")
+                .map(PathBuf::from)
+                .or_else(|| Some(PathBuf::from(env::var_os("HOME")?).join(".local/share")))?;
+
+            Some(data.join(folder_of(brand)))
+        })?;
+
+    parts_of(brand)
         .all(|part| folder.join(part).is_file())
         .then_some(folder)
 }
@@ -74,14 +89,16 @@ fn error_of(found: &[[f32; 4]], wanted: &[[f32; 4]]) -> f32 {
     apart / together
 }
 
-#[test]
-fn a_view_passed_by_is_nearer_the_truth_made_whole_by_fsr_than_by_laurus_itself() {
+fn is_nearer_the_truth_than_laurus_itself(brand: Brand, version: &str) {
     if gpu_is_skipped() {
         return;
     }
 
-    let Some(folder) = folder() else {
-        eprintln!("passed over: AMD's FSR is in neither {FOLDER} nor the person's data folder");
+    let Some(folder) = folder(brand) else {
+        eprintln!(
+            "passed over: {brand} is in neither {} nor the person's data folder",
+            variable_of(brand)
+        );
 
         return;
     };
@@ -100,13 +117,13 @@ fn a_view_passed_by_is_nearer_the_truth_made_whole_by_fsr_than_by_laurus_itself(
 
     assert_eq!(lit.studio.upscaled_by(), None);
 
-    match lit.studio.upscale_with(&folder) {
+    match lit.studio.upscale_with(brand, &folder) {
         Ok(()) => {}
 
         Err(Error::Vulkan(
-            laurus_vk::Error::DeviceCannotUpscale | laurus_vk::Error::NoUpscalerThatLearned,
+            laurus_vk::Error::DeviceCannotUpscale { .. } | laurus_vk::Error::NoUpscalerThatLearned,
         )) => {
-            eprintln!("passed over: this device does not run AMD's FSR 4");
+            eprintln!("passed over: this device does not run {brand}");
 
             return;
         }
@@ -114,17 +131,27 @@ fn a_view_passed_by_is_nearer_the_truth_made_whole_by_fsr_than_by_laurus_itself(
         Err(wrong) => panic!("{wrong:?}"),
     }
 
-    let by_fsr = error_of(&passes(&mut lit), &truth);
+    let by_another = error_of(&passes(&mut lit), &truth);
 
     assert!(
         lit.studio
             .upscaled_by()
-            .is_some_and(|version| version.starts_with("4."))
+            .is_some_and(|(by, told)| by == brand && told.starts_with(version))
     );
     assert!(
-        by_fsr < by_itself * 0.8,
-        "{by_fsr} against {by_itself} by itself"
+        by_another < by_itself * 0.8,
+        "{by_another} by {brand} against {by_itself} by itself"
     );
 
     lit.heard_nothing();
+}
+
+#[test]
+fn a_view_passed_by_is_nearer_the_truth_made_whole_by_fsr_than_by_laurus_itself() {
+    is_nearer_the_truth_than_laurus_itself(Brand::Fsr, "4.");
+}
+
+#[test]
+fn a_view_passed_by_is_nearer_the_truth_made_whole_by_xess_than_by_laurus_itself() {
+    is_nearer_the_truth_than_laurus_itself(Brand::Xess, "2.");
 }

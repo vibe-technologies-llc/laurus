@@ -174,7 +174,7 @@ fn from_above(stage: &mut Stage, gpu: &Gpu, into: &Path) -> Vec<u8> {
         frames: 2,
         filming: Filming::Settled,
         hdr: false,
-        upscaler: None,
+        upscalers: None,
         accounts: false,
         peeks_at: None,
         into,

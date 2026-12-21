@@ -87,7 +87,11 @@ const BEFORE_THE_FIRST_RATE: f32 = *Project::FRAMES_A_SECOND.start() - 1.0;
 pub const UPSCALER: Setting = Setting {
     key: "upscaler",
     label: "Upscaler",
-    kind: Kind::Choice(&[UpscaledBy::Fsr.name(), UpscaledBy::Laurus.name()]),
+    kind: Kind::Choice(&[
+        UpscaledBy::Fsr.name(),
+        UpscaledBy::Xess.name(),
+        UpscaledBy::Laurus.name(),
+    ]),
     default: 0.0,
 };
 

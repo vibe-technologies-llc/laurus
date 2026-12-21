@@ -12,6 +12,7 @@ use png::{BitDepth, ColorType, EncodingError, chunk::ChunkType};
 use crate::{
     error::{Error, Result},
     stage::{Folders, Stage},
+    upscaling::Upscalers,
 };
 
 const APPLICATION: &CStr = c"laurus";
@@ -57,7 +58,7 @@ pub struct Capture<'a> {
     pub frames: u32,
     pub filming: Filming,
     pub hdr: bool,
-    pub upscaler: Option<&'a Path>,
+    pub upscalers: Option<&'a Upscalers>,
     pub accounts: bool,
     pub peeks_at: Option<Spot>,
     pub into: &'a Path,
@@ -166,8 +167,10 @@ pub fn captured_under(
     let render = |source| Error::Render { source };
     let mut studio = Studio::new(gpu).map_err(render)?;
 
-    if let Some(folder) = capture.upscaler {
-        studio.upscale_with(folder).map_err(render)?;
+    if let Some(upscalers) = capture.upscalers {
+        upscalers
+            .started(|brand, folder| studio.upscale_with(brand, folder))
+            .map_err(render)?;
     }
 
     studio.accounts(capture.accounts);

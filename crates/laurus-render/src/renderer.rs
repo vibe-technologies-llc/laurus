@@ -7,8 +7,8 @@ use std::{
 use laurus_color::ImageDescription;
 use laurus_platform::{Size, Window};
 use laurus_vk::{
-    Account, Acquired, Behind, Canvas, Carries, Complaints, Format, Graph, Pipeline, Presented,
-    Presents, Recorder, Spot, Swapchain, Timed, Upscaler, Validation,
+    Account, Acquired, Behind, Brand, Canvas, Carries, Complaints, Format, Graph, Pipeline,
+    Presented, Presents, Recorder, Spot, Swapchain, Timed, Upscaler, Validation, Vendor,
 };
 
 use crate::{
@@ -318,20 +318,24 @@ impl Renderer {
         self.recorder.account()
     }
 
-    pub fn upscale_with(&mut self, folder: &Path) -> Result<()> {
-        let upscaler = Upscaler::open(self.gpu.device(), folder)?;
+    pub fn upscale_with(&mut self, brand: Brand, folder: &Path) -> Result<()> {
+        let upscaler = Upscaler::open(self.gpu.device(), brand, folder)?;
 
         self.painter.upscale_with(Some(upscaler));
 
         Ok(())
     }
 
-    pub fn upscale_without_fsr(&mut self) {
+    pub fn upscale_by_laurus(&mut self) {
         self.painter.upscale_with(None);
     }
 
-    pub fn upscaled_by(&self) -> Option<&str> {
+    pub fn upscaled_by(&self) -> Option<(Brand, &str)> {
         self.painter.upscaled_by()
+    }
+
+    pub fn vendor(&self) -> Vendor {
+        self.gpu.vendor()
     }
 
     fn fit(&mut self) -> Result<()> {

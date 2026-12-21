@@ -16,7 +16,7 @@ Rules live in `.claude/rules/` and load where their `paths:` match:
 | `regions.md` | regions in `laurus-runtime` and `laurus-scene` | a world that is never loaded whole: what comes and goes as one nears it, what is kept of it, far from the origin |
 | `terrain.md` | terrain in `laurus-asset`, `laurus-render`, `laurus-runtime` | ground by a picture of its heights: its tiles and how they are chosen, what covers it, how repeats are hidden |
 | `plants.md` | what is strewn in `laurus-asset`, `laurus-render`, `laurus-runtime` | plants and stones over a terrain: how they are sown, thinned, made lighter and moved by the wind |
-| `upscaling.md` | `laurus-pe`, upscaling in `laurus-vk`, `laurus-render`, `laurus-runtime` | FSR 4 and our own upscaler: which runs, what it is handed, how AMD's libraries are taken in, pinned and loaded |
+| `upscaling.md` | `laurus-pe`, upscaling in `laurus-vk`, `laurus-render`, `laurus-runtime` | FSR 4, XeSS and our own upscaler: which runs on whose card, what each is handed, how AMD's and Intel's libraries are taken in, pinned and loaded |
 | `water.md` | water in `laurus-render`, `laurus-runtime` | sheets of water, waves raised by the wind, how they are kept sharp while played, an eye under water |
 | `motion.md` | motion in `laurus-runtime`, rigs in `laurus-asset` | clips and what hangs from what moves: layers, gaits, what carries and turns a body, gazes and reaches, feet on the ground, clips of another model, marks, grips |
 | `script.md` | `laurus-script`, `laurus-runtime`, `scenes` | the seam scripts come through, hooks, variables, handles and verbs, what a script may take, reload |
@@ -187,7 +187,7 @@ Decided; do not propose again without new evidence.
   `-- serve <scene>` plays one with no window for others to join, `--hosts` and `--join <address or code>` in a window,
   `-- rendezvous` lets hosts be found, and `--rendezvous <address>` or `rendezvous` in `preferences.toml` says which to ask (`net.md`), `-- cook [project]` cooks all it needs ahead, `-- pack <folder> [--name …]` makes a pack of a folder for projects to take in and `-- sweep [--remove] [--days n]` frees what the library no longer needs
   (`scene.md`, `asset.md`); `-- hills <file.png>` makes a picture of hills for a terrain (`terrain.md`) and
-  `-- plant <what> <file.glb>` a plant to strew over it (`plants.md`); `-- fsr <folder>` takes AMD's upscaler in from where it was downloaded (`upscaling.md`); `-- capture <scene>`
+  `-- plant <what> <file.glb>` a plant to strew over it (`plants.md`); `-- fsr <folder>` and `-- xess <folder>` take AMD's and Intel's upscalers in from where they were downloaded (`upscaling.md`); `-- capture <scene>`
   writes a PNG of one, which is how a change to the picture is looked at (`scene.md`), with
   `--shows <aspect>` of one part of it alone (`render.md`) and `--graph <file>` for what its graph did, and
   `-- scripting` prints what scripts can do, `--reference <folder>` writes it with an example of each as Markdown and

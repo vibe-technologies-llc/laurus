@@ -139,7 +139,7 @@ impl Driven {
             library: folder.join("library"),
             settings: folder.join("settings"),
             saves: folder.join("saves"),
-            upscaler: folder.join("fsr"),
+            upscalers: folder.join("data"),
             packs: folder.join("packs"),
         };
 

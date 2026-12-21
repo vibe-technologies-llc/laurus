@@ -106,8 +106,8 @@ pub use laurus_net::{Code as MeetingCode, Key as NetworkKey, PublicKey};
 pub use laurus_physics::{Allows, Bulk, Contour, End, Hold, Joint, Sliding, Swinging, Turning};
 pub use laurus_platform::{Decorations, Event, Extent, Key, Press, Request, Rumble, Size};
 pub use laurus_render::{
-    Account, Aspect, Complaints, Culled, Drawn, Effort, Gpu, Overlay, Placing, Placings, Reveal,
-    Room, Spent, Timed, Traced, Turns, Validation,
+    Account, Aspect, Brand, Complaints, Culled, Drawn, Effort, Gpu, Overlay, Placing, Placings,
+    Reveal, Room, Spent, Timed, Traced, Turns, Validation, Vendor,
 };
 
 #[cfg(target_os = "linux")]
@@ -151,5 +151,5 @@ pub use crate::{
     session::{Session, Step},
     sound::Sound,
     stage::{Felt, Folders, InPixels, PanelThere, PointedOut, Preview, Reach, Stage, Touch},
-    upscaling::{UpscaledBy, upscaler_for, upscaler_taken_in},
+    upscaling::{Unavailable, UpscaledBy, Upscalers, upscaler_taken_in, upscalers_for},
 };

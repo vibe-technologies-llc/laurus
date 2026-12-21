@@ -4,6 +4,7 @@
 )]
 
 mod binding;
+mod brand;
 mod calls;
 mod compiled;
 mod compiling;
@@ -41,6 +42,7 @@ mod version;
 
 pub use crate::{
     binding::Sampler,
+    brand::{Brand, Vendor},
     compiling::Behind,
     device::{Description, Device, Kind},
     error::{Call, Error, Memory, Op, Refusals, Refused, Result},
@@ -63,6 +65,6 @@ pub use crate::{
     swapchain::{Acquired, Carries, Frame, Presented, Presents, Swapchain},
     texture::Texture,
     upscaled::Upscaled,
-    upscaler::{Upscaler, Upscaling, name_of_the_upscalers_part, parts_of_the_upscaler},
+    upscaler::{Upscaler, Upscaling, name_of_the_upscalers_part, parts_of},
     version::Version,
 };

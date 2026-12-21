@@ -2,6 +2,7 @@
 paths:
   - "crates/laurus-pe/**"
   - "crates/laurus-vk/src/upscal*.rs"
+  - "crates/laurus-vk/src/brand.rs"
   - "crates/laurus-vk/src/upscaler/**"
   - "crates/laurus-vk/tests/upscaling.rs"
   - "crates/laurus-render/src/lasting.rs"
@@ -9,35 +10,52 @@ paths:
   - "crates/laurus-render/shaders/resolved.slang"
   - "crates/laurus-render/tests/upscaling.rs"
   - "crates/laurus-runtime/src/upscaling.rs"
+  - "crates/laurus-runtime/src/upscaling/**"
 ---
 
 # Upscaling
 
-A picture is made of its jittered frames by AMD's FSR 4.1.2 where it was taken in and the device runs it, and
-by our own `resolved` otherwise. A game traces as many pixels as it shows, so either is there for the edges
-alone; traced smaller, where a person asks for it, the same pass makes the picture whole. Both stand in the same place, after
-`composed` and before `eased`, so nothing else of the frame knows which ran, and a still view is
-handed over to the mean of what was traced either way.
+A picture is made of its jittered frames by AMD's FSR 4.1.2 or Intel's XeSS 2.0.2 (of the XeSS 3.0.2 SDK) where it was
+taken in and the device runs it, and by our own `resolved` otherwise. Each is a `Brand`. A game traces as many pixels as
+it shows, so any of them is there for the edges alone (XeSS's native antialiasing, its preset 106); traced smaller, where a
+person asks for it, the same pass makes the picture whole. All stand in the same place, after `composed` and before
+`eased`, so nothing else of the frame knows which ran, and a still view is handed over to the mean of what was traced
+whichever it was.
 
-On Bistro in daylight at 2560x1440 with half of each side traced, walking, what FSR makes is 16%
-nearer the reference pixel by pixel (0.205 against 0.244) and keeps letters, bars and lamps that ours
-smears at a run; it takes 0.8 to 1.5 ms where ours takes 0.15 to 0.2. A run of plants in a wind comes
-out a few percent darker in the shade than ours.
+On Bistro in daylight at 2560x1440 with half of each side traced, walking at 1.5 m/s, the three measured on one walk
+against the settled picture, pixel by pixel (the summed difference of the channels):
+
+| | Off the reference | Nearer than ours | Its pass |
+|---|---|---|---|
+| ours | 0.118 | | 0.14 ms |
+| FSR | 0.103 | 12.8% | 0.68 ms |
+| XeSS (Balanced) | 0.107 | 9.7% | 0.84 ms |
+
+Traced whole, XeSS is 1% nearer than ours (0.0906 against 0.0918) for 1.16 ms against 0.14. FSR keeps letters, bars and
+lamps that ours smears at a run; a run of plants in a wind comes out a few percent darker in the shade than ours. A walk
+meters darker than the settled picture, so the numbers are worth only beside one another.
 
 ## Which one runs
 
-- **`UpscaledBy` is asked for by `--upscaler`, else by `upscaler` in `preferences.toml`, else FSR**
-  (`upscaler_for`). Asked for by name on the command line and not to be had, it is an error; wished
-  for by a preference or by nobody, what keeps it from running is logged and ours runs.
-- The game and editor share the Upscaler choice. The change is applied at the next draw
-  and stored in the same preference. `upscale_without_fsr` drops the painter's upscaler
-  and the view gives up its history as it prepares the next frame. The menus show Laurus
-  and why FSR is unavailable if the libraries are absent, the device refuses them or a
-  view cannot be made for the frame size.
-- **The libraries are the person's.** Nothing is fetched and nothing of AMD's is in the tree:
-  `laurus fsr <folder>` (`upscaler_taken_in`) knows each by what it holds, whatever it is named there,
-  and puts it in the folder of data (`Folders`). A folder `fsr` beside the program is looked in first,
-  which is where an exported game may carry them.
+- **`UpscaledBy` is asked for by `--upscaler`, else by `upscaler` in `preferences.toml`, else it is the card maker's
+  own** (`upscalers_for`, `Upscalers`). Asked for by name on the command line and not to be had, it is an error;
+  wished for by a preference, it is tried alone and what keeps it from running is logged before ours runs.
+- **Asked for by nobody, the maker's own is tried first and then every other that was taken in**
+  (`by_default_on`): the maker is the device's PCI number (`Vendor`), AMD's FSR then XeSS, Intel's XeSS then FSR,
+  and every other maker FSR then XeSS. NVIDIA's DLAA is to take the first place on its cards, a step of that order of
+  its own. The first that opens runs; one the device refuses is logged and the next tried, and ours is last
+  (`the_default_is_the_vendors_own_and_then_every_other_that_was_taken_in`,
+  `what_the_device_refuses_falls_to_the_next_and_last_to_laurus`).
+- The game and editor share the Upscaler choice of FSR, XeSS and Laurus, and show the one that runs. The change is
+  applied at the next draw and stored by its word in the same preference. `upscale_by_laurus` drops the painter's
+  upscaler and the view gives up its history as it prepares the next frame. The menus say why one is `Unavailable`
+  (its libraries absent, the device refusing them, or no view for the frame size), and leave the row to Laurus alone
+  only where nothing was taken in (`leaves_no_choice`).
+- **The libraries are the person's.** Nothing is fetched and nothing of AMD's or Intel's is in the tree:
+  `laurus fsr <folder>` and `laurus xess <folder>` (`upscaler_taken_in`) know each by what it holds, whatever it is
+  named there, and put it in the folder of data (`Folders`). A folder `fsr` or `xess` beside the program is looked in
+  first, which is where an exported game may carry them. A part is read up to 96 MiB (`MOST_BYTES_OF_A_PART`), since
+  XeSS is one library of 74.
 - **A frame lost to the upscaler is not a game lost.** One that cannot be made for a new size is
   logged and ours goes on (`makes_ready`).
 - A capture that settles is traced whole and never upscaled; `--walking` shows what is played.
@@ -55,18 +73,31 @@ out a few percent darker in the shade than ours.
 - **What the light was multiplied by is told against the metered exposure**
   (`against_the_metered`): one while metering by day, so told once and not divided away. Told as it is, a
   six hundredth, the shade came out darker for want of digits.
-- `a_view_passed_by_is_nearer_the_truth_made_whole_by_fsr_than_by_laurus_itself` holds the whole of it.
-  The tests pass over where the libraries are not (`LAURUS_FSR` names another folder).
+- **XeSS is handed the same**: its depth told reversed, its motion and jitter in the same pixels and signs, the light
+  scaled by one, and the inputs read by its compute shaders as pictures to be sampled (`Takes`), where FSR's are
+  handed over in `GENERAL`.
+- `a_view_passed_by_is_nearer_the_truth_made_whole_by_fsr_than_by_laurus_itself` and
+  `a_view_passed_by_is_nearer_the_truth_made_whole_by_xess_than_by_laurus_itself` hold the whole of it (0.039 and 0.050
+  off the reference, ours 0.078). The tests pass over where the libraries are not (`LAURUS_FSR` and `LAURUS_XESS`
+  name other folders).
 
 ## In `laurus-vk`
 
 - **`Graph::upscale` is a pass like any other**: it reads three pictures, writes one, and the graph puts the
-  barriers about it. AMD's commands move no picture of ours: each is handed over ready for a shader to
-  write (`HANDED_OVER`) and comes back so. Depth is told as a picture a shader writes and not as a depth
-  target, or it is looked at in a format it was not made in.
-- **The features it wants are enabled whole or not at all** (`OF_AN_UPSCALER`): cooperative
-  matrices, eight-bit floats and their kin. A device without them is not refused, it `takes_an_upscaler` or not.
-  The structure of the eight-bit floats is newer than our headers and is written by hand (`SmallFloatFeatures`).
+  barriers about it. Neither vendor's commands move a picture of ours: FSR's inputs are handed over ready for a
+  shader to write (`HANDED_OVER`), XeSS's to be sampled at the compute stage (`Takes`), and the output in `GENERAL`
+  to both, and each comes back so. Depth is told as a picture a shader reads or writes and not as a depth target, or it is
+  looked at in a format it was not made in.
+- **What each brand wants is enabled whole or not at all** (`OF_FSR`, `OF_XESS`, and each brand's extensions): FSR's
+  cooperative matrices, eight-bit floats and their kin; XeSS's mutable descriptors, eight-bit integers and their dot
+  products. A device without them is not refused, it `takes` each brand or not. The structure of the eight-bit floats
+  is newer than our headers and is written by hand (`SmallFloatFeatures`).
+- **XeSS says what it needs and is held to it before it runs**: every extension it asks for must be one we enable
+  and every feature one the device was given (`grants_what_it_asks`, `wanted_in`), or it is refused by name
+  (`UpscalerWantsAFeature`). A context is made once on opening to learn this, and destroyed.
+- **XeSS is fitted by preset**: each from Ultra Quality Plus to Native AA takes what is traced from its least up to
+  what is shown, and the best that still takes it is chosen (`for_rendered`); a preset changed is a view made anew,
+  since XeSS cannot be fitted again in place (`suits`). What none takes is `UpscaledTooFar`.
 - **Versions are asked of the device**: without one the loader offers only what never learned. The newest by
   its numbers is taken, and one below 4 is `NoUpscalerThatLearned`, since ours serves as well.
 - **An offer is no promise.** A device whose own memory is all seen by the host is offered an upscaler that then
@@ -78,7 +109,7 @@ out a few percent darker in the shade than ours.
 
 ## The loader, `laurus-pe`
 
-AMD ships FSR 4 as signed Windows libraries alone. `laurus-pe` loads an x86-64 Windows DLL into a Linux
+AMD ships FSR 4 and Intel ships XeSS as signed Windows libraries alone. `laurus-pe` loads an x86-64 Windows DLL into a Linux
 process; nothing in the image is changed. It is empty on any other system, where `laurus-vk` puts a
 stand-in that cannot be made (`absent.rs`).
 
@@ -92,12 +123,21 @@ stand-in that cannot be made (`absent.rs`).
   imports, exports and names is capped too (`MOST_IMPORTS`, `MOST_EXPORTS`, `LONGEST_NAME`).
 - **The version a library tells is read from files no pin vouches for**: `version_resource` gives no more than the block
   says it is, and text is cut to the room its reader was told to bring (`narrowed`), as UTF-8 may outgrow UTF-16.
-- **An import nothing provides fails the load by its name**, never a stub, so a newer SDK says what to add
-  under `shim/`. What AMD throws ends the process: there is no unwinder, and it throws only when memory is out.
+- **An import nothing provides fails the load by its name**, so a newer SDK says what to add under `shim/`. XeSS
+  imports more than it calls on this path (files, Direct3D 12's serialisers, locales); those alone are bound to a
+  function of their own that logs the name and ends the process (`refused`), and none is also served
+  (`nothing_refused_is_also_served`). What either throws ends the process: there is no unwinder, and it throws only
+  when memory is out.
+- **What XeSS asks Windows of its device has an honest no** (`devices.rs`): the registry, the configuration manager
+  and DXGI find nothing, so it falls to Vulkan's own description. Its path for Intel's own cards, which reads the
+  driver's store, has not been run.
 - **A thread calls `enter` before it calls into an image.** Windows code reads its thread's block through
   `gs`, which Linux leaves empty; `enter` makes one and points `gs` at it. Every call of `laurus-vk` goes through
   `entered`.
 - **Vulkan crosses two calling conventions** (`thunk.rs`): whole numbers and pointers only, so a
-  command that takes a float by value is refused (`FLOAT_ARGUMENTS`).
+  command that takes a float by value is refused (`FLOAT_ARGUMENTS`). XeSS resolves some five hundred commands, so
+  there are `SLOTS` for a thousand.
 
-Moving to a newer SDK is its digests in `PINS`, the size and shape of what `ffx.rs` mirrors, and the tests.
+Moving to a newer SDK is its digests in `PINS` (`fsr.rs`, `xess.rs`), the size and shape of what `ffx.rs` or
+`intel.rs` mirrors, and the tests. Intel's licence lets the library be carried with a game and forbids changing it or
+how it works, which loading it whole does not.

@@ -14,6 +14,27 @@ fn every_crt_api_set_folds_into_the_one_ucrt_group() {
 }
 
 #[test]
+fn the_libraries_xess_asks_of_windows_about_its_devices_fold_into_one_group() {
+    for library in [
+        "advapi32.dll",
+        "SETUPAPI.dll",
+        "CFGMGR32.dll",
+        "ole32.dll",
+        "SHLWAPI.dll",
+        "dxgi.dll",
+        "api-ms-win-devices-config-l1-1-1.dll",
+    ] {
+        assert_eq!(Group::of(library), Some(Group::Devices), "{library}");
+    }
+
+    assert_eq!(
+        Group::of("api-ms-win-core-synch-l1-2-0.dll"),
+        Some(Group::Kernel32)
+    );
+    assert_eq!(Group::of("d3d12.dll"), Some(Group::D3d12));
+}
+
+#[test]
 fn a_library_nothing_shims_is_left_for_the_loader_to_find() {
     assert_eq!(Group::of("amd_fidelityfx_upscaler_vk.dll"), None);
 }
@@ -39,11 +60,36 @@ fn every_symbol_the_signed_dlls_import_from_a_shimmed_library_is_served() {
         ),
         (Group::Msvcp, "?id@?$numpunct@_W@std@@2V0locale@2@A"),
         (Group::Version, "VerQueryValueA"),
+        (Group::Kernel32, "InitializeCriticalSectionAndSpinCount"),
+        (Group::Kernel32, "CreateEventW"),
+        (Group::Kernel32, "GetModuleHandleExA"),
+        (Group::Ucrt, "_dupenv_s"),
+        (Group::Ucrt, "wcstol"),
+        (Group::VcRuntime, "__RTDynamicCast"),
+        (Group::Devices, "CM_Locate_DevNodeW"),
+        (Group::Devices, "StringFromGUID2"),
+        (Group::Devices, "CreateDXGIFactory1"),
     ];
 
     for (group, name) in wanted {
         assert!(resolve(group, name).is_some(), "{group:?} serves no {name}");
     }
+}
+
+#[test]
+fn nothing_refused_is_also_served() {
+    let served: Vec<(Group, &str)> = served()
+        .into_iter()
+        .flat_map(|(group, entries)| entries.into_iter().map(move |(name, _)| (group, name)))
+        .collect();
+
+    let both: Vec<(Group, &str)> = refused::symbols()
+        .into_iter()
+        .map(|(group, name, _)| (group, name))
+        .filter(|refused| served.contains(refused))
+        .collect();
+
+    assert_eq!(both, []);
 }
 
 #[test]

@@ -236,7 +236,7 @@ fn a_scene_that_stands_still_sends_nothing_after_its_first_frame() {
         frames: 12,
         filming: Filming::Settled,
         hdr: false,
-        upscaler: None,
+        upscalers: None,
         accounts: false,
         peeks_at: None,
         into: &into,

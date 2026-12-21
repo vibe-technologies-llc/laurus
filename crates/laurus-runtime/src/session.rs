@@ -39,7 +39,7 @@ use crate::{
     screen::FILLS_THE_SCREEN,
     settings::{FULL, LATENCY, RUMBLE, TEARS, opens},
     stage::{Folders, OpenedTo, Stage},
-    upscaling::{Unavailable, UpscaledBy, upscaler_for},
+    upscaling::{Unavailable, UpscaledBy, upscalers_for},
     verbs::PointerHeldBy,
     waiting::{Progress, Tidings, Waiting},
     walk::{Walk, asked_to_stand_at},
@@ -115,7 +115,7 @@ pub struct Session {
     is_left: bool,
     sounding: Option<Sounding>,
     renderer: Renderer,
-    fsr_unavailable: Option<Unavailable>,
+    upscaler_unavailable: Option<Unavailable>,
     window: Window,
     pads: Pads,
     shaking: Shaking,
@@ -409,7 +409,7 @@ impl Session {
             is_left: false,
             sounding: None,
             renderer,
-            fsr_unavailable: None,
+            upscaler_unavailable: None,
             window,
             pads: Pads::default(),
             shaking: Shaking::default(),
@@ -426,23 +426,11 @@ impl Session {
     }
 
     pub fn upscaled_by(mut self, asked: Option<UpscaledBy>, folders: &Folders) -> Result<Self> {
-        let Some(folder) = upscaler_for(asked, folders)? else {
-            return Ok(self);
-        };
+        let renderer = &mut self.renderer;
 
-        match self.renderer.upscale_with(&folder) {
-            Err(source) if asked.is_some() => return Err(Error::Render { source }),
-
-            Err(error) => {
-                self.fsr_unavailable = Some(Unavailable::Refused);
-                tracing::warn!(
-                    error = &error as &dyn std::error::Error,
-                    "FSR was taken in and is not used"
-                );
-            }
-
-            Ok(()) => {}
-        }
+        self.upscaler_unavailable = upscalers_for(asked, renderer.vendor(), folders)?
+            .started(|brand, folder| renderer.upscale_with(brand, folder))
+            .map_err(|source| Error::Render { source })?;
 
         Ok(self)
     }
@@ -717,8 +705,8 @@ impl Session {
                     .join()
                     .unwrap_or_else(|why| panic::resume_unwind(why))?;
 
-                stage.upscaling.uses_fsr = self.renderer.upscaled_by().is_some();
-                stage.upscaling.failure = self.fsr_unavailable.or(stage.upscaling.failure);
+                stage.upscaling.running = self.renderer.upscaled_by().map(|(brand, _)| brand);
+                stage.upscaling.failure = self.upscaler_unavailable.or(stage.upscaling.failure);
                 self.pace.starts_over(Instant::now());
 
                 self.shown = Shown::Playing(Box::new(Playing {
@@ -1032,7 +1020,7 @@ impl Session {
                 let in_settings = playing.settings(&gpu, &overseen.heard, area, passed);
 
                 if playing.stage.upscaling.follow(&mut self.renderer) {
-                    self.fsr_unavailable = playing.stage.upscaling.failure;
+                    self.upscaler_unavailable = playing.stage.upscaling.failure;
 
                     if let Some(menu) = &mut playing.menu {
                         menu.refresh(&playing.stage);

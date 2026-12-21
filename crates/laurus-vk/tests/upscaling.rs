@@ -2,7 +2,7 @@ use std::{env, path::PathBuf, time::Duration};
 
 use laurus_platform::Size;
 use laurus_vk::{
-    Compute, Error, Format, Graph, Rendered, Upscaled, Upscaler, Upscaling, parts_of_the_upscaler,
+    Brand, Compute, Error, Format, Graph, Rendered, Upscaled, Upscaler, Upscaling, parts_of,
 };
 
 use crate::{
@@ -10,7 +10,6 @@ use crate::{
     shaders::{Slats, Step, follow, slats},
 };
 
-const FOLDER: &str = "LAURUS_FSR";
 const RENDERED: Size = Size {
     width: 320,
     height: 180,
@@ -24,32 +23,51 @@ const PIXELS_LEFT_OUT_AT_THE_RIM: u32 = 32;
 const FRAMES: u32 = 32;
 const A_FRAME: Duration = Duration::from_micros(16_667);
 
-fn folder() -> Option<PathBuf> {
-    let folder = env::var_os(FOLDER).map(PathBuf::from).or_else(|| {
-        let data = env::var_os("XDG_DATA_HOME")
-            .map(PathBuf::from)
-            .or_else(|| Some(PathBuf::from(env::var_os("HOME")?).join(".local/share")))?;
+const fn variable_of(brand: Brand) -> &'static str {
+    match brand {
+        Brand::Fsr => "LAURUS_FSR",
+        Brand::Xess => "LAURUS_XESS",
+    }
+}
 
-        Some(data.join("laurus/fsr"))
-    })?;
+const fn folder_of(brand: Brand) -> &'static str {
+    match brand {
+        Brand::Fsr => "laurus/fsr",
+        Brand::Xess => "laurus/xess",
+    }
+}
 
-    parts_of_the_upscaler()
+fn folder(brand: Brand) -> Option<PathBuf> {
+    let folder = env::var_os(variable_of(brand))
+        .map(PathBuf::from)
+        .or_else(|| {
+            let data = env::var_os("XDG_DATA_HOME")
+                .map(PathBuf::from)
+                .or_else(|| Some(PathBuf::from(env::var_os("HOME")?).join(".local/share")))?;
+
+            Some(data.join(folder_of(brand)))
+        })?;
+
+    parts_of(brand)
         .all(|part| folder.join(part).is_file())
         .then_some(folder)
 }
 
-fn upscaler_of(bench: &Bench) -> Option<Upscaler> {
-    let Some(folder) = folder() else {
-        eprintln!("passed over: AMD's FSR is in neither {FOLDER} nor the person's data folder");
+fn upscaler_of(bench: &Bench, brand: Brand) -> Option<Upscaler> {
+    let Some(folder) = folder(brand) else {
+        eprintln!(
+            "passed over: {brand} is in neither {} nor the person's data folder",
+            variable_of(brand)
+        );
 
         return None;
     };
 
-    match Upscaler::open(&bench.device, &folder) {
+    match Upscaler::open(&bench.device, brand, &folder) {
         Ok(upscaler) => Some(upscaler),
 
-        Err(Error::DeviceCannotUpscale | Error::NoUpscalerThatLearned) => {
-            eprintln!("passed over: this device does not run AMD's FSR 4");
+        Err(Error::DeviceCannotUpscale { .. } | Error::NoUpscalerThatLearned) => {
+            eprintln!("passed over: this device does not run {brand}");
 
             None
         }
@@ -137,7 +155,7 @@ fn error_of(bench: &mut Bench, upscaler: &Upscaler, pixels_a_frame: [f32; 2], to
     let slatted = slats_of(bench);
     let copied =
         Compute::new(&bench.device, &follow::PROGRAM, &follow::COMPUTE_MAIN).expect("a pipeline");
-    let upscaling = Upscaling::new(upscaler, SHOWN).expect("an upscaling");
+    let upscaling = Upscaling::new(upscaler, SHOWN, RENDERED).expect("an upscaling");
     let size = [RENDERED.width as f32, RENDERED.height as f32];
 
     let mut read = Vec::new();
@@ -205,18 +223,17 @@ fn error_of(bench: &mut Bench, upscaler: &Upscaler, pixels_a_frame: [f32; 2], to
     sum / inner().count() as f32
 }
 
-#[test]
-fn a_graph_that_upscales_what_an_upscaler_does_not_take_is_refused() {
+fn refuses_what_it_does_not_take(brand: Brand) {
     if gpu_is_skipped() {
         return;
     }
 
     let mut bench = Bench::set_up();
 
-    let Some(upscaler) = upscaler_of(&bench) else {
+    let Some(upscaler) = upscaler_of(&bench, brand) else {
         return;
     };
-    let upscaling = Upscaling::new(&upscaler, RENDERED).expect("an upscaling");
+    let upscaling = Upscaling::new(&upscaler, RENDERED, RENDERED).expect("an upscaling");
 
     for (light_in, shown) in [(Format::FourFloats, RENDERED), (Format::FourHalves, SHOWN)] {
         let slatted = slats_of(&bench);
@@ -269,18 +286,31 @@ fn a_graph_that_upscales_what_an_upscaler_does_not_take_is_refused() {
 }
 
 #[test]
-fn slats_at_half_the_size_are_made_whole_still_and_moving() {
+fn a_graph_that_upscales_what_an_upscaler_does_not_take_is_refused() {
+    refuses_what_it_does_not_take(Brand::Fsr);
+}
+
+#[test]
+fn a_graph_that_upscales_what_xess_does_not_take_is_refused() {
+    refuses_what_it_does_not_take(Brand::Xess);
+}
+
+fn makes_slats_whole(brand: Brand, version: &str) {
     if gpu_is_skipped() {
         return;
     }
 
     let mut bench = Bench::set_up();
 
-    let Some(upscaler) = upscaler_of(&bench) else {
+    let Some(upscaler) = upscaler_of(&bench, brand) else {
         return;
     };
 
-    assert!(upscaler.version().starts_with("4."));
+    assert!(
+        upscaler.version().starts_with(version),
+        "{}",
+        upscaler.version()
+    );
 
     for (pixels_a_frame, wrong) in [
         (
@@ -310,4 +340,14 @@ fn slats_at_half_the_size_are_made_whole_still_and_moving() {
 
     bench.device.wait_until_idle().expect("an idle device");
     bench.heard_nothing();
+}
+
+#[test]
+fn slats_at_half_the_size_are_made_whole_still_and_moving() {
+    makes_slats_whole(Brand::Fsr, "4.");
+}
+
+#[test]
+fn slats_at_half_the_size_are_made_whole_by_xess_still_and_moving() {
+    makes_slats_whole(Brand::Xess, "2.");
 }

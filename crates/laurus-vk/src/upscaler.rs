@@ -1,175 +1,222 @@
 mod ffx;
+mod fsr;
+mod intel;
 mod views;
+mod xess;
 
 use std::{path::Path, sync::Arc};
 
 use ash::vk;
-use laurus_pe::{Digest, Library, Pin};
+use laurus_pe::{Digest, Pin};
 use laurus_platform::Size;
 use parking_lot::Mutex;
 
-use self::ffx::{DeviceContext, Frame, Resource, Version};
 use crate::{
+    brand::Brand,
     device::{self, Device},
-    error::{Call, Error, Result},
+    error::{Error, Result},
     instance::{Within, within_the_upscaler},
     retired::Retired,
-    upscaled::{Handed, Upscaled},
+    upscaled::{Handed, Takes, Upscaled},
 };
 
-const PINS: [Pin; 2] = [
-    Pin {
-        name: "amd_fidelityfx_loader_vk.dll",
-        digest: Digest::written("32f2101da3660120b06030d57479f01515421e6dd36b3228498a9dc9869cf090"),
-    },
-    Pin {
-        name: "amd_fidelityfx_upscaler_vk.dll",
-        digest: Digest::written("e3f11bb4dd1f87dd300caafb62e0b15d033e40dfeeac0369f022547ae60dd428"),
-    },
-];
-const LEARNED: u32 = 4;
+const fn pins_of(brand: Brand) -> &'static [Pin] {
+    match brand {
+        Brand::Fsr => &fsr::PINS,
+        Brand::Xess => &xess::PINS,
+    }
+}
 
-pub fn name_of_the_upscalers_part(bytes: &[u8]) -> Option<&'static str> {
+pub fn name_of_the_upscalers_part(bytes: &[u8]) -> Option<(Brand, &'static str)> {
     let digest = Digest::of(bytes);
 
-    PINS.iter()
-        .find(|pin| pin.digest == digest)
-        .map(|pin| pin.name)
+    Brand::ALL.into_iter().find_map(|brand| {
+        pins_of(brand)
+            .iter()
+            .find(|pin| pin.digest == digest)
+            .map(|pin| (brand, pin.name))
+    })
 }
 
-pub fn parts_of_the_upscaler() -> impl Iterator<Item = &'static str> {
-    PINS.iter().map(|pin| pin.name)
+pub fn parts_of(brand: Brand) -> impl Iterator<Item = &'static str> {
+    pins_of(brand).iter().map(|pin| pin.name)
 }
 
-struct Entry {
-    create: ffx::CreateContext,
-    destroy: ffx::DestroyContext,
-    dispatch: ffx::Dispatch,
-    functions: usize,
-    version: Version,
-    _library: Library,
+#[derive(Clone)]
+enum By {
+    Fsr(Arc<fsr::Entry>),
+    Xess(Arc<xess::Entry>),
 }
 
 #[derive(Clone)]
 pub struct Upscaler {
-    entry: Arc<Entry>,
+    by: By,
     device: Arc<device::Shared>,
 }
 
 impl Upscaler {
-    pub fn open(device: &Device, folder: &Path) -> Result<Self> {
+    pub fn open(device: &Device, brand: Brand, folder: &Path) -> Result<Self> {
         let device = device.shared();
 
-        if !device.takes_an_upscaler() || !has_memory_the_host_never_sees(device) {
-            return Err(Error::DeviceCannotUpscale);
+        if !device.takes(brand) || !has_memory_the_host_never_sees(device) {
+            return Err(Error::DeviceCannotUpscale { brand });
         }
 
-        let [loader, _] = PINS;
-        let within = entered()?;
-        let library = Library::pinned(&folder.join(loader.name), &PINS).map_err(|source| {
-            Error::UpscalerNotLoaded {
-                source: Box::new(source),
-            }
-        })?;
-        let export = |name: &'static str| {
-            library
-                .export(name)
-                .ok_or(Error::UpscalerLacks { function: name })
+        let _within = entered()?;
+
+        let by = match brand {
+            Brand::Fsr => By::Fsr(Arc::new(fsr::Entry::open(device, folder)?)),
+            Brand::Xess => By::Xess(Arc::new(xess::Entry::open(device, folder)?)),
         };
-
-        let functions = laurus_pe::device_functions_through(views::looks_after(device))
-            .map_err(|source| Error::UpscalerNotBridged { source })?;
-        let (create, destroy, query, dispatch) = unsafe {
-            (
-                std::mem::transmute::<usize, ffx::CreateContext>(export("ffxCreateContext")?),
-                std::mem::transmute::<usize, ffx::DestroyContext>(export("ffxDestroyContext")?),
-                std::mem::transmute::<usize, ffx::Query>(export("ffxQuery")?),
-                std::mem::transmute::<usize, ffx::Dispatch>(export("ffxDispatch")?),
-            )
-        };
-
-        let offered = ffx::versions_of_upscaling(query, context_of(device, functions))
-            .map_err(Call::AskingForVersions.failed())?;
-
-        drop(within);
-
-        let version = newest_that_learned(offered).ok_or(Error::NoUpscalerThatLearned)?;
-
-        tracing::info!(version = version.name, "opened AMD's FSR upscaler");
 
         Ok(Self {
-            entry: Arc::new(Entry {
-                create,
-                destroy,
-                dispatch,
-                functions,
-                version,
-                _library: library,
-            }),
+            by,
             device: Arc::clone(device),
         })
     }
 
+    pub const fn brand(&self) -> Brand {
+        match self.by {
+            By::Fsr(_) => Brand::Fsr,
+            By::Xess(_) => Brand::Xess,
+        }
+    }
+
     pub fn version(&self) -> &str {
-        &self.entry.version.name
+        match &self.by {
+            By::Fsr(entry) => entry.version(),
+            By::Xess(entry) => entry.version(),
+        }
     }
 }
 
-pub struct Context {
-    raw: ffx::Context,
-    entry: Arc<Entry>,
+pub enum Context {
+    Fsr(fsr::Context),
+    Xess(xess::Context),
 }
 
-unsafe impl Send for Context {}
-
 impl Context {
-    pub fn destroy(mut self) {
+    pub fn destroy(self) {
         match entered() {
-            Ok(_within) => {
-                let code = unsafe { (self.entry.destroy)(&raw mut self.raw, std::ptr::null()) };
-
-                if code != ffx::DONE {
-                    tracing::error!(code, "an upscaler would not be let go");
-                }
-            }
+            Ok(_within) => match self {
+                Self::Fsr(context) => context.destroy(),
+                Self::Xess(context) => context.destroy(),
+            },
 
             Err(wrong) => tracing::error!(%wrong, "an upscaler was left behind"),
+        }
+    }
+
+    fn record(
+        &mut self,
+        commands: vk::CommandBuffer,
+        handed: &Handed,
+        upscaled: &Upscaled,
+    ) -> Result<()> {
+        match self {
+            Self::Fsr(context) => context.record(commands, handed, upscaled),
+            Self::Xess(context) => context.record(commands, handed, upscaled),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Fit {
+    UpTo {
+        most: Size,
+    },
+    Preset {
+        presets: xess::Presets,
+        chosen: xess::Preset,
+    },
+}
+
+impl Fit {
+    fn suits(&self, shown: Size, rendered: Size) -> bool {
+        match self {
+            Self::UpTo { most } => *most == shown,
+
+            Self::Preset { presets, chosen } => {
+                presets.shown() == shown && presets.for_rendered(rendered) == Some(*chosen)
+            }
+        }
+    }
+
+    fn takes(&self, shown: Size, rendered: Size) -> bool {
+        let below = rendered.width <= shown.width && rendered.height <= shown.height;
+
+        match self {
+            Self::UpTo { most } => {
+                below && shown.width <= most.width && shown.height <= most.height
+            }
+
+            Self::Preset { presets, .. } => {
+                presets.shown() == shown && presets.for_rendered(rendered).is_some()
+            }
+        }
+    }
+
+    const fn most(&self) -> Size {
+        match self {
+            Self::UpTo { most } => *most,
+            Self::Preset { presets, .. } => presets.shown(),
         }
     }
 }
 
 pub struct Upscaling {
     context: Mutex<Option<Context>>,
-    most: Size,
+    made_by: By,
+    fit: Fit,
+    takes: Takes,
     device: Arc<device::Shared>,
 }
 
 impl Upscaling {
-    pub fn new(upscaler: &Upscaler, most: Size) -> Result<Self> {
+    pub fn new(upscaler: &Upscaler, shown: Size, rendered: Size) -> Result<Self> {
         let _within = entered()?;
-        let Upscaler { entry, device } = upscaler;
+        let Upscaler { by, device } = upscaler;
 
-        let raw = ffx::created(
-            entry.create,
-            context_of(device, entry.functions),
-            entry.version.id,
-            most,
-            told,
-        )
-        .map_err(Call::CreatingAContext.failed())?;
+        let (context, fit, takes) = match by {
+            By::Fsr(entry) => (
+                Context::Fsr(fsr::Context::new(entry, device, shown)?),
+                Fit::UpTo { most: shown },
+                Takes::InGeneral,
+            ),
+
+            By::Xess(entry) => {
+                let (context, presets, chosen) =
+                    xess::Context::new(entry, device, shown, rendered)?;
+
+                (
+                    Context::Xess(context),
+                    Fit::Preset { presets, chosen },
+                    Takes::ToBeSampled,
+                )
+            }
+        };
 
         Ok(Self {
-            context: Mutex::new(Some(Context {
-                raw,
-                entry: Arc::clone(entry),
-            })),
-            most,
+            context: Mutex::new(Some(context)),
+            made_by: by.clone(),
+            fit,
+            takes,
             device: Arc::clone(device),
         })
     }
 
-    pub const fn most(&self) -> Size {
-        self.most
+    pub fn suits(&self, upscaler: &Upscaler, shown: Size, rendered: Size) -> bool {
+        let is_made_by = match (&self.made_by, &upscaler.by) {
+            (By::Fsr(made), By::Fsr(asked)) => Arc::ptr_eq(made, asked),
+            (By::Xess(made), By::Xess(asked)) => Arc::ptr_eq(made, asked),
+            _ => false,
+        };
+
+        is_made_by && self.fit.suits(shown, rendered)
+    }
+
+    pub(crate) const fn takes(&self) -> Takes {
+        self.takes
     }
 
     pub(crate) fn is_of(&self, device: &Arc<device::Shared>) -> bool {
@@ -182,52 +229,21 @@ impl Upscaling {
         handed: &Handed,
         upscaled: &Upscaled,
     ) -> Result<()> {
-        let Handed {
-            light,
-            depth,
-            motion,
-            output,
-            rendered,
-            shown,
-        } = *handed;
+        let (rendered, shown) = (handed.rendered, handed.shown);
 
-        let fits = shown.width <= self.most.width
-            && shown.height <= self.most.height
-            && rendered.width <= shown.width
-            && rendered.height <= shown.height;
-
-        if !fits {
+        if !self.fit.takes(shown, rendered) {
             return Err(Error::UpscaledPastItsSize {
                 rendered,
                 shown,
-                most: self.most,
+                most: self.fit.most(),
             });
         }
-
-        let frame = Frame {
-            commands,
-            light: Resource::light(light, rendered),
-            depth: Resource::depth(depth, rendered),
-            motion: Resource::motion(motion, rendered),
-            output: Resource::light(output, shown),
-            rendered,
-            shown,
-            jitter: upscaled.jitter,
-            milliseconds_since_the_last: upscaled.since_the_last.as_secs_f32() * 1000.0,
-            exposed: upscaled.exposed,
-            starts_over: upscaled.starts_over,
-            near: upscaled.near,
-            field_of_view_down: upscaled.field_of_view_down,
-        };
 
         let _within = entered()?;
         let mut context = self.context.lock();
 
         match context.as_mut() {
-            Some(Context { raw, entry }) => {
-                ffx::dispatched(entry.dispatch, raw, &frame).map_err(Call::Upscaling.failed())
-            }
-
+            Some(context) => context.record(commands, handed, upscaled),
             None => Ok(()),
         }
     }
@@ -259,87 +275,28 @@ fn has_memory_the_host_never_sees(device: &device::Shared) -> bool {
     })
 }
 
-fn context_of(device: &device::Shared, functions: usize) -> DeviceContext {
-    DeviceContext {
-        device: device.raw().handle(),
-        physical: device.physical(),
-        functions,
-    }
-}
-
 fn entered() -> Result<Within> {
     laurus_pe::enter().map_err(|source| Error::UpscalerNotEntered { source })?;
 
     Ok(within_the_upscaler())
 }
 
-fn newest_that_learned(offered: Vec<Version>) -> Option<Version> {
-    offered
-        .into_iter()
-        .map(|version| (numbers_in(&version.name), version))
-        .filter(|(numbers, _)| numbers.first() >= Some(&LEARNED))
-        .max_by(|(one, _), (other, _)| one.cmp(other))
-        .map(|(_, version)| version)
-}
-
-fn numbers_in(name: &str) -> Vec<u32> {
-    name.split('.')
-        .map_while(|part| part.trim().parse().ok())
-        .collect()
-}
-
-unsafe extern "win64" fn told(kind: u32, message: *const u16) {
-    let Some(message) = (unsafe { read_wide(message) }) else {
-        return;
-    };
-
-    tracing::warn!(kind, message, "FSR");
-}
-
-const MOST_OF_A_MESSAGE: usize = 4096;
-
-unsafe fn read_wide(text: *const u16) -> Option<String> {
-    if text.is_null() {
-        return None;
-    }
-
-    let units: Vec<u16> = (0..MOST_OF_A_MESSAGE)
-        .map(|at| unsafe { text.add(at).read_unaligned() })
-        .take_while(|unit| *unit != 0)
-        .collect();
-
-    Some(String::from_utf16_lossy(&units))
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{Version, name_of_the_upscalers_part, newest_that_learned};
-
-    fn offered(names: &[&str]) -> Vec<Version> {
-        (1..)
-            .zip(names)
-            .map(|(id, name)| Version {
-                id,
-                name: (*name).to_owned(),
-            })
-            .collect()
-    }
-
-    #[test]
-    fn the_newest_version_is_taken_by_its_numbers_and_not_by_its_letters() {
-        let newest = newest_that_learned(offered(&["3.1.6", "4.1.2", "4.0.10", "4.0.9"]));
-
-        assert_eq!(newest.expect("a version").name, "4.1.2");
-    }
-
-    #[test]
-    fn a_device_offered_no_version_that_learned_is_given_none() {
-        assert_eq!(newest_that_learned(offered(&["3.1.6", "2.3.4", ""])), None);
-        assert_eq!(newest_that_learned(Vec::new()), None);
-    }
+    use super::{Brand, name_of_the_upscalers_part, parts_of};
 
     #[test]
     fn a_file_that_is_no_part_of_the_upscaler_is_told_from_one() {
         assert_eq!(name_of_the_upscalers_part(b"MZ"), None);
+    }
+
+    #[test]
+    fn each_upscaler_has_parts_of_its_own() {
+        let fsr: Vec<_> = parts_of(Brand::Fsr).collect();
+        let xess: Vec<_> = parts_of(Brand::Xess).collect();
+
+        assert!(!fsr.is_empty());
+        assert!(!xess.is_empty());
+        assert!(fsr.iter().all(|part| !xess.contains(part)));
     }
 }

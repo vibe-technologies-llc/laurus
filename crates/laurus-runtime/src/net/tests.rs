@@ -467,7 +467,7 @@ impl Scratch {
             library: self.0.join("library"),
             settings: self.0.join("settings"),
             saves: self.0.join("saves"),
-            upscaler: self.0.join("fsr"),
+            upscalers: self.0.join("data"),
             packs: self.0.join("packs"),
         }
     }

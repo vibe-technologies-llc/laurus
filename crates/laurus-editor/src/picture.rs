@@ -125,7 +125,7 @@ pub fn taken(
         frames,
         filming,
         hdr: false,
-        upscaler: None,
+        upscalers: None,
         accounts: stands.pane == Some(Pane::Graph),
         peeks_at: None,
         into,

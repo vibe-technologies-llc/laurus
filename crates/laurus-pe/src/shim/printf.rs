@@ -519,6 +519,14 @@ fn deliver<U: Unit>(options: u64, buffer: *mut U, count: usize, text: &[U], secu
     }
 }
 
+pub fn narrow_printed(format: *const c_char, arguments: *const u64) -> Vec<u8> {
+    self::format(
+        terminated(format as *const u8),
+        &mut Arguments::new(arguments),
+        false,
+    )
+}
+
 pub unsafe extern "win64" fn vsprintf(
     options: u64,
     buffer: *mut c_char,

@@ -10,8 +10,8 @@ pub enum Error {
     NoFolder,
     #[error("no folder was named to make a pack of")]
     NothingToPack,
-    #[error("no folder was named that holds AMD's libraries")]
-    NothingToTakeFsrFrom,
+    #[error("no folder was named that holds the libraries of {brand}")]
+    NothingToTakeIn { brand: laurus_runtime::Brand },
     #[error("no file was named to write hills to")]
     NoPicture,
     #[error("a plant is asked for as what and into which file, as laurus plant grass grass.glb")]
@@ -57,7 +57,7 @@ pub enum Error {
     NotASize { word: String },
     #[error("{word} is not an aspect of the picture; laurus aspects lists them")]
     NoSuchAspect { word: String },
-    #[error("{word} is no upscaler; there are fsr and laurus")]
+    #[error("{word} is no upscaler; there are fsr, xess and laurus")]
     NoSuchUpscaler { word: String },
     #[error("{word} is no latency; there are low and usual")]
     NoSuchLatency { word: String },

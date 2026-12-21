@@ -380,16 +380,24 @@ impl Settings {
                 setting.value(&memory.besides)
             };
 
-            if setting == UPSCALER
-                && let Some(reason) = stage.and_then(Stage::fsr_unavailable)
+            let unavailable = stage
+                .and_then(Stage::upscaler_unavailable)
+                .filter(|_| setting == UPSCALER);
+
+            if let Some(unavailable) = unavailable
+                && unavailable.leaves_no_choice()
             {
                 ui.horizontal(|ui| {
                     ui.label(setting.title());
                     ui.strong("Laurus");
-                    ui.weak(reason);
+                    ui.weak(unavailable.reason());
                 });
 
                 continue;
+            }
+
+            if let Some(unavailable) = unavailable {
+                ui.weak(unavailable.reason());
             }
 
             if let Some(value) = row(ui, setting, value) {

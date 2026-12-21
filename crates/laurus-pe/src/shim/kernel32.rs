@@ -19,6 +19,16 @@ const ERROR_MOD_NOT_FOUND: u32 = 126;
 const ERROR_INSUFFICIENT_BUFFER: u32 = 122;
 const ERROR_INVALID_PARAMETER: u32 = 87;
 const ERROR_TIMEOUT: u32 = 1460;
+const ERROR_NOT_SUPPORTED: u32 = 50;
+
+const HEAP_ZERO_MEMORY: u32 = 8;
+const PROCESS_HEAP: usize = 0x7ffd_1000_0000;
+const PAGE_BYTES: u32 = 4096;
+const GRANULE_BYTES: u32 = 65_536;
+const LOWEST_ADDRESS: usize = 0x1_0000;
+const HIGHEST_ADDRESS: usize = 0x7fff_fffe_ffff;
+const RUNS_ON_X64: u16 = 9;
+const KIND_OF_AN_X64: u32 = 8664;
 
 const FORMAT_MESSAGE_ALLOCATE_BUFFER: u32 = 0x100;
 const MODULE_FROM_ADDRESS: u32 = 4;
@@ -60,6 +70,10 @@ unsafe extern "win64" fn acquire_srw_lock_exclusive(lock: *mut usize) {
 
 unsafe extern "win64" fn release_srw_lock_exclusive(lock: *mut usize) {
     unsafe { release(lock) };
+}
+
+unsafe extern "win64" fn try_acquire_srw_lock(lock: *mut usize) -> u8 {
+    u8::from(srw(lock).try_lock().is_some())
 }
 
 unsafe extern "win64" fn sleep_condition_variable_srw(
@@ -255,15 +269,31 @@ unsafe extern "win64" fn get_module_handle_a(name: *const c_char) -> usize {
     }
 }
 
-unsafe extern "win64" fn get_module_handle_ex_w(
+unsafe extern "win64" fn get_module_handle_w(name: *const u16) -> usize {
+    if name.is_null() {
+        return EXECUTABLE_HANDLE;
+    }
+
+    match handle_of(&unsafe { wide(name) }) {
+        0 => {
+            teb::set_last_error(ERROR_MOD_NOT_FOUND);
+            0
+        }
+
+        handle => handle,
+    }
+}
+
+fn module_handle_ex(
     flags: u32,
-    name: *const u16,
+    name: usize,
     handle: *mut usize,
+    named: impl FnOnce() -> String,
 ) -> i32 {
-    let found = match (flags & MODULE_FROM_ADDRESS, name.is_null()) {
+    let found = match (flags & MODULE_FROM_ADDRESS, name == 0) {
         (_, true) => EXECUTABLE_HANDLE,
-        (0, false) => handle_of(&unsafe { wide(name) }),
-        (_, false) => module::containing(name as usize).map_or(0, |module| module.base),
+        (0, false) => handle_of(&named()),
+        (_, false) => module::containing(name).map_or(0, |module| module.base),
     };
 
     unsafe { *handle = found };
@@ -276,6 +306,22 @@ unsafe extern "win64" fn get_module_handle_ex_w(
 
         _ => 1,
     }
+}
+
+unsafe extern "win64" fn get_module_handle_ex_w(
+    flags: u32,
+    name: *const u16,
+    handle: *mut usize,
+) -> i32 {
+    module_handle_ex(flags, name as usize, handle, || unsafe { wide(name) })
+}
+
+unsafe extern "win64" fn get_module_handle_ex_a(
+    flags: u32,
+    name: *const c_char,
+    handle: *mut usize,
+) -> i32 {
+    module_handle_ex(flags, name as usize, handle, || unsafe { narrow(name) })
 }
 
 unsafe extern "win64" fn get_proc_address(module: usize, name: *const c_char) -> usize {
@@ -342,6 +388,76 @@ unsafe extern "win64" fn load_library_ex_a(
 
 unsafe extern "win64" fn load_library_ex_w(name: *const u16, _file: usize, _flags: u32) -> usize {
     load_library(&unsafe { wide(name) })
+}
+
+unsafe extern "win64" fn load_library_w(name: *const u16) -> usize {
+    load_library(&unsafe { wide(name) })
+}
+
+unsafe extern "win64" fn get_process_heap() -> usize {
+    PROCESS_HEAP
+}
+
+unsafe extern "win64" fn heap_alloc(_heap: usize, flags: u32, bytes: usize) -> *mut libc::c_void {
+    match flags & HEAP_ZERO_MEMORY {
+        0 => unsafe { libc::malloc(bytes.max(1)) },
+        _ => unsafe { libc::calloc(1, bytes.max(1)) },
+    }
+}
+
+unsafe extern "win64" fn heap_free(_heap: usize, _flags: u32, memory: *mut libc::c_void) -> i32 {
+    unsafe { libc::free(memory) };
+
+    1
+}
+
+#[repr(C)]
+struct SystemInfo {
+    architecture: u16,
+    reserved: u16,
+    page_bytes: u32,
+    lowest: usize,
+    highest: usize,
+    processors_active: usize,
+    processors: u32,
+    kind: u32,
+    granule_bytes: u32,
+    level: u16,
+    revision: u16,
+}
+
+const _: () = assert!(size_of::<SystemInfo>() == 48);
+
+fn processors() -> u32 {
+    std::thread::available_parallelism()
+        .map_or(1, |count| u32::try_from(count.get()).unwrap_or(u32::MAX))
+        .min(usize::BITS)
+}
+
+unsafe extern "win64" fn get_system_info(info: *mut SystemInfo) {
+    let processors = processors();
+
+    unsafe {
+        info.write(SystemInfo {
+            architecture: RUNS_ON_X64,
+            reserved: 0,
+            page_bytes: PAGE_BYTES,
+            lowest: LOWEST_ADDRESS,
+            highest: HIGHEST_ADDRESS,
+            processors_active: usize::MAX >> (usize::BITS - processors),
+            processors,
+            kind: KIND_OF_AN_X64,
+            granule_bytes: GRANULE_BYTES,
+            level: 0,
+            revision: 0,
+        });
+    }
+}
+
+unsafe extern "win64" fn not_supported() -> i32 {
+    teb::set_last_error(ERROR_NOT_SUPPORTED);
+
+    0
 }
 
 unsafe extern "win64" fn get_system_time_as_file_time(time: *mut u64) {
@@ -524,6 +640,32 @@ pub fn symbols() -> Vec<(&'static str, usize)> {
             release_srw_lock_exclusive as *const () as usize,
         ),
         (
+            "AcquireSRWLockShared",
+            acquire_srw_lock_exclusive as *const () as usize,
+        ),
+        (
+            "ReleaseSRWLockShared",
+            release_srw_lock_exclusive as *const () as usize,
+        ),
+        (
+            "TryAcquireSRWLockExclusive",
+            try_acquire_srw_lock as *const () as usize,
+        ),
+        (
+            "TryAcquireSRWLockShared",
+            try_acquire_srw_lock as *const () as usize,
+        ),
+        ("LoadLibraryW", load_library_w as *const () as usize),
+        ("GetProcessHeap", get_process_heap as *const () as usize),
+        ("HeapAlloc", heap_alloc as *const () as usize),
+        ("HeapFree", heap_free as *const () as usize),
+        ("GetSystemInfo", get_system_info as *const () as usize),
+        ("K32EnumProcessModules", not_supported as *const () as usize),
+        (
+            "K32GetModuleFileNameExW",
+            not_supported as *const () as usize,
+        ),
+        (
             "SleepConditionVariableSRW",
             sleep_condition_variable_srw as *const () as usize,
         ),
@@ -567,6 +709,14 @@ pub fn symbols() -> Vec<(&'static str, usize)> {
         (
             "GetModuleHandleA",
             get_module_handle_a as *const () as usize,
+        ),
+        (
+            "GetModuleHandleW",
+            get_module_handle_w as *const () as usize,
+        ),
+        (
+            "GetModuleHandleExA",
+            get_module_handle_ex_a as *const () as usize,
         ),
         (
             "GetModuleHandleExW",

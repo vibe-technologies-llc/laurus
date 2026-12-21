@@ -6,7 +6,7 @@ use std::{
 };
 
 use laurus_asset::write_whole;
-use laurus_render::{Renderer, name_of_the_upscalers_part, parts_of_the_upscaler};
+use laurus_render::{Brand, Renderer, Vendor, name_of_the_upscalers_part, parts_of};
 
 use crate::{
     error::{Error, Result},
@@ -14,22 +14,23 @@ use crate::{
     stage::Folders,
 };
 
-pub(crate) const FOLDER: &str = "fsr";
-const MOST_BYTES_OF_A_PART: u64 = 64 << 20;
+const MOST_BYTES_OF_A_PART: u64 = 96 << 20;
 const EXTENSION_OF_A_PART: &str = "dll";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum UpscaledBy {
     Fsr,
+    Xess,
     Laurus,
 }
 
 impl UpscaledBy {
-    pub const ALL: [Self; 2] = [Self::Fsr, Self::Laurus];
+    pub const ALL: [Self; 3] = [Self::Fsr, Self::Xess, Self::Laurus];
 
     pub const fn name(self) -> &'static str {
         match self {
             Self::Fsr => "fsr",
+            Self::Xess => "xess",
             Self::Laurus => "laurus",
         }
     }
@@ -37,101 +38,272 @@ impl UpscaledBy {
     pub fn named(word: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|one| one.name() == word)
     }
+
+    pub const fn brand(self) -> Option<Brand> {
+        match self {
+            Self::Fsr => Some(Brand::Fsr),
+            Self::Xess => Some(Brand::Xess),
+            Self::Laurus => None,
+        }
+    }
+
+    pub const fn of(brand: Option<Brand>) -> Self {
+        match brand {
+            Some(Brand::Fsr) => Self::Fsr,
+            Some(Brand::Xess) => Self::Xess,
+            None => Self::Laurus,
+        }
+    }
+
+    pub fn by_default_on(vendor: Vendor) -> [Self; 3] {
+        match vendor {
+            Vendor::Intel => [Self::Xess, Self::Fsr, Self::Laurus],
+
+            Vendor::Amd | Vendor::Nvidia | Vendor::Another(_) => {
+                [Self::Fsr, Self::Xess, Self::Laurus]
+            }
+        }
+    }
 }
 
-pub fn upscaler_for(asked: Option<UpscaledBy>, folders: &Folders) -> Result<Option<PathBuf>> {
-    let preferred =
-        || Preferences::of_this_person(&folders.settings).upscaled_by() != Some(UpscaledBy::Laurus);
+pub const fn folder_of(brand: Brand) -> &'static str {
+    match brand {
+        Brand::Fsr => "fsr",
+        Brand::Xess => "xess",
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Upscalers {
+    pub in_turn: Vec<(Brand, PathBuf)>,
+    pub is_asked_for: bool,
+}
+
+impl Upscalers {
+    pub fn started<E>(
+        &self,
+        mut upscale_with: impl FnMut(Brand, &Path) -> std::result::Result<(), E>,
+    ) -> std::result::Result<Option<Unavailable>, E>
+    where
+        E: std::error::Error + 'static,
+    {
+        let mut refused = None;
+
+        for (brand, folder) in &self.in_turn {
+            match upscale_with(*brand, folder) {
+                Ok(()) => return Ok(None),
+
+                Err(wrong) if self.is_asked_for => return Err(wrong),
+
+                Err(error) => {
+                    tracing::warn!(
+                        error = &error as &dyn std::error::Error,
+                        %brand,
+                        "an upscaler was taken in and is not used"
+                    );
+
+                    refused = Some(Unavailable::Refused(*brand));
+                }
+            }
+        }
+
+        Ok(refused)
+    }
+}
+
+pub fn upscalers_for(
+    asked: Option<UpscaledBy>,
+    vendor: Vendor,
+    folders: &Folders,
+) -> Result<Upscalers> {
+    let preferred = || Preferences::of_this_person(&folders.settings).upscaled_by();
+    let taken_in = |by: UpscaledBy| {
+        let brand = by.brand()?;
+
+        found(brand, folders).map(|folder| (brand, folder))
+    };
 
     match asked {
-        Some(UpscaledBy::Laurus) => Ok(None),
+        Some(asked) => {
+            let in_turn = match asked.brand() {
+                None => Vec::new(),
 
-        Some(UpscaledBy::Fsr) => found(folders)
-            .map(Some)
-            .ok_or_else(|| Error::NoUpscalerTakenIn {
-                folder: folders.upscaler.clone(),
-            }),
+                Some(brand) => vec![(
+                    brand,
+                    found(brand, folders).ok_or_else(|| Error::NoUpscalerTakenIn {
+                        brand,
+                        folder: folders.upscalers.join(folder_of(brand)),
+                    })?,
+                )],
+            };
 
-        None => Ok(found(folders).filter(|_| preferred())),
+            Ok(Upscalers {
+                in_turn,
+                is_asked_for: true,
+            })
+        }
+
+        None => {
+            let in_turn = match preferred() {
+                Some(preferred) => taken_in(preferred).into_iter().collect(),
+                None => UpscaledBy::by_default_on(vendor)
+                    .into_iter()
+                    .filter_map(taken_in)
+                    .collect(),
+            };
+
+            Ok(Upscalers {
+                in_turn,
+                is_asked_for: false,
+            })
+        }
     }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Unavailable {
-    Missing,
-    Refused,
-    Size,
+pub enum Unavailable {
+    NothingTakenIn,
+    Missing(Brand),
+    Refused(Brand),
+    Size(Brand),
 }
 
 impl Unavailable {
     pub const fn reason(self) -> &'static str {
         match self {
-            Self::Missing => "FSR unavailable · Libraries missing",
-            Self::Refused => "FSR unavailable · Device or library error",
-            Self::Size => "FSR unavailable · Unsupported frame size",
+            Self::NothingTakenIn => "FSR and XeSS unavailable · Libraries missing",
+            Self::Missing(Brand::Fsr) => "FSR unavailable · Libraries missing",
+            Self::Missing(Brand::Xess) => "XeSS unavailable · Libraries missing",
+            Self::Refused(Brand::Fsr) => "FSR unavailable · Device or library error",
+            Self::Refused(Brand::Xess) => "XeSS unavailable · Device or library error",
+            Self::Size(Brand::Fsr) => "FSR unavailable · Unsupported frame size",
+            Self::Size(Brand::Xess) => "XeSS unavailable · Unsupported frame size",
         }
+    }
+
+    pub const fn leaves_no_choice(self) -> bool {
+        matches!(self, Self::NothingTakenIn)
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Requested {
+    By(UpscaledBy),
+    ByDefault,
+}
+
 pub(crate) struct Upscaling {
-    pub requested: Option<UpscaledBy>,
-    pub uses_fsr: bool,
+    pub requested: Option<Requested>,
+    pub running: Option<Brand>,
     pub failure: Option<Unavailable>,
-    folder: Option<PathBuf>,
+    taken_in: Vec<(Brand, PathBuf)>,
 }
 
 impl Upscaling {
-    pub fn within(folders: &Folders, preferences: &Preferences) -> Self {
-        let folder = upscaler_for(Some(UpscaledBy::Fsr), folders).ok().flatten();
+    pub fn within(folders: &Folders) -> Self {
+        let taken_in: Vec<_> = Brand::ALL
+            .into_iter()
+            .filter_map(|brand| Some((brand, found(brand, folders)?)))
+            .collect();
 
         Self {
             requested: None,
-            uses_fsr: folder.is_some() && preferences.upscaled_by() != Some(UpscaledBy::Laurus),
-            failure: folder.is_none().then_some(Unavailable::Missing),
-            folder,
+            running: None,
+            failure: taken_in.is_empty().then_some(Unavailable::NothingTakenIn),
+            taken_in,
         }
     }
 
     pub fn follow(&mut self, renderer: &mut Renderer) -> bool {
-        let before = (self.uses_fsr, self.failure);
+        let before = (self.running, self.failure);
 
         match self.requested.take() {
-            Some(UpscaledBy::Laurus) => renderer.upscale_without_fsr(),
+            Some(Requested::By(by)) => {
+                self.start(renderer, by);
+            }
 
-            Some(UpscaledBy::Fsr) if renderer.upscaled_by().is_none() && self.failure.is_none() => {
-                if let Some(folder) = &self.folder
-                    && let Err(error) = renderer.upscale_with(folder)
-                {
-                    tracing::warn!(
-                        error = &error as &dyn std::error::Error,
-                        "FSR could not be started"
-                    );
-                    self.failure = Some(Unavailable::Refused);
+            Some(Requested::ByDefault) => {
+                for by in UpscaledBy::by_default_on(renderer.vendor()) {
+                    let is_taken_in = by
+                        .brand()
+                        .is_none_or(|brand| self.taken_in.iter().any(|(one, _)| *one == brand));
+
+                    if is_taken_in && self.start(renderer, by) {
+                        break;
+                    }
                 }
             }
 
-            None if self.uses_fsr && renderer.upscaled_by().is_none() => {
-                self.failure = Some(Unavailable::Size)
+            None => {
+                if let Some(brand) = self.running
+                    && renderer.upscaled_by().is_none()
+                {
+                    self.failure = Some(Unavailable::Size(brand));
+                }
             }
-
-            _ => {}
         }
 
-        self.uses_fsr = renderer.upscaled_by().is_some();
+        self.running = renderer.upscaled_by().map(|(brand, _)| brand);
 
-        before != (self.uses_fsr, self.failure)
+        before != (self.running, self.failure)
+    }
+
+    fn start(&mut self, renderer: &mut Renderer, by: UpscaledBy) -> bool {
+        let running = renderer.upscaled_by().map(|(brand, _)| brand);
+
+        let Some(brand) = by.brand() else {
+            renderer.upscale_by_laurus();
+
+            return true;
+        };
+
+        if running == Some(brand) {
+            return true;
+        }
+
+        if self.failure == Some(Unavailable::Refused(brand)) {
+            return false;
+        }
+
+        let Some((_, folder)) = self.taken_in.iter().find(|(one, _)| *one == brand) else {
+            if self.failure != Some(Unavailable::NothingTakenIn) {
+                self.failure = Some(Unavailable::Missing(brand));
+            }
+
+            return false;
+        };
+
+        match renderer.upscale_with(brand, folder) {
+            Ok(()) => {
+                self.failure = None;
+
+                true
+            }
+
+            Err(error) => {
+                tracing::warn!(
+                    error = &error as &dyn std::error::Error,
+                    %brand,
+                    "an upscaler could not be started"
+                );
+
+                self.failure = Some(Unavailable::Refused(brand));
+
+                false
+            }
+        }
     }
 }
 
-fn found(folders: &Folders) -> Option<PathBuf> {
+fn found(brand: Brand, folders: &Folders) -> Option<PathBuf> {
     let beside = env::current_exe()
         .ok()
-        .and_then(|program| Some(program.parent()?.join(FOLDER)));
+        .and_then(|program| Some(program.parent()?.join(folder_of(brand))));
 
     beside
         .into_iter()
-        .chain([folders.upscaler.clone()])
-        .find(|folder| parts_of_the_upscaler().all(|part| folder.join(part).is_file()))
+        .chain([folders.upscalers.join(folder_of(brand))])
+        .find(|folder| parts_of(brand).all(|part| folder.join(part).is_file()))
 }
 
 fn read_up_to_a_part(path: &Path) -> io::Result<Option<Vec<u8>>> {
@@ -144,14 +316,14 @@ fn read_up_to_a_part(path: &Path) -> io::Result<Option<Vec<u8>>> {
     Ok((bytes.len() as u64 <= MOST_BYTES_OF_A_PART).then_some(bytes))
 }
 
-pub fn upscaler_taken_in(from: &Path, folders: &Folders) -> Result<PathBuf> {
+pub fn upscaler_taken_in(brand: Brand, from: &Path, folders: &Folders) -> Result<PathBuf> {
     let reading = |path: &Path| {
         let path = path.to_owned();
 
         move |source| Error::ReadingTheUpscaler { path, source }
     };
-    let into = &folders.upscaler;
-    let mut missing: Vec<&'static str> = parts_of_the_upscaler().collect();
+    let into = folders.upscalers.join(folder_of(brand));
+    let mut missing: Vec<&'static str> = parts_of(brand).collect();
     let mut parts = Vec::new();
 
     for entry in fs::read_dir(from).map_err(reading(from))? {
@@ -168,11 +340,11 @@ pub fn upscaler_taken_in(from: &Path, folders: &Folders) -> Result<PathBuf> {
         let Some(bytes) = read_up_to_a_part(&path).map_err(reading(&path))? else {
             continue;
         };
-        let Some(name) = name_of_the_upscalers_part(&bytes) else {
+        let Some((of, name)) = name_of_the_upscalers_part(&bytes) else {
             continue;
         };
 
-        if missing.contains(&name) {
+        if of == brand && missing.contains(&name) {
             missing.retain(|one| *one != name);
             parts.push((name, bytes));
         }
@@ -180,6 +352,7 @@ pub fn upscaler_taken_in(from: &Path, folders: &Folders) -> Result<PathBuf> {
 
     if !missing.is_empty() {
         return Err(Error::PartsOfTheUpscalerMissing {
+            brand,
             from: from.to_owned(),
             missing,
         });
@@ -189,109 +362,8 @@ pub fn upscaler_taken_in(from: &Path, folders: &Folders) -> Result<PathBuf> {
         write_whole(&into.join(name), &[&bytes]).map_err(|source| Error::Asset { source })?;
     }
 
-    Ok(into.clone())
+    Ok(into)
 }
 
 #[cfg(test)]
-mod tests {
-    use std::{
-        env, fs,
-        path::{Path, PathBuf},
-        process,
-    };
-
-    use laurus_render::parts_of_the_upscaler;
-
-    use super::{UpscaledBy, upscaler_for, upscaler_taken_in};
-    use crate::{error::Error, stage::Folders};
-
-    struct Scratch(PathBuf);
-
-    impl Scratch {
-        fn new(named: &str) -> Self {
-            let folder = env::temp_dir().join(format!("laurus-{named}-{}", process::id()));
-
-            fs::create_dir_all(&folder).expect("a folder");
-
-            Self(folder)
-        }
-
-        fn folders(&self) -> Folders {
-            Folders {
-                sources: self.0.join("sources"),
-                library: self.0.join("library"),
-                settings: self.0.join("settings"),
-                saves: self.0.join("saves"),
-                upscaler: self.0.join("fsr"),
-                packs: self.0.join("packs"),
-            }
-        }
-    }
-
-    impl Drop for Scratch {
-        fn drop(&mut self) {
-            fs::remove_dir_all(&self.0).ok();
-        }
-    }
-
-    fn stands_in_for_the_parts(folder: &Path) {
-        fs::create_dir_all(folder).expect("a folder");
-
-        for part in parts_of_the_upscaler() {
-            fs::write(folder.join(part), "MZ").expect("a file");
-        }
-    }
-
-    #[test]
-    fn fsr_is_used_where_it_was_taken_in_unless_one_is_asked_not_to() {
-        let scratch = Scratch::new("upscaler-used");
-        let folders = scratch.folders();
-
-        assert_eq!(upscaler_for(None, &folders).expect("a choice"), None);
-        assert!(matches!(
-            upscaler_for(Some(UpscaledBy::Fsr), &folders),
-            Err(Error::NoUpscalerTakenIn { .. })
-        ));
-
-        stands_in_for_the_parts(&folders.upscaler);
-
-        let here = Some(folders.upscaler.clone());
-
-        assert_eq!(upscaler_for(None, &folders).expect("a choice"), here);
-        assert_eq!(
-            upscaler_for(Some(UpscaledBy::Laurus), &folders).expect("a choice"),
-            None
-        );
-
-        fs::create_dir_all(&folders.settings).expect("a folder");
-        fs::write(
-            folders.settings.join("preferences.toml"),
-            "laurus = \"preferences\"\nversion = 1\nupscaler = \"laurus\"\n",
-        )
-        .expect("a file");
-
-        assert_eq!(upscaler_for(None, &folders).expect("a choice"), None);
-        assert_eq!(
-            upscaler_for(Some(UpscaledBy::Fsr), &folders).expect("a choice"),
-            here
-        );
-    }
-
-    #[test]
-    fn files_that_only_bear_the_names_of_the_upscaler_are_not_taken_in() {
-        let scratch = Scratch::new("upscaler-taken");
-        let folders = scratch.folders();
-        let from = scratch.0.join("downloads");
-
-        stands_in_for_the_parts(&from);
-
-        let refused = upscaler_taken_in(&from, &folders);
-
-        assert!(matches!(
-            refused,
-            Err(Error::PartsOfTheUpscalerMissing { missing, .. })
-                if missing == parts_of_the_upscaler().collect::<Vec<_>>()
-        ));
-        assert!(!folders.upscaler.exists());
-    }
-}
+mod tests;

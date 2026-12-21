@@ -19,7 +19,7 @@ use crate::{
         CROUCH, Change, FULL, HEARD_THROUGH, INVERT, Page, QUALITY, RATE, RUMBLE, SPEED, Setting,
         UPSCALER, WORDS, effort, heard_through, times_larger,
     },
-    upscaling::UpscaledBy,
+    upscaling::{Requested, Unavailable, UpscaledBy},
     verbs::player,
 };
 
@@ -107,13 +107,18 @@ impl Stage {
         self.pads.take_news()
     }
 
-    pub fn fsr_unavailable(&self) -> Option<&'static str> {
-        self.upscaling.failure.map(|why| why.reason())
+    pub fn upscaler_unavailable(&self) -> Option<Unavailable> {
+        self.upscaling.failure
     }
 
     pub fn setting(&self, setting: Setting) -> f32 {
         if setting == UPSCALER {
-            return f32::from(u8::from(!self.upscaling.uses_fsr));
+            let running = UpscaledBy::of(self.upscaling.running);
+
+            return UpscaledBy::ALL
+                .into_iter()
+                .position(|by| by == running)
+                .unwrap_or_default() as f32;
         }
 
         if setting == FULL {
@@ -227,8 +232,11 @@ impl Stage {
             self.preferences.set(setting, value);
 
             if setting == UPSCALER {
-                self.upscaling.requested =
-                    Some(self.preferences.upscaled_by().unwrap_or(UpscaledBy::Fsr));
+                self.upscaling.requested = Some(
+                    self.preferences
+                        .upscaled_by()
+                        .map_or(Requested::ByDefault, Requested::By),
+                );
             }
         }
     }
@@ -348,7 +356,7 @@ mod tests {
             library: folder("library"),
             settings: folder("settings"),
             saves: folder("saves"),
-            upscaler: folder("fsr"),
+            upscalers: folder("data"),
             packs: folder("packs"),
         };
 

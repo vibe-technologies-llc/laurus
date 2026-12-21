@@ -6,7 +6,7 @@ use std::{
 
 use laurus_color::ImageDescription;
 use laurus_platform::Size;
-use laurus_vk::{Account, Canvas, Format, Graph, Recorder, Spot, Timed, Upscaler};
+use laurus_vk::{Account, Brand, Canvas, Format, Graph, Recorder, Spot, Timed, Upscaler};
 
 use crate::{
     culling::{Culled, Culls},
@@ -142,15 +142,15 @@ impl Studio {
         self.peeks_at = spot;
     }
 
-    pub fn upscale_with(&mut self, folder: &Path) -> Result<()> {
-        let upscaler = Upscaler::open(self.gpu.device(), folder)?;
+    pub fn upscale_with(&mut self, brand: Brand, folder: &Path) -> Result<()> {
+        let upscaler = Upscaler::open(self.gpu.device(), brand, folder)?;
 
         self.painter.upscale_with(Some(upscaler));
 
         Ok(())
     }
 
-    pub fn upscaled_by(&self) -> Option<&str> {
+    pub fn upscaled_by(&self) -> Option<(Brand, &str)> {
         self.painter.upscaled_by()
     }
 

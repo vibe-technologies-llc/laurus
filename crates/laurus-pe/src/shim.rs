@@ -1,6 +1,13 @@
+mod concurrency;
+mod d3d12;
+mod devices;
+mod iostream;
 mod kernel32;
 mod msvcp;
 mod printf;
+mod refused;
+mod stdio;
+mod synch;
 mod ucrt;
 mod vcruntime;
 pub mod version;
@@ -24,16 +31,20 @@ pub enum Group {
     Msvcp,
     Version,
     Vulkan,
+    D3d12,
+    Devices,
 }
 
 impl Group {
-    const ALL: [Group; 6] = [
+    const ALL: [Group; 8] = [
         Group::Kernel32,
         Group::Ucrt,
         Group::VcRuntime,
         Group::Msvcp,
         Group::Version,
         Group::Vulkan,
+        Group::D3d12,
+        Group::Devices,
     ];
 
     pub fn of(library: &str) -> Option<Group> {
@@ -47,7 +58,15 @@ impl Group {
             "msvcp140" => Some(Group::Msvcp),
             "version" => Some(Group::Version),
             "vulkan-1" => Some(Group::Vulkan),
+            "d3d12" => Some(Group::D3d12),
+
+            "advapi32" | "setupapi" | "cfgmgr32" | "ole32" | "shlwapi" | "dxgi" => {
+                Some(Group::Devices)
+            }
+
             _ if stem.starts_with("api-ms-win-crt-") => Some(Group::Ucrt),
+            _ if stem.starts_with("api-ms-win-core-") => Some(Group::Kernel32),
+            _ if stem.starts_with("api-ms-win-devices-") => Some(Group::Devices),
             _ => None,
         }
     }
@@ -72,19 +91,33 @@ const SHIM_HANDLE_BASE: usize = 0x7ffe_0000_0000;
 
 type Symbols = HashMap<(Group, &'static str), usize>;
 
+fn served() -> [(Group, Vec<(&'static str, usize)>); 11] {
+    [
+        (Group::Kernel32, kernel32::symbols()),
+        (Group::Kernel32, synch::symbols()),
+        (Group::Ucrt, ucrt::symbols()),
+        (Group::Ucrt, stdio::symbols()),
+        (Group::VcRuntime, vcruntime::symbols()),
+        (Group::Msvcp, msvcp::symbols()),
+        (Group::Msvcp, concurrency::symbols()),
+        (Group::Msvcp, iostream::symbols()),
+        (Group::Version, version::symbols()),
+        (Group::D3d12, d3d12::symbols()),
+        (Group::Devices, devices::symbols()),
+    ]
+}
+
 static SYMBOLS: LazyLock<Symbols> = LazyLock::new(|| {
     let mut symbols = Symbols::new();
 
-    for (group, entries) in [
-        (Group::Kernel32, kernel32::symbols()),
-        (Group::Ucrt, ucrt::symbols()),
-        (Group::VcRuntime, vcruntime::symbols()),
-        (Group::Msvcp, msvcp::symbols()),
-        (Group::Version, version::symbols()),
-    ] {
+    for (group, entries) in served() {
         for (name, address) in entries {
             symbols.insert((group, name), address);
         }
+    }
+
+    for (group, name, address) in refused::symbols() {
+        symbols.entry((group, name)).or_insert(address);
     }
 
     symbols

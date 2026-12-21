@@ -13,6 +13,7 @@ use parking_lot::Mutex;
 
 use crate::{
     binding::Sampler,
+    brand::{Brand, Brands, Vendor},
     calls::Calls,
     compiled::Compiled,
     compiling::Compiling,
@@ -26,9 +27,7 @@ use crate::{
     load::Commands,
     memory::{Allocator, Held, Holding, Image, MemoryUse, Needed, Room, WHOLE_COLOUR_IMAGE},
     queue::{Families, Lane, Queue, Reached, Submission},
-    require::{
-        Capabilities, EXTENSIONS, EXTENSIONS_OF_AN_UPSCALER, Features, TELLS_THE_ROOM_LEFT, missing,
-    },
+    require::{Capabilities, EXTENSIONS, Features, TELLS_THE_ROOM_LEFT, missing},
     retired::{Graveyard, Retired},
     surface::{self, Surface},
     texture::Table,
@@ -73,6 +72,7 @@ impl Kind {
 pub struct Description {
     pub name: String,
     pub kind: Kind,
+    pub vendor: Vendor,
     pub vulkan: Version,
 }
 
@@ -152,6 +152,7 @@ impl Candidate {
                     |name| name.to_string_lossy().into_owned(),
                 ),
                 kind: Kind::of(properties.device_type),
+                vendor: Vendor::of(&properties),
                 vulkan: version,
             },
             capabilities: Capabilities {
@@ -172,7 +173,7 @@ struct Chosen {
     description: Description,
     families: Families,
     tells_the_room_left: bool,
-    takes_an_upscaler: bool,
+    brands_taken: Brands,
     lowering: Lowering,
 }
 
@@ -192,7 +193,7 @@ fn chosen(candidates: Vec<Candidate>) -> Result<Chosen> {
                     .capabilities
                     .extensions
                     .contains(TELLS_THE_ROOM_LEFT),
-                takes_an_upscaler: candidate.capabilities.takes_an_upscaler(),
+                brands_taken: candidate.capabilities.brands_taken(),
                 lowering: candidate.lowering,
             }),
             _ => refused.push(Refused {
@@ -229,7 +230,7 @@ pub(crate) struct Shared {
     retired: Mutex<Graveyard>,
     memory: Mutex<Allocator>,
     tells_the_room_left: bool,
-    takes_an_upscaler: bool,
+    brands_taken: Brands,
     lowering: Lowering,
     latency: LatencyCalls,
     held_to: AtomicU64,
@@ -246,8 +247,8 @@ impl Shared {
         self.physical
     }
 
-    pub(crate) const fn takes_an_upscaler(&self) -> bool {
-        self.takes_an_upscaler
+    pub(crate) const fn takes(&self, brand: Brand) -> bool {
+        self.brands_taken.has(brand)
     }
 
     pub(crate) const fn lowering(&self) -> Lowering {
@@ -627,7 +628,7 @@ impl Device {
             description,
             families,
             tells_the_room_left,
-            takes_an_upscaler,
+            brands_taken,
             lowering,
         } = chosen(candidates)?;
         let lowering = if presenting_to.is_some() {
@@ -649,19 +650,16 @@ impl Device {
             .into_iter()
             .chain(tells_the_room_left.then_some(TELLS_THE_ROOM_LEFT))
             .chain(
-                EXTENSIONS_OF_AN_UPSCALER
-                    .into_iter()
-                    .filter(|_| takes_an_upscaler),
+                brands_taken
+                    .each()
+                    .flat_map(|brand| brand.extensions().iter().copied()),
             )
             .chain(lowering.extensions())
             .map(CStr::as_ptr)
             .collect();
-        let asked_for = if takes_an_upscaler {
-            Features::required().and(Features::of_an_upscaler())
-        } else {
-            Features::required()
-        }
-        .and(lowering.features());
+        let asked_for = Features::required()
+            .and(Features::of_each(brands_taken))
+            .and(lowering.features());
 
         let device = features::while_asking_for(asked_for, |features| {
             let asked = vk::DeviceCreateInfo::default()
@@ -735,7 +733,7 @@ impl Device {
             retired: Mutex::new(Graveyard::default()),
             memory: Mutex::new(Allocator::new(memory_offered)),
             tells_the_room_left,
-            takes_an_upscaler,
+            brands_taken,
             lowering,
             latency,
             held_to: AtomicU64::new(u64::MAX),
@@ -809,6 +807,7 @@ mod tests {
 
     use super::{Candidate, Description, Kind, chosen};
     use crate::{
+        brand::Vendor,
         error::{Error, Refused},
         latency::Lowering,
         queue::Families,
@@ -822,6 +821,7 @@ mod tests {
             description: Description {
                 name: name.to_owned(),
                 kind,
+                vendor: Vendor::Amd,
                 vulkan: Version::new(1, 4, 0),
             },
             capabilities: Capabilities {

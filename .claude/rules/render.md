@@ -434,9 +434,9 @@ world it must eventually hold, not for the test scene in front of it.
   a slope (`SamplerAnisotropy`, or every floor is a blur), and `GeometryShader`, which no one uses
   but without which a fragment is not told its triangle: `REQUIRED`. Beside them, a compute shader adds up over
   its subgroup (`SumsOverSubgroups`), which compacts what is drawn. What is merely useful is optional: what
-  FSR 4 asks for is enabled whole where a device has it (`OF_AN_UPSCALER`, `upscaling.md`), so is what keeps
-  latency low (`Lowering`, *Latency* below), and mesh shaders, present timing and HDR metadata are probed when their
-  code lands.
+  FSR 4 and XeSS ask for is enabled whole where a device has it (`OF_FSR`, `OF_XESS`, `upscaling.md`), so is what
+  keeps latency low (`Lowering`, *Latency* below), and mesh shaders, present timing and HDR metadata are probed when
+  their code lands.
 - **Passed over of what 1.4 offers**, each measured or read on RADV:
   - Copying pictures from the host without staging: the 1.9 GB of Bistro's textures land 55 ms
     sooner of a second, one thread laying them out at 7 GB/s; it takes 64 MB more of the device and a

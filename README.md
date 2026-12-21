@@ -12,7 +12,8 @@ built in its editor, and a game has a menu for its graphics, sound and controls 
   path traced from it on Vulkan. There is no raster lighting path.
 - **Colour**: one wide-gamut working space end to end and a surface that tells the compositor
   what its pixels are, for correct wide-gamut and HDR output on Wayland.
-- **Upscaling**: AMD's FSR 4 on cards that run it, on Linux too, and an upscaler of its own elsewhere.
+- **Upscaling**: AMD's FSR 4 and Intel's XeSS on cards that run them, on Linux too, the card's own maker's first,
+  and an upscaler of its own elsewhere.
 - **Scale**: worlds are streamed against budgets; a frame's cost follows what is seen.
 - **Editor and scripting**: an editor on the same renderer, and rhai behind a scripting seam.
 - **Platforms**: Linux on Wayland and PipeWire first; Windows to follow.
@@ -46,7 +47,8 @@ GPU, a compositor or a sound server, which a hosted runner has none of.
 
 - `LAURUS_GPU`, `LAURUS_HOSTED_COMPOSITOR` and `LAURUS_HOSTED_SOUND` set to `skip` pass over the
   tests that need a GPU, a compositor or a sound server
-- `LAURUS_FSR` names the folder the tests look for AMD's FSR libraries in, before the data folder
+- `LAURUS_FSR` names the folder the tests look for AMD's FSR libraries in, before the data folder, and
+  `LAURUS_XESS` the one for Intel's XeSS library
 - `LAURUS_FUZZ` is how long each target is fuzzed, as `30s`, `10m` or `1h`, or how many inputs it is
   given, and `LAURUS_FUZZ_SEED` where its dice begin; `LAURUS_FUZZ_INPUT` names one input to give it
   instead. `cargo xtask fuzz` sets the three, and the fuzzer sets `LAURUS_FUZZ_WITHIN` for itself
@@ -79,7 +81,9 @@ scene's views. Without a scene the window shows a test pattern.
 AMD's FSR 4 is not part of the repository either. Download the signed libraries of
 [FidelityFX SDK 2.4.0](https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK), then
 `cargo run --release -p laurus -- fsr <folder>` takes the two it needs in from where they are, and
-every scene is upscaled by them from then on.
+every scene is upscaled by them from then on. Intel's XeSS is taken in the same way from the `bin`
+folder of [XeSS SDK 3.0.2](https://github.com/intel/xess/releases) by
+`cargo run --release -p laurus -- xess <folder>`. Where both are, the card's maker says which runs first.
 
 ## Layout
 

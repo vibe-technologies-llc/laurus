@@ -32,7 +32,7 @@ use crate::{
         bytes_of_scratch, sizes_of_a_top,
     },
     swapchain::{Frame, NOTHING_DRAWN, Presented},
-    upscaled::Handed,
+    upscaled::{Handed, Lent, Takes},
 };
 
 const FRAMES_IN_FLIGHT: usize = 2;
@@ -697,16 +697,23 @@ impl Work<'_> {
             ],
             Does::Compute { .. } => Vec::new(),
 
-            Does::Upscale(upscales) => vec![
-                own("light", upscales.light, Use::HANDED_OVER),
-                own("depth", upscales.depth, Use::HANDED_OVER),
-                own("motion", upscales.motion, Use::HANDED_OVER),
-                own(
-                    "shown",
-                    upscales.into,
-                    Use::HANDED_OVER.and_what_is_there(false),
-                ),
-            ],
+            Does::Upscale(upscales) => {
+                let handed_in = match upscales.with.takes() {
+                    Takes::InGeneral => Use::HANDED_OVER,
+                    Takes::ToBeSampled => Use::sampled_at(vk::PipelineStageFlags2::COMPUTE_SHADER),
+                };
+
+                vec![
+                    own("light", upscales.light, handed_in),
+                    own("depth", upscales.depth, handed_in),
+                    own("motion", upscales.motion, handed_in),
+                    own(
+                        "shown",
+                        upscales.into,
+                        Use::HANDED_OVER.and_what_is_there(false),
+                    ),
+                ]
+            }
 
             Does::Raster {
                 onto,
@@ -1797,7 +1804,7 @@ impl Recorder {
 
                 Does::Upscale(upscales) => {
                     let image_of = |resource: usize| match place_of(resource) {
-                        Some(Place::Image { raw, .. }) => Ok(raw),
+                        Some(Place::Image { raw, view, .. }) => Ok(Lent { image: raw, view }),
                         _ => Err(Error::NotUpscaledFrom),
                     };
                     let handed = Handed {

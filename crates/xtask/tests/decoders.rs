@@ -201,11 +201,19 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
     ("laurus-pe/src/image.rs", TriedBy(LIBRARIES_OF_OTHERS)),
     ("laurus-pe/src/module.rs", TriedBy(LIBRARIES_OF_OTHERS)),
     (
+        "laurus-pe/src/shim/d3d12.rs",
+        LeftOut(VouchedForByItsDigest),
+    ),
+    (
         "laurus-pe/src/shim/kernel32.rs",
         LeftOut(VouchedForByItsDigest),
     ),
     (
         "laurus-pe/src/shim/printf.rs",
+        LeftOut(VouchedForByItsDigest),
+    ),
+    (
+        "laurus-pe/src/shim/stdio.rs",
         LeftOut(VouchedForByItsDigest),
     ),
     (
@@ -273,7 +281,14 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
         "laurus-vk/src/compiled.rs",
         TriedBy(&["pipelines_stored_as_any_bytes_are_what_was_written_or_compiled_again"]),
     ),
-    ("laurus-vk/src/upscaler.rs", LeftOut(VouchedForByItsDigest)),
+    (
+        "laurus-vk/src/upscaler/fsr.rs",
+        LeftOut(VouchedForByItsDigest),
+    ),
+    (
+        "laurus-vk/src/upscaler/xess.rs",
+        LeftOut(VouchedForByItsDigest),
+    ),
     ("laurus-wayland/src/clipboard.rs", LeftOut(AnyLettersWillDo)),
     (
         "laurus-wayland/src/described.rs",
