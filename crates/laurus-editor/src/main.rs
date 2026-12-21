@@ -69,6 +69,7 @@ mod scripts;
 mod settings;
 #[cfg(target_os = "linux")]
 mod shaping;
+mod speaking;
 #[cfg(target_os = "linux")]
 mod tiling;
 #[cfg(target_os = "linux")]

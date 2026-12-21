@@ -11,7 +11,7 @@ use std::{
 };
 
 use laurus_asset::files;
-use laurus_runtime::MANIFEST;
+use laurus_runtime::{MANIFEST, is_a_table_of_words};
 
 use crate::glyph::Icon;
 
@@ -72,6 +72,10 @@ impl Kind {
     ];
 
     pub fn of(path: &Path) -> Option<Self> {
+        if is_a_table_of_words(path) {
+            return None;
+        }
+
         match path.extension()?.to_str()?.to_ascii_lowercase().as_str() {
             "toml" if !IS_NO_SCENE.contains(&path.file_name()?.to_str()?) => Some(Self::Scene),
             "gltf" | "glb" => Some(Self::Model),
@@ -353,6 +357,15 @@ mod tests {
         assert_eq!(files.of(Kind::Video).count(), 2);
 
         fs::remove_dir_all(&folder).ok();
+    }
+
+    #[test]
+    fn a_table_of_words_is_no_scene_and_a_scene_called_as_one_is() {
+        let kind = |file: &str| Kind::of(file.as_ref());
+
+        assert_eq!(kind("market/words/ar.toml"), None);
+        assert_eq!(kind("market/words/hall.toml"), Some(Kind::Scene));
+        assert_eq!(kind("market/ar.toml"), Some(Kind::Scene));
     }
 
     #[test]

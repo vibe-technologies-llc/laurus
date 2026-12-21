@@ -575,6 +575,17 @@ itself is `2d.md`).
   (`a_field_a_style_gives_is_shown_as_the_styles_and_one_said_here_is_left_to_it_by_a_button`). Styles are walked by the same
   `Styles::worn` the game goes by, over the scene as written, for one wearer chosen alone; what is missing is said under
   `wears`.
+- **A key says beneath itself what it says** in the language the view is looked at in, with the values beside it, and in the
+  colour of a warning when no table has it or only another language does
+  (`the_inspector_shows_what_a_key_says_in_the_language_the_view_is_looked_at_in`). Which fields are keys, `is_a_key` says.
+  egui has no letters of most scripts and does not run right to left, so words it cannot write are inked by the game's own
+  shaping and fonts (`Stage::inks`) and shown as a picture (`Speaking`). While a key is typed the keys of the tables are
+  offered under it with what they say, taken by a press or by the arrows and Enter (`panels/spoken.rs`,
+  `keys_are_offered_as_one_types_and_taken_by_a_press_or_by_the_keyboard`).
+- **The view speaks the language chosen under Display**, that of the project unless said; it is the bench's and not the
+  scene's, holds while the game plays too, and no person's setting changes with it. What a table lacks beside the others is said among
+  the messages as it is read (`Tells`, `keys_missing_in_a_language_are_listed_among_the_messages`), which a game played
+  alone keeps to itself. A table is edited as a file, and is no scene among them (`is_a_table_of_words`).
 - **While a game plays, what it has made of a thing stands beside what the scene says** (`Beside`), in `SUCCESS`, each with
   a Keep: a field, a variable of a script as it runs, a part, all of the entity, and what the game made
   that the scene does not have. Keeping is a deed of the document, undone while it plays too
@@ -769,8 +780,8 @@ layout stored before it gets it there (`ADDED_LATER`).
   names of what has no words among them, and the words a clip rect cut sideways (`cut_short`).
   `editor/tests/looks.rs` holds the look to its rules with them, at every window and scale it promises.
 - `laurus-editor <scene> --picture file.png [--size WxH] [--scale times] [--selects entity] [--shapes brush] [--pane name]
-  [--peeks pass.picture] [--picks part.colour] [--script file.rhai] [--plays] [--project] [--hub]` draws it into a file, with a brush held over the middle of the view, a pane brought to the
-  front, a script open in its pane, a picture of the graph chosen in its pane, the picker open over a colour of what is selected, the scene played for a second first,
+  [--peeks pass.picture] [--picks part.colour] [--script file.rhai] [--plays] [--project] [--hub] [--language code]` draws it into a file, with a brush held over the middle of the view, a pane brought to the
+  front, a script open in its pane, a picture of the graph chosen in its pane, the picker open over a colour of what is selected, the scene played for a second first, in a language of its tables,
   the project's settings open over it or the hub instead of the scene, with what this person's editor remembers read and never written (`recalling`),
   at as many pixels a point as a display would ask for.
   Every change to how it looks is looked at this way, drawn as a window that draws its own title bar.

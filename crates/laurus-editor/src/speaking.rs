@@ -1,0 +1,122 @@
+use std::collections::BTreeMap;
+
+use egui::{Color32, ColorImage, Context, TextureHandle, TextureOptions};
+use laurus_runtime::{Answer, Inked, Language, Speech, SpokenIn, Stage, values_read};
+use laurus_scene::Written;
+
+use crate::look;
+
+const WORDS: &str = "words";
+const KEY: &str = "key";
+const GIVEN: &str = "given";
+const FIELD: &str = "field";
+const HINT_KEY: &str = "hint_key";
+
+pub struct Drawn {
+    pub texture: TextureHandle,
+    pub runs_left: bool,
+}
+
+#[derive(Default)]
+pub struct Speaking {
+    pub looked_at_in: Option<Language>,
+    pub speech: Speech,
+    drawn: BTreeMap<String, Drawn>,
+    drawn_at: f32,
+}
+
+pub fn is_a_key(part: &str, field: &str) -> bool {
+    [(WORDS, KEY), (FIELD, HINT_KEY)].contains(&(part, field))
+}
+
+fn said<'a>(written: &'a Written, part: &str, field: &str) -> Option<&'a str> {
+    written.parts.get(part)?.get(field)?.as_str()
+}
+
+fn image_of(inked: &Inked) -> ColorImage {
+    let pixels = inked
+        .pixels
+        .iter()
+        .map(|[red, green, blue, covers]| {
+            Color32::from_rgba_premultiplied(*red, *green, *blue, *covers)
+        })
+        .collect();
+
+    ColorImage::new(inked.size.map(|side| side as usize), pixels)
+}
+
+impl Speaking {
+    pub const fn spoken_in(&self) -> SpokenIn {
+        match self.looked_at_in {
+            Some(language) => SpokenIn::This(language),
+            None => SpokenIn::WhatThePersonChose,
+        }
+    }
+
+    pub fn says(&self, key: &str, given: &str) -> Answer {
+        let values = values_read(given).unwrap_or_default();
+
+        self.speech.says(key, &values)
+    }
+
+    pub fn drawn(&self, says: &str) -> Option<&Drawn> {
+        self.drawn.get(says)
+    }
+
+    pub fn follows(
+        &mut self,
+        stage: &mut Stage,
+        foremost: Option<&Written>,
+        (context, points_a_pixel): (&Context, f32),
+    ) {
+        let speech = stage.speech_as_asked();
+
+        if self.speech != speech || self.drawn_at != points_a_pixel {
+            self.looked_at_in = self
+                .looked_at_in
+                .filter(|language| speech.languages_of_the_game().contains(language));
+            self.speech = speech;
+            self.drawn_at = points_a_pixel;
+            self.drawn.clear();
+        }
+
+        let shown: Vec<String> = foremost
+            .into_iter()
+            .flat_map(|written| {
+                let given = said(written, WORDS, GIVEN).unwrap_or_default();
+
+                [(WORDS, KEY, given), (FIELD, HINT_KEY, "")]
+                    .into_iter()
+                    .filter_map(|(part, field, given)| {
+                        self.says(said(written, part, field)?, given).says
+                    })
+            })
+            .filter(|says| !says.is_ascii())
+            .collect();
+
+        self.drawn.retain(|says, _| shown.contains(says));
+
+        for says in shown {
+            if self.drawn.contains_key(&says) {
+                continue;
+            }
+
+            let inked = stage.inks(&says, look::BODY / points_a_pixel);
+
+            if inked.size.contains(&0) {
+                continue;
+            }
+
+            let texture =
+                context.load_texture("what a key says", image_of(&inked), TextureOptions::NEAREST);
+
+            self.drawn.insert(
+                says,
+                Drawn {
+                    texture,
+                    runs_left: inked.runs_left,
+                },
+            );
+        }
+    }
+}

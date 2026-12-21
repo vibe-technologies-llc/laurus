@@ -21,10 +21,12 @@ use crate::{
     panels::{
         beside::{self, InTheGame, Keeps, value_row},
         picker,
+        spoken::{Keys, what_a_key_says},
         tree::glyph_of,
         viewport::Sight,
         worn::{self, Pressed, Worn},
     },
+    speaking::is_a_key,
 };
 
 const LABEL_SHARE: f32 = 0.36;
@@ -33,6 +35,7 @@ const NARROWEST_AXIS: f32 = 52.0;
 const FILE: &str = "file";
 pub const OPENS_THE_SCRIPT: &str = "Open the script";
 const SCRIPT: &str = "script";
+const GIVEN: &str = "given";
 const PARENT: &str = "Parent";
 const FARTHEST: f64 = 1e7;
 const THINNEST: f64 = 1e-4;
@@ -791,6 +794,19 @@ fn fields(
             None => row(ui, part, field, &value, alike, whole, bench).map(To::This),
         };
 
+        if let Value::Text(key) = &value
+            && alike
+            && !key.is_empty()
+            && is_a_key(part, field.name)
+        {
+            let given = match shown.value(GIVEN) {
+                Some((Value::Text(given), _)) => given,
+                _ => String::new(),
+            };
+
+            what_a_key_says(ui, &bench.speaking, key, &given, width_of_a_label(ui));
+        }
+
         if let Some(value) = to {
             change = Some(Change {
                 part,
@@ -1218,6 +1234,7 @@ fn edited(
                         .then_some(bench.document.as_ref())
                         .flatten()
                         .map(|document| &document.scene().entities),
+                    is_a_key: is_a_key(part, name),
                     called: look::spoken(called),
                 },
                 bench,
@@ -1261,6 +1278,7 @@ struct Offers<'a> {
     files: Option<FieldOfAFile>,
     names: Vec<&'a str>,
     entities: Option<&'a BTreeMap<Id, Written>>,
+    is_a_key: bool,
     called: String,
 }
 
@@ -1322,6 +1340,10 @@ fn text(ui: &mut Ui, held: &str, offers: &Offers<'_>, bench: &Bench) -> Option<V
         FontId::proportional(look::BODY),
         ui.visuals().widgets.inactive.text_color(),
     );
+    let keys = offers
+        .is_a_key
+        .then(|| Keys::offered(ui, &bench.speaking, field, (&typed, held)))
+        .flatten();
     let edit = TextEdit::singleline(&mut typed)
         .id(field)
         .margin(margin)
@@ -1353,6 +1375,12 @@ fn text(ui: &mut Ui, held: &str, offers: &Offers<'_>, bench: &Bench) -> Option<V
         if response.lost_focus() && typed != held {
             picked = Some(typed);
         }
+    }
+
+    if let Some(key) = keys.and_then(|keys| keys.taken(ui, &bench.speaking, &response)) {
+        ui.data_mut(|data| data.remove_temp::<String>(salt));
+        ui.memory_mut(|memory| memory.surrender_focus(field));
+        picked = Some(key);
     }
 
     if !offers.names.is_empty() {

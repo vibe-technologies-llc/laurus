@@ -1,0 +1,188 @@
+use std::fs;
+
+use laurus_platform::Key;
+use tracing::subscriber::with_default;
+use tracing_subscriber::{layer::SubscriberExt as _, registry};
+
+use super::{Driven, id};
+use crate::log::Messages;
+
+const SCENE: &str = "laurus = \"scene\"
+version = 1
+
+[entities.title]
+panel = { stands = \"top\", wide = 400.0, high = 60.0 }
+words = { key = \"stall.title\" }
+
+[entities.coins]
+panel = { stands = \"left\", wide = 400.0, high = 60.0 }
+words = { key = \"coins\", given = \"coins = 2\" }
+
+[entities.lost]
+panel = { stands = \"right\", wide = 400.0, high = 60.0 }
+words = { key = \"nowhere\" }
+
+[entities.name]
+panel = { stands = \"bottom\", wide = 400.0, high = 60.0 }
+words = {}
+field = { hint_key = \"only.english\" }
+
+[entities.view]
+place.at = [0.0, 1.0, 6.0]
+view = {}
+";
+const PROJECT: &str = "laurus = \"project\"
+version = 2
+name = \"Market\"
+opens = \"scene.toml\"
+language = \"en\"
+fonts.arabic = \"fonts/arabic.ttf\"
+";
+const IN_ENGLISH: &str = "laurus = \"words\"
+version = 1
+
+stall.title = \"Fruit\"
+stall.leave = \"Leave the stall\"
+coins = { one = \"{coins} coin\", other = \"{coins} coins\" }
+only.english = \"Your name\"
+";
+const IN_ARABIC: &str = "laurus = \"words\"
+version = 1
+
+stall.title = \"فاكهة\"
+stall.leave = \"مغادرة\"
+coins = { zero = \"لا عملات\", one = \"عملة\", two = \"عملتان\", few = \"{coins} عملات\", many = \"{coins} عملة\", other = \"{coins} عملة\" }
+";
+const FEW_ARABIC: &[u8] =
+    include_bytes!("../../../../laurus-interface/src/speech/fonts/few-arabic.ttf");
+
+impl Driven {
+    fn at_a_stall(named: &str) -> Option<Self> {
+        Self::with(named, |folder| {
+            for within in ["words", "fonts"] {
+                fs::create_dir_all(folder.join(within)).expect("a folder");
+            }
+
+            for (file, says) in [
+                ("scene.toml", SCENE),
+                ("project.toml", PROJECT),
+                ("words/en.toml", IN_ENGLISH),
+                ("words/ar.toml", IN_ARABIC),
+            ] {
+                fs::write(folder.join(file), says).expect("a file");
+            }
+
+            fs::write(folder.join("fonts/arabic.ttf"), FEW_ARABIC).expect("a font");
+        })
+    }
+
+    fn is_told_of(&mut self, word: &str) -> Vec<String> {
+        self.editor.bench.choose(&id(word), false);
+
+        for _ in 0..3 {
+            self.frame(&[]);
+        }
+
+        self.said().into_iter().map(str::to_owned).collect()
+    }
+
+    fn key_of(&self, word: &str) -> Option<String> {
+        match self.document().scene().entities[&id(word)].parts["words"].get("key") {
+            Some(key) => key.as_str().map(str::to_owned),
+            None => None,
+        }
+    }
+}
+
+fn has(said: &[String], sought: &str) -> bool {
+    said.iter().any(|said| said == sought)
+}
+
+#[test]
+fn the_inspector_shows_what_a_key_says_in_the_language_the_view_is_looked_at_in() {
+    let Some(mut driven) = Driven::at_a_stall("spoken") else {
+        return;
+    };
+
+    assert!(has(&driven.is_told_of("title"), "Fruit"));
+    assert!(has(&driven.is_told_of("coins"), "2 coins"));
+    assert!(has(
+        &driven.is_told_of("lost"),
+        "No table of words says this key"
+    ));
+
+    let of_the_field = driven.is_told_of("name");
+
+    assert!(has(&of_the_field, "Your name"));
+
+    driven.click_on("Display");
+    driven.click_on("Language");
+    driven.click_on("Arabic");
+
+    assert_eq!(driven.editor.bench.speaking.looked_at_in, Some("ar"));
+
+    let of_the_title = driven.is_told_of("title");
+    let is_drawn = driven.editor.bench.speaking.drawn("فاكهة").is_some();
+
+    assert!(has(&of_the_title, "فاكهة"), "{of_the_title:?}");
+    assert!(is_drawn);
+    assert_eq!(driven.stage.speech_as_asked().language(), "ar");
+
+    assert!(has(&driven.is_told_of("coins"), "عملتان"));
+    assert!(has(
+        &driven.is_told_of("name"),
+        "Not said in Arabic, shown in English"
+    ));
+}
+
+#[test]
+fn keys_are_offered_as_one_types_and_taken_by_a_press_or_by_the_keyboard() {
+    let Some(mut driven) = Driven::at_a_stall("offered-keys") else {
+        return;
+    };
+
+    driven.is_told_of("title");
+    driven.writes_over("stall.title", "stall.");
+
+    let offered = driven.is_told_of("title");
+
+    assert!(has(&offered, "stall.leave"), "{offered:?}");
+    assert!(has(&offered, "Leave the stall"));
+    assert!(!has(&offered, "only.english"));
+
+    let at = driven.finds("stall.leave").expect("a key offered");
+
+    driven.click(at);
+    driven.frame(&[]);
+
+    assert_eq!(driven.key_of("title").as_deref(), Some("stall.leave"));
+    assert!(has(&driven.is_told_of("title"), "Leave the stall"));
+
+    driven.writes_over("stall.leave", "only");
+    driven.press(Key::ArrowDown);
+    driven.press(Key::Enter);
+    driven.frame(&[]);
+
+    assert_eq!(driven.key_of("title").as_deref(), Some("only.english"));
+}
+
+#[test]
+fn keys_missing_in_a_language_are_listed_among_the_messages() {
+    let messages = Messages::default();
+    let driven = with_default(registry().with(messages.clone()), || {
+        Driven::at_a_stall("missing-keys")
+    });
+
+    if driven.is_none() {
+        return;
+    }
+
+    let said: Vec<String> = messages
+        .among(0..messages.count())
+        .into_iter()
+        .map(|message| message.said)
+        .filter(|said| said.contains("only.english"))
+        .collect();
+
+    assert_eq!(said, ["`only.english` is said in `en` and not in `ar`"]);
+}

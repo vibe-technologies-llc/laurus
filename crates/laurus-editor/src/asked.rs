@@ -5,6 +5,7 @@ use std::{
 
 use laurus_platform::Key;
 use laurus_render::Aspect;
+use laurus_runtime::{Language, settings::understood};
 
 use crate::{
     dock::Pane,
@@ -23,7 +24,7 @@ pub const HELP: &str = "laurus-editor [scene]
 laurus-editor <scene> --picture file.png [--size WxH] [--scale times]
               [--selects entity] [--shows aspect] [--shapes brush] [--pane name]
               [--script file.rhai] [--peeks pass.picture] [--picks part.colour]
-              [--plays] [--project]
+              [--plays] [--project] [--language code]
               [--hub] [--clicks X,Y] [--holds X,Y] [--points X,Y] [--presses key]
               [--types text]
 laurus-editor --mcp [project]
@@ -43,6 +44,7 @@ the sources is open in the scripts pane, and with --plays the scene has played f
 With --peeks the graph pane is in front and the view shows one picture of the frame as it
 was right after the pass that wrote it, named as that pane names it: surface.diffuse.
 With --picks the picker of one of the colours the selected entity has is open: panel.colour.
+With --language the view speaks that language, by its code: en, pl, ar.
 With --project the settings of its project are open. With --hub the scene is not opened
 and the start is shown instead, with the projects opened before, as the editor started with
 nothing shows it. With --scale a point of the
@@ -77,6 +79,7 @@ pub struct Stands {
     pub peeks: Option<String>,
     pub picks: Option<String>,
     pub script: Option<String>,
+    pub language: Option<Language>,
     pub plays: bool,
     pub project: bool,
     pub hub: bool,
@@ -184,6 +187,13 @@ impl Asked {
                 "--script" => {
                     stands.script = Some(value()?);
                     stands.pane = Some(Pane::Scripts);
+                }
+
+                "--language" => {
+                    let asked = value()?;
+
+                    stands.language =
+                        Some(understood(&asked).ok_or(Error::NoSuchLanguage { word: asked })?);
                 }
 
                 "--peeks" => {
@@ -322,7 +332,7 @@ mod tests {
     #[test]
     fn a_picture_takes_its_options_in_any_order() {
         assert_eq!(
-            asked("--size 64x32 a/b.toml --picture b.png --selects lamp --shows normals --shapes paint --pane costs --script door.rhai --plays --project --hub --peeks surface.diffuse --picks panel.colour --scale 1.5").unwrap(),
+            asked("--size 64x32 a/b.toml --picture b.png --selects lamp --shows normals --shapes paint --pane costs --script door.rhai --plays --project --hub --peeks surface.diffuse --picks panel.colour --scale 1.5 --language ar_EG").unwrap(),
             Asked::Picture {
                 scene: PathBuf::from("a/b.toml"),
                 size: [64, 32],
@@ -335,6 +345,7 @@ mod tests {
                     peeks: Some("surface.diffuse".to_owned()),
                     picks: Some("panel.colour".to_owned()),
                     script: Some("door.rhai".to_owned()),
+                    language: Some("ar"),
                     plays: true,
                     project: true,
                     hub: true,
@@ -385,6 +396,10 @@ mod tests {
         assert!(matches!(
             asked("bistro --shapes dig"),
             Err(Error::NoSuchBrush { word }) if word == "dig"
+        ));
+        assert!(matches!(
+            asked("bistro --language klingon"),
+            Err(Error::NoSuchLanguage { word }) if word == "klingon"
         ));
         assert!(matches!(
             asked("bistro --pane doors"),

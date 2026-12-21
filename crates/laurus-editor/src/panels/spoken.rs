@@ -1,0 +1,254 @@
+use egui::{
+    Area, FontId, Frame, Id as Salt, Key, Modifiers, Order, PointerButton, Rect, Response,
+    RichText, ScrollArea, Sense, Ui, pos2, vec2,
+};
+use laurus_runtime::{Lack, settings::name_of_a_language};
+
+use crate::{
+    look::{self, Marked},
+    speaking::Speaking,
+};
+
+const ROWS_OFFERED: f32 = 8.0;
+const MOST_OFFERED: usize = 200;
+const LABEL_SHARE: f32 = 0.5;
+const STEPS: [(Key, isize); 2] = [(Key::ArrowDown, 1), (Key::ArrowUp, -1)];
+
+#[derive(Clone, Copy, Default)]
+struct PointedOut(Option<usize>);
+
+fn is_an_isolate(letter: char) -> bool {
+    ('\u{2066}'..='\u{2069}').contains(&letter)
+}
+
+fn has_the_letters_of(ui: &Ui, says: &str) -> bool {
+    let seen: String = says
+        .chars()
+        .filter(|letter| !is_an_isolate(*letter) && !letter.is_whitespace())
+        .collect();
+    let font = FontId::proportional(look::BODY);
+
+    ui.fonts_mut(|fonts| fonts.has_glyphs(&font, &seen))
+}
+
+fn lacks_of(lacks: &[Lack]) -> Option<String> {
+    lacks.iter().find_map(|lack| match lack {
+        Lack::Nowhere => Some("No table of words says this key".to_owned()),
+
+        Lack::SaidIn { language, instead } => Some(format!(
+            "Not said in {}, shown in {}",
+            name_of_a_language(language),
+            name_of_a_language(instead)
+        )),
+
+        Lack::Ungiven { .. } | Lack::MakesNoSense => None,
+    })
+}
+
+pub fn what_a_key_says(ui: &mut Ui, speaking: &Speaking, key: &str, given: &str, label: f32) {
+    let answer = speaking.says(key, given);
+    let across = ui.available_width();
+    let beside_the_label = |ui: &mut Ui| {
+        let (row, response) = ui.allocate_exact_size(vec2(across, look::CONTROL), Sense::hover());
+
+        (row.with_min_x(row.left() + label + look::GAP), response)
+    };
+
+    if let Some(says) = &answer.says {
+        let (within, response) = beside_the_label(ui);
+
+        look::named(ui, &response, says);
+        writes(ui, speaking, within, says);
+        response.on_hover_text(format!(
+            "What {key} says in {}",
+            name_of_a_language(speaking.speech.language())
+        ));
+    }
+
+    if let Some(lacks) = lacks_of(&answer.lacks) {
+        let (within, response) = beside_the_label(ui);
+
+        if look::name(ui, within, &lacks, look::WARNING) {
+            response.on_hover_text(lacks);
+        }
+    }
+}
+
+fn writes(ui: &Ui, speaking: &Speaking, within: Rect, says: &str) {
+    if has_the_letters_of(ui, says) {
+        look::name(ui, within, says, look::DIM);
+
+        return;
+    }
+
+    let Some(drawn) = speaking.drawn(says) else {
+        return;
+    };
+
+    let pixels_a_point = ui.pixels_per_point();
+    let size = drawn.texture.resolution_vec2() / pixels_a_point;
+    let left = if drawn.runs_left {
+        within.right() - size.x
+    } else {
+        within.left()
+    };
+
+    let at = [left, within.center().y - size.y * 0.5]
+        .map(|part| (part * pixels_a_point).round() / pixels_a_point);
+
+    ui.painter_at(within).image(
+        drawn.texture.id(),
+        Rect::from_min_size(pos2(at[0], at[1]), size),
+        Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
+        look::DIM,
+    );
+}
+
+fn offered<'a>(speaking: &'a Speaking, typed: &str, held: &str) -> Vec<&'a str> {
+    let sought = if typed == held { "" } else { typed };
+    let mut offered: Vec<&str> = speaking
+        .speech
+        .keys()
+        .into_iter()
+        .filter(|key| key.contains(sought) && *key != typed)
+        .collect();
+
+    offered.sort_by_key(|key| !key.starts_with(sought));
+    offered.truncate(MOST_OFFERED);
+
+    offered
+}
+
+pub struct Keys<'a> {
+    offered: Vec<&'a str>,
+    pointed_out: Option<usize>,
+    salt: Salt,
+}
+
+impl<'a> Keys<'a> {
+    pub fn offered(
+        ui: &Ui,
+        speaking: &'a Speaking,
+        field: Salt,
+        (typed, held): (&str, &str),
+    ) -> Option<Self> {
+        let salt = field.with("offered");
+
+        if !look::is_typed_in(ui, field) {
+            ui.data_mut(|data| data.remove_temp::<PointedOut>(salt));
+
+            return None;
+        }
+
+        let offered = offered(speaking, typed, held);
+        let last = offered.len().checked_sub(1)?;
+        let PointedOut(before) = ui.data(|data| data.get_temp(salt)).unwrap_or_default();
+
+        let pointed_out = STEPS.into_iter().fold(before, |at, (key, step)| {
+            if !ui.input_mut(|input| input.consume_key(Modifiers::NONE, key)) {
+                return at;
+            }
+
+            Some(match at {
+                Some(at) => at.saturating_add_signed(step).min(last),
+                None if step > 0 => 0,
+                None => last,
+            })
+        });
+        let pointed_out = pointed_out.map(|at| at.min(last));
+
+        ui.data_mut(|data| data.insert_temp(salt, PointedOut(pointed_out)));
+
+        Some(Self {
+            offered,
+            pointed_out,
+            salt,
+        })
+    }
+
+    pub fn taken(self, ui: &Ui, speaking: &Speaking, typed_in: &Response) -> Option<String> {
+        let is_given = ui.input(|input| input.key_pressed(Key::Enter));
+
+        if is_given && let Some(at) = self.pointed_out {
+            return self.offered.get(at).map(|key| (*key).to_owned());
+        }
+
+        let mut taken = None;
+        let room = typed_in.rect;
+
+        Area::new(self.salt)
+            .order(Order::Foreground)
+            .fixed_pos(room.left_bottom() + vec2(0.0, look::TIGHT))
+            .constrain(true)
+            .show(ui.ctx(), |ui| {
+                Frame::menu(ui.style()).show(ui, |ui| {
+                    ui.set_width(look::MENU);
+                    ui.spacing_mut().item_spacing.y = 0.0;
+
+                    ScrollArea::vertical()
+                        .max_height(look::ROW * ROWS_OFFERED)
+                        .show_rows(ui, look::ROW, self.offered.len(), |ui, rows| {
+                            for at in rows {
+                                let is_pointed_out = self.pointed_out == Some(at);
+
+                                if row(ui, speaking, self.offered[at], is_pointed_out) {
+                                    taken = Some(self.offered[at].to_owned());
+                                }
+                            }
+                        });
+                });
+            });
+
+        taken
+    }
+}
+
+fn row(ui: &mut Ui, speaking: &Speaking, key: &str, is_pointed_out: bool) -> bool {
+    let room = vec2(ui.available_width(), look::ROW);
+    let (rect, response) = ui.allocate_exact_size(room, Sense::click());
+    let inner = rect.shrink2(vec2(look::PAD, 0.0));
+    let label = inner.with_max_x(inner.left() + inner.width() * LABEL_SHARE);
+    let marked = if is_pointed_out {
+        Marked::Chosen
+    } else {
+        Marked::Not
+    };
+
+    look::band(ui, &response, marked);
+    look::name(ui, label, key, look::TEXT);
+
+    if let Some(says) = speaking.says(key, "").says
+        && has_the_letters_of(ui, &says)
+    {
+        let detail = inner.with_min_x(label.right() + look::GAP);
+
+        look::name(ui, detail, &says, look::DIM);
+    }
+
+    response.is_pointer_button_down_on()
+        && ui.input(|input| input.pointer.button_pressed(PointerButton::Primary))
+}
+
+pub fn languages(ui: &mut Ui, speaking: &mut Speaking) {
+    let spoken = speaking.speech.languages_of_the_game();
+
+    if spoken.is_empty() {
+        ui.label(RichText::new("No table of words in the project").color(look::DIM));
+
+        return;
+    }
+
+    look::choice(ui, &mut speaking.looked_at_in, None, "As it is made").on_hover_text(
+        "The language the project is made in, and while playing the one chosen in Settings",
+    );
+    ui.separator();
+
+    for language in spoken {
+        look::choice(
+            ui,
+            &mut speaking.looked_at_in,
+            Some(language),
+            name_of_a_language(language),
+        );
+    }
+}

@@ -23,6 +23,7 @@ use crate::{
     handles::{Grip, Handles, paint_the_axes},
     look,
     moving::is_held_by_a_joint,
+    panels::spoken,
 };
 
 const AROUND_WHERE_FILES_GO: f32 = 26.0;
@@ -1253,6 +1254,9 @@ fn aspects(ui: &mut Ui, bench: &mut Bench) {
         .on_hover_text("The picture on the left, what is shown of it on the right");
     look::checkbox(ui, &mut bench.hides_the_interface, "Hide game interface")
         .on_hover_text("Leaves out the panels, words and buttons of the game");
+    look::submenu(ui, "Language", |ui| {
+        spoken::languages(ui, &mut bench.speaking)
+    });
 }
 
 fn views(ui: &mut Ui, bench: &mut Bench, views: &[(String, View)]) {

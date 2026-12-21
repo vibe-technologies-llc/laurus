@@ -6,6 +6,7 @@ use std::{
     time::Duration,
 };
 
+use egui::Context;
 use glam::DVec3;
 use laurus_color::ImageDescription;
 use laurus_git::Side;
@@ -29,6 +30,7 @@ use crate::{
     panels::beside::{Keeps, Made, beside},
     scripts::Scripts,
     shaping::Shaping,
+    speaking::Speaking,
     tiling::Tiling,
     versions::Versions,
 };
@@ -133,6 +135,7 @@ pub struct Bench {
     pub reveals: Option<Aspect>,
     pub reveals_beside: bool,
     pub hides_the_interface: bool,
+    pub speaking: Speaking,
     pub moves: Moves,
     pub preview: Option<Preview>,
     pub called_anew: Vec<[Id; 2]>,
@@ -185,6 +188,7 @@ impl Bench {
             reveals: None,
             reveals_beside: false,
             hides_the_interface: false,
+            speaking: Speaking::default(),
             moves: Moves::default(),
             preview: None,
             called_anew: Vec::new(),
@@ -521,6 +525,18 @@ impl Bench {
         let first = files.next()??;
 
         files.all(|file| file == Some(first)).then_some(first)
+    }
+
+    pub fn follows_what_keys_say(&mut self, stage: &mut Stage, drawn_by: (&Context, f32)) {
+        let entities = self
+            .document
+            .as_ref()
+            .map(|document| &document.scene().entities);
+        let foremost = entities
+            .zip(self.foremost.as_ref())
+            .and_then(|(entities, foremost)| entities.get(foremost));
+
+        self.speaking.follows(stage, foremost, drawn_by);
     }
 
     pub fn offers(&self, part: &str) -> &[(String, Value)] {

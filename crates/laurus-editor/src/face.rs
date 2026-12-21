@@ -139,7 +139,7 @@ const fn key_of_a_rect(rect: Rect) -> [u32; 4] {
 }
 
 pub struct Face {
-    context: Context,
+    pub context: Context,
     modifiers: egui::Modifiers,
     pointer: Pos2,
     held: Vec<Button>,

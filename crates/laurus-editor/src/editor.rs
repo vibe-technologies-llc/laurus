@@ -13,8 +13,8 @@ use glam::DVec3;
 use laurus_platform::{Button as PointerButton, Event, Framing, Key, Position, Press, Size, Steer};
 use laurus_render::{Account, Area, Aspect, Exposure, Overlay, Room, View};
 use laurus_runtime::{
-    Around, Crashes, Folders, Game, Lookout, Opened, Overseer, Oversight, Snapshot, Stage,
-    Template, Volumes, Wish, begin_a_scene, scene_asked_for, settings::Page,
+    Around, Crashes, Folders, Game, Language, Lookout, Opened, Overseer, Oversight, Snapshot,
+    Stage, Template, Volumes, Wish, begin_a_scene, scene_asked_for, settings::Page,
 };
 use laurus_scene::{Id, Kind, Place, Project, Standing, View as Seen, Written};
 use tracing::Level;
@@ -248,6 +248,10 @@ impl Editor {
 
     pub const fn answers_git_at_once(&mut self) {
         self.bench.answers_git_at_once = true;
+    }
+
+    pub const fn speaks(&mut self, language: Option<Language>) {
+        self.bench.speaking.looked_at_in = language;
     }
 
     pub const fn shows(&mut self, aspect: Option<Aspect>) {
@@ -1497,6 +1501,11 @@ impl Overseer for Editor {
             self.bench.tried(followed);
         }
 
+        if let Some(watched) = &mut around.watched {
+            self.bench
+                .follows_what_keys_say(watched.stage, (&self.face.context, around.points_a_pixel));
+        }
+
         let drawn = self.drawn(&around, &views);
         let cursor = self.bench.tried(drawn).unwrap_or_default();
 
@@ -1580,6 +1589,7 @@ impl Overseer for Editor {
             watched
                 .stage
                 .hides_its_interface(self.bench.hides_the_interface);
+            watched.stage.speaks(self.bench.speaking.spoken_in());
             watched.stage.sound_at(self.bench.volumes);
             watched.stage.preview(self.memory.preview());
 
