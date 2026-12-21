@@ -283,12 +283,10 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   what each kind of thing holds on the processor and on the card.
 - [M] **Git in the editor, further** (`git.md`): a scene in conflict settled entity by entity, each entity taken from
   ours or theirs, where the pane settles a scene only as a whole file; large binary assets by Git LFS.
-- [L] **A Laurus MCP server**: `laurus mcp` speaking the Model Context Protocol over its standard input and output,
-  so an AI agent can work on a project as a person does in the editor: open a scene, list and read its entities
-  and their parts, change them through the editor's deeds so each is undone as one, place a prefab, capture a
-  picture of the scene or of one aspect of it, play it for a while and read its log, run a script, cook, and read
-  what `laurus scripting` prints. Every change goes through the document the editor holds, never around it, and a
-  path stays inside the project; nothing about the person is sent anywhere.
+- [S] **A prefab placed for the first time, played at once** (`editor.md`): `Stage::play` folds the scene with the prefabs it
+  was opened with, which the editor never gives it anew, so Play very likely refuses a file placed since ("is placed here and
+  was not read"). It should be given the document's, as the server for agents gives it (`mcp.md`). Seen there, not yet
+  tried in the editor itself.
 - [S] **An id that changes, followed further** (`editor.md`): into other scenes that place this one as a prefab, and into
   saved games.
 - [S] **Things a game made without an id, kept** in the scene as those with one are.
