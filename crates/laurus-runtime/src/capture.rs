@@ -60,6 +60,7 @@ pub struct Capture<'a> {
     pub hdr: bool,
     pub upscalers: Option<&'a Upscalers>,
     pub accounts: bool,
+    pub counts_rays: bool,
     pub peeks_at: Option<Spot>,
     pub into: &'a Path,
 }
@@ -186,6 +187,7 @@ pub fn captured_under(
     }
 
     studio.accounts(capture.accounts);
+    studio.counts_rays(capture.counts_rays);
     studio.peeks_at(capture.peeks_at);
     stage.lays_its_whole_interface(world_in, &view)?;
 

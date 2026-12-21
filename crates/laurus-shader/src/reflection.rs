@@ -4,6 +4,7 @@ use serde_json::Value;
 pub const UNIFORM: &str = "uniform";
 pub const DESCRIPTOR: &str = "descriptorTableSlot";
 pub const PUSH_CONSTANTS: &str = "pushConstantBuffer";
+pub const SPECIALIZATION_CONSTANT: &str = "specializationConstant";
 pub const READ_AND_WRITTEN: &str = "readWrite";
 
 #[derive(Debug, Deserialize)]

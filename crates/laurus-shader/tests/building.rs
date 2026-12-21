@@ -497,3 +497,19 @@ fn main() {{
         String::from_utf8_lossy(&ran.stderr)
     );
 }
+
+#[test]
+fn a_specialization_constant_is_no_binding_and_leaves_the_program_as_it_was() {
+    let built = built("specialized").expect("shaders that build");
+
+    assert_eq!(
+        program(&built, "counting").bindings,
+        [bound(
+            "counted",
+            0,
+            0,
+            Kind::StorageBuffer { written: true },
+            Count::One
+        )]
+    );
+}

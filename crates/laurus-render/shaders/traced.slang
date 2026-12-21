@@ -56,6 +56,7 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
         light[pixel] = float4(
             sound(throughCloudsAndFog(beyondTheAir(along), clouded, along, fogged, fog), MOST_LIGHT),
             1.0);
+        tallysTheRays(pixel);
 
         return;
     }
@@ -75,4 +76,5 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
 
     found = hazedBefore(along, metres).over(found);
     light[pixel] = float4(sound(throughCloudsAndFog(found, clouded, along, fogged, fog), MOST_LIGHT), 1.0);
+    tallysTheRays(pixel);
 }

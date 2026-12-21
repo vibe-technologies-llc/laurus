@@ -35,4 +35,5 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
     share[thread.xy] = found.share;
     straight[thread.xy] = toTheNearestHalf(float4(sound(found.straight, most), found.far));
     around[thread.xy] = toTheNearestHalf(float4(sound(found.around, min(most, MOST_LIGHT / float(TURNS_AROUND_THE_FOG))), 1.0) * counts);
+    tallysTheRays(pixel);
 }

@@ -3,7 +3,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::{
     error::{Error, Result, Unmirrored},
     reflection::{
-        DESCRIPTOR, Member, PUSH_CONSTANTS, Parameter, READ_AND_WRITTEN, Reflection, Type, UNIFORM,
+        DESCRIPTOR, Member, PUSH_CONSTANTS, Parameter, READ_AND_WRITTEN, Reflection,
+        SPECIALIZATION_CONSTANT, Type, UNIFORM,
     },
     spirv::{EntryPoint, Slot},
 };
@@ -387,6 +388,7 @@ impl Gathering<'_> {
 enum Bound {
     Descriptor(Binding),
     PushConstants { bytes: u32 },
+    Specialized,
 }
 
 fn bound(
@@ -397,6 +399,11 @@ fn bound(
     let Some(slot) = &parameter.binding else {
         return Ok(None);
     };
+
+    if slot.kind == SPECIALIZATION_CONSTANT {
+        return Ok(Some(Bound::Specialized));
+    }
+
     let (shape, count) = match &parameter.shape {
         Type::Array {
             element_count: 0,
@@ -509,6 +516,7 @@ impl Program {
             match bound(parameter, slots, &mut gathering)? {
                 Some(Bound::Descriptor(binding)) => bindings.push(binding),
                 Some(Bound::PushConstants { bytes }) => push_constant_bytes = bytes,
+                Some(Bound::Specialized) => {}
 
                 None => {
                     return Err(Error::ParameterNotUnderstood {

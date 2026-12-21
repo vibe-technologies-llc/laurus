@@ -473,6 +473,7 @@ fn a_save_made_with_nothing_drawn_has_no_picture_and_a_menu_shows_the_one_a_save
         hdr: false,
         upscalers: None,
         accounts: false,
+        counts_rays: false,
         peeks_at: None,
         into: &into,
     };

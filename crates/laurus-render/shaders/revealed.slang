@@ -12,6 +12,10 @@ static const float DOUBLINGS_TOLD_APART = 12.0;
 static const float PIXELS_TO_THE_FULL_COLOUR = 32.0;
 static const float MOST_FRAMES = 32.0;
 static const float LINE_BETWEEN = 0.5;
+static const float MOST_RAYS = 32.0;
+static const uint SCALE_LENGTH = 256;
+static const uint SCALE_THICKNESS = 8;
+static const uint SCALE_MARGIN = 16;
 
 struct Revealing
 {
@@ -30,6 +34,14 @@ float3 ofADirection(float3 direction)
     return asSignal(direction * 0.5 + 0.5);
 }
 
+bool isOnTheScale(uint2 shownAt)
+{
+    uint2 corner = uint2(SCALE_MARGIN, frame.shown.y - SCALE_MARGIN - SCALE_THICKNESS);
+    uint2 within = shownAt - corner;
+
+    return all(shownAt >= corner) && within.x < SCALE_LENGTH && within.y < SCALE_THICKNESS;
+}
+
 float4 revealedOf(uint2 pixel, uint2 shownAt)
 {
     switch (revealing.aspect)
@@ -41,6 +53,9 @@ float4 revealedOf(uint2 pixel, uint2 shownAt)
 
     case REFERENCE:
         return float4(told[shownAt].rgb, STILL_LIGHT);
+
+    case RAYS:
+        return float4(ramped(log2(1.0 + told[pixel].x) / log2(1.0 + MOST_RAYS)), ALREADY_A_COLOUR);
     }
 
     if (away[pixel] <= 0.0)
@@ -116,6 +131,15 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
     if (shownAt.x == revealing.from && revealing.from > 0)
     {
         bare[shownAt] = float4(LINE_BETWEEN, LINE_BETWEEN, LINE_BETWEEN, ALREADY_A_COLOUR);
+
+        return;
+    }
+
+    if (revealing.aspect == RAYS && isOnTheScale(shownAt))
+    {
+        float along = float(shownAt.x - SCALE_MARGIN) / float(SCALE_LENGTH - 1);
+
+        bare[shownAt] = float4(ramped(along), ALREADY_A_COLOUR);
 
         return;
     }

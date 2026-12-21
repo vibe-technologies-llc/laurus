@@ -403,6 +403,31 @@ once and nothing of colour is written twice.
 - **How many were drawn, outside the view and hidden is told** (`Culled`, `Renderer::culled`, `laurus capture --times`) by the
   frame before last, without waiting.
 
+## Counting rays
+
+- **Every ray the tracer casts is counted into the pixel it was cast for**, and only where it is asked for. `struck` and
+  `reachingThroughNothing` are the two places a ray leaves, and each adds one to a number the thread keeps
+  (`castsARay`); the end of `reused`, `bounced`, `lit`, `fogged` and `traced` hands it to the pixel's word
+  (`tallysTheRays`). A ray of fog, of water, of a bounce or of a light all pass through those two, so none is left out. A
+  pixel of the fog's picture, which is half of each side, is the pixel it is met behind.
+- **Asking is a specialization constant, not a branch** (`COUNTS_RAYS`, `Counts`, `Either`): the five programs are made twice,
+  the second only once it is used, and a frame that is not asked runs the one with no counting in it. It binds a record of
+  four bytes where the counts would be (`Tally::room`), which nothing writes.
+- **The counts are reduced where they are made** (`Counter`). `unrayed` clears one word a traced pixel and the totals,
+  every counted pass adds to the word of its pixel, and `rayed` turns the words into a picture, the total, the most and the
+  number of pixels. Only those three words land, a frame late as `Culled` does (`Rays`, `Renderer::rays`), so
+  nothing waits for them. The total is of the pixels traced, not the ones shown.
+- **It is looked at as `Aspect::Rays`**: a heat from none to thirty-two a traced pixel, on a scale that is also drawn
+  at the foot of the picture, and asking for it counts by itself (`the_picture_of_rays_is_a_heat_and_asking_for_it_counts_by_itself`).
+- **It costs the two small passes, about forty microseconds at 1920x1080, and the shaders no time that could be measured**
+  (bistro-day, 42.1 ms with it and 42.2 without). Rasterized lighting casts none and counts none.
+- **What it says is held to what the settings allow** (`a_pixel_lit_by_the_sun_alone_casts_one_ray_and_one_lit_by_the_sun_and_a_lamp_two`,
+  `a_bounce_that_leaves_the_floor_for_the_sky_casts_about_one_ray_more_a_pixel`,
+  `what_is_played_casts_as_many_rays_as_the_settings_allow_and_no_more`): a path may end early, so a bounce adds at most
+  one a pixel.
+- **A name a frame's picture or buffer lands under is a number**: `THE_TALLY`, `THE_LIKENESS` and `THE_RAYS` are the first, and
+  what is asked for by sight starts after them.
+
 ## Looking inside
 
 - **An `Aspect` of the picture can be shown instead of it**: what the G-buffer holds, light by itself,
@@ -1005,6 +1030,9 @@ replaced in the middle of play stalls nothing. A command buffer waits on the sam
   is found. Beside each
   program's SPIR-V it keeps the compiler's reflection, and it reports every source read
   (`read`) so the build script can tell cargo what to watch.
+- **A specialization constant is no binding** (`[vk::constant_id(0)]`): the reflection lists it and the build leaves it out
+  (`a_specialization_constant_is_no_binding_and_leaves_the_program_as_it_was`). `Compute::counting` makes a pipeline with it
+  set, and a pipeline that sets none is made exactly as it was, so what is kept for the next start is kept.
 - **A shader that warns does not build**, and a compiler that is not installed is
   `CompilerMissing`, which says what to install.
 - **One layout, and it is the scalar one.** Every program is compiled with scalar block

@@ -38,6 +38,28 @@ public struct Lamp
 [[vk::binding(5, 0)]] public RaytracingAccelerationStructure traced;
 [[vk::binding(6, 0)]] public StructuredBuffer<Light> lights;
 [[vk::binding(7, 0)]] public StructuredBuffer<Lamp> lamps;
+[[vk::binding(45, 0)]] public RWStructuredBuffer<uint> rayCounts;
+
+[vk::constant_id(0)] const bool COUNTS_RAYS = false;
+
+static uint raysCast = 0;
+
+void castsARay()
+{
+    if (COUNTS_RAYS)
+    {
+        raysCast += 1;
+    }
+}
+
+public void tallysTheRays(uint2 pixel)
+{
+    if (COUNTS_RAYS && raysCast > 0)
+    {
+        InterlockedAdd(rayCounts[pixel.y * frame.size.x + pixel.x], raysCast);
+        raysCast = 0;
+    }
+}
 
 public struct Struck
 {
@@ -132,6 +154,7 @@ public Struck struck(float3 from, float3 along, float width, inout Chance chance
     ray.TMin = 0.0;
     ray.TMax = WITHOUT_END;
 
+    castsARay();
     query.TraceRayInline(traced, RAY_FLAG_NONE, NOT_CUT, ray);
 
     while (query.Proceed())
@@ -209,6 +232,7 @@ public float3 reachingThroughNothing(float3 from, float3 along, float far, inout
     ray.TMin = 0.0;
     ray.TMax = far;
 
+    castsARay();
     query.TraceRayInline(traced, RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, NOT_CUT, ray);
 
     while (query.Proceed())

@@ -10,6 +10,7 @@ use crate::{
     gpu::Gpu,
     heavens::{Charts, knows_the_heavens},
     painter::{Settled, Surfaces, shows_the_world},
+    rays::{Either, Tally},
     reveal::Live,
     shaders::{
         Blending, Drifting, Easing, Handing, Merged, Resolving, Reusing, Shading, Smoothing,
@@ -111,10 +112,10 @@ struct Before {
 }
 
 pub struct Reconstruction {
-    reused: Compute,
-    bounced: Compute,
+    reused: Either,
+    bounced: Either,
     merged: Compute,
-    lit: Compute,
+    lit: Either,
     shaded: Compute,
     blended: Compute,
     smoothed: Compute,
@@ -124,7 +125,7 @@ pub struct Reconstruction {
     upscaler: Option<Upscaler>,
     generator: Option<Generator>,
     eased: Compute,
-    fogged: Compute,
+    fogged: Either,
     drifted: Compute,
     softened: Compute,
     starred: Compute,
@@ -176,10 +177,10 @@ impl Reconstruction {
         let device = gpu.device();
 
         Ok(Self {
-            reused: Compute::new(device, &reused::PROGRAM, &reused::COMPUTE_MAIN)?,
-            bounced: Compute::new(device, &bounced::PROGRAM, &bounced::COMPUTE_MAIN)?,
+            reused: Either::new(device, &reused::PROGRAM, &reused::COMPUTE_MAIN)?,
+            bounced: Either::new(device, &bounced::PROGRAM, &bounced::COMPUTE_MAIN)?,
             merged: Compute::new(device, &merged::PROGRAM, &merged::COMPUTE_MAIN)?,
-            lit: Compute::new(device, &lit::PROGRAM, &lit::COMPUTE_MAIN)?,
+            lit: Either::new(device, &lit::PROGRAM, &lit::COMPUTE_MAIN)?,
             shaded: Compute::new(device, &shaded::PROGRAM, &shaded::COMPUTE_MAIN)?,
             blended: Compute::new(device, &blended::PROGRAM, &blended::COMPUTE_MAIN)?,
             smoothed: Compute::new(device, &smoothed::PROGRAM, &smoothed::COMPUTE_MAIN)?,
@@ -189,7 +190,7 @@ impl Reconstruction {
             upscaler: None,
             generator: None,
             eased: Compute::new(device, &eased::PROGRAM, &eased::COMPUTE_MAIN)?,
-            fogged: Compute::new(device, &fogged::PROGRAM, &fogged::COMPUTE_MAIN)?,
+            fogged: Either::new(device, &fogged::PROGRAM, &fogged::COMPUTE_MAIN)?,
             drifted: Compute::new(device, &drifted::PROGRAM, &drifted::COMPUTE_MAIN)?,
             softened: Compute::new(device, &softened::PROGRAM, &softened::COMPUTE_MAIN)?,
             starred: Compute::new(device, &starred::PROGRAM, &starred::COMPUTE_MAIN)?,
@@ -299,8 +300,8 @@ impl Reconstruction {
         graph: &mut Graph<'a>,
         world: &'a World,
         lasting: &'a Lasting,
-        readied: &Readied,
-        given: &Given,
+        (readied, given): (&Readied, &Given),
+        tally: &mut Tally,
         before: Option<Before>,
     ) -> Chosen {
         let size = readied.size;
@@ -317,8 +318,9 @@ impl Reconstruction {
             remembers: had.is_some().into(),
         };
         let before = before.unwrap_or_else(|| Before::of(&given.surfaces));
+        let room = tally.room(graph);
 
-        let mut pass = graph.compute(&self.reused, size, &reusing.bytes());
+        let mut pass = graph.compute(self.reused.by(tally), size, &reusing.bytes());
 
         shows_the_world(&mut pass, world, readied);
         knows_the_surfaces(&mut pass, &given.surfaces);
@@ -330,6 +332,7 @@ impl Reconstruction {
             .reads(reused::bound::FACING_BEFORE, before.facing)
             .reads(reused::bound::AWAY_BEFORE, before.away);
         remembers(&mut pass, reused::bound::BEFORE, had);
+        tally.writes(&mut pass, reused::bound::RAY_COUNTS, room);
 
         let chosen = Chosen {
             held: pass.writes_records(reused::bound::HELD, blank),
@@ -347,11 +350,13 @@ impl Reconstruction {
         world: &'a World,
         readied: &Readied,
         given: &Given,
+        tally: &mut Tally,
     ) -> Bounces {
         let size = readied.size;
         let blank = graph.records(bytes_for(size, BYTES_OF_A_BOUNCE));
         let [fresh, sharp] = [(); 2].map(|()| graph.picture(size, Format::FourHalves));
-        let mut pass = graph.compute(&self.bounced, readied.traced_over(), &[]);
+        let room = tally.room(graph);
+        let mut pass = graph.compute(self.bounced.by(tally), readied.traced_over(), &[]);
 
         shows_the_world(&mut pass, world, readied);
         knows_the_surfaces(&mut pass, &given.surfaces);
@@ -365,6 +370,7 @@ impl Reconstruction {
                 given.metered.unwrap_or(given.charts.sky),
             );
         knows_the_heavens(&mut pass, &given.charts);
+        tally.writes(&mut pass, bounced::bound::RAY_COUNTS, room);
 
         Bounces {
             held: pass.writes_records(bounced::bound::ARRIVED, blank),
@@ -420,6 +426,7 @@ impl Reconstruction {
         readied: &Readied,
         given: &Given,
         found: Found,
+        tally: &mut Tally,
     ) -> (Light, Picture) {
         let Found {
             chosen,
@@ -430,7 +437,8 @@ impl Reconstruction {
         let size = readied.size;
         let [scattered, mirrored, sun] = [(); 3].map(|()| graph.picture(size, Format::FourHalves));
         let raw = graph.picture(size, Format::FourHalves);
-        let mut pass = graph.compute(&self.lit, size, &[]);
+        let room = tally.room(graph);
+        let mut pass = graph.compute(self.lit.by(tally), size, &[]);
 
         shows_the_world(&mut pass, world, readied);
         knows_the_surfaces(&mut pass, &given.surfaces);
@@ -457,6 +465,7 @@ impl Reconstruction {
             );
 
         knows_the_heavens(&mut pass, &given.charts);
+        tally.writes(&mut pass, lit::bound::RAY_COUNTS, room);
 
         let light = Light {
             scattered: pass.writes(lit::bound::SCATTERED_LIGHT, scattered),
@@ -601,11 +610,13 @@ impl Reconstruction {
         world: &'a World,
         readied: &Readied,
         given: &Given,
+        tally: &mut Tally,
     ) -> Fog {
         let size = readied.fogged_over();
         let blank = [(); 2].map(|()| graph.picture(size, Format::FourHalves));
         let share = graph.picture(size, Format::OneFloat);
-        let mut pass = graph.compute(&self.fogged, size, &[]);
+        let room = tally.room(graph);
+        let mut pass = graph.compute(self.fogged.by(tally), size, &[]);
 
         shows_the_world(&mut pass, world, readied);
         pass.traces(fogged::bound::TRACED, given.structure)
@@ -618,6 +629,7 @@ impl Reconstruction {
                 given.metered.unwrap_or(given.charts.sky),
             );
         knows_the_heavens(&mut pass, &given.charts);
+        tally.writes(&mut pass, fogged::bound::RAY_COUNTS, room);
 
         Fog {
             straight: pass.writes(fogged::bound::STRAIGHT, blank[0]),
@@ -841,6 +853,7 @@ impl Reconstruction {
         lasting: &'a Lasting,
         readied: &Readied,
         given: &Given,
+        tally: &mut Tally,
     ) -> Reconstructed {
         let size_before = readied.size_before;
         let before = graph
@@ -849,13 +862,13 @@ impl Reconstruction {
             .filter(|_| readied.follows)
             .map(|(facing, away)| Before { facing, away });
 
-        let chosen = self.reused(graph, world, lasting, readied, given, before);
-        let bounces = self.bounced(graph, world, readied, given);
+        let chosen = self.reused(graph, world, lasting, (readied, given), tally, before);
+        let bounces = self.bounced(graph, world, readied, given, tally);
         let bounces = self.merged(graph, lasting, readied, given, bounces, before);
 
         let met = readied
             .sees_fog()
-            .then(|| self.fogged(graph, world, readied, given));
+            .then(|| self.fogged(graph, world, readied, given, tally));
         let fog = met.map(|met| {
             let drifted = self.drifted(graph, lasting, readied, given, met, before);
 
@@ -872,6 +885,7 @@ impl Reconstruction {
                 bounces,
                 fog: met,
             },
+            tally,
         );
         let light = self.shaded(graph, lasting, readied, &given.surfaces, light, before);
         let (light, moments) =

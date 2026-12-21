@@ -753,6 +753,7 @@ mod tests {
             timed: &[],
             account: None,
             culled: None,
+            rays: None,
             events,
             size: Size {
                 width: 600,

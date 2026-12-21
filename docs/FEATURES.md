@@ -244,7 +244,6 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   picture of the scene or of one aspect of it, play it for a while and read its log, run a script, cook, and read
   what `laurus scripting` prints. Every change goes through the document the editor holds, never around it, and a
   path stays inside the project; nothing about the person is sent anywhere.
-- [S] **How many rays each pixel cast**, beside what a frame cost in the editor (`editor.md`); no shader counts them yet.
 - [S] **An id that changes, followed further** (`editor.md`): into other scenes that place this one as a prefab, and into
   saved games.
 - [S] **Things a game made without an id, kept** in the scene as those with one are.

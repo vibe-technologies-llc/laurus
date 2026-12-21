@@ -7,6 +7,7 @@ use laurus_vk::{
 };
 
 use crate::{
+    aspect::Aspect,
     berths::{Berthed, Sender, within},
     clouds::Forecast,
     culling::{Culler, SLOTS_OF_A_GROUP, Seen, over_groups, room_for},
@@ -18,6 +19,7 @@ use crate::{
     lasting::{Given, Handed, Reconstruction},
     overlay::Outlines,
     placings::Placings,
+    rays::{Counter, Either, Tally},
     reveal::{Revealer, Told},
     scene::Exposure,
     shaders::{
@@ -43,7 +45,7 @@ pub struct Painter {
     surface: Compute,
     charting: Charting,
     forecast: Forecast,
-    traced: Compute,
+    traced: Either,
     settled: Compute,
     metered: Compute,
     found: Compute,
@@ -51,6 +53,8 @@ pub struct Painter {
     shiner: Shiner,
     glare: Glare,
     revealer: Revealer,
+    counter: Counter,
+    counts_rays: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -130,7 +134,7 @@ impl Painter {
             surface: Compute::new(device, &surface::PROGRAM, &surface::COMPUTE_MAIN)?,
             charting: Charting::new(gpu)?,
             forecast: Forecast::new(gpu)?,
-            traced: Compute::new(
+            traced: Either::new(
                 &for_what_stands_still,
                 &traced::PROGRAM,
                 &traced::COMPUTE_MAIN,
@@ -142,7 +146,13 @@ impl Painter {
             shiner: Shiner::new(gpu)?,
             glare: Glare::new(gpu)?,
             revealer: Revealer::new(gpu)?,
+            counter: Counter::new(gpu)?,
+            counts_rays: false,
         })
+    }
+
+    pub(crate) const fn counts_rays(&mut self, is_asked: bool) {
+        self.counts_rays = is_asked;
     }
 
     pub(crate) fn upscale_with(&mut self, upscaler: Option<Upscaler>) {
@@ -305,9 +315,11 @@ impl Painter {
         world: &'a World,
         readied: &Readied,
         given: &Given,
+        tally: &mut Tally,
     ) -> Picture {
         let blank = graph.picture(readied.size, Format::FourFloats);
-        let mut pass = graph.compute(&self.traced, readied.size, &[]);
+        let room = tally.room(graph);
+        let mut pass = graph.compute(self.traced.by(tally), readied.size, &[]);
 
         shows_the_world(&mut pass, world, readied);
         pass.traces(traced::bound::TRACED, given.structure)
@@ -325,6 +337,7 @@ impl Painter {
                 given.metered.unwrap_or(given.charts.sky),
             );
         knows_the_heavens(&mut pass, &given.charts);
+        tally.writes(&mut pass, traced::bound::RAY_COUNTS, room);
 
         pass.writes(traced::bound::LIGHT, blank)
     }
@@ -425,6 +438,12 @@ impl Painter {
             .shiner
             .shone(graph, (world, &self.culler), readied, &given, stands.boxes);
 
+        let is_counting = self.counts_rays
+            || readied
+                .reveals
+                .is_some_and(|reveal| reveal.aspect == Aspect::Rays);
+        let mut tally = Tally::not_counting();
+
         let (light, reference, live, handed) = if let Some(shone) = shone {
             if readied.reconstructs() {
                 let (resolved, handed) =
@@ -447,9 +466,11 @@ impl Painter {
                 (mean, mean, None, None)
             }
         } else if readied.reconstructs() {
-            let found = self
-                .reconstruction
-                .of(graph, world, &eye.lasting, readied, &given);
+            tally = self.counter.begins(graph, readied.size, is_counting);
+
+            let found =
+                self.reconstruction
+                    .of(graph, world, &eye.lasting, readied, &given, &mut tally);
             let settled = self.settled(graph, eye, readied, found.live.fresh);
 
             let eased = self.reconstruction.eased(
@@ -462,7 +483,9 @@ impl Painter {
 
             (eased, settled.mean, Some(found.live), found.handed)
         } else {
-            let light = self.traced(graph, world, readied, &given);
+            tally = self.counter.begins(graph, readied.size, is_counting);
+
+            let light = self.traced(graph, world, readied, &given, &mut tally);
 
             let mean = self.settled(graph, eye, readied, light).mean;
 
@@ -474,6 +497,7 @@ impl Painter {
             surfaces: given.surfaces,
             reference,
             live,
+            rays: self.counter.ends(graph, readied.size, tally),
         };
         let bare = readied
             .reveals

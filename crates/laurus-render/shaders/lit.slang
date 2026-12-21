@@ -322,4 +322,5 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
         far * length(through),
         hazedBefore(along, far * length(through)).over(
             surface.glow + sunlight + freshLight[pixel].rgb + freshest));
+    tallysTheRays(pixel);
 }

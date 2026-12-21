@@ -80,7 +80,25 @@ pub enum Recipe {
     Computed {
         name: &'static CStr,
         stage: Stage,
+        counts: Counts,
     },
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Counts {
+    Nothing,
+    Rays,
+}
+
+const ID_OF_THE_COUNT_OF_RAYS: u32 = 0;
+
+impl Counts {
+    const fn asked(self) -> vk::Bool32 {
+        match self {
+            Self::Nothing => vk::FALSE,
+            Self::Rays => vk::TRUE,
+        }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -141,23 +159,39 @@ impl Recipe {
                 blending,
             } => graphics(laid, *names, (formats, *depth), *blending),
 
-            Self::Computed { name, stage } => computing(laid, name, *stage),
+            Self::Computed {
+                name,
+                stage,
+                counts,
+            } => computing(laid, name, *stage, *counts),
         }
     }
 }
 
-fn computing(laid: &Laid, name: &CStr, stage: Stage) -> Result<vk::Pipeline> {
+fn computing(laid: &Laid, name: &CStr, stage: Stage, counts: Counts) -> Result<vk::Pipeline> {
     let device = &laid.device;
 
     let mut coded = vk::ShaderModuleCreateInfo::default().code(laid.spirv);
+    let asked_data = counts.asked().to_ne_bytes();
+    let asked_entries = [vk::SpecializationMapEntry::default()
+        .constant_id(ID_OF_THE_COUNT_OF_RAYS)
+        .offset(0)
+        .size(asked_data.len())];
+
+    let specialized = vk::SpecializationInfo::default()
+        .map_entries(&asked_entries)
+        .data(&asked_data);
+
+    let mut staged = vk::PipelineShaderStageCreateInfo::default()
+        .stage(stage.in_vulkan())
+        .name(name);
+
+    if counts == Counts::Rays {
+        staged = staged.specialization_info(&specialized);
+    }
 
     let asked = [vk::ComputePipelineCreateInfo::default()
-        .stage(
-            vk::PipelineShaderStageCreateInfo::default()
-                .stage(stage.in_vulkan())
-                .name(name)
-                .push_next(&mut coded),
-        )
+        .stage(staged.push_next(&mut coded))
         .layout(laid.layout)];
     let created = unsafe {
         device
@@ -469,6 +503,15 @@ impl Raster {
 
 impl Compute {
     pub fn new(device: &Device, program: &Program, entry: &Entry) -> Result<Self> {
+        Self::counting(device, program, entry, Counts::Nothing)
+    }
+
+    pub fn counting(
+        device: &Device,
+        program: &Program,
+        entry: &Entry,
+        counts: Counts,
+    ) -> Result<Self> {
         let Stage::Compute { group } = entry.stage else {
             return Err(not_in_the_program(entry));
         };
@@ -479,6 +522,7 @@ impl Compute {
         let recipe = Recipe::Computed {
             name,
             stage: entry.stage,
+            counts,
         };
         let laid = Laid::out(device.shared(), program, recipe)?;
 

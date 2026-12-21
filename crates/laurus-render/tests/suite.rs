@@ -20,6 +20,7 @@ mod overlay;
 mod pattern;
 mod posing;
 mod rasterized;
+mod rays;
 mod starting;
 mod staying;
 mod upscaling;

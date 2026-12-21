@@ -110,4 +110,5 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
     arrived[pixel.y * frame.size.x + pixel.x] = now.bounce;
     fresh[pixel] = toTheNearestHalf(float4(sound(now.light * float(frame.turns), MOST_LIGHT), 1.0));
     sharp[pixel] = toTheNearestHalf(float4(sound(now.sharp, MOST_LIGHT), now.far));
+    tallysTheRays(pixel);
 }

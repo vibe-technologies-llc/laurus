@@ -25,6 +25,7 @@ mod overlay;
 mod painter;
 mod peeks;
 mod placings;
+mod rays;
 mod renderer;
 mod reveal;
 mod scene;
@@ -64,6 +65,7 @@ pub use crate::{
     overlay::{Area, Corner, Cover, Outlined, Outlines, Overlay, Piece, SheetId, Sheets, Standing},
     painter::Painter,
     placings::Placings,
+    rays::Rays,
     renderer::{Drawn, Found, Renderer, Seen, Showing, pattern_into, shown_into, waiting_into},
     reveal::Reveal,
     scene::{

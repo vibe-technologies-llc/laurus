@@ -129,4 +129,5 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
 
     held[index] = choosing.settledOver(choosing.count);
     fresh[pixel] = toTheNearestHalf(float4(sound(light, MOST_LIGHT), 1.0));
+    tallysTheRays(pixel);
 }

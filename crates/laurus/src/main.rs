@@ -85,6 +85,7 @@ mod here {
             processor,
             sent,
             culled,
+            rays,
             account: _,
         } = spent;
         let whole = timed.iter().map(|one| one.took).sum::<Duration>();
@@ -110,6 +111,16 @@ mod here {
             println!(
                 "{:>12} {drawn:>7} and not {outside} outside the view and {hidden} hidden",
                 "drawn"
+            );
+        }
+
+        if let Some(rays) = rays {
+            println!(
+                "{:>12} {:.1} a pixel on average, {} at most, {} together",
+                "rays",
+                rays.mean(),
+                rays.most,
+                rays.total
             );
         }
     }
@@ -434,6 +445,7 @@ mod here {
                         hdr,
                         upscalers: pace.is_some().then_some(&upscalers),
                         accounts: graph.is_some(),
+                        counts_rays: false,
                         peeks_at: None,
                         into: &into,
                     },

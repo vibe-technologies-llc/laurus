@@ -22,6 +22,7 @@ pub struct Told {
     pub surfaces: Surfaces,
     pub reference: Picture,
     pub live: Option<Live>,
+    pub rays: Option<Picture>,
 }
 
 #[derive(Clone, Copy)]
@@ -65,6 +66,11 @@ impl Aspect {
             Self::Sun => "How much of the sun reaches a surface",
             Self::Memory => "How many frames a pixel remembers, up to thirty-two",
             Self::Fresh => "What one frame traced, before anything is reused or smoothed",
+
+            Self::Rays => {
+                "How many rays each traced pixel cast this frame, from none to thirty-two"
+            }
+
             Self::Reference => "The mean of all that was traced since the view last moved",
         }
     }
@@ -72,7 +78,7 @@ impl Aspect {
     pub const fn is_of_what_is_played(self) -> bool {
         matches!(
             self,
-            Self::Light | Self::Reflections | Self::Sun | Self::Memory | Self::Fresh
+            Self::Light | Self::Reflections | Self::Sun | Self::Memory | Self::Fresh | Self::Rays
         )
     }
 
@@ -83,6 +89,7 @@ impl Aspect {
             Self::Sun => told.live.map(|live| live.light.sun),
             Self::Memory => told.live.map(|live| live.moments),
             Self::Fresh => told.live.map(|live| live.fresh),
+            Self::Rays => told.rays,
             Self::Reference => Some(told.reference),
 
             Self::Colour

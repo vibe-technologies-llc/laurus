@@ -25,6 +25,7 @@ use crate::{
     overlay::{Area, Cover, INK, LIGHT, Layer, Outlines, Under, unsignalled},
     painter::Painter,
     peeks::Peeks,
+    rays::Rays,
     shaders::{Display, Pattern, Screened, Waiting, pattern, screened, shown, waiting},
     sight::{Seeable, Sight, Sights},
     world::World,
@@ -285,6 +286,14 @@ impl Renderer {
 
     pub fn culled(&self) -> Option<Culled> {
         Culled::landed(self.recorder.landed())
+    }
+
+    pub fn rays(&self) -> Option<Rays> {
+        Rays::landed(self.recorder.landed())
+    }
+
+    pub const fn counts_rays(&mut self, is_asked: bool) {
+        self.painter.counts_rays(is_asked);
     }
 
     pub const fn pixels(&self) -> &ImageDescription {

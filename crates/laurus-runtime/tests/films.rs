@@ -185,6 +185,7 @@ fn a_cutscene_is_shown_whole_as_it_was_made_and_a_script_hears_it_end_and_lights
                 hdr: false,
                 upscalers: None,
                 accounts: false,
+                counts_rays: false,
                 peeks_at: None,
                 into: &into,
             },

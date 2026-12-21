@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use egui::{Rect, RichText, ScrollArea, Sense, Ui, vec2};
-use laurus_runtime::{Culled, Timed};
+use laurus_runtime::{Culled, Rays, Timed};
 
 use crate::look;
 
@@ -9,6 +9,7 @@ const SHARE_OF_THE_LAST_FRAME: f64 = 0.05;
 const TOO_LITTLE_TO_SHOW: f64 = 1e-6;
 const PART_OF_A_NAME: f32 = 0.3;
 const WIDTH_OF_A_NUMBER: f32 = 64.0;
+const MILLION: f64 = 1e6;
 
 #[derive(Clone, Debug, PartialEq)]
 struct Cost {
@@ -16,10 +17,47 @@ struct Cost {
     seconds: f64,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Cast {
+    mean: f64,
+    most: f64,
+    total: f64,
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Costs {
+    pub is_shown: bool,
     passes: Vec<Cost>,
     culled: Option<Culled>,
+    rays: Option<Cast>,
+}
+
+impl Cast {
+    fn of(rays: Rays) -> Self {
+        Self {
+            mean: f64::from(rays.mean()),
+            most: f64::from(rays.most),
+            total: f64::from(rays.total),
+        }
+    }
+
+    fn follows(self, rays: Rays) -> Self {
+        let last = Self::of(rays);
+
+        Self {
+            mean: self.mean + (last.mean - self.mean) * SHARE_OF_THE_LAST_FRAME,
+            most: self.most + (last.most - self.most) * SHARE_OF_THE_LAST_FRAME,
+            total: self.total + (last.total - self.total) * SHARE_OF_THE_LAST_FRAME,
+        }
+    }
+}
+
+fn counted(number: f64) -> String {
+    if number >= MILLION {
+        format!("{:.2} million", number / MILLION)
+    } else {
+        format!("{number:.0}")
+    }
 }
 
 fn of_one_frame(timed: &[Timed]) -> Vec<Cost> {
@@ -42,12 +80,16 @@ pub fn milliseconds(seconds: f64) -> String {
 }
 
 impl Costs {
-    pub fn hears(&mut self, timed: &[Timed], culled: Option<Culled>) {
+    pub fn hears(&mut self, timed: &[Timed], culled: Option<Culled>, rays: Option<Rays>) {
         if timed.is_empty() {
             return;
         }
 
         self.culled = culled;
+        self.rays = rays.map(|rays| match self.rays {
+            Some(cast) => cast.follows(rays),
+            None => Cast::of(rays),
+        });
 
         let last = of_one_frame(timed);
 
@@ -80,7 +122,9 @@ impl Costs {
         self.passes.iter().map(|cost| cost.seconds).sum()
     }
 
-    pub fn show(&self, ui: &mut Ui) {
+    pub fn show(&mut self, ui: &mut Ui) {
+        self.is_shown = true;
+
         ui.spacing_mut().item_spacing.y = 0.0;
 
         if self.passes.is_empty() {
@@ -113,6 +157,19 @@ impl Costs {
                     "{drawn}, {outside} outside the view, {hidden} hidden"
                 ))
                 .on_hover_text("Meshes standing in the world, as the GPU last judged them");
+            }
+
+            if let Some(Cast { mean, most, total }) = self.rays {
+                ui.add_space(look::SPACE);
+                ui.label(RichText::new("Rays a pixel").color(look::QUIET));
+                ui.label(format!(
+                    "{mean:.1} on average, {} at most, {} together",
+                    counted(most),
+                    counted(total)
+                ))
+                .on_hover_text(
+                    "Rays the path tracer cast from each pixel it traced, and all of them, in the last frames",
+                );
             }
         });
         look::rule(ui);
@@ -155,9 +212,9 @@ fn row(ui: &mut Ui, cost: &Cost, together: f64, most: f64) {
 mod tests {
     use std::time::Duration;
 
-    use laurus_runtime::Timed;
+    use laurus_runtime::{Rays, Timed};
 
-    use super::Costs;
+    use super::{Costs, counted};
 
     fn timed(passes: &[(&'static str, u64)]) -> Vec<Timed> {
         passes
@@ -174,11 +231,44 @@ mod tests {
     }
 
     #[test]
+    fn rays_are_counted_in_millions_once_there_are_that_many() {
+        assert_eq!(counted(4608.0), "4608");
+        assert_eq!(counted(9_216_000.0), "9.22 million");
+    }
+
+    #[test]
+    fn rays_heard_are_smoothed_while_they_come_and_forgotten_once_they_stop() {
+        let mut costs = Costs::default();
+        let once = |total| Rays {
+            total,
+            most: 4,
+            pixels: 100,
+        };
+
+        costs.hears(&timed(&[("light", 100)]), None, Some(once(200)));
+
+        let first = costs.rays.expect("rays heard");
+
+        assert_eq!(first.mean, 2.0);
+
+        costs.hears(&timed(&[("light", 100)]), None, Some(once(400)));
+
+        let second = costs.rays.expect("rays heard");
+
+        assert!(second.mean > 2.0 && second.mean < 4.0);
+
+        costs.hears(&timed(&[("light", 100)]), None, None);
+
+        assert_eq!(costs.rays, None);
+    }
+
+    #[test]
     fn passes_of_one_name_are_one_cost_and_stand_in_the_order_they_run() {
         let mut costs = Costs::default();
 
         costs.hears(
             &timed(&[("raster", 100), ("light", 500), ("raster", 50)]),
+            None,
             None,
         );
 
@@ -189,6 +279,7 @@ mod tests {
         costs.hears(
             &timed(&[("raster", 150), ("sky", 10), ("light", 500)]),
             None,
+            None,
         );
 
         assert_eq!(names(&costs), ["raster", "sky", "light"]);
@@ -198,13 +289,13 @@ mod tests {
     fn a_cost_follows_what_is_measured_and_goes_once_its_pass_no_longer_runs() {
         let mut costs = Costs::default();
 
-        costs.hears(&timed(&[("raster", 100), ("light", 500)]), None);
-        costs.hears(&[], None);
+        costs.hears(&timed(&[("raster", 100), ("light", 500)]), None, None);
+        costs.hears(&[], None, None);
 
         assert_eq!(names(&costs), ["raster", "light"]);
 
         for _ in 0..200 {
-            costs.hears(&timed(&[("raster", 300)]), None);
+            costs.hears(&timed(&[("raster", 300)]), None, None);
         }
 
         assert_eq!(names(&costs), ["raster"]);

@@ -19,6 +19,7 @@ use crate::{
     overlay::{Cover, LIGHT, Layer, Under, unsignalled},
     painter::Painter,
     peeks::Peeks,
+    rays::Rays,
     renderer::{WORKING, screened_onto, shown_into},
     shaders::shown,
     world::World,
@@ -40,6 +41,7 @@ pub struct Studio {
     sent: u32,
     culls: Option<Culls>,
     accounts: bool,
+    counts_rays: bool,
     gpu: Gpu,
 }
 
@@ -57,6 +59,7 @@ pub struct Spent {
     pub processor: Duration,
     pub sent: u32,
     pub culled: Option<Culled>,
+    pub rays: Option<Rays>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -76,6 +79,7 @@ struct Times {
     together: Vec<Timed>,
     sent: u32,
     culled: Option<Culled>,
+    rays: Option<Rays>,
 }
 
 impl Times {
@@ -104,6 +108,7 @@ impl Times {
             processor: self.processor / self.shots.max(1),
             sent: self.sent / self.shots.max(1),
             culled: self.culled,
+            rays: self.rays,
         }
     }
 }
@@ -129,6 +134,7 @@ impl Studio {
                 sent: 0,
                 culls: None,
                 accounts: false,
+                counts_rays: false,
                 gpu: gpu.clone(),
             })
         })
@@ -140,6 +146,10 @@ impl Studio {
 
     pub const fn accounts(&mut self, is_asked: bool) {
         self.accounts = is_asked;
+    }
+
+    pub const fn counts_rays(&mut self, is_asked: bool) {
+        self.counts_rays = is_asked;
     }
 
     pub const fn spoils_what_is_taken_over(&mut self, with: Option<u32>) {
@@ -223,6 +233,9 @@ impl Studio {
     ) -> Result<Filmed> {
         let cover = cover
             .filter(|(cover, whole)| self.peeks_at.is_some() || cover.changes_what_is_seen(*whole));
+
+        self.painter.counts_rays(self.counts_rays);
+
         let mut shots = shots.into_iter().peekable();
         let mut eye = Eye::new();
 
@@ -256,6 +269,7 @@ impl Studio {
 
             times.adds(self.recorder.timed());
             times.culled = Culled::landed(self.recorder.landed()).or(times.culled);
+            times.rays = Rays::landed(self.recorder.landed()).or(times.rays);
 
             if let Some(filmed) = filmed {
                 return Ok(Filmed {

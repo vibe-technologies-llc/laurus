@@ -238,6 +238,7 @@ fn a_scene_that_stands_still_sends_nothing_after_its_first_frame() {
         hdr: false,
         upscalers: None,
         accounts: false,
+        counts_rays: false,
         peeks_at: None,
         into: &into,
     };

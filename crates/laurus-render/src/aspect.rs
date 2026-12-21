@@ -15,11 +15,12 @@ pub enum Aspect {
     Sun,
     Memory,
     Fresh,
+    Rays,
     Reference,
 }
 
 impl Aspect {
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; 17] = [
         Self::Colour,
         Self::MirroredColour,
         Self::Roughness,
@@ -35,6 +36,7 @@ impl Aspect {
         Self::Sun,
         Self::Memory,
         Self::Fresh,
+        Self::Rays,
         Self::Reference,
     ];
 
@@ -55,6 +57,7 @@ impl Aspect {
             Self::Sun => "sun",
             Self::Memory => "memory",
             Self::Fresh => "fresh",
+            Self::Rays => "rays",
             Self::Reference => "reference",
         }
     }

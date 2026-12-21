@@ -912,6 +912,7 @@ impl Session {
             gpu: &gpu,
             timed: self.renderer.timed(),
             culled: self.renderer.culled(),
+            rays: self.renderer.rays(),
             account: self.renderer.account(),
             events: &self.events,
             size: self.renderer.wanted(),
@@ -945,6 +946,7 @@ impl Session {
         }
 
         self.renderer.accounts(overseen.asks_for_an_account);
+        self.renderer.counts_rays(overseen.asks_for_rays);
         self.renderer.peeks_at(overseen.peeks_at);
 
         if let Some(text) = &overseen.copies {

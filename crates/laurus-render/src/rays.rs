@@ -1,0 +1,165 @@
+use laurus_platform::Size;
+use laurus_vk::{
+    Compute, Counts, Device, Format, Graph, Landed, Pass, Picture, Records,
+    shader::{Binding, Entry, Program},
+};
+
+use crate::{
+    error::Result,
+    gpu::Gpu,
+    likeness::THE_LIKENESS,
+    shaders::{Raying, Unraying, rayed, unrayed},
+};
+
+pub(crate) const THE_RAYS: u64 = THE_LIKENESS + 1;
+
+const BYTES_OF_A_WORD: u64 = 4;
+const WORDS_OF_THE_TOTALS: u64 = 3;
+const BYTES_OF_ONE_NOT_COUNTED: u64 = BYTES_OF_A_WORD;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Rays {
+    pub total: u32,
+    pub most: u32,
+    pub pixels: u32,
+}
+
+impl Rays {
+    pub(crate) fn landed(landed: &[Landed]) -> Option<Self> {
+        let totals = landed.iter().find(|landed| landed.named == THE_RAYS)?;
+
+        Self::read(totals.bytes())
+    }
+
+    pub(crate) fn read(totals: &[u8]) -> Option<Self> {
+        let (words, _) = totals.as_chunks::<{ BYTES_OF_A_WORD as usize }>();
+        let [total, most, pixels] = *words.first_chunk()?;
+
+        Some(Self {
+            total: u32::from_ne_bytes(total),
+            most: u32::from_ne_bytes(most),
+            pixels: u32::from_ne_bytes(pixels),
+        })
+    }
+
+    pub fn mean(self) -> f32 {
+        self.total as f32 / self.pixels.max(1) as f32
+    }
+}
+
+pub(crate) struct Either {
+    plain: Compute,
+    counting: Compute,
+}
+
+pub(crate) struct Counter {
+    unrayed: Compute,
+    rayed: Compute,
+}
+
+pub(crate) struct Tally {
+    counted: Option<Counted>,
+}
+
+#[derive(Clone, Copy)]
+struct Counted {
+    counts: Records,
+    totals: Records,
+}
+
+impl Either {
+    pub fn new(device: &Device, program: &Program, entry: &Entry) -> Result<Self> {
+        Ok(Self {
+            plain: Compute::new(device, program, entry)?,
+            counting: Compute::counting(
+                &device.compiling_once_used(),
+                program,
+                entry,
+                Counts::Rays,
+            )?,
+        })
+    }
+
+    pub const fn by(&self, tally: &Tally) -> &Compute {
+        if tally.counted.is_some() {
+            &self.counting
+        } else {
+            &self.plain
+        }
+    }
+}
+
+impl Tally {
+    pub const fn not_counting() -> Self {
+        Self { counted: None }
+    }
+
+    pub fn room(&self, graph: &mut Graph<'_>) -> Records {
+        match self.counted {
+            Some(counted) => counted.counts,
+            None => graph.records(BYTES_OF_ONE_NOT_COUNTED),
+        }
+    }
+
+    pub fn writes<'a>(&mut self, pass: &mut Pass<'_, 'a>, binding: Binding, room: Records) {
+        match &mut self.counted {
+            Some(counted) => counted.counts = pass.writes_upon_records(binding, room),
+
+            None => {
+                pass.writes_records(binding, room);
+            }
+        }
+    }
+}
+
+impl Counter {
+    pub fn new(gpu: &Gpu) -> Result<Self> {
+        let device = gpu.device().compiling_once_used();
+
+        Ok(Self {
+            unrayed: Compute::new(&device, &unrayed::PROGRAM, &unrayed::COMPUTE_MAIN)?,
+            rayed: Compute::new(&device, &rayed::PROGRAM, &rayed::COMPUTE_MAIN)?,
+        })
+    }
+
+    pub fn begins<'a>(&'a self, graph: &mut Graph<'a>, size: Size, is_asked: bool) -> Tally {
+        if !is_asked {
+            return Tally::not_counting();
+        }
+
+        let counts =
+            graph.records(u64::from(size.width) * u64::from(size.height) * BYTES_OF_A_WORD);
+        let totals = graph.records(WORDS_OF_THE_TOTALS * BYTES_OF_A_WORD);
+        let unraying = Unraying {
+            size: [size.width, size.height],
+        };
+
+        let mut pass = graph.compute(&self.unrayed, size, &unraying.bytes());
+
+        Tally {
+            counted: Some(Counted {
+                counts: pass.writes_records(unrayed::bound::COUNTS, counts),
+                totals: pass.writes_records(unrayed::bound::TOTALS, totals),
+            }),
+        }
+    }
+
+    pub fn ends<'a>(&'a self, graph: &mut Graph<'a>, size: Size, tally: Tally) -> Option<Picture> {
+        let Counted { counts, totals } = tally.counted?;
+        let heat = graph.picture(size, Format::FourHalves);
+        let raying = Raying {
+            size: [size.width, size.height],
+        };
+
+        let mut pass = graph.compute(&self.rayed, size, &raying.bytes());
+
+        pass.reads_records(rayed::bound::COUNTS, counts);
+
+        let totals = pass.writes_upon_records(rayed::bound::TOTALS, totals);
+        let picture = pass.writes(rayed::bound::HEAT, heat);
+
+        graph.read_records_once_they_land(totals, THE_RAYS);
+
+        Some(picture)
+    }
+}

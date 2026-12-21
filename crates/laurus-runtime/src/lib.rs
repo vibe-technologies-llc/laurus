@@ -109,7 +109,7 @@ pub use laurus_physics::{Allows, Bulk, Contour, End, Hold, Joint, Sliding, Swing
 pub use laurus_platform::{Decorations, Event, Extent, Key, Press, Request, Rumble, Size};
 pub use laurus_render::{
     Account, Aspect, Brand, Complaints, Culled, Drawn, Effort, Gpu, Lit, Overlay, Placing,
-    Placings, Reveal, Room, Spent, Timed, Traced, Turns, Validation, Vendor,
+    Placings, Rays, Reveal, Room, Spent, Timed, Traced, Turns, Validation, Vendor,
 };
 pub use laurus_scene::Lighting;
 

@@ -1102,7 +1102,9 @@ impl Editor {
         self.seconds_a_frame +=
             (around.passed.as_secs_f32() - self.seconds_a_frame) * SHARE_OF_THE_LAST_FRAME;
 
-        self.panels.costs.hears(around.timed, around.culled);
+        self.panels
+            .costs
+            .hears(around.timed, around.culled, around.rays);
         self.panels.graph.hears(around.account);
 
         let told = Told {
@@ -1139,6 +1141,7 @@ impl Editor {
 
         panels.viewport.is_shown = false;
         panels.graph.is_shown = false;
+        panels.costs.is_shown = false;
         panels.git.is_shown = false;
 
         let cursor = face.drawn(around, hears_keys, |ui| {
@@ -1404,6 +1407,7 @@ impl Overseer for Editor {
             lets_the_pointer_go: !passes,
             asks_what_is_at: self.panels.viewport.asks_what_is_at(pixels_a_point),
             asks_for_an_account: self.panels.graph.is_shown,
+            asks_for_rays: self.panels.costs.is_shown,
             asks_for_a_snapshot: mem::take(&mut self.snaps),
             peeks_at: self.panels.graph.peeks_at(),
             copies: self.face.take_what_was_copied(),

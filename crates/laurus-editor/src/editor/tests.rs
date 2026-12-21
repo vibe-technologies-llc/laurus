@@ -16,7 +16,7 @@ use laurus_platform::{
 };
 use laurus_render::{
     Account, Barrier, Culled, Dropped, Fate, Format, LaidOut, Life, Lying, Named, Origin, Overlay,
-    Point, Spot, Thing, Timed, Told, Touched, View, What,
+    Point, Rays, Spot, Thing, Timed, Told, Touched, View, What,
 };
 use laurus_runtime::{
     Around, Bound, Folders, Game, Gpu, Opened, Overseer as _, Oversight, Pointed, Stage, Template,
@@ -118,6 +118,7 @@ struct Driven {
     found: Option<Option<Pointed>>,
     timed: Vec<Timed>,
     culled: Option<Culled>,
+    rays: Option<Rays>,
     account: Option<Account>,
     passes: Duration,
     display: ImageDescription,
@@ -166,6 +167,7 @@ impl Driven {
             found: None,
             timed: Vec::new(),
             culled: None,
+            rays: None,
             account: None,
             passes: FRAME,
             display: ImageDescription::UNDESCRIBED,
@@ -203,6 +205,7 @@ impl Driven {
                 gpu: &self.gpu,
                 timed: &self.timed,
                 culled: self.culled,
+                rays: self.rays,
                 account: self.account.as_ref(),
                 events,
                 size,
@@ -1074,6 +1077,66 @@ fn what_the_device_takes_over_each_pass_is_told_while_the_editor_runs() {
     driven.click_on("Files");
 
     assert!(driven.finds("Raster").is_none());
+}
+
+#[test]
+fn the_rays_each_pixel_cast_are_asked_for_only_while_the_costs_are_seen_and_told_beside_the_frame()
+{
+    let Some(mut driven) = Driven::new("rays") else {
+        return;
+    };
+
+    driven.timed = vec![Timed {
+        pass: "light",
+        took: Duration::from_micros(4000),
+    }];
+    driven.rays = Some(Rays {
+        total: 9216,
+        most: 7,
+        pixels: 2304,
+    });
+
+    assert!(!driven.frame(&[]).asks_for_rays);
+
+    driven.click_on("Costs");
+
+    assert!(driven.frame(&[]).asks_for_rays);
+
+    let counted = "4.0 on average, 7 at most, 9216 together";
+
+    assert!(
+        driven.finds("Rays a pixel").is_some(),
+        "{:?}",
+        driven.said()
+    );
+    assert!(driven.finds(counted).is_some(), "{:?}", driven.said());
+
+    driven.rays = Some(Rays {
+        total: 4608,
+        most: 7,
+        pixels: 2304,
+    });
+
+    for _ in 0..200 {
+        driven.frame(&[]);
+    }
+
+    assert!(
+        driven
+            .finds("2.0 on average, 7 at most, 4608 together")
+            .is_some(),
+        "{:?}",
+        driven.said()
+    );
+
+    driven.rays = None;
+    driven.frame(&[]);
+
+    assert!(driven.finds("Rays a pixel").is_none());
+
+    driven.click_on("Files");
+
+    assert!(!driven.frame(&[]).asks_for_rays);
 }
 
 fn touched(thing: usize, through: &'static str, barrier: Option<Barrier>) -> Touched {

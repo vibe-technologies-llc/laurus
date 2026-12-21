@@ -127,6 +127,7 @@ pub fn taken(
         hdr: false,
         upscalers: None,
         accounts: stands.pane == Some(Pane::Graph),
+        counts_rays: stands.pane == Some(Pane::Costs),
         peeks_at: None,
         into,
     };
@@ -157,6 +158,7 @@ pub fn taken(
                 gpu: &gpu,
                 timed: &spent.timed,
                 culled: spent.culled,
+                rays: spent.rays,
                 account: spent.account.as_ref(),
                 events: heard,
                 size,

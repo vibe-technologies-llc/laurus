@@ -58,7 +58,7 @@ pub use crate::{
     ledger::Ledger,
     load::{Load, Pixels},
     memory::{MemoryUse, Room},
-    pipeline::{Canvas, Compute, Pipeline, Raster},
+    pipeline::{Canvas, Compute, Counts, Pipeline, Raster},
     require::{BASELINE, Capabilities, EXTENSIONS, Feature, Features, Missing, missing},
     structure::{Bending, Bottom, Bottoms, Instance as Traced, Triangles},
     surface::Surface,
