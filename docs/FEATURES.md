@@ -222,8 +222,6 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   is played.
 - [S] **Ragdolls, further** (`physics.md`, *Ragdolls*): limbs a `fluid` lifts and a wind pushes, a figure lying limp
   told to who joined a world over the network, and the time it has lain still and a rise half done kept by a save.
-- [M] **Boats** (`physics.md`, *Vehicles*): a hull the `fluid` it sits in lifts, pushed by a screw and turned by a
-  rudder, got into and driven from a `seat` as a car is.
 - [S] **Vehicles, further** (`physics.md`): an engine heard at the pitch of its rpm, a view that follows behind a car
   beside the eyes of who sits in it, and a car's wheels drawn in the editor's viewport where they touch.
 - [L] **Cloth and things that break**: cloth simulated and drawn over a figure or hung in the world, and a model broken
