@@ -2400,9 +2400,9 @@ dependencies = [
 
 [[package]]
 name = "glam"
-version = "0.34.3"
+version = "0.34.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "627003914c6057c9c8f0832ee4f870b5a4f599d0cfa83f4072675114860cd0ff"
+checksum = "b93da4f759d49f7398a60c73c09a2a417115ca8056950037a3a7a8fa236ae73c"
 
 [[package]]
 name = "glamx"
@@ -2789,7 +2789,7 @@ dependencies = [
  "bevy_mikktspace",
  "blake3",
  "draco-core",
- "glam 0.34.3",
+ "glam 0.34.4",
  "image-webp",
  "imgio",
  "laurus-color",
@@ -2813,7 +2813,7 @@ dependencies = [
 name = "laurus-audio"
 version = "0.1.0"
 dependencies = [
- "glam 0.34.3",
+ "glam 0.34.4",
  "laurus-fuzz",
  "rtrb",
  "symphonia",
@@ -2836,7 +2836,7 @@ version = "0.1.0"
 dependencies = [
  "egui",
  "egui_tiles",
- "glam 0.34.3",
+ "glam 0.34.4",
  "laurus-asset",
  "laurus-color",
  "laurus-fuzz",
@@ -2938,7 +2938,7 @@ name = "laurus-physics"
 version = "0.1.0"
 dependencies = [
  "bevy_ecs",
- "glam 0.34.3",
+ "glam 0.34.4",
  "laurus-scene",
  "rapier3d-f64",
  "rayon",
@@ -2949,7 +2949,7 @@ dependencies = [
 name = "laurus-pipewire"
 version = "0.1.0"
 dependencies = [
- "glam 0.34.3",
+ "glam 0.34.4",
  "laurus-audio",
  "parking_lot 0.13.0",
  "pipewire",
@@ -2969,7 +2969,7 @@ dependencies = [
 name = "laurus-render"
 version = "0.1.0"
 dependencies = [
- "glam 0.34.3",
+ "glam 0.34.4",
  "laurus-color",
  "laurus-core",
  "laurus-platform",
@@ -2986,7 +2986,7 @@ version = "0.1.0"
 dependencies = [
  "bevy_ecs",
  "evdev",
- "glam 0.34.3",
+ "glam 0.34.4",
  "laurus-asset",
  "laurus-audio",
  "laurus-color",
@@ -3021,7 +3021,7 @@ name = "laurus-scene"
 version = "0.1.0"
 dependencies = [
  "bevy_ecs",
- "glam 0.34.3",
+ "glam 0.34.4",
  "laurus-fuzz",
  "thiserror 2.0.21",
  "toml",
@@ -3032,7 +3032,7 @@ name = "laurus-script"
 version = "0.1.0"
 dependencies = [
  "bevy_ecs",
- "glam 0.34.3",
+ "glam 0.34.4",
  "laurus-fuzz",
  "laurus-scene",
  "parking_lot 0.13.0",
@@ -4813,9 +4813,9 @@ checksum = "c7c4ceeeca15c8384bbc3e011dbd8fccb7f068a440b752b7d9b32ceb0ca0e2e8"
 
 [[package]]
 name = "tokio"
-version = "1.54.2"
+version = "1.55.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f7702d3d4e86c25d85d951165f46c3ca888d603a63ed730268bec62f60d67312"
+checksum = "ecb21a858e7bdbe77dd1bc4a733743458aa1264d26f127ee7de297c57de2af1e"
 dependencies = [
  "pin-project-lite",
 ]
