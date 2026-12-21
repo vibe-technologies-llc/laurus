@@ -1,4 +1,11 @@
-use std::{fs, fs::File, ops::RangeInclusive, path::Path, thread::sleep, time::Duration};
+use std::{
+    fs,
+    fs::File,
+    ops::RangeInclusive,
+    path::Path,
+    thread::sleep,
+    time::{Duration, Instant},
+};
 
 use laurus_color::{Primaries, Transfer};
 use laurus_render::Area;
@@ -32,6 +39,8 @@ const CAPTURES_UNTIL_THE_PICTURE_SETTLES: usize = 8;
 const STEPS_OF_A_CODE_APART: f64 = 3.0;
 const A_TURN_OF_THE_DECODER: Duration = Duration::from_millis(2);
 const WITHIN_THE_GAMUT: RangeInclusive<f64> = 0.01..=0.99;
+const A_STEP: Duration = Duration::from_nanos(1_000_000_000 / 60);
+const COMES_WITHIN: Duration = Duration::from_secs(10);
 
 const SCENE: &str = r#"
 laurus = "scene"
@@ -220,31 +229,53 @@ fn a_cutscene_is_shown_whole_as_it_was_made_and_a_script_hears_it_end_and_lights
         shown(&into).1
     };
 
+    let nearest_still_to = |cut: &[u8]| {
+        let apart: Vec<f64> = stills
+            .iter()
+            .map(|still| farthest_apart(cut, &as_shown(still)))
+            .collect();
+        let (nearest, by) = apart
+            .iter()
+            .copied()
+            .enumerate()
+            .min_by(|one, other| one.1.total_cmp(&other.1))
+            .expect("a still");
+
+        (nearest, by, apart)
+    };
+
     stage.play_for(Duration::from_millis(100));
 
-    let cut = capture(&mut stage, AS_LARGE_AS_THE_FILM);
-    let apart: Vec<f64> = stills
-        .iter()
-        .map(|still| farthest_apart(&cut, &as_shown(still)))
-        .collect();
-    let (nearest, by) = apart
-        .iter()
-        .copied()
-        .enumerate()
-        .min_by(|one, other| one.1.total_cmp(&other.1))
-        .expect("a still");
+    let asked = Instant::now();
+    let mut cut = capture(&mut stage, AS_LARGE_AS_THE_FILM);
+
+    while nearest_still_to(&cut).0 == 0 && asked.elapsed() < COMES_WITHIN {
+        sleep(A_TURN_OF_THE_DECODER);
+        cut = capture(&mut stage, AS_LARGE_AS_THE_FILM);
+    }
+
+    let (nearest, by, apart) = nearest_still_to(&cut);
 
     assert!(stage.footage_on_screen().is_some());
 
     stage.play_for(Duration::from_secs(1));
 
-    let world = &stage.game.world;
-    let director = world
+    let director = stage
+        .game
+        .world
         .resource::<Known>()
         .entity(&Id::new("director").expect("an id"))
         .expect("a director");
+    let ended = |stage: &Stage| script_keeps_the(&stage.game.world, director, "ended");
 
-    let ended = script_keeps_the(world, director, "ended");
+    let asked = Instant::now();
+
+    while ended(&stage).is_none() && asked.elapsed() < COMES_WITHIN {
+        sleep(A_TURN_OF_THE_DECODER);
+        stage.play_for(A_STEP);
+    }
+
+    let ended = ended(&stage);
     let world = capture(&mut stage, LOOKED_AT);
     let width = LOOKED_AT.width as usize;
     let height = LOOKED_AT.height as usize;

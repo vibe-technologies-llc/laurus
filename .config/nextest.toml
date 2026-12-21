@@ -1,9 +1,17 @@
 [store]
 dir = "target/nextest"
 
+[test-groups]
+alone-before-the-display.max-threads = 1
+
 [profile.default]
 fail-fast = false
 slow-timeout = { period = "30s", terminate-after = 10 }
+
+[[profile.default.overrides]]
+filter = "package(laurus-runtime) & binary(suite) & test(/^pacing::/)"
+test-group = "alone-before-the-display"
+threads-required = "num-test-threads"
 
 [profile.fuzz]
 default-filter = "test(/(^|::)fuzzed::/)"

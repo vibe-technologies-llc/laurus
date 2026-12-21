@@ -36,13 +36,16 @@ Proof and plumbing that do not exist yet. `ROADMAP.md` explains the entries.
   tests of its order alone. On an NVIDIA card: validation silent with it on and off, `laurus <scene> --frames 600` with
   `--latency low` and `usual` on a light scene and on one the device is bound by, with tearing and without, and whether its
   sleep with the present wait beside it does better than its sleep alone.
-- [S] **Tests that fail under load.** Each passes alone and fails at times when the gate runs every suite on a busy
-  machine: `pacing::frames_of_a_refresh_and_a_half_are_shown_at_an_even_two_with_the_world_in_its_place`,
-  `regions::a_region_written_again_is_followed_where_it_is_here_and_where_it_is_away`,
-  `films::a_cutscene_is_shown_whole_as_it_was_made_and_a_script_hears_it_end_and_lights_a_screen` and laurus-pipewire's
-  `heard::headphones_bring_both_ears_what_is_at_the_side_while_it_goes_on_playing`. Each made to hold however loaded the
-  machine is, or run in a nextest group of its own. The regions test waits a fixed 700 ms for a watcher that looks every
-  250 ms and wants two looks alike before it tells, which is the likeliest place it gives.
+- [S] **Headphones heard after the default moves, under load.** With the machine six times oversubscribed, laurus-pipewire's
+  `heard::headphones_bring_both_ears_what_is_at_the_side_while_it_goes_on_playing` fails about one run in fifteen: after the
+  default sink moves, what is heard keeps the mix of the sink before (a headphone mix on `two`, a speaker mix on `headset`)
+  for the whole twenty seconds the test waits, while the server already names the new default. Its recordings now wait for
+  their sound, which is what failed most (an empty recording read after a fixed 0.6 s). Not found: whether the sink's `Room`
+  misses a change of `default.audio.sink` or WirePlumber does.
+- [S] **A file written before it is watched.** The watcher stamps a file when its own thread takes up the ask, not when the
+  file was read, so a write landing between the two is never told. As loaded as above,
+  `regions::a_region_written_again_is_followed_where_it_is_here_and_where_it_is_away` failed once in about thirty runs at its
+  first write, which this would explain; not shown to be the cause. Stamping where the file is read would close it.
 - [S] **Git against real remotes** (`git.md`): pull and push are held against a bare repository on disk; over SSH to a
   real host, with the person's agent, and with a credential helper asked, they have not been tried.
 - [S] **A video in a real window** (`video.md`): films are tested hosted; one played on the desktop with PipeWire's sound,
@@ -50,12 +53,6 @@ Proof and plumbing that do not exist yet. `ROADMAP.md` explains the entries.
 - [S] **Latency on a real display.** The figures in `render.md` are of the hosted compositor at 60 Hz; the same with
   `--frames` on the desktop's own output, at its own refresh, where a light frame was seen about 75 ms after it was begun
   before the queue was kept short.
-- [S] **The test of latency, under load.** `pacing::a_light_frame_is_seen_two_refreshes_after_it_is_begun_while_latency_is_low_and_later_otherwise`
-  fails while `laurus-render` and `laurus-vk` run their suites beside `laurus-runtime`'s: a light frame was seen 37.9 ms after
-  it was begun kept low and 46.0 ms let fill, where the test wants a refresh and a half between. Most likely a frame starved
-  of the processor no longer outruns the display, so the queue the test lets fill never fills; that was not measured. Alone,
-  or beside one other suite, it passes. Left: having it first check that its frames outrun the display, or making the frame
-  light enough to.
 
 ## Tools and plumbing
 

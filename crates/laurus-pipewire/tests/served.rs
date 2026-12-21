@@ -1,4 +1,5 @@
 use std::{
+    cell::Cell,
     env, fs,
     path::{Path, PathBuf},
     process::{self, Child, Command, Stdio},
@@ -7,7 +8,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use laurus_audio::Clip;
+use laurus_audio::{Clip, RATE};
 
 const HOSTING: &str = "LAURUS_HOSTED_SOUND";
 const SKIPPED: &str = "skip";
@@ -15,6 +16,9 @@ const REMOTE: &str = "PIPEWIRE_REMOTE";
 const NO_BUS: &str = "unix:path=/nonexistent";
 const STARTS_WITHIN: Duration = Duration::from_secs(20);
 const LOOKED_AGAIN_AFTER: Duration = Duration::from_millis(50);
+const RECORDED_WITHIN: Duration = Duration::from_secs(20);
+const LISTENED_AGAIN_AFTER: Duration = Duration::from_millis(5);
+const BYTES_OF_A_SAMPLE: u64 = 2;
 
 const NO_DEVICES: &str = "wireplumber.profiles = {
     main = {
@@ -45,6 +49,7 @@ static HOSTED: AtomicUsize = AtomicUsize::new(0);
 pub struct Server {
     running: Vec<Child>,
     scratch: PathBuf,
+    recordings: Cell<usize>,
     pub name: String,
 }
 
@@ -104,6 +109,7 @@ impl Server {
         let mut server = Self {
             running: Vec::new(),
             scratch,
+            recordings: Cell::new(0),
             name,
         };
 
@@ -202,11 +208,16 @@ impl Server {
     }
 
     pub fn heard_on(&self, sink: &str, channels: &str, seconds: f32) -> Clip {
-        let into = self.scratch.join("heard.wav");
+        let recorded = self.recordings.get();
+        let into = self.scratch.join(format!("heard-{recorded}.wav"));
+        let rate = RATE.to_string();
+        let bytes_wanted = (f64::from(seconds) * f64::from(RATE)) as u64 * BYTES_OF_A_SAMPLE;
+
+        self.recordings.set(recorded + 1);
 
         let mut recording = self
             .command("pw-record")
-            .args(["--target", sink, "--rate", "48000", "--format", "s16"])
+            .args(["--target", sink, "--rate", &rate, "--format", "s16"])
             .args(["--channels", "1", "--channel-map", channels])
             .args([
                 "-P",
@@ -217,11 +228,25 @@ impl Server {
             .spawn()
             .expect("a recorder");
 
-        sleep(Duration::from_secs_f32(seconds));
+        let began = Instant::now();
+        let has_heard_enough = || fs::metadata(&into).is_ok_and(|file| file.len() >= bytes_wanted);
+
+        while !has_heard_enough() && began.elapsed() < RECORDED_WITHIN {
+            sleep(LISTENED_AGAIN_AFTER);
+        }
+
         self.interrupts(&recording);
         recording.wait().expect("the recorder ends");
 
-        read(&into)
+        assert!(
+            has_heard_enough(),
+            "{sink} gave less than {seconds} s of sound within {RECORDED_WITHIN:?}"
+        );
+
+        let heard = read(&into);
+
+        fs::remove_file(&into).ok();
+        heard
     }
 
     fn interrupts(&self, child: &Child) {

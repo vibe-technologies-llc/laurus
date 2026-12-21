@@ -4,14 +4,15 @@ use std::{
     time::{Duration, Instant},
 };
 
+use bevy_ecs::change_detection::Tick;
 use glam::DVec3;
-use laurus_runtime::{Game, Stage, Validation, without_a_window};
+use laurus_runtime::{Game, PrefabFiles, Stage, Validation, without_a_window};
 use laurus_scene::{Id, Known, Place};
 
 use crate::{gpu_is_skipped, staging::Scratch};
 
 const A_SIXTIETH: Duration = Duration::from_nanos(1_000_000_000 / 60);
-const COMES_WITHIN: Duration = Duration::from_secs(10);
+const COMES_WITHIN: Duration = Duration::from_secs(30);
 
 const LAND: &str = r#"
 laurus = "scene"
@@ -123,6 +124,14 @@ fn until(stage: &mut Stage, holds: impl Fn(&Stage) -> bool) -> bool {
     }
 
     holds(stage)
+}
+
+fn files_last_forgotten(stage: &Stage) -> Option<Tick> {
+    stage
+        .game
+        .world
+        .get_resource_change_ticks::<PrefabFiles>()
+        .map(|ticks| ticks.changed)
 }
 
 fn moves(stage: &mut Stage, id: &str, at: [f64; 3]) {
@@ -275,9 +284,15 @@ fn a_region_written_again_is_followed_where_it_is_here_and_where_it_is_away() {
 
     assert!(until(&mut stage, |stage| !is_there(stage, "village/mill")));
 
+    let forgotten_before = files_last_forgotten(&stage);
+
     writes(6.0);
-    sleep(Duration::from_millis(700));
-    stage.advance(A_SIXTIETH);
+
+    assert!(until(&mut stage, |stage| {
+        files_last_forgotten(stage) != forgotten_before
+    }));
+    assert!(!is_there(&stage, "village/mill"));
+
     stage.looks_from(NEAR);
 
     assert!(until(&mut stage, |stage| is_there(stage, "village/mill")));

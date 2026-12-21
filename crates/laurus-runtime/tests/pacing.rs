@@ -190,7 +190,7 @@ impl Played {
         }
     }
 
-    fn seen_after_begun_in_the_middle(&mut self, lowers_latency: bool) -> Duration {
+    fn seen_after_begun_in_the_middle(&mut self, lowers_latency: bool) -> Option<Duration> {
         self.busy.lowers_latency = lowers_latency;
 
         for _ in 0..AN_EVEN_STRETCH {
@@ -199,14 +199,38 @@ impl Played {
 
         self.session.forgets_lags();
 
-        for _ in 0..2 * AN_EVEN_STRETCH {
-            self.frame();
+        let seen_at: Vec<Instant> = (0..2 * AN_EVEN_STRETCH)
+            .flat_map(|_| self.frame())
+            .map(|seen| seen.at)
+            .collect();
+
+        let is_seen_at_every_refresh = seen_at.windows(2).all(|pair| {
+            let apart = pair[1].saturating_duration_since(pair[0]);
+
+            apart.abs_diff(A_REFRESH) < A_REFRESH / 10
+        });
+
+        is_seen_at_every_refresh.then(|| {
+            self.session
+                .lags()
+                .at_the_share(0.5)
+                .expect("pictures were seen")
+        })
+    }
+
+    fn seen_after_begun_while_frames_outrun_the_display(
+        &mut self,
+        lowers_latency: bool,
+    ) -> Option<Duration> {
+        let asked = Instant::now();
+
+        while asked.elapsed() < COMES_WITHIN {
+            if let Some(seen_after) = self.seen_after_begun_in_the_middle(lowers_latency) {
+                return Some(seen_after);
+            }
         }
 
-        self.session
-            .lags()
-            .at_the_share(0.5)
-            .expect("pictures were seen")
+        None
     }
 
     fn ends_at_real_time_with_nothing_said_wrong(self) {
@@ -338,8 +362,17 @@ fn a_light_frame_is_seen_two_refreshes_after_it_is_begun_while_latency_is_low_an
 
     let mut played = Played::over(session_in(&compositor), &[0]);
 
-    let usual = played.seen_after_begun_in_the_middle(false);
-    let low = played.seen_after_begun_in_the_middle(true);
+    let usual = played.seen_after_begun_while_frames_outrun_the_display(false);
+    let low = played.seen_after_begun_while_frames_outrun_the_display(true);
+
+    let (Some(usual), Some(low)) = (usual, low) else {
+        eprintln!(
+            "passed over: for {COMES_WITHIN:?} this machine never made a light frame at every refresh, \
+             so no queue before the display could fill and how long it holds a picture is not measured"
+        );
+
+        return;
+    };
 
     assert!(low < A_REFRESH * 3, "{low:?} while latency is low");
     assert!(

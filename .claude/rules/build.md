@@ -130,6 +130,17 @@ looked into sit directly under `target` or one level down for a target triple.
   `LAURUS_HOSTED_COMPOSITOR`, `LAURUS_HOSTED_SOUND`. The readme lists these and the other
   variables (`LAURUS_FSR`, `LAURUS_VIRTUAL_PAD`, `LAURUS_LOG`), and `variables` holds the list to
   the source.
+- **A test waits for what it waits for, never a fixed time**: a file written again is waited for
+  until the stage has let go of what it read, a film until its decoder has caught up past its first
+  still, a recording until it holds the sound asked of it, each against a generous deadline, so a
+  busy machine slows it and does not fail it.
+- **The tests of pacing run alone** (the group `alone-before-the-display` in
+  `.config/nextest.toml`, which takes every test thread): they hold pictures to the display's real
+  refreshes, which no wait can stand in for, and with the render and vk suites beside them a frame
+  starved of the processor is late and they fail. Run one at a time with nothing beside them they
+  add their own length, about half a minute, to the gate. The test of latency still checks first
+  that its light frames are seen at every refresh, as otherwise no queue before the display fills
+  and there is nothing to compare; where they never are for a minute it says it passed over.
 
 ## CI
 
