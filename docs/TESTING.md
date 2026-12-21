@@ -36,6 +36,16 @@ Proof and plumbing that do not exist yet. `ROADMAP.md` explains the entries.
   tests of its order alone. On an NVIDIA card: validation silent with it on and off, `laurus <scene> --frames 600` with
   `--latency low` and `usual` on a light scene and on one the device is bound by, with tearing and without, and whether its
   sleep with the present wait beside it does better than its sleep alone.
+- [S] **Tests that fail under load.** Each passes alone and fails at times when the gate runs every suite on a busy
+  machine: `pacing::a_light_frame_is_seen_two_refreshes_after_it_is_begun_while_latency_is_low_and_later_otherwise`,
+  `pacing::frames_of_a_refresh_and_a_half_are_shown_at_an_even_two_with_the_world_in_its_place`,
+  `regions::a_region_written_again_is_followed_where_it_is_here_and_where_it_is_away` and laurus-pipewire's
+  `heard::headphones_bring_both_ears_what_is_at_the_side_while_it_goes_on_playing`. Each made to hold however loaded the
+  machine is, or run in a nextest group of its own.
+- [S] **Git against real remotes** (`git.md`): pull and push are held against a bare repository on disk; over SSH to a
+  real host, with the person's agent, and with a credential helper asked, they have not been tried.
+- [S] **A video in a real window** (`video.md`): films are tested hosted; one played on the desktop with PipeWire's sound,
+  for the picture following the sound by eye and ear.
 - [S] **Latency on a real display.** The figures in `render.md` are of the hosted compositor at 60 Hz; the same with
   `--frames` on the desktop's own output, at its own refresh, where a light frame was seen about 75 ms after it was begun
   before the queue was kept short.

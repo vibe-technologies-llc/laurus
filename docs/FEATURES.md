@@ -28,6 +28,13 @@ and holds what comes next.
   its surface, by a mask; and thin wires, which neither upscaler holds together at half of each side.
 - [M] **NVIDIA's DLSS and DLAA** (`upscaling.md`), a third `Brand` taken in, pinned and loaded as XeSS is, whose DLAA
   takes the first place of the default order on NVIDIA's cards, where the order now goes to FSR.
+- [M · blocked: an NVIDIA card] **NVIDIA's Ray Reconstruction**: DLSS's denoiser and upscaler in one, handed the traced
+  lighting before any denoising with the G-buffer's guides (colour, normals, roughness, depth and motion), on NVIDIA's
+  cards in place of our own denoising and the upscaler. It comes through the same library as DLSS, which has a Vulkan
+  path, so it follows the entry above and waits on a card to be tried on.
+- [M · blocked: an NVIDIA card] **NVIDIA's frame generation** (DLSS FG): a frame between each two on NVIDIA's cards, as
+  FSR's is on the others, through NVIDIA's Streamline, whose frame generation runs on Vulkan, with Reflex beside it as it
+  asks.
 - [S] **XeSS, further** (`upscaling.md`). Left: running it on an Intel card, whose path through the driver's store and
   the configuration manager has not been; and the slats test moving, which XeSS passes at 0.152 against 0.16.
 - [M · blocked: the Windows backend] **Intel's frame generation** (XeFG): the 3.0.2 SDK offers it for Direct3D 12 alone,
@@ -38,9 +45,14 @@ and holds what comes next.
   check that the generated picture and the frame's own are each shown a refresh, where only the pace's model holds it;
   and `Lags`, which counts a frame seen when its generated picture is.
 - [L] **Reuse and reconstruction worth the name.** Reservoir reuse in space and time for
-  direct and indirect light, a denoiser built for it, and a ray-reconstruction path if one
-  becomes available on Vulkan: FidelityFX SDK 2.4 ships its ray regeneration for Direct3D 12
-  alone, and hans noted `ffx_denoiser.h` as the interface to bind when a Vulkan one exists.
+  direct and indirect light, and a denoiser built for it, behind a seam a vendor's reconstruction takes the place of
+  on its own cards.
+- [M · blocked: AMD's ray regeneration on Vulkan] **AMD's ray regeneration** on AMD's cards, as Ray Reconstruction on
+  NVIDIA's: FidelityFX SDK 2.4 ships it for Direct3D 12 alone, and hans noted `ffx_denoiser.h` as the interface to bind
+  when a Vulkan one exists. Its library is then taken in, pinned and loaded as FSR's is (`upscaling.md`).
+- [L] **Particles and effects**: fire, smoke, sparks, dust and splashes simulated on the graphics card, lit by the path
+  tracer as everything else is, and made and tried in the editor.
+- [M] **Decals**: pictures laid over surfaces and written into the G-buffer, for wear, dirt and marks a game leaves.
 - [L] **A material model for photorealism.** Layered surfaces (coat, sheen, transmission,
   subsurface), grain along the tangent, thin films, hair and cloth, measured against a reference, each a Slang implementation of
   one interface; glTF's extensions say most of them (`asset.md`).
@@ -148,7 +160,7 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [S] **Packs, further** (`scene.md`, `editor.md`). Left: a pack kept in a project on another file system than the
   library is copied while the frame waits, where a file brought goes on a thread of its own; and a pack shows the
   picture its maker gives it, never one the engine makes of what it holds.
-- [M] **Free assets fetched on request**: a browser in the editor of libraries that give assets away under CC0 (Poly
+- [M · blocked: a TLS provider in pure Rust] **Free assets fetched on request**: a browser in the editor of libraries that give assets away under CC0 (Poly
   Haven and ambientCG among them), fetched only when a person asks, imported and cooked as any asset, with where
   each came from and its licence kept. Nothing about the person goes with a request.
 - [L] **Stored formats, further.** Cooked files have one header and a chain of steps
@@ -186,6 +198,11 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [S] **A walk that does more, further** (`physics.md`): a save made on a ladder that comes back holding it; something
   loose, as a raft, climbed onto out of the water; and a `fluid` in the lake of `valley`, which is walked through on
   its bed.
+- [L] **Navigation and minds**: a navigation mesh built from the solids region by region and streamed as they are, paths
+  found over it, and behaviour (states or trees) for characters a script does not drive step by step.
+- [M] **Ragdolls**: a figure handed to the physics as bodies joined at its bones when it falls or is struck, and taken
+  back into motion when it rises (`motion.md`, `physics.md`).
+- [M] **Vehicles**: wheels, springs and gears on the physics' bodies, driven by a person or a script.
 - [L] **Networking, further** (`net.md`): the transport is there, a host's world is told to who joined it, scripts
   speak between them, and what each who joined holds is played on the host under their number. Left: what is played
   predicted and put right on the one who joined, only what lies near a player told to them, and changes written as
@@ -216,6 +233,8 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   processor, and how large a video that keeps up with is still to be measured.
 - [M] **Subtitles**: WebVTT beside a video or a sound of a scene, timed to it, shown in the game's own words with the size
   a person asks for, chosen by language, and switched on or off in Settings.
+- [S] **Video, further** (`video.md`): a save that keeps where a video playing stands, which it keeps no record of now;
+  and a capture of footage over the whole screen with the interface laid over it, which the capture leaves out.
 - [L] **Cutscenes on a timeline**: cameras, motions, sounds, subtitles and video laid along a time in the editor, and
   played by a script, skipped by a press.
 
@@ -228,12 +247,30 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   a view of the world from another eye shown in a panel, for a map or a mirror; and a heads-up display in `scenes/` that uses
   all of it.
 
+- [M] **Words in every language**: every word a game shows looked up by a key in a table of each language, chosen in
+  Settings, with fonts for every script and text that runs from right to left.
+- [M] **Accessibility**: every binding changed by the player, colours for those who see them otherwise, text and
+  subtitles at the size asked for, and menus told to a screen reader.
+
 ## Editor
 
 - [S] **Scripts written in the editor, further** (`editor.md`): a function of another file a script `use`s, offered,
   hinted and gone to as the file's own are; a fault the running game found (`Faults`) shown on its line beside those
-  found as it is written; and a file's path in the inspector ending in an ellipsis where its field is too narrow, as a
-  label does, where at 1280 by 720 and 1.25 it is cut short now.
+  found as it is written; a file's path in the inspector ending in an ellipsis where its field is too narrow, as a
+  label does, where at 1280 by 720 and 1.25 it is cut short now; and the pane opened beside the view rather than
+  among its tabs, where a script opened now hides the scene it acts on.
+- [S] **Drag and drop, further** (`editor.md`): a file dropped on a field of a prefab's or a panel's part that names one,
+  which takes none yet; the Parent of the inspector's heading shown for an entity at the root, so one can be dropped
+  there, where it shows only once there is a parent; a ghost for files carried in from another program, which show
+  the line alone; and the heading *Scene settings* in the inspector, cut short at 1280 by 720 and a scale of 2.
+- [S] **The tree, mended** (`editor.md`): its rows are kept between frames by the document's revision, so a change that
+  leaves the revision as it was leaves them stale; and the room below the rows, which takes a click to choose nothing
+  and a drop to the root, is laid out with no height, so a click or a drop there misses it.
+- [S] **Rays counted, steadier** (`editor.md`, *Costs*): the picture of the rays each pixel cast changes every frame with
+  the paths' own chance and reads as speckle; counted over frames, or over a tile, it would show where the cost lies
+  at a glance.
+- [M] **A profiler**: where each frame's time went on the processor and on the graphics card, thread by thread and pass
+  by pass, kept over a while and looked through in the editor, beyond the Costs pane's averages.
 - [M] **Git in the editor, further** (`git.md`): merging a branch or a pull that cannot fast-forward, with conflicts in
   a scene shown and settled; pulling and pushing over HTTPS once a TLS provider in pure Rust is released; large binary
   assets by Git LFS.
@@ -297,6 +334,9 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   Direct3D 12 alone, so laurus, drawing through Vulkan, cannot call it anywhere yet (`render.md`, *Latency*). Once Intel
   ships a Vulkan path it is one more of the vendor's marks beside Anti-Lag 2 and Reflex, its library taken in and pinned
   as FSR's and XeSS's are (`upscaling.md`).
+
+- [M] **Platform services**: achievements, friends and saves kept online, through a storefront's own library behind a
+  seam that names none, off unless a game asks and sending nothing about the person otherwise.
 
 ## Sample games
 
