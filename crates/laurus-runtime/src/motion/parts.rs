@@ -5,12 +5,13 @@ pub const ACROSS: &str = "across";
 pub const NUMBER: &str = "number";
 pub const FLAG: &str = "flag";
 pub const TRIGGER: &str = "trigger";
+pub const HIGHEST_RANK: i32 = 1_000_000;
 
 const A_SHARE: Kind = Kind::number(0.0, 1.0, "×");
 const METRES: Kind = Kind::number(0.0, 1000.0, "m");
 const A_FIGURE: Kind = Kind::number(-1e6, 1e6, "");
 const SECONDS: Kind = Kind::number(0.0, 60.0, "s");
-const A_RANK: Kind = Kind::number(-1e6, 1e6, "");
+const A_RANK: Kind = Kind::number(-HIGHEST_RANK as f64, HIGHEST_RANK as f64, "");
 const VALUES: [&str; 3] = [NUMBER, FLAG, TRIGGER];
 
 const GAITS_STAND_AT_X_AND_Y: Step = |mut table| {
@@ -42,7 +43,7 @@ laurus_scene::part! {
 
 laurus_scene::part! {
     "over" => Over {
-        rank: i32 = 0, Kind::number(-1e6, 1e6, "");
+        rank: i32 = 0, A_RANK;
         joint: String = String::new(), Kind::Text;
         adds: bool = false, Kind::Flag;
         from: String = String::new(), Kind::Text;

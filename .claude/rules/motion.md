@@ -207,13 +207,34 @@ Clips blended in a space land their feet together, as Unreal's sync markers do i
   (`a_way_that_fades_blends_both_clips_over_its_time`), and one whose `over` is nought switches at once.
 - **How far a body is carried** goes on through a switch: what the old clips had moved in a frame they were dropped
   in is kept.
-- **The easing is the posture's and is not saved**: a game loaded in the middle of a switch shows the new state at once.
+- **A save keeps what a posture is midway through** (`midway.rs`, `Midway`), in a `midway` table of the save keyed by
+  the entity's id beside `moving`, and only for a posture with something under way: an easing, a way still fading, or a
+  clip played over not yet faded in. It holds the clips the posture blends, each by its state, seconds, pace, share,
+  fade and the point its space stood at; the seconds since the top was taken up; the way being taken, in its own
+  stored form; and the easing itself, each joint as the direction and the two decays it set off with (offset, speed
+  and how long), a joint at rest as nothing. Loaded, it is handed to the posture once it is made
+  (`midways_are_taken_up`) and taken up on its first frame that goes on, before any way is asked, so the game goes on
+  frame by frame as it would have
+  (`a_game_saved_while_a_switch_eases_by_inertia_comes_back_easing_as_it_would_have`,
+  `a_game_saved_while_a_way_fades_comes_back_fading_as_it_would_have`).
+- **The easing is kept and not worked out again** from the state left and its seconds: a way taken while another still
+  eased, or while one faded, or from a space whose point has moved since, starts from a pose no single clip gives, and
+  only the decays themselves bring it back to the bit (`what_is_under_way_is_written_and_read_back_to_the_bit`). It is
+  a pose's worth of numbers, written only for the tenths of a second a switch lasts.
+- **What is broken is dropped, not refused**: a number that is not finite or past what could be, more than
+  `MOST_BLENDED` clips or more joints than a rig could have drop the entry, and a broken easing drops the easing alone
+  (`what_is_under_way_and_broken_is_not_read`, `an_easing_read_from_numbers_past_what_one_could_be_stays_finite`).
+  A save from before, without it, shows the new state at once
+  (`a_save_written_before_switches_were_kept_loads_and_shows_the_new_state_at_once`). The table was added to `V1` of
+  the save, which is not yet released, as a section one may leave out.
 
 ### Played over
 
 **`play_over(entity, clip)`, or with a joint, plays a clip over whatever the graph plays**: a child with an `over` that
-fades in and out over `SECONDS_A_CLIP_PLAYED_OVER_FADES`, laid on top, and leaves when the clip ends, the graph under it
-going on all the while (`a_clip_a_script_plays_over_a_graph_fades_in_and_out_and_leaves_it_as_it_was`).
+fades in and out over `SECONDS_A_CLIP_PLAYED_OVER_FADES`, laid on top at `HIGHEST_RANK`, the most a rank may be so a save
+holding it loads, and leaves when the clip ends, the graph under it going on all the while
+(`a_clip_a_script_plays_over_a_graph_fades_in_and_out_and_leaves_it_as_it_was`). Saved halfway through its fade, it comes
+back at the fade it had (`a_game_saved_while_a_clip_played_over_fades_in_comes_back_at_the_fade_it_had`).
 
 ### Played the same
 

@@ -18,14 +18,15 @@ use toml::{Table, Value};
 
 use super::{
     ASKS, CHANGES, DICE, ENTITY, HOLDS, HOLDS_THE_POINTER, IS_PAUSED, KEPT, KEPT_BEFORE, KIND,
-    LATER, LOOKS_FROM, MOST_BYTES_OF_A_SAVE, MOVING, NOTHING, PACE, PLAYERS, REGIONS, SCENE,
-    SCRIPTS, SECONDS, STEPS, STEPS_TAKEN, TABLE, VECTOR, WATCHES, names_what_has_none,
+    LATER, LOOKS_FROM, MIDWAY, MOST_BYTES_OF_A_SAVE, MOVING, NOTHING, PACE, PLAYERS, REGIONS,
+    SCENE, SCRIPTS, SECONDS, STEPS, STEPS_TAKEN, TABLE, VECTOR, WATCHES, names_what_has_none,
 };
 use crate::{
     course::Kept,
     error::{Error, Result},
     game::{Bound, Seat},
     holdings::{self, Holdings},
+    motion::{Midway, Over, Posture},
     regions::{Here, Regions, from_where_one_looks},
     verbs::SCRIPTED,
 };
@@ -35,6 +36,7 @@ type Names<'a> = &'a dyn Fn(Entity) -> Option<Id>;
 struct GoesOn {
     scripts: Vec<(Entity, BTreeMap<String, Said>)>,
     moving: Vec<(Entity, Moving)>,
+    midway: Vec<(Entity, Midway)>,
     later: Vec<(f64, Telling)>,
 }
 
@@ -100,12 +102,21 @@ impl GoesOn {
             .collect();
 
         let mut moving = world.query::<(Entity, &Moving)>();
+        let mut postures = world.query::<(Entity, &Posture, Option<&Over>)>();
 
         Self {
             moving: moving
                 .iter(world)
                 .filter(|(_, moving)| **moving != Moving::default())
                 .map(|(entity, moving)| (entity, *moving))
+                .collect(),
+            midway: postures
+                .iter(world)
+                .filter_map(|(entity, posture, over)| {
+                    let fading_over = over.map_or(0.0, |over| over.fades_over);
+
+                    Some((entity, posture.midway(fading_over)?))
+                })
                 .collect(),
             scripts: scripts_keep(world),
             later,
@@ -122,6 +133,10 @@ impl GoesOn {
                 .moving
                 .extract_if(.., |(entity, _)| among.contains(entity))
                 .collect(),
+            midway: self
+                .midway
+                .extract_if(.., |(entity, _)| among.contains(entity))
+                .collect(),
             later: self
                 .later
                 .extract_if(.., |(_, telling)| among.contains(&telling.to))
@@ -129,7 +144,7 @@ impl GoesOn {
         }
     }
 
-    fn written(&self, names: Names<'_>) -> [(&'static str, Value); 3] {
+    fn written(&self, names: Names<'_>) -> [(&'static str, Value); 4] {
         let scripts: Table = self
             .scripts
             .iter()
@@ -152,6 +167,11 @@ impl GoesOn {
                 Some((names(*entity)?.to_string(), Value::Array(ways)))
             })
             .collect();
+        let midway: Table = self
+            .midway
+            .iter()
+            .filter_map(|(entity, midway)| Some((names(*entity)?.to_string(), midway.written())))
+            .collect();
         let later: Vec<Value> = self
             .later
             .iter()
@@ -168,6 +188,7 @@ impl GoesOn {
         [
             (SCRIPTS, scripts.into()),
             (MOVING, moving.into()),
+            (MIDWAY, midway.into()),
             (LATER, later.into()),
         ]
     }

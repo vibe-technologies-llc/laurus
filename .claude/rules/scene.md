@@ -322,7 +322,7 @@ gone = true
   it is what it was as the scene began. An entity is of its own scene and is refused.
 - **A game is saved as what its scene has become** (`saves.rs`): `save("slot")` writes what each entity
   and part differs in from the scene as it began (`Changes`), what scripts keep, what is asked for later, how
-  bodies move, the clock, the dice and `Kept`. It is text of the kind `save`, migrated like the rest, at
+  bodies move, what motions are midway through (`motion.md`), the clock, the dice and `Kept`. It is text of the kind `save`, migrated like the rest, at
   `saves/<the project's name>/<slot>.toml` beside the library. `load` opens the scene anew, makes the
   changes to it and puts the rest back
   (`a_game_that_comes_back_goes_on_as_the_one_that_was_saved_did`), whichever scene it was saved in, so a scene
@@ -330,7 +330,7 @@ gone = true
   asked is told `saved`, `not saved` or `not loaded`, with the slot; a save that makes no sense leaves the
   game going on (`a_save_that_makes_no_sense_is_refused_and_the_game_goes_on`).
 - **A save is taken on the frame and written off it.** What must see the world is copied there: every part as it is, a
-  kind at a time (`Moment`), what scripts keep, bodies and what is asked for later (`Taken`). Nothing is written as tables,
+  kind at a time (`Moment`), what scripts keep, bodies, motions midway and what is asked for later (`Taken`). Nothing is written as tables,
   compared or made into text until a thread of its own has it (`Scribe`), and what the scene began as and what regions left are shared,
   not copied. Of 30 000 things, a tenth of them moved, the frame spends 2.3 ms where it spent 320 to 440, and the file is there after
   170; in `bistro` and `valley` 0.1 ms where the disk alone took 2.5

@@ -33,6 +33,7 @@ use crate::{
     error::{Error, Result},
     game::{Bound, Seat, pace_within_bounds},
     holdings::{Holdings, TakenBack},
+    motion::Midway,
     project::Opened,
     regions::Regions,
     sound::GoesWhenHeard,
@@ -65,6 +66,7 @@ const KEPT: &str = "kept";
 const KEPT_BEFORE: &str = "kept_before";
 const SCRIPTS: &str = "scripts";
 const MOVING: &str = "moving";
+const MIDWAY: &str = "midway";
 const LATER: &str = "later";
 const ASKS: &str = "asks";
 const PLAYERS: &str = "players";
@@ -358,6 +360,13 @@ pub fn comes_back_in(world: &mut World, section: &Table) {
             ))
         })
         .collect();
+    let midway: Vec<(Entity, Midway)> = table(MIDWAY)
+        .filter_map(|(id, value)| {
+            let midway = Midway::read(value)?;
+
+            Some((entity(id)?, midway))
+        })
+        .collect();
     let resumes: Vec<(Entity, Resumes)> = table(SCRIPTS)
         .filter_map(|(id, value)| {
             let keeps = said_in(value.as_table()?, known, DEEPEST_SAID);
@@ -388,6 +397,10 @@ pub fn comes_back_in(world: &mut World, section: &Table) {
 
     for (entity, moving) in moving {
         world.entity_mut(entity).insert(moving);
+    }
+
+    for (entity, midway) in midway {
+        world.entity_mut(entity).insert(midway);
     }
 
     for (entity, resumes) in resumes {

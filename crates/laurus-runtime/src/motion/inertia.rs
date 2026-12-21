@@ -3,6 +3,13 @@ use laurus_asset::Nudge;
 
 const SMALLEST: f32 = 1e-6;
 const QUICKEST: f32 = 1e-4;
+const FARTHEST: f32 = 1e4;
+const FASTEST: f32 = 1e6;
+const LONGEST: f32 = 60.0;
+const TOWARD: usize = 0;
+const PLACED: usize = 3;
+const ABOUT: usize = 6;
+const TURNED: usize = 9;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(super) struct Decay {
@@ -15,7 +22,7 @@ pub(super) struct Decay {
     lasts: f32,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 struct Eased {
     toward: Vec3,
     placed: Decay,
@@ -30,6 +37,8 @@ pub(super) struct Inertia {
 }
 
 pub(super) type Posed = Vec<(Vec3, Quat)>;
+
+pub(super) type Joint = [f32; 12];
 
 impl Decay {
     pub(super) fn of(from: f32, speed: f32, over: f32) -> Self {
@@ -68,6 +77,18 @@ impl Decay {
         }
     }
 
+    const fn said(&self) -> [f32; 3] {
+        [self.from, self.speed, self.lasts]
+    }
+
+    fn again([from, speed, lasts]: [f32; 3]) -> Self {
+        Self::of(
+            from.min(FARTHEST),
+            speed.max(-FASTEST),
+            lasts.clamp(0.0, LONGEST),
+        )
+    }
+
     pub(super) fn at(&self, since: f32) -> f32 {
         if since >= self.lasts {
             return 0.0;
@@ -77,6 +98,59 @@ impl Decay {
 
         ((((self.fifth * t + self.fourth) * t + self.cubed) * t + self.eased) * t + self.speed) * t
             + self.from
+    }
+}
+
+fn a_way(said: [f32; 3]) -> Vec3 {
+    let said = Vec3::from_array(said);
+
+    if said.is_normalized() {
+        said
+    } else {
+        said.normalize_or_zero()
+    }
+}
+
+impl Eased {
+    fn said(&self) -> Option<Joint> {
+        let still = Decay::default();
+
+        if self.placed == still && self.turned == still {
+            return None;
+        }
+
+        let mut said = [0.0; 12];
+
+        for (at, three) in [
+            (TOWARD, self.toward.to_array()),
+            (PLACED, self.placed.said()),
+            (ABOUT, self.about.to_array()),
+            (TURNED, self.turned.said()),
+        ] {
+            said[at..at + 3].copy_from_slice(&three);
+        }
+
+        Some(said)
+    }
+
+    fn again(said: Option<Joint>) -> Self {
+        let Some(said) = said.filter(|said| said.iter().all(|number| number.is_finite())) else {
+            return Self::default();
+        };
+
+        let three = |at: usize| [said[at], said[at + 1], said[at + 2]];
+        let about = a_way(three(ABOUT));
+
+        Self {
+            toward: a_way(three(TOWARD)),
+            placed: Decay::again(three(PLACED)),
+            about,
+            turned: if about == Vec3::ZERO {
+                Decay::default()
+            } else {
+                Decay::again(three(TURNED))
+            },
+        }
     }
 }
 
@@ -150,6 +224,34 @@ impl Inertia {
         let inertia = Self { joints, since: 0.0 };
 
         (!inertia.is_over()).then_some(inertia)
+    }
+
+    pub(super) fn again(
+        since: f32,
+        joints: impl IntoIterator<Item = Option<Joint>>,
+    ) -> Option<Self> {
+        let inertia = Self {
+            joints: joints.into_iter().map(Eased::again).collect(),
+            since: if since.is_finite() {
+                since.clamp(0.0, LONGEST)
+            } else {
+                0.0
+            },
+        };
+
+        (!inertia.is_over()).then_some(inertia)
+    }
+
+    pub(super) const fn since(&self) -> f32 {
+        self.since
+    }
+
+    pub(super) fn joints(&self) -> impl Iterator<Item = Option<Joint>> {
+        self.joints.iter().map(Eased::said)
+    }
+
+    pub(super) fn eases(&self) -> usize {
+        self.joints.len()
     }
 
     pub(super) fn goes_on(&mut self, passed: f32) {

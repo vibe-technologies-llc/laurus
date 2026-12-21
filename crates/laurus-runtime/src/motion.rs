@@ -3,6 +3,7 @@ mod footing;
 mod graph;
 mod in_step;
 mod inertia;
+mod midway;
 mod parts;
 mod posture;
 mod space;
@@ -34,9 +35,10 @@ use rayon::prelude::*;
 
 pub use self::{
     condition::{Clause, Compared, Condition},
+    midway::Midway,
     parts::{
-        ACROSS, ALONG, FLAG, Foot, Gait, Gaze, Grip, Mark, Motion, NUMBER, Over, Reach, Space,
-        State, TRIGGER, Value, Way,
+        ACROSS, ALONG, FLAG, Foot, Gait, Gaze, Grip, HIGHEST_RANK, Mark, Motion, NUMBER, Over,
+        Reach, Space, State, TRIGGER, Value, Way,
     },
     posture::Posture,
 };
@@ -211,7 +213,7 @@ fn play_over(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
                 joint,
                 fades_over: SECONDS_A_CLIP_PLAYED_OVER_FADES,
                 leaves: true,
-                rank: i32::MAX,
+                rank: HIGHEST_RANK,
                 ..Over::default()
             },
             Motion {
@@ -544,6 +546,22 @@ fn postures_are_there(world: &mut World, rigs: &Rigs) {
 
     for entity in no_longer {
         world.entity_mut(entity).remove::<Posture>();
+    }
+}
+
+fn midways_are_taken_up(world: &mut World) {
+    let mut waiting = world.query_filtered::<Entity, (With<Midway>, With<Posture>)>();
+
+    let ready: Vec<Entity> = waiting.iter(world).collect();
+
+    for entity in ready {
+        let mut there = world.entity_mut(entity);
+
+        if let Some(midway) = there.take::<Midway>()
+            && let Some(mut posture) = there.get_mut::<Posture>()
+        {
+            posture.bypass_change_detection().resumes(midway);
+        }
     }
 }
 
@@ -980,6 +998,7 @@ fn move_on(world: &mut World, passed: Option<Duration>) {
     }
 
     postures_are_there(world, &rigs);
+    midways_are_taken_up(world);
 
     let wait = clips_are_taken_from_others(world, &rigs);
     let walked = how_each_walks(world);

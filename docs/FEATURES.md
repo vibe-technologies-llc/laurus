@@ -221,9 +221,6 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 ## Animation
 
-- [S] **A graph saved in the middle of a switch**: a save keeps the state a graph is in and its seconds, but not the
-  easing of a way still under way nor how far a clip played over has faded in, so a game loaded then shows the new
-  state at once and fades the clip in again (`motion.md`, *Easing a switch*).
 - [L] **Motion matching**, choosing the next moment of a library of clips by what the body does and is asked to do.
 
 ## Cutscenes and video

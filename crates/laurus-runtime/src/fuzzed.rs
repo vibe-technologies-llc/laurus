@@ -211,6 +211,15 @@ coins = 3
 [moving]
 box = [[1.0, 0.0, 2.0], [0.0, 3.0, 0.0]]
 
+[midway.box]
+since = 0.1
+played = [
+    { clip = "body", state = "goes", seconds = 0.5, pace = 1.0, loops = true, share = 1.0, fades_over = 0.0, point = [0.5, 0.0] },
+    { clip = "body", state = "stands", seconds = 0.1, pace = 1.0, loops = true, share = 0.4, fades_over = 0.3 },
+]
+inertia = { since = 0.05, joints = [[], [0.0, 1.0, 0.0, 0.2, -1.0, 0.3, 1.0, 0.0, 0.0, 0.5, 0.0, 0.3]] }
+switch = { of = "body", from = "goes", to = "stands", over = 0.3, fades = true }
+
 [scripts.box]
 speed = 5.0
 names = ["a", { table = { deep = true } }]

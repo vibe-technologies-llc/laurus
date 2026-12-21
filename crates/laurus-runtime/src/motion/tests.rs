@@ -1,4 +1,5 @@
 mod graphs;
+mod midway;
 mod treading;
 
 use std::{

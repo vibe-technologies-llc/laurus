@@ -20,11 +20,12 @@ use super::{
     graph::{Below, Moment, Steering, written},
     in_step::{Steps, Synced, in_step, steps_of},
     inertia::{Inertia, Posed, nudged},
+    midway::{Midway, Played},
     parts::{ACROSS, ALONG, Motion, State, Way},
     space::Laid,
 };
 
-const MOST_BLENDED: usize = 4;
+pub(super) const MOST_BLENDED: usize = 4;
 const MOST_KEPT: usize = 8;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -55,6 +56,7 @@ struct Layer {
     loops: bool,
     share: f32,
     fades_over: f32,
+    point: Option<[f32; 2]>,
     went: Went,
 }
 
@@ -133,6 +135,7 @@ struct Wanted<'a> {
     plays: &'a str,
     pace: f32,
     loops: bool,
+    at: Option<[f32; 2]>,
 }
 
 #[derive(Debug, Default, Component)]
@@ -158,6 +161,7 @@ pub struct Posture {
     kept: Vec<Kept>,
     point: Option<[f32; 2]>,
     switch: Option<Way>,
+    resumed: Option<Midway>,
     pub(super) footing: Footing,
     pub(super) passage: Option<Passage>,
 }
@@ -286,6 +290,19 @@ impl Passage {
 }
 
 impl Layer {
+    fn played(&self) -> Played {
+        Played {
+            clip: self.clip.clone(),
+            state: self.state.clone(),
+            seconds: self.seconds,
+            pace: self.pace,
+            loops: self.loops,
+            share: self.share,
+            fades_over: self.fades_over,
+            point: self.point,
+        }
+    }
+
     fn is(&self, clip: &str, state: &str) -> bool {
         self.clip == clip && self.state == state
     }
@@ -462,6 +479,82 @@ impl Posture {
         (share < 1.0).then_some((way, share))
     }
 
+    pub fn midway(&self, fading_over: f32) -> Option<Midway> {
+        let top = self.layers.last()?;
+
+        let is_under_way = self.inertia.is_some()
+            || self.layers.len() > 1
+            || top.share < 1.0
+            || self.switching().is_some()
+            || self.since_taken_up < fading_over;
+
+        is_under_way.then(|| Midway {
+            played: self.layers.iter().map(Layer::played).collect(),
+            since: self.since_taken_up,
+            inertia: self.inertia.clone(),
+            switch: self.switch.clone(),
+        })
+    }
+
+    pub(super) fn resumes(&mut self, midway: Midway) {
+        self.resumed = Some(midway);
+    }
+
+    fn picks_up(&mut self, midway: Midway, motion: &Motion, below: &Below<'_>) {
+        let steering = Steering {
+            below,
+            along: motion.along,
+            across: motion.across,
+        };
+
+        let layers: Vec<Layer> = midway
+            .played
+            .into_iter()
+            .take(MOST_BLENDED)
+            .map(|played| {
+                let path = below.path(&played.clip, &played.state);
+                let is_plain = played.state.is_empty();
+
+                let wanted = Wanted {
+                    clip: &played.clip,
+                    state: if is_plain {
+                        String::new()
+                    } else {
+                        written(&path)
+                    },
+                    plays: if is_plain {
+                        &played.clip
+                    } else {
+                        path.last().map_or("", |leaf| &leaf.plays)
+                    },
+                    pace: played.pace,
+                    loops: played.loops,
+                    at: played.point,
+                };
+
+                let mut layer = self.layer_for(wanted, played.seconds, &steering, below);
+
+                layer.share = played.share;
+                layer.fades_over = played.fades_over;
+                layer
+            })
+            .collect();
+
+        if layers.is_empty() {
+            return;
+        }
+
+        let joints = self.moves.joints.len();
+
+        self.layers = layers;
+        self.since_taken_up = midway.since;
+        self.inertia = midway.inertia.filter(|inertia| inertia.eases() == joints);
+        self.nudges = self.inertia.as_ref().map_or_else(Vec::new, Inertia::nudges);
+        self.switch = midway.switch;
+        self.left_at = motion.seconds;
+        self.left_in.clone_from(&motion.state);
+    }
+
     pub fn shares(&self) -> Vec<(&str, f32)> {
         self.playing()
             .into_iter()
@@ -507,7 +600,7 @@ impl Posture {
     fn spread(
         &mut self,
         plays: &str,
-        loops: bool,
+        (loops, at): (bool, Option<[f32; 2]>),
         steering: &Steering<'_>,
         below: &Below<'_>,
     ) -> (Vec<(usize, f32)>, Option<Synced>) {
@@ -526,10 +619,12 @@ impl Posture {
 
         let space = below.space(plays);
         let is_flat = space.is_some_and(|space| space.y.is_empty());
-        let point = [
-            steering.number(space.map_or(ALONG, |space| &space.x)),
-            steering.number(space.map_or(ACROSS, |space| &space.y)),
-        ];
+        let point = at.unwrap_or_else(|| {
+            [
+                steering.number(space.map_or(ALONG, |space| &space.x)),
+                steering.number(space.map_or(ACROSS, |space| &space.y)),
+            ]
+        });
 
         let at = self.kept(samples, is_flat, below);
         let kept = &self.kept[at];
@@ -557,7 +652,8 @@ impl Posture {
         steering: &Steering<'_>,
         below: &Below<'_>,
     ) -> Layer {
-        let (spread, synced) = self.spread(wanted.plays, wanted.loops, steering, below);
+        let (spread, synced) =
+            self.spread(wanted.plays, (wanted.loops, wanted.at), steering, below);
 
         let lasts = synced.as_ref().map_or_else(
             || {
@@ -591,6 +687,7 @@ impl Posture {
             loops: wanted.loops,
             share: 1.0,
             fades_over: 0.0,
+            point: self.point,
             went: Went::default(),
         }
     }
@@ -674,6 +771,7 @@ impl Posture {
             plays: &motion.clip,
             pace: motion.pace,
             loops: motion.loops,
+            at: None,
         };
 
         let mut layer = self.layer_for(wanted, motion.seconds, &steering, below);
@@ -739,6 +837,7 @@ impl Posture {
             plays: leaf.map_or("", |leaf| &leaf.plays),
             pace: pace * leaf.map_or(1.0, |leaf| leaf.pace),
             loops: leaf.is_none_or(|leaf| leaf.loops),
+            at: None,
         }
     }
 
@@ -1056,6 +1155,7 @@ impl Posture {
                 plays: &motion.clip,
                 pace: motion.pace,
                 loops: motion.loops,
+                at: None,
             };
 
             self.layer_for(wanted, seconds, &steering, below)
@@ -1090,6 +1190,12 @@ impl Posture {
 
             return Followed::default();
         };
+
+        if let Passing::By(_) = passing
+            && let Some(midway) = self.resumed.take()
+        {
+            self.picks_up(midway, &motion, below);
+        }
 
         let carries = Some(&motion.carries)
             .filter(|joint| !joint.is_empty())
