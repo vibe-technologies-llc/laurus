@@ -92,6 +92,7 @@ pub struct Renderer {
     sights: Sights,
     likenesses: Likenesses,
     display: Display,
+    frames: u32,
     swapchain: Swapchain,
     wanted: Size,
     stale: bool,
@@ -162,6 +163,7 @@ impl Renderer {
             sights: for_worlds.sights,
             likenesses: for_worlds.likenesses,
             display: display_for(&ImageDescription::UNDESCRIBED).ok_or(Error::NoDisplay)?,
+            frames: 0,
             swapchain,
             wanted,
             stale: false,
@@ -404,6 +406,7 @@ impl Renderer {
             Showing::Waiting { since } => (None, Backdrop::Waiting { since }),
         };
 
+        let bits = self.swapchain.bits_of_a_channel();
         let asked_for_an_image = Instant::now();
         let acquired = self.swapchain.acquire(LONGEST_WAIT_FOR_AN_IMAGE)?;
 
@@ -421,10 +424,13 @@ impl Renderer {
         };
         let (mut graph, screen) = Graph::presenting(frame);
 
+        self.frames = self.frames.wrapping_add(1);
+
         let display = seen
             .as_ref()
             .and_then(|(_, _, readied)| display_seen_under(&self.pixels, readied.view().white))
-            .unwrap_or(self.display);
+            .unwrap_or(self.display)
+            .dithered_in(bits, self.frames);
         let (into, display_under, developed, shown_through) = match cover {
             None => (screen, display, &self.developed, &self.shown),
 
@@ -515,7 +521,7 @@ impl Renderer {
                 cover,
                 (world, inked),
                 screen,
-                (&self.pixels, self.display),
+                (&self.pixels, self.display.dithered_in(bits, self.frames)),
             )?;
         }
 

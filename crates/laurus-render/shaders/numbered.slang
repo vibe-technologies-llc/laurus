@@ -30,5 +30,5 @@ float4 fragmentMain(Varying varying) : SV_Target
         ? ofANumber(mixed(numbers.x) + numbers.y)
         : float3(0.0, 0.0, 0.0);
 
-    return float4(encoded(colour, peeking.display), IS_THERE);
+    return float4(encoded(colour, peeking.display, uint2(varying.position.xy)), IS_THERE);
 }

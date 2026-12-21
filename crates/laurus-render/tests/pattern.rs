@@ -2,7 +2,7 @@ use laurus_color::{Chromaticity, ImageDescription, Luminances, Primaries, Transf
 use laurus_platform::Size;
 use laurus_render::{
     display_for,
-    shaders::{Pattern, pattern, shown},
+    shaders::{Display, Pattern, pattern, shown},
     shown_into,
 };
 use laurus_vk::{Canvas, Error, Format, Graph, Pipeline};
@@ -21,6 +21,13 @@ const TOO_NEAR_THE_EDGE_OF_THE_MARK_TO_CALL: f64 = 0.0005;
 const AS_CLOSE_AS_SINGLE_PRECISION_COMES: f64 = 1e-3;
 const AS_CLOSE_AS_HALF_PRECISION_COMES: f64 = 1e-3;
 const NEARLY_ALL: f64 = 0.99;
+const WHITE_OF_THE_DIM_RAMP: f32 = 0.0005;
+const BITS_OF_A_BYTE: u32 = 8;
+const LONGEST_RUN_OF_A_DITHERED_RAMP: usize = 32;
+const COLUMNS_OF_A_BLOCK: usize = 22;
+const COLUMNS_BEFORE_THE_FIRST_CODE_IS_REACHED: usize = 50;
+const A_FRAME_OF_ANY_NUMBER: u32 = 7;
+const BYTE_STEP: f64 = 1.0 / 255.0;
 const BYTES_OF_A_HALF: usize = 2;
 const HALVES_OF_A_PIXEL: usize = 4;
 const SIGN_OF_A_HALF: u16 = 0x8000;
@@ -200,14 +207,12 @@ fn widened(half: u16) -> f64 {
     sign * magnitude
 }
 
-fn drawn_in_halves(bench: &mut Bench, pixels: &ImageDescription) -> Vec<[f64; 4]> {
-    let display = display_for(pixels).expect("a display");
-    let shown_in_halves =
-        shown_into(&Canvas::of_pictures(&bench.device, Format::FourHalves)).expect("a pipeline");
+fn drawn_in(bench: &mut Bench, display: &Display, format: Format) -> Vec<u8> {
+    let shown_in = shown_into(&Canvas::of_pictures(&bench.device, format)).expect("a pipeline");
     let mut graph = Graph::new();
 
     let working = graph.picture(PICTURE, Format::FourFloats);
-    let screen = graph.picture(PICTURE, Format::FourHalves);
+    let screen = graph.picture(PICTURE, format);
     let working = graph
         .fill(
             working,
@@ -220,19 +225,60 @@ fn drawn_in_halves(bench: &mut Bench, pixels: &ImageDescription) -> Vec<[f64; 4]
         .picture();
 
     let shown = graph
-        .fill(screen, &shown_in_halves, &display.bytes())
+        .fill(screen, &shown_in, &display.bytes())
         .reads(shown::bound::WORKING, working)
         .picture();
     let reading = graph.read(shown);
     let ran = bench.recorder.run(graph).expect("a graph that ran");
 
-    let (halves, _) = ran.bytes(reading).as_chunks::<BYTES_OF_A_HALF>();
+    ran.bytes(reading).to_vec()
+}
+
+fn widened_halves(bytes: &[u8]) -> Vec<[f64; 4]> {
+    let (halves, _) = bytes.as_chunks::<BYTES_OF_A_HALF>();
     let (pixels, _) = halves.as_chunks::<HALVES_OF_A_PIXEL>();
 
     pixels
         .iter()
         .map(|pixel| pixel.map(|half| widened(u16::from_ne_bytes(half))))
         .collect()
+}
+
+fn drawn_in_halves(bench: &mut Bench, pixels: &ImageDescription) -> Vec<[f64; 4]> {
+    let display = display_for(pixels).expect("a display");
+
+    widened_halves(&drawn_in(bench, &display, Format::FourHalves))
+}
+
+fn drawn_in_bytes(bench: &mut Bench, display: &Display) -> Vec<[u8; 4]> {
+    let bytes = drawn_in(bench, display, Format::FourBytes);
+
+    bytes.as_chunks::<4>().0.to_vec()
+}
+
+fn a_dim_ramp() -> Display {
+    Display {
+        signal_of_reference_white: WHITE_OF_THE_DIM_RAMP,
+        ..display_for(&ImageDescription::UNDESCRIBED).expect("a display")
+    }
+}
+
+fn the_ramp_rows(drawn: &[[u8; 4]]) -> impl Iterator<Item = &[[u8; 4]]> {
+    let width = PICTURE.width as usize;
+    let first = PICTURE.height as usize / 3;
+
+    drawn
+        .chunks(width)
+        .skip(first + 1)
+        .take(PICTURE.height as usize / 3 - 2)
+}
+
+fn longest_flat_run(row: &[[u8; 4]]) -> usize {
+    row[COLUMNS_BEFORE_THE_FIRST_CODE_IS_REACHED..]
+        .chunk_by(|before, after| before[0] == after[0])
+        .map(<[_]>::len)
+        .max()
+        .unwrap_or(0)
 }
 
 fn furthest_apart(drawn: &[[f32; 4]], predicted: &[Option<[f64; 3]>]) -> f64 {
@@ -415,6 +461,153 @@ fn a_pipeline_is_refused_what_it_was_not_made_for() {
         "{:?}",
         swapped.err()
     );
+
+    bench.heard_nothing();
+}
+
+#[test]
+fn a_dim_ramp_in_eight_bits_has_no_long_flat_run_once_dithered_and_has_one_when_not() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let mut bench = Bench::set_up();
+    let plain = a_dim_ramp();
+
+    let undithered = drawn_in_bytes(&mut bench, &plain);
+    let dithered = drawn_in_bytes(&mut bench, &plain.dithered_in(Some(BITS_OF_A_BYTE), 0));
+
+    let flattest_undithered = the_ramp_rows(&undithered)
+        .map(longest_flat_run)
+        .max()
+        .expect("rows");
+    let flattest_dithered = the_ramp_rows(&dithered)
+        .map(longest_flat_run)
+        .max()
+        .expect("rows");
+
+    assert!(
+        flattest_undithered > LONGEST_RUN_OF_A_DITHERED_RAMP,
+        "{flattest_undithered}"
+    );
+    assert!(
+        flattest_dithered <= LONGEST_RUN_OF_A_DITHERED_RAMP,
+        "{flattest_dithered}"
+    );
+
+    bench.heard_nothing();
+}
+
+#[test]
+fn a_dithered_ramp_keeps_the_mean_of_every_block_within_half_a_step_of_what_it_should_be() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let mut bench = Bench::set_up();
+    let display = a_dim_ramp().dithered_in(Some(BITS_OF_A_BYTE), A_FRAME_OF_ANY_NUMBER);
+
+    let drawn = drawn_in_bytes(&mut bench, &display);
+    let slope = f64::from(display.signal_of_reference_white).powf(1.0 / PERCEPTUAL_POWER);
+    let rows: Vec<&[[u8; 4]]> = the_ramp_rows(&drawn).collect();
+
+    for first in (0..PICTURE.width as usize).step_by(COLUMNS_OF_A_BLOCK) {
+        let columns = first..first + COLUMNS_OF_A_BLOCK;
+        let codes: Vec<f64> = rows
+            .iter()
+            .flat_map(|row| row[columns.clone()].iter())
+            .map(|pixel| f64::from(pixel[0]))
+            .collect();
+
+        let middle = (first as f64 + COLUMNS_OF_A_BLOCK as f64 / 2.0) / f64::from(PICTURE.width);
+        let wanted = middle * slope / BYTE_STEP;
+        let mean = codes.iter().sum::<f64>() / codes.len() as f64;
+
+        assert!(
+            (mean - wanted).abs() < 0.5,
+            "block at {first}: mean {mean} against {wanted}"
+        );
+    }
+
+    bench.heard_nothing();
+}
+
+#[test]
+fn black_stays_black_and_white_stays_white_under_dither() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let mut bench = Bench::set_up();
+    let display = display_for(&ImageDescription::UNDESCRIBED)
+        .expect("a display")
+        .dithered_in(Some(BITS_OF_A_BYTE), A_FRAME_OF_ANY_NUMBER);
+
+    let drawn = drawn_in_bytes(&mut bench, &display);
+    let width = PICTURE.width as usize;
+    let steps = GREY_STEPS as usize;
+
+    let greys = &drawn[..width * PICTURE.height as usize / 3];
+
+    let darkest = &greys[..width / steps - 1];
+    let brightest = &greys[width - width / steps + 1..width];
+
+    assert!(
+        darkest
+            .iter()
+            .all(|pixel| pixel[..3].iter().all(|code| *code == 0))
+    );
+    assert!(
+        brightest
+            .iter()
+            .all(|pixel| pixel[..3].iter().all(|code| *code == u8::MAX))
+    );
+    assert!(drawn.iter().all(|pixel| pixel[3] == u8::MAX));
+
+    bench.heard_nothing();
+}
+
+#[test]
+fn a_target_that_is_not_quantised_is_drawn_as_it_would_be_with_no_dither_in_any_frame() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let mut bench = Bench::set_up();
+    let plain = a_dim_ramp();
+
+    let undithered = drawn_in(&mut bench, &plain, Format::FourHalves);
+    let meant_for_floats = drawn_in(
+        &mut bench,
+        &plain.dithered_in(None, A_FRAME_OF_ANY_NUMBER),
+        Format::FourHalves,
+    );
+
+    assert_eq!(undithered, meant_for_floats);
+    assert!(
+        widened_halves(&undithered)
+            .windows(2)
+            .any(|pair| pair[0] != pair[1])
+    );
+
+    bench.heard_nothing();
+}
+
+#[test]
+fn dither_changes_from_one_frame_to_the_next() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let mut bench = Bench::set_up();
+    let display = a_dim_ramp();
+
+    let first = drawn_in_bytes(&mut bench, &display.dithered_in(Some(BITS_OF_A_BYTE), 1));
+    let second = drawn_in_bytes(&mut bench, &display.dithered_in(Some(BITS_OF_A_BYTE), 2));
+    let again = drawn_in_bytes(&mut bench, &display.dithered_in(Some(BITS_OF_A_BYTE), 1));
+
+    assert_ne!(first, second);
+    assert_eq!(first, again);
 
     bench.heard_nothing();
 }

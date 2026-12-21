@@ -55,6 +55,14 @@ impl Carries {
     }
 }
 
+fn bits_of_a_channel_in(format: vk::Format) -> Option<u32> {
+    match format {
+        vk::Format::A2B10G10R10_UNORM_PACK32 | vk::Format::A2R10G10B10_UNORM_PACK32 => Some(10),
+        vk::Format::B8G8R8A8_UNORM | vk::Format::R8G8B8A8_UNORM => Some(8),
+        _ => None,
+    }
+}
+
 fn preferred(offered: &[vk::SurfaceFormatKHR], carries: Carries) -> Option<vk::SurfaceFormatKHR> {
     let past_one = (carries == Carries::PastOne && offered.contains(&PAST_ONE)).then_some(PAST_ONE);
 
@@ -216,6 +224,10 @@ impl Swapchain {
 
     pub const fn carries(&self) -> Carries {
         self.carries
+    }
+
+    pub fn bits_of_a_channel(&self) -> Option<u32> {
+        bits_of_a_channel_in(self.format)
     }
 
     pub const fn could_carry_past_one(&self) -> bool {
@@ -548,7 +560,7 @@ mod tests {
     use ash::vk;
     use laurus_platform::Size;
 
-    use super::{Carries, Presents, extent_for, image_count, preferred};
+    use super::{Carries, Presents, bits_of_a_channel_in, extent_for, image_count, preferred};
 
     const fn pair(format: vk::Format, color_space: vk::ColorSpaceKHR) -> vk::SurfaceFormatKHR {
         vk::SurfaceFormatKHR {
@@ -573,6 +585,21 @@ mod tests {
             },
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn a_channel_is_counted_in_bits_where_it_is_quantised_and_not_where_it_is_a_float() {
+        assert_eq!(
+            bits_of_a_channel_in(vk::Format::A2B10G10R10_UNORM_PACK32),
+            Some(10)
+        );
+        assert_eq!(
+            bits_of_a_channel_in(vk::Format::A2R10G10B10_UNORM_PACK32),
+            Some(10)
+        );
+        assert_eq!(bits_of_a_channel_in(vk::Format::B8G8R8A8_UNORM), Some(8));
+        assert_eq!(bits_of_a_channel_in(vk::Format::R8G8B8A8_UNORM), Some(8));
+        assert_eq!(bits_of_a_channel_in(vk::Format::R16G16B16A16_SFLOAT), None);
     }
 
     #[test]

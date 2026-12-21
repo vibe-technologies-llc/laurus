@@ -1,6 +1,7 @@
 module display;
 
 import generated.colour;
+import shared.chance;
 
 public struct Display
 {
@@ -9,6 +10,8 @@ public struct Display
     public float signalOfPeak;
     public float headroom;
     public uint transfer;
+    public float stepOfTheCode;
+    public uint frame;
 };
 
 static const float GAIN = 1.7;
@@ -17,6 +20,9 @@ static const float MIDDLE_GREY = 0.18;
 static const float COMPRESSED_ABOVE = 0.5;
 static const float PALING = 5.0;
 static const float GAMUT_COMPRESSED_BEYOND = 0.85;
+static const uint DITHER_STREAM = 11;
+static const float TOP_CODE = 1.0;
+static const float WHAT_FLOAT_ERROR_LEAVES_OF_THE_TOP = 1e-5;
 
 float curved(float light, uint transfer)
 {
@@ -81,19 +87,38 @@ public float3 developed(float3 exposed, Display display)
     return lerp(within, float3(1.0, 1.0, 1.0), pale) * shown;
 }
 
-public float3 signalled(float3 target, Display display)
+float3 dithered(float3 signal, Display display, uint2 pixel)
+{
+    if (!(display.stepOfTheCode > 0.0))
+    {
+        return signal;
+    }
+
+    Chance chance = Chance.of(pixel, display.frame, DITHER_STREAM);
+    float3 first = float3(chance.one(), chance.one(), chance.one());
+    float3 second = float3(chance.one(), chance.one(), chance.one());
+    float3 shaken = clamp(signal + (first + second - 1.0) * display.stepOfTheCode, 0.0, TOP_CODE);
+    bool3 isInsideTheCodes = and(signal > 0.0, signal < TOP_CODE - WHAT_FLOAT_ERROR_LEAVES_OF_THE_TOP);
+
+    return select(isInsideTheCodes, shaken, signal);
+}
+
+public float3 signalled(float3 target, Display display, uint2 pixel)
 {
     float3 signal = target * display.signalOfReferenceWhite;
     float3 counted = select(isnan(signal), float3(0.0, 0.0, 0.0), signal);
     float3 shown = clamp(counted, 0.0, display.signalOfPeak);
 
-    return float3(
-        curved(shown.r, display.transfer),
-        curved(shown.g, display.transfer),
-        curved(shown.b, display.transfer));
+    return dithered(
+        float3(
+            curved(shown.r, display.transfer),
+            curved(shown.g, display.transfer),
+            curved(shown.b, display.transfer)),
+        display,
+        pixel);
 }
 
-public float3 encoded(float3 working, Display display)
+public float3 encoded(float3 working, Display display, uint2 pixel)
 {
-    return signalled(mul(display.encodedFromWorking, working), display);
+    return signalled(mul(display.encodedFromWorking, working), display, pixel);
 }

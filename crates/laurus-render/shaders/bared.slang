@@ -25,7 +25,7 @@ float4 fragmentMain(Varying varying) : SV_Target
 
     if (found.a > REVEALED && found.a < ONLY_A_COLOUR)
     {
-        return float4(encoded(found.rgb, display), 1.0);
+        return float4(encoded(found.rgb, display, pixel), 1.0);
     }
 
     float4 veil = glare.SampleLevel(smooth, varying.at, 0.0);
@@ -34,5 +34,5 @@ float4 fragmentMain(Varying varying) : SV_Target
         : lerp(working[pixel].rgb, veil.rgb, veil.a);
     float3 exposed = light * metered[uint2(0, 0)].r;
 
-    return float4(signalled(developed(exposed, display), display), 1.0);
+    return float4(signalled(developed(exposed, display), display, pixel), 1.0);
 }

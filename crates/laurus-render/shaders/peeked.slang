@@ -74,6 +74,7 @@ float4 fragmentMain(Varying varying) : SV_Target
     Gauge gauged = { measured.x, measured.y, measured.z, measured.w };
     float4 found = what[at];
     Display display = peeking.display;
+    uint2 pixel = uint2(varying.position.xy);
 
     if (peeking.parts == 1)
     {
@@ -82,32 +83,32 @@ float4 fragmentMain(Varying varying) : SV_Target
 
     if (any(!isfinite(found.rgb)))
     {
-        return float4(encoded(asSignal(NOT_A_NUMBER), display), IS_THERE);
+        return float4(encoded(asSignal(NOT_A_NUMBER), display, pixel), IS_THERE);
     }
 
     if (peeking.parts == 1)
     {
-        return float4(encoded(asOneNumber(found.r, gauged), display), IS_THERE);
+        return float4(encoded(asOneNumber(found.r, gauged), display, pixel), IS_THERE);
     }
 
     if (peeking.parts == 2)
     {
-        return float4(encoded(asAWay(found.rg, gauged), display), IS_THERE);
+        return float4(encoded(asAWay(found.rg, gauged), display, pixel), IS_THERE);
     }
 
     if (gauged.lowest < 0.0)
     {
         float3 signed = found.rgb / max(farthestFromNothing(gauged), 1.0);
 
-        return float4(encoded(asSignal(signed * 0.5 + 0.5), display), IS_THERE);
+        return float4(encoded(asSignal(signed * 0.5 + 0.5), display, pixel), IS_THERE);
     }
 
     if (gauged.highest >= TOO_DARK_TO_SEE && gauged.highest <= BRIGHTEST_OF_A_COLOUR)
     {
-        return float4(encoded(found.rgb, display), IS_THERE);
+        return float4(encoded(found.rgb, display, pixel), IS_THERE);
     }
 
     float3 exposed = found.rgb * (MIDDLE_GREY / gauged.middle);
 
-    return float4(signalled(developed(exposed, display), display), IS_THERE);
+    return float4(signalled(developed(exposed, display), display, pixel), IS_THERE);
 }

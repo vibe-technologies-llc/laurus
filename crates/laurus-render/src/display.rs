@@ -11,6 +11,20 @@ fn largest_signal(transfer: Transfer) -> f64 {
     }
 }
 
+impl Display {
+    pub fn dithered_in(self, bits_of_a_channel: Option<u32>, frame: u32) -> Self {
+        Self {
+            step_of_the_code: bits_of_a_channel.map_or(0.0, step_of_a_code),
+            frame,
+            ..self
+        }
+    }
+}
+
+fn step_of_a_code(bits: u32) -> f32 {
+    1.0 / ((1_u64 << bits) - 1) as f32
+}
+
 pub fn display_for(pixels: &ImageDescription) -> Option<Display> {
     display_seen_under(pixels, None)
 }
@@ -42,6 +56,8 @@ pub fn display_seen_under(pixels: &ImageDescription, white: Option<f32>) -> Opti
         signal_of_peak: (peak / nits_of_one) as f32,
         headroom: (peak / reference) as f32,
         transfer: pixels.transfer.in_a_shader(),
+        step_of_the_code: 0.0,
+        frame: 0,
     };
     let finite = [
         display.signal_of_reference_white,
@@ -58,7 +74,7 @@ pub fn display_seen_under(pixels: &ImageDescription, white: Option<f32>) -> Opti
 mod tests {
     use laurus_color::{Chromaticity, ImageDescription, Luminances, Primaries, Transfer, Volume};
 
-    use super::display_for;
+    use super::{display_for, step_of_a_code};
 
     fn hdr(transfer: Transfer) -> ImageDescription {
         ImageDescription {
@@ -79,6 +95,26 @@ mod tests {
 
     fn close(found: f32, wanted: f32) -> bool {
         (found - wanted).abs() < 1e-6
+    }
+
+    #[test]
+    fn a_step_is_one_code_of_the_bits_a_channel_has() {
+        assert!(close(step_of_a_code(8), 1.0 / 255.0));
+        assert!(close(step_of_a_code(10), 1.0 / 1023.0));
+    }
+
+    #[test]
+    fn only_a_target_counted_in_bits_is_given_a_step_and_every_frame_its_number() {
+        let display = display_for(&ImageDescription::UNDESCRIBED).expect("a display");
+
+        let bytes = display.dithered_in(Some(8), 5);
+        let floats = display.dithered_in(None, 5);
+
+        assert!(close(bytes.step_of_the_code, 1.0 / 255.0));
+        assert_eq!(bytes.frame, 5);
+        assert_eq!(floats.step_of_the_code, 0.0);
+        assert_eq!(floats.frame, 5);
+        assert_eq!(display.step_of_the_code, 0.0);
     }
 
     #[test]

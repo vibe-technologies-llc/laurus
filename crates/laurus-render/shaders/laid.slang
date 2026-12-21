@@ -73,5 +73,5 @@ float4 fragmentMain(Varying varying) : SV_Target
         light = straightened(curved(colour) * covers + curved(light) * (1.0 - top.a));
     }
 
-    return float4(signalled(light, laid.display), 1.0);
+    return float4(signalled(light, laid.display, pixel), 1.0);
 }

@@ -253,6 +253,7 @@ pub(crate) fn unsignalled(display: &Display) -> Display {
         signal_of_reference_white: 1.0,
         signal_of_peak: display.headroom,
         transfer: Transfer::Linear.in_a_shader(),
+        step_of_the_code: 0.0,
         ..*display
     }
 }

@@ -8,9 +8,6 @@ and holds what comes next.
 - [M · blocked: headers of Vulkan newer than 1.3.281 in `ash`] **What came after Vulkan 1.4**: present timing and one
   layout for every picture. `dependencies.md` says what else to weigh once either is needed, `render.md` what of 1.4 was
   passed over.
-- [S] **Dither what is quantised for the display.** A step of ten bits of PQ parts light by about
-  four percent at a tenth of a nit (`color.md`), and nothing dithers the display mapping's output,
-  so a dim gradient can band.
 - [L] **The frame graph, further.** It sorts passes, drops those nothing needs, derives every barrier and lays what a frame makes
   over one another in one stretch of memory (`render.md`). Left, once anything asks for it: state per subresource, for a pass that
   makes mip chains; and passes on the second queue, which loads already have to themselves, so work inside a frame can

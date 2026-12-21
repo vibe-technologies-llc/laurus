@@ -151,7 +151,7 @@ narrower. It is what the compositor's preference is read into and what laurus de
   would halve that above ten nits and do far better below, but the link to an HDR display
   mostly carries PQ in ten bits, so a compositor quantises it there again; and a ten-bit PQ
   buffer can go to the screen as it is, where half floats double what is written and read each
-  frame. What is left near black is a matter of dithering, not of a wider format.
+  frame. What is left near black is a matter of dithering (`dithered`), not of a wider format.
 - **Nothing is sent that the compositor would answer with a protocol error**, because that
   ends the connection and the window with it: a description is checked and put into the
   protocol's own units first (`Wire`), and what cannot go is `Undeclarable`, by reason. What
@@ -236,6 +236,19 @@ developed first (`developed.slang`); the test pattern is encoded as it stands (`
   ten (`extended_linear_counts_one_at_its_maximum_and_goes_on_past_it_to_the_peak`). The signal
   is held to what a half float holds (`extended_linear_is_held_to_what_a_half_float_holds`), and
   `signalled` writes a value that is not a number as nothing.
+- **What is quantised is dithered, in the signal that is written.** `signalled` shakes the encoded value by
+  triangular noise a step of the target's bits either way (two uniform values from `Chance` of the pixel and the
+  frame, so a dim gradient turns to fine noise the eye averages, not to bands), and the noise moves each
+  frame. The step is in the `Display` (`step_of_the_code`, `frame`), which the renderer fills from what the
+  swapchain holds (`bits_of_a_channel`, `dithered_in`): one over 255 for eight bits, one over 1023 for ten,
+  none for half floats, which do not band, and none for the half floats the interface is laid over, which is
+  encoded only once, at the end (`unsignalled`). A value of exactly black or at the top is kept as it is, so
+  black stays black and white white, and the noise never takes a value out of the codes
+  (`a_dim_ramp_in_eight_bits_has_no_long_flat_run_once_dithered_and_has_one_when_not`,
+  `a_dithered_ramp_keeps_the_mean_of_every_block_within_half_a_step_of_what_it_should_be`,
+  `black_stays_black_and_white_stays_white_under_dither`,
+  `a_target_that_is_not_quantised_is_drawn_as_it_would_be_with_no_dither_in_any_frame`,
+  `dither_changes_from_one_frame_to_the_next`).
 - **The pattern's colour outside the display's gamut is held at its edge a channel at a time**,
   since it shows what the display can do and not what a picture should look like.
 - **The test pattern is the proof.** A neutral grey scale, a ramp that goes on past reference

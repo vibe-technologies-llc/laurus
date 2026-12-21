@@ -42,5 +42,5 @@ float4 fragmentMain(Varying varying) : SV_Target
 
     uint2 across = ends - begins;
 
-    return float4(signalled(sum / float(across.x * across.y), likening.display), 1.0);
+    return float4(signalled(sum / float(across.x * across.y), likening.display, pixel), 1.0);
 }

@@ -13,5 +13,7 @@ Varying vertexMain(uint index : SV_VertexID)
 [shader("fragment")]
 float4 fragmentMain(Varying varying) : SV_Target
 {
-    return float4(encoded(working[uint2(varying.position.xy)].rgb, display), 1.0);
+    uint2 pixel = uint2(varying.position.xy);
+
+    return float4(encoded(working[pixel].rgb, display, pixel), 1.0);
 }

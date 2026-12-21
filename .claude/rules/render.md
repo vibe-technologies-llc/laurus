@@ -24,7 +24,7 @@ code is written against, and the order of work is `docs/ROADMAP.md`.
    and no screen-space stand-ins.
 3. **The traced signal is reconstructed**: reused across pixels and frames, denoised, and
    upscaled where the output is larger than what was traced (`upscaling.md`).
-4. **Display mapping is last** (`color.md`).
+4. **Display mapping is last** and dithers what the target quantises (`color.md`).
 
 **A device without hardware ray tracing is refused at start with an error that says what is
 missing.** Supporting one would mean writing the raster lighting path this design removes.
