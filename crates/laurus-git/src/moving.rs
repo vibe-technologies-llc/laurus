@@ -1,0 +1,221 @@
+use std::{
+    collections::BTreeMap,
+    fs::{self, File},
+    io::{ErrorKind, Write as _},
+    path::Path,
+};
+
+use gix::{ObjectId, bstr::ByteSlice, objs::tree::EntryMode};
+
+use crate::{
+    Repository,
+    changes::Kind,
+    committing::{leads_out, stat_of},
+    error::{Doing, Done, Error, Result},
+    history::Changed,
+};
+
+const WRITTEN_BESIDE: &str = ".laurus-git";
+
+fn wrote(path: &Path) -> impl Fn(std::io::Error) -> Error {
+    let path = path.to_owned();
+
+    move |source| Error::Write {
+        path: path.clone(),
+        source,
+    }
+}
+
+fn written_through(path: &Path, bytes: &[u8], is_executable: bool) -> Result<()> {
+    let mut beside = path.as_os_str().to_owned();
+
+    beside.push(WRITTEN_BESIDE);
+
+    let beside = Path::new(&beside);
+    let failed = wrote(path);
+
+    let mut file = File::create(beside).map_err(&failed)?;
+
+    file.write_all(bytes).map_err(&failed)?;
+    file.sync_all().map_err(&failed)?;
+    made_executable(&file, is_executable).map_err(&failed)?;
+    drop(file);
+
+    fs::rename(beside, path).map_err(failed)
+}
+
+#[cfg(unix)]
+fn made_executable(file: &File, is_executable: bool) -> std::io::Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+
+    if is_executable {
+        let mut permissions = file.metadata()?.permissions();
+
+        permissions.set_mode(permissions.mode() | 0o111);
+        file.set_permissions(permissions)?;
+    }
+
+    Ok(())
+}
+
+#[cfg(not(unix))]
+fn made_executable(_: &File, _: bool) -> std::io::Result<()> {
+    Ok(())
+}
+
+#[cfg(unix)]
+fn linked(path: &Path, to: &[u8]) -> Result<()> {
+    use std::{ffi::OsStr, os::unix::ffi::OsStrExt};
+
+    match fs::remove_file(path) {
+        Err(error) if error.kind() != ErrorKind::NotFound => return Err(wrote(path)(error)),
+        _ => {}
+    }
+
+    std::os::unix::fs::symlink(OsStr::from_bytes(to), path).map_err(wrote(path))
+}
+
+#[cfg(not(unix))]
+fn linked(path: &Path, to: &[u8]) -> Result<()> {
+    written_through(path, to, false)
+}
+
+impl Repository {
+    fn stays_inside(&self, file: &str) -> Result<()> {
+        let leads_out_by_a_link = Path::new(file)
+            .ancestors()
+            .skip(1)
+            .filter(|folder| !folder.as_os_str().is_empty())
+            .any(|folder| {
+                fs::symlink_metadata(self.root.join(folder))
+                    .is_ok_and(|metadata| metadata.is_symlink())
+            });
+
+        if leads_out(file) || leads_out_by_a_link {
+            return Err(Error::LeadsOut {
+                file: file.to_owned(),
+            });
+        }
+
+        Ok(())
+    }
+
+    pub(crate) fn is_free_to_move(&self, changed: &[Changed]) -> Result<()> {
+        let local = self.changes_anywhere()?;
+        let uncommitted = local
+            .iter()
+            .filter(|change| change.kind.is_tracked())
+            .count();
+
+        if uncommitted > 0 {
+            return Err(Error::Uncommitted { count: uncommitted });
+        }
+
+        let untracked: Vec<&str> = local.iter().map(|change| change.file.as_str()).collect();
+
+        if let Some(changed) = changed.iter().find(|changed| {
+            changed.kind != Kind::Deleted && untracked.contains(&changed.file.as_str())
+        }) {
+            return Err(Error::WouldWriteOver {
+                file: changed.file.clone(),
+            });
+        }
+
+        Ok(())
+    }
+
+    pub(crate) fn moves(&self, from: ObjectId, to: ObjectId) -> Result<()> {
+        let changed = self.changed_between(Some(from), to)?;
+
+        self.is_free_to_move(&changed)?;
+
+        for changed in &changed {
+            self.stays_inside(&changed.file)?;
+        }
+
+        for changed in &changed {
+            self.writes(changed)?;
+        }
+
+        let before = self.index()?;
+        let mut index = self.git.index_from_tree(&to).doing(Doing::ReadingATree)?;
+
+        let kept: BTreeMap<&[u8], (ObjectId, gix::index::entry::Stat)> = before
+            .entries()
+            .iter()
+            .map(|entry| (entry.path(&before).as_bytes(), (entry.id, entry.stat)))
+            .collect();
+        let rewritten: Vec<&str> = changed
+            .iter()
+            .map(|changed| changed.file.as_str())
+            .collect();
+
+        let stats = index
+            .entries()
+            .iter()
+            .map(|entry| {
+                let file = entry.path(&index).to_str_lossy();
+
+                if rewritten.contains(&file.as_ref()) {
+                    return stat_of(&self.root.join(file.as_ref())).map(Some);
+                }
+
+                Ok(kept
+                    .get(file.as_bytes())
+                    .filter(|(id, _)| *id == entry.id)
+                    .map(|(_, stat)| *stat))
+            })
+            .collect::<Result<Vec<_>>>()?;
+
+        for (entry, stat) in index.entries_mut().iter_mut().zip(stats) {
+            if let Some(stat) = stat {
+                entry.stat = stat;
+            }
+        }
+
+        self.keeps(&mut index)
+    }
+
+    fn writes(&self, changed: &Changed) -> Result<()> {
+        let path = self.root.join(&changed.file);
+
+        let (Some(id), Some(mode)) = (changed.id, changed.mode) else {
+            return self.takes_away(&path);
+        };
+
+        if let Some(folder) = path.parent() {
+            fs::create_dir_all(folder).map_err(wrote(folder))?;
+        }
+
+        let blob = self.git.find_blob(id).doing(Doing::ReadingABlob)?;
+
+        if mode.is_link() {
+            return linked(&path, &blob.data);
+        }
+
+        if fs::symlink_metadata(&path).is_ok_and(|metadata| metadata.is_dir()) {
+            fs::remove_dir_all(&path).map_err(wrote(&path))?;
+        }
+
+        written_through(
+            &path,
+            &blob.data,
+            mode == EntryMode::from(gix::objs::tree::EntryKind::BlobExecutable),
+        )
+    }
+
+    fn takes_away(&self, path: &Path) -> Result<()> {
+        match fs::remove_file(path) {
+            Err(error) if error.kind() != ErrorKind::NotFound => return Err(wrote(path)(error)),
+            _ => {}
+        }
+
+        for folder in path.ancestors().skip(1) {
+            if folder == self.root || fs::remove_dir(folder).is_err() {
+                break;
+            }
+        }
+
+        Ok(())
+    }
+}

@@ -13,6 +13,7 @@ use crate::{
     panels::{
         costs::Costs,
         files::Files,
+        git::Git,
         graph::Graph,
         inspector, messages,
         tree::Tree as Entities,
@@ -26,17 +27,19 @@ pub enum Pane {
     View,
     Parts,
     Files,
+    Git,
     Messages,
     Costs,
     Graph,
 }
 
 impl Pane {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Entities,
         Self::View,
         Self::Parts,
         Self::Files,
+        Self::Git,
         Self::Messages,
         Self::Costs,
         Self::Graph,
@@ -48,6 +51,7 @@ impl Pane {
             Self::View => "Viewport",
             Self::Parts => "Inspector",
             Self::Files => "Files",
+            Self::Git => "Git",
             Self::Messages => "Messages",
             Self::Costs => "Costs",
             Self::Graph => "Graph",
@@ -60,6 +64,7 @@ impl Pane {
             Self::View => "view",
             Self::Parts => "parts",
             Self::Files => "files",
+            Self::Git => "git",
             Self::Messages => "messages",
             Self::Costs => "costs",
             Self::Graph => "graph",
@@ -76,6 +81,7 @@ pub struct Panels {
     pub entities: Entities,
     pub viewport: Viewport,
     pub files: Files,
+    pub git: Git,
     pub costs: Costs,
     pub graph: Graph,
 }
@@ -102,11 +108,12 @@ pub fn laid_out(size: Vec2) -> Tree<Pane> {
     let view = tiles.insert_pane(Pane::View);
     let parts = tiles.insert_pane(Pane::Parts);
     let files = tiles.insert_pane(Pane::Files);
+    let git = tiles.insert_pane(Pane::Git);
     let messages = tiles.insert_pane(Pane::Messages);
     let costs = tiles.insert_pane(Pane::Costs);
     let graph = tiles.insert_pane(Pane::Graph);
 
-    let below = tiles.insert_tab_tile(vec![files, messages, costs, graph]);
+    let below = tiles.insert_tab_tile(vec![files, git, messages, costs, graph]);
     let middle = tiles.insert_vertical_tile(vec![view, below]);
     let all = tiles.insert_horizontal_tile(vec![entities, middle, parts]);
 
@@ -168,6 +175,7 @@ impl Behavior<Pane> for Shown<'_, '_> {
                 Pane::Messages => messages::show(ui, &self.bench.messages),
                 Pane::Costs => self.panels.costs.show(ui),
                 Pane::Graph => self.panels.graph.show(ui),
+                Pane::Git => self.panels.git.show(ui, self.bench),
                 Pane::View => {}
 
                 Pane::Files => {

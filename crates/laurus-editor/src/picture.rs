@@ -99,6 +99,8 @@ pub fn taken(
     let mut stage = Stage::open_to_edit(&gpu, scene, &folders, Game::default()).map_err(runtime)?;
     let mut editor = Editor::new(messages, folders);
 
+    editor.answers_git_at_once();
+
     if stands.hub {
         editor = editor.recalling();
     } else {

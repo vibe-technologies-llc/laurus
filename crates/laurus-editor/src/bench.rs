@@ -23,6 +23,7 @@ use crate::{
     moving::{Moves, Preview},
     panels::beside::{Keeps, Made, beside},
     shaping::Shaping,
+    versions::Versions,
 };
 
 const SCENES: &str = "scenes";
@@ -57,6 +58,12 @@ pub enum Ask {
     StandAt(View),
     ViewFromHere,
     PanesPutBack,
+    MakeARepository,
+    Commit,
+    SwitchTo(String),
+    NewBranch,
+    Pull,
+    Push,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -87,6 +94,8 @@ pub struct Bench {
     pub files: Files,
     pub bringing: Bringing,
     pub exporting: Exporting,
+    pub versions: Versions,
+    pub answers_git_at_once: bool,
     pub asks: Vec<Ask>,
     pub plays: bool,
     pub shows_what_is_not_seen: bool,
@@ -128,6 +137,8 @@ impl Bench {
             files: Files::default(),
             bringing: Bringing::default(),
             exporting: Exporting::default(),
+            versions: Versions::default(),
+            answers_git_at_once: false,
             asks: Vec::new(),
             plays: false,
             shows_what_is_not_seen: true,
@@ -169,6 +180,9 @@ impl Bench {
             .map_or(beside, |project| project.folder.as_path());
 
         self.files = Files::following(&[beside, project, &self.folders.sources]);
+        self.versions = self
+            .tried(Versions::of(project, self.answers_git_at_once))
+            .unwrap_or_default();
         self.bringing = Bringing::within(Roots {
             beside: beside.to_owned(),
             project: self.project.as_ref().map(|project| project.folder.clone()),
@@ -185,6 +199,7 @@ impl Bench {
     pub fn puts_away(&mut self) {
         self.document = None;
         self.files = Files::default();
+        self.versions = Versions::default();
         self.bringing = Bringing::default();
         self.chosen.clear();
         self.foremost = None;

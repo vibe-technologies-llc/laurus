@@ -1,0 +1,25 @@
+[package]
+name = "laurus-git"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+autotests = false
+
+[lib]
+doctest = false
+
+[dependencies]
+gix.workspace = true
+gix-pack.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+laurus-fuzz.workspace = true
+
+[[test]]
+name = "suite"
+path = "tests/suite.rs"
+
+[lints]
+workspace = true

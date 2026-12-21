@@ -45,6 +45,7 @@ use crate::{
     settings::{Settings, TOOLS},
     shaping::Sculpt,
     unsaved::Unsaved,
+    versions::Done,
 };
 
 const SHARE_OF_THE_LAST_FRAME: f32 = 0.05;
@@ -234,6 +235,10 @@ impl Editor {
             Some(scene) => Ok(scene.to_owned()),
             None => scene_asked_for(asked_for).map_err(|source| Error::Runtime { source }),
         }
+    }
+
+    pub const fn answers_git_at_once(&mut self) {
+        self.bench.answers_git_at_once = true;
     }
 
     pub const fn shows(&mut self, aspect: Option<Aspect>) {
@@ -438,8 +443,12 @@ impl Editor {
 
         if !is_done {
             self.after_saving = None;
-        } else if !is_saving && let Some(then) = self.after_saving.take() {
-            self.bench.asks.push(then);
+        } else if !is_saving {
+            self.bench.versions.looks_again();
+
+            if let Some(then) = self.after_saving.take() {
+                self.bench.asks.push(then);
+            }
         }
     }
 
@@ -623,6 +632,67 @@ impl Editor {
                     self.adds_a_view(&view);
                 }
             }
+
+            Ask::MakeARepository => self.bench.versions.makes_a_repository(),
+
+            Ask::NewBranch => {
+                self.dialog = Some(Dialog::NewBranch {
+                    typed: String::new(),
+                });
+            }
+
+            Ask::Commit => {
+                if self.unless_unsaved(Ask::Commit)
+                    && let Some(look) = &self.bench.versions.look
+                {
+                    let files = self.panels.git.files_to_commit(look);
+                    let message = self.panels.git.message.clone();
+
+                    self.bench.versions.commits(files, message);
+                }
+            }
+
+            Ask::SwitchTo(branch) => {
+                if self.unless_unsaved(Ask::SwitchTo(branch.clone())) {
+                    self.bench.versions.switches_to(branch);
+                }
+            }
+
+            Ask::Pull => {
+                if self.unless_unsaved(Ask::Pull) {
+                    self.bench.versions.pulls();
+                }
+            }
+
+            Ask::Push => self.bench.versions.pushes(),
+        }
+    }
+
+    fn hears_of_git(&mut self, events: &[Event], passed: Duration) {
+        let comes_back = events
+            .iter()
+            .any(|event| matches!(event, Event::Focused(true)));
+
+        if comes_back {
+            self.bench.versions.looks_again();
+        }
+
+        self.bench
+            .versions
+            .follows(passed, self.panels.git.is_shown);
+
+        for heard in self.bench.versions.hears() {
+            match heard {
+                Ok(done) => {
+                    if matches!(done, Done::Committed { .. }) {
+                        self.panels.git.committed();
+                    }
+
+                    self.bench.messages.say(Level::INFO, done.to_string());
+                }
+
+                Err(error) => self.bench.messages.complain(&error),
+            }
         }
     }
 
@@ -798,6 +868,7 @@ impl Editor {
             }
 
             Answer::Export(folder) => self.exports_into(PathBuf::from(folder)),
+            Answer::NewBranch(name) => self.bench.versions.makes_a_branch(name),
 
             Answer::TheProjectIs(said) => {
                 self.changes_the_project(|_, project| *project = *said);
@@ -872,6 +943,8 @@ impl Editor {
         if files.is_empty() {
             return;
         }
+
+        self.bench.versions.looks_again();
 
         match document.follows_its_files(&files) {
             Ok(true) => tracing::info!("the scene follows what was written elsewhere"),
@@ -1046,6 +1119,7 @@ impl Editor {
 
         panels.viewport.is_shown = false;
         panels.graph.is_shown = false;
+        panels.git.is_shown = false;
 
         let cursor = face.drawn(around, hears_keys, |ui| {
             let is_another = ui.input(|input| {
@@ -1163,6 +1237,7 @@ impl Overseer for Editor {
         self.bench.lets_go_of_what_is_gone();
         self.finishes_saving();
         self.finishes_exporting();
+        self.hears_of_git(around.events, around.passed);
 
         let views = around
             .watched
@@ -1493,6 +1568,14 @@ fn scene_name(ui: &mut Ui, bench: &Bench) {
     };
 
     ui.spacing_mut().item_spacing.x = look::GAP;
+
+    if let Some(kind) = bench.versions.kind_of(document.path()) {
+        let (said, tone, means) = crate::panels::git::letter_of(kind);
+
+        ui.label(RichText::new(said).small().color(tone))
+            .on_hover_text(means);
+    }
+
     ui.add(egui::Label::new(RichText::new(bench.called(document)).color(colour)).truncate())
         .on_hover_text(format!("{}{state}", document.path().display()));
 
@@ -1714,6 +1797,19 @@ fn going_on(ui: &mut Ui, bench: &Bench, told: &Told) {
 
         look::share(ui, track, copying.share());
         ui.add(egui::Label::new(quiet(said)).truncate());
+    } else if let Some(deed) = bench.versions.going {
+        let step = bench
+            .versions
+            .steps()
+            .pop()
+            .map_or_else(String::new, |step| match step.of {
+                Some(of) => format!("  {} {} of {of}", step.name, step.done),
+                None if step.done > 0 => format!("  {} {}", step.name, step.done),
+                None => format!("  {}", step.name),
+            });
+
+        ui.add(egui::Spinner::new().size(look::BODY).color(look::QUIET));
+        ui.add(egui::Label::new(quiet(format!("{}{step}", deed.going()))).truncate());
     } else if let Some(into) = bench.exporting.going_into() {
         ui.add(egui::Spinner::new().size(look::BODY).color(look::QUIET));
         ui.add(egui::Label::new(quiet(format!("Exporting into {}", into.display()))).truncate());

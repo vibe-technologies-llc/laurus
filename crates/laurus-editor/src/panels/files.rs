@@ -1,10 +1,12 @@
 use egui::{Align, ComboBox, Layout, ScrollArea, Sense, Ui, vec2};
+use laurus_git::Kind as Changed;
 
 use crate::{
     bench::{Ask, Bench},
     files::{Found, Kind},
     glyph::Icon,
     look::{self, Marked, ROW},
+    panels::git,
 };
 
 const FULL_FILTERS: f32 = 550.0;
@@ -117,6 +119,16 @@ impl Files {
 
         let icon = rect.left_center() + vec2(look::PAD + look::ICON * 0.5, 0.0);
         let mut file = rect.with_max_x(rect.right() - look::PAD);
+        let changed = changed_in_git(bench, &found.file);
+
+        if let Some(kind) = changed {
+            let mark = rect
+                .with_min_x(file.right() - look::ICON)
+                .with_max_x(file.right());
+
+            git::letter(ui, mark, kind);
+            file.max.x = mark.left() - look::GAP;
+        }
 
         found.kind.glyph().paint(ui.painter(), icon, look::QUIET);
         file.min.x = icon.x + look::ICON * 0.5 + look::GAP;
@@ -133,8 +145,9 @@ impl Files {
 
         response.dnd_set_drag_payload(found.clone());
 
+        let in_git = changed.map_or("", |kind| git::letter_of(kind).2);
         let response = response.on_hover_text(format!(
-            "{}\nDouble-click or drag into the viewport to place",
+            "{}\nDouble-click or drag into the viewport to place\n{in_git}",
             found.file
         ));
 
@@ -157,4 +170,20 @@ impl Files {
             }
         });
     }
+}
+
+fn changed_in_git(bench: &Bench, file: &str) -> Option<Changed> {
+    let beside = bench
+        .document
+        .as_ref()
+        .map(|document| document.path().with_file_name("").join(file));
+    let in_the_project = bench
+        .project
+        .as_ref()
+        .map(|project| project.folder.join(file));
+
+    [beside, in_the_project]
+        .into_iter()
+        .flatten()
+        .find_map(|path| bench.versions.kind_of(&path))
 }

@@ -28,6 +28,7 @@ mod colours;
 mod decorations;
 mod dropped;
 mod exporting;
+mod git;
 mod hub;
 mod looks;
 mod panels;

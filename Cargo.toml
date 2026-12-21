@@ -9,6 +9,7 @@ members = [
     "crates/laurus-editor",
     "crates/laurus-evdev",
     "crates/laurus-fuzz",
+    "crates/laurus-git",
     "crates/laurus-input",
     "crates/laurus-interface",
     "crates/laurus-net",
@@ -81,6 +82,20 @@ epaint_default_fonts = {
     features = ["monochrome_emoji_fonts"]
 }
 evdev = { version = "0.13.2", default-features = false }
+gix = {
+    version = "0.91.0",
+    default-features = false,
+    features = [
+        "sha1",
+        "status",
+        "blob-diff",
+        "revision",
+        "blocking-network-client",
+        "progress-tree",
+        "unstable"
+    ]
+}
+gix-pack = { version = "0.78.0", default-features = false, features = ["generate"] }
 glam = { version = "0.34.3", default-features = false, features = ["std", "f64"] }
 image-webp = { version = "0.2.5", default-features = false }
 imgio = { version = "0.2.0", default-features = false }
@@ -91,6 +106,7 @@ laurus-audio = { version = "0.1.0", path = "crates/laurus-audio" }
 laurus-color = { version = "0.1.0", path = "crates/laurus-color" }
 laurus-evdev = { version = "0.1.0", path = "crates/laurus-evdev" }
 laurus-fuzz = { version = "0.1.0", path = "crates/laurus-fuzz" }
+laurus-git = { version = "0.1.0", path = "crates/laurus-git" }
 laurus-input = { version = "0.1.0", path = "crates/laurus-input" }
 laurus-interface = { version = "0.1.0", path = "crates/laurus-interface" }
 laurus-net = { version = "0.1.0", path = "crates/laurus-net" }

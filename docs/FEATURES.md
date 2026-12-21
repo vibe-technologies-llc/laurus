@@ -229,9 +229,9 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   completions of every verb, part, field and handle a script can reach with what each takes, its faults shown where
   they are as it is written, the place a verb or a variable is defined reached by a press, and what is saved reloaded
   into a game that is played. Built on the description the scripting SDK makes, so the two never disagree.
-- [L] **Git in the editor**, through gitoxide (`gix`), pure Rust: what is changed in a project, a scene's changes
-  read as the text they are, committing, history, branches, pulling and pushing. Large binary assets by Git LFS
-  later.
+- [M] **Git in the editor, further** (`git.md`): merging a branch or a pull that cannot fast-forward, with conflicts in
+  a scene shown and settled; pulling and pushing over HTTPS once a TLS provider in pure Rust is released; large binary
+  assets by Git LFS.
 - [L] **A Laurus MCP server**: `laurus mcp` speaking the Model Context Protocol over its standard input and output,
   so an AI agent can work on a project as a person does in the editor: open a scene, list and read its entities
   and their parts, change them through the editor's deeds so each is undone as one, place a prefab, capture a

@@ -1,0 +1,592 @@
+use std::{
+    collections::{BTreeMap, VecDeque},
+    fmt,
+    path::{Path, PathBuf},
+    sync::mpsc::{Receiver, Sender, TryRecvError, channel},
+    thread::{Builder, JoinHandle},
+    time::Duration,
+};
+
+use laurus_git::{
+    Change, Commit, Diff, Id, Kind, Look, Progress, Pulled, Pushed, Repository, Step,
+};
+
+use crate::error::{Error, Result};
+
+const SERVER: &str = "laurus-git";
+const LOOKS_EVERY: Duration = Duration::from_secs(2);
+const MOST_COMMITS: usize = 500;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Deed {
+    Looking,
+    Reading,
+    Making,
+    Committing,
+    Switching,
+    Branching,
+    Pulling,
+    Pushing,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Of {
+    Working(String),
+    InCommit(Id, String),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Done {
+    Made(PathBuf),
+    Committed { id: Id, files: usize },
+    Switched(String),
+    Branched(String),
+    Pulled(Pulled),
+    Pushed(Pushed),
+}
+
+#[derive(Clone, Debug)]
+enum Asked {
+    Look,
+    History,
+    Diff(Of),
+    ChangedBy(Id),
+    Make,
+    Commit { files: Vec<String>, message: String },
+    SwitchTo(String),
+    MakeBranch(String),
+    Pull,
+    Push,
+}
+
+enum Told {
+    Opened(Option<PathBuf>),
+    Looked(Look),
+    History(Vec<Commit>),
+    Diff(Of, Diff),
+    ChangedBy(Id, Vec<Change>),
+    Done(Done),
+    Failed(Deed, laurus_git::Error),
+    Answered,
+}
+
+struct Server {
+    folder: PathBuf,
+    repository: Option<Repository>,
+    progress: Progress,
+}
+
+struct Thread {
+    asks: Option<Sender<Asked>>,
+    told: Receiver<Told>,
+    thread: Option<JoinHandle<()>>,
+}
+
+enum Serving {
+    Nowhere,
+    OnAThread(Thread),
+    AtOnce(Box<Server>, VecDeque<Told>),
+}
+
+pub struct Versions {
+    serving: Serving,
+    progress: Progress,
+    pub root: Option<PathBuf>,
+    pub is_known: bool,
+    pub look: Option<Look>,
+    pub history: Vec<Commit>,
+    pub changed_by: Option<(Id, Vec<Change>)>,
+    pub diff: Option<(Of, Diff)>,
+    pub going: Option<Deed>,
+    changed: BTreeMap<PathBuf, Kind>,
+    waits: usize,
+    looks: bool,
+    since: Duration,
+}
+
+impl Deed {
+    pub const fn going(self) -> &'static str {
+        match self {
+            Self::Looking => "Looking at changes",
+            Self::Reading => "Reading the history",
+            Self::Making => "Making a repository",
+            Self::Committing => "Committing",
+            Self::Switching => "Switching branch",
+            Self::Branching => "Making a branch",
+            Self::Pulling => "Pulling",
+            Self::Pushing => "Pushing",
+        }
+    }
+}
+
+impl fmt::Display for Deed {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(match self {
+            Self::Looking => "Git could not tell what changed",
+            Self::Reading => "Git could not read the history",
+            Self::Making => "No git repository could be made",
+            Self::Committing => "Nothing was committed",
+            Self::Switching => "The branch was not switched",
+            Self::Branching => "No branch was made",
+            Self::Pulling => "Nothing was pulled",
+            Self::Pushing => "Nothing was pushed",
+        })
+    }
+}
+
+impl fmt::Display for Done {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let commits = |count: usize| {
+            if count == 1 {
+                "1 commit".to_owned()
+            } else {
+                format!("{count} commits")
+            }
+        };
+
+        match self {
+            Self::Made(folder) => {
+                write!(formatter, "Made a git repository in {}", folder.display())
+            }
+
+            Self::Committed { id, files: 1 } => {
+                write!(formatter, "Committed 1 file as {}", id.short())
+            }
+
+            Self::Committed { id, files } => {
+                write!(formatter, "Committed {files} files as {}", id.short())
+            }
+
+            Self::Switched(branch) => write!(formatter, "Switched to {branch}"),
+
+            Self::Branched(branch) => {
+                write!(formatter, "Made the branch {branch} and switched to it")
+            }
+
+            Self::Pulled(Pulled::UpToDate) => formatter.write_str("Nothing to pull: up to date"),
+
+            Self::Pulled(Pulled::FastForwarded { commits: count }) => {
+                write!(formatter, "Pulled {}", commits(*count))
+            }
+
+            Self::Pushed(Pushed::UpToDate) => formatter.write_str("Nothing to push: up to date"),
+
+            Self::Pushed(Pushed::Sent { commits: count }) => {
+                write!(formatter, "Pushed {}", commits(*count))
+            }
+        }
+    }
+}
+
+impl Server {
+    const fn of(folder: PathBuf, progress: Progress) -> Self {
+        Self {
+            folder,
+            repository: None,
+            progress,
+        }
+    }
+
+    fn deed_of(asked: &Asked) -> Deed {
+        match asked {
+            Asked::Look => Deed::Looking,
+            Asked::History | Asked::Diff(_) | Asked::ChangedBy(_) => Deed::Reading,
+            Asked::Make => Deed::Making,
+            Asked::Commit { .. } => Deed::Committing,
+            Asked::SwitchTo(_) => Deed::Switching,
+            Asked::MakeBranch(_) => Deed::Branching,
+            Asked::Pull => Deed::Pulling,
+            Asked::Push => Deed::Pushing,
+        }
+    }
+
+    fn opened(&mut self) -> laurus_git::Result<Option<&Repository>> {
+        if self.repository.is_none() {
+            self.repository = Repository::open(&self.folder)?;
+        }
+
+        Ok(self.repository.as_ref())
+    }
+
+    fn answer(&mut self, asked: Asked) -> Vec<Told> {
+        let deed = Self::deed_of(&asked);
+        let was_open = self.repository.is_some();
+
+        let mut told = match self.answered(asked) {
+            Ok(told) => told,
+            Err(error) => vec![Told::Failed(deed, error)],
+        };
+
+        if !was_open {
+            let root = self
+                .repository
+                .as_ref()
+                .map(|repository| repository.root().to_owned());
+
+            told.insert(0, Told::Opened(root));
+        }
+
+        let looks_again = deed != Deed::Looking && deed != Deed::Reading;
+
+        if looks_again && let Ok(Some(repository)) = self.opened() {
+            match repository.looked() {
+                Ok(look) => told.push(Told::Looked(look)),
+                Err(error) => told.push(Told::Failed(Deed::Looking, error)),
+            }
+
+            if matches!(
+                deed,
+                Deed::Committing | Deed::Switching | Deed::Pulling | Deed::Branching
+            ) {
+                match repository.history(MOST_COMMITS) {
+                    Ok(history) => told.push(Told::History(history)),
+                    Err(error) => told.push(Told::Failed(Deed::Reading, error)),
+                }
+            }
+        }
+
+        told.push(Told::Answered);
+        told
+    }
+
+    fn answered(&mut self, asked: Asked) -> laurus_git::Result<Vec<Told>> {
+        if let Asked::Make = asked {
+            self.repository = Some(Repository::made(&self.folder)?);
+
+            return Ok(vec![Told::Done(Done::Made(self.folder.clone()))]);
+        }
+
+        let progress = self.progress.clone();
+
+        let Some(repository) = self.opened()? else {
+            return Ok(Vec::new());
+        };
+
+        Ok(vec![match asked {
+            Asked::Make => return Ok(Vec::new()),
+            Asked::Look => Told::Looked(repository.looked()?),
+            Asked::History => Told::History(repository.history(MOST_COMMITS)?),
+
+            Asked::Diff(of) => {
+                let diff = match &of {
+                    Of::Working(file) => repository.diff(file)?,
+                    Of::InCommit(id, file) => repository.diff_in(*id, file)?,
+                };
+
+                Told::Diff(of, diff)
+            }
+
+            Asked::ChangedBy(id) => Told::ChangedBy(id, repository.changed_by(id)?),
+
+            Asked::Commit { files, message } => {
+                let id = repository.commit_files(&files, &message)?;
+
+                Told::Done(Done::Committed {
+                    id,
+                    files: files.len(),
+                })
+            }
+
+            Asked::SwitchTo(branch) => {
+                repository.switch_to(&branch)?;
+
+                Told::Done(Done::Switched(branch))
+            }
+
+            Asked::MakeBranch(branch) => {
+                repository.make_branch(&branch)?;
+
+                Told::Done(Done::Branched(branch))
+            }
+
+            Asked::Pull => Told::Done(Done::Pulled(repository.pull(&progress)?)),
+            Asked::Push => Told::Done(Done::Pushed(repository.push(&progress)?)),
+        }])
+    }
+}
+
+impl Thread {
+    fn started(folder: PathBuf, progress: Progress) -> Result<Self> {
+        let (asks, asked) = channel::<Asked>();
+        let (tells, told) = channel();
+
+        let thread = Builder::new()
+            .name(SERVER.to_owned())
+            .spawn(move || {
+                let mut server = Server::of(folder, progress);
+
+                for asked in asked {
+                    for told in server.answer(asked) {
+                        if tells.send(told).is_err() {
+                            return;
+                        }
+                    }
+                }
+            })
+            .map_err(|source| Error::GitNotStarted { source })?;
+
+        Ok(Self {
+            asks: Some(asks),
+            told,
+            thread: Some(thread),
+        })
+    }
+}
+
+impl Drop for Thread {
+    fn drop(&mut self) {
+        self.asks = None;
+
+        if let Some(thread) = self.thread.take() {
+            thread.join().ok();
+        }
+    }
+}
+
+impl Default for Versions {
+    fn default() -> Self {
+        Self {
+            serving: Serving::Nowhere,
+            progress: Progress::default(),
+            root: None,
+            is_known: false,
+            look: None,
+            history: Vec::new(),
+            changed_by: None,
+            diff: None,
+            going: None,
+            changed: BTreeMap::new(),
+            waits: 0,
+            looks: false,
+            since: Duration::ZERO,
+        }
+    }
+}
+
+impl Versions {
+    pub fn of(folder: &Path, at_once: bool) -> Result<Self> {
+        let progress = Progress::default();
+        let folder = std::path::absolute(folder).unwrap_or_else(|_| folder.to_owned());
+
+        let serving = if at_once {
+            Serving::AtOnce(
+                Box::new(Server::of(folder, progress.clone())),
+                VecDeque::new(),
+            )
+        } else {
+            Serving::OnAThread(Thread::started(folder, progress.clone())?)
+        };
+
+        let mut versions = Self {
+            serving,
+            progress,
+            ..Self::default()
+        };
+
+        versions.looks_again();
+        versions.asks(Asked::History);
+
+        Ok(versions)
+    }
+
+    #[cfg(test)]
+    pub fn is_waiting(&self) -> bool {
+        self.waits > 0
+    }
+
+    pub fn is_a_repository(&self) -> bool {
+        self.root.is_some()
+    }
+
+    pub fn steps(&self) -> Vec<Step> {
+        self.progress.steps()
+    }
+
+    pub fn kind_of(&self, path: &Path) -> Option<Kind> {
+        let path = std::path::absolute(path).ok()?;
+
+        self.changed.get(&path).copied()
+    }
+
+    pub fn looks_again(&mut self) {
+        if !self.looks && !matches!(self.serving, Serving::Nowhere) {
+            self.looks = true;
+            self.asks(Asked::Look);
+        }
+    }
+
+    pub fn follows(&mut self, passed: Duration, is_seen: bool) {
+        self.since += passed;
+
+        if is_seen && self.since >= LOOKS_EVERY {
+            self.looks_again();
+        }
+    }
+
+    pub fn shows(&mut self, of: Of) {
+        if self.diff.as_ref().is_none_or(|(shown, _)| *shown != of) {
+            self.diff = None;
+            self.asks(Asked::Diff(of));
+        }
+    }
+
+    pub fn shows_the_changes_of(&mut self, id: Id) {
+        if self
+            .changed_by
+            .as_ref()
+            .is_none_or(|(shown, _)| *shown != id)
+        {
+            self.changed_by = None;
+            self.diff = None;
+            self.asks(Asked::ChangedBy(id));
+        }
+    }
+
+    pub fn makes_a_repository(&mut self) {
+        self.does(Deed::Making, Asked::Make);
+    }
+
+    pub fn commits(&mut self, files: Vec<String>, message: String) {
+        self.does(Deed::Committing, Asked::Commit { files, message });
+    }
+
+    pub fn switches_to(&mut self, branch: String) {
+        self.does(Deed::Switching, Asked::SwitchTo(branch));
+    }
+
+    pub fn makes_a_branch(&mut self, branch: String) {
+        self.does(Deed::Branching, Asked::MakeBranch(branch));
+    }
+
+    pub fn pulls(&mut self) {
+        self.does(Deed::Pulling, Asked::Pull);
+    }
+
+    pub fn pushes(&mut self) {
+        self.does(Deed::Pushing, Asked::Push);
+    }
+
+    fn does(&mut self, deed: Deed, asked: Asked) {
+        if self.going.is_none() && !matches!(self.serving, Serving::Nowhere) {
+            self.going = Some(deed);
+            self.asks(asked);
+        }
+    }
+
+    fn asks(&mut self, asked: Asked) {
+        let is_asked = match &mut self.serving {
+            Serving::Nowhere => false,
+
+            Serving::OnAThread(thread) => thread
+                .asks
+                .as_ref()
+                .is_some_and(|asks| asks.send(asked).is_ok()),
+
+            Serving::AtOnce(server, told) => {
+                told.extend(server.answer(asked));
+
+                true
+            }
+        };
+
+        if is_asked {
+            self.waits += 1;
+        }
+    }
+
+    fn told(&mut self) -> Option<Result<Told>> {
+        match &mut self.serving {
+            Serving::Nowhere => None,
+            Serving::AtOnce(_, told) => told.pop_front().map(Ok),
+
+            Serving::OnAThread(thread) => match thread.told.try_recv() {
+                Ok(told) => Some(Ok(told)),
+                Err(TryRecvError::Empty) => None,
+
+                Err(TryRecvError::Disconnected) => {
+                    self.serving = Serving::Nowhere;
+                    self.waits = 0;
+                    self.going = None;
+
+                    Some(Err(Error::GitStopped))
+                }
+            },
+        }
+    }
+
+    pub fn hears(&mut self) -> Vec<Result<Done>> {
+        let mut heard = Vec::new();
+
+        while let Some(told) = self.told() {
+            let told = match told {
+                Ok(told) => told,
+
+                Err(error) => {
+                    heard.push(Err(error));
+
+                    continue;
+                }
+            };
+
+            match told {
+                Told::Opened(root) => {
+                    self.root = root;
+                    self.is_known = true;
+                }
+
+                Told::Answered => self.waits = self.waits.saturating_sub(1),
+
+                Told::Looked(look) => {
+                    self.looks = false;
+                    self.since = Duration::ZERO;
+                    self.takes_in(look);
+                }
+
+                Told::History(history) => self.history = history,
+                Told::Diff(of, diff) => self.diff = Some((of, diff)),
+                Told::ChangedBy(id, changes) => self.changed_by = Some((id, changes)),
+
+                Told::Done(done) => {
+                    self.going = None;
+                    heard.push(Ok(done));
+                }
+
+                Told::Failed(deed, source) => {
+                    if deed == Deed::Looking {
+                        self.looks = false;
+                        self.since = Duration::ZERO;
+                    }
+
+                    if self.going == Some(deed) {
+                        self.going = None;
+                    }
+
+                    heard.push(Err(Error::Versioning {
+                        deed,
+                        source: Box::new(source),
+                    }));
+                }
+            }
+        }
+
+        heard
+    }
+
+    fn takes_in(&mut self, look: Look) {
+        let root = self.root.clone().unwrap_or_default();
+
+        self.changed = look
+            .changes
+            .iter()
+            .map(|change| (root.join(&change.file), change.kind))
+            .collect();
+
+        if let Some((Of::Working(file), _)) = &self.diff
+            && !look.changes.iter().any(|change| change.file == *file)
+        {
+            self.diff = None;
+        }
+
+        self.look = Some(look);
+    }
+}

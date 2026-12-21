@@ -2,7 +2,7 @@ use std::{io, path::PathBuf};
 
 use tracing_subscriber::filter::ParseError;
 
-use crate::bringing::NotTaken;
+use crate::{bringing::NotTaken, versions::Deed};
 
 pub type Result<T> = std::result::Result<T, Error>;
 
@@ -26,7 +26,7 @@ pub enum Error {
     NoSuchBrush { word: String },
     #[error("no pass of a frame of it writes {word}, or it is no picture")]
     NoSuchPicture { word: String },
-    #[error("{word} is not a pane: entities, view, parts, files, messages, costs or graph")]
+    #[error("{word} is not a pane: entities, view, parts, files, git, messages, costs or graph")]
     NoSuchPane { word: String },
     #[error("{word} is one word too many")]
     OneWordTooMany { word: String },
@@ -145,6 +145,19 @@ pub enum Error {
         #[source]
         source: Box<laurus_runtime::Error>,
     },
+    #[error("{deed}")]
+    Versioning {
+        deed: Deed,
+        #[source]
+        source: Box<laurus_git::Error>,
+    },
+    #[error("git could not be run on a thread of its own")]
+    GitNotStarted {
+        #[source]
+        source: io::Error,
+    },
+    #[error("the thread that runs git stopped")]
+    GitStopped,
     #[error("the engine failed")]
     Runtime {
         #[source]

@@ -47,6 +47,9 @@ pub enum Dialog {
     Export {
         typed: String,
     },
+    NewBranch {
+        typed: String,
+    },
     OfTheProject(Box<OfTheProject>),
     Unsaved {
         then: Ask,
@@ -70,6 +73,7 @@ pub enum Answer {
     NewProject(Beginning),
     SaveAs(String),
     Export(String),
+    NewBranch(String),
     TheProjectIs(Box<Project>),
     SaveThen(Ask),
     LoseThen(Ask),
@@ -170,6 +174,11 @@ impl Dialog {
                         typed,
                     )
                     .map(Answer::Export),
+
+                    Self::NewBranch { typed } => {
+                        named(ui, "New branch", "Create", "Branch name", typed)
+                            .map(Answer::NewBranch)
+                    }
 
                     Self::OfTheProject(of) => of_the_project(ui, of),
                     Self::Unsaved { then } => unsaved(ui, then),

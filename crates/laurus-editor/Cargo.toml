@@ -8,6 +8,7 @@ license.workspace = true
 egui.workspace = true
 egui_tiles.workspace = true
 glam.workspace = true
+laurus-git.workspace = true
 laurus-asset.workspace = true
 laurus-color.workspace = true
 laurus-input.workspace = true

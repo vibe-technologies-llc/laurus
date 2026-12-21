@@ -405,6 +405,8 @@ The Shape tool works on the terrain that is chosen, or the one a chosen `ground`
   colour of a warning where no pass writes it any more, and the world is seen again while the pane is hidden
   (`a_picture_chosen_in_the_graph_is_peeked_at_until_it_is_let_go_or_its_pane_is_left`). Buffers and what was dropped
   have nothing to show, and neither has what an earlier frame left.
+- **What git says of the project is the Git pane** (`git.md`), and a changed file is marked by its letter wherever it is
+  named.
 - Errors of a panel, and whatever is logged, go to the messages pane (`log.rs`); only a window or a
   renderer that failed ends the editor.
 

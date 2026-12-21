@@ -110,6 +110,8 @@ const DATAGRAMS: &[&str] = &[
 const LOBBIES: &[&str] =
     &["what_a_rendezvous_is_asked_and_told_in_any_bytes_is_read_as_it_was_written_or_refused"];
 const KEYS: &[&str] = &["a_key_of_any_bytes_is_a_key_or_refused"];
+const DIFFS: &[&str] = &["a_diff_of_any_two_files_gives_back_each_as_it_was_around_what_changed"];
+const REPORTS_OF_A_PUSH: &[&str] = &["what_a_remote_reports_of_any_push_is_read_whole_or_refused"];
 
 const DECODERS: &[(&str, Answer<'static, Why>)] = &[
     ("laurus-asset/src/block.rs", TriedBy(TEXTURES)),
@@ -180,6 +182,9 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
     ),
     ("laurus-editor/src/settings.rs", LeftOut(GivenByThePerson)),
     ("laurus-editor/src/unsaved.rs", TriedBy(EDITOR_UNSAVED)),
+    ("laurus-git/src/committing.rs", LeftOut(AnyLettersWillDo)),
+    ("laurus-git/src/diff.rs", TriedBy(DIFFS)),
+    ("laurus-git/src/pushing.rs", TriedBy(REPORTS_OF_A_PUSH)),
     ("laurus-input/src/named.rs", TriedBy(PADS)),
     ("laurus-input/src/source.rs", TriedBy(BINDINGS)),
     ("laurus-input/src/written.rs", TriedBy(BINDINGS)),

@@ -56,6 +56,8 @@ mod shaping;
 #[cfg(target_os = "linux")]
 mod unsaved;
 #[cfg(target_os = "linux")]
+mod versions;
+#[cfg(target_os = "linux")]
 mod window;
 
 #[cfg(target_os = "linux")]

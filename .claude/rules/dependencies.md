@@ -175,6 +175,12 @@ BLAKE2s and `curve25519-dalek`), and its cookies by `blake3` (`net.md`). QUIC th
 not yet released. `curve25519-dalek` is named by us only for its precomputed tables, without which 5.1.0 does not build
 on a machine with AVX-512's IFMA. Nothing waits on a socket: `std::net` alone, turned by the game.
 
+Git is **`gix`**, gitoxide, pure Rust down to its zlib and its SHA-1, reached by `laurus-git` alone (`git.md`), with
+the features that read a status, diff blobs, walk revisions and fetch over a blocking transport, and not its threads:
+the editor gives it one of its own. It cannot push, so **`gix-pack`**, of the same project, writes the
+pack a push sends. Its HTTP transport stays off: it is `reqwest` over `rustls`, and so the C of a provider, for the
+reason `quinn` was passed over above. `git2`, which binds libgit2 and OpenSSL, was passed over.
+
 Each further one is argued in this list when it lands. The pure-Rust
 crate is tried first, every time.
 
@@ -201,6 +207,8 @@ and `CLAUDE.md` in the same commit, and says why in the commit message.
 - `laurus-interface` reaches `laurus-scene` for its parts and stays blind to the renderer: it gives
   back triangles and a sheet, and `laurus-runtime` lays them over the world.
 - `laurus-wayland`, `laurus-evdev` and `laurus-pipewire` are reached by `laurus-runtime` alone.
+- `laurus-git` reaches no workspace crate but `laurus-fuzz` for its tests, and is reached by `laurus-editor` alone: a
+  game keeps no repository.
 - `laurus-shader` and `xtask` reach no workspace crate: they are tools of the build.
 - `laurus-fuzz` reaches no workspace crate, and whoever reads what it did not write reaches it as a
   dev-dependency alone (`fuzzing.md`): `nothing_that_ships_carries_what_is_for_tests` refuses it in every other table.

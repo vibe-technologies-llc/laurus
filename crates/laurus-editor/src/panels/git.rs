@@ -1,0 +1,601 @@
+use std::{
+    collections::BTreeSet,
+    time::{Duration, SystemTime, UNIX_EPOCH},
+};
+
+use egui::{
+    Align, Color32, ComboBox, Label, Layout, RichText, ScrollArea, Sense, TextEdit, Ui, UiBuilder,
+    vec2,
+};
+use laurus_git::{Change, Commit, Diff, Head, Id, Kind, Line, Look};
+
+use crate::{
+    bench::{Ask, Bench},
+    dialog::ago,
+    look::{self, Marked, ROW},
+    versions::{Of, Versions},
+};
+
+const LETTER: f32 = 14.0;
+const SHARE_OF_THE_LIST: f32 = 0.42;
+const NARROWEST_LIST: f32 = 200.0;
+const WIDEST_LIST: f32 = 420.0;
+const ROWS_OF_A_MESSAGE: usize = 2;
+const SECONDS_A_DAY: i64 = 86_400;
+pub const MAKES_A_REPOSITORY: &str = "Make a repository";
+pub const COMMITS: &str = "Commit";
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Showing {
+    #[default]
+    Changes,
+    History,
+}
+
+#[derive(Default)]
+pub struct Git {
+    showing: Showing,
+    left_out: BTreeSet<String>,
+    pub message: String,
+    chosen: Option<String>,
+    commit: Option<Id>,
+    in_the_commit: Option<String>,
+    pub is_shown: bool,
+}
+
+pub const fn letter_of(kind: Kind) -> (&'static str, Color32, &'static str) {
+    match kind {
+        Kind::Added => ("A", look::SUCCESS, "Added since the last commit"),
+        Kind::Modified => ("M", look::WARNING, "Changed since the last commit"),
+        Kind::Deleted => ("D", look::WRONG, "Deleted since the last commit"),
+        Kind::Untracked => ("U", look::QUIET, "Not in git yet"),
+    }
+}
+
+pub fn letter(ui: &Ui, within: egui::Rect, kind: Kind) {
+    let (said, colour, _) = letter_of(kind);
+
+    ui.painter_at(within).text(
+        within.center(),
+        egui::Align2::CENTER_CENTER,
+        said,
+        egui::FontId::new(look::SMALL_TYPE, look::medium()),
+        colour,
+    );
+}
+
+fn civil(seconds: i64) -> (i64, u32, u32, u32, u32) {
+    let days = seconds.div_euclid(SECONDS_A_DAY);
+    let of_the_day = seconds.rem_euclid(SECONDS_A_DAY);
+
+    let shifted = days + 719_468;
+    let era = shifted.div_euclid(146_097);
+    let of_the_era = shifted.rem_euclid(146_097);
+    let year_of_the_era =
+        (of_the_era - of_the_era / 1460 + of_the_era / 36_524 - of_the_era / 146_096) / 365;
+
+    let day_of_the_year =
+        of_the_era - (365 * year_of_the_era + year_of_the_era / 4 - year_of_the_era / 100);
+    let month_from_march = (5 * day_of_the_year + 2) / 153;
+
+    let day = day_of_the_year - (153 * month_from_march + 2) / 5 + 1;
+    let month = if month_from_march < 10 {
+        month_from_march + 3
+    } else {
+        month_from_march - 9
+    };
+    let year = year_of_the_era + era * 400 + i64::from(month <= 2);
+
+    (
+        year,
+        month as u32,
+        day as u32,
+        (of_the_day / 3600) as u32,
+        (of_the_day % 3600 / 60) as u32,
+    )
+}
+
+pub fn when(commit: &Commit) -> String {
+    let (year, month, day, hour, minute) = civil(commit.seconds + i64::from(commit.offset));
+    let (sign, offset) = if commit.offset < 0 {
+        ('-', -commit.offset)
+    } else {
+        ('+', commit.offset)
+    };
+
+    format!(
+        "{year}-{month:02}-{day:02} {hour:02}:{minute:02} {sign}{:02}{:02}",
+        offset / 3600,
+        offset % 3600 / 60
+    )
+}
+
+fn how_long_ago(commit: &Commit) -> String {
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |now| now.as_secs());
+    let then = u64::try_from(commit.seconds).unwrap_or(0);
+
+    format!("{} ago", ago(Duration::from_secs(now.saturating_sub(then))))
+}
+
+fn diff_lines(diff: &Diff) -> Vec<(String, Color32)> {
+    match diff {
+        Diff::Binary { before, after } => vec![(
+            format!("Not text: {before} bytes before, {after} after"),
+            look::DIM,
+        )],
+
+        Diff::Text(hunks) if hunks.is_empty() => vec![("No change".to_owned(), look::DIM)],
+
+        Diff::Text(hunks) => hunks
+            .iter()
+            .flat_map(|hunk| {
+                let head = (
+                    format!("@@ line {} before, {} after @@", hunk.before, hunk.after),
+                    look::DIM,
+                );
+
+                std::iter::once(head).chain(hunk.lines.iter().map(|line| match line {
+                    Line::Kept(text) => (format!("  {text}"), look::QUIET),
+                    Line::TakenOut(text) => (format!("- {text}"), look::WRONG),
+                    Line::PutIn(text) => (format!("+ {text}"), look::SUCCESS),
+                }))
+            })
+            .collect(),
+    }
+}
+
+fn shows_a_diff(ui: &mut Ui, diff: Option<&Diff>, salt: &str) {
+    let Some(diff) = diff else {
+        look::quiet(ui, "Choose a file to see what changed in it");
+        return;
+    };
+
+    let lines = diff_lines(diff);
+
+    ScrollArea::both()
+        .id_salt(salt)
+        .auto_shrink(false)
+        .show_rows(ui, ROW, lines.len(), |ui, rows| {
+            for (text, colour) in &lines[rows] {
+                ui.horizontal(|ui| {
+                    ui.set_height(ROW);
+                    ui.add_space(look::PAD);
+                    ui.add(Label::new(RichText::new(text).monospace().color(*colour)).extend());
+                });
+            }
+        });
+}
+
+fn file_row(
+    ui: &mut Ui,
+    change: &Change,
+    marked: Marked,
+    ticked: Option<&mut bool>,
+) -> egui::Response {
+    let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::click());
+    let (folder, name) = change.file.rsplit_once('/').unwrap_or(("", &change.file));
+    let (_, _, said) = letter_of(change.kind);
+
+    look::band(ui, &response, marked);
+
+    let mut left = rect.left() + look::PAD;
+
+    if let Some(ticked) = ticked {
+        let tick = egui::Rect::from_min_size(
+            egui::pos2(left, rect.center().y - look::BOX * 0.5),
+            vec2(look::BOX, look::BOX),
+        );
+
+        ui.scope_builder(UiBuilder::new().max_rect(tick), |ui| {
+            look::tick(ui, ticked, &change.file);
+        });
+        left = tick.right() + look::GAP;
+    }
+
+    let mark = egui::Rect::from_min_size(egui::pos2(left, rect.top()), vec2(LETTER, ROW));
+    let mut words = rect
+        .with_min_x(mark.right() + look::GAP)
+        .with_max_x(rect.right() - look::PAD);
+
+    letter(ui, mark, change.kind);
+
+    let width = words.width();
+
+    if !folder.is_empty() && width > NARROWEST_LIST * 0.5 {
+        let mut path = words;
+
+        words.max.x = words.left() + width * 0.6;
+        path.min.x = words.right() + look::GAP;
+        look::name(ui, path, folder, look::DIM);
+    }
+
+    look::name(ui, words, name, look::TEXT);
+
+    response.on_hover_text(format!("{}\n{said}", change.file))
+}
+
+impl Git {
+    pub fn files_to_commit(&self, look: &Look) -> Vec<String> {
+        look.changes
+            .iter()
+            .filter(|change| !self.left_out.contains(&change.file))
+            .map(|change| change.file.clone())
+            .collect()
+    }
+
+    pub fn committed(&mut self) {
+        self.message.clear();
+        self.left_out.clear();
+        self.chosen = None;
+    }
+
+    pub fn show(&mut self, ui: &mut Ui, bench: &mut Bench) {
+        self.is_shown = true;
+        ui.spacing_mut().item_spacing.y = 0.0;
+
+        let versions = &mut bench.versions;
+
+        look::head(ui, |ui| {
+            ui.spacing_mut().item_spacing.x = look::TIGHT;
+            look::choice(ui, &mut self.showing, Showing::Changes, "Changes");
+            look::choice(ui, &mut self.showing, Showing::History, "History");
+            ui.add_space(look::GAP);
+
+            if let Some(look) = &versions.look {
+                branches(ui, look, &mut bench.asks);
+            }
+
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if look::icon_button(ui, crate::glyph::Icon::Refresh, "Look again")
+                    .on_hover_text("Look for changes again")
+                    .clicked()
+                {
+                    versions.looks_again();
+                }
+
+                if let Some(look) = &versions.look {
+                    remotes(ui, look, versions.going.is_none(), &mut bench.asks);
+                }
+            });
+        });
+        look::rule(ui);
+
+        if !versions.is_known {
+            look::quiet(ui, "Looking for a git repository");
+            return;
+        }
+
+        if !versions.is_a_repository() {
+            look::quiet(ui, "This project is in no git repository");
+            ui.horizontal(|ui| {
+                ui.add_space(look::PAD);
+
+                if look::primary(
+                    ui,
+                    versions.going.is_none(),
+                    egui::Button::new(MAKES_A_REPOSITORY),
+                )
+                .on_hover_text("Make the project's folder a git repository")
+                .clicked()
+                {
+                    bench.asks.push(Ask::MakeARepository);
+                }
+            });
+
+            return;
+        }
+
+        let whole = ui.available_rect_before_wrap();
+        let list_width = (whole.width() * SHARE_OF_THE_LIST)
+            .clamp(NARROWEST_LIST.min(whole.width()), WIDEST_LIST);
+
+        let list = whole.with_max_x(whole.left() + list_width);
+        let beside = whole.with_min_x(list.right() + look::hair(ui.ctx()));
+
+        ui.painter().rect_filled(
+            whole.with_min_x(list.right()).with_max_x(beside.left()),
+            0.0,
+            look::UNDER_ALL,
+        );
+
+        ui.scope_builder(UiBuilder::new().max_rect(list), |ui| match self.showing {
+            Showing::Changes => self.changes(ui, bench),
+            Showing::History => self.history(ui, &mut bench.versions),
+        });
+
+        ui.scope_builder(UiBuilder::new().max_rect(beside), |ui| {
+            let versions = &bench.versions;
+            let diff = versions.diff.as_ref().map(|(_, diff)| diff);
+
+            match self.showing {
+                Showing::Changes => {
+                    shows_a_diff(ui, diff.filter(|_| self.chosen.is_some()), "changed")
+                }
+
+                Showing::History => self.of_a_commit(ui, &mut bench.versions),
+            }
+        });
+
+        ui.allocate_rect(whole, Sense::hover());
+    }
+
+    fn changes(&mut self, ui: &mut Ui, bench: &mut Bench) {
+        let versions = &mut bench.versions;
+
+        let Some(look) = versions.look.clone() else {
+            look::quiet(ui, "Looking for changes");
+            return;
+        };
+
+        let files = self.files_to_commit(&look);
+        let room_for_rows = ui.available_height()
+            - look::CONTROL * ROWS_OF_A_MESSAGE as f32
+            - look::SECTION
+            - look::PAD * 2.0;
+
+        if look.changes.is_empty() {
+            look::quiet(ui, "Nothing changed since the last commit");
+        } else {
+            ScrollArea::vertical()
+                .id_salt("changes")
+                .max_height(room_for_rows.max(ROW))
+                .auto_shrink([false, true])
+                .show_rows(ui, ROW, look.changes.len(), |ui, rows| {
+                    for change in &look.changes[rows] {
+                        let mut ticked = !self.left_out.contains(&change.file);
+                        let marked = if self.chosen.as_ref() == Some(&change.file) {
+                            Marked::Foremost
+                        } else {
+                            Marked::Not
+                        };
+
+                        if file_row(ui, change, marked, Some(&mut ticked)).clicked() {
+                            self.chosen = Some(change.file.clone());
+                            versions.shows(Of::Working(change.file.clone()));
+                        }
+
+                        if ticked {
+                            self.left_out.remove(&change.file);
+                        } else {
+                            self.left_out.insert(change.file.clone());
+                        }
+                    }
+                });
+        }
+
+        ui.add_space(look::PAD);
+        ui.horizontal(|ui| {
+            ui.add_space(look::PAD);
+            ui.add(
+                TextEdit::multiline(&mut self.message)
+                    .hint_text("Message of the commit")
+                    .desired_rows(ROWS_OF_A_MESSAGE)
+                    .desired_width(ui.available_width() - look::PAD),
+            );
+        });
+        ui.add_space(look::SMALL);
+        ui.horizontal(|ui| {
+            ui.add_space(look::PAD);
+
+            let can =
+                versions.going.is_none() && !files.is_empty() && !self.message.trim().is_empty();
+            let said = match files.len() {
+                1 => format!("{COMMITS} 1 file"),
+                count => format!("{COMMITS} {count} files"),
+            };
+
+            let hint = match look.head.branch() {
+                Some(branch) => format!("Commit what is ticked onto {branch}"),
+                None => "Commit what is ticked".to_owned(),
+            };
+
+            if look::primary(ui, can, egui::Button::new(said))
+                .on_hover_text(hint)
+                .clicked()
+            {
+                bench.asks.push(Ask::Commit);
+            }
+        });
+    }
+
+    fn history(&mut self, ui: &mut Ui, versions: &mut Versions) {
+        if versions.history.is_empty() {
+            look::quiet(ui, "No commit yet");
+            return;
+        }
+
+        let history = &versions.history;
+        let mut chosen = None;
+
+        ScrollArea::vertical()
+            .id_salt("history")
+            .auto_shrink(false)
+            .show_rows(ui, ROW, history.len(), |ui, rows| {
+                for commit in &history[rows] {
+                    let (rect, response) =
+                        ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::click());
+                    let marked = if self.commit == Some(commit.id) {
+                        Marked::Foremost
+                    } else {
+                        Marked::Not
+                    };
+
+                    look::band(ui, &response, marked);
+
+                    let inside = rect.shrink2(vec2(look::PAD, 0.0));
+                    let mut summary = inside;
+                    let mut whose = inside;
+
+                    summary.max.x = inside.left() + inside.width() * 0.6;
+                    whose.min.x = summary.right() + look::GAP;
+                    look::name(ui, summary, &commit.summary, look::TEXT);
+                    look::name(ui, whose, &commit.author.name, look::DIM);
+
+                    let response = response.on_hover_text(format!(
+                        "{}\n{} <{}>\n{}, {}\n{}",
+                        commit.message,
+                        commit.author.name,
+                        commit.author.email,
+                        when(commit),
+                        how_long_ago(commit),
+                        commit.id
+                    ));
+
+                    if response.clicked() {
+                        chosen = Some(commit.id);
+                    }
+                }
+            });
+
+        if let Some(id) = chosen {
+            self.commit = Some(id);
+            self.in_the_commit = None;
+            versions.shows_the_changes_of(id);
+        }
+    }
+
+    fn of_a_commit(&mut self, ui: &mut Ui, versions: &mut Versions) {
+        let Some(id) = self.commit else {
+            look::quiet(ui, "Choose a commit to see what it changed");
+            return;
+        };
+
+        let commit = versions
+            .history
+            .iter()
+            .find(|commit| commit.id == id)
+            .cloned();
+        let changes = versions
+            .changed_by
+            .as_ref()
+            .filter(|(of, _)| *of == id)
+            .map(|(_, changes)| changes.clone());
+
+        if let Some(commit) = &commit {
+            look::head(ui, |ui| {
+                ui.label(RichText::new(id.short()).monospace().color(look::DIM));
+                ui.add(Label::new(RichText::new(&commit.summary).color(look::TEXT)).truncate())
+                    .on_hover_text(&commit.message);
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    ui.label(RichText::new(how_long_ago(commit)).color(look::DIM))
+                        .on_hover_text(when(commit));
+                    ui.add(
+                        Label::new(RichText::new(&commit.author.name).color(look::QUIET))
+                            .truncate(),
+                    )
+                    .on_hover_text(&commit.author.email);
+                });
+            });
+            look::rule(ui);
+        }
+
+        let Some(changes) = changes else {
+            look::quiet(ui, "Reading what it changed");
+            return;
+        };
+
+        let rows = changes.len().min(6);
+        let mut chosen = None;
+
+        ScrollArea::vertical()
+            .id_salt("of a commit")
+            .max_height(ROW * rows as f32)
+            .auto_shrink([false, true])
+            .show_rows(ui, ROW, changes.len(), |ui, rows| {
+                for change in &changes[rows] {
+                    let marked = if self.in_the_commit.as_ref() == Some(&change.file) {
+                        Marked::Foremost
+                    } else {
+                        Marked::Not
+                    };
+
+                    if file_row(ui, change, marked, None).clicked() {
+                        chosen = Some(change.file.clone());
+                    }
+                }
+            });
+
+        if let Some(file) = chosen {
+            self.in_the_commit = Some(file.clone());
+            versions.shows(Of::InCommit(id, file));
+        }
+
+        look::rule(ui);
+
+        let diff = versions
+            .diff
+            .as_ref()
+            .filter(|(of, _)| matches!(of, Of::InCommit(of, file) if *of == id && self.in_the_commit.as_ref() == Some(file)))
+            .map(|(_, diff)| diff);
+
+        shows_a_diff(ui, diff, "of a commit diff");
+    }
+}
+
+fn branches(ui: &mut Ui, look: &Look, asks: &mut Vec<Ask>) {
+    let shown = match &look.head {
+        Head::Branch(name) | Head::Unborn(name) => name.clone(),
+        Head::Detached(id) => format!("Detached at {}", id.short()),
+    };
+
+    ComboBox::from_id_salt("branch")
+        .icon(look::chevron)
+        .selected_text(shown)
+        .show_ui(ui, |ui| {
+            for branch in &look.branches {
+                let is_on = look.head.branch() == Some(branch.as_str());
+
+                if look::toggle(ui, is_on, branch.as_str()).clicked() && !is_on {
+                    asks.push(Ask::SwitchTo(branch.clone()));
+                }
+            }
+
+            ui.separator();
+
+            if ui.button("New branch…").clicked() {
+                asks.push(Ask::NewBranch);
+            }
+        })
+        .response
+        .on_hover_text("The branch the project is on");
+}
+
+fn remotes(ui: &mut Ui, look: &Look, is_free: bool, asks: &mut Vec<Ask>) {
+    let Some(tracking) = &look.tracking else {
+        ui.label(RichText::new("No remote").color(look::DIM))
+            .on_hover_text("The repository has no remote to pull from or push to");
+        return;
+    };
+
+    let counted = |does: &str, count: usize| {
+        if count == 0 {
+            does.to_owned()
+        } else {
+            format!("{does} {count}")
+        }
+    };
+
+    if ui
+        .add_enabled(is_free, egui::Button::new(counted("Push", tracking.ahead)))
+        .on_hover_text(format!(
+            "Send the commits of this branch to {}\n{} not sent yet",
+            tracking.remote, tracking.ahead
+        ))
+        .clicked()
+    {
+        asks.push(Ask::Push);
+    }
+
+    if ui
+        .add_enabled(is_free, egui::Button::new(counted("Pull", tracking.behind)))
+        .on_hover_text(format!(
+            "Take the commits {} has for this branch, by a fast-forward alone",
+            tracking.remote
+        ))
+        .clicked()
+    {
+        asks.push(Ask::Pull);
+    }
+}
