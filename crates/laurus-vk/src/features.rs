@@ -1,8 +1,15 @@
-use std::{ffi::c_void, ptr};
+use std::{
+    collections::BTreeSet,
+    ffi::{CStr, CString, c_void},
+    ptr,
+};
 
 use ash::vk;
 
-use crate::require::{Feature, Features};
+use crate::require::{
+    ANTI_LAG, EXTENSIONS_OF_AN_UPSCALER, EXTENSIONS_TO_WAIT_FOR_PRESENTS,
+    EXTENSIONS_TO_WAIT_FOR_PRESENTS_SECOND, Feature, Features,
+};
 
 #[repr(C)]
 struct SmallFloatFeatures {
@@ -28,6 +35,29 @@ impl Default for SmallFloatFeatures {
 }
 
 unsafe impl vk::ExtendsPhysicalDeviceFeatures2 for SmallFloatFeatures {}
+
+#[repr(C)]
+struct OneFeature<const TAG: i32> {
+    s_type: vk::StructureType,
+    p_next: *mut c_void,
+    feature: vk::Bool32,
+}
+
+impl<const TAG: i32> Default for OneFeature<TAG> {
+    fn default() -> Self {
+        Self {
+            s_type: vk::StructureType::from_raw(TAG),
+            p_next: ptr::null_mut(),
+            feature: vk::FALSE,
+        }
+    }
+}
+
+unsafe impl<const TAG: i32> vk::ExtendsPhysicalDeviceFeatures2 for OneFeature<TAG> {}
+
+type PresentId2Features = OneFeature<1_000_479_002>;
+type PresentWait2Features = OneFeature<1_000_480_001>;
+type AntiLagFeatures = OneFeature<1_000_476_000>;
 
 #[repr(C)]
 #[derive(Default)]
@@ -90,7 +120,45 @@ struct Chain {
     queries: vk::PhysicalDeviceRayQueryFeaturesKHR<'static>,
     matrices: vk::PhysicalDeviceCooperativeMatrixFeaturesKHR<'static>,
     small_floats: SmallFloatFeatures,
-    knows_of_matrices: bool,
+    present_ids: vk::PhysicalDevicePresentIdFeaturesKHR<'static>,
+    present_waits: vk::PhysicalDevicePresentWaitFeaturesKHR<'static>,
+    present_ids_second: PresentId2Features,
+    present_waits_second: PresentWait2Features,
+    anti_lag: AntiLagFeatures,
+    knows_of: KnownExtensions,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct KnownExtensions {
+    matrices: bool,
+    present_waits: bool,
+    present_waits_second: bool,
+    anti_lag: bool,
+}
+
+impl KnownExtensions {
+    fn among(extensions: &BTreeSet<CString>) -> Self {
+        let all = |names: &[&CStr]| names.iter().all(|name| extensions.contains(*name));
+
+        Self {
+            matrices: all(&EXTENSIONS_OF_AN_UPSCALER),
+            present_waits: all(&EXTENSIONS_TO_WAIT_FOR_PRESENTS),
+            present_waits_second: all(&EXTENSIONS_TO_WAIT_FOR_PRESENTS_SECOND),
+            anti_lag: extensions.contains(ANTI_LAG),
+        }
+    }
+
+    const fn asked_by(features: Features) -> Self {
+        Self {
+            matrices: features.has(Feature::CooperativeMatrix)
+                || features.has(Feature::ShaderFloat8)
+                || features.has(Feature::ShaderFloat8CooperativeMatrix),
+            present_waits: features.has(Feature::PresentId) || features.has(Feature::PresentWait),
+            present_waits_second: features.has(Feature::PresentId2)
+                || features.has(Feature::PresentWait2),
+            anti_lag: features.has(Feature::AntiLag),
+        }
+    }
 }
 
 impl Chain {
@@ -173,12 +241,18 @@ impl Chain {
             Feature::ShaderFloat8CooperativeMatrix => {
                 &mut self.small_floats.shader_float8_cooperative_matrix
             }
+
+            Feature::PresentId => &mut self.present_ids.present_id,
+            Feature::PresentWait => &mut self.present_waits.present_wait,
+            Feature::PresentId2 => &mut self.present_ids_second.feature,
+            Feature::PresentWait2 => &mut self.present_waits_second.feature,
+            Feature::AntiLag => &mut self.anti_lag.feature,
         }
     }
 
     fn asking_for(features: Features) -> Self {
         let mut chain = Self {
-            knows_of_matrices: features.has(Feature::CooperativeMatrix),
+            knows_of: KnownExtensions::asked_by(features),
             ..Self::default()
         };
 
@@ -196,7 +270,7 @@ impl Chain {
     }
 
     fn linked_once(&mut self) -> vk::PhysicalDeviceFeatures2<'_> {
-        let linked = vk::PhysicalDeviceFeatures2::default()
+        let mut linked = vk::PhysicalDeviceFeatures2::default()
             .features(self.of_1_0)
             .push_next(&mut self.of_1_1)
             .push_next(&mut self.of_1_2)
@@ -206,23 +280,39 @@ impl Chain {
             .push_next(&mut self.pipelines)
             .push_next(&mut self.queries);
 
-        if self.knows_of_matrices {
-            linked
+        if self.knows_of.matrices {
+            linked = linked
                 .push_next(&mut self.matrices)
-                .push_next(&mut self.small_floats)
-        } else {
-            linked
+                .push_next(&mut self.small_floats);
         }
+
+        if self.knows_of.present_waits {
+            linked = linked
+                .push_next(&mut self.present_ids)
+                .push_next(&mut self.present_waits);
+        }
+
+        if self.knows_of.present_waits_second {
+            linked = linked
+                .push_next(&mut self.present_ids_second)
+                .push_next(&mut self.present_waits_second);
+        }
+
+        if self.knows_of.anti_lag {
+            linked = linked.push_next(&mut self.anti_lag);
+        }
+
+        linked
     }
 }
 
 pub fn offered_by(
     instance: &ash::Instance,
     physical: vk::PhysicalDevice,
-    knows_of_matrices: bool,
+    extensions: &BTreeSet<CString>,
 ) -> Features {
     let mut chain = Chain {
-        knows_of_matrices,
+        knows_of: KnownExtensions::among(extensions),
         ..Chain::default()
     };
 
@@ -265,7 +355,7 @@ mod tests {
     fn a_chain_asking_for_nothing_answers_nothing() {
         assert_eq!(Chain::default().answered(), Features::NONE);
 
-        let everything = Features::required().and(Features::of_an_upscaler());
+        let everything: Features = Feature::every().collect();
 
         assert_eq!(Chain::asking_for(everything).answered(), everything);
     }

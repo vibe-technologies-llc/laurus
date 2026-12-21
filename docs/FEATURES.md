@@ -65,8 +65,6 @@ and holds what comes next.
   both are worked out by numbers alone (`scene.md`). Look at a game on a display whose refresh varies and at
   one that fills the screen with *Allow tearing*, and at whether a card that slows its clock while frames are
   held to two refreshes comes back to one.
-- [S] **Latency.** The present-wait and vendor anti-lag paths. A light frame is seen about 75 ms after it is
-  begun, since the queue before the display is full.
 
 ## World and scale
 
@@ -281,6 +279,10 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   file cache and into memory the graphics card copies from, behind the seam `laurus-asset` reads files through, so nothing above
   knows. To decide: what becomes of the digests and the LZ4 blocks of a pack (`asset.md`), which are checked and undone on the
   processor today, and whether it may write straight into memory shared with Vulkan, since it knows Direct3D 12 alone.
+- [S · blocked: the Windows backend and XeLL for Vulkan] **Intel's XeLL.** The XeSS SDK (3.0.2) ships its low latency for
+  Direct3D 12 alone, so laurus, drawing through Vulkan, cannot call it anywhere yet (`render.md`, *Latency*). Once Intel
+  ships a Vulkan path it is one more of the vendor's marks beside Anti-Lag 2 and Reflex, its library taken in and pinned
+  as FSR's are (`upscaling.md`).
 
 ## Sample games
 

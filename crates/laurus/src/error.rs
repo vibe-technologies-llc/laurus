@@ -57,6 +57,8 @@ pub enum Error {
     NoSuchAspect { word: String },
     #[error("{word} is no upscaler; there are fsr and laurus")]
     NoSuchUpscaler { word: String },
+    #[error("{word} is no latency; there are low and usual")]
+    NoSuchLatency { word: String },
     #[error("{word} is one word too many")]
     OneWordTooMany { word: String },
     #[error("{word} does not say what to log")]

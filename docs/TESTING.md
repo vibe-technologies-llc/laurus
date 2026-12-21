@@ -32,6 +32,13 @@ Proof and plumbing that do not exist yet. `ROADMAP.md` explains the entries.
   on a machine nothing else is building or drawing on, since they take every core.
 - [M] **Benchmarks against a machine-local baseline**, timed on Wayland through presentation
   feedback rather than by leaving it.
+- [S · blocked: an NVIDIA card] **Reflex, tried** (`render.md`, *Latency*). It is built from the registry and held by
+  tests of its order alone. On an NVIDIA card: validation silent with it on and off, `laurus <scene> --frames 600` with
+  `--latency low` and `usual` on a light scene and on one the device is bound by, with tearing and without, and whether its
+  sleep with the present wait beside it does better than its sleep alone.
+- [S] **Latency on a real display.** The figures in `render.md` are of the hosted compositor at 60 Hz; the same with
+  `--frames` on the desktop's own output, at its own refresh, where a light frame was seen about 75 ms after it was begun
+  before the queue was kept short.
 
 ## Tools and plumbing
 

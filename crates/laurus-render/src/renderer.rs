@@ -99,6 +99,7 @@ pub struct Renderer {
     presents: Presents,
     carries: Carries,
     gave_way: bool,
+    lowers_latency: bool,
     waited: Duration,
     found: Option<Found>,
     accounts: bool,
@@ -170,6 +171,7 @@ impl Renderer {
             presents: Presents::InTurn,
             carries: Carries::UpToOne,
             gave_way: false,
+            lowers_latency: false,
             waited: Duration::ZERO,
             found: None,
             accounts: false,
@@ -200,6 +202,14 @@ impl Renderer {
 
     pub const fn presented(&self) -> Presents {
         self.swapchain.presents()
+    }
+
+    pub const fn lowers_latency(&mut self, lowered: bool) {
+        self.lowers_latency = lowered;
+    }
+
+    pub fn waits_before_input(&mut self) -> Result<()> {
+        Ok(self.swapchain.waits_before_input(self.lowers_latency)?)
     }
 
     pub const fn waited(&self) -> Duration {
@@ -370,6 +380,7 @@ impl Renderer {
         }
 
         self.fit()?;
+        self.swapchain.begins_submitting()?;
 
         let whole = self.swapchain.size();
         let cover =

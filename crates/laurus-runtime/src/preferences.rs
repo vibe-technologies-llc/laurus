@@ -401,7 +401,7 @@ mod settings_tests {
     use std::path::Path;
 
     use super::Preferences;
-    use crate::settings::{FULL, INVERT, QUALITY, RATE, SPEED, TEARS, WORDS};
+    use crate::settings::{FULL, INVERT, LATENCY, QUALITY, RATE, SPEED, TEARS, WORDS};
 
     #[test]
     fn old_preferences_and_unrelated_tables_survive_settings_changes() {
@@ -414,12 +414,15 @@ mod settings_tests {
         assert_eq!(preferences.value(RATE), 90.0);
         assert_eq!(preferences.value(TEARS), 0.0);
         assert_eq!(preferences.value(WORDS), 0.0);
+        assert_eq!(preferences.said(LATENCY), None);
+        assert_eq!(preferences.value(LATENCY), 1.0);
 
         preferences.set(QUALITY, Some(3.0));
         preferences.set(SPEED, Some(1.25));
         preferences.set(INVERT, Some(1.0));
         preferences.set(TEARS, Some(1.0));
         preferences.set(WORDS, Some(2.0));
+        preferences.set(LATENCY, Some(0.0));
         preferences.set(FULL, None);
 
         let written = preferences.written();
@@ -434,5 +437,7 @@ mod settings_tests {
         assert_eq!(again.value(INVERT), 1.0);
         assert_eq!(again.value(TEARS), 1.0);
         assert_eq!(again.value(WORDS), 2.0);
+        assert_eq!(again.value(LATENCY), 0.0);
+        assert!(written.contains("low_latency = false"), "{written}");
     }
 }

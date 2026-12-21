@@ -22,6 +22,7 @@ use crate::{
     format::Format,
     heap::BYTES_OF_A_CHUNK,
     instance::{self, Instance},
+    latency::{LatencyCalls, Lowering},
     load::Commands,
     memory::{Allocator, Held, Holding, Image, MemoryUse, Needed, Room, WHOLE_COLOUR_IMAGE},
     queue::{Families, Lane, Queue, Reached, Submission},
@@ -99,6 +100,7 @@ struct Candidate {
     physical: vk::PhysicalDevice,
     description: Description,
     capabilities: Capabilities,
+    lowering: Lowering,
     families: Option<Families>,
 }
 
@@ -107,6 +109,7 @@ impl Candidate {
         instance: &ash::Instance,
         physical: vk::PhysicalDevice,
         presenting_to: Option<&surface::Shared>,
+        surfaces_tell_more: bool,
     ) -> Result<Self> {
         let properties = unsafe { instance.get_physical_device_properties(physical) };
         let families = unsafe { instance.get_physical_device_queue_family_properties(physical) };
@@ -137,9 +140,9 @@ impl Candidate {
             .filter_map(|extension| extension.extension_name_as_c_str().ok())
             .map(Into::into)
             .collect();
-        let knows_of_matrices = EXTENSIONS_OF_AN_UPSCALER
-            .into_iter()
-            .all(|name| extensions.contains(name));
+        let features = features::offered_by(instance, physical, &extensions);
+
+        let lowering = Lowering::offered(&extensions, features, surfaces_tell_more);
 
         Ok(Self {
             physical,
@@ -153,11 +156,12 @@ impl Candidate {
             },
             capabilities: Capabilities {
                 version,
-                features: features::offered_by(instance, physical, knows_of_matrices),
+                features,
                 extensions,
                 has_a_main_queue: main_family.is_some(),
                 adds_up_over_subgroups: adds_up_over_subgroups(instance, physical),
             },
+            lowering,
             families: main_family.map(|frames| Families::beside(frames, &families)),
         })
     }
@@ -169,6 +173,7 @@ struct Chosen {
     families: Families,
     tells_the_room_left: bool,
     takes_an_upscaler: bool,
+    lowering: Lowering,
 }
 
 fn chosen(candidates: Vec<Candidate>) -> Result<Chosen> {
@@ -188,6 +193,7 @@ fn chosen(candidates: Vec<Candidate>) -> Result<Chosen> {
                     .extensions
                     .contains(TELLS_THE_ROOM_LEFT),
                 takes_an_upscaler: candidate.capabilities.takes_an_upscaler(),
+                lowering: candidate.lowering,
             }),
             _ => refused.push(Refused {
                 name: candidate.description.name,
@@ -224,6 +230,8 @@ pub(crate) struct Shared {
     memory: Mutex<Allocator>,
     tells_the_room_left: bool,
     takes_an_upscaler: bool,
+    lowering: Lowering,
+    latency: LatencyCalls,
     held_to: AtomicU64,
     compiled: OnceLock<Compiled>,
     instance: Arc<instance::Shared>,
@@ -240,6 +248,14 @@ impl Shared {
 
     pub(crate) const fn takes_an_upscaler(&self) -> bool {
         self.takes_an_upscaler
+    }
+
+    pub(crate) const fn lowering(&self) -> Lowering {
+        self.lowering
+    }
+
+    pub(crate) const fn latency(&self) -> &LatencyCalls {
+        &self.latency
     }
 
     pub(crate) fn family_of(&self, lane: Lane) -> u32 {
@@ -596,7 +612,14 @@ impl Device {
 
         let candidates = physicals
             .into_iter()
-            .map(|physical| Candidate::read(raw, physical, presenting_to))
+            .map(|physical| {
+                Candidate::read(
+                    raw,
+                    physical,
+                    presenting_to,
+                    instance.shared().surfaces_tell_more().is_some(),
+                )
+            })
             .collect::<Result<Vec<_>>>()?;
 
         let Chosen {
@@ -605,7 +628,13 @@ impl Device {
             families,
             tells_the_room_left,
             takes_an_upscaler,
+            lowering,
         } = chosen(candidates)?;
+        let lowering = if presenting_to.is_some() {
+            lowering
+        } else {
+            Lowering::NOTHING
+        };
 
         let queue = |family, priority| {
             vk::DeviceQueueCreateInfo::default()
@@ -624,13 +653,15 @@ impl Device {
                     .into_iter()
                     .filter(|_| takes_an_upscaler),
             )
+            .chain(lowering.extensions())
             .map(CStr::as_ptr)
             .collect();
         let asked_for = if takes_an_upscaler {
             Features::required().and(Features::of_an_upscaler())
         } else {
             Features::required()
-        };
+        }
+        .and(lowering.features());
 
         let device = features::while_asking_for(asked_for, |features| {
             let asked = vk::DeviceCreateInfo::default()
@@ -676,6 +707,11 @@ impl Device {
 
         let structures = khr::acceleration_structure::Device::new(raw, &device);
         let calls = Calls::of(raw, &device);
+        let latency = LatencyCalls::of(raw, &device, lowering);
+
+        if !lowering.is_nothing() {
+            tracing::info!(?lowering, "latency can be kept low");
+        }
 
         let mut shared = Shared {
             raw: device,
@@ -700,6 +736,8 @@ impl Device {
             memory: Mutex::new(Allocator::new(memory_offered)),
             tells_the_room_left,
             takes_an_upscaler,
+            lowering,
+            latency,
             held_to: AtomicU64::new(u64::MAX),
             compiled: OnceLock::new(),
             instance: Arc::clone(instance.shared()),
@@ -772,6 +810,7 @@ mod tests {
     use super::{Candidate, Description, Kind, chosen};
     use crate::{
         error::{Error, Refused},
+        latency::Lowering,
         queue::Families,
         require::{Capabilities, EXTENSIONS, Feature, Features, Missing},
         version::Version,
@@ -792,6 +831,7 @@ mod tests {
                 has_a_main_queue: true,
                 adds_up_over_subgroups: true,
             },
+            lowering: Lowering::NOTHING,
             families: Some(Families {
                 frames: 0,
                 loads: None,

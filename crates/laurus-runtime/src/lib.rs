@@ -32,6 +32,8 @@ mod icon;
 #[cfg(target_os = "linux")]
 mod interface;
 #[cfg(target_os = "linux")]
+mod latency;
+#[cfg(target_os = "linux")]
 mod making;
 #[cfg(target_os = "linux")]
 mod models;
@@ -122,6 +124,7 @@ pub use crate::{
     holdings::Holding,
     icon::mark,
     interface::{Chosen, Pointing, Strokes, Unseen},
+    latency::{Lags, Latency},
     making::{hills_into, plant_into},
     models::Named,
     motion::{Grip, Motion},

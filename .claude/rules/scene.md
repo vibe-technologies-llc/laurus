@@ -332,7 +332,9 @@ session has one: a capture, a stage played by itself and a `Scenario` are told h
   added is the way from where the world is to there and never less than nothing, so a wrong guess is made up for by the
   next and the world neither drifts nor goes back (`the_world_keeps_to_real_time_whatever_the_frames_do`). In a hosted
   compositor what moves evenly is within a millisecond of its place in every picture of a second, though one frame in eight takes
-  28 ms; stepped by when frames were begun it was out by 4 ms in the mean and 17 at most with frames that kept up.
+  28 ms where the queue before the display is let fill
+  (`frames_that_keep_up_but_for_one_in_eight_are_shown_at_every_refresh_where_the_queue_is_let_fill`); stepped by when
+  frames were begun it was out by 4 ms in the mean and 17 at most with frames that kept up.
 - **Frames that do not fit a refresh are shown for a whole number of them** (`refreshes_each`), by the mean work of the last
   sixteen without the two longest and shortest. Over 1.15 refreshes of work goes to two, and 1.05 or less comes back to one, so a
   frame that just fails to fit is now and then late, not halved
@@ -352,6 +354,14 @@ session has one: a capture, a stage played by itself and a `Scenario` are told h
 - **`tears` lets a game's pictures tear** (`TEARS`, *Allow tearing*): off unless a person asks, for a game that is played and never in
   the editor. The compositor tears only what fills the screen
   (`pictures_wait_their_turn_until_a_person_lets_them_tear_and_again_once_they_do_not`).
+- **The queue before the display is kept short before input is read** (`waits_before_input`, *Latency* in `render.md`)
+  while *Low latency* asks for it (`LATENCY`, `low_latency` in `preferences.toml`), which is on until a person says
+  otherwise, and `--latency low` or `usual` says it for a run; never while unpaced. The wait comes before a frame is begun, so
+  it is not counted as its work. A light frame is then seen two refreshes after it was begun, where it was six
+  (`a_light_frame_is_seen_two_refreshes_after_it_is_begun_while_latency_is_low_and_later_otherwise`). What that gives up
+  is slack: frames that keep up are still shown at every refresh
+  (`frames_that_keep_up_are_shown_at_every_refresh_while_latency_is_low`), and one in eight of 22 ms is hidden, but one of
+  28 ms is late once. `Lags` keeps how long after its frame was begun each picture was seen, which `--frames` says.
 - **`--unpaced` is for measuring** (`Session::unpaced`): no display is waited for and no limit kept, and with `--frames n` it says how long a frame took
   (`a_session_that_is_not_paced_draws_more_than_the_display_shows`).
 

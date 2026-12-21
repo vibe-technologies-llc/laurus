@@ -5,6 +5,7 @@ use ash::{khr, vk};
 use crate::{
     error::{Op, Result},
     instance::{self, Instance},
+    latency::{SurfaceTellsOfIdsSecond, SurfaceTellsOfWaitsSecond},
 };
 
 #[cfg(target_os = "linux")]
@@ -135,6 +136,25 @@ impl Shared {
                 .get_physical_device_surface_formats(physical, self.raw)
         }
         .map_err(Op::ReadingWhatTheSurfaceOffers.failed())
+    }
+
+    pub(crate) fn waits_for_presents_second(&self, physical: vk::PhysicalDevice) -> Result<bool> {
+        let Some(calls) = self.instance.surfaces_tell_more() else {
+            return Ok(false);
+        };
+
+        let mut ids = SurfaceTellsOfIdsSecond::default();
+        let mut waits = SurfaceTellsOfWaitsSecond::default();
+
+        let asked = vk::PhysicalDeviceSurfaceInfo2KHR::default().surface(self.raw);
+        let mut told = vk::SurfaceCapabilities2KHR::default()
+            .push_next(&mut ids)
+            .push_next(&mut waits);
+
+        unsafe { calls.get_physical_device_surface_capabilities2(physical, &asked, &mut told) }
+            .map_err(Op::ReadingWhatTheSurfaceOffers.failed())?;
+
+        Ok(ids.is_supported() && waits.is_supported())
     }
 
     pub(crate) fn modes(&self, physical: vk::PhysicalDevice) -> Result<Vec<vk::PresentModeKHR>> {

@@ -434,8 +434,9 @@ world it must eventually hold, not for the test scene in front of it.
   a slope (`SamplerAnisotropy`, or every floor is a blur), and `GeometryShader`, which no one uses
   but without which a fragment is not told its triangle: `REQUIRED`. Beside them, a compute shader adds up over
   its subgroup (`SumsOverSubgroups`), which compacts what is drawn. What is merely useful is optional: what
-  FSR 4 asks for is enabled whole where a device has it (`OF_AN_UPSCALER`, `upscaling.md`), and
-  mesh shaders, present timing and HDR metadata are probed when their code lands.
+  FSR 4 asks for is enabled whole where a device has it (`OF_AN_UPSCALER`, `upscaling.md`), so is what keeps
+  latency low (`Lowering`, *Latency* below), and mesh shaders, present timing and HDR metadata are probed when their
+  code lands.
 - **Passed over of what 1.4 offers**, each measured or read on RADV:
   - Copying pictures from the host without staging: the 1.9 GB of Bistro's textures land 55 ms
     sooner of a second, one thread laying them out at 7 GB/s; it takes 64 MB more of the device and a
@@ -542,6 +543,46 @@ world it must eventually hold, not for the test scene in front of it.
   validation has heard nothing
   (`frames_presented_through_vulkan_put_the_window_on_screen`,
   `the_picture_follows_the_scale_of_the_output_it_is_on`).
+
+## Latency
+
+A light frame was seen six refreshes after it was begun: Mesa gives a swapchain that presents in turn four images on a
+compositor with the fifo protocol, and nothing waits in `vkQueuePresentKHR`, so the queue before the display fills. Laurus
+keeps it short where a person lets it (*Low latency*, `scene.md`).
+
+- **A frame waits for the one before the last to be shown before it is begun** (`waits_before_input`), so one picture
+  waits for the display while the next is made. Only where pictures are shown in their turn: one that tears or replaces
+  the one before builds no queue there
+  (`a_swapchain_that_shows_pictures_out_of_their_turn_waits_for_none_and_is_marked_still`). It waits by the second present
+  wait where the device has it and the surface says it serves it, which is asked through `VK_KHR_get_surface_capabilities2`
+  where the loader has it, by the first otherwise, and not at all where neither is offered (`PresentWait`). A present id rides every present of a swapchain that has them; a
+  swapchain made anew never waits for an id of the one it replaced, and a wait gives up after `LONGEST_WAIT_FOR_A_PRESENT`,
+  so a hidden window goes on (`the_frame_before_the_last_is_waited_for_and_never_one_of_a_swapchain_before`).
+- **The vendor's marks are laid over it** (`Marks`): NVIDIA's Reflex (`VK_NV_low_latency2`) where the device has it and
+  present ids, else AMD's Anti-Lag 2 (`VK_AMD_anti_lag`). Anti-Lag is told when input is read and before the present, by
+  one index a frame, and told it is off when it is turned off, so RADV stops timing every submission
+  (`anti_lag_is_told_of_input_and_of_the_present_by_one_index_a_frame`). Reflex has the swapchain made for it, its sleep
+  mode set on every swapchain and at every turn, the sleep before input waited out on a timeline semaphore for no longer
+  than `LONGEST_SLEEP_BEFORE_INPUT`, and its marks in the order NVIDIA asks, each with the id the frame is presented by
+  (`reflex_is_marked_in_the_order_nvidia_asks_with_the_id_each_frame_is_presented_by`). Submissions are not told their
+  present id: the third revision is the first to heed it. Reflex has been run on no NVIDIA card (`docs/TESTING.md`).
+- **What a device offers decides the path, and nothing is refused for lacking one**
+  (`a_path_is_chosen_for_what_the_device_offers_and_none_for_what_it_does_not`): each extension is enabled with the
+  features it needs or not at all (`what_a_path_needs_is_what_is_asked_of_the_device`). A device opened with no window
+  enables none.
+- **The plan of a frame is pure** (`Latency`, `Step`): what to wait for and what to mark is worked out apart from the
+  calls, which is what the tests hold, and a frame begun again without a present between is held back once
+  (`a_frame_begun_again_without_a_present_between_is_not_held_back_twice`).
+- **Measured in the hosted compositor at 60 Hz**, from when a frame is begun to when its picture is seen, in the middle
+  (`laurus <scene> --frames n` says it): the lantern scene 99 ms as it comes, 33 ms (two refreshes) with the present
+  wait, the first as the second, with Anti-Lag 2 or without; Anti-Lag 2 alone 99 ms, as it shortens the queue before the
+  device and not the one before the display. Sponza 98 ms as it comes. Bistro in fog, whose frames are held to two
+  refreshes and begun just in time (`scene.md`), 38 ms either way, but 101 ms against 44 at the 95th hundredth. Where it
+  tears, so nothing waits for the display and the device draws as fast as it can, Anti-Lag 2 is what helps: 30 and 56 ms
+  in two runs against 69 and 84 without it, 67 to 75 as it comes, and at the 95th hundredth 44 and 134 against 210.
+- **Intel's XeLL is not built**: the XeSS SDK (3.0.2, July 2026) ships it for Direct3D 12 alone (`xell_d3d12.h`, and no
+  header for Vulkan, where XeSS's upscaler has one), so a renderer that draws through Vulkan cannot call it on any system
+  yet. It waits for the Windows backend and a Vulkan path of Intel's (`docs/FEATURES.md`).
 
 ## What lies over the world
 

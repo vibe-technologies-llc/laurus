@@ -5,7 +5,7 @@ use std::{
     time::Duration,
 };
 
-use laurus_runtime::{Aspect, MeetingCode, PORT, Plant, Role, UpscaledBy};
+use laurus_runtime::{Aspect, Latency, MeetingCode, PORT, Plant, Role, UpscaledBy};
 
 use crate::error::{Error, Result};
 
@@ -25,7 +25,7 @@ const LONGEST_PLAYED: Duration = Duration::from_secs(3600);
 
 pub const HELP: &str =
     "laurus [scene] [--frames n] [--view name] [--shows aspect] [--upscaler fsr|laurus]
-       [--unpaced] [--rendezvous address:port] [--hosts [--port n] | --join address:port|code]
+       [--latency low|usual] [--unpaced] [--rendezvous address:port] [--hosts [--port n] | --join address:port|code]
 laurus serve <scene> [--port n]
 laurus rendezvous [--port n]
 laurus new <folder>
@@ -48,7 +48,12 @@ A scene is a path to its file, the name of one in the scenes folder, or the fold
 project, which says what it opens. With none, the project one stands in is opened.
 In a window --frames closes the game after that many presented frames of the scene.
 With --unpaced it waits for no display and keeps to no limit, and what is drawn too soon to be seen is
-thrown away: it is for measuring, and with --frames it says how long they took.
+thrown away: it is for measuring, and with --frames it says how long they took. Paced, --frames says
+how long after a frame was begun its picture was seen.
+A game keeps the queue of pictures before the display short, so what is done is seen sooner: each
+frame waits for the one before the last to be shown, and AMD's Anti-Lag 2 or NVIDIA's Reflex holds
+it back where the device has them. --latency usual lets the queue fill, and so do Low latency in
+its settings and low_latency = false in preferences.toml.
 A game shows every picture whole. With tears = true in preferences.toml, or Allow tearing in its
 settings, one that fills the screen is shown as soon as it is drawn, over half of the one before.
 New begins a project: a scene to walk about in and a few plain shapes to build with.
@@ -205,6 +210,7 @@ pub enum Asked {
         view: Option<String>,
         shows: Option<Aspect>,
         upscaler: Option<UpscaledBy>,
+        latency: Option<Latency>,
     },
 
     Capture {
@@ -240,6 +246,7 @@ struct Options {
     shows: Option<Aspect>,
     memory: Option<u64>,
     upscaler: Option<UpscaledBy>,
+    latency: Option<Latency>,
     graph: Option<PathBuf>,
     out: Option<PathBuf>,
     samples: Option<u32>,
@@ -448,6 +455,13 @@ impl Options {
                     );
                 }
 
+                "--latency" => {
+                    let asked = value()?;
+
+                    options.latency =
+                        Some(Latency::named(&asked).ok_or(Error::NoSuchLatency { word: asked })?);
+                }
+
                 "--traced" => {
                     let asked = value()?;
 
@@ -530,6 +544,7 @@ impl Asked {
                 view: options.view,
                 shows: options.shows,
                 upscaler: options.upscaler,
+                latency: options.latency,
             }),
 
             ["fsr", from] => Ok(Self::Fsr {
@@ -591,6 +606,7 @@ impl Asked {
                 view: options.view,
                 shows: options.shows,
                 upscaler: options.upscaler,
+                latency: options.latency,
             }),
 
             [_, extra, ..] => Err(Error::OneWordTooMany {
@@ -604,7 +620,7 @@ impl Asked {
 mod tests {
     use std::{path::PathBuf, time::Duration};
 
-    use laurus_runtime::{Aspect, MeetingCode, PORT, Plant, Role, UpscaledBy};
+    use laurus_runtime::{Aspect, Latency, MeetingCode, PORT, Plant, Role, UpscaledBy};
 
     use super::{Asked, Wants};
     use crate::error::{Error, Result};
@@ -624,6 +640,7 @@ mod tests {
             view: None,
             shows: None,
             upscaler: None,
+            latency: None,
         };
 
         assert_eq!(asked("bistro").unwrap(), window("scenes/bistro.toml"));
@@ -778,6 +795,22 @@ mod tests {
 
         assert_eq!(frames, Some(600));
         assert!(is_unpaced);
+    }
+
+    #[test]
+    fn a_window_keeps_latency_low_unless_asked_not_to_and_nothing_else_is_a_latency() {
+        let latency = |line| match asked(line) {
+            Ok(Asked::Window { latency, .. }) => latency,
+            _ => panic!("a window was asked for"),
+        };
+
+        assert_eq!(latency("bistro"), None);
+        assert_eq!(latency("bistro --latency usual"), Some(Latency::Usual));
+        assert_eq!(latency("--latency low"), Some(Latency::Low));
+        assert!(matches!(
+            asked("bistro --latency high"),
+            Err(Error::NoSuchLatency { word }) if word == "high"
+        ));
     }
 
     #[test]

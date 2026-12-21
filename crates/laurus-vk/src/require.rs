@@ -4,7 +4,7 @@ use std::{
     fmt,
 };
 
-use ash::{ext, khr};
+use ash::{ext, khr, nv};
 
 use crate::version::Version;
 
@@ -19,6 +19,12 @@ pub const EXTENSIONS: [&CStr; 5] = [
 pub const EXTENSIONS_OF_AN_UPSCALER: [&CStr; 2] =
     [khr::cooperative_matrix::NAME, c"VK_EXT_shader_float8"];
 pub const TELLS_THE_ROOM_LEFT: &CStr = ext::memory_budget::NAME;
+pub const EXTENSIONS_TO_WAIT_FOR_PRESENTS: [&CStr; 2] =
+    [khr::present_id::NAME, khr::present_wait::NAME];
+pub const EXTENSIONS_TO_WAIT_FOR_PRESENTS_SECOND: [&CStr; 2] =
+    [c"VK_KHR_present_id2", c"VK_KHR_present_wait2"];
+pub const ANTI_LAG: &CStr = c"VK_AMD_anti_lag";
+pub const REFLEX: &CStr = nv::low_latency2::NAME;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Feature {
@@ -61,6 +67,11 @@ pub enum Feature {
     CooperativeMatrix,
     ShaderFloat8,
     ShaderFloat8CooperativeMatrix,
+    PresentId,
+    PresentWait,
+    PresentId2,
+    PresentWait2,
+    AntiLag,
 }
 
 impl Feature {
@@ -108,8 +119,16 @@ impl Feature {
         Self::ShaderFloat8CooperativeMatrix,
     ];
 
+    pub const TO_WAIT_FOR_PRESENTS: [Self; 2] = [Self::PresentId, Self::PresentWait];
+    pub const TO_WAIT_FOR_PRESENTS_SECOND: [Self; 2] = [Self::PresentId2, Self::PresentWait2];
+
     pub fn every() -> impl Iterator<Item = Self> {
-        Self::REQUIRED.into_iter().chain(Self::OF_AN_UPSCALER)
+        Self::REQUIRED
+            .into_iter()
+            .chain(Self::OF_AN_UPSCALER)
+            .chain(Self::TO_WAIT_FOR_PRESENTS)
+            .chain(Self::TO_WAIT_FOR_PRESENTS_SECOND)
+            .chain([Self::AntiLag])
     }
 
     pub const fn as_vulkan_spells_it(self) -> &'static str {
@@ -167,6 +186,11 @@ impl Feature {
             Self::CooperativeMatrix => "cooperativeMatrix",
             Self::ShaderFloat8 => "shaderFloat8",
             Self::ShaderFloat8CooperativeMatrix => "shaderFloat8CooperativeMatrix",
+            Self::PresentId => "presentId",
+            Self::PresentWait => "presentWait",
+            Self::PresentId2 => "presentId2",
+            Self::PresentWait2 => "presentWait2",
+            Self::AntiLag => "antiLag",
         }
     }
 

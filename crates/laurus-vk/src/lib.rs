@@ -17,6 +17,7 @@ mod fuzzed;
 mod graph;
 mod heap;
 mod instance;
+mod latency;
 mod ledger;
 mod load;
 mod memory;

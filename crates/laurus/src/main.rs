@@ -22,11 +22,11 @@ mod here {
     };
 
     use laurus_runtime::{
-        Aspect, Bound, Capture, Culled, Drawn, Effort, Filming, Folders, Game, Gpu, MeetingPlace,
-        Net, Opened, Reveal, Room, Scenario, Server, Session, Size, Spent, Stage, Step, Timed,
-        Traced, Validation, account_into, captured, exported, hills_into, key_of_this_person,
-        packed_beside, plant_into, rendezvous_of_this_person, scene_asked_for, upscaler_for,
-        upscaler_taken_in, window_for, without_a_window_beside,
+        Aspect, Bound, Capture, Culled, Drawn, Effort, Filming, Folders, Game, Gpu, Lags,
+        MeetingPlace, Net, Opened, Reveal, Room, Scenario, Server, Session, Size, Spent, Stage,
+        Step, Timed, Traced, Validation, account_into, captured, exported, hills_into,
+        key_of_this_person, packed_beside, plant_into, rendezvous_of_this_person, scene_asked_for,
+        upscaler_for, upscaler_taken_in, window_for, without_a_window_beside,
     };
 
     use crate::{
@@ -35,6 +35,9 @@ mod here {
         looking::Looking,
         shelved::{cooked, swept},
     };
+
+    const HALF_OF_THEM: f64 = 0.5;
+    const ALL_BUT_THE_LATEST: f64 = 0.95;
 
     fn staged(scene: &Path, held_to: Option<u64>) -> Result<(Gpu, Stage)> {
         let folders = Folders::of_this_person()?;
@@ -93,6 +96,20 @@ mod here {
             println!(
                 "{:>12} {drawn:>7} and not {outside} outside the view and {hidden} hidden",
                 "drawn"
+            );
+        }
+    }
+
+    fn print_lags(lags: &Lags) {
+        let in_milliseconds = |share| lags.at_the_share(share).map(|lag| lag.as_secs_f64() * 1e3);
+
+        if let (Some(middle), Some(late)) = (
+            in_milliseconds(HALF_OF_THEM),
+            in_milliseconds(ALL_BUT_THE_LATEST),
+        ) {
+            println!(
+                "{} pictures seen {middle:.1} ms after their frame was begun in the middle, {late:.1} ms at the 95th hundredth",
+                lags.count()
             );
         }
     }
@@ -238,6 +255,7 @@ mod here {
                 view,
                 shows,
                 upscaler,
+                latency,
             } => {
                 let scene = asked_for(scene)?;
 
@@ -255,6 +273,7 @@ mod here {
 
                 let mut session = Session::open(&request, Validation::of_this_build(), &folders)?
                     .upscaled_by(upscaler, &folders)?
+                    .with_latency(latency)
                     .with_sound(&request.title);
 
                 if is_unpaced {
@@ -293,6 +312,7 @@ mod here {
 
                         if left == frames {
                             began = Instant::now();
+                            session.forgets_lags();
                         }
                     }
 
@@ -304,6 +324,8 @@ mod here {
                             took.as_secs_f64(),
                             took.as_secs_f64() * 1e3 / f64::from(frames)
                         );
+                    } else {
+                        print_lags(session.lags());
                     }
                 } else {
                     session.run_under(&mut looking)?;

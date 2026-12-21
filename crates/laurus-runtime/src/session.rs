@@ -30,13 +30,14 @@ use crate::{
     error::{Error, Result},
     game::{Asked, Bound, Game, Seat},
     interface::{Pointing, Strokes, hears_what_was_seen, looked_for, menu::Menu, writes_at},
+    latency::{Lags, Latency},
     overseer::{Around, Nobody, Overseer, Pointed, Watched},
     pace::{Pace, Took},
     person::stands_where_one_flew,
     rumble::{Shaking, felt_by_one},
     saves::Saved,
     screen::FILLS_THE_SCREEN,
-    settings::{FULL, RUMBLE, TEARS, opens},
+    settings::{FULL, LATENCY, RUMBLE, TEARS, opens},
     stage::{Folders, OpenedTo, Stage},
     upscaling::{Unavailable, UpscaledBy, upscaler_for},
     verbs::PointerHeldBy,
@@ -123,6 +124,8 @@ pub struct Session {
     events: Vec<Event>,
     pace: Pace,
     is_unpaced: bool,
+    latency: Option<Latency>,
+    lags: Lags,
     not_declarable: Option<ImageDescription>,
 }
 
@@ -395,6 +398,8 @@ impl Session {
             events: Vec::new(),
             pace: Pace::from(Instant::now()),
             is_unpaced: false,
+            latency: None,
+            lags: Lags::default(),
             not_declarable: None,
         })
     }
@@ -442,6 +447,38 @@ impl Session {
         self.is_unpaced = true;
 
         self
+    }
+
+    #[must_use]
+    pub const fn with_latency(mut self, asked: Option<Latency>) -> Self {
+        self.latency = asked;
+
+        self
+    }
+
+    pub const fn lags(&self) -> &Lags {
+        &self.lags
+    }
+
+    pub fn forgets_lags(&mut self) {
+        self.lags.forget();
+    }
+
+    fn lowers_latency(&self) -> bool {
+        if self.is_unpaced {
+            return false;
+        }
+
+        if let Some(asked) = self.latency {
+            return asked == Latency::Low;
+        }
+
+        let chosen = match &self.shown {
+            Shown::Playing(playing) => playing.stage.setting(LATENCY),
+            Shown::Pattern | Shown::Opening(_) => LATENCY.default,
+        };
+
+        chosen != 0.0
     }
 
     pub fn play(
@@ -796,6 +833,11 @@ impl Session {
             return Ok(Step::Closed);
         }
 
+        self.renderer.lowers_latency(self.lowers_latency());
+        self.renderer
+            .waits_before_input()
+            .map_err(|source| Error::Render { source })?;
+
         self.hears_until_a_frame_is_due()?;
 
         for event in &self.events {
@@ -808,9 +850,15 @@ impl Session {
                     picture,
                     at,
                     refresh,
-                } => self.pace.sees(*picture, *at, *refresh),
+                } => {
+                    self.pace.sees(*picture, *at, *refresh);
+                    self.lags.seen(*picture, *at);
+                }
 
-                Event::NeverSeen { picture } => self.pace.never_sees(*picture),
+                Event::NeverSeen { picture } => {
+                    self.pace.never_sees(*picture);
+                    self.lags.never_seen(*picture);
+                }
 
                 _ => {}
             }
@@ -825,7 +873,8 @@ impl Session {
 
         self.presents_as_asked();
 
-        let passed = self.pace.begins(Instant::now());
+        let begun = Instant::now();
+        let passed = self.pace.begins(begun);
 
         let gpu = self.renderer.gpu().clone();
         let mut pasted = self.window.take_what_was_pasted(Board::Clipboard);
@@ -1075,6 +1124,7 @@ impl Session {
             };
 
             self.pace.drew(picture, Instant::now(), took);
+            self.lags.begun(picture, begun);
         }
 
         if let Shown::Playing(playing) = &mut self.shown

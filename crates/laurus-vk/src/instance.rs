@@ -164,6 +164,7 @@ pub(crate) struct Shared {
     raw: ash::Instance,
     listener: Option<Listener>,
     makes_surfaces_of_windows: bool,
+    surfaces_tell_more: Option<khr::get_surface_capabilities2::Instance>,
     loader: ash::Entry,
 }
 
@@ -178,6 +179,12 @@ impl Shared {
 
     pub(crate) const fn makes_surfaces_of_windows(&self) -> bool {
         self.makes_surfaces_of_windows
+    }
+
+    pub(crate) const fn surfaces_tell_more(
+        &self,
+    ) -> Option<&khr::get_surface_capabilities2::Instance> {
+        self.surfaces_tell_more.as_ref()
     }
 }
 
@@ -241,6 +248,7 @@ impl Instance {
         let offered = extensions_offered(&loader)?;
         let makes_surfaces_of_windows = offered.contains(WINDOW_SURFACES);
         let names_colour_spaces = offered.contains(swapchain_colorspace::NAME);
+        let surfaces_tell_more = offered.contains(khr::get_surface_capabilities2::NAME);
 
         if !offered.contains(khr::surface::NAME) {
             return Err(Error::InstanceExtensionMissing {
@@ -254,6 +262,7 @@ impl Instance {
             Some(khr::surface::NAME),
             makes_surfaces_of_windows.then_some(WINDOW_SURFACES),
             names_colour_spaces.then_some(swapchain_colorspace::NAME),
+            surfaces_tell_more.then_some(khr::get_surface_capabilities2::NAME),
             validating.then_some(debug_utils::NAME),
             validating.then_some(ash::ext::validation_features::NAME),
         ]
@@ -277,10 +286,14 @@ impl Instance {
 
         let raw = unsafe { loader.create_instance(&asked, None) }
             .map_err(Op::CreatingTheInstance.failed())?;
+        let surfaces_tell_more = surfaces_tell_more
+            .then(|| khr::get_surface_capabilities2::Instance::new(&loader, &raw));
+
         let mut shared = Shared {
             raw,
             listener: None,
             makes_surfaces_of_windows,
+            surfaces_tell_more,
             loader,
         };
 

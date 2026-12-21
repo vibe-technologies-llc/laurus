@@ -110,6 +110,7 @@ pub const RATE: Setting = Setting {
 };
 pub const FULL: Setting = Setting::toggle("fills_the_screen", "Fullscreen", false);
 pub const TEARS: Setting = Setting::toggle("tears", "Allow tearing", false);
+pub const LATENCY: Setting = Setting::toggle("low_latency", "Low latency", true);
 pub const WORDS: Setting = Setting {
     key: "larger_words",
     label: "Larger words",
@@ -155,7 +156,7 @@ impl Page {
 
     pub fn settings(self) -> Vec<Setting> {
         match self {
-            Self::Graphics => vec![QUALITY, UPSCALER, RATE, FULL, TEARS, WORDS],
+            Self::Graphics => vec![QUALITY, UPSCALER, RATE, FULL, TEARS, LATENCY, WORDS],
             Self::Audio => Volumes::named()
                 .map(|name| Setting::volume(name, if name == WHOLE { "Master" } else { name }))
                 .chain([HEARD_THROUGH])

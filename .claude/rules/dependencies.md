@@ -42,8 +42,9 @@ stays, and why:
   `ash` is the published 0.38.0, whose headers are Vulkan 1.3.281, and there is none newer. What 1.4 made core is in
   them under the names it had as an extension, with the same signatures and the same structures, so `laurus-vk` asks
   for 1.4 by number and loads each call by its core name (`calls.rs`, `as_the_core_spells_it`): a device owes the core
-  names and may leave the extensions' out. The one structure those headers lack, the features of 1.4, is written out in
-  `features.rs`. That is a hundred lines, where a move would rewrite every call. What was passed over: a git revision of
+  names and may leave the extensions' out. The structures those headers lack, the features of 1.4 and those of the
+  newer extensions laurus uses where it finds them (eight-bit floats, the second present wait, AMD's Anti-Lag), are written
+  out by hand in `features.rs` and `latency.rs`. That is a few hundred lines, where a move would rewrite every call. What was passed over: a git revision of
   `ash` with 1.4 headers, as hans pinned one and then had to vendor a patched allocator to match it; `pixelforge-ash`,
   such a revision published by somebody else; `vulkane`, seventy-four versions in its first eight months; and
   **`vulkanalia`** (0.35.0), whose headers are current and which is the first to weigh once something is needed that no

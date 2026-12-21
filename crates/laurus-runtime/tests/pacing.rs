@@ -8,7 +8,7 @@ use laurus_platform::{Event, Picture};
 use laurus_render::Overlay;
 use laurus_runtime::{
     Around, Game, Nobody, Overseer, Oversight, Session, Validation, Window,
-    settings::{Change, TEARS},
+    settings::{Change, LATENCY, TEARS},
 };
 
 use crate::{
@@ -30,6 +30,7 @@ struct Busy {
     works: Vec<u64>,
     frames: usize,
     tears: bool,
+    lowers_latency: bool,
     world: Duration,
 }
 
@@ -42,6 +43,12 @@ impl Overseer for Busy {
 
             if watched.stage.setting(TEARS) != tears {
                 watched.stage.adjust(Change::Set(TEARS, tears));
+            }
+
+            let lowered = f32::from(u8::from(self.lowers_latency));
+
+            if watched.stage.setting(LATENCY) != lowered {
+                watched.stage.adjust(Change::Set(LATENCY, lowered));
             }
         }
 
@@ -99,6 +106,7 @@ impl Played {
                 works: works.to_vec(),
                 frames: 0,
                 tears: false,
+                lowers_latency: true,
                 world: Duration::ZERO,
             },
             began: Instant::now(),
@@ -182,6 +190,25 @@ impl Played {
         }
     }
 
+    fn seen_after_begun_in_the_middle(&mut self, lowers_latency: bool) -> Duration {
+        self.busy.lowers_latency = lowers_latency;
+
+        for _ in 0..AN_EVEN_STRETCH {
+            self.frame();
+        }
+
+        self.session.forgets_lags();
+
+        for _ in 0..2 * AN_EVEN_STRETCH {
+            self.frame();
+        }
+
+        self.session
+            .lags()
+            .at_the_share(0.5)
+            .expect("pictures were seen")
+    }
+
     fn ends_at_real_time_with_nothing_said_wrong(self) {
         assert!(
             self.busy.world.abs_diff(self.began.elapsed()) < MOST_FROM_REAL_TIME,
@@ -219,7 +246,7 @@ fn frames_of_a_refresh_and_a_half_are_shown_at_an_even_two_with_the_world_in_its
 }
 
 #[test]
-fn frames_that_keep_up_but_for_one_in_eight_are_shown_at_every_refresh_with_the_world_in_its_place()
+fn frames_that_keep_up_but_for_one_in_eight_are_shown_at_every_refresh_where_the_queue_is_let_fill()
 {
     let Some(compositor) = hosted() else {
         return;
@@ -227,6 +254,7 @@ fn frames_that_keep_up_but_for_one_in_eight_are_shown_at_every_refresh_with_the_
 
     let mut played = Played::over(session_in(&compositor), &[0, 2, 0, 3, 1, 0, 2, 28]);
 
+    played.busy.lowers_latency = false;
     played.goes_on_evenly(1);
     played.ends_at_real_time_with_nothing_said_wrong();
 }
@@ -286,6 +314,39 @@ fn pictures_wait_their_turn_until_a_person_lets_them_tear_and_again_once_they_do
     assert_eq!(played.how_many_are_never_seen_in(AN_EVEN_STRETCH), 0);
 
     played.goes_on_evenly(1);
+    played.ends_at_real_time_with_nothing_said_wrong();
+}
+
+#[test]
+fn frames_that_keep_up_are_shown_at_every_refresh_while_latency_is_low() {
+    let Some(compositor) = hosted() else {
+        return;
+    };
+
+    let mut played = Played::over(session_in(&compositor), &[0, 2, 0, 3, 1, 0, 2, 8]);
+
+    played.goes_on_evenly(1);
+    played.ends_at_real_time_with_nothing_said_wrong();
+}
+
+#[test]
+fn a_light_frame_is_seen_two_refreshes_after_it_is_begun_while_latency_is_low_and_later_otherwise()
+{
+    let Some(compositor) = hosted() else {
+        return;
+    };
+
+    let mut played = Played::over(session_in(&compositor), &[0]);
+
+    let usual = played.seen_after_begun_in_the_middle(false);
+    let low = played.seen_after_begun_in_the_middle(true);
+
+    assert!(low < A_REFRESH * 3, "{low:?} while latency is low");
+    assert!(
+        usual > low + A_REFRESH * 3 / 2,
+        "{usual:?} as it comes against {low:?} kept low"
+    );
+
     played.ends_at_real_time_with_nothing_said_wrong();
 }
 

@@ -6,6 +6,7 @@ use laurus_platform::Size;
 use crate::{
     device::{self, Device},
     error::{Error, Op, Result},
+    latency::{Latency, MADE_TO_BE_WAITED_FOR_SECOND, Marks, PresentIdsSecond, PresentWait, Step},
     memory::WHOLE_COLOUR_IMAGE,
     pipeline::Canvas,
     queue::{Lane, Submission},
@@ -28,6 +29,8 @@ const PAST_ONE: vk::SurfaceFormatKHR = vk::SurfaceFormatKHR {
     color_space: vk::ColorSpaceKHR::PASS_THROUGH_EXT,
 };
 const IMAGES_WANTED: u32 = 3;
+const LONGEST_WAIT_FOR_A_PRESENT: Duration = Duration::from_millis(100);
+const LONGEST_SLEEP_BEFORE_INPUT: Duration = Duration::from_millis(100);
 pub const NOTHING_DRAWN: [f32; 4] = [0.0, 0.0, 0.0, 1.0];
 const NO_LIMIT: u32 = 0;
 const THE_SWAPCHAIN_DECIDES: u32 = u32::MAX;
@@ -151,6 +154,9 @@ pub struct Swapchain {
     images: Vec<Image>,
     spare: vk::Semaphore,
     pool: vk::CommandPool,
+    latency: Latency,
+    sleeps_on: vk::Semaphore,
+    slept: u64,
     calls: khr::swapchain::Device,
     surface: Arc<surface::Shared>,
     device: Arc<device::Shared>,
@@ -200,12 +206,20 @@ impl Swapchain {
             images: Vec::new(),
             spare: vk::Semaphore::null(),
             pool: vk::CommandPool::null(),
+            latency: Latency::new(),
+            sleeps_on: vk::Semaphore::null(),
+            slept: 0,
             calls: khr::swapchain::Device::new(device.instance().raw(), device.raw()),
             surface: Arc::clone(surface),
             device: Arc::clone(device),
         };
 
         swapchain.spare = swapchain.semaphore()?;
+
+        if device.lowering().marks == Some(Marks::Reflex) {
+            swapchain.sleeps_on = swapchain.timeline()?;
+        }
+
         swapchain.rebuild(size, Presents::InTurn, Carries::UpToOne)?;
 
         Ok(swapchain)
@@ -244,6 +258,68 @@ impl Swapchain {
 
     pub fn remade(&mut self, size: Size, presents: Presents, carries: Carries) -> Result<()> {
         self.rebuild(size, presents, carries)
+    }
+
+    pub fn waits_before_input(&mut self, lowered: bool) -> Result<()> {
+        let turned = self.latency.turned(lowered);
+
+        self.carry_out(turned)?;
+
+        let before_input = self.latency.before_input();
+
+        self.carry_out(before_input)
+    }
+
+    pub fn begins_submitting(&mut self) -> Result<()> {
+        let marks = self.latency.before_submitting();
+
+        self.carry_out(marks)
+    }
+
+    fn carry_out(&mut self, steps: Vec<Step>) -> Result<()> {
+        if self.raw == vk::SwapchainKHR::null() {
+            return Ok(());
+        }
+
+        let calls = self.device.latency();
+
+        for step in steps {
+            match step {
+                Step::WaitFor { present } => {
+                    calls.wait_for(self.raw, present, LONGEST_WAIT_FOR_A_PRESENT)?;
+                }
+
+                Step::AntiLag { stage, frame } => calls.anti_lag(Some((stage, frame))),
+                Step::AntiLagOff => calls.anti_lag(None),
+                Step::SleepMode { is_low } => calls.sleep_mode(self.raw, is_low)?,
+                Step::Mark { marker, present } => calls.mark(self.raw, marker, present),
+
+                Step::Sleep => {
+                    self.slept += 1;
+
+                    if calls.sleep(self.raw, self.sleeps_on, self.slept)? {
+                        self.sleep_until_woken()?;
+                    }
+                }
+            }
+        }
+
+        Ok(())
+    }
+
+    fn sleep_until_woken(&self) -> Result<()> {
+        let semaphores = [self.sleeps_on];
+        let values = [self.slept];
+
+        let waited_for = vk::SemaphoreWaitInfo::default()
+            .semaphores(&semaphores)
+            .values(&values);
+        let nanoseconds = u64::try_from(LONGEST_SLEEP_BEFORE_INPUT.as_nanos()).unwrap_or(u64::MAX);
+
+        match unsafe { self.device.raw().wait_semaphores(&waited_for, nanoseconds) } {
+            Ok(()) | Err(vk::Result::TIMEOUT) => Ok(()),
+            Err(source) => Err(Op::SleepingBeforeInput.failed()(source)),
+        }
     }
 
     pub fn acquire(&mut self, wait: Duration) -> Result<Acquired<'_>> {
@@ -291,6 +367,16 @@ impl Swapchain {
         .map_err(Op::CreatingASemaphore.failed())
     }
 
+    fn timeline(&self) -> Result<vk::Semaphore> {
+        let mut counted =
+            vk::SemaphoreTypeCreateInfo::default().semaphore_type(vk::SemaphoreType::TIMELINE);
+
+        let asked = vk::SemaphoreCreateInfo::default().push_next(&mut counted);
+
+        unsafe { self.device.raw().create_semaphore(&asked, None) }
+            .map_err(Op::CreatingASemaphore.failed())
+    }
+
     fn taken(&mut self) -> Retired {
         let images = mem::take(&mut self.images);
 
@@ -326,7 +412,24 @@ impl Swapchain {
             .into_iter()
             .find(|alpha| limits.supported_composite_alpha.contains(*alpha))
             .unwrap_or(vk::CompositeAlphaFlagsKHR::OPAQUE);
-        let asked = vk::SwapchainCreateInfoKHR::default()
+        let lowering = self.device.lowering();
+        let lowering = match lowering.waits {
+            Some(PresentWait::Second) if !self.surface.waits_for_presents_second(physical)? => {
+                lowering.without_waits()
+            }
+
+            _ => lowering,
+        };
+        let flags = if lowering.waits == Some(PresentWait::Second) {
+            MADE_TO_BE_WAITED_FOR_SECOND
+        } else {
+            vk::SwapchainCreateFlagsKHR::empty()
+        };
+        let mut paced_by_the_driver =
+            vk::SwapchainLatencyCreateInfoNV::default().latency_mode_enable(true);
+
+        let mut asked = vk::SwapchainCreateInfoKHR::default()
+            .flags(flags)
             .surface(self.surface.raw())
             .min_image_count(image_count(limits.min_image_count, limits.max_image_count))
             .image_format(format.format)
@@ -341,6 +444,10 @@ impl Swapchain {
             .clipped(true)
             .old_swapchain(self.raw);
 
+        if lowering.marks == Some(Marks::Reflex) {
+            asked = asked.push_next(&mut paced_by_the_driver);
+        }
+
         let created = unsafe { self.calls.create_swapchain(&asked, None) };
         let replaced = self.taken();
 
@@ -353,6 +460,10 @@ impl Swapchain {
         self.format = format.format;
         self.carries = Carries::of(format);
         self.could_carry_past_one = offered.contains(&PAST_ONE);
+
+        let made_anew = self.latency.made_anew(lowering, presents);
+
+        self.carry_out(made_anew)?;
 
         let raw = self.device.raw();
         let pooled = vk::CommandPoolCreateInfo::default()
@@ -411,6 +522,7 @@ impl Drop for Swapchain {
 
         unsafe {
             self.device.raw().destroy_semaphore(self.spare, None);
+            self.device.raw().destroy_semaphore(self.sleeps_on, None);
         }
     }
 }
@@ -527,31 +639,55 @@ impl Frame<'_> {
     }
 
     pub(crate) fn present(self) -> Result<Presented> {
-        let Swapchain {
-            raw: swapchain,
-            calls,
-            device,
-            ..
-        } = &*self.swapchain;
-
         let drawn = [self.drawn()];
-        let swapchains = [*swapchain];
         let indices = [self.index];
+        let was_stale = self.stale;
+        let swapchain = self.swapchain;
 
-        let shown = vk::PresentInfoKHR::default()
+        let before = swapchain.latency.before_presenting();
+        let marked_before = swapchain.carry_out(before);
+
+        let present = swapchain.latency.next();
+        let ids = [present];
+        let swapchains = [swapchain.raw];
+
+        let mut first = vk::PresentIdKHR::default().present_ids(&ids);
+        let mut second = PresentIdsSecond::of(&present);
+        let mut shown = vk::PresentInfoKHR::default()
             .wait_semaphores(&drawn)
             .swapchains(&swapchains)
             .image_indices(&indices);
 
-        match device.with_the_main_queue(|queue| unsafe { calls.queue_present(queue, &shown) }) {
-            Ok(stale) if stale || self.stale => Ok(Presented::Stale),
-            Ok(_) => Ok(Presented::Shown),
-            Err(vk::Result::ERROR_OUT_OF_DATE_KHR) => Ok(Presented::Stale),
-            Err(source) => Err(Error::Vulkan {
-                op: Op::Presenting,
-                source,
-            }),
-        }
+        shown = match swapchain.latency.lowering().waits {
+            Some(PresentWait::First) => shown.push_next(&mut first),
+            Some(PresentWait::Second) => shown.push_next(&mut second),
+            None => shown,
+        };
+
+        let calls = &swapchain.calls;
+        let presented = swapchain
+            .device
+            .with_the_main_queue(|queue| unsafe { calls.queue_present(queue, &shown) });
+
+        let after = swapchain.latency.presented();
+        let marked_after = swapchain.carry_out(after);
+
+        let presented = match presented {
+            Ok(stale) if stale || was_stale => Presented::Stale,
+            Ok(_) => Presented::Shown,
+            Err(vk::Result::ERROR_OUT_OF_DATE_KHR) => Presented::Stale,
+
+            Err(source) => {
+                return Err(Error::Vulkan {
+                    op: Op::Presenting,
+                    source,
+                });
+            }
+        };
+
+        marked_before.and(marked_after)?;
+
+        Ok(presented)
     }
 }
 
