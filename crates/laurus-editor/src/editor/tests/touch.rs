@@ -29,6 +29,15 @@ solid = { shape = \"ball\", size = [1.0, 1.0, 1.0] }
 place.at = [2.0, 1.0, 0.0]
 solid = { size = [1.0, 1.0, 1.0], lets_through = true }
 
+[entities.car]
+place.at = [1.0, 2.0, 0.0]
+vehicle = {}
+
+[entities.tyre]
+parent = \"car\"
+place.at = [0.0, 0.0, 0.0]
+wheel = {}
+
 [entities.view]
 place = { at = [0.0, 2.5, 5.0], pitch = -15.0 }
 view = {}
@@ -36,6 +45,8 @@ view = {}
 const THE_END_OF_THE_ARC: DVec3 = DVec3::new(0.0, 1.0, 0.5);
 const PAST_THE_ARC: DVec3 = DVec3::new(-0.5, 1.0, 0.0);
 const A_CORNER_OF_THE_DOOR: DVec3 = DVec3::new(1.0, 2.0, 0.05);
+const THE_FRONT_OF_THE_TYRE: DVec3 = DVec3::new(1.0, 2.0, 0.33);
+const THE_TOP_OF_ITS_TRAVEL: DVec3 = DVec3::new(1.0, 2.2, 0.0);
 const A_POLE_OF_THE_BALL: DVec3 = DVec3::new(-2.0, 1.5, 0.0);
 const A_CORNER_OF_THE_GHOST: DVec3 = DVec3::new(2.5, 1.5, 0.5);
 
@@ -214,4 +225,25 @@ fn what_a_joint_allows_follows_what_is_written_of_it() {
     driven.frame(&[]);
 
     assert!(driven.drawn_at(open).is_empty());
+}
+
+#[test]
+fn a_chosen_car_shows_the_circle_and_the_travel_of_each_wheel() {
+    let Some(mut driven) = Driven::with_a_yard("touch-wheels") else {
+        return;
+    };
+
+    assert!(driven.drawn_at(THE_FRONT_OF_THE_TYRE).is_empty());
+
+    driven.has_chosen("car");
+
+    for at in [THE_FRONT_OF_THE_TYRE, THE_TOP_OF_ITS_TRAVEL] {
+        assert!(
+            driven
+                .drawn_at(at)
+                .iter()
+                .any(|seen| is_of(&seen.corner, look::ACCENT)
+                    || is_of(&seen.corner, look::ACCENT.gamma_multiply(0.45)))
+        );
+    }
 }

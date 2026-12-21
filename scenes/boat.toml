@@ -28,3 +28,9 @@ rudder = {}
 parent = "rudder"
 place = { at = [0.0, 0.0, 0.0], roll = 90.0, scale = 0.06 }
 model.file = "models/ramp.glb"
+
+[entities.motor]
+parent = "boat"
+place.at = [0.0, 0.0, 1.6]
+sound = { loops = true, decibels = -6.0, across = 1.5 }
+engine = {}

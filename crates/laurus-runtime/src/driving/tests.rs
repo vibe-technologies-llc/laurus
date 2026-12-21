@@ -65,7 +65,7 @@ parent = "front-left"
 place.at = [0.0, 0.0, 0.0]
 "#;
 
-const BESIDE_IT: &str = r#"
+pub(super) const BESIDE_IT: &str = r#"
 [entities.someone]
 place.at = [-2.0, 0.02, 0.0]
 walker = {}
@@ -77,7 +77,7 @@ place.at = [0.0, 1.6, 0.0]
 view = {}
 "#;
 
-const IN_IT: &str = r#"
+pub(super) const IN_IT: &str = r#"
 [entities.someone]
 parent = "seat"
 place.at = [0.0, -1.6, 0.0]
@@ -112,7 +112,7 @@ fn each_step(seconds) {
 }
 "#;
 
-fn begun(also: &str) -> Game {
+pub(super) fn begun(also: &str) -> Game {
     let mut game = Game::default();
 
     game.world
@@ -167,7 +167,7 @@ pub(super) fn played(game: &mut Game, frames: usize) {
     }
 }
 
-fn asked_of_a_step(step: u64) -> Input {
+pub(super) fn asked_of_a_step(step: u64) -> Input {
     let now = |by: f32| Now {
         held: by != 0.0,
         by: [by, 0.0],

@@ -99,6 +99,16 @@ for them (`Sink`, in `laurus-pipewire`).
 - **`sound` is a part**: `file`, `plays`, `loops`, `decibels` (as it is heard a metre away), `pitch`,
   `across` (within it a sound is all around) and `everywhere`. A file is found as a model is,
   beside the scene or among the sources and never outside them (`Roots`).
+- **An `engine` beside a sound makes it the engine of the car or boat it hangs from** (`sound/engine.rs`): its `pitch`
+  goes from `at_idle` to `at_most` times the sound's own as the `rpm` of `Driving` goes from a car's `idle` to its
+  `redline`, or from nothing to a boat's `rpm`, and it is `let_off` decibels quieter with the throttle let go, braking
+  counting as let go (`an_engine_is_heard_at_the_pitch_of_its_rpm_and_louder_with_its_throttle`). Both glide over
+  `SECONDS_AN_ENGINE_GLIDES_OVER`, since the rpm jumps as a gear is changed or the clutch bites
+  (`an_engine_that_jumps_in_rpm_glides_to_its_pitch_without_a_click`). The glide is not saved: an engine newly heard
+  starts at what its rpm is, which a save keeps (`an_engine_comes_back_from_a_save_at_the_pitch_its_rpm_was`).
+- **An engine's sound with no `file` is a hum made in code** (`hum`), a second of partials of 30 Hz that closes on itself,
+  so no recording is kept in the tree. What is between it and the ears is traced past the whole car or boat, or its own
+  body would muffle it from behind. With no file a mind does not hear it and it has no subtitles.
 - **Where a sound has come to is the world's to know, not the mixer's.** `Sounds` counts on
   while nothing is audible or no sink is open, so `plays` turns false at the same time on a machine
   with no sound (`a_sound_ends_though_nothing_can_be_heard`), and one that comes into earshot is

@@ -8,14 +8,18 @@ use std::{
 
 use glam::{DVec3, Vec3};
 use laurus_audio::{Clip, Desk, Ears, Mixer, Piece, desk_and_mixer};
-use laurus_physics::Solid;
+use laurus_physics::{Driving, Solid, Vehicle};
 use laurus_scene::{Clock, Id, Known, Place, Scene, Written};
 use laurus_script::{Faults, Script, Scripts};
 
-use super::{GoesWhenHeard, Held, Sound, Sounds};
+use super::{
+    GoesWhenHeard, Held, Sound, Sounds,
+    engine::{Engine, Revs},
+};
 use crate::{game::Game, preferences::Volumes, roots::Roots, watch::Watcher};
 
 const A_TWENTIETH: Duration = Duration::from_millis(50);
+const A_SIXTIETH_OF_A_SECOND: Duration = Duration::from_nanos(1_000_000_000 / 60 + 1);
 const FRAMES_OF_A_TWENTIETH: usize = 2400;
 const EARS: Ears = Ears {
     at: DVec3::ZERO,
@@ -383,4 +387,149 @@ fn muting_the_preview_leaves_the_games_own_volumes_alone() {
     assert!(room.heard_at(true, 0.0) < SILENT);
     assert_eq!(*room.game.world.resource::<Volumes>(), Volumes::default());
     assert!(room.passes(true) > 0.01);
+}
+
+fn a_car_that_hums() -> Room {
+    let motor = Sound {
+        file: String::new(),
+        loops: true,
+        ..Sound::default()
+    };
+
+    Room::with([(
+        "car",
+        at([0.0, 0.0, -1.0])
+            .with(&Vehicle::default())
+            .with(&motor)
+            .with(&Engine::default()),
+    )])
+}
+
+fn turns(room: &mut Room, rpm: f32, throttle: f32) {
+    let id = Id::new("car").expect("an id");
+    let car = room
+        .game
+        .world
+        .resource::<Known>()
+        .entity(&id)
+        .expect("an entity");
+
+    let mut driving = Driving::resumed(1, rpm, 0.0);
+
+    driving.throttle = throttle;
+    room.game.world.entity_mut(car).insert(driving);
+}
+
+fn heard_of_the_engine(room: &Room) -> Revs {
+    room.sounds
+        .playing
+        .values()
+        .find_map(|playing| playing.revs)
+        .expect("an engine is heard")
+}
+
+fn filled(room: &mut Room, frames: usize) -> Vec<f32> {
+    let mut all = Vec::new();
+
+    for _ in 0..frames {
+        let mut samples = vec![0.0; 800 * 2];
+
+        room.game.advance(A_SIXTIETH_OF_A_SECOND);
+        room.sounds.hear(
+            &mut room.game.world,
+            Some(&mut room.desk),
+            EARS,
+            A_SIXTIETH_OF_A_SECOND,
+            1.0,
+        );
+        room.mixer.fill(&mut samples);
+        all.extend(samples.iter().step_by(2));
+    }
+
+    all
+}
+
+fn steepest(samples: &[f32]) -> f32 {
+    samples
+        .windows(2)
+        .map(|two| (two[1] - two[0]).abs())
+        .fold(0.0, f32::max)
+}
+
+#[test]
+fn an_engine_is_heard_at_the_pitch_of_its_rpm_and_louder_with_its_throttle() {
+    let engine = Engine::default();
+    let vehicle = Vehicle::default();
+    let middle = (vehicle.idle + vehicle.redline) / 2.0;
+
+    let mut room = a_car_that_hums();
+
+    for (rpm, throttle, pitch, quieter_by) in [
+        (vehicle.idle, 0.0, engine.at_idle, engine.let_off),
+        (
+            middle,
+            0.5,
+            (engine.at_idle + engine.at_most) / 2.0,
+            engine.let_off / 2.0,
+        ),
+        (vehicle.redline, 1.0, engine.at_most, 0.0),
+        (vehicle.redline * 2.0, 1.0, engine.at_most, 0.0),
+    ] {
+        turns(&mut room, rpm, throttle);
+        filled(&mut room, 90);
+
+        let heard = heard_of_the_engine(&room);
+
+        assert!((heard.pitch - pitch).abs() < 1e-3, "{rpm}: {heard:?}");
+        assert!(
+            (heard.quieter_by - quieter_by).abs() < 1e-2,
+            "{rpm}: {heard:?}"
+        );
+    }
+}
+
+#[test]
+fn an_engine_that_jumps_in_rpm_glides_to_its_pitch_without_a_click() {
+    let engine = Engine::default();
+    let vehicle = Vehicle::default();
+
+    let mut room = a_car_that_hums();
+
+    turns(&mut room, vehicle.redline, 1.0);
+    filled(&mut room, 30);
+
+    let at_most = steepest(&filled(&mut room, 30));
+
+    turns(&mut room, vehicle.idle, 0.0);
+    filled(&mut room, 90);
+
+    let jumps_from = filled(&mut room, 10);
+
+    turns(&mut room, vehicle.redline, 1.0);
+
+    let first = filled(&mut room, 1);
+    let glided = heard_of_the_engine(&room).pitch;
+    let jumped = [jumps_from, first, filled(&mut room, 40)].concat();
+
+    assert!(
+        glided > engine.at_idle + 0.1 && glided < engine.at_most - 0.5,
+        "{glided}"
+    );
+    assert!(at_most > 0.0);
+    assert!(
+        steepest(&jumped) < at_most * 1.25,
+        "{} against {at_most}",
+        steepest(&jumped)
+    );
+}
+
+#[test]
+fn an_engine_comes_back_from_a_save_at_the_pitch_its_rpm_was() {
+    let engine = Engine::default();
+    let mut room = a_car_that_hums();
+
+    turns(&mut room, Vehicle::default().redline, 1.0);
+    filled(&mut room, 1);
+
+    assert_eq!(heard_of_the_engine(&room).pitch, engine.at_most);
 }

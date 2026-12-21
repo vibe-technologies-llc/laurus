@@ -2,7 +2,7 @@ use std::{collections::BTreeMap, f64::consts::TAU};
 
 use egui::{Pos2, Rect};
 use glam::{DQuat, DVec3};
-use laurus_runtime::{Allows, Bulk, Contour, Felt, Hold, Joint, Sliding, Swinging, Turning};
+use laurus_runtime::{Allows, Bulk, Contour, Felt, Hold, Joint, Sliding, Swinging, Tread, Turning};
 
 use crate::camera::Camera;
 
@@ -368,6 +368,32 @@ pub fn lines_of_a_joint(joint: &Joint, metres_a_point: f64) -> Lines {
     lines
 }
 
+pub fn lines_of_a_tread(tread: &Tread) -> Lines {
+    let mut lines = Lines::default();
+    let stands = tread.stands();
+    let full = tread.hub + tread.up * tread.travel;
+    let across = tread.axle * (tread.width / 2.0);
+    let mut circle = Vec::new();
+
+    ring(stands, tread.axle, tread.radius, &mut circle);
+
+    lines.plain.push([tread.hub, full]);
+    lines
+        .plain
+        .extend([tread.hub, full].map(|end| [end - across, end + across]));
+
+    if tread.sunk.is_some() {
+        let bottom = stands - tread.up * tread.radius;
+
+        lines.plain.extend(circle);
+        lines.plain.push([bottom - across, bottom + across]);
+    } else {
+        lines.faint.extend(circle);
+    }
+
+    lines
+}
+
 pub fn lines_of(felt: &Felt, camera: &Camera) -> Lines {
     let mut lines = Lines::default();
 
@@ -378,6 +404,11 @@ pub fn lines_of(felt: &Felt, camera: &Camera) -> Lines {
     for joint in &felt.joints {
         let of_it = lines_of_a_joint(joint, f64::from(camera.metres_a_point_at(joint.at)));
 
+        lines.plain.extend(of_it.plain);
+        lines.faint.extend(of_it.faint);
+    }
+
+    for of_it in felt.treads.iter().map(lines_of_a_tread) {
         lines.plain.extend(of_it.plain);
         lines.faint.extend(of_it.faint);
     }
@@ -462,9 +493,11 @@ mod tests {
     use egui::{Rect, pos2};
     use glam::{DQuat, DVec3, Vec3};
     use laurus_render::{Exposure, View};
-    use laurus_runtime::{Allows, Bulk, Contour, Hold, Joint, Sliding, Swinging, Turning};
+    use laurus_runtime::{Allows, Bulk, Contour, Hold, Joint, Sliding, Swinging, Tread, Turning};
 
-    use super::{Line, Sliced, TO_THE_NEXT_SLICE, lines_of_a_bulk, lines_of_a_joint, ring};
+    use super::{
+        Line, Sliced, TO_THE_NEXT_SLICE, lines_of_a_bulk, lines_of_a_joint, lines_of_a_tread, ring,
+    };
     use crate::camera::Camera;
 
     const A_HAIR: f64 = 1e-6;
@@ -503,6 +536,52 @@ mod tests {
             .flatten()
             .map(|at| bulk.turned.inverse() * (at - bulk.at))
             .collect()
+    }
+
+    fn tread(sunk: Option<f64>) -> Tread {
+        Tread {
+            hub: DVec3::new(2.0, 1.0, 3.0),
+            up: DVec3::Y,
+            axle: DVec3::X,
+            radius: 0.4,
+            width: 0.2,
+            travel: 0.3,
+            sunk,
+        }
+    }
+
+    #[test]
+    fn a_wheel_is_drawn_as_its_circle_and_its_travel_where_it_would_touch() {
+        let touching = lines_of_a_tread(&tread(Some(0.1)));
+        let hanging = lines_of_a_tread(&tread(None));
+        let stands = DVec3::new(2.0, 1.1, 3.0);
+        let of_the_circle = |lines: &[Line], about: DVec3| {
+            lines
+                .iter()
+                .flatten()
+                .filter(|at| {
+                    (at.x - about.x).abs() < 1e-9 && (at.distance(about) - 0.4).abs() < 1e-9
+                })
+                .count()
+        };
+
+        assert!(of_the_circle(&touching.plain, stands) >= 48);
+        assert!(touching.faint.is_empty());
+        assert!(touching.plain.contains(&[
+            DVec3::new(1.9, 1.1 - 0.4, 3.0),
+            DVec3::new(2.1, 1.1 - 0.4, 3.0)
+        ]));
+
+        assert!(of_the_circle(&hanging.faint, DVec3::new(2.0, 1.0, 3.0)) >= 48);
+        assert_eq!(of_the_circle(&hanging.plain, DVec3::new(2.0, 1.0, 3.0)), 0);
+
+        for lines in [touching, hanging] {
+            assert!(
+                lines
+                    .plain
+                    .contains(&[DVec3::new(2.0, 1.0, 3.0), DVec3::new(2.0, 1.3, 3.0)])
+            );
+        }
     }
 
     fn joint(allows: Allows) -> Joint {

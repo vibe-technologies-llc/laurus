@@ -33,6 +33,7 @@ use laurus_script::{
 
 use crate::{
     askers::Askers,
+    behind::{Trailing, ViewsBehind, the_view_follows, the_view_is_chosen},
     brought::{self, what_is_let_go_goes},
     course::{self, FillsTheScreen, Kept, Wished},
     driving::{
@@ -69,7 +70,7 @@ use crate::{
     saves::Saves,
     screen::{WINDOW, of_the_window},
     scripts::scripting,
-    sound::Sound,
+    sound::{Sound, engine::Engine},
     sprites::{self, flipbooks_show, flipbooks_turn},
     verbs::{PointerHeldBy, SCRIPTED, VERBS, scripts_feel_what_touches},
     walk::{FLYING, flying},
@@ -198,6 +199,8 @@ impl Default for Game {
 
         world.init_resource::<Asked>();
         world.init_resource::<Seat>();
+        world.init_resource::<ViewsBehind>();
+        world.init_resource::<Trailing>();
         world.init_resource::<Revealed>();
         world.init_resource::<Interface>();
         world.init_resource::<Pointing>();
@@ -255,6 +258,7 @@ impl Default for Game {
                 .with::<Bone>()
                 .with::<Script>()
                 .with::<Sound>()
+                .with::<Engine>()
                 .with::<Video>()
                 .with::<Motion>()
                 .with::<Over>()
@@ -364,6 +368,7 @@ impl Default for Game {
             (
                 rumbles_wear_off,
                 the_seat_is_taken_or_left,
+                the_view_is_chosen,
                 the_interface_hears,
                 eyes_look_around,
                 eyes_go_down_and_up,
@@ -393,6 +398,7 @@ impl Default for Game {
                 flipbooks_show,
                 everything_stands,
                 wheels_turn,
+                the_view_follows,
                 the_interface_follows,
                 the_interface_eases,
                 what_is_let_go_goes,

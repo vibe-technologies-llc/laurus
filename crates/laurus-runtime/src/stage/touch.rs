@@ -2,7 +2,8 @@ use std::collections::BTreeSet;
 
 use bevy_ecs::entity::Entity;
 use laurus_physics::{
-    Bulk, Joint, all_one_with, bulk_of, joint_of, joints_that_hold, would_be_a_body,
+    Bulk, Joint, Tread, all_one_with, bulk_of, joint_of, joints_that_hold, treads_of,
+    would_be_a_body,
 };
 use laurus_scene::{Id, Known};
 
@@ -12,6 +13,7 @@ use super::Stage;
 pub struct Felt {
     pub bulks: Vec<Bulk>,
     pub joints: Vec<Joint>,
+    pub treads: Vec<Tread>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -30,6 +32,7 @@ impl Stage {
             .map_or_else(Felt::default, |entity| Felt {
                 bulks: bulk_of(world, entity).into_iter().collect(),
                 joints: joint_of(world, entity).into_iter().collect(),
+                treads: Vec::new(),
             })
     }
 
@@ -62,6 +65,7 @@ impl Stage {
                     bulk_of(world, entity).into_iter().collect()
                 },
                 joints: joint.into_iter().collect(),
+                treads: treads_of(world, entity),
             },
             held_with: Felt {
                 bulks: held
@@ -74,6 +78,7 @@ impl Stage {
                     .filter(|joint| *joint != entity)
                     .filter_map(|joint| joint_of(world, joint))
                     .collect(),
+                treads: Vec::new(),
             },
         }
     }

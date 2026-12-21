@@ -2,6 +2,7 @@
 mod askers;
 #[cfg(target_os = "linux")]
 mod backend;
+mod behind;
 #[cfg(target_os = "linux")]
 mod bindings;
 #[cfg(target_os = "linux")]
@@ -124,7 +125,9 @@ pub use laurus_asset::{Plant, Stale, Swept, Why};
 pub use laurus_input::{Binding, Player, Source};
 pub use laurus_interface::{FoundStyle, INTER, Style, Styles, Wears};
 pub use laurus_net::{Code as MeetingCode, Key as NetworkKey, PublicKey};
-pub use laurus_physics::{Allows, Bulk, Contour, End, Hold, Joint, Sliding, Swinging, Turning};
+pub use laurus_physics::{
+    Allows, Bulk, Contour, End, Hold, Joint, Sliding, Swinging, Tread, Turning,
+};
 pub use laurus_platform::{Decorations, Event, Extent, Key, Press, Request, Rumble, Size};
 pub use laurus_render::{
     Account, Aspect, Brand, Complaints, Culled, Drawn, Effort, Gpu, Lit, Overlay, Placing,
@@ -180,7 +183,7 @@ pub use crate::{
     scripts::{definitions_kept, definitions_written, reference_written},
     serving::{MeetingPlace, Server, key_of_this_person, rendezvous_of_this_person},
     session::{Session, Step},
-    sound::Sound,
+    sound::{Sound, engine::Engine},
     stage::{Felt, Folders, Given, InPixels, PanelThere, PointedOut, Preview, Reach, Stage, Touch},
     upscaling::{Unavailable, UpscaledBy, Upscalers, upscaler_taken_in, upscalers_for},
 };

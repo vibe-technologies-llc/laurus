@@ -42,6 +42,7 @@ pub use self::{
     tried::Given,
 };
 use crate::{
+    behind::{Trailing, ViewsBehind},
     bindings::{BindingFiles, bound_as_this_person_likes},
     course::{Kept, Wish, Wished},
     crashes,
@@ -374,12 +375,16 @@ fn view_of(view: &scene::View, standing: &Standing) -> View {
 pub fn watched(world: &Everything) -> Option<View> {
     let watched = world.resource::<Seat>().watches?;
     let flat = flat_of(world);
+    let behind = world
+        .get_resource::<Trailing>()
+        .and_then(|trailing| trailing.stands_for(watched));
+    let stands = match behind {
+        Some(behind) => behind,
+        None => *world.get::<Standing>(watched)?,
+    };
 
     Some(flattened(
-        view_of(
-            world.get::<scene::View>(watched)?,
-            world.get::<Standing>(watched)?,
-        ),
+        view_of(world.get::<scene::View>(watched)?, &stands),
         flat.as_ref(),
     ))
 }
@@ -1218,6 +1223,7 @@ impl Stage {
 
         world.insert_resource(mem::take(&mut *played.world.resource_mut::<Forms>()));
         world.insert_resource(*played.world.resource::<Volumes>());
+        world.insert_resource(*played.world.resource::<ViewsBehind>());
         self.falls_silent = true;
         self.saves.tell_nobody();
         self.screen.shows_another_game();

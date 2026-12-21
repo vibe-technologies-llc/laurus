@@ -15,6 +15,7 @@ use laurus_scene::{Between, Clock, Part, Place, Standing, View, truly_standing};
 use laurus_script::{Call, Gives, Refusal, Refuses, Said, Takes, Verb};
 
 use crate::{
+    behind::VIEW_BEHIND,
     game::{Asked, Seat},
     person::Person,
     rumble::Rumbling,
@@ -93,6 +94,10 @@ pub fn driving() -> Context {
             Reads::button([Source::from(Key::KeyF), PadButton::LeftShoulder.into()]),
         )
         .with(GETS_OUT, gets_in_or_out())
+        .with(
+            VIEW_BEHIND,
+            Reads::button([Source::from(Key::KeyV), PadButton::RightStick.into()]),
+        )
 }
 
 fn standing(world: &World, entity: Entity) -> Standing {
@@ -308,11 +313,11 @@ pub fn people_get_in_and_out(world: &mut World) {
     }
 }
 
-type People<'w, 's> = Query<'w, 's, (), With<Person>>;
-type IsDriven = Or<(With<Vehicle>, With<Boat>)>;
+pub(crate) type People<'w, 's> = Query<'w, 's, (), With<Person>>;
+pub(crate) type IsDriven = Or<(With<Vehicle>, With<Boat>)>;
 type Vehicles<'w, 's> = Query<'w, 's, (), IsDriven>;
 
-fn driven_by_who_is_played(
+pub(crate) fn driven_by_who_is_played(
     seat: &Seat,
     above: &Query<'_, '_, &ChildOf>,
     people: &People<'_, '_>,
@@ -705,5 +710,7 @@ pub const VERBS: &[Verb] = &[
 
 #[cfg(test)]
 mod afloat;
+#[cfg(test)]
+mod following;
 #[cfg(test)]
 mod tests;

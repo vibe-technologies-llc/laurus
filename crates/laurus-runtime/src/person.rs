@@ -14,6 +14,7 @@ use laurus_render::View;
 use laurus_scene::{self as scene, Clock, Id, Kind, Place, Standing, truly_standing};
 
 use crate::{
+    behind::{EYES_PITCH_BEHIND, ViewsBehind},
     driving::{DRIVING, GETS_IN, gets_in},
     game::{Asked, Bound, Seat},
     walk::{FLYING, SWIVEL, swivelled, swivels, walks},
@@ -96,14 +97,15 @@ pub struct People<'w, 's> {
     views: Query<'w, 's, Entity, With<scene::View>>,
     above: Query<'w, 's, &'static ChildOf>,
     below: Query<'w, 's, &'static Children>,
-    seats: Query<'w, 's, (), With<Seating>>,
+    seats: Query<'w, 's, &'static Seating>,
 }
 
 impl People<'_, '_> {
-    fn sits(&self, person: Entity) -> bool {
+    fn seat_of(&self, person: Entity) -> Option<&Seating> {
         self.above
             .get(person)
-            .is_ok_and(|above| self.seats.contains(above.parent()))
+            .ok()
+            .and_then(|above| self.seats.get(above.parent()).ok())
     }
 
     fn who_looks_from(&self, eyes: Entity) -> Option<Entity> {
@@ -177,7 +179,7 @@ pub fn the_seat_is_taken_or_left(
     }
 
     let sits = seat.watches.and_then(|eyes| people.who_looks_from(eyes));
-    let drives = sits.is_some_and(|person| people.sits(person));
+    let drives = sits.is_some_and(|person| people.seat_of(person).is_some());
 
     for (context, is_in) in [
         (FLYING, seat.watches.is_none()),
@@ -195,7 +197,7 @@ pub fn the_seat_is_taken_or_left(
 pub fn eyes_look_around(
     asked: Res<'_, Asked>,
     clock: Res<'_, Clock>,
-    seat: Res<'_, Seat>,
+    (seat, views): (Res<'_, Seat>, Res<'_, ViewsBehind>),
     people: People<'_, '_>,
     mut places: Query<'_, '_, &mut Place>,
 ) {
@@ -211,11 +213,21 @@ pub fn eyes_look_around(
 
     if let Some(eyes) = seat.watches
         && [right, down] != [0.0; 2]
-        && people.who_looks_from(eyes).is_some()
+        && let Some(person) = people.who_looks_from(eyes)
         && let Ok(mut place) = places.get_mut(eyes)
     {
+        let is_behind = views.0
+            && people
+                .seat_of(person)
+                .is_some_and(|seat| seat.drives && seat.behind > 0.0);
+        let [least, most] = if is_behind {
+            EYES_PITCH_BEHIND
+        } else {
+            [-HIGHEST_LOOK, HIGHEST_LOOK]
+        };
+
         place.bearing = (place.bearing + right).rem_euclid(360.0);
-        place.pitch = (place.pitch - down).clamp(-HIGHEST_LOOK, HIGHEST_LOOK);
+        place.pitch = (place.pitch - down).clamp(least, most);
     }
 }
 

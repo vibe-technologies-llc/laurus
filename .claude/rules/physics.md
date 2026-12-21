@@ -86,6 +86,10 @@ allow is read from the parts alone.
   a joint holds, `Meeting` where they stand, and each joint's own `limits` what it is stopped at. So a shape or a limit is
   resolved once, and what is drawn is what is felt
   (`a_ray_meets_each_shape_where_what_is_told_of_it_says_it_ends`, `a_door_is_stopped_where_the_ends_of_its_arc_are_told`).
+- **`treads_of` is where each wheel of a car would touch** (`treads.rs`): the cylinder a step casts, cast against the
+  shapes the solids beside the car would be, built from their parts since there are no colliders, past the car's own, what
+  lets through and what the car's `layer` passes. What is strewn is not met
+  (`a_wheel_touches_solid_ground_within_its_travel_and_hangs_past_it`).
 - **`Hanging` is how both climb**: the world itself or a system's `Whereabouts`, so what a system finds above and below an
   entity is what is found with the whole world at hand.
 - **What a joint allows is told in the joint's own axes**, the bearings of a hinge as turns about its down, and
@@ -361,6 +365,20 @@ What is said of a car here holds for a boat too, since a seat drives the nearest
   triggers are the throttle, `A`, `D` or the left stick the steer, `Space` or south the handbrake, `R` and `F` or the
   shoulders shift by hand, and the pointer and the right stick still look around. `the_driver_drives` sets `Driving`
   from it each step, and a slide past grip rumbles the pad of who drives.
+- **`V` or the right stick pressed in goes between the eyes and a view behind** (`behind.rs` of `laurus-runtime`,
+  `view-behind` in the same context, so it is bound like any other). The choice is `ViewsBehind`, a resource kept through
+  getting out, getting in again and a save opened in the same play. It is the view and not an entity: `watched` gives it in
+  place of the eyes', so the picture, the ears and the interface follow, and the eyes' `field` and exposure stay.
+- **The view is worked out each frame from where the car is shown**, between steps, after `wheels_turn`. It keeps level
+  whatever the car leans, turns and rises after the car a moment late, by the exact answer for a target that moved evenly
+  over the frame, so it trails alike at any frame rate
+  (`the_view_stays_behind_a_car_through_turns_alike_at_thirty_and_at_a_hundred_and_forty_four_frames`). The seat says how
+  far off it stands, `behind`, and how high it looks, `above`; `behind` of 0 has none. The bearing and pitch of the eyes,
+  which the pointer and the right stick turn as ever, swing it about the car, held so it never looks from below the road
+  (`looking_around_turns_the_view_behind_about_the_car_and_never_past_how_high_it_goes`).
+- **It never goes through what stands**: a small ball is cast up from the car and back from there (`Physics::room_toward`),
+  past everything loose, the car with it, and past what only lets through. It draws in at once and back out slowly
+  (`a_view_behind_a_car_backed_against_a_wall_stays_on_this_side_of_it`).
 - **A save keeps each car's gear, rpm, what it was asked and how far it had steered** (`driving` beside `moving`); a wheel's
   spin starts again. One without `steered` is read as steered straight
   (`a_save_from_before_a_rudder_was_kept_comes_back_with_it_straight`).

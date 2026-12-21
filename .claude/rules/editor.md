@@ -324,6 +324,10 @@ colour of its own: rank is told by lightness, weight and space, and one colour i
   *What is told without a step* in `physics.md`), and `felt.rs` makes lines of them over a `Camera`, with no egui
   but its points, as handles are. What limits leave is a line from the least to the most; without limits it goes all
   round or on and on, fainter.
+- **A chosen car shows its wheels** (`treads_of`, *What is told without a step* in `physics.md`): of each, the travel of
+  its hub from let out to all in, and its circle where it would touch solid ground below, with a mark across the bottom of
+  the tyre, or faint where it is let out and hangs (`a_chosen_car_shows_the_circle_and_the_travel_of_each_wheel`,
+  `a_wheel_is_drawn_as_its_circle_and_its_travel_where_it_would_touch`).
 - **The lines of what is chosen are in the colour of its outline**, and the two bodies of a joint, which one does not have
   hold of, in `TEXT` made fainter. `AXES` are not used: a hinge's axis is no X, Y or Z.
 - **A line is dim where it is hidden, not whole**: `Sliced` parts it by how far ahead it is, each slice a piece of its

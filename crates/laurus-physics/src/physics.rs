@@ -13,9 +13,9 @@ use rapier3d_f64::{
     parry::query::ShapeCastOptions,
     prelude::{
         Aabb, Ball, Collider, ColliderHandle, ColliderSet, CollisionEvent, ContactPair,
-        EventHandler, ImpulseJointHandle, InteractionGroups, PhysicsWorld, Pose, QueryFilter, Ray,
-        RigidBodyBuilder, RigidBodyHandle, RigidBodySet, ShapeCastHit, SoftBodySet,
-        SoftBodyTearEvent, Vector,
+        EventHandler, ImpulseJointHandle, InteractionGroups, PhysicsWorld, Pose, QueryFilter,
+        QueryFilterFlags, Ray, RigidBodyBuilder, RigidBodyHandle, RigidBodySet, ShapeCastHit,
+        SoftBodySet, SoftBodyTearEvent, Vector,
     },
 };
 
@@ -308,6 +308,30 @@ impl Physics {
             ShapeCastOptions::with_max_time_of_impact(farthest),
             filter,
         )?)
+    }
+
+    pub fn room_toward(&self, from: DVec3, toward: Vec3, farthest: f64, across: f64) -> f64 {
+        let Some(toward) = toward.as_dvec3().try_normalize() else {
+            return 0.0;
+        };
+        let options = ShapeCastOptions {
+            max_time_of_impact: farthest,
+            stop_at_penetration: false,
+            ..ShapeCastOptions::default()
+        };
+        let mut filter = self.filter(Past::default());
+
+        filter.flags |= QueryFilterFlags::EXCLUDE_DYNAMIC;
+
+        self.world
+            .cast_shape(
+                &Pose::from_translation(vector(from)),
+                vector(toward),
+                &Ball::new(across / 2.0),
+                options,
+                filter,
+            )
+            .map_or(farthest, |(_, hit)| hit.time_of_impact)
     }
 
     pub fn within(&self, at: DVec3, reach: f64, past: Past<'_>) -> Vec<(Entity, f64)> {

@@ -100,7 +100,7 @@ impl<'a> Made<'a> {
         }
     }
 
-    fn shapes(&self, scale: f64) -> Vec<(Pose, SharedShape)> {
+    pub(crate) fn shapes(&self, scale: f64) -> Vec<(Pose, SharedShape)> {
         match self {
             Self::Plainly(solid) => plain_shape_of(solid, scale)
                 .map(|shape| (Pose::IDENTITY, shape))

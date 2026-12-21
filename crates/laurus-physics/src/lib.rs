@@ -39,8 +39,8 @@ pub use crate::{
     thickets::{Grows, Stem, Thicket, thickets_stand},
     underfoot::{ground_under, who_walks},
     vehicles::{
-        Driving, ROLLING_RESISTANCE, Rolling, Seating, Vehicle, Wheel, rpm_of, sliding_share,
-        vehicles_drive,
+        Driving, ROLLING_RESISTANCE, Rolling, Seating, Tread, Vehicle, Wheel, rpm_of,
+        sliding_share, treads_of, vehicles_drive,
     },
     walking::{Doing, KEPT_FROM_WHAT_IS_MET, Walking, walkers_walk},
 };

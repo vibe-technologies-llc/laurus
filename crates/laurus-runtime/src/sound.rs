@@ -6,7 +6,7 @@ use std::{
     time::Duration,
 };
 
-use bevy_ecs::{component::Component, entity::Entity, world::World};
+use bevy_ecs::{component::Component, entity::Entity, query::Has, world::World};
 use glam::DVec3;
 use laurus_asset::files;
 use laurus_audio::{
@@ -21,6 +21,7 @@ use crate::{
     error::{Error, Result},
     preferences::Volumes,
     roots::Roots,
+    sound::engine::{Engine, Revs, Working},
     subtitles::{HeardFrom, Speaking},
     watch::{Eye, Watcher},
 };
@@ -31,6 +32,7 @@ const A_WALL_IS_HEARD_OVER: f64 = 0.15;
 const SPEED_IS_HEARD_OVER: f64 = 0.06;
 const A_ROOM_IS_HEARD_OVER: f64 = 0.5;
 const NOTHING_BENT: f32 = 1e-3;
+const SECONDS_AN_ENGINE_GLIDES_OVER: f64 = 0.1;
 
 pub const EFFECTS: &str = "effects";
 pub const VOICES: &str = "voices";
@@ -50,6 +52,8 @@ laurus_scene::part! {
         group: String = EFFECTS.to_owned(), Kind::OneOf(&GROUPS), "Which volume of the settings it follows: effects, music, voices, ambience or cutscenes.";
     }
 }
+
+pub(crate) mod engine;
 
 #[derive(Clone, Copy, Debug, Component)]
 pub struct GoesWhenHeard;
@@ -72,6 +76,7 @@ struct Playing {
     nears: f64,
     passes: Bands,
     bent: Option<Bent>,
+    revs: Option<Revs>,
     voice: Option<VoiceId>,
 }
 
@@ -195,6 +200,7 @@ impl Playing {
             nears: 0.0,
             passes: Bands::OPEN,
             bent: None,
+            revs: None,
             voice: None,
         }
     }
@@ -225,6 +231,20 @@ impl Playing {
             .filter(|bent| bent.kept.loudness() > NOTHING_BENT),
             (None, None) => None,
         };
+    }
+
+    fn revs_toward(&mut self, sound: &Sound, wanted: Revs, passed: f64) -> Sound {
+        let revs = self.revs.map_or(wanted, |was| {
+            was.toward(wanted, share(passed, SECONDS_AN_ENGINE_GLIDES_OVER) as f32)
+        });
+
+        self.revs = Some(revs);
+
+        Sound {
+            pitch: sound.pitch * revs.pitch,
+            decibels: sound.decibels - revs.quieter_by,
+            ..sound.clone()
+        }
     }
 
     fn sounding(
@@ -304,6 +324,10 @@ impl Sounds {
     }
 
     fn piece(&mut self, file: &str) -> Option<Piece> {
+        if file.is_empty() && !self.pieces.contains_key(file) {
+            self.pieces.insert(String::new(), held(engine::hum()));
+        }
+
         match self.pieces.get(file) {
             Some(Held::Here(piece)) => Some(piece.clone()),
             Some(Held::Reading | Held::Missing) => None,
@@ -367,7 +391,7 @@ impl Sounds {
                 let sound = world.get::<Sound>(*of)?;
                 let at = world.get::<Standing>(*of)?.at;
 
-                if !sound.plays || sound.file != playing.file {
+                if !sound.plays || sound.file != playing.file || sound.file.is_empty() {
                     return None;
                 }
 
@@ -419,19 +443,30 @@ impl Sounds {
         let clock = *world.resource::<Clock>();
         let is_still = clock.is_paused || clock.pace <= 0.0;
 
-        let mut sounding = world.query::<(Entity, &Sound, &Standing)>();
+        let mut sounding = world.query::<(Entity, &Sound, &Standing, Has<Engine>)>();
 
         let wanted: Vec<(Entity, Sound, DVec3)> = sounding
             .iter(world)
-            .filter(|(_, sound, _)| sound.plays && !sound.file.is_empty())
-            .map(|(of, sound, standing)| (of, sound.clone(), standing.at))
+            .filter(|(_, sound, _, is_an_engine)| {
+                sound.plays && (*is_an_engine || !sound.file.is_empty())
+            })
+            .map(|(of, sound, standing, _)| (of, sound.clone(), standing.at))
+            .collect();
+        let works: Vec<Option<Working>> = wanted
+            .iter()
+            .map(|(of, ..)| engine::working(world, *of))
             .collect();
         let physics = world.resource::<Physics>();
         let volumes = *world.resource::<Volumes>();
 
         let reached: Vec<Reached> = wanted
             .par_iter()
-            .map(|(of, sound, at)| reached(*of, sound, *at, &ears, physics))
+            .zip(&works)
+            .map(|((of, sound, at), working)| {
+                let past = working.map_or(*of, |working| working.of);
+
+                reached(past, sound, *at, &ears, physics)
+            })
             .collect();
 
         self.hears_the_room(
@@ -445,7 +480,7 @@ impl Sounds {
         let mut audible = Vec::new();
         let mut ended = Vec::new();
 
-        for ((of, sound, at), reached) in wanted.iter().zip(reached) {
+        for (((of, sound, at), reached), working) in wanted.iter().zip(reached).zip(&works) {
             let piece = self.piece(&sound.file);
             let is_missing = matches!(self.pieces.get(&sound.file), Some(Held::Missing));
 
@@ -476,6 +511,9 @@ impl Sounds {
                 .playing
                 .entry(*of)
                 .or_insert_with(|| Playing::of(&sound.file));
+            let revved = working.map(|working| playing.revs_toward(sound, working.wanted, passed));
+            let sound = revved.as_ref().unwrap_or(sound);
+
             let heard = ears
                 .hear(&playing.sounding(sound, *at, &ears, (reached, room), passed))
                 .paced(pace)

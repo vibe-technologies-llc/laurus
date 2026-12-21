@@ -1,5 +1,6 @@
 pub(crate) mod chassis;
 mod engine;
+mod treads;
 mod tyres;
 
 use std::f64::consts::{FRAC_PI_2, TAU};
@@ -22,7 +23,11 @@ use self::{
     engine::Asked,
     tyres::{Going, Tyre, Wheeling, spun_freely},
 };
-pub use self::{engine::rpm_of, tyres::sliding_share};
+pub use self::{
+    engine::rpm_of,
+    treads::{Tread, treads_of},
+    tyres::sliding_share,
+};
 use crate::{
     form::{pose, vector},
     hanging::{Hanging, Whereabouts},
@@ -82,6 +87,8 @@ laurus_scene::part! {
     "seat" => Seating says "A place in a car or a boat where the eyes of who sits in it are; one sits by being a child of it." {
         drives: bool = true, Kind::Flag, "Whether who sits in it drives the car or the boat.";
         out: [f64; 3] = [-1.4, -1.0, 0.0], Kind::Place, "Where the feet go when one gets out, from the seat, in metres.";
+        behind: f32 = 6.0, Kind::number(0.0, 1000.0, "m"), "How far off the view that follows behind stands, in metres; 0 has no such view.";
+        above: f32 = 1.2, Kind::number(0.0, 1000.0, "m"), "How far above the middle of the car or boat that view looks, in metres.";
     }
 }
 

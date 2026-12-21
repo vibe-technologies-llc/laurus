@@ -36,3 +36,9 @@ parent = "car"
 place.at = [0.8, -0.25, 1.3]
 model.file = "models/tyre.glb"
 wheel.held_by_hand = true
+
+[entities.motor]
+parent = "car"
+place.at = [0.0, 0.1, -1.4]
+sound = { loops = true, decibels = -6.0, across = 1.5 }
+engine = {}
