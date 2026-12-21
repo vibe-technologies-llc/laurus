@@ -3,7 +3,9 @@ use std::{
     path::Path,
 };
 
+use glam::Vec3;
 use laurus_runtime::{Capture, Filming, Game, Lighting, Size, Stage, captured};
+use laurus_scene::Id;
 
 use crate::{
     gpu_is_skipped,
@@ -45,10 +47,14 @@ view = {}
 "#;
 
 fn picture_into(path: &Path, texel: impl Fn(u32) -> [u8; 4]) {
+    sized_picture_into(path, [SIDE, SIDE], |across, _| texel(across));
+}
+
+fn sized_picture_into(path: &Path, [wide, high]: [u32; 2], texel: impl Fn(u32, u32) -> [u8; 4]) {
     let file = File::create(path).expect("a file");
-    let mut encoder = png::Encoder::new(file, SIDE, SIDE);
-    let texels = (0..SIDE * SIDE)
-        .flat_map(|at| texel(at % SIDE))
+    let mut encoder = png::Encoder::new(file, wide, high);
+    let texels = (0..wide * high)
+        .flat_map(|at| texel(at % wide, at / wide))
         .collect::<Vec<_>>();
 
     encoder.set_color(png::ColorType::Rgba);
@@ -60,21 +66,41 @@ fn picture_into(path: &Path, texel: impl Fn(u32) -> [u8; 4]) {
 }
 
 fn brightness_over(pixels: &[u8], across: [f64; 2], up: [f64; 2]) -> f64 {
+    channels_over(pixels, across, up).iter().sum()
+}
+
+fn channels_over(pixels: &[u8], across: [f64; 2], up: [f64; 2]) -> [f64; 3] {
     let column = |metres: f64| (WIDE as f64 * 0.5 + metres * PIXELS_A_METRE) as usize;
     let row = |metres: f64| (HIGH as f64 * 0.5 - metres * PIXELS_A_METRE) as usize;
 
     let (columns, rows) = (column(across[0])..column(across[1]), row(up[1])..row(up[0]));
 
-    let summed = pixels
+    let count = (columns.len() * rows.len()) as f64;
+
+    pixels
         .as_chunks::<3>()
         .0
         .iter()
         .enumerate()
         .filter(|(at, _)| columns.contains(&(at % WIDE)) && rows.contains(&(at / WIDE)))
-        .map(|(_, pixel)| pixel.iter().copied().map(f64::from).sum::<f64>())
-        .sum::<f64>();
+        .fold([0.0; 3], |summed, (_, pixel)| {
+            [0, 1, 2].map(|channel| summed[channel] + f64::from(pixel[channel]) / count)
+        })
+}
 
-    summed / (columns.len() * rows.len()) as f64
+fn capture_of<'a>(into: &'a Path) -> Capture<'a> {
+    Capture {
+        view: Some("looking"),
+        size: LOOKED_AT,
+        frames: 16,
+        filming: Filming::Settled,
+        hdr: false,
+        upscalers: None,
+        accounts: false,
+        counts_rays: false,
+        peeks_at: None,
+        into,
+    }
 }
 
 #[test]
@@ -108,20 +134,7 @@ fn a_sprite_casts_the_shadow_of_what_its_cut_keeps_under_either_lighting() {
     for lighting in [Lighting::Traced, Lighting::Rasterized] {
         stage.lit_by(Some(lighting));
 
-        let capture = Capture {
-            view: Some("looking"),
-            size: LOOKED_AT,
-            frames: 16,
-            filming: Filming::Settled,
-            hdr: false,
-            upscalers: None,
-            accounts: false,
-            counts_rays: false,
-            peeks_at: None,
-            into: &into,
-        };
-
-        captured(&gpu, &mut stage, &capture).expect("a capture");
+        captured(&gpu, &mut stage, &capture_of(&into)).expect("a capture");
 
         let (_, pixels) = shown(&into);
         let shadowed = brightness_over(&pixels, [-0.4, -0.1], [-1.4, -0.6]);
@@ -135,6 +148,215 @@ fn a_sprite_casts_the_shadow_of_what_its_cut_keeps_under_either_lighting() {
         assert!(
             through_the_cut > beside * 0.9,
             "{lighting:?}: {through_the_cut} through the cut, {beside} beside it"
+        );
+    }
+
+    assert_eq!(gpu.complaints().heard, 0, "{:?}", gpu.complaints().kept);
+}
+
+const STRIPES: &str = r#"
+laurus = "scene"
+version = 1
+
+[flat]
+high = 4.0
+
+[sky]
+sun_height = 45.0
+sun_bearing = 180.0
+
+[entities.nearest]
+place.at = [0.0, 1.0, 0.0]
+sprite = { picture = "stripes.png", wide = 4.0, high = 1.5, nearest = true }
+
+[entities.smooth]
+place.at = [0.0, -1.0, 0.0]
+sprite = { picture = "stripes.png", wide = 4.0, high = 1.5 }
+
+[entities.unsaid]
+place.at = [10.0, 0.0, 0.0]
+sprite = { picture = "wide.png" }
+
+[entities.looking]
+name = "looking"
+place = {}
+view = {}
+"#;
+
+const STRIPES_ACROSS: u32 = 4;
+
+fn stripe(across: u32) -> [u8; 4] {
+    if across.is_multiple_of(2) {
+        [40, 40, 40, 255]
+    } else {
+        [220, 220, 220, 255]
+    }
+}
+
+fn worst_of_a_stripe(pixels: &[u8], up: [f64; 2]) -> (f64, f64) {
+    let over = |from: f64, to: f64| brightness_over(pixels, [from, to], up);
+    let left_of = |stripe: u32| -(f64::from(STRIPES_ACROSS) * 0.5) + f64::from(stripe);
+
+    let middles: Vec<f64> = (0..STRIPES_ACROSS)
+        .map(|stripe| over(left_of(stripe) + 0.4, left_of(stripe) + 0.6))
+        .collect();
+    let contrast = (middles[1] - middles[0]).abs();
+    let strayed = (0..STRIPES_ACROSS)
+        .flat_map(|stripe| {
+            let left = left_of(stripe);
+            let middle = middles[stripe as usize];
+
+            [over(left + 0.1, left + 0.25), over(left + 0.75, left + 0.9)]
+                .map(|edge| (edge - middle).abs())
+        })
+        .fold(0.0, f64::max);
+
+    (strayed, contrast)
+}
+
+#[test]
+fn a_sprite_of_pixel_art_shows_each_texel_as_a_flat_square_under_either_lighting() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let scratch = Scratch::with_a_scene();
+    let gpu = gpu();
+    let into = scratch.path("shown.png");
+
+    sized_picture_into(
+        &scratch.path("stripes.png"),
+        [STRIPES_ACROSS, 1],
+        |across, _| stripe(across),
+    );
+    sized_picture_into(&scratch.path("wide.png"), [SIDE * 2, SIDE], |_, _| {
+        [200, 200, 200, 255]
+    });
+    fs::write(scratch.path("scene.toml"), STRIPES).expect("a scene");
+
+    let mut stage = Stage::open(
+        &gpu,
+        &scratch.path("scene.toml"),
+        &scratch.folders(),
+        Game::default(),
+    )
+    .expect("a scene");
+
+    for lighting in [Lighting::Traced, Lighting::Rasterized] {
+        stage.lit_by(Some(lighting));
+
+        captured(&gpu, &mut stage, &capture_of(&into)).expect("a capture");
+
+        let (_, pixels) = shown(&into);
+        let (nearest, contrast) = worst_of_a_stripe(&pixels, [0.6, 1.4]);
+        let (smooth, smooth_contrast) = worst_of_a_stripe(&pixels, [-1.4, -0.6]);
+
+        assert!(
+            contrast > 100.0 && smooth_contrast > 100.0,
+            "{lighting:?}: {contrast} and {smooth_contrast} between stripes"
+        );
+        assert!(
+            nearest < contrast * 0.1,
+            "{lighting:?}: an edge of a texel read nearest strays {nearest} of {contrast}"
+        );
+        assert!(
+            smooth > smooth_contrast * 0.2,
+            "{lighting:?}: an edge of a texel read smooth strays only {smooth} of {smooth_contrast}"
+        );
+    }
+
+    let reach = stage
+        .reach_of(&Id::new("unsaid").expect("an id"))
+        .expect("a reach");
+
+    assert_eq!(
+        reach.within,
+        [Vec3::new(-1.0, -0.5, 0.0), Vec3::new(1.0, 0.5, 0.0)]
+    );
+    assert_eq!(gpu.complaints().heard, 0, "{:?}", gpu.complaints().kept);
+}
+
+const TILES: &str = r#"
+laurus = "scene"
+version = 1
+
+[flat]
+high = 4.0
+
+[sky]
+sun_height = 45.0
+sun_bearing = 180.0
+
+[entities.nearest]
+place.at = [-2.5, 1.75, 0.0]
+tilemap = { tileset = "tiles.png", pixels = 16, metres = 0.03125, nearest = true, tiles = """
+ROWS
+""" }
+
+[entities.smooth]
+place.at = [0.5, 1.75, 0.0]
+tilemap = { tileset = "tiles.png", pixels = 16, metres = 0.03125, tiles = """
+ROWS
+""" }
+
+[entities.looking]
+name = "looking"
+place = {}
+view = {}
+"#;
+
+const TILES_A_SIDE: usize = 64;
+
+fn bled_green(pixels: &[u8], across: [f64; 2]) -> f64 {
+    let [red, green, blue] = channels_over(pixels, across, [0.0, 1.5]);
+
+    (green - blue) / red.max(1.0)
+}
+
+#[test]
+fn a_tileset_of_pixel_art_seen_from_afar_never_bleeds_a_tile_into_its_neighbour() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let scratch = Scratch::with_a_scene();
+    let gpu = gpu();
+    let into = scratch.path("shown.png");
+    let rows = vec![vec!["0"; TILES_A_SIDE].join(" "); TILES_A_SIDE].join("\n");
+
+    sized_picture_into(&scratch.path("tiles.png"), [SIDE * 2, SIDE], |across, _| {
+        if across < SIDE {
+            [200, 0, 0, 255]
+        } else {
+            [0, 200, 0, 255]
+        }
+    });
+    fs::write(scratch.path("scene.toml"), TILES.replace("ROWS", &rows)).expect("a scene");
+
+    let mut stage = Stage::open(
+        &gpu,
+        &scratch.path("scene.toml"),
+        &scratch.folders(),
+        Game::default(),
+    )
+    .expect("a scene");
+
+    for lighting in [Lighting::Traced, Lighting::Rasterized] {
+        stage.lit_by(Some(lighting));
+
+        captured(&gpu, &mut stage, &capture_of(&into)).expect("a capture");
+
+        let (_, pixels) = shown(&into);
+        let nearest = bled_green(&pixels, [-2.3, -0.7]);
+        let smooth = bled_green(&pixels, [0.7, 2.3]);
+
+        assert!(
+            nearest < 0.02,
+            "{lighting:?}: a tile read nearest from afar took {nearest} of its red in green"
+        );
+        assert!(
+            smooth > 0.05,
+            "{lighting:?}: a tile read smooth from afar took only {smooth} of its red in green"
         );
     }
 

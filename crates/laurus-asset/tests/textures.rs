@@ -4,8 +4,8 @@ use imgio::{
     basis::{BasisCodec, BasisEncodeOptions},
     ktx2::{BasisKtx2Options, encode_basis},
 };
-use laurus_asset::{Edged, Error, Part, Role, Texture, Unsupported, decoded};
-use laurus_core::{Edge, Edges};
+use laurus_asset::{Edged, Error, Model, Part, Role, Texture, Unsupported, decoded};
+use laurus_core::{Edge, Edges, Filter, Sampling};
 use serde_json::{Value, json};
 
 use crate::importing::{Bench, picture, square};
@@ -14,6 +14,8 @@ const CLAMPED: u32 = 33_071;
 const MIRRORED: u32 = 33_648;
 const REPEATED: u32 = 10_497;
 const CLAMPED_AS_LONG_AGO: u32 = 10_496;
+const NEAREST: u32 = 9_728;
+const SMOOTHED: u32 = 9_729;
 
 fn wrapped(samplers: Value, of_each: [Option<usize>; 3]) -> String {
     square(|document| {
@@ -31,11 +33,24 @@ fn wrapped(samplers: Value, of_each: [Option<usize>; 3]) -> String {
     })
 }
 
+fn used(model: &Model, place: Option<u32>) -> Edged {
+    let place = place.expect("a texture") as usize;
+
+    match place.checked_sub(model.textures.len()) {
+        Some(edged) => model.edged[edged],
+
+        None => Edged {
+            texture: place as u32,
+            sampling: Sampling::SMOOTH_AND_REPEATED,
+        },
+    }
+}
+
 #[test]
 fn each_use_of_a_texture_goes_on_past_its_edges_as_its_sampler_says() {
     let bench = Bench::set_up();
     let samplers = json!([
-        { "wrapS": CLAMPED, "wrapT": MIRRORED, "magFilter": 9728 },
+        { "wrapS": CLAMPED, "wrapT": MIRRORED, "magFilter": SMOOTHED },
         { "wrapS": REPEATED },
         { "wrapT": CLAMPED },
     ]);
@@ -55,25 +70,80 @@ fn each_use_of_a_texture_goes_on_past_its_edges_as_its_sampler_says() {
         .model(&wrapped(samplers, [Some(1), None, Some(1)]))
         .expect("a model");
 
-    let of = |place: Option<u32>| {
-        let place = place.expect("a texture") as usize;
-
-        match place.checked_sub(model.textures.len()) {
-            Some(edged) => model.edged[edged],
-
-            None => Edged {
-                texture: place as u32,
-                edges: Edges::REPEATED,
-            },
-        }
-    };
     let material = model.materials[0];
 
-    assert_eq!(of(material.colour.texture).edges, held_and_mirrored);
-    assert_eq!(of(material.glow.texture).edges, held_down);
+    assert_eq!(
+        used(&model, material.colour.texture).sampling,
+        Sampling {
+            edges: held_and_mirrored,
+            filter: Filter::Smooth,
+        }
+    );
+    assert_eq!(
+        used(&model, material.glow.texture).sampling,
+        Sampling {
+            edges: held_down,
+            filter: Filter::Smooth,
+        }
+    );
     assert_eq!(model.edged.len(), 2);
     assert_eq!(model.textures, alike.textures);
     assert!(alike.edged.is_empty());
+}
+
+#[test]
+fn a_texture_whose_sampler_magnifies_it_to_the_nearest_texel_is_read_nearest_and_kept_once() {
+    let bench = Bench::set_up();
+    let samplers = json!([
+        { "magFilter": NEAREST, "minFilter": 9_986 },
+        { "magFilter": SMOOTHED },
+        { "magFilter": NEAREST, "wrapS": CLAMPED },
+    ]);
+
+    let model = bench
+        .model(&wrapped(samplers.clone(), [Some(0), Some(2), Some(1)]))
+        .expect("a model");
+    let smooth = bench
+        .model(&wrapped(samplers, [Some(1), None, None]))
+        .expect("a model");
+
+    let material = model.materials[0];
+    let colour = used(&model, material.colour.texture);
+    let glow = used(&model, material.glow.texture);
+    let laurus_asset::Surface::MetalAndRoughness {
+        texture: Some((surface, _)),
+        ..
+    } = material.surface
+    else {
+        panic!("{:?}", material.surface);
+    };
+    let surface = used(&model, Some(surface));
+
+    assert_eq!(
+        colour.sampling,
+        Sampling {
+            edges: Edges::REPEATED,
+            filter: Filter::Nearest,
+        }
+    );
+    assert_eq!(glow.sampling, Sampling::SMOOTH_AND_REPEATED);
+    assert_eq!(
+        surface.sampling,
+        Sampling {
+            edges: Edges {
+                across: Edge::Held,
+                down: Edge::Repeated,
+            },
+            filter: Filter::Nearest,
+        }
+    );
+    assert_eq!(
+        colour.texture,
+        used(&smooth, smooth.materials[0].colour.texture).texture
+    );
+    assert_eq!(model.edged.len(), 2);
+    assert_eq!(model.textures, smooth.textures);
+    assert!(smooth.edged.is_empty());
 }
 
 #[test]

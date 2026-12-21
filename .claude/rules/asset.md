@@ -267,13 +267,18 @@ of a processor's time on Intel's curtains alone.
 - **Texels are halved in linear light**, colour weighted by its alpha so what is cut away does not
   bleed in, normals made unit again, and a cut-out keeps the share of it that is kept at every
   level (`a_coarse_level_covers_as_much_as_the_finest`), so foliage does not thin with distance.
-- **How a texture goes on past its edges is said once a pair** (`Edged`): a model's textures are named once each, and
-  `Model::edged` follows them with one of those by its place and the `Edges` it is used by, so a material counts through
-  both and a picture clamped here and repeated there is kept and loaded once
-  (`a_texture_used_past_its_edges_in_two_ways_is_kept_once`). Any use a material gains has edges without asking. What
-  repeats is not listed, and a model stored before has none (`with_textures_that_repeat`). A document that wraps by a
-  number glTF does not know is refused (`Unsupported::Wrap`), as is one that names no sampler it holds. Its filters are passed over:
-  all is smooth (`render.md`). Coordinates are never brought back between zero and one, which would undo it.
+- **How a texture is read is said once a pair** (`Edged`): a model's textures are named once each, and `Model::edged`
+  follows them with one of those by its place and the `Sampling` it is used by, its `Edges` and its `Filter`, so a
+  material counts through both and a picture clamped here and repeated there, or smooth here and nearest there, is kept
+  and loaded once (`a_texture_used_past_its_edges_in_two_ways_is_kept_once`). Any use a material gains is read so
+  without asking. What repeats smoothly is not listed, and a model stored before has none (`with_textures_that_repeat`).
+  The pair is stored as one byte, the number of its `Sampling`, and a smooth one keeps the number its edges had alone,
+  so what was stored before textures could be read nearest reads as it did with no step of its own. A document that
+  wraps by a number glTF does not know is refused (`Unsupported::Wrap`), as is one that names no sampler it holds.
+- **A sampler whose `magFilter` is `NEAREST` is read nearest** (`FILTERED_TO_THE_NEAREST`,
+  `a_texture_whose_sampler_magnifies_it_to_the_nearest_texel_is_read_nearest_and_kept_once`); any other, or none, is
+  smooth. Its `minFilter` is passed over: what is read nearest is nearest at every level, as `render.md` says, and
+  levels are always made. Coordinates are never brought back between zero and one, which would undo the edges.
 - **What is not already compressed is, in pure Rust** (`block.rs`): colour in BC7, each block in the
   mode that serves it (below), normals in two independent channels of BC5 with the third derived, and
   roughness and metalness in BC5, where they cannot pull on each other. Intel's Sponza, 80

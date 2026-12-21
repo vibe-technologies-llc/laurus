@@ -1,10 +1,14 @@
-use glam::{DVec2, DVec3, Mat3, Vec3};
+use glam::{DVec2, DVec3, Mat3, Vec2, Vec3};
 use laurus_core::BYTES_OF_A_CORNER;
 use laurus_scene::{Sprite, Standing, Tiles};
 
 use super::{
-    HELD_BEYOND_THE_EDGES, PLACED_BEYOND_THE_EDGES, reach_of_a_sprite, sprite_placed,
-    tiled::{Chunks, TILES_A_CHUNK, Tileset, cut, quad},
+    HELD_BEYOND_THE_EDGES, PLACED_BEYOND_THE_EDGES, reach_of_a_sprite, size_of_a_sprite,
+    sprite_placed,
+    tiled::{
+        Chunks, LEAST_TEXELS_ACROSS_A_TILE, TILES_A_CHUNK, Tileset, cut,
+        levels_keeping_tiles_apart, quad,
+    },
 };
 
 fn a_map(wide: usize, high: usize) -> Tiles {
@@ -93,11 +97,7 @@ fn a_turned_tilemap_is_seen_in_its_own_grid() {
 #[test]
 fn a_chunk_is_two_triangles_a_tile_and_says_which_tiles_its_set_lacks() {
     let tiles = Tiles::read("0 1 .\n. 9 3\n").expect("a grid");
-    let tileset = Tileset {
-        wide: 64,
-        high: 32,
-        pixels: 16,
-    };
+    let tileset = Tileset::smooth(64, 32, 16);
 
     let chunk = cut(&tiles, 2.0, tileset, [0, 0]).expect("a chunk");
     let none = cut(&tiles, 2.0, tileset, [1, 0]);
@@ -163,16 +163,17 @@ fn a_flipped_sprite_reads_its_picture_mirrored_and_its_relief_the_same_way_up() 
 #[test]
 fn a_sprite_stands_by_its_pivot_as_large_as_it_says_and_before_what_is_on_a_lower_layer() {
     let sprite = Sprite {
-        wide: 2.0,
-        high: 3.0,
+        wide: Some(2.0),
+        high: Some(3.0),
         pivot_up: 0.0,
         layer: 4,
         ..Sprite::default()
     };
     let standing = standing_at(DVec3::new(5.0, 1.0, 0.0));
 
-    let (at, turned) = sprite_placed(&sprite, &standing);
-    let [least, most] = reach_of_a_sprite(&sprite);
+    let size = size_of_a_sprite(&sprite, 0.25);
+    let (at, turned) = sprite_placed(&sprite, size, &standing);
+    let [least, most] = reach_of_a_sprite(&sprite, size);
 
     let feet = at + (turned * Vec3::new(0.0, -0.5, 0.0)).as_dvec3();
 
@@ -183,4 +184,80 @@ fn a_sprite_stands_by_its_pivot_as_large_as_it_says_and_before_what_is_on_a_lowe
     assert!((turned * Vec3::ONE - Vec3::new(2.0, 3.0, 1.0)).length() < 1e-6);
     assert_eq!(least, Vec3::new(-1.0, 0.0, 0.0));
     assert_eq!(most, Vec3::new(1.0, 3.0, 0.0));
+}
+
+#[test]
+fn a_sprite_without_a_size_takes_its_pictures_proportions_from_the_side_it_says() {
+    let unsaid = Sprite::default();
+    let high = Sprite {
+        high: Some(3.0),
+        ..Sprite::default()
+    };
+    let wide = Sprite {
+        wide: Some(3.0),
+        ..Sprite::default()
+    };
+
+    assert_eq!(size_of_a_sprite(&unsaid, 2.0), Vec2::new(2.0, 1.0));
+    assert_eq!(size_of_a_sprite(&unsaid, 0.5), Vec2::new(0.5, 1.0));
+    assert_eq!(size_of_a_sprite(&high, 0.5), Vec2::new(1.5, 3.0));
+    assert_eq!(size_of_a_sprite(&wide, 0.5), Vec2::new(3.0, 6.0));
+}
+
+#[test]
+fn a_tileset_read_nearest_keeps_only_the_levels_whose_texels_never_cross_a_tile() {
+    let kept = levels_keeping_tiles_apart(16, [64, 32], 7);
+    let odd = levels_keeping_tiles_apart(16, [48, 40], 6);
+    let few = levels_keeping_tiles_apart(16, [64, 32], 2);
+    let uneven = levels_keeping_tiles_apart(16, [34, 32], 6);
+    let small = levels_keeping_tiles_apart(LEAST_TEXELS_ACROSS_A_TILE, [8, 8], 4);
+
+    assert_eq!(kept, 3);
+    assert_eq!(16 >> (kept - 1), LEAST_TEXELS_ACROSS_A_TILE);
+    assert_eq!(odd, 3);
+    assert_eq!(few, 2);
+    assert_eq!(uneven, 2);
+    assert_eq!(small, 1);
+}
+
+#[test]
+fn a_tile_read_nearest_is_inset_by_a_share_of_its_coarsest_texel_and_never_reaches_its_neighbour() {
+    let tiles = Tiles::read("0 1\n2 3\n").expect("a grid");
+    let smooth = Tileset::smooth(32, 32, 16);
+    let nearest = Tileset::nearest(32, 32, 16, levels_keeping_tiles_apart(16, [32, 32], 6));
+
+    let reads = |tileset: Tileset| {
+        let chunk = cut(&tiles, 1.0, tileset, [0, 0]).expect("a chunk");
+
+        chunk
+            .corners
+            .as_chunks::<BYTES_OF_A_CORNER>()
+            .0
+            .iter()
+            .map(|bytes| Vec2::from(chunk.grid.unpacked(bytes).at) * 32.0)
+            .collect::<Vec<_>>()
+    };
+    let inset = |reads: &[Vec2]| {
+        reads
+            .iter()
+            .flat_map(|at| [at.x, at.y])
+            .map(|texel| {
+                let within = texel.rem_euclid(16.0);
+
+                within.min(16.0 - within)
+            })
+            .fold(f32::INFINITY, f32::min)
+    };
+
+    let [smooth, nearest] = [reads(smooth), reads(nearest)];
+    let coarsest = 4.0;
+
+    assert!((inset(&smooth) - 0.5).abs() < 1e-3, "{}", inset(&smooth));
+    assert!(inset(&nearest) > 0.0, "{}", inset(&nearest));
+    assert!(
+        inset(&nearest) * 64.0 / coarsest > 0.99,
+        "{}",
+        inset(&nearest)
+    );
+    assert!(inset(&nearest) < 0.1, "{}", inset(&nearest));
 }

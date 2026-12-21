@@ -16,15 +16,15 @@ use std::{
 };
 
 use glam::{Affine3A, Mat4, Quat, Vec3};
-use laurus_core::{Coding, Edge, Edges};
+use laurus_core::{Coding, Edge, Edges, Filter, Sampling};
 use rayon::prelude::*;
 
 use self::{
     data::{Data, Source, json_of},
     document::{
-        AlphaMode, Document, INDEX_OF_GLASS, LightKind, Node, NodeLight, Specular,
-        TextureExtensions, TextureInfo, Volume, WRAPPED_BY_HOLDING, WRAPPED_BY_MIRRORING,
-        WRAPPED_BY_REPEATING, Wraps,
+        AlphaMode, Document, FILTERED_TO_THE_NEAREST, INDEX_OF_GLASS, LightKind, Node, NodeLight,
+        Specular, TextureExtensions, TextureInfo, TextureSampler, Volume, WRAPPED_BY_HOLDING,
+        WRAPPED_BY_MIRRORING, WRAPPED_BY_REPEATING,
     },
     instanced::Instancer,
     laying::Layings,
@@ -81,7 +81,7 @@ struct Kept {
 struct Pictures {
     names: Vec<[u8; BYTES_OF_A_NAME]>,
     edged: Vec<Edged>,
-    kept: BTreeMap<(usize, Role, Edges), Kept>,
+    kept: BTreeMap<(usize, Role, Sampling), Kept>,
 }
 
 struct Stands {
@@ -182,22 +182,36 @@ fn edge_of(wrapped: u32) -> Result<Edge> {
     }
 }
 
-fn edges_of(document: &Document, texture: TextureInfo) -> Result<Edges> {
+const fn filter_of(magnified: Option<u32>) -> Filter {
+    match magnified {
+        Some(FILTERED_TO_THE_NEAREST) => Filter::Nearest,
+        _ => Filter::Smooth,
+    }
+}
+
+fn sampling_of(document: &Document, texture: TextureInfo) -> Result<Sampling> {
     let Some(index) = document
         .textures
         .get(texture.index)
         .and_then(|held| held.sampler)
     else {
-        return Ok(Edges::REPEATED);
+        return Ok(Sampling::SMOOTH_AND_REPEATED);
     };
-    let Wraps { across, down } = document.samplers.get(index).ok_or(Error::Missing {
+    let TextureSampler {
+        across,
+        down,
+        magnified,
+    } = document.samplers.get(index).ok_or(Error::Missing {
         part: Part::TextureSampler,
         index,
     })?;
 
-    Ok(Edges {
-        across: edge_of(*across)?,
-        down: edge_of(*down)?,
+    Ok(Sampling {
+        edges: Edges {
+            across: edge_of(*across)?,
+            down: edge_of(*down)?,
+        },
+        filter: filter_of(*magnified),
     })
 }
 
@@ -226,7 +240,7 @@ impl Pictures {
                 Ok((
                     image_of(data.document, texture)?,
                     role,
-                    edges_of(data.document, texture)?,
+                    sampling_of(data.document, texture)?,
                 ))
             })
             .collect::<Result<BTreeSet<_>>>()?;
@@ -273,13 +287,13 @@ impl Pictures {
         let mut edged = Vec::new();
         let mut kept = BTreeMap::new();
 
-        for (image, role, edges) in asked {
+        for (image, role, sampling) in asked {
             let (texture, coding, least_alpha) = cooked[&(image, role)];
 
-            let place = if edges == Edges::REPEATED {
+            let place = if sampling == Sampling::SMOOTH_AND_REPEATED {
                 texture
             } else {
-                let asked = Edged { texture, edges };
+                let asked = Edged { texture, sampling };
 
                 let at = edged.iter().position(|held| *held == asked);
                 let at = at.unwrap_or_else(|| {
@@ -292,7 +306,7 @@ impl Pictures {
             };
 
             kept.insert(
-                (image, role, edges),
+                (image, role, sampling),
                 Kept {
                     place,
                     coding,
@@ -314,9 +328,9 @@ impl Pictures {
             return Ok(None);
         };
         let image = image_of(document, texture)?;
-        let edges = edges_of(document, texture)?;
+        let sampling = sampling_of(document, texture)?;
 
-        Ok(self.kept.get(&(image, role, edges)))
+        Ok(self.kept.get(&(image, role, sampling)))
     }
 }
 

@@ -8,11 +8,11 @@ struct Asked
     float each;
 };
 
-static const uint WAYS_PAST_THE_EDGES = 9;
+static const uint WAYS_A_TEXTURE_IS_READ = 18;
 
 [[vk::binding(0, 0)]] RWTexture2D<float4> shown;
 [[vk::binding(0, 1)]] Texture2D<float4> textures[];
-[[vk::binding(1, 1)]] SamplerState samplers[WAYS_PAST_THE_EDGES];
+[[vk::binding(1, 1)]] SamplerState samplers[WAYS_A_TEXTURE_IS_READ];
 [[vk::push_constant]] Asked asked;
 
 [shader("compute")]

@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use laurus_core::{Edge, Edges};
+use laurus_core::{Edge, Edges, Filter, Sampling};
 use laurus_platform::Size;
 use laurus_vk::{
     BYTES_OF_A_COUNT, BYTES_OF_A_WRITTEN_DRAW, Bend, Bending, Bottom, Bottoms, Compute, Counted,
@@ -939,6 +939,47 @@ const fn texel_past(edge: Edge, at: i32, of: i32) -> i32 {
     }
 }
 
+fn numbered_texture(bench: &Bench, across: i32) -> Texture {
+    let numbered: Vec<u8> = (0..across * across)
+        .flat_map(|texel| [texel as u8 * 16, 0, 0, 255])
+        .collect();
+    let mut load = Load::new(&bench.device);
+
+    let texture = plain(
+        &mut load,
+        &[&numbered],
+        Size {
+            width: across as u32,
+            height: across as u32,
+        },
+    )
+    .expect("a texture");
+
+    load.finish().expect("a load that landed");
+
+    texture
+}
+
+fn read_through(bench: &mut Bench, pipeline: &Compute, asked: &Asked) -> Vec<[f32; 4]> {
+    let size = Size {
+        width: asked.across,
+        height: asked.down,
+    };
+    let mut graph = Graph::new();
+
+    let blank = graph.picture(size, Format::FourFloats);
+    let shown = graph
+        .compute(pipeline, size, &asked.bytes())
+        .writes(edged::bound::SHOWN, blank);
+    let reading = graph.read(shown);
+
+    bench
+        .recorder
+        .run(graph)
+        .expect("a graph that ran")
+        .pixels(reading)
+}
+
 #[test]
 fn a_texture_goes_on_past_each_of_its_edges_as_its_sampler_says() {
     const ACROSS: i32 = 4;
@@ -952,62 +993,91 @@ fn a_texture_goes_on_past_each_of_its_edges_as_its_sampler_says() {
 
     let pipeline =
         Compute::new(&bench.device, &edged::PROGRAM, &edged::COMPUTE_MAIN).expect("a pipeline");
-    let numbered: Vec<u8> = (0..ACROSS * ACROSS)
-        .flat_map(|texel| [texel as u8 * 16, 0, 0, 255])
-        .collect();
-    let mut load = Load::new(&bench.device);
+    let texture = numbered_texture(&bench, ACROSS);
 
-    let texture = plain(
-        &mut load,
-        &[&numbered],
-        Size {
-            width: ACROSS as u32,
-            height: ACROSS as u32,
-        },
-    )
-    .expect("a texture");
-
-    load.finish().expect("a load that landed");
-
-    for edges in Edges::all() {
-        let size = Size {
-            width: SEEN as u32,
-            height: SEEN as u32,
-        };
+    for sampling in Sampling::all() {
         let asked = Asked {
             texture: texture.slot(),
-            edges: u32::from(edges.number()),
-            across: size.width,
-            down: size.height,
+            edges: u32::from(sampling.number()),
+            across: SEEN as u32,
+            down: SEEN as u32,
             begins: -2.0,
             each: 1.0 / ACROSS as f32,
         };
-        let mut graph = Graph::new();
 
-        let blank = graph.picture(size, Format::FourFloats);
-        let shown = graph
-            .compute(&pipeline, size, &asked.bytes())
-            .writes(edged::bound::SHOWN, blank);
-        let reading = graph.read(shown);
-        let pixels = bench
-            .recorder
-            .run(graph)
-            .expect("a graph that ran")
-            .pixels(reading);
+        let pixels = read_through(&mut bench, &pipeline, &asked);
 
         for (at, pixel) in (0..SEEN * SEEN).zip(&pixels) {
-            let across = texel_past(edges.across, at % SEEN - ACROSS * 2, ACROSS);
-            let down = texel_past(edges.down, at / SEEN - ACROSS * 2, ACROSS);
+            let across = texel_past(sampling.edges.across, at % SEEN - ACROSS * 2, ACROSS);
+            let down = texel_past(sampling.edges.down, at / SEEN - ACROSS * 2, ACROSS);
 
             let wanted = ((down * ACROSS + across) * 16) as f32 / 255.0;
 
             assert!(
                 (pixel[0] - wanted).abs() < 1e-3,
-                "{edges:?} at {at}: {} against {wanted}",
+                "{sampling:?} at {at}: {} against {wanted}",
                 pixel[0]
             );
         }
     }
+
+    drop((texture, pipeline));
+    bench.heard_nothing();
+}
+
+#[test]
+fn a_texture_read_nearest_shows_each_texel_whole_where_a_smooth_one_blends_its_neighbours() {
+    const ACROSS: i32 = 4;
+    const READS_A_TEXEL: i32 = 4;
+    const SEEN: i32 = ACROSS * READS_A_TEXEL;
+
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let mut bench = Bench::set_up();
+
+    let pipeline =
+        Compute::new(&bench.device, &edged::PROGRAM, &edged::COMPUTE_MAIN).expect("a pipeline");
+    let texture = numbered_texture(&bench, ACROSS);
+    let read = |filter: Filter| Asked {
+        texture: texture.slot(),
+        edges: u32::from(
+            Sampling {
+                edges: Edges::REPEATED,
+                filter,
+            }
+            .number(),
+        ),
+        across: SEEN as u32,
+        down: SEEN as u32,
+        begins: 0.0,
+        each: 1.0 / SEEN as f32,
+    };
+
+    let nearest = read_through(&mut bench, &pipeline, &read(Filter::Nearest));
+    let smooth = read_through(&mut bench, &pipeline, &read(Filter::Smooth));
+
+    let whole = |at: i32| {
+        let [across, down] = [at % SEEN, at / SEEN].map(|side| side / READS_A_TEXEL);
+
+        ((down * ACROSS + across) * 16) as f32 / 255.0
+    };
+    let blended = (0..SEEN * SEEN)
+        .zip(&smooth)
+        .filter(|(at, pixel)| (pixel[0] - whole(*at)).abs() > 1e-2)
+        .count();
+
+    for (at, pixel) in (0..SEEN * SEEN).zip(&nearest) {
+        assert!(
+            (pixel[0] - whole(at)).abs() < 1e-3,
+            "at {at}: {} against {}",
+            pixel[0],
+            whole(at)
+        );
+    }
+
+    assert!(blended > smooth.len() / 2, "{blended} of {}", smooth.len());
 
     drop((texture, pipeline));
     bench.heard_nothing();

@@ -176,9 +176,8 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   (`asset.md`). Left: cooked files in chunks so they stream, and the authored text formats beyond
   the first. Hans's header had no type and one global version, and a changed component vanished
   from every scene.
-- [M] **Import, further.** glTF is read, with textures in KTX2 and WebP, each going on past its edges as asked, and instances of a
-  mesh (`asset.md`). Left: textures smoothed to the nearest texel where a sampler asks, since every one is filtered; variants of a material
-  chosen in a scene; clips that move more than joints (`KHR_animation_pointer`); transmission and the colour of diffuse transmission by
+- [M] **Import, further.** glTF is read, with textures in KTX2 and WebP, each going on past its edges and filtered as asked, and instances of a
+  mesh (`asset.md`). Left: variants of a material chosen in a scene; clips that move more than joints (`KHR_animation_pointer`); transmission and the colour of diffuse transmission by
   texture, which want two more words in the material the GPU reads and a second diffuse colour in the G-buffer; KTX2 for panels and
   icons; images that are not glTF's with their colour tags read, and chromatic adaptation for a source whose white is not the working
   space's; fonts. Pure-Rust readers throughout (hans imported models through a C++ library).
@@ -365,9 +364,9 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 ## 2D
 
 - [L] **A 2D mode, further.** A flat scene with sprites and tilemaps, seen straight on, lit both ways and placed and
-  moved in the editor's plane is built (`2d.md`). Left: physics in a plane, bodies and the walk held to it; painting
-  tiles in the editor from a palette of the set; flat shapes; sprites played from sheets of frames; fog, murk and
-  clouds measured from the plane rather than from the far eye; sprites followed by their ticks as models are, not
-  looked at every frame; pixel art read nearest and not filtered, with mip levels that keep a tile from bleeding into
-  its neighbour; a placed sprite sized by its picture's own proportions; and a view that keeps a height of its own.
+  moved in the editor's plane, with pixel art read nearest and sprites sized by their pictures, is built (`2d.md`).
+  Left: physics in a plane, bodies and the walk held to it; painting tiles in the editor from a palette of the set; flat
+  shapes; sprites played from sheets of frames; fog, murk and clouds measured from the plane rather than from the far
+  eye; sprites followed by their ticks as models are, not looked at every frame; and a view that keeps a height of its
+  own.
 

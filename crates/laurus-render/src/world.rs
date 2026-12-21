@@ -11,7 +11,8 @@ use std::{
 use glam::Vec3;
 use laurus_color::Primaries;
 use laurus_core::{
-    BYTES_OF_A_CORNER, BYTES_OF_A_HOLD, Besides, Coding, Edges, Grid, MOST_SETS_BESIDE, Sets,
+    BYTES_OF_A_CORNER, BYTES_OF_A_HOLD, Besides, Coding, Edges, Filter, Grid, MOST_SETS_BESIDE,
+    Sampling, Sets,
 };
 use laurus_platform::Size;
 use laurus_vk::{
@@ -49,8 +50,8 @@ const GROUND: u32 = 128;
 const WAVES: u32 = 256;
 const REFLECTS_IN_COLOUR: u32 = 512;
 const SETS_FROM: u32 = 10;
-const EDGES_FROM: u32 = 28;
-const BITS_OF_THE_SLOT: u32 = (1 << EDGES_FROM) - 1;
+const SAMPLING_FROM: u32 = 27;
+const BITS_OF_THE_SLOT: u32 = (1 << SAMPLING_FROM) - 1;
 const NOTHING_BESIDE: u32 = u32::MAX;
 
 pub const INDEX_OF_GLASS: f32 = 1.5;
@@ -62,7 +63,7 @@ const LEAST_METRES: f64 = 1e-6;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct TextureId {
     index: u32,
-    edges: Edges,
+    sampling: Sampling,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -312,7 +313,23 @@ impl Drop for MaterialNumber {
 
 impl TextureId {
     pub const fn past_its_edges(self, edges: Edges) -> Self {
-        Self { edges, ..self }
+        Self {
+            sampling: Sampling {
+                edges,
+                filter: self.sampling.filter,
+            },
+            ..self
+        }
+    }
+
+    pub const fn filtered(self, filter: Filter) -> Self {
+        Self {
+            sampling: Sampling {
+                edges: self.sampling.edges,
+                filter,
+            },
+            ..self
+        }
     }
 }
 
@@ -393,10 +410,10 @@ fn brightest_of(colour: [f32; 3]) -> f32 {
 }
 
 fn slot_among(textures: &[Texture], texture: Option<TextureId>) -> Result<u32> {
-    texture.map_or(Ok(NO_TEXTURE), |TextureId { index, edges }| {
+    texture.map_or(Ok(NO_TEXTURE), |TextureId { index, sampling }| {
         textures
             .get(index as usize)
-            .map(|texture| texture.slot() | u32::from(edges.number()) << EDGES_FROM)
+            .map(|texture| texture.slot() | u32::from(sampling.number()) << SAMPLING_FROM)
             .ok_or(Error::NotOfThisWorld { index })
     })
 }
@@ -693,7 +710,7 @@ impl Loader {
         Ok((first..self.textures.len())
             .map(|index| TextureId {
                 index: index as u32,
-                edges: Edges::REPEATED,
+                sampling: Sampling::SMOOTH_AND_REPEATED,
             })
             .collect())
     }

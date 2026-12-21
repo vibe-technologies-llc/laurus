@@ -1,7 +1,7 @@
 use std::{mem, slice, sync::Arc};
 
 use ash::vk;
-use laurus_core::{Edge, Edges};
+use laurus_core::{Edge, Edges, Filter, Sampling};
 use parking_lot::Mutex;
 
 use crate::{
@@ -32,7 +32,7 @@ impl Sampler {
     pub(crate) fn created(self, device: &ash::Device) -> Result<vk::Sampler> {
         match self {
             Self::SmoothHeldAtTheEdge => made(device, &smooth_past(HELD)),
-            Self::SmoothRepeated => of_a_texture(device, Edges::REPEATED),
+            Self::SmoothRepeated => of_a_texture(device, Sampling::SMOOTH_AND_REPEATED),
         }
     }
 }
@@ -60,13 +60,23 @@ fn made(device: &ash::Device, asked: &vk::SamplerCreateInfo<'_>) -> Result<vk::S
     unsafe { device.create_sampler(asked, None) }.map_err(Op::CreatingASampler.failed())
 }
 
-pub fn of_a_texture(device: &ash::Device, edges: Edges) -> Result<vk::Sampler> {
-    made(
-        device,
-        &smooth_past(edges)
-            .anisotropy_enable(true)
-            .max_anisotropy(ANISOTROPY),
-    )
+fn nearest_past(edges: Edges) -> vk::SamplerCreateInfo<'static> {
+    smooth_past(edges)
+        .mag_filter(vk::Filter::NEAREST)
+        .min_filter(vk::Filter::NEAREST)
+}
+
+pub fn of_a_texture(device: &ash::Device, sampling: Sampling) -> Result<vk::Sampler> {
+    match sampling.filter {
+        Filter::Smooth => made(
+            device,
+            &smooth_past(sampling.edges)
+                .anisotropy_enable(true)
+                .max_anisotropy(ANISOTROPY),
+        ),
+
+        Filter::Nearest => made(device, &nearest_past(sampling.edges)),
+    }
 }
 
 pub fn is_the_table_of_textures(binding: &Binding) -> bool {
@@ -76,7 +86,7 @@ pub fn is_the_table_of_textures(binding: &Binding) -> bool {
 }
 
 fn is_how_textures_go_on(binding: &Binding) -> bool {
-    binding.count == Count::Many(u32::from(Edges::COUNT))
+    binding.count == Count::Many(u32::from(Sampling::COUNT))
         && binding.kind == Kind::Sampler
         && binding.binding == texture::SAMPLERS_AT
 }

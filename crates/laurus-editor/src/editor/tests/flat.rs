@@ -74,8 +74,10 @@ fn a_picture_placed_in_a_flat_scene_is_a_sprite_standing_in_its_plane() {
     let [x, y, z] = driven.place("crate").at;
 
     assert_eq!(
-        placed.part::<Sprite>().map(|sprite| sprite.picture),
-        Some("crate.png".to_owned())
+        placed
+            .part::<Sprite>()
+            .map(|sprite| (sprite.picture, sprite.wide, sprite.high)),
+        Some(("crate.png".to_owned(), None, None))
     );
     assert!(x.abs() < 0.05 && y.abs() < 0.05, "{x} {y}");
     assert_eq!(z, 0.0);

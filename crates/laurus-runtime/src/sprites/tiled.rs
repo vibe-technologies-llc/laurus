@@ -3,8 +3,11 @@ use laurus_core::{Corner, Grid};
 use laurus_scene::{Standing, Tiles};
 
 pub const TILES_A_CHUNK: u32 = 16;
+pub const LEAST_TEXELS_ACROSS_A_TILE: u32 = 4;
 const TWO_TRIANGLES: [u32; 6] = [0, 1, 2, 0, 2, 3];
 const MOST_CHUNKS_WITHOUT_A_SIGHT: u32 = 64;
+const TEXELS_INSET_WHEN_SMOOTH: f32 = 0.5;
+const COARSEST_TEXELS_INSET_WHEN_NEAREST: f32 = 1.0 / 64.0;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Seen {
@@ -18,11 +21,12 @@ pub struct Chunks {
     pub to: [u32; 2],
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Tileset {
     pub wide: u32,
     pub high: u32,
     pub pixels: u32,
+    pub inset: f32,
 }
 
 pub struct Cut {
@@ -117,7 +121,41 @@ pub fn chunk_at(metres: f32, [across, down]: [u32; 2]) -> Vec3 {
     Vec3::new(across as f32 * side, -(down as f32) * side, 0.0)
 }
 
+pub fn levels_keeping_tiles_apart(pixels: u32, [wide, high]: [u32; 2], levels: usize) -> usize {
+    let keeps_apart = |level: usize| {
+        let step = 1_u32.checked_shl(level as u32).unwrap_or(0);
+
+        step != 0
+            && [pixels, wide, high]
+                .iter()
+                .all(|side| side.is_multiple_of(step))
+            && pixels / step >= LEAST_TEXELS_ACROSS_A_TILE
+    };
+
+    1 + (1..levels).take_while(|level| keeps_apart(*level)).count()
+}
+
 impl Tileset {
+    pub const fn smooth(wide: u32, high: u32, pixels: u32) -> Self {
+        Self {
+            wide,
+            high,
+            pixels,
+            inset: TEXELS_INSET_WHEN_SMOOTH,
+        }
+    }
+
+    pub fn nearest(wide: u32, high: u32, pixels: u32, levels: usize) -> Self {
+        let coarsest = levels.saturating_sub(1) as i32;
+
+        Self {
+            wide,
+            high,
+            pixels,
+            inset: 2.0_f32.powi(coarsest) * COARSEST_TEXELS_INSET_WHEN_NEAREST,
+        }
+    }
+
     fn corners_of(&self, tile: u32) -> Option<[[f32; 2]; 2]> {
         let pixels = self.pixels.max(1);
         let [across, down] = [self.wide / pixels, self.high / pixels];
@@ -128,7 +166,7 @@ impl Tileset {
 
         let [column, row] = [tile % across, tile / across];
         let [wide, high] = [self.wide, self.high].map(|side| side as f32);
-        let inset = 0.5;
+        let inset = self.inset;
 
         let from = [
             (column * pixels) as f32 + inset,

@@ -881,17 +881,24 @@ replaced in the middle of play stalls nothing. A command buffer waits on the sam
   written once a texture has landed, and a slot nothing holds shows a white texel, so no number a
   shader can form reads a missing descriptor
   (`a_texture_is_sampled_by_its_slot_and_a_slot_let_go_is_white`).
-- **How a texture goes on past its edges belongs to its use, not to the texture** (`Edges`: across and
-  down, each `Repeated`, `Held` or `Mirrored`). The nine pairs are nine samplers made with the
-  device and fixed in the table's own set (`a_texture_goes_on_past_each_of_its_edges_as_its_sampler_says`),
-  and the number of a pair sits above the slot in the word a material holds (`EDGES_FROM`), put there by
-  `TextureId::past_its_edges`. `sampled` is the one place that reads the word, so a cut, a shadow ray and an outline
-  see the same edge as the surface
-  (`what_is_cut_past_the_edge_of_its_texture_is_cut_for_the_eye_and_for_the_light_alike`), and what swaps slots
-  swaps the bits of the slot alone. Repeating is number zero and costs nothing: over five runs in turn
-  Bistro's and Sponza's medians lay within 0.2 ms of the build without it, and picking the sampler by a branch was
-  no faster. **Every one of them is smooth**: a texture asking for its nearest texel is smoothed, as it would take nine samplers
-  more for what no photographed surface asks.
+- **How a texture is read belongs to its use, not to the texture** (`Sampling`): how it goes on past its edges
+  (`Edges`: across and down, each `Repeated`, `Held` or `Mirrored`) and how it is filtered (`Filter`: `Smooth` or
+  `Nearest`). The eighteen are eighteen samplers made with the device and fixed in the table's own set
+  (`a_texture_goes_on_past_each_of_its_edges_as_its_sampler_says`), and the number of one sits above the slot in the
+  word a material holds (`SAMPLING_FROM`), put there by `TextureId::past_its_edges` and `TextureId::filtered`. Five bits
+  hold it and the slot keeps twenty-seven, far above the most textures a table holds. `sampled` is the one place that
+  reads the word, so a cut, a shadow ray, an outline and the cascades' `holed` see the same edge and the same texels as
+  the surface (`what_is_cut_past_the_edge_of_its_texture_is_cut_for_the_eye_and_for_the_light_alike`), and what swaps
+  slots swaps the bits of the slot alone. Repeating smoothly is number zero and costs nothing: over five runs in turn
+  Bistro's and Sponza's medians lay within 0.2 ms of the build without it, and picking the sampler by a branch was no
+  faster.
+- **What is read nearest is nearest both ways and blended between levels**: magnified and minified it takes one
+  texel of a level, with no anisotropy, which a driver may otherwise filter across texels by, and it blends two
+  levels where it falls between them
+  (`a_texture_read_nearest_shows_each_texel_whole_where_a_smooth_one_blends_its_neighbours`). Minified smoothly, a
+  texel of a tileset would take in the tile beside it at every level coarser than its inset (`2d.md`); nearest, one
+  that lies inside a tile reads that tile at every level its texels keep apart. Levels are still made and blended, or
+  pixel art from afar would crawl. glTF's minifying filter is not followed for the same reason (`asset.md`).
 - **A bottom structure is compacted as it is loaded** (`Triangles` to `Bottom`), built in
   batches whose scratch memory is bounded. The first bytes of a vertex are its position, four
   normalised sixteen-bit integers, read by the build as they are stored; what undoes the

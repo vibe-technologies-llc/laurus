@@ -13,7 +13,7 @@ use crate::{
 };
 
 pub const TEXTURES_COOKED_AS: u32 = 5;
-pub const MODELS_COOKED_AS: u32 = 8;
+pub const MODELS_COOKED_AS: u32 = 9;
 
 const NOT_SAID: u32 = 0;
 const BYTES_OF_A_NUMBER: usize = 4;

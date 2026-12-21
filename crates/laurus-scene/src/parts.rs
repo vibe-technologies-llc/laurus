@@ -197,14 +197,15 @@ crate::part! {
         normals: String = String::new(), Kind::Text;
         glow: String = String::new(), Kind::Text;
         nits: f32 = 0.0, NITS;
-        wide: f32 = 1.0, Kind::number(1e-3, 1e5, "m");
-        high: f32 = 1.0, Kind::number(1e-3, 1e5, "m");
+        wide: Option<f32> = None, Kind::number(1e-3, 1e5, "m");
+        high: Option<f32> = None, Kind::number(1e-3, 1e5, "m");
         pivot_across: f32 = 0.5, SHARE;
         pivot_up: f32 = 0.5, SHARE;
         flips_across: bool = false, Kind::Flag;
         flips_up: bool = false, Kind::Flag;
         tint: [f32; 3] = [1.0; 3], Kind::Colour;
         layer: i32 = 0, LAYERS;
+        nearest: bool = false, Kind::Flag;
     }
 }
 
@@ -219,5 +220,6 @@ crate::part! {
         tiles: String = String::new(), Kind::Text;
         tint: [f32; 3] = [1.0; 3], Kind::Colour;
         layer: i32 = 0, LAYERS;
+        nearest: bool = false, Kind::Flag;
     }
 }

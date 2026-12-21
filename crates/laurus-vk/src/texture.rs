@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use ash::vk;
-use laurus_core::Edges;
+use laurus_core::Sampling;
 use laurus_platform::Size;
 
 use crate::{
@@ -144,8 +144,8 @@ impl Table {
         self.most = MOST_TEXTURES.min(offered);
         self.nothing = nothing;
 
-        for edges in Edges::all() {
-            self.samplers.push(binding::of_a_texture(device, edges)?);
+        for sampling in Sampling::all() {
+            self.samplers.push(binding::of_a_texture(device, sampling)?);
         }
 
         self.layout = self.layout_alike(device)?;
@@ -156,7 +156,7 @@ impl Table {
                 .descriptor_count(self.most),
             vk::DescriptorPoolSize::default()
                 .ty(vk::DescriptorType::SAMPLER)
-                .descriptor_count(u32::from(Edges::COUNT)),
+                .descriptor_count(u32::from(Sampling::COUNT)),
         ];
         let pooled = vk::DescriptorPoolCreateInfo::default()
             .flags(vk::DescriptorPoolCreateFlags::UPDATE_AFTER_BIND)

@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
 use laurus_core::{
-    BYTES_OF_A_CORNER, BYTES_OF_A_HOLD, Beside, Besides, Edges, Grid, Hold, MOST_SETS_BESIDE, Sets,
-    spot_of_a_corner,
+    BYTES_OF_A_CORNER, BYTES_OF_A_HOLD, Beside, Besides, Grid, Hold, MOST_SETS_BESIDE, Sampling,
+    Sets, spot_of_a_corner,
 };
 
 use crate::{
@@ -150,7 +150,7 @@ pub struct View {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Edged {
     pub texture: u32,
-    pub edges: Edges,
+    pub sampling: Sampling,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -498,7 +498,7 @@ fn read_each_or_none<T, R>(
 fn read_edged(reader: &mut Reader<'_>) -> Result<Edged> {
     Ok(Edged {
         texture: reader.number()?,
-        edges: Edges::numbered(reader.byte()?).ok_or_else(|| reader.unreadable())?,
+        sampling: Sampling::numbered(reader.byte()?).ok_or_else(|| reader.unreadable())?,
     })
 }
 
@@ -699,7 +699,7 @@ impl Model {
 
         writer.each(&self.edged, |writer, edged| {
             writer.number(edged.texture);
-            writer.byte(edged.edges.number());
+            writer.byte(edged.sampling.number());
         });
 
         writer.done()
@@ -838,8 +838,8 @@ pub mod tests {
     use std::sync::Arc;
 
     use laurus_core::{
-        BYTES_OF_A_CORNER, BYTES_OF_A_HOLD, Beside, Besides, Corner, Edge, Edges, Grid, Hold,
-        MOST_SETS_BESIDE, Sets, packed_spot, packed_tint,
+        BYTES_OF_A_CORNER, BYTES_OF_A_HOLD, Beside, Besides, Corner, Edge, Edges, Filter, Grid,
+        Hold, MOST_SETS_BESIDE, Sampling, Sets, packed_spot, packed_tint,
     };
 
     use super::{
@@ -981,9 +981,12 @@ pub mod tests {
             textures: vec![[7; 32], [8; 32]],
             edged: vec![Edged {
                 texture: 1,
-                edges: Edges {
-                    across: Edge::Held,
-                    down: Edge::Mirrored,
+                sampling: Sampling {
+                    edges: Edges {
+                        across: Edge::Held,
+                        down: Edge::Mirrored,
+                    },
+                    filter: Filter::Nearest,
                 },
             }],
             materials: vec![

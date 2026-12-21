@@ -11,6 +11,6 @@ pub use crate::{
     },
     coding::Coding,
     corner::{BYTES_OF_A_CORNER, Corner, Grid, across, spot_of_a_corner},
-    edges::{Edge, Edges},
+    edges::{Edge, Edges, Filter, Sampling},
     hold::{BYTES_OF_A_HOLD, Hold},
 };

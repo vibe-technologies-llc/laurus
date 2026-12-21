@@ -427,14 +427,14 @@ const FLAT: &str = r#"
 
     [entities.ground]
     place = { at = [-8, 4, -0.5] }
-    tilemap = { tileset = "tiles.png", normals = "tiles-normals.png", pixels = 32, metres = 0.5, layer = -1, tiles = """
+    tilemap = { tileset = "tiles.png", normals = "tiles-normals.png", pixels = 32, metres = 0.5, layer = -1, nearest = true, tiles = """
 0 1 1 2
 . 4 . 5
 """}
 
     [entities.lantern]
     place = { at = [1, 2, 0], roll = 15 }
-    sprite = { picture = "lantern.png", glow = "lantern-glow.png", nits = 40, wide = 0.5, high = 1.5, pivot_up = 0, flips_across = true, tint = [0.9, 0.8, 0.7], layer = 2 }
+    sprite = { picture = "lantern.png", glow = "lantern-glow.png", nits = 40, wide = 0.5, high = 1.5, pivot_up = 0, flips_across = true, tint = [0.9, 0.8, 0.7], layer = 2, nearest = true }
 "#;
 
 #[test]
@@ -464,16 +464,18 @@ fn a_flat_scene_its_sprites_and_tilemaps_go_through_a_world_and_back_to_the_same
             picture: "lantern.png".to_owned(),
             glow: "lantern-glow.png".to_owned(),
             nits: 40.0,
-            wide: 0.5,
-            high: 1.5,
+            wide: Some(0.5),
+            high: Some(1.5),
             pivot_up: 0.0,
             flips_across: true,
             tint: [0.9, 0.8, 0.7],
             layer: 2,
+            nearest: true,
             ..Sprite::default()
         }
     );
     assert_eq!((tilemap.pixels, tilemap.layer), (32, -1));
+    assert!(tilemap.nearest);
     assert_eq!((tiles.wide(), tiles.high()), (4, 2));
     assert_eq!([tiles.at(3, 0), tiles.at(2, 1)], [Some(2), None]);
     assert!(written.contains("0 1 1 2\n. 4 . 5\n"), "{written}");

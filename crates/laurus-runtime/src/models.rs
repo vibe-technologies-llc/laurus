@@ -208,8 +208,12 @@ pub fn textures_of(
         );
     }
 
-    for laurus_asset::Edged { texture, edges } in &model.edged {
-        textures.push(textures[*texture as usize].past_its_edges(*edges));
+    for laurus_asset::Edged { texture, sampling } in &model.edged {
+        textures.push(
+            textures[*texture as usize]
+                .past_its_edges(sampling.edges)
+                .filtered(sampling.filter),
+        );
     }
 
     Ok(textures)
