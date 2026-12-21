@@ -7,8 +7,9 @@ use std::{
 use laurus_color::ImageDescription;
 use laurus_platform::{Size, Window};
 use laurus_vk::{
-    Account, Acquired, Behind, Brand, Canvas, Carries, Complaints, Format, Graph, Pipeline,
-    Presented, Presents, Recorder, Sampler, Spot, Swapchain, Timed, Upscaler, Validation, Vendor,
+    Account, Acquired, Behind, Brand, Canvas, Carries, Complaints, Format, Generable, Generated,
+    Generator, Graph, Kept, Pipeline, Presented, Presents, Recorder, Sampler, Spot, Swapchain,
+    Timed, Upscaler, Validation, Vendor,
 };
 
 use crate::{
@@ -21,7 +22,7 @@ use crate::{
     footage::{Footage, screened_into},
     gpu::Gpu,
     likeness::{Likeness, LikenessId, Likenesses},
-    overlay::{Area, Cover, LIGHT, Layer, Under, unsignalled},
+    overlay::{Area, Cover, INK, LIGHT, Layer, Outlines, Under, unsignalled},
     painter::Painter,
     peeks::Peeks,
     shaders::{Display, Pattern, Screened, Waiting, pattern, screened, shown, waiting},
@@ -72,6 +73,14 @@ struct Underneath {
     developed: Developing,
 }
 
+struct Following {
+    recorder: Recorder,
+    world: Kept,
+    inked: Kept,
+    generated: u64,
+    pictures_a_frame: u32,
+}
+
 struct ForWorlds {
     painter: Painter,
     developed: Developing,
@@ -95,6 +104,7 @@ pub struct Renderer {
     peeks_at: Option<Spot>,
     sights: Sights,
     likenesses: Likenesses,
+    following: Following,
     display: Display,
     frames: u32,
     swapchain: Swapchain,
@@ -169,6 +179,13 @@ impl Renderer {
             peeks_at: None,
             sights: for_worlds.sights,
             likenesses: for_worlds.likenesses,
+            following: Following {
+                recorder: Recorder::new(gpu.device())?,
+                world: Kept::new(),
+                inked: Kept::new(),
+                generated: 0,
+                pictures_a_frame: 1,
+            },
             display: display_for(&ImageDescription::UNDESCRIBED).ok_or(Error::NoDisplay)?,
             frames: 0,
             swapchain,
@@ -344,6 +361,30 @@ impl Renderer {
         self.gpu.vendor()
     }
 
+    pub fn generate_with(&mut self, folder: &Path) -> Result<()> {
+        let generator = Generator::open(self.gpu.device(), folder)?;
+
+        self.painter.generate_with(Some(generator));
+
+        Ok(())
+    }
+
+    pub fn generate_no_frames(&mut self) {
+        self.painter.generate_with(None);
+    }
+
+    pub fn generated_by(&self) -> Option<&str> {
+        self.painter.generated_by()
+    }
+
+    pub const fn pictures_a_frame(&self) -> u32 {
+        self.following.pictures_a_frame
+    }
+
+    pub const fn frames_generated(&self) -> u64 {
+        self.following.generated
+    }
+
     fn fit(&mut self) -> Result<()> {
         if !self.stale && self.wanted == self.swapchain.size() {
             return Ok(());
@@ -393,8 +434,15 @@ impl Renderer {
         self.swapchain.begins_submitting()?;
 
         let whole = self.swapchain.size();
+        let bare = Cover {
+            world_in: Area::whole(whole),
+            overlays: &[],
+            outlines: Outlines::default(),
+        };
+        let asked = cover;
+
         let cover =
-            cover.filter(|cover| self.peeks_at.is_some() || cover.changes_what_is_seen(whole));
+            asked.filter(|cover| self.peeks_at.is_some() || cover.changes_what_is_seen(whole));
         let world_in = cover.map_or(Area::whole(whole), |cover| cover.world_in);
         let size = world_in.size;
 
@@ -427,6 +475,15 @@ impl Renderer {
             Showing::Waiting { since } => (None, Backdrop::Waiting { since }),
             Showing::Footage(footage) => (None, Backdrop::Footage(footage.screened(size))),
         };
+        let generates = self.swapchain.presents() == Presents::InTurn
+            && seen
+                .as_ref()
+                .is_some_and(|(_, eye, _)| eye.lasting.generation().is_some());
+        let cover = if generates {
+            Some(asked.unwrap_or(&bare))
+        } else {
+            cover
+        };
 
         let bits = self.swapchain.bits_of_a_channel();
         let asked_for_an_image = Instant::now();
@@ -444,7 +501,8 @@ impl Renderer {
                 return Ok(Drawn::Skipped);
             }
         };
-        let (mut graph, screen) = Graph::presenting(frame);
+        let (mut graph, screen) =
+            Graph::presenting(if generates { frame.generated() } else { frame });
 
         self.frames = self.frames.wrapping_add(1);
 
@@ -469,11 +527,13 @@ impl Renderer {
         let mut silhouettes = None;
         let mut asked = None;
         let mut likened = None;
+        let mut handed = None;
 
         let under = if let Some((world, eye, readied)) = &seen {
             let painted = self.painter.painted(&mut graph, world, eye, readied)?;
 
             away = Some(painted.away);
+            handed = painted.handed;
             silhouettes = cover.zip(standing).and_then(|(cover, placings)| {
                 self.painter
                     .silhouettes(&mut graph, world, (readied, placings), &cover.outlines)
@@ -522,6 +582,8 @@ impl Renderer {
                 .picture()
         };
 
+        let mut following = None;
+
         if let Some(cover) = cover {
             let beneath = Under {
                 world: under,
@@ -540,14 +602,44 @@ impl Renderer {
                     )
                 })
                 .unwrap_or(under);
+            let generated = seen
+                .as_ref()
+                .filter(|_| generates)
+                .and_then(|(_, eye, readied)| {
+                    let generation = eye.lasting.generation()?;
+                    let handed = handed?;
+                    let view = readied.view();
+                    let from = Generable {
+                        shown: world,
+                        depth: handed.depth,
+                        motion: handed.motion,
+                    };
+
+                    let told = Generated {
+                        upscaled: handed.upscaled,
+                        brightest: display_under.signal_of_peak,
+                        forward: view.toward.to_array(),
+                        up: view.up.to_array(),
+                        right: view.toward.cross(view.up).normalize_or_zero().to_array(),
+                    };
+                    let blank = graph.picture(at_least_a_pixel(size), LIGHT);
+
+                    Some(graph.generate(generation, from, blank, told))
+                });
 
             self.layer.lays(
                 &mut graph,
                 cover,
-                (world, inked),
+                (generated.unwrap_or(world), inked),
                 screen,
                 (&self.pixels, self.display.dithered_in(bits, self.frames)),
             )?;
+
+            if generates {
+                graph.keep_picture(world, &self.following.world);
+                graph.keep_picture(inked, &self.following.inked);
+                following = Some(*cover);
+            }
         }
 
         if self.accounts {
@@ -561,6 +653,18 @@ impl Renderer {
         self.sights.hears(asked, self.recorder.landed());
         self.likenesses.hears(likened, self.recorder.landed());
         self.stale = ran.presented() == Some(Presented::Stale);
+        self.following.pictures_a_frame = 1;
+
+        if let Some(cover) = following
+            && ran.presented().is_some()
+        {
+            self.following.pictures_a_frame = 2;
+
+            if self.follow_with_the_real_picture(&cover, (size, whole), bits)? {
+                self.following.generated += 1;
+            }
+        }
+
         self.found = reading.and_then(|reading| {
             let [number, metres_ahead, ..] = *ran.pixels(reading).first()?;
             let (_, _, readied) = seen.as_ref()?;
@@ -589,6 +693,54 @@ pub(crate) fn screened_onto<'a>(
         .fill(blank, through, &screened.bytes())
         .samples_with(screened::bound::SMOOTH, Sampler::SmoothHeldAtTheEdge)
         .picture()
+}
+
+impl Renderer {
+    fn follow_with_the_real_picture(
+        &mut self,
+        cover: &Cover<'_>,
+        (size, whole): (Size, Size),
+        bits: Option<u32>,
+    ) -> Result<bool> {
+        let asked_for_an_image = Instant::now();
+        let acquired = self.swapchain.acquire(LONGEST_WAIT_FOR_AN_IMAGE)?;
+
+        self.waited += asked_for_an_image.elapsed();
+
+        let frame = match acquired {
+            Acquired::Frame(frame) => frame,
+            Acquired::NotReady => return Ok(false),
+
+            Acquired::OutOfDate => {
+                self.stale = true;
+
+                return Ok(false);
+            }
+        };
+        let (mut graph, screen) = Graph::presenting(frame);
+
+        self.frames = self.frames.wrapping_add(1);
+
+        let world = graph.picture_left_in(&self.following.world, at_least_a_pixel(size), LIGHT);
+        let inked = graph.picture_left_in(&self.following.inked, whole, INK);
+
+        if let Some(kept) = world.zip(inked) {
+            self.layer.lays(
+                &mut graph,
+                cover,
+                kept,
+                screen,
+                (&self.pixels, self.display.dithered_in(bits, self.frames)),
+            )?;
+        }
+
+        let ran = self.following.recorder.run(graph)?;
+
+        self.waited += ran.waited();
+        self.stale |= ran.presented() == Some(Presented::Stale);
+
+        Ok(ran.presented().is_some())
+    }
 }
 
 const fn at_least_a_pixel(size: Size) -> Size {

@@ -512,20 +512,23 @@ impl Menu {
         }
 
         for setting in self.page.settings() {
-            let unavailable = stage.upscaler_unavailable().filter(|_| setting == UPSCALER);
-
-            if let Some(unavailable) = unavailable
-                && unavailable.leaves_no_choice()
-            {
+            if let Some(reason) = stage.unavailable(setting) {
                 let row = layout.row(self.list, HIGH);
+                let shown = format!(
+                    "{}    ·    {}",
+                    setting.title(),
+                    setting.shown(stage.setting(setting))
+                );
 
-                layout.text(row, "Upscaler    ·    Laurus", TYPE, INK, Some(355.0));
-                layout.text(row, unavailable.reason(), TYPE, SECONDARY, None);
+                layout.text(row, &shown, TYPE, INK, Some(355.0));
+                layout.text(row, reason, TYPE, SECONDARY, None);
 
                 continue;
             }
 
             layout.setting(self.list, setting, stage.setting(setting));
+
+            let unavailable = stage.upscaler_unavailable().filter(|_| setting == UPSCALER);
 
             if let Some(unavailable) = unavailable {
                 let row = layout.row(self.list, HIGH);

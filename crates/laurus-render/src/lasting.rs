@@ -1,7 +1,7 @@
 use laurus_platform::Size;
 use laurus_vk::{
-    Brand, Compute, Format, Graph, Kept, Pass, Picture, Records, Rendered, Sampler, Structure,
-    Upscaled, Upscaler, Upscaling, shader::Binding,
+    Brand, Compute, Format, Generation, Generator, Graph, Kept, Pass, Picture, Records, Rendered,
+    Sampler, Structure, Upscaled, Upscaler, Upscaling, shader::Binding,
 };
 
 use crate::{
@@ -40,6 +40,7 @@ pub struct Lasting {
     fog_straight: Kept,
     fog_around: Kept,
     upscaling: Option<Learning>,
+    generation: Option<Generation>,
 }
 
 struct Learning {
@@ -48,6 +49,10 @@ struct Learning {
 }
 
 impl Lasting {
+    pub const fn generation(&self) -> Option<&Generation> {
+        self.generation.as_ref()
+    }
+
     pub fn saw(&mut self) {
         if let Some(learning) = &mut self.upscaling {
             learning.has_begun = true;
@@ -117,6 +122,7 @@ pub struct Reconstruction {
     resolved: Compute,
     handed: Compute,
     upscaler: Option<Upscaler>,
+    generator: Option<Generator>,
     eased: Compute,
     fogged: Compute,
     drifted: Compute,
@@ -127,6 +133,14 @@ pub struct Reconstruction {
 pub struct Reconstructed {
     pub live: Live,
     pub resolved: Picture,
+    pub handed: Option<Handed>,
+}
+
+#[derive(Clone, Copy)]
+pub struct Handed {
+    pub depth: Picture,
+    pub motion: Picture,
+    pub upscaled: Upscaled,
 }
 
 fn knows_the_surfaces(pass: &mut Pass<'_, '_>, surfaces: &Surfaces) {
@@ -173,6 +187,7 @@ impl Reconstruction {
             resolved: Compute::new(device, &resolved::PROGRAM, &resolved::COMPUTE_MAIN)?,
             handed: Compute::new(device, &handed::PROGRAM, &handed::COMPUTE_MAIN)?,
             upscaler: None,
+            generator: None,
             eased: Compute::new(device, &eased::PROGRAM, &eased::COMPUTE_MAIN)?,
             fogged: Compute::new(device, &fogged::PROGRAM, &fogged::COMPUTE_MAIN)?,
             drifted: Compute::new(device, &drifted::PROGRAM, &drifted::COMPUTE_MAIN)?,
@@ -191,7 +206,60 @@ impl Reconstruction {
             .map(|upscaler| (upscaler.brand(), upscaler.version()))
     }
 
+    fn upscales_by(&self, brand: Brand) -> bool {
+        self.upscaler
+            .as_ref()
+            .is_some_and(|upscaler| upscaler.brand() == brand)
+    }
+
+    pub fn generate_with(&mut self, generator: Option<Generator>) {
+        self.generator = generator;
+    }
+
+    pub fn generated_by(&self) -> Option<&str> {
+        self.generator.as_ref().map(Generator::version)
+    }
+
     pub fn makes_ready(&mut self, lasting: &mut Lasting, readied: &Readied) {
+        self.makes_upscaling_ready(lasting, readied);
+        self.makes_generation_ready(lasting, readied);
+    }
+
+    fn makes_generation_ready(&mut self, lasting: &mut Lasting, readied: &Readied) {
+        let shown = readied.shown;
+        let Some(generator) = self
+            .generator
+            .as_ref()
+            .filter(|_| lasting.upscaling.is_some() && self.upscales_by(Brand::Fsr))
+        else {
+            lasting.generation = None;
+
+            return;
+        };
+
+        if lasting
+            .generation
+            .as_ref()
+            .is_some_and(|generation| generation.shown() == shown)
+        {
+            return;
+        }
+
+        lasting.generation = None;
+        lasting.generation = match Generation::new(generator, shown, shown) {
+            Ok(generation) => Some(generation),
+
+            Err(wrong) => {
+                tracing::error!(%wrong, "generates no frames from here on");
+
+                self.generator = None;
+
+                None
+            }
+        };
+    }
+
+    fn makes_upscaling_ready(&mut self, lasting: &mut Lasting, readied: &Readied) {
         let (shown, rendered) = (readied.shown, readied.size);
         let Some(upscaler) = self.upscaler.as_ref().filter(|_| readied.reconstructs()) else {
             lasting.upscaling = None;
@@ -702,7 +770,7 @@ impl Reconstruction {
         readied: &Readied,
         given: &Given,
         light: Picture,
-    ) -> Picture {
+    ) -> (Picture, Handed) {
         let size = readied.size;
         let view = readied.view();
         let against_the_metered = view.exposure.against_the_metered(&readied.overhead.sky);
@@ -722,19 +790,24 @@ impl Reconstruction {
             motion: pass.writes(handed::bound::MOVED, motion),
         };
         let blank = graph.picture(readied.shown, Format::FourHalves);
+        let upscaled = Upscaled {
+            jitter: readied.jitter,
+            since_the_last: readied.since_the_last,
+            exposed: against_the_metered,
+            near: NEAREST,
+            field_of_view_down: view.vertical_field,
+            starts_over: !readied.follows || !learning.has_begun,
+        };
 
-        graph.upscale(
-            &learning.upscaling,
-            rendered,
-            blank,
-            Upscaled {
-                jitter: readied.jitter,
-                since_the_last: readied.since_the_last,
-                exposed: against_the_metered,
-                near: NEAREST,
-                field_of_view_down: view.vertical_field,
-                starts_over: !readied.follows || !learning.has_begun,
-            },
+        let handed = Handed {
+            depth: rendered.depth,
+            motion: rendered.motion,
+            upscaled,
+        };
+
+        (
+            graph.upscale(&learning.upscaling, rendered, blank, upscaled),
+            handed,
         )
     }
 
@@ -806,7 +879,7 @@ impl Reconstruction {
 
         let light = self.smoothed(graph, lasting, readied, &given.surfaces, light, moments);
         let composed = self.composed(graph, readied, given, light, fog);
-        let resolved = self.resolved_whole(graph, lasting, readied, given, composed);
+        let (resolved, handed) = self.resolved_whole(graph, lasting, readied, given, composed);
 
         graph.keep_picture(given.surfaces.facing, &lasting.facing);
         graph.keep_picture(given.surfaces.away, &lasting.away);
@@ -818,6 +891,7 @@ impl Reconstruction {
                 fresh: raw,
             },
             resolved,
+            handed,
         }
     }
 
@@ -828,16 +902,24 @@ impl Reconstruction {
         readied: &Readied,
         given: &Given,
         composed: Picture,
-    ) -> Picture {
-        let resolved = match &lasting.upscaling {
-            Some(learning) => self.upscaled(graph, learning, readied, given, composed),
-            None => self.resolved(graph, lasting, readied, given, composed),
+    ) -> (Picture, Option<Handed>) {
+        let (resolved, handed) = match &lasting.upscaling {
+            Some(learning) => {
+                let (upscaled, handed) = self.upscaled(graph, learning, readied, given, composed);
+
+                (upscaled, Some(handed))
+            }
+
+            None => (
+                self.resolved(graph, lasting, readied, given, composed),
+                None,
+            ),
         };
 
         if readied.shows_stars {
-            self.starred(graph, readied, given, resolved)
+            (self.starred(graph, readied, given, resolved), handed)
         } else {
-            resolved
+            (resolved, handed)
         }
     }
 

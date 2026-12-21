@@ -18,7 +18,7 @@ use crate::{
 
 pub(crate) const LIGHT: Format = Format::FourHalves;
 
-const INK: Format = Format::FourHalves;
+pub(crate) const INK: Format = Format::FourHalves;
 const WIDEST_OUTLINE: f32 = 6.0;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]

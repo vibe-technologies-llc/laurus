@@ -16,8 +16,8 @@ use crate::{
     project::Opened,
     rumble::felt_in,
     settings::{
-        CROUCH, Change, FULL, HEARD_THROUGH, INVERT, Page, QUALITY, RATE, RUMBLE, SPEED, Setting,
-        UPSCALER, WORDS, effort, heard_through, times_larger,
+        CROUCH, Change, FULL, GENERATED, HEARD_THROUGH, INVERT, Page, QUALITY, RATE, RUMBLE, SPEED,
+        Setting, UPSCALER, WORDS, effort, heard_through, times_larger,
     },
     upscaling::{Requested, Unavailable, UpscaledBy},
     verbs::player,
@@ -113,6 +113,22 @@ impl Stage {
         self.upscaling.failure
     }
 
+    pub fn unavailable(&self, setting: Setting) -> Option<&'static str> {
+        if setting == UPSCALER {
+            return self
+                .upscaling
+                .failure
+                .filter(|failure| failure.leaves_no_choice())
+                .map(Unavailable::reason);
+        }
+
+        if setting == GENERATED {
+            return self.upscaling.ungenerated().map(|why| why.reason());
+        }
+
+        None
+    }
+
     pub fn setting(&self, setting: Setting) -> f32 {
         if setting == UPSCALER {
             let running = UpscaledBy::of(self.upscaling.running);
@@ -121,6 +137,10 @@ impl Stage {
                 .into_iter()
                 .position(|by| by == running)
                 .unwrap_or_default() as f32;
+        }
+
+        if setting == GENERATED && self.upscaling.ungenerated().is_some() {
+            return GENERATED.default;
         }
 
         if setting == FULL {
@@ -239,6 +259,10 @@ impl Stage {
                         .upscaled_by()
                         .map_or(Requested::ByDefault, Requested::By),
                 );
+            }
+
+            if setting == GENERATED {
+                self.upscaling.generates = self.preferences.value(GENERATED) != 0.0;
             }
         }
     }

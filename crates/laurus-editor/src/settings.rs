@@ -380,21 +380,19 @@ impl Settings {
                 setting.value(&memory.besides)
             };
 
-            let unavailable = stage
-                .and_then(Stage::upscaler_unavailable)
-                .filter(|_| setting == UPSCALER);
-
-            if let Some(unavailable) = unavailable
-                && unavailable.leaves_no_choice()
-            {
+            if let Some(reason) = stage.and_then(|stage| stage.unavailable(setting)) {
                 ui.horizontal(|ui| {
                     ui.label(setting.title());
-                    ui.strong("Laurus");
-                    ui.weak(unavailable.reason());
+                    ui.strong(setting.shown(value));
+                    ui.weak(reason);
                 });
 
                 continue;
             }
+
+            let unavailable = stage
+                .and_then(Stage::upscaler_unavailable)
+                .filter(|_| setting == UPSCALER);
 
             if let Some(unavailable) = unavailable {
                 ui.weak(unavailable.reason());

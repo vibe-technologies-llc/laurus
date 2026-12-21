@@ -404,6 +404,9 @@ session has one: a capture, a stage played by itself and a `Scenario` are told h
   is slack: frames that keep up are still shown at every refresh
   (`frames_that_keep_up_are_shown_at_every_refresh_while_latency_is_low`), and one in eight of 22 ms is hidden, but one of
   28 ms is late once. `Lags` keeps how long after its frame was begun each picture was seen, which `--frames` says.
+- **A frame with one generated before it is held two refreshes at least** (`shows_pictures_a_frame`, *Frame generation*
+  in `upscaling.md`), so each of its pictures is shown a refresh
+  (`frames_shown_with_one_generated_between_are_two_refreshes_apart_and_heavier_ones_three`).
 - **`--unpaced` is for measuring** (`Session::unpaced`): no display is waited for and no limit kept, and with `--frames n` it says how long a frame took
   (`a_session_that_is_not_paced_draws_more_than_the_display_shows`).
 

@@ -84,6 +84,7 @@ pub struct Pace {
     taken_up_ahead: Duration,
     works: Works,
     refreshes_each: u32,
+    pictures_each: u32,
     weighed_for: usize,
     began: Instant,
     due: Option<Instant>,
@@ -118,6 +119,7 @@ impl Pace {
             taken_up_ahead: TAKEN_UP_AHEAD_AT_FIRST,
             works: Works::default(),
             refreshes_each: 1,
+            pictures_each: 1,
             weighed_for: 0,
             began: now,
             due: None,
@@ -135,6 +137,14 @@ impl Pace {
 
     pub fn shows_in_turn(&mut self, in_turn: bool) {
         self.is_in_turn = in_turn;
+    }
+
+    pub fn shows_pictures_a_frame(&mut self, pictures: u32) {
+        self.pictures_each = pictures.max(1);
+    }
+
+    fn held_for(&self) -> u32 {
+        self.refreshes_each.max(self.pictures_each)
     }
 
     pub fn sees(&mut self, picture: Picture, at: Instant, refresh: Option<Duration>) {
@@ -184,7 +194,7 @@ impl Pace {
         let limit = limit.filter(|limit| *limit > self.refresh.mul_f64(1.0 + ROUNDING));
         let refreshes = limit.map_or(1.0, |limit| limit.div_duration_f64(self.refresh));
         let falls_on_a_refresh = (refreshes - refreshes.round()).abs() < ROUNDING * refreshes;
-        let held_for = f64::from(self.refreshes_each);
+        let held_for = f64::from(self.held_for());
 
         if !falls_on_a_refresh && refreshes > held_for {
             return limit.map(|limit| self.began + limit);
@@ -215,12 +225,13 @@ impl Pace {
     fn is_unheard(&self, now: Instant) -> bool {
         self.sighted.is_none_or(|sighted| {
             now.saturating_duration_since(sighted)
-                > UNHEARD_FOR_TOO_LONG.max(self.refresh * (self.refreshes_each + 1) * 4)
+                > UNHEARD_FOR_TOO_LONG.max(self.refresh * (self.held_for() + 1) * 4)
         })
     }
 
     fn due_by_the_refreshes(&self, sighted: Instant, now: Instant) -> Instant {
         let refresh = self.refresh;
+        let shown_for = refresh * self.pictures_each;
         let usual = |of: fn(Worked) -> Duration| self.works.usual(of);
 
         let none_yet_seen = refresh_no_sooner(sighted, refresh, now - refresh / 2);
@@ -229,7 +240,7 @@ impl Pace {
             |ready: Instant| refresh_no_sooner(sighted, refresh, ready + self.taken_up_ahead);
 
         let before = self.awaited.iter().fold(sighted, |before, awaited| {
-            (before + refresh)
+            (before + shown_for)
                 .max(shown(awaited.ready))
                 .max(none_yet_seen)
         });
@@ -240,7 +251,7 @@ impl Pace {
             .back()
             .map_or(begun, |awaited| awaited.ready.max(begun));
 
-        (before + refresh).max(shown(free + usual(|worked| worked.device)))
+        (before + shown_for).max(shown(free + usual(|worked| worked.device)))
     }
 
     fn due(&self, now: Instant) -> Option<Instant> {

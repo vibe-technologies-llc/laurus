@@ -6,7 +6,9 @@ use std::{
 };
 
 use laurus_asset::write_whole;
-use laurus_render::{Brand, Renderer, Vendor, name_of_the_upscalers_part, parts_of};
+use laurus_render::{
+    Brand, Renderer, Vendor, name_of_the_upscalers_part, parts_of, parts_that_generate_frames,
+};
 
 use crate::{
     error::{Error, Result},
@@ -187,6 +189,23 @@ impl Unavailable {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Ungenerated {
+    WithoutFsr,
+    Missing,
+    Refused,
+}
+
+impl Ungenerated {
+    pub const fn reason(self) -> &'static str {
+        match self {
+            Self::WithoutFsr => "Needs AMD FSR 4 as the upscaler",
+            Self::Missing => "Frame generation unavailable · Library missing",
+            Self::Refused => "Frame generation unavailable · Device or library error",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Requested {
     By(UpscaledBy),
     ByDefault,
@@ -196,21 +215,37 @@ pub(crate) struct Upscaling {
     pub requested: Option<Requested>,
     pub running: Option<Brand>,
     pub failure: Option<Unavailable>,
+    pub generates: bool,
+    pub generating: bool,
+    pub not_generating: Option<Ungenerated>,
     taken_in: Vec<(Brand, PathBuf)>,
 }
 
 impl Upscaling {
-    pub fn within(folders: &Folders) -> Self {
+    pub fn within(folders: &Folders, generates: bool) -> Self {
         let taken_in: Vec<_> = Brand::ALL
             .into_iter()
             .filter_map(|brand| Some((brand, found(brand, folders)?)))
             .collect();
+        let generates_here = taken_in
+            .iter()
+            .any(|(brand, folder)| *brand == Brand::Fsr && generates_frames_from(folder));
 
         Self {
             requested: None,
             running: None,
             failure: taken_in.is_empty().then_some(Unavailable::NothingTakenIn),
+            generates,
+            generating: false,
+            not_generating: (!generates_here).then_some(Ungenerated::Missing),
             taken_in,
+        }
+    }
+
+    pub fn ungenerated(&self) -> Option<Ungenerated> {
+        match self.running {
+            Some(Brand::Fsr) => self.not_generating,
+            Some(Brand::Xess) | None => Some(Ungenerated::WithoutFsr),
         }
     }
 
@@ -245,7 +280,46 @@ impl Upscaling {
 
         self.running = renderer.upscaled_by().map(|(brand, _)| brand);
 
-        before != (self.running, self.failure)
+        let generated = self.follow_generation(renderer);
+
+        before != (self.running, self.failure) || generated
+    }
+
+    fn follow_generation(&mut self, renderer: &mut Renderer) -> bool {
+        let before = (self.generating, self.not_generating);
+        let wanted = self.generates && self.running == Some(Brand::Fsr);
+        let runs = renderer.generated_by().is_some();
+
+        if self.generating && !runs && wanted {
+            self.not_generating = Some(Ungenerated::Refused);
+        }
+
+        match (wanted, runs) {
+            (true, false) if self.not_generating.is_none() => {
+                let folder = self
+                    .taken_in
+                    .iter()
+                    .find(|(brand, _)| *brand == Brand::Fsr)
+                    .map(|(_, folder)| folder);
+
+                if let Some(folder) = folder
+                    && let Err(error) = renderer.generate_with(folder)
+                {
+                    tracing::warn!(
+                        error = &error as &dyn std::error::Error,
+                        "FSR frame generation could not be started"
+                    );
+                    self.not_generating = Some(Ungenerated::Refused);
+                }
+            }
+
+            (false, true) => renderer.generate_no_frames(),
+            _ => {}
+        }
+
+        self.generating = renderer.generated_by().is_some();
+
+        before != (self.generating, self.not_generating)
     }
 
     fn start(&mut self, renderer: &mut Renderer, by: UpscaledBy) -> bool {
@@ -306,6 +380,10 @@ fn found(brand: Brand, folders: &Folders) -> Option<PathBuf> {
         .find(|folder| parts_of(brand).all(|part| folder.join(part).is_file()))
 }
 
+fn generates_frames_from(folder: &Path) -> bool {
+    parts_that_generate_frames().all(|part| folder.join(part).is_file())
+}
+
 fn read_up_to_a_part(path: &Path) -> io::Result<Option<Vec<u8>>> {
     let mut bytes = Vec::new();
 
@@ -324,6 +402,10 @@ pub fn upscaler_taken_in(brand: Brand, from: &Path, folders: &Folders) -> Result
     };
     let into = folders.upscalers.join(folder_of(brand));
     let mut missing: Vec<&'static str> = parts_of(brand).collect();
+    let mut wanted: Vec<&'static str> = match brand {
+        Brand::Fsr => parts_that_generate_frames().collect(),
+        Brand::Xess => Vec::new(),
+    };
     let mut parts = Vec::new();
 
     for entry in fs::read_dir(from).map_err(reading(from))? {
@@ -344,8 +426,9 @@ pub fn upscaler_taken_in(brand: Brand, from: &Path, folders: &Folders) -> Result
             continue;
         };
 
-        if of == brand && missing.contains(&name) {
+        if of == brand && (missing.contains(&name) || wanted.contains(&name)) {
             missing.retain(|one| *one != name);
+            wanted.retain(|one| *one != name);
             parts.push((name, bytes));
         }
     }

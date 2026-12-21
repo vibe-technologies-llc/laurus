@@ -2,8 +2,8 @@ use std::collections::BTreeMap;
 
 use laurus_platform::Size;
 use laurus_vk::{
-    Brand, Compute, Draw, Format, Graph, Over, Pass, Picture, Raster, Reading, Records, Sampler,
-    Shared, Upscaler,
+    Brand, Compute, Draw, Format, Generator, Graph, Over, Pass, Picture, Raster, Reading, Records,
+    Sampler, Shared, Upscaler,
 };
 
 use crate::{
@@ -15,7 +15,7 @@ use crate::{
     glare::Glare,
     gpu::Gpu,
     heavens::{Charting, knows_the_heavens},
-    lasting::{Given, Reconstruction},
+    lasting::{Given, Handed, Reconstruction},
     overlay::Outlines,
     placings::Placings,
     reveal::{Revealer, Told},
@@ -69,6 +69,7 @@ pub(crate) struct Painted {
     pub seen: Seen,
     pub away: Picture,
     pub motion: Picture,
+    pub handed: Option<Handed>,
 }
 
 #[derive(Clone, Copy)]
@@ -150,6 +151,14 @@ impl Painter {
 
     pub(crate) fn upscaled_by(&self) -> Option<(Brand, &str)> {
         self.reconstruction.upscaled_by()
+    }
+
+    pub(crate) fn generate_with(&mut self, generator: Option<Generator>) {
+        self.reconstruction.generate_with(generator);
+    }
+
+    pub(crate) fn generated_by(&self) -> Option<&str> {
+        self.reconstruction.generated_by()
     }
 
     pub(crate) fn readied(
@@ -416,9 +425,9 @@ impl Painter {
             .shiner
             .shone(graph, (world, &self.culler), readied, &given, stands.boxes);
 
-        let (light, reference, live) = if let Some(shone) = shone {
+        let (light, reference, live, handed) = if let Some(shone) = shone {
             if readied.reconstructs() {
-                let resolved =
+                let (resolved, handed) =
                     self.reconstruction
                         .resolved_whole(graph, &eye.lasting, readied, &given, shone);
                 let settled = self.settled(graph, eye, readied, shone);
@@ -431,11 +440,11 @@ impl Painter {
                     settled,
                 );
 
-                (eased, settled.mean, None)
+                (eased, settled.mean, None, handed)
             } else {
                 let mean = self.settled(graph, eye, readied, shone).mean;
 
-                (mean, mean, None)
+                (mean, mean, None, None)
             }
         } else if readied.reconstructs() {
             let found = self
@@ -451,13 +460,13 @@ impl Painter {
                 settled,
             );
 
-            (eased, settled.mean, Some(found.live))
+            (eased, settled.mean, Some(found.live), found.handed)
         } else {
             let light = self.traced(graph, world, readied, &given);
 
             let mean = self.settled(graph, eye, readied, light).mean;
 
-            (mean, mean, None)
+            (mean, mean, None, None)
         };
 
         let told = Told {
@@ -478,6 +487,7 @@ impl Painter {
             seen: whole,
             away: given.surfaces.away,
             motion: given.surfaces.motion,
+            handed,
         })
     }
 

@@ -21,6 +21,7 @@ struct Display {
     limit: Option<Duration>,
     varies: bool,
     is_heard: bool,
+    pictures: u32,
     takes_up_ahead: Duration,
     began: Instant,
     now: Instant,
@@ -43,6 +44,7 @@ impl Display {
             limit: None,
             varies: false,
             is_heard: true,
+            pictures: 1,
             takes_up_ahead: ms(2.0),
             began,
             now: began,
@@ -82,7 +84,7 @@ impl Display {
         let free = self
             .shown
             .last()
-            .map_or(self.began, |before| before.at + A_SIXTIETH);
+            .map_or(self.began, |before| before.at + A_SIXTIETH * self.pictures);
         let taken_up = ready + self.takes_up_ahead;
 
         if self.varies {
@@ -98,6 +100,7 @@ impl Display {
     }
 
     fn frame(&mut self, works: Duration) {
+        self.pace.shows_pictures_a_frame(self.pictures);
         self.hears();
 
         if let Some(due) = self.pace.begins_at(self.limit, self.now) {
@@ -196,6 +199,26 @@ fn frames_of_a_refresh_and_a_half_are_seen_at_an_even_two_and_lighter_ones_at_ev
     display.frames(2 * A_WHILE, 42.0, 4.0);
 
     assert_eq!(display.refreshes_each_of_the_last(A_WHILE), [3; A_WHILE]);
+}
+
+#[test]
+fn frames_shown_with_one_generated_between_are_two_refreshes_apart_and_heavier_ones_three() {
+    let mut display = Display::new();
+
+    display.pictures = 2;
+    display.frames(4 * A_WHILE, 8.0, 5.0);
+
+    assert_eq!(display.refreshes_each_of_the_last(A_WHILE), [2; A_WHILE]);
+    assert!(display.farthest_from_where_it_should_be_of_the_last(A_WHILE) < WHAT_ROUNDING_LEAVES);
+
+    display.frames(2 * A_WHILE, 42.0, 4.0);
+
+    assert_eq!(display.refreshes_each_of_the_last(A_WHILE), [3; A_WHILE]);
+
+    display.pictures = 1;
+    display.frames(4 * A_WHILE, 8.0, 5.0);
+
+    assert_eq!(display.refreshes_each_of_the_last(A_WHILE), [1; A_WHILE]);
 }
 
 #[test]

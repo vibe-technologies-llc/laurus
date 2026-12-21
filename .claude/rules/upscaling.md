@@ -5,12 +5,16 @@ paths:
   - "crates/laurus-vk/src/brand.rs"
   - "crates/laurus-vk/src/upscaler/**"
   - "crates/laurus-vk/tests/upscaling.rs"
+  - "crates/laurus-vk/tests/generating.rs"
   - "crates/laurus-render/src/lasting.rs"
   - "crates/laurus-render/shaders/handed.slang"
   - "crates/laurus-render/shaders/resolved.slang"
   - "crates/laurus-render/tests/upscaling.rs"
+  - "crates/laurus-render/src/renderer.rs"
   - "crates/laurus-runtime/src/upscaling.rs"
   - "crates/laurus-runtime/src/upscaling/**"
+  - "crates/laurus-runtime/src/pace.rs"
+  - "crates/laurus-runtime/tests/generating.rs"
 ---
 
 # Upscaling
@@ -109,24 +113,51 @@ meters darker than the settled picture, so the numbers are worth only beside one
 
 ## Frame generation
 
-Not built: AMD's newest does not run on Mesa yet (`FEATURES.md`).
+Between two frames the engine makes, AMD's FSR frame generation makes one more, presented a refresh before the
+second. It runs with FSR as the upscaler alone, since it is handed what FSR is handed.
 
-- **The library that generates frames** is AMD's amd_fidelityfx_framegeneration_vk.dll of SDK 2.4, beside the others
-  wherever they were downloaded (BLAKE3 f99433525534220b1ee1e49259e42c253f084cd01af2cff33f74356a1d20e1bc, as AMD
-  publishes it). Asked through the loader, it offers this device 4.0.2, which learned, and 3.1.6, which did not.
-- **4.0.2 crashes RADV of Mesa 26.3.2 as its context is made.** Six of its 487 shaders (passes 151, 152 and 190, of
-  its 4k and its 8k sets) declare a storage image of 16-bit floats with no capability that allows it, which Vulkan
-  forbids (VUID-StandaloneSpirv-OpTypeImage-04656). Mesa's reader of SPIR-V refuses the type and RADV goes on with the
-  shader it did not get (radv_shader.c:547). A compute shader of 268 bytes that declares one such image and does
-  nothing crashes the making of a compute pipeline by itself, with no code of AMD's. A RADV that failed the pipeline
-  instead would only turn the crash into a refusal: what runs needs AMD to write valid SPIR-V or Mesa to take the type.
-- **3.1.6 makes its context and its pipelines here**, and validation hears nothing of it.
-- **Loading the library asks more of Windows than the upscaler does**: threads, events and critical sections of
-  kernel32, nine calls of user32 for windows and screens (there are none to find), sqrt, sqrtf, a wide getenv and
-  terminate of the C runtime, and the two places vcruntime keeps the exception being handled.
-- **A context can be told to leave the swapchain alone**: prepared with depth and motion each frame, it is dispatched
-  by the caller on a picture of the caller's, and the frame it makes is the caller's to present. That is the way for
-  us: AMD's own swapchain presents from threads of its own, past what the surface declares and the latency seam.
+- **The library is pinned beside the upscaler's** (`PINS`, `parts_that_generate_frames`): AMD's
+  amd_fidelityfx_framegeneration_vk.dll of SDK 2.4 (BLAKE3 f99433525534220b1ee1e49259e42c253f084cd01af2cff33f74356a1d20e1bc, as AMD
+  publishes it). `laurus fsr` takes it in where it lies beside the others and does without it where it does not. Asked
+  through the loader, it offers this device 4.0.2 and 3.1.6.
+- **The newest offered that is not refused is taken** (`newest_not_refused`). A version is refused by the driver it
+  would crash (`Crash`): one that leaves nothing else is `GenerationRefused`, which says why.
+- **4.0.2 is refused on RADV** (`RadvOnHalfFloatImages`): it crashes Mesa 26.3.2 as its context is made. Six of its
+  487 shaders (passes 151, 152 and 190, of its 4k and its 8k sets) declare a storage image of 16-bit floats with no
+  capability that allows it, which Vulkan forbids (VUID-StandaloneSpirv-OpTypeImage-04656). Mesa's reader of SPIR-V
+  refuses the type and RADV goes on with the shader it did not get (radv_shader.c:547). A compute shader of 268 bytes
+  that declares one such image and does nothing crashes the making of a compute pipeline by itself. What lifts the
+  refusal is AMD writing valid SPIR-V or Mesa taking the type, and then a RADV version to hold it to.
+- **3.1.6 runs here**, and validation hears nothing of it.
+- **Loading the library asks more of Windows than FSR does**: threads of kernel32 (`threads.rs`, whose handles wait
+  as XeSS's events do), nine calls of user32 for windows and screens (there are none to find), sqrt and sqrtf of the
+  C runtime, and the two places vcruntime keeps the exception being handled.
+
+### Our swapchain presents it
+
+- **The context is told to leave the swapchain alone**: AMD's own presents from threads of its own, past what the
+  surface declares and the latency seam. It is told of each frame (configured, then prepared with depth and motion,
+  then dispatched) under one number that goes up by one a frame, and what it makes is ours to present.
+- **A `Generation` is what one view remembers**, in the `Lasting` of its `Eye` beside its `Upscaling`, made for the size
+  of the world and made anew when that changes.
+- **What it is handed** (`Generable`): the world as developed before the interface is laid over it, in linear light
+  where one is reference white, told as scRGB with the display's peak as its brightest; and the depth, motion and
+  jitter FSR was handed (`Handed`). The picture is copied by AMD's commands, so it is handed over for copying as well
+  (`HANDED_OVER_TO_COPY`).
+- **Each frame is presented twice** while pictures wait their turn: the generated picture with the interface laid over
+  it, then the frame's own (`follow_with_the_real_picture`), drawn by a second recorder from what the first kept. Where
+  pictures tear or are not paced, nothing is generated.
+- **The generated picture carries no present id and no marks** (`Frame::generated`): the latency seam counts the
+  frames the engine makes, as Anti-Lag 2 and Reflex want, and waits on them. Being presented a refresh before the
+  frame's own, it adds a refresh of latency.
+- **The pace holds each frame for two refreshes at least** (`shows_pictures_a_frame`), so the generated picture and
+  the frame's own are each shown a refresh.
+- **A setting the person turns on** (`GENERATED`, `frame_generation` in `preferences.toml`, *Frame generation* in
+  Graphics): off by default, offered only while FSR upscales, and shown with why it is not where the library is
+  missing or refused (`Ungenerated`).
+- `a_frame_generated_between_two_is_far_nearer_the_middle_than_either` holds what is made;
+  `a_frame_generated_between_each_two_is_presented_and_validation_hears_nothing` holds the presenting. Both pass over
+  where the libraries are not.
 
 ## The loader, `laurus-pe`
 
@@ -159,6 +190,6 @@ stand-in that cannot be made (`absent.rs`).
   command that takes a float by value is refused (`FLOAT_ARGUMENTS`). XeSS resolves some five hundred commands, so
   there are `SLOTS` for a thousand.
 
-Moving to a newer SDK is its digests in `PINS` (`fsr.rs`, `xess.rs`), the size and shape of what `ffx.rs` or
+Moving to a newer SDK is its digests in `PINS` (`fsr.rs`, `generator.rs`, `xess.rs`), the size and shape of what `ffx.rs` or
 `intel.rs` mirrors, and the tests. Intel's licence lets the library be carried with a game and forbids changing it or
 how it works, which loading it whole does not.

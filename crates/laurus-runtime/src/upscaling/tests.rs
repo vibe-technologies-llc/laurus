@@ -5,9 +5,12 @@ use std::{
     sync::atomic::{AtomicU32, Ordering},
 };
 
-use laurus_render::{Brand, Vendor, parts_of};
+use laurus_render::{Brand, Vendor, parts_of, parts_that_generate_frames};
 
-use super::{Unavailable, UpscaledBy, Upscalers, folder_of, upscaler_taken_in, upscalers_for};
+use super::{
+    Unavailable, Ungenerated, UpscaledBy, Upscalers, Upscaling, folder_of, upscaler_taken_in,
+    upscalers_for,
+};
 use crate::{error::Error, stage::Folders};
 
 static SCRATCHES: AtomicU32 = AtomicU32::new(0);
@@ -251,4 +254,36 @@ fn files_that_only_bear_the_names_of_the_upscaler_are_not_taken_in() {
         ));
         assert!(!folders.upscalers.join(folder_of(brand)).exists());
     }
+}
+
+#[test]
+fn frame_generation_waits_on_fsr_and_on_a_library_of_its_own() {
+    let scratch = Scratch::new("generation-offered");
+    let folders = scratch.folders();
+    let fsr = folders.upscalers.join(folder_of(Brand::Fsr));
+
+    takes_in(&[Brand::Fsr], &folders);
+
+    let mut without_its_library = Upscaling::within(&folders, true);
+
+    for part in parts_that_generate_frames() {
+        fs::write(fsr.join(part), "MZ").expect("a file");
+    }
+
+    let mut offered = Upscaling::within(&folders, true);
+
+    assert_eq!(offered.ungenerated(), Some(Ungenerated::WithoutFsr));
+
+    without_its_library.running = Some(Brand::Fsr);
+    offered.running = Some(Brand::Fsr);
+
+    assert_eq!(
+        without_its_library.ungenerated(),
+        Some(Ungenerated::Missing)
+    );
+    assert_eq!(offered.ungenerated(), None);
+
+    offered.running = Some(Brand::Xess);
+
+    assert_eq!(offered.ungenerated(), Some(Ungenerated::WithoutFsr));
 }

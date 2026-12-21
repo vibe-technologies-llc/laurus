@@ -747,6 +747,10 @@ impl Session {
         &self.events
     }
 
+    pub const fn frames_generated(&self) -> u64 {
+        self.renderer.frames_generated()
+    }
+
     pub const fn drawn_size(&self) -> Size {
         self.renderer.size()
     }
@@ -838,6 +842,8 @@ impl Session {
         });
         self.pace
             .shows_in_turn(self.renderer.presented() == Presents::InTurn);
+        self.pace
+            .shows_pictures_a_frame(self.renderer.pictures_a_frame());
     }
 
     pub fn frame(&mut self) -> Result<Step> {

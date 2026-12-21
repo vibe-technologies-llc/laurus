@@ -32,13 +32,11 @@ and holds what comes next.
   the configuration manager has not been; and the slats test moving, which XeSS passes at 0.152 against 0.16.
 - [M · blocked: the Windows backend] **Intel's frame generation** (XeFG): the 3.0.2 SDK offers it for Direct3D 12 alone,
   through a swapchain of its own.
-- [M] **FSR frame generation** (`upscaling.md`, *Frame generation*): between two frames the engine makes, AMD's makes
-  one more. Its 4.0.2, the newest (SDK 2.4), still crashes Mesa 26.3.2 as its pipelines are made: six of its shaders
-  declare storage images of 16-bit floats, which Vulkan forbids, and RADV crashes on the shader it fails to read. It
-  waits on AMD or Mesa. To decide: whether to build on 3.1.6, which the same library offers and which makes its
-  context here. Whichever runs, its frames are to be presented through our own swapchain, so what the surface declares,
-  the present waits and Anti-Lag 2 stay; it is to be handed the picture before the interface, so the interface is drawn
-  over both frames; and it is to be a setting in Graphics, off by default and offered with FSR alone.
+- [M] **FSR frame generation, further** (`upscaling.md`, *Frame generation*). It runs on 3.1.6. Left: 4.0.2, which
+  is refused on RADV until AMD writes valid SPIR-V or Mesa takes storage images of 16-bit floats, then held
+  to the RADV that does; a frame between where the refresh varies or pictures tear, where none is made yet; a hosted
+  check that the generated picture and the frame's own are each shown a refresh, where only the pace's model holds it;
+  and `Lags`, which counts a frame seen when its generated picture is.
 - [L] **Reuse and reconstruction worth the name.** Reservoir reuse in space and time for
   direct and indirect light, a denoiser built for it, and a ray-reconstruction path if one
   becomes available on Vulkan: FidelityFX SDK 2.4 ships its ray regeneration for Direct3D 12

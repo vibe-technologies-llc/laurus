@@ -95,6 +95,7 @@ pub const UPSCALER: Setting = Setting {
     default: 0.0,
 };
 
+pub const GENERATED: Setting = Setting::toggle("frame_generation", "Frame generation", false);
 pub const QUALITY: Setting = Setting {
     key: "quality",
     label: "Tracing quality",
@@ -160,7 +161,9 @@ impl Page {
 
     pub fn settings(self) -> Vec<Setting> {
         match self {
-            Self::Graphics => vec![QUALITY, UPSCALER, RATE, FULL, TEARS, LATENCY, WORDS],
+            Self::Graphics => vec![
+                QUALITY, UPSCALER, GENERATED, RATE, FULL, TEARS, LATENCY, WORDS,
+            ],
             Self::Audio => Volumes::named()
                 .map(|name| Setting::volume(name, if name == WHOLE { "Master" } else { name }))
                 .chain([HEARD_THROUGH])
