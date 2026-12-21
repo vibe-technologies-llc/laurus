@@ -5,6 +5,12 @@ and holds what comes next.
 
 ## Rendering
 
+- [L] **Rasterized lighting beside the path tracer**, chosen per project in 3D and in 2D alike, and what a device
+  without hardware ray tracing runs. Shadows of the sun and of lamps, many lights at a cost that follows those that
+  matter to a pixel, light that bounces by probes or the screen, reflections and the sky, from the same G-buffer, the
+  same materials and the same colour pipeline, so a scene is authored once and looks as near the traced one as raster
+  allows. To decide: how much of hans's rules for shadow maps, clustered lights and probes is taken over, and how the
+  two are compared, the traced picture being the reference.
 - [M · blocked: headers of Vulkan newer than 1.3.281 in `ash`] **What came after Vulkan 1.4**: present timing and one
   layout for every picture. `dependencies.md` says what else to weigh once either is needed, `render.md` what of 1.4 was
   passed over.
@@ -129,6 +135,12 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 ## Assets
 
+- [M] **Packs shared between projects**: models, materials, sounds, prefabs and scripts bundled with a manifest of
+  what is in them, where each came from and under what licence; a browser in the editor that adds a pack to a
+  project, and the library keeping what came from which pack, so one taken out again takes its assets with it.
+- [M] **Free assets fetched on request**: a browser in the editor of libraries that give assets away under CC0 (Poly
+  Haven and ambientCG among them), fetched only when a person asks, imported and cooked as any asset, with where
+  each came from and its licence kept. Nothing about the person goes with a request.
 - [L] **Stored formats, further.** Cooked files have one header and a chain of steps
   (`asset.md`). Left: cooked files in chunks so they stream, and the authored text formats beyond
   the first. Hans's header had no type and one global version, and a changed component vanished
@@ -183,6 +195,12 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 ## Editor
 
+- [M] **A home hub as the editor's start screen**, where it opens when it is given no project: a project begun from a
+  template, the projects opened before with a picture of each and when it was last opened, and, once git is in the
+  editor, each one's history.
+- [L] **Git in the editor**, through gitoxide (`gix`), pure Rust: what is changed in a project, a scene's changes
+  read as the text they are, committing, history, branches, pulling and pushing. Large binary assets by Git LFS
+  later.
 - [S] **How many rays each pixel cast**, beside what a frame cost in the editor (`editor.md`); no shader counts them yet.
 - [S] **An id that changes, followed further** (`editor.md`): into other scenes that place this one as a prefab, and into
   saved games.
@@ -240,3 +258,10 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   water, upscaling and frame generation), to show that a world not meant to look real looks its best through them too.
   The walk (`physics.md`) does on foot, in the air, climbing and swimming today; what parkour asks beyond it, and the
   camera, are found by making the game.
+
+## 2D
+
+- [L] **A 2D mode**: sprites, tilemaps and flat shapes, a camera that looks straight on, physics in a plane, and an
+  editor view and tools for them. Lit by the path tracer, with sprites that carry normals and glow, casting real
+  shadows and light that bounces, or by rasterized lighting where the project chooses it, as in 3D.
+

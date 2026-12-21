@@ -34,8 +34,9 @@ Fidelity and robust performance are the guiding constraints, in that order of wh
 traded away: a picture that is wrong is a defect, a frame that is late is a defect.
 
 - A **hybrid path-traced renderer**: geometry is rasterized into a G-buffer with deferred
-  texturing, and all lighting is path traced from it as a second pass. There is no raster
-  lighting path and no fallback to one (`render.md`).
+  texturing, and lighting is path traced from it as a second pass (`render.md`). Rasterized
+  lighting beside it, chosen per project and run where a device has no hardware ray tracing,
+  is to come (`docs/FEATURES.md`), in 3D and in 2D alike.
 - **Colour managed end to end**: one wide-gamut working space, and a surface that tells the
   compositor exactly what its pixels are, so the picture is right on every display and
   compositor set up properly, in wide gamut and HDR (`color.md`).
@@ -147,9 +148,6 @@ Decided; do not propose again without new evidence.
 
 - **No dynamic resolution.** A game is traced whole and antialiased at its own size unless a
   person asks for less; nothing lowers it to keep a frame on time (`render.md`).
-- **No raster lighting, no fallback to it.** No shadow maps, clustered lights or probes: they
-  are what most of hans's renderer rules guard. A device without hardware ray tracing is
-  refused with an error that says so.
 - **A native Wayland client, no winit and no X11.** Colour management, presentation timing and
   pointer capture need the protocols themselves, and winit stands between.
 - **Slang, compiled offline.** Modules, generics and interfaces carry the variants a path

@@ -27,7 +27,9 @@ code is written against, and the order of work is `docs/ROADMAP.md`.
 4. **Display mapping is last** and dithers what the target quantises (`color.md`).
 
 **A device without hardware ray tracing is refused at start with an error that says what is
-missing.** Supporting one would mean writing the raster lighting path this design removes.
+missing**, until rasterized lighting lands beside the path tracer (`docs/FEATURES.md`): a device
+without it will then run that. Hans's raster lighting is what most of its renderer rules guard,
+so what it learnt of shadow maps, clustered lights and probes is read before that is built.
 
 ## What the renderer is fed
 
