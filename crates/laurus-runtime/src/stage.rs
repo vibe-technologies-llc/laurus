@@ -43,6 +43,7 @@ pub use self::{
 use crate::{
     bindings::{BindingFiles, bound_as_this_person_likes},
     course::{Kept, Wish, Wished},
+    crashes,
     error::{Error, Result},
     films::{Films, Video},
     game::{Bound, Game, Revealed, Seat},
@@ -573,6 +574,9 @@ impl Stage {
         );
 
         let saves = Saves::of_the_game_of(path, project.as_ref(), &folders.saves);
+
+        crashes::notes_the_scene(path, project.as_ref());
+
         let played = Played {
             path: path.to_owned(),
             began: Arc::clone(&began),

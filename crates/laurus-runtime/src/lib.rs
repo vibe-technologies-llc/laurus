@@ -11,6 +11,8 @@ mod cook;
 #[cfg(target_os = "linux")]
 mod course;
 #[cfg(target_os = "linux")]
+mod crashes;
+#[cfg(target_os = "linux")]
 mod entry;
 #[cfg(target_os = "linux")]
 mod error;
@@ -123,6 +125,7 @@ pub use crate::{
     },
     cook::{CookedAhead, OneCooked, cooked_ahead, library_swept, stale_in_the_library},
     course::{Kept, Makes, Wish, Wished},
+    crashes::{Crashes, Ended, Lately, Lookout},
     error::{Error, Result},
     export::{ADDED, Exported, LICENCES, exported, packed_beside},
     films::{Playhead, Video},

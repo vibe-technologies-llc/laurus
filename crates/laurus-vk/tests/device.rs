@@ -16,6 +16,7 @@ fn a_device_opens_under_validation_without_a_complaint() {
 
     assert!(!device.description().name.is_empty());
     assert!(device.description().vulkan >= BASELINE);
+    assert!(!device.description().driver.is_empty());
 
     device.wait_until_idle().expect("an idle device");
     drop(device);

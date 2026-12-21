@@ -483,6 +483,9 @@ The Shape tool works on the terrain that is chosen, or the one a chosen `ground`
   named.
 - Errors of a panel, and whatever is logged, go to the messages pane (`log.rs`); only a window or a
   renderer that failed ends the editor.
+- **A crash of the editor is written down as a game's is** (`scene.md`, *Crashes*), in `crashes/laurus-editor`, and
+  the next start says where in one line of the messages pane, with no dialog
+  (`a_crash_of_the_editor_is_written_beside_the_saves_and_told_as_it_starts_again`).
 
 ## The Scripts pane
 

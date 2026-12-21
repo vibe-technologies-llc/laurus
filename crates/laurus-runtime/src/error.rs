@@ -309,6 +309,29 @@ pub enum Error {
     ClauseUnread { clause: String },
     #[error("{said} is no number a value can be compared with")]
     NotANumber { said: String },
+    #[error("the folder {} kept for crashes could not be made or gone through", path.display())]
+    CrashesFolder {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
+    #[error("the mark {} that the game is running could not be made or told", path.display())]
+    MarkingARun {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
+    #[error("what the game was doing as it crashed could not be written")]
+    WritingACrashReport {
+        #[source]
+        source: laurus_asset::Error,
+    },
+    #[error("an old report of a crash, {}, could not be taken away", path.display())]
+    DroppingAnOldCrashReport {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
 }
 
 #[cfg(test)]

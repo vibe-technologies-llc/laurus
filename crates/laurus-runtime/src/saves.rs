@@ -112,6 +112,18 @@ pub fn plain(name: &str) -> String {
     }
 }
 
+pub(crate) fn game_named(scene: &Path, project: Option<&Opened>) -> String {
+    let project = project.map(|opened| opened.project.name.clone());
+
+    let name = project.filter(|name| !name.is_empty()).or_else(|| {
+        let folder = std::path::absolute(scene).ok()?;
+
+        Some(folder.parent()?.file_name()?.to_string_lossy().into_owned())
+    });
+
+    plain(name.as_deref().unwrap_or_default())
+}
+
 pub fn picture_meant(folder: &Path, file: &str) -> Option<PathBuf> {
     let slot = Id::new(file.strip_prefix(PICTURE_OF)?).filter(|slot| !slot.is_inside())?;
 
@@ -124,16 +136,8 @@ pub fn picture_named(slot: &Id) -> String {
 
 impl Saves {
     pub fn of_the_game_of(scene: &Path, project: Option<&Opened>, saves: &Path) -> Self {
-        let project = project.map(|opened| opened.project.name.clone());
-
-        let name = project.filter(|name| !name.is_empty()).or_else(|| {
-            let folder = std::path::absolute(scene).ok()?;
-
-            Some(folder.parent()?.file_name()?.to_string_lossy().into_owned())
-        });
-
         Self {
-            folder: saves.join(plain(name.as_deref().unwrap_or_default())),
+            folder: saves.join(game_named(scene, project)),
             scribe: Arc::default(),
         }
     }

@@ -35,6 +35,7 @@ use crate::{
 };
 
 const FIRST_IN_LINE: [f32; 1] = [1.0];
+const TELLS_ITS_DRIVER: Version = Version::new(1, 2, 0);
 const LAST_IN_LINE: [f32; 1] = [0.0];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -74,6 +75,7 @@ pub struct Description {
     pub kind: Kind,
     pub vendor: Vendor,
     pub vulkan: Version,
+    pub driver: String,
 }
 
 const WHAT_A_SHADER_ADDS_UP_WITH: vk::SubgroupFeatureFlags = vk::SubgroupFeatureFlags::from_raw(
@@ -81,6 +83,30 @@ const WHAT_A_SHADER_ADDS_UP_WITH: vk::SubgroupFeatureFlags = vk::SubgroupFeature
         | vk::SubgroupFeatureFlags::BALLOT.as_raw()
         | vk::SubgroupFeatureFlags::ARITHMETIC.as_raw(),
 );
+
+fn driver_named(
+    instance: &ash::Instance,
+    physical: vk::PhysicalDevice,
+    version: Version,
+) -> String {
+    if version < TELLS_ITS_DRIVER {
+        return String::new();
+    }
+
+    let mut told = vk::PhysicalDeviceDriverProperties::default();
+
+    let mut asked = vk::PhysicalDeviceProperties2::default().push_next(&mut told);
+
+    unsafe { instance.get_physical_device_properties2(physical, &mut asked) };
+
+    [told.driver_name_as_c_str(), told.driver_info_as_c_str()]
+        .into_iter()
+        .filter_map(|said| said.ok())
+        .map(|said| said.to_string_lossy().into_owned())
+        .filter(|said| !said.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
+}
 
 fn adds_up_over_subgroups(instance: &ash::Instance, physical: vk::PhysicalDevice) -> bool {
     let mut told = vk::PhysicalDeviceSubgroupProperties::default();
@@ -154,6 +180,7 @@ impl Candidate {
                 kind: Kind::of(properties.device_type),
                 vendor: Vendor::of(&properties),
                 vulkan: version,
+                driver: driver_named(instance, physical, version),
             },
             capabilities: Capabilities {
                 version,
@@ -823,6 +850,7 @@ mod tests {
                 kind,
                 vendor: Vendor::Amd,
                 vulkan: Version::new(1, 4, 0),
+                driver: String::new(),
             },
             capabilities: Capabilities {
                 version: Version::new(1, 4, 0),

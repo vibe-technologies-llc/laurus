@@ -27,6 +27,7 @@ use crate::{
     backend::{Pads, Sink, Window},
     capture::SDR,
     course::{FillsTheScreen, Kept, Makes, Wish, Wished},
+    crashes::{self, Crashes, Lookout},
     error::{Error, Result},
     game::{Asked, Bound, Game, Seat},
     interface::{Pointing, Strokes, hears_what_was_seen, looked_for, menu::Menu, writes_at},
@@ -128,6 +129,7 @@ pub struct Session {
     lags: Lags,
     not_declarable: Option<ImageDescription>,
     snapping: Snapping,
+    looked_out_for: Option<Lookout>,
 }
 
 const OPENS_A_SCENE: &str = "laurus-scene";
@@ -404,6 +406,8 @@ impl Session {
         )
         .map_err(|source| Error::Render { source })?;
 
+        crashes::notes_the_device(renderer.gpu().description());
+
         Ok(Self {
             shown: Shown::Pattern,
             played: None,
@@ -423,6 +427,7 @@ impl Session {
             lags: Lags::default(),
             not_declarable: None,
             snapping: Snapping::default(),
+            looked_out_for: None,
         })
     }
 
@@ -498,6 +503,7 @@ impl Session {
         folders: Folders,
         makes: impl Into<Makes>,
     ) -> Result<()> {
+        self.looked_out_for = crashes::looked_out_for(Crashes::of_the_game_of(scene, &folders));
         self.opens_anew(
             scene,
             view,
@@ -1196,6 +1202,7 @@ impl Session {
 
         self.keeps_the_screen_lit_while_played();
         self.grants()?;
+        crashes::a_frame_passed();
 
         Ok(Step::Drew(drawn))
     }

@@ -13,8 +13,8 @@ use glam::DVec3;
 use laurus_platform::{Button as PointerButton, Event, Framing, Key, Position, Press, Size, Steer};
 use laurus_render::{Account, Area, Aspect, Exposure, Overlay, Room, View};
 use laurus_runtime::{
-    Around, Folders, Game, Opened, Overseer, Oversight, Snapshot, Stage, Template, Volumes, Wish,
-    begin_a_scene, scene_asked_for, settings::Page,
+    Around, Crashes, Folders, Game, Lookout, Opened, Overseer, Oversight, Snapshot, Stage,
+    Template, Volumes, Wish, begin_a_scene, scene_asked_for, settings::Page,
 };
 use laurus_scene::{Id, Kind, Place, Project, Standing, View as Seen, Written};
 use tracing::Level;
@@ -342,6 +342,24 @@ impl Editor {
 
     pub fn is_asked_to_leave(&mut self) {
         self.bench.asks.push(Ask::Leave);
+    }
+
+    pub fn looks_out_for_crashes(&self) -> Option<Lookout> {
+        match Crashes::of_the_editor(&self.bench.folders).watched() {
+            Ok((lookout, ended)) => {
+                for ended in ended {
+                    self.bench.messages.say(Level::WARN, ended.to_string());
+                }
+
+                Some(lookout)
+            }
+
+            Err(source) => {
+                self.bench.messages.complain(&Error::Runtime { source });
+
+                None
+            }
+        }
     }
 
     pub fn complain(&mut self, error: &Error) {

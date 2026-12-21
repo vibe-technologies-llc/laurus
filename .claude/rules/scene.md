@@ -368,6 +368,41 @@ gone = true
   `everything_stands` works out the first from the second in `Settle`, for what moved and what
   hangs from it and nothing else.
 
+## Crashes
+
+What a game was doing when it panicked is written down beside its saves (`crashes.rs`), for the person to send if
+they choose; nothing is ever sent by itself.
+
+- **A run is looked out for once it plays**: `Session::play` and `Server::open` begin a `Lookout` of the game's
+  `Crashes`, and the editor its own (`looks_out_for_crashes`, `laurus-editor`). It chains a panic hook to the one
+  there was (`a_panic_is_still_told_to_the_hook_there_was_before`) and marks the run with `<pid>.playing`, held
+  under a lock of the file. A run left as it should be takes its mark away. A capture, and a stage opened by itself, are not looked
+  out for.
+- **A report is `crashes/<the game's name>/<when, in UTC>.toml`**, beside `saves/` (`Folders::crashes`), the
+  game named as its saves are and the editor as `laurus-editor`. It is text of the kind `crash`: the engine and its
+  version, the game, the scene within its project, when, how long it had played and how many frames, the system
+  and the desktop (`XDG_CURRENT_DESKTOP`), the device and its driver as `laurus-vk` read them (`Description`, noted
+  by the session as plain text), the panic's message, place and thread, the last lines the log said and a
+  backtrace (`a_game_that_panics_leaves_a_report_beside_its_saves_that_names_nobody`). It is written through a
+  temporary file, a sync and a rename, and never read back, so it has no steps.
+- **A report names nobody** (`Private`): the home folder is written `~`, the person's name `someone` and the
+  machine's `this-machine` wherever they are said as words
+  (`the_home_folder_the_person_and_the_machine_are_hidden_wherever_they_are_said`); no other variable of the
+  environment is read.
+- **It is bounded**: the log is the last `MOST_LINES` lines the log said, kept by `Lately`, a layer each command adds
+  to its logging, each line cut, and so are the message and the backtrace; the newest `MOST_REPORTS` of a game are
+  kept (`only_the_latest_reports_are_kept`, `a_log_too_long_is_cut_to_its_last_lines_and_a_report_stays_small`).
+  One panic of a run is written; a failure to write it is a warning in the log and nothing more. The hook never
+  panics and never waits on a lock for long, so a panic with one held still ends.
+- **The next start says what the last run left**, once, as `Ended`: a warning in the log of a game, a line in the
+  editor's messages, with the report's path. A mark no live run holds whose report is gone or was never written is
+  said as a run that ended without one; a mark still locked is of a copy that runs and is left alone
+  (`a_run_that_ended_without_a_report_is_told_and_one_still_running_is_not`). A run that panicked keeps its mark even
+  if it went on and was left as it should be.
+- **What is not caught**: a signal (a driver's segfault, `SIGKILL`, the power going) writes no report, since
+  catching one needs `unsafe` outside `laurus-vk` and `laurus-pe`; its mark is what tells the next start. A release
+  build strips its symbols, so its backtrace has addresses and no names; symbolication and minidumps are not done.
+
 ## When a frame is begun
 
 `Pace` (`laurus-runtime`, `pace.rs`) is arithmetic over instants, tested against a display made up of numbers. Only a
@@ -542,4 +577,5 @@ renderer never sees an entity, only a number (`whose`) by which what is pointed 
   `Session::closes` or by opening another, lets it land first, so one asked in the last frame of a stage is not lost
   (`a_scene_is_edited_and_played_and_edited_again_by_who_oversees_it`).
 - **`LAURUS_LOG` says what the command logs** to standard error (`log.rs`), as `warn` or
-  `laurus_runtime=debug`; warnings are, without it. A library only ever speaks through `tracing`.
+  `laurus_runtime=debug`; warnings are, without it. A library only ever speaks through `tracing`. What is logged is
+  also kept by `Lately` for a crash report (*Crashes*).

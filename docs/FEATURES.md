@@ -347,8 +347,6 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [M] **Platform services**: achievements, friends, saves kept online and what a storefront asks of a game it sells,
   through the storefront's own library behind a seam that names none, off unless a game asks and sending nothing about
   the person otherwise.
-- [M] **Crash reports a game can keep**: what a game was doing when it ended badly, written beside its saves for the
-  person to send if they choose, and never sent by itself.
 
 ## Sample games
 

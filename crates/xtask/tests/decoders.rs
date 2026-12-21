@@ -78,6 +78,7 @@ const PROJECTS: &[&str] = &[
     "a_project_of_any_text_makes_its_game_or_is_refused",
 ];
 const MANIFESTS: &[&str] = &["a_manifest_of_any_text_is_read_and_written_as_the_same_or_refused"];
+const MARKS: &[&str] = &["a_mark_of_any_words_names_a_report_in_its_folder_or_none"];
 const TILES: &[&str] = &["a_grid_of_tiles_of_any_text_is_read_and_written_as_the_same_or_refused"];
 const PREFERENCES: &[&str] =
     &["preferences_of_any_text_are_read_and_written_as_the_same_or_refused"];
@@ -244,6 +245,7 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
         LeftOut(CheckedByWhoeverHandsItOver),
     ),
     ("laurus-runtime/src/bindings.rs", TriedBy(BINDINGS)),
+    ("laurus-runtime/src/crashes.rs", TriedBy(MARKS)),
     ("laurus-runtime/src/export.rs", LeftOut(AnyLettersWillDo)),
     ("laurus-runtime/src/gathered.rs", TriedBy(SCENES)),
     ("laurus-runtime/src/interface.rs", TriedBy(FONTS)),

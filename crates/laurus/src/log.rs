@@ -24,15 +24,19 @@ fn wanted(said: Option<String>) -> Result<Targets> {
 pub fn heard() -> Result<()> {
     let wanted = wanted(env::var(WHAT_TO_LOG).ok())?;
 
-    registry()
+    let logged = registry()
         .with(
             fmt::layer()
                 .with_writer(io::stderr)
                 .with_ansi(io::stderr().is_terminal())
                 .without_time(),
         )
-        .with(wanted)
-        .init();
+        .with(wanted);
+
+    #[cfg(target_os = "linux")]
+    let logged = logged.with(laurus_runtime::Lately);
+
+    logged.init();
 
     Ok(())
 }

@@ -1,5 +1,5 @@
 use std::{
-    env, fs,
+    env, fs, panic,
     path::{Path, PathBuf},
     process, slice,
     time::Duration,
@@ -798,6 +798,39 @@ fn work_that_was_not_saved_when_the_editor_stopped_is_offered_again() {
 
     assert!(driven.editor.dialog.is_none());
     assert_eq!(driven.document().scene().entities.len(), 2);
+}
+
+#[test]
+fn a_crash_of_the_editor_is_written_beside_the_saves_and_told_as_it_starts_again() {
+    let Some(mut driven) = Driven::new("crashed") else {
+        return;
+    };
+
+    let looked_out_for = driven.editor.looks_out_for_crashes();
+
+    assert!(looked_out_for.is_some());
+
+    let caught = panic::catch_unwind(|| panic!("the editor breaks"));
+
+    drop(looked_out_for);
+    started_again(&mut driven);
+
+    let _looked_out_for = driven.editor.looks_out_for_crashes();
+    let reports: Vec<PathBuf> = fs::read_dir(driven.folder.join("crashes/laurus-editor"))
+        .expect("the crashes of the editor")
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| path.extension().is_some_and(|ending| ending == "toml"))
+        .collect();
+
+    assert!(caught.is_err());
+    assert_eq!(reports.len(), 1);
+    assert!(
+        fs::read_to_string(&reports[0])
+            .expect("a report")
+            .contains("message = \"the editor breaks\"")
+    );
+    assert!(driven.was_told(&reports[0].display().to_string()));
 }
 
 #[test]

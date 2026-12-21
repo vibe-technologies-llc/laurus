@@ -15,6 +15,7 @@ use toml::{Table, Value};
 
 use crate::{
     course::Kept,
+    crashes::{Crashes, Ended},
     game::{Bound, Game, pace_within_bounds},
     holdings::Holding,
     motion::Condition,
@@ -29,7 +30,7 @@ use crate::{
     roots::Roots,
     saves::{Saved, picture_meant, plain, taken},
     settings::Page,
-    stage::begun_or_come_back,
+    stage::{Folders, begun_or_come_back},
 };
 
 const START: &str = r#"laurus = "scene"
@@ -737,5 +738,45 @@ fn a_seat_a_host_tells_in_any_bytes_is_read_back_or_refused() {
         }
 
         Verdict::of(&read)
+    });
+}
+
+#[test]
+fn a_mark_of_any_words_names_a_report_in_its_folder_or_none() {
+    const REPORT: &str = "2025-12-21T10-15-30.000.toml";
+
+    let scratch = Scratch::made();
+    let crashes = Crashes::of_the_editor(&Folders {
+        sources: scratch.path("sources"),
+        library: scratch.path("library"),
+        settings: scratch.path("settings"),
+        saves: scratch.path("saves"),
+        upscalers: scratch.path("data"),
+        packs: scratch.path("packs"),
+    });
+    let folder = crashes.folder().to_owned();
+    let mark = folder.join("1.playing");
+
+    fs::create_dir_all(&folder).expect("a folder");
+    fs::write(folder.join(REPORT), "").expect("a report");
+    fs::write(scratch.path("saves.toml"), "").expect("a file outside");
+
+    Fuzzer::of_text([REPORT], ["..", "/", "\\", ".toml", "saves", "~", "\n"]).texts(|said| {
+        fs::write(&mark, said).expect("a mark");
+
+        let ended = crashes.left_by(&mark);
+
+        assert!(!mark.exists());
+
+        match ended {
+            Some(Ended::Reported { report, .. }) => {
+                assert_eq!(report.parent(), Some(folder.as_path()), "{said}");
+                assert!(report.is_file());
+
+                Verdict::Taken
+            }
+
+            ended => Verdict::refused_for(&ended),
+        }
     });
 }

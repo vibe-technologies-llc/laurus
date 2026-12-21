@@ -7,6 +7,7 @@ use std::{
     sync::Arc,
 };
 
+use laurus_runtime::Lately;
 use parking_lot::Mutex;
 use tracing::{
     Event, Level, Subscriber,
@@ -161,6 +162,7 @@ pub fn heard() -> Result<Messages> {
                 .without_time(),
         )
         .with(messages.clone())
+        .with(Lately)
         .with(wanted)
         .init();
 
