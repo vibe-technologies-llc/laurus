@@ -1837,6 +1837,7 @@ dependencies = [
  "laurus-fuzz",
  "laurus-input",
  "laurus-interface",
+ "laurus-net",
  "laurus-physics",
  "laurus-pipewire",
  "laurus-platform",

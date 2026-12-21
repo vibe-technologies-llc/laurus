@@ -36,6 +36,7 @@ mod models;
 mod motion;
 #[cfg(target_os = "linux")]
 mod naming;
+mod net;
 #[cfg(target_os = "linux")]
 mod overseer;
 #[cfg(target_os = "linux")]
@@ -70,6 +71,8 @@ mod screen;
 #[cfg(target_os = "linux")]
 mod scripts;
 #[cfg(target_os = "linux")]
+mod serving;
+#[cfg(target_os = "linux")]
 mod session;
 #[cfg(target_os = "linux")]
 pub mod settings;
@@ -91,6 +94,7 @@ mod water;
 pub use laurus_asset::{Plant, Stale, Swept, Why};
 pub use laurus_input::{Binding, Player, Source};
 pub use laurus_interface::INTER;
+pub use laurus_net::{Key as NetworkKey, PublicKey};
 pub use laurus_physics::{Allows, Bulk, Contour, End, Hold, Joint, Sliding, Swinging, Turning};
 pub use laurus_platform::{Event, Extent, Key, Press, Request, Rumble, Size};
 pub use laurus_render::{
@@ -118,6 +122,7 @@ pub use crate::{
     models::Named,
     motion::{Grip, Motion},
     naming::{HOW_TO_GO_ON, Heard, Naming},
+    net::{Heard as HeardOverTheNetwork, Net, PORT, Role},
     overseer::{Around, Nobody, Overseer, Oversight, Pointed, Watched},
     pads::PadThere,
     person::Person,
@@ -128,6 +133,7 @@ pub use crate::{
     saves::Saves,
     scenario::Scenario,
     screen::window_for,
+    serving::{MeetingPlace, Server, key_of_this_person},
     session::{Session, Step},
     sound::Sound,
     stage::{Felt, Folders, InPixels, PanelThere, PointedOut, Preview, Reach, Stage, Touch},

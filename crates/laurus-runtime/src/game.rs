@@ -41,6 +41,7 @@ use crate::{
         self, Foot, Gait, Gaze, Grip, HeldAt, Mark, Motion, Over, Reach, Rigs, Worn, motions_go_on,
         motions_hold_still,
     },
+    net,
     person::{
         CrouchStays, ON_FOOT, Person, a_person_walks_where_asked, eyes_go_down_and_up,
         eyes_look_around, on_foot, the_seat_is_taken_or_left, who_is_played_takes_the_seat,
@@ -235,6 +236,7 @@ impl Default for Game {
         world.resource_mut::<Scripts>().also_know(VERBS);
         world.resource_mut::<Scripts>().also_know(players::VERBS);
         world.resource_mut::<Scripts>().also_know(course::VERBS);
+        world.resource_mut::<Scripts>().also_know(net::VERBS);
         world.resource_mut::<Scripts>().also_know(motion::VERBS);
         frame.configure_sets(
             (
@@ -428,11 +430,15 @@ impl Game {
     }
 
     pub fn advance(&mut self, passed: Duration) {
+        net::hears(&mut self.world);
+
         let taped = self.ran(
             passed,
             |game, _| game.world.resource_mut::<Bound>().0.since_the_last_step(),
             |game| game.world.resource_mut::<Bound>().0.since_the_last_frame(),
         );
+
+        net::tells(&mut self.world);
 
         if let Some(tape) = &mut self.tape {
             tape.push(taped);

@@ -57,6 +57,8 @@ pub enum Refusal {
     NoSuchPlayer { most: u8 },
     #[error("{name} is no key or button")]
     NoSuchKey { name: String },
+    #[error("this game is played by nobody else: it neither hosts nor has joined")]
+    NotConnected,
 }
 
 #[derive(Clone, Copy)]

@@ -5,10 +5,10 @@ use std::{
     time::Duration,
 };
 
-use bevy_ecs::resource::Resource;
+use bevy_ecs::{resource::Resource, world::Mut};
 use laurus_fuzz::{Fuzzer, Scratch, Verdict};
 use laurus_physics::Moving;
-use laurus_scene::{Clock, Id, Place, Refused, Unfolded, Wrong};
+use laurus_scene::{Clock, Id, Place, Refused, Registry, Scene, Unfolded, Wrong};
 use laurus_script::Scripts;
 use toml::{Table, Value};
 
@@ -16,6 +16,7 @@ use crate::{
     course::Kept,
     game::{Bound, Game, pace_within_bounds},
     holdings::Holding,
+    net,
     prefabs::PrefabFiles,
     preferences::{Preferences, Volumes},
     project::Opened,
@@ -620,5 +621,31 @@ steer = { less = ["KeyA"], more = ["KeyD"] }
         });
 
         Verdict::of(&read)
+    });
+}
+
+#[test]
+fn what_a_server_tells_in_any_text_is_followed_or_refused() {
+    let host = Game::default();
+    let started = Scene::read(START, host.registry()).expect("the scene");
+
+    let seeds = net::told_in_pieces(&Scene::default(), &started, host.registry())
+        .into_iter()
+        .map(|told| told.text);
+
+    Fuzzer::of_text(seeds, WORDS).texts(|text| {
+        let mut client = Game::default();
+
+        let followed = net::followed(&Scene::default(), text.as_bytes(), &mut client.world);
+
+        if let Ok(seen) = &followed {
+            let again = client
+                .world
+                .resource_scope(|world, registry: Mut<'_, Registry>| Scene::of(world, &registry));
+
+            assert_eq!(again.entities.len(), seen.entities.len());
+        }
+
+        Verdict::of(&followed)
     });
 }

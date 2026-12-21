@@ -28,6 +28,12 @@ const OPENING_FILLER: usize = 16;
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, PartialOrd, Ord)]
 pub struct PeerId(u64);
 
+impl PeerId {
+    pub const fn number(self) -> u64 {
+        self.0
+    }
+}
+
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Path {
     Direct(SocketAddr),

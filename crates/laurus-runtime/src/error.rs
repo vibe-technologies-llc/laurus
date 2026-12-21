@@ -42,6 +42,11 @@ pub enum Error {
         #[source]
         source: laurus_scene::Error,
     },
+    #[error("the network could not be begun")]
+    Network {
+        #[source]
+        source: laurus_net::Error,
+    },
     #[error("what was pasted is no part of a scene")]
     Pasting {
         #[source]

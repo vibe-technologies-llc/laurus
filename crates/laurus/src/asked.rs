@@ -1,10 +1,11 @@
 use std::{
+    net::SocketAddr,
     num::NonZeroU32,
     path::{Path, PathBuf},
     time::Duration,
 };
 
-use laurus_runtime::{Aspect, Plant, UpscaledBy};
+use laurus_runtime::{Aspect, PORT, Plant, Role, UpscaledBy};
 
 use crate::error::{Error, Result};
 
@@ -24,7 +25,9 @@ const LONGEST_PLAYED: Duration = Duration::from_secs(3600);
 
 pub const HELP: &str =
     "laurus [scene] [--frames n] [--view name] [--shows aspect] [--upscaler fsr|laurus]
-       [--unpaced]
+       [--unpaced] [--hosts [--port n] | --join address:port]
+laurus serve <scene> [--port n]
+laurus rendezvous [--port n]
 laurus new <folder>
 laurus export [project] [--out folder]
 laurus cook [project]
@@ -96,6 +99,13 @@ settings, which pads.toml beside it keeps.
 Fsr takes AMD's signed libraries in from the folder they were downloaded to, whatever they are
 named there: amd_fidelityfx_vk.dll and amd_fidelityfx_upscaler_vk.dll of FidelityFX SDK 2.4.0.
 
+Serve plays a scene with no window for others to join, on port 7337 unless --port says another,
+and says the address and the key it answers by. --hosts plays it in a window and lets others join
+it too; --join plays the game of whoever serves or hosts at that address. What the host's world
+becomes is what each who joined sees. Rendezvous gives hosts a code for others to find them by,
+and passes on what cannot go straight between them, unread. Who a player is to the others is a
+key kept as identity.key among their settings.
+
 Scripting prints what a script can be called with, what it can call, and the fields of
 every part an entity can have.
 
@@ -149,9 +159,19 @@ pub enum Asked {
         scene: PathBuf,
     },
 
+    Serve {
+        scene: PathBuf,
+        port: u16,
+    },
+
+    Rendezvous {
+        port: u16,
+    },
+
     Window {
         frames: Option<u32>,
         is_unpaced: bool,
+        network: Option<Role>,
         scene: Option<PathBuf>,
         view: Option<String>,
         shows: Option<Aspect>,
@@ -197,6 +217,21 @@ struct Options {
     number: Option<u32>,
     removes: bool,
     days: Option<u32>,
+    port: Option<u16>,
+    join: Option<SocketAddr>,
+    hosts: bool,
+}
+
+impl Options {
+    fn network(&self) -> Option<Role> {
+        self.join
+            .map(|at| Role::Joins { at, expects: None })
+            .or_else(|| {
+                self.hosts.then(|| Role::Hosts {
+                    port: self.port.unwrap_or(PORT),
+                })
+            })
+    }
 }
 
 fn size(value: &str) -> Option<[u32; 2]> {
@@ -286,6 +321,25 @@ impl Options {
                 "--unpaced" => options.is_unpaced = true,
                 "--times" => options.times = true,
                 "--remove" => options.removes = true,
+                "--hosts" => options.hosts = true,
+
+                "--port" => {
+                    let asked = value()?;
+
+                    options.port =
+                        Some(asked.parse().map_err(|_| Error::NotAPort { word: asked })?);
+                }
+
+                "--join" => {
+                    let asked = value()?;
+
+                    options.join = Some(
+                        asked
+                            .parse()
+                            .map_err(|_| Error::NotAnAddress { word: asked })?,
+                    );
+                }
+
                 "--out" => options.out = Some(value()?.into()),
                 "--graph" => options.graph = Some(value()?.into()),
 
@@ -395,6 +449,16 @@ impl Asked {
                 scene: Some(scene(word)),
             }),
             ["scripting"] => Ok(Self::Scripting),
+            ["serve"] => Err(Error::NoScene),
+
+            ["serve", named] => Ok(Self::Serve {
+                scene: scene(named),
+                port: options.port.unwrap_or(PORT),
+            }),
+
+            ["rendezvous"] => Ok(Self::Rendezvous {
+                port: options.port.unwrap_or(PORT),
+            }),
             ["capture" | "views"] => Err(Error::NoScene),
             ["new"] => Err(Error::NoFolder),
             ["fsr"] => Err(Error::NothingToTakeFsrFrom),
@@ -416,6 +480,7 @@ impl Asked {
             [] => Ok(Self::Window {
                 frames: options.frames,
                 is_unpaced: options.is_unpaced,
+                network: options.network(),
                 scene: None,
                 view: options.view,
                 shows: options.shows,
@@ -475,6 +540,7 @@ impl Asked {
             [named] => Ok(Self::Window {
                 frames: options.frames,
                 is_unpaced: options.is_unpaced,
+                network: options.network(),
                 scene: Some(scene(named)),
                 view: options.view,
                 shows: options.shows,
@@ -492,7 +558,7 @@ impl Asked {
 mod tests {
     use std::{path::PathBuf, time::Duration};
 
-    use laurus_runtime::{Aspect, Plant, UpscaledBy};
+    use laurus_runtime::{Aspect, PORT, Plant, Role, UpscaledBy};
 
     use super::Asked;
     use crate::error::{Error, Result};
@@ -506,6 +572,7 @@ mod tests {
         let window = |path: &str| Asked::Window {
             frames: None,
             is_unpaced: false,
+            network: None,
             scene: Some(PathBuf::from(path)),
             view: None,
             shows: None,
@@ -517,6 +584,45 @@ mod tests {
             asked("elsewhere/my.toml").unwrap(),
             window("elsewhere/my.toml")
         );
+    }
+
+    #[test]
+    fn a_game_is_served_hosted_or_joined_on_the_port_said_or_the_engines_own() {
+        let Ok(Asked::Window { network, .. }) = asked("bistro --join 192.0.2.4:9000") else {
+            panic!("a window was asked for");
+        };
+        let Ok(Asked::Window { network: hosts, .. }) = asked("bistro --hosts --port 8000") else {
+            panic!("a window was asked for");
+        };
+
+        assert_eq!(
+            network,
+            Some(Role::Joins {
+                at: "192.0.2.4:9000".parse().expect("an address"),
+                expects: None,
+            })
+        );
+        assert_eq!(hosts, Some(Role::Hosts { port: 8000 }));
+        assert_eq!(
+            asked("serve bistro").expect("a server"),
+            Asked::Serve {
+                scene: PathBuf::from("scenes/bistro.toml"),
+                port: PORT,
+            }
+        );
+        assert_eq!(
+            asked("rendezvous --port 9").expect("a rendezvous"),
+            Asked::Rendezvous { port: 9 }
+        );
+        assert!(matches!(asked("serve"), Err(Error::NoScene)));
+        assert!(matches!(
+            asked("rendezvous --port 70000"),
+            Err(Error::NotAPort { .. })
+        ));
+        assert!(matches!(
+            asked("bistro --join somewhere"),
+            Err(Error::NotAnAddress { .. })
+        ));
     }
 
     #[test]

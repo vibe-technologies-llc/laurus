@@ -22,10 +22,11 @@ mod here {
     };
 
     use laurus_runtime::{
-        Aspect, Bound, Capture, Culled, Drawn, Effort, Filming, Folders, Game, Gpu, Opened, Reveal,
-        Room, Scenario, Session, Size, Spent, Stage, Step, Timed, Traced, Validation, account_into,
-        captured, exported, hills_into, packed_beside, plant_into, scene_asked_for, upscaler_for,
-        upscaler_taken_in, window_for, without_a_window_beside,
+        Aspect, Bound, Capture, Culled, Drawn, Effort, Filming, Folders, Game, Gpu, MeetingPlace,
+        Net, Opened, Reveal, Room, Scenario, Server, Session, Size, Spent, Stage, Step, Timed,
+        Traced, Validation, account_into, captured, exported, hills_into, key_of_this_person,
+        packed_beside, plant_into, scene_asked_for, upscaler_for, upscaler_taken_in, window_for,
+        without_a_window_beside,
     };
 
     use crate::{
@@ -197,9 +198,41 @@ mod here {
                 }
             }
 
+            Asked::Serve { scene, port } => {
+                let mut server = Server::open(&scene, port, &Folders::of_this_person()?)?;
+                let mut players = 0;
+
+                println!(
+                    "serving {} at {} as {}",
+                    scene.display(),
+                    server.address(),
+                    server.key()
+                );
+
+                loop {
+                    server.steps();
+
+                    if server.players() != players {
+                        players = server.players();
+                        println!("{players} playing");
+                    }
+                }
+            }
+
+            Asked::Rendezvous { port } => {
+                let mut place = MeetingPlace::open(port, &Folders::of_this_person()?)?;
+
+                println!("meeting at {} as {}", place.address()?, place.key());
+
+                loop {
+                    place.turns()?;
+                }
+            }
+
             Asked::Window {
                 frames,
                 is_unpaced,
+                network,
                 scene,
                 view,
                 shows,
@@ -223,7 +256,17 @@ mod here {
                 }
 
                 if let Some(scene) = scene {
-                    session.play(&scene, view.as_deref(), folders, || Ok(Game::default()))?;
+                    let key = network.map(|_| key_of_this_person(&folders)).transpose()?;
+
+                    session.play(&scene, view.as_deref(), folders, move || {
+                        let mut game = Game::default();
+
+                        if let (Some(role), Some(key)) = (network, &key) {
+                            game.world.insert_resource(Net::of(role, key.clone())?);
+                        }
+
+                        Ok(game)
+                    })?;
                 }
 
                 let mut looking = Looking::at(shows);

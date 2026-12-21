@@ -220,6 +220,10 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
         "laurus-runtime/src/interface/pictures.rs",
         TriedBy(PICTURES),
     ),
+    (
+        "laurus-runtime/src/net.rs",
+        TriedBy(&["what_a_server_tells_in_any_text_is_followed_or_refused"]),
+    ),
     ("laurus-runtime/src/pads.rs", TriedBy(PADS)),
     ("laurus-runtime/src/prefabs.rs", TriedBy(SCENES)),
     ("laurus-runtime/src/preferences.rs", TriedBy(PREFERENCES)),

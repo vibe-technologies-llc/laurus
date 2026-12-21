@@ -93,6 +93,7 @@ laurus-evdev = { version = "0.1.0", path = "crates/laurus-evdev" }
 laurus-fuzz = { version = "0.1.0", path = "crates/laurus-fuzz" }
 laurus-input = { version = "0.1.0", path = "crates/laurus-input" }
 laurus-interface = { version = "0.1.0", path = "crates/laurus-interface" }
+laurus-net = { version = "0.1.0", path = "crates/laurus-net" }
 laurus-pe = { version = "0.1.0", path = "crates/laurus-pe" }
 laurus-physics = { version = "0.1.0", path = "crates/laurus-physics" }
 laurus-pipewire = { version = "0.1.0", path = "crates/laurus-pipewire" }

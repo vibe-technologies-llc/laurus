@@ -23,6 +23,10 @@ pub enum Error {
     NotSamples { word: String },
     #[error("{word} is not a whole number")]
     NotANumber { word: String },
+    #[error("{word} is not a port, a whole number from 0 to 65535")]
+    NotAPort { word: String },
+    #[error("{word} is not an address and a port, as 192.0.2.4:7337")]
+    NotAnAddress { word: String },
     #[error("{option} is not an option")]
     UnknownOption { option: String },
     #[error("{option} needs a value after it")]

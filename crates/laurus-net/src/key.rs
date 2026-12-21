@@ -30,6 +30,14 @@ impl fmt::Debug for Key {
     }
 }
 
+impl fmt::Display for PublicKey {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.0
+            .iter()
+            .try_for_each(|byte| write!(formatter, "{byte:02x}"))
+    }
+}
+
 impl Key {
     pub fn of(private: [u8; KEY_BYTES]) -> Self {
         Self {

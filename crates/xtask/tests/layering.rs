@@ -41,6 +41,7 @@ const ALLOWED: Allowed<'static> = &[
             "laurus-evdev",
             "laurus-input",
             "laurus-interface",
+            "laurus-net",
             "laurus-audio",
             "laurus-pipewire",
             "laurus-script",

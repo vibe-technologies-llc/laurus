@@ -1,6 +1,9 @@
 ---
 paths:
   - "crates/laurus-net/**"
+  - "crates/laurus-runtime/src/net.rs"
+  - "crates/laurus-runtime/src/net/**"
+  - "crates/laurus-runtime/src/serving.rs"
 ---
 
 # The network
@@ -54,6 +57,32 @@ with no world.
   (`two_whose_direct_way_is_shut_speak_through_a_relay_that_cannot_read_them`). Its tokens go with the host, and a host
   keeps the last 64.
 - **No rendezvous is ours to name.** An address of one is empty until a person or a game sets it.
+
+## A world played by several
+
+`net.rs` of `laurus-runtime` puts the transport under a game: `Net`, a resource, turns its `Endpoint` before a frame and
+after it, outside the schedule, so no system has to be ordered around it, and a game without it is as it was.
+
+- **What the host's world becomes is what each who joined sees, told as a save is made**: every 50 ms the host takes
+  the world as a `Scene` and sends each who joined the `Changes` from what that one was told last, as text on the
+  `Reliable` channel. One who joins is told it all, from nothing, then only what differs. A batch larger than a message
+  is halved by entities until each fits (`told_in_pieces`); a single entity larger than a message is left out and said.
+- **Who joined follows it as an edited world follows its scene** (`followed`): the changes are made to what was seen,
+  the entities that differ are spawned, written or taken away by their ids (`followed_by`), and the whole scene's parts
+  where they changed. Only what has an `Id` is told. The game of who joined still runs; what the host says has the
+  last word on what it says (`who_joins_sees_the_hosts_world_as_it_changes_and_they_hear_each_other`).
+- **What the host tells is not trusted**: it is text read with the scene's own refusals, and what makes no sense is
+  said and dropped, the game going on (`what_a_server_tells_in_any_text_is_followed_or_refused`).
+- **Scripts speak through verbs**: `hosts()`, `joined()`, `send(words)` to everyone there (to the host, from one who
+  joined), and `heard()`, this frame's words, each a table of `from` (the peer's number, `()` from the host) and
+  `says`. Words are at most `MOST_WORDS` bytes. In a game nobody else plays `send` is `Refusal::NotConnected`
+  (`a_game_played_by_nobody_else_refuses_to_send_and_hears_nothing`).
+- **`laurus serve <scene> [--port n]`** plays a scene headless through a `Scenario` at sixty steps a second (`Server`),
+  saying its address and key; `--hosts [--port n]` hosts from a window and `--join <address>` joins one;
+  `laurus rendezvous [--port n]` runs a `MeetingPlace`. `PORT` is 7337 unless said, and a player's key is
+  `identity.key` among their settings (`key_of_this_person`).
+- **Not yet**: input sent to the host and played there, what is played predicted and put right, only what is near
+  each player told, and changes as binary rather than text.
 
 ## Broken input
 
