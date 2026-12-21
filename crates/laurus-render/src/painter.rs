@@ -20,6 +20,7 @@ use crate::{
     overlay::Outlines,
     placings::Placings,
     rays::{Counter, Either, Tally},
+    reconstructor::{Guide, ReconstructedBy},
     reveal::{Revealer, Told},
     scene::Exposure,
     shaders::{
@@ -155,6 +156,10 @@ impl Painter {
         self.counts_rays = is_asked;
     }
 
+    pub(crate) const fn reconstructed_by(&self) -> ReconstructedBy {
+        self.reconstruction.reconstructed_by()
+    }
+
     pub(crate) fn upscale_with(&mut self, upscaler: Option<Upscaler>) {
         self.reconstruction.upscale_with(upscaler);
     }
@@ -212,10 +217,13 @@ impl Painter {
         seen: Picture,
     ) -> Surfaces {
         let size = readied.size;
-        let [diffuse, specular, glow, facing] =
-            [(); 4].map(|()| graph.picture(size, Format::FourHalves));
-        let away = graph.picture(size, Format::OneFloat);
-        let motion = graph.picture(size, Format::FourHalves);
+        let picture_of = |graph: &mut Graph<'a>, guide: Guide| graph.picture(size, guide.format());
+        let diffuse = picture_of(graph, Guide::Diffuse);
+        let specular = picture_of(graph, Guide::Specular);
+        let glow = graph.picture(size, Format::FourHalves);
+        let facing = picture_of(graph, Guide::Facing);
+        let away = picture_of(graph, Guide::Away);
+        let motion = picture_of(graph, Guide::Motion);
         let mut pass = graph.compute(&self.surface, size, &[]);
 
         shows_the_world(&mut pass, world, readied);

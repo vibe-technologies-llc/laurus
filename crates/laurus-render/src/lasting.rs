@@ -11,18 +11,17 @@ use crate::{
     heavens::{Charts, knows_the_heavens},
     painter::{Settled, Surfaces, shows_the_world},
     rays::{Either, Tally},
+    reconstructor::{Denoiser, Filtered, Guide, History, ReconstructedBy, Remade},
     reveal::Live,
     shaders::{
-        Blending, Drifting, Easing, Handing, Merged, Resolving, Reusing, Shading, Smoothing,
-        Softening, blended, bounced, composed, drifted, eased, fogged, handed, lit, merged,
-        resolved, reused, shaded, smoothed, softened, starred,
+        Drifting, Easing, Handing, Merged, Resolving, Reusing, Softening, bounced, composed,
+        drifted, eased, fogged, handed, lit, merged, resolved, reused, softened, starred,
     },
     world::World,
 };
 
 const BYTES_OF_A_RESERVOIR: u64 = 16;
 const BYTES_OF_A_BOUNCE: u64 = 32;
-const STEPS_OF_SMOOTHING: [u32; 5] = [1, 2, 4, 8, 16];
 const STEPS_OF_SOFTENING: [u32; 4] = [1, 2, 4, 8];
 const STILL_FRAMES_TO_EASE_FROM: f32 = 48.0;
 const STILL_FRAMES_TO_EASE_BY: f32 = 256.0;
@@ -33,10 +32,7 @@ pub struct Lasting {
     away: Kept,
     reservoirs: Kept,
     bounces: Kept,
-    scattered: Kept,
-    mirrored: Kept,
-    sun: Kept,
-    moments: Kept,
+    filtered: Filtered,
     resolved: Kept,
     fog_straight: Kept,
     fog_around: Kept,
@@ -106,9 +102,9 @@ struct Fog {
 }
 
 #[derive(Clone, Copy)]
-struct Before {
-    facing: Picture,
-    away: Picture,
+pub(crate) struct Before {
+    pub facing: Picture,
+    pub away: Picture,
 }
 
 pub struct Reconstruction {
@@ -116,9 +112,8 @@ pub struct Reconstruction {
     bounced: Either,
     merged: Compute,
     lit: Either,
-    shaded: Compute,
-    blended: Compute,
-    smoothed: Compute,
+    denoiser: Denoiser,
+    reconstructed_by: ReconstructedBy,
     composed: Compute,
     resolved: Compute,
     handed: Compute,
@@ -129,6 +124,26 @@ pub struct Reconstruction {
     drifted: Compute,
     softened: Compute,
     starred: Compute,
+}
+
+pub(crate) struct Finishing<'a, 'r> {
+    reconstruction: &'a Reconstruction,
+    lasting: &'a Lasting,
+    pub readied: &'r Readied,
+    pub given: &'r Given,
+    fog: Option<Fog>,
+}
+
+impl<'a> Finishing<'a, '_> {
+    pub fn composed(&self, graph: &mut Graph<'a>, light: Light) -> Picture {
+        self.reconstruction
+            .composed(graph, self.readied, self.given, light, self.fog)
+    }
+
+    pub fn resolved(&self, graph: &mut Graph<'a>, composed: Picture) -> (Picture, Option<Handed>) {
+        self.reconstruction
+            .resolved_whole(graph, self.lasting, self.readied, self.given, composed)
+    }
 }
 
 pub struct Reconstructed {
@@ -153,7 +168,7 @@ fn knows_the_surfaces(pass: &mut Pass<'_, '_>, surfaces: &Surfaces) {
 }
 
 impl Before {
-    const fn of(surfaces: &Surfaces) -> Self {
+    pub(crate) const fn of(surfaces: &Surfaces) -> Self {
         Self {
             facing: surfaces.facing,
             away: surfaces.away,
@@ -175,15 +190,15 @@ fn remembers(pass: &mut Pass<'_, '_>, at: Binding, had: Option<Records>) {
 impl Reconstruction {
     pub fn new(gpu: &Gpu) -> Result<Self> {
         let device = gpu.device();
+        let (denoiser, reconstructed_by) = Denoiser::chosen(gpu)?;
 
         Ok(Self {
             reused: Either::new(device, &reused::PROGRAM, &reused::COMPUTE_MAIN)?,
             bounced: Either::new(device, &bounced::PROGRAM, &bounced::COMPUTE_MAIN)?,
             merged: Compute::new(device, &merged::PROGRAM, &merged::COMPUTE_MAIN)?,
             lit: Either::new(device, &lit::PROGRAM, &lit::COMPUTE_MAIN)?,
-            shaded: Compute::new(device, &shaded::PROGRAM, &shaded::COMPUTE_MAIN)?,
-            blended: Compute::new(device, &blended::PROGRAM, &blended::COMPUTE_MAIN)?,
-            smoothed: Compute::new(device, &smoothed::PROGRAM, &smoothed::COMPUTE_MAIN)?,
+            denoiser,
+            reconstructed_by,
             composed: Compute::new(device, &composed::PROGRAM, &composed::COMPUTE_MAIN)?,
             resolved: Compute::new(device, &resolved::PROGRAM, &resolved::COMPUTE_MAIN)?,
             handed: Compute::new(device, &handed::PROGRAM, &handed::COMPUTE_MAIN)?,
@@ -195,6 +210,10 @@ impl Reconstruction {
             softened: Compute::new(device, &softened::PROGRAM, &softened::COMPUTE_MAIN)?,
             starred: Compute::new(device, &starred::PROGRAM, &starred::COMPUTE_MAIN)?,
         })
+    }
+
+    pub const fn reconstructed_by(&self) -> ReconstructedBy {
+        self.reconstructed_by
     }
 
     pub fn upscale_with(&mut self, upscaler: Option<Upscaler>) {
@@ -260,9 +279,19 @@ impl Reconstruction {
         };
     }
 
+    fn is_upscaled_here(&self, readied: &Readied) -> bool {
+        let is_traced = readied.shone.is_none();
+
+        readied.reconstructs() && !(is_traced && self.reconstructed_by.upscales())
+    }
+
     fn makes_upscaling_ready(&mut self, lasting: &mut Lasting, readied: &Readied) {
         let (shown, rendered) = (readied.shown, readied.size);
-        let Some(upscaler) = self.upscaler.as_ref().filter(|_| readied.reconstructs()) else {
+        let Some(upscaler) = self
+            .upscaler
+            .as_ref()
+            .filter(|_| self.is_upscaled_here(readied))
+        else {
             lasting.upscaling = None;
 
             return;
@@ -435,7 +464,8 @@ impl Reconstruction {
         } = found;
 
         let size = readied.size;
-        let [scattered, mirrored, sun] = [(); 3].map(|()| graph.picture(size, Format::FourHalves));
+        let [scattered, mirrored, sun] = [Guide::Scattered, Guide::Mirrored, Guide::Sun]
+            .map(|guide| graph.picture(size, guide.format()));
         let raw = graph.picture(size, Format::FourHalves);
         let room = tally.room(graph);
         let mut pass = graph.compute(self.lit.by(tally), size, &[]);
@@ -474,134 +504,6 @@ impl Reconstruction {
         };
 
         (light, pass.writes(lit::bound::RAW, raw))
-    }
-
-    fn shaded<'a>(
-        &'a self,
-        graph: &mut Graph<'a>,
-        lasting: &'a Lasting,
-        readied: &Readied,
-        surfaces: &Surfaces,
-        light: Light,
-        before: Option<Before>,
-    ) -> Light {
-        let size = readied.size;
-        let had = graph
-            .picture_left_in(&lasting.sun, readied.size_before, Format::FourHalves)
-            .filter(|_| before.is_some());
-        let shading = Shading {
-            remembers: had.is_some().into(),
-        };
-        let before = before.unwrap_or_else(|| Before::of(surfaces));
-        let blank = graph.picture(size, Format::FourHalves);
-
-        let mut pass = graph.compute(&self.shaded, size, &shading.bytes());
-
-        pass.shares(shaded::bound::FRAME, &readied.frame)
-            .reads(shaded::bound::FACING, surfaces.facing)
-            .reads(shaded::bound::AWAY, surfaces.away)
-            .reads(shaded::bound::MOTION, surfaces.motion)
-            .reads(shaded::bound::FACING_BEFORE, before.facing)
-            .reads(shaded::bound::AWAY_BEFORE, before.away)
-            .reads(shaded::bound::SUN_REACHED, light.sun)
-            .reads(shaded::bound::SUN_BEFORE, had.unwrap_or(light.sun));
-
-        let sun = pass.writes(shaded::bound::SUN_NOW, blank);
-
-        graph.keep_picture(sun, &lasting.sun);
-
-        Light { sun, ..light }
-    }
-
-    fn blended<'a>(
-        &'a self,
-        graph: &mut Graph<'a>,
-        lasting: &'a Lasting,
-        readied: &Readied,
-        surfaces: &Surfaces,
-        light: Light,
-        before: Option<Before>,
-    ) -> (Light, Picture) {
-        let size = readied.size;
-        let [scattered, mirrored, moments] =
-            [&lasting.scattered, &lasting.mirrored, &lasting.moments]
-                .map(|kept| graph.picture_left_in(kept, readied.size_before, Format::FourHalves));
-
-        let had = before.zip(scattered).zip(mirrored).zip(moments);
-        let blending = Blending {
-            remembers: had.is_some().into(),
-        };
-        let spare = Before::of(surfaces);
-
-        let (((before, scattered), mirrored), moments) =
-            had.unwrap_or((((spare, light.scattered), light.mirrored), light.scattered));
-        let blank = [(); 3].map(|()| graph.picture(size, Format::FourHalves));
-        let mut pass = graph.compute(&self.blended, size, &blending.bytes());
-
-        pass.shares(blended::bound::FRAME, &readied.frame)
-            .reads(blended::bound::DIFFUSE, surfaces.diffuse)
-            .reads(blended::bound::SPECULAR, surfaces.specular)
-            .reads(blended::bound::FACING, surfaces.facing)
-            .reads(blended::bound::AWAY, surfaces.away)
-            .reads(blended::bound::SCATTERED_LIGHT, light.scattered)
-            .reads(blended::bound::MIRRORED_LIGHT, light.mirrored)
-            .reads(blended::bound::MOTION, surfaces.motion)
-            .reads(blended::bound::FACING_BEFORE, before.facing)
-            .reads(blended::bound::AWAY_BEFORE, before.away)
-            .reads(blended::bound::SCATTERED_BEFORE, scattered)
-            .reads(blended::bound::MIRRORED_BEFORE, mirrored)
-            .reads(blended::bound::MOMENTS_BEFORE, moments);
-
-        let blended = Light {
-            scattered: pass.writes(blended::bound::SCATTERED_NOW, blank[0]),
-            mirrored: pass.writes(blended::bound::MIRRORED_NOW, blank[1]),
-            ..light
-        };
-        let moments = pass.writes(blended::bound::MOMENTS, blank[2]);
-
-        graph.keep_picture(moments, &lasting.moments);
-
-        (blended, moments)
-    }
-
-    fn smoothed<'a>(
-        &'a self,
-        graph: &mut Graph<'a>,
-        lasting: &'a Lasting,
-        readied: &Readied,
-        surfaces: &Surfaces,
-        light: Light,
-        moments: Picture,
-    ) -> Light {
-        let size = readied.size;
-        let mut light = light;
-
-        for (index, step) in STEPS_OF_SMOOTHING.into_iter().enumerate() {
-            let blank = [(); 2].map(|()| graph.picture(size, Format::FourHalves));
-            let mut pass = graph.compute(&self.smoothed, size, &Smoothing { step }.bytes());
-
-            pass.shares(smoothed::bound::FRAME, &readied.frame)
-                .reads(smoothed::bound::DIFFUSE, surfaces.diffuse)
-                .reads(smoothed::bound::SPECULAR, surfaces.specular)
-                .reads(smoothed::bound::FACING, surfaces.facing)
-                .reads(smoothed::bound::AWAY, surfaces.away)
-                .reads(smoothed::bound::SCATTERED_LIGHT, light.scattered)
-                .reads(smoothed::bound::MIRRORED_LIGHT, light.mirrored)
-                .reads(smoothed::bound::MOMENTS, moments);
-
-            light = Light {
-                scattered: pass.writes(smoothed::bound::SCATTERED_NOW, blank[0]),
-                mirrored: pass.writes(smoothed::bound::MIRRORED_NOW, blank[1]),
-                ..light
-            };
-
-            if index == 0 {
-                graph.keep_picture(light.scattered, &lasting.scattered);
-                graph.keep_picture(light.mirrored, &lasting.mirrored);
-            }
-        }
-
-        light
     }
 
     fn fogged<'a>(
@@ -887,13 +789,26 @@ impl Reconstruction {
             },
             tally,
         );
-        let light = self.shaded(graph, lasting, readied, &given.surfaces, light, before);
-        let (light, moments) =
-            self.blended(graph, lasting, readied, &given.surfaces, light, before);
+        let history = History {
+            before,
+            size_before,
+        };
+        let finishing = Finishing {
+            reconstruction: self,
+            lasting,
+            readied,
+            given,
+            fog,
+        };
 
-        let light = self.smoothed(graph, lasting, readied, &given.surfaces, light, moments);
-        let composed = self.composed(graph, readied, given, light, fog);
-        let (resolved, handed) = self.resolved_whole(graph, lasting, readied, given, composed);
+        let Remade {
+            resolved,
+            handed,
+            light,
+            moments,
+        } = self
+            .denoiser
+            .reconstructed(graph, &lasting.filtered, light, history, &finishing);
 
         graph.keep_picture(given.surfaces.facing, &lasting.facing);
         graph.keep_picture(given.surfaces.away, &lasting.away);

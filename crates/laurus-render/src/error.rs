@@ -1,4 +1,7 @@
-use crate::overlay::SheetId;
+use crate::{
+    overlay::SheetId,
+    reconstructor::{ReconstructedBy, Unreconstructed},
+};
 
 pub type Result<T> = std::result::Result<T, Error>;
 
@@ -28,6 +31,11 @@ pub enum Error {
     NothingGrowsInTheBed,
     #[error("{asked} instances are to be traced and a ray tells {most} apart")]
     TooManyStand { asked: u64, most: u32 },
+    #[error("{by} does not reconstruct here: {why}")]
+    NotReconstructedBy {
+        by: ReconstructedBy,
+        why: Unreconstructed,
+    },
     #[error("a view of no pixels sees nothing")]
     NothingToSee,
     #[error("nothing was put up as the sheet {}", sheet.0)]

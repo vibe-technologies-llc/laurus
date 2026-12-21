@@ -26,6 +26,7 @@ use crate::{
     painter::Painter,
     peeks::Peeks,
     rays::Rays,
+    reconstructor::ReconstructedBy,
     shaders::{Display, Pattern, Screened, Waiting, pattern, screened, shown, waiting},
     sight::{Seeable, Sight, Sights},
     world::World,
@@ -364,6 +365,10 @@ impl Renderer {
 
     pub fn upscaled_by(&self) -> Option<(Brand, &str)> {
         self.painter.upscaled_by()
+    }
+
+    pub const fn reconstructed_by(&self) -> ReconstructedBy {
+        self.painter.reconstructed_by()
     }
 
     pub fn vendor(&self) -> Vendor {

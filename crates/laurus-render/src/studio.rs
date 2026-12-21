@@ -20,6 +20,7 @@ use crate::{
     painter::Painter,
     peeks::Peeks,
     rays::Rays,
+    reconstructor::ReconstructedBy,
     renderer::{WORKING, screened_onto, shown_into},
     shaders::shown,
     world::World,
@@ -170,6 +171,10 @@ impl Studio {
 
     pub fn upscaled_by(&self) -> Option<(Brand, &str)> {
         self.painter.upscaled_by()
+    }
+
+    pub const fn reconstructed_by(&self) -> ReconstructedBy {
+        self.painter.reconstructed_by()
     }
 
     pub fn sighted(&mut self, world: &World, eye: &mut Eye, shot: &Shot<'_>) -> Result<Sighting> {

@@ -7,6 +7,7 @@ paths:
   - "crates/laurus-vk/tests/upscaling.rs"
   - "crates/laurus-vk/tests/generating.rs"
   - "crates/laurus-render/src/lasting.rs"
+  - "crates/laurus-render/src/reconstructor.rs"
   - "crates/laurus-render/shaders/handed.slang"
   - "crates/laurus-render/shaders/resolved.slang"
   - "crates/laurus-render/tests/upscaling.rs"
@@ -60,6 +61,10 @@ meters darker than the settled picture, so the numbers are worth only beside one
   named there, and put it in the folder of data (`Folders`). A folder `fsr` or `xess` beside the program is looked in
   first, which is where an exported game may carry them. A part is read up to 96 MiB (`MOST_BYTES_OF_A_PART`), since
   XeSS is one library of 74.
+- **A reconstruction that upscales sets the upscaler aside** where the light is traced (`ReconstructedBy::upscales`,
+  `is_upscaled_here`): NVIDIA's Ray Reconstruction would make the shown picture itself, so no `Upscaling` is made while
+  it runs, and a game lit by raster keeps the upscaler chosen for it. The menus are to say so once it can run; none
+  that upscales does yet (`render.md`, *Behind a seam*).
 - **A frame lost to the upscaler is not a game lost.** One that cannot be made for a new size is
   logged and ours goes on (`makes_ready`).
 - A capture that settles is traced whole and never upscaled; `--walking` shows what is played.

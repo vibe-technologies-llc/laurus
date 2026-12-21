@@ -28,10 +28,12 @@ and holds what comes next.
   its surface, by a mask; and thin wires, which neither upscaler holds together at half of each side.
 - [M] **NVIDIA's DLSS and DLAA** (`upscaling.md`), a third `Brand` taken in, pinned and loaded as XeSS is, whose DLAA
   takes the first place of the default order on NVIDIA's cards, where the order now goes to FSR.
-- [M · blocked: an NVIDIA card] **NVIDIA's Ray Reconstruction**: DLSS's denoiser and upscaler in one, handed the traced
-  lighting before any denoising with the G-buffer's guides (colour, normals, roughness, depth and motion), on NVIDIA's
-  cards in place of our own denoising and the upscaler. It comes through the same library as DLSS, which has a Vulkan
-  path, so it follows the entry above and waits on a card to be tried on.
+- [M · blocked: an NVIDIA card] **NVIDIA's Ray Reconstruction**: DLSS's denoiser and upscaler in one, a second
+  `Denoiser` behind the seam our `Filters` sit behind (`render.md`, *Behind a seam*), already first in the order on
+  NVIDIA's cards and refused there as not taken in. Left: its library taken in, which is DLSS's and has a Vulkan path,
+  so it follows the entry above; a pass handing it the guides its way (specular albedo from `specularShareOf`, normals
+  and roughness, linear depth, the distance of mirrored paths on every pixel) and the noisy light composed; the
+  upscaler set aside while it runs and its menus saying so; and a card to try it on.
 - [M · blocked: an NVIDIA card] **NVIDIA's frame generation** (DLSS FG): a frame between each two on NVIDIA's cards, as
   FSR's is on the others, through NVIDIA's Streamline, whose frame generation runs on Vulkan, with Reflex beside it as it
   asks.
@@ -45,11 +47,17 @@ and holds what comes next.
   check that the generated picture and the frame's own are each shown a refresh, where only the pace's model holds it;
   and `Lags`, which counts a frame seen when its generated picture is.
 - [L] **Reuse and reconstruction worth the name.** Reservoir reuse in space and time for
-  direct and indirect light, and a denoiser built for it, behind a seam a vendor's reconstruction takes the place of
-  on its own cards.
-- [M · blocked: AMD's ray regeneration on Vulkan] **AMD's ray regeneration** on AMD's cards, as Ray Reconstruction on
-  NVIDIA's: FidelityFX SDK 2.4 ships it for Direct3D 12 alone, and hans noted `ffx_denoiser.h` as the interface to bind
-  when a Vulkan one exists. Its library is then taken in, pinned and loaded as FSR's is (`upscaling.md`).
+  direct and indirect light, and a denoiser built for it in place of `Filters`, behind the seam that is built
+  (`render.md`, *Behind a seam*).
+- [S] **A cut told to the reconstruction**: a view that jumps (a cut, a step across the world) starts nothing over
+  today, and ours drops history pixel by pixel where facing and depth disagree; a vendor's reconstruction wants a reset
+  flag on one, so the runtime is to say when a view does not follow from the last.
+- [M · blocked: AMD's ray regeneration on Vulkan] **AMD's ray regeneration** on AMD's cards, as a `Denoiser` behind
+  the same seam (`render.md`, *Behind a seam*), already first in the order on AMD's cards and kept from them as
+  shipped for Direct3D 12 alone: FSR SDK 2.4 carries Ray Regeneration 1.2.1 for it and Windows 11 alone, on an RX
+  9000 or later. Once a Vulkan one exists: its library taken in, pinned and loaded as FSR's is (`upscaling.md`), and a
+  pass handing it the guides its way, the sun as a distance to what shades it and the distance of the diffuse bounce
+  among them.
 - [L] **Particles and effects**: fire, smoke, sparks, dust and splashes simulated on the graphics card, lit by the path
   tracer as everything else is, and made and tried in the editor.
 - [M] **Decals**: pictures laid over surfaces and written into the G-buffer, for wear, dirt and marks a game leaves.

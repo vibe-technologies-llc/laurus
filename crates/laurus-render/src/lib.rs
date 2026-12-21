@@ -26,6 +26,7 @@ mod painter;
 mod peeks;
 mod placings;
 mod rays;
+mod reconstructor;
 mod renderer;
 mod reveal;
 mod scene;
@@ -66,6 +67,7 @@ pub use crate::{
     painter::Painter,
     placings::Placings,
     rays::Rays,
+    reconstructor::{Guide, ReconstructedBy, Unreconstructed},
     renderer::{Drawn, Found, Renderer, Seen, Showing, pattern_into, shown_into, waiting_into},
     reveal::Reveal,
     scene::{

@@ -21,6 +21,7 @@ mod pattern;
 mod posing;
 mod rasterized;
 mod rays;
+mod reconstructing;
 mod starting;
 mod staying;
 mod upscaling;

@@ -282,7 +282,8 @@ guard, so what it learnt of clustered lights and probes is read before those are
 - **Diffuse and mirrored light are filtered apart, each divided by what the surface reflects**
   (`diffuseShareOf`, `specularShareOf`), so texture is never blurred: `blended` mixes frames and
   measures the spread, `smoothed` widens five times by that spread, `composed` puts the surface
-  back, `resolved` takes the stairs off the edges with the jitter.
+  back, `resolved` takes the stairs off the edges with the jitter. `shaded`, `blended` and `smoothed`
+  are our `Filters`, behind the seam a vendor's reconstruction takes the place of (*Behind a seam*).
 - **What is filtered of the sun is only how much of it arrives.** `lit` writes that share
   (`sunReached`), `shaded` mixes it through time and drops what it remembered where its
   neighbours say the shadow moved, and `composed` multiplies it by the sun on the surface itself.
@@ -336,6 +337,96 @@ guard, so what it learnt of clustered lights and probes is read before those are
   `fixed_quality` changes the share of each side alone. Native AA, Quality, Balanced
   and Performance use 100, 67, 59 and 50 percent respectively
   and keep the path rate of `Effort::LIVE`.
+
+### Behind a seam
+
+What filters the traced light is one `Denoiser` (`reconstructor.rs`), chosen per card as an upscaler is
+(`upscaling.md`). Ours, `Filters`, is the one built; AMD's FSR Ray Regeneration and NVIDIA's DLSS Ray
+Reconstruction are to take its place on their makers' cards. Reuse (`reused`, `bounced`, `merged`, `lit`) is
+the tracer's and stays ours whichever runs, and so does the fog, filtered at half of each side by
+`drifted` and `softened` and laid on in `composed`.
+
+- **The order is the maker's own, then ours** (`ReconstructedBy::by_default_on`): AMD's first on AMD's cards,
+  NVIDIA's on NVIDIA's, ours alone on any other. What keeps one from a card is `kept_from` (`Unreconstructed`):
+  another maker's card, or AMD's being shipped for Direct3D 12 alone. Past that it is opened, and NVIDIA's fails
+  there as not taken in until its library is. Each passed over is logged and the next tried, ours last
+  (`Denoiser::chosen`, `NotReconstructedBy`). While ours is the only one that can run there is no menu and no
+  preference: the choice is in code, and `Renderer::reconstructed_by` says which runs
+  (`laurus_reconstructs_on_any_card_until_a_vendors_library_is_taken_in`).
+- **It is handed the noisy light and its guides, each a picture of the frame graph at the traced size** (`Guide`,
+  its `format` and the pass that writes it, `every_guide_a_reconstruction_is_handed_is_made_at_the_traced_size_in_its_stated_format`):
+
+  | Guide | Written by | Format | Holds |
+  |---|---|---|---|
+  | `Scattered` | `lit` | `FourHalves` | light the surface scatters, divided by `diffuseShareOf`; alpha one, or less than nothing where no path was traced |
+  | `Mirrored` | `lit` | `FourHalves` | light it mirrors, divided by `specularShareOf`; alpha how far the mirrored path went to what it struck, in metres, where one was traced, and less than nothing where none was or it went through |
+  | `Sun` | `lit` | `FourHalves` | the share of the sun that arrives, coloured by what it passed (`sunReached`) |
+  | `Diffuse` | `surface` | `FourHalves` | what the surface scatters, by colour; alpha what it lets through |
+  | `Specular` | `surface` | `FourHalves` | what it reflects head on, by colour; alpha its roughness as glTF says it, the square root of the lobe's width |
+  | `Facing` | `surface` | `FourHalves` | its shading normal and its triangle's facing, each folded onto an octahedron, in the world's axes |
+  | `Away` | `surface` | `OneFloat` | metres along the eye's forward axis; nothing for the sky |
+  | `Motion` | `surface` | `FourHalves` | pixels of the traced size from where it is to where it was, y down; then how far it was along the eye's axis a frame before |
+
+  The rest of what a vendor asks is in `Frame` already: the jitter, both frames' views, how far the eye moved
+  (`moved_by`) and the frame's number.
+- **Its history is told it** (`History`): the facing and depth of the frame before, or none where the view does not
+  follow (its first frame, the shown size changed, it was lit otherwise, or the frame before was not reconstructed),
+  and the traced size before. A view that does not follow starts it over; a change of how much is traced does not,
+  since every history is read through `sizeBefore`
+  (`a_view_that_does_not_follow_starts_the_reconstruction_over_and_a_change_of_what_is_traced_does_not`). A cut or a
+  step across the world is told nothing: ours drops what each pixel remembered where facing and depth disagree.
+- **It gives back the picture at the shown size** (`Remade`), so one that upscales fits as one that does not. It is
+  lent the frame's own last steps (`Finishing`): `composed`, which puts the surface back over light at the traced
+  size, and `resolved`, which makes the shown size by `resolved` or the upscaler and lays the stars on. Ours filters,
+  composes and resolves. AMD's would filter in our place and the rest is the same. NVIDIA's would compose the noisy
+  light and make the shown picture itself, in place of the upscaler (`ReconstructedBy::upscales`, `upscaling.md`).
+
+#### What each vendor asks, and what of ours it is
+
+[AMD's FSR Ray Regeneration](https://gpuopen.com/manuals/fsr_sdk/techniques/denoising/) 1.2.1, of FSR SDK 2.4
+(October 2026), runs on a Radeon RX 9000 or later under Direct3D 12 and Windows 11 alone. It denoises at the traced
+size and leaves the jitter to an upscaler after it.
+
+- Signals, each chosen as its context is made: diffuse and specular light, direct and indirect, with the first
+  bounce's albedo taken out, the indirect ones with how far the ray went in alpha. That is `Scattered` and `Mirrored`,
+  direct and indirect together, `Mirrored` with its distance where AMD wants it. The visibility of one dominant light,
+  as how far the ray went before something shaded it (FP16's largest where nothing did), with the light's direction,
+  colour and angular radius: our `Sun` is a share and not a distance. Ambient and specular occlusion, which we do not
+  make and need not ask for.
+- A signal may be traced in a checkerboard and packed to half the width, which is what our turns are: paths every
+  other pixel.
+- Guides: linear depth, signed (`Away`, turned into its view space); motion in UV from now to before, with the change
+  of depth (`Motion` over the traced size, and its third number less `Away`); normals folded onto an octahedron with
+  the roughness and a type of material (`Facing` and the alpha of `Specular`, folded its way); diffuse and specular
+  albedo, under a square root unless told not (`Diffuse`, and `specularShareOf` evaluated, which no picture holds);
+  the jitter in pixels, the eye's move, the view and the unjittered projection, the frame's number, where a gap
+  resets it, and a flag that resets it.
+
+[NVIDIA's DLSS Ray Reconstruction](https://github.com/NVIDIA/DLSS) (DLSS 3.5 on, through NGX, which has a Vulkan path
+on Linux; NVIDIA's RTX cards) denoises and upscales in one and writes the shown size.
+
+- The colour: the noisy picture as lit, before any denoising, at the traced size. That is `composed` of the light
+  `lit` wrote, so haze, fog and clouds pass through it.
+- Diffuse albedo (`Diffuse`), specular albedo, the view's integral of what the surface mirrors (`specularShareOf`),
+  normals with the roughness packed or apart (`Facing` unfolded, `Specular`'s alpha), linear depth (`Away`), motion in
+  pixels (`Motion`, scale one, as `handed` writes it for the upscalers), the jitter and a reset.
+- A guide of what is mirrored: how far a mirrored path went, with the view and projection (`Mirrored`'s alpha), or
+  the motion of what is reflected. Optional: what is laid over transparent, a mask of how fast to follow, and guides
+  for skin and depth of field.
+
+#### What taking one in adds
+
+- A pass that hands it our guides in its own conventions, as `handed` does for the upscalers: specular albedo
+  written from `specularShareOf`, normals folded its way, depth signed or as `NEAREST` over the distance, and the
+  distance of mirrored paths where they were not traced this frame (told every other pixel), unless the checkerboard
+  is asked for.
+- For AMD's: the sun as a distance to what shaded it, which `sunlightOn` knows and drops, or the sun handed in as
+  direct light already multiplied out; and how far the diffuse bounce went, which the records `merged` keeps hold.
+- For NVIDIA's: no `Upscaling` made while it runs, and `handed`'s depth and motion still made for frame generation;
+  the stars laid on after its picture as after ours.
+- A cut told to it, where it wants a reset on one: nothing tells ours.
+- Its library taken in, pinned and loaded as FSR's and XeSS's are (`upscaling.md`), and a row in the menus once two
+  can run.
 
 ## Rasterized lighting
 
