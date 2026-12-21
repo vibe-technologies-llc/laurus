@@ -273,9 +273,8 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [S] **Drag and drop, further** (`editor.md`): a font field takes no drop at all, since the Files pane knows no kind for
   fonts; and files carried in from another program show a ghost that names no file, since the platform tells their paths
   only as they are dropped.
-- [M] **A profiler**: where each frame's time went on the processor and on the graphics card, thread by thread and pass
-  by pass, kept over a while and looked through in the editor, beyond the Costs pane's averages; and a view of memory,
-  what each kind of thing holds on the processor and on the card.
+- [S] **The profiler, further** (`profiling.md`): spans for the thread that decodes videos and for loops spread over
+  threads, a step still running shown before it ends, and what solid shapes, scripts and the interface hold in memory.
 - [M] **Git in the editor, further** (`git.md`): large binary assets by Git LFS.
 - [S] **An id that changes, followed further** (`editor.md`): into other scenes that place this one as a prefab, and into
   saved games.
