@@ -181,10 +181,9 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [S] **Packs, further** (`scene.md`, `editor.md`). Left: a pack kept in a project on another file system than the
   library is copied while the frame waits, where a file brought goes on a thread of its own; and a pack shows the
   picture its maker gives it, never one the engine makes of what it holds.
-- [M] **Free assets fetched on request**: a browser in the editor of libraries that give assets away under CC0 (Poly
-  Haven and ambientCG among them), fetched only when a person asks over HTTPS through `rustls` with ring as its
-  provider (`dependencies.md`), imported and cooked as any asset, with where each came from and its licence kept.
-  Nothing about the person goes with a request.
+- [S] **Free assets, further.** Poly Haven and ambientCG are looked through and fetched from in the editor (`fetch.md`). Left:
+  skies from both, ambientCG's models, which come as OBJ and USD alone, and what one project fetched being taken from
+  there by another.
 - [L] **Stored formats, further.** Cooked files have one header and a chain of steps
   (`asset.md`). Left: cooked files in chunks so they stream, and the authored text formats beyond
   the first. Hans's header had no type and one global version, and a changed component vanished
