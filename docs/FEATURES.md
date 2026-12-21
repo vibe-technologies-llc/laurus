@@ -27,7 +27,12 @@ and holds what comes next.
   licence allows with its notice beside them; telling the upscaler where a reflection or glass moves apart from
   its surface, by a mask; and thin wires, which neither upscaler holds together at half of each side.
 - [M] **NVIDIA's DLSS and DLAA** (`upscaling.md`), a third `Brand` taken in, pinned and loaded as XeSS is, whose DLAA
-  takes the first place of the default order on NVIDIA's cards, where the order now goes to FSR.
+  takes the first place of the default order on NVIDIA's cards, where the order now goes to FSR. The game's Graphics and
+  the editor's Settings say what runs in full: DLAA or DLSS, the model by its letter and kind (J, K, L or M) and the
+  library's version, and FSR's and XeSS's versions beside them, which `upscaled_by` knows and the menus drop today. A
+  model is always asked for by name and never as NGX's default, which an update over the air may change, so the one
+  shown is the one asked for; what the driver may put in its place is told where it can be known. It can be written and
+  tested up to the card here, and tried on none.
 - [M · blocked: an NVIDIA card] **NVIDIA's Ray Reconstruction**: DLSS's denoiser and upscaler in one, a second
   `Denoiser` behind the seam our `Filters` sit behind (`render.md`, *Behind a seam*), already first in the order on
   NVIDIA's cards and refused there as not taken in. Left: its library taken in, which is DLSS's and has a Vulkan path,
