@@ -1,0 +1,77 @@
+---
+paths:
+  - "crates/laurus-editor/src/mcp/**"
+  - "crates/laurus-editor/src/mcp.rs"
+  - "crates/laurus-editor/tests/**"
+  - "crates/laurus/src/main.rs"
+---
+
+# An agent at work on a project
+
+`laurus mcp [project]` answers the Model Context Protocol over standard input and output, so an AI agent works on a
+project as a person does in the editor. The editor is what answers, `laurus-editor --mcp`, since the `Document` and its
+deeds are there: the command finds it beside itself and becomes it (`becomes_the_editor_that_answers`), so the program the
+agent started is the one it speaks to and signals. No window is opened, and nothing is sent anywhere but down the pipe.
+
+## The conversation
+
+- **Both kinds of client are answered** (`speaking.rs`). The latest revision (`SPOKEN`) has no handshake: every request
+  says its revision and what the client can in `_meta`, and `server/discover` says what is here. Those before it
+  (`SHAKEN_ON`) begin with `initialize`, after which requests come bare. A revision of neither is refused with those that
+  are spoken (`a_client_of_the_latest_revision_asks_at_once_and_one_of_an_older_shakes_hands_first`). Revisions that ask for
+  batches are not spoken.
+- **Nothing hangs on the session but what is open.** A tool that works on a scene is told which, by its file, and naming one
+  opens it, so no call depends on another having come before.
+- **A thread reads and one answers.** The reader (`listens`) puts requests in a bounded queue and takes a cancelling at once,
+  through the `Halt` of the request it names; the main thread answers one at a time in the order they came, and what was
+  called off is not answered (`requests_are_answered_in_order_and_one_called_off_is_not_answered`). Playing asks its `Halt`
+  before every frame, a capture before it is drawn, and cooking cannot be stopped midway.
+- **Standard output holds answers alone**: it is taken over before anything else runs, and what a library prints goes to
+  standard error (`output_kept_for_answers`), where the log is.
+- **When the input closes** what was asked is still answered and the program ends well. Changes not saved are said on
+  standard error and gone: the folder of work left unsaved (`editor.md`) is the person's own editor's, and a second writer
+  would write over what it keeps.
+- **A line is bounded before it is held** (`next_line`, `MOST_BYTES_OF_A_MESSAGE`): a longer one is passed over as it is read
+  and refused, and the next is read. Nesting is bounded by `serde_json`'s own guard
+  (`a_message_that_is_huge_broken_or_deep_is_refused_and_the_next_is_answered`). Both fuzz targets are in `mcp/fuzzed.rs`:
+  the bytes of the pipe, and whole conversations over a small project, whose scene must always be written, read back the same
+  and be undone to what it was (`what_any_message_changes_can_be_written_read_back_and_undone`).
+
+## The tools
+
+- **A tool is a row of `TOOLS`** (`tools.rs`): its name, what it says, what it takes and its `Effect`, from which the
+  annotations come, and the function that does it. What it takes is declared once as data (`Takes`, `given.rs`), and
+  the schema a model reads and the check of what it sent are both made from it. Few tools are better than many: each costs the
+  model its description in every conversation.
+- **A change goes through the document** (`changing.rs`), never around it. `change_scene` takes a list of changes and
+  `Document::as_one` makes them one deed: one undo takes all back, and one refused leaves none
+  (`a_change_of_three_entities_is_undone_by_one_undo_and_one_that_is_refused_changes_none`). Each `do` says what it needs
+  and may take, and what it does not take is refused rather than passed over in silence.
+- **What another program wrote is taken up before anything is done to a scene** (`Held::takes`), by
+  `takes_up_what_was_written_elsewhere`, so a person with the same scene open in the editor loses nothing and neither does the
+  agent (`what_is_saved_is_read_by_others_and_what_others_wrote_is_kept`). Nothing is written before `save_scene`.
+- **What is seen and played is what is edited**, saved or not (`seeing.rs`). One stage and one device are kept between captures and
+  let go of after two idle minutes, so a server that is left running holds nothing of the graphics card. Before each use the
+  stage is given what differs between what it was last given and the document (`follows`), the document's prefabs among it: a prefab
+  placed since the stage was opened is not among its own, and playing would refuse it.
+- **A scene is played without a device where nothing in it needs one**, through `Scenario::of_what_is_edited` (`scene.md`). Terrain,
+  solids shaped by a model, motion, ragdolls and regions need what models bring, so with any of them (`needs_a_stage`) it is
+  played on the stage, and where there is no device it is played without them and the answer and its log say so. A game that asks
+  to go elsewhere, begin again or be left ends there, and what it asked for is told, not done: nothing is saved by it.
+- **A script handed over as text** runs on an entity of its own for that one play. Scripts are files the agent writes with
+  tools of its own, so none here writes one.
+- **The log of a call comes with its answer** (`Messages`, cleared before each): warnings and errors, and what scripts print.
+
+## What is refused, and what is not said
+
+- **A `Refusal` says what to do next**: what was not found with what is near it (`Near`), and a value that does not fit with
+  what the field takes, in the words `part!` declares. A tool that could not do it answers with `isError`, which a model
+  reads and mends; a protocol error is for a message or a tool that makes no sense.
+- **A path is written from the project's folder and stays in it** (`Held::inside`): no step out, no absolute one, and none
+  through a link that leads out, which is told by where the nearest thing that is there truly lies
+  (`a_path_out_of_the_project_is_refused_and_nothing_tells_where_it_lies`). The project is named on the command line and by no
+  message. A scene is not placed in itself, straight or through another (`would_hold_itself`), since the file it leaves would
+  not open.
+- **No answer says where on this machine anything lies**: a path holds the person's name, and what is answered goes to
+  whoever runs the model. Every text of an answer is gone through (`Held::discreet`): the project's folder is left out, and the
+  folders of the person are called by what they are. The tests read every line for it.

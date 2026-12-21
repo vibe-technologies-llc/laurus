@@ -35,9 +35,11 @@ const MOST_DEEDS: usize = 1000;
 const MOST_BYTES_OF_PICTURES_REMEMBERED: usize = 256 << 20;
 const MOST_ENTITIES_REMEMBERED: usize = 1 << 18;
 const TAKES_UP_WHAT_IS_WRITTEN: &str = "take up what was written elsewhere";
+const SEVERAL_THINGS: &str = "several things at once";
 const METRES_WORTH_WRITING: f64 = 1e-4;
 const DEGREES_WORTH_WRITING: f32 = 1e-3;
 const DIGITS_OF_A_SCALE: i32 = 5;
+pub const PARTS_OF_THE_WHOLE: [&str; 5] = ["sky", "clouds", "fog", "wind", "flat"];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Hand(pub u64);
@@ -58,11 +60,11 @@ struct Deed {
     named: &'static str,
     entities: Entities,
     strays: Entities,
-    called: Option<[Id; 2]>,
+    called: Vec<[Id; 2]>,
     whole: Option<[Parts; 2]>,
     pictures: BTreeMap<String, Sides>,
     packs: Option<Packs>,
-    moved: Option<Moved>,
+    moved: Vec<Moved>,
     bytes_of_pictures: usize,
     hand: Option<Hand>,
 }
@@ -71,11 +73,11 @@ struct Deed {
 struct Difference {
     entities: Entities,
     strays: Entities,
-    called: Option<[Id; 2]>,
+    called: Vec<[Id; 2]>,
     whole: Option<[Parts; 2]>,
     pictures: BTreeMap<String, Sides>,
     packs: Option<Packs>,
-    moved: Option<Moved>,
+    moved: Vec<Moved>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -112,6 +114,7 @@ pub struct Document {
     to_move: Vec<Moved>,
     done: VecDeque<Deed>,
     undone: Vec<Deed>,
+    gathers_deeds: bool,
     changed: Changed,
     called_anew: Vec<[Id; 2]>,
     deeds: u64,
@@ -185,11 +188,25 @@ impl Difference {
         !self.is_of_the_scene()
             && self.pictures.is_empty()
             && self.packs.is_none()
-            && self.moved.is_none()
+            && self.moved.is_empty()
     }
 
     fn is_of_the_scene(&self) -> bool {
         !self.entities.is_empty() || !self.strays.is_empty() || self.whole.is_some()
+    }
+}
+
+impl From<Deed> for Difference {
+    fn from(deed: Deed) -> Self {
+        Self {
+            entities: deed.entities,
+            strays: deed.strays,
+            called: deed.called,
+            whole: deed.whole,
+            pictures: deed.pictures,
+            packs: deed.packs,
+            moved: deed.moved,
+        }
     }
 }
 
@@ -200,6 +217,8 @@ impl Deed {
 
     fn goes_on_with(&mut self, number: u64, difference: Difference) {
         self.number = number;
+        self.called.extend(difference.called);
+        self.moved.extend(difference.moved);
 
         for (all, goes_on) in [
             (&mut self.entities, difference.entities),
@@ -236,6 +255,24 @@ impl Deed {
         self.weighs_its_pictures();
     }
 
+    fn leaves_out_what_came_back(&mut self) {
+        for all in [&mut self.entities, &mut self.strays] {
+            all.retain(|_, [before, after]| before != after);
+        }
+
+        self.whole.take_if(|[before, after]| before == after);
+        self.packs.take_if(|[before, after]| before == after);
+    }
+
+    fn changes_nothing(&self) -> bool {
+        self.entities.is_empty()
+            && self.strays.is_empty()
+            && self.whole.is_none()
+            && self.pictures.is_empty()
+            && self.packs.is_none()
+            && self.moved.is_empty()
+    }
+
     fn weighs_its_pictures(&mut self) {
         self.bytes_of_pictures = self
             .pictures
@@ -268,6 +305,7 @@ impl Document {
             scene,
             done: VecDeque::new(),
             undone: Vec::new(),
+            gathers_deeds: false,
             changed: Changed::default(),
             called_anew: Vec::new(),
             deeds: 0,
@@ -301,6 +339,10 @@ impl Document {
 
     pub const fn registry(&self) -> &Registry {
         &self.registry
+    }
+
+    pub const fn prefabs(&self) -> &PrefabFiles {
+        &self.prefabs
     }
 
     fn now(&self) -> u64 {
@@ -464,6 +506,7 @@ impl Document {
             ..
         } = editing;
 
+        let called = Vec::from_iter(called);
         let entities = changed_since(before, &self.scene.entities);
         let strays = changed_since(strays_before, &self.scene.strays);
         let whole = whole_before
@@ -477,7 +520,7 @@ impl Document {
             whole,
             pictures: self.pictures.changed_since(pictures_before),
             packs: None,
-            moved,
+            moved: Vec::from_iter(moved),
         };
 
         if !difference.is_nothing() {
@@ -486,12 +529,66 @@ impl Document {
                 .entities
                 .extend(difference.entities.keys().cloned());
             self.changed.whole |= difference.whole.is_some();
-            self.called_anew.extend(difference.called.clone());
+            self.called_anew.extend_from_slice(&difference.called);
             self.did(named, hand, difference);
             self.forgets_what_was_undone();
         }
 
         said
+    }
+
+    pub fn as_one<T, E>(
+        &mut self,
+        does: impl FnOnce(&mut Self) -> std::result::Result<T, E>,
+    ) -> std::result::Result<T, E> {
+        self.lets_go();
+
+        let undone = mem::take(&mut self.undone);
+        let done_before = self.done.len();
+
+        self.gathers_deeds = true;
+
+        let went = does(self);
+
+        self.gathers_deeds = false;
+
+        if went.is_err() {
+            while self.done.len() > done_before {
+                self.undo();
+            }
+
+            self.undone = undone;
+
+            return went;
+        }
+
+        let mut gathered = self.done.split_off(done_before).into_iter();
+
+        let one = gathered.next().map(|first| {
+            gathered.fold(first, |mut one, deed| {
+                if one.named != deed.named {
+                    one.named = SEVERAL_THINGS;
+                }
+
+                one.goes_on_with(deed.number, deed.into());
+                one
+            })
+        });
+
+        self.undone = undone;
+
+        if let Some(mut one) = one {
+            one.hand = None;
+            one.leaves_out_what_came_back();
+
+            if !one.changes_nothing() {
+                self.done.push_back(one);
+                self.forgets_the_first_deeds();
+                self.forgets_what_was_undone();
+            }
+        }
+
+        went
     }
 
     fn forgets_what_was_undone(&mut self) {
@@ -542,6 +639,10 @@ impl Document {
     }
 
     fn forgets_the_first_deeds(&mut self) {
+        if self.gathers_deeds {
+            return;
+        }
+
         let mut remembered: usize = self.done.iter().map(Deed::size).sum();
         let mut bytes: usize = self.done.iter().map(|deed| deed.bytes_of_pictures).sum();
 
@@ -592,12 +693,15 @@ impl Document {
             };
         }
 
-        if let Some([before, now]) = &deed.called {
-            self.called_anew.push(if after {
-                [before.clone(), now.clone()]
-            } else {
-                [now.clone(), before.clone()]
-            });
+        if after {
+            self.called_anew.extend_from_slice(&deed.called);
+        } else {
+            self.called_anew.extend(
+                deed.called
+                    .iter()
+                    .rev()
+                    .map(|[before, now]| [now.clone(), before.clone()]),
+            );
         }
 
         if let Some(whole) = &deed.whole {
@@ -610,12 +714,15 @@ impl Document {
             self.packs_changed = true;
         }
 
-        if let Some([from, to]) = &deed.moved {
-            self.to_move.push(if after {
-                [from.clone(), to.clone()]
-            } else {
-                [to.clone(), from.clone()]
-            });
+        if after {
+            self.to_move.extend_from_slice(&deed.moved);
+        } else {
+            self.to_move.extend(
+                deed.moved
+                    .iter()
+                    .rev()
+                    .map(|[from, to]| [to.clone(), from.clone()]),
+            );
         }
     }
 
@@ -739,6 +846,18 @@ impl Document {
         let pictures = self.follows_its_pictures(pictures.iter().map(String::as_str));
 
         Ok(scene? | pictures?)
+    }
+
+    pub fn takes_up_what_was_written_elsewhere(&mut self) -> Result<bool> {
+        let files = self.prefabs.written_again();
+        let on_disk = what_is_at(&self.path);
+        let is_written = on_disk.is_some() && on_disk != self.on_disk;
+
+        if files.is_empty() && self.to_follow.is_empty() && !is_written {
+            return Ok(false);
+        }
+
+        self.follows_its_scenes(&files)
     }
 
     fn follows_its_pictures<'a>(
@@ -960,9 +1079,16 @@ impl Document {
         let Some(id) = self.unused(&called_after(file)) else {
             return Ok(None);
         };
+
+        self.places(&id, file, place, under)?;
+
+        Ok(Some(id))
+    }
+
+    pub fn places(&mut self, id: &Id, file: &str, place: &Place, under: Option<&Id>) -> Result<()> {
         let placed = self
             .prefabs
-            .placing(&id, file, place, &self.registry)
+            .placing(id, file, place, &self.registry)
             .map_err(|source| Error::Placing {
                 file: file.to_owned(),
                 source: Box::new(source),
@@ -970,7 +1096,7 @@ impl Document {
 
         self.edit("place", None, |editing| {
             for (placed, mut written) in placed.entities {
-                if placed == id {
+                if placed == *id {
                     written.parent = under.cloned();
                 }
 
@@ -978,7 +1104,7 @@ impl Document {
             }
         });
 
-        Ok(Some(id))
+        Ok(())
     }
 
     pub fn delete(&mut self, tops: &BTreeSet<Id>) {

@@ -23,6 +23,11 @@ goes in the window, which events the world hears and where the eye stands.
   together. The hand changes with each press of a button, Tab and Enter (`another_gesture`), so a
   drag, a colour being picked or a name being typed is undone whole. A drag given up with Escape is
   taken back and leaves neither an undo nor a redo.
+- **Many deeds are gathered into one** by `as_one`, for what does several things at one word: it is undone and done again
+  whole (`many_deeds_gathered_are_undone_and_done_again_as_one`), and where one of them is refused all are taken back, with
+  what could be done again left as it was
+  (`deeds_gathered_are_all_taken_back_when_one_is_refused_and_none_is_left_of_nothing`). It is what an agent's changes go
+  through (`mcp.md`).
 - **Unsaved is a comparison, not a flag**: the number of the deed now last against the one last when
   it was saved, so undoing back to the saved state is saved again.
 - **Places are written tidied**: what a drag did not change keeps its digits exactly, and what it did
@@ -72,7 +77,9 @@ goes in the window, which events the world hears and where the eye stands.
 - **What another program writes to the scene or its prefabs is taken up as a deed** (`follows_its_files`), a
   field at a time beside what is not saved here, so neither is lost and it can be undone
   (`what_is_written_elsewhere_is_taken_up_beside_what_is_not_saved_and_can_be_undone`). The editor's own
-  saves are known by a digest of the file.
+  saves are known by a digest of the file. Where no stage watches the files, `takes_up_what_was_written_elsewhere` looks at
+  them itself: the scene by its digest, its prefabs by the length and time each had as it was read (`written_again`,
+  `what_nobody_watches_is_taken_up_when_it_is_asked_after`).
 - **A project is exported from the Scene menu** (`Ask::Export`, "Export project…", on while a project is open): it asks
   for a folder in the dialog `Dialog::Export` as a new project does, and a document with changes not saved is asked
   about first, as any action that needs the saved scene is
@@ -717,6 +724,7 @@ layout stored before it gets it there (`ADDED_LATER`).
   test returns. `Driven::new` and the other ways to make one pass the none on, so a test begins
   `let Some(mut driven) = Driven::new("name") else { return };`. A hosted runner has no GPU, so a test that
   opened one itself would fail there; `no_test_of_the_editor_opens_a_device_but_through_the_one_that_asks_for_skip` holds it.
+  The program itself opens one for `--picture` and for the pictures an agent asks for (`mcp.md`), and nowhere else.
 - **A test reads what was drawn**: `Face` keeps every word of the last frame with where it was laid out (`said`), the
   names of what has no words among them, and the words a clip rect cut sideways (`cut_short`).
   `editor/tests/looks.rs` holds the look to its rules with them, at every window and scale it promises.

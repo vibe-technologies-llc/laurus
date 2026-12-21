@@ -572,6 +572,140 @@ fn what_is_written_elsewhere_is_taken_up_beside_what_is_not_saved_and_can_be_und
     assert_eq!(lumens(&document, "lantern/flame"), Some(50.0));
 }
 
+#[test]
+fn what_nobody_watches_is_taken_up_when_it_is_asked_after() {
+    const PLACED: &str = "[entities.lantern]\nfrom = \"lantern.toml\"\n";
+    const LANTERN: &str =
+        "laurus = \"scene\"\nversion = 1\n[entities.flame]\nlamp.lumens = 100.0\n";
+
+    let scratch = Scratch::new("asked-after");
+    let prefab = scratch.0.join("lantern.toml");
+    let scene = scratch.0.join("scene.toml");
+
+    fs::write(&prefab, LANTERN).expect("a prefab");
+
+    let mut document = scratch.opened(&format!("{STREET}{PLACED}"));
+
+    let lumens = |document: &Document, of: &str| {
+        document.scene().entities[&id(of)]
+            .part::<Lamp>()
+            .map(|lamp| lamp.lumens)
+    };
+    let follows = |document: &mut Document| {
+        document
+            .takes_up_what_was_written_elsewhere()
+            .expect("it follows")
+    };
+
+    assert!(!follows(&mut document));
+
+    fs::write(&prefab, LANTERN.replace("100", "5000")).expect("a prefab");
+
+    assert!(follows(&mut document));
+    assert!(!follows(&mut document));
+    assert_eq!(lumens(&document, "lantern/flame"), Some(5000.0));
+
+    document.rename(&id("post"), "a post", Hand(1));
+    fs::write(&scene, STREET.replace("100", "70")).expect("a scene");
+
+    assert!(follows(&mut document));
+    assert_eq!(lumens(&document, "lamp"), Some(70.0));
+    assert!(!document.scene().entities.contains_key(&id("lantern")));
+    assert_eq!(
+        document.scene().entities[&id("post")].name.as_deref(),
+        Some("a post")
+    );
+}
+
+#[test]
+fn many_deeds_gathered_are_undone_and_done_again_as_one() {
+    let scratch = Scratch::new("gathered");
+
+    let mut document = scratch.opened(STREET);
+
+    let at_first = document.scene().clone();
+
+    let made = document
+        .as_one(|document| -> Result<_> {
+            let stone = document.add("stone", Written::default().with(&at(4.0)));
+
+            document.rename(&id("post"), "a post", Hand(1));
+            document.calls(&id("post"), &id("pole"));
+            document.calls(&id("pole"), &id("mast"));
+            document.hang(&ids(&["stone"]), Some(&id("mast")));
+
+            Ok(stone)
+        })
+        .expect("all of them");
+
+    let after = document.scene().clone();
+
+    assert_eq!(made, Some(id("stone")));
+    assert_eq!(after.entities[&id("lamp")].parent, Some(id("mast")));
+    assert_eq!(document.can_undo(), Some("several things at once"));
+    assert_eq!(
+        document.take_what_is_called_anew(),
+        [[id("post"), id("pole")], [id("pole"), id("mast")]]
+    );
+
+    document.undo();
+
+    assert_eq!(document.scene(), &at_first);
+    assert_eq!(document.can_undo(), None);
+    assert!(!document.is_unsaved());
+    assert_eq!(
+        document.take_what_is_called_anew(),
+        [[id("mast"), id("pole")], [id("pole"), id("post")]]
+    );
+
+    document.redo();
+
+    assert_eq!(document.scene(), &after);
+}
+
+#[test]
+fn deeds_gathered_are_all_taken_back_when_one_is_refused_and_none_is_left_of_nothing() {
+    let scratch = Scratch::new("refused");
+
+    let mut document = scratch.opened(STREET);
+
+    document.rename(&id("post"), "a post", Hand(1));
+    document.undo();
+
+    let at_first = document.scene().clone();
+
+    let refused = document.as_one(|document| {
+        document.delete(&ids(&["post"]));
+        document.add("stone", Written::default());
+
+        Err::<(), _>("enough")
+    });
+
+    assert_eq!(refused, Err("enough"));
+    assert_eq!(document.scene(), &at_first);
+    assert_eq!(document.can_undo(), None);
+    assert_eq!(document.can_redo(), Some("rename"));
+
+    let nothing = document.as_one(|document| -> std::result::Result<(), ()> {
+        document.add("stone", Written::default());
+        document.delete(&ids(&["stone"]));
+
+        Ok(())
+    });
+
+    assert_eq!(nothing, Ok(()));
+    assert_eq!(document.scene(), &at_first);
+    assert_eq!(document.can_undo(), None);
+    assert_eq!(document.can_redo(), Some("rename"));
+
+    document.redo();
+
+    assert_eq!(
+        document.scene().entities[&id("post")].name.as_deref(),
+        Some("a post")
+    );
+}
+
 const HUT: &str = "laurus = \"scene\"\nversion = 1\n\
      [entities.shelf]\nplace.at = [0.0, 1.0, 0.0]\n\
      [entities.lamp]\nparent = \"shelf\"\nlamp.lumens = 100.0\ngaze.at = \"shelf\"\n";

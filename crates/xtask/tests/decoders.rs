@@ -93,6 +93,10 @@ const EDITOR_MEMORY: &[&str] =
     &["what_an_editor_remembers_in_any_text_is_read_and_written_as_the_same_or_refused"];
 const EDITOR_LAYOUTS: &[&str] =
     &["a_layout_of_any_text_is_a_dock_of_every_pane_once_or_is_passed_over"];
+const MESSAGES_OF_AN_AGENT: &[&str] = &[
+    "a_message_of_any_bytes_is_one_request_on_one_line_or_refused",
+    "what_any_message_changes_can_be_written_read_back_and_undone",
+];
 const EDITOR_UNSAVED: &[&str] =
     &["what_is_left_of_a_scene_in_any_text_is_read_and_written_as_the_same_or_refused"];
 const PADS: &[&str] = &["pads_of_any_text_are_read_and_written_as_the_same_or_refused"];
@@ -186,6 +190,18 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
     ("laurus-editor/src/hub/album.rs", TriedBy(PICTURES)),
     ("laurus-editor/src/layout.rs", TriedBy(EDITOR_LAYOUTS)),
     ("laurus-editor/src/log.rs", LeftOut(GivenByThePerson)),
+    (
+        "laurus-editor/src/mcp/changing.rs",
+        TriedBy(MESSAGES_OF_AN_AGENT),
+    ),
+    (
+        "laurus-editor/src/mcp/telling.rs",
+        TriedBy(MESSAGES_OF_AN_AGENT),
+    ),
+    (
+        "laurus-editor/src/mcp/wire.rs",
+        TriedBy(MESSAGES_OF_AN_AGENT),
+    ),
     ("laurus-editor/src/memory.rs", TriedBy(EDITOR_MEMORY)),
     ("laurus-editor/src/panels/packs.rs", TriedBy(PICTURES)),
     (

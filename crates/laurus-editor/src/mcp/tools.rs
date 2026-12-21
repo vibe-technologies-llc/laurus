@@ -1,0 +1,726 @@
+use std::{fmt::Write as _, time::Duration};
+
+use laurus_platform::Size;
+use laurus_render::Aspect;
+use laurus_runtime::{OneCooked, cooked_ahead};
+use laurus_script::{Hook, faults_of, files_used_by, hook_written};
+use parking_lot::Mutex;
+use serde_json::{Map, Value, json};
+
+use super::{
+    changing::{self, CHANGE, MOST_CHANGES},
+    given::{Given, Kind, Takes, schema_of},
+    held::{Halt, Held, Open},
+    refusal::{Faults, Near, Refusal, Result},
+    seeing::{From, Play, Shot},
+    telling::{self, KINDS, Page},
+};
+use crate::{files::Kind as FileKind, scripts::tab::text_of};
+
+const SCENE: &str = "scene";
+const CONTAINS: &str = "contains";
+const AFTER: &str = "after";
+const LIMIT: &str = "limit";
+const KIND: &str = "kind";
+const PART: &str = "part";
+const PARTS: &str = "parts";
+const UNDER: &str = "under";
+const IDS: &str = "ids";
+const WHOLE_TEXTS: &str = "whole_texts";
+const CHANGES: &str = "changes";
+const VIEW: &str = "view";
+const FROM: &str = "from";
+const AT: &str = "at";
+const ASPECT: &str = "aspect";
+const WIDTH: &str = "width";
+const HEIGHT: &str = "height";
+const AFTER_SECONDS: &str = "after_seconds";
+const SECONDS: &str = "seconds";
+const SCRIPT: &str = "script";
+const READ: &str = "read";
+const FILE: &str = "file";
+const TEXT: &str = "text";
+const TOPIC: &str = "topic";
+
+const MOST_ROWS: u32 = 500;
+const ROWS: usize = 100;
+const MOST_READ_AT_ONCE: usize = 100;
+const MOST_DESCRIBED_AT_ONCE: usize = 32;
+const NARROWEST: u32 = 64;
+const WIDEST: u32 = 1920;
+const SIZE: Size = Size {
+    width: 960,
+    height: 540,
+};
+const LONGEST_BEFORE_A_PICTURE: f64 = 60.0;
+const LONGEST_PLAYED: f64 = 120.0;
+const MOST_BYTES_OF_A_SCRIPT: usize = 1 << 20;
+const MOST_COOKED_NAMED: usize = 200;
+const TITLE_OF_AN_ANCHOR: &str = "<a id=";
+
+const HOOKS: &str = "hooks";
+const VERBS: &str = "verbs";
+const HANDLES: &str = "handles";
+const SECTIONS: [&str; 4] = [HOOKS, VERBS, HANDLES, PARTS];
+
+const NAMES_OF_ASPECTS: [&str; Aspect::ALL.len()] = {
+    let mut names = [""; Aspect::ALL.len()];
+    let mut at = 0;
+
+    while at < names.len() {
+        names[at] = Aspect::ALL[at].name();
+        at += 1;
+    }
+
+    names
+};
+
+#[derive(Debug)]
+pub struct Answer {
+    pub told: Value,
+    pub picture: Option<Vec<u8>>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Effect {
+    Reads,
+    Adds,
+    Overwrites,
+}
+
+pub struct Tool {
+    pub name: &'static str,
+    pub title: &'static str,
+    pub says: &'static str,
+    pub takes: &'static [Takes],
+    pub effect: Effect,
+    pub does: fn(&mut Held, &Given<'_>, &Halt) -> Result<Answer>,
+}
+
+const THE_SCENE: Takes = Takes::needed(
+    SCENE,
+    Kind::Text,
+    "The scene's file, written from the project's folder, such as scenes/yard.toml. Naming one opens it.",
+);
+const THE_CONTAINED: Takes = Takes::may(
+    CONTAINS,
+    Kind::Text,
+    "Only those whose name holds this, whatever its case.",
+);
+const THE_AFTER: Takes = Takes::may(
+    AFTER,
+    Kind::Text,
+    "Only those after this one: the next_after of the answer before.",
+);
+const THE_LIMIT: Takes = Takes::may(
+    LIMIT,
+    Kind::Whole {
+        least: 1,
+        most: MOST_ROWS,
+    },
+    "How many at most; 100 when it is not said.",
+);
+
+pub const TOOLS: [Tool; 14] = [
+    Tool {
+        name: "read_project",
+        title: "Read the project",
+        says: "Start here. Says the project's name, the scene it opens, its files by kind, and which scenes are open with changes not saved.",
+        takes: &[
+            Takes::may(KIND, Kind::OneOf(&KINDS), "Only files of this kind."),
+            THE_CONTAINED,
+            THE_AFTER,
+            THE_LIMIT,
+        ],
+        effect: Effect::Reads,
+        does: read_project,
+    },
+    Tool {
+        name: "open_scene",
+        title: "Open a scene",
+        says: "Opens a scene and says how many entities it has, its views, the parts it has as a whole (sky, clouds, fog, wind, flat) and whether it has changes not saved. Every other tool that takes a scene opens it too.",
+        takes: &[THE_SCENE],
+        effect: Effect::Reads,
+        does: open_scene,
+    },
+    Tool {
+        name: "list_entities",
+        title: "List entities",
+        says: "Lists a scene's entities by id: each one's name, what it hangs from, the prefab it was made from and the names of its parts. Narrow it with contains, part or under, and page with after.",
+        takes: &[
+            THE_SCENE,
+            THE_CONTAINED,
+            Takes::may(PART, Kind::Text, "Only those with this part."),
+            Takes::may(
+                UNDER,
+                Kind::Text,
+                "Only what hangs from this entity, however far down.",
+            ),
+            THE_AFTER,
+            THE_LIMIT,
+        ],
+        effect: Effect::Reads,
+        does: list_entities,
+    },
+    Tool {
+        name: "read_entities",
+        title: "Read entities",
+        says: "Reads entities whole: every part and the fields written in it. A field that is not written is at the value describe_parts says. A place is relative to what the entity hangs from; stands_in_the_scene is where it is in the world.",
+        takes: &[
+            THE_SCENE,
+            Takes::needed(
+                IDS,
+                Kind::Texts {
+                    most: MOST_READ_AT_ONCE,
+                },
+                "The ids of the entities.",
+            ),
+            Takes::may(
+                WHOLE_TEXTS,
+                Kind::Flag,
+                "Whether long texts, such as the tiles of a tilemap, come whole.",
+            ),
+        ],
+        effect: Effect::Reads,
+        does: read_entities,
+    },
+    Tool {
+        name: "describe_parts",
+        title: "Describe parts",
+        says: "Says what entities can be made of. With no parts named it lists every part and what it is for; with some it says their fields: what each means, what it takes, in which unit, and its value where it is not written. Metres, degrees, y up, and facing -z.",
+        takes: &[Takes::may(
+            PARTS,
+            Kind::Texts {
+                most: MOST_DESCRIBED_AT_ONCE,
+            },
+            "The parts to describe.",
+        )],
+        effect: Effect::Reads,
+        does: describe_parts,
+    },
+    Tool {
+        name: "change_scene",
+        title: "Change a scene",
+        says: "Makes changes to a scene in the order given, as one deed: one undo takes them all back, and if one is refused none is made. Nothing is written to the file until save_scene. A later change may name what an earlier one added.",
+        takes: &[
+            THE_SCENE,
+            Takes::needed(
+                CHANGES,
+                Kind::Each {
+                    takes: CHANGE,
+                    most: MOST_CHANGES,
+                },
+                "What to change, in order.",
+            ),
+        ],
+        effect: Effect::Overwrites,
+        does: change_scene,
+    },
+    Tool {
+        name: "undo",
+        title: "Undo",
+        says: "Takes back the last deed done to a scene that is open.",
+        takes: &[THE_SCENE],
+        effect: Effect::Overwrites,
+        does: undo,
+    },
+    Tool {
+        name: "redo",
+        title: "Redo",
+        says: "Does again the last deed that undo took back.",
+        takes: &[THE_SCENE],
+        effect: Effect::Overwrites,
+        does: redo,
+    },
+    Tool {
+        name: "save_scene",
+        title: "Save a scene",
+        says: "Writes a scene's changes to its file. What another program wrote there since is taken up first, so nobody's work is lost.",
+        takes: &[THE_SCENE],
+        effect: Effect::Overwrites,
+        does: save_scene,
+    },
+    Tool {
+        name: "capture",
+        title: "Capture a picture",
+        says: "Draws the scene as it is now, saved or not, and hands back the picture. Needs a graphics card, and the first picture of a scene waits for its models to be cooked. Look at what you changed.",
+        takes: &[
+            THE_SCENE,
+            Takes::may(
+                VIEW,
+                Kind::Text,
+                "The view to see it from, by its name; the first one when none is said.",
+            ),
+            Takes::may(FROM, Kind::Three, "Where to look from instead, in metres."),
+            Takes::may(AT, Kind::Three, "The point to look at instead, in metres."),
+            Takes::may(
+                ASPECT,
+                Kind::OneOf(&NAMES_OF_ASPECTS),
+                "One aspect of the picture instead of the whole.",
+            ),
+            Takes::may(
+                WIDTH,
+                Kind::Whole {
+                    least: NARROWEST,
+                    most: WIDEST,
+                },
+                "How many pixels across; 960 when it is not said.",
+            ),
+            Takes::may(
+                HEIGHT,
+                Kind::Whole {
+                    least: NARROWEST,
+                    most: WIDEST,
+                },
+                "How many pixels down; 540 when it is not said.",
+            ),
+            Takes::may(
+                AFTER_SECONDS,
+                Kind::Number {
+                    least: 0.0,
+                    most: LONGEST_BEFORE_A_PICTURE,
+                },
+                "Play the scene for so many seconds first.",
+            ),
+        ],
+        effect: Effect::Reads,
+        does: capture,
+    },
+    Tool {
+        name: "play",
+        title: "Play a scene",
+        says: "Plays the scene as it is now, saved or not, for some seconds with no window and nobody at the keys, and hands back what was logged, what scripts printed and which of them failed. Nothing of it stays: the scene is as it was after. Without a graphics card models, and the grounds and solids made of them, are not there.",
+        takes: &[
+            THE_SCENE,
+            Takes::needed(
+                SECONDS,
+                Kind::Number {
+                    least: 0.0,
+                    most: LONGEST_PLAYED,
+                },
+                "How many seconds of the game to play.",
+            ),
+            Takes::may(
+                SCRIPT,
+                Kind::Text,
+                "The text of a script to run beside those of the scene, on an entity of its own, to try something out.",
+            ),
+            Takes::may(
+                READ,
+                Kind::Texts {
+                    most: MOST_READ_AT_ONCE,
+                },
+                "Ids of entities to read as they are at the end, with what their scripts keep.",
+            ),
+        ],
+        effect: Effect::Reads,
+        does: play,
+    },
+    Tool {
+        name: "check_script",
+        title: "Check a script",
+        says: "Reads a script without running it and says whether it would run, and on which line it is wrong. Say a file or a text.",
+        takes: &[
+            Takes::may(
+                FILE,
+                Kind::Text,
+                "The script's file, from the project's folder.",
+            ),
+            Takes::may(TEXT, Kind::Text, "The text of a script."),
+        ],
+        effect: Effect::Reads,
+        does: check_script,
+    },
+    Tool {
+        name: "cook",
+        title: "Cook the project",
+        says: "Cooks every model and picture the project's scenes name, as they are saved, so the next capture or play need not wait. May take minutes. Says what was made, what failed and what is missing.",
+        takes: &[],
+        effect: Effect::Adds,
+        does: cook,
+    },
+    Tool {
+        name: "scripting_reference",
+        title: "Read what scripts can do",
+        says: "Says what scripts, which are written in rhai, can use. With no topic it lists the names; hooks, verbs, handles or parts says what each of them does in a line, and one name says all about it with an example.",
+        takes: &[Takes::may(
+            TOPIC,
+            Kind::Text,
+            "hooks, verbs, handles, parts, or one name of any of them.",
+        )],
+        effect: Effect::Reads,
+        does: scripting_reference,
+    },
+];
+
+impl std::convert::From<Value> for Answer {
+    fn from(told: Value) -> Self {
+        Self {
+            told,
+            picture: None,
+        }
+    }
+}
+
+impl Tool {
+    pub fn named(name: &str) -> Option<&'static Self> {
+        TOOLS.iter().find(|tool| tool.name == name)
+    }
+
+    pub fn told(&self) -> Value {
+        json!({
+            "name": self.name,
+            "title": self.title,
+            "description": self.says,
+            "inputSchema": schema_of(self.takes),
+            "annotations": {
+                "title": self.title,
+                "readOnlyHint": self.effect == Effect::Reads,
+                "destructiveHint": self.effect == Effect::Overwrites,
+                "idempotentHint": matches!(self.effect, Effect::Reads | Effect::Adds),
+                "openWorldHint": false,
+            },
+        })
+    }
+
+    pub fn is_used(
+        &self,
+        held: &mut Held,
+        arguments: &Map<String, Value>,
+        halt: &Halt,
+    ) -> Result<Answer> {
+        let given = Given::to(self.takes, arguments)?;
+
+        held.messages.clear();
+
+        let mut answer = (self.does)(held, &given, halt)?;
+        let logged = held.messages.among(0..held.messages.count());
+
+        if !logged.is_empty() {
+            answer.told["log"] = telling::messages(&logged);
+        }
+
+        Ok(answer)
+    }
+}
+
+fn page<'a>(given: &Given<'a>) -> Page<'a> {
+    Page {
+        contains: given.says(CONTAINS),
+        after: given.says(AFTER),
+        limit: given.whole(LIMIT).map_or(ROWS, |limit| limit as usize),
+    }
+}
+
+fn with_the_scene(
+    held: &mut Held,
+    given: &Given<'_>,
+    does: impl FnOnce(&mut Held, &mut Open) -> Result<Answer>,
+) -> Result<Answer> {
+    let mut open = held.takes(given.text(SCENE)?)?;
+
+    let went = does(held, &mut open);
+
+    held.puts_back(open);
+
+    went
+}
+
+fn read_project(held: &mut Held, given: &Given<'_>, _: &Halt) -> Result<Answer> {
+    let kind = given.says(KIND).and_then(telling::kind_of);
+
+    Ok(telling::project(held, &page(given), kind).into())
+}
+
+fn open_scene(held: &mut Held, given: &Given<'_>, _: &Halt) -> Result<Answer> {
+    with_the_scene(held, given, |held, open| {
+        Ok(telling::opened(open, &held.registry).into())
+    })
+}
+
+fn list_entities(held: &mut Held, given: &Given<'_>, _: &Halt) -> Result<Answer> {
+    let under = given.id(UNDER)?;
+
+    with_the_scene(held, given, |held, open| {
+        if let Some(under) = &under {
+            super::held::entity_in(&open.scene, &open.document, under)?;
+        }
+
+        if let Some(part) = given.says(PART) {
+            telling::part_named(&held.registry, part)?;
+        }
+
+        Ok(telling::list_of_entities(open, &page(given), given.says(PART), under.as_ref()).into())
+    })
+}
+
+fn read_entities(held: &mut Held, given: &Given<'_>, _: &Halt) -> Result<Answer> {
+    let ids = given.ids(IDS)?;
+
+    with_the_scene(held, given, |_, open| {
+        let entities = telling::entities(open, &ids, given.flag(WHOLE_TEXTS))?;
+
+        Ok(json!({ "entities": entities }).into())
+    })
+}
+
+fn describe_parts(held: &mut Held, given: &Given<'_>, _: &Halt) -> Result<Answer> {
+    if given.has(PARTS) {
+        telling::parts_described(&held.registry, given.texts(PARTS)).map(Answer::from)
+    } else {
+        Ok(telling::every_part(&held.registry).into())
+    }
+}
+
+fn change_scene(held: &mut Held, given: &Given<'_>, _: &Halt) -> Result<Answer> {
+    with_the_scene(held, given, |held, open| {
+        let mut told = changing::changes(held, open, &given.each(CHANGES))?;
+
+        told[SCENE] = telling::unsaved(open);
+
+        Ok(told.into())
+    })
+}
+
+fn undo(held: &mut Held, given: &Given<'_>, _: &Halt) -> Result<Answer> {
+    with_the_scene(held, given, |_, open| {
+        let undone = open
+            .document
+            .can_undo()
+            .ok_or_else(|| Refusal::NothingToUndo {
+                scene: open.scene.clone(),
+            })?;
+
+        open.document.undo();
+
+        Ok(json!({ "undone": undone, SCENE: telling::unsaved(open) }).into())
+    })
+}
+
+fn redo(held: &mut Held, given: &Given<'_>, _: &Halt) -> Result<Answer> {
+    with_the_scene(held, given, |_, open| {
+        let redone = open
+            .document
+            .can_redo()
+            .ok_or_else(|| Refusal::NothingToRedo {
+                scene: open.scene.clone(),
+            })?;
+
+        open.document.redo();
+
+        Ok(json!({ "done_again": redone, SCENE: telling::unsaved(open) }).into())
+    })
+}
+
+fn save_scene(held: &mut Held, given: &Given<'_>, _: &Halt) -> Result<Answer> {
+    with_the_scene(held, given, |_, open| {
+        let was_unsaved = open.document.is_unsaved();
+
+        if was_unsaved {
+            open.document.save()?;
+        }
+
+        Ok(json!({ "written": was_unsaved, SCENE: telling::unsaved(open) }).into())
+    })
+}
+
+fn capture(held: &mut Held, given: &Given<'_>, halt: &Halt) -> Result<Answer> {
+    let shot = Shot {
+        from: From {
+            view: given.says(VIEW),
+            from: given.three(FROM),
+            at: given.three(AT),
+        },
+        size: Size {
+            width: given.whole(WIDTH).unwrap_or(SIZE.width),
+            height: given.whole(HEIGHT).unwrap_or(SIZE.height),
+        },
+        aspect: given.says(ASPECT).and_then(Aspect::named),
+        after: Duration::from_secs_f64(given.number(AFTER_SECONDS).unwrap_or(0.0)),
+    };
+
+    with_the_scene(held, given, |held, open| {
+        let picture = held.seeing.captures(open, &held.folders, &shot, halt)?;
+
+        Ok(Answer {
+            told: picture.told,
+            picture: Some(picture.png),
+        })
+    })
+}
+
+fn is_a_script(text: &str) -> Result<()> {
+    if text.len() > MOST_BYTES_OF_A_SCRIPT {
+        return Err(Refusal::ScriptTooLong {
+            most: MOST_BYTES_OF_A_SCRIPT,
+        });
+    }
+
+    Ok(())
+}
+
+fn play(held: &mut Held, given: &Given<'_>, halt: &Halt) -> Result<Answer> {
+    let script = given.says(SCRIPT);
+
+    if let Some(text) = script {
+        is_a_script(text)?;
+
+        let faults = faults_of(text);
+
+        if !faults.is_empty() {
+            return Err(Refusal::ScriptAtFault {
+                faults: Faults(faults),
+            });
+        }
+    }
+
+    let reads = if given.has(READ) {
+        given.ids(READ)?
+    } else {
+        Default::default()
+    };
+    let play = Play {
+        lasts: Duration::from_secs_f64(given.number(SECONDS).unwrap_or(0.0)),
+        script,
+        reads: &reads,
+    };
+
+    with_the_scene(held, given, |held, open| {
+        held.seeing
+            .plays(open, (&held.folders, &held.registry), &play, halt)
+            .map(Answer::from)
+    })
+}
+
+fn check_script(held: &mut Held, given: &Given<'_>, _: &Halt) -> Result<Answer> {
+    let text = match (given.says(FILE), given.says(TEXT)) {
+        (Some(file), None) => text_of(&held.file(file, FileKind::Script)?.1)?,
+        (None, Some(text)) => text.to_owned(),
+        _ => return Err(Refusal::NothingToCheck),
+    };
+
+    is_a_script(&text)?;
+
+    let faults: Vec<Value> = faults_of(&text)
+        .iter()
+        .map(|fault| {
+            json!({
+                "line": fault.at.line,
+                "column": fault.at.column,
+                "says": fault.wrong.to_string(),
+            })
+        })
+        .collect();
+
+    Ok(json!({
+        "would_run": faults.is_empty(),
+        "faults": faults,
+        "uses": files_used_by(&text),
+    })
+    .into())
+}
+
+fn cook(held: &mut Held, _: &Given<'_>, _: &Halt) -> Result<Answer> {
+    let failed = Mutex::new(Vec::new());
+    let made = Mutex::new(Vec::new());
+
+    let ahead = cooked_ahead(&held.project.folder, &held.folders, |one| {
+        let (into, told) = match one {
+            OneCooked::Made { file, bytes, took } => (
+                &made,
+                json!({ "file": file, "bytes": bytes, "seconds": took.as_secs_f64() }),
+            ),
+            OneCooked::Failed { file, error } => (
+                &failed,
+                json!({ "file": file, "says": telling::said(error) }),
+            ),
+        };
+        let mut into = into.lock();
+
+        if into.len() < MOST_COOKED_NAMED {
+            into.push(told);
+        }
+    })?;
+
+    Ok(json!({
+        "made": made.into_inner(),
+        "how_many_were_made": ahead.made,
+        "how_many_were_there_before": ahead.there_before,
+        "failed": failed.into_inner(),
+        "missing": ahead.missing,
+        "bytes_of_all": ahead.bytes,
+        "seconds": ahead.took.as_secs_f64(),
+    })
+    .into())
+}
+
+fn scripting_reference(held: &mut Held, given: &Given<'_>, _: &Halt) -> Result<Answer> {
+    let scripting = &held.scripting;
+    let hooks = || scripting.hooks.iter().map(|hook| hook.name());
+    let handles = || scripting.handles.iter().map(|handle| handle.name);
+    let parts = || scripting.parts.iter().map(|part| part.name);
+
+    let Some(topic) = given.says(TOPIC) else {
+        return Ok(json!({
+            HOOKS: Vec::from_iter(hooks()),
+            VERBS: scripting.verb_names(),
+            HANDLES: Vec::from_iter(handles()),
+            PARTS: Vec::from_iter(parts()),
+        })
+        .into());
+    };
+
+    let lines: Vec<(String, &str)> = match topic {
+        HOOKS => scripting
+            .hooks
+            .iter()
+            .map(|hook: &Hook| (hook_written(*hook), hook.says()))
+            .collect(),
+        VERBS => scripting
+            .verbs
+            .iter()
+            .map(|verb| (verb.signature().to_string(), verb.says))
+            .collect(),
+        HANDLES => scripting
+            .handles
+            .iter()
+            .map(|handle| (handle.name.to_owned(), handle.says))
+            .collect(),
+        PARTS => scripting
+            .parts
+            .iter()
+            .map(|part| (part.name.to_owned(), part.says))
+            .collect(),
+        _ => Vec::new(),
+    };
+
+    if !lines.is_empty() {
+        let mut said = String::new();
+
+        for (written, says) in lines {
+            writeln!(said, "{written}: {says}").ok();
+        }
+
+        return Ok(json!({ "topic": topic, "says": said }).into());
+    }
+
+    let named: String = scripting
+        .reference_of(topic)
+        .ok_or_else(|| Refusal::NoSuchTopic {
+            name: topic.to_owned(),
+            near: Near::to(
+                topic,
+                SECTIONS
+                    .into_iter()
+                    .chain(hooks())
+                    .chain(scripting.verb_names())
+                    .chain(handles())
+                    .chain(parts()),
+            ),
+        })?
+        .lines()
+        .filter(|line| !line.starts_with(TITLE_OF_AN_ANCHOR))
+        .fold(String::new(), |text, line| text + line + "\n");
+
+    Ok(json!({ "topic": topic, "says": named.trim() }).into())
+}

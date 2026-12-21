@@ -111,7 +111,8 @@ readers.
   `a_function_declared_of_a_handle_and_never_given_is_found` hold the check to inputs that break it.
 - **`laurus scripting --reference <folder>`** writes it as `scripting.md` and `scripting.html` (`reference_written`),
   one heading of each hook, verb, handle and part with its anchor
-  (`the_reference_says_every_verb_hook_handle_and_part_in_markdown_and_in_html`).
+  (`the_reference_says_every_verb_hook_handle_and_part_in_markdown_and_in_html`). `reference_of` gives what it says of one name
+  (`the_reference_of_one_name_says_all_that_is_called_so_and_nothing_else`).
 - **`laurus scripting --definitions <folder>`** writes `laurus.d.rhai` (`DEFINITIONS`, `definitions_written`), rhai's
   own definition file, which its language server reads in VS Code or Zed: `module static;`, a `type` of each handle and
   of each part (`Lamp` for `lamp`), getters and setters of properties and fields, an `op` of each of a vector's

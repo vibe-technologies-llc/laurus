@@ -1,0 +1,438 @@
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    error::Error,
+};
+
+use laurus_scene::{
+    Field, Id, Part as _, Parts, Place, Registered, Registry, Scene, Standing, View, Written,
+};
+use laurus_script::Said;
+use serde_json::{Map, Value, json};
+use toml::Table;
+
+use super::{
+    held::{Held, Open, entity_in},
+    refusal::{Near, Refusal, Result},
+};
+use crate::{document::PARTS_OF_THE_WHOLE, files::Kind, log::Message};
+
+pub const MOST_LETTERS_OF_A_TEXT: usize = 2000;
+
+const MOST_VIEWS: usize = 50;
+const MOST_MESSAGES: usize = 200;
+
+#[derive(Clone, Debug, Default)]
+pub struct Page<'a> {
+    pub contains: Option<&'a str>,
+    pub after: Option<&'a str>,
+    pub limit: usize,
+}
+
+struct Paged<T> {
+    rows: Vec<T>,
+    found: usize,
+    next: Option<String>,
+}
+
+fn paged<T>(
+    page: &Page<'_>,
+    all: impl Iterator<Item = (String, T)>,
+    row: impl Fn(&str, T) -> Value,
+) -> Paged<Value> {
+    let mut paged = Paged {
+        rows: Vec::new(),
+        found: 0,
+        next: None,
+    };
+    let mut last = None;
+
+    for (name, one) in all {
+        paged.found += 1;
+
+        if page.after.is_some_and(|after| name.as_str() <= after) {
+            continue;
+        }
+
+        if paged.rows.len() < page.limit {
+            paged.rows.push(row(&name, one));
+            last = Some(name);
+        } else if paged.next.is_none() {
+            paged.next.clone_from(&last);
+        }
+    }
+
+    paged
+}
+
+impl Paged<Value> {
+    fn told(self, rows: &str) -> Value {
+        let mut told = json!({ rows: self.rows, "found": self.found });
+
+        if let Some(next) = self.next {
+            told["next_after"] = Value::from(next);
+        }
+
+        told
+    }
+}
+
+fn holds(text: &str, sought: &str) -> bool {
+    text.to_lowercase().contains(&sought.to_lowercase())
+}
+
+fn text(text: &str, is_whole: bool) -> Value {
+    let cut = text
+        .char_indices()
+        .nth(MOST_LETTERS_OF_A_TEXT)
+        .filter(|_| !is_whole);
+
+    match cut {
+        None => Value::from(text),
+        Some((at, _)) => Value::from(format!(
+            "{}… ({} more letters; ask with whole_texts)",
+            &text[..at],
+            text[at..].chars().count()
+        )),
+    }
+}
+
+fn as_json(written: &toml::Value, is_whole: bool) -> Value {
+    match written {
+        toml::Value::String(said) => text(said, is_whole),
+        toml::Value::Integer(number) => Value::from(*number),
+        toml::Value::Float(number) => as_short_as_it_is(*number),
+        toml::Value::Boolean(flag) => Value::from(*flag),
+        toml::Value::Datetime(when) => Value::from(when.to_string()),
+        toml::Value::Array(all) => all.iter().map(|one| as_json(one, is_whole)).collect(),
+        toml::Value::Table(table) => Value::Object(fields(table, is_whole)),
+    }
+}
+
+fn as_short_as_it_is(number: f64) -> Value {
+    if number.fract() == 0.0 && number.abs() < 1e15 {
+        Value::from(number as i64)
+    } else {
+        Value::from(number)
+    }
+}
+
+fn fields(table: &Table, is_whole: bool) -> Map<String, Value> {
+    table
+        .iter()
+        .map(|(name, value)| (name.clone(), as_json(value, is_whole)))
+        .collect()
+}
+
+pub fn parts(parts: &Parts, is_whole: bool) -> Value {
+    Value::Object(
+        parts
+            .iter()
+            .map(|(name, table)| (name.clone(), Value::Object(fields(table, is_whole))))
+            .collect(),
+    )
+}
+
+fn named(id: &str, written: &Written) -> Map<String, Value> {
+    let said = [
+        ("name", written.name.as_deref()),
+        ("parent", written.parent.as_ref().map(Id::as_str)),
+        ("from", written.from.as_deref()),
+    ];
+
+    [("id".to_owned(), Value::from(id))]
+        .into_iter()
+        .chain(
+            said.into_iter()
+                .filter_map(|(key, said)| Some((key.to_owned(), Value::from(said?)))),
+        )
+        .collect()
+}
+
+pub fn entity(id: &str, written: &Written, is_whole: bool) -> Value {
+    let mut told = named(id, written);
+
+    told.insert("parts".to_owned(), parts(&written.parts, is_whole));
+    Value::Object(told)
+}
+
+pub fn stands(standing: &Standing) -> Value {
+    let place = Standing::default().place_of(standing);
+
+    let all: Map<String, Value> = Place::FIELDS
+        .iter()
+        .filter_map(|field| {
+            let value = place.get(field.name)?.written()?;
+
+            Some((field.name.to_owned(), as_json(&value, true)))
+        })
+        .collect();
+
+    Value::Object(all)
+}
+
+pub fn kept(keeps: &BTreeMap<String, Said>) -> Value {
+    Value::Object(
+        keeps
+            .iter()
+            .map(|(name, said)| {
+                let value = said.value().map_or_else(
+                    || text(&format!("{said:?}"), false),
+                    |value| {
+                        value
+                            .written()
+                            .map_or(Value::Null, |value| as_json(&value, false))
+                    },
+                );
+
+                (name.clone(), value)
+            })
+            .collect(),
+    )
+}
+
+pub fn said(error: &dyn Error) -> String {
+    let mut said = error.to_string();
+    let mut cause = error.source();
+
+    while let Some(because) = cause {
+        said.push_str(", because ");
+        said.push_str(&because.to_string());
+        cause = because.source();
+    }
+
+    said
+}
+
+pub fn entities(open: &Open, ids: &BTreeSet<Id>, is_whole: bool) -> Result<Vec<Value>> {
+    ids.iter()
+        .map(|id| {
+            let written = entity_in(&open.scene, &open.document, id)?;
+            let mut told = entity(id.as_str(), written, is_whole);
+
+            if written.parent.is_some() {
+                told["stands_in_the_scene"] = stands(&open.document.standing(id));
+            }
+
+            Ok(told)
+        })
+        .collect()
+}
+
+pub fn list_of_entities(
+    open: &Open,
+    page: &Page<'_>,
+    part: Option<&str>,
+    under: Option<&Id>,
+) -> Value {
+    let below = under.map(|under| open.document.with_all_below([under.clone()]));
+
+    let matching = open
+        .document
+        .scene()
+        .entities
+        .iter()
+        .filter(|(id, written)| {
+            let is_sought = |sought| {
+                holds(id.as_str(), sought)
+                    || written
+                        .name
+                        .as_deref()
+                        .is_some_and(|name| holds(name, sought))
+            };
+
+            page.contains.is_none_or(is_sought)
+                && part.is_none_or(|part| written.parts.contains_key(part))
+                && below
+                    .as_ref()
+                    .is_none_or(|below| below.contains(*id) && under != Some(*id))
+        });
+
+    paged(
+        page,
+        matching.map(|(id, written)| (id.to_string(), written)),
+        |id, written| {
+            let mut told = named(id, written);
+
+            told.insert(
+                "parts".to_owned(),
+                written.parts.keys().map(String::as_str).collect(),
+            );
+            Value::Object(told)
+        },
+    )
+    .told("entities")
+}
+
+fn views_of(scene: &Scene) -> Vec<Value> {
+    let mut views: Vec<(f64, &Id, &Written)> = scene
+        .entities
+        .iter()
+        .filter_map(|(id, written)| Some((f64::from(written.part::<View>()?.rank), id, written)))
+        .collect();
+
+    views.sort_by(|one, other| one.0.total_cmp(&other.0).then(one.1.cmp(other.1)));
+
+    views
+        .into_iter()
+        .take(MOST_VIEWS)
+        .map(|(_, id, written)| Value::from(written.name.as_deref().unwrap_or(id.as_str())))
+        .collect()
+}
+
+pub fn unsaved(open: &Open) -> Value {
+    json!({
+        "scene": open.scene,
+        "is_unsaved": open.document.is_unsaved(),
+        "undo_would_undo": open.document.can_undo(),
+        "redo_would_redo": open.document.can_redo(),
+    })
+}
+
+pub fn opened(open: &Open, registry: &Registry) -> Value {
+    let scene = open.document.scene();
+    let mut told = unsaved(open);
+
+    told["entities"] = Value::from(scene.entities.len());
+    told["parts_of_the_scene_as_a_whole"] = parts(&scene.whole, false);
+    told["views"] = Value::from(views_of(scene));
+
+    let unknown: Vec<&str> = scene.unknown_to(registry).collect();
+
+    if !unknown.is_empty() {
+        told["parts_nothing_here_knows"] = Value::from(unknown);
+    }
+
+    told
+}
+
+pub fn project(held: &Held, page: &Page<'_>, kind: Option<Kind>) -> Value {
+    let files = held.files();
+
+    let matching = files
+        .all()
+        .filter(|found| kind.is_none_or(|kind| found.kind == kind))
+        .filter(|found| {
+            page.contains
+                .is_none_or(|contains| holds(&found.file, contains))
+        });
+    let mut matching: Vec<(String, Kind)> = matching
+        .map(|found| (found.file.clone(), found.kind))
+        .collect();
+
+    matching.sort_by(|one, other| one.0.cmp(&other.0));
+
+    let mut told = paged(
+        page,
+        matching.into_iter(),
+        |file, kind| json!({ "file": file, "kind": word_of(kind) }),
+    )
+    .told("files");
+
+    told["project"] = Value::from(held.project.project.name.as_str());
+    told["opens"] = Value::from(held.project.project.opens.clone());
+    told["open_scenes"] = held.all_open().iter().map(unsaved).collect();
+    told
+}
+
+pub const KINDS: [&str; 5] = ["scene", "model", "sound", "script", "picture"];
+
+const fn word_of(kind: Kind) -> &'static str {
+    match kind {
+        Kind::Scene => KINDS[0],
+        Kind::Model => KINDS[1],
+        Kind::Sound => KINDS[2],
+        Kind::Script => KINDS[3],
+        Kind::Picture => KINDS[4],
+    }
+}
+
+pub fn kind_of(word: &str) -> Option<Kind> {
+    Kind::ALL.into_iter().find(|kind| word_of(*kind) == word)
+}
+
+fn field(part: &Registered, field: &Field) -> Value {
+    let unsaid = part
+        .within(&Table::new(), field.name)
+        .and_then(|value| value.written())
+        .map_or(Value::Null, |value| as_json(&value, false));
+
+    json!({
+        "field": field.name,
+        "takes": takes(field),
+        "unsaid_it_is": unsaid,
+        "says": field.says,
+    })
+}
+
+pub fn takes(field: &Field) -> String {
+    let nothing = if field.may_be_nothing {
+        ", or null"
+    } else {
+        ""
+    };
+
+    format!("{}{nothing}", field.kind)
+}
+
+pub fn part_named<'a>(registry: &'a Registry, name: &str) -> Result<&'a Registered> {
+    registry.part(name).ok_or_else(|| Refusal::NoSuchPart {
+        part: name.to_owned(),
+        near: Near::to(name, registry.parts().map(|part| part.name)),
+    })
+}
+
+fn stands_on(part: &Registered) -> &'static str {
+    if PARTS_OF_THE_WHOLE.contains(&part.name) {
+        "the scene as a whole"
+    } else {
+        "an entity"
+    }
+}
+
+pub fn every_part(registry: &Registry) -> Value {
+    let all: Vec<Value> = registry
+        .parts()
+        .map(|part| json!({ "part": part.name, "is_of": stands_on(part), "says": part.says }))
+        .collect();
+
+    json!({ "parts": all })
+}
+
+pub fn parts_described<'a>(
+    registry: &Registry,
+    names: impl Iterator<Item = &'a str>,
+) -> Result<Value> {
+    let all: Vec<Value> = names
+        .map(|name| {
+            let part = part_named(registry, name)?;
+            let fields: Vec<Value> = part.fields.iter().map(|one| field(part, one)).collect();
+
+            Ok(json!({
+                "part": part.name,
+                "is_of": stands_on(part),
+                "says": part.says,
+                "fields": fields,
+            }))
+        })
+        .collect::<Result<_>>()?;
+
+    Ok(json!({ "parts": all }))
+}
+
+pub fn messages(messages: &[Message]) -> Value {
+    let left_out = messages.len().saturating_sub(MOST_MESSAGES);
+
+    let first = (left_out > 0).then(|| Value::from(format!("({left_out} earlier ones left out)")));
+    let rest = messages.iter().skip(left_out).map(|message| {
+        let level = message.level.as_str().to_lowercase();
+        let times = if message.times > 1 {
+            format!(" (×{})", message.times)
+        } else {
+            String::new()
+        };
+
+        Value::from(format!("{level}: {}{times}", message.said))
+    });
+
+    first.into_iter().chain(rest).collect()
+}

@@ -17,7 +17,9 @@ use crate::{
 mod here {
     use std::{
         env,
+        os::unix::process::CommandExt as _,
         path::{Path, PathBuf},
+        process::Command,
         time::{Duration, Instant},
     };
 
@@ -38,6 +40,8 @@ mod here {
         shelved::{cooked, swept},
     };
 
+    const EDITOR: &str = "laurus-editor";
+    const AS_ANSWERING: &str = "--mcp";
     const HALF_OF_THEM: f64 = 0.5;
     const ALL_BUT_THE_LATEST: f64 = 0.95;
 
@@ -65,6 +69,20 @@ mod here {
             .or_else(|| Opened::is_at(here).then(|| here.to_owned()));
 
         Ok(scene.as_deref().map(scene_asked_for).transpose()?)
+    }
+
+    fn becomes_the_editor_that_answers(project: &Path) -> Result<()> {
+        let path = env::current_exe()
+            .map_err(|source| Error::NotKnown { source })?
+            .with_file_name(EDITOR);
+
+        if !path.is_file() {
+            return Err(Error::NoEditor { path });
+        }
+
+        let source = Command::new(&path).arg(AS_ANSWERING).arg(project).exec();
+
+        Err(Error::EditorNotStarted { path, source })
     }
 
     fn definitions_kept_around(scene: &Path) {
@@ -250,6 +268,7 @@ mod here {
             }
 
             Asked::Cook { project } => cooked(&project)?,
+            Asked::Mcp { project } => becomes_the_editor_that_answers(&project)?,
 
             Asked::Pack { folder, name, into } => {
                 let made = pack_made(

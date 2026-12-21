@@ -1279,10 +1279,14 @@ impl Stage {
 
         let view = self.view(view)?;
 
-        self.is_seen_by(&view, size);
-        self.is_seen_from(view.position);
+        self.waits_for_all_in_sight_of(&view, size);
 
         Ok(view)
+    }
+
+    pub fn waits_for_all_in_sight_of(&mut self, view: &View, size: Size) {
+        self.is_seen_by(view, size);
+        self.is_seen_from(view.position);
     }
 
     pub fn play_for(&mut self, played: Duration) {
@@ -1548,7 +1552,7 @@ impl Stage {
             })
     }
 
-    pub(crate) fn watched(&self) -> Option<View> {
+    pub fn watched(&self) -> Option<View> {
         watched(&self.game.world)
     }
 

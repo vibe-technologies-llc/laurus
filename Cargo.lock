@@ -3204,6 +3204,7 @@ version = "0.1.0"
 name = "laurus-editor"
 version = "0.1.0"
 dependencies = [
+ "base64",
  "egui",
  "egui_tiles",
  "glam 0.34.4",
@@ -3218,6 +3219,8 @@ dependencies = [
  "laurus-scene",
  "laurus-script",
  "parking_lot 0.13.0",
+ "rustix",
+ "serde_json",
  "thiserror 2.0.21",
  "toml",
  "tracing",

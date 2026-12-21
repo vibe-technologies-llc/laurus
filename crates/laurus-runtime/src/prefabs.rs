@@ -18,7 +18,7 @@ use crate::{
     regions::Regions,
     roots::Roots,
     stage::Folders,
-    watch::Eye,
+    watch::{Eye, Stamp},
 };
 
 const MOST_BYTES_OF_A_SCENE: u64 = 16 << 20;
@@ -29,6 +29,7 @@ const BROUGHT: &str = "brought";
 pub struct PrefabFiles {
     roots: Roots,
     prefabs: Prefabs,
+    as_read: BTreeMap<String, Stamp>,
     brought: u64,
     eye: Eye,
 }
@@ -73,6 +74,7 @@ impl PrefabFiles {
         Self {
             roots,
             prefabs: Prefabs::default(),
+            as_read: BTreeMap::new(),
             brought: 0,
             eye: Eye::default(),
         }
@@ -93,7 +95,18 @@ impl PrefabFiles {
         let mut without = self.clone();
 
         without.prefabs.forget(files);
+        without.as_read.retain(|file, _| !files.contains(file));
         without
+    }
+
+    pub fn written_again(&self) -> BTreeSet<String> {
+        self.as_read
+            .iter()
+            .filter(|(file, as_read)| {
+                self.roots.found(file).ok().map(Stamp::of).as_ref() != Some(*as_read)
+            })
+            .map(|(file, _)| file.clone())
+            .collect()
     }
 
     pub fn unfolded_anew(
@@ -213,8 +226,11 @@ impl PrefabFiles {
             for file in missing {
                 self.eye.on(&file);
 
-                let prefab = read(&self.roots.found(&file)?, registry)?;
+                let path = self.roots.found(&file)?;
+                let as_read = Stamp::of(path.clone());
+                let prefab = read(&path, registry)?;
 
+                self.as_read.insert(file.clone(), as_read);
                 self.prefabs.keep(file, prefab);
             }
         }

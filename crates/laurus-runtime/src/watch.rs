@@ -18,7 +18,7 @@ const LOOKS_EVERY: Duration = Duration::from_millis(250);
 const WATCHES: &str = "laurus-watch";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-struct Stamp {
+pub(crate) struct Stamp {
     path: PathBuf,
     bytes: Option<u64>,
     written: Option<SystemTime>,
@@ -74,7 +74,7 @@ struct Looking {
 pub struct Eye(Option<Arc<Looking>>);
 
 impl Stamp {
-    fn of(path: PathBuf) -> Self {
+    pub(crate) fn of(path: PathBuf) -> Self {
         Self {
             bytes: files::bytes_of(&path).ok(),
             written: files::when_written(&path),

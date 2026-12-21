@@ -3,7 +3,7 @@ use std::{path::Path, time::Duration};
 use bevy_ecs::world::Mut;
 use laurus_platform::{Event, Size};
 use laurus_render::Area;
-use laurus_scene::{Registry, Scene};
+use laurus_scene::{Registry, Scene, Unfolded};
 
 use crate::{
     error::Result,
@@ -24,7 +24,7 @@ pub struct Scenario {
 }
 
 impl Scenario {
-    pub fn open(path: &Path, folders: &Folders, mut game: Game) -> Result<Self> {
+    pub fn open(path: &Path, folders: &Folders, game: Game) -> Result<Self> {
         let project = Opened::around(path);
         let roots = Roots::of(path, project.as_ref(), &folders.sources);
         let prefabs = PrefabFiles::within(roots.clone());
@@ -32,12 +32,37 @@ impl Scenario {
 
         let began = folded.opened_with_regions(path, game.registry())?;
 
+        Self::begun(&began, (prefabs, folded), (project, roots), game)
+    }
+
+    pub fn of_what_is_edited(
+        path: &Path,
+        scene: &Scene,
+        prefabs: &PrefabFiles,
+        folders: &Folders,
+        game: Game,
+    ) -> Result<Self> {
+        let project = Opened::around(path);
+        let roots = Roots::of(path, project.as_ref(), &folders.sources);
+        let folded = prefabs.clone().leaving_regions_folded();
+
+        let began = prefabs.to_play(scene, game.registry())?;
+
+        Self::begun(&began, (prefabs.clone(), folded), (project, roots), game)
+    }
+
+    fn begun(
+        began: &Unfolded,
+        (prefabs, folded): (PrefabFiles, PrefabFiles),
+        (project, roots): (Option<Opened>, Roots),
+        mut game: Game,
+    ) -> Result<Self> {
         if let Some(project) = project {
             project.makes_its_own(&mut game)?;
         }
 
         game.world.insert_resource(prefabs);
-        begun_or_come_back(&mut game, &began, folded, None)?;
+        begun_or_come_back(&mut game, began, folded, None)?;
         with_the_regions(&mut game.world, Regions::settle);
 
         let mut scripts = ScriptFiles::within(roots, &Watcher::default());

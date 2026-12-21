@@ -1,7 +1,10 @@
 use std::fmt::Write as _;
 
+use laurus_scene::Registered;
+
 use crate::{
     handle::Handle,
+    hook::Hook,
     scripting::{Scripting, hook_written, part_example},
     verb::Verb,
 };
@@ -65,6 +68,55 @@ fn handle_blocks(blocks: &mut Vec<Block>, handle: &Handle) {
     }
 }
 
+fn hook_blocks(blocks: &mut Vec<Block>, hook: Hook) {
+    blocks.push(heading(3, &format!("hook-{}", hook.name()), hook.name()));
+    blocks.push(Block::Signature(hook_written(hook)));
+    blocks.push(Block::Words(hook.says().to_owned()));
+    blocks.push(Block::Code(hook.example().to_owned()));
+}
+
+fn part_blocks(blocks: &mut Vec<Block>, part: &Registered) {
+    blocks.push(heading(3, &format!("part-{}", part.name), part.name));
+    blocks.push(Block::Words(part.says.to_owned()));
+    blocks.push(Block::Rows(
+        part.fields
+            .iter()
+            .map(|field| {
+                let nothing = if field.may_be_nothing { ", or ()" } else { "" };
+
+                (
+                    field.name.to_owned(),
+                    format!("{} {}{nothing}.", field.says, field.kind),
+                )
+            })
+            .collect(),
+    ));
+    blocks.push(Block::Code(part_example(part)));
+}
+
+fn blocks_named(scripting: &Scripting, name: &str) -> Vec<Block> {
+    let mut blocks = Vec::new();
+    let forms: Vec<&Verb> = scripting.verbs_named(name).collect();
+
+    if let Some(hook) = scripting.hook_named(name) {
+        hook_blocks(&mut blocks, hook);
+    }
+
+    if !forms.is_empty() {
+        verb_blocks(&mut blocks, name, &forms);
+    }
+
+    if let Some(handle) = scripting.handle_named(name) {
+        handle_blocks(&mut blocks, handle);
+    }
+
+    if let Some(part) = scripting.part_named(name) {
+        part_blocks(&mut blocks, part);
+    }
+
+    blocks
+}
+
 fn blocks_of(scripting: &Scripting) -> Vec<Block> {
     let mut blocks = vec![
         heading(1, "top", TITLE),
@@ -83,10 +135,7 @@ fn blocks_of(scripting: &Scripting) -> Vec<Block> {
     blocks.push(heading(2, hooks.0, hooks.1));
 
     for hook in &scripting.hooks {
-        blocks.push(heading(3, &format!("hook-{}", hook.name()), hook.name()));
-        blocks.push(Block::Signature(hook_written(*hook)));
-        blocks.push(Block::Words(hook.says().to_owned()));
-        blocks.push(Block::Code(hook.example().to_owned()));
+        hook_blocks(&mut blocks, *hook);
     }
 
     blocks.push(heading(2, verbs.0, verbs.1));
@@ -120,31 +169,16 @@ fn blocks_of(scripting: &Scripting) -> Vec<Block> {
     ));
 
     for part in &scripting.parts {
-        blocks.push(heading(3, &format!("part-{}", part.name), part.name));
-        blocks.push(Block::Words(part.says.to_owned()));
-        blocks.push(Block::Rows(
-            part.fields
-                .iter()
-                .map(|field| {
-                    let nothing = if field.may_be_nothing { ", or ()" } else { "" };
-
-                    (
-                        field.name.to_owned(),
-                        format!("{} {}{nothing}.", field.says, field.kind),
-                    )
-                })
-                .collect(),
-        ));
-        blocks.push(Block::Code(part_example(part)));
+        part_blocks(&mut blocks, part);
     }
 
     blocks
 }
 
-fn in_markdown(scripting: &Scripting) -> String {
+fn in_markdown(blocks: Vec<Block>) -> String {
     let mut text = String::new();
 
-    for block in blocks_of(scripting) {
+    for block in blocks {
         match block {
             Block::Heading {
                 level,
@@ -293,7 +327,13 @@ fn in_html(scripting: &Scripting) -> String {
 
 impl Scripting {
     pub fn reference_in_markdown(&self) -> String {
-        in_markdown(self)
+        in_markdown(blocks_of(self))
+    }
+
+    pub fn reference_of(&self, name: &str) -> Option<String> {
+        let blocks = blocks_named(self, name);
+
+        (!blocks.is_empty()).then(|| in_markdown(blocks))
     }
 
     pub fn reference_in_html(&self) -> String {

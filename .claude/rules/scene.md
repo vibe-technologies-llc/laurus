@@ -92,7 +92,9 @@ spot = { inner = 20.0, outer = 45.0 }
 `Scenario::open` starts a scene, project bindings, prefabs, nearby regions and scripts in a game without a
 window or GPU. `advance` feeds timed events through the same input path as the window. Record on the game,
 then `replay` the tape on a fresh scenario and compare its `snapshot` with the expected scene
-(`replaying_a_headless_session_reaches_the_expected_scene`). A snapshot holds authored parts by stable id.
+(`replaying_a_headless_session_reaches_the_expected_scene`). `Scenario::of_what_is_edited` starts the same from a scene as
+it stands in an editor, with nothing of it written
+(`what_is_edited_and_not_saved_is_played_and_the_file_stays_as_it_was`). A snapshot holds authored parts by stable id.
 The caller drives time and supplies text events. Personal bindings, saves, file watching, rendering,
 sound output, mesh and terrain collision assets and travel between regions stay outside this harness.
 
@@ -554,6 +556,7 @@ renderer never sees an entity, only a number (`whose`) by which what is pointed 
   watches one of its own: WASD or the arrows, E and Q up and down, shift to hurry, the wheel for
   pace, a held button to look, which holds the pointer so it never meets an edge, the digits to
   stand at a view.
+- **`settled_picture` hands back the PNG** of a still view and writes no file, for whoever sends it on (`mcp.md`).
 - **`laurus capture` writes a PNG** of a view after so many frames of the reference, through the
   same display mapping as a window, with a cICP chunk that says what it is: sRGB in eight bits,
   or BT.2020 under PQ in sixteen

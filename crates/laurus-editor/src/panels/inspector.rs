@@ -12,7 +12,7 @@ use laurus_scene::{Field, Id, Kind, Parts, Registered, Value, Written};
 
 use crate::{
     bench::{Ask, Bench, FieldOfAFile},
-    document::{Beside, Document, Unfit},
+    document::{Beside, Document, PARTS_OF_THE_WHOLE, Unfit},
     dragging::{Does, Dragging, Load, Mark, Refused, Would},
     files::Kind as FileKind,
     glyph::Icon,
@@ -208,11 +208,10 @@ pub fn show(ui: &mut Ui, bench: &mut Bench, sight: Option<&Sight<'_>>) {
             }
 
             ui.menu_button((Icon::Add.atom(), "Add part"), |ui| {
-                let of_the_whole = ["sky", "clouds", "fog", "wind", "flat"];
-
                 look::long_menu(ui, |ui| {
                     for part in document.registry().parts() {
-                        let fits = of_the_whole.contains(&part.name) == bench.chosen.is_empty();
+                        let fits =
+                            PARTS_OF_THE_WHOLE.contains(&part.name) == bench.chosen.is_empty();
                         let is_there = shared.iter().any(|there| there.name == part.name);
 
                         if fits

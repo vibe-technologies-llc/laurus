@@ -13,6 +13,8 @@ use crate::{
 };
 
 const SCENES: &str = "scenes";
+const HERE: &str = ".";
+const MCP: &str = "--mcp";
 const SIZE_OF_A_PICTURE: [u32; 2] = [1920, 1080];
 const MOST_ACROSS: u32 = 16_384;
 const SCALES: RangeInclusive<f32> = 0.5..=4.0;
@@ -24,6 +26,7 @@ laurus-editor <scene> --picture file.png [--size WxH] [--scale times]
               [--plays] [--project]
               [--hub] [--clicks X,Y] [--holds X,Y] [--points X,Y] [--presses key]
               [--types text]
+laurus-editor --mcp [project]
 
 A scene is a path to its file, the name of one in the scenes folder, or the folder of a
 project, which says what it opens. With none, the project one stands in is opened.
@@ -49,6 +52,10 @@ What comes after is done in the order it is written, as often as it is written, 
 places in pixels of the picture: --clicks presses and lets go there, --holds presses and
 keeps it down, --points leaves the pointer there until a hint has come, --presses
 presses a key by its place on the board, Tab or KeyA, and --types types a text.
+
+With --mcp no window is opened either: a program that starts it, such as an AI agent, works on
+the project as a person does here, over standard input and output in the Model Context Protocol.
+The project is its folder, or the one it is started in. Its log goes to standard error.
 
 LAURUS_LOG says what is logged: warn, laurus_runtime=debug, or several with commas.";
 
@@ -79,6 +86,10 @@ pub struct Stands {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Asked {
     Help,
+
+    Mcp {
+        project: PathBuf,
+    },
 
     Window {
         scene: Option<PathBuf>,
@@ -126,8 +137,28 @@ fn scene(word: &str) -> PathBuf {
 }
 
 impl Asked {
+    fn spoken_to(mut words: impl Iterator<Item = String>) -> Result<Self> {
+        let project = words.next().unwrap_or_else(|| HERE.to_owned());
+
+        if project.starts_with('-') {
+            return Err(Error::UnknownOption { option: project });
+        }
+
+        match words.next() {
+            Some(word) => Err(Error::OneWordTooMany { word }),
+            None => Ok(Self::Mcp {
+                project: PathBuf::from(project),
+            }),
+        }
+    }
+
     pub fn by(words: impl IntoIterator<Item = String>) -> Result<Self> {
-        let mut words = words.into_iter();
+        let mut words = words.into_iter().peekable();
+
+        if words.next_if(|word| word == MCP).is_some() {
+            return Self::spoken_to(words);
+        }
+
         let mut named = None;
         let mut picture = None;
         let mut stands = Stands::default();
@@ -264,6 +295,28 @@ mod tests {
                 scene: Some(PathBuf::from("scenes/bistro.toml"))
             }
         );
+    }
+
+    #[test]
+    fn a_program_works_on_the_project_it_names_or_the_one_it_stands_in() {
+        let mcp = |project: &str| Asked::Mcp {
+            project: PathBuf::from(project),
+        };
+
+        assert_eq!(asked("--mcp").unwrap(), mcp("."));
+        assert_eq!(asked("--mcp games/orchard").unwrap(), mcp("games/orchard"));
+        assert!(matches!(
+            asked("--mcp orchard --plays"),
+            Err(Error::OneWordTooMany { word }) if word == "--plays"
+        ));
+        assert!(matches!(
+            asked("--mcp --plays"),
+            Err(Error::UnknownOption { option }) if option == "--plays"
+        ));
+        assert!(matches!(
+            asked("bistro --mcp"),
+            Err(Error::UnknownOption { option }) if option == "--mcp"
+        ));
     }
 
     #[test]

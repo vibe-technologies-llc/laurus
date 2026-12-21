@@ -60,6 +60,7 @@ lz4_flex = {
 meshoptimizer-rs = { version = "0.2.20", default-features = false }
 parking_lot = { version = "0.13.0", default-features = false }
 parking_lot_core = { version = "0.10.0", default-features = false }
+base64 = { version = "0.23.1", default-features = false, features = ["std"] }
 blake3 = { version = "1.8.9", default-features = false, features = ["std", "pure"] }
 draco-core = {
     version = "2.6.0",

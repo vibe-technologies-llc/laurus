@@ -26,6 +26,7 @@ Rules live in `.claude/rules/` and load where their `paths:` match:
 | `navigation.md` | `laurus-navigation`, navigation in `laurus-runtime`, `scenes` | where walkers can stand, laid in tiles around who needs them; ways over it, crowds that step around one another, walkers sent somewhere and scripts that send them |
 | `interface.md` | `laurus-interface`, `laurus-runtime`, `scenes` | panels, words, pictures, labels and buttons as parts, their layout, how buttons are heard, fonts |
 | `editor.md` | `laurus-editor` | the document and its deeds, the frame of the editor, the toolkit and what it is drawn by, the viewport and its handles, how the editor is tested and looked at |
+| `mcp.md` | the server in `laurus-editor`, `laurus` | an AI agent at work on a project over the Model Context Protocol: the conversation, the tools, one deed a call, what is seen and played, paths, what is never said |
 | `git.md` | `laurus-git`, git in `laurus-editor` | a project's repository: what changed, committing, moving the working files, merging and its conflicts, pulling and pushing and over what, the Git pane |
 | `sound.md` | `laurus-audio`, `laurus-pipewire`, `laurus-runtime`, `scenes` | the mixer and its real-time rules, what a place does to a sound, sounds in a world, the PipeWire sink, the hosted server sound tests run in |
 | `video.md` | `laurus-video`, videos in `laurus-color`, `laurus-audio`, `laurus-render`, `laurus-runtime` | WebM read and AV1 decoded in pure Rust, colour from the stream's tags, a film rolled on a thread, the picture following the sound, over the whole screen or on a sheet, scripts |
@@ -77,7 +78,8 @@ only universal dependency. A crate declares a dependency when its code imports i
 
 ```
 laurus            bin: the laurus command
-laurus-editor     bin: the editor, egui drawn through the renderer's overlay
+laurus-editor     bin: the editor, egui drawn through the renderer's overlay, and the server
+  │                 an AI agent works on a project through (`laurus mcp`)
   ├── laurus-git        a project's repository through gitoxide: changes, diffs, commits,
   │                     branches, merges, pulling and pushing; reaches no other workspace crate
   ├── laurus-runtime    the frame: world, schedules, fixed step, the game plugin seam; the one
@@ -193,7 +195,7 @@ Decided; do not propose again without new evidence.
   `-- new <folder>` begins a project and `-- export [project]` makes a folder of one that runs by itself,
   `-- serve <scene>` plays one with no window for others to join, `--hosts` and `--join <address or code>` in a window,
   `-- rendezvous` lets hosts be found, and `--rendezvous <address>` or `rendezvous` in `preferences.toml` says which to ask (`net.md`), `-- cook [project]` cooks all it needs ahead, `-- pack <folder> [--name …]` makes a pack of a folder for projects to take in and `-- sweep [--remove] [--days n]` frees what the library no longer needs
-  (`scene.md`, `asset.md`); `-- hills <file.png>` makes a picture of hills for a terrain (`terrain.md`) and
+  (`scene.md`, `asset.md`); `-- mcp [project]` lets an AI agent work on one over standard input and output (`mcp.md`); `-- hills <file.png>` makes a picture of hills for a terrain (`terrain.md`) and
   `-- plant <what> <file.glb>` a plant to strew over it (`plants.md`); `-- fsr <folder>` and `-- xess <folder>` take AMD's and Intel's upscalers in from where they were downloaded (`upscaling.md`); `-- capture <scene>`
   writes a PNG of one, which is how a change to the picture is looked at (`scene.md`), with
   `--shows <aspect>` of one part of it alone (`render.md`), `--lighting rasterized` lit by raster and not by paths and `--graph <file>` for what its graph did, and

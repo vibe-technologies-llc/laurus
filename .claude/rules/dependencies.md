@@ -187,6 +187,11 @@ BLAKE2s and `curve25519-dalek`), and its cookies by `blake3` (`net.md`). QUIC th
 not yet released. `curve25519-dalek` is named by us only for its precomputed tables, without which 5.1.0 does not build
 on a machine with AVX-512's IFMA. Nothing waits on a socket: `std::net` alone, turned by the game.
 
+The Model Context Protocol (`mcp.md`) is spoken by hand over `serde_json`: a line in, a line out, five methods and a list of tools.
+**`rmcp`**, the protocol's own crate, was passed over: it always brings `tokio` for its transports, and a runtime for one pipe
+answered in order has no reason; it would also stand between a tool and its schema, which here are one declaration. Pictures go
+through it as text by **`base64`**, which `reqwest` brings already, and `rustix` keeps the standard output for the answers alone.
+
 Git is **`gix`**, gitoxide, pure Rust down to its zlib and its SHA-1, reached by `laurus-git` alone (`git.md`), with
 the features that read a status, diff blobs, walk revisions, merge, and fetch over a blocking transport, HTTP's
 included, and not its threads: the editor gives it one of its own. It cannot push, so **`gix-pack`**, of the same

@@ -1,0 +1,605 @@
+use std::collections::BTreeSet;
+
+use laurus_scene::{Id, Parts, Place, Registry, Value, Written, Wrong};
+use serde_json::{Value as Json, json};
+use toml::Table;
+
+use super::{
+    given::{Given, Kind, Takes, id_of},
+    held::{Held, Open, entity_in},
+    refusal::{Near, Refusal, Result},
+    telling,
+};
+use crate::document::{Document, Hand, PARTS_OF_THE_WHOLE, Unfit, called_after};
+
+pub const MOST_CHANGES: usize = 256;
+
+const MOST_ENTITIES_AT_ONCE: usize = 1000;
+const MOST_ENTITIES: usize = 1 << 18;
+const THE_SCENE: &str = "the scene as a whole";
+const HAND: Hand = Hand(0);
+
+const SET: &str = "set";
+const REMOVE_PART: &str = "remove_part";
+const ADD: &str = "add";
+const DELETE: &str = "delete";
+const DUPLICATE: &str = "duplicate";
+const HANG: &str = "hang";
+const RENAME: &str = "rename";
+const PLACE: &str = "place";
+
+const ENTITIES: &str = "entities";
+const PART: &str = "part";
+const PARTS: &str = "parts";
+const ID: &str = "id";
+const NAME: &str = "name";
+const UNDER: &str = "under";
+const FILE: &str = "file";
+const DO: &str = "do";
+
+struct Does {
+    named: &'static str,
+    needs: &'static [&'static str],
+    may_take: &'static [&'static str],
+}
+
+const EVERY_DOES: [Does; 8] = [
+    Does {
+        named: SET,
+        needs: &[PARTS],
+        may_take: &[ENTITIES],
+    },
+    Does {
+        named: REMOVE_PART,
+        needs: &[PART],
+        may_take: &[ENTITIES],
+    },
+    Does {
+        named: ADD,
+        needs: &[ID],
+        may_take: &[NAME, UNDER, PARTS],
+    },
+    Does {
+        named: PLACE,
+        needs: &[FILE],
+        may_take: &[ID, NAME, UNDER, PARTS],
+    },
+    Does {
+        named: DELETE,
+        needs: &[ENTITIES],
+        may_take: &[],
+    },
+    Does {
+        named: DUPLICATE,
+        needs: &[ENTITIES],
+        may_take: &[],
+    },
+    Does {
+        named: HANG,
+        needs: &[ENTITIES],
+        may_take: &[UNDER],
+    },
+    Does {
+        named: RENAME,
+        needs: &[ENTITIES],
+        may_take: &[ID, NAME],
+    },
+];
+
+pub const CHANGE: &[Takes] = &[
+    Takes::needed(
+        DO,
+        Kind::OneOf(&[
+            SET,
+            REMOVE_PART,
+            ADD,
+            PLACE,
+            DELETE,
+            DUPLICATE,
+            HANG,
+            RENAME,
+        ]),
+        "What to do. set: give fields of parts new values, on entities or, with none named, on the scene as a whole; a part that is not there is put there. remove_part: take a part away. add: a new entity with an id of its own. place: a scene of the project as a prefab. delete: entities and all that hangs from them. duplicate: the same, copied. hang: entities from another, or from nothing without under, where they stand in the world. rename: the id of one entity, which everything that names it follows, or the name it is shown by.",
+    ),
+    Takes::may(
+        ENTITIES,
+        Kind::Texts {
+            most: MOST_ENTITIES_AT_ONCE,
+        },
+        "Ids of the entities it is done to. For set, remove_part, delete, duplicate, hang and rename.",
+    ),
+    Takes::may(
+        PARTS,
+        Kind::Parts,
+        "Parts and the fields to set in each, such as {\"place\": {\"at\": [0, 1, 0]}}; fields not named stay as they are and null is nothing. For set, add and place.",
+    ),
+    Takes::may(PART, Kind::Text, "The part to take away. For remove_part."),
+    Takes::may(
+        ID,
+        Kind::Text,
+        "The id of the new entity, or the one it is to have. For add, place and rename.",
+    ),
+    Takes::may(
+        NAME,
+        Kind::Text,
+        "The name it is shown by; an empty one takes it away. For add, place and rename.",
+    ),
+    Takes::may(
+        UNDER,
+        Kind::Text,
+        "The id of the entity it hangs from. For add, place and hang.",
+    ),
+    Takes::may(
+        FILE,
+        Kind::Text,
+        "The scene to place, from the project's folder. For place.",
+    ),
+];
+
+fn value_of(json: &Json) -> Option<Value> {
+    match json {
+        Json::Null => Some(Value::Nothing),
+        Json::Bool(flag) => Some(Value::Flag(*flag)),
+        Json::Number(number) => number
+            .as_f64()
+            .filter(|one| one.is_finite())
+            .map(Value::Number),
+        Json::String(text) => Some(Value::Text(text.clone())),
+
+        Json::Array(three) => {
+            let three: Vec<f64> = three
+                .iter()
+                .map(|one| one.as_f64().filter(|one| one.is_finite()))
+                .collect::<Option<_>>()?;
+
+            Some(Value::Three(three.try_into().ok()?))
+        }
+
+        Json::Object(_) => None,
+    }
+}
+
+fn with_fields(
+    registry: &Registry,
+    of: &str,
+    (part, before): (&str, &Table),
+    fields: &Json,
+) -> Result<Table> {
+    let known = telling::part_named(registry, part)?;
+    let mut table = before.clone();
+
+    for (field, json) in fields.as_object().into_iter().flatten() {
+        let value = value_of(json).ok_or_else(|| Refusal::NoValue {
+            part: part.to_owned(),
+            field: field.clone(),
+        })?;
+
+        table = known.with(&table, field, &value).map_err(|wrong| {
+            let takes = known.fields.iter().find(|one| one.name == field);
+
+            match (wrong, takes) {
+                (Wrong::NoSuchField { .. }, _) => Refusal::NoSuchField {
+                    part: part.to_owned(),
+                    field: field.clone(),
+                    near: Near::to(field, known.fields.iter().map(|one| one.name)),
+                },
+
+                (source, takes) => Refusal::NoSuchValue {
+                    of: of.to_owned(),
+                    part: part.to_owned(),
+                    field: field.clone(),
+                    takes: takes.map_or_else(String::new, telling::takes),
+                    source: Box::new(source),
+                },
+            }
+        })?;
+    }
+
+    Ok(table)
+}
+
+fn stands_where_it_can(part: &str, is_of_the_whole: bool) -> Result<()> {
+    match (PARTS_OF_THE_WHOLE.contains(&part), is_of_the_whole) {
+        (true, false) => Err(Refusal::PartOfTheWhole {
+            part: part.to_owned(),
+        }),
+        (false, true) => Err(Refusal::PartOfAnEntity {
+            part: part.to_owned(),
+        }),
+        _ => Ok(()),
+    }
+}
+
+fn changed(
+    registry: &Registry,
+    of: &str,
+    (before, is_of_the_whole): (&Parts, bool),
+    given: &Given<'_>,
+) -> Result<Parts> {
+    let nothing = Table::new();
+
+    given
+        .fields(PARTS)
+        .map(|(part, fields)| {
+            let table = before.get(part).unwrap_or(&nothing);
+            let table = with_fields(registry, of, (part, table), fields)?;
+
+            stands_where_it_can(part, is_of_the_whole)?;
+
+            Ok((part.clone(), table))
+        })
+        .collect()
+}
+
+fn free(document: &Document, word: &str) -> Result<Id> {
+    let id = id_of(word)?;
+
+    if id.is_inside() {
+        return Err(Refusal::IdUnfit {
+            id: word.to_owned(),
+            unfit: Unfit::SaysItIsInside,
+        });
+    }
+
+    if document.scene().entities.contains_key(&id) {
+        return Err(Refusal::IdTaken {
+            next: document.unused(word),
+            id,
+        });
+    }
+
+    Ok(id)
+}
+
+fn has_room_for(document: &Document, more: usize) -> Result<()> {
+    if document.scene().entities.len().saturating_add(more) > MOST_ENTITIES {
+        return Err(Refusal::TooManyEntities {
+            most: MOST_ENTITIES,
+        });
+    }
+
+    Ok(())
+}
+
+pub struct Changing<'a> {
+    pub held: &'a Held,
+    pub scene: &'a str,
+    pub document: &'a mut Document,
+}
+
+impl Changing<'_> {
+    fn entity(&self, id: &Id) -> Result<&Written> {
+        entity_in(self.scene, self.document, id)
+    }
+
+    fn sets(&mut self, given: &Given<'_>) -> Result<()> {
+        if !given.has(ENTITIES) {
+            let whole = &self.document.scene().whole;
+            let changed = changed(&self.held.registry, THE_SCENE, (whole, true), given)?;
+
+            self.document
+                .edit("change", None, |editing| editing.whole().extend(changed));
+
+            return Ok(());
+        }
+
+        let all: Vec<(Id, Parts)> = given
+            .ids(ENTITIES)?
+            .into_iter()
+            .map(|id| {
+                let before = &self.entity(&id)?.parts;
+                let changed = changed(&self.held.registry, id.as_str(), (before, false), given)?;
+
+                Ok((id, changed))
+            })
+            .collect::<Result<_>>()?;
+
+        self.document.edit("change", None, |editing| {
+            for (id, changed) in all {
+                if let Some(written) = editing.entity(&id) {
+                    written.parts.extend(changed);
+                }
+            }
+        });
+
+        Ok(())
+    }
+
+    fn removes_a_part(&mut self, given: &Given<'_>) -> Result<()> {
+        let part = given.text(PART)?;
+
+        let holds = |of: &str, parts: &Parts| {
+            if parts.contains_key(part) {
+                Ok(())
+            } else {
+                Err(Refusal::PartNotThere {
+                    of: of.to_owned(),
+                    part: part.to_owned(),
+                    near: Near::to(part, parts.keys().map(String::as_str)),
+                })
+            }
+        };
+
+        let ids = if given.has(ENTITIES) {
+            given.ids(ENTITIES)?
+        } else {
+            holds(THE_SCENE, &self.document.scene().whole)?;
+
+            BTreeSet::new()
+        };
+
+        for id in &ids {
+            holds(id.as_str(), &self.entity(id)?.parts)?;
+        }
+
+        self.document.take_part(&ids, part);
+
+        Ok(())
+    }
+
+    fn of_one_that_is_there(&self, given: &Given<'_>, name: &str) -> Result<Option<Id>> {
+        let id = given.id(name)?;
+
+        if let Some(id) = &id {
+            self.entity(id)?;
+        }
+
+        Ok(id)
+    }
+
+    fn all_there(&self, given: &Given<'_>) -> Result<BTreeSet<Id>> {
+        let ids = given.ids(ENTITIES)?;
+
+        for id in &ids {
+            self.entity(id)?;
+        }
+
+        Ok(ids)
+    }
+
+    fn adds(&mut self, given: &Given<'_>) -> Result<Vec<Id>> {
+        let id = free(self.document, given.text(ID)?)?;
+        let under = self.of_one_that_is_there(given, UNDER)?;
+        let parts = changed(
+            &self.held.registry,
+            id.as_str(),
+            (&Parts::new(), false),
+            given,
+        )?;
+
+        let written = Written {
+            name: given
+                .says(NAME)
+                .filter(|name| !name.is_empty())
+                .map(str::to_owned),
+            parent: under,
+            parts,
+            ..Written::default()
+        };
+
+        has_room_for(self.document, 1)?;
+        self.document
+            .edit(ADD, None, |editing| editing.put(&id, written));
+
+        Ok(vec![id])
+    }
+
+    fn would_hold_itself(&self, placed: &Id) -> Option<String> {
+        let itself = self.document.path();
+
+        self.document
+            .scene()
+            .entities
+            .iter()
+            .filter(|(id, _)| *id == placed || id.is_in(placed))
+            .filter_map(|(_, written)| written.from.as_ref())
+            .find(|file| {
+                self.held
+                    .leads_to(self.scene, file)
+                    .is_some_and(|path| path == itself)
+            })
+            .cloned()
+    }
+
+    fn places(&mut self, given: &Given<'_>) -> Result<Vec<Id>> {
+        let file = self.held.found_from(self.scene, given.text(FILE)?)?;
+        let under = self.of_one_that_is_there(given, UNDER)?;
+        let id = match given.says(ID) {
+            Some(word) => free(self.document, word)?,
+            None => self
+                .document
+                .unused(&called_after(&file))
+                .ok_or(Refusal::NoIdLeft)?,
+        };
+
+        self.document
+            .places(&id, &file, &Place::default(), under.as_ref())?;
+
+        if let Some(file) = self.would_hold_itself(&id) {
+            return Err(Refusal::WouldHoldItself {
+                scene: self.scene.to_owned(),
+                file,
+            });
+        }
+
+        has_room_for(self.document, 0)?;
+
+        let before = &self.entity(&id)?.parts;
+        let changed = changed(&self.held.registry, id.as_str(), (before, false), given)?;
+
+        self.document.edit("change", None, |editing| {
+            if let Some(written) = editing.entity(&id) {
+                written.parts.extend(changed);
+            }
+        });
+
+        if let Some(name) = given.says(NAME) {
+            self.document.rename(&id, name, HAND);
+        }
+
+        Ok(vec![id])
+    }
+
+    fn duplicates(&mut self, given: &Given<'_>) -> Result<Vec<Id>> {
+        let ids = self.all_there(given)?;
+        let copied = self.document.with_all_below(ids.iter().cloned()).len();
+
+        has_room_for(self.document, copied)?;
+
+        Ok(self.document.duplicate(&ids).into_iter().collect())
+    }
+
+    fn hangs(&mut self, given: &Given<'_>) -> Result<()> {
+        let ids = self.all_there(given)?;
+        let under = self.of_one_that_is_there(given, UNDER)?;
+
+        if let Some(id) = self.document.would_hang_from_itself(&ids, under.as_ref()) {
+            return Err(Refusal::HangsFromItself { id });
+        }
+
+        self.document.hang(&ids, under.as_ref());
+
+        Ok(())
+    }
+
+    fn renames(&mut self, given: &Given<'_>) -> Result<Vec<Id>> {
+        let ids = self.all_there(given)?;
+        let Some(id) = ids.first().filter(|_| ids.len() == 1) else {
+            return Err(Refusal::OneEntity { does: RENAME });
+        };
+
+        if !given.has(ID) && !given.has(NAME) {
+            return Err(Refusal::NothingToCallIt);
+        }
+
+        let anew = match given.says(ID) {
+            None => id.clone(),
+
+            Some(typed) => {
+                self.document
+                    .may_be_called(id, typed)
+                    .map_err(|unfit| Refusal::IdUnfit {
+                        id: typed.to_owned(),
+                        unfit,
+                    })?
+            }
+        };
+
+        if anew != *id {
+            self.document.calls(id, &anew);
+        }
+
+        if let Some(name) = given.says(NAME) {
+            self.document.rename(&anew, name, HAND);
+        }
+
+        Ok(vec![anew])
+    }
+
+    fn makes(&mut self, does: &str, given: &Given<'_>) -> Result<Vec<Id>> {
+        match does {
+            ADD => self.adds(given),
+            PLACE => self.places(given),
+            DUPLICATE => self.duplicates(given),
+            RENAME => self.renames(given),
+            SET => self.sets(given).map(|()| Vec::new()),
+            REMOVE_PART => self.removes_a_part(given).map(|()| Vec::new()),
+            HANG => self.hangs(given).map(|()| Vec::new()),
+
+            _ => {
+                let ids = self.all_there(given)?;
+
+                self.document.delete(&ids);
+
+                Ok(Vec::new())
+            }
+        }
+    }
+}
+
+fn does_named(given: &Given<'_>) -> Result<&'static Does> {
+    let word = given.text(DO)?;
+
+    EVERY_DOES
+        .iter()
+        .find(|does| does.named == word)
+        .ok_or_else(|| Refusal::ArgumentOfAnotherKind {
+            argument: DO.to_owned(),
+            takes: EVERY_DOES.map(|does| does.named).join(", "),
+        })
+}
+
+fn takes_what_is_given(given: &Given<'_>) -> Result<&'static str> {
+    let does = does_named(given)?;
+
+    let is_taken =
+        |name: &str| name == DO || does.needs.contains(&name) || does.may_take.contains(&name);
+    let all = || {
+        does.needs
+            .iter()
+            .chain(does.may_take)
+            .copied()
+            .collect::<Vec<_>>()
+    };
+
+    if let Some(takes) = CHANGE
+        .iter()
+        .find(|takes| given.has(takes.name) && !is_taken(takes.name))
+    {
+        return Err(Refusal::NotTakenToDoIt {
+            argument: takes.name,
+            does: does.named,
+            takes: all().join(", "),
+        });
+    }
+
+    match does.needs.iter().find(|name| !given.has(name)) {
+        Some(argument) => Err(Refusal::NeededToDoIt {
+            argument,
+            does: does.named,
+        }),
+        None => Ok(does.named),
+    }
+}
+
+pub fn changes(held: &Held, open: &mut Open, changes: &[Given<'_>]) -> Result<Json> {
+    let of = changes.len();
+    let Open {
+        scene, document, ..
+    } = open;
+
+    let made = document.as_one(|document| -> Result<_> {
+        let mut made = Vec::new();
+
+        for (index, given) in changes.iter().enumerate() {
+            let ids = takes_what_is_given(given)
+                .and_then(|does| {
+                    Changing {
+                        held,
+                        scene,
+                        document,
+                    }
+                    .makes(does, given)
+                })
+                .map_err(|source| Refusal::OneOfTheChanges {
+                    nth: index + 1,
+                    of,
+                    does: does_named(given).map_or("make a change", |does| does.named),
+                    source: Box::new(source),
+                })?;
+
+            made.push(Json::from(
+                ids.iter().map(ToString::to_string).collect::<Vec<_>>(),
+            ));
+        }
+
+        document
+            .scene()
+            .is_a_forest()
+            .map_err(|source| Refusal::LeavesNoScene { source })?;
+
+        Ok(made)
+    })?;
+
+    Ok(json!({ "changes_made": of, "entities_each_made_or_renamed": made }))
+}

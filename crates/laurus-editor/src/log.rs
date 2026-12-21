@@ -12,7 +12,6 @@ use parking_lot::Mutex;
 use tracing::{
     Event, Level, Subscriber,
     field::{Field, Visit},
-    level_filters::LevelFilter,
 };
 use tracing_subscriber::{
     Layer,
@@ -24,6 +23,9 @@ use tracing_subscriber::{
 };
 
 use crate::error::{Error, Result};
+
+pub const WHAT_IS_WRONG: &str = "warn";
+pub const WHAT_SCRIPTS_SAY_TOO: &str = "warn,laurus_script::says=info";
 
 const WHAT_TO_LOG: &str = "LAURUS_LOG";
 const MESSAGE: &str = "message";
@@ -142,16 +144,16 @@ impl<S: Subscriber> Layer<S> for Messages {
     }
 }
 
-fn wanted(said: Option<String>) -> Result<Targets> {
-    let Some(word) = said.filter(|word| !word.trim().is_empty()) else {
-        return Ok(Targets::new().with_default(LevelFilter::WARN));
-    };
-
-    word.parse().map_err(|source| Error::Logging { source })
+fn wanted(said: Option<String>, unsaid: &str) -> Result<Targets> {
+    said.as_deref()
+        .filter(|word| !word.trim().is_empty())
+        .unwrap_or(unsaid)
+        .parse()
+        .map_err(|source| Error::Logging { source })
 }
 
-pub fn heard() -> Result<Messages> {
-    let wanted = wanted(env::var(WHAT_TO_LOG).ok())?;
+pub fn heard(unsaid: &str) -> Result<Messages> {
+    let wanted = wanted(env::var(WHAT_TO_LOG).ok(), unsaid)?;
     let messages = Messages::default();
 
     registry()

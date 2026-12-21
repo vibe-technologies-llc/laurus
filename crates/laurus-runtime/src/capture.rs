@@ -168,8 +168,45 @@ pub fn captured_under(
     stage: &mut Stage,
     view: View,
     capture: &Capture<'_>,
-    (world_in, over): (Area, Option<Overlay<'_>>),
+    seen: (Area, Option<Overlay<'_>>),
 ) -> Result<Spent> {
+    let (png, spent) = encoded_under(gpu, stage, view, capture, seen)?;
+
+    write_whole(capture.into, &[&png]).map_err(|source| Error::Asset { source })?;
+
+    Ok(spent)
+}
+
+pub fn settled_picture(
+    gpu: &Gpu,
+    stage: &mut Stage,
+    view: View,
+    size: Size,
+    frames: u32,
+) -> Result<Vec<u8>> {
+    let capture = Capture {
+        view: None,
+        size,
+        frames,
+        filming: Filming::Settled,
+        hdr: false,
+        upscalers: None,
+        accounts: false,
+        counts_rays: false,
+        peeks_at: None,
+        into: Path::new(""),
+    };
+
+    encoded_under(gpu, stage, view, &capture, (Area::whole(size), None)).map(|(png, _)| png)
+}
+
+fn encoded_under(
+    gpu: &Gpu,
+    stage: &mut Stage,
+    view: View,
+    capture: &Capture<'_>,
+    (world_in, over): (Area, Option<Overlay<'_>>),
+) -> Result<(Vec<u8>, Spent)> {
     let render = |source| Error::Render { source };
     let mut studio = Studio::new(gpu).map_err(render)?;
 
@@ -189,11 +226,9 @@ pub fn captured_under(
         let developed = studio
             .screens_under(footage, capture.size, pixels, Some(&cover))
             .map_err(render)?;
-        let bytes = as_png(&developed, capture.size, capture.hdr)?;
+        let png = as_png(&developed, capture.size, capture.hdr)?;
 
-        write_whole(capture.into, &[&bytes]).map_err(|source| Error::Asset { source })?;
-
-        return Ok(Spent::default());
+        return Ok((png, Spent::default()));
     }
 
     if let Some(upscalers) = capture.upscalers {
@@ -262,11 +297,9 @@ pub fn captured_under(
     };
     let filmed = filmed.map_err(render)?;
 
-    let bytes = as_png(&filmed.developed, capture.size, capture.hdr)?;
+    let png = as_png(&filmed.developed, capture.size, capture.hdr)?;
 
-    write_whole(capture.into, &[&bytes]).map_err(|source| Error::Asset { source })?;
-
-    Ok(filmed.spent)
+    Ok((png, filmed.spent))
 }
 
 #[derive(Default)]

@@ -50,6 +50,8 @@ mod log;
 #[cfg(target_os = "linux")]
 mod look;
 #[cfg(target_os = "linux")]
+mod mcp;
+#[cfg(target_os = "linux")]
 mod memory;
 #[cfg(target_os = "linux")]
 mod moving;
@@ -78,10 +80,15 @@ mod window;
 fn run() -> error::Result<()> {
     use crate::asked::{Asked, HELP};
 
-    let messages = log::heard()?;
+    let asked = Asked::by(std::env::args().skip(1))?;
+    let messages = log::heard(match asked {
+        Asked::Mcp { .. } => log::WHAT_SCRIPTS_SAY_TOO,
+        _ => log::WHAT_IS_WRONG,
+    })?;
 
-    match Asked::by(std::env::args().skip(1))? {
+    match asked {
         Asked::Help => println!("{HELP}"),
+        Asked::Mcp { project } => mcp::served(messages, &project)?,
         Asked::Window { scene } => window::shown(messages, scene)?,
 
         Asked::Picture {

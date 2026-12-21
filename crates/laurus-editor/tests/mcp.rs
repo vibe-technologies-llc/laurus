@@ -1,0 +1,680 @@
+use std::{
+    env, fs,
+    io::{BufRead, BufReader, Write},
+    os::unix::fs::symlink,
+    path::{Path, PathBuf},
+    process::{self, Child, ChildStdin, Command, Stdio},
+    sync::{
+        atomic::{AtomicUsize, Ordering},
+        mpsc::{Receiver, channel},
+    },
+    thread,
+    time::{Duration, Instant},
+};
+
+use base64::{Engine as _, engine::general_purpose::STANDARD};
+use laurus_scene::{Id, Lamp, Place, Registry, Scene};
+use serde_json::{Value, json};
+
+const PROGRAM: &str = env!("CARGO_BIN_EXE_laurus-editor");
+const ANSWERED_WITHIN: Duration = Duration::from_secs(60);
+const REVISION: &str = "io.modelcontextprotocol/protocolVersion";
+const WHAT_IT_CAN: &str = "io.modelcontextprotocol/clientCapabilities";
+const SPOKEN: &str = "2026-07-28";
+const NAME_OF_THE_PERSON: &str = "somebody-private";
+const STREET: &str = "scenes/street.toml";
+const STREET_AT_FIRST: &str = "laurus = \"scene\"
+version = 1
+
+[entities.post]
+place.at = [1.0, 0.0, 0.0]
+
+[entities.lamp]
+parent = \"post\"
+place.at = [0.0, 3.0, 0.0]
+lamp.lumens = 900.0
+script.file = \"scripts/lamp.rhai\"
+
+[entities.ball]
+place.at = [0.0, 4.0, 0.0]
+solid.shape = \"ball\"
+body = {}
+
+[entities.eyes]
+place = { at = [0.0, 1.0, 5.0] }
+view = {}
+";
+const YARD: &str = "laurus = \"scene\"
+version = 1
+
+[entities.tree]
+place.at = [2.0, 0.0, 0.0]
+";
+const LAMP: &str = "let turns = 0;
+
+fn begins() {
+    print(\"the lamp is lit\");
+}
+
+fn each_frame(seconds) {
+    turns += 1;
+
+    if turns == 30 {
+        nobody_knows_this();
+    }
+}
+";
+
+struct Scratch(PathBuf);
+
+struct Client {
+    program: Child,
+    says: Option<ChildStdin>,
+    hears: Receiver<String>,
+    asked: u64,
+    speaks_the_latest: bool,
+}
+
+impl Scratch {
+    fn made() -> Self {
+        static MADE: AtomicUsize = AtomicUsize::new(0);
+
+        let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
+            .join(format!(
+                "mcp-{}-{}",
+                process::id(),
+                MADE.fetch_add(1, Ordering::Relaxed)
+            ))
+            .join(NAME_OF_THE_PERSON);
+        let scratch = Self(folder);
+
+        for (file, text) in [
+            (
+                "project.toml",
+                "laurus = \"project\"\nversion = 1\n\nname = \"Street\"\nopens = \"scenes/street.toml\"\n",
+            ),
+            (STREET, STREET_AT_FIRST),
+            ("scenes/yard.toml", YARD),
+            ("scripts/lamp.rhai", LAMP),
+        ] {
+            let path = scratch.project().join(file);
+
+            fs::create_dir_all(path.parent().expect("a folder")).expect("a scratch folder");
+            fs::write(path, text).expect("a scratch file");
+        }
+
+        scratch
+    }
+
+    fn project(&self) -> PathBuf {
+        self.0.join("orchard")
+    }
+
+    fn client(&self) -> Client {
+        let mut program = Command::new(PROGRAM)
+            .arg("--mcp")
+            .arg(self.project())
+            .current_dir(&self.0)
+            .env("HOME", &self.0)
+            .env("XDG_DATA_HOME", self.0.join("data"))
+            .env("XDG_CONFIG_HOME", self.0.join("config"))
+            .env_remove("LAURUS_LOG")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .expect("the editor");
+
+        let says = program.stdin.take();
+        let from = program.stdout.take().expect("its output");
+        let (tell, hears) = channel();
+
+        thread::spawn(move || {
+            for line in BufReader::new(from).lines().map_while(Result::ok) {
+                if tell.send(line).is_err() {
+                    return;
+                }
+            }
+        });
+
+        Client {
+            program,
+            says,
+            hears,
+            asked: 0,
+            speaks_the_latest: true,
+        }
+    }
+
+    fn scene(&self) -> Scene {
+        let registry = Registry::default();
+        let text = fs::read_to_string(self.project().join(STREET)).expect("the scene");
+
+        Scene::read(&text, &registry).expect("a scene")
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        if let Some(made) = self.0.parent() {
+            fs::remove_dir_all(made).ok();
+        }
+    }
+}
+
+impl Drop for Client {
+    fn drop(&mut self) {
+        self.program.kill().ok();
+        self.program.wait().ok();
+    }
+}
+
+impl Client {
+    fn says(&mut self, line: &[u8]) {
+        let says = self.says.as_mut().expect("its input is open");
+
+        says.write_all(line).expect("its input");
+        says.write_all(b"\n").expect("its input");
+        says.flush().expect("its input");
+    }
+
+    fn hears(&self) -> Value {
+        let line = self
+            .hears
+            .recv_timeout(ANSWERED_WITHIN)
+            .expect("an answer in time");
+
+        assert!(!line.contains(NAME_OF_THE_PERSON), "{line}");
+
+        let message: Value = serde_json::from_str(&line).expect("one message on a line");
+
+        assert_eq!(message["jsonrpc"], "2.0");
+
+        message
+    }
+
+    fn asks(&mut self, method: &str, mut params: Value) -> u64 {
+        self.asked += 1;
+
+        if self.speaks_the_latest {
+            params["_meta"] = json!({ REVISION: SPOKEN, WHAT_IT_CAN: {} });
+        }
+
+        let asked =
+            json!({ "jsonrpc": "2.0", "id": self.asked, "method": method, "params": params });
+
+        self.says(asked.to_string().as_bytes());
+        self.asked
+    }
+
+    fn answer(&mut self, method: &str, params: Value) -> Value {
+        let id = self.asks(method, params);
+        let answer = self.hears();
+
+        assert_eq!(answer["id"], id, "{answer}");
+
+        answer
+    }
+
+    fn result(&mut self, method: &str, params: Value) -> Value {
+        let answer = self.answer(method, params);
+
+        assert_eq!(answer["result"]["resultType"], "complete", "{answer}");
+
+        answer["result"].clone()
+    }
+
+    fn calls(&mut self, tool: &str, arguments: Value) -> Value {
+        self.result(
+            "tools/call",
+            json!({ "name": tool, "arguments": arguments }),
+        )
+    }
+
+    fn does(&mut self, tool: &str, arguments: Value) -> Value {
+        let result = self.calls(tool, arguments);
+
+        assert_eq!(result["isError"], false, "{result}");
+
+        let told = result["structuredContent"].clone();
+        let text = result["content"]
+            .as_array()
+            .and_then(|content| content.last()?["text"].as_str())
+            .expect("the same as text");
+
+        assert_eq!(
+            serde_json::from_str::<Value>(text).expect("JSON"),
+            told,
+            "{text}"
+        );
+
+        told
+    }
+
+    fn is_refused(&mut self, tool: &str, arguments: Value) -> String {
+        let result = self.calls(tool, arguments);
+
+        assert_eq!(result["isError"], true, "{result}");
+
+        result["content"][0]["text"]
+            .as_str()
+            .expect("why")
+            .to_owned()
+    }
+
+    fn ends_well(mut self) {
+        let began = Instant::now();
+
+        drop(self.says.take());
+
+        while began.elapsed() < ANSWERED_WITHIN {
+            if let Some(ended) = self.program.try_wait().expect("the editor") {
+                assert!(ended.success(), "{ended}");
+
+                return;
+            }
+
+            thread::sleep(Duration::from_millis(5));
+        }
+
+        panic!("it goes on though nobody can ask anything");
+    }
+}
+
+fn id(text: &str) -> Id {
+    Id::new(text).expect("an id")
+}
+
+fn three_changes() -> Value {
+    json!({ "scene": STREET, "changes": [
+        { "do": "set", "entities": ["post"], "parts": { "place": { "at": [5, 0, 0] } } },
+        { "do": "set", "entities": ["lamp"], "parts": { "lamp": { "lumens": 40 } } },
+        { "do": "place", "file": "scenes/yard.toml", "id": "yard", "under": "post" },
+    ] })
+}
+
+#[test]
+fn a_client_of_the_latest_revision_asks_at_once_and_one_of_an_older_shakes_hands_first() {
+    let scratch = Scratch::made();
+    let mut client = scratch.client();
+
+    let discovered = client.result("server/discover", json!({}));
+    let listed = client.result("tools/list", json!({}));
+    let unknown = client.answer("resources/list", json!({}));
+
+    assert_eq!(discovered["supportedVersions"], json!([SPOKEN]));
+    assert_eq!(
+        discovered["_meta"]["io.modelcontextprotocol/serverInfo"]["name"],
+        "laurus"
+    );
+    assert_eq!(listed["cacheScope"], "public");
+    assert_eq!(unknown["error"]["code"], -32_601);
+
+    for tool in listed["tools"].as_array().expect("tools") {
+        assert_eq!(tool["inputSchema"]["type"], "object", "{tool}");
+        assert!(tool["annotations"]["readOnlyHint"].is_boolean(), "{tool}");
+    }
+
+    client.says(
+        json!({ "jsonrpc": "2.0", "id": "later", "method": "tools/list", "params": { "_meta": {
+            REVISION: "2031-01-01", WHAT_IT_CAN: {},
+        } } })
+        .to_string()
+        .as_bytes(),
+    );
+
+    let later = client.hears();
+
+    assert_eq!(later["error"]["code"], -32_022);
+    assert_eq!(later["error"]["data"]["supported"], json!([SPOKEN]));
+
+    client.ends_well();
+
+    let mut older = scratch.client();
+
+    older.speaks_the_latest = false;
+
+    let too_soon = older.answer("tools/list", json!({}));
+    let shaken = older.result(
+        "initialize",
+        json!({ "protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": { "name": "a", "version": "1" } }),
+    );
+
+    older.says(b"{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}");
+
+    let ping = older.answer("ping", json!({}));
+    let project = older.does("read_project", json!({}));
+
+    assert_eq!(too_soon["error"]["code"], -32_602);
+    assert_eq!(shaken["protocolVersion"], "2025-06-18");
+    assert_eq!(shaken["serverInfo"]["name"], "laurus");
+    assert!(ping["result"].is_object());
+    assert_eq!(project["opens"], STREET);
+
+    older.ends_well();
+}
+
+#[test]
+fn a_change_of_three_entities_is_undone_by_one_undo_and_one_that_is_refused_changes_none() {
+    let scratch = Scratch::made();
+    let mut client = scratch.client();
+    let everything = json!({ "scene": STREET, "ids": ["post", "lamp"] });
+
+    let before = client.does("read_entities", everything.clone());
+    let changed = client.does("change_scene", three_changes());
+    let after = client.does("read_entities", everything.clone());
+
+    assert_eq!(changed["scene"]["is_unsaved"], true);
+    assert_eq!(
+        after["entities"][1]["parts"]["place"]["at"],
+        json!([5, 0, 0])
+    );
+    assert_eq!(
+        after["entities"][0]["stands_in_the_scene"]["at"],
+        json!([5, 3, 0])
+    );
+
+    let refused = client.is_refused(
+        "change_scene",
+        json!({ "scene": STREET, "changes": [
+            { "do": "delete", "entities": ["post"] },
+            { "do": "set", "entities": ["bal"], "parts": { "place": { "at": [0, 0, 0] } } },
+        ] }),
+    );
+
+    assert!(refused.contains("change 2 of 2"), "{refused}");
+    assert!(refused.contains("near it: ball"), "{refused}");
+    assert_eq!(client.does("read_entities", everything.clone()), after);
+
+    let undone = client.does("undo", json!({ "scene": STREET }));
+
+    assert_eq!(undone["scene"]["is_unsaved"], false);
+    assert_eq!(undone["scene"]["undo_would_undo"], Value::Null);
+    assert_eq!(client.does("read_entities", everything.clone()), before);
+
+    client.does("redo", json!({ "scene": STREET }));
+
+    assert_eq!(client.does("read_entities", everything), after);
+
+    client.ends_well();
+}
+
+#[test]
+fn what_is_saved_is_read_by_others_and_what_others_wrote_is_kept() {
+    let scratch = Scratch::made();
+    let mut client = scratch.client();
+    let path = scratch.project().join(STREET);
+
+    client.does("change_scene", three_changes());
+
+    assert_eq!(
+        fs::read_to_string(&path).expect("the scene"),
+        STREET_AT_FIRST,
+        "nothing is written before it is saved"
+    );
+
+    let by_another = STREET_AT_FIRST.replace("[0.0, 4.0, 0.0]", "[0.0, 9.0, 0.0]");
+
+    fs::write(&path, by_another).expect("another program writes");
+
+    let saved = client.does("save_scene", json!({ "scene": STREET }));
+    let scene = scratch.scene();
+
+    let place = |of: &str| scene.entities[&id(of)].part::<Place>().expect("a place").at;
+
+    assert_eq!(saved["written"], true);
+    assert_eq!(place("post"), [5.0, 0.0, 0.0]);
+    assert_eq!(place("ball"), [0.0, 9.0, 0.0]);
+    assert_eq!(
+        scene.entities[&id("lamp")]
+            .part::<Lamp>()
+            .expect("a lamp")
+            .lumens,
+        40.0
+    );
+    assert_eq!(
+        scene.entities[&id("yard")].from.as_deref(),
+        Some("scenes/yard.toml")
+    );
+
+    client.ends_well();
+}
+
+#[test]
+fn a_path_out_of_the_project_is_refused_and_nothing_tells_where_it_lies() {
+    let scratch = Scratch::made();
+    let mut client = scratch.client();
+    let elsewhere = scratch.0.join("elsewhere.toml");
+
+    fs::write(&elsewhere, STREET_AT_FIRST).expect("a scene elsewhere");
+    symlink(&elsewhere, scratch.project().join("linked.toml")).expect("a link");
+    symlink(&scratch.0, scratch.project().join("above")).expect("a link");
+
+    for scene in [
+        "../elsewhere.toml",
+        "scenes/../../elsewhere.toml",
+        "/etc/passwd",
+        "linked.toml",
+        "above/elsewhere.toml",
+        "",
+    ] {
+        let refused = client.is_refused("open_scene", json!({ "scene": scene }));
+
+        assert!(refused.contains("out of the project"), "{scene}: {refused}");
+    }
+
+    let placed = client.is_refused(
+        "change_scene",
+        json!({ "scene": STREET, "changes": [{ "do": "place", "file": "above/elsewhere.toml" }] }),
+    );
+    let script = client.is_refused("check_script", json!({ "file": "../lamp.rhai" }));
+    let itself = client.is_refused(
+        "change_scene",
+        json!({ "scene": STREET, "changes": [{ "do": "place", "file": STREET }] }),
+    );
+    let missing = client.is_refused("open_scene", json!({ "scene": "scenes/stret.toml" }));
+
+    fs::write(
+        scratch.project().join("scenes/yard.toml"),
+        "nothing of a scene",
+    )
+    .expect("a file");
+
+    let broken = client.is_refused("open_scene", json!({ "scene": "scenes/yard.toml" }));
+
+    assert!(placed.contains("out of the project"), "{placed}");
+    assert!(script.contains("out of the project"), "{script}");
+    assert!(itself.contains("would hold itself"), "{itself}");
+    assert!(missing.contains("near it: scenes/street.toml"), "{missing}");
+    assert!(broken.contains("yard.toml"), "{broken}");
+
+    client.ends_well();
+}
+
+#[test]
+fn a_message_that_is_huge_broken_or_deep_is_refused_and_the_next_is_answered() {
+    let scratch = Scratch::made();
+    let mut client = scratch.client();
+
+    let huge = vec![b'a'; 5 << 20];
+    let deep = [b"[".repeat(200_000), b"]".repeat(200_000)].concat();
+
+    for (line, code) in [
+        (huge.as_slice(), -32_600),
+        (deep.as_slice(), -32_700),
+        (b"{\"jsonrpc\": \"2.0\", ", -32_700),
+        (b"\xff\xfe\x00", -32_700),
+        (b"[]", -32_600),
+        (
+            b"{\"jsonrpc\":\"2.0\",\"id\":null,\"method\":\"tools/list\"}",
+            -32_600,
+        ),
+    ] {
+        client.says(line);
+
+        let refused = client.hears();
+
+        assert_eq!(refused["error"]["code"], code, "{refused}");
+        assert!(refused.get("id").is_none(), "{refused}");
+    }
+
+    client.says(b"");
+    client.says(b"{\"jsonrpc\":\"2.0\",\"method\":\"notifications/anything\"}");
+
+    let project = client.does("read_project", json!({ "kind": "scene" }));
+
+    assert_eq!(project["found"], 2);
+
+    client.ends_well();
+}
+
+#[test]
+fn requests_are_answered_in_order_and_one_called_off_is_not_answered() {
+    let scratch = Scratch::made();
+    let mut client = scratch.client();
+
+    let plays = client.asks(
+        "tools/call",
+        json!({ "name": "play", "arguments": { "scene": STREET, "seconds": 120 } }),
+    );
+    let called_off = client.asks("tools/list", json!({}));
+    let next = client.asks("server/discover", json!({}));
+
+    for id in [plays, called_off] {
+        client.says(
+            json!({ "jsonrpc": "2.0", "method": "notifications/cancelled", "params": { "requestId": id } })
+                .to_string()
+                .as_bytes(),
+        );
+    }
+
+    let answer = client.hears();
+
+    assert_eq!(answer["id"], next, "{answer}");
+
+    let first = client.asks("tools/list", json!({}));
+    let second = client.asks("server/discover", json!({}));
+
+    assert_eq!(client.hears()["id"], first);
+    assert_eq!(client.hears()["id"], second);
+
+    client.ends_well();
+}
+
+#[test]
+fn what_is_played_hands_back_its_log_its_faults_and_what_became_of_an_entity() {
+    let scratch = Scratch::made();
+    let mut client = scratch.client();
+
+    let played = client.does(
+        "play",
+        json!({
+            "scene": STREET,
+            "seconds": 1,
+            "read": ["ball", "lamp"],
+            "script": "fn begins() { print(\"tried out\"); let post = find(\"post\"); post.place.at = vec(7, 0, 0); }",
+        }),
+    );
+    let still = client.does("read_entities", json!({ "scene": STREET, "ids": ["ball"] }));
+    let wrong = client.is_refused(
+        "play",
+        json!({ "scene": STREET, "seconds": 1, "script": "fn begins( {" }),
+    );
+
+    let log = played["log"].to_string();
+    let fell = played["entities_after"][0]["parts"]["place"]["at"][1]
+        .as_f64()
+        .expect("a height");
+
+    assert_eq!(played["ended"], "after the seconds asked for");
+    assert!(log.contains("the lamp is lit"), "{log}");
+    assert!(log.contains("tried out"), "{log}");
+    assert_eq!(played["script_faults"][0]["entity"], "lamp", "{played}");
+    assert!(
+        played["script_faults"][0]["says"]
+            .as_str()
+            .is_some_and(|says| says.contains("nobody_knows_this")),
+        "{played}"
+    );
+    assert!(fell < 1.0, "{fell}");
+    assert_eq!(played["entities_after"][1]["script_keeps"]["turns"], 30);
+    assert_eq!(
+        still["entities"][0]["parts"]["place"]["at"],
+        json!([0, 4, 0])
+    );
+    assert!(wrong.contains("1:"), "{wrong}");
+
+    client.ends_well();
+}
+
+fn size_of_a_png(png: &[u8]) -> [usize; 2] {
+    let picture = laurus_asset::decoded(png).expect("a picture");
+
+    [picture.width as usize, picture.height as usize]
+}
+
+#[test]
+fn a_captured_picture_is_of_the_size_asked_for_and_shows_what_was_not_saved() {
+    if env::var("LAURUS_GPU").as_deref() == Ok("skip") {
+        return;
+    }
+
+    let scratch = Scratch::made();
+    let mut client = scratch.client();
+    let shot = json!({ "scene": STREET, "width": 96, "height": 64 });
+
+    let captured = |client: &mut Client| {
+        let result = client.calls("capture", shot.clone());
+        let picture = &result["content"][0];
+
+        assert_eq!(result["isError"], false, "{result}");
+        assert_eq!(picture["type"], "image");
+        assert_eq!(picture["mimeType"], "image/png");
+
+        STANDARD
+            .decode(picture["data"].as_str().expect("its data"))
+            .expect("base64")
+    };
+
+    let before = captured(&mut client);
+
+    client.does(
+        "change_scene",
+        json!({ "scene": STREET, "changes": [{ "do": "set", "parts": { "sky": { "sun_height": 60 } } }] }),
+    );
+
+    let after = captured(&mut client);
+
+    assert_eq!(size_of_a_png(&before), [96, 64]);
+    assert_eq!(size_of_a_png(&after), [96, 64]);
+    assert_ne!(before, after);
+    assert!(
+        !Path::new(&scratch.project())
+            .join("scenes/street.png")
+            .exists()
+    );
+
+    client.does(
+        "change_scene",
+        json!({ "scene": STREET, "changes": [
+            { "do": "place", "file": "scenes/yard.toml", "id": "yard" },
+            { "do": "set", "entities": ["post"], "parts": { "motion": {} } },
+        ] }),
+    );
+
+    let played = client.does(
+        "play",
+        json!({ "scene": STREET, "seconds": 0.1, "read": ["yard/tree"] }),
+    );
+
+    assert_eq!(played["models_and_grounds_were_brought"], true);
+    assert_eq!(
+        played["entities_after"][0]["stands_in_the_scene"]["at"],
+        json!([2, 0, 0])
+    );
+
+    let nowhere = client.is_refused("capture", json!({ "scene": STREET, "view": "eye" }));
+
+    assert!(nowhere.contains("near it: eyes"), "{nowhere}");
+
+    client.ends_well();
+}

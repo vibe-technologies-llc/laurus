@@ -197,6 +197,27 @@ pub enum Error {
     },
     #[error("there is no script {file} beside the scene, in the project or among the sources")]
     NoSuchScript { file: String },
+    #[error("the folder of the project, {}, could not be looked into", path.display())]
+    ReadingTheProjectsFolder {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
+    #[error("standard output could not be kept for what is answered alone")]
+    KeepingTheOutput {
+        #[source]
+        source: io::Error,
+    },
+    #[error("standard input could not be read on a thread of its own")]
+    ReaderNotStarted {
+        #[source]
+        source: io::Error,
+    },
+    #[error("whoever asked is gone: an answer could not be written")]
+    Answering {
+        #[source]
+        source: io::Error,
+    },
     #[error("the engine failed")]
     Runtime {
         #[source]

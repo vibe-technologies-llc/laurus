@@ -9,7 +9,7 @@ use xtask::source::{files_under, read};
 
 const EDITOR_SOURCE: &str = "crates/laurus-editor/src";
 const OPENS_A_DEVICE: &str = "without_a_window";
-const MAY_OPEN_ONE: [&str; 2] = ["device.rs", "picture.rs"];
+const MAY_OPEN_ONE: [&str; 3] = ["device.rs", "picture.rs", "seeing.rs"];
 const NOT_SOURCE: [&str; 2] = ["target", ".git"];
 
 static FOLDERS_MADE: AtomicUsize = AtomicUsize::new(0);
@@ -57,7 +57,7 @@ fn no_test_of_the_editor_opens_a_device_but_through_the_one_that_asks_for_skip()
 }
 
 #[test]
-fn a_source_opening_a_device_on_its_own_is_found_and_the_two_that_may_are_not() {
+fn a_source_opening_a_device_on_its_own_is_found_and_those_that_may_are_not() {
     let folder = scratch_folder();
 
     fs::write(
@@ -65,8 +65,11 @@ fn a_source_opening_a_device_on_its_own_is_found_and_the_two_that_may_are_not() 
         format!("fn t() {{ {OPENS_A_DEVICE}(); }}"),
     )
     .expect("a source");
-    fs::write(folder.join("picture.rs"), OPENS_A_DEVICE).expect("a source");
-    fs::write(folder.join("device.rs"), OPENS_A_DEVICE).expect("a source");
+
+    for may in MAY_OPEN_ONE {
+        fs::write(folder.join(may), OPENS_A_DEVICE).expect("a source");
+    }
+
     fs::write(folder.join("plain.rs"), "fn t() {}").expect("a source");
 
     assert_eq!(

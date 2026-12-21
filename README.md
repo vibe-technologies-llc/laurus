@@ -54,8 +54,8 @@ GPU, a compositor or a sound server, which a hosted runner has none of.
   instead. `cargo xtask fuzz` sets the three, and the fuzzer sets `LAURUS_FUZZ_WITHIN` for itself
 - `LAURUS_VIRTUAL_PAD`, when set, runs the tests over virtual gamepads of the kernel's, which the
   desktop sees too
-- `LAURUS_LOG` says what the game and the editor log: `warn` (the default),
-  `laurus_runtime=debug`, or several with commas
+- `LAURUS_LOG` says what the game and the editor log: `warn` (the default, with what scripts print
+  for `laurus mcp`), `laurus_runtime=debug`, or several with commas
 
 `cargo xtask test` holds this list to the source: a variable read and not listed here, or listed and
 read by nothing, fails it.
@@ -70,6 +70,7 @@ cargo run --release -p laurus -- new my-game       # begin a project
 cargo run --release -p laurus -- export my-game    # make a folder of it that runs by itself
 cargo run --release -p laurus -- cook my-game      # cook all it needs before it is opened
 cargo run --release -p laurus -- sweep             # what can go of the library of cooked files
+cargo run --release -p laurus -- mcp my-game       # let an AI agent work on it
 cargo run --release -p laurus -- help
 ```
 
@@ -77,6 +78,12 @@ A scene names its models, which are looked for in `$XDG_DATA_HOME/laurus/sources
 (`~/.local/share/laurus/sources`) and are not part of the repository. WASD and a held mouse button
 move the view, E and Q go up and down, the wheel sets the pace and the digits stand at the
 scene's views. Without a scene the window shows a test pattern.
+
+An AI agent works on a project through `laurus mcp`, which speaks the Model Context Protocol over its
+standard input and output: it reads and changes scenes in deeds that can be undone, sees pictures of
+them, plays them and checks scripts. It needs both programs built, `laurus` and `laurus-editor`, in one
+folder. An agent is told of it as of any such server: the command is `laurus`, its arguments `mcp` and
+the project's folder.
 
 AMD's FSR 4 is not part of the repository either. Download the signed libraries of
 [FidelityFX SDK 2.4.0](https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK), then

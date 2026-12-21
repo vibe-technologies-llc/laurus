@@ -59,6 +59,9 @@ its file to the list.
   decoded and converted under a small cap on pixels, or refused, and a sequence header of any bytes is read or refused.
   Subtitles of any text are read, said at a few times within their cues, written as WebVTT again and read back as the
   same, or refused (`laurus-video/src/fuzzed.rs`, `video.md`).
+- **What an agent sends is tried down the pipe and as a conversation** (`laurus-editor/src/mcp/fuzzed.rs`, `mcp.md`): bytes cut into
+  lines under a cap, each a request or refused, and calls of the tools over a small project, whose scene is written, read back
+  as the same and undone to what it was. Tools that need a device, time or the disk are left to the tests over the pipe.
 - What is left out is vouched for by a digest (AMD's libraries once they are loaded), given by the person or the system
   itself, made by our own build, or letters that any bytes will do for.
 - **The editor is looked at like the rest**, in `fuzzed` modules beside the readers: what it remembers of its own

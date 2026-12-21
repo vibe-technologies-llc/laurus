@@ -134,8 +134,8 @@ pub use laurus_scene::Lighting;
 pub use crate::{
     backend::Window,
     capture::{
-        Capture, Filming, account_into, as_png, captured, captured_under, scored, without_a_window,
-        without_a_window_beside,
+        Capture, Filming, account_into, as_png, captured, captured_under, scored, settled_picture,
+        without_a_window, without_a_window_beside,
     },
     cook::{CookedAhead, OneCooked, cooked_ahead, library_swept, stale_in_the_library},
     course::{Kept, Makes, Wish, Wished},

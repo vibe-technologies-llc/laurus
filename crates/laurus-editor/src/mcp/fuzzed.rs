@@ -1,0 +1,294 @@
+use std::{
+    cell::RefCell,
+    fs,
+    path::{Path, PathBuf},
+};
+
+use laurus_fuzz::{Fuzzer, Scratch, Verdict};
+use laurus_runtime::{Folders, PrefabFiles};
+use laurus_scene::Scene;
+use serde_json::{Value, json};
+
+use super::{
+    held::{Halt, Held},
+    speaking::{SPOKEN, Speaking},
+    tools::TOOLS,
+    wire::{self, Line, Message, next_line, read},
+};
+use crate::log::Messages;
+
+const LONGEST_LINE: usize = 512;
+const NEEDS_A_DEVICE_TIME_OR_THE_DISK: [&str; 4] = ["capture", "play", "cook", "save_scene"];
+const YARD: &str = "yard.toml";
+const STREET: &str = "laurus = \"scene\"\nversion = 1\n\n[sky]\nsun_height = 20.0\n\n[entities.post]\nname = \"Post\"\nplace.at = [1.0, 0.0, 0.0]\n\n[entities.lamp]\nparent = \"post\"\nplace.at = [0.0, 3.0, 0.0]\nlamp.lumens = 900.0\nscript = { file = \"lamp.rhai\", speed = 2.0 }\n";
+const WORDS: [&str; 62] = [
+    "\"jsonrpc\":\"2.0\"",
+    "\"id\"",
+    "\"method\"",
+    "\"params\"",
+    "\"name\"",
+    "\"arguments\"",
+    "\"_meta\"",
+    "\"scene\"",
+    "\"yard.toml\"",
+    "\"street.toml\"",
+    "\"../street.toml\"",
+    "\"nowhere.toml\"",
+    "\"changes\"",
+    "{\"do\":\"add\",\"id\":\"a\"}",
+    "{\"do\":\"delete\",\"entities\":[\"post\"]}",
+    "{\"do\":\"duplicate\",\"entities\":[\"post\"]}",
+    "{\"do\":\"hang\",\"entities\":[\"post\"],\"under\":\"lamp\"}",
+    "{\"do\":\"hang\",\"entities\":[\"lamp\"]}",
+    "{\"do\":\"rename\",\"entities\":[\"post\"],\"id\":\"pole\"}",
+    "{\"do\":\"place\",\"file\":\"yard.toml\",\"id\":\"b\"}",
+    "{\"do\":\"place\",\"file\":\"street.toml\"}",
+    "{\"do\":\"remove_part\",\"entities\":[\"lamp\"],\"part\":\"lamp\"}",
+    "{\"do\":\"set\",\"parts\":{\"fog\":{}}}",
+    "{\"do\":\"set\",\"entities\":[\"yard/tree\"],\"parts\":{\"place\":{\"scale\":2}}}",
+    "\"do\"",
+    "\"set\"",
+    "\"entities\"",
+    "\"parts\"",
+    "\"part\"",
+    "\"under\"",
+    "\"file\"",
+    "\"place\"",
+    "\"lamp\"",
+    "\"model\"",
+    "\"script\"",
+    "\"sky\"",
+    "\"at\"",
+    "\"bearing\"",
+    "\"post\"",
+    "\"yard/tree\"",
+    "\"\"",
+    "\"/\"",
+    "\"a\\u0000\"",
+    "\"\\ud800\"",
+    "\"\u{e9}\"",
+    "null",
+    "true",
+    "1e400",
+    "-0.0",
+    "1e300",
+    "18446744073709551616",
+    "[1,2,3]",
+    "[[1,2,3]]",
+    "[]",
+    "{}",
+    ",",
+    ":",
+    "\"text\"",
+    "\"topic\"",
+    "\"limit\"",
+    "\"after\"",
+    "\"whole_texts\"",
+];
+
+fn folders(scratch: &Scratch) -> Folders {
+    Folders {
+        sources: scratch.path("sources"),
+        library: scratch.path("library"),
+        settings: scratch.path("settings"),
+        saves: scratch.path("saves"),
+        upscalers: scratch.path("upscalers"),
+        packs: scratch.path("packs"),
+    }
+}
+
+fn a_project(scratch: &Scratch) -> PathBuf {
+    let project = scratch.path("project");
+    let write = |name: &str, text: &str| fs::write(project.join(name), text).expect("a file");
+
+    fs::create_dir_all(&project).expect("a folder");
+    write(
+        "project.toml",
+        "laurus = \"project\"\nversion = 1\n\nname = \"Orchard\"\nopens = \"street.toml\"\n",
+    );
+    write(
+        YARD,
+        "laurus = \"scene\"\nversion = 1\n\n[entities.tree]\nplace.at = [2.0, 0.0, 0.0]\n",
+    );
+    write("street.toml", STREET);
+    write("lamp.rhai", "let speed = 1.0;\n");
+    project
+}
+
+fn called(tool: &str, arguments: &Value) -> String {
+    json!({
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "tools/call",
+        "params": {
+            "name": tool,
+            "arguments": arguments,
+            "_meta": {
+                "io.modelcontextprotocol/protocolVersion": SPOKEN,
+                "io.modelcontextprotocol/clientCapabilities": {},
+            },
+        },
+    })
+    .to_string()
+}
+
+fn seeds() -> Vec<String> {
+    let street = "street.toml";
+    let changed = json!({ "scene": street, "changes": [
+        { "do": "set", "parts": { "sky": { "sun_height": 40 } } },
+        { "do": "set", "entities": ["lamp"], "parts": { "lamp": { "lumens": 5 }, "script": { "speed": null, "to": [1, 2, 3] } } },
+        { "do": "add", "id": "stone", "name": "Stone", "under": "post", "parts": { "place": { "at": [1, 2, 3] } } },
+        { "do": "place", "file": YARD, "id": "yard", "parts": { "place": { "bearing": 90 } } },
+        { "do": "set", "entities": ["yard/tree"], "parts": { "place": { "scale": 3 } } },
+        { "do": "duplicate", "entities": ["yard", "stone"] },
+        { "do": "hang", "entities": ["stone"] },
+        { "do": "rename", "entities": ["post"], "id": "pole", "name": "Pole" },
+        { "do": "remove_part", "entities": ["lamp"], "part": "lamp" },
+        { "do": "delete", "entities": ["stone"] },
+    ] });
+
+    [
+        ("read_project", json!({ "kind": "scene", "limit": 2 })),
+        ("open_scene", json!({ "scene": street })),
+        (
+            "list_entities",
+            json!({ "scene": street, "contains": "p", "under": "post", "part": "lamp", "after": "a" }),
+        ),
+        (
+            "read_entities",
+            json!({ "scene": street, "ids": ["lamp"], "whole_texts": true }),
+        ),
+        ("describe_parts", json!({ "parts": ["lamp", "place"] })),
+        ("change_scene", changed),
+        ("check_script", json!({ "text": "fn begins() {}" })),
+        ("check_script", json!({ "file": "lamp.rhai" })),
+        ("scripting_reference", json!({ "topic": "place" })),
+    ]
+    .iter()
+    .map(|(tool, arguments)| called(tool, arguments))
+    .collect()
+}
+
+fn is_written_and_read_back_the_same(held: &Held) {
+    for open in held.all_open() {
+        let document = &open.document;
+        let text = document
+            .prefabs()
+            .copied(document.scene(), &held.registry)
+            .expect("a scene that can be written");
+        let again = Scene::read(&text, &held.registry).expect("a scene that can be read");
+
+        assert_eq!(again.written(&held.registry), text);
+    }
+}
+
+fn all_is_undone(held: &mut Held, project: &Path) {
+    while held.takes_back_the_last_deed() {}
+
+    for open in held.all_open() {
+        let path = project.join(&open.scene);
+        let written = PrefabFiles::beside(&path, &held.folders)
+            .opened(&path, &held.registry)
+            .expect("the scene as it was");
+
+        assert_eq!(*open.document.scene(), written);
+    }
+}
+
+#[test]
+fn a_message_of_any_bytes_is_one_request_on_one_line_or_refused() {
+    let seeds = seeds()
+        .into_iter()
+        .chain([
+            "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/cancelled\",\"params\":{\"requestId\":1}}\n\n".to_owned(),
+            "{\"jsonrpc\":\"2.0\",\"id\":\"a\",\"method\":\"ping\"}\r\n{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{}}".to_owned(),
+        ]);
+
+    Fuzzer::of_text(
+        seeds,
+        WORDS
+            .map(str::to_owned)
+            .into_iter()
+            .chain(["\n".to_owned()]),
+    )
+    .each(|bytes| {
+        let mut from = bytes;
+        let mut lines = 0;
+
+        while let Some(line) = next_line(&mut from, LONGEST_LINE).expect("bytes in memory") {
+            lines += 1;
+
+            let Line::Whole(line) = line else {
+                continue;
+            };
+
+            assert!(line.len() <= LONGEST_LINE);
+
+            if let Ok(Message::Asks(request)) = read(&line) {
+                let answer = wire::answer(&request.id, Value::Null);
+
+                assert_eq!(answer["id"], request.id.written());
+                assert!(!answer.to_string().contains('\n'));
+            }
+        }
+
+        let ends = bytes.iter().filter(|byte| **byte == b'\n').count();
+        let is_cut = bytes.last().is_some_and(|last| *last != b'\n');
+
+        assert_eq!(lines, ends + usize::from(is_cut));
+
+        Verdict::Taken
+    });
+}
+
+#[test]
+fn what_any_message_changes_can_be_written_read_back_and_undone() {
+    let scratch = Scratch::made();
+    let project = a_project(&scratch);
+
+    let held =
+        Held::over(&project, folders(&scratch), Messages::default()).expect("a project to work on");
+    let project = held.project.folder.clone();
+    let speaking = RefCell::new(Speaking::over(held));
+    let words = WORDS
+        .into_iter()
+        .chain(TOOLS.iter().map(|tool| tool.name))
+        .map(str::to_owned);
+
+    Fuzzer::of_text(seeds(), words).texts(|text| {
+        let speaking = &mut *speaking.borrow_mut();
+
+        let request = match read(text.as_bytes()) {
+            Ok(Message::Asks(request)) => request,
+            Ok(_) => return Verdict::Taken,
+            Err(broken) => return Verdict::refused_for(&broken.misread),
+        };
+        let needs_more = request
+            .params
+            .get("name")
+            .and_then(Value::as_str)
+            .is_some_and(|name| NEEDS_A_DEVICE_TIME_OR_THE_DISK.contains(&name));
+
+        if needs_more {
+            return Verdict::REFUSED;
+        }
+
+        speaking.held.closes_all();
+
+        let answers = speaking.answers(&request, &Halt::default());
+
+        assert!(!answers.is_empty());
+
+        for answer in &answers {
+            assert!(!answer.to_string().contains('\n'));
+        }
+
+        is_written_and_read_back_the_same(&speaking.held);
+        all_is_undone(&mut speaking.held, &project);
+
+        match &answers[0]["result"]["isError"] {
+            Value::Bool(false) => Verdict::Taken,
+            _ => Verdict::refused_for(&answers[0].to_string()),
+        }
+    });
+}

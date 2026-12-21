@@ -78,6 +78,16 @@ pub enum Error {
         source: std::io::Error,
     },
     #[cfg(target_os = "linux")]
+    #[error("the editor is not at {}, beside this program, and it is what answers", path.display())]
+    NoEditor { path: std::path::PathBuf },
+    #[cfg(target_os = "linux")]
+    #[error("the editor at {} could not be started", path.display())]
+    EditorNotStarted {
+        path: std::path::PathBuf,
+        #[source]
+        source: std::io::Error,
+    },
+    #[cfg(target_os = "linux")]
     #[error("{failed} of what the project needs could not be cooked")]
     NotAllCooked { failed: usize },
     #[cfg(target_os = "linux")]

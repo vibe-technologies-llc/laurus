@@ -464,6 +464,24 @@ fn the_description_lists_every_verb_the_runtime_registers() {
 }
 
 #[test]
+fn the_reference_of_one_name_says_all_that_is_called_so_and_nothing_else() {
+    let scripting = Game::default().scripting();
+    let of = |name: &str| scripting.reference_of(name).expect(name);
+
+    let begins = of("begins");
+    let lamp = of("lamp");
+
+    assert!(begins.contains("fn begins()"), "{begins}");
+    assert!(!begins.contains("each_frame"), "{begins}");
+    assert!(lamp.contains("lumens"), "{lamp}");
+    assert_eq!(scripting.reference_of("nobody"), None);
+
+    for name in scripting.verb_names() {
+        assert!(of(name).contains(name), "{name}");
+    }
+}
+
+#[test]
 fn the_reference_says_every_verb_hook_handle_and_part_in_markdown_and_in_html() {
     let scripting: Scripting = Game::default().scripting();
 

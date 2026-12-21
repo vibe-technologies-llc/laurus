@@ -75,22 +75,26 @@ fn moved(span: &Range<usize>, (from, ended, ends): (usize, usize, usize)) -> Ran
     moves(span.start)..moves(span.end)
 }
 
+pub fn text_of(path: &Path) -> Result<String> {
+    let reading = |source| Error::ReadingAScript {
+        path: path.to_owned(),
+        source,
+    };
+    let bytes = files::bytes_of(path).map_err(reading)?;
+
+    if bytes > MOST_BYTES {
+        return Err(Error::ScriptTooLarge {
+            path: path.to_owned(),
+            bytes,
+        });
+    }
+
+    files::read_to_string(path).map_err(reading)
+}
+
 impl Tab {
     pub fn read(path: &Path, serial: u64) -> Result<Self> {
-        let reading = |source| Error::ReadingAScript {
-            path: path.to_owned(),
-            source,
-        };
-        let bytes = files::bytes_of(path).map_err(reading)?;
-
-        if bytes > MOST_BYTES {
-            return Err(Error::ScriptTooLarge {
-                path: path.to_owned(),
-                bytes,
-            });
-        }
-
-        let text = files::read_to_string(path).map_err(reading)?;
+        let text = text_of(path)?;
 
         Ok(Self {
             path: path.to_owned(),

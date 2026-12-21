@@ -35,6 +35,7 @@ laurus export [project] [--out folder]
 laurus cook [project]
 laurus pack <folder> [--name name] [--out file.laurus]
 laurus sweep [--remove] [--days n]
+laurus mcp [project]
 laurus capture <scene> [--view name] [--frames n] [--size WxH] [--hdr] [--out file.png]
                [--walking metres-a-second] [--traced percent] [--times] [--scored] [--after seconds]
                [--shows aspect] [--memory megabytes] [--upscaler fsr|xess|laurus]
@@ -86,6 +87,12 @@ Sweep says what can go of the library everything cooked is kept in, and --remove
 an older laurus cooked otherwise, textures no model names, and what was not used for so many
 days, 30 unless said. Files from before laurus wrote down how it cooked them go by their age alone.
 Whatever of it is asked for again is cooked again.
+
+Mcp lets a program that starts it, such as an AI agent, work on a project as a person does in the
+editor, over standard input and output in the Model Context Protocol: read scenes and change them
+in deeds that are undone, see a picture of one, play one and read its log, check a script. It is the
+editor that answers, laurus-editor beside this program. The project is the folder said or the one it
+is started in, and nothing outside of it is read or written by what is asked.
 
 A capture settles on a still view, or is the last frame of a walk to it as it is played.
 With --traced each side of a walk's frame is traced at that share of what is shown.
@@ -196,6 +203,10 @@ pub enum Asked {
     },
 
     Cook {
+        project: PathBuf,
+    },
+
+    Mcp {
         project: PathBuf,
     },
 
@@ -636,6 +647,10 @@ impl Asked {
                 project: PathBuf::from(project.first().unwrap_or(&".")),
             }),
 
+            ["mcp", project @ ..] if project.len() <= 1 => Ok(Self::Mcp {
+                project: PathBuf::from(project.first().unwrap_or(&".")),
+            }),
+
             ["sweep"] => Ok(Self::Sweep {
                 unused_for: A_DAY * options.days.unwrap_or(DAYS_UNUSED),
                 removes: options.removes,
@@ -981,6 +996,23 @@ mod tests {
         );
         assert!(matches!(
             asked("cook games/mine games/yours"),
+            Err(Error::OneWordTooMany { .. })
+        ));
+    }
+
+    #[test]
+    fn a_program_works_on_the_project_it_names_or_the_one_it_is_started_in() {
+        let mcp = |project: &str| Asked::Mcp {
+            project: project.into(),
+        };
+
+        assert_eq!(asked("mcp").expect("the project here"), mcp("."));
+        assert_eq!(
+            asked("mcp games/mine").expect("a project by its folder"),
+            mcp("games/mine")
+        );
+        assert!(matches!(
+            asked("mcp games/mine games/yours"),
             Err(Error::OneWordTooMany { .. })
         ));
     }

@@ -5,7 +5,7 @@ use std::{
 };
 
 use laurus_runtime::{
-    Bound, Event, Game, Kept, Key, Press, Saves, Scenario, Stage, Validation, Wish,
+    Bound, Event, Game, Kept, Key, PrefabFiles, Press, Saves, Scenario, Stage, Validation, Wish,
     without_a_window,
 };
 use laurus_scene::{Id, Known, Lamp, Place};
@@ -493,4 +493,50 @@ script.file = "ride.rhai"
     replayed.replay(&tape);
 
     assert_eq!(replayed.snapshot(), expected);
+}
+
+#[test]
+fn what_is_edited_and_not_saved_is_played_and_the_file_stays_as_it_was() {
+    let scratch = Scratch::with_a_scene();
+    let post = Id::new("post").expect("an id");
+    let lamp = Id::new("lantern/lamp").expect("an id");
+    let text = "laurus = \"scene\"\nversion = 1\n[entities.post]\nplace.at = [1.0, 0.0, 0.0]\n[entities.lantern]\nfrom = \"lantern.toml\"\n";
+    let path = scratch.path("scene.toml");
+
+    fs::write(&path, text).expect("a scene");
+    fs::write(
+        scratch.path("lantern.toml"),
+        "laurus = \"scene\"\nversion = 1\n[entities.lamp]\nplace.at = [0.0, 1.0, 0.0]\nscript.file = \"moves.rhai\"\n",
+    )
+    .expect("a prefab");
+    fs::write(
+        scratch.path("moves.rhai"),
+        "fn begins() { let post = find(\"post\"); me.place.at = post.place.at; }",
+    )
+    .expect("a script");
+
+    let folders = scratch.folders();
+    let registry = Game::default().registry().clone();
+    let mut prefabs = PrefabFiles::beside(&path, &folders);
+
+    let mut edited = prefabs.opened(&path, &registry).expect("a scene");
+
+    edited.entities.get_mut(&post).expect("a post").put(&Place {
+        at: [6.0, 0.0, 0.0],
+        ..Place::default()
+    });
+
+    let mut played =
+        Scenario::of_what_is_edited(&path, &edited, &prefabs, &folders, Game::default())
+            .expect("a session");
+
+    played.advance(Duration::from_millis(17), &[]);
+
+    let after = played.snapshot();
+
+    assert_eq!(
+        after.entities[&lamp].part::<Place>().expect("a place").at,
+        [6.0, 0.0, 0.0]
+    );
+    assert_eq!(fs::read_to_string(&path).expect("the scene"), text);
 }
