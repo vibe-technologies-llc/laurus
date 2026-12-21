@@ -50,6 +50,12 @@ Proof and plumbing that do not exist yet. `ROADMAP.md` explains the entries.
 - [S] **Latency on a real display.** The figures in `render.md` are of the hosted compositor at 60 Hz; the same with
   `--frames` on the desktop's own output, at its own refresh, where a light frame was seen about 75 ms after it was begun
   before the queue was kept short.
+- [S] **The test of latency, under load.** `pacing::a_light_frame_is_seen_two_refreshes_after_it_is_begun_while_latency_is_low_and_later_otherwise`
+  fails while `laurus-render` and `laurus-vk` run their suites beside `laurus-runtime`'s: a light frame was seen 37.9 ms after
+  it was begun kept low and 46.0 ms let fill, where the test wants a refresh and a half between. Most likely a frame starved
+  of the processor no longer outruns the display, so the queue the test lets fill never fills; that was not measured. Alone,
+  or beside one other suite, it passes. Left: having it first check that its frames outrun the display, or making the frame
+  light enough to.
 
 ## Tools and plumbing
 

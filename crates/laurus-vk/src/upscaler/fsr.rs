@@ -93,6 +93,7 @@ impl Entry {
 
 pub struct Context {
     raw: ffx::Context,
+    device: vk::Device,
     entry: Arc<Entry>,
 }
 
@@ -113,6 +114,7 @@ impl Context {
 
         Ok(Self {
             raw,
+            device: device.raw().handle(),
             entry: Arc::clone(entry),
         })
     }
@@ -155,6 +157,8 @@ impl Context {
             near: upscaled.near,
             field_of_view_down: upscaled.field_of_view_down,
         };
+
+        let _recording = views::recording_for(self.device);
 
         ffx::dispatched(self.entry.dispatch, &mut self.raw, &frame).map_err(failed(Call::Upscaling))
     }

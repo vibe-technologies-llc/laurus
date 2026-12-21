@@ -108,6 +108,14 @@ meters darker than the settled picture, so the numbers are worth only beside one
   fails and leaks (`has_memory_the_host_never_sees` asks first).
 - **A view it destroys outlives the frames on their way**: it lets go of its own while they are still read, so its
   destroying goes through our `Graveyard` (`destroyed_once_its_frame_has_landed`).
+- **A picture it makes starts at nothing, as on Windows** (`cleared_on_first_moving`). FSR reads one picture of its own,
+  a float for every 16 by 16 pixels shown, before it ever writes it, trusting Windows to hand out memory zeroed. RADV hands
+  out what was there before, and where that held a NaN every frame of the context came out black, first to last, whatever
+  `starts_over` said: one slats test in eight on an idle machine, nearly all under load. So each picture made through us
+  that can be written by a copy (`made_to_start_at_nothing`) is cleared to zero in the same commands, just before its first
+  move out of `UNDEFINED`, and every other move of it in that call waits for the clear. Which device the commands are for
+  is set around each dispatch (`recording_for`).
+  `an_image_the_upscaler_made_reads_as_nothing_once_moved_whatever_its_memory_held` fills its memory with NaN first.
 - **What validation says of AMD's own shaders is set aside by name, and only while inside a call**
   (`FAULTS_WITHIN_THE_UPSCALER`, `within_the_upscaler`). One that is not on that list is heard as ever.
 
