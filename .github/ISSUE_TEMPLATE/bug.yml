@@ -1,0 +1,44 @@
+name: Something is wrong
+description: A wrong picture, a late frame, a crash, or anything else that does not do what it should.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you saw, and what you expected to see instead. A picture from `laurus capture` helps where the picture is wrong.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to make it happen again
+      description: The command you ran and the scene or project it was given, as far as you can share it.
+      placeholder: |
+        cargo run --release -p laurus -- scenes/...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The commit you built, from `git rev-parse --short HEAD`.
+    validations:
+      required: true
+  - type: textarea
+    id: machine
+    attributes:
+      label: Machine
+      description: GPU, driver and its version, compositor, and distribution.
+      placeholder: |
+        GPU and driver:
+        Compositor:
+        Distribution:
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: What it printed, with `LAURUS_LOG=debug` where you can.
+      render: text

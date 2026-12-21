@@ -285,6 +285,9 @@ fn what_no_crate_reads_reaches_nothing() {
         ".github/workflows/check.yml",
         "LICENSE",
         ".gitignore",
+        "CONTRIBUTING.md",
+        "CODE_OF_CONDUCT.md",
+        "SECURITY.md",
     ] {
         assert_eq!(scope_of(&[name]), Scope::Nothing, "{name}");
     }

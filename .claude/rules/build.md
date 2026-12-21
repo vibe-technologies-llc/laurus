@@ -89,7 +89,8 @@ is a pure function of the two and of the lock's difference (`reached`, over `Rea
   several reaches everything.
 - The root manifest (a lock beside it too), `rust-toolchain.toml`, `clippy.toml`, `.cargo`,
   `.config`, `scenes` and any file this list does not know reach everything: what is not known
-  is not skipped. `docs`, `.github`, `LICENSE` and `.gitignore` reach nothing.
+  is not skipped. `docs`, `.github`, `LICENSE`, `.gitignore`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md` and
+  `SECURITY.md` reach nothing.
 - Formatting stays whole-tree. `audit` runs only where a `Cargo.toml` or `Cargo.lock` changed.
   Clippy and nextest are given `-p` for each crate reached, and what follows `--` after them.
 - With nothing changed it says so and passes; with a change that reaches no crate only the

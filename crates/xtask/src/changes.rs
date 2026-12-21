@@ -23,7 +23,13 @@ const EVERYTHING_BY_NAME: [&str; 3] = [MANIFEST, "rust-toolchain.toml", "clippy.
 const EVERYTHING_UNDER: [&str; 3] = [".cargo", ".config", "scenes"];
 const READ_BY_NAME: [&str; 3] = ["CLAUDE.md", "README.md", "rust-formatter.toml"];
 const READ_UNDER: [&str; 1] = [".claude"];
-const NOTHING_BY_NAME: [&str; 2] = ["LICENSE", ".gitignore"];
+const NOTHING_BY_NAME: [&str; 5] = [
+    "LICENSE",
+    ".gitignore",
+    "CONTRIBUTING.md",
+    "CODE_OF_CONDUCT.md",
+    "SECURITY.md",
+];
 const NOTHING_UNDER: [&str; 2] = ["docs", ".github"];
 
 #[derive(Clone, Debug, PartialEq, Eq)]

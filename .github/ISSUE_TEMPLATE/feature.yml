@@ -1,0 +1,19 @@
+name: Something to add
+description: A feature the engine or the editor lacks.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: The roadmap in `docs/` lists what is planned already; a look there first saves asking for what is on its way.
+  - type: textarea
+    id: need
+    attributes:
+      label: What you need
+      description: What you are trying to make, and where the engine stands in the way.
+    validations:
+      required: true
+  - type: textarea
+    id: shape
+    attributes:
+      label: How it could work
+      description: What you imagine it doing, and anything you have seen done well elsewhere.
