@@ -166,21 +166,38 @@ impl Repository {
         })
     }
 
-    pub fn settle(&self, file: &str, side: Side) -> Result<()> {
+    fn index_in_conflict_over(&self, file: &str) -> Result<Index> {
         if self.merging_head()?.is_none() {
             return Err(Error::NotMerging);
         }
 
         self.stays_inside(file)?;
 
-        let mut index = self.index()?;
-        let path: &BStr = file.into();
+        let index = self.index()?;
 
-        if !is_conflicted(&index, path) {
+        if !is_conflicted(&index, file.into()) {
             return Err(Error::NotConflicted {
                 file: file.to_owned(),
             });
         }
+
+        Ok(index)
+    }
+
+    pub fn settle_as(&self, file: &str, bytes: &[u8]) -> Result<()> {
+        self.index_in_conflict_over(file)?;
+
+        let path = self.path_of(file);
+        let is_executable = fs::symlink_metadata(&path)
+            .is_ok_and(|metadata| metadata.is_file() && gix::fs::is_executable(&metadata));
+
+        written_through(&path, bytes, is_executable)?;
+        self.settle(file, Side::AsEdited)
+    }
+
+    pub fn settle(&self, file: &str, side: Side) -> Result<()> {
+        let mut index = self.index_in_conflict_over(file)?;
+        let path: &BStr = file.into();
 
         let written = match side.stage() {
             Some(stage) => {

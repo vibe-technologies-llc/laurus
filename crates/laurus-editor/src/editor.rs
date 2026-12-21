@@ -777,6 +777,12 @@ impl Editor {
                 }
             }
 
+            Ask::SettleByEntity(file) => {
+                if self.unless_unsaved(Ask::SettleByEntity(file.clone())) {
+                    self.settles_by_entity(file);
+                }
+            }
+
             Ask::FinishMerge => {
                 let message = self.panels.git.message.clone();
 
@@ -788,6 +794,35 @@ impl Editor {
                     self.bench.versions.aborts_the_merge();
                 }
             }
+        }
+    }
+
+    fn settles_by_entity(&mut self, file: String) {
+        let Some(document) = &self.bench.document else {
+            return;
+        };
+        let Some((of, reconciled)) = &self.bench.versions.reconciled else {
+            return;
+        };
+
+        let Some(merge) = reconciled.merge().filter(|_| *of == file) else {
+            return;
+        };
+        let Some(answers) = self.panels.git.answers_to(&file, merge) else {
+            return;
+        };
+
+        let registry = document.registry();
+        let settled = merge
+            .settled(&answers, registry)
+            .map(|settled| (settled.scene.written(registry), settled.let_go))
+            .map_err(|source| Error::Settling {
+                file: file.clone(),
+                source,
+            });
+
+        if let Some((text, let_go)) = self.bench.tried(settled) {
+            self.bench.versions.settles_as(file, text, let_go);
         }
     }
 

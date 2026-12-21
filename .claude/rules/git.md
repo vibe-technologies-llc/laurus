@@ -1,8 +1,12 @@
 ---
 paths:
   - "crates/laurus-git/**"
+  - "crates/laurus-scene/src/merge.rs"
+  - "crates/laurus-scene/src/merge/**"
   - "crates/laurus-editor/src/versions.rs"
+  - "crates/laurus-editor/src/versions/**"
   - "crates/laurus-editor/src/hub/history.rs"
+  - "crates/laurus-editor/src/panels/conflicts.rs"
   - "crates/laurus-editor/src/panels/git.rs"
   - "crates/laurus-editor/src/editor/tests/git.rs"
 ---
@@ -73,15 +77,44 @@ A switch, a pull and a merge write the files of one tree over another's (`moving
   of a file in conflict is read with `sides_of` (`Sides`).
 - **A file is settled one of three ways** (`Side`, `settle`): ours or theirs, written from its stage in the index (or
   taken away where that side deleted it), or as it is now on disk, where the person edited the markers away. The index
-  then holds that one file, its stat with it, and it is in conflict no more.
+  then holds that one file, its stat with it, and it is in conflict no more. `settle_as` settles it as bytes of the
+  caller's, written as any file is and then taken as it is on disk
+  (`a_conflict_settled_as_text_of_neither_side_is_written_and_finished_with_it`): how the editor hands back a scene it
+  merged, since `laurus-git` knows nothing of scenes.
 - **Finishing commits what the index holds** (`finish_merge`), with the head and their commit as parents and the message
   typed or else git's, and is refused while any file is still in conflict (`Unsettled`). A file changed on disk and not
   settled stays a change, as with git.
 - **Aborting puts back what the merge touched** (`abort_merge`): every file whose index entry differs from the head's, or
   is in conflict, is written as the head has it or taken away, and the index is the head's again. A file the merge
   did not touch is left as it is, edited or not.
-- **A scene in conflict is settled as a whole file.** Scenes are text, so git's markers land in them as in any file and
-  the person takes ours, theirs, or edits them by hand; settling a scene entity by entity is not built.
+
+## A scene in conflict
+
+Git merges a scene as lines, so two people who changed two fields that stand beside one another are in conflict to it.
+`laurus-scene` merges the same three versions as what they are (`Merge::of`, `merge.rs`), and only what is left is asked.
+
+- **What is compared is the scene as written, folded** (`merge/compared.rs`): each side is read as any scene is, older
+  headers and parts stepped first, and its values made plain, so a number written by hand and the same one saved by the
+  editor are no difference. A field as it is unsaid is one unsaid, but in a change to a prefab, where saying it
+  covers what the prefab has. The prefabs' own files are not read. Changes waiting in `Strays` are merged as the rest.
+- **What one side alone changed is taken, and what both changed alike**, a field at a time (`Alone`, with who did it).
+  `rewritten` shares the work on fields (`fields_that_differ`) and asks nobody: it is for what another
+  program wrote (`scene.md`).
+- **What both changed otherwise is a `Conflict`**: an entity or the scene as a whole, `Over` what of it, and how each
+  side stands (`Stand`). It is a field, a name, a parent, the prefab it is made from, or a part whole where one side
+  took it away or the two halves together are refused by the part itself, as a script with too many variables.
+- **An entity deleted on one side and changed on the other is one question with all that hung together and was deleted
+  with it**, however much of it changed: kept, it needs what it hangs from. The other side having hung something new
+  from what is deleted asks the same. Deleted, what hung from it goes back to what it hung from on the other side, or
+  hangs from nothing, and is named in the message (`Settled`'s `let_go`). A prefab goes with every change in it.
+- **Two entities added under one id are one question, whole**: nothing says that they are the same thing, and
+  a mixture of two would be neither.
+- **A ring is one question over every parent that makes it**: neither side has it, so taking either's parents for all
+  of them breaks it. It is looked for among all the parents any answer could give (`rings`), so no two answers that are
+  each allowed close one together. One through the insides of a prefab counts as if all in it hung from it.
+- **A merge that would be no scene with every answer ours, or every one theirs, is none** (`Merge::of` refuses it), as two
+  halves of a chain too deep together, and the file is settled whole. `Merge::settled` reads the scene it comes to as text again
+  before it gives it, so what is written is known to open.
 
 ## Remotes
 
@@ -129,6 +162,20 @@ A switch, a pull and a merge write the files of one tree over another's (`moving
   view is the merge's instead: their commit and message, each file in conflict marked C in `WRONG` with Ours, Theirs
   and As edited on its row, and clicked, the diff of ours (`-`) against theirs (`+`); then a message, Finish the merge
   (once nothing is in conflict) and Abort the merge.
+- **A scene or a prefab in conflict, clicked, unfolds beside the list into its questions** (`panels/conflicts.rs`) in place of
+  the diff, grouped by entity, ours and theirs as two columns whose cells are the answers: a field alone, all that is in question of an
+  entity on its band, or everything over the columns. An answer for more than one field answers questions only, so what merged by
+  itself stays; a side taken verbatim is what Ours and Theirs on the file's row do. What merged by itself is counted and
+  listed under the side that changed it, and Text is the diff as for any file.
+- **"Settle the scene" is off until every question has an answer, and nothing is written before it**
+  (`a_scene_in_conflict_is_settled_entity_by_entity_and_finished_from_the_git_pane`). One with no question is settled by that
+  press alone (`a_scene_where_each_side_changed_something_else_asks_nothing_and_is_settled_at_once`). Answers are of one merge
+  and forgotten with it (`every_question_is_answered_at_once_and_forgotten_when_the_merge_is_aborted`). An open scene takes up
+  what was settled as it does what any program writes.
+- **What cannot be read as a scene is settled whole and says why** (`Reconciled`, `NotReconciled`): a side of broken text or from a later version, one
+  that deleted the file, or a merge that comes to no scene
+  (`a_side_that_does_not_read_as_a_scene_is_settled_whole_and_says_why`). The three versions are read and compared on git's
+  thread, with the registry of the open document, so parts a game declares are known.
 - **A changed file is marked by one letter** (`letter_of`) on its row of Files, after the scene's name in the bar and on
   the pane's rows: A in `SUCCESS`, M in `WARNING`, D in `WRONG`, U quiet, each saying what it means in its hint.
 - **Commit, a switch, a pull, a merge, a settle and an abort ask first about unsaved work**, as leaving does, since
@@ -146,6 +193,10 @@ repository, each settle, the finish and the abort, and against what `git` itself
 (`what_is_pushed_over_http_is_pulled_over_it_and_merged_where_both_moved`), and HTTPS by a remote on a port nothing
 listens on, which fails at the greeting and not before. The editor's drive the pane
 (`what_changed_since_the_last_commit_is_shown_marked_and_committed_from_the_git_pane`,
-`a_merge_in_conflict_is_shown_settled_and_finished_from_the_git_pane`). What comes from outside is
+`a_merge_in_conflict_is_shown_settled_and_finished_from_the_git_pane`). How a scene is merged is held by a table of cases, each with what
+it asks and what it comes to with ours and with theirs
+(`what_one_side_changed_is_taken_and_what_both_did_is_asked_about`), and again with the sides exchanged
+(`a_merge_looked_at_from_the_other_side_asks_the_same_and_comes_to_the_same`), and by any three texts merged under any answers
+(`a_scene_merged_with_any_two_others_is_one_that_reads_again_whatever_is_answered`). What comes from outside is
 given broken input in `fuzzed.rs`: two files of any bytes diffed, each given back whole around what changed, and any
 report a remote makes of a push. The bytes a commit takes are only copied, and a merge's message is any letters.

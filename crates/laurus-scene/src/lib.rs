@@ -10,6 +10,7 @@ mod fuzzed;
 mod header;
 mod id;
 mod manifest;
+mod merge;
 mod moment;
 mod part;
 mod parts;
@@ -34,6 +35,7 @@ pub use crate::{
     header::{headed, undated},
     id::{Id, Known},
     manifest::{Credit, Item, Licence, Manifest, Sort, is_a_name_within},
+    merge::{Alone, Conflict, Merge, Over, Settled, Stand, Whose},
     moment::{Moment, Remembered},
     part::{Part, Wrong, refusal},
     parts::{

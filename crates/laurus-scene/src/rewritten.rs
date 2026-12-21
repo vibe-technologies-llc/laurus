@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use toml::Table;
+use toml::{Table, Value};
 
 use crate::{
     id::Id,
@@ -20,15 +20,37 @@ fn takes_up<T: Clone + PartialEq>(now: &mut T, before: &T, after: &T) {
     }
 }
 
-fn fields_taken_up(now: &mut Table, before: &Table, after: &Table) {
-    for (field, value) in after {
-        if before.get(field) != Some(value) {
-            now.insert(field.clone(), value.clone());
-        }
-    }
+pub(crate) fn are_alike(one: &Value, other: &Value) -> bool {
+    one == other || one.to_string() == other.to_string()
+}
 
-    for field in before.keys().filter(|field| !after.contains_key(*field)) {
-        now.remove(field);
+pub(crate) fn fields_that_differ<'a>(
+    before: &'a Table,
+    after: &'a Table,
+) -> impl Iterator<Item = &'a String> {
+    let is_said_anew = |(field, value): &(&String, &Value)| {
+        before
+            .get(*field)
+            .is_none_or(|before| !are_alike(before, value))
+    };
+
+    after
+        .iter()
+        .filter(is_said_anew)
+        .map(|(field, _)| field)
+        .chain(before.keys().filter(|field| !after.contains_key(*field)))
+}
+
+pub(crate) fn takes_a_field(now: &mut Table, from: &Table, field: &str) {
+    match from.get(field) {
+        Some(value) => now.insert(field.to_owned(), value.clone()),
+        None => now.remove(field),
+    };
+}
+
+fn fields_taken_up(now: &mut Table, before: &Table, after: &Table) {
+    for field in fields_that_differ(before, after) {
+        takes_a_field(now, after, field);
     }
 }
 

@@ -77,6 +77,7 @@ pub enum Ask {
     Push,
     Merge(String),
     Settle(String, Side),
+    SettleByEntity(String),
     FinishMerge,
     AbortMerge,
 }

@@ -155,6 +155,12 @@ pub enum Error {
         #[source]
         source: Box<laurus_git::Error>,
     },
+    #[error("{file} would be no scene settled so")]
+    Settling {
+        file: String,
+        #[source]
+        source: laurus_scene::Error,
+    },
     #[error("git could not be run on a thread of its own")]
     GitNotStarted {
         #[source]

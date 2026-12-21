@@ -248,7 +248,8 @@ sound output, mesh and terrain collision assets and travel between regions stay 
 - **A scene is followed field by field** (`rewritten`): what the file says otherwise than it did is put into
   the world, and what the game has moved or the file still says is left alone
   (`a_scene_and_a_prefab_written_again_are_followed_while_the_game_goes_on`). What the file takes away
-  goes, and what the game took away stays gone.
+  goes, and what the game took away stays gone. It asks nobody; two versions of a scene that a git merge brings
+  together are merged by `Merge`, which finds what to ask (`git.md`, *A scene in conflict*).
 
 ## Prefabs
 

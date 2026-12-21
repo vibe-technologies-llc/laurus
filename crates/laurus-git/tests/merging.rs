@@ -178,6 +178,45 @@ fn a_conflicting_merge_names_each_file_shows_each_side_and_is_known_to_git() {
 }
 
 #[test]
+fn a_conflict_settled_as_text_of_neither_side_is_written_and_finished_with_it() {
+    let scratch = Scratch::made();
+    let folder = scratch.path("project");
+    let merged = SCENE.replace("500.0", "550.0");
+
+    let repository = conflicted(&folder);
+
+    assert!(matches!(
+        repository.settle_as("lamp.rhai", b""),
+        Err(Error::NotConflicted { .. })
+    ));
+    assert!(matches!(
+        repository.settle_as("../scene.toml", merged.as_bytes()),
+        Err(Error::LeadsOut { .. })
+    ));
+    assert_eq!(read(&folder, "lamp.rhai"), SCRIPT);
+
+    repository
+        .settle_as("scene.toml", merged.as_bytes())
+        .expect("settled");
+
+    assert_eq!(read(&folder, "scene.toml"), merged);
+    assert_eq!(
+        git_says(&folder, &["diff", "--name-only", "--diff-filter=U"]),
+        ""
+    );
+
+    let id = repository.finish_merge("").expect("finished");
+
+    assert_eq!(parents_of(&folder, id), 2);
+    assert_eq!(git_says(&folder, &["show", "HEAD:scene.toml"]), merged);
+    assert_eq!(repository.changes().expect("changes"), []);
+    assert!(matches!(
+        repository.settle_as("scene.toml", merged.as_bytes()),
+        Err(Error::NotMerging)
+    ));
+}
+
+#[test]
 fn a_conflict_settled_by_theirs_is_finished_as_a_commit_of_both_parents() {
     let scratch = Scratch::made();
     let folder = scratch.path("project");

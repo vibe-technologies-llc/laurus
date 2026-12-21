@@ -8,12 +8,14 @@ use egui::{
     vec2,
 };
 use laurus_git::{Change, Commit, Diff, Head, Id, Kind, Line, Look, Merging, Side};
+use laurus_scene::{Merge, Whose};
 
 use crate::{
     bench::{Ask, Bench},
     dialog::ago,
     look::{self, Marked, ROW},
-    versions::{Of, Versions, side_named},
+    panels::conflicts::{self, Conflicts, Showing as Seen},
+    versions::{Of, Reconciled, Versions, may_be_a_scene, side_named},
 };
 
 const LETTER: f32 = 14.0;
@@ -45,6 +47,7 @@ pub struct Git {
     chosen: Option<String>,
     commit: Option<Id>,
     in_the_commit: Option<String>,
+    conflicts: Conflicts,
     pub is_shown: bool,
 }
 
@@ -386,24 +389,54 @@ impl Git {
             Showing::History => self.history(ui, &mut bench.versions),
         });
 
-        ui.scope_builder(UiBuilder::new().max_rect(beside), |ui| {
-            let versions = &bench.versions;
-            let diff = versions.diff.as_ref().map(|(_, diff)| diff);
-
-            match self.showing {
-                Showing::Changes => {
-                    if let Some((Of::Conflicted(_), _)) = &versions.diff {
-                        sides_named(ui);
-                    }
-
-                    shows_a_diff(ui, diff.filter(|_| self.chosen.is_some()), "changed")
-                }
-
-                Showing::History => self.of_a_commit(ui, &mut bench.versions),
-            }
+        ui.scope_builder(UiBuilder::new().max_rect(beside), |ui| match self.showing {
+            Showing::Changes => self.beside_the_changes(ui, bench),
+            Showing::History => self.of_a_commit(ui, &mut bench.versions),
         });
 
         ui.allocate_rect(whole, Sense::hover());
+    }
+
+    pub fn answers_to(&mut self, file: &str, merge: &Merge) -> Option<Vec<Whose>> {
+        self.conflicts.answers_to(file, merge)
+    }
+
+    fn beside_the_changes(&mut self, ui: &mut Ui, bench: &mut Bench) {
+        let Bench {
+            versions,
+            document,
+            asks,
+            ..
+        } = bench;
+        let diff = versions.diff.as_ref().map(|(_, diff)| diff);
+
+        if let Some(document) = document
+            && let Some(file) = &self.chosen
+            && let Some((of, reconciled)) = &versions.reconciled
+            && of == file
+        {
+            match &**reconciled {
+                Reconciled::NoScene => {}
+                Reconciled::AsAWhole(why) => conflicts::why_it_is_whole(ui, &why.said_whole()),
+
+                Reconciled::ByEntity(merge) => {
+                    self.conflicts
+                        .head(ui, file, merge, versions.going.is_none(), asks);
+
+                    if self.conflicts.showing != Seen::Text {
+                        self.conflicts.show(ui, file, merge, document.registry());
+
+                        return;
+                    }
+                }
+            }
+        }
+
+        if let Some((Of::Conflicted(_), _)) = &versions.diff {
+            sides_named(ui);
+        }
+
+        shows_a_diff(ui, diff.filter(|_| self.chosen.is_some()), "changed");
     }
 
     fn changes(&mut self, ui: &mut Ui, bench: &mut Bench) {
@@ -413,6 +446,9 @@ impl Git {
             look::quiet(ui, "Looking for changes");
             return;
         };
+
+        self.conflicts
+            .are_of(look.merging.as_ref().map(|merging| merging.theirs));
 
         if let Some(merging) = &look.merging {
             self.merge(ui, bench, merging);
@@ -527,6 +563,12 @@ impl Git {
                         if clicked {
                             self.chosen = Some(file.clone());
                             versions.shows(Of::Conflicted(file.clone()));
+
+                            if may_be_a_scene(file)
+                                && let Some(document) = &bench.document
+                            {
+                                versions.reconciles(file, document.registry());
+                            }
                         }
 
                         if let Some(side) = settled {

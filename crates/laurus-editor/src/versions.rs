@@ -1,5 +1,5 @@
 use std::{
-    collections::{BTreeMap, VecDeque},
+    collections::{BTreeMap, BTreeSet, VecDeque},
     fmt,
     path::{Path, PathBuf},
     sync::mpsc::{Receiver, Sender, TryRecvError, channel},
@@ -10,8 +10,12 @@ use std::{
 use laurus_git::{
     Change, Commit, Diff, Id, Kind, Look, Merged, Progress, Pushed, Repository, Side, Step,
 };
+use laurus_scene::{Id as EntityId, Registry};
 
+pub use self::reconciled::{Reconciled, may_be_a_scene, of};
 use crate::error::{Error, Result};
+
+mod reconciled;
 
 const SERVER: &str = "laurus-git";
 const LOOKS_EVERY: Duration = Duration::from_secs(2);
@@ -43,31 +47,52 @@ pub enum Of {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Done {
     Made(PathBuf),
-    Committed { id: Id, files: usize },
+    Committed {
+        id: Id,
+        files: usize,
+    },
     Switched(String),
     Branched(String),
     Pulled(Merged),
     Pushed(Pushed),
-    Merged { branch: String, merged: Merged },
-    Settled { file: String, side: Side },
+    Merged {
+        branch: String,
+        merged: Merged,
+    },
+    Settled {
+        file: String,
+        side: Side,
+    },
+    SettledByEntity {
+        file: String,
+        let_go: BTreeSet<EntityId>,
+    },
     Finished(Id),
     Aborted,
 }
 
-#[derive(Clone, Debug)]
 enum Asked {
     Look,
     History,
     Diff(Of),
+    Reconcile(String, Box<Registry>),
     ChangedBy(Id),
     Make,
-    Commit { files: Vec<String>, message: String },
+    Commit {
+        files: Vec<String>,
+        message: String,
+    },
     SwitchTo(String),
     MakeBranch(String),
     Pull,
     Push,
     Merge(String),
     Settle(String, Side),
+    SettleAs {
+        file: String,
+        text: String,
+        let_go: BTreeSet<EntityId>,
+    },
     FinishMerge(String),
     AbortMerge,
 }
@@ -77,6 +102,7 @@ enum Told {
     Looked(Look),
     History(Vec<Commit>),
     Diff(Of, Diff),
+    Reconciled(String, Box<Reconciled>),
     ChangedBy(Id, Vec<Change>),
     Done(Done),
     Failed(Deed, laurus_git::Error),
@@ -110,6 +136,7 @@ pub struct Versions {
     pub history: Vec<Commit>,
     pub changed_by: Option<(Id, Vec<Change>)>,
     pub diff: Option<(Of, Diff)>,
+    pub reconciled: Option<(String, Box<Reconciled>)>,
     pub going: Option<Deed>,
     changed: BTreeMap<PathBuf, Kind>,
     waits: usize,
@@ -255,6 +282,23 @@ impl fmt::Display for Done {
                 )
             }
 
+            Self::SettledByEntity { file, let_go } => {
+                write!(formatter, "Settled {file}: entity by entity")?;
+
+                let let_go: Vec<&str> = let_go.iter().map(EntityId::as_str).collect();
+
+                match let_go.as_slice() {
+                    [] => Ok(()),
+                    [one] => write!(formatter, "; {one} hung from what is no longer there"),
+
+                    many => write!(
+                        formatter,
+                        "; {} hung from what is no longer there",
+                        many.join(", ")
+                    ),
+                }
+            }
+
             Self::Finished(id) => write!(formatter, "Finished the merge as {}", id.short()),
             Self::Aborted => formatter.write_str("Aborted the merge"),
 
@@ -279,7 +323,11 @@ impl Server {
     fn deed_of(asked: &Asked) -> Deed {
         match asked {
             Asked::Look => Deed::Looking,
-            Asked::History | Asked::Diff(_) | Asked::ChangedBy(_) => Deed::Reading,
+
+            Asked::History | Asked::Diff(_) | Asked::Reconcile(..) | Asked::ChangedBy(_) => {
+                Deed::Reading
+            }
+
             Asked::Make => Deed::Making,
             Asked::Commit { .. } => Deed::Committing,
             Asked::SwitchTo(_) => Deed::Switching,
@@ -287,7 +335,7 @@ impl Server {
             Asked::Pull => Deed::Pulling,
             Asked::Push => Deed::Pushing,
             Asked::Merge(_) => Deed::Merging,
-            Asked::Settle(..) => Deed::Settling,
+            Asked::Settle(..) | Asked::SettleAs { .. } => Deed::Settling,
             Asked::FinishMerge(_) => Deed::Finishing,
             Asked::AbortMerge => Deed::Aborting,
         }
@@ -384,6 +432,12 @@ impl Server {
                 Told::Diff(of, diff)
             }
 
+            Asked::Reconcile(file, registry) => {
+                let sides = repository.sides_of(&file)?;
+
+                Told::Reconciled(file, Box::new(Reconciled::from(&sides, &registry)))
+            }
+
             Asked::ChangedBy(id) => Told::ChangedBy(id, repository.changed_by(id)?),
 
             Asked::Commit { files, message } => {
@@ -420,6 +474,12 @@ impl Server {
                 repository.settle(&file, side)?;
 
                 Told::Done(Done::Settled { file, side })
+            }
+
+            Asked::SettleAs { file, text, let_go } => {
+                repository.settle_as(&file, text.as_bytes())?;
+
+                Told::Done(Done::SettledByEntity { file, let_go })
             }
 
             Asked::FinishMerge(message) => {
@@ -484,6 +544,7 @@ impl Default for Versions {
             history: Vec::new(),
             changed_by: None,
             diff: None,
+            reconciled: None,
             going: None,
             changed: BTreeMap::new(),
             waits: 0,
@@ -560,6 +621,20 @@ impl Versions {
         }
     }
 
+    pub fn reconciles(&mut self, file: &str, registry: &Registry) {
+        if self
+            .reconciled
+            .as_ref()
+            .is_none_or(|(shown, _)| shown != file)
+        {
+            self.reconciled = None;
+            self.asks(Asked::Reconcile(
+                file.to_owned(),
+                Box::new(registry.clone()),
+            ));
+        }
+    }
+
     pub fn shows_the_changes_of(&mut self, id: Id) {
         if self
             .changed_by
@@ -602,6 +677,10 @@ impl Versions {
 
     pub fn settles(&mut self, file: String, side: Side) {
         self.does(Deed::Settling, Asked::Settle(file, side));
+    }
+
+    pub fn settles_as(&mut self, file: String, text: String, let_go: BTreeSet<EntityId>) {
+        self.does(Deed::Settling, Asked::SettleAs { file, text, let_go });
     }
 
     pub fn finishes_the_merge(&mut self, message: String) {
@@ -690,6 +769,7 @@ impl Versions {
 
                 Told::History(history) => self.history = history,
                 Told::Diff(of, diff) => self.diff = Some((of, diff)),
+                Told::Reconciled(file, reconciled) => self.reconciled = Some((file, reconciled)),
                 Told::ChangedBy(id, changes) => self.changed_by = Some((id, changes)),
 
                 Told::Done(done) => {
@@ -733,13 +813,26 @@ impl Versions {
             self.diff = None;
         }
 
+        let merging = |look: &Look| look.merging.as_ref().map(|merging| merging.theirs);
+        let is_another_merge = self.look.as_ref().and_then(merging) != merging(&look);
+        let is_settled = |file: &String| {
+            is_another_merge
+                || !look
+                    .merging
+                    .as_ref()
+                    .is_some_and(|merging| merging.conflicts.contains(file))
+        };
+
         if let Some((Of::Conflicted(file), _)) = &self.diff
-            && !look
-                .merging
-                .as_ref()
-                .is_some_and(|merging| merging.conflicts.contains(file))
+            && is_settled(file)
         {
             self.diff = None;
+        }
+
+        if let Some((file, _)) = &self.reconciled
+            && is_settled(file)
+        {
+            self.reconciled = None;
         }
 
         self.look = Some(look);

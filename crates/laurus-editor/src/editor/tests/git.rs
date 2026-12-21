@@ -1,13 +1,17 @@
 use std::{fs, path::Path, thread, time::Duration};
 
 use laurus_git::{Kind, Repository};
+use laurus_scene::{Lamp, Whose};
 use tracing::Level;
 
-use super::{Driven, SCENE};
+use super::{Driven, SCENE, id};
 use crate::{
     bench::Ask,
     dock::Pane,
-    panels::git::{ABORTS, COMMITS, FINISHES, MAKES_A_REPOSITORY, MERGES},
+    panels::{
+        conflicts::{SETTLES, all_of},
+        git::{ABORTS, COMMITS, FINISHES, MAKES_A_REPOSITORY, MERGES},
+    },
     versions::Of,
 };
 
@@ -47,6 +51,17 @@ fn committed_and_changed(named: &str) -> Option<Driven> {
 }
 
 fn in_conflict(named: &str) -> Option<Driven> {
+    diverged(
+        named,
+        [
+            "lamp.rhai",
+            &SCRIPT.replace("500.0", "300.0"),
+            &SCRIPT.replace("500.0", "800.0"),
+        ],
+    )
+}
+
+fn diverged(named: &str, [file, ours, theirs]: [&str; 3]) -> Option<Driven> {
     Driven::with(named, |folder| {
         fs::write(folder.join("scene.toml"), SCENE).expect("a scene");
         fs::write(folder.join(".gitignore"), LEFT_OUT).expect("what is left out");
@@ -68,14 +83,14 @@ fn in_conflict(named: &str) -> Option<Driven> {
         let first = first();
 
         repository.make_branch("brighter").expect("a branch");
-        fs::write(folder.join("lamp.rhai"), SCRIPT.replace("500.0", "800.0")).expect("a script");
+        fs::write(folder.join(file), theirs).expect("a file");
         repository
-            .commit_files(&["lamp.rhai".to_owned()], "Brighten")
+            .commit_files(&[file.to_owned()], "Brighten")
             .expect("a commit");
         repository.switch_to(&first).expect("switched");
-        fs::write(folder.join("lamp.rhai"), SCRIPT.replace("500.0", "300.0")).expect("a script");
+        fs::write(folder.join(file), ours).expect("a file");
         repository
-            .commit_files(&["lamp.rhai".to_owned()], "Dim")
+            .commit_files(&[file.to_owned()], "Dim")
             .expect("a commit");
     })
 }
@@ -97,6 +112,33 @@ impl Driven {
         }
 
         panic!("git never answered");
+    }
+
+    fn merges_the_other_branch(&mut self) {
+        self.shows_git();
+        self.click_on(MERGES);
+        self.click_on("brighter");
+        self.waits_for_git();
+    }
+
+    fn opens_the_conflict_in(&mut self, file: &str) {
+        self.click_on(file);
+        self.waits_for_git();
+    }
+
+    fn scene_on_disk(&self) -> String {
+        fs::read_to_string(self.folder.join("scene.toml")).expect("a scene")
+    }
+
+    fn files_in_conflict(&self) -> Vec<String> {
+        self.editor
+            .bench
+            .versions
+            .look
+            .as_ref()
+            .and_then(|look| look.merging.as_ref())
+            .map(|merging| merging.conflicts.clone())
+            .expect("a merge underway")
     }
 
     fn shows_git(&mut self) {
@@ -320,4 +362,185 @@ fn a_merge_in_conflict_is_aborted_from_the_git_pane_and_the_files_come_back() {
         fs::read_to_string(driven.folder.join("lamp.rhai")).expect("a script"),
         SCRIPT.replace("500.0", "300.0")
     );
+}
+
+#[test]
+fn a_scene_in_conflict_is_settled_entity_by_entity_and_finished_from_the_git_pane() {
+    let ours = SCENE
+        .replace("[0.0, 1.0, 0.0]", "[1.0, 1.0, 0.0]")
+        .replace("500.0", "300.0");
+    let theirs = SCENE
+        .replace("[0.0, 1.0, 0.0]", "[5.0, 1.0, 0.0]")
+        .replace("500.0", "800.0")
+        .replace("[2.0, 1.0, 0.0]", "[2.0, 1.0, 9.0]");
+
+    let Some(mut driven) = diverged("git-entities", ["scene.toml", &ours, &theirs]) else {
+        return;
+    };
+
+    driven.merges_the_other_branch();
+    driven.opens_the_conflict_in("scene.toml");
+
+    assert_eq!(driven.files_in_conflict(), ["scene.toml"]);
+    assert!(
+        driven.finds("2 in question").is_some() && driven.finds("1 merged").is_some(),
+        "{:?}",
+        driven.said()
+    );
+
+    driven.click_on(SETTLES);
+    driven.click_on("lamp: ours");
+    driven.click_on("lamp, Place at: theirs");
+    driven.waits_for_git();
+
+    assert!(driven.scene_on_disk().contains("<<<<<<<"));
+
+    driven.click_on("1 merged");
+
+    assert!(driven.finds("2, 1, 9").is_some(), "{:?}", driven.said());
+
+    driven.click_on(SETTLES);
+    driven.waits_for_git();
+
+    let settled = driven.scene_on_disk();
+
+    assert_eq!(driven.files_in_conflict(), [""; 0]);
+    assert!(settled.contains("lumens = 300.0"), "{settled}");
+    assert!(settled.contains("[5.0, 1.0, 0.0]"), "{settled}");
+    assert!(settled.contains("[2.0, 1.0, 9.0]"), "{settled}");
+
+    driven.click_on(FINISHES);
+    driven.waits_for_git();
+
+    let look = driven.editor.bench.versions.look.as_ref().expect("a look");
+
+    assert_eq!(look.merging, None);
+    assert_eq!(look.changes, []);
+    assert_eq!(driven.scene_on_disk(), settled);
+}
+
+#[test]
+fn a_scene_where_each_side_changed_something_else_asks_nothing_and_is_settled_at_once() {
+    let ours = SCENE.replace("lumens = 500.0", "lumens = 300.0");
+    let theirs = SCENE.replace(
+        "lamp.lumens = 500.0",
+        "lamp.lumens = 500.0\nlamp.kelvin = 2100.0",
+    );
+
+    let Some(mut driven) = diverged("git-asks-nothing", ["scene.toml", &ours, &theirs]) else {
+        return;
+    };
+
+    driven.merges_the_other_branch();
+
+    assert_eq!(driven.files_in_conflict(), ["scene.toml"]);
+
+    driven.opens_the_conflict_in("scene.toml");
+
+    assert!(
+        driven.finds("0 in question").is_some(),
+        "{:?}",
+        driven.said()
+    );
+
+    driven.click_on(SETTLES);
+    driven.waits_for_git();
+
+    let lit = |driven: &Driven| -> Lamp {
+        driven.document().scene().entities[&id("lamp")]
+            .part()
+            .expect("a lamp")
+    };
+    let merged = Lamp {
+        lumens: 300.0,
+        kelvin: 2100.0,
+        ..Lamp::default()
+    };
+
+    for _ in 0..FRAMES_UNTIL_GIT_ANSWERS {
+        if lit(&driven) == merged {
+            break;
+        }
+
+        driven.frame(&[]);
+        thread::sleep(BETWEEN_FRAMES);
+    }
+
+    assert_eq!(driven.files_in_conflict(), [""; 0]);
+    assert_eq!(lit(&driven), merged);
+    assert!(!driven.document().is_unsaved());
+}
+
+#[test]
+fn every_question_is_answered_at_once_and_forgotten_when_the_merge_is_aborted() {
+    let moved = |to: &str| SCENE.replace("[0.0, 1.0, 0.0]", to).replace("500.0", "9.0");
+    let ours = moved("[1.0, 1.0, 0.0]");
+    let theirs = moved("[5.0, 1.0, 0.0]") + "\n[sky]\nlux = 5.0\n";
+
+    let Some(mut driven) = diverged("git-at-once", ["scene.toml", &ours, &theirs]) else {
+        return;
+    };
+
+    driven.merges_the_other_branch();
+    driven.opens_the_conflict_in("scene.toml");
+    driven.click_on(all_of(Whose::Theirs));
+
+    assert!(
+        driven.finds("1 of 1 answered").is_some(),
+        "{:?}",
+        driven.said()
+    );
+
+    driven.click_on(ABORTS);
+    driven.waits_for_git();
+    driven.merges_the_other_branch();
+    driven.opens_the_conflict_in("scene.toml");
+
+    assert!(
+        driven.finds("0 of 1 answered").is_some(),
+        "{:?}",
+        driven.said()
+    );
+
+    driven.click_on(all_of(Whose::Theirs));
+    driven.click_on(SETTLES);
+    driven.waits_for_git();
+
+    assert_eq!(driven.files_in_conflict(), [""; 0]);
+    assert!(driven.scene_on_disk().contains("[5.0, 1.0, 0.0]"));
+    assert!(driven.scene_on_disk().contains("lux = 5.0"));
+}
+
+#[test]
+fn a_side_that_does_not_read_as_a_scene_is_settled_whole_and_says_why() {
+    let ours = SCENE.replace("500.0", "300.0");
+    let theirs = SCENE
+        .replace("500.0", "800.0")
+        .replace("version = 1", "version = 9");
+
+    let Some(mut driven) = diverged("git-later", ["scene.toml", &ours, &theirs]) else {
+        return;
+    };
+
+    driven.merges_the_other_branch();
+    driven.opens_the_conflict_in("scene.toml");
+
+    let says_why = driven
+        .said()
+        .iter()
+        .any(|said| said.contains("theirs does not read as a scene"));
+
+    assert!(says_why, "{:?}", driven.said());
+    assert!(driven.finds(SETTLES).is_none());
+    assert!(
+        driven.finds("- version = 1").is_some(),
+        "{:?}",
+        driven.said()
+    );
+
+    driven.click_on("Ours");
+    driven.waits_for_git();
+
+    assert_eq!(driven.files_in_conflict(), [""; 0]);
+    assert_eq!(driven.scene_on_disk(), ours);
 }

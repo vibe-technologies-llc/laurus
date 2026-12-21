@@ -74,6 +74,10 @@ const SCENES: &[&str] = &[
     "changes_of_any_text_are_read_and_written_as_the_same_or_refused",
     "a_game_of_any_scene_plays_or_is_refused",
 ];
+const VERSIONS_OF_A_SCENE: &[&str] = &[
+    "a_scene_of_any_text_is_read_and_written_as_the_same_or_refused",
+    "a_scene_merged_with_any_two_others_is_one_that_reads_again_whatever_is_answered",
+];
 const PROJECTS: &[&str] = &[
     "a_project_of_any_text_is_read_and_written_as_the_same_or_refused",
     "a_project_of_any_text_makes_its_game_or_is_refused",
@@ -224,6 +228,10 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
         LeftOut(CheckedByWhoeverHandsItOver),
     ),
     ("laurus-editor/src/unsaved.rs", TriedBy(EDITOR_UNSAVED)),
+    (
+        "laurus-editor/src/versions/reconciled.rs",
+        TriedBy(VERSIONS_OF_A_SCENE),
+    ),
     ("laurus-git/src/committing.rs", LeftOut(AnyLettersWillDo)),
     ("laurus-git/src/diff.rs", TriedBy(DIFFS)),
     ("laurus-git/src/merging.rs", LeftOut(AnyLettersWillDo)),

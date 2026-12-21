@@ -45,6 +45,10 @@ impl Id {
             .map(|(end, _)| Self(self.0[..end].into()))
     }
 
+    pub(crate) fn outermost(&self) -> Self {
+        self.around().last().unwrap_or_else(|| self.clone())
+    }
+
     pub fn is_in(&self, outer: &Self) -> bool {
         self.0
             .strip_prefix(&*outer.0)

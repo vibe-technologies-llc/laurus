@@ -9,6 +9,7 @@ use crate::{
     clips::{Clips, LEAST_FRAMES_A_SECOND, MOST_CLIPS, MOST_FRAMES, MOST_FRAMES_A_SECOND},
     id::Known,
     manifest::{Manifest, is_a_name_within},
+    merge::{Merge, Whose},
     prefab::Prefabs,
     project::{Project, Windowed},
     registry::Registry,
@@ -150,6 +151,65 @@ gone = true
 parent = "south/right/hook"
 region = { reach = 10 }
 "#;
+const SIDES: &str = r#"laurus = "scene"
+version = 1
+
+[sky]
+sun_height = 30
+
+[entities.gate]
+from = "gate"
+
+[entities."gate/flame"]
+lamp = { lumens = 500 }
+
+[entities.post]
+
+[entities.lamp]
+parent = "post"
+lamp = { lumens = 900 }
+=====
+laurus = "scene"
+version = 1
+
+[sky]
+sun_height = 20
+
+[entities.gate]
+from = "gate"
+parent = "lamp"
+
+[entities."gate/flame"]
+gone = true
+
+[entities.lamp]
+lamp = { lumens = 700 }
+=====
+laurus = "scene"
+version = 1
+
+[sky]
+sun_height = 10
+
+[entities.gate]
+from = "gate"
+
+[entities."gate/flame"]
+without = ["lamp.kelvin"]
+lamp = { lumens = 400 }
+
+[entities.post]
+parent = "gate/hook"
+
+[entities.lamp]
+parent = "post"
+lamp = { lumens = 800, kelvin = 2000 }
+
+[entities.new]
+parent = "lamp"
+swing = { by = "the wind", times = [1, nan] }
+"#;
+const MOST_TURNS_ANSWERED: usize = 16;
 const CLIPS: &str = "\nwalk 0-7 12\nidle 8 2.5\n\njump 11-9 10 once\n";
 const A_GRID: &str = "\n0 1 1 2 . 3\n. 4 . 5\n\n12 7 4294967295\n";
 const BETWEEN_FILES: &str = "=====\n";
@@ -447,5 +507,47 @@ fn prefabs_of_any_text_unfold_into_what_folds_back_or_are_refused() {
         }
 
         Verdict::of(&read)
+    });
+}
+
+#[test]
+fn a_scene_merged_with_any_two_others_is_one_that_reads_again_whatever_is_answered() {
+    let registry = Registry::default();
+
+    Fuzzer::of_text([SIDES], words()).texts(|text| {
+        let read = text
+            .splitn(3, BETWEEN_FILES)
+            .map(|text| Scene::read(text, &registry))
+            .collect::<Result<Vec<_>, _>>();
+        let sides = match read {
+            Ok(sides) => sides,
+            Err(error) => return Verdict::refused_for(&error),
+        };
+        let [base, ours, theirs] = sides.as_slice() else {
+            return Verdict::REFUSED;
+        };
+
+        let with_itself = Merge::of(base, ours, ours, &registry).expect("a merge with itself");
+        let merged = Merge::of(base, ours, theirs, &registry);
+
+        assert_eq!(with_itself.conflicts, []);
+
+        if let Ok(merge) = &merged {
+            let asked = merge.conflicts.len();
+            let turns = (1_usize << asked.min(usize::BITS as usize - 1)).min(MOST_TURNS_ANSWERED);
+
+            for turn in 0..turns {
+                let answers: Vec<Whose> = (0..asked)
+                    .map(|at| Whose::BOTH[turn >> (at % usize::BITS as usize) & 1])
+                    .collect();
+                let settled = merge.settled(&answers, &registry).expect("a scene").scene;
+                let again = Scene::read(&settled.written(&registry), &registry).expect("a scene");
+
+                assert!(is_sound(&settled, &registry));
+                assert_eq!(said(&again), said(&settled));
+            }
+        }
+
+        Verdict::of(&merged)
     });
 }
