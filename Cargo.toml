@@ -12,6 +12,7 @@ members = [
     "crates/laurus-git",
     "crates/laurus-input",
     "crates/laurus-interface",
+    "crates/laurus-navigation",
     "crates/laurus-net",
     "crates/laurus-pe",
     "crates/laurus-physics",
@@ -110,6 +111,7 @@ laurus-fuzz = { version = "0.1.0", path = "crates/laurus-fuzz" }
 laurus-git = { version = "0.1.0", path = "crates/laurus-git" }
 laurus-input = { version = "0.1.0", path = "crates/laurus-input" }
 laurus-interface = { version = "0.1.0", path = "crates/laurus-interface" }
+laurus-navigation = { version = "0.1.0", path = "crates/laurus-navigation" }
 laurus-net = { version = "0.1.0", path = "crates/laurus-net" }
 laurus-pe = { version = "0.1.0", path = "crates/laurus-pe" }
 laurus-physics = { version = "0.1.0", path = "crates/laurus-physics" }
@@ -135,6 +137,7 @@ rav1d = {
     features = ["bitdepth_8", "bitdepth_16"]
 }
 rayon = { version = "1.12.0", default-features = false }
+rerecast = { version = "1.0.0", default-features = false, features = ["std"] }
 rhai = {
     version = "1.27.0",
     default-features = false,

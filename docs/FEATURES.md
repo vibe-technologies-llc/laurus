@@ -206,9 +206,12 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [S] **A walk that does more, further** (`physics.md`): a save made on a ladder that comes back holding it; something
   loose, as a raft, climbed onto out of the water; and a `fluid` in the lake of `valley`, which is walked through on
   its bed.
-- [L] **Navigation and minds**: a navigation mesh built from the solids region by region and streamed as they are, paths
-  found over it, crowds that step around one another, and behaviour (states or trees) for characters a script does not
-  drive step by step.
+- [L] **Minds**: behaviour, as states or trees, for characters a script does not drive step by step, over the
+  navigation that sends them (`navigation.md`).
+- [M] **Navigation, further** (`navigation.md`): ladders and other ways the mesh does not lay, as links between its
+  polygons that a walker is led across; what is strewn standing in it, as trunks do to the walk; its tiles shown
+  by `--shows` and in the editor; and tiles cooked ahead, if a world is found whose tiles take too long to lay as it
+  is played.
 - [M] **Ragdolls**: a figure handed to the physics as bodies joined at its bones when it falls or is struck, and taken
   back into motion when it rises (`motion.md`, `physics.md`).
 - [M] **Boats** (`physics.md`, *Vehicles*): a hull the `fluid` it sits in lifts, pushed by a screw and turned by a

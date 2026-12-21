@@ -2909,6 +2909,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "laurus-navigation"
+version = "0.1.0"
+dependencies = [
+ "glam 0.34.4",
+ "rerecast",
+ "thiserror 2.0.21",
+ "tracing",
+]
+
+[[package]]
 name = "laurus-net"
 version = "0.1.0"
 dependencies = [
@@ -2995,6 +3005,7 @@ dependencies = [
  "laurus-fuzz",
  "laurus-input",
  "laurus-interface",
+ "laurus-navigation",
  "laurus-net",
  "laurus-physics",
  "laurus-pipewire",
@@ -3999,6 +4010,19 @@ name = "regex-syntax"
 version = "0.8.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d902046e6a28a1e4c3cab97258a0ce11e994903f01c2d97a9447a0b3df85f4f6"
+
+[[package]]
+name = "rerecast"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "71fb021f09acc9f578681db0a54ba16e952565fdc07ab963278d0f93a6b07b14"
+dependencies = [
+ "bitflags 2.13.2",
+ "glam 0.33.12",
+ "slotmap",
+ "thiserror 2.0.21",
+ "tracing",
+]
 
 [[package]]
 name = "rhai"

@@ -1,0 +1,107 @@
+---
+paths:
+  - "crates/laurus-navigation/**"
+  - "crates/laurus-runtime/src/navigation.rs"
+  - "crates/laurus-runtime/src/navigation/**"
+  - "crates/laurus-physics/src/still.rs"
+  - "scenes/**"
+---
+
+# Navigation
+
+Walkers sent somewhere find their own way: a mesh of where a walker can stand, laid in tiles around those who need
+it, ways found over it, and crowds that step around one another, all driving the walk through its one wish
+(`physics.md`, *The walk*). `laurus-navigation` holds the mesh, the ways and the crowd and reaches no workspace crate:
+it is handed triangles and gives back points and velocities. `laurus-runtime` feeds it from the physics and drives
+the walkers (`navigation/` beside `game.rs`).
+
+## Taken and written
+
+- **The tiles are laid by `rerecast`**, a pure-Rust port of Recast: heightfield, filters, compact field, erosion by the
+  radius, watershed regions, contours and polygons. It is what Recast has been proved by for years, and none of it is
+  worth writing again. Recast's C++ was not taken.
+- **Everything after the polygons is ours**, in doubles: the joins between tiles, the search, the funnel and the
+  crowd. landmass was passed over: it keeps its world in single floats, and a world here is far from its origin and
+  played back from a tape to the bit. oxidized-navigation lives in Bevy's app and schedule, which this world has not.
+
+## Tiles
+
+- **A tile is `METRES_OF_A_TILE` across, named by `TileAt`**, whatever the walker; the cells inside it are about half
+  its radius, so a tile is `Stride::cells` of a whole number of them. What a walker is (`Stride`: radius,
+  height, step, slope) is a walker's own fields, so walkers of one size and `passes` share a mesh, and another size
+  has one of its own.
+- **A tile is laid in its own frame**, its corner and lowest point taken away in doubles before anything is single, so
+  one far from the origin is laid as well as one beside it (`a_tile_far_from_the_origin_is_laid_where_its_floor_is`).
+- **What fills is sliced**: Recast sees surfaces, so a box would be a room with a floor inside it. A shape that is
+  filled (`Shape`) is cut by upright planes through the middle of each row of cells and the cuts marked unwalkable,
+  so nothing is stood on inside a wall or a block.
+- **Heights are cells of a tenth of a step** (`Stride::rise`), and a step is counted a cell short of itself, so a
+  ledge a little higher than a step never rounds down into one
+  (`a_walker_stands_on_floors_ramps_and_stairs_and_not_in_walls_on_cliffs_or_under_tables`).
+- **A tile reads past its edge by its border**, the radius and three cells more (`Stride::reach_past_a_tile`), so a
+  wall just over the edge keeps the walker as far from it as one inside does. Its border sides are kept as such and
+  **joined to the tile beyond wherever they overlap**, at a height no further apart than a step
+  (`tiles_are_joined_at_their_edges`). A tile with nothing to stand on is not laid.
+- **`Mesh::lay` and `Mesh::lift` add and take away one tile** and its joins, and `Mesh::laid_as` counts how often a
+  place was laid, so a way knows when what it went over changed.
+
+## Ways
+
+- **`Mesh::way` is a search over polygons and a funnel through their sides**: each polygon is entered where its side
+  is nearest the line toward the goal, so the search's lengths are those of the way and not of polygons' middles
+  (`a_way_goes_around_a_wall_as_short_as_it_can`), and the funnel pulls the corners taut.
+- **A start or a goal is the nearest place on the mesh** within two metres across and a walker's height up or down,
+  heights counting double. A start off the mesh is refused (`a_way_from_the_air_is_refused`), as a goal is by
+  `Mesh::way`.
+- **`Mesh::way_toward` gives the way as far as it goes**, with `reaches` saying whether it got there, and searches no
+  more than `MOST_SEARCHED` polygons, so a goal in a tile not laid yet is walked toward and the rest found as it comes
+  (`a_way_over_a_tile_lifted_away_is_refused_and_one_short_of_it_says_so`).
+
+## Crowds
+
+- **`Crowd::steered` is ORCA**, the reciprocal avoidance of RVO2, in doubles on the ground's plane: each `Mover` is
+  given the velocity nearest the one it wants that meets no one within `seconds_ahead`. Those who give way take half
+  of each avoidance and leave the other half to the one they meet; one who does not (a walker no navigation leads,
+  a person) is gone around whole (`one_who_does_not_give_way_is_gone_around_by_one_who_does`).
+- **Who has someone to avoid keeps a little to the right** (`KEEPS_TO_THE_RIGHT_BY`), or two meeting head on would
+  stand forever where their halves cancel (`two_crowds_crossing_keep_apart_and_all_arrive`).
+- **Neighbours are found by a grid and taken in the order they came**, so the same movers give the same velocities.
+
+## In the world
+
+- **`navigates` leads a `walker`**: `to` is where it is sent, `speed` how fast, `radius` how much room it keeps
+  (the walker's half width unless said), `within` how near is there, and `arrived` is set once it is. It is a part,
+  so a save keeps where a walker was sent and it goes on there once loaded
+  (`a_save_keeps_where_a_walker_was_sent_and_it_goes_on_there_once_loaded`); its way is not kept and is found again.
+- **Tiles are laid around who `navigates`, and around nobody else**: each tile within `REACH_OF_AN_AGENT` of one,
+  nearest first, sixteen begun a step, and lifted once none is within a quarter more. So nothing grows with the world,
+  only with who is in it; a walker given `navigates = {}` and sent nowhere has the mesh laid around it for `path`.
+- **A tile is built on a thread and laid a set number of steps after it was begun** (`STEPS_TO_LAY_A_TILE`), in
+  `Fixed::Answer` (`tiles_are_laid`): if the thread has not taken it up by then the step builds it itself, and if it
+  has, the step waits for it. So the mesh is the same on every machine and at any rate of frames
+  (`the_same_tape_plays_the_same_way_at_any_rate_of_frames`).
+- **What a tile is made of is what stands still**: `Physics::still_felt` gives the triangles of every solid with no
+  body or a fixed one, that is no sensor, that the walker's layers meet, and that is not strewn, each marked filled
+  or not. `Physics::still_as_it_was` signs the same set, and a few tiles a step are signed again; one whose signature
+  changed is built again. That is how a region that comes or goes changes the mesh, as anything placed or removed
+  does (`tiles_come_with_what_is_solid_and_go_with_it_and_a_way_over_them_goes_too`).
+- **Built when it is needed, never cooked**: a tile of sixteen metres with forty boxes takes 5 ms in release and one
+  over a mesh of twenty thousand triangles 8 ms, on a thread and three steps ahead of being needed. So there is no
+  stored form of a tile and nothing to migrate.
+- **`agents_go` drives them in `Fixed::Decide`**, before the walk: who needs a way is given one off the step's thread,
+  sixteen a step, when it was sent, when a tile it goes over was laid again, when its way fell short and a second has
+  passed, or when it has gone nowhere for half a second while meaning to. It then follows the corners of its way, the
+  crowd steers everyone together, and the velocity is its `Walking::wanted`, turned toward at a turn a second.
+  Walkers that do not navigate are in the crowd as ones who do not give way.
+- **Arriving stops it** and tells it and all above it `arrived` (`an_agent_walks_round_the_wall_and_up_the_stair_to_where_it_was_sent`).
+
+## Scripts
+
+`VERBS` of `navigation/verbs.rs`: `go_to` sends a walker (and gives it `navigates` if it had none), `stop` sends it
+nowhere, `arrived` says whether it is there, and `path` gives the points of a way from a walker or a place to a
+place, or nothing where there is none
+(`a_script_sends_a_walker_along_the_path_it_asked_for_and_hears_it_arrive`).
+
+`scenes/crowd.toml` is the sample: two crowds crossing through the gaps of a wall, and one who goes down a stair and
+over and back up again, each sent back where it came from as it arrives
+(`the_sample_crowd_crosses_through_its_wall_and_climbs_its_stair`).

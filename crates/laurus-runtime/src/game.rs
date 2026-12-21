@@ -48,6 +48,7 @@ use crate::{
         self, Foot, Gait, Gaze, GoesOnAlone, Grip, HeldAt, Mark, Motion, Over, Reach, Rigs, Space,
         State, Value, Way, Worn, motions_go_on, motions_hold_still,
     },
+    navigation::{self, Headings, Navigates, Navigation, agents_go, tiles_are_laid},
     net,
     person::{
         CrouchStays, ON_FOOT, Person, a_person_walks_where_asked, eyes_go_down_and_up,
@@ -209,11 +210,14 @@ impl Default for Game {
         Askers::listen_in(&mut world);
         world.init_resource::<HeldAt>();
         world.init_resource::<GoesOnAlone>();
+        world.init_resource::<Navigation>();
+        world.init_resource::<Headings>();
         world.insert_resource(
             Registry::default()
                 .with::<Solid>()
                 .with::<Body>()
                 .with::<Walker>()
+                .with::<Navigates>()
                 .with::<Hinge>()
                 .with::<Rail>()
                 .with::<Socket>()
@@ -267,6 +271,7 @@ impl Default for Game {
         world.resource_mut::<Scripts>().also_know(films::VERBS);
         world.resource_mut::<Scripts>().also_know(sprites::VERBS);
         world.resource_mut::<Scripts>().also_know(driving::VERBS);
+        world.resource_mut::<Scripts>().also_know(navigation::VERBS);
         frame.configure_sets(
             (
                 Phase::Sense,
@@ -309,12 +314,14 @@ impl Default for Game {
             (
                 people_get_in_and_out,
                 a_person_walks_where_asked,
+                agents_go,
                 the_driver_drives,
             )
                 .chain()
                 .in_set(Fixed::Decide),
         );
         fixed.add_systems(flipbooks_turn.in_set(Fixed::Step));
+        fixed.add_systems(tiles_are_laid.in_set(Fixed::Answer));
         frame.add_systems(
             (
                 rumbles_wear_off,

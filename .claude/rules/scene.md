@@ -523,6 +523,8 @@ renderer never sees an entity, only a number (`whose`) by which what is pointed 
   the same under a moon, whose views say `white = 4100.0`, since an eye there has got used to that light.
   `scenes/sounds/` is synthesised, so it is committed and is nobody's. `yard` is a flat scene of sprites and tilemaps
   whose pictures were drawn by a program, nobody's too (`2d.md`).
+  `crowd` is walkers crossing a wall of boxes and climbing a stair (`navigation.md`), over the plain models a new
+  project is given, which a program makes and so are in `scenes/models/`, nobody's.
 - **A scene opens on a thread of its own** and the window answers all the while: `Session::play`
   starts it, the picture is `Showing::Waiting` until it is done and what draws worlds is compiled
   (`is_ready_for_worlds`), and what was wrong with the

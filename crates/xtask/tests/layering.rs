@@ -42,6 +42,7 @@ const ALLOWED: Allowed<'static> = &[
             "laurus-evdev",
             "laurus-input",
             "laurus-interface",
+            "laurus-navigation",
             "laurus-net",
             "laurus-audio",
             "laurus-pipewire",
@@ -55,6 +56,7 @@ const ALLOWED: Allowed<'static> = &[
         ],
     ),
     ("laurus-net", &["laurus-fuzz"]),
+    ("laurus-navigation", &[]),
     ("laurus-physics", &["laurus-core", "laurus-scene"]),
     (
         "laurus-interface",

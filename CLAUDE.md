@@ -22,6 +22,7 @@ Rules live in `.claude/rules/` and load where their `paths:` match:
 | `motion.md` | motion in `laurus-runtime`, rigs in `laurus-asset` | clips and what hangs from what moves: layers, gaits, what carries and turns a body, gazes and reaches, feet on the ground, clips of another model, marks, grips |
 | `script.md` | `laurus-script`, `laurus-runtime`, `scenes` | the seam scripts come through, hooks, variables, handles and verbs, what a script may take, reload |
 | `physics.md` | `laurus-physics`, `laurus-runtime`, `scenes` | solid shapes, loose and led bodies, what has the last word on a place, solid models, the walk and the person, vehicles and their seats |
+| `navigation.md` | `laurus-navigation`, navigation in `laurus-runtime`, `scenes` | where walkers can stand, laid in tiles around who needs them; ways over it, crowds that step around one another, walkers sent somewhere and scripts that send them |
 | `interface.md` | `laurus-interface`, `laurus-runtime`, `scenes` | panels, words, pictures, labels and buttons as parts, their layout, how buttons are heard, fonts |
 | `editor.md` | `laurus-editor` | the document and its deeds, the frame of the editor, the toolkit and what it is drawn by, the viewport and its handles, how the editor is tested and looked at |
 | `git.md` | `laurus-git`, git in `laurus-editor` | a project's repository: what changed, committing, moving the working files, pulling and pushing and over what, the Git pane |
@@ -70,7 +71,7 @@ wholesale: its lessons are the *Settled* list below and the invariants in `rende
 
 ## Architecture
 
-Twenty-four crates, most of them skeletons until their first code lands. `laurus-core` is the
+Twenty-five crates, most of them skeletons until their first code lands. `laurus-core` is the
 only universal dependency. A crate declares a dependency when its code imports it, never before.
 
 ```
@@ -82,6 +83,8 @@ laurus-editor     bin: the editor, egui drawn through the renderer's overlay
   │     │               place a backend (Wayland, evdev, PipeWire) is named
   │     ├── laurus-scene      entities with stable ids, components' stored forms, prefabs
   │     ├── laurus-physics    solid shapes, bodies and the walk, rapier behind them
+  │     ├── laurus-navigation where walkers can stand, ways over it and crowds; reaches no
+  │     │                     other workspace crate
   │     ├── laurus-interface  panels, words, pictures and buttons: their layout and their triangles
   │     ├── laurus-asset      asset ids, stored formats and their migrations, import, cook
   │     ├── laurus-render     the frame's passes: G-buffer raster, path-traced lighting,

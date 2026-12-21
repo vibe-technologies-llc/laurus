@@ -46,6 +46,8 @@ mod models;
 mod motion;
 #[cfg(target_os = "linux")]
 mod naming;
+#[cfg(target_os = "linux")]
+mod navigation;
 mod net;
 #[cfg(target_os = "linux")]
 mod overseer;
@@ -146,6 +148,7 @@ pub use crate::{
         Posture, Space, State, TRIGGER, Value, Way, triangles_between,
     },
     naming::{HOW_TO_GO_ON, Heard, Naming},
+    navigation::{Navigates, Navigation, REACH_OF_AN_AGENT},
     net::{Heard as HeardOverTheNetwork, Net, PORT, Role},
     overseer::{Around, Nobody, Overseer, Oversight, Pointed, Snapshot, Watched},
     packs::{

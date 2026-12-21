@@ -115,6 +115,11 @@ Physics is **`rapier3d-f64`**, the build of rapier in doubles, without its threa
 determinism across machines: pure Rust, and it lives behind `laurus-physics` (`physics.md`). Hans
 used Jolt through a vendored binding and it was one of the three that kept it off Windows.
 
+Navigation meshes are laid by **`rerecast`**, a port of Recast in pure Rust without `unsafe`, behind
+`laurus-navigation` (`navigation.md`): what it does is what Recast has been proved by, so it is taken, and the joins,
+ways and crowds after it are ours, in doubles. It brings glam of its own older version, which no signature of ours
+names. Recast's C++ and landmass, in single floats, were passed over.
+
 Scripts are **`rhai`**, pure Rust, behind `laurus-script` (`script.md`), without its modules, its
 clock or its closures, whose shared values would let a script tie a knot in memory. Its `sync`
 keeps an engine movable between threads.
@@ -216,6 +221,8 @@ and `CLAUDE.md` in the same commit, and says why in the commit message.
 - `laurus-interface` reaches `laurus-scene` for its parts and stays blind to the renderer: it gives
   back triangles and a sheet, and `laurus-runtime` lays them over the world.
 - `laurus-wayland`, `laurus-evdev` and `laurus-pipewire` are reached by `laurus-runtime` alone.
+- `laurus-navigation` reaches no workspace crate and is reached by `laurus-runtime` alone: it is handed triangles
+  and walkers' sizes and gives back ways and velocities, so the physics and the world stay out of it.
 - `laurus-git` reaches no workspace crate but `laurus-fuzz` for its tests, and is reached by `laurus-editor` alone: a
   game keeps no repository.
 - `laurus-shader` and `xtask` reach no workspace crate: they are tools of the build.
