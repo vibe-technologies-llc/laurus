@@ -1,0 +1,217 @@
+use std::{env, fs, path::PathBuf, process, thread::sleep, time::Duration};
+
+use bevy_ecs::entity::Entity;
+use glam::{DVec3, Vec3};
+use laurus_audio::{Desk, Ears, Mixer, RATE, desk_and_mixer};
+use laurus_render::{Gpu, Validation, World};
+
+use super::{Films, Playhead, Video};
+use crate::{game::Game, roots::Roots};
+
+const GPU: &str = "LAURUS_GPU";
+const SKIPPED: &str = "skip";
+const FILM: &[u8] = include_bytes!("../../../laurus-video/tests/opus.webm");
+const EARS: Ears = Ears {
+    at: DVec3::ZERO,
+    ahead: Vec3::NEG_Z,
+    up: Vec3::Y,
+};
+const A_FRAME_OF_THE_FILM: f64 = 1.0 / 24.0;
+const A_TURN_OF_THE_DECODER: Duration = Duration::from_millis(5);
+const TURNS_TO_CATCH_UP: usize = 400;
+
+struct Bench {
+    folder: PathBuf,
+    game: Game,
+    world: World,
+    films: Films,
+    desk: Desk,
+    mixer: Mixer,
+    video: Entity,
+}
+
+impl Bench {
+    fn new(named: &str) -> Option<Self> {
+        if env::var(GPU).as_deref() == Ok(SKIPPED) {
+            return None;
+        }
+
+        let folder = env::temp_dir().join(format!("laurus-films-{named}-{}", process::id()));
+
+        fs::create_dir_all(&folder).expect("a folder");
+        fs::write(folder.join("cut.webm"), FILM).expect("a film");
+
+        let gpu = Gpu::without_a_window(c"films", Validation::Required).expect("a device");
+        let roots = Roots::of(&folder.join("scene.toml"), None, &folder);
+        let mut game = Game::default();
+        let (desk, mixer) = desk_and_mixer();
+
+        let video = game
+            .world
+            .spawn(Video {
+                file: "cut.webm".to_owned(),
+                ..Video::default()
+            })
+            .id();
+
+        Some(Self {
+            folder,
+            world: World::new(&gpu).expect("a world"),
+            films: Films::within(roots, &gpu),
+            game,
+            desk,
+            mixer,
+            video,
+        })
+    }
+
+    fn catches_up(&mut self) {
+        for _ in 0..TURNS_TO_CATCH_UP {
+            self.follows(0.0);
+
+            let seconds = self.playhead().seconds;
+
+            if self
+                .shown()
+                .is_none_or(|shown| seconds - shown < A_FRAME_OF_THE_FILM)
+            {
+                return;
+            }
+
+            sleep(A_TURN_OF_THE_DECODER);
+        }
+    }
+
+    fn follows(&mut self, passed: f64) {
+        self.films.follow(
+            &mut self.game.world,
+            &mut self.world,
+            Duration::from_secs_f64(passed),
+            true,
+        );
+    }
+
+    fn hears(&mut self, seconds: f64) {
+        let channels = self.mixer.bytes_of_a_frame() / size_of::<f32>();
+        let frames = (seconds * f64::from(RATE)) as usize;
+
+        self.films
+            .hear(&mut self.game.world, Some(&mut self.desk), &EARS, 1.0);
+        self.mixer.fill(&mut vec![0.0; frames * channels]);
+        self.films
+            .hear(&mut self.game.world, Some(&mut self.desk), &EARS, 1.0);
+    }
+
+    fn playhead(&self) -> Playhead {
+        self.game
+            .world
+            .get::<Playhead>(self.video)
+            .copied()
+            .unwrap_or_default()
+    }
+
+    fn shown(&self) -> Option<f64> {
+        self.films.playing.get(&self.video)?.rolling.shown()
+    }
+
+    fn video(&mut self) -> bevy_ecs::world::Mut<'_, Video> {
+        self.game
+            .world
+            .get_mut::<Video>(self.video)
+            .expect("a video")
+    }
+}
+
+impl Drop for Bench {
+    fn drop(&mut self) {
+        fs::remove_dir_all(&self.folder).ok();
+    }
+}
+
+fn is_within_a_block_of(found: f64, wanted: f64) -> bool {
+    (found - wanted).abs() < 2.0 * 64.0 / f64::from(RATE)
+}
+
+#[test]
+fn the_picture_follows_where_its_sound_is_heard_and_not_the_clock_of_the_world() {
+    let Some(mut bench) = Bench::new("follows") else {
+        return;
+    };
+
+    bench
+        .films
+        .follow_until_all_is_here(&mut bench.game.world, &mut bench.world);
+
+    let first = bench.shown();
+
+    bench.hears(0.25);
+    bench.catches_up();
+
+    let heard_at = bench.playhead().seconds;
+    let shown = bench.shown().expect("a picture shown");
+
+    assert_eq!(first, Some(0.0));
+    assert!(is_within_a_block_of(heard_at, 0.25), "{heard_at}");
+    assert!(
+        shown <= heard_at && heard_at - shown < A_FRAME_OF_THE_FILM + 1e-3,
+        "{shown} at {heard_at}"
+    );
+    assert!(bench.films.on_screen().is_some());
+}
+
+#[test]
+fn a_paused_video_holds_its_place_and_its_sound_and_one_played_out_is_over() {
+    let Some(mut bench) = Bench::new("paused") else {
+        return;
+    };
+
+    bench
+        .films
+        .follow_until_all_is_here(&mut bench.game.world, &mut bench.world);
+    bench.hears(0.1);
+    bench.follows(0.0);
+    bench.video().paused = true;
+
+    for _ in 0..30 {
+        bench.follows(0.1);
+        bench.hears(0.1);
+    }
+
+    let held = bench.playhead().seconds;
+
+    bench.video().paused = false;
+
+    for _ in 0..30 {
+        bench.follows(0.05);
+        bench.hears(0.05);
+        sleep(A_TURN_OF_THE_DECODER);
+    }
+
+    assert!(is_within_a_block_of(held, 0.1), "{held}");
+    assert!(!bench.video().plays);
+    assert_eq!(bench.playhead(), Playhead::default());
+    assert!(bench.films.on_screen().is_none());
+}
+
+#[test]
+fn a_video_is_sought_to_a_place_its_key_picture_lies_before() {
+    let Some(mut bench) = Bench::new("sought") else {
+        return;
+    };
+
+    bench.game.world.entity_mut(bench.video).insert(Playhead {
+        seconds: 0.0,
+        sought: Some(0.3),
+    });
+    bench
+        .films
+        .follow_until_all_is_here(&mut bench.game.world, &mut bench.world);
+
+    let shown = bench.shown().expect("a picture shown");
+
+    assert!(
+        shown <= 0.3 && 0.3 - shown < A_FRAME_OF_THE_FILM + 1e-3,
+        "{shown}"
+    );
+    assert!((bench.playhead().seconds - 0.3).abs() < 1e-9);
+}

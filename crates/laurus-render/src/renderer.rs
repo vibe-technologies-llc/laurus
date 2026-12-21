@@ -8,7 +8,7 @@ use laurus_color::ImageDescription;
 use laurus_platform::{Size, Window};
 use laurus_vk::{
     Account, Acquired, Behind, Brand, Canvas, Carries, Complaints, Format, Graph, Pipeline,
-    Presented, Presents, Recorder, Spot, Swapchain, Timed, Upscaler, Validation, Vendor,
+    Presented, Presents, Recorder, Sampler, Spot, Swapchain, Timed, Upscaler, Validation, Vendor,
 };
 
 use crate::{
@@ -18,17 +18,18 @@ use crate::{
     encoding::{Passing, carried, encoding_for},
     error::{Error, Result},
     eye::{Eye, Shot},
+    footage::{Footage, screened_into},
     gpu::Gpu,
     likeness::{Likeness, LikenessId, Likenesses},
     overlay::{Area, Cover, LIGHT, Layer, Under, unsignalled},
     painter::Painter,
     peeks::Peeks,
-    shaders::{Display, Pattern, Waiting, pattern, shown, waiting},
+    shaders::{Display, Pattern, Screened, Waiting, pattern, screened, shown, waiting},
     sight::{Seeable, Sight, Sights},
     world::World,
 };
 
-const WORKING: Format = Format::FourHalves;
+pub(crate) const WORKING: Format = Format::FourHalves;
 const LONGEST_WAIT_FOR_AN_IMAGE: Duration = Duration::from_millis(250);
 const FRAMES_UNTIL_ALL_LANDED: usize = 3;
 
@@ -55,6 +56,7 @@ pub struct Found {
 pub enum Showing<'a> {
     Pattern,
     Waiting { since: Duration },
+    Footage(&'a Footage),
     World(Box<Seen<'a>>),
 }
 
@@ -62,6 +64,7 @@ enum Backdrop {
     Nothing,
     Pattern,
     Waiting { since: Duration },
+    Footage(Screened),
 }
 
 struct Underneath {
@@ -82,6 +85,7 @@ pub struct Renderer {
     recorder: Recorder,
     pattern: Pipeline,
     waiting: Pipeline,
+    screened: Pipeline,
     shown: Pipeline,
     painter: Painter,
     developed: Developing,
@@ -129,6 +133,7 @@ impl Renderer {
 
         let pattern = pattern_into(&working)?;
         let waiting = waiting_into(&working)?;
+        let screened = screened_into(&working)?;
         let shown = shown_into(&canvas)?;
         let shown_underneath = shown_into(&light)?;
         let layer = Layer::new(&gpu, &canvas)?;
@@ -151,6 +156,7 @@ impl Renderer {
             recorder: Recorder::new(gpu.device())?,
             pattern,
             waiting,
+            screened,
             shown,
             painter: for_worlds.painter,
             developed: for_worlds.developed,
@@ -419,6 +425,7 @@ impl Renderer {
 
             Showing::Pattern => (None, Backdrop::Pattern),
             Showing::Waiting { since } => (None, Backdrop::Waiting { since }),
+            Showing::Footage(footage) => (None, Backdrop::Footage(footage.screened(size))),
         };
 
         let bits = self.swapchain.bits_of_a_channel();
@@ -492,7 +499,7 @@ impl Renderer {
                         headroom: self.display.headroom,
                     };
 
-                    graph.fill(blank, &self.pattern, &pattern.bytes())
+                    graph.fill(blank, &self.pattern, &pattern.bytes()).picture()
                 }
 
                 Backdrop::Waiting { since } => {
@@ -501,10 +508,13 @@ impl Renderer {
                         across_over_down: size.width as f32 / size.height.max(1) as f32,
                     };
 
-                    graph.fill(blank, &self.waiting, &waiting.bytes())
+                    graph.fill(blank, &self.waiting, &waiting.bytes()).picture()
                 }
-            }
-            .picture();
+
+                Backdrop::Footage(screened) => {
+                    screened_onto(&mut graph, blank, &self.screened, &screened)
+                }
+            };
 
             graph
                 .fill(into, shown_through, &display_under.bytes())
@@ -567,6 +577,18 @@ impl Renderer {
 
         Ok(Drawn::Presented)
     }
+}
+
+pub(crate) fn screened_onto<'a>(
+    graph: &mut Graph<'a>,
+    blank: laurus_vk::Picture,
+    through: &'a Pipeline,
+    screened: &Screened,
+) -> laurus_vk::Picture {
+    graph
+        .fill(blank, through, &screened.bytes())
+        .samples_with(screened::bound::SMOOTH, Sampler::SmoothHeldAtTheEdge)
+        .picture()
 }
 
 const fn at_least_a_pixel(size: Size) -> Size {

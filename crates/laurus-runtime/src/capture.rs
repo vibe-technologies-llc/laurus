@@ -167,6 +167,18 @@ pub fn captured_under(
     let render = |source| Error::Render { source };
     let mut studio = Studio::new(gpu).map_err(render)?;
 
+    if let Some(footage) = stage.footage_on_screen() {
+        let pixels = if capture.hdr { &HDR } else { &SDR };
+        let developed = studio
+            .screens(footage, capture.size, pixels)
+            .map_err(render)?;
+        let bytes = as_png(&developed, capture.size, capture.hdr)?;
+
+        write_whole(capture.into, &[&bytes]).map_err(|source| Error::Asset { source })?;
+
+        return Ok(Spent::default());
+    }
+
     if let Some(upscalers) = capture.upscalers {
         upscalers
             .started(|brand, folder| studio.upscale_with(brand, folder))

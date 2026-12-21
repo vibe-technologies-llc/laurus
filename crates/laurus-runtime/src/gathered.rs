@@ -12,6 +12,7 @@ use laurus_script::{Script, files_used_by, quoted_in};
 use crate::{
     error::{Error, Result},
     export::GAME,
+    films::Video,
     game::Game,
     motion::Motion,
     packs::{PACKS, is_a_pack, is_cooked},
@@ -22,9 +23,9 @@ use crate::{
 };
 
 const DEEPEST: usize = 32;
-const EXTENSIONS_OF_FILES_A_SCRIPT_NAMES: [&str; 15] = [
+const EXTENSIONS_OF_FILES_A_SCRIPT_NAMES: [&str; 17] = [
     "toml", "gltf", "glb", "rhai", "ogg", "opus", "wav", "flac", "mp3", "png", "jpg", "jpeg",
-    "webp", "ttf", "otf",
+    "webp", "ttf", "otf", "webm", "mkv",
 ];
 
 #[derive(Debug, Default)]
@@ -148,6 +149,7 @@ fn files_asked_for(scene: &Scene) -> BTreeSet<String> {
                 entity.part::<Model>().map(|model| model.file),
                 entity.part::<Motion>().map(|motion| motion.clips_of),
                 entity.part::<Sound>().map(|sound| sound.file),
+                entity.part::<Video>().map(|video| video.file),
                 entity.part::<Script>().map(|script| script.file),
                 entity.part::<Words>().map(|words| words.font),
                 entity.part::<Picture>().map(|picture| picture.file),

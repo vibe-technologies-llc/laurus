@@ -6,18 +6,21 @@ use std::{
 
 use laurus_color::ImageDescription;
 use laurus_platform::Size;
-use laurus_vk::{Account, Brand, Canvas, Format, Graph, Recorder, Spot, Timed, Upscaler};
+use laurus_vk::{Account, Brand, Canvas, Format, Graph, Pipeline, Recorder, Spot, Timed, Upscaler};
 
 use crate::{
     culling::{Culled, Culls},
     developing::Developing,
-    display::display_seen_under,
+    display::{display_for, display_seen_under},
     error::{Error, Result},
     eye::{Eye, Shot},
+    footage::{Footage, screened_into},
     gpu::Gpu,
     overlay::{Cover, LIGHT, Layer, Under, unsignalled},
     painter::Painter,
     peeks::Peeks,
+    renderer::{WORKING, screened_onto, shown_into},
+    shaders::shown,
     world::World,
 };
 
@@ -30,6 +33,8 @@ pub struct Studio {
     underneath: Developing,
     layer: Layer,
     peeks: Peeks,
+    screened: Pipeline,
+    shown: Pipeline,
     peeks_at: Option<Spot>,
     waited: Duration,
     sent: u32,
@@ -108,6 +113,7 @@ impl Studio {
         gpu.compiling_together(|together| {
             let canvas = Canvas::of_pictures(together.device(), Format::FourFloats);
             let light = Canvas::of_pictures(together.device(), LIGHT);
+            let working = Canvas::of_pictures(together.device(), WORKING);
 
             Ok(Self {
                 recorder: Recorder::new(gpu.device())?,
@@ -116,6 +122,8 @@ impl Studio {
                 underneath: Developing::onto(&light)?,
                 layer: Layer::new(together, &canvas)?,
                 peeks: Peeks::new(together)?,
+                screened: screened_into(&working)?,
+                shown: shown_into(&canvas)?,
                 peeks_at: None,
                 waited: Duration::ZERO,
                 sent: 0,
@@ -261,6 +269,30 @@ impl Studio {
         }
 
         Err(Error::NothingToSee)
+    }
+
+    pub fn screens(
+        &mut self,
+        footage: &Footage,
+        size: Size,
+        pixels: &ImageDescription,
+    ) -> Result<Vec<[f32; 4]>> {
+        let display = display_for(pixels).ok_or(Error::NoDisplay)?;
+        let mut graph = Graph::new();
+
+        let blank = graph.picture(size, WORKING);
+        let developed = graph.picture(size, Format::FourFloats);
+        let working = screened_onto(&mut graph, blank, &self.screened, &footage.screened(size));
+
+        let shown = graph
+            .fill(developed, &self.shown, &display.bytes())
+            .reads(shown::bound::WORKING, working)
+            .picture();
+        let reading = graph.read(shown);
+
+        let ran = self.recorder.run(graph)?;
+
+        Ok(ran.pixels(reading))
     }
 
     fn filmed_once(

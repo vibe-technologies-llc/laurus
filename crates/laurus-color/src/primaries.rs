@@ -87,6 +87,18 @@ impl Primaries {
         blue: Chromaticity::at(0.131, 0.046),
         white: Chromaticity::D65,
     };
+    pub const SMPTE_170M: Self = Self {
+        red: Chromaticity::at(0.630, 0.340),
+        green: Chromaticity::at(0.310, 0.595),
+        blue: Chromaticity::at(0.155, 0.070),
+        white: Chromaticity::D65,
+    };
+    pub const BT470BG: Self = Self {
+        red: Chromaticity::at(0.640, 0.330),
+        green: Chromaticity::at(0.290, 0.600),
+        blue: Chromaticity::at(0.150, 0.060),
+        white: Chromaticity::D65,
+    };
     pub const WORKING: Self = Self::BT2020;
 
     pub fn to_xyz(self) -> Option<Matrix> {

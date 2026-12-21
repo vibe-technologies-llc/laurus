@@ -640,6 +640,10 @@ keeps it short where a person lets it (*Low latency*, `scene.md`).
   smaller, and is whole where something hides it, fainter there. The line lies outside of it and is made
   of how far the nearest pixel of it is (`outlined.slang`). With nothing outlined nothing of this runs
   (`what_is_outlined_has_a_line_around_all_of_it_and_a_fainter_one_where_it_is_hidden`).
+- **A video over the whole screen is `Showing::Footage`** (`video.md`): a `Footage` holds its last still, four halves in
+  the working space, and `screened.slang` draws it with bars into the working picture the pattern is drawn into, so it is
+  developed for the display as the world is and an interface lies over it all the same
+  (`footage_fills_the_screen_as_far_as_its_shape_lets_it_and_is_shown_as_any_light`).
 - **`Sheets` are its pictures**, put up whole whenever they change, and one that is asked for and not
   there is `NoSuchSheet`.
 - **`Layer` draws it in two passes**: the pieces into a picture of their own, and that over the
@@ -729,7 +733,9 @@ replaced in the middle of play stalls nothing. A command buffer waits on the sam
   frames that read what was there and before the next, and nobody waits
   (`what_is_written_between_two_frames_is_seen_by_those_after_and_not_by_those_before`). It has memory of its own and
   is no stretch of a heap, whose chunks are bound on the lane of the loads. A sheet of an interface, put up in the
-  middle of a frame, goes the same way (`finish_among_the_frames`). Waiting on a busy card held a stroke up for 250 ms;
+  middle of a frame, goes the same way (`finish_among_the_frames`), and so does a still of a video: a `Footage`, or a
+  texture of a parcel painted again in place (`World::repaint`, which writes the parcel's materials anew,
+  `a_texture_painted_again_glows_as_its_new_texels_say`). Waiting on a busy card held a stroke up for 250 ms;
   its worst frame is 12.
 - **Loads finished together are one** (`takes_along`, `Loader::parcels`): each of its own waits twice for the card, once
   for its structures and once for their compacting.

@@ -22,6 +22,7 @@ members = [
     "crates/laurus-scene",
     "crates/laurus-script",
     "crates/laurus-shader",
+    "crates/laurus-video",
     "crates/laurus-vk",
     "crates/laurus-wayland",
     "crates/xtask"
@@ -119,6 +120,7 @@ laurus-runtime = { version = "0.1.0", path = "crates/laurus-runtime" }
 laurus-scene = { version = "0.1.0", path = "crates/laurus-scene" }
 laurus-script = { version = "0.1.0", path = "crates/laurus-script" }
 laurus-shader = { version = "0.1.0", path = "crates/laurus-shader" }
+laurus-video = { version = "0.1.0", path = "crates/laurus-video" }
 laurus-vk = { version = "0.1.0", path = "crates/laurus-vk" }
 laurus-wayland = { version = "0.1.0", path = "crates/laurus-wayland" }
 serde = { version = "1.0.230", default-features = false, features = ["derive", "std"] }
@@ -126,6 +128,12 @@ serde_json = { version = "1.0.157", default-features = false, features = ["std"]
 png = { version = "0.18.1", default-features = false }
 pipewire = { version = "0.10.1", default-features = false, features = ["v0_3_49"] }
 rapier3d-f64 = { version = "0.36.1", default-features = false, features = ["dim3", "f64", "std"] }
+rav1d = {
+    git = "https://github.com/memorysafety/rav1d",
+    rev = "1cdd04065421c51acf1900a5fbb03dcd4da344ed",
+    default-features = false,
+    features = ["bitdepth_8", "bitdepth_16"]
+}
 rayon = { version = "1.12.0", default-features = false }
 rhai = {
     version = "1.27.0",
@@ -138,7 +146,7 @@ rustix = { version = "1.1.6", default-features = false, features = ["std", "even
 symphonia = {
     version = "0.6.1",
     default-features = false,
-    features = ["flac", "mp3", "ogg", "opt-simd", "pcm", "vorbis", "wav"]
+    features = ["flac", "mkv", "mp3", "ogg", "opt-simd", "pcm", "vorbis", "wav"]
 }
 symphonia-opus = { version = "0.1.3", default-features = false }
 tracing = { version = "0.1.45", default-features = false, features = ["std"] }
@@ -183,6 +191,12 @@ opt-level = 3
 opt-level = 3
 
 [profile.dev.package.laurus-fuzz]
+opt-level = 3
+
+[profile.dev.package.laurus-video]
+opt-level = 3
+
+[profile.dev.package.rav1d]
 opt-level = 3
 
 [profile.dev.package.basisu]

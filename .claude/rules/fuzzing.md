@@ -55,6 +55,8 @@ bytes, reading text as a value), so **a new decoder fails the gate until it has 
 no file is listed with. A decoder that makes none of those calls goes unseen: add its call to `READS`, and
 its file to the list.
 
+- **A video is tried whole and in its parts** (`laurus-video/src/fuzzed.rs`): a file of any bytes is opened, rolled,
+  decoded and converted under a small cap on pixels, or refused, and a sequence header of any bytes is read or refused.
 - What is left out is vouched for by a digest (AMD's libraries once they are loaded), given by the person or the system
   itself, made by our own build, or letters that any bytes will do for.
 - **The editor is looked at like the rest**, in `fuzzed` modules beside the readers: what it remembers of its own

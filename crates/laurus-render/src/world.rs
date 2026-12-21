@@ -25,6 +25,7 @@ use crate::{
     crowd::{Bed, BedId, Sprig, Written},
     error::{Error, Result},
     fitting::{Fitting, WHOLE, levels_shed, size_after},
+    footage::FOOTAGE,
     gpu::Gpu,
     ground::{Ground, Look},
     shaders,
@@ -1136,6 +1137,37 @@ impl World {
         self.changes += 1;
 
         Ok(())
+    }
+
+    pub fn repaint(
+        &mut self,
+        ParcelId(id): ParcelId,
+        (TextureId { index, .. }, size, halves): (TextureId, Size, &[u8]),
+        with: &[Material],
+    ) -> Result<()> {
+        if !self
+            .parcels
+            .get(&id)
+            .is_some_and(|contents| (index as usize) < contents.textures.len())
+        {
+            return Err(Error::NotOfThisWorld { index });
+        }
+
+        let mut load = Load::new(&self.device);
+
+        let texture = load.texture(&Pixels {
+            format: FOOTAGE,
+            size,
+            levels: &[halves],
+        })?;
+
+        load.finish_among_the_frames()?;
+
+        if let Some(contents) = self.parcels.get_mut(&id) {
+            contents.textures[index as usize] = texture;
+        }
+
+        self.redress(ParcelId(id), with)
     }
 
     pub fn room(&self) -> Room {

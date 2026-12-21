@@ -1,3 +1,4 @@
+mod coded;
 mod description;
 mod gamut;
 mod hued;
@@ -8,6 +9,7 @@ pub mod spectrum;
 mod transfer;
 
 pub use crate::{
+    coded::{Coded, Curve, Mixing, REFERENCE_WHITE_NITS, Range},
     description::{ImageDescription, Luminances, Volume},
     gamut::Gamut,
     hued::Hued,

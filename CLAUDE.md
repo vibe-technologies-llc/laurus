@@ -25,6 +25,7 @@ Rules live in `.claude/rules/` and load where their `paths:` match:
 | `editor.md` | `laurus-editor` | the document and its deeds, the frame of the editor, the toolkit and what it is drawn by, the viewport and its handles, how the editor is tested and looked at |
 | `git.md` | `laurus-git`, git in `laurus-editor` | a project's repository: what changed, committing, moving the working files, pulling and pushing and over what, the Git pane |
 | `sound.md` | `laurus-audio`, `laurus-pipewire`, `laurus-runtime`, `scenes` | the mixer and its real-time rules, what a place does to a sound, sounds in a world, the PipeWire sink, the hosted server sound tests run in |
+| `video.md` | `laurus-video`, videos in `laurus-color`, `laurus-audio`, `laurus-render`, `laurus-runtime` | WebM read and AV1 decoded in pure Rust, colour from the stream's tags, a film rolled on a thread, the picture following the sound, over the whole screen or on a sheet, scripts |
 | `net.md` | `laurus-net`, the network in `laurus-runtime` and `laurus` | the network: datagrams and the Noise handshake, cookies, the link and its channels, a rendezvous and its relay, a world told to who joined it and what they hold played there under their number |
 | `platform.md` | `laurus-platform`, `laurus-wayland`, `laurus-evdev`, `laurus-input` | the platform seam (the pumped window, sizes and scale, events, physical keys), pads and the players who have them, the native Wayland client and why libwayland stays, protocols, the hosted compositor window tests run in, Windows later |
 
@@ -93,6 +94,7 @@ laurus-editor     bin: the editor, egui drawn through the renderer's overlay
   │     ├── laurus-net        the network: a sealed protocol over UDP, its channels, a rendezvous
   │     │                     and a relay; reaches no other workspace crate
   │     ├── laurus-pipewire   Linux: the PipeWire sink
+  │     ├── laurus-video      WebM read, AV1 decoded by rav1d, frames turned into working light
   │     ├── laurus-script     the scripting seam over the scene's parts, rhai behind it
   │     ├── laurus-wayland    Linux: the Wayland client filling the platform seam
   │     ├── laurus-evdev      Linux: gamepads from the kernel's event devices

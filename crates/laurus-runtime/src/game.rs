@@ -33,6 +33,7 @@ use crate::{
     askers::Askers,
     course::{self, FillsTheScreen, Kept, Wished},
     error::{Error, Result},
+    films::{self, Video},
     holdings::{Holding, Holdings},
     interface::{
         self, Chosen, Easing, Following, Going, INTERFACE, KEYBOARD, Keyboard, LastPress, Pointing,
@@ -216,6 +217,7 @@ impl Default for Game {
                 .with::<Person>()
                 .with::<Script>()
                 .with::<Sound>()
+                .with::<Video>()
                 .with::<Motion>()
                 .with::<Over>()
                 .with::<Gait>()
@@ -252,6 +254,7 @@ impl Default for Game {
         world.resource_mut::<Scripts>().also_know(net::VERBS);
         world.resource_mut::<Scripts>().also_know(motion::VERBS);
         world.resource_mut::<Scripts>().also_know(interface::VERBS);
+        world.resource_mut::<Scripts>().also_know(films::VERBS);
         frame.configure_sets(
             (
                 Phase::Sense,

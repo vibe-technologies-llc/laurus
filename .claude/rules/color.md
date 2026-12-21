@@ -61,6 +61,9 @@ display loses colour until the last step.
   what the file says (an ICC profile, a cICP tag, EXR chromaticities) and otherwise from the
   format's convention (glTF base colour and emission are sRGB). Hans read only EXR
   chromaticities and took everything else for sRGB.
+- **A video's colour is what its stream says** (`Coded`, `video.md`): primaries, curve, matrix and range from its
+  codes, converted into the working space as each frame is decoded, its reference white on working white, whether it
+  is SDR, PQ or HLG. A code we do not know refuses the video; it is never taken for sRGB.
 - **Data is not colour.** A normal, roughness or mask texture has no colour space and is never
   converted.
 - **A texture's colour is converted into the working space once**, in the shader that samples

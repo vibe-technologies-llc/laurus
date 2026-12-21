@@ -11,6 +11,7 @@ pub enum Hook {
     Told,
     Joins,
     Leaves,
+    Ends,
 }
 
 const SECONDS: &[(&str, Takes)] = &[("seconds", Takes::Number)];
@@ -18,7 +19,7 @@ const OTHER: &[(&str, Takes)] = &[("other", Takes::Entity)];
 const PLAYER: &[(&str, Takes)] = &[("player", Takes::Number)];
 
 impl Hook {
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 10] = [
         Self::Begins,
         Self::ComesBack,
         Self::EachFrame,
@@ -28,6 +29,7 @@ impl Hook {
         Self::Told,
         Self::Joins,
         Self::Leaves,
+        Self::Ends,
     ];
 
     pub const fn name(self) -> &'static str {
@@ -41,6 +43,7 @@ impl Hook {
             Self::Told => "told",
             Self::Joins => "joins",
             Self::Leaves => "leaves",
+            Self::Ends => "ends",
         }
     }
 
@@ -51,6 +54,7 @@ impl Hook {
             Self::Touches | Self::LetsGo => OTHER,
             Self::Told => &[("what", Takes::Text), ("with_it", Takes::Anything)],
             Self::Joins | Self::Leaves => PLAYER,
+            Self::Ends => &[("video", Takes::Entity)],
         }
     }
 
@@ -82,6 +86,10 @@ impl Hook {
             }
 
             Self::Leaves => "Called when a player leaves, but never the first.",
+
+            Self::Ends => {
+                "Called when a video ends, is stopped or is taken away, with that video; one that loops never ends."
+            }
         }
     }
 
@@ -110,6 +118,7 @@ impl Hook {
 
             Self::Joins => "fn joins(player) {\n    print(`player ${player} joins`);\n}",
             Self::Leaves => "fn leaves(player) {\n    print(`player ${player} leaves`);\n}",
+            Self::Ends => "fn ends(video) {\n    print(`${video.id} is over`);\n}",
         }
     }
 

@@ -33,7 +33,8 @@ const NOTHING_BENT: f32 = 1e-3;
 
 const EFFECTS: &str = "effects";
 
-pub const GROUPS: [&str; 4] = [EFFECTS, "music", "voices", "ambience"];
+pub const CUTSCENES: &str = "cutscenes";
+pub const GROUPS: [&str; 5] = [EFFECTS, "music", "voices", "ambience", CUTSCENES];
 
 laurus_scene::part! {
     "sound" => Sound {
@@ -94,7 +95,7 @@ pub struct Sounds {
     written_again: Receiver<String>,
 }
 
-struct Recorded(files::Opened);
+pub(crate) struct Recorded(files::Opened);
 
 impl Read for Recorded {
     fn read(&mut self, into: &mut [u8]) -> io::Result<usize> {
@@ -118,7 +119,7 @@ impl MediaSource for Recorded {
     }
 }
 
-fn recorded_at(path: &Path) -> io::Result<Box<dyn MediaSource>> {
+pub(crate) fn recorded_at(path: &Path) -> io::Result<Box<dyn MediaSource>> {
     Ok(Box::new(Recorded(files::opened(path)?)))
 }
 

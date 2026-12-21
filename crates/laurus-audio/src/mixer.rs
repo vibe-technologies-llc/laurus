@@ -13,6 +13,7 @@ use crate::{
     limiter::Limiter,
     reverb::Reverb,
     speakers::{Gains, MOST_SPEAKERS, Speakers},
+    whereabouts::Whereabouts,
 };
 
 const FADES_OVER: f32 = 0.012;
@@ -79,6 +80,7 @@ struct Voice {
 pub struct Mixer {
     orders: Consumer<Order>,
     finished: Producer<Finished>,
+    whereabouts: Arc<Whereabouts>,
     voices: [Option<Voice>; MOST_VOICES],
     heads: Box<[Head]>,
     kernel: Kernel,
@@ -121,6 +123,13 @@ impl Source {
         match self {
             Self::Clip { clip, .. } => clip.channels(),
             Self::Flow(flow) => flow.channels(),
+        }
+    }
+
+    fn seconds(&self) -> Option<f64> {
+        match self {
+            Self::Clip { clip, at, .. } => Some(at / f64::from(clip.rate())),
+            Self::Flow(flow) => flow.seconds(),
         }
     }
 
@@ -432,10 +441,15 @@ impl Room {
 }
 
 impl Mixer {
-    pub(crate) fn new(orders: Consumer<Order>, finished: Producer<Finished>) -> Self {
+    pub(crate) fn new(
+        orders: Consumer<Order>,
+        finished: Producer<Finished>,
+        whereabouts: Arc<Whereabouts>,
+    ) -> Self {
         Self {
             orders,
             finished,
+            whereabouts,
             voices: [const { None }; MOST_VOICES],
             heads: (0..MOST_VOICES).map(|_| Head::new()).collect(),
             kernel: Kernel::new(),
@@ -509,6 +523,13 @@ impl Mixer {
                 if voice.course != Course::IsDone {
                     voice.mixed(head, &self.kernel, &self.room, &mut block, &mut to_the_room);
                 }
+
+                let seconds = match voice.course {
+                    Course::Sounds => voice.source.seconds(),
+                    Course::RingsOut { .. } | Course::IsDone => None,
+                };
+
+                self.whereabouts.tells(slot, voice.turn, seconds);
 
                 if voice.course == Course::IsDone && !self.finished.is_full() {
                     let gone = held.take().map(|voice| Finished {

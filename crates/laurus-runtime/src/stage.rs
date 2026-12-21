@@ -23,9 +23,9 @@ use laurus_color::Primaries;
 use laurus_physics::Forms;
 use laurus_platform::Size;
 use laurus_render::{
-    Area, Clouds, Cone, Crowd, Exposure, Fog, Form, Found, Gpu, Lamp, Likeness, LikenessId, Lit,
-    Moon, Murk, Outlined, Outlines, Overlay, Placings, Reveal, Scene, Sky, Stars, View, Wind,
-    World,
+    Area, Clouds, Cone, Crowd, Exposure, Fog, Footage, Form, Found, Gpu, Lamp, Likeness,
+    LikenessId, Lit, Moon, Murk, Outlined, Outlines, Overlay, Placing, Placings, Reveal, Scene,
+    Sky, Stars, View, Wind, World,
 };
 use laurus_scene::{
     self as scene, Clock, Id, Known, Lighting, Name, Registry, Spot, Standing, Unfolded, Value,
@@ -42,6 +42,7 @@ use crate::{
     bindings::{BindingFiles, bound_as_this_person_likes},
     course::{Kept, Wish, Wished},
     error::{Error, Result},
+    films::{Films, Video},
     game::{Bound, Game, Revealed, Seat},
     interface::Screen,
     models::{METERED, Models, Named, Needed, light_of},
@@ -147,6 +148,7 @@ pub struct Stage {
     terrains: Terrains,
     strewing: Strewing,
     waters: Waters,
+    films: Films,
     angle_of_a_pixel: f32,
     scripts: ScriptFiles,
     pub(crate) sounds: Sounds,
@@ -571,6 +573,7 @@ impl Stage {
 
         tidings.progress.steps_on();
 
+        let films = Films::within(roots.clone(), gpu);
         let mut stage = Self {
             world,
             game,
@@ -588,6 +591,7 @@ impl Stage {
             terrains,
             strewing,
             waters: Waters::default(),
+            films,
             angle_of_a_pixel: ANGLE_OF_A_PIXEL_UNTIL_SEEN,
             scripts,
             sounds,
@@ -663,6 +667,7 @@ impl Stage {
                 .terrains
                 .reach_of(entity)
                 .or_else(|| self.waters.reach_of(entity))
+                .or_else(|| self.films.reach_of(entity))
                 .or_else(of_its_model)
                 .or_else(of_its_murk)?,
         })
@@ -1243,6 +1248,13 @@ impl Stage {
 
         self.brings_the_ground();
 
+        let plays = !self.is_still();
+
+        if plays {
+            self.films
+                .follow_until_all_is_here(&mut self.game.world, &mut self.world);
+        }
+
         if a_posture_is_lacking(&mut self.game.world) {
             if self.is_still() {
                 self.game.stand();
@@ -1309,12 +1321,18 @@ impl Stage {
         );
         self.waters.follow(&mut self.game.world, &mut self.world);
 
+        let plays = !self.is_still();
+
+        self.films
+            .follow(&mut self.game.world, &mut self.world, passed, plays);
+
         let Self {
             game,
             models,
             terrains,
             strewing,
             waters,
+            films,
             angle_of_a_pixel,
             shown,
             pointed_out,
@@ -1333,7 +1351,17 @@ impl Stage {
             .colours
             .extend(pointed_out.of.iter().map(|(_, colour)| *colour));
 
-        shown.placed.follow(world, models, (terrains, waters));
+        let mut standing_screens =
+            world.query_filtered::<(Entity, &Standing), (With<Video>, Without<Afar>)>();
+
+        let screens: Vec<(Entity, Placing)> = standing_screens
+            .iter(world)
+            .filter_map(|(entity, standing)| Some((entity, films.stood(entity, standing)?)))
+            .collect();
+
+        shown
+            .placed
+            .follow(world, models, (terrains, waters, &screens));
         shown.lamps.extend(shown.placed.lamps());
 
         for (entity, outline) in all_that_hangs_from(world, pointed_out) {
@@ -1408,6 +1436,7 @@ impl Stage {
 
         if mem::take(&mut self.falls_silent) {
             self.sounds.fall_silent(desk.as_deref_mut());
+            self.films.fall_silent(desk.as_deref_mut());
         }
 
         self.sounds.read_again_what_was_written_again();
@@ -1424,6 +1453,8 @@ impl Stage {
 
         let volume = self.preview.map_or(1.0, |preview| preview.volume);
 
+        self.films
+            .hear(&mut self.game.world, desk.as_deref_mut(), &ears, volume);
         self.sounds
             .hear(&mut self.game.world, desk, ears, really_passed, volume);
     }
@@ -1435,6 +1466,7 @@ impl Stage {
             With<scene::Terrain>,
             With<scene::Water>,
             With<scene::Strewn>,
+            With<Video>,
         )>>();
 
         standing
@@ -1448,6 +1480,10 @@ impl Stage {
 
     pub(crate) fn watched(&self) -> Option<View> {
         watched(&self.game.world)
+    }
+
+    pub fn footage_on_screen(&self) -> Option<&Footage> {
+        self.films.on_screen()
     }
 
     pub fn points_out(&mut self, pointed_out: PointedOut) {

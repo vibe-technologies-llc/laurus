@@ -16,6 +16,8 @@ mod entry;
 mod error;
 #[cfg(target_os = "linux")]
 mod export;
+#[cfg(target_os = "linux")]
+mod films;
 #[cfg(all(test, target_os = "linux"))]
 mod fuzzed;
 #[cfg(target_os = "linux")]
@@ -122,6 +124,7 @@ pub use crate::{
     course::{Kept, Makes, Wish, Wished},
     error::{Error, Result},
     export::{ADDED, Exported, LICENCES, exported, packed_beside},
+    films::{Playhead, Video},
     game::{Asked, Bound, Fixed, Game, Phase, Plugin, Revealed, Seat, Taped},
     held::Held,
     holdings::Holding,

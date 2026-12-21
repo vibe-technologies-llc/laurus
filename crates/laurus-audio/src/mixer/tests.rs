@@ -2,6 +2,7 @@ use std::{f32::consts::TAU, sync::Arc};
 
 use glam::{DVec3, Vec3};
 
+use super::Block;
 use crate::{
     Bands, Clip, Desk, Ears, Echoes, Heard, HeardThrough, MOST_VOICES, Mixer, Piece, RATE, Seat,
     Sounding, Speakers, desk_and_mixer,
@@ -420,4 +421,29 @@ fn a_sound_sent_to_a_room_rings_on_after_it_ends_and_one_sent_nowhere_does_not()
 
     assert!(in_a_room > 1e-3, "{in_a_room}");
     assert!(nowhere < 1e-9, "{nowhere}");
+}
+
+#[test]
+fn where_a_voice_is_heard_is_told_as_it_is_mixed_and_not_once_it_is_gone() {
+    let clip = tone(24_000, 220.0, 2.0);
+    let (mut desk, mut mixer) = desk_and_mixer();
+
+    let voice = desk
+        .begin(&Piece::Clip(clip), 0.5, false, everywhere())
+        .expect("a voice");
+    let before = desk.heard_at(voice);
+
+    heard(&mut mixer, 12_000, 2);
+
+    let after_a_quarter = desk.heard_at(voice).expect("where it is heard");
+
+    heard(&mut mixer, 96_000, 2);
+    desk.tidy();
+
+    assert_eq!(before, None);
+    assert!(
+        (after_a_quarter - 0.75).abs() < 2.0 * Block::FRAMES as f64 / f64::from(RATE),
+        "{after_a_quarter}"
+    );
+    assert_eq!(desk.heard_at(voice), None);
 }

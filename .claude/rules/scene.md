@@ -204,7 +204,7 @@ sound output, mesh and terrain collision assets and travel between regions stay 
 
 - **What a project needs is gathered once, for both** (`Gathered`, `gathered.rs`): `exported` packs it and
   `laurus cook [project]` (`cooked_ahead`, `cook.rs`) cooks what of it is cooked, so a part that names another kind of file
-  is added to `files_asked_for` and both know of it. A ground's pictures are cooked by what each is for, which
+  is added to `files_asked_for` and both know of it, as a video's file is. A ground's pictures are cooked by what each is for, which
   `pictures_of` says to them and to the terrain alike.
 - **Nothing is left to cook when it is opened** (`a_project_cooked_ahead_is_opened_with_nothing_left_to_cook`), and
   a second cook makes nothing. One that fails is said, stops nothing, and the command ends with an error.

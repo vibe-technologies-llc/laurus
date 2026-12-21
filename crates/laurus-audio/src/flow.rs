@@ -40,6 +40,9 @@ pub struct Flow {
     form: Form,
     within: [[f32; 2]; TAPS],
     share: f64,
+    from: f64,
+    passed: u64,
+    wraps_at: Option<f64>,
     has_begun: bool,
     past_the_end: usize,
 }
@@ -135,6 +138,9 @@ impl Reel {
             form,
             within: [[0.0; 2]; TAPS],
             share: 0.0,
+            from: from.max(0.0),
+            passed: 0,
+            wraps_at: loops.then_some(self.lasts.as_secs_f64()),
             has_begun: false,
             past_the_end: 0,
         })
@@ -213,6 +219,13 @@ impl Flow {
         self.within[tap]
     }
 
+    pub fn seconds(&self) -> Option<f64> {
+        let seconds = self.from + (self.passed as f64 + self.share) / f64::from(self.form.rate);
+
+        self.has_begun
+            .then(|| self.wraps_at.map_or(seconds, |lasts| seconds % lasts))
+    }
+
     pub fn begins(&mut self) -> bool {
         if self.has_begun {
             return true;
@@ -257,6 +270,7 @@ impl Flow {
 
         while self.share >= 1.0 && self.past_the_end < TAPS {
             self.share -= 1.0;
+            self.passed += 1;
             self.within.copy_within(1.., 0);
             self.within[TAPS - 1] = self.pulled();
         }

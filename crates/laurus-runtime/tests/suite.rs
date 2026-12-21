@@ -2,6 +2,7 @@
 
 mod cooking;
 mod exporting;
+mod films;
 #[path = "../../laurus-wayland/tests/hosted.rs"]
 mod hosted;
 mod joints;

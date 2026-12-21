@@ -206,10 +206,10 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 ## Cutscenes and video
 
-- [L] **Video**: AV1 in WebM, decoded on the graphics card through Vulkan Video where the device offers it (RADV does)
-  and by a pure-Rust decoder otherwise; Opus and FLAC sound beside it through the mixer, the picture kept in step with
-  the sound; played over the whole screen as a cutscene or on a surface in the world; its colour read from its tags and
-  managed as every picture is (`color.md`).
+- [L] **AV1 on the graphics card**: Vulkan Video's AV1 decode where a device offers it (RADV does), a queue for it asked
+  for when the device is made, its pictures turned into working light by a compute pass rather than on the processor,
+  and rav1d kept where it is missing (`video.md`). Until then every video is decoded and converted on threads of the
+  processor, and how large a video that keeps up with is still to be measured.
 - [M] **Subtitles**: WebVTT beside a video or a sound of a scene, timed to it, shown in the game's own words with the size
   a person asks for, chosen by language, and switched on or off in Settings.
 - [L] **Cutscenes on a timeline**: cameras, motions, sounds, subtitles and video laid along a time in the editor, and

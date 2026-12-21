@@ -18,6 +18,7 @@ mod section;
 mod speakers;
 #[cfg(test)]
 mod wave;
+mod whereabouts;
 
 pub use symphonia::core::io::MediaSource;
 

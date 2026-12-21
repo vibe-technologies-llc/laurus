@@ -113,6 +113,10 @@ const LOBBIES: &[&str] =
 const KEYS: &[&str] = &["a_key_of_any_bytes_is_a_key_or_refused"];
 const DIFFS: &[&str] = &["a_diff_of_any_two_files_gives_back_each_as_it_was_around_what_changed"];
 const REPORTS_OF_A_PUSH: &[&str] = &["what_a_remote_reports_of_any_push_is_read_whole_or_refused"];
+const FILMS: &[&str] = &[
+    "a_film_of_any_bytes_is_shown_or_refused",
+    "a_sequence_of_any_bytes_is_read_or_refused",
+];
 
 const DECODERS: &[(&str, Answer<'static, Why>)] = &[
     ("laurus-asset/src/block.rs", TriedBy(TEXTURES)),
@@ -281,6 +285,9 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
     ("laurus-shader/src/build.rs", LeftOut(MadeByOurBuild)),
     ("laurus-shader/src/slangc.rs", LeftOut(MadeByOurBuild)),
     ("laurus-shader/src/spirv.rs", LeftOut(MadeByOurBuild)),
+    ("laurus-video/src/decoding.rs", TriedBy(FILMS)),
+    ("laurus-video/src/reading.rs", TriedBy(FILMS)),
+    ("laurus-video/src/sequence.rs", TriedBy(FILMS)),
     (
         "laurus-vk/src/compiled.rs",
         TriedBy(&["pipelines_stored_as_any_bytes_are_what_was_written_or_compiled_again"]),

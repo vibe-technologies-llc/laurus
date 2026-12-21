@@ -7,6 +7,8 @@ use crate::{
 };
 
 const A_TONE: &[u8] = include_bytes!("../../tests/tone.opus");
+const OPUS_FILM: &[u8] = include_bytes!("../../../laurus-video/tests/opus.webm");
+const FLAC_FILM: &[u8] = include_bytes!("../../../laurus-video/tests/flac.mkv");
 const CHANNELS: usize = 2;
 const PACKED_WITH_A_COUNT: u8 = 3;
 const ONE_FRAME_AND_PADDING: u8 = 0x41;
@@ -366,5 +368,48 @@ fn an_opus_file_of_packets_gone_wrong_is_an_error_or_a_sound() {
             recording.written(),
             most
         ));
+    }
+}
+
+#[test]
+fn the_sound_of_a_film_is_heard_whichever_codec_it_is_kept_in() {
+    let crossings = |clip: &Clip| {
+        (1..clip.frames())
+            .filter(|frame| (clip.sample(frame - 1, 0) < 0.0) != (clip.sample(*frame, 0) < 0.0))
+            .count()
+    };
+
+    let tone_hertz = 480.0;
+    let made_to_last = Duration::from_millis(500);
+
+    for (bytes, extension, rate, channels) in [
+        (OPUS_FILM, "webm", 48_000, 2),
+        (FLAC_FILM, "mkv", 16_000, 1),
+    ] {
+        let clip = Clip::read(bytes.to_vec(), Some(extension)).expect("the sound of a film");
+        let expected_crossings = 2.0 * tone_hertz * clip.lasts().as_secs_f64();
+
+        assert_eq!(clip.rate(), rate);
+        assert_eq!(clip.channels(), channels);
+        assert!(
+            clip.lasts() >= made_to_last,
+            "{extension} lasts {:?}",
+            clip.lasts()
+        );
+        assert!(
+            clip.lasts() < made_to_last + Duration::from_millis(30),
+            "{extension} lasts {:?}",
+            clip.lasts()
+        );
+        assert!(
+            clip.strength() > 0.05,
+            "{extension} is as weak as {}",
+            clip.strength()
+        );
+        assert!(
+            (crossings(&clip) as f64 - expected_crossings).abs() < expected_crossings * 0.05,
+            "{extension} crosses {} times",
+            crossings(&clip)
+        );
     }
 }

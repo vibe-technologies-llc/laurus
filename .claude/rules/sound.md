@@ -31,8 +31,8 @@ for them (`Sink`, in `laurus-pipewire`).
   heard from the front pair where there is one, however many stand behind.
 - **A sound is a `Piece`: a `Clip` read whole, or a `Reel` read as it is heard.** What says it lasts
   half a minute or more is a `Reel`; what is shorter, or does not say, is a `Clip`, capped in bytes
-  and at a quarter of an hour. Both read WAV, FLAC, Ogg Vorbis, Ogg Opus and MP3 (`Decoding`), in one or
-  two channels, and are heard as the same samples from anywhere in them and round their end
+  and at a quarter of an hour. Both read WAV, FLAC, Ogg Vorbis, Ogg Opus, MP3 and the Opus or FLAC of a WebM or
+  Matroska video (`Decoding`), in one or two channels, and are heard as the same samples from anywhere in them and round their end
   (`music_is_heard_as_the_same_sound_read_whole_is_from_anywhere_in_it_and_round_its_end`).
 - **What opens a sound is given to it** (`Piece::read_through`, `Opens`), since a file may be in a pack
   (`asset.md`) and the mixer knows nothing of assets. A `Reel` keeps it and opens the file again for each
@@ -48,7 +48,9 @@ for them (`Sink`, in `laurus-pipewire`).
   scale from what it is read whole, it is the same after 0.4 s, and speech takes up to a second.
 - **What an encoder put around an Opus sound is cut off in `Decoding`** (`LeftToTrim`), as neither the Ogg
   reader nor the decoder does it: the samples its header says to skip, and those past the count its last
-  page gives. Places are counted from the first sample heard, wherever the file's own count begins, so a
+  page gives, each counted in the container's own ticks (milliseconds in Matroska, samples in Ogg) and turned into
+  frames (`the_sound_of_a_film_is_heard_whichever_codec_it_is_kept_in`). A container that says how long the whole
+  lasts and nothing of its track is taken at its word, so a long video's sound is a `Reel`. Places are counted from the first sample heard, wherever the file's own count begins, so a
   loop closes exactly (`what_opus_puts_around_a_sound_is_never_heard_wherever_its_count_begins`). The gain in
   the header is the decoder's doing.
 - **A seek in Opus never lands on the last page.** The Ogg reader takes the padding there for sound and
@@ -128,7 +130,10 @@ for them (`Sink`, in `laurus-pipewire`).
 - **What a scene names is read before it opens**; what a script names later is read on a thread of
   its own and is heard when it is there. One that is missing or makes no sense is said once and is
   over at once.
-- **A sound is of a `group`** (`GROUPS`: effects, music, voices, ambience), and a person sets how loud
+- **The mixer tells where each voice is** (`Desk::heard_at`): once a block, in seconds of its source, through atomics a
+  slot each (`Whereabouts`), which is what a video's picture follows (`video.md`,
+  `where_a_voice_is_heard_is_told_as_it_is_mixed_and_not_once_it_is_gone`).
+- **A sound is of a `group`** (`GROUPS`: effects, music, voices, ambience, cutscenes), and a person sets how loud
   each is and all of them together (`Volumes`, a resource of the world). What is heard goes by the
   square of it, so half way along a slider sounds about half as loud, and it counts before the loudest
   are chosen, so what is turned off takes no voice.

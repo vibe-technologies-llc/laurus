@@ -251,6 +251,12 @@ pub enum Error {
         #[source]
         source: laurus_audio::Error,
     },
+    #[error("the video {} cannot be played", path.display())]
+    Film {
+        path: PathBuf,
+        #[source]
+        source: laurus_video::Error,
+    },
     #[error("a script cannot be run")]
     Script {
         #[source]

@@ -1,0 +1,856 @@
+use std::{
+    collections::{BTreeMap, HashMap},
+    sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel},
+    thread::sleep,
+    time::{Duration, Instant},
+};
+
+use bevy_ecs::{
+    component::Component,
+    entity::Entity,
+    query::Without,
+    world::{World as Entities, WorldId},
+};
+use glam::{DVec3, Vec3};
+use laurus_audio::{Bands, Desk, Ears, Piece, Sounding, VoiceId};
+use laurus_core::{Besides, Coding, Corner, Grid};
+use laurus_platform::Size;
+use laurus_render::{
+    ColoursIn, Finish, Footage, Gpu, Material, MeshId, ParcelId, Placing, Shape, Stillness, Texels,
+    TextureId, Textured, World,
+};
+use laurus_scene::{Clock, Kind, Part, Standing};
+use laurus_script::{Call, Gives, Hook, Refusal, Refuses, Said, Takes, Verb, scripts_answer};
+use laurus_video::{Film, Rolling, Still};
+
+use crate::{
+    error::{Error, Result},
+    preferences::Volumes,
+    regions::Afar,
+    roots::Roots,
+    sound::{CUTSCENES, GROUPS, recorded_at},
+};
+
+const TWO_TRIANGLES: [u32; 6] = [0, 1, 2, 0, 2, 3];
+const BLACK: [u8; 4] = [0, 0, 0, u8::MAX];
+const ROUGHNESS_OF_A_SCREEN: f32 = 0.2;
+const LONGEST_WAIT_FOR_A_FILM: Duration = Duration::from_secs(10);
+const LOOKS_AGAIN_AFTER: Duration = Duration::from_millis(1);
+const VIDEO: (&str, Takes) = ("video", Takes::Entity);
+
+laurus_scene::part! {
+    "video" => Video {
+        file: String = String::new(), Kind::Text;
+        plays: bool = true, Kind::Flag;
+        paused: bool = false, Kind::Flag;
+        loops: bool = false, Kind::Flag;
+        fills_the_screen: bool = true, Kind::Flag;
+        wide: f32 = 1.6, Kind::number(0.01, 1000.0, "m");
+        nits: f32 = 200.0, Kind::number(0.0, 10_000.0, "nits");
+        decibels: f32 = 0.0, Kind::number(-100.0, 60.0, "dB");
+        group: String = CUTSCENES.to_owned(), Kind::OneOf(&GROUPS);
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Component)]
+pub struct Playhead {
+    pub seconds: f64,
+    pub sought: Option<f64>,
+}
+
+#[derive(Clone)]
+struct Opened {
+    film: Film,
+    sound: Option<Piece>,
+}
+
+type WasOpened = (String, Option<Opened>);
+
+enum Held {
+    Opening,
+    Here(Opened),
+    Missing,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Asked {
+    wide: f32,
+    nits: f32,
+    size: [u32; 2],
+}
+
+struct Surface {
+    asked: Asked,
+    half: Vec3,
+    mesh: MeshId,
+    parcel: ParcelId,
+    texture: TextureId,
+    material: Material,
+}
+
+struct Playing {
+    file: String,
+    opened: Opened,
+    rolling: Rolling,
+    seconds: f64,
+    ends_at: f64,
+    voice: Option<VoiceId>,
+    sound_is_over: bool,
+    has_shown: bool,
+}
+
+#[derive(Clone)]
+struct Wanted {
+    entity: Entity,
+    video: Video,
+    at: Option<DVec3>,
+}
+
+pub struct Films {
+    roots: Roots,
+    held: HashMap<String, Held>,
+    says: Sender<WasOpened>,
+    said: Receiver<WasOpened>,
+    of: Option<WorldId>,
+    playing: BTreeMap<Entity, Playing>,
+    surfaces: BTreeMap<Entity, Surface>,
+    leaving: Vec<VoiceId>,
+    footage: Footage,
+    on_screen: Option<Entity>,
+}
+
+const REFUSES: &[Refuses] = &[Refuses::Gone, Refuses::Without];
+
+pub const VERBS: &[Verb] = &[
+    Verb {
+        name: "play_video",
+        takes: &[VIDEO],
+        gives: Gives::Nothing,
+        refuses: REFUSES,
+        says: "Plays a video from where it stands, or goes on with it where it was paused.",
+        example: "let screen = make();\n\nscreen.video = #{ plays: false };\nplay_video(screen);",
+        does: |world, call| {
+            changed(world, call, |video| {
+                video.plays = true;
+                video.paused = false;
+            })
+        },
+    },
+    Verb {
+        name: "pause_video",
+        takes: &[VIDEO],
+        gives: Gives::Nothing,
+        refuses: REFUSES,
+        says: "Holds a video and its sound where they are.",
+        example: "let screen = make();\n\nscreen.video = #{};\npause_video(screen);",
+        does: |world, call| changed(world, call, |video| video.paused = true),
+    },
+    Verb {
+        name: "stop_video",
+        takes: &[VIDEO],
+        gives: Gives::Nothing,
+        refuses: REFUSES,
+        says: "Stops a video, puts it back to its start and calls ends.",
+        example: "let screen = make();\n\nscreen.video = #{};\nstop_video(screen);",
+        does: |world, call| changed(world, call, |video| video.plays = false),
+    },
+    Verb {
+        name: "seek_video",
+        takes: &[VIDEO, ("seconds", Takes::Number)],
+        gives: Gives::Nothing,
+        refuses: REFUSES,
+        says: "Sends a video to a place in seconds, its picture and its sound together.",
+        example: "let screen = make();\n\nscreen.video = #{};\nseek_video(screen, 12.5);",
+        does: |world, call| {
+            let entity = with_a_video(world, call)?;
+            let seconds = call.number(1)?;
+
+            let mut entity = world.entity_mut(entity);
+
+            let mut playhead = entity.get::<Playhead>().copied().unwrap_or_default();
+
+            playhead.sought = Some(if seconds.is_finite() {
+                seconds.max(0.0)
+            } else {
+                0.0
+            });
+            entity.insert(playhead);
+
+            Ok(Said::Nothing)
+        },
+    },
+    Verb {
+        name: "video_at",
+        takes: &[VIDEO],
+        gives: Gives::Number,
+        refuses: REFUSES,
+        says: "Where a video stands in seconds, or where it was just sent.",
+        example: "let screen = make();\n\nscreen.video = #{};\nprint(video_at(screen));",
+        does: |world, call| {
+            let entity = with_a_video(world, call)?;
+
+            let playhead = world.get::<Playhead>(entity).copied().unwrap_or_default();
+
+            Ok(Said::Number(playhead.sought.unwrap_or(playhead.seconds)))
+        },
+    },
+];
+
+fn with_a_video(world: &Entities, call: &Call<'_>) -> std::result::Result<Entity, Refusal> {
+    let entity = call.entity(0)?;
+
+    if world.get_entity(entity).is_err() {
+        return Err(Refusal::Gone);
+    }
+
+    if world.get::<Video>(entity).is_none() {
+        return Err(Refusal::Without { part: Video::NAME });
+    }
+
+    Ok(entity)
+}
+
+fn changed(
+    world: &mut Entities,
+    call: &Call<'_>,
+    change: impl FnOnce(&mut Video),
+) -> std::result::Result<Said, Refusal> {
+    let entity = with_a_video(world, call)?;
+
+    if let Some(mut video) = world.get_mut::<Video>(entity) {
+        change(&mut video);
+    }
+
+    Ok(Said::Nothing)
+}
+
+fn opened(roots: &Roots, file: &str) -> Result<Opened> {
+    let path = roots.found(file)?;
+
+    let film = Film::open(&path, recorded_at).map_err(|source| Error::Film {
+        path: path.clone(),
+        source,
+    })?;
+    let sound = Piece::read_through(&path, recorded_at)
+        .inspect_err(|error| {
+            tracing::info!(
+                error = error as &dyn std::error::Error,
+                file,
+                "a video is shown without its sound"
+            );
+        })
+        .ok();
+
+    Ok(Opened { film, sound })
+}
+
+fn opened_or_said(roots: &Roots, file: &str) -> Option<Opened> {
+    opened(roots, file)
+        .inspect(|opened| tracing::info!(file, film = ?opened.film, "opened a video"))
+        .inspect_err(|error| {
+            tracing::error!(
+                error = error as &dyn std::error::Error,
+                file,
+                "a video is left out"
+            );
+        })
+        .ok()
+}
+
+fn stops(entities: &mut Entities, entity: Entity, ended: &mut Vec<Entity>) {
+    if let Some(mut video) = entities.get_mut::<Video>(entity) {
+        video.plays = false;
+    }
+
+    ended.push(entity);
+}
+
+fn half_of(asked: Asked) -> Vec3 {
+    let [width, height] = asked.size.map(|side| side.max(1) as f32);
+
+    Vec3::new(asked.wide, asked.wide * height / width, 0.0) * 0.5
+}
+
+fn screen_of(texture: TextureId, nits: f32) -> Material {
+    Material {
+        colour: Textured {
+            factor: [0.0, 0.0, 0.0, 1.0],
+            texture: None,
+        },
+        finish: Finish::MetalAndRoughness {
+            metalness: 0.0,
+            roughness: ROUGHNESS_OF_A_SCREEN,
+            texture: None,
+        },
+        nits: Textured {
+            factor: Vec3::splat(nits),
+            texture: Some(texture),
+        },
+        colours_in: ColoursIn::Working,
+        ..Material::default()
+    }
+}
+
+fn made(asked: Asked, world: &mut World) -> laurus_render::Result<Surface> {
+    let half = half_of(asked);
+    let grid = Grid {
+        centre: [0.0; 3],
+        half: half.max_element(),
+    };
+
+    let corners: Vec<u8> = [[-1.0, -1.0], [1.0, -1.0], [1.0, 1.0], [-1.0, 1.0]]
+        .into_iter()
+        .flat_map(|[x, y]: [f32; 2]| {
+            let position = half * Vec3::new(x, y, 0.0);
+
+            grid.packed(&Corner {
+                position: position.to_array(),
+                normal: Vec3::Z.to_array(),
+                tangent: [1.0, 0.0, 0.0, 1.0],
+                at: [(x + 1.0) * 0.5, (1.0 - y) * 0.5],
+            })
+        })
+        .collect();
+    let mut loader = world.loader();
+
+    let texture = loader.texture(&Texels {
+        coding: Coding::FourBytes,
+        size: Size {
+            width: 1,
+            height: 1,
+        },
+        levels: &[BLACK.to_vec()],
+    })?;
+    let material = screen_of(texture, asked.nits);
+    let dressed = loader.material(&material)?;
+    let mesh = loader.mesh(&Shape {
+        grid,
+        corners: &corners,
+        indices: &TWO_TRIANGLES,
+        material: dressed,
+        holds: &[],
+        besides: Besides::NOTHING,
+    })?;
+    let parcel = world.take_in(loader.parcel()?)?;
+
+    Ok(Surface {
+        asked,
+        half,
+        mesh,
+        parcel,
+        texture,
+        material,
+    })
+}
+
+fn sounding(wanted: &Wanted, ears: &Ears) -> Sounding {
+    Sounding {
+        at: wanted.at.unwrap_or(ears.at),
+        decibels: wanted.video.decibels,
+        pitch: 1.0,
+        across: wanted.video.wide * 0.5,
+        is_everywhere: wanted.video.fills_the_screen || wanted.at.is_none(),
+        comes_nearer: 0.0,
+        passes: Bands::OPEN,
+        bent: None,
+        sent: 0.0,
+    }
+}
+
+impl Playing {
+    fn rolled(file: &str, opened: Opened, from: f64) -> Result<Self> {
+        let rolling = opened.film.rolls(from).map_err(|source| Error::Film {
+            path: opened.film.path().to_owned(),
+            source,
+        })?;
+
+        Ok(Self {
+            file: file.to_owned(),
+            ends_at: opened.film.lasts().unwrap_or(0.0),
+            opened,
+            rolling,
+            seconds: from,
+            voice: None,
+            sound_is_over: false,
+            has_shown: false,
+        })
+    }
+
+    fn rolls_again_from(&mut self, from: f64, leaving: &mut Vec<VoiceId>) -> Result<()> {
+        let again = Self::rolled(&self.file, self.opened.clone(), from)?;
+
+        leaving.extend(self.voice.take());
+        *self = again;
+
+        Ok(())
+    }
+
+    fn has_ended(&mut self) -> bool {
+        self.rolling.has_ended() && self.seconds >= self.ends_at
+    }
+
+    fn ends_at_the_latest(&mut self, still: &Still) {
+        self.ends_at = self.ends_at.max(still.seconds + still.lasts);
+        self.has_shown = true;
+    }
+}
+
+impl Films {
+    pub fn within(roots: Roots, gpu: &Gpu) -> Self {
+        let (says, said) = channel();
+
+        Self {
+            roots,
+            held: HashMap::new(),
+            says,
+            said,
+            of: None,
+            playing: BTreeMap::new(),
+            surfaces: BTreeMap::new(),
+            leaving: Vec::new(),
+            footage: Footage::new(gpu),
+            on_screen: None,
+        }
+    }
+
+    pub const fn on_screen(&self) -> Option<&Footage> {
+        match self.on_screen {
+            Some(_) => Some(&self.footage),
+            None => None,
+        }
+    }
+
+    pub fn reach_of(&self, entity: Entity) -> Option<[Vec3; 2]> {
+        let half = self.surfaces.get(&entity)?.half;
+
+        Some([-half, half])
+    }
+
+    pub fn stood(&self, entity: Entity, standing: &Standing) -> Option<Placing> {
+        let surface = self.surfaces.get(&entity)?;
+
+        Some(Placing {
+            whose: u64::from(entity.index_u32()) << 32,
+            mesh: surface.mesh,
+            turned: standing.turned,
+            at: standing.at,
+            pose: None,
+            stillness: Stillness::Moves,
+        })
+    }
+
+    fn takes_what_was_opened(&mut self) {
+        while let Ok((file, opened)) = self.said.try_recv() {
+            self.held
+                .insert(file, opened.map_or(Held::Missing, Held::Here));
+        }
+    }
+
+    fn opened(&mut self, file: &str) -> Option<Opened> {
+        match self.held.get(file) {
+            Some(Held::Here(opened)) => Some(opened.clone()),
+            Some(Held::Opening | Held::Missing) => None,
+
+            None => {
+                let (roots, says, file) = (self.roots.clone(), self.says.clone(), file.to_owned());
+
+                self.held.insert(file.clone(), Held::Opening);
+                rayon::spawn(move || {
+                    let opened = opened_or_said(&roots, &file);
+
+                    says.send((file, opened)).ok();
+                });
+
+                None
+            }
+        }
+    }
+
+    fn forgets_another_world(&mut self, entities: &Entities, world: &mut World) {
+        let of = entities.id();
+
+        if self.of.is_some_and(|was| was != of) {
+            self.leaving
+                .extend(self.playing.values_mut().filter_map(|one| one.voice.take()));
+            self.playing.clear();
+
+            for (_, surface) in std::mem::take(&mut self.surfaces) {
+                world.let_go(surface.parcel);
+            }
+        }
+
+        self.of = Some(of);
+    }
+
+    fn wanted(entities: &mut Entities) -> Vec<Wanted> {
+        let mut videos =
+            entities.query_filtered::<(Entity, &Video, Option<&Standing>), Without<Afar>>();
+
+        videos
+            .iter(entities)
+            .map(|(entity, video, standing)| Wanted {
+                entity,
+                video: video.clone(),
+                at: standing.map(|standing| standing.at),
+            })
+            .collect()
+    }
+
+    pub fn follow(
+        &mut self,
+        entities: &mut Entities,
+        world: &mut World,
+        passed: Duration,
+        plays: bool,
+    ) {
+        self.forgets_another_world(entities, world);
+        self.takes_what_was_opened();
+
+        let wanted = Self::wanted(entities);
+        let clock = entities
+            .get_resource::<Clock>()
+            .copied()
+            .unwrap_or_default();
+        let mut ended = Vec::new();
+
+        let is_wanted = |entity: Entity, playing: &Playing| {
+            wanted.iter().any(|one| {
+                one.entity == entity && plays && one.video.plays && one.video.file == playing.file
+            })
+        };
+
+        let gone: Vec<Entity> = self
+            .playing
+            .iter()
+            .filter(|(entity, playing)| !is_wanted(**entity, playing))
+            .map(|(entity, _)| *entity)
+            .collect();
+
+        for entity in gone {
+            if let Some(mut playing) = self.playing.remove(&entity) {
+                self.leaving.extend(playing.voice.take());
+            }
+
+            ended.push(entity);
+        }
+
+        for one in wanted.iter().filter(|one| plays && one.video.plays) {
+            self.follows_one(entities, one, (passed, &clock), &mut ended);
+        }
+
+        self.follows_the_surfaces(&wanted, world);
+        self.shows(entities, world);
+
+        for entity in ended {
+            self.ends(entities, entity);
+        }
+    }
+
+    fn follows_one(
+        &mut self,
+        entities: &mut Entities,
+        one: &Wanted,
+        (passed, clock): (Duration, &Clock),
+        ended: &mut Vec<Entity>,
+    ) {
+        if one.video.file.is_empty() {
+            return;
+        }
+
+        let mut playhead = entities
+            .get::<Playhead>(one.entity)
+            .copied()
+            .unwrap_or_default();
+
+        if !self.playing.contains_key(&one.entity) {
+            let Some(opened) = self.opened(&one.video.file) else {
+                if matches!(self.held.get(&one.video.file), Some(Held::Missing)) {
+                    stops(entities, one.entity, ended);
+                }
+
+                return;
+            };
+            let from = playhead.sought.take().unwrap_or(playhead.seconds);
+
+            match Playing::rolled(&one.video.file, opened, from) {
+                Ok(playing) => {
+                    self.playing.insert(one.entity, playing);
+                }
+
+                Err(error) => {
+                    tracing::error!(
+                        error = &error as &dyn std::error::Error,
+                        "a video cannot be rolled"
+                    );
+                    stops(entities, one.entity, ended);
+
+                    return;
+                }
+            }
+        }
+
+        let Some(playing) = self.playing.get_mut(&one.entity) else {
+            return;
+        };
+
+        if let Some(sought) = playhead.sought.take()
+            && let Err(error) = playing.rolls_again_from(sought, &mut self.leaving)
+        {
+            tracing::error!(
+                error = &error as &dyn std::error::Error,
+                "a video cannot be sought"
+            );
+        }
+
+        let is_held = one.video.paused || !one.video.fills_the_screen && clock.is_paused;
+
+        if is_held {
+            self.leaving.extend(playing.voice.take());
+        } else if playing.has_shown || !playing.rolling.waits_for_its_first() {
+            playing.seconds += if one.video.fills_the_screen {
+                passed.as_secs_f64()
+            } else {
+                clock.passed.as_secs_f64()
+            };
+        }
+
+        if playing.has_ended() {
+            if let Some(error) = playing.rolling.take_failure() {
+                tracing::error!(
+                    error = &error as &dyn std::error::Error,
+                    "a video breaks off"
+                );
+            }
+
+            if one.video.loops && playing.has_shown {
+                if let Err(error) = playing.rolls_again_from(0.0, &mut self.leaving) {
+                    tracing::error!(
+                        error = &error as &dyn std::error::Error,
+                        "a video cannot begin again"
+                    );
+                }
+            } else {
+                self.leaving.extend(playing.voice.take());
+                self.playing.remove(&one.entity);
+                stops(entities, one.entity, ended);
+
+                return;
+            }
+        }
+
+        playhead.seconds = playing.seconds;
+        entities.entity_mut(one.entity).insert(playhead);
+    }
+
+    fn follows_the_surfaces(&mut self, wanted: &[Wanted], world: &mut World) {
+        let asked: BTreeMap<Entity, Asked> = wanted
+            .iter()
+            .filter(|one| !one.video.fills_the_screen && one.at.is_some())
+            .map(|one| {
+                let size = match self.held.get(&one.video.file) {
+                    Some(Held::Here(opened)) => opened.film.size(),
+                    _ => [1, 1],
+                };
+
+                (
+                    one.entity,
+                    Asked {
+                        wide: one.video.wide,
+                        nits: one.video.nits,
+                        size,
+                    },
+                )
+            })
+            .collect();
+
+        for (_, gone) in self.surfaces.extract_if(.., |entity, surface| {
+            asked.get(entity) != Some(&surface.asked)
+        }) {
+            world.let_go(gone.parcel);
+        }
+
+        for (entity, asked) in asked {
+            if self.surfaces.contains_key(&entity) {
+                continue;
+            }
+
+            match made(asked, world) {
+                Ok(surface) => {
+                    self.surfaces.insert(entity, surface);
+
+                    if let Some(playing) = self.playing.get_mut(&entity) {
+                        playing.has_shown = false;
+                    }
+                }
+
+                Err(error) => tracing::error!(
+                    error = &error as &dyn std::error::Error,
+                    "a screen in the world is left out"
+                ),
+            }
+        }
+    }
+
+    fn shows(&mut self, entities: &Entities, world: &mut World) {
+        let fills_the_screen = |entity: Entity| {
+            entities
+                .get::<Video>(entity)
+                .is_some_and(|video| video.fills_the_screen)
+        };
+
+        let on_screen = self
+            .playing
+            .keys()
+            .copied()
+            .find(|entity| fills_the_screen(*entity));
+
+        if on_screen != self.on_screen {
+            self.footage.let_go();
+            self.on_screen = on_screen;
+        }
+
+        for (entity, playing) in &mut self.playing {
+            let Some(still) = playing.rolling.at(playing.seconds) else {
+                continue;
+            };
+            let size = Size {
+                width: still.size[0],
+                height: still.size[1],
+            };
+
+            playing.ends_at_the_latest(&still);
+
+            let put = if Some(*entity) == on_screen {
+                self.footage.put(size, &still.texels)
+            } else if let Some(surface) = self.surfaces.get(entity) {
+                world.repaint(
+                    surface.parcel,
+                    (surface.texture, size, &still.texels),
+                    &[surface.material],
+                )
+            } else {
+                Ok(())
+            };
+
+            if let Err(error) = put {
+                tracing::error!(
+                    error = &error as &dyn std::error::Error,
+                    "a picture of a video is not shown"
+                );
+            }
+        }
+    }
+
+    fn ends(&self, entities: &mut Entities, entity: Entity) {
+        if entities.get_entity(entity).is_err() {
+            return;
+        }
+
+        if let Some(mut playhead) = entities.get_mut::<Playhead>(entity) {
+            *playhead = Playhead::default();
+        }
+
+        scripts_answer(entities, Hook::Ends, &[Said::Entity(entity)]);
+    }
+
+    pub fn hear(
+        &mut self,
+        entities: &mut Entities,
+        desk: Option<&mut Desk>,
+        ears: &Ears,
+        volume: f32,
+    ) {
+        let Some(desk) = desk else {
+            self.leaving.clear();
+
+            return;
+        };
+
+        for voice in self.leaving.drain(..) {
+            desk.leave(voice);
+        }
+
+        let volumes = entities
+            .get_resource::<Volumes>()
+            .copied()
+            .unwrap_or_default();
+        let wanted = Self::wanted(entities);
+
+        for one in &wanted {
+            let Some(playing) = self.playing.get_mut(&one.entity) else {
+                continue;
+            };
+            let Some(sound) = &playing.opened.sound else {
+                continue;
+            };
+
+            if one.video.paused || playing.sound_is_over || !playing.has_shown {
+                continue;
+            }
+
+            let heard = ears
+                .hear(&sounding(one, ears))
+                .quieted(volumes.share(&one.video.group) * volume * volume);
+
+            match playing.voice {
+                None => playing.voice = desk.begin(sound, playing.seconds, false, heard),
+
+                Some(voice) if desk.is_heard(voice) => {
+                    desk.hear(voice, heard);
+
+                    if let Some(at) = desk.heard_at(voice) {
+                        playing.seconds = at;
+                    }
+                }
+
+                Some(_) => {
+                    playing.voice = None;
+                    playing.sound_is_over = true;
+                }
+            }
+        }
+    }
+
+    pub fn fall_silent(&mut self, desk: Option<&mut Desk>) {
+        self.leaving
+            .extend(self.playing.values_mut().filter_map(|one| one.voice.take()));
+
+        if let Some(desk) = desk {
+            for voice in self.leaving.drain(..) {
+                desk.leave(voice);
+            }
+        }
+    }
+
+    pub fn follow_until_all_is_here(&mut self, entities: &mut Entities, world: &mut World) {
+        let began = Instant::now();
+
+        while began.elapsed() < LONGEST_WAIT_FOR_A_FILM {
+            self.follow(entities, world, Duration::ZERO, true);
+
+            let is_opening = self.held.values().any(|held| matches!(held, Held::Opening));
+            let is_rolling_up = self
+                .playing
+                .values_mut()
+                .any(|playing| !playing.has_shown && !playing.rolling.has_ended());
+
+            if !is_opening && !is_rolling_up {
+                return;
+            }
+
+            match self.said.recv_timeout(LOOKS_AGAIN_AFTER) {
+                Ok((file, opened)) => {
+                    self.held
+                        .insert(file, opened.map_or(Held::Missing, Held::Here));
+                }
+
+                Err(RecvTimeoutError::Timeout | RecvTimeoutError::Disconnected) => {
+                    sleep(LOOKS_AGAIN_AFTER);
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

@@ -131,12 +131,19 @@ impl LeftToTrim {
         self,
         samples: &mut Vec<f32>,
         channels: usize,
-        begins: Timestamp,
-        padding: Ticks,
+        (begins, padding): (Timestamp, Ticks),
+        frames_a_tick: f64,
     ) -> Timestamp {
         let frames = samples.len() / channels;
-        let frames_in =
-            |ticks: Ticks| usize::try_from(ticks.get()).map_or(frames, |n| n.min(frames));
+        let frames_in = |ticks: Ticks| {
+            let counted = (ticks.get() as f64 * frames_a_tick).round();
+
+            if counted < frames as f64 {
+                counted as usize
+            } else {
+                frames
+            }
+        };
 
         let until = frames - frames_in(padding);
         let early = self.is_heard_from.duration_from(begins).unwrap_or_default();
@@ -146,7 +153,9 @@ impl LeftToTrim {
         samples.truncate(until * channels);
         samples.drain(..from * channels);
 
-        self.heard_at(begins.saturating_add(Ticks::from(from as u64)))
+        let trimmed = (from as f64 / frames_a_tick).round() as u64;
+
+        self.heard_at(begins.saturating_add(Ticks::from(trimmed)))
     }
 }
 
@@ -194,13 +203,21 @@ impl Decoding {
         }
 
         let left_to_trim = (codec.codec == CODEC_ID_OPUS).then(|| LeftToTrim::of(track));
-        let lasts = track
+        let lasts_of_the_track = track
             .time_base
             .zip(match left_to_trim {
                 Some(left) => left.lasts(),
                 None => track.duration,
             })
-            .and_then(|(ticks, lasts)| ticks.calc_duration(lasts))
+            .and_then(|(ticks, lasts)| ticks.calc_duration(lasts));
+        let lasts_of_the_whole = format
+            .media_info()
+            .time_base
+            .zip(format.media_info().duration)
+            .and_then(|(ticks, lasts)| ticks.calc_duration(lasts));
+
+        let lasts = lasts_of_the_track
+            .or(lasts_of_the_whole)
             .and_then(|lasts| Duration::try_from_secs_f64(lasts.as_secs_f64()).ok());
         let decoder = CODECS
             .make_audio_decoder(codec, &AudioDecoderOptions::default())
@@ -265,8 +282,16 @@ impl Decoding {
 
             heard.copy_to_vec_interleaved(into);
 
+            let frames_a_tick = self.ticks.map_or(1.0, |ticks| {
+                f64::from(form.rate) * f64::from(ticks.numer.get()) / f64::from(ticks.denom.get())
+            });
             let begins = self.left_to_trim.map_or(begins, |left| {
-                left.trims(into, form.channels, begins, packet.trim_end)
+                left.trims(
+                    into,
+                    form.channels,
+                    (begins, packet.trim_end),
+                    frames_a_tick,
+                )
             });
 
             return Ok(Some(

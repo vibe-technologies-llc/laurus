@@ -9,6 +9,7 @@ use crate::{
     flow::{Opens, Reel},
     heard::{Echoes, Heard},
     mixer::{HeardThrough, Mixer, Source},
+    whereabouts::Whereabouts,
 };
 
 const MOST_BYTES_READ_WHOLE: u64 = 256 << 20;
@@ -115,6 +116,7 @@ pub struct Desk {
     orders: Producer<Order>,
     finished: Consumer<Finished>,
     slots: [Slot; MOST_VOICES],
+    whereabouts: Arc<Whereabouts>,
     heard_through: HeardThrough,
     echoes: Echoes,
 }
@@ -122,16 +124,18 @@ pub struct Desk {
 pub fn desk_and_mixer() -> (Desk, Mixer) {
     let (orders, obeyed) = RingBuffer::new(MOST_ORDERS);
     let (gone, finished) = RingBuffer::new(MOST_FINISHED);
+    let whereabouts = Arc::new(Whereabouts::new());
 
     (
         Desk {
             orders,
             finished,
             slots: [Slot::default(); MOST_VOICES],
+            whereabouts: whereabouts.clone(),
             heard_through: HeardThrough::default(),
             echoes: Echoes::default(),
         },
-        Mixer::new(obeyed, gone),
+        Mixer::new(obeyed, gone, whereabouts),
     )
 }
 
@@ -206,6 +210,12 @@ impl Desk {
         let slot = self.slots[voice.slot];
 
         slot.is_taken && slot.turn == voice.turn
+    }
+
+    pub fn heard_at(&self, voice: VoiceId) -> Option<f64> {
+        self.whereabouts
+            .of(voice.slot, voice.turn)
+            .filter(|_| self.is_heard(voice))
     }
 
     pub fn tidy(&mut self) {

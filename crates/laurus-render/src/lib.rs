@@ -12,6 +12,7 @@ mod encoding;
 mod error;
 mod eye;
 mod fitting;
+mod footage;
 mod glare;
 mod gpu;
 mod ground;
@@ -55,6 +56,7 @@ pub use crate::{
     error::{Error, Result},
     eye::{Effort, Eye, Lit, Shot, Traced, Turns},
     fitting::Fitting,
+    footage::Footage,
     gpu::Gpu,
     ground::{Covered, Ground, Look, MOST_COVERS},
     likeness::{Likeness, LikenessId},

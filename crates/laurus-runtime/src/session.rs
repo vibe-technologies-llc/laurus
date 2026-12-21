@@ -1101,20 +1101,24 @@ impl Session {
 
                 outlines = stage.outlines();
 
-                Showing::World(Box::new(Seen {
-                    world: &stage.world,
-                    eye: &mut playing.eye,
-                    shot: Shot {
-                        scene: stage.scene_seen_from(view.position),
-                        view,
-                        effort: stage.fixed_quality(),
-                        size: self.renderer.size(),
-                        since_the_last: passed,
-                        reveals: stage.revealed(),
-                    },
-                    points_at: overseen.asks_what_is_at,
-                    sights: &sights,
-                }))
+                if let Some(footage) = stage.footage_on_screen() {
+                    Showing::Footage(footage)
+                } else {
+                    Showing::World(Box::new(Seen {
+                        world: &stage.world,
+                        eye: &mut playing.eye,
+                        shot: Shot {
+                            scene: stage.scene_seen_from(view.position),
+                            view,
+                            effort: stage.fixed_quality(),
+                            size: self.renderer.size(),
+                            since_the_last: passed,
+                            reveals: stage.revealed(),
+                        },
+                        points_at: overseen.asks_what_is_at,
+                        sights: &sights,
+                    }))
+                }
             }
         };
 

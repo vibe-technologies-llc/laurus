@@ -29,7 +29,7 @@ fn each_frame(seconds) {
 - **What a script is called with is a `Hook`**: `begins` once, `comes_back` in its place when a saved game is
   loaded (its variables are already what they were), `each_frame` and `each_step` with the
   seconds, `touches` and `lets_go` with the other entity, `told` with what `tell` or `after` said, `joins` and `leaves` with a
-  player's number. A
+  player's number, `ends` with a video that ended, was stopped or was taken away (`video.md`). A
   hook written to take another number of things is an error, never silence, since rhai finds a
   function by its name and its arity.
 - **What is declared at the top with `let` is what the script keeps**, for each entity its own, from

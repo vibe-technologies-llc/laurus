@@ -94,7 +94,7 @@ impl Placed {
         &mut self,
         entities: &mut Entities,
         models: &Models,
-        (terrains, waters): (&Terrains, &Waters),
+        (terrains, waters, screens): (&Terrains, &Waters, &[(Entity, Placing)]),
     ) {
         let of = entities.id();
 
@@ -103,7 +103,7 @@ impl Placed {
         }
 
         self.follow_the_models(entities, models);
-        self.follow_the_sheets(entities, terrains, waters);
+        self.follow_the_sheets(entities, (terrains, waters, screens));
     }
 
     fn follow_the_models(&mut self, entities: &mut Entities, models: &Models) {
@@ -259,7 +259,11 @@ impl Placed {
         self.lit.remove(&entity);
     }
 
-    fn follow_the_sheets(&mut self, entities: &mut Entities, terrains: &Terrains, waters: &Waters) {
+    fn follow_the_sheets(
+        &mut self,
+        entities: &mut Entities,
+        (terrains, waters, screens): (&Terrains, &Waters, &[(Entity, Placing)]),
+    ) {
         let mut standing_terrains =
             entities.query_filtered::<(Entity, &Standing), (With<Terrain>, Without<Afar>)>();
         let mut standing_waters =
@@ -280,6 +284,10 @@ impl Placed {
 
         for (entity, standing) in standing_waters.iter(entities) {
             stands(entity, &mut waters.stood(entity, standing).into_iter());
+        }
+
+        for (entity, placing) in screens {
+            stands(*entity, &mut [placing.clone()].into_iter());
         }
 
         for mut slots in stood.into_values() {

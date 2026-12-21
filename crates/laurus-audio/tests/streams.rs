@@ -11,7 +11,9 @@ use std::{
 };
 
 use glam::{DVec3, Vec3};
-use laurus_audio::{Bands, Clip, Desk, Ears, Heard, Mixer, Piece, Sounding, desk_and_mixer};
+use laurus_audio::{
+    Bands, Clip, Desk, Ears, Heard, Mixer, Piece, RATE as MIXED, Sounding, VoiceId, desk_and_mixer,
+};
 
 use crate::{ogg::Recording, wave::wave};
 
@@ -115,12 +117,13 @@ fn block(mixer: &mut Mixer) -> Vec<f32> {
     samples
 }
 
-fn first_heard(piece: &Piece, from: f64, loops: bool) -> (Desk, Vec<f32>) {
+fn first_heard(piece: &Piece, from: f64, loops: bool) -> (Desk, VoiceId, Vec<f32>) {
     let (mut desk, mut mixer) = desk_and_mixer();
     let began = Instant::now();
     let mut heard = Vec::new();
 
-    desk.begin(piece, from, loops, everywhere())
+    let voice = desk
+        .begin(piece, from, loops, everywhere())
         .expect("a voice");
 
     while heard.len() < FRAMES_COMPARED * SPEAKERS {
@@ -135,7 +138,7 @@ fn first_heard(piece: &Piece, from: f64, loops: bool) -> (Desk, Vec<f32>) {
         }
     }
 
-    (desk, heard)
+    (desk, voice, heard)
 }
 
 fn farthest(one: &[f32], other: &[f32]) -> f32 {
@@ -160,13 +163,26 @@ fn music_is_heard_as_the_same_sound_read_whole_is_from_anywhere_in_it_and_round_
         assert_eq!(music.lasts(), Duration::from_secs(LASTS.into()));
 
         for from in [1.25, 20.031_25, f64::from(LASTS) - 0.05] {
-            let (_, streamed) = first_heard(&music, from, true);
-            let (_, read) = first_heard(&whole, from, true);
+            let (streaming, streamed_voice, streamed) = first_heard(&music, from, true);
+            let (reading, read_voice, read) = first_heard(&whole, from, true);
 
             let strays_by = farthest(&streamed[SPEAKERS * 64..], &read[SPEAKERS * 64..]);
+            let heard_at = [
+                streaming.heard_at(streamed_voice),
+                reading.heard_at(read_voice),
+            ]
+            .map(|at| at.expect("where the voice is heard"));
+            let should_be = (from + FRAMES_COMPARED as f64 / f64::from(MIXED)) % f64::from(LASTS);
 
             assert!(read.iter().any(|sample| sample.abs() > 0.05));
             assert!(strays_by < 0.01, "{form} from {from}: {strays_by}");
+            assert!(
+                heard_at
+                    .iter()
+                    .all(|at| (at - should_be).abs()
+                        < 2.0 * FRAMES_OF_A_BLOCK as f64 / f64::from(MIXED)),
+                "{form} from {from}: {heard_at:?} against {should_be}"
+            );
         }
     }
 }

@@ -23,6 +23,7 @@ laurus-platform.workspace = true
 laurus-render.workspace = true
 laurus-scene.workspace = true
 laurus-script.workspace = true
+laurus-video.workspace = true
 parking_lot.workspace = true
 png.workspace = true
 rayon.workspace = true
