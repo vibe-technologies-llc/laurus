@@ -1,0 +1,387 @@
+use bevy_ecs::{entity::Entity, world::World};
+use laurus_scene::{Id, Known, Registry, Scene, Value};
+
+use super::{LacksAStyle, MOST_STYLES_RESTED_ON};
+use crate::{
+    interface::Interface,
+    laid::Rect,
+    parts::{Bar, Button, Panel, Picture, Style, Wears, Words},
+};
+
+const SIZE: [u32; 2] = [1920, 1080];
+const TWO_THAT_WEAR: &str = r#"laurus = "scene"
+version = 1
+
+[entities.plain]
+style = {}
+panel = { within = 20.0, opacity = 1.0, colour = [0.5, 0.0, 0.0] }
+words = { size = 40.0, colour = [0.0, 1.0, 0.0], says = "never shown" }
+
+[entities.box]
+style = { rests_on = "plain" }
+panel = { stands = "top-left", wide = 300.0, high = 100.0, colour = [0.0, 0.0, 0.5] }
+
+[entities.first]
+wears = { style = "box" }
+panel = {}
+
+[entities.second]
+wears = { style = "box" }
+panel = { stands = "bottom-right", wide = 200.0 }
+"#;
+
+fn registry() -> Registry {
+    Registry::default()
+        .with::<Panel>()
+        .with::<Words>()
+        .with::<Bar>()
+        .with::<Picture>()
+        .with::<Button>()
+        .with::<Style>()
+        .with::<Wears>()
+}
+
+fn world_of(scene: &str) -> World {
+    let registry = registry();
+    let mut world = World::new();
+
+    world.init_resource::<Known>();
+    Scene::read(scene, &registry)
+        .and_then(|scene| scene.spawned(&mut world, &registry))
+        .expect("a scene");
+
+    world
+}
+
+fn entity(world: &World, id: &str) -> Entity {
+    world
+        .resource::<Known>()
+        .entity(&Id::new(id).expect("an id"))
+        .expect("it is known")
+}
+
+fn ink(colour: [f32; 3], opacity: f32) -> [f32; 4] {
+    let [red, green, blue] = colour;
+
+    [red, green, blue, opacity]
+}
+
+fn laid(interface: &mut Interface, world: &mut World, id: &str) -> Option<Rect> {
+    interface.lays_out(world, SIZE, &|_| None);
+    interface.is_laid_in(entity(world, id))
+}
+
+fn colours(interface: &mut Interface) -> Vec<[f32; 4]> {
+    interface.draws(&ink);
+
+    let mut colours: Vec<[f32; 4]> = Vec::new();
+
+    for corner in &interface.drawn().corners {
+        if !colours.contains(&corner.colour) {
+            colours.push(corner.colour);
+        }
+    }
+
+    colours
+}
+
+fn sets(world: &mut World, id: &str, [part, field]: [&str; 2], value: &Value) {
+    let part = *registry().part(part).expect("a part");
+    let of = entity(world, id);
+
+    part.set(&mut world.entity_mut(of), field, value)
+        .expect("it has the part")
+        .expect("it is taken");
+}
+
+#[test]
+fn a_wearer_is_laid_by_its_style_where_it_says_nothing_itself_and_a_style_is_shown_nowhere() {
+    let mut world = world_of(TWO_THAT_WEAR);
+    let mut interface = Interface::default();
+
+    assert_eq!(
+        laid(&mut interface, &mut world, "first"),
+        Some(Rect {
+            at: [0.0, 0.0],
+            size: [300.0, 100.0]
+        })
+    );
+    assert_eq!(
+        laid(&mut interface, &mut world, "second"),
+        Some(Rect {
+            at: [1720.0, 980.0],
+            size: [200.0, 100.0]
+        })
+    );
+    assert_eq!(laid(&mut interface, &mut world, "plain"), None);
+    assert_eq!(laid(&mut interface, &mut world, "box"), None);
+    assert_eq!(colours(&mut interface), [[0.0, 0.0, 0.5, 1.0]]);
+    assert!(interface.take_what_is_newly_unworn().is_empty());
+}
+
+#[test]
+fn a_style_changed_in_one_place_changes_every_wearer_at_once_and_none_of_them_as_written() {
+    let mut world = world_of(TWO_THAT_WEAR);
+    let mut interface = Interface::default();
+    let registry = registry();
+
+    let before = Scene::of(&mut world, &registry);
+
+    laid(&mut interface, &mut world, "first");
+    sets(&mut world, "box", ["panel", "high"], &Value::Number(250.0));
+    sets(
+        &mut world,
+        "plain",
+        ["panel", "opacity"],
+        &Value::Number(0.5),
+    );
+
+    for (wearer, size) in [("first", [300.0, 250.0]), ("second", [200.0, 250.0])] {
+        let rect = laid(&mut interface, &mut world, wearer).expect("it is laid");
+        let id = Id::new(wearer).expect("an id");
+
+        assert_eq!(rect.size, size, "{wearer}");
+        assert_eq!(
+            Scene::of(&mut world, &registry).entities[&id],
+            before.entities[&id]
+        );
+    }
+
+    assert_eq!(colours(&mut interface), [[0.0, 0.0, 0.5, 0.5]]);
+}
+
+#[test]
+fn a_wearer_that_says_what_the_engine_has_unsaid_keeps_it_over_its_style() {
+    let mut world = world_of(
+        r#"laurus = "scene"
+version = 1
+
+[entities.loud]
+style = {}
+panel = { opacity = 1.0, stands = "top-left", colour = [1.0, 0.0, 0.0] }
+
+[entities.quiet]
+style = { rests_on = "loud" }
+panel = { opacity = 0.0, stands = "middle" }
+
+[entities.first]
+wears = { style = "loud" }
+panel = { wide = 100.0, high = 100.0, stands = "middle" }
+
+[entities.second]
+wears = { style = "quiet" }
+panel = { wide = 100.0, high = 100.0 }
+"#,
+    );
+    let mut interface = Interface::default();
+    let middle = [910.0, 490.0];
+
+    let first = laid(&mut interface, &mut world, "first").expect("it is laid");
+    let second = laid(&mut interface, &mut world, "second").expect("it is laid");
+
+    assert_eq!(first.at, middle);
+    assert_eq!(second.at, middle);
+    assert_eq!(
+        colours(&mut interface),
+        [[1.0, 0.0, 0.0, 1.0], [1.0, 0.0, 0.0, 0.0]]
+    );
+
+    sets(
+        &mut world,
+        "second",
+        ["panel", "stands"],
+        &Value::Text("top-left".to_owned()),
+    );
+
+    assert_eq!(
+        laid(&mut interface, &mut world, "second").map(|rect| rect.at),
+        Some([0.0; 2])
+    );
+
+    sets(
+        &mut world,
+        "quiet",
+        ["panel", "stands"],
+        &Value::Text("bottom".to_owned()),
+    );
+    sets(
+        &mut world,
+        "second",
+        ["panel", "stands"],
+        &Value::Text("middle".to_owned()),
+    );
+
+    assert_eq!(
+        laid(&mut interface, &mut world, "second").map(|rect| rect.at),
+        Some(middle)
+    );
+}
+
+#[test]
+fn what_a_wearer_is_and_not_how_it_looks_is_never_taken_from_a_style() {
+    let mut world = world_of(
+        r#"laurus = "scene"
+version = 1
+
+[entities.look]
+style = {}
+panel = { shown = false, rank = 9 }
+words = { says = "from the style", size = 50.0 }
+button = { tells = "from the style" }
+bar = { share = 0.25, thick = 30.0 }
+
+[entities.wearer]
+wears = { style = "look" }
+words = {}
+"#,
+    );
+    let mut interface = Interface::default();
+
+    let rect = laid(&mut interface, &mut world, "wearer").expect("it is laid");
+
+    assert_eq!(rect.size, [0.0; 2]);
+    assert!(!interface.takes_the_keys());
+}
+
+#[test]
+fn a_style_that_is_missing_or_none_or_rests_on_itself_is_said_once_and_its_wearer_shown_as_written()
+{
+    let mut world = world_of(
+        r#"laurus = "scene"
+version = 1
+
+[entities.one]
+style = { rests_on = "other" }
+panel = { wide = 70.0 }
+
+[entities.other]
+style = { rests_on = "one" }
+panel = { high = 80.0 }
+
+[entities.panel]
+panel = { wide = 10.0, high = 10.0 }
+
+[entities.lost]
+wears = { style = "nowhere" }
+panel = { wide = 30.0, high = 30.0 }
+
+[entities.wrong]
+wears = { style = "panel" }
+panel = { high = 40.0 }
+
+[entities.round]
+wears = { style = "one" }
+panel = {}
+
+[entities.unsaid]
+wears = {}
+panel = { wide = 5.0, high = 5.0 }
+"#,
+    );
+    let mut interface = Interface::default();
+
+    for (wearer, size) in [
+        ("lost", [30.0, 30.0]),
+        ("wrong", [0.0, 40.0]),
+        ("round", [70.0, 80.0]),
+        ("unsaid", [5.0, 5.0]),
+    ] {
+        let rect = laid(&mut interface, &mut world, wearer).expect("it is laid");
+
+        assert_eq!(rect.size, size, "{wearer}");
+    }
+
+    let mut said: Vec<_> = interface
+        .take_what_is_newly_unworn()
+        .into_iter()
+        .map(|unworn| (unworn.id.expect("an id").to_string(), unworn.lacks))
+        .collect();
+
+    said.sort_by(|(one, _), (other, _)| one.cmp(other));
+
+    assert_eq!(
+        said,
+        [
+            ("lost".to_owned(), LacksAStyle::NothingThere),
+            ("round".to_owned(), LacksAStyle::RestsOnItself),
+            ("wrong".to_owned(), LacksAStyle::NoStyle),
+        ]
+    );
+
+    laid(&mut interface, &mut world, "lost");
+
+    assert!(interface.take_what_is_newly_unworn().is_empty());
+}
+
+#[test]
+fn styles_rest_on_so_many_others_and_no_more() {
+    let deep = MOST_STYLES_RESTED_ON + 3;
+
+    let styles: String = (0..deep)
+        .map(|at| {
+            format!(
+                "[entities.style-{at}]\nstyle.rests_on = \"style-{}\"\n",
+                at + 1
+            )
+        })
+        .collect();
+    let mut world = world_of(&format!(
+        "laurus = \"scene\"\nversion = 1\n{styles}\n[entities.wearer]\nwears.style = \"style-0\"\npanel = {{ wide = 5.0 }}\n"
+    ));
+    let mut interface = Interface::default();
+
+    let rect = laid(&mut interface, &mut world, "wearer").expect("it is laid");
+    let said = interface.take_what_is_newly_unworn();
+
+    assert_eq!(rect.size, [5.0, 0.0]);
+    assert_eq!(said.len(), 1);
+    assert_eq!(said[0].lacks, LacksAStyle::RestsOnTooMany);
+}
+
+#[test]
+fn a_style_is_looked_for_beside_its_wearer_first_and_then_outward() {
+    let mut world = world_of(TWO_THAT_WEAR);
+    let mut interface = Interface::default();
+
+    let spawned = |world: &mut World, id: &str, wide: f32| {
+        world
+            .spawn((
+                Id::new(id).expect("an id"),
+                Panel {
+                    wide: Some(wide),
+                    ..Panel::default()
+                },
+            ))
+            .id()
+    };
+
+    let nearer = spawned(&mut world, "hut/box", 77.0);
+    let wearer = world
+        .spawn((
+            Id::new("hut/sign").expect("an id"),
+            Panel::default(),
+            Wears {
+                style: "box".to_owned(),
+            },
+        ))
+        .id();
+
+    world.entity_mut(nearer).insert(Style::default());
+
+    assert_eq!(
+        laid(&mut interface, &mut world, "hut/sign").map(|rect| rect.size[0]),
+        Some(77.0)
+    );
+
+    world.despawn(nearer);
+
+    assert_eq!(
+        laid(&mut interface, &mut world, "hut/sign").map(|rect| rect.size[0]),
+        Some(300.0)
+    );
+    assert!(
+        world
+            .get::<Panel>(wearer)
+            .is_some_and(|panel| panel.wide.is_none())
+    );
+}

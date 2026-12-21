@@ -37,7 +37,9 @@ spot = { inner = 20.0, outer = 45.0 }
   by its kind** (`Kind::Entity`), which is how the editor finds it as the entity gets another id; any text fits, since
   who is meant may come later. From inside a prefab the nearest of that id is meant (`may_mean_to`).
 - **Only what differs from the unsaid value is written**, so changing one is a change of format
-  and takes a step.
+  and takes a step. **The fields a part names as its `looks` are the exception**, those a style may say in its place
+  (`interface.md`): one that was said is written though it says the unsaid value, since it then stands over a style. `Spelt`
+  remembers which, beside the parts, wherever a part is read, set or copied, and an entity that said none has no `Spelt`.
 - **A part has a version of its own.** `steps` are the migrations it has had; a file says in
   `[versions]` which parts are past their first
   (`a_part_written_by_an_older_game_goes_through_every_step_since`), and `STEPS` are those of the
@@ -289,7 +291,9 @@ gone = true
 - **A prefab inside itself, more than `DEEPEST` deep or of more than a million entities is refused**
   before it is built (`what_cannot_be_placed_is_refused`).
 - **One with a `region` is there only while someone is near it** (`regions.md`).
-- **A running game places them too**: the verb `bring(scene, at)` stands one as `brought-1` and so on.
+- **A running game places them too**: the verb `bring(scene, at)` stands one as `brought-1` and so on, with changes to what is in
+  it if it is given any, and an id the prefab does not hold is refused where a scene would keep the change
+  (`script.md`; `interface.md`, *What is made many times*).
 
 ## The world and its schedule
 
@@ -335,7 +339,8 @@ gone = true
   `saves/<the project's name>/<slot>.toml` beside the library. `load` opens the scene anew, makes the
   changes to it and puts the rest back
   (`a_game_that_comes_back_goes_on_as_the_one_that_was_saved_did`), whichever scene it was saved in, so a scene
-  edited since shows its edits wherever the game had changed nothing. An entity made while playing is given an id, `made-1`, as it is saved. Who
+  edited since shows its edits wherever the game had changed nothing. An entity made while playing is given an id, `made-1`, as it is saved, and
+  what is on its way out (`goes_after`, `goes_once_eased`) is left out with all below it (`on_their_way_out`). Who
   asked is told `saved`, `not saved` or `not loaded`, with the slot; a save that makes no sense leaves the
   game going on (`a_save_that_makes_no_sense_is_refused_and_the_game_goes_on`).
 - **A save is taken on the frame and written off it.** What must see the world is copied there: every part as it is, a

@@ -1,7 +1,10 @@
 use bevy_ecs::component::{Component, Mutable};
 use toml::Table;
 
-use crate::value::{Field, Refused, Step, Value};
+use crate::{
+    spelt::Spelling,
+    value::{Field, Refused, Step, Value},
+};
 
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
 pub enum Wrong {
@@ -20,6 +23,7 @@ pub trait Part: Component<Mutability = Mutable> + Clone + Default + PartialEq {
     const NAME: &'static str;
     const SAYS: &'static str;
     const FIELDS: &'static [Field];
+    const LOOKS: &'static [&'static str] = &[];
     const STEPS: &'static [Step];
 
     fn get(&self, field: &str) -> Option<Value>;
@@ -65,6 +69,11 @@ pub trait Part: Component<Mutability = Mutable> + Clone + Default + PartialEq {
     }
 }
 
+pub trait Look: Part {
+    #[must_use]
+    fn worn_over(&self, spelt: Spelling<'_>, styles: &[(&Self, Spelling<'_>)]) -> Self;
+}
+
 pub fn refusal(fields: &'static [Field], field: &str, value: &Value) -> Result<(), Wrong> {
     let field = fields
         .iter()
@@ -87,6 +96,7 @@ macro_rules! part {
         $name:literal => $part:ident says $says:literal {
             $($field:ident: $held:ty = $unsaid:expr, $kind:expr, $field_says:literal;)*
         }
+        $(, looks: [$($look:ident),* $(,)?])?
         $(, steps: $steps:expr)?
     ) => {
         #[derive(Clone, Debug, PartialEq)]
@@ -121,6 +131,7 @@ macro_rules! part {
                     may_be_nothing: <$held as $crate::Holds>::MAY_BE_NOTHING,
                 },)*
             ];
+            $(const LOOKS: &'static [&'static str] = &[$(stringify!($look),)*];)?
             const STEPS: &'static [$crate::Step] = {
                 let _steps: &'static [$crate::Step] = &[];
                 $(let _steps: &'static [$crate::Step] = $steps;)?
@@ -155,5 +166,27 @@ macro_rules! part {
                 Ok(())
             }
         }
+
+        $(impl $crate::Look for $part {
+            fn worn_over(
+                &self,
+                spelt: $crate::Spelling<'_>,
+                styles: &[(&Self, $crate::Spelling<'_>)],
+            ) -> Self {
+                let unsaid = Self::default();
+                let mut worn = self.clone();
+
+                $(if self.$look == unsaid.$look
+                    && !spelt.has(stringify!($look))
+                    && let Some((style, _)) = styles.iter().find(|(style, spelt)| {
+                        style.$look != unsaid.$look || spelt.has(stringify!($look))
+                    })
+                {
+                    worn.$look = style.$look.clone();
+                })*
+
+                worn
+            }
+        })?
     };
 }

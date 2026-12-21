@@ -669,4 +669,4 @@ pub const VERBS: &[Verb] = &[
 ];
 
 #[cfg(test)]
-mod tests;
+pub mod tests;

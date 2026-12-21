@@ -19,6 +19,7 @@ mod project;
 mod registry;
 mod rewritten;
 mod scene;
+mod spelt;
 mod standing;
 mod tiles;
 mod value;
@@ -37,7 +38,7 @@ pub use crate::{
     manifest::{Credit, Item, Licence, Manifest, Sort, is_a_name_within},
     merge::{Alone, Conflict, Merge, Over, Settled, Stand, Whose},
     moment::{Moment, Remembered},
-    part::{Part, Wrong, refusal},
+    part::{Look, Part, Wrong, refusal},
     parts::{
         Clouds, Flat, Flipbook, Fog, Ground, Lamp, Model, Murk, Place, Region, Sky, Spot, Sprite,
         Static, Strewn, Terrain, Tilemap, View, Water, Wind,
@@ -47,6 +48,7 @@ pub use crate::{
     registry::{Registered, Registry},
     rewritten::Rewritten,
     scene::{DEEPEST, MadeFrom, Name, Parts, Scene, Strays, Unknown, Whole, Written},
+    spelt::{Spelling, Spelt},
     standing::{Between, Standing, everything_stands, remembers_where_it_was, truly_standing},
     tiles::{MOST_TILES, Tiles},
     value::{Field, Holds, Kind, Refused, Step, Value},

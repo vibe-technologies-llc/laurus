@@ -75,10 +75,10 @@ struct Rowed {
 }
 
 pub fn glyph_of(written: &Written) -> Icon {
-    const FIRST_SAID: [&str; 27] = [
-        "view", "spot", "lamp", "walker", "person", "terrain", "tilemap", "sprite", "water",
-        "strewn", "ground", "region", "video", "button", "words", "picture", "panel", "label",
-        "model", "sound", "murk", "solid", "body", "hinge", "rope", "script", "motion",
+    const FIRST_SAID: [&str; 28] = [
+        "style", "view", "spot", "lamp", "walker", "person", "terrain", "tilemap", "sprite",
+        "water", "strewn", "ground", "region", "video", "button", "words", "picture", "panel",
+        "label", "model", "sound", "murk", "solid", "body", "hinge", "rope", "script", "motion",
     ];
 
     FIRST_SAID

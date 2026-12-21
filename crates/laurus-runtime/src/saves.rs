@@ -29,6 +29,7 @@ pub use self::{
     taking::{Taken, section_of, taken},
 };
 use crate::{
+    brought::what_was_brought_is_counted_again,
     course::Kept,
     error::{Error, Result},
     game::{Bound, Seat, pace_within_bounds},
@@ -474,6 +475,7 @@ pub fn comes_back_in(world: &mut World, section: &Table) {
     }
 
     world.resource_mut::<Later>().0.extend(later);
+    what_was_brought_is_counted_again(world);
 }
 
 impl Saved {

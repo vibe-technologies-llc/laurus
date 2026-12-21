@@ -16,6 +16,7 @@ use crate::{
         Clouds, Flat, Flipbook, Fog, Ground, Lamp, Model, Murk, Place, Region, Sky, Spot, Sprite,
         Static, Strewn, Terrain, Tilemap, View, Water, Wind,
     },
+    spelt::{Spelt, is_put, is_set, is_taken, plain, written_as_spelt, written_of, written_with},
     value::{Field, Step, Value},
 };
 
@@ -29,6 +30,7 @@ pub struct Registered {
     pub name: &'static str,
     pub says: &'static str,
     pub fields: &'static [Field],
+    pub looks: &'static [&'static str],
     pub(crate) steps: &'static [Step],
     pub(crate) checked: fn(&Table) -> std::result::Result<(), Wrong>,
     plain: fn(&Table) -> Option<Table>,
@@ -55,25 +57,31 @@ impl Registered {
             name: T::NAME,
             says: T::SAYS,
             fields: T::FIELDS,
+            looks: T::LOOKS,
             steps: T::STEPS,
             checked: |table| T::read(table).map(|_| ()),
-            plain: |table| T::read(table).ok().map(|part| part.written()),
+            plain: plain::<T>,
 
             inserted: |table, entity| {
-                entity.insert(T::read(table)?);
+                is_put(entity, T::read(table)?, table);
 
                 Ok(())
             },
 
-            written: |entity| entity.get::<T>().map(Part::written),
+            written: written_of::<T>,
 
             copied: |world| {
-                let copies = of_every::<&T, _>(world, Clone::clone);
+                let copies = of_every::<(&T, Option<&Spelt>), _>(world, |(part, spelt)| {
+                    (
+                        part.clone(),
+                        spelt.map(Spelt::fields_of::<T>).unwrap_or_default(),
+                    )
+                });
 
                 Box::new(move || {
                     copies
                         .into_iter()
-                        .map(|(entity, part)| (entity, part.written()))
+                        .map(|(entity, (part, spelt))| (entity, written_as_spelt(&part, spelt)))
                         .collect()
                 })
             },
@@ -86,19 +94,25 @@ impl Registered {
 
             has: |entity| entity.contains::<T>(),
 
-            taken: |entity| {
-                entity.remove::<T>();
-            },
+            taken: is_taken::<T>,
 
             got: |entity, field| entity.get::<T>()?.get(field),
-            set: |entity, field, value| Some(entity.get_mut::<T>()?.set(field, value)),
+            set: |entity, field, value| {
+                let set = entity.get_mut::<T>()?.set(field, value);
+
+                if set.is_ok() {
+                    is_set::<T>(entity, field);
+                }
+
+                Some(set)
+            },
 
             with: |table, field, value| {
                 let mut part = T::read(table)?;
 
                 part.set(field, value)?;
 
-                Ok(part.written())
+                Ok(written_with(&part, table, field))
             },
 
             within: |table, field| T::read(table).ok()?.get(field),
@@ -115,6 +129,10 @@ impl Registered {
         written
             .keys()
             .all(|key| self.fields.iter().any(|field| field.name == key))
+    }
+
+    pub fn check(&self, written: &Table) -> std::result::Result<(), Wrong> {
+        (self.checked)(written)
     }
 
     pub fn plain(&self, table: &Table) -> Option<Table> {

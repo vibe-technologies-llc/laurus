@@ -62,7 +62,7 @@ view = {}
 ";
 
 impl Driven {
-    fn with_a_scene(named: &str, text: &str) -> Option<Self> {
+    pub(super) fn with_a_scene(named: &str, text: &str) -> Option<Self> {
         let mut driven = Self::with(named, |folder| {
             fs::write(folder.join("scene.toml"), text).expect("a scene");
         })?;

@@ -1400,6 +1400,14 @@ impl Document {
         });
     }
 
+    pub fn leaves_unsaid(&mut self, ids: &BTreeSet<Id>, part: &str, field: &str) {
+        self.with_parts_of("leave to the style", ids, |parts| {
+            if let Some(table) = parts.get_mut(part) {
+                table.remove(field);
+            }
+        });
+    }
+
     fn with_parts_of(
         &mut self,
         named: &'static str,

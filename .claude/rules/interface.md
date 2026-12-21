@@ -12,6 +12,8 @@ What a game shows over its world is entities of the scene with the parts `panel`
 (`me.words.says = "3 left"`), prefabs carry them (`scenes/menu.toml`), and they are saved and migrated
 like the rest. `laurus-interface` lays them out and draws them as triangles of one sheet; it knows
 the scene and neither the renderer nor a device. `interface.rs` of `laurus-runtime` joins the two.
+`scenes/heads-up.toml` shows what a game is played under: shares and numbers that follow a script, a compass, a name over
+an entity and numbers that rise where something was struck, every look of them from the styles of `scenes/looks.toml`.
 
 ## Player settings
 
@@ -55,6 +57,48 @@ the scene and neither the renderer nor a device. `interface.rs` of `laurus-runti
   shaping is remembered, for as long as a line is shown.
 - **What is drawn is one list on one sheet** (`Sheet`): letters, rounded corners and a white texel,
   packed on shelves. A full sheet starts over larger, and the list is drawn again.
+
+- **What hangs from the top of a prefab hangs from what that hangs from**, where the top itself shows nothing (`held_by`),
+  so a row placed in a list is laid out in the list
+  (`what_is_brought_says_what_it_was_given_and_is_laid_out_in_the_panel_it_hangs_from`).
+
+## Styles
+
+A look is written once and taken by many: a style **is an entity** with the part `style`, whose other parts say how what
+wears it looks, and `wears` names it.
+
+```toml
+[entities.look]
+from = "looks.toml"
+
+[entities.health-bar]
+wears.style = "look/health"
+panel = {}
+bar.share = 0.5
+```
+
+- **It lives in the scene, or in a file many scenes place as a prefab**, so it needs no format, no editor and no reload of its
+  own: the inspector edits it, a rename follows it, scripts change it (`let title = find("look/title");
+  title.words.size = 40.0;`) and a file written again is taken up as any prefab is. It is looked for beside its wearer first
+  and then outward, as every id is (`a_style_is_looked_for_beside_its_wearer_first_and_then_outward`), and is shown nowhere
+  itself.
+- **A style fills only what its wearer has and leaves unsaid.** The parts are the wearer's: a style with `words` gives none to
+  a wearer without them. The fields are the `looks` a part is declared with (`scene.md`): sizes, colours, fonts, how things are laid. What
+  a thing is, and what changes as a game goes on, is never taken: what words say, a share, `shown`, `rank`, what a button
+  tells (`what_a_wearer_is_and_not_how_it_looks_is_never_taken_from_a_style`).
+- **What a wearer says is its own, though it is what the engine has unsaid**: `opacity = 0.0` over a style of 0.6 is clear
+  (`a_wearer_that_says_what_the_engine_has_unsaid_keeps_it_over_its_style`). `Spelt` is what remembers it (`scene.md`). A
+  field that may be nothing cannot say nothing over a style, since nothing is how it is left unsaid.
+- **It is put on in the copy that is laid out** (`Worn`), as a followed share is, from the world each time. So a style changed while
+  edited or played changes every wearer at once, and what is authored and saved never holds a word of it
+  (`a_style_changed_in_one_place_changes_every_wearer_at_once_and_none_of_them_as_written`,
+  `a_style_changed_in_the_editor_changes_every_wearer_and_nothing_of_them_is_written`). A script reads of a part what is
+  written there, not what its style gives.
+- **A style `rests_on` another**, which says what it leaves unsaid, at most `MOST_STYLES_RESTED_ON` deep. One that is missing, is
+  no style, rests on itself or on too many is left out from there on: it is said once in the log (`Unworn`) and its wearer is
+  shown with what was found before it, or as written
+  (`a_style_that_is_missing_or_none_or_rests_on_itself_is_said_once_and_its_wearer_shown_as_written`,
+  `styles_rest_on_so_many_others_and_no_more`).
 
 ## Larger words
 
@@ -170,6 +214,31 @@ the scene and neither the renderer nor a device. `interface.rs` of `laurus-runti
   (`a_script_fades_and_moves_a_panel_over_frames_and_paused_time_holds_it`). `Easing` holds them by entity, lets go of
   those whose entity is gone, and is not saved: a game loaded shows each part as authored until a script eases it again.
   Where nothing is played, as in the editor, nothing is eased.
+
+- **An ease of what shows nothing itself is of what is nearest below it** that does (`nearest_shown`), so what `bring` gives, the top
+  of a prefab, is faded and slid as one.
+
+## What is made many times
+
+A number that rises over who was struck is a prefab brought in for each strike and let go of (`brought.rs`,
+`scenes/scripts/heads-up.rhai`).
+
+- **`bring` makes it with what is its own**: `bring("struck.toml", at, #{ number: #{ words: #{ says: "25" } } })` changes the
+  copy as an entry of a scene changes a prefab, and refuses what that would. `at` is a place, or an entity to hang from: a panel for a row of
+  a list, a figure for what goes about with it. Rows are ordered by the `rank` they are given, since `brought-10` comes before
+  `brought-2` by its id.
+- **It is let go of in one of three ways**: `remove` now, `goes_after` some seconds, or `goes_once_eased`, which waits until nothing of
+  it or below it fades, slides, grows or shakes. Both go by the game's clock, so a pause holds them
+  (`what_is_let_go_goes_after_its_seconds_or_once_it_is_eased_and_a_pause_holds_it`), and are done after
+  `the_interface_eases`, once a frame.
+- **What is on its way out is not kept by a save**, with all below it, whoever made it: a game that is loaded has no number half
+  risen, since no ease is saved, and an authored thing sent on its way is gone. What was brought and not let go of is kept as
+  anything made is (`a_save_keeps_what_was_brought_and_nothing_that_is_on_its_way_out`).
+- **No more than `MOST_BROUGHT` stand at once**, those that came back with a save counted too; the next is refused, which says
+  that something is not let go of (`no_more_are_brought_than_may_stand_at_once_until_one_of_them_goes`).
+- **Nothing is left of one that went**, and one costs about 30 microseconds from its making to its going with 300 made a
+  frame (`an_hour_of_strikes_leaves_nothing_of_them_behind`,
+  `the_sample_heads_up_display_plays_through_a_run_of_strikes_and_leaves_nothing_of_them_behind`).
 
 ## Labels
 

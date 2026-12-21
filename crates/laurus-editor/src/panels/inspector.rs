@@ -23,6 +23,7 @@ use crate::{
         picker,
         tree::glyph_of,
         viewport::Sight,
+        worn::{self, Pressed, Worn},
     },
 };
 
@@ -42,7 +43,12 @@ const DIGITS_SHOWN: usize = 4;
 struct Change {
     part: &'static str,
     field: String,
-    value: Value,
+    value: To,
+}
+
+enum To {
+    This(Value),
+    WhatItsStyleSays,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -68,6 +74,14 @@ impl Shown<'_> {
         let alike = values.all(|value| value == first);
 
         Some((first, alike))
+    }
+
+    fn says(&self, field: &str) -> bool {
+        self.tables.iter().any(|parts| {
+            parts
+                .get(self.registered.name)
+                .is_some_and(|table| table.contains_key(field))
+        })
     }
 
     fn takes_only_whole_numbers(&self, field: &str) -> bool {
@@ -134,7 +148,9 @@ pub fn show(ui: &mut Ui, bench: &mut Bench, sight: Option<&Sight<'_>>) {
 
     let stage = sight.map(|sight| sight.stage);
     let in_the_game = InTheGame::of(bench, stage);
+    let worn = Worn::by(document, &bench.chosen);
     let mut kept = None;
+    let mut goes_to = None;
     let mut headed = Headed::default();
     let mut change = None;
     let mut removed = None;
@@ -185,8 +201,16 @@ pub fn show(ui: &mut Ui, bench: &mut Bench, sight: Option<&Sight<'_>>) {
                         .here()
                         .map(|beside| Playing { beside, kept: None });
 
-                    if let Some(made) = fields(ui, &shown, bench, playing.as_mut()) {
-                        change = Some(made);
+                    let outcome = fields(ui, &shown, (bench, worn.as_ref()), playing.as_mut());
+
+                    match outcome {
+                        Some(Outcome::Changed(made)) => change = Some(made),
+                        Some(Outcome::GoesTo(style)) => goes_to = Some(style),
+                        None => {}
+                    }
+
+                    if let Some(worn) = &worn {
+                        worn.says_what_it_lacks(ui, registered.name);
                     }
 
                     if let Some(written) = playing.and_then(|playing| playing.kept) {
@@ -280,8 +304,15 @@ pub fn show(ui: &mut Ui, bench: &mut Bench, sight: Option<&Sight<'_>>) {
         document.hang(&bench.chosen, Some(&from));
     }
 
-    if let Some(Change { part, field, value }) = change {
-        document.set(&bench.chosen, part, &field, &value, Some(hand));
+    match change {
+        Some(Change {
+            part,
+            field,
+            value: To::This(value),
+        }) => document.set(&bench.chosen, part, &field, &value, Some(hand)),
+
+        Some(Change { part, field, .. }) => document.leaves_unsaid(&bench.chosen, part, &field),
+        None => {}
     }
 
     if picker::is_given_up(ui.ctx()) {
@@ -298,6 +329,10 @@ pub fn show(ui: &mut Ui, bench: &mut Bench, sight: Option<&Sight<'_>>) {
 
     if let (Some(anew), Some(id)) = (headed.called, bench.foremost.clone()) {
         bench.calls(&id, &anew, stage);
+    }
+
+    if let Some(style) = goes_to {
+        bench.choose(&style, false);
     }
 }
 
@@ -716,13 +751,19 @@ fn played_here(ui: &mut Ui, bench: &Bench, document: &Document, preview: &mut Op
     });
 }
 
+enum Outcome {
+    Changed(Change),
+    GoesTo(Id),
+}
+
 fn fields(
     ui: &mut Ui,
     shown: &Shown<'_>,
-    bench: &Bench,
+    (bench, worn): (&Bench, Option<&Worn<'_>>),
     mut playing: Option<&mut Playing<'_>>,
-) -> Option<Change> {
+) -> Option<Outcome> {
     let mut change = None;
+    let mut goes_to = None;
     let part = shown.registered.name;
 
     for field in shown.registered.fields {
@@ -732,7 +773,25 @@ fn fields(
         let whole =
             matches!(field.kind, Kind::Number { .. }) && shown.takes_only_whole_numbers(field.name);
 
-        if let Some(value) = row(ui, part, field, &value, alike, whole, bench) {
+        let to = match worn.and_then(|worn| worn.gives(shown.registered, field.name)) {
+            Some((style, styled)) => {
+                let is_said_here = shown.says(field.name);
+                let value = if is_said_here { &value } else { &styled };
+
+                let (to, pressed) =
+                    worn_row(ui, part, field, (style, is_said_here), value, whole, bench);
+
+                if pressed == Some(Pressed::GoesToTheStyle) {
+                    goes_to = Some(style.clone());
+                }
+
+                to
+            }
+
+            None => row(ui, part, field, &value, alike, whole, bench).map(To::This),
+        };
+
+        if let Some(value) = to {
             change = Some(Change {
                 part,
                 field: field.name.to_owned(),
@@ -765,7 +824,7 @@ fn fields(
             change = Some(Change {
                 part,
                 field: name.clone(),
-                value,
+                value: To::This(value),
             });
         }
     }
@@ -789,12 +848,14 @@ fn fields(
             change = Some(Change {
                 part,
                 field: variable,
-                value,
+                value: To::This(value),
             });
         }
     }
 
     change
+        .map(Outcome::Changed)
+        .or(goes_to.map(Outcome::GoesTo))
 }
 
 pub fn width_of_a_label(ui: &Ui) -> f32 {
@@ -866,6 +927,35 @@ fn row(
                 ui.label(RichText::new("Default").color(look::DIM));
 
                 None
+            }
+        })
+        .inner
+    })
+    .inner
+}
+
+fn worn_row(
+    ui: &mut Ui,
+    part: &str,
+    field: &Field,
+    (style, is_said_here): (&Id, bool),
+    value: &Value,
+    whole: bool,
+    bench: &Bench,
+) -> (Option<To>, Option<Pressed>) {
+    let colour = if is_said_here { look::QUIET } else { look::DIM };
+
+    ui.push_id((part, field.name), |ui| {
+        ui.horizontal(|ui| {
+            label_in(ui, field.name, colour, look::CONTROL).on_hover_text(field.kind.to_string());
+
+            let pressed = worn::button(ui, field.name, style, is_said_here);
+            let changed = edited(ui, part, field.name, field.kind, value, whole, bench);
+
+            if pressed == Some(Pressed::LeavesItToTheStyle) {
+                (Some(To::WhatItsStyleSays), pressed)
+            } else {
+                (changed.map(To::This), pressed)
             }
         })
         .inner

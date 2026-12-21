@@ -4,9 +4,10 @@ use std::{
     time::{Duration, Instant},
 };
 
+use laurus_render::Area;
 use laurus_runtime::{
-    Bound, Event, Game, Kept, Key, PrefabFiles, Press, Saves, Scenario, Stage, Validation, Wish,
-    without_a_window,
+    Bound, Event, Game, Kept, Key, PrefabFiles, Press, Saves, Scenario, Size, Stage, Validation,
+    Wish, without_a_window,
 };
 use laurus_scene::{Id, Known, Lamp, Place};
 
@@ -432,6 +433,108 @@ fn a_scene_and_a_prefab_written_again_are_followed_while_the_game_goes_on() {
     let both = Some((3.0, 30.0, Some(50.0)));
 
     assert_eq!(until(both), both);
+}
+
+const WEARING: &str = r#"
+laurus = "scene"
+version = 1
+
+[entities.look]
+from = "looks.toml"
+
+[entities.title]
+wears.style = "look/large"
+panel.stands = "top-left"
+
+[entities.notice]
+wears.style = "look/large"
+panel = { stands = "bottom", high = 90.0 }
+script.file = "grows.rhai"
+
+[entities.eye]
+view = {}
+"#;
+
+const LOOKS: &str = r#"
+laurus = "scene"
+version = 1
+
+[entities.plain]
+style = {}
+panel.high = 60.0
+
+[entities.large]
+style.rests_on = "plain"
+panel.wide = 300.0
+"#;
+
+const GROWS: &str = r#"
+fn begins() { after(0.2, "grow"); }
+
+fn told(what, with_it) {
+    let look = find("look/large");
+
+    look.panel.wide = 500.0;
+}
+"#;
+
+#[test]
+fn a_style_changed_by_a_script_or_written_again_is_followed_by_all_that_wear_it_while_played() {
+    const SEEN_AT: Size = Size {
+        width: 1920,
+        height: 1080,
+    };
+
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let scratch = Scratch::with_a_scene();
+    let scene = scratch.path("scene.toml");
+
+    fs::write(&scene, WEARING).expect("a scene");
+    fs::write(scratch.path("looks.toml"), LOOKS).expect("a file of styles");
+    fs::write(scratch.path("grows.rhai"), GROWS).expect("a script");
+
+    let gpu = without_a_window(Validation::of_this_build()).expect("a device");
+    let mut stage =
+        Stage::open(&gpu, &scene, &scratch.folders(), Game::default()).expect("a scene");
+
+    let view = stage.view(None).expect("a view");
+
+    let mut until = |wanted: [[f32; 2]; 2]| {
+        let began = Instant::now();
+
+        loop {
+            stage.advance(Duration::from_millis(20));
+            stage
+                .lays_its_interface(Area::whole(SEEN_AT), &view)
+                .expect("an interface");
+
+            let seen = ["title", "notice"].map(|id| {
+                stage
+                    .panel_of(&Id::new(id).expect("an id"))
+                    .map_or([0.0; 2], |panel| panel.size)
+            });
+
+            if seen == wanted || began.elapsed() > Duration::from_secs(10) {
+                break seen;
+            }
+
+            sleep(Duration::from_millis(5));
+        }
+    };
+
+    let as_written = [[300.0, 60.0], [300.0, 90.0]];
+    let as_a_script_has_it = [[500.0, 60.0], [500.0, 90.0]];
+    let as_written_again = [[500.0, 70.0], [500.0, 90.0]];
+
+    assert_eq!(until(as_written), as_written);
+    assert_eq!(until(as_a_script_has_it), as_a_script_has_it);
+
+    fs::write(scratch.path("looks.toml"), LOOKS.replace("60.0", "70.0")).expect("a file of styles");
+
+    assert_eq!(until(as_written_again), as_written_again);
 }
 
 #[test]

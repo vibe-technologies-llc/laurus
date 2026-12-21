@@ -6,10 +6,9 @@ use bevy_ecs::{
     world::World,
 };
 use glam::DVec3;
-use laurus_scene::{Id, Name, Registered, Registry, Value, Whole};
+use laurus_scene::{Id, Name, Registered, Registry, Whole};
 use parking_lot::Mutex;
 use rhai::{Dynamic, Engine, EvalAltResult, ImmutableString, Position};
-use toml::Table;
 
 use crate::{
     said::Said,
@@ -209,22 +208,6 @@ fn is_below(world: &World, entity: Entity, top: Entity) -> bool {
     false
 }
 
-fn table_of(said: &Said) -> Result<Table, Refusal> {
-    let Said::Table(fields) = said else {
-        return Err(Refusal::NotAPart);
-    };
-
-    fields
-        .iter()
-        .filter(|(_, held)| **held != Said::Nothing)
-        .map(|(name, held)| {
-            let written = held.value().as_ref().and_then(Value::written);
-
-            Ok((name.clone(), written.ok_or(Refusal::NotAPart)?))
-        })
-        .collect()
-}
-
 impl Host {
     fn property(&self, of: Entity, name: &str) -> Result<Dynamic, Refusal> {
         let entity = self.world.get_entity(of).map_err(|_| Refusal::Gone)?;
@@ -316,7 +299,7 @@ impl Host {
                 .ok()
                 .and_then(|entity| part.written(entity))
                 .ok_or(Refusal::Gone)?,
-            None => table_of(&said(to).ok_or(Refusal::NotAPart)?)?,
+            None => said(to).ok_or(Refusal::NotAPart)?.as_a_part()?,
         };
 
         part.put(&mut self.world.entity_mut(of), &table)

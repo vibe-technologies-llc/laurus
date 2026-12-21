@@ -7,7 +7,7 @@ use laurus_interface::{
 };
 use laurus_platform::{Button, Event, Key, Modifiers, PadButton, PadId, Position, Press, Size};
 use laurus_render::{Area, Seeable};
-use laurus_scene::{Clock, Id, Known, Scene};
+use laurus_scene::{Clock, Id, Known, Registry, Scene};
 use laurus_script::{Faults, Scripts};
 
 use super::{
@@ -107,6 +107,40 @@ fn the_sample_menu_is_gone_through_by_its_keys() {
 
     assert!(!is_open(&game));
     assert!(!game.world.resource::<Bound>().0.is_in(INTERFACE));
+}
+
+#[test]
+fn a_scene_from_before_styles_is_held_and_written_as_it_was() {
+    let mut game = with_the_sample_menu();
+
+    let text = include_str!("../../../../scenes/menu.toml");
+    let menu = Scene::read(text, game.registry()).expect("a scene");
+    let now = game
+        .world
+        .resource_scope(|world, registry: Mut<'_, Registry>| Scene::of(world, &registry));
+
+    for (id, written) in &menu.entities {
+        let parts = &now.entities[id].parts;
+
+        for (part, table) in &written.parts {
+            let known = game.registry().part(part).expect("a part");
+
+            for field in known.fields {
+                assert_eq!(
+                    known.within(&parts[part], field.name),
+                    known.within(table, field.name),
+                    "{id} {part} {}",
+                    field.name
+                );
+            }
+        }
+    }
+
+    assert!(
+        now.entities
+            .values()
+            .all(|one| !one.parts.contains_key("wears"))
+    );
 }
 
 #[test]

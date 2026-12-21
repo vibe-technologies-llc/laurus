@@ -5,6 +5,8 @@ mod backend;
 #[cfg(target_os = "linux")]
 mod bindings;
 #[cfg(target_os = "linux")]
+mod brought;
+#[cfg(target_os = "linux")]
 mod capture;
 #[cfg(target_os = "linux")]
 mod cook;
@@ -120,7 +122,7 @@ mod water;
 
 pub use laurus_asset::{Plant, Stale, Swept, Why};
 pub use laurus_input::{Binding, Player, Source};
-pub use laurus_interface::INTER;
+pub use laurus_interface::{FoundStyle, INTER, Style, Styles, Wears};
 pub use laurus_net::{Code as MeetingCode, Key as NetworkKey, PublicKey};
 pub use laurus_physics::{Allows, Bulk, Contour, End, Hold, Joint, Sliding, Swinging, Turning};
 pub use laurus_platform::{Decorations, Event, Extent, Key, Press, Request, Rumble, Size};

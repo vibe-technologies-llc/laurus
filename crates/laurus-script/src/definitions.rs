@@ -28,6 +28,8 @@ fn taken(takes: Takes) -> &'static str {
         Takes::Vector => "vector",
         Takes::Entity => "entity",
         Takes::EntityOrNothing => "entity | ()",
+        Takes::VectorOrEntity => "vector | entity",
+        Takes::Table => "map",
         Takes::Anything => "?",
     }
 }

@@ -59,7 +59,8 @@ laurus_scene::part! {
         opacity: f32 = 0.0, SHARE, "How much it hides what is behind it, from 0 to 1.";
         shines: f32 = 1.0, SHINES, "How many times as bright as white it shines, for a screen that can show more.";
         round: f32 = 0.0, LENGTH, "How round its corners are.";
-    }
+    },
+    looks: [stands, holds, gathers, wide, high, share, fills, gap, within, apart, colour, opacity, shines, round]
 }
 
 laurus_scene::part! {
@@ -72,7 +73,8 @@ laurus_scene::part! {
         stands: String = LEFT.to_owned(), Kind::OneOf(&STANDS), "Which point of the room they are given the words stand at.";
         wraps: bool = true, Kind::Flag, "Whether a line that is too long goes on in the next.";
         font: String = String::new(), Kind::Text, "The font's file; nothing uses the engine's own.";
-    }
+    },
+    looks: [size, colour, opacity, shines, stands, wraps, font]
 }
 
 laurus_scene::part! {
@@ -82,7 +84,8 @@ laurus_scene::part! {
         over: [f32; 3] = [0.16, 0.16, 0.2], Kind::Colour, "The colour its panel takes where the button is chosen.";
         over_opacity: f32 = 1.0, SHARE, "How much that colour hides what is behind it, from 0 to 1.";
         shines: f32 = 1.0, SHINES, "How many times as bright as white it shines, for a screen that can show more.";
-    }
+    },
+    looks: [over, over_opacity, shines]
 }
 
 laurus_scene::part! {
@@ -92,7 +95,8 @@ laurus_scene::part! {
         colour: [f32; 3] = LIT, Kind::Colour, "The colour of the tick.";
         ground: [f32; 3] = GROUND, Kind::Colour, "The colour of the box behind it.";
         shines: f32 = 1.0, SHINES, "How many times as bright as white it shines, for a screen that can show more.";
-    }
+    },
+    looks: [size, colour, ground, shines]
 }
 
 laurus_scene::part! {
@@ -106,7 +110,8 @@ laurus_scene::part! {
         ground: [f32; 3] = GROUND, Kind::Colour, "The colour of the bar behind it.";
         knob: [f32; 3] = [0.95; 3], Kind::Colour, "The colour of the knob.";
         shines: f32 = 1.0, SHINES, "How many times as bright as white it shines, for a screen that can show more.";
-    }
+    },
+    looks: [thick, colour, ground, knob, shines]
 }
 
 laurus_scene::part! {
@@ -115,7 +120,8 @@ laurus_scene::part! {
         most: i32 = 64, Kind::number(1.0, MOST_TYPED as f64, ""), "How many letters it holds at most.";
         is_secret: bool = false, Kind::Flag, "Whether what is typed is hidden, as a password is.";
         chosen: [f32; 3] = CHOSEN, Kind::Colour, "The colour behind the letters that are chosen.";
-    }
+    },
+    looks: [chosen]
 }
 
 laurus_scene::part! {
@@ -124,7 +130,8 @@ laurus_scene::part! {
         colour: [f32; 3] = [0.6; 3], Kind::Colour, "The colour of its bar.";
         opacity: f32 = 0.6, SHARE, "How much its bar hides what is behind it, from 0 to 1.";
         takes_the_keys: bool = false, Kind::Flag, "Whether it is gone through with the keys where no button is shown at all.";
-    }
+    },
+    looks: [colour, opacity]
 }
 
 laurus_scene::part! {
@@ -139,7 +146,8 @@ laurus_scene::part! {
         shines: f32 = 1.0, SHINES, "How many times as bright as white it shines, for a screen that can show more.";
         share: f32 = 1.0, SHARE, "How much of it is shown, from 0 to 1.";
         way: String = ACROSS.to_owned(), Kind::OneOf(&FILLS), "The way it is cut by its share: across, down, up or around.";
-    }
+    },
+    looks: [file, edge, times, keeps_its_shape, colour, opacity, shines, way]
 }
 
 laurus_scene::part! {
@@ -152,7 +160,8 @@ laurus_scene::part! {
         ground: [f32; 3] = GROUND, Kind::Colour, "The colour of what lies under it.";
         ground_opacity: f32 = 1.0, SHARE, "How much what lies under it hides, from 0 to 1.";
         shines: f32 = 1.0, SHINES, "How many times as bright as white it shines, for a screen that can show more.";
-    }
+    },
+    looks: [way, thick, round, colour, ground, ground_opacity, shines]
 }
 
 laurus_scene::part! {
@@ -168,6 +177,18 @@ laurus_scene::part! {
 }
 
 laurus_scene::part! {
+    "style" => Style says "Makes its entity a style: how the parts beside it look is taken by whatever wears it, and it is shown nowhere itself." {
+        rests_on: String = String::new(), Kind::Entity, "Another style this one rests on, which says what this one leaves unsaid.";
+    }
+}
+
+laurus_scene::part! {
+    "wears" => Wears says "Takes the looks of a style wherever the parts beside it leave theirs unsaid." {
+        style: String = String::new(), Kind::Entity, "The entity with the style, looked for beside this one first and then outward.";
+    }
+}
+
+laurus_scene::part! {
     "label" => Label says "Makes a panel stand where its entity is seen in the world." {
         hides: bool = true, Kind::Flag, "Whether it is hidden by what stands between it and the eye.";
         reaches: Option<f32> = None, METRES, "How far away it is still shown, in metres; nothing shows it at any distance.";
@@ -175,7 +196,8 @@ laurus_scene::part! {
         smallest: f32 = 0.3, SHARE, "How small it shrinks to, as a share of its size.";
         stays_on_screen: bool = false, Kind::Flag, "Whether it is held at the edge of the screen when its entity is out of sight.";
         must_be_seen: bool = false, Kind::Flag, "Whether a button in it can be chosen only where it is not hidden.";
-    }
+    },
+    looks: [hides, reaches, shrinks_from, smallest, stays_on_screen]
 }
 
 impl Slider {

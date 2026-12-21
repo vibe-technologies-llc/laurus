@@ -10,6 +10,7 @@ use crate::{
         Caret, Composed, Written, after, before, on_one_line, put_in, word_after, word_at,
         word_before,
     },
+    worn::Worn,
 };
 
 const ASIDE_COUNTS: f32 = 3.0;
@@ -365,7 +366,10 @@ impl Interface {
         let scale = self.laid.scales[block];
         let field = world.get::<Field>(of)?;
 
-        let written = Written::of(field, world.get::<Words>(of), None);
+        let (worn, _) = Worn::by(world, of);
+        let words = worn.over_any(world.get::<Words>(of));
+
+        let written = Written::of(field, words.as_ref(), None);
         let shaped = scale.shaped(&mut self.pen.as_mut()?.faces, &written.words, 0.0);
         let slid = self.typing.as_ref().map_or(0.0, |typing| typing.slid);
 

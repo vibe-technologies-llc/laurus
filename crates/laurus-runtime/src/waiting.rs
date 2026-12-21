@@ -11,7 +11,7 @@ use std::{
 use bevy_ecs::{entity::Entity, world::World};
 use laurus_interface::{Followed, Follows, Interface};
 use laurus_render::{Area, Gpu, Overlay};
-use laurus_scene::Registry;
+use laurus_scene::{Known, Registry};
 
 use crate::{
     error::{Error, Result},
@@ -110,6 +110,7 @@ pub fn panel_at(
     let scene = PrefabFiles::within(roots.clone()).opened(path, registry)?;
     let mut world = World::new();
 
+    world.init_resource::<Known>();
     world.init_resource::<Interface>();
     world.insert_resource(Pointing {
         words_are_larger_by,

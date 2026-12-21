@@ -3,6 +3,9 @@ use std::collections::BTreeMap;
 use bevy_ecs::entity::Entity;
 use glam::DVec3;
 use laurus_scene::Value;
+use toml::Table;
+
+use crate::verb::Refusal;
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub enum Said {
@@ -41,6 +44,22 @@ impl Said {
             Self::Vector(vector) => Some(Value::Three(vector.to_array())),
             Self::Entity(_) | Self::List(_) | Self::Table(_) => None,
         }
+    }
+
+    pub fn as_a_part(&self) -> Result<Table, Refusal> {
+        let Self::Table(fields) = self else {
+            return Err(Refusal::NotAPart);
+        };
+
+        fields
+            .iter()
+            .filter(|(_, held)| **held != Self::Nothing)
+            .map(|(name, held)| {
+                let written = held.value().as_ref().and_then(Value::written);
+
+                Ok((name.clone(), written.ok_or(Refusal::NotAPart)?))
+            })
+            .collect()
     }
 
     pub fn weight_without_entities(&self) -> Option<usize> {

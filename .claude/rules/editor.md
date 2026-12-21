@@ -543,6 +543,11 @@ itself is `2d.md`).
   what the scene says that no script of it declares is in the colour of a warning. With
   several entities chosen it shows what they share and changes all of them; a label takes that colour where
   they differ.
+- **A field a style gives is shown as the style has it**, dimmed, with a button beside its name that says which style and goes to it
+  (`worn.rs`). Changed there it is said by the wearer, whose button then leaves it to the style again
+  (`a_field_a_style_gives_is_shown_as_the_styles_and_one_said_here_is_left_to_it_by_a_button`). Styles are walked by the same
+  `Styles::worn` the game goes by, over the scene as written, for one wearer chosen alone; what is missing is said under
+  `wears`.
 - **While a game plays, what it has made of a thing stands beside what the scene says** (`Beside`), in `SUCCESS`, each with
   a Keep: a field, a variable of a script as it runs, a part, all of the entity, and what the game made
   that the scene does not have. Keeping is a deed of the document, undone while it plays too

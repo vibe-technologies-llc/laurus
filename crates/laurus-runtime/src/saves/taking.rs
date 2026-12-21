@@ -23,6 +23,7 @@ use super::{
     STEPS_TAKEN, TABLE, THROTTLE, VECTOR, WATCHES, names_what_has_none,
 };
 use crate::{
+    brought::on_their_way_out,
     course::Kept,
     error::{Error, Result},
     game::{Bound, Seat},
@@ -49,6 +50,7 @@ pub struct Taken {
     began: Arc<Unfolded>,
     moment: Moment,
     goes_on: GoesOn,
+    going: HashSet<Entity>,
     left: BTreeMap<Id, Arc<Table>>,
     here: Vec<Here>,
     holds: holdings::Copied,
@@ -258,7 +260,13 @@ fn section(
 }
 
 pub fn section_of(world: &mut World, began: &Scene, among: &[Entity]) -> Table {
-    let goes_on = GoesOn::of(world).take_those(&among.iter().copied().collect());
+    let going = on_their_way_out(world);
+    let among: HashSet<Entity> = among
+        .iter()
+        .copied()
+        .filter(|entity| !going.contains(entity))
+        .collect();
+    let goes_on = GoesOn::of(world).take_those(&among);
 
     world.resource_scope(|world, registry: Mut<'_, Registry>| {
         let now = Scene::of_those(world, &registry, among.iter().copied());
@@ -321,6 +329,7 @@ pub fn taken(
         registry,
         began: Arc::clone(began),
         goes_on: GoesOn::of(world),
+        going: on_their_way_out(world),
         left: regions.left(),
         here: regions.here(world),
         holds: world.resource::<Holdings>().copied(world),
@@ -360,6 +369,7 @@ impl Taken {
             began,
             moment,
             mut goes_on,
+            going,
             left,
             here,
             holds,
@@ -371,6 +381,9 @@ impl Taken {
         let holds = holds.written()?;
         let began = began.scene.clone().plainly(&registry);
         let mut remembered = moment.remembered();
+
+        remembered.take_those(&going);
+        goes_on.take_those(&going);
 
         let mut regions: Table = left
             .into_iter()

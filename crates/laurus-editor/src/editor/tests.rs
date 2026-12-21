@@ -41,6 +41,7 @@ mod scripts;
 mod shaping;
 mod tiles;
 mod touch;
+mod worn;
 
 use super::Editor;
 use crate::{

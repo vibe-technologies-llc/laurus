@@ -11,11 +11,11 @@ use std::{
 use bevy_ecs::{
     entity::Entity,
     hierarchy::ChildOf,
-    query::{Or, With},
+    query::{Or, With, Without},
     resource::Resource,
-    world::World,
+    world::{EntityRef, World},
 };
-use laurus_scene::{DEEPEST, Id, Standing};
+use laurus_scene::{DEEPEST, Id, MadeFrom, Standing};
 
 pub use self::hands::{Stroke, Taken, Toward};
 use self::moved::Moved;
@@ -27,11 +27,12 @@ use crate::{
     laid::{Aim, Block, Gathers, Grows, Holds, Laying, Letters, Rect, Scrolled, Shape},
     parts::{
         ACROSS, Bar, Button, END, Field, Followed, Label, MIDDLE, OVER, Panel, Picture, START,
-        STRETCHED, Scrolls, Slider, Tick, Words, shares_of,
+        STRETCHED, Scrolls, Slider, Style, Tick, Words, shares_of,
     },
     pictures::{Cut, Lacking, PictureId, Pictures, cut, size_in},
     sheet::{Form, Full, Sheet},
     typed::{Caret, Composed, Line as LineOfAField, Written},
+    worn::{Unworn, Worn},
 };
 
 const UNITS_DOWN_THE_SCREEN: f32 = 1080.0;
@@ -119,6 +120,8 @@ pub struct Interface {
     unseen: BTreeSet<Id>,
     followed: BTreeMap<Entity, Followed>,
     eased: BTreeMap<Entity, Eased>,
+    unworn: Vec<Unworn>,
+    newly_unworn: Vec<Unworn>,
     larger: TimesLarger,
     room_taken_below: f32,
 }
@@ -385,7 +388,10 @@ impl Scale {
     }
 }
 
-type OfTheInterface = Or<(With<Panel>, With<Words>, With<Picture>, With<Bar>)>;
+type OfTheInterface = (
+    Or<(With<Panel>, With<Words>, With<Picture>, With<Bar>)>,
+    Without<Style>,
+);
 
 const ON_THE_SCREEN: Stands = Stands {
     ahead: None,
@@ -426,34 +432,69 @@ impl Knows<'_> {
         self.followed.get(&of).map(|followed| followed.share)
     }
 
-    fn bar(&self, of: Entity, bar: &Bar) -> Bar {
+    fn bar(&self, of: Entity, bar: Bar) -> Bar {
         Bar {
             share: self.share(of).unwrap_or(bar.share),
-            ..bar.clone()
+            ..bar
         }
     }
 
-    fn picture(&self, of: Entity, picture: &Picture) -> Picture {
+    fn picture(&self, of: Entity, picture: Picture) -> Picture {
         Picture {
             share: self.share(of).unwrap_or(picture.share),
-            ..picture.clone()
+            ..picture
         }
     }
 
-    fn words(&self, of: Entity, words: &Words) -> Words {
+    fn words(&self, of: Entity, words: Words) -> Words {
         let says = self
             .followed
             .get(&of)
             .and_then(|followed| followed.says.clone());
 
         Words {
-            says: says.unwrap_or_else(|| words.says.clone()),
-            ..words.clone()
+            says: says.unwrap_or(words.says),
+            ..words
         }
     }
 }
 
-fn gathered(world: &mut World, knows: &Knows<'_>) -> (Vec<Shown>, Vec<Block>, Vec<usize>) {
+struct Gathered {
+    shown: Vec<Shown>,
+    blocks: Vec<Block>,
+    tops: Vec<usize>,
+    unworn: Vec<Unworn>,
+}
+
+pub fn is_of_the_interface(entity: EntityRef<'_>) -> bool {
+    let shows = entity.contains::<Panel>()
+        || entity.contains::<Words>()
+        || entity.contains::<Picture>()
+        || entity.contains::<Bar>();
+
+    shows && !entity.contains::<Style>()
+}
+
+fn held_by(
+    world: &World,
+    mut above: Option<Entity>,
+    places: &BTreeMap<Entity, usize>,
+) -> Option<usize> {
+    loop {
+        let entity = above?;
+
+        if let Some(place) = places.get(&entity) {
+            return Some(*place);
+        }
+
+        above = world
+            .get::<MadeFrom>(entity)
+            .and_then(|_| world.get::<ChildOf>(entity))
+            .map(ChildOf::parent);
+    }
+}
+
+fn gathered(world: &mut World, knows: &Knows<'_>) -> Gathered {
     let mut held = world.query_filtered::<(
         Entity,
         Option<&Id>,
@@ -475,6 +516,10 @@ fn gathered(world: &mut World, knows: &Knows<'_>) -> (Vec<Shown>, Vec<Block>, Ve
         Option<&ChildOf>,
     ), OfTheInterface>();
 
+    let world: &World = world;
+    let unsaid = Panel::default();
+    let mut unworn = Vec::new();
+
     let mut all: Vec<_> = held
         .iter(world)
         .take(MOST_BLOCKS)
@@ -489,10 +534,19 @@ fn gathered(world: &mut World, knows: &Knows<'_>) -> (Vec<Shown>, Vec<Block>, Ve
                 (tick, slider, field, scrolls),
                 above,
             )| {
+                let (worn, lacks) = Worn::by(world, of);
+
+                unworn.extend(lacks);
+
+                let words = worn.over_any(words);
                 let does = match (tick, slider, field) {
-                    (Some(tick), ..) => Does::Tick(tick.clone()),
-                    (_, Some(slider), _) => Does::Slide(slider.clone()),
-                    (.., Some(field)) => Does::Type(knows.written(of, field, words)),
+                    (Some(tick), ..) => Does::Tick(worn.over(tick)),
+                    (_, Some(slider), _) => Does::Slide(worn.over(slider)),
+
+                    (.., Some(field)) => {
+                        Does::Type(knows.written(of, &worn.over(field), words.as_ref()))
+                    }
+
                     _ => Does::Nothing,
                 };
                 let words = match &does {
@@ -504,18 +558,19 @@ fn gathered(world: &mut World, knows: &Knows<'_>) -> (Vec<Shown>, Vec<Block>, Ve
 
                 let shown = Shown {
                     of,
-                    panel: panel.cloned().unwrap_or_default(),
+                    panel: worn.over(panel.unwrap_or(&unsaid)),
                     words,
                     does,
-                    scrolls: scrolls.cloned(),
+                    scrolls: worn.over_any(scrolls),
                     is_unseen: id.is_some_and(|id| knows.unseen.contains(id)),
-                    button: button.cloned(),
-                    picture: picture
+                    button: worn.over_any(button),
+                    picture: worn
+                        .over_any(picture)
                         .filter(|picture| !picture.file.is_empty())
                         .map(|picture| knows.picture(of, picture)),
-                    bar: bar.map(|bar| knows.bar(of, bar)),
-                    label: label
-                        .cloned()
+                    bar: worn.over_any(bar).map(|bar| knows.bar(of, bar)),
+                    label: worn
+                        .over_any(label)
                         .zip(standing.map(|standing| standing.at.to_array())),
                 };
 
@@ -541,8 +596,8 @@ fn gathered(world: &mut World, knows: &Knows<'_>) -> (Vec<Shown>, Vec<Block>, Ve
     let mut tops = Vec::new();
 
     for (index, (_, _, above)) in all.iter().enumerate() {
-        match above.and_then(|above| places.get(&above)) {
-            Some(above) => children[*above].push(index),
+        match held_by(world, *above, &places) {
+            Some(above) => children[above].push(index),
             None => tops.push(index),
         }
     }
@@ -563,7 +618,12 @@ fn gathered(world: &mut World, knows: &Knows<'_>) -> (Vec<Shown>, Vec<Block>, Ve
         })
         .collect();
 
-    (shown, blocks, tops)
+    Gathered {
+        shown,
+        blocks,
+        tops,
+        unworn,
+    }
 }
 
 fn in_steps(times: f32) -> f32 {
@@ -774,6 +834,24 @@ impl Interface {
         self.eased = eased;
     }
 
+    fn knows_what_is_unworn(&mut self, unworn: Vec<Unworn>) {
+        if self.unworn == unworn {
+            return;
+        }
+
+        self.newly_unworn.extend(
+            unworn
+                .iter()
+                .filter(|one| !self.unworn.contains(one))
+                .cloned(),
+        );
+        self.unworn = unworn;
+    }
+
+    pub fn take_what_is_newly_unworn(&mut self) -> Vec<Unworn> {
+        mem::take(&mut self.newly_unworn)
+    }
+
     pub const fn makes_room_below(&mut self, pixels: f32) {
         self.room_taken_below = pixels;
     }
@@ -878,7 +956,14 @@ impl Interface {
             unseen: &self.unseen,
             followed: &self.followed,
         };
-        let (shown, mut blocks, tops) = gathered(world, &knows);
+        let Gathered {
+            shown,
+            mut blocks,
+            tops,
+            unworn,
+        } = gathered(world, &knows);
+
+        self.knows_what_is_unworn(unworn);
 
         let mut tops = standing(&shown, &tops, eye);
 

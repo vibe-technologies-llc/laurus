@@ -2,10 +2,11 @@ use std::collections::BTreeMap;
 
 use bevy_ecs::{
     entity::Entity,
+    hierarchy::Children,
     resource::Resource,
     world::{Mut, World},
 };
-use laurus_interface::{Curve, Eases, Interface, Over};
+use laurus_interface::{Curve, Eases, Interface, Over, is_of_the_interface};
 use laurus_scene::Clock;
 use laurus_script::{Call, Gives, Refusal, Refuses, Said, Takes, Verb};
 
@@ -82,11 +83,39 @@ pub const VERBS: &[Verb] = &[
 #[derive(Debug, Default, Resource)]
 pub struct Easing(BTreeMap<Entity, Eases>);
 
+impl Easing {
+    pub fn go_on(&self, now: f64) -> impl Iterator<Item = Entity> {
+        self.0
+            .iter()
+            .filter(move |(_, eases)| eases.go_on(now))
+            .map(|(of, _)| *of)
+    }
+}
+
+fn nearest_shown(world: &World, of: Entity) -> Vec<Entity> {
+    let mut found = Vec::new();
+    let mut left = vec![of];
+
+    while let Some(one) = left.pop() {
+        if world.get_entity(one).is_ok_and(is_of_the_interface) {
+            found.push(one);
+        } else {
+            left.extend(world.get::<Children>(one).into_iter().flatten());
+        }
+    }
+
+    if found.is_empty() {
+        found.push(of);
+    }
+
+    found
+}
+
 fn eases(
     world: &mut World,
     call: &Call<'_>,
     seconds_at: usize,
-    starts: impl FnOnce(&mut Eases, Over),
+    starts: impl Fn(&mut Eases, Over),
 ) -> Result<Said, Refusal> {
     let of = call.entity(0)?;
     let seconds = call.number(seconds_at)?.clamp(0.0, MOST_SECONDS);
@@ -104,15 +133,12 @@ fn eases(
         curve,
     };
 
-    starts(
-        world
-            .get_resource_or_init::<Easing>()
-            .into_inner()
-            .0
-            .entry(of)
-            .or_default(),
-        over,
-    );
+    let eased = nearest_shown(world, of);
+    let easing = &mut world.get_resource_or_init::<Easing>().into_inner().0;
+
+    for of in eased {
+        starts(easing.entry(of).or_default(), over);
+    }
 
     Ok(Said::Nothing)
 }

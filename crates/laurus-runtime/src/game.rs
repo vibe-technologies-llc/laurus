@@ -12,7 +12,8 @@ use bevy_ecs::{
 };
 use laurus_input::{Context, Controls, Input};
 use laurus_interface::{
-    Bar, Button, Field, Follows, Interface, Label, Panel, Picture, Scrolls, Slider, Tick, Words,
+    Bar, Button, Field, Follows, Interface, Label, Panel, Picture, Scrolls, Slider, Style, Tick,
+    Wears, Words,
 };
 use laurus_physics::{
     Boat, Body, Fluid, Forms, Hinge, Physics, Rail, Rope, Rudder, Screw, Seating, Socket, Solid,
@@ -32,6 +33,7 @@ use laurus_script::{
 
 use crate::{
     askers::Askers,
+    brought::{self, what_is_let_go_goes},
     course::{self, FillsTheScreen, Kept, Wished},
     driving::{
         self, DRIVING, people_get_in_and_out, the_driver_drives, the_driver_feels_the_road,
@@ -276,7 +278,9 @@ impl Default for Game {
                 .with::<Tick>()
                 .with::<Slider>()
                 .with::<Field>()
-                .with::<Scrolls>(),
+                .with::<Scrolls>()
+                .with::<Style>()
+                .with::<Wears>(),
         );
         scripts_are_known(&mut world);
         world.init_resource::<Wished>();
@@ -285,6 +289,7 @@ impl Default for Game {
         world.init_resource::<Saves>();
         world.init_resource::<Holdings>();
         world.resource_mut::<Scripts>().also_know(VERBS);
+        world.resource_mut::<Scripts>().also_know(brought::VERBS);
         world.resource_mut::<Scripts>().also_know(players::VERBS);
         world.resource_mut::<Scripts>().also_know(course::VERBS);
         world.resource_mut::<Scripts>().also_know(net::VERBS);
@@ -390,6 +395,7 @@ impl Default for Game {
                 wheels_turn,
                 the_interface_follows,
                 the_interface_eases,
+                what_is_let_go_goes,
             )
                 .chain()
                 .in_set(Phase::Settle),

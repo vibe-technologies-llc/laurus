@@ -1,0 +1,7 @@
+laurus = "scene"
+version = 1
+
+[entities.mark]
+wears.style = "look/point"
+panel = {}
+words = {}

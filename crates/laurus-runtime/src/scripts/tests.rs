@@ -1,5 +1,5 @@
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeMap, BTreeSet},
     env, fs,
     path::PathBuf,
     process,
@@ -17,8 +17,8 @@ use laurus_script::{
 };
 
 use crate::{
-    course, driving, films, game::Game, interface, minds, motion, navigation, net, players,
-    prefabs::PrefabFiles, ragdolls, roots::Roots, sprites, verbs,
+    brought, course, driving, films, game::Game, interface, minds, motion, navigation, net,
+    players, prefabs::PrefabFiles, ragdolls, roots::Roots, sprites, verbs,
 };
 
 const A_SIXTIETH: Duration = Duration::from_nanos(1_000_000_000 / 60 + 1);
@@ -213,7 +213,8 @@ fn sample(takes: Takes, entity: Entity) -> Said {
         Takes::Flag => Said::Flag(true),
         Takes::Number => Said::Number(0.25),
         Takes::Text => Said::Text("open".to_owned()),
-        Takes::Vector => Said::Vector(glam::DVec3::Y),
+        Takes::Vector | Takes::VectorOrEntity => Said::Vector(glam::DVec3::Y),
+        Takes::Table => Said::Table(BTreeMap::new()),
         Takes::Entity | Takes::EntityOrNothing => Said::Entity(entity),
         Takes::Anything => Said::Nothing,
     }
@@ -440,6 +441,7 @@ fn the_description_lists_every_verb_the_runtime_registers() {
     let declared: BTreeSet<_> = [
         laurus_script::VERBS,
         verbs::VERBS,
+        brought::VERBS,
         players::VERBS,
         course::VERBS,
         net::VERBS,

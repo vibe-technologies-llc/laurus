@@ -8,9 +8,8 @@ use bevy_ecs::{
     resource::Resource,
     world::{Mut, World},
 };
-use glam::DVec3;
 use laurus_asset::{files, write_whole};
-use laurus_scene::{Id, Known, Place, Prefabs, Registry, Scene, Unfolded, Written};
+use laurus_scene::{Amiss, Id, Known, Parts, Place, Prefabs, Registry, Scene, Unfolded, Written};
 
 use crate::{
     error::{Error, Result},
@@ -57,16 +56,18 @@ fn read(path: &Path, registry: &Registry) -> Result<Scene> {
 }
 
 fn single(id: &Id, file: &str, place: &Place) -> Scene {
-    let placed = Written {
+    Scene {
+        entities: BTreeMap::from([(id.clone(), made_from(file, place))]),
+        ..Scene::default()
+    }
+}
+
+fn made_from(file: &str, place: &Place) -> Written {
+    Written {
         from: Some(file.to_owned()),
         ..Written::default()
     }
-    .with(place);
-
-    Scene {
-        entities: BTreeMap::from([(id.clone(), placed)]),
-        ..Scene::default()
-    }
+    .with(place)
 }
 
 impl PrefabFiles {
@@ -260,26 +261,58 @@ impl PrefabFiles {
     }
 }
 
+pub fn was_brought(id: &Id) -> bool {
+    id.as_str()
+        .strip_prefix(BROUGHT)
+        .and_then(|rest| rest.strip_prefix('-'))
+        .is_some_and(|number| number.parse::<u64>().is_ok())
+}
+
+pub struct Instance {
+    pub id: Id,
+    pub scene: Scene,
+    pub lacks: Option<Id>,
+}
+
 pub fn instance(
     world: &mut World,
     file: &str,
-    at: DVec3,
+    place: &Place,
+    given: BTreeMap<Id, Parts>,
     most: usize,
-) -> Option<Result<(Id, Scene)>> {
+) -> Option<Result<Instance>> {
     world.try_resource_scope(|world, mut files: Mut<'_, PrefabFiles>| {
         let id = files.unused(world.resource(), world.resource())?;
-        let place = Place {
-            at: at.to_array(),
-            ..Place::default()
-        };
 
-        let scene = single(&id, file, &place);
+        let mut scene = single(&id, file, place);
+        let mut changed = BTreeMap::new();
 
-        Some(
-            files
-                .unfolded(&scene, None, world.resource(), most)
-                .map(|unfolded| (id, unfolded.scene)),
-        )
+        for (inner, parts) in given {
+            let change = Written {
+                parts,
+                ..Written::default()
+            };
+
+            let changes = inner.within(&id)?;
+
+            changed.insert(changes.clone(), inner);
+            scene.entities.insert(changes, change);
+        }
+
+        let unfolded = files.unfolded(&scene, None, world.resource(), most);
+
+        Some(unfolded.map(|unfolded| {
+            let lacks = unfolded.amiss.iter().find_map(|amiss| match amiss {
+                Amiss::NoLongerThere { id } => changed.remove(id),
+                Amiss::HangsElsewhere { .. } => None,
+            });
+
+            Instance {
+                id,
+                scene: unfolded.scene,
+                lacks,
+            }
+        }))
     })?
 }
 

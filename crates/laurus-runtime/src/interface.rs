@@ -331,6 +331,12 @@ impl Hearing<'_> {
     }
 }
 
+fn says_what_is_unworn(interface: &mut Interface) {
+    for unworn in interface.take_what_is_newly_unworn() {
+        tracing::warn!(%unworn, "a style is left out, and what wears it is shown as it is written");
+    }
+}
+
 fn is_told(world: &mut World, button: Entity) {
     let what = world
         .get::<Button>(button)
@@ -353,6 +359,7 @@ pub fn the_interface_hears(world: &mut World) {
         interface.time_passes(passed);
         interface.writes_larger(pointing.words_are_larger_by);
         interface.lays_out(world, pointing.screen, &eye);
+        says_what_is_unworn(&mut interface);
 
         if !interface.takes_the_keys() {
             world.resource_mut::<Bound>().0.leave(INTERFACE);
@@ -681,6 +688,7 @@ impl Screen {
             }
 
             interface.lays_out(world, size, &eye);
+            says_what_is_unworn(&mut interface);
 
             for lacking in interface.pictures_lacking() {
                 self.eye.on(&lacking.file);

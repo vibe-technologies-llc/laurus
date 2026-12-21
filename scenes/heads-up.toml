@@ -1,0 +1,124 @@
+laurus = "scene"
+version = 1
+
+[sky]
+sun_height = 38.0
+sun_bearing = 140.0
+
+[entities.ground]
+place.at = [0.0, -0.25, 0.0]
+model.file = "models/ground.glb"
+
+[entities.floor]
+place.at = [0.0, -0.5, 0.0]
+solid.size = [40.0, 1.0, 40.0]
+
+[entities.look]
+from = "looks.toml"
+
+[entities.figure]
+walker = {}
+model.file = "models/figure.glb"
+motion.clip = "stand"
+ragdoll = { struck_over = 80.0, rises_after = 1.0, rises_over = 0.8 }
+
+[entities.head]
+parent = "figure"
+bone = { joint = "head", width = 0.22, length = 0.2 }
+
+[entities.name]
+parent = "figure"
+place.at = [0.0, 2.0, 0.0]
+wears.style = "look/named"
+panel = {}
+words.says = "Sparring partner"
+label = {}
+
+[entities.someone]
+place = { at = [1.4, 0.02, 3.6], bearing = -20.0 }
+walker = {}
+person.is_played = true
+
+[entities.eyes]
+parent = "someone"
+place = { at = [0.0, 1.6, 0.0], pitch = -6.0 }
+view = {}
+
+[entities.heads-up]
+script = { file = "scripts/heads-up.rhai", strikes_after = 0.6 }
+
+[entities.aim]
+parent = "heads-up"
+wears.style = "look/dot"
+panel.stands = "middle"
+
+[entities.compass]
+parent = "heads-up"
+wears.style = "look/window"
+panel = { stands = "top", holds = "over" }
+
+[entities.compass-points]
+parent = "compass"
+wears.style = "look/window"
+panel = { holds = "across", apart = 0.0, opacity = 0.0 }
+scrolls = {}
+
+[entities.compass-needle]
+parent = "compass"
+wears.style = "look/needle"
+panel = { rank = 1, stands = "top" }
+
+[entities.vitals]
+parent = "heads-up"
+wears.style = "look/plate"
+panel.stands = "bottom-left"
+
+[entities.health-row]
+parent = "vitals"
+wears.style = "look/row"
+panel = {}
+
+[entities.health-said]
+parent = "health-row"
+wears.style = "look/said"
+panel = {}
+words.says = "Health"
+
+[entities.health-counted]
+parent = "health-row"
+wears.style = "look/counted"
+panel.rank = 1
+words = {}
+follows = { variable = "health", counts_over = 0.4 }
+
+[entities.health-bar]
+parent = "vitals"
+wears.style = "look/health"
+panel.rank = 1
+bar = {}
+follows = { variable = "health", most = 100.0, counts_over = 0.4 }
+
+[entities.arms]
+parent = "heads-up"
+wears.style = "look/plate"
+panel = { stands = "bottom-right", holds = "across", gathers = "middle", wide = 280.0 }
+
+[entities.cooldown]
+parent = "arms"
+wears.style = "look/cooling"
+panel = {}
+bar = {}
+follows = { variable = "cooling", least = 1.0, most = 0.0 }
+
+[entities.ammunition]
+parent = "arms"
+wears.style = "look/counted"
+panel.rank = 1
+words = {}
+follows = { variable = "ammunition", counts_over = 0.3 }
+
+[entities.ammunition-said]
+parent = "arms"
+wears.style = "look/said"
+panel.rank = 2
+words.says = "of 12"

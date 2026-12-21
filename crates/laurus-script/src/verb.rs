@@ -1,4 +1,4 @@
-use std::fmt;
+use std::{collections::BTreeMap, fmt};
 
 use bevy_ecs::{entity::Entity, world::World};
 use glam::DVec3;
@@ -14,6 +14,8 @@ pub enum Takes {
     Vector,
     Entity,
     EntityOrNothing,
+    VectorOrEntity,
+    Table,
     Anything,
 }
 
@@ -46,6 +48,7 @@ pub enum Refuses {
     TheSceneItself,
     TooMany,
     NotBrought,
+    HoldsNothingCalled,
     NoSuchGroup,
     OfItsSceneAlone,
     NoSuchPlayer,
@@ -89,6 +92,8 @@ pub enum Refusal {
     TooMany { what: &'static str, most: usize },
     #[error("{file} cannot be brought in; the log says why")]
     NotBrought { file: String },
+    #[error("{file} holds nothing called {id}")]
+    HoldsNothingCalled { file: String, id: String },
     #[error("{name} is no group of sounds, or the volume is no number")]
     NoSuchGroup { name: String },
     #[error("an entity is of its own scene alone and is not kept from one to another")]
@@ -137,6 +142,8 @@ impl fmt::Display for Takes {
             Self::Vector => "a vector",
             Self::Entity => "an entity",
             Self::EntityOrNothing => "an entity or ()",
+            Self::VectorOrEntity => "a vector or an entity",
+            Self::Table => "a table",
             Self::Anything => "anything",
         })
     }
@@ -215,8 +222,9 @@ impl fmt::Display for Refuses {
             Self::AlreadyThere => "when an entity has that id already",
             Self::ParentOfItself => "when the parent is below the entity it would hold",
             Self::TheSceneItself => "when the entity is the scene itself",
-            Self::TooMany => "when one call asks for more than a call may",
+            Self::TooMany => "when one call asks for more than a call may, or more would be there at once than may be",
             Self::NotBrought => "when the file cannot be brought in, and the log says why",
+            Self::HoldsNothingCalled => "when the file holds nothing of an id that is given values",
             Self::NoSuchGroup => "when no group of sounds goes by that name",
             Self::OfItsSceneAlone => "when what is kept holds an entity",
             Self::NoSuchPlayer => "when the number is of no player there may be",
@@ -249,6 +257,7 @@ impl Refusal {
             Self::TheSceneItself => Refuses::TheSceneItself,
             Self::TooMany { .. } => Refuses::TooMany,
             Self::NotBrought { .. } => Refuses::NotBrought,
+            Self::HoldsNothingCalled { .. } => Refuses::HoldsNothingCalled,
             Self::NoSuchGroup { .. } => Refuses::NoSuchGroup,
             Self::OfItsSceneAlone => Refuses::OfItsSceneAlone,
             Self::NoSuchPlayer { .. } => Refuses::NoSuchPlayer,
@@ -287,6 +296,8 @@ impl Takes {
             Self::Vector => matches!(said, Said::Vector(vector) if vector.is_finite()),
             Self::Entity => matches!(said, Said::Entity(_)),
             Self::EntityOrNothing => matches!(said, Said::Entity(_) | Said::Nothing),
+            Self::VectorOrEntity => Self::Vector.is_given(said) || Self::Entity.is_given(said),
+            Self::Table => matches!(said, Said::Table(_)),
 
             Self::Number => match said {
                 Said::Count(_) => true,
@@ -375,6 +386,13 @@ impl Call<'_> {
         match self.said(index) {
             Said::Vector(vector) => Ok(*vector),
             _ => Err(self.refusal(index, Takes::Vector)),
+        }
+    }
+
+    pub fn table(&self, index: usize) -> Result<&BTreeMap<String, Said>, Refusal> {
+        match self.said(index) {
+            Said::Table(table) => Ok(table),
+            _ => Err(self.refusal(index, Takes::Table)),
         }
     }
 

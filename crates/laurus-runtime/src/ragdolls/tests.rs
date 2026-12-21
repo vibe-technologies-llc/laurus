@@ -44,7 +44,7 @@ const MOST_STEPS_OF_A_FRAME: usize = 8;
 
 static FOLDERS: AtomicUsize = AtomicUsize::new(0);
 
-fn figure() -> Arc<Rig> {
+pub fn figure() -> Arc<Rig> {
     let folder = env::temp_dir().join(format!(
         "laurus-ragdolls-{}-{}",
         process::id(),

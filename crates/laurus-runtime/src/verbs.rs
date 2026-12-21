@@ -14,16 +14,14 @@ use laurus_physics::{
 use laurus_platform::Rumble;
 use laurus_scene::{Part, Place, Standing, Value};
 use laurus_script::{
-    Allowance, Call, Gives, Hook, MOST_MADE, Refusal, Refuses, Said, Takes, Telling, Told, Verb,
-    running_file, scripts_touch,
+    Allowance, Call, Gives, Hook, Refusal, Refuses, Said, Takes, Telling, Told, Verb, running_file,
+    scripts_touch,
 };
 
 use crate::{
-    error::Error,
     game::{Asked, Bound, Seat},
     person::{Person, speed_of_a_leap},
     players::player_in,
-    prefabs::{instance, stood},
     preferences::Volumes,
     rumble::Rumbling,
     sound::{GoesWhenHeard, PlayedBy, Sound},
@@ -344,15 +342,6 @@ pub const VERBS: &[Verb] = &[
         says: "The same, passing the solids of the layers named.",
         example: "let near = within(stands_at(me), 3, \"cloth\");",
         does: within,
-    },
-    Verb {
-        name: "bring",
-        takes: &[("scene", Takes::Text), ("at", Takes::Vector)],
-        gives: Gives::OrNothing(&Gives::Entity),
-        refuses: &[Refuses::NotBrought, Refuses::TooMany],
-        says: "Brings in a scene file as one prefab standing at a place, and gives the entity at its top.",
-        example: "let lantern = bring(\"lantern.toml\", stands_at(me) + vec(0, 0, -2));\n\nlantern.name = \"brought\";",
-        does: bring,
     },
     Verb {
         name: "play",
@@ -693,38 +682,6 @@ fn said_of(met: Option<Met>) -> Said {
             .into(),
         )
     })
-}
-
-fn bring(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
-    let file = call.text(0)?;
-    let at = call.vector(1)?;
-
-    let refused = || Refusal::NotBrought {
-        file: file.to_owned(),
-    };
-    let said = |error: Error| {
-        tracing::error!(
-            error = &error as &dyn std::error::Error,
-            file,
-            "a scene is not brought in"
-        );
-
-        refused()
-    };
-
-    world.resource_mut::<Allowance>().makes(1)?;
-
-    let (id, scene) = instance(world, file, at, MOST_MADE)
-        .ok_or_else(refused)?
-        .map_err(said)?;
-
-    world
-        .resource_mut::<Allowance>()
-        .makes(scene.entities.len().saturating_sub(1))?;
-
-    let brought = stood(world, &id, &scene).map_err(said)?;
-
-    Ok(brought.map_or(Said::Nothing, Said::Entity))
 }
 
 fn play(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {

@@ -1,0 +1,80 @@
+laurus = "scene"
+version = 1
+
+[entities.plate]
+style = {}
+panel = {
+    within = 18.0,
+    gap = 8.0,
+    apart = 32.0,
+    colour = [0.012, 0.016, 0.024],
+    opacity = 0.62,
+    round = 14.0
+}
+
+[entities.row]
+style = {}
+panel = { holds = "across", gathers = "middle", gap = 14.0 }
+
+[entities.said]
+style = {}
+words = { size = 20.0, colour = [0.62, 0.68, 0.76], wraps = false }
+
+[entities.counted]
+style.rests_on = "said"
+panel = { fills = true, high = 44.0 }
+words = { size = 40.0, colour = [0.95, 0.96, 0.98], stands = "right" }
+
+[entities.health]
+style = {}
+panel = { wide = 320.0, high = 14.0 }
+bar = { thick = 14.0, round = 7.0, colour = [0.3, 0.6, 0.3], ground = [0.1, 0.12, 0.14] }
+
+[entities.cooling]
+style = {}
+panel = { wide = 56.0, high = 56.0 }
+bar = {
+    way = "around",
+    thick = 7.0,
+    colour = [0.95, 0.62, 0.2],
+    ground = [0.1, 0.12, 0.14],
+    shines = 1.4
+}
+
+[entities.window]
+style.rests_on = "plate"
+panel = { wide = 480.0, high = 48.0, within = 0.0, gap = 0.0 }
+scrolls.opacity = 0.0
+
+[entities.point]
+style.rests_on = "said"
+panel = { wide = 120.0, high = 48.0 }
+words.stands = "middle"
+
+[entities.quarter]
+style.rests_on = "point"
+words = { size = 26.0, colour = [0.95, 0.62, 0.2] }
+
+[entities.needle]
+style = {}
+panel = { wide = 3.0, high = 16.0, colour = [0.95, 0.96, 0.98], opacity = 1.0, round = 1.5 }
+
+[entities.dot]
+style.rests_on = "needle"
+panel = { wide = 6.0, high = 6.0, opacity = 0.8, round = 3.0 }
+
+[entities.named]
+style.rests_on = "plate"
+panel = { stands = "bottom", within = 8.0, apart = 0.0, opacity = 0.5, round = 8.0 }
+words = { size = 22.0, stands = "middle", wraps = false }
+label = { reaches = 40.0, shrinks_from = 8.0, smallest = 0.5 }
+
+[entities.struck]
+style = {}
+panel.stands = "middle"
+words = { size = 34.0, colour = [0.98, 0.86, 0.5], shines = 1.5, stands = "middle", wraps = false }
+label = { hides = false, shrinks_from = 8.0, smallest = 0.5 }
+
+[entities.struck-hard]
+style.rests_on = "struck"
+words = { size = 54.0, colour = [1.0, 0.36, 0.16], shines = 2.5 }

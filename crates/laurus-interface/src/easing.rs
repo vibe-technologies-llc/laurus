@@ -88,10 +88,18 @@ impl<T: Between> Ease<T> {
         }
     }
 
-    pub fn at(&self, now: f64) -> T {
-        let share = (now - self.over.now) / self.over.seconds;
+    fn share(&self, now: f64) -> f64 {
+        (now - self.over.now) / self.over.seconds
+    }
 
-        if share < 1.0 {
+    pub fn goes_on(&self, now: f64) -> bool {
+        self.share(now) < 1.0
+    }
+
+    pub fn at(&self, now: f64) -> T {
+        let share = self.share(now);
+
+        if self.goes_on(now) {
             self.from.toward(self.to, self.over.curve.at(share))
         } else {
             self.to
@@ -170,6 +178,13 @@ impl Eases {
                 over,
             },
         });
+    }
+
+    pub fn go_on(&self, now: f64) -> bool {
+        self.fade.is_some_and(|fade| fade.goes_on(now))
+            || self.slide.is_some_and(|slide| slide.goes_on(now))
+            || self.grow.is_some_and(|grow| grow.goes_on(now))
+            || self.shake.is_some_and(|shake| shake.strength.goes_on(now))
     }
 
     pub fn at(&self, now: f64) -> Eased {

@@ -46,6 +46,11 @@ fn each_frame(seconds) {
   so `me.fade(0.0, 0.5, "out")`. They are the `VERBS` of `eased.rs` in `laurus-runtime`. The curve is one of `linear`, `in`,
   `out` and `in-out`, and another is a `Refusal` a script can `catch`; numbers past what makes sense are held to it. They
   start from where the part stands and run on the clock, so they are played again the same (`interface.md`, *What eases*).
+- **`bring(scene, at, given)` makes a prefab with what is its own.** `at` is a vector to stand at or an entity to hang from,
+  `given` a table of the ids within it, of their parts and of their fields, checked before anything is made
+  (`what_cannot_be_brought_is_refused_with_why_and_leaves_nothing_behind`). `goes_after(entity, seconds)` and
+  `goes_once_eased(entity)` let go of anything a script holds. They are the `VERBS` of `brought.rs` (`interface.md`, *What is
+  made many times*).
 - **`me` is the entity, and an entity is a handle.** `id`, `name`, `parent` and `children` are
   read of it, and every part the `Registry` knows by its name: `me.lamp` is the part or `()`,
   `me.lamp.lumens = 3` sets a field with the same refusals a scene file meets, `me.lamp = #{ ... }`
@@ -151,7 +156,7 @@ A script is data, and none may hang or fill the engine
 (`a_script_is_stopped_from_taking_all_there_is`): 200 000 operations a call, about five
 milliseconds; calls and expressions so deep, text, lists and tables so large; a list of at most 2000,
 since rhai walks nested ones by recursion and 10 000 overran a thread's stack; entities made, looked
-at and told of in a call (`Allowance`), and what waits to be heard; 256 kB kept between calls, map
+at and told of in a call (`Allowance`), what was brought and stands at once (`MOST_BROUGHT`), and what waits to be heard; 256 kB kept between calls, map
 keys and nesting counted, which rhai does not count.
 
 **One that goes wrong is switched off until its file is written again**, the rest go on, and what

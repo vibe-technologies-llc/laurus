@@ -183,6 +183,16 @@ slider = { at = 1, step = 0.05 }
 button.tells = "volume"
 field = { hint = "name", most = 4 }
 words = { says = "Music" }
+wears.style = "look"
+
+[entities.look]
+style.rests_on = "plain"
+panel = { opacity = 0, gap = 4 }
+words.size = 24
+
+[entities.plain]
+style = {}
+panel = { opacity = 0.5, high = 60 }
 "#;
 const AT_THE_ENDS_OF_WHAT_MAY_BE: &str = r#"laurus = "scene"
 version = 1
@@ -397,7 +407,7 @@ whole = 0.5
 music = 1
 effects = 0.25
 "#;
-const WORDS: [&str; 77] = [
+const WORDS: [&str; 81] = [
     "laurus",
     "version",
     "scene",
@@ -475,6 +485,10 @@ const WORDS: [&str; 77] = [
     "\"look\"",
     "\"sees and distance < 3\"",
     "\"guard\"",
+    "wears",
+    "style",
+    "\"look\"",
+    "\"plain\"",
 ];
 const CONDITIONS: [&str; 3] = [
     "speed > 0.1 and on_the_ground",

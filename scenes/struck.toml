@@ -1,0 +1,8 @@
+laurus = "scene"
+version = 1
+
+[entities.number]
+wears.style = "look/struck"
+panel = {}
+words.says = "0"
+label = {}
