@@ -152,6 +152,13 @@ and does not ask its variable fails there first. CI is not the gate: `cargo xtas
 machine with all three is. Actions are pinned to a release, and the workflow reads the repository
 and nothing else (`permissions: contents: read`).
 
+**CI builds for a portable processor.** `.cargo/config.toml` builds for the machine it runs on
+(`target-cpu=native`), which is right where that machine is the gate; on hosted runners a cached
+`target` built on one with a newer processor holds proc-macros the next one cannot run, and rustc
+dies of `SIGILL` loading them. So the workflow sets `RUSTFLAGS` to `-C target-cpu=x86-64-v2` for
+every job: the variable wins over `build.rustflags`, and `rust-cache` keys on it, so a cache of
+native builds is never restored there.
+
 ## Profiles
 
 - **The crates of `symphonia` that read FLAC, Vorbis, Ogg and RIFF are built for `dev` with

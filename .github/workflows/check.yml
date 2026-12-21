@@ -16,6 +16,7 @@ concurrency:
 env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: "0"
+  RUSTFLAGS: -C target-cpu=x86-64-v2
   LAURUS_GPU: skip
   LAURUS_HOSTED_COMPOSITOR: skip
   LAURUS_HOSTED_SOUND: skip
