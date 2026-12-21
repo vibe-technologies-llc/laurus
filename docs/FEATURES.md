@@ -233,6 +233,12 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [L] **Git in the editor**, through gitoxide (`gix`), pure Rust: what is changed in a project, a scene's changes
   read as the text they are, committing, history, branches, pulling and pushing. Large binary assets by Git LFS
   later.
+- [L] **A Laurus MCP server**: `laurus mcp` speaking the Model Context Protocol over its standard input and output,
+  so an AI agent can work on a project as a person does in the editor: open a scene, list and read its entities
+  and their parts, change them through the editor's deeds so each is undone as one, place a prefab, capture a
+  picture of the scene or of one aspect of it, play it for a while and read its log, run a script, cook, and read
+  what `laurus scripting` prints. Every change goes through the document the editor holds, never around it, and a
+  path stays inside the project; nothing about the person is sent anywhere.
 - [S] **How many rays each pixel cast**, beside what a frame cost in the editor (`editor.md`); no shader counts them yet.
 - [S] **An id that changes, followed further** (`editor.md`): into other scenes that place this one as a prefab, and into
   saved games.
