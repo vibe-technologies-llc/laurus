@@ -329,7 +329,9 @@ guard, so what it learnt of clustered lights and probes is read before those are
 - **A triangle seen edge on has no barycentrics.** One pixel that was not a number spread over the
   picture through the filter and stayed in its history, so `surface` writes none.
 - **What a frame costs is measured, not guessed**: `laurus capture --times` prints how long the
-  device took over each pass.
+  device took over each pass. **How far the live picture is from the truth is measured too**:
+  `laurus capture --scored` sets frames of a walk as played beside their views settled (`scene.md`). Measured at
+  1280x720 with `--upscaler laurus`, so that our `resolved` is what is held to it.
 - **Nothing about the picture moves by itself.** A game is traced and shown whole, at
   `Effort::LIVE`, so the upscaler is given every pixel and only takes the stairs off the edges; a
   frame that takes longer is a slower frame, never a coarser one. What is traced sparser is so always and by

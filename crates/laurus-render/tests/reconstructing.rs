@@ -1,5 +1,6 @@
 use std::time::Duration;
 
+use glam::Vec3;
 use laurus_color::ImageDescription;
 use laurus_platform::Size;
 use laurus_render::{
@@ -8,7 +9,7 @@ use laurus_render::{
 
 use crate::{
     gpu_is_skipped,
-    lighting::{Lit, NIGHT, NO_STOPS, down_at_the_floor, floor},
+    lighting::{Lit, NIGHT, NO_STOPS, Square, down_at_the_floor, floor, matt},
 };
 
 const SHOWN: Size = Size {
@@ -145,4 +146,57 @@ fn laurus_reconstructs_on_any_card_until_a_vendors_library_is_taken_in() {
     let lit = Lit::of(&[floor(0.5)]);
 
     assert_eq!(lit.studio.reconstructed_by(), ReconstructedBy::Laurus);
+}
+
+#[test]
+fn a_walk_played_keeps_the_light_of_the_frames_asked_for_and_times_every_one() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let mut lit = Lit::of(&[
+        floor(0.5),
+        Square {
+            centre: Vec3::Y * 2.0,
+            right: Vec3::X * 1.5,
+            up: Vec3::Z * 1.5,
+            material: matt(0.5, 10.0),
+        },
+    ]);
+
+    let Lit {
+        studio,
+        world,
+        placings,
+        ..
+    } = &mut lit;
+
+    let played = studio
+        .played(
+            world,
+            (0..6).map(|_| shot(placings, Effort::LIVE, SHOWN)),
+            |frame| frame % 2 == 1,
+        )
+        .expect("frames that ran");
+    let pixels = SHOWN.width as usize * SHOWN.height as usize;
+
+    assert_eq!(played.light.len(), 3);
+    assert!(played.light.iter().all(|light| light.len() == pixels));
+    assert!(
+        played
+            .light
+            .iter()
+            .flatten()
+            .flatten()
+            .all(|part| part.is_finite())
+    );
+    assert!(
+        played
+            .light
+            .iter()
+            .all(|light| light.iter().any(|pixel| pixel[1] > 0.0))
+    );
+    assert!(played.spent.timed.iter().any(|timed| timed.pass == "lit"));
+
+    lit.heard_nothing();
 }

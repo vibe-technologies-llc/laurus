@@ -87,6 +87,8 @@ mod saves;
 #[cfg(target_os = "linux")]
 mod scenario;
 #[cfg(target_os = "linux")]
+mod scoring;
+#[cfg(target_os = "linux")]
 mod screen;
 #[cfg(target_os = "linux")]
 mod scripts;
@@ -132,7 +134,7 @@ pub use laurus_scene::Lighting;
 pub use crate::{
     backend::Window,
     capture::{
-        Capture, Filming, account_into, as_png, captured, captured_under, without_a_window,
+        Capture, Filming, account_into, as_png, captured, captured_under, scored, without_a_window,
         without_a_window_beside,
     },
     cook::{CookedAhead, OneCooked, cooked_ahead, library_swept, stale_in_the_library},
@@ -171,6 +173,7 @@ pub use crate::{
     rumble::Rumbling,
     saves::Saves,
     scenario::Scenario,
+    scoring::{FRAMES_THE_TRUTH_SETTLES_OVER, Score, Scored},
     screen::window_for,
     scripts::{definitions_kept, definitions_written, reference_written},
     serving::{MeetingPlace, Server, key_of_this_person, rendezvous_of_this_person},

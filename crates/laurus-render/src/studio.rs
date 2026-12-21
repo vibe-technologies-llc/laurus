@@ -13,7 +13,7 @@ use crate::{
     developing::Developing,
     display::{display_for, display_seen_under},
     error::{Error, Result},
-    eye::{Eye, Shot},
+    eye::{Effort, Eye, Shot},
     footage::{Footage, screened_into},
     gpu::Gpu,
     overlay::{Cover, LIGHT, Layer, Under, unsignalled},
@@ -27,6 +27,7 @@ use crate::{
 };
 
 const FRAMES_TO_METER_BY: usize = 2;
+const FRAMES_PLAYED_BEFORE_A_WALK: usize = 64;
 
 pub struct Studio {
     recorder: Recorder,
@@ -51,6 +52,12 @@ pub struct Studio {
 pub struct Filmed {
     pub light: Vec<[f32; 4]>,
     pub developed: Vec<[f32; 4]>,
+    pub spent: Spent,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Played {
+    pub light: Vec<Vec<[f32; 4]>>,
     pub spent: Spent,
 }
 
@@ -292,6 +299,66 @@ impl Studio {
         Err(Error::NothingToSee)
     }
 
+    pub fn played<'a>(
+        &mut self,
+        world: &World,
+        shots: impl IntoIterator<Item = Shot<'a>>,
+        kept: impl Fn(usize) -> bool,
+    ) -> Result<Played> {
+        self.painter.counts_rays(self.counts_rays);
+
+        let mut shots = shots.into_iter().peekable();
+        let mut eye = Eye::new();
+        let mut times = Times::default();
+        let mut light = Vec::new();
+
+        if let Some(culls) = self.culls {
+            eye.culls(culls);
+        }
+
+        let first = shots.peek().map(|first| Shot {
+            since_the_last: Duration::MAX,
+            ..*first
+        });
+        let metering = first.map(|first| Shot {
+            effort: Effort {
+                reconstructed: false,
+                ..first.effort
+            },
+            ..first
+        });
+
+        for shot in iter::repeat_n(metering, FRAMES_TO_METER_BY).flatten() {
+            self.filmed_once(world, &mut eye, &shot, None)?;
+        }
+
+        for shot in iter::repeat_n(first, FRAMES_PLAYED_BEFORE_A_WALK).flatten() {
+            self.lit_once(world, &mut eye, &shot, false)?;
+        }
+
+        eye.start_over();
+
+        for (index, shot) in shots.enumerate() {
+            let begun = Instant::now();
+
+            light.extend(self.lit_once(world, &mut eye, &shot, kept(index))?);
+
+            times.shots += 1;
+            times.processor += begun.elapsed().saturating_sub(self.waited);
+            times.sent += self.sent;
+            times.adds(self.recorder.timed());
+        }
+
+        if times.shots == 0 {
+            return Err(Error::NothingToSee);
+        }
+
+        Ok(Played {
+            light,
+            spent: times.of_a_frame(),
+        })
+    }
+
     pub fn screens(
         &mut self,
         footage: &Footage,
@@ -351,6 +418,30 @@ impl Studio {
         let ran = self.recorder.run(graph)?;
 
         Ok(ran.pixels(reading))
+    }
+
+    fn lit_once(
+        &mut self,
+        world: &World,
+        eye: &mut Eye,
+        shot: &Shot<'_>,
+        is_kept: bool,
+    ) -> Result<Option<Vec<[f32; 4]>>> {
+        let readied = self.painter.readied(world, eye, shot)?;
+        let mut graph = Graph::new();
+
+        let painted = self.painter.painted(&mut graph, world, eye, &readied)?;
+        let reading = is_kept.then(|| graph.read(painted.light));
+        let ran = self.recorder.run(graph)?;
+
+        self.waited = ran.waited();
+        self.sent = readied.sent.count();
+
+        let light = reading.map(|reading| ran.pixels(reading));
+
+        eye.saw(readied);
+
+        Ok(light)
     }
 
     fn filmed_once(

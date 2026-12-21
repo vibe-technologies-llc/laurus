@@ -77,7 +77,7 @@ pub use crate::{
     },
     sight::{Seeable, Sight},
     stillness::Stillness,
-    studio::{Filmed, Sighting, Spent, Studio},
+    studio::{Filmed, Played, Sighting, Spent, Studio},
     world::{
         ColoursIn, Cut, Finish, INDEX_OF_GLASS, Inside, Loader, Material, MaterialId, MeshId,
         Parcel, ParcelId, Reflects, RoughnessIn, Shape, Texels, TextureId, Textured, World,

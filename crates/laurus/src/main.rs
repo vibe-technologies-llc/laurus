@@ -22,12 +22,13 @@ mod here {
     };
 
     use laurus_runtime::{
-        Aspect, Bound, Capture, Culled, Drawn, Effort, Filming, Folders, Game, Gpu, Lags,
-        MeetingPlace, Net, Opened, Reveal, Room, Scenario, Server, Session, Size, Spent, Stage,
-        Step, Template, Timed, Traced, Validation, account_into, captured, definitions_written,
-        exported, hills_into, key_of_this_person, pack_made, packed_beside, plant_into,
-        reference_written, rendezvous_of_this_person, scene_asked_for, upscaler_taken_in,
-        upscalers_for, window_for, without_a_window_beside,
+        Aspect, Bound, Capture, Culled, Drawn, Effort, FRAMES_THE_TRUTH_SETTLES_OVER, Filming,
+        Folders, Game, Gpu, Lags, MeetingPlace, Net, Opened, Reveal, Room, Scenario, Score, Scored,
+        Server, Session, Size, Spent, Stage, Step, Template, Timed, Traced, Validation,
+        account_into, captured, definitions_written, exported, hills_into, key_of_this_person,
+        pack_made, packed_beside, plant_into, reference_written, rendezvous_of_this_person,
+        scene_asked_for, scored as scored_against_the_truth, upscaler_taken_in, upscalers_for,
+        window_for, without_a_window_beside,
     };
 
     use crate::{
@@ -122,6 +123,28 @@ mod here {
                 rays.most,
                 rays.total
             );
+        }
+    }
+
+    fn print_scores(scored: &Scored) {
+        let row = |named: &str, score: &Score| {
+            println!(
+                "{named:>12} {:9.5} {:+8.4} {:9.5}",
+                score.error, score.bias, score.flicker
+            );
+        };
+
+        println!(
+            "{:>12} {:>9} {:>8} {:>9}  against the truth of {FRAMES_THE_TRUTH_SETTLES_OVER} frames",
+            "frame", "error", "bias", "flicker"
+        );
+
+        for score in &scored.scores {
+            row(&score.frame.to_string(), score);
+        }
+
+        if let Some(mean) = scored.mean() {
+            row("mean", &mean);
         }
     }
 
@@ -408,6 +431,7 @@ mod here {
                 size: [width, height],
                 hdr,
                 times,
+                scored,
                 after,
                 shows,
                 memory,
@@ -425,31 +449,39 @@ mod here {
                 stage.reveals(shows.map(Reveal::of));
                 stage.lit_by(lighting);
 
-                let spent = captured(
-                    &gpu,
-                    &mut stage,
-                    &Capture {
-                        view: view.as_deref(),
-                        size: Size { width, height },
-                        frames,
-                        filming: pace.map_or(Filming::Settled, |metres_a_second| {
-                            Filming::Walking {
-                                metres_a_second,
-                                effort: Effort {
-                                    traced: traced
-                                        .map_or(Traced::WHOLE, Traced::percent_of_each_side),
-                                    ..Effort::LIVE
-                                },
-                            }
-                        }),
-                        hdr,
-                        upscalers: pace.is_some().then_some(&upscalers),
-                        accounts: graph.is_some(),
-                        counts_rays: false,
-                        peeks_at: None,
-                        into: &into,
-                    },
-                )?;
+                let pace = pace.or(scored.then_some(0.0));
+                let capture = Capture {
+                    view: view.as_deref(),
+                    size: Size { width, height },
+                    frames,
+                    filming: pace.map_or(Filming::Settled, |metres_a_second| Filming::Walking {
+                        metres_a_second,
+                        effort: Effort {
+                            traced: traced.map_or(Traced::WHOLE, Traced::percent_of_each_side),
+                            ..Effort::LIVE
+                        },
+                    }),
+                    hdr,
+                    upscalers: pace.is_some().then_some(&upscalers),
+                    accounts: graph.is_some(),
+                    counts_rays: false,
+                    peeks_at: None,
+                    into: &into,
+                };
+
+                if scored {
+                    let scores = scored_against_the_truth(&gpu, &mut stage, &capture)?;
+
+                    print_scores(&scores);
+
+                    if times {
+                        print_times(&scores.spent);
+                    }
+
+                    return Ok(());
+                }
+
+                let spent = captured(&gpu, &mut stage, &capture)?;
 
                 println!(
                     "{}: {frames} frames in {:.1} s, the scene brought in in {:.1} s",

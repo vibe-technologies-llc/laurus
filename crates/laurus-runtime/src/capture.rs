@@ -6,12 +6,16 @@ use laurus_color::{ImageDescription, Luminances, Primaries, Transfer};
 use laurus_platform::Size;
 use laurus_render::{
     Account, Area, Cover, Effort, Gpu, Outlines, Overlay, Shot, Spent, Spot, Studio, Validation,
-    View,
+    View, World,
 };
 use png::{BitDepth, ColorType, EncodingError, chunk::ChunkType};
 
 use crate::{
     error::{Error, Result},
+    scoring::{
+        FRAMES_THE_TRUTH_SETTLES_OVER, Score, Scored, bias_against, error_against, flicker_against,
+        frames_scored, is_kept, truth_of,
+    },
     stage::{Folders, Stage},
     upscaling::Upscalers,
 };
@@ -263,4 +267,107 @@ pub fn captured_under(
     write_whole(capture.into, &[&bytes]).map_err(|source| Error::Asset { source })?;
 
     Ok(filmed.spent)
+}
+
+#[derive(Default)]
+struct Truths {
+    settled: Vec<(View, Vec<[f32; 4]>)>,
+}
+
+impl Truths {
+    fn of(&mut self, studio: &mut Studio, world: &World, shot: Shot<'_>) -> Result<usize> {
+        if let Some(found) = self.settled.iter().position(|(seen, _)| *seen == shot.view) {
+            return Ok(found);
+        }
+
+        let settled = Shot {
+            effort: truth_of(shot.effort),
+            since_the_last: Duration::MAX,
+            ..shot
+        };
+        let filmed = studio
+            .filmed(
+                world,
+                repeat_n(settled, FRAMES_THE_TRUTH_SETTLES_OVER as usize),
+                &SDR,
+            )
+            .map_err(|source| Error::Render { source })?;
+
+        self.settled.push((shot.view, filmed.light));
+
+        Ok(self.settled.len() - 1)
+    }
+}
+
+pub fn scored(gpu: &Gpu, stage: &mut Stage, capture: &Capture<'_>) -> Result<Scored> {
+    let render = |source| Error::Render { source };
+    let view = stage.waits_for_all_seen_from(capture.view, capture.size)?;
+    let mut studio = Studio::new(gpu).map_err(render)?;
+
+    if let Some(upscalers) = capture.upscalers {
+        upscalers
+            .started(|brand, folder| studio.upscale_with(brand, folder))
+            .map_err(render)?;
+    }
+
+    let (metres_a_second, effort) = match capture.filming {
+        Filming::Settled => (0.0, Effort::LIVE),
+
+        Filming::Walking {
+            metres_a_second,
+            effort,
+        } => (metres_a_second, effort),
+    };
+    let effort = Effort {
+        lit: stage.lit(),
+        ..effort
+    };
+    let first = Shot {
+        scene: stage.scene_seen_from(view.position),
+        view,
+        effort,
+        size: capture.size,
+        since_the_last: FRAME,
+        reveals: None,
+    };
+
+    let shots: Vec<Shot<'_>> = (0..capture.frames)
+        .rev()
+        .map(|frames_left| walked(first, frames_left, metres_a_second))
+        .collect();
+    let scored = frames_scored(capture.frames);
+
+    let played = studio
+        .played(&stage.world, shots.iter().copied(), |frame| {
+            u32::try_from(frame).is_ok_and(|frame| is_kept(frame, &scored))
+        })
+        .map_err(render)?;
+
+    let mut truths = Truths::default();
+
+    let mut scores = Vec::new();
+    let mut lights = played.light.iter();
+
+    for frame in scored {
+        let (Some(found_before), Some(found)) = (lights.next(), lights.next()) else {
+            break;
+        };
+
+        let before = truths.of(&mut studio, &stage.world, shots[frame as usize - 1])?;
+        let now = truths.of(&mut studio, &stage.world, shots[frame as usize])?;
+
+        let (truth_before, truth) = (&truths.settled[before].1, &truths.settled[now].1);
+
+        scores.push(Score {
+            frame,
+            error: error_against(found, truth),
+            bias: bias_against(found, truth),
+            flicker: flicker_against((found_before, found), (truth_before, truth)),
+        });
+    }
+
+    Ok(Scored {
+        scores,
+        spent: played.spent,
+    })
 }

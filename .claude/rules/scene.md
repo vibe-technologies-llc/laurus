@@ -563,6 +563,13 @@ renderer never sees an entity, only a number (`whose`) by which what is pointed 
   as text, whole with its developing and its readings: a report a person or a diff reads, never read back, so it
   carries no version and is free to change (`account_into`). Plain, it is of the reference's graph; with `--walking 0`
   of the one a game runs.
+- **`laurus capture --scored` holds a walk as played to the truth** (`scored`, `Studio::played`): the walk, a still one
+  without `--walking`, is begun as one in play, its first view played for 64 frames with the eye adapted at once, and four
+  pairs of its frames are each set beside their own view settled over `FRAMES_THE_TRUTH_SETTLES_OVER` frames, traced as deep
+  and clamped as played (`truth_of`). It prints for each how far it strays (`error_against`, the mean of the square of the
+  difference over the square of the truth, a hundredth of the truth's mean taken for dark), how much brighter or darker it is
+  (`bias_against`) and how much it changed from the frame before beyond what the truth did (`flicker_against`), and with
+  `--times` the passes of the walk. It writes no picture (`render.md`, *Reconstruction*).
 - **A model is drawn alone for its portrait** (`Portraits`, `portrait.rs`), for the tile the editor shows of it: cooked or
   read as a stage would, loaded into a `World` of its own, framed so the eight corners of its reach fill a square, lit by a
   sun over the left shoulder and the sky, at a held daylight exposure so a dark model looks dark, and filmed by a `Studio` of

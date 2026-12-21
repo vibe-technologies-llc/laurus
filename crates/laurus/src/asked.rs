@@ -36,7 +36,7 @@ laurus cook [project]
 laurus pack <folder> [--name name] [--out file.laurus]
 laurus sweep [--remove] [--days n]
 laurus capture <scene> [--view name] [--frames n] [--size WxH] [--hdr] [--out file.png]
-               [--walking metres-a-second] [--traced percent] [--times] [--after seconds]
+               [--walking metres-a-second] [--traced percent] [--times] [--scored] [--after seconds]
                [--shows aspect] [--memory megabytes] [--upscaler fsr|xess|laurus]
                [--lighting traced|rasterized] [--graph file.txt]
 laurus fsr <folder>
@@ -89,6 +89,11 @@ Whatever of it is asked for again is cooked again.
 
 A capture settles on a still view, or is the last frame of a walk to it as it is played.
 With --traced each side of a walk's frame is traced at that share of what is shown.
+With --scored the frames of a walk as played, a still one without --walking, are held to the truth:
+four pairs of them spread over the walk, each against its own view settled over 1024 frames, traced
+as deep and clamped as played. It says how far each strays from it (the mean of the square of the
+difference over the square of the truth), how much brighter or darker it is, and how much it changed
+from the frame before beyond what the truth did, as a share of the truth's mean. No picture is written.
 With --after the game of the scene is played for so long before it is looked at.
 With --lighting it is lit as asked and not as its project says: traced, or rasterized, where
 the sun casts shadows from maps of what it sees and the sky lights what faces it.
@@ -251,6 +256,7 @@ pub enum Asked {
         size: [u32; 2],
         hdr: bool,
         times: bool,
+        scored: bool,
         after: Duration,
         shows: Option<Aspect>,
         memory: Option<u64>,
@@ -272,6 +278,7 @@ struct Options {
     size: Option<[u32; 2]>,
     hdr: bool,
     times: bool,
+    scored: bool,
     after: Duration,
     shows: Option<Aspect>,
     memory: Option<u64>,
@@ -399,6 +406,7 @@ impl Options {
                 "--hdr" => options.hdr = true,
                 "--unpaced" => options.is_unpaced = true,
                 "--times" => options.times = true,
+                "--scored" => options.scored = true,
                 "--remove" => options.removes = true,
                 "--hosts" => options.hosts = true,
 
@@ -646,6 +654,7 @@ impl Asked {
                 size: options.size.unwrap_or(SIZE_OF_A_CAPTURE),
                 hdr: options.hdr,
                 times: options.times,
+                scored: options.scored,
                 after: options.after,
                 shows: options.shows,
                 memory: options.memory,
@@ -895,7 +904,7 @@ mod tests {
     #[test]
     fn a_capture_takes_its_options_in_any_order() {
         assert_eq!(
-            asked("capture --size 64x32 bistro --hdr --frames 8 --view Camera --out a.png --walking 1.5 --times --traced 50 --after 2.5 --shows mirrored-colour --memory 4096 --upscaler laurus --lighting rasterized --graph a.txt")
+            asked("capture --size 64x32 bistro --hdr --frames 8 --view Camera --out a.png --walking 1.5 --times --scored --traced 50 --after 2.5 --shows mirrored-colour --memory 4096 --upscaler laurus --lighting rasterized --graph a.txt")
                 .unwrap(),
             Asked::Capture {
                 scene: PathBuf::from("scenes/bistro.toml"),
@@ -906,6 +915,7 @@ mod tests {
                 size: [64, 32],
                 hdr: true,
                 times: true,
+                scored: true,
                 after: Duration::from_millis(2500),
                 shows: Some(Aspect::MirroredColour),
                 memory: Some(4096),
