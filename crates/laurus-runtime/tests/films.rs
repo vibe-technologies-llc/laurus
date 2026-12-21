@@ -7,10 +7,11 @@ use std::{
     time::{Duration, Instant},
 };
 
+use laurus_asset::Wanted;
 use laurus_color::{Primaries, Transfer};
 use laurus_render::Area;
 use laurus_runtime::{
-    Capture, Filming, Game, Playhead, Size, Stage, captured,
+    Capture, Error, Filming, Game, Playhead, Portraits, Size, Stage, captured,
     settings::{Change, SUBTITLE_SIZE, SUBTITLES},
 };
 use laurus_scene::{Id, Known};
@@ -37,6 +38,7 @@ const SUBTITLED_AT: Size = Size {
 };
 const CAPTURES_UNTIL_THE_PICTURE_SETTLES: usize = 8;
 const STEPS_OF_A_CODE_APART: f64 = 3.0;
+const THE_STILL_A_TILE_SHOWS: usize = 3;
 const A_TURN_OF_THE_DECODER: Duration = Duration::from_millis(2);
 const WITHIN_THE_GAMUT: RangeInclusive<f64> = 0.01..=0.99;
 const A_STEP: Duration = Duration::from_nanos(1_000_000_000 / 60);
@@ -448,4 +450,45 @@ fn a_cutscene_says_the_cue_of_its_playhead_none_after_its_end_none_when_switched
     assert!(stage.footage_on_screen().is_none());
     assert!(after_its_end.is_empty());
     assert_eq!(gpu.complaints().heard, 0, "{:?}", gpu.complaints().kept);
+}
+
+#[test]
+fn the_still_a_video_is_shown_by_is_one_some_way_in_as_the_film_is_shown() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let scratch = Scratch::with_a_scene();
+
+    fs::write(scratch.path("cut.webm"), FILM).expect("a film");
+    fs::write(scratch.path("broken.webm"), "no film at all").expect("a file");
+
+    let stills = every_still_of(&scratch.path("cut.webm"));
+    let mut portraits = Portraits::new(&gpu(), &scratch.path("library"), Wanted::default());
+
+    let shown = portraits
+        .of_a_film(&scratch.path("cut.webm"))
+        .expect("a still");
+    let broken = portraits.of_a_film(&scratch.path("broken.webm"));
+
+    let colours: Vec<u8> = shown
+        .pixels
+        .iter()
+        .flat_map(|[red, green, blue, _]| [*red, *green, *blue])
+        .collect();
+    let apart: Vec<f64> = stills
+        .iter()
+        .map(|still| farthest_apart(&colours, &as_shown(still)))
+        .collect();
+
+    assert_eq!(
+        [shown.width, shown.height],
+        [AS_LARGE_AS_THE_FILM.width, AS_LARGE_AS_THE_FILM.height]
+    );
+    assert!(
+        apart[THE_STILL_A_TILE_SHOWS] <= STEPS_OF_A_CODE_APART,
+        "{apart:?}"
+    );
+    assert!(apart[0] > STEPS_OF_A_CODE_APART, "{apart:?}");
+    assert!(matches!(broken, Err(Error::Film { .. })));
 }

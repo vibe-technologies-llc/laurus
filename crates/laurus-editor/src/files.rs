@@ -29,6 +29,7 @@ pub enum Kind {
     Sound,
     Script,
     Picture,
+    Video,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -61,12 +62,13 @@ fn changed_at(folder: &Path) -> Option<SystemTime> {
 }
 
 impl Kind {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::Scene,
         Self::Model,
         Self::Sound,
         Self::Script,
         Self::Picture,
+        Self::Video,
     ];
 
     pub fn of(path: &Path) -> Option<Self> {
@@ -76,6 +78,7 @@ impl Kind {
             "ogg" | "opus" | "wav" | "flac" | "mp3" => Some(Self::Sound),
             "rhai" => Some(Self::Script),
             "png" | "jpg" | "jpeg" | "webp" => Some(Self::Picture),
+            "webm" | "mkv" => Some(Self::Video),
             _ => None,
         }
     }
@@ -87,6 +90,7 @@ impl Kind {
             Self::Sound => "Sounds",
             Self::Script => "Scripts",
             Self::Picture => "Pictures",
+            Self::Video => "Videos",
         }
     }
 
@@ -97,6 +101,7 @@ impl Kind {
             Self::Sound => Icon::Sound,
             Self::Script => Icon::Script,
             Self::Picture => Icon::Picture,
+            Self::Video => Icon::Film,
         }
     }
 }
@@ -327,6 +332,8 @@ mod tests {
             "a/b/chair.bin",
             "hum.ogg",
             "hymn.opus",
+            "a/intro.WebM",
+            "a/outro.mkv",
             ".hidden.ogg",
         ] {
             fs::write(folder.join(file), []).expect("a file");
@@ -343,6 +350,7 @@ mod tests {
         );
         assert_eq!(files.of(Kind::Sound).count(), 2);
         assert_eq!(files.of(Kind::Script).count(), 0);
+        assert_eq!(files.of(Kind::Video).count(), 2);
 
         fs::remove_dir_all(&folder).ok();
     }

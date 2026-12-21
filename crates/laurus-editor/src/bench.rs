@@ -41,6 +41,8 @@ const PICTURE: &str = "picture";
 const RANK: &str = "rank";
 const FILE: &str = "file";
 const LOOPS: &str = "loops";
+const VIDEO: &str = "video";
+const FILLS_THE_SCREEN: &str = "fills_the_screen";
 const ADDS_A_PACK: &str = "add a pack";
 const TAKES_OUT_A_PACK: &str = "take out a pack";
 
@@ -1026,6 +1028,21 @@ impl Bench {
                     && let Ok(table) = sound.with(table, LOOPS, &Value::Flag(true))
                 {
                     written.parts.insert(SOUND.to_owned(), table);
+                }
+
+                Ok(document.add(&called_after(&found.file), written))
+            }
+
+            Kind::Video => {
+                let mut written = hung(Written::default().with(&place));
+
+                written.parts.extend(document.part_with(VIDEO, FILE, &file));
+
+                if let Some(video) = document.registry().part(VIDEO)
+                    && let Some(table) = written.parts.get(VIDEO)
+                    && let Ok(table) = video.with(table, FILLS_THE_SCREEN, &Value::Flag(false))
+                {
+                    written.parts.insert(VIDEO.to_owned(), table);
                 }
 
                 Ok(document.add(&called_after(&found.file), written))

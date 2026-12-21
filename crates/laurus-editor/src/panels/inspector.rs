@@ -1229,9 +1229,10 @@ fn edited(
 }
 
 fn names_a_file(part: &str, field: &str) -> Option<FileKind> {
-    const NAMED: [(&str, &str, FileKind); 17] = [
+    const NAMED: [(&str, &str, FileKind); 18] = [
         ("sound", FILE, FileKind::Sound),
         (SCRIPT, FILE, FileKind::Script),
+        ("video", FILE, FileKind::Video),
         ("picture", FILE, FileKind::Picture),
         ("terrain", "heights", FileKind::Picture),
         ("ground", "colour", FileKind::Picture),

@@ -32,6 +32,7 @@ const FRAMES_A_LISTING_TAKES: usize = 120;
 const FRAMES_A_HINT_TAKES: usize = 60;
 const LONGEST_A_PICTURE_TAKES: Duration = Duration::from_secs(180);
 const A_WHILE: Duration = Duration::from_millis(10);
+const FILM: &[u8] = include_bytes!("../../../../laurus-video/tests/opus.webm");
 const BYTES_OF_ONE_SMALL_PICTURE: usize = 64 * 32 * 4;
 
 fn picture(width: u32, height: u32) -> Vec<u8> {
@@ -401,4 +402,31 @@ fn pictures_least_lately_shown_go_first_once_their_bytes_pass_the_budget() {
     let pictured = driven.editor.panels.files.pictured();
 
     assert!(pictured.holds(&first) && pictured.holds(&second));
+}
+
+#[test]
+fn a_video_is_shown_by_a_still_of_it_and_a_broken_one_keeps_its_icon() {
+    let Some(mut driven) = Driven::among(
+        "files-videos",
+        |folder| {
+            fs::create_dir_all(folder.join("videos")).expect("a folder");
+            fs::write(folder.join("videos/broken.webm"), b"no film at all").expect("a file");
+            fs::write(folder.join("videos/film.webm"), FILM).expect("a film");
+        },
+        "videos",
+    ) else {
+        return;
+    };
+
+    driven.opens_among_the_files("videos");
+
+    let broken = driven.until_drawn("videos/broken.webm", |look| look != Look::Icon);
+    let film = driven.until_drawn("videos/film.webm", |look| look != Look::Icon);
+
+    assert_eq!(broken, Look::Unpictured(Unpictured::NoVideo));
+    assert!(
+        matches!(film, Look::Picture { texture, size }
+            if size == vec2(64.0, 32.0) && driven.editor.face.textures.contains(&texture)),
+        "{film:?}"
+    );
 }

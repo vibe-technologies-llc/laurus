@@ -402,7 +402,7 @@ skipped. A scan is bounded by `MOST_LOOKED_AT` and `DEEPEST`.
   step of the path for `OPENS_AFTER`, a drag opens it, so a file is carried anywhere in one gesture.
 - The kinds above the tiles (All first and chosen at first, then each kind) narrow what is shown, and become one
   menu where the head is narrow.
-- **A tile of a picture shows the picture, and one of a model the model** (`Pictured`, `pictured.rs`): fitted inside its
+- **A tile of a picture shows the picture, one of a model the model and one of a video a still of it** (`Pictured`, `pictured.rs`): fitted inside its
   well by its longer side, never stretched, on the sunk `INPUT` as the quiet backdrop, the well's corners round and the
   picture on whole pixels. Scenes, sounds and scripts keep their icons, and so does every row of the list. A tile shows its
   icon until its picture is ready, and keeps it where the file cannot be shown, its hint saying why (`Unpictured`)
@@ -411,6 +411,12 @@ skipped. A scan is bounded by `MOST_LOOKED_AT` and `DEEPEST`.
   under `MOST_BYTES_OF_A_PICTURE`; a model is drawn on another that holds the runtime's `Portraits` (`scene.md`), lent
   the device the frame is drawn with. Each does the newest asked first, so what was scrolled to comes before what was
   scrolled past, and only the tiles that are drawn ask. The frame takes what came and hands it to egui as a texture.
+- **A video's still is some way in** (`of_a_film` of the runtime's `Portraits`, on the thread that draws models): a
+  quarter of the way, `MOST_SECONDS_PASSED_OVER` at most, so it is not the black a film opens with, and the first where
+  none comes from there. It is decoded as the video is played, under the same caps (`video.md`), waited for
+  `LONGEST_WAIT_FOR_A_STILL` and no longer, shown as SDR through the display mapping a cutscene goes through, and not
+  kept on disk (`the_still_a_video_is_shown_by_is_one_some_way_in_as_the_film_is_shown`,
+  `a_video_is_shown_by_a_still_of_it_and_a_broken_one_keeps_its_icon`).
 - **What is shown is held by path within `MOST_BYTES_SHOWN`**: past it, those least lately shown go first, never one shown
   in the frame before (`pictures_least_lately_shown_go_first_once_their_bytes_pass_the_budget`), and one shown again is
   asked for again. A file shown is looked at again at most every `SECONDS_BEFORE_IT_IS_LOOKED_AT_AGAIN`, a model with the
@@ -444,14 +450,15 @@ folder of the Files pane, entities of the tree, a pack, or files from elsewhere.
   `files_carried_in_from_another_program_show_a_ghost_and_their_hint_whole_in_every_window`).
 - **Escape gives the drag up and nothing changes** (`escape_gives_a_drag_up_and_nothing_changes`). **A drop is one deed**, undone whole.
 - **The view** places a file where it is dropped, with the ring (below). **A row of the tree** takes a file as a child and
-  entities hang from it; its top and bottom quarter take them beside it, under the same parent, with a line between the
+  entities hang from it; a video so placed stands as a sheet where it is put and does not fill the screen
+  (`a_video_dragged_onto_a_field_of_a_video_sets_it_and_onto_a_row_is_placed_as_a_sheet`); its top and bottom quarter take them beside it, under the same parent, with a line between the
   rows. The scene keeps no order of siblings, so between rows says under which parent, not where among them. The scene's
   row and what lies below the rows take them to the root. Entities keep where they stand in the world, or with Shift
   their place as written; several chosen go together, a row not chosen goes alone and the choice stays as it was. One
   hung from itself or from what hangs from it is refused by name
   (`a_drop_that_would_hang_an_entity_from_what_hangs_from_it_is_refused_and_changes_nothing`). A closed row held over
   opens after `OPENS_AFTER`, and the list scrolls near its edges by `POINTS_A_SECOND_IT_SCROLLS`.
-- **The inspector** takes a file on a field that names one of its kind (`names_a_file`: sounds, scripts, models, and the
+- **The inspector** takes a file on a field that names one of its kind (`names_a_file`: sounds, scripts, videos, models, and the
   pictures of terrain, ground, strewn, picture, sprite and tilemap parts,
   `a_picture_dragged_onto_a_field_of_a_sprite_or_a_tilemap_sets_it_and_one_of_another_kind_is_refused`)
   and refuses one of another kind by the kind it takes; one entity on a field that names an entity, and on the Parent
@@ -479,7 +486,7 @@ a file (`bringing.rs`).
   (`a_model_dropped_in_the_view_stands_where_it_was_dropped_and_its_file_is_in_the_project`). It is placed as one from
   the Files pane is, each in a deed of its own, and not while something is dragged.
 - **A file the scene can name already is named where it is**, beside the scene, in the project or among the sources. Any
-  other is copied into the folder it was dropped on, or into the project by its kind, into `models/`, `sounds/`, `pictures/` or `scripts/`
+  other is copied into the folder it was dropped on, or into the project by its kind, into `models/`, `sounds/`, `pictures/`, `scripts/` or `videos/`
   (`a_file_from_elsewhere_is_copied_by_its_kind_and_never_over_another`): one of the same bytes is used as it is, and one
   of the same name and other bytes gets a number, as does one that another beside the scene would hide.
 - **A model that links to files gets a folder of its own** with all of them, so its links are whole and two documents that

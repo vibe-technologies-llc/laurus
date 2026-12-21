@@ -2,20 +2,25 @@ use std::{
     io::ErrorKind,
     iter::repeat_n,
     path::{Path, PathBuf},
-    time::Duration,
+    thread::sleep,
+    time::{Duration, Instant},
 };
 
 use glam::Vec3;
 use laurus_asset::{Library, Made, Model, Picture, Wanted, imported, name_of_a_model};
 use laurus_platform::Size;
-use laurus_render::{Effort, Exposure, Eye, Gpu, Loader, Placings, Scene, Shot, Sky, Studio, View};
+use laurus_render::{
+    Effort, Exposure, Eye, Footage, Gpu, Loader, Placings, Scene, Shot, Sky, Studio, View,
+};
 use laurus_scene as scene;
+use laurus_video::{Film, Still};
 use png::{BitDepth, ColorType, EncodingError};
 
 use crate::{
     capture::SDR,
     error::{Error, Result},
     models::{lamps_alone, makes_do, meshes_of, reach_of, standing_alone, textures_of},
+    sound::recorded_at,
 };
 
 pub const PIXELS_ACROSS_A_PORTRAIT: u32 = 256;
@@ -30,6 +35,11 @@ const FIELD: f32 = 0.5;
 const ROOM_AROUND: f32 = 1.08;
 const SMALLEST_REACH: f32 = 0.02;
 const IN_DAYLIGHT: Exposure = Exposure::Held { stops: 13.0 };
+const SHARE_OF_A_FILM_PASSED_OVER: f64 = 0.25;
+const MOST_SECONDS_PASSED_OVER: f64 = 10.0;
+const SECONDS_PASSED_OVER_OF_A_FILM_OF_UNSAID_LENGTH: f64 = 2.0;
+const LONGEST_WAIT_FOR_A_STILL: Duration = Duration::from_secs(10);
+const LOOKS_AGAIN_AFTER: Duration = Duration::from_millis(1);
 
 pub struct Portrait {
     pub picture: Picture,
@@ -38,6 +48,7 @@ pub struct Portrait {
 
 pub struct Portraits {
     gpu: Gpu,
+    wanted: Wanted,
     library: Library,
     studio: Option<Studio>,
 }
@@ -78,6 +89,28 @@ fn framing([least, most]: [Vec3; 2]) -> View {
         exposure: IN_DAYLIGHT,
         white: None,
         flat: None,
+    }
+}
+
+fn some_way_into(lasts: Option<f64>) -> f64 {
+    lasts.map_or(SECONDS_PASSED_OVER_OF_A_FILM_OF_UNSAID_LENGTH, |lasts| {
+        (lasts * SHARE_OF_A_FILM_PASSED_OVER).clamp(0.0, MOST_SECONDS_PASSED_OVER)
+    })
+}
+
+fn fitted([width, height]: [u32; 2]) -> Size {
+    let most = PIXELS_ACROSS_A_PORTRAIT * SAMPLES_ACROSS_A_PIXEL;
+    let longest = width.max(height).max(1);
+
+    let across = |side: u32| {
+        let fitted = u64::from(side) * u64::from(most.min(longest)) / u64::from(longest);
+
+        u32::try_from(fitted).unwrap_or(most).max(1)
+    };
+
+    Size {
+        width: across(width),
+        height: across(height),
     }
 }
 
@@ -148,6 +181,7 @@ impl Portraits {
     pub fn new(gpu: &Gpu, library: &Path, wanted: Wanted) -> Self {
         Self {
             gpu: gpu.clone(),
+            wanted: wanted.clone(),
             library: Library::in_folder(library).while_it_is(wanted),
             studio: None,
         }
@@ -199,11 +233,82 @@ impl Portraits {
         })
     }
 
+    pub fn of_a_film(&mut self, file: &Path) -> Result<Picture> {
+        let film = |source| Error::Film {
+            path: file.to_owned(),
+            source,
+        };
+        let render = |source| Error::Render { source };
+
+        let opened = Film::open(file, recorded_at).map_err(film)?;
+        let still = match self.still_of(&opened, some_way_into(opened.lasts())) {
+            Ok(Some(still)) => Some(still),
+            Ok(None) | Err(_) => self.still_of(&opened, 0.0).map_err(film)?,
+        };
+        let still = still.ok_or_else(|| Error::NothingToPortray {
+            file: file.to_owned(),
+        })?;
+
+        let [width, height] = still.size;
+        let mut footage = Footage::new(&self.gpu);
+        let size = fitted(still.size);
+
+        footage
+            .put(Size { width, height }, &still.texels)
+            .map_err(render)?;
+
+        let studio = match &mut self.studio {
+            Some(studio) => studio,
+            None => self.studio.insert(Studio::new(&self.gpu).map_err(render)?),
+        };
+        let developed = studio.screens(&footage, size, &SDR).map_err(render)?;
+
+        Ok(Picture {
+            width: size.width,
+            height: size.height,
+            pixels: developed
+                .into_iter()
+                .map(|[red, green, blue, _]| {
+                    [
+                        eight_bits(red),
+                        eight_bits(green),
+                        eight_bits(blue),
+                        u8::MAX,
+                    ]
+                })
+                .collect(),
+        })
+    }
+
+    fn still_of(&self, film: &Film, from: f64) -> laurus_video::Result<Option<Still>> {
+        let mut rolling = film.rolls(from)?;
+        let began = Instant::now();
+
+        loop {
+            if let Some(still) = rolling.at(from) {
+                return Ok(Some(still));
+            }
+
+            if let Some(failure) = rolling.take_failure() {
+                return Err(failure);
+            }
+
+            if rolling.has_ended()
+                || self.wanted.is_given_up()
+                || began.elapsed() > LONGEST_WAIT_FOR_A_STILL
+            {
+                return Ok(None);
+            }
+
+            sleep(LOOKS_AGAIN_AFTER);
+        }
+    }
+
     fn drawn(&mut self, file: &Path, packed: Option<&Library>, model: &Model) -> Result<Picture> {
         let render = |source| Error::Render { source };
         let library = packed.unwrap_or(&self.library);
         let reach = reach_of(model).ok_or_else(|| Error::NothingToPortray {
-            model: PathBuf::from(file),
+            file: PathBuf::from(file),
         })?;
 
         let mut loader = Loader::new(&self.gpu).map_err(render)?;

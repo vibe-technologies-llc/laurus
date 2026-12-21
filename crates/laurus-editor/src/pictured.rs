@@ -27,6 +27,7 @@ pub enum Unpictured {
     Unread,
     NoPicture,
     NoModel,
+    NoVideo,
     NothingSeen,
     NotDrawn,
 }
@@ -118,6 +119,7 @@ impl fmt::Display for Unpictured {
             Self::Unread => formatter.write_str("it cannot be read"),
             Self::NoPicture => formatter.write_str("it is no picture that can be read"),
             Self::NoModel => formatter.write_str("it is no model that can be read"),
+            Self::NoVideo => formatter.write_str("it is no video that can be read"),
             Self::NothingSeen => formatter.write_str("it holds nothing that can be seen"),
             Self::NotDrawn => formatter.write_str("it could not be drawn"),
         }
@@ -164,6 +166,7 @@ fn written_of(path: &Path, links: &[PathBuf]) -> Option<SystemTime> {
 fn unpictured_by(error: &Unrun) -> Unpictured {
     match error {
         Unrun::Asset { .. } => Unpictured::NoModel,
+        Unrun::Film { .. } => Unpictured::NoVideo,
         Unrun::NothingToPortray { .. } => Unpictured::NothingSeen,
         _ => Unpictured::NotDrawn,
     }
@@ -192,6 +195,27 @@ fn portrayed(portraits: &mut Portraits, path: &Path) -> Answer {
                 image: Err(unpictured_by(&error)),
             }
         }
+    }
+}
+
+fn filmed(portraits: &mut Portraits, path: &Path) -> Answer {
+    let image = portraits
+        .of_a_film(path)
+        .map(|still| shrunk(&still, MOST_TEXELS_ACROSS))
+        .map_err(|error| {
+            tracing::debug!(
+                error = &error as &dyn std::error::Error,
+                video = %path.display(),
+                "a video among the files cannot be shown"
+            );
+
+            unpictured_by(&error)
+        });
+
+    Answer {
+        made: None,
+        links: Vec::new(),
+        image,
     }
 }
 
@@ -296,7 +320,7 @@ impl Pictured {
                 self.pictures.as_ref()
             }
 
-            Kind::Model => {
+            Kind::Model | Kind::Video => {
                 if self.portraits.is_none()
                     && let Some((gpu, library)) = self.lent.clone()
                 {
@@ -306,7 +330,10 @@ impl Pictured {
                     self.portraits = started(DRAWS_PORTRAITS, wanted, move || {
                         let mut portraits = Portraits::new(&gpu, &library, given);
 
-                        move |path: &Path| portrayed(&mut portraits, path)
+                        move |path: &Path| match Kind::of(path) {
+                            Some(Kind::Video) => filmed(&mut portraits, path),
+                            _ => portrayed(&mut portraits, path),
+                        }
                     });
                 }
 
@@ -415,7 +442,7 @@ impl Pictured {
     }
 
     pub fn look(&mut self, now: f64, path: &Path, kind: Kind) -> Look {
-        if !matches!(kind, Kind::Picture | Kind::Model) {
+        if !matches!(kind, Kind::Picture | Kind::Model | Kind::Video) {
             return Look::Icon;
         }
 

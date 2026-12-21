@@ -761,7 +761,7 @@ impl Files {
     }
 
     fn look_of(&mut self, ui: &Ui, bench: &Bench, found: &Found) -> Look {
-        if !matches!(found.kind, Kind::Picture | Kind::Model) {
+        if !matches!(found.kind, Kind::Picture | Kind::Model | Kind::Video) {
             return Look::Icon;
         }
 

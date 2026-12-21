@@ -48,6 +48,19 @@ version = 1
 [entities.stool]
 model.file = \"models/chair.glb\"
 ";
+const A_SCREEN: &str = "laurus = \"scene\"
+version = 1
+
+[entities.screen]
+video = { file = \"\" }
+
+[entities.post]
+place.at = [2.0, 0.0, 0.0]
+
+[entities.view]
+place.at = [0.0, 1.0, 6.0]
+view = {}
+";
 const A_BANNER: &str = "laurus = \"scene\"
 version = 1
 
@@ -1118,4 +1131,67 @@ fn the_room_below_the_rows_takes_a_click_to_choose_nothing_and_a_drop_to_the_roo
     driven.lets_go();
 
     assert_eq!(driven.parent_of("wick"), None);
+}
+
+#[test]
+fn a_video_dragged_onto_a_field_of_a_video_sets_it_and_onto_a_row_is_placed_as_a_sheet() {
+    let Some(mut driven) = Driven::to_drag_among("drag-video", A_SCREEN) else {
+        return;
+    };
+    let film = driven.game().join("videos/film.webm");
+
+    fs::create_dir_all(driven.game().join("videos")).expect("a folder");
+    fs::write(film, b"a film").expect("a film");
+    driven.editor.bench.files.look_again();
+    driven.editor.choose("screen").expect("a screen");
+    driven.frame(&[]);
+    driven.frame(&[]);
+    driven.opens_among_the_files("models");
+
+    let field = driven.place_of_said("File") + vec2(150.0, 0.0);
+    let chair = driven.place_of_said("chair.glb");
+
+    driven.drags(chair, field);
+
+    assert!(driven.says("Takes a video"), "{:?}", driven.said());
+
+    driven.lets_go();
+
+    assert_eq!(
+        driven.named_file("screen", "video", "file").as_deref(),
+        Some("")
+    );
+
+    driven.click_on("Videos");
+    driven.opens_among_the_files("videos");
+
+    let shown = driven.place_of_said("film.webm");
+
+    driven.drags(shown, field);
+
+    assert!(driven.says("Set Video"), "{:?}", driven.said());
+
+    driven.lets_go();
+
+    assert_eq!(
+        driven.named_file("screen", "video", "file").as_deref(),
+        Some("videos/film.webm")
+    );
+
+    let shown = driven.place_of_said("film.webm");
+
+    driven.drags(shown, driven.row_of("post"));
+    driven.lets_go();
+
+    let placed = &driven.document().scene().entities[&id("film")];
+
+    assert_eq!(placed.parent, Some(id("post")));
+    assert_eq!(
+        placed.parts["video"]["file"].as_str(),
+        Some("videos/film.webm")
+    );
+    assert_eq!(
+        placed.parts["video"]["fills_the_screen"].as_bool(),
+        Some(false)
+    );
 }

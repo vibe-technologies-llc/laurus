@@ -116,6 +116,7 @@ pub const fn one_of(kind: Kind) -> &'static str {
         Kind::Sound => "a sound",
         Kind::Script => "a script",
         Kind::Picture => "a picture",
+        Kind::Video => "a video",
     }
 }
 

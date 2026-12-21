@@ -283,8 +283,8 @@ pub enum Error {
         #[source]
         source: Box<png::EncodingError>,
     },
-    #[error("{} holds nothing that can be seen", model.display())]
-    NothingToPortray { model: PathBuf },
+    #[error("{} holds nothing that can be seen", file.display())]
+    NothingToPortray { file: PathBuf },
     #[error("the portrait of {} could not be encoded", model.display())]
     EncodingAPortrait {
         model: PathBuf,

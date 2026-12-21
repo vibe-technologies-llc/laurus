@@ -164,6 +164,7 @@ fn a_file_from_elsewhere_is_copied_by_its_kind_and_never_over_another() {
     let hum = scratch.put("elsewhere/hum.ogg", b"hums");
     let badge = scratch.put("elsewhere/badge.png", b"a badge");
     let turns = scratch.put("elsewhere/turns.rhai", b"turns");
+    let film = scratch.put("elsewhere/film.webm", b"a film");
 
     let model = |name| copied(Kind::Model, name);
 
@@ -190,6 +191,10 @@ fn a_file_from_elsewhere_is_copied_by_its_kind_and_never_over_another() {
     assert_eq!(
         scratch.brings(&turns).expect("taken"),
         copied(Kind::Script, "scripts/turns.rhai")
+    );
+    assert_eq!(
+        scratch.brings(&film).expect("taken"),
+        copied(Kind::Video, "videos/film.webm")
     );
     assert_eq!(scratch.read("game/models/chair.glb"), chair);
     assert_eq!(
