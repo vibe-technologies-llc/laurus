@@ -20,6 +20,8 @@ use crate::{
     tidied::Tidied,
 };
 
+pub const COOKED: &str = "cooked";
+
 const MOST_BYTES_OF_A_PICTURE: u64 = 1 << 29;
 
 #[derive(Clone, Debug, Default)]
@@ -109,6 +111,15 @@ impl Library {
 
     pub fn folder(&self) -> &Path {
         &self.folder
+    }
+
+    pub fn of_the_pack_around(&self, file: &Path) -> Option<Self> {
+        let pack = files::pack_around(file)?;
+
+        Some(Self {
+            folder: pack.join(COOKED),
+            wanted: self.wanted.clone(),
+        })
     }
 
     fn is_packed(&self) -> bool {

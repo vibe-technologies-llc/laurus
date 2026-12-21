@@ -232,7 +232,10 @@ impl Bringer {
 
         self.eye.on_what_it_links_to(file, links);
 
-        let model = laurus_asset::imported(&found, &self.library)
+        let packed = self.library.of_the_pack_around(&found);
+        let library = packed.as_ref().unwrap_or(&self.library);
+
+        let model = laurus_asset::imported(&found, library)
             .map_err(|source| Error::Asset { source })?
             .it;
         let asked = scene::Model {
@@ -241,9 +244,9 @@ impl Bringer {
         };
         let render = |source| Error::Render { source };
 
-        makes_do(&self.library, &mut loader, &model, file);
+        makes_do(library, &mut loader, &model, file);
 
-        let textures = textures_of(&mut loader, &self.library, &model)?;
+        let textures = textures_of(&mut loader, library, &model)?;
         let materials = materials_of(&model, &textures, &asked)
             .iter()
             .map(|material| loader.material(material))

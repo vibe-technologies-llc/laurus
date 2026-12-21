@@ -661,8 +661,11 @@ impl Bringer {
 
         self.eye.on_what_it_links_to(&asked.file, links);
 
-        let cooked = laurus_asset::imported(&file, &self.library)
-            .map_err(|source| Error::Asset { source })?;
+        let packed = self.library.of_the_pack_around(&file);
+        let library = packed.as_ref().unwrap_or(&self.library);
+
+        let cooked =
+            laurus_asset::imported(&file, library).map_err(|source| Error::Asset { source })?;
 
         tracing::info!(
             model = %file.display(),
@@ -688,9 +691,9 @@ impl Bringer {
         let seen = if *is_seen {
             let render = |source| Error::Render { source };
 
-            makes_do(&self.library, &mut loader, &model, &asked.file);
+            makes_do(library, &mut loader, &model, &asked.file);
 
-            let textures = textures_of(&mut loader, &self.library, &model)?;
+            let textures = textures_of(&mut loader, library, &model)?;
 
             let meshes = meshes_of(&mut loader, &model, &textures, asked).map_err(render)?;
             let placings = placings_of(&model, &meshes);

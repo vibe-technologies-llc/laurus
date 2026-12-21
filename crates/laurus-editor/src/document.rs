@@ -38,6 +38,7 @@ const DIGITS_OF_A_SCALE: i32 = 5;
 pub struct Hand(pub u64);
 
 type Entities = BTreeMap<Id, [Option<Written>; 2]>;
+type Packs = [Vec<String>; 2];
 
 #[derive(Clone, Debug, PartialEq)]
 struct Deed {
@@ -48,6 +49,7 @@ struct Deed {
     called: Option<[Id; 2]>,
     whole: Option<[Parts; 2]>,
     pictures: BTreeMap<String, Sides>,
+    packs: Option<Packs>,
     bytes_of_pictures: usize,
     hand: Option<Hand>,
 }
@@ -59,6 +61,7 @@ struct Difference {
     called: Option<[Id; 2]>,
     whole: Option<[Parts; 2]>,
     pictures: BTreeMap<String, Sides>,
+    packs: Option<Packs>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -89,6 +92,8 @@ pub struct Document {
     on_disk: Option<u64>,
     pictures: Pictures,
     to_follow: BTreeSet<String>,
+    packs: Vec<String>,
+    packs_changed: bool,
     done: VecDeque<Deed>,
     undone: Vec<Deed>,
     changed: Changed,
@@ -161,7 +166,7 @@ impl Editing<'_> {
 
 impl Difference {
     fn is_nothing(&self) -> bool {
-        !self.is_of_the_scene() && self.pictures.is_empty()
+        !self.is_of_the_scene() && self.pictures.is_empty() && self.packs.is_none()
     }
 
     fn is_of_the_scene(&self) -> bool {
@@ -202,6 +207,13 @@ impl Deed {
                 .or_insert([before, after]);
         }
 
+        if let Some([before, after]) = difference.packs {
+            match &mut self.packs {
+                Some(sides) => sides[1] = after,
+                None => self.packs = Some([before, after]),
+            }
+        }
+
         self.weighs_its_pictures();
     }
 
@@ -230,6 +242,8 @@ impl Document {
             on_disk: what_is_at(path),
             pictures: Pictures::default(),
             to_follow: BTreeSet::new(),
+            packs: Vec::new(),
+            packs_changed: false,
             scene,
             done: VecDeque::new(),
             undone: Vec::new(),
@@ -311,6 +325,37 @@ impl Document {
         self.undone.last().map(|deed| deed.named)
     }
 
+    pub fn packs(&self) -> &[String] {
+        &self.packs
+    }
+
+    pub fn knows_the_packs(&mut self, packs: Vec<String>) {
+        self.packs = packs;
+    }
+
+    pub fn uses_packs(&mut self, named: &'static str, packs: Vec<String>) {
+        if packs == self.packs {
+            return;
+        }
+
+        let before = mem::replace(&mut self.packs, packs.clone());
+
+        self.packs_changed = true;
+        self.did(
+            named,
+            None,
+            Difference {
+                packs: Some([before, packs]),
+                ..Difference::default()
+            },
+        );
+        self.forgets_what_was_undone();
+    }
+
+    pub fn take_the_packs_if_changed(&mut self) -> Option<Vec<String>> {
+        mem::take(&mut self.packs_changed).then(|| self.packs.clone())
+    }
+
     pub fn take_what_changed(&mut self) -> Option<Changed> {
         let changed = mem::take(&mut self.changed);
 
@@ -355,6 +400,7 @@ impl Document {
             called,
             whole,
             pictures: self.pictures.changed_since(pictures_before),
+            packs: None,
         };
 
         if !difference.is_nothing() {
@@ -405,6 +451,7 @@ impl Document {
                 called: difference.called,
                 whole: difference.whole,
                 pictures: difference.pictures,
+                packs: difference.packs,
                 bytes_of_pictures: 0,
                 hand,
             };
@@ -478,6 +525,11 @@ impl Document {
         if let Some(whole) = &deed.whole {
             self.scene.whole.clone_from(&whole[usize::from(after)]);
             self.changed.whole = true;
+        }
+
+        if let Some(packs) = &deed.packs {
+            self.packs.clone_from(&packs[usize::from(after)]);
+            self.packs_changed = true;
         }
     }
 

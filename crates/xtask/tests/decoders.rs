@@ -77,6 +77,7 @@ const PROJECTS: &[&str] = &[
     "a_project_of_any_text_is_read_and_written_as_the_same_or_refused",
     "a_project_of_any_text_makes_its_game_or_is_refused",
 ];
+const MANIFESTS: &[&str] = &["a_manifest_of_any_text_is_read_and_written_as_the_same_or_refused"];
 const PREFERENCES: &[&str] =
     &["preferences_of_any_text_are_read_and_written_as_the_same_or_refused"];
 const SAVES: &[&str] = &["a_save_of_any_text_goes_on_and_is_saved_again_or_is_refused"];
@@ -172,6 +173,7 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
     ("laurus-editor/src/layout.rs", TriedBy(EDITOR_LAYOUTS)),
     ("laurus-editor/src/log.rs", LeftOut(GivenByThePerson)),
     ("laurus-editor/src/memory.rs", TriedBy(EDITOR_MEMORY)),
+    ("laurus-editor/src/panels/packs.rs", TriedBy(PICTURES)),
     (
         "laurus-editor/src/panels/shaping.rs",
         LeftOut(GivenByThePerson),
@@ -220,6 +222,7 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
         LeftOut(CheckedByWhoeverHandsItOver),
     ),
     ("laurus-runtime/src/bindings.rs", TriedBy(BINDINGS)),
+    ("laurus-runtime/src/export.rs", LeftOut(AnyLettersWillDo)),
     ("laurus-runtime/src/gathered.rs", TriedBy(SCENES)),
     ("laurus-runtime/src/interface.rs", TriedBy(FONTS)),
     (
@@ -237,6 +240,7 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
             "a_seat_a_host_tells_in_any_bytes_is_read_back_or_refused",
         ]),
     ),
+    ("laurus-runtime/src/packs.rs", TriedBy(MANIFESTS)),
     ("laurus-runtime/src/pads.rs", TriedBy(PADS)),
     ("laurus-runtime/src/prefabs.rs", TriedBy(SCENES)),
     ("laurus-runtime/src/preferences.rs", TriedBy(PREFERENCES)),
@@ -252,6 +256,7 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
     ),
     ("laurus-scene/src/changes.rs", TriedBy(SCENES)),
     ("laurus-scene/src/header.rs", TriedBy(SCENES)),
+    ("laurus-scene/src/manifest.rs", TriedBy(MANIFESTS)),
     ("laurus-scene/src/part.rs", TriedBy(SCENES)),
     ("laurus-scene/src/prefab.rs", TriedBy(SCENES)),
     ("laurus-scene/src/project.rs", TriedBy(PROJECTS)),

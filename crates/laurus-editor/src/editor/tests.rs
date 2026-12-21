@@ -31,6 +31,7 @@ mod exporting;
 mod git;
 mod hub;
 mod looks;
+mod packs;
 mod panels;
 mod shaping;
 mod touch;
@@ -137,6 +138,7 @@ impl Driven {
             settings: folder.join("settings"),
             saves: folder.join("saves"),
             upscaler: folder.join("fsr"),
+            packs: folder.join("packs"),
         };
 
         fs::create_dir_all(&folder).expect("a folder");

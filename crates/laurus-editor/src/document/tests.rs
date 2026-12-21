@@ -151,6 +151,7 @@ impl Scratch {
             settings: self.0.clone(),
             saves: self.0.clone(),
             upscaler: self.0.clone(),
+            packs: self.0.join("packs"),
         };
 
         let mut prefabs = PrefabFiles::beside(&path, &folders);

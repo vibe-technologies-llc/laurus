@@ -1,0 +1,312 @@
+use std::{
+    collections::BTreeSet,
+    fs,
+    io::{self, BufRead},
+    mem,
+    path::{self, Path, PathBuf},
+};
+
+use laurus_asset::{Library, Pack, Packing, files, write_through};
+use laurus_scene::{Item, Manifest, Project, is_a_pack_name};
+
+use crate::{
+    error::{Error, Result},
+    export::{cooked_for_a_pack, words_of},
+    gathered::Gathered,
+    project::Opened,
+    stage::Folders,
+};
+
+pub const PACKS: &str = "packs";
+pub const MANIFEST: &str = "pack.toml";
+
+const MOST_BYTES_OF_A_MANIFEST: u64 = 1 << 22;
+const BYTES_COPIED_AT_ONCE: usize = 1 << 20;
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct MadeAPack {
+    pub path: PathBuf,
+    pub manifest: Manifest,
+    pub bytes: u64,
+    pub missing: BTreeSet<String>,
+}
+
+pub fn is_a_pack(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|extension| extension == files::PACKED)
+}
+
+pub fn name_of_a_pack(path: &Path) -> Option<&str> {
+    let name = path.file_stem()?.to_str()?;
+
+    (is_a_pack(path) && is_a_pack_name(name)).then_some(name)
+}
+
+pub fn packs_in(folder: &Path) -> Vec<PathBuf> {
+    let Ok(entries) = fs::read_dir(folder) else {
+        return Vec::new();
+    };
+
+    let mut found: Vec<PathBuf> = entries
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| name_of_a_pack(path).is_some() && path.is_file())
+        .collect();
+
+    found.sort();
+    found
+}
+
+pub fn manifest_of(pack: &Path) -> Result<Manifest> {
+    let path = pack.join(MANIFEST);
+    let reading = |source| Error::ReadingAManifest {
+        path: path.clone(),
+        source,
+    };
+
+    let bytes = files::bytes_of(&path).map_err(reading)?;
+
+    if bytes > MOST_BYTES_OF_A_MANIFEST {
+        return Err(reading(io::ErrorKind::FileTooLarge.into()));
+    }
+
+    let text = files::read_to_string(&path).map_err(reading)?;
+
+    Manifest::read(&text).map_err(|source| Error::Manifest {
+        path: path.clone(),
+        source,
+    })
+}
+
+fn manifest_beside(folder: &Path, name: Option<&str>) -> Result<Manifest> {
+    let mut manifest = if files::is_file(&folder.join(MANIFEST)) {
+        manifest_of(folder)?
+    } else {
+        Manifest::default()
+    };
+
+    if let Some(name) = name {
+        name.clone_into(&mut manifest.name);
+    }
+
+    if manifest.name.trim().is_empty() {
+        manifest.name = folder
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default();
+    }
+
+    Ok(manifest)
+}
+
+fn listed_as_packed<'a>(
+    mut manifest: Manifest,
+    packed: impl Iterator<Item = &'a str>,
+) -> Result<Manifest> {
+    let mut said = mem::take(&mut manifest.files);
+
+    for file in packed {
+        let item = said.remove(file).unwrap_or_else(|| Item::of(file));
+
+        manifest.files.insert(file.to_owned(), item);
+    }
+
+    let named = manifest
+        .picture
+        .iter()
+        .map(String::as_str)
+        .chain(manifest.licence_texts());
+
+    for file in named {
+        if !manifest.files.contains_key(file) {
+            return Err(Error::NotInThePack {
+                file: file.to_owned(),
+            });
+        }
+    }
+
+    Ok(manifest)
+}
+
+pub fn pack_made(
+    folder: &Path,
+    name: Option<&str>,
+    into: Option<&Path>,
+    folders: &Folders,
+) -> Result<MadeAPack> {
+    let absolute = |path: &Path| {
+        path::absolute(path).map_err(|source| Error::ReadingAFolder {
+            path: path.to_owned(),
+            source,
+        })
+    };
+    let folder = &absolute(folder)?;
+
+    let manifest = manifest_beside(folder, name)?;
+    let named = words_of(&manifest.name);
+
+    if named.is_empty() {
+        return Err(Error::NoNameForAPack {
+            folder: folder.clone(),
+        });
+    }
+
+    let into = match into {
+        Some(into) => absolute(into)?,
+        None => folders.packs.join(format!("{named}.{}", files::PACKED)),
+    };
+
+    let opened = Opened {
+        folder: folder.clone(),
+        project: Project::default(),
+    };
+    let mut gathered = Gathered::of(&opened, &folders.sources, Some(&into))?;
+
+    let missing = mem::take(&mut gathered.missing);
+
+    gathered.plain.remove(MANIFEST);
+
+    let packed = cooked_for_a_pack(gathered, &Library::in_folder(&folders.library))?;
+    let manifest = listed_as_packed(
+        manifest,
+        packed
+            .keys()
+            .map(String::as_str)
+            .filter(|file| !is_cooked(file)),
+    )?;
+    let packed: Vec<Packing> = packed
+        .into_iter()
+        .map(|(name, from)| Packing { name, from })
+        .collect();
+
+    let bytes = Pack::written_with(&into, &packed, &[(MANIFEST, manifest.written().as_bytes())])
+        .map_err(|source| Error::Asset { source })?;
+
+    Ok(MadeAPack {
+        path: into,
+        manifest,
+        bytes,
+        missing,
+    })
+}
+
+pub fn is_cooked(file: &str) -> bool {
+    file.split('/').next() == Some(laurus_asset::COOKED)
+}
+
+fn copied(from: &Path, into: &Path) -> Result<()> {
+    let reading = |source| Error::Asset {
+        source: laurus_asset::Error::Reading {
+            path: from.to_owned(),
+            source,
+        },
+    };
+    let mut source = fs::File::open(from).map_err(reading)?;
+
+    write_through(into, |file| {
+        io::copy(
+            &mut io::BufReader::with_capacity(BYTES_COPIED_AT_ONCE, &mut source),
+            file,
+        )
+        .map(|_| ())
+    })
+    .map_err(|source| Error::Asset { source })
+}
+
+fn linked(from: &Path, into: &Path) -> bool {
+    into.parent()
+        .is_some_and(|folder| fs::create_dir_all(folder).is_ok())
+        && fs::hard_link(from, into).is_ok()
+}
+
+fn are_the_same(one: &Path, other: &Path) -> bool {
+    let opened = |path: &Path| {
+        let file = fs::File::open(path)?;
+        let bytes = file.metadata()?.len();
+
+        Ok::<_, io::Error>((
+            bytes,
+            io::BufReader::with_capacity(BYTES_COPIED_AT_ONCE, file),
+        ))
+    };
+    let (Ok((bytes, mut one)), Ok((others, mut other))) = (opened(one), opened(other)) else {
+        return false;
+    };
+
+    if bytes != others {
+        return false;
+    }
+
+    loop {
+        let (Ok(these), Ok(those)) = (one.fill_buf(), other.fill_buf()) else {
+            return false;
+        };
+
+        let length = these.len().min(those.len());
+
+        if length == 0 {
+            return these.is_empty() && those.is_empty();
+        }
+
+        if these[..length] != those[..length] {
+            return false;
+        }
+
+        one.consume(length);
+        other.consume(length);
+    }
+}
+
+impl Opened {
+    pub fn packs_folder(&self) -> PathBuf {
+        self.folder.join(PACKS)
+    }
+
+    pub fn pack_file(&self, name: &str) -> PathBuf {
+        self.packs_folder()
+            .join(format!("{name}.{}", files::PACKED))
+    }
+
+    pub fn under_a_pack(name: &str) -> PathBuf {
+        Path::new(PACKS).join(name)
+    }
+
+    pub fn brings_in_a_pack(&self, pack: &Path) -> Result<String> {
+        let name = name_of_a_pack(pack).ok_or_else(|| Error::NotAPackName {
+            path: pack.to_owned(),
+        })?;
+        let kept = self.pack_file(name);
+
+        if path::absolute(pack).ok() == path::absolute(&kept).ok() {
+            return Ok(name.to_owned());
+        }
+
+        if kept.exists() {
+            return if are_the_same(pack, &kept) {
+                Ok(name.to_owned())
+            } else {
+                Err(Error::AnotherPackOfThatName { path: kept })
+            };
+        }
+
+        Pack::opened(pack).map_err(|source| Error::Asset { source })?;
+
+        if !linked(pack, &kept) {
+            copied(pack, &kept)?;
+        }
+
+        Ok(name.to_owned())
+    }
+
+    pub fn uses_packs(&mut self, packs: Vec<String>) -> Result<()> {
+        self.project.packs = packs;
+        self.save()?;
+        self.lays_its_packs();
+
+        Ok(())
+    }
+
+    pub fn packs_kept(&self) -> Vec<PathBuf> {
+        packs_in(&self.packs_folder())
+    }
+}

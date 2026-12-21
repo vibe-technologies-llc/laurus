@@ -14,6 +14,7 @@ use crate::{
     export::GAME,
     game::Game,
     motion::Motion,
+    packs::{PACKS, is_a_pack, is_cooked},
     project::Opened,
     roots::Roots,
     sound::Sound,
@@ -90,7 +91,7 @@ fn files_in(
             continue;
         }
 
-        if is.is_file() {
+        if is.is_file() && !is_a_pack(&path) {
             all.push(path);
         } else if is.is_dir() && deep < DEEPEST && !path.join(GAME).is_file() {
             files_in(&path, but_not, deep + 1, all)?;
@@ -168,6 +169,27 @@ fn pictures_laid_on_grounds(scene: &Scene) -> BTreeSet<(String, Role)> {
 }
 
 impl Gathering<'_> {
+    fn takes_what_its_packs_hold(&mut self) {
+        let laid = files::laid_over(&self.opened.folder);
+
+        for name in &self.opened.project.packs {
+            let under = Opened::under_a_pack(name);
+            let Some(holds) = laid.iter().find(|laid| laid.under == under) else {
+                continue;
+            };
+
+            for file in &holds.names {
+                let path = self.opened.folder.join(&under).join(file);
+
+                if is_cooked(file) {
+                    self.gathered.plain.entry(file.clone()).or_insert(path);
+                } else {
+                    self.takes(format!("{PACKS}/{name}/{file}"), path);
+                }
+            }
+        }
+    }
+
     fn has(&self, name: &str) -> bool {
         self.gathered.plain.contains_key(name) || self.gathered.models.contains_key(name)
     }
@@ -222,7 +244,7 @@ impl Gathering<'_> {
 
         let is = kind_of(&path);
 
-        if is == Is::Model {
+        if is == Is::Model && files::pack_around(&path).is_none() {
             self.gathered.models.insert(name, path);
 
             return;
@@ -291,6 +313,8 @@ impl Gathered {
                 gathering.takes(name, path);
             }
         }
+
+        gathering.takes_what_its_packs_hold();
 
         Ok(gathering.gathered)
     }

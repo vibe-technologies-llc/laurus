@@ -17,7 +17,7 @@ use bevy_ecs::{
     world::{Mut, World as Everything},
 };
 use glam::{DVec2, DVec3, Vec2, Vec3};
-use laurus_asset::{Ground, Heights, Rig, Wanted, files};
+use laurus_asset::{COOKED, Ground, Heights, Rig, Wanted, files};
 use laurus_audio::{Desk, Ears};
 use laurus_color::Primaries;
 use laurus_physics::Forms;
@@ -40,13 +40,13 @@ use crate::{
     bindings::{BindingFiles, bound_as_this_person_likes},
     course::{Kept, Wish, Wished},
     error::{Error, Result},
-    export::COOKED,
     game::{Bound, Game, Revealed, Seat},
     interface::Screen,
     models::{METERED, Models, Named, Needed, light_of},
     motion::{HeldAt, Rigs, a_posture_is_lacking},
     overseer::Pointed,
     pace::A_SIXTIETH,
+    packs::PACKS,
     pads::Pads,
     person::who_is_played_takes_the_seat,
     placed::Placed,
@@ -90,6 +90,7 @@ pub struct Folders {
     pub settings: PathBuf,
     pub saves: PathBuf,
     pub upscaler: PathBuf,
+    pub packs: PathBuf,
 }
 
 impl Folders {
@@ -115,6 +116,7 @@ impl Folders {
             library: data.join("library"),
             saves: data.join("saves"),
             upscaler: data.join(upscaling::FOLDER),
+            packs: data.join(PACKS),
             settings,
         })
     }

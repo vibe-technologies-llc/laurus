@@ -1,11 +1,13 @@
 use std::{
     fs,
     io::{Read as _, Seek as _, SeekFrom},
+    path::PathBuf,
 };
 
 use laurus_asset::{
-    Error, Kind, Library, Made, Model, Pack, Packing, Plain, Step, files, imported, links_of,
-    write_stored,
+    Error, Kind, Library, Made, Model, Pack, Packing, Plain, Step,
+    files::{self, Laying},
+    imported, links_of, write_stored,
 };
 
 use crate::{
@@ -317,4 +319,115 @@ fn a_damaged_compressed_chunk_leaves_the_others_seekable() {
     file.rewind().expect("the beginning");
 
     assert!(file.read_to_end(&mut Vec::new()).is_err());
+}
+
+#[test]
+fn packs_laid_one_over_another_are_read_the_later_first_and_what_neither_holds_from_beneath() {
+    let scratch = Scratch::made();
+    let game = scratch.path("game.laurus");
+    let earlier = scratch.path("earlier.laurus");
+    let later = scratch.path("later.laurus");
+
+    Pack::written(
+        &game,
+        &[
+            packing(&scratch, "scenes/start.toml", b"of the game"),
+            packing(&scratch, "models/tree.glb", b"the game's tree"),
+        ],
+    )
+    .expect("a pack");
+    Pack::written(
+        &earlier,
+        &[
+            packing(&scratch, "models/tree.glb", b"an earlier tree"),
+            packing(&scratch, "models/rock.glb", b"an earlier rock"),
+        ],
+    )
+    .expect("a pack");
+    Pack::written(
+        &later,
+        &[packing(&scratch, "models/tree.glb", b"a later tree")],
+    )
+    .expect("a pack");
+
+    let laid = |pack: &PathBuf| Laying {
+        under: PathBuf::new(),
+        pack: pack.clone(),
+    };
+    let read = |file: &str| files::read_to_string(&game.join(file)).ok();
+
+    assert_eq!(read("models/tree.glb").as_deref(), Some("the game's tree"));
+    assert!(files::lay(&game, &[laid(&earlier), laid(&later)]).is_empty());
+    assert_eq!(read("models/tree.glb").as_deref(), Some("a later tree"));
+    assert_eq!(read("models/rock.glb").as_deref(), Some("an earlier rock"));
+    assert_eq!(read("scenes/start.toml").as_deref(), Some("of the game"));
+    assert_eq!(
+        files::pack_around(&game.join("models/rock.glb")),
+        Some(game.clone())
+    );
+    assert_eq!(read("models/bush.glb"), None);
+    assert_eq!(files::laid_over(&game).len(), 2);
+
+    let refused = files::lay(&game, &[laid(&later), laid(&scratch.path("gone.laurus"))]);
+
+    assert!(matches!(refused[..], [Error::Reading { .. }]));
+    assert_eq!(read("models/rock.glb"), None);
+    assert!(files::lay(&game, &[]).is_empty());
+    assert_eq!(read("models/tree.glb").as_deref(), Some("the game's tree"));
+    assert!(files::laid_over(&game).is_empty());
+}
+
+#[test]
+fn a_pack_laid_under_a_name_is_read_as_a_folder_of_that_name_and_nowhere_else() {
+    let scratch = Scratch::made();
+    let project = scratch.path("project");
+    let forest = scratch.path("forest.laurus");
+
+    fs::create_dir_all(project.join("models")).expect("a folder");
+    fs::write(project.join("models/tree.glb"), b"the project's tree").expect("a file");
+    Pack::written(
+        &forest,
+        &[packing(&scratch, "models/tree.glb", b"the forest's tree")],
+    )
+    .expect("a pack");
+
+    let tree = project.join("packs/forest/models/tree.glb");
+
+    assert!(!files::is_file(&tree));
+    assert!(
+        files::lay(
+            &project,
+            &[Laying {
+                under: PathBuf::from("packs/forest"),
+                pack: forest.clone(),
+            }],
+        )
+        .is_empty()
+    );
+    assert_eq!(
+        files::read_to_string(&tree).ok().as_deref(),
+        Some("the forest's tree")
+    );
+    assert_eq!(
+        files::read_to_string(&project.join("models/tree.glb"))
+            .ok()
+            .as_deref(),
+        Some("the project's tree")
+    );
+    assert_eq!(
+        files::pack_around(&tree),
+        Some(project.join("packs/forest"))
+    );
+    assert_eq!(files::pack_around(&project.join("models/tree.glb")), None);
+    assert_eq!(files::when_written(&tree), None);
+    assert!(!files::is_file(
+        &project.join("packs/forest/models/rock.glb")
+    ));
+    assert!(!files::is_file(
+        &project.join("packs/forest/../forest/models/tree.glb")
+    ));
+
+    files::lay(&project, &[]);
+
+    assert!(!files::is_file(&tree));
 }

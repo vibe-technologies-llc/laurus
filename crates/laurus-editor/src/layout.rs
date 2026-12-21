@@ -12,10 +12,11 @@ const SHARES: &str = "shares";
 const FRONT: &str = "front";
 const DEEPEST: usize = 16;
 const LARGEST_SHARE: f32 = 1e3;
-const ADDED_LATER: [(Pane, Pane); 3] = [
+const ADDED_LATER: [(Pane, Pane); 4] = [
     (Pane::Costs, Pane::Messages),
     (Pane::Graph, Pane::Costs),
     (Pane::Git, Pane::Files),
+    (Pane::Packs, Pane::Graph),
 ];
 
 fn written_tile(tiles: &Tiles<Pane>, id: TileId, depth: usize) -> Option<Value> {
@@ -253,26 +254,33 @@ shares = [1.5, 0.5]
 tabs = [\"entities\"]
 front = 0
 ";
-        let in_tabs = before.replace("\"messages\"]", "\"messages\", \"costs\", \"graph\"]");
+        let in_tabs = before.replace(
+            "\"messages\"]",
+            "\"messages\", \"costs\", \"graph\", \"packs\"]",
+        );
         let in_a_line = before.replace(
             "{ tabs = [\"files\", \"messages\"], front = 1 }]",
             "{ down = [\"files\", \"messages\"], shares = [1.0, 3.0] }]",
         );
         let tabbed = in_a_line.replace(
             "\"messages\"]",
-            "{ tabs = [\"messages\", \"costs\", \"graph\"], front = 0 }]",
+            "{ tabs = [\"messages\", \"costs\", \"graph\", \"packs\"], front = 0 }]",
         );
 
-        let before_the_last = in_tabs.replace(", \"graph\"", "");
-        let with_git = in_tabs.replace("\"graph\"]", "\"graph\", \"git\"]");
+        let before_the_last = in_tabs.replace(", \"graph\", \"packs\"", "");
+        let every = before.replace(
+            "\"messages\"]",
+            "\"messages\", \"costs\", \"graph\", \"git\", \"packs\"]",
+        );
+        let with_git = in_tabs.replace("\"packs\"]", "\"packs\", \"git\"]");
         let tabbed_with_git = tabbed.replace(
             "down = [\"files\",",
             "down = [{ tabs = [\"files\", \"git\"], front = 0 },",
         );
 
         for (stored, becomes) in [
-            (before, &with_git),
-            (&before_the_last, &with_git),
+            (before, &every),
+            (&before_the_last, &every),
             (&in_tabs, &with_git),
             (&in_a_line, &tabbed_with_git),
         ] {

@@ -124,6 +124,33 @@ sound output, mesh and terrain collision assets and travel between regions stay 
 - **What is asked for by a word** is a project's folder, a file, or a scene of `scenes/` by its name
   (`scene_asked_for`).
 
+### Packs
+
+- **An asset pack is a `.laurus` pack with a manifest**, `pack.toml` inside it (`Manifest`, kind `pack`, read and
+  stepped as every authored text is): its `name`, `release`, a `picture` of what it holds, and for the pack and each
+  file under `files` what it is (`Sort`: model, material, sound, prefab, script, picture, font or other, by its
+  extension unless said), where it came `from`, `by` whom, under what `licence` (`Licence`, an SPDX expression) and the
+  `text` of a licence that asks to be carried, a file of the pack. What a file leaves unsaid is the pack's
+  (`credit_of`). Every name stays inside the pack (`is_a_name_within`), and what is not known is kept
+  (`a_manifest_is_read_as_it_was_written_with_what_is_not_known_of_it`,
+  `a_manifest_that_says_what_it_cannot_or_leads_out_of_its_pack_is_refused`).
+- **`laurus pack <folder> [--name …]` makes one** (`pack_made`): everything in the folder as an export gathers it, its
+  models cooked, and the folder's own `pack.toml` taken as what is said of it, completed with every file packed and rid
+  of what is not; a picture or a licence it names that is not packed refuses it (`NotInThePack`). It goes to the
+  person's library of packs (`Folders`' `packs`, `packs` beside the library), named after the pack's name
+  (`a_pack_made_from_a_folder_reads_back_as_the_folder_with_what_is_said_of_each_file`).
+- **A project names the packs it uses**, `packs = ["forest-floor"]` in `project.toml` in the order they are laid, each a
+  name of letters, digits and dashes (`is_a_pack_name`). One is kept in the project as `packs/<name>.laurus`, so the
+  project travels whole, and read as if it lay at `packs/<name>/` (`asset.md`), laid as the project is read
+  (`Opened::at`). A project written before packs is read and written as it was
+  (`a_project_written_before_it_used_packs_is_read_and_written_as_it_was`).
+- **Taken out, what it holds goes with it**: the file stays in `packs/` and is laid no more, so a scene that still names
+  one of its files finds it missing as any other
+  (`a_project_reads_its_packs_under_their_names_and_a_scene_says_what_is_gone_once_one_is_taken_out`).
+- **A pack is kept once** (`brings_in_a_pack`): linked where the file system allows, copied otherwise, the same bytes
+  again are taken as they are, and another of the same name is refused (`AnotherPackOfThatName`)
+  (`a_pack_is_kept_in_a_project_once_and_never_over_another_of_its_name`).
+
 ### Exporting
 
 - **`laurus export [project]` makes a folder that runs by itself** (`exported`, `export.rs`): the program
@@ -153,6 +180,14 @@ sound output, mesh and terrain collision assets and travel between regions stay 
   the spec reads it, quoting and escapes included
   (`a_desktop_entry_names_the_program_and_icon_as_a_reader_of_the_spec_finds_them`); icons are held covered and written
   straight (`an_icon_is_written_as_straight_colour_where_it_is_held_as_covered`).
+- **What a project's packs hold comes too, under `packs/<name>/`**, its cooked models as they are and its textures
+  among the game's own `cooked`. A pack is never packed whole, and an export is no project's.
+- **What came from packs is credited** in `licences.txt` beside the program (`LICENCES`): each pack and each of its
+  files with its licence, maker and origin, then the words of every licence a pack carries.
+- **What is added to a game later is laid over it**: the packs of `added/` beside the program, in the order of their
+  names, are laid over `game.laurus` as it is played (`packed_beside`, `ADDED`), a file of a later one standing over
+  the game's of the same name (`an_exported_game_reads_what_is_added_to_it_later_over_its_own_pack`). They are cooked
+  as `laurus pack` cooks.
 - **The editor exports too** (`editor.md`).
 - **A packed game is cooked**, its models and the pictures of its grounds
   (`an_exported_ground_has_the_pictures_laid_on_it`), so none is cooked where it is played. The device may

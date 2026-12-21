@@ -778,6 +778,22 @@ impl Editor {
         }
     }
 
+    fn uses_packs(&mut self, packs: Vec<String>) {
+        let Some(opened) = &self.bench.project else {
+            return;
+        };
+
+        let used = Opened::at(&opened.folder)
+            .and_then(|mut opened| opened.uses_packs(packs).map(|()| opened))
+            .map_err(|source| Error::Runtime { source });
+
+        if let Some(opened) = self.bench.tried(used) {
+            self.bench.project = Some(opened);
+            self.bench.files.look_again();
+            self.panels.packs.look_again();
+        }
+    }
+
     fn opens_first(&mut self) {
         let Some(document) = &self.bench.document else {
             return;
@@ -1285,6 +1301,15 @@ impl Overseer for Editor {
         let cursor = self.bench.tried(drawn).unwrap_or_default();
 
         self.takes_in_files();
+
+        if let Some(packs) = self
+            .bench
+            .document
+            .as_mut()
+            .and_then(Document::take_the_packs_if_changed)
+        {
+            self.uses_packs(packs);
+        }
 
         let Around {
             events,

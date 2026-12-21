@@ -5,6 +5,7 @@ pub mod git;
 pub mod graph;
 pub mod inspector;
 pub mod messages;
+pub mod packs;
 pub mod picker;
 pub mod shaping;
 pub mod touch;

@@ -415,3 +415,19 @@ nor removed, and a folder that holds no shelf, or is a link itself, is `NotALibr
   `imported` reads it and imports nothing.
 - **`links_of` is what a document brings with it**, which an export leaves out, as it is in the cooked
   model.
+- **The textures of a packed model are in its own pack** (`Library::of_the_pack_around`): the pack's `cooked`,
+  whatever library the scene was opened with, so a pack in a project brings its textures along.
+- **`Pack::written_with` packs what was made in memory beside files**, as a pack's manifest is.
+
+### Packs laid one over another
+
+- **A pack is laid at a place inside a folder or another pack** (`files::lay`, a `Laying` each), and a path
+  through that place is looked for in what is laid there, the last laid first, then as it would be without them
+  (`packs_laid_one_over_another_are_read_the_later_first_and_what_neither_holds_from_beneath`). A project lays
+  each of its packs at `packs/<name>`, a game what is added to it later over its own pack whole (`scene.md`).
+- **Below the place a pack is laid at, it is the pack** (`pack_around` names the place): read only, not
+  watched, its models cooked, and a path that leads out of it is read in none
+  (`a_pack_laid_under_a_name_is_read_as_a_folder_of_that_name_and_nowhere_else`).
+- **Laying again replaces what was laid**, and laying nothing takes all of it away. A pack is opened as it is
+  laid, so one written again is read anew; one that cannot be opened is handed back as its error and left out,
+  and the rest is laid. `laid_over` says what lies where, the names each pack holds with it.

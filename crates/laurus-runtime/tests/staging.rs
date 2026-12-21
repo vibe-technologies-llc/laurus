@@ -122,6 +122,7 @@ impl Scratch {
             settings: self.path("settings"),
             saves: self.path("saves"),
             upscaler: self.path("fsr"),
+            packs: self.path("packs"),
         }
     }
 }

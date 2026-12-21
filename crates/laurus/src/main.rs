@@ -25,9 +25,9 @@ mod here {
         Aspect, Bound, Capture, Culled, Drawn, Effort, Filming, Folders, Game, Gpu, Lags,
         MeetingPlace, Net, Opened, Reveal, Room, Scenario, Server, Session, Size, Spent, Stage,
         Step, Template, Timed, Traced, Validation, account_into, captured, definitions_written,
-        exported, hills_into, key_of_this_person, packed_beside, plant_into, reference_written,
-        rendezvous_of_this_person, scene_asked_for, upscaler_for, upscaler_taken_in, window_for,
-        without_a_window_beside,
+        exported, hills_into, key_of_this_person, pack_made, packed_beside, plant_into,
+        reference_written, rendezvous_of_this_person, scene_asked_for, upscaler_for,
+        upscaler_taken_in, window_for, without_a_window_beside,
     };
 
     use crate::{
@@ -216,6 +216,27 @@ mod here {
             }
 
             Asked::Cook { project } => cooked(&project)?,
+
+            Asked::Pack { folder, name, into } => {
+                let made = pack_made(
+                    &folder,
+                    name.as_deref(),
+                    into.as_deref(),
+                    &Folders::of_this_person()?,
+                )?;
+
+                println!(
+                    "{}: {} of {} files in {} MB",
+                    made.path.display(),
+                    made.manifest.name,
+                    made.manifest.files.len(),
+                    made.bytes >> 20
+                );
+
+                for file in &made.missing {
+                    println!("{file} is asked for and was not found");
+                }
+            }
 
             Asked::Sweep {
                 unused_for,

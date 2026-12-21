@@ -852,6 +852,7 @@ mod tests {
             settings: folder("settings"),
             saves: folder("saves"),
             upscaler: folder("fsr"),
+            packs: folder("packs"),
         };
 
         fs::create_dir_all(&scratch.0).expect("a folder");

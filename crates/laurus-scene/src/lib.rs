@@ -8,6 +8,7 @@ mod following;
 mod fuzzed;
 mod header;
 mod id;
+mod manifest;
 mod moment;
 mod part;
 mod parts;
@@ -29,6 +30,7 @@ pub use crate::{
     error::{Error, Result},
     header::{headed, undated},
     id::{Id, Known},
+    manifest::{Credit, Item, Licence, Manifest, Sort, is_a_name_within},
     moment::{Moment, Remembered},
     part::{Part, Wrong, refusal},
     parts::{
@@ -36,7 +38,7 @@ pub use crate::{
         View, Water, Wind,
     },
     prefab::{Amiss, Prefabs, Unfolded},
-    project::{Project, Windowed, frames_a_second},
+    project::{Project, Windowed, frames_a_second, is_a_pack_name},
     registry::{Registered, Registry},
     rewritten::Rewritten,
     scene::{DEEPEST, MadeFrom, Name, Parts, Scene, Strays, Unknown, Whole, Written},

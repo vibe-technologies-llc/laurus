@@ -141,6 +141,7 @@ impl Yard {
             settings: self.path("settings"),
             saves: self.path("saves"),
             upscaler: self.path("fsr"),
+            packs: self.path("packs"),
         };
 
         Stage::open_to_edit(gpu, &self.path("scene.toml"), &folders, Game::default())

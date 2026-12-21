@@ -10,6 +10,7 @@ mod murk;
 #[path = "../../laurus-wayland/tests/narrowed.rs"]
 mod narrowed;
 mod pacing;
+mod packs;
 mod presenting;
 mod regions;
 mod resting;

@@ -22,6 +22,8 @@ const BINDINGS: &str = "bindings";
 const WINDOW: &str = "window";
 const SIZE: &str = "size";
 const FILLS_THE_SCREEN: &str = "fills_the_screen";
+const PACKS: &str = "packs";
+const LONGEST_NAME_OF_A_PACK: usize = 64;
 
 const STEPS: &[Step] = &[];
 
@@ -35,6 +37,7 @@ pub struct Project {
     pub frames_a_second: Option<f32>,
     pub window: Windowed,
     pub bindings: Table,
+    pub packs: Vec<String>,
     besides: Table,
 }
 
@@ -56,9 +59,39 @@ impl Default for Project {
             frames_a_second: None,
             window: Windowed::default(),
             bindings: Table::new(),
+            packs: Vec::new(),
             besides: Table::new(),
         }
     }
+}
+
+pub fn is_a_pack_name(word: &str) -> bool {
+    let mut letters = word.chars();
+
+    word.len() <= LONGEST_NAME_OF_A_PACK
+        && letters.next().is_some_and(char::is_alphanumeric)
+        && letters.all(|letter| letter.is_alphanumeric() || letter == '-' || letter == '_')
+}
+
+fn packs(said: Value) -> Option<Vec<String>> {
+    let Value::Array(said) = said else {
+        return None;
+    };
+    let mut names: Vec<String> = Vec::with_capacity(said.len());
+
+    for name in said {
+        let Value::String(name) = name else {
+            return None;
+        };
+
+        if !is_a_pack_name(&name) || names.contains(&name) {
+            return None;
+        }
+
+        names.push(name);
+    }
+
+    Some(names)
 }
 
 fn said<T>(
@@ -182,6 +215,7 @@ impl Project {
             frames_a_second: said(&mut says, FRAMES_A_SECOND, |said| frames_a_second(&said))?,
             window: Windowed::read(window)?,
             bindings: said(&mut says, BINDINGS, table)?.unwrap_or_default(),
+            packs: said(&mut says, PACKS, packs)?.unwrap_or_default(),
             besides: says,
         })
     }
@@ -211,6 +245,13 @@ impl Project {
             says.insert(FRAMES_A_SECOND.to_owned(), f64::from(frames).into());
         }
 
+        if !self.packs.is_empty() {
+            says.insert(
+                PACKS.to_owned(),
+                Value::Array(self.packs.iter().cloned().map(Value::String).collect()),
+            );
+        }
+
         for (key, table) in tables {
             if !table.is_empty() {
                 says.insert(key.to_owned(), Value::Table(table));
@@ -225,7 +266,7 @@ impl Project {
 
 #[cfg(test)]
 mod tests {
-    use super::Project;
+    use super::{Project, is_a_pack_name};
     use crate::error::Error;
 
     #[test]
@@ -305,6 +346,10 @@ leap = ["KeyJ"]
             ("window.size = [1280]", "size"),
             ("window.size = [1280, 0]", "size"),
             ("bindings = []", "bindings"),
+            ("packs = \"forest\"", "packs"),
+            ("packs = [3]", "packs"),
+            ("packs = [\"../forest\"]", "packs"),
+            ("packs = [\"forest\", \"forest\"]", "packs"),
         ] {
             assert!(
                 matches!(read(wrong), Err(Error::SaysWrong { key, .. }) if key == of),
@@ -325,5 +370,46 @@ leap = ["KeyJ"]
                 Err(Error::LeadsOut { path }) if path == file
             ));
         }
+    }
+
+    #[test]
+    fn a_project_written_before_it_used_packs_is_read_and_written_as_it_was() {
+        let older =
+            "laurus = \"project\"\nversion = 1\n\nname = \"Walk\"\nopens = \"start.toml\"\n";
+
+        let project = Project::read(older).expect("a project");
+
+        assert!(project.packs.is_empty());
+        assert_eq!(project.written(), older);
+    }
+
+    #[test]
+    fn a_project_names_the_packs_it_uses_in_their_order() {
+        let mut project = Project::named("Walk", "start.toml");
+
+        project.packs = vec!["forest".to_owned(), "rocks-2".to_owned()];
+
+        let written = project.written();
+
+        assert!(
+            written.contains("packs = [\"forest\", \"rocks-2\"]"),
+            "{written}"
+        );
+        assert_eq!(Project::read(&written).expect("a project"), project);
+
+        for (word, is) in [
+            ("forest", true),
+            ("Forest_floor-2", true),
+            ("", false),
+            ("-forest", false),
+            (".forest", false),
+            ("forest/rocks", false),
+            ("forest.laurus", false),
+            ("a b", false),
+        ] {
+            assert_eq!(is_a_pack_name(word), is, "{word}");
+        }
+
+        assert!(!is_a_pack_name(&"a".repeat(65)));
     }
 }

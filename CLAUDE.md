@@ -10,9 +10,9 @@ Rules live in `.claude/rules/` and load where their `paths:` match:
 | `build.md` | `crates/xtask`, `.cargo`, `.config`, `.github`, the root manifest, `.claude/settings.json` | the gate (`cargo xtask`), each step, the lexed checks, nextest, CI, the profiles |
 | `fuzzing.md` | `laurus-fuzz`, `fuzzed.rs` everywhere | broken input for every decoder: what is watched, how a target is written, running it long, playing a failure back, the list of decoders |
 | `color.md` | `laurus-color`, `laurus-wayland`, `laurus-platform`, `laurus-render`, `laurus-asset` | the colour contract: the working space, units and exposure, tagged assets, display mapping, what the surface declares, the fallback |
-| `asset.md` | `laurus-asset`, `laurus-core` | the vocabulary shared with the renderer, glTF import, hierarchies of clusters, cooked textures, the library and its stored header |
+| `asset.md` | `laurus-asset`, `laurus-core` | the vocabulary shared with the renderer, glTF import, hierarchies of clusters, cooked textures, the library and its stored header, packs laid one over another |
 | `render.md` | `laurus-render`, `laurus-vk`, `laurus-shader` | the frame (raster to G-buffer, path-traced lighting, display mapping), scale, the Vulkan baseline, shaders, the invariants carried over from hans |
-| `scene.md` | `laurus-scene`, `laurus-runtime`, `laurus`, `scenes` | the authored scene file, its entities and their parts, the world and its schedule, the plugin seam, staging for the renderer, playing and capturing |
+| `scene.md` | `laurus-scene`, `laurus-runtime`, `laurus`, `scenes` | the authored scene file, its entities and their parts, the world and its schedule, the plugin seam, staging for the renderer, playing and capturing, packs a project takes in and what an export credits |
 | `regions.md` | regions in `laurus-runtime` and `laurus-scene` | a world that is never loaded whole: what comes and goes as one nears it, what is kept of it, far from the origin |
 | `terrain.md` | terrain in `laurus-asset`, `laurus-render`, `laurus-runtime` | ground by a picture of its heights: its tiles and how they are chosen, what covers it, how repeats are hidden |
 | `plants.md` | what is strewn in `laurus-asset`, `laurus-render`, `laurus-runtime` | plants and stones over a terrain: how they are sown, thinned, made lighter and moved by the wind |
@@ -185,7 +185,7 @@ Decided; do not propose again without new evidence.
 - `cargo run --release -p laurus -- <scene>` plays a scene of `scenes/` or a project's folder;
   `-- new <folder>` begins a project and `-- export [project]` makes a folder of one that runs by itself,
   `-- serve <scene>` plays one with no window for others to join, `--hosts` and `--join <address or code>` in a window,
-  `-- rendezvous` lets hosts be found, and `--rendezvous <address>` or `rendezvous` in `preferences.toml` says which to ask (`net.md`), `-- cook [project]` cooks all it needs ahead and `-- sweep [--remove] [--days n]` frees what the library no longer needs
+  `-- rendezvous` lets hosts be found, and `--rendezvous <address>` or `rendezvous` in `preferences.toml` says which to ask (`net.md`), `-- cook [project]` cooks all it needs ahead, `-- pack <folder> [--name …]` makes a pack of a folder for projects to take in and `-- sweep [--remove] [--days n]` frees what the library no longer needs
   (`scene.md`, `asset.md`); `-- hills <file.png>` makes a picture of hills for a terrain (`terrain.md`) and
   `-- plant <what> <file.glb>` a plant to strew over it (`plants.md`); `-- fsr <folder>` takes AMD's upscaler in from where it was downloaded (`upscaling.md`); `-- capture <scene>`
   writes a PNG of one, which is how a change to the picture is looked at (`scene.md`), with

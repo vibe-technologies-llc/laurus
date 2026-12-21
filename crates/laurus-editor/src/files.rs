@@ -7,6 +7,9 @@ use std::{
     time::{Duration, SystemTime},
 };
 
+use laurus_asset::files;
+use laurus_runtime::MANIFEST;
+
 use crate::glyph::Icon;
 
 const LOOKS_EVERY: Duration = Duration::from_millis(500);
@@ -99,12 +102,35 @@ pub fn relative(root: &Path, path: &Path) -> Option<String> {
     Some(parts.join("/"))
 }
 
+fn laid_over(root: &Path) -> Vec<Found> {
+    files::laid_over(root)
+        .into_iter()
+        .flat_map(|laid| {
+            let under = root.join(&laid.under);
+
+            laid.names
+                .into_iter()
+                .filter(|name| name != MANIFEST)
+                .filter_map(move |name| {
+                    let path = under.join(&name);
+
+                    Some(Found {
+                        kind: Kind::of(&path)?,
+                        file: relative(root, &path)?,
+                    })
+                })
+        })
+        .collect()
+}
+
 fn listed(roots: &[&Path]) -> (Vec<Found>, Folders) {
     let mut left = MOST_LOOKED_AT;
     let mut found = Vec::new();
     let mut seen = Folders::new();
 
     'roots: for &root in roots {
+        found.extend(laid_over(root));
+
         let mut folders = vec![(root.to_owned(), 0)];
 
         while let Some((folder, depth)) = folders.pop() {
@@ -257,6 +283,11 @@ mod tests {
         time::{Duration, Instant},
     };
 
+    use laurus_asset::{
+        Pack, Packing,
+        files::{self, Laying},
+    };
+
     use super::{Files, Found, Kind};
 
     #[test]
@@ -286,6 +317,48 @@ mod tests {
         );
         assert_eq!(files.of(Kind::Sound).count(), 2);
         assert_eq!(files.of(Kind::Script).count(), 0);
+
+        fs::remove_dir_all(&folder).ok();
+    }
+
+    #[test]
+    fn the_files_of_a_pack_laid_in_a_folder_are_listed_where_they_are_read() {
+        let folder = env::temp_dir().join(format!("laurus-editor-laid-{}", process::id()));
+        let pack = folder.join("packs/forest.laurus");
+
+        fs::create_dir_all(folder.join("packs")).expect("a folder");
+        fs::write(folder.join("hum.ogg"), "a hum").expect("a sound");
+        Pack::written_with(
+            &pack,
+            &[Packing {
+                name: "sounds/wind.ogg".to_owned(),
+                from: folder.join("hum.ogg"),
+            }],
+            &[("pack.toml", b"laurus = \"pack\"\nversion = 1\n")],
+        )
+        .expect("a pack");
+
+        let unlaid = Files::within(&[&folder]);
+
+        files::lay(
+            &folder,
+            &[Laying {
+                under: "packs/forest".into(),
+                pack,
+            }],
+        );
+
+        let laid = Files::within(&[&folder]);
+        let sounds = |files: &Files| {
+            files
+                .of(Kind::Sound)
+                .map(|found| found.file.clone())
+                .collect::<Vec<_>>()
+        };
+
+        assert_eq!(sounds(&unlaid), ["hum.ogg"]);
+        assert_eq!(sounds(&laid), ["hum.ogg", "packs/forest/sounds/wind.ogg"]);
+        assert_eq!(laid.of(Kind::Scene).count(), 0);
 
         fs::remove_dir_all(&folder).ok();
     }

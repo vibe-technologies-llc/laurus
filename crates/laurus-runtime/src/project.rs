@@ -3,7 +3,11 @@ use std::{
     path::{self, Path, PathBuf},
 };
 
-use laurus_asset::{Plain, files, write_whole};
+use laurus_asset::{
+    Plain,
+    files::{self, Laying},
+    write_whole,
+};
 use laurus_input::{Controls, Making};
 use laurus_scene::Project;
 use laurus_script::Scripting;
@@ -151,10 +155,38 @@ impl Opened {
             source,
         })?;
 
-        Ok(Self {
+        let opened = Self {
             folder: file.parent().unwrap_or(Path::new("")).to_owned(),
             project,
-        })
+        };
+
+        opened.lays_its_packs();
+
+        Ok(opened)
+    }
+
+    pub(crate) fn lays_its_packs(&self) {
+        if files::pack_around(&self.folder).is_some() {
+            return;
+        }
+
+        let layings: Vec<Laying> = self
+            .project
+            .packs
+            .iter()
+            .map(|name| Laying {
+                under: Self::under_a_pack(name),
+                pack: self.pack_file(name),
+            })
+            .collect();
+
+        for error in files::lay(&self.folder, &layings) {
+            tracing::warn!(
+                error = &error as &dyn std::error::Error,
+                project = %self.folder.display(),
+                "a pack the project uses could not be read, and what is in it is not found"
+            );
+        }
     }
 
     pub fn around(scene: &Path) -> Option<Self> {

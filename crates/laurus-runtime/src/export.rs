@@ -1,25 +1,35 @@
 use std::{
-    collections::BTreeSet,
-    fs,
+    collections::{BTreeMap, BTreeSet},
+    fmt::Write as _,
+    fs, mem,
     path::{self, Path, PathBuf},
 };
 
-use laurus_asset::{Library, Pack, Packing, files};
+use laurus_asset::{
+    COOKED, Library, Pack, Packing,
+    files::{self, Laying},
+    write_whole,
+};
+use laurus_scene::{Credit, Manifest};
 
 use crate::{
     cook::{Is, all_cooked, to_cook},
     entry::entry_written,
     error::{Error, Result},
     gathered::{Gathered, named_within},
+    packs::{PACKS, manifest_of, packs_in},
     project::Opened,
     stage::Folders,
 };
 
-pub const COOKED: &str = "cooked";
 pub const GAME: &str = "game.laurus";
+pub const ADDED: &str = "added";
+pub const LICENCES: &str = "licences.txt";
 
 const LONGEST_NAME: usize = 60;
 const NAMELESS: &str = "game";
+const HEAD_OF_THE_LICENCES: &str =
+    "What this game holds from packs, where each file came from and under what licence.\n";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Exported {
@@ -29,7 +39,7 @@ pub struct Exported {
     pub missing: BTreeSet<String>,
 }
 
-fn program_of(name: &str) -> String {
+pub(crate) fn words_of(name: &str) -> String {
     let short: String = name.chars().take(LONGEST_NAME).collect();
 
     let words: Vec<String> = short
@@ -38,52 +48,59 @@ fn program_of(name: &str) -> String {
         .map(str::to_lowercase)
         .collect();
 
+    words.join("-")
+}
+
+fn program_of(name: &str) -> String {
+    let words = words_of(name);
+
     if words.is_empty() {
         NAMELESS.to_owned()
     } else {
-        words.join("-")
+        words
     }
 }
 
 pub fn packed_beside(program: &Path) -> Option<PathBuf> {
-    let pack = program.parent()?.join(GAME);
+    let folder = program.parent()?;
+    let pack = folder.join(GAME);
 
-    pack.is_file().then_some(pack)
-}
-
-pub fn exported(
-    project: &Path,
-    into: &Path,
-    folders: &Folders,
-    program: &Path,
-) -> Result<Exported> {
-    let absolute = |path: &Path| {
-        path::absolute(path).map_err(|source| Error::ReadingAFolder {
-            path: path.to_owned(),
-            source,
-        })
-    };
-    let into = &absolute(into)?;
-
-    let opened = Opened::at(&absolute(project)?)?;
-    let first = opened.first_scene()?;
-
-    if !files::is_file(&first) {
-        return Err(Error::NoSuchFile { path: first });
+    if !pack.is_file() {
+        return None;
     }
 
-    let library = Library::in_folder(&folders.library);
+    let added: Vec<Laying> = packs_in(&folder.join(ADDED))
+        .into_iter()
+        .map(|pack| Laying {
+            under: PathBuf::new(),
+            pack,
+        })
+        .collect();
 
+    for error in files::lay(&pack, &added) {
+        tracing::warn!(
+            error = &error as &dyn std::error::Error,
+            "a pack added to the game could not be read, and the game is played without it"
+        );
+    }
+
+    Some(pack)
+}
+
+pub(crate) fn cooked_for_a_pack(
+    gathered: Gathered,
+    library: &Library,
+) -> Result<BTreeMap<String, PathBuf>> {
     let Gathered {
         plain: mut packed,
         models,
         pictures,
-        missing,
-    } = Gathered::of(&opened, &folders.sources, Some(into))?;
+        ..
+    } = gathered;
 
     let all = to_cook(models, pictures);
 
-    for (one, done) in all.iter().zip(all_cooked(&all, &library, |_, _| {})) {
+    for (one, done) in all.iter().zip(all_cooked(&all, library, |_, _| {})) {
         let shelved = match done {
             Ok(shelved) => shelved,
 
@@ -117,7 +134,127 @@ pub fn exported(
         }
     }
 
-    let packed: Vec<Packing> = packed
+    Ok(packed)
+}
+
+fn credited(said: &mut String, credit: &Credit) {
+    match &credit.licence {
+        Some(licence) => write!(said, " under {licence}"),
+        None => write!(said, " under no licence it names"),
+    }
+    .ok();
+
+    if let Some(by) = &credit.by {
+        write!(said, ", by {by}").ok();
+    }
+
+    if let Some(from) = &credit.from {
+        write!(said, ", from {from}").ok();
+    }
+
+    said.push('\n');
+}
+
+fn pack_credited(
+    said: &mut String,
+    texts: &mut BTreeSet<String>,
+    under: &str,
+    manifest: &Manifest,
+) {
+    let release = manifest
+        .release
+        .as_ref()
+        .map(|release| format!(" {release}"))
+        .unwrap_or_default();
+
+    write!(said, "\n{}{release}, in {under}:", manifest.name).ok();
+    credited(said, &manifest.credit);
+
+    for file in manifest.files.keys() {
+        write!(said, "  {under}/{file}:").ok();
+        credited(said, &manifest.credit_of(file));
+    }
+
+    texts.extend(
+        manifest
+            .licence_texts()
+            .map(|text| format!("{under}/{text}")),
+    );
+}
+
+fn licences_written(opened: &Opened, into: &Path) -> Result<()> {
+    let path = into.join(LICENCES);
+
+    if opened.project.packs.is_empty() {
+        fs::remove_file(&path).ok();
+
+        return Ok(());
+    }
+
+    let mut said = HEAD_OF_THE_LICENCES.to_owned();
+    let mut texts = BTreeSet::new();
+
+    for name in &opened.project.packs {
+        let under = format!("{PACKS}/{name}");
+
+        match manifest_of(&opened.pack_file(name)) {
+            Ok(manifest) => pack_credited(&mut said, &mut texts, &under, &manifest),
+
+            Err(error) => {
+                tracing::warn!(
+                    error = &error as &dyn std::error::Error,
+                    pack = name,
+                    "a pack says nothing of where its files came from"
+                );
+
+                writeln!(
+                    said,
+                    "\n{name}, in {under}: says nothing of where its files came from"
+                )
+                .ok();
+            }
+        }
+    }
+
+    for text in texts {
+        let file = opened.folder.join(&text);
+        let read =
+            files::read_to_string(&file).map_err(|_| Error::NotInThePack { file: text.clone() })?;
+
+        write!(said, "\n\n{text}:\n\n{read}").ok();
+    }
+
+    write_whole(&path, &[said.as_bytes()]).map_err(|source| Error::Asset { source })
+}
+
+pub fn exported(
+    project: &Path,
+    into: &Path,
+    folders: &Folders,
+    program: &Path,
+) -> Result<Exported> {
+    let absolute = |path: &Path| {
+        path::absolute(path).map_err(|source| Error::ReadingAFolder {
+            path: path.to_owned(),
+            source,
+        })
+    };
+    let into = &absolute(into)?;
+
+    let opened = Opened::at(&absolute(project)?)?;
+    let first = opened.first_scene()?;
+
+    if !files::is_file(&first) {
+        return Err(Error::NoSuchFile { path: first });
+    }
+
+    let library = Library::in_folder(&folders.library);
+
+    let mut gathered = Gathered::of(&opened, &folders.sources, Some(into))?;
+
+    let missing = mem::take(&mut gathered.missing);
+
+    let packed: Vec<Packing> = cooked_for_a_pack(gathered, &library)?
         .into_iter()
         .map(|(name, from)| Packing { name, from })
         .collect();
@@ -126,6 +263,7 @@ pub fn exported(
         Pack::written(&into.join(GAME), &packed).map_err(|source| Error::Asset { source })?;
     let runs = into.join(program_of(&opened.project.name));
 
+    licences_written(&opened, into)?;
     fs::copy(program, &runs).map_err(|source| Error::CopyingTheProgram {
         path: runs.clone(),
         source,

@@ -8,6 +8,8 @@ pub enum Error {
     ClosedEarly { left: u32 },
     #[error("no folder was named to begin a project in")]
     NoFolder,
+    #[error("no folder was named to make a pack of")]
+    NothingToPack,
     #[error("no folder was named that holds AMD's libraries")]
     NothingToTakeFsrFrom,
     #[error("no file was named to write hills to")]

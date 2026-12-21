@@ -51,6 +51,11 @@ pub struct Packing {
     pub from: PathBuf,
 }
 
+enum Origin<'a> {
+    File(&'a Path),
+    Bytes(&'a [u8]),
+}
+
 pub struct PackedFile {
     file: File,
     entry: Arc<Entry>,
@@ -112,15 +117,33 @@ fn length_of(bytes: u64, number: usize) -> u32 {
         .min(BYTES_OF_A_CHUNK) as u32
 }
 
-impl Entry {
-    fn of(from: &Path) -> Result<Self> {
-        let reading = |source| Error::Reading {
-            path: from.to_owned(),
-            source,
+impl Origin<'_> {
+    fn opened(&self) -> io::Result<Box<dyn Read + '_>> {
+        match self {
+            Self::File(path) => Ok(Box::new(files::opened(path)?)),
+            Self::Bytes(bytes) => Ok(Box::new(*bytes)),
+        }
+    }
+
+    fn reading(&self) -> impl Fn(io::Error) -> Error {
+        let path = match self {
+            Self::File(path) => path.to_path_buf(),
+            Self::Bytes(_) => PathBuf::new(),
         };
+
+        move |source| Error::Reading {
+            path: path.clone(),
+            source,
+        }
+    }
+}
+
+impl Entry {
+    fn of(from: &Origin<'_>) -> Result<Self> {
+        let reading = from.reading();
         let mut chunks = Vec::new();
 
-        let bytes = each_chunk(files::opened(from).map_err(reading)?, |chunk| {
+        let bytes = each_chunk(from.opened().map_err(&reading)?, |chunk| {
             chunks.push(Chunk {
                 begins: 0,
                 stored: chunk.len() as u32,
@@ -134,10 +157,10 @@ impl Entry {
         Ok(Self { bytes, chunks })
     }
 
-    fn write(&mut self, from: &Path, file: &mut File) -> io::Result<()> {
+    fn write(&mut self, from: &Origin<'_>, file: &mut File) -> io::Result<()> {
         let mut chunks = self.chunks.iter_mut();
 
-        let bytes = each_chunk(files::opened(from)?, |chunk| {
+        let bytes = each_chunk(from.opened()?, |chunk| {
             let record = chunks.next().ok_or_else(damaged)?;
 
             if blake3::hash(chunk) != record.digest {
@@ -265,10 +288,22 @@ fn entries_of(index: &[u8], mut begins: u64) -> Result<(BTreeMap<String, Arc<Ent
 
 impl Pack {
     pub fn written(path: &Path, packed: &[Packing]) -> Result<u64> {
-        let mut entries = Vec::with_capacity(packed.len());
+        Self::written_with(path, packed, &[])
+    }
 
-        for Packing { name, from } in packed {
-            entries.push((name.as_str(), Entry::of(from)?));
+    pub fn written_with(path: &Path, packed: &[Packing], made: &[(&str, &[u8])]) -> Result<u64> {
+        let all: Vec<(&str, Origin<'_>)> = packed
+            .iter()
+            .map(|Packing { name, from }| (name.as_str(), Origin::File(from)))
+            .chain(
+                made.iter()
+                    .map(|(name, bytes)| (*name, Origin::Bytes(bytes))),
+            )
+            .collect();
+        let mut entries = Vec::with_capacity(all.len());
+
+        for (name, from) in &all {
+            entries.push((*name, Entry::of(from)?));
         }
 
         let index = index_of(&entries);
@@ -290,7 +325,7 @@ impl Pack {
         write_through(path, |file| {
             file.seek(SeekFrom::Start(BYTES_OF_A_HEADER as u64 + bytes))?;
 
-            for (Packing { from, .. }, (_, entry)) in packed.iter().zip(&mut entries) {
+            for ((_, from), (_, entry)) in all.iter().zip(&mut entries) {
                 entry.write(from, file)?;
             }
 

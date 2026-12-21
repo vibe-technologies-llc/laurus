@@ -46,6 +46,8 @@ mod overseer;
 #[cfg(target_os = "linux")]
 mod pace;
 #[cfg(target_os = "linux")]
+mod packs;
+#[cfg(target_os = "linux")]
 mod pads;
 #[cfg(target_os = "linux")]
 mod person;
@@ -118,7 +120,7 @@ pub use crate::{
     cook::{CookedAhead, OneCooked, cooked_ahead, library_swept, stale_in_the_library},
     course::{Kept, Makes, Wish, Wished},
     error::{Error, Result},
-    export::{Exported, exported, packed_beside},
+    export::{ADDED, Exported, LICENCES, exported, packed_beside},
     game::{Asked, Bound, Fixed, Game, Phase, Plugin, Revealed, Seat, Taped},
     held::Held,
     holdings::Holding,
@@ -131,6 +133,10 @@ pub use crate::{
     naming::{HOW_TO_GO_ON, Heard, Naming},
     net::{Heard as HeardOverTheNetwork, Net, PORT, Role},
     overseer::{Around, Nobody, Overseer, Oversight, Pointed, Snapshot, Watched},
+    packs::{
+        MANIFEST, MadeAPack, PACKS, is_a_pack, is_cooked, manifest_of, name_of_a_pack, pack_made,
+        packs_in,
+    },
     pads::PadThere,
     person::Person,
     prefabs::PrefabFiles,

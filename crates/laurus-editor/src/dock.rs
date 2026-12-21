@@ -16,6 +16,7 @@ use crate::{
         git::Git,
         graph::Graph,
         inspector, messages,
+        packs::Packs,
         tree::Tree as Entities,
         viewport::{ROOM_FOR_EVERY_CONTROL, Sight, Viewport, menus_of_the_view, tools},
     },
@@ -31,10 +32,11 @@ pub enum Pane {
     Messages,
     Costs,
     Graph,
+    Packs,
 }
 
 impl Pane {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::Entities,
         Self::View,
         Self::Parts,
@@ -43,6 +45,7 @@ impl Pane {
         Self::Messages,
         Self::Costs,
         Self::Graph,
+        Self::Packs,
     ];
 
     const fn title(self) -> &'static str {
@@ -55,6 +58,7 @@ impl Pane {
             Self::Messages => "Messages",
             Self::Costs => "Costs",
             Self::Graph => "Graph",
+            Self::Packs => "Packs",
         }
     }
 
@@ -68,6 +72,7 @@ impl Pane {
             Self::Messages => "messages",
             Self::Costs => "costs",
             Self::Graph => "graph",
+            Self::Packs => "packs",
         }
     }
 
@@ -84,6 +89,7 @@ pub struct Panels {
     pub git: Git,
     pub costs: Costs,
     pub graph: Graph,
+    pub packs: Packs,
 }
 
 pub struct Shown<'a, 'b> {
@@ -112,8 +118,9 @@ pub fn laid_out(size: Vec2) -> Tree<Pane> {
     let messages = tiles.insert_pane(Pane::Messages);
     let costs = tiles.insert_pane(Pane::Costs);
     let graph = tiles.insert_pane(Pane::Graph);
+    let packs = tiles.insert_pane(Pane::Packs);
 
-    let below = tiles.insert_tab_tile(vec![files, git, messages, costs, graph]);
+    let below = tiles.insert_tab_tile(vec![files, git, messages, costs, graph, packs]);
     let middle = tiles.insert_vertical_tile(vec![view, below]);
     let all = tiles.insert_horizontal_tile(vec![entities, middle, parts]);
 
@@ -176,6 +183,7 @@ impl Behavior<Pane> for Shown<'_, '_> {
                 Pane::Costs => self.panels.costs.show(ui),
                 Pane::Graph => self.panels.graph.show(ui),
                 Pane::Git => self.panels.git.show(ui, self.bench),
+                Pane::Packs => self.panels.packs.show(ui, self.bench),
                 Pane::View => {}
 
                 Pane::Files => {

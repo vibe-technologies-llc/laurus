@@ -189,6 +189,26 @@ pub enum Error {
     OpensNoScene { path: PathBuf },
     #[error("there already is a file {}", path.display())]
     AlreadyThere { path: PathBuf },
+    #[error("what a pack holds, {}, could not be read", path.display())]
+    ReadingAManifest {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
+    #[error("what a pack holds, {}, makes no sense", path.display())]
+    Manifest {
+        path: PathBuf,
+        #[source]
+        source: laurus_scene::Error,
+    },
+    #[error("the pack names {file} for its picture or a licence, and does not hold it")]
+    NotInThePack { file: String },
+    #[error("a pack of {} would have no name: give it one with letters or digits", folder.display())]
+    NoNameForAPack { folder: PathBuf },
+    #[error("{} is no pack a project can name: letters, digits and dashes before .laurus make one", path.display())]
+    NotAPackName { path: PathBuf },
+    #[error("the project already keeps another pack as {}", path.display())]
+    AnotherPackOfThatName { path: PathBuf },
     #[error("the file {} is neither beside its scene, in its project nor among the sources", path.display())]
     NoSuchFile { path: PathBuf },
     #[error("the path {} leads out of the folders a scene's files are read from", path.display())]

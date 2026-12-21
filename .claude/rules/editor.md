@@ -436,9 +436,24 @@ The Shape tool works on the terrain that is chosen, or the one a chosen `ground`
 - What is written as nothing the game asks for makes a play leave out every key of the project, so it is said there
   with a way to take it out (`what_is_bound_to_nothing_is_told_and_can_be_taken_away`).
 - While a key is listened for it reaches neither the editor nor the game, and Escape ends the listening, not the
-  dialog. `project.toml` is written by Save alone and is no deed of the scene's, so it is taken back by leaving the
-  dialog (`the_keys_of_a_project_are_shown_bound_added_and_taken_away`). Saving calls `reload_bindings` in the
+  dialog. `project.toml` is written by Save alone and is no deed of the scene's (its packs are, *Packs*), so it is taken back by
+  leaving the dialog (`the_keys_of_a_project_are_shown_bound_added_and_taken_away`). Saving calls `reload_bindings` in the
   same frame, so Controls follows additions, resets and removals even before playing.
+
+## Packs
+
+- **The Packs pane lists the packs of the project and of the person's library** (`panels/packs.rs`): those the project
+  uses in their order, those it keeps and does not use, then the library's, but for one of a name the project has. One
+  chosen shows its picture, what it holds by kind, where it came from and under what licences, from its manifest and
+  its index, and offers to be added or taken out.
+- **Adding and taking out are deeds of the document** (`uses_packs`): a pack added is kept in the project first, and the
+  deed holds the packs used before and after, so undo and redo put either back. What the packs became is written to
+  `project.toml` at once and laid in the same frame (`take_the_packs_if_changed`), since the stage and an export read
+  them from there (`a_pack_is_added_to_the_project_and_taken_out_again_as_deeds_that_are_undone`). Undo leaves the
+  file kept, as it leaves a file brought. A model of a pack taken out stays in the world being edited until the scene is opened
+  again, as one whose file went does (*Files written again* in `scene.md`); what is opened anew finds it missing.
+- **The Files pane lists what packs hold where they are read** (`the_files_of_a_pack_laid_in_a_folder_are_listed_where_they_are_read`),
+  so a model of a pack is placed as one of the project is.
 
 ## Testing and looking
 

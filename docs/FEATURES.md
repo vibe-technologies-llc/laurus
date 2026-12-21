@@ -133,9 +133,9 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 ## Assets
 
-- [M] **Packs shared between projects**: models, materials, sounds, prefabs and scripts bundled with a manifest of
-  what is in them, where each came from and under what licence; a browser in the editor that adds a pack to a
-  project, and the library keeping what came from which pack, so one taken out again takes its assets with it.
+- [S] **Packs, further** (`scene.md`, `editor.md`). Left: a pack kept in a project on another file system than the
+  library is copied while the frame waits, where a file brought goes on a thread of its own; and a pack shows the
+  picture its maker gives it, never one the engine makes of what it holds.
 - [M] **Free assets fetched on request**: a browser in the editor of libraries that give assets away under CC0 (Poly
   Haven and ambientCG among them), fetched only when a person asks, imported and cooked as any asset, with where
   each came from and its licence kept. Nothing about the person goes with a request.
@@ -160,8 +160,6 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   names its sources, so an edit rebuilds only what it touched.
 - [M] **Texture compression, further** (`asset.md`). Left: high dynamic range in BC6H, once something yields such texels;
   and roughness widened where a coarse normal level has lost its spread.
-- [S] **Exports, further.** `laurus export` makes a folder that runs by itself (`scene.md`). Left: several packs at
-  once, one over another, for what is added to a game later.
 
 ## Scene and runtime
 

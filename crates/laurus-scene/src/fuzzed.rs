@@ -7,6 +7,7 @@ use toml::{Table, Value};
 use crate::{
     changes::Changes,
     id::Known,
+    manifest::{Manifest, is_a_name_within},
     prefab::Prefabs,
     project::{Project, Windowed},
     registry::Registry,
@@ -83,6 +84,24 @@ leap = ["KeyJ"]
 [made]
 by = "hand"
 "#;
+const MANIFEST: &str = r#"laurus = "pack"
+version = 1
+
+name = "Forest floor"
+release = "1.2.0"
+picture = "picture.png"
+from = "https://example.org/forest"
+licence = "CC0-1.0"
+
+[files."models/tree.glb"]
+is = "model"
+by = "Someone"
+licence = "(MIT OR Apache-2.0) AND CC-BY-4.0"
+text = "licences/tree.txt"
+
+[files."licences/tree.txt"]
+is = "other"
+"#;
 const PREFABS: &str = r#"laurus = "scene"
 version = 1
 
@@ -147,6 +166,21 @@ fn words() -> Vec<String> {
         "versions",
         "scene",
         "project",
+        "pack",
+        "release",
+        "picture",
+        "licence",
+        "files",
+        "is",
+        "by",
+        "text",
+        "\"model\"",
+        "\"material\"",
+        "\"CC0-1.0\"",
+        "\" AND \"",
+        "\"(MIT OR Apache-2.0)\"",
+        "\"a/../b\"",
+        "\"a//b\"",
         "save",
         "entities",
         "whole",
@@ -271,6 +305,28 @@ fn a_project_of_any_text_is_read_and_written_as_the_same_or_refused() {
                     .size
                     .is_none_or(|size| size.iter().all(|side| Windowed::SIDES.contains(side)))
             );
+        }
+
+        Verdict::of(&read)
+    });
+}
+
+#[test]
+fn a_manifest_of_any_text_is_read_and_written_as_the_same_or_refused() {
+    Fuzzer::of_text([MANIFEST], words()).texts(|text| {
+        let read = Manifest::read(text);
+
+        if let Ok(manifest) = &read {
+            let again = Manifest::read(&manifest.written()).expect("a manifest");
+            let named = manifest
+                .files
+                .keys()
+                .map(String::as_str)
+                .chain(manifest.picture.as_deref())
+                .chain(manifest.licence_texts());
+
+            assert_eq!(said(&again), said(manifest));
+            assert!(named.into_iter().all(is_a_name_within));
         }
 
         Verdict::of(&read)

@@ -2,7 +2,7 @@ use std::{
     collections::BTreeMap,
     fs::{self, File},
     io::{self, Read, Seek, SeekFrom},
-    path::{Path, PathBuf},
+    path::{self as paths, Path, PathBuf},
     sync::Arc,
     time::SystemTime,
 };
@@ -10,13 +10,38 @@ use std::{
 use parking_lot::Mutex;
 
 use crate::{
-    error::Result,
+    error::{Error, Result},
     pack::{Pack, PackedFile, name_within},
 };
 
 pub const PACKED: &str = "laurus";
 
 static OPENED: Mutex<BTreeMap<PathBuf, Arc<Pack>>> = Mutex::new(BTreeMap::new());
+static LAID: Mutex<BTreeMap<PathBuf, Vec<Layer>>> = Mutex::new(BTreeMap::new());
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Laying {
+    pub under: PathBuf,
+    pub pack: PathBuf,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Laid {
+    pub under: PathBuf,
+    pub pack: PathBuf,
+    pub names: Vec<String>,
+}
+
+struct Layer {
+    under: PathBuf,
+    path: PathBuf,
+    pack: Arc<Pack>,
+}
+
+struct Covered {
+    root: PathBuf,
+    within: Option<Within>,
+}
 
 pub enum Opened {
     Loose(File),
@@ -28,13 +53,104 @@ struct Within {
     name: String,
 }
 
-pub fn pack_around(path: &Path) -> Option<&Path> {
+pub fn lay(over: &Path, layings: &[Laying]) -> Vec<Error> {
+    let Ok(over) = paths::absolute(over) else {
+        return Vec::new();
+    };
+    let mut refused = Vec::new();
+    let mut layers = Vec::with_capacity(layings.len());
+
+    for Laying { under, pack } in layings {
+        match Pack::opened(pack) {
+            Ok(opened) => layers.push(Layer {
+                under: under.clone(),
+                path: pack.clone(),
+                pack: Arc::new(opened),
+            }),
+
+            Err(error) => refused.push(error),
+        }
+    }
+
+    let mut laid = LAID.lock();
+
+    if layers.is_empty() {
+        laid.remove(&over);
+    } else {
+        laid.insert(over, layers);
+    }
+
+    refused
+}
+
+pub fn laid_over(over: &Path) -> Vec<Laid> {
+    let Ok(over) = paths::absolute(over) else {
+        return Vec::new();
+    };
+
+    LAID.lock().get(&over).map_or_else(Vec::new, |layers| {
+        layers
+            .iter()
+            .map(|layer| Laid {
+                under: layer.under.clone(),
+                pack: layer.path.clone(),
+                names: layer.pack.names().map(str::to_owned).collect(),
+            })
+            .collect()
+    })
+}
+
+fn covered(path: &Path) -> Option<Covered> {
+    let laid = LAID.lock();
+
+    if laid.is_empty() {
+        return None;
+    }
+
+    let absolute = paths::absolute(path).ok()?;
+    let (over, layers) = absolute
+        .ancestors()
+        .find_map(|above| laid.get_key_value(above))?;
+
+    let rest = absolute.strip_prefix(over).ok()?;
+    let mut root = None;
+
+    for layer in layers.iter().rev() {
+        let Ok(inside) = rest.strip_prefix(&layer.under) else {
+            continue;
+        };
+
+        root.get_or_insert_with(|| over.join(&layer.under));
+
+        if let Some(name) = name_within(inside)
+            && layer.pack.bytes_of(&name).is_some()
+        {
+            return Some(Covered {
+                root: over.join(&layer.under),
+                within: Some(Within {
+                    pack: Arc::clone(&layer.pack),
+                    name,
+                }),
+            });
+        }
+    }
+
+    root.map(|root| Covered { root, within: None })
+}
+
+fn pack_on_the_way(path: &Path) -> Option<&Path> {
     path.ancestors().find(|above| {
         above
             .extension()
             .is_some_and(|extension| extension == PACKED)
             && above.is_file()
     })
+}
+
+pub fn pack_around(path: &Path) -> Option<PathBuf> {
+    covered(path)
+        .map(|covered| covered.root)
+        .or_else(|| pack_on_the_way(path).map(Path::to_owned))
 }
 
 fn pack_at(path: &Path) -> Result<Arc<Pack>> {
@@ -50,7 +166,11 @@ fn pack_at(path: &Path) -> Result<Arc<Pack>> {
 }
 
 fn within_a_pack(path: &Path) -> io::Result<Option<Within>> {
-    let Some(around) = pack_around(path) else {
+    if let Some(within) = covered(path).and_then(|covered| covered.within) {
+        return Ok(Some(within));
+    }
+
+    let Some(around) = pack_on_the_way(path) else {
         return Ok(None);
     };
     let Some(name) = path.strip_prefix(around).ok().and_then(name_within) else {

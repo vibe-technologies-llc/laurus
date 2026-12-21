@@ -34,6 +34,8 @@ const PICTURE: &str = "picture";
 const RANK: &str = "rank";
 const FILE: &str = "file";
 const LOOPS: &str = "loops";
+const ADDS_A_PACK: &str = "add a pack";
+const TAKES_OUT_A_PACK: &str = "take out a pack";
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Ask {
@@ -197,12 +199,55 @@ impl Bench {
             project: self.project.as_ref().map(|project| project.folder.clone()),
             sources: self.folders.sources.clone(),
         });
-        self.document = Some(Document::of(
+
+        let mut document = Document::of(
             path,
             written.clone(),
             world.resource::<PrefabFiles>().clone(),
             world.resource::<Registry>().clone(),
-        ));
+        );
+
+        if let Some(project) = &self.project {
+            document.knows_the_packs(project.project.packs.clone());
+        }
+
+        self.document = Some(document);
+    }
+
+    pub fn adds_a_pack(&mut self, pack: &Path) {
+        let Some(project) = &self.project else {
+            return;
+        };
+
+        let kept = project
+            .brings_in_a_pack(pack)
+            .map_err(|source| Error::Runtime { source });
+
+        let Some(name) = self.tried(kept) else {
+            return;
+        };
+
+        if let Some(document) = &mut self.document
+            && !document.packs().contains(&name)
+        {
+            let mut packs = document.packs().to_vec();
+
+            packs.push(name);
+            document.uses_packs(ADDS_A_PACK, packs);
+        }
+    }
+
+    pub fn takes_out_a_pack(&mut self, name: &str) {
+        if let Some(document) = &mut self.document {
+            let packs = document
+                .packs()
+                .iter()
+                .filter(|used| *used != name)
+                .cloned()
+                .collect();
+
+            document.uses_packs(TAKES_OUT_A_PACK, packs);
+        }
     }
 
     pub fn puts_away(&mut self) {

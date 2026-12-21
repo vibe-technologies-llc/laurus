@@ -31,6 +31,7 @@ laurus rendezvous [--port n]
 laurus new <folder>
 laurus export [project] [--out folder]
 laurus cook [project]
+laurus pack <folder> [--name name] [--out file.laurus]
 laurus sweep [--remove] [--days n]
 laurus capture <scene> [--view name] [--frames n] [--size WxH] [--hdr] [--out file.png]
                [--walking metres-a-second] [--traced percent] [--times] [--after seconds]
@@ -66,6 +67,12 @@ another one of its kind for another number.
 
 Export makes a folder of a project's game that runs by itself: the program, and one file with
 everything the project holds, its models cooked. It goes to export in the project's folder.
+
+Pack makes a pack of a folder, one file of everything in it that a project can take in, its models
+cooked, with what it holds and where each file came from: what pack.toml in the folder says of the
+pack and of each file, its licence as SPDX and a file with the licence's words where it asks to be
+carried, is kept, and every file it leaves out is listed as the pack's own. It goes to packs in the
+laurus folder of $XDG_DATA_HOME (~/.local/share), where the editor finds it, named after the pack.
 
 Cook makes ready everything a project needs, so that nothing is left to cook when it is opened:
 the models in its folder, and the models and pictures of the ground its scenes ask for. What is
@@ -179,6 +186,12 @@ pub enum Asked {
         project: PathBuf,
     },
 
+    Pack {
+        folder: PathBuf,
+        name: Option<String>,
+        into: Option<PathBuf>,
+    },
+
     Sweep {
         unused_for: Duration,
         removes: bool,
@@ -259,6 +272,7 @@ struct Options {
     reference: Option<PathBuf>,
     definitions: Option<PathBuf>,
     out: Option<PathBuf>,
+    name: Option<String>,
     samples: Option<u32>,
     number: Option<u32>,
     removes: bool,
@@ -402,6 +416,7 @@ impl Options {
                 }
 
                 "--out" => options.out = Some(value()?.into()),
+                "--name" => options.name = Some(value()?),
                 "--graph" => options.graph = Some(value()?.into()),
                 "--reference" => options.reference = Some(value()?.into()),
                 "--definitions" => options.definitions = Some(value()?.into()),
@@ -534,6 +549,12 @@ impl Asked {
             }),
             ["capture" | "views"] => Err(Error::NoScene),
             ["new"] => Err(Error::NoFolder),
+            ["pack"] => Err(Error::NothingToPack),
+            ["pack", folder] => Ok(Self::Pack {
+                folder: PathBuf::from(folder),
+                name: options.name,
+                into: options.out,
+            }),
             ["fsr"] => Err(Error::NothingToTakeFsrFrom),
             ["hills"] => Err(Error::NoPicture),
             ["plant"] | ["plant", _] => Err(Error::NoPlant),
@@ -866,6 +887,31 @@ mod tests {
         assert_eq!(here, exported(".", "./export"));
         assert_eq!(named, exported("games/mine", "games/mine/export"));
         assert_eq!(sent, exported("games/mine", "/tmp/it"));
+    }
+
+    #[test]
+    fn a_folder_is_packed_into_the_packs_of_the_person_unless_told_where() {
+        assert_eq!(
+            asked("pack trees").expect("a pack"),
+            Asked::Pack {
+                folder: "trees".into(),
+                name: None,
+                into: None,
+            }
+        );
+        assert_eq!(
+            asked("pack trees --name Forest --out forest.laurus").expect("a pack"),
+            Asked::Pack {
+                folder: "trees".into(),
+                name: Some("Forest".to_owned()),
+                into: Some("forest.laurus".into()),
+            }
+        );
+        assert!(matches!(asked("pack"), Err(Error::NothingToPack)));
+        assert!(matches!(
+            asked("pack trees --name"),
+            Err(Error::WithoutItsValue { .. })
+        ));
     }
 
     #[test]
