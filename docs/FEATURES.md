@@ -5,14 +5,15 @@ and holds what comes next.
 
 ## Rendering
 
-- [L] **Rasterized lighting, further.** A project chooses it, and the sun with its cascaded shadows, lamps lit directly
-  and the sky's light in nine terms are built (`render.md`). Left: what a device without hardware ray tracing runs,
-  which means opening one and building no structures there; shadows of lamps; many lights at a cost that follows those
-  that matter to a pixel, in place of the nearest few hundred; light that bounces, by probes or the screen, and
-  something that keeps the sky out of a room; reflections beyond the sky's; light from what glows; what is seen through
-  glass and water; and shafts in fog and murk of its own colour. To decide: how much of hans's rules for clustered
-  lights and probes is taken over. Hans was not on the machine the shadows were built on, so what it learnt of shadow
-  maps is still to be held against them.
+- [L] **Rasterized lighting, further.** A project chooses it, and the sun with its cascaded shadows, lamps gathered by
+  the cell of a pixel with shadows of their own, and the sky's light in nine terms are built (`render.md`). Left: what a
+  device without hardware ray tracing runs, which means opening one and building no structures there; light that
+  bounces, by probes or the screen, and something that keeps the sky out of a room; reflections beyond the sky's; light
+  from what glows; what is seen through glass and water, and the tint glass gives the light of a lamp; penumbrae of
+  lamps, which are points to their maps; and shafts in fog and murk of its own colour. To decide: how much of hans's
+  rules for probes is taken over.
+- [S] **A walk lit by raster, captured**: `laurus capture --lighting rasterized --walking 1.5` fails with "a graph upscales
+  pictures of other formats or sizes than an upscaler takes" where FSR reconstructs; `--upscaler laurus` avoids it.
 - [M · blocked: headers of Vulkan newer than 1.3.281 in `ash`] **What came after Vulkan 1.4**: present timing and one
   layout for every picture. `dependencies.md` says what else to weigh once either is needed, `render.md` what of 1.4 was
   passed over.
