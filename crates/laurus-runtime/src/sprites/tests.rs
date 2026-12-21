@@ -1,9 +1,21 @@
+use std::{
+    env,
+    sync::{
+        Arc,
+        mpsc::{TryRecvError, channel},
+    },
+    thread,
+};
+
+use bevy_ecs::world::World as Entities;
 use glam::{DVec2, DVec3, Mat3, Vec2, Vec3};
+use laurus_asset::Wanted;
 use laurus_core::BYTES_OF_A_CORNER;
+use laurus_render::{Gpu, Validation, World};
 use laurus_scene::{Sprite, Standing, Tiles};
 
 use super::{
-    HELD_BEYOND_THE_EDGES, PLACED_BEYOND_THE_EDGES, reach_of_a_sprite,
+    HELD_BEYOND_THE_EDGES, PLACED_BEYOND_THE_EDGES, Sprites, reach_of_a_sprite,
     sheet::Sheet,
     size_of_a_sprite, sprite_placed,
     tiled::{
@@ -11,6 +23,10 @@ use super::{
         levels_keeping_tiles_apart, quad,
     },
 };
+use crate::{roots::Roots, watch::Watcher};
+
+const GPU: &str = "LAURUS_GPU";
+const SKIPPED: &str = "skip";
 
 const WHOLE: [[f32; 2]; 2] = [[0.0, 0.0], [1.0, 1.0]];
 
@@ -296,4 +312,63 @@ fn a_sheet_of_pixel_art_keeps_only_the_levels_in_which_a_frame_is_whole() {
     assert_eq!(tall, 3);
     assert_eq!(narrow, 2);
     assert_eq!(wide, 2);
+}
+
+#[test]
+fn sprites_let_go_of_wait_for_what_is_still_bringing_one() {
+    if env::var(GPU).as_deref() == Ok(SKIPPED) {
+        return;
+    }
+
+    let folder = env::temp_dir();
+    let roots = Roots::of(&folder.join("scene.toml"), None, &folder);
+    let watcher = Watcher::within(roots.clone());
+    let wanted = Wanted::default();
+    let gpu = Gpu::without_a_window(c"sprites", Validation::Off).expect("a device");
+
+    let mut world = World::new(&gpu).expect("a world");
+    let mut entities = Entities::new();
+    let mut sprites = Sprites::kept_in(folder.join("library"), roots, &watcher, wanted.clone());
+
+    entities.spawn((
+        Sprite {
+            picture: "nowhere.png".to_owned(),
+            ..Sprite::default()
+        },
+        Standing::default(),
+    ));
+
+    let dresser = Arc::clone(&sprites.dresser);
+    let (locks, is_locked) = channel();
+    let (goes_on, waits) = channel::<()>();
+
+    let holds_it_up = thread::spawn(move || {
+        let kept = dresser.kept.lock();
+
+        locks.send(()).expect("a test");
+
+        while !wanted.is_given_up() && waits.try_recv() == Err(TryRecvError::Empty) {
+            thread::yield_now();
+        }
+
+        drop(kept);
+
+        dresser
+    });
+
+    is_locked.recv().expect("a lock");
+    sprites.follow(&mut entities, &mut world);
+
+    assert_eq!(sprites.is_bringing(), Some("nowhere.png"));
+
+    let held = Arc::downgrade(&sprites.dresser);
+
+    drop(sprites);
+
+    let holders = held.strong_count();
+
+    drop(goes_on);
+    holds_it_up.join().expect("a lock let go of");
+
+    assert_eq!(holders, 1);
 }

@@ -163,6 +163,7 @@ pub struct Sprites {
     seen: Option<Seen>,
     missing: BTreeSet<String>,
     written_again: Receiver<String>,
+    wanted: Wanted,
 }
 
 impl Use {
@@ -621,7 +622,7 @@ impl Sprites {
 
         Self {
             dresser: Arc::new(Dresser {
-                library: Library::in_folder(library).while_it_is(wanted),
+                library: Library::in_folder(library).while_it_is(wanted.clone()),
                 roots,
                 eye,
                 kept: Mutex::default(),
@@ -636,6 +637,7 @@ impl Sprites {
             seen: None,
             missing: BTreeSet::new(),
             written_again,
+            wanted,
         }
     }
 
@@ -1051,5 +1053,15 @@ impl Sprites {
             Vec3::new(0.0, -(tiles.high() as f32) * metres, 0.0),
             Vec3::new(tiles.wide() as f32 * metres, 0.0, 0.0),
         ])
+    }
+}
+
+impl Drop for Sprites {
+    fn drop(&mut self) {
+        self.wanted.give_up();
+
+        for coming in self.coming.drain(..) {
+            coming.thread.join().ok();
+        }
     }
 }

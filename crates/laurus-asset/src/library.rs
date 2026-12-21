@@ -40,8 +40,13 @@ impl Wanted {
         self.given_up.store(true, Ordering::Relaxed);
     }
 
+    #[must_use]
+    pub fn is_given_up(&self) -> bool {
+        self.given_up.load(Ordering::Relaxed)
+    }
+
     fn still(&self) -> Result<()> {
-        if self.given_up.load(Ordering::Relaxed) {
+        if self.is_given_up() {
             return Err(Error::GivenUp);
         }
 
