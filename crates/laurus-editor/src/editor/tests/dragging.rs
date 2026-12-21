@@ -9,6 +9,13 @@ use laurus_scene::{Id, Model};
 use super::{A_PROJECT, CONTROL, Driven, button, id, key_event, looks::WINDOWS, moved};
 use crate::{dock::Pane, look};
 
+const A_LANTERN: &str = "laurus = \"scene\"
+version = 1
+
+[entities.glass]
+lamp = {}
+";
+
 const A_SCENE: &str = "laurus = \"scene\"
 version = 1
 
@@ -667,6 +674,35 @@ fn an_entity_dragged_into_the_files_pane_is_made_a_prefab_there() {
     driven.lets_go();
 
     assert!(driven.game().join("scenes/post.toml").is_file());
+}
+
+#[test]
+fn a_prefab_placed_for_the_first_time_is_played_at_once() {
+    let Some(mut driven) = Driven::to_drag_in("play-a-new-prefab") else {
+        return;
+    };
+
+    fs::write(driven.game().join("lantern.toml"), A_LANTERN).expect("a prefab");
+    driven.editor.bench.files.look_again();
+    driven.until("the prefab", |driven| {
+        driven.finds("lantern.toml").is_some()
+    });
+
+    let lantern = driven.place_of_said("lantern.toml");
+
+    driven.drags(lantern, driven.row_of("post"));
+    driven.lets_go();
+
+    assert_eq!(driven.parent_of("lantern"), Some(id("post")));
+
+    driven.press(Key::F5);
+
+    assert!(
+        driven.editor.bench.plays && !driven.stage.is_still(),
+        "{:?}",
+        driven.editor.bench.messages.among(0..100)
+    );
+    assert!(driven.stage.standing_of(&id("lantern/glass")).is_some());
 }
 
 #[test]

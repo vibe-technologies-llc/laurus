@@ -302,7 +302,9 @@ colour of its own: rank is told by lightness, weight and space, and one colour i
 - **The world hears nothing unless one flies or plays.** Holding the right button in the view flies
   (`Walk`, as in a game without a person); keys held as that ends are let go for the world, or it would
   walk on alone (`keys_reach_the_world_only_while_one_flies_through_it`).
-- **Playing**: F5 plays and stops. Escape first gives the pointer back, so the panels can be used while
+- **Playing**: F5 plays and stops. The stage is given the document's prefabs first, as the server for agents gives them
+  (`mcp.md`), so a file placed since the scene was opened is played like any other
+  (`a_prefab_placed_for_the_first_time_is_played_at_once`). Escape first gives the pointer back, so the panels can be used while
   it plays, then stops. The eye is put back where it stood. The document can be edited meanwhile; the
   world that plays does not change until it is played again.
 - **Handles are arithmetic over a `Camera` and two points of the screen** (`handles.rs`), with no state

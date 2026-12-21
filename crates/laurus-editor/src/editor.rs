@@ -889,6 +889,10 @@ impl Editor {
     }
 
     fn plays(&mut self, stage: &mut Stage, view: View) {
+        if let Some(document) = &self.bench.document {
+            stage.game.world.insert_resource(document.prefabs().clone());
+        }
+
         let played = stage
             .play(Game::default())
             .map_err(|source| Error::Runtime { source });
