@@ -36,6 +36,10 @@ Proof and plumbing that do not exist yet. `ROADMAP.md` explains the entries.
   tests of its order alone. On an NVIDIA card: validation silent with it on and off, `laurus <scene> --frames 600` with
   `--latency low` and `usual` on a light scene and on one the device is bound by, with tearing and without, and whether its
   sleep with the present wait beside it does better than its sleep alone.
+- [S] **A flat scene's test that crashes at times.** laurus-editor's
+  `editor::tests::flat::a_picture_placed_in_a_flat_scene_is_a_sprite_standing_in_its_plane` dies of a segmentation fault in
+  about four runs of thirty, on a commit before the Files pane drew pictures as well as after; a fault in safe code is one
+  in `laurus-vk` or the driver, so where it falls is to be found with validation on and a backtrace of the core.
 - [S] **Headphones heard after the default moves, under load.** With the machine six times oversubscribed, laurus-pipewire's
   `heard::headphones_bring_both_ears_what_is_at_the_side_while_it_goes_on_playing` fails about one run in fifteen: after the
   default sink moves, what is heard keeps the mix of the sink before (a headphone mix on `two`, a speaker mix on `headset`)
