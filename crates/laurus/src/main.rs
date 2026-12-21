@@ -25,8 +25,8 @@ mod here {
         Aspect, Bound, Capture, Culled, Drawn, Effort, Filming, Folders, Game, Gpu, MeetingPlace,
         Net, Opened, Reveal, Room, Scenario, Server, Session, Size, Spent, Stage, Step, Timed,
         Traced, Validation, account_into, captured, exported, hills_into, key_of_this_person,
-        packed_beside, plant_into, scene_asked_for, upscaler_for, upscaler_taken_in, window_for,
-        without_a_window_beside,
+        packed_beside, plant_into, rendezvous_of_this_person, scene_asked_for, upscaler_for,
+        upscaler_taken_in, window_for, without_a_window_beside,
     };
 
     use crate::{
@@ -233,6 +233,7 @@ mod here {
                 frames,
                 is_unpaced,
                 network,
+                rendezvous,
                 scene,
                 view,
                 shows,
@@ -245,6 +246,11 @@ mod here {
                 }
 
                 let folders = Folders::of_this_person()?;
+                let role = network
+                    .map(|wants| {
+                        wants.role(rendezvous.or_else(|| rendezvous_of_this_person(&folders)))
+                    })
+                    .transpose()?;
                 let request = window_for(scene.as_deref(), &folders);
 
                 let mut session = Session::open(&request, Validation::of_this_build(), &folders)?
@@ -256,13 +262,16 @@ mod here {
                 }
 
                 if let Some(scene) = scene {
-                    let key = network.map(|_| key_of_this_person(&folders)).transpose()?;
+                    let key = role.map(|_| key_of_this_person(&folders)).transpose()?;
 
                     session.play(&scene, view.as_deref(), folders, move || {
                         let mut game = Game::default();
 
-                        if let (Some(role), Some(key)) = (network, &key) {
-                            game.world.insert_resource(Net::of(role, key.clone())?);
+                        if let (Some(role), Some(key)) = (role, &key) {
+                            let net = Net::of(role, key.clone())?
+                                .says_its_code(|code| println!("others join this game by {code}"));
+
+                            game.world.insert_resource(net);
                         }
 
                         Ok(game)

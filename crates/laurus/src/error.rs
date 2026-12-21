@@ -27,6 +27,14 @@ pub enum Error {
     NotAPort { word: String },
     #[error("{word} is not an address and a port, as 192.0.2.4:7337")]
     NotAnAddress { word: String },
+    #[error(
+        "{word} is neither an address and a port, as 192.0.2.4:7337, nor a code of six letters"
+    )]
+    NotAnAddressOrACode { word: String },
+    #[error(
+        "{code} is a code, and no rendezvous is set to ask for who has it; --rendezvous says one, or rendezvous in preferences.toml"
+    )]
+    NoRendezvous { code: laurus_runtime::MeetingCode },
     #[error("{option} is not an option")]
     UnknownOption { option: String },
     #[error("{option} needs a value after it")]

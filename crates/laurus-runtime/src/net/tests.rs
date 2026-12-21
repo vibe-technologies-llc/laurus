@@ -1,20 +1,31 @@
 use std::{
+    env, fs,
+    net::SocketAddr,
+    path::PathBuf,
+    process,
+    sync::Arc,
     thread::sleep,
     time::{Duration, Instant},
 };
 
 use laurus_input::Player;
-use laurus_net::{Channel, Key, PublicKey};
+use laurus_net::{Channel, Code, Key, PublicKey};
 use laurus_platform::{Event, Key as Pressed, Press};
 use laurus_scene::{Id, Known, Name, Place, Scene, Written};
 use laurus_script::{Faults, Script, Scripts};
+use parking_lot::Mutex;
 
 use super::{HOLDS, Net, Role};
-use crate::game::{Asked, Bound, Game};
+use crate::{
+    game::{Asked, Bound, Game},
+    serving::MeetingPlace,
+    stage::Folders,
+};
 
 const A_FRAME: Duration = Duration::from_millis(16);
 const MOST_FRAMES: usize = 500;
 const FRAMES_OF_NOTHING: usize = 20;
+const FRAMES_OF_A_REFUSAL: usize = 100;
 const HOPS: &str = r#"
 let heard = "";
 
@@ -437,4 +448,127 @@ fn who_joins_past_the_most_plays_nothing_until_one_leaves_and_they_press() {
     });
 
     assert!(hopped);
+}
+
+struct Scratch(PathBuf);
+
+impl Scratch {
+    fn new(named: &str) -> Self {
+        let folder = env::temp_dir().join(format!("laurus-net-{named}-{}", process::id()));
+
+        fs::create_dir_all(&folder).expect("a folder");
+
+        Self(folder)
+    }
+
+    fn folders(&self) -> Folders {
+        Folders {
+            sources: self.0.join("sources"),
+            library: self.0.join("library"),
+            settings: self.0.join("settings"),
+            saves: self.0.join("saves"),
+            upscaler: self.0.join("fsr"),
+        }
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        fs::remove_dir_all(&self.0).ok();
+    }
+}
+
+fn meeting_in(scratch: &Scratch) -> (MeetingPlace, SocketAddr) {
+    let place = MeetingPlace::open(0, &scratch.folders()).expect("a meeting place");
+    let port = place.address().expect("an address").port();
+
+    (place, ([127, 0, 0, 1], port).into())
+}
+
+#[test]
+fn a_host_is_given_a_code_by_a_rendezvous_and_one_who_has_it_joins_by_it() {
+    let scratch = Scratch::new("code");
+    let (mut place, rendezvous) = meeting_in(&scratch);
+    let said = Arc::new(Mutex::new(Vec::new()));
+    let mut host = game_of(vec![("door", placed([1.0, 0.0, 0.0]))]);
+    let mut client = game_of(Vec::new());
+
+    let hosting = Net::of(
+        Role::HostsByCode {
+            port: 0,
+            rendezvous,
+        },
+        Key::new().expect("a key"),
+    )
+    .expect("hosting");
+    let said_to = Arc::clone(&said);
+
+    host.world
+        .insert_resource(hosting.says_its_code(move |code| said_to.lock().push(code)));
+
+    let coded = all_until(&mut [&mut host], |games| {
+        place.turns().expect("a turn");
+        games[0].world.resource::<Net>().code().is_some()
+    });
+
+    assert!(coded);
+
+    let code = host.world.resource::<Net>().code().expect("a code");
+
+    assert_eq!(*said.lock(), vec![code]);
+
+    client.world.insert_resource(
+        Net::of(
+            Role::JoinsByCode { code, rendezvous },
+            Key::new().expect("a key"),
+        )
+        .expect("joining"),
+    );
+
+    assert!(client.world.resource::<Net>().joins());
+    assert!(!client.world.resource::<Net>().is_joined());
+
+    let sees_the_door = all_until(&mut [&mut host, &mut client], |games| {
+        place.turns().expect("a turn");
+        place_of(games[1], "door") == Some([1.0, 0.0, 0.0])
+    });
+
+    assert!(sees_the_door);
+    assert!(client.world.resource::<Net>().is_joined());
+    assert_eq!(host.world.resource::<Net>().peers().len(), 1);
+    assert_eq!(said.lock().len(), 1);
+}
+
+#[test]
+fn a_code_no_one_hosts_joins_nothing_and_a_host_without_a_rendezvous_has_no_code() {
+    let scratch = Scratch::new("nobody");
+    let (mut place, rendezvous) = meeting_in(&scratch);
+    let mut host = game_of(Vec::new());
+    let mut client = game_of(Vec::new());
+
+    host.world.insert_resource(
+        Net::of(Role::Hosts { port: 0 }, Key::new().expect("a key")).expect("hosting"),
+    );
+    client.world.insert_resource(
+        Net::of(
+            Role::JoinsByCode {
+                code: Code::of_chance(5),
+                rendezvous,
+            },
+            Key::new().expect("a key"),
+        )
+        .expect("joining"),
+    );
+
+    let mut frames = 0;
+
+    all_until(&mut [&mut host, &mut client], |_| {
+        place.turns().expect("a turn");
+        frames += 1;
+        frames == FRAMES_OF_A_REFUSAL
+    });
+
+    assert!(host.world.resource::<Net>().code().is_none());
+    assert!(!client.world.resource::<Net>().is_joined());
+    assert!(client.world.resource::<Net>().peers().is_empty());
 }

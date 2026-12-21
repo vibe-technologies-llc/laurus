@@ -6,7 +6,10 @@ use std::{
 
 use bevy_ecs::{resource::Resource, world::World};
 use laurus_input::{Controls, FromAfar, Input, Player, Word};
-use laurus_net::{Channel, Endpoint, Event, Key, LARGEST_MESSAGE, Path as Way, PeerId, PublicKey};
+use laurus_net::{
+    Asked, Channel, Code, Endpoint, Event, Key, LARGEST_MESSAGE, Meeting, Path as Way, PeerId,
+    PublicKey, Told as ToldByRendezvous,
+};
 use laurus_scene::{Changes, Id, Registry, Scene};
 use laurus_script::{Refusal, Said, Takes, Verb};
 use toml::Table;
@@ -36,9 +39,17 @@ pub enum Role {
     Hosts {
         port: u16,
     },
+    HostsByCode {
+        port: u16,
+        rendezvous: SocketAddr,
+    },
     Joins {
         at: SocketAddr,
         expects: Option<PublicKey>,
+    },
+    JoinsByCode {
+        code: Code,
+        rendezvous: SocketAddr,
     },
 }
 
@@ -67,12 +78,25 @@ enum Side {
         holds: Holds,
         has_said_what_is_left_out: bool,
     },
+    Seeking,
 }
+
+#[derive(Clone, Copy)]
+struct Lobby {
+    peer: PeerId,
+    at: SocketAddr,
+    asks: Asked,
+}
+
+type SaysCode = Box<dyn Fn(Code) + Send + Sync>;
 
 #[derive(Resource)]
 pub struct Net {
     endpoint: Endpoint,
     side: Side,
+    lobby: Option<Lobby>,
+    code: Option<Code>,
+    says_code: Option<SaysCode>,
     heard: Vec<Heard>,
     coming: Vec<Event>,
     going: Vec<String>,
@@ -194,44 +218,94 @@ pub(crate) fn followed(
     })
 }
 
+fn unspecified_toward(address: SocketAddr, port: u16) -> SocketAddr {
+    match address {
+        SocketAddr::V4(_) => SocketAddr::from(([0, 0, 0, 0], port)),
+        SocketAddr::V6(_) => SocketAddr::from(([0_u16; 8], port)),
+    }
+}
+
+fn network(source: laurus_net::Error) -> Error {
+    Error::Network { source }
+}
+
+impl Side {
+    fn hosting() -> Self {
+        Self::Hosts {
+            peers: BTreeMap::new(),
+        }
+    }
+
+    fn joining(server: PeerId) -> Self {
+        Self::Joins {
+            server,
+            seen: Scene::default(),
+            is_met: false,
+            plays: None,
+            presses: BTreeMap::new(),
+            holds: Holds::new(),
+            has_said_what_is_left_out: false,
+        }
+    }
+}
+
 impl Net {
     pub fn of(role: Role, key: Key) -> Result<Self> {
-        let bound_at: SocketAddr = match role {
+        let bound_at = match role {
             Role::Hosts { port } => SocketAddr::from(([0, 0, 0, 0], port)),
-            Role::Joins {
-                at: SocketAddr::V4(_),
-                ..
-            } => SocketAddr::from(([0, 0, 0, 0], 0)),
-            Role::Joins { .. } => SocketAddr::from(([0_u16; 8], 0)),
+            Role::HostsByCode { port, rendezvous } => unspecified_toward(rendezvous, port),
+            Role::Joins { at, .. } => unspecified_toward(at, 0),
+            Role::JoinsByCode { rendezvous, .. } => unspecified_toward(rendezvous, 0),
         };
-        let mut endpoint =
-            Endpoint::bind(bound_at, key).map_err(|source| Error::Network { source })?;
+        let mut endpoint = Endpoint::bind(bound_at, key).map_err(network)?;
+        let now = Instant::now();
 
-        let side = match role {
-            Role::Hosts { .. } => Side::Hosts {
-                peers: BTreeMap::new(),
-            },
+        let (side, lobby) = match role {
+            Role::Hosts { .. } => (Side::hosting(), None),
+
+            Role::HostsByCode { rendezvous, .. } => (
+                Side::hosting(),
+                Some(Lobby {
+                    peer: endpoint
+                        .calls(Way::Direct(rendezvous), None, now)
+                        .map_err(network)?,
+                    at: rendezvous,
+                    asks: Asked::Host,
+                }),
+            ),
 
             Role::Joins { at, expects } => {
                 endpoint.takes_callers(false);
 
-                Side::Joins {
-                    server: endpoint
-                        .calls(Way::Direct(at), expects, Instant::now())
-                        .map_err(|source| Error::Network { source })?,
-                    seen: Scene::default(),
-                    is_met: false,
-                    plays: None,
-                    presses: BTreeMap::new(),
-                    holds: Holds::new(),
-                    has_said_what_is_left_out: false,
-                }
+                let server = endpoint
+                    .calls(Way::Direct(at), expects, now)
+                    .map_err(network)?;
+
+                (Side::joining(server), None)
+            }
+
+            Role::JoinsByCode { code, rendezvous } => {
+                endpoint.takes_callers(false);
+
+                (
+                    Side::Seeking,
+                    Some(Lobby {
+                        peer: endpoint
+                            .calls(Way::Direct(rendezvous), None, now)
+                            .map_err(network)?,
+                        at: rendezvous,
+                        asks: Asked::Join(code),
+                    }),
+                )
             }
         };
 
         Ok(Self {
             endpoint,
             side,
+            lobby,
+            code: None,
+            says_code: None,
             heard: Vec::new(),
             coming: Vec::new(),
             going: Vec::new(),
@@ -240,10 +314,18 @@ impl Net {
         })
     }
 
+    pub fn says_its_code(mut self, says: impl Fn(Code) + Send + Sync + 'static) -> Self {
+        self.says_code = Some(Box::new(says));
+
+        self
+    }
+
+    pub const fn code(&self) -> Option<Code> {
+        self.code
+    }
+
     pub fn address(&self) -> Result<SocketAddr> {
-        self.endpoint
-            .address()
-            .map_err(|source| Error::Network { source })
+        self.endpoint.address().map_err(network)
     }
 
     pub const fn hosts(&self) -> bool {
@@ -258,13 +340,14 @@ impl Net {
         match &self.side {
             Side::Hosts { .. } => Some(Player::FIRST),
             Side::Joins { plays, .. } => *plays,
+            Side::Seeking => None,
         }
     }
 
     pub fn player_of(&self, peer: PeerId) -> Option<Player> {
         match &self.side {
             Side::Hosts { peers } => peers.get(&peer).and_then(|peer| peer.plays),
-            Side::Joins { .. } => None,
+            Side::Joins { .. } | Side::Seeking => None,
         }
     }
 
@@ -272,6 +355,7 @@ impl Net {
         match &self.side {
             Side::Hosts { peers } => peers.keys().copied().collect(),
             Side::Joins { server, is_met, .. } => is_met.then_some(*server).into_iter().collect(),
+            Side::Seeking => Vec::new(),
         }
     }
 
@@ -386,6 +470,16 @@ pub fn tells(world: &mut World) {
 
 impl Net {
     fn heard_of(&mut self, event: Event, world: &mut World) {
+        let from = match &event {
+            Event::Met { peer, .. } | Event::Heard { peer, .. } | Event::Left { peer, .. } => *peer,
+        };
+
+        if self.lobby.as_ref().is_some_and(|lobby| lobby.peer == from) {
+            self.rendezvous_heard_of(event);
+
+            return;
+        }
+
         match (&mut self.side, event) {
             (Side::Hosts { peers }, Event::Met { peer, .. }) => {
                 let plays = world.resource_mut::<Bound>().0.seat_one_from_afar();
@@ -430,6 +524,8 @@ impl Net {
                         *is_met = false;
                         *plays = None;
                     }
+
+                    Side::Seeking => {}
                 }
             }
 
@@ -512,7 +608,7 @@ impl Net {
                         if let Ok(says) = String::from_utf8(rest.to_vec()) {
                             let from = match side {
                                 Side::Hosts { .. } => Some(peer),
-                                Side::Joins { .. } => None,
+                                Side::Joins { .. } | Side::Seeking => None,
                             };
 
                             self.heard.push(Heard { from, says });
@@ -539,8 +635,70 @@ fn said_who_plays(peer: PeerId, plays: Option<Player>) {
 }
 
 impl Net {
+    fn rendezvous_heard_of(&mut self, event: Event) {
+        let Some(Lobby { peer, at, asks }) = self.lobby else {
+            return;
+        };
+
+        match event {
+            Event::Met { .. } => {
+                self.endpoint
+                    .send(peer, Channel::Reliable, &asks.written())
+                    .ok();
+            }
+
+            Event::Heard {
+                channel: Channel::Reliable,
+                bytes,
+                ..
+            } => match ToldByRendezvous::read(&bytes) {
+                Some(ToldByRendezvous::Hosted(code)) => {
+                    tracing::info!(%code, "others find this game by this code");
+                    self.code = Some(code);
+
+                    if let Some(says) = &self.says_code {
+                        says(code);
+                    }
+                }
+
+                Some(ToldByRendezvous::NoSuchLobby(code)) => {
+                    tracing::warn!(%code, "the rendezvous has no game by this code");
+                }
+
+                Some(meet @ ToldByRendezvous::Meet { calls, .. }) => {
+                    if calls == matches!(self.side, Side::Seeking)
+                        && let Some(meeting) = meet.meeting(at)
+                    {
+                        self.met_through_rendezvous(&meeting);
+                    }
+                }
+
+                None => tracing::warn!("the rendezvous told what could not be read"),
+            },
+
+            Event::Heard { .. } => {}
+
+            Event::Left { why, .. } => {
+                tracing::warn!(?why, "the rendezvous let go");
+                self.lobby = None;
+            }
+        }
+    }
+
+    fn met_through_rendezvous(&mut self, meeting: &Meeting) {
+        match self.endpoint.meets(meeting, Instant::now()) {
+            Ok(Some(server)) => self.side = Side::joining(server),
+            Ok(None) => {}
+
+            Err(error) => tracing::warn!(
+                error = &error as &dyn std::error::Error,
+                "the one the rendezvous named could not be called"
+            ),
+        }
+    }
+
     pub const fn joins(&self) -> bool {
-        matches!(self.side, Side::Joins { .. })
+        matches!(self.side, Side::Joins { .. } | Side::Seeking)
     }
 
     fn seats_kept(&mut self, world: &mut World) {

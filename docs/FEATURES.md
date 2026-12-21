@@ -172,8 +172,8 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   its bed.
 - [L] **Networking, further** (`net.md`): the transport is there, a host's world is told to who joined it, scripts
   speak between them, and what each who joined holds is played on the host under their number. Left: what is played
-  predicted and put right on the one who joined, only what lies near a player told to them, changes written as binary
-  rather than text, and a code from a rendezvous asked for in `--join`.
+  predicted and put right on the one who joined, only what lies near a player told to them, and changes written as
+  binary rather than text.
 
 ## Interface
 

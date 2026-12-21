@@ -11,6 +11,7 @@ use crate::{
     error::{Error, Result},
     game::Game,
     net::{Net, Role},
+    preferences::Preferences,
     scenario::Scenario,
     stage::Folders,
 };
@@ -21,6 +22,10 @@ const A_RENDEZVOUS_TURNS_EVERY: Duration = Duration::from_millis(2);
 
 pub fn key_of_this_person(folders: &Folders) -> Result<Key> {
     Key::kept_at(&folders.settings.join(KEY_FILE)).map_err(|source| Error::Network { source })
+}
+
+pub fn rendezvous_of_this_person(folders: &Folders) -> Option<SocketAddr> {
+    Preferences::of_this_person(&folders.settings).rendezvous()
 }
 
 pub struct Server {

@@ -96,7 +96,7 @@ mod water;
 pub use laurus_asset::{Plant, Stale, Swept, Why};
 pub use laurus_input::{Binding, Player, Source};
 pub use laurus_interface::INTER;
-pub use laurus_net::{Key as NetworkKey, PublicKey};
+pub use laurus_net::{Code as MeetingCode, Key as NetworkKey, PublicKey};
 pub use laurus_physics::{Allows, Bulk, Contour, End, Hold, Joint, Sliding, Swinging, Turning};
 pub use laurus_platform::{Decorations, Event, Extent, Key, Press, Request, Rumble, Size};
 pub use laurus_render::{
@@ -135,7 +135,7 @@ pub use crate::{
     saves::Saves,
     scenario::Scenario,
     screen::window_for,
-    serving::{MeetingPlace, Server, key_of_this_person},
+    serving::{MeetingPlace, Server, key_of_this_person, rendezvous_of_this_person},
     session::{Session, Step},
     sound::Sound,
     stage::{Felt, Folders, InPixels, PanelThere, PointedOut, Preview, Reach, Stage, Touch},

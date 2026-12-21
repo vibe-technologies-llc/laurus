@@ -1,5 +1,6 @@
 use std::{
     io,
+    net::SocketAddr,
     path::{Path, PathBuf},
     time::Duration,
 };
@@ -21,6 +22,7 @@ pub const WHOLE: &str = "whole";
 const KIND: &str = "preferences";
 const FILE: &str = "preferences.toml";
 const VOLUMES: &str = "volumes";
+const RENDEZVOUS: &str = "rendezvous";
 const SETTLES_AFTER: Duration = Duration::from_secs(1);
 
 const STEPS: &[Step] = &[];
@@ -164,6 +166,15 @@ impl Preferences {
             .and_then(UpscaledBy::named)
     }
 
+    pub fn rendezvous(&self) -> Option<SocketAddr> {
+        let written = self.besides.get(RENDEZVOUS)?.as_str()?;
+
+        written
+            .parse()
+            .inspect_err(|_| tracing::warn!(written, "the rendezvous is no address and port"))
+            .ok()
+    }
+
     pub fn prefers_the_screen_filled(&mut self, fills: bool) {
         self.set(FULL, Some(f32::from(u8::from(fills))));
     }
@@ -303,6 +314,37 @@ mod tests {
         assert_eq!(again.volumes(), volumes);
         assert!((again.volumes().share("music") - 0.0625).abs() < 1e-6);
         assert!((again.volumes().share("effects") - 1.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_rendezvous_is_none_until_one_is_written_as_an_address_and_a_port() {
+        let scratch = Scratch::new("rendezvous");
+        let path = scratch.0.join(FILE);
+
+        fs::create_dir_all(&scratch.0).expect("a folder");
+
+        assert_eq!(Preferences::of_this_person(&scratch.0).rendezvous(), None);
+
+        for written in ["rendezvous = \"somewhere\"", "rendezvous = 7337"] {
+            fs::write(
+                &path,
+                format!("laurus = \"preferences\"\nversion = 1\n{written}\n"),
+            )
+            .expect("a file");
+
+            assert_eq!(Preferences::of_this_person(&scratch.0).rendezvous(), None);
+        }
+
+        fs::write(
+            &path,
+            "laurus = \"preferences\"\nversion = 1\nrendezvous = \"192.0.2.9:7000\"\n",
+        )
+        .expect("a file");
+
+        assert_eq!(
+            Preferences::of_this_person(&scratch.0).rendezvous(),
+            Some("192.0.2.9:7000".parse().expect("an address"))
+        );
     }
 
     #[test]

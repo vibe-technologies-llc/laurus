@@ -5,7 +5,7 @@ use std::{
     time::Duration,
 };
 
-use laurus_runtime::{Aspect, PORT, Plant, Role, UpscaledBy};
+use laurus_runtime::{Aspect, MeetingCode, PORT, Plant, Role, UpscaledBy};
 
 use crate::error::{Error, Result};
 
@@ -25,7 +25,7 @@ const LONGEST_PLAYED: Duration = Duration::from_secs(3600);
 
 pub const HELP: &str =
     "laurus [scene] [--frames n] [--view name] [--shows aspect] [--upscaler fsr|laurus]
-       [--unpaced] [--hosts [--port n] | --join address:port]
+       [--unpaced] [--rendezvous address:port] [--hosts [--port n] | --join address:port|code]
 laurus serve <scene> [--port n]
 laurus rendezvous [--port n]
 laurus new <folder>
@@ -101,16 +101,43 @@ named there: amd_fidelityfx_vk.dll and amd_fidelityfx_upscaler_vk.dll of Fidelit
 
 Serve plays a scene with no window for others to join, on port 7337 unless --port says another,
 and says the address and the key it answers by. --hosts plays it in a window and lets others join
-it too; --join plays the game of whoever serves or hosts at that address. What the host's world
-becomes is what each who joined sees, and what they hold is played there as one more player.
+it too; --join plays the game of whoever serves or hosts at that address, or of whoever has the
+code of six letters it is given. What the host's world becomes is what each who joined sees, and
+what they hold is played there as one more player.
 Rendezvous gives hosts a code for others to find them by, and passes on what cannot go straight
-between them, unread. Who a player is to the others is a key kept as identity.key among their
+between them, unread. No rendezvous is named for anyone: --rendezvous says the address of one for
+a run, and rendezvous = \"address:port\" in preferences.toml for every run. With one set, --hosts
+asks it for a code and says it, and --join takes a code; with none, --hosts has no code and --join
+takes an address alone. Who a player is to the others is a key kept as identity.key among their
 settings.
 
 Scripting prints what a script can be called with, what it can call, and the fields of
 every part an entity can have.
 
 LAURUS_LOG says what is logged: warn, laurus_runtime=debug, or several with commas.";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Wants {
+    Hosts { port: u16 },
+    JoinsAt(SocketAddr),
+    JoinsByCode(MeetingCode),
+}
+
+impl Wants {
+    pub fn role(self, rendezvous: Option<SocketAddr>) -> Result<Role> {
+        match (self, rendezvous) {
+            (Self::Hosts { port }, None) => Ok(Role::Hosts { port }),
+            (Self::Hosts { port }, Some(rendezvous)) => Ok(Role::HostsByCode { port, rendezvous }),
+            (Self::JoinsAt(at), _) => Ok(Role::Joins { at, expects: None }),
+
+            (Self::JoinsByCode(code), Some(rendezvous)) => {
+                Ok(Role::JoinsByCode { code, rendezvous })
+            }
+
+            (Self::JoinsByCode(code), None) => Err(Error::NoRendezvous { code }),
+        }
+    }
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Asked {
@@ -172,7 +199,8 @@ pub enum Asked {
     Window {
         frames: Option<u32>,
         is_unpaced: bool,
-        network: Option<Role>,
+        network: Option<Wants>,
+        rendezvous: Option<SocketAddr>,
         scene: Option<PathBuf>,
         view: Option<String>,
         shows: Option<Aspect>,
@@ -219,20 +247,29 @@ struct Options {
     removes: bool,
     days: Option<u32>,
     port: Option<u16>,
-    join: Option<SocketAddr>,
+    join: Option<Wants>,
+    rendezvous: Option<SocketAddr>,
     hosts: bool,
 }
 
 impl Options {
-    fn network(&self) -> Option<Role> {
-        self.join
-            .map(|at| Role::Joins { at, expects: None })
-            .or_else(|| {
-                self.hosts.then(|| Role::Hosts {
-                    port: self.port.unwrap_or(PORT),
-                })
+    fn network(&self) -> Option<Wants> {
+        self.join.or_else(|| {
+            self.hosts.then(|| Wants::Hosts {
+                port: self.port.unwrap_or(PORT),
             })
+        })
     }
+}
+
+fn joined(word: &str) -> Result<Wants> {
+    word.parse()
+        .map(Wants::JoinsAt)
+        .ok()
+        .or_else(|| MeetingCode::read(word).map(Wants::JoinsByCode))
+        .ok_or_else(|| Error::NotAnAddressOrACode {
+            word: word.to_owned(),
+        })
 }
 
 fn size(value: &str) -> Option<[u32; 2]> {
@@ -334,7 +371,13 @@ impl Options {
                 "--join" => {
                     let asked = value()?;
 
-                    options.join = Some(
+                    options.join = Some(joined(&asked)?);
+                }
+
+                "--rendezvous" => {
+                    let asked = value()?;
+
+                    options.rendezvous = Some(
                         asked
                             .parse()
                             .map_err(|_| Error::NotAnAddress { word: asked })?,
@@ -482,6 +525,7 @@ impl Asked {
                 frames: options.frames,
                 is_unpaced: options.is_unpaced,
                 network: options.network(),
+                rendezvous: options.rendezvous,
                 scene: None,
                 view: options.view,
                 shows: options.shows,
@@ -542,6 +586,7 @@ impl Asked {
                 frames: options.frames,
                 is_unpaced: options.is_unpaced,
                 network: options.network(),
+                rendezvous: options.rendezvous,
                 scene: Some(scene(named)),
                 view: options.view,
                 shows: options.shows,
@@ -559,9 +604,9 @@ impl Asked {
 mod tests {
     use std::{path::PathBuf, time::Duration};
 
-    use laurus_runtime::{Aspect, PORT, Plant, Role, UpscaledBy};
+    use laurus_runtime::{Aspect, MeetingCode, PORT, Plant, Role, UpscaledBy};
 
-    use super::Asked;
+    use super::{Asked, Wants};
     use crate::error::{Error, Result};
 
     fn asked(line: &str) -> Result<Asked> {
@@ -574,6 +619,7 @@ mod tests {
             frames: None,
             is_unpaced: false,
             network: None,
+            rendezvous: None,
             scene: Some(PathBuf::from(path)),
             view: None,
             shows: None,
@@ -598,12 +644,11 @@ mod tests {
 
         assert_eq!(
             network,
-            Some(Role::Joins {
-                at: "192.0.2.4:9000".parse().expect("an address"),
-                expects: None,
-            })
+            Some(Wants::JoinsAt(
+                "192.0.2.4:9000".parse().expect("an address")
+            ))
         );
-        assert_eq!(hosts, Some(Role::Hosts { port: 8000 }));
+        assert_eq!(hosts, Some(Wants::Hosts { port: 8000 }));
         assert_eq!(
             asked("serve bistro").expect("a server"),
             Asked::Serve {
@@ -622,7 +667,103 @@ mod tests {
         ));
         assert!(matches!(
             asked("bistro --join somewhere"),
-            Err(Error::NotAnAddress { .. })
+            Err(Error::NotAnAddressOrACode { .. })
+        ));
+    }
+
+    #[test]
+    fn a_join_is_by_an_address_or_by_a_code_in_any_case_and_by_nothing_else() {
+        let wants = |line: &str| match asked(line) {
+            Ok(Asked::Window { network, .. }) => network,
+            other => panic!("a window was asked for: {other:?}"),
+        };
+        let code = MeetingCode::read("K7QM2X").expect("a code");
+
+        assert_eq!(
+            wants("bistro --join K7QM2X"),
+            Some(Wants::JoinsByCode(code))
+        );
+        assert_eq!(
+            wants("bistro --join k7qm2x"),
+            Some(Wants::JoinsByCode(code))
+        );
+        assert_eq!(
+            wants("bistro --join [2001:db8::1]:9000"),
+            Some(Wants::JoinsAt(
+                "[2001:db8::1]:9000".parse().expect("an address")
+            ))
+        );
+
+        for neither in [
+            "K7QM2",
+            "K7QM2XX",
+            "K7QM2O",
+            "somewhere",
+            "192.0.2.4",
+            "192.0.2.4:70000",
+        ] {
+            assert!(matches!(
+                asked(&format!("bistro --join {neither}")),
+                Err(Error::NotAnAddressOrACode { word }) if word == neither
+            ));
+        }
+    }
+
+    #[test]
+    fn a_rendezvous_is_asked_for_one_run_by_its_address_alone() {
+        let Ok(Asked::Window { rendezvous, .. }) =
+            asked("bistro --hosts --rendezvous 192.0.2.9:7000")
+        else {
+            panic!("a window was asked for");
+        };
+
+        assert_eq!(
+            rendezvous,
+            Some("192.0.2.9:7000".parse().expect("an address"))
+        );
+        assert!(matches!(
+            asked("bistro --rendezvous nowhere"),
+            Err(Error::NotAnAddress { word }) if word == "nowhere"
+        ));
+        assert!(matches!(
+            asked("bistro --rendezvous"),
+            Err(Error::WithoutItsValue { option }) if option == "--rendezvous"
+        ));
+    }
+
+    #[test]
+    fn what_is_wanted_becomes_a_role_by_the_rendezvous_that_is_set_and_a_code_without_one_is_refused()
+     {
+        let rendezvous = "192.0.2.9:7000".parse().expect("an address");
+        let at = "192.0.2.4:9000".parse().expect("an address");
+        let code = MeetingCode::read("K7QM2X").expect("a code");
+
+        assert_eq!(
+            Wants::Hosts { port: 8000 }.role(None).expect("a role"),
+            Role::Hosts { port: 8000 }
+        );
+        assert_eq!(
+            Wants::Hosts { port: 8000 }
+                .role(Some(rendezvous))
+                .expect("a role"),
+            Role::HostsByCode {
+                port: 8000,
+                rendezvous
+            }
+        );
+        assert_eq!(
+            Wants::JoinsAt(at).role(None).expect("a role"),
+            Role::Joins { at, expects: None }
+        );
+        assert_eq!(
+            Wants::JoinsByCode(code)
+                .role(Some(rendezvous))
+                .expect("a role"),
+            Role::JoinsByCode { code, rendezvous }
+        );
+        assert!(matches!(
+            Wants::JoinsByCode(code).role(None),
+            Err(Error::NoRendezvous { code: refused }) if refused == code
         ));
     }
 

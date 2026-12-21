@@ -56,7 +56,17 @@ with no world.
   passes: the handshake is the two ends'
   (`two_whose_direct_way_is_shut_speak_through_a_relay_that_cannot_read_them`). Its tokens go with the host, and a host
   keeps the last 64.
-- **No rendezvous is ours to name.** An address of one is empty until a person or a game sets it.
+- **No rendezvous is ours to name.** An address of one is empty until a person sets it: `--rendezvous <address>` for a
+  run, or `rendezvous = "address:port"` in `preferences.toml` for every run (`Preferences::rendezvous`,
+  `rendezvous_of_this_person`; a flag wins). One that is no address is said in the log and ignored
+  (`a_rendezvous_is_none_until_one_is_written_as_an_address_and_a_port`).
+- **A game asks a rendezvous through its `Net`** (`Role::HostsByCode`, `Role::JoinsByCode`): it calls the rendezvous
+  as a peer of its own, apart from the players, and asks `Asked::Host` or `Asked::Join` once met. The host is told its
+  `Code` and says it through `Net::says_its_code`, which the `laurus` command prints; one who joins is `Side::Seeking`
+  until it is told the host's address and key, then calls it as any other, the relay as the second way. A code no
+  one has is said in the log and nothing joins
+  (`a_host_is_given_a_code_by_a_rendezvous_and_one_who_has_it_joins_by_it`,
+  `a_code_no_one_hosts_joins_nothing_and_a_host_without_a_rendezvous_has_no_code`).
 
 ## A world played by several
 
@@ -78,7 +88,11 @@ after it, outside the schedule, so no system has to be ordered around it, and a 
   `says`. Words are at most `MOST_WORDS` bytes. In a game nobody else plays `send` is `Refusal::NotConnected`
   (`a_game_played_by_nobody_else_refuses_to_send_and_hears_nothing`).
 - **`laurus serve <scene> [--port n]`** plays a scene headless through a `Scenario` at sixty steps a second (`Server`),
-  saying its address and key; `--hosts [--port n]` hosts from a window and `--join <address>` joins one;
+  saying its address and key; `--hosts [--port n]` hosts from a window and `--join <address or code>` joins one;
+  `--join` is read as an address, else as a `Code` of any case, else refused
+  (`a_join_is_by_an_address_or_by_a_code_in_any_case_and_by_nothing_else`); a code with no rendezvous set is refused
+  and `--hosts` with none has no code
+  (`what_is_wanted_becomes_a_role_by_the_rendezvous_that_is_set_and_a_code_without_one_is_refused`);
   `laurus rendezvous [--port n]` runs a `MeetingPlace`. `PORT` is 7337 unless said, and a player's key is
   `identity.key` among their settings (`key_of_this_person`).
 - **Not yet**: what is played predicted and put right, only what is near each player told, and changes as binary
