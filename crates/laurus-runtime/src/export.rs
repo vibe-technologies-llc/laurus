@@ -17,7 +17,7 @@ use crate::{
     entry::entry_written,
     error::{Error, Result},
     gathered::{Gathered, named_within},
-    packs::{PACKS, manifest_of, packs_in},
+    packs::{PACKS, manifest_of, manifests_beside_what_they_say, packs_in},
     project::Opened,
     stage::Folders,
 };
@@ -29,7 +29,7 @@ pub const LICENCES: &str = "licences.txt";
 const LONGEST_NAME: usize = 60;
 const NAMELESS: &str = "game";
 const HEAD_OF_THE_LICENCES: &str =
-    "What this game holds from packs, where each file came from and under what licence.\n";
+    "What this game holds that others made, where each file came from and under what licence.\n";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Exported {
@@ -182,10 +182,26 @@ fn pack_credited(
     );
 }
 
-fn licences_written(opened: &Opened, into: &Path) -> Result<()> {
+fn licences_written(
+    opened: &Opened,
+    beside: BTreeMap<String, Result<Manifest>>,
+    into: &Path,
+) -> Result<()> {
     let path = into.join(LICENCES);
+    let of_packs = opened.project.packs.iter().map(|name| {
+        let manifest = manifest_of(&opened.pack_file(name));
 
-    if opened.project.packs.is_empty() {
+        (name.clone(), format!("{PACKS}/{name}"), manifest)
+    });
+    let all: Vec<_> = of_packs
+        .chain(
+            beside
+                .into_iter()
+                .map(|(under, manifest)| (under.clone(), under, manifest)),
+        )
+        .collect();
+
+    if all.is_empty() {
         fs::remove_file(&path).ok();
 
         return Ok(());
@@ -194,17 +210,15 @@ fn licences_written(opened: &Opened, into: &Path) -> Result<()> {
     let mut said = HEAD_OF_THE_LICENCES.to_owned();
     let mut texts = BTreeSet::new();
 
-    for name in &opened.project.packs {
-        let under = format!("{PACKS}/{name}");
-
-        match manifest_of(&opened.pack_file(name)) {
+    for (name, under, manifest) in all {
+        match manifest {
             Ok(manifest) => pack_credited(&mut said, &mut texts, &under, &manifest),
 
             Err(error) => {
                 tracing::warn!(
                     error = &error as &dyn std::error::Error,
-                    pack = name,
-                    "a pack says nothing of where its files came from"
+                    name,
+                    "nothing readable says where these files came from"
                 );
 
                 writeln!(
@@ -253,6 +267,7 @@ pub fn exported(
     let mut gathered = Gathered::of(&opened, &folders.sources, Some(into))?;
 
     let missing = mem::take(&mut gathered.missing);
+    let beside = manifests_beside_what_they_say(&opened, &gathered);
 
     let packed: Vec<Packing> = cooked_for_a_pack(gathered, &library)?
         .into_iter()
@@ -263,7 +278,7 @@ pub fn exported(
         Pack::written(&into.join(GAME), &packed).map_err(|source| Error::Asset { source })?;
     let runs = into.join(program_of(&opened.project.name));
 
-    licences_written(&opened, into)?;
+    licences_written(&opened, beside, into)?;
     fs::copy(program, &runs).map_err(|source| Error::CopyingTheProgram {
         path: runs.clone(),
         source,

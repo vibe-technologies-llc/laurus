@@ -154,6 +154,11 @@ sound output, mesh and terrain collision assets and travel between regions stay 
   of what is not; a picture or a licence it names that is not packed refuses it (`NotInThePack`). It goes to the
   person's library of packs (`Folders`' `packs`, `packs` beside the library), named after the pack's name
   (`a_pack_made_from_a_folder_reads_back_as_the_folder_with_what_is_said_of_each_file`).
+- **A manifest may lie beside loose files too**: a `pack.toml` in a folder of a project says where what lies in that folder and
+  beneath it came from, as what is fetched does (`fetch.md`). One nested in a folder that is packed goes into the pack's own
+  manifest, the nearest above a file being believed and the pack's own word on a file before it
+  (`a_pack_says_of_each_file_what_was_said_nearest_to_it`); one that makes no sense refuses the pack, since a credit would be
+  lost. It is no scene, and the editor does not list it as one.
 - **A project names the packs it uses**, `packs = ["forest-floor"]` in `project.toml` in the order they are laid, each a
   name of letters, digits and dashes (`is_a_pack_name`). One is kept in the project as `packs/<name>.laurus`, so the
   project travels whole, and read as if it lay at `packs/<name>/` (`asset.md`), laid as the project is read
@@ -198,8 +203,10 @@ sound output, mesh and terrain collision assets and travel between regions stay 
   straight (`an_icon_is_written_as_straight_colour_where_it_is_held_as_covered`).
 - **What a project's packs hold comes too, under `packs/<name>/`**, its cooked models as they are and its textures
   among the game's own `cooked`. A pack is never packed whole, and an export is no project's.
-- **What came from packs is credited** in `licences.txt` beside the program (`LICENCES`): each pack and each of its
-  files with its licence, maker and origin, then the words of every licence a pack carries.
+- **What others made is credited** in `licences.txt` beside the program (`LICENCES`): each pack, each `pack.toml` beside
+  loose files (`manifests_beside_what_they_say`) and each file they name with its licence, maker and origin, then the words of
+  every licence they carry. One that cannot be read is said to say nothing, and with none there is no such file
+  (`what_lies_in_a_project_with_word_of_where_it_came_from_is_credited_without_any_pack`).
 - **What is added to a game later is laid over it**: the packs of `added/` beside the program, in the order of their
   names, are laid over `game.laurus` as it is played (`packed_beside`, `ADDED`), a file of a later one standing over
   the game's of the same name (`an_exported_game_reads_what_is_added_to_it_later_over_its_own_pack`). They are cooked

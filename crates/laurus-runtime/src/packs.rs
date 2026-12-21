@@ -1,5 +1,5 @@
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeMap, BTreeSet},
     fs,
     io::{self, BufRead},
     mem,
@@ -99,14 +99,72 @@ fn manifest_beside(folder: &Path, name: Option<&str>) -> Result<Manifest> {
     Ok(manifest)
 }
 
+pub(crate) fn manifests_beside_what_they_say(
+    opened: &Opened,
+    gathered: &Gathered,
+) -> BTreeMap<String, Result<Manifest>> {
+    let mut found = BTreeMap::new();
+
+    for (name, path) in &gathered.plain {
+        let Some(under) = name
+            .strip_suffix(MANIFEST)
+            .and_then(|under| under.strip_suffix('/'))
+        else {
+            continue;
+        };
+
+        if files::pack_around(path).is_some() {
+            continue;
+        }
+
+        let manifest = manifest_of(&opened.folder.join(under));
+        let is_another_kind = matches!(
+            &manifest,
+            Err(Error::Manifest {
+                source: laurus_scene::Error::NotOfItsKind { .. },
+                ..
+            })
+        );
+
+        if !is_another_kind {
+            found.insert(under.to_owned(), manifest);
+        }
+    }
+
+    found
+}
+
+fn said_nearest(beside: &BTreeMap<String, Manifest>, file: &str) -> Option<Item> {
+    let (under, within) = file
+        .rmatch_indices('/')
+        .map(|(at, _)| (&file[..at], &file[at + 1..]))
+        .find(|(under, _)| beside.contains_key(*under))?;
+    let manifest = &beside[under];
+
+    let mut item = manifest
+        .files
+        .get(within)
+        .cloned()
+        .unwrap_or_else(|| Item::of(file));
+
+    item.credit = manifest.credit_of(within);
+    item.credit.text = item.credit.text.map(|text| format!("{under}/{text}"));
+
+    Some(item)
+}
+
 fn listed_as_packed<'a>(
     mut manifest: Manifest,
+    beside: &BTreeMap<String, Manifest>,
     packed: impl Iterator<Item = &'a str>,
 ) -> Result<Manifest> {
     let mut said = mem::take(&mut manifest.files);
 
     for file in packed {
-        let item = said.remove(file).unwrap_or_else(|| Item::of(file));
+        let item = said
+            .remove(file)
+            .or_else(|| said_nearest(beside, file))
+            .unwrap_or_else(|| Item::of(file));
 
         manifest.files.insert(file.to_owned(), item);
     }
@@ -164,11 +222,21 @@ pub fn pack_made(
 
     let missing = mem::take(&mut gathered.missing);
 
+    let beside = manifests_beside_what_they_say(&opened, &gathered)
+        .into_iter()
+        .map(|(under, manifest)| Ok((under, manifest?)))
+        .collect::<Result<BTreeMap<_, _>>>()?;
+
     gathered.plain.remove(MANIFEST);
+
+    for under in beside.keys() {
+        gathered.plain.remove(&format!("{under}/{MANIFEST}"));
+    }
 
     let packed = cooked_for_a_pack(gathered, &Library::in_folder(&folders.library))?;
     let manifest = listed_as_packed(
         manifest,
+        &beside,
         packed
             .keys()
             .map(String::as_str)

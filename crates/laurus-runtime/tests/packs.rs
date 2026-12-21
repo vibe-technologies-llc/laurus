@@ -1,4 +1,8 @@
-use std::{fs, path::PathBuf, slice};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    slice,
+};
 
 use laurus_asset::{Library, Made, Pack, Packing, Plain, files, imported};
 use laurus_runtime::{
@@ -25,6 +29,19 @@ licence = "CC0-1.0"
 [files."sounds/gone.ogg"]
 licence = "CC0-1.0"
 "#;
+const SAID_OF_A_CHAIR: &str = r#"laurus = "pack"
+version = 1
+
+name = "Arm Chair"
+from = "https://example.org/chair"
+by = "A joiner"
+licence = "CC0-1.0"
+text = "TERMS.txt"
+
+[files."chair.glb"]
+is = "model"
+"#;
+const THE_TERMS: &str = "Take it, it is yours.";
 const THE_LICENCE: &str = "Attribution 4.0 International, as its text says.";
 const WIND: &[u8] = b"a sound of the wind";
 const PROJECT: &str =
@@ -328,4 +345,95 @@ fn an_exported_game_reads_what_is_added_to_it_later_over_its_own_pack() {
     );
     assert_eq!(read("new.txt").as_deref(), Some("new in the patch"));
     assert_eq!(read("gone.txt"), None);
+}
+
+fn with_a_chair(folder: &Path) {
+    let beside = folder.join("models/chair");
+
+    fs::create_dir_all(&beside).expect("a folder");
+    fs::write(beside.join("chair.glb"), Plain::Box.as_glb()).expect("a model");
+    fs::write(beside.join("TERMS.txt"), THE_TERMS).expect("terms");
+    fs::write(beside.join(MANIFEST), SAID_OF_A_CHAIR).expect("a manifest");
+}
+
+#[test]
+fn what_lies_in_a_project_with_word_of_where_it_came_from_is_credited_without_any_pack() {
+    let scratch = Scratch::with_a_scene();
+    let project = a_project(&scratch);
+    let into = scratch.path("export");
+
+    let export = || {
+        exported(
+            &project,
+            &into,
+            &scratch.folders(),
+            &scratch.path("program"),
+        )
+    };
+
+    with_a_chair(&project);
+    fs::create_dir_all(project.join("rooms")).expect("a folder");
+    fs::write(
+        project.join("rooms").join(MANIFEST),
+        "laurus = \"scene\"\nversion = 1\n",
+    )
+    .expect("a scene of the name of a manifest");
+    export().expect("an export");
+
+    let licences = fs::read_to_string(into.join(LICENCES)).expect("the licences");
+
+    assert!(
+        licences.contains(
+            "Arm Chair, in models/chair: under CC0-1.0, by A joiner, from https://example.org/chair\n"
+        ),
+        "{licences}"
+    );
+    assert!(licences.contains(THE_TERMS), "{licences}");
+    assert!(!licences.contains("rooms"), "{licences}");
+
+    fs::write(
+        project.join("models/chair").join(MANIFEST),
+        SAID_OF_A_CHAIR.replace("CC0-1.0", "whatever one likes"),
+    )
+    .expect("a manifest that says what is no licence");
+
+    export().expect("an export");
+
+    let licences = fs::read_to_string(into.join(LICENCES)).expect("the licences");
+
+    assert!(
+        licences.contains("models/chair: says nothing of where its files came from"),
+        "{licences}"
+    );
+    assert!(matches!(
+        pack_made(&project, None, None, &scratch.folders()),
+        Err(Error::Manifest { .. })
+    ));
+
+    fs::remove_dir_all(project.join("models/chair")).expect("the chair, taken out");
+    export().expect("an export");
+
+    assert!(!into.join(LICENCES).exists());
+}
+
+#[test]
+fn a_pack_says_of_each_file_what_was_said_nearest_to_it() {
+    let scratch = Scratch::with_a_scene();
+    let folder = a_folder_to_pack(&scratch);
+
+    with_a_chair(&folder);
+
+    let made = pack_made(&folder, None, None, &scratch.folders()).expect("a pack");
+    let chair = made.manifest.credit_of("models/chair/chair.glb");
+    let other = made.manifest.credit_of("models/box.glb");
+
+    assert_eq!(chair.licence, Licence::read("CC0-1.0"));
+    assert_eq!(chair.by.as_deref(), Some("A joiner"));
+    assert_eq!(chair.from.as_deref(), Some("https://example.org/chair"));
+    assert_eq!(chair.text.as_deref(), Some("models/chair/TERMS.txt"));
+    assert_eq!(other.licence, Licence::read("CC-BY-4.0"));
+    assert_eq!(other.by.as_deref(), Some("A maker of trees"));
+    assert!(!files::is_file(
+        &made.path.join("models/chair").join(MANIFEST)
+    ));
 }
