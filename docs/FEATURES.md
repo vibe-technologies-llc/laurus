@@ -190,6 +190,30 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   field and handle with what each takes and gives and an example; definitions an outside editor reads for its
   completions; a project begun with them beside its scripts; and examples that are run as tests, so none goes stale.
 
+## Animation
+
+- [L] **Graphs of motion**: what a model plays chosen by a graph rather than a script's line each frame. States of
+  motions with transitions by conditions on values a script, the walk or the network sets; blend spaces in one and two
+  dimensions over any value, of which a gait by speed is one; clips kept in step by their marks, so feet land
+  together however they are blended; transitions eased by inertialization rather than cross-fades; layered and additive
+  clips over a part of the body; and a clip played over the graph from a script, for a blow or a wave. All of it is
+  stored text, versioned and migrated, and played the same from a tape (`motion.md`).
+- [L] **Graphs of motion in the editor**: the graph seen and edited as boxes and lines, a blend space's samples placed on
+  its plane, the values played with by hand while the model moves in the view, and what a running game's graph is doing
+  shown live.
+- [L] **Motion matching**, choosing the next moment of a library of clips by what the body does and is asked to do.
+
+## Cutscenes and video
+
+- [L] **Video**: AV1 in WebM, decoded on the graphics card through Vulkan Video where the device offers it (RADV does)
+  and by a pure-Rust decoder otherwise; Opus and FLAC sound beside it through the mixer, the picture kept in step with
+  the sound; played over the whole screen as a cutscene or on a surface in the world; its colour read from its tags and
+  managed as every picture is (`color.md`).
+- [M] **Subtitles**: WebVTT beside a video or a sound of a scene, timed to it, shown in the game's own words with the size
+  a person asks for, chosen by language, and switched on or off in Settings.
+- [L] **Cutscenes on a timeline**: cameras, motions, sounds, subtitles and video laid along a time in the editor, and
+  played by a script, skipped by a press.
+
 ## Interface
 
 - [M] **What a game shows while it is played**: health, ammunition, a compass, a map, what was struck and by how much. Panels,
