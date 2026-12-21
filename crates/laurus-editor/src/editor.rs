@@ -675,6 +675,10 @@ impl Editor {
 
         if comes_back {
             self.bench.versions.looks_again();
+
+            if let Some(hub) = &mut self.hub {
+                hub.looks_again();
+            }
         }
 
         self.bench

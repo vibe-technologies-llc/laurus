@@ -16,11 +16,16 @@ use crate::{
     glyph::Icon,
     look,
     memory::Visit,
+    panels::git::how_long_ago,
 };
 
 mod album;
+pub mod history;
 
 pub use album::Album;
+use history::{
+    COMMITS_SHOWN, Histories, Kept, NO_COMMITS, NOT_IN_GIT, READING, Standing, UNREADABLE,
+};
 
 pub const TEMPLATES: [(Template, &str, &str, Icon); 2] = [
     (
@@ -40,11 +45,11 @@ pub const BEGINS: &str = "Begin a project";
 pub const OPENED_BEFORE: &str = "Recent projects";
 pub const OPENS_ANOTHER: &str = "Open…";
 pub const IS_GONE: &str = "Folder not found";
-pub const NO_HISTORY: &str = "No history";
 
 const WIDEST: f32 = 960.0;
 const CARD: f32 = 224.0;
-const LINES_UNDER_THE_PICTURE: f32 = 4.0;
+const HISTORY_LINES: usize = 2 + COMMITS_SHOWN;
+const LINES_UNDER_THE_PICTURE: f32 = 3.0 + HISTORY_LINES as f32;
 const SCENE_FILE: &str = "toml";
 const PICTURE_OF_WHAT_IS_GONE: f32 = 0.4;
 
@@ -60,10 +65,12 @@ struct Card {
     at: Option<SystemTime>,
     is_gone: bool,
     picture: Pictured,
+    standing: Option<Standing>,
 }
 
 pub struct Hub {
     cards: Vec<Card>,
+    histories: Histories,
 }
 
 pub fn takes_off(name: &str) -> String {
@@ -105,6 +112,7 @@ impl Card {
             at: visit.at,
             is_gone,
             picture,
+            standing: (!is_gone).then_some(Standing::Reading),
         })
     }
 
@@ -205,7 +213,11 @@ impl Card {
             written(ui, line(2.0), RichText::new(self.when()).color(look::QUIET));
         }
 
-        history(ui, line(3.0));
+        self.history_in(
+            ui,
+            std::array::from_fn(|at| line(3.0 + at as f32)),
+            name_colour,
+        );
 
         let said = takes_off(&self.name);
         let taken_off = ui
@@ -218,6 +230,26 @@ impl Card {
             asks.push(Ask::TakeOff(self.folder.clone()));
         } else if response.clicked() {
             asks.push(Ask::OpenThis(self.folder.clone()));
+        }
+    }
+
+    fn history_in(&self, ui: &Ui, lines: [Rect; HISTORY_LINES], colour: Color32) {
+        match &self.standing {
+            None => {}
+
+            Some(Standing::Reading) => {
+                written(ui, lines[0], RichText::new(READING).color(look::DIM))
+            }
+
+            Some(Standing::NotInGit) => {
+                written(ui, lines[0], RichText::new(NOT_IN_GIT).color(look::DIM));
+            }
+
+            Some(Standing::Unreadable) => {
+                written(ui, lines[0], RichText::new(UNREADABLE).color(look::WARNING));
+            }
+
+            Some(Standing::Kept(kept)) => kept_in(ui, lines, kept, colour),
         }
     }
 
@@ -264,8 +296,55 @@ fn covering(picture: f32, well: f32) -> Rect {
     }
 }
 
-fn history(ui: &Ui, line: Rect) {
-    written(ui, line, RichText::new(NO_HISTORY).color(look::DIM));
+fn kept_in(ui: &Ui, lines: [Rect; HISTORY_LINES], kept: &Kept, colour: Color32) {
+    let branch = RichText::new(kept.branch()).color(colour);
+
+    match kept.tracking_said() {
+        Some(said) => written_beside(ui, lines[0], branch, RichText::new(said).color(look::QUIET)),
+        None => written(ui, lines[0], branch),
+    }
+
+    let uncommitted = if kept.changes == 0 {
+        look::DIM
+    } else {
+        look::WARNING
+    };
+
+    written(
+        ui,
+        lines[1],
+        RichText::new(kept.uncommitted()).color(uncommitted),
+    );
+
+    if kept.commits.is_empty() {
+        written(ui, lines[2], RichText::new(NO_COMMITS).color(look::DIM));
+    }
+
+    for (line, commit) in lines[2..].iter().zip(&kept.commits) {
+        written_beside(
+            ui,
+            *line,
+            RichText::new(&commit.summary).color(look::QUIET),
+            RichText::new(how_long_ago(commit)).color(look::DIM),
+        );
+    }
+}
+
+fn written_beside(ui: &Ui, rect: Rect, said: RichText, beside: RichText) {
+    let wide = WidgetText::from(beside.clone())
+        .into_galley(
+            ui,
+            Some(TextWrapMode::Extend),
+            f32::INFINITY,
+            TextStyle::Body,
+        )
+        .size()
+        .x
+        .min(rect.width().max(0.0));
+    let aside = rect.with_min_x(rect.right() - wide);
+
+    written(ui, rect.with_max_x(aside.left() - look::GAP), said);
+    written(ui, aside, beside);
 }
 
 fn written(ui: &Ui, rect: Rect, said: RichText) {
@@ -307,11 +386,47 @@ fn band(ui: &mut Ui, icon: Icon, name: &str, said: &str) -> Response {
 
 impl Hub {
     pub fn of(visits: &[Visit], album: &Album, bench: &Bench) -> Self {
-        Self {
-            cards: visits
-                .iter()
-                .filter_map(|visit| Card::of(visit, album, bench))
-                .collect(),
+        let mut cards: Vec<Card> = visits
+            .iter()
+            .filter_map(|visit| Card::of(visit, album, bench))
+            .collect();
+
+        let folders = cards
+            .iter()
+            .filter(|card| !card.is_gone)
+            .map(|card| card.folder.clone())
+            .collect();
+        let histories = bench
+            .tried(Histories::of(folders, bench.answers_git_at_once))
+            .unwrap_or_else(|| {
+                for card in cards.iter_mut().filter(|card| !card.is_gone) {
+                    card.standing = Some(Standing::Unreadable);
+                }
+
+                Histories::nowhere()
+            });
+
+        Self { cards, histories }
+    }
+
+    pub fn looks_again(&mut self) {
+        self.histories.looks_again();
+    }
+
+    #[cfg(test)]
+    pub fn standing_of(&self, folder: &Path) -> Option<&Standing> {
+        self.cards
+            .iter()
+            .find(|card| card.folder == folder)?
+            .standing
+            .as_ref()
+    }
+
+    fn hears_of_the_histories(&mut self) {
+        for (folder, standing) in self.histories.hears() {
+            if let Some(card) = self.cards.iter_mut().find(|card| card.folder == folder) {
+                card.standing = Some(standing);
+            }
         }
     }
 
@@ -320,6 +435,8 @@ impl Hub {
     }
 
     pub fn show(&mut self, ui: &mut Ui, asks: &mut Vec<Ask>) {
+        self.hears_of_the_histories();
+
         let whole = ui.available_rect_before_wrap();
 
         ui.painter().rect_filled(whole, 0.0, look::PANEL);

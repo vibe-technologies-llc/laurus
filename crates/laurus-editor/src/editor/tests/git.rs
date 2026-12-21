@@ -14,7 +14,7 @@ const FRAMES_UNTIL_GIT_ANSWERS: usize = 1000;
 const BETWEEN_FRAMES: Duration = Duration::from_millis(5);
 const LEFT_OUT: &str = "settings/\nlibrary/\nsaves/\n";
 
-fn a_repository_in(folder: &Path) -> Repository {
+pub(super) fn a_repository_in(folder: &Path) -> Repository {
     let repository = Repository::made(folder).expect("a repository");
 
     let mut config = fs::read_to_string(folder.join(".git/config")).expect("its config");

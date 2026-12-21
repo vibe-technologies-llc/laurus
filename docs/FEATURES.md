@@ -223,8 +223,6 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 ## Editor
 
-- [S] **Each project's history on the hub** (`editor.md`, *The hub*), once git is in the editor: its card keeps a place
-  for it that says there is none.
 - [L] **Scripts written in the editor**: a script opened in a pane of its own, its words coloured by what they are,
   completions of every verb, part, field and handle a script can reach with what each takes, its faults shown where
   they are as it is written, the place a verb or a variable is defined reached by a press, and what is saved reloaded

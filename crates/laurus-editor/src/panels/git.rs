@@ -110,7 +110,7 @@ pub fn when(commit: &Commit) -> String {
     )
 }
 
-fn how_long_ago(commit: &Commit) -> String {
+pub fn how_long_ago(commit: &Commit) -> String {
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |now| now.as_secs());

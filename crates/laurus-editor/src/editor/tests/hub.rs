@@ -1,20 +1,28 @@
-use std::{fs, path::PathBuf};
+use std::{fs, path::PathBuf, thread, time::Duration};
 
 use laurus_asset::decoded;
+use laurus_git::Repository;
+use laurus_platform::Event;
 use laurus_runtime::{Opened, Oversight, Size, Snapshot, Template};
 
-use super::{Driven, id, looks::WINDOWS, opened};
+use super::{Driven, git::a_repository_in, id, looks::WINDOWS, opened};
 use crate::{
     bench::Ask,
     dialog::{Answer, Beginning, Dialog},
     editor::Editor,
-    hub::{BEGINS, IS_GONE, NO_HISTORY, OPENED_BEFORE, TEMPLATES, takes_off},
+    hub::{
+        BEGINS, IS_GONE, OPENED_BEFORE, TEMPLATES,
+        history::{COMMITS_SHOWN, NO_COMMITS, NOT_IN_GIT, Standing, UNREADABLE},
+        takes_off,
+    },
     log::Messages,
     unsaved::named_after,
 };
 
 const FRAMES_A_DIALOG_COMES_IN: usize = 16;
 const NOTHING_YET: &str = "No projects opened yet";
+const FRAMES_UNTIL_THE_HUB_SAYS: usize = 1000;
+const BETWEEN_FRAMES: Duration = Duration::from_millis(5);
 const NO_PICTURE: &str = "No picture yet";
 const SNAPSHOT: Size = Size {
     width: 64,
@@ -62,6 +70,70 @@ impl Driven {
         for _ in 0..FRAMES_A_DIALOG_COMES_IN {
             self.frame(&[]);
         }
+    }
+
+    fn waits_until_it_says(&mut self, said: &str) {
+        for _ in 0..FRAMES_UNTIL_THE_HUB_SAYS {
+            self.frame(&[]);
+
+            if self.finds(said).is_some() {
+                return;
+            }
+
+            thread::sleep(BETWEEN_FRAMES);
+        }
+
+        panic!("{said} is not among {:?}", self.said());
+    }
+
+    fn waits_for_the_history_of(&mut self, folder: &std::path::Path) {
+        for _ in 0..FRAMES_UNTIL_THE_HUB_SAYS {
+            self.frame(&[]);
+
+            let hub = self.editor.hub.as_ref().expect("the hub");
+
+            if hub.standing_of(folder) != Some(&Standing::Reading) {
+                return;
+            }
+
+            thread::sleep(BETWEEN_FRAMES);
+        }
+
+        panic!("the history of {} was never read", folder.display());
+    }
+
+    fn kept_in_git(&mut self, name: &str, subjects: &[&str]) -> (PathBuf, Repository) {
+        let folder = self.begins(name, Template::Empty);
+
+        self.closes();
+
+        let begun: Vec<String> = walked(&folder)
+            .iter()
+            .filter_map(|file| file.strip_prefix(&folder).ok())
+            .map(|file| file.to_string_lossy().into_owned())
+            .collect();
+        let repository = a_repository_in(&folder);
+
+        repository
+            .commit_files(&begun, "Begin the project")
+            .expect("a commit");
+
+        fs::create_dir_all(folder.join("notes")).expect("a folder");
+
+        for (at, subject) in subjects.iter().enumerate() {
+            let file = format!("notes/{at}.txt");
+
+            fs::write(folder.join(&file), subject).expect("a note");
+            repository.commit_files(&[file], subject).expect("a commit");
+        }
+
+        (folder, repository)
+    }
+
+    fn height(&self, said: &str) -> f32 {
+        self.finds(said)
+            .unwrap_or_else(|| panic!("{said} is not among {:?}", self.said()))
+            .y
     }
 
     fn across(&self, said: &str) -> f32 {
@@ -188,7 +260,8 @@ fn the_hub_lists_what_was_opened_the_latest_first_and_still_does_once_started_ag
     assert!(driven.across("Birch") < driven.across("Alder"));
     assert_eq!(opened(&driven)[..2], [birch.clone(), alder.clone()]);
     assert!(driven.finds("Opened less than a minute ago").is_some());
-    assert!(driven.finds(NO_HISTORY).is_some());
+
+    driven.waits_until_it_says(NOT_IN_GIT);
 
     driven.click_on("Alder");
 
@@ -394,4 +467,136 @@ fn closing_asks_first_about_what_is_not_saved() {
 
     assert!(driven.editor.hub.is_some());
     assert!(driven.finds(BEGINS).is_some());
+}
+
+#[test]
+fn a_card_of_a_repository_shows_its_branch_its_latest_commits_in_order_and_uncommitted_work() {
+    let mut driven = Driven::new("hub-history");
+
+    let (alder, repository) = driven.kept_in_git(
+        "Alder",
+        &[
+            "Plant the first tree",
+            "Water it",
+            "Prune the branches",
+            "Mulch the roots",
+        ],
+    );
+
+    fs::write(alder.join("notes/draft.txt"), "later").expect("a draft");
+    fs::write(alder.join("notes/0.txt"), "planted again").expect("a change");
+
+    driven.starts_with_nothing();
+    driven.waits_until_it_says("Mulch the roots");
+
+    let hub = driven.editor.hub.as_ref().expect("the hub");
+    let Some(Standing::Kept(kept)) = hub.standing_of(&alder) else {
+        panic!("{:?}", hub.standing_of(&alder));
+    };
+    let branch = kept.branch();
+
+    assert_eq!(kept.commits.len(), COMMITS_SHOWN);
+    assert_eq!(kept.changes, 2);
+
+    assert!(driven.finds(&branch).is_some(), "{:?}", driven.said());
+    assert!(driven.finds("2 uncommitted changes").is_some());
+    assert!(driven.height("Mulch the roots") < driven.height("Prune the branches"));
+    assert!(driven.height("Prune the branches") < driven.height("Water it"));
+    assert!(driven.finds("Plant the first tree").is_none());
+    assert!(driven.finds("less than a minute ago").is_some());
+    assert!(driven.editor.face.cut_short.is_empty());
+
+    fs::write(alder.join("notes/gather.txt"), "a fifth").expect("a note");
+    repository
+        .commit_files(&["notes/gather.txt".to_owned()], "Gather the fruit")
+        .expect("a commit");
+
+    driven.frame(&[Event::Focused(true)]);
+    driven.waits_until_it_says("Gather the fruit");
+
+    assert!(driven.finds("Water it").is_none());
+    assert!(driven.height("Gather the fruit") < driven.height("Mulch the roots"));
+}
+
+#[test]
+fn a_folder_outside_git_says_so_and_so_does_a_repository_with_no_commits() {
+    let mut driven = Driven::new("hub-outside-git");
+
+    let alder = driven.begins("Alder", Template::Empty);
+
+    driven.closes();
+
+    let birch = driven.begins("Birch", Template::Empty);
+
+    driven.closes();
+    a_repository_in(&birch);
+    driven.starts_with_nothing();
+    driven.waits_for_the_history_of(&alder);
+    driven.waits_until_it_says(NO_COMMITS);
+
+    let hub = driven.editor.hub.as_ref().expect("the hub");
+
+    assert_eq!(hub.standing_of(&alder), Some(&Standing::NotInGit));
+    assert!(driven.finds(NOT_IN_GIT).is_some(), "{:?}", driven.said());
+    assert!(driven.finds(NO_COMMITS).is_some());
+}
+
+#[test]
+fn a_repository_that_cannot_be_read_is_said_and_the_hub_goes_on() {
+    let mut driven = Driven::new("hub-unreadable");
+
+    let alder = driven.begins("Alder", Template::Empty);
+
+    driven.closes();
+
+    let (birch, _) = driven.kept_in_git("Birch", &["Begin"]);
+
+    fs::create_dir_all(alder.join(".git")).expect("a folder");
+    fs::write(alder.join(".git/HEAD"), "not a reference at all").expect("a head");
+    driven.starts_with_nothing();
+    driven.waits_until_it_says(UNREADABLE);
+    driven.waits_for_the_history_of(&birch);
+
+    let hub = driven.editor.hub.as_ref().expect("the hub");
+
+    assert_eq!(hub.standing_of(&alder), Some(&Standing::Unreadable));
+    assert!(matches!(hub.standing_of(&birch), Some(Standing::Kept(_))));
+
+    driven.waits_until_it_says("Begin");
+    driven.click_on("Birch");
+
+    assert_eq!(
+        driven.editor.take_what_to_open(),
+        Some(birch.join("scenes/start.toml"))
+    );
+}
+
+#[test]
+fn nothing_on_a_card_of_a_repository_is_cut_short_sideways_in_any_window_at_any_scale() {
+    let mut driven = Driven::new("hub-history-cut-short");
+
+    let (alder, _) = driven.kept_in_git(
+        "A project with a name longer than a card is wide",
+        &[
+            "Begin with a line of a subject that is a great deal longer than a card is wide",
+            "Another subject that goes on and on and on past the edge of the card",
+            "A third subject, as long as the others, to fill the card to its last line",
+        ],
+    );
+
+    fs::write(alder.join("notes/draft.txt"), "later").expect("a draft");
+    driven.starts_with_nothing();
+    driven.waits_for_the_history_of(&alder);
+
+    for (size, scale) in WINDOWS {
+        driven.frame_at(&[], size, scale);
+        driven.frame_at(&[], size, scale);
+
+        let cut_short = &driven.editor.face.cut_short;
+
+        assert!(
+            cut_short.is_empty(),
+            "{cut_short:?} at {size:?} times {scale}"
+        );
+    }
 }

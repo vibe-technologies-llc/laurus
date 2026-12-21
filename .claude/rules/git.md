@@ -2,6 +2,7 @@
 paths:
   - "crates/laurus-git/**"
   - "crates/laurus-editor/src/versions.rs"
+  - "crates/laurus-editor/src/hub/history.rs"
   - "crates/laurus-editor/src/panels/git.rs"
   - "crates/laurus-editor/src/editor/tests/git.rs"
 ---
@@ -72,6 +73,9 @@ A switch and a pull write the files of one tree over another's (`moving.rs`).
 - **Git runs on a thread of its own** (`Versions`), opened when a project is, so no frame waits on a disk or a network.
   The editor asks (`Deed`) and hears back each frame what was done (`Done`) or why not, which the messages pane says. A
   picture asks it to answer at once (`answers_git_at_once`), so what is drawn is what git says.
+- **The hub reads git for its cards by a thread of its own** (`Histories`), apart from a project's `Versions`, since
+  no project is open there: the branch, the changes under the folder, how far from the upstream, and the latest
+  commits, through `Repository::looked` and `Repository::history` (`editor.md`, *The hub*).
 - **What changed is looked at again** when a project is opened, a save is finished, a file is written by another
   program, the window is focused, after every deed, from the pane's button, and every `LOOKS_EVERY` while the pane is
   seen.

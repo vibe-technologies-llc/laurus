@@ -112,12 +112,28 @@ closed, and when one could not be opened (`shows_the_hub`). It has no state the 
   project (`a_project_begun_from_each_template_on_the_hub_opens`). The location is where the last project was, else
   the home folder.
 - **The projects opened before**, the latest first, each a card: a picture, its name, its folder, when it was last
-  opened, and a place kept for its history (`history`), which says there is none until git is in the editor. What
-  was opened that is a scene and no project is passed over; a folder that is gone is shown as gone, in `WARNING`,
+  opened, and its history from git (`Histories`, `hub/history.rs`). What was opened that is a scene and no project
+  is passed over; a folder that is gone is shown as gone, in `WARNING`,
   and does not open (`a_project_whose_folder_is_gone_is_shown_so_and_one_taken_off_keeps_its_files`). Taking one off
   forgets it and its picture and touches nothing in its folder. The list is the memory's, so it survives a restart
   and reads one written before it said when
   (`the_hub_lists_what_was_opened_the_latest_first_and_still_does_once_started_again`).
+- **A card says where its project stands in git**: the branch and, where there is an upstream, how far ahead and
+  behind it is (`Kept`); whether work is uncommitted, with how many files; and the latest `COMMITS_SHOWN` commits,
+  newest first, each with its first line and how long ago, said as the card says when it was opened
+  (`a_card_of_a_repository_shows_its_branch_its_latest_commits_in_order_and_uncommitted_work`,
+  `how_far_a_branch_is_from_its_upstream_is_said_in_words_and_only_when_one_is_known`). Only what is under the
+  project's folder counts, as in the Git pane. A folder in no repository says so, and a repository with no commits
+  says that (`a_folder_outside_git_says_so_and_so_does_a_repository_with_no_commits`); one that cannot be read says
+  so, is warned of in the log, and the rest of the hub goes on (`a_repository_that_cannot_be_read_is_said_and_the_hub_goes_on`).
+  A folder that is gone has no history. The card keeps the height of its lines whatever it says, so nothing moves
+  when the answer comes, and a long line ends in an ellipsis
+  (`nothing_on_a_card_of_a_repository_is_cut_short_sideways_in_any_window_at_any_scale`).
+- **No frame waits on it.** One reader thread (`Histories`) is asked for every card's folder when the hub is shown
+  and again when the window gains focus, and answers one folder after another; a card says
+  that it is reading until its answer comes, and keeps the last answer while the next is read. The hub drops the
+  thread without joining it, so a slow repository holds nothing up. A picture (`--picture`) has git answer at once
+  (`answers_git_at_once`). The hub does no git action: commit, pull and the rest stay in the Git pane.
 - **"Open…"** is the Open dialog, for a folder or a scene not on the list.
 - **Close project in the Scene menu goes back to it** (`Ask::Close`), asking first about what is not saved as leaving
   does (`closing_asks_first_about_what_is_not_saved`); the window gives the stage up (`Session::closes`).
