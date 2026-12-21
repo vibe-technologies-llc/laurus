@@ -222,7 +222,6 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   panels, as a style; a panel or a label made from a prefab many times and let go, for numbers that rise over who was struck;
   a view of the world from another eye shown in a panel, for a map or a mirror; and a heads-up display in `scenes/` that uses
   all of it.
-- [S] **Letters on the screen for who has a pad**, to type into a box with (`interface.md`).
 
 ## Editor
 

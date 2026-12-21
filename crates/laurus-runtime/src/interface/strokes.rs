@@ -106,7 +106,7 @@ impl Strokes {
         });
     }
 
-    fn makes(&mut self, stroke: Stroke) {
+    pub(crate) fn makes(&mut self, stroke: Stroke) {
         if self.made.len() < MOST_STROKES_IN_A_FRAME {
             self.made.push(stroke);
         }

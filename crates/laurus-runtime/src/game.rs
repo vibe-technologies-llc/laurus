@@ -35,8 +35,9 @@ use crate::{
     error::{Error, Result},
     holdings::{Holding, Holdings},
     interface::{
-        self, Chosen, Easing, Following, Going, INTERFACE, Pointing, Strokes, Unseen,
-        among_buttons, the_interface_eases, the_interface_follows, the_interface_hears,
+        self, Chosen, Easing, Following, Going, INTERFACE, KEYBOARD, Keyboard, LastPress, Pointing,
+        Strokes, Unseen, among_buttons, on_the_keyboard, the_interface_eases,
+        the_interface_follows, the_interface_hears,
     },
     motion::{
         self, Foot, Gait, Gaze, Grip, HeldAt, Mark, Motion, Over, Reach, Rigs, Worn, motions_go_on,
@@ -151,6 +152,7 @@ pub fn asks_for_what_the_engine_hears(controls: &mut Controls) {
         .declare(FLYING, flying())
         .declare(ON_FOOT, on_foot())
         .declare(INTERFACE, among_buttons())
+        .declare(KEYBOARD, on_the_keyboard())
         .declare(SCRIPTED, Context::default());
 }
 
@@ -178,6 +180,8 @@ impl Default for Game {
         world.init_resource::<Interface>();
         world.init_resource::<Pointing>();
         world.init_resource::<Strokes>();
+        world.init_resource::<LastPress>();
+        world.init_resource::<Keyboard>();
         world.init_resource::<Unseen>();
         world.init_resource::<Following>();
         world.init_resource::<Easing>();
@@ -437,6 +441,7 @@ impl Game {
     ) {
         self.world.resource_mut::<Pointing>().hears(events, area);
         self.world.resource_mut::<Strokes>().hears(events, spells);
+        self.world.resource_mut::<LastPress>().hears(events);
 
         for event in events {
             self.world.resource_mut::<Bound>().0.hear(event);

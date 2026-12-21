@@ -3,7 +3,7 @@ use std::time::Duration;
 use bevy_ecs::{entity::Entity, query::With, world::Mut};
 use laurus_input::Player;
 use laurus_interface::{
-    Button as Pressable, Field, Interface, Panel, Rect, Scrolls, Slider, Words,
+    Button as Pressable, Field, Interface, Panel, Rect, Scrolls, Slider, Stroke, Words,
 };
 use laurus_platform::{Button, Event, Key, Modifiers, PadButton, PadId, Position, Press, Size};
 use laurus_render::{Area, Seeable};
@@ -11,7 +11,8 @@ use laurus_scene::{Clock, Id, Known, Scene};
 use laurus_script::{Faults, Scripts};
 
 use super::{
-    Chosen, INTERFACE, Pointing, Strokes, Unseen, hears_what_was_seen, looked_for, writes_at,
+    Chosen, INTERFACE, KEYBOARD, Keyboard, Pointing, Strokes, Unseen, hears_what_was_seen,
+    looked_for, writes_at,
 };
 use crate::{
     game::{Bound, Game},
@@ -275,9 +276,13 @@ const A_FORM: &str = r#"
 "#;
 
 fn with_a_form() -> Game {
+    with_a_form_of(A_FORM)
+}
+
+fn with_a_form_of(form: &str) -> Game {
     let mut game = Game::default();
 
-    let scene = Scene::read(A_FORM, game.registry()).expect("a scene");
+    let scene = Scene::read(form, game.registry()).expect("a scene");
 
     game.world
         .resource_mut::<Scripts>()
@@ -312,16 +317,7 @@ fn entity(game: &Game, id: &str) -> Entity {
 }
 
 fn hears(game: &mut Game, events: &[Event]) {
-    game.world
-        .resource_mut::<Strokes>()
-        .hears(events, &|_| None);
-    game.world
-        .resource_mut::<Pointing>()
-        .hears(events, WORLD_IN);
-
-    for event in events {
-        game.world.resource_mut::<Bound>().0.hear(event);
-    }
+    game.hear(events, WORLD_IN, &|_| None);
 
     game.advance(A_SIXTIETH);
 
@@ -823,4 +819,352 @@ fn a_list_alone_is_read_by_a_key_that_is_held_and_the_same_way_again_from_a_tape
     }
 
     assert_eq!(at(&again), read);
+}
+
+fn pad_event(button: PadButton, press: Press) -> Event {
+    Event::PadButton {
+        pad: PadId(1),
+        button,
+        press,
+    }
+}
+
+fn pad_hears(game: &mut Game, event: Event) {
+    game.hear(&[event], WORLD_IN, &|_| None);
+    game.advance(A_SIXTIETH);
+
+    let faults = &game.world.resource::<Faults>().0;
+
+    assert!(faults.is_empty(), "{faults:?}");
+}
+
+fn taps_the_pad(game: &mut Game, button: PadButton) {
+    for press in [Press::Pressed, Press::Released] {
+        pad_hears(game, pad_event(button, press));
+    }
+}
+
+fn begins_typing_with_the_pad(game: &mut Game) {
+    taps_the_pad(game, PadButton::Down);
+    taps_the_pad(game, PadButton::South);
+
+    assert_eq!(
+        game.world.resource::<Interface>().typed_in(),
+        Some(entity(game, "name"))
+    );
+}
+
+fn types_on_the_screen(game: &mut Game, labels: &[&str]) {
+    for label in labels {
+        for _ in 0..40 {
+            let Some(button) = game.world.resource::<Keyboard>().button_toward(label) else {
+                break;
+            };
+
+            taps_the_pad(game, button);
+        }
+
+        assert!(game.world.resource::<Keyboard>().is_up(), "{label}");
+        assert_eq!(
+            game.world.resource::<Keyboard>().button_toward(label),
+            None,
+            "{label}"
+        );
+
+        taps_the_pad(game, PadButton::South);
+    }
+}
+
+#[test]
+fn a_pad_that_chooses_a_field_brings_the_keyboard_and_types_into_it_and_the_tape_needs_none() {
+    let mut game = with_a_form();
+
+    game.record();
+    begins_typing_with_the_pad(&mut game);
+
+    let name = entity(&game, "name");
+    let screen = game.world.resource::<Pointing>().screen;
+
+    assert!(game.world.resource::<Keyboard>().is_up());
+    assert!(game.world.resource::<Bound>().0.is_in(KEYBOARD));
+    assert!(
+        game.world
+            .resource::<Keyboard>()
+            .room_below(screen)
+            .is_some_and(|room| (200.0..540.0).contains(&room))
+    );
+
+    types_on_the_screen(&mut game, &["Shift", "A", "b", "1"]);
+
+    assert_eq!(says(&game, "name"), "Ab1");
+    assert_eq!(game.world.resource::<Interface>().typed_in(), Some(name));
+
+    pad_hears(&mut game, pad_event(PadButton::Start, Press::Pressed));
+
+    assert_eq!(game.world.resource::<Chosen>().0, [name]);
+
+    pad_hears(&mut game, pad_event(PadButton::Start, Press::Released));
+
+    for _ in 0..3 {
+        hears(&mut game, &[]);
+    }
+
+    assert_eq!(game.world.resource::<Interface>().typed_in(), None);
+    assert!(!game.world.resource::<Keyboard>().is_up());
+    assert!(!game.world.resource::<Bound>().0.is_in(KEYBOARD));
+    assert!(game.world.resource::<Bound>().0.is_in(INTERFACE));
+    assert_eq!(says(&game, "named"), "Ab1");
+
+    let tape = game.recorded();
+    let strokes: Vec<Stroke> = tape
+        .iter()
+        .flat_map(|taped| taped.strokes.made().to_vec())
+        .collect();
+
+    assert_eq!(
+        strokes,
+        [
+            Stroke::Letter('A'),
+            Stroke::Letter('b'),
+            Stroke::Letter('1'),
+            Stroke::Done
+        ]
+    );
+
+    let mut again = with_a_form();
+
+    for taped in &tape {
+        again.replay(taped);
+
+        assert!(!again.world.resource::<Keyboard>().is_up());
+    }
+
+    assert_eq!(says(&again, "name"), "Ab1");
+    assert_eq!(says(&again, "named"), "Ab1");
+    assert_eq!(again.world.resource::<Interface>().typed_in(), None);
+}
+
+#[test]
+fn a_press_of_a_key_never_brings_the_keyboard_on_the_screen() {
+    let mut game = with_a_form();
+
+    taps_the_pad(&mut game, PadButton::Down);
+    taps(&mut game, Modifiers::default(), Key::Enter);
+
+    let name = entity(&game, "name");
+    let screen = game.world.resource::<Pointing>().screen;
+
+    assert_eq!(game.world.resource::<Interface>().typed_in(), Some(name));
+    assert!(!game.world.resource::<Keyboard>().is_up());
+    assert!(!game.world.resource::<Bound>().0.is_in(KEYBOARD));
+    assert_eq!(game.world.resource::<Keyboard>().room_below(screen), None);
+
+    hears(&mut game, &[Event::Typed { what: 'k' }]);
+    taps_the_pad(&mut game, PadButton::South);
+
+    assert_eq!(says(&game, "name"), "k");
+    assert!(!game.world.resource::<Keyboard>().is_up());
+}
+
+fn with_a_name_given(says: &str) -> Game {
+    let mut game = with_a_form();
+
+    let name = entity(&game, "name");
+
+    game.world.entity_mut(name).insert(Words {
+        says: says.to_owned(),
+        ..Words::default()
+    });
+    game.advance(A_SIXTIETH);
+
+    game
+}
+
+#[test]
+fn east_deletes_and_on_an_empty_box_gives_back_what_stood_there_as_escape_does() {
+    let mut game = with_a_name_given("Ann");
+
+    begins_typing_with_the_pad(&mut game);
+    types_on_the_screen(&mut game, &["x"]);
+
+    assert_eq!(says(&game, "name"), "Annx");
+
+    for _ in 0..4 {
+        taps_the_pad(&mut game, PadButton::East);
+    }
+
+    assert_eq!(says(&game, "name"), "");
+    assert!(game.world.resource::<Keyboard>().is_up());
+
+    taps_the_pad(&mut game, PadButton::East);
+
+    assert_eq!(says(&game, "name"), "Ann");
+    assert_eq!(game.world.resource::<Interface>().typed_in(), None);
+    assert!(game.world.resource::<Chosen>().0.is_empty());
+
+    hears(&mut game, &[]);
+
+    assert!(!game.world.resource::<Keyboard>().is_up());
+    assert_eq!(says(&game, "named"), "");
+}
+
+#[test]
+fn back_gives_back_what_stood_there_and_the_shoulders_move_the_caret() {
+    let mut game = with_a_name_given("Ann");
+
+    begins_typing_with_the_pad(&mut game);
+    types_on_the_screen(&mut game, &["?123", "!"]);
+
+    assert_eq!(says(&game, "name"), "Ann!");
+
+    taps_the_pad(&mut game, PadButton::LeftShoulder);
+    taps_the_pad(&mut game, PadButton::LeftShoulder);
+    taps_the_pad(&mut game, PadButton::RightShoulder);
+    types_on_the_screen(&mut game, &["ABC", "Shift", "Z"]);
+
+    assert_eq!(says(&game, "name"), "AnnZ!");
+
+    taps_the_pad(&mut game, PadButton::Back);
+
+    assert_eq!(says(&game, "name"), "Ann");
+    assert_eq!(game.world.resource::<Interface>().typed_in(), None);
+    assert!(game.world.resource::<Chosen>().0.is_empty());
+}
+
+#[test]
+fn a_secret_shows_dots_while_the_keyboard_types_it() {
+    let mut game = with_a_form();
+
+    let name = entity(&game, "name");
+    let ink = |colour: [f32; 3], opacity: f32| {
+        let [red, green, blue] = colour;
+
+        [red, green, blue, opacity]
+    };
+    let drawn_at = |game: &mut Game| {
+        game.world
+            .resource_scope(|world, mut interface: Mut<'_, Interface>| {
+                interface.lays_out(world, [1920, 1080], &|_| None);
+                interface.draws(&ink);
+            });
+
+        game.world
+            .resource::<Interface>()
+            .drawn()
+            .corners
+            .iter()
+            .map(|corner| corner.at)
+            .collect::<Vec<_>>()
+    };
+
+    game.world
+        .get_mut::<Field>(name)
+        .expect("a field")
+        .is_secret = true;
+    begins_typing_with_the_pad(&mut game);
+    types_on_the_screen(&mut game, &["Shift", "A", "b", "1"]);
+    taps_the_pad(&mut game, PadButton::Start);
+    hears(&mut game, &[]);
+
+    assert_eq!(says(&game, "name"), "Ab1");
+
+    let secret = drawn_at(&mut game);
+
+    game.world
+        .get_mut::<Field>(name)
+        .expect("a field")
+        .is_secret = false;
+    game.world.get_mut::<Words>(name).expect("words").says = "•••".to_owned();
+
+    assert!(!secret.is_empty());
+    assert_eq!(drawn_at(&mut game), secret);
+}
+
+#[test]
+fn what_is_taken_by_the_keyboard_is_not_heard_by_the_buttons_beneath() {
+    let mut game = with_a_form();
+
+    begins_typing_with_the_pad(&mut game);
+
+    let loud = entity(&game, "loud");
+    let before = game.world.get::<Slider>(loud).expect("a slider").at;
+
+    for _ in 0..3 {
+        taps_the_pad(&mut game, PadButton::Right);
+    }
+
+    assert_eq!(game.world.get::<Slider>(loud).expect("a slider").at, before);
+    assert!(game.world.resource::<Chosen>().0.is_empty());
+    assert_eq!(
+        game.world.resource::<Interface>().typed_in(),
+        Some(entity(&game, "name"))
+    );
+}
+
+#[test]
+fn a_field_low_on_the_screen_stays_in_sight_above_the_keyboard() {
+    let low = A_FORM.replace(
+        "[entities.form]\n    panel = {}",
+        "[entities.form]\n    panel = { stands = \"bottom\" }",
+    );
+    let mut game = with_a_form_of(&low);
+
+    let name = entity(&game, "name");
+    let at_the_bottom = |game: &Game| {
+        let field = game
+            .world
+            .resource::<Interface>()
+            .is_laid_in(name)
+            .expect("a field");
+
+        field.at[1] + field.size[1]
+    };
+
+    hears(&mut game, &[]);
+
+    let before = at_the_bottom(&game);
+
+    begins_typing_with_the_pad(&mut game);
+    hears(&mut game, &[]);
+
+    let screen = game.world.resource::<Pointing>().screen;
+    let room = game
+        .world
+        .resource::<Keyboard>()
+        .room_below(screen)
+        .expect("a keyboard");
+
+    assert!(before > 1080.0 - room);
+    assert!(at_the_bottom(&game) <= 1080.0 - room);
+
+    taps_the_pad(&mut game, PadButton::Start);
+    hears(&mut game, &[]);
+
+    assert_eq!(at_the_bottom(&game), before);
+}
+
+#[test]
+fn the_keyboard_follows_how_large_words_are_and_stays_on_the_screen() {
+    let room = |larger: f32| {
+        let mut game = with_a_form();
+
+        game.world.resource_mut::<Pointing>().words_are_larger_by = larger;
+        begins_typing_with_the_pad(&mut game);
+        types_on_the_screen(&mut game, &["Shift", "W"]);
+
+        assert_eq!(says(&game, "name"), "W");
+
+        let screen = game.world.resource::<Pointing>().screen;
+
+        game.world
+            .resource::<Keyboard>()
+            .room_below(screen)
+            .expect("a keyboard")
+    };
+
+    let plain = room(1.0);
+    let larger = room(2.0);
+
+    assert!(larger > plain, "{larger} {plain}");
+    assert!(larger < 1080.0, "{larger}");
 }

@@ -162,9 +162,11 @@ impl Interface {
             let both_halves = (button.rect.size[across] + from.rect.size[across]) / 2.0;
 
             let aside = (off_the_middle - both_halves).max(0.0);
+            let between =
+                (ahead - (button.rect.size[along] + from.rect.size[along]) / 2.0).max(0.0);
 
             (ahead > 0.5)
-                .then_some(ahead + ASIDE_COUNTS * aside + OFF_THE_MIDDLE_COUNTS * off_the_middle)
+                .then_some(between + ASIDE_COUNTS * aside + OFF_THE_MIDDLE_COUNTS * off_the_middle)
         };
         let nearest = |is_one: &dyn Fn(&Reachable) -> bool| {
             self.all_reachable()

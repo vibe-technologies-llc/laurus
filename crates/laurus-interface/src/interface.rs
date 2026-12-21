@@ -56,6 +56,7 @@ const SIZES_AN_OCTAVE: f32 = 24.0;
 const ROOM_FOR_ONE_LINE: f32 = 1e6;
 const MOST_TIMES_LARGER: f32 = 4.0;
 const AIR_AROUND_WORDS: f32 = 32.0;
+const ABOVE_WHAT_TAKES_ROOM: f32 = 16.0;
 
 pub type Ink<'a> = &'a dyn Fn([f32; 3], f32) -> [f32; 4];
 
@@ -119,6 +120,7 @@ pub struct Interface {
     followed: BTreeMap<Entity, Followed>,
     eased: BTreeMap<Entity, Eased>,
     larger: TimesLarger,
+    room_taken_below: f32,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -650,6 +652,20 @@ fn standing(shown: &[Shown], tops: &[usize], eye: Eye<'_>) -> Vec<Top> {
     labels
 }
 
+fn typed_in_at(
+    order: &[Ordered],
+    shown: &[Shown],
+    tops: &[Top],
+    typed_in: Option<Entity>,
+) -> Option<(usize, usize)> {
+    let typed_in = typed_in?;
+
+    order
+        .iter()
+        .find(|ordered| !ordered.closes && shown[ordered.block].of == typed_in)
+        .map(|ordered| (ordered.block, tops[ordered.top].block))
+}
+
 fn in_order(blocks: &[Block], shown: &[Shown], tops: &[Top]) -> Vec<Ordered> {
     let mut order = Vec::new();
     let mut left: Vec<(Ordered, usize)> = tops
@@ -756,6 +772,10 @@ impl Interface {
 
     pub fn eases(&mut self, eased: BTreeMap<Entity, Eased>) {
         self.eased = eased;
+    }
+
+    pub const fn makes_room_below(&mut self, pixels: f32) {
+        self.room_taken_below = pixels;
     }
 
     pub const fn writes_larger(&mut self, times: f32) {
@@ -983,13 +1003,23 @@ impl Interface {
             ..
         } = laying;
 
-        let faded = Moved {
+        let mut moved = Moved {
             blocks: &blocks,
             rects: &mut rects,
             scales: &mut scales,
             scrolled: &mut scrolled,
+        };
+
+        let faded = moved.eased(&shown, &order, &self.eased);
+
+        if self.room_taken_below > 0.0
+            && let Some((field, root)) = typed_in_at(&order, &shown, &tops, self.typed_in())
+        {
+            let clear_to =
+                size[1] as f32 - self.room_taken_below - whole.pixels(ABOVE_WHAT_TAKES_ROOM);
+
+            moved.lifts(field, root, clear_to);
         }
-        .eased(&shown, &order, &self.eased);
 
         self.laid = Laid {
             scales,

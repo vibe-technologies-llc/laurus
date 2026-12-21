@@ -19,15 +19,15 @@ use crate::{
     stage::Stage,
 };
 
-const INK: [f32; 3] = [0.87, 0.91, 0.98];
+pub(super) const INK: [f32; 3] = [0.87, 0.91, 0.98];
 const SECONDARY: [f32; 3] = [0.48, 0.55, 0.67];
-const BLUE: [f32; 3] = [0.33, 0.54, 0.97];
+pub(super) const BLUE: [f32; 3] = [0.33, 0.54, 0.97];
 const WARNING: [f32; 3] = [0.96, 0.57, 0.17];
-const WINDOW: [f32; 3] = [0.012, 0.015, 0.021];
+pub(super) const WINDOW: [f32; 3] = [0.012, 0.015, 0.021];
 const PANEL: [f32; 3] = [0.021, 0.025, 0.035];
-const RAISED: [f32; 3] = [0.04, 0.05, 0.07];
-const SELECTED: [f32; 3] = [0.042, 0.074, 0.17];
-const OVER: [f32; 3] = [0.088, 0.135, 0.25];
+pub(super) const RAISED: [f32; 3] = [0.04, 0.05, 0.07];
+pub(super) const SELECTED: [f32; 3] = [0.042, 0.074, 0.17];
+pub(super) const OVER: [f32; 3] = [0.088, 0.135, 0.25];
 const TYPE: f32 = 26.0;
 const GAP: f32 = 12.0;
 const PAD: f32 = 32.0;
@@ -332,7 +332,7 @@ fn limited(text: &str, most: usize) -> String {
     }
 }
 
-fn words(says: &str, size: f32, colour: [f32; 3], stands: &str) -> Words {
+pub(super) fn words(says: &str, size: f32, colour: [f32; 3], stands: &str) -> Words {
     Words {
         says: says.into(),
         size,

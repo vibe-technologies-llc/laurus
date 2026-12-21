@@ -79,6 +79,75 @@ fn buttons_are_gone_through_in_the_order_they_stand_in() {
 }
 
 #[test]
+fn a_wide_button_is_left_toward_its_neighbour_in_its_row_and_not_toward_the_row_above() {
+    let mut world = World::new();
+    let mut interface = Interface::default();
+
+    let rows = world
+        .spawn(Panel {
+            gap: 10.0,
+            ..Panel::default()
+        })
+        .id();
+    let row = |world: &mut World, rank: i32| {
+        world
+            .spawn((
+                Panel {
+                    rank,
+                    holds: "across".to_owned(),
+                    gap: 10.0,
+                    high: Some(40.0),
+                    ..Panel::default()
+                },
+                ChildOf(rows),
+            ))
+            .id()
+    };
+    let key = |world: &mut World, above: Entity, rank: i32, wide: f32| {
+        world
+            .spawn((
+                Panel {
+                    rank,
+                    wide: Some(wide),
+                    ..Panel::default()
+                },
+                Button::default(),
+                ChildOf(above),
+            ))
+            .id()
+    };
+
+    let upper = row(&mut world, 1);
+    let lower = row(&mut world, 2);
+
+    for rank in 1..=4 {
+        key(&mut world, upper, rank, 150.0);
+    }
+
+    let [near, wide, far] = [60.0, 400.0, 60.0]
+        .into_iter()
+        .zip(1..)
+        .map(|(wide, rank)| key(&mut world, lower, rank, wide))
+        .collect::<Vec<_>>()
+        .try_into()
+        .expect("three keys");
+
+    interface.lays_out(&mut world, SIZE, &|_| None);
+
+    let middle = interface.is_laid_in(wide).expect("a key").middle();
+
+    interface.points_at(Some(middle));
+    interface.moves(&mut world, Way::Left);
+
+    assert_eq!(interface.over(), Some(near));
+
+    interface.moves(&mut world, Way::Right);
+    interface.moves(&mut world, Way::Right);
+
+    assert_eq!(interface.over(), Some(far));
+}
+
+#[test]
 fn what_shines_is_drawn_brighter_than_white_and_covers_no_more() {
     let mut world = World::new();
     let mut interface = Interface::default();
@@ -913,6 +982,46 @@ fn what_is_typed_goes_where_the_caret_is_and_can_be_given_up() {
 
     assert_eq!(says(&world), "żłba");
     assert_eq!(interface.typed_in(), None);
+}
+
+#[test]
+fn a_field_that_lies_in_the_room_taken_is_lifted_above_it_while_it_is_typed_in() {
+    let mut world = World::new();
+    let mut interface = Interface::default();
+
+    let panel = world
+        .spawn(Panel {
+            stands: "bottom".to_owned(),
+            ..Panel::default()
+        })
+        .id();
+    let field = button(&mut world, panel, 1);
+
+    world.entity_mut(field).insert(Field::default());
+    interface.lays_out(&mut world, SIZE, &|_| None);
+
+    let before = interface.is_laid_in(field).expect("a field");
+
+    interface.makes_room_below(300.0);
+    interface.lays_out(&mut world, SIZE, &|_| None);
+
+    assert_eq!(interface.is_laid_in(field), Some(before));
+
+    interface.moves(&mut world, Way::Down);
+    interface.chooses(&mut world);
+    interface.lays_out(&mut world, SIZE, &|_| None);
+
+    let lifted = interface.is_laid_in(field).expect("a field");
+
+    assert_eq!(interface.typed_in(), Some(field));
+    assert!(lifted.at[1] + lifted.size[1] <= 1080.0 - 300.0 - 16.0 + 0.01);
+    assert!(lifted.at[1] >= 0.0);
+    assert_eq!(lifted.size, before.size);
+
+    interface.makes_room_below(0.0);
+    interface.lays_out(&mut world, SIZE, &|_| None);
+
+    assert_eq!(interface.is_laid_in(field), Some(before));
 }
 
 #[test]

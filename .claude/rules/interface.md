@@ -216,8 +216,9 @@ the scene and neither the renderer nor a device. `interface.rs` of `laurus-runti
 
 - **A way that is held goes on**, after 0.4 s and every 0.09 s (`Going`), by the time that passed outside the
   game (`Clock::passed_outside`), since a menu is used while the game stands still.
-- **What lies the way one goes is nearest by the gap beside it**, not by its middle, so a narrow button under a
-  wide one is not stepped over.
+- **What lies the way one goes is nearest by the gap beside it and the gap ahead of it**, not by its middle, so a narrow
+  button under a wide one is not stepped over, and a wide button's neighbour in its own row is gone to before a button
+  of the row above (`a_wide_button_is_left_toward_its_neighbour_in_its_row_and_not_toward_the_row_above`).
 
 ## What a button can be
 
@@ -262,6 +263,40 @@ changed, and the script reads the value off the part: `with_it.slider.at`, `with
   how the input method is told (`platform.md`).
 - A box too narrow slides as far as the caret needs and no farther
   (`a_box_too_narrow_slides_only_as_far_as_the_caret_needs`).
+
+## Letters on the screen
+
+- **A field typed into with a pad brings a keyboard over the game** (`Keyboard`). It comes when typing begins and the last
+  thing pressed was a button of a pad (`LastPress`, which `Game::hear` keeps and a tape never holds), and goes when typing
+  ends, however it ends. A key or a button of the mouse never brings it
+  (`a_press_of_a_key_never_brings_the_keyboard_on_the_screen`), so who types on a keyboard never sees it. It is a QWERTY of the
+  Latin alphabet with the digits above it, a second page of signs (`?123`, `ABC`), a `Shift` that lasts one letter, `Space`,
+  `Del` and `Done`. Other layouts are not built.
+- **It is the engine's and not the scene's**: it lays out a world and an `Interface` of its own as the settings `Menu` does,
+  stands at the bottom, and is drawn by `Screen` after the game's interface from a sheet of its own. No script sees it and
+  nothing of it is saved. Only the pad goes through it: its keys are not pressed by the pointer.
+- **A context of its own, `keyboard`** (`on_the_keyboard`), is entered above every other while it is shown. The stick and the
+  d-pad move between keys as they move between buttons, `PadSouth` types the key, `PadEast` deletes, the shoulders move the
+  caret, `Start` or the `Done` key ends typing as Enter does, and the back button of the pad, or `PadEast` on an empty
+  box, gives back what stood there as Escape does (`east_deletes_and_on_an_empty_box_gives_back_what_stood_there_as_escape_does`,
+  `back_gives_back_what_stood_there_and_the_shoulders_move_the_caret`). A context takes what it is bound to, so the buttons
+  beneath hear nothing of the pad meanwhile
+  (`what_is_taken_by_the_keyboard_is_not_heard_by_the_buttons_beneath`), and a way held goes on from key to key as it does
+  between buttons. A key held as the keyboard comes or goes is not heard until it is pressed again, so the press that chose
+  the field types no key.
+- **What it types is `Strokes`.** `the_interface_hears` types what the keyboard made after the window's strokes and before
+  the pointer and the keys, and puts it on the frame's `Strokes`, so a tape holds it where it would hold a keyboard's and
+  replays the typing with no keyboard drawn and none of the pad it was gone through with
+  (`a_pad_that_chooses_a_field_brings_the_keyboard_and_types_into_it_and_the_tape_needs_none`). A secret shows dots as ever
+  while it is typed (`a_secret_shows_dots_while_the_keyboard_types_it`).
+- **The field stays in sight above it.** The keyboard tells the game's `Interface` how much of the screen it takes
+  (`makes_room_below`), and while a field is typed in, the whole top panel it hangs from is lifted so the field ends a little
+  above that room and no farther than its own top allows
+  (`a_field_that_lies_in_the_room_taken_is_lifted_above_it_while_it_is_typed_in`,
+  `a_field_low_on_the_screen_stays_in_sight_above_the_keyboard`).
+- **It follows `WORDS`**: its keys grow by what larger words lack of them and the room it takes is what it came to
+  (`the_keyboard_follows_how_large_words_are_and_stays_on_the_screen`).
+- A key held down does not repeat; only a way does.
 
 ## Lists
 

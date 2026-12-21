@@ -60,6 +60,19 @@ impl Moved<'_> {
         faded
     }
 
+    pub(super) fn lifts(&mut self, field: usize, root: usize, clear_to: f32) {
+        let rect = self.rects[field];
+        let past = rect.at[1] + rect.size[1] - clear_to;
+
+        let by = past.min(rect.at[1]);
+
+        if by > 0.0 {
+            let a_unit = self.scales[root].a_unit;
+
+            self.moves(root, [0.0, -by / a_unit], 1.0);
+        }
+    }
+
     fn moves(&mut self, block: usize, offset: [f32; 2], grows: f32) {
         if offset == [0.0; 2] && grows == 1.0 {
             return;

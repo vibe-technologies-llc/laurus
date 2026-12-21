@@ -1,5 +1,6 @@
 mod eased;
 mod followed;
+mod keyboard;
 pub(crate) mod menu;
 pub(crate) mod pictures;
 mod strokes;
@@ -21,7 +22,7 @@ use laurus_asset::files;
 use laurus_color::{Matrix, Primaries, Transfer};
 use laurus_input::{Context, Input, Reads, Source};
 use laurus_interface::{
-    Button, Eye as Eyes, Interface, PictureId, Run, Seen, Source as From, Way, WritesAt,
+    Button, Eye as Eyes, Interface, PictureId, Run, Seen, Source as From, Way, Words, WritesAt,
 };
 use laurus_platform::{
     Button as PointerButton, Event, Key, PadButton, Position, Side, Size, Way as Leaning, Writing,
@@ -35,6 +36,7 @@ use self::pictures::{Bringing, Come};
 pub use self::{
     eased::{Easing, VERBS, the_interface_eases},
     followed::{Following, the_interface_follows},
+    keyboard::{KEYBOARD, Keyboard, LastPress, on_the_keyboard},
     strokes::Strokes,
 };
 use crate::{
@@ -67,6 +69,7 @@ const HIDDEN_BELOW: f32 = 0.25;
 const SEEN_AGAIN_FROM: f32 = 0.5;
 const MOST_BYTES_OF_A_FONT: u64 = 1 << 26;
 const ITS_SHEET: SheetId = SheetId(0);
+const THE_KEYBOARDS_SHEET: SheetId = SheetId(u64::MAX);
 
 const fn sheet_of(picture: PictureId) -> SheetId {
     SheetId(1 + picture.0 as u64)
@@ -178,10 +181,14 @@ pub fn among_buttons() -> Context {
 }
 
 fn goes(going: &mut Going, asked: &Input, passed: Duration) -> Vec<Way> {
+    goes_by(going, asked, passed, WAYS)
+}
+
+fn goes_by(going: &mut Going, asked: &Input, passed: Duration, ways: [(&str, Way); 4]) -> Vec<Way> {
     let mut goes = Vec::new();
     let mut still_held = None;
 
-    for (action, way) in WAYS {
+    for (action, way) in ways {
         if asked.pressed(action) {
             goes.push(way);
             still_held = Some((way, GOES_ON_AFTER));
@@ -246,6 +253,50 @@ impl Hearing<'_> {
         }
     }
 
+    fn the_keyboard_hears(&mut self, asked: &Input, passed: Duration, pointing: &Pointing) {
+        let typed_in = self.interface.typed_in();
+        let is_empty = typed_in.is_some_and(|of| {
+            self.world
+                .get::<Words>(of)
+                .is_none_or(|words| words.says.is_empty())
+        });
+
+        let strokes = self
+            .world
+            .resource_scope(|_, mut keyboard: Mut<'_, Keyboard>| {
+                keyboard.hears(asked, passed, is_empty, pointing)
+            });
+
+        for stroke in strokes {
+            self.world.resource_mut::<Strokes>().makes(stroke.clone());
+
+            let chosen = self.interface.types(self.world, stroke);
+
+            self.chosen.extend(chosen);
+        }
+    }
+
+    fn the_keyboard_follows(&mut self, pointing: &Pointing) {
+        let typed_in = self.interface.typed_in();
+        let by_a_pad = *self.world.resource::<LastPress>() == LastPress::Pad;
+
+        let room = self
+            .world
+            .resource_scope(|_, mut keyboard: Mut<'_, Keyboard>| {
+                keyboard.follows(typed_in, by_a_pad, pointing);
+                keyboard.room_below(pointing.screen)
+            });
+        let bound = &mut self.world.resource_mut::<Bound>().0;
+
+        if room.is_some() {
+            bound.enter_above_all(KEYBOARD);
+        } else {
+            bound.leave(KEYBOARD);
+        }
+
+        self.interface.makes_room_below(room.unwrap_or_default());
+    }
+
     fn the_wheel(&mut self, asked: &Input, pointing: &Pointing, eye: Eyes<'_>) {
         let notches = asked.along(WHEEL);
 
@@ -303,6 +354,9 @@ pub fn the_interface_hears(world: &mut World) {
 
         if !interface.takes_the_keys() {
             world.resource_mut::<Bound>().0.leave(INTERFACE);
+            world.resource_mut::<Bound>().0.leave(KEYBOARD);
+            world.resource_mut::<Keyboard>().closes();
+            interface.makes_room_below(0.0);
             *world.resource_mut::<Going>() = Going::default();
 
             return Vec::new();
@@ -323,9 +377,11 @@ pub fn the_interface_hears(world: &mut World) {
             hearing.chosen.extend(chosen);
         }
 
+        hearing.the_keyboard_hears(&asked, passed, &pointing);
         hearing.the_pointer(&asked, &pointing);
         hearing.the_keys(&asked, goes);
         hearing.the_wheel(&asked, &pointing, &eye);
+        hearing.the_keyboard_follows(&pointing);
 
         hearing.chosen
     });
@@ -417,6 +473,7 @@ pub struct Screen {
     indices: Vec<u32>,
     pieces: Vec<Piece>,
     sheet_shown: Option<u64>,
+    keyboard_sheet_shown: Option<u64>,
     eye: Eye,
     written_again: Receiver<String>,
     saves: PathBuf,
@@ -442,6 +499,7 @@ impl Screen {
             indices: Vec::new(),
             pieces: Vec::new(),
             sheet_shown: None,
+            keyboard_sheet_shown: None,
             is_of_another_game: false,
             is_hidden: false,
         }
@@ -467,6 +525,7 @@ impl Screen {
 
     pub fn shows_another_game(&mut self) {
         self.sheet_shown = None;
+        self.keyboard_sheet_shown = None;
         self.is_of_another_game = true;
         self.bringing.starts_over();
 
@@ -636,29 +695,70 @@ impl Screen {
             let to_bt709 = Primaries::WORKING.to(Primaries::BT709);
 
             interface.draws(&|colour, opacity| ink(to_bt709, colour, opacity));
-            self.takes(&interface, world_in)
+            self.takes(&interface, world_in)?;
+
+            let larger = world
+                .get_resource::<Pointing>()
+                .map_or(1.0, |pointing| pointing.words_are_larger_by);
+
+            if let Some(mut keyboard) = world.get_resource_mut::<Keyboard>()
+                && let Some(keys) = keyboard.shows(size, larger, &|colour, opacity| {
+                    ink(to_bt709, colour, opacity)
+                })
+            {
+                self.takes_the_keyboard(keys, world_in)?;
+            }
+
+            Ok(())
         })
     }
 
     fn takes(&mut self, interface: &Interface, world_in: Area) -> Result<()> {
+        self.sheet_shown = self.takes_on(interface, world_in, ITS_SHEET, self.sheet_shown)?;
+
+        Ok(())
+    }
+
+    fn takes_the_keyboard(&mut self, interface: &Interface, world_in: Area) -> Result<()> {
+        self.keyboard_sheet_shown = self.takes_on(
+            interface,
+            world_in,
+            THE_KEYBOARDS_SHEET,
+            self.keyboard_sheet_shown,
+        )?;
+
+        Ok(())
+    }
+
+    fn takes_on(
+        &mut self,
+        interface: &Interface,
+        world_in: Area,
+        ground: SheetId,
+        shown: Option<u64>,
+    ) -> Result<Option<u64>> {
         let drawn = interface.drawn();
         let Some(sheet) = interface.sheet().filter(|_| !drawn.indices.is_empty()) else {
-            return Ok(());
+            return Ok(shown);
         };
 
-        if self.sheet_shown != Some(sheet.revision()) {
+        let mut shown = shown;
+
+        if shown != Some(sheet.revision()) {
             let size = Size {
                 width: sheet.across(),
                 height: sheet.across(),
             };
 
             self.sheets
-                .put(ITS_SHEET, size, sheet.pixels())
+                .put(ground, size, sheet.pixels())
                 .map_err(|source| Error::Render { source })?;
-            self.sheet_shown = Some(sheet.revision());
+            shown = Some(sheet.revision());
         }
 
         let [left, top] = world_in.at.map(|side| side as f32);
+        let first_corner = self.corners.len() as u32;
+        let first_index = self.indices.len() as u32;
 
         self.corners
             .extend(drawn.corners.iter().map(|corner| Corner {
@@ -666,12 +766,13 @@ impl Screen {
                 within: corner.within,
                 colour: corner.colour,
             }));
-        self.indices.extend(&drawn.indices);
+        self.indices
+            .extend(drawn.indices.iter().map(|index| index + first_corner));
         self.pieces.extend(drawn.runs.iter().map(|run: &Run| Piece {
-            first_index: run.first_index,
+            first_index: run.first_index + first_index,
             indices: run.indices,
             sheet: match run.from {
-                From::Sheet => ITS_SHEET,
+                From::Sheet => ground,
                 From::Picture(picture) => sheet_of(picture),
             },
             within: world_in,
@@ -681,7 +782,7 @@ impl Screen {
             }),
         }));
 
-        Ok(())
+        Ok(shown)
     }
 
     pub fn overlay(&self) -> Overlay<'_> {
