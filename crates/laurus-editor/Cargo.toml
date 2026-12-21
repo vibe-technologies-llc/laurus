@@ -10,6 +10,7 @@ base64.workspace = true
 egui.workspace = true
 egui_tiles.workspace = true
 glam.workspace = true
+laurus-core.workspace = true
 laurus-git.workspace = true
 laurus-asset.workspace = true
 laurus-color.workspace = true

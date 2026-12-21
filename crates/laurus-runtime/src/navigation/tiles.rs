@@ -14,6 +14,7 @@ use bevy_ecs::{
     system::{Query, Res, ResMut, SystemParam},
 };
 use glam::DVec3;
+use laurus_core::span;
 use laurus_navigation::{METRES_OF_A_TILE, Mesh, Shape, Stride, Tile, TileAt};
 use laurus_physics::{Felt, Past, Physics, Walker};
 use laurus_scene::{Clock, Place, truly_standing};
@@ -186,7 +187,11 @@ impl Grown {
             job: Arc::clone(&job),
         };
 
-        rayon::spawn(move || job.is_taken_up());
+        rayon::spawn(move || {
+            let _lays = span("lay a tile to walk on");
+
+            job.is_taken_up();
+        });
         self.building.insert(at, building);
     }
 

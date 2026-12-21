@@ -12,7 +12,7 @@ use crate::{
     device::{self, Device},
     error::{Error, Memory, Op, Result},
     heap::Placed,
-    memory::Buffer,
+    memory::{Buffer, HeldFor},
     retired::Retired,
 };
 
@@ -142,7 +142,12 @@ impl Built {
         level: vk::AccelerationStructureTypeKHR,
     ) -> Result<Self> {
         Self::within(
-            Buffer::new(device, bytes, HOLDS_A_STRUCTURE, Memory::OnTheDevice)?,
+            Buffer::new(
+                device,
+                bytes,
+                HOLDS_A_STRUCTURE,
+                (Memory::OnTheDevice, HeldFor::Structures),
+            )?,
             level,
         )
     }
@@ -520,7 +525,7 @@ pub fn scratch_of(device: &Arc<device::Shared>, bytes: u64) -> Result<Buffer> {
         device,
         bytes_of_scratch(device, bytes),
         IS_SCRATCH,
-        Memory::OnTheDevice,
+        (Memory::OnTheDevice, HeldFor::Staging),
     )
 }
 

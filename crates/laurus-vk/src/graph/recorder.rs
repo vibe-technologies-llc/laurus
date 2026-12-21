@@ -6,12 +6,13 @@ use std::{
 };
 
 use ash::vk;
+use laurus_core::{are_spans_recorded, span, waiting};
 use laurus_platform::Size;
 use parking_lot::Mutex;
 
 use super::{
-    AsCounted, Bend, Bound, Clip, Clock, Does, Drawing, Graph, Left, Onto, Over, ReadInto, Reading,
-    Shared, Standing, THE_FRAME, Timed, Work,
+    AsCounted, Bend, Bound, Clip, Clock, Does, Drawing, Graph, Left, Measured, Onto, Over,
+    ReadInto, Reading, Shared, Standing, THE_FRAME, Timed, Work,
     account::{Account, Lies, Moves},
     placing::{Extent, Lying, Placing, Wanted},
     plan::{Declared, Lived, Plan, Version},
@@ -23,7 +24,7 @@ use crate::{
     device::{self, Device},
     error::{Error, Memory, Op, Result},
     format::Format,
-    memory::{Buffer, Image, Needed, Stretch, WHOLE_COLOUR_IMAGE},
+    memory::{Buffer, HeldFor, Image, Needed, Stretch, WHOLE_COLOUR_IMAGE},
     pipeline::{Compute, clipped},
     queue::{Lane, Submission},
     shader::{Binding, Kind},
@@ -148,7 +149,7 @@ impl Thing {
 
             return Ok(Self::Image(match laid {
                 Some((stretch, at)) => Image::upon(stretch, at, format, extent, usage)?,
-                None => Image::new(device, format, extent, usage)?,
+                None => Image::new(device, format, extent, usage, HeldFor::Apart)?,
             }));
         }
 
@@ -158,7 +159,7 @@ impl Thing {
 
         let buffer = match laid {
             Some((stretch, at)) => Buffer::upon(stretch, at, bytes, holds)?,
-            None => Buffer::new(device, bytes, holds, Memory::OnTheDevice)?,
+            None => Buffer::new(device, bytes, holds, (Memory::OnTheDevice, HeldFor::Apart))?,
         };
 
         Ok(match shape {
@@ -364,6 +365,7 @@ struct Recorded {
 
 #[derive(Debug)]
 pub struct Ran {
+    run: u64,
     waited: Duration,
     presented: Option<Presented>,
     read: Vec<Vec<u8>>,
@@ -402,6 +404,10 @@ fn pixels_of(bytes: &[u8]) -> Vec<[f32; 4]> {
 }
 
 impl Ran {
+    pub const fn run(&self) -> u64 {
+        self.run
+    }
+
     pub const fn presented(&self) -> Option<Presented> {
         self.presented
     }
@@ -437,7 +443,8 @@ pub struct Recorder {
     spoiled_with: Option<u32>,
     flights: Vec<Flight>,
     next: usize,
-    timed: Vec<Timed>,
+    measured: Measured,
+    runs: u64,
     account: Option<Account>,
     landed: Vec<Landed>,
     commands: vk::CommandPool,
@@ -500,7 +507,7 @@ fn read_back_into(device: &Arc<device::Shared>, bytes: u64) -> Result<Buffer> {
         device,
         bytes,
         vk::BufferUsageFlags::TRANSFER_DST,
-        Memory::ReadByTheHost,
+        (Memory::ReadByTheHost, HeldFor::Staging),
     )
 }
 
@@ -981,7 +988,8 @@ impl Recorder {
             spoiled_with: None,
             flights: Vec::new(),
             next: 0,
-            timed: Vec::new(),
+            measured: Measured::default(),
+            runs: 0,
             account: None,
             landed: Vec::new(),
             commands: unsafe { raw.create_command_pool(&pooled, None) }
@@ -1017,7 +1025,11 @@ impl Recorder {
     }
 
     pub fn timed(&self) -> &[Timed] {
-        &self.timed
+        &self.measured.passes
+    }
+
+    pub const fn measured(&self) -> &Measured {
+        &self.measured
     }
 
     pub const fn account(&self) -> Option<&Account> {
@@ -1030,9 +1042,12 @@ impl Recorder {
 
         self.device.wait_for(flight.recorded_for)?;
 
-        let timed = flight.clock.read()?;
+        let measured = flight.clock.read(None)?;
 
-        Ok(flight.account.take().map(|account| account.timed(&timed)))
+        Ok(flight
+            .account
+            .take()
+            .map(|account| account.timed(&measured.passes)))
     }
 
     pub fn landed(&self) -> &[Landed] {
@@ -1265,6 +1280,7 @@ impl Recorder {
             return Err(Error::OfAnotherDevice);
         }
 
+        let _recording = span("record the frame");
         let plan = declared
             .plan()
             .map_err(|cycle| Error::PassesWaitOnEachOther {
@@ -1286,19 +1302,26 @@ impl Recorder {
         let flight = self.next;
 
         self.next = (flight + 1) % self.flights.len();
+        self.runs += 1;
 
         let arrived = Instant::now();
 
-        self.device.wait_for(self.flights[flight].recorded_for)?;
+        {
+            let _waits = waiting("wait for the card");
+
+            self.device.wait_for(self.flights[flight].recorded_for)?;
+        }
 
         let waited = arrived.elapsed();
 
         self.flights[flight].sets.start_over()?;
-        self.timed = self.flights[flight].clock.read()?;
+        self.measured = self.flights[flight]
+            .clock
+            .read(are_spans_recorded().then(|| self.device.ticks()).flatten())?;
         self.account = self.flights[flight]
             .account
             .take()
-            .map(|account| account.timed(&self.timed));
+            .map(|account| account.timed(&self.measured.passes));
         self.landed = self.flights[flight].what_landed()?;
 
         for pooled in &mut self.pool {
@@ -1569,7 +1592,7 @@ impl Recorder {
                     | vk::BufferUsageFlags::STORAGE_BUFFER
                     | vk::BufferUsageFlags::SHADER_DEVICE_ADDRESS
                     | vk::BufferUsageFlags::ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_KHR,
-                Memory::OnTheDeviceWrittenByTheHost,
+                (Memory::OnTheDeviceWrittenByTheHost, HeldFor::HandedOver),
             )?);
         }
 
@@ -1704,7 +1727,7 @@ impl Recorder {
 
         self.flights[flight]
             .clock
-            .starts(commands, plan.order.len())?;
+            .starts(commands, plan.order.len(), self.runs)?;
 
         for (at, pass) in plan.order.iter().enumerate() {
             let work = &works[*pass];
@@ -2149,21 +2172,30 @@ impl Recorder {
             })
             .collect();
 
-        let submission = self.device.submit(
-            Lane::Frames,
-            self.flights[flight].commands,
-            &waited_for,
-            &signalled,
-        )?;
+        let submission = {
+            let _submits = span("submit");
+
+            self.device.submit(
+                Lane::Frames,
+                self.flights[flight].commands,
+                &waited_for,
+                &signalled,
+            )?
+        };
 
         self.flights[flight].recorded_for = submission;
         self.flights[flight].lands = lands;
         self.flights[flight].account = account;
 
-        let presented = frame.map(Frame::present).transpose();
+        let presented = {
+            let _presents = frame.is_some().then(|| span("present"));
+
+            frame.map(Frame::present).transpose()
+        };
         let read = self.read_back(submission, &read_into, readings);
 
         Ok(Ran {
+            run: self.runs,
             waited,
             presented: presented?,
             read: read?,
@@ -2184,6 +2216,8 @@ impl Recorder {
         if read_into.is_empty() {
             return Ok(read);
         }
+
+        let _waits = waiting("wait for the card");
 
         self.device.wait_for(submission)?;
 

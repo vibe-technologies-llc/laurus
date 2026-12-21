@@ -10,7 +10,7 @@ use crate::{
     error::{Error, Op, Result},
     format::Format,
     heap::Landing,
-    memory::Image,
+    memory::{HeldFor, Image},
     retired::Retired,
 };
 
@@ -54,14 +54,17 @@ impl Texture {
         let image = Image::with_levels(
             device,
             format,
-            vk::Extent2D {
-                width: size.width,
-                height: size.height,
-            },
-            levels,
+            (
+                vk::Extent2D {
+                    width: size.width,
+                    height: size.height,
+                },
+                levels,
+            ),
             vk::ImageUsageFlags::SAMPLED
                 | vk::ImageUsageFlags::TRANSFER_SRC
                 | vk::ImageUsageFlags::TRANSFER_DST,
+            HeldFor::Textures,
         )?;
         let slot = device.with_the_textures(|table, _| table.hold())?;
 

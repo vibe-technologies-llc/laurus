@@ -14,7 +14,7 @@ use crate::{
     error::{Error, Memory, Op, Result},
     format::Format,
     heap::{Heap, Landing, Placed},
-    memory::{Buffer, WHOLE_COLOUR_IMAGE},
+    memory::{Buffer, HeldFor, WHOLE_COLOUR_IMAGE},
     queue::{Lane, Submission},
     retired::Retired,
     structure::{
@@ -114,7 +114,7 @@ impl Load {
             &self.device,
             bytes.len() as u64,
             vk::BufferUsageFlags::TRANSFER_SRC,
-            Memory::WrittenByTheHost,
+            (Memory::WrittenByTheHost, HeldFor::Staging),
         )?;
 
         staged.write(0, bytes)?;
@@ -205,7 +205,7 @@ impl Load {
                 &self.device,
                 offset,
                 vk::BufferUsageFlags::TRANSFER_SRC,
-                Memory::WrittenByTheHost,
+                (Memory::WrittenByTheHost, HeldFor::Staging),
             )?,
             into: Arc::clone(texture.sampled()),
             regions,

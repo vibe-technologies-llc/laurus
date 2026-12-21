@@ -10,6 +10,7 @@ use std::{
 
 use bevy_ecs::entity::Entity;
 use laurus_asset::write_whole;
+use laurus_core::span;
 use laurus_render::{Likeness, LikenessId};
 use laurus_scene::Id;
 use parking_lot::{Condvar, Mutex, MutexGuard};
@@ -211,6 +212,7 @@ impl Room {
 
     fn write_all(&self) {
         while let Some(order) = self.next() {
+            let _writes = span("write a save");
             let how = catch_unwind(AssertUnwindSafe(|| self.writes(order)));
             let mut desk = self.desk.lock();
 

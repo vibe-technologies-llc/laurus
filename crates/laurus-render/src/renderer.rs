@@ -5,11 +5,12 @@ use std::{
 };
 
 use laurus_color::ImageDescription;
+use laurus_core::{span, waiting};
 use laurus_platform::{Size, Window};
 use laurus_vk::{
     Account, Acquired, Behind, Brand, Canvas, Carries, Complaints, Format, Generable, Generated,
-    Generator, Graph, Kept, Model, Pipeline, Presented, Presents, Recorder, Sampler, Spot,
-    Swapchain, Timed, Upscaler, Validation, Vendor,
+    Generator, Graph, Kept, Measured, Model, Pipeline, Presented, Presents, Recorder, Sampler,
+    Spot, Swapchain, Timed, Upscaler, Validation, Vendor,
 };
 
 use crate::{
@@ -120,6 +121,7 @@ pub struct Renderer {
     waited: Duration,
     found: Option<Found>,
     accounts: bool,
+    run_drawn: Option<u64>,
     pixels: ImageDescription,
     gpu: Gpu,
 }
@@ -201,6 +203,7 @@ impl Renderer {
             waited: Duration::ZERO,
             found: None,
             accounts: false,
+            run_drawn: None,
             pixels: ImageDescription::UNDESCRIBED,
             gpu,
         })
@@ -340,6 +343,14 @@ impl Renderer {
         self.recorder.timed()
     }
 
+    pub const fn measured(&self) -> &Measured {
+        self.recorder.measured()
+    }
+
+    pub const fn run_drawn(&self) -> Option<u64> {
+        self.run_drawn
+    }
+
     pub const fn accounts(&mut self, is_asked: bool) {
         self.accounts = is_asked;
     }
@@ -447,9 +458,11 @@ impl Renderer {
     }
 
     pub fn draw_under(&mut self, showing: Showing<'_>, cover: Option<&Cover<'_>>) -> Result<Drawn> {
+        let _draws = span("draw the frame");
         let likeness = self.likenesses.take_what_is_wanted();
 
         self.waited = Duration::ZERO;
+        self.run_drawn = None;
 
         self.is_ready_for_worlds()?;
 
@@ -514,7 +527,11 @@ impl Renderer {
 
         let bits = self.swapchain.bits_of_a_channel();
         let asked_for_an_image = Instant::now();
-        let acquired = self.swapchain.acquire(LONGEST_WAIT_FOR_AN_IMAGE)?;
+        let acquired = {
+            let _waits = waiting("wait for the display");
+
+            self.swapchain.acquire(LONGEST_WAIT_FOR_AN_IMAGE)?
+        };
 
         self.waited = asked_for_an_image.elapsed();
 
@@ -549,6 +566,7 @@ impl Renderer {
             ),
         };
 
+        let declares = span("declare the passes");
         let mut reading = None;
         let mut away = None;
         let mut silhouettes = None;
@@ -673,9 +691,12 @@ impl Renderer {
             graph.is_accounted_for();
         }
 
+        drop(declares);
+
         let ran = self.recorder.run(graph)?;
 
         self.waited += ran.waited();
+        self.run_drawn = Some(ran.run());
 
         self.sights.hears(asked, self.recorder.landed());
         self.likenesses.hears(likened, self.recorder.landed());
@@ -729,8 +750,13 @@ impl Renderer {
         (size, whole): (Size, Size),
         bits: Option<u32>,
     ) -> Result<bool> {
+        let _follows = span("follow with the real picture");
         let asked_for_an_image = Instant::now();
-        let acquired = self.swapchain.acquire(LONGEST_WAIT_FOR_AN_IMAGE)?;
+        let acquired = {
+            let _waits = waiting("wait for the display");
+
+            self.swapchain.acquire(LONGEST_WAIT_FOR_AN_IMAGE)?
+        };
 
         self.waited += asked_for_an_image.elapsed();
 

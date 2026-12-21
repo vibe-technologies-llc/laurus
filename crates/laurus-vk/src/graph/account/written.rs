@@ -10,6 +10,7 @@ use super::{
 
 const BYTES_OF_A_KILOBYTE: u64 = 1 << 10;
 const BYTES_OF_A_MEGABYTE: u64 = 1 << 20;
+const BYTES_OF_A_GIGABYTE: u64 = 1 << 30;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Weight(pub u64);
@@ -22,7 +23,13 @@ impl Display for Weight {
     fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
         let Self(bytes) = *self;
 
-        if bytes >= BYTES_OF_A_MEGABYTE {
+        if bytes >= BYTES_OF_A_GIGABYTE {
+            write!(
+                formatter,
+                "{:.2} GB",
+                bytes as f64 / BYTES_OF_A_GIGABYTE as f64
+            )
+        } else if bytes >= BYTES_OF_A_MEGABYTE {
             write!(
                 formatter,
                 "{:.1} MB",
@@ -392,4 +399,21 @@ pub fn report(account: &Account, formatter: &mut Formatter<'_>) -> fmt::Result {
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Weight;
+
+    #[test]
+    fn a_weight_is_said_in_the_largest_unit_it_fills() {
+        for (bytes, said) in [
+            (1023, "1023 B"),
+            (1536, "1.5 KB"),
+            (3 << 20, "3.0 MB"),
+            (5 << 29, "2.50 GB"),
+        ] {
+            assert_eq!(Weight(bytes).to_string(), said);
+        }
+    }
 }

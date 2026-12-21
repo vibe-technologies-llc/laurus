@@ -25,12 +25,15 @@ use crate::{
     instance::{self, Instance},
     latency::{LatencyCalls, Lowering},
     load::Commands,
-    memory::{Allocator, Held, Holding, Image, MemoryUse, Needed, Room, WHOLE_COLOUR_IMAGE},
+    memory::{
+        Allocator, Held, HeldFor, Holding, Image, MemoryUse, Needed, Room, WHOLE_COLOUR_IMAGE,
+    },
     queue::{Families, Lane, Queue, Reached, Submission},
     require::{Capabilities, EXTENSIONS, Features, TELLS_THE_ROOM_LEFT, missing},
     retired::{Graveyard, Retired},
     surface::{self, Surface},
     texture::Table,
+    timepiece::{Ticked, Timepiece, extension_that_tells_the_time},
     version::Version,
 };
 
@@ -200,6 +203,7 @@ struct Chosen {
     description: Description,
     families: Families,
     tells_the_room_left: bool,
+    tells_the_time: Option<&'static CStr>,
     brands_taken: Brands,
     lowering: Lowering,
 }
@@ -220,6 +224,7 @@ fn chosen(candidates: Vec<Candidate>) -> Result<Chosen> {
                     .capabilities
                     .extensions
                     .contains(TELLS_THE_ROOM_LEFT),
+                tells_the_time: extension_that_tells_the_time(&candidate.capabilities.extensions),
                 brands_taken: candidate.capabilities.brands_taken(),
                 lowering: candidate.lowering,
             }),
@@ -257,6 +262,7 @@ pub(crate) struct Shared {
     retired: Mutex<Graveyard>,
     memory: Mutex<Allocator>,
     tells_the_room_left: bool,
+    timepiece: Option<Timepiece>,
     brands_taken: Brands,
     lowering: Lowering,
     latency: LatencyCalls,
@@ -463,8 +469,13 @@ impl Shared {
         self.memory.lock().give_up_what_stayed_empty(&self.raw);
     }
 
-    pub(crate) fn hold(&self, needed: Needed, wanted: Memory, holding: Holding) -> Result<Held> {
-        self.memory.lock().hold(&self.raw, needed, wanted, holding)
+    pub(crate) fn hold(
+        &self,
+        needed: Needed,
+        wanted: Memory,
+        what: (Holding, HeldFor),
+    ) -> Result<Held> {
+        self.memory.lock().hold(&self.raw, needed, wanted, what)
     }
 
     pub(crate) fn emptying(&self, movable: &[Resident]) -> BTreeSet<usize> {
@@ -481,6 +492,14 @@ impl Shared {
 
     pub(crate) const fn largest_allocation(&self) -> u64 {
         self.largest_allocation
+    }
+
+    pub(crate) const fn tells_the_time(&self) -> bool {
+        self.timepiece.is_some()
+    }
+
+    pub(crate) fn ticks(&self) -> Option<Ticked> {
+        self.timepiece.as_ref()?.ticks()
     }
 
     fn room(&self) -> Room {
@@ -566,6 +585,7 @@ fn texture_of_nothing(device: &Arc<Shared>) -> Result<Image> {
             height: 1,
         },
         vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::TRANSFER_DST,
+        HeldFor::Textures,
     )?;
     let commands = Commands::begun(device)?;
     let moved = |from, to| {
@@ -655,6 +675,7 @@ impl Device {
             description,
             families,
             tells_the_room_left,
+            tells_the_time,
             brands_taken,
             lowering,
         } = chosen(candidates)?;
@@ -676,6 +697,7 @@ impl Device {
         let extensions: Vec<_> = EXTENSIONS
             .into_iter()
             .chain(tells_the_room_left.then_some(TELLS_THE_ROOM_LEFT))
+            .chain(tells_the_time)
             .chain(
                 brands_taken
                     .each()
@@ -733,6 +755,8 @@ impl Device {
         let structures = khr::acceleration_structure::Device::new(raw, &device);
         let calls = Calls::of(raw, &device);
         let latency = LatencyCalls::of(raw, &device, lowering);
+        let timepiece = tells_the_time
+            .and_then(|through| Timepiece::of(instance.shared(), physical, &device, through));
 
         if !lowering.is_nothing() {
             tracing::info!(?lowering, "latency can be kept low");
@@ -760,6 +784,7 @@ impl Device {
             retired: Mutex::new(Graveyard::default()),
             memory: Mutex::new(Allocator::new(memory_offered)),
             tells_the_room_left,
+            timepiece,
             brands_taken,
             lowering,
             latency,
@@ -800,6 +825,14 @@ impl Device {
 
     pub fn memory(&self) -> MemoryUse {
         self.shared.memory.lock().in_use()
+    }
+
+    pub fn tells_the_time(&self) -> bool {
+        self.shared.tells_the_time()
+    }
+
+    pub fn memory_held(&self) -> [(HeldFor, u64); HeldFor::ALL.len()] {
+        self.shared.memory.lock().held()
     }
 
     pub fn memory_kept_empty(&self) -> u64 {

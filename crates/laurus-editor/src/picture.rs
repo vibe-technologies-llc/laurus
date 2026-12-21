@@ -1,4 +1,5 @@
 use std::{
+    collections::VecDeque,
     path::Path,
     thread,
     time::{Duration, Instant},
@@ -9,7 +10,7 @@ use laurus_platform::{Button, Decorations, Event, Framing, Position, Press, Size
 use laurus_render::{Area, Effort};
 use laurus_runtime::{
     Around, Capture, Filming, Folders, Game, Overseer as _, Spent, Stage, Validation, Watched,
-    captured_under, scene_asked_for, without_a_window_beside,
+    captured_under, frames_told, scene_asked_for, without_a_window_beside,
 };
 
 use crate::{
@@ -26,6 +27,7 @@ const FRAMES_A_DIALOG_COMES_IN: usize = 16;
 const FRAMES_A_HINT_COMES_IN: usize = 48;
 const FRAMES_OF_A_PICTURE: u32 = 128;
 const FRAMES_TO_TIME: u32 = 32;
+const FRAMES_TO_PROFILE: u32 = 120;
 const AS_PLAYED: Filming = Filming::Walking {
     metres_a_second: 0.0,
     effort: Effort::LIVE,
@@ -122,7 +124,9 @@ pub fn taken(
     let mut points_at = None;
     let mut spent = Spent::default();
     let mut peeks_at = None;
+    let mut told = VecDeque::new();
 
+    let is_profiled = stands.pane == Some(Pane::Profiler);
     let is_timed = matches!(stands.pane, Some(Pane::Costs | Pane::Graph));
 
     let taken_as = |filming, frames| Capture {
@@ -140,6 +144,7 @@ pub fn taken(
 
     let before = [
         (true, FRAMES_BEFORE_IT_SETTLES),
+        (is_profiled, FRAMES_TO_PROFILE as usize),
         (stands.plays, FRAMES_PLAYED),
         (
             stands.project || stands.picks.is_some(),
@@ -176,6 +181,7 @@ pub fn taken(
                 culled: spent.culled,
                 rays: spent.rays,
                 account: spent.account.as_ref(),
+                told: told.pop_front(),
                 events: heard,
                 size,
                 framing: Framing {
@@ -227,6 +233,12 @@ pub fn taken(
 
         if frame == 0 {
             editor.is_asked_first(stands);
+        }
+
+        if frame == 1 && is_profiled {
+            told = frames_told(&gpu, &mut stage, view, world_in.size, FRAMES_TO_PROFILE)
+                .map_err(runtime)?
+                .into();
         }
 
         if frame + 2 == frames && is_timed {

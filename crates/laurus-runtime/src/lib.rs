@@ -12,6 +12,8 @@ mod capture;
 #[cfg(target_os = "linux")]
 mod cook;
 #[cfg(target_os = "linux")]
+mod counted;
+#[cfg(target_os = "linux")]
 mod course;
 #[cfg(target_os = "linux")]
 mod crashes;
@@ -112,6 +114,10 @@ mod stage;
 mod strewn;
 #[cfg(target_os = "linux")]
 mod subtitles;
+#[cfg(target_os = "linux")]
+mod systems;
+#[cfg(target_os = "linux")]
+mod telling;
 mod terrains;
 #[cfg(target_os = "linux")]
 mod upscaling;
@@ -144,10 +150,11 @@ pub use laurus_scene::Lighting;
 pub use crate::{
     backend::Window,
     capture::{
-        Capture, Filming, account_into, as_png, captured, captured_under, scored, settled_picture,
-        without_a_window, without_a_window_beside,
+        Capture, Filming, account_into, as_png, captured, captured_under, frames_told, scored,
+        settled_picture, without_a_window, without_a_window_beside,
     },
     cook::{CookedAhead, OneCooked, cooked_ahead, library_swept, stale_in_the_library},
+    counted::{HeldBesides, resident},
     course::{Kept, Makes, Wish, Wished},
     crashes::{Crashes, Ended, Lately, Lookout},
     error::{Error, Result},
@@ -191,5 +198,7 @@ pub use crate::{
     sound::{Sound, engine::Engine},
     speech::{SpokenIn, engine::EngineWords, is_a_table_of_words},
     stage::{Felt, Folders, Given, InPixels, PanelThere, PointedOut, Preview, Reach, Stage, Touch},
+    systems::Tells,
+    telling::{Drew, FrameTold, Teller},
     upscaling::{Unavailable, UpscaledBy, Upscalers, upscaler_taken_in, upscalers_for},
 };

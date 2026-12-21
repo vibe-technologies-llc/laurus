@@ -11,6 +11,7 @@ use egui::{
     output::IMEOutput,
     vec2,
 };
+use laurus_core::span;
 use laurus_platform::{
     Button, Cursor, Edge, Event, Key, Modifiers, Position, Press, Size, Steer, Writing,
 };
@@ -375,7 +376,11 @@ impl Face {
         self.context.set_zoom_factor(1.0);
         look::fitted(&self.context, pixels_a_point);
 
-        let mut output = self.context.run_ui(input, ui);
+        let mut output = {
+            let _laying = span("lay the panes");
+
+            self.context.run_ui(input, ui)
+        };
 
         self.writes_at = output
             .platform_output
@@ -400,6 +405,7 @@ impl Face {
             }));
         }
 
+        let _drawing = span("draw the panes");
         let changed = mem::take(&mut output.textures_delta.set);
         let freed = mem::take(&mut output.textures_delta.free);
 
@@ -766,6 +772,7 @@ mod tests {
             gpu,
             timed: &[],
             account: None,
+            told: None,
             culled: None,
             rays: None,
             events,

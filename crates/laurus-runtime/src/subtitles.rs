@@ -15,6 +15,7 @@ use bevy_ecs::{
 };
 use glam::DVec3;
 use laurus_asset::files;
+use laurus_core::span;
 use laurus_interface::{Interface, Language, Panel, Rect, Speech, Words};
 use laurus_video::{MOST_BYTES_OF_SUBTITLES, Subtitles};
 
@@ -233,6 +234,7 @@ impl Captions {
 
                 self.held.insert(file.clone(), Held::Looking);
                 rayon::spawn(move || {
+                    let _reads = span("read subtitles");
                     let subtitled = Subtitled::found_beside(&roots, &file);
 
                     says.send((file, subtitled)).ok();

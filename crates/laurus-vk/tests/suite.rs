@@ -6,6 +6,7 @@ mod generating;
 mod geometry;
 mod keeping;
 mod ledger;
+mod measuring;
 mod memory;
 mod sharing;
 #[path = "../../laurus-asset/src/block/tests/specified.rs"]

@@ -36,6 +36,7 @@ mod structure;
 mod surface;
 mod swapchain;
 mod texture;
+mod timepiece;
 mod upscaled;
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 mod upscaler;
@@ -54,14 +55,14 @@ pub use crate::{
     graph::{
         Account, BYTES_OF_A_COUNT, BYTES_OF_A_WRITTEN_DRAW, Barrier, Bend, Clip, Counted, Draw,
         Dropped, Fate, Filling, Flat, Generable, Graph, Kept, LaidOut, Landed, Life, Lying,
-        Misdeclared, Named, Origin, Over, Pass, Picture, Point, Ran, Reading, Recorder, Records,
-        Rendered, Shared, Spot, Structure, Thing, Timed, Told, Touched, Weight, What,
+        Measured, Misdeclared, Named, Origin, Over, Pass, Picture, Point, Ran, Reading, Recorder,
+        Records, Rendered, Shared, Spot, Structure, Thing, Timed, Told, Touched, Weight, What,
     },
     heap::{Heap, Placed},
     instance::{Complaint, Complaints, Instance, Validation},
     ledger::Ledger,
     load::{Load, Pixels},
-    memory::{MemoryUse, Room},
+    memory::{HeldFor, MemoryUse, Room},
     pipeline::{Canvas, Compute, Counts, Pipeline, Raster},
     require::{BASELINE, Capabilities, EXTENSIONS, Feature, Features, Missing, missing},
     runs::{Mode, Model, Preset, Runs},

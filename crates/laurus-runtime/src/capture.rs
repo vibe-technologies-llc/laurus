@@ -5,8 +5,8 @@ use laurus_asset::write_whole;
 use laurus_color::{ImageDescription, Luminances, Primaries, Transfer};
 use laurus_platform::Size;
 use laurus_render::{
-    Account, Area, Cover, Effort, Gpu, Outlines, Overlay, Shot, Spent, Spot, Studio, Validation,
-    View, World,
+    Account, Area, Cover, Effort, Eye, Gpu, Outlines, Overlay, Shot, Spent, Spot, Studio,
+    Validation, View, World,
 };
 use png::{BitDepth, ColorType, EncodingError, chunk::ChunkType};
 
@@ -17,6 +17,7 @@ use crate::{
         frames_scored, is_kept, truth_of,
     },
     stage::{Folders, Stage},
+    telling::{Drew, FrameTold, Teller},
     upscaling::Upscalers,
 };
 
@@ -175,6 +176,52 @@ pub fn captured_under(
     write_whole(capture.into, &[&png]).map_err(|source| Error::Asset { source })?;
 
     Ok(spent)
+}
+
+pub fn frames_told(
+    gpu: &Gpu,
+    stage: &mut Stage,
+    view: View,
+    size: Size,
+    frames: u32,
+) -> Result<Vec<FrameTold>> {
+    let render = |source| Error::Render { source };
+    let mut studio = Studio::new(gpu).map_err(render)?;
+    let mut eye = Eye::new();
+    let mut teller = Teller::default();
+    let mut told = Vec::new();
+
+    teller.is_asked(true);
+
+    for _ in 0..frames {
+        stage.advance(FRAME);
+        stage.lays_its_interface(Area::whole(size), &view)?;
+
+        let shot = Shot {
+            scene: stage.scene_seen_from(view.position),
+            view,
+            effort: Effort {
+                lit: stage.lit(),
+                ..Effort::LIVE
+            },
+            size,
+            since_the_last: FRAME,
+            reveals: None,
+        };
+        let run = studio
+            .plays_one(&stage.world, &mut eye, &shot)
+            .map_err(render)?;
+
+        teller.ends_a_frame(Drew {
+            meant_to_take: FRAME,
+            sound: None,
+            run: Some(run),
+            measured: studio.measured(),
+        });
+        told.extend(teller.take());
+    }
+
+    Ok(told)
 }
 
 pub fn settled_picture(

@@ -20,6 +20,10 @@ pub const EXTENSIONS: [&CStr; 5] = [
     khr::deferred_host_operations::NAME,
 ];
 pub const TELLS_THE_ROOM_LEFT: &CStr = ext::memory_budget::NAME;
+pub const EXTENSIONS_THAT_TELL_THE_TIME: [&CStr; 2] = [
+    khr::calibrated_timestamps::NAME,
+    ext::calibrated_timestamps::NAME,
+];
 pub const EXTENSIONS_TO_WAIT_FOR_PRESENTS: [&CStr; 2] =
     [khr::present_id::NAME, khr::present_wait::NAME];
 pub const EXTENSIONS_TO_WAIT_FOR_PRESENTS_SECOND: [&CStr; 2] =

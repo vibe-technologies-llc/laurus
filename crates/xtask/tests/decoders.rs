@@ -313,6 +313,7 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
         LeftOut(CheckedByWhoeverHandsItOver),
     ),
     ("laurus-runtime/src/bindings.rs", TriedBy(BINDINGS)),
+    ("laurus-runtime/src/counted.rs", LeftOut(GivenByTheSystem)),
     ("laurus-runtime/src/crashes.rs", TriedBy(MARKS)),
     ("laurus-runtime/src/export.rs", LeftOut(AnyLettersWillDo)),
     ("laurus-runtime/src/gathered.rs", TriedBy(SCENES)),

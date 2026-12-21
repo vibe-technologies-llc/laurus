@@ -33,6 +33,7 @@ Rules live in `.claude/rules/` and load where their `paths:` match:
 | `video.md` | `laurus-video`, videos in `laurus-color`, `laurus-audio`, `laurus-render`, `laurus-runtime` | WebM read and AV1 decoded in pure Rust, colour from the stream's tags, a film rolled on a thread, the picture following the sound, over the whole screen or on a sheet, scripts |
 | `fetch.md` | `laurus-fetch`, fetching in `laurus-editor` | assets given away under CC0 by Poly Haven and ambientCG, fetched when a person asks: what leaves the machine, the seam over a library, what is distrusted, where it lands, the Free assets pane |
 | `net.md` | `laurus-net`, the network in `laurus-runtime` and `laurus` | the network: datagrams and the Noise handshake, cookies, the link and its channels, a rendezvous and its relay, a world told to who joined it and what they hold played there under their number |
+| `profiling.md` | spans in `laurus-core`, clocks and memory in `laurus-vk`, telling in `laurus-runtime`, the profiler in `laurus-editor` | where a frame's time went by thread and by pass, what recording costs, the frames kept, the Profiler pane, what memory is held for |
 | `platform.md` | `laurus-platform`, `laurus-wayland`, `laurus-evdev`, `laurus-input` | the platform seam (the pumped window, sizes and scale, events, physical keys), pads and the players who have them, the native Wayland client and why libwayland stays, protocols, the hosted compositor window tests run in, Windows later |
 
 ## Project

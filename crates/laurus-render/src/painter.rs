@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 
+use laurus_core::span;
 use laurus_platform::Size;
 use laurus_vk::{
     Brand, Compute, Draw, Format, Generator, Graph, Model, Over, Pass, Picture, Raster, Reading,
@@ -197,6 +198,7 @@ impl Painter {
         eye: &mut Eye,
         shot: &Shot<'_>,
     ) -> Result<Readied> {
+        let _stages = span("stage the world for the card");
         let mut readied = eye.readied(world, shot)?;
 
         readied.counts_rays = (self.counts_rays

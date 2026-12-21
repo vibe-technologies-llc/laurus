@@ -19,8 +19,8 @@ use laurus_render::{
     Point, Rays, Spot, Thing, Timed, Told, Touched, View, What,
 };
 use laurus_runtime::{
-    Around, Bound, Folders, Game, Gpu, Opened, Overseer as _, Oversight, Pointed, Stage, Template,
-    Watched,
+    Around, Bound, Folders, FrameTold, Game, Gpu, Opened, Overseer as _, Oversight, Pointed, Stage,
+    Template, Watched,
 };
 use laurus_scene::{Id, Lamp, Place, Value};
 
@@ -39,6 +39,7 @@ mod motion;
 mod packs;
 mod panels;
 mod particles;
+mod profiler;
 mod scripts;
 mod shaping;
 mod spoken;
@@ -130,6 +131,7 @@ struct Driven {
     culled: Option<Culled>,
     rays: Option<Rays>,
     account: Option<Account>,
+    told: Option<FrameTold>,
     passes: Duration,
     display: ImageDescription,
     framing: Framing,
@@ -179,6 +181,7 @@ impl Driven {
             culled: None,
             rays: None,
             account: None,
+            told: None,
             passes: FRAME,
             display: ImageDescription::UNDESCRIBED,
             framing: Framing {
@@ -217,6 +220,7 @@ impl Driven {
                 culled: self.culled,
                 rays: self.rays,
                 account: self.account.as_ref(),
+                told: self.told.take(),
                 events,
                 size,
                 framing: self.framing,

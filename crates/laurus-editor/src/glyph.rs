@@ -159,6 +159,7 @@ icons! {
     Motion,
     Messages,
     Gauge,
+    Lanes,
     Pack,
     Fetch,
     Branch,
@@ -617,6 +618,11 @@ impl Icon {
                 Arc([0, 6], 12, [180, 360]),
                 Line(&[[-12, 6], [12, 6]]),
                 Line(&[[0, 6], [6, -2]]),
+            ],
+            Self::Lanes => &[
+                Line(&[[-12, -8], [0, -8]]),
+                Line(&[[-6, 0], [8, 0]]),
+                Line(&[[2, 8], [12, 8]]),
             ],
             Self::Pack => &[
                 Frame([-12, -4], [12, 10], 2),

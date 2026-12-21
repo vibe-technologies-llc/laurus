@@ -3,6 +3,7 @@ mod coding;
 mod corner;
 mod edges;
 mod hold;
+mod spans;
 
 pub use crate::{
     beside::{
@@ -13,4 +14,8 @@ pub use crate::{
     corner::{BYTES_OF_A_CORNER, Corner, Grid, across, spot_of_a_corner},
     edges::{Edge, Edges, Filter, Sampling},
     hold::{BYTES_OF_A_HOLD, Hold},
+    spans::{
+        Doing, MOST_SPANS_OF_A_THREAD, OfAThread, Span, Spanning, are_spans_recorded,
+        records_spans, span, takes_spans, waiting,
+    },
 };

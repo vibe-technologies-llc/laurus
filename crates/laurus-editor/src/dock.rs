@@ -20,6 +20,7 @@ use crate::{
         inspector, messages,
         motion::Motion,
         packs::Packs,
+        profiler::Profiler,
         scripts::Writing,
         tree::Tree as Entities,
         viewport::{ROOM_FOR_EVERY_CONTROL, Sight, Viewport, menus_of_the_view, tools},
@@ -39,13 +40,14 @@ pub enum Pane {
     Messages,
     Costs,
     Graph,
+    Profiler,
     Packs,
     Free,
     Motion,
 }
 
 impl Pane {
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 13] = [
         Self::Entities,
         Self::View,
         Self::Scripts,
@@ -55,6 +57,7 @@ impl Pane {
         Self::Messages,
         Self::Costs,
         Self::Graph,
+        Self::Profiler,
         Self::Packs,
         Self::Free,
         Self::Motion,
@@ -71,6 +74,7 @@ impl Pane {
             Self::Messages => "Messages",
             Self::Costs => "Costs",
             Self::Graph => "Graph",
+            Self::Profiler => "Profiler",
             Self::Packs => "Packs",
             Self::Free => "Free assets",
             Self::Motion => "Motion",
@@ -88,6 +92,7 @@ impl Pane {
             Self::Messages => Icon::Messages,
             Self::Costs => Icon::Gauge,
             Self::Graph => Icon::States,
+            Self::Profiler => Icon::Lanes,
             Self::Packs => Icon::Pack,
             Self::Free => Icon::Fetch,
             Self::Motion => Icon::Motion,
@@ -105,6 +110,7 @@ impl Pane {
             Self::Messages => "messages",
             Self::Costs => "costs",
             Self::Graph => "graph",
+            Self::Profiler => "profiler",
             Self::Packs => "packs",
             Self::Free => "free",
             Self::Motion => "motion",
@@ -125,6 +131,7 @@ pub struct Panels {
     pub scripts: Writing,
     pub costs: Costs,
     pub graph: Graph,
+    pub profiler: Profiler,
     pub packs: Packs,
     pub free: Free,
     pub motion: Motion,
@@ -160,11 +167,14 @@ pub fn laid_out(size: Vec2) -> Tree<Pane> {
     let messages = tiles.insert_pane(Pane::Messages);
     let costs = tiles.insert_pane(Pane::Costs);
     let graph = tiles.insert_pane(Pane::Graph);
+    let profiler = tiles.insert_pane(Pane::Profiler);
     let packs = tiles.insert_pane(Pane::Packs);
     let free = tiles.insert_pane(Pane::Free);
     let motion = tiles.insert_pane(Pane::Motion);
 
-    let below = tiles.insert_tab_tile(vec![files, git, messages, costs, graph, packs, free]);
+    let below = tiles.insert_tab_tile(vec![
+        files, git, messages, costs, graph, profiler, packs, free,
+    ]);
     let ahead = tiles.insert_tab_tile(vec![view, scripts]);
 
     let middle = tiles.insert_vertical_tile(vec![ahead, below]);
@@ -269,6 +279,7 @@ impl Behavior<Pane> for Shown<'_, '_> {
                 Pane::Messages => messages::show(ui, &self.bench.messages),
                 Pane::Costs => self.panels.costs.show(ui),
                 Pane::Graph => self.panels.graph.show(ui),
+                Pane::Profiler => self.panels.profiler.show(ui),
                 Pane::Git => self.panels.git.show(ui, self.bench),
                 Pane::Packs => self.panels.packs.show(ui, self.bench),
                 Pane::Scripts => self.panels.scripts.show(ui, self.bench),

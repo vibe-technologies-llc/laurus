@@ -8,6 +8,7 @@ use std::{
 };
 
 use laurus_asset::{Heights, write_whole};
+use laurus_core::span;
 
 use crate::error::{Error, Result};
 
@@ -371,7 +372,11 @@ impl Pictures {
         let writer = Arc::clone(&self.writer);
         let thread = Builder::new()
             .name(WRITER.to_owned())
-            .spawn(move || writes(&writer, jobs))
+            .spawn(move || {
+                let _writing = span("write pictures drawn in");
+
+                writes(&writer, jobs)
+            })
             .map_err(|source| Error::PicturesNotStartedWriting { source })?;
 
         self.round = Some(Round { files, thread });

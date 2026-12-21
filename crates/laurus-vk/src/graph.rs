@@ -15,7 +15,7 @@ pub use self::{
         Account, Barrier, Dropped, Fate, LaidOut, Life, Named, Origin, Point, Spot, Thing, Told,
         Touched, Weight, What,
     },
-    clock::Timed,
+    clock::{Measured, Timed},
     placing::Lying,
     plan::Misdeclared,
     recorder::{Kept, Landed, Ran, Recorder},

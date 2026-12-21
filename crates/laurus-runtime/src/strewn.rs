@@ -17,6 +17,7 @@ use bevy_ecs::{
 };
 use glam::{Vec2, Vec3};
 use laurus_asset::{Area, Ground, Heights, Library, PatchId, Sowing, Wanted};
+use laurus_core::span;
 use laurus_physics::{Grows, Stem, Thicket};
 use laurus_render::{BedId, Crowd, Detail, Details, ParcelId, World};
 use laurus_scene::{Standing, Strewn};
@@ -718,7 +719,13 @@ impl Strewing {
 
         let sent = Builder::new()
             .name(BRINGS_WHAT_IS_STREWN.to_owned())
-            .spawn(move || IN_ITS_TIME.do_it(|| bringer.brings(need)))
+            .spawn(move || {
+                IN_ITS_TIME.do_it(|| {
+                    let _brings = span("bring what is strewn");
+
+                    bringer.brings(need)
+                })
+            })
             .map_err(|source| Error::NoThreadToReadOn { source });
 
         match sent {

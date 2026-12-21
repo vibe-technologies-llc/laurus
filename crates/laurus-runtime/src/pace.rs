@@ -222,6 +222,10 @@ impl Pace {
         nearest_refresh(sighted, self.refresh, seen).checked_sub(in_the_middle)
     }
 
+    pub fn meant_to_take(&self) -> Duration {
+        self.refresh * self.held_for()
+    }
+
     fn is_unheard(&self, now: Instant) -> bool {
         self.sighted.is_none_or(|sighted| {
             now.saturating_duration_since(sighted)

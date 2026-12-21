@@ -13,6 +13,7 @@ use std::{
 };
 
 use egui::{Pos2, Rect, Ui};
+use laurus_core::span;
 use laurus_scene::Id;
 use parking_lot::Mutex;
 
@@ -122,7 +123,11 @@ impl Bringer {
                     roots,
                 } in wanted
                 {
-                    let brought = brought(&file, &roots, into.as_deref(), &its_own);
+                    let brought = {
+                        let _bringing = span("bring a file in");
+
+                        brought(&file, &roots, into.as_deref(), &its_own)
+                    };
 
                     *its_own.copying.lock() = None;
 

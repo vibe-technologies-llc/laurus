@@ -6,7 +6,7 @@ use crate::{
     device::{self, Device},
     error::{Error, Memory, Result},
     load::Commands,
-    memory::Buffer,
+    memory::{Buffer, HeldFor},
     queue::Lane,
 };
 
@@ -28,7 +28,7 @@ impl Ledger {
                 device.shared(),
                 bytes.len() as u64,
                 vk::BufferUsageFlags::STORAGE_BUFFER | vk::BufferUsageFlags::TRANSFER_DST,
-                Memory::OnTheDevice,
+                (Memory::OnTheDevice, HeldFor::Tables),
             )?,
         };
 

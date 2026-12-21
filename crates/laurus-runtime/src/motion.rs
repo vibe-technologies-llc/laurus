@@ -280,6 +280,12 @@ pub fn triangles_between(samples: &[[f32; 2]]) -> Vec<[usize; 3]> {
 #[derive(Clone, Debug, Default, Resource)]
 pub struct Rigs(Arc<BTreeMap<String, Arc<Rig>>>);
 
+impl Rigs {
+    pub fn bytes(&self) -> usize {
+        self.0.values().map(|rig| rig.bytes()).sum()
+    }
+}
+
 fn rig_of(world: &World, call: &Call<'_>) -> Result<Option<Arc<Rig>>, Refusal> {
     let entity = call.entity(0)?;
 

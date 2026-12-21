@@ -80,6 +80,10 @@ impl Clip {
         self.samples.len() / self.channels
     }
 
+    pub fn bytes(&self) -> usize {
+        size_of_val(&self.samples[..])
+    }
+
     pub fn lasts(&self) -> Duration {
         Duration::from_secs_f64(self.frames() as f64 / f64::from(self.rate))
     }

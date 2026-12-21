@@ -11,6 +11,7 @@ use std::{
 };
 
 use laurus_asset::files;
+use laurus_core::span;
 use laurus_runtime::{MANIFEST, is_a_table_of_words};
 
 use crate::glyph::Icon;
@@ -216,7 +217,11 @@ impl Following {
                         Ok(()) | Err(RecvTimeoutError::Timeout) => {}
                     }
 
-                    let (found, folders) = listed(&roots);
+                    let (found, folders) = {
+                        let _listing = span("list the files");
+
+                        listed(&roots)
+                    };
 
                     seen = folders;
 

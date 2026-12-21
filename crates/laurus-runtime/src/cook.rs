@@ -7,6 +7,7 @@ use std::{
 };
 
 use laurus_asset::{Library, Made, Role, Swept, files, imported, links_of};
+use laurus_core::span;
 use parking_lot::{Condvar, Mutex};
 
 use crate::{
@@ -112,6 +113,7 @@ impl ToCook {
     }
 
     fn cooked(&self, library: &Library) -> Result<OnItsShelf> {
+        let _cooks = span("cook a file");
         let began = Instant::now();
         let asset = |source| Error::Asset { source };
 

@@ -15,6 +15,7 @@ use std::{
 use bevy_ecs::{entity::Entity, hierarchy::Children, query::Without, world::World as Entities};
 use glam::{DVec3, Vec3};
 use laurus_asset::{Covering, Ground, Heights, Library, MOST_LAID_OVER, TileId, Wanted};
+use laurus_core::span;
 use laurus_physics::{Cast, Forms, Solid};
 use laurus_render::{MeshId, ParcelId, Placing, Stillness, World};
 use laurus_scene::{Ground as Cover, Id, Standing, Terrain};
@@ -377,6 +378,13 @@ impl Held {
 }
 
 impl Terrains {
+    pub fn bytes_of_heights(&self) -> u64 {
+        self.heights
+            .values()
+            .map(|(_, heights)| heights.bytes() as u64)
+            .sum()
+    }
+
     pub fn kept_in(library: PathBuf, roots: Roots, watcher: &Watcher, wanted: Wanted) -> Self {
         let (eye, written_again) = watcher.eye();
 
@@ -726,7 +734,13 @@ impl Terrains {
 
         let sent = Builder::new()
             .name(BRINGS_A_TERRAIN.to_owned())
-            .spawn(move || hands.do_it(|| bringer.brings(need)))
+            .spawn(move || {
+                hands.do_it(|| {
+                    let _brings = span("bring the ground");
+
+                    bringer.brings(need)
+                })
+            })
             .map_err(|source| Error::NoThreadToReadOn { source });
 
         match sent {

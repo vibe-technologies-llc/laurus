@@ -23,6 +23,13 @@ pub enum Piece {
 }
 
 impl Piece {
+    pub fn bytes(&self) -> usize {
+        match self {
+            Self::Clip(clip) => clip.bytes(),
+            Self::Reel(_) => 0,
+        }
+    }
+
     pub fn lasts(&self) -> Duration {
         match self {
             Self::Clip(clip) => clip.lasts(),
@@ -216,6 +223,10 @@ impl Desk {
         self.whereabouts
             .of(voice.slot, voice.turn)
             .filter(|_| self.is_heard(voice))
+    }
+
+    pub fn most_of_its_time_taken(&self) -> Option<f32> {
+        self.whereabouts.most_of_its_time_taken()
     }
 
     pub fn tidy(&mut self) {

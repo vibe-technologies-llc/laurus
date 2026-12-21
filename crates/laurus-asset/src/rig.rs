@@ -86,6 +86,29 @@ struct Within {
     apart: f32,
 }
 
+impl Track {
+    fn bytes(&self) -> usize {
+        size_of_val(&self.seconds[..])
+            + match &self.keys {
+                Keys::Places(keys) | Keys::Sizes(keys) => size_of_val(&keys[..]),
+                Keys::Turns(keys) => size_of_val(&keys[..]),
+            }
+    }
+}
+
+impl Rig {
+    pub fn bytes(&self) -> usize {
+        let skins = self
+            .skins
+            .iter()
+            .map(|skin| size_of_val(&skin.joints[..]) + size_of_val(&skin.into_the_joints[..]))
+            .sum::<usize>();
+        let tracks = self.clips.iter().flat_map(|clip| &clip.tracks);
+
+        size_of_val(&self.joints[..]) + skins + tracks.map(Track::bytes).sum::<usize>()
+    }
+}
+
 pub fn affine_of(rows: &[[f32; 4]; 3]) -> Affine3A {
     Affine3A::from_mat4(
         Mat4::from_cols(

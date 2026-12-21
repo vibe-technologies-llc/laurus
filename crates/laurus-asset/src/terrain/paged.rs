@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::{collections::HashSet, sync::Arc};
 
 use rayon::prelude::*;
 
@@ -249,6 +249,12 @@ impl<T: Copy + Default + PartialEq + Send + Sync> Paged<T> {
                     .reduce(Area::with)
             })
             .reduce_with(Area::with)
+    }
+
+    pub fn bytes(&self) -> usize {
+        let pages: HashSet<*const T> = self.pages.iter().map(|page| page.as_ptr()).collect();
+
+        self.pages.len() * size_of::<Arc<[T]>>() + pages.len() * IN_A_PAGE * size_of::<T>()
     }
 
     pub fn bytes_apart(&self, other: &Self) -> usize {

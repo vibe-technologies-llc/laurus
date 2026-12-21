@@ -13,7 +13,7 @@ use parking_lot::Mutex;
 use crate::{
     device::{self, Device},
     error::{Error, Memory, Result},
-    memory::{Buffer, Held, Holding},
+    memory::{Buffer, Held, HeldFor, Holding},
     queue::Lane,
     retired::Retired,
     spans::{Span, Spans},
@@ -107,7 +107,11 @@ impl Ground {
 
         for chunk in self.chunks_under(span) {
             if self.chunks[chunk].held.is_none() {
-                match device.hold(self.needed.into(), Memory::OnTheDevice, Holding::Buffers) {
+                match device.hold(
+                    self.needed.into(),
+                    Memory::OnTheDevice,
+                    (Holding::Buffers, HeldFor::Meshes),
+                ) {
                     Ok(memory) => {
                         bound.push(self.bound(chunk, Some(&memory)));
                         held.push((chunk, memory));

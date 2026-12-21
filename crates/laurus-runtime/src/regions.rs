@@ -17,6 +17,7 @@ use bevy_ecs::{
     world::{Mut, World},
 };
 use glam::DVec3;
+use laurus_core::span;
 use laurus_physics::{Body, Cast, Forms, Solid, Walker};
 use laurus_scene::{
     Id, Known, MadeFrom, Model, Part, Parts, Place, Region as Reaches, Registry, Scene, Standing,
@@ -458,6 +459,7 @@ impl Regions {
         let reading = Builder::new()
             .name(BRINGS_A_REGION.to_owned())
             .spawn(move || {
+                let _brings = span("bring a region");
                 let read = read(&mut files, &wanted, &folded, left.as_deref(), &registry);
 
                 Come { files, read }

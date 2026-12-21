@@ -9,6 +9,7 @@ use std::{
 
 use egui::{ColorImage, Context, TextureHandle, TextureId, TextureOptions, Vec2, vec2};
 use laurus_asset::{Made, Wanted, decoded, files, links_of};
+use laurus_core::span;
 use laurus_runtime::{Error as Unrun, Gpu, Portraits};
 
 use crate::{files::Kind, panels::packs::shrunk};
@@ -255,7 +256,11 @@ where
                 },
             };
 
-            let answer = work(&next.path);
+            let answer = {
+                let _picturing = span("picture a file");
+
+                work(&next.path)
+            };
             let came = Came {
                 path: next.path,
                 written: next.written,

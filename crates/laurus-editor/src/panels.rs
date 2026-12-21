@@ -10,6 +10,7 @@ pub mod messages;
 pub mod motion;
 pub mod packs;
 pub mod picker;
+pub mod profiler;
 pub mod scripts;
 pub mod shaping;
 pub mod spoken;

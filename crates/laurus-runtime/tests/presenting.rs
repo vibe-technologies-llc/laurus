@@ -765,6 +765,7 @@ impl Overseer for Editing {
             asks_what_is_at: self.looks.map(|_| [150, 150]),
             asks_for_an_account: self.asks_for_an_account(),
             asks_for_rays: false,
+            asks_for_spans: false,
             asks_for_a_snapshot: self.frames + 2 >= Self::FRAMES,
             peeks_at: self.asks_for_an_account().then_some(LIT),
             copies: None,

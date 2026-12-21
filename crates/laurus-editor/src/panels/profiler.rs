@@ -1,0 +1,341 @@
+use std::time::Duration;
+
+use egui::{Align, Color32, Layout, RichText, TextStyle, Ui};
+use laurus_render::Gpu;
+use laurus_runtime::{FrameTold, Stage};
+
+use crate::{
+    glyph::Icon,
+    look,
+    profiling::{Cost, Frame, Frames, Row, costliest},
+};
+
+mod costs;
+mod held;
+mod strip;
+mod timeline;
+
+use held::Held;
+#[cfg(test)]
+pub use strip::{FRAMES_KEPT, PITCH};
+use timeline::Timeline;
+
+pub const STOPS_RECORDING: &str = "Stop recording frames";
+pub const RECORDS: &str = "Go on recording frames";
+const FRAMES_THE_CARD_IS_WAITED_FOR: u8 = 8;
+const A_FRAME_IS_SHOWN_FOR: Duration = Duration::from_millis(250);
+const MEMORY_IS_COUNTED_EACH: Duration = Duration::from_millis(500);
+const TABS_TAKE: f32 = 272.0;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum By {
+    #[default]
+    Timeline,
+    Costs,
+    Memory,
+}
+
+#[derive(Debug)]
+struct Looked {
+    number: u64,
+    revision: u64,
+    rows: Vec<Row>,
+    costs: Vec<Cost>,
+}
+
+#[derive(Debug, Default)]
+pub struct Profiler {
+    pub is_shown: bool,
+    is_stopped: bool,
+    frames_still_waited: u8,
+    by: By,
+    frames: Frames,
+    chosen: Option<u64>,
+    followed: Option<u64>,
+    looked: Option<Looked>,
+    timeline: Timeline,
+    held: Option<Held>,
+    since_it_was_counted: Duration,
+}
+
+pub fn milliseconds(seconds: f64) -> String {
+    format!("{:.2} ms", seconds * 1e3)
+}
+
+impl Profiler {
+    pub const fn asks_for_spans(&self) -> bool {
+        self.is_shown && (!self.is_stopped || self.frames_still_waited > 0)
+    }
+
+    pub fn hears(&mut self, told: Option<FrameTold>) {
+        let Some(told) = told else {
+            return;
+        };
+
+        if !self.is_stopped {
+            self.frames.keeps(told);
+            return;
+        }
+
+        self.frames.hears_of_the_card(&told.measured);
+        self.frames_still_waited = if self.frames.waits_for_the_card() {
+            self.frames_still_waited.saturating_sub(1)
+        } else {
+            0
+        };
+    }
+
+    pub fn counts(&mut self, gpu: &Gpu, stage: Option<&Stage>, passed: Duration) {
+        if !self.is_shown || self.by != By::Memory {
+            self.held = None;
+            return;
+        }
+
+        self.since_it_was_counted += passed;
+
+        if self.held.is_none() || self.since_it_was_counted >= MEMORY_IS_COUNTED_EACH {
+            self.since_it_was_counted = Duration::ZERO;
+            self.held = Some(Held::counted(gpu, stage, self.frames.bytes() as u64));
+        }
+    }
+
+    const fn stops(&mut self) {
+        if !self.is_stopped {
+            self.is_stopped = true;
+            self.frames_still_waited = FRAMES_THE_CARD_IS_WAITED_FOR;
+        }
+    }
+
+    const fn goes_on(&mut self) {
+        self.is_stopped = false;
+        self.chosen = None;
+    }
+
+    const fn chooses(&mut self, number: u64) {
+        self.stops();
+        self.chosen = Some(number);
+    }
+
+    fn steps(&mut self, by: isize) {
+        let last = self.frames.len().saturating_sub(1);
+        let place = self
+            .shown()
+            .and_then(|number| self.frames.place_of(number))
+            .unwrap_or(last)
+            .saturating_add_signed(by)
+            .min(last);
+
+        if let Some(frame) = self.frames.at(place) {
+            self.chooses(frame.number);
+        }
+    }
+
+    fn shown(&self) -> Option<u64> {
+        self.chosen
+            .or(self.followed)
+            .filter(|number| self.frames.place_of(*number).is_some())
+    }
+
+    fn follows(&mut self) {
+        if self.chosen.is_some() {
+            return;
+        }
+
+        let Some(newest) = self.frames.newest() else {
+            return;
+        };
+        let is_seen_long_enough = self
+            .followed
+            .and_then(|number| self.frames.at(self.frames.place_of(number)?))
+            .is_none_or(|frame| {
+                newest.began.saturating_duration_since(frame.began) >= A_FRAME_IS_SHOWN_FOR
+            });
+
+        if is_seen_long_enough || self.is_stopped {
+            self.followed = Some(newest.number);
+        }
+    }
+
+    fn looks_into(&mut self) {
+        let revision = self.frames.revision();
+        let Some(frame) = self
+            .shown()
+            .and_then(|number| self.frames.at(self.frames.place_of(number)?))
+        else {
+            self.looked = None;
+            return;
+        };
+
+        let is_looked_into = self
+            .looked
+            .as_ref()
+            .is_some_and(|looked| (looked.number, looked.revision) == (frame.number, revision));
+
+        if !is_looked_into {
+            let rows = frame.rows();
+
+            self.looked = Some(Looked {
+                number: frame.number,
+                revision,
+                costs: costliest(&rows),
+                rows,
+            });
+        }
+    }
+
+    #[cfg(test)]
+    pub const fn across(&self) -> Option<[f64; 2]> {
+        self.timeline.across()
+    }
+
+    #[cfg(test)]
+    pub const fn held(&self) -> Option<&Held> {
+        self.held.as_ref()
+    }
+
+    pub fn show(&mut self, ui: &mut Ui) {
+        self.is_shown = true;
+        self.follows();
+
+        ui.spacing_mut().item_spacing.y = 0.0;
+
+        let said = self.summary();
+        let is_beside = ui.available_width() >= TABS_TAKE + width_of(ui, &said);
+
+        look::head(ui, |ui| {
+            ui.spacing_mut().item_spacing.x = look::TIGHT;
+
+            let (icon, name) = if self.is_stopped {
+                (Icon::Play, RECORDS)
+            } else {
+                (Icon::Pause, STOPS_RECORDING)
+            };
+
+            if look::icon_button(ui, icon, name)
+                .on_hover_text(name)
+                .clicked()
+            {
+                if self.is_stopped {
+                    self.goes_on();
+                } else {
+                    self.stops();
+                }
+            }
+
+            ui.add_space(look::SMALL);
+
+            for (by, name) in [
+                (By::Timeline, "Timeline"),
+                (By::Costs, "Costliest"),
+                (By::Memory, "Memory"),
+            ] {
+                look::choice(ui, &mut self.by, by, name);
+            }
+
+            if is_beside {
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    ui.spacing_mut().item_spacing.x = look::SPACE;
+
+                    for (said, colour) in said.iter().rev() {
+                        ui.label(RichText::new(said).color(*colour));
+                    }
+                });
+            }
+        });
+
+        if !is_beside && !said.is_empty() {
+            look::head(ui, |ui| {
+                ui.spacing_mut().item_spacing.x = look::SPACE;
+
+                for (said, colour) in &said {
+                    ui.label(RichText::new(said).color(*colour));
+                }
+            });
+        }
+
+        look::rule(ui);
+
+        if self.by == By::Memory {
+            held::show(ui, self.held.as_ref());
+            return;
+        }
+
+        if self.frames.len() == 0 {
+            look::quiet(ui, "No frame recorded yet");
+            return;
+        }
+
+        if let Some(asked) = strip::show(ui, &self.frames, self.shown(), self.chosen.is_some()) {
+            match asked {
+                strip::Asked::ForFrame(number) => self.chooses(number),
+                strip::Asked::ToStep(by) => self.steps(by),
+            }
+        }
+
+        look::rule(ui);
+        self.looks_into();
+
+        let looked = self.looked.as_ref().and_then(|looked| {
+            Some((
+                looked,
+                self.frames.at(self.frames.place_of(looked.number)?)?,
+            ))
+        });
+
+        if let Some((looked, frame)) = looked {
+            match self.by {
+                By::Costs => costs::show(ui, &looked.costs, frame),
+                By::Timeline | By::Memory => self.timeline.show(ui, frame, &looked.rows),
+            }
+        }
+    }
+
+    fn summary(&self) -> Vec<(String, Color32)> {
+        if self.by == By::Memory {
+            return self.held.as_ref().map_or_else(Vec::new, Held::summary);
+        }
+
+        self.shown()
+            .and_then(|number| self.frames.at(self.frames.place_of(number)?))
+            .map_or_else(Vec::new, summary_of)
+    }
+}
+
+fn width_of(ui: &Ui, said: &[(String, Color32)]) -> f32 {
+    said.iter()
+        .map(|(said, colour)| {
+            let font = TextStyle::Body.resolve(ui.style());
+
+            look::SPACE
+                + ui.painter()
+                    .layout_no_wrap(said.clone(), font, *colour)
+                    .size()
+                    .x
+        })
+        .sum()
+}
+
+fn summary_of(frame: &Frame) -> Vec<(String, Color32)> {
+    let took = frame.took.as_secs_f64();
+    let past = took - frame.meant_to_take.as_secs_f64();
+    let mut said = vec![
+        (format!("Frame {}", frame.number), look::QUIET),
+        (milliseconds(took), look::TEXT),
+    ];
+
+    if frame.is_late() {
+        said.push((format!("{} late", milliseconds(past)), look::WARNING));
+    }
+
+    if let Some(sound) = frame.sound {
+        said.push((
+            format!("Sound took {:.0}% of its time", sound * 100.0),
+            look::QUIET,
+        ));
+    }
+
+    said
+}
+
+#[cfg(test)]
+mod tests;

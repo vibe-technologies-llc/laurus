@@ -12,6 +12,7 @@ use laurus_asset::files;
 use laurus_audio::{
     Bands, Bent, Desk, Ears, Heard, MOST_VOICES, MediaSource, Piece, Sounding, VoiceId,
 };
+use laurus_core::span;
 use laurus_physics::{Past, Physics};
 use laurus_scene::{Clock, Kind, Standing};
 use rayon::prelude::*;
@@ -292,6 +293,16 @@ impl Playing {
 }
 
 impl Sounds {
+    pub fn bytes(&self) -> u64 {
+        self.pieces
+            .values()
+            .map(|held| match held {
+                Held::Here(piece) => piece.bytes() as u64,
+                Held::Reading | Held::Missing => 0,
+            })
+            .sum()
+    }
+
     pub fn within(roots: Roots, watcher: &Watcher) -> Self {
         let (says, said) = channel();
         let (eye, written_again) = watcher.eye();
@@ -346,6 +357,7 @@ impl Sounds {
         let (roots, says) = (self.roots.clone(), self.says.clone());
 
         rayon::spawn(move || {
+            let _reads = span("read a sound");
             let piece = read_or_said(&roots, &file);
 
             says.send((file, piece)).ok();

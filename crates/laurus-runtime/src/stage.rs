@@ -21,6 +21,7 @@ use glam::{DVec2, DVec3, Vec2, Vec3};
 use laurus_asset::{COOKED, Ground, Heights, Rig, Wanted, files};
 use laurus_audio::{Desk, Ears};
 use laurus_color::Primaries;
+use laurus_core::span;
 use laurus_interface::Rect;
 use laurus_physics::Forms;
 use laurus_platform::Size;
@@ -44,6 +45,7 @@ pub use self::{
 use crate::{
     behind::{Trailing, ViewsBehind},
     bindings::{BindingFiles, bound_as_this_person_likes},
+    counted::{HeldBesides, bytes_of_the_parts},
     course::{Kept, Wish, Wished},
     crashes,
     error::{Error, Result},
@@ -1268,6 +1270,8 @@ impl Stage {
     }
 
     pub fn advance(&mut self, passed: Duration) {
+        let _advances = span("advance the world");
+
         self.follow_bindings();
         self.follows_its_files();
         self.hears_how_its_saves_went();
@@ -1290,6 +1294,8 @@ impl Stage {
         let mut waits = self.waits_for_regions;
 
         with_the_regions(&mut self.game.world, |regions, world| {
+            let _follows = span("follow the regions");
+
             regions.follow(world, missing);
             waits = waits && !regions.are_settled(world);
         });
@@ -1423,10 +1429,18 @@ impl Stage {
     }
 
     fn gather(&mut self, passed: Duration) {
-        self.models
-            .follow(&mut self.game.world, &mut self.world, passed);
+        let _gathers = span("gather what is seen");
+
+        {
+            let _models = span("follow the models");
+
+            self.models
+                .follow(&mut self.game.world, &mut self.world, passed);
+        }
 
         let sight = self.sight();
+
+        let grounds = span("follow the ground");
 
         self.terrains
             .follow(&mut self.game.world, &mut self.world, &sight, passed);
@@ -1438,14 +1452,29 @@ impl Stage {
             passed,
         );
         self.waters.follow(&mut self.game.world, &mut self.world);
-        self.sprites.follow(&mut self.game.world, &mut self.world);
-        self.of_particles
-            .follow(&mut self.game.world, &mut self.world);
+        drop(grounds);
+
+        {
+            let _sprites = span("follow the sprites");
+
+            self.sprites.follow(&mut self.game.world, &mut self.world);
+        }
+
+        {
+            let _particles = span("follow the particles");
+
+            self.of_particles
+                .follow(&mut self.game.world, &mut self.world);
+        }
 
         let plays = !self.is_still();
 
-        self.films
-            .follow(&mut self.game.world, &mut self.world, passed, plays);
+        {
+            let _videos = span("follow the videos");
+
+            self.films
+                .follow(&mut self.game.world, &mut self.world, passed, plays);
+        }
 
         let Self {
             game,
@@ -1482,9 +1511,14 @@ impl Stage {
             .filter_map(|(entity, standing)| Some((entity, films.stood(entity, standing)?)))
             .collect();
 
-        shown
-            .placed
-            .follow(world, models, (terrains, waters, &screens, sprites));
+        {
+            let _places = span("place what is drawn");
+
+            shown
+                .placed
+                .follow(world, models, (terrains, waters, &screens, sprites));
+        }
+
         shown.lamps.extend(shown.placed.lamps());
 
         for (entity, outline) in all_that_hangs_from(world, pointed_out) {
@@ -1505,7 +1539,10 @@ impl Stage {
                 .filter_map(|(entity, standing)| waters.beneath(entity, standing)),
         );
 
+        let strews = span("stand what is strewn");
+
         strewing.stood_into(world, *angle_of_a_pixel, &mut shown.crowds);
+        drop(strews);
 
         let mut standing_lamps =
             world.query_filtered::<(&scene::Lamp, Option<&Spot>, &Standing), Without<Afar>>();
@@ -1556,6 +1593,8 @@ impl Stage {
         view: &View,
         really_passed: Duration,
     ) {
+        let _hears = span("hear the world");
+
         self.preferences
             .follow(*self.game.world.resource::<Volumes>(), really_passed);
 
@@ -1625,6 +1664,28 @@ impl Stage {
         flat_of(&self.game.world)
     }
 
+    pub fn holds(&self) -> [(HeldBesides, u64); HeldBesides::ALL.len()] {
+        let set_aside = self
+            .edited
+            .as_ref()
+            .and_then(|edited| edited.set_aside.as_ref());
+
+        HeldBesides::ALL.map(|what| {
+            let bytes = match what {
+                HeldBesides::Motions => self.models.bytes_of_motions(),
+                HeldBesides::Heights => self.terrains.bytes_of_heights(),
+                HeldBesides::Sounds => self.sounds.bytes(),
+                HeldBesides::Parts => [Some(&self.game), set_aside]
+                    .into_iter()
+                    .flatten()
+                    .map(|game| bytes_of_the_parts(&game.world))
+                    .sum(),
+            };
+
+            (what, bytes)
+        })
+    }
+
     pub fn points_out(&mut self, pointed_out: PointedOut) {
         self.pointed_out = pointed_out;
     }
@@ -1681,6 +1742,8 @@ impl Stage {
     }
 
     pub fn lays_its_interface(&mut self, world_in: Area, view: &View) -> Result<()> {
+        let _lays = span("lay the interface");
+
         self.follow_how_large_words_are();
         self.follow_the_language();
         self.follows_what_is_said(view);

@@ -12,6 +12,7 @@ use bevy_ecs::world::Mut;
 use laurus_asset::Wanted;
 use laurus_audio::{Desk, desk_and_mixer};
 use laurus_color::ImageDescription;
+use laurus_core::{span, waiting};
 use laurus_input::{Player, Source};
 use laurus_interface::Interface;
 use laurus_platform::{
@@ -33,13 +34,14 @@ use crate::{
     interface::{Pointing, Strokes, hears_what_was_seen, looked_for, menu::Menu, writes_at},
     latency::{Lags, Latency},
     overseer::{Around, Nobody, Overseer, Pointed, Snapshot, Watched},
-    pace::{Pace, Took},
+    pace::{A_SIXTIETH, Pace, Took},
     person::stands_where_one_flew,
     rumble::{Shaking, felt_by_one},
     saves::Saved,
     screen::FILLS_THE_SCREEN,
     settings::{FULL, LATENCY, RUMBLE, TEARS, opens},
     stage::{Folders, OpenedTo, Stage},
+    telling::{Drew, Teller},
     upscaling::{Unavailable, UpscaledBy, upscalers_for},
     verbs::PointerHeldBy,
     waiting::{Progress, Tidings, Waiting},
@@ -129,6 +131,7 @@ pub struct Session {
     lags: Lags,
     not_declarable: Option<ImageDescription>,
     snapping: Snapping,
+    teller: Teller,
     looked_out_for: Option<Lookout>,
 }
 
@@ -427,6 +430,7 @@ impl Session {
             lags: Lags::default(),
             not_declarable: None,
             snapping: Snapping::default(),
+            teller: Teller::default(),
             looked_out_for: None,
         })
     }
@@ -563,6 +567,7 @@ impl Session {
         };
 
         let opening = move || {
+            let _opens = span("open a scene");
             let mut stage =
                 Stage::open_while(&heeded, &tidings, &gpu, &scene, &folders, game, opened_to)?;
 
@@ -803,11 +808,40 @@ impl Session {
             .map_err(|source| Error::Render { source })
     }
 
-    fn hears_until_a_frame_is_due(&mut self) -> Result<()> {
-        let limit = match &self.shown {
+    fn least_time_of_a_frame(&self) -> Option<Duration> {
+        match &self.shown {
             Shown::Playing(playing) if !self.is_unpaced => playing.stage.least_time_of_a_frame(),
             _ => None,
-        };
+        }
+    }
+
+    fn meant_to_take(&self) -> Duration {
+        if self.is_unpaced {
+            return A_SIXTIETH;
+        }
+
+        self.pace
+            .meant_to_take()
+            .max(self.least_time_of_a_frame().unwrap_or_default())
+    }
+
+    fn ends_a_frame(&mut self) {
+        let sound = self
+            .sounding
+            .as_ref()
+            .and_then(|sounding| sounding.desk.most_of_its_time_taken());
+
+        self.teller.ends_a_frame(Drew {
+            meant_to_take: self.meant_to_take(),
+            sound,
+            run: self.renderer.run_drawn(),
+            measured: self.renderer.measured(),
+        });
+    }
+
+    fn hears_until_a_frame_is_due(&mut self) -> Result<()> {
+        let _waits = waiting("wait until a frame is due");
+        let limit = self.least_time_of_a_frame();
         let due = self.pace.begins_at(limit, Instant::now());
 
         loop {
@@ -868,9 +902,14 @@ impl Session {
         }
 
         self.renderer.lowers_latency(self.lowers_latency());
-        self.renderer
-            .waits_before_input()
-            .map_err(|source| Error::Render { source })?;
+
+        {
+            let _waits = waiting("wait to keep latency low");
+
+            self.renderer
+                .waits_before_input()
+                .map_err(|source| Error::Render { source })?;
+        }
 
         self.hears_until_a_frame_is_due()?;
 
@@ -918,12 +957,14 @@ impl Session {
             playing.takes_what_was_pasted(&mut pasted, &mut selected);
         }
 
+        let oversees = span("oversee the frame");
         let overseen = overseer.oversees(Around {
             gpu: &gpu,
             timed: self.renderer.timed(),
             culled: self.renderer.culled(),
             rays: self.renderer.rays(),
             account: self.renderer.account(),
+            told: self.teller.take(),
             events: &self.events,
             size: self.renderer.wanted(),
             framing: self.window.framing(),
@@ -947,6 +988,8 @@ impl Session {
             },
         })?;
 
+        drop(oversees);
+
         self.window.point_with(overseen.cursor);
 
         let snaps = overseen.asks_for_a_snapshot;
@@ -957,6 +1000,7 @@ impl Session {
 
         self.renderer.accounts(overseen.asks_for_an_account);
         self.renderer.counts_rays(overseen.asks_for_rays);
+        self.teller.is_asked(overseen.asks_for_spans);
         self.renderer.peeks_at(overseen.peeks_at);
 
         if let Some(text) = &overseen.copies {
@@ -1046,6 +1090,8 @@ impl Session {
                 }
 
                 if !in_settings {
+                    let _plays = span("play the game");
+
                     playing.follow(&overseen.heard, area, passed, &|key| {
                         self.window.typed_by(key)
                     });
@@ -1206,6 +1252,7 @@ impl Session {
         self.keeps_the_screen_lit_while_played();
         self.grants()?;
         crashes::a_frame_passed();
+        self.ends_a_frame();
 
         Ok(Step::Drew(drawn))
     }

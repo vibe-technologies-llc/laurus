@@ -11,6 +11,7 @@ use bevy_ecs::world::World as Entities;
 use glam::{DVec3, Mat3, Vec3};
 use laurus_asset::{Follows, Library, Light, Made, Model, Rig, Wanted};
 use laurus_color::{Chromaticity, Primaries};
+use laurus_core::span;
 use laurus_physics::{Cast, Form, Forms, Piece, Solid};
 use laurus_platform::Size;
 use laurus_render::{
@@ -633,6 +634,12 @@ fn pieces_of(model: &Model) -> Vec<Piece> {
     pieces
 }
 
+impl Models {
+    pub fn bytes_of_motions(&self) -> u64 {
+        self.rigs.bytes() as u64
+    }
+}
+
 fn bytes_of_meshes(model: &Model) -> u64 {
     model
         .meshes
@@ -1214,7 +1221,11 @@ impl Models {
 
         let sent = Builder::new()
             .name(BRINGS_A_MODEL.to_owned())
-            .spawn(move || bringer.bring(&need, loader))
+            .spawn(move || {
+                let _brings = span("bring a model");
+
+                bringer.bring(&need, loader)
+            })
             .map_err(|source| Error::NoThreadToReadOn { source });
 
         match sent {

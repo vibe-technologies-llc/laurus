@@ -36,6 +36,31 @@ pub enum Holding {
     Stretches,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum HeldFor {
+    Textures,
+    Meshes,
+    Structures,
+    TheFrame,
+    Apart,
+    Tables,
+    HandedOver,
+    Staging,
+}
+
+impl HeldFor {
+    pub const ALL: [Self; 8] = [
+        Self::Textures,
+        Self::Meshes,
+        Self::Structures,
+        Self::TheFrame,
+        Self::Apart,
+        Self::Tables,
+        Self::HandedOver,
+        Self::Staging,
+    ];
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct MemoryUse {
     pub reserved: u64,
@@ -137,7 +162,11 @@ impl Stretch {
             kinds: 1 << kind,
             alone: None,
         };
-        let held = device.hold(needed, Memory::OnTheDevice, Holding::Stretches)?;
+        let held = device.hold(
+            needed,
+            Memory::OnTheDevice,
+            (Holding::Stretches, HeldFor::TheFrame),
+        )?;
 
         Ok(Self {
             raw: held.raw(),
@@ -214,17 +243,24 @@ pub struct Held {
     block: usize,
     span: Span,
     alignment: u64,
+    held_for: HeldFor,
     raw: vk::DeviceMemory,
     mapped: Option<Mapped>,
 }
 
 impl Held {
-    fn within(index: usize, block: &Block, span: Span, alignment: u64) -> Self {
+    fn within(
+        index: usize,
+        block: &Block,
+        span: Span,
+        (alignment, held_for): (u64, HeldFor),
+    ) -> Self {
         let offset = usize::try_from(span.offset()).unwrap_or(usize::MAX);
 
         Self {
             block: index,
             alignment,
+            held_for,
             raw: block.raw,
             mapped: block
                 .mapped
@@ -253,6 +289,7 @@ impl Held {
 
 pub struct Allocator {
     blocks: Vec<Option<Block>>,
+    held: [u64; HeldFor::ALL.len()],
     offered: vk::PhysicalDeviceMemoryProperties,
 }
 
@@ -288,6 +325,7 @@ impl Allocator {
     pub const fn new(offered: vk::PhysicalDeviceMemoryProperties) -> Self {
         Self {
             blocks: Vec::new(),
+            held: [0; HeldFor::ALL.len()],
             offered,
         }
     }
@@ -301,6 +339,10 @@ impl Allocator {
                 reserved: sum.reserved + block.bytes,
                 used: sum.used + block.bytes - block.spans.free_bytes(),
             })
+    }
+
+    pub fn held(&self) -> [(HeldFor, u64); HeldFor::ALL.len()] {
+        HeldFor::ALL.map(|held_for| (held_for, self.held[held_for as usize]))
     }
 
     pub fn kept_empty(&self) -> u64 {
@@ -358,18 +400,22 @@ impl Allocator {
         device: &ash::Device,
         needed: Needed,
         wanted: Memory,
-        holding: Holding,
+        (holding, held_for): (Holding, HeldFor),
     ) -> Result<Held> {
         let mut held = Err(Error::NoMemoryOfTheKind { wanted });
 
         for properties in wanted.in_order_of_preference() {
             if let Some(kind) = kind_of(&self.offered, needed.kinds, properties) {
-                held = self.held_in(device, needed, kind, wanted, holding);
+                held = self.held_in(device, needed, kind, wanted, (holding, held_for));
 
                 if held.is_ok() {
                     break;
                 }
             }
+        }
+
+        if let Ok(held) = &held {
+            self.held[held_for as usize] += held.span.bytes();
         }
 
         held
@@ -381,7 +427,7 @@ impl Allocator {
         needed: Needed,
         kind: u32,
         wanted: Memory,
-        holding: Holding,
+        (holding, held_for): (Holding, HeldFor),
     ) -> Result<Held> {
         let already = self
             .blocks
@@ -396,12 +442,17 @@ impl Allocator {
 
                 block.emptied = None;
 
-                Some(Held::within(index, block, span, needed.alignment))
+                Some(Held::within(
+                    index,
+                    block,
+                    span,
+                    (needed.alignment, held_for),
+                ))
             });
 
         match already {
             Some(held) => Ok(held),
-            None => self.reserved(device, needed, kind, wanted, holding),
+            None => self.reserved(device, needed, kind, wanted, (holding, held_for)),
         }
     }
 
@@ -411,7 +462,7 @@ impl Allocator {
         needed: Needed,
         kind: u32,
         wanted: Memory,
-        holding: Holding,
+        (holding, held_for): (Holding, HeldFor),
     ) -> Result<Held> {
         let bytes = match needed.alone {
             Some(_) => needed.size,
@@ -478,7 +529,7 @@ impl Allocator {
             .position(Option::is_none)
             .unwrap_or(self.blocks.len());
 
-        let held = Held::within(index, &block, first, needed.alignment);
+        let held = Held::within(index, &block, first, (needed.alignment, held_for));
 
         if index == self.blocks.len() {
             self.blocks.push(Some(block));
@@ -490,6 +541,8 @@ impl Allocator {
     }
 
     pub fn give_back(&mut self, device: &ash::Device, held: Held) {
+        self.held[held.held_for as usize] -= held.span.bytes();
+
         let Some(slot) = self.blocks.get_mut(held.block) else {
             return;
         };
@@ -646,11 +699,11 @@ impl Buffer {
         device: &Arc<device::Shared>,
         bytes: u64,
         usage: vk::BufferUsageFlags,
-        wanted: Memory,
+        (wanted, held_for): (Memory, HeldFor),
     ) -> Result<Self> {
         let (mut buffer, needed) =
             Self::unbound(device, bytes, usage, vk::BufferCreateFlags::empty())?;
-        let held = device.hold(needed.into(), wanted, Holding::Buffers)?;
+        let held = device.hold(needed.into(), wanted, (Holding::Buffers, held_for))?;
 
         let bound = unsafe {
             device
@@ -825,16 +878,17 @@ impl Image {
         format: Format,
         extent: vk::Extent2D,
         usage: vk::ImageUsageFlags,
+        held_for: HeldFor,
     ) -> Result<Self> {
-        Self::with_levels(device, format, extent, 1, usage)
+        Self::with_levels(device, format, (extent, 1), usage, held_for)
     }
 
     pub fn with_levels(
         device: &Arc<device::Shared>,
         format: Format,
-        extent: vk::Extent2D,
-        levels: u32,
+        (extent, levels): (vk::Extent2D, u32),
         usage: vk::ImageUsageFlags,
+        held_for: HeldFor,
     ) -> Result<Self> {
         is_no_larger_than_is_drawn(device, extent)?;
 
@@ -850,7 +904,7 @@ impl Image {
         let mut image = Self::unbound(device, &asked)?;
 
         let needed = Needed::by(device.raw(), image.raw);
-        let held = device.hold(needed, Memory::OnTheDevice, Holding::Images)?;
+        let held = device.hold(needed, Memory::OnTheDevice, (Holding::Images, held_for))?;
         let bound = unsafe {
             device
                 .raw()

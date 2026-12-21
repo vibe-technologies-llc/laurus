@@ -10,6 +10,8 @@ use std::{
     },
 };
 
+use laurus_core::span;
+
 pub use crate::library::sweep::{Stale, Swept, Why};
 use crate::{
     error::{Error, Result},
@@ -123,6 +125,12 @@ pub(crate) fn portrait_in(png: &[u8]) -> Result<Picture> {
     }
 
     Ok(picture)
+}
+
+fn cooked_texture(source: &[u8], role: Role) -> Result<Texture> {
+    let _cooks = span("cook a texture");
+
+    Texture::from_source(source, role)
 }
 
 impl Library {
@@ -272,7 +280,7 @@ impl Library {
                 name,
                 made: Made::JustNow,
                 tidied: None,
-                it: Texture::from_source(&source, role)?,
+                it: cooked_texture(&source, role)?,
             },
         };
 
@@ -292,7 +300,7 @@ impl Library {
             return Ok(Cooked::before(name, it));
         }
 
-        let it = Texture::from_source(source, role)?;
+        let it = cooked_texture(source, role)?;
 
         TEXTURES.keeps(&self.path_of_texture(&name), &it.packed())?;
 
@@ -325,7 +333,11 @@ impl Library {
             }
         }
 
-        let (it, tidied) = make()?;
+        let (it, tidied) = {
+            let _cooks = span("cook a model");
+
+            make()?
+        };
 
         MODELS.keeps(&path, &it.packed())?;
 

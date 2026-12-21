@@ -156,6 +156,10 @@ impl Heights {
         self.0.differs_from(u16::MAX)
     }
 
+    pub fn bytes(&self) -> usize {
+        self.0.bytes()
+    }
+
     pub fn bytes_apart(&self, other: &Self) -> usize {
         self.0.bytes_apart(&other.0)
     }

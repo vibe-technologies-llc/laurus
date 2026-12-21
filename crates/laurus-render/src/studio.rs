@@ -5,9 +5,11 @@ use std::{
 };
 
 use laurus_color::ImageDescription;
+use laurus_core::span;
 use laurus_platform::Size;
 use laurus_vk::{
-    Account, Brand, Canvas, Format, Graph, Model, Pipeline, Recorder, Spot, Timed, Upscaler,
+    Account, Brand, Canvas, Format, Graph, Measured, Model, Pipeline, Recorder, Spot, Timed,
+    Upscaler,
 };
 
 use crate::{
@@ -46,6 +48,7 @@ pub struct Studio {
     shown_underneath: Pipeline,
     peeks_at: Option<Spot>,
     waited: Duration,
+    run: u64,
     sent: u32,
     lamps: Option<LampsLit>,
     particles: ParticlesDrawn,
@@ -156,6 +159,7 @@ impl Studio {
                 shown_underneath: shown_into(&light)?,
                 peeks_at: None,
                 waited: Duration::ZERO,
+                run: 0,
                 sent: 0,
                 lamps: None,
                 particles: ParticlesDrawn::default(),
@@ -390,6 +394,18 @@ impl Studio {
         })
     }
 
+    pub fn plays_one(&mut self, world: &World, eye: &mut Eye, shot: &Shot<'_>) -> Result<u64> {
+        let _draws = span("draw the frame");
+
+        self.lit_once(world, eye, shot, false)?;
+
+        Ok(self.run)
+    }
+
+    pub const fn measured(&self) -> &Measured {
+        self.recorder.measured()
+    }
+
     pub fn screens(
         &mut self,
         footage: &Footage,
@@ -466,6 +482,7 @@ impl Studio {
         let ran = self.recorder.run(graph)?;
 
         self.waited = ran.waited();
+        self.run = ran.run();
         self.sent = readied.sent.count();
         self.lamps = readied.lamps_lit();
         self.particles = readied.particles;

@@ -20,7 +20,7 @@ use bevy_ecs::{
 };
 use glam::{DVec3, Mat3, Vec2, Vec3};
 use laurus_asset::{Library, Role, Texture, Wanted};
-use laurus_core::{Besides, Filter};
+use laurus_core::{Besides, Filter, span};
 use laurus_platform::Size;
 use laurus_render::{
     ColoursIn, Cut, Finish, Loader, Material, MaterialId, MeshId, Parcel, ParcelId, Placing, Shape,
@@ -862,7 +862,13 @@ impl Sprites {
                     },
                 };
 
-                move || SOON.do_it(|| dresser.brings(&need, loader))
+                move || {
+                    SOON.do_it(|| {
+                        let _brings = span("bring a sprite");
+
+                        dresser.brings(&need, loader)
+                    })
+                }
             })
             .map_err(|source| Error::NoThreadToReadOn { source });
 

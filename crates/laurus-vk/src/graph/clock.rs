@@ -1,10 +1,14 @@
-use std::{sync::Arc, time::Duration};
+use std::{
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 use ash::vk;
 
 use crate::{
     device,
     error::{Op, Result},
+    timepiece::Ticked,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -13,10 +17,18 @@ pub struct Timed {
     pub took: Duration,
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Measured {
+    pub run: u64,
+    pub began: Option<Instant>,
+    pub passes: Vec<Timed>,
+}
+
 pub struct Clock {
     marks: vk::QueryPool,
     room: u32,
     passes: Vec<&'static str>,
+    run: u64,
     device: Arc<device::Shared>,
 }
 
@@ -39,12 +51,14 @@ impl Clock {
             marks: vk::QueryPool::null(),
             room: 0,
             passes: Vec::new(),
+            run: 0,
             device: Arc::clone(device),
         }
     }
 
-    pub fn starts(&mut self, commands: vk::CommandBuffer, passes: usize) -> Result<()> {
+    pub fn starts(&mut self, commands: vk::CommandBuffer, passes: usize, run: u64) -> Result<()> {
         self.passes.clear();
+        self.run = run;
 
         if self.device.limits().timestamp_compute_and_graphics == vk::FALSE {
             return Ok(());
@@ -96,11 +110,17 @@ impl Clock {
         self.passes.push(pass);
     }
 
-    pub fn read(&self) -> Result<Vec<Timed>> {
+    pub fn read(&self, now: Option<Ticked>) -> Result<Measured> {
+        let nothing = Measured {
+            run: self.run,
+            ..Measured::default()
+        };
+
         if self.passes.is_empty() {
-            return Ok(Vec::new());
+            return Ok(nothing);
         }
 
+        let nanos_a_tick = f64::from(self.device.limits().timestamp_period);
         let mut marks = vec![0_u64; self.passes.len() + 1];
 
         let read = unsafe {
@@ -113,12 +133,12 @@ impl Clock {
         };
 
         match read {
-            Ok(()) => Ok(between(
-                &marks,
-                &self.passes,
-                f64::from(self.device.limits().timestamp_period),
-            )),
-            Err(vk::Result::NOT_READY) => Ok(Vec::new()),
+            Ok(()) => Ok(Measured {
+                run: self.run,
+                began: now.and_then(|now| now.when(marks[0], nanos_a_tick)),
+                passes: between(&marks, &self.passes, nanos_a_tick),
+            }),
+            Err(vk::Result::NOT_READY) => Ok(nothing),
             Err(why) => Err(Op::ReadingAQueryPool.failed()(why)),
         }
     }

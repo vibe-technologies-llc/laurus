@@ -29,7 +29,7 @@ pub enum Error {
     #[error("no pass of a frame of it writes {word}, or it is no picture")]
     NoSuchPicture { word: String },
     #[error(
-        "{word} is not a pane: entities, view, scripts, parts, files, git, messages, costs, graph, packs, free or motion"
+        "{word} is not a pane: entities, view, scripts, parts, files, git, messages, costs, graph, profiler, packs, free or motion"
     )]
     NoSuchPane { word: String },
     #[error("{word} is no language laurus knows; one is said by its code, as en or ar")]

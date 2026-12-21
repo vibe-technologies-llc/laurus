@@ -10,6 +10,7 @@ use egui::{
 };
 use egui_tiles::Tile;
 use glam::DVec3;
+use laurus_core::span;
 use laurus_platform::{Button as PointerButton, Event, Framing, Key, Position, Press, Size, Steer};
 use laurus_render::{Account, Area, Aspect, Exposure, Overlay, Room, View};
 use laurus_runtime::{
@@ -1296,6 +1297,11 @@ impl Editor {
             .costs
             .hears(around.timed, around.culled, around.rays);
         self.panels.graph.hears(around.account);
+        self.panels.profiler.counts(
+            around.gpu,
+            around.watched.as_ref().map(|watched| &*watched.stage),
+            around.passed,
+        );
 
         let told = Told {
             fraction_of_a_second: self.seconds_a_frame,
@@ -1331,6 +1337,7 @@ impl Editor {
 
         panels.viewport.is_shown = false;
         panels.graph.is_shown = false;
+        panels.profiler.is_shown = false;
         panels.costs.is_shown = false;
         panels.git.is_shown = false;
         panels.motion.is_shown = false;
@@ -1426,6 +1433,7 @@ impl Editor {
 impl Overseer for Editor {
     fn oversees(&mut self, mut around: Around<'_>) -> laurus_runtime::Result<Oversight> {
         around.points_a_pixel /= self.memory.scale();
+        self.panels.profiler.hears(around.told.take());
 
         let preview = self.memory.preview();
 
@@ -1536,6 +1544,7 @@ impl Overseer for Editor {
             && let Some(document) = &mut self.bench.document
             && let Some(changed) = document.take_what_changed()
         {
+            let _changing = span("change the scene");
             let followed = watched
                 .stage
                 .change(document.scene(), &changed.entities, changed.whole)
@@ -1612,6 +1621,7 @@ impl Overseer for Editor {
             asks_what_is_at: self.panels.viewport.asks_what_is_at(pixels_a_point),
             asks_for_an_account: self.panels.graph.is_shown,
             asks_for_rays: self.panels.costs.is_shown,
+            asks_for_spans: self.panels.profiler.asks_for_spans(),
             asks_for_a_snapshot: mem::take(&mut self.snaps),
             peeks_at: self.panels.graph.peeks_at(),
             copies: self.face.take_what_was_copied(),

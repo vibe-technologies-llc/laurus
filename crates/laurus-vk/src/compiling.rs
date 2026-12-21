@@ -8,6 +8,7 @@ use std::{
     thread::{Builder, JoinHandle},
 };
 
+use laurus_core::span;
 use parking_lot::Mutex;
 use rayon::prelude::*;
 
@@ -93,7 +94,11 @@ impl Behind {
 
         let compiles = Builder::new()
             .name(COMPILES_BEHIND.to_owned())
-            .spawn(move || compiles(&heeded))
+            .spawn(move || {
+                let _compiles = span("compile pipelines");
+
+                compiles(&heeded)
+            })
             .map_err(|source| Error::NoThreadToCompileOn { source })?;
 
         Ok(Self {

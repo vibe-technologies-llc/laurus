@@ -3275,6 +3275,10 @@ version = "0.1.0"
 [[package]]
 name = "laurus-core"
 version = "0.1.0"
+dependencies = [
+ "parking_lot 0.13.0",
+ "rtrb",
+]
 
 [[package]]
 name = "laurus-editor"
@@ -3286,6 +3290,7 @@ dependencies = [
  "glam 0.34.4",
  "laurus-asset",
  "laurus-color",
+ "laurus-core",
  "laurus-fetch",
  "laurus-fuzz",
  "laurus-git",

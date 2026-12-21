@@ -10,6 +10,7 @@ use bevy_ecs::{
     system::ScheduleSystem,
     world::{Mut, World},
 };
+use laurus_core::span;
 use laurus_input::{Context, Controls, Input};
 use laurus_interface::{
     Bar, Button, Field, Follows, Interface, Label, Language, Panel, Picture, Scrolls, Slider,
@@ -74,6 +75,7 @@ use crate::{
     sound::{Sound, engine::Engine},
     speech::{self, LastHeard, is_spoken_as_asked, scripts_hear_the_language},
     sprites::{self, flipbooks_show, flipbooks_turn},
+    systems::Tells,
     verbs::{PointerHeldBy, SCRIPTED, VERBS, scripts_feel_what_touches},
     walk::{FLYING, flying},
 };
@@ -338,7 +340,7 @@ impl Default for Game {
             )
                 .chain(),
         );
-        fixed.add_systems(remembers_where_it_was.in_set(BeforeAStep));
+        fixed.add_systems(remembers_where_it_was.told().in_set(BeforeAStep));
         fixed.add_systems(
             (
                 bodies_take_their_places,
@@ -353,11 +355,12 @@ impl Default for Game {
                 joints_break,
                 walkers_walk,
             )
+                .told()
                 .chain()
                 .in_set(Fixed::Collide),
         );
-        fixed.add_systems(figures_go_limp.in_set(Limp::Falls));
-        fixed.add_systems(limp_figures_lie_and_rise.in_set(Limp::Lies));
+        fixed.add_systems(figures_go_limp.told().in_set(Limp::Falls));
+        fixed.add_systems(limp_figures_lie_and_rise.told().in_set(Limp::Lies));
         fixed.add_systems(
             (
                 people_get_in_and_out,
@@ -367,12 +370,14 @@ impl Default for Game {
                 agents_go,
                 the_driver_drives,
             )
+                .told()
                 .chain()
                 .in_set(Fixed::Decide),
         );
-        fixed.add_systems(flipbooks_turn.in_set(Fixed::Step));
+        fixed.add_systems(flipbooks_turn.told().in_set(Fixed::Step));
         fixed.add_systems(
             (tiles_are_laid, particles_let_go)
+                .told()
                 .chain()
                 .in_set(Fixed::Answer),
         );
@@ -386,15 +391,17 @@ impl Default for Game {
                 eyes_go_down_and_up,
                 the_driver_feels_the_road,
             )
+                .told()
                 .chain()
                 .in_set(Phase::Sense),
         );
         fixed.add_systems(
             (minds_are_heard, scripts_each_step)
+                .told()
                 .chain()
                 .in_set(Scripted::Decides),
         );
-        fixed.add_systems(scripts_feel_what_touches.in_set(Scripted::Answers));
+        fixed.add_systems(scripts_feel_what_touches.told().in_set(Scripted::Answers));
         frame.add_systems(
             (
                 scripts_hear_the_language,
@@ -403,6 +410,7 @@ impl Default for Game {
                 scripts_hear,
                 scripts_each_frame,
             )
+                .told()
                 .chain()
                 .in_set(Scripted::Thinks),
         );
@@ -417,11 +425,13 @@ impl Default for Game {
                 the_interface_eases,
                 what_is_let_go_goes,
             )
+                .told()
                 .chain()
                 .in_set(Phase::Settle),
         );
         frame.add_systems(
             (limp_figures_are_posed, motions_go_on, figures_are_glimpsed)
+                .told()
                 .chain()
                 .in_set(Moving),
         );
@@ -434,6 +444,7 @@ impl Default for Game {
                 particles_hold_still,
                 far_regions_fade,
             )
+                .told()
                 .chain(),
         );
 
@@ -460,28 +471,32 @@ impl Game {
         Ok(game)
     }
 
-    pub fn once<M>(&mut self, systems: impl IntoScheduleConfigs<ScheduleSystem, M>) -> &mut Self {
-        self.once.add_systems(systems);
+    pub fn once<M, N, S>(&mut self, systems: S) -> &mut Self
+    where
+        S: Tells<M>,
+        S::Told: IntoScheduleConfigs<ScheduleSystem, N>,
+    {
+        self.once.add_systems(systems.told());
         self
     }
 
-    pub fn every_frame<M>(
-        &mut self,
-        phase: Phase,
-        systems: impl IntoScheduleConfigs<ScheduleSystem, M>,
-    ) -> &mut Self {
-        let systems: ScheduleConfigs<ScheduleSystem> = systems.into_configs();
+    pub fn every_frame<M, N, S>(&mut self, phase: Phase, systems: S) -> &mut Self
+    where
+        S: Tells<M>,
+        S::Told: IntoScheduleConfigs<ScheduleSystem, N>,
+    {
+        let systems: ScheduleConfigs<ScheduleSystem> = systems.told().into_configs();
 
         self.frame.add_systems(systems.in_set(phase));
         self
     }
 
-    pub fn every_step<M>(
-        &mut self,
-        phase: Fixed,
-        systems: impl IntoScheduleConfigs<ScheduleSystem, M>,
-    ) -> &mut Self {
-        let systems: ScheduleConfigs<ScheduleSystem> = systems.into_configs();
+    pub fn every_step<M, N, S>(&mut self, phase: Fixed, systems: S) -> &mut Self
+    where
+        S: Tells<M>,
+        S::Told: IntoScheduleConfigs<ScheduleSystem, N>,
+    {
+        let systems: ScheduleConfigs<ScheduleSystem> = systems.told().into_configs();
 
         self.fixed.add_systems(systems.in_set(phase));
         self
@@ -545,7 +560,13 @@ impl Game {
         let asked = self.world.resource_mut::<Bound>().0.since_the_last_frame();
 
         self.world.resource_mut::<Asked>().0 = asked;
-        self.still.run(&mut self.world);
+
+        {
+            let _stands = span("stand the scene still");
+
+            self.still.run(&mut self.world);
+        }
+
         self.world.clear_trackers();
     }
 
@@ -629,7 +650,13 @@ impl Game {
 
             self.left_over = left;
             self.world.resource_mut::<Asked>().0 = asked.clone();
-            self.fixed.run(&mut self.world);
+
+            {
+                let _steps = span("take a fixed step");
+
+                self.fixed.run(&mut self.world);
+            }
+
             self.world.resource_mut::<Clock>().steps += 1;
             steps.push(asked);
         }
@@ -649,7 +676,13 @@ impl Game {
         clock.share_of_a_step = self.left_over.div_duration_f32(STEP).min(1.0);
 
         self.world.resource_mut::<Asked>().0 = frame.clone();
-        self.frame.run(&mut self.world);
+
+        {
+            let _follows = span("bring the game up to the frame");
+
+            self.frame.run(&mut self.world);
+        }
+
         PointerHeldBy::release_if_gone(&mut self.world);
         self.world.resource_mut::<Pointing>().has_moved = false;
 

@@ -7,6 +7,7 @@ use std::{
 };
 
 use laurus_asset::{decoded, files};
+use laurus_core::span;
 use laurus_platform::Size;
 
 use crate::{
@@ -168,6 +169,7 @@ impl Bringing {
         self.coming += 1;
 
         rayon::spawn(move || {
+            let _reads = span("read a picture");
             let picture = kept_at
                 .map_or_else(|| roots.found(&file), Ok)
                 .and_then(|path| Levels::read(path, Most::OF_AN_INTERFACE));

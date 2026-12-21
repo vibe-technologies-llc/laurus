@@ -2,8 +2,8 @@ use std::{ffi::CStr, path::Path};
 
 use laurus_platform::Window;
 use laurus_vk::{
-    Behind, Brand, Complaints, Description, Device, Instance, MemoryUse, Room, Surface, Validation,
-    Vendor,
+    Behind, Brand, Complaints, Description, Device, HeldFor, Instance, MemoryUse, Room, Surface,
+    Validation, Vendor,
 };
 
 use crate::{error::Result, shaders};
@@ -84,6 +84,14 @@ impl Gpu {
 
     pub fn memory(&self) -> MemoryUse {
         self.device.memory()
+    }
+
+    pub fn memory_held(&self) -> [(HeldFor, u64); HeldFor::ALL.len()] {
+        self.device.memory_held()
+    }
+
+    pub fn memory_kept_empty(&self) -> u64 {
+        self.device.memory_kept_empty()
     }
 
     pub fn room(&self) -> Room {

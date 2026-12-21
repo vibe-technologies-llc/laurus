@@ -1,4 +1,4 @@
-use std::{f32::consts::TAU, sync::Arc};
+use std::{f32::consts::TAU, sync::Arc, time::Duration};
 
 use rtrb::{Consumer, Producer};
 
@@ -568,6 +568,14 @@ impl Mixer {
 
             frame.copy_from_slice(&self.now.frames[self.given][..frame.len()]);
             self.given += 1;
+        }
+    }
+
+    pub fn took(&self, took: Duration, frames: usize) {
+        if frames > 0 {
+            let lasts = frames as f32 / RATE as f32;
+
+            self.whereabouts.took(took.as_secs_f32() / lasts);
         }
     }
 

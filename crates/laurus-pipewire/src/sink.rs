@@ -9,7 +9,7 @@ use std::{
         mpsc::{self, Receiver, RecvTimeoutError},
     },
     thread::{Builder, JoinHandle},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use laurus_audio::{Mixer, RATE, Speakers};
@@ -164,6 +164,7 @@ fn fills(stream: &Stream, from: &Fills) {
     let Some(data) = buffer.datas_mut().first_mut() else {
         return;
     };
+    let began = Instant::now();
     let mut stride = 0;
     let mut filled = 0;
 
@@ -177,6 +178,7 @@ fn fills(stream: &Stream, from: &Fills) {
         let frames = if wanted == 0 { room } else { wanted.min(room) };
 
         filled = mixer.fill_bytes(&mut bytes[..frames * stride]);
+        mixer.took(began.elapsed(), filled);
     }
 
     let chunk = data.chunk_mut();

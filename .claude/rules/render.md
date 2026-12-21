@@ -1170,6 +1170,7 @@ replaced in the middle of play stalls nothing. A command buffer waits on the sam
   `an_image_no_graph_uses_any_more_is_given_back_once_its_last_frame_has_landed`).
 - **Every pass is timed by the device** between two marks (`Clock`), read without waiting when
   the flight that wrote them comes round again: `Recorder::timed` is the frame before last.
+  `Recorder::measured` says which run they were of and when it began (`profiling.md`).
 - **A graph that asks for it is accounted for** (`is_accounted_for`, `Account`): passes in the order they ran with
   what each read and wrote, as which version, through which binding and after which barrier, what was dropped and
   why (`Dropped`), and for each picture and buffer how long it lives, where it lies to the byte (`Lying`) and what shares any of

@@ -13,7 +13,7 @@ use bevy_ecs::{
 };
 use glam::{DVec3, Vec3};
 use laurus_audio::{Bands, Desk, Ears, Piece, Sounding, VoiceId};
-use laurus_core::{Besides, Coding, Corner, Grid};
+use laurus_core::{Besides, Coding, Corner, Grid, span};
 use laurus_platform::Size;
 use laurus_render::{
     ColoursIn, Finish, Footage, Gpu, Material, MeshId, ParcelId, Placing, Shape, Stillness, Texels,
@@ -484,6 +484,7 @@ impl Films {
 
                 self.held.insert(file.clone(), Held::Opening);
                 rayon::spawn(move || {
+                    let _opens = span("open a video");
                     let opened = opened_or_said(&roots, &file);
 
                     says.send((file, opened)).ok();
