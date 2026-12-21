@@ -37,12 +37,12 @@ Proof and plumbing that do not exist yet. `ROADMAP.md` explains the entries.
   `--latency low` and `usual` on a light scene and on one the device is bound by, with tearing and without, and whether its
   sleep with the present wait beside it does better than its sleep alone.
 - [S] **Tests that fail under load.** Each passes alone and fails at times when the gate runs every suite on a busy
-  machine: `pacing::a_light_frame_is_seen_two_refreshes_after_it_is_begun_while_latency_is_low_and_later_otherwise`,
-  `pacing::frames_of_a_refresh_and_a_half_are_shown_at_an_even_two_with_the_world_in_its_place`,
+  machine: `pacing::frames_of_a_refresh_and_a_half_are_shown_at_an_even_two_with_the_world_in_its_place`,
   `regions::a_region_written_again_is_followed_where_it_is_here_and_where_it_is_away`,
   `films::a_cutscene_is_shown_whole_as_it_was_made_and_a_script_hears_it_end_and_lights_a_screen` and laurus-pipewire's
   `heard::headphones_bring_both_ears_what_is_at_the_side_while_it_goes_on_playing`. Each made to hold however loaded the
-  machine is, or run in a nextest group of its own.
+  machine is, or run in a nextest group of its own. The regions test waits a fixed 700 ms for a watcher that looks every
+  250 ms and wants two looks alike before it tells, which is the likeliest place it gives.
 - [S] **Git against real remotes** (`git.md`): pull and push are held against a bare repository on disk; over SSH to a
   real host, with the person's agent, and with a credential helper asked, they have not been tried.
 - [S] **A video in a real window** (`video.md`): films are tested hosted; one played on the desktop with PipeWire's sound,

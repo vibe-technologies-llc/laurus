@@ -116,6 +116,9 @@ meters darker than the settled picture, so the numbers are worth only beside one
   move out of `UNDEFINED`, and every other move of it in that call waits for the clear. Which device the commands are for
   is set around each dispatch (`recording_for`).
   `an_image_the_upscaler_made_reads_as_nothing_once_moved_whatever_its_memory_held` fills its memory with NaN first.
+  Only the first form of the barrier call is watched, the one FSR 4.1.2 records with; a library that records the second
+  passes the clear by, and only the slats test would show it, some of the time. A library that takes its commands through
+  the same table sets the device around its dispatch as `fsr.rs` does.
 - **What validation says of AMD's own shaders is set aside by name, and only while inside a call**
   (`FAULTS_WITHIN_THE_UPSCALER`, `within_the_upscaler`). One that is not on that list is heard as ever.
 
