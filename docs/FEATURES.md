@@ -204,8 +204,6 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 - [S] **Rumble felt on real pads** (`platform.md`): an Xbox, a PlayStation and a Steam pad, for how strong each motor is.
   Only the kernel's virtual pads have been shaken.
-- [S] **Pads that claim a gamepad's buttons in the wrong order.** The kernel takes them for known, so they are
-  not offered for naming and `pads.toml` does not reach them.
 - [S] **Several at one screen, further** (`platform.md`, *Players*). Left: one at the keyboard and another with the only pad, since the
   first pad pressed is the first player's; and a `person` that says whose it is, where the first player alone leads one and a script the rest.
 - [S] **Input methods, further** (`platform.md`): the text around the caret told to them, so one can take letters back

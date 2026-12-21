@@ -221,7 +221,13 @@ impl Layout {
 
         self.text(row, &name, TYPE, INK, None);
 
-        if there.is_named {
+        if there.pad.is_known {
+            self.button(row, "Name it again", Some(250.0), Does::Name(index));
+
+            if there.is_named {
+                self.button(row, "Forget", Some(130.0), Does::Forget(index));
+            }
+        } else if there.is_named {
             self.button(row, "Name again", Some(220.0), Does::Name(index));
             self.button(row, "Forget", Some(130.0), Does::Forget(index));
         } else {
@@ -480,14 +486,28 @@ impl Menu {
         if self.page == Page::Controls {
             self.pads = stage.pads();
 
-            if !self.pads.is_empty() {
+            for (heading, is_known) in [
+                ("PADS UNKNOWN TO THE SYSTEM", false),
+                ("PADS THE SYSTEM KNOWS", true),
+            ] {
+                let those = || {
+                    self.pads
+                        .iter()
+                        .enumerate()
+                        .filter(move |(_, there)| there.pad.is_known == is_known)
+                };
+
+                if those().next().is_none() {
+                    continue;
+                }
+
                 let row = layout.row(self.list, 46.0);
 
-                layout.text(row, "PADS UNKNOWN TO THE SYSTEM", 22.0, BLUE, None);
-            }
+                layout.text(row, heading, 22.0, BLUE, None);
 
-            for (index, there) in self.pads.iter().enumerate() {
-                layout.pad(self.list, there, index);
+                for (index, there) in those() {
+                    layout.pad(self.list, there, index);
+                }
             }
         }
 
@@ -816,6 +836,10 @@ mod tests {
     }
 
     fn opened(named: &str) -> Option<(Scratch, Gpu, Seen)> {
+        opened_with(named, false)
+    }
+
+    fn opened_with(named: &str, is_known: bool) -> Option<(Scratch, Gpu, Seen)> {
         if env::var("LAURUS_GPU").as_deref() == Ok("skip") {
             return None;
         }
@@ -840,6 +864,7 @@ mod tests {
         assert!(stage.pads_are_there(&[WiredPad {
             model: MODEL,
             name: "USB Gamepad".to_owned(),
+            is_known,
         }]));
         assert!(stage.take_what_pads_were_named().is_some());
 
@@ -912,6 +937,52 @@ mod tests {
         );
         assert!(written.contains("USB Gamepad"), "{written}");
         assert!(seen.stage.pads()[0].is_named);
+    }
+
+    #[test]
+    fn a_pad_that_is_known_is_named_again_and_forgotten_from_the_controls_page() {
+        let Some((scratch, _gpu, mut seen)) = opened_with("known", true) else {
+            return;
+        };
+
+        seen.taps(&[Key::ArrowDown, Key::ArrowRight, Key::ArrowRight, Key::Enter]);
+        seen.taps(&[Key::ArrowDown, Key::Enter]);
+
+        assert!(seen.menu.naming.is_some());
+
+        seen.strikes(Wire::Button { number: 290 });
+
+        while seen.menu.naming.is_some() {
+            seen.taps(&[Key::Space]);
+        }
+
+        let wirings = seen
+            .stage
+            .take_what_pads_were_named()
+            .expect("what it was named");
+        let written = fs::read_to_string(scratch.0.join("settings/pads.toml")).expect("a file");
+
+        assert_eq!(
+            wirings[&MODEL],
+            [(
+                PadPart::Button(PadButton::South),
+                Wire::Button { number: 290 }
+            )]
+            .into()
+        );
+        assert!(written.contains("USB Gamepad"), "{written}");
+        assert!(seen.stage.pads()[0].is_named);
+        assert!(seen.stage.pads()[0].pad.is_known);
+
+        seen.taps(&[Key::ArrowRight, Key::Enter]);
+
+        assert_eq!(seen.stage.take_what_pads_were_named(), Some([].into()));
+        assert!(!seen.stage.pads()[0].is_named);
+        assert!(
+            !fs::read_to_string(scratch.0.join("settings/pads.toml"))
+                .expect("a file")
+                .contains("USB Gamepad")
+        );
     }
 
     impl Seen {

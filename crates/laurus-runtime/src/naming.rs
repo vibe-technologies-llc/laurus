@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 use laurus_input::{NamedPad, Source};
 use laurus_platform::{Event, Key, PadButton, PadPart, Press, Side, Way, Wire, WiredPad, Wiring};
 
-use crate::settings::{Change, opens};
+use crate::settings::Change;
 
 const fn button(button: PadButton) -> PadPart {
     PadPart::Button(button)
@@ -239,9 +239,7 @@ impl Naming {
                 } => self.goes_back(),
 
                 ref event => match Source::struck(event) {
-                    Some(source) if opens(source) || source == Source::Key(Key::Escape) => {
-                        Heard::GivenUp
-                    }
+                    Some(Source::Key(Key::F10 | Key::Escape)) => Heard::GivenUp,
 
                     _ => Heard::Nothing,
                 },
@@ -278,6 +276,7 @@ mod tests {
         Naming::of(WiredPad {
             model: MODEL,
             name: "A pad".to_owned(),
+            is_known: false,
         })
     }
 
@@ -433,5 +432,26 @@ mod tests {
             naming.heard(&[struck(Key::Space)]),
             Heard::GivenUp
         ));
+    }
+
+    #[test]
+    fn a_pad_button_the_driver_calls_guide_is_an_answer_and_does_not_give_up_the_naming() {
+        let mut naming = naming();
+
+        skips_to(&mut naming, "Press Guide, the button in the middle");
+
+        assert!(matches!(
+            naming.heard(&[Event::PadButton {
+                pad: PadId(1),
+                button: PadButton::Guide,
+                press: Press::Pressed,
+            }]),
+            Heard::Nothing
+        ));
+        assert!(matches!(
+            naming.heard(&tapped(Wire::Button { number: 316 })),
+            Heard::AsksForTheNext
+        ));
+        assert!(matches!(naming.heard(&[struck(Key::F10)]), Heard::GivenUp));
     }
 }

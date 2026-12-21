@@ -82,6 +82,7 @@ pub struct PadModel {
 pub struct WiredPad {
     pub model: PadModel,
     pub name: String,
+    pub is_known: bool,
 }
 
 pub type Wiring = BTreeMap<PadPart, Wire>;

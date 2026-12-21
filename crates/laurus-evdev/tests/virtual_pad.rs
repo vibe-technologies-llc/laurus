@@ -16,6 +16,7 @@ use evdev::{
 use laurus_evdev::Pads;
 use laurus_platform::{
     Event, Gamepads as _, PadButton, PadId, PadModel, PadPart, Press, Rumble, Side, Wire, Wiring,
+    Wirings,
 };
 
 const ASKED_FOR: &str = "LAURUS_VIRTUAL_PAD";
@@ -26,6 +27,11 @@ const A_SLOW_ANSWER: Duration = Duration::from_millis(400);
 const WIRED: PadModel = PadModel {
     vendor: 0x1209,
     product: 0xfff1,
+    version: 1,
+};
+const KNOWN: PadModel = PadModel {
+    vendor: 0x1209,
+    product: 0xfff4,
     version: 1,
 };
 
@@ -451,6 +457,82 @@ fn a_pad_the_kernel_does_not_know_is_asked_about_and_heard_once_it_is_named() {
     assert!(events.contains(&Event::PadCame { pad }), "{events:?}");
     assert!(!events.contains(&Event::PadGone { pad }), "{events:?}");
     assert!(pads.wired().iter().any(|pad| pad.model == WIRED));
+}
+
+fn is_wired_by(wire: Wire) -> impl Fn(&Event) -> bool {
+    move |event| {
+        matches!(
+            event,
+            Event::PadWired { model: KNOWN, wire: struck, press: Press::Pressed, .. } if *struck == wire
+        )
+    }
+}
+
+fn pressed_by_tapping(pads: &mut Pads, device: &mut VirtualDevice, code: KeyCode) -> bool {
+    let mut events = Vec::new();
+
+    for _ in 0..4 {
+        emits(device, code);
+        sleep(Duration::from_millis(50));
+        pads.pump(true, &mut events);
+    }
+
+    events.iter().any(is_pressed)
+}
+
+#[test]
+fn a_pad_the_kernel_knows_is_read_by_what_a_person_named_and_by_the_drivers_once_forgotten() {
+    let Some(_turn) = alone_with_the_pads() else {
+        return;
+    };
+
+    let drivers = KeyCode::BTN_SOUTH;
+    let persons = KeyCode::BTN_EAST;
+    let mut pads = Pads::default();
+
+    let mut device = pad_with(&[drivers, persons], KNOWN, false);
+
+    let pad = pressed_on(&mut pads, || emits(&mut device, drivers));
+
+    assert!(
+        pads.wired()
+            .iter()
+            .any(|pad| pad.model == KNOWN && pad.is_known)
+    );
+    assert!(!pressed_by_tapping(&mut pads, &mut device, persons));
+
+    let mut events = Vec::new();
+
+    emits(&mut device, persons);
+    sleep(Duration::from_millis(50));
+    pads.pump(true, &mut events);
+
+    assert!(
+        events
+            .iter()
+            .any(is_wired_by(Wire::Button { number: persons.0 })),
+        "{events:?}"
+    );
+
+    let named = Wiring::from([(
+        PadPart::Button(PadButton::South),
+        Wire::Button { number: persons.0 },
+    )]);
+
+    pads.are_wired_as([(KNOWN, named)].into());
+
+    assert_eq!(pressed_on(&mut pads, || emits(&mut device, persons)), pad);
+    assert!(!pressed_by_tapping(&mut pads, &mut device, drivers));
+    assert!(
+        pads.wired()
+            .iter()
+            .any(|pad| pad.model == KNOWN && pad.is_known)
+    );
+
+    pads.are_wired_as(Wirings::new());
+
+    assert_eq!(pressed_on(&mut pads, || emits(&mut device, drivers)), pad);
+    assert!(!pressed_by_tapping(&mut pads, &mut device, persons));
 }
 
 fn one_of_two(version: u16) -> VirtualDevice {

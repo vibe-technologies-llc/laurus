@@ -41,7 +41,7 @@ enum Kind {
 }
 
 enum Laid {
-    Known(Layout),
+    Known(Layout, Wires),
     Wired(Wires),
 }
 
@@ -165,9 +165,10 @@ impl Pad {
             device.physical_path(),
         ));
         let wiring = wirings.get(&model).cloned();
+        let is_known = kind == Kind::Pad;
         let mut state = PadState::default();
 
-        let laid = if kind == Kind::Pad && wiring.is_none() {
+        let laid = if is_known && wiring.is_none() {
             let layout = Layout::of(
                 Maker {
                     vendor: model.vendor,
@@ -184,11 +185,11 @@ impl Pad {
                 layout.lean(*axis, *value, &mut state);
             }
 
-            for code in held {
-                layout.press(code, true, &mut state);
+            for code in &held {
+                layout.press(*code, true, &mut state);
             }
 
-            Laid::Known(layout)
+            Laid::Known(layout, Wires::of((id, model), Wiring::new(), &leans, held))
         } else {
             let is_named = wiring.is_some();
 
@@ -215,6 +216,7 @@ impl Pad {
             about: WiredPad {
                 model,
                 name: called,
+                is_known,
             },
             rumbles,
             shaker: None,
@@ -241,12 +243,14 @@ impl Pad {
                 let (code, value) = (event.code(), event.value());
 
                 match (event.event_type(), &mut self.laid) {
-                    (EventType::KEY, Laid::Known(layout)) => {
+                    (EventType::KEY, Laid::Known(layout, wires)) => {
                         layout.press(code, value != 0, &mut self.state);
+                        wires.press(code, value != 0, events);
                     }
 
-                    (EventType::ABSOLUTE, Laid::Known(layout)) => {
+                    (EventType::ABSOLUTE, Laid::Known(layout, wires)) => {
                         layout.lean(code, value, &mut self.state);
+                        wires.lean(code, value, events);
                     }
 
                     (EventType::KEY, Laid::Wired(wires)) => {
@@ -376,12 +380,8 @@ impl Pads {
         }
     }
 
-    fn says_which_are_wired(&mut self) {
-        let wired = self
-            .pads
-            .values()
-            .filter(|pad| matches!(pad.laid, Laid::Wired(_)))
-            .map(|pad| &pad.about);
+    fn says_which_may_be_named(&mut self) {
+        let wired = self.pads.values().map(|pad| &pad.about);
         let mut each_once: Vec<WiredPad> = Vec::new();
 
         for pad in wired {
@@ -454,7 +454,7 @@ impl Gamepads for Pads {
 
         if has_looked || !gone.is_empty() {
             self.pads.retain(|name, _| !gone.contains(name));
-            self.says_which_are_wired();
+            self.says_which_may_be_named();
             self.says_who_went(events);
         }
     }

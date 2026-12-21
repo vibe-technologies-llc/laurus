@@ -948,6 +948,7 @@ fn a_pad_is_named_in_the_editor_as_it_is_in_a_game() {
             version: 3,
         },
         name: "A pad".to_owned(),
+        is_known: false,
     };
 
     driven.stage.pads_are_there(std::slice::from_ref(&pad));

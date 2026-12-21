@@ -24,8 +24,9 @@ paths:
   what it is (on Wayland, the client library's own surface object), so neither the seam nor
   the renderer names a windowing system and no raw pointer is passed between crates that
   forbid `unsafe`.
-- **Pads are behind `Gamepads`**: their events, which there are, what shakes one (`Rumble`) and those the system does not
-  know. It names no system, and knows nothing of players or of what several pads are together.
+- **Pads are behind `Gamepads`**: their events, which there are, what shakes one (`Rumble`) and which may be named
+  by the person, those the system does not know and those it does.
+  It names no system, and knows nothing of players or of what several pads are together.
 - **What the display wants and what the pixels are cross the seam as one type**, the
   `ImageDescription` of `laurus-color`: `preferred` answers what the compositor would best be
   given, `declare` says what the next picture is, and `PreferredDescriptionChanged` says the
@@ -140,7 +141,14 @@ paths:
   - One that may only be read, or has no motor, is played with and does not rumble, said once in the log.
 - **A pad the kernel has no driver for names no button**: it is a joystick of numbers and axes (`Kind`). It is `wired`, and
   says what is struck as `PadWired`, which no action hears. Once the person has named its buttons it is a pad like any
-  other, read through `Wires`. One the kernel knows is never among them.
+  other, read through `Wires`.
+  - **One the kernel knows may be named too**, since a driver may claim the buttons in the wrong order. It is read through
+    the kernel's layout until it is named, and says what is struck as `PadWired` all the while, so the naming has
+    something to hear. `wired` lists every pad there is, each model once, and `WiredPad::is_known` tells which the
+    kernel has a driver for. A known pad that is named is read through its `Wires` and only those, and one that is
+    forgotten is read through the layout again, as `are_wired_as` opens it anew under the number it had
+    (`a_pad_the_kernel_knows_is_read_by_what_a_person_named_and_by_the_drivers_once_forgotten`).
+    One nobody named is read as ever.
   - It is remembered by what it is, vendor, product and version (`PadModel`), so one plugged in elsewhere or tomorrow is
     known. `pads.toml` among the person's settings keeps them (`NamedPads`), headed and stepped as bindings are: each part
     of the pad beside a `Wire`, written `button 289` or `axis 1 less`.

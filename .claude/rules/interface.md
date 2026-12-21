@@ -30,11 +30,15 @@ the scene and neither the renderer nor a device. `interface.rs` of `laurus-runti
   `the_game_menu_takes_the_keys_and_keeps_what_was_chosen` exercises a hosted session.
 - **A page of the game's menu shows all of Graphics without a list at the size words are made** (`HIGH`), and scrolls where
   larger words need it to.
-- **Controls offers to name each pad the system does not know** (`platform.md`), and only those.
-  `Naming` walks through the pad part by part and is the same in both menus. It is told by
-  where a button is. It goes on by the keyboard alone, since the pad cannot be asked
-  (`HOW_TO_GO_ON`), and nothing is kept until the end
-  (`a_pad_that_is_not_known_is_named_from_the_controls_page`).
+- **Controls offers to name each pad the system does not know** (`platform.md`), and beside them, under a heading of
+  their own, each one it does know, with the quieter choice to name it again. `Naming` walks through the pad part by part
+  and is the same in both menus and for both kinds. It is told by where a button is. It goes on by the keyboard alone,
+  since the pad cannot be asked (`HOW_TO_GO_ON`), and nothing is kept until the end
+  (`a_pad_that_is_not_known_is_named_from_the_controls_page`). A pad that is named has `Forget` beside it, which for
+  a known one goes back to the driver's layout
+  (`a_pad_that_is_known_is_named_again_and_forgotten_from_the_controls_page`).
+  No button of a pad gives up a naming, since the driver's idea of Guide may be the very button asked for: Escape and F10 do
+  (`a_pad_button_the_driver_calls_guide_is_an_answer_and_does_not_give_up_the_naming`).
 
 ## Where things stand
 

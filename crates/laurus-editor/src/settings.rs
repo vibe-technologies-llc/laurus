@@ -452,27 +452,41 @@ impl Settings {
             return;
         }
 
-        ui.add_space(look::SPACE);
-        group(ui, "Pads unknown to the system");
+        for (heading, is_known) in [
+            ("Pads unknown to the system", false),
+            ("Pads the system knows", true),
+        ] {
+            let those: Vec<_> = pads
+                .iter()
+                .filter(|there| there.pad.is_known == is_known)
+                .collect();
 
-        for there in pads {
-            ui.horizontal_wrapped(|ui| {
-                ui.label(&there.pad.name);
+            if those.is_empty() {
+                continue;
+            }
 
-                let names = if there.is_named {
-                    "Name again"
-                } else {
-                    "Name its buttons"
-                };
+            ui.add_space(look::SPACE);
+            group(ui, heading);
 
-                if ui.button(names).clicked() {
-                    self.names(there.pad.clone());
-                }
+            for there in those {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(&there.pad.name);
 
-                if there.is_named && ui.button("Forget").clicked() {
-                    self.changes.push(Change::Wire(there.pad.model, None));
-                }
-            });
+                    let names = match (is_known, there.is_named) {
+                        (true, _) => "Name it again",
+                        (false, true) => "Name again",
+                        (false, false) => "Name its buttons",
+                    };
+
+                    if ui.button(names).clicked() {
+                        self.names(there.pad.clone());
+                    }
+
+                    if there.is_named && ui.button("Forget").clicked() {
+                        self.changes.push(Change::Wire(there.pad.model, None));
+                    }
+                });
+            }
         }
     }
 
