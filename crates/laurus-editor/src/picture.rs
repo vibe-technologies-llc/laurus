@@ -156,11 +156,14 @@ pub fn taken(
     let mut frame = 0;
 
     while frame < frames || editor.is_picturing() && began.elapsed() < LONGEST_WAITED_FOR_PICTURES {
-        if frame >= frames {
+        let holds = editor.is_fetching() && began.elapsed() < LONGEST_WAITED_FOR_PICTURES;
+
+        if holds || frame >= frames {
             thread::sleep(FRAME);
         }
 
         let heard = match frame.checked_sub(before) {
+            _ if holds => &[][..],
             Some(after) => done.get(after).map_or(&[][..], Vec::as_slice),
             None => points_at.as_slice(),
         };
@@ -240,7 +243,9 @@ pub fn taken(
             }
         }
 
-        frame += 1;
+        if !holds {
+            frame += 1;
+        }
     }
 
     let filming = if peeks_at.is_some() {

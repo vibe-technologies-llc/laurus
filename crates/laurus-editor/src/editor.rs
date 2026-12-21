@@ -239,7 +239,11 @@ impl Editor {
     }
 
     pub fn is_picturing(&self) -> bool {
-        self.panels.files.is_picturing()
+        self.panels.files.is_picturing() || self.is_fetching()
+    }
+
+    pub fn is_fetching(&self) -> bool {
+        self.panels.free.is_waiting() || self.bench.fetching.first().is_some()
     }
 
     pub const fn answers_git_at_once(&mut self) {
@@ -1442,6 +1446,7 @@ impl Overseer for Editor {
         self.bench.lets_go_of_what_is_gone();
         self.finishes_saving();
         self.finishes_exporting();
+        self.bench.takes_in_what_was_fetched();
         self.hears_of_git(around.events, around.passed);
 
         let views = around
@@ -2020,6 +2025,12 @@ fn going_on(ui: &mut Ui, bench: &Bench, told: &Told) {
         let said = format!("Copying {}  {:.0}%", copying.file, copying.share() * 100.0);
 
         look::share(ui, track, copying.share());
+        ui.add(egui::Label::new(quiet(said)).truncate());
+    } else if let Some(fetch) = bench.fetching.first() {
+        let (track, _) = ui.allocate_exact_size(TRACK, Sense::hover());
+        let said = format!("Fetching {}  {:.0}%", fetch.named, fetch.share() * 100.0);
+
+        look::share(ui, track, fetch.share());
         ui.add(egui::Label::new(quiet(said)).truncate());
     } else if let Some(deed) = bench.versions.going {
         let step = bench

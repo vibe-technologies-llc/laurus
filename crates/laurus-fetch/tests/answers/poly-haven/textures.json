@@ -1,0 +1,240 @@
+{
+ "brick_floor": {
+  "type": 1,
+  "date_published": 1529359200,
+  "name": "Brick Floor",
+  "categories": [
+   "floor",
+   "man made",
+   "dirty",
+   "outdoor",
+   "brick"
+  ],
+  "authors": {
+   "Rob Tuytel": "All"
+  },
+  "dimensions": [
+   500,
+   500
+  ],
+  "max_resolution": [
+   8192,
+   8192
+  ],
+  "tags": [
+   "herringbone",
+   "diagonal",
+   "brick",
+   "paving",
+   "repeat pattern",
+   "aged"
+  ],
+  "category_id": "fd95b70a-91f7-556e-a9d5-e1d6fe6637be",
+  "category": "Brick & Block/Clay Brick/Herringbone",
+  "attributes": {
+   "surface_use": "paving",
+   "condition": [
+    "weathered",
+    "worn",
+    "damaged"
+   ],
+   "origin": "man_made",
+   "setting": "outdoor"
+  },
+  "img_version": "1c723579",
+  "download_count": 55809,
+  "thumbnail_url": "https://cdn.polyhaven.com/asset_img/thumbs/brick_floor.png?width=256&height=256&format=webp&v=1c723579"
+ },
+ "plywood": {
+  "type": 1,
+  "tags": [
+   "clean",
+   "even",
+   "smooth",
+   "flat",
+   "continuous",
+   "consistent"
+  ],
+  "date_published": 1592792935,
+  "name": "Plywood",
+  "categories": [
+   "wood",
+   "clean",
+   "man made",
+   "natural",
+   "raw wood"
+  ],
+  "authors": {
+   "Rob Tuytel": "All"
+  },
+  "max_resolution": [
+   8192,
+   8192
+  ],
+  "dimensions": [
+   499.999940395355,
+   499.999940395355
+  ],
+  "category_id": "58eac6a9-624e-51cc-a1f1-91a5cd4f56af",
+  "category": "Wood/Engineered Wood/Plywood",
+  "attributes": {
+   "surface_use": "wall",
+   "condition": [
+    "clean"
+   ],
+   "origin": "man_made"
+  },
+  "img_version": "4fd30a5c",
+  "download_count": 736392,
+  "thumbnail_url": "https://cdn.polyhaven.com/asset_img/thumbs/plywood.png?width=256&height=256&format=webp&v=4fd30a5c"
+ },
+ "coast_sand_rocks_02": {
+  "date_published": 1646352000,
+  "name": "Coast Sand Rocks 02",
+  "type": 1,
+  "authors": {
+   "Rob Tuytel": "All"
+  },
+  "dimensions": [
+   15000,
+   15000
+  ],
+  "categories": [
+   "outdoor",
+   "natural",
+   "terrain",
+   "aerial",
+   "rock",
+   "collection: smugglers_cove"
+  ],
+  "tags": [
+   "grass",
+   "rock face",
+   "rock",
+   "moss",
+   "rough",
+   "uneven",
+   "weathered",
+   "stones",
+   "cliff",
+   "ground",
+   "seaside",
+   "coastal"
+  ],
+  "max_resolution": [
+   8192,
+   8192
+  ],
+  "category_id": "6f927474-95dd-5ec5-b756-e9299996aeee",
+  "category": "Stone/Rock & Cliffs/Coastal Rock",
+  "collections": [
+   "smugglers_cove"
+  ],
+  "attributes": {
+   "surface_use": "ground",
+   "condition": [
+    "weathered",
+    "mossy"
+   ],
+   "origin": "natural",
+   "setting": "outdoor",
+   "aerial": true
+  },
+  "img_version": "63f92b86",
+  "download_count": 552419,
+  "thumbnail_url": "https://cdn.polyhaven.com/asset_img/thumbs/coast_sand_rocks_02.png?width=256&height=256&format=webp&v=63f92b86"
+ },
+ "brown_mud_leaves_01": {
+  "date_published": 1529359200,
+  "name": "Brown Mud Leaves 01",
+  "categories": [
+   "terrain",
+   "natural",
+   "outdoor"
+  ],
+  "type": 1,
+  "tags": [
+   "grass",
+   "mud",
+   "moss",
+   "stones",
+   "orange",
+   "forest"
+  ],
+  "authors": {
+   "Rob Tuytel": "All"
+  },
+  "dimensions": [
+   1299.9998331069946,
+   1299.9998331069946
+  ],
+  "max_resolution": [
+   8192,
+   8192
+  ],
+  "category_id": "b9a51c27-1499-5f4d-b28f-0d96ef8e0319",
+  "category": "Ground & Terrain/Forest Floor/Leaf Litter",
+  "attributes": {
+   "surface_use": "ground",
+   "condition": [
+    "mossy",
+    "weathered"
+   ],
+   "origin": "natural",
+   "setting": "outdoor"
+  },
+  "img_version": "ce084bc9",
+  "download_count": 542822,
+  "thumbnail_url": "https://cdn.polyhaven.com/asset_img/thumbs/brown_mud_leaves_01.png?width=256&height=256&format=webp&v=ce084bc9"
+ },
+ "laminate_floor_02": {
+  "date_published": 1669680000,
+  "name": "Laminate Floor 02",
+  "categories": [
+   "floor",
+   "man made",
+   "indoor",
+   "clean",
+   "wood"
+  ],
+  "type": 1,
+  "info": null,
+  "authors": {
+   "Dario Barresi": "Processing",
+   "Charlotte Baglioni": "photography"
+  },
+  "tags": [
+   "even",
+   "flat",
+   "wooden",
+   "floor",
+   "laminate",
+   "smooth",
+   "tiles",
+   "brown",
+   "wood",
+   "planks"
+  ],
+  "dimensions": [
+   1699.9999284744263,
+   1700.0000476837158
+  ],
+  "max_resolution": [
+   8192,
+   8192
+  ],
+  "category_id": "acb42532-cb6a-5b57-9270-286d028f3a4c",
+  "category": "Wood/Engineered Wood/Laminate",
+  "attributes": {
+   "surface_use": "floor",
+   "origin": "man_made",
+   "setting": "indoor",
+   "condition": [
+    "clean"
+   ]
+  },
+  "img_version": "ac2f3a73",
+  "download_count": 512337,
+  "thumbnail_url": "https://cdn.polyhaven.com/asset_img/thumbs/laminate_floor_02.png?width=256&height=256&format=webp&v=ac2f3a73"
+ }
+}

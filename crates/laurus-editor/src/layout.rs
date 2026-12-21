@@ -12,11 +12,12 @@ const SHARES: &str = "shares";
 const FRONT: &str = "front";
 const DEEPEST: usize = 16;
 const LARGEST_SHARE: f32 = 1e3;
-const ADDED_LATER: [(Pane, Pane); 6] = [
+const ADDED_LATER: [(Pane, Pane); 7] = [
     (Pane::Costs, Pane::Messages),
     (Pane::Graph, Pane::Costs),
     (Pane::Git, Pane::Files),
     (Pane::Packs, Pane::Graph),
+    (Pane::Free, Pane::Packs),
     (Pane::Scripts, Pane::View),
     (Pane::Motion, Pane::Parts),
 ];
@@ -258,7 +259,7 @@ front = 0
 ";
         let in_tabs = before.replace(
             "\"messages\"]",
-            "\"messages\", \"costs\", \"graph\", \"packs\"]",
+            "\"messages\", \"costs\", \"graph\", \"packs\", \"free\"]",
         );
         let in_a_line = before.replace(
             "{ tabs = [\"files\", \"messages\"], front = 1 }]",
@@ -266,15 +267,15 @@ front = 0
         );
         let tabbed = in_a_line.replace(
             "\"messages\"]",
-            "{ tabs = [\"messages\", \"costs\", \"graph\", \"packs\"], front = 0 }]",
+            "{ tabs = [\"messages\", \"costs\", \"graph\", \"packs\", \"free\"], front = 0 }]",
         );
 
-        let before_the_last = in_tabs.replace(", \"graph\", \"packs\"", "");
+        let before_the_last = in_tabs.replace(", \"graph\", \"packs\", \"free\"", "");
         let every = before.replace(
             "\"messages\"]",
-            "\"messages\", \"costs\", \"graph\", \"git\", \"packs\"]",
+            "\"messages\", \"costs\", \"graph\", \"git\", \"packs\", \"free\"]",
         );
-        let with_git = in_tabs.replace("\"packs\"]", "\"packs\", \"git\"]");
+        let with_git = in_tabs.replace("\"free\"]", "\"free\", \"git\"]");
         let tabbed_with_git = tabbed.replace(
             "down = [\"files\",",
             "down = [{ tabs = [\"files\", \"git\"], front = 0 },",

@@ -20,6 +20,7 @@ use crate::{
     dragging::{Dragging, Refused},
     error::{Error, Result},
     exporting::Exporting,
+    fetching::{Fetching, Landed},
     files::{Files, Found, Kind},
     filing::{self, Moving, Shelves},
     handles::Tool,
@@ -112,6 +113,7 @@ pub struct Bench {
     pub bringing: Bringing,
     pub dragging: Dragging,
     pub exporting: Exporting,
+    pub fetching: Fetching,
     pub versions: Versions,
     pub answers_git_at_once: bool,
     pub asks: Vec<Ask>,
@@ -163,6 +165,7 @@ impl Bench {
             bringing: Bringing::default(),
             dragging: Dragging::default(),
             exporting: Exporting::default(),
+            fetching: Fetching::default(),
             versions: Versions::default(),
             answers_git_at_once: false,
             asks: Vec::new(),
@@ -827,6 +830,31 @@ impl Bench {
                 }
 
                 Goes::ToAFolder { .. } => {}
+            }
+        }
+    }
+
+    pub fn takes_in_what_was_fetched(&mut self) {
+        while let Some(fetched) = self.fetching.finishes() {
+            match fetched {
+                Ok(Landed { named, giver, file }) => {
+                    self.files.look_again();
+                    self.versions.looks_again();
+                    self.messages.say(
+                        Level::INFO,
+                        format!(
+                            "{named} of {} is in the project now, as {file}",
+                            giver.named()
+                        ),
+                    );
+                }
+
+                Err(Error::Fetching { named, source }) if source.is_given_up() => {
+                    self.messages
+                        .say(Level::INFO, format!("{named} is not fetched after all"));
+                }
+
+                Err(error) => self.messages.complain(&error),
             }
         }
     }

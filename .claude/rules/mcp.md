@@ -64,6 +64,7 @@ agent started is the one it speaks to and signals. No window is opened, and noth
 
 ## What is refused, and what is not said
 
+- **Nothing is fetched from the network**: the Free assets pane (`fetch.md`) is a person's alone, and no tool reaches it.
 - **A `Refusal` says what to do next**: what was not found with what is near it (`Near`), and a value that does not fit with
   what the field takes, in the words `part!` declares. A tool that could not do it answers with `isError`, which a model
   reads and mends; a protocol error is for a message or a tool that makes no sense.

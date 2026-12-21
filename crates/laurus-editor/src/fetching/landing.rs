@@ -1,0 +1,234 @@
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fs,
+    path::Path,
+};
+
+use laurus_asset::{
+    Picture, Roughness, Swatch, cut_out, decoded, links_of, rough_and_metal, write_whole,
+};
+use laurus_fetch::{Came, Form, Going, Kind, LICENCE, Map, Offer, Reach, staged};
+use laurus_runtime::MANIFEST;
+use laurus_scene::{Credit, Item, Licence, Manifest, Sort};
+
+use super::NotFetched;
+
+const MODELS: &str = "models";
+const MATERIALS: &str = "materials";
+const COLOUR_CUT_OUT: &str = "colour.png";
+const ROUGH_AND_METAL: &str = "rough_and_metal.png";
+const METRES_WHERE_NONE_ARE_SAID: [f32; 2] = [1.0; 2];
+
+type Maps = BTreeMap<Map, String>;
+
+const fn extension_of(kind: Kind) -> &'static str {
+    match kind {
+        Kind::Model => "gltf",
+        Kind::Material => "glb",
+    }
+}
+
+const fn shelf_of(kind: Kind) -> &'static str {
+    match kind {
+        Kind::Model => MODELS,
+        Kind::Material => MATERIALS,
+    }
+}
+
+fn beginning_of(offer: &Offer) -> String {
+    format!(
+        "{}/{}/{}-",
+        shelf_of(offer.kind),
+        offer.giver.word(),
+        offer.id
+    )
+}
+
+fn main_file_of(offer: &Offer) -> String {
+    format!("{}.{}", offer.id, extension_of(offer.kind))
+}
+
+fn folder_of(offer: &Offer, form: &Form) -> String {
+    format!("{}{}", beginning_of(offer), form.word())
+}
+
+pub fn file_of(offer: &Offer, form: &Form) -> String {
+    format!("{}/{}", folder_of(offer, form), main_file_of(offer))
+}
+
+fn is_a_form(word: &str) -> bool {
+    word.split_once("k-").is_some_and(|(thousands, coding)| {
+        !thousands.is_empty()
+            && thousands.bytes().all(|digit| digit.is_ascii_digit())
+            && coding.bytes().all(|letter| letter.is_ascii_lowercase())
+    })
+}
+
+pub fn any_here<'a>(files: &'a BTreeSet<String>, offer: &Offer) -> Option<&'a str> {
+    let beginning = beginning_of(offer);
+    let ending = format!("/{}", main_file_of(offer));
+
+    files
+        .range(beginning.clone()..)
+        .take_while(|file| file.starts_with(&beginning))
+        .find(|file| {
+            file[beginning.len()..]
+                .strip_suffix(&ending)
+                .is_some_and(is_a_form)
+        })
+        .map(String::as_str)
+}
+
+fn asset(source: laurus_asset::Error) -> NotFetched {
+    NotFetched::Asset { source }
+}
+
+fn picture(path: &Path) -> Result<Picture, NotFetched> {
+    let bytes = fs::read(path).map_err(|source| {
+        asset(laurus_asset::Error::Reading {
+            path: path.to_owned(),
+            source,
+        })
+    })?;
+
+    decoded(&bytes).map_err(asset)
+}
+
+fn joined(
+    folder: &Path,
+    [one, other]: [&str; 2],
+    into: &str,
+    joins: impl FnOnce(&Picture, &Picture) -> laurus_asset::Result<Vec<u8>>,
+) -> Result<(), NotFetched> {
+    let paths = [one, other].map(|file| folder.join(file));
+    let made = joins(&picture(&paths[0])?, &picture(&paths[1])?).map_err(asset)?;
+
+    for path in paths {
+        fs::remove_file(&path).map_err(|source| {
+            asset(laurus_asset::Error::Writing {
+                path: path.clone(),
+                source,
+            })
+        })?;
+    }
+
+    write_whole(&folder.join(into), &[&made]).map_err(asset)
+}
+
+fn colour_in(folder: &Path, maps: &mut Maps) -> Result<(String, bool), NotFetched> {
+    let colour = maps.remove(&Map::Colour).ok_or(NotFetched::NoColour)?;
+
+    let Some(lets_through) = maps.remove(&Map::LetsThrough) else {
+        return Ok((colour, false));
+    };
+
+    joined(folder, [&colour, &lets_through], COLOUR_CUT_OUT, cut_out)?;
+
+    Ok((COLOUR_CUT_OUT.to_owned(), true))
+}
+
+fn roughness_in(folder: &Path, maps: &mut Maps) -> Result<Option<Roughness>, NotFetched> {
+    if let Some(both) = maps.remove(&Map::RoughAndMetal) {
+        return Ok(Some(Roughness::WithMetal(both)));
+    }
+
+    match (maps.remove(&Map::Rough), maps.remove(&Map::Metal)) {
+        (Some(rough), Some(metal)) => {
+            joined(folder, [&rough, &metal], ROUGH_AND_METAL, rough_and_metal)?;
+
+            Ok(Some(Roughness::WithMetal(ROUGH_AND_METAL.to_owned())))
+        }
+
+        (rough, _) => Ok(rough.map(Roughness::Alone)),
+    }
+}
+
+fn swatched(offer: &Offer, folder: &Path, mut maps: Maps) -> Result<(), NotFetched> {
+    let (colour, is_cut) = colour_in(folder, &mut maps)?;
+    let rough = roughness_in(folder, &mut maps)?;
+
+    let swatch = Swatch {
+        metres: offer.metres.unwrap_or(METRES_WHERE_NONE_ARE_SAID),
+        colour,
+        relief: maps.remove(&Map::Relief),
+        rough,
+        glow: maps.remove(&Map::Glow),
+        is_cut,
+    };
+
+    write_whole(
+        &folder.join(main_file_of(offer)),
+        &[&swatch.as_glb(&offer.name)],
+    )
+    .map_err(asset)
+}
+
+fn is_whole(model: &Path, folder: &Path) -> Result<(), NotFetched> {
+    for link in links_of(model).map_err(asset)? {
+        let came_with_it = link.starts_with(folder) && link.is_file();
+
+        if !came_with_it {
+            return Err(NotFetched::Lacks {
+                file: link.strip_prefix(folder).unwrap_or(&link).to_owned(),
+            });
+        }
+    }
+
+    Ok(())
+}
+
+fn said_of(offer: &Offer) -> Manifest {
+    let main = main_file_of(offer);
+    let mut manifest = Manifest::named(&offer.name);
+
+    let mut item = Item::of(&main);
+
+    item.is = match offer.kind {
+        Kind::Model => Sort::Model,
+        Kind::Material => Sort::Material,
+    };
+    manifest.files.insert(main, item);
+    manifest.credit = Credit {
+        from: Some(offer.page()),
+        by: Some(offer.by.clone()).filter(|by| !by.is_empty()),
+        licence: Licence::read(LICENCE),
+        text: None,
+    };
+
+    manifest
+}
+
+pub fn taken_in(
+    reach: &Reach,
+    (offer, form): (&Offer, &Form),
+    project: &Path,
+    going: &Going,
+) -> Result<String, NotFetched> {
+    let file = file_of(offer, form);
+
+    if project.join(&file).is_file() {
+        return Ok(file);
+    }
+
+    let staged = staged(reach, form, &project.join(folder_of(offer, form)), going)
+        .map_err(|source| NotFetched::Fetch { source })?;
+    let folder = staged.folder();
+
+    match staged.came.clone() {
+        Came::Model { file } if file == main_file_of(offer) => {}
+        Came::Model { file } => return Err(NotFetched::Lacks { file: file.into() }),
+        Came::Material { maps } => swatched(offer, folder, maps)?,
+    }
+
+    is_whole(&folder.join(main_file_of(offer)), folder)?;
+    write_whole(
+        &folder.join(MANIFEST),
+        &[said_of(offer).written().as_bytes()],
+    )
+    .map_err(asset)?;
+    staged
+        .lands()
+        .map_err(|source| NotFetched::Fetch { source })?;
+
+    Ok(file)
+}

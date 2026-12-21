@@ -19,7 +19,7 @@ static LISTINGS: AtomicU64 = AtomicU64::new(1);
 
 const LOOKS_EVERY: Duration = Duration::from_millis(500);
 const MOST_LOOKED_AT: usize = 50_000;
-const PROJECT: &str = "project.toml";
+const IS_NO_SCENE: [&str; 2] = ["project.toml", MANIFEST];
 const DEEPEST: usize = 12;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -71,7 +71,7 @@ impl Kind {
 
     pub fn of(path: &Path) -> Option<Self> {
         match path.extension()?.to_str()?.to_ascii_lowercase().as_str() {
-            "toml" if path.file_name()? != PROJECT => Some(Self::Scene),
+            "toml" if !IS_NO_SCENE.contains(&path.file_name()?.to_str()?) => Some(Self::Scene),
             "gltf" | "glb" => Some(Self::Model),
             "ogg" | "opus" | "wav" | "flac" | "mp3" => Some(Self::Sound),
             "rhai" => Some(Self::Script),
@@ -118,17 +118,14 @@ fn laid_over(root: &Path) -> Vec<Found> {
         .flat_map(|laid| {
             let under = root.join(&laid.under);
 
-            laid.names
-                .into_iter()
-                .filter(|name| name != MANIFEST)
-                .filter_map(move |name| {
-                    let path = under.join(&name);
+            laid.names.into_iter().filter_map(move |name| {
+                let path = under.join(&name);
 
-                    Some(Found {
-                        kind: Kind::of(&path)?,
-                        file: relative(root, &path)?,
-                    })
+                Some(Found {
+                    kind: Kind::of(&path)?,
+                    file: relative(root, &path)?,
                 })
+            })
         })
         .collect()
 }

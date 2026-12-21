@@ -205,9 +205,15 @@ pull in `aws-lc-rs` and OpenSSL. TLS is **`rustls`** with the `ring` feature alo
 provider is pure Rust, so the C and assembly of ring's primitives is taken, as the smaller and longer proven of the two,
 over `aws-lc-rs`; `snow` carries ring already. rustls 0.23.48 deprecated ring's provider for lacking post-quantum key
 exchange, which `aws-lc-rs` has; until a pure-Rust provider is released, or the C of `aws-lc-rs` is judged worth it, the
-deprecation is expected in that one call. Whatever else fetches over HTTPS, as free assets will, takes the same.
+deprecation is expected in the two calls that install it, `laurus-git`'s and `laurus-fetch`'s.
 `cargo tree -i aws-lc-sys`, `-i openssl-sys` and `-i native-tls` find nothing. `git2`, which binds libgit2 and OpenSSL,
 was passed over.
+
+Free assets (`fetch.md`) come over the same `reqwest` and `rustls`, asked asynchronously, so that a wait can be given up at any
+moment, which reqwest's blocking client cannot do. **`tokio`** is named for that alone, with its network, its timer and its
+single-threaded runtime, all of which reqwest brings already. The MD5 that Poly Haven says of each file is reckoned by
+**`md-5`**, of the RustCrypto project: it tells a file cut short or changed on the way, and is no more than that. ambientCG's
+archives are read by **`zip`**, with nothing on but deflate through `zlib-rs`, which gix brings already.
 
 Each further one is argued in this list when it lands. The pure-Rust
 crate is tried first, every time.
@@ -239,6 +245,8 @@ and `CLAUDE.md` in the same commit, and says why in the commit message.
   and walkers' sizes and gives back ways and velocities, so the physics and the world stay out of it.
 - `laurus-git` reaches no workspace crate but `laurus-fuzz` for its tests, and is reached by `laurus-editor` alone: a
   game keeps no repository.
+- `laurus-fetch` reaches no workspace crate but `laurus-fuzz` for its tests, and is reached by `laurus-editor` alone: a game
+  fetches nothing. What it brings is made an asset by the editor, which knows the project.
 - `laurus-shader` and `xtask` reach no workspace crate: they are tools of the build.
 - `laurus-fuzz` reaches no workspace crate, and whoever reads what it did not write reaches it as a
   dev-dependency alone (`fuzzing.md`): `nothing_that_ships_carries_what_is_for_tests` refuses it in every other table.

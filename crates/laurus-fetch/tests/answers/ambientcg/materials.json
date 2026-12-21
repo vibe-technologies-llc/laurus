@@ -1,0 +1,140 @@
+{
+ "totalResults": 4,
+ "nextPageHttp": null,
+ "currentPageHttp": "https://ambientcg.com/api/v3/assets?type=material&sort=popular&limit=60&include=title%2Cdimensions%2Cdownloads%2Cthumbnails",
+ "previousPageHttp": null,
+ "assets": [
+  {
+   "id": "Metal032",
+   "title": "Metal 032",
+   "dimensions": {
+    "width": 0,
+    "height": 0,
+    "depth": 0
+   },
+   "downloads": [
+    {
+     "attributes": "1K-JPG",
+     "extension": "zip",
+     "url": "https://ambientcg.com/get?file=Metal032_1K-JPG.zip",
+     "size": 4182
+    },
+    {
+     "attributes": "2K-JPG",
+     "extension": "zip",
+     "url": "https://ambientcg.com/get?file=Metal032_2K-JPG.zip",
+     "size": 13036124
+    },
+    {
+     "attributes": "1K-PNG",
+     "extension": "zip",
+     "url": "https://ambientcg.com/get?file=Metal032_1K-PNG.zip",
+     "size": 12255885
+    }
+   ],
+   "thumbnails": {
+    "128-PNG": "https://acg-media.struffelproductions.com/file/ambientCG-Web/media/thumbnail/128-PNG/Metal032.png",
+    "256-WEBP": "https://acg-media.struffelproductions.com/file/ambientCG-Web/media/thumbnail/256-WEBP/Metal032.webp"
+   }
+  },
+  {
+   "id": "Concrete034",
+   "title": "Concrete 034",
+   "dimensions": {
+    "width": 110,
+    "height": 55,
+    "depth": 0
+   },
+   "downloads": [
+    {
+     "attributes": "1K-JPG",
+     "extension": "zip",
+     "url": "https://ambientcg.com/get?file=Concrete034_1K-JPG.zip",
+     "size": 3657575
+    },
+    {
+     "attributes": "2K-JPG",
+     "extension": "zip",
+     "url": "https://ambientcg.com/get?file=Concrete034_2K-JPG.zip",
+     "size": 10598720
+    },
+    {
+     "attributes": "1K-PNG",
+     "extension": "zip",
+     "url": "https://ambientcg.com/get?file=Concrete034_1K-PNG.zip",
+     "size": 8081290
+    }
+   ],
+   "thumbnails": {
+    "128-PNG": "https://acg-media.struffelproductions.com/file/ambientCG-Web/media/thumbnail/128-PNG/Concrete034.png",
+    "256-WEBP": "https://acg-media.struffelproductions.com/file/ambientCG-Web/media/thumbnail/256-WEBP/Concrete034.webp"
+   }
+  },
+  {
+   "id": "Ground037",
+   "title": "Ground 037",
+   "dimensions": {
+    "width": 210,
+    "height": 210,
+    "depth": 0
+   },
+   "downloads": [
+    {
+     "attributes": "1K-JPG",
+     "extension": "zip",
+     "url": "https://ambientcg.com/get?file=Ground037_1K-JPG.zip",
+     "size": 10574958
+    },
+    {
+     "attributes": "2K-JPG",
+     "extension": "zip",
+     "url": "https://ambientcg.com/get?file=Ground037_2K-JPG.zip",
+     "size": 37874033
+    },
+    {
+     "attributes": "1K-PNG",
+     "extension": "zip",
+     "url": "https://ambientcg.com/get?file=Ground037_1K-PNG.zip",
+     "size": 19321308
+    }
+   ],
+   "thumbnails": {
+    "128-PNG": "https://acg-media.struffelproductions.com/file/ambientCG-Web/media/thumbnail/128-PNG/Ground037.png",
+    "256-WEBP": "https://acg-media.struffelproductions.com/file/ambientCG-Web/media/thumbnail/256-WEBP/Ground037.webp"
+   }
+  },
+  {
+   "id": "Wood051",
+   "title": "Wood 051",
+   "dimensions": {
+    "width": 80,
+    "height": 80,
+    "depth": 0
+   },
+   "downloads": [
+    {
+     "attributes": "1K-JPG",
+     "extension": "zip",
+     "url": "https://ambientcg.com/get?file=Wood051_1K-JPG.zip",
+     "size": 6712631
+    },
+    {
+     "attributes": "2K-JPG",
+     "extension": "zip",
+     "url": "https://ambientcg.com/get?file=Wood051_2K-JPG.zip",
+     "size": 23152632
+    },
+    {
+     "attributes": "1K-PNG",
+     "extension": "zip",
+     "url": "https://ambientcg.com/get?file=Wood051_1K-PNG.zip",
+     "size": 15223162
+    }
+   ],
+   "thumbnails": {
+    "128-PNG": "https://acg-media.struffelproductions.com/file/ambientCG-Web/media/thumbnail/128-PNG/Wood051.png",
+    "256-WEBP": "https://acg-media.struffelproductions.com/file/ambientCG-Web/media/thumbnail/256-WEBP/Wood051.webp"
+   }
+  }
+ ]
+}

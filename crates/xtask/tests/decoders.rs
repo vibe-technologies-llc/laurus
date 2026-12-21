@@ -129,6 +129,12 @@ const LOBBIES: &[&str] =
 const KEYS: &[&str] = &["a_key_of_any_bytes_is_a_key_or_refused"];
 const DIFFS: &[&str] = &["a_diff_of_any_two_files_gives_back_each_as_it_was_around_what_changed"];
 const REPORTS_OF_A_PUSH: &[&str] = &["what_a_remote_reports_of_any_push_is_read_whole_or_refused"];
+const LISTS_OF_POLY_HAVEN: &[&str] = &[
+    "what_poly_haven_lists_is_offers_that_make_sense_or_refused",
+    "the_files_poly_haven_names_are_its_own_and_stay_in_their_folder_or_are_refused",
+];
+const LISTS_OF_AMBIENTCG: &[&str] = &["what_ambientcg_lists_is_offers_that_make_sense_or_refused"];
+const ARCHIVES: &[&str] = &["an_archive_of_any_bytes_is_unpacked_into_its_folder_alone_or_refused"];
 const FILMS: &[&str] = &[
     "a_film_of_any_bytes_is_shown_or_refused",
     "a_sequence_of_any_bytes_is_read_or_refused",
@@ -190,6 +196,7 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
     ),
     ("laurus-editor/src/document.rs", LeftOut(AnyLettersWillDo)),
     ("laurus-editor/src/editor.rs", LeftOut(GivenByThePerson)),
+    ("laurus-editor/src/fetching/landing.rs", TriedBy(PICTURES)),
     ("laurus-editor/src/filing.rs", LeftOut(AnyLettersWillDo)),
     ("laurus-editor/src/hub/album.rs", TriedBy(PICTURES)),
     ("laurus-editor/src/layout.rs", TriedBy(EDITOR_LAYOUTS)),
@@ -232,6 +239,17 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
         "laurus-editor/src/versions/reconciled.rs",
         TriedBy(VERSIONS_OF_A_SCENE),
     ),
+    (
+        "laurus-fetch/src/ambient_cg.rs",
+        TriedBy(LISTS_OF_AMBIENTCG),
+    ),
+    ("laurus-fetch/src/archive.rs", TriedBy(ARCHIVES)),
+    ("laurus-fetch/src/lib.rs", TriedBy(LISTS_OF_POLY_HAVEN)),
+    (
+        "laurus-fetch/src/poly_haven.rs",
+        TriedBy(LISTS_OF_POLY_HAVEN),
+    ),
+    ("laurus-fetch/src/staging.rs", TriedBy(ARCHIVES)),
     ("laurus-git/src/committing.rs", LeftOut(AnyLettersWillDo)),
     ("laurus-git/src/diff.rs", TriedBy(DIFFS)),
     ("laurus-git/src/merging.rs", LeftOut(AnyLettersWillDo)),

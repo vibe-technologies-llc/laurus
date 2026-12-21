@@ -1,0 +1,90 @@
+---
+paths:
+  - "crates/laurus-fetch/**"
+  - "crates/laurus-editor/src/fetching.rs"
+  - "crates/laurus-editor/src/fetching/**"
+  - "crates/laurus-editor/src/panels/free.rs"
+  - "crates/laurus-editor/src/editor/tests/free.rs"
+---
+
+# Assets given away, fetched on request
+
+The Free assets pane of the editor looks through libraries that give their work away under CC0 and brings what a person
+picks into the project. `laurus-fetch` speaks to the libraries and is reached by `laurus-editor` alone, so no game carries
+it and nothing an agent asks for reaches it (`mcp.md`).
+
+## What leaves the machine
+
+- **Nothing is asked until a person asks.** No thread, client or connection is made before the first search is sent off with
+  Enter or its button: opening the pane, finding it in front from the last session, choosing a library or typing asks nothing
+  (`nothing_is_asked_of_a_library_until_a_person_asks`). Small pictures are asked for as the tiles of an answer are seen, sizes as
+  one is clicked, files as Fetch is.
+- **A request says `laurus/<version>` and nothing else** of who asks (`SAYS_IT_IS`): no address to write to, no cookie, no
+  referer, nothing of the project or the machine
+  (`a_request_says_the_programs_name_and_version_and_nothing_of_who_asks`). A library that asks for more is left out.
+- **What is typed goes to a library only where the library does the searching.** Poly Haven gives its whole list, which is kept
+  for the session and searched here; ambientCG is sent the words.
+
+## The seam
+
+- **A library is a `Giver`, and what is behind it a `Gives`**: `offers` answers an `Asked` (a kind, words, where to go on from) with
+  a `Page` of `Offer`s, and `forms` says in what sizes and codings one is given (`Form`, with its bytes). What a form is made of
+  (`Holds`: a model with its files, loose maps, an archive) stays inside the crate. A third library is a module, its hosts and a
+  line in `Giver`.
+- **Poly Haven** (`poly_haven.rs`) gives models as glTF with the files each names, and materials as loose maps, every file with its
+  length and MD5. Its API is free to use by whoever names it where its work is shown, which the pane does.
+- **ambientCG** (`ambient_cg.rs`) gives materials as zip archives, with a length and no digest. Its few models come as OBJ, USD
+  and Blender's files, none of which is read, so none is offered.
+- A coding that is not read (EXR) and a size over `MOST_BYTES_OF_AN_ASSET` are not offered. Relief is taken for OpenGL alone.
+
+## What is received is distrusted
+
+- **An `Address` is HTTPS to the library's own hosts**, with no port, person or password in it, and every redirect is held to the
+  same (`an_address_is_of_the_librarys_own_hosts_over_https_and_carries_nobody`,
+  `what_is_sent_on_stays_with_the_library`); at most `MOST_TIMES_SENT_ON` of them are followed, by us and not by `reqwest`.
+- **A length is capped before anything is kept**: an answer by what its kind may weigh, a file by the very length the library said
+  it has, whatever the server says of it. A file of another length or digest is refused.
+- **What a library calls an asset is letters, digits, `-` and `_`** before it is part of a path or an address (`names.rs`). A file
+  beside a model stays in its folder, is no deeper than four and of a kind a model links to. What an archive holds is written under
+  names of ours, so none of its own reaches the disk; its entries and their sizes are bounded (`archive.rs`).
+- **A model is not taken unless all it links to came with it** (`is_whole`).
+- Each reader has a target (`fuzzed.rs`, `fuzzing.md`).
+
+## Whole or not there
+
+- **A form is fetched into a hidden folder beside where it goes** (`staged`), each file synced, and the folder is renamed once all is
+  there (`Staged::lands`). One that is dropped takes its folder with it, and one a crash left is swept a day later.
+- **Two threads** (`Fetching`): one looks (searches, sizes and pictures; `Looker`) and one fetches, one after the other in the order asked.
+  A new search calls off what is being looked at, and sizes come before pictures. Every wait is cut into steps of
+  `LOOKS_WHETHER_IT_IS_WANTED_EVERY`, so Stop, another search and closing the editor take effect at once, a silent server
+  included (`a_fetch_that_is_stopped_leaves_nothing_behind`). A server silent for `LONGEST_SILENCE` is given up.
+- **`tokio` turns inside `Reach` alone**, one current-thread runtime for each of the two threads, and nothing outside sees it.
+
+## Where it lands
+
+- **`models/<library>/<name>-<size>/` or `materials/<library>/<name>-<size>/` of the project** (`landing.rs`), an ordinary folder
+  any scene names files of. It is cooked, watched, moved and exported as anything else there.
+- **What is there is not fetched again**: a tile whose folder is there is ticked, dragged and placed, and `taken_in` answers with the
+  file without a request (`what_is_in_the_project_is_dragged_into_the_view_and_not_fetched_again`). It is known by where it lies,
+  so one moved elsewhere is offered anew.
+- **A material lands as a `Swatch`** (`asset.md`): a slab as wide as its pictures are in life, a metre where the library does not say.
+  A scene has no material apart from a model, and a slab can be placed, looked at and laid as a floor. Its pictures lie beside it
+  as `colour`, `relief` and `rough`, which a terrain's cover names as they are. Where colour and what it lets through, or roughness and
+  metal, come apart, they are joined, as glTF has them in one.
+- **Where it came from lies beside it in a `pack.toml`**, the manifest packs have (`scene.md`): its name, the page of the library, who
+  made it and CC0-1.0, so an export credits it and a pack made of the project says it too.
+
+## The pane
+
+- **Each state says what is so** (`panels/free.rs`): not asked yet, asking, nothing that matches, out of reach (told from an answer that is
+  wrong by `is_out_of_reach`) with a button that asks again, no project to fetch into. A search that fails keeps nothing of the
+  last one; one for more keeps the tiles there are.
+- The sizes and Fetch stand right under the name, so they are seen in the lowest dock; the size picked is kept from one offer to the next,
+  as the nearest there is.
+- How far a fetch is stands beside its size and in the status line, and what came or why not is said in Messages.
+- **Tests reach no network**: `served.rs`, shared by both crates' tests, answers on 127.0.0.1 from recorded answers cut down to
+  small files, and `Through::Loopback` sends each address there with its host in the path, so hosts are checked as they are in earnest.
+  The whole way is gone in
+  `a_model_and_a_material_are_asked_for_fetched_cooked_placed_and_credited_in_an_export`.
+- `--picture` waits for what a step asked of a library before the next, up to a minute, so `--pane free --clicks … --types chair
+  --presses Enter` shows what came; it asks the library in earnest.

@@ -1,0 +1,421 @@
+#[path = "../../../../laurus-fetch/tests/served.rs"]
+mod served;
+
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
+
+use laurus_asset::{Library, Made, Pack, imported};
+use laurus_fetch::Through;
+use laurus_platform::{Button, Key, Press};
+use laurus_runtime::{LICENCES, MANIFEST};
+use laurus_scene::{Id, Model};
+use tracing::Level;
+
+use self::served::{Answer, Served, a_port_nobody_listens_on, recorded};
+use super::{A_PROJECT, Driven, SCENE, button, looks::WINDOWS, moved};
+use crate::{
+    dialog::Answer as Given,
+    dock::Pane,
+    exporting::Exporting,
+    fetching::Fetching,
+    panels::free::{ASKS, FETCHES, PLACES, STOPS, TRIES_AGAIN},
+};
+
+const FRAMES_UNTIL_IT_STANDS: usize = 64;
+const TYPED: &str = "gothic";
+const CHAIR: &str = "Arm Chair 01";
+const CHAIR_LANDS_AS: &str = "models/poly-haven/ArmChair_01-1k-jpg/ArmChair_01.gltf";
+const METAL: &str = "Metal 032";
+const METAL_LANDS_AS: &str = "materials/ambientcg/Metal032-1k-jpg/Metal032.glb";
+const A_MODEL_OF_POLY_HAVEN: &str = "dl.polyhaven.org/file/";
+const SIZES: &str = "Size of its pictures";
+
+impl Driven {
+    fn with_free_assets(named: &str, through: Through) -> Option<Self> {
+        let mut driven = Self::with(named, |folder| {
+            fs::write(folder.join("scene.toml"), SCENE).expect("a scene");
+            fs::write(folder.join("project.toml"), A_PROJECT).expect("a project");
+            fs::write(folder.join("laurus-game"), "a program").expect("a program");
+        })?;
+
+        driven.editor.bench.fetching = Fetching::through(through);
+        driven.editor.brings_up(Some(Pane::Free));
+        driven.frame(&[]);
+        driven.frame(&[]);
+
+        Some(driven)
+    }
+
+    fn from_the_served(named: &str, served: &Served) -> Option<Self> {
+        Self::with_free_assets(named, Through::Loopback(served.port()))
+    }
+
+    fn until_said(&mut self, text: &str) {
+        self.until(text, |driven| driven.finds(text).is_some());
+    }
+
+    fn is_said(&self, part: &str) -> bool {
+        self.said().iter().any(|said| said.contains(part))
+    }
+
+    fn searches_for(&mut self, words: &str) {
+        self.click_on("Search");
+        self.types(words);
+        self.press(Key::Enter);
+    }
+
+    fn asks_with_the_button(&mut self) {
+        self.click_on(ASKS);
+    }
+
+    fn chooses_the_smallest_of(&mut self, offer: &str) {
+        self.until_said(offer);
+        self.click_on(offer);
+        self.until("its sizes", |driven| {
+            driven.finds(FETCHES).is_some() || driven.finds(PLACES).is_some()
+        });
+        self.click_on(SIZES);
+        self.frame(&[]);
+
+        let smallest = self
+            .said()
+            .into_iter()
+            .rfind(|said| said.starts_with("1K JPG"))
+            .expect("the smallest size")
+            .to_owned();
+
+        self.click_on(&smallest);
+        self.frame(&[]);
+    }
+
+    fn fetches_the_smallest_of(&mut self, offer: &str) {
+        self.chooses_the_smallest_of(offer);
+        self.click_on(FETCHES);
+        self.until("it is here", |driven| {
+            driven.finds(PLACES).is_some() && driven.editor.bench.fetching.first().is_none()
+        });
+    }
+
+    fn until_a_model_stands(&mut self, file: &str) -> Id {
+        for _ in 0..FRAMES_UNTIL_IT_STANDS {
+            let standing = self
+                .document()
+                .scene()
+                .entities
+                .iter()
+                .find(|(_, entity)| {
+                    entity
+                        .part::<Model>()
+                        .is_some_and(|model| model.file == file)
+                })
+                .map(|(id, _)| id.clone());
+
+            if let Some(standing) = standing {
+                return standing;
+            }
+
+            self.found = Some(None);
+            self.frame(&[]);
+        }
+
+        panic!("{file} never stood in the scene");
+    }
+
+    fn until_all_is_brought(&mut self) {
+        self.until("its model is on the stage", |driven| {
+            driven.stage.is_bringing().is_none() && driven.stage.missing().is_empty()
+        });
+    }
+
+    fn holds_nothing_of(&self, shelf: &str) -> bool {
+        let shelf = self.folder.join(shelf);
+
+        !shelf.exists()
+            || walked(&shelf)
+                .iter()
+                .all(|path| path.is_dir() && !path.ends_with("ArmChair_01-1k-jpg"))
+    }
+}
+
+fn walked(folder: &Path) -> Vec<PathBuf> {
+    fs::read_dir(folder)
+        .expect("a folder")
+        .flatten()
+        .map(|entry| entry.path())
+        .flat_map(|path| {
+            let beneath = if path.is_dir() {
+                walked(&path)
+            } else {
+                Vec::new()
+            };
+
+            beneath.into_iter().chain([path])
+        })
+        .collect()
+}
+
+#[test]
+fn a_model_and_a_material_are_asked_for_fetched_cooked_placed_and_credited_in_an_export() {
+    let served = Served::as_recorded();
+    let Some(mut driven) = Driven::from_the_served("free-assets", &served) else {
+        return;
+    };
+
+    driven.searches_for(TYPED);
+    driven.fetches_the_smallest_of(CHAIR);
+
+    assert!(driven.folder.join(CHAIR_LANDS_AS).is_file());
+    assert!(
+        served
+            .heard()
+            .iter()
+            .flatten()
+            .all(|line| !line.contains(TYPED))
+    );
+
+    driven.click_on(PLACES);
+    driven.until_a_model_stands(CHAIR_LANDS_AS);
+    driven.until_all_is_brought();
+    driven.click_on("ambientCG");
+    driven.asks_with_the_button();
+    driven.fetches_the_smallest_of(METAL);
+    driven.click_on(PLACES);
+    driven.until_a_model_stands(METAL_LANDS_AS);
+    driven.until_all_is_brought();
+
+    let beside_the_metal = driven.folder.join(METAL_LANDS_AS);
+
+    assert!(
+        beside_the_metal
+            .with_file_name("rough_and_metal.png")
+            .is_file()
+    );
+    assert!(!beside_the_metal.with_file_name("metal.jpg").exists());
+
+    let library = Library::in_folder(driven.folder.join("library"));
+
+    for file in [CHAIR_LANDS_AS, METAL_LANDS_AS] {
+        let cooked = imported(&driven.folder.join(file), &library).expect("a cooked model");
+
+        assert_eq!(cooked.made, Made::Before, "{file}");
+        assert!(!cooked.it.textures.is_empty(), "{file}");
+    }
+
+    driven.press_with_control(Key::KeyS);
+    driven.until("it is saved", |driven| !driven.document().is_unsaved());
+
+    let into = driven.folder.join("out");
+
+    driven.editor.bench.exporting = Exporting::of(Some(driven.folder.join("laurus-game")));
+    driven
+        .editor
+        .answered(Given::Export(into.to_str().expect("a path").to_owned()));
+    driven.until("the export is done", |driven| {
+        driven.editor.bench.exporting.going_into().is_none()
+    });
+
+    let credits = fs::read_to_string(into.join(LICENCES)).expect("the credits");
+    let game = Pack::opened(&into.join("game.laurus")).expect("the game");
+    let packed: Vec<&str> = game.names().collect();
+
+    for credit in [
+        "Arm Chair 01, in models/poly-haven/ArmChair_01-1k-jpg: under CC0-1.0, by Kirill Sannikov, from https://polyhaven.com/a/ArmChair_01\n",
+        "Metal 032, in materials/ambientcg/Metal032-1k-jpg: under CC0-1.0, by ambientCG, from https://ambientcg.com/a/Metal032\n",
+    ] {
+        assert!(credits.contains(credit), "{credits}");
+    }
+
+    for file in [CHAIR_LANDS_AS, METAL_LANDS_AS] {
+        assert!(packed.contains(&file), "{packed:?}");
+    }
+}
+
+#[test]
+fn nothing_is_asked_of_a_library_until_a_person_asks() {
+    let served = Served::as_recorded();
+    let Some(mut driven) = Driven::from_the_served("free-unasked", &served) else {
+        return;
+    };
+
+    for _ in 0..8 {
+        driven.frame(&[]);
+    }
+
+    driven.click_on("Materials");
+
+    assert!(driven.is_said("Poly Haven gives its materials away"));
+
+    driven.click_on("ambientCG");
+
+    assert!(driven.is_said("ambientCG gives its materials away"));
+
+    driven.click_on("Poly Haven");
+    driven.click_on("Search");
+    driven.types("a chair");
+
+    assert!(driven.editor.bench.fetching.has_asked_nothing());
+    assert!(driven.is_said("is not asked before that"));
+
+    driven.press(Key::Enter);
+    driven.until("nothing matches", |driven| {
+        driven.is_said("None of Poly Haven's")
+    });
+
+    assert_eq!(served.heard().len(), 1);
+}
+
+#[test]
+fn what_is_in_the_project_is_dragged_into_the_view_and_not_fetched_again() {
+    let served = Served::as_recorded();
+    let Some(mut driven) = Driven::from_the_served("free-again", &served) else {
+        return;
+    };
+
+    driven.searches_for("");
+    driven.fetches_the_smallest_of(CHAIR);
+
+    let manifest = fs::read_to_string(driven.folder.join(CHAIR_LANDS_AS).with_file_name(MANIFEST))
+        .expect("word of where it came from");
+    let view = driven.editor.panels.viewport.shown_in.center();
+
+    assert!(manifest.contains("CC0-1.0"), "{manifest}");
+    assert!(driven.finds(FETCHES).is_none());
+
+    driven.until("all pictures came", |driven| !driven.editor.is_fetching());
+    served.heard();
+
+    let tile = driven
+        .editor
+        .face
+        .said
+        .iter()
+        .find(|(said, _)| said == CHAIR)
+        .map(|(_, within)| within.center())
+        .expect("its tile");
+
+    driven.frame(&[moved(tile)]);
+    driven.frame(&[button(Button::Left, Press::Pressed)]);
+
+    for step in 0..=4 {
+        driven.frame(&[moved(tile.lerp(view, step as f32 / 4.0))]);
+    }
+
+    driven.frame(&[button(Button::Left, Press::Released)]);
+    driven.until_a_model_stands(CHAIR_LANDS_AS);
+
+    assert!(served.heard().is_empty());
+}
+
+#[test]
+fn a_fetch_that_is_stopped_leaves_nothing_behind() {
+    let served = Served::with(vec![(
+        A_MODEL_OF_POLY_HAVEN,
+        Answer::HeldAfter(b"a few bytes".to_vec()),
+    )]);
+    let Some(mut driven) = Driven::from_the_served("free-stopped", &served) else {
+        return;
+    };
+
+    driven.searches_for("");
+    driven.chooses_the_smallest_of(CHAIR);
+    driven.click_on(FETCHES);
+    driven.until_said(STOPS);
+    driven.click_on(STOPS);
+    driven.until("it is given up", |driven| {
+        driven.editor.bench.fetching.first().is_none()
+    });
+
+    let last = driven.editor.bench.messages.last().expect("a message");
+
+    assert_eq!(last.level, Level::INFO);
+    assert_eq!(last.said, "Arm Chair 01 is not fetched after all");
+    assert!(driven.holds_nothing_of("models"));
+
+    driven.until_said(FETCHES);
+}
+
+#[test]
+fn what_is_not_what_the_library_says_it_is_is_refused_and_said() {
+    let served = Served::with(vec![(
+        A_MODEL_OF_POLY_HAVEN,
+        Answer::WithoutItsLength(b"something else".to_vec()),
+    )]);
+    let Some(mut driven) = Driven::from_the_served("free-damaged", &served) else {
+        return;
+    };
+
+    driven.searches_for("");
+    driven.chooses_the_smallest_of(CHAIR);
+    driven.click_on(FETCHES);
+    driven.until("it is refused", |driven| {
+        driven
+            .editor
+            .bench
+            .messages
+            .last()
+            .is_some_and(|last| last.level == Level::ERROR)
+    });
+
+    let last = driven.editor.bench.messages.last().expect("a message");
+
+    assert!(
+        last.said
+            .starts_with("Arm Chair 01 could not be fetched, because "),
+        "{}",
+        last.said
+    );
+    assert!(driven.holds_nothing_of("models"));
+}
+
+#[test]
+fn a_library_out_of_reach_is_said_to_be_and_asked_again_when_a_person_asks() {
+    let nobody = Through::Loopback(a_port_nobody_listens_on());
+    let Some(mut driven) = Driven::with_free_assets("free-offline", nobody) else {
+        return;
+    };
+
+    driven.searches_for(TYPED);
+    driven.until_said("Poly Haven cannot be reached from here");
+
+    let served = Served::with(vec![(
+        "api.polyhaven.com/assets",
+        Answer::Whole(recorded("poly-haven/models.json")),
+    )]);
+
+    driven.editor.bench.fetching = Fetching::through(Through::Loopback(served.port()));
+    driven.click_on(TRIES_AGAIN);
+    driven.until_said(CHAIR);
+}
+
+#[test]
+fn nothing_the_pane_says_is_cut_short_in_any_window_at_any_scale() {
+    let served = Served::as_recorded();
+    let Some(mut driven) = Driven::from_the_served("free-windows", &served) else {
+        return;
+    };
+
+    let fits_everywhere = |driven: &mut Driven| {
+        for (size, scale) in WINDOWS {
+            driven.frame_at(&[], size, scale);
+            driven.frame_at(&[], size, scale);
+
+            let cut_short = &driven.editor.face.cut_short;
+
+            assert!(
+                cut_short.is_empty(),
+                "{cut_short:?} at {size:?} times {scale}"
+            );
+        }
+
+        driven.frame(&[]);
+        driven.frame(&[]);
+    };
+
+    fits_everywhere(&mut driven);
+    driven.searches_for("");
+    driven.until_said(CHAIR);
+    driven.chooses_the_smallest_of(CHAIR);
+    fits_everywhere(&mut driven);
+}

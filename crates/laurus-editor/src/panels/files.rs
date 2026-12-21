@@ -671,7 +671,28 @@ impl Files {
         };
 
         match self.seen {
-            Seen::Tiles => tile(ui, &response, item, marked, (changed, seen_as)),
+            Seen::Tiles => {
+                tile(
+                    ui,
+                    &response,
+                    &Tile {
+                        icon: item.icon(),
+                        name: item.name(),
+                        marked,
+                        seen_as,
+                    },
+                );
+
+                if let Some(kind) = changed {
+                    let mark = Rect::from_min_size(
+                        rect.right_top() + vec2(-look::ICON - look::SMALL, look::SMALL),
+                        vec2(look::ICON, look::ICON),
+                    );
+
+                    git::letter(ui, mark, kind);
+                }
+            }
+
             Seen::Rows => self.row(ui, &response, item, marked, changed),
         }
 
@@ -947,15 +968,23 @@ fn fitted(ui: &Ui, room: Rect, texture: egui::TextureId, size: egui::Vec2) {
     );
 }
 
-fn tile(
-    ui: &Ui,
-    response: &Response,
-    item: &Item,
-    marked: Marked,
-    (changed, seen_as): (Option<Changed>, Look),
-) {
+pub struct Tile<'a> {
+    pub icon: Icon,
+    pub name: &'a str,
+    pub marked: Marked,
+    pub seen_as: Look,
+}
+
+pub fn tile(ui: &Ui, response: &Response, tile: &Tile<'_>) {
+    let Tile {
+        icon,
+        name,
+        marked,
+        seen_as,
+    } = *tile;
     let rect = response.rect;
     let lifted = response.hovered() || response.is_pointer_button_down_on();
+
     let fill = match (marked != Marked::Not, lifted) {
         (true, true) => look::HOVERED.lerp_to_gamma(look::CHOSEN, 0.5),
         (true, false) => look::CHOSEN,
@@ -974,7 +1003,7 @@ fn tile(
     let times = (picture.width().min(picture.height()) * SHARE_OF_AN_ICON / look::ICON)
         .floor()
         .clamp(1.0, f32::from(LARGEST_ICON)) as u8;
-    let (icon, words) = match (marked, lifted) {
+    let (tone, words) = match (marked, lifted) {
         (Marked::Not, false) => (look::QUIET, look::TEXT),
         _ => (look::TEXT, look::BRIGHT),
     };
@@ -996,21 +1025,11 @@ fn tile(
         Look::Picture { texture, size } => fitted(ui, picture.shrink(look::SMALL), texture, size),
 
         Look::Icon | Look::Unpictured(_) => {
-            item.icon()
-                .paint_times(ui.painter(), picture.center(), icon, times);
+            icon.paint_times(ui.painter(), picture.center(), tone, times);
         }
     }
 
-    centred_name(ui, named, item.name(), words);
-
-    if let Some(kind) = changed {
-        let mark = Rect::from_min_size(
-            rect.right_top() + vec2(-look::ICON - look::SMALL, look::SMALL),
-            vec2(look::ICON, look::ICON),
-        );
-
-        git::letter(ui, mark, kind);
-    }
+    centred_name(ui, named, name, words);
 
     look::ring(ui, response, rect);
 }

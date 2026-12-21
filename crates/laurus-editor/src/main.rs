@@ -30,6 +30,8 @@ mod exporting;
 mod face;
 mod felt;
 #[cfg(target_os = "linux")]
+mod fetching;
+#[cfg(target_os = "linux")]
 mod files;
 #[cfg(target_os = "linux")]
 mod filing;

@@ -31,6 +31,7 @@ mod dropped;
 mod exporting;
 mod files;
 mod flat;
+mod free;
 mod git;
 mod hub;
 mod looks;

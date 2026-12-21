@@ -14,6 +14,7 @@ use crate::{
     panels::{
         costs::Costs,
         files::Files,
+        free::Free,
         git::Git,
         graph::Graph,
         inspector, messages,
@@ -39,11 +40,12 @@ pub enum Pane {
     Costs,
     Graph,
     Packs,
+    Free,
     Motion,
 }
 
 impl Pane {
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 12] = [
         Self::Entities,
         Self::View,
         Self::Scripts,
@@ -54,6 +56,7 @@ impl Pane {
         Self::Costs,
         Self::Graph,
         Self::Packs,
+        Self::Free,
         Self::Motion,
     ];
 
@@ -69,6 +72,7 @@ impl Pane {
             Self::Costs => "Costs",
             Self::Graph => "Graph",
             Self::Packs => "Packs",
+            Self::Free => "Free assets",
             Self::Motion => "Motion",
         }
     }
@@ -85,6 +89,7 @@ impl Pane {
             Self::Costs => Icon::Gauge,
             Self::Graph => Icon::States,
             Self::Packs => Icon::Pack,
+            Self::Free => Icon::Fetch,
             Self::Motion => Icon::Motion,
         }
     }
@@ -101,6 +106,7 @@ impl Pane {
             Self::Costs => "costs",
             Self::Graph => "graph",
             Self::Packs => "packs",
+            Self::Free => "free",
             Self::Motion => "motion",
         }
     }
@@ -120,6 +126,7 @@ pub struct Panels {
     pub costs: Costs,
     pub graph: Graph,
     pub packs: Packs,
+    pub free: Free,
     pub motion: Motion,
     pub tools_take: f32,
     pub menus_take: f32,
@@ -154,9 +161,10 @@ pub fn laid_out(size: Vec2) -> Tree<Pane> {
     let costs = tiles.insert_pane(Pane::Costs);
     let graph = tiles.insert_pane(Pane::Graph);
     let packs = tiles.insert_pane(Pane::Packs);
+    let free = tiles.insert_pane(Pane::Free);
     let motion = tiles.insert_pane(Pane::Motion);
 
-    let below = tiles.insert_tab_tile(vec![files, git, messages, costs, graph, packs]);
+    let below = tiles.insert_tab_tile(vec![files, git, messages, costs, graph, packs, free]);
     let ahead = tiles.insert_tab_tile(vec![view, scripts]);
 
     let middle = tiles.insert_vertical_tile(vec![ahead, below]);
@@ -267,8 +275,14 @@ impl Behavior<Pane> for Shown<'_, '_> {
                 Pane::Motion => self.panels.motion.show(ui, self.bench, self.sight),
                 Pane::View => {}
 
-                Pane::Files => {
-                    if let Some(found) = self.panels.files.show(ui, self.bench) {
+                Pane::Files | Pane::Free => {
+                    let found = if *pane == Pane::Free {
+                        self.panels.free.show(ui, self.bench)
+                    } else {
+                        self.panels.files.show(ui, self.bench)
+                    };
+
+                    if let Some(found) = found {
                         self.panels.viewport.places_in_the_middle(found);
                     }
                 }

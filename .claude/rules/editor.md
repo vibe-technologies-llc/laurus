@@ -683,6 +683,12 @@ beside the scene, in the project or among the sources and never outside them (`s
 - **The Files pane lists what packs hold where they are read** (`the_files_of_a_pack_laid_in_a_folder_are_listed_where_they_are_read`),
   so a model of a pack is placed as one of the project is.
 
+## Free assets
+
+The Free assets pane (`panels/free.rs`) looks through what Poly Haven and ambientCG give away and brings what is picked into the
+project (`fetch.md`). It draws its tiles as the Files pane does (`Tile`), and what is in the project already is a `Load` of a file
+as one from there is. It is in the tabs of the Packs pane, and is added there to a layout saved before it.
+
 ## Graphs of motion
 
 The Motion pane (`panels/motion.rs`) edits the graph of the model chosen, or of the model above a state, way, gait or

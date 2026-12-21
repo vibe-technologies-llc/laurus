@@ -2,7 +2,7 @@ use std::{io, path::PathBuf};
 
 use tracing_subscriber::filter::ParseError;
 
-use crate::{bringing::NotTaken, versions::Deed};
+use crate::{bringing::NotTaken, fetching::NotFetched, versions::Deed};
 
 pub type Result<T> = std::result::Result<T, Error>;
 
@@ -29,7 +29,7 @@ pub enum Error {
     #[error("no pass of a frame of it writes {word}, or it is no picture")]
     NoSuchPicture { word: String },
     #[error(
-        "{word} is not a pane: entities, view, scripts, parts, files, git, messages, costs or graph"
+        "{word} is not a pane: entities, view, scripts, parts, files, git, messages, costs, graph, packs, free or motion"
     )]
     NoSuchPane { word: String },
     #[error("{word} is one word too many")]
@@ -148,6 +148,12 @@ pub enum Error {
         into: PathBuf,
         #[source]
         source: Box<laurus_runtime::Error>,
+    },
+    #[error("{named} could not be fetched")]
+    Fetching {
+        named: String,
+        #[source]
+        source: Box<NotFetched>,
     },
     #[error("{deed}")]
     Versioning {

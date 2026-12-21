@@ -13,6 +13,7 @@ glam.workspace = true
 laurus-git.workspace = true
 laurus-asset.workspace = true
 laurus-color.workspace = true
+laurus-fetch.workspace = true
 laurus-input.workspace = true
 laurus-platform.workspace = true
 laurus-render.workspace = true

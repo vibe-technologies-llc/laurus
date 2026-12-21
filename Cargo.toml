@@ -8,6 +8,7 @@ members = [
     "crates/laurus-core",
     "crates/laurus-editor",
     "crates/laurus-evdev",
+    "crates/laurus-fetch",
     "crates/laurus-fuzz",
     "crates/laurus-git",
     "crates/laurus-input",
@@ -57,6 +58,7 @@ lz4_flex = {
     default-features = false,
     features = ["alloc", "safe-encode", "safe-decode", "checked-decode"]
 }
+md-5 = { version = "0.11.0", default-features = false }
 meshoptimizer-rs = { version = "0.2.20", default-features = false }
 parking_lot = { version = "0.13.0", default-features = false }
 parking_lot_core = { version = "0.10.0", default-features = false }
@@ -110,6 +112,7 @@ laurus-asset = { version = "0.1.0", path = "crates/laurus-asset" }
 laurus-audio = { version = "0.1.0", path = "crates/laurus-audio" }
 laurus-color = { version = "0.1.0", path = "crates/laurus-color" }
 laurus-evdev = { version = "0.1.0", path = "crates/laurus-evdev" }
+laurus-fetch = { version = "0.1.0", path = "crates/laurus-fetch" }
 laurus-fuzz = { version = "0.1.0", path = "crates/laurus-fuzz" }
 laurus-git = { version = "0.1.0", path = "crates/laurus-git" }
 laurus-input = { version = "0.1.0", path = "crates/laurus-input" }
@@ -157,6 +160,7 @@ symphonia = {
     features = ["flac", "mkv", "mp3", "ogg", "opt-simd", "pcm", "vorbis", "wav"]
 }
 symphonia-opus = { version = "0.1.3", default-features = false }
+tokio = { version = "1.55.0", default-features = false, features = ["net", "rt", "time"] }
 tracing = { version = "0.1.45", default-features = false, features = ["std"] }
 tracing-subscriber = { version = "0.3.24", default-features = false, features = ["ansi", "fmt"] }
 ttf-parser = { version = "0.25.1", default-features = false, features = ["std"] }
@@ -175,6 +179,7 @@ snow = {
 }
 swash = { version = "0.2.11", default-features = false, features = ["std", "render"] }
 thiserror = { version = "2.0.21", default-features = false, features = ["std"] }
+zip = { version = "9.10.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 zune-core = { version = "0.5.5", default-features = false, features = ["std"] }
 zune-jpeg = { version = "0.5.17", default-features = false, features = ["std", "x86", "neon"] }
 toml = {

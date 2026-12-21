@@ -2,6 +2,7 @@ pub mod beside;
 pub mod conflicts;
 pub mod costs;
 pub mod files;
+pub mod free;
 pub mod git;
 pub mod graph;
 pub mod inspector;

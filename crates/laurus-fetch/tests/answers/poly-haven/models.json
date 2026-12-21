@@ -1,0 +1,296 @@
+{
+ "ArmChair_01": {
+  "date_published": 1585605600,
+  "name": "Arm Chair 01",
+  "categories": [
+   "furniture",
+   "seating"
+  ],
+  "type": 2,
+  "tags": [
+   "gothic",
+   "vintage",
+   "chair",
+   "furniture",
+   "victorian",
+   "couch",
+   "wood",
+   "varnished",
+   "classic"
+  ],
+  "authors": {
+   "Kirill Sannikov": "All"
+  },
+  "max_resolution": [
+   4096,
+   4096
+  ],
+  "polycount": 5626,
+  "texel_density": 1972.3631956341671,
+  "dimensions": [
+   848.4309017658234,
+   765.7602727413177,
+   1065.087635157397
+  ],
+  "category_id": "11261ec6-df2b-5150-9904-684d2558070d",
+  "category": "Furniture/Seating/Chairs",
+  "attributes": {
+   "condition": [
+    "worn"
+   ],
+   "material": [
+    "wood",
+    "fabric"
+   ]
+  },
+  "img_version": "abbc4732",
+  "download_count": 34065,
+  "thumbnail_url": "https://cdn.polyhaven.com/asset_img/thumbs/ArmChair_01.png?width=256&height=256&format=webp&v=abbc4732"
+ },
+ "grass_medium_01": {
+  "date_published": 1659052800,
+  "name": "Grass Medium 01",
+  "type": 2,
+  "authors": {
+   "Rob Tuytel": "Photography",
+   "Rico Cilliers": "Modeling"
+  },
+  "lods": true,
+  "categories": [
+   "grass",
+   "nature",
+   "ground cover",
+   "collection: pine_forest"
+  ],
+  "tags": [
+   "plant",
+   "grass",
+   "nature",
+   "green",
+   "shrub",
+   "outdoor",
+   "field",
+   "meadow",
+   "natural",
+   "foliage",
+   "small",
+   "botany"
+  ],
+  "max_resolution": [
+   8192,
+   8192
+  ],
+  "polycount": 1606633,
+  "texel_density": 16814.571847350904,
+  "dimensions": [
+   7266.327619552612,
+   1259.2098712921143,
+   1177.0583391189575
+  ],
+  "geonodes": true,
+  "category_id": "60ce9140-83ac-527c-af91-fea9996be033",
+  "category": "Nature/Ground Cover & Moss/Grass Tufts",
+  "collections": [
+   "pine_forest"
+  ],
+  "attributes": {
+   "condition": [
+    "clean"
+   ],
+   "lods": true,
+   "geonodes": true,
+   "material": [
+    "plant"
+   ]
+  },
+  "img_version": "dbbb23c5",
+  "download_count": 264980,
+  "thumbnail_url": "https://cdn.polyhaven.com/asset_img/thumbs/grass_medium_01.png?width=256&height=256&format=webp&v=dbbb23c5"
+ },
+ "tree_small_02": {
+  "date_published": 1682640000,
+  "name": "Tree Small 02",
+  "type": 2,
+  "tags": [
+   "tree",
+   "natural",
+   "nature",
+   "plant",
+   "outdoor",
+   "green",
+   "botany",
+   "leaf",
+   "leaves",
+   "forest",
+   "jungle",
+   "foliage",
+   "geometry nodes",
+   "trunk",
+   "bark",
+   "medium",
+   "garden",
+   "branches",
+   "burkea africana",
+   "wild syringa",
+   "small"
+  ],
+  "authors": {
+   "Rico Cilliers": "All"
+  },
+  "info": null,
+  "geonodes": true,
+  "categories": [
+   "nature",
+   "plants",
+   "trees",
+   "collection: verdant_trail"
+  ],
+  "max_resolution": [
+   8192,
+   8192
+  ],
+  "polycount": 4652585,
+  "texel_density": 35294.28602250067,
+  "dimensions": [
+   2921.434998512268,
+   4292.873501777649,
+   4649.933725595474
+  ],
+  "lods": true,
+  "category_id": "accb9301-4212-5378-9483-fc02b73a900a",
+  "category": "Nature/Trees/Broadleaf Trees",
+  "collections": [
+   "verdant_trail"
+  ],
+  "attributes": {
+   "condition": [
+    "clean"
+   ],
+   "material": [
+    "wood"
+   ],
+   "lods": true,
+   "geonodes": true
+  },
+  "img_version": "3743831d",
+  "download_count": 178234,
+  "thumbnail_url": "https://cdn.polyhaven.com/asset_img/thumbs/tree_small_02.png?width=256&height=256&format=webp&v=3743831d"
+ },
+ "jacaranda_tree": {
+  "date_published": 1665532800,
+  "name": "Jacaranda Tree",
+  "type": 2,
+  "tags": [
+   "tree",
+   "natural",
+   "nature",
+   "green",
+   "plant",
+   "outdoor",
+   "leaf",
+   "botany",
+   "leaves",
+   "forest",
+   "jungle",
+   "foliage",
+   "geometry nodes",
+   "bark",
+   "trunk",
+   "jacaranda"
+  ],
+  "info": null,
+  "authors": {
+   "Rob Tuytel": "guidance",
+   "Rico Cilliers": "All"
+  },
+  "geonodes": true,
+  "categories": [
+   "nature",
+   "plants",
+   "trees",
+   "collection: verdant_trail"
+  ],
+  "max_resolution": [
+   8192,
+   8192
+  ],
+  "polycount": 312356,
+  "texel_density": 230007.10087533342,
+  "dimensions": [
+   24169.849395751953,
+   18028.766632080078,
+   19829.095542430878
+  ],
+  "lods": true,
+  "category_id": "accb9301-4212-5378-9483-fc02b73a900a",
+  "category": "Nature/Trees/Broadleaf Trees",
+  "collections": [
+   "verdant_trail"
+  ],
+  "attributes": {
+   "material": [
+    "wood"
+   ],
+   "lods": true,
+   "geonodes": true,
+   "condition": [
+    "clean"
+   ]
+  },
+  "img_version": "935ab3ba",
+  "download_count": 158794,
+  "thumbnail_url": "https://cdn.polyhaven.com/asset_img/thumbs/jacaranda_tree.png?width=256&height=256&format=webp&v=935ab3ba"
+ },
+ "Camera_01": {
+  "date_published": 1585605600,
+  "tmwarn": true,
+  "name": "Camera 01",
+  "categories": [
+   "props",
+   "electronics"
+  ],
+  "type": 2,
+  "tags": [
+   "vintage",
+   "camera",
+   "antique",
+   "ornate",
+   "photography",
+   "photography",
+   "retro",
+   "lens",
+   "classic",
+   "classic",
+   "analog"
+  ],
+  "authors": {
+   "Rajil Jose Macatangay": "All"
+  },
+  "max_resolution": [
+   8192,
+   8192
+  ],
+  "polycount": 26987,
+  "texel_density": 36131.85050741761,
+  "dimensions": [
+   213.90153467655182,
+   262.82382383942604,
+   77.84665003418922
+  ],
+  "category_id": "93cfab29-74f0-5c21-b81e-ba8b02bfbbc9",
+  "category": "Electronics & Appliances/Audio & Video/Cameras",
+  "attributes": {
+   "condition": [
+    "worn"
+   ],
+   "material": [
+    "metal",
+    "leather",
+    "glass"
+   ]
+  },
+  "img_version": "534c7d69",
+  "download_count": 115679,
+  "thumbnail_url": "https://cdn.polyhaven.com/asset_img/thumbs/Camera_01.png?width=256&height=256&format=webp&v=534c7d69"
+ }
+}
