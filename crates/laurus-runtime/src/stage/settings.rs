@@ -42,13 +42,15 @@ impl Stage {
     }
 
     pub(crate) fn fixed_quality(&self) -> Effort {
-        if self.is_still()
-            && let Some(preview) = self.preview
-        {
-            return effort(preview.quality);
-        }
+        let quality = match self.preview {
+            Some(preview) if self.is_still() => preview.quality,
+            _ => self.setting(QUALITY),
+        };
 
-        effort(self.setting(QUALITY))
+        Effort {
+            lit: self.lit(),
+            ..effort(quality)
+        }
     }
 
     pub(crate) fn follow_the_mouse(&mut self) {

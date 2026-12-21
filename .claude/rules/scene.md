@@ -98,7 +98,8 @@ sound output, mesh and terrain collision assets and travel between regions stay 
   `headed`).
 - **A project says how its game is shown and played**, each thing left out being as the engine has it:
   `window = { size = [1600, 900], fills_the_screen = true }`, `icon`, `frames_a_second`, `flight = false` for a game
-  nobody flies out of (`nobody_flies`), and `bindings`, tables as `bindings.toml` has them. Those rebind the
+  nobody flies out of (`nobody_flies`), `lighting = "rasterized"` for one lit by raster and not by paths
+  (`render.md`), and `bindings`, tables as `bindings.toml` has them. Those rebind the
   engine's own actions, and under `bindings.scripted` add new ones of any kind for scripts to ask
   (`a_project_binds_what_its_game_asks_for_and_takes_the_flying_out_of_it`), and the editor shows and writes them
   through the same `Making` (`editor.md`). The order is the
@@ -107,6 +108,9 @@ sound output, mesh and terrain collision assets and travel between regions stay 
   wait for it (`begins_at`), and without it for the display alone. The Display choice
   writes "display" to the person's preferences to lift a project's limit. Resetting graphics
   removes the override.
+- **A project from before lighting was chosen is stepped to say `lighting = "traced"`** (version 2), so it stays as it
+  was made should the engine's own choice change (`a_project_made_before_lighting_was_chosen_stays_traced`); one
+  begun since says nothing and is as the engine has it. `--lighting` lights a single capture otherwise.
 - **`icon = "file.png"` is the picture of the game's window** (`icon_of`), a PNG, a JPEG or a WebP inside the folder as `opens` is.
   It is halved down to every size worth showing and laid in the middle of a square. One that cannot be read is said in the log
   and the engine's own stands in. The editor keeps the line and has no row for it.
@@ -142,8 +146,8 @@ sound output, mesh and terrain collision assets and travel between regions stay 
 - **A project names the packs it uses**, `packs = ["forest-floor"]` in `project.toml` in the order they are laid, each a
   name of letters, digits and dashes (`is_a_pack_name`). One is kept in the project as `packs/<name>.laurus`, so the
   project travels whole, and read as if it lay at `packs/<name>/` (`asset.md`), laid as the project is read
-  (`Opened::at`). A project written before packs is read and written as it was
-  (`a_project_written_before_it_used_packs_is_read_and_written_as_it_was`).
+  (`Opened::at`). A project written before packs is read with none and written without the key
+  (`a_project_written_before_it_used_packs_is_read_without_them_and_written_without_them`).
 - **Taken out, what it holds goes with it**: the file stays in `packs/` and is laid no more, so a scene that still names
   one of its files finds it missing as any other
   (`a_project_reads_its_packs_under_their_names_and_a_scene_says_what_is_gone_once_one_is_taken_out`).

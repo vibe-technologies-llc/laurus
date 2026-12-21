@@ -24,8 +24,17 @@ const SIZE: &str = "size";
 const FILLS_THE_SCREEN: &str = "fills_the_screen";
 const PACKS: &str = "packs";
 const LONGEST_NAME_OF_A_PACK: usize = 64;
+const LIGHTING: &str = "lighting";
+const TRACED: &str = "traced";
+const RASTERIZED: &str = "rasterized";
 
-const STEPS: &[Step] = &[];
+const STEPS: &[Step] = &[lit_as_it_was_made];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Lighting {
+    Traced,
+    Rasterized,
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Project {
@@ -35,6 +44,7 @@ pub struct Project {
     pub waiting: Option<String>,
     pub flight: bool,
     pub frames_a_second: Option<f32>,
+    pub lighting: Option<Lighting>,
     pub window: Windowed,
     pub bindings: Table,
     pub packs: Vec<String>,
@@ -57,6 +67,7 @@ impl Default for Project {
             waiting: None,
             flight: true,
             frames_a_second: None,
+            lighting: None,
             window: Windowed::default(),
             bindings: Table::new(),
             packs: Vec::new(),
@@ -109,6 +120,29 @@ fn text(said: Value) -> Option<String> {
     match said {
         Value::String(text) => Some(text),
         _ => None,
+    }
+}
+
+fn lit_as_it_was_made(mut table: Table) -> Table {
+    table.insert(LIGHTING.to_owned(), TRACED.into());
+
+    table
+}
+
+impl Lighting {
+    pub const ALL: [Self; 2] = [Self::Traced, Self::Rasterized];
+
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Traced => TRACED,
+            Self::Rasterized => RASTERIZED,
+        }
+    }
+
+    pub fn named(name: &str) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|lighting| lighting.name() == name)
     }
 }
 
@@ -213,6 +247,7 @@ impl Project {
             waiting,
             flight: said(&mut says, FLIGHT, |said| said.as_bool())?.unwrap_or(true),
             frames_a_second: said(&mut says, FRAMES_A_SECOND, |said| frames_a_second(&said))?,
+            lighting: said(&mut says, LIGHTING, |said| Lighting::named(said.as_str()?))?,
             window: Windowed::read(window)?,
             bindings: said(&mut says, BINDINGS, table)?.unwrap_or_default(),
             packs: said(&mut says, PACKS, packs)?.unwrap_or_default(),
@@ -252,6 +287,10 @@ impl Project {
             );
         }
 
+        if let Some(lighting) = self.lighting {
+            says.insert(LIGHTING.to_owned(), lighting.name().into());
+        }
+
         for (key, table) in tables {
             if !table.is_empty() {
                 says.insert(key.to_owned(), Value::Table(table));
@@ -266,12 +305,12 @@ impl Project {
 
 #[cfg(test)]
 mod tests {
-    use super::{Project, is_a_pack_name};
+    use super::{Lighting, Project, is_a_pack_name};
     use crate::error::Error;
 
     #[test]
     fn a_project_is_read_as_it_was_written_with_what_is_not_known_of_it() {
-        let text = "laurus = \"project\"\nversion = 1\n\nname = \"Night \\\"walk\\\"\"\nopens = \"scenes/start.toml\"\n\n[made]\nby = \"hand\"\n";
+        let text = "laurus = \"project\"\nversion = 2\n\nname = \"Night \\\"walk\\\"\"\nopens = \"scenes/start.toml\"\n\n[made]\nby = \"hand\"\n";
 
         let project = Project::read(text).expect("a project");
 
@@ -288,9 +327,10 @@ mod tests {
     #[test]
     fn a_project_says_how_its_game_is_shown_and_played() {
         let text = r#"laurus = "project"
-version = 1
+version = 2
 
 name = "Walk"
+lighting = "rasterized"
 icon = "pictures/walk.png"
 waiting = "panels/waiting.toml"
 flight = false
@@ -312,6 +352,7 @@ leap = ["KeyJ"]
         assert_eq!(project.icon.as_deref(), Some("pictures/walk.png"));
         assert_eq!(project.waiting.as_deref(), Some("panels/waiting.toml"));
         assert_eq!(project.frames_a_second, Some(120.0));
+        assert_eq!(project.lighting, Some(Lighting::Rasterized));
         assert_eq!(project.window.size, Some([1600, 900]));
         assert!(project.bindings.contains_key("on-foot"));
         assert!(project.written().contains("corner = \"left\""));
@@ -321,14 +362,35 @@ leap = ["KeyJ"]
         );
         assert_eq!(
             plain.written(),
-            "laurus = \"project\"\nversion = 1\n\nname = \"Walk\"\nopens = \"start.toml\"\n"
+            "laurus = \"project\"\nversion = 2\n\nname = \"Walk\"\nopens = \"start.toml\"\n"
+        );
+    }
+
+    #[test]
+    fn a_project_made_before_lighting_was_chosen_stays_traced() {
+        let older =
+            "laurus = \"project\"\nversion = 1\n\nname = \"Walk\"\nopens = \"start.toml\"\n";
+
+        let project = Project::read(older).expect("a project");
+        let unsaid =
+            Project::read(&Project::named("Walk", "start.toml").written()).expect("a project");
+
+        assert_eq!(project.lighting, Some(Lighting::Traced));
+        assert_eq!(unsaid.lighting, None);
+        assert_eq!(
+            project.written(),
+            "laurus = \"project\"\nversion = 2\n\nlighting = \"traced\"\nname = \"Walk\"\nopens = \"start.toml\"\n"
+        );
+        assert_eq!(
+            Project::read(&project.written()).expect("a project"),
+            project
         );
     }
 
     #[test]
     fn what_is_no_project_or_leads_out_of_its_folder_is_refused() {
         let read =
-            |text: &str| Project::read(&format!("laurus = \"project\"\nversion = 1\n{text}"));
+            |text: &str| Project::read(&format!("laurus = \"project\"\nversion = 2\n{text}"));
 
         assert!(matches!(
             Project::read("laurus = \"scene\"\nversion = 1"),
@@ -342,6 +404,8 @@ leap = ["KeyJ"]
             ("flight = 0", "flight"),
             ("frames_a_second = 0", "frames_a_second"),
             ("frames_a_second = nan", "frames_a_second"),
+            ("lighting = \"baked\"", "lighting"),
+            ("lighting = 1", "lighting"),
             ("window = 3", "window"),
             ("window.size = [1280]", "size"),
             ("window.size = [1280, 0]", "size"),
@@ -373,14 +437,16 @@ leap = ["KeyJ"]
     }
 
     #[test]
-    fn a_project_written_before_it_used_packs_is_read_and_written_as_it_was() {
+    fn a_project_written_before_it_used_packs_is_read_without_them_and_written_without_them() {
         let older =
             "laurus = \"project\"\nversion = 1\n\nname = \"Walk\"\nopens = \"start.toml\"\n";
 
         let project = Project::read(older).expect("a project");
+        let written = project.written();
 
         assert!(project.packs.is_empty());
-        assert_eq!(project.written(), older);
+        assert!(!written.contains("packs"), "{written}");
+        assert_eq!(Project::read(&written).expect("a project"), project);
     }
 
     #[test]

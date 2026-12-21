@@ -21,6 +21,8 @@ use crate::{
     reveal::Reveal,
     scene::{Fog, Lamp, Placing, Scene, Sky, View},
     shaders,
+    shone::lamps_shone,
+    sunward::Sunward,
     waves::waves,
     world::{MeshId, Stock, World},
 };
@@ -101,6 +103,13 @@ impl Traced {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Lit {
+    #[default]
+    Traced,
+    Rasterized,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Effort {
     pub bounces: u32,
@@ -109,6 +118,7 @@ pub struct Effort {
     pub turns: Turns,
     pub traced: Traced,
     pub reconstructed: bool,
+    pub lit: Lit,
 }
 
 impl Effort {
@@ -119,6 +129,7 @@ impl Effort {
         turns: Turns::EveryOther,
         traced: Traced::WHOLE,
         reconstructed: true,
+        lit: Lit::Traced,
     };
     pub const REFERENCE: Self = Self {
         bounces: 8,
@@ -127,6 +138,7 @@ impl Effort {
         turns: Turns::All,
         traced: Traced::WHOLE,
         reconstructed: false,
+        lit: Lit::Traced,
     };
 
     const fn however_hurried(self) -> Self {
@@ -235,6 +247,7 @@ pub(crate) struct Readied {
     pub lights: Shared,
     pub boughs: Shared,
     pub lamps: Shared,
+    pub shone: Option<Shone>,
     pub strewn: Option<Strewn>,
     pub written: OnceCell<Written>,
     pub judging: Judging,
@@ -261,6 +274,12 @@ pub(crate) struct Strewn {
     pub blows: [f32; 2],
     pub meshes: Vec<MeshId>,
     pub standing: Vec<Standing>,
+}
+
+pub(crate) struct Shone {
+    pub lamps: Shared,
+    pub lamps_shone: u32,
+    pub sunward: Option<Sunward>,
 }
 
 #[derive(Clone, Copy)]
@@ -494,6 +513,29 @@ impl Readied {
     }
 }
 
+fn written_lamps<'a>(
+    lamps: impl IntoIterator<Item = &'a Lamp>,
+    from: DVec3,
+    exposure: f32,
+) -> Vec<u8> {
+    let mut written: Vec<u8> = lamps
+        .into_iter()
+        .flat_map(|lamp| {
+            let mut lamp = written(lamp, from);
+
+            lamp.candela = lamp.candela.map(|part| part * exposure);
+
+            lamp.bytes()
+        })
+        .collect();
+
+    if written.is_empty() {
+        written.extend(shaders::Lamp::ZEROED.bytes());
+    }
+
+    written
+}
+
 impl Eye {
     pub fn new() -> Self {
         Self::default()
@@ -573,10 +615,9 @@ impl Eye {
 
         let lights_numbered = self.lights_numbered;
         let same_lights = lights_numbered == self.lights_seen;
-        let follows = self
-            .before
-            .as_ref()
-            .is_some_and(|before| before.effort.reconstructed && before.shown == shown);
+        let follows = self.before.as_ref().is_some_and(|before| {
+            before.effort.reconstructed && before.shown == shown && before.effort.lit == effort.lit
+        });
         let before = self.before.as_ref().unwrap_or(&looked);
         let basis = Basis::of(view, size);
         let size_before = self.traced_before.unwrap_or(size);
@@ -605,21 +646,7 @@ impl Eye {
 
         let strewn = strewn(world, &looked, before, &self.strewn_before, &mut judging)?;
 
-        let mut lamps: Vec<u8> = scene
-            .lamps
-            .iter()
-            .flat_map(|lamp| {
-                let mut lamp = written(lamp, view.position);
-
-                lamp.candela = lamp.candela.map(|part| part * exposure);
-
-                lamp.bytes()
-            })
-            .collect();
-
-        if lamps.is_empty() {
-            lamps.extend(shaders::Lamp::ZEROED.bytes());
-        }
+        let lamps = written_lamps(scene.lamps, view.position, exposure);
 
         let fog = scene.fog.unwrap_or(CLEAR);
         let (murks, murk) = nearest(scene.murks, view.position);
@@ -700,6 +727,27 @@ impl Eye {
             waves: waves(looked.wind.as_ref(), view.position),
         };
 
+        let shone = (effort.lit == Lit::Rasterized).then(|| {
+            let chosen = lamps_shone(scene.lamps, &basis, view.position, exposure);
+
+            Shone {
+                lamps: Shared::of(&written_lamps(
+                    chosen.iter().copied(),
+                    view.position,
+                    exposure,
+                )),
+                lamps_shone: chosen.len() as u32,
+                sunward: heavens.sun_shines.then(|| {
+                    Sunward::from(
+                        &frame,
+                        view.position,
+                        (basis.forward, basis.tangents),
+                        heavens.toward(),
+                    )
+                }),
+            }
+        });
+
         Ok(Readied {
             frame: Shared::of(&frame.bytes()),
             clip_from_world_held_still: basis.clip_from_world(Vec2::ZERO).to_cols_array_2d(),
@@ -720,6 +768,7 @@ impl Eye {
             lights: lit.table,
             boughs: lit.boughs,
             lamps: Shared::of(&lamps),
+            shone,
             strewn,
             written: OnceCell::new(),
             judging,

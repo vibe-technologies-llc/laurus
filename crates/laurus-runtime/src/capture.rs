@@ -184,12 +184,17 @@ pub fn captured_under(
         outlines: stage.outlines(),
     };
     let reveals = stage.revealed();
+    let lit = stage.lit();
+
     let settled = Shot {
         scene: stage.scene_seen_from(view.position),
         view,
-        effort: match reveals {
-            Some(reveal) if reveal.aspect.is_of_what_is_played() => Effort::LIVE,
-            _ => Effort::REFERENCE,
+        effort: Effort {
+            lit,
+            ..match reveals {
+                Some(reveal) if reveal.aspect.is_of_what_is_played() => Effort::LIVE,
+                _ => Effort::REFERENCE,
+            }
         },
         size: world_in.size,
         since_the_last: Duration::MAX,
@@ -212,7 +217,14 @@ pub fn captured_under(
         } => studio.filmed_under(
             &stage.world,
             (0..capture.frames).rev().map(|frames_left| {
-                walked(Shot { effort, ..settled }, frames_left, metres_a_second)
+                walked(
+                    Shot {
+                        effort: Effort { lit, ..effort },
+                        ..settled
+                    },
+                    frames_left,
+                    metres_a_second,
+                )
             }),
             pixels,
             over,

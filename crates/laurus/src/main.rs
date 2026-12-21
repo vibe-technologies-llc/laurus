@@ -401,6 +401,7 @@ mod here {
                 shows,
                 memory,
                 upscaler,
+                lighting,
                 graph,
                 into,
             } => {
@@ -411,6 +412,7 @@ mod here {
 
                 stage.play_for(after);
                 stage.reveals(shows.map(Reveal::of));
+                stage.lit_by(lighting);
 
                 let spent = captured(
                     &gpu,

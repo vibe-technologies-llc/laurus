@@ -23,11 +23,13 @@ use laurus_color::Primaries;
 use laurus_physics::Forms;
 use laurus_platform::Size;
 use laurus_render::{
-    Area, Clouds, Cone, Crowd, Exposure, Fog, Form, Found, Gpu, Lamp, Likeness, LikenessId, Moon,
-    Murk, Outlined, Outlines, Overlay, Placings, Reveal, Scene, Sky, Stars, View, Wind, World,
+    Area, Clouds, Cone, Crowd, Exposure, Fog, Form, Found, Gpu, Lamp, Likeness, LikenessId, Lit,
+    Moon, Murk, Outlined, Outlines, Overlay, Placings, Reveal, Scene, Sky, Stars, View, Wind,
+    World,
 };
 use laurus_scene::{
-    self as scene, Clock, Id, Known, Name, Registry, Spot, Standing, Unfolded, Value, Whole,
+    self as scene, Clock, Id, Known, Lighting, Name, Registry, Spot, Standing, Unfolded, Value,
+    Whole,
 };
 use laurus_script::{Said, Scripts, Telling, Told};
 
@@ -156,6 +158,7 @@ pub struct Stage {
     not_saved: Option<Error>,
     pictured: Option<LikenessId>,
     project: Option<Opened>,
+    lit_by: Option<Lighting>,
     watcher: Watcher,
     eye: Eye,
     written_again: Receiver<String>,
@@ -596,6 +599,7 @@ impl Stage {
             not_saved: None,
             pictured: None,
             project,
+            lit_by: None,
             watcher,
             eye,
             written_again,
@@ -1524,6 +1528,21 @@ impl Stage {
 
     pub(crate) fn keep_what_is_preferred(&mut self) {
         self.preferences.save();
+    }
+
+    pub const fn lit_by(&mut self, lighting: Option<Lighting>) {
+        self.lit_by = lighting;
+    }
+
+    pub fn lit(&self) -> Lit {
+        let chosen = self
+            .lit_by
+            .or_else(|| self.project.as_ref()?.project.lighting);
+
+        match chosen {
+            Some(Lighting::Rasterized) => Lit::Rasterized,
+            Some(Lighting::Traced) | None => Lit::Traced,
+        }
     }
 
     pub fn reveals(&mut self, reveal: Option<Reveal>) {

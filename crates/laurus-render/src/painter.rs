@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use laurus_platform::Size;
 use laurus_vk::{
     Brand, Compute, Draw, Format, Graph, Over, Pass, Picture, Raster, Reading, Records, Sampler,
-    Upscaler,
+    Shared, Upscaler,
 };
 
 use crate::{
@@ -24,6 +24,7 @@ use crate::{
         self, Cast, Casting, Finding, Metering, Placing, Settling, Share, Stand, Strewing, bent,
         found, metered, placed, settled, silhouette, strewn, surface, traced,
     },
+    shone::Shiner,
     world::World,
 };
 
@@ -47,6 +48,7 @@ pub struct Painter {
     metered: Compute,
     found: Compute,
     reconstruction: Reconstruction,
+    shiner: Shiner,
     glare: Glare,
     revealer: Revealer,
 }
@@ -86,7 +88,16 @@ pub(crate) struct Surfaces {
 }
 
 pub(crate) fn shows_the_world<'a>(pass: &mut Pass<'_, 'a>, world: &'a World, readied: &Readied) {
-    pass.shares(surface::bound::FRAME, &readied.frame)
+    shows_the_world_from(pass, world, readied, &readied.frame);
+}
+
+pub(crate) fn shows_the_world_from<'a>(
+    pass: &mut Pass<'_, 'a>,
+    world: &'a World,
+    readied: &Readied,
+    frame: &Shared,
+) {
+    pass.shares(surface::bound::FRAME, frame)
         .reads_heap(surface::bound::HEAP, &world.heap)
         .reads_ledger(surface::bound::MATERIALS, &world.table)
         .samples_with(surface::bound::REPEATED, Sampler::SmoothRepeated);
@@ -127,6 +138,7 @@ impl Painter {
             metered: Compute::new(device, &metered::PROGRAM, &metered::COMPUTE_MAIN)?,
             found: Compute::new(device, &found::PROGRAM, &found::COMPUTE_MAIN)?,
             reconstruction: Reconstruction::new(gpu)?,
+            shiner: Shiner::new(gpu)?,
             glare: Glare::new(gpu)?,
             revealer: Revealer::new(gpu)?,
         })
@@ -400,7 +412,32 @@ impl Painter {
             seen,
         };
 
-        let (light, reference, live) = if readied.reconstructs() {
+        let shone = self
+            .shiner
+            .shone(graph, (world, &self.culler), readied, &given, stands.boxes);
+
+        let (light, reference, live) = if let Some(shone) = shone {
+            if readied.reconstructs() {
+                let resolved =
+                    self.reconstruction
+                        .resolved_whole(graph, &eye.lasting, readied, &given, shone);
+                let settled = self.settled(graph, eye, readied, shone);
+
+                let eased = self.reconstruction.eased(
+                    graph,
+                    readied.shown,
+                    readied.settled,
+                    resolved,
+                    settled,
+                );
+
+                (eased, settled.mean, None)
+            } else {
+                let mean = self.settled(graph, eye, readied, shone).mean;
+
+                (mean, mean, None)
+            }
+        } else if readied.reconstructs() {
             let found = self
                 .reconstruction
                 .of(graph, world, &eye.lasting, readied, &given);

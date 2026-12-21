@@ -27,9 +27,11 @@ mod placings;
 mod renderer;
 mod reveal;
 mod scene;
+mod shone;
 mod sight;
 mod stillness;
 mod studio;
+mod sunward;
 mod waves;
 mod world;
 
@@ -51,7 +53,7 @@ pub use crate::{
     developing::developed_into,
     display::display_for,
     error::{Error, Result},
-    eye::{Effort, Eye, Shot, Traced, Turns},
+    eye::{Effort, Eye, Lit, Shot, Traced, Turns},
     fitting::Fitting,
     gpu::Gpu,
     ground::{Covered, Ground, Look, MOST_COVERS},

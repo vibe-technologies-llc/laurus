@@ -5,12 +5,14 @@ and holds what comes next.
 
 ## Rendering
 
-- [L] **Rasterized lighting beside the path tracer**, chosen per project in 3D and in 2D alike, and what a device
-  without hardware ray tracing runs. Shadows of the sun and of lamps, many lights at a cost that follows those that
-  matter to a pixel, light that bounces by probes or the screen, reflections and the sky, from the same G-buffer, the
-  same materials and the same colour pipeline, so a scene is authored once and looks as near the traced one as raster
-  allows. To decide: how much of hans's rules for shadow maps, clustered lights and probes is taken over, and how the
-  two are compared, the traced picture being the reference.
+- [L] **Rasterized lighting, further.** A project chooses it, and the sun with its cascaded shadows, lamps lit directly
+  and the sky's light in nine terms are built (`render.md`). Left: what a device without hardware ray tracing runs,
+  which means opening one and building no structures there; shadows of lamps; many lights at a cost that follows those
+  that matter to a pixel, in place of the nearest few hundred; light that bounces, by probes or the screen, and
+  something that keeps the sky out of a room; reflections beyond the sky's; light from what glows; what is seen through
+  glass and water; shafts in fog and murk of its own colour; and 2D. To decide: how much of hans's rules for clustered
+  lights and probes is taken over. Hans was not on the machine the shadows were built on, so what it learnt of shadow
+  maps is still to be held against them.
 - [M · blocked: headers of Vulkan newer than 1.3.281 in `ash`] **What came after Vulkan 1.4**: present timing and one
   layout for every picture. `dependencies.md` says what else to weigh once either is needed, `render.md` what of 1.4 was
   passed over.

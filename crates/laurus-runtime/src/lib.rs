@@ -106,9 +106,10 @@ pub use laurus_net::{Code as MeetingCode, Key as NetworkKey, PublicKey};
 pub use laurus_physics::{Allows, Bulk, Contour, End, Hold, Joint, Sliding, Swinging, Turning};
 pub use laurus_platform::{Decorations, Event, Extent, Key, Press, Request, Rumble, Size};
 pub use laurus_render::{
-    Account, Aspect, Brand, Complaints, Culled, Drawn, Effort, Gpu, Overlay, Placing, Placings,
-    Reveal, Room, Spent, Timed, Traced, Turns, Validation, Vendor,
+    Account, Aspect, Brand, Complaints, Culled, Drawn, Effort, Gpu, Lit, Overlay, Placing,
+    Placings, Reveal, Room, Spent, Timed, Traced, Turns, Validation, Vendor,
 };
+pub use laurus_scene::Lighting;
 
 #[cfg(target_os = "linux")]
 pub use crate::{

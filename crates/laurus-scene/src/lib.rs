@@ -38,7 +38,7 @@ pub use crate::{
         View, Water, Wind,
     },
     prefab::{Amiss, Prefabs, Unfolded},
-    project::{Project, Windowed, frames_a_second, is_a_pack_name},
+    project::{Lighting, Project, Windowed, frames_a_second, is_a_pack_name},
     registry::{Registered, Registry},
     rewritten::Rewritten,
     scene::{DEEPEST, MadeFrom, Name, Parts, Scene, Strays, Unknown, Whole, Written},

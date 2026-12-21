@@ -806,15 +806,7 @@ impl Reconstruction {
 
         let light = self.smoothed(graph, lasting, readied, &given.surfaces, light, moments);
         let composed = self.composed(graph, readied, given, light, fog);
-        let resolved = match &lasting.upscaling {
-            Some(learning) => self.upscaled(graph, learning, readied, given, composed),
-            None => self.resolved(graph, lasting, readied, given, composed),
-        };
-        let resolved = if readied.shows_stars {
-            self.starred(graph, readied, given, resolved)
-        } else {
-            resolved
-        };
+        let resolved = self.resolved_whole(graph, lasting, readied, given, composed);
 
         graph.keep_picture(given.surfaces.facing, &lasting.facing);
         graph.keep_picture(given.surfaces.away, &lasting.away);
@@ -826,6 +818,26 @@ impl Reconstruction {
                 fresh: raw,
             },
             resolved,
+        }
+    }
+
+    pub fn resolved_whole<'a>(
+        &'a self,
+        graph: &mut Graph<'a>,
+        lasting: &'a Lasting,
+        readied: &Readied,
+        given: &Given,
+        composed: Picture,
+    ) -> Picture {
+        let resolved = match &lasting.upscaling {
+            Some(learning) => self.upscaled(graph, learning, readied, given, composed),
+            None => self.resolved(graph, lasting, readied, given, composed),
+        };
+
+        if readied.shows_stars {
+            self.starred(graph, readied, given, resolved)
+        } else {
+            resolved
         }
     }
 

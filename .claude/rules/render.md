@@ -18,18 +18,18 @@ code is written against, and the order of work is `docs/ROADMAP.md`.
    second pass reads it, fetches the vertices and textures, and fills the G-buffer. A material
    is evaluated once per visible pixel whatever the overdraw, and no pre-pass has to agree
    with a shading pass bit for bit.
-2. **All lighting is path traced from the G-buffer.** The G-buffer is the primary hit, so no
-   primary ray is traced; direct light, shadows, reflections, indirect light and emission all
-   come from rays leaving it. There are no shadow maps, no clustered light lists, no probes
-   and no screen-space stand-ins.
+2. **Lighting is path traced from the G-buffer**, or rasterized from it where a project asks
+   (*Rasterized lighting*). The G-buffer is the primary hit, so no primary ray is traced; traced,
+   direct light, shadows, reflections, indirect light and emission all come from rays leaving it,
+   with no shadow maps, no clustered light lists, no probes and no screen-space stand-ins.
 3. **The traced signal is reconstructed**: reused across pixels and frames, denoised, and
    upscaled where the output is larger than what was traced (`upscaling.md`).
 4. **Display mapping is last** and dithers what the target quantises (`color.md`).
 
 **A device without hardware ray tracing is refused at start with an error that says what is
-missing**, until rasterized lighting lands beside the path tracer (`docs/FEATURES.md`): a device
-without it will then run that. Hans's raster lighting is what most of its renderer rules guard,
-so what it learnt of shadow maps, clustered lights and probes is read before that is built.
+missing**, rasterized lighting or not: running it on such a device, with no structures built, is
+still to come (`docs/FEATURES.md`). Hans's raster lighting is what most of its renderer rules
+guard, so what it learnt of clustered lights and probes is read before those are built.
 
 ## What the renderer is fed
 
@@ -334,6 +334,43 @@ so what it learnt of shadow maps, clustered lights and probes is read before tha
   `fixed_quality` changes the share of each side alone. Native AA, Quality, Balanced
   and Performance use 100, 67, 59 and 50 percent respectively
   and keep the path rate of `Effort::LIVE`.
+
+## Rasterized lighting
+
+A project may light its game by raster instead of by paths (`Lit`, chosen through `Effort`; `lighting` in its
+`project.toml`, `scene.md`). Paths stay the reference and the default. Both start from the same G-buffer, materials,
+lamps and sky, and what either makes goes through the same meter, glare and display mapping, so a scene is authored
+once and nothing of colour is written twice.
+
+- **`shone` lights each pixel of the G-buffer once**: its glow, the sun, the lamps and the sky, hazed, fogged and clouded
+  as `composed` does it, into the picture `traced` would have written, in the same units under the same exposure. A still
+  capture settles it with the jitter as it settles a traced one; played, it goes through `resolved` or FSR 4
+  (`resolved_whole`) and is eased into what settled. A frame that changes how it is lit follows nothing before it.
+- **The sun casts its shadows from four cascades** (`sunward.rs`), out to 384 m. Each is a sphere about one slice of the
+  view, so turning the eye changes nothing in it, held to whole texels of the world, so a step of the eye slides it and
+  nothing shimmers (`a_step_of_the_eye_moves_the_shadows_by_whole_texels`), and sees 1000 m toward the sun past its
+  sphere for what casts into it. Its depth is reversed as everywhere else.
+- **A cascade draws only what may cast into it.** A copy of the `Frame` with the cascade's view in place of the eye's is
+  judged by the same `early` and `compacted`, and `cast`, or `holed` for what is cut, draws depth alone. What a frame
+  casts follows what stands near what is seen, never the size of the world.
+- **The bias is a lift, not a slope of depth.** A place is looked up from where its triangle's facing lifts it toward
+  the sun: half a texel, and two more as the sun grazes it, as far as the filter reaches (`liftedToward`), so a surface
+  does not shade itself and a shadow does not leave its caster. The filter is a tent of three bilinear taps a side,
+  sixteen texels. The last tenth of each cascade fades into the next, and the last into sunlight.
+- **The sky lights by nine terms** (`skyward`): the sky a path would see, clouds and all, read in 2048 directions and
+  kept as harmonics. A surface takes their irradiance and a mirror their light toward its reflection, smoothed by its
+  roughness. Nothing shades the sky yet, so a room is lit by it as the open is.
+- **Lamps light directly**, without shadows: at most `MOST_LAMPS_SHONE`, the nearest of those whose light may reach what
+  is seen (`lamps_shone`). What glows lights itself alone.
+- **Fog passes what it passes and glows with the sun and the mean of the sky, unshadowed** (`foggedLight`); murk is
+  taken for fog. What is seen through glass and water is not shown.
+- **Held to the tracer, not to pictures** (`rasterized` tests): the shadow of a roof takes the sun away, as traced
+  without bounces, to within 2% and leaves the sky
+  (`the_shadow_of_a_roof_takes_the_sun_away_and_leaves_the_sky`, played as well as settled), and ground in full sun is
+  as bright rasterized as traced with one bounce to within
+  `SHARE_TRACED_AND_RASTERIZED_MAY_DIFFER_BY_IN_FULL_SUN`, five percent
+  (`ground_in_full_sun_is_as_bright_rasterized_as_traced`). It measured 1.2%, the sky's own part 11% brighter
+  rasterized than traced.
 
 ## What is drawn
 

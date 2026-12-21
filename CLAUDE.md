@@ -189,7 +189,7 @@ Decided; do not propose again without new evidence.
   (`scene.md`, `asset.md`); `-- hills <file.png>` makes a picture of hills for a terrain (`terrain.md`) and
   `-- plant <what> <file.glb>` a plant to strew over it (`plants.md`); `-- fsr <folder>` and `-- xess <folder>` take AMD's and Intel's upscalers in from where they were downloaded (`upscaling.md`); `-- capture <scene>`
   writes a PNG of one, which is how a change to the picture is looked at (`scene.md`), with
-  `--shows <aspect>` of one part of it alone (`render.md`) and `--graph <file>` for what its graph did, and
+  `--shows <aspect>` of one part of it alone (`render.md`), `--lighting rasterized` lit by raster and not by paths and `--graph <file>` for what its graph did, and
   `-- scripting` prints what scripts can do, `--reference <folder>` writes it with an example of each as Markdown and
   HTML and `--definitions <folder>` as rhai's definitions for an editor's language server (`script.md`).
 - `cargo run --release -p laurus-editor -- <scene>` edits one, and with none it opens on the hub; `--picture file.png`

@@ -5,7 +5,9 @@ use std::{
     time::Duration,
 };
 
-use laurus_runtime::{Aspect, Brand, Latency, MeetingCode, PORT, Plant, Role, UpscaledBy};
+use laurus_runtime::{
+    Aspect, Brand, Latency, Lighting, MeetingCode, PORT, Plant, Role, UpscaledBy,
+};
 
 use crate::error::{Error, Result};
 
@@ -36,7 +38,7 @@ laurus sweep [--remove] [--days n]
 laurus capture <scene> [--view name] [--frames n] [--size WxH] [--hdr] [--out file.png]
                [--walking metres-a-second] [--traced percent] [--times] [--after seconds]
                [--shows aspect] [--memory megabytes] [--upscaler fsr|xess|laurus]
-               [--graph file.txt]
+               [--lighting traced|rasterized] [--graph file.txt]
 laurus fsr <folder>
 laurus xess <folder>
 laurus hills <file.png> [--samples n] [--number n]
@@ -88,6 +90,8 @@ Whatever of it is asked for again is cooked again.
 A capture settles on a still view, or is the last frame of a walk to it as it is played.
 With --traced each side of a walk's frame is traced at that share of what is shown.
 With --after the game of the scene is played for so long before it is looked at.
+With --lighting it is lit as asked and not as its project says: traced, or rasterized, where
+the sun casts shadows from maps of what it sees and the sky lights what faces it.
 With --shows one aspect of the picture is shown, as its normals or its roughness; aspects
 lists them. In a window F3 goes through them, F2 puts them beside the picture and F4
 shows the picture again. F11 fills the screen with the window and takes it back.
@@ -251,6 +255,7 @@ pub enum Asked {
         shows: Option<Aspect>,
         memory: Option<u64>,
         upscaler: Option<UpscaledBy>,
+        lighting: Option<Lighting>,
         graph: Option<PathBuf>,
         into: PathBuf,
     },
@@ -272,6 +277,7 @@ struct Options {
     memory: Option<u64>,
     upscaler: Option<UpscaledBy>,
     latency: Option<Latency>,
+    lighting: Option<Lighting>,
     graph: Option<PathBuf>,
     reference: Option<PathBuf>,
     definitions: Option<PathBuf>,
@@ -493,6 +499,13 @@ impl Options {
                         Some(Latency::named(&asked).ok_or(Error::NoSuchLatency { word: asked })?);
                 }
 
+                "--lighting" => {
+                    let asked = value()?;
+
+                    options.lighting =
+                        Some(Lighting::named(&asked).ok_or(Error::NoSuchLighting { word: asked })?);
+                }
+
                 "--traced" => {
                     let asked = value()?;
 
@@ -637,6 +650,7 @@ impl Asked {
                 shows: options.shows,
                 memory: options.memory,
                 upscaler: options.upscaler,
+                lighting: options.lighting,
                 graph: options.graph,
                 into: options.out.unwrap_or_else(|| {
                     Path::new(Path::new(named).file_stem().unwrap_or_default())
@@ -667,7 +681,7 @@ impl Asked {
 mod tests {
     use std::{path::PathBuf, time::Duration};
 
-    use laurus_runtime::{Aspect, Latency, MeetingCode, PORT, Plant, Role, UpscaledBy};
+    use laurus_runtime::{Aspect, Latency, Lighting, MeetingCode, PORT, Plant, Role, UpscaledBy};
 
     use super::{Asked, Wants};
     use crate::error::{Error, Result};
@@ -861,9 +875,27 @@ mod tests {
     }
 
     #[test]
+    fn a_capture_is_lit_as_its_project_says_unless_asked_and_nothing_else_is_a_lighting() {
+        let lighting = |line| match asked(line) {
+            Ok(Asked::Capture { lighting, .. }) => lighting,
+            _ => panic!("a capture was asked for"),
+        };
+
+        assert_eq!(lighting("capture valley"), None);
+        assert_eq!(
+            lighting("capture valley --lighting traced"),
+            Some(Lighting::Traced)
+        );
+        assert!(matches!(
+            asked("capture valley --lighting baked"),
+            Err(Error::NoSuchLighting { word }) if word == "baked"
+        ));
+    }
+
+    #[test]
     fn a_capture_takes_its_options_in_any_order() {
         assert_eq!(
-            asked("capture --size 64x32 bistro --hdr --frames 8 --view Camera --out a.png --walking 1.5 --times --traced 50 --after 2.5 --shows mirrored-colour --memory 4096 --upscaler laurus --graph a.txt")
+            asked("capture --size 64x32 bistro --hdr --frames 8 --view Camera --out a.png --walking 1.5 --times --traced 50 --after 2.5 --shows mirrored-colour --memory 4096 --upscaler laurus --lighting rasterized --graph a.txt")
                 .unwrap(),
             Asked::Capture {
                 scene: PathBuf::from("scenes/bistro.toml"),
@@ -878,6 +910,7 @@ mod tests {
                 shows: Some(Aspect::MirroredColour),
                 memory: Some(4096),
                 upscaler: Some(UpscaledBy::Laurus),
+                lighting: Some(Lighting::Rasterized),
                 graph: Some(PathBuf::from("a.txt")),
                 into: PathBuf::from("a.png"),
             }

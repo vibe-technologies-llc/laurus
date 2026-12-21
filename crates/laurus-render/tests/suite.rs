@@ -18,6 +18,7 @@ mod murk;
 mod overlay;
 mod pattern;
 mod posing;
+mod rasterized;
 mod starting;
 mod staying;
 mod upscaling;

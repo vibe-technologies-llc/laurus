@@ -4,8 +4,8 @@ use glam::{DVec3, Mat3, Vec3};
 use laurus_color::ImageDescription;
 use laurus_platform::Size;
 use laurus_render::{
-    Account, Area, Clouds, Cover, Effort, Filmed, Fog, Form, Lamp, Lying, Murk, Named, Origin,
-    Outlines, Placings, Scene, Shot, Sky, Spot, Thing, Told, What,
+    Account, Area, Clouds, Cover, Effort, Filmed, Fog, Form, Lamp, Lit as Lighting, Lying, Murk,
+    Named, Origin, Outlines, Placings, Scene, Shot, Sky, Spot, Thing, Told, What,
 };
 use laurus_vk::Format;
 
@@ -332,7 +332,17 @@ fn a_frame_is_the_same_whatever_lay_in_its_memory_before() {
         filmed.light
     };
 
-    for effort in [Effort::LIVE, Effort::REFERENCE] {
+    let rasterized = |effort| Effort {
+        lit: Lighting::Rasterized,
+        ..effort
+    };
+
+    for effort in [
+        Effort::LIVE,
+        Effort::REFERENCE,
+        rasterized(Effort::LIVE),
+        rasterized(Effort::REFERENCE),
+    ] {
         let untouched = seen(effort, None);
 
         assert!(untouched.iter().any(|pixel| pixel[0] > 0.0));
