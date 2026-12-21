@@ -153,6 +153,8 @@ pub enum Error {
     DamagedPicture { coded: Coded },
     #[error("a picture of {width} x {height} is empty or too large")]
     PictureSize { width: u32, height: u32 },
+    #[error("a picture of {size:?} cannot be joined with one of {others:?}")]
+    UnevenPictures { size: [u32; 2], others: [u32; 2] },
     #[error("{} is not something laurus stored", path.display())]
     NotStored { path: PathBuf },
     #[error("{} holds a {held:?}, not a {wanted:?}", path.display())]

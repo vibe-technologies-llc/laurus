@@ -1,6 +1,7 @@
 mod figure;
 mod grown;
 mod reed;
+mod swatch;
 
 use std::{
     f32::consts::{PI, TAU},
@@ -11,7 +12,10 @@ use glam::{Mat4, Quat, Vec2, Vec3};
 use laurus_core::Hold;
 use serde_json::{Value, json};
 
-pub use self::grown::Plant;
+pub use self::{
+    grown::Plant,
+    swatch::{Roughness, Swatch, cut_out, rough_and_metal},
+};
 
 const MAGIC: &[u8; 4] = b"glTF";
 const VERSION: u32 = 2;

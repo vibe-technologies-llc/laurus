@@ -35,7 +35,7 @@ pub use crate::{
     },
     pack::{Pack, PackedFile, Packing},
     picture::{Picture, decoded},
-    plain::{Plain, Plant},
+    plain::{Plain, Plant, Roughness, Swatch, cut_out, rough_and_metal},
     rig::{
         Above, Between, Clip, Gone, Joint, Keys, Nudge, Pairing, Playing, Rig, Skin, Sole, Track,
         Unpaired, rows_of,

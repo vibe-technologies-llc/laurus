@@ -4,6 +4,7 @@ mod importing;
 mod instancing;
 mod packing;
 mod storing;
+mod swatching;
 #[cfg(unix)]
 mod sweeping;
 mod textures;

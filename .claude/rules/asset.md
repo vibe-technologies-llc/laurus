@@ -113,6 +113,12 @@ result. It knows nothing of the GPU: what the two share is vocabulary in `laurus
   a stone, all of them real geometry and no cut-outs, so a ray never asks a texture whether a leaf is there. Grass is a
   wide mat and not a tuft: rays pay for every box they pass, and few wide boxes overlap less than many small ones.
 
+- **A material alone is made the same way** (`Swatch::as_glb`), for one that comes as loose pictures: a slab two centimetres
+  thick that stands on the ground, as wide as its pictures are in life, each laid once across its top, naming them as files
+  beside it. One whose colour is cut out is a sheet without thickness, seen from both sides (`a_swatch_is_imported_as_wide_as_its_pictures_are_and_lies_on_the_ground`,
+  `a_swatch_wears_every_picture_it_names`). What glTF has in one picture and others give in two is joined texel by texel, two of
+  uneven sizes being refused: roughness with metal (`rough_and_metal`), colour with what it lets through (`cut_out`).
+
 ## Tidied meshes
 
 `Rough::tidied` (`tidied.rs`) makes what is kept out of what a file holds, for every mesh, with nothing to author and
