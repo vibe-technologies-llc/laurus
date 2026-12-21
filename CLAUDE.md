@@ -24,7 +24,7 @@ Rules live in `.claude/rules/` and load where their `paths:` match:
 | `interface.md` | `laurus-interface`, `laurus-runtime`, `scenes` | panels, words, pictures, labels and buttons as parts, their layout, how buttons are heard, fonts |
 | `editor.md` | `laurus-editor` | the document and its deeds, the frame of the editor, the toolkit and what it is drawn by, the viewport and its handles, how the editor is tested and looked at |
 | `sound.md` | `laurus-audio`, `laurus-pipewire`, `laurus-runtime`, `scenes` | the mixer and its real-time rules, what a place does to a sound, sounds in a world, the PipeWire sink, the hosted server sound tests run in |
-| `net.md` | `laurus-net`, the network in `laurus-runtime` and `laurus` | the network: datagrams and the Noise handshake, cookies, the link and its channels, a rendezvous and its relay, a world told to who joined it |
+| `net.md` | `laurus-net`, the network in `laurus-runtime` and `laurus` | the network: datagrams and the Noise handshake, cookies, the link and its channels, a rendezvous and its relay, a world told to who joined it and what they hold played there under their number |
 | `platform.md` | `laurus-platform`, `laurus-wayland`, `laurus-evdev`, `laurus-input` | the platform seam (the pumped window, sizes and scale, events, physical keys), pads and the players who have them, the native Wayland client and why libwayland stays, protocols, the hosted compositor window tests run in, Windows later |
 
 ## Project

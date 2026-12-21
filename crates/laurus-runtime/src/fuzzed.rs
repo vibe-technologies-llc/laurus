@@ -7,6 +7,7 @@ use std::{
 
 use bevy_ecs::{resource::Resource, world::Mut};
 use laurus_fuzz::{Fuzzer, Scratch, Verdict};
+use laurus_input::{FromAfar, Player, is_a_word};
 use laurus_physics::Moving;
 use laurus_scene::{Clock, Id, Place, Refused, Registry, Scene, Unfolded, Wrong};
 use laurus_script::Scripts;
@@ -16,7 +17,10 @@ use crate::{
     course::Kept,
     game::{Bound, Game, pace_within_bounds},
     holdings::Holding,
-    net,
+    net::{
+        self,
+        input::{self, Holds},
+    },
     prefabs::PrefabFiles,
     preferences::{Preferences, Volumes},
     project::Opened,
@@ -647,5 +651,57 @@ fn what_a_server_tells_in_any_text_is_followed_or_refused() {
         }
 
         Verdict::of(&followed)
+    });
+}
+
+#[test]
+fn what_one_who_joined_holds_in_any_bytes_is_read_back_or_refused() {
+    let hop = |held, presses, by| FromAfar { held, presses, by };
+    let seeds = [
+        Holds::new(),
+        [("hop".into(), hop(true, 3, [0.0; 2]))].into(),
+        [
+            ("go".into(), hop(true, 1, [-0.5, 1.0])),
+            ("look".into(), hop(false, 0, [120.0, -40.0])),
+            ("open-the-door".into(), hop(false, 255, [0.0; 2])),
+        ]
+        .into(),
+    ]
+    .map(|holds| input::written(&holds).bytes);
+
+    Fuzzer::of_bytes(seeds).each(|bytes| {
+        let read = input::read(bytes);
+
+        if let Ok(holds) = &read {
+            let written = input::written(holds);
+
+            assert!(holds.len() <= input::MOST_ACTIONS);
+            assert!(holds.keys().all(|action| is_a_word(action)));
+            assert!(
+                holds
+                    .values()
+                    .flat_map(|from| from.by)
+                    .all(|part| part.is_finite() && part.abs() <= input::FARTHEST)
+            );
+            assert_eq!(written.left_out, 0);
+            assert_eq!(input::read(&written.bytes).as_ref(), Ok(holds));
+        }
+
+        Verdict::of(&read)
+    });
+}
+
+#[test]
+fn a_seat_a_host_tells_in_any_bytes_is_read_back_or_refused() {
+    let seeds = [None, Player::numbered(2), Some(Player::LAST)].map(input::seat_written);
+
+    Fuzzer::of_bytes(seeds).each(|bytes| {
+        let read = input::seat_read(bytes);
+
+        if let Ok(seat) = read {
+            assert_eq!(input::seat_read(&input::seat_written(seat)), Ok(seat));
+        }
+
+        Verdict::of(&read)
     });
 }

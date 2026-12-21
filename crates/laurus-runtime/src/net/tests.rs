@@ -1,14 +1,46 @@
-use std::{thread::sleep, time::Duration};
+use std::{
+    thread::sleep,
+    time::{Duration, Instant},
+};
 
-use laurus_net::Key;
+use laurus_input::Player;
+use laurus_net::{Channel, Key, PublicKey};
+use laurus_platform::{Event, Key as Pressed, Press};
 use laurus_scene::{Id, Known, Name, Place, Scene, Written};
 use laurus_script::{Faults, Script, Scripts};
 
-use super::{Net, Role};
-use crate::game::Game;
+use super::{HOLDS, Net, Role};
+use crate::game::{Asked, Bound, Game};
 
 const A_FRAME: Duration = Duration::from_millis(16);
 const MOST_FRAMES: usize = 500;
+const FRAMES_OF_NOTHING: usize = 20;
+const HOPS: &str = r#"
+let heard = "";
+
+fn begins() {
+    asks_for_players(MOST);
+    asks("hop", "KeyJ");
+}
+
+fn joins(player) { heard += "+" + player; }
+fn leaves(player) { heard += "-" + player; }
+
+fn each_frame(seconds) {
+    let all = find("all");
+
+    if pressed("hop") { all.place.at.y += 1; }
+
+    for player in players() {
+        let cart = find("cart-" + player);
+
+        if pressed("hop", player) { cart.place.at.y += 1; }
+        cart.place.at.z = if held("hop", player) { 1 } else { 0 };
+    }
+
+    me.name = heard;
+}
+"#;
 
 fn placed(at: [f64; 3]) -> Written {
     Written::default().with(&Place {
@@ -162,4 +194,247 @@ fn begins() {
         game.world.get::<Name>(talker).map(|name| name.0.as_str()),
         Some("refused")
     );
+}
+
+fn hops_for(most: u8) -> Game {
+    let mut game = Game::default();
+
+    game.world
+        .resource_mut::<Scripts>()
+        .read("hops.rhai", &HOPS.replace("MOST", &most.to_string()))
+        .expect("a script");
+    game.begin(&Scene {
+        entities: ["cart-1", "cart-2", "cart-3", "all"]
+            .map(|name| (Id::new(name).expect("an id"), placed([0.0; 3])))
+            .into_iter()
+            .chain([(
+                Id::new("hops").expect("an id"),
+                Written::default().with(&Script {
+                    file: "hops.rhai".to_owned(),
+                    ..Script::default()
+                }),
+            )])
+            .collect(),
+        ..Scene::default()
+    })
+    .expect("a scene");
+
+    game
+}
+
+fn hosted(host: &mut Game) -> (u16, PublicKey) {
+    let hosting = Net::of(Role::Hosts { port: 0 }, Key::new().expect("a key")).expect("hosting");
+    let expects = hosting.endpoint.key().public();
+
+    let port = hosting.address().expect("an address").port();
+
+    host.world.insert_resource(hosting);
+
+    (port, expects)
+}
+
+fn joins(client: &mut Game, (port, expects): (u16, PublicKey)) {
+    client.world.insert_resource(
+        Net::of(
+            Role::Joins {
+                at: ([127, 0, 0, 1], port).into(),
+                expects: Some(expects),
+            },
+            Key::new().expect("a key"),
+        )
+        .expect("joining"),
+    );
+}
+
+fn all_until(games: &mut [&mut Game], mut holds: impl FnMut(&mut [&mut Game]) -> bool) -> bool {
+    for _ in 0..MOST_FRAMES {
+        for game in games.iter_mut() {
+            game.advance(A_FRAME);
+
+            let faults = &game.world.resource::<Faults>().0;
+
+            assert!(faults.is_empty(), "{faults:?}");
+        }
+
+        sleep(Duration::from_millis(1));
+
+        if holds(games) {
+            return true;
+        }
+    }
+
+    false
+}
+
+fn for_a_while(games: &mut [&mut Game]) {
+    let mut frames = 0;
+
+    all_until(games, |_| {
+        frames += 1;
+        frames == FRAMES_OF_NOTHING
+    });
+}
+
+fn hop(game: &mut Game, press: Press) {
+    game.world.resource_mut::<Bound>().0.hear(&Event::Key {
+        key: Pressed::KeyJ,
+        press,
+    });
+}
+
+fn heard(game: &Game) -> String {
+    let hops = game
+        .world
+        .resource::<Known>()
+        .entity(&Id::new("hops").expect("an id"));
+
+    hops.and_then(|hops| game.world.get::<Name>(hops))
+        .map(|name| name.0.clone())
+        .unwrap_or_default()
+}
+
+fn cart(game: &mut Game, number: u8) -> [f64; 3] {
+    place_of(game, &format!("cart-{number}")).expect("a cart")
+}
+
+fn plays_as(game: &Game) -> Option<Player> {
+    game.world.resource::<Net>().plays_as()
+}
+
+fn leaves(game: &mut Game) {
+    let mut net = game
+        .world
+        .remove_resource::<Net>()
+        .expect("a game played with others");
+
+    for peer in net.peers() {
+        net.endpoint.leave(peer, Instant::now());
+    }
+}
+
+#[test]
+fn a_joiners_press_is_read_by_a_script_on_the_host_under_its_number() {
+    let mut host = hops_for(3);
+    let mut client = hops_for(3);
+    let two = Player::numbered(2);
+
+    let at = hosted(&mut host);
+
+    joins(&mut client, at);
+
+    let seated = all_until(&mut [&mut host, &mut client], |games| {
+        plays_as(games[1]) == two && heard(games[0]) == "+2"
+    });
+
+    assert!(seated);
+
+    let server = client.world.resource::<Net>().peers()[0];
+
+    client
+        .world
+        .resource_mut::<Net>()
+        .endpoint
+        .send(server, Channel::Sequenced, &[HOLDS, 0xff])
+        .expect("a broken message");
+    hop(&mut client, Press::Pressed);
+
+    let mut heard_here = false;
+
+    let hopped = all_until(&mut [&mut host, &mut client], |games| {
+        heard_here |= games[1].world.resource::<Asked>().0.held("hop");
+
+        cart(games[0], 2) == [0.0, 1.0, 1.0]
+    });
+
+    assert!(hopped);
+    assert!(!heard_here);
+    assert_eq!(cart(&mut host, 1), [0.0; 3]);
+    assert_eq!(place_of(&mut host, "all"), Some([0.0; 3]));
+
+    hop(&mut client, Press::Released);
+
+    let let_go = all_until(&mut [&mut host, &mut client], |games| {
+        cart(games[0], 2) == [0.0, 1.0, 0.0]
+    });
+
+    assert!(let_go);
+    assert_eq!(heard(&host), "+2");
+}
+
+#[test]
+fn who_joins_past_the_most_plays_nothing_until_one_leaves_and_they_press() {
+    let mut host = hops_for(2);
+    let mut first = hops_for(2);
+    let mut second = hops_for(2);
+    let two = Player::numbered(2);
+
+    let at = hosted(&mut host);
+
+    joins(&mut first, at);
+    joins(&mut second, at);
+
+    let met = all_until(&mut [&mut host, &mut first, &mut second], |games| {
+        games[1].world.resource::<Net>().is_joined()
+            && games[2].world.resource::<Net>().is_joined()
+            && [plays_as(games[1]), plays_as(games[2])].contains(&two)
+    });
+
+    assert!(met);
+
+    let (mut seated, mut waiting) = if plays_as(&first) == two {
+        (first, second)
+    } else {
+        (second, first)
+    };
+
+    hop(&mut seated, Press::Pressed);
+    hop(&mut waiting, Press::Pressed);
+
+    let held = all_until(&mut [&mut host, &mut seated, &mut waiting], |games| {
+        cart(games[0], 2) == [0.0, 1.0, 1.0]
+    });
+
+    hop(&mut waiting, Press::Released);
+    for_a_while(&mut [&mut host, &mut seated, &mut waiting]);
+
+    assert!(held);
+    assert_eq!(plays_as(&waiting), None);
+    assert_eq!(cart(&mut host, 1), [0.0; 3]);
+    assert_eq!(cart(&mut host, 2), [0.0, 1.0, 1.0]);
+    assert_eq!(heard(&host), "+2");
+
+    leaves(&mut seated);
+
+    let left = all_until(&mut [&mut host, &mut waiting], |games| {
+        heard(games[0]) == "+2-2"
+    });
+
+    assert!(left);
+    assert!(
+        !host
+            .world
+            .resource::<Asked>()
+            .0
+            .of(Player::numbered(2).expect("a player"))
+            .held("hop")
+    );
+
+    hop(&mut waiting, Press::Pressed);
+
+    let joined = all_until(&mut [&mut host, &mut waiting], |games| {
+        plays_as(games[1]) == two && heard(games[0]) == "+2-2+2"
+    });
+
+    assert!(joined);
+    assert_eq!(cart(&mut host, 2)[1], 1.0);
+
+    hop(&mut waiting, Press::Released);
+    for_a_while(&mut [&mut host, &mut waiting]);
+    hop(&mut waiting, Press::Pressed);
+
+    let hopped = all_until(&mut [&mut host, &mut waiting], |games| {
+        cart(games[0], 2)[1] == 2.0
+    });
+
+    assert!(hopped);
 }

@@ -124,12 +124,15 @@ it, so a key the walk uses is not heard by a script meanwhile.
 **Several play once a script calls `asks_for_players(most)`**, `most` from 1 to 8 (`platform.md`, *Players*).
 
 - `held`, `pressed`, `released`, `toward` and `along` take a player's number last, `pressed("hop", 2)`, and without one mean
-  everybody together, as in a game for one. A number there may be and nobody has asks for nothing; any other is refused
+  everybody at this screen together, as in a game for one. A number there may be and nobody has asks for nothing; any other is refused
   (`more_players_than_there_may_be_are_refused_and_so_is_one_that_is_no_number_of_one`).
 - `players()` is the list of who is there, the first always, and `has_lost_a_pad(player)` holds from when one is unplugged until they have one again.
 - **The hooks `joins(player)` and `leaves(player)`** are called of every script that has them (`players_come_and_go`), before `told`, and never of the first
   player. In another scene, started over or loaded, whoever still plays is said to join again, so things are made for them in `joins` alone
   (`who_plays_is_told_again_to_the_next_game_and_to_one_that_asks_for_nobody_never`).
+- One who joined over the network is a player of the host's game under the number it gave them, read and hooked as
+  a pad at its screen is, so a script for several at one screen plays over the network unchanged; the numberless
+  verbs are who is at this screen alone (`net.md`, *Who joined plays*).
 - `send_away(player)` lets one go. That and `asks_for_players` show in `players()` from the next frame on.
 - A plugin calls `ask_for_players` and `send_away` of `Bound`'s controls and reads `asked.0.of(player)`
   (`a_plugin_asks_for_several_and_reads_each_of_them`).

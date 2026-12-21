@@ -1,4 +1,4 @@
-use std::{borrow::Cow, collections::BTreeMap};
+use std::{borrow::Cow, collections::BTreeMap, mem};
 
 use crate::players::Player;
 
@@ -77,6 +77,23 @@ impl Input {
         self.apart
             .get(&player)
             .is_some_and(|apart| apart.has_lost_a_pad)
+    }
+
+    #[must_use]
+    pub fn kept(mut self, keeps: impl Fn(&str) -> bool + Copy) -> Self {
+        self.actions.retain(|action, _| keeps(action));
+
+        for apart in self.apart.values_mut() {
+            apart.asks = mem::take(&mut apart.asks).kept(keeps);
+        }
+
+        self
+    }
+
+    pub fn actions(&self) -> impl Iterator<Item = (&str, Now)> {
+        self.actions
+            .iter()
+            .map(|(action, now)| (action.as_ref(), *now))
     }
 
     pub(crate) fn knows(&self, action: &str) -> bool {

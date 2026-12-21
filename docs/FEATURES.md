@@ -173,10 +173,10 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [S] **A walk that does more, further** (`physics.md`): a save made on a ladder that comes back holding it; something
   loose, as a raft, climbed onto out of the water; and a `fluid` in the lake of `valley`, which is walked through on
   its bed.
-- [L] **Networking, further** (`net.md`): the transport is there, and a host's world is told to who joined it with
-  scripts speaking between them. Left: input sent to the host and played on its step under each player's number,
-  what is played predicted and put right, only what lies near a player told to them, changes written as binary rather
-  than text, and a code from a rendezvous asked for in `--join`.
+- [L] **Networking, further** (`net.md`): the transport is there, a host's world is told to who joined it, scripts
+  speak between them, and what each who joined holds is played on the host under their number. Left: what is played
+  predicted and put right on the one who joined, only what lies near a player told to them, changes written as binary
+  rather than text, and a code from a rendezvous asked for in `--join`.
 
 ## Interface
 

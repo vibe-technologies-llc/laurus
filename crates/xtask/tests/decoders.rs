@@ -224,6 +224,13 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
         "laurus-runtime/src/net.rs",
         TriedBy(&["what_a_server_tells_in_any_text_is_followed_or_refused"]),
     ),
+    (
+        "laurus-runtime/src/net/input.rs",
+        TriedBy(&[
+            "what_one_who_joined_holds_in_any_bytes_is_read_back_or_refused",
+            "a_seat_a_host_tells_in_any_bytes_is_read_back_or_refused",
+        ]),
+    ),
     ("laurus-runtime/src/pads.rs", TriedBy(PADS)),
     ("laurus-runtime/src/prefabs.rs", TriedBy(SCENES)),
     ("laurus-runtime/src/preferences.rs", TriedBy(PREFERENCES)),

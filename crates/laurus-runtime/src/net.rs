@@ -5,17 +5,29 @@ use std::{
 };
 
 use bevy_ecs::{resource::Resource, world::World};
+use laurus_input::{Controls, FromAfar, Input, Player, Word};
 use laurus_net::{Channel, Endpoint, Event, Key, LARGEST_MESSAGE, Path as Way, PeerId, PublicKey};
 use laurus_scene::{Changes, Id, Registry, Scene};
 use laurus_script::{Refusal, Said, Takes, Verb};
 use toml::Table;
 
-use crate::error::{Error, Result};
+use crate::{
+    error::{Error, Result},
+    game::Bound,
+    net::input::{Holds, seat_read, seat_written},
+    person::ON_FOOT,
+    verbs::SCRIPTED,
+};
+
+pub(crate) mod input;
 
 pub const PORT: u16 = 7337;
 const TELLS_EVERY: Duration = Duration::from_millis(50);
+const HOLDS_TOLD_EVERY: Duration = Duration::from_millis(4);
 const CHANGES: u8 = 1;
 const WORDS: u8 = 2;
+const HOLDS: u8 = 3;
+const SEAT: u8 = 4;
 pub const MOST_WORDS: usize = 4096;
 const MOST_HEARD: usize = 256;
 
@@ -36,14 +48,24 @@ pub struct Heard {
     pub says: String,
 }
 
+struct Peer {
+    told: Scene,
+    plays: Option<Player>,
+    holds: Holds,
+}
+
 enum Side {
     Hosts {
-        told: BTreeMap<PeerId, Scene>,
+        peers: BTreeMap<PeerId, Peer>,
     },
     Joins {
         server: PeerId,
         seen: Scene,
         is_met: bool,
+        plays: Option<Player>,
+        presses: BTreeMap<Word, u8>,
+        holds: Holds,
+        has_said_what_is_left_out: bool,
     },
 }
 
@@ -55,6 +77,7 @@ pub struct Net {
     coming: Vec<Event>,
     going: Vec<String>,
     last_told: Option<Instant>,
+    holds_told_last: Option<Instant>,
 }
 
 #[derive(Debug)]
@@ -68,8 +91,13 @@ fn said(bytes: &[u8]) -> Option<(u8, &[u8])> {
     bytes.split_first().map(|(kind, rest)| (*kind, rest))
 }
 
-fn message(kind: u8, text: &str) -> Vec<u8> {
-    [&[kind][..], text.as_bytes()].concat()
+fn message(kind: u8, bytes: &[u8]) -> Vec<u8> {
+    [&[kind][..], bytes].concat()
+}
+
+fn presses_anew(before: &Holds, now: &Holds) -> bool {
+    now.iter()
+        .any(|(action, from)| before.get(action).map_or(0, |before| before.presses) != from.presses)
 }
 
 fn changed_between(before: &Scene, after: &Scene) -> BTreeSet<Id> {
@@ -181,7 +209,7 @@ impl Net {
 
         let side = match role {
             Role::Hosts { .. } => Side::Hosts {
-                told: BTreeMap::new(),
+                peers: BTreeMap::new(),
             },
 
             Role::Joins { at, expects } => {
@@ -193,6 +221,10 @@ impl Net {
                         .map_err(|source| Error::Network { source })?,
                     seen: Scene::default(),
                     is_met: false,
+                    plays: None,
+                    presses: BTreeMap::new(),
+                    holds: Holds::new(),
+                    has_said_what_is_left_out: false,
                 }
             }
         };
@@ -204,6 +236,7 @@ impl Net {
             coming: Vec::new(),
             going: Vec::new(),
             last_told: None,
+            holds_told_last: None,
         })
     }
 
@@ -221,9 +254,23 @@ impl Net {
         matches!(self.side, Side::Joins { is_met: true, .. })
     }
 
+    pub fn plays_as(&self) -> Option<Player> {
+        match &self.side {
+            Side::Hosts { .. } => Some(Player::FIRST),
+            Side::Joins { plays, .. } => *plays,
+        }
+    }
+
+    pub fn player_of(&self, peer: PeerId) -> Option<Player> {
+        match &self.side {
+            Side::Hosts { peers } => peers.get(&peer).and_then(|peer| peer.plays),
+            Side::Joins { .. } => None,
+        }
+    }
+
     pub fn peers(&self) -> Vec<PeerId> {
         match &self.side {
-            Side::Hosts { told } => told.keys().copied().collect(),
+            Side::Hosts { peers } => peers.keys().copied().collect(),
             Side::Joins { server, is_met, .. } => is_met.then_some(*server).into_iter().collect(),
         }
     }
@@ -253,6 +300,7 @@ pub fn hears(world: &mut World) {
     };
 
     net.heard.clear();
+    net.seats_kept(world);
 
     let mut events = std::mem::take(&mut net.coming);
 
@@ -282,9 +330,9 @@ pub fn tells(world: &mut World) {
             let scene = Scene::of(world, &registry);
             let mut sent = Vec::new();
 
-            if let Side::Hosts { told } = &net.side {
-                for (peer, before) in told {
-                    sent.push((*peer, told_in_pieces(before, &scene, &registry)));
+            if let Side::Hosts { peers } = &net.side {
+                for (id, peer) in peers {
+                    sent.push((*id, told_in_pieces(&peer.told, &scene, &registry)));
                 }
             }
 
@@ -293,16 +341,18 @@ pub fn tells(world: &mut World) {
         let (scene, sent) = scene;
         let Net { endpoint, side, .. } = &mut net;
 
-        if let Side::Hosts { told } = side {
+        if let Side::Hosts { peers } = side {
             for (peer, pieces) in sent {
-                let Some(before) = told.get_mut(&peer) else {
+                let Some(before) = peers.get_mut(&peer).map(|peer| &mut peer.told) else {
                     continue;
                 };
 
                 for piece in pieces {
-                    if let Err(error) =
-                        endpoint.send(peer, Channel::Reliable, &message(CHANGES, &piece.text))
-                    {
+                    if let Err(error) = endpoint.send(
+                        peer,
+                        Channel::Reliable,
+                        &message(CHANGES, piece.text.as_bytes()),
+                    ) {
                         tracing::debug!(
                             error = &error as &dyn std::error::Error,
                             "what changed waits to be told"
@@ -321,10 +371,12 @@ pub fn tells(world: &mut World) {
     for words in going {
         for peer in net.peers() {
             net.endpoint
-                .send(peer, Channel::Reliable, &message(WORDS, &words))
+                .send(peer, Channel::Reliable, &message(WORDS, words.as_bytes()))
                 .ok();
         }
     }
+
+    net.tells_what_is_held(now);
 
     let coming = turned(&mut net.endpoint, now);
 
@@ -335,8 +387,25 @@ pub fn tells(world: &mut World) {
 impl Net {
     fn heard_of(&mut self, event: Event, world: &mut World) {
         match (&mut self.side, event) {
-            (Side::Hosts { told }, Event::Met { peer, .. }) => {
-                told.insert(peer, Scene::default());
+            (Side::Hosts { peers }, Event::Met { peer, .. }) => {
+                let plays = world.resource_mut::<Bound>().0.seat_one_from_afar();
+
+                said_who_plays(peer, plays);
+                self.endpoint
+                    .send(
+                        peer,
+                        Channel::Reliable,
+                        &message(SEAT, &seat_written(plays)),
+                    )
+                    .ok();
+                peers.insert(
+                    peer,
+                    Peer {
+                        told: Scene::default(),
+                        plays,
+                        holds: Holds::new(),
+                    },
+                );
             }
 
             (Side::Joins { server, is_met, .. }, Event::Met { peer, .. }) if peer == *server => {
@@ -347,11 +416,20 @@ impl Net {
                 tracing::info!(?peer, ?why, "left");
 
                 match side {
-                    Side::Hosts { told } => {
-                        told.remove(&peer);
+                    Side::Hosts { peers } => {
+                        let controls = &mut world.resource_mut::<Bound>().0;
+
+                        if let Some(player) = peers.remove(&peer).and_then(|peer| peer.plays)
+                            && controls.plays_from_afar(player)
+                        {
+                            controls.send_away(player);
+                        }
                     }
 
-                    Side::Joins { is_met, .. } => *is_met = false,
+                    Side::Joins { is_met, plays, .. } => {
+                        *is_met = false;
+                        *plays = None;
+                    }
                 }
             }
 
@@ -367,6 +445,65 @@ impl Net {
 
                             Err(unread) => {
                                 tracing::warn!(?unread, "what the server told was not followed")
+                            }
+                        }
+                    }
+
+                    (HOLDS, Side::Hosts { peers }) => match input::read(rest) {
+                        Ok(holds) => {
+                            if let Some(known) = peers.get_mut(&peer) {
+                                let controls = &mut world.resource_mut::<Bound>().0;
+
+                                if known.plays.is_none() && presses_anew(&known.holds, &holds) {
+                                    known.plays = controls.seat_one_from_afar();
+
+                                    if known.plays.is_some() {
+                                        said_who_plays(peer, known.plays);
+                                        self.endpoint
+                                            .send(
+                                                peer,
+                                                Channel::Reliable,
+                                                &message(SEAT, &seat_written(known.plays)),
+                                            )
+                                            .ok();
+                                    }
+                                }
+
+                                if let Some(player) = known.plays {
+                                    controls.hear_from_afar(player, holds.clone());
+                                }
+
+                                known.holds = holds;
+                            }
+                        }
+
+                        Err(garbled) => {
+                            tracing::warn!(
+                                ?peer,
+                                ?garbled,
+                                "what one who joined holds was not read"
+                            );
+                        }
+                    },
+
+                    (SEAT, Side::Joins { server, plays, .. }) if peer == *server => {
+                        match seat_read(rest) {
+                            Ok(seat) => {
+                                *plays = seat;
+
+                                match seat {
+                                    Some(player) => tracing::info!(
+                                        player = player.number(),
+                                        "the host plays what is held here as this player"
+                                    ),
+                                    None => tracing::info!(
+                                        "the host has no room for another player; what is held here plays nothing"
+                                    ),
+                                }
+                            }
+
+                            Err(garbled) => {
+                                tracing::warn!(?garbled, "the seat the host told was not read");
                             }
                         }
                     }
@@ -389,6 +526,156 @@ impl Net {
             (_, Event::Met { peer, .. }) => self.endpoint.leave(peer, Instant::now()),
         }
     }
+}
+
+fn said_who_plays(peer: PeerId, plays: Option<Player>) {
+    match plays {
+        Some(player) => tracing::info!(?peer, player = player.number(), "joined and plays"),
+        None => tracing::info!(
+            ?peer,
+            "joined past the most players the game asks for, and plays nothing until there is room and they press"
+        ),
+    }
+}
+
+impl Net {
+    pub const fn joins(&self) -> bool {
+        matches!(self.side, Side::Joins { .. })
+    }
+
+    fn seats_kept(&mut self, world: &mut World) {
+        let Side::Hosts { peers } = &mut self.side else {
+            return;
+        };
+        let controls = &mut world.resource_mut::<Bound>().0;
+
+        for (id, peer) in peers.iter_mut() {
+            if let Some(player) = peer.plays
+                && !controls.plays_from_afar(player)
+            {
+                peer.plays = None;
+                tracing::info!(
+                    peer = ?id,
+                    player = player.number(),
+                    "one who joined was let go by the game and plays nothing until they press"
+                );
+                self.endpoint
+                    .send(*id, Channel::Reliable, &message(SEAT, &seat_written(None)))
+                    .ok();
+            }
+        }
+
+        let held: BTreeSet<Player> = peers.values().filter_map(|peer| peer.plays).collect();
+
+        for stray in controls.who_plays_from_afar() {
+            if !held.contains(&stray) {
+                controls.send_away(stray);
+            }
+        }
+    }
+
+    fn holds_what_was_asked(&mut self, asked: &[Word], input: &Input) {
+        let Side::Joins { presses, holds, .. } = &mut self.side else {
+            return;
+        };
+
+        presses.retain(|action, _| asked.contains(action));
+        *holds = asked
+            .iter()
+            .map(|action| {
+                let now = input.now(action);
+                let count = presses.entry(action.clone()).or_default();
+
+                *count = count.wrapping_add(u8::from(now.pressed));
+
+                (
+                    action.clone(),
+                    FromAfar {
+                        held: now.held,
+                        presses: *count,
+                        by: now.by,
+                    },
+                )
+            })
+            .collect();
+    }
+
+    fn tells_what_is_held(&mut self, now: Instant) {
+        let Side::Joins {
+            server,
+            is_met: true,
+            holds,
+            has_said_what_is_left_out,
+            ..
+        } = &mut self.side
+        else {
+            return;
+        };
+
+        if self
+            .holds_told_last
+            .is_some_and(|last| now.duration_since(last) < HOLDS_TOLD_EVERY)
+        {
+            return;
+        }
+
+        let written = input::written(holds);
+
+        if written.left_out > 0 && !*has_said_what_is_left_out {
+            *has_said_what_is_left_out = true;
+            tracing::warn!(
+                left_out = written.left_out,
+                "some actions are not told to the host: their names are too long, or there are too many"
+            );
+        }
+
+        self.holds_told_last = Some(now);
+        self.endpoint
+            .send(*server, Channel::Sequenced, &message(HOLDS, &written.bytes))
+            .ok();
+    }
+}
+
+fn actions_of(controls: &Controls, context: &str) -> Vec<Word> {
+    controls
+        .context(context)
+        .into_iter()
+        .flat_map(|context| context.actions())
+        .map(|action| Word::from(action.to_owned()))
+        .collect()
+}
+
+pub(crate) fn asked_here(
+    world: &mut World,
+    since: fn(&mut Controls) -> Input,
+    tells_it: bool,
+) -> Input {
+    let input = since(&mut world.resource_mut::<Bound>().0);
+
+    if !world.get_resource::<Net>().is_some_and(Net::joins) {
+        return input;
+    }
+
+    let controls = &world.resource::<Bound>().0;
+    let asked = actions_of(controls, SCRIPTED);
+    let walked = if controls.is_in(ON_FOOT) {
+        actions_of(controls, ON_FOOT)
+    } else {
+        Vec::new()
+    };
+
+    if tells_it {
+        world
+            .resource_mut::<Net>()
+            .holds_what_was_asked(&asked, &input);
+    }
+
+    input.kept(|action| {
+        !asked
+            .iter()
+            .chain(&walked)
+            .any(|of_the_game| of_the_game == action)
+    })
 }
 
 fn net_of<'a>(world: &'a mut World) -> std::result::Result<bevy_ecs::world::Mut<'a, Net>, Refusal> {

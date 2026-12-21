@@ -442,8 +442,8 @@ impl Game {
 
         let taped = self.ran(
             passed,
-            |game, _| game.world.resource_mut::<Bound>().0.since_the_last_step(),
-            |game| game.world.resource_mut::<Bound>().0.since_the_last_frame(),
+            |game, _| net::asked_here(&mut game.world, Controls::since_the_last_step, false),
+            |game| net::asked_here(&mut game.world, Controls::since_the_last_frame, true),
         );
 
         net::tells(&mut self.world);

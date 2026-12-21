@@ -1,3 +1,4 @@
+mod afar;
 mod binding;
 mod controls;
 mod ears;
@@ -13,6 +14,7 @@ mod source;
 mod written;
 
 pub use crate::{
+    afar::FromAfar,
     binding::Binding,
     controls::{Context, Controls, Reads},
     error::{Error, Result},

@@ -102,9 +102,10 @@ named there: amd_fidelityfx_vk.dll and amd_fidelityfx_upscaler_vk.dll of Fidelit
 Serve plays a scene with no window for others to join, on port 7337 unless --port says another,
 and says the address and the key it answers by. --hosts plays it in a window and lets others join
 it too; --join plays the game of whoever serves or hosts at that address. What the host's world
-becomes is what each who joined sees. Rendezvous gives hosts a code for others to find them by,
-and passes on what cannot go straight between them, unread. Who a player is to the others is a
-key kept as identity.key among their settings.
+becomes is what each who joined sees, and what they hold is played there as one more player.
+Rendezvous gives hosts a code for others to find them by, and passes on what cannot go straight
+between them, unread. Who a player is to the others is a key kept as identity.key among their
+settings.
 
 Scripting prints what a script can be called with, what it can call, and the fields of
 every part an entity can have.

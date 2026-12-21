@@ -81,11 +81,42 @@ after it, outside the schedule, so no system has to be ordered around it, and a 
   saying its address and key; `--hosts [--port n]` hosts from a window and `--join <address>` joins one;
   `laurus rendezvous [--port n]` runs a `MeetingPlace`. `PORT` is 7337 unless said, and a player's key is
   `identity.key` among their settings (`key_of_this_person`).
-- **Not yet**: input sent to the host and played there, what is played predicted and put right, only what is near
-  each player told, and changes as binary rather than text.
+- **Not yet**: what is played predicted and put right, only what is near each player told, and changes as binary
+  rather than text.
+
+## Who joined plays
+
+What one who joined holds is played on the host as a pad at its screen would be, under a number of its own, so a
+script written for several at one screen plays over the network as it is
+(`a_joiners_press_is_read_by_a_script_on_the_host_under_its_number`).
+
+- **What is sent is what the game asked for**: every action of the scripted context, by name, as one who joined holds
+  it that frame (`FromAfar`: held or not, how far it leans, and a count of its presses that runs on and wraps). It goes
+  on the `Sequenced` channel at most every 4 ms, whole each time, so a datagram lost costs nothing past the next, and
+  a press shorter than a frame is still a press, as the count has moved. A message fits one part: names longer than
+  `MOST_NAME_BYTES` or past `MOST_ACTIONS` are not told, and that is said once.
+- **The host gives a number as one is met** (`seat_one_from_afar`): the lowest free one up to what the game asked
+  for, never one a person at the host's screen has, even one whose pad is gone. Past the most, who joined is still
+  told the world and plays nothing, and the host says so to them and in its log; they are given a number by their
+  next press once there is room, and that press does nothing else. What is held as a number is first heard is not
+  heard until it is let go. The host tells who joined their number (`plays_as`).
+- **`joins` and `leaves` are called on the host for them** as for a pad, and one who leaves, or is sent away, lets go of
+  everything they held; one sent away has a number again by a press
+  (`who_joins_past_the_most_plays_nothing_until_one_leaves_and_they_press`). A number held from afar that no peer of
+  this `Net` holds is let go, as after a scene that began with a `Net` of its own.
+- **What names no player stays the host's own screen**: who joined is heard under their number alone, never in what
+  everybody together holds, so the host's menus, its interface and its walk answer only those at it.
+- **Who joined plays nothing of it in their own world**: the game's actions, and the walk's while one is on foot, are
+  taken out of what their world is asked, since the host has the last word on what they would move and the walk there
+  is its first player's. The window, the interface and the flight stay theirs.
+- **Nothing a peer sends is trusted** (`input.rs`): a message longer than a part, more than `MOST_ACTIONS`, a name
+  that is no action's word or is told twice, a flag not known, a number not finite or past `FARTHEST`, or bytes left
+  over, is said and dropped and the link goes on (`broken_input_is_refused_for_what_is_wrong_with_it`). An action the
+  host has not asked for in a context it is in is dropped.
 
 ## Broken input
 
 Every reader here has a target (`fuzzed.rs`, `fuzzing.md`): datagrams and frames are read back as written or refused,
 a link given frames of any bytes stays within its bounds, an endpoint given any datagram keeps at most one caller of
-it and says nothing, and what a rendezvous is asked and told is read back as written.
+it and says nothing, what a rendezvous is asked and told is read back as written, and what one who joined holds and
+the number a host tells them are read back as written or refused.

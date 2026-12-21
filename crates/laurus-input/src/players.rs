@@ -11,6 +11,7 @@ enum Holds {
     Nothing,
     There(PadId),
     Gone(PadId),
+    Afar,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -55,13 +56,17 @@ impl Player {
 impl Holds {
     const fn pad(self) -> Option<PadId> {
         match self {
-            Self::Nothing => None,
+            Self::Nothing | Self::Afar => None,
             Self::There(pad) | Self::Gone(pad) => Some(pad),
         }
     }
 
     const fn is_there(self) -> bool {
         matches!(self, Self::There(_))
+    }
+
+    const fn lacks_a_pad(self) -> bool {
+        matches!(self, Self::Nothing | Self::Gone(_))
     }
 }
 
@@ -172,7 +177,7 @@ impl Players {
         let lacks_one = self
             .places
             .iter()
-            .find(|(_, place)| !place.holds.is_there())
+            .find(|(_, place)| place.holds.lacks_a_pad())
             .map(|(player, _)| *player);
 
         if let Some(player) = lacks_one {
@@ -181,18 +186,43 @@ impl Players {
             return Some(Taken::ByWhoPlays);
         }
 
+        let joins = self.seats(Holds::There(pad))?;
+
+        Some(Taken::ByWhoJoins(joins))
+    }
+
+    fn seats(&mut self, holds: Holds) -> Option<Player> {
         let joins = Player::up_to(self.most).find(|player| !self.places.contains_key(player))?;
 
         self.stays += 1;
         self.places.insert(
             joins,
             Place {
-                holds: Holds::There(pad),
+                holds,
                 stay: self.stays,
             },
         );
 
-        Some(Taken::ByWhoJoins(joins))
+        Some(joins)
+    }
+
+    pub fn seats_one_from_afar(&mut self) -> Option<Player> {
+        self.are_several()
+            .then(|| self.seats(Holds::Afar))
+            .flatten()
+    }
+
+    pub fn plays_from_afar(&self, player: Player) -> bool {
+        self.places
+            .get(&player)
+            .is_some_and(|place| place.holds == Holds::Afar)
+    }
+
+    pub fn who_plays_from_afar(&self) -> impl Iterator<Item = Player> {
+        self.places
+            .iter()
+            .filter(|(_, place)| place.holds == Holds::Afar)
+            .map(|(player, _)| *player)
     }
 
     pub fn is_sent_away(&mut self, player: Player) {

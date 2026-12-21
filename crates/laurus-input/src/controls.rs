@@ -6,6 +6,7 @@ use std::{
 use laurus_platform::{Event, MOST_PADS, PadId, PadState, Press};
 
 use crate::{
+    afar::{Far, FromAfar, Since},
     ears::{Ears, Heard, is_a_key},
     input::{Apart, Input, Now, Word},
     listening::Listening,
@@ -55,6 +56,7 @@ pub struct Controls {
     entered: Vec<&'static str>,
     everyone: Ears,
     apart: BTreeMap<Player, Ears>,
+    far: BTreeMap<Player, Far>,
     players: Players,
     pub(crate) pads: BTreeMap<PadId, PadState>,
     keys_are_typed_with: bool,
@@ -487,9 +489,18 @@ impl Controls {
             BTreeSet::new()
         };
 
-        self.apart.retain(|player, _| there.contains(player));
+        let (far, near): (BTreeSet<Player>, BTreeSet<Player>) = there
+            .into_iter()
+            .partition(|player| self.players.plays_from_afar(*player));
 
-        for player in there {
+        self.apart.retain(|player, _| near.contains(player));
+        self.far.retain(|player, _| far.contains(player));
+
+        for player in far {
+            self.far.entry(player).or_default();
+        }
+
+        for player in near {
             self.apart.entry(player).or_insert_with(|| {
                 if player == Player::FIRST {
                     self.everyone.clone()
@@ -522,6 +533,28 @@ impl Controls {
     pub fn send_away(&mut self, player: Player) {
         self.players.is_sent_away(player);
         self.follow_who_plays();
+    }
+
+    pub fn seat_one_from_afar(&mut self) -> Option<Player> {
+        let player = self.players.seats_one_from_afar();
+
+        self.follow_who_plays();
+
+        player
+    }
+
+    pub fn plays_from_afar(&self, player: Player) -> bool {
+        self.players.plays_from_afar(player)
+    }
+
+    pub fn who_plays_from_afar(&self) -> Vec<Player> {
+        self.players.who_plays_from_afar().collect()
+    }
+
+    pub fn hear_from_afar(&mut self, player: Player, told: BTreeMap<Word, FromAfar>) {
+        if let Some(far) = self.far.get_mut(&player) {
+            far.hears(told);
+        }
     }
 
     pub fn keep_the_players_of(&mut self, before: &Self) {
@@ -599,7 +632,11 @@ impl Controls {
         input
     }
 
-    fn since(&mut self, which: fn(&mut Ears) -> &mut Heard) -> Input {
+    fn since(
+        &mut self,
+        which: fn(&mut Ears) -> &mut Heard,
+        which_from_afar: fn(&mut Far) -> &mut Since,
+    ) -> Input {
         let mut everyone = mem::take(&mut self.everyone);
         let mut apart = mem::take(&mut self.apart);
 
@@ -613,7 +650,7 @@ impl Controls {
         };
 
         let together = asked_by(&mut everyone);
-        let each = apart
+        let mut each: BTreeMap<Player, Apart> = apart
             .iter_mut()
             .map(|(player, ears)| {
                 let apart = Apart {
@@ -625,6 +662,28 @@ impl Controls {
                 (*player, apart)
             })
             .collect();
+        let known: BTreeSet<&str> = self
+            .entered
+            .iter()
+            .filter_map(|entered| self.contexts.get(entered))
+            .flat_map(Context::actions)
+            .collect();
+
+        for (player, far) in &mut self.far {
+            let mut since = mem::take(which_from_afar(far));
+
+            let asks = far.asked(&mut since, |action| known.contains(action));
+
+            *which_from_afar(far) = since;
+            each.insert(
+                *player,
+                Apart {
+                    asks,
+                    stay: self.players.stay_of(*player),
+                    has_lost_a_pad: false,
+                },
+            );
+        }
 
         self.everyone = everyone;
         self.apart = apart;
@@ -633,11 +692,11 @@ impl Controls {
     }
 
     pub fn since_the_last_frame(&mut self) -> Input {
-        self.since(|ears| &mut ears.frame)
+        self.since(|ears| &mut ears.frame, |far| &mut far.frame)
     }
 
     pub fn since_the_last_step(&mut self) -> Input {
-        self.since(|ears| &mut ears.step)
+        self.since(|ears| &mut ears.step, |far| &mut far.step)
     }
 }
 
