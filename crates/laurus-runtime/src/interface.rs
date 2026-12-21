@@ -558,6 +558,19 @@ impl Screen {
     }
 
     pub fn shows(&mut self, world: &mut World, world_in: Area, view: &View) -> Result<()> {
+        self.shows_seen_from(world, world_in, Some(*view))
+    }
+
+    pub fn shows_over_nothing(&mut self, world: &mut World, world_in: Area) -> Result<()> {
+        self.shows_seen_from(world, world_in, None)
+    }
+
+    fn shows_seen_from(
+        &mut self,
+        world: &mut World,
+        world_in: Area,
+        view: Option<View>,
+    ) -> Result<()> {
         self.corners.clear();
         self.indices.clear();
         self.pieces.clear();
@@ -577,7 +590,7 @@ impl Screen {
                 interface.writes_larger(pointing.words_are_larger_by);
             }
 
-            let eye = seen_by(Some(*view), size);
+            let eye = seen_by(view, size);
 
             if mem::take(&mut self.is_of_another_game) {
                 interface.forgets_its_pictures();

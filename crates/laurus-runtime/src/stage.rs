@@ -43,7 +43,7 @@ use crate::{
     export::COOKED,
     game::{Bound, Game, Revealed, Seat},
     interface::Screen,
-    models::{METERED, Models, Named, light_of},
+    models::{METERED, Models, Named, Needed, light_of},
     motion::{HeldAt, Rigs, a_posture_is_lacking},
     overseer::Pointed,
     pace::A_SIXTIETH,
@@ -59,10 +59,12 @@ use crate::{
     roots::Roots,
     saves::{self, Saved, Saves, Went, picture_named},
     scripts::ScriptFiles,
+    settings::{WORDS, times_larger},
     sound::{Sound, Sounds},
     strewn::Strewing,
     terrains::{Sight, Terrains},
     upscaling,
+    waiting::Tidings,
     watch::{Eye, Watcher},
     water::{Beneath, Waters},
 };
@@ -423,6 +425,7 @@ impl Stage {
     pub fn open(gpu: &Gpu, path: &Path, folders: &Folders, game: Game) -> Result<Self> {
         Self::open_while(
             &Wanted::default(),
+            &Tidings::default(),
             gpu,
             path,
             folders,
@@ -434,6 +437,7 @@ impl Stage {
     pub fn open_to_edit(gpu: &Gpu, path: &Path, folders: &Folders, game: Game) -> Result<Self> {
         Self::open_while(
             &Wanted::default(),
+            &Tidings::default(),
             gpu,
             path,
             folders,
@@ -444,6 +448,7 @@ impl Stage {
 
     pub(crate) fn open_while(
         wanted: &Wanted,
+        tidings: &Tidings,
         gpu: &Gpu,
         path: &Path,
         folders: &Folders,
@@ -455,6 +460,14 @@ impl Stage {
         let preferences = Preferences::of_this_person(&folders.settings);
         let watcher = Watcher::within(roots.clone());
         let (eye, written_again) = watcher.eye();
+
+        tidings.tell_of_the_panel(
+            gpu,
+            project.as_ref(),
+            &roots,
+            game.registry(),
+            times_larger(preferences.value(WORDS)),
+        );
 
         let binding_files = BindingFiles::new(&watcher, &folders.settings, project.as_ref());
         let mut prefabs = PrefabFiles::within(roots.clone()).watched_by(eye.clone());
@@ -469,6 +482,12 @@ impl Stage {
         };
         let began = Arc::new(began);
         let written = began.scene.clone();
+        let needed = match opened_to {
+            OpenedTo::Play => Needed::by(&written),
+            OpenedTo::Edit => Needed::none(),
+        };
+
+        tidings.progress.has_read_the_scene(needed.how_many());
 
         for part in written.unknown_to(game.registry()) {
             tracing::warn!(
@@ -487,9 +506,11 @@ impl Stage {
         let strewing = Strewing::kept_in(library, roots.clone(), &watcher, wanted.clone());
 
         if opened_to == OpenedTo::Play {
-            models.bring_all_of(&written, &mut forms, &mut world)?;
+            models.bring_all(needed, &mut forms, &mut world, &tidings.progress)?;
             terrains.bring_forms_of(&written, &mut forms)?;
         }
+
+        tidings.progress.steps_on();
 
         game.world.insert_resource(forms);
         game.world.insert_resource(prefabs);
@@ -543,6 +564,8 @@ impl Stage {
             }
         };
 
+        tidings.progress.steps_on();
+
         let mut stage = Self {
             world,
             game,
@@ -581,6 +604,7 @@ impl Stage {
         }
 
         stage.gather(Duration::ZERO);
+        tidings.progress.steps_on();
 
         Ok(stage)
     }

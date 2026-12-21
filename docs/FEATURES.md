@@ -159,8 +159,6 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 ## Scene and runtime
 
-- [S] **A picture while a scene is opened**: a panel of the game's own with how far it has come, over
-  the moving one the engine shows.
 - [S] **Motion in the editor, further** (`motion.md`): a layer looked at, where only the clip of the model itself is
   played; a mark set from the moment a motion is held at, where the clip of the motion is shown and not that of the
   mark; and feet on the ground, which an edited world has none of that is solid.

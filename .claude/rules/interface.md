@@ -119,6 +119,10 @@ the scene and neither the renderer nor a device. `interface.rs` of `laurus-runti
   (`what_a_part_follows_is_shown_in_place_of_its_share_and_never_written_into_it`). The binding is a part, so the inspector
   edits it and a scene keeps it (`a_bar_written_with_its_scene_follows_the_same_value_once_it_is_read_again`). Where
   nothing is played, as in the editor, a part shows its authored share.
+- **While a scene opens, `opened` is how far it has come** (`scene.md`): in the panel a project shows then,
+  `follows = { variable = "opened" }` fills a bar or a picture by that share, from 0 to 1. Nothing else is kept then, so what
+  follows another name is said once and shown as nothing
+  (`what_follows_the_opening_shows_how_far_it_has_come_and_what_follows_anything_else_nothing`).
 - **A value that is missing or no number is said once and shown as nothing**: no script keeps it, or it is text, a list,
   `()` or not finite. `Following` remembers what was said until the value is found again, and the share is none meanwhile
   (`what_no_script_keeps_or_is_no_number_is_said_once_and_shows_nothing`).

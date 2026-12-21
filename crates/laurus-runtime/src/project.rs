@@ -227,6 +227,10 @@ impl Opened {
         Some(self.folder.join(self.project.icon.as_ref()?))
     }
 
+    pub(crate) fn waiting(&self) -> Option<PathBuf> {
+        Some(self.folder.join(self.project.waiting.as_ref()?))
+    }
+
     pub fn first_scene(&self) -> Result<PathBuf> {
         self.project
             .opens

@@ -110,6 +110,8 @@ sound output, mesh and terrain collision assets and travel between regions stay 
 - **`icon = "file.png"` is the picture of the game's window** (`icon_of`), a PNG, a JPEG or a WebP inside the folder as `opens` is.
   It is halved down to every size worth showing and laid in the middle of a square. One that cannot be read is said in the log
   and the engine's own stands in. The editor keeps the line and has no row for it.
+- **`waiting = "panels/opening.toml"` is a panel of the game's own while a scene opens**, a prefab inside the folder as `opens` is
+  (*Staging*). A project without it shows the engine's picture alone; the editor keeps the line and has no row for it.
 - **`laurus new <folder>` and the editor begin one alike** (`Opened::begun`): scenes, a first one that
   can be walked, and `models/` with the plain shapes (`asset.md`). What is already there is never
   written over (`AlreadyThere`).
@@ -414,6 +416,19 @@ renderer never sees an entity, only a number (`whose`) by which what is pointed 
   or playing another scene, tells the `Library` through its `Wanted` that the work is given up,
   and the session waits for the picture being cooked and no further, so no thread is left in
   the driver when the process ends.
+- **A game shows its own panel over that picture** (`waiting.rs`), the one its project names as `waiting`. The opening
+  thread reads it before anything else, with the game's own parts, and hands it over; the session lays it out and draws it
+  in every frame until the world is shown, and nothing waits on it: its pictures are shown as they come. Only what the
+  interface draws of it is shown, so its scripts do not run and its models are not drawn, and a scene opened to be edited shows none.
+- **How far a scene has opened is a share of the steps it takes** (`Progress`): reading the scene, each model it needs, the
+  forms of its ground, the game begun, its ground with what is strewn over it, and what draws worlds compiled, each counting the
+  same. It is nothing until the scene is read, since only then is it known how many there are, it never goes back, and it is
+  whole as the world is shown (`how_far_a_scene_has_opened_is_nothing_until_it_is_known_and_grows_to_the_whole`). A panel reads it
+  as `opened` (`interface.md`). `Session::opened_as_far_as` is the share the panel was drawn with, and nothing where no panel is
+  drawn (`a_game_shows_its_own_panel_while_its_scene_opens_and_how_far_it_has_come`).
+- **A panel that is missing or makes no sense is refused as a scene would be**
+  (`a_panel_that_is_missing_or_makes_no_sense_is_refused_as_a_scene_would_be`), said once in the log, and the engine's picture
+  is shown alone while the scene opens (`a_panel_that_makes_no_sense_leaves_the_engines_own_picture_and_the_scene_opens`).
 - **A played stage is shown in the window** and a `Walk` moves the view until the game
   watches one of its own: WASD or the arrows, E and Q up and down, shift to hurry, the wheel for
   pace, a held button to look, which holds the pointer so it never meets an edge, the digits to

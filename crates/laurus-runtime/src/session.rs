@@ -3,6 +3,7 @@ use std::{
     ffi::CString,
     mem, panic,
     path::{Path, PathBuf},
+    sync::mpsc::{Receiver, channel},
     thread::{Builder, JoinHandle},
     time::{Duration, Instant},
 };
@@ -14,8 +15,8 @@ use laurus_input::{Player, Source};
 use laurus_interface::Interface;
 use laurus_platform::{Event, Gamepads as _, Key, PadId, Request, Rumble, Size, Wait, Window as _};
 use laurus_render::{
-    Area, Complaints, Cover, Drawn, Eye, Gpu, Outlines, Presents, Renderer, Seen, Shot, Showing,
-    Validation, View,
+    Area, Complaints, Cover, Drawn, Eye, Gpu, Outlines, Overlay, Presents, Renderer, Seen, Shot,
+    Showing, Validation, View,
 };
 use laurus_scene::Clock;
 
@@ -36,6 +37,7 @@ use crate::{
     stage::{Folders, OpenedTo, Stage},
     upscaling::{Unavailable, UpscaledBy, upscaler_for},
     verbs::PointerHeldBy,
+    waiting::{Progress, Tidings, Waiting},
     walk::{Walk, asked_to_stand_at},
 };
 
@@ -49,6 +51,30 @@ struct Opening {
     stage: JoinHandle<Result<(Stage, View)>>,
     wanted: Wanted,
     since: Instant,
+    progress: Progress,
+    told: Receiver<Waiting>,
+    waiting: Option<Box<Waiting>>,
+    share: f32,
+}
+
+impl Opening {
+    fn follows(&mut self, is_ready_for_worlds: bool) {
+        if let Ok(waiting) = self.told.try_recv() {
+            self.waiting = Some(Box::new(waiting));
+        }
+
+        self.share = self.share.max(self.progress.share(is_ready_for_worlds));
+    }
+
+    fn shows_its_panel(&mut self, world_in: Area) -> Result<Option<Overlay<'_>>> {
+        let Some(waiting) = &mut self.waiting else {
+            return Ok(None);
+        };
+
+        waiting.shows(self.share, world_in)?;
+
+        Ok(waiting.draws().then(|| waiting.overlay()))
+    }
 }
 
 enum Shown {
@@ -434,13 +460,21 @@ impl Session {
 
         let wanted = Wanted::default();
         let heeded = wanted.clone();
+        let progress = Progress::default();
+        let (tells, told) = channel();
         let gpu = self.renderer.gpu().clone();
         let scene = scene.to_owned();
         let view = view.map(str::to_owned);
         let (folders, opened_to) = (played.folders.clone(), played.opened_to);
 
+        let tidings = Tidings {
+            progress: progress.clone(),
+            waiting: (opened_to == OpenedTo::Play).then_some(tells),
+        };
+
         let opening = move || {
-            let mut stage = Stage::open_while(&heeded, &gpu, &scene, &folders, game, opened_to)?;
+            let mut stage =
+                Stage::open_while(&heeded, &tidings, &gpu, &scene, &folders, game, opened_to)?;
 
             let view = stage.view(view.as_deref())?;
 
@@ -455,6 +489,10 @@ impl Session {
             stage,
             wanted,
             since: Instant::now(),
+            progress,
+            told,
+            waiting: None,
+            share: 0.0,
         });
 
         Ok(())
@@ -592,10 +630,27 @@ impl Session {
                 }));
             }
 
+            Shown::Opening(mut opening) => {
+                opening.follows(is_ready);
+                self.shown = Shown::Opening(opening);
+            }
+
             shown => self.shown = shown,
         }
 
         Ok(())
+    }
+
+    pub fn opened_as_far_as(&self) -> Option<f32> {
+        match &self.shown {
+            Shown::Opening(opening) => opening
+                .waiting
+                .as_ref()
+                .filter(|waiting| waiting.draws())
+                .map(|_| opening.share),
+
+            Shown::Pattern | Shown::Playing(_) => None,
+        }
     }
 
     pub fn events_of_the_last_frame(&self) -> &[Event] {
@@ -803,9 +858,13 @@ impl Session {
         let showing = match &mut self.shown {
             Shown::Pattern => Showing::Pattern,
 
-            Shown::Opening(opening) => Showing::Waiting {
-                since: opening.since.elapsed(),
-            },
+            Shown::Opening(opening) => {
+                let since = opening.since.elapsed();
+
+                overlays.extend(opening.shows_its_panel(overseen.world_in)?);
+
+                Showing::Waiting { since }
+            }
 
             Shown::Playing(playing) => {
                 if let Some(view) = overseen.stands_at {

@@ -87,6 +87,8 @@ mod upscaling;
 #[cfg(target_os = "linux")]
 mod verbs;
 #[cfg(target_os = "linux")]
+mod waiting;
+#[cfg(target_os = "linux")]
 mod walk;
 mod watch;
 mod water;

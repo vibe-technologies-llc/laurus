@@ -15,6 +15,7 @@ const KIND: &str = "project";
 const NAME: &str = "name";
 const OPENS: &str = "opens";
 const ICON: &str = "icon";
+const WAITING: &str = "waiting";
 const FLIGHT: &str = "flight";
 const FRAMES_A_SECOND: &str = "frames_a_second";
 const BINDINGS: &str = "bindings";
@@ -29,6 +30,7 @@ pub struct Project {
     pub name: String,
     pub opens: Option<String>,
     pub icon: Option<String>,
+    pub waiting: Option<String>,
     pub flight: bool,
     pub frames_a_second: Option<f32>,
     pub window: Windowed,
@@ -49,6 +51,7 @@ impl Default for Project {
             name: String::new(),
             opens: None,
             icon: None,
+            waiting: None,
             flight: true,
             frames_a_second: None,
             window: Windowed::default(),
@@ -167,12 +170,14 @@ impl Project {
 
         let opens = file_within(&mut says, OPENS)?;
         let icon = file_within(&mut says, ICON)?;
+        let waiting = file_within(&mut says, WAITING)?;
         let window = said(&mut says, WINDOW, table)?.unwrap_or_default();
 
         Ok(Self {
             name: said(&mut says, NAME, text)?.unwrap_or_default(),
             opens,
             icon,
+            waiting,
             flight: said(&mut says, FLIGHT, |said| said.as_bool())?.unwrap_or(true),
             frames_a_second: said(&mut says, FRAMES_A_SECOND, |said| frames_a_second(&said))?,
             window: Windowed::read(window)?,
@@ -188,7 +193,11 @@ impl Project {
         ];
         let mut says = Table::from_iter([(NAME.to_owned(), Value::String(self.name.clone()))]);
 
-        for (key, file) in [(OPENS, &self.opens), (ICON, &self.icon)] {
+        for (key, file) in [
+            (OPENS, &self.opens),
+            (ICON, &self.icon),
+            (WAITING, &self.waiting),
+        ] {
             if let Some(file) = file {
                 says.insert(key.to_owned(), Value::String(file.clone()));
             }
@@ -227,6 +236,7 @@ mod tests {
 
         assert_eq!(project.name, "Night \"walk\"");
         assert_eq!(project.opens.as_deref(), Some("scenes/start.toml"));
+        assert_eq!(project.waiting, None);
         assert_eq!(
             Project::read(&project.written()).expect("a project"),
             project
@@ -241,6 +251,7 @@ version = 1
 
 name = "Walk"
 icon = "pictures/walk.png"
+waiting = "panels/waiting.toml"
 flight = false
 frames_a_second = 120
 
@@ -258,6 +269,7 @@ leap = ["KeyJ"]
 
         assert!(!project.flight && project.window.fills_the_screen);
         assert_eq!(project.icon.as_deref(), Some("pictures/walk.png"));
+        assert_eq!(project.waiting.as_deref(), Some("panels/waiting.toml"));
         assert_eq!(project.frames_a_second, Some(120.0));
         assert_eq!(project.window.size, Some([1600, 900]));
         assert!(project.bindings.contains_key("on-foot"));
@@ -285,6 +297,7 @@ leap = ["KeyJ"]
         for (wrong, of) in [
             ("name = 4", "name"),
             ("icon = [\"walk.png\"]", "icon"),
+            ("waiting = 3", "waiting"),
             ("flight = 0", "flight"),
             ("frames_a_second = 0", "frames_a_second"),
             ("frames_a_second = nan", "frames_a_second"),
@@ -304,6 +317,8 @@ leap = ["KeyJ"]
             ("opens", "/etc/scene.toml"),
             ("icon", "../other.png"),
             ("icon", "/etc/icon.png"),
+            ("waiting", "../waiting.toml"),
+            ("waiting", "/etc/waiting.toml"),
         ] {
             assert!(matches!(
                 read(&format!("{key} = \"{file}\"")),

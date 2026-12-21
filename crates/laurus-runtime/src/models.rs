@@ -26,6 +26,7 @@ use crate::{
     error::{Error, Result},
     motion::{Motion, Posture, Rigs, at_rest},
     roots::Roots,
+    waiting::Progress,
     watch::{Eye, Watcher},
 };
 
@@ -744,6 +745,46 @@ impl Held {
     }
 }
 
+pub struct Needed(Vec<Need>);
+
+impl Needed {
+    pub fn by(written: &scene::Scene) -> Self {
+        let asked = written
+            .entities
+            .values()
+            .filter_map(|entity| Some((entity.part::<scene::Model>()?, entity.part::<Solid>())));
+
+        let moves: BTreeSet<String> = written
+            .entities
+            .values()
+            .filter_map(|entity| Some(entity.part::<Motion>()?.clips_of))
+            .filter(|file| !file.is_empty())
+            .collect();
+        let strewn = written.entities.values().filter_map(|entity| {
+            let Strewn { model, .. } = entity.part()?;
+            let cast = entity.part::<Solid>()?.cast()?;
+
+            (!model.is_empty()).then(|| only_felt(&model, cast))
+        });
+
+        Self(
+            needs_of(asked)
+                .into_iter()
+                .chain(strewn)
+                .chain(moves.iter().map(|file| only_moves(file)))
+                .collect(),
+        )
+    }
+
+    pub const fn none() -> Self {
+        Self(Vec::new())
+    }
+
+    pub const fn how_many(&self) -> usize {
+        self.0.len()
+    }
+}
+
 fn needs_of(models: impl Iterator<Item = (scene::Model, Option<Solid>)>) -> Vec<Need> {
     let mut needs: Vec<Need> = Vec::new();
 
@@ -817,35 +858,13 @@ impl Models {
         }
     }
 
-    pub fn bring_all_of(
+    pub fn bring_all(
         &mut self,
-        written: &scene::Scene,
+        Needed(needs): Needed,
         forms: &mut Forms,
         world: &mut World,
+        progress: &Progress,
     ) -> Result<()> {
-        let asked = written
-            .entities
-            .values()
-            .filter_map(|entity| Some((entity.part::<scene::Model>()?, entity.part::<Solid>())));
-
-        let moves: BTreeSet<String> = written
-            .entities
-            .values()
-            .filter_map(|entity| Some(entity.part::<Motion>()?.clips_of))
-            .filter(|file| !file.is_empty())
-            .collect();
-        let strewn = written.entities.values().filter_map(|entity| {
-            let Strewn { model, .. } = entity.part()?;
-            let cast = entity.part::<Solid>()?.cast()?;
-
-            (!model.is_empty()).then(|| only_felt(&model, cast))
-        });
-
-        let needs = needs_of(asked)
-            .into_iter()
-            .chain(strewn)
-            .chain(moves.iter().map(|file| only_moves(file)));
-
         for mut need in needs {
             need.casts
                 .retain(|cast| !forms.has(&need.asked.file, *cast));
@@ -853,6 +872,7 @@ impl Models {
             let brought = self.bringer.bring(&need, world.loader())?;
 
             self.take_in(brought, forms, world)?;
+            progress.steps_on();
         }
 
         Ok(())
