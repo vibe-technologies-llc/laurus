@@ -40,9 +40,9 @@ Fidelity and robust performance are the guiding constraints, in that order of wh
 traded away: a picture that is wrong is a defect, a frame that is late is a defect.
 
 - A **hybrid path-traced renderer**: geometry is rasterized into a G-buffer with deferred
-  texturing, and lighting is path traced from it as a second pass (`render.md`). Rasterized
-  lighting beside it, chosen per project and run where a device has no hardware ray tracing,
-  is to come (`docs/FEATURES.md`), in 3D and in 2D alike.
+  texturing, and lighting is path traced from it as a second pass (`render.md`). A project may
+  choose rasterized lighting instead, in 3D and in 2D alike. A device without hardware ray
+  tracing is refused; running on one is to come (`docs/FEATURES.md`).
 - **Colour managed end to end**: one wide-gamut working space, and a surface that tells the
   compositor exactly what its pixels are, so the picture is right on every display and
   compositor set up properly, in wide gamut and HDR (`color.md`).
@@ -73,8 +73,8 @@ wholesale: its lessons are the *Settled* list below and the invariants in `rende
 
 ## Architecture
 
-Twenty-five crates, most of them skeletons until their first code lands. `laurus-core` is the
-only universal dependency. A crate declares a dependency when its code imports it, never before.
+Twenty-five crates, and `xtask` beside them. `laurus-core` is the only universal
+dependency. A crate declares a dependency when its code imports it, never before.
 
 ```
 laurus            bin: the laurus command

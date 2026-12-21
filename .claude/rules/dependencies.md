@@ -78,11 +78,11 @@ WebP is read by **`image-webp`**, of the `image-rs` project like `png`: it forbi
 thirty-two pictures of libwebp's making, with and without loss and alpha. Its encoder writes the pictures of the tests,
 in whole blocks of sixteen where there is loss, as it spoils the rest of other sizes. Passed over: `zenwebp`, under the AGPL.
 
-What Basis Universal packed is unpacked by **`basisu`**, which is months old, so it was taken for what it does: forty-eight pictures
+What Basis Universal packed is unpacked by **`basisu`**, months old in December 2026, so it was taken for what it does: forty-eight pictures
 came out bit for bit as from another port of the same transcoder, and seventy million damaged files took it nowhere it
 should not go. It has ten uses of `unsafe` and brings only **`ruzstd`**, which undoes zstd wherever a KTX2 was packed by it.
 The file around it is read by us (`ktx2.rs`), as is every block that is not Basis'. **`imgio`** writes the KTX2 files of the
-tests of `laurus-asset` and is the other port: whole, but weeks old and with over a hundred uses of `unsafe`, so nothing that ships
+tests of `laurus-asset` and is the other port: whole, but weeks old in December 2026 and with over a hundred uses of `unsafe`, so nothing that ships
 reaches it. Passed over: `basis-universal`, which builds C++, and `ktx2`, which reads the header alone.
 
 Draco's meshes are unfolded by **`draco-core`**, its decoder alone: fifty thousand lines that forbid `unsafe`, keep the
@@ -128,7 +128,7 @@ Sound is read by **`symphonia`** with the formats `laurus-audio` takes and no ot
 real-time thread over `rtrb`'s rings, both pure Rust (`sound.md`).
 
 Opus is **`symphonia-opus`**, which forbids `unsafe`, is made for the symphonia we have and is offered to
-symphonia itself. It is weeks old and every decoder of Opus in Rust is young, so it was taken for what it
+symphonia itself. In December 2026 it was weeks old and every decoder of Opus in Rust was young, so it was taken for what it
 does: the codec's twelve test vectors score 99.8 or more out of 100 in stereo and 96 in mono, with the range
 coder's state right after every packet; whole files come within a 16-bit step of libopus; and no damage made
 it panic, overflow or stall. A voice costs 0.2% of a core, two or three times Vorbis. It brings the older

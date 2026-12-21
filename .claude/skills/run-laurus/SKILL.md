@@ -44,10 +44,11 @@ session to show on: stop and say so; do not start a compositor on the person's b
 
 Build the profile the binary runs from first (`cargo build --release -p laurus -p laurus-editor`),
 then start it in a session of its own, writing its pid to a file so it can be stopped by that pid
-alone:
+alone. Shell variables do not carry from one Bash call to the next, so recover the session
+environment and start the engine in the same call:
 
 ```bash
-RUN=/path/to/scratch/run
+export RUN=/path/to/scratch/run
 mkdir -p "$RUN"
 setsid sh -c 'echo $$ > "$RUN/laurus.pid"; exec ./target/release/laurus sponza' \
     > "$RUN/laurus.log" 2>&1 < /dev/null &
@@ -72,6 +73,7 @@ F11 fills the screen.
 By the pid it wrote, never by name: the person may have an engine of their own running.
 
 ```bash
+RUN=/path/to/scratch/run
 kill "$(cat "$RUN/laurus.pid")"
 sleep 1
 ps -p "$(cat "$RUN/laurus.pid")" || echo gone
