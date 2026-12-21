@@ -258,9 +258,9 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [S] **Styles, further** (`interface.md`, *Styles*): a wearer that says "nothing" of a field its style gives, such as `wide`; and a
   prefab brought again and again whose style is missing, which is said in the log once for each copy.
 
-- [M] **Words in every language**: every word a game shows looked up by a key in a table of each language, chosen in
-  Settings by the language subtitles already follow (`video.md`), with fonts for every script and text that runs from
-  right to left.
+- [S · 0.1.0] **Languages, further** (`interface.md`, *Words in every language*): the language a project is made in and
+  the fonts of its scripts chosen in the project's settings, and the engine's menus in further languages, a table each
+  once somebody can vouch for it.
 - [M] **Accessibility**: every binding changed by the player, colours for those who see them otherwise, text at the size
   asked for, and menus told to a screen reader.
 
