@@ -38,6 +38,7 @@ pub enum Feature {
     TextureCompressionBc,
     SamplerAnisotropy,
     GeometryShader,
+    ShaderClipDistance,
     DescriptorBindingUpdateUnusedWhilePending,
     ShaderStorageImageReadWithoutFormat,
     ShaderStorageImageWriteWithoutFormat,
@@ -78,7 +79,7 @@ pub enum Feature {
 }
 
 impl Feature {
-    pub const REQUIRED: [Self; 27] = [
+    pub const REQUIRED: [Self; 28] = [
         Self::MultiDrawIndirect,
         Self::DrawIndirectFirstInstance,
         Self::DrawIndirectCount,
@@ -88,6 +89,7 @@ impl Feature {
         Self::TextureCompressionBc,
         Self::SamplerAnisotropy,
         Self::GeometryShader,
+        Self::ShaderClipDistance,
         Self::DescriptorBindingUpdateUnusedWhilePending,
         Self::ShaderStorageImageReadWithoutFormat,
         Self::ShaderStorageImageWriteWithoutFormat,
@@ -157,6 +159,7 @@ impl Feature {
             Self::TextureCompressionBc => "textureCompressionBC",
             Self::SamplerAnisotropy => "samplerAnisotropy",
             Self::GeometryShader => "geometryShader",
+            Self::ShaderClipDistance => "shaderClipDistance",
 
             Self::DescriptorBindingUpdateUnusedWhilePending => {
                 "descriptorBindingUpdateUnusedWhilePending"

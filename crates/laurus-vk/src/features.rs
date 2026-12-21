@@ -196,6 +196,7 @@ impl Chain {
             Feature::TextureCompressionBc => &mut self.of_1_0.texture_compression_bc,
             Feature::SamplerAnisotropy => &mut self.of_1_0.sampler_anisotropy,
             Feature::GeometryShader => &mut self.of_1_0.geometry_shader,
+            Feature::ShaderClipDistance => &mut self.of_1_0.shader_clip_distance,
 
             Feature::DescriptorBindingUpdateUnusedWhilePending => {
                 &mut self.of_1_2.descriptor_binding_update_unused_while_pending

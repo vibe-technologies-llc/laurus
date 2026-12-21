@@ -214,6 +214,7 @@ enum Does<'a> {
         drawing: Drawing<'a>,
         onto: Vec<Onto>,
         depth: Option<Onto>,
+        wiped: Vec<Clip>,
     },
     Build {
         into: usize,
@@ -368,6 +369,16 @@ impl<'a> Graph<'a> {
         format: Format,
     ) -> Option<Picture> {
         self.left_in(kept, Shape::Picture { format, size }, false)
+            .map(Picture)
+    }
+
+    pub fn picture_staying_in(
+        &mut self,
+        kept: &'a Kept,
+        size: Size,
+        format: Format,
+    ) -> Option<Picture> {
+        self.left_in(kept, Shape::Picture { format, size }, true)
             .map(Picture)
     }
 
@@ -661,6 +672,7 @@ impl<'a> Graph<'a> {
                 drawing,
                 onto: Vec::new(),
                 depth: None,
+                wiped: Vec::new(),
             },
             pushed,
             false,
@@ -976,6 +988,20 @@ impl<'a> Pass<'_, 'a> {
         }
 
         self.drawn_over(picture, over).map_or(picture, Picture)
+    }
+
+    pub fn wipes_the_depth_within(&mut self, clips: Vec<Clip>) -> &mut Self {
+        if let Some(Work {
+            does: Does::Raster { wiped, .. },
+            ..
+        }) = self.graph.works.get_mut(self.index)
+        {
+            *wiped = clips;
+        } else {
+            self.graph.wrong.get_or_insert(Error::DrawsNothing);
+        }
+
+        self
     }
 
     fn stores(&mut self, binding: Binding, picture: Picture, builds_upon_it: bool) {

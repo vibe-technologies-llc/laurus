@@ -108,6 +108,8 @@ pub enum Error {
     FrameOnlyDrawnInto,
     #[error("two things are kept in one place for the next graph")]
     KeptTwice,
+    #[error("a picture that stays is used in ways it was not made for")]
+    StaysForOtherUses,
     #[error("a pass that rasterizes nothing was told to draw")]
     DrawsNothing,
     #[error("a pass draws into pictures of other sizes, formats or number than its pipeline does")]

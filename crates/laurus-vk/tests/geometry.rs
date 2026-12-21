@@ -3,16 +3,16 @@ use std::collections::BTreeSet;
 use laurus_core::{Edge, Edges, Filter, Sampling};
 use laurus_platform::Size;
 use laurus_vk::{
-    BYTES_OF_A_COUNT, BYTES_OF_A_WRITTEN_DRAW, Bend, Bending, Bottom, Bottoms, Compute, Counted,
-    Device, Draw, Error, Format, Graph, Heap, Load, Misdeclared, Over, Pass, Pixels, Placed,
-    Raster, Recorder, Records, Sampler, Texture, Traced, Triangles,
+    BYTES_OF_A_COUNT, BYTES_OF_A_WRITTEN_DRAW, Bend, Bending, Bottom, Bottoms, Clip, Compute,
+    Counted, Device, Draw, Error, Format, Graph, Heap, Kept, Load, Misdeclared, Over, Pass, Pixels,
+    Placed, Raster, Recorder, Records, Sampler, Texture, Traced, Triangles,
 };
 
 use crate::{
     Bench, gpu_is_skipped,
     shaders::{
-        Asked, Chosen, Looked, Placing, Strewing, Strided, Sway, copied, drawn, edged, strewn,
-        struck, swayed, textured,
+        Asked, Chosen, Looked, Placing, Step, Strewing, Strided, Sway, copied, drawn, edged,
+        follow, strewn, struck, swayed, textured,
     },
 };
 
@@ -1304,5 +1304,148 @@ fn what_has_not_landed_is_not_traced_and_indices_are_held_to_their_heap() {
     drop((
         recorder, strike, raster, load, bottom, corners, indices, heap,
     ));
+    bench.heard_nothing();
+}
+
+#[test]
+fn a_picture_that_stays_is_drawn_upon_where_it_lies_and_loses_only_what_is_wiped() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let mut bench = Bench::set_up();
+
+    let heap = Heap::no_larger_than(&bench.device, HEAP).expect("a heap");
+    let mesh = loaded(&bench.device, &heap);
+    let raster = Raster::new(
+        &bench.device,
+        &drawn::PROGRAM,
+        [&drawn::VERTEX_MAIN, &drawn::FRAGMENT_MAIN],
+        &[Format::TwoUints],
+        Some(Format::Depth),
+    )
+    .expect("a pipeline");
+    let placings = by_columns(scaled(1.0, [0.0, 0.0, 0.1])).bytes();
+    let looked = Looked {
+        width: SIZE.width,
+        height: SIZE.height,
+        corners: u32::try_from(mesh.corners.offset()).expect("a small heap"),
+    }
+    .bytes();
+    let a_draw = Draw {
+        first_index: u32::try_from(mesh.indices.offset() / 4).expect("a small heap"),
+        indices: 6,
+        number: 0,
+        times: 1,
+    };
+    let left_half = Clip {
+        at: [0, 0],
+        size: Size {
+            width: SIZE.width / 2,
+            ..SIZE
+        },
+    };
+    let past_the_edge = Clip {
+        at: [SIZE.width, 0],
+        size: SIZE,
+    };
+    let depth_kept = Kept::new();
+    let light_kept = Kept::new();
+    let mut deep = Vec::new();
+
+    for (draws, wiped) in [
+        (vec![a_draw], Vec::new()),
+        (Vec::new(), Vec::new()),
+        (Vec::new(), vec![left_half, past_the_edge]),
+        (vec![a_draw], Vec::new()),
+    ] {
+        let mut graph = Graph::new();
+
+        let staying = graph.picture_staying_in(&depth_kept, SIZE, Format::Depth);
+        let blank = graph.picture(SIZE, Format::TwoUints);
+        let far = graph.picture(SIZE, Format::Depth);
+        let mut pass = graph.raster(&raster, &heap, draws, &looked);
+
+        pass.reads_heap(drawn::bound::HEAP, &heap)
+            .is_given(drawn::bound::PLACINGS, &placings)
+            .wipes_the_depth_within(wiped);
+
+        pass.draws_onto(blank, Over::Nothing);
+
+        if let Some(staying) = staying {
+            pass.tests_depth_in(staying, Over::WhatIsThere);
+        } else {
+            let depth = pass.tests_depth_in(far, Over::Nothing);
+
+            graph.keep_picture(depth, &depth_kept);
+        }
+
+        bench.recorder.run(graph).expect("a graph that ran");
+
+        let mut graph = Graph::new();
+
+        let left = graph
+            .picture_left_in(&depth_kept, SIZE, Format::Depth)
+            .expect("what stayed");
+        let reading = graph.read(left);
+
+        deep.push(
+            bench
+                .recorder
+                .run(graph)
+                .expect("a graph that ran")
+                .bytes(reading)
+                .to_vec(),
+        );
+    }
+
+    let depth_at = |bytes: &[u8], across: u32| {
+        let at = ((SIZE.height / 2 * SIZE.width + across) * 4) as usize;
+
+        bytes[at..at + 4] != [0; 4]
+    };
+    let across = [SIZE.width / 4, SIZE.width * 3 / 4];
+
+    assert_eq!(across.map(|across| depth_at(&deep[0], across)), [true; 2]);
+    assert_eq!(deep[1], deep[0]);
+    assert_eq!(
+        across.map(|across| depth_at(&deep[2], across)),
+        [false, true]
+    );
+    assert_eq!(deep[3], deep[0]);
+    assert!(depth_kept.holds_a_picture_of(SIZE, Format::Depth));
+
+    let follow =
+        Compute::new(&bench.device, &follow::PROGRAM, &follow::COMPUTE_MAIN).expect("a pipeline");
+    let mut graph = Graph::new();
+
+    let blank = graph.picture(SIZE, Format::FourFloats);
+    let light = graph.fill(blank, &bench.flat, &[0; 16]).picture();
+
+    graph.keep_picture(light, &light_kept);
+    bench.recorder.run(graph).expect("a graph that ran");
+
+    let mut graph = Graph::new();
+
+    let staying = graph
+        .picture_staying_in(&light_kept, SIZE, Format::FourFloats)
+        .expect("what was kept");
+    let before = crate::filled(&mut graph, &bench.flat, SIZE, [0.0; 4]);
+
+    let mut pass = graph.compute(&follow, SIZE, &Step { by: [1.0; 4] }.bytes());
+
+    pass.reads(follow::bound::BEFORE, before);
+    pass.writes(follow::bound::AFTER, staying);
+
+    let stored_into = bench.recorder.run(graph);
+
+    assert!(
+        matches!(stored_into, Err(Error::StaysForOtherUses)),
+        "{stored_into:?}"
+    );
+
+    drop((depth_kept, light_kept));
+    drop((follow, raster));
+    drop((mesh, heap));
     bench.heard_nothing();
 }

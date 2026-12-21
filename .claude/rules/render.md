@@ -603,7 +603,8 @@ world it must eventually hold, not for the test scene in front of it.
   read and written without a format in the shader (the format is the picture's, said once in
   Rust), dynamic rendering, synchronization2, draws whose count the device wrote (`DrawIndirectCount`) and an index buffer
   bound with its size (`Maintenance5`), the three of ray tracing, samplers that reach along
-  a slope (`SamplerAnisotropy`, or every floor is a blur), and `GeometryShader`, which no one uses
+  a slope (`SamplerAnisotropy`, or every floor is a blur), `ShaderClipDistance`, which holds each side of a
+  lamp to its plot of the atlas while all are drawn at once, and `GeometryShader`, which no one uses
   but without which a fragment is not told its triangle: `REQUIRED`. Beside them, a compute shader adds up over
   its subgroup (`SumsOverSubgroups`), which compacts what is drawn. What is merely useful is optional: what
   FSR 4 and XeSS ask for is enabled whole where a device has it (`OF_FSR`, `OF_XESS`, `upscaling.md`), so is what
@@ -1093,9 +1094,11 @@ replaced in the middle of play stalls nothing. A command buffer waits on the sam
   the format is another, or nothing was kept: the first frame, a resize and a cut are one case
   a pass must answer, never a stale read. What was there before goes back to the pool and is
   drawn into again, so a history is two images that trade places. What an earlier graph left is
-  only read (`Misdeclared::OnlyRead`), but for records asked for with `records_staying_in`, which are built upon where
-  they lie and stay there
-  (`records_that_stay_are_built_upon_where_they_lie_and_a_graph_that_fails_adds_nothing`), and a graph that fails leaves it where it was
+  only read (`Misdeclared::OnlyRead`), but for what is asked for with `records_staying_in` or `picture_staying_in`, which is built upon where
+  it lies and stays there
+  (`records_that_stay_are_built_upon_where_they_lie_and_a_graph_that_fails_adds_nothing`,
+  `a_picture_that_stays_is_drawn_upon_where_it_lies_and_loses_only_what_is_wiped`; a picture asked for uses it was not made
+  with is refused, `StaysForOtherUses`), and a graph that fails leaves it where it was
   (`a_graph_that_fails_leaves_what_was_kept_where_it_was`).
 - **What is wrong with a graph is said when it is run.** Declaring never fails in the
   caller's hands: the first fault is kept (`Misdeclared`, a pipeline that does not fit, a

@@ -10,7 +10,7 @@ use laurus_platform::Size;
 use parking_lot::Mutex;
 
 use super::{
-    AsCounted, Bend, Bound, Clock, Does, Drawing, Graph, Left, Onto, Over, ReadInto, Reading,
+    AsCounted, Bend, Bound, Clip, Clock, Does, Drawing, Graph, Left, Onto, Over, ReadInto, Reading,
     Shared, Standing, THE_FRAME, Timed, Work,
     account::{Account, Lies, Moves},
     placing::{Extent, Lying, Placing, Wanted},
@@ -24,7 +24,7 @@ use crate::{
     error::{Error, Memory, Op, Result},
     format::Format,
     memory::{Buffer, Image, Needed, Stretch, WHOLE_COLOUR_IMAGE},
-    pipeline::Compute,
+    pipeline::{Compute, clipped},
     queue::{Lane, Submission},
     shader::{Binding, Kind},
     structure::{
@@ -214,6 +214,10 @@ impl Kept {
             .lock()
             .as_ref()
             .is_some_and(|pooled| pooled.shape == shape)
+    }
+
+    pub fn holds_a_picture_of(&self, size: Size, format: Format) -> bool {
+        self.holds(Shape::Picture { format, size })
     }
 
     pub fn holds_records_of(&self, bytes: u64) -> bool {
@@ -1366,10 +1370,11 @@ impl Recorder {
         (left, keeps): (&[Left<'k>], &[(Version, &Kept)]),
         taken_in: &mut Vec<(usize, &'k Kept)>,
     ) -> Result<Homes> {
+        let usages = usages(plan, works, keeps);
         let mut made: Vec<Living> = declared
             .resources()
             .zip(&plan.lives)
-            .zip(usages(plan, works, keeps))
+            .zip(usages.iter().copied())
             .enumerate()
             .filter_map(|(resource, (((_, shape, is_kept), lived), usage))| {
                 Some(Living {
@@ -1432,6 +1437,13 @@ impl Recorder {
             let index = self.taken_in(kept, *shape)?;
 
             taken_in.push((index, *kept));
+
+            let is_a_picture = matches!(shape, Shape::Picture { .. });
+
+            if is_a_picture && !self.pool[index].usage.contains(usages[version.resource()]) {
+                return Err(Error::StaysForOtherUses);
+            }
+
             of[version.resource()] = Some(index);
         }
 
@@ -1747,6 +1759,7 @@ impl Recorder {
                     drawing,
                     onto,
                     depth,
+                    wiped,
                 } => {
                     let targets = Targets::of(onto, depth.as_ref(), &place_of)
                         .filter(|targets| pipeline.draws_into(&targets.formats, targets.depth_of))
@@ -1756,6 +1769,7 @@ impl Recorder {
                     drawing
                         .draws_no_more_at_once_than(self.device.limits().max_draw_indirect_count)?;
                     targets.begin(&raw, commands);
+                    targets.wipe_the_depth(&raw, commands, wiped);
 
                     match drawing {
                         Drawing::Indexed {
@@ -2267,6 +2281,31 @@ impl Targets {
         };
 
         unsafe { raw.cmd_begin_rendering(commands, &rendered) };
+    }
+
+    fn wipe_the_depth(&self, raw: &ash::Device, commands: vk::CommandBuffer, wiped: &[Clip]) {
+        let within: Vec<vk::ClearRect> = wiped
+            .iter()
+            .map(|clip| clipped(*clip, self.extent))
+            .filter(|rect| rect.extent.width > 0 && rect.extent.height > 0)
+            .map(|rect| vk::ClearRect {
+                rect,
+                base_array_layer: 0,
+                layer_count: 1,
+            })
+            .collect();
+
+        if self.depth.is_none() || within.is_empty() {
+            return;
+        }
+
+        let farthest = [vk::ClearAttachment {
+            aspect_mask: vk::ImageAspectFlags::DEPTH,
+            color_attachment: 0,
+            clear_value: vk::ClearValue::default(),
+        }];
+
+        unsafe { raw.cmd_clear_attachments(commands, &farthest, &within) };
     }
 }
 

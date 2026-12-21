@@ -303,7 +303,7 @@ fn look_at_the_whole(raw: &ash::Device, commands: vk::CommandBuffer, extent: vk:
     }
 }
 
-fn clipped(clip: Clip, extent: vk::Extent2D) -> vk::Rect2D {
+pub fn clipped(clip: Clip, extent: vk::Extent2D) -> vk::Rect2D {
     let (x, y) = (clip.at[0].min(extent.width), clip.at[1].min(extent.height));
 
     vk::Rect2D {

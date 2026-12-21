@@ -24,15 +24,25 @@ pub const SEEN_BY: vk::ShaderStageFlags = vk::ShaderStageFlags::ALL;
 pub enum Sampler {
     SmoothHeldAtTheEdge,
     SmoothRepeated,
+    ExactHeldAtTheEdge,
 }
 
 impl Sampler {
-    pub(crate) const ALL: [Self; 2] = [Self::SmoothHeldAtTheEdge, Self::SmoothRepeated];
+    pub(crate) const ALL: [Self; 3] = [
+        Self::SmoothHeldAtTheEdge,
+        Self::SmoothRepeated,
+        Self::ExactHeldAtTheEdge,
+    ];
 
     pub(crate) fn created(self, device: &ash::Device) -> Result<vk::Sampler> {
         match self {
             Self::SmoothHeldAtTheEdge => made(device, &smooth_past(HELD)),
             Self::SmoothRepeated => of_a_texture(device, Sampling::SMOOTH_AND_REPEATED),
+
+            Self::ExactHeldAtTheEdge => made(
+                device,
+                &nearest_past(HELD).mipmap_mode(vk::SamplerMipmapMode::NEAREST),
+            ),
         }
     }
 }
