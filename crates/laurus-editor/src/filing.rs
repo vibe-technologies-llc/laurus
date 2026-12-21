@@ -1,0 +1,340 @@
+use std::{
+    collections::BTreeMap,
+    fs,
+    io::Write as _,
+    path::{Component, Path, PathBuf},
+};
+
+use laurus_asset::write_through;
+use laurus_scene::Id;
+
+use crate::{
+    document::{Document, Moved, called_after},
+    dragging::Refused,
+    error::{Error, Result},
+    files::relative,
+};
+
+const MOST_BYTES_LOOKED_THROUGH: u64 = 8 << 20;
+const MOST_TURNS: u32 = 1000;
+const PROJECT: &str = "project.toml";
+const PREFABS: &str = "scenes";
+
+#[derive(Clone, Debug)]
+pub struct Shelves {
+    pub beside: PathBuf,
+    pub project: PathBuf,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Moving {
+    pub moved: Moved,
+    pub names: BTreeMap<String, String>,
+}
+
+fn tidied(path: &Path) -> PathBuf {
+    let mut tidy = PathBuf::new();
+
+    for part in path.components() {
+        match part {
+            Component::CurDir => {}
+
+            Component::ParentDir => {
+                tidy.pop();
+            }
+
+            part => tidy.push(part),
+        }
+    }
+
+    tidy
+}
+
+fn moved_to(path: &Path, [from, to]: &Moved) -> Option<PathBuf> {
+    let rest = path.strip_prefix(from).ok()?;
+
+    Some(if rest.as_os_str().is_empty() {
+        to.clone()
+    } else {
+        to.join(rest)
+    })
+}
+
+fn quoted_in(text: &str) -> Vec<&str> {
+    let mut quoted = Vec::new();
+    let mut opened = None;
+    let mut escaped = false;
+
+    for (at, letter) in text.char_indices() {
+        match (opened, letter) {
+            (Some(_), _) if escaped => escaped = false,
+            (Some(_), '\\') => escaped = true,
+
+            (Some(from), '"') => {
+                quoted.push(&text[from..at]);
+                opened = None;
+            }
+
+            (Some(_), '\n') => opened = None,
+            (None, '"') => opened = Some(at + 1),
+            _ => {}
+        }
+    }
+
+    quoted
+}
+
+impl Shelves {
+    pub fn of(document: &Document, project: &Path) -> Self {
+        let absolute = |path: &Path| tidied(&std::path::absolute(path).unwrap_or_default());
+        let beside = document.path().parent().unwrap_or(Path::new("."));
+
+        Self {
+            beside: absolute(beside),
+            project: absolute(project),
+        }
+    }
+
+    fn found(&self, name: &str, beside: &Path) -> Option<(PathBuf, bool)> {
+        [(beside, true), (&self.project, false)]
+            .into_iter()
+            .map(|(root, is_beside)| (tidied(&root.join(name)), is_beside))
+            .find(|(path, _)| fs::symlink_metadata(path).is_ok())
+    }
+
+    pub fn path_of(&self, name: &str) -> Option<PathBuf> {
+        self.found(name, &self.beside).map(|(path, _)| path)
+    }
+
+    pub fn folder(&self, name: Option<&str>) -> std::result::Result<PathBuf, Refused> {
+        let Some(name) = name else {
+            return Ok(self.project.clone());
+        };
+
+        self.found(name, &self.beside)
+            .map(|(path, _)| path)
+            .filter(|path| path.is_dir() && path.starts_with(&self.project))
+            .ok_or_else(|| Refused::NotInTheProject(name.to_owned()))
+    }
+
+    fn name_of(&self, path: &Path, beside: bool) -> Option<String> {
+        let root = if beside && path.starts_with(&self.beside) {
+            &self.beside
+        } else {
+            &self.project
+        };
+
+        relative(root, path)
+    }
+
+    pub fn moving(
+        &self,
+        name: &str,
+        into: Option<&str>,
+        document: &Document,
+        others: &[PathBuf],
+    ) -> std::result::Result<Moving, Refused> {
+        let not_here = || Refused::NotInTheProject(name.to_owned());
+        let (from, _) = self.found(name, &self.beside).ok_or_else(not_here)?;
+
+        let about = fs::symlink_metadata(&from).map_err(|_| not_here())?;
+
+        if !from.starts_with(&self.project) || from == self.project || about.is_symlink() {
+            return Err(not_here());
+        }
+
+        let folder = self.folder(into)?;
+        let to = folder.join(from.file_name().ok_or_else(not_here)?);
+
+        if to == from {
+            return Err(Refused::AlreadyThere);
+        }
+
+        if folder.starts_with(&from) {
+            return Err(Refused::IntoItsOwnFolder);
+        }
+
+        if fs::symlink_metadata(&to).is_ok() {
+            return Err(Refused::NameIsTaken(
+                relative(&self.project, &to).unwrap_or_default(),
+            ));
+        }
+
+        let moved = [from, to];
+        let opened = tidied(&std::path::absolute(document.path()).unwrap_or_default());
+
+        if opened.starts_with(&moved[0]) {
+            return Err(Refused::IsOpen);
+        }
+
+        let mut names = BTreeMap::new();
+        let scene = document.scene();
+        let written = scene.entities.values();
+
+        for placed in written
+            .clone()
+            .filter_map(|written| written.from.as_deref())
+        {
+            if self.renamed(placed, &self.beside, &moved).is_some() {
+                return Err(Refused::PlacedHere);
+            }
+        }
+
+        for drawn in document.changed_pictures() {
+            if self.renamed(&drawn.file, &self.beside, &moved).is_some() {
+                return Err(Refused::DrawnHere);
+            }
+        }
+
+        let texts = written
+            .flat_map(|written| written.parts.values())
+            .chain(scene.whole.values())
+            .flat_map(|table| table.values())
+            .filter_map(|value| value.as_str());
+
+        for text in texts {
+            if let Some(anew) = self.renamed(text, &self.beside, &moved) {
+                names.insert(text.to_owned(), anew);
+            }
+        }
+
+        let project_file = self.project.join(PROJECT);
+
+        for other in others.iter().chain([&project_file]) {
+            let other = tidied(other);
+
+            if other == opened || !other.starts_with(&self.project) {
+                continue;
+            }
+
+            if let Some(text) = text_of(&other) {
+                self.is_not_named_by(&other, &text, &moved)?;
+            }
+        }
+
+        Ok(Moving { moved, names })
+    }
+
+    fn renamed(&self, text: &str, beside: &Path, moved: &Moved) -> Option<String> {
+        if text.is_empty() || text.contains('\n') {
+            return None;
+        }
+
+        let (path, is_beside) = self.found(text, beside)?;
+        let anew = moved_to(&path, moved)?;
+
+        self.name_of(&anew, is_beside && beside == self.beside)
+    }
+
+    fn is_not_named_by(
+        &self,
+        other: &Path,
+        text: &str,
+        moved: &Moved,
+    ) -> std::result::Result<(), Refused> {
+        let beside = other.parent().unwrap_or(&self.project);
+        let moves_with_it = other.starts_with(&moved[0]);
+
+        let may_lie_in_what_moves = |quoted: &&str| {
+            [beside, &self.project]
+                .into_iter()
+                .any(|root| moved_to(&tidied(&root.join(quoted)), moved).is_some())
+        };
+
+        for quoted in quoted_in(text).into_iter().filter(may_lie_in_what_moves) {
+            let Some((path, is_beside)) = self.found(quoted, beside) else {
+                continue;
+            };
+
+            if moved_to(&path, moved).is_some() && !(moves_with_it && is_beside) {
+                return Err(Refused::NamedBy(
+                    relative(&self.project, other).unwrap_or_default(),
+                ));
+            }
+        }
+
+        Ok(())
+    }
+
+    pub fn prefab_in(
+        &self,
+        folder: Option<&str>,
+        like: &Id,
+    ) -> std::result::Result<PathBuf, Refused> {
+        let folder = match folder {
+            Some(_) => self.folder(folder)?,
+            None => self.project.join(PREFABS),
+        };
+        let stem = called_after(like.as_str().rsplit('/').next().unwrap_or(like.as_str()));
+
+        let free = (1..=MOST_TURNS)
+            .map(|turn| match turn {
+                1 => folder.join(format!("{stem}.toml")),
+                _ => folder.join(format!("{stem}-{turn}.toml")),
+            })
+            .find(|path| fs::symlink_metadata(path).is_err());
+
+        free.ok_or(Refused::NameIsTaken(stem))
+    }
+
+    pub fn name_in_the_project(&self, path: &Path) -> String {
+        relative(&self.project, path).unwrap_or_default()
+    }
+}
+
+fn text_of(path: &Path) -> Option<String> {
+    let about = fs::metadata(path).ok()?;
+
+    if !about.is_file() || about.len() > MOST_BYTES_LOOKED_THROUGH {
+        return None;
+    }
+
+    fs::read_to_string(path).ok()
+}
+
+fn made(folder: &Path) -> Result<()> {
+    fs::create_dir_all(folder).map_err(|source| Error::MakingAFolder {
+        path: folder.to_owned(),
+        source,
+    })
+}
+
+pub fn moves(moved: &Moved) -> Result<()> {
+    let [from, to] = moved;
+
+    let failed = |source| Error::Moving {
+        from: from.clone(),
+        to: to.clone(),
+        source,
+    };
+
+    if let Some(folder) = to.parent() {
+        made(folder)?;
+    }
+
+    fs::rename(from, to).map_err(failed)
+}
+
+pub fn writes_a_prefab(path: &Path, text: &str) -> Result<()> {
+    if let Some(folder) = path.parent() {
+        made(folder)?;
+    }
+
+    write_through(path, |file| file.write_all(text.as_bytes())).map_err(|source| Error::Prefab {
+        path: path.to_owned(),
+        source,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::quoted_in;
+
+    #[test]
+    fn what_is_quoted_is_read_with_its_escapes_and_a_line_ends_it() {
+        let text =
+            "file = \"models/a.glb\"\nsays = \"a \\\"b\\\" c\"\nbroken = \"no end\nnext = \"x\"";
+
+        assert_eq!(quoted_in(text), ["models/a.glb", "a \\\"b\\\" c", "x"]);
+    }
+}

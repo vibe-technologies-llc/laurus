@@ -4,8 +4,8 @@ use std::{
 };
 
 use egui::{
-    Align, Button, ColorImage, Frame, Image, Label, Layout, Margin, RichText, ScrollArea, Sense,
-    TextureHandle, TextureOptions, Ui, vec2,
+    Align, Button, ColorImage, Frame, Image, Label, Layout, Margin, Rect, RichText, ScrollArea,
+    Sense, TextureHandle, TextureOptions, Ui, vec2,
 };
 use laurus_asset::{Pack, Picture, decoded, files};
 use laurus_runtime::{MANIFEST, is_cooked, manifest_of, packs_in};
@@ -13,11 +13,13 @@ use laurus_scene::{Credit, Manifest, Sort};
 
 use crate::{
     bench::Bench,
+    dragging::{Does, Load, Mark, Refused, Would},
     glyph::Icon,
     look::{self, Marked, ROW},
 };
 
 pub const ADDS_IT: &str = "Add to the project";
+pub const IN_THE_PROJECT: &str = "In the project";
 pub const TAKES_IT_OUT: &str = "Take out of the project";
 
 const MOST_BYTES_OF_A_PICTURE: u64 = 1 << 24;
@@ -302,16 +304,20 @@ impl Packs {
             return;
         }
 
+        let carries_a_pack = matches!(bench.dragging.load(), Some(Load::Pack { .. }));
+
         ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
             for (heading, of) in [
-                ("In the project", &[Lies::Used, Lies::Kept][..]),
+                (IN_THE_PROJECT, &[Lies::Used, Lies::Kept][..]),
                 ("In the library", &[Lies::Offered][..]),
             ] {
                 let rows: Vec<usize> = (0..self.listed.len())
                     .filter(|at| of.contains(&self.listed[*at].lies))
                     .collect();
+                let is_the_project = heading == IN_THE_PROJECT;
+                let top = ui.cursor().top();
 
-                if rows.is_empty() {
+                if rows.is_empty() && !(is_the_project && carries_a_pack) {
                     continue;
                 }
 
@@ -330,6 +336,13 @@ impl Packs {
                 for at in rows {
                     self.row(ui, at);
                 }
+
+                if is_the_project {
+                    let rect =
+                        Rect::from_x_y_ranges(ui.max_rect().x_range(), top..=ui.cursor().top());
+
+                    takes_a_pack(ui, bench, rect);
+                }
             }
 
             self.details(ui, bench);
@@ -339,8 +352,16 @@ impl Packs {
     fn row(&mut self, ui: &mut Ui, at: usize) {
         let listed = &self.listed[at];
         let (rect, response) =
-            ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::click());
+            ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::click_and_drag());
         let is_chosen = self.chosen.as_ref() == Some(&listed.path);
+
+        if listed.lies != Lies::Used {
+            response.dnd_set_drag_payload(Load::Pack {
+                path: listed.path.clone(),
+                name: listed.name.clone(),
+            });
+        }
+
         let name = listed
             .manifest
             .as_ref()
@@ -470,6 +491,26 @@ impl Packs {
 
                 offers(ui, bench, listed.lies, &listed.name, &listed.path);
             });
+    }
+}
+
+fn takes_a_pack(ui: &Ui, bench: &mut Bench, rect: Rect) {
+    let Some(Load::Pack { name, .. }) = bench.dragging.over(ui, rect) else {
+        return;
+    };
+    let would = match (&bench.project, &bench.document) {
+        (None, _) => Would::Not(Refused::NoProject),
+        (_, None) => Would::Not(Refused::NoScene),
+
+        (Some(_), Some(document)) if document.packs().contains(name) => {
+            Would::Not(Refused::IsUsed(name.clone()))
+        }
+
+        (Some(_), Some(_)) => Would::Do(Does::AddsThePack(name.clone())),
+    };
+
+    if let Some(Load::Pack { path, .. }) = bench.dragging.aims(ui, Mark::Around(rect), would) {
+        bench.adds_a_pack(&path);
     }
 }
 

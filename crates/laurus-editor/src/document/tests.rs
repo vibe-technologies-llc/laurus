@@ -346,7 +346,7 @@ fn prefabs_are_placed_copied_and_written_back_as_what_changes_in_them() {
     let mut document = scratch.opened("laurus = \"scene\"\nversion = 1\n");
 
     let placed = document
-        .place("Old Lantern.toml", &at(3.0))
+        .place_under("Old Lantern.toml", &at(3.0), None)
         .expect("a prefab")
         .expect("an id");
 
@@ -479,7 +479,7 @@ place.at = [0.0, 1.0, 0.0]
     );
 
     let shelf = document
-        .place("shelf.toml", &at(3.0))
+        .place_under("shelf.toml", &at(3.0), None)
         .expect("a prefab")
         .expect("an id");
     let text = document

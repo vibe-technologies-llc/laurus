@@ -19,6 +19,8 @@ mod dock;
 #[cfg(target_os = "linux")]
 mod document;
 #[cfg(target_os = "linux")]
+mod dragging;
+#[cfg(target_os = "linux")]
 mod editor;
 #[cfg(target_os = "linux")]
 mod error;
@@ -29,6 +31,8 @@ mod face;
 mod felt;
 #[cfg(target_os = "linux")]
 mod files;
+#[cfg(target_os = "linux")]
+mod filing;
 #[cfg(target_os = "linux")]
 mod glyph;
 #[cfg(target_os = "linux")]

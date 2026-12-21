@@ -26,6 +26,7 @@ use laurus_scene::{Id, Lamp, Place, Value};
 
 mod colours;
 mod decorations;
+mod dragging;
 mod dropped;
 mod exporting;
 mod git;

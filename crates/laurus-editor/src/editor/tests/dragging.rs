@@ -1,0 +1,847 @@
+use std::{fs, path::PathBuf};
+
+use egui::{Pos2, Rect, vec2};
+use laurus_asset::{Pack, Packing, Plain};
+use laurus_platform::{Button, Event, Key, Modifiers, Position, Press};
+use laurus_runtime::Opened;
+use laurus_scene::{Id, Model};
+
+use super::{A_PROJECT, CONTROL, Driven, button, id, key_event, looks::WINDOWS, moved};
+use crate::{dock::Pane, look};
+
+const A_SCENE: &str = "laurus = \"scene\"
+version = 1
+
+[entities.lamp]
+place.at = [0.0, 1.0, 0.0]
+lamp = {}
+
+[entities.wick]
+parent = \"lamp\"
+place.at = [0.0, 0.5, 0.0]
+
+[entities.post]
+place.at = [2.0, 0.0, 0.0]
+
+[entities.eye]
+gaze = { at = \"\" }
+sound = { file = \"\" }
+
+[entities.seat]
+place.at = [-2.0, 0.0, 0.0]
+model.file = \"models/chair.glb\"
+
+[entities.view]
+place.at = [0.0, 1.0, 6.0]
+view = {}
+";
+const ANOTHER_SCENE: &str = "laurus = \"scene\"
+version = 1
+
+[entities.stool]
+model.file = \"models/chair.glb\"
+";
+const GAME: &str = "game";
+const STEPS_OF_A_DRAG: usize = 4;
+const FRAMES_A_ROW_IS_LINGERED_OVER: usize = 50;
+const SHIFT: Modifiers = Modifiers {
+    shift: true,
+    control: false,
+    alt: false,
+    logo: false,
+};
+
+fn at(point: Pos2) -> Position {
+    Position {
+        x: f64::from(point.x),
+        y: f64::from(point.y),
+    }
+}
+
+impl Driven {
+    fn to_drag_in(named: &str) -> Option<Self> {
+        Self::to_drag_among(named, A_SCENE)
+    }
+
+    fn to_drag_among(named: &str, scene: &str) -> Option<Self> {
+        let mut driven = Self::with(named, |folder| {
+            let chair = Plain::Reed.as_glb();
+            let game = folder.join(GAME);
+
+            fs::create_dir_all(&game).expect("a folder");
+            fs::write(folder.join("scene.toml"), scene).expect("a scene");
+            fs::write(game.join("scene.toml"), scene).expect("a scene");
+            fs::write(game.join("project.toml"), A_PROJECT).expect("a project");
+
+            for (file, bytes) in [
+                ("models/chair.glb", chair.as_slice()),
+                ("props/stool.glb", chair.as_slice()),
+                ("sounds/hums.ogg", b"hums".as_slice()),
+            ] {
+                let path = game.join(file);
+
+                fs::create_dir_all(path.parent().expect("a folder")).expect("a folder");
+                fs::write(path, bytes).expect("a file");
+            }
+        })?;
+
+        driven.opens(&driven.game().join("scene.toml"));
+
+        for _ in 0..3 {
+            driven.frame(&[]);
+        }
+
+        Some(driven)
+    }
+
+    fn game(&self) -> PathBuf {
+        self.folder.join(GAME)
+    }
+
+    fn tree_ends_at(&self) -> f32 {
+        self.editor.panels.viewport.shown_in.left()
+    }
+
+    fn in_the_tree(&self, word: &str) -> Pos2 {
+        let ends = self.tree_ends_at();
+
+        self.editor
+            .face
+            .said
+            .iter()
+            .find(|(said, within)| said == word && within.center().x < ends)
+            .map_or_else(
+                || panic!("{word} is not in the tree among {:?}", self.said()),
+                |(_, within)| within.center(),
+            )
+    }
+
+    fn is_in_the_tree(&self, word: &str) -> bool {
+        let ends = self.tree_ends_at();
+
+        self.editor
+            .face
+            .said
+            .iter()
+            .any(|(said, within)| said == word && within.center().x < ends)
+    }
+
+    fn row_of(&self, word: &str) -> Pos2 {
+        let at = self.in_the_tree(word);
+
+        Pos2::new(self.tree_ends_at() * 0.5, at.y)
+    }
+
+    fn below_the_files(&self, word: &str) -> Pos2 {
+        self.place_of_said(word) + vec2(0.0, 3.0 * look::ROW)
+    }
+
+    fn place_of_said(&self, word: &str) -> Pos2 {
+        self.finds(word)
+            .unwrap_or_else(|| panic!("{word} is not among {:?}", self.said()))
+    }
+
+    fn grips(&mut self, from: Pos2) {
+        self.frame(&[moved(from)]);
+        self.frame(&[button(Button::Left, Press::Pressed)]);
+        self.frame(&[moved(from + vec2(0.0, 1.0))]);
+    }
+
+    fn carries(&mut self, from: Pos2, to: Pos2) {
+        for step in 1..=STEPS_OF_A_DRAG {
+            let share = step as f32 / STEPS_OF_A_DRAG as f32;
+
+            self.frame(&[moved(from.lerp(to, share))]);
+        }
+
+        self.frame(&[]);
+    }
+
+    fn drags(&mut self, from: Pos2, to: Pos2) {
+        self.grips(from);
+        self.carries(from, to);
+    }
+
+    fn lets_go(&mut self) {
+        self.frame(&[button(Button::Left, Press::Released)]);
+        self.frame(&[]);
+    }
+
+    fn says(&self, hint: &str) -> bool {
+        self.said().contains(&hint)
+    }
+
+    fn parent_of(&self, word: &str) -> Option<Id> {
+        self.document().scene().entities[&id(word)].parent.clone()
+    }
+
+    fn named_file(&self, word: &str, part: &str, field: &str) -> Option<String> {
+        let parts = &self.document().scene().entities.get(&id(word))?.parts;
+        let file = parts.get(part)?.get(field)?;
+
+        file.as_str().map(str::to_owned)
+    }
+}
+
+#[test]
+fn a_file_dragged_from_the_files_pane_into_the_view_stands_where_it_is_dropped() {
+    let Some(mut driven) = Driven::to_drag_in("drag-view") else {
+        return;
+    };
+
+    let chair = driven.place_of_said("chair.glb");
+    let pixel = driven.editor.panels.viewport.shown_in.center() + vec2(80.0, 30.0);
+
+    driven.drags(chair, pixel);
+
+    assert!(
+        driven.says("Place where it is dropped"),
+        "{:?}",
+        driven.said()
+    );
+
+    driven.found = Some(None);
+    driven.frame(&[]);
+
+    let would_stand = driven.editor.panels.viewport.would_stand;
+
+    assert!(would_stand.is_some_and(|stands| driven.shown(stands).distance(pixel) < 1.0));
+
+    driven.lets_go();
+    driven.found = Some(None);
+    driven.frame(&[]);
+
+    let chair = &driven.document().scene().entities[&id("chair")];
+
+    assert_eq!(
+        chair.part::<Model>().map(|model| model.file),
+        Some("models/chair.glb".to_owned())
+    );
+    assert_eq!(chair.parent, None);
+    assert!(
+        driven
+            .shown(driven.place("chair").at.into())
+            .distance(pixel)
+            < 1.0
+    );
+    assert_eq!(driven.editor.panels.viewport.would_stand, None);
+
+    driven.press_with_control(Key::KeyZ);
+
+    assert!(
+        !driven
+            .document()
+            .scene()
+            .entities
+            .contains_key(&id("chair"))
+    );
+}
+
+#[test]
+fn a_file_dragged_onto_a_row_is_placed_under_it_and_between_rows_beside_it() {
+    let Some(mut driven) = Driven::to_drag_in("drag-tree") else {
+        return;
+    };
+
+    let chair = driven.place_of_said("chair.glb");
+    let lamp = driven.row_of("lamp");
+
+    driven.drags(chair, lamp);
+
+    assert!(
+        driven.says("Place as a child of lamp"),
+        "{:?}",
+        driven.said()
+    );
+    assert!(driven.says("chair.glb"));
+
+    driven.lets_go();
+
+    assert_eq!(driven.parent_of("chair"), Some(id("lamp")));
+    assert_eq!(driven.place("chair").at, [0.0; 3]);
+
+    driven.press_with_control(Key::KeyZ);
+
+    assert!(
+        !driven
+            .document()
+            .scene()
+            .entities
+            .contains_key(&id("chair"))
+    );
+
+    let between = driven.row_of("post") - vec2(0.0, look::ROW * 0.5 - 2.0);
+
+    driven.drags(chair, between);
+
+    assert!(driven.says("Place beside post"), "{:?}", driven.said());
+
+    driven.lets_go();
+
+    assert_eq!(driven.parent_of("chair"), None);
+}
+
+#[test]
+fn a_file_dragged_onto_a_field_of_its_kind_sets_it_and_one_of_another_kind_is_refused() {
+    let Some(mut driven) = Driven::to_drag_in("drag-field") else {
+        return;
+    };
+
+    driven.editor.choose("eye").expect("an eye");
+    driven.frame(&[]);
+    driven.frame(&[]);
+
+    let field = driven.place_of_said("File") + vec2(150.0, 0.0);
+    let chair = driven.place_of_said("chair.glb");
+
+    driven.drags(chair, field);
+
+    assert!(driven.says("Takes a sound"), "{:?}", driven.said());
+
+    driven.lets_go();
+
+    assert_eq!(
+        driven.named_file("eye", "sound", "file").as_deref(),
+        Some("")
+    );
+    assert_eq!(driven.document().can_undo(), None);
+
+    driven.click_on("Sounds");
+
+    let hums = driven.place_of_said("hums.ogg");
+
+    driven.drags(hums, field);
+
+    assert!(driven.says("Set Sound"), "{:?}", driven.said());
+
+    driven.lets_go();
+
+    assert_eq!(
+        driven.named_file("eye", "sound", "file").as_deref(),
+        Some("sounds/hums.ogg")
+    );
+
+    driven.press_with_control(Key::KeyZ);
+
+    assert_eq!(
+        driven.named_file("eye", "sound", "file").as_deref(),
+        Some("")
+    );
+}
+
+#[test]
+fn entities_dragged_onto_a_row_hang_from_it_where_they_stand_or_with_shift_as_written() {
+    let Some(mut driven) = Driven::to_drag_in("drag-hang") else {
+        return;
+    };
+
+    let post = driven.row_of("post");
+    let lamp = driven.row_of("lamp");
+
+    driven.drags(post, lamp);
+
+    assert!(driven.says("Move under lamp"), "{:?}", driven.said());
+    assert!(driven.says("post"));
+
+    driven.lets_go();
+
+    assert_eq!(driven.parent_of("post"), Some(id("lamp")));
+    assert_eq!(driven.place("post").at, [2.0, -1.0, 0.0]);
+
+    driven.press_with_control(Key::KeyZ);
+
+    assert_eq!(driven.parent_of("post"), None);
+    assert_eq!(driven.place("post").at, [2.0, 0.0, 0.0]);
+
+    let post = driven.row_of("post");
+
+    driven.grips(post);
+    driven.frame(&[Event::Modified(SHIFT)]);
+    driven.carries(post, lamp);
+
+    assert!(
+        driven.says("Move under lamp, its place as written"),
+        "{:?}",
+        driven.said()
+    );
+
+    driven.lets_go();
+    driven.frame(&[Event::Modified(Modifiers::default())]);
+
+    assert_eq!(driven.parent_of("post"), Some(id("lamp")));
+    assert_eq!(driven.place("post").at, [2.0, 0.0, 0.0]);
+
+    driven.press_with_control(Key::KeyZ);
+    driven.click(driven.row_of("post"));
+    driven.frame(&[Event::Modified(CONTROL)]);
+    driven.click(driven.row_of("seat"));
+    driven.frame(&[Event::Modified(Modifiers::default())]);
+
+    let post = driven.row_of("post");
+
+    driven.drags(post, driven.row_of("lamp"));
+
+    assert!(driven.says("post and 1 more"), "{:?}", driven.said());
+
+    driven.lets_go();
+
+    assert_eq!(driven.parent_of("post"), Some(id("lamp")));
+    assert_eq!(driven.parent_of("seat"), Some(id("lamp")));
+
+    driven.press_with_control(Key::KeyZ);
+
+    assert_eq!(driven.parent_of("post"), None);
+    assert_eq!(driven.parent_of("seat"), None);
+}
+
+#[test]
+fn a_drop_that_would_hang_an_entity_from_what_hangs_from_it_is_refused_and_changes_nothing() {
+    let Some(mut driven) = Driven::to_drag_in("drag-cycle") else {
+        return;
+    };
+
+    driven.editor.choose("wick").expect("a wick");
+    driven.frame(&[]);
+    driven.frame(&[]);
+    driven.editor.bench.choose_nothing();
+    driven.frame(&[]);
+
+    let lamp = driven.row_of("lamp");
+    let wick = driven.row_of("wick");
+
+    driven.drags(lamp, wick);
+
+    assert!(
+        driven.says("lamp cannot hang from itself or what hangs from it"),
+        "{:?}",
+        driven.said()
+    );
+
+    driven.lets_go();
+
+    assert_eq!(driven.parent_of("lamp"), None);
+    assert_eq!(driven.document().can_undo(), None);
+
+    driven.drags(driven.row_of("wick"), driven.row_of("lamp"));
+
+    assert!(driven.says("It is there already"), "{:?}", driven.said());
+
+    driven.lets_go();
+
+    assert_eq!(driven.document().can_undo(), None);
+}
+
+#[test]
+fn escape_gives_a_drag_up_and_nothing_changes() {
+    let Some(mut driven) = Driven::to_drag_in("drag-escape") else {
+        return;
+    };
+
+    let post = driven.row_of("post");
+    let lamp = driven.row_of("lamp");
+
+    driven.drags(post, lamp);
+
+    assert!(driven.says("Move under lamp"));
+
+    driven.frame(&[key_event(Key::Escape, Press::Pressed)]);
+    driven.frame(&[key_event(Key::Escape, Press::Released)]);
+
+    assert!(!driven.says("Move under lamp"), "{:?}", driven.said());
+
+    driven.lets_go();
+
+    assert_eq!(driven.parent_of("post"), None);
+    assert_eq!(driven.document().can_undo(), None);
+}
+
+#[test]
+fn an_entity_dragged_onto_a_field_that_names_one_sets_it() {
+    let Some(mut driven) = Driven::to_drag_in("drag-entity-field") else {
+        return;
+    };
+
+    driven.editor.choose("eye").expect("an eye");
+    driven.frame(&[]);
+    driven.frame(&[]);
+
+    let field = driven.place_of_said("At") + vec2(150.0, 0.0);
+
+    driven.drags(driven.row_of("lamp"), field);
+
+    assert!(driven.says("Set At"), "{:?}", driven.said());
+    assert_eq!(driven.editor.bench.foremost, Some(id("eye")));
+
+    driven.lets_go();
+
+    assert_eq!(
+        driven.named_file("eye", "gaze", "at").as_deref(),
+        Some("lamp")
+    );
+
+    driven.press_with_control(Key::KeyZ);
+
+    assert_eq!(driven.named_file("eye", "gaze", "at").as_deref(), Some(""));
+}
+
+#[test]
+fn an_entity_dragged_onto_the_parent_of_what_is_chosen_hangs_it_from_that_one() {
+    let Some(mut driven) = Driven::to_drag_in("drag-entity-parent") else {
+        return;
+    };
+
+    driven.editor.choose("wick").expect("a wick");
+    driven.frame(&[]);
+    driven.frame(&[]);
+
+    let parent = driven.place_of_said("Parent") + vec2(150.0, 0.0);
+
+    driven.drags(driven.row_of("post"), parent);
+
+    assert!(driven.says("Hang from post"), "{:?}", driven.said());
+
+    driven.lets_go();
+
+    assert_eq!(driven.parent_of("wick"), Some(id("post")));
+    assert_eq!(driven.editor.bench.foremost, Some(id("wick")));
+
+    driven.press_with_control(Key::KeyZ);
+
+    assert_eq!(driven.parent_of("wick"), Some(id("lamp")));
+}
+
+#[test]
+fn an_entity_dragged_into_the_files_pane_is_made_a_prefab_there() {
+    let Some(mut driven) = Driven::to_drag_in("drag-prefab") else {
+        return;
+    };
+
+    let models = driven.place_of_said("models/");
+
+    driven.drags(driven.row_of("lamp"), models);
+
+    assert!(
+        driven.says("Make a prefab in models/"),
+        "{:?}",
+        driven.said()
+    );
+
+    driven.lets_go();
+
+    let prefab = fs::read_to_string(driven.game().join("models/lamp.toml")).expect("a prefab");
+
+    assert!(prefab.contains("[entities.lamp]"), "{prefab}");
+    assert!(prefab.contains("[entities.wick]"), "{prefab}");
+    assert!(driven.was_told("models/lamp.toml"));
+    assert_eq!(driven.document().can_undo(), None);
+
+    let below = driven.below_the_files("stool.glb");
+
+    driven.drags(driven.row_of("post"), below);
+
+    assert!(
+        driven.says("Make a prefab in scenes/"),
+        "{:?}",
+        driven.said()
+    );
+
+    driven.lets_go();
+
+    assert!(driven.game().join("scenes/post.toml").is_file());
+}
+
+#[test]
+fn a_pack_dragged_into_the_project_is_added_and_undone() {
+    let Some(mut driven) = Driven::to_drag_in("drag-pack") else {
+        return;
+    };
+
+    let library = driven.folder.join("library of packs");
+
+    fs::write(driven.folder.join("wind.ogg"), "wind").expect("a sound");
+    Pack::written_with(
+        &library.join("forest.laurus"),
+        &[Packing {
+            name: "sounds/wind.ogg".to_owned(),
+            from: driven.folder.join("wind.ogg"),
+        }],
+        &[],
+    )
+    .expect("a pack");
+
+    driven.editor.bench.folders.packs = library;
+    driven.editor.brings_up(Some(Pane::Packs));
+    driven.frame(&[]);
+    driven.frame(&[]);
+
+    let forest = driven.place_of_said("forest");
+
+    driven.grips(forest);
+    driven.carries(forest, forest + vec2(0.0, 30.0));
+
+    let project = driven.place_of_said("In the project");
+
+    driven.carries(forest + vec2(0.0, 30.0), project);
+
+    assert!(
+        driven.says("Add forest to the project"),
+        "{:?}",
+        driven.said()
+    );
+
+    driven.lets_go();
+
+    let folder = driven.game();
+    let used = || Opened::at(&folder).expect("a project").project.packs;
+
+    assert_eq!(used(), ["forest"]);
+
+    driven.press_with_control(Key::KeyZ);
+    driven.frame(&[]);
+
+    assert!(used().is_empty());
+}
+
+#[test]
+fn files_from_elsewhere_dropped_on_a_folder_are_copied_into_it() {
+    let Some(mut driven) = Driven::to_drag_in("drag-outside-folder") else {
+        return;
+    };
+
+    let lamp = driven.elsewhere("Old Lamp.glb", &Plain::Reed.as_glb());
+    let props = driven.place_of_said("props/");
+
+    driven.frame(&[Event::FilesOver { at: at(props) }]);
+    driven.frame(&[Event::FilesOver { at: at(props) }]);
+
+    assert!(driven.says("Copy into props/"), "{:?}", driven.said());
+
+    driven.frame(&[Event::FilesDropped {
+        at: at(props),
+        files: vec![lamp],
+    }]);
+    driven.until("a copy", |driven| {
+        driven.game().join("props/Old Lamp.glb").is_file()
+    });
+
+    assert!(!driven.was_told("Files are taken by"));
+    assert_eq!(driven.document().can_undo(), None);
+}
+
+#[test]
+fn files_from_elsewhere_dropped_on_a_row_are_placed_under_it() {
+    let Some(mut driven) = Driven::to_drag_in("drag-outside-tree") else {
+        return;
+    };
+
+    let lamp = driven.elsewhere("Old Lamp.glb", &Plain::Reed.as_glb());
+    let post = driven.row_of("post");
+
+    driven.frame(&[Event::FilesOver { at: at(post) }]);
+    driven.frame(&[Event::FilesOver { at: at(post) }]);
+
+    assert!(
+        driven.says("Place as a child of post"),
+        "{:?}",
+        driven.said()
+    );
+
+    driven.frame(&[Event::FilesDropped {
+        at: at(post),
+        files: vec![lamp],
+    }]);
+    driven.until_there("old-lamp");
+
+    assert_eq!(driven.parent_of("old-lamp"), Some(id("post")));
+    assert_eq!(
+        driven.named_file("old-lamp", "model", "file").as_deref(),
+        Some("models/Old Lamp.glb")
+    );
+    assert!(driven.game().join("models/Old Lamp.glb").is_file());
+}
+
+#[test]
+fn a_file_moved_into_another_folder_is_named_anew_and_undo_moves_it_back() {
+    let Some(mut driven) = Driven::to_drag_in("drag-move") else {
+        return;
+    };
+
+    let chair = driven.place_of_said("chair.glb");
+    let props = driven.place_of_said("props/");
+    let before = driven.game().join("models/chair.glb");
+    let after = driven.game().join("props/chair.glb");
+
+    driven.drags(chair, props);
+
+    assert!(driven.says("Move to props/"), "{:?}", driven.said());
+
+    driven.lets_go();
+
+    assert!(after.is_file() && !before.exists());
+    assert_eq!(
+        driven.named_file("seat", "model", "file").as_deref(),
+        Some("props/chair.glb")
+    );
+
+    driven.press_with_control(Key::KeyZ);
+
+    assert!(before.is_file() && !after.exists());
+    assert_eq!(
+        driven.named_file("seat", "model", "file").as_deref(),
+        Some("models/chair.glb")
+    );
+
+    driven.press_with_control(Key::KeyY);
+
+    assert!(after.is_file() && !before.exists());
+}
+
+#[test]
+fn a_move_that_would_break_a_name_elsewhere_is_refused_and_says_which_file() {
+    let Some(mut driven) = Driven::to_drag_in("drag-move-refused") else {
+        return;
+    };
+
+    fs::write(driven.game().join("another.toml"), ANOTHER_SCENE).expect("a scene");
+    driven.editor.bench.files.look_again();
+
+    for _ in 0..4 {
+        driven.frame(&[]);
+    }
+
+    let chair = driven.place_of_said("chair.glb");
+    let props = driven.place_of_said("props/");
+
+    driven.drags(chair, props);
+
+    assert!(
+        driven.says("another.toml names it and would lose it"),
+        "{:?}",
+        driven.said()
+    );
+
+    driven.lets_go();
+
+    assert!(driven.game().join("models/chair.glb").is_file());
+    assert_eq!(driven.document().can_undo(), None);
+}
+
+#[test]
+fn a_closed_row_lingered_over_unfolds_and_the_list_scrolls_near_its_edge() {
+    let Some(mut driven) = Driven::to_drag_in("drag-linger") else {
+        return;
+    };
+
+    assert!(!driven.is_in_the_tree("wick"));
+
+    let post = driven.row_of("post");
+    let lamp = driven.row_of("lamp");
+
+    driven.drags(post, lamp);
+
+    for _ in 0..FRAMES_A_ROW_IS_LINGERED_OVER {
+        driven.frame(&[]);
+    }
+
+    assert!(driven.is_in_the_tree("wick"), "{:?}", driven.said());
+}
+
+#[test]
+fn a_list_too_long_to_be_seen_scrolls_while_a_drag_nears_its_edge() {
+    let many: String = (0..80)
+        .map(|turn| format!("\n[entities.stone-{turn:02}]\nplace.at = [0.0, 0.0, 0.0]\n"))
+        .collect();
+    let Some(mut driven) = Driven::to_drag_among("drag-scroll", &format!("{A_SCENE}{many}")) else {
+        return;
+    };
+
+    assert!(!driven.is_in_the_tree("stone-60"));
+
+    let seen = driven.editor.face.said.iter().filter(|(said, within)| {
+        said.starts_with("stone-") && within.center().x < driven.tree_ends_at()
+    });
+    let lowest = seen
+        .map(|(_, within)| within.center())
+        .fold(Pos2::ZERO, |low, at| if at.y > low.y { at } else { low });
+    let near_the_edge = Pos2::new(
+        driven.tree_ends_at() * 0.5,
+        lowest.y - look::ROW * 0.5 + 1.0,
+    );
+
+    driven.drags(driven.row_of("post"), near_the_edge);
+
+    for _ in 0..FRAMES_A_ROW_IS_LINGERED_OVER * 4 {
+        driven.frame(&[]);
+    }
+
+    assert!(driven.is_in_the_tree("stone-60"), "{:?}", driven.said());
+    assert!(!driven.is_in_the_tree("stone-00"), "{:?}", driven.said());
+}
+
+#[test]
+fn a_drag_in_flight_shows_its_ghost_and_hint_whole_in_every_window() {
+    let Some(mut driven) = Driven::to_drag_in("drag-looks") else {
+        return;
+    };
+
+    driven.editor.choose("view").expect("a view");
+
+    for (size, scale) in WINDOWS {
+        driven.frame_at(&[], size, scale);
+        driven.frame_at(&[], size, scale);
+
+        let in_pixels = |point: Pos2| point * scale;
+        let chair = in_pixels(driven.row_of("post"));
+        let lamp = in_pixels(driven.row_of("lamp"));
+
+        let middle = chair.lerp(lamp, 0.5);
+
+        for step in [
+            moved(chair),
+            button(Button::Left, Press::Pressed),
+            moved(chair + vec2(0.0, 2.0)),
+            moved(middle),
+            moved(lamp),
+        ] {
+            driven.frame_at(&[step], size, scale);
+        }
+
+        driven.frame_at(&[], size, scale);
+
+        let window = Rect::from_min_size(
+            Pos2::ZERO,
+            vec2(size.width as f32, size.height as f32) / scale,
+        );
+        let ghost = driven
+            .editor
+            .face
+            .said
+            .iter()
+            .filter(|(said, _)| said == "post" || said == "Move under lamp")
+            .count();
+        let hint = driven
+            .editor
+            .face
+            .said
+            .iter()
+            .find(|(said, _)| said == "Move under lamp")
+            .map(|(_, within)| *within);
+
+        assert!(ghost >= 3, "{:?} at {size:?} times {scale}", driven.said());
+        assert!(
+            hint.is_some_and(|hint| window.contains_rect(hint)),
+            "{hint:?} at {size:?} times {scale}"
+        );
+        assert!(
+            driven.editor.face.cut_short.is_empty(),
+            "{:?} at {size:?} times {scale}",
+            driven.editor.face.cut_short
+        );
+
+        driven.frame_at(&[key_event(Key::Escape, Press::Pressed)], size, scale);
+        driven.frame_at(&[button(Button::Left, Press::Released)], size, scale);
+        driven.frame_at(&[], size, scale);
+    }
+
+    assert_eq!(driven.document().can_undo(), None);
+}

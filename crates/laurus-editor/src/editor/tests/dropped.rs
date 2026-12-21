@@ -32,7 +32,7 @@ fn dropped(point: Pos2, files: &[&PathBuf]) -> Event {
 }
 
 impl Driven {
-    fn in_a_project(named: &str) -> Option<Self> {
+    pub(super) fn in_a_project(named: &str) -> Option<Self> {
         let mut driven = Self::new(named)?;
 
         let game = driven.folder.join("game");
@@ -46,7 +46,7 @@ impl Driven {
         Some(driven)
     }
 
-    fn elsewhere(&self, file: &str, bytes: &[u8]) -> PathBuf {
+    pub(super) fn elsewhere(&self, file: &str, bytes: &[u8]) -> PathBuf {
         let folder = self.folder.join("elsewhere");
         let path = folder.join(file);
 
@@ -56,7 +56,7 @@ impl Driven {
         path
     }
 
-    fn until(&mut self, what: &str, is_so: impl Fn(&Self) -> bool) {
+    pub(super) fn until(&mut self, what: &str, is_so: impl Fn(&Self) -> bool) {
         for _ in 0..FRAMES_UNTIL_IT_CAME {
             if is_so(self) {
                 return;
@@ -72,13 +72,13 @@ impl Driven {
         );
     }
 
-    fn until_there(&mut self, word: &str) {
+    pub(super) fn until_there(&mut self, word: &str) {
         self.until(word, |driven| {
             driven.document().scene().entities.contains_key(&id(word))
         });
     }
 
-    fn was_told(&self, word: &str) -> bool {
+    pub(super) fn was_told(&self, word: &str) -> bool {
         let messages = self.editor.bench.messages.among(0..100);
 
         messages.iter().any(|message| message.said.contains(word))

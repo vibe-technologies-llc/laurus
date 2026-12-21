@@ -1,4 +1,7 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::PathBuf,
+};
 
 use egui::{
     Align2, Color32, ComboBox, DragValue, FontId, Frame, Id as Salt, Margin, Rect, RichText, Role,
@@ -9,9 +12,9 @@ use laurus_scene::{Field, Id, Kind, Parts, Registered, Value, Written};
 
 use crate::{
     bench::{Bench, FieldOfAFile},
-    bringing::Carried,
     document::{Beside, Document, Unfit},
-    files::{Found, Kind as FileKind},
+    dragging::{Does, Dragging, Load, Mark, Refused, Would},
+    files::Kind as FileKind,
     glyph::Icon,
     look,
     moving::{MOTION, Preview},
@@ -28,6 +31,7 @@ const WIDEST_LABEL: f32 = 152.0;
 const NARROWEST_AXIS: f32 = 52.0;
 const FILE: &str = "file";
 const SCRIPT: &str = "script";
+const PARENT: &str = "Parent";
 const FARTHEST: f64 = 1e7;
 const THINNEST: f64 = 1e-4;
 const NAMES_BEFORE_THEY_ARE_COUNTED: usize = 4;
@@ -140,7 +144,12 @@ pub fn show(ui: &mut Ui, bench: &mut Bench, sight: Option<&Sight<'_>>) {
         ui.spacing_mut().item_spacing.y = 0.0;
 
         within(ui, look::GAP, |ui| {
-            headed = heading(ui, document, &bench.chosen, bench.foremost.as_ref());
+            headed = heading(
+                ui,
+                document,
+                (&bench.chosen, bench.foremost.as_ref()),
+                &bench.dragging,
+            );
             kept = beside::heading(ui, &in_the_game);
         });
 
@@ -230,10 +239,8 @@ pub fn show(ui: &mut Ui, bench: &mut Bench, sight: Option<&Sight<'_>>) {
     bench.preview = preview;
     bench.picks = None;
 
-    if let Some(DroppedOn(Some(into))) = ui.data_mut(|data| data.remove_temp(Salt::NULL))
-        && let Some(dropped) = bench.bringing.carried.dropped.take()
-    {
-        bench.brings_into_a_field(dropped, into);
+    if let Some(DroppedOn(Some((into, files)))) = ui.data_mut(|data| data.remove_temp(Salt::NULL)) {
+        bench.brings_into_a_field(files, into);
 
         return;
     }
@@ -251,6 +258,10 @@ pub fn show(ui: &mut Ui, bench: &mut Bench, sight: Option<&Sight<'_>>) {
 
     if let (Some(name), Some(id)) = (headed.named, &bench.foremost) {
         document.rename(id, &name, hand);
+    }
+
+    if let Some(from) = headed.hangs_from {
+        document.hang(&bench.chosen, Some(&from));
     }
 
     if let Some(Change { part, field, value }) = change {
@@ -303,6 +314,7 @@ impl Playing<'_> {
 struct Headed {
     named: Option<String>,
     called: Option<Id>,
+    hangs_from: Option<Id>,
 }
 
 fn within<Shown>(ui: &mut Ui, above: f32, shows: impl FnOnce(&mut Ui) -> Shown) -> Shown {
@@ -384,8 +396,8 @@ fn headline(ui: &mut Ui, icon: Icon, said: &str) {
 fn heading(
     ui: &mut Ui,
     document: &Document,
-    chosen: &BTreeSet<Id>,
-    foremost: Option<&Id>,
+    (chosen, foremost): (&BTreeSet<Id>, Option<&Id>),
+    dragging: &Dragging,
 ) -> Headed {
     let Some(foremost) = foremost else {
         headline(ui, Icon::Scene, "Scene settings");
@@ -439,21 +451,72 @@ fn heading(
 
     let hung = written.parent.as_ref().map(Id::as_str);
     let placed = written.from.as_deref();
+    let mut hangs_from = None;
 
-    for (said, id) in [("Parent", hung), ("Source", placed)] {
+    for (said, id) in [(PARENT, hung), ("Source", placed)] {
         if let Some(id) = id {
-            ui.horizontal(|ui| {
+            let row = ui.horizontal(|ui| {
                 label_in(ui, said, look::QUIET, 0.0);
                 ui.add(
                     egui::Label::new(RichText::new(id).monospace().color(look::TEXT)).truncate(),
                 );
             });
+
+            if said == PARENT {
+                let across = row.response.rect.with_max_x(ui.max_rect().right());
+
+                hangs_from = hung_from_what_is_dropped(ui, document, chosen, dragging, across);
+            }
         }
     }
 
     Headed {
         named: edited.changed().then_some(name),
         called,
+        hangs_from,
+    }
+}
+
+fn named_in(document: &Document, id: &Id) -> String {
+    document
+        .scene()
+        .entities
+        .get(id)
+        .and_then(|written| written.name.clone())
+        .unwrap_or_else(|| {
+            id.as_str()
+                .rsplit('/')
+                .next()
+                .unwrap_or(id.as_str())
+                .to_owned()
+        })
+}
+
+fn hung_from_what_is_dropped(
+    ui: &Ui,
+    document: &Document,
+    chosen: &BTreeSet<Id>,
+    dragging: &Dragging,
+    within: Rect,
+) -> Option<Id> {
+    let Load::Entities(ids) = dragging.over(ui, within)? else {
+        return None;
+    };
+    let from = ids.first().filter(|_| ids.len() == 1);
+
+    let would = match from {
+        None => Would::Not(Refused::TakesOneEntity),
+
+        Some(from) => match document.would_hang_from_itself(chosen, Some(from)) {
+            Some(itself) => Would::Not(Refused::IntoItself(named_in(document, &itself))),
+            None if document.hangs_already(chosen, Some(from)) => Would::Not(Refused::AlreadyThere),
+            None => Would::Do(Does::HangsFrom(named_in(document, from))),
+        },
+    };
+
+    match dragging.aims(ui, Mark::Around(within), would)? {
+        Load::Entities(ids) => ids.first().cloned(),
+        _ => None,
     }
 }
 
@@ -965,16 +1028,12 @@ fn edited(
         }
 
         (_, Value::Text(held)) => {
-            let files = (name == FILE).then(|| FieldOfAFile {
+            let files = names_a_file(part, name).map(|takes| FieldOfAFile {
                 part: part.to_owned(),
                 field: name.to_owned(),
-                takes: match part {
-                    "sound" => FileKind::Sound,
-                    "script" => FileKind::Script,
-                    "picture" => FileKind::Picture,
-                    _ => FileKind::Model,
-                },
+                takes,
             });
+            let called = if name == FILE { part } else { name };
 
             text(
                 ui,
@@ -986,6 +1045,7 @@ fn edited(
                         .then_some(bench.document.as_ref())
                         .flatten()
                         .map(|document| &document.scene().entities),
+                    called: look::spoken(called),
                 },
                 bench,
             )
@@ -995,27 +1055,69 @@ fn edited(
     }
 }
 
+fn names_a_file(part: &str, field: &str) -> Option<FileKind> {
+    const NAMED: [(&str, &str, FileKind); 10] = [
+        ("sound", FILE, FileKind::Sound),
+        (SCRIPT, FILE, FileKind::Script),
+        ("picture", FILE, FileKind::Picture),
+        ("terrain", "heights", FileKind::Picture),
+        ("ground", "colour", FileKind::Picture),
+        ("ground", "relief", FileKind::Picture),
+        ("ground", "rough", FileKind::Picture),
+        ("ground", "painted", FileKind::Picture),
+        ("strewn", "painted", FileKind::Picture),
+        ("strewn", "model", FileKind::Model),
+    ];
+
+    NAMED
+        .into_iter()
+        .find(|(of, named, _)| *of == part && *named == field)
+        .map(|(.., kind)| kind)
+        .or_else(|| (field == FILE).then_some(FileKind::Model))
+}
+
 struct Offers<'a> {
     files: Option<FieldOfAFile>,
     names: Vec<&'a str>,
     entities: Option<&'a BTreeMap<Id, Written>>,
+    called: String,
 }
 
 #[derive(Clone, Default)]
-struct DroppedOn(Option<FieldOfAFile>);
+struct DroppedOn(Option<(FieldOfAFile, Vec<PathBuf>)>);
 
-fn takes_what_is_carried(ui: &Ui, carried: &Carried, within: Rect, into: &FieldOfAFile) {
-    if carried.is_over(ui, within) {
-        ui.painter().rect_stroke(
-            within,
-            look::ROUND,
-            look::hairline(ui.ctx(), look::ACCENT),
-            egui::StrokeKind::Inside,
-        );
-    }
+fn takes_what_is_dragged(
+    ui: &Ui,
+    offers: &Offers<'_>,
+    bench: &Bench,
+    within: Rect,
+) -> Option<String> {
+    let load = bench.dragging.over(ui, within)?;
+    let sets = || Would::Do(Does::Sets(offers.called.clone()));
 
-    if carried.is_dropped_on(ui, within) {
-        ui.data_mut(|data| data.insert_temp(Salt::NULL, DroppedOn(Some(into.clone()))));
+    let would = match (load, &offers.files, offers.entities) {
+        (Load::File(found), Some(into), _) if found.kind == into.takes => sets(),
+        (Load::File(_), Some(into), _) => Would::Not(Refused::TakesAnotherKind(into.takes)),
+        (Load::Outside(_), Some(_), _) => sets(),
+        (Load::Folder(_), Some(_), _) => Would::Not(Refused::TakesNoFolder),
+        (Load::Entities(ids), _, Some(_)) if ids.len() == 1 => sets(),
+        (Load::Entities(_), _, Some(_)) => Would::Not(Refused::TakesOneEntity),
+        _ => return None,
+    };
+
+    match bench.dragging.aims(ui, Mark::Around(within), would)? {
+        Load::File(found) => Some(found.file),
+        Load::Entities(ids) => ids.first().map(Id::to_string),
+
+        Load::Outside(files) => {
+            let into = offers.files.clone()?;
+
+            ui.data_mut(|data| data.insert_temp(Salt::NULL, DroppedOn(Some((into, files)))));
+
+            None
+        }
+
+        Load::Folder(_) | Load::Pack { .. } => None,
     }
 }
 
@@ -1045,6 +1147,10 @@ fn text(ui: &mut Ui, held: &str, offers: &Offers<'_>, bench: &Bench) -> Option<V
     } else {
         response.on_hover_text(held)
     };
+
+    if let Some(dropped) = takes_what_is_dragged(ui, offers, bench, response.rect) {
+        picked = Some(dropped);
+    }
 
     if response.has_focus() {
         ui.data_mut(|data| data.insert_temp(salt, typed.clone()));
@@ -1096,14 +1202,6 @@ fn text(ui: &mut Ui, held: &str, offers: &Offers<'_>, bench: &Bench) -> Option<V
 
     if let Some(into) = &offers.files {
         let kind = into.takes;
-
-        takes_what_is_carried(ui, &bench.bringing.carried, response.rect, into);
-
-        if let Some(found) = response.dnd_release_payload::<Found>()
-            && found.kind == kind
-        {
-            picked = Some(found.file.clone());
-        }
 
         look::icon_menu(ui, Icon::More, "Choose a file", |ui| {
             ui.set_min_width(look::MENU);

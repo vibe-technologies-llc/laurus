@@ -5,13 +5,20 @@ use laurus_scene::{Id, Place, Written};
 
 use crate::{
     bench::{Ask, Bench},
-    document::{Document, called_anew},
+    document::{Document, Placed, called_anew},
+    dragging::{Does, Load, Mark, Refused, Where, Would, below_the_rows},
     glyph::Icon,
     look::{self, INDENT, Marked, ROW},
 };
 
+const OPENS_AFTER: f64 = 0.6;
+const SHARE_OF_A_ROW_BETWEEN: f32 = 0.25;
+const POINTS_A_SECOND_IT_SCROLLS: f32 = 480.0;
+const MOST_A_FRAME_SCROLLS: f32 = 0.05;
+
 struct Row {
     id: Id,
+    parent: Option<Id>,
     depth: usize,
     has_children: bool,
     named: String,
@@ -25,10 +32,21 @@ pub struct Tree {
     sought: String,
     rows: Vec<Row>,
     made_of: Option<u64>,
+    lingers: Option<(Id, f64)>,
 }
 
-#[derive(Clone)]
-struct Carried(BTreeSet<Id>);
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Lands {
+    On,
+    Above,
+    Below,
+}
+
+#[derive(Default)]
+struct Rowed {
+    opens: bool,
+    lingers: bool,
+}
 
 pub fn glyph_of(written: &Written) -> Icon {
     const KNOWN: [(&str, Icon); 13] = [
@@ -65,6 +83,7 @@ fn rows_of(document: &Document, open: &BTreeSet<Id>, sought: &str) -> Vec<Row> {
 
         Some(Row {
             id: id.clone(),
+            parent: written.parent.clone(),
             depth,
             has_children: children.contains_key(&Some(id)),
             named: written.name.clone().unwrap_or_else(|| own.to_owned()),
@@ -147,9 +166,7 @@ impl Tree {
             bench.choose_nothing();
         }
 
-        if let Some(carried) = whole.dnd_release_payload::<Carried>() {
-            hangs(bench, &carried.0, None);
-        }
+        at_the_root(ui, bench, whole.rect);
 
         look::rule(ui);
 
@@ -182,13 +199,21 @@ impl Tree {
         }
 
         let mut opened = None;
+        let mut lingers = None;
 
-        scroll.show_rows(ui, ROW, self.rows.len(), |ui, rows| {
+        let shown = scroll.show_rows(ui, ROW, self.rows.len(), |ui, rows| {
+            scrolls_near_an_edge(ui, bench);
+
             for place in rows {
                 let row = &self.rows[place];
+                let rowed = self.row(ui, row, bench);
 
-                if self.row(ui, row, bench) {
+                if rowed.opens {
                     opened = Some(row.id.clone());
+                }
+
+                if rowed.lingers {
+                    lingers = Some(row.id.clone());
                 }
             }
 
@@ -197,11 +222,11 @@ impl Tree {
             if rest.clicked() {
                 bench.choose_nothing();
             }
-
-            if let Some(carried) = rest.dnd_release_payload::<Carried>() {
-                hangs(bench, &carried.0, None);
-            }
         });
+
+        if let Some(rest) = below_the_rows(&shown) {
+            at_the_root(ui, bench, rest);
+        }
 
         if let Some(id) = opened {
             if !self.open.remove(&id) {
@@ -210,6 +235,35 @@ impl Tree {
 
             self.made_of = None;
         }
+
+        self.lingers_over(ui, lingers);
+    }
+
+    fn lingers_over(&mut self, ui: &Ui, lingers: Option<Id>) {
+        let now = ui.input(|input| input.time);
+
+        self.lingers = match (lingers, self.lingers.take()) {
+            (Some(id), Some((was, since))) if id == was => {
+                if now - since >= OPENS_AFTER {
+                    self.open.insert(id);
+                    self.made_of = None;
+
+                    None
+                } else {
+                    ui.ctx().request_repaint();
+
+                    Some((id, since))
+                }
+            }
+
+            (Some(id), _) => {
+                ui.ctx().request_repaint();
+
+                Some((id, now))
+            }
+
+            (None, _) => None,
+        };
     }
 
     fn follows_what_is_called_anew(&mut self, bench: &mut Bench) {
@@ -244,7 +298,7 @@ impl Tree {
         self.made_of = None;
     }
 
-    fn row(&self, ui: &mut Ui, row: &Row, bench: &mut Bench) -> bool {
+    fn row(&self, ui: &mut Ui, row: &Row, bench: &mut Bench) -> Rowed {
         let (rect, response) =
             ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::click_and_drag());
         let is_chosen = bench.chosen.contains(&row.id);
@@ -328,7 +382,10 @@ impl Tree {
         };
 
         if opens {
-            return true;
+            return Rowed {
+                opens,
+                lingers: false,
+            };
         }
 
         let holds_control = ui.input(|input| input.modifiers.command);
@@ -347,24 +404,16 @@ impl Tree {
             bench.asks.push(Ask::Frame);
         }
 
-        if response.drag_started() && !is_chosen {
-            bench.choose(&row.id, holds_control);
-        }
+        let carried = if is_chosen {
+            bench.chosen.clone()
+        } else {
+            BTreeSet::from([row.id.clone()])
+        };
 
-        response.dnd_set_drag_payload(Carried(bench.chosen.clone()));
+        response.dnd_set_drag_payload(Load::Entities(carried));
 
-        if response.dnd_hover_payload::<Carried>().is_some() {
-            painter.rect_stroke(
-                rect,
-                0.0,
-                look::hairline(ui.ctx(), look::ACCENT),
-                egui::StrokeKind::Inside,
-            );
-        }
-
-        if let Some(carried) = response.dnd_release_payload::<Carried>() {
-            hangs(bench, &carried.0, Some(&row.id));
-        }
+        let is_open = self.open.contains(&row.id);
+        let lingers = onto_a_row(ui, bench, row, rect, icon_at.x - look::ICON * 0.5, is_open);
 
         if response.secondary_clicked() && !is_chosen {
             bench.choose(&row.id, false);
@@ -372,7 +421,10 @@ impl Tree {
 
         response.context_menu(|ui| chosen_menu(ui, bench));
 
-        false
+        Rowed {
+            opens: false,
+            lingers: lingers && row.has_children && !is_open,
+        }
     }
 
     fn choose_up_to(&self, row: &Row, bench: &mut Bench) {
@@ -419,6 +471,168 @@ fn scene_row(ui: &mut Ui, is_chosen: bool) -> Response {
     );
 
     response
+}
+
+fn named(document: &Document, id: &Id) -> String {
+    document
+        .scene()
+        .entities
+        .get(id)
+        .and_then(|written| written.name.clone())
+        .unwrap_or_else(|| {
+            id.as_str()
+                .rsplit('/')
+                .next()
+                .unwrap_or(id.as_str())
+                .to_owned()
+        })
+}
+
+fn would_land(
+    bench: &Bench,
+    load: &Load,
+    under: Option<&Id>,
+    spot: Where,
+    placed: Placed,
+) -> Option<Would> {
+    match load {
+        Load::File(_) | Load::Outside(_) => Some(Would::Do(Does::Places(spot))),
+        Load::Folder(_) => Some(Would::Not(Refused::TakesNoFolder)),
+        Load::Pack { .. } => None,
+
+        Load::Entities(ids) => {
+            let document = bench.document.as_ref()?;
+
+            Some(match document.would_hang_from_itself(ids, under) {
+                Some(itself) => Would::Not(Refused::IntoItself(named(document, &itself))),
+                None if document.hangs_already(ids, under) => Would::Not(Refused::AlreadyThere),
+                None => Would::Do(Does::Moves(spot, placed)),
+            })
+        }
+    }
+}
+
+fn lands(bench: &mut Bench, load: Load, under: Option<Id>, placed: Placed) {
+    match load {
+        Load::File(found) => bench.place_under(&found, under),
+        Load::Outside(files) => bench.brings_into_the_tree(files, under),
+
+        Load::Entities(ids) => {
+            if let Some(document) = &mut bench.document {
+                document.hang_placed(&ids, under.as_ref(), placed);
+                bench.scrolls_to_the_foremost = true;
+            }
+        }
+
+        Load::Folder(_) | Load::Pack { .. } => {}
+    }
+}
+
+fn placed_by(ui: &Ui) -> Placed {
+    if ui.input(|input| input.modifiers.shift) {
+        Placed::AsWritten
+    } else {
+        Placed::WhereItStands
+    }
+}
+
+fn at_the_root(ui: &Ui, bench: &mut Bench, rect: Rect) {
+    let placed = placed_by(ui);
+    let Some(load) = bench.dragging.over(ui, rect) else {
+        return;
+    };
+
+    let Some(would) = would_land(bench, load, None, Where::AtTheRoot, placed) else {
+        return;
+    };
+
+    if let Some(load) = bench.dragging.aims(ui, Mark::Around(rect), would) {
+        lands(bench, load, None, placed);
+    }
+}
+
+fn onto_a_row(
+    ui: &Ui,
+    bench: &mut Bench,
+    row: &Row,
+    rect: Rect,
+    starts: f32,
+    is_open: bool,
+) -> bool {
+    let placed = placed_by(ui);
+    let (Some(load), Some(at)) = (bench.dragging.over(ui, rect), bench.dragging.at()) else {
+        return false;
+    };
+    let edge = rect.height() * SHARE_OF_A_ROW_BETWEEN;
+    let opens_below = is_open && row.has_children;
+
+    let lands_where = if at.y < rect.top() + edge {
+        Lands::Above
+    } else if at.y > rect.bottom() - edge && !opens_below {
+        Lands::Below
+    } else {
+        Lands::On
+    };
+    let Some(document) = &bench.document else {
+        return false;
+    };
+
+    let (under, spot, mark) = match lands_where {
+        Lands::On => (
+            Some(row.id.clone()),
+            Where::Under(named(document, &row.id)),
+            Mark::Around(rect),
+        ),
+
+        Lands::Above | Lands::Below => {
+            let y = if lands_where == Lands::Above {
+                rect.top()
+            } else {
+                rect.bottom()
+            };
+
+            (
+                row.parent.clone(),
+                Where::Beside(named(document, &row.id)),
+                Mark::Between {
+                    at: pos2(starts, y),
+                    to: rect.right(),
+                },
+            )
+        }
+    };
+
+    let Some(would) = would_land(bench, load, under.as_ref(), spot, placed) else {
+        return false;
+    };
+
+    if let Some(load) = bench.dragging.aims(ui, mark, would) {
+        lands(bench, load, under, placed);
+    }
+
+    lands_where == Lands::On
+}
+
+fn scrolls_near_an_edge(ui: &Ui, bench: &Bench) {
+    let (Some(_), Some(at)) = (bench.dragging.load(), bench.dragging.at()) else {
+        return;
+    };
+    let seen = ui.clip_rect();
+
+    if !seen.x_range().contains(at.x) || !seen.y_range().contains(at.y) {
+        return;
+    }
+
+    let passed = ui.input(|input| input.stable_dt).min(MOST_A_FRAME_SCROLLS);
+    let by = POINTS_A_SECOND_IT_SCROLLS * passed;
+
+    if at.y < seen.top() + ROW {
+        ui.scroll_with_delta(vec2(0.0, by));
+        ui.ctx().request_repaint();
+    } else if at.y > seen.bottom() - ROW {
+        ui.scroll_with_delta(vec2(0.0, -by));
+        ui.ctx().request_repaint();
+    }
 }
 
 fn hangs(bench: &mut Bench, hung: &BTreeSet<Id>, from: Option<&Id>) {

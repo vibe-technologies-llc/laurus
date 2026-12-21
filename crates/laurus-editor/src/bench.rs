@@ -13,11 +13,13 @@ use laurus_scene::{Id, Model, Parts, Place, Registry, Value, Written};
 use tracing::Level;
 
 use crate::{
-    bringing::{Bringing, Brought, Dropped, Goes, NotTaken, Roots, Ticket, refused},
+    bringing::{Bringing, Brought, Goes, NotTaken, Roots, Ticket, refused},
     document::{Document, Hand, StillSaid, called_after, called_anew},
+    dragging::{Dragging, Refused},
     error::{Error, Result},
     exporting::Exporting,
     files::{Files, Found, Kind},
+    filing::{self, Moving, Shelves},
     handles::Tool,
     log::Messages,
     moving::{Moves, Preview},
@@ -95,6 +97,7 @@ pub struct Bench {
     pub folders: Folders,
     pub files: Files,
     pub bringing: Bringing,
+    pub dragging: Dragging,
     pub exporting: Exporting,
     pub versions: Versions,
     pub answers_git_at_once: bool,
@@ -118,6 +121,11 @@ pub struct Bench {
     gesture: u64,
 }
 
+enum Lies {
+    InTheWorld([f64; 3]),
+    InTheTree(Option<Id>),
+}
+
 fn is_a_panel(written: &Written) -> bool {
     written.parts.contains_key(PANEL)
 }
@@ -138,6 +146,7 @@ impl Bench {
             folders,
             files: Files::default(),
             bringing: Bringing::default(),
+            dragging: Dragging::default(),
             exporting: Exporting::default(),
             versions: Versions::default(),
             answers_git_at_once: false,
@@ -247,6 +256,97 @@ impl Bench {
                 .collect();
 
             document.uses_packs(TAKES_OUT_A_PACK, packs);
+        }
+    }
+
+    pub fn shelves(&self) -> std::result::Result<Shelves, Refused> {
+        let document = self.document.as_ref().ok_or(Refused::NoScene)?;
+        let project = self.project.as_ref().ok_or(Refused::NoProject)?;
+
+        Ok(Shelves::of(document, &project.folder))
+    }
+
+    pub fn would_move(
+        &self,
+        name: &str,
+        into: Option<&str>,
+    ) -> std::result::Result<Moving, Refused> {
+        let shelves = self.shelves()?;
+        let document = self.document.as_ref().ok_or(Refused::NoScene)?;
+        let others: Vec<PathBuf> = [Kind::Scene, Kind::Script]
+            .into_iter()
+            .flat_map(|kind| self.files.of(kind))
+            .filter_map(|found| shelves.path_of(&found.file))
+            .collect();
+
+        shelves.moving(name, into, document, &others)
+    }
+
+    pub fn moves(&mut self, moving: &Moving) {
+        let moved = filing::moves(&moving.moved);
+
+        if self.tried(moved).is_none() {
+            return;
+        }
+
+        if let Some(document) = &mut self.document {
+            document.names_anew(moving.moved.clone(), &moving.names);
+        }
+
+        self.files.look_again();
+        self.versions.looks_again();
+    }
+
+    pub fn moves_what_was_undone(&mut self) {
+        let Some(document) = &mut self.document else {
+            return;
+        };
+        let to_move = document.take_what_to_move();
+
+        for moved in &to_move {
+            let done = filing::moves(moved);
+
+            self.tried(done);
+        }
+
+        if !to_move.is_empty() {
+            self.files.look_again();
+            self.versions.looks_again();
+        }
+    }
+
+    pub fn would_make_a_prefab(
+        &self,
+        of: &BTreeSet<Id>,
+        into: Option<&str>,
+    ) -> std::result::Result<PathBuf, Refused> {
+        let shelves = self.shelves()?;
+        let first = of.first().ok_or(Refused::NoScene)?;
+
+        shelves.prefab_in(into, first)
+    }
+
+    pub fn makes_a_prefab(&mut self, of: &BTreeSet<Id>, into: Option<&str>) {
+        let Some(path) = self.would_make_a_prefab(of, into).ok() else {
+            return;
+        };
+        let Some(document) = &self.document else {
+            return;
+        };
+
+        let written = document
+            .copied(of)
+            .and_then(|text| filing::writes_a_prefab(&path, &text));
+
+        if self.tried(written).is_some() {
+            let name = self
+                .shelves()
+                .map(|shelves| shelves.name_in_the_project(&path))
+                .unwrap_or_default();
+
+            self.messages
+                .say(Level::INFO, format!("Made a prefab of it in {name}"));
+            self.files.look_again();
         }
     }
 
@@ -579,6 +679,16 @@ impl Bench {
             .foremost
             .clone()
             .filter(|id| entities.get(id).is_some_and(is_a_panel));
+
+        self.add_to_the_interface_under(like, parts, parent);
+    }
+
+    fn add_to_the_interface_under(&mut self, like: &str, parts: &Parts, parent: Option<Id>) {
+        let Some(document) = &self.document else {
+            return;
+        };
+        let entities = &document.scene().entities;
+
         let rank = entities
             .values()
             .filter(|beside| beside.parent == parent)
@@ -610,10 +720,22 @@ impl Bench {
         self.tried(begun)
     }
 
-    pub fn brings_into_a_field(&mut self, dropped: Dropped, into: FieldOfAFile) {
+    pub fn brings_into_the_tree(&mut self, files: Vec<PathBuf>, under: Option<Id>) {
+        let begun = self.bringing.begins(files, Goes::ToTheTree { under });
+
+        self.tried(begun);
+    }
+
+    pub fn brings_into_a_folder(&mut self, files: Vec<PathBuf>, folder: Option<String>) {
+        let begun = self.bringing.begins(files, Goes::ToAFolder { folder });
+
+        self.tried(begun);
+    }
+
+    pub fn brings_into_a_field(&mut self, files: Vec<PathBuf>, into: FieldOfAFile) {
         let FieldOfAFile { part, field, takes } = into;
 
-        let Some(first) = dropped.files.first().cloned() else {
+        let Some(first) = files.first().cloned() else {
             return;
         };
         let goes = Goes::IntoAField {
@@ -622,10 +744,7 @@ impl Bench {
             field,
         };
 
-        let fits = dropped
-            .files
-            .into_iter()
-            .find(|file| Kind::of(file) == Some(takes));
+        let fits = files.into_iter().find(|file| Kind::of(file) == Some(takes));
         let begun = fits
             .ok_or_else(|| refused(first, NotTaken::OfAnotherKind))
             .and_then(|file| self.bringing.begins(vec![file], goes));
@@ -661,11 +780,27 @@ impl Bench {
                         document.set(&of, &part, &field, &file, None);
                     }
                 }
+
+                Goes::ToTheTree { under } => {
+                    for found in &found {
+                        self.place_under(found, under.clone());
+                    }
+                }
+
+                Goes::ToAFolder { .. } => {}
             }
         }
     }
 
     pub fn place(&mut self, found: &Found, at: [f64; 3]) {
+        self.puts(found, &Lies::InTheWorld(at));
+    }
+
+    pub fn place_under(&mut self, found: &Found, under: Option<Id>) {
+        self.puts(found, &Lies::InTheTree(under));
+    }
+
+    fn puts(&mut self, found: &Found, lies: &Lies) {
         if found.kind == Kind::Picture {
             let Some(document) = &self.document else {
                 return;
@@ -673,8 +808,15 @@ impl Bench {
             let file = Value::Text(found.file.clone());
 
             let parts = document.part_with(PICTURE, FILE, &file);
+            let like = called_after(&found.file);
 
-            self.add_to_the_interface(&called_after(&found.file), &parts);
+            match lies {
+                Lies::InTheWorld(_) => self.add_to_the_interface(&like, &parts),
+
+                Lies::InTheTree(under) => {
+                    self.add_to_the_interface_under(&like, &parts, under.clone())
+                }
+            }
 
             return;
         }
@@ -682,26 +824,45 @@ impl Bench {
         let Some(document) = &mut self.document else {
             return;
         };
-        let place = Place {
-            at,
-            ..Place::default()
+        let (place, under) = match lies {
+            Lies::InTheWorld(at) => (
+                Place {
+                    at: *at,
+                    ..Place::default()
+                },
+                None,
+            ),
+
+            Lies::InTheTree(None) => (
+                Place {
+                    at: self.ahead.to_array(),
+                    ..Place::default()
+                },
+                None,
+            ),
+
+            Lies::InTheTree(Some(under)) => (Place::default(), Some(under.clone())),
+        };
+        let hung = |written: Written| Written {
+            parent: under.clone(),
+            ..written
         };
         let file = Value::Text(found.file.clone());
 
         let placed = match found.kind {
-            Kind::Scene => document.place(&found.file, &place),
+            Kind::Scene => document.place_under(&found.file, &place, under.as_ref()),
             Kind::Picture => return,
 
             Kind::Model => Ok(document.add(
                 &called_after(&found.file),
-                Written::default().with(&place).with(&Model {
+                hung(Written::default().with(&place).with(&Model {
                     file: found.file.clone(),
                     ..Model::default()
-                }),
+                })),
             )),
 
             Kind::Sound => {
-                let mut written = Written::default().with(&place);
+                let mut written = hung(Written::default().with(&place));
 
                 written.parts.extend(document.part_with(SOUND, FILE, &file));
 
@@ -718,13 +879,13 @@ impl Bench {
             Kind::Script => {
                 let script = document.part_with(SCRIPT, FILE, &file);
 
-                if !self.chosen.is_empty() {
+                if !self.chosen.is_empty() && matches!(lies, Lies::InTheWorld(_)) {
                     document.put_parts(&self.chosen, &script);
 
                     return;
                 }
 
-                let mut written = Written::default().with(&place);
+                let mut written = hung(Written::default().with(&place));
 
                 written.parts.extend(script);
 

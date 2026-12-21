@@ -1073,7 +1073,7 @@ impl Editor {
             let said = if self.bench.plays {
                 "Files are taken once the game is stopped"
             } else {
-                "Files are taken by the view, and by the file of a part"
+                "Files are taken by the view, the entities, the Files pane and the file of a part"
             };
 
             self.bench.messages.say(Level::WARN, said.to_owned());
@@ -1156,6 +1156,9 @@ impl Editor {
                 shortcuts(ui, bench, types);
             }
 
+            bench
+                .dragging
+                .begins(ui.ctx(), &bench.bringing.carried, bench.document.as_ref());
             steers = menu(ui, bench, around.framing);
             bench.lets_go_of_what_is_gone();
             status(ui, bench, &told, *is_in_the_game, memory.shows_metrics());
@@ -1200,6 +1203,8 @@ impl Editor {
             {
                 answer = Some(given);
             }
+
+            bench.dragging.ends(ui.ctx(), &mut bench.bringing.carried);
         })?;
 
         if let Some(answer) = answer {
@@ -1301,6 +1306,7 @@ impl Overseer for Editor {
         let cursor = self.bench.tried(drawn).unwrap_or_default();
 
         self.takes_in_files();
+        self.bench.moves_what_was_undone();
 
         if let Some(packs) = self
             .bench

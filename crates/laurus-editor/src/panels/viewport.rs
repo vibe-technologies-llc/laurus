@@ -13,9 +13,10 @@ use super::{
 };
 use crate::{
     bench::{Ask, Bench},
-    bringing::{Dropped, Goes, Ticket},
+    bringing::{Goes, Ticket},
     camera::Camera,
     document::{Document, Hand, Stood},
+    dragging::{Does, Load, Mark, Refused, Where, Would},
     face::stands_in_the_world,
     files::Found,
     glyph::Icon,
@@ -42,6 +43,14 @@ const ON_THE_SCREEN: [&str; 3] = ["panel", "words", "picture"];
 const IN_THE_WORLD: [&str; 2] = ["place", "label"];
 const THE_SAME_SPOT: f32 = 4.0;
 const NEARER_THAN_A_LABEL: f32 = 0.99;
+
+fn would_land_in_the_view(load: &Load) -> Option<Would> {
+    match load {
+        Load::File(_) | Load::Outside(_) => Some(Would::Do(Does::Places(Where::InTheView))),
+        Load::Folder(_) => Some(Would::Not(Refused::TakesNoFolder)),
+        Load::Entities(_) | Load::Pack { .. } => None,
+    }
+}
 
 fn stands_on_the_screen_alone(written: &Written) -> bool {
     let has = |part: &str| written.parts.contains_key(part);
@@ -292,6 +301,14 @@ impl Viewport {
             self.would_stand = None;
             self.brushes.let_go(bench);
 
+            if bench.dragging.over(ui, self.shown_in).is_some() {
+                bench.dragging.aims(
+                    ui,
+                    Mark::Around(self.shown_in),
+                    Would::Not(Refused::WhilePlaying),
+                );
+            }
+
             return;
         }
 
@@ -382,15 +399,6 @@ impl Viewport {
                 is_shaped: shapes,
             },
         );
-
-        if let Some(found) = response.dnd_release_payload::<Found>()
-            && let Some(at) = ui.input(|input| input.pointer.latest_pos())
-        {
-            self.pointing = Some(Pointing {
-                at,
-                why: Why::Placing((*found).clone()),
-            });
-        }
     }
 
     fn answer(&mut self, bench: &mut Bench, sight: &Sight<'_>, camera: &Camera) {
@@ -461,8 +469,14 @@ impl Viewport {
     }
 
     fn takes_what_is_carried(&mut self, ui: &Ui, bench: &mut Bench, camera: &Camera) {
-        let carried = &mut bench.bringing.carried;
-        let over = carried.over.filter(|_| carried.is_over(ui, self.shown_in));
+        let would = bench
+            .dragging
+            .over(ui, self.shown_in)
+            .and_then(would_land_in_the_view);
+        let over = bench
+            .dragging
+            .at()
+            .filter(|_| matches!(would, Some(Would::Do(_))) && !bench.dragging.lets_go());
         let is_free = self
             .pointing
             .as_ref()
@@ -479,19 +493,36 @@ impl Viewport {
             });
         }
 
-        if !carried.is_dropped_on(ui, self.shown_in) {
+        let Some(would) = would else {
             return;
-        }
+        };
+        let (Some(load), Some(at)) = (
+            bench.dragging.aims(ui, Mark::Around(self.shown_in), would),
+            bench.dragging.at(),
+        ) else {
+            return;
+        };
 
-        if let Some(Dropped { at, files }) = carried.dropped.take() {
-            let stands = rounded(self.point_under(camera, at, None));
-
-            self.pointing = bench
-                .brings_into_the_view(files, stands)
-                .map(|ticket| Pointing {
+        match load {
+            Load::File(found) => {
+                self.pointing = Some(Pointing {
                     at,
-                    why: Why::Dropping(ticket),
+                    why: Why::Placing(found),
                 });
+            }
+
+            Load::Outside(files) => {
+                let stands = rounded(self.point_under(camera, at, None));
+
+                self.pointing = bench
+                    .brings_into_the_view(files, stands)
+                    .map(|ticket| Pointing {
+                        at,
+                        why: Why::Dropping(ticket),
+                    });
+            }
+
+            Load::Folder(_) | Load::Entities(_) | Load::Pack { .. } => {}
         }
     }
 
@@ -502,7 +533,7 @@ impl Viewport {
             .iter()
             .filter_map(|coming| match coming.goes {
                 Goes::IntoTheView { stands } => Some(DVec3::from(stands)),
-                Goes::IntoAField { .. } => None,
+                Goes::IntoAField { .. } | Goes::ToTheTree { .. } | Goes::ToAFolder { .. } => None,
             });
 
         for stands in self.would_stand.into_iter().chain(coming) {

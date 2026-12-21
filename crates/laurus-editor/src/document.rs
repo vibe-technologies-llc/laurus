@@ -39,6 +39,13 @@ pub struct Hand(pub u64);
 
 type Entities = BTreeMap<Id, [Option<Written>; 2]>;
 type Packs = [Vec<String>; 2];
+pub type Moved = [PathBuf; 2];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Placed {
+    WhereItStands,
+    AsWritten,
+}
 
 #[derive(Clone, Debug, PartialEq)]
 struct Deed {
@@ -50,6 +57,7 @@ struct Deed {
     whole: Option<[Parts; 2]>,
     pictures: BTreeMap<String, Sides>,
     packs: Option<Packs>,
+    moved: Option<Moved>,
     bytes_of_pictures: usize,
     hand: Option<Hand>,
 }
@@ -62,6 +70,7 @@ struct Difference {
     whole: Option<[Parts; 2]>,
     pictures: BTreeMap<String, Sides>,
     packs: Option<Packs>,
+    moved: Option<Moved>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -94,6 +103,7 @@ pub struct Document {
     to_follow: BTreeSet<String>,
     packs: Vec<String>,
     packs_changed: bool,
+    to_move: Vec<Moved>,
     done: VecDeque<Deed>,
     undone: Vec<Deed>,
     changed: Changed,
@@ -166,7 +176,10 @@ impl Editing<'_> {
 
 impl Difference {
     fn is_nothing(&self) -> bool {
-        !self.is_of_the_scene() && self.pictures.is_empty() && self.packs.is_none()
+        !self.is_of_the_scene()
+            && self.pictures.is_empty()
+            && self.packs.is_none()
+            && self.moved.is_none()
     }
 
     fn is_of_the_scene(&self) -> bool {
@@ -244,6 +257,7 @@ impl Document {
             to_follow: BTreeSet::new(),
             packs: Vec::new(),
             packs_changed: false,
+            to_move: Vec::new(),
             scene,
             done: VecDeque::new(),
             undone: Vec::new(),
@@ -352,6 +366,47 @@ impl Document {
         self.forgets_what_was_undone();
     }
 
+    pub fn take_what_to_move(&mut self) -> Vec<Moved> {
+        mem::take(&mut self.to_move)
+    }
+
+    pub fn names_anew(&mut self, moved: Moved, names: &BTreeMap<String, String>) {
+        let anew = |table: &mut toml::Table| {
+            for (_, value) in table.iter_mut() {
+                if let Some(new) = value.as_str().and_then(|old| names.get(old)) {
+                    *value = toml::Value::String(new.clone());
+                }
+            }
+        };
+        let ids: Vec<Id> = self.scene.entities.keys().cloned().collect();
+
+        self.edit_moving("move a file", None, Some(moved), |editing| {
+            for id in &ids {
+                let names_it = editing.scene.entities.get(id).is_some_and(|written| {
+                    written.parts.values().any(|table| {
+                        table
+                            .values()
+                            .any(|value| value.as_str().is_some_and(|old| names.contains_key(old)))
+                    })
+                });
+
+                if names_it && let Some(written) = editing.entity(id) {
+                    written.parts.values_mut().for_each(anew);
+                }
+            }
+
+            let whole_names_it = editing.scene.whole.values().any(|table| {
+                table
+                    .values()
+                    .any(|value| value.as_str().is_some_and(|old| names.contains_key(old)))
+            });
+
+            if whole_names_it {
+                editing.whole().values_mut().for_each(anew);
+            }
+        });
+    }
+
     pub fn take_the_packs_if_changed(&mut self) -> Option<Vec<String>> {
         mem::take(&mut self.packs_changed).then(|| self.packs.clone())
     }
@@ -366,6 +421,16 @@ impl Document {
         &mut self,
         named: &'static str,
         hand: Option<Hand>,
+        with: impl FnOnce(&mut Editing<'_>) -> T,
+    ) -> T {
+        self.edit_moving(named, hand, None, with)
+    }
+
+    fn edit_moving<T>(
+        &mut self,
+        named: &'static str,
+        hand: Option<Hand>,
+        moved: Option<Moved>,
         with: impl FnOnce(&mut Editing<'_>) -> T,
     ) -> T {
         let mut editing = Editing {
@@ -401,6 +466,7 @@ impl Document {
             whole,
             pictures: self.pictures.changed_since(pictures_before),
             packs: None,
+            moved,
         };
 
         if !difference.is_nothing() {
@@ -452,6 +518,7 @@ impl Document {
                 whole: difference.whole,
                 pictures: difference.pictures,
                 packs: difference.packs,
+                moved: difference.moved,
                 bytes_of_pictures: 0,
                 hand,
             };
@@ -530,6 +597,14 @@ impl Document {
         if let Some(packs) = &deed.packs {
             self.packs.clone_from(&packs[usize::from(after)]);
             self.packs_changed = true;
+        }
+
+        if let Some([from, to]) = &deed.moved {
+            self.to_move.push(if after {
+                [from.clone(), to.clone()]
+            } else {
+                [to.clone(), from.clone()]
+            });
         }
     }
 
@@ -865,7 +940,12 @@ impl Document {
         Some(id)
     }
 
-    pub fn place(&mut self, file: &str, place: &Place) -> Result<Option<Id>> {
+    pub fn place_under(
+        &mut self,
+        file: &str,
+        place: &Place,
+        under: Option<&Id>,
+    ) -> Result<Option<Id>> {
         let Some(id) = self.unused(&called_after(file)) else {
             return Ok(None);
         };
@@ -878,8 +958,12 @@ impl Document {
             })?;
 
         self.edit("place", None, |editing| {
-            for (id, written) in placed.entities {
-                editing.put(&id, written);
+            for (placed, mut written) in placed.entities {
+                if placed == id {
+                    written.parent = under.cloned();
+                }
+
+                editing.put(&placed, written);
             }
         });
 
@@ -1032,6 +1116,30 @@ impl Document {
     }
 
     pub fn hang(&mut self, hung: &BTreeSet<Id>, from: Option<&Id>) {
+        self.hang_placed(hung, from, Placed::WhereItStands);
+    }
+
+    pub fn would_hang_from_itself(&self, hung: &BTreeSet<Id>, from: Option<&Id>) -> Option<Id> {
+        let mut above = from;
+
+        while let Some(parent) = above {
+            if hung.contains(parent) {
+                return Some(parent.clone());
+            }
+
+            above = self.parent(parent);
+        }
+
+        None
+    }
+
+    pub fn hangs_already(&self, hung: &BTreeSet<Id>, from: Option<&Id>) -> bool {
+        self.outermost(hung)
+            .iter()
+            .all(|id| self.parent(id) == from)
+    }
+
+    pub fn hang_placed(&mut self, hung: &BTreeSet<Id>, from: Option<&Id>, placed: Placed) {
         let tops = self.outermost(hung);
         let under = from.map(|from| self.standing(from)).unwrap_or_default();
 
@@ -1063,7 +1171,10 @@ impl Document {
                 if let Some(written) = editing.entity(id) {
                     written.parent = from.cloned();
 
-                    if written.parts.contains_key(Place::NAME) || *place != Place::default() {
+                    let keeps_where_it_stands = placed == Placed::WhereItStands
+                        && (written.parts.contains_key(Place::NAME) || *place != Place::default());
+
+                    if keeps_where_it_stands {
                         written.put(place);
                     }
                 }

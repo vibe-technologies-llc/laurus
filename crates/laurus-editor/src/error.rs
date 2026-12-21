@@ -158,6 +158,25 @@ pub enum Error {
     },
     #[error("the thread that runs git stopped")]
     GitStopped,
+    #[error("{} could not be moved to {}", from.display(), to.display())]
+    Moving {
+        from: PathBuf,
+        to: PathBuf,
+        #[source]
+        source: io::Error,
+    },
+    #[error("the folder {} could not be made", path.display())]
+    MakingAFolder {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
+    #[error("a prefab could not be written to {}", path.display())]
+    Prefab {
+        path: PathBuf,
+        #[source]
+        source: laurus_asset::Error,
+    },
     #[error("the engine failed")]
     Runtime {
         #[source]

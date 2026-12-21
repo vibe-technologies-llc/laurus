@@ -62,7 +62,7 @@ impl Scratch {
     }
 
     fn brings(&self, file: &Path) -> Result<Brought, NotTaken> {
-        brought(file, &self.roots(), &hands())
+        brought(file, &self.roots(), None, &hands())
     }
 
     fn holds(&self, folder: &str) -> Vec<String> {
@@ -361,13 +361,13 @@ fn without_a_project_or_inside_a_pack_only_what_can_be_named_is_taken() {
         ),
         (&packed, |why| matches!(why, NotTaken::TheGameIsPacked)),
     ] {
-        let why = brought(&chair, roots, &hands()).expect_err("refused");
+        let why = brought(&chair, roots, None, &hands()).expect_err("refused");
 
         assert!(chair_is_refused(why));
     }
 
     assert_eq!(
-        brought(&known, &alone, &hands()).expect("taken"),
+        brought(&known, &alone, None, &hands()).expect("taken"),
         named(Kind::Model, "known.glb")
     );
 }
@@ -392,7 +392,7 @@ fn a_copy_that_fails_leaves_nothing_of_itself() {
 
     given_up.give_up.store(true, Ordering::Relaxed);
 
-    assert!(brought(&model, &scratch.roots(), &given_up).is_err());
+    assert!(brought(&model, &scratch.roots(), None, &given_up).is_err());
 
     let parts = super::parts_of(
         &model,

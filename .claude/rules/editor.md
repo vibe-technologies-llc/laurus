@@ -325,20 +325,58 @@ every half second, including roots that were missing, and rescans when one chang
 The window takes a finished list without waiting. Hidden entries and symbolic links below a root are
 skipped. A scan is bounded by `MOST_LOOKED_AT` and `DEEPEST`.
 
-## Files from another program
+## Dragging and dropping
 
-A file carried over the window from a file manager is taken by the view and by the `file` of a part (`bringing.rs`).
+Whatever is carried across the editor, from a pane or from another program, is one `Load` (`dragging.rs`): a file or a
+folder of the Files pane, entities of the tree, a pack, or files from elsewhere.
+
+- **egui carries what starts inside, the editor's own `Dragging` says what it would do.** A row sets the `Load` as egui's
+  `DragAndDrop` payload when its drag starts, so egui keeps it, gives it up on Escape and lets it go on release. Files
+  from another program never reach egui (below), and the inspector aims through a shared bench, so each frame
+  `Dragging::begins` gathers either into one place under the pointer, every surface asks `Dragging::over` its own rect and
+  `Dragging::aims` with what it would do (`Would`), and `Dragging::ends` draws the ghost and the hint above all. The first
+  surface to aim in a frame has it; a drop is taken by the one that aimed.
+- **What is seen**: the ghost beside the pointer with the icon and name of what is carried and how many more, the target
+  outlined in `ACCENT` or a line between rows, and one line under the ghost saying what letting go does (`Does`), as
+  *Place as a child of lamp*, *Set At*, *Move to props/*. A target that will not take it is dimmed and the line says why in
+  `WARNING` (`Refused`); letting go there does nothing. Files from elsewhere show the line alone, since the compositor
+  draws their icon. Both stay whole inside the window at every size the pictures are taken at
+  (`a_drag_in_flight_shows_its_ghost_and_hint_whole_in_every_window`).
+- **Escape gives the drag up and nothing changes** (`escape_gives_a_drag_up_and_nothing_changes`). **A drop is one deed**, undone whole.
+- **The view** places a file where it is dropped, with the ring (below). **A row of the tree** takes a file as a child and
+  entities hang from it; its top and bottom quarter take them beside it, under the same parent, with a line between the
+  rows. The scene keeps no order of siblings, so between rows says under which parent, not where among them. The scene's
+  row and what lies below the rows take them to the root. Entities keep where they stand in the world, or with Shift
+  their place as written; several chosen go together, a row not chosen goes alone and the choice stays as it was. One
+  hung from itself or from what hangs from it is refused by name
+  (`a_drop_that_would_hang_an_entity_from_what_hangs_from_it_is_refused_and_changes_nothing`). A closed row held over
+  opens after `OPENS_AFTER`, and the list scrolls near its edges by `POINTS_A_SECOND_IT_SCROLLS`.
+- **The inspector** takes a file on a field that names one of its kind (`names_a_file`) and refuses one of another kind
+  by the kind it takes; one entity on a field that names an entity, and on the Parent of the heading, which hangs what is
+  chosen from it.
+- **The Files pane** shows folders as rows, files under them. A file or folder dropped on a folder, or beside a file in
+  it, is moved there (`Shelves::moving`): every name of it in the document follows in the same deed, and undo moves it
+  back (`moves_what_was_undone`). A move is refused, saying which, where another scene, script or `project.toml` names it,
+  where an entity is placed from it or a picture of it is painted unsaved, where the name is taken, into itself, or for
+  the scene that is open. Entities dropped there are made a prefab in that folder, in `scenes/` below the rows; files
+  from elsewhere are copied into that folder.
+- **A pack** dragged from the library onto *In the project* of the Packs pane is added, as its button does.
+
+### Files from another program
+
+A file carried over the window from a file manager is taken by the view, the tree, the Files pane and a field that names
+a file (`bringing.rs`).
 
 - **egui is not told of them.** What it has for this names files and no place, and a pointer moved for it would light up
-  everything on the way. `Carried` holds where they are in points, and a panel asks whether they are over a rect of its own
-  that nothing lies on (`is_under`).
+  everything on the way. `Carried` holds where they are in points, `Dragging` takes them from there, and a surface is under
+  them where nothing lies on its rect (`is_under`). One dropped on a row is placed under it, on a folder copied into it.
 - **Over the view the renderer is asked every frame what is there**, and a ring lies on it where the file would stand
   (`what_is_carried_over_the_view_is_shown_where_it_would_stand_until_it_is_gone`). Once dropped it is asked for that
   pixel alone, so a copy that takes long stands where it was dropped though the eye has moved on since
   (`a_model_dropped_in_the_view_stands_where_it_was_dropped_and_its_file_is_in_the_project`). It is placed as one from
   the Files pane is, each in a deed of its own, and not while something is dragged.
 - **A file the scene can name already is named where it is**, beside the scene, in the project or among the sources. Any
-  other is copied into the project by its kind, into `models/`, `sounds/`, `pictures/` or `scripts/`
+  other is copied into the folder it was dropped on, or into the project by its kind, into `models/`, `sounds/`, `pictures/` or `scripts/`
   (`a_file_from_elsewhere_is_copied_by_its_kind_and_never_over_another`): one of the same bytes is used as it is, and one
   of the same name and other bytes gets a number, as does one that another beside the scene would hide.
 - **A model that links to files gets a folder of its own** with all of them, so its links are whole and two documents that
@@ -373,7 +411,7 @@ The Shape tool works on the terrain that is chosen, or the one a chosen `ground`
 
 ## The panels
 
-- **The inspector knows no part by name** but for which kind of file its `file` names and what `Moves`
+- **The inspector knows no part by name** but for which of its fields name a file and of what kind (`names_a_file`), and what `Moves`
   knows of a model, its clips and joints, which are offered by name: it is drawn from the `Registry`'s `Field`s and their `Kind`s, so a part a game declares is edited like any other. What
   a part holds beyond its fields, as a script's variables, is drawn by the kind of the value. What the script
   itself declares and the scene leaves to it is there too, dimmed, as the script has it (`Offered`), and

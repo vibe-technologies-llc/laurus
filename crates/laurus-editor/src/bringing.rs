@@ -50,6 +50,12 @@ pub enum Goes {
         part: String,
         field: String,
     },
+    ToTheTree {
+        under: Option<Id>,
+    },
+    ToAFolder {
+        folder: Option<String>,
+    },
 }
 
 #[derive(Debug)]
@@ -63,6 +69,7 @@ pub struct Coming {
 struct Wanted {
     ticket: Ticket,
     file: PathBuf,
+    into: Option<String>,
     roots: Arc<Roots>,
 }
 
@@ -111,10 +118,11 @@ impl Bringer {
                 for Wanted {
                     ticket,
                     file,
+                    into,
                     roots,
                 } in wanted
                 {
-                    let brought = brought(&file, &roots, &its_own);
+                    let brought = brought(&file, &roots, into.as_deref(), &its_own);
 
                     *its_own.copying.lock() = None;
 
@@ -151,19 +159,7 @@ impl Drop for Bringer {
     }
 }
 
-impl Carried {
-    pub fn is_over(&self, ui: &Ui, rect: Rect) -> bool {
-        self.over.is_some_and(|at| is_under(ui, rect, at))
-    }
-
-    pub fn is_dropped_on(&self, ui: &Ui, rect: Rect) -> bool {
-        self.dropped
-            .as_ref()
-            .is_some_and(|dropped| is_under(ui, rect, dropped.at))
-    }
-}
-
-fn is_under(ui: &Ui, rect: Rect, at: Pos2) -> bool {
+pub fn is_under(ui: &Ui, rect: Rect, at: Pos2) -> bool {
     let layer = ui.layer_id();
     let is_on_top = ui
         .ctx()
@@ -202,11 +198,16 @@ impl Bringing {
             }
         };
         let waits_for = files.len();
+        let into = match &goes {
+            Goes::ToAFolder { folder } => folder.clone(),
+            _ => None,
+        };
 
         for file in files {
             let wanted = Wanted {
                 ticket,
                 file,
+                into: into.clone(),
                 roots: Arc::clone(roots),
             };
 

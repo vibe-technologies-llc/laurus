@@ -364,7 +364,12 @@ fn copied(parts: &[Part], folder: &Path, hands: &Hands) -> Result<(), NotTaken> 
     Ok(())
 }
 
-pub fn brought(file: &Path, roots: &Roots, hands: &Hands) -> Result<Brought, NotTaken> {
+pub fn brought(
+    file: &Path,
+    roots: &Roots,
+    into: Option<&str>,
+    hands: &Hands,
+) -> Result<Brought, NotTaken> {
     let unseen = |source| NotTaken::Unseen { source };
 
     is_a_file(&fs::symlink_metadata(file).map_err(unseen)?)?;
@@ -392,7 +397,7 @@ pub fn brought(file: &Path, roots: &Roots, hands: &Hands) -> Result<Brought, Not
         return Err(NotTaken::IsASceneOfAnotherPlace);
     }
 
-    let folder = project.join(folder_of(kind));
+    let folder = project.join(into.unwrap_or(folder_of(kind)));
     let linked = match kind {
         Kind::Model => linked_by(file)?,
         _ => BTreeSet::new(),

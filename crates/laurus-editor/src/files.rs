@@ -2,7 +2,10 @@ use std::{
     collections::BTreeMap,
     fs,
     path::{Path, PathBuf},
-    sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, sync_channel},
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        mpsc::{Receiver, RecvTimeoutError, SyncSender, sync_channel},
+    },
     thread::Builder,
     time::{Duration, SystemTime},
 };
@@ -11,6 +14,8 @@ use laurus_asset::files;
 use laurus_runtime::MANIFEST;
 
 use crate::glyph::Icon;
+
+static LISTINGS: AtomicU64 = AtomicU64::new(1);
 
 const LOOKS_EVERY: Duration = Duration::from_millis(500);
 const MOST_LOOKED_AT: usize = 50_000;
@@ -37,6 +42,7 @@ pub struct Files {
     found: Vec<Found>,
     following: Option<Following>,
     roots: Vec<PathBuf>,
+    revision: u64,
 }
 
 struct Following {
@@ -45,6 +51,10 @@ struct Following {
 }
 
 type Folders = BTreeMap<PathBuf, Option<SystemTime>>;
+
+fn a_listing() -> u64 {
+    LISTINGS.fetch_add(1, Ordering::Relaxed)
+}
 
 fn changed_at(folder: &Path) -> Option<SystemTime> {
     fs::metadata(folder).ok()?.modified().ok()
@@ -232,6 +242,7 @@ impl Files {
             found: listed(folders).0,
             following: None,
             roots: folders.iter().map(|root| root.to_path_buf()).collect(),
+            revision: a_listing(),
         }
     }
 
@@ -250,6 +261,7 @@ impl Files {
             found,
             following: Following::start(&roots, seen),
             roots: roots.into_iter().map(Path::to_owned).collect(),
+            revision: a_listing(),
         }
     }
 
@@ -260,6 +272,7 @@ impl Files {
             let roots = self.roots.iter().map(PathBuf::as_path).collect::<Vec<_>>();
 
             self.found = listed(&roots).0;
+            self.revision = a_listing();
         }
     }
 
@@ -268,7 +281,12 @@ impl Files {
             && let Ok(found) = following.listed.try_recv()
         {
             self.found = found;
+            self.revision = a_listing();
         }
+    }
+
+    pub const fn revision(&self) -> u64 {
+        self.revision
     }
 
     pub fn of(&self, kind: Kind) -> impl Iterator<Item = &Found> {
