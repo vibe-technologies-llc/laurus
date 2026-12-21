@@ -189,18 +189,24 @@ closed, and when one could not be opened (`shows_the_hub`). It has no state the 
 
 ## The look
 
-A neutral bench and one signal. The editor is the surround of a picture whose colour is judged, so it has no colour
-of its own: rank is told by lightness, weight and space, and one colour is kept for what the person has hold of.
+A cool slate bench and one signal. The editor is the surround of a picture whose colour is judged, so its colour is
+kept to a cast: rank is told by lightness, weight and space, and one colour is kept for what the person has hold of.
 
-- **Surfaces are greys with no hue, in one order** (`the_surfaces_have_no_colour_of_their_own_and_stand_in_one_order`):
-  `UNDER_ALL` under the panes and behind a dialog, `WINDOW` for bars and tab strips, `PANEL` where work is read,
-  `INPUT` sunk for what is typed into or filled, `RAISED` for what is pressed. Not black, since a black surround makes
-  a picture look brighter and harder than it is.
+- **Surfaces are one cool blue-violet slate in one order**
+  (`the_surfaces_share_one_cool_hue_below_a_low_chroma_and_stand_in_one_order`): `UNDER_ALL` under the panes and
+  behind a dialog, `WINDOW` for bars and tab strips, `PANEL` where work is read, `INPUT` sunk for what is typed into
+  or filled, `RAISED` for what is pressed. They share a hue near 272 in Oklch, never warm, and a chroma between 0.02
+  and 0.04. Blue was chosen over neutral grey, and a cast that low is still not saturated navy, so a picture in
+  the viewport is judged fairly beside it; a deeper blue would pull the eye and the picture with it. Not black, since a
+  black surround makes a picture look brighter and harder than it is. `TEXT`, `QUIET` and `DIM` carry the same cast
+  at a lighter step.
 - **`ACCENT` means what one has hold of and nothing else**: the edge of a chosen row, the outline in the world, a
   handle held, the ring of the keyboard's focus, the caret and what is selected of a text, what Enter does in a dialog,
   a key being listened for, the brush, where a carried file would land. A tab, a tool that is on, a ticked box and Play
-  are not yellow. Yellow because an open world is sky, leaves, water and stone and no axis has it; a chosen row is a
-  lighter grey with a yellow edge, since a dark yellow fill is mud.
+  do not take it. It is violet (`the_accent_is_a_violet_apart_from_the_blue_of_the_z_axis`): a hue past the slate
+  and at least thirty degrees from the blue of `AXES`' Z, with a chroma well above any surface, so the one signal is
+  never taken for a surface or for an axis; a chosen row is a lighter slate with a violet edge, since a dark violet
+  fill is mud.
 - **A state has a colour and a meaning**: `WRONG` for what failed or destroys, `WARNING` for what is not as it will
   be shown or differs, `SUCCESS` for what the game that plays has. `AXES` are X, Y and Z, on handles and on the letter
   before a number alone. Every one keeps 4.5:1 on every surface it is written on

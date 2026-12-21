@@ -20,35 +20,31 @@ const MEDIUM: &str = "medium";
 const STRONG: &str = "strong";
 const WEIGHTS: [(&str, f32); 3] = [("regular", 400.0), (MEDIUM, 500.0), (STRONG, 600.0)];
 
-const fn grey(level: u8) -> Color32 {
-    Color32::from_rgb(level, level, level)
+const fn rgb(red: u8, green: u8, blue: u8) -> Color32 {
+    Color32::from_rgb(red, green, blue)
 }
 
-pub const UNDER_ALL: Color32 = grey(17);
-pub const WINDOW: Color32 = grey(28);
-pub const INPUT: Color32 = grey(25);
-pub const PANEL: Color32 = grey(38);
-pub const PRESSED: Color32 = grey(43);
-pub const RAISED: Color32 = grey(49);
-pub const HOVERED: Color32 = grey(58);
-pub const CHOSEN: Color32 = grey(62);
-pub const LINE: Color32 = grey(26);
-pub const BORDER: Color32 = grey(76);
-pub const TEXT: Color32 = grey(222);
-pub const QUIET: Color32 = grey(172);
-pub const DIM: Color32 = grey(153);
+pub const UNDER_ALL: Color32 = rgb(12, 16, 30);
+pub const WINDOW: Color32 = rgb(23, 27, 42);
+pub const INPUT: Color32 = rgb(20, 24, 39);
+pub const PANEL: Color32 = rgb(33, 37, 53);
+pub const PRESSED: Color32 = rgb(38, 42, 58);
+pub const RAISED: Color32 = rgb(44, 48, 64);
+pub const HOVERED: Color32 = rgb(52, 57, 74);
+pub const CHOSEN: Color32 = rgb(56, 61, 78);
+pub const LINE: Color32 = rgb(21, 25, 40);
+pub const BORDER: Color32 = rgb(70, 75, 93);
+pub const TEXT: Color32 = rgb(222, 224, 236);
+pub const QUIET: Color32 = rgb(172, 175, 192);
+pub const DIM: Color32 = rgb(153, 156, 174);
 pub const BRIGHT: Color32 = Color32::WHITE;
-pub const ACCENT: Color32 = Color32::from_rgb(247, 205, 58);
-pub const HIGHLIGHT: Color32 = Color32::from_rgb(254, 224, 107);
-pub const DOWN: Color32 = Color32::from_rgb(223, 177, 39);
-pub const SUCCESS: Color32 = Color32::from_rgb(124, 213, 145);
-pub const WARNING: Color32 = Color32::from_rgb(246, 166, 93);
-pub const WRONG: Color32 = Color32::from_rgb(250, 141, 132);
-pub const AXES: [Color32; 3] = [
-    Color32::from_rgb(253, 114, 115),
-    Color32::from_rgb(119, 209, 99),
-    Color32::from_rgb(111, 162, 255),
-];
+pub const ACCENT: Color32 = rgb(186, 157, 255);
+pub const HIGHLIGHT: Color32 = rgb(220, 189, 255);
+pub const DOWN: Color32 = rgb(157, 122, 231);
+pub const SUCCESS: Color32 = rgb(124, 213, 145);
+pub const WARNING: Color32 = rgb(246, 166, 93);
+pub const WRONG: Color32 = rgb(250, 141, 132);
+pub const AXES: [Color32; 3] = [rgb(253, 114, 115), rgb(119, 209, 99), rgb(99, 177, 249)];
 
 pub const TIGHT: f32 = 2.0;
 pub const SMALL: f32 = 4.0;
@@ -652,16 +648,52 @@ pub fn spoken(name: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    use std::ops::Range;
+
     use egui::Color32;
     use laurus_color::{Primaries, Transfer};
 
     use super::{
-        ACCENT, AXES, BAR, BRIGHT, CHOSEN, CONTROL, DIM, DOWN, HIGHLIGHT, HOVERED, INPUT, PANEL,
-        PRESSED, QUIET, RAISED, ROW, SECTION, STATUS, SUCCESS, TAB, TEXT, UNDER_ALL, WARNING,
-        WINDOW, WRONG,
+        ACCENT, AXES, BAR, BORDER, BRIGHT, CHOSEN, CONTROL, DIM, DOWN, HIGHLIGHT, HOVERED, INPUT,
+        LINE, PANEL, PRESSED, QUIET, RAISED, ROW, SECTION, STATUS, SUCCESS, TAB, TEXT, UNDER_ALL,
+        WARNING, WINDOW, WRONG,
     };
 
     const SCALES: [f32; 4] = [1.0, 1.25, 1.5, 2.0];
+    const CHROMA_OF_A_SURFACE: Range<f64> = 0.02..0.04;
+    const COOL_HUES: Range<f64> = 255.0..290.0;
+    const LEAN_OF_A_HUE: f64 = 4.0;
+    const VIOLETS: Range<f64> = 285.0..315.0;
+    const LEAST_APART_FROM_THE_AXIS: f64 = 30.0;
+
+    struct Cast {
+        lightness: f64,
+        chroma: f64,
+        hue: f64,
+    }
+
+    fn cast(colour: Color32) -> Cast {
+        let [red, green, blue] = [colour.r(), colour.g(), colour.b()]
+            .map(|c| Transfer::Srgb.decoded(f64::from(c) / 255.0));
+
+        let cones = [
+            0.4122214708 * red + 0.5363325363 * green + 0.0514459929 * blue,
+            0.2119034982 * red + 0.6806995451 * green + 0.1073969566 * blue,
+            0.0883024619 * red + 0.2817188376 * green + 0.6299787005 * blue,
+        ]
+        .map(f64::cbrt);
+
+        let lightness = 0.2104542553 * cones[0] + 0.793617785 * cones[1] - 0.0040720468 * cones[2];
+        let green_red = 1.9779984951 * cones[0] - 2.428592205 * cones[1] + 0.4505937099 * cones[2];
+        let blue_yellow =
+            0.0259040371 * cones[0] + 0.7827717662 * cones[1] - 0.808675766 * cones[2];
+
+        Cast {
+            lightness,
+            chroma: green_red.hypot(blue_yellow),
+            hue: blue_yellow.atan2(green_red).to_degrees().rem_euclid(360.0),
+        }
+    }
 
     fn luminance(colour: Color32) -> f64 {
         let weights = Primaries::BT709.luminance_weights().unwrap();
@@ -705,19 +737,41 @@ mod tests {
     }
 
     #[test]
-    fn the_surfaces_have_no_colour_of_their_own_and_stand_in_one_order() {
+    fn the_surfaces_share_one_cool_hue_below_a_low_chroma_and_stand_in_one_order() {
         let surfaces = [
             UNDER_ALL, INPUT, WINDOW, PANEL, PRESSED, RAISED, HOVERED, CHOSEN,
         ];
 
-        for surface in surfaces {
-            assert!(
-                surface.r() == surface.g() && surface.g() == surface.b(),
-                "{surface:?}"
-            );
-        }
+        let hues = surfaces
+            .iter()
+            .chain([&LINE, &BORDER])
+            .map(|surface| {
+                let Cast { chroma, hue, .. } = cast(*surface);
 
-        assert!(surfaces.is_sorted_by(|one, other| one.r() < other.r()));
+                assert!(CHROMA_OF_A_SURFACE.contains(&chroma), "{surface:?}");
+                assert!(COOL_HUES.contains(&hue), "{surface:?}");
+
+                hue
+            })
+            .collect::<Vec<_>>();
+        let lightest = hues.iter().copied().fold(f64::MIN, f64::max);
+        let darkest = hues.iter().copied().fold(f64::MAX, f64::min);
+
+        assert!(lightest - darkest <= LEAN_OF_A_HUE, "{hues:?}");
+        assert!(
+            surfaces
+                .windows(2)
+                .all(|pair| cast(pair[0]).lightness < cast(pair[1]).lightness)
+        );
+    }
+
+    #[test]
+    fn the_accent_is_a_violet_apart_from_the_blue_of_the_z_axis() {
+        for accent in [ACCENT, HIGHLIGHT, DOWN] {
+            assert!(VIOLETS.contains(&cast(accent).hue), "{accent:?}");
+            assert!(cast(accent).chroma > CHROMA_OF_A_SURFACE.end, "{accent:?}");
+            assert!(cast(AXES[2]).hue + LEAST_APART_FROM_THE_AXIS < cast(accent).hue);
+        }
     }
 
     #[test]
