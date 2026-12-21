@@ -180,7 +180,7 @@ fn a_repository_without_a_remote_says_so() {
 }
 
 #[test]
-fn a_remote_over_https_is_refused_until_it_is_built() {
+fn a_remote_over_https_is_followed_from_what_is_here_but_not_reached_until_it_is_built() {
     let scratch = Scratch::made();
     let folder = scratch.path("far");
     let repository = made_in(&folder);
@@ -198,4 +198,12 @@ fn a_remote_over_https_is_refused_until_it_is_built() {
         repository.push(&Progress::default()),
         Err(Error::UnreachableScheme { .. })
     ));
+    assert!(matches!(
+        repository.pull(&Progress::default()),
+        Err(Error::UnreachableScheme { .. })
+    ));
+    assert_eq!(
+        tracking(&repository).map(|tracked| (tracked.ahead, tracked.behind)),
+        Some((0, 0))
+    );
 }

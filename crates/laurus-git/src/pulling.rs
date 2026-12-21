@@ -111,7 +111,7 @@ impl Repository {
     pub(crate) fn tracking(&self, branch: &str) -> Result<Option<Tracking>> {
         let full = branch_named(branch)?;
 
-        let remote = match self.remote_for(&full, Direction::Fetch) {
+        let remote = match self.remote_named_for(&full, Direction::Fetch) {
             Ok(remote) => remote,
             Err(Error::NoRemote) => return Ok(None),
             Err(error) => return Err(error),
@@ -141,14 +141,16 @@ impl Repository {
         }))
     }
 
-    pub(crate) fn remote_for(&self, branch: &FullName, direction: Direction) -> Result<Remote<'_>> {
-        let remote = self
-            .git
+    fn remote_named_for(&self, branch: &FullName, direction: Direction) -> Result<Remote<'_>> {
+        self.git
             .branch_remote(branch.shorten(), direction)
             .or_else(|| self.git.find_default_remote(direction))
             .ok_or(Error::NoRemote)?
-            .doing(Doing::FindingTheRemote)?;
+            .doing(Doing::FindingTheRemote)
+    }
 
+    pub(crate) fn remote_for(&self, branch: &FullName, direction: Direction) -> Result<Remote<'_>> {
+        let remote = self.remote_named_for(branch, direction)?;
         let url = remote.url(direction).ok_or(Error::NoRemote)?;
 
         if !matches!(url.scheme, Scheme::File | Scheme::Ssh | Scheme::Git) {
