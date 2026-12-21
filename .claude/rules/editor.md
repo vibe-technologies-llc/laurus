@@ -332,6 +332,9 @@ colour of its own: rank is told by lightness, weight and space, and one colour i
 - **A chosen panel is outlined by its rectangle** on whole pixels, as far as it is seen. What stands on the screen alone has
   no handles and no mark (`what_stands_on_the_screen_alone_is_not_moved_through_the_world`). An interface that is hidden, by the menu or
   under a view of one aspect, takes no click.
+- **An entity without a `place` has no handles and no mark**: it stands where what it hangs from does, and a handle would
+  write it a place of its own, as the states and ways of a graph would be given one. Choosing it still chooses it
+  (`a_child_without_a_place_has_no_handles_while_one_with_a_place_has`).
 - **What is dragged is dragged from where it is seen**, the stage's standing and not the document's, since
   what hangs from a joint stands where the motion has it
   (`what_hangs_from_a_joint_is_dragged_from_where_it_is_seen`). What a joint holds itself has no handles:
@@ -387,9 +390,11 @@ folder of the Files pane, entities of the tree, a pack, or files from elsewhere.
 - **What is seen**: the ghost beside the pointer with the icon and name of what is carried and how many more, the target
   outlined in `ACCENT` or a line between rows, and one line under the ghost saying what letting go does (`Does`), as
   *Place as a child of lamp*, *Set At*, *Move to props/*. A target that will not take it is dimmed and the line says why in
-  `WARNING` (`Refused`); letting go there does nothing. Files from elsewhere show the line alone, since the compositor
-  draws their icon. Both stay whole inside the window at every size the pictures are taken at
-  (`a_drag_in_flight_shows_its_ghost_and_hint_whole_in_every_window`).
+  `WARNING` (`Refused`); letting go there does nothing. Files from elsewhere
+  show a ghost reading *Files from elsewhere*, since the platform tells their paths only with the drop, and the line
+  under it. Both stay whole inside the window at every size the pictures are taken at
+  (`a_drag_in_flight_shows_its_ghost_and_hint_whole_in_every_window`,
+  `files_carried_in_from_another_program_show_a_ghost_and_their_hint_whole_in_every_window`).
 - **Escape gives the drag up and nothing changes** (`escape_gives_a_drag_up_and_nothing_changes`). **A drop is one deed**, undone whole.
 - **The view** places a file where it is dropped, with the ring (below). **A row of the tree** takes a file as a child and
   entities hang from it; its top and bottom quarter take them beside it, under the same parent, with a line between the
@@ -399,9 +404,12 @@ folder of the Files pane, entities of the tree, a pack, or files from elsewhere.
   hung from itself or from what hangs from it is refused by name
   (`a_drop_that_would_hang_an_entity_from_what_hangs_from_it_is_refused_and_changes_nothing`). A closed row held over
   opens after `OPENS_AFTER`, and the list scrolls near its edges by `POINTS_A_SECOND_IT_SCROLLS`.
-- **The inspector** takes a file on a field that names one of its kind (`names_a_file`) and refuses one of another kind
-  by the kind it takes; one entity on a field that names an entity, and on the Parent of the heading, which hangs what is
-  chosen from it.
+- **The inspector** takes a file on a field that names one of its kind (`names_a_file`: sounds, scripts, models, and the
+  pictures of terrain, ground, strewn, picture, sprite and tilemap parts,
+  `a_picture_dragged_onto_a_field_of_a_sprite_or_a_tilemap_sets_it_and_one_of_another_kind_is_refused`)
+  and refuses one of another kind by the kind it takes; one entity on a field that names an entity, and on the Parent
+  row of the heading, which hangs what is chosen from it and is shown for an entity at the root too, empty
+  (`an_entity_dragged_onto_the_parent_row_of_an_entity_at_the_root_hangs_it_from_that_one`).
 - **The Files pane** (*The Files pane* above): a file or folder dropped on a folder, a step of its path, or beside a file in
   it, is moved there (`Shelves::moving`): every name of it in the document follows in the same deed, and undo moves it
   back (`moves_what_was_undone`). A move is refused, saying which, where another scene, script or `project.toml` names it,
@@ -615,6 +623,10 @@ layout stored before it gets it there (`ADDED_LATER`).
 - **Where a box stands is the state's `x` and `y`**, so a layout is kept by a save. A state without them is laid on a
   grid by its order, and keeps where it is put once moved
   (`a_graph_written_before_its_boxes_had_places_is_laid_out_and_keeps_them_once_moved`).
+- **A graph is framed to the canvas it has**, on open and each time the canvas is resized, at the zoom that fits it between
+  `READABLE_ZOOM` and `MOST_FITTED_ZOOM`, so a few states are neither small in a tall pane nor absurdly large. A pan or a
+  zoom by the person ends the following: a resize leaves what they set until the button *Fit it in the view* frames it
+  again (`a_graph_follows_the_canvas_as_it_is_resized_until_the_person_zooms`).
 - **A condition is read as it is typed** (`fault_in`): the clause that cannot be read is underlined and what is wrong
   with it said below, and it is not written until it reads; what is written is the condition as `Condition` writes it
   (`a_condition_with_a_fault_is_refused_and_the_fault_is_found_where_it_is`).

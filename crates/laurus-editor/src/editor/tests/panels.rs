@@ -45,6 +45,22 @@ place.at = [0.0, 1.0, 6.0]
 view = {}
 ";
 
+const A_CHILD_WITHOUT_A_PLACE: &str = "laurus = \"scene\"
+version = 1
+
+[entities.stands]
+place.at = [0.0, 0.0, 0.0]
+lamp.lumens = 500.0
+
+[entities.hangs]
+parent = \"stands\"
+lamp.lumens = 500.0
+
+[entities.view]
+place.at = [0.0, 1.0, 6.0]
+view = {}
+";
+
 impl Driven {
     fn with_a_scene(named: &str, text: &str) -> Option<Self> {
         let mut driven = Self::with(named, |folder| {
@@ -263,4 +279,26 @@ fn what_stands_on_the_screen_alone_is_not_moved_through_the_world() {
     driven.drag(origin + vec2(60.0, 0.0), origin + vec2(160.0, 0.0));
 
     assert_eq!(driven.document().can_undo(), None);
+}
+
+#[test]
+fn a_child_without_a_place_has_no_handles_while_one_with_a_place_has() {
+    let Some(mut driven) = Driven::with_a_scene("panels-no-place", A_CHILD_WITHOUT_A_PLACE) else {
+        return;
+    };
+
+    let origin = driven.shown(DVec3::ZERO);
+
+    driven.editor.choose("hangs").expect("a child");
+    driven.frame(&[]);
+    driven.drag(origin + vec2(60.0, 0.0), origin + vec2(160.0, 0.0));
+
+    assert_eq!(driven.foremost(), Some("hangs"));
+    assert_eq!(driven.document().can_undo(), None);
+
+    driven.editor.choose("stands").expect("a lamp");
+    driven.frame(&[]);
+    driven.drag(origin + vec2(60.0, 0.0), origin + vec2(160.0, 0.0));
+
+    assert!(driven.document().can_undo().is_some());
 }

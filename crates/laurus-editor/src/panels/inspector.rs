@@ -532,25 +532,22 @@ fn heading(
 
     let called = id_row(ui, document, foremost);
 
-    let hung = written.parent.as_ref().map(Id::as_str);
-    let placed = written.from.as_deref();
-    let mut hangs_from = None;
+    let hung = written.parent.as_ref().map(Id::as_str).unwrap_or_default();
+    let row = ui.horizontal(|ui| {
+        label_in(ui, PARENT, look::QUIET, 0.0);
+        ui.add(egui::Label::new(RichText::new(hung).monospace().color(look::TEXT)).truncate());
+    });
+    let across = row.response.rect.with_max_x(ui.max_rect().right());
 
-    for (said, id) in [(PARENT, hung), ("Source", placed)] {
-        if let Some(id) = id {
-            let row = ui.horizontal(|ui| {
-                label_in(ui, said, look::QUIET, 0.0);
-                ui.add(
-                    egui::Label::new(RichText::new(id).monospace().color(look::TEXT)).truncate(),
-                );
-            });
+    let hangs_from = hung_from_what_is_dropped(ui, document, chosen, dragging, across);
 
-            if said == PARENT {
-                let across = row.response.rect.with_max_x(ui.max_rect().right());
-
-                hangs_from = hung_from_what_is_dropped(ui, document, chosen, dragging, across);
-            }
-        }
+    if let Some(placed) = written.from.as_deref() {
+        ui.horizontal(|ui| {
+            label_in(ui, "Source", look::QUIET, 0.0);
+            ui.add(
+                egui::Label::new(RichText::new(placed).monospace().color(look::TEXT)).truncate(),
+            );
+        });
     }
 
     Headed {
@@ -1143,7 +1140,7 @@ fn edited(
 }
 
 fn names_a_file(part: &str, field: &str) -> Option<FileKind> {
-    const NAMED: [(&str, &str, FileKind); 10] = [
+    const NAMED: [(&str, &str, FileKind); 16] = [
         ("sound", FILE, FileKind::Sound),
         (SCRIPT, FILE, FileKind::Script),
         ("picture", FILE, FileKind::Picture),
@@ -1154,6 +1151,12 @@ fn names_a_file(part: &str, field: &str) -> Option<FileKind> {
         ("ground", "painted", FileKind::Picture),
         ("strewn", "painted", FileKind::Picture),
         ("strewn", "model", FileKind::Model),
+        ("sprite", "picture", FileKind::Picture),
+        ("sprite", "normals", FileKind::Picture),
+        ("sprite", "glow", FileKind::Picture),
+        ("tilemap", "tileset", FileKind::Picture),
+        ("tilemap", "normals", FileKind::Picture),
+        ("tilemap", "glow", FileKind::Picture),
     ];
 
     NAMED

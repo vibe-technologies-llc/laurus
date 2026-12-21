@@ -15,6 +15,8 @@ const BOX: Vec2 = vec2(128.0, 40.0);
 const MARGIN: f32 = 24.0;
 const LEAST_ZOOM: f32 = 0.25;
 const READABLE_ZOOM: f32 = 0.75;
+const MOST_FITTED_ZOOM: f32 = 1.5;
+const RESIZED_BY: f32 = 0.5;
 const MOST_ZOOM: f32 = 2.0;
 const SMALLEST_TYPE: f32 = 7.0;
 const PORT: f32 = 5.0;
@@ -34,7 +36,8 @@ pub const ANY_STATE: &str = "Any state";
 pub struct Canvas {
     pan: Vec2,
     zoom: f32,
-    is_fitted: bool,
+    fitted_in: Option<Vec2>,
+    is_following: bool,
     shown_in: Rect,
 }
 
@@ -71,7 +74,8 @@ impl Default for Canvas {
         Self {
             pan: Vec2::ZERO,
             zoom: 1.0,
-            is_fitted: false,
+            fitted_in: None,
+            is_following: true,
             shown_in: Rect::ZERO,
         }
     }
@@ -90,11 +94,23 @@ impl Canvas {
         self.meant(self.shown_in.center())
     }
 
+    fn frames(&mut self, shown_in: Rect, bounds: Rect) {
+        self.shown_in = shown_in;
+
+        let is_resized = self
+            .fitted_in
+            .is_none_or(|size| (size - shown_in.size()).abs().max_elem() > RESIZED_BY);
+
+        if is_resized && (self.is_following || self.fitted_in.is_none()) {
+            self.fits(bounds);
+        }
+    }
+
     fn fits(&mut self, bounds: Rect) {
         let room = self.shown_in.size() - Vec2::splat(MARGIN * 2.0);
         let zoom = (room.x / bounds.width().max(1.0))
             .min(room.y / bounds.height().max(1.0))
-            .clamp(READABLE_ZOOM, 1.0);
+            .clamp(READABLE_ZOOM, MOST_FITTED_ZOOM);
 
         let mut pan = self.shown_in.size() * 0.5 - bounds.center().to_vec2() * zoom;
 
@@ -108,7 +124,8 @@ impl Canvas {
 
         self.zoom = zoom;
         self.pan = pan;
-        self.is_fitted = true;
+        self.fitted_in = Some(self.shown_in.size());
+        self.is_following = true;
     }
 
     fn zooms(&mut self, ui: &Ui) {
@@ -117,6 +134,10 @@ impl Canvas {
         };
         let scrolled = ui.input(|input| input.smooth_scroll_delta().y);
 
+        self.zoomed_by(pointer, scrolled);
+    }
+
+    fn zoomed_by(&mut self, pointer: Pos2, scrolled: f32) {
         if scrolled == 0.0 || !self.shown_in.contains(pointer) {
             return;
         }
@@ -127,6 +148,7 @@ impl Canvas {
 
         self.pan = under - (under - self.pan) * (zoom / self.zoom);
         self.zoom = zoom;
+        self.is_following = false;
     }
 
     fn box_at(&self, at: [f32; 2]) -> Rect {
@@ -309,11 +331,7 @@ pub fn graph(
     let boxes = seen.chart.boxes(seen.graph);
     let any = any_at(seen, &boxes);
 
-    canvas.shown_in = rect;
-
-    if !canvas.is_fitted {
-        canvas.fits(bounds_of(&boxes, any));
-    }
+    canvas.frames(rect, bounds_of(&boxes, any));
 
     let background = ui.interact(rect, ui.scope_id().with("canvas"), Sense::click_and_drag());
 
@@ -411,6 +429,7 @@ pub fn graph(
     if background.drag_started()
         && let Some(from) = pointer
     {
+        canvas.is_following = false;
         *held = Some(Held::Pans {
             pan: canvas.pan,
             from,
@@ -814,3 +833,6 @@ fn port(ui: &mut Ui, canvas: &Canvas, boxed: &Boxed<'_>, rect: Rect, clip: Rect)
         .on_hover_cursor(egui::CursorIcon::Crosshair)
         .on_hover_text("Draw a way from here to another state")
 }
+
+#[cfg(test)]
+mod tests;

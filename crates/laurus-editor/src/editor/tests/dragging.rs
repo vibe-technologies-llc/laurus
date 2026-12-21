@@ -41,6 +41,21 @@ version = 1
 [entities.stool]
 model.file = \"models/chair.glb\"
 ";
+const A_BANNER: &str = "laurus = \"scene\"
+version = 1
+
+[entities.banner]
+place.at = [0.0, 1.0, 0.0]
+sprite = {}
+
+[entities.ground]
+place.at = [0.0, 0.0, 0.0]
+tilemap = {}
+
+[entities.view]
+place.at = [0.0, 1.0, 6.0]
+view = {}
+";
 const GAME: &str = "game";
 const STEPS_OF_A_DRAG: usize = 4;
 const FRAMES_A_ROW_IS_LINGERED_OVER: usize = 50;
@@ -77,6 +92,7 @@ impl Driven {
                 ("models/chair.glb", chair.as_slice()),
                 ("props/stool.glb", chair.as_slice()),
                 ("sounds/hums.ogg", b"hums".as_slice()),
+                ("pictures/sky.png", b"sky".as_slice()),
             ] {
                 let path = game.join(file);
 
@@ -354,6 +370,82 @@ fn a_file_dragged_onto_a_field_of_its_kind_sets_it_and_one_of_another_kind_is_re
         driven.named_file("eye", "sound", "file").as_deref(),
         Some("")
     );
+}
+
+#[test]
+fn a_picture_dragged_onto_a_field_of_a_sprite_or_a_tilemap_sets_it_and_one_of_another_kind_is_refused()
+ {
+    let Some(mut driven) = Driven::to_drag_among("drag-picture-fields", A_BANNER) else {
+        return;
+    };
+
+    for (word, part, field, said) in [
+        ("banner", "sprite", "picture", "Picture"),
+        ("banner", "sprite", "glow", "Glow"),
+        ("ground", "tilemap", "tileset", "Tileset"),
+    ] {
+        driven.editor.choose(word).expect("an entity");
+        driven.frame(&[]);
+        driven.frame(&[]);
+
+        driven.click_on("Models");
+        driven.opens_among_the_files("models");
+
+        let target = driven.place_of_said(said) + vec2(150.0, 0.0);
+        let chair = driven.place_of_said("chair.glb");
+
+        driven.drags(chair, target);
+
+        assert!(driven.says("Takes a picture"), "{:?}", driven.said());
+
+        driven.lets_go();
+
+        assert_eq!(driven.named_file(word, part, field), None);
+
+        driven.click_on("Pictures");
+        driven.opens_among_the_files("pictures");
+
+        let sky = driven.place_of_said("sky.png");
+
+        driven.drags(sky, target);
+
+        assert!(driven.says(&format!("Set {said}")), "{:?}", driven.said());
+
+        driven.lets_go();
+
+        assert_eq!(
+            driven.named_file(word, part, field).as_deref(),
+            Some("pictures/sky.png")
+        );
+    }
+}
+
+#[test]
+fn an_entity_dragged_onto_the_parent_row_of_an_entity_at_the_root_hangs_it_from_that_one() {
+    let Some(mut driven) = Driven::to_drag_in("drag-entity-root-parent") else {
+        return;
+    };
+
+    driven.editor.choose("post").expect("a post");
+    driven.frame(&[]);
+    driven.frame(&[]);
+
+    assert_eq!(driven.parent_of("post"), None);
+
+    let parent = driven.place_of_said("Parent") + vec2(150.0, 0.0);
+
+    driven.drags(driven.row_of("lamp"), parent);
+
+    assert!(driven.says("Hang from lamp"), "{:?}", driven.said());
+
+    driven.lets_go();
+
+    assert_eq!(driven.parent_of("post"), Some(id("lamp")));
+    assert_eq!(driven.editor.bench.foremost, Some(id("post")));
+
+    driven.press_with_control(Key::KeyZ);
+
+    assert_eq!(driven.parent_of("post"), None);
 }
 
 #[test]
@@ -685,6 +777,59 @@ fn files_from_elsewhere_dropped_on_a_row_are_placed_under_it() {
         Some("models/Old Lamp.glb")
     );
     assert!(driven.game().join("models/Old Lamp.glb").is_file());
+}
+
+#[test]
+fn files_carried_in_from_another_program_show_a_ghost_and_their_hint_whole_in_every_window() {
+    let Some(mut driven) = Driven::to_drag_in("drag-outside-ghost") else {
+        return;
+    };
+
+    for (size, scale) in WINDOWS {
+        driven.frame_at(&[], size, scale);
+        driven.frame_at(&[], size, scale);
+
+        let post = driven.row_of("post") * scale;
+        let over = Event::FilesOver { at: at(post) };
+
+        driven.frame_at(std::slice::from_ref(&over), size, scale);
+        driven.frame_at(std::slice::from_ref(&over), size, scale);
+
+        let window = Rect::from_min_size(
+            Pos2::ZERO,
+            vec2(size.width as f32, size.height as f32) / scale,
+        );
+        let within = |said: &str| {
+            driven
+                .editor
+                .face
+                .said
+                .iter()
+                .rfind(|(text, _)| text == said)
+                .map(|(_, within)| *within)
+        };
+
+        assert!(
+            within("Files from elsewhere").is_some_and(|ghost| window.contains_rect(ghost)),
+            "{:?} at {size:?} times {scale}",
+            driven.said()
+        );
+        assert!(
+            within("Place as a child of post").is_some_and(|hint| window.contains_rect(hint)),
+            "{:?} at {size:?} times {scale}",
+            driven.said()
+        );
+        assert!(
+            driven.editor.face.cut_short.is_empty(),
+            "{:?} at {size:?} times {scale}",
+            driven.editor.face.cut_short
+        );
+
+        driven.frame_at(&[Event::FilesGone], size, scale);
+        driven.frame_at(&[], size, scale);
+
+        assert!(!driven.says("Files from elsewhere"));
+    }
 }
 
 #[test]

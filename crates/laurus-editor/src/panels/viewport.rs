@@ -40,7 +40,8 @@ const STEEPEST: f32 = 1.55;
 const RADIUS_OF_WHAT_HAS_NONE: f32 = 0.4;
 const SIDES_OF_A_CIRCLE: usize = 32;
 const ON_THE_SCREEN: [&str; 3] = ["panel", "words", "picture"];
-const IN_THE_WORLD: [&str; 2] = ["place", "label"];
+const PLACE: &str = "place";
+const IN_THE_WORLD: [&str; 2] = [PLACE, "label"];
 const THE_SAME_SPOT: f32 = 4.0;
 const NEARER_THAN_A_LABEL: f32 = 0.99;
 const LEAST_HIGH: f32 = 0.05;
@@ -52,6 +53,10 @@ fn would_land_in_the_view(load: &Load) -> Option<Would> {
         Load::Folder(_) => Some(Would::Not(Refused::TakesNoFolder)),
         Load::Entities(_) | Load::Pack { .. } => None,
     }
+}
+
+fn has_a_place(written: &Written) -> bool {
+    written.parts.contains_key(PLACE)
 }
 
 fn stands_on_the_screen_alone(written: &Written) -> bool {
@@ -68,7 +73,10 @@ fn where_it_stands(document: &Document, stage: &Stage, id: Id) -> Option<Stood> 
             .unwrap_or_else(|| document.standing(id))
     };
 
-    if is_held_by_a_joint(written, stage) || stands_on_the_screen_alone(written) {
+    if !has_a_place(written)
+        || is_held_by_a_joint(written, stage)
+        || stands_on_the_screen_alone(written)
+    {
         return None;
     }
 
@@ -178,7 +186,8 @@ impl Marks {
             .entities
             .iter()
             .filter(|(_, written)| {
-                !written.parts.contains_key("model")
+                has_a_place(written)
+                    && !written.parts.contains_key("model")
                     && ["view", "lamp", "sound", "walker"]
                         .iter()
                         .any(|part| written.parts.contains_key(*part))
@@ -729,6 +738,7 @@ impl Viewport {
 
         let standing = stage
             .standing_of(foremost)
+            .filter(|_| has_a_place(written))
             .filter(|_| !is_held_by_a_joint(written, stage))
             .filter(|_| !stands_on_the_screen_alone(written))?;
 

@@ -23,6 +23,7 @@ use crate::{
 
 const GHOST_FROM_THE_POINTER: f32 = 16.0;
 const SHARE_A_REFUSAL_DIMS: f32 = 0.55;
+const FROM_ELSEWHERE: &str = "Files from elsewhere";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Load {
@@ -240,7 +241,11 @@ fn ghost_of(load: &Load, document: Option<&Document>) -> Option<Ghost> {
             })
         }
 
-        Load::Outside(_) => None,
+        Load::Outside(_) => Some(Ghost {
+            icon: Icon::List,
+            named: FROM_ELSEWHERE.to_owned(),
+            more: 0,
+        }),
     }
 }
 
