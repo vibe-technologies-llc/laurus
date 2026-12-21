@@ -3,7 +3,7 @@ use std::{cell::OnceCell, collections::BTreeMap, time::Duration};
 use glam::{DVec3, Mat3, Mat4, Vec2, Vec3, Vec4};
 use laurus_core::Grid;
 use laurus_platform::Size;
-use laurus_vk::{Kept, Records, Shared};
+use laurus_vk::{Format, Kept, Records, Shared};
 
 use crate::{
     air::Heavens,
@@ -18,11 +18,12 @@ use crate::{
     lasting::Lasting,
     lights::Lighting,
     murk::{Murk, nearest},
+    particles::{Berth, Emitter, ParticlesDrawn, Seen, Wafted, those_shown},
     placings::{Edition, Placings},
     reveal::Reveal,
     scene::{Fog, Lamp, Placing, Scene, Sky, View},
     shaders,
-    shone::{self, LampsLit, Shone},
+    shone::{self, Lamplit, LampsLit, Shone},
     stood::{Moved, Stood, Strewing},
     sunward::Sunward,
     waves::waves,
@@ -173,6 +174,7 @@ struct Looked {
     sky: Sky,
     fog: Option<Fog>,
     murks: Vec<Murk>,
+    emitters: Vec<Emitter>,
     clouds: Option<Clouds>,
     effort: Effort,
 }
@@ -207,6 +209,7 @@ pub struct Eye {
     settled: u32,
     rays_counted: u32,
     index: u32,
+    pub(crate) adrift: Berth,
     lighting: Lighting,
     lights_numbered: u32,
     lights_seen: u32,
@@ -264,6 +267,9 @@ pub(crate) struct Readied {
     pub boughs: Shared,
     pub lamps: Shared,
     pub shone: Option<Shone>,
+    pub lamplit: Option<Lamplit>,
+    pub wafted: Option<Wafted>,
+    pub particles: ParticlesDrawn,
     pub strewn: Option<Strewn>,
     pub written: OnceCell<Written>,
     pub judging: Judging,
@@ -527,6 +533,14 @@ impl Readied {
     pub const fn reconstructs(&self) -> bool {
         self.looked.effort.reconstructed
     }
+
+    pub const fn format_of_the_light(&self) -> Format {
+        if self.reconstructs() {
+            Format::FourHalves
+        } else {
+            Format::FourFloats
+        }
+    }
 }
 
 pub(crate) fn written_lamps<'a>(
@@ -596,6 +610,16 @@ impl Eye {
         let is_blown = known.are_waved || scene.crowds.iter().any(|crowd| crowd.bows > 0.0);
         let most = self.known.insert(known).most;
 
+        let basis = Basis::of(view, size);
+        let exposure = view.exposure.while_tracing(&scene.sky);
+
+        let seen = Seen {
+            basis: &basis,
+            eye: view.position,
+            exposure,
+        };
+        let (emitters, particles) = those_shown(scene.emitters, &seen);
+
         let looked = Looked {
             view: *view,
             shown,
@@ -606,6 +630,7 @@ impl Eye {
             sky: scene.sky,
             fog: scene.fog,
             murks: scene.murks.to_vec(),
+            emitters,
             clouds: scene.clouds,
             effort: effort.however_hurried(),
         };
@@ -639,14 +664,15 @@ impl Eye {
             before.effort.reconstructed && before.shown == shown && before.effort.lit == effort.lit
         });
         let before = self.before.as_ref().unwrap_or(&looked);
-        let basis = Basis::of(view, size);
+        let wafted = self
+            .adrift
+            .wafts((&looked.emitters, &before.emitters), particles, &seen);
         let size_before = self.traced_before.unwrap_or(size);
 
         let basis_before = Basis::of(&before.view, size_before);
         let jitter =
             Vec2::from(HALTON.map(|base| radical(index % 4096 + 1, base))) - Vec2::splat(0.5);
         let shift = jitter * 2.0 / Vec2::new(size.width as f32, size.height as f32);
-        let exposure = view.exposure.while_tracing(&scene.sky);
         let exposure_before = before.view.exposure.while_tracing(&before.sky);
         let heavens = Heavens::over(&scene.sky, view.position.y);
         let lost = heavens.lost();
@@ -748,13 +774,16 @@ impl Eye {
             waves: waves(looked.wind.as_ref(), view.position),
         };
 
+        let by = shone::Looked {
+            basis: &basis,
+            eye: view.position,
+            exposure,
+            angle_of_a_pixel: frame.angle_of_a_pixel,
+        };
+        let lamplit = (wafted.is_some() && effort.lit == Lit::Traced)
+            .then(|| Lamplit::by_every_lamp(&by, scene.lamps));
+
         let shone = if effort.lit == Lit::Rasterized {
-            let by = shone::Looked {
-                basis: &basis,
-                eye: view.position,
-                exposure,
-                angle_of_a_pixel: frame.angle_of_a_pixel,
-            };
             let wanting: Vec<Wanting> = scene.lamps.iter().map(|lamp| by.wants(lamp)).collect();
             let seen_before = self.before.as_ref();
 
@@ -804,6 +833,9 @@ impl Eye {
             boughs: lit.boughs,
             lamps: Shared::of(&lamps),
             shone,
+            lamplit,
+            wafted,
+            particles,
             strewn,
             written: OnceCell::new(),
             judging,
@@ -872,6 +904,7 @@ impl Eye {
         self.maps.saw(mapped);
         self.stood.saw(moved);
         self.berths.saw(readied.sent);
+        self.adrift.saw(readied.wafted, readied.particles);
         self.clouding.saw(readied.overcast);
         self.lasting.saw();
         self.strewn_before = readied

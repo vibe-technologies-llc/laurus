@@ -25,9 +25,9 @@ use laurus_interface::Rect;
 use laurus_physics::Forms;
 use laurus_platform::Size;
 use laurus_render::{
-    Area, Brand, Clouds, Cone, Crowd, Exposure, Flat, Fog, Footage, Form, Found, Gpu, Lamp,
-    Likeness, LikenessId, Lit, Moon, Murk, Outlined, Outlines, Overlay, Placing, Placings, Reveal,
-    Scene, Sky, Stars, View, Wind, World,
+    Area, Brand, Clouds, Cone, Crowd, Emitter, Exposure, Flat, Fog, Footage, Form, Found, Gpu,
+    Lamp, Likeness, LikenessId, Lit, Moon, Murk, Outlined, Outlines, Overlay, Placing, Placings,
+    Reveal, Scene, Sky, Stars, View, Wind, World,
 };
 use laurus_scene::{
     self as scene, Clock, Id, Known, Lighting, Name, Registry, Spot, Standing, Unfolded, Value,
@@ -56,6 +56,7 @@ use crate::{
     pace::A_SIXTIETH,
     packs::PACKS,
     pads::Pads,
+    particles::{PicturesOfParticles, emitters_into, reach_of_particles, the_tried_go_on},
     person::who_is_played_takes_the_seat,
     placed::Placed,
     prefabs::PrefabFiles,
@@ -157,6 +158,7 @@ pub struct Stage {
     waters: Waters,
     films: Films,
     sprites: Sprites,
+    of_particles: PicturesOfParticles,
     angle_of_a_pixel: f32,
     scripts: ScriptFiles,
     pub(crate) sounds: Sounds,
@@ -205,6 +207,7 @@ struct Shown {
     fog: Option<Fog>,
     clouds: Option<Clouds>,
     murks: Vec<Murk>,
+    emitters: Vec<Emitter>,
     under_water: Vec<Beneath>,
     crowds: Vec<Crowd>,
     wind: Option<Wind>,
@@ -558,7 +561,9 @@ impl Stage {
         let mut terrains =
             Terrains::kept_in(library.clone(), roots.clone(), &watcher, wanted.clone());
         let strewing = Strewing::kept_in(library.clone(), roots.clone(), &watcher, wanted.clone());
-        let sprites = Sprites::kept_in(library, roots.clone(), &watcher, wanted.clone());
+        let sprites = Sprites::kept_in(library.clone(), roots.clone(), &watcher, wanted.clone());
+        let of_particles =
+            PicturesOfParticles::kept_in(library, roots.clone(), &watcher, wanted.clone());
 
         if opened_to == OpenedTo::Play {
             models.bring_all(needed, &mut forms, &mut world, &tidings.progress)?;
@@ -646,6 +651,7 @@ impl Stage {
             waters: Waters::default(),
             films,
             sprites,
+            of_particles,
             angle_of_a_pixel: ANGLE_OF_A_PIXEL_UNTIL_SEEN,
             scripts,
             sounds,
@@ -690,6 +696,7 @@ impl Stage {
             .or_else(|| self.terrains.is_bringing())
             .or_else(|| self.strewing.is_bringing())
             .or_else(|| self.sprites.is_bringing())
+            .or_else(|| self.of_particles.is_bringing())
     }
 
     pub fn missing(&self) -> BTreeSet<String> {
@@ -699,6 +706,7 @@ impl Stage {
             .chain(self.terrains.missing())
             .chain(self.strewing.missing())
             .chain(self.sprites.missing())
+            .chain(self.of_particles.missing())
             .cloned()
             .collect()
     }
@@ -727,7 +735,8 @@ impl Stage {
                 .or_else(|| self.films.reach_of(entity))
                 .or_else(|| self.sprites.reach_of(world, entity))
                 .or_else(of_its_model)
-                .or_else(of_its_murk)?,
+                .or_else(of_its_murk)
+                .or_else(|| world.get(entity).map(reach_of_particles))?,
         })
     }
 
@@ -1239,8 +1248,10 @@ impl Stage {
 
         if self.is_still() {
             self.lets_the_tried_go_on(passed);
+            the_tried_go_on(&mut self.game.world, passed);
             self.game.stand();
             self.lets_the_tried_go_on(Duration::ZERO);
+            the_tried_go_on(&mut self.game.world, Duration::ZERO);
             self.gather(passed);
 
             return;
@@ -1318,6 +1329,8 @@ impl Stage {
 
         self.brings_the_ground();
         self.sprites
+            .follow_until_all_is_here(&mut self.game.world, &mut self.world);
+        self.of_particles
             .follow_until_all_is_here(&mut self.game.world, &mut self.world);
 
         let plays = !self.is_still();
@@ -1397,6 +1410,8 @@ impl Stage {
         );
         self.waters.follow(&mut self.game.world, &mut self.world);
         self.sprites.follow(&mut self.game.world, &mut self.world);
+        self.of_particles
+            .follow(&mut self.game.world, &mut self.world);
 
         let plays = !self.is_still();
 
@@ -1411,6 +1426,7 @@ impl Stage {
             waters,
             films,
             sprites,
+            of_particles,
             angle_of_a_pixel,
             shown,
             pointed_out,
@@ -1477,6 +1493,12 @@ impl Stage {
             standing_murks
                 .iter(world)
                 .map(|(murk, standing)| murk_of(murk, standing)),
+        );
+
+        emitters_into(
+            world,
+            |particles| of_particles.pages_of(particles),
+            &mut shown.emitters,
         );
 
         let mut whole = world.query_filtered::<(
@@ -1603,6 +1625,7 @@ impl Stage {
             sky: self.shown.sky,
             fog: beneath.map(|beneath| beneath.murk).or(self.shown.fog),
             murks: &self.shown.murks,
+            emitters: &self.shown.emitters,
             clouds: self.shown.clouds,
             crowds: &self.shown.crowds,
             wind: self.shown.wind,

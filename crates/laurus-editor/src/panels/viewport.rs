@@ -188,7 +188,7 @@ impl Marks {
             .filter(|(_, written)| {
                 has_a_place(written)
                     && !written.parts.contains_key("model")
-                    && ["view", "lamp", "sound", "walker"]
+                    && ["view", "lamp", "sound", "walker", "particles"]
                         .iter()
                         .any(|part| written.parts.contains_key(*part))
             })

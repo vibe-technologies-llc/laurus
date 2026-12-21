@@ -8,7 +8,7 @@ const HALVES_A_POINT: f32 = 2.0;
 const PEN: f32 = 1.1;
 const DEGREES_A_STEP: f32 = 6.0;
 const PEN_GROWS_BY_A_TIME: f32 = 0.5;
-const PARTS: [(&str, Icon); 72] = [
+const PARTS: [(&str, Icon); 73] = [
     ("place", Icon::Place),
     ("model", Icon::Model),
     ("static", Icon::Stop),
@@ -25,6 +25,7 @@ const PARTS: [(&str, Icon); 72] = [
     ("sky", Icon::Sun),
     ("fog", Icon::Fog),
     ("murk", Icon::Fog),
+    ("particles", Icon::Fire),
     ("clouds", Icon::Cloud),
     ("flat", Icon::Picture),
     ("sprite", Icon::Picture),
@@ -143,6 +144,7 @@ icons! {
     Sun,
     Cloud,
     Fog,
+    Fire,
     Wind,
     Plant,
     Region,
@@ -526,6 +528,20 @@ impl Icon {
                 Line(&[[-12, -6], [8, -6]]),
                 Line(&[[-8, 0], [12, 0]]),
                 Line(&[[-12, 6], [8, 6]]),
+            ],
+            Self::Fire => &[
+                Loop(&[
+                    [0, -12],
+                    [4, -4],
+                    [8, 0],
+                    [8, 6],
+                    [4, 12],
+                    [-4, 12],
+                    [-8, 6],
+                    [-8, 0],
+                    [-4, -4],
+                ]),
+                Line(&[[-2, 12], [-2, 6], [2, 2]]),
             ],
             Self::Wind => &[
                 Line(&[[-12, -2], [8, -2]]),

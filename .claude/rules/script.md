@@ -244,3 +244,6 @@ and `get_in(walker, seat)` and `get_out(walker)` sit someone down and stand them
 `rise(figure)`; `is_limp` asks. A blow lands on the limb nearest `at`, and on a standing figure only if it is as hard as
 its `struck_over`, so a script's push and a thrown ball fell it alike. They are `VERBS` of `ragdolls.rs`
 (`physics.md`, *Ragdolls*).
+
+**Particles are let go by `burst(particles, how_many)`, `start_particles(particles)` and `stop_particles(particles)`**,
+`VERBS` of `particles.rs` (`particles.md`).

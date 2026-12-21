@@ -152,7 +152,7 @@ fn after_a_dot_the_members_of_what_it_can_tell_are_offered() {
     assert!(on_a_vector.iter().any(|label| label == "length"));
     assert!(!on_a_vector.iter().any(|label| label == "place"));
 
-    let (of_what_find_gives, caret) = written_into(DOOR, in_each_frame, "\n    lamp.par");
+    let (of_what_find_gives, caret) = written_into(DOOR, in_each_frame, "\n    lamp.pare");
 
     assert_eq!(labels(&scripting, &of_what_find_gives, caret), ["parent"]);
 

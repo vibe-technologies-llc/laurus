@@ -45,6 +45,7 @@ gone = true
 
 [entities.murk]
 murk = { shape = "ball", size = [1, 2, 3], colour = [0.5, 0, 1] }
+particles = { from = "box", size = [1, 2, 3], ripe_colour = [1, 0.5, 0.1], let_go = 4294967295 }
 swing = { by = "the wind", times = [1, nan, inf], since = 2026-01-02T03:04:05Z, of = { a = true } }
 "#;
 const SAVED: &str = r#"gone = ["well", "street/door"]

@@ -11,6 +11,10 @@ const FRAMES_A_SIDE: Kind = Kind::number(1.0, 32.0, "");
 const FRAME: Kind = Kind::number(0.0, (MOST_FRAMES - 1) as f64, "");
 const BOX: &str = "box";
 const BALL: &str = "ball";
+const POINT: &str = "point";
+const A_SECOND: Kind = Kind::number(0.0, 1e5, "/s");
+const AT_ONCE: Kind = Kind::number(0.0, 65_536.0, "");
+const ACROSS: Kind = Kind::number(0.0, 1e4, "m");
 
 crate::part! {
     "place" => Place says "Where an entity stands in the world and how it is turned, relative to what it hangs from." {
@@ -184,6 +188,55 @@ crate::part! {
 impl Murk {
     pub fn is_a_ball(&self) -> bool {
         self.shape == BALL
+    }
+}
+
+crate::part! {
+    "particles" => Particles says "Smoke, fire, sparks or dust let go where its entity stands." {
+        plays: bool = true, Kind::Flag, "Whether it lets any go.";
+        a_second: f32 = 30.0, A_SECOND, "How many it lets go a second.";
+        burst: u32 = 0, AT_ONCE, "How many it lets go at once when it starts; one already going has let them go long ago.";
+        let_go: u32 = 0, Kind::number(0.0, 4_294_967_295.0, ""), "How many bursts have let go in all; raising it lets more go at once.";
+        already_going: bool = true, Kind::Flag, "Whether it looks as if it had been going for long when the scene begins.";
+        life: f32 = 2.0, Kind::number(0.01, 600.0, "s"), "How long the longest of them lasts, in seconds.";
+        varies: f32 = 0.3, SHARE, "How far their lives, speeds and sizes fall short of what is said, from 0 to 1.";
+        from: String = BALL.to_owned(), Kind::OneOf(&[POINT, BALL, BOX]), "Where they start: a point, anywhere in a ball or anywhere in a box.";
+        size: [f64; 3] = [0.3; 3], Kind::Size, "How large that ball or box is along each side, in metres.";
+        speed: f32 = 1.0, Kind::number(0.0, 1000.0, "m/s"), "How fast they start, in metres a second.";
+        spread: f32 = 20.0, Kind::number(0.0, 180.0, "°"), "How far from straight up they start, in degrees; 180 is every way.";
+        weight: f32 = 0.0, Kind::number(-100.0, 100.0, "×"), "How strongly they fall, 1 as a stone does; negative rises.";
+        drag: f32 = 1.0, Kind::number(0.0, 1000.0, "/s"), "How fast the air slows them and the wind takes them along, by the second.";
+        swirls: f32 = 0.0, Kind::number(0.0, 1000.0, "m"), "How far the air stirs them from their way over their life, in metres.";
+        spin: f32 = 0.0, Kind::number(0.0, 3600.0, "°/s"), "How fast the fastest of them turn, in degrees a second.";
+        streaks: f32 = 0.0, Kind::number(0.0, 10.0, "s"), "How many seconds of its way each is drawn out over.";
+        ripe: f32 = 0.3, SHARE, "How far into its life each is what it is when ripe, from 0 to 1.";
+        young_size: f32 = 0.2, ACROSS, "How far across each is when let go, in metres.";
+        young_colour: [f32; 3] = [0.8; 3], Kind::Colour, "What colour of the light each gives back, and glows in, when let go.";
+        young_opacity: f32 = 0.0, SHARE, "How much each hides when let go, from 0 to 1.";
+        young_nits: f32 = 0.0, NITS, "How brightly each glows when let go.";
+        ripe_size: f32 = 0.4, ACROSS, "How far across each is when ripe, in metres.";
+        ripe_colour: [f32; 3] = [0.8; 3], Kind::Colour, "Its colour when ripe.";
+        ripe_opacity: f32 = 0.3, SHARE, "How much each hides when ripe, from 0 to 1.";
+        ripe_nits: f32 = 0.0, NITS, "How brightly each glows when ripe.";
+        old_size: f32 = 0.8, ACROSS, "How far across each is at its end, in metres.";
+        old_colour: [f32; 3] = [0.8; 3], Kind::Colour, "Its colour at its end.";
+        old_opacity: f32 = 0.0, SHARE, "How much each hides at its end, from 0 to 1.";
+        old_nits: f32 = 0.0, NITS, "How brightly each glows at its end.";
+        ragged: f32 = 0.5, SHARE, "How ragged each is where no picture says, from 0 for a soft ball to 1.";
+        picture: String = String::new(), Kind::Text, "A picture of one, or a sheet of frames played once over its life; nothing draws a soft ball.";
+        columns: u32 = 1, FRAMES_A_SIDE, "How many frames the picture is cut into across.";
+        rows: u32 = 1, FRAMES_A_SIDE, "How many frames the picture is cut into down.";
+        number: u32 = 0, Kind::number(0.0, 1e6, ""), "Tells one from another; the same number does the same every time.";
+    }
+}
+
+impl Particles {
+    pub fn begin_in_a_ball(&self) -> bool {
+        self.from == BALL
+    }
+
+    pub fn begin_in_a_box(&self) -> bool {
+        self.from == BOX
     }
 }
 

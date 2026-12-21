@@ -1,10 +1,14 @@
 use std::{collections::BTreeSet, time::Duration};
 
 use bevy_ecs::{entity::Entity, hierarchy::Children, world::Mut};
+use laurus_render::Emitter;
 use laurus_scene::{Id, Known, Registry};
 
 use super::Stage;
-use crate::motion::{ACROSS, ALONG, GoesOnAlone, Graphed, Motion, NUMBER, Value, graphed};
+use crate::{
+    motion::{ACROSS, ALONG, GoesOnAlone, Graphed, Motion, NUMBER, Value, graphed},
+    particles::{tries_out, whose},
+};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Given {
@@ -44,6 +48,25 @@ impl Stage {
                 self.gives(entity, name, *given);
             }
         }
+    }
+
+    pub fn lets_particles_go<'a>(&mut self, chosen: impl IntoIterator<Item = &'a Id>) {
+        let is_still = self.is_still();
+
+        tries_out(
+            &mut self.game.world,
+            chosen.into_iter().filter(|_| is_still),
+        );
+    }
+
+    pub fn particles_alive_of(&self, id: &Id) -> Option<u32> {
+        let whose = whose(self.game.world.resource::<Known>().entity(id)?);
+
+        self.shown
+            .emitters
+            .iter()
+            .find(|emitter| emitter.whose == whose)
+            .map(Emitter::count)
     }
 
     pub(super) fn lets_the_tried_go_on(&mut self, passed: Duration) {

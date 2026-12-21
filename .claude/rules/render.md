@@ -101,6 +101,8 @@ guard, so what it learnt of probes is read before those are built.
   same four bindings in every program that looks at the world (`shows_the_world`); what is
   written once and read by many passes is a `Shared`, and a table that stays and is changed by the
   processor is a `Ledger` (`reads_ledger`).
+- **Smoke, flames and sparks are `Emitter`s**, laid over the light and under the upscaler, lit by either way of lighting
+  (`particles.md`).
 - **A light is a number**: every triangle of every placed mesh that glows, then every lamp
   (`lights.rs`). The numbers stay while the same things shine, however they move or flicker, so what
   was remembered by them is kept.
@@ -379,7 +381,8 @@ the tracer's and stays ours whichever runs, and so does the fog, filtered at hal
   step across the world is told nothing: ours drops what each pixel remembered where facing and depth disagree.
 - **It gives back the picture at the shown size** (`Remade`), so one that upscales fits as one that does not. It is
   lent the frame's own last steps (`Finishing`): `composed`, which puts the surface back over light at the traced
-  size, and `resolved`, which makes the shown size by `resolved` or the upscaler and lays the stars on. Ours filters,
+  size, and `resolved`, which lays the particles over it with their depth and motion (`mingled`), makes the shown size by
+  `resolved` or the upscaler and lays the stars on. Ours filters,
   composes and resolves. AMD's would filter in our place and the rest is the same. NVIDIA's would compose the noisy
   light and make the shown picture itself, in place of the upscaler (`ReconstructedBy::upscales`, `upscaling.md`).
 
@@ -439,8 +442,8 @@ once and nothing of colour is written twice.
 
 - **`shone` lights each pixel of the G-buffer once**: its glow, the sun, the lamps and the sky, hazed, fogged and clouded
   as `composed` does it, into the picture `traced` would have written, in the same units under the same exposure. A still
-  capture settles it with the jitter as it settles a traced one; played, it goes through `resolved` or FSR 4
-  (`resolved_whole`) and is eased into what settled. A frame that changes how it is lit follows nothing before it.
+  capture settles it with the jitter as it settles a traced one; played, it goes through `resolved` or a vendor's upscaler
+  (`resolved_whole`), in halves as those ask (`format_of_the_light`), and is eased into what settled. A frame that changes how it is lit follows nothing before it.
 - **The sun casts its shadows from four cascades** (`sunward.rs`), out to 384 m. Each is a sphere about one slice of the
   view, so turning the eye changes nothing in it, held to whole texels of the world, so a step of the eye slides it and
   nothing shimmers (`a_step_of_the_eye_moves_the_shadows_by_whole_texels`), and sees 1000 m toward the sun past its
@@ -1063,8 +1066,8 @@ replaced in the middle of play stalls nothing. A command buffer waits on the sam
   There is no vertex input: the vertex stage reads the heap by the index it is given, and a
   draw's number arrives as its first instance. Depth is reversed, cleared to nothing and passed
   by what is nearer, in the pipeline and nowhere else. `raster_flat` draws without a heap, each
-  `Flat` so many corners cut to a `Clip`, and `laying_over` blends premultiplied colour. Over what is there or over nothing is
-  said as each target is named (`Over`). What is drawn is what a ray through the pixel hits
+  `Flat` so many corners cut to a `Clip`, and `laying_over` blends premultiplied colour, into as many pictures as it is given formats.
+  Over what is there or over nothing is said as each target is named (`Over`). What is drawn is what a ray through the pixel hits
   (`what_is_rasterized_is_what_a_ray_through_the_pixel_hits`).
 - **A pass also draws what another pass wrote** (`Pass::draws_as_counted`): a `Counted` names draws in records, the most
   there may be and where their count is, so how much is drawn is decided on the device and never past the

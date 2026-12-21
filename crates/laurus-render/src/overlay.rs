@@ -277,7 +277,7 @@ impl Layer {
                 gpu.device(),
                 &overlaid::PROGRAM,
                 [&overlaid::VERTEX_MAIN, &overlaid::FRAGMENT_MAIN],
-                INK,
+                &[INK],
             )?,
             laid: laid_into(canvas)?,
         })

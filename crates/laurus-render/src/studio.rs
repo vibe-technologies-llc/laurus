@@ -21,6 +21,7 @@ use crate::{
     lasting::MadeWhole,
     overlay::{Cover, LIGHT, Layer, Under, unsignalled},
     painter::Painter,
+    particles::ParticlesDrawn,
     peeks::Peeks,
     rays::Rays,
     reconstructor::ReconstructedBy,
@@ -47,6 +48,7 @@ pub struct Studio {
     waited: Duration,
     sent: u32,
     lamps: Option<LampsLit>,
+    particles: ParticlesDrawn,
     culls: Option<Culls>,
     accounts: bool,
     counts_rays: bool,
@@ -75,6 +77,7 @@ pub struct Spent {
     pub culled: Option<Culled>,
     pub rays: Option<Rays>,
     pub lamps: Option<LampsLit>,
+    pub particles: ParticlesDrawn,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -85,6 +88,7 @@ pub struct Sighting {
     pub sent: u32,
     pub culled: Option<Culled>,
     pub lamps: Option<LampsLit>,
+    pub particles: ParticlesDrawn,
 }
 
 #[derive(Default)]
@@ -97,6 +101,7 @@ struct Times {
     culled: Option<Culled>,
     rays: Option<Rays>,
     lamps: Option<LampsLit>,
+    particles: ParticlesDrawn,
 }
 
 impl Times {
@@ -127,6 +132,7 @@ impl Times {
             culled: self.culled,
             rays: self.rays,
             lamps: self.lamps,
+            particles: self.particles,
         }
     }
 }
@@ -152,6 +158,7 @@ impl Studio {
                 waited: Duration::ZERO,
                 sent: 0,
                 lamps: None,
+                particles: ParticlesDrawn::default(),
                 culls: None,
                 accounts: false,
                 counts_rays: false,
@@ -241,6 +248,7 @@ impl Studio {
             sent: readied.sent.count(),
             culled: Culled::read(ran.bytes(tally)),
             lamps: readied.lamps_lit(),
+            particles: readied.particles,
         };
 
         eye.saw(readied);
@@ -304,6 +312,7 @@ impl Studio {
             times.culled = Culled::landed(self.recorder.landed()).or(times.culled);
             times.rays = Rays::landed(self.recorder.landed()).or(times.rays);
             times.lamps = self.lamps;
+            times.particles = self.particles;
 
             if let Some(filmed) = filmed {
                 return Ok(Filmed {
@@ -367,6 +376,7 @@ impl Studio {
             times.processor += begun.elapsed().saturating_sub(self.waited);
             times.sent += self.sent;
             times.lamps = self.lamps;
+            times.particles = self.particles;
             times.adds(self.recorder.timed());
         }
 
@@ -458,6 +468,7 @@ impl Studio {
         self.waited = ran.waited();
         self.sent = readied.sent.count();
         self.lamps = readied.lamps_lit();
+        self.particles = readied.particles;
 
         let light = reading.map(|reading| ran.pixels(reading));
 
@@ -544,6 +555,7 @@ impl Studio {
         self.waited = ran.waited();
         self.sent = readied.sent.count();
         self.lamps = readied.lamps_lit();
+        self.particles = readied.particles;
 
         let filmed = readings.map(|(light, shown)| Filmed {
             light: ran.pixels(light),

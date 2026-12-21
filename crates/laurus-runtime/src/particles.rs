@@ -1,0 +1,327 @@
+mod pictured;
+#[cfg(test)]
+mod tests;
+mod trail;
+
+use std::time::Duration;
+
+use bevy_ecs::{
+    entity::{Entity, EntityHashSet},
+    hierarchy::{ChildOf, Children},
+    query::{With, Without},
+    resource::Resource,
+    system::{Commands, Query, ResMut},
+    world::World as Entities,
+};
+use glam::{DVec3, Quat, Vec3};
+use laurus_asset::Role;
+use laurus_render::{Aged, Begins, Emitter, Pages, Puffs};
+use laurus_scene::{
+    Clock, Id, Known, Part, Particles, Place, Standing, Whole, Wind, truly_standing,
+};
+use laurus_script::{Call, Gives, Refusal, Refuses, Said, Takes, Verb};
+
+pub use crate::particles::pictured::PicturesOfParticles;
+use crate::{
+    game::STEP,
+    particles::trail::{Stands, Trail},
+    regions::Afar,
+};
+
+const PARTICLES: (&str, Takes) = ("particles", Takes::Entity);
+const MOST_AT_ONCE: f64 = 65_536.0;
+const MOST_STEPS_TRIED_IN_A_FRAME: u32 = 6;
+const SECONDS_BETWEEN_BURSTS_TRIED: f64 = 0.5;
+
+pub const VERBS: &[Verb] = &[
+    Verb {
+        name: "burst",
+        takes: &[PARTICLES, ("how_many", Takes::Number)],
+        gives: Gives::Nothing,
+        refuses: &[Refuses::Gone, Refuses::Without],
+        says: "Lets so many particles go at once, whether or not they are being let go already.",
+        example: "let sparks = make();\n\nsparks.particles = #{ plays: false };\nburst(sparks, 40);",
+        does: burst,
+    },
+    Verb {
+        name: "start_particles",
+        takes: &[PARTICLES],
+        gives: Gives::Nothing,
+        refuses: &[Refuses::Gone, Refuses::Without],
+        says: "Lets particles go from here on, with the burst they start with.",
+        example: "let smoke = make();\n\nsmoke.particles = #{ plays: false, a_second: 20 };\nstart_particles(smoke);",
+        does: start,
+    },
+    Verb {
+        name: "stop_particles",
+        takes: &[PARTICLES],
+        gives: Gives::Nothing,
+        refuses: &[Refuses::Gone, Refuses::Without],
+        says: "Lets no more particles go; those in the air live on to their end.",
+        example: "let smoke = make();\n\nsmoke.particles = #{ a_second: 20 };\nstop_particles(smoke);",
+        does: stop,
+    },
+];
+
+type Emits = (Entity, &'static Particles, &'static mut Trail);
+type Unbegun = (Without<Trail>, Without<Afar>);
+type Upward = (Option<&'static Place>, Option<&'static ChildOf>);
+
+#[derive(Debug, Default, Resource)]
+pub struct TriedOut {
+    of: EntityHashSet,
+    passed: Duration,
+    owed: Duration,
+}
+
+fn blowing(winds: &Query<'_, '_, &Wind, With<Whole>>) -> DVec3 {
+    winds.iter().next().map_or(DVec3::ZERO, |wind| {
+        let bearing = f64::from(wind.toward).to_radians();
+
+        DVec3::new(bearing.sin(), 0.0, -bearing.cos()) * f64::from(wind.speed)
+    })
+}
+
+fn stands(standing: &Standing) -> Stands {
+    Stands {
+        at: standing.at,
+        turned: Quat::from_mat3(&(standing.turned * (1.0 / standing.scale()))).normalize(),
+    }
+}
+
+pub fn particles_let_go(
+    winds: Query<'_, '_, &Wind, With<Whole>>,
+    upward: Query<'_, '_, Upward>,
+    mut emitters: Query<'_, '_, Emits, Without<Afar>>,
+) {
+    let wind = blowing(&winds);
+
+    for (entity, particles, mut trail) in &mut emitters {
+        let standing = truly_standing(
+            entity,
+            |entity| upward.get(entity).ok()?.0.cloned(),
+            |entity| Some(upward.get(entity).ok()?.1?.parent()),
+        );
+
+        trail.goes_on(particles, stands(&standing), wind, STEP);
+    }
+}
+
+pub fn particles_begin(
+    winds: Query<'_, '_, &Wind, With<Whole>>,
+    new: Query<'_, '_, (Entity, &Particles, &Standing), Unbegun>,
+    mut commands: Commands<'_, '_>,
+) {
+    let wind = blowing(&winds);
+
+    for (entity, particles, standing) in &new {
+        commands
+            .entity(entity)
+            .insert(Trail::begun(particles, stands(standing), wind));
+    }
+}
+
+pub fn particles_hold_still(
+    winds: Query<'_, '_, &Wind, With<Whole>>,
+    mut tried: ResMut<'_, TriedOut>,
+    mut emitters: Query<'_, '_, (Entity, &Particles, &Standing, &mut Trail), Without<Afar>>,
+) {
+    let wind = blowing(&winds);
+    let mut steps = 0;
+
+    if tried.of.is_empty() {
+        tried.owed = Duration::ZERO;
+    } else {
+        let passed = tried.passed;
+
+        tried.owed += passed;
+    }
+
+    while steps < MOST_STEPS_TRIED_IN_A_FRAME
+        && let Some(left) = tried.owed.checked_sub(STEP)
+    {
+        tried.owed = left;
+        steps += 1;
+    }
+
+    tried.owed = tried.owed.min(STEP);
+
+    for (entity, particles, standing, mut trail) in &mut emitters {
+        let stands = stands(standing);
+
+        if !tried.of.contains(&entity) {
+            trail.holds_still(particles, stands, wind);
+
+            continue;
+        }
+
+        trail.is_tried(particles, stands, wind, SECONDS_BETWEEN_BURSTS_TRIED);
+
+        for _ in 0..steps {
+            trail.goes_on(particles, stands, wind, STEP);
+        }
+    }
+}
+
+pub fn tries_out<'a>(world: &mut Entities, chosen: impl IntoIterator<Item = &'a Id>) {
+    let known = world.resource::<Known>();
+    let mut below: Vec<Entity> = chosen
+        .into_iter()
+        .filter_map(|id| known.entity(id))
+        .collect();
+    let mut of = EntityHashSet::default();
+
+    while let Some(entity) = below.pop() {
+        if world.get::<Particles>(entity).is_some() {
+            of.insert(entity);
+        }
+
+        if let Some(children) = world.get::<Children>(entity) {
+            below.extend(children.iter().copied());
+        }
+    }
+
+    world.resource_mut::<TriedOut>().of = of;
+}
+
+pub fn the_tried_go_on(world: &mut Entities, passed: Duration) {
+    world.resource_mut::<TriedOut>().passed = passed;
+}
+
+pub fn picture_of_particles(particles: &Particles) -> (&str, Role) {
+    (&particles.picture, Role::Colour)
+}
+
+pub fn reach_of_particles(particles: &Particles) -> [Vec3; 2] {
+    let half = DVec3::from(particles.size).as_vec3() * 0.5;
+    let largest = particles
+        .young_size
+        .max(particles.ripe_size)
+        .max(particles.old_size)
+        * 0.5;
+    let half = if particles.begin_in_a_ball() || particles.begin_in_a_box() {
+        half
+    } else {
+        Vec3::ZERO
+    };
+
+    [-half - largest, half + largest]
+}
+
+fn puffs(particles: &Particles, scale: f32, pages: Option<Pages>) -> Puffs {
+    let half = DVec3::from(particles.size).as_vec3() * 0.5 * scale;
+    let aged = |size: f32, colour: [f32; 3], opacity: f32, nits: f32| Aged {
+        half: size * 0.5 * scale,
+        colour: Vec3::from(colour),
+        opacity,
+        nits,
+    };
+
+    Puffs {
+        life: particles.life,
+        varies: particles.varies,
+        begins: if particles.begin_in_a_ball() {
+            Begins::InABall(half)
+        } else if particles.begin_in_a_box() {
+            Begins::InABox(half)
+        } else {
+            Begins::AtAPoint
+        },
+        speed: particles.speed * scale,
+        spread: particles.spread.to_radians(),
+        weight: particles.weight,
+        drag: particles.drag,
+        swirls: particles.swirls * scale,
+        spin: particles.spin.to_radians(),
+        streaks: particles.streaks,
+        ripe: particles.ripe,
+        aged: [
+            aged(
+                particles.young_size,
+                particles.young_colour,
+                particles.young_opacity,
+                particles.young_nits,
+            ),
+            aged(
+                particles.ripe_size,
+                particles.ripe_colour,
+                particles.ripe_opacity,
+                particles.ripe_nits,
+            ),
+            aged(
+                particles.old_size,
+                particles.old_colour,
+                particles.old_opacity,
+                particles.old_nits,
+            ),
+        ],
+        ragged: particles.ragged,
+        pages,
+    }
+}
+
+pub fn whose(entity: Entity) -> u64 {
+    u64::from(entity.index_u32()) << u32::BITS
+}
+
+pub fn emitters_into(
+    world: &mut Entities,
+    pages_of: impl Fn(&Particles) -> Option<Pages>,
+    emitters: &mut Vec<Emitter>,
+) {
+    let clock = *world.resource::<Clock>();
+    let tried = world.resource::<TriedOut>().owed.div_duration_f64(STEP);
+    let mut all = world.query_filtered::<(Entity, &Particles, &Standing, &Trail), Without<Afar>>();
+
+    emitters.clear();
+    emitters.extend(all.iter(world).map(|(entity, particles, standing, trail)| {
+        let share = if trail.is_being_tried() {
+            tried.min(1.0)
+        } else {
+            f64::from(clock.share_of_a_step)
+        };
+
+        Emitter {
+            whose: whose(entity),
+            number: particles.number,
+            puffs: puffs(particles, standing.scale(), pages_of(particles)),
+            trail: trail.shown(share),
+        }
+    }));
+}
+
+fn particles_of<'w>(
+    world: &'w mut Entities,
+    call: &Call<'_>,
+) -> Result<bevy_ecs::world::Mut<'w, Particles>, Refusal> {
+    let entity = call.entity(0)?;
+
+    if world.get_entity(entity).is_err() {
+        return Err(Refusal::Gone);
+    }
+
+    world.get_mut::<Particles>(entity).ok_or(Refusal::Without {
+        part: Particles::NAME,
+    })
+}
+
+fn burst(world: &mut Entities, call: &Call<'_>) -> Result<Said, Refusal> {
+    let count = call.number(1)?.clamp(0.0, MOST_AT_ONCE) as u32;
+    let mut particles = particles_of(world, call)?;
+
+    particles.let_go = particles.let_go.wrapping_add(count);
+
+    Ok(Said::Nothing)
+}
+
+fn start(world: &mut Entities, call: &Call<'_>) -> Result<Said, Refusal> {
+    particles_of(world, call)?.plays = true;
+
+    Ok(Said::Nothing)
+}
+
+fn stop(world: &mut Entities, call: &Call<'_>) -> Result<Said, Refusal> {
+    particles_of(world, call)?.plays = false;
+
+    Ok(Said::Nothing)
+}

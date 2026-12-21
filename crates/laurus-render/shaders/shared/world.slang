@@ -557,7 +557,7 @@ float4 sampled(uint texture, Read read)
     return sampled(texture, read.at, read.reach);
 }
 
-float3 working(float3 colour, uint flags)
+public float3 working(float3 colour, uint flags)
 {
     if ((flags & IN_BT709) != 0)
     {

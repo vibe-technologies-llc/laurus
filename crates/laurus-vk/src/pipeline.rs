@@ -393,9 +393,9 @@ impl Raster {
         device: &Device,
         program: &Program,
         entries: [&Entry; 2],
-        onto: Format,
+        onto: &[Format],
     ) -> Result<Self> {
-        Self::blending(device, program, entries, &[onto], None, Blending::LaysOver)
+        Self::blending(device, program, entries, onto, None, Blending::LaysOver)
     }
 
     fn blending(

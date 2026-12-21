@@ -12,12 +12,13 @@ use crate::{
     gpu::Gpu,
     heavens::{Charts, knows_the_heavens},
     painter::{Settled, Surfaces, shows_the_world},
+    particles::{Laid, Particles},
     rays::{Either, Tally},
     reconstructor::{Denoiser, Filtered, Guide, History, ReconstructedBy, Remade},
     reveal::Live,
     shaders::{
-        Drifting, Easing, Handing, Merged, Resolving, Reusing, Softening, bounced, composed,
-        drifted, eased, fogged, handed, lit, merged, resolved, reused, softened, starred,
+        Drifting, Easing, Handing, Merged, Resolving, Reusing, Softening, Starring, bounced,
+        composed, drifted, eased, fogged, handed, lit, merged, resolved, reused, softened, starred,
     },
     world::World,
 };
@@ -101,6 +102,7 @@ pub struct Given {
     pub clouded: Option<Picture>,
     pub metered: Option<Picture>,
     pub seen: Picture,
+    pub puffed: Option<Picture>,
 }
 
 #[derive(Clone, Copy)]
@@ -171,6 +173,13 @@ pub(crate) struct Finishing<'a, 'r> {
     pub readied: &'r Readied,
     pub given: &'r Given,
     fog: Option<Fog>,
+    over: Over<'a>,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct Over<'a> {
+    pub particles: &'a Particles,
+    pub laid: Option<Laid>,
 }
 
 impl<'a> Finishing<'a, '_> {
@@ -180,8 +189,21 @@ impl<'a> Finishing<'a, '_> {
     }
 
     pub fn resolved(&self, graph: &mut Graph<'a>, composed: Picture) -> (Picture, Option<Handed>) {
-        self.reconstruction
-            .resolved_whole(graph, self.lasting, self.readied, self.given, composed)
+        let mingled = self.over.particles.mingled(
+            graph,
+            self.readied,
+            self.given,
+            (composed, self.readied.format_of_the_light()),
+            self.over.laid,
+        );
+
+        self.reconstruction.resolved_whole(
+            graph,
+            self.lasting,
+            self.readied,
+            &mingled.given,
+            mingled.light,
+        )
     }
 }
 
@@ -825,7 +847,10 @@ impl Reconstruction {
         resolved: Picture,
     ) -> Picture {
         let blank = graph.picture(readied.shown, Format::FourHalves);
-        let mut pass = graph.compute(&self.starred, readied.shown, &[]);
+        let starring = Starring {
+            behind_puffs: given.puffed.is_some().into(),
+        };
+        let mut pass = graph.compute(&self.starred, readied.shown, &starring.bytes());
 
         pass.shares(starred::bound::FRAME, &readied.frame)
             .samples_with(starred::bound::REPEATED, Sampler::SmoothRepeated)
@@ -833,6 +858,10 @@ impl Reconstruction {
             .reads(
                 starred::bound::CLOUDS_SEEN,
                 given.clouded.unwrap_or(given.charts.sky),
+            )
+            .reads(
+                starred::bound::PUFFED,
+                given.puffed.unwrap_or(given.charts.sky),
             )
             .reads(starred::bound::RESOLVED, resolved);
         knows_the_heavens(&mut pass, &given.charts);
@@ -846,7 +875,7 @@ impl Reconstruction {
         world: &'a World,
         lasting: &'a Lasting,
         readied: &Readied,
-        given: &Given,
+        (given, over): (&Given, Over<'a>),
         tally: &mut Tally,
     ) -> Reconstructed {
         let size_before = readied.size_before;
@@ -891,6 +920,7 @@ impl Reconstruction {
             readied,
             given,
             fog,
+            over,
         };
 
         let Remade {
@@ -905,11 +935,22 @@ impl Reconstruction {
         graph.keep_picture(given.surfaces.facing, &lasting.facing);
         graph.keep_picture(given.surfaces.away, &lasting.away);
 
+        let fresh = over
+            .particles
+            .mingled(
+                graph,
+                readied,
+                given,
+                (raw, readied.format_of_the_light()),
+                over.laid,
+            )
+            .light;
+
         Reconstructed {
             live: Live {
                 light,
                 moments,
-                fresh: raw,
+                fresh,
             },
             resolved,
             handed,

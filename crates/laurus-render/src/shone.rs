@@ -1,6 +1,6 @@
 use glam::{DVec3, Vec3};
 use laurus_platform::Size;
-use laurus_vk::{Compute, Format, Graph, Picture, Records, Sampler, Shared};
+use laurus_vk::{Compute, Graph, Picture, Records, Sampler, Shared};
 
 use crate::{
     culling::{Culler, over_groups, room_for},
@@ -43,11 +43,22 @@ pub struct LampsLit {
     pub maps_drawn: u32,
 }
 
-pub(crate) struct Shone {
+pub(crate) struct Lamplit {
     pub lamps: Shared,
     pub gleams: Shared,
-    pub sides: Shared,
     pub celling: Celling,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct Lit {
+    pub light: Picture,
+    pub harmonics: Records,
+    pub cells: Records,
+}
+
+pub(crate) struct Shone {
+    pub lamplit: Lamplit,
+    pub sides: Shared,
     pub mapped: Mapped,
     pub moved: Moved,
     pub told: LampsLit,
@@ -71,7 +82,7 @@ fn reach_of(lamp: &Lamp, exposure: f32) -> f32 {
     (lamp.candela.max_element().max(0.0) * exposure / LEAST_LIGHT_A_LAMP_REACHES).sqrt()
 }
 
-fn may_be_seen(centre: Vec3, reach: f32, basis: &Basis) -> bool {
+pub(crate) fn may_be_seen(centre: Vec3, reach: f32, basis: &Basis) -> bool {
     let ahead = centre.dot(basis.forward);
     let sides = [
         basis.right - basis.forward * basis.tangents.x,
@@ -152,6 +163,64 @@ fn those_lit(wanting: &[Wanting], shines: &[Shines]) -> (Vec<usize>, usize) {
     (lit, left_out)
 }
 
+impl Lamplit {
+    fn of(
+        looked: &Looked<'_>,
+        lamps: &[Lamp],
+        wanting: &[Wanting],
+        lit: &[usize],
+        mut sides_of: impl FnMut(usize) -> (u32, u32),
+    ) -> Self {
+        let balls: Vec<Ball> = lit
+            .iter()
+            .map(|lamp| lit_by(&lamps[*lamp], wanting[*lamp].reach))
+            .collect();
+        let (nearest, slices_a_doubling) = looked.slices(&balls);
+        let mut gleams = Vec::with_capacity(lit.len().max(1) * size_of::<Gleam>());
+
+        for (lamp, ball) in lit.iter().zip(&balls) {
+            let (first_side, sides) = sides_of(*lamp);
+            let reach = wanting[*lamp].reach;
+
+            gleams.extend(
+                Gleam {
+                    centre: (ball.centre - looked.eye).as_vec3().to_array(),
+                    radius: ball.radius,
+                    over_its_reach_squared: 1.0 / (reach * reach).max(f32::MIN_POSITIVE),
+                    first_side,
+                    sides,
+                }
+                .bytes(),
+            );
+        }
+
+        if gleams.is_empty() {
+            gleams.extend(Gleam::ZEROED.bytes());
+        }
+
+        Self {
+            lamps: Shared::of(&written_lamps(
+                lit.iter().map(|lamp| &lamps[*lamp]),
+                looked.eye,
+                looked.exposure,
+            )),
+            gleams: Shared::of(&gleams),
+            celling: Celling {
+                lamps: lit.len() as u32,
+                nearest,
+                slices_a_doubling,
+            },
+        }
+    }
+
+    pub(crate) fn by_every_lamp(looked: &Looked<'_>, lamps: &[Lamp]) -> Self {
+        let wanting: Vec<Wanting> = lamps.iter().map(|lamp| looked.wants(lamp)).collect();
+        let (lit, _) = those_lit(&wanting, &vec![Shines::ThroughEverything; lamps.len()]);
+
+        Self::of(looked, lamps, &wanting, &lit, |_| (0, 0))
+    }
+}
+
 impl Shone {
     pub(crate) fn of(
         looked: &Looked<'_>,
@@ -161,42 +230,21 @@ impl Shone {
         sunward: Option<Sunward>,
     ) -> Self {
         let (lit, left_out) = those_lit(wanting, &mapped.shines);
-        let balls: Vec<Ball> = lit
-            .iter()
-            .map(|lamp| lit_by(&lamps[*lamp], wanting[*lamp].reach))
-            .collect();
-        let (nearest, slices_a_doubling) = looked.slices(&balls);
-        let mut gleams = Vec::with_capacity(lit.len().max(1) * size_of::<Gleam>());
         let mut sides = Vec::new();
         let mut count = 0;
 
-        for (lamp, ball) in lit.iter().zip(&balls) {
+        let lamplit = Lamplit::of(looked, lamps, wanting, &lit, |lamp| {
             let first_side = count;
 
-            if mapped.shines[*lamp] == Shines::ByItsMap {
-                for side in mapped.sides(*lamp, looked.eye) {
+            if mapped.shines[lamp] == Shines::ByItsMap {
+                for side in mapped.sides(lamp, looked.eye) {
                     sides.extend(side.bytes());
                     count += 1;
                 }
             }
 
-            let reach = wanting[*lamp].reach;
-
-            gleams.extend(
-                Gleam {
-                    centre: (ball.centre - looked.eye).as_vec3().to_array(),
-                    radius: ball.radius,
-                    over_its_reach_squared: 1.0 / (reach * reach).max(f32::MIN_POSITIVE),
-                    first_side,
-                    sides: count - first_side,
-                }
-                .bytes(),
-            );
-        }
-
-        if gleams.is_empty() {
-            gleams.extend(Gleam::ZEROED.bytes());
-        }
+            (first_side, count - first_side)
+        });
 
         if sides.is_empty() {
             sides.extend(Side::ZEROED.bytes());
@@ -211,18 +259,8 @@ impl Shone {
         };
 
         Self {
-            lamps: Shared::of(&written_lamps(
-                lit.iter().map(|lamp| &lamps[*lamp]),
-                looked.eye,
-                looked.exposure,
-            )),
-            gleams: Shared::of(&gleams),
+            lamplit,
             sides: Shared::of(&sides),
-            celling: Celling {
-                lamps: lit.len() as u32,
-                nearest,
-                slices_a_doubling,
-            },
             told: LampsLit {
                 lit: lit.len() as u32,
                 left_out: left_out as u32,
@@ -260,8 +298,13 @@ impl Shiner {
         pass.writes_records(skyward::bound::HARMONICS, blank)
     }
 
-    fn celled<'a>(&'a self, graph: &mut Graph<'a>, readied: &Readied, shone: &Shone) -> Records {
-        let words = shone.celling.lamps.div_ceil(LAMPS_OF_A_WORD);
+    pub(crate) fn celled<'a>(
+        &'a self,
+        graph: &mut Graph<'a>,
+        readied: &Readied,
+        lamplit: &Lamplit,
+    ) -> Records {
+        let words = lamplit.celling.lamps.div_ceil(LAMPS_OF_A_WORD);
         let tiles = readied.size.width.div_ceil(PIXELS_OF_A_CELL)
             * readied.size.height.div_ceil(PIXELS_OF_A_CELL);
         let cells = tiles + SLICES;
@@ -271,10 +314,10 @@ impl Shiner {
             cells * (words + words.div_ceil(LAMPS_OF_A_WORD)),
             BYTES_OF_A_WORD,
         );
-        let mut pass = graph.compute(&self.celled, over_groups(cells), &shone.celling.bytes());
+        let mut pass = graph.compute(&self.celled, over_groups(cells), &lamplit.celling.bytes());
 
         pass.shares(celled::bound::FRAME, &readied.frame)
-            .shares(celled::bound::GLEAMS, &shone.gleams);
+            .shares(celled::bound::GLEAMS, &lamplit.gleams);
 
         pass.writes_records(celled::bound::CELLS, blank)
     }
@@ -304,19 +347,19 @@ impl Shiner {
         (readied, maps): (&Readied, &'a Maps),
         given: &Given,
         boxes: Records,
-    ) -> Option<Picture> {
+    ) -> Option<Lit> {
         let shone = readied.shone.as_ref()?;
 
         let harmonics = self.skyward(graph, readied, given);
         let cast = self.cast(graph, (world, culler), readied, shone, boxes);
-        let cells = self.celled(graph, readied, shone);
+        let cells = self.celled(graph, readied, &shone.lamplit);
         let lampward = shone
             .mapped
             .thrown(graph, (world, culler), (readied, maps), boxes)
             .unwrap_or(given.surfaces.away);
 
         let shining = Shining {
-            celling: shone.celling,
+            celling: shone.lamplit.celling,
             shadowed: cast.is_some().into(),
             starry: (!readied.reconstructs()).into(),
         };
@@ -325,15 +368,15 @@ impl Shiner {
             |sunward| sunward.cascades.clone(),
         );
         let [nearest, near, far, farthest] = cast.unwrap_or([given.surfaces.away; CASCADES]);
-        let blank = graph.picture(readied.size, Format::FourFloats);
+        let blank = graph.picture(readied.size, readied.format_of_the_light());
 
         let mut pass = graph.compute(&self.shone, readied.size, &shining.bytes());
 
         pass.shares(shone::bound::FRAME, &readied.frame)
             .samples_with(shone::bound::REPEATED, Sampler::SmoothRepeated)
             .samples_with(shone::bound::EXACT, Sampler::ExactHeldAtTheEdge)
-            .shares(shone::bound::LAMPS, &shone.lamps)
-            .shares(shone::bound::GLEAMS, &shone.gleams)
+            .shares(shone::bound::LAMPS, &shone.lamplit.lamps)
+            .shares(shone::bound::GLEAMS, &shone.lamplit.gleams)
             .shares(shone::bound::SIDES, &shone.sides)
             .reads_records(shone::bound::CELLS, cells)
             .reads(shone::bound::LAMPWARD, lampward)
@@ -354,7 +397,11 @@ impl Shiner {
             .reads(shone::bound::FARTHEST_CASCADE, farthest);
         knows_the_heavens(&mut pass, &given.charts);
 
-        Some(pass.writes(shone::bound::LIGHT, blank))
+        Some(Lit {
+            light: pass.writes(shone::bound::LIGHT, blank),
+            harmonics,
+            cells,
+        })
     }
 }
 

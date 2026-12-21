@@ -6,7 +6,7 @@ use std::{
 
 use laurus_asset::{Role, files, links_of};
 use laurus_interface::{Picture, Words};
-use laurus_scene::{Ground, Model, Registry, Scene, Sprite, Strewn, Terrain, Tilemap};
+use laurus_scene::{Ground, Model, Particles, Registry, Scene, Sprite, Strewn, Terrain, Tilemap};
 use laurus_script::{Script, files_used_by, quoted_in};
 
 use crate::{
@@ -16,6 +16,7 @@ use crate::{
     game::Game,
     motion::Motion,
     packs::{PACKS, is_a_pack, is_cooked},
+    particles::picture_of_particles,
     project::Opened,
     roots::Roots,
     sound::Sound,
@@ -163,6 +164,9 @@ fn files_asked_for(scene: &Scene) -> BTreeSet<String> {
                 Some(tilemap.tileset),
                 Some(tilemap.normals),
                 Some(tilemap.glow),
+                entity
+                    .part::<Particles>()
+                    .map(|particles| particles.picture),
             ]
         })
         .flatten()
@@ -185,7 +189,15 @@ fn pictures_cooked_for(scene: &Scene) -> BTreeSet<(String, Role)> {
                 .part::<Tilemap>()
                 .map(|tilemap| pictures_of_a_tilemap(&tilemap).map(owned));
 
-            [ground, sprite, tilemap].into_iter().flatten().flatten()
+            let particles = entity
+                .part::<Particles>()
+                .map(|particles| owned(picture_of_particles(&particles)));
+
+            [ground, sprite, tilemap]
+                .into_iter()
+                .flatten()
+                .flatten()
+                .chain(particles)
         })
         .filter(|(file, _)| !file.is_empty())
         .collect()

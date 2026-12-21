@@ -7,6 +7,14 @@ import shared.viewed;
 
 [[vk::binding(20, 0)]] Texture2D<float4> resolved;
 [[vk::binding(21, 0)]] RWTexture2D<float4> starred;
+[[vk::binding(22, 0)]] Texture2D<float4> puffed;
+
+struct Starring
+{
+    uint behindPuffs;
+};
+
+[[vk::push_constant]] Starring starring;
 
 float openTo(int2 traced)
 {
@@ -43,7 +51,7 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
     {
         float3 along = normalize(throughPixel(at));
 
-
+        open *= starring.behindPuffs != 0 ? saturate(1.0 - puffed[uint2(clamp(traced, float2(0.0), float2(frame.size) - 1.0))].a) : 1.0;
         open *= clearOver(0.0, along, metresOfNothing(0.0, along));
         open *= frame.clouds.there != 0 ? cloudsSeenBy(traced, 0.0, along).passed : 1.0;
         light += starsSeen(along, frame.angleOfAPixel / grown.y) * open;

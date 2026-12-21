@@ -1229,7 +1229,7 @@ fn edited(
 }
 
 fn names_a_file(part: &str, field: &str) -> Option<FileKind> {
-    const NAMED: [(&str, &str, FileKind); 16] = [
+    const NAMED: [(&str, &str, FileKind); 17] = [
         ("sound", FILE, FileKind::Sound),
         (SCRIPT, FILE, FileKind::Script),
         ("picture", FILE, FileKind::Picture),
@@ -1243,6 +1243,7 @@ fn names_a_file(part: &str, field: &str) -> Option<FileKind> {
         ("sprite", "picture", FileKind::Picture),
         ("sprite", "normals", FileKind::Picture),
         ("sprite", "glow", FileKind::Picture),
+        ("particles", "picture", FileKind::Picture),
         ("tilemap", "tileset", FileKind::Picture),
         ("tilemap", "normals", FileKind::Picture),
         ("tilemap", "glow", FileKind::Picture),

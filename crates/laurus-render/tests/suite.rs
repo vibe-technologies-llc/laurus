@@ -17,6 +17,7 @@ mod many;
 mod memory;
 mod murk;
 mod overlay;
+mod particles;
 mod pattern;
 mod posing;
 mod rasterized;

@@ -1,0 +1,126 @@
+laurus = "scene"
+version = 1
+
+[sky]
+sun_height = -2.0
+sun_bearing = 250.0
+
+[wind]
+toward = 70.0
+speed = 1.2
+
+[entities.ground]
+place.at = [0.0, -0.25, 0.0]
+model.file = "models/ground.glb"
+
+[entities.crate]
+place = { at = [-1.7, 0.5, -0.9], bearing = 24.0 }
+model.file = "models/box.glb"
+
+[entities.ramp]
+place = { at = [3.4, 0.0, -4.5], bearing = 60.0 }
+model.file = "models/ramp.glb"
+
+[entities.eye]
+name = "Beside the fire"
+place = { at = [0.0, 1.5, 4.6], pitch = -5.0 }
+view = {}
+
+[entities.fire]
+name = "The fire"
+place.at = [0.0, 0.1, 0.0]
+
+[entities.light]
+parent = "fire"
+place.at = [0.0, 0.45, 0.0]
+lamp = { lumens = 900.0, kelvin = 1900.0, radius = 0.12 }
+
+[entities.flames]
+parent = "fire"
+particles = {
+    a_second = 90.0,
+    life = 1.0,
+    varies = 0.5,
+    from = "ball",
+    size = [0.5, 0.1, 0.5],
+    speed = 0.9,
+    spread = 8.0,
+    weight = -0.3,
+    drag = 1.2,
+    swirls = 0.2,
+    streaks = 0.12,
+    ripe = 0.25,
+    young_size = 0.24,
+    young_colour = [1.0, 0.55, 0.16],
+    young_opacity = 0.0,
+    young_nits = 2500.0,
+    ripe_size = 0.3,
+    ripe_colour = [1.0, 0.42, 0.08],
+    ripe_opacity = 0.4,
+    ripe_nits = 2200.0,
+    old_size = 0.08,
+    old_colour = [1.0, 0.16, 0.02],
+    old_opacity = 0.0,
+    old_nits = 800.0,
+    ragged = 1.0,
+    number = 1
+}
+
+[entities.smoke]
+parent = "fire"
+place.at = [0.0, 0.75, 0.0]
+particles = {
+    a_second = 16.0,
+    life = 7.0,
+    varies = 0.3,
+    from = "ball",
+    size = [0.25, 0.1, 0.25],
+    speed = 0.9,
+    spread = 10.0,
+    weight = -0.06,
+    drag = 0.6,
+    swirls = 0.7,
+    spin = 25.0,
+    ripe = 0.2,
+    young_size = 0.25,
+    young_colour = [0.25, 0.24, 0.23],
+    ripe_size = 0.8,
+    ripe_colour = [0.42, 0.41, 0.4],
+    ripe_opacity = 0.22,
+    old_size = 3.0,
+    old_colour = [0.5, 0.5, 0.5],
+    ragged = 0.8,
+    number = 2
+}
+
+[entities.sparks]
+parent = "fire"
+place.at = [0.0, 0.15, 0.0]
+particles = {
+    a_second = 26.0,
+    life = 2.2,
+    varies = 0.6,
+    from = "ball",
+    size = [0.3, 0.1, 0.3],
+    speed = 2.6,
+    spread = 28.0,
+    weight = -0.05,
+    drag = 1.1,
+    swirls = 0.6,
+    streaks = 0.025,
+    ripe = 0.3,
+    young_size = 0.014,
+    young_colour = [1.0, 0.5, 0.14],
+    young_opacity = 1.0,
+    young_nits = 12000.0,
+    ripe_size = 0.012,
+    ripe_colour = [1.0, 0.4, 0.08],
+    ripe_opacity = 1.0,
+    ripe_nits = 6000.0,
+    old_size = 0.006,
+    old_colour = [1.0, 0.15, 0.02],
+    old_opacity = 1.0,
+    old_nits = 0.0,
+    ragged = 0.0,
+    number = 3
+}

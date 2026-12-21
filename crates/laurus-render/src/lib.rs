@@ -24,6 +24,7 @@ mod likeness;
 mod murk;
 mod overlay;
 mod painter;
+mod particles;
 mod peeks;
 mod placings;
 mod plots;
@@ -70,6 +71,10 @@ pub use crate::{
     murk::{Form, Murk},
     overlay::{Area, Corner, Cover, Outlined, Outlines, Overlay, Piece, SheetId, Sheets, Standing},
     painter::Painter,
+    particles::{
+        Aged, Begins, Emitter, Knot, MOST_EMITTERS, MOST_KNOTS, MOST_PARTICLES, Pages,
+        ParticlesDrawn, Puffs,
+    },
     placings::Placings,
     rays::Rays,
     reconstructor::{Guide, ReconstructedBy, Unreconstructed},

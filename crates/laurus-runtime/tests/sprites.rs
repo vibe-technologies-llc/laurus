@@ -50,7 +50,11 @@ fn picture_into(path: &Path, texel: impl Fn(u32) -> [u8; 4]) {
     sized_picture_into(path, [SIDE, SIDE], |across, _| texel(across));
 }
 
-fn sized_picture_into(path: &Path, [wide, high]: [u32; 2], texel: impl Fn(u32, u32) -> [u8; 4]) {
+pub fn sized_picture_into(
+    path: &Path,
+    [wide, high]: [u32; 2],
+    texel: impl Fn(u32, u32) -> [u8; 4],
+) {
     let file = File::create(path).expect("a file");
     let mut encoder = png::Encoder::new(file, wide, high);
     let texels = (0..wide * high)

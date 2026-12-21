@@ -383,5 +383,7 @@ void computeMain(uint3 thread : SV_DispatchThreadID)
         ? throughCloudsAndFog(found, cloudsSeenBy(float2(pixel), far, along), along, fogged, fog)
         : fogged.over(found, fog);
 
-    light[pixel] = float4(sound(found, MOST_LIGHT), 1.0);
+    float4 whole = float4(sound(found, MOST_LIGHT), 1.0);
+
+    light[pixel] = shining.starry != 0 ? whole : toTheNearestHalf(whole);
 }

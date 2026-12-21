@@ -1543,6 +1543,7 @@ impl Overseer for Editor {
             );
 
             self.panels.motion.tries_on(watched.stage);
+            watched.stage.lets_particles_go(&self.bench.chosen);
             watched
                 .stage
                 .points_out(pointed_out(&self.bench, 1.0 / around.points_a_pixel));

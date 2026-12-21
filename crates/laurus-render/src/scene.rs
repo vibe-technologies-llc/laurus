@@ -7,6 +7,7 @@ use crate::{
     clouds::Clouds,
     crowd::{Crowd, Wind},
     murk::Murk,
+    particles::Emitter,
     placings::Placings,
     stillness::Stillness,
     world::MeshId,
@@ -204,6 +205,7 @@ pub struct Scene<'a> {
     pub sky: Sky,
     pub fog: Option<Fog>,
     pub murks: &'a [Murk],
+    pub emitters: &'a [Emitter],
     pub clouds: Option<Clouds>,
 }
 

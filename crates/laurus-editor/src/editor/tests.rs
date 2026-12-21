@@ -38,6 +38,7 @@ mod looks;
 mod motion;
 mod packs;
 mod panels;
+mod particles;
 mod scripts;
 mod shaping;
 mod tiles;

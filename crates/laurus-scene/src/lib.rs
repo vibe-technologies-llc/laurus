@@ -40,8 +40,8 @@ pub use crate::{
     moment::{Moment, Remembered},
     part::{Look, Part, Wrong, refusal},
     parts::{
-        Clouds, Flat, Flipbook, Fog, Ground, Lamp, Model, Murk, Place, Region, Sky, Spot, Sprite,
-        Static, Strewn, Terrain, Tilemap, View, Water, Wind,
+        Clouds, Flat, Flipbook, Fog, Ground, Lamp, Model, Murk, Particles, Place, Region, Sky,
+        Spot, Sprite, Static, Strewn, Terrain, Tilemap, View, Water, Wind,
     },
     prefab::{Amiss, Prefabs, Unfolded},
     project::{Lighting, Project, Windowed, frames_a_second, is_a_pack_name},

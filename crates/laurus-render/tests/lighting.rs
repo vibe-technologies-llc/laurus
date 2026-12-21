@@ -5,10 +5,10 @@ use laurus_color::ImageDescription;
 use laurus_core::{Besides, Coding, Corner, Grid, Sets};
 use laurus_platform::Size;
 use laurus_render::{
-    Aspect, Clouds, ColoursIn, Cone, Cut, Effort, Error, Exposure, Finish, Fog, Gpu,
-    INDEX_OF_GLASS, Inside, Lamp, Loader, Material, MeshId, Murk, Placing, Placings, Reflects,
-    Reveal, Scene, Shape, Shot, Sky, Stillness, Studio, Texels, Textured, Traced, Turns,
-    Validation, View, Wind, World,
+    Aspect, Clouds, ColoursIn, Cone, Cut, Effort, Emitter, Error, Exposure, Finish, Fog, Gpu,
+    INDEX_OF_GLASS, Inside, Lamp, Loader, Material, MeshId, Murk, ParticlesDrawn, Placing,
+    Placings, Reflects, Reveal, Scene, Shape, Shot, Sky, Stillness, Studio, Texels, Textured,
+    Traced, Turns, Validation, View, Wind, World,
 };
 
 use crate::gpu_is_skipped;
@@ -57,6 +57,8 @@ pub(crate) struct Lit {
     pub(crate) placings: Placings,
     pub(crate) fog: Option<Fog>,
     pub(crate) murks: Vec<Murk>,
+    pub(crate) emitters: Vec<Vec<Emitter>>,
+    pub(crate) particles: ParticlesDrawn,
     pub(crate) clouds: Option<Clouds>,
     size: Size,
     pub(crate) wind: Option<Wind>,
@@ -210,6 +212,8 @@ impl Lit {
             blown_a_frame: DVec2::ZERO,
             fog: None,
             murks: Vec::new(),
+            emitters: Vec::new(),
+            particles: ParticlesDrawn::default(),
             clouds: None,
             size: PICTURE,
             gpu,
@@ -261,6 +265,11 @@ impl Lit {
                     sky,
                     fog: self.fog,
                     murks: &self.murks,
+                    emitters: self
+                        .emitters
+                        .get(frame)
+                        .or(self.emitters.last())
+                        .map_or(&[], Vec::as_slice),
                     clouds: self.clouds,
                     wind: self.wind.map(|wind| Wind {
                         seconds: wind.seconds + self.seconds_a_frame * frame as f64,
@@ -275,11 +284,13 @@ impl Lit {
                 since_the_last: Duration::MAX,
                 reveals: None,
             });
-        let light = self
+        let filmed = self
             .studio
             .filmed(&self.world, shots, &ImageDescription::UNDESCRIBED)
-            .expect("frames that ran")
-            .light;
+            .expect("frames that ran");
+        let light = filmed.light;
+
+        self.particles = filmed.spent.particles;
 
         assert!(light.iter().flatten().all(|part| part.is_finite()));
 

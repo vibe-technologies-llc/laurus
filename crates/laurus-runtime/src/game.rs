@@ -55,6 +55,7 @@ use crate::{
     },
     navigation::{self, Headings, Navigates, Navigation, agents_go, tiles_are_laid},
     net,
+    particles::{self, TriedOut, particles_begin, particles_hold_still, particles_let_go},
     person::{
         CrouchStays, ON_FOOT, Person, a_person_walks_where_asked, eyes_go_down_and_up,
         eyes_look_around, on_foot, the_seat_is_taken_or_left, who_is_played_takes_the_seat,
@@ -76,7 +77,7 @@ use crate::{
     walk::{FLYING, flying},
 };
 
-const STEP: Duration = Duration::from_nanos(1_000_000_000 / 60);
+pub(crate) const STEP: Duration = Duration::from_nanos(1_000_000_000 / 60);
 const MOST_STEPS_IN_A_FRAME: usize = 8;
 const LONGEST_FRAME: Duration = Duration::from_millis(250);
 const FASTEST_PACE: f32 = 100.0;
@@ -227,6 +228,7 @@ impl Default for Game {
         Askers::listen_in(&mut world);
         world.init_resource::<HeldAt>();
         world.init_resource::<GoesOnAlone>();
+        world.init_resource::<TriedOut>();
         world.init_resource::<Navigation>();
         world.init_resource::<Headings>();
         world.init_resource::<Minds>();
@@ -301,6 +303,7 @@ impl Default for Game {
         world.resource_mut::<Scripts>().also_know(interface::VERBS);
         world.resource_mut::<Scripts>().also_know(films::VERBS);
         world.resource_mut::<Scripts>().also_know(sprites::VERBS);
+        world.resource_mut::<Scripts>().also_know(particles::VERBS);
         world.resource_mut::<Scripts>().also_know(driving::VERBS);
         world.resource_mut::<Scripts>().also_know(navigation::VERBS);
         world.resource_mut::<Scripts>().also_know(minds::VERBS);
@@ -363,7 +366,11 @@ impl Default for Game {
                 .in_set(Fixed::Decide),
         );
         fixed.add_systems(flipbooks_turn.in_set(Fixed::Step));
-        fixed.add_systems(tiles_are_laid.in_set(Fixed::Answer));
+        fixed.add_systems(
+            (tiles_are_laid, particles_let_go)
+                .chain()
+                .in_set(Fixed::Answer),
+        );
         frame.add_systems(
             (
                 rumbles_wear_off,
@@ -397,6 +404,7 @@ impl Default for Game {
             (
                 flipbooks_show,
                 everything_stands,
+                particles_begin,
                 wheels_turn,
                 the_view_follows,
                 the_interface_follows,
@@ -416,6 +424,8 @@ impl Default for Game {
                 motions_hold_still,
                 flipbooks_show,
                 everything_stands,
+                particles_begin,
+                particles_hold_still,
                 far_regions_fade,
             )
                 .chain(),

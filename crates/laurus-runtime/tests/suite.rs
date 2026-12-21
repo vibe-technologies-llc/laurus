@@ -13,6 +13,7 @@ mod murk;
 mod narrowed;
 mod pacing;
 mod packs;
+mod particles;
 mod presenting;
 mod regions;
 mod resting;

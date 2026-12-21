@@ -566,6 +566,8 @@ itself is `2d.md`).
 - **A motion is played where it stands** under its part, without a game: `Preview` is the editor's alone,
   is not written to the document, and is over when something else is chosen
   (`a_motion_is_seen_at_any_moment_without_a_word_of_the_scene_changing`).
+- **Particles play while they are chosen**, or while what they hang from is, and stand as they begin otherwise
+  (`lets_particles_go`, `particles.md`).
 - **A colour field is one control**, sunk as a number is: a swatch at its left, the three channels after it, and the
   picker opens from a press anywhere along it
   (`a_colour_field_is_one_control_that_opens_its_picker_from_anywhere_along_it`).

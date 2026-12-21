@@ -16,8 +16,9 @@ use crate::{
     glare::Glare,
     gpu::Gpu,
     heavens::{Charting, knows_the_heavens},
-    lasting::{Given, Handed, Lost, MadeWhole, Reconstruction},
+    lasting::{self, Given, Handed, Lost, MadeWhole, Reconstruction},
     overlay::Outlines,
+    particles::{Bath, Mingled, Particles},
     placings::Placings,
     rays::{Counter, Either, Tally},
     reconstructor::{Guide, ReconstructedBy},
@@ -52,6 +53,7 @@ pub struct Painter {
     found: Compute,
     reconstruction: Reconstruction,
     shiner: Shiner,
+    particles: Particles,
     glare: Glare,
     revealer: Revealer,
     counter: Counter,
@@ -145,6 +147,7 @@ impl Painter {
             found: Compute::new(device, &found::PROGRAM, &found::COMPUTE_MAIN)?,
             reconstruction: Reconstruction::new(gpu)?,
             shiner: Shiner::new(gpu)?,
+            particles: Particles::new(gpu)?,
             glare: Glare::new(gpu)?,
             revealer: Revealer::new(gpu)?,
             counter: Counter::new(gpu)?,
@@ -458,6 +461,7 @@ impl Painter {
             charts,
             metered: graph.picture_left_in(&eye.metered, ONE_NUMBER, Format::FourFloats),
             seen,
+            puffed: None,
         };
 
         let shone = self.shiner.shone(
@@ -468,9 +472,42 @@ impl Painter {
             stands.boxes,
         );
 
+        let lamplit = readied
+            .lamplit
+            .as_ref()
+            .or_else(|| readied.shone.as_ref().map(|shone| &shone.lamplit));
+        let laid = lamplit.and_then(|lamplit| {
+            self.particles.laid(
+                graph,
+                (world, &eye.adrift, &self.shiner),
+                readied,
+                &given,
+                &Bath {
+                    lamplit,
+                    sky: shone.map(|shone| shone.harmonics),
+                    cells: shone.map(|shone| shone.cells),
+                },
+            )
+        });
+        let over = lasting::Over {
+            particles: &self.particles,
+            laid,
+        };
+
         let mut tally = Tally::not_counting();
 
         let (light, reference, live, handed) = if let Some(shone) = shone {
+            let Mingled {
+                light: shone,
+                given,
+            } = self.particles.mingled(
+                graph,
+                readied,
+                &given,
+                (shone.light, readied.format_of_the_light()),
+                laid,
+            );
+
             if readied.reconstructs() {
                 let (resolved, handed) =
                     self.reconstruction
@@ -496,9 +533,14 @@ impl Painter {
                 .counter
                 .begins(graph, readied.size, readied.counts_rays);
 
-            let found =
-                self.reconstruction
-                    .of(graph, world, &eye.lasting, readied, &given, &mut tally);
+            let found = self.reconstruction.of(
+                graph,
+                world,
+                &eye.lasting,
+                readied,
+                (&given, over),
+                &mut tally,
+            );
             let settled = self.settled(graph, eye, readied, found.live.fresh);
 
             let eased = self.reconstruction.eased(
@@ -516,6 +558,16 @@ impl Painter {
                 .begins(graph, readied.size, readied.counts_rays);
 
             let light = self.traced(graph, world, readied, &given, &mut tally);
+            let light = self
+                .particles
+                .mingled(
+                    graph,
+                    readied,
+                    &given,
+                    (light, readied.format_of_the_light()),
+                    laid,
+                )
+                .light;
 
             let mean = self.settled(graph, eye, readied, light).mean;
 

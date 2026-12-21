@@ -75,10 +75,36 @@ struct Rowed {
 }
 
 pub fn glyph_of(written: &Written) -> Icon {
-    const FIRST_SAID: [&str; 28] = [
-        "style", "view", "spot", "lamp", "walker", "person", "terrain", "tilemap", "sprite",
-        "water", "strewn", "ground", "region", "video", "button", "words", "picture", "panel",
-        "label", "model", "sound", "murk", "solid", "body", "hinge", "rope", "script", "motion",
+    const FIRST_SAID: [&str; 29] = [
+        "style",
+        "view",
+        "spot",
+        "lamp",
+        "walker",
+        "person",
+        "terrain",
+        "tilemap",
+        "sprite",
+        "water",
+        "strewn",
+        "ground",
+        "region",
+        "video",
+        "button",
+        "words",
+        "picture",
+        "panel",
+        "label",
+        "model",
+        "sound",
+        "murk",
+        "particles",
+        "solid",
+        "body",
+        "hinge",
+        "rope",
+        "script",
+        "motion",
     ];
 
     FIRST_SAID
@@ -656,13 +682,19 @@ fn hangs(bench: &mut Bench, hung: &BTreeSet<Id>, from: Option<&Id>) {
 }
 
 pub fn add_menu(ui: &mut Ui, bench: &mut Bench) {
-    const KINDS: [(&str, &str, &[&str], Icon); 9] = [
+    const KINDS: [(&str, &str, &[&str], Icon); 10] = [
         ("Empty", "entity", &[], Icon::Entity),
         ("Lamp", "lamp", &["lamp"], Icon::Lamp),
         ("Spotlight", "spotlight", &["lamp", "spot"], Icon::Spot),
         ("View", "view", &["view"], Icon::Camera),
         ("Solid box", "solid", &["solid"], Icon::Solid),
-        ("Smoke or mist", "murk", &["murk"], Icon::Fog),
+        ("Mist", "murk", &["murk"], Icon::Fog),
+        (
+            "Smoke, fire or dust",
+            "particles",
+            &["particles"],
+            Icon::Fire,
+        ),
         ("Sound", "sound", &["sound"], Icon::Sound),
         ("Script", "script", &["script"], Icon::Script),
         ("Person", "person", &["walker", "person"], Icon::Person),

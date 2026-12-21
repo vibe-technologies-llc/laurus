@@ -76,6 +76,7 @@ mod ragdolls;
 
 #[cfg(target_os = "linux")]
 mod acoustics;
+mod particles;
 #[cfg(target_os = "linux")]
 mod preferences;
 #[cfg(target_os = "linux")]

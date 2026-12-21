@@ -72,6 +72,7 @@ spot = { inner = 20.0, outer = 45.0 }
 - **A `murk` is fog in a place of its own**, an entity's: a `shape` (`box` or `ball`) of a `size`, with fog's `visibility`,
   `colour` and `forward`, which `thins_over` so many metres at its edges. It turns, moves and grows with its entity
   (`murk_a_scene_asks_for_stands_where_its_entity_does_and_as_large_as_it`).
+- **`particles` are smoke, fire, sparks and dust let go where an entity stands** (`particles.md`).
 - **`static` says a thing never moves** (`Static`): it is lit as still, which is what a cache of bounced light is made of.
   Unsaid, it moves, so a scene from before it is as it was. One that is posed, or hangs from a `body` however far up, is
   lit as what moves, and that is said in the log once (`what_says_it_is_static_stands_still_unless_it_is_posed_or_hangs_from_a_body`);
@@ -475,7 +476,7 @@ session has one: a capture, a stage played by itself and a `Scenario` are told h
 `Stage::open` (`laurus-runtime`) reads the file, imports its models through the library
 (`asset.md`), textures read several at a time, loads materials and meshes into the renderer's
 `World`, and spawns the entities into the `Game` it was given. After each frame of the game
-`gather` turns what stands in it into the placings, lamps, sky, clouds and fog the renderer is fed; the
+`gather` turns what stands in it into the placings, lamps, sky, clouds, fog and particles the renderer is fed; the
 renderer never sees an entity, only a number (`whose`) by which what is pointed at is found again.
 
 - **Only what changed is placed anew** (`Placed`, `placed.rs`): a model keeps its slots in the renderer's `Placings`

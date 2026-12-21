@@ -106,6 +106,7 @@ mod here {
             culled,
             rays,
             lamps,
+            particles,
             account: _,
         } = spent;
         let whole = timed.iter().map(|one| one.took).sum::<Duration>();
@@ -144,6 +145,13 @@ mod here {
                 lamps.waiting,
                 lamps.left_out,
                 lamps.maps_drawn
+            );
+        }
+
+        if particles.particles > 0 {
+            println!(
+                "{:>12} {:>7} of {} emitters and {} left out",
+                "particles", particles.particles, particles.emitters, particles.left_out
             );
         }
 
