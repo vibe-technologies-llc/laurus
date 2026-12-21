@@ -1,4 +1,4 @@
-use crate::value::Kind;
+use crate::{clips::MOST_FRAMES, value::Kind};
 
 const WHOLE_TURNS: Kind = Kind::number(-360.0, 360.0, "°");
 const LIGHT_OF_A_BODY: Kind = Kind::number(1000.0, 40_000.0, "K");
@@ -7,6 +7,8 @@ const STOPS: Kind = Kind::number(-64.0, 64.0, "stops");
 const SHARE: Kind = Kind::number(0.0, 1.0, "");
 const LAYERS: Kind = Kind::number(-1000.0, 1000.0, "");
 const NITS: Kind = Kind::number(0.0, 1e9, "nt");
+const FRAMES_A_SIDE: Kind = Kind::number(1.0, 32.0, "");
+const FRAME: Kind = Kind::number(0.0, (MOST_FRAMES - 1) as f64, "");
 const BOX: &str = "box";
 const BALL: &str = "ball";
 
@@ -206,6 +208,19 @@ crate::part! {
         tint: [f32; 3] = [1.0; 3], Kind::Colour;
         layer: i32 = 0, LAYERS;
         nearest: bool = false, Kind::Flag;
+        columns: u32 = 1, FRAMES_A_SIDE;
+        rows: u32 = 1, FRAMES_A_SIDE;
+        frame: u32 = 0, FRAME;
+    }
+}
+
+crate::part! {
+    "flipbook" => Flipbook {
+        clips: String = String::new(), Kind::Text;
+        clip: String = String::new(), Kind::Text;
+        plays: bool = true, Kind::Flag;
+        seconds: f32 = 0.0, Kind::number(0.0, 1e6, "s");
+        next: String = String::new(), Kind::Text;
     }
 }
 

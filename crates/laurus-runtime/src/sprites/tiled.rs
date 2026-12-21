@@ -121,38 +121,48 @@ pub fn chunk_at(metres: f32, [across, down]: [u32; 2]) -> Vec3 {
     Vec3::new(across as f32 * side, -(down as f32) * side, 0.0)
 }
 
-pub fn levels_keeping_tiles_apart(pixels: u32, [wide, high]: [u32; 2], levels: usize) -> usize {
+pub fn levels_keeping_tiles_apart(
+    [across, down]: [u32; 2],
+    [wide, high]: [u32; 2],
+    levels: usize,
+) -> usize {
     let keeps_apart = |level: usize| {
         let step = 1_u32.checked_shl(level as u32).unwrap_or(0);
 
         step != 0
-            && [pixels, wide, high]
+            && [across, down, wide, high]
                 .iter()
                 .all(|side| side.is_multiple_of(step))
-            && pixels / step >= LEAST_TEXELS_ACROSS_A_TILE
+            && across.min(down) / step >= LEAST_TEXELS_ACROSS_A_TILE
     };
 
     1 + (1..levels).take_while(|level| keeps_apart(*level)).count()
 }
 
+pub fn texels_inset(nearest: bool, levels: usize) -> f32 {
+    if nearest {
+        2.0_f32.powi(levels.saturating_sub(1) as i32) * COARSEST_TEXELS_INSET_WHEN_NEAREST
+    } else {
+        TEXELS_INSET_WHEN_SMOOTH
+    }
+}
+
 impl Tileset {
-    pub const fn smooth(wide: u32, high: u32, pixels: u32) -> Self {
+    pub fn smooth(wide: u32, high: u32, pixels: u32) -> Self {
         Self {
             wide,
             high,
             pixels,
-            inset: TEXELS_INSET_WHEN_SMOOTH,
+            inset: texels_inset(false, 1),
         }
     }
 
     pub fn nearest(wide: u32, high: u32, pixels: u32, levels: usize) -> Self {
-        let coarsest = levels.saturating_sub(1) as i32;
-
         Self {
             wide,
             high,
             pixels,
-            inset: 2.0_f32.powi(coarsest) * COARSEST_TEXELS_INSET_WHEN_NEAREST,
+            inset: texels_inset(true, levels),
         }
     }
 
@@ -236,14 +246,22 @@ pub fn cut(tiles: &Tiles, metres: f32, tileset: Tileset, [across, down]: [u32; 2
     (!cut.indices.is_empty()).then_some(cut)
 }
 
-pub fn quad(flips: [bool; 2]) -> (Grid, Vec<u8>) {
+pub fn quad(flips: [bool; 2], [from, to]: [[f32; 2]; 2]) -> (Grid, Vec<u8>) {
     let grid = Grid {
         centre: [0.0; 3],
         half: 0.5,
     };
     let [across, up] = flips;
-    let [left, right] = if across { [1.0, 0.0] } else { [0.0, 1.0] };
-    let [top, bottom] = if up { [1.0, 0.0] } else { [0.0, 1.0] };
+    let [left, right] = if across {
+        [to[0], from[0]]
+    } else {
+        [from[0], to[0]]
+    };
+    let [top, bottom] = if up {
+        [to[1], from[1]]
+    } else {
+        [from[1], to[1]]
+    };
 
     let tangent = [
         if across { -1.0 } else { 1.0 },

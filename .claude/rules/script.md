@@ -58,7 +58,8 @@ fn each_frame(seconds) {
   and a function over the world. The engine's own are
   `VERBS` of `laurus-script` and of `laurus-runtime`, beside what they act on (`clips` and `lasts` in
   `motion.rs`, with `value`, `set_value` and `trigger` for a graph's values and `play_over`, which makes a child that
-  plays a clip over a model and leaves once it ends, so it counts as one made); a plugin adds its own through `Game::verbs`.
+  plays a clip over a model and leaves once it ends, so it counts as one made, and `play_frames` and `frame_of` in
+  `flipbooks.rs` for a sprite's sheet, `2d.md`); a plugin adds its own through `Game::verbs`.
   What is given is checked against `Takes` before the function sees it, what it gives against `Gives` after
   (`a_verb_that_gives_what_it_did_not_say_is_refused`), and what a verb will not do is a `Refusal`, which a
   script can `catch`.

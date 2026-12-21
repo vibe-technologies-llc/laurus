@@ -57,6 +57,7 @@ use crate::{
     screen::{WINDOW, of_the_window},
     scripts::scripting,
     sound::Sound,
+    sprites::{self, flipbooks_show, flipbooks_turn},
     verbs::{PointerHeldBy, SCRIPTED, VERBS, scripts_feel_what_touches},
     walk::{FLYING, flying},
 };
@@ -256,6 +257,7 @@ impl Default for Game {
         world.resource_mut::<Scripts>().also_know(motion::VERBS);
         world.resource_mut::<Scripts>().also_know(interface::VERBS);
         world.resource_mut::<Scripts>().also_know(films::VERBS);
+        world.resource_mut::<Scripts>().also_know(sprites::VERBS);
         frame.configure_sets(
             (
                 Phase::Sense,
@@ -294,6 +296,7 @@ impl Default for Game {
                 .in_set(Fixed::Collide),
         );
         fixed.add_systems(a_person_walks_where_asked.in_set(Fixed::Decide));
+        fixed.add_systems(flipbooks_turn.in_set(Fixed::Step));
         frame.add_systems(
             (
                 rumbles_wear_off,
@@ -319,6 +322,7 @@ impl Default for Game {
         );
         frame.add_systems(
             (
+                flipbooks_show,
                 everything_stands,
                 the_interface_follows,
                 the_interface_eases,
@@ -327,7 +331,15 @@ impl Default for Game {
                 .in_set(Phase::Settle),
         );
         frame.add_systems(motions_go_on.in_set(Moving));
-        still.add_systems((motions_hold_still, everything_stands, far_regions_fade).chain());
+        still.add_systems(
+            (
+                motions_hold_still,
+                flipbooks_show,
+                everything_stands,
+                far_regions_fade,
+            )
+                .chain(),
+        );
 
         Self {
             world,

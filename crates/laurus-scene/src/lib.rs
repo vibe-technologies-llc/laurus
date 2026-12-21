@@ -1,5 +1,6 @@
 mod changed;
 mod changes;
+mod clips;
 mod clock;
 mod elsewhere;
 mod error;
@@ -26,6 +27,7 @@ pub use bevy_ecs as ecs;
 pub use crate::{
     changed::Rows,
     changes::Changes,
+    clips::{Clip, Clips, LEAST_FRAMES_A_SECOND, MOST_CLIPS, MOST_FRAMES, MOST_FRAMES_A_SECOND},
     clock::Clock,
     elsewhere::{Elsewhere, Found},
     error::{Error, Result},
@@ -35,8 +37,8 @@ pub use crate::{
     moment::{Moment, Remembered},
     part::{Part, Wrong, refusal},
     parts::{
-        Clouds, Flat, Fog, Ground, Lamp, Model, Murk, Place, Region, Sky, Spot, Sprite, Static,
-        Strewn, Terrain, Tilemap, View, Water, Wind,
+        Clouds, Flat, Flipbook, Fog, Ground, Lamp, Model, Murk, Place, Region, Sky, Spot, Sprite,
+        Static, Strewn, Terrain, Tilemap, View, Water, Wind,
     },
     prefab::{Amiss, Prefabs, Unfolded},
     project::{Lighting, Project, Windowed, frames_a_second, is_a_pack_name},

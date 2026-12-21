@@ -3,13 +3,16 @@ use laurus_core::BYTES_OF_A_CORNER;
 use laurus_scene::{Sprite, Standing, Tiles};
 
 use super::{
-    HELD_BEYOND_THE_EDGES, PLACED_BEYOND_THE_EDGES, reach_of_a_sprite, size_of_a_sprite,
-    sprite_placed,
+    HELD_BEYOND_THE_EDGES, PLACED_BEYOND_THE_EDGES, reach_of_a_sprite,
+    sheet::Sheet,
+    size_of_a_sprite, sprite_placed,
     tiled::{
         Chunks, LEAST_TEXELS_ACROSS_A_TILE, TILES_A_CHUNK, Tileset, cut,
         levels_keeping_tiles_apart, quad,
     },
 };
+
+const WHOLE: [[f32; 2]; 2] = [[0.0, 0.0], [1.0, 1.0]];
 
 fn a_map(wide: usize, high: usize) -> Tiles {
     let row = vec!["1"; wide].join(" ");
@@ -132,7 +135,7 @@ fn a_chunk_is_two_triangles_a_tile_and_says_which_tiles_its_set_lacks() {
 #[test]
 fn a_flipped_sprite_reads_its_picture_mirrored_and_its_relief_the_same_way_up() {
     for flips in [[false, false], [true, false], [false, true], [true, true]] {
-        let (grid, corners) = quad(flips);
+        let (grid, corners) = quad(flips, WHOLE);
 
         let corners: Vec<_> = corners
             .as_chunks::<BYTES_OF_A_CORNER>()
@@ -206,11 +209,11 @@ fn a_sprite_without_a_size_takes_its_pictures_proportions_from_the_side_it_says(
 
 #[test]
 fn a_tileset_read_nearest_keeps_only_the_levels_whose_texels_never_cross_a_tile() {
-    let kept = levels_keeping_tiles_apart(16, [64, 32], 7);
-    let odd = levels_keeping_tiles_apart(16, [48, 40], 6);
-    let few = levels_keeping_tiles_apart(16, [64, 32], 2);
-    let uneven = levels_keeping_tiles_apart(16, [34, 32], 6);
-    let small = levels_keeping_tiles_apart(LEAST_TEXELS_ACROSS_A_TILE, [8, 8], 4);
+    let kept = levels_keeping_tiles_apart([16; 2], [64, 32], 7);
+    let odd = levels_keeping_tiles_apart([16; 2], [48, 40], 6);
+    let few = levels_keeping_tiles_apart([16; 2], [64, 32], 2);
+    let uneven = levels_keeping_tiles_apart([16; 2], [34, 32], 6);
+    let small = levels_keeping_tiles_apart([LEAST_TEXELS_ACROSS_A_TILE; 2], [8, 8], 4);
 
     assert_eq!(kept, 3);
     assert_eq!(16 >> (kept - 1), LEAST_TEXELS_ACROSS_A_TILE);
@@ -224,7 +227,7 @@ fn a_tileset_read_nearest_keeps_only_the_levels_whose_texels_never_cross_a_tile(
 fn a_tile_read_nearest_is_inset_by_a_share_of_its_coarsest_texel_and_never_reaches_its_neighbour() {
     let tiles = Tiles::read("0 1\n2 3\n").expect("a grid");
     let smooth = Tileset::smooth(32, 32, 16);
-    let nearest = Tileset::nearest(32, 32, 16, levels_keeping_tiles_apart(16, [32, 32], 6));
+    let nearest = Tileset::nearest(32, 32, 16, levels_keeping_tiles_apart([16; 2], [32, 32], 6));
 
     let reads = |tileset: Tileset| {
         let chunk = cut(&tiles, 1.0, tileset, [0, 0]).expect("a chunk");
@@ -260,4 +263,37 @@ fn a_tile_read_nearest_is_inset_by_a_share_of_its_coarsest_texel_and_never_reach
         inset(&nearest)
     );
     assert!(inset(&nearest) < 0.1, "{}", inset(&nearest));
+}
+
+#[test]
+fn a_frame_of_a_sheet_reads_its_own_square_inset_from_its_neighbours_and_a_lone_picture_reads_all()
+{
+    let sheet = Sheet::of(&Sprite {
+        columns: 4,
+        rows: 2,
+        ..Sprite::default()
+    });
+    let alone = Sheet::of(&Sprite::default());
+
+    let [from, to] = sheet.corners_of(5, [64, 32], 0.5);
+    let texels = |[across, down]: [f32; 2]| [across * 64.0, down * 32.0];
+
+    assert_eq!(sheet.frames(), 8);
+    assert_eq!(sheet.frame([64, 32]), Some([16, 16]));
+    assert_eq!(sheet.frame([66, 32]), None);
+    assert_eq!(texels(from), [16.5, 16.5]);
+    assert_eq!(texels(to), [31.5, 31.5]);
+    assert_eq!(alone.corners_of(0, [64, 32], 0.5), WHOLE);
+    assert!((sheet.proportions(2.0) - 1.0).abs() < 1e-6);
+}
+
+#[test]
+fn a_sheet_of_pixel_art_keeps_only_the_levels_in_which_a_frame_is_whole() {
+    let tall = levels_keeping_tiles_apart([16, 32], [64, 64], 7);
+    let narrow = levels_keeping_tiles_apart([8, 32], [64, 64], 7);
+    let wide = levels_keeping_tiles_apart([12, 16], [48, 32], 7);
+
+    assert_eq!(tall, 3);
+    assert_eq!(narrow, 2);
+    assert_eq!(wide, 2);
 }

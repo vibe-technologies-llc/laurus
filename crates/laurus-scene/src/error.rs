@@ -75,6 +75,33 @@ pub enum Error {
     },
     #[error("a tilemap holds more than {most} tiles")]
     TooManyTiles { most: usize },
+    #[error(
+        "line {line} of a flipbook is no clip: a name, its frames as 0-7, a rate and maybe once are"
+    )]
+    NotAClip { line: usize },
+    #[error(
+        "{word} in line {line} of a flipbook is no run of frames: two numbers below {most} as 0-7 are"
+    )]
+    NotFrames {
+        line: usize,
+        word: String,
+        most: u32,
+    },
+    #[error(
+        "{word} in line {line} of a flipbook is no rate: frames a second from {least} to {most} are"
+    )]
+    NotARate {
+        line: usize,
+        word: String,
+        least: f32,
+        most: f32,
+    },
+    #[error("{word} ends line {line} of a flipbook, where only once may")]
+    NotOnce { line: usize, word: String },
+    #[error("a flipbook has two clips called {name}")]
+    ClipTwice { name: String },
+    #[error("a flipbook holds more than {most} clips")]
+    TooManyClips { most: usize },
     #[error("two parts are called {part}")]
     RegisteredTwice { part: &'static str },
 }

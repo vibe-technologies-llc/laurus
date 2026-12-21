@@ -3,10 +3,11 @@ use toml::Table;
 
 use super::{Scene, Written};
 use crate::{
+    clips::Clips,
     error::Error,
     id::{Id, Known},
     part::{Part, Wrong},
-    parts::{Flat, Fog, Lamp, Model, Place, Spot, Sprite, Static, Tilemap, View},
+    parts::{Flat, Flipbook, Fog, Lamp, Model, Place, Spot, Sprite, Static, Tilemap, View},
     registry::Registry,
     tiles::Tiles,
     value::{Kind, Refused, Value},
@@ -479,6 +480,62 @@ fn a_flat_scene_its_sprites_and_tilemaps_go_through_a_world_and_back_to_the_same
     assert_eq!((tiles.wide(), tiles.high()), (4, 2));
     assert_eq!([tiles.at(3, 0), tiles.at(2, 1)], [Some(2), None]);
     assert!(written.contains("0 1 1 2\n. 4 . 5\n"), "{written}");
+}
+
+const SHEET: &str = r#"
+    laurus = "scene"
+    version = 1
+
+    [flat]
+
+    [entities.keeper]
+    sprite = { picture = "keeper.png", nearest = true, columns = 4, rows = 2, frame = 5 }
+    flipbook = { clips = """
+waves 0-3 6
+stands 7-4 3 once
+""", clip = "stands", plays = false, seconds = 0.5, next = "waves" }
+"#;
+
+#[test]
+fn a_sheet_and_its_flipbook_go_through_a_world_and_back_to_the_same_text() {
+    let registry = Registry::default();
+    let scene = Scene::read(SHEET, &registry).expect("a scene");
+    let mut world = World::new();
+
+    world.init_resource::<Known>();
+    scene.spawned(&mut world, &registry).expect("entities");
+
+    let back = Scene::of(&mut world, &registry);
+    let written = back.written(&registry);
+    let again = Scene::read(&written, &registry).expect("a scene");
+
+    let keeper = &again.entities[&id("keeper")];
+    let sprite: Sprite = keeper.part().expect("a sprite");
+    let flipbook: Flipbook = keeper.part().expect("a flipbook");
+    let clips = Clips::of(&flipbook).expect("clips");
+
+    assert_eq!(again, back);
+    assert_eq!((sprite.columns, sprite.rows, sprite.frame), (4, 2, 5));
+    assert_eq!(
+        (
+            flipbook.clip.as_str(),
+            flipbook.plays,
+            flipbook.next.as_str()
+        ),
+        ("stands", false, "waves")
+    );
+    assert_eq!(
+        clips.named("stands").map(|clip| clip.frame_at(0.5)),
+        Some(6)
+    );
+    assert!(matches!(
+        Scene::read(&SHEET.replace("columns = 4", "columns = 33"), &registry),
+        Err(Error::Wrong { part: "sprite", .. })
+    ));
+    assert!(matches!(
+        Scene::read(&SHEET.replace("frame = 5", "frame = 1024"), &registry),
+        Err(Error::Wrong { part: "sprite", .. })
+    ));
 }
 
 #[test]

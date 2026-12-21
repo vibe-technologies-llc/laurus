@@ -362,3 +362,127 @@ fn a_tileset_of_pixel_art_seen_from_afar_never_bleeds_a_tile_into_its_neighbour(
 
     assert_eq!(gpu.complaints().heard, 0, "{:?}", gpu.complaints().kept);
 }
+
+const SHEET: &str = r#"
+laurus = "scene"
+version = 1
+
+[flat]
+high = 4.0
+
+[sky]
+sun_height = 45.0
+sun_bearing = 180.0
+
+[entities.wall]
+place.at = [0.0, 0.0, -1.0]
+sprite = { picture = "black.png", wide = 8.0, high = 6.0 }
+
+[entities.nearest]
+place.at = [-1.5, 1.0, 0.0]
+sprite = { picture = "sheet.png", wide = 1.5, high = 1.5, nearest = true, columns = 4, frame = 1 }
+
+[entities.smooth]
+place.at = [1.5, 1.0, 0.0]
+sprite = { picture = "sheet.png", wide = 1.5, high = 1.5, columns = 4, frame = 1 }
+
+[entities.alone]
+place.at = [1.5, -1.0, 0.0]
+sprite = { picture = "green.png", wide = 1.5, high = 1.5 }
+
+FAR
+
+[entities.looking]
+name = "looking"
+place = {}
+view = {}
+"#;
+
+const FRAMES_OF_THE_SHEET: u32 = 4;
+const GREEN: [u8; 4] = [0, 220, 0, 255];
+const RED: [u8; 4] = [220, 0, 0, 255];
+const FAR_ACROSS: usize = 48;
+const METRES_OF_ONE_FAR: f64 = 0.03125;
+
+fn far_off() -> String {
+    (0..FAR_ACROSS * FAR_ACROSS)
+        .map(|at| {
+            let [across, down] = [at % FAR_ACROSS, at / FAR_ACROSS].map(|side| side as f64);
+
+            format!(
+                "[entities.far-{at}]\nplace.at = [{}, {}, 0.0]\nsprite = {{ picture = \"sheet.png\", wide = {METRES_OF_ONE_FAR}, high = {METRES_OF_ONE_FAR}, nearest = true, columns = 4, frame = 1 }}\n",
+                -2.25 + (across + 0.5) * METRES_OF_ONE_FAR,
+                -1.75 + (down + 0.5) * METRES_OF_ONE_FAR,
+            )
+        })
+        .collect()
+}
+
+fn red_in_green(pixels: &[u8], across: [f64; 2], up: [f64; 2]) -> (f64, f64) {
+    let [red, green, _] = channels_over(pixels, across, up);
+
+    (red / green.max(1.0), green)
+}
+
+#[test]
+fn a_sprite_shows_its_frame_of_a_sheet_and_none_of_its_neighbours_under_either_lighting() {
+    if gpu_is_skipped() {
+        return;
+    }
+
+    let scratch = Scratch::with_a_scene();
+    let gpu = gpu();
+    let into = scratch.path("shown.png");
+
+    sized_picture_into(
+        &scratch.path("sheet.png"),
+        [SIDE * FRAMES_OF_THE_SHEET, SIDE],
+        |across, _| {
+            if across / SIDE == 1 { GREEN } else { RED }
+        },
+    );
+    picture_into(&scratch.path("black.png"), |_| [0, 0, 0, 255]);
+    picture_into(&scratch.path("green.png"), |_| GREEN);
+    fs::write(scratch.path("scene.toml"), SHEET.replace("FAR", &far_off())).expect("a scene");
+
+    let mut stage = Stage::open(
+        &gpu,
+        &scratch.path("scene.toml"),
+        &scratch.folders(),
+        Game::default(),
+    )
+    .expect("a scene");
+
+    for lighting in [Lighting::Traced, Lighting::Rasterized] {
+        stage.lit_by(Some(lighting));
+
+        captured(&gpu, &mut stage, &capture_of(&into)).expect("a capture");
+
+        let (_, pixels) = shown(&into);
+        let (alone, _) = red_in_green(&pixels, [1.0, 2.0], [-1.5, -0.5]);
+        let edges_of = |left: f64| [[left, left + 0.1], [left + 1.4, left + 1.5]];
+        let shown = [
+            ("nearest", edges_of(-2.25), [0.4, 1.6]),
+            ("smooth", edges_of(0.75), [0.4, 1.6]),
+            ("far", [[-2.1, -1.5], [-1.5, -0.9]], [-1.6, -0.4]),
+        ];
+
+        for (which, edges, up) in shown {
+            for across in edges {
+                let (red, green) = red_in_green(&pixels, across, up);
+
+                assert!(
+                    green > 30.0,
+                    "{lighting:?}: {which} shows only {green} of green"
+                );
+                assert!(
+                    red - alone < 0.02,
+                    "{lighting:?}: {which} took {} of its green in red from the frames beside it",
+                    red - alone
+                );
+            }
+        }
+    }
+
+    assert_eq!(gpu.complaints().heard, 0, "{:?}", gpu.complaints().kept);
+}

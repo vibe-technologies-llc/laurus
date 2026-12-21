@@ -360,9 +360,8 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 ## 2D
 
 - [L] **A 2D mode, further.** A flat scene with sprites and tilemaps, seen straight on, lit both ways and placed and
-  moved in the editor's plane, with pixel art read nearest and sprites sized by their pictures, is built (`2d.md`).
-  Left: physics in a plane, bodies and the walk held to it; painting tiles in the editor from a palette of the set; flat
-  shapes; sprites played from sheets of frames; fog, murk and clouds measured from the plane rather than from the far
-  eye; sprites followed by their ticks as models are, not looked at every frame; and a view that keeps a height of its
-  own.
+  moved in the editor's plane, with pixel art read nearest, sprites sized by their pictures, played from sheets of
+  frames and followed by their ticks, is built (`2d.md`). Left: physics in a plane, bodies and the walk held to it;
+  painting tiles in the editor from a palette of the set; flat shapes; fog, murk and clouds measured from the plane
+  rather than from the far eye; and a view that keeps a height of its own.
 

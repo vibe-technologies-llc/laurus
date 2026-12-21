@@ -111,3 +111,23 @@ lamp = { lumens = 3000.0, kelvin = 2000.0, radius = 0.05 }
 [entities.yard]
 place.at = [0.0, -1.0, 0.0]
 view.rank = 1
+
+[entities.keeper]
+place.at = [3.3, -4.0, 0.3]
+sprite = {
+    picture = "yard/keeper.png",
+    normals = "yard/keeper-normals.png",
+    high = 1.3,
+    pivot_up = 0.0,
+    layer = 2,
+    nearest = true,
+    columns = 4,
+    rows = 2
+}
+flipbook = {
+    clips = """
+waves 0-3 6
+stands 4-7 3
+""",
+    clip = "waves"
+}

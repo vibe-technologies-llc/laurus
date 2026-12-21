@@ -53,6 +53,7 @@ pub enum Refuses {
     NotConnected,
     NoSuchCurve,
     NoSuchValue,
+    NoSuchClip,
 }
 
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
@@ -103,6 +104,8 @@ pub enum Refusal {
     GaveOtherwise { verb: &'static str, gives: Gives },
     #[error("nothing below it is a value called {name}")]
     NoSuchValue { name: String },
+    #[error("its flipbook has no clip called {name}, or its clips make no sense")]
+    NoSuchClip { name: String },
 }
 
 #[derive(Clone, Copy)]
@@ -218,6 +221,7 @@ impl fmt::Display for Refuses {
             Self::NotConnected => "when this game neither hosts nor has joined one",
             Self::NoSuchCurve => "when the curve is none of linear, in, out and in-out",
             Self::NoSuchValue => "when nothing below the entity is a value of that name",
+            Self::NoSuchClip => "when the entity's flipbook has no clip of that name",
         })
     }
 }
@@ -248,6 +252,7 @@ impl Refusal {
             Self::NotConnected => Refuses::NotConnected,
             Self::NoSuchCurve { .. } => Refuses::NoSuchCurve,
             Self::NoSuchValue { .. } => Refuses::NoSuchValue,
+            Self::NoSuchClip { .. } => Refuses::NoSuchClip,
         })
     }
 }

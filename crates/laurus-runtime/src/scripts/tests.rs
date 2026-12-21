@@ -18,7 +18,7 @@ use laurus_script::{
 
 use crate::{
     course, films, game::Game, interface, motion, net, players, prefabs::PrefabFiles, roots::Roots,
-    verbs,
+    sprites, verbs,
 };
 
 const A_SIXTIETH: Duration = Duration::from_nanos(1_000_000_000 / 60 + 1);
@@ -387,6 +387,7 @@ fn the_description_lists_every_verb_the_runtime_registers() {
         motion::VERBS,
         interface::VERBS,
         films::VERBS,
+        sprites::VERBS,
     ]
     .into_iter()
     .flat_map(known)

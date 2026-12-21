@@ -1,3 +1,6 @@
+mod flipbooks;
+mod followed;
+mod sheet;
 #[cfg(test)]
 mod tests;
 mod tiled;
@@ -10,7 +13,11 @@ use std::{
     thread::{Builder, JoinHandle},
 };
 
-use bevy_ecs::{entity::Entity, query::Without, world::World as Entities};
+use bevy_ecs::{
+    entity::{Entity, EntityHashMap},
+    query::Without,
+    world::World as Entities,
+};
 use glam::{DVec3, Mat3, Vec2, Vec3};
 use laurus_asset::{Library, Role, Texture, Wanted};
 use laurus_core::{Besides, Filter};
@@ -22,14 +29,22 @@ use laurus_render::{
 use laurus_scene::{Sprite, Standing, Tilemap, Tiles};
 use parking_lot::Mutex;
 
-pub use crate::sprites::tiled::Seen;
+pub use crate::sprites::{
+    flipbooks::{VERBS, flipbooks_show, flipbooks_turn},
+    followed::Followed,
+    tiled::Seen,
+};
 use crate::{
     error::{Error, Result},
     hands::SOON,
     regions::Afar,
     roots::Roots,
-    sprites::tiled::{
-        Chunks, Tileset, chunk_at, cut, levels_keeping_tiles_apart, quad, two_triangles,
+    sprites::{
+        sheet::Sheet,
+        tiled::{
+            Chunks, Tileset, chunk_at, cut, levels_keeping_tiles_apart, quad, texels_inset,
+            two_triangles,
+        },
     },
     watch::{Eye, Watcher},
 };
@@ -64,12 +79,26 @@ struct Dress {
 struct Look {
     dress: Dress,
     flips: [bool; 2],
+    sheet: Sheet,
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Apart {
+    Whole,
+    Squares(u32),
+    Frames(Sheet),
 }
 
 struct Worn {
-    mesh: MeshId,
+    frames: Vec<MeshId>,
     parcel: ParcelId,
     proportions: f32,
+}
+
+struct Dressed {
+    material: MaterialId,
+    colour: Option<Arc<Texture>>,
+    levels: usize,
 }
 
 struct Held {
@@ -106,7 +135,7 @@ enum Need {
 
 enum Brought {
     Look {
-        mesh: MeshId,
+        frames: Vec<MeshId>,
         parcel: Parcel,
         proportions: f32,
     },
@@ -125,6 +154,10 @@ struct Coming {
 pub struct Sprites {
     dresser: Arc<Dresser>,
     looks: BTreeMap<Look, Worn>,
+    followed: Option<Followed>,
+    worn_by: EntityHashMap<Look>,
+    wearers: BTreeMap<Look, usize>,
+    changes: u64,
     tilemaps: BTreeMap<Entity, Tiled>,
     coming: Vec<Coming>,
     seen: Option<Seen>,
@@ -192,24 +225,37 @@ impl Look {
         Self {
             dress: Dress::of_a_sprite(sprite),
             flips: [sprite.flips_across, sprite.flips_up],
+            sheet: Sheet::of(sprite),
+        }
+    }
+
+    const fn apart(&self) -> Apart {
+        if self.dress.nearest && !self.sheet.is_one_picture() {
+            Apart::Frames(self.sheet)
+        } else {
+            Apart::Whole
         }
     }
 }
 
-fn levels_put_up(texture: &Texture, tiles_of: Option<u32>) -> usize {
-    tiles_of.map_or(texture.levels.len(), |pixels| {
-        levels_keeping_tiles_apart(
-            pixels,
-            [texture.width, texture.height],
-            texture.levels.len(),
-        )
-    })
+fn levels_put_up(texture: &Texture, apart: Apart) -> usize {
+    let size = [texture.width, texture.height];
+    let levels = texture.levels.len();
+
+    match apart {
+        Apart::Whole => levels,
+        Apart::Squares(pixels) => levels_keeping_tiles_apart([pixels; 2], size, levels),
+
+        Apart::Frames(sheet) => sheet
+            .frame(size)
+            .map_or(1, |frame| levels_keeping_tiles_apart(frame, size, levels)),
+    }
 }
 
 fn put_up(
     loader: &mut Loader,
     texture: &Texture,
-    tiles_of: Option<u32>,
+    apart: Apart,
 ) -> laurus_render::Result<TextureId> {
     loader.texture(&Texels {
         coding: texture.coding,
@@ -217,12 +263,12 @@ fn put_up(
             width: texture.width,
             height: texture.height,
         },
-        levels: &texture.levels[..levels_put_up(texture, tiles_of)],
+        levels: &texture.levels[..levels_put_up(texture, apart)],
     })
 }
 
-fn bytes_of(texture: &Texture, tiles_of: Option<u32>) -> u64 {
-    texture.levels[..levels_put_up(texture, tiles_of)]
+fn bytes_of(texture: &Texture, apart: Apart) -> u64 {
+    texture.levels[..levels_put_up(texture, apart)]
         .iter()
         .map(|level| level.len() as u64)
         .sum()
@@ -334,8 +380,8 @@ impl Dresser {
         &self,
         loader: &mut Loader,
         dress: &Dress,
-        tiles_of: Option<u32>,
-    ) -> laurus_render::Result<(MaterialId, Option<Arc<Texture>>)> {
+        apart: Apart,
+    ) -> laurus_render::Result<Dressed> {
         let [colour, relief, glow] = dress
             .pictures()
             .map(|(file, used)| self.picture(file, used));
@@ -348,7 +394,7 @@ impl Dresser {
         let sizes: Vec<u64> = [&colour, &relief, &glow]
             .into_iter()
             .flatten()
-            .map(|texture| bytes_of(texture, tiles_of))
+            .map(|texture| bytes_of(texture, apart))
             .collect();
 
         loader.makes_do_with_the_room_there_is(&sizes, 0);
@@ -357,7 +403,7 @@ impl Dresser {
             texture
                 .as_ref()
                 .map(|texture| {
-                    put_up(loader, texture, tiles_of).map(|texture| texture.filtered(filter))
+                    put_up(loader, texture, apart).map(|texture| texture.filtered(filter))
                 })
                 .transpose()
         };
@@ -396,26 +442,50 @@ impl Dresser {
             ..Material::default()
         })?;
 
-        Ok((material, colour))
+        let levels = colour
+            .as_deref()
+            .map_or(1, |texture| levels_put_up(texture, apart));
+
+        Ok(Dressed {
+            material,
+            colour,
+            levels,
+        })
     }
 
     fn look(&self, look: &Look, mut loader: Loader) -> laurus_render::Result<Brought> {
-        let (material, colour) = self.dressed(&mut loader, &look.dress, None)?;
-        let (grid, corners) = quad(look.flips);
-
-        let mesh = loader.mesh(&Shape {
-            grid,
-            corners: &corners,
-            indices: two_triangles(),
+        let Dressed {
             material,
-            holds: &[],
-            besides: Besides::NOTHING,
-        })?;
+            colour,
+            levels,
+        } = self.dressed(&mut loader, &look.dress, look.apart())?;
+
+        let (size, inset) = colour.as_deref().map_or(([1, 1], 0.0), |texture| {
+            (
+                [texture.width, texture.height],
+                texels_inset(look.dress.nearest, levels),
+            )
+        });
+
+        let frames = (0..look.sheet.frames())
+            .map(|frame| {
+                let (grid, corners) = quad(look.flips, look.sheet.corners_of(frame, size, inset));
+
+                loader.mesh(&Shape {
+                    grid,
+                    corners: &corners,
+                    indices: two_triangles(),
+                    material,
+                    holds: &[],
+                    besides: Besides::NOTHING,
+                })
+            })
+            .collect::<laurus_render::Result<_>>()?;
 
         Ok(Brought::Look {
-            mesh,
+            frames,
             parcel: loader.parcel()?,
-            proportions: proportions_of(colour.as_deref()),
+            proportions: look.sheet.proportions(proportions_of(colour.as_deref())),
         })
     }
 
@@ -426,19 +496,24 @@ impl Dresser {
         window: Chunks,
         mut loader: Loader,
     ) -> laurus_render::Result<Brought> {
-        let tiles_of = asked.nearest.then_some(asked.pixels);
-        let (material, tileset) =
-            self.dressed(&mut loader, &Dress::of_a_tilemap(asked), tiles_of)?;
+        let apart = if asked.nearest {
+            Apart::Squares(asked.pixels)
+        } else {
+            Apart::Whole
+        };
+        let Dressed {
+            material,
+            colour: tileset,
+            levels,
+        } = self.dressed(&mut loader, &Dress::of_a_tilemap(asked), apart)?;
         let [wide, high] = tileset
             .as_ref()
             .map_or([asked.pixels; 2], |texture| [texture.width, texture.height]);
 
-        let tileset = match (&tileset, tiles_of) {
-            (Some(texture), Some(pixels)) => {
-                Tileset::nearest(wide, high, pixels, levels_put_up(texture, tiles_of))
-            }
-
-            _ => Tileset::smooth(wide, high, asked.pixels),
+        let tileset = if tileset.is_some() && asked.nearest {
+            Tileset::nearest(wide, high, asked.pixels, levels)
+        } else {
+            Tileset::smooth(wide, high, asked.pixels)
         };
 
         let mut chunks = BTreeMap::new();
@@ -552,6 +627,10 @@ impl Sprites {
                 kept: Mutex::default(),
             }),
             looks: BTreeMap::new(),
+            followed: None,
+            worn_by: EntityHashMap::default(),
+            wearers: BTreeMap::new(),
+            changes: 0,
             tilemaps: BTreeMap::new(),
             coming: Vec::new(),
             seen: None,
@@ -566,6 +645,10 @@ impl Sprites {
 
     pub const fn missing(&self) -> &BTreeSet<String> {
         &self.missing
+    }
+
+    pub const fn changes(&self) -> u64 {
+        self.changes
     }
 
     pub fn is_bringing(&self) -> Option<&str> {
@@ -608,6 +691,7 @@ impl Sprites {
 
             for (_, worn) in self.looks.extract_if(.., |look, _| look.dress.wears(&file)) {
                 world.let_go(worn.parcel);
+                self.changes += 1;
             }
 
             for tiled in self.tilemaps.values_mut() {
@@ -620,13 +704,65 @@ impl Sprites {
         }
     }
 
+    fn is_worn(&mut self, entity: Entity, look: Option<Look>) {
+        let before = match &look {
+            Some(look) => self.worn_by.insert(entity, look.clone()),
+            None => self.worn_by.remove(&entity),
+        };
+
+        if before == look {
+            return;
+        }
+
+        if let Some(before) = before
+            && let Some(wearers) = self.wearers.get_mut(&before)
+        {
+            *wearers -= 1;
+
+            if *wearers == 0 {
+                self.wearers.remove(&before);
+            }
+        }
+
+        if let Some(look) = look {
+            *self.wearers.entry(look).or_default() += 1;
+        }
+    }
+
     fn follows_the_sprites(&mut self, entities: &mut Entities, world: &mut World) {
-        let mut sprites = entities.query_filtered::<&Sprite, Without<Afar>>();
+        let mut followed = self
+            .followed
+            .take()
+            .filter(|followed| followed.is_of(entities))
+            .unwrap_or_else(|| {
+                self.worn_by.clear();
+                self.wearers.clear();
 
-        let asked: BTreeSet<Look> = sprites.iter(entities).map(Look::of).collect();
+                Followed::new(entities)
+            });
 
-        for (_, worn) in self.looks.extract_if(.., |look, _| !asked.contains(look)) {
+        let turned = followed.follow(entities, false);
+
+        self.followed = Some(followed);
+
+        for entity in turned.gone {
+            self.is_worn(entity, None);
+        }
+
+        for entity in turned.changed {
+            let look = entities.get::<Sprite>(entity).map(Look::of);
+
+            self.is_worn(entity, look);
+        }
+
+        let asked = &self.wearers;
+
+        for (_, worn) in self
+            .looks
+            .extract_if(.., |look, _| !asked.contains_key(look))
+        {
             world.let_go(worn.parcel);
+            self.changes += 1;
         }
 
         let coming: BTreeSet<&Look> = self
@@ -637,8 +773,9 @@ impl Sprites {
                 Need::Chunks { .. } => None,
             })
             .collect();
-        let needed: Vec<Look> = asked
-            .iter()
+        let needed: Vec<Look> = self
+            .wearers
+            .keys()
             .filter(|look| !self.looks.contains_key(*look) && !coming.contains(look))
             .cloned()
             .collect();
@@ -769,14 +906,14 @@ impl Sprites {
             (
                 Need::Look(look),
                 Brought::Look {
-                    mesh,
+                    frames,
                     parcel,
                     proportions,
                 },
             ) => {
                 let parcel = world.take_in(parcel).map_err(render)?;
                 let worn = Worn {
-                    mesh,
+                    frames,
                     parcel,
                     proportions,
                 };
@@ -784,6 +921,8 @@ impl Sprites {
                 if let Some(before) = self.looks.insert(look.clone(), worn) {
                     world.let_go(before.parcel);
                 }
+
+                self.changes += 1;
             }
 
             (
@@ -841,12 +980,13 @@ impl Sprites {
         standing: &Standing,
     ) -> Option<Placing> {
         let worn = self.looks.get(&Look::of(sprite))?;
+        let mesh = *worn.frames.get(sprite.frame as usize)?;
         let (at, turned) =
             sprite_placed(sprite, size_of_a_sprite(sprite, worn.proportions), standing);
 
         Some(Placing {
             whose: whose(entity, 0),
-            mesh: worn.mesh,
+            mesh,
             turned,
             at,
             pose: None,

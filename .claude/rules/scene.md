@@ -80,7 +80,8 @@ spot = { inner = 20.0, outer = 45.0 }
 - **A view without `stops` is metered**, `brighter` by so many stops; with them it is held there.
   Views are listed by `rank`, and the first is where a scene is opened.
 - **`[flat]` makes a scene 2D**: every view looks straight down −Z, showing `high` metres from bottom to top, and
-  `sprite` and `tilemap` are pictures standing in it, the grid of a tilemap written as text, a row a line
+  `sprite` and `tilemap` are pictures standing in it, a `flipbook` plays a sprite's sheet of frames by clips written as
+  text, a clip a line, and the grid of a tilemap is written as text, a row a line
   (`a_flat_scene_its_sprites_and_tilemaps_go_through_a_world_and_back_to_the_same_text`). What they are and how they are
   drawn is `2d.md`.
 

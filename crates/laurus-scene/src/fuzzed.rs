@@ -6,6 +6,7 @@ use toml::{Table, Value};
 
 use crate::{
     changes::Changes,
+    clips::{Clips, LEAST_FRAMES_A_SECOND, MOST_CLIPS, MOST_FRAMES, MOST_FRAMES_A_SECOND},
     id::Known,
     manifest::{Manifest, is_a_name_within},
     prefab::Prefabs,
@@ -149,6 +150,7 @@ gone = true
 parent = "south/right/hook"
 region = { reach = 10 }
 "#;
+const CLIPS: &str = "\nwalk 0-7 12\nidle 8 2.5\n\njump 11-9 10 once\n";
 const A_GRID: &str = "\n0 1 1 2 . 3\n. 4 . 5\n\n12 7 4294967295\n";
 const BETWEEN_FILES: &str = "=====\n";
 const FILES: [&str; 2] = ["lantern", "gate"];
@@ -295,6 +297,35 @@ fn a_grid_of_tiles_of_any_text_is_read_and_written_as_the_same_or_refused() {
 
             assert_eq!(&again, tiles);
             assert!(tiles.wide() * tiles.high() <= MOST_TILES);
+        }
+
+        Verdict::of(&read)
+    });
+}
+
+#[test]
+fn clips_of_any_text_are_read_and_written_as_the_same_or_refused() {
+    Fuzzer::of_text(
+        [CLIPS],
+        [
+            " ", "\n", "\r\n", "-", "0", "1023", "1024", "0.5", "1e3", "NaN", "inf", "once", "walk",
+        ]
+        .map(str::to_owned),
+    )
+    .texts(|text| {
+        let read = Clips::read(text);
+
+        if let Ok(clips) = &read {
+            let again = Clips::read(&clips.written()).expect("clips");
+
+            assert_eq!(&again, clips);
+            assert!(clips.iter().count() <= MOST_CLIPS);
+            assert!(clips.iter().all(|clip| {
+                (LEAST_FRAMES_A_SECOND..=MOST_FRAMES_A_SECOND).contains(&clip.rate)
+                    && clip.from.max(clip.to) < MOST_FRAMES
+                    && clip.frame_at(1e6) < MOST_FRAMES
+                    && clip.seconds() < 1e6
+            }));
         }
 
         Verdict::of(&read)

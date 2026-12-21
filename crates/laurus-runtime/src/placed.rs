@@ -12,7 +12,11 @@ use laurus_render::{Lamp, Placing, Placings, Stillness};
 use laurus_scene::{Model, Rows, Sprite, Standing, Static, Terrain, Tilemap, Water};
 
 use crate::{
-    models::Models, motion::Posture, regions::Afar, sprites::Sprites, terrains::Terrains,
+    models::Models,
+    motion::Posture,
+    regions::Afar,
+    sprites::{Followed, Sprites},
+    terrains::Terrains,
     water::Waters,
 };
 
@@ -53,6 +57,9 @@ pub struct Placed {
     models: EntityHashMap<Vec<u32>>,
     lit: BTreeMap<Entity, Vec<Lamp>>,
     sheets: BTreeMap<Entity, Vec<u32>>,
+    sprites: EntityHashMap<Vec<u32>>,
+    sprites_followed: Option<Followed>,
+    changes_of_the_sprites: u64,
     flat: BTreeMap<Entity, Vec<u32>>,
     told_it_moves: EntityHashSet,
 }
@@ -90,6 +97,7 @@ impl Placed {
         of_a_model
             .into_iter()
             .chain(self.sheets.get(&entity))
+            .chain(self.sprites.get(&entity))
             .chain(self.flat.get(&entity))
             .flatten()
             .copied()
@@ -266,8 +274,40 @@ impl Placed {
     }
 
     fn follow_the_sprites(&mut self, entities: &mut Entities, sprites: &Sprites) {
-        let mut standing_sprites =
-            entities.query_filtered::<(Entity, &Sprite, &Standing), Without<Afar>>();
+        let changes = sprites.changes();
+        let anew = self.changes_of_the_sprites != changes;
+
+        self.changes_of_the_sprites = changes;
+
+        let mut followed = self
+            .sprites_followed
+            .take()
+            .unwrap_or_else(|| Followed::new(entities));
+
+        let turned = followed.follow(entities, anew);
+
+        self.sprites_followed = Some(followed);
+
+        for entity in turned.gone {
+            if let Some(mut slots) = self.sprites.remove(&entity) {
+                self.placings.stand_as(&mut slots, []);
+            }
+        }
+
+        for entity in turned.changed {
+            let stood = entities
+                .get::<Sprite>(entity)
+                .zip(entities.get::<Standing>(entity))
+                .and_then(|(sprite, standing)| sprites.sprite_stood(entity, sprite, standing));
+
+            self.placings
+                .stand_as(self.sprites.entry(entity).or_default(), stood);
+        }
+
+        self.follow_the_tilemaps(entities, sprites);
+    }
+
+    fn follow_the_tilemaps(&mut self, entities: &mut Entities, sprites: &Sprites) {
         let mut standing_tilemaps =
             entities.query_filtered::<(Entity, &Standing), (With<Tilemap>, Without<Afar>)>();
 
@@ -279,16 +319,6 @@ impl Placed {
             self.placings.stand_as(&mut slots, placings);
             self.flat.entry(entity).or_default().extend(slots);
         };
-
-        for (entity, sprite, standing) in standing_sprites.iter(entities) {
-            stands(
-                entity,
-                sprites
-                    .sprite_stood(entity, sprite, standing)
-                    .into_iter()
-                    .collect(),
-            );
-        }
 
         for (entity, standing) in standing_tilemaps.iter(entities) {
             stands(entity, sprites.tilemap_stood(entity, standing));

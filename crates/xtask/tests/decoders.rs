@@ -79,6 +79,7 @@ const PROJECTS: &[&str] = &[
 ];
 const MANIFESTS: &[&str] = &["a_manifest_of_any_text_is_read_and_written_as_the_same_or_refused"];
 const MARKS: &[&str] = &["a_mark_of_any_words_names_a_report_in_its_folder_or_none"];
+const CLIPS: &[&str] = &["clips_of_any_text_are_read_and_written_as_the_same_or_refused"];
 const TILES: &[&str] = &["a_grid_of_tiles_of_any_text_is_read_and_written_as_the_same_or_refused"];
 const PREFERENCES: &[&str] =
     &["preferences_of_any_text_are_read_and_written_as_the_same_or_refused"];
@@ -285,6 +286,7 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
         TriedBy(LIBRARIES_OF_OTHERS),
     ),
     ("laurus-scene/src/changes.rs", TriedBy(SCENES)),
+    ("laurus-scene/src/clips.rs", TriedBy(CLIPS)),
     ("laurus-scene/src/header.rs", TriedBy(SCENES)),
     ("laurus-scene/src/manifest.rs", TriedBy(MANIFESTS)),
     ("laurus-scene/src/part.rs", TriedBy(SCENES)),
