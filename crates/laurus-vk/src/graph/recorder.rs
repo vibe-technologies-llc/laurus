@@ -855,6 +855,13 @@ fn usages(plan: &Plan, works: &[Work<'_>], kept: &[(Version, &Kept)]) -> Vec<vk:
         usages[touch.resource] |= usage_of(touch.used);
     }
 
+    for pass in &plan.order {
+        if let Does::Upscale(upscales) = &works[*pass].does {
+            usages[upscales.light] |= vk::ImageUsageFlags::TRANSFER_SRC;
+            usages[upscales.into] |= vk::ImageUsageFlags::TRANSFER_DST;
+        }
+    }
+
     for (version, _) in kept {
         usages[version.resource()] |= WHAT_A_LATER_GRAPH_MAY_DO;
     }

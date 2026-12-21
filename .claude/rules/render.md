@@ -661,7 +661,7 @@ world it must eventually hold, not for the test scene in front of it.
   lamp to its plot of the atlas while all are drawn at once, and `GeometryShader`, which no one uses
   but without which a fragment is not told its triangle: `REQUIRED`. Beside them, a compute shader adds up over
   its subgroup (`SumsOverSubgroups`), which compacts what is drawn. What is merely useful is optional: what
-  FSR 4 and XeSS ask for is enabled whole where a device has it (`OF_FSR`, `OF_XESS`, `upscaling.md`), so is what
+  FSR 4, XeSS and DLSS ask for is enabled whole where a device has it (`OF_FSR`, `OF_XESS`, `OF_DLSS`, `upscaling.md`), so is what
   keeps latency low (`Lowering`, *Latency* below), and mesh shaders, present timing and HDR metadata are probed when
   their code lands.
 - **Passed over of what 1.4 offers**, each measured or read on RADV:

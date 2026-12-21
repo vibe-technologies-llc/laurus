@@ -4,7 +4,7 @@ use laurus_asset::write_whole;
 use laurus_audio::HeardThrough;
 use laurus_input::Binding;
 use laurus_platform::{Rumble, WiredPad, Wirings};
-use laurus_render::{Effort, Gpu};
+use laurus_render::{Effort, Gpu, MadeWhole, Renderer};
 
 use super::Stage;
 use crate::{
@@ -16,12 +16,12 @@ use crate::{
     project::Opened,
     rumble::felt_in,
     settings::{
-        CROUCH, Change, FULL, GENERATED, HEARD_THROUGH, INVERT, LANGUAGE, Page, QUALITY, RATE,
-        RUMBLE, SPEED, SUBTITLE_SIZE, SUBTITLES, Setting, UPSCALER, WORDS, effort, heard_through,
-        language, times_larger,
+        CROUCH, Change, FULL, GENERATED, HEARD_THROUGH, INVERT, LANGUAGE, MODEL, Page, QUALITY,
+        RATE, RUMBLE, SPEED, SUBTITLE_SIZE, SUBTITLES, Setting, UPSCALER, WORDS, effort,
+        heard_through, language, times_larger,
     },
     subtitles::Asked,
-    upscaling::{Requested, Unavailable, UpscaledBy},
+    upscaling::{MAY_RUN_ANOTHER_MODEL, Requested, Unavailable, UpscaledBy},
     verbs::player,
 };
 
@@ -132,6 +132,10 @@ impl Stage {
                 .map(Unavailable::reason);
         }
 
+        if setting == MODEL {
+            return self.upscaling.chooses_no_model();
+        }
+
         if setting == GENERATED {
             return self.upscaling.ungenerated().map(|why| why.reason());
         }
@@ -139,14 +143,63 @@ impl Stage {
         None
     }
 
+    pub fn shown(&self, setting: Setting, value: f32) -> String {
+        let shown = setting.shown(value);
+
+        match self.upscaling.mode_of_dlss() {
+            Some(mode) if setting == MODEL && value == MODEL.default => {
+                format!("{shown} · {}", mode.model())
+            }
+
+            _ => shown,
+        }
+    }
+
+    pub fn offers(&self, setting: Setting, value: f32) -> bool {
+        setting != UPSCALER
+            || UpscaledBy::ALL
+                .get(value as usize)
+                .is_some_and(|by| self.upscaling.offers(*by))
+    }
+
+    pub(crate) fn chosen_next(&self, setting: Setting, choices: usize) -> f32 {
+        let chosen = self.setting(setting);
+
+        if setting != UPSCALER {
+            return (chosen + 1.0) % choices as f32;
+        }
+
+        let next = self
+            .upscaling
+            .offered_after(UpscaledBy::of(self.upscaling.running));
+
+        place_of(next)
+    }
+
+    pub const fn made_whole(&self) -> &MadeWhole {
+        &self.upscaling.made_whole
+    }
+
+    pub fn said_of_what_upscales(&self) -> impl Iterator<Item = String> {
+        let doubt = self
+            .upscaling
+            .may_run_another_model()
+            .then(|| MAY_RUN_ANOTHER_MODEL.to_owned());
+
+        [format!("Now running: {}", self.upscaling.made_whole)]
+            .into_iter()
+            .chain(doubt)
+    }
+
+    pub(crate) fn follow_the_upscaler(&mut self, renderer: &mut Renderer) -> bool {
+        let is_by_default = self.preferences.upscaled_by().is_none();
+
+        self.upscaling.follow(renderer, is_by_default)
+    }
+
     pub fn setting(&self, setting: Setting) -> f32 {
         if setting == UPSCALER {
-            let running = UpscaledBy::of(self.upscaling.running);
-
-            return UpscaledBy::ALL
-                .into_iter()
-                .position(|by| by == running)
-                .unwrap_or_default() as f32;
+            return place_of(UpscaledBy::of(self.upscaling.running));
         }
 
         if setting == GENERATED && self.upscaling.ungenerated().is_some() {
@@ -271,6 +324,10 @@ impl Stage {
                 );
             }
 
+            if setting == MODEL {
+                self.upscaling.model = self.preferences.dlss_model();
+            }
+
             if setting == GENERATED {
                 self.upscaling.generates = self.preferences.value(GENERATED) != 0.0;
             }
@@ -343,6 +400,13 @@ impl Stage {
             }
         }
     }
+}
+
+fn place_of(by: UpscaledBy) -> f32 {
+    UpscaledBy::ALL
+        .into_iter()
+        .position(|one| one == by)
+        .unwrap_or_default() as f32
 }
 
 #[cfg(test)]

@@ -26,7 +26,7 @@ const MOST_DAYS: u32 = 36_500;
 const LONGEST_PLAYED: Duration = Duration::from_secs(3600);
 
 pub const HELP: &str =
-    "laurus [scene] [--frames n] [--view name] [--shows aspect] [--upscaler fsr|xess|laurus]
+    "laurus [scene] [--frames n] [--view name] [--shows aspect] [--upscaler dlss|fsr|xess|laurus]
        [--latency low|usual] [--unpaced] [--rendezvous address:port] [--hosts [--port n] | --join address:port|code]
 laurus serve <scene> [--port n]
 laurus rendezvous [--port n]
@@ -38,8 +38,9 @@ laurus sweep [--remove] [--days n]
 laurus mcp [project]
 laurus capture <scene> [--view name] [--frames n] [--size WxH] [--hdr] [--out file.png]
                [--walking metres-a-second] [--traced percent] [--times] [--scored] [--after seconds]
-               [--shows aspect] [--memory megabytes] [--upscaler fsr|xess|laurus]
+               [--shows aspect] [--memory megabytes] [--upscaler dlss|fsr|xess|laurus]
                [--lighting traced|rasterized] [--graph file.txt]
+laurus dlss <folder>
 laurus fsr <folder>
 laurus xess <folder>
 laurus hills <file.png> [--samples n] [--number n]
@@ -109,9 +110,11 @@ With --shows one aspect of the picture is shown, as its normals or its roughness
 lists them. In a window F3 goes through them, F2 puts them beside the picture and F4
 shows the picture again. F11 fills the screen with the window and takes it back.
 A game is shown at full resolution, its edges smoothed by the upscaler of the device's maker where it
-was taken in and the device can run it: AMD's FSR 4 on AMD, Intel's XeSS on Intel. Otherwise by
-whichever of the two runs, FSR first, and by laurus itself where neither does; --upscaler says which,
-and so does upscaler = \"xess\" in preferences.toml.
+was taken in and the device can run it: NVIDIA's DLSS on NVIDIA, AMD's FSR 4 on AMD, Intel's XeSS on
+Intel. Otherwise by whichever of FSR and XeSS runs, FSR first, and by laurus itself where neither
+does; --upscaler says which, and so does upscaler = \"xess\" in preferences.toml. The model DLSS is
+asked for goes by its mode unless dlss_model = \"K\", \"L\" or \"M\" says one. The settings and the
+log say what runs.
 F10 or the pad guide button opens settings. Escape returns to the game.
 With --times it says how long the device took over each pass of a frame, and how much of its
 memory is in use. With --memory no more of that is used than so many megabytes, as on a smaller
@@ -129,7 +132,8 @@ settings, which pads.toml beside it keeps.
 
 Fsr takes AMD's signed libraries in from the folder they were downloaded to, whatever they are
 named there: amd_fidelityfx_vk.dll and amd_fidelityfx_upscaler_vk.dll of FidelityFX SDK 2.4.0.
-Xess takes Intel's in the same way: libxess.dll of the XeSS 3 SDK 3.0.2.
+Xess takes Intel's in the same way: libxess.dll of the XeSS 3 SDK 3.0.2. Dlss takes NVIDIA's:
+libnvidia-ngx-dlss.so.310.9.16 of the DLSS SDK 310.9.16, from its folder lib/Linux_x86_64/rel.
 
 Serve plays a scene with no window for others to join, on port 7337 unless --port says another,
 and says the address and the key it answers by. --hosts plays it in a window and lets others join
@@ -592,6 +596,7 @@ impl Asked {
                 name: options.name,
                 into: options.out,
             }),
+            ["dlss"] => Err(Error::NothingToTakeIn { brand: Brand::Dlss }),
             ["fsr"] => Err(Error::NothingToTakeIn { brand: Brand::Fsr }),
             ["xess"] => Err(Error::NothingToTakeIn { brand: Brand::Xess }),
             ["hills"] => Err(Error::NoPicture),
@@ -619,6 +624,11 @@ impl Asked {
                 shows: options.shows,
                 upscaler: options.upscaler,
                 latency: options.latency,
+            }),
+
+            ["dlss", from] => Ok(Self::TakeIn {
+                brand: Brand::Dlss,
+                from: PathBuf::from(from),
             }),
 
             ["fsr", from] => Ok(Self::TakeIn {

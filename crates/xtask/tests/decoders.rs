@@ -346,6 +346,10 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
         TriedBy(&["pipelines_stored_as_any_bytes_are_what_was_written_or_compiled_again"]),
     ),
     (
+        "laurus-vk/src/upscaler/dlss.rs",
+        LeftOut(VouchedForByItsDigest),
+    ),
+    (
         "laurus-vk/src/upscaler/fsr.rs",
         LeftOut(VouchedForByItsDigest),
     ),

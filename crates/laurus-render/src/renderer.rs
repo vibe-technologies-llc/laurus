@@ -8,8 +8,8 @@ use laurus_color::ImageDescription;
 use laurus_platform::{Size, Window};
 use laurus_vk::{
     Account, Acquired, Behind, Brand, Canvas, Carries, Complaints, Format, Generable, Generated,
-    Generator, Graph, Kept, Pipeline, Presented, Presents, Recorder, Sampler, Spot, Swapchain,
-    Timed, Upscaler, Validation, Vendor,
+    Generator, Graph, Kept, Model, Pipeline, Presented, Presents, Recorder, Sampler, Spot,
+    Swapchain, Timed, Upscaler, Validation, Vendor,
 };
 
 use crate::{
@@ -21,6 +21,7 @@ use crate::{
     eye::{Eye, Shot},
     footage::{Footage, screened_into},
     gpu::Gpu,
+    lasting::{Lost, MadeWhole},
     likeness::{Likeness, LikenessId, Likenesses},
     overlay::{Area, Cover, INK, LIGHT, Layer, Outlines, Under, unsignalled},
     painter::Painter,
@@ -363,8 +364,20 @@ impl Renderer {
         self.painter.upscale_with(None);
     }
 
-    pub fn upscaled_by(&self) -> Option<(Brand, &str)> {
+    pub fn ask_for_the_model(&mut self, model: Option<Model>) {
+        self.painter.ask_for_the_model(model);
+    }
+
+    pub fn upscaled_by(&self) -> Option<Brand> {
         self.painter.upscaled_by()
+    }
+
+    pub const fn upscaler_lost(&self) -> Option<Lost> {
+        self.painter.upscaler_lost()
+    }
+
+    pub const fn made_whole(&self) -> &MadeWhole {
+        self.painter.made_whole()
     }
 
     pub const fn reconstructed_by(&self) -> ReconstructedBy {

@@ -28,6 +28,8 @@ fn folder() -> Option<PathBuf> {
         .then_some(folder)
 }
 
+const PLACE_OF_FSR: f32 = 1.0;
+
 #[derive(Default)]
 struct Generating {
     asked: bool,
@@ -41,7 +43,7 @@ impl Overseer for Generating {
 
             if !self.asked {
                 stage.adjust(Change::Set(QUALITY, 2.0));
-                stage.adjust(Change::Set(UPSCALER, 0.0));
+                stage.adjust(Change::Set(UPSCALER, PLACE_OF_FSR));
                 stage.adjust(Change::Set(GENERATED, 1.0));
                 self.asked = true;
             } else if let Some(reason) = stage.unavailable(GENERATED) {

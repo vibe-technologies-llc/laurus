@@ -8,7 +8,11 @@ mod shim;
 mod teb;
 mod thunk;
 
-use std::{fmt, path::Path, sync::Arc};
+use std::{
+    fmt,
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 
 pub use crate::{
     image::{ImageError, Symbol},
@@ -42,6 +46,10 @@ impl fmt::Debug for Library {
             .field("path", &self.module.path)
             .finish_non_exhaustive()
     }
+}
+
+pub fn vouched(path: &Path, pins: &[Pin]) -> Result<PathBuf> {
+    module::vouched(path, pins)
 }
 
 pub fn enter() -> std::result::Result<(), ThreadError> {

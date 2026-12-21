@@ -23,7 +23,8 @@ an entity and numbers that rise where something was struck, every look of them f
   `among_buttons` with its original bindings so a player can always undo a change.
   Escape backs out of capture before it closes the menu.
 - Both menus read the same `Setting` declarations for labels, bounds, choices,
-  defaults and storage. Graphics chooses a fixed tracing resolution, upscaler,
+  defaults and storage. Graphics chooses a fixed tracing resolution, upscaler and
+  says beneath it what runs now in full (`upscaling.md`), the model of DLSS,
   frame rate limit, whether the window fills the screen, whether pictures may tear and latency is kept low (`scene.md`),
   how large words are
   (below), and beside it whether subtitles are shown, how large and in which language (`video.md`). Native AA is the default. Audio takes its groups from `Volumes`, and what sound is heard through (`sound.md`).
@@ -31,8 +32,9 @@ an entity and numbers that rise where something was struck, every look of them f
   (`RUMBLE`) and whether crouching is held or pressed once (`CROUCH`), which until a person
   chooses is as the one who is played has it.
   `the_game_menu_takes_the_keys_and_keeps_what_was_chosen` exercises a hosted session.
-- **A page of the game's menu shows all of Graphics without a list at the size words are made** (`HIGH`), and scrolls where
-  larger words need it to.
+- **A page of the game's menu scrolls** where it holds more than it shows, as Graphics does. A row is as high as `HIGH`,
+  and what is said and not chosen, as why a setting is unavailable or what upscales, breaks into more lines where it is
+  long, so nothing is cut at any size of words.
 - **Controls offers to name each pad the system does not know** (`platform.md`), and beside them, under a heading of
   their own, each one it does know, with the quieter choice to name it again. `Naming` walks through the pad part by part
   and is the same in both menus and for both kinds. It is told by where a button is. It goes on by the keyboard alone,

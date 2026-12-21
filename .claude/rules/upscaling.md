@@ -3,6 +3,7 @@ paths:
   - "crates/laurus-pe/**"
   - "crates/laurus-vk/src/upscal*.rs"
   - "crates/laurus-vk/src/brand.rs"
+  - "crates/laurus-vk/src/runs.rs"
   - "crates/laurus-vk/src/upscaler/**"
   - "crates/laurus-vk/tests/upscaling.rs"
   - "crates/laurus-vk/tests/generating.rs"
@@ -15,14 +16,16 @@ paths:
   - "crates/laurus-runtime/src/upscaling.rs"
   - "crates/laurus-runtime/src/upscaling/**"
   - "crates/laurus-runtime/src/pace.rs"
+  - "crates/laurus-runtime/src/stage/settings.rs"
   - "crates/laurus-runtime/tests/generating.rs"
 ---
 
 # Upscaling
 
-A picture is made of its jittered frames by AMD's FSR 4.1.2 or Intel's XeSS 2.0.2 (of the XeSS 3.0.2 SDK) where it was
-taken in and the device runs it, and by our own `resolved` otherwise. Each is a `Brand`. A game traces as many pixels as
-it shows, so any of them is there for the edges alone (XeSS's native antialiasing, its preset 106); traced smaller, where a
+A picture is made of its jittered frames by AMD's FSR 4.1.2, Intel's XeSS 2.0.2 (of the XeSS 3.0.2 SDK) or NVIDIA's DLSS
+310.9.16 where it was taken in and the device runs it, and by our own `resolved` otherwise. Each is a `Brand`. A game
+traces as many pixels as it shows, so any of them is there for the edges alone (DLAA, or XeSS's native antialiasing, its
+preset 106); traced smaller, where a
 person asks for it, the same pass makes the picture whole. All stand in the same place, after `composed` and before
 `eased`, so nothing else of the frame knows which ran, and a still view is handed over to the mean of what was traced
 whichever it was.
@@ -38,7 +41,8 @@ against the settled picture, pixel by pixel (the summed difference of the channe
 
 Traced whole, XeSS is 1% nearer than ours (0.0906 against 0.0918) for 1.16 ms against 0.14. FSR keeps letters, bars and
 lamps that ours smears at a run; a run of plants in a wind comes out a few percent darker in the shade than ours. A walk
-meters darker than the settled picture, so the numbers are worth only beside one another.
+meters darker than the settled picture, so the numbers are worth only beside one another. DLSS has been measured on
+nothing (*What has not been tried*, below).
 
 ## Which one runs
 
@@ -46,28 +50,78 @@ meters darker than the settled picture, so the numbers are worth only beside one
   own** (`upscalers_for`, `Upscalers`). Asked for by name on the command line and not to be had, it is an error;
   wished for by a preference, it is tried alone and what keeps it from running is logged before ours runs.
 - **Asked for by nobody, the maker's own is tried first and then every other that was taken in**
-  (`by_default_on`): the maker is the device's PCI number (`Vendor`), AMD's FSR then XeSS, Intel's XeSS then FSR,
-  and every other maker FSR then XeSS. NVIDIA's DLAA is to take the first place on its cards, a step of that order of
-  its own. The first that opens runs; one the device refuses is logged and the next tried, and ours is last
+  (`by_default_on`): the maker is the device's PCI number (`Vendor`), NVIDIA's DLSS, FSR, then XeSS, AMD's FSR then
+  XeSS, Intel's XeSS then FSR, and every other maker FSR then XeSS. DLSS is in no order but NVIDIA's, since it runs
+  nowhere else. The first that opens runs; one the device refuses is logged and the next tried, and ours is last
   (`the_default_is_the_vendors_own_and_then_every_other_that_was_taken_in`,
   `what_the_device_refuses_falls_to_the_next_and_last_to_laurus`).
-- The game and editor share the Upscaler choice of FSR, XeSS and Laurus, and show the one that runs. The change is
+- The game and editor share the Upscaler choice of DLSS, FSR, XeSS and Laurus, and show the one that runs. DLSS is among
+  the choices only where the card takes it (`offers`); a choice after one that would not run goes on from that one and
+  not from what runs in its place, so the row is never stuck
+  (`the_choice_after_an_upscaler_that_would_not_run_is_the_one_after_it`). The change is
   applied at the next draw and stored by its word in the same preference. `upscale_by_laurus` drops the painter's
   upscaler and the view gives up its history as it prepares the next frame. The menus say why one is `Unavailable`
   (its libraries absent, the device refusing them, or no view for the frame size), and leave the row to Laurus alone
   only where nothing was taken in (`leaves_no_choice`).
-- **The libraries are the person's.** Nothing is fetched and nothing of AMD's or Intel's is in the tree:
-  `laurus fsr <folder>` and `laurus xess <folder>` (`upscaler_taken_in`) know each by what it holds, whatever it is
-  named there, and put it in the folder of data (`Folders`). A folder `fsr` or `xess` beside the program is looked in
-  first, which is where an exported game may carry them. A part is read up to 96 MiB (`MOST_BYTES_OF_A_PART`), since
+- **The libraries are the person's.** Nothing is fetched and nothing of AMD's, Intel's or NVIDIA's is in the tree:
+  `laurus fsr <folder>`, `laurus xess <folder>` and `laurus dlss <folder>` (`upscaler_taken_in`) know each by what it
+  holds, whatever it is named there, and put it in the folder of data (`Folders`). A folder `fsr`, `xess` or `dlss`
+  beside the program is looked in first, which is where an exported game may carry them. A part is read up to 96 MiB (`MOST_BYTES_OF_A_PART`), since
   XeSS is one library of 74.
 - **A reconstruction that upscales sets the upscaler aside** where the light is traced (`ReconstructedBy::upscales`,
   `is_upscaled_here`): NVIDIA's Ray Reconstruction would make the shown picture itself, so no `Upscaling` is made while
   it runs, and a game lit by raster keeps the upscaler chosen for it. The menus are to say so once it can run; none
   that upscales does yet (`render.md`, *Behind a seam*).
-- **A frame lost to the upscaler is not a game lost.** One that cannot be made for a new size is
-  logged and ours goes on (`makes_ready`).
+- **A frame lost to the upscaler is not a game lost.** One that cannot be made for a new size is logged and dropped
+  (`makes_ready`). One that fails while it runs is logged, its frame is shown as it was traced (`shown_as_it_was_traced`,
+  `a_frame_an_upscaler_fails_at_is_shown_as_it_was_traced`) and it is let go before the next (`Lost`). Then the next in
+  the order takes its turn where nobody asked for one by name, ours otherwise, and the menus go on saying why
+  (`an_upscaler_lost_while_it_ran_is_passed_over_and_the_next_takes_its_turn`).
 - A capture that settles is traced whole and never upscaled; `--walking` shows what is played.
+
+## What runs, said in full
+
+- **The menus and the log say what makes the picture now** (`MadeWhole`, `Runs`), beneath the Upscaler of the game's
+  Graphics and of the editor's Settings, after "Now running:". It is of the frame last drawn and never of what was wished
+  for: `is_made_whole_by` learns it from the `Upscaling` that frame went through, so a change of mode, model or brand is
+  said with the first frame it makes, and the menu is written anew then. Each change is logged once
+  (`the_upscaler_can_change_in_both_directions_in_a_running_session`,
+  `the_graphics_page_says_what_upscales_in_full_and_anew_as_it_changes`).
+
+  | What runs | Is said as |
+  |---|---|
+  | DLSS, traced whole | DLAA · asked for model K (transformer) · 310.9.16 |
+  | DLSS, traced smaller | DLSS Quality · asked for model K (transformer) · 310.9.16 |
+  | FSR | FSR · 4.1.2 |
+  | XeSS | XeSS Native AA · 2.0.2 |
+  | ours | Laurus |
+  | no frame yet | Nothing drawn yet |
+
+- **No more is said than is known.** The model is the one asked for. NVIDIA's driver, or its app, can put another in its
+  place, and the one call that tells, NVIDIA's NvAPI_NGX_GetNGXOverrideState, is of Windows alone: on Linux neither NGX's
+  headers nor its guide offer a way to read it. So the words are "asked for", and a line beneath says that the driver can
+  put another in its place and does not tell (`MAY_RUN_ANOTHER_MODEL`). The library exports a callback of that name that no
+  header NVIDIA publishes declares; it is not called.
+- **The version is told only where its library is seen to run**: NVIDIA's core opens the file by itself, so once a view is
+  made this process's own maps are read for it (`version_mapped`). The one vouched for gives its version, another is
+  refused by its path (`AnotherLibraryInItsPlace`), and none seen is "version not told".
+
+## The model of DLSS
+
+- **It is always asked for by name, never as NGX's default**, which an update may change
+  (`a_model_is_never_left_to_the_default_of_the_library`). It is told as the preset of the
+  mode the view is made for (`hint_of`), which NGX is told as well.
+- **By the mode unless a person says one** (`Mode::model`), as NVIDIA's own defaults stand in the 310.9 headers: K for
+  DLAA, Quality and Balanced, M for Performance, L for Ultra Performance
+  (`each_mode_has_the_model_nvidia_makes_its_own_by_default`).
+- **Offered are K, L and M.** K is a transformer; L and M its second generation, which cost more on RTX 20 and 30 cards, as
+  those have no eight-bit floats. J is left out: NVIDIA's headers recommend K over it, as it flickers more. The letters before
+  it are removed, deprecated or say nothing.
+- **The setting is *DLSS model*** (`MODEL`, `dlss_model` in `preferences.toml`), stored by its letter and by the mode where
+  nothing is written, so older preferences load as they were
+  (`the_model_of_dlss_goes_by_the_mode_until_a_person_names_one`). Left to the mode it shows the model that comes to. It can
+  be chosen while DLSS runs, and otherwise says why not: the card, the library, a refusal, or another upscaler chosen
+  (`the_model_is_chosen_only_while_dlss_runs_and_the_reason_is_said_otherwise`).
 
 ## In the renderer
 
@@ -85,10 +139,14 @@ meters darker than the settled picture, so the numbers are worth only beside one
 - **XeSS is handed the same**: its depth told reversed, its motion and jitter in the same pixels and signs, the light
   scaled by one, and the inputs read by its compute shaders as pictures to be sampled (`Takes`), where FSR's are
   handed over in `GENERAL`.
+- **DLSS is handed the same pictures**, sampled as XeSS's are and written in `GENERAL`: linear light, depth told reversed,
+  motion as traced and scaled by one, the jitter as drawn, and what the light was multiplied by as its pre-exposure while
+  it meters by itself, as FSR does (`told_of_a_frame`,
+  `dlss_is_told_the_light_is_linear_the_depth_reversed_and_the_motion_as_traced`).
 - `a_view_passed_by_is_nearer_the_truth_made_whole_by_fsr_than_by_laurus_itself` and
   `a_view_passed_by_is_nearer_the_truth_made_whole_by_xess_than_by_laurus_itself` hold the whole of it (0.039 and 0.050
-  off the reference, ours 0.078). The tests pass over where the libraries are not (`LAURUS_FSR` and `LAURUS_XESS`
-  name other folders).
+  off the reference, ours 0.078). The tests pass over where the libraries are not (`LAURUS_FSR`, `LAURUS_XESS` and
+  `LAURUS_DLSS` name other folders).
 
 ## In `laurus-vk`
 
@@ -97,9 +155,9 @@ meters darker than the settled picture, so the numbers are worth only beside one
   shader to write (`HANDED_OVER`), XeSS's to be sampled at the compute stage (`Takes`), and the output in `GENERAL`
   to both, and each comes back so. Depth is told as a picture a shader reads or writes and not as a depth target, or it is
   looked at in a format it was not made in.
-- **What each brand wants is enabled whole or not at all** (`OF_FSR`, `OF_XESS`, and each brand's extensions): FSR's
+- **What each brand wants is enabled whole or not at all** (`OF_FSR`, `OF_XESS`, `OF_DLSS`, and each brand's extensions): FSR's
   cooperative matrices, eight-bit floats and their kin; XeSS's mutable descriptors, eight-bit integers and their dot
-  products. A device without them is not refused, it `takes` each brand or not. The structure of the eight-bit floats
+  products; DLSS's pushed descriptors and the two extensions NVIDIA's driver alone has. A device without them is not refused, it `takes` each brand or not. The structure of the eight-bit floats
   is newer than our headers and is written by hand (`SmallFloatFeatures`).
 - **XeSS says what it needs and is held to it before it runs**: every extension it asks for must be one we enable
   and every feature one the device was given (`grants_what_it_asks`, `wanted_in`), or it is refused by name
@@ -126,6 +184,56 @@ meters darker than the settled picture, so the numbers are worth only beside one
   the same table sets the device around its dispatch as `fsr.rs` does.
 - **What validation says of AMD's own shaders is set aside by name, and only while inside a call**
   (`FAULTS_WITHIN_THE_UPSCALER`, `within_the_upscaler`). One that is not on that list is heard as ever.
+
+## DLSS, through NGX
+
+- **Nothing of NVIDIA's is linked or in the tree.** The core, libnvidia-ngx.so.1, comes with NVIDIA's driver, is opened
+  with the system's `dlopen` as NVIDIA's own published loader opens it, and is asked for its functions by name (`Core`); a
+  driver without one is `DriverWithoutNgx`. What the calls take is mirrored by hand from the public headers of SDK 310.9.16
+  (`ngx.rs`, `what_is_handed_to_ngx_is_laid_out_as_its_headers_say`).
+- **The feature library is the person's**: libnvidia-ngx-dlss.so.310.9.16, from the SDK's folder lib/Linux_x86_64/rel. The
+  one of its folder dev writes over the picture and is refused, being another file. It is held to its `Pin` each time it is
+  opened (`vouched`) and NGX is told of its folder alone. NGX opens it itself, so unlike AMD's and Intel's the bytes that were held
+  are not the very bytes that run; whoever can change the file between the two can change the program as well, and the
+  maps say afterwards which file it was.
+- **NGX's updates over the air stay off.** They run only for a program that asks for them through its updating call, which is
+  never made, and on Linux only where the system's nvidia-ngx-conf.json allows them besides.
+- **NGX is told of the engine and of nobody**: a project id that is one constant of Laurus's own, the same for every game,
+  and Laurus's version (`ngx_is_told_of_the_engine_and_the_folder_and_of_nobody`).
+- **NGX is started once for a device** and let go by the last who uses it (`Started`), and every call to it holds one lock,
+  since it is not made for several threads.
+- **It is refused by its reason before a frame needs it**: every extension it asks for must be one we enable, the card, the
+  driver and the system must do (`NotFitForDlss`, `DriverTooOldForDlss`), and a small view is made and let go as it is
+  opened, so a library that will not run is passed over then and not in a game
+  (`dlss_that_cannot_make_a_view_as_it_is_opened_is_not_opened`).
+- **It is fitted by mode**: DLAA where as many pixels are traced as shown, else the best of Quality, Balanced, Performance
+  and Ultra Performance whose sizes take what is traced, by the least it is off what the mode asks for (`mode_for`). A
+  model or a mode changed is a view made anew.
+- **A core of our own stands in for NVIDIA's in the tests** (`faked.rs`): it answers through the same table on this machine's
+  device, so all of the above is held but what NVIDIA's own code does.
+
+### What NVIDIA's licence asks
+
+The NVIDIA RTX SDKs License (of March 14, 2024), which comes with the SDK, is what its library is used under. It lets the
+library go out in object code as part of an application that does more than it, for systems with NVIDIA's GPUs, under terms
+that protect it as well; it may not be changed, taken apart, handed on by itself, or put under an open source licence. So
+the engine carries none of it, and each person takes it in under those terms. **A game that carries it owes more**, which
+exporting neither does nor checks:
+
+- NVIDIA told before a commercial release, by the form it names;
+- NVIDIA named, with its marks as its guidelines have them, on the splash screen, in the about box and in the credits, and
+  nothing said that sounds like its endorsement;
+- the notices of others' software that the programming guide lists (9.5 and 9.6) in the game's documentation.
+
+The menus write DLSS and DLAA as the names of what runs and show no mark.
+
+### What has not been tried
+
+No NVIDIA card has run any of this. Unknown are: whether NGX starts with our device and grants what it asks; whether the
+picture is right, so the signs of motion and jitter, the reversed depth and the pre-exposure in NVIDIA's own hands; what it
+costs and how it compares with FSR; whether validation is silent about its commands; whether its library shows in
+the maps under the name it was vouched for; and which sizes its modes answer. The slats tests of `laurus-vk` and
+`a_view_passed_by_is_nearer_the_truth_made_whole_by_dlss_than_by_laurus_itself` ask the first ones on the first card there is.
 
 ## Frame generation
 
@@ -206,6 +314,6 @@ stand-in that cannot be made (`absent.rs`).
   command that takes a float by value is refused (`FLOAT_ARGUMENTS`). XeSS resolves some five hundred commands, so
   there are `SLOTS` for a thousand.
 
-Moving to a newer SDK is its digests in `PINS` (`fsr.rs`, `generator.rs`, `xess.rs`), the size and shape of what `ffx.rs` or
-`intel.rs` mirrors, and the tests. Intel's licence lets the library be carried with a game and forbids changing it or
+Moving to a newer SDK is its digests in `PINS` (`dlss.rs`, `fsr.rs`, `generator.rs`, `xess.rs`), the size and shape of what
+`ffx.rs`, `intel.rs` or `ngx.rs` mirrors, and the tests; for DLSS its default models too (`Mode::model`). Intel's licence lets the library be carried with a game and forbids changing it or
 how it works, which loading it whole does not.

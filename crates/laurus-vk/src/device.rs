@@ -790,6 +790,10 @@ impl Device {
         &self.shared.description
     }
 
+    pub fn takes(&self, brand: Brand) -> bool {
+        self.shared.takes(brand)
+    }
+
     pub fn wait_until_idle(&self) -> Result<()> {
         self.shared.wait_until_idle()
     }

@@ -47,8 +47,8 @@ pub mod shaders {
 
 pub use laurus_vk::{
     Account, Barrier, Brand, Complaint, Complaints, Description, Dropped, Fate, Format, LaidOut,
-    Life, Lying, Named, Origin, Point, Presents, Room, Spot, Thing, Timed, Told, Touched,
-    Validation, Vendor, Weight, What, name_of_the_upscalers_part, parts_of,
+    Life, Lying, Mode, Model, Named, Origin, Point, Presents, Preset, Room, Runs, Spot, Thing,
+    Timed, Told, Touched, Validation, Vendor, Weight, What, name_of_the_upscalers_part, parts_of,
     parts_that_generate_frames,
 };
 
@@ -65,6 +65,7 @@ pub use crate::{
     footage::Footage,
     gpu::Gpu,
     ground::{Covered, Ground, Look, MOST_COVERS},
+    lasting::{Lost, MadeWhole},
     likeness::{Likeness, LikenessId},
     murk::{Form, Murk},
     overlay::{Area, Corner, Cover, Outlined, Outlines, Overlay, Piece, SheetId, Sheets, Standing},

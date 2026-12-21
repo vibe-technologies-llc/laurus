@@ -7,7 +7,7 @@ use std::{
 use laurus_audio::HeardThrough;
 use laurus_input::{Binding, NamedPad, Source};
 use laurus_platform::{Event, Key, PadButton, PadModel};
-use laurus_render::{Effort, Traced};
+use laurus_render::{Effort, Model, Traced};
 use laurus_scene::Project;
 use toml::{Table, Value};
 
@@ -79,6 +79,7 @@ pub struct Listening {
     pub slot: usize,
 }
 
+const BY_THE_MODE: &str = "By the mode";
 const TRACING: [u32; 4] = [100, 67, 59, 50];
 const LARGER: [u32; 5] = [100, 125, 150, 175, 200];
 const AUTOMATIC: &str = "automatic";
@@ -124,6 +125,7 @@ pub const UPSCALER: Setting = Setting {
     key: "upscaler",
     label: "Upscaler",
     kind: Kind::Choice(&[
+        UpscaledBy::Dlss.name(),
         UpscaledBy::Fsr.name(),
         UpscaledBy::Xess.name(),
         UpscaledBy::Laurus.name(),
@@ -131,6 +133,17 @@ pub const UPSCALER: Setting = Setting {
     default: 0.0,
 };
 
+pub const MODEL: Setting = Setting {
+    key: "dlss_model",
+    label: "DLSS model",
+    kind: Kind::Choice(&[
+        BY_THE_MODE,
+        Model::K.letter(),
+        Model::L.letter(),
+        Model::M.letter(),
+    ]),
+    default: 0.0,
+};
 pub const GENERATED: Setting = Setting::toggle("frame_generation", "Frame generation", false);
 pub const QUALITY: Setting = Setting {
     key: "quality",
@@ -213,6 +226,7 @@ impl Page {
             Self::Graphics => vec![
                 QUALITY,
                 UPSCALER,
+                MODEL,
                 GENERATED,
                 RATE,
                 FULL,
@@ -330,12 +344,16 @@ impl Setting {
 
     pub fn shown(self, value: f32) -> String {
         if self == UPSCALER {
-            return if value == UPSCALER.default {
-                "AMD FSR 4"
-            } else {
-                "Laurus"
-            }
-            .to_owned();
+            return UpscaledBy::ALL
+                .get(value as usize)
+                .map_or("", |by| by.title())
+                .to_owned();
+        }
+
+        if self == MODEL
+            && let Some(model) = model(value)
+        {
+            return model.to_string();
         }
 
         if self == RATE && value == RATE.default {
@@ -386,6 +404,12 @@ pub fn effort(quality: f32) -> Effort {
         traced: Traced::percent_of_each_side(percent),
         ..Effort::LIVE
     }
+}
+
+pub fn model(chosen: f32) -> Option<Model> {
+    let at = (chosen as usize).checked_sub(1)?;
+
+    Model::ALL.get(at).copied()
 }
 
 pub fn times_larger(chosen: f32) -> f32 {

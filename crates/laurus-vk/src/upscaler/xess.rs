@@ -16,6 +16,7 @@ use crate::{
     error::{Call, Error, Result},
     features::{self, Unread},
     require::{EXTENSIONS, Features},
+    runs::Preset,
     upscaled::{Handed, Upscaled},
 };
 
@@ -25,29 +26,6 @@ pub const PINS: [Pin; 1] = [Pin {
 }];
 const BRAND: Brand = Brand::Xess;
 const MOST_EXTENSIONS_ASKED: u32 = 64;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Preset {
-    UltraPerformance = 100,
-    Performance = 101,
-    Balanced = 102,
-    Quality = 103,
-    UltraQuality = 104,
-    UltraQualityPlus = 105,
-    NativeAntiAliasing = 106,
-}
-
-impl Preset {
-    const BEST_FIRST: [Self; 7] = [
-        Self::NativeAntiAliasing,
-        Self::UltraQualityPlus,
-        Self::UltraQuality,
-        Self::Quality,
-        Self::Balanced,
-        Self::Performance,
-        Self::UltraPerformance,
-    ];
-}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Presets {

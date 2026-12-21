@@ -27,6 +27,7 @@ const fn variable_of(brand: Brand) -> &'static str {
     match brand {
         Brand::Fsr => "LAURUS_FSR",
         Brand::Xess => "LAURUS_XESS",
+        Brand::Dlss => "LAURUS_DLSS",
     }
 }
 
@@ -34,6 +35,7 @@ const fn folder_of(brand: Brand) -> &'static str {
     match brand {
         Brand::Fsr => "laurus/fsr",
         Brand::Xess => "laurus/xess",
+        Brand::Dlss => "laurus/dlss",
     }
 }
 
@@ -66,7 +68,13 @@ fn upscaler_of(bench: &Bench, brand: Brand) -> Option<Upscaler> {
     match Upscaler::open(&bench.device, brand, &folder) {
         Ok(upscaler) => Some(upscaler),
 
-        Err(Error::DeviceCannotUpscale { .. } | Error::NoUpscalerThatLearned) => {
+        Err(
+            Error::DeviceCannotUpscale { .. }
+            | Error::NoUpscalerThatLearned
+            | Error::DriverWithoutNgx
+            | Error::NotFitForDlss { .. }
+            | Error::DriverTooOldForDlss { .. },
+        ) => {
             eprintln!("passed over: this device does not run {brand}");
 
             None
@@ -295,6 +303,11 @@ fn a_graph_that_upscales_what_xess_does_not_take_is_refused() {
     refuses_what_it_does_not_take(Brand::Xess);
 }
 
+#[test]
+fn a_graph_that_upscales_what_dlss_does_not_take_is_refused() {
+    refuses_what_it_does_not_take(Brand::Dlss);
+}
+
 fn makes_slats_whole(brand: Brand, version: &str) {
     if gpu_is_skipped() {
         return;
@@ -306,11 +319,9 @@ fn makes_slats_whole(brand: Brand, version: &str) {
         return;
     };
 
-    assert!(
-        upscaler.version().starts_with(version),
-        "{}",
-        upscaler.version()
-    );
+    let told = upscaler.version().expect("a version");
+
+    assert!(told.starts_with(version), "{told}");
 
     for (pixels_a_frame, wrong) in [
         (
@@ -350,4 +361,9 @@ fn slats_at_half_the_size_are_made_whole_still_and_moving() {
 #[test]
 fn slats_at_half_the_size_are_made_whole_by_xess_still_and_moving() {
     makes_slats_whole(Brand::Xess, "2.");
+}
+
+#[test]
+fn slats_at_half_the_size_are_made_whole_by_dlss_still_and_moving() {
+    makes_slats_whole(Brand::Dlss, "310.9.16");
 }

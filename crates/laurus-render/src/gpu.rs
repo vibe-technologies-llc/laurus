@@ -2,7 +2,8 @@ use std::{ffi::CStr, path::Path};
 
 use laurus_platform::Window;
 use laurus_vk::{
-    Behind, Complaints, Description, Device, Instance, MemoryUse, Room, Surface, Validation, Vendor,
+    Behind, Brand, Complaints, Description, Device, Instance, MemoryUse, Room, Surface, Validation,
+    Vendor,
 };
 
 use crate::{error::Result, shaders};
@@ -38,6 +39,10 @@ impl Gpu {
 
     pub fn vendor(&self) -> Vendor {
         self.device.description().vendor
+    }
+
+    pub fn takes(&self, brand: Brand) -> bool {
+        self.device.takes(brand)
     }
 
     pub fn description(&self) -> &Description {

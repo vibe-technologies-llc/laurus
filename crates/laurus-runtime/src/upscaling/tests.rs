@@ -5,13 +5,15 @@ use std::{
     sync::atomic::{AtomicU32, Ordering},
 };
 
-use laurus_render::{Brand, Vendor, parts_of, parts_that_generate_frames};
+use laurus_render::{
+    Brand, MadeWhole, Mode, Model, Runs, Vendor, parts_of, parts_that_generate_frames,
+};
 
 use super::{
     Unavailable, Ungenerated, UpscaledBy, Upscalers, Upscaling, folder_of, upscaler_taken_in,
     upscalers_for,
 };
-use crate::{error::Error, stage::Folders};
+use crate::{error::Error, preferences::Preferences, stage::Folders};
 
 static SCRATCHES: AtomicU32 = AtomicU32::new(0);
 
@@ -70,6 +72,18 @@ fn prefers(word: &str, folders: &Folders) {
 
 fn brands_of(upscalers: &Upscalers) -> Vec<Brand> {
     upscalers.in_turn.iter().map(|(brand, _)| *brand).collect()
+}
+
+fn upscaling_with(folders: &Folders, runs_dlss_here: bool) -> Upscaling {
+    let mut upscaling = Upscaling::within(
+        folders,
+        &Preferences::of_this_person(&folders.settings),
+        runs_dlss_here,
+    );
+
+    upscaling.generates = true;
+
+    upscaling
 }
 
 #[derive(Debug)]
@@ -136,16 +150,26 @@ fn fsr_is_used_where_it_was_taken_in_unless_one_is_asked_not_to() {
 
 #[test]
 fn the_default_is_the_vendors_own_and_then_every_other_that_was_taken_in() {
-    let both = [Brand::Fsr, Brand::Xess];
+    let all = [Brand::Dlss, Brand::Fsr, Brand::Xess];
     let table = [
-        (Vendor::Amd, &both[..], vec![Brand::Fsr, Brand::Xess]),
-        (Vendor::Intel, &both[..], vec![Brand::Xess, Brand::Fsr]),
-        (Vendor::Nvidia, &both[..], vec![Brand::Fsr, Brand::Xess]),
+        (Vendor::Amd, &all[..], vec![Brand::Fsr, Brand::Xess]),
+        (Vendor::Intel, &all[..], vec![Brand::Xess, Brand::Fsr]),
+        (
+            Vendor::Nvidia,
+            &all[..],
+            vec![Brand::Dlss, Brand::Fsr, Brand::Xess],
+        ),
         (
             Vendor::Another(0x13b5),
-            &both[..],
+            &all[..],
             vec![Brand::Fsr, Brand::Xess],
         ),
+        (
+            Vendor::Nvidia,
+            &[Brand::Fsr, Brand::Xess][..],
+            vec![Brand::Fsr, Brand::Xess],
+        ),
+        (Vendor::Amd, &[Brand::Dlss][..], vec![]),
         (Vendor::Amd, &[Brand::Xess][..], vec![Brand::Xess]),
         (Vendor::Intel, &[Brand::Fsr][..], vec![Brand::Fsr]),
         (Vendor::Intel, &[][..], vec![]),
@@ -166,11 +190,13 @@ fn the_default_is_the_vendors_own_and_then_every_other_that_was_taken_in() {
 
 #[test]
 fn what_the_device_refuses_falls_to_the_next_and_last_to_laurus() {
-    let both = [Brand::Fsr, Brand::Xess];
+    let all = [Brand::Dlss, Brand::Fsr, Brand::Xess];
     let table = [
-        (Vendor::Amd, &both[..], Some(Brand::Fsr), None),
+        (Vendor::Nvidia, &all[..], Some(Brand::Dlss), None),
+        (Vendor::Nvidia, &[Brand::Fsr][..], Some(Brand::Fsr), None),
+        (Vendor::Amd, &all[..], Some(Brand::Fsr), None),
         (Vendor::Amd, &[Brand::Xess][..], Some(Brand::Xess), None),
-        (Vendor::Intel, &both[..], Some(Brand::Xess), None),
+        (Vendor::Intel, &all[..], Some(Brand::Xess), None),
         (Vendor::Intel, &[Brand::Fsr][..], Some(Brand::Fsr), None),
         (
             Vendor::Nvidia,
@@ -184,7 +210,7 @@ fn what_the_device_refuses_falls_to_the_next_and_last_to_laurus() {
         let scratch = Scratch::new("upscaler-runs");
         let folders = scratch.folders();
 
-        takes_in(&both, &folders);
+        takes_in(&all, &folders);
 
         let chosen = upscalers_for(None, vendor, &folders).expect("a choice");
 
@@ -233,7 +259,8 @@ fn every_upscaler_is_named_by_one_word_and_known_by_it() {
         assert_eq!(UpscaledBy::of(by.brand()), by);
     }
 
-    assert_eq!(UpscaledBy::named("dlss"), None);
+    assert_eq!(UpscaledBy::named("DLSS"), None);
+    assert_eq!(UpscaledBy::named("nis"), None);
 }
 
 #[test]
@@ -264,13 +291,13 @@ fn frame_generation_waits_on_fsr_and_on_a_library_of_its_own() {
 
     takes_in(&[Brand::Fsr], &folders);
 
-    let mut without_its_library = Upscaling::within(&folders, true);
+    let mut without_its_library = upscaling_with(&folders, false);
 
     for part in parts_that_generate_frames() {
         fs::write(fsr.join(part), "MZ").expect("a file");
     }
 
-    let mut offered = Upscaling::within(&folders, true);
+    let mut offered = upscaling_with(&folders, false);
 
     assert_eq!(offered.ungenerated(), Some(Ungenerated::WithoutFsr));
 
@@ -286,4 +313,154 @@ fn frame_generation_waits_on_fsr_and_on_a_library_of_its_own() {
     offered.running = Some(Brand::Xess);
 
     assert_eq!(offered.ungenerated(), Some(Ungenerated::WithoutFsr));
+}
+
+#[test]
+fn the_model_of_dlss_goes_by_the_mode_until_a_person_names_one() {
+    let table = [
+        ("", None),
+        ("dlss_model = \"By the mode\"\n", None),
+        ("dlss_model = \"K\"\n", Some(Model::K)),
+        ("dlss_model = \"L\"\n", Some(Model::L)),
+        ("dlss_model = \"M\"\n", Some(Model::M)),
+        ("dlss_model = \"J\"\n", None),
+    ];
+
+    for (written, wanted) in table {
+        let scratch = Scratch::new("upscaler-model");
+        let folders = scratch.folders();
+
+        fs::create_dir_all(&folders.settings).expect("a folder");
+        fs::write(
+            folders.settings.join("preferences.toml"),
+            format!("laurus = \"preferences\"\nversion = 1\n{written}"),
+        )
+        .expect("a file");
+
+        let chosen = upscalers_for(None, Vendor::Nvidia, &folders).expect("a choice");
+
+        assert_eq!(chosen.model, wanted, "{written}");
+        assert_eq!(upscaling_with(&folders, true).model, wanted, "{written}");
+    }
+}
+
+#[test]
+fn the_model_is_chosen_only_while_dlss_runs_and_the_reason_is_said_otherwise() {
+    let scratch = Scratch::new("upscaler-model-offered");
+    let folders = scratch.folders();
+
+    takes_in(&[Brand::Fsr], &folders);
+
+    let on_another_card = upscaling_with(&folders, false);
+    let without_its_library = upscaling_with(&folders, true);
+
+    takes_in(&[Brand::Dlss], &folders);
+
+    let mut offered = upscaling_with(&folders, true);
+
+    assert_eq!(
+        on_another_card.chooses_no_model(),
+        Some(Unavailable::Card.reason())
+    );
+    assert_eq!(
+        without_its_library.chooses_no_model(),
+        Some(Unavailable::Missing(Brand::Dlss).reason())
+    );
+    assert_eq!(
+        offered.chooses_no_model(),
+        Some("Needs NVIDIA DLSS as the upscaler")
+    );
+
+    offered.failure = Some(Unavailable::Refused(Brand::Dlss));
+
+    assert_eq!(
+        offered.chooses_no_model(),
+        Some(Unavailable::Refused(Brand::Dlss).reason())
+    );
+
+    offered.running = Some(Brand::Dlss);
+
+    assert_eq!(offered.chooses_no_model(), None);
+}
+
+#[test]
+fn dlss_is_passed_over_among_the_choices_where_the_card_cannot_run_it() {
+    let scratch = Scratch::new("upscaler-choices");
+    let folders = scratch.folders();
+
+    takes_in(&Brand::ALL, &folders);
+
+    for (runs_dlss_here, after_laurus) in [(true, UpscaledBy::Dlss), (false, UpscaledBy::Fsr)] {
+        let upscaling = upscaling_with(&folders, runs_dlss_here);
+
+        assert_eq!(upscaling.offers(UpscaledBy::Dlss), runs_dlss_here);
+        assert_eq!(upscaling.offered_after(UpscaledBy::Laurus), after_laurus);
+        assert_eq!(upscaling.offered_after(UpscaledBy::Fsr), UpscaledBy::Xess);
+    }
+}
+
+#[test]
+fn the_choice_after_an_upscaler_that_would_not_run_is_the_one_after_it() {
+    let scratch = Scratch::new("upscaler-stuck");
+    let folders = scratch.folders();
+
+    takes_in(&[Brand::Fsr], &folders);
+
+    let mut upscaling = upscaling_with(&folders, false);
+
+    upscaling.failure = Some(Unavailable::Missing(Brand::Xess));
+
+    assert_eq!(upscaling.offered_after(UpscaledBy::Fsr), UpscaledBy::Laurus);
+}
+
+#[test]
+fn a_doubt_about_the_model_is_said_of_dlss_alone() {
+    let scratch = Scratch::new("upscaler-doubt");
+    let mut upscaling = upscaling_with(&scratch.folders(), true);
+
+    let dlss = Runs::Dlss {
+        mode: Mode::Quality,
+        asked_for: Model::K,
+        version: Some("310.9.16"),
+    };
+
+    for (made_whole, mode) in [
+        (MadeWhole::NothingYet, None),
+        (MadeWhole::ByLaurus, None),
+        (
+            MadeWhole::By(Runs::Fsr {
+                version: "4.1.2".into(),
+            }),
+            None,
+        ),
+        (MadeWhole::By(dlss), Some(Mode::Quality)),
+    ] {
+        upscaling.made_whole = made_whole;
+
+        assert_eq!(upscaling.mode_of_dlss(), mode);
+        assert_eq!(upscaling.may_run_another_model(), mode.is_some());
+    }
+}
+
+#[test]
+fn an_upscaler_lost_while_it_ran_is_passed_over_and_the_next_takes_its_turn() {
+    let scratch = Scratch::new("upscaler-lost");
+    let folders = scratch.folders();
+
+    takes_in(&Brand::ALL, &folders);
+
+    let mut upscaling = upscaling_with(&folders, true);
+
+    assert_eq!(upscaling.in_turn_on(Vendor::Nvidia), UpscaledBy::ALL);
+
+    upscaling.given_up.push(Brand::Dlss);
+
+    assert_eq!(
+        upscaling.in_turn_on(Vendor::Nvidia),
+        [UpscaledBy::Fsr, UpscaledBy::Xess, UpscaledBy::Laurus]
+    );
+
+    upscaling.given_up.extend([Brand::Fsr, Brand::Xess]);
+
+    assert_eq!(upscaling.in_turn_on(Vendor::Nvidia), [UpscaledBy::Laurus]);
 }

@@ -1,11 +1,20 @@
+mod dlss;
 mod ffx;
 mod fsr;
 mod generator;
 mod intel;
+mod ngx;
+mod traced;
 mod views;
 mod xess;
 
-use std::{path::Path, sync::Arc};
+use std::{
+    path::Path,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+};
 
 use ash::vk;
 use laurus_pe::{Digest, Pin};
@@ -19,6 +28,7 @@ use crate::{
     error::{Error, Result},
     instance::{Within, within_the_upscaler},
     retired::Retired,
+    runs::{Model, Preset, Runs},
     upscaled::{Handed, Takes, Upscaled},
 };
 
@@ -26,6 +36,7 @@ const fn pins_of(brand: Brand) -> &'static [Pin] {
     match brand {
         Brand::Fsr => &fsr::PINS,
         Brand::Xess => &xess::PINS,
+        Brand::Dlss => &dlss::PINS,
     }
 }
 
@@ -51,11 +62,23 @@ pub fn parts_of(brand: Brand) -> impl Iterator<Item = &'static str> {
 enum By {
     Fsr(Arc<fsr::Entry>),
     Xess(Arc<xess::Entry>),
+    Dlss(Arc<dlss::Entry>),
+}
+
+impl By {
+    fn which(&self) -> usize {
+        match self {
+            Self::Fsr(entry) => Arc::as_ptr(entry).addr(),
+            Self::Xess(entry) => Arc::as_ptr(entry).addr(),
+            Self::Dlss(entry) => Arc::as_ptr(entry).addr(),
+        }
+    }
 }
 
 #[derive(Clone)]
 pub struct Upscaler {
     by: By,
+    model: Option<Model>,
     device: Arc<device::Shared>,
 }
 
@@ -72,25 +95,33 @@ impl Upscaler {
         let by = match brand {
             Brand::Fsr => By::Fsr(Arc::new(fsr::Entry::open(device, folder)?)),
             Brand::Xess => By::Xess(Arc::new(xess::Entry::open(device, folder)?)),
+            Brand::Dlss => By::Dlss(Arc::new(dlss::Entry::open(device, folder)?)),
         };
 
         Ok(Self {
             by,
+            model: None,
             device: Arc::clone(device),
         })
+    }
+
+    pub const fn ask_for(&mut self, model: Option<Model>) {
+        self.model = model;
     }
 
     pub const fn brand(&self) -> Brand {
         match self.by {
             By::Fsr(_) => Brand::Fsr,
             By::Xess(_) => Brand::Xess,
+            By::Dlss(_) => Brand::Dlss,
         }
     }
 
-    pub fn version(&self) -> &str {
+    pub fn version(&self) -> Option<&str> {
         match &self.by {
-            By::Fsr(entry) => entry.version(),
-            By::Xess(entry) => entry.version(),
+            By::Fsr(entry) => Some(entry.version()),
+            By::Xess(entry) => Some(entry.version()),
+            By::Dlss(entry) => entry.version(),
         }
     }
 }
@@ -98,6 +129,7 @@ impl Upscaler {
 pub enum Context {
     Fsr(fsr::Context),
     Xess(xess::Context),
+    Dlss(dlss::Context),
     Generation(generator::Context),
 }
 
@@ -107,6 +139,7 @@ impl Context {
             Ok(_within) => match self {
                 Self::Fsr(context) => context.destroy(),
                 Self::Xess(context) => context.destroy(),
+                Self::Dlss(context) => context.destroy(),
                 Self::Generation(context) => context.destroy(),
             },
 
@@ -123,6 +156,7 @@ impl Context {
         match self {
             Self::Fsr(context) => context.record(commands, handed, upscaled),
             Self::Xess(context) => context.record(commands, handed, upscaled),
+            Self::Dlss(context) => context.record(commands, handed, upscaled),
             Self::Generation(_) => Err(Error::NotUpscaledFrom),
         }
     }
@@ -135,17 +169,26 @@ enum Fit {
     },
     Preset {
         presets: xess::Presets,
-        chosen: xess::Preset,
+        chosen: Preset,
+    },
+    Mode {
+        asked: dlss::Asked,
     },
 }
 
 impl Fit {
-    fn suits(&self, shown: Size, rendered: Size) -> bool {
+    fn suits(&self, shown: Size, rendered: Size, model: Option<Model>) -> bool {
         match self {
             Self::UpTo { most } => *most == shown,
 
             Self::Preset { presets, chosen } => {
                 presets.shown() == shown && presets.for_rendered(rendered) == Some(*chosen)
+            }
+
+            Self::Mode { asked } => {
+                asked.shown == shown
+                    && asked.rendered == rendered
+                    && asked.model == model.unwrap_or(asked.mode.model())
             }
         }
     }
@@ -161,6 +204,8 @@ impl Fit {
             Self::Preset { presets, .. } => {
                 presets.shown() == shown && presets.for_rendered(rendered).is_some()
             }
+
+            Self::Mode { asked } => asked.shown == shown && asked.rendered == rendered,
         }
     }
 
@@ -168,28 +213,34 @@ impl Fit {
         match self {
             Self::UpTo { most } => *most,
             Self::Preset { presets, .. } => presets.shown(),
+            Self::Mode { asked } => asked.shown,
         }
     }
 }
 
 pub struct Upscaling {
     context: Mutex<Option<Context>>,
-    made_by: By,
+    made_by: usize,
     fit: Fit,
     takes: Takes,
+    runs: Runs,
+    has_failed: AtomicBool,
     device: Arc<device::Shared>,
 }
 
 impl Upscaling {
     pub fn new(upscaler: &Upscaler, shown: Size, rendered: Size) -> Result<Self> {
         let _within = entered()?;
-        let Upscaler { by, device } = upscaler;
+        let Upscaler { by, model, device } = upscaler;
 
-        let (context, fit, takes) = match by {
+        let (context, fit, takes, runs) = match by {
             By::Fsr(entry) => (
                 Context::Fsr(fsr::Context::new(entry, device, shown)?),
                 Fit::UpTo { most: shown },
                 Takes::InGeneral,
+                Runs::Fsr {
+                    version: entry.version().to_owned(),
+                },
             ),
 
             By::Xess(entry) => {
@@ -200,27 +251,51 @@ impl Upscaling {
                     Context::Xess(context),
                     Fit::Preset { presets, chosen },
                     Takes::ToBeSampled,
+                    Runs::Xess {
+                        preset: chosen,
+                        version: entry.version().to_owned(),
+                    },
+                )
+            }
+
+            By::Dlss(entry) => {
+                let (context, asked) =
+                    dlss::Context::new(entry, device, (shown, rendered), *model)?;
+
+                (
+                    Context::Dlss(context),
+                    Fit::Mode { asked },
+                    Takes::ToBeSampled,
+                    Runs::Dlss {
+                        mode: asked.mode,
+                        asked_for: asked.model,
+                        version: entry.version(),
+                    },
                 )
             }
         };
 
         Ok(Self {
             context: Mutex::new(Some(context)),
-            made_by: by.clone(),
+            made_by: by.which(),
             fit,
             takes,
+            runs,
+            has_failed: AtomicBool::new(false),
             device: Arc::clone(device),
         })
     }
 
     pub fn suits(&self, upscaler: &Upscaler, shown: Size, rendered: Size) -> bool {
-        let is_made_by = match (&self.made_by, &upscaler.by) {
-            (By::Fsr(made), By::Fsr(asked)) => Arc::ptr_eq(made, asked),
-            (By::Xess(made), By::Xess(asked)) => Arc::ptr_eq(made, asked),
-            _ => false,
-        };
+        self.made_by == upscaler.by.which() && self.fit.suits(shown, rendered, upscaler.model)
+    }
 
-        is_made_by && self.fit.suits(shown, rendered)
+    pub const fn runs(&self) -> &Runs {
+        &self.runs
+    }
+
+    pub fn has_failed(&self) -> bool {
+        self.has_failed.load(Ordering::Relaxed)
     }
 
     pub(crate) const fn takes(&self) -> Takes {
@@ -250,10 +325,19 @@ impl Upscaling {
         let _within = entered()?;
         let mut context = self.context.lock();
 
-        match context.as_mut() {
-            Some(context) => context.record(commands, handed, upscaled),
-            None => Ok(()),
+        let Some(context) = context.as_mut() else {
+            return Ok(());
+        };
+
+        if let Err(wrong) = context.record(commands, handed, upscaled) {
+            tracing::error!(%wrong, "a frame is shown as it was traced");
+
+            self.has_failed.store(true, Ordering::Relaxed);
+
+            traced::shown_as_it_was_traced(self.device.raw(), commands, handed, self.takes);
         }
+
+        Ok(())
     }
 }
 
@@ -290,21 +374,4 @@ fn entered() -> Result<Within> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{Brand, name_of_the_upscalers_part, parts_of};
-
-    #[test]
-    fn a_file_that_is_no_part_of_the_upscaler_is_told_from_one() {
-        assert_eq!(name_of_the_upscalers_part(b"MZ"), None);
-    }
-
-    #[test]
-    fn each_upscaler_has_parts_of_its_own() {
-        let fsr: Vec<_> = parts_of(Brand::Fsr).collect();
-        let xess: Vec<_> = parts_of(Brand::Xess).collect();
-
-        assert!(!fsr.is_empty());
-        assert!(!xess.is_empty());
-        assert!(fsr.iter().all(|part| !xess.contains(part)));
-    }
-}
+mod tests;

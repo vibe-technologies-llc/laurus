@@ -1,7 +1,9 @@
+use std::fmt;
+
 use laurus_platform::Size;
 use laurus_vk::{
-    Brand, Compute, Format, Generation, Generator, Graph, Kept, Pass, Picture, Records, Rendered,
-    Sampler, Structure, Upscaled, Upscaler, Upscaling, shader::Binding,
+    Brand, Compute, Format, Generation, Generator, Graph, Kept, Model, Pass, Picture, Records,
+    Rendered, Runs, Sampler, Structure, Upscaled, Upscaler, Upscaling, shader::Binding,
 };
 
 use crate::{
@@ -38,6 +40,40 @@ pub struct Lasting {
     fog_around: Kept,
     upscaling: Option<Learning>,
     generation: Option<Generation>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum MadeWhole {
+    #[default]
+    NothingYet,
+    ByLaurus,
+    By(Runs),
+}
+
+impl MadeWhole {
+    fn is_by(&self, runs: Option<&Runs>) -> bool {
+        match (self, runs) {
+            (Self::By(known), Some(runs)) => known == runs,
+            (Self::ByLaurus, None) => true,
+            _ => false,
+        }
+    }
+}
+
+impl fmt::Display for MadeWhole {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NothingYet => formatter.write_str("Nothing drawn yet"),
+            Self::ByLaurus => formatter.write_str("Laurus"),
+            Self::By(runs) => runs.fmt(formatter),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Lost {
+    ToTheSize,
+    ToAFailure,
 }
 
 struct Learning {
@@ -118,6 +154,9 @@ pub struct Reconstruction {
     resolved: Compute,
     handed: Compute,
     upscaler: Option<Upscaler>,
+    model: Option<Model>,
+    lost: Option<Lost>,
+    made_whole: MadeWhole,
     generator: Option<Generator>,
     eased: Compute,
     fogged: Either,
@@ -203,6 +242,9 @@ impl Reconstruction {
             resolved: Compute::new(device, &resolved::PROGRAM, &resolved::COMPUTE_MAIN)?,
             handed: Compute::new(device, &handed::PROGRAM, &handed::COMPUTE_MAIN)?,
             upscaler: None,
+            model: None,
+            lost: None,
+            made_whole: MadeWhole::NothingYet,
             generator: None,
             eased: Compute::new(device, &eased::PROGRAM, &eased::COMPUTE_MAIN)?,
             fogged: Either::new(device, &fogged::PROGRAM, &fogged::COMPUTE_MAIN)?,
@@ -217,19 +259,34 @@ impl Reconstruction {
     }
 
     pub fn upscale_with(&mut self, upscaler: Option<Upscaler>) {
+        self.lost = None;
         self.upscaler = upscaler;
+
+        self.ask_for_the_model(self.model);
     }
 
-    pub fn upscaled_by(&self) -> Option<(Brand, &str)> {
-        self.upscaler
-            .as_ref()
-            .map(|upscaler| (upscaler.brand(), upscaler.version()))
+    pub fn ask_for_the_model(&mut self, model: Option<Model>) {
+        self.model = model;
+
+        if let Some(upscaler) = &mut self.upscaler {
+            upscaler.ask_for(model);
+        }
+    }
+
+    pub fn upscaled_by(&self) -> Option<Brand> {
+        self.upscaler.as_ref().map(Upscaler::brand)
+    }
+
+    pub const fn upscaler_lost(&self) -> Option<Lost> {
+        self.lost
+    }
+
+    pub const fn made_whole(&self) -> &MadeWhole {
+        &self.made_whole
     }
 
     fn upscales_by(&self, brand: Brand) -> bool {
-        self.upscaler
-            .as_ref()
-            .is_some_and(|upscaler| upscaler.brand() == brand)
+        self.upscaled_by() == Some(brand)
     }
 
     pub fn generate_with(&mut self, generator: Option<Generator>) {
@@ -242,6 +299,7 @@ impl Reconstruction {
 
     pub fn makes_ready(&mut self, lasting: &mut Lasting, readied: &Readied) {
         self.makes_upscaling_ready(lasting, readied);
+        self.is_made_whole_by(lasting.upscaling.as_ref().map(|by| by.upscaling.runs()));
         self.makes_generation_ready(lasting, readied);
     }
 
@@ -285,8 +343,38 @@ impl Reconstruction {
         readied.reconstructs() && !(is_traced && self.reconstructed_by.upscales())
     }
 
+    fn is_made_whole_by(&mut self, runs: Option<&Runs>) {
+        if self.made_whole.is_by(runs) {
+            return;
+        }
+
+        self.made_whole = runs.map_or(MadeWhole::ByLaurus, |runs| MadeWhole::By(runs.clone()));
+
+        tracing::info!(by = %self.made_whole, "a picture is made whole of its frames");
+    }
+
+    fn loses_the_upscaler(&mut self, brand: Brand, lost: Lost) {
+        tracing::error!(%brand, "an upscaler is lost and let go");
+
+        self.upscaler = None;
+        self.lost = Some(lost);
+    }
+
     fn makes_upscaling_ready(&mut self, lasting: &mut Lasting, readied: &Readied) {
         let (shown, rendered) = (readied.shown, readied.size);
+
+        if let Some(learning) = &lasting.upscaling
+            && learning.upscaling.has_failed()
+        {
+            let brand = learning.upscaling.runs().brand();
+
+            lasting.upscaling = None;
+
+            if self.upscales_by(brand) {
+                self.loses_the_upscaler(brand, Lost::ToAFailure);
+            }
+        }
+
         let Some(upscaler) = self
             .upscaler
             .as_ref()
@@ -314,10 +402,14 @@ impl Reconstruction {
 
             Err(wrong) => {
                 let brand = upscaler.brand();
+                let lost = match wrong {
+                    laurus_vk::Error::UpscaledTooFar { .. } => Lost::ToTheSize,
+                    _ => Lost::ToAFailure,
+                };
 
-                tracing::error!(%wrong, %brand, "upscales by laurus itself from here on");
+                tracing::error!(%wrong, "an upscaler makes no view of this size");
 
-                self.upscaler = None;
+                self.loses_the_upscaler(brand, lost);
 
                 None
             }

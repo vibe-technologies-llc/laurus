@@ -2,8 +2,8 @@ use std::collections::BTreeMap;
 
 use laurus_platform::Size;
 use laurus_vk::{
-    Brand, Compute, Draw, Format, Generator, Graph, Over, Pass, Picture, Raster, Reading, Records,
-    Sampler, Shared, Upscaler,
+    Brand, Compute, Draw, Format, Generator, Graph, Model, Over, Pass, Picture, Raster, Reading,
+    Records, Sampler, Shared, Upscaler,
 };
 
 use crate::{
@@ -16,7 +16,7 @@ use crate::{
     glare::Glare,
     gpu::Gpu,
     heavens::{Charting, knows_the_heavens},
-    lasting::{Given, Handed, Reconstruction},
+    lasting::{Given, Handed, Lost, MadeWhole, Reconstruction},
     overlay::Outlines,
     placings::Placings,
     rays::{Counter, Either, Tally},
@@ -164,8 +164,20 @@ impl Painter {
         self.reconstruction.upscale_with(upscaler);
     }
 
-    pub(crate) fn upscaled_by(&self) -> Option<(Brand, &str)> {
+    pub(crate) fn ask_for_the_model(&mut self, model: Option<Model>) {
+        self.reconstruction.ask_for_the_model(model);
+    }
+
+    pub(crate) fn upscaled_by(&self) -> Option<Brand> {
         self.reconstruction.upscaled_by()
+    }
+
+    pub(crate) const fn upscaler_lost(&self) -> Option<Lost> {
+        self.reconstruction.upscaler_lost()
+    }
+
+    pub(crate) const fn made_whole(&self) -> &MadeWhole {
+        self.reconstruction.made_whole()
     }
 
     pub(crate) fn generate_with(&mut self, generator: Option<Generator>) {

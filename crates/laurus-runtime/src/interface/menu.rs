@@ -34,6 +34,8 @@ const PAD: f32 = 32.0;
 const ROUND: f32 = 8.0;
 const WIDE: f32 = 1110.0;
 const HIGH: f32 = 76.0;
+const TYPE_OF_WHAT_IS_SAID: f32 = 23.0;
+const WIDE_OF_WHAT_CANNOT_BE_CHANGED: f32 = 385.0;
 const LONGEST_NAME_OF_A_PAD: usize = 36;
 
 #[derive(Clone, Copy)]
@@ -154,7 +156,8 @@ impl Layout {
         }
     }
 
-    fn setting(&mut self, list: Entity, setting: Setting, value: f32) {
+    fn setting(&mut self, list: Entity, setting: Setting, stage: &Stage) {
+        let value = stage.setting(setting);
         let row = self.panel(
             list,
             Panel {
@@ -171,7 +174,7 @@ impl Layout {
 
         self.text(row, &setting.title(), TYPE, INK, Some(355.0));
 
-        let shown = setting.shown(value);
+        let shown = stage.shown(setting, value);
         let does = Does::Alter(setting);
 
         if let Kind::Range {
@@ -200,6 +203,24 @@ impl Layout {
             let button = self.button(row, &shown, None, does);
 
             self.highlight(button, SELECTED, INK);
+        }
+    }
+
+    fn says_what_upscales(&mut self, list: Entity, stage: &Stage) {
+        for (said, colour) in stage.said_of_what_upscales().zip([INK, SECONDARY]) {
+            let line = self.panel(
+                list,
+                Panel {
+                    share: Some(1.0),
+                    within: 10.0,
+                    ..Panel::default()
+                },
+            );
+
+            self.world.entity_mut(line).insert(Words {
+                wraps: true,
+                ..words(&said, TYPE_OF_WHAT_IS_SAID, colour, "left")
+            });
         }
     }
 
@@ -517,23 +538,30 @@ impl Menu {
                 let shown = format!(
                     "{}    ·    {}",
                     setting.title(),
-                    setting.shown(stage.setting(setting))
+                    stage.shown(setting, stage.setting(setting))
                 );
 
-                layout.text(row, &shown, TYPE, INK, Some(355.0));
-                layout.text(row, reason, TYPE, SECONDARY, None);
+                layout.text(row, &shown, TYPE, INK, Some(WIDE_OF_WHAT_CANNOT_BE_CHANGED));
 
-                continue;
+                let reason = layout.text(row, reason, TYPE, SECONDARY, None);
+
+                if let Some(mut words) = layout.world.get_mut::<Words>(reason) {
+                    words.wraps = true;
+                }
+            } else {
+                layout.setting(self.list, setting, stage);
+
+                let unavailable = stage.upscaler_unavailable().filter(|_| setting == UPSCALER);
+
+                if let Some(unavailable) = unavailable {
+                    let row = layout.row(self.list, HIGH);
+
+                    layout.text(row, unavailable.reason(), TYPE, SECONDARY, None);
+                }
             }
 
-            layout.setting(self.list, setting, stage.setting(setting));
-
-            let unavailable = stage.upscaler_unavailable().filter(|_| setting == UPSCALER);
-
-            if let Some(unavailable) = unavailable {
-                let row = layout.row(self.list, HIGH);
-
-                layout.text(row, unavailable.reason(), TYPE, SECONDARY, None);
+            if setting == UPSCALER {
+                layout.says_what_upscales(self.list, stage);
             }
         }
 
@@ -619,7 +647,7 @@ impl Menu {
 
         let value = match setting.kind {
             Kind::Toggle => 1.0 - before,
-            Kind::Choice(names) => (before + 1.0) % names.len() as f32,
+            Kind::Choice(names) => stage.chosen_next(setting, names.len()),
             Kind::Range { .. } => self
                 .layout
                 .world
@@ -641,7 +669,7 @@ impl Menu {
             if matches!(does, Does::Alter(s) if *s == setting)
                 && let Some(mut words) = self.layout.world.get_mut::<Words>(entity)
             {
-                words.says = setting.shown(value);
+                words.says = stage.shown(setting, value);
             }
         }
     }
@@ -782,14 +810,18 @@ mod tests {
     use laurus_platform::{
         Event, Key, PadButton, PadId, PadModel, PadPart, Press, Size, Toward, Wire, WiredPad,
     };
-    use laurus_render::{Area, Gpu, Validation};
+    use laurus_render::{
+        Area, Brand, Gpu, MadeWhole, Mode, Model, Preset, Runs, Validation, Vendor,
+    };
 
     use super::{Does, Menu};
     use crate::{
         capture::without_a_window,
         game::Game,
+        interface::Words,
         settings::{Page, Setting, WORDS},
         stage::{Folders, Stage},
+        upscaling::MAY_RUN_ANOTHER_MODEL,
     };
 
     const SIZE: Size = Size {
@@ -997,7 +1029,95 @@ mod tests {
         );
     }
 
+    #[test]
+    fn the_graphics_page_says_what_upscales_in_full_and_anew_as_it_changes() {
+        let Some((_scratch, _gpu, mut seen)) = opened("upscales") else {
+            return;
+        };
+        let dlss = |mode, asked_for| {
+            MadeWhole::By(Runs::Dlss {
+                mode,
+                asked_for,
+                version: Some("310.9.16"),
+            })
+        };
+        let table = [
+            (MadeWhole::NothingYet, "Now running: Nothing drawn yet"),
+            (MadeWhole::ByLaurus, "Now running: Laurus"),
+            (
+                dlss(Mode::Dlaa, Model::K),
+                "Now running: DLAA · asked for model K (transformer) · 310.9.16",
+            ),
+            (
+                dlss(Mode::Quality, Model::M),
+                "Now running: DLSS Quality · asked for model M (second-generation transformer) · 310.9.16",
+            ),
+            (
+                MadeWhole::By(Runs::Fsr {
+                    version: "4.1.2".into(),
+                }),
+                "Now running: FSR · 4.1.2",
+            ),
+            (
+                MadeWhole::By(Runs::Xess {
+                    preset: Preset::NativeAntiAliasing,
+                    version: "2.0.2".into(),
+                }),
+                "Now running: XeSS Native AA · 2.0.2",
+            ),
+        ];
+
+        for (made_whole, wanted) in table {
+            let may_be_another = matches!(made_whole, MadeWhole::By(Runs::Dlss { .. }));
+
+            seen.stage.upscaling.made_whole = made_whole;
+            seen.menu.refresh(&seen.stage);
+
+            let words = seen.words();
+
+            assert!(words.iter().any(|said| said == wanted), "{words:?}");
+            assert_eq!(
+                words.iter().any(|said| said == MAY_RUN_ANOTHER_MODEL),
+                may_be_another
+            );
+        }
+    }
+
+    #[test]
+    fn the_menu_says_why_no_model_of_dlss_can_be_chosen() {
+        let Some((_scratch, gpu, seen)) = opened("model") else {
+            return;
+        };
+        let words = seen.words();
+
+        assert!(
+            words
+                .iter()
+                .any(|said| said == "DLSS model    ·    By the mode"),
+            "{words:?}"
+        );
+
+        if gpu.vendor() != Vendor::Nvidia {
+            assert!(!gpu.takes(Brand::Dlss));
+            assert!(
+                words
+                    .iter()
+                    .any(|said| said == "DLSS needs an NVIDIA RTX card and driver"),
+                "{words:?}"
+            );
+        }
+    }
+
     impl Seen {
+        fn words(&self) -> Vec<String> {
+            self.menu
+                .layout
+                .world
+                .iter_entities()
+                .filter_map(|entity| Some(entity.get::<Words>()?.says.clone()))
+                .collect()
+        }
+
         fn goes_down_to(&mut self, wanted: Setting) {
             self.taps(&[Key::ArrowUp; 20]);
 

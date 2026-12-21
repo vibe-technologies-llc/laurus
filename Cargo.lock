@@ -3462,6 +3462,7 @@ dependencies = [
  "laurus-pe",
  "laurus-platform",
  "laurus-shader",
+ "libc",
  "parking_lot 0.13.0",
  "rayon",
  "thiserror 2.0.21",

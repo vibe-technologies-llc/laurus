@@ -244,3 +244,24 @@ fn an_image_asked_for_by_another_is_held_to_the_pins_of_what_is_loaded() {
     );
     assert!(!mapped(&altered.path));
 }
+
+#[test]
+fn a_library_of_this_system_is_vouched_for_by_its_digest_and_by_nothing_less() {
+    let crafted = Crafted::answering(1);
+    let missing = crafted.path.with_file_name("missing.so");
+
+    let known = vouched(&crafted.path, &[crafted.pin]);
+    let unknown = vouched(&missing, &[crafted.pin]);
+
+    assert_eq!(
+        known.expect("the file is pinned"),
+        fs::canonicalize(&crafted.path).expect("a path")
+    );
+    assert!(matches!(unknown, Err(Error::Read { .. })), "{unknown:?}");
+
+    let altered = crafted.altered();
+    let refused = vouched(&altered.path, &[altered.pin]);
+
+    assert!(matches!(refused, Err(Error::Altered { .. })), "{refused:?}");
+    assert!(!mapped(&altered.path));
+}

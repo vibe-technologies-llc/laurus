@@ -3,6 +3,9 @@
     allow(dead_code)
 )]
 
+#[cfg(test)]
+extern crate self as laurus_vk;
+
 mod binding;
 mod brand;
 mod calls;
@@ -26,6 +29,7 @@ mod pipeline;
 mod queue;
 mod require;
 mod retired;
+mod runs;
 pub mod shader;
 mod spans;
 mod structure;
@@ -45,7 +49,7 @@ pub use crate::{
     brand::{Brand, Vendor},
     compiling::Behind,
     device::{Description, Device, Kind},
-    error::{Call, Crash, Error, Memory, Op, Refusals, Refused, Result},
+    error::{Call, Crash, Error, Memory, Op, Refusals, Refused, Result, Unfit},
     format::Format,
     graph::{
         Account, BYTES_OF_A_COUNT, BYTES_OF_A_WRITTEN_DRAW, Barrier, Bend, Clip, Counted, Draw,
@@ -60,6 +64,7 @@ pub use crate::{
     memory::{MemoryUse, Room},
     pipeline::{Canvas, Compute, Counts, Pipeline, Raster},
     require::{BASELINE, Capabilities, EXTENSIONS, Feature, Features, Missing, missing},
+    runs::{Mode, Model, Preset, Runs},
     structure::{Bending, Bottom, Bottoms, Instance as Traced, Triangles},
     surface::Surface,
     swapchain::{Acquired, Carries, Frame, Presented, Presents, Swapchain},

@@ -232,6 +232,8 @@ fn encoded_under(
     }
 
     if let Some(upscalers) = capture.upscalers {
+        studio.ask_for_the_model(upscalers.model);
+
         upscalers
             .started(|brand, folder| studio.upscale_with(brand, folder))
             .map_err(render)?;
@@ -338,6 +340,8 @@ pub fn scored(gpu: &Gpu, stage: &mut Stage, capture: &Capture<'_>) -> Result<Sco
     let mut studio = Studio::new(gpu).map_err(render)?;
 
     if let Some(upscalers) = capture.upscalers {
+        studio.ask_for_the_model(upscalers.model);
+
         upscalers
             .started(|brand, folder| studio.upscale_with(brand, folder))
             .map_err(render)?;

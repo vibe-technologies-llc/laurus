@@ -205,6 +205,20 @@ fn vouch(path: &Path, found: Digest, pins: &[Pin]) -> Result<()> {
     }
 }
 
+pub fn vouched(path: &Path, pins: &[Pin]) -> Result<PathBuf> {
+    let reading = |source| Error::Read {
+        path: path.to_path_buf(),
+        source,
+    };
+    let path = std::fs::canonicalize(path).map_err(reading)?;
+
+    let bytes = std::fs::read(&path).map_err(reading)?;
+
+    vouch(&path, Digest::of(&bytes), pins)?;
+
+    Ok(path)
+}
+
 pub fn load(path: &Path, pins: &Arc<[Pin]>) -> Result<Arc<Module>> {
     let _loading = LOADING.lock();
 

@@ -263,6 +263,7 @@ impl Chain {
             Feature::AntiLag => &mut self.anti_lag.feature,
             Feature::ShaderIntegerDotProduct => &mut self.of_1_3.shader_integer_dot_product,
             Feature::MutableDescriptorType => &mut self.mutable.mutable_descriptor_type,
+            Feature::PushDescriptor => &mut self.of_1_4.core.push_descriptor,
         }
     }
 

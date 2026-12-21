@@ -159,7 +159,8 @@ closed, and when one could not be opened (`shows_the_hub`). It has no state the 
   while editing. Audio adjusts play mode volume without changing what the game stores.
   Controls sets the fly and orbit cameras and the five tool shortcuts. Assigning a letter
   already taken exchanges the two tools. The hint of a tool in the viewport's strip says the key it has now.
-- Game pages share the player's declarations and act on the open stage. Fullscreen is for
+- Game pages share the player's declarations and act on the open stage. Graphics says beneath the upscaler what makes
+  the viewport's picture now, in the words of the game's menu (`said_of_what_upscales`, `upscaling.md`). Fullscreen is for
   the game window. The editor keeps its own window, scale and viewport preferences.
   Escape leaves capture first, then the window. Play keys wait while Settings is open
   (`settings_take_the_shortcut_and_keep_the_game_keys_until_closed`).

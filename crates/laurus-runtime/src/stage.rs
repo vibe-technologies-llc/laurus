@@ -25,9 +25,9 @@ use laurus_interface::Rect;
 use laurus_physics::Forms;
 use laurus_platform::Size;
 use laurus_render::{
-    Area, Clouds, Cone, Crowd, Exposure, Flat, Fog, Footage, Form, Found, Gpu, Lamp, Likeness,
-    LikenessId, Lit, Moon, Murk, Outlined, Outlines, Overlay, Placing, Placings, Reveal, Scene,
-    Sky, Stars, View, Wind, World,
+    Area, Brand, Clouds, Cone, Crowd, Exposure, Flat, Fog, Footage, Form, Found, Gpu, Lamp,
+    Likeness, LikenessId, Lit, Moon, Murk, Outlined, Outlines, Overlay, Placing, Placings, Reveal,
+    Scene, Sky, Stars, View, Wind, World,
 };
 use laurus_scene::{
     self as scene, Clock, Id, Known, Lighting, Name, Registry, Spot, Standing, Unfolded, Value,
@@ -66,7 +66,7 @@ use crate::{
     roots::Roots,
     saves::{self, Saved, Saves, Went, picture_named},
     scripts::ScriptFiles,
-    settings::{GENERATED, WORDS, times_larger},
+    settings::{WORDS, times_larger},
     sound::{Sound, Sounds},
     sprites::{Seen, Sprites},
     strewn::Strewing,
@@ -627,7 +627,7 @@ impl Stage {
             game,
             edited,
             roots,
-            upscaling: upscaling::Upscaling::within(folders, preferences.value(GENERATED) != 0.0),
+            upscaling: upscaling::Upscaling::within(folders, &preferences, gpu.takes(Brand::Dlss)),
             preferences,
             preview: None,
             bindings_at,

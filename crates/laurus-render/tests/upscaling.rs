@@ -2,7 +2,7 @@ use std::{env, iter::successors, path::PathBuf};
 
 use glam::{DVec3, Vec3};
 use laurus_platform::Size;
-use laurus_render::{Brand, Effort, Error, Exposure, Traced, View, parts_of};
+use laurus_render::{Brand, Effort, Error, Exposure, MadeWhole, Traced, View, parts_of};
 
 use crate::{
     gpu_is_skipped,
@@ -26,6 +26,7 @@ const fn variable_of(brand: Brand) -> &'static str {
     match brand {
         Brand::Fsr => "LAURUS_FSR",
         Brand::Xess => "LAURUS_XESS",
+        Brand::Dlss => "LAURUS_DLSS",
     }
 }
 
@@ -33,6 +34,7 @@ const fn folder_of(brand: Brand) -> &'static str {
     match brand {
         Brand::Fsr => "laurus/fsr",
         Brand::Xess => "laurus/xess",
+        Brand::Dlss => "laurus/dlss",
     }
 }
 
@@ -116,12 +118,17 @@ fn is_nearer_the_truth_than_laurus_itself(brand: Brand, version: &str) {
     let by_itself = error_of(&passes(&mut lit), &truth);
 
     assert_eq!(lit.studio.upscaled_by(), None);
+    assert_eq!(*lit.studio.made_whole(), MadeWhole::ByLaurus);
 
     match lit.studio.upscale_with(brand, &folder) {
         Ok(()) => {}
 
         Err(Error::Vulkan(
-            laurus_vk::Error::DeviceCannotUpscale { .. } | laurus_vk::Error::NoUpscalerThatLearned,
+            laurus_vk::Error::DeviceCannotUpscale { .. }
+            | laurus_vk::Error::NoUpscalerThatLearned
+            | laurus_vk::Error::DriverWithoutNgx
+            | laurus_vk::Error::NotFitForDlss { .. }
+            | laurus_vk::Error::DriverTooOldForDlss { .. },
         )) => {
             eprintln!("passed over: this device does not run {brand}");
 
@@ -133,11 +140,10 @@ fn is_nearer_the_truth_than_laurus_itself(brand: Brand, version: &str) {
 
     let by_another = error_of(&passes(&mut lit), &truth);
 
-    assert!(
-        lit.studio
-            .upscaled_by()
-            .is_some_and(|(by, told)| by == brand && told.starts_with(version))
-    );
+    let made_whole = lit.studio.made_whole().to_string();
+
+    assert_eq!(lit.studio.upscaled_by(), Some(brand));
+    assert!(made_whole.contains(version), "{made_whole}");
     assert!(
         by_another < by_itself * 0.8,
         "{by_another} by {brand} against {by_itself} by itself"
@@ -148,10 +154,15 @@ fn is_nearer_the_truth_than_laurus_itself(brand: Brand, version: &str) {
 
 #[test]
 fn a_view_passed_by_is_nearer_the_truth_made_whole_by_fsr_than_by_laurus_itself() {
-    is_nearer_the_truth_than_laurus_itself(Brand::Fsr, "4.");
+    is_nearer_the_truth_than_laurus_itself(Brand::Fsr, "FSR · 4.");
 }
 
 #[test]
 fn a_view_passed_by_is_nearer_the_truth_made_whole_by_xess_than_by_laurus_itself() {
-    is_nearer_the_truth_than_laurus_itself(Brand::Xess, "2.");
+    is_nearer_the_truth_than_laurus_itself(Brand::Xess, "· 2.");
+}
+
+#[test]
+fn a_view_passed_by_is_nearer_the_truth_made_whole_by_dlss_than_by_laurus_itself() {
+    is_nearer_the_truth_than_laurus_itself(Brand::Dlss, "· 310.9.16");
 }

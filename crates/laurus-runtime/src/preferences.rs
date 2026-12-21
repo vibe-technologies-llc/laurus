@@ -7,12 +7,13 @@ use std::{
 
 use bevy_ecs::resource::Resource;
 use laurus_asset::write_whole;
+use laurus_render::Model;
 use laurus_scene::{Step, headed, undated};
 use toml::{Table, Value};
 
 use crate::{
     error::{Error, Result},
-    settings::{self, FULL, RATE, Setting, UPSCALER},
+    settings::{self, FULL, MODEL, RATE, Setting, UPSCALER},
     sound::GROUPS,
     upscaling::UpscaledBy,
 };
@@ -164,6 +165,10 @@ impl Preferences {
             .get(UPSCALER.key)
             .and_then(Value::as_str)
             .and_then(UpscaledBy::named)
+    }
+
+    pub fn dlss_model(&self) -> Option<Model> {
+        settings::model(self.value(MODEL))
     }
 
     pub fn rendezvous(&self) -> Option<SocketAddr> {

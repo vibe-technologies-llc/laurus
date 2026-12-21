@@ -7,6 +7,7 @@ use crate::{
     brand::Brand,
     device::{self, Device},
     error::{Error, Result},
+    runs::{Model, Runs},
     upscaled::{Between, Generated, Handed, Takes, Upscaled},
 };
 
@@ -30,11 +31,15 @@ impl Upscaler {
         Err(Error::DeviceCannotUpscale { brand })
     }
 
+    pub const fn ask_for(&mut self, _: Option<Model>) {
+        match *self {}
+    }
+
     pub const fn brand(&self) -> Brand {
         match *self {}
     }
 
-    pub fn version(&self) -> &str {
+    pub fn version(&self) -> Option<&str> {
         match *self {}
     }
 }
@@ -55,6 +60,14 @@ impl Upscaling {
     }
 
     pub fn suits(&self, _: &Upscaler, _: Size, _: Size) -> bool {
+        match *self {}
+    }
+
+    pub const fn runs(&self) -> &Runs {
+        match *self {}
+    }
+
+    pub fn has_failed(&self) -> bool {
         match *self {}
     }
 

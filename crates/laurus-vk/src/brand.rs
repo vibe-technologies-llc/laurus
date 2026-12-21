@@ -1,6 +1,6 @@
 use std::{ffi::CStr, fmt};
 
-use ash::{ext, khr, vk};
+use ash::{ext, khr, nvx, vk};
 
 use crate::require::Feature;
 
@@ -10,15 +10,23 @@ const SMALL_FLOATS: &CStr = c"VK_EXT_shader_float8";
 pub enum Brand {
     Fsr,
     Xess,
+    Dlss,
 }
 
 impl Brand {
-    pub const ALL: [Self; 2] = [Self::Fsr, Self::Xess];
+    pub const ALL: [Self; 3] = [Self::Fsr, Self::Xess, Self::Dlss];
 
     pub const fn extensions(self) -> &'static [&'static CStr] {
         match self {
             Self::Fsr => &[khr::cooperative_matrix::NAME, SMALL_FLOATS],
             Self::Xess => &[ext::mutable_descriptor_type::NAME],
+
+            Self::Dlss => &[
+                nvx::binary_import::NAME,
+                nvx::image_view_handle::NAME,
+                khr::push_descriptor::NAME,
+                khr::buffer_device_address::NAME,
+            ],
         }
     }
 
@@ -26,6 +34,7 @@ impl Brand {
         match self {
             Self::Fsr => &Feature::OF_FSR,
             Self::Xess => &Feature::OF_XESS,
+            Self::Dlss => &Feature::OF_DLSS,
         }
     }
 
@@ -39,6 +48,7 @@ impl fmt::Display for Brand {
         formatter.write_str(match self {
             Self::Fsr => "AMD's FSR",
             Self::Xess => "Intel's XeSS",
+            Self::Dlss => "NVIDIA's DLSS",
         })
     }
 }
@@ -114,12 +124,12 @@ mod tests {
     #[test]
     fn a_set_of_brands_holds_what_it_was_given_and_nothing_else() {
         let fsr: Brands = [Brand::Fsr].into_iter().collect();
-        let both: Brands = Brand::ALL.into_iter().collect();
+        let every: Brands = Brand::ALL.into_iter().collect();
 
         assert!(fsr.has(Brand::Fsr));
         assert!(!fsr.has(Brand::Xess));
         assert!(!Brands::NONE.has(Brand::Fsr));
-        assert_eq!(both.each().collect::<Vec<_>>(), Brand::ALL);
+        assert_eq!(every.each().collect::<Vec<_>>(), Brand::ALL);
     }
 
     #[test]

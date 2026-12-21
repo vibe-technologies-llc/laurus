@@ -7,33 +7,51 @@ use std::{
 
 use laurus_asset::write_whole;
 use laurus_render::{
-    Brand, Renderer, Vendor, name_of_the_upscalers_part, parts_of, parts_that_generate_frames,
+    Brand, Lost, MadeWhole, Mode, Model, Renderer, Runs, Vendor, name_of_the_upscalers_part,
+    parts_of, parts_that_generate_frames,
 };
 
 use crate::{
     error::{Error, Result},
     preferences::Preferences,
+    settings::GENERATED,
     stage::Folders,
 };
 
 const MOST_BYTES_OF_A_PART: u64 = 96 << 20;
-const EXTENSION_OF_A_PART: &str = "dll";
+const EXTENSION_OF_WINDOWS_LIBRARIES: &str = "dll";
+const MARK_OF_LINUX_LIBRARIES: &str = ".so";
+const WITHOUT_DLSS: &str = "Needs NVIDIA DLSS as the upscaler";
+
+pub const MAY_RUN_ANOTHER_MODEL: &str =
+    "NVIDIA's driver can put another model in its place and does not tell";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum UpscaledBy {
+    Dlss,
     Fsr,
     Xess,
     Laurus,
 }
 
 impl UpscaledBy {
-    pub const ALL: [Self; 3] = [Self::Fsr, Self::Xess, Self::Laurus];
+    pub const ALL: [Self; 4] = [Self::Dlss, Self::Fsr, Self::Xess, Self::Laurus];
 
     pub const fn name(self) -> &'static str {
         match self {
+            Self::Dlss => "dlss",
             Self::Fsr => "fsr",
             Self::Xess => "xess",
             Self::Laurus => "laurus",
+        }
+    }
+
+    pub const fn title(self) -> &'static str {
+        match self {
+            Self::Dlss => "NVIDIA DLSS",
+            Self::Fsr => "AMD FSR 4",
+            Self::Xess => "Intel XeSS",
+            Self::Laurus => "Laurus",
         }
     }
 
@@ -43,6 +61,7 @@ impl UpscaledBy {
 
     pub const fn brand(self) -> Option<Brand> {
         match self {
+            Self::Dlss => Some(Brand::Dlss),
             Self::Fsr => Some(Brand::Fsr),
             Self::Xess => Some(Brand::Xess),
             Self::Laurus => None,
@@ -51,25 +70,25 @@ impl UpscaledBy {
 
     pub const fn of(brand: Option<Brand>) -> Self {
         match brand {
+            Some(Brand::Dlss) => Self::Dlss,
             Some(Brand::Fsr) => Self::Fsr,
             Some(Brand::Xess) => Self::Xess,
             None => Self::Laurus,
         }
     }
 
-    pub fn by_default_on(vendor: Vendor) -> [Self; 3] {
+    pub const fn by_default_on(vendor: Vendor) -> &'static [Self] {
         match vendor {
-            Vendor::Intel => [Self::Xess, Self::Fsr, Self::Laurus],
-
-            Vendor::Amd | Vendor::Nvidia | Vendor::Another(_) => {
-                [Self::Fsr, Self::Xess, Self::Laurus]
-            }
+            Vendor::Nvidia => &[Self::Dlss, Self::Fsr, Self::Xess, Self::Laurus],
+            Vendor::Intel => &[Self::Xess, Self::Fsr, Self::Laurus],
+            Vendor::Amd | Vendor::Another(_) => &[Self::Fsr, Self::Xess, Self::Laurus],
         }
     }
 }
 
 pub const fn folder_of(brand: Brand) -> &'static str {
     match brand {
+        Brand::Dlss => "dlss",
         Brand::Fsr => "fsr",
         Brand::Xess => "xess",
     }
@@ -79,6 +98,7 @@ pub const fn folder_of(brand: Brand) -> &'static str {
 pub struct Upscalers {
     pub in_turn: Vec<(Brand, PathBuf)>,
     pub is_asked_for: bool,
+    pub model: Option<Model>,
 }
 
 impl Upscalers {
@@ -118,7 +138,8 @@ pub fn upscalers_for(
     vendor: Vendor,
     folders: &Folders,
 ) -> Result<Upscalers> {
-    let preferred = || Preferences::of_this_person(&folders.settings).upscaled_by();
+    let preferences = Preferences::of_this_person(&folders.settings);
+    let model = preferences.dlss_model();
     let taken_in = |by: UpscaledBy| {
         let brand = by.brand()?;
 
@@ -142,14 +163,16 @@ pub fn upscalers_for(
             Ok(Upscalers {
                 in_turn,
                 is_asked_for: true,
+                model,
             })
         }
 
         None => {
-            let in_turn = match preferred() {
+            let in_turn = match preferences.upscaled_by() {
                 Some(preferred) => taken_in(preferred).into_iter().collect(),
                 None => UpscaledBy::by_default_on(vendor)
-                    .into_iter()
+                    .iter()
+                    .copied()
                     .filter_map(taken_in)
                     .collect(),
             };
@@ -157,6 +180,7 @@ pub fn upscalers_for(
             Ok(Upscalers {
                 in_turn,
                 is_asked_for: false,
+                model,
             })
         }
     }
@@ -165,6 +189,7 @@ pub fn upscalers_for(
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Unavailable {
     NothingTakenIn,
+    Card,
     Missing(Brand),
     Refused(Brand),
     Size(Brand),
@@ -173,11 +198,15 @@ pub enum Unavailable {
 impl Unavailable {
     pub const fn reason(self) -> &'static str {
         match self {
-            Self::NothingTakenIn => "FSR and XeSS unavailable · Libraries missing",
+            Self::NothingTakenIn => "No libraries of DLSS, FSR or XeSS",
+            Self::Card => "DLSS needs an NVIDIA RTX card and driver",
+            Self::Missing(Brand::Dlss) => "DLSS unavailable · Library missing",
             Self::Missing(Brand::Fsr) => "FSR unavailable · Libraries missing",
             Self::Missing(Brand::Xess) => "XeSS unavailable · Libraries missing",
+            Self::Refused(Brand::Dlss) => "DLSS unavailable · Card, driver or library error",
             Self::Refused(Brand::Fsr) => "FSR unavailable · Device or library error",
             Self::Refused(Brand::Xess) => "XeSS unavailable · Device or library error",
+            Self::Size(Brand::Dlss) => "DLSS unavailable · Unsupported frame size",
             Self::Size(Brand::Fsr) => "FSR unavailable · Unsupported frame size",
             Self::Size(Brand::Xess) => "XeSS unavailable · Unsupported frame size",
         }
@@ -185,6 +214,14 @@ impl Unavailable {
 
     pub const fn leaves_no_choice(self) -> bool {
         matches!(self, Self::NothingTakenIn)
+    }
+
+    const fn brand(self) -> Option<Brand> {
+        match self {
+            Self::NothingTakenIn => None,
+            Self::Card => Some(Brand::Dlss),
+            Self::Missing(brand) | Self::Refused(brand) | Self::Size(brand) => Some(brand),
+        }
     }
 }
 
@@ -218,11 +255,15 @@ pub(crate) struct Upscaling {
     pub generates: bool,
     pub generating: bool,
     pub not_generating: Option<Ungenerated>,
+    pub made_whole: MadeWhole,
+    pub model: Option<Model>,
+    runs_dlss_here: bool,
+    given_up: Vec<Brand>,
     taken_in: Vec<(Brand, PathBuf)>,
 }
 
 impl Upscaling {
-    pub fn within(folders: &Folders, generates: bool) -> Self {
+    pub fn within(folders: &Folders, preferences: &Preferences, runs_dlss_here: bool) -> Self {
         let taken_in: Vec<_> = Brand::ALL
             .into_iter()
             .filter_map(|brand| Some((brand, found(brand, folders)?)))
@@ -235,54 +276,148 @@ impl Upscaling {
             requested: None,
             running: None,
             failure: taken_in.is_empty().then_some(Unavailable::NothingTakenIn),
-            generates,
+            generates: preferences.value(GENERATED) != 0.0,
             generating: false,
             not_generating: (!generates_here).then_some(Ungenerated::Missing),
+            made_whole: MadeWhole::NothingYet,
+            model: preferences.dlss_model(),
+            runs_dlss_here,
+            given_up: Vec::new(),
             taken_in,
         }
+    }
+
+    fn is_taken_in(&self, brand: Brand) -> bool {
+        self.taken_in.iter().any(|(one, _)| *one == brand)
+    }
+
+    pub fn offers(&self, by: UpscaledBy) -> bool {
+        by != UpscaledBy::Dlss || self.runs_dlss_here
+    }
+
+    pub fn offered_after(&self, last: UpscaledBy) -> UpscaledBy {
+        let tried = self
+            .failure
+            .and_then(Unavailable::brand)
+            .map_or(last, |brand| UpscaledBy::of(Some(brand)));
+
+        UpscaledBy::ALL
+            .into_iter()
+            .cycle()
+            .skip_while(|by| *by != tried)
+            .skip(1)
+            .find(|by| self.offers(*by))
+            .unwrap_or(last)
+    }
+
+    pub fn chooses_no_model(&self) -> Option<&'static str> {
+        const BRAND: Brand = Brand::Dlss;
+
+        if self.running == Some(BRAND) {
+            return None;
+        }
+
+        let why = match self.failure {
+            _ if !self.runs_dlss_here => Unavailable::Card,
+            _ if !self.is_taken_in(BRAND) => Unavailable::Missing(BRAND),
+            Some(why) if why.brand() == Some(BRAND) => why,
+            _ if self.given_up.contains(&BRAND) => Unavailable::Refused(BRAND),
+            _ => return Some(WITHOUT_DLSS),
+        };
+
+        Some(why.reason())
+    }
+
+    pub const fn mode_of_dlss(&self) -> Option<Mode> {
+        match &self.made_whole {
+            MadeWhole::By(Runs::Dlss { mode, .. }) => Some(*mode),
+            _ => None,
+        }
+    }
+
+    pub fn may_run_another_model(&self) -> bool {
+        matches!(&self.made_whole, MadeWhole::By(runs) if runs.may_run_another_model())
     }
 
     pub fn ungenerated(&self) -> Option<Ungenerated> {
         match self.running {
             Some(Brand::Fsr) => self.not_generating,
-            Some(Brand::Xess) | None => Some(Ungenerated::WithoutFsr),
+            Some(Brand::Dlss | Brand::Xess) | None => Some(Ungenerated::WithoutFsr),
         }
     }
 
-    pub fn follow(&mut self, renderer: &mut Renderer) -> bool {
+    pub fn follow(&mut self, renderer: &mut Renderer, is_by_default: bool) -> bool {
         let before = (self.running, self.failure);
+
+        renderer.ask_for_the_model(self.model);
 
         match self.requested.take() {
             Some(Requested::By(by)) => {
+                let runs_already = by.brand() == renderer.upscaled_by();
+                let needs_no_library = by == UpscaledBy::Laurus;
+
+                if (runs_already || needs_no_library) && !self.taken_in.is_empty() {
+                    self.failure = None;
+                }
+
                 self.start(renderer, by);
             }
 
             Some(Requested::ByDefault) => {
-                for by in UpscaledBy::by_default_on(renderer.vendor()) {
-                    let is_taken_in = by
-                        .brand()
-                        .is_none_or(|brand| self.taken_in.iter().any(|(one, _)| *one == brand));
-
-                    if is_taken_in && self.start(renderer, by) {
-                        break;
-                    }
-                }
+                self.given_up.clear();
+                self.start_by_default(renderer);
             }
 
             None => {
                 if let Some(brand) = self.running
                     && renderer.upscaled_by().is_none()
                 {
-                    self.failure = Some(Unavailable::Size(brand));
+                    let failure = match renderer.upscaler_lost() {
+                        Some(Lost::ToAFailure) => Unavailable::Refused(brand),
+                        Some(Lost::ToTheSize) | None => Unavailable::Size(brand),
+                    };
+
+                    self.given_up.push(brand);
+
+                    if is_by_default {
+                        self.start_by_default(renderer);
+                    }
+
+                    self.failure = Some(failure);
                 }
             }
         }
 
-        self.running = renderer.upscaled_by().map(|(brand, _)| brand);
+        self.running = renderer.upscaled_by();
+
+        let is_made_otherwise = self.made_whole != *renderer.made_whole();
+
+        if is_made_otherwise {
+            self.made_whole = renderer.made_whole().clone();
+        }
 
         let generated = self.follow_generation(renderer);
 
-        before != (self.running, self.failure) || generated
+        before != (self.running, self.failure) || is_made_otherwise || generated
+    }
+
+    fn in_turn_on(&self, vendor: Vendor) -> Vec<UpscaledBy> {
+        UpscaledBy::by_default_on(vendor)
+            .iter()
+            .copied()
+            .filter(|by| {
+                by.brand()
+                    .is_none_or(|brand| self.is_taken_in(brand) && !self.given_up.contains(&brand))
+            })
+            .collect()
+    }
+
+    fn start_by_default(&mut self, renderer: &mut Renderer) {
+        for by in self.in_turn_on(renderer.vendor()) {
+            if self.start(renderer, by) {
+                break;
+            }
+        }
     }
 
     fn follow_generation(&mut self, renderer: &mut Renderer) -> bool {
@@ -323,7 +458,7 @@ impl Upscaling {
     }
 
     fn start(&mut self, renderer: &mut Renderer, by: UpscaledBy) -> bool {
-        let running = renderer.upscaled_by().map(|(brand, _)| brand);
+        let running = renderer.upscaled_by();
 
         let Some(brand) = by.brand() else {
             renderer.upscale_by_laurus();
@@ -346,6 +481,12 @@ impl Upscaling {
 
             return false;
         };
+
+        if brand == Brand::Dlss && !self.runs_dlss_here {
+            self.failure = Some(Unavailable::Card);
+
+            return false;
+        }
 
         match renderer.upscale_with(brand, folder) {
             Ok(()) => {
@@ -394,6 +535,18 @@ fn read_up_to_a_part(path: &Path) -> io::Result<Option<Vec<u8>>> {
     Ok((bytes.len() as u64 <= MOST_BYTES_OF_A_PART).then_some(bytes))
 }
 
+fn may_be_a_part_of(brand: Brand, path: &Path) -> bool {
+    match brand {
+        Brand::Fsr | Brand::Xess => path.extension().is_some_and(|extension| {
+            extension.eq_ignore_ascii_case(EXTENSION_OF_WINDOWS_LIBRARIES)
+        }),
+
+        Brand::Dlss => path
+            .file_name()
+            .is_some_and(|name| name.to_string_lossy().contains(MARK_OF_LINUX_LIBRARIES)),
+    }
+}
+
 pub fn upscaler_taken_in(brand: Brand, from: &Path, folders: &Folders) -> Result<PathBuf> {
     let reading = |path: &Path| {
         let path = path.to_owned();
@@ -404,18 +557,14 @@ pub fn upscaler_taken_in(brand: Brand, from: &Path, folders: &Folders) -> Result
     let mut missing: Vec<&'static str> = parts_of(brand).collect();
     let mut wanted: Vec<&'static str> = match brand {
         Brand::Fsr => parts_that_generate_frames().collect(),
-        Brand::Xess => Vec::new(),
+        Brand::Dlss | Brand::Xess => Vec::new(),
     };
     let mut parts = Vec::new();
 
     for entry in fs::read_dir(from).map_err(reading(from))? {
         let path = entry.map_err(reading(from))?.path();
-        let may_be_a_part = path.is_file()
-            && path
-                .extension()
-                .is_some_and(|extension| extension.eq_ignore_ascii_case(EXTENSION_OF_A_PART));
 
-        if !may_be_a_part {
+        if !path.is_file() || !may_be_a_part_of(brand, &path) {
             continue;
         }
 

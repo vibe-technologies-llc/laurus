@@ -433,8 +433,11 @@ impl Session {
 
     pub fn upscaled_by(mut self, asked: Option<UpscaledBy>, folders: &Folders) -> Result<Self> {
         let renderer = &mut self.renderer;
+        let upscalers = upscalers_for(asked, renderer.vendor(), folders)?;
 
-        self.upscaler_unavailable = upscalers_for(asked, renderer.vendor(), folders)?
+        renderer.ask_for_the_model(upscalers.model);
+
+        self.upscaler_unavailable = upscalers
             .started(|brand, folder| renderer.upscale_with(brand, folder))
             .map_err(|source| Error::Render { source })?;
 
@@ -712,7 +715,7 @@ impl Session {
                     .join()
                     .unwrap_or_else(|why| panic::resume_unwind(why))?;
 
-                stage.upscaling.running = self.renderer.upscaled_by().map(|(brand, _)| brand);
+                stage.upscaling.running = self.renderer.upscaled_by();
                 stage.upscaling.failure = self.upscaler_unavailable.or(stage.upscaling.failure);
                 self.pace.starts_over(Instant::now());
 
@@ -1034,7 +1037,7 @@ impl Session {
 
                 let in_settings = playing.settings(&gpu, &overseen.heard, area, passed);
 
-                if playing.stage.upscaling.follow(&mut self.renderer) {
+                if playing.stage.follow_the_upscaler(&mut self.renderer) {
                     self.upscaler_unavailable = playing.stage.upscaling.failure;
 
                     if let Some(menu) = &mut playing.menu {

@@ -57,7 +57,7 @@ pub enum Error {
     NotASize { word: String },
     #[error("{word} is not an aspect of the picture; laurus aspects lists them")]
     NoSuchAspect { word: String },
-    #[error("{word} is no upscaler; there are fsr, xess and laurus")]
+    #[error("{word} is no upscaler; there are dlss, fsr, xess and laurus")]
     NoSuchUpscaler { word: String },
     #[error("{word} is no latency; there are low and usual")]
     NoSuchLatency { word: String },

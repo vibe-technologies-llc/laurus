@@ -76,6 +76,7 @@ pub enum Feature {
     AntiLag,
     ShaderIntegerDotProduct,
     MutableDescriptorType,
+    PushDescriptor,
 }
 
 impl Feature {
@@ -128,6 +129,7 @@ impl Feature {
         Self::ShaderIntegerDotProduct,
         Self::MutableDescriptorType,
     ];
+    pub const OF_DLSS: [Self; 1] = [Self::PushDescriptor];
 
     pub const TO_WAIT_FOR_PRESENTS: [Self; 2] = [Self::PresentId, Self::PresentWait];
     pub const TO_WAIT_FOR_PRESENTS_SECOND: [Self; 2] = [Self::PresentId2, Self::PresentWait2];
@@ -141,6 +143,7 @@ impl Feature {
             .into_iter()
             .chain(Self::OF_FSR)
             .chain(only_of_xess)
+            .chain(Self::OF_DLSS)
             .chain(Self::TO_WAIT_FOR_PRESENTS)
             .chain(Self::TO_WAIT_FOR_PRESENTS_SECOND)
             .chain([Self::AntiLag])
@@ -209,6 +212,7 @@ impl Feature {
             Self::AntiLag => "antiLag",
             Self::ShaderIntegerDotProduct => "shaderIntegerDotProduct",
             Self::MutableDescriptorType => "mutableDescriptorType",
+            Self::PushDescriptor => "pushDescriptor",
         }
     }
 

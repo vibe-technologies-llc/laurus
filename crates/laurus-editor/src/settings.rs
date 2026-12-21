@@ -383,9 +383,13 @@ impl Settings {
             if let Some(reason) = stage.and_then(|stage| stage.unavailable(setting)) {
                 ui.horizontal(|ui| {
                     ui.label(setting.title());
-                    ui.strong(setting.shown(value));
+                    ui.strong(shown_in(stage, setting, value));
                     ui.weak(reason);
                 });
+
+                if let Some(stage) = stage.filter(|_| setting == UPSCALER) {
+                    says_what_upscales(ui, stage);
+                }
 
                 continue;
             }
@@ -398,12 +402,16 @@ impl Settings {
                 ui.weak(unavailable.reason());
             }
 
-            if let Some(value) = row(ui, setting, value) {
+            if let Some(value) = row(ui, setting, value, stage.filter(|_| game)) {
                 if game {
                     self.changes.push(Change::Set(setting, value));
                 } else {
                     setting.store(&mut memory.besides, value);
                 }
+            }
+
+            if let Some(stage) = stage.filter(|_| setting == UPSCALER) {
+                says_what_upscales(ui, stage);
             }
         }
 
@@ -427,7 +435,7 @@ impl Settings {
                         .position(|&letter| letter == keys[index].name())
                         .unwrap_or_default();
 
-                    if let Some(next) = row(ui, *setting, value as f32) {
+                    if let Some(next) = row(ui, *setting, value as f32, None) {
                         let next = key(*setting, next);
 
                         if let Some(other) = keys.iter().position(|&held| held == next) {
@@ -534,7 +542,21 @@ impl Settings {
     }
 }
 
-fn row(ui: &mut Ui, setting: Setting, value: f32) -> Option<f32> {
+fn shown_in(stage: Option<&Stage>, setting: Setting, value: f32) -> String {
+    stage.map_or_else(|| setting.shown(value), |stage| stage.shown(setting, value))
+}
+
+fn says_what_upscales(ui: &mut Ui, stage: &Stage) {
+    for (index, said) in stage.said_of_what_upscales().enumerate() {
+        if index == 0 {
+            ui.label(said);
+        } else {
+            ui.weak(said);
+        }
+    }
+}
+
+fn row(ui: &mut Ui, setting: Setting, value: f32, stage: Option<&Stage>) -> Option<f32> {
     const LABEL: f32 = 0.42;
     const NUMBER: f32 = 72.0;
 
@@ -560,10 +582,14 @@ fn row(ui: &mut Ui, setting: Setting, value: f32) -> Option<f32> {
                 ComboBox::from_id_salt(setting.key)
                     .icon(look::chevron)
                     .width(width)
-                    .selected_text(setting.shown(value))
+                    .selected_text(shown_in(stage, setting, value))
                     .show_ui(ui, |ui| {
-                        for index in 0..names.len() {
-                            look::choice(ui, &mut next, index as f32, setting.shown(index as f32));
+                        let offered = (0..names.len())
+                            .map(|index| index as f32)
+                            .filter(|one| stage.is_none_or(|stage| stage.offers(setting, *one)));
+
+                        for one in offered {
+                            look::choice(ui, &mut next, one, shown_in(stage, setting, one));
                         }
                     });
             }

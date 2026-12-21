@@ -58,11 +58,13 @@ stays, and why:
   yet, and it loads the C plugins of the server all the same. The binding is generated while
   building, so a build needs the headers of PipeWire and libclang. What is written in pure Rust
   for PulseAudio's protocol was passed over: it reaches PipeWire through its compatibility layer.
-- **The system's C library**, through `libc`, in `laurus-pe` alone: mapping an image's pages with the protection
-  each asks for, finding a thread's stack and setting the register Windows code finds its thread by have no
-  safe crate, and `rustix` offers none of the last two.
+- **The system's C library**, through `libc`, in the two crates that may be unsafe. In `laurus-pe`: mapping an image's
+  pages with the protection each asks for, finding a thread's stack and setting the register Windows code finds its
+  thread by have no safe crate, and `rustix` offers none of the last two. In `laurus-vk`: opening the library NVIDIA's
+  driver installs and finding its functions by name (`Core`, `upscaling.md`).
 - **AMD's upscaler**, signed Windows libraries the person hands over themselves, loaded and never linked
-  (`upscaling.md`): there is no other FSR 4, and where it is not, ours runs.
+  (`upscaling.md`): there is no other FSR 4, and where it is not, ours runs. **Intel's and NVIDIA's** come the same way,
+  NVIDIA's a library of Linux that its driver's own core opens.
 - **`slangc`**, run as a program while building and never linked (`render.md`).
 
 Images, hashes and threads are pure Rust: `png`, `zune-jpeg`, `image-webp`, `blake3` with its `pure` feature,

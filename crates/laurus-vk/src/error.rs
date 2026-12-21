@@ -194,6 +194,16 @@ pub enum Error {
     UpscalerWantsAStructure { brand: Brand, structure: i32 },
     #[error("{brand} asks for features in more structures than laurus reads")]
     UpscalerWantsEndlessly { brand: Brand },
+    #[error("NVIDIA's NGX, which its driver brings, could not be loaded")]
+    DriverWithoutNgx,
+    #[error("NVIDIA's DLSS does not run here: {unfit}")]
+    NotFitForDlss { unfit: Unfit },
+    #[error("NVIDIA's DLSS needs a driver of {major}.{minor} or newer")]
+    DriverTooOldForDlss { major: u32, minor: u32 },
+    #[error("{brand} cannot be told of {}, whose name is not written in Unicode", folder.display())]
+    FolderNotWrittenInUnicode { brand: Brand, folder: PathBuf },
+    #[error("{} was loaded in the place of the {brand} that was taken in", path.display())]
+    AnotherLibraryInItsPlace { brand: Brand, path: PathBuf },
     #[error("AMD's FSR offers this device no version that upscales by what it has learned")]
     NoUpscalerThatLearned,
     #[error("AMD's FSR offers this device no frame generation")]
@@ -266,6 +276,46 @@ impl fmt::Display for Call {
             Self::ConfiguringAGeneration => "told of the frame to generate",
             Self::PreparingAGeneration => "handed the depth and motion of a frame",
             Self::Generating => "generating a frame",
+        })
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Unfit {
+    Card,
+    Driver,
+    System,
+    Vulkan,
+}
+
+impl Unfit {
+    pub(crate) const fn told_by(bits: u32) -> Option<Self> {
+        const DRIVER: u32 = 1 << 1;
+        const CARD: u32 = 1 << 2;
+        const SYSTEM: u32 = 1 << 3;
+        const NOT_MADE: u32 = 1 << 4;
+
+        if bits & CARD != 0 {
+            Some(Self::Card)
+        } else if bits & DRIVER != 0 {
+            Some(Self::Driver)
+        } else if bits & SYSTEM != 0 {
+            Some(Self::System)
+        } else if bits & NOT_MADE != 0 {
+            Some(Self::Vulkan)
+        } else {
+            None
+        }
+    }
+}
+
+impl fmt::Display for Unfit {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(match self {
+            Self::Card => "the card is not one it runs on",
+            Self::Driver => "the driver is too old",
+            Self::System => "the system is too old",
+            Self::Vulkan => "it is not made for Vulkan here",
         })
     }
 }

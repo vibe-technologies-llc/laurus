@@ -6,7 +6,9 @@ use std::{
 
 use laurus_color::ImageDescription;
 use laurus_platform::Size;
-use laurus_vk::{Account, Brand, Canvas, Format, Graph, Pipeline, Recorder, Spot, Timed, Upscaler};
+use laurus_vk::{
+    Account, Brand, Canvas, Format, Graph, Model, Pipeline, Recorder, Spot, Timed, Upscaler,
+};
 
 use crate::{
     culling::{Culled, Culls},
@@ -16,6 +18,7 @@ use crate::{
     eye::{Effort, Eye, Shot},
     footage::{Footage, screened_into},
     gpu::Gpu,
+    lasting::MadeWhole,
     overlay::{Cover, LIGHT, Layer, Under, unsignalled},
     painter::Painter,
     peeks::Peeks,
@@ -185,8 +188,16 @@ impl Studio {
         Ok(())
     }
 
-    pub fn upscaled_by(&self) -> Option<(Brand, &str)> {
+    pub fn ask_for_the_model(&mut self, model: Option<Model>) {
+        self.painter.ask_for_the_model(model);
+    }
+
+    pub fn upscaled_by(&self) -> Option<Brand> {
         self.painter.upscaled_by()
+    }
+
+    pub const fn made_whole(&self) -> &MadeWhole {
+        self.painter.made_whole()
     }
 
     pub const fn reconstructed_by(&self) -> ReconstructedBy {

@@ -983,41 +983,50 @@ fn the_upscaler_can_change_in_both_directions_in_a_running_session() {
         upscalers_for,
     };
 
+    const FSR: f32 = 1.0;
+    const LAURUS: f32 = 3.0;
+
     #[derive(Default)]
     struct Switching {
         changes: usize,
         refused: bool,
+        said: Vec<String>,
     }
 
     impl Overseer for Switching {
         fn oversees(&mut self, mut around: Around<'_>) -> laurus_runtime::Result<Oversight> {
             if let Some(watched) = &mut around.watched {
                 let stage = &mut watched.stage;
+                let said = stage.made_whole().to_string();
+
+                if self.said.last() != Some(&said) {
+                    self.said.push(said);
+                }
 
                 if stage.upscaler_unavailable().is_some() {
                     self.refused = true;
 
-                    assert_eq!(stage.setting(UPSCALER), 2.0);
+                    assert_eq!(stage.setting(UPSCALER), LAURUS);
                 } else {
                     match self.changes {
                         0 => {
                             stage.adjust(Change::Set(QUALITY, 2.0));
-                            stage.adjust(Change::Set(UPSCALER, 0.0));
+                            stage.adjust(Change::Set(UPSCALER, FSR));
                         }
 
                         1 => {
-                            assert_eq!(stage.setting(UPSCALER), 0.0);
+                            assert_eq!(stage.setting(UPSCALER), FSR);
 
-                            stage.adjust(Change::Set(UPSCALER, 2.0));
+                            stage.adjust(Change::Set(UPSCALER, LAURUS));
                         }
 
                         2 => {
-                            assert_eq!(stage.setting(UPSCALER), 2.0);
+                            assert_eq!(stage.setting(UPSCALER), LAURUS);
 
-                            stage.adjust(Change::Set(UPSCALER, 0.0));
+                            stage.adjust(Change::Set(UPSCALER, FSR));
                         }
 
-                        _ => assert_eq!(stage.setting(UPSCALER), 0.0),
+                        _ => assert_eq!(stage.setting(UPSCALER), FSR),
                     }
 
                     self.changes += 1;
@@ -1065,7 +1074,7 @@ fn the_upscaler_can_change_in_both_directions_in_a_running_session() {
     let began = Instant::now();
     let mut switching = Switching::default();
 
-    while !switching.refused && switching.changes < 5 {
+    while !switching.refused && switching.changes < 6 {
         assert!(began.elapsed() < SETTLES_WITHIN);
 
         session.frame_under(&mut switching).expect("a frame");
@@ -1079,6 +1088,14 @@ fn the_upscaler_can_change_in_both_directions_in_a_running_session() {
     );
 
     if !switching.refused {
+        let [.., fsr_at_first, laurus, fsr_again] = &switching.said[..] else {
+            panic!("{:?}", switching.said);
+        };
+
+        assert!(fsr_at_first.starts_with("FSR · 4."), "{fsr_at_first}");
+        assert_eq!(laurus, "Laurus");
+        assert_eq!(fsr_again, fsr_at_first);
+
         drop(session);
 
         let written =
