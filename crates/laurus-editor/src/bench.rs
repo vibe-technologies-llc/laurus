@@ -81,6 +81,10 @@ pub enum Ask {
     SettleByEntity(String),
     FinishMerge,
     AbortMerge,
+    MakeAPrefab {
+        of: BTreeSet<Id>,
+        into: Option<String>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -346,8 +350,11 @@ impl Bench {
         shelves.prefab_in(into, first)
     }
 
-    pub fn makes_a_prefab(&mut self, of: &BTreeSet<Id>, into: Option<&str>) {
+    pub fn makes_a_prefab(&mut self, of: &BTreeSet<Id>, into: Option<&str>, stage: Option<&Stage>) {
         let Some(path) = self.would_make_a_prefab(of, into).ok() else {
+            return;
+        };
+        let Ok(shelves) = self.shelves() else {
             return;
         };
         let Some(document) = &self.document else {
@@ -355,19 +362,81 @@ impl Bench {
         };
 
         let written = document
-            .copied(of)
+            .prefab_of(of)
             .and_then(|text| filing::writes_a_prefab(&path, &text));
 
-        if self.tried(written).is_some() {
-            let name = self
-                .shelves()
-                .map(|shelves| shelves.name_in_the_project(&path))
-                .unwrap_or_default();
-
-            self.messages
-                .say(Level::INFO, format!("Made a prefab of it in {name}"));
-            self.files.look_again();
+        if self.tried(written).is_none() {
+            return;
         }
+
+        self.files.look_again();
+
+        let shown = shelves.name_in_the_project(&path);
+
+        let Some(named) = shelves
+            .named_by_the_scene(&path)
+            .filter(|named| shelves.path_of(named).as_ref() == Some(&path))
+        else {
+            self.messages.say(
+                Level::WARN,
+                format!(
+                    "Made a prefab of it in {shown}; they stay as they are, since the scene would \
+                     read another file by that name"
+                ),
+            );
+
+            return;
+        };
+
+        self.stands_in(of, &named, &shown, stage);
+    }
+
+    fn stands_in(&mut self, of: &BTreeSet<Id>, file: &str, shown: &str, stage: Option<&Stage>) {
+        let texts = self.texts_of_the_scripts(stage);
+        let Some(document) = &mut self.document else {
+            return;
+        };
+
+        let stood = document.stands_in(of, file, &texts);
+
+        match self.tried(stood) {
+            Some(Ok((id, still_said))) => {
+                self.messages.say(
+                    Level::INFO,
+                    format!("Made a prefab of it in {shown}, which {id} places where it stood"),
+                );
+
+                for still in &still_said {
+                    self.messages.say(Level::WARN, still.to_string());
+                }
+
+                self.choose_all(BTreeSet::from([id]));
+            }
+
+            Some(Err(unstood)) => self.messages.say(
+                Level::WARN,
+                format!("Made a prefab of it in {shown}; they stay as they are, since {unstood}"),
+            ),
+
+            None => {}
+        }
+    }
+
+    fn texts_of_the_scripts(
+        &self,
+        stage: Option<&Stage>,
+    ) -> BTreeMap<String, BTreeMap<String, String>> {
+        let (Some(document), Some(stage)) = (&self.document, stage) else {
+            return BTreeMap::new();
+        };
+
+        document
+            .scene()
+            .entities
+            .values()
+            .filter_map(|written| written.parts.get(SCRIPT)?.get(FILE)?.as_str())
+            .map(|file| (file.to_owned(), stage.texts_of_a_script(file)))
+            .collect()
     }
 
     pub fn puts_away(&mut self) {

@@ -659,7 +659,28 @@ fn an_entity_dragged_into_the_files_pane_is_made_a_prefab_there() {
     assert!(prefab.contains("[entities.lamp]"), "{prefab}");
     assert!(prefab.contains("[entities.wick]"), "{prefab}");
     assert!(driven.was_told("models/lamp.toml"));
-    assert_eq!(driven.document().can_undo(), None);
+    assert!(!prefab.contains("place.at = [0.0, 1.0, 0.0]"), "{prefab}");
+    assert_eq!(driven.document().can_undo(), Some("make a prefab"));
+    assert_eq!(driven.editor.bench.foremost, Some(id("lamp")));
+    assert_eq!(driven.parent_of("lamp/lamp"), Some(id("lamp")));
+    assert_eq!(driven.parent_of("lamp/wick"), Some(id("lamp/lamp")));
+
+    driven.press_with_control(Key::KeyZ);
+
+    assert_eq!(driven.parent_of("wick"), Some(id("lamp")));
+    assert!(
+        !driven
+            .document()
+            .scene()
+            .entities
+            .contains_key(&id("lamp/lamp"))
+    );
+    assert!(driven.game().join("models/lamp.toml").is_file());
+    assert_eq!(driven.document().can_redo(), Some("make a prefab"));
+
+    driven.press_with_control(Key::KeyY);
+
+    assert_eq!(driven.parent_of("lamp/wick"), Some(id("lamp/lamp")));
 
     let below = driven.below_the_files("scene.toml");
 

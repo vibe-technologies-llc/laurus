@@ -891,7 +891,7 @@ impl Files {
                 }
             }
 
-            Load::Entities(ids) => bench.makes_a_prefab(&ids, into.as_deref()),
+            Load::Entities(of) => bench.asks.push(Ask::MakeAPrefab { of, into }),
             Load::Pack { path, .. } => bench.adds_a_pack(&path),
             Load::Outside(files) => bench.brings_into_a_folder(files, into),
         }

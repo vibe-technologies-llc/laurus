@@ -16,7 +16,7 @@ use laurus_asset::{Heights, write_whole};
 use laurus_runtime::{Folders, Game, Held, PrefabFiles};
 use laurus_scene::{Id, Lamp, Part as _, Place, Registry, Scene, Sky, Value, Written};
 
-use super::{Document, Hand, Hung, Unfit, called_after};
+use super::{Document, Hand, Hung, Unfit, called_after, standing_in::ACTS_ON_WHAT_IT_HANGS_FROM};
 use crate::error::{Error, Result};
 
 const HILLS: &str = "hills.png";
@@ -1117,4 +1117,246 @@ fn a_document_that_is_let_go_of_finishes_what_it_was_writing() {
     assert_eq!(gate.times_begun(), 1);
 
     gate.holds_back();
+}
+
+const PORCH: &str = "laurus = \"scene\"\nversion = 1\n\
+     [entities.post]\nplace.at = [1.0, 0.0, 0.0]\nplace.bearing = 90.0\n\
+     [entities.lamp]\nparent = \"post\"\nplace.at = [0.0, 2.0, 0.0]\nplace.bearing = 30.0\n\
+     script = { file = \"lamp.rhai\", watches = \"wick\" }\n\
+     [entities.wick]\nparent = \"lamp\"\nplace.at = [0.0, 0.5, 0.0]\nlamp.lumens = 100.0\n\
+     [entities.guard]\ngaze.at = \"wick\"\nreach.at = \"lamp\"\n\
+     script = { file = \"guard.rhai\", watches = \"lamp\" }\n";
+
+fn made_to_give_way(
+    scratch: &Scratch,
+    document: &mut Document,
+    of: &[&str],
+    file: &str,
+) -> std::result::Result<(Id, Vec<String>), String> {
+    let of = ids(of);
+    let text = document.prefab_of(&of).expect("a prefab");
+
+    fs::write(scratch.0.join(file), text).expect("a file");
+
+    let texts = BTreeMap::from([(
+        "guard.rhai".to_owned(),
+        BTreeMap::from([("guard.rhai".to_owned(), "find(\"wick\")".to_owned())]),
+    )]);
+
+    document
+        .stands_in(&of, file, &texts)
+        .expect("read")
+        .map(|(id, still_said)| (id, still_said.iter().map(ToString::to_string).collect()))
+        .map_err(|unstood| unstood.to_string())
+}
+
+#[test]
+fn a_prefab_stands_where_what_it_was_made_of_stood_and_every_field_that_names_it_follows() {
+    let scratch = Scratch::new("stands-in");
+
+    fs::write(scratch.0.join("scene.toml"), PORCH).expect("a scene");
+
+    let mut document = scratch.known_to(Game::default().registry().clone());
+
+    let before = document.scene().clone();
+    let stood = [
+        document.standing(&id("lamp")),
+        document.standing(&id("wick")),
+    ];
+
+    let (placed, still_said) =
+        made_to_give_way(&scratch, &mut document, &["lamp"], "lantern.toml").expect("given way");
+
+    let entities = &document.scene().entities;
+    let said = |of: &str, part: &str, field: &str| {
+        entities[&id(of)].parts[part][field]
+            .as_str()
+            .map(str::to_owned)
+    };
+
+    assert_eq!(placed, id("lantern"));
+    assert_eq!(entities[&placed].parent, Some(id("post")));
+    assert_eq!(entities[&placed].from.as_deref(), Some("lantern.toml"));
+    assert!(!entities.contains_key(&id("lamp")) && !entities.contains_key(&id("wick")));
+    assert_eq!(said("guard", "gaze", "at").as_deref(), Some("lantern/wick"));
+    assert_eq!(
+        said("guard", "reach", "at").as_deref(),
+        Some("lantern/lamp")
+    );
+    assert_eq!(
+        said("guard", "script", "watches").as_deref(),
+        Some("lantern/lamp")
+    );
+    assert_eq!(
+        said("lantern/lamp", "script", "watches").as_deref(),
+        Some("wick")
+    );
+    assert_eq!(still_said.len(), 1, "{still_said:?}");
+
+    for (id, stood) in [id("lantern/lamp"), id("lantern/wick")].iter().zip(stood) {
+        let stands = document.standing(id);
+
+        assert!(stands.at.distance(stood.at) < 1e-3, "{id}: {stands:?}");
+    }
+
+    let after = document.scene().clone();
+
+    document.save().expect("a save");
+
+    assert_eq!(
+        scratch
+            .known_to(Game::default().registry().clone())
+            .scene()
+            .entities,
+        after.entities
+    );
+
+    document.undo();
+
+    assert_eq!(document.scene(), &before);
+
+    document.redo();
+
+    assert_eq!(document.scene(), &after);
+}
+
+#[test]
+fn a_prefab_that_is_placed_goes_into_another_with_its_changes_and_what_it_kept() {
+    let scratch = Scratch::new("stands-in-nested");
+    let mut document = a_yard(&scratch);
+
+    let before = document.scene().clone();
+
+    let (placed, _) =
+        made_to_give_way(&scratch, &mut document, &["hut"], "shed.toml").expect("given way");
+
+    let entities = &document.scene().entities;
+
+    assert_eq!(placed, id("shed"));
+    assert_eq!(entities[&id("shed/cup")].parent, Some(id("shed/hut/shelf")));
+    assert!(!entities.contains_key(&id("cup")));
+    assert_eq!(
+        entities[&id("shed/hut/lamp")].parts["reach"]["at"].as_str(),
+        Some("guard")
+    );
+    assert_eq!(
+        entities[&id("guard")].parts["gaze"]["at"].as_str(),
+        Some("shed/hut/lamp")
+    );
+    assert!(document.scene().strays.is_empty());
+    assert!(
+        fs::read_to_string(scratch.0.join("shed.toml"))
+            .expect("a prefab")
+            .contains("hut/bench")
+    );
+
+    document.undo();
+
+    assert_eq!(document.scene(), &before);
+}
+
+#[test]
+fn what_cannot_give_way_to_a_prefab_stays_as_it_is_and_says_why() {
+    let scratch = Scratch::new("stands-in-not");
+    let mut document = a_yard(&scratch);
+
+    let before = document.scene().clone();
+
+    let of_a_prefab = made_to_give_way(&scratch, &mut document, &["hut/lamp"], "a.toml");
+    let apart = made_to_give_way(&scratch, &mut document, &["cup", "guard"], "b.toml");
+
+    assert_eq!(of_a_prefab, Err("hut/lamp is given by a prefab".to_owned()));
+    assert_eq!(apart, Err("they hang from different entities".to_owned()));
+    assert_eq!(document.scene(), &before);
+
+    fs::write(
+        scratch.0.join("scene.toml"),
+        PORCH.replace(
+            "script = { file = \"lamp.rhai\", watches = \"wick\" }",
+            "gaze = {}",
+        ),
+    )
+    .expect("a scene");
+
+    let mut document = scratch.known_to(Game::default().registry().clone());
+
+    let acts = made_to_give_way(&scratch, &mut document, &["lamp"], "c.toml");
+
+    assert_eq!(acts, Err("lamp acts on what it hangs from".to_owned()));
+    assert_eq!(document.can_undo(), None);
+}
+
+#[test]
+fn every_part_said_to_act_on_what_it_hangs_from_is_one_the_engine_declares() {
+    let game = Game::default();
+    let declared: BTreeSet<&str> = game.registry().parts().map(|part| part.name).collect();
+
+    let unknown: Vec<&str> = ACTS_ON_WHAT_IT_HANGS_FROM
+        .into_iter()
+        .filter(|part| !declared.contains(part))
+        .collect();
+
+    assert_eq!(unknown, Vec::<&str>::new());
+}
+
+#[test]
+fn a_prefab_does_not_stand_in_where_a_name_of_what_it_takes_could_not_be_said_any_more() {
+    let scratch = Scratch::new("stands-in-shadowed");
+
+    for (file, entities) in [
+        ("inner.toml", "[entities.lamp]\n"),
+        (
+            "hut.toml",
+            "[entities.lantern]\nfrom = \"inner.toml\"\n[entities.bulb]\n",
+        ),
+        (
+            "scene.toml",
+            "[entities.hut]\nfrom = \"hut.toml\"\n\
+             [entities.\"hut/bulb\"]\nreach.at = \"lamp\"\n[entities.lamp]\n",
+        ),
+    ] {
+        let text = format!("laurus = \"scene\"\nversion = 1\n{entities}");
+
+        fs::write(scratch.0.join(file), text).expect("a file");
+    }
+
+    let mut document = scratch.known_to(Game::default().registry().clone());
+
+    let before = document.scene().clone();
+
+    let stood = made_to_give_way(&scratch, &mut document, &["lamp"], "lantern.toml");
+
+    assert_eq!(
+        stood,
+        Err("what hut/bulb names could not be said any more".to_owned())
+    );
+    assert_eq!(document.scene(), &before);
+    assert_eq!(document.can_undo(), None);
+}
+
+#[test]
+fn several_that_hang_from_one_give_way_to_one_prefab_and_stand_where_they_stood() {
+    let scratch = Scratch::new("stands-in-several");
+    let scene = format!("{PORCH}[entities.crate]\nplace.at = [3.0, 0.0, 2.0]\n");
+
+    fs::write(scratch.0.join("scene.toml"), scene).expect("a scene");
+
+    let mut document = scratch.known_to(Game::default().registry().clone());
+
+    let before = document.standing(&id("crate"));
+
+    let (placed, _) = made_to_give_way(&scratch, &mut document, &["post", "crate"], "stall.toml")
+        .expect("given way");
+
+    let stands = document.standing(&id("stall/post"));
+    let beside = document.standing(&id("stall/crate"));
+    let entities = &document.scene().entities;
+
+    assert_eq!(placed, id("stall"));
+    assert_eq!(entities[&placed].parent, None);
+    assert!(beside.at.distance(before.at) < 1e-3, "{beside:?}");
+    assert!(
+        stands.at.distance(DVec3::new(1.0, 0.0, 0.0)) < 1e-3,
+        "{stands:?}"
+    );
 }

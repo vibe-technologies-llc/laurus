@@ -1,6 +1,7 @@
 mod beside;
 mod calling;
 mod pictures;
+mod standing_in;
 
 use std::{
     collections::{BTreeMap, BTreeSet, VecDeque},
@@ -1356,7 +1357,8 @@ impl Document {
     }
 
     pub fn calls(&mut self, id: &Id, anew: &Id) -> usize {
-        let renaming = Calling::of(&self.scene, &self.registry, id, anew).everywhere();
+        let renaming = Calling::of(&self.scene, &self.registry, id, anew)
+            .everywhere([id.clone(), anew.clone()]);
         let follow = renaming.others_that_follow();
 
         self.edit("give another id", None, |editing| renaming.done(editing));

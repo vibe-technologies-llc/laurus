@@ -277,6 +277,10 @@ impl Shelves {
         free.ok_or(Refused::NameIsTaken(stem))
     }
 
+    pub fn named_by_the_scene(&self, path: &Path) -> Option<String> {
+        self.name_of(path, true)
+    }
+
     pub fn name_in_the_project(&self, path: &Path) -> String {
         relative(&self.project, path).unwrap_or_default()
     }

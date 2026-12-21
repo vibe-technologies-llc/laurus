@@ -45,6 +45,19 @@ goes in the window, which events the world hears and where the eye stands.
 - **The text of scripts is the person's**: a line that would still find the entity by its old id is told in the
   messages with its file and line, for what carries the script (`StillSaid`), and is not touched. Quotes are read by
   `laurus-script` (`quoted_in`), which knows the language.
+- **A prefab made of entities stands in for them** (`stands_in`, `standing_in.rs`): the file is written
+  (`prefab_of`), then one deed takes them out and places it under the parent they had, where the first of them stood,
+  its own place left out of the file. Undo brings them back as they were and leaves the file, as it leaves one brought
+  from elsewhere, so nothing is lost. What lay in them is then named from within the one placed (`lantern/wick`), and
+  every name of it follows as for another id
+  (`a_prefab_stands_where_what_it_was_made_of_stood_and_every_field_that_names_it_follows`,
+  `a_prefab_that_is_placed_goes_into_another_with_its_changes_and_what_it_kept`). Where that cannot be true they stay as
+  they are, the file written all the same, and the messages say why (`Unstood`): they hang from different entities, one
+  is given by a prefab, one acts on the very entity it hangs from (`ACTS_ON_WHAT_IT_HANGS_FROM`, which the one placed
+  would come between), or a name could not be said any more
+  (`what_cannot_give_way_to_a_prefab_stays_as_it_is_and_says_why`,
+  `a_prefab_does_not_stand_in_where_a_name_of_what_it_takes_could_not_be_said_any_more`). Nor do they where the scene
+  would read another file by the name the new one has.
 - What is saved is folded back into its prefabs by the runtime's `PrefabFiles`, the same that opened it.
 - **A picture that is drawn in is of the document as the scene is** (`Pictures`): a deed holds it before and after, whole,
   since the two share every page that did not change, and deeds are bounded by the bytes they do not share. `draw`
@@ -449,7 +462,7 @@ folder of the Files pane, entities of the tree, a pack, or files from elsewhere.
   back (`moves_what_was_undone`). A move is refused, saying which, where another scene, script or `project.toml` names it,
   where an entity is placed from it or a picture of it is painted unsaved, where the name is taken, into itself, or for
   the scene that is open. Entities dropped there are made a prefab in that folder, in the folder shown below the tiles, or in `scenes/` where
-  that is the top; files from elsewhere are copied into that folder.
+  that is the top, and it stands in for them (*The document* above); files from elsewhere are copied into that folder.
 - **A pack** dragged from the library onto *In the project* of the Packs pane is added, as its button does.
 
 ### Files from another program

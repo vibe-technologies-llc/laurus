@@ -29,11 +29,34 @@ pub struct StillSaid {
     pub meant: Id,
 }
 
+#[derive(Clone, Copy)]
+enum Change<'a> {
+    Another {
+        from: &'a Id,
+        to: &'a Id,
+    },
+    Within {
+        placed: &'a Id,
+        taken: &'a BTreeSet<Id>,
+        brought: &'a BTreeMap<Id, Written>,
+    },
+}
+
 pub struct Calling<'a> {
     scene: &'a Scene,
     registry: &'a Registry,
-    from: &'a Id,
-    to: &'a Id,
+    change: Change<'a>,
+}
+
+pub struct Followed {
+    pub entities: Vec<(Id, Written)>,
+    pub strays: Vec<(Id, Written)>,
+    pub whole: Option<Parts>,
+}
+
+pub enum Lost {
+    By(Id),
+    ByTheScene,
 }
 
 struct Renamed {
@@ -161,24 +184,107 @@ impl<'a> Calling<'a> {
         Self {
             scene,
             registry,
-            from,
-            to,
+            change: Change::Another { from, to },
+        }
+    }
+
+    pub const fn taking_into(
+        scene: &'a Scene,
+        registry: &'a Registry,
+        placed: &'a Id,
+        taken: &'a BTreeSet<Id>,
+        brought: &'a BTreeMap<Id, Written>,
+    ) -> Self {
+        Self {
+            scene,
+            registry,
+            change: Change::Within {
+                placed,
+                taken,
+                brought,
+            },
         }
     }
 
     fn after(&self, id: &Id) -> Id {
-        called_anew(id, [self.from, self.to]).unwrap_or_else(|| id.clone())
+        match self.change {
+            Change::Another { from, to } => called_anew(id, [from, to]),
+
+            Change::Within { placed, taken, .. } => {
+                taken.contains(id).then(|| id.within(placed)).flatten()
+            }
+        }
+        .unwrap_or_else(|| id.clone())
     }
 
     fn is_there_after(&self, id: &Id) -> bool {
-        let before = called_anew(id, [self.to, self.from]);
-        let is_gone = before.is_none() && called_anew(id, [self.from, self.to]).is_some();
+        match self.change {
+            Change::Another { from, to } => {
+                let before = called_anew(id, [to, from]);
+                let is_gone = before.is_none() && called_anew(id, [from, to]).is_some();
 
-        !is_gone
-            && self
-                .scene
-                .entities
-                .contains_key(before.as_ref().unwrap_or(id))
+                !is_gone
+                    && self
+                        .scene
+                        .entities
+                        .contains_key(before.as_ref().unwrap_or(id))
+            }
+
+            Change::Within { taken, brought, .. } => {
+                brought.contains_key(id)
+                    || (!taken.contains(id) && self.scene.entities.contains_key(id))
+            }
+        }
+    }
+
+    fn cannot_follow(&self, asking: Option<&Id>, parts: &Parts) -> bool {
+        self.named_in(parts).any(|(_, _, said)| {
+            self.lost(asking, &said).is_some() && self.said_anew(asking, &said).is_none()
+        })
+    }
+
+    pub fn followed_by_the_rest(&self) -> Result<Followed, Lost> {
+        let Change::Within { taken, .. } = self.change else {
+            return Ok(Followed {
+                entities: Vec::new(),
+                strays: Vec::new(),
+                whole: None,
+            });
+        };
+
+        for (id, written) in &self.scene.entities {
+            let is_lost = if taken.contains(id) {
+                self.named_in(&written.parts)
+                    .any(|(_, _, said)| self.lost(Some(id), &said).is_some())
+            } else {
+                self.cannot_follow(Some(id), &written.parts)
+            };
+
+            if is_lost {
+                return Err(Lost::By(id.clone()));
+            }
+        }
+
+        if self.cannot_follow(None, &self.scene.whole) {
+            return Err(Lost::ByTheScene);
+        }
+
+        let rest = |of: &BTreeMap<Id, Written>| {
+            self.renamed(of)
+                .into_iter()
+                .filter(|renamed| {
+                    !taken.contains(&renamed.from)
+                        && !taken.iter().any(|outer| renamed.from.is_in(outer))
+                })
+                .map(|renamed| (renamed.from, renamed.written))
+                .collect()
+        };
+
+        Ok(Followed {
+            entities: rest(&self.scene.entities),
+            strays: rest(&self.scene.strays),
+            whole: self.parts_after(None, &self.scene.whole),
+        })
     }
 
     fn means(&self, asking: Option<&Id>, said: &Id) -> Option<Id> {
@@ -286,9 +392,9 @@ impl<'a> Calling<'a> {
             .collect()
     }
 
-    pub fn everywhere(&self) -> Renaming {
+    pub fn everywhere(&self, called: [Id; 2]) -> Renaming {
         Renaming {
-            called: [self.from.clone(), self.to.clone()],
+            called,
             entities: self.renamed(&self.scene.entities),
             strays: self.renamed(&self.scene.strays),
             whole: self.parts_after(None, &self.scene.whole),

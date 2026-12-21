@@ -595,6 +595,12 @@ impl Editor {
 
     fn does(&mut self, ask: Ask, stage: Option<(&mut Stage, View)>) {
         match ask {
+            Ask::MakeAPrefab { of, into } => {
+                let stage = stage.as_ref().map(|(stage, _)| &**stage);
+
+                self.bench.makes_a_prefab(&of, into.as_deref(), stage);
+            }
+
             Ask::New => {
                 if self.unless_unsaved(Ask::New) {
                     self.dialog = Some(Dialog::New {
