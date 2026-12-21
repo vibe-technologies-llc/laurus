@@ -5,7 +5,8 @@ use std::{
 };
 
 use laurus_platform::{
-    Decorations, Event, Extent, Key, Position, Request, Scale, Size, Wait, Window as _, Writing,
+    Board, Decorations, Event, Extent, Key, Position, Request, Scale, Size, Wait, Window as _,
+    Writing,
 };
 use laurus_wayland::{Error, Window};
 
@@ -407,13 +408,13 @@ fn settle(windows: &mut [&mut Window]) {
     }
 }
 
-fn pasted(into: &mut Window, from: &mut Window) -> String {
+fn pasted(board: Board, into: &mut Window, from: &mut Window) -> String {
     let began = Instant::now();
 
-    into.ask_to_paste();
+    into.ask_to_paste(board);
 
     loop {
-        if let Some(text) = into.take_what_was_pasted() {
+        if let Some(text) = into.take_what_was_pasted(board) {
             return text;
         }
 
@@ -442,22 +443,64 @@ fn what_one_window_copies_is_pasted_into_another_and_into_itself() {
 
     let mut first = opened();
 
-    first.ask_to_paste();
+    first.ask_to_paste(Board::Clipboard);
 
-    assert_eq!(first.take_what_was_pasted(), None);
+    assert_eq!(first.take_what_was_pasted(Board::Clipboard), None);
 
-    first.copy(&long);
+    first.copy(Board::Clipboard, &long);
     settle(&mut [&mut first]);
 
     let mut second = opened();
 
-    assert!(pasted(&mut second, &mut first) == long);
-    assert!(pasted(&mut first, &mut second) == long);
+    assert!(pasted(Board::Clipboard, &mut second, &mut first) == long);
+    assert!(pasted(Board::Clipboard, &mut first, &mut second) == long);
 
-    second.copy("second");
+    second.copy(Board::Clipboard, "second");
     settle(&mut [&mut second, &mut first]);
 
     let mut third = opened();
 
-    assert_eq!(pasted(&mut third, &mut second), "second");
+    assert_eq!(pasted(Board::Clipboard, &mut third, &mut second), "second");
+}
+
+#[test]
+fn what_one_window_selects_is_pasted_into_another_and_into_itself_apart_from_the_clipboard() {
+    let Some(compositor) = Compositor::hosted("1") else {
+        return;
+    };
+
+    let opened = || {
+        let mut window =
+            Window::open_over(compositor.connection(), &request(640, 480)).expect("a window");
+
+        window.blank().expect("a blank window");
+        seen_within(&mut window, |event| *event == Event::Focused(true));
+
+        window
+    };
+    let long = "zażółć gęślą jaźń 🌍\n".repeat(40_000);
+
+    let mut first = opened();
+
+    first.ask_to_paste(Board::Primary);
+
+    assert_eq!(first.take_what_was_pasted(Board::Primary), None);
+
+    first.copy(Board::Primary, &long);
+    first.copy(Board::Clipboard, "copied");
+    settle(&mut [&mut first]);
+
+    let mut second = opened();
+
+    assert!(pasted(Board::Primary, &mut second, &mut first) == long);
+    assert!(pasted(Board::Primary, &mut first, &mut second) == long);
+    assert_eq!(pasted(Board::Clipboard, &mut second, &mut first), "copied");
+
+    second.copy(Board::Primary, "second");
+    settle(&mut [&mut second, &mut first]);
+
+    let mut third = opened();
+
+    assert_eq!(pasted(Board::Primary, &mut third, &mut second), "second");
+    assert_eq!(pasted(Board::Clipboard, &mut third, &mut first), "copied");
 }

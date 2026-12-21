@@ -765,7 +765,9 @@ impl Overseer for Editing {
             asks_for_an_account: self.asks_for_an_account(),
             peeks_at: self.asks_for_an_account().then_some(LIT),
             copies: None,
+            selects: None,
             asks_to_paste: false,
+            asks_to_paste_the_selection: false,
             writes_at: None,
             steers: None,
         })

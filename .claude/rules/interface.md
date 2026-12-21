@@ -247,6 +247,16 @@ changed, and the script reads the value off the part: `with_it.slider.at`, `with
   back to a boundary before it is used (`nothing_that_is_typed_stops_the_game`).
 - **A secret is never copied or cut**, and its words are not told by a double press or by going word by word
   (`a_secret_is_never_copied_and_its_words_are_not_given_away`).
+- **What is chosen in a field is offered as the primary selection once it settles** (`Interface::take_what_is_selected`):
+  not while a press is still dragging it, not twice for the same words, and never for a secret
+  (`what_is_chosen_is_offered_once_it_settles_and_a_secret_never_is`,
+  `what_is_chosen_is_offered_as_the_selection_and_a_secret_never_is`).
+- **A middle press over a field pastes the primary selection there**: `Strokes` hears the press, the session asks the
+  window only when the pointer is over a field, and the text that comes frames later is a `Stroke::PastesAt` that
+  carries the point of the press. It begins typing in that field if it was not, puts the caret at the point and
+  writes there, with no selection to take. So a tape replays it as written
+  (`a_paste_at_a_point_begins_typing_in_the_field_there_and_puts_the_caret_where_it_was_pointed`,
+  `a_middle_press_over_a_field_pastes_the_selection_there_and_is_heard_again_from_a_tape_alone`).
 - **What an input method composes is drawn at the caret, underlined, and is in no part** until it is written.
   Any other stroke or press breaks it off, and `writes_at` then answers nothing for a frame, which is
   how the input method is told (`platform.md`).

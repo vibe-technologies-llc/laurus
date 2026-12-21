@@ -1,8 +1,10 @@
 use std::time::Duration;
 
-use bevy_ecs::{entity::Entity, query::With};
+use bevy_ecs::{entity::Entity, query::With, world::Mut};
 use laurus_input::Player;
-use laurus_interface::{Button as Pressable, Interface, Panel, Rect, Scrolls, Slider, Words};
+use laurus_interface::{
+    Button as Pressable, Field, Interface, Panel, Rect, Scrolls, Slider, Words,
+};
 use laurus_platform::{Button, Event, Key, Modifiers, PadButton, PadId, Position, Press, Size};
 use laurus_render::{Area, Seeable};
 use laurus_scene::{Clock, Id, Known, Scene};
@@ -575,6 +577,105 @@ fn a_double_press_and_a_press_with_shift_choose_a_part_the_same_way_again_from_a
 
     assert_eq!(says(&game, "name"), "! two");
     assert_eq!(says(&typed_again(&mut game), "name"), "! two");
+}
+
+fn selected(game: &mut Game) -> Option<String> {
+    game.world
+        .resource_scope(|world, mut interface: Mut<'_, Interface>| {
+            interface.take_what_is_selected(world)
+        })
+}
+
+#[test]
+fn what_is_chosen_is_offered_as_the_selection_and_a_secret_never_is() {
+    let mut game = with_a_form();
+
+    for pressed in [Key::ArrowDown, Key::Enter] {
+        taps(&mut game, Modifiers::default(), pressed);
+    }
+
+    hears(
+        &mut game,
+        &[Event::Written {
+            says: "one two".to_owned(),
+        }],
+    );
+
+    assert_eq!(selected(&mut game), None);
+
+    taps(&mut game, CONTROL, Key::KeyA);
+
+    assert_eq!(selected(&mut game).as_deref(), Some("one two"));
+    assert_eq!(selected(&mut game), None);
+
+    let name = entity(&game, "name");
+    let mut field = game.world.get_mut::<Field>(name);
+
+    field.as_mut().expect("a field").is_secret = true;
+    taps(&mut game, CONTROL, Key::KeyA);
+
+    assert_eq!(selected(&mut game), None);
+}
+
+#[test]
+fn a_middle_press_over_a_field_pastes_the_selection_there_and_is_heard_again_from_a_tape_alone() {
+    let mut game = with_a_form();
+
+    game.record();
+
+    for pressed in [Key::ArrowDown, Key::Enter] {
+        taps(&mut game, Modifiers::default(), pressed);
+    }
+
+    hears(
+        &mut game,
+        &[
+            Event::Written {
+                says: "one two".to_owned(),
+            },
+            key(Key::Enter, Press::Pressed),
+        ],
+    );
+
+    assert_eq!(game.world.resource::<Interface>().typed_in(), None);
+
+    let name = entity(&game, "name");
+    let field = game
+        .world
+        .resource::<Interface>()
+        .is_laid_in(name)
+        .expect("a field");
+    let at = [field.at[0] + 1.0, field.middle()[1]];
+    let middle = |press| Event::PointerButton {
+        button: Button::Middle,
+        press,
+    };
+
+    hears(
+        &mut game,
+        &[
+            Event::PointerMoved {
+                to: Position {
+                    x: f64::from(at[0]),
+                    y: f64::from(at[1]),
+                },
+            },
+            middle(Press::Pressed),
+        ],
+    );
+
+    let mut strokes = game.world.resource_mut::<Strokes>();
+
+    assert!(strokes.takes_the_wish_to_paste_the_selection());
+    assert!(!strokes.takes_the_wish_to_paste_the_selection());
+    assert!(!strokes.takes_the_wish_to_paste());
+
+    strokes.pastes_at(at, "a\nb ");
+    hears(&mut game, &[middle(Press::Released)]);
+
+    assert_eq!(says(&game, "name"), "a b one two");
+    assert_eq!(game.world.resource::<Interface>().typed_in(), Some(name));
+    assert_eq!(says(&typed_again(&mut game), "name"), "a b one two");
 }
 
 const A_DOOR: &str = r#"

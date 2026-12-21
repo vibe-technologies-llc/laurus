@@ -662,6 +662,117 @@ fn presses_put_the_caret_choose_a_word_and_choose_all_and_a_drag_goes_on_from_th
 }
 
 #[test]
+fn what_is_chosen_is_offered_once_it_settles_and_a_secret_never_is() {
+    let (mut world, mut interface, of) = typing_in("one two three", Field::default());
+
+    interface.lays_out(&mut world, SIZE, &|_| None);
+
+    let field = interface.buttons[0].rect;
+    let (left, y) = (field.at[0], field.middle()[1]);
+
+    assert_eq!(interface.take_what_is_selected(&world), None);
+
+    interface.types(&mut world, Stroke::ChoosesAll);
+
+    assert_eq!(
+        interface.take_what_is_selected(&world).as_deref(),
+        Some("one two three")
+    );
+    assert_eq!(interface.take_what_is_selected(&world), None);
+
+    interface.types(&mut world, goes(Toward::Start));
+    interface.types(&mut world, chooses(Toward::WordRight));
+
+    assert_eq!(
+        interface.take_what_is_selected(&world).as_deref(),
+        Some("one")
+    );
+
+    interface.types(&mut world, goes(Toward::Start));
+
+    assert_eq!(interface.take_what_is_selected(&world), None);
+
+    interface.types(&mut world, chooses(Toward::WordRight));
+
+    assert_eq!(
+        interface.take_what_is_selected(&world).as_deref(),
+        Some("one"),
+        "a part chosen again is offered again"
+    );
+
+    interface.time_passes(Duration::from_secs(1));
+    interface.presses(&mut world, [left, y], false);
+    interface.drags(&mut world, [left + 400.0, y]);
+
+    assert_eq!(
+        interface.take_what_is_selected(&world),
+        None,
+        "a drag goes on"
+    );
+
+    interface.lets_go();
+
+    assert!(interface.take_what_is_selected(&world).is_some());
+
+    world.get_mut::<Field>(of).expect("a field").is_secret = true;
+    interface.types(&mut world, Stroke::ChoosesAll);
+
+    assert_eq!(interface.take_what_is_selected(&world), None);
+}
+
+#[test]
+fn a_paste_at_a_point_begins_typing_in_the_field_there_and_puts_the_caret_where_it_was_pointed() {
+    let (mut world, mut interface, of) = typing_in("one two three", Field::default());
+    let [_, other, plain] = {
+        let buttons = interface.buttons.iter().map(|button| button.of);
+
+        buttons
+            .collect::<Vec<_>>()
+            .try_into()
+            .expect("three buttons")
+    };
+
+    world.entity_mut(other).insert(Field::default());
+    interface.lays_out(&mut world, SIZE, &|_| None);
+
+    let place = |interface: &mut Interface, world: &World, of: Entity, at: usize| {
+        let reached = interface.reachable(of).expect("reachable").rect;
+        let x = interface.line(world, of).expect("a line").places.x_of(at);
+
+        [x, reached.middle()[1]]
+    };
+    let within_two = place(&mut interface, &world, of, 5);
+    let into_the_other = place(&mut interface, &world, other, 0);
+    let on_a_button = interface.reachable(plain).expect("reachable").rect.middle();
+
+    assert!(interface.is_over_a_field(&world, within_two));
+    assert!(!interface.is_over_a_field(&world, on_a_button));
+
+    let pastes = |at, says: &str| Stroke::PastesAt {
+        at,
+        says: says.to_owned(),
+    };
+
+    assert_eq!(interface.types(&mut world, pastes(within_two, "[x]")), None);
+    assert_eq!(said(&world, of), "one t[x]wo three");
+    assert_eq!(interface.typed_in(), Some(of));
+
+    assert_eq!(interface.types(&mut world, pastes(on_a_button, "no")), None);
+    assert_eq!(said(&world, of), "one t[x]wo three");
+    assert_eq!(interface.typed_in(), Some(of));
+
+    assert_eq!(
+        interface.types(&mut world, pastes(into_the_other, "a\nb")),
+        Some(of)
+    );
+    assert_eq!(said(&world, other), "a b2");
+    assert_eq!(interface.typed_in(), Some(other));
+
+    assert_eq!(interface.types(&mut world, Stroke::Letter('!')), None);
+    assert_eq!(said(&world, other), "a b!2");
+}
+
+#[test]
 fn a_box_too_narrow_slides_only_as_far_as_the_caret_needs() {
     let (mut world, mut interface, _) = typing_in(&"wide words ".repeat(5), Field::default());
 

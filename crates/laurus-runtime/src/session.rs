@@ -8,12 +8,15 @@ use std::{
     time::{Duration, Instant},
 };
 
+use bevy_ecs::world::Mut;
 use laurus_asset::Wanted;
 use laurus_audio::{Desk, desk_and_mixer};
 use laurus_color::ImageDescription;
 use laurus_input::{Player, Source};
 use laurus_interface::Interface;
-use laurus_platform::{Event, Gamepads as _, Key, PadId, Request, Rumble, Size, Wait, Window as _};
+use laurus_platform::{
+    Board, Event, Gamepads as _, Key, PadId, Request, Rumble, Size, Wait, Window as _,
+};
 use laurus_render::{
     Area, Complaints, Cover, Drawn, Eye, Gpu, Outlines, Overlay, Presents, Renderer, Seen, Shot,
     Showing, Validation, View,
@@ -90,6 +93,7 @@ struct Playing {
     menu: Option<Menu>,
     found: Option<Option<Pointed>>,
     awaits_what_is_pasted: bool,
+    awaits_what_is_selected: Option<[f32; 2]>,
 }
 
 struct Sounding {
@@ -269,18 +273,25 @@ impl Playing {
         self.walk.step(&asked, passed);
     }
 
-    fn takes_what_was_pasted(&mut self, pasted: &mut Option<String>) {
-        if !self.awaits_what_is_pasted {
-            return;
+    fn takes_what_was_pasted(
+        &mut self,
+        pasted: &mut Option<String>,
+        selected: &mut Option<String>,
+    ) {
+        let strokes = &mut self.stage.game.world.resource_mut::<Strokes>();
+
+        if self.awaits_what_is_pasted
+            && let Some(text) = pasted.take()
+        {
+            self.awaits_what_is_pasted = false;
+            strokes.pastes(&text);
         }
 
-        if let Some(text) = pasted.take() {
-            self.awaits_what_is_pasted = false;
-            self.stage
-                .game
-                .world
-                .resource_mut::<Strokes>()
-                .pastes(&text);
+        if let Some(at) = self.awaits_what_is_selected
+            && let Some(text) = selected.take()
+        {
+            self.awaits_what_is_selected = None;
+            strokes.pastes_at(at, &text);
         }
     }
 
@@ -288,14 +299,37 @@ impl Playing {
         let world = &mut self.stage.game.world;
 
         if let Some(text) = world.resource_mut::<Interface>().take_what_is_copied() {
-            window.copy(&text);
+            window.copy(Board::Clipboard, &text);
+        }
+
+        let selected = world.resource_scope(|world, mut interface: Mut<'_, Interface>| {
+            interface.take_what_is_selected(world)
+        });
+
+        if let Some(text) = selected {
+            window.copy(Board::Primary, &text);
         }
 
         if world.resource_mut::<Strokes>().takes_the_wish_to_paste()
             && world.resource::<Interface>().typed_in().is_some()
         {
             self.awaits_what_is_pasted = true;
-            window.ask_to_paste();
+            window.ask_to_paste(Board::Clipboard);
+        }
+
+        if world
+            .resource_mut::<Strokes>()
+            .takes_the_wish_to_paste_the_selection()
+        {
+            let over_a_field = world
+                .resource::<Pointing>()
+                .at
+                .filter(|at| world.resource::<Interface>().is_over_a_field(world, *at));
+
+            if let Some(at) = over_a_field {
+                self.awaits_what_is_selected = Some(at);
+                window.ask_to_paste(Board::Primary);
+            }
         }
     }
 
@@ -627,6 +661,7 @@ impl Session {
                     menu: None,
                     found: None,
                     awaits_what_is_pasted: false,
+                    awaits_what_is_selected: None,
                 }));
             }
 
@@ -793,10 +828,11 @@ impl Session {
         let passed = self.pace.begins(Instant::now());
 
         let gpu = self.renderer.gpu().clone();
-        let mut pasted = self.window.take_what_was_pasted();
+        let mut pasted = self.window.take_what_was_pasted(Board::Clipboard);
+        let mut selected = self.window.take_what_was_pasted(Board::Primary);
 
         if let Shown::Playing(playing) = &mut self.shown {
-            playing.takes_what_was_pasted(&mut pasted);
+            playing.takes_what_was_pasted(&mut pasted, &mut selected);
         }
 
         let overseen = overseer.oversees(Around {
@@ -816,6 +852,7 @@ impl Session {
             },
             spells: &|key| self.window.typed_by(key),
             pasted,
+            pasted_from_the_selection: selected,
             watched: match &mut self.shown {
                 Shown::Playing(playing) => Some(Watched {
                     view: playing.view(),
@@ -836,14 +873,26 @@ impl Session {
         self.renderer.peeks_at(overseen.peeks_at);
 
         if let Some(text) = &overseen.copies {
-            self.window.copy(text);
+            self.window.copy(Board::Clipboard, text);
+        }
+
+        if let Some(text) = &overseen.selects {
+            self.window.copy(Board::Primary, text);
         }
 
         if overseen.asks_to_paste {
-            self.window.ask_to_paste();
+            self.window.ask_to_paste(Board::Clipboard);
 
             if let Shown::Playing(playing) = &mut self.shown {
                 playing.awaits_what_is_pasted = false;
+            }
+        }
+
+        if overseen.asks_to_paste_the_selection {
+            self.window.ask_to_paste(Board::Primary);
+
+            if let Shown::Playing(playing) = &mut self.shown {
+                playing.awaits_what_is_selected = None;
             }
         }
 

@@ -38,10 +38,14 @@ pub enum Taken {
     WordAhead,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Stroke {
     Letter(char),
     Writes(String),
+    PastesAt {
+        at: [f32; 2],
+        says: String,
+    },
     Composes {
         says: String,
         caret: Option<[usize; 2]>,
@@ -559,7 +563,73 @@ impl Interface {
         Some(caret.goes(to, chooses))
     }
 
+    pub fn is_over_a_field(&self, world: &World, at: [f32; 2]) -> bool {
+        self.buttons
+            .iter()
+            .rev()
+            .find(|button| button.is_at(at))
+            .is_some_and(|button| world.get::<Field>(button.of).is_some())
+    }
+
+    pub fn take_what_is_selected(&mut self, world: &World) -> Option<String> {
+        if self.is_dragged() {
+            return None;
+        }
+
+        let typing = self.typing.as_mut()?;
+        let is_secret = world
+            .get::<Field>(typing.of)
+            .is_none_or(|field| field.is_secret);
+        let says = world
+            .get::<Words>(typing.of)
+            .map_or("", |words| &words.says);
+
+        let chosen = typing.caret.held_in(says).chosen();
+
+        if is_secret || chosen.is_empty() {
+            typing.offered = None;
+
+            return None;
+        }
+
+        let selected = &says[chosen];
+
+        if typing.offered.as_deref() == Some(selected) {
+            return None;
+        }
+
+        typing.offered = Some(selected.to_owned());
+        typing.offered.clone()
+    }
+
+    fn pastes_at(&mut self, world: &mut World, at: [f32; 2], says: &str) -> Option<Entity> {
+        let over = self
+            .points_at(Some(at))
+            .filter(|over| world.get::<Field>(*over).is_some())?;
+
+        let done = if self.typed_in() == Some(over) {
+            None
+        } else {
+            let done = self.is_done_typing();
+
+            self.chooses(world);
+
+            done
+        };
+
+        let nearest = self.line(world, over)?.places.nearest_to(at[0]);
+
+        self.typing.as_mut()?.caret = Caret::standing(nearest);
+        self.types(world, Stroke::Writes(says.to_owned()));
+
+        done
+    }
+
     pub fn types(&mut self, world: &mut World, stroke: Stroke) -> Option<Entity> {
+        if let Stroke::PastesAt { at, says } = &stroke {
+            return self.pastes_at(world, *at, says);
+        }
+
         let of = self.typed_in()?;
         let Some(field) = world.get::<Field>(of).cloned() else {
             return self.is_done_typing();
@@ -598,6 +668,8 @@ impl Interface {
                 typing.composed = None;
                 typing.caret = put_in(&mut words.says, caret, &on_one_line(&says), most);
             }
+
+            Stroke::PastesAt { .. } => {}
 
             Stroke::Composes {
                 says,

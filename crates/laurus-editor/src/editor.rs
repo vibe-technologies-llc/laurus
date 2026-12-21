@@ -1176,7 +1176,9 @@ impl Overseer for Editor {
             asks_for_an_account: self.panels.graph.is_shown,
             peeks_at: self.panels.graph.peeks_at(),
             copies: self.face.take_what_was_copied(),
+            selects: self.face.take_what_was_selected(),
             asks_to_paste: self.face.takes_the_wish_to_paste(),
+            asks_to_paste_the_selection: self.face.takes_the_wish_to_paste_the_selection(),
             writes_at: self.face.writes_at(),
             steers: self.steers.take(),
         })

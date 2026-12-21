@@ -33,6 +33,7 @@ pub struct Around<'a> {
     pub opens_for: Option<Duration>,
     pub spells: &'a dyn Fn(Key) -> Option<char>,
     pub pasted: Option<String>,
+    pub pasted_from_the_selection: Option<String>,
     pub watched: Option<Watched<'a>>,
 }
 
@@ -47,7 +48,9 @@ pub struct Oversight {
     pub asks_for_an_account: bool,
     pub peeks_at: Option<Spot>,
     pub copies: Option<String>,
+    pub selects: Option<String>,
     pub asks_to_paste: bool,
+    pub asks_to_paste_the_selection: bool,
     pub writes_at: Option<Writing>,
     pub steers: Option<Steer>,
 }
@@ -72,7 +75,9 @@ impl Overseer for Nobody {
             asks_for_an_account: false,
             peeks_at: None,
             copies: None,
+            selects: None,
             asks_to_paste: false,
+            asks_to_paste_the_selection: false,
             writes_at: None,
             steers: None,
         })

@@ -121,6 +121,12 @@ goes in the window, which events the world hears and where the eye stands.
   own and says where its caret is in pixels, or nothing for the frame egui wants a composition broken off
   (`a_field_takes_what_is_composed_and_what_is_written_of_it`). While the game is played in the viewport and egui
   types nowhere, the box of the game is told instead.
+- **What a field of the editor has chosen is offered as the primary selection, and a middle press pastes it** where
+  the pointer stands: egui says when a choice has settled and never for a password, `Face` hands it on as `selects`, and
+  asks for the other board as `asks_to_paste_the_selection` at the press, keeping where it was, so the text that comes
+  frames later is given to the field there as egui's own middle paste
+  (`what_is_chosen_in_a_field_is_offered_as_the_selection_and_a_secret_never_is`,
+  `a_middle_press_asks_for_the_selection_and_it_comes_into_the_field_where_it_was_pressed`).
 - **A shortcut follows the letter a key types**, a digit or a named key its place on the board
   (`a_shortcut_follows_the_letter_and_not_the_place_on_the_board`).
 - **A sheet of glyphs that changes in part is put whole**, from a copy kept beside it: it happens only

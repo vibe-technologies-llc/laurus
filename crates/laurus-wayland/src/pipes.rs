@@ -1,7 +1,7 @@
 use std::{
     fs::File,
     io::{self, ErrorKind, Read, Write},
-    os::fd::{AsFd, OwnedFd},
+    os::fd::{AsFd, BorrowedFd, OwnedFd},
     sync::Arc,
     time::{Duration, Instant},
 };
@@ -36,10 +36,14 @@ pub enum Went {
 
 impl Incoming {
     pub fn begun(offer: &WlDataOffer, kind: &str, most: usize) -> io::Result<Self> {
+        Self::begun_by(most, |into| offer.receive(kind.to_owned(), into))
+    }
+
+    pub fn begun_by(most: usize, asks: impl FnOnce(BorrowedFd<'_>)) -> io::Result<Self> {
         let (from, into) = io::pipe()?;
         let incoming = Self::out_of(from.into(), most)?;
 
-        offer.receive(kind.to_owned(), into.as_fd());
+        asks(into.as_fd());
 
         Ok(incoming)
     }

@@ -109,6 +109,7 @@ struct Driven {
     stage: Stage,
     view: View,
     pasted: Option<String>,
+    pasted_from_the_selection: Option<String>,
     found: Option<Option<Pointed>>,
     timed: Vec<Timed>,
     culled: Option<Culled>,
@@ -155,6 +156,7 @@ impl Driven {
             stage,
             view,
             pasted: None,
+            pasted_from_the_selection: None,
             found: None,
             timed: Vec::new(),
             culled: None,
@@ -205,6 +207,7 @@ impl Driven {
                 opens_for: None,
                 spells: &|_| None,
                 pasted: self.pasted.take(),
+                pasted_from_the_selection: self.pasted_from_the_selection.take(),
                 watched: Some(Watched {
                     stage: &mut self.stage,
                     view: self.view,

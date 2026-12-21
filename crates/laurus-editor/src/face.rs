@@ -146,7 +146,10 @@ pub struct Face {
     on_an_edge: Option<Edge>,
     steers: Option<Steer>,
     copied: Option<String>,
+    selected: Option<String>,
     pub asks_to_paste: bool,
+    asks_to_paste_the_selection: bool,
+    middle_pressed_at: Option<Pos2>,
     writes_at: Option<Writing>,
     seconds: f64,
     focused: bool,
@@ -290,7 +293,10 @@ impl Default for Face {
             on_an_edge: None,
             steers: None,
             copied: None,
+            selected: None,
             asks_to_paste: false,
+            asks_to_paste_the_selection: false,
+            middle_pressed_at: None,
             writes_at: None,
             seconds: 0.0,
             focused: true,
@@ -317,8 +323,16 @@ impl Face {
         self.copied.take()
     }
 
+    pub const fn take_what_was_selected(&mut self) -> Option<String> {
+        self.selected.take()
+    }
+
     pub fn takes_the_wish_to_paste(&mut self) -> bool {
         mem::take(&mut self.asks_to_paste)
+    }
+
+    pub fn takes_the_wish_to_paste_the_selection(&mut self) -> bool {
+        mem::take(&mut self.asks_to_paste_the_selection)
     }
 
     pub const fn writes_at(&self) -> Option<Writing> {
@@ -368,9 +382,8 @@ impl Face {
         for command in output.platform_output.commands {
             match command {
                 OutputCommand::CopyText(text) => self.copied = Some(text),
-                OutputCommand::OpenUrl(_)
-                | OutputCommand::CopyImage(_)
-                | OutputCommand::TextSelectionSettled(_) => {}
+                OutputCommand::TextSelectionSettled(text) => self.selected = Some(text),
+                OutputCommand::OpenUrl(_) | OutputCommand::CopyImage(_) => {}
             }
         }
 
@@ -431,6 +444,18 @@ impl Face {
             events.push(Heard::Paste(text.clone()));
         }
 
+        if let Some(text) = around
+            .pasted_from_the_selection
+            .as_ref()
+            .filter(|text| !text.is_empty())
+            && let Some(pos) = self.middle_pressed_at.take()
+        {
+            events.push(Heard::MiddleClickPaste {
+                pos,
+                text: text.clone(),
+            });
+        }
+
         for event in around.events {
             match *event {
                 Event::Focused(focused) => {
@@ -478,6 +503,11 @@ impl Face {
 
                     if press == Press::Pressed {
                         self.held.push(button);
+                    }
+
+                    if press == Press::Pressed && button == Button::Middle {
+                        self.asks_to_paste_the_selection = true;
+                        self.middle_pressed_at = Some(self.pointer);
                     }
 
                     if let Some(button) = button_of(button) {
@@ -693,7 +723,7 @@ mod tests {
 
     use egui::{Rect, pos2};
     use laurus_color::ImageDescription;
-    use laurus_platform::{Event, Framing, Key, Size, Writing};
+    use laurus_platform::{Button, Event, Framing, Key, Modifiers, Position, Press, Size, Writing};
     use laurus_runtime::{Around, Gpu, Validation, without_a_window};
 
     use super::{Face, key_of, key_of_a_rect, letters_of, pixels_of, told_apart_as};
@@ -704,6 +734,19 @@ mod tests {
         events: &[Event],
         text: &mut String,
     ) -> Option<Writing> {
+        in_a_field(face, gpu, events, None, text, false);
+
+        face.writes_at()
+    }
+
+    fn in_a_field(
+        face: &mut Face,
+        gpu: &Gpu,
+        events: &[Event],
+        pasted_from_the_selection: Option<&str>,
+        text: &mut String,
+        is_secret: bool,
+    ) {
         let around = Around {
             gpu,
             timed: &[],
@@ -721,15 +764,16 @@ mod tests {
             opens_for: None,
             spells: &|_| None,
             pasted: None,
+            pasted_from_the_selection: pasted_from_the_selection.map(str::to_owned),
             watched: None,
         };
 
         face.drawn(&around, true, |ui| {
-            ui.text_edit_singleline(text).request_focus();
+            let edit = egui::TextEdit::singleline(text).password(is_secret);
+
+            ui.add(edit).request_focus();
         })
         .expect("it is drawn");
-
-        face.writes_at()
     }
 
     fn composing(says: &str, caret: usize) -> Event {
@@ -774,6 +818,86 @@ mod tests {
         assert_eq!(written, "a日本");
         assert_eq!(again, "a日本x");
         assert_eq!(broken_off, "a日本");
+    }
+
+    const CONTROL: Modifiers = Modifiers {
+        shift: false,
+        control: true,
+        alt: false,
+        logo: false,
+    };
+
+    fn chooses_all_in_a_field(is_secret: bool) -> (Face, Gpu, String) {
+        let gpu = without_a_window(Validation::of_this_build()).expect("a device");
+        let mut face = Face::default();
+        let mut text = "one two three".to_owned();
+
+        for events in [
+            vec![],
+            vec![
+                Event::Modified(CONTROL),
+                Event::Key {
+                    key: Key::KeyA,
+                    press: Press::Pressed,
+                },
+            ],
+            vec![],
+        ] {
+            in_a_field(&mut face, &gpu, &events, None, &mut text, is_secret);
+        }
+
+        (face, gpu, text)
+    }
+
+    #[test]
+    fn what_is_chosen_in_a_field_is_offered_as_the_selection_and_a_secret_never_is() {
+        let (mut face, ..) = chooses_all_in_a_field(false);
+
+        assert_eq!(
+            face.take_what_was_selected().as_deref(),
+            Some("one two three")
+        );
+        assert_eq!(face.take_what_was_selected(), None);
+
+        let (mut secret, ..) = chooses_all_in_a_field(true);
+
+        assert_eq!(secret.take_what_was_selected(), None);
+    }
+
+    #[test]
+    fn a_middle_press_asks_for_the_selection_and_it_comes_into_the_field_where_it_was_pressed() {
+        let (mut face, gpu, mut text) = chooses_all_in_a_field(false);
+
+        let at = Position { x: 24.0, y: 24.0 };
+        let press = |press| Event::PointerButton {
+            button: Button::Middle,
+            press,
+        };
+
+        in_a_field(
+            &mut face,
+            &gpu,
+            &[Event::PointerMoved { to: at }, press(Press::Pressed)],
+            None,
+            &mut text,
+            false,
+        );
+
+        assert!(face.takes_the_wish_to_paste_the_selection());
+        assert!(!face.takes_the_wish_to_paste_the_selection());
+        assert_eq!(text, "one two three");
+
+        in_a_field(
+            &mut face,
+            &gpu,
+            &[press(Press::Released)],
+            Some("[x]"),
+            &mut text,
+            false,
+        );
+
+        assert!(text.contains("[x]"));
+        assert_eq!(text.replace("[x]", ""), "one two three");
     }
 
     #[test]

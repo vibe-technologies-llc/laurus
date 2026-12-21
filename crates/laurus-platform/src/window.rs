@@ -118,6 +118,12 @@ pub enum Cursor {
     ResizeDownLeft,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Board {
+    Clipboard,
+    Primary,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Writing {
     pub caret: Position,
@@ -150,11 +156,11 @@ pub trait Window {
 
     fn typed_by(&self, key: Key) -> Option<char>;
 
-    fn copy(&mut self, text: &str);
+    fn copy(&mut self, board: Board, text: &str);
 
-    fn ask_to_paste(&mut self);
+    fn ask_to_paste(&mut self, board: Board);
 
-    fn take_what_was_pasted(&mut self) -> Option<String>;
+    fn take_what_was_pasted(&mut self, board: Board) -> Option<String>;
 
     fn takes_text(&mut self, writing: Option<Writing>);
 

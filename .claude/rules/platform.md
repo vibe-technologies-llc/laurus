@@ -268,6 +268,13 @@ paths:
   the protocol that still works. A selection is set with the number of the last press heard, which is
   what a compositor allows it by
   (`what_one_window_copies_is_pasted_into_another_and_into_itself`).
+- **What was chosen last is a second board beside the clipboard** (`Board::Primary`): `copy`, `ask_to_paste` and
+  `take_what_was_pasted` all say which board they mean. Each board is a `Shelf` of its own over the same pipes,
+  filled by `wl_data_device` for the clipboard and by primary-selection-v1 for the other, so a paste of one never
+  waits on, or is taken for, a paste of the other. The window offers what was chosen, and pastes it by a middle press
+  of the pointer, which it asks for there and then. Without the protocol the window keeps its own to itself and says
+  so once, as the clipboard does
+  (`what_one_window_selects_is_pasted_into_another_and_into_itself_apart_from_the_clipboard`).
 - **Files are dropped through the data device that carries text** (`dragging.rs`, over the same `pipes.rs`), as a
   `text/uri-list`. What lists files is taken and to be copied, anything else refused, and the source is told when it is
   done, or a file manager would think it failed

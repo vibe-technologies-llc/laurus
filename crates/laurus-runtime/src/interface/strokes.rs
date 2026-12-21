@@ -2,20 +2,22 @@ use std::mem;
 
 use bevy_ecs::resource::Resource;
 use laurus_interface::{Stroke, Taken, Toward, on_one_line};
-use laurus_platform::{Event, Key, Modifiers, Press};
+use laurus_platform::{Button, Event, Key, Modifiers, Press};
 
 const MOST_STROKES_IN_A_FRAME: usize = 256;
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Resource)]
+#[derive(Clone, Debug, Default, PartialEq, Resource)]
 pub struct Strokes {
     made: Vec<Stroke>,
     held: Modifiers,
     asks_to_paste: bool,
+    asks_to_paste_the_selection: bool,
 }
 
 enum Heard {
     Made(Stroke),
     AskedToPaste,
+    AskedToPasteTheSelection,
 }
 
 impl Strokes {
@@ -38,6 +40,10 @@ impl Strokes {
         mem::replace(&mut self.asks_to_paste, false)
     }
 
+    pub(crate) const fn takes_the_wish_to_paste_the_selection(&mut self) -> bool {
+        mem::replace(&mut self.asks_to_paste_the_selection, false)
+    }
+
     pub fn hears(&mut self, events: &[Event], spells: &dyn Fn(Key) -> Option<char>) {
         for event in events {
             let heard = match event {
@@ -56,6 +62,11 @@ impl Strokes {
                 Event::Typed { what } if !what.is_control() => {
                     Some(Heard::Made(Stroke::Letter(*what)))
                 }
+
+                Event::PointerButton {
+                    button: Button::Middle,
+                    press: Press::Pressed,
+                } => Some(Heard::AskedToPasteTheSelection),
 
                 Event::Written { says } => Some(Heard::Made(Stroke::Writes(on_one_line(says)))),
 
@@ -78,6 +89,7 @@ impl Strokes {
             match heard {
                 Some(Heard::Made(stroke)) => self.makes(stroke),
                 Some(Heard::AskedToPaste) => self.asks_to_paste = true,
+                Some(Heard::AskedToPasteTheSelection) => self.asks_to_paste_the_selection = true,
                 None => {}
             }
         }
@@ -85,6 +97,13 @@ impl Strokes {
 
     pub(crate) fn pastes(&mut self, text: &str) {
         self.makes(Stroke::Writes(on_one_line(text)));
+    }
+
+    pub(crate) fn pastes_at(&mut self, at: [f32; 2], text: &str) {
+        self.makes(Stroke::PastesAt {
+            at,
+            says: on_one_line(text),
+        });
     }
 
     fn makes(&mut self, stroke: Stroke) {
@@ -149,7 +168,7 @@ fn of_a_letter(key: Key, held: Modifiers, spells: &dyn Fn(Key) -> Option<char>) 
 #[cfg(test)]
 mod tests {
     use laurus_interface::{Stroke, Taken, Toward};
-    use laurus_platform::{Event, Key, Modifiers, Press};
+    use laurus_platform::{Button, Event, Key, Modifiers, Press};
 
     use super::Strokes;
 
@@ -227,5 +246,35 @@ mod tests {
         assert_eq!(strokes.made(), [Stroke::ChoosesAll]);
         assert!(strokes.takes_the_wish_to_paste());
         assert!(!strokes.takes_the_wish_to_paste());
+    }
+
+    #[test]
+    fn a_middle_press_wishes_to_paste_the_selection_and_makes_no_stroke() {
+        let mut strokes = Strokes::default();
+        let middle = |button, press| Event::PointerButton { button, press };
+
+        strokes.hears(
+            &[
+                middle(Button::Left, Press::Pressed),
+                middle(Button::Middle, Press::Released),
+            ],
+            &|_| None,
+        );
+
+        assert!(!strokes.takes_the_wish_to_paste_the_selection());
+
+        strokes.hears(&[middle(Button::Middle, Press::Pressed)], &|_| None);
+        strokes.pastes_at([1.0, 2.0], "a\nb");
+
+        assert!(strokes.takes_the_wish_to_paste_the_selection());
+        assert!(!strokes.takes_the_wish_to_paste_the_selection());
+        assert!(!strokes.takes_the_wish_to_paste());
+        assert_eq!(
+            strokes.made(),
+            [Stroke::PastesAt {
+                at: [1.0, 2.0],
+                says: "a b".to_owned()
+            }]
+        );
     }
 }

@@ -1,10 +1,11 @@
 use std::{
     io,
-    os::fd::{AsFd, BorrowedFd},
+    os::fd::{AsFd, BorrowedFd, OwnedFd},
     sync::Arc,
     time::Instant,
 };
 
+use laurus_platform::Board;
 use wayland_client::{
     Connection, Dispatch, QueueHandle, WEnum, delegate_noop, event_created_child,
     protocol::{
@@ -14,6 +15,12 @@ use wayland_client::{
         wl_data_source::{self, WlDataSource},
         wl_seat::WlSeat,
     },
+};
+use wayland_protocols::wp::primary_selection::zv1::client::{
+    zwp_primary_selection_device_manager_v1::ZwpPrimarySelectionDeviceManagerV1,
+    zwp_primary_selection_device_v1::{self, ZwpPrimarySelectionDeviceV1},
+    zwp_primary_selection_offer_v1::{self, ZwpPrimarySelectionOfferV1},
+    zwp_primary_selection_source_v1::{self, ZwpPrimarySelectionSourceV1},
 };
 
 use crate::{
@@ -33,31 +40,129 @@ const MOST_BYTES_PASTED: usize = 16 << 20;
 const MOST_ASKING_AT_ONCE: usize = 16;
 const MOST_OFFERS: usize = 64;
 
-pub struct Offered {
-    pub offer: WlDataOffer,
+pub trait Sharing {
+    type Offer: PartialEq;
+    type Source: PartialEq;
+
+    fn source(&self, queue: &QueueHandle<State>) -> Self::Source;
+
+    fn selects(&self, source: &Self::Source, serial: u32);
+
+    fn forgets(source: &Self::Source);
+
+    fn receives(offer: &Self::Offer, kind: &str, into: BorrowedFd<'_>);
+
+    fn forgets_offer(offer: &Self::Offer);
+}
+
+pub struct Data {
+    manager: WlDataDeviceManager,
+    device: WlDataDevice,
+}
+
+pub struct Selection {
+    manager: ZwpPrimarySelectionDeviceManagerV1,
+    device: ZwpPrimarySelectionDeviceV1,
+}
+
+pub struct Offered<Offer = WlDataOffer> {
+    pub offer: Offer,
     pub lists_files: bool,
     text: Option<usize>,
 }
 
-struct Copied {
-    source: Option<WlDataSource>,
+struct Copied<Source> {
+    source: Option<Source>,
     text: Arc<str>,
 }
 
-#[derive(Default)]
-pub struct Clipboard {
-    manager: Option<WlDataDeviceManager>,
-    device: Option<WlDataDevice>,
-    pub serial: Option<u32>,
-    copied: Option<Copied>,
-    offers: Vec<Offered>,
-    selected: Option<WlDataOffer>,
+pub struct Shelf<How: Sharing> {
+    via: Option<How>,
+    copied: Option<Copied<How::Source>>,
+    offers: Vec<Offered<How::Offer>>,
+    selected: Option<How::Offer>,
     incoming: Option<Incoming>,
     outgoing: Vec<Outgoing>,
     pasted: Option<String>,
 }
 
-impl Offered {
+pub struct Clipboard {
+    pub serial: Option<u32>,
+    pub data: Shelf<Data>,
+    pub primary: Shelf<Selection>,
+}
+
+impl Sharing for Data {
+    type Offer = WlDataOffer;
+    type Source = WlDataSource;
+
+    fn source(&self, queue: &QueueHandle<State>) -> WlDataSource {
+        let source = self.manager.create_data_source(queue, ());
+
+        for kind in TEXT {
+            source.offer(kind.to_owned());
+        }
+
+        source
+    }
+
+    fn selects(&self, source: &WlDataSource, serial: u32) {
+        self.device.set_selection(Some(source), serial);
+    }
+
+    fn forgets(source: &WlDataSource) {
+        source.destroy();
+    }
+
+    fn receives(offer: &WlDataOffer, kind: &str, into: BorrowedFd<'_>) {
+        offer.receive(kind.to_owned(), into);
+    }
+
+    fn forgets_offer(offer: &WlDataOffer) {
+        offer.destroy();
+    }
+}
+
+impl Sharing for Selection {
+    type Offer = ZwpPrimarySelectionOfferV1;
+    type Source = ZwpPrimarySelectionSourceV1;
+
+    fn source(&self, queue: &QueueHandle<State>) -> ZwpPrimarySelectionSourceV1 {
+        let source = self.manager.create_source(queue, ());
+
+        for kind in TEXT {
+            source.offer(kind.to_owned());
+        }
+
+        source
+    }
+
+    fn selects(&self, source: &ZwpPrimarySelectionSourceV1, serial: u32) {
+        self.device.set_selection(Some(source), serial);
+    }
+
+    fn forgets(source: &ZwpPrimarySelectionSourceV1) {
+        source.destroy();
+    }
+
+    fn receives(offer: &ZwpPrimarySelectionOfferV1, kind: &str, into: BorrowedFd<'_>) {
+        offer.receive(kind.to_owned(), into);
+    }
+
+    fn forgets_offer(offer: &ZwpPrimarySelectionOfferV1) {
+        offer.destroy();
+    }
+}
+
+impl<Offer> Offered<Offer> {
+    const fn of(offer: Offer) -> Self {
+        Self {
+            offer,
+            lists_files: false,
+            text: None,
+        }
+    }
+
     fn hears_of(&mut self, kind: &str) {
         self.lists_files |= kind == LISTED_AS;
 
@@ -67,35 +172,28 @@ impl Offered {
     }
 }
 
-impl Clipboard {
-    pub fn at(
-        seat: &WlSeat,
-        manager: Option<WlDataDeviceManager>,
-        queue: &QueueHandle<State>,
-    ) -> Self {
+impl<How: Sharing> Shelf<How> {
+    fn at(via: Option<How>) -> Self {
         Self {
-            device: manager
-                .as_ref()
-                .map(|manager| manager.get_data_device(seat, queue, ())),
-            manager,
-            ..Self::default()
+            via,
+            copied: None,
+            offers: Vec::new(),
+            selected: None,
+            incoming: None,
+            outgoing: Vec::new(),
+            pasted: None,
         }
     }
 
     pub const fn is_shared(&self) -> bool {
-        self.device.is_some()
+        self.via.is_some()
     }
 
-    pub fn copy(&mut self, text: &str, queue: &QueueHandle<State>) {
-        let shared = self.manager.as_ref().zip(self.device.as_ref());
-        let source = shared.zip(self.serial).map(|((manager, device), serial)| {
-            let source = manager.create_data_source(queue, ());
+    fn copy(&mut self, text: &str, serial: Option<u32>, queue: &QueueHandle<State>) {
+        let source = self.via.as_ref().zip(serial).map(|(via, serial)| {
+            let source = via.source(queue);
 
-            for kind in TEXT {
-                source.offer(kind.to_owned());
-            }
-
-            device.set_selection(Some(&source), serial);
+            via.selects(&source, serial);
 
             source
         });
@@ -106,11 +204,11 @@ impl Clipboard {
         });
 
         if let Some(source) = before.and_then(|before| before.source) {
-            source.destroy();
+            How::forgets(&source);
         }
     }
 
-    pub fn ask_to_paste(&mut self) {
+    fn ask_to_paste(&mut self) {
         self.incoming = None;
 
         if let Some(copied) = &self.copied {
@@ -139,16 +237,17 @@ impl Clipboard {
             return Ok(None);
         };
 
-        Incoming::begun(offer, kind, MOST_BYTES_PASTED).map(Some)
+        Incoming::begun_by(MOST_BYTES_PASTED, |into| {
+            How::receives(offer, kind, into);
+        })
+        .map(Some)
     }
 
-    pub const fn take_what_was_pasted(&mut self) -> Option<String> {
+    const fn take_what_was_pasted(&mut self) -> Option<String> {
         self.pasted.take()
     }
 
-    pub fn goes_on(&mut self) {
-        let now = Instant::now();
-
+    fn goes_on(&mut self, now: Instant) {
         self.outgoing
             .retain_mut(|one| matches!(one.goes_on(now), Went::Further));
 
@@ -166,35 +265,162 @@ impl Clipboard {
         }
     }
 
-    pub fn gives_up_at(&self) -> Option<Instant> {
+    fn gives_up_at(&self) -> impl Iterator<Item = Instant> {
         self.incoming
             .iter()
             .map(|incoming| incoming.until)
             .chain(self.outgoing.iter().map(|outgoing| outgoing.until))
-            .min()
     }
 
-    pub fn reads_from(&self) -> Option<BorrowedFd<'_>> {
+    fn reads_from(&self) -> Option<BorrowedFd<'_>> {
         self.incoming.as_ref().map(|incoming| incoming.from.as_fd())
     }
 
-    pub fn writes_into(&self) -> impl Iterator<Item = BorrowedFd<'_>> {
+    fn writes_into(&self) -> impl Iterator<Item = BorrowedFd<'_>> {
         self.outgoing.iter().map(|outgoing| outgoing.into.as_fd())
     }
 
-    fn hands_over(&mut self, offer: &WlDataOffer) -> Option<Offered> {
-        let at = self.offers.iter().position(|one| one.offer == *offer)?;
-
-        Some(self.offers.swap_remove(at))
+    fn is_offered(&mut self, offer: How::Offer) {
+        if self.offers.len() < MOST_OFFERS {
+            self.offers.push(Offered::of(offer));
+        } else {
+            How::forgets_offer(&offer);
+        }
     }
 
-    fn lets_go_of(&mut self, offer: Option<WlDataOffer>) {
+    fn is_selected(&mut self, offer: Option<How::Offer>) {
+        let before = std::mem::replace(&mut self.selected, offer);
+
+        if before != self.selected {
+            self.lets_go_of(before);
+        }
+    }
+
+    fn hears_of(&mut self, offer: &How::Offer, kind: &str) {
+        if let Some(offered) = self.offers.iter_mut().find(|one| one.offer == *offer) {
+            offered.hears_of(kind);
+        }
+    }
+
+    fn is_asked_by(&mut self, source: &How::Source, fd: OwnedFd) {
+        let text = self
+            .copied
+            .as_ref()
+            .filter(|copied| copied.source.as_ref() == Some(source))
+            .map(|copied| copied.text.clone());
+
+        if let Some(text) = text
+            && self.outgoing.len() < MOST_ASKING_AT_ONCE
+            && let Ok(outgoing) = Outgoing::begun(fd, text)
+        {
+            self.outgoing.push(outgoing);
+        }
+    }
+
+    fn is_cancelled(&mut self, source: &How::Source) {
+        if self
+            .copied
+            .as_ref()
+            .is_some_and(|copied| copied.source.as_ref() == Some(source))
+        {
+            self.copied = None;
+            How::forgets(source);
+        }
+    }
+
+    fn lets_go_of(&mut self, offer: Option<How::Offer>) {
         let Some(offer) = offer else {
             return;
         };
 
         self.offers.retain(|one| one.offer != offer);
-        offer.destroy();
+        How::forgets_offer(&offer);
+    }
+}
+
+impl Shelf<Data> {
+    fn hands_over(&mut self, offer: &WlDataOffer) -> Option<Offered> {
+        let at = self.offers.iter().position(|one| one.offer == *offer)?;
+
+        Some(self.offers.swap_remove(at))
+    }
+}
+
+impl Clipboard {
+    pub fn at(
+        seat: &WlSeat,
+        data: Option<WlDataDeviceManager>,
+        primary: Option<ZwpPrimarySelectionDeviceManagerV1>,
+        queue: &QueueHandle<State>,
+    ) -> Self {
+        let data = data.map(|manager| Data {
+            device: manager.get_data_device(seat, queue, ()),
+            manager,
+        });
+        let primary = primary.map(|manager| Selection {
+            device: manager.get_device(seat, queue, ()),
+            manager,
+        });
+
+        Self {
+            serial: None,
+            data: Shelf::at(data),
+            primary: Shelf::at(primary),
+        }
+    }
+
+    pub const fn is_shared(&self) -> bool {
+        self.data.is_shared()
+    }
+
+    pub const fn shares_the_primary_selection(&self) -> bool {
+        self.primary.is_shared()
+    }
+
+    pub fn copy(&mut self, board: Board, text: &str, queue: &QueueHandle<State>) {
+        match board {
+            Board::Clipboard => self.data.copy(text, self.serial, queue),
+            Board::Primary => self.primary.copy(text, self.serial, queue),
+        }
+    }
+
+    pub fn ask_to_paste(&mut self, board: Board) {
+        match board {
+            Board::Clipboard => self.data.ask_to_paste(),
+            Board::Primary => self.primary.ask_to_paste(),
+        }
+    }
+
+    pub const fn take_what_was_pasted(&mut self, board: Board) -> Option<String> {
+        match board {
+            Board::Clipboard => self.data.take_what_was_pasted(),
+            Board::Primary => self.primary.take_what_was_pasted(),
+        }
+    }
+
+    pub fn goes_on(&mut self) {
+        let now = Instant::now();
+
+        self.data.goes_on(now);
+        self.primary.goes_on(now);
+    }
+
+    pub fn gives_up_at(&self) -> Option<Instant> {
+        self.data
+            .gives_up_at()
+            .chain(self.primary.gives_up_at())
+            .min()
+    }
+
+    pub fn reads_from(&self) -> impl Iterator<Item = BorrowedFd<'_>> {
+        self.data
+            .reads_from()
+            .into_iter()
+            .chain(self.primary.reads_from())
+    }
+
+    pub fn writes_into(&self) -> impl Iterator<Item = BorrowedFd<'_>> {
+        self.data.writes_into().chain(self.primary.writes_into())
     }
 }
 
@@ -211,34 +437,17 @@ impl Dispatch<WlDataDevice, ()> for State {
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
-        let clipboard = &mut state.clipboard;
+        let shelf = &mut state.clipboard.data;
         let at = |x, y| state.scale.position_in_pixels(x, y);
 
         match event {
-            wl_data_device::Event::DataOffer { id } => {
-                if clipboard.offers.len() < MOST_OFFERS {
-                    clipboard.offers.push(Offered {
-                        offer: id,
-                        lists_files: false,
-                        text: None,
-                    });
-                } else {
-                    id.destroy();
-                }
-            }
-
-            wl_data_device::Event::Selection { id } => {
-                let before = std::mem::replace(&mut clipboard.selected, id);
-
-                if before != clipboard.selected {
-                    clipboard.lets_go_of(before);
-                }
-            }
+            wl_data_device::Event::DataOffer { id } => shelf.is_offered(id),
+            wl_data_device::Event::Selection { id } => shelf.is_selected(id),
 
             wl_data_device::Event::Enter {
                 id, serial, x, y, ..
             } => {
-                let carried = id.and_then(|offer| clipboard.hands_over(&offer));
+                let carried = id.and_then(|offer| shelf.hands_over(&offer));
 
                 state
                     .dragging
@@ -267,11 +476,7 @@ impl Dispatch<WlDataOffer, ()> for State {
     ) {
         match event {
             wl_data_offer::Event::Offer { mime_type } => {
-                let offered = state.clipboard.offers.iter_mut();
-
-                if let Some(offered) = offered.into_iter().find(|one| one.offer == *offer) {
-                    offered.hears_of(&mime_type);
-                }
+                state.clipboard.data.hears_of(offer, &mime_type);
             }
 
             wl_data_offer::Event::Action {
@@ -292,37 +497,75 @@ impl Dispatch<WlDataSource, ()> for State {
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
-        let clipboard = &mut state.clipboard;
+        let shelf = &mut state.clipboard.data;
 
         match event {
-            wl_data_source::Event::Send { fd, .. } => {
-                let text = clipboard
-                    .copied
-                    .as_ref()
-                    .filter(|copied| copied.source.as_ref() == Some(source))
-                    .map(|copied| copied.text.clone());
+            wl_data_source::Event::Send { fd, .. } => shelf.is_asked_by(source, fd),
+            wl_data_source::Event::Cancelled => shelf.is_cancelled(source),
+            _ => {}
+        }
+    }
+}
 
-                if let Some(text) = text
-                    && clipboard.outgoing.len() < MOST_ASKING_AT_ONCE
-                    && let Ok(outgoing) = Outgoing::begun(fd, text)
-                {
-                    clipboard.outgoing.push(outgoing);
-                }
+impl Dispatch<ZwpPrimarySelectionDeviceV1, ()> for State {
+    event_created_child!(State, ZwpPrimarySelectionDeviceV1, [
+        zwp_primary_selection_device_v1::EVT_DATA_OFFER_OPCODE => (ZwpPrimarySelectionOfferV1, ()),
+    ]);
+
+    fn event(
+        state: &mut Self,
+        _: &ZwpPrimarySelectionDeviceV1,
+        event: zwp_primary_selection_device_v1::Event,
+        (): &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        let shelf = &mut state.clipboard.primary;
+
+        match event {
+            zwp_primary_selection_device_v1::Event::DataOffer { offer } => shelf.is_offered(offer),
+            zwp_primary_selection_device_v1::Event::Selection { id } => shelf.is_selected(id),
+            _ => {}
+        }
+    }
+}
+
+impl Dispatch<ZwpPrimarySelectionOfferV1, ()> for State {
+    fn event(
+        state: &mut Self,
+        offer: &ZwpPrimarySelectionOfferV1,
+        event: zwp_primary_selection_offer_v1::Event,
+        (): &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        if let zwp_primary_selection_offer_v1::Event::Offer { mime_type } = event {
+            state.clipboard.primary.hears_of(offer, &mime_type);
+        }
+    }
+}
+
+impl Dispatch<ZwpPrimarySelectionSourceV1, ()> for State {
+    fn event(
+        state: &mut Self,
+        source: &ZwpPrimarySelectionSourceV1,
+        event: zwp_primary_selection_source_v1::Event,
+        (): &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        let shelf = &mut state.clipboard.primary;
+
+        match event {
+            zwp_primary_selection_source_v1::Event::Send { fd, .. } => {
+                shelf.is_asked_by(source, fd);
             }
 
-            wl_data_source::Event::Cancelled
-                if clipboard
-                    .copied
-                    .as_ref()
-                    .is_some_and(|copied| copied.source.as_ref() == Some(source)) =>
-            {
-                clipboard.copied = None;
-                source.destroy();
-            }
-
+            zwp_primary_selection_source_v1::Event::Cancelled => shelf.is_cancelled(source),
             _ => {}
         }
     }
 }
 
 delegate_noop!(State: WlDataDeviceManager);
+delegate_noop!(State: ZwpPrimarySelectionDeviceManagerV1);

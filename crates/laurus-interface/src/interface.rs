@@ -138,6 +138,7 @@ struct Typing {
     before: String,
     composed: Option<Composed>,
     slid: f32,
+    offered: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -1151,6 +1152,7 @@ impl Typing {
             before,
             composed: None,
             slid: 0.0,
+            offered: None,
         }
     }
 

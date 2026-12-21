@@ -2,8 +2,8 @@ use std::{any::Any, ffi::OsStr, ops::RangeInclusive, os::unix::net::UnixStream, 
 
 use laurus_color::ImageDescription;
 use laurus_platform::{
-    Cursor, Decorations, Edge, Event, Framing, Key, Picture, Request, Scale, Scroll, Size, Steer,
-    Wait, Writing,
+    Board, Cursor, Decorations, Edge, Event, Framing, Key, Picture, Request, Scale, Scroll, Size,
+    Steer, Wait, Writing,
 };
 use rustix::{
     event::{PollFd, PollFlags, Timespec, poll},
@@ -29,6 +29,7 @@ use wayland_protocols::{
         idle_inhibit::zv1::client::zwp_idle_inhibit_manager_v1::ZwpIdleInhibitManagerV1,
         pointer_constraints::zv1::client::zwp_pointer_constraints_v1::ZwpPointerConstraintsV1,
         presentation_time::client::wp_presentation::WpPresentation,
+        primary_selection::zv1::client::zwp_primary_selection_device_manager_v1::ZwpPrimarySelectionDeviceManagerV1,
         single_pixel_buffer::v1::client::wp_single_pixel_buffer_manager_v1::WpSinglePixelBufferManagerV1,
         text_input::zv3::client::zwp_text_input_manager_v3::ZwpTextInputManagerV3,
         viewporter::client::wp_viewporter::WpViewporter,
@@ -232,6 +233,7 @@ impl Window {
             clipboard: Clipboard::at(
                 &seat,
                 offered(&globals, &handle, DATA_DEVICE_MANAGER),
+                offered(&globals, &handle, ONLY_VERSION),
                 &handle,
             ),
             dragging: Dragging::default(),
@@ -253,6 +255,13 @@ impl Window {
             missing(
                 WlDataDeviceManager::interface().name,
                 "nothing is copied to other programs or pasted from them, and no file can be dropped",
+            );
+        }
+
+        if !state.clipboard.shares_the_primary_selection() {
+            missing(
+                ZwpPrimarySelectionDeviceManagerV1::interface().name,
+                "what is selected is kept by the window and pasted by a middle press into it alone",
             );
         }
 
@@ -390,7 +399,6 @@ impl Window {
         watched.extend(
             clipboard
                 .reads_from()
-                .into_iter()
                 .chain(self.state.dragging.reads_from())
                 .map(|end| PollFd::from_borrowed_fd(end, PollFlags::IN)),
         );
@@ -521,16 +529,16 @@ impl laurus_platform::Window for Window {
         self.state.typing.typed_by(code_of(key)?)
     }
 
-    fn copy(&mut self, text: &str) {
-        self.state.clipboard.copy(text, &self.queue.handle());
+    fn copy(&mut self, board: Board, text: &str) {
+        self.state.clipboard.copy(board, text, &self.queue.handle());
     }
 
-    fn ask_to_paste(&mut self) {
-        self.state.clipboard.ask_to_paste();
+    fn ask_to_paste(&mut self, board: Board) {
+        self.state.clipboard.ask_to_paste(board);
     }
 
-    fn take_what_was_pasted(&mut self) -> Option<String> {
-        self.state.clipboard.take_what_was_pasted()
+    fn take_what_was_pasted(&mut self, board: Board) -> Option<String> {
+        self.state.clipboard.take_what_was_pasted(board)
     }
 
     fn takes_text(&mut self, writing: Option<Writing>) {

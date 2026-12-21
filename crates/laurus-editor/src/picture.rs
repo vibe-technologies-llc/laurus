@@ -163,6 +163,7 @@ pub fn taken(
                 opens_for: None,
                 spells: &|_| None,
                 pasted: None,
+                pasted_from_the_selection: None,
                 watched: Some(Watched {
                     stage: &mut stage,
                     view,
