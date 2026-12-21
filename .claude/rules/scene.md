@@ -112,9 +112,11 @@ sound output, mesh and terrain collision assets and travel between regions stay 
   and the engine's own stands in. The editor keeps the line and has no row for it.
 - **`waiting = "panels/opening.toml"` is a panel of the game's own while a scene opens**, a prefab inside the folder as `opens` is
   (*Staging*). A project without it shows the engine's picture alone; the editor keeps the line and has no row for it.
-- **`laurus new <folder>` and the editor begin one alike** (`Opened::begun`): scenes, a first one that
-  can be walked, and `models/` with the plain shapes (`asset.md`). What is already there is never
-  written over (`AlreadyThere`).
+- **`laurus new <folder>` and the editor begin one alike** (`Opened::begun`), from a `Template`: scenes, a first
+  one, and `models/` with the plain shapes (`asset.md`). `Template::Walk`, which `laurus new` takes, begins with a lit
+  ground and a person who walks it; `Template::Empty` with a sky and a view
+  (`a_project_is_begun_from_each_template_with_its_own_first_scene`). What is already there is never written over
+  (`AlreadyThere`).
 - **A file a scene names is looked for** beside the scene, in the project's folder, then among the
   sources (`Roots`). The project is the nearest folder above the scene with a `project.toml`
   (`Opened::around`); one that cannot be read is said in the log and passed over, so a scene still opens.
@@ -487,5 +489,9 @@ renderer never sees an entity, only a number (`whose`) by which what is pointed 
   seen. What the frame's graph did is asked for and answered the same way (`asks_for_an_account`), two frames
   later, and is nothing where nobody asked. `peeks_at` names a picture of that graph to be seen where the world is
   (`render.md`, *Looking inside*).
+- **A snapshot of the world is asked for the same way** (`asks_for_a_snapshot`): the likeness a save's picture is made
+  from, of that frame's world, handed over as a `Snapshot` by `take_the_snapshot` once it lands. A stage given up, by
+  `Session::closes` or by opening another, lets it land first, so one asked in the last frame of a stage is not lost
+  (`a_scene_is_edited_and_played_and_edited_again_by_who_oversees_it`).
 - **`LAURUS_LOG` says what the command logs** to standard error (`log.rs`), as `warn` or
   `laurus_runtime=debug`; warnings are, without it. A library only ever speaks through `tracing`.

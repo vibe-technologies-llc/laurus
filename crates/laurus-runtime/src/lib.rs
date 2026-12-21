@@ -112,7 +112,7 @@ pub use laurus_render::{
 pub use crate::{
     backend::Window,
     capture::{
-        Capture, Filming, account_into, captured, captured_under, without_a_window,
+        Capture, Filming, account_into, as_png, captured, captured_under, without_a_window,
         without_a_window_beside,
     },
     cook::{CookedAhead, OneCooked, cooked_ahead, library_swept, stale_in_the_library},
@@ -130,12 +130,12 @@ pub use crate::{
     motion::{Grip, Motion},
     naming::{HOW_TO_GO_ON, Heard, Naming},
     net::{Heard as HeardOverTheNetwork, Net, PORT, Role},
-    overseer::{Around, Nobody, Overseer, Oversight, Pointed, Watched},
+    overseer::{Around, Nobody, Overseer, Oversight, Pointed, Snapshot, Watched},
     pads::PadThere,
     person::Person,
     prefabs::PrefabFiles,
     preferences::Volumes,
-    project::{Opened, begin_a_scene, making_of, scene_asked_for},
+    project::{Opened, Template, begin_a_scene, making_of, scene_asked_for},
     rumble::Rumbling,
     saves::Saves,
     scenario::Scenario,

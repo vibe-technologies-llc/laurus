@@ -166,6 +166,7 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
     ),
     ("laurus-editor/src/document.rs", LeftOut(AnyLettersWillDo)),
     ("laurus-editor/src/editor.rs", LeftOut(GivenByThePerson)),
+    ("laurus-editor/src/hub/album.rs", TriedBy(PICTURES)),
     ("laurus-editor/src/layout.rs", TriedBy(EDITOR_LAYOUTS)),
     ("laurus-editor/src/log.rs", LeftOut(GivenByThePerson)),
     ("laurus-editor/src/memory.rs", TriedBy(EDITOR_MEMORY)),

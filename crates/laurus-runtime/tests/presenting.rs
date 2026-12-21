@@ -698,6 +698,7 @@ const LIT: Spot = Spot {
 };
 
 impl Editing {
+    const FRAMES: usize = 20;
     const WORLD_IN: Area = Area {
         at: [200, 100],
         size: Size {
@@ -763,6 +764,7 @@ impl Overseer for Editing {
             lets_the_pointer_go: true,
             asks_what_is_at: self.looks.map(|_| [150, 150]),
             asks_for_an_account: self.asks_for_an_account(),
+            asks_for_a_snapshot: self.frames + 2 >= Self::FRAMES,
             peeks_at: self.asks_for_an_account().then_some(LIT),
             copies: None,
             selects: None,
@@ -821,7 +823,7 @@ fn a_scene_is_edited_and_played_and_edited_again_by_who_oversees_it() {
         accounts: Vec::new(),
     };
 
-    while editing.frames < 20 {
+    while editing.frames < Editing::FRAMES {
         assert!(began.elapsed() < SETTLES_WITHIN, "{}", editing.frames);
 
         session.frame_under(&mut editing).expect("a frame");
@@ -835,6 +837,15 @@ fn a_scene_is_edited_and_played_and_edited_again_by_who_oversees_it() {
             editing.frames
         );
     }
+
+    session.closes();
+
+    let snapshot = session.take_the_snapshot().expect("a snapshot");
+
+    assert!(!session.is_playing());
+    assert_eq!(snapshot.size, Editing::WORLD_IN.size);
+    assert_eq!(snapshot.pixels.len(), 300 * 300);
+    assert_eq!(session.take_the_snapshot(), None);
 
     let square = Id::new("square").expect("an id");
 

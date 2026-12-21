@@ -1,6 +1,7 @@
 use std::{
-    io,
+    io, mem,
     path::{self, Path, PathBuf},
+    time::{Duration, SystemTime},
 };
 
 use glam::{DVec3, Vec3};
@@ -19,11 +20,12 @@ const STOOD: &str = "stood";
 const SCENE: &str = "scene";
 const AT: &str = "at";
 const TOWARD: &str = "toward";
+const PATH: &str = "path";
 const MOST_STOOD: usize = 64;
 const MOST_OPENED: usize = 12;
 const LENGTH_OF_A_UNIT_WITHIN: f32 = 1e-6;
 
-const STEPS: &[Step] = &[];
+const STEPS: &[Step] = &[opened_as_tables];
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Stood {
@@ -32,10 +34,16 @@ pub struct Stood {
     pub toward: Vec3,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Visit {
+    pub path: PathBuf,
+    pub at: Option<SystemTime>,
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Memory {
     kept_at: Option<PathBuf>,
-    opened: Vec<PathBuf>,
+    opened: Vec<Visit>,
     stood: Vec<Stood>,
     panes: Option<Value>,
     pub(crate) besides: Table,
@@ -52,6 +60,60 @@ fn three(written: &Value) -> Option<DVec3> {
         .ok()
         .map(DVec3::from)
         .filter(|three| three.is_finite())
+}
+
+fn opened_as_tables(mut table: Table) -> Table {
+    if let Some(Value::Array(opened)) = table.get_mut(OPENED) {
+        for one in opened {
+            if let Value::String(path) = one {
+                *one = Value::Table(Table::from_iter([(
+                    PATH.to_owned(),
+                    Value::String(mem::take(path)),
+                )]));
+            }
+        }
+    }
+
+    table
+}
+
+fn in_whole_seconds(at: SystemTime) -> Option<u64> {
+    at.duration_since(SystemTime::UNIX_EPOCH)
+        .ok()
+        .map(|since| since.as_secs())
+}
+
+impl Visit {
+    fn read(written: &Value) -> Option<Self> {
+        let path = PathBuf::from(written.get(PATH)?.as_str()?);
+        let at = written
+            .get(AT)
+            .and_then(Value::as_integer)
+            .and_then(|seconds| u64::try_from(seconds).ok())
+            .and_then(|seconds| SystemTime::UNIX_EPOCH.checked_add(Duration::from_secs(seconds)));
+
+        Some(Self {
+            path: Some(path).filter(|path| path.is_absolute())?,
+            at,
+        })
+    }
+
+    fn written(&self) -> Option<Value> {
+        let mut table = Table::from_iter([(
+            PATH.to_owned(),
+            Value::String(self.path.to_str()?.to_owned()),
+        )]);
+
+        if let Some(seconds) = self
+            .at
+            .and_then(in_whole_seconds)
+            .and_then(|seconds| i64::try_from(seconds).ok())
+        {
+            table.insert(AT.to_owned(), Value::Integer(seconds));
+        }
+
+        Some(Value::Table(table))
+    }
 }
 
 impl Stood {
@@ -99,8 +161,7 @@ impl Memory {
             .and_then(Value::as_array)
             .into_iter()
             .flatten()
-            .filter_map(|one| one.as_str().map(PathBuf::from))
-            .filter(|path| path.is_absolute())
+            .filter_map(Visit::read)
             .take(MOST_OPENED)
             .collect();
         let stood = table
@@ -146,11 +207,7 @@ impl Memory {
     }
 
     fn written(&self) -> String {
-        let opened = self
-            .opened
-            .iter()
-            .filter_map(|path| path.to_str().map(|path| Value::String(path.to_owned())))
-            .collect();
+        let opened = self.opened.iter().filter_map(Visit::written).collect();
 
         let mut table = self.besides.clone();
 
@@ -167,6 +224,13 @@ impl Memory {
         format!("{}\n{table}", headed(KIND, STEPS))
     }
 
+    #[must_use]
+    pub fn kept_nowhere(mut self) -> Self {
+        self.kept_at = None;
+
+        self
+    }
+
     pub fn keep(&self) -> Result<()> {
         let Some(path) = &self.kept_at else {
             return Ok(());
@@ -178,14 +242,20 @@ impl Memory {
         })
     }
 
-    pub fn opens(&mut self, path: &Path) {
+    pub fn opens(&mut self, path: &Path, at: SystemTime) {
         let Ok(path) = path::absolute(path) else {
             return;
         };
+        let at = in_whole_seconds(at)
+            .and_then(|seconds| SystemTime::UNIX_EPOCH.checked_add(Duration::from_secs(seconds)));
 
-        self.opened.retain(|before| *before != path);
-        self.opened.insert(0, path);
+        self.opened.retain(|before| before.path != path);
+        self.opened.insert(0, Visit { path, at });
         self.opened.truncate(MOST_OPENED);
+    }
+
+    pub fn forgets(&mut self, path: &Path) {
+        self.opened.retain(|before| before.path != path);
     }
 
     pub fn stands(&mut self, scene: &Path, at: DVec3, toward: Vec3) {
@@ -221,7 +291,7 @@ impl Memory {
         self.panes = Some(panes);
     }
 
-    pub fn opened(&self) -> &[PathBuf] {
+    pub fn opened(&self) -> &[Visit] {
         &self.opened
     }
 }
@@ -231,12 +301,22 @@ mod fuzzed;
 
 #[cfg(test)]
 mod tests {
-    use std::{env, fs, path::Path, process};
+    use std::{
+        env, fs,
+        path::Path,
+        process,
+        time::{Duration, SystemTime},
+    };
 
     use laurus_runtime::settings::{INVERT, QUALITY, SPEED};
 
-    use super::{FILE, MOST_OPENED, Memory};
+    use super::{FILE, MOST_OPENED, Memory, Visit};
     use crate::error::Error;
+
+    const OPENED_BEFORE_IT_SAID_WHEN: &str = "laurus = \"editor\"
+version = 1
+opened = [\"/somewhere/walk\", \"/somewhere/scenes/cellar.toml\", \"relative\", \"/somewhere/hills\"]
+";
 
     const TOWARD_NOT_OF_A_LENGTH_OF_ONE: &str = "laurus = \"editor\"
 version = 1
@@ -252,14 +332,22 @@ toward = [0.0, 0.5, 1.0]
         let settings = env::temp_dir().join(format!("laurus-editor-memory-{}", process::id()));
         let mut memory = Memory::within(&settings).expect("nothing yet");
 
+        let at = |seconds| SystemTime::UNIX_EPOCH + Duration::from_secs(seconds);
+
         for turn in 0..2 * MOST_OPENED {
-            memory.opens(&Path::new("/somewhere").join(turn.to_string()));
+            memory.opens(
+                &Path::new("/somewhere").join(turn.to_string()),
+                at(turn as u64),
+            );
         }
 
         QUALITY.store(&mut memory.besides, 2.0);
         SPEED.store(&mut memory.besides, 1.25);
         INVERT.store(&mut memory.besides, 1.0);
-        memory.opens(Path::new("/somewhere/20"));
+        memory.opens(
+            Path::new("/somewhere/20"),
+            at(100) + Duration::from_millis(600),
+        );
         memory.keep().expect("written");
 
         let again = Memory::within(&settings).expect("a memory");
@@ -269,8 +357,19 @@ toward = [0.0, 0.5, 1.0]
         assert_eq!(again.preview().sensitivity, 1.25);
         assert!(again.preview().inverted);
         assert_eq!(again.opened().len(), MOST_OPENED);
-        assert_eq!(again.opened()[0], Path::new("/somewhere/20"));
-        assert_eq!(again.opened()[1], Path::new("/somewhere/23"));
+        assert_eq!(
+            again.opened()[..2],
+            [
+                Visit {
+                    path: Path::new("/somewhere/20").to_owned(),
+                    at: Some(at(100)),
+                },
+                Visit {
+                    path: Path::new("/somewhere/23").to_owned(),
+                    at: Some(at(23)),
+                },
+            ]
+        );
 
         fs::write(settings.join(FILE), "laurus = \"scene\"\nversion = 1").expect("a file");
 
@@ -304,5 +403,49 @@ toward = [0.0, 0.5, 1.0]
         assert_eq!(second.stood, first.stood);
         assert_eq!(third.stood, first.stood);
         assert_eq!(first.stood.len(), 1);
+    }
+
+    #[test]
+    fn what_was_opened_before_the_memory_said_when_is_kept_in_its_order() {
+        let settings = env::temp_dir().join(format!("laurus-editor-older-{}", process::id()));
+
+        let nothing_yet = Memory::within(&settings).expect("an empty memory");
+
+        fs::create_dir_all(&settings).expect("a folder");
+        fs::write(settings.join(FILE), OPENED_BEFORE_IT_SAID_WHEN).expect("a file");
+
+        let mut older = Memory::within(&settings).expect("a memory");
+
+        let paths: Vec<&Path> = older
+            .opened()
+            .iter()
+            .map(|visit| visit.path.as_path())
+            .collect();
+
+        assert!(nothing_yet.opened().is_empty());
+        assert_eq!(
+            paths,
+            [
+                Path::new("/somewhere/walk"),
+                Path::new("/somewhere/scenes/cellar.toml"),
+                Path::new("/somewhere/hills"),
+            ]
+        );
+        assert!(older.opened().iter().all(|visit| visit.at.is_none()));
+
+        older.forgets(Path::new("/somewhere/scenes/cellar.toml"));
+        older.keep().expect("written");
+
+        let written = fs::read_to_string(settings.join(FILE)).expect("a file");
+        let again = Memory::within(&settings).expect("a memory");
+
+        fs::remove_dir_all(&settings).ok();
+
+        assert!(
+            written.starts_with("laurus = \"editor\"\nversion = 2\n"),
+            "{written}"
+        );
+        assert_eq!(again.opened(), older.opened());
+        assert_eq!(again.opened().len(), 2);
     }
 }

@@ -21,7 +21,7 @@ pub const HELP: &str = "laurus-editor [scene]
 laurus-editor <scene> --picture file.png [--size WxH] [--scale times]
               [--selects entity] [--shows aspect] [--shapes brush] [--pane name]
               [--peeks pass.picture] [--picks part.colour] [--plays] [--project]
-              [--clicks X,Y] [--holds X,Y] [--points X,Y] [--presses key]
+              [--hub] [--clicks X,Y] [--holds X,Y] [--points X,Y] [--presses key]
               [--types text]
 
 A scene is a path to its file, the name of one in the scenes folder, or the folder of a
@@ -37,7 +37,9 @@ files, messages, costs or graph, and with --plays the scene has played for a sec
 With --peeks the graph pane is in front and the view shows one picture of the frame as it
 was right after the pass that wrote it, named as that pane names it: surface.diffuse.
 With --picks the picker of one of the colours the selected entity has is open: panel.colour.
-With --project the settings of its project are open. With --scale a point of the
+With --project the settings of its project are open. With --hub the scene is not opened
+and the start is shown instead, with the projects opened before, as the editor started with
+nothing shows it. With --scale a point of the
 interface is that many pixels, as on a display that asks for it: 1.25, 1.5, 2.
 
 What comes after is done in the order it is written, as often as it is written, with
@@ -66,6 +68,7 @@ pub struct Stands {
     pub picks: Option<String>,
     pub plays: bool,
     pub project: bool,
+    pub hub: bool,
     pub does: Vec<Does>,
 }
 
@@ -139,6 +142,7 @@ impl Asked {
                 "--picture" => picture = Some(PathBuf::from(value()?)),
                 "--plays" => stands.plays = true,
                 "--project" => stands.project = true,
+                "--hub" => stands.hub = true,
                 "--selects" => stands.selects = Some(value()?),
                 "--picks" => stands.picks = Some(value()?),
 
@@ -256,7 +260,7 @@ mod tests {
     #[test]
     fn a_picture_takes_its_options_in_any_order() {
         assert_eq!(
-            asked("--size 64x32 a/b.toml --picture b.png --selects lamp --shows normals --shapes paint --pane costs --plays --project --peeks surface.diffuse --picks panel.colour --scale 1.5").unwrap(),
+            asked("--size 64x32 a/b.toml --picture b.png --selects lamp --shows normals --shapes paint --pane costs --plays --project --hub --peeks surface.diffuse --picks panel.colour --scale 1.5").unwrap(),
             Asked::Picture {
                 scene: PathBuf::from("a/b.toml"),
                 size: [64, 32],
@@ -270,6 +274,7 @@ mod tests {
                     picks: Some("panel.colour".to_owned()),
                     plays: true,
                     project: true,
+                    hub: true,
                     does: Vec::new(),
                 },
                 into: PathBuf::from("b.png"),

@@ -188,8 +188,8 @@ Decided; do not propose again without new evidence.
   writes a PNG of one, which is how a change to the picture is looked at (`scene.md`), with
   `--shows <aspect>` of one part of it alone (`render.md`) and `--graph <file>` for what its graph did, and
   `-- scripting` prints what scripts can do (`script.md`).
-- `cargo run --release -p laurus-editor -- <scene>` edits one; `--picture file.png` draws the
-  editor into a file instead, which is how a change to it is looked at (`editor.md`).
+- `cargo run --release -p laurus-editor -- <scene>` edits one, and with none it opens on the hub; `--picture file.png`
+  draws the editor into a file instead, which is how a change to it is looked at (`editor.md`).
 - `cargo build --profile profiling`: release with symbols.
 - A window of either on the person's own screen is for when they ask: the skill `run-laurus`
   finds the session's environment and stops what it started by pid.

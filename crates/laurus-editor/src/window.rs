@@ -50,14 +50,17 @@ pub fn shown(messages: Messages, scene: Option<PathBuf>) -> Result<()> {
     let mut to_open = scene
         .or_else(|| Opened::is_at(here).then(|| here.to_owned()))
         .map(|asked_for| editor.scene_to_open(&asked_for))
-        .transpose()?
-        .or_else(|| editor.last_open());
-
-    if to_open.is_none() {
-        editor.asks_what_to_open();
-    }
+        .transpose()?;
 
     while !editor.leaves() {
+        if editor.takes_the_wish_to_close() {
+            session.closes();
+        }
+
+        if let Some(snapshot) = session.take_the_snapshot() {
+            editor.keeps_the_snapshot(snapshot);
+        }
+
         if let Some(path) = to_open.take() {
             editor.opens(&path);
             session
@@ -77,6 +80,12 @@ pub fn shown(messages: Messages, scene: Option<PathBuf>) -> Result<()> {
         }
 
         to_open = editor.take_what_to_open();
+    }
+
+    session.closes();
+
+    if let Some(snapshot) = session.take_the_snapshot() {
+        editor.keeps_the_snapshot(snapshot);
     }
 
     Ok(())

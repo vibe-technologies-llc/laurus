@@ -1,5 +1,6 @@
 use std::{
-    path::{Path, PathBuf},
+    ffi::OsStr,
+    path::{Component, Path, PathBuf},
     time::Duration,
 };
 
@@ -8,6 +9,7 @@ use egui::{
     ScrollArea, Sense, TextEdit, Ui, vec2,
 };
 use laurus_platform::Event;
+use laurus_runtime::Template;
 use laurus_scene::{Project, Windowed};
 
 use crate::{
@@ -15,6 +17,7 @@ use crate::{
     document::Kept,
     files::Kind,
     glyph::Icon,
+    hub::TEMPLATES,
     keys::{OfTheProject, asks_for_a_key, room_of_a_label},
     look,
     unsaved::Left,
@@ -34,7 +37,9 @@ pub enum Dialog {
         typed: String,
     },
     NewProject {
-        typed: String,
+        template: Template,
+        name: String,
+        within: String,
     },
     SaveAs {
         typed: String,
@@ -49,13 +54,20 @@ pub enum Dialog {
     Left(Left),
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Beginning {
+    pub template: Template,
+    pub name: String,
+    pub folder: PathBuf,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Answer {
     Never,
     Open(String),
     OpenThis(PathBuf),
     New(String),
-    NewProject(String),
+    NewProject(Beginning),
     SaveAs(String),
     Export(String),
     TheProjectIs(Box<Project>),
@@ -75,15 +87,25 @@ fn scenes_in(folder: &Path) -> Vec<PathBuf> {
 }
 
 impl Dialog {
-    pub fn to_open(scenes: &Path, before: &[PathBuf]) -> Self {
+    pub fn to_open<'a>(scenes: &Path, before: impl IntoIterator<Item = &'a Path>) -> Self {
         Self::Open {
             typed: String::new(),
             scenes: scenes_in(scenes),
             before: before
-                .iter()
+                .into_iter()
                 .filter(|path| path.exists())
-                .cloned()
+                .map(Path::to_owned)
                 .collect(),
+        }
+    }
+
+    pub fn to_begin(template: Template, within: Option<&Path>) -> Self {
+        Self::NewProject {
+            template,
+            name: String::new(),
+            within: within
+                .map(|within| within.display().to_string())
+                .unwrap_or_default(),
         }
     }
 
@@ -129,10 +151,11 @@ impl Dialog {
                             .map(Answer::New)
                     }
 
-                    Self::NewProject { typed } => {
-                        named(ui, "New project", "Create", "Project folder", typed)
-                            .map(Answer::NewProject)
-                    }
+                    Self::NewProject {
+                        template,
+                        name,
+                        within,
+                    } => begins(ui, template, name, within),
 
                     Self::SaveAs { typed } => {
                         named(ui, "Save scene as", "Save", "Scene file path", typed)
@@ -295,6 +318,82 @@ fn to_open(
     })
 }
 
+fn folder_named(name: &str) -> Option<&str> {
+    let name = name.trim();
+    let is_one_folder = Path::new(name)
+        .components()
+        .eq([Component::Normal(OsStr::new(name))]);
+
+    (is_one_folder && !name.is_empty()).then_some(name)
+}
+
+fn begins(
+    ui: &mut Ui,
+    template: &mut Template,
+    name: &mut String,
+    within: &mut String,
+) -> Option<Answer> {
+    ui.heading("New project");
+    ui.add_space(look::GAP);
+    ui.spacing_mut().item_spacing.y = look::SMALL;
+
+    let mut entered = false;
+
+    labelled(ui, "Template", |ui| {
+        for (this, said, ..) in TEMPLATES {
+            look::choice(ui, template, this, said);
+        }
+    });
+    labelled(ui, "", |ui| {
+        let said = TEMPLATES
+            .iter()
+            .find(|(this, ..)| this == template)
+            .map_or("", |(_, _, said, _)| said);
+
+        ui.add(egui::Label::new(RichText::new(said).color(look::QUIET)).truncate());
+    });
+    labelled(ui, "Name", |ui| {
+        entered |= typed_path(ui, "What the project is called", name);
+    });
+    labelled(ui, "Location", |ui| {
+        let response = ui.add(
+            TextEdit::singleline(within)
+                .hint_text("Folder to make it in")
+                .desired_width(f32::INFINITY),
+        );
+
+        entered |= response.lost_focus() && ui.input(|input| input.key_pressed(Key::Enter));
+    });
+
+    let folder = folder_named(name)
+        .zip(Some(within.trim()).filter(|within| !within.is_empty()))
+        .map(|(name, within)| Path::new(within).join(name));
+
+    labelled(ui, "", |ui| {
+        let said = folder.as_ref().map_or_else(
+            || "Name it and say where it goes".to_owned(),
+            |folder| format!("Made in {}", folder.display()),
+        );
+
+        ui.add(egui::Label::new(RichText::new(said).small().color(look::DIM)).truncate());
+    });
+    ui.add_space(look::PAD);
+
+    let clicked = ui
+        .with_layout(Layout::right_to_left(Align::Center), |ui| {
+            confirm(ui, "Create", folder.is_some())
+        })
+        .inner;
+
+    folder.filter(|_| entered || clicked).map(|folder| {
+        Answer::NewProject(Beginning {
+            template: *template,
+            name: name.trim().to_owned(),
+            folder,
+        })
+    })
+}
+
 fn labelled(ui: &mut Ui, label: &str, shows: impl FnOnce(&mut Ui)) {
     ui.horizontal(|ui| {
         let room = vec2(room_of_a_label(ui), look::CONTROL);
@@ -432,7 +531,7 @@ fn unsaved(ui: &mut Ui, then: &Ask) -> Option<Answer> {
     .inner
 }
 
-fn ago(ago: Duration) -> String {
+pub fn ago(ago: Duration) -> String {
     let minutes = ago.as_secs() / 60;
 
     match minutes {

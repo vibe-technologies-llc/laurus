@@ -56,7 +56,7 @@ struct Beside {
     is_written: bool,
 }
 
-fn named_after(scene: &Path) -> String {
+pub fn named_after(scene: &Path, ending: &str) -> String {
     let word: String = scene
         .to_string_lossy()
         .chars()
@@ -68,7 +68,7 @@ fn named_after(scene: &Path) -> String {
         .find(|at| word.len() - at <= LONGEST_NAME)
         .unwrap_or_default();
 
-    format!("{}.{KIND}", &word[from..])
+    format!("{}.{ending}", &word[from..])
 }
 
 fn written(scene: &Path, text: String, pictures: &[Beside]) -> String {
@@ -193,7 +193,7 @@ impl Unsaved {
 
     fn place_of(&self, scene: &Path) -> Option<(PathBuf, PathBuf)> {
         let scene = path::absolute(scene).ok()?;
-        let place = self.folder.as_ref()?.join(named_after(&scene));
+        let place = self.folder.as_ref()?.join(named_after(&scene, KIND));
 
         Some((scene, place))
     }
@@ -389,16 +389,16 @@ mod fuzzed;
 mod tests {
     use std::{env, fs, path::Path, process};
 
-    use super::{LONGEST_NAME, Unsaved, named_after};
+    use super::{KIND, LONGEST_NAME, Unsaved, named_after};
 
     #[test]
     fn a_name_is_one_file_however_deep_or_long_the_path_is() {
         let long = format!("/somewhere/{}/scene.toml", "ü".repeat(300));
 
-        let named = named_after(Path::new(&long));
+        let named = named_after(Path::new(&long), KIND);
 
         assert_eq!(
-            named_after(Path::new("/a/b.toml")),
+            named_after(Path::new("/a/b.toml"), KIND),
             "%a%b.toml.unsaved".to_owned()
         );
         assert!(named.len() <= LONGEST_NAME + ".unsaved".len());

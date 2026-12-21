@@ -1,6 +1,7 @@
 use std::{
+    mem,
     path::{Path, PathBuf},
-    time::Duration,
+    time::{Duration, SystemTime},
 };
 
 use egui::{
@@ -12,8 +13,8 @@ use glam::DVec3;
 use laurus_platform::{Button as PointerButton, Event, Framing, Key, Position, Press, Size, Steer};
 use laurus_render::{Account, Area, Aspect, Exposure, Overlay, Room, View};
 use laurus_runtime::{
-    Around, Folders, Game, Opened, Overseer, Oversight, Stage, Volumes, Wish, begin_a_scene,
-    scene_asked_for, settings::Page,
+    Around, Folders, Game, Opened, Overseer, Oversight, Snapshot, Stage, Template, Volumes, Wish,
+    begin_a_scene, scene_asked_for, settings::Page,
 };
 use laurus_scene::{Id, Kind, Place, Project, Standing, View as Seen, Written};
 use tracing::Level;
@@ -23,13 +24,14 @@ use crate::{
     bench::{Ask, Bench, Offered},
     bringing::{Copying, Dropped},
     decorations,
-    dialog::{Answer, Dialog},
+    dialog::{Answer, Beginning, Dialog},
     dock::{Pane, Panels, Shown, laid_out},
     document::Document,
     error::{Error, Result},
     face::{Face, pixels_of},
     glyph::Icon,
     handles::Tool,
+    hub::{Album, Hub},
     keys::OfTheProject,
     layout,
     log::Messages,
@@ -82,6 +84,11 @@ pub struct Editor {
     brings_up: Option<Pane>,
     after_saving: Option<Ask>,
     steers: Option<Steer>,
+    hub: Option<Hub>,
+    album: Album,
+    snaps: bool,
+    snapshot_of: Option<PathBuf>,
+    closes: bool,
 }
 
 impl Passed {
@@ -160,6 +167,11 @@ impl Editor {
             brings_up: None,
             after_saving: None,
             steers: None,
+            hub: None,
+            album: Album::default(),
+            snaps: false,
+            snapshot_of: None,
+            closes: false,
         }
     }
 
@@ -169,10 +181,22 @@ impl Editor {
             .tried(Memory::within(&self.bench.folders.settings))
             .unwrap_or_default();
         self.unsaved = Unsaved::within(&self.bench.folders.settings);
+        self.album = Album::within(&self.bench.folders.settings);
 
         if let Some(panes) = self.memory.panes().and_then(layout::read) {
             self.dock = Some(panes);
         }
+
+        self
+    }
+
+    pub fn recalling(mut self) -> Self {
+        self.memory = self
+            .bench
+            .tried(Memory::within(&self.bench.folders.settings))
+            .unwrap_or_default()
+            .kept_nowhere();
+        self.album = Album::within(&self.bench.folders.settings);
 
         self
     }
@@ -183,6 +207,7 @@ impl Editor {
         self.panels.viewport.forgets();
         self.opening = Some(path.to_owned());
         self.is_in_the_game = false;
+        self.hub = None;
     }
 
     fn remembers(&mut self) {
@@ -209,10 +234,6 @@ impl Editor {
             Some(scene) => Ok(scene.to_owned()),
             None => scene_asked_for(asked_for).map_err(|source| Error::Runtime { source }),
         }
-    }
-
-    pub fn last_open(&self) -> Option<PathBuf> {
-        self.memory.last_within(Path::new("/")).map(Path::to_owned)
     }
 
     pub const fn shows(&mut self, aspect: Option<Aspect>) {
@@ -248,8 +269,70 @@ impl Editor {
         self.leaves
     }
 
-    pub fn asks_what_to_open(&mut self) {
-        self.bench.asks.push(Ask::Open);
+    pub const fn takes_the_wish_to_close(&mut self) -> bool {
+        mem::replace(&mut self.closes, false)
+    }
+
+    pub fn keeps_the_snapshot(&mut self, snapshot: Snapshot) {
+        let Some(project) = self.snapshot_of.take() else {
+            return;
+        };
+
+        let kept = self.album.keeps(&project, snapshot);
+
+        self.bench.tried(kept);
+        self.hub = None;
+    }
+
+    fn snapshot_of_the_project(&mut self) {
+        let project = self
+            .bench
+            .project
+            .as_ref()
+            .filter(|_| self.bench.document.is_some() && !self.bench.plays);
+
+        if let Some(project) = project {
+            self.snapshot_of = Some(project.folder.clone());
+            self.snaps = true;
+        }
+    }
+
+    fn closes_the_project(&mut self) {
+        self.snapshot_of_the_project();
+        self.remembers();
+        self.bench.puts_away();
+        self.bench.project = None;
+        self.panels.viewport.forgets();
+        self.is_in_the_game = false;
+        self.stood_before_the_game = None;
+        self.closes = true;
+    }
+
+    fn takes_off(&mut self, folder: &Path) {
+        self.memory.forgets(folder);
+
+        let kept = self.memory.keep();
+        let forgotten = self.album.forgets(folder);
+
+        self.bench.tried(kept);
+        self.bench.tried(forgotten);
+
+        if let Some(hub) = &mut self.hub {
+            hub.takes_off(folder);
+        }
+    }
+
+    fn shows_the_hub(&mut self) {
+        let is_bare = self.bench.document.is_none()
+            && self.opening.is_none()
+            && self.to_open.is_none()
+            && !self.leaves;
+
+        if !is_bare {
+            self.hub = None;
+        } else if self.hub.is_none() {
+            self.hub = Some(Hub::of(self.memory.opened(), &self.album, &self.bench));
+        }
     }
 
     pub fn is_asked_to_leave(&mut self) {
@@ -369,8 +452,13 @@ impl Editor {
 
     fn save(&mut self) -> bool {
         let saved = self.bench.document.as_mut().map(|document| document.save());
+        let is_saved = saved.is_some_and(|saved| self.bench.tried(saved).is_some());
 
-        saved.is_some_and(|saved| self.bench.tried(saved).is_some())
+        if is_saved {
+            self.snapshot_of_the_project();
+        }
+
+        is_saved
     }
 
     fn exports_into(&mut self, into: PathBuf) {
@@ -426,19 +514,34 @@ impl Editor {
                 }
             }
 
-            Ask::NewProject => {
-                if self.unless_unsaved(Ask::NewProject) {
-                    self.dialog = Some(Dialog::NewProject {
-                        typed: String::new(),
-                    });
+            Ask::NewProject(template) => {
+                if self.unless_unsaved(Ask::NewProject(template)) {
+                    self.dialog = Some(Dialog::to_begin(
+                        template,
+                        self.where_projects_are().as_deref(),
+                    ));
                 }
             }
 
             Ask::Open => {
                 if self.unless_unsaved(Ask::Open) {
-                    self.dialog = Some(Dialog::to_open(&self.bench.scenes(), self.memory.opened()));
+                    let before = self
+                        .memory
+                        .opened()
+                        .iter()
+                        .map(|visit| visit.path.as_path());
+
+                    self.dialog = Some(Dialog::to_open(&self.bench.scenes(), before));
                 }
             }
+
+            Ask::Close => {
+                if self.unless_unsaved(Ask::Close) {
+                    self.closes_the_project();
+                }
+            }
+
+            Ask::TakeOff(folder) => self.takes_off(&folder),
 
             Ask::Export => {
                 if self.unless_unsaved(Ask::Export) {
@@ -472,6 +575,7 @@ impl Editor {
                 self.leaves = self.unless_unsaved(Ask::Leave);
 
                 if self.leaves {
+                    self.snapshot_of_the_project();
                     self.remembers();
                 }
             }
@@ -562,8 +666,20 @@ impl Editor {
 
     fn goes_to(&mut self, path: &Path) {
         if let Some(scene) = self.bench.tried(self.scene_to_open(path)) {
+            self.snapshot_of_the_project();
             self.to_open = Some(scene);
         }
+    }
+
+    fn where_projects_are(&self) -> Option<PathBuf> {
+        self.memory
+            .opened()
+            .iter()
+            .map(|visit| visit.path.as_path())
+            .find(|path| Opened::is_at(path))
+            .and_then(Path::parent)
+            .map(Path::to_owned)
+            .or_else(|| std::env::var_os("HOME").map(PathBuf::from))
     }
 
     fn changes_the_project(&mut self, changes: impl FnOnce(&Opened, &mut Project)) {
@@ -668,15 +784,13 @@ impl Editor {
                 }
             }
 
-            Answer::NewProject(folder) => {
-                let folder = PathBuf::from(folder);
-                let name = folder
-                    .file_name()
-                    .map(|name| name.to_string_lossy().into_owned())
-                    .unwrap_or_default();
-
-                let begun =
-                    Opened::begun(&folder, &name).map_err(|source| Error::Runtime { source });
+            Answer::NewProject(Beginning {
+                template,
+                name,
+                folder,
+            }) => {
+                let begun = Opened::begun(&folder, &name, template)
+                    .map_err(|source| Error::Runtime { source });
 
                 if self.bench.tried(begun).is_some() {
                     self.goes_to(&folder);
@@ -783,7 +897,7 @@ impl Editor {
                 .as_ref()
                 .map_or(path.as_path(), |project| project.folder.as_path());
 
-            self.memory.opens(remembered);
+            self.memory.opens(remembered, SystemTime::now());
             self.bench.tried(self.memory.keep());
 
             if self.memory.restores_camera()
@@ -924,6 +1038,7 @@ impl Editor {
             dialog,
             is_in_the_game,
             brings_up,
+            hub,
             ..
         } = self;
         let mut answer = None;
@@ -951,23 +1066,27 @@ impl Editor {
             bench.lets_go_of_what_is_gone();
             status(ui, bench, &told, *is_in_the_game, memory.shows_metrics());
 
-            let dock = dock.get_or_insert_with(|| laid_out(ui.available_size()));
+            if let Some(hub) = hub {
+                hub.show(ui, &mut bench.asks);
+            } else {
+                let dock = dock.get_or_insert_with(|| laid_out(ui.available_size()));
 
-            if let Some(asked) = brings_up.take() {
-                dock.make_active(|_, tile| matches!(tile, Tile::Pane(pane) if *pane == asked));
+                if let Some(asked) = brings_up.take() {
+                    dock.make_active(|_, tile| matches!(tile, Tile::Pane(pane) if *pane == asked));
+                }
+
+                dock.ui(
+                    &mut Shown {
+                        bench,
+                        panels,
+                        sight: sight.as_ref(),
+                        views,
+                        hair: look::hair(ui.ctx()),
+                        is_folded: false,
+                    },
+                    ui,
+                );
             }
-
-            dock.ui(
-                &mut Shown {
-                    bench,
-                    panels,
-                    sight: sight.as_ref(),
-                    views,
-                    hair: look::hair(ui.ctx()),
-                    is_folded: false,
-                },
-                ui,
-            );
 
             if settings.open && dialog.is_none() {
                 settings.show(
@@ -1031,6 +1150,7 @@ impl Overseer for Editor {
         let passed_before = self.panels.viewport.is_flying || self.is_in_the_game;
 
         self.takes_up_a_stage(&around);
+        self.shows_the_hub();
         self.bench.files.follow();
         self.hears_of_files(around.events, around.points_a_pixel);
 
@@ -1174,6 +1294,7 @@ impl Overseer for Editor {
             lets_the_pointer_go: !passes,
             asks_what_is_at: self.panels.viewport.asks_what_is_at(pixels_a_point),
             asks_for_an_account: self.panels.graph.is_shown,
+            asks_for_a_snapshot: mem::take(&mut self.snaps),
             peeks_at: self.panels.graph.peeks_at(),
             copies: self.face.take_what_was_copied(),
             selects: self.face.take_what_was_selected(),
@@ -1384,7 +1505,7 @@ fn scene_name(ui: &mut Ui, bench: &Bench) {
 
 fn scene_menu(ui: &mut Ui, bench: &mut Bench) {
     const ASKED: [(&str, &str, Ask, bool); 5] = [
-        ("New project…", "", Ask::NewProject, false),
+        ("New project…", "", Ask::NewProject(Template::Walk), false),
         ("New scene…", "Ctrl+N", Ask::New, false),
         ("Open…", "Ctrl+O", Ask::Open, false),
         ("Save", "Ctrl+S", Ask::Save, true),
@@ -1401,6 +1522,20 @@ fn scene_menu(ui: &mut Ui, bench: &mut Bench) {
             {
                 bench.asks.push(ask);
             }
+        }
+
+        let closes = if bench.project.is_some() {
+            "Close project"
+        } else {
+            "Close scene"
+        };
+
+        if ui
+            .add_enabled(bench.document.is_some(), Button::new(closes))
+            .on_hover_text("Go back to the start, asking first about what is not saved")
+            .clicked()
+        {
+            bench.asks.push(Ask::Close);
         }
 
         if bench.project.is_some() {

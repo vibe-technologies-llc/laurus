@@ -62,6 +62,31 @@ pub enum Error {
         #[source]
         source: laurus_asset::Error,
     },
+    #[error("the picture of {} could not be made", project.display())]
+    PicturingAProject {
+        project: PathBuf,
+        #[source]
+        source: Box<laurus_runtime::Error>,
+    },
+    #[error("the picture of a project could not be written on a thread of its own")]
+    PictureOfAProjectNotStarted {
+        #[source]
+        source: io::Error,
+    },
+    #[error("the thread that writes the picture of a project stopped before it was done")]
+    PictureOfAProjectStopped,
+    #[error("the picture of a project could not be read from {}", path.display())]
+    ReadingThePictureOfAProject {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
+    #[error("the picture of a project could not be taken away from {}", path.display())]
+    TakingThePictureOfAProjectAway {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
     #[error("somebody else wrote {}, so it was not written over", path.display())]
     PictureOfSomebodyElse { path: PathBuf },
     #[error("{file} cannot be placed here")]

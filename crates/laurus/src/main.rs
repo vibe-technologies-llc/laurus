@@ -24,7 +24,7 @@ mod here {
     use laurus_runtime::{
         Aspect, Bound, Capture, Culled, Drawn, Effort, Filming, Folders, Game, Gpu, Lags,
         MeetingPlace, Net, Opened, Reveal, Room, Scenario, Server, Session, Size, Spent, Stage,
-        Step, Timed, Traced, Validation, account_into, captured, exported, hills_into,
+        Step, Template, Timed, Traced, Validation, account_into, captured, exported, hills_into,
         key_of_this_person, packed_beside, plant_into, rendezvous_of_this_person, scene_asked_for,
         upscaler_for, upscaler_taken_in, window_for, without_a_window_beside,
     };
@@ -156,7 +156,7 @@ mod here {
                     .map(|name| name.to_string_lossy().into_owned())
                     .unwrap_or_default();
 
-                let begun = Opened::begun(&folder, &name)?;
+                let begun = Opened::begun(&folder, &name, Template::Walk)?;
 
                 println!(
                     "{} opens {}",

@@ -13,6 +13,12 @@ pub struct Pointed {
     pub metres_ahead: f32,
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct Snapshot {
+    pub size: Size,
+    pub pixels: Vec<[f32; 4]>,
+}
+
 pub struct Watched<'a> {
     pub stage: &'a mut Stage,
     pub view: View,
@@ -46,6 +52,7 @@ pub struct Oversight {
     pub lets_the_pointer_go: bool,
     pub asks_what_is_at: Option<[u32; 2]>,
     pub asks_for_an_account: bool,
+    pub asks_for_a_snapshot: bool,
     pub peeks_at: Option<Spot>,
     pub copies: Option<String>,
     pub selects: Option<String>,
@@ -73,6 +80,7 @@ impl Overseer for Nobody {
             lets_the_pointer_go: false,
             asks_what_is_at: None,
             asks_for_an_account: false,
+            asks_for_a_snapshot: false,
             peeks_at: None,
             copies: None,
             selects: None,

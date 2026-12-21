@@ -4,7 +4,7 @@ use egui::{Pos2, vec2};
 use glam::DVec3;
 use laurus_asset::Plain;
 use laurus_platform::{Event, Key, Position};
-use laurus_runtime::{Opened, Pointed};
+use laurus_runtime::{Opened, Pointed, Template};
 use laurus_scene::Model;
 
 use super::{Driven, SCENE, id};
@@ -38,7 +38,7 @@ impl Driven {
         let game = driven.folder.join("game");
         let scene = game.join("scenes/scene.toml");
 
-        Opened::begun(&game, "game").expect("a project");
+        Opened::begun(&game, "game", Template::Walk).expect("a project");
         fs::write(&scene, SCENE).expect("a scene");
         driven.opens(&scene);
         driven.frame(&[]);

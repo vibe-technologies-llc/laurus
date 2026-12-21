@@ -99,7 +99,12 @@ pub fn taken(
     let mut stage = Stage::open_to_edit(&gpu, scene, &folders, Game::default()).map_err(runtime)?;
     let mut editor = Editor::new(messages, folders);
 
-    editor.opens(scene);
+    if stands.hub {
+        editor = editor.recalling();
+    } else {
+        editor.opens(scene);
+    }
+
     editor.shows(stands.shows);
     editor.holds_a_brush(stands.shapes);
     editor.brings_up(stands.pane);
@@ -172,7 +177,9 @@ pub fn taken(
             })
             .map_err(runtime)?;
 
-        world_in = overseen.world_in;
+        world_in = Some(overseen.world_in)
+            .filter(|seen_in| !seen_in.is_empty())
+            .unwrap_or(Area::whole(size));
         peeks_at = overseen.peeks_at;
         view = overseen.stands_at.unwrap_or(view);
         stage.looks_from(view.position);

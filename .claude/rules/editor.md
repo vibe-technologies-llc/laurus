@@ -92,13 +92,42 @@ goes in the window, which events the world hears and where the eye stands.
 - **Opening another scene or project is a new stage in the same window** (`take_what_to_open`). The
   project is the one the scene stands in, never a state of the editor's own (`scene.md`).
 - **What the editor remembers is `editor.toml` among the person's settings** (`Memory`), text with a
-  header and steps: what was opened, where one stood in each scene, and the panes (`layout.rs`, written as
+  header and steps: what was opened and when (`Visit`), where one stood in each scene, and the panes (`layout.rs`, written as
   what stands across, down and in tabs). A layout that lacks a pane or has one twice is passed over, but one
   stored before a pane was added (`ADDED_LATER`) keeps all it says and gets the new one in the tabs of another
   (`a_layout_stored_before_a_pane_was_added_keeps_all_it_says_and_has_the_pane_beside_another`). It is
-  written as a scene is left and when Settings closes, since a write waits for the disk. With nothing named it
-  opens the scene last open, and a project opens the scene of it last open here. One that cannot be read is said and then left as it is, not written over, and an
-  editor without a window (`--picture`) keeps nothing (`remembering`).
+  written as a scene is left and when Settings closes, since a write waits for the disk. A project opens the scene of
+  it last open here. One that cannot be read is said and then left as it is, not written over, and an
+  editor without a window (`--picture`) keeps nothing (`remembering`). Version 1 said what was opened as paths alone;
+  its step makes each a table with no time (`opened_as_tables`,
+  `what_was_opened_before_the_memory_said_when_is_kept_in_its_order`).
+
+## The hub
+
+The start of the editor, `hub.rs`: what is shown while no scene is open, so with nothing named, after a project is
+closed, and when one could not be opened (`shows_the_hub`). It has no state the rest of the editor reads.
+
+- **Begin a project** from one of the `TEMPLATES` the engine carries (`Template`, `scene.md`), as the Scene menu's
+  "New project…" does: the dialog asks a name and a location, makes the folder of that name inside it and opens the
+  project (`a_project_begun_from_each_template_on_the_hub_opens`). The location is where the last project was, else
+  the home folder.
+- **The projects opened before**, the latest first, each a card: a picture, its name, its folder, when it was last
+  opened, and a place kept for its history (`history`), which says there is none until git is in the editor. What
+  was opened that is a scene and no project is passed over; a folder that is gone is shown as gone, in `WARNING`,
+  and does not open (`a_project_whose_folder_is_gone_is_shown_so_and_one_taken_off_keeps_its_files`). Taking one off
+  forgets it and its picture and touches nothing in its folder. The list is the memory's, so it survives a restart
+  and reads one written before it said when
+  (`the_hub_lists_what_was_opened_the_latest_first_and_still_does_once_started_again`).
+- **"Open…"** is the Open dialog, for a folder or a scene not on the list.
+- **Close project in the Scene menu goes back to it** (`Ask::Close`), asking first about what is not saved as leaving
+  does (`closing_asks_first_about_what_is_not_saved`); the window gives the stage up (`Session::closes`).
+- **The picture of a project is the world in the view as it was last saved, closed, left or gone from**, asked of the
+  session as a snapshot (`asks_for_a_snapshot`, `scene.md`) in that frame, and never while a game plays. It is
+  derived data, kept among the person's settings in `hub/` under the project's folder as a name (`Album`), never in
+  the project, written by a thread of its own through a temporary file. The newest is held as it came, so a card
+  shows it before the thread is done
+  (`a_picture_of_a_project_is_asked_for_as_it_is_saved_closed_and_left_and_shown_on_its_card`). One that cannot be
+  read is said and the card has none.
 
 ## Settings
 
@@ -401,9 +430,10 @@ The Shape tool works on the terrain that is chosen, or the one a chosen `ground`
   names of what has no words among them, and the words a clip rect cut sideways (`cut_short`).
   `editor/tests/looks.rs` holds the look to its rules with them, at every window and scale it promises.
 - `laurus-editor <scene> --picture file.png [--size WxH] [--scale times] [--selects entity] [--shapes brush] [--pane name]
-  [--peeks pass.picture] [--picks part.colour] [--plays] [--project]` draws it into a file, with a brush held over the middle of the view, a pane brought to the
-  front, a picture of the graph chosen in its pane, the picker open over a colour of what is selected, the scene played for a second first or the
-  project's settings open over it, at as many pixels a point as a display would ask for.
+  [--peeks pass.picture] [--picks part.colour] [--plays] [--project] [--hub]` draws it into a file, with a brush held over the middle of the view, a pane brought to the
+  front, a picture of the graph chosen in its pane, the picker open over a colour of what is selected, the scene played for a second first,
+  the project's settings open over it or the hub instead of the scene, with what this person's editor remembers read and never written (`recalling`),
+  at as many pixels a point as a display would ask for.
   Every change to how it looks is looked at this way, drawn as a window that draws its own title bar.
 - **A state no flag names is reached as a person reaches it** (`Does`): `--clicks X,Y`, `--holds X,Y`, `--points X,Y`,
   `--presses key` and `--types text` are done in the order they are written, places in pixels of the picture. A click opens

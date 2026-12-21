@@ -18,8 +18,8 @@ use laurus_platform::{
     Board, Event, Gamepads as _, Key, PadId, Request, Rumble, Size, Wait, Window as _,
 };
 use laurus_render::{
-    Area, Complaints, Cover, Drawn, Eye, Gpu, Outlines, Overlay, Presents, Renderer, Seen, Shot,
-    Showing, Validation, View,
+    Area, Complaints, Cover, Drawn, Eye, Gpu, Likeness, LikenessId, Outlines, Overlay, Presents,
+    Renderer, Seen, Shot, Showing, Validation, View,
 };
 use laurus_scene::Clock;
 
@@ -31,7 +31,7 @@ use crate::{
     game::{Asked, Bound, Game, Seat},
     interface::{Pointing, Strokes, hears_what_was_seen, looked_for, menu::Menu, writes_at},
     latency::{Lags, Latency},
-    overseer::{Around, Nobody, Overseer, Pointed, Watched},
+    overseer::{Around, Nobody, Overseer, Pointed, Snapshot, Watched},
     pace::{Pace, Took},
     person::stands_where_one_flew,
     rumble::{Shaking, felt_by_one},
@@ -127,6 +127,7 @@ pub struct Session {
     latency: Option<Latency>,
     lags: Lags,
     not_declarable: Option<ImageDescription>,
+    snapping: Snapping,
 }
 
 const OPENS_A_SCENE: &str = "laurus-scene";
@@ -181,8 +182,27 @@ fn granted(playing: &mut Playing, wish: &Wish, makes: &Makes) -> Result<Granted>
     Ok(Granted::Here)
 }
 
-fn shows_its_likenesses(stage: &Stage, renderer: &mut Renderer) {
+#[derive(Default)]
+struct Snapping {
+    asked: Option<LikenessId>,
+    taken: Option<Snapshot>,
+}
+
+impl Snapping {
+    fn hears(&mut self, likeness: &Likeness) {
+        if self.asked == Some(likeness.id) {
+            self.asked = None;
+            self.taken = Some(Snapshot {
+                size: likeness.size,
+                pixels: likeness.pixels(),
+            });
+        }
+    }
+}
+
+fn shows_its_likenesses(stage: &Stage, renderer: &mut Renderer, snapping: &mut Snapping) {
     for likeness in renderer.take_likenesses() {
+        snapping.hears(&likeness);
         stage.is_shown(likeness);
     }
 }
@@ -401,6 +421,7 @@ impl Session {
             latency: None,
             lags: Lags::default(),
             not_declarable: None,
+            snapping: Snapping::default(),
         })
     }
 
@@ -591,7 +612,7 @@ impl Session {
                     );
                 }
 
-                shows_its_likenesses(&playing.stage, &mut self.renderer);
+                shows_its_likenesses(&playing.stage, &mut self.renderer, &mut self.snapping);
                 playing
                     .stage
                     .sounds
@@ -655,6 +676,15 @@ impl Session {
         }
 
         Ok(())
+    }
+
+    pub fn closes(&mut self) {
+        self.give_up_what_is_shown();
+        self.played = None;
+    }
+
+    pub const fn take_the_snapshot(&mut self) -> Option<Snapshot> {
+        self.snapping.taken.take()
     }
 
     pub const fn is_playing(&self) -> bool {
@@ -914,6 +944,8 @@ impl Session {
 
         self.window.point_with(overseen.cursor);
 
+        let snaps = overseen.asks_for_a_snapshot;
+
         if let Some(steer) = overseen.steers {
             self.window.steer(steer);
         }
@@ -1047,7 +1079,7 @@ impl Session {
                         && !overseen.lets_the_pointer_go,
                 );
 
-                if playing.stage.is_about_to_be_saved() {
+                if playing.stage.is_about_to_be_saved() || snaps {
                     self.renderer.wants_a_likeness(SDR);
                 }
 
@@ -1143,7 +1175,12 @@ impl Session {
             let drawn = self.renderer.likeness_drawn();
 
             playing.stage.is_pictured_as(drawn);
-            shows_its_likenesses(&playing.stage, &mut self.renderer);
+
+            if snaps {
+                self.snapping.asked = drawn.or(self.snapping.asked);
+            }
+
+            shows_its_likenesses(&playing.stage, &mut self.renderer, &mut self.snapping);
         }
 
         if let (Shown::Playing(playing), Drawn::Presented) = (&mut self.shown, drawn)

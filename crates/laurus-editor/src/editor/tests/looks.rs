@@ -29,7 +29,7 @@ const NARROWER: Size = Size {
     width: 1280,
     height: 720,
 };
-const WINDOWS: [(Size, f32); 7] = [
+pub(super) const WINDOWS: [(Size, f32); 7] = [
     (NARROWER, 1.0),
     (NARROWER, 1.25),
     (NARROWER, 1.5),

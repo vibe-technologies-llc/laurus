@@ -19,7 +19,7 @@ use laurus_render::{
     Point, Spot, Thing, Timed, Told, Touched, View, What,
 };
 use laurus_runtime::{
-    Around, Bound, Folders, Game, Gpu, Opened, Overseer as _, Oversight, Pointed, Stage,
+    Around, Bound, Folders, Game, Gpu, Opened, Overseer as _, Oversight, Pointed, Stage, Template,
     Validation, Watched, without_a_window,
 };
 use laurus_scene::{Id, Lamp, Place, Value};
@@ -28,6 +28,7 @@ mod colours;
 mod decorations;
 mod dropped;
 mod exporting;
+mod hub;
 mod looks;
 mod panels;
 mod shaping;
@@ -37,7 +38,7 @@ use super::Editor;
 use crate::{
     bench::Ask,
     camera::Camera,
-    dialog::{Answer, Dialog},
+    dialog::{Answer, Beginning, Dialog},
     document::Document,
     error::Error,
     keys::{ADDS_A_BINDING, TAKES_OUT_OF_THE_PROJECT},
@@ -318,6 +319,12 @@ impl Drop for Driven {
     }
 }
 
+fn opened(driven: &Driven) -> Vec<PathBuf> {
+    let opened = driven.editor.memory.opened();
+
+    opened.iter().map(|visit| visit.path.clone()).collect()
+}
+
 fn id(word: &str) -> Id {
     Id::new(word).expect("an id")
 }
@@ -581,6 +588,7 @@ fn the_first_frame_lays_out_the_same_panes_at_every_display_scale() {
         };
 
         driven.editor = Editor::new(Messages::default(), driven.editor.bench.folders.clone());
+        driven.editor.opens(&driven.folder.join("scene.toml"));
 
         driven.frame_at(&[], size, scale);
 
@@ -621,9 +629,11 @@ fn a_project_begun_in_the_editor_opens_and_is_remembered() {
 
     let folder = driven.folder.join("walk");
 
-    driven.editor.answered(Answer::NewProject(
-        folder.to_str().expect("a path").to_owned(),
-    ));
+    driven.editor.answered(Answer::NewProject(Beginning {
+        template: Template::Walk,
+        name: "walk".to_owned(),
+        folder: folder.clone(),
+    }));
 
     let first = driven.editor.take_what_to_open().expect("a scene to open");
 
@@ -639,7 +649,7 @@ fn a_project_begun_in_the_editor_opens_and_is_remembered() {
         "walk: scenes/start.toml"
     );
     assert_eq!(
-        driven.editor.memory.opened(),
+        opened(&driven),
         [folder.clone(), driven.folder.join("scene.toml")]
     );
     assert_eq!(
@@ -788,10 +798,7 @@ fn one_stands_where_one_stood_when_the_editor_is_started_again() {
     started_again(&mut driven);
 
     assert_eq!(driven.view.position, stood.position);
-    assert_eq!(
-        driven.editor.last_open().as_deref(),
-        Some(driven.folder.join("scene.toml").as_path())
-    );
+    assert_eq!(opened(&driven), [driven.folder.join("scene.toml")]);
 }
 
 #[test]

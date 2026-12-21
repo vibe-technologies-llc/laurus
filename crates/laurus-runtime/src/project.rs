@@ -84,10 +84,28 @@ place.at = [0.0, 1.7, 4.0]
 view = {}
 "#;
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Template {
+    Empty,
+    #[default]
+    Walk,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Opened {
     pub folder: PathBuf,
     pub project: Project,
+}
+
+impl Template {
+    pub const ALL: [Self; 2] = [Self::Empty, Self::Walk];
+
+    const fn first_scene(self) -> &'static str {
+        match self {
+            Self::Empty => EMPTY,
+            Self::Walk => START,
+        }
+    }
 }
 
 pub fn making_of(project: &Project) -> Making {
@@ -154,7 +172,7 @@ impl Opened {
             .ok()
     }
 
-    pub fn begun(folder: &Path, name: &str) -> Result<Self> {
+    pub fn begun(folder: &Path, name: &str, template: Template) -> Result<Self> {
         if folder.join(FILE).exists() {
             return Err(Error::AlreadyThere {
                 path: folder.join(FILE),
@@ -175,7 +193,7 @@ impl Opened {
         }
 
         if !folder.join(FIRST_SCENE).exists() {
-            written(&folder.join(FIRST_SCENE), START.as_bytes())?;
+            written(&folder.join(FIRST_SCENE), template.first_scene().as_bytes())?;
         }
 
         opened.save()?;
@@ -274,7 +292,7 @@ mod tests {
 
     use laurus_scene::Project;
 
-    use super::{EMPTY, Opened, START, begin_a_scene, scene_asked_for};
+    use super::{EMPTY, Opened, START, Template, begin_a_scene, scene_asked_for};
     use crate::{
         error::Error,
         game::{Bound, Game},
@@ -361,7 +379,7 @@ mod tests {
         let scratch = Scratch::new("begun");
         let folder = scratch.0.join("walk");
 
-        let begun = Opened::begun(&folder, "A walk").expect("a project");
+        let begun = Opened::begun(&folder, "A walk", Template::Walk).expect("a project");
         let start = begun.first_scene().expect("a scene");
 
         assert!(start.is_file());
@@ -369,10 +387,25 @@ mod tests {
         assert_eq!(Opened::at(&folder.join("project.toml")).ok(), Some(begun));
         assert_eq!(scene_asked_for(&folder).ok(), Some(start));
         assert!(matches!(
-            Opened::begun(&folder, "Another"),
+            Opened::begun(&folder, "Another", Template::Empty),
             Err(Error::AlreadyThere { .. })
         ));
         assert_eq!(Opened::around(&scratch.0.join("scene.toml")), None);
+    }
+
+    #[test]
+    fn a_project_is_begun_from_each_template_with_its_own_first_scene() {
+        let scratch = Scratch::new("templates");
+
+        for template in Template::ALL {
+            let folder = scratch.0.join(format!("{template:?}"));
+
+            let begun = Opened::begun(&folder, "Begun", template).expect("a project");
+            let first = fs::read_to_string(begun.first_scene().expect("a scene")).expect("a file");
+
+            assert_eq!(first, template.first_scene());
+            assert!(folder.join("models/ground.glb").is_file());
+        }
     }
 
     #[test]

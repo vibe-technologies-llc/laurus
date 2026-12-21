@@ -8,7 +8,7 @@ use std::{
 use glam::DVec3;
 use laurus_color::ImageDescription;
 use laurus_render::{Aspect, Reveal, View};
-use laurus_runtime::{Folders, Opened, PrefabFiles, Stage, Volumes};
+use laurus_runtime::{Folders, Opened, PrefabFiles, Stage, Template, Volumes};
 use laurus_scene::{Id, Model, Parts, Place, Registry, Value, Written};
 use tracing::Level;
 
@@ -42,8 +42,10 @@ pub enum Ask {
     Save,
     SaveAs,
     New,
-    NewProject,
+    NewProject(Template),
     Open,
+    Close,
+    TakeOff(PathBuf),
     Export,
     Paste,
     OpenFirst,

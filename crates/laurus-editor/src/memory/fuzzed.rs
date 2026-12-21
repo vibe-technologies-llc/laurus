@@ -49,6 +49,20 @@ shares = [1.5, 0.5]
 tabs = ["entities"]
 front = 0
 "#;
+const REMEMBERED_WITH_WHEN: &str = r#"laurus = "editor"
+version = 2
+
+[[opened]]
+path = "/somewhere/walk"
+at = 1766300000
+
+[[opened]]
+path = "/somewhere/first.toml"
+
+[[opened]]
+path = "/somewhere/far"
+at = -4
+"#;
 const MEANT_TO_BE_DROPPED: &str = r#"laurus = "editor"
 version = 1
 opened = ["relative.toml", 4, "/somewhere/kept.toml"]
@@ -73,7 +87,7 @@ scene = "relative.toml"
 at = [0.0, 0.0, 0.0]
 toward = [0.0, 0.0, 1.0]
 "#;
-const WORDS: [&str; 36] = [
+const WORDS: [&str; 40] = [
     "laurus",
     "version",
     "\"editor\"",
@@ -93,6 +107,10 @@ const WORDS: [&str; 36] = [
     "move_key",
     "\"Z\"",
     "opened",
+    "[[opened]]",
+    "path",
+    "\"/somewhere/walk\"",
+    "18446744073709551615",
     "stood",
     "[[stood]]",
     "scene",
@@ -117,7 +135,7 @@ fn is_sound(memory: &Memory) -> bool {
     let is_unit = |toward: glam::Vec3| (toward.length() - 1.0).abs() < 1e-3;
 
     memory.opened().len() <= MOST_OPENED
-        && memory.opened().iter().all(|path| path.is_absolute())
+        && memory.opened().iter().all(|visit| visit.path.is_absolute())
         && memory.stood.len() <= MOST_STOOD
         && memory
             .stood
@@ -138,7 +156,11 @@ fn is_sound(memory: &Memory) -> bool {
 fn what_an_editor_remembers_in_any_text_is_read_and_written_as_the_same_or_refused() {
     let scratch = Scratch::made();
 
-    Fuzzer::of_text([REMEMBERED, MEANT_TO_BE_DROPPED], WORDS).texts(|text| {
+    Fuzzer::of_text(
+        [REMEMBERED, REMEMBERED_WITH_WHEN, MEANT_TO_BE_DROPPED],
+        WORDS,
+    )
+    .texts(|text| {
         let path = scratch.write(FILE, text.as_bytes());
 
         let read = Memory::within(scratch.folder());
