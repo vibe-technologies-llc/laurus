@@ -64,6 +64,8 @@ mod settings;
 #[cfg(target_os = "linux")]
 mod shaping;
 #[cfg(target_os = "linux")]
+mod tiling;
+#[cfg(target_os = "linux")]
 mod unsaved;
 #[cfg(target_os = "linux")]
 mod versions;

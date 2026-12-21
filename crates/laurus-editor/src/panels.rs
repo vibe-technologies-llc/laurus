@@ -10,6 +10,7 @@ pub mod packs;
 pub mod picker;
 pub mod scripts;
 pub mod shaping;
+pub mod tiling;
 pub mod touch;
 pub mod tree;
 pub mod viewport;

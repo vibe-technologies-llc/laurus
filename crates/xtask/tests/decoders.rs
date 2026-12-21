@@ -191,6 +191,7 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
         "laurus-editor/src/panels/shaping.rs",
         LeftOut(GivenByThePerson),
     ),
+    ("laurus-editor/src/panels/tiling.rs", TriedBy(PICTURES)),
     (
         "laurus-editor/src/panels/tree.rs",
         LeftOut(MadeByUsInMemory),
@@ -200,6 +201,10 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
         TriedBy(SCRIPTS_BEING_WRITTEN),
     ),
     ("laurus-editor/src/settings.rs", LeftOut(GivenByThePerson)),
+    (
+        "laurus-editor/src/tiling.rs",
+        LeftOut(CheckedByWhoeverHandsItOver),
+    ),
     ("laurus-editor/src/unsaved.rs", TriedBy(EDITOR_UNSAVED)),
     ("laurus-git/src/committing.rs", LeftOut(AnyLettersWillDo)),
     ("laurus-git/src/diff.rs", TriedBy(DIFFS)),

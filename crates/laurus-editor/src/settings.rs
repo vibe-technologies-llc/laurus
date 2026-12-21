@@ -72,7 +72,7 @@ pub const TOOLS: [(Setting, Tool, Icon, &str); 5] = [
         shortcut("shape_key", "Shape", 5.0),
         Tool::Shape,
         Icon::Terrain,
-        "\nBrushes over the terrain that is chosen",
+        "\nBrushes over the terrain or the tilemap that is chosen",
     ),
 ];
 

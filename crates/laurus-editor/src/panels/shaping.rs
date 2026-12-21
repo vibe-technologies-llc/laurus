@@ -6,6 +6,7 @@ use egui::{
 };
 use glam::{Vec2, Vec3};
 
+use super::tiling::Tilework;
 use crate::{
     bench::Bench,
     camera::Camera,
@@ -13,6 +14,7 @@ use crate::{
     look,
     panels::viewport::Sight,
     shaping::{Land, Sculpt, Shaping, Stroking, land_of},
+    tiling::tiles_are_chosen,
 };
 
 const SIDES_OF_A_RING: usize = 96;
@@ -38,12 +40,14 @@ const BRUSHES: [Key; 6] = [
 #[derive(Default)]
 pub struct Brushes {
     stroking: Option<Stroking>,
+    tiles: Tilework,
     pub hold_the_wheel: bool,
 }
 
 pub struct Pointed {
     pub at: Option<Pos2>,
     pub is_over_it: bool,
+    pub clicked: bool,
 }
 
 struct Held {
@@ -68,11 +72,11 @@ impl Held {
 
 impl Brushes {
     pub const fn are_at_work(&self) -> bool {
-        self.stroking.is_some()
+        self.stroking.is_some() || self.tiles.is_at_work()
     }
 
     pub fn hear_the_wheel(&mut self, ui: &Ui, bench: &mut Bench, is_over_it: bool) {
-        if bench.tool != Tool::Shape {
+        if bench.tool != Tool::Shape || tiles_are_chosen(bench) {
             self.hold_the_wheel = false;
 
             return;
@@ -90,6 +94,11 @@ impl Brushes {
     }
 
     pub fn let_go(&mut self, bench: &mut Bench) {
+        self.tiles.let_go(bench);
+        self.lets_go_of_the_ground(bench);
+    }
+
+    fn lets_go_of_the_ground(&mut self, bench: &mut Bench) {
         if self.stroking.take().is_some()
             && let Some(document) = &mut bench.document
         {
@@ -111,6 +120,14 @@ impl Brushes {
             return false;
         }
 
+        if tiles_are_chosen(bench) {
+            self.lets_go_of_the_ground(bench);
+
+            return self.tiles.show(ui, bench, sight, (camera, within), pointed);
+        }
+
+        self.tiles.let_go(bench);
+
         let held = Held::now(ui);
         let mut shaping = bench.shaping.held(held.inverts, held.smooths);
 
@@ -121,7 +138,7 @@ impl Brushes {
         let land = land_of(bench, sight.stage, shaping.does);
 
         match &land {
-            Err(_) => self.let_go(bench),
+            Err(_) => self.lets_go_of_the_ground(bench),
 
             Ok(land) => {
                 let met = pointed
@@ -178,7 +195,7 @@ impl Brushes {
         }
 
         if !held.down {
-            self.let_go(bench);
+            self.lets_go_of_the_ground(bench);
         }
     }
 }

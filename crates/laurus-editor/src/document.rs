@@ -1395,7 +1395,7 @@ fn tidied_scale(before: f32, after: f32) -> f32 {
     ((f64::from(after) * step).round() / step) as f32
 }
 
-fn tidied(before: &Place, after: &Place) -> Place {
+pub fn tidied(before: &Place, after: &Place) -> Place {
     let [x, y, z] = [0, 1, 2].map(|axis| tidied_metres(before.at[axis], after.at[axis]));
 
     Place {

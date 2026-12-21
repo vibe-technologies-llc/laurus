@@ -200,7 +200,7 @@ colour of its own: rank is told by lightness, weight and space, and one colour i
   each tried and turned down by the person who uses it. `TEXT`, `QUIET` and `DIM` are greys too, at lighter steps.
 - **`ACCENT` means what one has hold of and nothing else**: the edge of a chosen row, the outline in the world, a
   handle held, the ring of the keyboard's focus, the caret and what is selected of a text, what Enter does in a dialog,
-  a key being listened for, the brush, where a carried file would land. A tab, a tool that is on, a ticked box and Play
+  a key being listened for, the brush, the tiles chosen in a palette, where a carried file would land. A tab, a tool that is on, a ticked box and Play
   do not take it. It is violet (`the_accent_is_a_violet_apart_from_the_blue_of_the_z_axis`): a hue
   at least thirty degrees from the blue of `AXES`' Z, with a chroma well above any surface, so the one signal is
   never taken for a surface or for an axis; a chosen row is a lighter grey with a violet edge, since a dark violet
@@ -464,6 +464,47 @@ The Shape tool works on the terrain that is chosen, or the one a chosen `ground`
   that takes away would take all. The bar says so before the stroke.
 - **What cannot be shaped says why** (`Cannot`) in the bar, and a click still chooses: no terrain, the lowest cover, which
   lies everywhere, one more than can lie on it, a picture inside an exported game.
+
+## Painting tiles
+
+The Shape tool works on the tilemap that is chosen as it does on a terrain (`tiling.rs`, `panels/tiling.rs`; the map
+itself is `2d.md`).
+
+- **Five tools** (`Lay`), chosen by the digits as brushes are: a pencil, an eraser, a rectangle, a bucket and a picker.
+  Ctrl held turns the pencil, the rectangle and the bucket into erasing, as it turns a brush round. Alt and a click
+  picks the tile under the pointer whichever tool is held: Alt with a drag pans the flat view, and a click does not.
+- **What is painted is a `Stamp`**: one tile, or a rectangle chosen by a drag over the palette or taken from the map by
+  the picker, at most `MOST_ACROSS_A_STAMP` a side. One taken from the map keeps its empty cells and lays them as dots,
+  so it lands as it was taken. A stroke lays it in steps of its own size from where it was pressed, so a stamp dragged
+  repeats without overlapping itself; the rectangle repeats it from its first corner and the bucket from where it was
+  clicked. Every cell a drag crosses between two frames is painted, not only those it was seen over
+  (`a_stroke_paints_every_tile_it_crosses_and_is_undone_as_one`).
+- **The bucket fills the tiles alike that touch where it is clicked**, along rows and columns, and stops at any other
+  tile and at the edges of the map, which it never grows
+  (`a_bucket_fills_what_is_alike_up_to_other_tiles_and_the_edges_and_a_rectangle_fills_its_own`).
+- **The pointer meets the tilemap's own plane** (`cell_under`), not what is drawn at the pixel, so it is answered in the
+  same frame and a test needs no window. A stroke keeps the standing it began with, so a map that grows up or left under
+  it is not met a frame late where its place has moved. The cells it would lay are outlined in `ACCENT`, the map's
+  bounds faintly.
+- **A press and its drag are one deed, Escape takes it back**, as a brush's: each frame that changes something writes
+  `tiles`, and the place where the map grew up or left, under the stroke's `Hand`; a rectangle starts again each frame
+  from the map as the stroke found it. The picker writes nothing and gives the pencil back when it is let go.
+- **The palette lies in the bar of brushes**, as the terrain's sizes do, rather than in a pane or under the part in the
+  inspector: it is wanted only while the tool is in hand and beside the map it paints, and the bar already floats,
+  keeps its clicks from the view and fits every window. It shows the set in its own columns and rows, so a rectangle of
+  it is chosen by a drag, each tile `TILE_SHOWN` points with its picture on a sunk well, scrolled past
+  `SHARE_OF_THE_VIEW_A_PALETTE_TAKES` of the view's height or past its width. What is chosen is `CHOSEN` and outlined
+  in `ACCENT`, and each tile is named for tests by its number, as *Tile 5*
+  (`the_palette_shows_the_tiles_of_the_set_and_nothing_said_is_cut_short_in_any_window_at_any_scale`).
+- **Its pictures are cut from the tileset's file**, read once for its path, the time it was written, `pixels` and
+  `nearest`, shrunk to at most `MOST_TEXELS_ACROSS_A_SET` and handed to egui as one texture, each tile drawn by its share
+  of it and read nearest where the map is. What the renderer holds is compressed for the device, as is the library's
+  cooked copy, so neither is read back. A set that is not there or cannot be read says so in the bar, and painting with
+  what is picked goes on.
+- **What cannot be painted says why** (`Cannot`): tiles that cannot be read, more of them than `MOST_TILES`, a map not
+  yet standing in the world.
+- `--shapes pencil`, or erase, rectangle, fill or pick, holds a tile tool over the middle of the view in `--picture`, with
+  `--selects` naming the tilemap.
 
 ## The panels
 

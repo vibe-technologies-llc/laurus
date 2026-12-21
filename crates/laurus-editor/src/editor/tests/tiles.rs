@@ -1,0 +1,319 @@
+use std::{fs, path::Path};
+
+use egui::Pos2;
+use glam::DVec3;
+use laurus_platform::{Button, Event, Key, Modifiers, Press};
+use laurus_scene::{Tilemap, Tiles};
+
+use super::{CONTROL, Driven, button, id, looks::WINDOWS, moved};
+use crate::{
+    handles::Tool,
+    tiling::{Lay, Stamp},
+};
+
+const BEGINS_AS: &str = "1 1 2 .\n1 2 2 .\n2 . . 1\n";
+const CORNER: [f64; 3] = [0.0, 1.0, 0.0];
+const ALT: Modifiers = Modifiers {
+    control: false,
+    shift: false,
+    alt: true,
+    logo: false,
+};
+
+const FLAT_TILES: &str = "laurus = \"scene\"
+version = 1
+
+[flat]
+high = 8.0
+
+[entities.ground]
+place.at = [0.0, 1.0, 0.0]
+tilemap = { tileset = \"tiles.png\", pixels = 128, nearest = true, tiles = \"\"\"
+1 1 2 .
+1 2 2 .
+2 . . 1
+\"\"\" }
+
+[entities.view]
+place.at = [0.0, 0.0, 0.0]
+view = {}
+";
+
+impl Driven {
+    fn over_tiles(named: &str) -> Option<Self> {
+        let set = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scenes/yard/tiles.png");
+
+        let mut driven = Self::with(named, |folder| {
+            fs::copy(&set, folder.join("tiles.png")).expect("a tileset");
+            fs::write(folder.join("scene.toml"), FLAT_TILES).expect("a scene");
+        })?;
+
+        driven.editor.choose("ground").expect("a tilemap");
+        driven.editor.bench.tool = Tool::Shape;
+        driven.frame(&[]);
+        Some(driven)
+    }
+
+    fn lays(&mut self, does: Lay, stamp: Stamp) {
+        self.editor.bench.tiling.does = does;
+        self.editor.bench.tiling.stamp = stamp;
+    }
+
+    fn over_the_cell(&self, column: i64, row: i64) -> Pos2 {
+        let [x, y, z] = CORNER;
+
+        self.shown(DVec3::new(x + column as f64 + 0.5, y - row as f64 - 0.5, z))
+    }
+
+    fn lays_from(&mut self, from: [i64; 2], to: [i64; 2]) {
+        self.frame(&[moved(self.over_the_cell(from[0], from[1]))]);
+        self.frame(&[button(Button::Left, Press::Pressed)]);
+        self.frame(&[moved(self.over_the_cell(to[0], to[1]))]);
+        self.frame(&[button(Button::Left, Press::Released)]);
+        self.frame(&[]);
+    }
+
+    fn tiles(&self) -> String {
+        let tilemap = self.document().scene().entities[&id("ground")]
+            .part::<Tilemap>()
+            .expect("a tilemap");
+
+        Tiles::of(&tilemap).expect("tiles").written()
+    }
+}
+
+#[test]
+fn a_stroke_paints_every_tile_it_crosses_and_is_undone_as_one() {
+    let Some(mut driven) = Driven::over_tiles("tiles-stroke") else {
+        return;
+    };
+
+    driven.lays(Lay::Pencil, Stamp::one(Some(5)));
+    driven.lays_from([0, 2], [3, 2]);
+
+    assert_eq!(driven.tiles(), "1 1 2 .\n1 2 2 .\n5 5 5 5\n");
+    assert_eq!(driven.document().can_undo(), Some("paint tiles"));
+    assert_eq!(driven.editor.bench.foremost, Some(id("ground")));
+
+    driven.press_with_control(Key::KeyZ);
+
+    assert_eq!(driven.tiles(), BEGINS_AS);
+    assert_eq!(driven.document().can_undo(), None);
+    assert!(!driven.document().is_unsaved());
+
+    driven.frame(&[moved(driven.over_the_cell(3, 0))]);
+    driven.frame(&[button(Button::Left, Press::Pressed)]);
+    driven.frame(&[moved(driven.over_the_cell(3, 1))]);
+
+    assert_eq!(driven.tiles(), "1 1 2 5\n1 2 2 5\n2 . . 1\n");
+
+    driven.press(Key::Escape);
+    driven.frame(&[button(Button::Left, Press::Released)]);
+
+    assert_eq!(driven.tiles(), BEGINS_AS);
+    assert_eq!(driven.document().can_redo(), None);
+}
+
+#[test]
+fn erasing_writes_a_dot_and_control_turns_the_pencil_into_an_eraser() {
+    let Some(mut driven) = Driven::over_tiles("tiles-erased") else {
+        return;
+    };
+
+    driven.lays(Lay::Erase, Stamp::one(Some(5)));
+    driven.lays_from([0, 0], [1, 0]);
+
+    assert_eq!(driven.tiles(), ". . 2 .\n1 2 2 .\n2 . . 1\n");
+    assert_eq!(driven.document().can_undo(), Some("erase tiles"));
+
+    driven.lays_from([5, 5], [6, 6]);
+
+    assert_eq!(driven.tiles(), ". . 2 .\n1 2 2 .\n2 . . 1\n");
+
+    driven.lays(Lay::Pencil, Stamp::one(Some(5)));
+    driven.frame(&[Event::Modified(CONTROL)]);
+    driven.lays_from([3, 2], [3, 2]);
+    driven.frame(&[Event::Modified(Modifiers::default())]);
+
+    assert_eq!(driven.tiles(), ". . 2 .\n1 2 2 .\n2 . . .\n");
+}
+
+#[test]
+fn a_bucket_fills_what_is_alike_up_to_other_tiles_and_the_edges_and_a_rectangle_fills_its_own() {
+    let Some(mut driven) = Driven::over_tiles("tiles-filled") else {
+        return;
+    };
+
+    driven.lays(Lay::Fill, Stamp::one(Some(7)));
+    driven.lays_from([0, 0], [0, 0]);
+
+    assert_eq!(driven.tiles(), "7 7 2 .\n7 2 2 .\n2 . . 1\n");
+    assert_eq!(driven.document().can_undo(), Some("fill tiles"));
+
+    driven.lays(Lay::Fill, Stamp::one(Some(4)));
+    driven.lays_from([3, 0], [2, 2]);
+
+    assert_eq!(driven.tiles(), "7 7 2 4\n7 2 2 4\n2 . . 1\n");
+
+    driven.lays(Lay::Rectangle, Stamp::one(Some(5)));
+    driven.lays_from([1, 2], [2, 1]);
+
+    assert_eq!(driven.tiles(), "7 7 2 4\n7 5 5 4\n2 5 5 1\n");
+    assert_eq!(driven.document().can_undo(), Some("fill a rectangle"));
+
+    driven.press_with_control(Key::KeyZ);
+
+    assert_eq!(driven.tiles(), "7 7 2 4\n7 2 2 4\n2 . . 1\n");
+}
+
+#[test]
+fn a_pick_takes_the_tile_under_the_pointer_and_a_drag_takes_a_stamp() {
+    let Some(mut driven) = Driven::over_tiles("tiles-picked") else {
+        return;
+    };
+
+    driven.lays(Lay::Pick, Stamp::one(Some(5)));
+    driven.lays_from([2, 0], [2, 0]);
+
+    assert_eq!(driven.editor.bench.tiling.stamp, Stamp::one(Some(2)));
+    assert_eq!(driven.editor.bench.tiling.does, Lay::Pencil);
+
+    driven.lays(Lay::Pick, Stamp::one(Some(5)));
+    driven.lays_from([0, 0], [1, 1]);
+
+    let stamp = driven.editor.bench.tiling.stamp.clone();
+
+    assert_eq!(stamp.size(), [2, 2]);
+    assert_eq!(
+        [[0, 0], [1, 0], [0, 1], [1, 1]].map(|at| stamp.at(at)),
+        [Some(1), Some(1), Some(1), Some(2)]
+    );
+
+    let at = driven.over_the_cell(3, 2);
+
+    driven.frame(&[moved(at), Event::Modified(ALT)]);
+    driven.frame(&[button(Button::Left, Press::Pressed)]);
+    driven.frame(&[button(Button::Left, Press::Released)]);
+    driven.frame(&[Event::Modified(Modifiers::default())]);
+
+    assert_eq!(driven.editor.bench.tiling.stamp, Stamp::one(Some(1)));
+    assert_eq!(driven.tiles(), BEGINS_AS);
+    assert_eq!(driven.document().can_undo(), None);
+    assert_eq!(driven.editor.bench.foremost, Some(id("ground")));
+}
+
+#[test]
+fn a_stamp_chosen_from_the_palette_lands_whole() {
+    let Some(mut driven) = Driven::over_tiles("tiles-stamped") else {
+        return;
+    };
+
+    let (Some(first), Some(last)) = (driven.finds("Tile 0"), driven.finds("Tile 5")) else {
+        panic!("the palette is not among {:?}", driven.said());
+    };
+
+    driven.lays(Lay::Erase, Stamp::one(Some(7)));
+    driven.drag(first, last);
+
+    assert_eq!(
+        driven.editor.bench.tiling.stamp,
+        Stamp::of_the_set(4, [0, 0], [1, 1])
+    );
+    assert_eq!(driven.editor.bench.tiling.does, Lay::Pencil);
+
+    driven.lays_from([1, 1], [1, 1]);
+
+    assert_eq!(driven.tiles(), "1 1 2 .\n1 0 1 .\n2 4 5 1\n");
+    assert_eq!(driven.document().can_undo(), Some("paint tiles"));
+}
+
+#[test]
+fn painting_past_the_top_and_left_grows_the_map_and_moves_its_place_so_nothing_painted_moves() {
+    let Some(mut driven) = Driven::over_tiles("tiles-grown") else {
+        return;
+    };
+
+    driven.lays(Lay::Pencil, Stamp::one(Some(5)));
+    driven.lays_from([-1, -1], [-1, -1]);
+
+    assert_eq!(
+        driven.tiles(),
+        "5 . . . .\n. 1 1 2 .\n. 1 2 2 .\n. 2 . . 1\n"
+    );
+    assert_eq!(driven.place("ground").at, [-1.0, 2.0, 0.0]);
+
+    driven.frame(&[]);
+
+    assert_eq!(
+        driven
+            .stage
+            .standing_of(&id("ground"))
+            .map(|ground| ground.at),
+        Some(DVec3::new(-1.0, 2.0, 0.0))
+    );
+
+    driven.lays_from([4, 3], [4, 3]);
+
+    assert_eq!(
+        driven.tiles(),
+        "5 . . . . .\n. 1 1 2 . .\n. 1 2 2 . .\n. 2 . . 1 .\n. . . . . 5\n"
+    );
+    assert_eq!(driven.place("ground").at, [-1.0, 2.0, 0.0]);
+
+    driven.press_with_control(Key::KeyZ);
+    driven.press_with_control(Key::KeyZ);
+
+    assert_eq!(driven.tiles(), BEGINS_AS);
+    assert_eq!(driven.place("ground").at, CORNER);
+}
+
+#[test]
+fn tiles_painted_and_saved_are_read_again_as_they_were_left() {
+    let Some(mut driven) = Driven::over_tiles("tiles-saved") else {
+        return;
+    };
+
+    driven.lays(Lay::Pencil, Stamp::of_the_set(4, [2, 0], [3, 0]));
+    driven.lays_from([-2, 0], [-1, 0]);
+
+    let painted = driven.tiles();
+    let place = driven.place("ground");
+
+    driven.press_with_control(Key::KeyS);
+
+    assert!(!driven.document().is_unsaved());
+
+    driven.opens(&driven.folder.join("scene.toml"));
+
+    assert_eq!(painted, "2 3 1 1 2 .\n. . 1 2 2 .\n. . 2 . . 1\n");
+    assert_eq!(driven.tiles(), painted);
+    assert_eq!(driven.place("ground"), place);
+    assert_eq!(place.at, [-2.0, 1.0, 0.0]);
+}
+
+#[test]
+fn the_palette_shows_the_tiles_of_the_set_and_nothing_said_is_cut_short_in_any_window_at_any_scale()
+{
+    let Some(mut driven) = Driven::over_tiles("tiles-cut-short") else {
+        return;
+    };
+
+    driven.lays(Lay::Pencil, Stamp::one(Some(6)));
+
+    for (size, scale) in WINDOWS {
+        driven.frame_at(&[], size, scale);
+        driven.frame_at(&[], size, scale);
+
+        let cut_short = &driven.editor.face.cut_short;
+
+        assert!(
+            driven.finds("Tile 0").is_some() && driven.finds("Tile 6").is_some(),
+            "{:?} at {size:?} times {scale}",
+            driven.said()
+        );
+        assert!(
+            cut_short.is_empty(),
+            "{cut_short:?} at {size:?} times {scale}"
+        );
+    }
+}

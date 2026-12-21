@@ -39,11 +39,12 @@ use crate::{
     memory::Memory,
     panels::{
         graph::shown_as,
-        shaping as brushes,
+        shaping as brushes, tiling as tiles,
         viewport::{Sight, pointed_out},
     },
     settings::{Settings, TOOLS},
-    shaping::Sculpt,
+    shaping::Wielded,
+    tiling::tiles_are_chosen,
     unsaved::Unsaved,
     versions::Done,
 };
@@ -259,11 +260,14 @@ impl Editor {
         }
     }
 
-    pub const fn holds_a_brush(&mut self, sculpt: Option<Sculpt>) {
-        if let Some(sculpt) = sculpt {
-            self.bench.tool = Tool::Shape;
-            self.bench.shaping.does = sculpt;
+    pub const fn holds_a_brush(&mut self, wielded: Option<Wielded>) {
+        match wielded {
+            Some(Wielded::Ground(sculpt)) => self.bench.shaping.does = sculpt,
+            Some(Wielded::Tiles(lay)) => self.bench.tiling.does = lay,
+            None => return,
         }
+
+        self.bench.tool = Tool::Shape;
     }
 
     pub fn take_what_to_open(&mut self) -> Option<PathBuf> {
@@ -1622,7 +1626,9 @@ fn shortcuts(ui: &Ui, bench: &mut Bench, types: bool) {
         bench.in_its_own_axes = !bench.in_its_own_axes;
     }
 
-    if bench.tool == Tool::Shape {
+    if bench.tool == Tool::Shape && tiles_are_chosen(bench) {
+        tiles::shortcuts(bench, |key| pressed(Modifiers::NONE, key));
+    } else if bench.tool == Tool::Shape {
         brushes::shortcuts(bench, |key, with_shift| {
             let held = if with_shift {
                 Modifiers::SHIFT

@@ -9,7 +9,7 @@ use laurus_render::Aspect;
 use crate::{
     dock::Pane,
     error::{Error, Result},
-    shaping::Sculpt,
+    shaping::Wielded,
 };
 
 const SCENES: &str = "scenes";
@@ -33,10 +33,10 @@ With --picture no window is opened: the editor is drawn once, as it would show t
 scene, and written into the file. With --selects an entity of it is selected first,
 with --shows the view shows one aspect of the picture: colour, normals and so on, and
 with --shapes a brush is held over the middle of it: raise, lower, smooth, flatten,
-paint or unpaint. With --pane a pane is brought to the front: entities, view, scripts,
-parts, files, git, messages, costs or graph, with --script a script beside the scene, in
-the project or among the sources is open in the scripts pane, and with --plays the scene
-has played for a second.
+paint or unpaint over a terrain, pencil, erase, rectangle, fill or pick over a tilemap.
+With --pane a pane is brought to the front: entities, view, scripts, parts, files, git,
+messages, costs or graph, with --script a script beside the scene, in the project or among
+the sources is open in the scripts pane, and with --plays the scene has played for a second.
 With --peeks the graph pane is in front and the view shows one picture of the frame as it
 was right after the pass that wrote it, named as that pane names it: surface.diffuse.
 With --picks the picker of one of the colours the selected entity has is open: panel.colour.
@@ -65,7 +65,7 @@ pub enum Does {
 pub struct Stands {
     pub selects: Option<String>,
     pub shows: Option<Aspect>,
-    pub shapes: Option<Sculpt>,
+    pub shapes: Option<Wielded>,
     pub pane: Option<Pane>,
     pub peeks: Option<String>,
     pub picks: Option<String>,
@@ -171,7 +171,7 @@ impl Asked {
                     let asked = value()?;
 
                     stands.shapes =
-                        Some(Sculpt::named(&asked).ok_or(Error::NoSuchBrush { word: asked })?);
+                        Some(Wielded::named(&asked).ok_or(Error::NoSuchBrush { word: asked })?);
                 }
 
                 "--pane" => {
@@ -248,7 +248,7 @@ mod tests {
     use crate::{
         dock::Pane,
         error::{Error, Result},
-        shaping::Sculpt,
+        shaping::{Sculpt, Wielded},
     };
 
     fn asked(line: &str) -> Result<Asked> {
@@ -277,7 +277,7 @@ mod tests {
                 stands: Stands {
                     selects: Some("lamp".to_owned()),
                     shows: Some(Aspect::Normals),
-                    shapes: Some(Sculpt::Paint),
+                    shapes: Some(Wielded::Ground(Sculpt::Paint)),
                     pane: Some(Pane::Graph),
                     peeks: Some("surface.diffuse".to_owned()),
                     picks: Some("panel.colour".to_owned()),

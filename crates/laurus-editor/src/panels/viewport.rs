@@ -434,6 +434,7 @@ impl Viewport {
         let pointed = PointedAt {
             at: pointer,
             is_over_it: response.hovered(),
+            clicked: response.clicked(),
         };
         let shapes = self
             .brushes

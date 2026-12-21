@@ -27,6 +27,7 @@ use crate::{
     panels::beside::{Keeps, Made, beside},
     scripts::Scripts,
     shaping::Shaping,
+    tiling::Tiling,
     versions::Versions,
 };
 
@@ -96,6 +97,7 @@ pub struct Bench {
     pub tool: Tool,
     pub tool_keys: [egui::Key; 5],
     pub shaping: Shaping,
+    pub tiling: Tiling,
     pub orbit: [f32; 2],
     pub in_its_own_axes: bool,
     pub messages: Messages,
@@ -146,6 +148,7 @@ impl Bench {
             tool: Tool::default(),
             tool_keys: crate::memory::Memory::default().tool_keys(),
             shaping: Shaping::default(),
+            tiling: Tiling::default(),
             orbit: [1.0; 2],
             in_its_own_axes: false,
             messages,

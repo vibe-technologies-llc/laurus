@@ -9,7 +9,7 @@ use std::{
 use glam::{DVec3, Vec2, Vec3};
 use laurus_asset::{Brush, Does, Ground, MOST_LAID_OVER, Stroke, files};
 use laurus_runtime::Stage;
-use laurus_scene::{Ground as Cover, Id, Part, Standing, Strewn, Terrain, Written};
+use laurus_scene::{Ground as Cover, Id, MOST_TILES, Part, Standing, Strewn, Terrain, Written};
 
 use crate::{
     bench::Bench,
@@ -17,6 +17,7 @@ use crate::{
     document::{Document, Hand, called_after},
     error::{Error, Result},
     glyph::Icon,
+    tiling::Lay,
 };
 
 const PAINTED: &str = "painted";
@@ -39,6 +40,12 @@ pub enum Sculpt {
     Unpaint,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Wielded {
+    Ground(Sculpt),
+    Tiles(Lay),
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Shaping {
     pub does: Sculpt,
@@ -56,9 +63,19 @@ pub enum Cannot {
     PaintsTheGroundItself,
     LiesUnderAll,
     LiesOverTooMany,
-    IsNotThere { file: String },
-    IsInAPack { file: String },
+    IsNotThere {
+        file: String,
+    },
+    IsInAPack {
+        file: String,
+    },
     IsNotHereYet,
+    HoldsNoTile {
+        row: usize,
+        column: usize,
+        word: String,
+    },
+    HoldsTooManyTiles,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -148,6 +165,14 @@ impl Sculpt {
     }
 }
 
+impl Wielded {
+    pub fn named(word: &str) -> Option<Self> {
+        Sculpt::named(word)
+            .map(Self::Ground)
+            .or_else(|| Lay::named(word).map(Self::Tiles))
+    }
+}
+
 impl Default for Shaping {
     fn default() -> Self {
         Self {
@@ -211,10 +236,12 @@ impl Shaping {
 impl fmt::Display for Cannot {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::NothingIsChosen => formatter.write_str("Choose a terrain to shape it"),
+            Self::NothingIsChosen => {
+                formatter.write_str("Choose a terrain or a tilemap to shape it")
+            }
 
             Self::IsNoTerrain => formatter.write_str(
-                "What is chosen is no terrain, nor a cover of one or anything strewn over one",
+                "What is chosen is no terrain or tilemap, nor a cover of a terrain or anything strewn over one",
             ),
 
             Self::HasNoHeights => {
@@ -244,7 +271,17 @@ impl fmt::Display for Cannot {
                 "{file} is inside an exported game, which cannot be written to"
             ),
 
-            Self::IsNotHereYet => formatter.write_str("The ground is on its way"),
+            Self::IsNotHereYet => formatter.write_str("What is chosen is on its way"),
+
+            Self::HoldsNoTile { row, column, word } => write!(
+                formatter,
+                "{word} in row {row} of the tiles, column {column}, is no tile, so they cannot be painted"
+            ),
+
+            Self::HoldsTooManyTiles => write!(
+                formatter,
+                "The tilemap holds more than {MOST_TILES} tiles, so they cannot be painted"
+            ),
         }
     }
 }

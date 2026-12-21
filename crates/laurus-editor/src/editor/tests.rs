@@ -39,6 +39,7 @@ mod packs;
 mod panels;
 mod scripts;
 mod shaping;
+mod tiles;
 mod touch;
 
 use super::Editor;

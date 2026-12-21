@@ -22,7 +22,9 @@ pub enum Error {
     NoSuchKey { word: String },
     #[error("{word} is not an aspect of the picture; laurus aspects lists them")]
     NoSuchAspect { word: String },
-    #[error("{word} is not a brush: raise, lower, smooth, flatten, paint or unpaint")]
+    #[error(
+        "{word} is not a brush: raise, lower, smooth, flatten, paint, unpaint, pencil, erase, rectangle, fill or pick"
+    )]
     NoSuchBrush { word: String },
     #[error("no pass of a frame of it writes {word}, or it is no picture")]
     NoSuchPicture { word: String },

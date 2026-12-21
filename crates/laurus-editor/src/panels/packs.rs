@@ -127,11 +127,11 @@ fn listed(bench: &Bench) -> Vec<Listed> {
     all
 }
 
-fn shrunk(picture: &Picture) -> ColorImage {
+pub fn shrunk(picture: &Picture, most_across: u32) -> ColorImage {
     let step = picture
         .width
         .max(picture.height)
-        .div_ceil(MOST_TEXELS_ACROSS)
+        .div_ceil(most_across.max(1))
         .max(1);
     let [width, height] = [picture.width, picture.height].map(|side| side.div_ceil(step));
 
@@ -180,7 +180,7 @@ fn picture_of(ui: &Ui, pack: &Path, file: &str) -> Option<TextureHandle> {
 
     Some(ui.ctx().load_texture(
         format!("pack {}", pack.display()),
-        shrunk(&picture),
+        shrunk(&picture, MOST_TEXELS_ACROSS),
         TextureOptions::LINEAR,
     ))
 }
