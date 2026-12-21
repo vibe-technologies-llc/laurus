@@ -12,6 +12,7 @@ pub enum Hook {
     Joins,
     Leaves,
     Ends,
+    TurnsTo,
 }
 
 const SECONDS: &[(&str, Takes)] = &[("seconds", Takes::Number)];
@@ -19,7 +20,7 @@ const OTHER: &[(&str, Takes)] = &[("other", Takes::Entity)];
 const PLAYER: &[(&str, Takes)] = &[("player", Takes::Number)];
 
 impl Hook {
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::Begins,
         Self::ComesBack,
         Self::EachFrame,
@@ -30,6 +31,7 @@ impl Hook {
         Self::Joins,
         Self::Leaves,
         Self::Ends,
+        Self::TurnsTo,
     ];
 
     pub const fn name(self) -> &'static str {
@@ -44,6 +46,7 @@ impl Hook {
             Self::Joins => "joins",
             Self::Leaves => "leaves",
             Self::Ends => "ends",
+            Self::TurnsTo => "turns_to",
         }
     }
 
@@ -55,6 +58,7 @@ impl Hook {
             Self::Told => &[("what", Takes::Text), ("with_it", Takes::Anything)],
             Self::Joins | Self::Leaves => PLAYER,
             Self::Ends => &[("video", Takes::Entity)],
+            Self::TurnsTo => &[("state", Takes::Text)],
         }
     }
 
@@ -90,6 +94,10 @@ impl Hook {
             Self::Ends => {
                 "Called when a video ends, is stopped or is taken away, with that video; one that loops never ends."
             }
+
+            Self::TurnsTo => {
+                "Called when the entity's mind turns to another state, with the name of that state."
+            }
         }
     }
 
@@ -119,6 +127,7 @@ impl Hook {
             Self::Joins => "fn joins(player) {\n    print(`player ${player} joins`);\n}",
             Self::Leaves => "fn leaves(player) {\n    print(`player ${player} leaves`);\n}",
             Self::Ends => "fn ends(video) {\n    print(`${video.id} is over`);\n}",
+            Self::TurnsTo => "fn turns_to(state) {\n    print(`now it ${state}`);\n}",
         }
     }
 

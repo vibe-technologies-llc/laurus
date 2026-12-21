@@ -42,6 +42,8 @@ mod latency;
 #[cfg(target_os = "linux")]
 mod making;
 #[cfg(target_os = "linux")]
+mod minds;
+#[cfg(target_os = "linux")]
 mod models;
 mod motion;
 #[cfg(target_os = "linux")]
@@ -142,6 +144,7 @@ pub use crate::{
     interface::{Chosen, Pointing, Strokes, Unseen},
     latency::{Lags, Latency},
     making::{hills_into, plant_into},
+    minds::{Intent, Mind, Turn},
     models::Named,
     motion::{
         ACROSS, ALONG, Clause, Compared, Condition, FLAG, Gait, Graphed, Grip, Motion, NUMBER,

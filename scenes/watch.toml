@@ -1,0 +1,171 @@
+laurus = "scene"
+version = 1
+
+[sky]
+sun_height = 42.0
+sun_bearing = 150.0
+
+[entities.ground]
+place.at = [0.0, -0.25, 0.0]
+model.file = "models/ground.glb"
+solid.size = [40.0, 0.5, 40.0]
+
+[entities.wall-1]
+place = { at = [0.0, 1.0, -9.0], scale = 2.0 }
+model.file = "models/box.glb"
+solid = {}
+
+[entities.wall-2]
+place = { at = [0.0, 1.0, -7.0], scale = 2.0 }
+model.file = "models/box.glb"
+solid = {}
+
+[entities.wall-3]
+place = { at = [0.0, 1.0, -1.0], scale = 2.0 }
+model.file = "models/box.glb"
+solid = {}
+
+[entities.wall-4]
+place = { at = [0.0, 1.0, 1.0], scale = 2.0 }
+model.file = "models/box.glb"
+solid = {}
+
+[entities.wall-5]
+place = { at = [0.0, 1.0, 7.0], scale = 2.0 }
+model.file = "models/box.glb"
+solid = {}
+
+[entities.wall-6]
+place = { at = [0.0, 1.0, 9.0], scale = 2.0 }
+model.file = "models/box.glb"
+solid = {}
+
+[entities.post-1]
+place.at = [-6.0, 0.0, -14.0]
+
+[entities.post-2]
+place.at = [-16.0, 0.0, -14.0]
+
+[entities.post-3]
+place.at = [-16.0, 0.0, 14.0]
+
+[entities.post-4]
+place.at = [-6.0, 0.0, 14.0]
+
+[entities.patrol]
+place = { at = [-6.0, 0.02, -10.0], bearing = 180.0 }
+model.file = "models/figure.glb"
+motion.clip = "paces"
+walker = {}
+mind = {}
+
+[entities.patrol-paces]
+parent = "patrol"
+space = { name = "paces", x = "going_along" }
+
+[entities.patrol-stands]
+parent = "patrol"
+gait = { of = "paces", clip = "stand" }
+
+[entities.patrol-walks]
+parent = "patrol"
+gait = { of = "paces", clip = "walk", x = 1.4 }
+
+[entities.patrol-to-1]
+parent = "patrol"
+intent = { name = "to-1", does = "go", at = "post-1", speed = 1.2, then = "at-1", begins = true }
+
+[entities.patrol-at-1]
+parent = "patrol"
+intent = { name = "at-1", lasts = 1.5, then = "to-2" }
+
+[entities.patrol-to-2]
+parent = "patrol"
+intent = { name = "to-2", does = "go", at = "post-2", speed = 1.2, then = "at-2" }
+
+[entities.patrol-at-2]
+parent = "patrol"
+intent = { name = "at-2", lasts = 1.5, then = "to-3" }
+
+[entities.patrol-to-3]
+parent = "patrol"
+intent = { name = "to-3", does = "go", at = "post-3", speed = 1.2, then = "at-3" }
+
+[entities.patrol-at-3]
+parent = "patrol"
+intent = { name = "at-3", lasts = 1.5, then = "to-4" }
+
+[entities.patrol-to-4]
+parent = "patrol"
+intent = { name = "to-4", does = "go", at = "post-4", speed = 1.2, then = "at-4" }
+
+[entities.patrol-at-4]
+parent = "patrol"
+intent = { name = "at-4", lasts = 1.5, then = "to-1" }
+
+[entities.guard]
+place = { at = [6.0, 0.02, 4.0], bearing = -90.0 }
+model.file = "models/figure.glb"
+motion.clip = "paces"
+walker = {}
+mind = { watches = "stranger", sight = 12.0 }
+
+[entities.guard-paces]
+parent = "guard"
+space = { name = "paces", x = "going_along" }
+
+[entities.guard-stands]
+parent = "guard"
+gait = { of = "paces", clip = "stand" }
+
+[entities.guard-walks]
+parent = "guard"
+gait = { of = "paces", clip = "walk", x = 1.4 }
+
+[entities.guard-watches]
+parent = "guard"
+intent = { name = "watches", begins = true }
+
+[entities.guard-chases]
+parent = "guard"
+intent = { name = "chases", does = "follow", within = 1.5, speed = 1.2 }
+
+[entities.guard-returns]
+parent = "guard"
+intent = { name = "returns", does = "go", to = [6.0, 0.0, 4.0], then = "faces" }
+
+[entities.guard-faces]
+parent = "guard"
+intent = { name = "faces", does = "look", to = [0.0, 0.0, 4.0], lasts = 1.0, then = "watches" }
+
+[entities.guard-spots]
+parent = "guard"
+turn = { to = "chases", when = "sees" }
+
+[entities.guard-loses]
+parent = "guard"
+turn = { from = "chases", to = "returns", when = "unseen > 2" }
+
+[entities.stranger]
+place = { at = [-12.0, 0.02, -4.0], bearing = 90.0 }
+model.file = "models/figure.glb"
+motion.clip = "paces"
+walker = {}
+navigates = {}
+script.file = "scripts/crosses.rhai"
+
+[entities.stranger-paces]
+parent = "stranger"
+space = { name = "paces", x = "going_along" }
+
+[entities.stranger-stands]
+parent = "stranger"
+gait = { of = "paces", clip = "stand" }
+
+[entities.stranger-walks]
+parent = "stranger"
+gait = { of = "paces", clip = "walk", x = 1.4 }
+
+[entities.view]
+place = { at = [0.0, 16.0, 24.0], pitch = -34.0 }
+view = {}

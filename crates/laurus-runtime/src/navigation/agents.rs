@@ -169,7 +169,7 @@ impl Heading {
     }
 }
 
-fn turned_toward(bearing: f32, velocity: DVec2, seconds: f64) -> f32 {
+pub(crate) fn turned_toward(bearing: f32, velocity: DVec2, seconds: f64) -> f32 {
     if velocity.length() < LEAST_SPEED_TURNED_TO {
         return bearing;
     }

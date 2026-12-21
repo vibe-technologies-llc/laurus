@@ -1,0 +1,52 @@
+use laurus_scene::Kind;
+
+pub const WAITS: &str = "wait";
+pub const GOES: &str = "go";
+pub const FOLLOWS: &str = "follow";
+pub const FLEES: &str = "flee";
+pub const WANDERS: &str = "wander";
+pub const LOOKS: &str = "look";
+pub const MOST_SECONDS: f64 = 1e9;
+
+const DOINGS: [&str; 6] = [WAITS, GOES, FOLLOWS, FLEES, WANDERS, LOOKS];
+const METRES: Kind = Kind::number(0.0, 1000.0, "m");
+const SECONDS: Kind = Kind::number(0.0, MOST_SECONDS, "s");
+const HIGHEST_RANK: f64 = 1e6;
+
+laurus_scene::part! {
+    "mind" => Mind says "Gives a walker a mind of states that sends it about by what it sees, hears and has done." {
+        state: String = String::new(), Kind::Text, "The state it is in, by its intent's name, or none to begin.";
+        seconds: f64 = 0.0, SECONDS, "How long it has been in its state, in seconds.";
+        watches: String = String::new(), Kind::Entity, "Whom it watches, or whoever plays where none is named.";
+        sight: f32 = 15.0, METRES, "How far it sees, in metres.";
+        view: f32 = 120.0, Kind::number(0.0, 360.0, "°"), "How wide it sees, in degrees across.";
+        seen_at: Option<[f64; 3]> = None, Kind::Place, "Where the one it watches was last seen.";
+        unseen: f64 = 0.0, SECONDS, "How long the one it watches has gone unseen, in seconds.";
+        heard: String = String::new(), Kind::Text, "A word it was told, heeded at its next step.";
+    }
+}
+
+laurus_scene::part! {
+    "intent" => Intent says "One state of the mind above it, and what the walker does while in it." {
+        name: String = String::new(), Kind::Text, "The name of the state.";
+        does: String = WAITS.to_owned(), Kind::OneOf(&DOINGS), "What the walker does while in it.";
+        at: String = String::new(), Kind::Entity, "Whom it is done toward, else the place below, else the one watched.";
+        to: Option<[f64; 3]> = None, Kind::Place, "Where it is done toward where no one is named.";
+        within: f32 = 0.5, METRES, "How near counts as there, in metres.";
+        reach: f32 = 8.0, METRES, "How far it wanders or flees, in metres.";
+        speed: f32 = 1.4, Kind::number(0.0, 100.0, "m/s"), "How fast it goes, in metres a second.";
+        lasts: Option<f32> = None, Kind::number(0.0, 1e6, "s"), "How long it lasts before it is done, in seconds, or until done of itself.";
+        then: String = String::new(), Kind::Text, "The state it turns to once it is done.";
+        plays: String = String::new(), Kind::Text, "A clip played over the model as it is entered.";
+        begins: bool = false, Kind::Flag, "Whether the mind begins in it.";
+    }
+}
+
+laurus_scene::part! {
+    "turn" => Turn says "Leads the mind above it from one state to another when its condition holds." {
+        from: String = String::new(), Kind::Text, "The state it leads from, or any where none is named.";
+        to: String = String::new(), Kind::Text, "The state it leads to.";
+        when: String = String::new(), Kind::Text, "The condition that takes it, as a way's is written.";
+        rank: i32 = 0, Kind::number(-HIGHEST_RANK, HIGHEST_RANK, ""), "Which is asked first among turns that could be taken, the lowest first.";
+    }
+}

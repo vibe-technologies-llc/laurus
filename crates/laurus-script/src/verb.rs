@@ -54,6 +54,7 @@ pub enum Refuses {
     NoSuchCurve,
     NoSuchValue,
     NoSuchClip,
+    NoSuchState,
 }
 
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
@@ -106,6 +107,8 @@ pub enum Refusal {
     NoSuchValue { name: String },
     #[error("its flipbook has no clip called {name}, or its clips make no sense")]
     NoSuchClip { name: String },
+    #[error("its mind has no state called {name}")]
+    NoSuchState { name: String },
 }
 
 #[derive(Clone, Copy)]
@@ -222,6 +225,7 @@ impl fmt::Display for Refuses {
             Self::NoSuchCurve => "when the curve is none of linear, in, out and in-out",
             Self::NoSuchValue => "when nothing below the entity is a value of that name",
             Self::NoSuchClip => "when the entity's flipbook has no clip of that name",
+            Self::NoSuchState => "when nothing below the entity's mind is an intent of that name",
         })
     }
 }
@@ -253,6 +257,7 @@ impl Refusal {
             Self::NoSuchCurve { .. } => Refuses::NoSuchCurve,
             Self::NoSuchValue { .. } => Refuses::NoSuchValue,
             Self::NoSuchClip { .. } => Refuses::NoSuchClip,
+            Self::NoSuchState { .. } => Refuses::NoSuchState,
         })
     }
 }

@@ -88,7 +88,18 @@ pub const VERBS: &[Verb] = &[
     },
 ];
 
-fn feet_of(world: &World, walker: Entity) -> DVec3 {
+pub(crate) fn reaches(world: &World, walker: Entity, from: DVec3, to: DVec3) -> bool {
+    let Some(kind) = world.get::<Walker>(walker).map(Kind::of) else {
+        return false;
+    };
+
+    world
+        .resource::<Navigation>()
+        .mesh_of(&kind)
+        .is_some_and(|mesh| mesh.way(from, to).is_ok())
+}
+
+pub(crate) fn feet_of(world: &World, walker: Entity) -> DVec3 {
     truly_standing(
         walker,
         |entity| world.get::<Place>(entity).cloned(),

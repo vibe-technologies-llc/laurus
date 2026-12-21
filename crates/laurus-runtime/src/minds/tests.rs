@@ -1,0 +1,547 @@
+use std::time::Duration;
+
+use bevy_ecs::entity::Entity;
+use glam::DVec3;
+use laurus_scene::{Clock, Id, Known, Place, Scene};
+use laurus_script::{Faults, Said, Scripts, script_keeps_the};
+use toml::Table;
+
+use super::Mind;
+use crate::{
+    game::Game,
+    regions::with_the_regions,
+    saves::{changes_in, comes_back_in, names_what_has_none, section_of},
+};
+
+const A_SIXTIETH: Duration = Duration::from_nanos(1_000_000_000 / 60 + 1);
+const STEPS_A_SECOND: u64 = 60;
+
+const A_YARD: &str = r#"
+laurus = "scene"
+version = 1
+
+[entities.floor]
+place.at = [0.0, -0.5, 0.0]
+solid.size = [40.0, 1.0, 40.0]
+"#;
+
+const A_PATROL: &str = r#"
+[entities.post-1]
+place.at = [-4.0, 0.0, -4.0]
+
+[entities.post-2]
+place.at = [4.0, 0.0, -4.0]
+
+[entities.post-3]
+place.at = [4.0, 0.0, 4.0]
+
+[entities.patrol]
+place.at = [-4.0, 0.02, 2.0]
+walker = {}
+mind = {}
+
+[entities.patrol-1]
+parent = "patrol"
+intent = { name = "to-1", does = "go", at = "post-1", then = "to-2", begins = true }
+
+[entities.patrol-2]
+parent = "patrol"
+intent = { name = "to-2", does = "go", at = "post-2", then = "to-3" }
+
+[entities.patrol-3]
+parent = "patrol"
+intent = { name = "to-3", does = "go", at = "post-3", then = "to-1" }
+"#;
+
+const A_GUARD: &str = r#"
+[entities.wall]
+place.at = [0.0, 1.0, -11.0]
+solid.size = [8.0, 2.0, 1.0]
+
+[entities.guard]
+place.at = [0.0, 0.02, 0.0]
+walker = {}
+mind = { watches = "intruder", sight = 12.0 }
+
+[entities.guard-watches]
+parent = "guard"
+intent = { name = "watches", begins = true }
+
+[entities.guard-chases]
+parent = "guard"
+intent = { name = "chases", does = "follow", within = 1.5, speed = 2.5 }
+
+[entities.guard-returns]
+parent = "guard"
+intent = { name = "returns", does = "go", to = [0.0, 0.0, 0.0], then = "watches" }
+
+[entities.guard-spots]
+parent = "guard"
+turn = { to = "chases", when = "sees" }
+
+[entities.guard-loses]
+parent = "guard"
+turn = { from = "chases", to = "returns", when = "unseen > 1.5" }
+"#;
+
+const AN_INTRUDER_BEHIND: &str = r#"
+[entities.intruder]
+place.at = [0.0, 0.02, 6.0]
+walker = {}
+"#;
+
+const AN_INTRUDER_CROSSING: &str = r#"
+[entities.intruder]
+place.at = [8.0, 0.02, -6.0]
+walker = {}
+navigates = { to = [-8.0, 0.0, -6.0], speed = 1.0 }
+"#;
+
+const A_DEER: &str = r#"
+[entities.deer]
+place.at = [0.0, 0.02, 0.0]
+walker = {}
+mind = { watches = "wolf" }
+
+[entities.deer-grazes]
+parent = "deer"
+intent = { name = "grazes", does = "wander", reach = 3.0, to = [0.0, 0.0, 0.0], begins = true }
+
+[entities.deer-flees]
+parent = "deer"
+intent = { name = "flees", does = "flee", at = "wolf", reach = 8.0, speed = 3.0, then = "looks" }
+
+[entities.deer-looks]
+parent = "deer"
+intent = { name = "looks", does = "look", at = "wolf", lasts = 1.5, then = "grazes" }
+
+[entities.deer-startles]
+parent = "deer"
+turn = { from = "grazes", to = "flees", when = "distance < 5" }
+
+[entities.wolf]
+place.at = [0.0, 0.02, 14.0]
+walker = {}
+"#;
+
+const A_SENTRY: &str = r#"
+[entities.sentry]
+place.at = [0.0, 0.02, 0.0]
+walker = {}
+mind = {}
+script.file = "sentry.rhai"
+
+[entities.sentry-rests]
+parent = "sentry"
+intent = { name = "rests", begins = true }
+
+[entities.sentry-alarmed]
+parent = "sentry"
+intent = { name = "alarmed", does = "look", to = [0.0, 0.0, 5.0] }
+
+[entities.sentry-hears]
+parent = "sentry"
+turn = { from = "rests", to = "alarmed", when = "alarm" }
+"#;
+
+const SENTRY: &str = r#"
+let turned = [];
+let refused = "";
+let read = "";
+let put_back = false;
+
+fn each_step(seconds) {
+    let state = mind_state(me);
+
+    if state == "rests" && me.mind.seconds > 0.5 && turned.len() == 1 {
+        signal(me, "alarm");
+    }
+
+    if state == "alarmed" && me.mind.seconds > 0.3 && !put_back {
+        set_mind_state(me, "rests");
+        put_back = true;
+    }
+}
+
+fn turns_to(state) {
+    turned.push(state);
+    read = mind_state(me);
+
+    if state == "alarmed" {
+        try {
+            set_mind_state(me, "nowhere");
+        } catch (why) {
+            refused = `${why}`;
+        }
+    }
+}
+"#;
+
+fn read(scene: &str, game: &Game) -> Scene {
+    Scene::read(&format!("{A_YARD}{scene}"), game.registry()).expect("a scene")
+}
+
+fn begun(scene: &str) -> Game {
+    let mut game = Game::default();
+
+    game.world
+        .resource_mut::<Scripts>()
+        .read("sentry.rhai", SENTRY)
+        .expect("a script");
+
+    let scene = read(scene, &game);
+
+    game.begin(&scene).expect("it begins");
+    game
+}
+
+fn entity(game: &Game, id: &str) -> Entity {
+    game.world
+        .resource::<Known>()
+        .entity(&Id::new(id).expect("an id"))
+        .expect("it is known")
+}
+
+fn at(game: &Game, id: &str) -> DVec3 {
+    DVec3::from(
+        game.world
+            .get::<Place>(entity(game, id))
+            .expect("a place")
+            .at,
+    )
+}
+
+fn mind(game: &Game, id: &str) -> Mind {
+    game.world
+        .get::<Mind>(entity(game, id))
+        .cloned()
+        .expect("a mind")
+}
+
+fn apart(one: DVec3, other: DVec3) -> f64 {
+    one.with_y(0.0).distance(other.with_y(0.0))
+}
+
+fn put(game: &mut Game, id: &str, to: [f64; 3]) {
+    let entity = entity(game, id);
+
+    game.world.get_mut::<Place>(entity).expect("a place").at = to;
+}
+
+fn steps(game: &mut Game, many: u64) {
+    let until = game.world.resource::<Clock>().steps + many;
+
+    while game.world.resource::<Clock>().steps < until {
+        game.advance(A_SIXTIETH);
+    }
+}
+
+fn until(game: &mut Game, most_seconds: u64, holds: impl Fn(&Game) -> bool) -> bool {
+    for _ in 0..most_seconds * STEPS_A_SECOND {
+        if holds(game) {
+            return true;
+        }
+
+        steps(game, 1);
+    }
+
+    holds(game)
+}
+
+#[test]
+fn a_patrol_visits_its_points_in_order_and_goes_round_again() {
+    let mut game = begun(A_PATROL);
+
+    let mut left = Vec::new();
+    let mut state = mind(&game, "patrol").state;
+
+    for _ in 0..90 * STEPS_A_SECOND {
+        steps(&mut game, 1);
+
+        let now = mind(&game, "patrol").state;
+
+        if now != state {
+            if !state.is_empty() {
+                left.push((state, at(&game, "patrol")));
+            }
+
+            state = now;
+        }
+
+        if left.len() == 5 {
+            break;
+        }
+    }
+
+    let order: Vec<&str> = left.iter().map(|(state, _)| state.as_str()).collect();
+
+    assert_eq!(order, ["to-1", "to-2", "to-3", "to-1", "to-2"]);
+
+    for (state, there) in &left {
+        let post = at(&game, &state.replace("to", "post"));
+
+        assert!(apart(*there, post) < 0.75, "{state} left at {there}");
+    }
+}
+
+#[test]
+fn a_guard_chases_who_it_sees_loses_them_behind_a_wall_and_goes_back() {
+    let mut game = begun(&format!("{A_GUARD}{AN_INTRUDER_BEHIND}"));
+
+    steps(&mut game, STEPS_A_SECOND);
+
+    let unseen_behind = mind(&game, "guard");
+
+    put(&mut game, "intruder", [0.0, 0.02, -7.0]);
+
+    let chases = until(&mut game, 1, |game| mind(game, "guard").state == "chases");
+
+    steps(&mut game, 2 * STEPS_A_SECOND);
+
+    let chased_to = at(&game, "guard");
+
+    put(&mut game, "intruder", [0.0, 0.02, -15.0]);
+
+    let hidden_within_sight = apart(at(&game, "guard"), at(&game, "intruder"));
+    let returns = until(&mut game, 10, |game| mind(game, "guard").state == "returns");
+    let lost = mind(&game, "guard");
+    let watches = until(&mut game, 20, |game| mind(game, "guard").state == "watches");
+
+    assert_eq!(unseen_behind.state, "watches");
+    assert!(unseen_behind.seen_at.is_none());
+    assert!(chases, "{:?}", mind(&game, "guard"));
+    assert!(chased_to.z < -3.0, "{chased_to}");
+    assert!(hidden_within_sight < 12.0, "{hidden_within_sight}");
+    assert!(returns, "{:?}", mind(&game, "guard"));
+    assert!(
+        lost.seen_at
+            .is_some_and(|seen| apart(DVec3::from(seen), DVec3::new(0.0, 0.0, -7.0)) < 0.5),
+        "{lost:?}"
+    );
+    assert!(watches, "{:?}", mind(&game, "guard"));
+    assert!(apart(at(&game, "guard"), DVec3::ZERO) < 0.75);
+}
+
+fn bearing_toward(from: DVec3, to: DVec3) -> f64 {
+    (to.x - from.x).atan2(from.z - to.z).to_degrees()
+}
+
+#[test]
+fn a_deer_wanders_where_it_grazes_flees_what_comes_near_and_turns_to_look_at_it() {
+    let mut game = begun(A_DEER);
+
+    let mut farthest: f64 = 0.0;
+
+    for _ in 0..6 * STEPS_A_SECOND {
+        steps(&mut game, 1);
+        farthest = farthest.max(apart(at(&game, "deer"), DVec3::ZERO));
+    }
+
+    let grazed = mind(&game, "deer");
+    let wolf = at(&game, "deer") + DVec3::new(2.0, 0.0, 0.0);
+
+    put(&mut game, "wolf", wolf.to_array());
+
+    let flees = until(&mut game, 1, |game| mind(game, "deer").state == "flees");
+    let looks = until(&mut game, 10, |game| mind(game, "deer").state == "looks");
+    let fled = apart(at(&game, "deer"), wolf);
+
+    steps(&mut game, STEPS_A_SECOND);
+
+    let facing = f64::from(
+        game.world
+            .get::<Place>(entity(&game, "deer"))
+            .expect("a place")
+            .bearing,
+    );
+    let toward = bearing_toward(at(&game, "deer"), wolf);
+    let grazes = until(&mut game, 2, |game| mind(game, "deer").state == "grazes");
+
+    assert_eq!(grazed.state, "grazes");
+    assert!(farthest > 0.5 && farthest < 3.75, "{farthest}");
+    assert!(flees, "{:?}", mind(&game, "deer"));
+    assert!(looks, "{:?}", mind(&game, "deer"));
+    assert!(fled > 7.0, "{fled}");
+    assert!(
+        ((facing - toward + 540.0).rem_euclid(360.0) - 180.0).abs() < 10.0,
+        "{facing} {toward}"
+    );
+    assert!(grazes, "{:?}", mind(&game, "deer"));
+}
+
+#[test]
+fn a_signal_turns_a_mind_and_a_script_hears_each_state_it_turns_to() {
+    let mut game = begun(A_SENTRY);
+
+    let sentry = entity(&game, "sentry");
+
+    let heard = until(&mut game, 5, |game| {
+        script_keeps_the(&game.world, sentry, "put_back") == Some(Said::Flag(true))
+            && mind(game, "sentry").state == "rests"
+            && mind(game, "sentry").seconds > 0.0
+    });
+    let kept = |name: &str| script_keeps_the(&game.world, sentry, name);
+    let faults = &game.world.resource::<Faults>().0;
+
+    assert!(faults.is_empty(), "{faults:?}");
+    assert!(heard, "{:?}", mind(&game, "sentry"));
+    assert_eq!(
+        kept("turned"),
+        Some(Said::List(
+            ["rests", "alarmed", "rests"]
+                .map(|state| Said::Text(state.to_owned()))
+                .to_vec()
+        ))
+    );
+    assert_eq!(kept("read"), Some(Said::Text("rests".to_owned())));
+    assert!(
+        matches!(kept("refused"), Some(Said::Text(refused)) if refused.contains("nowhere")),
+        "{:?}",
+        kept("refused")
+    );
+    assert!(mind(&game, "sentry").heard.is_empty());
+}
+
+fn saved(game: &mut Game, scene: &Scene) -> Table {
+    with_the_regions(&mut game.world, |regions, world| {
+        names_what_has_none(world, regions);
+    });
+
+    let everyone: Vec<Entity> = game
+        .world
+        .query::<(Entity, &Id)>()
+        .iter(&game.world)
+        .map(|(entity, _)| entity)
+        .collect();
+
+    section_of(&mut game.world, scene, &everyone)
+}
+
+#[test]
+fn a_save_made_midway_through_a_state_comes_back_in_it_and_goes_on() {
+    let mut game = begun(A_PATROL);
+
+    let scene = read(A_PATROL, &game);
+
+    until(&mut game, 30, |game| mind(game, "patrol").state == "to-2");
+    steps(&mut game, STEPS_A_SECOND);
+
+    let was = mind(&game, "patrol");
+    let section = saved(&mut game, &scene);
+    let mut back = Game::default();
+
+    let changed = changes_in(&section, back.registry())
+        .and_then(|changes| changes.made_to(scene.clone()))
+        .expect("a scene");
+
+    back.fill(&changed).expect("it is filled");
+    comes_back_in(&mut back.world, &section);
+    back.comes_to_life();
+
+    let came_back = mind(&back, "patrol");
+    let goes_on = until(&mut back, 30, |game| mind(game, "patrol").state == "to-3");
+
+    assert_eq!(came_back, was);
+    assert!(was.seconds > 0.5, "{was:?}");
+    assert!(goes_on, "{:?}", mind(&back, "patrol"));
+    assert!(apart(at(&back, "patrol"), at(&back, "post-2")) < 0.75);
+}
+
+fn after_steps(game: &mut Game, steps: u64, frame: impl Fn(u64) -> Duration) {
+    let mut frames = 0;
+
+    while game.world.resource::<Clock>().steps < steps {
+        game.advance(frame(frames));
+        frames += 1;
+    }
+}
+
+#[test]
+fn the_same_tape_ends_alike_at_thirty_and_at_a_hundred_and_forty_four_frames_a_second() {
+    const STEPS: u64 = 12 * STEPS_A_SECOND;
+
+    let scene = format!("{A_PATROL}{A_GUARD}{AN_INTRUDER_CROSSING}");
+
+    let mut slow = begun(&scene);
+    let mut fast = begun(&scene);
+    let mut replayed = begun(&scene);
+
+    slow.record();
+    after_steps(&mut slow, STEPS, |_| {
+        Duration::from_nanos(1_000_000_000 / 30)
+    });
+    after_steps(&mut fast, STEPS, |_| {
+        Duration::from_nanos(1_000_000_000 / 144)
+    });
+
+    for taped in slow.recorded() {
+        replayed.replay(&taped);
+    }
+
+    let ends = |game: &Game| {
+        (
+            mind(game, "guard"),
+            mind(game, "patrol"),
+            at(game, "guard"),
+            at(game, "patrol"),
+        )
+    };
+
+    assert!(mind(&slow, "guard").seen_at.is_some());
+    assert_eq!(ends(&slow), ends(&fast));
+    assert_eq!(ends(&slow), ends(&replayed));
+}
+
+#[test]
+fn the_sample_patrol_goes_round_its_posts_and_its_guard_gives_chase_and_comes_back() {
+    let mut game = Game::default();
+
+    let scene = Scene::read(
+        include_str!("../../../../scenes/watch.toml"),
+        game.registry(),
+    )
+    .expect("the sample");
+
+    game.world
+        .resource_mut::<Scripts>()
+        .read(
+            "scripts/crosses.rhai",
+            include_str!("../../../../scenes/scripts/crosses.rhai"),
+        )
+        .expect("its script");
+    game.begin(&scene).expect("it begins");
+
+    let mut patrolled = Vec::new();
+    let mut guarded = Vec::new();
+
+    for _ in 0..90 * STEPS_A_SECOND {
+        steps(&mut game, 1);
+
+        for (id, been) in [("patrol", &mut patrolled), ("guard", &mut guarded)] {
+            let state = mind(&game, id).state;
+
+            if been.last() != Some(&state) {
+                been.push(state);
+            }
+        }
+    }
+
+    let faults = &game.world.resource::<Faults>().0;
+    let has_been = |been: &[String], state: &str| been.iter().any(|was| was == state);
+
+    assert!(faults.is_empty(), "{faults:?}");
+    assert!(
+        [
+            "to-1", "at-1", "to-2", "at-2", "to-3", "at-3", "to-4", "at-4"
+        ]
+        .iter()
+        .all(|state| has_been(&patrolled, state)),
+        "{patrolled:?}"
+    );
+    assert!(
+        ["chases", "returns", "faces"]
+            .iter()
+            .all(|state| has_been(&guarded, state)),
+        "{guarded:?}"
+    );
+}

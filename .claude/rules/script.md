@@ -29,7 +29,8 @@ fn each_frame(seconds) {
 - **What a script is called with is a `Hook`**: `begins` once, `comes_back` in its place when a saved game is
   loaded (its variables are already what they were), `each_frame` and `each_step` with the
   seconds, `touches` and `lets_go` with the other entity, `told` with what `tell` or `after` said, `joins` and `leaves` with a
-  player's number, `ends` with a video that ended, was stopped or was taken away (`video.md`). A
+  player's number, `ends` with a video that ended, was stopped or was taken away (`video.md`), `turns_to` with
+  the state a mind turned to (`minds.md`). A
   hook written to take another number of things is an error, never silence, since rhai finds a
   function by its name and its arity.
 - **What is declared at the top with `let` is what the script keeps**, for each entity its own, from
@@ -59,7 +60,8 @@ fn each_frame(seconds) {
   `VERBS` of `laurus-script` and of `laurus-runtime`, beside what they act on (`clips` and `lasts` in
   `motion.rs`, with `value`, `set_value` and `trigger` for a graph's values and `play_over`, which makes a child that
   plays a clip over a model and leaves once it ends, so it counts as one made, `play_frames` and `frame_of` in
-  `flipbooks.rs` for a sprite's sheet, `2d.md`, and `go_to`, `stop`, `arrived` and `path` of `navigation.md`); a plugin
+  `flipbooks.rs` for a sprite's sheet, `2d.md`, and `go_to`, `stop`, `arrived` and `path` of `navigation.md`, and `mind_state`, `set_mind_state` and `signal` of
+  `minds.md`); a plugin
   adds its own through `Game::verbs`.
   What is given is checked against `Takes` before the function sees it, what it gives against `Gives` after
   (`a_verb_that_gives_what_it_did_not_say_is_refused`), and what a verb will not do is a `Refusal`, which a

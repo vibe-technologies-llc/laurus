@@ -20,6 +20,7 @@ Rules live in `.claude/rules/` and load where their `paths:` match:
 | `upscaling.md` | `laurus-pe`, upscaling in `laurus-vk`, `laurus-render`, `laurus-runtime` | FSR 4, XeSS and our own upscaler: which runs on whose card, what each is handed, how AMD's and Intel's libraries are taken in, pinned and loaded |
 | `water.md` | water in `laurus-render`, `laurus-runtime` | sheets of water, waves raised by the wind, how they are kept sharp while played, an eye under water |
 | `motion.md` | motion in `laurus-runtime`, rigs in `laurus-asset` | clips and what hangs from what moves: layers, gaits, what carries and turns a body, gazes and reaches, feet on the ground, clips of another model, marks, grips |
+| `minds.md` | minds in `laurus-runtime`, `scenes` | behaviour of characters a script does not drive: states and the turns between them, what each does, what a mind sees and hears, keeping it, scripts |
 | `script.md` | `laurus-script`, `laurus-runtime`, `scenes` | the seam scripts come through, hooks, variables, handles and verbs, what a script may take, reload |
 | `physics.md` | `laurus-physics`, `laurus-runtime`, `scenes` | solid shapes, loose and led bodies, what has the last word on a place, solid models, the walk and the person, vehicles and their seats |
 | `navigation.md` | `laurus-navigation`, navigation in `laurus-runtime`, `scenes` | where walkers can stand, laid in tiles around who needs them; ways over it, crowds that step around one another, walkers sent somewhere and scripts that send them |

@@ -89,6 +89,43 @@ parent = "person"
 place.at = [0.0, 1.65, 0.0]
 view = { rank = 10, field = 60.0 }
 
+[entities.guard]
+place = { at = [6.0, 0.02, -6.0], bearing = 45.0 }
+walker = {}
+mind = { watches = "person", sight = 20.0 }
+
+[entities.guard-watches]
+parent = "guard"
+intent = { name = "watches", does = "look", begins = true }
+
+[entities.guard-chases]
+parent = "guard"
+intent = { name = "chases", does = "follow", within = 1.5, speed = 3.0, plays = "wave" }
+
+[entities.guard-roams]
+parent = "guard"
+intent = { name = "roams", does = "wander", reach = 4.0, lasts = 3.0, then = "watches" }
+
+[entities.guard-flees]
+parent = "guard"
+intent = { name = "flees", does = "flee", at = "car", reach = 6.0, then = "goes" }
+
+[entities.guard-goes]
+parent = "guard"
+intent = { name = "goes", does = "go", to = [6.0, 0.0, -6.0], then = "watches" }
+
+[entities.guard-spots]
+parent = "guard"
+turn = { to = "chases", when = "sees and distance < 15" }
+
+[entities.guard-loses]
+parent = "guard"
+turn = { from = "chases", to = "roams", when = "unseen > 2", rank = -1 }
+
+[entities.guard-hears]
+parent = "guard"
+turn = { to = "flees", when = "horn" }
+
 [entities.car]
 place.at = [-4.0, 0.6, 6.0]
 solid.size = [1.7, 0.5, 4.0]
@@ -186,6 +223,23 @@ fluid = { density = 1e5, speed = -1000, drags = 1000 }
 place = { at = [0, 1e7, 0], pitch = 360, scale = 1e3 }
 walker = { height = 0.1, width = 10, crouched = 10, slope = 89, step = 100 }
 person.is_played = true
+
+[entities.minded]
+place = { at = [-1e7, -1e7, 1e7], scale = 1e-6 }
+walker = { height = 1000, width = 1000 }
+mind = { state = "flees", seconds = 1e9, sight = 1000, view = 360, seen_at = [1e7, -1e7, 1e7], unseen = 1e9, heard = "on" }
+
+[entities.minded-flees]
+parent = "minded"
+intent = { name = "flees", does = "flee", reach = 1000, within = 1000, speed = 100, lasts = 1e6, then = "wanders" }
+
+[entities.minded-wanders]
+parent = "minded"
+intent = { name = "wanders", does = "wander", at = "far", reach = 0, within = 0, speed = 0, lasts = 0, then = "flees" }
+
+[entities.minded-turns]
+parent = "minded"
+turn = { from = "flees", to = "wanders", when = "on and seconds >= 1e9 and distance > -1e30", rank = -1e6 }
 "#;
 const VILLAGE: &str = r#"laurus = "scene"
 version = 1
@@ -305,7 +359,7 @@ whole = 0.5
 music = 1
 effects = 0.25
 "#;
-const WORDS: [&str; 69] = [
+const WORDS: [&str; 77] = [
     "laurus",
     "version",
     "scene",
@@ -375,6 +429,14 @@ const WORDS: [&str; 69] = [
     "[]",
     "\"\"",
     "sphere",
+    "\"wait\"",
+    "\"go\"",
+    "\"follow\"",
+    "\"flee\"",
+    "\"wander\"",
+    "\"look\"",
+    "\"sees and distance < 3\"",
+    "\"guard\"",
 ];
 const CONDITIONS: [&str; 3] = [
     "speed > 0.1 and on_the_ground",

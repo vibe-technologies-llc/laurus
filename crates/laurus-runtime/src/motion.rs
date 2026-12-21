@@ -34,7 +34,7 @@ use laurus_script::{Allowance, Call, Gives, Refusal, Refuses, Said, Takes, Verb}
 use rayon::prelude::*;
 
 pub use self::{
-    condition::{Clause, Compared, Condition},
+    condition::{Clause, Compared, Condition, Heeded, Values},
     midway::Midway,
     parts::{
         ACROSS, ALONG, FLAG, Foot, Gait, Gaze, Grip, HIGHEST_RANK, Mark, Motion, NUMBER, Over,

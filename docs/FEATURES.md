@@ -206,8 +206,8 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [S] **A walk that does more, further** (`physics.md`): a save made on a ladder that comes back holding it; something
   loose, as a raft, climbed onto out of the water; and a `fluid` in the lake of `valley`, which is walked through on
   its bed.
-- [L] **Minds**: behaviour, as states or trees, for characters a script does not drive step by step, over the
-  navigation that sends them (`navigation.md`).
+- [M] **Minds, further** (`minds.md`): a mind drawn and edited as a graph in the editor, as motion's are; and hearing,
+  a sound played within a distance of a mind as something it can turn on.
 - [M] **Navigation, further** (`navigation.md`): ladders and other ways the mesh does not lay, as links between its
   polygons that a walker is led across; what is strewn standing in it, as trunks do to the walk; its tiles shown
   by `--shows` and in the editor; and tiles cooked ahead, if a world is found whose tiles take too long to lay as it

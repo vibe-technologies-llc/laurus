@@ -93,6 +93,8 @@ the walkers (`navigation/` beside `game.rs`).
   passed, or when it has gone nowhere for half a second while meaning to. It then follows the corners of its way, the
   crowd steers everyone together, and the velocity is its `Walking::wanted`, turned toward at a turn a second.
   Walkers that do not navigate are in the crowd as ones who do not give way.
+- **A mind sends its walker through `navigates`** (`minds.md`): it gives one that has none `navigates`, sets its
+  `speed` and `within`, and sends it again as what it goes to moves.
 - **Arriving stops it** and tells it and all above it `arrived` (`an_agent_walks_round_the_wall_and_up_the_stair_to_where_it_was_sent`).
 
 ## Scripts

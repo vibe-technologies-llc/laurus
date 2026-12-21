@@ -44,6 +44,7 @@ use crate::{
         Strokes, Unseen, among_buttons, on_the_keyboard, the_interface_eases,
         the_interface_follows, the_interface_hears,
     },
+    minds::{self, Intent, Mind, Minds, Turn, Turned, minds_are_heard, minds_think},
     motion::{
         self, Foot, Gait, Gaze, GoesOnAlone, Grip, HeldAt, Mark, Motion, Over, Reach, Rigs, Space,
         State, Value, Way, Worn, motions_go_on, motions_hold_still,
@@ -212,12 +213,17 @@ impl Default for Game {
         world.init_resource::<GoesOnAlone>();
         world.init_resource::<Navigation>();
         world.init_resource::<Headings>();
+        world.init_resource::<Minds>();
+        world.init_resource::<Turned>();
         world.insert_resource(
             Registry::default()
                 .with::<Solid>()
                 .with::<Body>()
                 .with::<Walker>()
                 .with::<Navigates>()
+                .with::<Mind>()
+                .with::<Intent>()
+                .with::<Turn>()
                 .with::<Hinge>()
                 .with::<Rail>()
                 .with::<Socket>()
@@ -272,6 +278,7 @@ impl Default for Game {
         world.resource_mut::<Scripts>().also_know(sprites::VERBS);
         world.resource_mut::<Scripts>().also_know(driving::VERBS);
         world.resource_mut::<Scripts>().also_know(navigation::VERBS);
+        world.resource_mut::<Scripts>().also_know(minds::VERBS);
         frame.configure_sets(
             (
                 Phase::Sense,
@@ -314,6 +321,7 @@ impl Default for Game {
             (
                 people_get_in_and_out,
                 a_person_walks_where_asked,
+                minds_think,
                 agents_go,
                 the_driver_drives,
             )
@@ -334,7 +342,11 @@ impl Default for Game {
                 .chain()
                 .in_set(Phase::Sense),
         );
-        fixed.add_systems(scripts_each_step.in_set(Scripted::Decides));
+        fixed.add_systems(
+            (minds_are_heard, scripts_each_step)
+                .chain()
+                .in_set(Scripted::Decides),
+        );
         fixed.add_systems(scripts_feel_what_touches.in_set(Scripted::Answers));
         frame.add_systems(
             (

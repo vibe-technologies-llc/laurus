@@ -719,6 +719,10 @@ pub fn scripts_answer(world: &mut World, hook: Hook, with: &[Said]) {
     tools.answer_all(world, all);
 }
 
+pub fn scripts_answer_each(world: &mut World, hook: Hook, each: Vec<(Entity, Vec<Said>)>) {
+    answers(world, hook, each);
+}
+
 pub fn scripts_each_frame(world: &mut World) {
     let seconds = seconds_of(world);
 

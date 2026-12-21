@@ -17,7 +17,7 @@ use laurus_script::{
 };
 
 use crate::{
-    course, driving, films, game::Game, interface, motion, navigation, net, players,
+    course, driving, films, game::Game, interface, minds, motion, navigation, net, players,
     prefabs::PrefabFiles, roots::Roots, sprites, verbs,
 };
 
@@ -439,6 +439,7 @@ fn the_description_lists_every_verb_the_runtime_registers() {
         sprites::VERBS,
         driving::VERBS,
         navigation::VERBS,
+        minds::VERBS,
     ]
     .into_iter()
     .flat_map(known)
