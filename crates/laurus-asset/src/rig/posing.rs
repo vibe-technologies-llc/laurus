@@ -9,7 +9,15 @@ pub struct Above<'a> {
     pub playing: &'a [Playing],
     pub below: Option<usize>,
     pub adds: bool,
+    pub from: Option<usize>,
     pub share: f32,
+    pub nudged: &'a [Nudge],
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Nudge {
+    pub place: Vec3,
+    pub turn: Quat,
 }
 
 #[derive(Clone, Copy)]
@@ -48,6 +56,14 @@ impl Stance {
 
     pub fn transform(self) -> Affine3A {
         Affine3A::from_scale_rotation_translation(self.size, self.turn, self.place)
+    }
+
+    fn nudged(self, nudge: Option<&Nudge>) -> Self {
+        nudge.map_or(self, |nudge| Self {
+            place: self.place + nudge.place,
+            turn: (nudge.turn * self.turn).normalize(),
+            size: self.size,
+        })
     }
 
     fn toward(self, other: Self, share: f32) -> Self {
@@ -216,6 +232,7 @@ impl Rig {
             for (joint, over) in over.into_iter().enumerate() {
                 if let Some(over) = over.filter(|_| is_moved(joint)) {
                     let under = stances[joint].unwrap_or_else(|| Stance::of(&rest[joint]));
+                    let over = over.nudged(above.nudged.get(joint));
 
                     stances[joint] = Some(under.toward(over, share));
                 }
@@ -228,12 +245,17 @@ impl Rig {
             let Some(clip) = self.clips.get(one.clip) else {
                 continue;
             };
-            let first = clip.stances(0.0, rest);
+            let from = above
+                .from
+                .and_then(|from| self.clips.get(from))
+                .unwrap_or(clip);
+            let first = from.stances(0.0, rest);
             let now = clip.stances(one.seconds, rest);
 
             for (joint, (first, now)) in first.into_iter().zip(now).enumerate() {
                 if let (Some(first), Some(now), true) = (first, now, is_moved(joint)) {
                     let under = stances[joint].unwrap_or_else(|| Stance::of(&rest[joint]));
+                    let now = now.nudged(above.nudged.get(joint));
 
                     stances[joint] = Some(under.with_what_changed(first, now, share * one.share));
                 }
@@ -245,14 +267,44 @@ impl Rig {
         self.stands_under(playing, &[], None)
     }
 
+    pub fn posed(&self, playing: &[Playing], carried: Option<usize>) -> Vec<(Vec3, Quat)> {
+        let rest = self.rest();
+
+        self.blended(playing, &rest, carried)
+            .into_iter()
+            .zip(&rest)
+            .map(|(stance, rest)| {
+                let stance = stance.unwrap_or_else(|| Stance::of(rest));
+
+                (stance.place, stance.turn)
+            })
+            .collect()
+    }
+
     pub fn stands_under(
         &self,
         playing: &[Playing],
         above: &[Above<'_>],
         carried: Option<usize>,
     ) -> Vec<Affine3A> {
+        self.stands_nudged(playing, &[], above, carried)
+    }
+
+    pub fn stands_nudged(
+        &self,
+        playing: &[Playing],
+        nudged: &[Nudge],
+        above: &[Above<'_>],
+        carried: Option<usize>,
+    ) -> Vec<Affine3A> {
         let rest = self.rest();
         let mut stances = self.blended(playing, &rest, carried);
+
+        for (joint, nudge) in nudged.iter().enumerate().take(stances.len()) {
+            let stance = stances[joint].unwrap_or_else(|| Stance::of(&rest[joint]));
+
+            stances[joint] = Some(stance.nudged(Some(nudge)));
+        }
 
         for above in above.iter().filter(|above| above.share > 0.0) {
             self.lays_over(above, &rest, &mut stances);

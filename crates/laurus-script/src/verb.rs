@@ -52,6 +52,7 @@ pub enum Refuses {
     NoSuchKey,
     NotConnected,
     NoSuchCurve,
+    NoSuchValue,
 }
 
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
@@ -100,6 +101,8 @@ pub enum Refusal {
     NoSuchCurve { name: String },
     #[error("{verb} gave what is not {gives}")]
     GaveOtherwise { verb: &'static str, gives: Gives },
+    #[error("nothing below it is a value called {name}")]
+    NoSuchValue { name: String },
 }
 
 #[derive(Clone, Copy)]
@@ -214,6 +217,7 @@ impl fmt::Display for Refuses {
             Self::NoSuchKey => "when a key or button has no such name",
             Self::NotConnected => "when this game neither hosts nor has joined one",
             Self::NoSuchCurve => "when the curve is none of linear, in, out and in-out",
+            Self::NoSuchValue => "when nothing below the entity is a value of that name",
         })
     }
 }
@@ -243,6 +247,7 @@ impl Refusal {
             Self::NoSuchKey { .. } => Refuses::NoSuchKey,
             Self::NotConnected => Refuses::NotConnected,
             Self::NoSuchCurve { .. } => Refuses::NoSuchCurve,
+            Self::NoSuchValue { .. } => Refuses::NoSuchValue,
         })
     }
 }

@@ -1,4 +1,9 @@
-use std::{sync::Arc, time::Duration};
+use std::{
+    hash::{DefaultHasher, Hash, Hasher},
+    mem,
+    sync::Arc,
+    time::Duration,
+};
 
 use bevy_ecs::{
     change_detection::{DetectChangesMut, Mut},
@@ -6,15 +11,21 @@ use bevy_ecs::{
     entity::Entity,
 };
 use glam::{Affine3A, Quat, Vec3};
-use laurus_asset::{Above, Gone, Playing, Rig};
+use laurus_asset::{Above, Gone, Nudge, Playing, Rig};
 use laurus_render::Pose;
 
 use super::{
+    condition::{Heeded, Values},
     footing::{Footing, Treading},
-    parts::{Gait, Motion},
+    graph::{Below, Moment, Steering, written},
+    in_step::{Steps, Synced, in_step, steps_of},
+    inertia::{Inertia, Posed, nudged},
+    parts::{ACROSS, ALONG, Motion, State, Way},
+    space::Laid,
 };
 
 const MOST_BLENDED: usize = 4;
+const MOST_KEPT: usize = 8;
 
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Passage {
@@ -35,13 +46,29 @@ struct Went {
 #[derive(Clone, Debug, PartialEq)]
 struct Layer {
     clip: String,
+    state: String,
     spread: Vec<(usize, f32)>,
+    synced: Option<Synced>,
     lasts: f32,
     seconds: f32,
     pace: f32,
     loops: bool,
     share: f32,
+    fades_over: f32,
     went: Went,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Easing {
+    Sudden,
+    Fades(f32),
+    Inertia(f32),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Switched {
+    Before { passed: f32 },
+    After { passed: f32 },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -49,7 +76,9 @@ pub(super) struct LaidOver {
     pub playing: Vec<Playing>,
     pub joint: Option<usize>,
     pub adds: bool,
+    pub from: Option<usize>,
     pub share: f32,
+    pub nudges: Vec<Nudge>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -83,6 +112,29 @@ pub(super) enum Passing {
     Still { at: Option<f32> },
 }
 
+#[derive(Debug, Default)]
+pub(super) struct Followed {
+    pub went: Gone,
+    pub fired: Vec<Entity>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+struct Kept {
+    samples: Vec<(usize, [f32; 2])>,
+    is_flat: bool,
+    marked: u64,
+    laid: Laid,
+    steps: Option<Steps>,
+}
+
+struct Wanted<'a> {
+    clip: &'a str,
+    state: String,
+    plays: &'a str,
+    pace: f32,
+    loops: bool,
+}
+
 #[derive(Debug, Default, Component)]
 #[component(summary_tick)]
 pub struct Posture {
@@ -93,10 +145,17 @@ pub struct Posture {
     over: Vec<LaidOver>,
     seen: Vec<(Entity, Quat)>,
     left_at: f32,
+    left_in: String,
     carries: Option<usize>,
     stands: Vec<Affine3A>,
     poses: Vec<Pose>,
     is_trodden: bool,
+    inertia: Option<Inertia>,
+    nudges: Vec<Nudge>,
+    stashed: Gone,
+    since_taken_up: f32,
+    heeded: Heeded,
+    kept: Vec<Kept>,
     pub(super) footing: Footing,
     pub(super) passage: Option<Passage>,
 }
@@ -113,36 +172,71 @@ fn gone_on(seconds: f32, by: f32, lasts: f32, loops: bool) -> (f32, bool) {
     (on.clamp(0.0, lasts), has_ended)
 }
 
-fn shares_of(gaits: &[(usize, [f32; 2])], at: [f32; 2]) -> Vec<(usize, f32)> {
-    let less = |one: [f32; 2], other: [f32; 2]| [one[0] - other[0], one[1] - other[1]];
-    let dot = |one: [f32; 2], other: [f32; 2]| one[0] * other[0] + one[1] * other[1];
+fn marked_by(below: &Below<'_>) -> u64 {
+    let mut hasher = DefaultHasher::new();
 
-    let mut shares: Vec<(usize, f32)> = gaits
-        .iter()
-        .map(|(clip, stands)| {
-            let share = gaits
-                .iter()
-                .filter_map(|(_, other)| {
-                    let toward = less(*other, *stands);
-                    let far = dot(toward, toward);
-
-                    (far > 0.0).then(|| 1.0 - dot(less(at, *stands), toward) / far)
-                })
-                .fold(1.0, f32::min);
-
-            (*clip, share.max(0.0))
-        })
-        .collect();
-
-    let whole: f32 = shares.iter().map(|(_, share)| share).sum();
-
-    for (_, share) in &mut shares {
-        *share /= whole.max(f32::MIN_POSITIVE);
+    for mark in &below.marks {
+        mark.clip.hash(&mut hasher);
+        mark.seconds.to_bits().hash(&mut hasher);
+        mark.tells.hash(&mut hasher);
     }
 
-    shares.retain(|(_, share)| *share > 0.0);
+    hasher.finish()
+}
 
-    shares
+fn marks_of<'a>(below: &Below<'a>, clip: &str) -> Vec<(&'a str, f32)> {
+    below
+        .marks
+        .iter()
+        .filter(|mark| !mark.clip.is_empty() && mark.clip == clip)
+        .map(|mark| (mark.tells.as_str(), mark.seconds))
+        .collect()
+}
+
+fn shares_of(layers: &[Layer]) -> Vec<(&Layer, f32)> {
+    let mut left = 1.0;
+
+    layers
+        .iter()
+        .enumerate()
+        .rev()
+        .map(|(depth, layer)| {
+            let share = if depth == 0 { left } else { layer.share * left };
+
+            left -= share;
+
+            (layer, share)
+        })
+        .collect()
+}
+
+fn playing_of(moves: &Rig, layers: &[Layer]) -> Vec<Playing> {
+    shares_of(layers)
+        .into_iter()
+        .flat_map(|(layer, share)| {
+            layer
+                .spread
+                .iter()
+                .enumerate()
+                .map(move |(at, (clip, of_it))| Playing {
+                    clip: *clip,
+                    seconds: layer.in_a_clip(moves, at, layer.seconds),
+                    share: share * of_it,
+                })
+        })
+        .collect()
+}
+
+impl Easing {
+    fn of(way: &Way) -> Self {
+        if way.over <= 0.0 {
+            Self::Sudden
+        } else if way.fades {
+            Self::Fades(way.over)
+        } else {
+            Self::Inertia(way.over)
+        }
+    }
 }
 
 impl Passage {
@@ -168,32 +262,70 @@ impl Passage {
 
         self.loops && self.lasts > 0.0 && far > 0.0 && ahead + self.lasts <= far
     }
+
+    fn past(&self, moment: f32) -> f32 {
+        let gone = if self.by < 0.0 {
+            moment - (self.from + self.by)
+        } else {
+            self.from + self.by - moment
+        };
+        let gone = if self.loops && self.lasts > 0.0 {
+            gone.rem_euclid(self.lasts)
+        } else {
+            gone
+        };
+
+        if self.by == 0.0 {
+            0.0
+        } else {
+            (gone / self.by.abs()).clamp(0.0, 1.0)
+        }
+    }
 }
 
 impl Layer {
-    fn of(motion: &Motion, spread: Vec<(usize, f32)>, rig: &Rig) -> Self {
-        let lasts = spread
-            .iter()
-            .map(|(clip, share)| rig.clips[*clip].seconds * share)
-            .sum();
+    fn is(&self, clip: &str, state: &str) -> bool {
+        self.clip == clip && self.state == state
+    }
 
-        Self {
-            clip: motion.clip.clone(),
-            spread,
-            lasts,
-            seconds: motion.seconds,
-            pace: motion.pace,
-            loops: motion.loops,
-            share: 1.0,
-            went: Went::default(),
+    fn along(&self, rig: &Rig, at: usize, seconds: f32) -> f32 {
+        match &self.synced {
+            Some(synced) => synced.along(at, seconds),
+            None if self.lasts > 0.0 => seconds / self.lasts * rig.clips[self.spread[at].0].seconds,
+            None => 0.0,
         }
     }
 
-    fn in_a_clip(&self, rig: &Rig, clip: usize, seconds: f32) -> f32 {
-        if self.lasts > 0.0 {
-            seconds / self.lasts * rig.clips[clip].seconds
-        } else {
-            0.0
+    fn in_a_clip(&self, rig: &Rig, at: usize, seconds: f32) -> f32 {
+        match &self.synced {
+            Some(synced) => synced.in_a_clip(at, seconds),
+            None => self.along(rig, at, seconds),
+        }
+    }
+
+    fn seconds_for(&self, rig: &Rig, at: usize, seconds: f32) -> f32 {
+        let lasts = rig.clips[self.spread[at].0].seconds;
+
+        match &self.synced {
+            Some(synced) => synced.seconds_for(at, seconds),
+            None if lasts > 0.0 => seconds / lasts * self.lasts,
+            None => 0.0,
+        }
+    }
+
+    fn foremost(&self) -> Option<usize> {
+        self.spread
+            .iter()
+            .enumerate()
+            .max_by(|(_, one), (_, other)| one.1.total_cmp(&other.1))
+            .map(|(at, _)| at)
+    }
+
+    fn where_it_was(&self, was: &Self, seconds: f32) -> f32 {
+        match (&was.synced, &self.synced) {
+            (Some(was), Some(is)) => is.seconds_at(was.phase_at(seconds)),
+            _ if was.lasts > 0.0 => seconds * self.lasts / was.lasts,
+            _ => seconds,
         }
     }
 
@@ -212,6 +344,54 @@ impl Layer {
         self.seconds = seconds;
 
         has_ended
+    }
+
+    fn has_come_round(&self) -> bool {
+        let to = self.went.from + self.went.by;
+
+        self.loops && self.lasts > 0.0 && (to >= self.lasts || to < 0.0)
+    }
+
+    fn rests_at_its_end(&self) -> bool {
+        !self.loops
+            && ((self.pace > 0.0 && self.seconds >= self.lasts)
+                || (self.pace < 0.0 && self.seconds <= 0.0))
+    }
+
+    fn left_over(&self, passed: f32) -> f32 {
+        let to = self.went.from + self.went.by;
+        let past = if self.loops {
+            if self.pace < 0.0 {
+                -to
+            } else {
+                to - self.lasts
+            }
+        } else {
+            self.pace * passed - self.went.by
+        };
+
+        if self.pace == 0.0 {
+            0.0
+        } else {
+            (past.abs() / self.pace.abs()).clamp(0.0, passed)
+        }
+    }
+
+    fn passage(&self, rig: &Rig, has_just_begun: bool) -> Option<Passage> {
+        let at = self.foremost()?;
+        let clip = &rig.clips[self.spread[at].0];
+        let from = self.along(rig, at, self.went.from);
+
+        let by = self.along(rig, at, self.went.from + self.went.by) - from;
+
+        Some(Passage {
+            clip: clip.name.clone(),
+            from: self.in_a_clip(rig, at, self.went.from),
+            by,
+            lasts: clip.seconds,
+            loops: self.loops,
+            has_just_begun,
+        })
     }
 }
 
@@ -232,6 +412,7 @@ impl Posture {
     pub(super) fn plays_clips_of(&mut self, moves: &Arc<Rig>) {
         if !Arc::ptr_eq(&self.moves, moves) {
             self.moves = Arc::clone(moves);
+            self.kept.clear();
         }
     }
 
@@ -245,35 +426,129 @@ impl Posture {
         &self.rig
     }
 
+    pub(super) fn moves(&self) -> &Rig {
+        &self.moves
+    }
+
     pub(super) fn own(&self) -> (&str, &Arc<Rig>) {
         (&self.file, &self.rig)
     }
 
-    fn spread(&self, motion: &Motion, gaits: &[Gait]) -> Vec<(usize, f32)> {
-        let known: Vec<(usize, [f32; 2])> = gaits
-            .iter()
-            .filter(|gait| !gait.of.is_empty() && gait.of == motion.clip)
-            .filter_map(|gait| {
-                let clip = self.moves.clip_named(&gait.clip)?;
+    pub fn state(&self) -> Option<&str> {
+        self.layers
+            .last()
+            .map(|top| top.state.as_str())
+            .filter(|state| !state.is_empty())
+    }
 
-                Some((clip, [gait.along, gait.across]))
+    pub fn is_eased(&self) -> bool {
+        self.inertia.is_some()
+    }
+
+    pub fn shares(&self) -> Vec<(&str, f32)> {
+        self.playing()
+            .into_iter()
+            .map(|playing| (self.moves.clips[playing.clip].name.as_str(), playing.share))
+            .collect()
+    }
+
+    fn kept(&mut self, samples: Vec<(usize, [f32; 2])>, is_flat: bool, below: &Below<'_>) -> usize {
+        let marked = marked_by(below);
+
+        if let Some(at) = self.kept.iter().position(|kept| {
+            kept.samples == samples && kept.is_flat == is_flat && kept.marked == marked
+        }) {
+            return at;
+        }
+
+        let places: Vec<[f32; 2]> = samples.iter().map(|(_, at)| *at).collect();
+        let clips: Vec<(f32, Vec<(&str, f32)>)> = samples
+            .iter()
+            .map(|(clip, _)| {
+                let clip = &self.moves.clips[*clip];
+
+                (clip.seconds, marks_of(below, &clip.name))
             })
             .collect();
 
-        if known.is_empty() {
-            return self
-                .moves
-                .clip_named(&motion.clip)
-                .map(|clip| (clip, 1.0))
-                .into_iter()
-                .collect();
+        let kept = Kept {
+            laid: Laid::of(&places, is_flat),
+            steps: steps_of(&clips),
+            samples,
+            is_flat,
+            marked,
+        };
+
+        if self.kept.len() >= MOST_KEPT {
+            self.kept.remove(0);
         }
 
-        shares_of(&known, [motion.along, motion.across])
+        self.kept.push(kept);
+        self.kept.len() - 1
     }
 
-    fn takes_up(&mut self, motion: &mut Motion, mut layer: Layer) {
-        if !motion.clip.is_empty() && layer.spread.is_empty() {
+    fn spread(
+        &mut self,
+        plays: &str,
+        loops: bool,
+        steering: &Steering<'_>,
+        below: &Below<'_>,
+    ) -> (Vec<(usize, f32)>, Option<Synced>) {
+        let samples: Vec<(usize, [f32; 2])> = below
+            .gaits_of(plays)
+            .filter_map(|gait| Some((self.moves.clip_named(&gait.clip)?, [gait.x, gait.y])))
+            .collect();
+
+        if samples.is_empty() {
+            let alone = self.moves.clip_named(plays).map(|clip| (clip, 1.0));
+
+            return (alone.into_iter().collect(), None);
+        }
+
+        let space = below.space(plays);
+        let is_flat = space.is_some_and(|space| space.y.is_empty());
+        let point = [
+            steering.number(space.map_or(ALONG, |space| &space.x)),
+            steering.number(space.map_or(ACROSS, |space| &space.y)),
+        ];
+
+        let at = self.kept(samples, is_flat, below);
+        let kept = &self.kept[at];
+
+        let shares = kept.laid.shares(point);
+        let spread = shares
+            .iter()
+            .map(|(sample, share)| (kept.samples[*sample].0, *share))
+            .collect();
+        let synced = kept
+            .steps
+            .as_ref()
+            .filter(|_| loops)
+            .and_then(|steps| Synced::of(steps, &shares, 0));
+
+        (spread, synced)
+    }
+
+    fn layer_for(
+        &mut self,
+        wanted: Wanted<'_>,
+        seconds: f32,
+        steering: &Steering<'_>,
+        below: &Below<'_>,
+    ) -> Layer {
+        let (spread, synced) = self.spread(wanted.plays, wanted.loops, steering, below);
+
+        let lasts = synced.as_ref().map_or_else(
+            || {
+                spread
+                    .iter()
+                    .map(|(clip, share)| self.moves.clips[*clip].seconds * share)
+                    .sum()
+            },
+            Synced::lasts,
+        );
+
+        if !wanted.plays.is_empty() && spread.is_empty() {
             let there_are: Vec<&str> = self
                 .moves
                 .clips
@@ -281,9 +556,25 @@ impl Posture {
                 .map(|clip| clip.name.as_str())
                 .collect();
 
-            tracing::warn!(clip = motion.clip, ?there_are, "a model has no such clip");
+            tracing::warn!(clip = wanted.plays, ?there_are, "a model has no such clip");
         }
 
+        Layer {
+            clip: wanted.clip.to_owned(),
+            state: wanted.state,
+            spread,
+            synced,
+            lasts,
+            seconds,
+            pace: wanted.pace,
+            loops: wanted.loops,
+            share: 1.0,
+            fades_over: 0.0,
+            went: Went::default(),
+        }
+    }
+
+    fn takes_up(&mut self, motion: &mut Motion, mut layer: Layer) {
         let begins_anew =
             !self.layers.is_empty() && motion.seconds.total_cmp(&self.left_at).is_eq();
 
@@ -295,6 +586,7 @@ impl Posture {
         let is_sudden = self.layers.is_empty() || motion.blends_over <= 0.0;
 
         layer.share = if is_sudden { 1.0 } else { 0.0 };
+        self.since_taken_up = 0.0;
         self.layers.push(layer);
 
         let past_the_most = self.layers.len().saturating_sub(MOST_BLENDED);
@@ -302,66 +594,44 @@ impl Posture {
         self.layers.drain(..past_the_most);
     }
 
-    fn goes_on(&mut self, motion: &mut Motion, passed: f32, gaits: &[Gait]) {
-        let moves = Arc::clone(&self.moves);
-        let mut layer = Layer::of(motion, self.spread(motion, gaits), &moves);
-        let has_just_begun = self
-            .layers
-            .last()
-            .is_none_or(|last| last.clip != motion.clip);
-
-        if has_just_begun {
-            self.takes_up(motion, layer);
-        } else if let Some(top) = self.layers.last_mut() {
-            let goes_on_untouched = motion.seconds.total_cmp(&self.left_at).is_eq();
-
-            if goes_on_untouched && top.lasts > 0.0 {
-                layer.seconds = motion.seconds * layer.lasts / top.lasts;
-            }
-
-            layer.share = top.share;
-            *top = layer;
-        }
-
+    fn advances(&mut self, passed: f32, plays: bool) -> bool {
         let under = self.layers.len().saturating_sub(1);
 
         for layer in &mut self.layers[..under] {
             layer.goes(passed);
         }
 
-        self.passage = None;
+        if let Some(inertia) = &mut self.inertia {
+            inertia.goes_on(passed);
+        }
+
+        self.since_taken_up += passed;
+
+        match self.layers.last_mut() {
+            Some(top) if plays && !top.spread.is_empty() => top.goes(passed),
+
+            Some(top) => {
+                top.went = Went {
+                    from: top.seconds,
+                    by: 0.0,
+                };
+
+                false
+            }
+
+            None => false,
+        }
+    }
+
+    fn fades_in(&mut self, passed: f32) {
+        let under = self.layers.len().saturating_sub(1);
 
         let Some(top) = self.layers.last_mut() else {
             return;
         };
 
-        if motion.plays && !top.spread.is_empty() {
-            let has_ended = top.goes(passed);
-            let foremost = top
-                .spread
-                .iter()
-                .max_by(|(_, one), (_, other)| one.total_cmp(other));
-
-            self.passage = foremost.map(|(clip, _)| Passage {
-                clip: moves.clips[*clip].name.clone(),
-                from: top.in_a_clip(&moves, *clip, top.went.from),
-                by: top.in_a_clip(&moves, *clip, motion.pace * passed),
-                lasts: moves.clips[*clip].seconds,
-                loops: motion.loops,
-                has_just_begun,
-            });
-            motion.plays = !has_ended;
-
-            if has_ended && !motion.next.is_empty() {
-                motion.clip = std::mem::take(&mut motion.next);
-                motion.loops = true;
-                motion.plays = true;
-            }
-        }
-
-        motion.seconds = top.seconds;
-        top.share = if motion.blends_over > 0.0 {
-            (top.share + passed / motion.blends_over).min(1.0)
+        top.share = if top.fades_over > 0.0 {
+            (top.share + passed / top.fades_over).min(1.0)
         } else {
             1.0
         };
@@ -369,57 +639,473 @@ impl Posture {
         if top.share >= 1.0 {
             self.layers.drain(..under);
         }
+    }
 
+    fn goes_on_plainly(&mut self, motion: &mut Motion, passed: f32, below: &Below<'_>) {
+        let steering = Steering {
+            below,
+            along: motion.along,
+            across: motion.across,
+        };
+        let wanted = Wanted {
+            clip: &motion.clip,
+            state: String::new(),
+            plays: &motion.clip,
+            pace: motion.pace,
+            loops: motion.loops,
+        };
+
+        let mut layer = self.layer_for(wanted, motion.seconds, &steering, below);
+        let has_just_begun = self
+            .layers
+            .last()
+            .is_none_or(|last| !last.is(&motion.clip, ""));
+
+        layer.fades_over = motion.blends_over;
+
+        if has_just_begun {
+            self.takes_up(motion, layer);
+        } else if let Some(top) = self.layers.last_mut() {
+            let goes_on_untouched = motion.seconds.total_cmp(&self.left_at).is_eq();
+
+            if goes_on_untouched {
+                layer.seconds = layer.where_it_was(top, motion.seconds);
+            }
+
+            layer.share = top.share;
+            *top = layer;
+        }
+
+        let plays = motion.plays && self.layers.last().is_some_and(|top| !top.spread.is_empty());
+        let has_ended = self.advances(passed, plays);
+
+        self.passage = None;
+
+        let Some(top) = self.layers.last() else {
+            return;
+        };
+
+        if plays {
+            self.passage = top.passage(&self.moves, has_just_begun);
+            motion.plays = !has_ended;
+
+            if has_ended && !motion.next.is_empty() {
+                motion.clip = mem::take(&mut motion.next);
+                motion.loops = true;
+                motion.plays = true;
+            }
+        }
+
+        motion.seconds = top.seconds;
+
+        if let Some(top) = self.layers.last_mut() {
+            top.fades_over = motion.blends_over;
+        }
+
+        self.fades_in(passed);
         self.left_at = motion.seconds;
     }
 
-    fn holds_still(&mut self, motion: &Motion, at: Option<f32>, gaits: &[Gait]) {
-        let spread = self.spread(motion, gaits);
-        let held = Layer {
-            seconds: at.unwrap_or(motion.seconds),
-            ..Layer::of(motion, spread, &self.moves)
+    fn wanted<'a>(clip: &'a str, path: &[&'a State], pace: f32) -> Wanted<'a> {
+        let leaf = path.last();
+
+        Wanted {
+            clip,
+            state: written(path),
+            plays: leaf.map_or("", |leaf| &leaf.plays),
+            pace: pace * leaf.map_or(1.0, |leaf| leaf.pace),
+            loops: leaf.is_none_or(|leaf| leaf.loops),
+        }
+    }
+
+    fn at_its_start(layer: &mut Layer) {
+        layer.seconds = if layer.pace < 0.0 { layer.lasts } else { 0.0 };
+    }
+
+    fn in_step_with_the_top(&self, layer: &mut Layer, below: &Below<'_>) {
+        let Some(top) = self.layers.last() else {
+            return;
+        };
+        let (Some(was), Some(is)) = (top.foremost(), layer.foremost()) else {
+            return;
+        };
+
+        let [was_clip, is_clip] = [
+            &self.moves.clips[top.spread[was].0],
+            &self.moves.clips[layer.spread[is].0],
+        ];
+        let seconds = top.in_a_clip(&self.moves, was, top.seconds);
+
+        let steps = steps_of(&[
+            (was_clip.seconds, marks_of(below, &was_clip.name)),
+            (is_clip.seconds, marks_of(below, &is_clip.name)),
+        ]);
+        let there = match steps {
+            Some(steps) => in_step(&steps, (0, seconds), 1),
+            None if was_clip.seconds > 0.0 => seconds / was_clip.seconds * is_clip.seconds,
+            None => 0.0,
+        };
+
+        layer.seconds = layer.seconds_for(&self.moves, is, there);
+    }
+
+    fn pose_of(&self, layers: &[Layer], nudges: &[Nudge]) -> Posed {
+        let mut posed = self
+            .moves
+            .posed(&playing_of(&self.moves, layers), self.carries);
+
+        nudged(&mut posed, nudges);
+        posed
+    }
+
+    fn eases_into(&mut self, mut layer: Layer, easing: Easing, switched: Switched, then: f32) {
+        match easing {
+            Easing::Fades(over) => {
+                layer.share = 0.0;
+                layer.fades_over = over;
+                self.layers.push(layer);
+
+                let past_the_most = self.layers.len().saturating_sub(MOST_BLENDED);
+
+                self.layers.drain(..past_the_most);
+            }
+
+            Easing::Sudden | Easing::Inertia(_) => {
+                let target = self.pose_of(std::slice::from_ref(&layer), &[]);
+
+                self.inertia = match easing {
+                    Easing::Inertia(over) => {
+                        let (was, then_was, apart) = self.where_it_was(switched);
+
+                        Inertia::between(&was, &then_was, &target, apart, over)
+                    }
+
+                    _ => None,
+                };
+
+                if let (Switched::After { .. }, Some(joint)) = (switched, self.carries) {
+                    self.stashed = self.went_of(&self.layers, joint);
+                }
+
+                layer.share = 1.0;
+                self.layers = vec![layer];
+            }
+        }
+
+        self.since_taken_up = 0.0;
+
+        if then > 0.0 {
+            if let Some(top) = self.layers.last_mut() {
+                top.goes(then);
+            }
+
+            if let Some(inertia) = &mut self.inertia {
+                inertia.goes_on(then);
+            }
+
+            self.since_taken_up = then;
+        }
+    }
+
+    fn where_it_was(&self, switched: Switched) -> (Posed, Posed, f32) {
+        let nudges_after = |by: f32| {
+            self.inertia.clone().map_or_else(Vec::new, |mut inertia| {
+                inertia.goes_on(by);
+                inertia.nudges()
+            })
+        };
+
+        match switched {
+            Switched::Before { passed } => {
+                let mut going_on = self.layers.clone();
+
+                for layer in &mut going_on {
+                    layer.goes(passed);
+                }
+
+                (
+                    self.pose_of(&self.layers, &self.nudges),
+                    self.pose_of(&going_on, &nudges_after(passed)),
+                    -passed,
+                )
+            }
+
+            Switched::After { passed } => {
+                let mut before = self.layers.clone();
+
+                for layer in &mut before {
+                    layer.seconds = layer.went.from;
+                }
+
+                (
+                    self.pose_of(&self.layers, &nudges_after(0.0)),
+                    self.pose_of(&before, &self.nudges),
+                    passed,
+                )
+            }
+        }
+    }
+
+    fn goes_on_by_a_graph(
+        &mut self,
+        motion: &mut Motion,
+        passed: f32,
+        below: &Below<'_>,
+    ) -> Vec<Entity> {
+        let graph = motion.clip.clone();
+        let state_written = motion.state.clone();
+        let steering = Steering {
+            below,
+            along: motion.along,
+            across: motion.across,
+        };
+        let mut heeded = mem::take(&mut self.heeded);
+        let mut fired = Vec::new();
+
+        let mut path = below.path(&graph, &state_written);
+        let mut easing = None;
+        let mut in_step = false;
+
+        if let Some(taken) = below.way_out(&graph, &path, &steering, Moment::Begun, &mut heeded) {
+            path = taken.path;
+            easing = Some(Easing::of(taken.way));
+            in_step = taken.way.in_step;
+            fired.extend(taken.fired);
+        }
+
+        let state = written(&path);
+        let is_on_top = self.layers.last().is_some_and(|top| top.is(&graph, &state));
+
+        if is_on_top {
+            let wanted = Self::wanted(&graph, &path, motion.pace);
+            let mut layer = self.layer_for(wanted, 0.0, &steering, below);
+
+            if let Some(top) = self.layers.last_mut() {
+                layer.seconds = layer.where_it_was(top, top.seconds);
+                layer.share = top.share;
+                layer.fades_over = top.fades_over;
+                *top = layer;
+            }
+        } else {
+            let came_back = self.layers.is_empty() && state_written == state;
+            let wanted = Self::wanted(&graph, &path, motion.pace);
+            let mut layer = self.layer_for(wanted, motion.seconds, &steering, below);
+
+            if !came_back {
+                Self::at_its_start(&mut layer);
+            }
+
+            if in_step {
+                self.in_step_with_the_top(&mut layer, below);
+            }
+
+            let easing = easing.unwrap_or(if self.layers.is_empty() {
+                Easing::Sudden
+            } else {
+                Easing::Inertia(motion.blends_over)
+            });
+
+            self.eases_into(layer, easing, Switched::Before { passed }, 0.0);
+        }
+
+        let plays = motion.plays;
+        let has_ended = self.advances(passed, plays);
+
+        self.passage = self
+            .layers
+            .last()
+            .filter(|_| plays)
+            .and_then(|top| top.passage(&self.moves, !is_on_top));
+
+        let come_by: Vec<(&str, f32)> = self.passage.as_ref().map_or_else(Vec::new, |passage| {
+            below
+                .marks
+                .iter()
+                .filter(|mark| {
+                    (mark.clip.is_empty() || mark.clip == passage.clip)
+                        && passage.comes_by(mark.seconds)
+                })
+                .map(|mark| (mark.tells.as_str(), mark.seconds))
+                .collect()
+        });
+        let names: Vec<&str> = come_by.iter().map(|(name, _)| *name).collect();
+        let ended = self
+            .layers
+            .last()
+            .is_some_and(|top| has_ended || top.rests_at_its_end() || top.has_come_round());
+
+        let moved = Moment::Moved {
+            ended,
+            come_by: &names,
+        };
+
+        let state = if let Some(taken) = below.way_out(&graph, &path, &steering, moved, &mut heeded)
+        {
+            let left_over = self.left_over_after(taken.way, has_ended, &come_by, passed);
+            let wanted = Self::wanted(&graph, &taken.path, motion.pace);
+            let mut layer = self.layer_for(wanted, 0.0, &steering, below);
+
+            Self::at_its_start(&mut layer);
+
+            if taken.way.in_step {
+                self.in_step_with_the_top(&mut layer, below);
+            }
+
+            fired.extend(taken.fired);
+            self.eases_into(
+                layer,
+                Easing::of(taken.way),
+                Switched::After { passed },
+                left_over,
+            );
+
+            written(&taken.path)
+        } else {
+            state
+        };
+
+        self.fades_in(passed);
+        self.heeded = heeded;
+
+        if let Some(top) = self.layers.last() {
+            motion.seconds = top.seconds;
+        }
+
+        motion.state.clone_from(&state);
+        self.left_in = state;
+        self.left_at = motion.seconds;
+
+        fired
+    }
+
+    fn left_over_after(
+        &self,
+        way: &Way,
+        has_ended: bool,
+        come_by: &[(&str, f32)],
+        passed: f32,
+    ) -> f32 {
+        let Some(top) = self.layers.last() else {
+            return 0.0;
+        };
+
+        if !way.marked.is_empty() {
+            let mark = come_by.iter().find(|(name, _)| *name == way.marked);
+
+            return self
+                .passage
+                .as_ref()
+                .zip(mark)
+                .map_or(0.0, |(passage, (_, seconds))| {
+                    passage.past(*seconds) * passed
+                });
+        }
+
+        if has_ended || top.has_come_round() {
+            top.left_over(passed)
+        } else {
+            passed
+        }
+    }
+
+    fn holds_still(&mut self, motion: &Motion, at: Option<f32>, below: &Below<'_>) {
+        let steering = Steering {
+            below,
+            along: motion.along,
+            across: motion.across,
+        };
+        let seconds = at.unwrap_or(motion.seconds);
+
+        let held = if below.is_a_graph(&motion.clip) {
+            let path = below.path(&motion.clip, &motion.state);
+            let wanted = Self::wanted(&motion.clip, &path, motion.pace);
+
+            self.layer_for(wanted, seconds, &steering, below)
+        } else {
+            let wanted = Wanted {
+                clip: &motion.clip,
+                state: String::new(),
+                plays: &motion.clip,
+                pace: motion.pace,
+                loops: motion.loops,
+            };
+
+            self.layer_for(wanted, seconds, &steering, below)
         };
 
         self.passage = None;
+        self.inertia = None;
         self.layers = vec![held];
         self.left_at = motion.seconds;
+        self.left_in.clone_from(&motion.state);
     }
 
     pub(super) fn follows(
         &mut self,
         motion: Option<Mut<'_, Motion>>,
         passing: Passing,
-        gaits: &[Gait],
-    ) -> Gone {
+        below: &Below<'_>,
+    ) -> Followed {
         let before = self.layers.clone();
+        let had_nudges = !self.nudges.is_empty();
+
+        self.stashed = Gone::default();
 
         let Some(mut motion) = motion else {
             self.passage = None;
             self.carries = None;
+            self.inertia = None;
+            self.nudges.clear();
             self.layers.clear();
-            self.is_to_stand_anew(!before.is_empty());
+            self.is_to_stand_anew(!before.is_empty() || had_nudges);
 
-            return Gone::default();
+            return Followed::default();
         };
 
         let carries = Some(&motion.carries)
             .filter(|joint| !joint.is_empty())
             .and_then(|joint| self.rig.joint_named(joint));
+        let carried_before = mem::replace(&mut self.carries, carries);
         let mut moved = motion.clone();
 
-        match passing {
-            Passing::By(passed) => self.goes_on(&mut moved, passed.as_secs_f32(), gaits),
-            Passing::Still { at } => self.holds_still(&moved, at, gaits),
+        let fired = match passing {
+            Passing::By(passed) if below.is_a_graph(&moved.clip) => {
+                self.goes_on_by_a_graph(&mut moved, passed.as_secs_f32(), below)
+            }
+
+            Passing::By(passed) => {
+                self.goes_on_plainly(&mut moved, passed.as_secs_f32(), below);
+
+                Vec::new()
+            }
+
+            Passing::Still { at } => {
+                self.holds_still(&moved, at, below);
+
+                Vec::new()
+            }
+        };
+
+        if self.inertia.as_ref().is_some_and(Inertia::is_over) {
+            self.inertia = None;
         }
+
+        self.nudges = self.inertia.as_ref().map_or_else(Vec::new, Inertia::nudges);
 
         motion.set_if_neq(moved);
-        self.is_to_stand_anew(self.layers != before || self.carries != carries);
-        self.carries = carries;
+        self.is_to_stand_anew(
+            self.layers != before
+                || carried_before != carries
+                || had_nudges
+                || !self.nudges.is_empty(),
+        );
 
-        match (passing, self.carries) {
+        let went = match (passing, self.carries) {
             (Passing::By(_), Some(joint)) => self.went(joint),
             _ => Gone::default(),
-        }
+        };
+
+        Followed { went, fired }
     }
 
     fn is_to_stand_anew(&mut self, is_to: bool) {
@@ -428,47 +1114,49 @@ impl Posture {
         }
     }
 
-    fn shares(&self) -> Vec<(&Layer, f32)> {
-        let mut left = 1.0;
-
-        self.layers
-            .iter()
-            .enumerate()
-            .rev()
-            .map(|(depth, layer)| {
-                let share = if depth == 0 { left } else { layer.share * left };
-
-                left -= share;
-
-                (layer, share)
-            })
-            .collect()
-    }
-
     pub(super) fn playing(&self) -> Vec<Playing> {
-        self.shares()
-            .into_iter()
-            .flat_map(|(layer, share)| {
-                layer.spread.iter().map(move |(clip, of_it)| Playing {
-                    clip: *clip,
-                    seconds: layer.in_a_clip(&self.moves, *clip, layer.seconds),
-                    share: share * of_it,
-                })
-            })
-            .collect()
+        playing_of(&self.moves, &self.layers)
     }
 
-    fn went(&self, joint: usize) -> Gone {
+    pub(super) fn nudges(&self) -> &[Nudge] {
+        &self.nudges
+    }
+
+    pub(super) fn fades_by(&self, over: f32) -> f32 {
+        if over <= 0.0 {
+            return 1.0;
+        }
+
+        let Some(top) = self.layers.last() else {
+            return 0.0;
+        };
+
+        let left = if top.loops || top.pace == 0.0 {
+            f32::INFINITY
+        } else if top.pace > 0.0 {
+            (top.lasts - top.seconds) / top.pace
+        } else {
+            top.seconds / -top.pace
+        };
+
+        (self.since_taken_up / over)
+            .min(left / over)
+            .clamp(0.0, 1.0)
+    }
+
+    fn went_of(&self, layers: &[Layer], joint: usize) -> Gone {
         let gone = |clip: usize, seconds: f32| {
             self.moves
                 .has_gone(joint, clip, seconds)
                 .unwrap_or_default()
         };
 
-        let of_a_clip = |layer: &Layer, clip: usize| {
+        let of_a_clip = |layer: &Layer, at: usize| {
+            let clip = layer.spread[at].0;
             let lasts = self.moves.clips[clip].seconds;
-            let from = layer.in_a_clip(&self.moves, clip, layer.went.from);
-            let to = from + layer.in_a_clip(&self.moves, clip, layer.went.by);
+            let from = layer.in_a_clip(&self.moves, at, layer.went.from);
+            let to = from + layer.along(&self.moves, at, layer.went.from + layer.went.by)
+                - layer.along(&self.moves, at, layer.went.from);
 
             let before = gone(clip, from).back();
 
@@ -483,18 +1171,28 @@ impl Posture {
             }
         };
 
-        self.shares()
+        shares_of(layers)
             .into_iter()
             .flat_map(|(layer, share)| {
                 layer
                     .spread
                     .iter()
-                    .map(move |(clip, of_it)| (of_a_clip(layer, *clip), share * of_it))
+                    .enumerate()
+                    .map(move |(at, (_, of_it))| (of_a_clip(layer, at), share * of_it))
             })
             .fold(Gone::default(), |whole, (gone, share)| Gone {
                 along: whole.along + gone.along * share,
                 turned: whole.turned + gone.turned * share,
             })
+    }
+
+    fn went(&self, joint: usize) -> Gone {
+        let now = self.went_of(&self.layers, joint);
+
+        Gone {
+            along: self.stashed.along + now.along,
+            turned: self.stashed.turned + now.turned,
+        }
     }
 
     pub(super) fn as_the_clips_have_it(&self, over: &[LaidOver]) -> Vec<Affine3A> {
@@ -504,12 +1202,14 @@ impl Posture {
                 playing: &over.playing,
                 below: over.joint,
                 adds: over.adds,
+                from: over.from,
                 share: over.share,
+                nudged: &over.nudges,
             })
             .collect();
 
         self.moves
-            .stands_under(&self.playing(), &above, self.carries)
+            .stands_nudged(&self.playing(), &self.nudges, &above, self.carries)
     }
 
     pub(super) fn stands(
@@ -610,36 +1310,5 @@ impl Posture {
 
     pub(super) fn joint_named(&self, name: &str) -> Option<&Affine3A> {
         self.stands.get(self.rig.joint_named(name)?)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::shares_of;
-
-    #[test]
-    fn gaits_share_by_how_near_the_speed_is_to_theirs() {
-        let gaits = [(0, [0.0, 0.0]), (1, [2.0, 0.0]), (2, [6.0, 0.0])];
-
-        assert_eq!(shares_of(&gaits, [0.0, 0.0]), [(0, 1.0)]);
-        assert_eq!(shares_of(&gaits, [1.0, 0.0]), [(0, 0.5), (1, 0.5)]);
-        assert_eq!(shares_of(&gaits, [5.0, 0.0]), [(1, 0.25), (2, 0.75)]);
-        assert_eq!(shares_of(&gaits, [60.0, 0.0]), [(2, 1.0)]);
-    }
-
-    #[test]
-    fn gaits_that_go_four_ways_meet_in_the_middle() {
-        let gaits = [
-            (0, [1.0, 0.0]),
-            (1, [-1.0, 0.0]),
-            (2, [0.0, 1.0]),
-            (3, [0.0, -1.0]),
-        ];
-
-        let middle = shares_of(&gaits, [0.0, 0.0]);
-        let aslant = shares_of(&gaits, [0.5, 0.5]);
-
-        assert!(middle.iter().all(|(_, share)| (share - 0.25).abs() < 1e-6));
-        assert_eq!(aslant, [(0, 0.5), (2, 0.5)]);
     }
 }

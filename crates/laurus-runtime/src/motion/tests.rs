@@ -1,3 +1,4 @@
+mod graphs;
 mod treading;
 
 use std::{
@@ -398,7 +399,7 @@ fn gaits_of_other_lengths_keep_step_while_the_speed_changes() {
             Gait {
                 of: "goes".to_owned(),
                 clip: clip.to_owned(),
-                along,
+                x: along,
                 ..Gait::default()
             },
         );

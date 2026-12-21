@@ -130,7 +130,7 @@ pub use crate::{
     latency::{Lags, Latency},
     making::{hills_into, plant_into},
     models::Named,
-    motion::{Grip, Motion},
+    motion::{Clause, Compared, Condition, Gait, Grip, Motion, Posture, Space, State, Value, Way},
     naming::{HOW_TO_GO_ON, Heard, Naming},
     net::{Heard as HeardOverTheNetwork, Net, PORT, Role},
     overseer::{Around, Nobody, Overseer, Oversight, Pointed, Snapshot, Watched},

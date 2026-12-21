@@ -57,7 +57,8 @@ fn each_frame(seconds) {
 - **A verb is a `Verb`**: a name, what it takes and gives, what it refuses, a line of what it does, an example
   and a function over the world. The engine's own are
   `VERBS` of `laurus-script` and of `laurus-runtime`, beside what they act on (`clips` and `lasts` in
-  `motion.rs`); a plugin adds its own through `Game::verbs`.
+  `motion.rs`, with `value`, `set_value` and `trigger` for a graph's values and `play_over`, which makes a child that
+  plays a clip over a model and leaves once it ends, so it counts as one made); a plugin adds its own through `Game::verbs`.
   What is given is checked against `Takes` before the function sees it, what it gives against `Gives` after
   (`a_verb_that_gives_what_it_did_not_say_is_refused`), and what a verb will not do is a `Refusal`, which a
   script can `catch`.

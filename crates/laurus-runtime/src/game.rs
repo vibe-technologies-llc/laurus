@@ -40,8 +40,8 @@ use crate::{
         the_interface_follows, the_interface_hears,
     },
     motion::{
-        self, Foot, Gait, Gaze, Grip, HeldAt, Mark, Motion, Over, Reach, Rigs, Worn, motions_go_on,
-        motions_hold_still,
+        self, Foot, Gait, Gaze, Grip, HeldAt, Mark, Motion, Over, Reach, Rigs, Space, State, Value,
+        Way, Worn, motions_go_on, motions_hold_still,
     },
     net,
     person::{
@@ -219,6 +219,10 @@ impl Default for Game {
                 .with::<Motion>()
                 .with::<Over>()
                 .with::<Gait>()
+                .with::<Space>()
+                .with::<State>()
+                .with::<Way>()
+                .with::<Value>()
                 .with::<Gaze>()
                 .with::<Reach>()
                 .with::<Foot>()

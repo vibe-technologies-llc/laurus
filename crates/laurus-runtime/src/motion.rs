@@ -1,6 +1,11 @@
+mod condition;
 mod footing;
+mod graph;
+mod in_step;
+mod inertia;
 mod parts;
 mod posture;
+mod space;
 
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -13,26 +18,29 @@ use std::{
 use bevy_ecs::{
     change_detection::{DetectChangesMut, Mut},
     entity::{Entity, EntityHashMap, EntityHashSet},
-    hierarchy::ChildOf,
+    hierarchy::{ChildOf, Children},
     query::{Has, Or, With, Without},
     resource::Resource,
+    system::{Query, SystemState},
     world::World,
 };
 use glam::{Affine3A, DVec3, Mat3, Quat, Vec3};
 use laurus_asset::{Gone, Pairing, Rig};
-use laurus_physics::{KEPT_FROM_WHAT_IS_MET, Walker, Walking, ground_under, who_walks};
+use laurus_physics::{Doing, KEPT_FROM_WHAT_IS_MET, Walker, Walking, ground_under, who_walks};
 use laurus_render::Pose;
 use laurus_scene::{Between, Clock, Id, Known, Model, Place, Standing, truly_standing};
-use laurus_script::{Call, Gives, Refusal, Said, Takes, Verb};
+use laurus_script::{Allowance, Call, Gives, Refusal, Refuses, Said, Takes, Verb};
 use rayon::prelude::*;
 
+pub use self::{
+    condition::{Clause, Compared, Condition},
+    parts::{Foot, Gait, Gaze, Grip, Mark, Motion, NUMBER, Over, Reach, Space, State, Value, Way},
+    posture::Posture,
+};
 use self::{
     footing::{Carriage, Tread, Under, smooth},
-    posture::{Bend, LaidOver, Passing, Trodden},
-};
-pub use self::{
-    parts::{Foot, Gait, Gaze, Grip, Mark, Motion, Over, Reach},
-    posture::Posture,
+    graph::{Below, Walked},
+    posture::{Bend, Followed, LaidOver, Passing, Trodden},
 };
 use crate::{
     regions::{Afar, from_where_one_looks},
@@ -41,6 +49,13 @@ use crate::{
 
 const METRES_FEET_ARE_SEEN_FROM: f64 = 40.0;
 const METRES_FEET_GO_ON_AS_THEIR_CLIP_OVER: f64 = 10.0;
+const SECONDS_A_CLIP_PLAYED_OVER_FADES: f32 = 0.2;
+const CLIP_PLAYED_OVER: &[(&str, Takes)] = &[("entity", Takes::Entity), ("clip", Takes::Text)];
+const CLIP_PLAYED_OVER_A_JOINT: &[(&str, Takes)] = &[
+    ("entity", Takes::Entity),
+    ("clip", Takes::Text),
+    ("joint", Takes::Text),
+];
 
 pub const VERBS: &[Verb] = &[
     Verb {
@@ -76,7 +91,137 @@ pub const VERBS: &[Verb] = &[
             Ok(lasts.map_or(Said::Nothing, |seconds| Said::Number(f64::from(seconds))))
         },
     },
+    Verb {
+        name: "value",
+        takes: &[("entity", Takes::Entity), ("name", Takes::Text)],
+        gives: Gives::OrNothing(&Gives::Anything),
+        refuses: &[],
+        says: "The value of that name below the entity, a number or a flag, or () where it has none.",
+        example: "let speed = value(find(\"guard\"), \"speed\");\n\nif speed != () {\n    print(speed);\n}",
+        does: |world, call| {
+            let value = value_below(world, call.entity(0)?, call.text(1)?)
+                .and_then(|value| world.get::<Value>(value));
+
+            Ok(value.map_or(Said::Nothing, |value| {
+                if value.is == NUMBER {
+                    Said::Number(f64::from(value.number))
+                } else {
+                    Said::Flag(value.set)
+                }
+            }))
+        },
+    },
+    Verb {
+        name: "set_value",
+        takes: &[
+            ("entity", Takes::Entity),
+            ("name", Takes::Text),
+            ("value", Takes::Anything),
+        ],
+        gives: Gives::Nothing,
+        refuses: &[Refuses::Gone, Refuses::NoSuchValue],
+        says: "Sets the value of that name below the entity: a number to a number, a flag to true or false.",
+        example: "try {\n    set_value(find(\"guard\"), \"speed\", 1.5);\n} catch (refused) {\n    print(refused);\n}",
+        does: |world, call| {
+            let mut value = found_value(world, call)?;
+
+            match call.said(2) {
+                Said::Flag(set) => value.set = *set,
+                Said::Number(number) if number.is_finite() => value.number = *number as f32,
+                Said::Count(count) => value.number = *count as f32,
+                _ => return Err(call.refusal(2, Takes::Number)),
+            }
+
+            Ok(Said::Nothing)
+        },
+    },
+    Verb {
+        name: "trigger",
+        takes: &[("entity", Takes::Entity), ("name", Takes::Text)],
+        gives: Gives::Nothing,
+        refuses: &[Refuses::Gone, Refuses::NoSuchValue],
+        says: "Sets the trigger of that name below the entity, until a way of its graph takes it back.",
+        example: "try {\n    trigger(find(\"guard\"), \"jump\");\n} catch (refused) {\n    print(refused);\n}",
+        does: |world, call| {
+            found_value(world, call)?.set = true;
+
+            Ok(Said::Nothing)
+        },
+    },
+    Verb {
+        name: "play_over",
+        takes: CLIP_PLAYED_OVER,
+        gives: Gives::Entity,
+        refuses: &[Refuses::Gone, Refuses::TooMany],
+        says: "Plays a clip over all the entity's model plays, fading in and out, and gives the child that plays it, which leaves once the clip ends.",
+        example: "let wave = play_over(find(\"guard\"), \"wave\");",
+        does: play_over,
+    },
+    Verb {
+        name: "play_over",
+        takes: CLIP_PLAYED_OVER_A_JOINT,
+        gives: Gives::Entity,
+        refuses: &[Refuses::Gone, Refuses::TooMany],
+        says: "Plays a clip over the entity's model from a joint outward, fading in and out, and gives the child that plays it, which leaves once the clip ends.",
+        example: "let wave = play_over(find(\"guard\"), \"wave\", \"shoulder\");",
+        does: play_over,
+    },
 ];
+
+fn value_below(world: &World, entity: Entity, name: &str) -> Option<Entity> {
+    world
+        .get::<Children>(entity)?
+        .iter()
+        .copied()
+        .find(|child| {
+            world
+                .get::<Value>(*child)
+                .is_some_and(|value| value.name == name)
+        })
+}
+
+fn found_value<'w>(world: &'w mut World, call: &Call<'_>) -> Result<Mut<'w, Value>, Refusal> {
+    let name = call.text(1)?;
+    let value = value_below(world, call.entity(0)?, name).ok_or_else(|| Refusal::NoSuchValue {
+        name: name.to_owned(),
+    })?;
+
+    world.get_mut::<Value>(value).ok_or(Refusal::Gone)
+}
+
+fn play_over(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
+    let entity = call.entity(0)?;
+    let clip = call.text(1)?.to_owned();
+    let joint = if call.count() > 2 {
+        call.text(2)?.to_owned()
+    } else {
+        String::new()
+    };
+
+    world.get_entity(entity).map_err(|_| Refusal::Gone)?;
+    world.resource_mut::<Allowance>().makes(1)?;
+
+    let over = world
+        .spawn((
+            Over {
+                joint,
+                fades_over: SECONDS_A_CLIP_PLAYED_OVER_FADES,
+                leaves: true,
+                rank: i32::MAX,
+                ..Over::default()
+            },
+            Motion {
+                clip,
+                loops: false,
+                blends_over: 0.0,
+                ..Motion::default()
+            },
+            ChildOf(entity),
+        ))
+        .id();
+
+    Ok(Said::Entity(over))
+}
 
 #[derive(Clone, Debug, Default, PartialEq, Resource)]
 pub struct HeldAt(pub Option<(Entity, f32)>);
@@ -193,15 +338,108 @@ impl Worn {
     }
 }
 
-fn gaits_below(world: &mut World) -> EntityHashMap<Vec<Gait>> {
-    let mut held = world.query::<(&Gait, &ChildOf)>();
-    let mut gaits = EntityHashMap::<Vec<Gait>>::default();
+type BelowParts<'a> = (
+    &'a ChildOf,
+    Option<&'a Gait>,
+    Option<&'a Space>,
+    Option<&'a State>,
+    Option<&'a Way>,
+    Option<(Entity, &'a Value)>,
+    Option<&'a Mark>,
+);
+type AnyBelow = Or<(
+    With<Gait>,
+    With<Space>,
+    With<State>,
+    With<Way>,
+    With<Value>,
+    With<Mark>,
+)>;
 
-    for (gait, above) in held.iter(world) {
-        gaits.entry(above.parent()).or_default().push(gait.clone());
+fn below_each<'a>(
+    parts: impl Iterator<Item = BelowParts<'a>>,
+    walked: &EntityHashMap<Walked>,
+) -> EntityHashMap<Below<'a>> {
+    let mut below = EntityHashMap::<Below<'a>>::default();
+
+    for (above, gait, space, state, way, value, mark) in parts {
+        let of = below.entry(above.parent()).or_default();
+
+        of.gaits.extend(gait);
+        of.spaces.extend(space);
+        of.states.extend(state);
+        of.ways.extend(way);
+        of.values.extend(value);
+        of.marks.extend(mark);
     }
 
-    gaits
+    for (entity, of) in &mut below {
+        of.gaits.sort_by(|one, other| {
+            (&one.of, &one.clip)
+                .cmp(&(&other.of, &other.clip))
+                .then(one.x.total_cmp(&other.x))
+                .then(one.y.total_cmp(&other.y))
+        });
+        of.spaces.sort_by(|one, other| one.name.cmp(&other.name));
+        of.states
+            .sort_by(|one, other| (&one.of, &one.name).cmp(&(&other.of, &other.name)));
+        of.ways.sort_by(|one, other| {
+            (one.rank, &one.of, &one.from, &one.to, &one.when).cmp(&(
+                other.rank,
+                &other.of,
+                &other.from,
+                &other.to,
+                &other.when,
+            ))
+        });
+        of.values
+            .sort_by(|one, other| one.1.name.cmp(&other.1.name).then(one.0.cmp(&other.0)));
+        of.marks.sort_by(|one, other| {
+            (&one.clip, &one.tells)
+                .cmp(&(&other.clip, &other.tells))
+                .then(one.seconds.total_cmp(&other.seconds))
+        });
+        of.walked = walked.get(entity).copied();
+    }
+
+    for (entity, walked) in walked {
+        below.entry(*entity).or_default().walked = Some(*walked);
+    }
+
+    below
+}
+
+fn how_it_walks(world: &World, entity: Entity) -> Option<Walked> {
+    let walker = who_walks(world, entity)?;
+    let walking = world.get::<Walking>(walker).copied().unwrap_or_default();
+
+    let stands = stands_now(world, entity);
+    let scale = stands.scale();
+
+    let back = stands.turned.transpose() * (1.0 / scale.max(f32::MIN_POSITIVE));
+    let goes = back * walking.goes().as_vec3();
+    let doing = walking.does();
+
+    Some(Walked {
+        along: goes.z,
+        across: goes.x,
+        on_foot: doing == Doing::OnFoot,
+        in_the_air: doing == Doing::InTheAir,
+        climbing: doing == Doing::Climbing,
+        swimming: doing == Doing::Swimming,
+        on_the_ground: walking.stands,
+    })
+}
+
+fn how_each_walks(world: &mut World) -> EntityHashMap<Walked> {
+    let mut moving = world.query_filtered::<Entity, With<Motion>>();
+
+    let moving: Vec<Entity> = moving.iter(world).collect();
+
+    moving
+        .into_iter()
+        .filter_map(|entity| Some((entity, how_it_walks(world, entity)?)))
+        .collect()
 }
 
 type Moving<'a> = (
@@ -261,12 +499,31 @@ fn postures_are_there(world: &mut World, rigs: &Rigs) {
     }
 }
 
-fn clips_are_taken_from_others(
-    world: &mut World,
-    rigs: &Rigs,
-    gaits: &EntityHashMap<Vec<Gait>>,
-) -> EntityHashSet {
+fn clips_are_taken_from_others(world: &mut World, rigs: &Rigs) -> EntityHashSet {
     let mut asking = world.query::<(Entity, &Motion, &mut Posture, Option<&ChildOf>, Has<Over>)>();
+    let mut named = world.query::<(&ChildOf, Option<&Gait>, Option<&State>)>();
+
+    let is_asked = asking
+        .iter(world)
+        .any(|(_, motion, ..)| !motion.clips_of.is_empty());
+
+    if !is_asked {
+        for (.., mut posture, _, _) in asking.iter_mut(world) {
+            posture.bypass_change_detection().plays_its_own_clips();
+        }
+
+        return EntityHashSet::default();
+    }
+
+    let mut names = EntityHashMap::<Vec<String>>::default();
+
+    for (above, gait, state) in named.iter(world) {
+        let of = names.entry(above.parent()).or_default();
+
+        of.extend(gait.map(|gait| gait.clip.clone()));
+        of.extend(state.map(|state| state.plays.clone()));
+    }
+
     let mut wait = EntityHashSet::default();
 
     world.resource_scope(|world, mut worn: Mut<'_, Worn>| {
@@ -284,13 +541,12 @@ fn clips_are_taken_from_others(
 
                 continue;
             };
-            let gaits = gaits
+            let below = names
                 .get(&whose_gaits(entity, above, is_over))
                 .into_iter()
                 .flatten()
-                .filter(|gait| gait.of == motion.clip)
-                .map(|gait| gait.clip.clone());
-            let wanted = gaits.chain([motion.clip.clone()]);
+                .cloned();
+            let wanted = below.chain([motion.clip.clone()]);
 
             let (file, own) = posture.own();
 
@@ -323,13 +579,18 @@ fn what_is_laid_over(world: &mut World) -> EntityHashMap<Vec<LaidOver>> {
 
     for (_, over, posture, above, _) in all {
         let joint = posture.rig().joint_named(&over.joint);
+        let from = Some(&over.from)
+            .filter(|from| !from.is_empty())
+            .and_then(|from| posture.moves().clip_named(from));
 
         if joint.is_some() || over.joint.is_empty() {
             laid.entry(above.parent()).or_default().push(LaidOver {
                 playing: posture.playing(),
                 joint,
                 adds: over.adds,
-                share: over.share,
+                from,
+                share: over.share * posture.fades_by(over.fades_over),
+                nudges: posture.nudges().to_vec(),
             });
         }
     }
@@ -672,39 +933,63 @@ fn move_on(world: &mut World, passed: Option<Duration>) {
 
     postures_are_there(world, &rigs);
 
-    let gaits = gaits_below(world);
-    let wait = clips_are_taken_from_others(world, &rigs, &gaits);
+    let wait = clips_are_taken_from_others(world, &rigs);
+    let walked = how_each_walks(world);
     let held = world.resource::<HeldAt>().0;
-    let mut moving = world.query::<Moving<'_>>();
+    let mut state = SystemState::<(
+        Query<'_, '_, BelowParts<'_>, AnyBelow>,
+        Query<'_, '_, Moving<'_>>,
+    )>::new(world);
 
-    let went: Vec<(Entity, Gone)> = moving
-        .iter_mut(world)
-        .collect::<Vec<_>>()
-        .into_par_iter()
-        .filter(|(entity, ..)| !wait.contains(entity))
-        .filter_map(|(entity, mut posture, motion, above, is_over)| {
-            let passing = passed.map_or_else(
-                || Passing::Still {
-                    at: held
-                        .filter(|(of, _)| *of == entity)
-                        .map(|(_, seconds)| seconds),
-                },
-                Passing::By,
-            );
-            let gaits = gaits
-                .get(&whose_gaits(entity, above, is_over))
-                .map_or(&[][..], Vec::as_slice);
-            let carries = motion
-                .as_ref()
-                .is_some_and(|motion| !is_over && !motion.carries.is_empty());
+    let followed = state.get_mut(world).map_or_else(
+        |_| Vec::new(),
+        |(parts, mut moving)| {
+            let below = below_each(parts.iter(), &walked);
+            let nothing = Below::default();
 
-            let went = posture
-                .bypass_change_detection()
-                .follows(motion, passing, gaits);
+            moving
+                .iter_mut()
+                .collect::<Vec<_>>()
+                .into_par_iter()
+                .filter(|(entity, ..)| !wait.contains(entity))
+                .map(|(entity, mut posture, motion, above, is_over)| {
+                    let passing = passed.map_or_else(
+                        || Passing::Still {
+                            at: held
+                                .filter(|(of, _)| *of == entity)
+                                .map(|(_, seconds)| seconds),
+                        },
+                        Passing::By,
+                    );
+                    let below = below
+                        .get(&whose_gaits(entity, above, is_over))
+                        .unwrap_or(&nothing);
+                    let carries = motion
+                        .as_ref()
+                        .is_some_and(|motion| !is_over && !motion.carries.is_empty());
 
-            carries.then_some((entity, went))
-        })
-        .collect();
+                    let followed = posture
+                        .bypass_change_detection()
+                        .follows(motion, passing, below);
+
+                    (entity, carries, followed)
+                })
+                .collect::<Vec<(Entity, bool, Followed)>>()
+        },
+    );
+
+    for (_, _, followed) in &followed {
+        for fired in &followed.fired {
+            if let Some(mut value) = world.get_mut::<Value>(*fired) {
+                value.set = false;
+            }
+        }
+    }
+
+    let went = followed
+        .into_iter()
+        .filter(|(_, carries, _)| *carries)
+        .map(|(entity, _, followed)| (entity, followed.went));
 
     if let Some(passed) = passed {
         for (entity, went) in went {
@@ -741,6 +1026,21 @@ fn move_on(world: &mut World, passed: Option<Duration>) {
         });
 
     what_is_gripped_follows(world);
+    what_was_played_over_leaves(world);
+}
+
+fn what_was_played_over_leaves(world: &mut World) {
+    let mut played = world.query::<(Entity, &Over, &Motion)>();
+
+    let ended: Vec<Entity> = played
+        .iter(world)
+        .filter(|(_, over, motion)| over.leaves && !motion.plays)
+        .map(|(entity, ..)| entity)
+        .collect();
+
+    for entity in ended {
+        world.entity_mut(entity).despawn();
+    }
 }
 
 fn marks_are_told(world: &mut World) {

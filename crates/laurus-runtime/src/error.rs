@@ -293,6 +293,16 @@ pub enum Error {
     NotEdited,
     #[error("neither HOME nor the XDG folders say where models and settings are kept")]
     NoDataFolder,
+    #[error("a condition is at most {most} bytes")]
+    ConditionTooLong { most: usize },
+    #[error("a condition is at most {most} clauses")]
+    TooManyClauses { most: usize },
+    #[error("the name of a value is at most {most} bytes")]
+    NameTooLong { most: usize },
+    #[error("{clause} is no value, not and a value, nor a value, a comparison and a number")]
+    ClauseUnread { clause: String },
+    #[error("{said} is no number a value can be compared with")]
+    NotANumber { said: String },
 }
 
 #[cfg(test)]

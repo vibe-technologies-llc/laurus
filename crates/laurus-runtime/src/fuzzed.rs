@@ -17,6 +17,7 @@ use crate::{
     course::Kept,
     game::{Bound, Game, pace_within_bounds},
     holdings::Holding,
+    motion::Condition,
     net::{
         self,
         input::{self, Holds},
@@ -327,6 +328,14 @@ const WORDS: [&str; 65] = [
     "\"\"",
     "sphere",
 ];
+const CONDITIONS: [&str; 3] = [
+    "speed > 0.1 and on_the_ground",
+    "not jumped and height <= -2.5",
+    "jump and turn != 0 and turn >= 1e3 and lean < 4 and lean == 2",
+];
+const OF_CONDITIONS: [&str; 12] = [
+    " and ", "not", "<", "<=", ">", ">=", "==", "!=", "speed", "1.5", "-0", "inf",
+];
 const MEMORY: u64 = 1 << 30;
 const AS_LONG_AS_COLLISIONS_OF_THE_FASTEST_TAKE: Duration = Duration::from_secs(20);
 const A_FRAME: Duration = Duration::from_nanos(1_000_000_000 / 60);
@@ -492,6 +501,22 @@ fn a_save_of_any_text_goes_on_and_is_saved_again_or_is_refused() {
 
             Verdict::of(&read)
         });
+}
+
+#[test]
+fn a_condition_of_any_text_is_read_and_written_as_the_same_or_refused() {
+    Fuzzer::of_text(CONDITIONS, OF_CONDITIONS).texts(|text| {
+        let read = Condition::read(text);
+
+        if let Ok(condition) = &read {
+            let again =
+                Condition::read(&condition.to_string()).expect("what was read is read again");
+
+            assert_eq!(&again, condition);
+        }
+
+        Verdict::of(&read)
+    });
 }
 
 #[test]

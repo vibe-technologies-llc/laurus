@@ -13,7 +13,7 @@ pub use self::{
     bending::Sole,
     carrying::Gone,
     pairing::{Pairing, Unpaired},
-    posing::Above,
+    posing::{Above, Nudge},
 };
 use crate::{
     error::Result,

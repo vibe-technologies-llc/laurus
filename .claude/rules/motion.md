@@ -52,11 +52,11 @@ motion = { clip = "goes", along = 1.4, carries = "b_Root_00" }
 
 [entities.walks]
 parent = "fox"
-gait = { of = "goes", clip = "Walk", along = 1.0 }
+gait = { of = "goes", clip = "Walk", x = 1.0 }
 
 [entities.runs]
 parent = "fox"
-gait = { of = "goes", clip = "Run", along = 5.0 }
+gait = { of = "goes", clip = "Run", x = 5.0 }
 
 [entities.tail]
 parent = "fox"
@@ -72,12 +72,18 @@ parent = "fox"
 foot.joint = "b_LeftFoot01_017"
 ```
 
-- **`gait` gives a clip its place among others of one name**, by a speed `along` and `across`, and a `motion`
-  whose `clip` is that name plays them shared by how near its own `along` and `across` are to theirs. **They keep step**: it
-  is the share of the round that goes on and not the seconds, so clips of other lengths never drift
+- **`gait` gives a clip its place in a blend space**, at `x` and `y` over the values its `space` names, or over the
+  motion's own `along` and `across` where none does, so a `motion` whose `clip` is that name plays them by how fast it is
+  asked to go. A gait of version 1 stood at `along` and `across`, and `GAITS_STAND_AT_X_AND_Y` moves them
+  (`a_scene_written_with_gaits_by_speed_is_read_and_played_as_it_was`). **They keep step**: it is the share of the round
+  that goes on and not the seconds, so clips of other lengths never drift
   (`gaits_of_other_lengths_keep_step_while_the_speed_changes`), and its marks are those of the one that counts most.
 - **`over` beside a `motion` lays it over the model's own**, in the order of `rank`: from a `joint` outward or all of
-  it, `adds` what its clip changes since its first moment in place of taking over, and as much of it as its `share`.
+  it, as much of it as its `share`. One that `adds` lays what its clip changes since its first moment, or since the first
+  moment of the clip it names `from`, so a pose held by hand is added onto whatever is under it
+  (`a_layer_that_adds_takes_what_its_clip_changes_from_a_pose_it_names`). `fades_over` fades it in from when it is taken
+  up and out toward its end, and one that `leaves` is despawned once its motion stops playing. An over plays what a
+  `motion` can, a graph too, by the values of the model (`a_layer_over_a_model_plays_a_graph_of_its_own_by_the_values_of_the_model`).
 - **`carries` names the joint that goes from where it began**: how far its clip takes it over the ground moves the
   entity instead, as a place is moved, or as the wish of a `walker`, which still stops at walls. Feet stay where they
   are put (`a_body_is_carried_as_far_as_its_clip_goes_round_after_round`). Height stays in the clip.
@@ -90,6 +96,130 @@ foot.joint = "b_LeftFoot01_017"
   one; no further than `most` from where the clips have it. `ahead` is the way the joint faces in the model at
   rest. **`reach` puts a joint there** by bending the two above it, the bend on the side it was. Both come after
   the clips and the feet, in the order of their ids, and cost nothing where there are none.
+
+## Graphs of motion
+
+What a model plays is chosen by a graph of states rather than a script's line each frame (`graph.rs`). A motion whose
+`clip` names states (their `of`) plays the graph, one naming gaits plays the space, and one naming neither plays the clip:
+
+```toml
+[entities.fox]
+model.file = "models/fox.glb"
+motion.clip = "body"
+
+[entities.stands]
+parent = "fox"
+state = { of = "body", name = "stands", plays = "Idle", begins = true }
+
+[entities.goes]
+parent = "fox"
+state = { of = "body", name = "goes", plays = "goes" }
+
+[entities.leaps]
+parent = "fox"
+state = { of = "body", name = "leaps", plays = "Jump", loops = false }
+
+[entities.lands]
+parent = "fox"
+way = { of = "body", from = "leaps", to = "stands", ended = true }
+
+[entities.sets-off]
+parent = "fox"
+way = { of = "body", from = "stands", to = "goes", when = "going_along > 0.3 and on_foot", in_step = true }
+
+[entities.jumps]
+parent = "fox"
+way = { of = "body", to = "leaps", when = "jump", over = 0.1, rank = 1 }
+
+[entities.jump]
+parent = "fox"
+value = { name = "jump", is = "trigger" }
+```
+
+- **A `state` plays a clip, a space or another graph** by its `plays`, at its own `pace`, looping or not. A graph begins
+  in the state that `begins`, else in the first by name. **`motion.state` is where it is**, the names of the states from
+  the outermost graph inward joined by `/` (`WITHIN`), at most `MOST_NESTED` deep, so a save comes back to that state at
+  its `seconds`, the editor reads it and a script that sets it is obeyed, eased as any way is
+  (`a_state_that_plays_a_graph_goes_into_it_and_a_path_written_is_followed_back`).
+- **A `way` leads `from` a state, or from any but its own `to` where it names none**, when its condition holds. Ways
+  of an outer graph come before those of one within, and among them a lower `rank` first; the first that holds is
+  taken. One that is `ended` waits for the clip's end and one that is `marked` for a mark that tells that word; they
+  are asked after the clips move and the new state is moved on by the time left over, the others before. A frame
+  takes at most one way before and one after, so a graph never runs round within a frame.
+- **A `value` is a number, a flag or a trigger** (`is`), on a child of the model, so the network and a save carry it as
+  any part. **A trigger is taken back by the way it fires**, and is kept until one does
+  (`a_graph_goes_by_a_value_and_by_a_trigger_which_the_way_it_fires_takes_back`). Scripts reach them by `value`,
+  `set_value` and `trigger`.
+- **A condition is clauses joined by `and`** (`condition.rs`): a name, `not` a name, or a name compared to a number by
+  `<`, `<=`, `>`, `>=`, `==` or `!=`. Empty, it always holds; a name nothing gives reads as nought and as unset. It is
+  read once and kept (`Heeded`); one that cannot be read is said once in the log and its way never taken. Text is held
+  to `MOST_SAID`, `MOST_CLAUSES` and `LONGEST_NAME`, and fuzzed
+  (`a_condition_of_any_text_is_read_and_written_as_the_same_or_refused`).
+- **A name is looked for among the values, then in the motion's `along` and `across`, then in the walk** (`Walked`):
+  `going_along` and `going_across` are how fast a walker goes in the model's own frame, and `on_foot`, `in_the_air`,
+  `climbing`, `swimming` and `on_the_ground` what `Walking` says it does
+  (`a_walker_steers_a_graph_by_how_fast_it_goes_and_whether_it_stands`).
+
+### Blend spaces
+
+A `space` names the values its gaits are placed over, `x` and `y`; one with no `y` is a line (`space.rs`, `Laid`).
+
+- **Samples are placed by hand.** Each axis is measured by how far the samples spread on it, so metres a second and
+  degrees weigh alike.
+- **On a plane the shares come from a Delaunay triangulation**, Bowyer and Watson's, built once for a set of samples
+  and kept per posture (`MOST_KEPT`): the three corners of the triangle a point is in share by where in it it is, and a
+  point outside the samples is held to the nearest edge of their hull
+  (`a_plane_of_samples_gives_each_all_at_its_place_and_three_share_between`,
+  `a_point_outside_the_samples_is_held_to_the_nearest_edge_of_them`). Samples all on one line share as on a line, by
+  the two nearest either side. Shares always come to one, and samples at one place count as the first of them.
+  `MOST_SAMPLES` at most.
+
+### In step by marks
+
+Clips blended in a space land their feet together, as Unreal's sync markers do it (`in_step.rs`).
+
+- **What keeps them in step is the words their marks tell** that every clip of the space has exactly once, in the
+  same order round the loop (`steps_of`). Between two such marks each clip is a stretch of its own length, and the
+  round goes on through the stretches weighted by the shares (`Synced`), so where one clip's left foot lands, every
+  other's does (`a_walk_and_a_run_blended_keep_their_feet_in_step_by_their_marks`). Clips whose marks differ keep step
+  by the share of the round alone.
+- **A way that is `in_step` starts its clip at the moment of the marks the old one was at**, so a walk becomes a run on
+  the same foot; without marks in common, at the same share of the round.
+
+### Easing a switch
+
+- **A way eases by inertialization** (`inertia.rs`), as David Bollo told of it at GDC 2018: the new state is played at
+  once, and what the old pose differed from it by, joint by joint in its parent's frame, is laid on it and decays to
+  nothing over the way's `over` by a quintic (`Decay`) that starts at the offset and the speed it was changing at,
+  never goes past nought and rests at the end. The speed is taken from the old clips a moment apart. A place decays
+  along the line it is off by, a turn about its own axis; sizes are not eased. At the switch the pose is the old one
+  exactly and from `over` on the new one exactly
+  (`a_switch_eased_by_inertia_starts_where_the_pose_was_and_ends_on_the_new_one_exactly`). It costs one pose of the old
+  clips at the switch and nothing of them after.
+- **One that `fades` cross-fades** both over its time, as a motion's new clip does
+  (`a_way_that_fades_blends_both_clips_over_its_time`), and one whose `over` is nought switches at once.
+- **How far a body is carried** goes on through a switch: what the old clips had moved in a frame they were dropped
+  in is kept.
+- **The easing is the posture's and is not saved**: a game loaded in the middle of a switch shows the new state at once.
+
+### Played over
+
+**`play_over(entity, clip)`, or with a joint, plays a clip over whatever the graph plays**: a child with an `over` that
+fades in and out over `SECONDS_A_CLIP_PLAYED_OVER_FADES`, laid on top, and leaves when the clip ends, the graph under it
+going on all the while (`a_clip_a_script_plays_over_a_graph_fades_in_and_out_and_leaves_it_as_it_was`).
+
+### Played the same
+
+Ways are asked in a fixed order, the children of a model read sorted by their entities, and nothing reads the clock but
+the frame's seconds, so a tape plays a graph again the same (`a_graph_played_again_from_its_tape_goes_the_same_way`) and
+two frame rates end where each other do (`a_graph_ends_where_it_would_whatever_the_frame_rate`).
+
+### Cost
+
+A thousand of the figure of the tests, each with a graph of two states, one a space of three gaits kept in step by two
+marks, a way eased by inertia now and then, take about 1.0 to 1.1 ms of a frame on a Ryzen 7 7700 in release, against
+0.5 ms playing one clip each (`what_a_crowd_with_a_graph_each_costs`, ignored, run by `--run-ignored only`). It grows with
+the states, ways and values a model has and not with the world.
 
 ## Feet
 

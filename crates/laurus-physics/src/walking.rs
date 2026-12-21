@@ -292,7 +292,7 @@ impl Walking {
         }
     }
 
-    pub(crate) fn goes(&self) -> DVec3 {
+    pub fn goes(&self) -> DVec3 {
         self.goes
     }
 

@@ -37,7 +37,7 @@ pub use crate::{
     picture::{Picture, decoded},
     plain::{Plain, Plant},
     rig::{
-        Above, Between, Clip, Gone, Joint, Keys, Pairing, Playing, Rig, Skin, Sole, Track,
+        Above, Between, Clip, Gone, Joint, Keys, Nudge, Pairing, Playing, Rig, Skin, Sole, Track,
         Unpaired, rows_of,
     },
     stored::{Kind, Step, read_stored, write_stored, write_through, write_whole},

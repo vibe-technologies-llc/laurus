@@ -31,7 +31,7 @@ place.at = [0.0, -0.5, 0.0]
 solid.size = [40.0, 1.0, 40.0]
 "#;
 
-fn figure() -> Arc<Rig> {
+pub(super) fn figure() -> Arc<Rig> {
     let folder = env::temp_dir().join(format!("laurus-treading-{}", process::id()));
     let path = folder.join("figure.glb");
 

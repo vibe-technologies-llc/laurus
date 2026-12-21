@@ -3,7 +3,8 @@ use std::f32::consts::{FRAC_PI_2, FRAC_PI_4};
 use glam::{Affine3A, Quat, Vec3};
 
 use super::{
-    Above, Between, Clip, Gone, Joint, Keys, Playing, Rig, Skin, Sole, Track, Unpaired, rows_of,
+    Above, Between, Clip, Gone, Joint, Keys, Nudge, Playing, Rig, Skin, Sole, Track, Unpaired,
+    rows_of,
 };
 
 fn placed(name: &str, under: Option<u32>, at: Vec3) -> Joint {
@@ -265,7 +266,9 @@ fn a_layer_moves_its_branch_alone_and_one_that_adds_goes_on_from_what_is_there()
                 playing: &over,
                 below,
                 adds,
+                from: None,
                 share,
+                nudged: &[],
             }],
             None,
         )
@@ -284,12 +287,78 @@ fn a_layer_moves_its_branch_alone_and_one_that_adds_goes_on_from_what_is_there()
             playing: &base,
             below: Some(1),
             adds: false,
+            from: None,
             share: 1.0,
+            nudged: &[],
         }],
         None,
     );
 
     assert!(is_near(at(&lowered, 1), Vec3::new(3.0, 1.0, 0.0)));
+}
+
+#[test]
+fn a_layer_that_adds_takes_its_changes_from_the_first_moment_of_the_clip_it_names() {
+    let mut rig = arm();
+
+    rig.clips.push(clip(
+        "bent",
+        vec![track(
+            1,
+            Between::Held,
+            &[0.0],
+            Keys::Places(vec![[2.0, 0.0, 0.0]]),
+        )],
+    ));
+
+    let base = [playing(1, 0.0, 1.0)];
+    let over = [playing(1, 1.0, 1.0)];
+
+    let added = |from: Option<usize>| {
+        rig.stands_under(
+            &base,
+            &[Above {
+                playing: &over,
+                below: None,
+                adds: true,
+                from,
+                share: 1.0,
+                nudged: &[],
+            }],
+            None,
+        )
+    };
+
+    assert!(is_near(at(&added(None), 1), Vec3::new(3.0, 1.0, 0.0)));
+    assert!(is_near(at(&added(Some(2)), 1), Vec3::new(2.0, 1.0, 0.0)));
+}
+
+#[test]
+fn a_nudge_moves_and_turns_a_joint_from_where_its_clips_have_it() {
+    let rig = arm();
+    let base = [playing(1, 0.0, 1.0)];
+    let quarter = Quat::from_rotation_z(FRAC_PI_2);
+
+    let nudged = rig.stands_nudged(
+        &base,
+        &[
+            Nudge {
+                place: Vec3::ZERO,
+                turn: quarter,
+            },
+            Nudge {
+                place: Vec3::Y,
+                turn: Quat::IDENTITY,
+            },
+        ],
+        &[],
+        None,
+    );
+    let posed = rig.posed(&base, None);
+
+    assert!(is_near(at(&nudged, 1), Vec3::new(-1.0, 2.0, 0.0)));
+    assert!(is_near(posed[1].0, Vec3::X));
+    assert!(is_near(posed[0].0, Vec3::Y));
 }
 
 #[test]
