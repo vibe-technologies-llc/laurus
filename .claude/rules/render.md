@@ -762,17 +762,22 @@ replaced in the middle of play stalls nothing. A command buffer waits on the sam
   binding it. The session shows a world only once `is_ready_for_worlds`
   (`a_window_moves_and_answers_while_what_draws_its_world_is_still_compiled`), and what failed to compile is the error of the
   next frame, whatever that shows. The thread keeps what was compiled for the next start, gives up what it has not begun
-  when the session is left and is waited for, so leaving takes as long as the shaders being compiled, 0.6 s at most
+  when the session is left and is waited for, so leaving takes as long as the shaders being compiled, 0.4 s at most
   (`letting_go_of_what_compiles_behind_gives_it_up_and_waits_for_it`).
 - **AMD's upscaler compiles its own at its first dispatch**, not when its context is made, so the first frame of a world is
   late by 0.8 s the first time it runs on a machine.
-- **A first start compiles for as long as its longest shader takes**: `fogged` 0.5 s, `bounced` 0.36, `lit` 0.26; four
-  threads are as quick as sixteen. Two things made shaders slow to compile, and neither shows in the Slang:
+- **A first start compiles for as long as its longest shader takes**: `fogged` 0.38 s, `bounced` 0.37, `lit` 0.3, with the
+  driver's own cache off; four threads are as quick as sixteen. Two things made shaders slow to compile, and neither shows in the Slang:
   - **RADV unrolls a loop of up to 128 turns over memory a group shares**, which made `metered` take 250 ms. Its loops over
     the bins and those over `PANELS_OF_AN_EDGE` say `[loop]`, and it takes 2.
   - **Everything is inlined, once for each place that calls it**, and a shadow ray is long. So the sun and the lights are
-    two turns of one loop that share one ray (`Aimed`), which also took two fifths off the frame time of `fogged`. What is
-    left of `fogged` is mostly choosing among the lights, inlined three times.
+    two turns of one loop that share one ray (`Aimed`), which also took two fifths off the frame time of `fogged`. The same
+    goes for where a light is chosen: the first meeting with the fog, a later one and a surface are one place, `arrivedAt`
+    over a `Scatterer`, in the one loop of `gatheredAlong`, so `fogged` went from 0.58 s to 0.38 and `bounced` from 0.44
+    to 0.37, and their frames got no slower. A new kind of light is added there and not beside it. What is left of
+    `fogged` is the fog sampled twice (`metSomewhere`) and met along the path (`isMetFirst`), the textures of a
+    surface and the shadow ray. The first meeting could join the loop that chooses its lights, for one `metSomewhere`
+    less: 40 ms quicker to compile and 0.6 ms slower for every frame of `fogged`, from the registers it holds, so it stays apart.
 - **`Raster` draws a list of `Draw`s from a heap** into several pictures and a depth picture.
   There is no vertex input: the vertex stage reads the heap by the index it is given, and a
   draw's number arrives as its first instance. Depth is reversed, cleared to nothing and passed
