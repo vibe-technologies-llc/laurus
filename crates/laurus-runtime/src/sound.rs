@@ -32,10 +32,11 @@ const SPEED_IS_HEARD_OVER: f64 = 0.06;
 const A_ROOM_IS_HEARD_OVER: f64 = 0.5;
 const NOTHING_BENT: f32 = 1e-3;
 
-const EFFECTS: &str = "effects";
+pub const EFFECTS: &str = "effects";
+pub const VOICES: &str = "voices";
 
 pub const CUTSCENES: &str = "cutscenes";
-pub const GROUPS: [&str; 5] = [EFFECTS, "music", "voices", "ambience", CUTSCENES];
+pub const GROUPS: [&str; 5] = [EFFECTS, "music", VOICES, "ambience", CUTSCENES];
 
 laurus_scene::part! {
     "sound" => Sound says "A sound that plays where its entity stands." {
@@ -52,6 +53,9 @@ laurus_scene::part! {
 
 #[derive(Clone, Copy, Debug, Component)]
 pub struct GoesWhenHeard;
+
+#[derive(Clone, Copy, Debug, Component)]
+pub struct PlayedBy(pub Entity);
 
 type WasRead = (String, Option<Piece>);
 

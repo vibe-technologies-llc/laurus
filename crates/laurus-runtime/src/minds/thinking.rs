@@ -13,7 +13,10 @@ use laurus_physics::{Past, Physics, Walker};
 use laurus_scene::{Clock, Id, Known, Place, Standing, truly_standing};
 use laurus_script::{Dice, Hook, Said, script_keeps_the, scripts_answer_each};
 
-use super::parts::{FLEES, FOLLOWS, GOES, Intent, LOOKS, MOST_SECONDS, Mind, Turn, WANDERS};
+use super::{
+    hearing::Noises,
+    parts::{BY_SOUND, FLEES, FOLLOWS, GOES, Intent, LOOKS, MOST_SECONDS, Mind, Turn, WANDERS},
+};
 use crate::{
     motion::{HIGHEST_RANK, Heeded, Motion, NUMBER, Over, Value, Values},
     navigation::{Navigates, feet_of, reaches, turned_toward},
@@ -32,6 +35,8 @@ const ARRIVED: &str = "arrived";
 const SEES: &str = "sees";
 const UNSEEN: &str = "unseen";
 const DISTANCE: &str = "distance";
+const HEARS: &str = "hears";
+const UNHEARD: &str = "unheard";
 
 #[derive(Default, Resource)]
 pub struct Minds {
@@ -60,6 +65,7 @@ struct Sensed<'a> {
     mind: &'a Mind,
     done: bool,
     sight: &'a Sight,
+    hears: bool,
 }
 
 fn as_a_number(flag: bool) -> f32 {
@@ -132,6 +138,16 @@ impl Sensed<'_> {
                 }
             }
 
+            HEARS => as_a_number(self.hears),
+
+            UNHEARD => {
+                if self.mind.heard_at.is_some() {
+                    self.mind.unheard as f32
+                } else {
+                    NEVER
+                }
+            }
+
             DISTANCE => {
                 if self.sight.watched.is_some() {
                     self.sight.distance as f32
@@ -194,7 +210,7 @@ fn found(world: &World, asking: Entity, id: &str) -> Option<Entity> {
         .found_from(world.get::<Id>(asking), &id)
 }
 
-fn standing(world: &World, entity: Entity) -> Standing {
+pub(super) fn standing(world: &World, entity: Entity) -> Standing {
     truly_standing(
         entity,
         |entity| world.get::<Place>(entity).cloned(),
@@ -202,7 +218,7 @@ fn standing(world: &World, entity: Entity) -> Standing {
     )
 }
 
-fn eyes_of(world: &World, entity: Entity) -> DVec3 {
+pub(super) fn eyes_of(world: &World, entity: Entity) -> DVec3 {
     let up = world.get::<Walker>(entity).map_or(0.0, |walker| {
         f64::from(walker.height) * SHARE_OF_A_WALKER_ITS_EYES_ARE_UP
     });
@@ -210,7 +226,7 @@ fn eyes_of(world: &World, entity: Entity) -> DVec3 {
     standing(world, entity).at + DVec3::Y * up
 }
 
-fn is_of(world: &World, met: Entity, watched: Entity) -> bool {
+pub(super) fn is_of(world: &World, met: Entity, watched: Entity) -> bool {
     let above = |from: Entity, sought: Entity| {
         let mut at = Some(from);
 
@@ -290,6 +306,10 @@ fn aim_of(
 
     if let Some(to) = intent.to {
         return Some(DVec3::from(to));
+    }
+
+    if intent.by == BY_SOUND {
+        return mind.heard_at.map(DVec3::from);
     }
 
     match sight.watched {
@@ -516,7 +536,7 @@ fn turned_by(
     })
 }
 
-fn thinks(world: &mut World, minds: &mut Minds, entity: Entity, seconds: f64) {
+fn thinks(world: &mut World, minds: &mut Minds, noises: &Noises, entity: Entity, seconds: f64) {
     let Some(mut mind) = world.get::<Mind>(entity).cloned() else {
         return;
     };
@@ -545,6 +565,15 @@ fn thinks(world: &mut World, minds: &mut Minds, entity: Entity, seconds: f64) {
         mind.unseen = (mind.unseen + seconds).min(MOST_SECONDS);
     }
 
+    let heard = noises.heard_by(world, entity, mind.hearing);
+
+    if let Some(at) = heard {
+        mind.heard_at = Some(at.to_array());
+        mind.unheard = 0.0;
+    } else if mind.heard_at.is_some() {
+        mind.unheard = (mind.unheard + seconds).min(MOST_SECONDS);
+    }
+
     if entered.is_none() {
         let intent = below.intent(&mind.state);
         let done = intent.is_some_and(|intent| {
@@ -558,6 +587,7 @@ fn thinks(world: &mut World, minds: &mut Minds, entity: Entity, seconds: f64) {
             mind: &mind,
             done,
             sight: &sight,
+            hears: heard.is_some(),
         };
 
         entered = turned_by(minds, &sensed, &below, intent);
@@ -606,6 +636,16 @@ pub fn minds_think(world: &mut World) {
     }
 
     let seconds = f64::from(world.resource::<Clock>().seconds());
+    let is_anyone_listening = minded.iter().any(|entity| {
+        world
+            .get::<Mind>(*entity)
+            .is_some_and(|mind| mind.hearing > 0.0)
+    });
+    let noises = if is_anyone_listening {
+        Noises::of(world)
+    } else {
+        Noises::none()
+    };
 
     minded.sort_unstable();
     world.resource_scope(|world, mut minds: Mut<'_, Minds>| {
@@ -614,7 +654,7 @@ pub fn minds_think(world: &mut World) {
             .retain(|entity, _| minded.binary_search(entity).is_ok());
 
         for entity in minded {
-            thinks(world, &mut minds, entity, seconds);
+            thinks(world, &mut minds, &noises, entity, seconds);
         }
     });
 }

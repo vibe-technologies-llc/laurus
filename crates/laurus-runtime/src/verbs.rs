@@ -26,7 +26,7 @@ use crate::{
     prefabs::{instance, stood},
     preferences::Volumes,
     rumble::Rumbling,
-    sound::{GoesWhenHeard, Sound},
+    sound::{GoesWhenHeard, PlayedBy, Sound},
 };
 
 pub const SCRIPTED: &str = "scripted";
@@ -746,7 +746,9 @@ fn play(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
         at,
         ..Standing::default()
     };
-    let made = world.spawn((place, standing, sound, GoesWhenHeard)).id();
+    let made = world
+        .spawn((place, standing, sound, GoesWhenHeard, PlayedBy(call.me)))
+        .id();
 
     Ok(Said::Entity(made))
 }

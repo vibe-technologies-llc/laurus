@@ -53,9 +53,10 @@ turn = { from = "chases", to = "returns", when = "unseen > 1.5" }
 
 - **`mind`** is on the character: `state`, `seconds`, whom it `watches` (an entity, or whoever plays where none is
   said), how far it sees (`sight`) and how wide (`view`, degrees across), where the watched one was last seen
-  (`seen_at`) and for how long it has not been (`unseen`), and a word it `heard`.
-- **`intent`** is one state: its `name`, what it `does`, whom or where (`at` an entity, else `to` a place, else the
-  watched one where it is seen or was last), how near is there (`within`), how far it wanders or flees (`reach`),
+  (`seen_at`) and for how long it has not been (`unseen`), how far it hears (`hearing`), where the last sound it heard
+  came from (`heard_at`) and for how long it has heard none (`unheard`), and a word it `heard`.
+- **`intent`** is one state: its `name`, what it `does`, whom or where (`at` an entity, else `to` a place, else what
+  its sense tells of, `by` sight the watched one where it is seen or was last, `by` sound where one was heard), how near is there (`within`), how far it wanders or flees (`reach`),
   how fast (`speed`), how long it `lasts`, the state it turns to `then`, once it is done, a clip it `plays` over the
   model as it is entered, and whether it `begins`.
 - **`turn`** leads `from` a state, or from any where it names none, `to` another, `when` its condition holds; a
@@ -87,10 +88,17 @@ turn = { from = "chases", to = "returns", when = "unseen > 1.5" }
   watched one back, so a solid between them hides it and a collider of the watched one left behind as it was moved
   never does; it must also be within `sight`, and within `view` of the way the mind faces, across the ground
   (`a_guard_chases_who_it_sees_loses_them_behind_a_wall_and_goes_back`).
+- **It hears what sounds in the world** (`Noises`, `minds/hearing.rs`): a `sound` that plays, of the group effects or
+  voices and not `everywhere`. `hearing` is how far one of 0 dB carries to it, ten times as far for 20 dB more, and what
+  stands between leaves less of that, by what the acoustics let through or bring round an edge
+  (`a_louder_sound_is_heard_from_farther_and_one_behind_a_wall_from_nearer`). It is deaf until it says otherwise. The
+  one heard best is where it was heard. Its own sounds are not heard: what hangs from it, and what its script plays,
+  which `play` marks with who asked (`PlayedBy`)
+  (`a_mind_hears_neither_itself_nor_music_nor_what_is_everywhere`). Volumes a person sets change nothing of it.
 - **At most one turn a step**: the turns from the state, then from any, by `rank`, the first whose condition holds;
   else `then`, once the intent is done. A turn or a `then` to the state it is in, or to one no intent names, is never taken.
 - **A condition reads the mind's own names first**: `seconds`, `done`, `arrived`, `sees`, `unseen` (never seen is
-  as long as can be), `distance` to the watched one and the word `heard`; then a `value` below the entity, then a
+  as long as can be), `distance` to the watched one, `hears`, `unheard` (as `unseen`) and the word `heard`; then a `value` below the entity, then a
   variable its script keeps. A word heard is heeded at the next step and forgotten after it, whether a turn took it
   or not; the last one told in a step is the one heard
   (`a_signal_turns_a_mind_and_a_script_hears_each_state_it_turns_to`).

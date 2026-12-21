@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use bevy_ecs::entity::Entity;
+use bevy_ecs::{entity::Entity, hierarchy::ChildOf};
 use glam::DVec3;
 use laurus_scene::{Clock, Id, Known, Place, Scene};
 use laurus_script::{Faults, Said, Scripts, script_keeps_the};
@@ -11,6 +11,7 @@ use crate::{
     game::Game,
     regions::with_the_regions,
     saves::{changes_in, comes_back_in, names_what_has_none, section_of},
+    sound::{PlayedBy, Sound},
 };
 
 const A_SIXTIETH: Duration = Duration::from_nanos(1_000_000_000 / 60 + 1);
@@ -544,4 +545,120 @@ fn the_sample_patrol_goes_round_its_posts_and_its_guard_gives_chase_and_comes_ba
             .all(|state| has_been(&guarded, state)),
         "{guarded:?}"
     );
+}
+
+const A_LISTENER: &str = r#"
+[entities.listener]
+place.at = [0.0, 0.02, 0.0]
+walker = {}
+mind = { hearing = 8.0 }
+
+[entities.listener-rests]
+parent = "listener"
+intent = { name = "rests", begins = true }
+
+[entities.listener-looks-into-it]
+parent = "listener"
+intent = { name = "looks into it", does = "go", by = "sound", within = 1.0 }
+
+[entities.listener-hears]
+parent = "listener"
+turn = { from = "rests", to = "looks into it", when = "hears" }
+
+[entities.bell]
+place.at = [0.0, 1.0, -6.0]
+sound = { file = "bell.wav", plays = false }
+"#;
+
+const A_THICK_WALL: &str = r#"
+[entities.wall]
+place.at = [0.0, 2.0, -3.0]
+solid.size = [40.0, 30.0, 1.0]
+"#;
+
+const STATE_OF_WHO_HEARD: &str = "looks into it";
+
+fn sounds(game: &mut Game, id: &str, change: impl FnOnce(&mut Sound)) {
+    let entity = entity(game, id);
+
+    change(&mut game.world.get_mut::<Sound>(entity).expect("a sound"));
+}
+
+#[test]
+fn a_mind_goes_to_where_it_heard_a_sound_and_heeds_none_that_is_silent() {
+    let mut game = begun(A_LISTENER);
+
+    steps(&mut game, STEPS_A_SECOND);
+
+    assert_eq!(mind(&game, "listener").state, "rests");
+    assert_eq!(mind(&game, "listener").heard_at, None);
+
+    sounds(&mut game, "bell", |sound| sound.plays = true);
+    steps(&mut game, 2);
+    sounds(&mut game, "bell", |sound| sound.plays = false);
+
+    assert_eq!(mind(&game, "listener").state, STATE_OF_WHO_HEARD);
+    assert_eq!(mind(&game, "listener").heard_at, Some([0.0, 1.0, -6.0]));
+
+    let bell = at(&game, "bell");
+
+    assert!(until(&mut game, 20, |game| apart(
+        at(game, "listener"),
+        bell
+    ) < 1.2));
+    assert!(mind(&game, "listener").unheard > 1.0);
+}
+
+#[test]
+fn a_louder_sound_is_heard_from_farther_and_one_behind_a_wall_from_nearer() {
+    let hears = |scene: &str, decibels: f32, away: f64| {
+        let mut game = begun(scene);
+
+        put(&mut game, "bell", [0.0, 1.0, -away]);
+        sounds(&mut game, "bell", |sound| {
+            sound.decibels = decibels;
+            sound.plays = true;
+        });
+        steps(&mut game, 3);
+
+        mind(&game, "listener").state == STATE_OF_WHO_HEARD
+    };
+    let walled = format!("{A_LISTENER}{A_THICK_WALL}");
+
+    assert!(hears(A_LISTENER, 0.0, 7.0));
+    assert!(!hears(A_LISTENER, 0.0, 12.0));
+    assert!(hears(A_LISTENER, 6.0, 12.0));
+    assert!(!hears(A_LISTENER, -6.0, 7.0));
+    assert!(!hears(&walled, 0.0, 7.0));
+}
+
+#[test]
+fn a_mind_hears_neither_itself_nor_music_nor_what_is_everywhere() {
+    let hears = |change: fn(&mut Game)| {
+        let mut game = begun(A_LISTENER);
+
+        change(&mut game);
+        sounds(&mut game, "bell", |sound| sound.plays = true);
+        steps(&mut game, 3);
+
+        mind(&game, "listener").state == STATE_OF_WHO_HEARD
+    };
+
+    assert!(hears(|_| {}));
+    assert!(!hears(|game| sounds(game, "bell", |sound| sound
+        .everywhere =
+        true)));
+    assert!(!hears(|game| sounds(game, "bell", |sound| {
+        sound.group = "music".to_owned();
+    })));
+    assert!(!hears(|game| {
+        let (bell, listener) = (entity(game, "bell"), entity(game, "listener"));
+
+        game.world.entity_mut(bell).insert(PlayedBy(listener));
+    }));
+    assert!(!hears(|game| {
+        let (bell, listener) = (entity(game, "bell"), entity(game, "listener"));
+
+        game.world.entity_mut(bell).insert(ChildOf(listener));
+    }));
 }

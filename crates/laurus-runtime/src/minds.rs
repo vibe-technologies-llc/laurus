@@ -1,3 +1,4 @@
+mod hearing;
 mod parts;
 mod thinking;
 mod verbs;

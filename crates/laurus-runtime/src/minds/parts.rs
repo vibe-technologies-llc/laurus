@@ -8,6 +8,10 @@ pub const WANDERS: &str = "wander";
 pub const LOOKS: &str = "look";
 pub const MOST_SECONDS: f64 = 1e9;
 
+pub const BY_SIGHT: &str = "sight";
+pub const BY_SOUND: &str = "sound";
+
+const SENSES: [&str; 2] = [BY_SIGHT, BY_SOUND];
 const DOINGS: [&str; 6] = [WAITS, GOES, FOLLOWS, FLEES, WANDERS, LOOKS];
 const METRES: Kind = Kind::number(0.0, 1000.0, "m");
 const SECONDS: Kind = Kind::number(0.0, MOST_SECONDS, "s");
@@ -22,6 +26,9 @@ laurus_scene::part! {
         view: f32 = 120.0, Kind::number(0.0, 360.0, "°"), "How wide it sees, in degrees across.";
         seen_at: Option<[f64; 3]> = None, Kind::Place, "Where the one it watches was last seen.";
         unseen: f64 = 0.0, SECONDS, "How long the one it watches has gone unseen, in seconds.";
+        hearing: f32 = 0.0, METRES, "How far it hears a sound of 0 dB with nothing between, in metres; louder ones farther.";
+        heard_at: Option<[f64; 3]> = None, Kind::Place, "Where the last sound it heard came from.";
+        unheard: f64 = 0.0, SECONDS, "How long it has heard no sound, in seconds.";
         heard: String = String::new(), Kind::Text, "A word it was told, heeded at its next step.";
     }
 }
@@ -30,8 +37,9 @@ laurus_scene::part! {
     "intent" => Intent says "One state of the mind above it, and what the walker does while in it." {
         name: String = String::new(), Kind::Text, "The name of the state.";
         does: String = WAITS.to_owned(), Kind::OneOf(&DOINGS), "What the walker does while in it.";
-        at: String = String::new(), Kind::Entity, "Whom it is done toward, else the place below, else the one watched.";
+        at: String = String::new(), Kind::Entity, "Whom it is done toward, else the place below, else what its sense tells of.";
         to: Option<[f64; 3]> = None, Kind::Place, "Where it is done toward where no one is named.";
+        by: String = BY_SIGHT.to_owned(), Kind::OneOf(&SENSES), "Which sense leads it where neither is said: sight to the one watched, sound to where one was heard.";
         within: f32 = 0.5, METRES, "How near counts as there, in metres.";
         reach: f32 = 8.0, METRES, "How far it wanders or flees, in metres.";
         speed: f32 = 1.4, Kind::number(0.0, 100.0, "m/s"), "How fast it goes, in metres a second.";
