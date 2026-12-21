@@ -1,8 +1,15 @@
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
+};
+
 use bevy_ecs::{
     entity::{Entity, EntityHashSet},
     hierarchy::ChildOf,
-    system::{Query, SystemParam},
-    world::Ref,
+    lifecycle::Insert,
+    observer::On,
+    system::{Local, Query, SystemParam},
+    world::{FromWorld, Ref, World},
 };
 
 use crate::{changed::Rows, parts::Place};
@@ -13,10 +20,32 @@ pub struct Found {
     pub looked_at: usize,
 }
 
+struct Hung(Arc<AtomicBool>);
+
+impl FromWorld for Hung {
+    fn from_world(world: &mut World) -> Self {
+        let inserted = Arc::new(AtomicBool::new(true));
+        let heard = Arc::clone(&inserted);
+
+        world.add_observer(move |_: On<Insert<ChildOf>>| heard.store(true, Ordering::Release));
+
+        Self(inserted)
+    }
+}
+
+impl Hung {
+    fn is_stirred(&self) -> bool {
+        let Self(inserted) = self;
+
+        inserted.swap(false, Ordering::AcqRel)
+    }
+}
+
 #[derive(SystemParam)]
 pub struct Elsewhere<'w, 's> {
     places: Query<'w, 's, (Entity, Ref<'static, Place>)>,
     parents: Query<'w, 's, (Entity, Ref<'static, ChildOf>)>,
+    hung: Local<'s, Hung>,
 }
 
 impl Elsewhere<'_, '_> {
@@ -57,6 +86,10 @@ impl Elsewhere<'_, '_> {
 
     pub fn hung_from_another(&self) -> Found {
         let mut found = Found::default();
+
+        if !self.hung.is_stirred() {
+            return found;
+        }
 
         for (entities, parents) in self
             .parents

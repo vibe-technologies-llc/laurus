@@ -45,7 +45,11 @@ fn no_place_and_no_solid_is_looked_at_while_nothing_changes_however_many_there_a
 
         let mut state = SystemState::<Changes>::new(&mut world);
 
-        at_rest_in(&mut world, many);
+        let all = at_rest_in(&mut world, many);
+
+        for entity in &all[1..] {
+            world.entity_mut(*entity).insert(ChildOf(all[0]));
+        }
 
         let first = asked(&mut world, &mut state);
         let at_rest = [asked(&mut world, &mut state), asked(&mut world, &mut state)];

@@ -298,27 +298,48 @@ fn nothing_is_looked_at_while_nothing_that_stands_changes_however_many_there_are
 }
 
 #[test]
-fn what_hangs_from_another_is_looked_at_while_it_stays_and_nothing_else_is() {
-    let mut world = World::new();
+fn what_hangs_from_another_is_looked_at_only_while_something_is_hung() {
+    for many in MANY {
+        let mut world = World::new();
 
-    let mut state = SystemState::<Moved>::new(&mut world);
+        let mut state = SystemState::<Moved>::new(&mut world);
 
-    let top = world.spawn((Standing::default(), Place::default())).id();
-    let others: Vec<Entity> = world
-        .spawn_batch((0..100).map(|_| (Standing::default(), Place::default())))
-        .collect();
+        let top = world.spawn((Standing::default(), Place::default())).id();
+        let loose = world.spawn((Standing::default(), Place::default())).id();
 
-    world
-        .spawn_batch((0..20).map(|_| (Standing::default(), Place::default(), ChildOf(top))))
-        .count();
+        world
+            .spawn_batch((0..many).map(|_| (Standing::default(), Place::default(), ChildOf(top))))
+            .count();
 
-    found_by(&mut world, &mut state);
+        let first = found_by(&mut world, &mut state);
+        let at_rest = [
+            found_by(&mut world, &mut state),
+            found_by(&mut world, &mut state),
+        ];
 
-    let at_rest = found_by(&mut world, &mut state);
+        assert!(first.looked_at >= many);
+        assert_eq!(
+            at_rest.iter().map(|found| found.looked_at).sum::<usize>(),
+            0
+        );
+        assert!(at_rest.iter().all(|found| found.entities.is_empty()));
 
-    assert_eq!(at_rest.looked_at, 20);
-    assert!(at_rest.entities.is_empty());
-    assert_eq!(others.len(), 100);
+        world.entity_mut(loose).insert(ChildOf(top));
+
+        let hung = found_by(&mut world, &mut state);
+        let after = found_by(&mut world, &mut state);
+
+        assert_eq!(hung.entities, EntityHashSet::from_iter([loose]));
+        assert!(hung.looked_at >= many);
+        assert_eq!(after.looked_at, 0);
+        assert!(after.entities.is_empty());
+
+        world.entity_mut(loose).remove::<ChildOf>();
+
+        let let_go = found_by(&mut world, &mut state);
+
+        assert_eq!(let_go.looked_at, 0);
+    }
 }
 
 #[test]

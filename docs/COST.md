@@ -16,8 +16,3 @@ What is shipped and slower than it should be, with what was measured. `ROADMAP.m
 - [S] **The top structure built slower where pictures lay before**: a third of a millisecond of 30 in the valley, since a frame's
   things share one stretch of memory (`render.md`). A stretch for buffers alone takes most of it back for 288 MB more there. Why
   is not known, and it was measured on one card.
-
-## Scene and runtime
-
-- [S] **What hangs from another asked at rest** (`scene.md`): `everything_stands` and `bodies_take_their_places` pass over every place that
-  did not change, but still read the tick of each `ChildOf`, which is bevy's and carries no summary tick: 40 µs for 90 000.

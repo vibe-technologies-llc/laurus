@@ -378,9 +378,12 @@ renderer never sees an entity, only a number (`whose`) by which what is pointed 
 - **At rest `Models::follow` takes 2 µs and what is placed another 2, whether 10 000 or 100 000 entities stand there**, and so do
   `everything_stands` and, in a step, `bodies_take_their_places`: 4 to 6 µs for 100 000 places, with or without a solid each. Both
   ask `Elsewhere` (`elsewhere.rs`, `Rows` is in `changed.rs` of `laurus-scene`) what was put in another place, by the summary tick of
-  `Place`, and `Between` has one too. What hangs from another is still looked at one by one, as `ChildOf` is bevy's and has no summary
-  tick: 0.4 µs for a thousand, 40 µs for 90 000 of them. `Found::looked_at` counts the rows whose ticks were read, and
+  `Place`, and `Between` has one too. What hangs from another has no summary tick, as `ChildOf` is bevy's: `Elsewhere` makes its own, an
+  observer of each insert of a `ChildOf`, put in the world by the system that asks (`Hung`) and read once a run, so a run in which nothing
+  was hung reads no `ChildOf` and one in which something was reads them all as before. 90 000 children at rest cost 5 µs where they
+  cost 40. `Found::looked_at` counts the rows whose ticks were read, and
   a test holds it at none (`nothing_is_looked_at_while_nothing_that_stands_changes_however_many_there_are`,
+  `what_hangs_from_another_is_looked_at_only_while_something_is_hung`,
   `no_place_and_no_solid_is_looked_at_while_nothing_changes_however_many_there_are`).
 - **What stands between two steps is remembered, not looked for.** `Moved` keeps the entities whose `Between` still says another place than
   `Place`, which only begins where one of them is written, and asks them again each frame until a step catches them up
