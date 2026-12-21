@@ -2,7 +2,7 @@ use std::{collections::BTreeMap, sync::Arc};
 
 use bevy_ecs::{entity::Entity, resource::Resource, world::World};
 use laurus_scene::{Clock, Id};
-use laurus_script::{Call, Refusal, Said, Takes, Verb};
+use laurus_script::{Call, Gives, Refusal, Refuses, Said, Takes, Verb};
 
 use crate::{error::Result, game::Game, saves::Saves};
 
@@ -52,11 +52,20 @@ impl Makes {
 }
 
 const SLOT: &[(&str, Takes)] = &[("name", Takes::Text)];
+const SAVES: Gives = Gives::List(&Gives::Table(&[
+    ("name", Gives::Text),
+    ("seconds_ago", Gives::Number),
+    ("picture", Gives::OrNothing(&Gives::Text)),
+]));
 
 pub const VERBS: &[Verb] = &[
     Verb {
         name: "save",
         takes: SLOT,
+        gives: Gives::Nothing,
+        refuses: &[Refuses::NotAnId],
+        says: "Saves the game under the name, an id, once the frame is done.",
+        example: "save(\"before-the-gate\");",
         does: |world, call| {
             let (slot, by) = (slot(call)?, call.me);
 
@@ -66,6 +75,10 @@ pub const VERBS: &[Verb] = &[
     Verb {
         name: "load",
         takes: SLOT,
+        gives: Gives::Nothing,
+        refuses: &[Refuses::NotAnId],
+        says: "Loads the game saved under the name once the frame is done, the scene opened anew as it was saved.",
+        example: "load(\"before-the-gate\");",
         does: |world, call| {
             let (slot, by) = (slot(call)?, call.me);
 
@@ -75,11 +88,19 @@ pub const VERBS: &[Verb] = &[
     Verb {
         name: "saves",
         takes: &[],
+        gives: SAVES,
+        refuses: &[],
+        says: "Every game saved: its name, how many seconds ago it was saved, and the file of its picture, or () where it has none.",
+        example: "for saved in saves() {\n    print(`${saved.name}, ${saved.seconds_ago} seconds ago`);\n}",
         does: |world, _| Ok(saves(world)),
     },
     Verb {
         name: "remove_save",
         takes: SLOT,
+        gives: Gives::Flag,
+        refuses: &[Refuses::NotAnId],
+        says: "Removes the game saved under the name, and says whether there was one.",
+        example: "remove_save(\"before-the-gate\");",
         does: |world, call| {
             let saves = world.resource::<Saves>();
 
@@ -89,21 +110,37 @@ pub const VERBS: &[Verb] = &[
     Verb {
         name: "pause",
         takes: &[],
+        gives: Gives::Nothing,
+        refuses: &[],
+        says: "Stops the game's clock until go_on; scripts are still called.",
+        example: "pause();",
         does: |world, _| Ok(paused(world, true)),
     },
     Verb {
         name: "go_on",
         takes: &[],
+        gives: Gives::Nothing,
+        refuses: &[],
+        says: "Starts the game's clock again.",
+        example: "if is_paused() {\n    go_on();\n}",
         does: |world, _| Ok(paused(world, false)),
     },
     Verb {
         name: "is_paused",
         takes: &[],
+        gives: Gives::Flag,
+        refuses: &[],
+        says: "Whether the game's clock stands still.",
+        example: "let stands_still = is_paused();",
         does: |world, _| Ok(Said::Flag(world.resource::<Clock>().is_paused)),
     },
     Verb {
         name: "go_to",
         takes: &[("scene", Takes::Text)],
+        gives: Gives::Nothing,
+        refuses: &[],
+        says: "Opens another scene, by its file or its name, once the frame is done.",
+        example: "go_to(\"cellar.toml\");",
         does: |world, call| {
             let scene = call.text(0)?.to_owned();
 
@@ -113,16 +150,28 @@ pub const VERBS: &[Verb] = &[
     Verb {
         name: "start_over",
         takes: &[],
+        gives: Gives::Nothing,
+        refuses: &[],
+        says: "Opens this scene again as it began, once the frame is done.",
+        example: "start_over();",
         does: |world, _| Ok(wished(world, Wish::StartOver)),
     },
     Verb {
         name: "leave",
         takes: &[],
+        gives: Gives::Nothing,
+        refuses: &[],
+        says: "Ends the game once the frame is done.",
+        example: "leave();",
         does: |world, _| Ok(wished(world, Wish::Leave)),
     },
     Verb {
         name: "fill_the_screen",
         takes: &[("fills", Takes::Flag)],
+        gives: Gives::Nothing,
+        refuses: &[],
+        says: "Fills the screen with the window, or with false gives the screen back.",
+        example: "fill_the_screen(!fills_the_screen());",
         does: |world, call| {
             let fills = call.flag(0)?;
 
@@ -132,16 +181,28 @@ pub const VERBS: &[Verb] = &[
     Verb {
         name: "fills_the_screen",
         takes: &[],
+        gives: Gives::Flag,
+        refuses: &[],
+        says: "Whether the window fills the screen.",
+        example: "if fills_the_screen() {\n    print(\"the window fills the screen\");\n}",
         does: |world, _| Ok(Said::Flag(world.resource::<FillsTheScreen>().0)),
     },
     Verb {
         name: "keep",
         takes: &[("name", Takes::Text), ("what", Takes::Anything)],
+        gives: Gives::Nothing,
+        refuses: &[Refuses::OfItsSceneAlone, Refuses::TooMany],
+        says: "Keeps something under a name from scene to scene and in a saved game, or with () forgets it; no entity is kept.",
+        example: "keep(\"crowns\", 3);",
         does: keep,
     },
     Verb {
         name: "kept",
         takes: &[("name", Takes::Text)],
+        gives: Gives::Anything,
+        refuses: &[],
+        says: "What is kept under the name, or ().",
+        example: "if kept(\"crowns\") == () {\n    keep(\"crowns\", 0);\n}",
         does: |world, call| {
             let kept = &world.resource::<Kept>().0;
 

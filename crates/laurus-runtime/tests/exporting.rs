@@ -86,6 +86,42 @@ fn a_file_only_a_script_names_is_packed_from_where_it_is_found_and_one_not_found
 }
 
 #[test]
+fn the_definitions_an_editor_reads_beside_the_scripts_are_never_packed() {
+    let scratch = Scratch::with_a_scene();
+    let project = begun(&scratch, PROJECT);
+    let into = scratch.path("export");
+
+    fs::create_dir_all(project.join("definitions")).expect("a folder");
+    fs::write(
+        project.join("definitions/laurus.d.rhai"),
+        "module static;\n",
+    )
+    .expect("definitions");
+    fs::create_dir_all(project.join("scripts/definitions")).expect("a folder");
+    fs::write(project.join("scripts/definitions/door.rhai"), A_SCRIPT).expect("a script");
+
+    exported(
+        &project,
+        &into,
+        &scratch.folders(),
+        &scratch.path("program"),
+    )
+    .expect("an export");
+
+    let pack = Pack::opened(&into.join("game.laurus")).expect("the pack");
+    let named: Vec<&str> = pack.names().collect();
+
+    assert!(
+        !named.iter().any(|name| name.starts_with("definitions/")),
+        "{named:?}"
+    );
+    assert!(
+        named.contains(&"scripts/definitions/door.rhai"),
+        "{named:?}"
+    );
+}
+
+#[test]
 fn an_exported_folder_holds_a_desktop_entry_that_names_its_program_and_icons() {
     let scratch = Scratch::with_a_scene();
     let project = begun(&scratch, PROJECT);

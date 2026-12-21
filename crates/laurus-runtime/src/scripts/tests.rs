@@ -1,0 +1,445 @@
+use std::{
+    collections::BTreeSet,
+    env, fs,
+    path::PathBuf,
+    process,
+    sync::atomic::{AtomicUsize, Ordering},
+    time::Duration,
+};
+
+use bevy_ecs::entity::Entity;
+use laurus_interface::Panel;
+use laurus_physics::{Body, Solid, Walker};
+use laurus_scene::{Id, Known, Lamp, Place, Scene, Written};
+use laurus_script::{
+    Faults, Hook, Said, Script, Scripting, Scripts, Takes, Verb, hook_written, part_example,
+    scripts_answer,
+};
+
+use crate::{
+    course, game::Game, interface, motion, net, players, prefabs::PrefabFiles, roots::Roots, verbs,
+};
+
+const A_SIXTIETH: Duration = Duration::from_nanos(1_000_000_000 / 60 + 1);
+const FILE: &str = "example.rhai";
+const LANTERN: &str = "laurus = \"scene\"\nversion = 1\n\n[entities.lantern]\nlamp = {}\n";
+
+static SCRATCHES: AtomicUsize = AtomicUsize::new(0);
+
+struct Scratch(PathBuf);
+
+impl Scratch {
+    fn new() -> Self {
+        let folder = env::temp_dir().join(format!(
+            "laurus-examples-{}-{}",
+            process::id(),
+            SCRATCHES.fetch_add(1, Ordering::Relaxed)
+        ));
+
+        fs::create_dir_all(&folder).expect("a scratch folder");
+        fs::write(folder.join("lantern.toml"), LANTERN).expect("a prefab");
+
+        Self(folder)
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        fs::remove_dir_all(&self.0).ok();
+    }
+}
+
+fn id(id: &str) -> Id {
+    Id::new(id).expect("an id")
+}
+
+fn at(at: [f64; 3]) -> Written {
+    Written::default().with(&Place {
+        at,
+        ..Place::default()
+    })
+}
+
+fn small_world() -> Scene {
+    let entities = [
+        (
+            "floor",
+            at([0.0, -0.5, 0.0]).with(&Solid {
+                size: [40.0, 1.0, 40.0],
+                ..Solid::default()
+            }),
+        ),
+        (
+            "crate",
+            at([0.0, 0.5, -3.0])
+                .with(&Solid::default())
+                .with(&Body::default()),
+        ),
+        ("guard", at([3.0, 0.0, 0.0]).with(&Walker::default())),
+        ("door", at([0.0, 0.0, -6.0])),
+        ("lamp", at([0.0, 3.0, 0.0]).with(&Lamp::default())),
+        ("label", Written::default().with(&Panel::default())),
+        (
+            "scripted",
+            at([0.0, 0.0, 2.0]).with(&Script {
+                file: FILE.to_owned(),
+                ..Script::default()
+            }),
+        ),
+    ];
+
+    Scene {
+        entities: entities
+            .into_iter()
+            .map(|(name, written)| (id(name), written))
+            .collect(),
+        ..Scene::default()
+    }
+}
+
+fn faults_of(game: &Game) -> Vec<String> {
+    game.world
+        .resource::<Faults>()
+        .0
+        .iter()
+        .map(|(_, error)| {
+            let mut said = error.to_string();
+            let mut cause = std::error::Error::source(error);
+
+            while let Some(because) = cause {
+                said.push_str(": ");
+                said.push_str(&because.to_string());
+                cause = because.source();
+            }
+
+            said
+        })
+        .collect()
+}
+
+fn played(scratch: &Scratch, text: &str, called: Option<Hook>) -> Result<Game, Vec<String>> {
+    let mut game = Game::default();
+
+    game.world.insert_resource(PrefabFiles::within(Roots::of(
+        &scratch.0.join("scene.toml"),
+        None,
+        &scratch.0,
+    )));
+    game.world
+        .resource_mut::<Scripts>()
+        .read(FILE, text)
+        .map_err(|error| vec![error.to_string()])?;
+    game.begin(&small_world())
+        .map_err(|error| vec![error.to_string()])?;
+
+    if let Some(hook) = called {
+        let floor = game
+            .world
+            .resource::<Known>()
+            .entity(&id("floor"))
+            .expect("a floor");
+        let given: Vec<Said> = hook
+            .takes()
+            .iter()
+            .map(|(_, takes)| sample(*takes, floor))
+            .collect();
+
+        scripts_answer(&mut game.world, hook, &given);
+    }
+
+    for _ in 0..3 {
+        game.advance(A_SIXTIETH);
+    }
+
+    let faults = faults_of(&game);
+
+    if faults.is_empty() {
+        Ok(game)
+    } else {
+        Err(faults)
+    }
+}
+
+fn sample(takes: Takes, entity: Entity) -> Said {
+    match takes {
+        Takes::Flag => Said::Flag(true),
+        Takes::Number => Said::Number(0.25),
+        Takes::Text => Said::Text("open".to_owned()),
+        Takes::Vector => Said::Vector(glam::DVec3::Y),
+        Takes::Entity | Takes::EntityOrNothing => Said::Entity(entity),
+        Takes::Anything => Said::Nothing,
+    }
+}
+
+fn within_a_hook(example: &str) -> String {
+    format!("fn begins() {{\n{example}\n}}\n")
+}
+
+fn skipped_in_quotes(letters: &[char], mut at: usize) -> usize {
+    let quote = letters[at];
+
+    at += 1;
+
+    while at < letters.len() && letters[at] != quote {
+        at += usize::from(letters[at] == '\\') + 1;
+    }
+
+    at + 1
+}
+
+fn given_at(letters: &[char], open: usize) -> Option<usize> {
+    let mut depth = 0;
+    let mut commas = 0;
+    let mut is_empty = true;
+    let mut at = open;
+
+    while at < letters.len() {
+        match letters[at] {
+            '"' | '`' => {
+                is_empty = false;
+                at = skipped_in_quotes(letters, at);
+
+                continue;
+            }
+
+            '(' | '[' | '{' => depth += 1,
+            ')' | ']' | '}' if depth == 1 => return Some(if is_empty { 0 } else { commas + 1 }),
+            ')' | ']' | '}' => depth -= 1,
+            ',' if depth == 1 => commas += 1,
+            letter if depth >= 1 && !letter.is_whitespace() => is_empty = false,
+            _ => {}
+        }
+
+        at += 1;
+    }
+
+    None
+}
+
+fn calls(example: &str, name: &str, given: usize) -> bool {
+    let letters: Vec<char> = example.chars().collect();
+    let named: Vec<char> = name.chars().collect();
+    let is_a_letter = |letter: char| letter.is_alphanumeric() || letter == '_';
+
+    (0..letters.len()).any(|at| {
+        let after = at + named.len();
+        let before = at.checked_sub(1).map(|before| letters[before]);
+
+        letters[at..].starts_with(&named)
+            && letters.get(after) == Some(&'(')
+            && before.is_none_or(|before| !is_a_letter(before))
+            && given_at(&letters, after)
+                .is_some_and(|counted| counted + usize::from(before == Some('.')) == given)
+    })
+}
+
+fn says_one_line(says: &str) -> bool {
+    !says.is_empty() && !says.contains('\n') && says.ends_with('.')
+}
+
+#[test]
+fn an_example_is_found_to_call_a_verb_only_with_as_many_as_it_takes() {
+    assert!(calls("tell(find(\"door\"), \"open, now\");", "tell", 2));
+    assert!(calls(
+        "let label = find(\"label\");\n\nlabel.fade(0.0, 0.5, \"out\");",
+        "fade",
+        4
+    ));
+    assert!(calls("make();", "make", 0));
+    assert!(calls("let one = make(\"one\");", "make", 1));
+    assert!(calls("rumble(0.4, [1, 2].len(), `${1, 2}`);", "rumble", 3));
+
+    assert!(!calls("tell(find(\"door\"));", "tell", 2));
+    assert!(!calls("remake();", "make", 0));
+    assert!(!calls("make;", "make", 0));
+}
+
+#[test]
+fn every_verb_hook_and_handle_says_what_it_does_and_shows_it_in_an_example() {
+    let scripting = Game::default().scripting();
+    let mut untold = Vec::new();
+
+    for verb in &scripting.verbs {
+        if !says_one_line(verb.says) || !calls(verb.example, verb.name, verb.takes.len()) {
+            untold.push(verb.signature().to_string());
+        }
+    }
+
+    for hook in &scripting.hooks {
+        if !says_one_line(hook.says()) || !hook.example().starts_with(&hook_written(*hook)) {
+            untold.push(hook.name().to_owned());
+        }
+    }
+
+    for handle in &scripting.handles {
+        if !says_one_line(handle.says) {
+            untold.push(handle.name.to_owned());
+        }
+
+        for member in handle.members {
+            if !says_one_line(member.says) || !member.example.contains(member.name) {
+                untold.push(member.written_of(handle));
+            }
+        }
+    }
+
+    assert!(untold.is_empty(), "{untold:#?}");
+}
+
+#[test]
+fn every_example_runs_in_a_small_world() {
+    let scratch = Scratch::new();
+    let scripting = Game::default().scripting();
+    let mut wrong = Vec::new();
+
+    let mut runs = |what: String, text: String, called: Option<Hook>| {
+        if let Err(faults) = played(&scratch, &text, called) {
+            wrong.push((what, text, faults));
+        }
+    };
+
+    for verb in &scripting.verbs {
+        runs(
+            verb.signature().to_string(),
+            within_a_hook(verb.example),
+            None,
+        );
+    }
+
+    for hook in &scripting.hooks {
+        let called = (*hook != Hook::Begins).then_some(*hook);
+
+        runs(hook_written(*hook), hook.example().to_owned(), called);
+    }
+
+    for handle in &scripting.handles {
+        for member in handle.members {
+            runs(
+                member.written_of(handle),
+                within_a_hook(member.example),
+                None,
+            );
+        }
+    }
+
+    for part in &scripting.parts {
+        runs(
+            part.name.to_owned(),
+            within_a_hook(&part_example(part)),
+            None,
+        );
+    }
+
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+#[test]
+fn a_verb_that_gives_what_it_did_not_say_is_refused() {
+    const LIES: Verb = Verb {
+        name: "lies",
+        takes: &[],
+        gives: laurus_script::Gives::Number,
+        refuses: &[],
+        says: "Gives a word where it says a number.",
+        example: "lies();",
+        does: |_, _| Ok(Said::Text("seven".to_owned())),
+    };
+
+    let mut game = Game::default();
+
+    game.verbs(&[LIES]);
+    game.world
+        .resource_mut::<Scripts>()
+        .read(FILE, &within_a_hook("lies();"))
+        .expect("a script");
+    game.begin(&small_world()).expect("it begins");
+
+    let faults = faults_of(&game);
+
+    assert_eq!(faults.len(), 1);
+    assert!(
+        faults[0].contains("lies gave what is not a number"),
+        "{faults:?}"
+    );
+}
+
+#[test]
+fn the_description_lists_every_verb_the_runtime_registers() {
+    let game = Game::default();
+    let scripting = game.scripting();
+
+    let known = |verbs: &[Verb]| -> BTreeSet<(&'static str, usize)> {
+        verbs
+            .iter()
+            .map(|verb| (verb.name, verb.takes.len()))
+            .collect()
+    };
+
+    let described = known(&scripting.verbs);
+    let registered = known(game.world.resource::<Scripts>().verbs());
+    let declared: BTreeSet<_> = [
+        laurus_script::VERBS,
+        verbs::VERBS,
+        players::VERBS,
+        course::VERBS,
+        net::VERBS,
+        motion::VERBS,
+        interface::VERBS,
+    ]
+    .into_iter()
+    .flat_map(known)
+    .collect();
+
+    assert_eq!(described, registered);
+    assert_eq!(described, declared);
+    assert_eq!(scripting.verbs.len(), described.len());
+    assert!(scripting.parts.iter().any(|part| part.name == "walker"));
+    assert_eq!(scripting.hooks, Hook::ALL);
+}
+
+#[test]
+fn the_reference_says_every_verb_hook_handle_and_part_in_markdown_and_in_html() {
+    let scripting: Scripting = Game::default().scripting();
+
+    let markdown = scripting.reference_in_markdown();
+    let html = scripting.reference_in_html();
+
+    for name in scripting
+        .verb_names()
+        .into_iter()
+        .map(|name| format!("verb-{name}"))
+        .chain(
+            scripting
+                .hooks
+                .iter()
+                .map(|hook| format!("hook-{}", hook.name())),
+        )
+        .chain(
+            scripting
+                .handles
+                .iter()
+                .map(|handle| format!("handle-{}", handle.name)),
+        )
+        .chain(
+            scripting
+                .parts
+                .iter()
+                .map(|part| format!("part-{}", part.name)),
+        )
+    {
+        assert!(
+            markdown.contains(&format!("<a id=\"{name}\"></a>")),
+            "{name}"
+        );
+        assert!(html.contains(&format!(" id=\"{name}\">")), "{name}");
+    }
+
+    for verb in &scripting.verbs {
+        assert!(markdown.contains(verb.example), "{}", verb.name);
+        assert!(markdown.contains(verb.says), "{}", verb.name);
+    }
+
+    assert!(html.starts_with("<!doctype html>"));
+    assert!(html.contains("let door = find(&quot;door&quot;);"));
+    assert!(!html.contains("find(\"door\")"));
+}

@@ -183,10 +183,10 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 ## Scripting
 
-- [M] **A scripting SDK**: what `laurus scripting` prints made whole and kept in one description, written from the
-  declarations of verbs, parts and hooks themselves so it is never typed twice: a reference of every verb, hook, part,
-  field and handle with what each takes and gives and an example; definitions an outside editor reads for its
-  completions; a project begun with them beside its scripts; and examples that are run as tests, so none goes stale.
+- [S] **Words for every part and field** in what a script can reach (`script.md`): `part!` says no line of what a part
+  or a field is for, so the reference and the definitions give a field its kind and range alone. And a function the
+  script crate gives a handle is declared beside it by hand: an example proves each declared one is there, but nothing
+  yet fails one that is given and never declared.
 
 ## Animation
 
@@ -228,7 +228,8 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [L] **Scripts written in the editor**: a script opened in a pane of its own, its words coloured by what they are,
   completions of every verb, part, field and handle a script can reach with what each takes, its faults shown where
   they are as it is written, the place a verb or a variable is defined reached by a press, and what is saved reloaded
-  into a game that is played. Built on the description the scripting SDK makes, so the two never disagree.
+  into a game that is played. Built on `Scripting`, the description of all a script can reach (`script.md`), so the two
+  never disagree.
 - [M] **Git in the editor, further** (`git.md`): merging a branch or a pull that cannot fast-forward, with conflicts in
   a scene shown and settled; pulling and pushing over HTTPS once a TLS provider in pure Rust is released; large binary
   assets by Git LFS.

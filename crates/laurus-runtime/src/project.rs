@@ -6,11 +6,13 @@ use std::{
 use laurus_asset::{Plain, files, write_whole};
 use laurus_input::{Controls, Making};
 use laurus_scene::Project;
+use laurus_script::Scripting;
 
 use crate::{
     error::{Error, Result},
     game::{Bound, Game, asks_for_what_the_engine_hears},
     person::nobody_flies,
+    scripts::{definitions_kept, definitions_written},
     verbs::SCRIPTED,
 };
 
@@ -18,6 +20,7 @@ const FILE: &str = "project.toml";
 const SCENES: &str = "scenes";
 const MODELS: &str = "models";
 const FIRST_SCENE: &str = "scenes/start.toml";
+pub const DEFINED_IN: &str = "definitions";
 const MOST_BYTES_OF_A_PROJECT: u64 = 1 << 20;
 const HIGHEST: usize = 16;
 
@@ -196,6 +199,7 @@ impl Opened {
             written(&folder.join(FIRST_SCENE), template.first_scene().as_bytes())?;
         }
 
+        definitions_written(&Game::default().scripting(), &opened.definitions())?;
         opened.save()?;
 
         Ok(opened)
@@ -235,6 +239,20 @@ impl Opened {
 
     pub fn save(&self) -> Result<()> {
         written(&self.folder.join(FILE), self.project.written().as_bytes())
+    }
+
+    pub fn definitions(&self) -> PathBuf {
+        self.folder.join(DEFINED_IN)
+    }
+
+    pub fn keeps_the_definitions_of(&self, scripting: &Scripting) -> Result<bool> {
+        let folder = self.definitions();
+
+        if !folder.is_dir() {
+            return Ok(false);
+        }
+
+        definitions_kept(scripting, &folder)
     }
 
     pub fn scenes(&self) -> PathBuf {
@@ -291,6 +309,7 @@ mod tests {
     use std::{env, fs, path::PathBuf, process};
 
     use laurus_scene::Project;
+    use laurus_script::{DEFINITIONS, Gives, Said, Verb};
 
     use super::{EMPTY, Opened, START, Template, begin_a_scene, scene_asked_for};
     use crate::{
@@ -406,6 +425,51 @@ mod tests {
             assert_eq!(first, template.first_scene());
             assert!(folder.join("models/ground.glb").is_file());
         }
+    }
+
+    #[test]
+    fn a_project_begun_holds_the_definitions_and_they_are_written_again_when_the_verbs_change() {
+        const KNOCKS: Verb = Verb {
+            name: "knocks",
+            takes: &[],
+            gives: Gives::Nothing,
+            refuses: &[],
+            says: "Knocks.",
+            example: "knocks();",
+            does: |_, _| Ok(Said::Nothing),
+        };
+
+        let scratch = Scratch::new("defined");
+        let folder = scratch.0.join("defined");
+
+        let begun = Opened::begun(&folder, "Defined", Template::Walk).expect("a project");
+        let scripting = Game::default().scripting();
+        let file = begun.definitions().join(DEFINITIONS);
+
+        assert_eq!(
+            fs::read_to_string(&file).ok(),
+            Some(scripting.definitions())
+        );
+        assert_eq!(begun.keeps_the_definitions_of(&scripting).ok(), Some(false));
+
+        let mut more = Game::default();
+
+        more.verbs(&[KNOCKS]);
+
+        assert_eq!(
+            begun.keeps_the_definitions_of(&more.scripting()).ok(),
+            Some(true)
+        );
+        assert!(
+            fs::read_to_string(&file)
+                .expect("the definitions")
+                .contains("\nfn knocks() -> ();\n")
+        );
+
+        fs::remove_dir_all(begun.definitions()).expect("no definitions");
+
+        assert_eq!(begun.keeps_the_definitions_of(&scripting).ok(), Some(false));
+        assert!(!begun.definitions().exists());
     }
 
     #[test]

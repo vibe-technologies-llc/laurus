@@ -23,7 +23,7 @@ use laurus_asset::{Gone, Pairing, Rig};
 use laurus_physics::{KEPT_FROM_WHAT_IS_MET, Walker, Walking, ground_under, who_walks};
 use laurus_render::Pose;
 use laurus_scene::{Between, Clock, Id, Known, Model, Place, Standing, truly_standing};
-use laurus_script::{Call, Refusal, Said, Takes, Verb};
+use laurus_script::{Call, Gives, Refusal, Said, Takes, Verb};
 use rayon::prelude::*;
 
 use self::{
@@ -46,6 +46,10 @@ pub const VERBS: &[Verb] = &[
     Verb {
         name: "clips",
         takes: &[("entity", Takes::Entity)],
+        gives: Gives::OrNothing(&Gives::List(&Gives::Text)),
+        refuses: &[],
+        says: "The names of the clips the entity's model carries, or () where its model has none.",
+        example: "let clips = clips(find(\"guard\"));\n\nif clips != () {\n    print(clips);\n}",
         does: |world, call| {
             Ok(rig_of(world, call)?.map_or(Said::Nothing, |rig| {
                 Said::List(
@@ -60,6 +64,10 @@ pub const VERBS: &[Verb] = &[
     Verb {
         name: "lasts",
         takes: &[("entity", Takes::Entity), ("clip", Takes::Text)],
+        gives: Gives::OrNothing(&Gives::Number),
+        refuses: &[],
+        says: "How many seconds a clip of the entity's model lasts, or () where it has no such clip.",
+        example: "let seconds = lasts(find(\"guard\"), \"walk\");",
         does: |world, call| {
             let clip = call.text(1)?;
             let lasts = rig_of(world, call)?

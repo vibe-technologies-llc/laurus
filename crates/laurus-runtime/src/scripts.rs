@@ -1,61 +1,63 @@
+#[cfg(test)]
+mod tests;
+
 use std::{
     collections::{BTreeMap, BTreeSet},
-    fmt::Write as _,
+    path::{Path, PathBuf},
     sync::mpsc::Receiver,
 };
 
 use bevy_ecs::world::{Mut, World};
-use laurus_asset::files;
-use laurus_input::Player;
+use laurus_asset::{files, write_whole};
 use laurus_scene::Registry;
-use laurus_script::{Hook, Scripts, files_used_by};
+use laurus_script::{DEFINITIONS, Scripting, Scripts, files_used_by};
 
 use crate::{
     error::{Error, Result},
     roots::Roots,
-    verbs::{THE_POINTER, THE_WHEEL},
     watch::{Eye, Watcher},
 };
 
 const MOST_BYTES_OF_A_SCRIPT: u64 = 1 << 20;
+const REFERENCE_IN_MARKDOWN: &str = "scripting.md";
+const REFERENCE_IN_HTML: &str = "scripting.html";
 
-pub fn scripting(registry: &Registry, scripts: &Scripts) -> String {
-    let mut text = String::from("a script is called with\n");
+pub fn scripting(registry: &Registry, scripts: &Scripts) -> Scripting {
+    Scripting::of(registry, scripts.verbs())
+}
 
-    for hook in Hook::ALL {
-        writeln!(text, "  {}({})", hook.name(), hook.takes().join(", ")).ok();
+fn written(path: PathBuf, text: &str) -> Result<PathBuf> {
+    write_whole(&path, &[text.as_bytes()]).map_err(|source| Error::Asset { source })?;
+
+    Ok(path)
+}
+
+pub fn reference_written(scripting: &Scripting, folder: &Path) -> Result<[PathBuf; 2]> {
+    Ok([
+        written(
+            folder.join(REFERENCE_IN_MARKDOWN),
+            &scripting.reference_in_markdown(),
+        )?,
+        written(
+            folder.join(REFERENCE_IN_HTML),
+            &scripting.reference_in_html(),
+        )?,
+    ])
+}
+
+pub fn definitions_written(scripting: &Scripting, folder: &Path) -> Result<PathBuf> {
+    written(folder.join(DEFINITIONS), &scripting.definitions())
+}
+
+pub fn definitions_kept(scripting: &Scripting, folder: &Path) -> Result<bool> {
+    let path = folder.join(DEFINITIONS);
+    let wanted = scripting.definitions();
+
+    if files::read_to_string(&path).is_ok_and(|held| held == wanted) {
+        return Ok(false);
     }
 
-    text.push_str("\nand can call\n");
-
-    for verb in scripts.verbs() {
-        writeln!(text, "  {verb}").ok();
-    }
-
-    writeln!(
-        text,
-        "\nkeys are keys and buttons by their names, with commas between; alone, {THE_POINTER} is how far the\n\
-         pointer is pushed and {THE_WHEEL} how many notches it turns, which toward and along answer"
-    )
-    .ok();
-    writeln!(
-        text,
-        "\na player is a number from 1 to {}, the first having the keyboard and the mouse; whoever joins pressed a\n\
-         button of a pad nobody had, and what names no player is of all of them",
-        Player::LAST.number()
-    )
-    .ok();
-    text.push_str("\nan entity has id, name, parent, children, and the parts\n");
-
-    for part in registry.parts() {
-        writeln!(text, "  {}", part.name).ok();
-
-        for field in part.fields {
-            writeln!(text, "    {field}").ok();
-        }
-    }
-
-    text
+    written(path, &wanted).map(|_| true)
 }
 
 pub struct ScriptFiles {

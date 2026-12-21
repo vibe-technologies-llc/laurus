@@ -115,7 +115,8 @@ sound output, mesh and terrain collision assets and travel between regions stay 
 - **`laurus new <folder>` and the editor begin one alike** (`Opened::begun`), from a `Template`: scenes, a first
   one, and `models/` with the plain shapes (`asset.md`). `Template::Walk`, which `laurus new` takes, begins with a lit
   ground and a person who walks it; `Template::Empty` with a sky and a view
-  (`a_project_is_begun_from_each_template_with_its_own_first_scene`). What is already there is never written over
+  (`a_project_is_begun_from_each_template_with_its_own_first_scene`). Each also holds `definitions/`, what an editor
+  reads of the scripts (`script.md`, *What a script can reach*). What is already there is never written over
   (`AlreadyThere`).
 - **A file a scene names is looked for** beside the scene, in the project's folder, then among the
   sources (`Roots`). The project is the nearest folder above the scene with a `project.toml`
@@ -127,7 +128,7 @@ sound output, mesh and terrain collision assets and travel between regions stay 
 
 - **`laurus export [project]` makes a folder that runs by itself** (`exported`, `export.rs`): the program
   under the project's name, and `game.laurus`, a pack (`asset.md`) of everything in the project's folder
-  but what is hidden, linked to by a model, or itself an export. A program started with no scene plays
+  but what is hidden, linked to by a model, itself an export, or in its `definitions/`. A program started with no scene plays
   the pack beside it (`packed_beside`).
 - **What lies outside the project comes too.** Every scene is asked for the files its entities name, and
   one found among the person's `sources` is packed under the name it was asked for, so the machine

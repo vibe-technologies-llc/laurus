@@ -174,6 +174,15 @@ impl Bench {
         self.foremost = None;
         self.project = Opened::around(path);
 
+        if let Some(project) = &self.project
+            && let Err(error) = project.keeps_the_definitions_of(&stage.game.scripting())
+        {
+            tracing::warn!(
+                error = &error as &dyn std::error::Error,
+                "the definitions beside the project's scripts are left as they were"
+            );
+        }
+
         let project = self
             .project
             .as_ref()

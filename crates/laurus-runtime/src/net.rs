@@ -11,7 +11,7 @@ use laurus_net::{
     PublicKey, Told as ToldByRendezvous,
 };
 use laurus_scene::{Changes, Id, Registry, Scene};
-use laurus_script::{Refusal, Said, Takes, Verb};
+use laurus_script::{Gives, Refusal, Refuses, Said, Takes, Verb};
 use toml::Table;
 
 use crate::{
@@ -840,10 +840,19 @@ fn net_of<'a>(world: &'a mut World) -> std::result::Result<bevy_ecs::world::Mut<
     world.get_resource_mut::<Net>().ok_or(Refusal::NotConnected)
 }
 
+const HEARD: Gives = Gives::List(&Gives::Table(&[
+    ("from", Gives::OrNothing(&Gives::Count)),
+    ("says", Gives::Text),
+]));
+
 pub const VERBS: &[Verb] = &[
     Verb {
         name: "hosts",
         takes: &[],
+        gives: Gives::Flag,
+        refuses: &[],
+        says: "Whether others may join this game.",
+        example: "if hosts() {\n    print(\"others may join\");\n}",
         does: |world, _| {
             Ok(Said::Flag(
                 world.get_resource::<Net>().is_some_and(Net::hosts),
@@ -853,6 +862,10 @@ pub const VERBS: &[Verb] = &[
     Verb {
         name: "joined",
         takes: &[],
+        gives: Gives::Flag,
+        refuses: &[],
+        says: "Whether this game is another's, joined over the network.",
+        example: "if joined() {\n    print(\"a guest here\");\n}",
         does: |world, _| {
             Ok(Said::Flag(
                 world.get_resource::<Net>().is_some_and(Net::is_joined),
@@ -862,6 +875,10 @@ pub const VERBS: &[Verb] = &[
     Verb {
         name: "send",
         takes: &[("words", Takes::Text)],
+        gives: Gives::Nothing,
+        refuses: &[Refuses::TooMany, Refuses::NotConnected],
+        says: "Sends words to everyone there: from the host to all who joined, from one who joined to the host.",
+        example: "if hosts() || joined() {\n    send(\"ready\");\n}",
         does: |world, call| {
             let words = call.text(0)?;
 
@@ -880,6 +897,10 @@ pub const VERBS: &[Verb] = &[
     Verb {
         name: "heard",
         takes: &[],
+        gives: HEARD,
+        refuses: &[],
+        says: "The words heard this frame, each with who said them: the number of one who joined, or () from the host.",
+        example: "for word in heard() {\n    print(word.says);\n}",
         does: |world, _| {
             let heard = world.get_resource::<Net>().map_or_else(Vec::new, |net| {
                 net.heard()

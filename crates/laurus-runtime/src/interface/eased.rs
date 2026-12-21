@@ -7,7 +7,7 @@ use bevy_ecs::{
 };
 use laurus_interface::{Curve, Eases, Interface, Over};
 use laurus_scene::Clock;
-use laurus_script::{Call, Refusal, Said, Takes, Verb};
+use laurus_script::{Call, Gives, Refusal, Refuses, Said, Takes, Verb};
 
 const MOST_SECONDS: f64 = 3600.0;
 const MOST_TIMES_GROWN: f64 = 8.0;
@@ -21,6 +21,10 @@ pub const VERBS: &[Verb] = &[
     Verb {
         name: "fade",
         takes: &[ENTITY, ("opacity", Takes::Number), SECONDS, CURVE],
+        gives: Gives::Nothing,
+        refuses: &[Refuses::Gone, Refuses::NoSuchCurve],
+        says: "Eases a part of the interface and all it holds to an opacity from 0 to 1, over so many seconds by a curve: linear, in, out or in-out.",
+        example: "let label = find(\"label\");\n\nlabel.fade(0.0, 0.5, \"out\");",
         does: |world, call| {
             let to = call.number(1)?.clamp(0.0, 1.0) as f32;
 
@@ -36,6 +40,10 @@ pub const VERBS: &[Verb] = &[
             SECONDS,
             CURVE,
         ],
+        gives: Gives::Nothing,
+        refuses: &[Refuses::Gone, Refuses::NoSuchCurve],
+        says: "Eases a part of the interface to so far across and down from where it is written to stand, in lengths of the screen.",
+        example: "let label = find(\"label\");\n\nlabel.slide(0.0, -0.1, 0.3, \"in-out\");",
         does: |world, call| {
             let to = [call.number(1)?, call.number(2)?]
                 .map(|by| by.clamp(-FARTHEST_SLID, FARTHEST_SLID) as f32);
@@ -46,6 +54,10 @@ pub const VERBS: &[Verb] = &[
     Verb {
         name: "grow",
         takes: &[ENTITY, ("times", Takes::Number), SECONDS, CURVE],
+        gives: Gives::Nothing,
+        refuses: &[Refuses::Gone, Refuses::NoSuchCurve],
+        says: "Eases a part of the interface to so many times its written size, up to eight.",
+        example: "let label = find(\"label\");\n\nlabel.grow(1.5, 0.2, \"out\");",
         does: |world, call| {
             let to = call.number(1)?.clamp(0.0, MOST_TIMES_GROWN) as f32;
 
@@ -55,6 +67,10 @@ pub const VERBS: &[Verb] = &[
     Verb {
         name: "shake",
         takes: &[ENTITY, ("by", Takes::Number), SECONDS, CURVE],
+        gives: Gives::Nothing,
+        refuses: &[Refuses::Gone, Refuses::NoSuchCurve],
+        says: "Shakes a part of the interface about where it stands, by so much at first and dying away over the seconds.",
+        example: "let label = find(\"label\");\n\nlabel.shake(8.0, 0.4, \"out\");",
         does: |world, call| {
             let by = call.number(1)?.clamp(0.0, MOST_SHAKEN) as f32;
 

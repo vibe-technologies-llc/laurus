@@ -25,8 +25,8 @@ use laurus_scene::{
     Clock, Known, Part, Registry, Scene, everything_stands, remembers_where_it_was,
 };
 use laurus_script::{
-    Script, Scripts, Verb, scripts_are_known, scripts_begin, scripts_each_frame, scripts_each_step,
-    scripts_hear,
+    Script, Scripting, Scripts, Verb, scripts_are_known, scripts_begin, scripts_each_frame,
+    scripts_each_step, scripts_hear,
 };
 
 use crate::{
@@ -395,7 +395,7 @@ impl Game {
         self
     }
 
-    pub fn scripting(&self) -> String {
+    pub fn scripting(&self) -> Scripting {
         scripting(self.registry(), self.world.resource())
     }
 

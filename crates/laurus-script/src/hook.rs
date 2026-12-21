@@ -1,3 +1,5 @@
+use crate::verb::Takes;
+
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Hook {
     Begins,
@@ -10,6 +12,10 @@ pub enum Hook {
     Joins,
     Leaves,
 }
+
+const SECONDS: &[(&str, Takes)] = &[("seconds", Takes::Number)];
+const OTHER: &[(&str, Takes)] = &[("other", Takes::Entity)];
+const PLAYER: &[(&str, Takes)] = &[("player", Takes::Number)];
 
 impl Hook {
     pub const ALL: [Self; 9] = [
@@ -38,13 +44,72 @@ impl Hook {
         }
     }
 
-    pub const fn takes(self) -> &'static [&'static str] {
+    pub const fn takes(self) -> &'static [(&'static str, Takes)] {
         match self {
             Self::Begins | Self::ComesBack => &[],
-            Self::EachFrame | Self::EachStep => &["seconds"],
-            Self::Touches | Self::LetsGo => &["other"],
-            Self::Told => &["what", "with_it"],
-            Self::Joins | Self::Leaves => &["player"],
+            Self::EachFrame | Self::EachStep => SECONDS,
+            Self::Touches | Self::LetsGo => OTHER,
+            Self::Told => &[("what", Takes::Text), ("with_it", Takes::Anything)],
+            Self::Joins | Self::Leaves => PLAYER,
+        }
+    }
+
+    pub const fn says(self) -> &'static str {
+        match self {
+            Self::Begins => {
+                "Called once, when the entity first plays; its variables are already what the scene says."
+            }
+
+            Self::ComesBack => {
+                "Called instead of begins when a saved game is loaded, its variables already what they were."
+            }
+
+            Self::EachFrame => "Called every frame with the seconds since the last one.",
+
+            Self::EachStep => {
+                "Called every fixed step of the physics with its seconds, so what moves bodies goes here."
+            }
+
+            Self::Touches => "Called when a solid of the entity begins to touch another's.",
+            Self::LetsGo => "Called when a solid of the entity stops touching another's.",
+
+            Self::Told => {
+                "Called with what tell or after said, and what came with it, or () when nothing did."
+            }
+
+            Self::Joins => {
+                "Called when a player joins, at this screen or over the network, but never the first."
+            }
+
+            Self::Leaves => "Called when a player leaves, but never the first.",
+        }
+    }
+
+    pub const fn example(self) -> &'static str {
+        match self {
+            Self::Begins => "fn begins() {\n    asks(\"open\", \"KeyE\");\n}",
+            Self::ComesBack => "fn comes_back() {\n    print(\"loaded again\");\n}",
+
+            Self::EachFrame => {
+                "fn each_frame(seconds) {\n    me.place.bearing += 45.0 * seconds;\n}"
+            }
+
+            Self::EachStep => {
+                "fn each_step(seconds) {\n    let crate = find(\"crate\");\n\n    set_velocity(crate, vec(0, 1, 0));\n}"
+            }
+
+            Self::Touches => {
+                "fn touches(other) {\n    if other.id == \"floor\" {\n        play(\"thud.ogg\", stands_at(me), -6);\n    }\n}"
+            }
+
+            Self::LetsGo => "fn lets_go(other) {\n    print(`no longer on ${other.id}`);\n}",
+
+            Self::Told => {
+                "fn told(what, with_it) {\n    if what == \"open\" {\n        me.place.bearing = 90.0;\n    }\n}"
+            }
+
+            Self::Joins => "fn joins(player) {\n    print(`player ${player} joins`);\n}",
+            Self::Leaves => "fn leaves(player) {\n    print(`player ${player} leaves`);\n}",
         }
     }
 

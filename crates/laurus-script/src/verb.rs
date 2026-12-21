@@ -17,6 +17,43 @@ pub enum Takes {
     Anything,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Gives {
+    Nothing,
+    Flag,
+    Number,
+    Count,
+    Text,
+    Vector,
+    Entity,
+    Anything,
+    OrNothing(&'static Self),
+    List(&'static Self),
+    Table(&'static [(&'static str, Self)]),
+}
+
+#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Refuses {
+    NoSuchPart,
+    Part,
+    NotAPart,
+    Without,
+    Gone,
+    Settled,
+    NotAnId,
+    AlreadyThere,
+    ParentOfItself,
+    TheSceneItself,
+    TooMany,
+    NotBrought,
+    NoSuchGroup,
+    OfItsSceneAlone,
+    NoSuchPlayer,
+    NoSuchKey,
+    NotConnected,
+    NoSuchCurve,
+}
+
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
 pub enum Refusal {
     #[error("{what} has to be {takes}")]
@@ -61,12 +98,18 @@ pub enum Refusal {
     NotConnected,
     #[error("{name} is no curve to ease by: linear, in, out and in-out are")]
     NoSuchCurve { name: String },
+    #[error("{verb} gave what is not {gives}")]
+    GaveOtherwise { verb: &'static str, gives: Gives },
 }
 
 #[derive(Clone, Copy)]
 pub struct Verb {
     pub name: &'static str,
     pub takes: &'static [(&'static str, Takes)],
+    pub gives: Gives,
+    pub refuses: &'static [Refuses],
+    pub says: &'static str,
+    pub example: &'static str,
     pub does: fn(&mut World, &Call<'_>) -> Result<Said, Refusal>,
 }
 
@@ -86,6 +129,120 @@ impl fmt::Display for Takes {
             Self::Entity => "an entity",
             Self::EntityOrNothing => "an entity or ()",
             Self::Anything => "anything",
+        })
+    }
+}
+
+impl fmt::Display for Gives {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Nothing => formatter.write_str("nothing"),
+            Self::Flag => formatter.write_str("true or false"),
+            Self::Number => formatter.write_str("a number"),
+            Self::Count => formatter.write_str("a whole number"),
+            Self::Text => formatter.write_str("text"),
+            Self::Vector => formatter.write_str("a vector"),
+            Self::Entity => formatter.write_str("an entity"),
+            Self::Anything => formatter.write_str("anything"),
+            Self::OrNothing(gives) => write!(formatter, "{gives} or ()"),
+            Self::List(each) => write!(formatter, "a list, each {each}"),
+
+            Self::Table(fields) => {
+                formatter.write_str("a table of ")?;
+
+                for (index, (name, gives)) in fields.iter().enumerate() {
+                    let between = match fields.len() - index {
+                        1 if index > 0 => " and ",
+                        _ if index > 0 => ", ",
+                        _ => "",
+                    };
+
+                    write!(formatter, "{between}{name} ({gives})")?;
+                }
+
+                Ok(())
+            }
+        }
+    }
+}
+
+impl Gives {
+    pub fn holds(self, said: &Said) -> bool {
+        match (self, said) {
+            (Self::Anything, _)
+            | (Self::Nothing, Said::Nothing)
+            | (Self::Flag, Said::Flag(_))
+            | (Self::Number, Said::Count(_) | Said::Number(_))
+            | (Self::Count, Said::Count(_))
+            | (Self::Text, Said::Text(_))
+            | (Self::Vector, Said::Vector(_))
+            | (Self::Entity, Said::Entity(_)) => true,
+
+            (Self::OrNothing(gives), said) => *said == Said::Nothing || gives.holds(said),
+            (Self::List(each), Said::List(list)) => list.iter().all(|said| each.holds(said)),
+
+            (Self::Table(fields), Said::Table(table)) => {
+                table.len() == fields.len()
+                    && fields
+                        .iter()
+                        .all(|(name, gives)| table.get(*name).is_some_and(|said| gives.holds(said)))
+            }
+
+            _ => false,
+        }
+    }
+}
+
+impl fmt::Display for Refuses {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(match self {
+            Self::NoSuchPart => "when no part goes by that name",
+            Self::Part => "when a field is of another kind or past what the part takes",
+            Self::NotAPart => "when what is given is no table of a part's fields",
+            Self::Without => "when the entity lacks the part this needs",
+            Self::Gone => "when the entity is gone",
+            Self::Settled => "when what is set is not to be set",
+            Self::NotAnId => "when the text is no id: small letters, digits and dashes are",
+            Self::AlreadyThere => "when an entity has that id already",
+            Self::ParentOfItself => "when the parent is below the entity it would hold",
+            Self::TheSceneItself => "when the entity is the scene itself",
+            Self::TooMany => "when one call asks for more than a call may",
+            Self::NotBrought => "when the file cannot be brought in, and the log says why",
+            Self::NoSuchGroup => "when no group of sounds goes by that name",
+            Self::OfItsSceneAlone => "when what is kept holds an entity",
+            Self::NoSuchPlayer => "when the number is of no player there may be",
+            Self::NoSuchKey => "when a key or button has no such name",
+            Self::NotConnected => "when this game neither hosts nor has joined one",
+            Self::NoSuchCurve => "when the curve is none of linear, in, out and in-out",
+        })
+    }
+}
+
+impl Refusal {
+    pub const fn refuses(&self) -> Option<Refuses> {
+        Some(match self {
+            Self::OfAnotherKind { .. } | Self::NothingIsPlayed | Self::GaveOtherwise { .. } => {
+                return None;
+            }
+
+            Self::NoSuchPart { .. } => Refuses::NoSuchPart,
+            Self::Part { .. } => Refuses::Part,
+            Self::NotAPart => Refuses::NotAPart,
+            Self::Without { .. } => Refuses::Without,
+            Self::Gone => Refuses::Gone,
+            Self::Settled { .. } => Refuses::Settled,
+            Self::NotAnId { .. } => Refuses::NotAnId,
+            Self::AlreadyThere { .. } => Refuses::AlreadyThere,
+            Self::ParentOfItself => Refuses::ParentOfItself,
+            Self::TheSceneItself => Refuses::TheSceneItself,
+            Self::TooMany { .. } => Refuses::TooMany,
+            Self::NotBrought { .. } => Refuses::NotBrought,
+            Self::NoSuchGroup { .. } => Refuses::NoSuchGroup,
+            Self::OfItsSceneAlone => Refuses::OfItsSceneAlone,
+            Self::NoSuchPlayer { .. } => Refuses::NoSuchPlayer,
+            Self::NoSuchKey { .. } => Refuses::NoSuchKey,
+            Self::NotConnected => Refuses::NotConnected,
+            Self::NoSuchCurve { .. } => Refuses::NoSuchCurve,
         })
     }
 }
@@ -141,14 +298,23 @@ impl Verb {
             }
         }
 
-        (self.does)(
+        let given = (self.does)(
             world,
             &Call {
                 me,
                 takes: self.takes,
                 said,
             },
-        )
+        )?;
+
+        if self.gives.holds(&given) {
+            Ok(given)
+        } else {
+            Err(Refusal::GaveOtherwise {
+                verb: self.name,
+                gives: self.gives,
+            })
+        }
     }
 }
 

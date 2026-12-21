@@ -1,17 +1,23 @@
+mod definitions;
 mod error;
 #[cfg(test)]
 mod fuzzed;
+mod handle;
 mod hook;
 mod quoted;
+mod reference;
 mod running;
 mod said;
 mod script;
+mod scripting;
 mod tongue;
 mod verb;
 mod verbs;
 
 pub use crate::{
+    definitions::DEFINITIONS,
     error::{Error, Result, Where},
+    handle::{HANDLES, Handle, Member, Way},
     hook::Hook,
     quoted::{Quoted, quoted_in},
     running::{
@@ -21,6 +27,7 @@ pub use crate::{
     },
     said::Said,
     script::Script,
-    verb::{Call, Refusal, Takes, Verb},
+    scripting::{Scripting, Signature, hook_written, part_example},
+    verb::{Call, Gives, Refusal, Refuses, Takes, Verb},
     verbs::{Allowance, Dice, Later, MOST_MADE, Telling, Told, VERBS},
 };

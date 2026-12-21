@@ -10,7 +10,8 @@ paths:
 `laurus-script` is the seam: a script is text an entity carries by its part `script`, run by rhai
 behind types of the crate's own (`Said`, `Verb`, `Hook`). No rhai type is in its API but as the
 `source` of an `Error`, so another language fills the same seam. `laurus scripting` prints what a
-script is called with, what it can call and every part's fields, from the code itself.
+script is called with, what it can call, what it holds and every part's fields, from the code itself
+(*What a script can reach*).
 
 ```rhai
 let opens_by = 1.2;
@@ -53,11 +54,13 @@ fn each_frame(seconds) {
 - **`scene()` is the handle of the scene as a whole**, even if it has no parts yet. For example,
   `let weather = scene(); weather.wind = #{ speed: 8.0 };` sets the wind everywhere. The scene
   cannot be removed, given a name or made either end of a parent relationship.
-- **A verb is a `Verb`**: a name, what it takes and a function over the world. The engine's own are
+- **A verb is a `Verb`**: a name, what it takes and gives, what it refuses, a line of what it does, an example
+  and a function over the world. The engine's own are
   `VERBS` of `laurus-script` and of `laurus-runtime`, beside what they act on (`clips` and `lasts` in
   `motion.rs`); a plugin adds its own through `Game::verbs`.
-  What is given is checked against `Takes` before the function sees it, and what a verb will not do
-  is a `Refusal`, which a script can `catch`.
+  What is given is checked against `Takes` before the function sees it, what it gives against `Gives` after
+  (`a_verb_that_gives_what_it_did_not_say_is_refused`), and what a verb will not do is a `Refusal`, which a
+  script can `catch`.
 - **`find` looks beside the one who asks first**: from `gate/flame`, `find("hook")` is `gate/hook` if
   there is one, then outward to the scene's own
   (`what_is_inside_something_placed_finds_what_stands_beside_it_first`), so a script in a prefab
@@ -69,6 +72,43 @@ fn each_frame(seconds) {
   played and every verb is refused.
 - **What is played again goes the same way**: chance comes from `Dice`, from one seed, and time from
   the `Clock`.
+
+## What a script can reach
+
+**One description, `Scripting`, is written from the declarations themselves** (`Scripting::of`, `Game::scripting`),
+so nothing is typed twice: every `Hook`, each with a line it `says` and an `example`; the verbs the game knows
+(`Scripts::verbs`, a plugin's included); the handles, `HANDLES`, each `Member` of an entity, a part and a vector with its
+`Way` (made, read, read and set, called, an operator); and every part the `Registry` holds, with its fields. It names
+no rhai type. It is data the editor reads for completions, signatures and hovers: its public fields with `verbs_named`,
+`verb_names`, `hook_named`, `handle_named` and `part_named` are kept stable, and a change to them is a change to its
+readers.
+
+- **Nothing goes undescribed.** `says` and `example` are fields every `Verb` is written with, and
+  `every_verb_hook_and_handle_says_what_it_does_and_shows_it_in_an_example` fails one whose line is not one sentence, or
+  whose example does not call it with as many as it takes. `refuses` lists the `Refuses` it may raise beyond a value of
+  another kind, which every verb refuses. `the_description_lists_every_verb_the_runtime_registers` holds the
+  description to what the engine registers and to every `VERBS`.
+- **Every example is run** (`every_example_runs_in_a_small_world`): a verb's and a member's inside `begins`, a hook's
+  called with a value of each kind it takes, and a part's, which `part_example` makes from its first field, each in a
+  world of its own: a floor, a crate with a body, a guard who walks, a door, a lamp, a label, and `lantern.toml` to
+  bring. An example is written against that world, and one that goes wrong fails the test with what went wrong.
+- **`laurus scripting --reference <folder>`** writes it as `scripting.md` and `scripting.html` (`reference_written`),
+  one heading of each hook, verb, handle and part with its anchor
+  (`the_reference_says_every_verb_hook_handle_and_part_in_markdown_and_in_html`).
+- **`laurus scripting --definitions <folder>`** writes `laurus.d.rhai` (`DEFINITIONS`, `definitions_written`), rhai's
+  own definition file, which its language server reads in VS Code or Zed: `module static;`, a `type` of each handle and
+  of each part (`Lamp` for `lamp`), getters and setters of properties and fields, an `op` of each of a vector's
+  operators, `let me`, every verb with its line and example as `///`, and the hooks in an inline `module hooks`, so
+  they are explained but not offered as calls. A name rhai keeps for itself, as the part `static`, is reached by
+  `me["static"]` and left out. `the_definitions_read_as_a_rhai_language_server_reads_them` reads them by the grammar of
+  rhai-lsp's parser, every type declared, and `the_definitions_hold_every_verb_hook_handle_part_and_field` finds each
+  there. The writer is the one part of the description that knows rhai.
+- **A project holds them in `definitions/`** (`DEFINED_IN`). `Opened::begun` writes them, and
+  `keeps_the_definitions_of` writes them again where they are other than this engine's, when a scene of the project is
+  played by `laurus` or taken up by the editor; a project without the folder is left without it
+  (`a_project_begun_holds_the_definitions_and_they_are_written_again_when_the_verbs_change`). Gathering passes the
+  folder over, so it is never packed or cooked
+  (`the_definitions_an_editor_reads_beside_the_scripts_are_never_packed`).
 
 ## What a script may take
 

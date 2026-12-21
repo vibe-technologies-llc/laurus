@@ -14,8 +14,8 @@ use laurus_physics::{
 use laurus_platform::Rumble;
 use laurus_scene::{Part, Place, Standing, Value};
 use laurus_script::{
-    Allowance, Call, Hook, MOST_MADE, Refusal, Said, Takes, Telling, Told, Verb, running_file,
-    scripts_touch,
+    Allowance, Call, Gives, Hook, MOST_MADE, Refusal, Refuses, Said, Takes, Telling, Told, Verb,
+    running_file, scripts_touch,
 };
 
 use crate::{
@@ -45,6 +45,12 @@ const ACROSS: (&str, Takes) = ("across", Takes::Number);
 const AT: (&str, Takes) = ("at", Takes::Vector);
 const REACH: (&str, Takes) = ("reach", Takes::Number);
 const PAST: (&str, Takes) = ("past", Takes::Text);
+const MET: Gives = Gives::OrNothing(&Gives::Table(&[
+    ("entity", Gives::Entity),
+    ("at", Gives::Vector),
+    ("facing", Gives::Vector),
+    ("distance", Gives::Number),
+]));
 
 #[derive(Resource)]
 pub struct PointerHeldBy {
@@ -89,11 +95,19 @@ pub const VERBS: &[Verb] = &[
     Verb {
         name: "hold_pointer",
         takes: &[("held", Takes::Flag)],
+        gives: Gives::Nothing,
+        refuses: &[],
+        says: "Holds the pointer to the window, its moves heard however far they go, or with false lets it go again.",
+        example: "hold_pointer(true);",
         does: hold_pointer,
     },
     Verb {
         name: "asks",
         takes: &[("action", Takes::Text), ("keys", Takes::Text)],
+        gives: Gives::Nothing,
+        refuses: &[Refuses::NotAnId, Refuses::NoSuchKey, Refuses::TooMany],
+        says: "Asks for an action of the context scripted, on the keys and buttons named with commas between, which the person may bind anew; Pointer or Wheel alone is how far that is pushed or turned.",
+        example: "asks(\"open\", \"KeyE, PadWest\");",
         does: asks,
     },
     Verb {
@@ -103,6 +117,10 @@ pub const VERBS: &[Verb] = &[
             ("less", Takes::Text),
             ("more", Takes::Text),
         ],
+        gives: Gives::Nothing,
+        refuses: &[Refuses::NotAnId, Refuses::NoSuchKey, Refuses::TooMany],
+        says: "Asks for an axis, pushed toward less by the first keys and toward more by the second, which along answers.",
+        example: "asks(\"steer\", \"KeyA\", \"KeyD\");",
         does: asks,
     },
     Verb {
@@ -114,56 +132,100 @@ pub const VERBS: &[Verb] = &[
             ("back", Takes::Text),
             ("forward", Takes::Text),
         ],
+        gives: Gives::Nothing,
+        refuses: &[Refuses::NotAnId, Refuses::NoSuchKey, Refuses::TooMany],
+        says: "Asks for a way to go of four sets of keys, which toward answers.",
+        example: "asks(\"move\", \"KeyA\", \"KeyD\", \"KeyS\", \"KeyW, PadLeftStickUp\");",
         does: asks,
     },
     Verb {
         name: "held",
         takes: ACTION,
+        gives: Gives::Flag,
+        refuses: &[],
+        says: "Whether a key of the action is held by anyone at this screen.",
+        example: "if held(\"run\") {\n    print(\"running\");\n}",
         does: held,
     },
     Verb {
         name: "held",
         takes: ACTION_OF,
+        gives: Gives::Flag,
+        refuses: &[Refuses::NoSuchPlayer],
+        says: "Whether a key of the action is held by the player.",
+        example: "if held(\"run\", 2) {\n    print(\"the second player runs\");\n}",
         does: held,
     },
     Verb {
         name: "pressed",
         takes: ACTION,
+        gives: Gives::Flag,
+        refuses: &[],
+        says: "Whether a key of the action was pressed since the frame before, by anyone at this screen.",
+        example: "if pressed(\"open\") {\n    tell(find(\"door\"), \"open\");\n}",
         does: pressed,
     },
     Verb {
         name: "pressed",
         takes: ACTION_OF,
+        gives: Gives::Flag,
+        refuses: &[Refuses::NoSuchPlayer],
+        says: "Whether a key of the action was pressed by the player since the frame before.",
+        example: "if pressed(\"hop\", 2) {\n    print(\"the second player hops\");\n}",
         does: pressed,
     },
     Verb {
         name: "released",
         takes: ACTION,
+        gives: Gives::Flag,
+        refuses: &[],
+        says: "Whether a key of the action was let go since the frame before, by anyone at this screen.",
+        example: "if released(\"open\") {\n    print(\"let go\");\n}",
         does: released,
     },
     Verb {
         name: "released",
         takes: ACTION_OF,
+        gives: Gives::Flag,
+        refuses: &[Refuses::NoSuchPlayer],
+        says: "Whether a key of the action was let go by the player since the frame before.",
+        example: "if released(\"hop\", 2) {\n    print(\"the second player lets go\");\n}",
         does: released,
     },
     Verb {
         name: "toward",
         takes: ACTION,
+        gives: Gives::Vector,
+        refuses: &[],
+        says: "How far a way is pushed, x across and y ahead, or how far the pointer moved since the frame before.",
+        example: "let way = toward(\"move\");\n\nme.place.at += vec(way.x, 0, -way.y) * 0.1;",
         does: toward,
     },
     Verb {
         name: "toward",
         takes: ACTION_OF,
+        gives: Gives::Vector,
+        refuses: &[Refuses::NoSuchPlayer],
+        says: "How far the player pushes a way.",
+        example: "let way = toward(\"move\", 2);",
         does: toward,
     },
     Verb {
         name: "along",
         takes: ACTION,
+        gives: Gives::Number,
+        refuses: &[],
+        says: "How far an axis is pushed, from -1 to 1, or how many notches the wheel turned since the frame before.",
+        example: "me.place.bearing += along(\"steer\") * 2.0;",
         does: along,
     },
     Verb {
         name: "along",
         takes: ACTION_OF,
+        gives: Gives::Number,
+        refuses: &[Refuses::NoSuchPlayer],
+        says: "How far the player pushes an axis.",
+        example: "let steer = along(\"steer\", 2);",
         does: along,
     },
     Verb {
@@ -173,6 +235,10 @@ pub const VERBS: &[Verb] = &[
             ("high", Takes::Number),
             ("seconds", Takes::Number),
         ],
+        gives: Gives::Nothing,
+        refuses: &[],
+        says: "Shakes the pad that is played with for so many seconds, its slow motor and its quick one each from 0 to 1.",
+        example: "rumble(0.4, 0.8, 0.25);",
         does: |world, call| {
             let rumble = rumble_in(call)?;
 
@@ -189,6 +255,10 @@ pub const VERBS: &[Verb] = &[
             ("seconds", Takes::Number),
             ("player", Takes::Number),
         ],
+        gives: Gives::Nothing,
+        refuses: &[Refuses::NoSuchPlayer],
+        says: "Shakes the pad of that player alone.",
+        example: "rumble(0.0, 1.0, 0.1, 2);",
         does: |world, call| {
             let rumble = rumble_in(call)?;
             let player = player_in(call, 3)?;
@@ -201,31 +271,55 @@ pub const VERBS: &[Verb] = &[
     Verb {
         name: "player",
         takes: &[],
+        gives: Gives::OrNothing(&Gives::Entity),
+        refuses: &[],
+        says: "The person who is played, or () when nobody is.",
+        example: "let who = player();\n\nif who != () {\n    print(who.id);\n}",
         does: |world, _| Ok(player(world).map_or(Said::Nothing, Said::Entity)),
     },
     Verb {
         name: "ray",
         takes: &[FROM, TOWARD, FARTHEST],
+        gives: MET,
+        refuses: &[],
+        says: "What a ray from a place along a way first meets no farther than so many metres, passing the one who asks: the entity, where, the way it faces there and how far.",
+        example: "let below = ray(stands_at(me) + vec(0, 1, 0), vec(0, -1, 0), 10);\n\nif below != () {\n    print(below.entity.id);\n}",
         does: ray,
     },
     Verb {
         name: "ray",
         takes: &[FROM, TOWARD, FARTHEST, PAST],
+        gives: MET,
+        refuses: &[],
+        says: "The same, passing the solids of the layers named too, commas between.",
+        example: "let seen = ray(stands_at(me) + vec(0, 1, 0), faces(me), 50, \"glass, cloth\");",
         does: ray,
     },
     Verb {
         name: "sweep",
         takes: &[FROM, TOWARD, FARTHEST, ACROSS],
+        gives: MET,
+        refuses: &[],
+        says: "What a ball so many metres across first meets as it moves from a place along a way, passing the one who asks.",
+        example: "let met = sweep(stands_at(me) + vec(0, 1, 0), faces(me), 5, 0.5);\n\nif met != () {\n    print(met.distance);\n}",
         does: sweep,
     },
     Verb {
         name: "sweep",
         takes: &[FROM, TOWARD, FARTHEST, ACROSS, PAST],
+        gives: MET,
+        refuses: &[],
+        says: "The same, passing the solids of the layers named too.",
+        example: "let met = sweep(stands_at(me) + vec(0, 1, 0), faces(me), 5, 0.5, \"cloth\");",
         does: sweep,
     },
     Verb {
         name: "would_meet",
         takes: &[ENTITY, TOWARD, FARTHEST],
+        gives: MET,
+        refuses: &[],
+        says: "What the entity's solid would first meet if it moved so many metres along a way.",
+        example: "let met = would_meet(find(\"crate\"), vec(1, 0, 0), 5);\n\nif met == () {\n    set_velocity(find(\"crate\"), vec(1, 0, 0));\n}",
         does: |world, call| {
             let farthest = call.number(2)?.max(0.0);
             let met = would_meet(world, call.entity(0)?, finite(call, 1)?, farthest);
@@ -236,16 +330,28 @@ pub const VERBS: &[Verb] = &[
     Verb {
         name: "within",
         takes: &[AT, REACH],
+        gives: Gives::List(&Gives::Entity),
+        refuses: &[Refuses::TooMany],
+        says: "Every entity with a solid within so many metres of a place.",
+        example: "for near in within(stands_at(me), 3) {\n    print(near.id);\n}",
         does: within,
     },
     Verb {
         name: "within",
         takes: &[AT, REACH, PAST],
+        gives: Gives::List(&Gives::Entity),
+        refuses: &[Refuses::TooMany],
+        says: "The same, passing the solids of the layers named.",
+        example: "let near = within(stands_at(me), 3, \"cloth\");",
         does: within,
     },
     Verb {
         name: "bring",
         takes: &[("scene", Takes::Text), ("at", Takes::Vector)],
+        gives: Gives::OrNothing(&Gives::Entity),
+        refuses: &[Refuses::NotBrought, Refuses::TooMany],
+        says: "Brings in a scene file as one prefab standing at a place, and gives the entity at its top.",
+        example: "let lantern = bring(\"lantern.toml\", stands_at(me) + vec(0, 0, -2));\n\nlantern.name = \"brought\";",
         does: bring,
     },
     Verb {
@@ -255,11 +361,19 @@ pub const VERBS: &[Verb] = &[
             ("at", Takes::Vector),
             ("decibels", Takes::Number),
         ],
+        gives: Gives::Entity,
+        refuses: &[Refuses::Part],
+        says: "Plays a sound file once at a place, so many decibels loud, and gives the entity that sounds, which goes once it is heard.",
+        example: "play(\"bell.ogg\", stands_at(me), -6);",
         does: play,
     },
     Verb {
         name: "volume",
         takes: &[("group", Takes::Text)],
+        gives: Gives::Number,
+        refuses: &[Refuses::NoSuchGroup],
+        says: "How loud a group of sounds is, from 0 to 1: whole, effects, music, voices or ambience.",
+        example: "let music = volume(\"music\");",
         does: |world, call| {
             let volume = world.resource::<Volumes>().of(call.text(0)?);
 
@@ -271,6 +385,10 @@ pub const VERBS: &[Verb] = &[
     Verb {
         name: "set_volume",
         takes: &[("group", Takes::Text), ("to", Takes::Number)],
+        gives: Gives::Nothing,
+        refuses: &[Refuses::NoSuchGroup],
+        says: "Sets how loud a group of sounds is, from 0 to 1.",
+        example: "set_volume(\"music\", volume(\"music\") / 2);",
         does: |world, call| {
             let to = call.number(1)? as f32;
 
@@ -284,16 +402,28 @@ pub const VERBS: &[Verb] = &[
     Verb {
         name: "velocity",
         takes: &[ENTITY],
+        gives: Gives::Vector,
+        refuses: &[Refuses::Gone],
+        says: "How fast the entity's body moves, in metres a second.",
+        example: "let speed = velocity(find(\"crate\")).length();",
         does: |world, call| Ok(vector(moving(world, call)?.velocity)),
     },
     Verb {
         name: "spin",
         takes: &[ENTITY],
+        gives: Gives::Vector,
+        refuses: &[Refuses::Gone],
+        says: "How fast the entity's body turns about each way, in radians a second.",
+        example: "let turning = spin(find(\"crate\")).y;",
         does: |world, call| Ok(vector(moving(world, call)?.spin)),
     },
     Verb {
         name: "set_velocity",
         takes: &[ENTITY, ("to", Takes::Vector)],
+        gives: Gives::Nothing,
+        refuses: &[Refuses::Gone, Refuses::Without],
+        says: "Sets how fast the entity's body moves; one without a body is refused.",
+        example: "set_velocity(find(\"crate\"), vec(0, 3, 0));",
         does: |world, call| {
             let velocity = finite(call, 1)?;
 
@@ -303,6 +433,10 @@ pub const VERBS: &[Verb] = &[
     Verb {
         name: "set_spin",
         takes: &[ENTITY, ("to", Takes::Vector)],
+        gives: Gives::Nothing,
+        refuses: &[Refuses::Gone, Refuses::Without],
+        says: "Sets how fast the entity's body turns.",
+        example: "set_spin(find(\"crate\"), vec(0, 3.14, 0));",
         does: |world, call| {
             let spin = finite(call, 1)?;
 
@@ -312,6 +446,10 @@ pub const VERBS: &[Verb] = &[
     Verb {
         name: "walk",
         takes: &[ENTITY, ("velocity", Takes::Vector)],
+        gives: Gives::Nothing,
+        refuses: &[Refuses::Without],
+        says: "Asks a walker to walk at a velocity, as far as the ground lets it.",
+        example: "walk(find(\"guard\"), vec(0, 0, -1.5));",
         does: |world, call| {
             let wanted = finite(call, 1)?;
 
@@ -321,6 +459,10 @@ pub const VERBS: &[Verb] = &[
     Verb {
         name: "leap",
         takes: &[ENTITY, ("metres", Takes::Number)],
+        gives: Gives::Nothing,
+        refuses: &[Refuses::Without],
+        says: "Asks a walker to leap so many metres high.",
+        example: "leap(find(\"guard\"), 0.5);",
         does: |world, call| {
             let speed = speed_of_a_leap(call.number(1)?.clamp(0.0, 1000.0) as f32);
 
@@ -330,6 +472,10 @@ pub const VERBS: &[Verb] = &[
     Verb {
         name: "stands",
         takes: &[ENTITY],
+        gives: Gives::Flag,
+        refuses: &[],
+        says: "Whether a walker stands on the ground.",
+        example: "let guard = find(\"guard\");\n\nif stands(guard) {\n    leap(guard, 0.5);\n}",
         does: |world, call| {
             let walking = world.get::<Walking>(call.entity(0)?);
 
@@ -339,6 +485,10 @@ pub const VERBS: &[Verb] = &[
     Verb {
         name: "doing",
         takes: &[ENTITY],
+        gives: Gives::OrNothing(&Gives::Text),
+        refuses: &[],
+        says: "What a walker is doing: on foot, in the air, climbing or swimming, or () of what is no walker.",
+        example: "if doing(find(\"guard\")) == \"swimming\" {\n    print(\"the guard swims\");\n}",
         does: |world, call| {
             let entity = call.entity(0)?;
 

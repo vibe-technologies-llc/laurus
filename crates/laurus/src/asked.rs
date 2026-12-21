@@ -42,7 +42,7 @@ laurus plant <what> <file.glb> [--number n]
 laurus views <scene>
 laurus aspects
 laurus bindings [scene]
-laurus scripting
+laurus scripting [--reference folder] [--definitions folder]
 
 A scene is a path to its file, the name of one in the scenes folder, or the folder of a
 project, which says what it opens. With none, the project one stands in is opened.
@@ -116,8 +116,12 @@ asks it for a code and says it, and --join takes a code; with none, --hosts has 
 takes an address alone. Who a player is to the others is a key kept as identity.key among their
 settings.
 
-Scripting prints what a script can be called with, what it can call, and the fields of
-every part an entity can have.
+Scripting prints what a script can be called with, what it can call, what it holds and the
+fields of every part an entity can have. --reference writes all of it with an example of each
+into the folder as scripting.md and scripting.html, and --definitions writes laurus.d.rhai there,
+which an editor with a rhai language server reads to complete and explain them. A project begun by
+new has them in its definitions folder, written again when it is played or edited by a laurus whose
+verbs are other, and never packed.
 
 LAURUS_LOG says what is logged: warn, laurus_runtime=debug, or several with commas.";
 
@@ -148,7 +152,11 @@ impl Wants {
 pub enum Asked {
     Help,
     Aspects,
-    Scripting,
+
+    Scripting {
+        reference: Option<PathBuf>,
+        definitions: Option<PathBuf>,
+    },
 
     Fsr {
         from: PathBuf,
@@ -248,6 +256,8 @@ struct Options {
     upscaler: Option<UpscaledBy>,
     latency: Option<Latency>,
     graph: Option<PathBuf>,
+    reference: Option<PathBuf>,
+    definitions: Option<PathBuf>,
     out: Option<PathBuf>,
     samples: Option<u32>,
     number: Option<u32>,
@@ -393,6 +403,8 @@ impl Options {
 
                 "--out" => options.out = Some(value()?.into()),
                 "--graph" => options.graph = Some(value()?.into()),
+                "--reference" => options.reference = Some(value()?.into()),
+                "--definitions" => options.definitions = Some(value()?.into()),
 
                 "--frames" => {
                     let frames = value()?;
@@ -506,7 +518,10 @@ impl Asked {
             ["bindings", word] => Ok(Self::Bindings {
                 scene: Some(scene(word)),
             }),
-            ["scripting"] => Ok(Self::Scripting),
+            ["scripting"] => Ok(Self::Scripting {
+                reference: options.reference,
+                definitions: options.definitions,
+            }),
             ["serve"] => Err(Error::NoScene),
 
             ["serve", named] => Ok(Self::Serve {
@@ -867,6 +882,24 @@ mod tests {
         assert!(matches!(
             asked("cook games/mine games/yours"),
             Err(Error::OneWordTooMany { .. })
+        ));
+    }
+
+    #[test]
+    fn scripting_is_printed_unless_it_is_asked_to_be_written_into_a_folder() {
+        let scripting = |reference: Option<&str>, definitions: Option<&str>| Asked::Scripting {
+            reference: reference.map(PathBuf::from),
+            definitions: definitions.map(PathBuf::from),
+        };
+
+        assert_eq!(asked("scripting").expect("a print"), scripting(None, None));
+        assert_eq!(
+            asked("scripting --definitions definitions --reference docs").expect("both written"),
+            scripting(Some("docs"), Some("definitions"))
+        );
+        assert!(matches!(
+            asked("scripting --reference"),
+            Err(Error::WithoutItsValue { option }) if option == "--reference"
         ));
     }
 

@@ -24,9 +24,10 @@ mod here {
     use laurus_runtime::{
         Aspect, Bound, Capture, Culled, Drawn, Effort, Filming, Folders, Game, Gpu, Lags,
         MeetingPlace, Net, Opened, Reveal, Room, Scenario, Server, Session, Size, Spent, Stage,
-        Step, Template, Timed, Traced, Validation, account_into, captured, exported, hills_into,
-        key_of_this_person, packed_beside, plant_into, rendezvous_of_this_person, scene_asked_for,
-        upscaler_for, upscaler_taken_in, window_for, without_a_window_beside,
+        Step, Template, Timed, Traced, Validation, account_into, captured, definitions_written,
+        exported, hills_into, key_of_this_person, packed_beside, plant_into, reference_written,
+        rendezvous_of_this_person, scene_asked_for, upscaler_for, upscaler_taken_in, window_for,
+        without_a_window_beside,
     };
 
     use crate::{
@@ -63,6 +64,19 @@ mod here {
             .or_else(|| Opened::is_at(here).then(|| here.to_owned()));
 
         Ok(scene.as_deref().map(scene_asked_for).transpose()?)
+    }
+
+    fn definitions_kept_around(scene: &Path) {
+        let Some(opened) = Opened::around(scene) else {
+            return;
+        };
+
+        if let Err(error) = opened.keeps_the_definitions_of(&Game::default().scripting()) {
+            tracing::warn!(
+                error = &error as &dyn std::error::Error,
+                "the definitions beside the project's scripts are left as they were"
+            );
+        }
     }
 
     fn print_times(spent: &Spent) {
@@ -142,7 +156,26 @@ mod here {
                 print!("{}", game.world.resource::<Bound>().0.written());
             }
 
-            Asked::Scripting => print!("{}", Game::default().scripting()),
+            Asked::Scripting {
+                reference,
+                definitions,
+            } => {
+                let scripting = Game::default().scripting();
+
+                if reference.is_none() && definitions.is_none() {
+                    print!("{scripting}");
+                }
+
+                if let Some(folder) = reference {
+                    for written in reference_written(&scripting, &folder)? {
+                        println!("{}", written.display());
+                    }
+                }
+
+                if let Some(folder) = definitions {
+                    println!("{}", definitions_written(&scripting, &folder)?.display());
+                }
+            }
 
             Asked::Fsr { from } => {
                 let folder = upscaler_taken_in(&from, &Folders::of_this_person()?)?;
@@ -282,6 +315,8 @@ mod here {
 
                 if let Some(scene) = scene {
                     let key = role.map(|_| key_of_this_person(&folders)).transpose()?;
+
+                    definitions_kept_around(&scene);
 
                     session.play(&scene, view.as_deref(), folders, move || {
                         let mut game = Game::default();

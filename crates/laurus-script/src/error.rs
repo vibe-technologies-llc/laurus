@@ -61,7 +61,11 @@ impl From<rhai::Position> for Where {
 fn takes(hook: Hook) -> String {
     match hook.takes() {
         [] => "nothing".to_owned(),
-        takes => takes.join(" and "),
+        takes => takes
+            .iter()
+            .map(|(name, _)| *name)
+            .collect::<Vec<_>>()
+            .join(" and "),
     }
 }
 

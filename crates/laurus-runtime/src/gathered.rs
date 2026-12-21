@@ -268,6 +268,7 @@ impl Gathered {
         let mut found = Vec::new();
 
         files_in(&opened.folder, but_not, 0, &mut found)?;
+        found.retain(|path| !path.starts_with(opened.definitions()));
         found.sort();
 
         let mut linked = BTreeSet::new();

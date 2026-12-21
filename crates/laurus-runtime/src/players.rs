@@ -2,7 +2,7 @@ use std::{collections::BTreeMap, mem};
 
 use bevy_ecs::{resource::Resource, world::World};
 use laurus_input::Player;
-use laurus_script::{Call, Hook, Refusal, Said, Takes, Verb, scripts_answer};
+use laurus_script::{Call, Gives, Hook, Refusal, Refuses, Said, Takes, Verb, scripts_answer};
 
 use crate::game::{Asked, Bound};
 
@@ -15,6 +15,10 @@ pub const VERBS: &[Verb] = &[
     Verb {
         name: "asks_for_players",
         takes: &[("most", Takes::Number)],
+        gives: Gives::Nothing,
+        refuses: &[Refuses::NoSuchPlayer],
+        says: "Lets so many play, from 1 to 8: the first at the keyboard or a pad, each other who joins with a pad of their own.",
+        example: "asks_for_players(2);",
         does: |world, call| {
             let most = player_in(call, 0)?;
 
@@ -26,6 +30,10 @@ pub const VERBS: &[Verb] = &[
     Verb {
         name: "players",
         takes: &[],
+        gives: Gives::List(&Gives::Count),
+        refuses: &[],
+        says: "The numbers of who plays, the first always among them; who joins or is sent away shows from the next frame.",
+        example: "for player in players() {\n    print(`player ${player} plays`);\n}",
         does: |world, _| {
             let players = world.resource::<Asked>().0.players();
 
@@ -35,6 +43,10 @@ pub const VERBS: &[Verb] = &[
     Verb {
         name: "has_lost_a_pad",
         takes: &[PLAYER],
+        gives: Gives::Flag,
+        refuses: &[Refuses::NoSuchPlayer],
+        says: "Whether the player's pad was unplugged, until they have one again.",
+        example: "if has_lost_a_pad(2) {\n    pause();\n}",
         does: |world, call| {
             let player = player_in(call, 0)?;
 
@@ -46,6 +58,10 @@ pub const VERBS: &[Verb] = &[
     Verb {
         name: "send_away",
         takes: &[PLAYER],
+        gives: Gives::Nothing,
+        refuses: &[Refuses::NoSuchPlayer],
+        says: "Lets the player go.",
+        example: "send_away(2);",
         does: |world, call| {
             let player = player_in(call, 0)?;
 

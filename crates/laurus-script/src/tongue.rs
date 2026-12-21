@@ -540,6 +540,20 @@ fn what_is_taken_is_heard_of(engine: &mut Engine, taken: &Taken) {
     );
 }
 
+pub fn is_reached_by_a_dot(name: &str) -> bool {
+    Engine::new_raw()
+        .compile_expression(format!("x.{name}"))
+        .is_ok()
+}
+
+pub fn reached(of: &str, name: &str) -> String {
+    if is_reached_by_a_dot(name) {
+        format!("{of}.{name}")
+    } else {
+        format!("{of}[\"{name}\"]")
+    }
+}
+
 pub fn engine<'a>(
     host: &Shared,
     taken: &Taken,
