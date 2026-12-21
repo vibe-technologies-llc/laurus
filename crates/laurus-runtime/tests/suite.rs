@@ -19,6 +19,7 @@ mod regions;
 mod resting;
 mod saving;
 mod scripting;
+mod seeing_out;
 mod sprites;
 mod staging;
 mod standing;

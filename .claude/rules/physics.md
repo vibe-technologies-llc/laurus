@@ -311,7 +311,7 @@ wheel = { steers = true, drives = true }
 
 [entities.seat]
 parent = "car"
-place.at = [-0.4, 0.55, 0.3]
+place.at = [-0.4, 0.5, 0.3]
 seat = {}
 ```
 
@@ -356,7 +356,8 @@ seat = {}
 What is said of a car here holds for a boat too, since a seat drives the nearest `vehicle` or `boat` above it.
 
 - **A `seat` is where the eyes of who sits in it are**; one sits by being a child of it, so the camera follows the car
-  for nothing. A `walker` in a seat is none: its body is taken out of the world, it stops wishing, and it stands where
+  for nothing. The sample car's cabin is a roof on pillars over a low wall, open where windows would be, so who sits in it
+  sees out every way (`who_sits_in_the_sample_car_sees_out_of_it_every_way`). A `walker` in a seat is none: its body is taken out of the world, it stops wishing, and it stands where
   it sat until it gets out (`walkers_walk`).
 - **`E` or the pad's west button gets in** the nearest free seat within `METRES_A_SEAT_IS_REACHED_FROM` of the eyes, and
   out again to the seat's `out`, a place from it where the feet go, beside the car under what the car is under; the car

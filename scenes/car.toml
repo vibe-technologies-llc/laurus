@@ -10,7 +10,7 @@ vehicle = { torque = 300.0, anti_roll = 8000.0 }
 
 [entities.seat]
 parent = "car"
-place.at = [-0.4, 0.55, 0.3]
+place.at = [-0.4, 0.5, 0.3]
 seat = {}
 
 [entities.front-left]
