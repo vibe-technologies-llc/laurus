@@ -282,6 +282,7 @@ fn what_no_crate_reads_reaches_nothing() {
     for name in [
         "docs/ROADMAP.md",
         "docs/TESTING.md",
+        ".github/workflows/check.yml",
         "LICENSE",
         ".gitignore",
     ] {

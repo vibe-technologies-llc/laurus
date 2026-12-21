@@ -42,5 +42,8 @@ Proof and plumbing that do not exist yet. `ROADMAP.md` explains the entries.
 
 ## Tools and plumbing
 
+- [M · blocked: a self-hosted runner] **The suites CI skips, run in CI**: a runner of our own with a GPU,
+  `kwin_wayland` and PipeWire, so the tests behind `LAURUS_GPU`, `LAURUS_HOSTED_COMPOSITOR` and `LAURUS_HOSTED_SOUND`
+  run on every push as the hosted job runs the rest (`build.md`, *CI*).
 - [S · blocked: a Windows backend] **The cross-check**: `cargo xwin` over the workspace as a
   step of the gate.

@@ -3,6 +3,7 @@ paths:
   - "crates/xtask/**"
   - ".cargo/**"
   - ".config/**"
+  - ".github/**"
   - "Cargo.toml"
   - "rust-toolchain.toml"
   - "rust-formatter.toml"
@@ -36,7 +37,8 @@ crate, so a broken engine crate never stops the gate from building. The alias is
 - The grammar is hand-written in `grammar.rs` (no argument-parsing crate: the tool that checks
   the build should build in a moment). A flag is refused on a task it does not change
   (`Error::NotForTask`), and what follows `--` goes to nextest untouched.
-- There is no CI. A step is added to `plan.rs` and to `USAGE`, and the order test moves with it.
+- A step is added to `plan.rs` and to `USAGE`, and the order test moves with it; CI runs
+  the steps by name, so a new one is added to `.github/workflows/check.yml` too.
 - `.claude/settings.json` allows the commands this file names, so the checks run unprompted.
 
 ## The lexed checks
@@ -87,7 +89,7 @@ is a pure function of the two and of the lock's difference (`reached`, over `Rea
   several reaches everything.
 - The root manifest (a lock beside it too), `rust-toolchain.toml`, `clippy.toml`, `.cargo`,
   `.config`, `scenes` and any file this list does not know reach everything: what is not known
-  is not skipped. `docs`, `LICENSE` and `.gitignore` reach nothing.
+  is not skipped. `docs`, `.github`, `LICENSE` and `.gitignore` reach nothing.
 - Formatting stays whole-tree. `audit` runs only where a `Cargo.toml` or `Cargo.lock` changed.
   Clippy and nextest are given `-p` for each crate reached, and what follows `--` after them.
 - With nothing changed it says so and passes; with a change that reaches no crate only the
@@ -126,6 +128,27 @@ looked into sit directly under `target` or one level down for a target triple.
   `LAURUS_HOSTED_COMPOSITOR`, `LAURUS_HOSTED_SOUND`. The readme lists these and the other
   variables (`LAURUS_FSR`, `LAURUS_VIRTUAL_PAD`, `LAURUS_LOG`), and `variables` holds the list to
   the source.
+
+## CI
+
+`.github/workflows/check.yml` runs on every push to `master` and every pull request, on GitHub's
+hosted Ubuntu, in three jobs:
+
+- **`format`**: `cargo xtask fmt --check`, with nightly rustfmt and `rust-formatter` installed
+  from the git URL in the repository's Actions variable `RUST_FORMATTER_GIT`. The formatter is not
+  on crates.io and where it lives is the owner's to say, so the URL is never written in the tree;
+  with the variable unset the job is skipped.
+- **`audit`**: `cargo xtask audit`.
+- **`build`**: `cargo xtask lint` and `cargo xtask test`, after the libraries the build links
+  (PipeWire and SPA, Wayland, and `clang` for the PipeWire binding) and a pinned `slangc`, whose
+  release archive is checked against its SHA-256 before it is unpacked. A new version of Slang
+  moves `SLANG_VERSION` and `SLANG_SHA256` together.
+
+A hosted runner has no GPU, compositor or sound server, so CI sets `LAURUS_GPU`,
+`LAURUS_HOSTED_COMPOSITOR` and `LAURUS_HOSTED_SOUND` to `skip`, and a test that needs one of them
+and does not ask its variable fails there first. CI is not the gate: `cargo xtask check` on a
+machine with all three is. Actions are pinned to a release, and the workflow reads the repository
+and nothing else (`permissions: contents: read`).
 
 ## Profiles
 

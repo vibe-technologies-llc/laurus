@@ -1,0 +1,72 @@
+name: check
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  LAURUS_GPU: skip
+  LAURUS_HOSTED_COMPOSITOR: skip
+  LAURUS_HOSTED_SOUND: skip
+  SLANG_VERSION: 2026.18.2
+  SLANG_SHA256: 8a097d4365e1cab10265d0b0d77b461b5d30576f99ddc0521a35723c34cad816
+
+jobs:
+  format:
+    if: vars.RUST_FORMATTER_GIT != ''
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Nightly rustfmt
+        run: rustup toolchain install nightly --profile minimal --component rustfmt
+      - name: rust-formatter
+        run: cargo install --locked --git "${{ vars.RUST_FORMATTER_GIT }}" rust-formatter
+      - name: Format
+        run: cargo xtask fmt --check
+
+  audit:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: taiki-e/install-action@v2.91.5
+        with:
+          tool: cargo-audit
+      - name: Advisories
+        run: cargo xtask audit
+
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends \
+            clang libclang-dev pkg-config libpipewire-0.3-dev libspa-0.2-dev libwayland-dev
+      - name: slangc
+        run: |
+          curl --fail --silent --show-error --location --output "$RUNNER_TEMP/slang.tar.gz" \
+            "https://github.com/shader-slang/slang/releases/download/v$SLANG_VERSION/slang-$SLANG_VERSION-linux-x86_64.tar.gz"
+          echo "$SLANG_SHA256  $RUNNER_TEMP/slang.tar.gz" | sha256sum --check --strict
+          mkdir "$RUNNER_TEMP/slang"
+          tar --extract --gzip --file "$RUNNER_TEMP/slang.tar.gz" --directory "$RUNNER_TEMP/slang"
+          echo "$RUNNER_TEMP/slang/bin" >> "$GITHUB_PATH"
+      - uses: taiki-e/install-action@v2.91.5
+        with:
+          tool: cargo-nextest
+      - uses: Swatinem/rust-cache@v2.9.3
+      - name: Lint
+        run: cargo xtask lint --verbose
+      - name: Test
+        run: cargo xtask test --verbose

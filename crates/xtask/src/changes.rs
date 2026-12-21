@@ -24,7 +24,7 @@ const EVERYTHING_UNDER: [&str; 3] = [".cargo", ".config", "scenes"];
 const READ_BY_NAME: [&str; 3] = ["CLAUDE.md", "README.md", "rust-formatter.toml"];
 const READ_UNDER: [&str; 1] = [".claude"];
 const NOTHING_BY_NAME: [&str; 2] = ["LICENSE", ".gitignore"];
-const NOTHING_UNDER: [&str; 1] = ["docs"];
+const NOTHING_UNDER: [&str; 2] = ["docs", ".github"];
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Member {

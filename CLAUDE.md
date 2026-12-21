@@ -7,7 +7,7 @@ Rules live in `.claude/rules/` and load where their `paths:` match:
 | `rust-style.md` | always | formatting, imports, the no-comment rule and its test, paragraphs, collections, sync primitives, tests and their names, the check that rules name code that exists |
 | `errors.md` | always | the `thiserror` architecture, findings against failures, the size guard |
 | `dependencies.md` | `**/Cargo.toml`, `clippy.toml`, `laurus-vk` | version pinning, the workspace table, pure Rust first and the C that stays, the crate graph and its test, the `unsafe` exception |
-| `build.md` | `crates/xtask`, `.cargo`, `.config`, the root manifest, `.claude/settings.json` | the gate (`cargo xtask`), each step, the lexed checks, nextest, the profiles |
+| `build.md` | `crates/xtask`, `.cargo`, `.config`, `.github`, the root manifest, `.claude/settings.json` | the gate (`cargo xtask`), each step, the lexed checks, nextest, CI, the profiles |
 | `fuzzing.md` | `laurus-fuzz`, `fuzzed.rs` everywhere | broken input for every decoder: what is watched, how a target is written, running it long, playing a failure back, the list of decoders |
 | `color.md` | `laurus-color`, `laurus-wayland`, `laurus-platform`, `laurus-render`, `laurus-asset` | the colour contract: the working space, units and exposure, tagged assets, display mapping, what the surface declares, the fallback |
 | `asset.md` | `laurus-asset`, `laurus-core` | the vocabulary shared with the renderer, glTF import, hierarchies of clusters, cooked textures, the library and its stored header |
@@ -159,7 +159,6 @@ Decided; do not propose again without new evidence.
   could not survive one.
 - **No committed golden images.** Pictures are compared against references made on the
   machine that runs the test (`docs/TESTING.md`).
-- **No CI.** `cargo xtask check` is the gate.
 
 ## Commands
 
@@ -171,6 +170,11 @@ Decided; do not propose again without new evidence.
   rest, `fuzz [name] [--for 10m]` gives every decoder broken input for as long as one likes (`fuzzing.md`), `lint`, `test` and `check` take `--changed` to run only the crates a change reaches and
   what depends on them, and `sweep [--remove] [--days n]` lists and frees the stale of every
   worktree's `target` (`build.md`).
+- **CI runs what a hosted runner can**: `.github/workflows/check.yml` runs the format (where the
+  repository's `RUST_FORMATTER_GIT` variable says where to install the formatter from), the
+  advisories, clippy and the tests with `LAURUS_GPU`, `LAURUS_HOSTED_COMPOSITOR` and
+  `LAURUS_HOSTED_SOUND` set to `skip`, on every push and pull request. It sees no GPU, so
+  `cargo xtask check` on a machine with all three stays the gate before a push (`build.md`).
 - **Tests run through `cargo nextest run`, never `cargo test`**: every test is a process of
   its own. `cargo nextest run -p <crate> <name> --no-capture` runs one; a crate's integration
   tests are one binary, `suite`, a module a file, so `-p xtask manifests::` runs one file.

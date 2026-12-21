@@ -25,8 +25,8 @@ constraints and footguns included. Instead:
 - put design facts in `CLAUDE.md`, `.claude/rules/` or `docs/`.
 
 **A test refuses a comment anywhere in the tree**: `no_source_in_the_workspace_carries_a_comment`
-(`crates/xtask/tests/comments.rs`) walks `crates`, `.cargo`, `.config`, `.claude` and the root
-manifests through `comments_in`, which tells a comment from a string, a raw string, a character
+(`crates/xtask/tests/comments.rs`) walks `crates`, `.cargo`, `.config`, `.claude`, `.github` and the
+root manifests through `comments_in`, which tells a comment from a string, a raw string, a character
 and a lifetime: `//`, `///`, `//!` and nested `/* */` in `.rs`; `//` and unnested `/* */` in
 `.slang`; `#` in `.toml`, and in `.sh`, `.yml` and `.yaml` where it opens a word. A shebang is
 allowed on the first line of a `.sh`. `target`, `.git` and `worktrees` are skipped; Markdown and
@@ -65,7 +65,7 @@ what is derived by working on it. Follow the data flow where that reads better.
 `every_name_a_rule_spells_as_code_is_written_in_the_source` (`crates/xtask/tests/rules.rs`) reads
 every backticked name in `CLAUDE.md` and `.claude/rules/*.md` (a bare name, `name()` or
 `Type::name`) that is spelled as code is: snake_case, UPPER_SNAKE or CamelCase of two humps or
-more. It fails when no source under `crates`, `.cargo` or `.config`, nor a root manifest, holds
+more. It fails when no source under `crates`, `.cargo`, `.config` or `.github`, nor a root manifest, holds
 it as a whole identifier or a file's stem. A name that belongs to another program, a protocol
 or a crate's feature sits in the test's `WRITTEN_BY_OTHERS`, and a listed name no rule uses
 fails too. So a rule describing what is not built yet says it in prose and names nothing.

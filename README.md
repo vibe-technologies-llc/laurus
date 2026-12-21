@@ -39,7 +39,8 @@ cargo xtask sweep            # how large the build folders of the worktrees are,
 cargo xtask help             # the other tasks
 ```
 
-There is no CI; `cargo xtask check` is the gate.
+`cargo xtask check` is the gate before a push. CI runs it on GitHub without the tests that need a
+GPU, a compositor or a sound server, which a hosted runner has none of.
 
 ### Environment
 

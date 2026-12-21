@@ -117,7 +117,7 @@ fn a_name_set_aside_that_no_rule_uses_is_reported() {
 
 const RULES: &str = ".claude/rules";
 const MAP: &str = "CLAUDE.md";
-const SOURCE_ROOTS: [&str; 3] = ["crates", ".cargo", ".config"];
+const SOURCE_ROOTS: [&str; 4] = ["crates", ".cargo", ".config", ".github"];
 const ROOT_FILES: [&str; 4] = [
     "Cargo.toml",
     "clippy.toml",

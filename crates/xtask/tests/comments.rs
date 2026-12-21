@@ -7,7 +7,7 @@ use std::{
 
 use xtask::source::{comments_in, files_under};
 
-const ROOTS: [&str; 4] = ["crates", ".cargo", ".config", ".claude"];
+const ROOTS: [&str; 5] = ["crates", ".cargo", ".config", ".claude", ".github"];
 const ROOT_FILES: [&str; 4] = [
     "Cargo.toml",
     "clippy.toml",
