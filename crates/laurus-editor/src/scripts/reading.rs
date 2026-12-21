@@ -1,0 +1,415 @@
+use std::ops::Range;
+
+use laurus_scene::{Field, Kind, Registered};
+use laurus_script::{
+    Defined, Defines, Gives, Handle, ME, Member, Scripting, Sort, Takes, Token, Way, defined_in,
+    is_a_letter_of_a_name,
+};
+
+const DEEPEST: usize = 8;
+const ENTITY: &str = "entity";
+const VECTOR: &str = "vector";
+const THIS: &str = "this";
+const DOTS: [&str; 2] = [".", "?."];
+const OPENS: [&str; 2] = ["{", "${"];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Of {
+    Entity,
+    Vector,
+    Part(&'static str),
+    List(Gives),
+}
+
+pub enum Reached<'a> {
+    Member(&'a Handle, &'a Member),
+    Part(&'a Registered),
+    Field(&'a Registered, &'a Field),
+}
+
+pub struct Lexed {
+    pub all: Vec<Token>,
+    pub code: Vec<Token>,
+    pub defined: Vec<Defined>,
+}
+
+pub struct Read<'a> {
+    pub scripting: &'a Scripting,
+    pub source: &'a str,
+    pub all: &'a [Token],
+    pub code: &'a [Token],
+    pub defined: &'a [Defined],
+}
+
+pub const fn of_gives(gives: Gives) -> Option<Of> {
+    match gives {
+        Gives::Entity => Some(Of::Entity),
+        Gives::Vector => Some(Of::Vector),
+        Gives::OrNothing(gives) => of_gives(*gives),
+        Gives::List(each) => Some(Of::List(*each)),
+        _ => None,
+    }
+}
+
+const fn of_takes(takes: Takes) -> Option<Of> {
+    match takes {
+        Takes::Entity | Takes::EntityOrNothing => Some(Of::Entity),
+        Takes::Vector => Some(Of::Vector),
+        _ => None,
+    }
+}
+
+const fn of_kind(kind: Kind) -> Option<Of> {
+    match kind {
+        Kind::Place | Kind::Size | Kind::Colour => Some(Of::Vector),
+        _ => None,
+    }
+}
+
+pub fn word_before(source: &str, caret: usize) -> usize {
+    source[..caret]
+        .char_indices()
+        .rev()
+        .take_while(|(_, letter)| is_a_letter_of_a_name(*letter))
+        .last()
+        .map_or(caret, |(at, _)| at)
+}
+
+impl Lexed {
+    pub fn of(scripting: &Scripting, source: &str) -> Self {
+        let all = scripting.tokens_of(source);
+        let code = all
+            .iter()
+            .filter(|token| token.sort != Sort::Remark)
+            .cloned()
+            .collect();
+
+        Self {
+            all,
+            code,
+            defined: defined_in(source),
+        }
+    }
+}
+
+impl<'a> Read<'a> {
+    pub const fn of(scripting: &'a Scripting, source: &'a str, lexed: &'a Lexed) -> Self {
+        Self {
+            scripting,
+            source,
+            all: lexed.all.as_slice(),
+            code: lexed.code.as_slice(),
+            defined: lexed.defined.as_slice(),
+        }
+    }
+
+    pub fn said(&self, at: usize) -> &'a str {
+        self.code
+            .get(at)
+            .map_or("", |token| &self.source[token.span.clone()])
+    }
+
+    pub fn sort(&self, at: usize) -> Option<Sort> {
+        self.code.get(at).map(|token| token.sort)
+    }
+
+    pub fn is_a_name(&self, at: usize) -> bool {
+        matches!(
+            self.sort(at),
+            Some(Sort::Name | Sort::Verb | Sort::Handle | Sort::Part | Sort::Hook)
+        )
+    }
+
+    pub fn is_a_dot(&self, at: usize) -> bool {
+        self.sort(at) == Some(Sort::Operator) && DOTS.contains(&self.said(at))
+    }
+
+    pub fn index_at(&self, offset: usize) -> Option<usize> {
+        self.code
+            .iter()
+            .position(|token| token.span.contains(&offset))
+    }
+
+    pub fn index_ending_at(&self, offset: usize) -> Option<usize> {
+        self.code
+            .iter()
+            .position(|token| token.span.start < offset && offset <= token.span.end)
+    }
+
+    pub fn last_before(&self, offset: usize) -> Option<usize> {
+        self.code.iter().rposition(|token| token.span.end <= offset)
+    }
+
+    pub fn is_in_words(&self, offset: usize) -> bool {
+        self.all.iter().any(|token| {
+            let reaches_the_end =
+                token.sort == Sort::Remark && self.source[token.span.clone()].starts_with("//");
+            let within = token.span.start < offset
+                && (offset < token.span.end || reaches_the_end && offset == token.span.end);
+
+            within && matches!(token.sort, Sort::Text | Sort::Remark)
+        })
+    }
+
+    pub fn depth_at(&self, offset: usize) -> usize {
+        self.code
+            .iter()
+            .take_while(|token| token.span.end <= offset)
+            .filter(|token| token.sort == Sort::Punctuation)
+            .fold(0, |deep: usize, token| {
+                let said = &self.source[token.span.clone()];
+
+                if OPENS.contains(&said) {
+                    deep + 1
+                } else if said == "}" {
+                    deep.saturating_sub(1)
+                } else {
+                    deep
+                }
+            })
+    }
+
+    pub fn opening_of(&self, closes: usize) -> Option<usize> {
+        let (opens, shuts) = match self.said(closes) {
+            ")" => ("(", ")"),
+            "]" => ("[", "]"),
+            "}" => ("{", "}"),
+            _ => return None,
+        };
+        let mut deep = 0_usize;
+
+        for at in (0..=closes).rev() {
+            if self.sort(at) != Some(Sort::Punctuation) {
+                continue;
+            }
+
+            let said = self.said(at);
+
+            if said == shuts {
+                deep += 1;
+            } else if said == opens || opens == "{" && said == "${" {
+                deep -= 1;
+
+                if deep == 0 {
+                    return Some(at);
+                }
+            }
+        }
+
+        None
+    }
+
+    pub fn functions(&self) -> impl Iterator<Item = (&Defined, usize, &Range<usize>)> {
+        self.defined
+            .iter()
+            .filter_map(|defined| match &defined.what {
+                Defines::Function { takes, body } => Some((defined, *takes, body)),
+                Defines::Variable => None,
+            })
+    }
+
+    pub fn function_around(&self, offset: usize) -> Option<&Defined> {
+        self.functions()
+            .find(|(defined, _, body)| (defined.span.start..body.end).contains(&offset))
+            .map(|(defined, _, _)| defined)
+    }
+
+    pub fn function_named(&self, name: &str) -> Option<&Defined> {
+        self.functions()
+            .find(|(defined, _, _)| defined.name == name)
+            .map(|(defined, _, _)| defined)
+    }
+
+    fn is_seen_from(&self, defined: &Defined, offset: usize) -> bool {
+        let around = self.function_around(offset).map(|around| &around.span);
+        let home = self
+            .function_around(defined.span.start)
+            .map(|home| &home.span);
+
+        defined.span.start < offset && (home.is_none() || home == around)
+    }
+
+    pub fn variables_seen_from(&self, offset: usize) -> impl Iterator<Item = &Defined> {
+        self.defined.iter().filter(move |defined| {
+            defined.what == Defines::Variable && self.is_seen_from(defined, offset)
+        })
+    }
+
+    pub fn variable_named(&self, name: &str, offset: usize) -> Option<&Defined> {
+        self.variables_seen_from(offset)
+            .filter(|defined| defined.name == name)
+            .last()
+    }
+
+    fn taken_by_a_hook(&self, variable: &Defined) -> Option<Takes> {
+        let around = self.function_around(variable.span.start)?;
+        let Defines::Function { body, .. } = &around.what else {
+            return None;
+        };
+
+        if variable.span.start >= body.start {
+            return None;
+        }
+
+        let hook = self.scripting.hook_named(&around.name)?;
+        let index = self
+            .defined
+            .iter()
+            .filter(|defined| {
+                defined.what == Defines::Variable
+                    && defined.span.start > around.span.start
+                    && defined.span.start < variable.span.start
+            })
+            .count();
+
+        hook.takes().get(index).map(|(_, takes)| *takes)
+    }
+
+    fn first_value_of(&self, variable: &Defined, deep: usize) -> Option<Of> {
+        let named = self
+            .code
+            .iter()
+            .position(|token| token.span == variable.span)?;
+
+        if self.said(named + 1) != "=" {
+            return None;
+        }
+
+        let mut within = 0_usize;
+        let mut end = self.code.len();
+
+        for at in named + 2..self.code.len() {
+            match self.said(at) {
+                "(" | "[" | "{" | "${" => within += 1,
+
+                ")" | "]" | "}" if within == 0 => {
+                    end = at;
+                    break;
+                }
+
+                ")" | "]" | "}" => within -= 1,
+
+                ";" if within == 0 => {
+                    end = at;
+                    break;
+                }
+
+                _ => {}
+            }
+        }
+
+        self.of_end(end.checked_sub(1)?, deep)
+    }
+
+    fn handle(&self, name: &str) -> Option<&'a Handle> {
+        self.scripting.handle_named(name)
+    }
+
+    pub fn reached(&self, of: Of, name: &str) -> Option<Reached<'a>> {
+        let member_of = |handle: &str| {
+            let handle = self.handle(handle)?;
+            let member = handle.members.iter().find(|member| {
+                member.name == name
+                    && matches!(member.way, Way::Read | Way::ReadAndSet | Way::Called)
+            })?;
+
+            Some(Reached::Member(handle, member))
+        };
+
+        match of {
+            Of::Entity => self
+                .scripting
+                .part_named(name)
+                .map(Reached::Part)
+                .or_else(|| member_of(ENTITY)),
+            Of::Vector => member_of(VECTOR),
+            Of::List(_) => None,
+
+            Of::Part(part) => {
+                let part = self.scripting.part_named(part)?;
+                let field = part.fields.iter().find(|field| field.name == name)?;
+
+                Some(Reached::Field(part, field))
+            }
+        }
+    }
+
+    fn of_reached(reached: &Reached<'_>) -> Option<Of> {
+        match reached {
+            Reached::Member(_, member) => of_gives(member.gives),
+            Reached::Part(part) => Some(Of::Part(part.name)),
+            Reached::Field(_, field) => of_kind(field.kind),
+        }
+    }
+
+    pub fn made_named(&self, name: &str) -> Option<(&'a Handle, &'a Member)> {
+        self.scripting.handles.iter().find_map(|handle| {
+            handle
+                .members
+                .iter()
+                .find(|member| member.way == Way::Made && member.name == name)
+                .map(|member| (handle, member))
+        })
+    }
+
+    pub fn of_end(&self, at: usize, deep: usize) -> Option<Of> {
+        let deep = deep.checked_sub(1)?;
+        let said = self.said(at);
+
+        if said == ME || said == THIS {
+            return Some(Of::Entity);
+        }
+
+        if said == ")" {
+            let opens = self.opening_of(at)?;
+            let called = opens.checked_sub(1)?;
+            let name = self.said(called);
+
+            if called > 0 && self.is_a_dot(called - 1) {
+                let object = self.of_end(called.checked_sub(2)?, deep)?;
+
+                return self
+                    .reached(object, name)
+                    .and_then(|reached| Self::of_reached(&reached));
+            }
+
+            return match self.made_named(name) {
+                Some((_, made)) => of_gives(made.gives),
+                None => of_gives(self.scripting.verbs_named(name).next()?.gives),
+            };
+        }
+
+        if said == "]" {
+            let opens = self.opening_of(at)?;
+
+            return match self.of_end(opens.checked_sub(1)?, deep)? {
+                Of::List(each) => of_gives(each),
+                _ => None,
+            };
+        }
+
+        if !self.is_a_name(at) {
+            return None;
+        }
+
+        if at > 0 && self.is_a_dot(at - 1) {
+            let object = self.of_end(at.checked_sub(2)?, deep)?;
+
+            return self
+                .reached(object, said)
+                .and_then(|reached| Self::of_reached(&reached));
+        }
+
+        let offset = self.code.get(at)?.span.start;
+        let variable = self.variable_named(said, offset)?;
+
+        match self.taken_by_a_hook(variable) {
+            Some(takes) => of_takes(takes),
+            None => self.first_value_of(variable, deep),
+        }
+    }
+
+    pub fn of_what_is_before(&self, dot: usize) -> Option<Of> {
+        self.of_end(dot.checked_sub(1)?, DEEPEST)
+    }
+}

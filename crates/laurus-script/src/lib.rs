@@ -1,5 +1,7 @@
+mod defined;
 mod definitions;
 mod error;
+mod fault;
 #[cfg(test)]
 mod fuzzed;
 mod handle;
@@ -10,13 +12,16 @@ mod running;
 mod said;
 mod script;
 mod scripting;
+mod token;
 mod tongue;
 mod verb;
 mod verbs;
 
 pub use crate::{
+    defined::{Defined, Defines, defined_in},
     definitions::DEFINITIONS,
     error::{Error, Result, Where},
+    fault::{Fault, Unread, Wrong, faults_of, where_in},
     handle::{HANDLES, Handle, Member, Way},
     hook::Hook,
     quoted::{Quoted, quoted_in},
@@ -28,6 +33,7 @@ pub use crate::{
     said::Said,
     script::Script,
     scripting::{Scripting, Signature, hook_written, part_example},
+    token::{ME, Sort, Token, is_a_letter_of_a_name, tokens_in},
     verb::{Call, Gives, Refusal, Refuses, Takes, Verb},
     verbs::{Allowance, Dice, Later, MOST_MADE, Telling, Told, VERBS},
 };

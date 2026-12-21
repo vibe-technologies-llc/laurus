@@ -58,7 +58,7 @@ impl From<rhai::Position> for Where {
     }
 }
 
-fn takes(hook: Hook) -> String {
+pub fn takes(hook: Hook) -> String {
     match hook.takes() {
         [] => "nothing".to_owned(),
         takes => takes

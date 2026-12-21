@@ -54,6 +54,10 @@ pub enum Dialog {
     Unsaved {
         then: Ask,
     },
+    ScriptsUnsaved {
+        files: Vec<PathBuf>,
+        then: Ask,
+    },
     Left(Left),
 }
 
@@ -77,6 +81,8 @@ pub enum Answer {
     TheProjectIs(Box<Project>),
     SaveThen(Ask),
     LoseThen(Ask),
+    SaveScriptsThen { files: Vec<PathBuf>, then: Ask },
+    LoseScriptsThen { files: Vec<PathBuf>, then: Ask },
     TakesUp(Kept),
     LeavesIt,
 }
@@ -182,6 +188,7 @@ impl Dialog {
 
                     Self::OfTheProject(of) => of_the_project(ui, of),
                     Self::Unsaved { then } => unsaved(ui, then),
+                    Self::ScriptsUnsaved { files, then } => scripts_unsaved(ui, files, then),
                     Self::Left(left) => not_saved_before(ui, left),
                 }
             });
@@ -531,6 +538,51 @@ fn unsaved(ui: &mut Ui, then: &Ask) -> Option<Answer> {
 
         if discards(ui) {
             return Some(Answer::LoseThen(then.clone()));
+        }
+
+        ui.add(Button::new("Cancel").min_size(BUTTON))
+            .clicked()
+            .then_some(Answer::Never)
+    })
+    .inner
+}
+
+fn scripts_unsaved(ui: &mut Ui, files: &[PathBuf], then: &Ask) -> Option<Answer> {
+    let name = |path: &PathBuf| {
+        path.file_name().map_or_else(
+            || path.display().to_string(),
+            |name| name.to_string_lossy().into_owned(),
+        )
+    };
+
+    match files {
+        [one] => ui.heading(format!("Save changes to {}?", name(one))),
+        _ => ui.heading(format!("Save changes to {} scripts?", files.len())),
+    };
+
+    if files.len() > 1 {
+        for file in files {
+            ui.add(egui::Label::new(RichText::new(name(file)).color(look::TEXT)).truncate())
+                .on_hover_text(file.display().to_string());
+        }
+    }
+
+    ui.label(RichText::new("Discarding changes cannot be undone.").color(look::QUIET));
+    ui.add_space(look::SPACE);
+
+    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        if confirm(ui, "Save", true) {
+            return Some(Answer::SaveScriptsThen {
+                files: files.to_vec(),
+                then: then.clone(),
+            });
+        }
+
+        if discards(ui) {
+            return Some(Answer::LoseScriptsThen {
+                files: files.to_vec(),
+                then: then.clone(),
+            });
         }
 
         ui.add(Button::new("Cancel").min_size(BUTTON))

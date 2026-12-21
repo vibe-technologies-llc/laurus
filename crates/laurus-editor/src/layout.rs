@@ -12,11 +12,12 @@ const SHARES: &str = "shares";
 const FRONT: &str = "front";
 const DEEPEST: usize = 16;
 const LARGEST_SHARE: f32 = 1e3;
-const ADDED_LATER: [(Pane, Pane); 4] = [
+const ADDED_LATER: [(Pane, Pane); 5] = [
     (Pane::Costs, Pane::Messages),
     (Pane::Graph, Pane::Costs),
     (Pane::Git, Pane::Files),
     (Pane::Packs, Pane::Graph),
+    (Pane::Scripts, Pane::View),
 ];
 
 fn written_tile(tiles: &Tiles<Pane>, id: TileId, depth: usize) -> Option<Value> {
@@ -278,11 +279,23 @@ front = 0
             "down = [{ tabs = [\"files\", \"git\"], front = 0 },",
         );
 
+        let with_scripts = |text: &str| {
+            text.replace(
+                "down = [\"view\",",
+                "down = [{ tabs = [\"view\", \"scripts\"], front = 0 },",
+            )
+        };
+        let every_with_scripts = with_scripts(&every);
+        let with_all = with_scripts(&with_git);
+        let tabbed_with_all = with_scripts(&tabbed_with_git);
+
         for (stored, becomes) in [
-            (before, &every),
-            (&before_the_last, &every),
-            (&in_tabs, &with_git),
-            (&in_a_line, &tabbed_with_git),
+            (before, &every_with_scripts),
+            (&before_the_last, &every_with_scripts),
+            (&every, &every_with_scripts),
+            (&in_tabs, &with_all),
+            (&with_git, &with_all),
+            (&in_a_line, &tabbed_with_all),
         ] {
             let [stored, becomes]: [toml::Table; 2] =
                 [stored, becomes].map(|text| text.parse().expect("a table"));

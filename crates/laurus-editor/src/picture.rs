@@ -205,6 +205,10 @@ pub fn taken(
             editor.picks(word)?;
         }
 
+        if let (0, Some(file)) = (frame, &stands.script) {
+            editor.opens_a_script(file)?;
+        }
+
         if frame == 0 {
             editor.is_asked_first(stands);
         }

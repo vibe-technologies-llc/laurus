@@ -430,6 +430,56 @@ impl Editor {
         !is_unsaved
     }
 
+    fn unless_scripts_unsaved(&mut self, of: Option<&Path>, then: Ask) -> bool {
+        let unsaved: Vec<PathBuf> = match of {
+            Some(path) => self
+                .bench
+                .scripts
+                .of(path)
+                .filter(|tab| tab.is_unsaved())
+                .map(|tab| tab.path.clone())
+                .into_iter()
+                .collect(),
+            None => self.bench.scripts.unsaved(),
+        };
+
+        if unsaved.is_empty() {
+            return true;
+        }
+
+        self.dialog = Some(Dialog::ScriptsUnsaved {
+            files: unsaved,
+            then,
+        });
+
+        false
+    }
+
+    pub fn opens_a_script(&mut self, file: &str) -> Result<()> {
+        let path = self.bench.script_at(file)?;
+
+        self.bench.scripts.opens(&path)?;
+
+        if let Some(tab) = self.bench.scripts.front_mut() {
+            tab.selects = Some(0..0);
+        }
+
+        self.brings_up = Some(Pane::Scripts);
+
+        Ok(())
+    }
+
+    fn saves_a_script(&mut self, path: &Path) -> bool {
+        let saved = self.bench.scripts.saves(path);
+        let is_saved = self.bench.tried(saved).is_some();
+
+        if is_saved {
+            self.bench.versions.looks_again();
+        }
+
+        is_saved
+    }
+
     fn finishes_saving(&mut self) {
         let Some(document) = &mut self.bench.document else {
             return;
@@ -545,8 +595,10 @@ impl Editor {
             }
 
             Ask::Close => {
-                if self.unless_unsaved(Ask::Close) {
+                if self.unless_unsaved(Ask::Close) && self.unless_scripts_unsaved(None, Ask::Close)
+                {
                     self.closes_the_project();
+                    self.bench.scripts.closes_all();
                 }
             }
 
@@ -580,8 +632,29 @@ impl Editor {
                 }
             }
 
+            Ask::OpenScript(file) => {
+                let opened = self.opens_a_script(&file);
+
+                self.bench.tried(opened);
+            }
+
+            Ask::SaveScript => {
+                let front = self.bench.scripts.front().map(|tab| tab.path.clone());
+
+                if let Some(path) = front {
+                    self.saves_a_script(&path);
+                }
+            }
+
+            Ask::CloseScript(path) => {
+                if self.unless_scripts_unsaved(Some(&path), Ask::CloseScript(path.clone())) {
+                    self.bench.scripts.closes(&path);
+                }
+            }
+
             Ask::Leave => {
-                self.leaves = self.unless_unsaved(Ask::Leave);
+                self.leaves = self.unless_unsaved(Ask::Leave)
+                    && self.unless_scripts_unsaved(None, Ask::Leave);
 
                 if self.leaves {
                     self.snapshot_of_the_project();
@@ -924,6 +997,20 @@ impl Editor {
                 let forgotten = self.unsaved.forgets();
 
                 self.bench.tried(forgotten);
+                self.bench.asks.push(then);
+            }
+
+            Answer::SaveScriptsThen { files, then } => {
+                if files.iter().all(|path| self.saves_a_script(path)) {
+                    self.bench.asks.push(then);
+                }
+            }
+
+            Answer::LoseScriptsThen { files, then } => {
+                for path in &files {
+                    self.bench.scripts.closes(path);
+                }
+
                 self.bench.asks.push(then);
             }
 
@@ -1429,11 +1516,8 @@ fn shortcuts(ui: &Ui, bench: &mut Bench, types: bool) {
         (Modifiers::COMMAND.plus(Modifiers::SHIFT), Pressed::Z),
         (Modifiers::COMMAND, Pressed::Y),
     ];
-    const ASKED_WITH_CONTROL: [(Pressed, Ask); 3] = [
-        (Pressed::S, Ask::Save),
-        (Pressed::O, Ask::Open),
-        (Pressed::N, Ask::New),
-    ];
+    const ASKED_WITH_CONTROL: [(Pressed, Ask); 2] =
+        [(Pressed::O, Ask::Open), (Pressed::N, Ask::New)];
 
     let pressed = |held, key| ui.input_mut(|input| input.consume_key(held, key));
 
@@ -1443,6 +1527,14 @@ fn shortcuts(ui: &Ui, bench: &mut Bench, types: bool) {
 
     if pressed(Modifiers::COMMAND.plus(Modifiers::SHIFT), Pressed::S) {
         bench.asks.push(Ask::SaveAs);
+    }
+
+    if pressed(Modifiers::COMMAND, Pressed::S) {
+        bench.asks.push(if bench.scripts.is_typed_in {
+            Ask::SaveScript
+        } else {
+            Ask::Save
+        });
     }
 
     for (key, ask) in ASKED_WITH_CONTROL {

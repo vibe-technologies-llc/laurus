@@ -7,6 +7,7 @@ pub mod inspector;
 pub mod messages;
 pub mod packs;
 pub mod picker;
+pub mod scripts;
 pub mod shaping;
 pub mod touch;
 pub mod tree;

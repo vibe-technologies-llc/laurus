@@ -20,7 +20,8 @@ const SCALES: RangeInclusive<f32> = 0.5..=4.0;
 pub const HELP: &str = "laurus-editor [scene]
 laurus-editor <scene> --picture file.png [--size WxH] [--scale times]
               [--selects entity] [--shows aspect] [--shapes brush] [--pane name]
-              [--peeks pass.picture] [--picks part.colour] [--plays] [--project]
+              [--script file.rhai] [--peeks pass.picture] [--picks part.colour]
+              [--plays] [--project]
               [--hub] [--clicks X,Y] [--holds X,Y] [--points X,Y] [--presses key]
               [--types text]
 
@@ -32,8 +33,10 @@ With --picture no window is opened: the editor is drawn once, as it would show t
 scene, and written into the file. With --selects an entity of it is selected first,
 with --shows the view shows one aspect of the picture: colour, normals and so on, and
 with --shapes a brush is held over the middle of it: raise, lower, smooth, flatten,
-paint or unpaint. With --pane a pane is brought to the front: entities, view, parts,
-files, messages, costs or graph, and with --plays the scene has played for a second.
+paint or unpaint. With --pane a pane is brought to the front: entities, view, scripts,
+parts, files, git, messages, costs or graph, with --script a script beside the scene, in
+the project or among the sources is open in the scripts pane, and with --plays the scene
+has played for a second.
 With --peeks the graph pane is in front and the view shows one picture of the frame as it
 was right after the pass that wrote it, named as that pane names it: surface.diffuse.
 With --picks the picker of one of the colours the selected entity has is open: panel.colour.
@@ -66,6 +69,7 @@ pub struct Stands {
     pub pane: Option<Pane>,
     pub peeks: Option<String>,
     pub picks: Option<String>,
+    pub script: Option<String>,
     pub plays: bool,
     pub project: bool,
     pub hub: bool,
@@ -145,6 +149,11 @@ impl Asked {
                 "--hub" => stands.hub = true,
                 "--selects" => stands.selects = Some(value()?),
                 "--picks" => stands.picks = Some(value()?),
+
+                "--script" => {
+                    stands.script = Some(value()?);
+                    stands.pane = Some(Pane::Scripts);
+                }
 
                 "--peeks" => {
                     stands.peeks = Some(value()?);
@@ -260,7 +269,7 @@ mod tests {
     #[test]
     fn a_picture_takes_its_options_in_any_order() {
         assert_eq!(
-            asked("--size 64x32 a/b.toml --picture b.png --selects lamp --shows normals --shapes paint --pane costs --plays --project --hub --peeks surface.diffuse --picks panel.colour --scale 1.5").unwrap(),
+            asked("--size 64x32 a/b.toml --picture b.png --selects lamp --shows normals --shapes paint --pane costs --script door.rhai --plays --project --hub --peeks surface.diffuse --picks panel.colour --scale 1.5").unwrap(),
             Asked::Picture {
                 scene: PathBuf::from("a/b.toml"),
                 size: [64, 32],
@@ -272,6 +281,7 @@ mod tests {
                     pane: Some(Pane::Graph),
                     peeks: Some("surface.diffuse".to_owned()),
                     picks: Some("panel.colour".to_owned()),
+                    script: Some("door.rhai".to_owned()),
                     plays: true,
                     project: true,
                     hub: true,

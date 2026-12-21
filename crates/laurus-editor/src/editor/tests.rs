@@ -34,6 +34,7 @@ mod hub;
 mod looks;
 mod packs;
 mod panels;
+mod scripts;
 mod shaping;
 mod touch;
 

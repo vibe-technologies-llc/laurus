@@ -10,6 +10,7 @@ use egui::{
     style::{HandleShape, Selection, WidgetVisuals},
     vec2,
 };
+use laurus_script::Sort;
 
 use crate::glyph::Icon;
 
@@ -45,6 +46,13 @@ pub const SUCCESS: Color32 = rgb(124, 213, 145);
 pub const WARNING: Color32 = rgb(246, 166, 93);
 pub const WRONG: Color32 = rgb(250, 141, 132);
 pub const AXES: [Color32; 3] = [rgb(253, 114, 115), rgb(119, 209, 99), rgb(99, 177, 249)];
+pub const KEYWORD: Color32 = rgb(228, 164, 226);
+pub const VERB: Color32 = rgb(113, 203, 239);
+pub const HOOK: Color32 = rgb(130, 219, 201);
+pub const HANDLE: Color32 = rgb(242, 172, 202);
+pub const PART: Color32 = rgb(120, 214, 222);
+pub const QUOTED: Color32 = rgb(199, 212, 127);
+pub const NUMBER: Color32 = rgb(233, 198, 125);
 
 pub const TIGHT: f32 = 2.0;
 pub const SMALL: f32 = 4.0;
@@ -83,6 +91,25 @@ pub enum Marked {
     Not,
     Chosen,
     Foremost,
+}
+
+pub const fn of_code(sort: Sort) -> Color32 {
+    match sort {
+        Sort::Keyword => KEYWORD,
+        Sort::Name => TEXT,
+        Sort::Verb => VERB,
+        Sort::Hook => HOOK,
+        Sort::Handle => HANDLE,
+        Sort::Part => PART,
+        Sort::Text => QUOTED,
+        Sort::Number => NUMBER,
+        Sort::Operator | Sort::Punctuation => QUIET,
+        Sort::Remark => DIM,
+    }
+}
+
+pub fn code(size: f32) -> FontId {
+    FontId::monospace(size)
 }
 
 pub fn hair(context: &Context) -> f32 {
@@ -654,9 +681,9 @@ mod tests {
     use laurus_color::{Primaries, Transfer};
 
     use super::{
-        ACCENT, AXES, BAR, BORDER, BRIGHT, CHOSEN, CONTROL, DIM, DOWN, HIGHLIGHT, HOVERED, INPUT,
-        LINE, PANEL, PRESSED, QUIET, RAISED, ROW, SECTION, STATUS, SUCCESS, TAB, TEXT, UNDER_ALL,
-        WARNING, WINDOW, WRONG,
+        ACCENT, AXES, BAR, BORDER, BRIGHT, CHOSEN, CONTROL, DIM, DOWN, HANDLE, HIGHLIGHT, HOOK,
+        HOVERED, INPUT, KEYWORD, LINE, NUMBER, PANEL, PART, PRESSED, QUIET, QUOTED, RAISED, ROW,
+        SECTION, STATUS, SUCCESS, TAB, TEXT, UNDER_ALL, VERB, WARNING, WINDOW, WRONG,
     };
 
     const SCALES: [f32; 4] = [1.0, 1.25, 1.5, 2.0];
@@ -665,6 +692,7 @@ mod tests {
     const LEAN_OF_A_HUE: f64 = 4.0;
     const VIOLETS: Range<f64> = 285.0..315.0;
     const LEAST_APART_FROM_THE_AXIS: f64 = 30.0;
+    const LEAST_APART_FROM_A_SIGNAL: f64 = 20.0;
 
     struct Cast {
         lightness: f64,
@@ -693,6 +721,12 @@ mod tests {
             chroma: green_red.hypot(blue_yellow),
             hue: blue_yellow.atan2(green_red).to_degrees().rem_euclid(360.0),
         }
+    }
+
+    fn hues_apart(one: Color32, other: Color32) -> f64 {
+        let apart = (cast(one).hue - cast(other).hue).rem_euclid(360.0);
+
+        apart.min(360.0 - apart)
     }
 
     fn luminance(colour: Color32) -> f64 {
@@ -734,6 +768,40 @@ mod tests {
         }
 
         assert!(!legible(PANEL, INPUT));
+    }
+
+    #[test]
+    fn code_is_coloured_by_its_kind_and_every_colour_reads_where_code_is_shown() {
+        let colours = [KEYWORD, VERB, HOOK, HANDLE, PART, QUOTED, NUMBER];
+        let signals = [ACCENT, HIGHLIGHT, DOWN].into_iter().chain(AXES);
+
+        for surface in [INPUT, WINDOW, PANEL, RAISED, CHOSEN] {
+            for colour in colours {
+                assert!(legible(colour, surface), "{colour:?} on {surface:?}");
+            }
+        }
+
+        for colour in colours {
+            assert!(cast(colour).chroma > CHROMA_OF_A_SURFACE.end, "{colour:?}");
+        }
+
+        for signal in signals {
+            for colour in colours {
+                assert!(
+                    hues_apart(colour, signal) >= LEAST_APART_FROM_A_SIGNAL,
+                    "{colour:?} beside {signal:?}"
+                );
+            }
+        }
+
+        for (at, colour) in colours.iter().enumerate() {
+            for other in &colours[at + 1..] {
+                assert!(
+                    hues_apart(*colour, *other) >= LEAST_APART_FROM_A_SIGNAL,
+                    "{colour:?} beside {other:?}"
+                );
+            }
+        }
     }
 
     #[test]

@@ -228,8 +228,13 @@ kept to a cast: rank is told by lightness, weight and space, and one colour is k
   of groups, fourteen for a dialog's title and an entity's name. Sentence case, never capitals or spaced letters.
   `InterVariable.ttf` is the editor's own, beside its licence, and games keep theirs: it is Inter 4.1's variable font
   with the digits of its character map pointed at its own tabular figures, so a number does not jitter while it is
-  dragged and columns line up without a second face. JetBrains Mono is only for an id or a path as it is typed.
+  dragged and columns line up without a second face. JetBrains Mono is only for an id or a path as it is typed, and for a script (`code`).
   egui's fonts stand behind both for a glyph they lack.
+- **A script is the one place hue tells words apart** (`of_code`): keywords, verbs, hooks, handles, parts, texts and numbers
+  each by a colour of its own, operators and punctuation quiet, remarks dim and names in the colour of text. They are
+  soft pastels set on hues the signals leave free: each keeps 4.5:1 on every surface a script is shown on, and stands
+  at least 20 degrees of Oklch hue from the accent, each axis and every other colour of code, so none is taken for
+  what one has hold of or for an axis (`code_is_coloured_by_its_kind_and_every_colour_reads_where_code_is_shown`).
 - **An icon is data** (`Icon`, its `Mark`s in half points from the middle of a sixteen point box), drawn by a `Pen`
   that is a whole number of pixels across and puts every corner on the middle of a pixel, so one is as sharp at 1.25 as
   at 2. Tests hold each inside its box and centred, what runs along an axis on whole points, no two alike
@@ -475,6 +480,46 @@ The Shape tool works on the terrain that is chosen, or the one a chosen `ground`
 - Errors of a panel, and whatever is logged, go to the messages pane (`log.rs`); only a window or a
   renderer that failed ends the editor.
 
+## The Scripts pane
+
+A script is written in a pane of its own (`Writing`, over `Scripts` on the bench), beside the viewport by default and
+added to a layout saved before it (`ADDED_LATER`). It opens from the Files pane (right-click, Open), from the band of an
+entity's script part in the inspector (`OPENS_THE_SCRIPT`), from `--script file.rhai` and by `opens_a_script`, found
+beside the scene, in the project or among the sources and never outside them (`script_at`).
+
+- **A script is a `Tab`, not a deed of the document**: each keeps its own undo, a gesture at a time
+  (`a_tab_undoes_a_gesture_at_a_time_and_its_faults_follow_the_text`), with the pane's own keys for it, so Ctrl+Z
+  in a script never undoes the scene. One over `MOST_BYTES` is refused. Its name carries a dot while it is unsaved.
+- **Ctrl+S saves the script while one is typed in**, and the scene otherwise. It is written as every file is
+  (`write_whole`), and a script that will not write stays unsaved and says why. Closing a tab, closing the scene and
+  leaving ask first about every unsaved script (`ScriptsUnsaved`), Save or Discard then going on
+  (`work_unsaved_in_a_script_is_asked_about_before_it_is_closed_or_left`).
+- **What is saved is played at once**: the editor reloads nothing itself. The stage follows the file as any file
+  is, sees it written again within a quarter second and takes it up as `script.md` says (*Files*), so a game played
+  in the editor goes on with the new text
+  (`a_script_saved_is_written_through_a_rename_and_taken_up_by_the_game_played`).
+- **Everything the pane knows of a script comes from `Scripting`** through `laurus-script`, which names no rhai type,
+  so it never disagrees with what runs. A text is lexed once (`Lexed`) for its colours and for everything asked of it in
+  the frame (`Read`), and lexed again when it changes.
+- **Completions** (`offered`): after a dot the members of what is before it, as far as it can be told (`me`, `this`,
+  what a verb gives, a hook's parameter, a variable by its first value, a part, an item of a list); after `fn` at the
+  top the hooks not yet written, whole; inside a part's table its fields; elsewhere the verbs, the file's own functions
+  and the variables it sees, and at the top the hooks. Up and Down choose, Enter or Tab take, Escape closes; nothing
+  is offered inside a text or a remark.
+- **A verb's arguments are hinted as they are typed** (`hint_at`): the first form of it that takes as many as are
+  written, what it gives and what it does, the argument at the caret underlined. **Pointing at a verb, a hook or a member says it** (`told_at`): its forms, what it does, takes and
+  gives, and its example coloured.
+- **Faults are found without running anything**, a moment after typing stops (`WAITS`), in the frame for a script
+  shorter than `LARGE` and on a thread of its own above it (`Checking`), its answer taken only if the text is still the
+  one it was asked of (`a_large_script_is_checked_on_a_thread_of_its_own`). Each is underlined where it is, its span
+  following the text as it is edited until it is checked again, and listed under the text; a click goes there.
+- **F12 or Ctrl+click goes to a definition** (`goes_from`): a function or a variable of the file is selected there,
+  seen from where it is used; a verb, hook, handle or part opens its entry in the reference beside the text, drawn from
+  `Scripting` as `laurus scripting --reference` is, searchable, the entry marked and scrolled to
+  (`a_name_defined_in_the_file_is_gone_to_and_one_the_engine_knows_opens_its_reference`). Ctrl+F finds in the text.
+- Tab indents by four spaces and Enter keeps the indent of its line. The pane holds the look of the rest
+  (`nothing_said_in_the_scripts_pane_is_cut_short_in_any_window_at_any_scale`).
+
 ## The keys of a project
 
 - **The project's settings show every action its game asks for and edit `bindings`** (`OfTheProject`): what scripts
@@ -516,8 +561,8 @@ The Shape tool works on the terrain that is chosen, or the one a chosen `ground`
   names of what has no words among them, and the words a clip rect cut sideways (`cut_short`).
   `editor/tests/looks.rs` holds the look to its rules with them, at every window and scale it promises.
 - `laurus-editor <scene> --picture file.png [--size WxH] [--scale times] [--selects entity] [--shapes brush] [--pane name]
-  [--peeks pass.picture] [--picks part.colour] [--plays] [--project] [--hub]` draws it into a file, with a brush held over the middle of the view, a pane brought to the
-  front, a picture of the graph chosen in its pane, the picker open over a colour of what is selected, the scene played for a second first,
+  [--peeks pass.picture] [--picks part.colour] [--script file.rhai] [--plays] [--project] [--hub]` draws it into a file, with a brush held over the middle of the view, a pane brought to the
+  front, a script open in its pane, a picture of the graph chosen in its pane, the picker open over a colour of what is selected, the scene played for a second first,
   the project's settings open over it or the hub instead of the scene, with what this person's editor remembers read and never written (`recalling`),
   at as many pixels a point as a display would ask for.
   Every change to how it looks is looked at this way, drawn as a window that draws its own title bar.

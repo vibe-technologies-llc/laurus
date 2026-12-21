@@ -1,7 +1,8 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
     mem,
-    path::{self, Path, PathBuf},
+    path::{self, Component, Path, PathBuf},
+    sync::Arc,
     time::Duration,
 };
 
@@ -24,6 +25,7 @@ use crate::{
     log::Messages,
     moving::{Moves, Preview},
     panels::beside::{Keeps, Made, beside},
+    scripts::Scripts,
     shaping::Shaping,
     versions::Versions,
 };
@@ -57,6 +59,9 @@ pub enum Ask {
     OfTheProject,
     ReloadBindings,
     OpenThis(PathBuf),
+    OpenScript(String),
+    SaveScript,
+    CloseScript(PathBuf),
     Leave,
     Frame,
     StandAt(View),
@@ -118,6 +123,7 @@ pub struct Bench {
     pub made: Made,
     pub display: ImageDescription,
     pub picks: Option<(String, String)>,
+    pub scripts: Scripts,
     gesture: u64,
 }
 
@@ -167,6 +173,7 @@ impl Bench {
             made: Made::default(),
             display: ImageDescription::UNDESCRIBED,
             picks: None,
+            scripts: Scripts::default(),
             gesture: 0,
         }
     }
@@ -184,6 +191,7 @@ impl Bench {
         self.chosen.clear();
         self.foremost = None;
         self.project = Opened::around(path);
+        self.scripts.scripting = Some(Arc::new(stage.game.scripting()));
 
         if let Some(project) = &self.project
             && let Err(error) = project.keeps_the_definitions_of(&stage.game.scripting())
@@ -358,6 +366,28 @@ impl Bench {
         self.chosen.clear();
         self.foremost = None;
         self.plays = false;
+    }
+
+    pub fn script_at(&self, file: &str) -> Result<PathBuf> {
+        let relative = Path::new(file);
+        let stays = relative
+            .components()
+            .all(|part| matches!(part, Component::Normal(_) | Component::CurDir));
+        let beside = self
+            .document
+            .as_ref()
+            .map(|document| document.path().with_file_name(""));
+        let project = self.project.as_ref().map(|project| project.folder.clone());
+
+        [beside, project, Some(self.folders.sources.clone())]
+            .into_iter()
+            .flatten()
+            .filter(|_| stays)
+            .map(|root| root.join(relative))
+            .find(|path| path.is_file())
+            .ok_or_else(|| Error::NoSuchScript {
+                file: file.to_owned(),
+            })
     }
 
     pub fn scenes(&self) -> PathBuf {

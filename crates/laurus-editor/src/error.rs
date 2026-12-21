@@ -26,7 +26,9 @@ pub enum Error {
     NoSuchBrush { word: String },
     #[error("no pass of a frame of it writes {word}, or it is no picture")]
     NoSuchPicture { word: String },
-    #[error("{word} is not a pane: entities, view, parts, files, git, messages, costs or graph")]
+    #[error(
+        "{word} is not a pane: entities, view, scripts, parts, files, git, messages, costs or graph"
+    )]
     NoSuchPane { word: String },
     #[error("{word} is one word too many")]
     OneWordTooMany { word: String },
@@ -177,6 +179,22 @@ pub enum Error {
         #[source]
         source: laurus_asset::Error,
     },
+    #[error("the script could not be read from {}", path.display())]
+    ReadingAScript {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
+    #[error("{} is {bytes} bytes, more than a script may be", path.display())]
+    ScriptTooLarge { path: PathBuf, bytes: u64 },
+    #[error("the script could not be saved as {}", path.display())]
+    SavingAScript {
+        path: PathBuf,
+        #[source]
+        source: laurus_asset::Error,
+    },
+    #[error("there is no script {file} beside the scene, in the project or among the sources")]
+    NoSuchScript { file: String },
     #[error("the engine failed")]
     Runtime {
         #[source]

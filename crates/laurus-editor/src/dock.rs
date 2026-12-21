@@ -17,6 +17,7 @@ use crate::{
         graph::Graph,
         inspector, messages,
         packs::Packs,
+        scripts::Writing,
         tree::Tree as Entities,
         viewport::{ROOM_FOR_EVERY_CONTROL, Sight, Viewport, menus_of_the_view, tools},
     },
@@ -26,6 +27,7 @@ use crate::{
 pub enum Pane {
     Entities,
     View,
+    Scripts,
     Parts,
     Files,
     Git,
@@ -36,9 +38,10 @@ pub enum Pane {
 }
 
 impl Pane {
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 10] = [
         Self::Entities,
         Self::View,
+        Self::Scripts,
         Self::Parts,
         Self::Files,
         Self::Git,
@@ -52,6 +55,7 @@ impl Pane {
         match self {
             Self::Entities => "Entities",
             Self::View => "Viewport",
+            Self::Scripts => "Scripts",
             Self::Parts => "Inspector",
             Self::Files => "Files",
             Self::Git => "Git",
@@ -66,6 +70,7 @@ impl Pane {
         match self {
             Self::Entities => "entities",
             Self::View => "view",
+            Self::Scripts => "scripts",
             Self::Parts => "parts",
             Self::Files => "files",
             Self::Git => "git",
@@ -87,6 +92,7 @@ pub struct Panels {
     pub viewport: Viewport,
     pub files: Files,
     pub git: Git,
+    pub scripts: Writing,
     pub costs: Costs,
     pub graph: Graph,
     pub packs: Packs,
@@ -112,6 +118,7 @@ pub fn laid_out(size: Vec2) -> Tree<Pane> {
 
     let entities = tiles.insert_pane(Pane::Entities);
     let view = tiles.insert_pane(Pane::View);
+    let scripts = tiles.insert_pane(Pane::Scripts);
     let parts = tiles.insert_pane(Pane::Parts);
     let files = tiles.insert_pane(Pane::Files);
     let git = tiles.insert_pane(Pane::Git);
@@ -121,7 +128,9 @@ pub fn laid_out(size: Vec2) -> Tree<Pane> {
     let packs = tiles.insert_pane(Pane::Packs);
 
     let below = tiles.insert_tab_tile(vec![files, git, messages, costs, graph, packs]);
-    let middle = tiles.insert_vertical_tile(vec![view, below]);
+    let ahead = tiles.insert_tab_tile(vec![view, scripts]);
+
+    let middle = tiles.insert_vertical_tile(vec![ahead, below]);
     let all = tiles.insert_horizontal_tile(vec![entities, middle, parts]);
 
     let left = (size.x * 0.15).clamp(144.0, 280.0);
@@ -136,7 +145,7 @@ pub fn laid_out(size: Vec2) -> Tree<Pane> {
     share(
         &mut tiles,
         middle,
-        &[(view, (size.y - bottom).max(bottom)), (below, bottom)],
+        &[(ahead, (size.y - bottom).max(bottom)), (below, bottom)],
     );
     share(
         &mut tiles,
@@ -184,6 +193,7 @@ impl Behavior<Pane> for Shown<'_, '_> {
                 Pane::Graph => self.panels.graph.show(ui),
                 Pane::Git => self.panels.git.show(ui, self.bench),
                 Pane::Packs => self.panels.packs.show(ui, self.bench),
+                Pane::Scripts => self.panels.scripts.show(ui, self.bench),
                 Pane::View => {}
 
                 Pane::Files => {

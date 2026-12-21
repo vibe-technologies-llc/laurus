@@ -230,11 +230,10 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 
 ## Editor
 
-- [L] **Scripts written in the editor**: a script opened in a pane of its own, its words coloured by what they are,
-  completions of every verb, part, field and handle a script can reach with what each takes, its faults shown where
-  they are as it is written, the place a verb or a variable is defined reached by a press, and what is saved reloaded
-  into a game that is played. Built on `Scripting`, the description of all a script can reach (`script.md`), so the two
-  never disagree.
+- [S] **Scripts written in the editor, further** (`editor.md`): a function of another file a script `use`s, offered,
+  hinted and gone to as the file's own are; a fault the running game found (`Faults`) shown on its line beside those
+  found as it is written; and a file's path in the inspector ending in an ellipsis where its field is too narrow, as a
+  label does, where at 1280 by 720 and 1.25 it is cut short now.
 - [M] **Git in the editor, further** (`git.md`): merging a branch or a pull that cannot fast-forward, with conflicts in
   a scene shown and settled; pulling and pushing over HTTPS once a TLS provider in pure Rust is released; large binary
   assets by Git LFS.

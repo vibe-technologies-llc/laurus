@@ -64,7 +64,9 @@ its file to the list.
   (`layout/fuzzed.rs`: every pane once, shares finite and within their cap, nesting within its guard, and the dock
   drawn once in a headless frame), and what was left unsaved (`unsaved/fuzzed.rs`, pictures beside it included). The
   layout reads a value another file already parsed, so no call in `READS` shows it and its line in the list is kept by
-  hand. What the person types into a field, and what the editor only copies, hashes or looks through for a
+  hand. A script the Scripts pane opens is any text, and what the pane makes of it, its tokens, its faults and the
+  names it defines, is tried in `laurus-script`'s `fuzzed.rs`, every span within the text and on whole letters.
+  What the person types into a field, and what the editor only copies, hashes or looks through for a
   name (`filing.rs`, before a file is moved), is left out.
 - **A seed that is taken may carry what the reader must drop** (a direction of no length, a picture that leads out of its
   folder, an entry of no absolute path): a reader broken to keep it fails on the seed itself, in the gate's second, where

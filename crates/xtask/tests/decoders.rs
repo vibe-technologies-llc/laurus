@@ -96,6 +96,10 @@ const SCRIPTS: &[&str] = &[
     "a_script_of_any_text_plays_within_its_bounds_or_is_refused",
     "what_a_script_quotes_and_takes_is_found_in_any_text",
 ];
+const SCRIPTS_BEING_WRITTEN: &[&str] = &[
+    "the_tokens_faults_and_names_of_any_text_lie_within_it",
+    "what_is_offered_hinted_told_and_gone_to_in_any_text_lies_within_it",
+];
 const LIBRARIES_OF_OTHERS: &[&str] =
     &["a_library_of_any_bytes_is_mapped_and_read_within_itself_or_refused"];
 const VERSIONS_OF_LIBRARIES: &[&str] =
@@ -186,6 +190,10 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
     (
         "laurus-editor/src/panels/tree.rs",
         LeftOut(MadeByUsInMemory),
+    ),
+    (
+        "laurus-editor/src/scripts/tab.rs",
+        TriedBy(SCRIPTS_BEING_WRITTEN),
     ),
     ("laurus-editor/src/settings.rs", LeftOut(GivenByThePerson)),
     ("laurus-editor/src/unsaved.rs", TriedBy(EDITOR_UNSAVED)),

@@ -20,12 +20,12 @@ use crate::{
     hook::Hook,
     said::Said,
     script::Script,
+    token::ME,
     tongue::{Handle, Host, Shared, Taken, engine, given, said, weight},
     verb::Verb,
     verbs::{Dice, Later, Telling, Told, VERBS},
 };
 
-const ME: &str = "me";
 const MOST_BYTES_KEPT: usize = 1 << 18;
 const MOST_TAKEN: usize = 32;
 const MOST_FAULTS_KEPT: usize = 64;

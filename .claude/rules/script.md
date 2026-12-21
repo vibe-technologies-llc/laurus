@@ -111,6 +111,23 @@ readers.
   folder over, so it is never packed or cooked
   (`the_definitions_an_editor_reads_beside_the_scripts_are_never_packed`).
 
+## Read without running
+
+**A script is read for the editor by `laurus-script` itself**, so the seam stays the one place rhai is named. None of
+it runs a script, and every span is a byte range on whole letters of the text it was given, whatever that is
+(`the_tokens_faults_and_names_of_any_text_lie_within_it`).
+
+- **`tokens_in` lexes a text into `Token`s by their `Sort`**: keyword, name, text, number, operator, punctuation and
+  remark, the inside of a text's `${...}` read as code, and what is never closed running to the end.
+  `Scripting::tokens_of` tells names further by what `Scripting` knows: a verb, a hook after `fn`, `me` and a member
+  made of nothing (`vec`) as handles, and after a dot a part or a member.
+- **`faults_of` finds what would stop a script before it runs**: rhai compiles it with the engine's own limits and
+  nothing registered, and a hook written to take the wrong number of things is found as `Scripts` refuses it, with the
+  same words. A `Fault` has its span, where it is in lines and letters (`where_in`) and what is wrong (`Wrong`); rhai's
+  own words are kept in `Unread`, which says itself and shows no rhai type.
+- **`defined_in` finds each function with what it takes and the span of its body, and each variable** (`let`,
+  `const`, a loop's and a `catch`'s name) where it is written (`Defined`).
+
 ## What a script may take
 
 A script is data, and none may hang or fill the engine
@@ -132,7 +149,8 @@ sources and never outside them, when an entity first names it, and follows it as
 (`a_script_written_again_goes_on_with_what_it_had_come_to`): a variable that had moved from its old
 first value keeps the new one where the kind still fits, one that had not takes the new first
 value, and `begins` is not called again. One that is no script leaves the old one running. A scene
-whose script is missing or makes no sense still opens, and says so.
+whose script is missing or makes no sense still opens, and says so. The editor saves a script through a temporary
+file and a rename and leaves the rest to this: what it saves is taken up the same way by a game it plays.
 
 **`use "helps.rhai";` takes the functions of another file** (`laurus-script/src/running.rs`), found by the same
 rules, wherever in the file it stands:

@@ -387,8 +387,13 @@ impl Files {
         response.dnd_set_drag_payload(Load::File(found.clone()));
 
         let in_git = changed.map_or("", |kind| git::letter_of(kind).2);
+        let opens = if found.kind == Kind::Script {
+            "\nRight-click to open it in the Scripts pane"
+        } else {
+            ""
+        };
         let response = response.on_hover_text(format!(
-            "{}\nDouble-click or drag into the viewport to place\n{in_git}",
+            "{}\nDouble-click or drag into the viewport to place{opens}\n{in_git}",
             found.file
         ));
 
@@ -408,6 +413,10 @@ impl Files {
                 let path = document.path().with_file_name("").join(&found.file);
 
                 bench.asks.push(Ask::OpenThis(path));
+            }
+
+            if found.kind == Kind::Script && ui.button("Open").clicked() {
+                bench.asks.push(Ask::OpenScript(found.file.clone()));
             }
         });
 

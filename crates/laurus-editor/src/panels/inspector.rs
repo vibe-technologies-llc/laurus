@@ -11,7 +11,7 @@ use egui::{
 use laurus_scene::{Field, Id, Kind, Parts, Registered, Value, Written};
 
 use crate::{
-    bench::{Bench, FieldOfAFile},
+    bench::{Ask, Bench, FieldOfAFile},
     document::{Beside, Document, Unfit},
     dragging::{Does, Dragging, Load, Mark, Refused, Would},
     files::Kind as FileKind,
@@ -30,6 +30,7 @@ const LABEL_SHARE: f32 = 0.36;
 const WIDEST_LABEL: f32 = 152.0;
 const NARROWEST_AXIS: f32 = 52.0;
 const FILE: &str = "file";
+pub const OPENS_THE_SCRIPT: &str = "Open the script";
 const SCRIPT: &str = "script";
 const PARENT: &str = "Parent";
 const FARTHEST: f64 = 1e7;
@@ -137,6 +138,7 @@ pub fn show(ui: &mut Ui, bench: &mut Bench, sight: Option<&Sight<'_>>) {
     let mut headed = Headed::default();
     let mut change = None;
     let mut removed = None;
+    let mut opens = None;
     let mut added = None;
     let mut preview = bench.preview.clone();
 
@@ -161,8 +163,14 @@ pub fn show(ui: &mut Ui, bench: &mut Bench, sight: Option<&Sight<'_>>) {
             let id = ui.make_persistent_id(("part", registered.name));
             let mut section = CollapsingState::load_with_default_open(ui.ctx(), id, true);
 
-            if band(ui, &mut section, registered.name) {
-                removed = Some(registered.name);
+            let script = (registered.name == SCRIPT)
+                .then(|| file_of_every(&tables))
+                .flatten();
+
+            match band(ui, &mut section, registered.name, script.as_deref()) {
+                Some(Banded::Removes) => removed = Some(registered.name),
+                Some(Banded::OpensTheScript) => opens = script,
+                None => {}
             }
 
             section.show_body_unindented(ui, |ui| {
@@ -238,6 +246,10 @@ pub fn show(ui: &mut Ui, bench: &mut Bench, sight: Option<&Sight<'_>>) {
 
     bench.preview = preview;
     bench.picks = None;
+
+    if let Some(file) = opens {
+        bench.asks.push(Ask::OpenScript(file));
+    }
 
     if let Some(DroppedOn(Some((into, files)))) = ui.data_mut(|data| data.remove_temp(Salt::NULL)) {
         bench.brings_into_a_field(files, into);
@@ -332,7 +344,30 @@ fn within<Shown>(ui: &mut Ui, above: f32, shows: impl FnOnce(&mut Ui) -> Shown) 
         .inner
 }
 
-fn band(ui: &mut Ui, section: &mut CollapsingState, part: &str) -> bool {
+enum Banded {
+    Removes,
+    OpensTheScript,
+}
+
+fn file_of_every(tables: &[&Parts]) -> Option<String> {
+    let mut files = tables
+        .iter()
+        .map(|parts| parts.get(SCRIPT)?.get(FILE)?.as_str());
+
+    let first = files.next()??;
+
+    files
+        .all(|file| file == Some(first))
+        .then(|| first.to_owned())
+        .filter(|file| !file.is_empty())
+}
+
+fn band(
+    ui: &mut Ui,
+    section: &mut CollapsingState,
+    part: &str,
+    script: Option<&str>,
+) -> Option<Banded> {
     let (rect, response) =
         ui.allocate_exact_size(vec2(ui.available_width(), look::SECTION), Sense::click());
     let title = look::spoken(part);
@@ -375,10 +410,26 @@ fn band(ui: &mut Ui, section: &mut CollapsingState, part: &str) -> bool {
         Vec2::splat(look::CONTROL),
     );
 
-    ui.scope_builder(UiBuilder::new().max_rect(removes), |ui| {
-        look::icon_button(ui, Icon::Remove, &format!("Remove {part}")).clicked()
-    })
-    .inner
+    let opens = removes.translate(vec2(-(look::CONTROL + look::TIGHT), 0.0));
+    let opens_the_script = script.is_some_and(|file| {
+        ui.scope_builder(UiBuilder::new().max_rect(opens), |ui| {
+            look::icon_button(ui, Icon::Script, OPENS_THE_SCRIPT)
+                .on_hover_text(format!("Open {file} in the Scripts pane"))
+                .clicked()
+        })
+        .inner
+    });
+    let removes = ui
+        .scope_builder(UiBuilder::new().max_rect(removes), |ui| {
+            look::icon_button(ui, Icon::Remove, &format!("Remove {part}")).clicked()
+        })
+        .inner;
+
+    if removes {
+        Some(Banded::Removes)
+    } else {
+        opens_the_script.then_some(Banded::OpensTheScript)
+    }
 }
 
 fn headline(ui: &mut Ui, icon: Icon, said: &str) {
