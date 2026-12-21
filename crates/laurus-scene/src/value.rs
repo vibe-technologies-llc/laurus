@@ -31,6 +31,7 @@ pub enum Kind {
 pub struct Field {
     pub name: &'static str,
     pub kind: Kind,
+    pub says: &'static str,
     pub may_be_nothing: bool,
 }
 

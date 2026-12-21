@@ -40,16 +40,16 @@ const LOOKS_AGAIN_AFTER: Duration = Duration::from_millis(1);
 const VIDEO: (&str, Takes) = ("video", Takes::Entity);
 
 laurus_scene::part! {
-    "video" => Video {
-        file: String = String::new(), Kind::Text;
-        plays: bool = true, Kind::Flag;
-        paused: bool = false, Kind::Flag;
-        loops: bool = false, Kind::Flag;
-        fills_the_screen: bool = true, Kind::Flag;
-        wide: f32 = 1.6, Kind::number(0.01, 1000.0, "m");
-        nits: f32 = 200.0, Kind::number(0.0, 10_000.0, "nits");
-        decibels: f32 = 0.0, Kind::number(-100.0, 60.0, "dB");
-        group: String = CUTSCENES.to_owned(), Kind::OneOf(&GROUPS);
+    "video" => Video says "A film that plays over the whole screen or on a sheet where its entity stands." {
+        file: String = String::new(), Kind::Text, "The film's file, a WebM, found beside the scene or among the sources.";
+        plays: bool = true, Kind::Flag, "Whether it is playing.";
+        paused: bool = false, Kind::Flag, "Whether it is held where it is.";
+        loops: bool = false, Kind::Flag, "Whether it begins again when it ends.";
+        fills_the_screen: bool = true, Kind::Flag, "Whether it is shown over the whole screen and not on a sheet in the world.";
+        wide: f32 = 1.6, Kind::number(0.01, 1000.0, "m"), "How wide its sheet is, in metres.";
+        nits: f32 = 200.0, Kind::number(0.0, 10_000.0, "nits"), "How bright its white is, in nits.";
+        decibels: f32 = 0.0, Kind::number(-100.0, 60.0, "dB"), "How loud its sound is; 0 is as it was recorded.";
+        group: String = CUTSCENES.to_owned(), Kind::OneOf(&GROUPS), "Which volume of the settings its sound follows.";
     }
 }
 

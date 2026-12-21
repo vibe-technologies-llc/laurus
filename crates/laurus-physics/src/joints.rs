@@ -37,61 +37,61 @@ const ANY_WAY_ALONG: f64 = f32::MAX as f64;
 pub const AXIS_OF_A_HINGE: DVec3 = DVec3::NEG_Y;
 
 laurus_scene::part! {
-    "hinge" => Hinge {
-        least: Option<f32> = None, DEGREES;
-        most: Option<f32> = None, DEGREES;
-        turns: f32 = 0.0, Kind::number(-1e5, 1e5, "°/s");
-        strength: f32 = 0.0, NEWTON_METRES;
-        rests_at: Option<f32> = None, DEGREES;
-        pull: f32 = 50.0, NEWTON_METRES;
-        slowed: f32 = 1.0, Kind::number(0.0, 100.0, "");
-        breaks_over: Option<f32> = None, NEWTONS;
-        is_broken: bool = false, Kind::Flag;
+    "hinge" => Hinge says "Holds what hangs from it to the body above it so that it turns about its up, as a door does." {
+        least: Option<f32> = None, DEGREES, "The least it turns to, in degrees; nothing sets no limit.";
+        most: Option<f32> = None, DEGREES, "The most it turns to, in degrees; nothing sets no limit.";
+        turns: f32 = 0.0, Kind::number(-1e5, 1e5, "°/s"), "How fast its motor seeks to turn it, in degrees a second.";
+        strength: f32 = 0.0, NEWTON_METRES, "The most its motor pushes with, in newton metres; with no speed it is a brake.";
+        rests_at: Option<f32> = None, DEGREES, "The bearing it closes itself to, in degrees; nothing leaves it where it is.";
+        pull: f32 = 50.0, NEWTON_METRES, "How hard it is drawn to its rest a quarter turn away, in newton metres.";
+        slowed: f32 = 1.0, Kind::number(0.0, 100.0, ""), "How much it is held back from swinging past its rest: 1 shuts it, below it swings through and above it creeps.";
+        breaks_over: Option<f32> = None, NEWTONS, "The pull along it, in newtons, that breaks it; nothing never breaks.";
+        is_broken: bool = false, Kind::Flag, "Whether it has broken; taking that back mends it.";
     }
 }
 
 laurus_scene::part! {
-    "rail" => Rail {
-        least: Option<f32> = None, METRES_ALONG;
-        most: Option<f32> = None, METRES_ALONG;
-        goes: f32 = 0.0, Kind::number(-1000.0, 1000.0, "m/s");
-        strength: f32 = 0.0, NEWTONS;
-        breaks_over: Option<f32> = None, NEWTONS;
-        is_broken: bool = false, Kind::Flag;
+    "rail" => Rail says "Holds what hangs from it to the body above it so that it slides along its up." {
+        least: Option<f32> = None, METRES_ALONG, "The least it slides to, in metres; nothing sets no limit.";
+        most: Option<f32> = None, METRES_ALONG, "The most it slides to, in metres; nothing sets no limit.";
+        goes: f32 = 0.0, Kind::number(-1000.0, 1000.0, "m/s"), "How fast its motor seeks to slide it, in metres a second.";
+        strength: f32 = 0.0, NEWTONS, "The most its motor pushes with, in newtons; with no speed it is a brake.";
+        breaks_over: Option<f32> = None, NEWTONS, "The pull along it, in newtons, that breaks it; nothing never breaks.";
+        is_broken: bool = false, Kind::Flag, "Whether it has broken; taking that back mends it.";
     }
 }
 
 laurus_scene::part! {
-    "socket" => Socket {
-        leans: Option<f32> = None, DEGREES_EITHER_WAY;
-        twists: Option<f32> = None, DEGREES_EITHER_WAY;
-        breaks_over: Option<f32> = None, NEWTONS;
-        is_broken: bool = false, Kind::Flag;
+    "socket" => Socket says "Holds what hangs from it to the body above it so that it swings every way, as a shoulder does." {
+        leans: Option<f32> = None, DEGREES_EITHER_WAY, "How far it leans from its up, in degrees either way; nothing sets no limit.";
+        twists: Option<f32> = None, DEGREES_EITHER_WAY, "How far it twists about its up, in degrees either way; nothing sets no limit.";
+        breaks_over: Option<f32> = None, NEWTONS, "The pull along it, in newtons, that breaks it; nothing never breaks.";
+        is_broken: bool = false, Kind::Flag, "Whether it has broken; taking that back mends it.";
     }
 }
 
 laurus_scene::part! {
-    "weld" => Weld {
-        breaks_over: Option<f32> = None, NEWTONS;
-        is_broken: bool = false, Kind::Flag;
+    "weld" => Weld says "Holds what hangs from it fast to the body above it." {
+        breaks_over: Option<f32> = None, NEWTONS, "The pull along it, in newtons, that breaks it; nothing never breaks.";
+        is_broken: bool = false, Kind::Flag, "Whether it has broken; taking that back mends it.";
     }
 }
 
 laurus_scene::part! {
-    "rope" => Rope {
-        length: f32 = 1.0, METRES_LONG;
-        breaks_over: Option<f32> = None, NEWTONS;
-        is_broken: bool = false, Kind::Flag;
+    "rope" => Rope says "Holds what hangs from it to the body above it by a rope that goes slack when it is nearer." {
+        length: f32 = 1.0, METRES_LONG, "How long it is, in metres.";
+        breaks_over: Option<f32> = None, NEWTONS, "The pull along it, in newtons, that breaks it; nothing never breaks.";
+        is_broken: bool = false, Kind::Flag, "Whether it has broken; taking that back mends it.";
     }
 }
 
 laurus_scene::part! {
-    "spring" => Spring {
-        length: f32 = 1.0, METRES_LONG;
-        stiffness: f32 = 1000.0, Kind::number(0.0, 1e12, "N/m");
-        damping: f32 = 50.0, Kind::number(0.0, 1e12, "N·s/m");
-        breaks_over: Option<f32> = None, NEWTONS;
-        is_broken: bool = false, Kind::Flag;
+    "spring" => Spring says "Holds what hangs from it to the body above it by a spring that pushes and pulls it toward its length." {
+        length: f32 = 1.0, METRES_LONG, "How long it is at rest, in metres.";
+        stiffness: f32 = 1000.0, Kind::number(0.0, 1e12, "N/m"), "How hard it pushes back, in newtons a metre.";
+        damping: f32 = 50.0, Kind::number(0.0, 1e12, "N·s/m"), "How hard it holds back its own going, in newton seconds a metre.";
+        breaks_over: Option<f32> = None, NEWTONS, "The pull along it, in newtons, that breaks it; nothing never breaks.";
+        is_broken: bool = false, Kind::Flag, "Whether it has broken; taking that back mends it.";
     }
 }
 

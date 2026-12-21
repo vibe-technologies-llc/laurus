@@ -26,8 +26,10 @@ spot = { inner = 20.0, outer = 45.0 }
   format's own rule, stays when the `name` changes, and is what a parent, a script or an undo
   step holds. `Known` finds the entity that has it now. A slash says what is inside something
   placed (*Prefabs*).
-- **A part is declared once, by `part!`**: its name, and for each field its type, the value it has
-  when nothing is said, and its `Kind` (the range, the unit, the choices). The component, its
+- **A part is declared once, by `part!`**: its name and a line of what it is for (`says`), and for each field its type, the value it has
+  when nothing is said, its `Kind` (the range, the unit, the choices) and a line of what it is for. Both lines are
+  data, never a comment, and required: a part or a field without one does not compile
+  (`every_verb_hook_and_handle_says_what_it_does_and_shows_it_in_an_example`, which holds a part's and a field's to one sentence). The component, its
   stored form, what it refuses, reading and setting a field by name, and the rows an inspector
   shows all come from that. A game registers its own in the `Registry`. **No two parts share a name**: `register`
   refuses the second and `with`, which the engine lists its own by, stops the program

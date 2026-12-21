@@ -27,6 +27,7 @@ pub type Copies = Box<dyn FnOnce() -> Vec<(Entity, Table)> + Send>;
 #[derive(Clone, Copy)]
 pub struct Registered {
     pub name: &'static str,
+    pub says: &'static str,
     pub fields: &'static [Field],
     pub(crate) steps: &'static [Step],
     pub(crate) checked: fn(&Table) -> std::result::Result<(), Wrong>,
@@ -52,6 +53,7 @@ impl Registered {
     fn of<T: Part>() -> Self {
         Self {
             name: T::NAME,
+            says: T::SAYS,
             fields: T::FIELDS,
             steps: T::STEPS,
             checked: |table| T::read(table).map(|_| ()),

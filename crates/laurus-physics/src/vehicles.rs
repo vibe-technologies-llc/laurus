@@ -43,45 +43,45 @@ const SHARE_OF_ITS_GRIP_A_WHEEL_IS_DRIVEN_TO: f64 = 0.8;
 const METRES_AN_AXLE_IS_TOLD_APART: f64 = 0.3;
 
 laurus_scene::part! {
-    "vehicle" => Vehicle {
-        torque: f32 = 260.0, NEWTON_METRES;
-        peak_at: f32 = 4000.0, RPM;
-        idle: f32 = 900.0, RPM;
-        redline: f32 = 6500.0, RPM;
-        gears: String = "3.6, 2.2, 1.5, 1.1, 0.9".to_owned(), Kind::Text;
-        reverse: f32 = 3.4, RATIO;
-        final_drive: f32 = 3.9, RATIO;
-        shifts_by_hand: bool = false, Kind::Flag;
-        shifts_in: f32 = 0.25, SECONDS;
-        brakes: f32 = 1500.0, NEWTON_METRES;
-        handbrake: f32 = 2500.0, NEWTON_METRES;
-        steers: f32 = 32.0, Kind::number(0.0, 89.0, "°");
-        steers_in: f32 = 0.3, SECONDS;
-        drag: f32 = 0.4, Kind::number(0.0, 1e5, "N·s²/m²");
-        anti_roll: f32 = 0.0, NEWTONS_A_METRE;
-        holds_grip: bool = true, Kind::Flag;
+    "vehicle" => Vehicle says "Makes a loose body a car that rolls on the wheels below it." {
+        torque: f32 = 260.0, NEWTON_METRES, "How hard the engine turns at its best, in newton metres.";
+        peak_at: f32 = 4000.0, RPM, "The engine's speed where it turns hardest, in turns a minute.";
+        idle: f32 = 900.0, RPM, "The engine's speed when it is not driven, in turns a minute.";
+        redline: f32 = 6500.0, RPM, "The engine's speed it is cut off at, in turns a minute.";
+        gears: String = "3.6, 2.2, 1.5, 1.1, 0.9".to_owned(), Kind::Text, "The gearbox's ratios from the first up, with commas between.";
+        reverse: f32 = 3.4, RATIO, "The ratio of the reverse gear.";
+        final_drive: f32 = 3.9, RATIO, "The ratio the gears are all turned by again.";
+        shifts_by_hand: bool = false, Kind::Flag, "Whether the gears are shifted by the driver and not by the box.";
+        shifts_in: f32 = 0.25, SECONDS, "How many seconds a shift takes.";
+        brakes: f32 = 1500.0, NEWTON_METRES, "How hard the brake holds each wheel, in newton metres.";
+        handbrake: f32 = 2500.0, NEWTON_METRES, "How hard the handbrake holds the wheels it holds, in newton metres.";
+        steers: f32 = 32.0, Kind::number(0.0, 89.0, "°"), "How far the wheels that steer turn at most, in degrees.";
+        steers_in: f32 = 0.3, SECONDS, "How many seconds the wheels take to turn from straight to their most.";
+        drag: f32 = 0.4, Kind::number(0.0, 1e5, "N·s²/m²"), "How much the air holds it back as it speeds up.";
+        anti_roll: f32 = 0.0, NEWTONS_A_METRE, "How hard a bar between the wheels of an axle keeps the car from leaning, in newtons a metre.";
+        holds_grip: bool = true, Kind::Flag, "Whether a driven wheel is kept from spinning away under power.";
     }
 }
 
 laurus_scene::part! {
-    "wheel" => Wheel {
-        radius: f32 = 0.33, METRES;
-        width: f32 = 0.22, METRES;
-        travel: f32 = 0.2, METRES;
-        stiffness: f32 = 35_000.0, NEWTONS_A_METRE;
-        damping: f32 = 3000.0, Kind::number(0.0, 1e9, "N·s/m");
-        steers: bool = false, Kind::Flag;
-        drives: bool = false, Kind::Flag;
-        held_by_hand: bool = false, Kind::Flag;
-        grip: f32 = 1.0, Kind::number(0.0, 10.0, "");
-        kilograms: f32 = 15.0, Kind::number(0.1, 1e5, "kg");
+    "wheel" => Wheel says "A wheel of the car above it, felt on the ground by its spring." {
+        radius: f32 = 0.33, METRES, "How large the tyre is, in metres.";
+        width: f32 = 0.22, METRES, "How wide the tyre is, in metres.";
+        travel: f32 = 0.2, METRES, "How far the spring lets it go up and down, in metres.";
+        stiffness: f32 = 35_000.0, NEWTONS_A_METRE, "How hard the spring pushes back, in newtons a metre.";
+        damping: f32 = 3000.0, Kind::number(0.0, 1e9, "N·s/m"), "How hard the spring holds back its own going, in newton seconds a metre.";
+        steers: bool = false, Kind::Flag, "Whether it turns with the steering.";
+        drives: bool = false, Kind::Flag, "Whether the engine turns it.";
+        held_by_hand: bool = false, Kind::Flag, "Whether the handbrake holds it.";
+        grip: f32 = 1.0, Kind::number(0.0, 10.0, ""), "How well it holds the ground, as a multiple of its load.";
+        kilograms: f32 = 15.0, Kind::number(0.1, 1e5, "kg"), "How heavy it is, in kilograms.";
     }
 }
 
 laurus_scene::part! {
-    "seat" => Seating {
-        drives: bool = true, Kind::Flag;
-        out: [f64; 3] = [-1.4, -1.0, 0.0], Kind::Place;
+    "seat" => Seating says "A place in a car where the eyes of who sits in it are; one sits by being a child of it." {
+        drives: bool = true, Kind::Flag, "Whether who sits in it drives the car.";
+        out: [f64; 3] = [-1.4, -1.0, 0.0], Kind::Place, "Where the feet go when one gets out, from the seat, in metres.";
     }
 }
 

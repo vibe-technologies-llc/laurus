@@ -321,6 +321,18 @@ fn every_verb_hook_and_handle_says_what_it_does_and_shows_it_in_an_example() {
         }
     }
 
+    for part in &scripting.parts {
+        if !says_one_line(part.says) {
+            untold.push(part.name.to_owned());
+        }
+
+        for field in part.fields {
+            if !says_one_line(field.says) {
+                untold.push(format!("{}.{}", part.name, field.name));
+            }
+        }
+    }
+
     assert!(untold.is_empty(), "{untold:#?}");
 }
 
@@ -479,6 +491,21 @@ fn the_reference_says_every_verb_hook_handle_and_part_in_markdown_and_in_html() 
     for verb in &scripting.verbs {
         assert!(markdown.contains(verb.example), "{}", verb.name);
         assert!(markdown.contains(verb.says), "{}", verb.name);
+    }
+
+    for part in &scripting.parts {
+        assert!(markdown.contains(part.says), "{}", part.name);
+        assert!(html.contains(part.says), "{}", part.name);
+
+        for field in part.fields {
+            assert!(
+                markdown.contains(field.says),
+                "{}.{}",
+                part.name,
+                field.name
+            );
+            assert!(html.contains(field.says), "{}.{}", part.name, field.name);
+        }
     }
 
     assert!(html.starts_with("<!doctype html>"));

@@ -18,6 +18,7 @@ pub enum Wrong {
 
 pub trait Part: Component<Mutability = Mutable> + Clone + Default + PartialEq {
     const NAME: &'static str;
+    const SAYS: &'static str;
     const FIELDS: &'static [Field];
     const STEPS: &'static [Step];
 
@@ -83,8 +84,8 @@ pub fn refusal(fields: &'static [Field], field: &str, value: &Value) -> Result<(
 #[macro_export]
 macro_rules! part {
     (
-        $name:literal => $part:ident {
-            $($field:ident: $held:ty = $unsaid:expr, $kind:expr;)*
+        $name:literal => $part:ident says $says:literal {
+            $($field:ident: $held:ty = $unsaid:expr, $kind:expr, $field_says:literal;)*
         }
         $(, steps: $steps:expr)?
     ) => {
@@ -111,10 +112,12 @@ macro_rules! part {
 
         impl $crate::Part for $part {
             const NAME: &'static str = $name;
+            const SAYS: &'static str = $says;
             const FIELDS: &'static [$crate::Field] = &[
                 $($crate::Field {
                     name: stringify!($field),
                     kind: $kind,
+                    says: $field_says,
                     may_be_nothing: <$held as $crate::Holds>::MAY_BE_NOTHING,
                 },)*
             ];

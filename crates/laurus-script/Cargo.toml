@@ -20,6 +20,7 @@ tracing.workspace = true
 
 [dev-dependencies]
 laurus-fuzz.workspace = true
+rhai = { workspace = true, features = ["internals"] }
 
 [[test]]
 name = "suite"

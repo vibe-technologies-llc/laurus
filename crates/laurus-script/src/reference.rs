@@ -121,13 +121,17 @@ fn blocks_of(scripting: &Scripting) -> Vec<Block> {
 
     for part in &scripting.parts {
         blocks.push(heading(3, &format!("part-{}", part.name), part.name));
+        blocks.push(Block::Words(part.says.to_owned()));
         blocks.push(Block::Rows(
             part.fields
                 .iter()
                 .map(|field| {
                     let nothing = if field.may_be_nothing { ", or ()" } else { "" };
 
-                    (field.name.to_owned(), format!("{}{nothing}", field.kind))
+                    (
+                        field.name.to_owned(),
+                        format!("{} {}{nothing}.", field.says, field.kind),
+                    )
                 })
                 .collect(),
         ));

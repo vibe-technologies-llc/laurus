@@ -38,15 +38,15 @@ pub const CUTSCENES: &str = "cutscenes";
 pub const GROUPS: [&str; 5] = [EFFECTS, "music", "voices", "ambience", CUTSCENES];
 
 laurus_scene::part! {
-    "sound" => Sound {
-        file: String = String::new(), Kind::Text;
-        plays: bool = true, Kind::Flag;
-        loops: bool = false, Kind::Flag;
-        decibels: f32 = 0.0, Kind::number(-100.0, 60.0, "dB");
-        pitch: f32 = 1.0, Kind::number(0.01, 100.0, "×");
-        across: f32 = 0.2, Kind::number(0.0, 1000.0, "m");
-        everywhere: bool = false, Kind::Flag;
-        group: String = EFFECTS.to_owned(), Kind::OneOf(&GROUPS);
+    "sound" => Sound says "A sound that plays where its entity stands." {
+        file: String = String::new(), Kind::Text, "The sound's file, found beside the scene or among the sources.";
+        plays: bool = true, Kind::Flag, "Whether it is playing.";
+        loops: bool = false, Kind::Flag, "Whether it begins again when it ends.";
+        decibels: f32 = 0.0, Kind::number(-100.0, 60.0, "dB"), "How loud it is a metre away; 0 is as it was recorded.";
+        pitch: f32 = 1.0, Kind::number(0.01, 100.0, "×"), "How many times as fast it plays, which raises its pitch.";
+        across: f32 = 0.2, Kind::number(0.0, 1000.0, "m"), "How many metres across it is, within which it is all around.";
+        everywhere: bool = false, Kind::Flag, "Whether it is heard the same from anywhere, with no place of its own.";
+        group: String = EFFECTS.to_owned(), Kind::OneOf(&GROUPS), "Which volume of the settings it follows: effects, music, voices, ambience or cutscenes.";
     }
 }
 

@@ -29,12 +29,12 @@ const DEGREES_TURNED_IN_A_SECOND: f64 = 360.0;
 const LEAST_SPEED_TURNED_TO: f64 = 0.1;
 
 laurus_scene::part! {
-    "navigates" => Navigates {
-        to: Option<[f64; 3]> = None, Unit::Place;
-        speed: f32 = 1.4, Unit::number(0.0, 100.0, "m/s");
-        radius: Option<f32> = None, METRES;
-        within: f32 = 0.25, METRES;
-        arrived: bool = false, Unit::Flag;
+    "navigates" => Navigates says "Lets a walker be sent somewhere and led there around what stands in its way." {
+        to: Option<[f64; 3]> = None, Unit::Place, "Where the walker is sent, or nowhere while it stands.";
+        speed: f32 = 1.4, Unit::number(0.0, 100.0, "m/s"), "How fast it goes, in metres a second.";
+        radius: Option<f32> = None, METRES, "How far it keeps from the others of a crowd, or half its walker's width.";
+        within: f32 = 0.25, METRES, "How near the place it was sent counts as arrived, in metres.";
+        arrived: bool = false, Unit::Flag, "Whether it has come where it was sent, which a save keeps.";
     }
 }
 

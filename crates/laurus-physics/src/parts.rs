@@ -19,43 +19,43 @@ const DENSITY: Kind = Kind::number(1e-3, 1e6, "kg/m³");
 const A_SECOND: Kind = Kind::number(0.0, 1000.0, "1/s");
 
 laurus_scene::part! {
-    "solid" => Solid {
-        shape: String = BOX.to_owned(), Kind::OneOf(&[BOX, BALL, CAPSULE, CYLINDER, HULL, MESH]);
-        size: [f64; 3] = [1.0; 3], Kind::Size;
-        friction: f32 = 0.7, Kind::number(0.0, 100.0, "");
-        bounce: f32 = 0.0, Kind::number(0.0, 1.0, "");
-        density: f32 = 700.0, DENSITY;
-        lets_through: bool = false, Kind::Flag;
-        is_climbed: bool = false, Kind::Flag;
-        layer: String = String::new(), Kind::Text;
-        passes: String = String::new(), Kind::Text;
-        sounds_like: String = Sounds::Stone.name().to_owned(), Kind::OneOf(&Sounds::NAMES);
+    "solid" => Solid says "What a thing is made of to the touch, which stands still unless a body moves it." {
+        shape: String = BOX.to_owned(), Kind::OneOf(&[BOX, BALL, CAPSULE, CYLINDER, HULL, MESH]), "Its shape: box, ball, capsule, cylinder, or the hull or the mesh of its own model.";
+        size: [f64; 3] = [1.0; 3], Kind::Size, "How far it goes across each way, in metres.";
+        friction: f32 = 0.7, Kind::number(0.0, 100.0, ""), "How well it grips what slides over it; 0 is ice.";
+        bounce: f32 = 0.0, Kind::number(0.0, 1.0, ""), "How much of a fall it gives back, from 0 to 1.";
+        density: f32 = 700.0, DENSITY, "How heavy it is for its size, in kilograms a cubic metre, where its body says no weight.";
+        lets_through: bool = false, Kind::Flag, "Whether it stops nothing and only tells who is in it.";
+        is_climbed: bool = false, Kind::Flag, "Whether one that walks into it climbs it, as a ladder.";
+        layer: String = String::new(), Kind::Text, "The name of the layer it is on.";
+        passes: String = String::new(), Kind::Text, "The layers it goes through, named with commas between.";
+        sounds_like: String = Sounds::Stone.name().to_owned(), Kind::OneOf(&Sounds::NAMES), "What it is made of to sound: stone, wood, glass, cloth, metal, earth or water.";
     }
 }
 
 laurus_scene::part! {
-    "body" => Body {
-        moves: String = LOOSE.to_owned(), Kind::OneOf(&[LOOSE, LED]);
-        kilograms: Option<f32> = None, KILOGRAMS;
-        gravity: f32 = 1.0, Kind::number(-100.0, 100.0, "×");
-        drag: f32 = 0.0, A_SECOND;
-        spin_drag: f32 = 0.1, A_SECOND;
+    "body" => Body says "Makes a solid move: loose, by what pushes it, or led, by the game." {
+        moves: String = LOOSE.to_owned(), Kind::OneOf(&[LOOSE, LED]), "Whether it is loose, pushed by what meets it, or led by the game, which shoves what it meets.";
+        kilograms: Option<f32> = None, KILOGRAMS, "How heavy it is, in kilograms; nothing weighs what its solids' density says.";
+        gravity: f32 = 1.0, Kind::number(-100.0, 100.0, "×"), "How many times as strongly it falls as other things do.";
+        drag: f32 = 0.0, A_SECOND, "How fast it loses speed as it goes, a share every second.";
+        spin_drag: f32 = 0.1, A_SECOND, "How fast it loses spin as it turns, a share every second.";
     }
 }
 
 laurus_scene::part! {
-    "walker" => Walker {
-        height: f32 = 1.8, METRES;
-        width: f32 = 0.5, METRES;
-        step: f32 = 0.35, Kind::number(0.0, 100.0, "m");
-        slope: f32 = 50.0, Kind::number(0.0, 89.0, "°");
-        kilograms: f32 = 80.0, KILOGRAMS;
-        density: f32 = 850.0, DENSITY;
-        crouched: f32 = 1.1, METRES;
-        crouches: bool = false, Kind::Flag;
-        is_low: bool = false, Kind::Flag;
-        layer: String = String::new(), Kind::Text;
-        passes: String = String::new(), Kind::Text;
+    "walker" => Walker says "Someone who stands upright on their feet where their place is, and is led by a person or a script." {
+        height: f32 = 1.8, METRES, "How tall they stand, in metres.";
+        width: f32 = 0.5, METRES, "How wide they are, in metres.";
+        step: f32 = 0.35, Kind::number(0.0, 100.0, "m"), "The highest edge they step up on, in metres.";
+        slope: f32 = 50.0, Kind::number(0.0, 89.0, "°"), "The steepest ground they can walk up, in degrees.";
+        kilograms: f32 = 80.0, KILOGRAMS, "How heavy they are, in kilograms.";
+        density: f32 = 850.0, DENSITY, "How heavy they are for their size, in kilograms a cubic metre, which says whether they float.";
+        crouched: f32 = 1.1, METRES, "How tall they stand crouched, in metres.";
+        crouches: bool = false, Kind::Flag, "Whether they are asked to crouch.";
+        is_low: bool = false, Kind::Flag, "Whether they are crouched now.";
+        layer: String = String::new(), Kind::Text, "The name of the layer they are on.";
+        passes: String = String::new(), Kind::Text, "The layers they go through, named with commas between.";
     }
 }
 

@@ -42,139 +42,139 @@ const COUNTS_OVER: Kind = Kind::number(0.0, 600.0, "s");
 pub const MOST_TYPED: usize = 4096;
 
 laurus_scene::part! {
-    "panel" => Panel {
-        shown: bool = true, Kind::Flag;
-        rank: i32 = 0, Kind::number(-1e6, 1e6, "");
-        stands: String = MIDDLE.to_owned(), Kind::OneOf(&STANDS);
-        holds: String = DOWN.to_owned(), Kind::OneOf(&HOLDS);
-        gathers: String = STRETCHED.to_owned(), Kind::OneOf(&GATHERS);
-        wide: Option<f32> = None, LENGTH;
-        high: Option<f32> = None, LENGTH;
-        share: Option<f32> = None, SHARE;
-        fills: bool = false, Kind::Flag;
-        gap: f32 = 0.0, LENGTH;
-        within: f32 = 0.0, LENGTH;
-        apart: f32 = 0.0, LENGTH;
-        colour: [f32; 3] = [0.02, 0.02, 0.025], Kind::Colour;
-        opacity: f32 = 0.0, SHARE;
-        shines: f32 = 1.0, SHINES;
-        round: f32 = 0.0, LENGTH;
+    "panel" => Panel says "A box on the screen that holds what hangs from it and lays it out, down, across or over each other." {
+        shown: bool = true, Kind::Flag, "Whether it and what hangs from it is shown.";
+        rank: i32 = 0, Kind::number(-1e6, 1e6, ""), "Where it comes among what hangs from the same panel; the lowest comes first.";
+        stands: String = MIDDLE.to_owned(), Kind::OneOf(&STANDS), "Which point of the screen it stands at where no panel is above it.";
+        holds: String = DOWN.to_owned(), Kind::OneOf(&HOLDS), "Which way what it holds is laid: down, across, or over each other.";
+        gathers: String = STRETCHED.to_owned(), Kind::OneOf(&GATHERS), "How what it holds is spread along its way: stretched to fill it, or at the start, the middle or the end.";
+        wide: Option<f32> = None, LENGTH, "How wide it is; nothing makes it as wide as what it holds. A length is a share of the screen's height.";
+        high: Option<f32> = None, LENGTH, "How high it is; nothing makes it as high as what it holds. A length is a share of the screen's height.";
+        share: Option<f32> = None, SHARE, "How much of the room it is given it takes, from 0 to 1.";
+        fills: bool = false, Kind::Flag, "Whether it takes what the others beside it leave.";
+        gap: f32 = 0.0, LENGTH, "How much room lies between what it holds.";
+        within: f32 = 0.0, LENGTH, "How much room lies between what it holds and its own edge.";
+        apart: f32 = 0.0, LENGTH, "How much room lies around it, between it and what lies beside it.";
+        colour: [f32; 3] = [0.02, 0.02, 0.025], Kind::Colour, "The colour it is filled with.";
+        opacity: f32 = 0.0, SHARE, "How much it hides what is behind it, from 0 to 1.";
+        shines: f32 = 1.0, SHINES, "How many times as bright as white it shines, for a screen that can show more.";
+        round: f32 = 0.0, LENGTH, "How round its corners are.";
     }
 }
 
 laurus_scene::part! {
-    "words" => Words {
-        says: String = String::new(), Kind::Text;
-        size: f32 = 24.0, Kind::number(1.0, 1000.0, "");
-        colour: [f32; 3] = [1.0; 3], Kind::Colour;
-        opacity: f32 = 1.0, SHARE;
-        shines: f32 = 1.0, SHINES;
-        stands: String = LEFT.to_owned(), Kind::OneOf(&STANDS);
-        wraps: bool = true, Kind::Flag;
-        font: String = String::new(), Kind::Text;
+    "words" => Words says "Words shown in a panel." {
+        says: String = String::new(), Kind::Text, "The words themselves.";
+        size: f32 = 24.0, Kind::number(1.0, 1000.0, ""), "How tall the letters are.";
+        colour: [f32; 3] = [1.0; 3], Kind::Colour, "The colour of the letters.";
+        opacity: f32 = 1.0, SHARE, "How much the letters hide what is behind them, from 0 to 1.";
+        shines: f32 = 1.0, SHINES, "How many times as bright as white it shines, for a screen that can show more.";
+        stands: String = LEFT.to_owned(), Kind::OneOf(&STANDS), "Which point of the room they are given the words stand at.";
+        wraps: bool = true, Kind::Flag, "Whether a line that is too long goes on in the next.";
+        font: String = String::new(), Kind::Text, "The font's file; nothing uses the engine's own.";
     }
 }
 
 laurus_scene::part! {
-    "button" => Button {
-        tells: String = String::new(), Kind::Text;
-        is_on: bool = true, Kind::Flag;
-        over: [f32; 3] = [0.16, 0.16, 0.2], Kind::Colour;
-        over_opacity: f32 = 1.0, SHARE;
-        shines: f32 = 1.0, SHINES;
+    "button" => Button says "Makes what its entity holds something to choose, with the pointer, a key or a pad." {
+        tells: String = String::new(), Kind::Text, "What it tells its entity and what that hangs from when it is chosen, which they hear in told.";
+        is_on: bool = true, Kind::Flag, "Whether it can be chosen.";
+        over: [f32; 3] = [0.16, 0.16, 0.2], Kind::Colour, "The colour its panel takes where the button is chosen.";
+        over_opacity: f32 = 1.0, SHARE, "How much that colour hides what is behind it, from 0 to 1.";
+        shines: f32 = 1.0, SHINES, "How many times as bright as white it shines, for a screen that can show more.";
     }
 }
 
 laurus_scene::part! {
-    "tick" => Tick {
-        is_ticked: bool = false, Kind::Flag;
-        size: f32 = 28.0, Kind::number(1.0, 1000.0, "");
-        colour: [f32; 3] = LIT, Kind::Colour;
-        ground: [f32; 3] = GROUND, Kind::Colour;
-        shines: f32 = 1.0, SHINES;
+    "tick" => Tick says "A box that is ticked or not, beside a button that chooses it." {
+        is_ticked: bool = false, Kind::Flag, "Whether it is ticked.";
+        size: f32 = 28.0, Kind::number(1.0, 1000.0, ""), "How large the box is.";
+        colour: [f32; 3] = LIT, Kind::Colour, "The colour of the tick.";
+        ground: [f32; 3] = GROUND, Kind::Colour, "The colour of the box behind it.";
+        shines: f32 = 1.0, SHINES, "How many times as bright as white it shines, for a screen that can show more.";
     }
 }
 
 laurus_scene::part! {
-    "slider" => Slider {
-        at: f32 = 0.0, A_VALUE;
-        least: f32 = 0.0, A_VALUE;
-        most: f32 = 1.0, A_VALUE;
-        step: f32 = 0.1, Kind::number(0.0, 1e9, "");
-        thick: f32 = 10.0, LENGTH;
-        colour: [f32; 3] = LIT, Kind::Colour;
-        ground: [f32; 3] = GROUND, Kind::Colour;
-        knob: [f32; 3] = [0.95; 3], Kind::Colour;
-        shines: f32 = 1.0, SHINES;
+    "slider" => Slider says "A value dragged between two ends, beside a button that grips it." {
+        at: f32 = 0.0, A_VALUE, "Where the value stands.";
+        least: f32 = 0.0, A_VALUE, "The value at its start.";
+        most: f32 = 1.0, A_VALUE, "The value at its end.";
+        step: f32 = 0.1, Kind::number(0.0, 1e9, ""), "How far a key moves the value; 0 moves it a twentieth of the way from its start to its end.";
+        thick: f32 = 10.0, LENGTH, "How thick the bar is.";
+        colour: [f32; 3] = LIT, Kind::Colour, "The colour of what is filled.";
+        ground: [f32; 3] = GROUND, Kind::Colour, "The colour of the bar behind it.";
+        knob: [f32; 3] = [0.95; 3], Kind::Colour, "The colour of the knob.";
+        shines: f32 = 1.0, SHINES, "How many times as bright as white it shines, for a screen that can show more.";
     }
 }
 
 laurus_scene::part! {
-    "field" => Field {
-        hint: String = String::new(), Kind::Text;
-        most: i32 = 64, Kind::number(1.0, MOST_TYPED as f64, "");
-        is_secret: bool = false, Kind::Flag;
-        chosen: [f32; 3] = CHOSEN, Kind::Colour;
+    "field" => Field says "A line of words that is typed into, beside a button that chooses it." {
+        hint: String = String::new(), Kind::Text, "What stands there while it is empty.";
+        most: i32 = 64, Kind::number(1.0, MOST_TYPED as f64, ""), "How many letters it holds at most.";
+        is_secret: bool = false, Kind::Flag, "Whether what is typed is hidden, as a password is.";
+        chosen: [f32; 3] = CHOSEN, Kind::Colour, "The colour behind the letters that are chosen.";
     }
 }
 
 laurus_scene::part! {
-    "scrolls" => Scrolls {
-        at: f32 = 0.0, Kind::number(0.0, 1e7, "");
-        colour: [f32; 3] = [0.6; 3], Kind::Colour;
-        opacity: f32 = 0.6, SHARE;
-        takes_the_keys: bool = false, Kind::Flag;
+    "scrolls" => Scrolls says "Cuts a panel to its inside along the way it holds, so what it holds that is longer can be scrolled." {
+        at: f32 = 0.0, Kind::number(0.0, 1e7, ""), "How far from its start it is scrolled.";
+        colour: [f32; 3] = [0.6; 3], Kind::Colour, "The colour of its bar.";
+        opacity: f32 = 0.6, SHARE, "How much its bar hides what is behind it, from 0 to 1.";
+        takes_the_keys: bool = false, Kind::Flag, "Whether it is gone through with the keys where no button is shown at all.";
     }
 }
 
 laurus_scene::part! {
-    "picture" => Picture {
-        file: String = String::new(), Kind::Text;
-        edge: f32 = 0.0, Kind::number(0.0, 1e4, "px");
-        times: f32 = 1.0, Kind::number(0.0, 1e3, "×");
-        keeps_its_shape: bool = true, Kind::Flag;
-        points: bool = false, Kind::Flag;
-        colour: [f32; 3] = [1.0; 3], Kind::Colour;
-        opacity: f32 = 1.0, SHARE;
-        shines: f32 = 1.0, SHINES;
-        share: f32 = 1.0, SHARE;
-        way: String = ACROSS.to_owned(), Kind::OneOf(&FILLS);
+    "picture" => Picture says "A picture shown in a panel, a PNG, a JPEG or a WebP." {
+        file: String = String::new(), Kind::Text, "The picture's file; save: followed by a slot is the picture beside a save.";
+        edge: f32 = 0.0, Kind::number(0.0, 1e4, "px"), "How many pixels of its edge keep their size where it is cut in nine to fit any panel; 0 does not cut it.";
+        times: f32 = 1.0, Kind::number(0.0, 1e3, "×"), "How many times as large as its pixels it is shown where its panel says no size.";
+        keeps_its_shape: bool = true, Kind::Flag, "Whether it keeps the shape it has within its panel.";
+        points: bool = false, Kind::Flag, "Whether it is turned toward what its label is of.";
+        colour: [f32; 3] = [1.0; 3], Kind::Colour, "The colour it is multiplied by.";
+        opacity: f32 = 1.0, SHARE, "How much it hides what is behind it, from 0 to 1.";
+        shines: f32 = 1.0, SHINES, "How many times as bright as white it shines, for a screen that can show more.";
+        share: f32 = 1.0, SHARE, "How much of it is shown, from 0 to 1.";
+        way: String = ACROSS.to_owned(), Kind::OneOf(&FILLS), "The way it is cut by its share: across, down, up or around.";
     }
 }
 
 laurus_scene::part! {
-    "bar" => Bar {
-        share: f32 = 1.0, SHARE;
-        way: String = ACROSS.to_owned(), Kind::OneOf(&FILLS);
-        thick: f32 = 12.0, LENGTH;
-        round: f32 = 0.0, LENGTH;
-        colour: [f32; 3] = LIT, Kind::Colour;
-        ground: [f32; 3] = GROUND, Kind::Colour;
-        ground_opacity: f32 = 1.0, SHARE;
-        shines: f32 = 1.0, SHINES;
+    "bar" => Bar says "A bar filled by a share, which is no button and cannot be dragged." {
+        share: f32 = 1.0, SHARE, "How much of it is filled, from 0 to 1.";
+        way: String = ACROSS.to_owned(), Kind::OneOf(&FILLS), "The way it fills: across, down, up or around as a ring.";
+        thick: f32 = 12.0, LENGTH, "How thick it is.";
+        round: f32 = 0.0, LENGTH, "How round its ends are.";
+        colour: [f32; 3] = LIT, Kind::Colour, "The colour of what is filled.";
+        ground: [f32; 3] = GROUND, Kind::Colour, "The colour of what lies under it.";
+        ground_opacity: f32 = 1.0, SHARE, "How much what lies under it hides, from 0 to 1.";
+        shines: f32 = 1.0, SHINES, "How many times as bright as white it shines, for a screen that can show more.";
     }
 }
 
 laurus_scene::part! {
-    "follows" => Follows {
-        variable: String = String::new(), Kind::Text;
-        least: f32 = 0.0, A_VALUE;
-        most: f32 = 1.0, A_VALUE;
-        writes: String = THE_VALUE.to_owned(), Kind::Text;
-        decimals: i32 = 0, Kind::number(0.0, MOST_DECIMALS as f64, "");
-        counts_over: f32 = 0.0, COUNTS_OVER;
-        eases: String = EASED_OUT.to_owned(), Kind::OneOf(&CURVES);
+    "follows" => Follows says "Binds what an entity shows to a variable its script keeps, without a line of the script." {
+        variable: String = String::new(), Kind::Text, "The name of the variable that is followed.";
+        least: f32 = 0.0, A_VALUE, "The value at which a bar or a picture is empty.";
+        most: f32 = 1.0, A_VALUE, "The value at which a bar or a picture is full.";
+        writes: String = THE_VALUE.to_owned(), Kind::Text, "How the words beside it say the value, {} standing for the number.";
+        decimals: i32 = 0, Kind::number(0.0, MOST_DECIMALS as f64, ""), "How many decimals the number is written with.";
+        counts_over: f32 = 0.0, COUNTS_OVER, "How many seconds a number counts to its new value; 0 shows it at once.";
+        eases: String = EASED_OUT.to_owned(), Kind::OneOf(&CURVES), "The curve it counts by: linear, in, out or in-out.";
     }
 }
 
 laurus_scene::part! {
-    "label" => Label {
-        hides: bool = true, Kind::Flag;
-        reaches: Option<f32> = None, METRES;
-        shrinks_from: Option<f32> = None, METRES;
-        smallest: f32 = 0.3, SHARE;
-        stays_on_screen: bool = false, Kind::Flag;
-        must_be_seen: bool = false, Kind::Flag;
+    "label" => Label says "Makes a panel stand where its entity is seen in the world." {
+        hides: bool = true, Kind::Flag, "Whether it is hidden by what stands between it and the eye.";
+        reaches: Option<f32> = None, METRES, "How far away it is still shown, in metres; nothing shows it at any distance.";
+        shrinks_from: Option<f32> = None, METRES, "The distance from which it grows smaller as its entity does, in metres; nothing keeps its size.";
+        smallest: f32 = 0.3, SHARE, "How small it shrinks to, as a share of its size.";
+        stays_on_screen: bool = false, Kind::Flag, "Whether it is held at the edge of the screen when its entity is out of sight.";
+        must_be_seen: bool = false, Kind::Flag, "Whether a button in it can be chosen only where it is not hidden.";
     }
 }
 

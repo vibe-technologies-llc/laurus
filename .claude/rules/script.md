@@ -86,6 +86,10 @@ no rhai type. It is data the editor reads for completions, signatures and hovers
 `verb_names`, `hook_named`, `handle_named` and `part_named` are kept stable, and a change to them is a change to its
 readers.
 
+- **A part and each of its fields says what it is for**, the line `part!` is written with (`scene.md`): the reference puts
+  it before the rows of a part and beside each field, and the definitions as the `///` of its type and of each getter
+  (`the_definitions_say_what_every_part_and_field_is_for`). A line is one sentence in plain words, saying what the
+  thing is for and its unit where the `Kind` does not.
 - **Nothing goes undescribed.** `says` and `example` are fields every `Verb` is written with, and
   `every_verb_hook_and_handle_says_what_it_does_and_shows_it_in_an_example` fails one whose line is not one sentence, or
   whose example does not call it with as many as it takes. `refuses` lists the `Refuses` it may raise beyond a value of
@@ -95,6 +99,14 @@ readers.
   called with a value of each kind it takes, and a part's, which `part_example` makes from its first field, each in a
   world of its own: a floor, a crate with a body, a guard who walks, a door, a lamp, a label, and `lantern.toml` to
   bring. An example is written against that world, and one that goes wrong fails the test with what went wrong.
+- **A function given to a handle is declared of it, and the other way round**
+  (`every_function_given_to_a_handle_is_declared_and_every_one_declared_is_given`): the test asks the engine
+  `tongue::engine` makes for what it registered (rhai's `internals`, a dev-dependency of the crate alone) and sets it
+  beside the `Member`s of `HANDLES` by name and number of arguments. What a handle is printed by (`to_string`,
+  `to_debug`) and the indexers that read an entity's properties and a part's fields are not counted, since those are
+  said by the entity's members and the registry's parts. A function that is given and never declared, or declared
+  and never given, is a finding the test prints; `a_function_given_to_a_handle_and_never_declared_is_found` and
+  `a_function_declared_of_a_handle_and_never_given_is_found` hold the check to inputs that break it.
 - **`laurus scripting --reference <folder>`** writes it as `scripting.md` and `scripting.html` (`reference_written`),
   one heading of each hook, verb, handle and part with its anchor
   (`the_reference_says_every_verb_hook_handle_and_part_in_markdown_and_in_html`).

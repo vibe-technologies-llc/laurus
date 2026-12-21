@@ -13,171 +13,171 @@ const BOX: &str = "box";
 const BALL: &str = "ball";
 
 crate::part! {
-    "place" => Place {
-        at: [f64; 3] = [0.0; 3], Kind::Place;
-        bearing: f32 = 0.0, WHOLE_TURNS;
-        pitch: f32 = 0.0, WHOLE_TURNS;
-        roll: f32 = 0.0, WHOLE_TURNS;
-        scale: f32 = 1.0, Kind::number(1e-6, 1e6, "×");
+    "place" => Place says "Where an entity stands in the world and how it is turned, relative to what it hangs from." {
+        at: [f64; 3] = [0.0; 3], Kind::Place, "Where it stands, in metres.";
+        bearing: f32 = 0.0, WHOLE_TURNS, "How far it is turned to the right seen from above, in degrees.";
+        pitch: f32 = 0.0, WHOLE_TURNS, "How far it looks up, in degrees; negative looks down.";
+        roll: f32 = 0.0, WHOLE_TURNS, "How far it leans to the right, in degrees.";
+        scale: f32 = 1.0, Kind::number(1e-6, 1e6, "×"), "How many times as large it is.";
     }
 }
 
 crate::part! {
-    "model" => Model {
-        file: String = String::new(), Kind::Text;
-        nits: f32 = 1.0, TIMES;
-        lamps: f32 = 1.0, TIMES;
-        kelvin: Option<f32> = None, LIGHT_OF_A_BODY;
+    "model" => Model says "A model from a file, drawn where the entity stands." {
+        file: String = String::new(), Kind::Text, "The model's file, found beside the scene or among the sources.";
+        nits: f32 = 1.0, TIMES, "How many times brighter what glows in it is made.";
+        lamps: f32 = 1.0, TIMES, "How many times brighter the lamps in it are made.";
+        kelvin: Option<f32> = None, LIGHT_OF_A_BODY, "The colour of the light of its lamps and bare bulbs, in kelvin; nothing keeps what the model says.";
     }
 }
 
 crate::part! {
-    "static" => Static {
-        bakes: bool = true, Kind::Flag;
+    "static" => Static says "Says a thing never moves, so its light may be kept from one frame to the next." {
+        bakes: bool = true, Kind::Flag, "Whether its light goes into what is kept of bounced light.";
     }
 }
 
 crate::part! {
-    "terrain" => Terrain {
-        heights: String = String::new(), Kind::Text;
-        across: f32 = 1000.0, Kind::number(1.0, 1e5, "m");
-        rises: f32 = 100.0, Kind::number(0.0, 1e5, "m");
+    "terrain" => Terrain says "Ground shaped by a picture of heights, standing around its entity's place." {
+        heights: String = String::new(), Kind::Text, "The picture of heights, from black for the lowest to white for the highest.";
+        across: f32 = 1000.0, Kind::number(1.0, 1e5, "m"), "How far across its longer side is, in metres.";
+        rises: f32 = 100.0, Kind::number(0.0, 1e5, "m"), "How high white stands over black, in metres.";
     }
 }
 
 crate::part! {
-    "ground" => Ground {
-        over: u32 = 0, Kind::number(0.0, 1e6, "");
-        colour: String = String::new(), Kind::Text;
-        relief: String = String::new(), Kind::Text;
-        rough: String = String::new(), Kind::Text;
-        tint: [f32; 3] = [1.0; 3], Kind::Colour;
-        roughness: f32 = 1.0, SHARE;
-        stands_out: f32 = 1.0, Kind::number(0.0, 10.0, "×");
-        repeats: f32 = 2.0, Kind::number(0.01, 1e5, "m");
-        flattest: f32 = 0.0, Kind::number(0.0, 90.0, "°");
-        steepest: f32 = 90.0, Kind::number(0.0, 90.0, "°");
-        lowest: Option<f32> = None, Kind::number(-1e5, 1e5, "m");
-        highest: Option<f32> = None, Kind::number(-1e5, 1e5, "m");
-        painted: String = String::new(), Kind::Text;
+    "ground" => Ground says "What covers a terrain, on an entity that hangs from it: the lowest one lies everywhere and the rest over it." {
+        over: u32 = 0, Kind::number(0.0, 1e6, ""), "Where it lies in the order of covers; the lowest lies everywhere.";
+        colour: String = String::new(), Kind::Text, "The picture of its colour.";
+        relief: String = String::new(), Kind::Text, "The picture of how its surface is raised and sunk.";
+        rough: String = String::new(), Kind::Text, "The picture of how rough its surface is.";
+        tint: [f32; 3] = [1.0; 3], Kind::Colour, "The colour it is multiplied by.";
+        roughness: f32 = 1.0, SHARE, "How rough it is where no picture says, from 0 to 1.";
+        stands_out: f32 = 1.0, Kind::number(0.0, 10.0, "×"), "How many times as strongly its relief shows.";
+        repeats: f32 = 2.0, Kind::number(0.01, 1e5, "m"), "How many metres across its pictures are before they repeat.";
+        flattest: f32 = 0.0, Kind::number(0.0, 90.0, "°"), "The flattest slope it lies on, in degrees.";
+        steepest: f32 = 90.0, Kind::number(0.0, 90.0, "°"), "The steepest slope it lies on, in degrees.";
+        lowest: Option<f32> = None, Kind::number(-1e5, 1e5, "m"), "The lowest height it lies at, in metres; nothing sets no least.";
+        highest: Option<f32> = None, Kind::number(-1e5, 1e5, "m"), "The highest height it lies at, in metres; nothing sets no most.";
+        painted: String = String::new(), Kind::Text, "A picture that says where it lies, white where it does and black where it does not.";
     }
 }
 
 crate::part! {
-    "strewn" => Strewn {
-        model: String = String::new(), Kind::Text;
-        a_square_metre: f32 = 1.0, Kind::number(1e-6, 1000.0, "/m²");
-        smallest: f32 = 0.8, TIMES;
-        largest: f32 = 1.2, TIMES;
-        leans: f32 = 0.0, SHARE;
-        sinks: f32 = 0.0, Kind::number(-1000.0, 1000.0, "m");
-        gathers: f32 = 0.0, Kind::number(0.0, 1e5, "m");
-        sways: f32 = 0.0, Kind::number(0.0, 100.0, "×");
-        number: u32 = 0, Kind::number(0.0, 1e9, "");
-        flattest: f32 = 0.0, Kind::number(0.0, 90.0, "°");
-        steepest: f32 = 90.0, Kind::number(0.0, 90.0, "°");
-        lowest: Option<f32> = None, Kind::number(-1e5, 1e5, "m");
-        highest: Option<f32> = None, Kind::number(-1e5, 1e5, "m");
-        painted: String = String::new(), Kind::Text;
+    "strewn" => Strewn says "Plants or stones sown over a terrain, on an entity that hangs from it: one model, many times over." {
+        model: String = String::new(), Kind::Text, "The model that is sown.";
+        a_square_metre: f32 = 1.0, Kind::number(1e-6, 1000.0, "/m²"), "How many are sown to a square metre.";
+        smallest: f32 = 0.8, TIMES, "How many times as large the smallest is.";
+        largest: f32 = 1.2, TIMES, "How many times as large the largest is.";
+        leans: f32 = 0.0, SHARE, "How far each leans with the slope under it, from 0 to 1.";
+        sinks: f32 = 0.0, Kind::number(-1000.0, 1000.0, "m"), "How far each sinks into the ground, in metres.";
+        gathers: f32 = 0.0, Kind::number(0.0, 1e5, "m"), "How many metres across the patches they grow in are; 0 spreads them evenly.";
+        sways: f32 = 0.0, Kind::number(0.0, 100.0, "×"), "How many times as strongly the wind moves them.";
+        number: u32 = 0, Kind::number(0.0, 1e9, ""), "Tells one sowing from another, so two of the same model grow differently.";
+        flattest: f32 = 0.0, Kind::number(0.0, 90.0, "°"), "The flattest slope they grow on, in degrees.";
+        steepest: f32 = 90.0, Kind::number(0.0, 90.0, "°"), "The steepest slope they grow on, in degrees.";
+        lowest: Option<f32> = None, Kind::number(-1e5, 1e5, "m"), "The lowest height they grow at, in metres; nothing sets no least.";
+        highest: Option<f32> = None, Kind::number(-1e5, 1e5, "m"), "The highest height they grow at, in metres; nothing sets no most.";
+        painted: String = String::new(), Kind::Text, "A picture that says where they grow, white where they do and black where they do not.";
     }
 }
 
 crate::part! {
-    "wind" => Wind {
-        toward: f32 = 90.0, WHOLE_TURNS;
-        speed: f32 = 4.0, Kind::number(0.0, 100.0, "m/s");
+    "wind" => Wind says "The wind of the whole scene, which raises waves, moves clouds and sways what is sown." {
+        toward: f32 = 90.0, WHOLE_TURNS, "The bearing it blows toward, in degrees.";
+        speed: f32 = 4.0, Kind::number(0.0, 100.0, "m/s"), "How fast it blows, in metres a second.";
     }
 }
 
 crate::part! {
-    "water" => Water {
-        wide: f32 = 100.0, Kind::number(0.1, 1e5, "m");
-        long: f32 = 100.0, Kind::number(0.1, 1e5, "m");
-        colour: [f32; 3] = [0.04, 0.3, 0.32], Kind::Colour;
-        clear: f32 = 8.0, Kind::number(1e-3, 1e5, "m");
-        murky: f32 = 0.06, SHARE;
-        ripples: f32 = 1.0, Kind::number(0.0, 10.0, "×");
+    "water" => Water says "A flat sheet of water, standing at its entity's place." {
+        wide: f32 = 100.0, Kind::number(0.1, 1e5, "m"), "How far it reaches across, in metres.";
+        long: f32 = 100.0, Kind::number(0.1, 1e5, "m"), "How far it reaches along, in metres.";
+        colour: [f32; 3] = [0.04, 0.3, 0.32], Kind::Colour, "The colour of the water itself.";
+        clear: f32 = 8.0, Kind::number(1e-3, 1e5, "m"), "How many metres one sees into it before it is dark.";
+        murky: f32 = 0.06, SHARE, "How much of its colour the water takes up, from 0 to 1.";
+        ripples: f32 = 1.0, Kind::number(0.0, 10.0, "×"), "How many times as high its waves are.";
     }
 }
 
 crate::part! {
-    "region" => Region {
-        reach: f32 = 200.0, Kind::number(1.0, 1e6, "m");
+    "region" => Region says "Makes what an entity holds a region of a world that is never loaded whole." {
+        reach: f32 = 200.0, Kind::number(1.0, 1e6, "m"), "How near an eye must come for it to be loaded, in metres.";
     }
 }
 
 crate::part! {
-    "lamp" => Lamp {
-        lumens: f32 = 800.0, Kind::number(0.0, 1e12, "lm");
-        kelvin: f32 = 2700.0, LIGHT_OF_A_BODY;
-        radius: f32 = 0.03, Kind::number(0.0, 1000.0, "m");
+    "lamp" => Lamp says "A light that shines from where its entity stands." {
+        lumens: f32 = 800.0, Kind::number(0.0, 1e12, "lm"), "How much light it gives, in lumens.";
+        kelvin: f32 = 2700.0, LIGHT_OF_A_BODY, "The colour of its light, in kelvin.";
+        radius: f32 = 0.03, Kind::number(0.0, 1000.0, "m"), "How large the light itself is, in metres, which softens its shadows.";
     }
 }
 
 crate::part! {
-    "spot" => Spot {
-        inner: f32 = 20.0, Kind::number(0.0, 90.0, "°");
-        outer: f32 = 40.0, Kind::number(0.0, 90.0, "°");
+    "spot" => Spot says "Makes a lamp a cone of light that shines the way its entity faces." {
+        inner: f32 = 20.0, Kind::number(0.0, 90.0, "°"), "How far from its middle the light is still at full strength, in degrees.";
+        outer: f32 = 40.0, Kind::number(0.0, 90.0, "°"), "How far from its middle the light has gone out, in degrees.";
     }
 }
 
 crate::part! {
-    "view" => View {
-        rank: u32 = 0, Kind::number(0.0, 1e6, "");
-        field: f32 = 50.0, Kind::number(1.0, 170.0, "°");
-        stops: Option<f32> = None, STOPS;
-        brighter: f32 = 0.0, STOPS;
-        white: Option<f32> = None, LIGHT_OF_A_BODY;
+    "view" => View says "An eye the scene can be seen from, facing the way its entity does." {
+        rank: u32 = 0, Kind::number(0.0, 1e6, ""), "Where it comes in the list of views; the first is where the scene opens.";
+        field: f32 = 50.0, Kind::number(1.0, 170.0, "°"), "How wide it sees from top to bottom, in degrees.";
+        stops: Option<f32> = None, STOPS, "A fixed exposure in stops; nothing meters the light.";
+        brighter: f32 = 0.0, STOPS, "How many stops brighter than metered the picture is made.";
+        white: Option<f32> = None, LIGHT_OF_A_BODY, "The colour of the light the eye is used to, in kelvin; nothing leaves it to the scene.";
     }
 }
 
 crate::part! {
-    "sky" => Sky {
-        sun_height: f32 = 50.0, Kind::number(-90.0, 90.0, "°");
-        sun_bearing: f32 = 0.0, WHOLE_TURNS;
-        sun_across: f32 = 0.53, Kind::number(0.0, 90.0, "°");
-        lux: f32 = 128_000.0, Kind::number(0.0, 1e12, "lx");
-        kelvin: f32 = 5772.0, LIGHT_OF_A_BODY;
-        haze: f32 = 1.0, Kind::number(0.0, 100.0, "×");
-        ground: f32 = 0.3, SHARE;
-        above_the_sea: f64 = 200.0, Kind::number(-1e5, 1e5, "m");
-        moon_height: Option<f32> = None, Kind::number(-90.0, 90.0, "°");
-        moon_bearing: f32 = 0.0, WHOLE_TURNS;
-        moon_across: f32 = 0.52, Kind::number(0.0, 90.0, "°");
-        stars: f32 = 0.0, TIMES;
-        stars_bearing: f32 = 0.0, WHOLE_TURNS;
+    "sky" => Sky says "The sky of the scene: its sun, moon and stars, and the air they are seen through." {
+        sun_height: f32 = 50.0, Kind::number(-90.0, 90.0, "°"), "How high the sun stands, in degrees.";
+        sun_bearing: f32 = 0.0, WHOLE_TURNS, "The bearing the sun stands at, in degrees.";
+        sun_across: f32 = 0.53, Kind::number(0.0, 90.0, "°"), "How wide the sun looks, in degrees.";
+        lux: f32 = 128_000.0, Kind::number(0.0, 1e12, "lx"), "How much light the sun gives at the top of the air, in lux.";
+        kelvin: f32 = 5772.0, LIGHT_OF_A_BODY, "The colour of the sun's light, in kelvin.";
+        haze: f32 = 1.0, Kind::number(0.0, 100.0, "×"), "How many times as hazy the air is.";
+        ground: f32 = 0.3, SHARE, "How much of the light that falls on the ground it gives back, from 0 to 1.";
+        above_the_sea: f64 = 200.0, Kind::number(-1e5, 1e5, "m"), "How high the scene's zero is above the sea, in metres.";
+        moon_height: Option<f32> = None, Kind::number(-90.0, 90.0, "°"), "How high the moon stands, in degrees; nothing sets no moon.";
+        moon_bearing: f32 = 0.0, WHOLE_TURNS, "The bearing the moon stands at, in degrees.";
+        moon_across: f32 = 0.52, Kind::number(0.0, 90.0, "°"), "How wide the moon looks, in degrees.";
+        stars: f32 = 0.0, TIMES, "How many times as bright the stars are; 0 is none.";
+        stars_bearing: f32 = 0.0, WHOLE_TURNS, "How far the stars are turned about what is straight up, in degrees.";
     }
 }
 
 crate::part! {
-    "fog" => Fog {
-        visibility: f32 = 1000.0, Kind::number(0.1, 1e6, "m");
-        colour: [f32; 3] = [0.99; 3], Kind::Colour;
-        forward: f32 = 0.7, Kind::number(-0.95, 0.95, "");
-        level: f64 = 0.0, Kind::number(-1e7, 1e7, "m");
-        thins_over: f32 = 30.0, Kind::number(0.01, 1e6, "m");
+    "fog" => Fog says "Fog over the whole scene, up to a height." {
+        visibility: f32 = 1000.0, Kind::number(0.1, 1e6, "m"), "How far one sees in it, in metres.";
+        colour: [f32; 3] = [0.99; 3], Kind::Colour, "What colour of the light it meets it gives back.";
+        forward: f32 = 0.7, Kind::number(-0.95, 0.95, ""), "How much of that light goes on ahead, from -0.95 to 0.95.";
+        level: f64 = 0.0, Kind::number(-1e7, 1e7, "m"), "The height it is full up to, in metres.";
+        thins_over: f32 = 30.0, Kind::number(0.01, 1e6, "m"), "How many metres above its level it falls to a third.";
     }
 }
 
 crate::part! {
-    "clouds" => Clouds {
-        covers: f32 = 0.4, SHARE;
-        level: f64 = 1500.0, Kind::number(-1e5, 1e5, "m");
-        thick: f32 = 800.0, Kind::number(1.0, 2e4, "m");
-        visibility: f32 = 80.0, Kind::number(1.0, 1e6, "m");
-        across: f32 = 2500.0, Kind::number(10.0, 1e6, "m");
-        pattern: u32 = 0, Kind::number(0.0, 1e6, "");
+    "clouds" => Clouds says "A layer of clouds over the whole scene, carried by its wind." {
+        covers: f32 = 0.4, SHARE, "How much of the sky they cover, from 0 to 1.";
+        level: f64 = 1500.0, Kind::number(-1e5, 1e5, "m"), "How high their base is above the sea, in metres.";
+        thick: f32 = 800.0, Kind::number(1.0, 2e4, "m"), "How thick the layer is, in metres.";
+        visibility: f32 = 80.0, Kind::number(1.0, 1e6, "m"), "How far one sees within them, in metres.";
+        across: f32 = 2500.0, Kind::number(10.0, 1e6, "m"), "How far across a cloud is, in metres.";
+        pattern: u32 = 0, Kind::number(0.0, 1e6, ""), "Tells one sky from another.";
     }
 }
 
 crate::part! {
-    "murk" => Murk {
-        shape: String = BOX.to_owned(), Kind::OneOf(&[BOX, BALL]);
-        size: [f64; 3] = [4.0; 3], Kind::Size;
-        visibility: f32 = 10.0, Kind::number(0.1, 1e6, "m");
-        colour: [f32; 3] = [0.95; 3], Kind::Colour;
-        forward: f32 = 0.7, Kind::number(-0.95, 0.95, "");
-        thins_over: f32 = 0.5, Kind::number(0.0, 1e6, "m");
+    "murk" => Murk says "Fog in a place of its own, turning, moving and growing with its entity." {
+        shape: String = BOX.to_owned(), Kind::OneOf(&[BOX, BALL]), "Whether it is a box or a ball.";
+        size: [f64; 3] = [4.0; 3], Kind::Size, "How large it is along each side, in metres.";
+        visibility: f32 = 10.0, Kind::number(0.1, 1e6, "m"), "How far one sees in it, in metres.";
+        colour: [f32; 3] = [0.95; 3], Kind::Colour, "What colour of the light it meets it gives back.";
+        forward: f32 = 0.7, Kind::number(-0.95, 0.95, ""), "How much of that light goes on ahead, from -0.95 to 0.95.";
+        thins_over: f32 = 0.5, Kind::number(0.0, 1e6, "m"), "How many metres at its edges it thins over.";
     }
 }
 
@@ -188,53 +188,53 @@ impl Murk {
 }
 
 crate::part! {
-    "flat" => Flat {
-        high: f32 = 10.0, Kind::number(0.01, 1e5, "m");
+    "flat" => Flat says "Makes a scene flat: every view looks straight down and sprites and tilemaps stand in it." {
+        high: f32 = 10.0, Kind::number(0.01, 1e5, "m"), "How many metres a view shows from bottom to top.";
     }
 }
 
 crate::part! {
-    "sprite" => Sprite {
-        picture: String = String::new(), Kind::Text;
-        normals: String = String::new(), Kind::Text;
-        glow: String = String::new(), Kind::Text;
-        nits: f32 = 0.0, NITS;
-        wide: Option<f32> = None, Kind::number(1e-3, 1e5, "m");
-        high: Option<f32> = None, Kind::number(1e-3, 1e5, "m");
-        pivot_across: f32 = 0.5, SHARE;
-        pivot_up: f32 = 0.5, SHARE;
-        flips_across: bool = false, Kind::Flag;
-        flips_up: bool = false, Kind::Flag;
-        tint: [f32; 3] = [1.0; 3], Kind::Colour;
-        layer: i32 = 0, LAYERS;
-        nearest: bool = false, Kind::Flag;
-        columns: u32 = 1, FRAMES_A_SIDE;
-        rows: u32 = 1, FRAMES_A_SIDE;
-        frame: u32 = 0, FRAME;
+    "sprite" => Sprite says "A picture standing in a flat scene, lit like anything else." {
+        picture: String = String::new(), Kind::Text, "The picture's file.";
+        normals: String = String::new(), Kind::Text, "The file of a picture of which way its surface faces, for lighting.";
+        glow: String = String::new(), Kind::Text, "The file of a picture of what glows in it.";
+        nits: f32 = 0.0, NITS, "How brightly what glows shines.";
+        wide: Option<f32> = None, Kind::number(1e-3, 1e5, "m"), "How wide it is, in metres; nothing follows the picture.";
+        high: Option<f32> = None, Kind::number(1e-3, 1e5, "m"), "How high it is, in metres; nothing follows the picture.";
+        pivot_across: f32 = 0.5, SHARE, "Where across it stands on its place, from 0 at the left to 1 at the right.";
+        pivot_up: f32 = 0.5, SHARE, "Where up it stands on its place, from 0 at the bottom to 1 at the top.";
+        flips_across: bool = false, Kind::Flag, "Whether it is mirrored from left to right.";
+        flips_up: bool = false, Kind::Flag, "Whether it is mirrored from top to bottom.";
+        tint: [f32; 3] = [1.0; 3], Kind::Colour, "The colour it is multiplied by.";
+        layer: i32 = 0, LAYERS, "Which is drawn before which; a higher layer is nearer.";
+        nearest: bool = false, Kind::Flag, "Whether each texel shows as a flat square, as pixel art does.";
+        columns: u32 = 1, FRAMES_A_SIDE, "How many frames the picture is cut into across.";
+        rows: u32 = 1, FRAMES_A_SIDE, "How many frames the picture is cut into down.";
+        frame: u32 = 0, FRAME, "Which frame of the sheet it shows, counted along the rows.";
     }
 }
 
 crate::part! {
-    "flipbook" => Flipbook {
-        clips: String = String::new(), Kind::Text;
-        clip: String = String::new(), Kind::Text;
-        plays: bool = true, Kind::Flag;
-        seconds: f32 = 0.0, Kind::number(0.0, 1e6, "s");
-        next: String = String::new(), Kind::Text;
+    "flipbook" => Flipbook says "Plays clips of the sheet of the sprite beside it." {
+        clips: String = String::new(), Kind::Text, "The clips, a line each: a name, its frames, its rate, and once where it does not loop.";
+        clip: String = String::new(), Kind::Text, "The clip that is playing.";
+        plays: bool = true, Kind::Flag, "Whether it is playing.";
+        seconds: f32 = 0.0, Kind::number(0.0, 1e6, "s"), "How far into the clip it is, in seconds.";
+        next: String = String::new(), Kind::Text, "The clip that follows where this one ends; nothing goes on with it.";
     }
 }
 
 crate::part! {
-    "tilemap" => Tilemap {
-        tileset: String = String::new(), Kind::Text;
-        normals: String = String::new(), Kind::Text;
-        glow: String = String::new(), Kind::Text;
-        nits: f32 = 0.0, NITS;
-        pixels: u32 = 16, Kind::number(1.0, 4096.0, "px");
-        metres: f32 = 1.0, Kind::number(1e-3, 1e4, "m");
-        tiles: String = String::new(), Kind::Text;
-        tint: [f32; 3] = [1.0; 3], Kind::Colour;
-        layer: i32 = 0, LAYERS;
-        nearest: bool = false, Kind::Flag;
+    "tilemap" => Tilemap says "A grid of tiles cut from one picture, in a flat scene." {
+        tileset: String = String::new(), Kind::Text, "The picture the tiles are cut from.";
+        normals: String = String::new(), Kind::Text, "The file of a picture of which way each tile faces, for lighting.";
+        glow: String = String::new(), Kind::Text, "The file of a picture of what glows.";
+        nits: f32 = 0.0, NITS, "How brightly what glows shines.";
+        pixels: u32 = 16, Kind::number(1.0, 4096.0, "px"), "How many pixels a tile is across in the picture.";
+        metres: f32 = 1.0, Kind::number(1e-3, 1e4, "m"), "How far across a tile is, in metres.";
+        tiles: String = String::new(), Kind::Text, "The grid as text, a row a line from the top: the number of a tile counted along the set, or . for none.";
+        tint: [f32; 3] = [1.0; 3], Kind::Colour, "The colour it is multiplied by.";
+        layer: i32 = 0, LAYERS, "Which is drawn before which; a higher layer is nearer.";
+        nearest: bool = false, Kind::Flag, "Whether each texel shows as a flat square, as pixel art does.";
     }
 }

@@ -339,6 +339,24 @@ fn the_definitions_hold_every_verb_hook_handle_part_and_field() {
 }
 
 #[test]
+fn the_definitions_say_what_every_part_and_field_is_for() {
+    let scripting = scripting();
+    let written = scripting.definitions();
+
+    for part in scripting
+        .parts
+        .iter()
+        .filter(|part| is_reached_by_a_dot(part.name))
+    {
+        assert!(written.contains(part.says), "{}", part.name);
+
+        for field in part.fields {
+            assert!(written.contains(field.says), "{}.{}", part.name, field.name);
+        }
+    }
+}
+
+#[test]
 fn what_rhai_keeps_for_itself_is_left_out_and_a_wrong_definition_is_caught() {
     let scripting = scripting();
 

@@ -25,132 +25,132 @@ const GAITS_STAND_AT_X_AND_Y: Step = |mut table| {
 };
 
 laurus_scene::part! {
-    "motion" => Motion {
-        clip: String = String::new(), Kind::Text;
-        plays: bool = true, Kind::Flag;
-        loops: bool = true, Kind::Flag;
-        pace: f32 = 1.0, Kind::number(-100.0, 100.0, "×");
-        seconds: f32 = 0.0, Kind::number(0.0, 1e6, "s");
-        blends_over: f32 = 0.2, Kind::number(0.0, 60.0, "s");
-        next: String = String::new(), Kind::Text;
-        along: f32 = 0.0, A_FIGURE;
-        across: f32 = 0.0, A_FIGURE;
-        carries: String = String::new(), Kind::Text;
-        clips_of: String = String::new(), Kind::Text;
-        state: String = String::new(), Kind::Text;
+    "motion" => Motion says "Plays a clip of the model beside it, blending from one to the next." {
+        clip: String = String::new(), Kind::Text, "The clip that is playing, by its name.";
+        plays: bool = true, Kind::Flag, "Whether it is playing; a clip that does not loop sets it back when it ends.";
+        loops: bool = true, Kind::Flag, "Whether the clip begins again when it ends.";
+        pace: f32 = 1.0, Kind::number(-100.0, 100.0, "×"), "How many times as fast it plays; below nothing it plays backwards.";
+        seconds: f32 = 0.0, Kind::number(0.0, 1e6, "s"), "Where in the clip it is, in seconds.";
+        blends_over: f32 = 0.2, Kind::number(0.0, 60.0, "s"), "How many seconds another clip takes to fade in over it.";
+        next: String = String::new(), Kind::Text, "The clip that follows when this one ends; nothing leaves it ended.";
+        along: f32 = 0.0, A_FIGURE, "How fast it is asked to go along the way it faces, for gaits placed by it.";
+        across: f32 = 0.0, A_FIGURE, "How fast it is asked to go across the way it faces, for gaits placed by it.";
+        carries: String = String::new(), Kind::Text, "The joint whose way over the ground moves the entity.";
+        clips_of: String = String::new(), Kind::Text, "The file of another model whose clips this skeleton wears.";
+        state: String = String::new(), Kind::Text, "Where it is in a graph of states, the names of states with a slash between.";
     }
 }
 
 laurus_scene::part! {
-    "over" => Over {
-        rank: i32 = 0, A_RANK;
-        joint: String = String::new(), Kind::Text;
-        adds: bool = false, Kind::Flag;
-        from: String = String::new(), Kind::Text;
-        share: f32 = 1.0, A_SHARE;
-        fades_over: f32 = 0.0, SECONDS;
-        leaves: bool = false, Kind::Flag;
+    "over" => Over says "Lays the clip of the motion beside it over the model's own, from a joint outward." {
+        rank: i32 = 0, A_RANK, "Where it comes among the layers; the lowest is laid first.";
+        joint: String = String::new(), Kind::Text, "The joint it is laid from outward; nothing lays it over the whole model.";
+        adds: bool = false, Kind::Flag, "Whether it adds what its clip changes instead of taking its place.";
+        from: String = String::new(), Kind::Text, "The clip whose first moment it measures what it adds from; nothing uses its own.";
+        share: f32 = 1.0, A_SHARE, "How much of it is laid over, from 0 to 1.";
+        fades_over: f32 = 0.0, SECONDS, "How many seconds it fades in and out over.";
+        leaves: bool = false, Kind::Flag, "Whether its entity is taken away once its motion stops.";
     }
 }
 
 laurus_scene::part! {
-    "gait" => Gait {
-        of: String = String::new(), Kind::Text;
-        clip: String = String::new(), Kind::Text;
-        x: f32 = 0.0, A_FIGURE;
-        y: f32 = 0.0, A_FIGURE;
+    "gait" => Gait says "Gives a clip its place in a blend space, so a motion that names it plays it by how fast it is asked to go." {
+        of: String = String::new(), Kind::Text, "The name the gaits of one blend share, which a motion's clip names to play them.";
+        clip: String = String::new(), Kind::Text, "The clip it plays, by its name.";
+        x: f32 = 0.0, A_FIGURE, "Where it stands along the first value of its space.";
+        y: f32 = 0.0, A_FIGURE, "Where it stands along the second value of its space.";
     },
     steps: &[GAITS_STAND_AT_X_AND_Y]
 }
 
 laurus_scene::part! {
-    "space" => Space {
-        name: String = String::new(), Kind::Text;
-        x: String = ALONG.to_owned(), Kind::Text;
-        y: String = ACROSS.to_owned(), Kind::Text;
+    "space" => Space says "Names the values the gaits of a clip are placed over." {
+        name: String = String::new(), Kind::Text, "The name its gaits share.";
+        x: String = ALONG.to_owned(), Kind::Text, "The value of its first axis.";
+        y: String = ACROSS.to_owned(), Kind::Text, "The value of its second axis; nothing makes it a line.";
     }
 }
 
 laurus_scene::part! {
-    "state" => State {
-        of: String = String::new(), Kind::Text;
-        name: String = String::new(), Kind::Text;
-        plays: String = String::new(), Kind::Text;
-        begins: bool = false, Kind::Flag;
-        pace: f32 = 1.0, Kind::number(-100.0, 100.0, "×");
-        loops: bool = true, Kind::Flag;
-        x: Option<f32> = None, A_FIGURE;
-        y: Option<f32> = None, A_FIGURE;
+    "state" => State says "A state of a graph of motion, which plays a clip, a space or another graph." {
+        of: String = String::new(), Kind::Text, "The name of the graph it belongs to, which a motion's clip names to play it.";
+        name: String = String::new(), Kind::Text, "The name it is known by within the graph.";
+        plays: String = String::new(), Kind::Text, "What it plays: a clip, a space or another graph, by name.";
+        begins: bool = false, Kind::Flag, "Whether the graph begins in it.";
+        pace: f32 = 1.0, Kind::number(-100.0, 100.0, "×"), "How many times as fast it plays; below nothing it plays backwards.";
+        loops: bool = true, Kind::Flag, "Whether what it plays begins again when it ends.";
+        x: Option<f32> = None, A_FIGURE, "Where the editor draws its box across; no game reads it.";
+        y: Option<f32> = None, A_FIGURE, "Where the editor draws its box down; no game reads it.";
     }
 }
 
 laurus_scene::part! {
-    "way" => Way {
-        of: String = String::new(), Kind::Text;
-        from: String = String::new(), Kind::Text;
-        to: String = String::new(), Kind::Text;
-        when: String = String::new(), Kind::Text;
-        ended: bool = false, Kind::Flag;
-        marked: String = String::new(), Kind::Text;
-        over: f32 = 0.2, SECONDS;
-        fades: bool = false, Kind::Flag;
-        in_step: bool = false, Kind::Flag;
-        rank: i32 = 0, A_RANK;
+    "way" => Way says "Leads from one state of a graph to another when its condition holds." {
+        of: String = String::new(), Kind::Text, "The name of the graph it belongs to.";
+        from: String = String::new(), Kind::Text, "The state it leads from, by name; nothing leads from any state but the one it leads to.";
+        to: String = String::new(), Kind::Text, "The state it leads to.";
+        when: String = String::new(), Kind::Text, "The condition: names of values, not, and numbers compared, joined by and; nothing always holds.";
+        ended: bool = false, Kind::Flag, "Whether it waits for the clip to end.";
+        marked: String = String::new(), Kind::Text, "A word a mark must tell for it to be taken.";
+        over: f32 = 0.2, SECONDS, "How many seconds the switch is eased over.";
+        fades: bool = false, Kind::Flag, "Whether both clips blend over its time and not by an offset laid on the new one.";
+        in_step: bool = false, Kind::Flag, "Whether the new clip starts where the marks of the old one were.";
+        rank: i32 = 0, A_RANK, "Where it comes among the ways from one state; the lowest first.";
     }
 }
 
 laurus_scene::part! {
-    "value" => Value {
-        name: String = String::new(), Kind::Text;
-        is: String = NUMBER.to_owned(), Kind::OneOf(&VALUES);
-        number: f32 = 0.0, A_FIGURE;
-        set: bool = false, Kind::Flag;
+    "value" => Value says "A number, a flag or a trigger a graph of motion goes by." {
+        name: String = String::new(), Kind::Text, "The name it is known by.";
+        is: String = NUMBER.to_owned(), Kind::OneOf(&VALUES), "What it is: a number, a flag or a trigger.";
+        number: f32 = 0.0, A_FIGURE, "The number it holds.";
+        set: bool = false, Kind::Flag, "Whether the flag is up or the trigger is waiting to be taken back.";
     }
 }
 
 laurus_scene::part! {
-    "gaze" => Gaze {
-        joint: String = String::new(), Kind::Text;
-        at: String = String::new(), Kind::Entity;
-        ahead: [f64; 3] = [0.0, 0.0, 1.0], Kind::Place;
-        most: f32 = 70.0, Kind::number(0.0, 180.0, "°");
-        share: f32 = 1.0, A_SHARE;
-        eases_over: f32 = 0.2, Kind::number(0.0, 60.0, "s");
+    "gaze" => Gaze says "Turns a joint to see where its own entity stands, or the one it names." {
+        joint: String = String::new(), Kind::Text, "The joint that turns.";
+        at: String = String::new(), Kind::Entity, "The entity it looks at; nothing looks at its own.";
+        ahead: [f64; 3] = [0.0, 0.0, 1.0], Kind::Place, "The way the joint faces in the model at rest.";
+        most: f32 = 70.0, Kind::number(0.0, 180.0, "°"), "How far it turns from where the clips have it, in degrees.";
+        share: f32 = 1.0, A_SHARE, "How much of the way it turns, from 0 to 1.";
+        eases_over: f32 = 0.2, Kind::number(0.0, 60.0, "s"), "How many seconds it takes to turn to a new place.";
     }
 }
 
 laurus_scene::part! {
-    "reach" => Reach {
-        joint: String = String::new(), Kind::Text;
-        at: String = String::new(), Kind::Entity;
-        turns: bool = false, Kind::Flag;
-        share: f32 = 1.0, A_SHARE;
+    "reach" => Reach says "Puts a joint where its own entity stands, or the one it names, by bending the two above it." {
+        joint: String = String::new(), Kind::Text, "The joint that reaches.";
+        at: String = String::new(), Kind::Entity, "The entity it reaches for; nothing reaches for its own.";
+        turns: bool = false, Kind::Flag, "Whether the joint turns with what it reaches for.";
+        share: f32 = 1.0, A_SHARE, "How much of the way it reaches, from 0 to 1.";
     }
 }
 
 laurus_scene::part! {
-    "foot" => Foot {
-        joint: String = String::new(), Kind::Text;
-        hips: String = String::new(), Kind::Text;
-        height: Option<f32> = None, METRES;
-        lifted_by: f32 = 0.12, METRES;
-        farthest: f32 = 0.4, METRES;
-        most: f32 = 35.0, Kind::number(0.0, 80.0, "°");
-        share: f32 = 1.0, A_SHARE;
-        eases_over: f32 = 0.25, Kind::number(0.0, 60.0, "s");
+    "foot" => Foot says "Puts a foot on the ground under it, bending the leg and turning the sole to the slope." {
+        joint: String = String::new(), Kind::Text, "The joint at the ankle.";
+        hips: String = String::new(), Kind::Text, "The joint of the hips, where it is not the nearest above every leg.";
+        height: Option<f32> = None, METRES, "How high the ankle is, in metres, where the skeleton does not rest on its feet.";
+        lifted_by: f32 = 0.12, METRES, "How far the ankle is lifted over its place to count as off the ground, in metres.";
+        farthest: f32 = 0.4, METRES, "How far the ankle is let reach for the ground, in metres.";
+        most: f32 = 35.0, Kind::number(0.0, 80.0, "°"), "How far the sole is turned to the slope, in degrees.";
+        share: f32 = 1.0, A_SHARE, "How much of the way it reaches the ground, from 0 to 1.";
+        eases_over: f32 = 0.25, Kind::number(0.0, 60.0, "s"), "How many seconds it takes to go to a new ground.";
     }
 }
 
 laurus_scene::part! {
-    "grip" => Grip {
-        joint: String = String::new(), Kind::Text;
+    "grip" => Grip says "Puts its entity where a joint of its parent's model is, every frame." {
+        joint: String = String::new(), Kind::Text, "The joint it follows.";
     }
 }
 
 laurus_scene::part! {
-    "mark" => Mark {
-        clip: String = String::new(), Kind::Text;
-        seconds: f32 = 0.0, Kind::number(0.0, 1e6, "s");
-        tells: String = String::new(), Kind::Text;
+    "mark" => Mark says "A moment of a clip, which tells its entity and what it hangs from a word when it comes by." {
+        clip: String = String::new(), Kind::Text, "The clip it is of; nothing is any clip.";
+        seconds: f32 = 0.0, Kind::number(0.0, 1e6, "s"), "Where in the clip it is, in seconds.";
+        tells: String = String::new(), Kind::Text, "The word it tells.";
     }
 }

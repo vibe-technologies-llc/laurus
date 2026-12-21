@@ -36,14 +36,14 @@ const SECONDS_FOR_EYES_TO_FOLLOW: f32 = 0.08;
 const METRES_NOT_SEEN: f32 = 1e-3;
 
 scene::part! {
-    "person" => Person {
-        pace: f32 = 1.5, Kind::number(0.0, 100.0, "m/s");
-        hurry: f32 = 3.0, Kind::number(1.0, 100.0, "×");
-        leap: f32 = 0.45, Kind::number(0.0, 100.0, "m");
-        creep: f32 = 0.5, Kind::number(0.0, 1.0, "×");
-        crouch_stays: bool = false, Kind::Flag;
-        lowered: f32 = 0.0, Kind::number(0.0, 1000.0, "m");
-        is_played: bool = false, Kind::Flag;
+    "person" => Person says "Makes a walker someone a person can be, with a view somewhere below for eyes." {
+        pace: f32 = 1.5, Kind::number(0.0, 100.0, "m/s"), "How fast they walk, in metres a second.";
+        hurry: f32 = 3.0, Kind::number(1.0, 100.0, "×"), "How many times as fast they go when they hurry.";
+        leap: f32 = 0.45, Kind::number(0.0, 100.0, "m"), "How high they leap, in metres.";
+        creep: f32 = 0.5, Kind::number(0.0, 1.0, "×"), "How much of the pace they go at crouched.";
+        crouch_stays: bool = false, Kind::Flag, "Whether one press of the key crouches until the next.";
+        lowered: f32 = 0.0, Kind::number(0.0, 1000.0, "m"), "How far their eyes are lowered, in metres, which a save keeps.";
+        is_played: bool = false, Kind::Flag, "Whether the person plays them as the scene begins.";
     }
 }
 

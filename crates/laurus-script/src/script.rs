@@ -23,9 +23,11 @@ fn is_finite(value: &Value) -> bool {
 
 impl Part for Script {
     const NAME: &'static str = "script";
+    const SAYS: &'static str = "The script an entity runs: the file it is written in, and beside it the variables the script keeps, which the scene may start at other values.";
     const FIELDS: &'static [Field] = &[Field {
         name: FILE,
         kind: Kind::Text,
+        says: "The script file to run, found beside the scene or among the sources.",
         may_be_nothing: false,
     }];
     const STEPS: &'static [Step] = &[];

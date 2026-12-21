@@ -853,8 +853,8 @@ mod tests {
     #[test]
     fn a_plugin_is_refused_a_part_by_a_name_the_engine_has() {
         laurus_scene::part! {
-            "rail" => OfAFence {
-                planks: f32 = 2.0, Kind::number(1.0, 9.0, "");
+            "rail" => OfAFence says "A fence, for the tests of what a plugin may declare." {
+                planks: f32 = 2.0, Kind::number(1.0, 9.0, ""), "How many planks it has.";
             }
         }
 

@@ -42,10 +42,10 @@ const WHOLE: &str = r#"
 "#;
 
 crate::part! {
-    "door" => Door {
-        width: f32 = 0.9, Kind::number(0.1, 10.0, "m");
-        hung: String = "left".to_owned(), Kind::OneOf(&["left", "right"]);
-        open: bool = false, Kind::Flag;
+    "door" => Door says "A door, for the tests of what a part is." {
+        width: f32 = 0.9, Kind::number(0.1, 10.0, "m"), "How wide it is, in metres.";
+        hung: String = "left".to_owned(), Kind::OneOf(&["left", "right"]), "Which side its hinges are on.";
+        open: bool = false, Kind::Flag, "Whether it is open.";
     },
     steps: &[
         |mut table| {

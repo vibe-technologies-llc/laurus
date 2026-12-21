@@ -225,13 +225,6 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   predicted and put right on the one who joined, only what lies near a player told to them, and changes written as
   binary rather than text.
 
-## Scripting
-
-- [S] **Words for every part and field** in what a script can reach (`script.md`): `part!` says no line of what a part
-  or a field is for, so the reference and the definitions give a field its kind and range alone. And a function the
-  script crate gives a handle is declared beside it by hand: an example proves each declared one is there, but nothing
-  yet fails one that is given and never declared.
-
 ## Animation
 
 - [L] **Motion matching**, choosing the next moment of a library of clips by what the body does and is asked to do.

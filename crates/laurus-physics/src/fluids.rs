@@ -22,10 +22,10 @@ const SIDES: [f64; 2] = [-0.5, 0.5];
 const PARTS: f64 = 8.0;
 
 laurus_scene::part! {
-    "fluid" => Fluid {
-        density: f32 = WATER, Kind::number(0.0, 1e5, "kg/m³");
-        speed: f32 = 0.0, Kind::number(-1000.0, 1000.0, "m/s");
-        drags: f32 = 1.0, Kind::number(0.0, 1000.0, "×");
+    "fluid" => Fluid says "Makes the shape of the solid beside it water or wind, which lifts and holds back what is in it." {
+        density: f32 = WATER, Kind::number(0.0, 1e5, "kg/m³"), "How heavy it is for its size, in kilograms a cubic metre; water is 1000 and air about 1.";
+        speed: f32 = 0.0, Kind::number(-1000.0, 1000.0, "m/s"), "How fast it flows the way its entity faces, in metres a second.";
+        drags: f32 = 1.0, Kind::number(0.0, 1000.0, "×"), "How many times as strongly it holds back what moves through it.";
     }
 }
 

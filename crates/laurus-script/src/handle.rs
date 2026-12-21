@@ -1,3 +1,6 @@
+#[cfg(test)]
+mod tests;
+
 use crate::verb::{Gives, Takes};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -27,6 +30,7 @@ pub struct Handle {
 }
 
 const OTHER: (&str, Takes) = ("other", Takes::Vector);
+const OTHER_ENTITY: (&str, Takes) = ("other", Takes::Entity);
 const BY: &[(&str, Takes)] = &[("by", Takes::Number)];
 const TO: &[(&str, Takes)] = &[("to", Takes::Number)];
 
@@ -65,6 +69,22 @@ const ENTITY: Handle = Handle {
             gives: Gives::List(&Gives::Entity),
             says: "What hangs from it.",
             example: "for child in me.children {\n    print(child.id);\n}",
+        },
+        Member {
+            name: "==",
+            way: Way::Operator,
+            takes: &[OTHER_ENTITY],
+            gives: Gives::Flag,
+            says: "Whether two handles are the same entity.",
+            example: "let is_gate = me == find(\"door\");",
+        },
+        Member {
+            name: "!=",
+            way: Way::Operator,
+            takes: &[OTHER_ENTITY],
+            gives: Gives::Flag,
+            says: "Whether two handles are not the same entity.",
+            example: "let is_other = me != find(\"door\");",
         },
     ],
 };

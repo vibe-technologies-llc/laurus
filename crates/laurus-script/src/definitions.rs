@@ -213,14 +213,19 @@ fn part_written(text: &mut String, part: &Registered) {
     }
 
     let kind = type_of_part(part);
-    let fields: Vec<String> = part.fields.iter().map(ToString::to_string).collect();
+    let fields: Vec<String> = part
+        .fields
+        .iter()
+        .map(|field| format!("{field}. {}", field.says))
+        .collect();
 
     doc(
         text,
         "",
         &format!(
-            "The part {} of an entity.\n\n{}",
+            "The part {} of an entity. {}\n\n{}",
             part.name,
+            part.says,
             fields.join("\n")
         ),
         Some(&part_example(part)),
@@ -247,7 +252,7 @@ fn part_written(text: &mut String, part: &Registered) {
     {
         let nothing = if field.may_be_nothing { " | ()" } else { "" };
 
-        doc(text, "", &field.to_string(), None);
+        doc(text, "", &format!("{}\n\n{}", field.says, field), None);
         writeln!(
             text,
             "fn get {}(part: {kind}) -> {}{nothing};",
