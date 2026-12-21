@@ -5,6 +5,7 @@ mod crouching;
 mod fluids;
 mod joints;
 mod motors;
+mod still;
 mod swimming;
 mod swinging;
 mod telling;

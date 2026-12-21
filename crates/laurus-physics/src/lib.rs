@@ -14,6 +14,7 @@ mod resting;
 mod sorting;
 mod sounds;
 mod steps;
+mod still;
 mod thickets;
 mod underfoot;
 mod vehicles;
@@ -30,6 +31,7 @@ pub use crate::{
     physics::{Met, Moving, Past, Physics, Touches, would_meet},
     sounds::Sounds,
     steps::{bodies_move, bodies_take_their_places},
+    still::Felt,
     thickets::{Grows, Stem, Thicket, thickets_stand},
     underfoot::{ground_under, who_walks},
     vehicles::{

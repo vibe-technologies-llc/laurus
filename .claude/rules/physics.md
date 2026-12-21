@@ -189,6 +189,14 @@ it (`thickets.rs`, `plants.md`).
   drawn, so nothing is stored or sent. All of them are the one entity, which is what is met and touched.
 - Such an entity is no solid of its own: `bodies_take_their_places` passes it by.
 
+## What stands still
+
+`still.rs` answers what the navigation lays its mesh from, and reads the physics without changing it:
+`Physics::still_felt` gives the triangles of every solid in a box that has no body or a fixed one, is no sensor, meets
+the layers asked and is not strewn, marked `Felt::is_filled` where it has an inside, and `Physics::still_as_it_was`
+signs the same set by handle, pose and shape, so what changed there is seen without the triangles
+(`what_stands_still_is_felt_whole_and_what_moves_is_not`, `navigation.md`).
+
 ## The walk
 
 `walking.rs` and `around.rs` are our own, over rapier's broad phase only. Rapier's controller was

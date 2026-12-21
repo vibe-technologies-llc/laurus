@@ -71,6 +71,12 @@ struct Near {
     reach: f64,
 }
 
+impl Thickets {
+    pub(crate) fn holds(&self, entity: Entity) -> bool {
+        self.0.contains_key(&entity)
+    }
+}
+
 impl Thicket {
     pub fn is_of(&self, grows: &Arc<dyn Grows>) -> bool {
         Arc::ptr_eq(&self.0, grows)
