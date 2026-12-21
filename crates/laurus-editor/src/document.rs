@@ -8,7 +8,10 @@ use std::{
     hash::{DefaultHasher, Hash, Hasher},
     mem,
     path::{Path, PathBuf},
-    sync::Arc,
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+    },
 };
 
 use laurus_asset::Heights;
@@ -25,6 +28,8 @@ use self::{
     pictures::{Pictures, Sides},
 };
 use crate::error::{Error, Result};
+
+static SERIALS: AtomicU64 = AtomicU64::new(1);
 
 const MOST_DEEDS: usize = 1000;
 const MOST_BYTES_OF_PICTURES_REMEMBERED: usize = 256 << 20;
@@ -93,6 +98,7 @@ pub struct Stood {
 }
 
 pub struct Document {
+    serial: u64,
     path: PathBuf,
     prefabs: PrefabFiles,
     registry: Registry,
@@ -248,6 +254,7 @@ impl Deed {
 impl Document {
     pub fn of(path: &Path, scene: Scene, prefabs: PrefabFiles, registry: Registry) -> Self {
         Self {
+            serial: SERIALS.fetch_add(1, Ordering::Relaxed),
             path: path.to_owned(),
             prefabs,
             registry,
@@ -270,6 +277,10 @@ impl Document {
             to_save_again: false,
             path_before_saving_as: None,
         }
+    }
+
+    pub const fn serial(&self) -> u64 {
+        self.serial
     }
 
     pub const fn revision(&self) -> u64 {

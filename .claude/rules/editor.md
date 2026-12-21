@@ -323,7 +323,11 @@ colour of its own: rank is told by lightness, weight and space, and one colour i
   its place would be written over.
 - **Lists that follow the document are made again when its `revision` changes**, never each frame, and
   not while something is dragged. Where a mark stands is asked of the stage. At most `MOST_MARKS` are
-  marked, and rows of a list are drawn only where they are seen.
+  marked, and rows of a list are drawn only where they are seen. The tree's rows are made again when anything they
+  are made of differs by value: the document (`serial`, one to each `Document` made, since a new one starts at revision 0), its
+  `revision`, which entities are unfolded and the text sought, never by remembering to say so where one changes. The room
+  below the rows is the scroll area's own rest (`below_the_rows`), laid over it after the rows: a click there chooses
+  nothing and a drop lands at the root.
 
 The Files pane and file pickers share a list. A background thread checks directory modification times
 every half second, including roots that were missing, and rescans when one changes or Refresh is pressed.

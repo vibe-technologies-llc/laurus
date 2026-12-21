@@ -11,6 +11,7 @@ use crate::{
     look::{self, INDENT, Marked, ROW},
 };
 
+const ROOM: &str = "room below the rows";
 const OPENS_AFTER: f64 = 0.6;
 const SHARE_OF_A_ROW_BETWEEN: f32 = 0.25;
 const POINTS_A_SECOND_IT_SCROLLS: f32 = 480.0;
@@ -31,8 +32,33 @@ pub struct Tree {
     open: BTreeSet<Id>,
     sought: String,
     rows: Vec<Row>,
-    made_of: Option<u64>,
+    made_of: Option<Made>,
     lingers: Option<(Id, f64)>,
+}
+
+struct Made {
+    document: u64,
+    revision: u64,
+    open: BTreeSet<Id>,
+    sought: String,
+}
+
+impl Made {
+    fn of(document: &Document, open: &BTreeSet<Id>, sought: &str) -> Self {
+        Self {
+            document: document.serial(),
+            revision: document.revision(),
+            open: open.clone(),
+            sought: sought.to_owned(),
+        }
+    }
+
+    fn is_of(&self, document: &Document, open: &BTreeSet<Id>, sought: &str) -> bool {
+        self.document == document.serial()
+            && self.revision == document.revision()
+            && self.open == *open
+            && self.sought == sought
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -142,9 +168,7 @@ impl Tree {
         look::head(ui, |ui| {
             let width = ui.available_width() - look::CONTROL - look::GAP;
 
-            if look::search(ui, &mut self.sought, width).changed() {
-                self.made_of = None;
-            }
+            look::search(ui, &mut self.sought, width);
 
             look::icon_menu(ui, Icon::Add, "Add entity", |ui| add_menu(ui, bench));
         });
@@ -157,9 +181,14 @@ impl Tree {
             return;
         };
 
-        if self.made_of != Some(document.revision()) {
+        let is_current = self
+            .made_of
+            .as_ref()
+            .is_some_and(|made| made.is_of(document, &self.open, &self.sought));
+
+        if !is_current {
             self.rows = rows_of(document, &self.open, &self.sought);
-            self.made_of = Some(document.revision());
+            self.made_of = Some(Made::of(document, &self.open, &self.sought));
         }
 
         let whole = scene_row(ui, bench.chosen.is_empty());
@@ -218,24 +247,22 @@ impl Tree {
                     lingers = Some(row.id.clone());
                 }
             }
-
-            let rest = ui.allocate_response(ui.available_size(), Sense::click());
-
-            if rest.clicked() {
-                bench.choose_nothing();
-            }
         });
 
         if let Some(rest) = below_the_rows(&shown) {
+            let room = ui.interact(rest, ui.scope_id().with(ROOM), Sense::click());
+
+            if room.clicked() {
+                bench.choose_nothing();
+            }
+
             at_the_root(ui, bench, rest);
         }
 
-        if let Some(id) = opened {
-            if !self.open.remove(&id) {
-                self.open.insert(id);
-            }
-
-            self.made_of = None;
+        if let Some(id) = opened
+            && !self.open.remove(&id)
+        {
+            self.open.insert(id);
         }
 
         self.lingers_over(ui, lingers);
@@ -248,7 +275,6 @@ impl Tree {
             (Some(id), Some((was, since))) if id == was => {
                 if now - since >= OPENS_AFTER {
                     self.open.insert(id);
-                    self.made_of = None;
 
                     None
                 } else {
@@ -274,7 +300,6 @@ impl Tree {
                 .into_iter()
                 .map(|id| called_anew(&id, [&before, &now]).unwrap_or(id))
                 .collect();
-            self.made_of = None;
         }
     }
 
@@ -296,8 +321,6 @@ impl Tree {
             self.open.insert(id.clone());
             above = entities.get(id).and_then(|written| written.parent.as_ref());
         }
-
-        self.made_of = None;
     }
 
     fn row(&self, ui: &mut Ui, row: &Row, bench: &mut Bench) -> Rowed {

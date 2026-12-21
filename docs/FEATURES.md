@@ -269,9 +269,6 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [S] **Handles where nothing moves** (`editor.md`): the view shows handles to move a child entity that has no place of
   its own, as the states and ways of a graph are; and the inspector's row of a model's file is cut short at 1280 by 720
   and a scale of 2.
-- [S] **The tree, mended** (`editor.md`): its rows are kept between frames by the document's revision, so a change that
-  leaves the revision as it was leaves them stale; and the room below the rows, which takes a click to choose nothing
-  and a drop to the root, is laid out with no height, so a click or a drop there misses it.
 - [S] **Rays counted, steadier** (`editor.md`, *Costs*): the picture of the rays each pixel cast changes every frame with
   the paths' own chance and reads as speckle; counted over frames, or over a tile, it would show where the cost lies
   at a glance.

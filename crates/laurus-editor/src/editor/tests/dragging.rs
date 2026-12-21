@@ -845,3 +845,53 @@ fn a_drag_in_flight_shows_its_ghost_and_hint_whole_in_every_window() {
 
     assert_eq!(driven.document().can_undo(), None);
 }
+
+#[test]
+fn the_rows_are_made_again_for_another_scene_standing_at_the_same_revision() {
+    let Some(mut driven) = Driven::to_drag_in("tree-another-scene") else {
+        return;
+    };
+
+    let another = driven.game().join("another.toml");
+
+    fs::write(&another, ANOTHER_SCENE).expect("a scene");
+
+    assert!(driven.is_in_the_tree("lamp"), "{:?}", driven.said());
+    assert!(!driven.is_in_the_tree("stool"));
+
+    driven.opens(&another);
+    driven.frame(&[]);
+
+    assert!(driven.is_in_the_tree("stool"), "{:?}", driven.said());
+    assert!(!driven.is_in_the_tree("lamp"));
+}
+
+#[test]
+fn the_room_below_the_rows_takes_a_click_to_choose_nothing_and_a_drop_to_the_root() {
+    let Some(mut driven) = Driven::to_drag_in("tree-room") else {
+        return;
+    };
+
+    driven.editor.choose("wick").expect("a wick");
+    driven.frame(&[]);
+    driven.frame(&[]);
+
+    let room = driven.row_of("view") + vec2(0.0, 4.0 * look::ROW);
+
+    assert!(!driven.editor.bench.chosen.is_empty());
+
+    driven.click(room);
+
+    assert!(driven.editor.bench.chosen.is_empty());
+    assert_eq!(driven.parent_of("wick"), Some(id("lamp")));
+
+    let wick = driven.row_of("wick");
+
+    driven.drags(wick, room);
+
+    assert!(driven.says("Move at the root"), "{:?}", driven.said());
+
+    driven.lets_go();
+
+    assert_eq!(driven.parent_of("wick"), None);
+}
