@@ -358,10 +358,19 @@ again; **half of `UNSEEN`**, 0.05 dB for as much.
   an older version goes through every `Step` since, in order
   (`each_older_shape_goes_through_every_step_since_and_the_newest_through_none`). A kind's version
   is the number of its steps and one more, so a step cannot be forgotten in it.
-- **There are three shelves** (`Shelf`, `library/shelf.rs`): `models`, `textures`, which models name, and
+- **There are four shelves** (`Shelf`, `library/shelf.rs`): `models`, `textures`, which models name,
   `pictures`, textures cooked for themselves as a ground's are (`Library::picture`), kept apart because no model
-  would name them and they would look like orphans. One found among the textures is copied over rather than cooked
-  again. `pipelines` beside them is `laurus-vk`'s. Inside a pack nothing is ever written.
+  would name them and they would look like orphans, and `portraits`. One found among the textures is copied over rather
+  than cooked again. `pipelines` beside them is `laurus-vk`'s. Inside a pack nothing is ever written.
+- **A portrait is the picture of a model the editor shows on its tile** (`PORTRAITS`, `Library::portrait`,
+  `keeps_a_portrait`): a PNG with its alpha, behind the header and `PORTRAITS_DRAWN_AS`, its own `Kind`. A PNG and no
+  layout of our own, since the picture reader is already given broken input; read back through `portrait_in`, under a
+  cap on its bytes and on its sides (`a_portrait_of_any_bytes_is_a_picture_or_refused`). It is named by the model's
+  name and `PORTRAITS_DRAWN_AS`, which is raised when portraits would be drawn otherwise, and the model's name is worked
+  out from its source without cooking it (`name_of_a_model`), so one changed has another portrait and the one before
+  goes by its age
+  (`a_portrait_is_named_by_its_model_read_back_whole_and_goes_by_its_age_once_the_model_changes`). Drawing it is the
+  runtime's (`scene.md`); a model of a pack has its portrait in the person's library.
 - **What is stored begins with the versions it was cooked by** (`TEXTURES_COOKED_AS`, for a model `MODELS_COOKED_AS`
   before it), so a file tells how it was cooked though its name is a digest. What was stored before that says
   zero, put there by a step: not said. Every later step keeps these numbers first.
@@ -394,7 +403,9 @@ are written before the model that names them, so one just cooked or read looks l
 A texture is read without a second try once its model was, so models go first, each only if nobody has used it since it
 was listed, and the rest is judged anew against the models left.
 
-It takes regular files with a name and a header of the library's own, on its three shelves; links are neither followed
+A portrait is judged as a picture is: by its age, at once where it is broken or drawn as an older laurus did.
+
+It takes regular files with a name and a header of the library's own, on its four shelves; links are neither followed
 nor removed, and a folder that holds no shelf, or is a link itself, is `NotALibrary`
 (`links_and_what_strangers_put_there_are_left_alone`).
 

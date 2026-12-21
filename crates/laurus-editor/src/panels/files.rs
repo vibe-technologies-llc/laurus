@@ -1,10 +1,14 @@
-use std::collections::BTreeSet;
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::{Path, PathBuf},
+};
 
 use egui::{
     Align, Align2, ComboBox, FontId, Layout, Modifiers, Rect, Response, ScrollArea, Sense, Slider,
-    StrokeKind, TextStyle, TextWrapMode, Ui, WidgetText, vec2,
+    StrokeKind, TextStyle, TextWrapMode, Ui, WidgetText, emath::GuiRounding as _, pos2, vec2,
 };
 use laurus_git::Kind as Changed;
+use laurus_runtime::Gpu;
 
 use crate::{
     bench::{Ask, Bench},
@@ -14,6 +18,7 @@ use crate::{
     glyph::Icon,
     look::{self, Marked, ROW},
     panels::git,
+    pictured::{Look, Pictured},
 };
 
 const FULL_FILTERS: f32 = 640.0;
@@ -97,6 +102,10 @@ pub struct Files {
     foremost: Option<String>,
     lingers: Option<(Option<String>, f64)>,
     checked: Option<Checked>,
+    pictured: Pictured,
+    paths: BTreeMap<String, Option<PathBuf>>,
+    #[cfg(test)]
+    pub drawn_as: BTreeMap<String, Look>,
 }
 
 impl Default for Files {
@@ -114,6 +123,10 @@ impl Default for Files {
             foremost: None,
             lingers: None,
             checked: None,
+            pictured: Pictured::default(),
+            paths: BTreeMap::new(),
+            #[cfg(test)]
+            drawn_as: BTreeMap::new(),
         }
     }
 }
@@ -238,8 +251,26 @@ impl Files {
         self.chosen.iter().map(String::as_str).collect()
     }
 
+    #[cfg(test)]
+    pub const fn pictured(&mut self) -> &mut Pictured {
+        &mut self.pictured
+    }
+
+    pub fn lent(&mut self, gpu: &Gpu, library: &Path) {
+        self.pictured.lent(gpu, library);
+    }
+
+    pub fn is_picturing(&self) -> bool {
+        self.pictured.is_waiting()
+    }
+
     pub fn show(&mut self, ui: &mut Ui, bench: &mut Bench) -> Option<Found> {
         let mut to_place = None;
+
+        self.pictured.hears(ui.ctx());
+
+        #[cfg(test)]
+        self.drawn_as.clear();
 
         ui.spacing_mut().item_spacing.y = 0.0;
 
@@ -273,6 +304,7 @@ impl Files {
         if self.made_of.as_ref() != Some(&made_of) {
             self.items = items_of(found(), self.within.as_deref(), &sought);
             self.made_of = Some(made_of);
+            self.paths.clear();
 
             let keys: BTreeSet<String> = self.items.iter().map(Item::key).collect();
 
@@ -633,8 +665,13 @@ impl Files {
             Item::Folder(_) => None,
         };
 
+        let seen_as = match (self.seen, item) {
+            (Seen::Tiles, Item::File(found)) => self.look_of(ui, bench, found),
+            _ => Look::Icon,
+        };
+
         match self.seen {
-            Seen::Tiles => tile(ui, &response, item, marked, changed),
+            Seen::Tiles => tile(ui, &response, item, marked, (changed, seen_as)),
             Seen::Rows => self.row(ui, &response, item, marked, changed),
         }
 
@@ -681,8 +718,12 @@ impl Files {
                 } else {
                     ""
                 };
+                let unshown = match seen_as {
+                    Look::Unpictured(why) => format!("\nIts picture is not shown: {why}"),
+                    Look::Icon | Look::Picture { .. } => String::new(),
+                };
                 let response = response.on_hover_text(format!(
-                    "{}\nDouble-click or drag into the viewport to place{opens}\n{in_git}",
+                    "{}\nDouble-click or drag into the viewport to place{opens}{unshown}\n{in_git}",
                     found.file
                 ));
 
@@ -696,6 +737,30 @@ impl Files {
                 None
             }
         }
+    }
+
+    fn look_of(&mut self, ui: &Ui, bench: &Bench, found: &Found) -> Look {
+        if !matches!(found.kind, Kind::Picture | Kind::Model) {
+            return Look::Icon;
+        }
+
+        let path = self
+            .paths
+            .entry(found.file.clone())
+            .or_insert_with(|| bench.files.path_of(found))
+            .clone();
+        let Some(path) = path else {
+            return Look::Icon;
+        };
+
+        let seen_as = self
+            .pictured
+            .look(ui.input(|input| input.time), &path, found.kind);
+
+        #[cfg(test)]
+        self.drawn_as.insert(found.file.clone(), seen_as);
+
+        seen_as
     }
 
     fn row(
@@ -868,7 +933,27 @@ fn crumb(ui: &mut Ui, said: &str, is_the_top: bool, is_last: bool) -> Response {
     response
 }
 
-fn tile(ui: &Ui, response: &Response, item: &Item, marked: Marked, changed: Option<Changed>) {
+fn fitted(ui: &Ui, room: Rect, texture: egui::TextureId, size: egui::Vec2) {
+    let times = (room.width() / size.x).min(room.height() / size.y);
+
+    let rect =
+        Rect::from_center_size(room.center(), size * times).round_to_pixels(ui.pixels_per_point());
+
+    ui.painter().image(
+        texture,
+        rect,
+        Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
+        egui::Color32::WHITE,
+    );
+}
+
+fn tile(
+    ui: &Ui,
+    response: &Response,
+    item: &Item,
+    marked: Marked,
+    (changed, seen_as): (Option<Changed>, Look),
+) {
     let rect = response.rect;
     let lifted = response.hovered() || response.is_pointer_button_down_on();
     let fill = match (marked != Marked::Not, lifted) {
@@ -906,8 +991,16 @@ fn tile(ui: &Ui, response: &Response, item: &Item, marked: Marked, changed: Opti
     }
 
     ui.painter().rect_filled(picture, look::ROUND, look::INPUT);
-    item.icon()
-        .paint_times(ui.painter(), picture.center(), icon, times);
+
+    match seen_as {
+        Look::Picture { texture, size } => fitted(ui, picture.shrink(look::SMALL), texture, size),
+
+        Look::Icon | Look::Unpictured(_) => {
+            item.icon()
+                .paint_times(ui.painter(), picture.center(), icon, times);
+        }
+    }
+
     centred_name(ui, named, item.name(), words);
 
     if let Some(kind) = changed {

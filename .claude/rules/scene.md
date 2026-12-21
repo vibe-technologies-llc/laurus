@@ -563,6 +563,14 @@ renderer never sees an entity, only a number (`whose`) by which what is pointed 
   as text, whole with its developing and its readings: a report a person or a diff reads, never read back, so it
   carries no version and is free to change (`account_into`). Plain, it is of the reference's graph; with `--walking 0`
   of the one a game runs.
+- **A model is drawn alone for its portrait** (`Portraits`, `portrait.rs`), for the tile the editor shows of it: cooked or
+  read as a stage would, loaded into a `World` of its own, framed so the eight corners of its reach fill a square, lit by a
+  sun over the left shoulder and the sky, at a held daylight exposure so a dark model looks dark, and filmed by a `Studio` of
+  its own at twice `PIXELS_ACROSS_A_PORTRAIT` a side, the live effort settled over a few frames. What the sky shows is made
+  clear by what the G-buffer saw at each sample (`gathered`), so the tile's own backdrop is behind it. A model is named
+  without being cooked, so one drawn before is read back from the library and nothing is loaded
+  (`asset.md`); the studio is made at the first one drawn and kept. It runs on whichever thread holds it, so a window
+  draws on meanwhile.
 - **A stage can be opened to be edited** (`Stage::open_to_edit`, `Session::edit`): its world stands
   still, nothing of the game runs in it, no sound is heard, and its models arrive while one
   already looks around. It keeps the `Scene` it is of; `change` gives it the next one and the ids

@@ -26,8 +26,8 @@ use crate::{
         tests::{ZSTD, around_blocks, by_basis, sloped},
     },
     library::{
-        Library,
-        shelf::{MODELS, TEXTURES},
+        Library, portrait_in,
+        shelf::{MODELS, PORTRAITS, TEXTURES},
         sweep::{is_of_an_unfinished_one, named_as_ours},
     },
     model::{
@@ -360,6 +360,52 @@ fn a_file_on_a_shelf_is_whole_stepped_up_or_refused() {
 
                 _ => Verdict::Taken,
             }
+        });
+}
+
+#[test]
+fn a_portrait_of_any_bytes_is_a_picture_or_refused() {
+    const BYTES_THAT_SAY_HOW: usize = 4;
+
+    let scratch = Scratch::made();
+    let path = scratch.path("portrait");
+    let before_the_picture = BYTES_OF_A_HEADER + BYTES_THAT_SAY_HOW;
+
+    let seeds: Vec<Vec<u8>> = pngs()
+        .iter()
+        .map(|png| {
+            PORTRAITS.keeps(&path, png).expect("a portrait is kept");
+
+            fs::read(&path).expect("what was kept")
+        })
+        .collect();
+
+    Fuzzer::of_bytes(seeds)
+        .sealed_by(|bytes| match bytes.split_at_checked(before_the_picture) {
+            Some((before, png)) => sealed(
+                &[before, &png_with_right_sums(png)].concat(),
+                Kind::Portrait,
+                &[],
+            ),
+
+            None => bytes.to_vec(),
+        })
+        .within(LARGEST_PICTURE)
+        .each(|bytes| {
+            fs::write(&path, bytes).expect("a scratch file");
+
+            PORTRAITS.looks(&path).expect("a file that is there");
+
+            let read = PORTRAITS.looked_into(&path, portrait_in);
+
+            if let Ok(picture) = &read {
+                assert_eq!(
+                    picture.pixels.len(),
+                    picture.width as usize * picture.height as usize
+                );
+            }
+
+            Verdict::of(&read.map(|_| ()))
         });
 }
 

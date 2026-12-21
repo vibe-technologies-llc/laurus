@@ -374,7 +374,27 @@ skipped. A scan is bounded by `MOST_LOOKED_AT` and `DEEPEST`.
   drop into that folder, a file tile beside it and the room below into the folder shown. Held over a folder tile or a
   step of the path for `OPENS_AFTER`, a drag opens it, so a file is carried anywhere in one gesture.
 - The kinds above the tiles (All first and chosen at first, then each kind) narrow what is shown, and become one
-  menu where the head is narrow. Pictures and models show their kind's icon, not themselves.
+  menu where the head is narrow.
+- **A tile of a picture shows the picture, and one of a model the model** (`Pictured`, `pictured.rs`): fitted inside its
+  well by its longer side, never stretched, on the sunk `INPUT` as the quiet backdrop, the well's corners round and the
+  picture on whole pixels. Scenes, sounds and scripts keep their icons, and so does every row of the list. A tile shows its
+  icon until its picture is ready, and keeps it where the file cannot be shown, its hint saying why (`Unpictured`)
+  (`a_picture_shows_its_icon_until_it_is_ready_and_then_itself_and_a_broken_one_keeps_its_icon`).
+- **No frame waits for a picture.** A picture is read, decoded and shrunk to `MOST_TEXELS_ACROSS` on a thread of its own,
+  under `MOST_BYTES_OF_A_PICTURE`; a model is drawn on another that holds the runtime's `Portraits` (`scene.md`), lent
+  the device the frame is drawn with. Each does the newest asked first, so what was scrolled to comes before what was
+  scrolled past, and only the tiles that are drawn ask. The frame takes what came and hands it to egui as a texture.
+- **What is shown is held by path within `MOST_BYTES_SHOWN`**: past it, those least lately shown go first, never one shown
+  in the frame before (`pictures_least_lately_shown_go_first_once_their_bytes_pass_the_budget`), and one shown again is
+  asked for again. A file shown is looked at again at most every `SECONDS_BEFORE_IT_IS_LOOKED_AT_AGAIN`, a model with the
+  files it links to, and asked for anew once any was written since; the picture before stays until the new one comes.
+- **A model is drawn once and kept beside the library** as its portrait (`asset.md`), read back on every later open,
+  so a folder of models drawn before shows at once
+  (`a_model_is_drawn_once_kept_beside_the_library_read_back_on_the_next_open_and_drawn_again_once_changed`). As the pane
+  goes the thread that draws is given up and waited for, as a stage's models are, so the device is never let go under a
+  frame it is filming.
+- `--picture` waits for the pictures its tiles asked for, `LONGEST_WAITED_FOR_PICTURES` at most, so a picture of the pane
+  shows them.
 
 ## Dragging and dropping
 

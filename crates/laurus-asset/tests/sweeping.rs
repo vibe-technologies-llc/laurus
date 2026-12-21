@@ -6,7 +6,8 @@ use std::{
 };
 
 use laurus_asset::{
-    Error, Kind, Library, Made, Model, Role, Step, Swept, Why, imported, write_stored,
+    Error, Kind, Library, Made, Model, Role, Step, Swept, Why, imported, name_of_a_model,
+    write_stored,
 };
 
 use crate::{
@@ -37,7 +38,7 @@ fn unused_for(path: &Path, days: u32) {
 }
 
 fn all_in(library: &Library) -> Vec<PathBuf> {
-    let mut all: Vec<PathBuf> = ["models", "textures", "pictures"]
+    let mut all: Vec<PathBuf> = ["models", "textures", "pictures", "portraits"]
         .into_iter()
         .filter_map(|shelf| fs::read_dir(library.folder().join(shelf)).ok())
         .flatten()
@@ -298,6 +299,86 @@ fn a_picture_cooked_by_itself_is_no_orphan_and_is_taken_from_among_the_textures_
             .expect("moss")
             .made,
         Made::Before
+    );
+}
+
+#[test]
+fn a_portrait_is_named_by_its_model_read_back_whole_and_goes_by_its_age_once_the_model_changes() {
+    let bench = Bench::set_up();
+    let document = bench.document(DOCUMENT);
+    let png = picture(|_| 255);
+
+    let before = name_of_a_model(&document).expect("a name");
+    let cooked = imported(&document, &bench.library).expect("a model");
+
+    bench
+        .library
+        .keeps_a_portrait(&before, &png)
+        .expect("a portrait kept");
+
+    let read = bench
+        .library
+        .portrait(&before)
+        .expect("a portrait read back");
+    let kept = bench.library.path_of_portrait(&before);
+
+    assert_eq!(before, cooked.name);
+    assert_eq!((read.width, read.height), (8, 8));
+    assert!(
+        read.pixels
+            .iter()
+            .all(|pixel| *pixel == [200, 100, 50, 255])
+    );
+
+    bench.scratch.write("a picture.png", &picture(|_| 128));
+
+    let now = name_of_a_model(&document).expect("a name");
+
+    assert_ne!(now, before);
+    assert!(matches!(
+        bench.library.portrait(&now),
+        Err(Error::Reading { .. })
+    ));
+
+    unused_for(&kept, 40);
+
+    let swept = bench.library.swept(A_MONTH).expect("a sweep");
+
+    assert!(
+        told(&swept).contains(&(kept.as_path(), Why::LongUnused)),
+        "{:?}",
+        told(&swept)
+    );
+    assert!(!kept.exists());
+}
+
+#[test]
+fn a_portrait_that_is_no_picture_is_refused_and_one_cut_short_is_swept_at_once() {
+    let bench = Bench::set_up();
+    let document = bench.document(DOCUMENT);
+    let name = name_of_a_model(&document).expect("a name");
+
+    let kept = bench.library.path_of_portrait(&name);
+
+    bench
+        .library
+        .keeps_a_portrait(&name, b"no picture at all")
+        .expect("what is kept");
+
+    assert!(bench.library.portrait(&name).is_err());
+
+    let mut whole = fs::read(&kept).expect("a portrait");
+
+    whole.pop();
+    fs::write(&kept, &whole).expect("a portrait cut short");
+
+    assert!(matches!(
+        bench.library.portrait(&name),
+        Err(Error::Damaged { .. })
+    ));
+    assert_eq!(
+        told(&bench.library.swept(A_MONTH).expect("a sweep")),
+        [(kept.as_path(), Why::Unreadable)]
     );
 }
 

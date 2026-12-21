@@ -1,4 +1,8 @@
-use std::{path::Path, time::Duration};
+use std::{
+    path::Path,
+    thread,
+    time::{Duration, Instant},
+};
 
 use laurus_color::ImageDescription;
 use laurus_platform::{Button, Decorations, Event, Framing, Position, Press, Size};
@@ -27,6 +31,7 @@ const AS_PLAYED: Filming = Filming::Walking {
     effort: Effort::LIVE,
 };
 const FRAME: Duration = Duration::from_millis(16);
+const LONGEST_WAITED_FOR_PICTURES: Duration = Duration::from_secs(60);
 
 fn points_at([x, y]: [u32; 2]) -> Event {
     Event::PointerMoved {
@@ -146,10 +151,17 @@ pub fn taken(
 
     let done: Vec<Vec<Event>> = stands.does.iter().flat_map(heard_of).collect();
     let frames = before + done.len();
+    let began = Instant::now();
 
-    for frame in 0..frames {
+    let mut frame = 0;
+
+    while frame < frames || editor.is_picturing() && began.elapsed() < LONGEST_WAITED_FOR_PICTURES {
+        if frame >= frames {
+            thread::sleep(FRAME);
+        }
+
         let heard = match frame.checked_sub(before) {
-            Some(after) => done[after].as_slice(),
+            Some(after) => done.get(after).map_or(&[][..], Vec::as_slice),
             None => points_at.as_slice(),
         };
 
@@ -227,6 +239,8 @@ pub fn taken(
                 editor.peeks(word, spent.account.as_ref())?;
             }
         }
+
+        frame += 1;
     }
 
     let filming = if peeks_at.is_some() {

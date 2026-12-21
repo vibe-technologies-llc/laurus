@@ -310,7 +310,7 @@ fn laid_out(rows: [[f32; 4]; 3]) -> (Mat3, Vec3) {
     (Mat3::from_cols(column(0), column(1), column(2)), column(3))
 }
 
-fn meshes_of(
+pub(crate) fn meshes_of(
     loader: &mut Loader,
     model: &Model,
     textures: &[TextureId],
@@ -390,6 +390,20 @@ fn placings_of(model: &Model, meshes: &[Vec<MeshId>]) -> Vec<Following> {
 
             Following { placing, follows }
         })
+        .collect()
+}
+
+pub(crate) fn standing_alone(model: &Model, meshes: &[Vec<MeshId>]) -> Vec<Placing> {
+    placings_of(model, meshes)
+        .into_iter()
+        .map(|following| following.placing)
+        .collect()
+}
+
+pub(crate) fn lamps_alone(model: &Model) -> Vec<Lamp> {
+    lamps_of(model, None)
+        .into_iter()
+        .map(|shining| shining.lamp)
         .collect()
 }
 

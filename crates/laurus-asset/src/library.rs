@@ -14,8 +14,12 @@ pub use crate::library::sweep::{Stale, Swept, Why};
 use crate::{
     error::{Error, Result},
     files,
-    library::shelf::{MODELS, MODELS_COOKED_AS, PICTURES, Shelf, TEXTURES, TEXTURES_COOKED_AS},
+    library::shelf::{
+        MODELS, MODELS_COOKED_AS, PICTURES, PORTRAITS, PORTRAITS_DRAWN_AS, Shelf, TEXTURES,
+        TEXTURES_COOKED_AS,
+    },
     model::{BYTES_OF_A_NAME, Model},
+    picture::{Picture, decoded},
     texture::{Role, Texture},
     tidied::Tidied,
 };
@@ -23,6 +27,8 @@ use crate::{
 pub const COOKED: &str = "cooked";
 
 const MOST_BYTES_OF_A_PICTURE: u64 = 1 << 29;
+const MOST_BYTES_OF_A_PORTRAIT: u64 = 1 << 22;
+const MOST_ACROSS_A_PORTRAIT: u32 = 1024;
 
 #[derive(Clone, Debug, Default)]
 pub struct Wanted {
@@ -97,6 +103,23 @@ fn name_of_a_texture(source: &[u8], role: Role) -> [u8; BYTES_OF_A_NAME] {
     named(b"texture", TEXTURES_COOKED_AS, &[&role.tag(), source])
 }
 
+fn name_of_a_portrait(model: &[u8; BYTES_OF_A_NAME]) -> [u8; BYTES_OF_A_NAME] {
+    named(b"portrait", PORTRAITS_DRAWN_AS, &[model])
+}
+
+pub(crate) fn portrait_in(png: &[u8]) -> Result<Picture> {
+    let picture = decoded(png)?;
+
+    if picture.width > MOST_ACROSS_A_PORTRAIT || picture.height > MOST_ACROSS_A_PORTRAIT {
+        return Err(Error::PictureSize {
+            width: picture.width,
+            height: picture.height,
+        });
+    }
+
+    Ok(picture)
+}
+
 impl Library {
     pub fn in_folder(folder: impl Into<PathBuf>) -> Self {
         Self {
@@ -148,6 +171,50 @@ impl Library {
         self.path_on(&MODELS, name)
     }
 
+    pub fn path_of_portrait(&self, model: &[u8; BYTES_OF_A_NAME]) -> PathBuf {
+        self.path_on(&PORTRAITS, &name_of_a_portrait(model))
+    }
+
+    pub(crate) fn name_of_a_model_from(source: &[&[u8]]) -> [u8; BYTES_OF_A_NAME] {
+        name_of_a_model([MODELS_COOKED_AS, TEXTURES_COOKED_AS], source)
+    }
+
+    pub(crate) fn name_of_a_packed_model(path: &Path) -> [u8; BYTES_OF_A_NAME] {
+        named(
+            b"packed",
+            MODELS_COOKED_AS,
+            &[path.as_os_str().as_encoded_bytes()],
+        )
+    }
+
+    pub fn portrait(&self, model: &[u8; BYTES_OF_A_NAME]) -> Result<Picture> {
+        self.wanted.still()?;
+
+        let path = self.path_of_portrait(model);
+        let bytes = files::bytes_of(&path).map_err(|source| Error::Reading {
+            path: path.clone(),
+            source,
+        })?;
+
+        if bytes > MOST_BYTES_OF_A_PORTRAIT {
+            return Err(Error::TooLarge {
+                path,
+                bytes,
+                most: MOST_BYTES_OF_A_PORTRAIT,
+            });
+        }
+
+        PORTRAITS.used(&path, portrait_in)
+    }
+
+    pub fn keeps_a_portrait(&self, model: &[u8; BYTES_OF_A_NAME], png: &[u8]) -> Result<()> {
+        if self.is_packed() {
+            return Ok(());
+        }
+
+        PORTRAITS.keeps(&self.path_of_portrait(model), png)
+    }
+
     fn texture_on(&self, shelf: &Shelf, name: &[u8; BYTES_OF_A_NAME]) -> Result<Texture> {
         self.wanted.still()?;
 
@@ -165,13 +232,10 @@ impl Library {
     pub(crate) fn model_packed_at(&self, path: &Path) -> Result<Cooked<Model>> {
         self.wanted.still()?;
 
-        let name = named(
-            b"packed",
-            MODELS_COOKED_AS,
-            &[path.as_os_str().as_encoded_bytes()],
-        );
-
-        Ok(Cooked::before(name, MODELS.used(path, Model::unpacked)?))
+        Ok(Cooked::before(
+            Self::name_of_a_packed_model(path),
+            MODELS.used(path, Model::unpacked)?,
+        ))
     }
 
     pub fn picture(&self, path: &Path, role: Role) -> Result<Cooked<Texture>> {
@@ -242,7 +306,7 @@ impl Library {
     ) -> Result<Cooked<Model>> {
         self.wanted.still()?;
 
-        let name = name_of_a_model([MODELS_COOKED_AS, TEXTURES_COOKED_AS], source);
+        let name = Self::name_of_a_model_from(source);
         let path = self.path_of_model(&name);
 
         if let Ok(it) = MODELS.used(&path, Model::unpacked) {

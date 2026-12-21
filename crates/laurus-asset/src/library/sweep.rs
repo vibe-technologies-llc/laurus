@@ -10,7 +10,7 @@ use crate::{
     error::{Error, Result},
     library::{
         Library,
-        shelf::{Cook, Looks, MODELS, PICTURES, Shelf, TEXTURES},
+        shelf::{Cook, Looks, MODELS, PICTURES, PORTRAITS, Shelf, TEXTURES},
     },
     model::{BYTES_OF_A_NAME, Model},
     stored::UNFINISHED,
@@ -298,7 +298,7 @@ impl Library {
             return Ok(false);
         }
 
-        for shelf in [&MODELS, &TEXTURES, &PICTURES] {
+        for shelf in [&MODELS, &TEXTURES, &PICTURES, &PORTRAITS] {
             if is_a_folder_itself(&self.folder.join(shelf.folder))? {
                 return Ok(true);
             }
@@ -333,10 +333,12 @@ impl Library {
             swept.judged(found, why);
         }
 
-        for found in self.found_on(&PICTURES)? {
-            let why = judge.of_a_picture(&found);
+        for shelf in [&PICTURES, &PORTRAITS] {
+            for found in self.found_on(shelf)? {
+                let why = judge.of_a_picture(&found);
 
-            swept.judged(found, why);
+                swept.judged(found, why);
+            }
         }
 
         Ok(swept)

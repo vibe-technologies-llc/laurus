@@ -296,6 +296,13 @@ impl Files {
     pub fn of(&self, kind: Kind) -> impl Iterator<Item = &Found> {
         self.found.iter().filter(move |found| found.kind == kind)
     }
+
+    pub fn path_of(&self, found: &Found) -> Option<PathBuf> {
+        self.roots
+            .iter()
+            .map(|root| root.join(&found.file))
+            .find(|path| files::is_file(path))
+    }
 }
 
 #[cfg(test)]

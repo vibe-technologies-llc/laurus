@@ -287,9 +287,8 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   written in the scene, with its migration, would let a drop there put it where it was let go.
 - [S] **A prefab made by dragging stands in for what it was made of** (`editor.md`): entities dropped on the Files pane are
   written as a prefab and stay as they were, where one placing the prefab could take their place in the same deed.
-- [M] **Pictures of what the Files pane holds** (`editor.md`, *The Files pane*): a tile of a picture showing the picture,
-  shrunk on a thread of its own and kept within a budget of bytes, and one of a model the model, drawn by the renderer
-  once and kept beside the cooked library; each shows its kind's icon now.
+- [S] **Pictures of videos in the Files pane** (`editor.md`, *The Files pane*): a tile of a WebM showing a frame of it, as
+  one of a picture shows the picture; the pane lists no videos yet.
 - [S] **The look where no picture reaches** (`editor.md`): the question after a crash, the heading of several chosen, the menu of an entity,
   a file carried over the window with its ring and the field it would fill, the line that says what is copied, and pads the system does not know.
   They follow the look in code and have been seen by no one.

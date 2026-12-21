@@ -965,16 +965,58 @@ pub fn links_of(path: &Path) -> Result<Vec<PathBuf>> {
         .collect()
 }
 
+struct Sourced {
+    folder: Folder,
+    json: Vec<u8>,
+    inside: Vec<u8>,
+    document: Document,
+    stamps: Vec<Vec<u8>>,
+}
+
+impl Sourced {
+    fn read(path: &Path) -> Result<Self> {
+        let folder = Folder::holding(path);
+        let source = Source::read(path)?;
+        let document = document_in(&source.json, path)?;
+
+        let stamps = links_in(&document)
+            .map(|link| stamp_of(&folder, link))
+            .collect();
+
+        Ok(Self {
+            folder,
+            json: source.json,
+            inside: source.inside.unwrap_or_default(),
+            document,
+            stamps,
+        })
+    }
+
+    fn parts(&self) -> Vec<&[u8]> {
+        [&self.json[..], &self.inside[..]]
+            .into_iter()
+            .chain(self.stamps.iter().map(|stamp| &stamp[..]))
+            .collect()
+    }
+}
+
+pub fn name_of_a_model(path: &Path) -> Result<[u8; BYTES_OF_A_NAME]> {
+    if files::pack_around(path).is_some() {
+        return Ok(Library::name_of_a_packed_model(path));
+    }
+
+    Ok(Library::name_of_a_model_from(&Sourced::read(path)?.parts()))
+}
+
 pub fn imported(path: &Path, library: &Library) -> Result<Cooked<Model>> {
     if files::pack_around(path).is_some() {
         return library.model_packed_at(path);
     }
 
-    let folder = Folder::holding(path);
-    let source = Source::read(path)?;
-    let mut document = document_in(&source.json, path)?;
+    let mut sourced = Sourced::read(path)?;
 
-    if let Some(name) = document
+    if let Some(name) = sourced
+        .document
         .extensions_required
         .iter()
         .find(|name| !READ_EXTENSIONS.contains(&name.as_str()))
@@ -982,25 +1024,22 @@ pub fn imported(path: &Path, library: &Library) -> Result<Cooked<Model>> {
         return Err(Error::NeedsExtension { name: name.clone() });
     }
 
-    for material in &mut document.materials {
+    for material in &mut sourced.document.materials {
         material.is_lit_though_it_asks_not_to_be();
     }
 
-    let stamps: Vec<Vec<u8>> = links_in(&document)
-        .map(|link| stamp_of(&folder, link))
-        .collect();
-    let inside = source.inside.unwrap_or_default();
+    let Sourced {
+        folder,
+        inside,
+        document,
+        ..
+    } = &sourced;
 
-    let parts: Vec<&[u8]> = [&source.json[..], &inside[..]]
-        .into_iter()
-        .chain(stamps.iter().map(|stamp| &stamp[..]))
-        .collect();
-
-    let cooked = library.model_from(&parts, || {
+    let cooked = library.model_from(&sourced.parts(), || {
         let inside = (!inside.is_empty()).then(|| inside.clone());
-        let data = Data::fetched(&document, &folder, inside)?;
+        let data = Data::fetched(document, folder, inside)?;
 
-        made(&document, &folder, &data, library)
+        made(document, folder, &data, library)
     })?;
 
     if let Some(tidied) = &cooked.tidied {

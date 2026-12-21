@@ -1,0 +1,343 @@
+use std::{
+    io::ErrorKind,
+    iter::repeat_n,
+    path::{Path, PathBuf},
+    time::Duration,
+};
+
+use glam::Vec3;
+use laurus_asset::{Library, Made, Model, Picture, Wanted, imported, name_of_a_model};
+use laurus_platform::Size;
+use laurus_render::{Effort, Exposure, Eye, Gpu, Loader, Placings, Scene, Shot, Sky, Studio, View};
+use laurus_scene as scene;
+use png::{BitDepth, ColorType, EncodingError};
+
+use crate::{
+    capture::SDR,
+    error::{Error, Result},
+    models::{lamps_alone, makes_do, meshes_of, reach_of, standing_alone, textures_of},
+};
+
+pub const PIXELS_ACROSS_A_PORTRAIT: u32 = 256;
+
+const SAMPLES_ACROSS_A_PIXEL: u32 = 2;
+const SAMPLES_IN_A_PIXEL: u32 = SAMPLES_ACROSS_A_PIXEL * SAMPLES_ACROSS_A_PIXEL;
+const FRAMES_IT_SETTLES_IN: usize = 32;
+const A_FRAME: Duration = Duration::from_millis(16);
+const SEEN_FROM: Vec3 = Vec3::new(0.8, 0.6, 1.2);
+const TOWARD_THE_SUN: Vec3 = Vec3::new(-0.6, 0.9, 0.7);
+const FIELD: f32 = 0.5;
+const ROOM_AROUND: f32 = 1.08;
+const SMALLEST_REACH: f32 = 0.02;
+const IN_DAYLIGHT: Exposure = Exposure::Held { stops: 13.0 };
+
+pub struct Portrait {
+    pub picture: Picture,
+    pub made: Made,
+}
+
+pub struct Portraits {
+    gpu: Gpu,
+    library: Library,
+    studio: Option<Studio>,
+}
+
+fn framing([least, most]: [Vec3; 2]) -> View {
+    let centre = (least + most) * 0.5;
+    let half = ((most - least) * 0.5).max(Vec3::splat(SMALLEST_REACH));
+    let toward = -SEEN_FROM.normalize();
+    let right = toward.cross(Vec3::Y).normalize();
+
+    let up = right.cross(toward);
+    let slope = (FIELD * 0.5).tan();
+
+    let away = (0..8)
+        .map(|corner| {
+            let signs = Vec3::new(
+                if corner & 1 == 0 { -1.0 } else { 1.0 },
+                if corner & 2 == 0 { -1.0 } else { 1.0 },
+                if corner & 4 == 0 { -1.0 } else { 1.0 },
+            );
+            let from_the_centre = half * signs;
+
+            let nearer = -from_the_centre.dot(toward);
+            let aside = from_the_centre
+                .dot(right)
+                .abs()
+                .max(from_the_centre.dot(up).abs());
+
+            nearer + aside / slope
+        })
+        .fold(0.0, f32::max);
+
+    View {
+        position: (centre - toward * away * ROOM_AROUND).as_dvec3(),
+        toward,
+        up: Vec3::Y,
+        vertical_field: FIELD,
+        exposure: IN_DAYLIGHT,
+        white: None,
+        flat: None,
+    }
+}
+
+fn eight_bits(part: f32) -> u8 {
+    (part.clamp(0.0, 1.0) * f32::from(u8::MAX)).round() as u8
+}
+
+fn gathered(developed: &[[f32; 4]], seen: &[[u32; 2]]) -> Picture {
+    let side = PIXELS_ACROSS_A_PORTRAIT;
+    let across = (side * SAMPLES_ACROSS_A_PIXEL) as usize;
+
+    let pixels = (0..side * side)
+        .map(|pixel| {
+            let [x, y] =
+                [pixel % side, pixel / side].map(|at| (at * SAMPLES_ACROSS_A_PIXEL) as usize);
+
+            let samples = (0..SAMPLES_IN_A_PIXEL as usize).map(|sample| {
+                (y + sample / SAMPLES_ACROSS_A_PIXEL as usize) * across
+                    + x
+                    + sample % SAMPLES_ACROSS_A_PIXEL as usize
+            });
+
+            let covered: Vec<usize> = samples
+                .filter(|sample| seen.get(*sample).is_some_and(|seen| seen[0] != 0))
+                .collect();
+
+            let colour = covered
+                .iter()
+                .filter_map(|sample| developed.get(*sample))
+                .fold([0.0; 3], |sum, sample| {
+                    [sum[0] + sample[0], sum[1] + sample[1], sum[2] + sample[2]]
+                })
+                .map(|sum| eight_bits(sum / covered.len().max(1) as f32));
+
+            [
+                colour[0],
+                colour[1],
+                colour[2],
+                eight_bits(covered.len() as f32 / SAMPLES_IN_A_PIXEL as f32),
+            ]
+        })
+        .collect();
+
+    Picture {
+        width: side,
+        height: side,
+        pixels,
+    }
+}
+
+fn as_png(picture: &Picture) -> std::result::Result<Vec<u8>, EncodingError> {
+    let mut bytes = Vec::new();
+
+    let mut encoder = png::Encoder::new(&mut bytes, picture.width, picture.height);
+
+    encoder.set_color(ColorType::Rgba);
+    encoder.set_depth(BitDepth::Eight);
+
+    let mut writer = encoder.write_header()?;
+
+    writer.write_image_data(picture.pixels.as_flattened())?;
+    writer.finish()?;
+
+    Ok(bytes)
+}
+
+impl Portraits {
+    pub fn new(gpu: &Gpu, library: &Path, wanted: Wanted) -> Self {
+        Self {
+            gpu: gpu.clone(),
+            library: Library::in_folder(library).while_it_is(wanted),
+            studio: None,
+        }
+    }
+
+    pub fn of(&mut self, model: &Path) -> Result<Portrait> {
+        let asset = |source| Error::Asset { source };
+        let packed = self.library.of_the_pack_around(model);
+        let name = name_of_a_model(model).map_err(asset)?;
+
+        match self.library.portrait(&name) {
+            Ok(picture) => {
+                return Ok(Portrait {
+                    picture,
+                    made: Made::Before,
+                });
+            }
+
+            Err(laurus_asset::Error::Reading { source, .. })
+                if source.kind() == ErrorKind::NotFound => {}
+
+            Err(error) => tracing::debug!(
+                error = &error as &dyn std::error::Error,
+                model = %model.display(),
+                "the portrait of a model is drawn again"
+            ),
+        }
+
+        let library = packed.as_ref().unwrap_or(&self.library);
+        let cooked = imported(model, library).map_err(asset)?;
+        let picture = self.drawn(model, packed.as_ref(), &cooked.it)?;
+
+        let png = as_png(&picture).map_err(|source| Error::EncodingAPortrait {
+            model: model.to_owned(),
+            source: Box::new(source),
+        })?;
+
+        if let Err(error) = self.library.keeps_a_portrait(&cooked.name, &png) {
+            tracing::warn!(
+                error = &error as &dyn std::error::Error,
+                model = %model.display(),
+                "the portrait of a model was not kept"
+            );
+        }
+
+        Ok(Portrait {
+            picture,
+            made: Made::JustNow,
+        })
+    }
+
+    fn drawn(&mut self, file: &Path, packed: Option<&Library>, model: &Model) -> Result<Picture> {
+        let render = |source| Error::Render { source };
+        let library = packed.unwrap_or(&self.library);
+        let reach = reach_of(model).ok_or_else(|| Error::NothingToPortray {
+            model: PathBuf::from(file),
+        })?;
+
+        let mut loader = Loader::new(&self.gpu).map_err(render)?;
+
+        makes_do(library, &mut loader, model, &file.display().to_string());
+
+        let textures = textures_of(&mut loader, library, model)?;
+        let meshes =
+            meshes_of(&mut loader, model, &textures, &scene::Model::default()).map_err(render)?;
+        let world = loader.finish().map_err(render)?;
+
+        let mut placings = Placings::new();
+
+        for placing in standing_alone(model, &meshes) {
+            placings.stand(placing);
+        }
+
+        let lamps = lamps_alone(model);
+        let shot = Shot {
+            scene: Scene {
+                placings: &placings,
+                lamps: &lamps,
+                sky: Sky {
+                    toward_the_sun: TOWARD_THE_SUN.normalize(),
+                    ..Sky::default()
+                },
+                ..Scene::default()
+            },
+            view: framing(reach),
+            effort: Effort::LIVE,
+            size: Size {
+                width: PIXELS_ACROSS_A_PORTRAIT * SAMPLES_ACROSS_A_PIXEL,
+                height: PIXELS_ACROSS_A_PORTRAIT * SAMPLES_ACROSS_A_PIXEL,
+            },
+            since_the_last: A_FRAME,
+            reveals: None,
+        };
+
+        let studio = match &mut self.studio {
+            Some(studio) => studio,
+            None => self.studio.insert(Studio::new(&self.gpu).map_err(render)?),
+        };
+
+        let seen = studio
+            .sighted(&world, &mut Eye::new(), &shot)
+            .map_err(render)?
+            .seen;
+        let filmed = studio
+            .filmed(&world, repeat_n(shot, FRAMES_IT_SETTLES_IN), &SDR)
+            .map_err(render)?;
+
+        Ok(gathered(&filmed.developed, &seen))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use glam::{BVec3, Vec3};
+    use laurus_platform::Size;
+
+    use super::{PIXELS_ACROSS_A_PORTRAIT, SAMPLES_ACROSS_A_PIXEL, framing, gathered};
+
+    const SQUARE: Size = Size {
+        width: PIXELS_ACROSS_A_PORTRAIT,
+        height: PIXELS_ACROSS_A_PORTRAIT,
+    };
+
+    #[test]
+    fn a_model_is_framed_whole_whatever_its_size_and_fills_its_portrait_unless_it_is_tiny() {
+        let reaches = [
+            ([Vec3::splat(-0.5), Vec3::splat(0.5)], true),
+            (
+                [Vec3::new(-50.0, 0.0, -0.1), Vec3::new(50.0, 1.0, 0.1)],
+                true,
+            ),
+            ([Vec3::new(0.0, 0.0, 0.0), Vec3::new(0.2, 30.0, 0.2)], true),
+            ([Vec3::splat(1000.0), Vec3::splat(1000.001)], false),
+            ([Vec3::ZERO, Vec3::ZERO], false),
+        ];
+
+        for ([least, most], fills) in reaches {
+            let view = framing([least, most]);
+
+            let corners: Vec<[f32; 2]> = (0..8)
+                .map(|corner| {
+                    let at = Vec3::select(
+                        BVec3::new(corner & 1 == 1, corner & 2 == 2, corner & 4 == 4),
+                        most,
+                        least,
+                    );
+
+                    view.on_screen(at.as_dvec3(), SQUARE)
+                        .unwrap_or_else(|| panic!("{at} is behind the eye"))
+                        .at
+                })
+                .collect();
+
+            let side = PIXELS_ACROSS_A_PORTRAIT as f32;
+            let [left, right, top, bottom] = [
+                corners.iter().map(|at| at[0]).fold(f32::MAX, f32::min),
+                corners.iter().map(|at| at[0]).fold(f32::MIN, f32::max),
+                corners.iter().map(|at| at[1]).fold(f32::MAX, f32::min),
+                corners.iter().map(|at| at[1]).fold(f32::MIN, f32::max),
+            ];
+
+            assert!(
+                left >= 0.0 && top >= 0.0 && right <= side && bottom <= side,
+                "{least} to {most} is cut by the edges: {corners:?}"
+            );
+            assert!(
+                !fills || (right - left).max(bottom - top) >= side * 0.6,
+                "{least} to {most} is lost in its portrait: {corners:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_pixel_is_as_opaque_as_its_samples_are_seen_and_coloured_by_those_alone() {
+        let across = (PIXELS_ACROSS_A_PORTRAIT * SAMPLES_ACROSS_A_PIXEL) as usize;
+        let mut developed = vec![[0.0, 0.0, 1.0, 1.0]; across * across];
+        let mut seen = vec![[0, 0]; across * across];
+
+        for sample in [0, 1, across] {
+            developed[sample] = [0.5, 0.5, 0.5, 1.0];
+            seen[sample] = [7, 0];
+        }
+
+        let picture = gathered(&developed, &seen);
+
+        assert_eq!(picture.pixels[0], [128, 128, 128, 191]);
+        assert_eq!(picture.pixels[1][3], 0);
+        assert_eq!(
+            picture.pixels.len(),
+            (PIXELS_ACROSS_A_PORTRAIT * PIXELS_ACROSS_A_PORTRAIT) as usize
+        );
+    }
+}

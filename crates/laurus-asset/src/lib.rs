@@ -27,7 +27,7 @@ pub use crate::{
         OneCluster, Seen, Sphere,
     },
     error::{Coded, Error, Part, Result, Unsupported},
-    gltf::{imported, links_of},
+    gltf::{imported, links_of, name_of_a_model},
     library::{COOKED, Cooked, Library, Made, Stale, Swept, Wanted, Why},
     model::{
         Clump, Cut, Edged, Follows, Inside, Lamp, Light, Material, Mesh, Model, OneClump, Placing,

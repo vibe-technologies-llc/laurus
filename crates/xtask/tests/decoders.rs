@@ -37,6 +37,7 @@ const STORED: &[&str] = &[
     "a_texture_of_any_bytes_is_whole_or_refused",
     "a_pack_of_any_bytes_is_read_to_its_end_or_refused",
     "a_file_on_a_shelf_is_whole_stepped_up_or_refused",
+    "a_portrait_of_any_bytes_is_a_picture_or_refused",
 ];
 const TEXTURES: &[&str] = &[
     "a_texture_of_any_bytes_is_whole_or_refused",
@@ -192,6 +193,7 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
         LeftOut(GivenByThePerson),
     ),
     ("laurus-editor/src/panels/tiling.rs", TriedBy(PICTURES)),
+    ("laurus-editor/src/pictured.rs", TriedBy(PICTURES)),
     (
         "laurus-editor/src/panels/tree.rs",
         LeftOut(MadeByUsInMemory),

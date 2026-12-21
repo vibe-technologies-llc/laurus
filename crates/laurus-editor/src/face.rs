@@ -160,6 +160,8 @@ pub struct Face {
     pub said: Vec<(String, Rect)>,
     #[cfg(test)]
     pub cut_short: Vec<String>,
+    #[cfg(test)]
+    pub textures: std::collections::BTreeSet<TextureId>,
     corners: Vec<Corner>,
     indices: Vec<u32>,
     pieces: Vec<Piece>,
@@ -307,6 +309,8 @@ impl Default for Face {
             said: Vec::new(),
             #[cfg(test)]
             cut_short: Vec::new(),
+            #[cfg(test)]
+            textures: std::collections::BTreeSet::new(),
             corners: Vec::new(),
             indices: Vec::new(),
             pieces: Vec::new(),
@@ -416,13 +420,23 @@ impl Face {
             self.put(around, sheet_of(texture))?;
         }
 
-        self.lay(
-            self.context
-                .clone()
-                .tessellate(output.shapes, pixels_a_point),
-            pixels_a_point,
-            around.size,
-        );
+        let primitives = self
+            .context
+            .clone()
+            .tessellate(output.shapes, pixels_a_point);
+
+        #[cfg(test)]
+        {
+            self.textures = primitives
+                .iter()
+                .filter_map(|clipped| match &clipped.primitive {
+                    Primitive::Mesh(mesh) => Some(mesh.texture_id),
+                    Primitive::Callback(_) | Primitive::Clear(_) => None,
+                })
+                .collect();
+        }
+
+        self.lay(primitives, pixels_a_point, around.size);
 
         Ok(self.on_an_edge.map_or_else(
             || cursor_of(output.platform_output.cursor_icon),

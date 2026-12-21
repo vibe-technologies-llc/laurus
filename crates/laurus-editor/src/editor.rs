@@ -238,6 +238,10 @@ impl Editor {
         }
     }
 
+    pub fn is_picturing(&self) -> bool {
+        self.panels.files.is_picturing()
+    }
+
     pub const fn answers_git_at_once(&mut self) {
         self.bench.answers_git_at_once = true;
     }
@@ -1389,6 +1393,9 @@ impl Overseer for Editor {
         self.takes_up_a_stage(&around);
         self.shows_the_hub();
         self.bench.files.follow();
+        self.panels
+            .files
+            .lent(around.gpu, &self.bench.folders.library);
         self.hears_of_files(around.events, around.points_a_pixel);
 
         let dialog_listens = self.dialog.as_ref().is_some_and(Dialog::listens);

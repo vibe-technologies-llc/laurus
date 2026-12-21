@@ -1,12 +1,22 @@
-use std::fs;
+use std::{
+    fs,
+    path::Path,
+    thread,
+    time::{Duration, Instant},
+};
 
 use egui::{Pos2, vec2};
-use laurus_platform::{Event, Modifiers};
+use laurus_asset::{Made, Plain};
+use laurus_platform::{Event, Modifiers, Size};
+use laurus_runtime::as_png;
 
-use super::{CONTROL, Driven, looks::WINDOWS};
+use super::{CONTROL, Driven, looks::WINDOWS, moved};
 use crate::{
+    editor::Editor,
+    log::Messages,
     look,
     panels::files::{SHOWS_ROWS, SHOWS_TILES},
+    pictured::{Look, Unpictured},
 };
 
 const LONG: &str = "a model whose name is far longer than any tile is wide, and longer than any row of the files \
@@ -19,6 +29,16 @@ const SHIFT: Modifiers = Modifiers {
     logo: false,
 };
 const FRAMES_A_LISTING_TAKES: usize = 120;
+const FRAMES_A_HINT_TAKES: usize = 60;
+const LONGEST_A_PICTURE_TAKES: Duration = Duration::from_secs(180);
+const A_WHILE: Duration = Duration::from_millis(10);
+const BYTES_OF_ONE_SMALL_PICTURE: usize = 64 * 32 * 4;
+
+fn picture(width: u32, height: u32) -> Vec<u8> {
+    let pixels = vec![[0.8, 0.4, 0.2, 1.0]; (width * height) as usize];
+
+    as_png(&pixels, Size { width, height }, false).expect("a picture")
+}
 
 impl Driven {
     fn among_files(named: &str) -> Option<Self> {
@@ -46,6 +66,72 @@ impl Driven {
         }
 
         Some(driven)
+    }
+
+    fn among(named: &str, writes: impl FnOnce(&Path), first: &str) -> Option<Self> {
+        let mut driven = Self::with(named, |folder| {
+            fs::write(
+                folder.join("scene.toml"),
+                "laurus = \"scene\"\nversion = 1\n",
+            )
+            .expect("a scene");
+
+            writes(folder);
+        })?;
+
+        for _ in 0..FRAMES_A_LISTING_TAKES {
+            if driven.finds(first).is_some() {
+                break;
+            }
+
+            driven.frame(&[]);
+        }
+
+        Some(driven)
+    }
+
+    fn drawn_as(&self, file: &str) -> Option<Look> {
+        self.editor.panels.files.drawn_as.get(file).copied()
+    }
+
+    fn until_drawn(&mut self, file: &str, holds: impl Fn(Look) -> bool) -> Look {
+        let began = Instant::now();
+
+        loop {
+            self.frame(&[]);
+
+            if let Some(look) = self.drawn_as(file)
+                && holds(look)
+            {
+                return look;
+            }
+
+            assert!(
+                began.elapsed() < LONGEST_A_PICTURE_TAKES,
+                "{file} is drawn as {:?}",
+                self.drawn_as(file)
+            );
+
+            thread::sleep(A_WHILE);
+        }
+    }
+
+    fn until_pictured(&mut self, file: &str) -> egui::TextureId {
+        match self.until_drawn(file, |look| !matches!(look, Look::Icon)) {
+            Look::Picture { texture, .. } => texture,
+            look => panic!("{file} is drawn as {look:?}"),
+        }
+    }
+
+    fn starts_again(&mut self) {
+        let folders = self.editor.bench.folders.clone();
+
+        self.editor = Editor::new(Messages::default(), folders);
+        self.editor.opens(&self.folder.join("scene.toml"));
+
+        for _ in 0..3 {
+            self.frame(&[]);
+        }
     }
 
     fn the_top(&self) -> String {
@@ -162,4 +248,157 @@ fn the_files_are_listed_as_rows_or_tiles_and_nothing_said_is_cut_short_in_either
         assert!(driven.finds("chair.glb").is_some(), "{:?}", driven.said());
         assert!(driven.finds(LONG).is_some(), "{shows}");
     }
+}
+
+#[test]
+fn a_picture_shows_its_icon_until_it_is_ready_and_then_itself_and_a_broken_one_keeps_its_icon() {
+    let Some(mut driven) = Driven::among(
+        "files-pictures",
+        |folder| {
+            fs::create_dir_all(folder.join("pictures")).expect("a folder");
+            fs::write(folder.join("pictures/broken.png"), b"no picture at all").expect("a file");
+        },
+        "pictures",
+    ) else {
+        return;
+    };
+
+    driven.opens_among_the_files("pictures");
+
+    let broken = driven.until_drawn("pictures/broken.png", |look| look != Look::Icon);
+
+    fs::write(driven.folder.join("pictures/moss.png"), picture(300, 120)).expect("a picture");
+
+    let first = driven.until_drawn("pictures/moss.png", |_| true);
+    let texture = driven.until_pictured("pictures/moss.png");
+
+    assert_eq!(first, Look::Icon);
+    assert_eq!(broken, Look::Unpictured(Unpictured::NoPicture));
+    assert!(driven.editor.face.textures.contains(&texture));
+
+    let at = driven
+        .finds("broken.png")
+        .expect("the broken picture's tile");
+
+    driven.frame(&[moved(at)]);
+
+    for _ in 0..FRAMES_A_HINT_TAKES {
+        driven.frame(&[]);
+    }
+
+    assert!(
+        driven.said().iter().any(
+            |said| said.contains("Its picture is not shown: it is no picture that can be read")
+        ),
+        "{:?}",
+        driven.said()
+    );
+}
+
+#[test]
+fn a_model_is_drawn_once_kept_beside_the_library_read_back_on_the_next_open_and_drawn_again_once_changed()
+ {
+    let Some(mut driven) = Driven::among(
+        "files-portraits",
+        |folder| {
+            fs::create_dir_all(folder.join("models")).expect("a folder");
+            fs::write(folder.join("models/ball.glb"), Plain::Ball.as_glb()).expect("a model");
+            fs::write(folder.join("models/empty.glb"), []).expect("a file");
+        },
+        "models",
+    ) else {
+        return;
+    };
+    let portraits = driven.folder.join("library/portraits");
+
+    driven.opens_among_the_files("models");
+
+    let texture = driven.until_pictured("models/ball.glb");
+    let empty = driven.until_drawn("models/empty.glb", |look| look != Look::Icon);
+
+    assert_eq!(driven.editor.panels.files.pictured().made, [Made::JustNow]);
+    assert_eq!(empty, Look::Unpictured(Unpictured::NoModel));
+    assert!(driven.editor.face.textures.contains(&texture));
+    assert_eq!(fs::read_dir(&portraits).expect("a shelf").count(), 1);
+
+    driven.starts_again();
+    driven.opens_among_the_files("models");
+
+    let again = driven.until_pictured("models/ball.glb");
+
+    assert_eq!(driven.editor.panels.files.pictured().made, [Made::Before]);
+    assert!(driven.editor.face.textures.contains(&again));
+
+    fs::write(driven.folder.join("models/ball.glb"), Plain::Box.as_glb()).expect("a model");
+
+    let began = Instant::now();
+
+    while driven.editor.panels.files.pictured().made.len() < 2 {
+        assert!(began.elapsed() < LONGEST_A_PICTURE_TAKES);
+
+        driven.frame(&[]);
+        thread::sleep(A_WHILE);
+    }
+
+    assert_eq!(
+        driven.editor.panels.files.pictured().made,
+        [Made::Before, Made::JustNow]
+    );
+    assert_eq!(fs::read_dir(&portraits).expect("a shelf").count(), 2);
+}
+
+#[test]
+fn pictures_least_lately_shown_go_first_once_their_bytes_pass_the_budget() {
+    let Some(mut driven) = Driven::among(
+        "files-budget",
+        |folder| {
+            for folder in [folder.join("first"), folder.join("second")] {
+                fs::create_dir_all(&folder).expect("a folder");
+                fs::write(folder.join("one.png"), picture(64, 32)).expect("a picture");
+            }
+        },
+        "first",
+    ) else {
+        return;
+    };
+    let top = driven.the_top();
+    let [first, second] = ["first/one.png", "second/one.png"].map(|file| driven.folder.join(file));
+
+    driven
+        .editor
+        .panels
+        .files
+        .pictured()
+        .holds_at_most(BYTES_OF_ONE_SMALL_PICTURE);
+
+    driven.opens_among_the_files("first");
+    driven.until_pictured("first/one.png");
+
+    assert!(driven.editor.panels.files.pictured().holds(&first));
+
+    driven.click_on(&top);
+    driven.opens_among_the_files("second");
+    driven.until_pictured("second/one.png");
+
+    for _ in 0..3 {
+        driven.frame(&[]);
+    }
+
+    let pictured = driven.editor.panels.files.pictured();
+
+    assert!(pictured.holds(&second));
+    assert!(!pictured.holds(&first));
+
+    pictured.holds_at_most(2 * BYTES_OF_ONE_SMALL_PICTURE);
+    driven.click_on(&top);
+    driven.opens_among_the_files("first");
+    driven.until_pictured("first/one.png");
+
+    for _ in 0..3 {
+        driven.frame(&[]);
+    }
+
+    let pictured = driven.editor.panels.files.pictured();
+
+    assert!(pictured.holds(&first) && pictured.holds(&second));
 }
