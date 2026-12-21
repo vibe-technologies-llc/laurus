@@ -264,6 +264,11 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   which takes none yet; the Parent of the inspector's heading shown for an entity at the root, so one can be dropped
   there, where it shows only once there is a parent; a ghost for files carried in from another program, which show
   the line alone; and the heading *Scene settings* in the inspector, cut short at 1280 by 720 and a scale of 2.
+- [S] **Graphs of motion, further** (`editor.md`, *Graphs of motion*): a graph of a few states fitted to the canvas it
+  has, where it is drawn at one size and a tall pane leaves most of the canvas empty around it.
+- [S] **Handles where nothing moves** (`editor.md`): the view shows handles to move a child entity that has no place of
+  its own, as the states and ways of a graph are; and the inspector's row of a model's file is cut short at 1280 by 720
+  and a scale of 2.
 - [S] **The tree, mended** (`editor.md`): its rows are kept between frames by the document's revision, so a change that
   leaves the revision as it was leaves them stale; and the room below the rows, which takes a click to choose nothing
   and a drop to the root, is laid out with no height, so a click or a drop there misses it.
