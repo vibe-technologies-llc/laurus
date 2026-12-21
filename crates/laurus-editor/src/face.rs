@@ -724,9 +724,10 @@ mod tests {
     use egui::{Rect, pos2};
     use laurus_color::ImageDescription;
     use laurus_platform::{Button, Event, Framing, Key, Modifiers, Position, Press, Size, Writing};
-    use laurus_runtime::{Around, Gpu, Validation, without_a_window};
+    use laurus_runtime::{Around, Gpu};
 
     use super::{Face, key_of, key_of_a_rect, letters_of, pixels_of, told_apart_as};
+    use crate::device::a_device;
 
     fn writes_in_a_field(
         face: &mut Face,
@@ -785,7 +786,10 @@ mod tests {
 
     #[test]
     fn a_field_takes_what_is_composed_and_what_is_written_of_it() {
-        let gpu = without_a_window(Validation::of_this_build()).expect("a device");
+        let Some(gpu) = a_device() else {
+            return;
+        };
+
         let mut face = Face::default();
         let mut text = "a".to_owned();
 
@@ -827,8 +831,8 @@ mod tests {
         logo: false,
     };
 
-    fn chooses_all_in_a_field(is_secret: bool) -> (Face, Gpu, String) {
-        let gpu = without_a_window(Validation::of_this_build()).expect("a device");
+    fn chooses_all_in_a_field(is_secret: bool) -> Option<(Face, Gpu, String)> {
+        let gpu = a_device()?;
         let mut face = Face::default();
         let mut text = "one two three".to_owned();
 
@@ -846,12 +850,14 @@ mod tests {
             in_a_field(&mut face, &gpu, &events, None, &mut text, is_secret);
         }
 
-        (face, gpu, text)
+        Some((face, gpu, text))
     }
 
     #[test]
     fn what_is_chosen_in_a_field_is_offered_as_the_selection_and_a_secret_never_is() {
-        let (mut face, ..) = chooses_all_in_a_field(false);
+        let Some((mut face, ..)) = chooses_all_in_a_field(false) else {
+            return;
+        };
 
         assert_eq!(
             face.take_what_was_selected().as_deref(),
@@ -859,14 +865,18 @@ mod tests {
         );
         assert_eq!(face.take_what_was_selected(), None);
 
-        let (mut secret, ..) = chooses_all_in_a_field(true);
+        let Some((mut secret, ..)) = chooses_all_in_a_field(true) else {
+            return;
+        };
 
         assert_eq!(secret.take_what_was_selected(), None);
     }
 
     #[test]
     fn a_middle_press_asks_for_the_selection_and_it_comes_into_the_field_where_it_was_pressed() {
-        let (mut face, gpu, mut text) = chooses_all_in_a_field(false);
+        let Some((mut face, gpu, mut text)) = chooses_all_in_a_field(false) else {
+            return;
+        };
 
         let at = Position { x: 24.0, y: 24.0 };
         let press = |press| Event::PointerButton {

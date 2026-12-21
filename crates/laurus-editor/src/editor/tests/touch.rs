@@ -56,7 +56,7 @@ fn is_of(corner: &Corner, colour: Color32) -> bool {
 }
 
 impl Driven {
-    fn with_a_yard(named: &str) -> Self {
+    fn with_a_yard(named: &str) -> Option<Self> {
         Self::with(named, |folder| {
             fs::write(folder.join("scene.toml"), A_YARD).expect("a scene");
         })
@@ -103,7 +103,9 @@ impl Driven {
 
 #[test]
 fn a_chosen_joint_shows_how_far_it_goes_and_whom_it_holds() {
-    let mut driven = Driven::with_a_yard("touch-joint");
+    let Some(mut driven) = Driven::with_a_yard("touch-joint") else {
+        return;
+    };
 
     assert!(driven.stands_in_the_world().is_empty());
 
@@ -132,7 +134,9 @@ fn a_chosen_joint_shows_how_far_it_goes_and_whom_it_holds() {
 
 #[test]
 fn what_is_drawn_of_a_solid_stands_as_far_ahead_as_it_is_and_is_dim_behind_a_wall() {
-    let mut driven = Driven::with_a_yard("touch-ahead");
+    let Some(mut driven) = Driven::with_a_yard("touch-ahead") else {
+        return;
+    };
 
     driven.has_chosen("ghost");
 
@@ -155,7 +159,9 @@ fn what_is_drawn_of_a_solid_stands_as_far_ahead_as_it_is_and_is_dim_behind_a_wal
 
 #[test]
 fn every_solid_and_joint_is_shown_only_when_it_is_asked_for_and_never_while_one_plays() {
-    let mut driven = Driven::with_a_yard("touch-all");
+    let Some(mut driven) = Driven::with_a_yard("touch-all") else {
+        return;
+    };
 
     driven.click_on("Display");
     driven.click_on("Solids and joints");
@@ -194,7 +200,9 @@ fn every_solid_and_joint_is_shown_only_when_it_is_asked_for_and_never_while_one_
 
 #[test]
 fn what_a_joint_allows_follows_what_is_written_of_it() {
-    let mut driven = Driven::with_a_yard("touch-follows");
+    let Some(mut driven) = Driven::with_a_yard("touch-follows") else {
+        return;
+    };
     let open = DVec3::new(0.0, 1.0, 0.5);
 
     driven.has_chosen("hinge");

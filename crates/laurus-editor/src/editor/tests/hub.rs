@@ -152,7 +152,9 @@ fn red() -> Snapshot {
 
 #[test]
 fn with_nothing_to_open_the_editor_starts_on_the_hub() {
-    let mut driven = Driven::new("hub-starts");
+    let Some(mut driven) = Driven::new("hub-starts") else {
+        return;
+    };
 
     driven.starts_with_nothing();
 
@@ -176,7 +178,9 @@ fn with_nothing_to_open_the_editor_starts_on_the_hub() {
 
 #[test]
 fn a_project_begun_from_each_template_on_the_hub_opens() {
-    let mut driven = Driven::new("hub-begins");
+    let Some(mut driven) = Driven::new("hub-begins") else {
+        return;
+    };
 
     driven.starts_with_nothing();
 
@@ -247,7 +251,9 @@ fn a_project_begun_from_each_template_on_the_hub_opens() {
 
 #[test]
 fn the_hub_lists_what_was_opened_the_latest_first_and_still_does_once_started_again() {
-    let mut driven = Driven::new("hub-order");
+    let Some(mut driven) = Driven::new("hub-order") else {
+        return;
+    };
 
     let alder = driven.begins("Alder", Template::Empty);
 
@@ -298,7 +304,9 @@ fn the_hub_lists_what_was_opened_the_latest_first_and_still_does_once_started_ag
 
 #[test]
 fn a_project_whose_folder_is_gone_is_shown_so_and_one_taken_off_keeps_its_files() {
-    let mut driven = Driven::new("hub-gone");
+    let Some(mut driven) = Driven::new("hub-gone") else {
+        return;
+    };
 
     let alder = driven.begins("Alder", Template::Empty);
 
@@ -338,7 +346,9 @@ fn a_project_whose_folder_is_gone_is_shown_so_and_one_taken_off_keeps_its_files(
 
 #[test]
 fn nothing_said_on_the_hub_is_cut_short_sideways_in_any_window_at_any_scale() {
-    let mut driven = Driven::new("hub-cut-short");
+    let Some(mut driven) = Driven::new("hub-cut-short") else {
+        return;
+    };
 
     let alder = driven.begins(
         "A project with a name longer than a card is wide",
@@ -385,7 +395,9 @@ fn walked(folder: &std::path::Path) -> Vec<PathBuf> {
 
 #[test]
 fn a_picture_of_a_project_is_asked_for_as_it_is_saved_closed_and_left_and_shown_on_its_card() {
-    let mut driven = Driven::new("hub-picture");
+    let Some(mut driven) = Driven::new("hub-picture") else {
+        return;
+    };
 
     let alder = driven.begins("Alder", Template::Walk);
     let saved = driven.press_with_control(laurus_platform::Key::KeyS);
@@ -445,7 +457,9 @@ fn a_picture_of_a_project_is_asked_for_as_it_is_saved_closed_and_left_and_shown_
 
 #[test]
 fn closing_asks_first_about_what_is_not_saved() {
-    let mut driven = Driven::new("hub-unsaved");
+    let Some(mut driven) = Driven::new("hub-unsaved") else {
+        return;
+    };
 
     driven.editor.choose("lamp").expect("a lamp");
     driven.press(laurus_platform::Key::Delete);
@@ -471,7 +485,9 @@ fn closing_asks_first_about_what_is_not_saved() {
 
 #[test]
 fn a_card_of_a_repository_shows_its_branch_its_latest_commits_in_order_and_uncommitted_work() {
-    let mut driven = Driven::new("hub-history");
+    let Some(mut driven) = Driven::new("hub-history") else {
+        return;
+    };
 
     let (alder, repository) = driven.kept_in_git(
         "Alder",
@@ -520,7 +536,9 @@ fn a_card_of_a_repository_shows_its_branch_its_latest_commits_in_order_and_uncom
 
 #[test]
 fn a_folder_outside_git_says_so_and_so_does_a_repository_with_no_commits() {
-    let mut driven = Driven::new("hub-outside-git");
+    let Some(mut driven) = Driven::new("hub-outside-git") else {
+        return;
+    };
 
     let alder = driven.begins("Alder", Template::Empty);
 
@@ -543,7 +561,9 @@ fn a_folder_outside_git_says_so_and_so_does_a_repository_with_no_commits() {
 
 #[test]
 fn a_repository_that_cannot_be_read_is_said_and_the_hub_goes_on() {
-    let mut driven = Driven::new("hub-unreadable");
+    let Some(mut driven) = Driven::new("hub-unreadable") else {
+        return;
+    };
 
     let alder = driven.begins("Alder", Template::Empty);
 
@@ -573,7 +593,9 @@ fn a_repository_that_cannot_be_read_is_said_and_the_hub_goes_on() {
 
 #[test]
 fn nothing_on_a_card_of_a_repository_is_cut_short_sideways_in_any_window_at_any_scale() {
-    let mut driven = Driven::new("hub-history-cut-short");
+    let Some(mut driven) = Driven::new("hub-history-cut-short") else {
+        return;
+    };
 
     let (alder, _) = driven.kept_in_git(
         "A project with a name longer than a card is wide",

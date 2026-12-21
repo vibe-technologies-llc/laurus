@@ -84,20 +84,20 @@ fn written_in(folder: &Path) -> Heights {
 }
 
 impl Driven {
-    fn over_a_terrain(named: &str) -> Self {
+    fn over_a_terrain(named: &str) -> Option<Self> {
         let mut driven = Self::with(named, |folder| {
             let heights = Heights::made(SAMPLES, SAMPLES, rolls);
 
             fs::create_dir_all(folder.join("land")).expect("a folder");
             fs::write(folder.join(HILLS), heights.as_png()).expect("a picture");
             fs::write(folder.join("scene.toml"), LAND).expect("a scene");
-        });
+        })?;
 
         driven.stage.wait_for_what_is_coming();
         driven.editor.choose("hills").expect("a terrain");
         driven.editor.bench.tool = Tool::Shape;
         driven.editor.bench.shaping.across = 12.0;
-        driven
+        Some(driven)
     }
 
     fn holds(&mut self, chosen: &str, sculpt: Sculpt) {
@@ -182,7 +182,9 @@ fn at_the_middle_of(heights: &Heights) -> f32 {
 
 #[test]
 fn a_terrain_is_shaped_seen_undone_saved_and_opened_again_as_it_was_left() {
-    let mut driven = Driven::over_a_terrain("shaped");
+    let Some(mut driven) = Driven::over_a_terrain("shaped") else {
+        return;
+    };
 
     let before = written_in(&driven.folder);
 
@@ -228,7 +230,9 @@ fn a_terrain_is_shaped_seen_undone_saved_and_opened_again_as_it_was_left() {
 
 #[test]
 fn a_stroke_given_up_leaves_the_ground_as_it_was() {
-    let mut driven = Driven::over_a_terrain("stroke-given-up");
+    let Some(mut driven) = Driven::over_a_terrain("stroke-given-up") else {
+        return;
+    };
 
     let before = written_in(&driven.folder);
 
@@ -250,7 +254,9 @@ fn a_stroke_given_up_leaves_the_ground_as_it_was() {
 
 #[test]
 fn a_stroke_is_one_step_among_the_others_and_each_goes_back_in_its_turn() {
-    let mut driven = Driven::over_a_terrain("in-turn");
+    let Some(mut driven) = Driven::over_a_terrain("in-turn") else {
+        return;
+    };
 
     let before = written_in(&driven.folder);
 
@@ -282,7 +288,9 @@ fn a_stroke_is_one_step_among_the_others_and_each_goes_back_in_its_turn() {
 
 #[test]
 fn what_is_painted_for_the_first_time_gets_a_picture_of_its_own_in_the_same_step() {
-    let mut driven = Driven::over_a_terrain("painted");
+    let Some(mut driven) = Driven::over_a_terrain("painted") else {
+        return;
+    };
 
     let at = driven.folder.join(SNOW);
 
@@ -333,7 +341,9 @@ fn what_is_painted_for_the_first_time_gets_a_picture_of_its_own_in_the_same_step
 
 #[test]
 fn a_picture_that_cannot_be_written_stays_unsaved_and_is_written_once_it_can() {
-    let mut driven = Driven::over_a_terrain("cannot-write");
+    let Some(mut driven) = Driven::over_a_terrain("cannot-write") else {
+        return;
+    };
 
     let [land, away] = ["land", "away"].map(|named| driven.folder.join(named));
 
@@ -365,7 +375,9 @@ fn a_picture_that_cannot_be_written_stays_unsaved_and_is_written_once_it_can() {
 
 #[test]
 fn a_picture_written_elsewhere_is_taken_up_beside_the_strokes_that_are_not_saved() {
-    let mut driven = Driven::over_a_terrain("two-hands");
+    let Some(mut driven) = Driven::over_a_terrain("two-hands") else {
+        return;
+    };
 
     driven.strokes(0.0, 0.0);
 
@@ -399,7 +411,9 @@ fn a_picture_written_elsewhere_is_taken_up_beside_the_strokes_that_are_not_saved
 
 #[test]
 fn what_was_written_elsewhere_a_moment_before_a_save_is_not_written_over() {
-    let mut driven = Driven::over_a_terrain("a-moment-before");
+    let Some(mut driven) = Driven::over_a_terrain("a-moment-before") else {
+        return;
+    };
 
     driven.strokes(0.0, 0.0);
 
@@ -434,7 +448,9 @@ fn what_was_written_elsewhere_a_moment_before_a_save_is_not_written_over() {
 
 #[test]
 fn strokes_that_were_not_saved_when_the_editor_stopped_are_offered_again() {
-    let mut driven = Driven::over_a_terrain("stopped");
+    let Some(mut driven) = Driven::over_a_terrain("stopped") else {
+        return;
+    };
 
     let before = written_in(&driven.folder);
 
@@ -476,7 +492,9 @@ fn strokes_that_were_not_saved_when_the_editor_stopped_are_offered_again() {
 
 #[test]
 fn a_game_is_played_on_the_ground_as_it_was_shaped() {
-    let mut driven = Driven::over_a_terrain("played");
+    let Some(mut driven) = Driven::over_a_terrain("played") else {
+        return;
+    };
 
     driven.strokes(0.0, 0.0);
 
@@ -496,7 +514,9 @@ fn a_game_is_played_on_the_ground_as_it_was_shaped() {
 
 #[test]
 fn what_cannot_be_shaped_says_why_and_a_click_still_chooses() {
-    let mut driven = Driven::over_a_terrain("cannot");
+    let Some(mut driven) = Driven::over_a_terrain("cannot") else {
+        return;
+    };
     let why = |driven: &Driven, sculpt| land_of(&driven.editor.bench, &driven.stage, sculpt).err();
 
     assert_eq!(why(&driven, Sculpt::Raise), None);
@@ -525,7 +545,9 @@ fn what_cannot_be_shaped_says_why_and_a_click_still_chooses() {
 
 #[test]
 fn a_brush_is_chosen_and_sized_from_the_keys_and_the_wheel_and_the_eye_stays() {
-    let mut driven = Driven::over_a_terrain("keys");
+    let Some(mut driven) = Driven::over_a_terrain("keys") else {
+        return;
+    };
 
     let stood = driven.view.position;
     let turns = |down| {
@@ -588,7 +610,9 @@ fn a_brush_is_chosen_and_sized_from_the_keys_and_the_wheel_and_the_eye_stays() {
 
 #[test]
 fn leaving_waits_for_the_pictures_that_are_still_being_written_and_then_goes() {
-    let mut driven = Driven::over_a_terrain("leaving-waits");
+    let Some(mut driven) = Driven::over_a_terrain("leaving-waits") else {
+        return;
+    };
     let open = Arc::new(AtomicBool::new(false));
 
     driven.strokes(0.0, 0.0);
@@ -619,7 +643,9 @@ fn leaving_waits_for_the_pictures_that_are_still_being_written_and_then_goes() {
 
 #[test]
 fn a_save_that_fails_while_leaving_waits_says_so_and_stays_unsaved() {
-    let mut driven = Driven::over_a_terrain("leaving-fails");
+    let Some(mut driven) = Driven::over_a_terrain("leaving-fails") else {
+        return;
+    };
     let open = Arc::new(AtomicBool::new(false));
 
     driven.strokes(0.0, 0.0);

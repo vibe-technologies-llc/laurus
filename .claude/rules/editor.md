@@ -459,6 +459,10 @@ The Shape tool works on the terrain that is chosen, or the one a chosen `ground`
 
 - `editor/tests.rs` drives the whole editor through `oversees` with platform events and a stage, and no
   window: clicks, drags, shortcuts, playing, what is asked before unsaved work is lost.
+- **A test asks for its device through `a_device`**, which gives none where `LAURUS_GPU` is `skip`, and the
+  test returns. `Driven::new` and the other ways to make one pass the none on, so a test begins
+  `let Some(mut driven) = Driven::new("name") else { return };`. A hosted runner has no GPU, so a test that
+  opened one itself would fail there; `no_test_of_the_editor_opens_a_device_but_through_the_one_that_asks_for_skip` holds it.
 - **A test reads what was drawn**: `Face` keeps every word of the last frame with where it was laid out (`said`), the
   names of what has no words among them, and the words a clip rect cut sideways (`cut_short`).
   `editor/tests/looks.rs` holds the look to its rules with them, at every window and scale it promises.

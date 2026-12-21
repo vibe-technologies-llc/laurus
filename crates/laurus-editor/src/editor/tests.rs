@@ -20,7 +20,7 @@ use laurus_render::{
 };
 use laurus_runtime::{
     Around, Bound, Folders, Game, Gpu, Opened, Overseer as _, Oversight, Pointed, Stage, Template,
-    Validation, Watched, without_a_window,
+    Watched,
 };
 use laurus_scene::{Id, Lamp, Place, Value};
 
@@ -40,6 +40,7 @@ use super::Editor;
 use crate::{
     bench::Ask,
     camera::Camera,
+    device::a_device,
     dialog::{Answer, Beginning, Dialog},
     document::Document,
     error::Error,
@@ -123,13 +124,14 @@ struct Driven {
 }
 
 impl Driven {
-    fn new(named: &str) -> Self {
+    fn new(named: &str) -> Option<Self> {
         Self::with(named, |folder| {
             fs::write(folder.join("scene.toml"), SCENE).expect("a scene");
         })
     }
 
-    fn with(named: &str, writes: impl FnOnce(&Path)) -> Self {
+    fn with(named: &str, writes: impl FnOnce(&Path)) -> Option<Self> {
+        let gpu = a_device()?;
         let folder = env::temp_dir().join(format!("laurus-editor-{named}-{}", process::id()));
         let path = folder.join("scene.toml");
         let folders = Folders {
@@ -144,7 +146,6 @@ impl Driven {
         fs::create_dir_all(&folder).expect("a folder");
         writes(&folder);
 
-        let gpu = without_a_window(Validation::of_this_build()).expect("a device");
         let mut stage =
             Stage::open_to_edit(&gpu, &path, &folders, Game::default()).expect("a stage");
 
@@ -177,7 +178,7 @@ impl Driven {
             driven.frame(&[]);
         }
 
-        driven
+        Some(driven)
     }
 
     fn opens(&mut self, path: &Path) {
@@ -351,7 +352,9 @@ fn moved(to: Pos2) -> Event {
 
 #[test]
 fn what_is_clicked_is_chosen_dragged_undone_and_saved() {
-    let mut driven = Driven::new("drag");
+    let Some(mut driven) = Driven::new("drag") else {
+        return;
+    };
     let lamp = DVec3::new(0.0, 1.0, 0.0);
 
     driven.click(driven.shown(lamp));
@@ -391,7 +394,9 @@ fn what_is_clicked_is_chosen_dragged_undone_and_saved() {
 
 #[test]
 fn a_drag_given_up_leaves_everything_as_it_was() {
-    let mut driven = Driven::new("given-up");
+    let Some(mut driven) = Driven::new("given-up") else {
+        return;
+    };
     let lamp = DVec3::new(0.0, 1.0, 0.0);
 
     driven.click(driven.shown(lamp));
@@ -413,7 +418,9 @@ fn a_drag_given_up_leaves_everything_as_it_was() {
 
 #[test]
 fn a_click_on_no_mark_asks_the_renderer_what_is_there() {
-    let mut driven = Driven::new("asks");
+    let Some(mut driven) = Driven::new("asks") else {
+        return;
+    };
 
     let shown_in = driven.editor.panels.viewport.shown_in;
     let at = shown_in.min + vec2(200.0, 100.0);
@@ -431,7 +438,9 @@ fn a_click_on_no_mark_asks_the_renderer_what_is_there() {
 
 #[test]
 fn keys_reach_the_world_only_while_one_flies_through_it() {
-    let mut driven = Driven::new("flying");
+    let Some(mut driven) = Driven::new("flying") else {
+        return;
+    };
 
     let middle = driven.editor.panels.viewport.shown_in.center() + vec2(0.0, 120.0);
     let forward = key_event(Key::KeyW, Press::Pressed);
@@ -459,7 +468,9 @@ fn keys_reach_the_world_only_while_one_flies_through_it() {
 
 #[test]
 fn what_plays_is_stopped_and_the_scene_is_as_it_was_written() {
-    let mut driven = Driven::new("plays");
+    let Some(mut driven) = Driven::new("plays") else {
+        return;
+    };
 
     let before = driven.document().scene().clone();
 
@@ -483,7 +494,9 @@ fn what_plays_is_stopped_and_the_scene_is_as_it_was_written() {
 
 #[test]
 fn what_is_added_to_an_interface_goes_below_the_rest_of_the_panel_it_is_added_to() {
-    let mut driven = Driven::new("interface");
+    let Some(mut driven) = Driven::new("interface") else {
+        return;
+    };
 
     for (said, parts) in OF_AN_INTERFACE {
         let parts = toml::from_str(parts).expect("parts");
@@ -518,7 +531,9 @@ fn what_is_added_to_an_interface_goes_below_the_rest_of_the_panel_it_is_added_to
 
 #[test]
 fn what_is_chosen_is_copied_deleted_and_framed() {
-    let mut driven = Driven::new("copies");
+    let Some(mut driven) = Driven::new("copies") else {
+        return;
+    };
 
     driven.editor.choose("lamp").expect("a lamp");
     driven.press_with_control(Key::KeyD);
@@ -557,7 +572,9 @@ fn what_is_chosen_is_copied_deleted_and_framed() {
 
 #[test]
 fn one_with_unsaved_changes_is_asked_before_they_are_lost() {
-    let mut driven = Driven::new("unsaved");
+    let Some(mut driven) = Driven::new("unsaved") else {
+        return;
+    };
 
     driven.editor.is_asked_to_leave();
     driven.frame(&[]);
@@ -581,7 +598,9 @@ fn one_with_unsaved_changes_is_asked_before_they_are_lost() {
 
 #[test]
 fn the_first_frame_lays_out_the_same_panes_at_every_display_scale() {
-    let mut driven = Driven::new("scale");
+    let Some(mut driven) = Driven::new("scale") else {
+        return;
+    };
     let mut reference = None;
 
     for scale in [1.0, 1.5, 2.0] {
@@ -612,7 +631,9 @@ fn the_first_frame_lays_out_the_same_panes_at_every_display_scale() {
 
 #[test]
 fn a_frame_is_drawn_within_the_window() {
-    let mut driven = Driven::new("drawn");
+    let Some(mut driven) = Driven::new("drawn") else {
+        return;
+    };
 
     let overseen = driven.frame(&[moved(pos2(5.0, 5.0))]);
     let overlay: Overlay<'_> = driven.editor.overlay().expect("an overlay");
@@ -628,7 +649,9 @@ fn a_frame_is_drawn_within_the_window() {
 
 #[test]
 fn a_project_begun_in_the_editor_opens_and_is_remembered() {
-    let mut driven = Driven::new("begun");
+    let Some(mut driven) = Driven::new("begun") else {
+        return;
+    };
 
     let folder = driven.folder.join("walk");
 
@@ -705,7 +728,9 @@ fn a_project_begun_in_the_editor_opens_and_is_remembered() {
 
 #[test]
 fn what_is_cut_goes_to_the_clipboard_and_comes_back_from_it_when_it_is_asked_for() {
-    let mut driven = Driven::new("cut");
+    let Some(mut driven) = Driven::new("cut") else {
+        return;
+    };
 
     driven.editor.choose("lamp").expect("a lamp");
 
@@ -737,7 +762,9 @@ fn started_again(driven: &mut Driven) {
 
 #[test]
 fn work_that_was_not_saved_when_the_editor_stopped_is_offered_again() {
-    let mut driven = Driven::new("crash");
+    let Some(mut driven) = Driven::new("crash") else {
+        return;
+    };
 
     driven.editor.choose("lamp").expect("a lamp");
     driven.press(Key::Delete);
@@ -768,7 +795,9 @@ fn work_that_was_not_saved_when_the_editor_stopped_is_offered_again() {
 
 #[test]
 fn work_that_was_lost_on_purpose_is_not_offered_again() {
-    let mut driven = Driven::new("lost");
+    let Some(mut driven) = Driven::new("lost") else {
+        return;
+    };
 
     driven.editor.choose("lamp").expect("a lamp");
     driven.press(Key::Delete);
@@ -787,7 +816,9 @@ fn work_that_was_lost_on_purpose_is_not_offered_again() {
 
 #[test]
 fn one_stands_where_one_stood_when_the_editor_is_started_again() {
-    let mut driven = Driven::new("stood");
+    let Some(mut driven) = Driven::new("stood") else {
+        return;
+    };
 
     let stood = View {
         position: DVec3::new(3.0, 2.0, 1.0),
@@ -806,7 +837,9 @@ fn one_stands_where_one_stood_when_the_editor_is_started_again() {
 
 #[test]
 fn what_a_script_takes_is_offered_until_the_scene_says_it() {
-    let mut driven = Driven::new("offers");
+    let Some(mut driven) = Driven::new("offers") else {
+        return;
+    };
 
     let path = driven.folder.join("scene.toml");
 
@@ -835,8 +868,8 @@ fn what_a_script_takes_is_offered_until_the_scene_says_it() {
     assert!(driven.editor.bench.offers("lamp").is_empty());
 }
 
-fn with_a_reed(named: &str) -> Driven {
-    let mut driven = Driven::new(named);
+fn with_a_reed(named: &str) -> Option<Driven> {
+    let mut driven = Driven::new(named)?;
 
     let path = driven.folder.join("reed.toml");
 
@@ -849,12 +882,14 @@ fn with_a_reed(named: &str) -> Driven {
         driven.frame(&[]);
     }
 
-    driven
+    Some(driven)
 }
 
 #[test]
 fn a_motion_is_seen_at_any_moment_without_a_word_of_the_scene_changing() {
-    let mut driven = with_a_reed("motion");
+    let Some(mut driven) = with_a_reed("motion") else {
+        return;
+    };
     let stands = |driven: &Driven| driven.stage.standing_of(&id("tip")).expect("it stands").at;
     let shown = |driven: &mut Driven, seconds: f32, plays: bool| {
         driven.editor.bench.preview = Some(Preview {
@@ -891,7 +926,9 @@ fn a_motion_is_seen_at_any_moment_without_a_word_of_the_scene_changing() {
 
 #[test]
 fn the_clips_and_the_joints_of_a_model_are_offered_to_what_names_one() {
-    let mut driven = with_a_reed("names");
+    let Some(mut driven) = with_a_reed("names") else {
+        return;
+    };
 
     for (chosen, part, field, first) in [
         ("reed", "motion", "clip", Some("sway")),
@@ -913,7 +950,9 @@ fn the_clips_and_the_joints_of_a_model_are_offered_to_what_names_one() {
 
 #[test]
 fn what_hangs_from_a_joint_is_dragged_from_where_it_is_seen() {
-    let mut driven = with_a_reed("hung");
+    let Some(mut driven) = with_a_reed("hung") else {
+        return;
+    };
     let seen = |driven: &Driven| driven.stage.standing_of(&id("seed")).expect("a seed").at;
 
     driven.editor.choose("seed").expect("a seed");
@@ -936,7 +975,9 @@ fn what_hangs_from_a_joint_is_dragged_from_where_it_is_seen() {
 
 #[test]
 fn settings_take_the_shortcut_and_keep_the_game_keys_until_closed() {
-    let mut driven = Driven::new("settings");
+    let Some(mut driven) = Driven::new("settings") else {
+        return;
+    };
 
     driven.press_with_control(Key::Comma);
 
@@ -953,7 +994,9 @@ fn settings_take_the_shortcut_and_keep_the_game_keys_until_closed() {
 
 #[test]
 fn a_pad_is_named_in_the_editor_as_it_is_in_a_game() {
-    let mut driven = Driven::new("names-a-pad");
+    let Some(mut driven) = Driven::new("names-a-pad") else {
+        return;
+    };
 
     let pad = WiredPad {
         model: PadModel {
@@ -990,7 +1033,9 @@ fn a_pad_is_named_in_the_editor_as_it_is_in_a_game() {
 
 #[test]
 fn what_the_device_takes_over_each_pass_is_told_while_the_editor_runs() {
-    let mut driven = Driven::new("costs");
+    let Some(mut driven) = Driven::new("costs") else {
+        return;
+    };
 
     driven.click_on("Costs");
 
@@ -1116,7 +1161,9 @@ fn an_account() -> Account {
 
 #[test]
 fn the_graph_of_a_frame_is_asked_for_only_while_its_pane_is_seen_and_told_whole() {
-    let mut driven = Driven::new("graph");
+    let Some(mut driven) = Driven::new("graph") else {
+        return;
+    };
 
     driven.account = Some(an_account());
 
@@ -1167,7 +1214,9 @@ fn a_picture_chosen_in_the_graph_is_peeked_at_until_it_is_let_go_or_its_pane_is_
         through: "drawn",
     };
 
-    let mut driven = Driven::new("peeked");
+    let Some(mut driven) = Driven::new("peeked") else {
+        return;
+    };
 
     driven.account = Some(an_account());
     driven.click_on("Graph");
@@ -1231,14 +1280,16 @@ view = {}
 
 #[test]
 fn an_entity_is_given_another_id_where_it_is_shown_and_all_that_names_it_follows() {
-    let mut driven = Driven::with("called", |folder| {
+    let Some(mut driven) = Driven::with("called", |folder| {
         fs::write(folder.join("scene.toml"), A_GATE).expect("a scene");
         fs::write(
             folder.join("gate.rhai"),
             "let lit_by = \"\";\n\nfn on_begin() {\n    entity(\"lamp\");\n}\n",
         )
         .expect("a script");
-    });
+    }) else {
+        return;
+    };
 
     let opened = driven.document().scene().clone();
 
@@ -1363,11 +1414,11 @@ fn begins() {
 }
 ";
 
-fn with_a_lift(named: &str, plays: bool) -> Driven {
+fn with_a_lift(named: &str, plays: bool) -> Option<Driven> {
     let mut driven = Driven::with(named, |folder| {
         fs::write(folder.join("scene.toml"), A_LIFT).expect("a scene");
         fs::write(folder.join("lift.rhai"), LIFTS).expect("a script");
-    });
+    })?;
 
     if plays {
         driven.press(Key::F5);
@@ -1380,7 +1431,7 @@ fn with_a_lift(named: &str, plays: bool) -> Driven {
         assert!(driven.editor.bench.plays);
     }
 
-    driven
+    Some(driven)
 }
 
 impl Driven {
@@ -1406,7 +1457,9 @@ impl Driven {
 
 #[test]
 fn what_a_game_made_of_a_field_is_shown_beside_the_scene_and_kept_by_a_deed() {
-    let mut driven = with_a_lift("kept-field", true);
+    let Some(mut driven) = with_a_lift("kept-field", true) else {
+        return;
+    };
 
     let opened = driven.document().scene().clone();
 
@@ -1458,7 +1511,9 @@ fn what_a_game_made_of_a_field_is_shown_beside_the_scene_and_kept_by_a_deed() {
 
 #[test]
 fn a_part_a_whole_entity_and_one_the_game_made_are_kept_each_by_one_deed() {
-    let mut driven = with_a_lift("kept-whole", true);
+    let Some(mut driven) = with_a_lift("kept-whole", true) else {
+        return;
+    };
 
     let opened = driven.document().scene().clone();
 
@@ -1560,10 +1615,12 @@ impl Driven {
 
 #[test]
 fn the_keys_of_a_project_are_shown_bound_added_and_taken_away() {
-    let mut driven = Driven::with("keys", |folder| {
+    let Some(mut driven) = Driven::with("keys", |folder| {
         fs::write(folder.join("scene.toml"), SCENE).expect("a scene");
         fs::write(folder.join("project.toml"), A_PROJECT).expect("a project");
-    });
+    }) else {
+        return;
+    };
 
     let opens = |driven: &mut Driven| {
         driven.editor.bench.asks.push(Ask::OfTheProject);

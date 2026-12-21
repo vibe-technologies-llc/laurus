@@ -13,15 +13,15 @@ use crate::{
 const FRAMES_UNTIL_IT_WAS_DONE: usize = 1000;
 const BETWEEN_FRAMES: Duration = Duration::from_millis(5);
 
-fn a_project_with_a_game(named: &str) -> Driven {
+fn a_project_with_a_game(named: &str) -> Option<Driven> {
     let driven = Driven::with(named, |folder| {
         fs::write(folder.join("scene.toml"), SCENE).expect("a scene");
         fs::write(folder.join("project.toml"), A_PROJECT).expect("a project");
-    });
+    })?;
 
     fs::write(driven.folder.join("laurus-game"), "a program").expect("a program");
 
-    driven
+    Some(driven)
 }
 
 impl Driven {
@@ -46,7 +46,9 @@ impl Driven {
 
 #[test]
 fn a_project_is_exported_from_the_menu_into_the_folder_asked_for_and_the_outcome_is_said() {
-    let mut driven = a_project_with_a_game("exports");
+    let Some(mut driven) = a_project_with_a_game("exports") else {
+        return;
+    };
 
     let into = driven.folder.join("out");
 
@@ -80,7 +82,9 @@ fn a_project_is_exported_from_the_menu_into_the_folder_asked_for_and_the_outcome
 
 #[test]
 fn an_export_asked_with_changes_unsaved_asks_to_save_them_first() {
-    let mut driven = a_project_with_a_game("exports-unsaved");
+    let Some(mut driven) = a_project_with_a_game("exports-unsaved") else {
+        return;
+    };
 
     driven.has_a_game();
     driven.editor.choose("lamp").expect("a lamp");
@@ -97,7 +101,9 @@ fn an_export_asked_with_changes_unsaved_asks_to_save_them_first() {
 
 #[test]
 fn an_export_without_the_game_beside_the_editor_says_so_and_goes_nowhere() {
-    let mut driven = a_project_with_a_game("exports-without-a-game");
+    let Some(mut driven) = a_project_with_a_game("exports-without-a-game") else {
+        return;
+    };
 
     let into = driven.folder.join("out");
 

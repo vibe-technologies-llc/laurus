@@ -44,7 +44,9 @@ fn released() -> Event {
 
 #[test]
 fn the_title_bar_moves_the_window_and_a_double_click_on_it_maximizes_and_restores_it() {
-    let mut driven = Driven::new("title-bar");
+    let Some(mut driven) = Driven::new("title-bar") else {
+        return;
+    };
 
     let dragged = driven.steers(&[
         &[moved(ON_THE_BAR)],
@@ -77,7 +79,9 @@ fn the_title_bar_moves_the_window_and_a_double_click_on_it_maximizes_and_restore
 
 #[test]
 fn the_controls_at_the_end_of_the_bar_minimize_maximize_and_close_the_editor() {
-    let mut driven = Driven::new("controls");
+    let Some(mut driven) = Driven::new("controls") else {
+        return;
+    };
 
     let minimize = driven.named_at(MINIMIZES);
     let minimized = driven.clicks_to_steer(minimize);
@@ -105,7 +109,9 @@ fn the_controls_at_the_end_of_the_bar_minimize_maximize_and_close_the_editor() {
 
 #[test]
 fn a_control_the_compositor_does_not_offer_is_not_shown() {
-    let mut driven = Driven::new("offered");
+    let Some(mut driven) = Driven::new("offered") else {
+        return;
+    };
 
     driven.framing.can_be_minimized = false;
     driven.frame(&[]);
@@ -117,7 +123,9 @@ fn a_control_the_compositor_does_not_offer_is_not_shown() {
 
 #[test]
 fn an_edge_resizes_the_window_and_what_lies_under_it_hears_nothing_of_the_press() {
-    let mut driven = Driven::new("edges");
+    let Some(mut driven) = Driven::new("edges") else {
+        return;
+    };
 
     let pointed = driven.frame(&[moved(ON_THE_BOTTOM_EDGE)]);
     let resized = driven.steers(&[&[pressed()], &[released()]]);
@@ -141,7 +149,9 @@ fn an_edge_resizes_the_window_and_what_lies_under_it_hears_nothing_of_the_press(
 
 #[test]
 fn a_drag_begun_inside_the_window_is_not_taken_by_an_edge_it_comes_to() {
-    let mut driven = Driven::new("dragged-to-an-edge");
+    let Some(mut driven) = Driven::new("dragged-to-an-edge") else {
+        return;
+    };
 
     let inside = pos2(ON_THE_BOTTOM_EDGE.x, ON_THE_BOTTOM_EDGE.y - 100.0);
 
@@ -157,7 +167,9 @@ fn a_drag_begun_inside_the_window_is_not_taken_by_an_edge_it_comes_to() {
 
 #[test]
 fn where_the_compositor_draws_the_title_bar_the_editor_draws_none_of_it() {
-    let mut driven = Driven::new("decorated");
+    let Some(mut driven) = Driven::new("decorated") else {
+        return;
+    };
 
     driven.framing = Framing {
         decorations: Decorations::ByTheCompositor,

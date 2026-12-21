@@ -26,11 +26,13 @@ impl Driven {
 
 #[test]
 fn a_pack_is_added_to_the_project_and_taken_out_again_as_deeds_that_are_undone() {
-    let mut driven = Driven::with("packs", |folder| {
+    let Some(mut driven) = Driven::with("packs", |folder| {
         fs::write(folder.join("scene.toml"), SCENE).expect("a scene");
         fs::write(folder.join("project.toml"), A_PROJECT).expect("a project");
         fs::write(folder.join("wind.ogg"), "a sound of the wind").expect("a sound");
-    });
+    }) else {
+        return;
+    };
 
     let library = driven.folder.join("library of packs");
     let wind = driven.folder.join("packs/forest/sounds/wind.ogg");

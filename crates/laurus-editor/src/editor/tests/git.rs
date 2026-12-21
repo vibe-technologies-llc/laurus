@@ -29,7 +29,7 @@ pub(super) fn a_repository_in(folder: &Path) -> Repository {
         .expect("one is there")
 }
 
-fn committed_and_changed(named: &str) -> Driven {
+fn committed_and_changed(named: &str) -> Option<Driven> {
     Driven::with(named, |folder| {
         fs::write(folder.join("scene.toml"), SCENE).expect("a scene");
         fs::write(folder.join(".gitignore"), LEFT_OUT).expect("what is left out");
@@ -71,7 +71,9 @@ impl Driven {
 
 #[test]
 fn what_changed_since_the_last_commit_is_shown_marked_and_committed_from_the_git_pane() {
-    let mut driven = committed_and_changed("git-commits");
+    let Some(mut driven) = committed_and_changed("git-commits") else {
+        return;
+    };
 
     driven.shows_git();
 
@@ -117,7 +119,9 @@ fn what_changed_since_the_last_commit_is_shown_marked_and_committed_from_the_git
 
 #[test]
 fn a_project_in_no_repository_is_offered_one_and_it_is_made() {
-    let mut driven = Driven::new("git-makes");
+    let Some(mut driven) = Driven::new("git-makes") else {
+        return;
+    };
 
     driven.shows_git();
 
@@ -140,7 +144,9 @@ fn a_project_in_no_repository_is_offered_one_and_it_is_made() {
 
 #[test]
 fn a_switch_with_changes_not_committed_is_refused_and_says_why() {
-    let mut driven = committed_and_changed("git-switch");
+    let Some(mut driven) = committed_and_changed("git-switch") else {
+        return;
+    };
 
     let repository = Repository::open(&driven.folder)
         .expect("a repository")

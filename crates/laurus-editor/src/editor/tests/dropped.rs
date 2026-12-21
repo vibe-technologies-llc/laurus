@@ -32,8 +32,8 @@ fn dropped(point: Pos2, files: &[&PathBuf]) -> Event {
 }
 
 impl Driven {
-    fn in_a_project(named: &str) -> Self {
-        let mut driven = Self::new(named);
+    fn in_a_project(named: &str) -> Option<Self> {
+        let mut driven = Self::new(named)?;
 
         let game = driven.folder.join("game");
         let scene = game.join("scenes/scene.toml");
@@ -43,7 +43,7 @@ impl Driven {
         driven.opens(&scene);
         driven.frame(&[]);
 
-        driven
+        Some(driven)
     }
 
     fn elsewhere(&self, file: &str, bytes: &[u8]) -> PathBuf {
@@ -87,7 +87,9 @@ impl Driven {
 
 #[test]
 fn a_model_dropped_in_the_view_stands_where_it_was_dropped_and_its_file_is_in_the_project() {
-    let mut driven = Driven::in_a_project("dropped");
+    let Some(mut driven) = Driven::in_a_project("dropped") else {
+        return;
+    };
 
     let chair = Plain::Reed.as_glb();
     let file = driven.elsewhere("Red Chair.glb", &chair);
@@ -154,7 +156,9 @@ fn a_model_dropped_in_the_view_stands_where_it_was_dropped_and_its_file_is_in_th
 
 #[test]
 fn what_is_carried_over_the_view_is_shown_where_it_would_stand_until_it_is_gone() {
-    let mut driven = Driven::in_a_project("carried");
+    let Some(mut driven) = Driven::in_a_project("carried") else {
+        return;
+    };
 
     let pixel = driven.editor.panels.viewport.shown_in.center() + vec2(60.0, 60.0);
     let would_stand = |driven: &Driven| driven.editor.panels.viewport.would_stand;
@@ -180,7 +184,9 @@ fn what_is_carried_over_the_view_is_shown_where_it_would_stand_until_it_is_gone(
 
 #[test]
 fn a_file_dropped_on_the_file_of_a_part_is_what_the_part_names() {
-    let mut driven = Driven::in_a_project("field");
+    let Some(mut driven) = Driven::in_a_project("field") else {
+        return;
+    };
 
     let hums = driven.elsewhere("hums.ogg", b"hums");
     let chair = driven.elsewhere("chair.glb", &Plain::Reed.as_glb());
@@ -222,7 +228,9 @@ fn a_file_dropped_on_the_file_of_a_part_is_what_the_part_names() {
 
 #[test]
 fn what_cannot_be_taken_is_told_and_leaves_the_scene_as_it_was() {
-    let mut driven = Driven::in_a_project("refused");
+    let Some(mut driven) = Driven::in_a_project("refused") else {
+        return;
+    };
 
     let chair = driven.elsewhere("chair.glb", &Plain::Reed.as_glb());
     let notes = driven.elsewhere("notes.txt", b"notes");

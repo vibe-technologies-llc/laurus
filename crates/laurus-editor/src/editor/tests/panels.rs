@@ -46,13 +46,13 @@ view = {}
 ";
 
 impl Driven {
-    fn with_a_scene(named: &str, text: &str) -> Self {
+    fn with_a_scene(named: &str, text: &str) -> Option<Self> {
         let mut driven = Self::with(named, |folder| {
             fs::write(folder.join("scene.toml"), text).expect("a scene");
-        });
+        })?;
 
         driven.frame(&[]);
-        driven
+        Some(driven)
     }
 
     fn middle(&self) -> Pos2 {
@@ -101,7 +101,9 @@ impl Driven {
 
 #[test]
 fn a_click_on_a_panel_chooses_the_innermost_and_each_more_the_one_around_it() {
-    let mut driven = Driven::with_a_scene("panels-click", A_MENU);
+    let Some(mut driven) = Driven::with_a_scene("panels-click", A_MENU) else {
+        return;
+    };
 
     let at = driven.middle();
 
@@ -128,7 +130,9 @@ fn a_click_on_a_panel_chooses_the_innermost_and_each_more_the_one_around_it() {
 
 #[test]
 fn a_click_somewhere_else_or_after_something_else_was_chosen_begins_with_the_innermost_again() {
-    let mut driven = Driven::with_a_scene("panels-anew", A_MENU);
+    let Some(mut driven) = Driven::with_a_scene("panels-anew", A_MENU) else {
+        return;
+    };
 
     let at = driven.middle();
 
@@ -145,7 +149,9 @@ fn a_click_somewhere_else_or_after_something_else_was_chosen_begins_with_the_inn
 
 #[test]
 fn where_only_a_panel_nobody_sees_lies_the_world_is_asked() {
-    let mut driven = Driven::with_a_scene("panels-unseen", A_MENU);
+    let Some(mut driven) = Driven::with_a_scene("panels-unseen", A_MENU) else {
+        return;
+    };
 
     let shown_in = driven.editor.panels.viewport.shown_in;
 
@@ -158,7 +164,9 @@ fn where_only_a_panel_nobody_sees_lies_the_world_is_asked() {
 #[test]
 fn a_chosen_panel_is_outlined_by_its_rectangle_at_every_scale() {
     for scale in [1.0, 1.5] {
-        let mut driven = Driven::with_a_scene("panels-outline", A_MENU);
+        let Some(mut driven) = Driven::with_a_scene("panels-outline", A_MENU) else {
+            return;
+        };
         let size = Size {
             width: (SIZE.width as f32 * scale) as u32,
             height: (SIZE.height as f32 * scale) as u32,
@@ -180,7 +188,9 @@ fn a_chosen_panel_is_outlined_by_its_rectangle_at_every_scale() {
 
 #[test]
 fn an_interface_that_is_hidden_takes_no_click_and_has_no_outline() {
-    let mut driven = Driven::with_a_scene("panels-hidden", A_MENU);
+    let Some(mut driven) = Driven::with_a_scene("panels-hidden", A_MENU) else {
+        return;
+    };
 
     let rect = driven.rect_of("menu", 1.0);
 
@@ -198,7 +208,9 @@ fn an_interface_that_is_hidden_takes_no_click_and_has_no_outline() {
 
 #[test]
 fn a_label_is_chosen_unless_the_world_hides_it() {
-    let mut driven = Driven::with_a_scene("panels-label", A_LABEL);
+    let Some(mut driven) = Driven::with_a_scene("panels-label", A_LABEL) else {
+        return;
+    };
 
     let at = driven.middle();
     let wall = |metres_ahead| {
@@ -239,7 +251,9 @@ fn a_label_is_chosen_unless_the_world_hides_it() {
 
 #[test]
 fn what_stands_on_the_screen_alone_is_not_moved_through_the_world() {
-    let mut driven = Driven::with_a_scene("panels-handles", A_MENU);
+    let Some(mut driven) = Driven::with_a_scene("panels-handles", A_MENU) else {
+        return;
+    };
 
     driven.editor.choose("menu").expect("a menu");
     driven.frame(&[]);

@@ -33,14 +33,14 @@ view = {}
 ";
 
 impl Driven {
-    fn with_a_sign(named: &str) -> Self {
+    fn with_a_sign(named: &str) -> Option<Self> {
         let mut driven = Self::with(named, |folder| {
             fs::write(folder.join("scene.toml"), SIGN).expect("a scene");
-        });
+        })?;
 
         driven.editor.choose("sign").expect("a sign");
         driven.frame(&[]);
-        driven
+        Some(driven)
     }
 
     fn colour(&self) -> [f64; 3] {
@@ -99,7 +99,9 @@ fn across_the_square(corner: Pos2, saturation: f32, value: f32) -> Pos2 {
 
 #[test]
 fn a_colour_past_bt709_is_opened_read_and_closed_without_a_digit_of_it_changing() {
-    let mut driven = Driven::with_a_sign("opened");
+    let Some(mut driven) = Driven::with_a_sign("opened") else {
+        return;
+    };
 
     driven.display = ImageDescription {
         primaries: Primaries::DISPLAY_P3,
@@ -132,7 +134,9 @@ fn a_colour_past_bt709_is_opened_read_and_closed_without_a_digit_of_it_changing(
 
 #[test]
 fn a_drag_in_the_picker_is_one_deed_and_reaches_what_no_colour_of_bt709_is() {
-    let mut driven = Driven::with_a_sign("picked");
+    let Some(mut driven) = Driven::with_a_sign("picked") else {
+        return;
+    };
 
     let corner = driven.opens_the_picker();
 
@@ -159,7 +163,9 @@ fn a_drag_in_the_picker_is_one_deed_and_reaches_what_no_colour_of_bt709_is() {
 
 #[test]
 fn a_hue_is_kept_while_a_colour_is_dragged_through_grey_and_black() {
-    let mut driven = Driven::with_a_sign("through-black");
+    let Some(mut driven) = Driven::with_a_sign("through-black") else {
+        return;
+    };
 
     let corner = driven.opens_the_picker();
     let at = |across, up| across_the_square(corner, across, up);
@@ -177,7 +183,9 @@ fn a_hue_is_kept_while_a_colour_is_dragged_through_grey_and_black() {
 
 #[test]
 fn escape_takes_a_drag_in_the_picker_back_first_and_closes_it_after() {
-    let mut driven = Driven::with_a_sign("taken-back");
+    let Some(mut driven) = Driven::with_a_sign("taken-back") else {
+        return;
+    };
 
     let corner = driven.opens_the_picker();
 
@@ -204,7 +212,9 @@ fn escape_takes_a_drag_in_the_picker_back_first_and_closes_it_after() {
 
 #[test]
 fn a_number_typed_in_the_picker_is_taken_at_tab_and_enter_and_given_up_at_escape() {
-    let mut driven = Driven::with_a_sign("typed");
+    let Some(mut driven) = Driven::with_a_sign("typed") else {
+        return;
+    };
 
     driven.opens_the_picker();
     driven.writes_over("0.0123", "0.5");
@@ -234,7 +244,9 @@ fn a_number_typed_in_the_picker_is_taken_at_tab_and_enter_and_given_up_at_escape
 
 #[test]
 fn buttons_ticks_and_sliders_say_how_much_they_shine_and_only_a_colour_is_picked() {
-    let mut driven = Driven::with_a_sign("says-it-shines");
+    let Some(mut driven) = Driven::with_a_sign("says-it-shines") else {
+        return;
+    };
 
     for named in ["loud", "lit", "go"] {
         driven.editor.choose(named).expect("an entity");

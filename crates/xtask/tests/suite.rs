@@ -1,6 +1,7 @@
 mod changes;
 mod comments;
 mod decoders;
+mod devices;
 mod layering;
 mod lock;
 mod manifests;

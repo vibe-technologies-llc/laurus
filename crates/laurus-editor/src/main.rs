@@ -10,6 +10,8 @@ mod camera;
 mod colour;
 #[cfg(target_os = "linux")]
 mod decorations;
+#[cfg(all(test, target_os = "linux"))]
+mod device;
 #[cfg(target_os = "linux")]
 mod dialog;
 #[cfg(target_os = "linux")]

@@ -52,13 +52,13 @@ pub(super) const WINDOWS: [(Size, f32); 7] = [
 ];
 
 impl Driven {
-    fn with_things(named: &str) -> Self {
+    fn with_things(named: &str) -> Option<Self> {
         let mut driven = Self::with(named, |folder| {
             fs::write(folder.join("scene.toml"), THINGS).expect("a scene");
-        });
+        })?;
 
         driven.frame(&[]);
-        driven
+        Some(driven)
     }
 
     fn chooses(&mut self, named: &str) {
@@ -110,7 +110,9 @@ fn alike(one: [f32; 2], other: [f32; 2]) -> bool {
 
 #[test]
 fn entities_stand_a_row_apart_and_properties_a_control_and_its_gap_apart() {
-    let mut driven = Driven::with_things("rhythm");
+    let Some(mut driven) = Driven::with_things("rhythm") else {
+        return;
+    };
 
     let entities = driven.middles_of(&["lamp", "other", "sign", "view"]);
 
@@ -126,7 +128,9 @@ fn entities_stand_a_row_apart_and_properties_a_control_and_its_gap_apart() {
 
 #[test]
 fn labels_and_values_begin_where_they_began_whichever_entity_is_chosen() {
-    let mut driven = Driven::with_things("columns");
+    let Some(mut driven) = Driven::with_things("columns") else {
+        return;
+    };
 
     driven.chooses("lamp");
 
@@ -160,7 +164,9 @@ fn labels_and_values_begin_where_they_began_whichever_entity_is_chosen() {
 
 #[test]
 fn nothing_said_is_cut_short_sideways_in_any_window_at_any_scale() {
-    let mut driven = Driven::with_things("cut-short");
+    let Some(mut driven) = Driven::with_things("cut-short") else {
+        return;
+    };
 
     for chosen in ["lamp", "sign", "view"] {
         driven.chooses(chosen);
@@ -181,7 +187,9 @@ fn nothing_said_is_cut_short_sideways_in_any_window_at_any_scale() {
 
 #[test]
 fn a_window_too_narrow_for_what_is_said_cuts_it_short() {
-    let mut driven = Driven::with_things("too-narrow");
+    let Some(mut driven) = Driven::with_things("too-narrow") else {
+        return;
+    };
 
     let far_too_narrow = Size {
         width: 200,
@@ -196,7 +204,9 @@ fn a_window_too_narrow_for_what_is_said_cuts_it_short() {
 
 #[test]
 fn a_menu_longer_than_the_window_is_scrolled_inside_it() {
-    let mut driven = Driven::with_things("long-menu");
+    let Some(mut driven) = Driven::with_things("long-menu") else {
+        return;
+    };
 
     driven.chooses("lamp");
     driven.click_on("Add part");
