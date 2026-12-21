@@ -12,7 +12,7 @@ use laurus_color::ImageDescription;
 use laurus_input::Reads;
 use laurus_platform::{
     Button, Cursor, Decorations, Event, Framing, Key, Modifiers, PadId, PadModel, Position, Press,
-    Size, Wire, WiredPad,
+    Scroll, Size, Wire, WiredPad,
 };
 use laurus_render::{
     Account, Barrier, Culled, Dropped, Fate, Format, LaidOut, Life, Lying, Named, Origin, Overlay,
@@ -315,6 +315,8 @@ impl Driven {
     }
 
     fn click_on(&mut self, text: &str) {
+        self.scrolls_to(text);
+
         let Some(at) = self.finds(text) else {
             panic!("{text} is not among {:?}", self.said());
         };
@@ -1707,7 +1709,57 @@ lift = { less = [\"KeyQ\"], more = [\"KeyE\"] }
 ";
 
 impl Driven {
+    fn scrolls_to(&mut self, row: &str) {
+        for notches_down in [-3.0, 3.0] {
+            for _ in 0..40 {
+                if self.finds(row).is_some() {
+                    return;
+                }
+
+                let (Some(top), Some(foot)) = (self.finds("Keys"), self.finds("Save")) else {
+                    return;
+                };
+
+                let over = pos2(top.x, f32::midpoint(top.y, foot.y));
+                let scrolled = Event::Scrolled(Scroll {
+                    notches_down,
+                    ..Scroll::default()
+                });
+
+                self.frame(&[moved(over), scrolled]);
+                self.settles();
+            }
+        }
+    }
+
+    fn settles(&mut self) {
+        let mut before = self.finds_all();
+
+        for _ in 0..60 {
+            self.frame(&[]);
+
+            let now = self.finds_all();
+
+            if now == before {
+                return;
+            }
+
+            before = now;
+        }
+    }
+
+    fn finds_all(&self) -> Vec<(String, Pos2)> {
+        self.editor
+            .face
+            .said
+            .iter()
+            .map(|(said, within)| (said.clone(), within.center()))
+            .collect()
+    }
+
     fn click_beside(&mut self, row: &str, said: &str) {
+        self.scrolls_to(row);
+
         let Some(row) = self.finds(row) else {
             panic!("{row} is not among {:?}", self.said());
         };

@@ -8,7 +8,7 @@ const HALVES_A_POINT: f32 = 2.0;
 const PEN: f32 = 1.1;
 const DEGREES_A_STEP: f32 = 6.0;
 const PEN_GROWS_BY_A_TIME: f32 = 0.5;
-const PARTS: [(&str, Icon); 56] = [
+const PARTS: [(&str, Icon); 61] = [
     ("place", Icon::Place),
     ("model", Icon::Model),
     ("static", Icon::Stop),
@@ -29,6 +29,7 @@ const PARTS: [(&str, Icon); 56] = [
     ("flat", Icon::Picture),
     ("sprite", Icon::Picture),
     ("tilemap", Icon::Tiles),
+    ("flipbook", Icon::Film),
     ("video", Icon::Film),
     ("sound", Icon::Sound),
     ("script", Icon::Script),
@@ -42,6 +43,10 @@ const PARTS: [(&str, Icon); 56] = [
     ("weld", Icon::Joint),
     ("rope", Icon::Joint),
     ("spring", Icon::Joint),
+    ("vehicle", Icon::Body),
+    ("wheel", Icon::Turn),
+    ("seat", Icon::Person),
+    ("navigates", Icon::Move),
     ("panel", Icon::Panel),
     ("words", Icon::Words),
     ("label", Icon::Words),
