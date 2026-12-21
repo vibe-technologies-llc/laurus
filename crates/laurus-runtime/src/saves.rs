@@ -17,7 +17,7 @@ use bevy_ecs::{
 };
 use glam::DVec3;
 use laurus_input::{Player, Reads, is_a_word};
-use laurus_physics::Moving;
+use laurus_physics::{Driving, Moving};
 use laurus_render::{Likeness, LikenessId};
 use laurus_scene::{Changes, Clock, Id, Known, Registry, Step, Whole, undated};
 use laurus_script::{Dice, Later, Resumes, Said, Telling};
@@ -66,6 +66,13 @@ const KEPT: &str = "kept";
 const KEPT_BEFORE: &str = "kept_before";
 const SCRIPTS: &str = "scripts";
 const MOVING: &str = "moving";
+const DRIVING: &str = "driving";
+const GEAR: &str = "gear";
+const RPM: &str = "rpm";
+const THROTTLE: &str = "throttle";
+const STEER: &str = "steer";
+const BRAKE: &str = "brake";
+const HANDBRAKE: &str = "handbrake";
 const MIDWAY: &str = "midway";
 const LATER: &str = "later";
 const ASKS: &str = "asks";
@@ -337,6 +344,36 @@ pub fn changes_in(section: &Table, registry: &Registry) -> laurus_scene::Result<
     }
 }
 
+fn driving_in(table: &Table) -> Option<Driving> {
+    let number = |key: &str, least: f64, most: f64| {
+        table
+            .get(key)
+            .and_then(|value| {
+                value
+                    .as_float()
+                    .or(value.as_integer().map(|whole| whole as f64))
+            })
+            .filter(|number| number.is_finite())
+            .map_or(0.0, |number| number.clamp(least, most) as f32)
+    };
+    let gear = table
+        .get(GEAR)?
+        .as_integer()
+        .and_then(|gear| i32::try_from(gear).ok())?;
+
+    let mut driving = Driving::resumed(gear, number(RPM, 0.0, f64::from(f32::MAX)));
+
+    driving.throttle = number(THROTTLE, -1.0, 1.0);
+    driving.steer = number(STEER, -1.0, 1.0);
+    driving.brake = number(BRAKE, 0.0, 1.0);
+    driving.handbrake = table
+        .get(HANDBRAKE)
+        .and_then(Value::as_bool)
+        .unwrap_or_default();
+
+    Some(driving)
+}
+
 pub fn comes_back_in(world: &mut World, section: &Table) {
     let known = world.resource::<Known>();
     let entity = |id: &str| known.entity(&Id::new(id)?);
@@ -363,6 +400,9 @@ pub fn comes_back_in(world: &mut World, section: &Table) {
                 },
             ))
         })
+        .collect();
+    let driving: Vec<(Entity, Driving)> = table(DRIVING)
+        .filter_map(|(id, value)| Some((entity(id)?, driving_in(value.as_table()?)?)))
         .collect();
     let midway: Vec<(Entity, Midway)> = table(MIDWAY)
         .filter_map(|(id, value)| {
@@ -401,6 +441,10 @@ pub fn comes_back_in(world: &mut World, section: &Table) {
 
     for (entity, moving) in moving {
         world.entity_mut(entity).insert(moving);
+    }
+
+    for (entity, driving) in driving {
+        world.entity_mut(entity).insert(driving);
     }
 
     for (entity, midway) in midway {

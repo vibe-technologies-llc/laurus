@@ -3,6 +3,8 @@ paths:
   - "crates/laurus-physics/**"
   - "crates/laurus-runtime/src/person.rs"
   - "crates/laurus-runtime/src/game.rs"
+  - "crates/laurus-runtime/src/driving.rs"
+  - "crates/laurus-runtime/src/driving/**"
   - "scenes/**"
 ---
 
@@ -269,3 +271,83 @@ would lag by one.
   `creep` of the pace. In water the same key dives and the one that leaps rises, and forward goes where one looks.
 - **The eyes go down and up smoothly, by the frame**, in their own place, so what hangs from them comes along. How far down
   they are is `lowered`, a field of `person`, so a save knows what to give back.
+
+## Vehicles
+
+A `vehicle` is a loose `body` that rolls on the `wheel`s below it (`vehicles.rs`), driven by `vehicles_drive` in
+`Fixed::Collide` before the bodies move. **The model is our own and not rapier's ray-cast vehicle controller**: that one
+pushes each wheel by a friction impulse clipped to a share of its load, so there is no slip, no curve a tyre peaks and
+falls along, no wheel that spins or locks, and nothing to give understeer, a slide past grip or a braking distance that
+follows the grip; it also gives impulses before the step, which rapier's substeps turn into a creep on a slope. Here
+each wheel is felt, slips and pushes by a curve, and what it pushes is handed to rapier as a force for the step.
+
+```toml
+[entities.car]
+solid.size = [1.7, 0.5, 4.0]
+body.kilograms = 1200.0
+vehicle = { torque = 300.0 }
+
+[entities.front-left]
+parent = "car"
+place.at = [-0.8, -0.25, -1.3]
+model.file = "models/tyre.glb"
+wheel = { steers = true, drives = true }
+
+[entities.seat]
+parent = "car"
+place.at = [-0.4, 0.55, 0.3]
+seat = {}
+```
+
+- **A car faces its `-Z`, a wheel turns about its `X` and springs along its `Y`.** A wheel's place is its hub with the
+  spring let all the way out; it is found among what is below the car up to the next body, by no id, so a car works in a
+  prefab (`scenes/car.toml`). Its look may be the wheel itself or what hangs from it.
+- **A wheel feels the ground by a cylinder cast down its `travel`**, its `radius` and `width`, past the car's own body. How
+  far it went in is the spring's load, `stiffness` by it and `damping` by how fast that changes, never pulling. Where the
+  cast met is moved to the middle of the tyre's width, or a flat tyre on flat ground rocks from one edge to the other
+  and a parked car sways for ever. `anti_roll` loads the wheel of an axle that is in further and lightens its pair.
+- **A tyre pushes by one curve of its slip** (`tyres.rs`), `sin(C atan(B s))`, peaking at a slip of a tenth along and an angle
+  of 0.14 sideways, both made one slip so the two share one circle of grip, and falling past the peak to
+  `sliding_share` of it. Its grip is `grip` times its load, a little less for each newton over its share of the car's
+  weight. **What hardly moves holds at its peak**: the fall past it grows from nothing at standstill to whole at
+  `METRES_A_SECOND_A_TYRE_SLIDES_FROM`, so a car stands on a slope and does not shudder as it stops.
+- **Each wheel is solved implicitly against the car it pushes**: the spin and the push along at once, with the brake's
+  torque as a friction that locks the wheel when it can, then the push sideways, each found by halving so the step
+  ends where the curve says. The wheels are gone over `SOLVED_OVER` times, there and back, the car's motion after each
+  push seen by the next; the drag, the springs and the fall of the step are in it first.
+- **The engine is a torque curve** peaking at `peak_at`, cut at `redline`, through the `gears` (ratios with commas
+  between, what is no ratio passed over), `reverse` and `final_drive`, split evenly over the wheels that `drives`. A
+  standing car slips its clutch up to half its peak; let off, the engine brakes. `holds_grip` keeps a driven wheel to
+  `SHARE_OF_ITS_GRIP_A_WHEEL_IS_DRIVEN_TO` of its grip, so a launch does not spin a wheel away and yaw the car.
+- **An automatic box shifts by the road and not by the wheels** (`an_automatic_box_shifts_up_near_the_redline_and_down_again_when_slow`):
+  a spinning wheel would shift it up and back. Unless it `shifts_by_hand`, a throttle below nought brakes a car going
+  ahead and backs one that stands (`throttle_back_brakes_a_car_going_ahead_and_backs_one_that_stands`).
+- **`Driving` is what is asked and how it goes**: `throttle`, `steer`, `brake`, `handbrake`, and the `gear`, `rpm`, `speed`
+  and wheels `touching` it answers. `Rolling` is each wheel's spin, how far it turned and is in, its steer and its slip.
+  Both are made by the first step that drives it. A car that sleeps and is asked nothing stays asleep.
+- **Physics has the last word on the car and the wheels' places stay what was written.** `wheels_turn`, in the frame
+  after everything stands, shows each wheel in, steered and turned by its `Rolling` between the last two steps, in
+  its `Standing` alone and that of what hangs from it, so a step reads the hub where it was put
+  (`a_wheel_is_shown_turned_steered_and_sunk_while_its_hub_stays_where_it_was_put`).
+- **What the tests hold it to**: the ride height its springs foretell, a slope held by the handbrake, the top speed its
+  power and drag allow through every gear, the braking distance of its sliding grip, a turn that widens with speed,
+  a step and a terrain driven over (`crates/laurus-physics/tests/vehicles.rs`), and a tape that ends alike at thirty and
+  at a hundred and forty-four frames a second
+  (`a_car_driven_from_a_tape_ends_alike_at_thirty_and_at_a_hundred_and_forty_four_frames_a_second`).
+
+### Seats
+
+- **A `seat` is where the eyes of who sits in it are**; one sits by being a child of it, so the camera follows the car
+  for nothing. A `walker` in a seat is none: its body is taken out of the world, it stops wishing, and it stands where
+  it sat until it gets out (`walkers_walk`).
+- **`E` or the pad's west button gets in** the nearest free seat within `METRES_A_SEAT_IS_REACHED_FROM` of the eyes, and
+  out again to the seat's `out`, a place from it where the feet go, beside the car under what the car is under; the car
+  is left with its handbrake on (`sits_down`, `stands_up`, run by `people_get_in_and_out` at the start of a step).
+- **In a seat that `drives`, the context `at-the-wheel` is entered** in place of `on-foot`: `W`, `S`, the arrows or the
+  triggers are the throttle, `A`, `D` or the left stick the steer, `Space` or south the handbrake, `R` and `F` or the
+  shoulders shift by hand, and the pointer and the right stick still look around. `the_driver_drives` sets `Driving`
+  from it each step, and a slide past grip rumbles the pad of who drives.
+- **A save keeps each car's gear, rpm and what it was asked** (`driving` beside `moving`); a wheel's spin starts again.
+
+`scenes/drive.toml` is the sample: two cars of `scenes/car.toml` on a floor with a ramp, one to get into and one a script
+drives round (`the_sample_scene_stands_its_cars_on_their_wheels_and_drives_one_round_and_one_away`).

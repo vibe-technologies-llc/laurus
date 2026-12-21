@@ -10,7 +10,7 @@ use bevy_ecs::{
 use glam::{DVec3, Vec3};
 use laurus_physics::{
     Doing, Forms, Physics, Solid, Touches, Walker, Walking, bodies_move, bodies_take_their_places,
-    fluids_push, joints_break, joints_hold, thickets_stand, walkers_walk,
+    fluids_push, joints_break, joints_hold, thickets_stand, vehicles_drive, walkers_walk,
 };
 use laurus_scene::{Clock, Place, remembers_where_it_was};
 
@@ -54,6 +54,7 @@ impl Yard {
                 thickets_stand,
                 joints_hold,
                 fluids_push,
+                vehicles_drive,
                 bodies_move,
                 joints_break,
                 walkers_walk,

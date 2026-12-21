@@ -1,0 +1,45 @@
+laurus = "scene"
+version = 1
+
+[sky]
+sun_height = 35.0
+sun_bearing = 150.0
+
+[entities.floor]
+place.at = [0.0, -0.5, 0.0]
+solid.size = [400.0, 1.0, 400.0]
+
+[entities.ground]
+place = { at = [0.0, -2.5, 0.0], scale = 10.0 }
+model.file = "models/ground.glb"
+
+[entities.ramp]
+place = { at = [0.0, 0.2, -45.0], pitch = 7.0 }
+model.file = "models/ramp.glb"
+solid.size = [6.0, 0.4, 10.0]
+
+[entities.mine]
+from = "car.toml"
+place.at = [0.0, 0.0, 0.0]
+
+[entities.circler]
+from = "car.toml"
+place = { at = [18.0, 0.0, -20.0], bearing = 90.0 }
+
+[entities."circler/car"]
+script.file = "scripts/circles.rhai"
+
+[entities.someone]
+place.at = [-2.2, 0.02, 1.0]
+walker = {}
+person.is_played = true
+
+[entities.eyes]
+parent = "someone"
+place = { at = [0.0, 1.6, 0.0], bearing = 20.0 }
+view = {}
+
+[entities.overlook]
+name = "overlook"
+place = { at = [-9.0, 4.0, 9.0], bearing = 45.0, pitch = -17.0 }
+view = {}

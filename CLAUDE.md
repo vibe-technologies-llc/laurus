@@ -21,7 +21,7 @@ Rules live in `.claude/rules/` and load where their `paths:` match:
 | `water.md` | water in `laurus-render`, `laurus-runtime` | sheets of water, waves raised by the wind, how they are kept sharp while played, an eye under water |
 | `motion.md` | motion in `laurus-runtime`, rigs in `laurus-asset` | clips and what hangs from what moves: layers, gaits, what carries and turns a body, gazes and reaches, feet on the ground, clips of another model, marks, grips |
 | `script.md` | `laurus-script`, `laurus-runtime`, `scenes` | the seam scripts come through, hooks, variables, handles and verbs, what a script may take, reload |
-| `physics.md` | `laurus-physics`, `laurus-runtime`, `scenes` | solid shapes, loose and led bodies, what has the last word on a place, solid models, the walk and the person |
+| `physics.md` | `laurus-physics`, `laurus-runtime`, `scenes` | solid shapes, loose and led bodies, what has the last word on a place, solid models, the walk and the person, vehicles and their seats |
 | `interface.md` | `laurus-interface`, `laurus-runtime`, `scenes` | panels, words, pictures, labels and buttons as parts, their layout, how buttons are heard, fonts |
 | `editor.md` | `laurus-editor` | the document and its deeds, the frame of the editor, the toolkit and what it is drawn by, the viewport and its handles, how the editor is tested and looked at |
 | `git.md` | `laurus-git`, git in `laurus-editor` | a project's repository: what changed, committing, moving the working files, pulling and pushing and over what, the Git pane |

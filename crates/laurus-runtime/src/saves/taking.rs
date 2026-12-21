@@ -11,15 +11,16 @@ use bevy_ecs::{
 use glam::DVec3;
 use laurus_asset::write_whole;
 use laurus_input::Player;
-use laurus_physics::Moving;
+use laurus_physics::{Driving, Moving};
 use laurus_scene::{Changes, Clock, Id, Moment, Registry, Remembered, Scene, Unfolded, headed};
 use laurus_script::{Dice, Later, Said, Telling, Told, scripts_keep};
 use toml::{Table, Value};
 
 use super::{
-    ASKS, CHANGES, DICE, ENTITY, HOLDS, HOLDS_THE_POINTER, IS_PAUSED, KEPT, KEPT_BEFORE, KIND,
-    LATER, LOOKS_FROM, MIDWAY, MOST_BYTES_OF_A_SAVE, MOVING, NOTHING, PACE, PLAYERS, REGIONS,
-    SCENE, SCRIPTS, SECONDS, STEPS, STEPS_TAKEN, TABLE, VECTOR, WATCHES, names_what_has_none,
+    ASKS, BRAKE, CHANGES, DICE, DRIVING, ENTITY, GEAR, HANDBRAKE, HOLDS, HOLDS_THE_POINTER,
+    IS_PAUSED, KEPT, KEPT_BEFORE, KIND, LATER, LOOKS_FROM, MIDWAY, MOST_BYTES_OF_A_SAVE, MOVING,
+    NOTHING, PACE, PLAYERS, REGIONS, RPM, SCENE, SCRIPTS, SECONDS, STEER, STEPS, STEPS_TAKEN,
+    TABLE, THROTTLE, VECTOR, WATCHES, names_what_has_none,
 };
 use crate::{
     course::Kept,
@@ -36,6 +37,7 @@ type Names<'a> = &'a dyn Fn(Entity) -> Option<Id>;
 struct GoesOn {
     scripts: Vec<(Entity, BTreeMap<String, Said>)>,
     moving: Vec<(Entity, Moving)>,
+    driving: Vec<(Entity, Driving)>,
     midway: Vec<(Entity, Midway)>,
     later: Vec<(f64, Telling)>,
 }
@@ -102,6 +104,7 @@ impl GoesOn {
             .collect();
 
         let mut moving = world.query::<(Entity, &Moving)>();
+        let mut driving = world.query::<(Entity, &Driving)>();
         let mut postures = world.query::<(Entity, &Posture, Option<&Over>)>();
 
         Self {
@@ -109,6 +112,10 @@ impl GoesOn {
                 .iter(world)
                 .filter(|(_, moving)| **moving != Moving::default())
                 .map(|(entity, moving)| (entity, *moving))
+                .collect(),
+            driving: driving
+                .iter(world)
+                .map(|(entity, driving)| (entity, *driving))
                 .collect(),
             midway: postures
                 .iter(world)
@@ -133,6 +140,10 @@ impl GoesOn {
                 .moving
                 .extract_if(.., |(entity, _)| among.contains(entity))
                 .collect(),
+            driving: self
+                .driving
+                .extract_if(.., |(entity, _)| among.contains(entity))
+                .collect(),
             midway: self
                 .midway
                 .extract_if(.., |(entity, _)| among.contains(entity))
@@ -144,7 +155,7 @@ impl GoesOn {
         }
     }
 
-    fn written(&self, names: Names<'_>) -> [(&'static str, Value); 4] {
+    fn written(&self, names: Names<'_>) -> [(&'static str, Value); 5] {
         let scripts: Table = self
             .scripts
             .iter()
@@ -165,6 +176,22 @@ impl GoesOn {
                 ];
 
                 Some((names(*entity)?.to_string(), Value::Array(ways)))
+            })
+            .collect();
+        let driving: Table = self
+            .driving
+            .iter()
+            .filter_map(|(entity, driving)| {
+                let kept = Table::from_iter([
+                    (GEAR.to_owned(), i64::from(driving.gear).into()),
+                    (RPM.to_owned(), f64::from(driving.rpm).into()),
+                    (THROTTLE.to_owned(), f64::from(driving.throttle).into()),
+                    (STEER.to_owned(), f64::from(driving.steer).into()),
+                    (BRAKE.to_owned(), f64::from(driving.brake).into()),
+                    (HANDBRAKE.to_owned(), driving.handbrake.into()),
+                ]);
+
+                Some((names(*entity)?.to_string(), Value::Table(kept)))
             })
             .collect();
         let midway: Table = self
@@ -188,6 +215,7 @@ impl GoesOn {
         [
             (SCRIPTS, scripts.into()),
             (MOVING, moving.into()),
+            (DRIVING, driving.into()),
             (MIDWAY, midway.into()),
             (LATER, later.into()),
         ]

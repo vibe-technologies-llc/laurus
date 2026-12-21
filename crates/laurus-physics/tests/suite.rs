@@ -9,6 +9,7 @@ mod swimming;
 mod swinging;
 mod telling;
 mod thickets;
+mod vehicles;
 mod walkers;
 mod wind;
 mod yard;

@@ -8,12 +8,13 @@ use bevy_ecs::{
 };
 use glam::{DVec3, Mat3, Quat, Vec3};
 use laurus_input::{Context, Controls, Player, Reads, Source};
-use laurus_physics::{Doing, Walker, Walking};
+use laurus_physics::{Doing, Seating, Walker, Walking};
 use laurus_platform::{Key, PadButton};
 use laurus_render::View;
 use laurus_scene::{self as scene, Clock, Id, Kind, Place, Standing, truly_standing};
 
 use crate::{
+    driving::{DRIVING, GETS_IN, gets_in},
     game::{Asked, Bound, Seat},
     walk::{FLYING, SWIVEL, swivelled, swivels, walks},
 };
@@ -84,6 +85,7 @@ pub fn on_foot() -> Context {
             ]),
         )
         .with(FLIES_AGAIN, gets_up_or_down())
+        .with(GETS_IN, gets_in())
 }
 
 type IsAPerson = (With<Person>, With<Walker>);
@@ -94,9 +96,16 @@ pub struct People<'w, 's> {
     views: Query<'w, 's, Entity, With<scene::View>>,
     above: Query<'w, 's, &'static ChildOf>,
     below: Query<'w, 's, &'static Children>,
+    seats: Query<'w, 's, (), With<Seating>>,
 }
 
 impl People<'_, '_> {
+    fn sits(&self, person: Entity) -> bool {
+        self.above
+            .get(person)
+            .is_ok_and(|above| self.seats.contains(above.parent()))
+    }
+
     fn who_looks_from(&self, eyes: Entity) -> Option<Entity> {
         self.above
             .iter_ancestors(eyes)
@@ -168,8 +177,13 @@ pub fn the_seat_is_taken_or_left(
     }
 
     let sits = seat.watches.and_then(|eyes| people.who_looks_from(eyes));
+    let drives = sits.is_some_and(|person| people.sits(person));
 
-    for (context, is_in) in [(FLYING, seat.watches.is_none()), (ON_FOOT, sits.is_some())] {
+    for (context, is_in) in [
+        (FLYING, seat.watches.is_none()),
+        (ON_FOOT, sits.is_some() && !drives),
+        (DRIVING, drives),
+    ] {
         if is_in {
             bound.0.enter(context);
         } else {

@@ -210,3 +210,9 @@ taken up again. The world only holds it (`felt_in`, `felt_by_one`); `Session` te
 
 **A walker is led by `walk`, `leap` and its part** (`me.walker.crouches = true`), and `doing` answers `on foot`, `in the air`,
 `climbing` or `swimming` (`physics.md`).
+
+**A vehicle is driven by `drive(car, throttle, steer, brake)`**, with the handbrake as a fifth, and what is asked holds
+until it is asked again; a throttle lets the handbrake go (`physics.md`, *Vehicles*). `gear`, `rpm`, `speed` and
+`wheels_touching` answer how it goes, `shift(car, gear)` shifts it, `driver(car)` is who sits in a seat that drives it,
+and `get_in(walker, seat)` and `get_out(walker)` sit someone down and stand them up as the person's key does. They are
+`VERBS` of `driving.rs`, and a script asked in the same step as the person drives after them and has the last word.

@@ -1,0 +1,38 @@
+laurus = "scene"
+version = 1
+
+[entities.car]
+place.at = [0.0, 0.6, 0.0]
+model.file = "models/car.glb"
+solid.size = [1.7, 0.5, 4.0]
+body.kilograms = 1200.0
+vehicle = { torque = 300.0, anti_roll = 8000.0 }
+
+[entities.seat]
+parent = "car"
+place.at = [-0.4, 0.55, 0.3]
+seat = {}
+
+[entities.front-left]
+parent = "car"
+place.at = [-0.8, -0.25, -1.3]
+model.file = "models/tyre.glb"
+wheel = { steers = true, drives = true }
+
+[entities.front-right]
+parent = "car"
+place.at = [0.8, -0.25, -1.3]
+model.file = "models/tyre.glb"
+wheel = { steers = true, drives = true }
+
+[entities.back-left]
+parent = "car"
+place.at = [-0.8, -0.25, 1.3]
+model.file = "models/tyre.glb"
+wheel.held_by_hand = true
+
+[entities.back-right]
+parent = "car"
+place.at = [0.8, -0.25, 1.3]
+model.file = "models/tyre.glb"
+wheel.held_by_hand = true

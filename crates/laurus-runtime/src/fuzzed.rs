@@ -89,6 +89,27 @@ parent = "person"
 place.at = [0.0, 1.65, 0.0]
 view = { rank = 10, field = 60.0 }
 
+[entities.car]
+place.at = [-4.0, 0.6, 6.0]
+solid.size = [1.7, 0.5, 4.0]
+body.kilograms = 1200
+vehicle = { gears = "3.2, 1.9, x, 1.0", anti_roll = 5000, shifts_by_hand = true }
+
+[entities.seat]
+parent = "car"
+place.at = [-0.4, 0.55, 0.3]
+seat = { out = [-1.4, -1.0, 0.0] }
+
+[entities.front]
+parent = "car"
+place.at = [-0.8, -0.25, -1.3]
+wheel = { steers = true, drives = true }
+
+[entities.back]
+parent = "car"
+place.at = [0.8, -0.25, 1.3]
+wheel = { held_by_hand = true, grip = 0.8 }
+
 [entities.village]
 from = "village.toml"
 place.at = [10, 0, 0]
@@ -133,6 +154,16 @@ body = { spin_drag = 0 }
 
 [entities.turns]
 hinge = { least = 180, most = -180, turns = 1e5, strength = 1e12 }
+
+[entities.racer]
+place = { at = [0, 1e3, 0], scale = 1e-6 }
+solid = { size = [1e-4, 1e-4, 1e-4] }
+body = { kilograms = 1e6 }
+vehicle = { torque = 1e7, idle = 1e5, redline = 1e5, peak_at = 0, gears = "1e308, -1, NaN, inf, 0", final_drive = 100, brakes = 1e7, steers = 89, steers_in = 0, drag = 1e5, anti_roll = 1e9 }
+
+[entities.spinner]
+parent = "racer"
+wheel = { radius = 100, width = 0.01, travel = 100, stiffness = 1e9, damping = 1e9, drives = true, steers = true, grip = 10, kilograms = 0.1 }
 
 [entities.turned]
 parent = "turns"
@@ -212,6 +243,9 @@ coins = 3
 [moving]
 box = [[1.0, 0.0, 2.0], [0.0, 3.0, 0.0]]
 
+[driving]
+box = { gear = 2, rpm = 3200.0, throttle = 0.5, steer = -0.25, brake = 0.0, handbrake = false }
+
 [midway.box]
 since = 0.1
 played = [
@@ -271,7 +305,7 @@ whole = 0.5
 music = 1
 effects = 0.25
 "#;
-const WORDS: [&str; 65] = [
+const WORDS: [&str; 69] = [
     "laurus",
     "version",
     "scene",
@@ -281,6 +315,10 @@ const WORDS: [&str; 65] = [
     "regions",
     "scripts",
     "moving",
+    "driving",
+    "gear",
+    "rpm",
+    "handbrake",
     "later",
     "asks",
     "players",

@@ -16,6 +16,7 @@ mod sounds;
 mod steps;
 mod thickets;
 mod underfoot;
+mod vehicles;
 mod walking;
 
 pub use crate::{
@@ -31,5 +32,9 @@ pub use crate::{
     steps::{bodies_move, bodies_take_their_places},
     thickets::{Grows, Stem, Thicket, thickets_stand},
     underfoot::{ground_under, who_walks},
+    vehicles::{
+        Driving, ROLLING_RESISTANCE, Rolling, Seating, Vehicle, Wheel, rpm_of, sliding_share,
+        vehicles_drive,
+    },
     walking::{Doing, KEPT_FROM_WHAT_IS_MET, Walking, walkers_walk},
 };

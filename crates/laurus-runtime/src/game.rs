@@ -15,9 +15,9 @@ use laurus_interface::{
     Bar, Button, Field, Follows, Interface, Label, Panel, Picture, Scrolls, Slider, Tick, Words,
 };
 use laurus_physics::{
-    Body, Fluid, Forms, Hinge, Physics, Rail, Rope, Socket, Solid, Spring, Touches, Walker, Weld,
-    bodies_move, bodies_take_their_places, fluids_push, joints_break, joints_hold, thickets_stand,
-    walkers_walk,
+    Body, Fluid, Forms, Hinge, Physics, Rail, Rope, Seating, Socket, Solid, Spring, Touches,
+    Vehicle, Walker, Weld, Wheel, bodies_move, bodies_take_their_places, fluids_push, joints_break,
+    joints_hold, thickets_stand, vehicles_drive, walkers_walk,
 };
 use laurus_platform::{Event, Key};
 use laurus_render::{Area, Reveal};
@@ -32,6 +32,10 @@ use laurus_script::{
 use crate::{
     askers::Askers,
     course::{self, FillsTheScreen, Kept, Wished},
+    driving::{
+        self, DRIVING, people_get_in_and_out, the_driver_drives, the_driver_feels_the_road,
+        wheels_turn,
+    },
     error::{Error, Result},
     films::{self, Video},
     holdings::{Holding, Holdings},
@@ -153,6 +157,7 @@ pub fn asks_for_what_the_engine_hears(controls: &mut Controls) {
         .declare(WINDOW, of_the_window())
         .declare(FLYING, flying())
         .declare(ON_FOOT, on_foot())
+        .declare(DRIVING, driving::driving())
         .declare(INTERFACE, among_buttons())
         .declare(KEYBOARD, on_the_keyboard())
         .declare(SCRIPTED, Context::default());
@@ -216,6 +221,9 @@ impl Default for Game {
                 .with::<Rope>()
                 .with::<Spring>()
                 .with::<Fluid>()
+                .with::<Vehicle>()
+                .with::<Wheel>()
+                .with::<Seating>()
                 .with::<Person>()
                 .with::<Script>()
                 .with::<Sound>()
@@ -258,6 +266,7 @@ impl Default for Game {
         world.resource_mut::<Scripts>().also_know(interface::VERBS);
         world.resource_mut::<Scripts>().also_know(films::VERBS);
         world.resource_mut::<Scripts>().also_know(sprites::VERBS);
+        world.resource_mut::<Scripts>().also_know(driving::VERBS);
         frame.configure_sets(
             (
                 Phase::Sense,
@@ -288,6 +297,7 @@ impl Default for Game {
                 thickets_stand,
                 joints_hold,
                 fluids_push,
+                vehicles_drive,
                 bodies_move,
                 joints_break,
                 walkers_walk,
@@ -295,7 +305,15 @@ impl Default for Game {
                 .chain()
                 .in_set(Fixed::Collide),
         );
-        fixed.add_systems(a_person_walks_where_asked.in_set(Fixed::Decide));
+        fixed.add_systems(
+            (
+                people_get_in_and_out,
+                a_person_walks_where_asked,
+                the_driver_drives,
+            )
+                .chain()
+                .in_set(Fixed::Decide),
+        );
         fixed.add_systems(flipbooks_turn.in_set(Fixed::Step));
         frame.add_systems(
             (
@@ -304,6 +322,7 @@ impl Default for Game {
                 the_interface_hears,
                 eyes_look_around,
                 eyes_go_down_and_up,
+                the_driver_feels_the_road,
             )
                 .chain()
                 .in_set(Phase::Sense),
@@ -324,6 +343,7 @@ impl Default for Game {
             (
                 flipbooks_show,
                 everything_stands,
+                wheels_turn,
                 the_interface_follows,
                 the_interface_eases,
             )

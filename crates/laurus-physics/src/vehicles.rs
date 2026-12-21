@@ -1,0 +1,618 @@
+mod chassis;
+mod engine;
+mod tyres;
+
+use std::f64::consts::{FRAC_PI_2, TAU};
+
+use bevy_ecs::{
+    component::Component,
+    entity::Entity,
+    query::{Or, With},
+    system::{Commands, Query, Res, ResMut},
+};
+use glam::{DQuat, DVec3};
+use laurus_scene::{Clock, Kind};
+use rapier3d_f64::{
+    parry::query::ShapeCastOptions,
+    prelude::{Cylinder, Pose, QueryFilter, RigidBodyHandle},
+};
+
+use self::{
+    chassis::Chassis,
+    engine::Asked,
+    tyres::{Going, Tyre, Wheeling, spun_freely},
+};
+pub use self::{engine::rpm_of, tyres::sliding_share};
+use crate::{
+    form::{pose, vector},
+    hanging::{Hanging, Whereabouts},
+    parts::{Body, Walker},
+    physics::{Embodied, Physics, pose_of, turn_of, wide},
+};
+
+const RPM: Kind = Kind::number(0.0, 1e5, "rpm");
+const RATIO: Kind = Kind::number(0.0, 100.0, "×");
+const SECONDS: Kind = Kind::number(0.0, 100.0, "s");
+const METRES: Kind = Kind::number(0.01, 100.0, "m");
+const NEWTON_METRES: Kind = Kind::number(0.0, 1e7, "N·m");
+const NEWTONS_A_METRE: Kind = Kind::number(0.0, 1e9, "N/m");
+pub const ROLLING_RESISTANCE: f64 = 0.012;
+const LEAST_UPRIGHTNESS_OF_A_GROUND: f64 = 0.25;
+const SOLVED_OVER: usize = 4;
+const SHARE_OF_ITS_GRIP_A_WHEEL_IS_DRIVEN_TO: f64 = 0.8;
+const METRES_AN_AXLE_IS_TOLD_APART: f64 = 0.3;
+
+laurus_scene::part! {
+    "vehicle" => Vehicle {
+        torque: f32 = 260.0, NEWTON_METRES;
+        peak_at: f32 = 4000.0, RPM;
+        idle: f32 = 900.0, RPM;
+        redline: f32 = 6500.0, RPM;
+        gears: String = "3.6, 2.2, 1.5, 1.1, 0.9".to_owned(), Kind::Text;
+        reverse: f32 = 3.4, RATIO;
+        final_drive: f32 = 3.9, RATIO;
+        shifts_by_hand: bool = false, Kind::Flag;
+        shifts_in: f32 = 0.25, SECONDS;
+        brakes: f32 = 1500.0, NEWTON_METRES;
+        handbrake: f32 = 2500.0, NEWTON_METRES;
+        steers: f32 = 32.0, Kind::number(0.0, 89.0, "°");
+        steers_in: f32 = 0.3, SECONDS;
+        drag: f32 = 0.4, Kind::number(0.0, 1e5, "N·s²/m²");
+        anti_roll: f32 = 0.0, NEWTONS_A_METRE;
+        holds_grip: bool = true, Kind::Flag;
+    }
+}
+
+laurus_scene::part! {
+    "wheel" => Wheel {
+        radius: f32 = 0.33, METRES;
+        width: f32 = 0.22, METRES;
+        travel: f32 = 0.2, METRES;
+        stiffness: f32 = 35_000.0, NEWTONS_A_METRE;
+        damping: f32 = 3000.0, Kind::number(0.0, 1e9, "N·s/m");
+        steers: bool = false, Kind::Flag;
+        drives: bool = false, Kind::Flag;
+        held_by_hand: bool = false, Kind::Flag;
+        grip: f32 = 1.0, Kind::number(0.0, 10.0, "");
+        kilograms: f32 = 15.0, Kind::number(0.1, 1e5, "kg");
+    }
+}
+
+laurus_scene::part! {
+    "seat" => Seating {
+        drives: bool = true, Kind::Flag;
+        out: [f64; 3] = [-1.4, -1.0, 0.0], Kind::Place;
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Component)]
+pub struct Driving {
+    pub throttle: f32,
+    pub steer: f32,
+    pub brake: f32,
+    pub handbrake: bool,
+    pub gear: i32,
+    pub rpm: f32,
+    pub speed: f32,
+    pub touching: u32,
+    shifting: f64,
+    steered: f64,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Component)]
+pub struct Rolling {
+    pub spins: f64,
+    pub turned: f64,
+    pub turned_last: f64,
+    pub sunk: f64,
+    pub was_sunk: f64,
+    pub steered: f64,
+    pub was_steered: f64,
+    pub touches: bool,
+    pub slip: f64,
+    pub load: f64,
+}
+
+impl Driving {
+    pub fn resumed(gear: i32, rpm: f32) -> Self {
+        Self {
+            gear,
+            rpm,
+            ..Self::default()
+        }
+    }
+
+    pub fn is_idle(&self) -> bool {
+        self.throttle == 0.0 && f64::from(self.steer.clamp(-1.0, 1.0)) == self.steered
+    }
+
+    pub fn lets_go(&mut self) {
+        self.throttle = 0.0;
+        self.steer = 0.0;
+        self.brake = 0.0;
+        self.handbrake = true;
+    }
+}
+
+impl Wheel {
+    fn inertia(&self) -> f64 {
+        let radius = f64::from(self.radius);
+
+        0.5 * f64::from(self.kilograms) * radius * radius
+    }
+}
+
+struct Hub {
+    entity: Entity,
+    wheel: Wheel,
+    rolling: Rolling,
+    in_body: Pose,
+    across: f64,
+    along: f64,
+}
+
+#[derive(Clone, Copy)]
+struct Touch {
+    at: DVec3,
+    facing: DVec3,
+    ground: Option<RigidBodyHandle>,
+}
+
+#[derive(Clone, Copy)]
+struct Felt {
+    touch: Option<Touch>,
+    up: DVec3,
+    axle: DVec3,
+    sunk: f64,
+    load: f64,
+}
+
+#[derive(Clone, Copy, Default)]
+struct Gripped {
+    ahead: DVec3,
+    aside: DVec3,
+    along: f64,
+    across: f64,
+    spins: f64,
+    slip: f64,
+}
+
+struct Car<'a> {
+    physics: &'a Physics,
+    vehicle: &'a Vehicle,
+    body: RigidBodyHandle,
+    at: Pose,
+    seconds: f64,
+}
+
+type IsABody = Or<(With<Body>, With<Walker>)>;
+type Vehicles<'a> = (Entity, &'a Vehicle, &'a Embodied, Option<&'a mut Driving>);
+
+fn hubs_of(
+    car: Entity,
+    whereabouts: &Whereabouts<'_, '_>,
+    bodies: &Query<'_, '_, (), IsABody>,
+    wheels: &Query<'_, '_, (&Wheel, Option<&mut Rolling>)>,
+) -> Vec<Hub> {
+    let body = pose_of(&whereabouts.standing(car));
+    let mut hubs = Vec::new();
+
+    whereabouts.each_below(car, |below| {
+        if below != car && bodies.contains(below) {
+            return false;
+        }
+
+        if let Ok((wheel, rolling)) = wheels.get(below) {
+            let in_body = body.inv_mul(&pose_of(&whereabouts.standing(below)));
+            let at = wide(in_body.translation);
+
+            hubs.push(Hub {
+                entity: below,
+                wheel: wheel.clone(),
+                rolling: rolling.copied().unwrap_or_default(),
+                in_body,
+                across: at.x,
+                along: at.z,
+            });
+        }
+
+        true
+    });
+
+    hubs
+}
+
+fn driven_spins(hubs: &[Hub], speed: f64) -> Option<[f64; 2]> {
+    let driven: Vec<&Hub> = hubs.iter().filter(|hub| hub.wheel.drives).collect();
+    let count = driven.len() as f64;
+
+    (!driven.is_empty()).then(|| {
+        [
+            driven.iter().map(|hub| hub.rolling.spins).sum::<f64>() / count,
+            driven
+                .iter()
+                .map(|hub| speed / f64::from(hub.wheel.radius))
+                .sum::<f64>()
+                / count,
+        ]
+    })
+}
+
+fn against_rolling(hubs: &[Hub], felt: &mut [Felt], stiffness: f64) {
+    if stiffness <= 0.0 {
+        return;
+    }
+
+    for (left, one) in hubs.iter().enumerate().filter(|(_, hub)| hub.across < 0.0) {
+        let other = hubs
+            .iter()
+            .enumerate()
+            .filter(|(_, hub)| {
+                hub.across > 0.0 && (hub.along - one.along).abs() < METRES_AN_AXLE_IS_TOLD_APART
+            })
+            .min_by(|(_, near), (_, far)| {
+                (near.along - one.along)
+                    .abs()
+                    .total_cmp(&(far.along - one.along).abs())
+            });
+
+        if let Some((right, _)) = other {
+            let leans = stiffness * (felt[left].sunk - felt[right].sunk);
+
+            felt[left].load = (felt[left].load + leans).max(0.0);
+            felt[right].load = (felt[right].load - leans).max(0.0);
+        }
+    }
+}
+
+impl Car<'_> {
+    fn feels(&self, hub: &Hub, steered: f64) -> Felt {
+        let wheel = &hub.wheel;
+        let stands = self.at * hub.in_body;
+        let turned = turn_of(stands);
+        let up = turned * DVec3::Y;
+        let steering = DQuat::from_axis_angle(up, steered);
+
+        let axle = steering * (turned * DVec3::X);
+        let travel = f64::from(wheel.travel);
+        let from = wide(stands.translation) + up * travel;
+
+        let shape = Cylinder::new(f64::from(wheel.width) / 2.0, f64::from(wheel.radius));
+        let laid = pose(from, steering * turned * DQuat::from_rotation_z(-FRAC_PI_2));
+        let filter = QueryFilter::new()
+            .exclude_sensors()
+            .exclude_rigid_body(self.body)
+            .groups(self.physics.meets(self.body));
+        let options = ShapeCastOptions {
+            max_time_of_impact: travel,
+            stop_at_penetration: false,
+            ..ShapeCastOptions::default()
+        };
+
+        let met = self
+            .physics
+            .world
+            .cast_shape(&laid, vector(-up), &shape, options, filter);
+
+        let Some((solid, hit)) = met else {
+            return Felt {
+                touch: None,
+                up,
+                axle,
+                sunk: 0.0,
+                load: 0.0,
+            };
+        };
+
+        let facing = wide(hit.normal1)
+            .try_normalize()
+            .filter(|facing| facing.dot(up) > LEAST_UPRIGHTNESS_OF_A_GROUND)
+            .unwrap_or(up);
+        let sunk = (travel - hit.time_of_impact).clamp(0.0, travel);
+        let closing = (sunk - hub.rolling.sunk) / self.seconds;
+        let [stiffness, damping] = [wheel.stiffness, wheel.damping].map(f64::from);
+        let most_damped = stiffness * travel;
+
+        let load =
+            (stiffness * sunk + (damping * closing).clamp(-most_damped, most_damped)).max(0.0);
+
+        let witness = wide(hit.witness1);
+        let hub_at = wide(stands.translation);
+
+        Felt {
+            touch: Some(Touch {
+                at: witness - axle * axle.dot(witness - hub_at),
+                facing,
+                ground: self
+                    .physics
+                    .world
+                    .colliders
+                    .get(solid)
+                    .and_then(|solid| solid.parent())
+                    .filter(|ground| {
+                        self.physics
+                            .world
+                            .bodies
+                            .get(*ground)
+                            .is_some_and(|body| !body.is_fixed())
+                    }),
+            }),
+            up,
+            axle,
+            sunk,
+            load,
+        }
+    }
+
+    fn ground_moves_at(&self, touch: &Touch) -> DVec3 {
+        touch
+            .ground
+            .and_then(|ground| self.physics.world.bodies.get(ground))
+            .map_or(DVec3::ZERO, |ground| {
+                wide(ground.velocity_at_point(vector(touch.at)))
+            })
+    }
+
+    fn grips(
+        &self,
+        hubs: &[Hub],
+        felt: &[Felt],
+        asked: &Asked,
+        chassis: &mut Chassis,
+    ) -> Vec<Gripped> {
+        let usual_load = chassis.kilograms() * wide(self.physics.world.gravity).length()
+            / hubs.len().max(1) as f64;
+        let driven = hubs.iter().filter(|hub| hub.wheel.drives).count().max(1) as f64;
+
+        let wheeling: Vec<Wheeling> = hubs
+            .iter()
+            .zip(felt)
+            .map(|(hub, felt)| {
+                let wheel = &hub.wheel;
+                let radius = f64::from(wheel.radius);
+                let held_by_hand = if asked.holds && wheel.held_by_hand {
+                    f64::from(self.vehicle.handbrake)
+                } else {
+                    0.0
+                };
+
+                let most = if self.vehicle.holds_grip {
+                    Tyre::under(f64::from(wheel.grip), felt.load, usual_load).most()
+                        * radius
+                        * SHARE_OF_ITS_GRIP_A_WHEEL_IS_DRIVEN_TO
+                } else {
+                    f64::INFINITY
+                };
+
+                Wheeling {
+                    spins: hub.rolling.spins,
+                    radius,
+                    inertia: wheel.inertia(),
+                    driven: if wheel.drives {
+                        (asked.drives / driven).clamp(-most, most)
+                    } else {
+                        0.0
+                    },
+                    held: asked.brakes * f64::from(self.vehicle.brakes)
+                        + held_by_hand
+                        + ROLLING_RESISTANCE * felt.load * radius,
+                }
+            })
+            .collect();
+
+        let mut gripped: Vec<Gripped> = felt
+            .iter()
+            .zip(&wheeling)
+            .map(|(felt, wheeling)| {
+                let ahead = felt
+                    .touch
+                    .map_or(DVec3::ZERO, |touch| touch.facing.cross(felt.axle))
+                    .normalize_or_zero();
+
+                Gripped {
+                    ahead,
+                    aside: felt
+                        .touch
+                        .map_or(DVec3::ZERO, |touch| ahead.cross(touch.facing)),
+                    spins: spun_freely(wheeling, self.seconds),
+                    ..Gripped::default()
+                }
+            })
+            .collect();
+
+        let order: Vec<usize> = (0..hubs.len()).chain((0..hubs.len()).rev()).collect();
+
+        for _ in 0..SOLVED_OVER {
+            for &each in &order {
+                let (felt, wheeling, hub) = (&felt[each], &wheeling[each], &hubs[each]);
+                let gripped = &mut gripped[each];
+
+                let Some(touch) = felt.touch.filter(|_| gripped.ahead != DVec3::ZERO) else {
+                    continue;
+                };
+
+                chassis.is_pushed(
+                    -(gripped.ahead * gripped.along + gripped.aside * gripped.across),
+                    touch.at,
+                );
+
+                let moves = chassis.at(touch.at) - self.ground_moves_at(&touch);
+                let going = Going {
+                    along: moves.dot(gripped.ahead),
+                    across: moves.dot(gripped.aside),
+                    heavy_along: chassis.heavy_along(touch.at, gripped.ahead),
+                    heavy_across: chassis.heavy_along(touch.at, gripped.aside),
+                };
+                let tyre = Tyre::under(f64::from(hub.wheel.grip), felt.load, usual_load)
+                    .going(going.along.hypot(going.across));
+
+                let rolled = tyre.rolls(wheeling, &going, self.seconds);
+
+                gripped.along = rolled.along;
+                gripped.across = rolled.across;
+                gripped.spins = rolled.spins;
+                gripped.slip = rolled.slip;
+
+                chassis.is_pushed(
+                    gripped.ahead * gripped.along + gripped.aside * gripped.across,
+                    touch.at,
+                );
+            }
+        }
+
+        gripped
+    }
+}
+
+fn dragged(chassis: &mut Chassis, drag: f64, seconds: f64) {
+    let velocity = chassis.velocity;
+    let held_back = (drag * velocity.length() * seconds).min(chassis.kilograms());
+
+    chassis.is_pushed(-velocity * held_back, chassis.middle);
+}
+
+pub fn vehicles_drive(
+    mut commands: Commands<'_, '_>,
+    mut physics: ResMut<'_, Physics>,
+    clock: Res<'_, Clock>,
+    whereabouts: Whereabouts<'_, '_>,
+    mut vehicles: Query<'_, '_, Vehicles<'_>, With<Body>>,
+    mut wheels: Query<'_, '_, (&Wheel, Option<&mut Rolling>)>,
+    bodies: Query<'_, '_, (), IsABody>,
+) {
+    let seconds = clock.passed.as_secs_f64();
+
+    if seconds <= 0.0 {
+        return;
+    }
+
+    for (entity, vehicle, embodied, driving) in &mut vehicles {
+        let Some(body) = physics
+            .world
+            .bodies
+            .get(embodied.body)
+            .filter(|body| body.is_dynamic() && body.is_enabled())
+        else {
+            continue;
+        };
+
+        let mut now = driving.as_deref().copied().unwrap_or_default();
+
+        if body.is_sleeping() && now.is_idle() {
+            continue;
+        }
+
+        let mut hubs = hubs_of(entity, &whereabouts, &bodies, &wheels);
+        let at = *body.position();
+        let mut chassis = Chassis::of(body);
+        let falls = wide(physics.world.gravity) * body.gravity_scale() * seconds;
+        let ahead = turn_of(at) * DVec3::NEG_Z;
+
+        let speed = chassis.velocity.dot(ahead);
+        let asked = now.works(vehicle, driven_spins(&hubs, speed), speed, seconds);
+        let steered = -now.steered * f64::from(vehicle.steers).to_radians();
+
+        let car = Car {
+            physics: &physics,
+            vehicle,
+            body: embodied.body,
+            at,
+            seconds,
+        };
+
+        let mut felt: Vec<Felt> = hubs
+            .iter()
+            .map(|hub| car.feels(hub, if hub.wheel.steers { steered } else { 0.0 }))
+            .collect();
+
+        against_rolling(&hubs, &mut felt, f64::from(vehicle.anti_roll));
+
+        for felt in &felt {
+            if let Some(touch) = felt.touch {
+                chassis.is_pushed(felt.up * felt.load * seconds, touch.at);
+            }
+        }
+
+        dragged(&mut chassis, f64::from(vehicle.drag), seconds);
+        chassis.falls(falls);
+
+        let gripped = car.grips(&hubs, &felt, &asked, &mut chassis);
+        let wakes = !now.is_idle();
+
+        let reactions: Vec<(RigidBodyHandle, DVec3, DVec3)> = felt
+            .iter()
+            .zip(&gripped)
+            .filter_map(|(felt, gripped)| {
+                let touch = felt.touch?;
+
+                Some((
+                    touch.ground?,
+                    felt.up * felt.load * seconds
+                        + gripped.ahead * gripped.along
+                        + gripped.aside * gripped.across,
+                    touch.at,
+                ))
+            })
+            .collect();
+
+        let is_finite = chassis.pushed.is_finite() && chassis.twisted.is_finite();
+
+        if let Some(body) = physics.world.bodies.get_mut(embodied.body) {
+            body.reset_forces(false);
+            body.reset_torques(false);
+
+            if is_finite {
+                body.add_force(vector(chassis.pushed / seconds), wakes);
+                body.add_torque(vector(chassis.twisted / seconds), wakes);
+            }
+        }
+
+        for (ground, impulse, at) in reactions.into_iter().filter(|_| is_finite) {
+            if let Some(ground) = physics.world.bodies.get_mut(ground) {
+                ground.apply_impulse_at_point(vector(-impulse), vector(at), true);
+            }
+        }
+
+        now.speed = chassis.velocity.dot(ahead) as f32;
+        now.touching = 0;
+
+        for ((hub, felt), gripped) in hubs.iter_mut().zip(&felt).zip(&gripped) {
+            let rolling = &mut hub.rolling;
+            let turns = gripped.spins * seconds;
+
+            rolling.was_sunk = rolling.sunk;
+            rolling.was_steered = rolling.steered;
+            rolling.sunk = felt.sunk;
+            rolling.steered = if hub.wheel.steers { steered } else { 0.0 };
+            rolling.spins = gripped.spins;
+            rolling.turned_last = turns;
+            rolling.turned = (rolling.turned + turns).rem_euclid(TAU);
+            rolling.touches = felt.touch.is_some();
+            rolling.slip = gripped.slip;
+            rolling.load = felt.load;
+
+            now.touching += u32::from(rolling.touches);
+        }
+
+        match driving {
+            Some(mut driving) => *driving = now,
+
+            None => {
+                commands.entity(entity).insert(now);
+            }
+        }
+
+        for hub in hubs {
+            match wheels.get_mut(hub.entity) {
+                Ok((_, Some(mut rolling))) => *rolling = hub.rolling,
+
+                _ => {
+                    commands.entity(hub.entity).insert(hub.rolling);
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

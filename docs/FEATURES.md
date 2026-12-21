@@ -211,7 +211,10 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   drive step by step.
 - [M] **Ragdolls**: a figure handed to the physics as bodies joined at its bones when it falls or is struck, and taken
   back into motion when it rises (`motion.md`, `physics.md`).
-- [M] **Vehicles**: wheels, springs and gears on the physics' bodies, driven by a person or a script.
+- [M] **Boats** (`physics.md`, *Vehicles*): a hull the `fluid` it sits in lifts, pushed by a screw and turned by a
+  rudder, got into and driven from a `seat` as a car is.
+- [S] **Vehicles, further** (`physics.md`): an engine heard at the pitch of its rpm, a view that follows behind a car
+  beside the eyes of who sits in it, and a car's wheels drawn in the editor's viewport where they touch.
 - [L] **Cloth and things that break**: cloth simulated and drawn over a figure or hung in the world, and a model broken
   into pieces that fall as bodies of their own where it is struck hard enough.
 - [L] **Networking, further** (`net.md`): the transport is there, a host's world is told to who joined it, scripts

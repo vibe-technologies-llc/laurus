@@ -8,6 +8,7 @@ use bevy_ecs::{
     component::Component,
     entity::Entity,
     hierarchy::ChildOf,
+    query::With,
     system::{Query, Res, ResMut},
 };
 use glam::{DVec3, Vec3};
@@ -23,6 +24,7 @@ use crate::{
     form::vector,
     parts::Walker,
     physics::{Embodied, Moving, Physics, wide},
+    vehicles::Seating,
 };
 
 pub const KEPT_FROM_WHAT_IS_MET: f64 = 0.01;
@@ -306,6 +308,13 @@ impl Walking {
         }
     }
 
+    fn sits(&mut self) {
+        *self = Self {
+            stands: true,
+            ..Self::default()
+        };
+    }
+
     fn lets_go(&mut self) {
         let wanted = self.wanted.as_dvec3();
 
@@ -557,6 +566,7 @@ pub fn walkers_walk(
     mut walkers: Query<'_, '_, Walkers<'_>>,
     mut places: Query<'_, '_, &mut Place>,
     above: Query<'_, '_, &ChildOf>,
+    seats: Query<'_, '_, (), With<Seating>>,
 ) {
     let seconds = clock.passed.as_secs_f64();
     let gravity = physics.world.gravity.y;
@@ -577,6 +587,22 @@ pub fn walkers_walk(
         let steeped = mem::take(&mut walking.steeped);
         let stood = parent.with(&place).at;
         let kilograms = f64::from(walker.kilograms);
+        let sits = above_it(entity).is_some_and(|seat| seats.contains(seat));
+
+        if let Some(body) = physics.world.bodies.get_mut(embodied.body)
+            && body.is_enabled() == sits
+        {
+            body.set_translation(vector(stood), true);
+            body.set_enabled(!sits);
+        }
+
+        if sits {
+            walking.sits();
+            *moving = Moving::default();
+            embodied.moved = *moving;
+
+            continue;
+        }
 
         walking.gathers(&steeped, seconds, gravity);
 

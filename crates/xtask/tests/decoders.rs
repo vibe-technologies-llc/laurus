@@ -238,6 +238,7 @@ const DECODERS: &[(&str, Answer<'static, Why>)] = &[
         TriedBy(VERSIONS_OF_LIBRARIES),
     ),
     ("laurus-pe/src/teb.rs", LeftOut(VouchedForByItsDigest)),
+    ("laurus-physics/src/vehicles/engine.rs", TriedBy(SCENES)),
     ("laurus-pipewire/src/sink.rs", LeftOut(GivenByTheSystem)),
     ("laurus-pipewire/src/worn.rs", LeftOut(GivenByTheSystem)),
     ("laurus-platform/src/key.rs", TriedBy(BINDINGS)),

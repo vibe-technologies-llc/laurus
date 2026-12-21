@@ -9,7 +9,7 @@ use std::{
 
 use bevy_ecs::entity::Entity;
 use laurus_interface::Panel;
-use laurus_physics::{Body, Solid, Walker};
+use laurus_physics::{Body, Seating, Solid, Vehicle, Walker, Wheel};
 use laurus_scene::{Id, Known, Lamp, Place, Scene, Written};
 use laurus_script::{
     Faults, Hook, Said, Script, Scripting, Scripts, Takes, Verb, hook_written, part_example,
@@ -17,8 +17,8 @@ use laurus_script::{
 };
 
 use crate::{
-    course, films, game::Game, interface, motion, net, players, prefabs::PrefabFiles, roots::Roots,
-    sprites, verbs,
+    course, driving, films, game::Game, interface, motion, net, players, prefabs::PrefabFiles,
+    roots::Roots, sprites, verbs,
 };
 
 const A_SIXTIETH: Duration = Duration::from_nanos(1_000_000_000 / 60 + 1);
@@ -61,6 +61,13 @@ fn at(at: [f64; 3]) -> Written {
     })
 }
 
+fn below(parent: &str, place: [f64; 3]) -> Written {
+    Written {
+        parent: Some(id(parent)),
+        ..at(place)
+    }
+}
+
 fn small_world() -> Scene {
     let entities = [
         (
@@ -80,6 +87,36 @@ fn small_world() -> Scene {
         ("door", at([0.0, 0.0, -6.0])),
         ("lamp", at([0.0, 3.0, 0.0]).with(&Lamp::default())),
         ("label", Written::default().with(&Panel::default())),
+        (
+            "car",
+            at([8.0, 0.6, 0.0])
+                .with(&Solid {
+                    size: [1.6, 0.4, 3.6],
+                    ..Solid::default()
+                })
+                .with(&Body::default())
+                .with(&Vehicle::default()),
+        ),
+        (
+            "seat",
+            below("car", [-0.4, 0.6, 0.2]).with(&Seating::default()),
+        ),
+        (
+            "wheel-1",
+            below("car", [-0.8, -0.2, -1.2]).with(&Wheel::default()),
+        ),
+        (
+            "wheel-2",
+            below("car", [0.8, -0.2, -1.2]).with(&Wheel::default()),
+        ),
+        (
+            "wheel-3",
+            below("car", [-0.8, -0.2, 1.2]).with(&Wheel::default()),
+        ),
+        (
+            "wheel-4",
+            below("car", [0.8, -0.2, 1.2]).with(&Wheel::default()),
+        ),
         (
             "scripted",
             at([0.0, 0.0, 2.0]).with(&Script {
@@ -388,6 +425,7 @@ fn the_description_lists_every_verb_the_runtime_registers() {
         interface::VERBS,
         films::VERBS,
         sprites::VERBS,
+        driving::VERBS,
     ]
     .into_iter()
     .flat_map(known)
