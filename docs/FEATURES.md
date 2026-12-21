@@ -265,6 +265,9 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   hinted and gone to as the file's own are; a fault the running game found (`Faults`) shown on its line beside those
   found as it is written; and the pane opened beside the view rather than among its tabs, where a script opened now
   hides the scene it acts on.
+- [S] **Drag and drop, further** (`editor.md`): a video's `file` takes a model and refuses a video, and a font field takes
+  no drop at all, since the Files pane knows no kind for either; and files carried in from another program show a
+  ghost that names no file, since the platform tells their paths only as they are dropped.
 - [S] **Rays counted, steadier** (`editor.md`, *Costs*): the picture of the rays each pixel cast changes every frame with
   the paths' own chance and reads as speckle; counted over frames, or over a tile, it would show where the cost lies
   at a glance.
