@@ -229,7 +229,9 @@ sound output, mesh and terrain collision assets and travel between regions stay 
   every file that was asked for four times a second, on a thread of its own, and whoever reads a kind
   of file holds an `Eye` to ask with and hears back by the name the file was asked for. A file is told of once
   it was found the same twice, so one still being written is waited for; one that is missing is told of as it
-  comes. In a pack nothing is watched.
+  comes. What a file was like is stamped by who asks, before they read it, and kept when what it links to becomes
+  known, so a write between the ask and the read is told of
+  (`a_file_written_right_after_it_is_asked_for_is_told_of`). In a pack nothing is watched.
 - **Project settings and key bindings reload together.** `BindingFiles` watches the open project and
   both the global and per-game bindings, including personal files outside a pack. `Controls::remade`
   starts with the engine and plugin declarations, then project defaults, then actions added during play.

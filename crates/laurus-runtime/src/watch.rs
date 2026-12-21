@@ -17,13 +17,25 @@ use crate::roots::Roots;
 const LOOKS_EVERY: Duration = Duration::from_millis(250);
 const WATCHES: &str = "laurus-watch";
 
-type Stamp = Vec<(PathBuf, Option<u64>, Option<SystemTime>)>;
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Stamp {
+    path: PathBuf,
+    bytes: Option<u64>,
+    written: Option<SystemTime>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Stamps {
+    itself: Option<Stamp>,
+    links: Vec<Stamp>,
+}
 
 enum Ask {
     On {
         eye: u64,
         file: String,
         links: Option<Vec<PathBuf>>,
+        as_asked: Stamps,
         tells: Sender<String>,
     },
 
@@ -34,49 +46,77 @@ enum Ask {
 
 struct Watched {
     links: Vec<PathBuf>,
-    known: Stamp,
-    seen: Stamp,
+    known: Stamps,
+    seen: Stamps,
     tells: Sender<String>,
+}
+
+#[derive(Clone, Debug)]
+struct Asking {
+    roots: Roots,
+    asks: Sender<Ask>,
 }
 
 #[derive(Clone, Debug, Default)]
 pub struct Watcher {
-    asks: Option<Sender<Ask>>,
+    asking: Option<Asking>,
     eyes: Arc<AtomicU64>,
 }
 
 #[derive(Debug)]
 struct Looking {
     eye: u64,
-    asks: Sender<Ask>,
+    asking: Asking,
     tells: Sender<String>,
 }
 
 #[derive(Clone, Debug, Default)]
 pub struct Eye(Option<Arc<Looking>>);
 
-fn stamp_of(roots: &Roots, file: &str, links: &[PathBuf]) -> Stamp {
-    let itself = if Path::new(file).is_absolute() {
-        Some(PathBuf::from(file))
-    } else {
-        roots.found(file).ok()
-    };
+impl Stamp {
+    fn of(path: PathBuf) -> Self {
+        Self {
+            bytes: files::bytes_of(&path).ok(),
+            written: files::when_written(&path),
+            path,
+        }
+    }
+}
 
-    itself
-        .into_iter()
-        .chain(links.iter().cloned())
-        .map(|path| {
-            let bytes = files::bytes_of(&path).ok();
-            let written = files::when_written(&path);
+impl Stamps {
+    fn of(roots: &Roots, file: &str, links: &[PathBuf]) -> Self {
+        let itself = if Path::new(file).is_absolute() {
+            Some(PathBuf::from(file))
+        } else {
+            roots.found(file).ok()
+        };
 
-            (path, bytes, written)
-        })
-        .collect()
+        Self {
+            itself: itself.map(Stamp::of),
+            links: links.iter().cloned().map(Stamp::of).collect(),
+        }
+    }
+
+    fn where_not_known_before(self, before: &Self) -> Self {
+        let known_before = |link: Stamp| {
+            before
+                .links
+                .iter()
+                .find(|known| known.path == link.path)
+                .cloned()
+                .unwrap_or(link)
+        };
+
+        Self {
+            itself: before.itself.clone(),
+            links: self.links.into_iter().map(known_before).collect(),
+        }
+    }
 }
 
 impl Watched {
     fn looks_again(&mut self, roots: &Roots, file: &str) {
-        let now = stamp_of(roots, file, &self.links);
+        let now = Stamps::of(roots, file, &self.links);
         let has_settled = now == self.seen;
 
         if has_settled && now != self.known {
@@ -98,24 +138,27 @@ fn watches(roots: &Roots, asked: &Receiver<Ask>) {
                 eye,
                 file,
                 links,
+                as_asked,
                 tells,
             }) => {
-                let before = watched.remove(&(eye, file.clone()));
-                let links = links
-                    .or_else(|| Some(before.as_ref()?.links.clone()))
-                    .unwrap_or_default();
+                let watched_now = match (watched.remove(&(eye, file.clone())), links) {
+                    (Some(before), None) => before,
+                    (Some(before), Some(links)) if before.links == links => before,
 
-                let goes_on = before.filter(|before| before.links == links);
-                let watched_now = goes_on.unwrap_or_else(|| {
-                    let known = stamp_of(roots, &file, &links);
+                    (before, links) => {
+                        let known = match &before {
+                            Some(before) => as_asked.where_not_known_before(&before.known),
+                            None => as_asked,
+                        };
 
-                    Watched {
-                        links,
-                        seen: known.clone(),
-                        known,
-                        tells,
+                        Watched {
+                            links: links.unwrap_or_default(),
+                            seen: known.clone(),
+                            known,
+                            tells,
+                        }
                     }
-                });
+                };
 
                 watched.insert((eye, file), watched_now);
             }
@@ -141,10 +184,14 @@ impl Watcher {
         let eyes = Arc::default();
 
         if nothing_changes {
-            return Self { asks: None, eyes };
+            return Self { asking: None, eyes };
         }
 
         let (asks, asked) = channel();
+        let asking = Asking {
+            roots: roots.clone(),
+            asks,
+        };
 
         let started = Builder::new()
             .name(WATCHES.to_owned())
@@ -158,7 +205,7 @@ impl Watcher {
         }
 
         Self {
-            asks: started.is_ok().then_some(asks),
+            asking: started.is_ok().then_some(asking),
             eyes,
         }
     }
@@ -166,10 +213,10 @@ impl Watcher {
     pub fn eye(&self) -> (Eye, Receiver<String>) {
         let (tells, told) = channel();
 
-        let looking = self.asks.clone().map(|asks| {
+        let looking = self.asking.clone().map(|asking| {
             Arc::new(Looking {
                 eye: self.eyes.fetch_add(1, Ordering::Relaxed),
-                asks,
+                asking,
                 tells,
             })
         });
@@ -184,11 +231,16 @@ impl Eye {
             let ask = Ask::On {
                 eye: looking.eye,
                 file: file.to_owned(),
+                as_asked: Stamps::of(
+                    &looking.asking.roots,
+                    file,
+                    links.as_deref().unwrap_or_default(),
+                ),
                 links,
                 tells: looking.tells.clone(),
             };
 
-            looking.asks.send(ask).ok();
+            looking.asking.asks.send(ask).ok();
         }
     }
 
@@ -203,13 +255,14 @@ impl Eye {
 
 impl Drop for Looking {
     fn drop(&mut self) {
-        self.asks.send(Ask::Forget { eye: self.eye }).ok();
+        self.asking.asks.send(Ask::Forget { eye: self.eye }).ok();
     }
 }
 
 #[cfg(test)]
 mod tests {
     use std::{
+        collections::BTreeSet,
         env, fs,
         path::PathBuf,
         process,
@@ -263,6 +316,55 @@ mod tests {
         fs::write(folder.join("model"), "another").expect("a file");
 
         assert_eq!(told.recv_timeout(LONG_ENOUGH).as_deref(), Ok("model"));
+
+        fs::remove_dir_all(&folder).ok();
+    }
+
+    #[test]
+    fn a_file_written_right_after_it_is_asked_for_is_told_of() {
+        const FILES: usize = 200;
+
+        let (folder, roots) = scratch("at-once");
+        let names: BTreeSet<String> = (0..FILES).map(|at| format!("file-{at}")).collect();
+
+        for name in &names {
+            fs::write(folder.join(name), "one").expect("a file");
+        }
+
+        let watcher = Watcher::within(roots);
+        let (eye, told) = watcher.eye();
+
+        for name in &names {
+            eye.on(name);
+            fs::write(folder.join(name), "another").expect("a file");
+        }
+
+        let heard: BTreeSet<String> = (0..FILES)
+            .map_while(|_| told.recv_timeout(LONG_ENOUGH).ok())
+            .collect();
+
+        assert_eq!(heard, names);
+
+        fs::remove_dir_all(&folder).ok();
+    }
+
+    #[test]
+    fn a_file_written_before_what_it_links_to_is_known_is_told_of() {
+        let (folder, roots) = scratch("before-its-links");
+        let linked = folder.join("linked.bin");
+
+        fs::write(folder.join("model"), "one").expect("a file");
+        fs::write(&linked, "one").expect("a file");
+
+        let watcher = Watcher::within(roots);
+        let (eye, told) = watcher.eye();
+
+        eye.on("model");
+        fs::write(folder.join("model"), "another").expect("a file");
+        eye.on_what_it_links_to("model", vec![linked]);
+
+        assert_eq!(told.recv_timeout(LONG_ENOUGH).as_deref(), Ok("model"));
+        assert!(hears_nothing(&told));
 
         fs::remove_dir_all(&folder).ok();
     }

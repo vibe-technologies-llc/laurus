@@ -46,10 +46,6 @@ Proof and plumbing that do not exist yet. `ROADMAP.md` explains the entries.
   for the whole twenty seconds the test waits, while the server already names the new default. Its recordings now wait for
   their sound, which is what failed most (an empty recording read after a fixed 0.6 s). Not found: whether the sink's `Room`
   misses a change of `default.audio.sink` or WirePlumber does.
-- [S] **A file written before it is watched.** The watcher stamps a file when its own thread takes up the ask, not when the
-  file was read, so a write landing between the two is never told. As loaded as above,
-  `regions::a_region_written_again_is_followed_where_it_is_here_and_where_it_is_away` failed once in about thirty runs at its
-  first write, which this would explain; not shown to be the cause. Stamping where the file is read would close it.
 - [S] **Git against real remotes** (`git.md`): pull and push are held against a bare repository on disk and over plain
   HTTP against `git http-backend` served by the test; over SSH and HTTPS to a real host, with the person's agent, a
   certificate checked against the system's roots and a credential helper asked, they have not been tried.
