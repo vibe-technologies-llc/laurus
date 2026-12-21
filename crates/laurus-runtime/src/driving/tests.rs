@@ -17,9 +17,9 @@ use crate::{
     saves::{changes_in, comes_back_in, names_what_has_none, section_of},
 };
 
-const A_SIXTIETH: Duration = Duration::from_nanos(1_000_000_000 / 60 + 1);
-const STEPS_TAPED: u64 = 360;
-const MOST_STEPS_OF_A_FRAME: usize = 8;
+pub(super) const A_SIXTIETH: Duration = Duration::from_nanos(1_000_000_000 / 60 + 1);
+pub(super) const STEPS_TAPED: u64 = 360;
+pub(super) const MOST_STEPS_OF_A_FRAME: usize = 8;
 
 const A_YARD: &str = r#"
 laurus = "scene"
@@ -126,14 +126,14 @@ fn begun(also: &str) -> Game {
     game
 }
 
-fn entity(game: &Game, of: &str) -> Entity {
+pub(super) fn entity(game: &Game, of: &str) -> Entity {
     game.world
         .resource::<Known>()
         .entity(&Id::new(of).expect("an id"))
         .expect("it is known")
 }
 
-fn place(game: &Game, of: &str) -> Place {
+pub(super) fn place(game: &Game, of: &str) -> Place {
     game.world
         .get::<Place>(entity(game, of))
         .expect("it is placed")
@@ -147,21 +147,21 @@ fn driving(game: &Game) -> Driving {
         .unwrap_or_default()
 }
 
-fn press(game: &mut Game, key: Key, press: Press) {
+pub(super) fn press(game: &mut Game, key: Key, press: Press) {
     game.world
         .resource_mut::<Bound>()
         .0
         .hear(&Event::Key { key, press });
 }
 
-fn tap(game: &mut Game, key: Key) {
+pub(super) fn tap(game: &mut Game, key: Key) {
     press(game, key, Press::Pressed);
     game.advance(A_SIXTIETH);
     press(game, key, Press::Released);
     game.advance(A_SIXTIETH);
 }
 
-fn played(game: &mut Game, frames: usize) {
+pub(super) fn played(game: &mut Game, frames: usize) {
     for _ in 0..frames {
         game.advance(A_SIXTIETH);
     }

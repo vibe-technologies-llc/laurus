@@ -15,9 +15,10 @@ use laurus_interface::{
     Bar, Button, Field, Follows, Interface, Label, Panel, Picture, Scrolls, Slider, Tick, Words,
 };
 use laurus_physics::{
-    Body, Fluid, Forms, Hinge, Physics, Rail, Rope, Seating, Socket, Solid, Spring, Touches,
-    Vehicle, Walker, Weld, Wheel, bodies_move, bodies_take_their_places, fluids_push, joints_break,
-    joints_hold, limbs_follow, limbs_hold, thickets_stand, vehicles_drive, walkers_walk,
+    Boat, Body, Fluid, Forms, Hinge, Physics, Rail, Rope, Rudder, Screw, Seating, Socket, Solid,
+    Spring, Touches, Vehicle, Walker, Weld, Wheel, boats_sail, bodies_move,
+    bodies_take_their_places, fluids_push, joints_break, joints_hold, limbs_follow, limbs_hold,
+    thickets_stand, vehicles_drive, walkers_walk,
 };
 use laurus_platform::{Event, Key};
 use laurus_render::{Area, Reveal};
@@ -243,6 +244,9 @@ impl Default for Game {
                 .with::<Fluid>()
                 .with::<Vehicle>()
                 .with::<Wheel>()
+                .with::<Boat>()
+                .with::<Screw>()
+                .with::<Rudder>()
                 .with::<Seating>()
                 .with::<Person>()
                 .with::<Ragdoll>()
@@ -326,6 +330,7 @@ impl Default for Game {
                 limbs_hold,
                 fluids_push,
                 vehicles_drive,
+                boats_sail,
                 bodies_move,
                 limbs_follow,
                 joints_break,

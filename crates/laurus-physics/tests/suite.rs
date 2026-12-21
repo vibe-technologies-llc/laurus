@@ -1,3 +1,4 @@
+mod boats;
 mod bodies;
 mod climbing;
 mod closing;

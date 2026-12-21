@@ -1,0 +1,67 @@
+laurus = "scene"
+version = 1
+
+[sky]
+sun_height = 35.0
+sun_bearing = 150.0
+
+[entities.bed]
+place = { at = [0.0, -4.1, 0.0], scale = 6.0 }
+model.file = "models/ground.glb"
+solid.size = [40.0, 0.5, 40.0]
+
+[entities.quay-east]
+place = { at = [180.0, -1.1, -60.0], scale = 6.0 }
+model.file = "models/ground.glb"
+solid.size = [40.0, 0.5, 40.0]
+
+[entities.quay-south]
+place = { at = [60.0, -1.1, 180.0], scale = 6.0 }
+model.file = "models/ground.glb"
+solid.size = [40.0, 0.5, 40.0]
+
+[entities.quay-west]
+place = { at = [-180.0, -1.1, 60.0], scale = 6.0 }
+model.file = "models/ground.glb"
+solid.size = [40.0, 0.5, 40.0]
+
+[entities.quay-north]
+place = { at = [-60.0, -1.1, -180.0], scale = 6.0 }
+model.file = "models/ground.glb"
+solid.size = [40.0, 0.5, 40.0]
+
+[entities.water]
+place.at = [0.0, 0.0, 0.0]
+water = { wide = 120.0, long = 120.0 }
+
+[entities.lifts]
+parent = "water"
+place.at = [0.0, -1.3, 0.0]
+solid.size = [120.0, 2.6, 120.0]
+fluid = {}
+
+[entities.mine]
+from = "boat.toml"
+place.at = [-58.5, 0.0, 20.0]
+
+[entities.circler]
+from = "boat.toml"
+place.at = [-20.0, 0.0, 10.0]
+
+[entities."circler/boat"]
+script.file = "scripts/circles.rhai"
+
+[entities.someone]
+place.at = [-60.6, 0.42, 21.6]
+walker = {}
+person.is_played = true
+
+[entities.eyes]
+parent = "someone"
+place = { at = [0.0, 1.6, 0.0], bearing = 40.0 }
+view = {}
+
+[entities.overlook]
+name = "overlook"
+place = { at = [-64.0, 4.5, 30.0], bearing = 40.0, pitch = -14.0 }
+view = {}

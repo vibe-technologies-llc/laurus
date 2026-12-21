@@ -84,9 +84,9 @@ impl Driving {
         }
     }
 
-    fn steers_toward(&mut self, vehicle: &Vehicle, seconds: f64) {
+    pub(crate) fn steers_toward(&mut self, steers_in: f32, seconds: f64) {
         let wanted = f64::from(self.steer.clamp(-1.0, 1.0));
-        let by = seconds / f64::from(vehicle.steers_in).max(1e-3);
+        let by = seconds / f64::from(steers_in).max(1e-3);
 
         self.steered += (wanted - self.steered).clamp(-by, by);
     }
@@ -150,7 +150,7 @@ impl Driving {
         speed: f64,
         seconds: f64,
     ) -> Asked {
-        self.steers_toward(vehicle, seconds);
+        self.steers_toward(vehicle.steers_in, seconds);
 
         if !vehicle.shifts_by_hand {
             self.chooses_a_way(speed);

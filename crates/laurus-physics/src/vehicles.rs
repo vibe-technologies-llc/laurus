@@ -1,4 +1,4 @@
-mod chassis;
+pub(crate) mod chassis;
 mod engine;
 mod tyres;
 
@@ -79,8 +79,8 @@ laurus_scene::part! {
 }
 
 laurus_scene::part! {
-    "seat" => Seating says "A place in a car where the eyes of who sits in it are; one sits by being a child of it." {
-        drives: bool = true, Kind::Flag, "Whether who sits in it drives the car.";
+    "seat" => Seating says "A place in a car or a boat where the eyes of who sits in it are; one sits by being a child of it." {
+        drives: bool = true, Kind::Flag, "Whether who sits in it drives the car or the boat.";
         out: [f64; 3] = [-1.4, -1.0, 0.0], Kind::Place, "Where the feet go when one gets out, from the seat, in metres.";
     }
 }
@@ -96,7 +96,7 @@ pub struct Driving {
     pub speed: f32,
     pub touching: u32,
     shifting: f64,
-    steered: f64,
+    pub(crate) steered: f64,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Component)]
@@ -114,12 +114,17 @@ pub struct Rolling {
 }
 
 impl Driving {
-    pub fn resumed(gear: i32, rpm: f32) -> Self {
+    pub fn resumed(gear: i32, rpm: f32, steered: f64) -> Self {
         Self {
             gear,
             rpm,
+            steered: steered.clamp(-1.0, 1.0),
             ..Self::default()
         }
+    }
+
+    pub fn steered(&self) -> f64 {
+        self.steered
     }
 
     pub fn is_idle(&self) -> bool {
@@ -185,8 +190,32 @@ struct Car<'a> {
     seconds: f64,
 }
 
-type IsABody = Or<(With<Body>, With<Walker>)>;
+pub(crate) type IsABody = Or<(With<Body>, With<Walker>)>;
 type Vehicles<'a> = (Entity, &'a Vehicle, &'a Embodied, Option<&'a mut Driving>);
+
+pub(crate) fn carried_by(
+    carrier: Entity,
+    whereabouts: &Whereabouts<'_, '_>,
+    bodies: &Query<'_, '_, (), IsABody>,
+    is_one: impl Fn(Entity) -> bool,
+) -> Vec<(Entity, Pose)> {
+    let body = pose_of(&whereabouts.standing(carrier));
+    let mut carried = Vec::new();
+
+    whereabouts.each_below(carrier, |below| {
+        if below != carrier && bodies.contains(below) {
+            return false;
+        }
+
+        if is_one(below) {
+            carried.push((below, body.inv_mul(&pose_of(&whereabouts.standing(below)))));
+        }
+
+        true
+    });
+
+    carried
+}
 
 fn hubs_of(
     car: Entity,
@@ -194,32 +223,22 @@ fn hubs_of(
     bodies: &Query<'_, '_, (), IsABody>,
     wheels: &Query<'_, '_, (&Wheel, Option<&mut Rolling>)>,
 ) -> Vec<Hub> {
-    let body = pose_of(&whereabouts.standing(car));
-    let mut hubs = Vec::new();
-
-    whereabouts.each_below(car, |below| {
-        if below != car && bodies.contains(below) {
-            return false;
-        }
-
-        if let Ok((wheel, rolling)) = wheels.get(below) {
-            let in_body = body.inv_mul(&pose_of(&whereabouts.standing(below)));
+    carried_by(car, whereabouts, bodies, |below| wheels.contains(below))
+        .into_iter()
+        .filter_map(|(entity, in_body)| {
+            let (wheel, rolling) = wheels.get(entity).ok()?;
             let at = wide(in_body.translation);
 
-            hubs.push(Hub {
-                entity: below,
+            Some(Hub {
+                entity,
                 wheel: wheel.clone(),
                 rolling: rolling.copied().unwrap_or_default(),
                 in_body,
                 across: at.x,
                 along: at.z,
-            });
-        }
-
-        true
-    });
-
-    hubs
+            })
+        })
+        .collect()
 }
 
 fn driven_spins(hubs: &[Hub], speed: f64) -> Option<[f64; 2]> {

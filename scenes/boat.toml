@@ -1,0 +1,30 @@
+laurus = "scene"
+version = 1
+
+[entities.boat]
+place.at = [0.0, 0.07, 0.0]
+model.file = "models/car.glb"
+solid.size = [1.7, 0.5, 4.2]
+body.kilograms = 1300.0
+boat = {}
+
+[entities.seat]
+parent = "boat"
+place.at = [0.0, 0.95, 1.6]
+seat.out = [-2.2, -0.5, 0.0]
+
+[entities.screw]
+parent = "boat"
+place = { at = [0.0, -0.4, 1.9], scale = 0.05 }
+model.file = "models/ramp.glb"
+screw = {}
+
+[entities.rudder]
+parent = "boat"
+place.at = [0.0, -0.4, 2.35]
+rudder = {}
+
+[entities.rudder-blade]
+parent = "rudder"
+place = { at = [0.0, 0.0, 0.0], roll = 90.0, scale = 0.06 }
+model.file = "models/ramp.glb"

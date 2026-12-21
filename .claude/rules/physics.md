@@ -159,6 +159,8 @@ body = {}
   `density` and `speed`, the way it faces. What is in it is lifted by what it pushes aside and held back
   by how fast it goes through, at eight points of each shape, so it tips and rights itself
   (`what_is_lighter_than_water_floats_as_deep_as_it_is_heavy_and_what_is_heavier_sinks`).
+- **It holds back alike whichever way a thing goes**, by one face told from its volume. Only the hull of a `boat` is held
+  by its own ways (`Keel`, *Boats*).
 - **Its surface is the top of its shape**, level whichever way the shape leans. What rests in it sleeps as
   anything does, until the fluid itself is changed.
 - **A `walker` feels it by the same arithmetic** (`Steeped`), of its own `kilograms`, its `density` and the face it
@@ -347,20 +349,86 @@ seat = {}
 
 ### Seats
 
+What is said of a car here holds for a boat too, since a seat drives the nearest `vehicle` or `boat` above it.
+
 - **A `seat` is where the eyes of who sits in it are**; one sits by being a child of it, so the camera follows the car
   for nothing. A `walker` in a seat is none: its body is taken out of the world, it stops wishing, and it stands where
   it sat until it gets out (`walkers_walk`).
 - **`E` or the pad's west button gets in** the nearest free seat within `METRES_A_SEAT_IS_REACHED_FROM` of the eyes, and
   out again to the seat's `out`, a place from it where the feet go, beside the car under what the car is under; the car
-  is left with its handbrake on (`sits_down`, `stands_up`, run by `people_get_in_and_out` at the start of a step).
+  is left with its handbrake on and a boat with its engine running down (`sits_down`, `stands_up`, run by `people_get_in_and_out` at the start of a step).
 - **In a seat that `drives`, the context `at-the-wheel` is entered** in place of `on-foot`: `W`, `S`, the arrows or the
   triggers are the throttle, `A`, `D` or the left stick the steer, `Space` or south the handbrake, `R` and `F` or the
   shoulders shift by hand, and the pointer and the right stick still look around. `the_driver_drives` sets `Driving`
   from it each step, and a slide past grip rumbles the pad of who drives.
-- **A save keeps each car's gear, rpm and what it was asked** (`driving` beside `moving`); a wheel's spin starts again.
+- **A save keeps each car's gear, rpm, what it was asked and how far it had steered** (`driving` beside `moving`); a wheel's
+  spin starts again. One without `steered` is read as steered straight
+  (`a_save_from_before_a_rudder_was_kept_comes_back_with_it_straight`).
 
 `scenes/drive.toml` is the sample: two cars of `scenes/car.toml` on a floor with a ramp, one to get into and one a script
 drives round (`the_sample_scene_stands_its_cars_on_their_wheels_and_drives_one_round_and_one_away`).
+
+## Boats
+
+A `boat` is a loose `body` that a `fluid` holds up, pushed by the `screw`s below it and turned by its `rudder`s
+(`boats.rs`), run by `boats_sail` in `Fixed::Collide` after the fluids have pushed:
+
+```toml
+[entities.boat]
+solid.size = [1.8, 0.8, 4.8]
+body.kilograms = 1500.0
+boat = { rpm = 2400.0 }
+
+[entities.screw]
+parent = "boat"
+place.at = [0.0, -0.45, 2.0]
+screw = { across = 0.3, advances = 0.3 }
+
+[entities.rudder]
+parent = "boat"
+place.at = [0.0, -0.45, 2.5]
+rudder = { wide = 0.4, high = 0.5 }
+```
+
+- **A screw and a rudder are parts of their own, placed as a `wheel` is**, and not fields of the boat: where each stands is
+  what decides what it does, so two screws are two entities, and an outboard is a screw that `steers`, turned whole.
+  What drives them all, the `rpm`, and how far they turn, `steers`, are the boat's, as one engine and one wheel are.
+- **Nothing floats a boat but the fluid.** It lies as deep as it is heavy, by the shape of its solids, and there is no
+  sea level but the top of the `fluid`. A body that is a `vehicle` as well is a car and no boat
+  (`a_body_that_is_a_vehicle_as_well_is_no_boat`).
+- **The hull goes ahead easily and sideways hardly** (`Keel`, in `fluids.rs`): what the fluid holds back is split into the
+  hull's own ways, `drags_ahead` and `drags_aside` times what a blunt thing of its size feels. Up and down it is as
+  blunt as anything but for `HELD_BY_THE_WAVES_IT_MAKES`, a hold on slow heaving alone, or it would bob for a minute.
+  Since the push sideways grows by the speed ahead too, it is what a keel's lift is, and carries a boat round a turn.
+- **A screw pushes by `PUSH_OF_A_SCREW` × density × `across`³ × turns × (turns × `advances` − how fast the water passes)**,
+  the straight line real screws follow. So the thrust falls to nothing as the water passes as fast as the screw
+  `advances`, and the top speed is where what is left is even with the drag; nothing is clamped. It pushes the hull where
+  it stands, along its own `-Z`, by the share of it that is under the surface, and out of the water not at all.
+- **A `rudder` pushes square to itself by the water that flows past it**, up to an angle where it stalls and holds less
+  than half as well (`holds`, `blade.rs`). A boat that drifts answers and one that rests does not
+  (`a_rudder_turns_a_boat_that_drifts_and_not_one_that_rests`).
+- **The wash of a screw is water too** (`wash.rs`): as much faster than what the screw meets as its thrust asks, as wide as
+  the screw, away from where it pushes. The part of a rudder in it feels it, the rest does not, and all of it together
+  pushes no harder than turning that much water does (`a_rudder_takes_no_more_of_a_wash_than_there_is_of_it`). Without
+  that bound a rudder hard over outdoes the screw that washes it and the boat spins where it lies.
+- **What steers turns so that the bow goes where it is steered**, one ahead of the middle the other way from one astern.
+  Backing, the wash goes ahead and misses the rudder, so a boat is slow to answer until it has way on, as one is.
+- **A turn is as wide as the rudder asks and hardly by the speed**: the push of the rudder and what the keel holds both grow
+  by its square (`a_boat_turns_the_way_it_is_steered_wider_with_less_rudder_and_much_alike_at_any_speed`).
+- **`Driving` is a boat's too**, so a seat, a script and a save know one thing: `gear` is 1 ahead, -1 back and 0 with the
+  screws still, `rpm` comes up over `revs_in`, `touching` counts the screws under water. There is nothing to brake with,
+  so `brake` and `handbrake` do nothing. `Rolling` is how far each screw and rudder is turned, which `wheels_turn` shows.
+- **A boat at rest sleeps, and one in a stream does not** (`carries`): it is taken along too slowly for rapier to call it
+  moving at first.
+- **What the tests hold it to** (`crates/laurus-physics/tests/boats.rs`): its draught by its weight, the thrust of a boat
+  held still, the top speed by thrust against drag, a circle foretold by keel and rudder
+  (`a_boat_steered_a_little_goes_round_the_circle_its_keel_and_its_rudder_foretell`), a hull that rights itself, and a
+  tape that ends alike at thirty and at a hundred and forty-four frames a second
+  (`a_boat_driven_from_a_tape_ends_alike_at_thirty_and_at_a_hundred_and_forty_four_frames_a_second`).
+
+`scenes/basin.toml` is the sample: two boats of `scenes/boat.toml` in a basin, one at the quay to get into and one that the
+script of `scenes/drive.toml` drives round
+(`the_sample_basin_floats_its_boats_level_and_one_is_driven_round_and_one_away`).
 
 ## Ragdolls
 

@@ -9,7 +9,7 @@ use std::{
 
 use bevy_ecs::entity::Entity;
 use laurus_interface::Panel;
-use laurus_physics::{Body, Seating, Solid, Vehicle, Walker, Wheel};
+use laurus_physics::{Boat, Body, Seating, Solid, Vehicle, Walker, Wheel};
 use laurus_scene::{Id, Known, Lamp, Place, Scene, Written};
 use laurus_script::{
     Faults, Hook, Said, Script, Scripting, Scripts, Takes, Verb, hook_written, part_example,
@@ -116,6 +116,16 @@ fn small_world() -> Scene {
         (
             "wheel-4",
             below("car", [0.8, -0.2, 1.2]).with(&Wheel::default()),
+        ),
+        (
+            "boat",
+            at([-8.0, 0.6, 0.0])
+                .with(&Solid {
+                    size: [1.8, 0.8, 4.8],
+                    ..Solid::default()
+                })
+                .with(&Body::default())
+                .with(&Boat::default()),
         ),
         (
             "scripted",

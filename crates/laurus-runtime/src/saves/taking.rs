@@ -19,7 +19,7 @@ use toml::{Table, Value};
 use super::{
     ASKS, BRAKE, CHANGES, DICE, DRIVING, ENTITY, GEAR, HANDBRAKE, HOLDS, HOLDS_THE_POINTER,
     IS_PAUSED, KEPT, KEPT_BEFORE, KIND, LATER, LIMP, LOOKS_FROM, MIDWAY, MOST_BYTES_OF_A_SAVE,
-    MOVING, NOTHING, PACE, PLAYERS, REGIONS, RPM, SCENE, SCRIPTS, SECONDS, STEER, STEPS,
+    MOVING, NOTHING, PACE, PLAYERS, REGIONS, RPM, SCENE, SCRIPTS, SECONDS, STEER, STEERED, STEPS,
     STEPS_TAKEN, TABLE, THROTTLE, VECTOR, WATCHES, names_what_has_none,
 };
 use crate::{
@@ -199,6 +199,7 @@ impl GoesOn {
                     (RPM.to_owned(), f64::from(driving.rpm).into()),
                     (THROTTLE.to_owned(), f64::from(driving.throttle).into()),
                     (STEER.to_owned(), f64::from(driving.steer).into()),
+                    (STEERED.to_owned(), driving.steered().into()),
                     (BRAKE.to_owned(), f64::from(driving.brake).into()),
                     (HANDBRAKE.to_owned(), driving.handbrake.into()),
                 ]);

@@ -3,13 +3,13 @@ use std::{iter, time::Duration};
 use bevy_ecs::{
     entity::Entity,
     hierarchy::{ChildOf, Children},
-    query::With,
+    query::{Has, Or, With},
     system::{Query, Res, ResMut},
     world::World,
 };
 use glam::{DVec3, Mat3, Vec3};
 use laurus_input::{Context, Player, Reads, Source};
-use laurus_physics::{Driving, Rolling, Seating, Vehicle, Walker, Wheel};
+use laurus_physics::{Boat, Driving, Rolling, Rudder, Screw, Seating, Vehicle, Walker, Wheel};
 use laurus_platform::{Key, PadButton, Rumble, Side};
 use laurus_scene::{Between, Clock, Part, Place, Standing, View, truly_standing};
 use laurus_script::{Call, Gives, Refusal, Refuses, Said, Takes, Verb};
@@ -40,6 +40,8 @@ const STRONGEST_RUMBLE_OF_A_SLIDE: f32 = 0.6;
 const RUMBLE_OF_A_SLIDE_LASTS: Duration = Duration::from_millis(100);
 
 const CAR: (&str, Takes) = ("car", Takes::Entity);
+const BOAT: (&str, Takes) = ("boat", Takes::Entity);
+const CAR_OR_BOAT: (&str, Takes) = ("vehicle", Takes::Entity);
 const SOMEONE: (&str, Takes) = ("person", Takes::Entity);
 
 pub fn gets_in() -> Reads {
@@ -128,8 +130,12 @@ fn eyes_of(world: &World, person: Entity) -> Option<Entity> {
         .find(|below| world.get::<View>(*below).is_some())
 }
 
+fn is_driven(world: &World, entity: Entity) -> bool {
+    world.get::<Vehicle>(entity).is_some() || world.get::<Boat>(entity).is_some()
+}
+
 fn car_of(world: &World, seat: Entity) -> Option<Entity> {
-    above(world, seat).find(|above| world.get::<Vehicle>(*above).is_some())
+    above(world, seat).find(|above| is_driven(world, *above))
 }
 
 pub fn seat_of(world: &World, person: Entity) -> Option<Entity> {
@@ -303,7 +309,8 @@ pub fn people_get_in_and_out(world: &mut World) {
 }
 
 type People<'w, 's> = Query<'w, 's, (), With<Person>>;
-type Vehicles<'w, 's> = Query<'w, 's, (), With<Vehicle>>;
+type IsDriven = Or<(With<Vehicle>, With<Boat>)>;
+type Vehicles<'w, 's> = Query<'w, 's, (), IsDriven>;
 
 fn driven_by_who_is_played(
     seat: &Seat,
@@ -331,7 +338,7 @@ pub fn the_driver_drives(
     (asked, seat): (Res<'_, Asked>, Res<'_, Seat>),
     above: Query<'_, '_, &ChildOf>,
     (people, seats, vehicles): (People<'_, '_>, Query<'_, '_, &Seating>, Vehicles<'_, '_>),
-    mut cars: Query<'_, '_, (&Vehicle, &mut Driving)>,
+    mut cars: Query<'_, '_, (Option<&Vehicle>, &mut Driving), IsDriven>,
 ) {
     let Some((vehicle, mut driving)) =
         driven_by_who_is_played(&seat, &above, &people, &seats, &vehicles)
@@ -348,7 +355,7 @@ pub fn the_driver_drives(
     driving.brake = 0.0;
     driving.handbrake = asked.held(HANDBRAKE);
 
-    if shifted != 0 {
+    if let Some(vehicle) = vehicle.filter(|_| shifted != 0) {
         let gear = driving.gear + shifted;
 
         driving.shifts_to(vehicle, gear);
@@ -397,7 +404,9 @@ type Turning<'a> = (
     &'a Place,
     Option<&'a Between>,
     &'a ChildOf,
+    Has<Screw>,
 );
+type IsTurned = Or<(With<Wheel>, With<Screw>, With<Rudder>)>;
 
 fn as_shown(rolling: &Rolling, share: f64) -> (f64, f64, f64) {
     let between = |was: f64, is: f64| was + (is - was) * share;
@@ -411,14 +420,14 @@ fn as_shown(rolling: &Rolling, share: f64) -> (f64, f64, f64) {
 
 pub fn wheels_turn(
     clock: Res<'_, Clock>,
-    wheels: Query<'_, '_, Turning<'_>, With<Wheel>>,
+    wheels: Query<'_, '_, Turning<'_>, IsTurned>,
     below: Query<'_, '_, &Children>,
     places: Query<'_, '_, (&Place, Option<&Between>)>,
     mut stood: Query<'_, '_, &mut Standing>,
 ) {
     let share = clock.share_of_a_step;
 
-    for (entity, rolling, place, between, above) in &wheels {
+    for (entity, rolling, place, between, above, is_a_screw) in &wheels {
         let Ok(under) = stood.get(above.parent()).copied() else {
             continue;
         };
@@ -426,11 +435,15 @@ pub fn wheels_turn(
         let hub = under.with_what_is_shown(place, between, share);
         let (sunk, steered, turned) = as_shown(rolling, f64::from(share));
 
+        let spun = if is_a_screw {
+            Mat3::from_rotation_z(-turned as f32)
+        } else {
+            Mat3::from_rotation_x(-turned as f32)
+        };
+
         let shown = Standing {
             at: hub.at + hub.toward(Vec3::Y).as_dvec3() * sunk,
-            turned: hub.turned
-                * Mat3::from_rotation_y(steered as f32)
-                * Mat3::from_rotation_x(-turned as f32),
+            turned: hub.turned * Mat3::from_rotation_y(steered as f32) * spun,
         };
         let mut to_stand = vec![(entity, shown)];
 
@@ -452,23 +465,34 @@ pub fn wheels_turn(
     }
 }
 
-fn of_a_car(world: &World, call: &Call<'_>) -> Result<Entity, Refusal> {
-    let car = call.entity(0)?;
-    let found = world.get_entity(car).map_err(|_| Refusal::Gone)?;
+fn with_a<P: Part>(world: &World, call: &Call<'_>) -> Result<Entity, Refusal> {
+    let entity = call.entity(0)?;
+    let found = world.get_entity(entity).map_err(|_| Refusal::Gone)?;
 
-    if found.get::<Vehicle>().is_none() {
-        return Err(Refusal::Without {
-            part: Vehicle::NAME,
-        });
+    if found.get::<P>().is_none() {
+        return Err(Refusal::Without { part: P::NAME });
     }
 
-    Ok(car)
+    Ok(entity)
+}
+
+fn of_a_car_or_a_boat(world: &World, call: &Call<'_>) -> Result<Entity, Refusal> {
+    with_a::<Boat>(world, call).or_else(|_| with_a::<Vehicle>(world, call))
 }
 
 fn driving_of(world: &World, call: &Call<'_>) -> Result<Driving, Refusal> {
-    let car = of_a_car(world, call)?;
+    let driven = of_a_car_or_a_boat(world, call)?;
 
-    Ok(world.get::<Driving>(car).copied().unwrap_or_default())
+    Ok(world.get::<Driving>(driven).copied().unwrap_or_default())
+}
+
+fn touching<P: Part>(world: &World, call: &Call<'_>) -> Result<Said, Refusal> {
+    let driven = with_a::<P>(world, call)?;
+    let touching = world
+        .get::<Driving>(driven)
+        .map_or(0, |driving| driving.touching);
+
+    Ok(Said::Count(i64::from(touching)))
 }
 
 fn between_ends(call: &Call<'_>, index: usize, least: f64) -> Result<f32, Refusal> {
@@ -482,7 +506,7 @@ fn between_ends(call: &Call<'_>, index: usize, least: f64) -> Result<f32, Refusa
 }
 
 fn drive(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
-    let car = of_a_car(world, call)?;
+    let car = of_a_car_or_a_boat(world, call)?;
     let throttle = between_ends(call, 1, -1.0)?;
     let steer = between_ends(call, 2, -1.0)?;
     let brake = between_ends(call, 3, 0.0)?;
@@ -507,7 +531,7 @@ fn drive(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
 }
 
 fn shift(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
-    let car = of_a_car(world, call)?;
+    let car = with_a::<Vehicle>(world, call)?;
     let gear = call.number(1)?;
 
     if !gear.is_finite() {
@@ -529,7 +553,7 @@ fn shift(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
 }
 
 fn driver(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
-    let car = of_a_car(world, call)?;
+    let car = of_a_car_or_a_boat(world, call)?;
 
     let driver = below(world, car).into_iter().find(|below| {
         world.get::<Person>(*below).is_some()
@@ -542,14 +566,7 @@ fn driver(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
 }
 
 fn a_walker(world: &World, call: &Call<'_>) -> Result<Entity, Refusal> {
-    let person = call.entity(0)?;
-    let found = world.get_entity(person).map_err(|_| Refusal::Gone)?;
-
-    if found.get::<Walker>().is_none() {
-        return Err(Refusal::Without { part: Walker::NAME });
-    }
-
-    Ok(person)
+    with_a::<Walker>(world, call)
 }
 
 fn get_in(world: &mut World, call: &Call<'_>) -> Result<Said, Refusal> {
@@ -573,21 +590,21 @@ pub const VERBS: &[Verb] = &[
     Verb {
         name: "drive",
         takes: &[
-            CAR,
+            CAR_OR_BOAT,
             ("throttle", Takes::Number),
             ("steer", Takes::Number),
             ("brake", Takes::Number),
         ],
         gives: Gives::Nothing,
         refuses: &[Refuses::Gone, Refuses::Without],
-        says: "Drives a vehicle: the throttle from -1 to 1, below 0 braking and then backing, the steer from -1, wholly left, to 1, wholly right, and the brake from 0 to 1; what is asked holds until it is asked again, and a throttle lets the handbrake go.",
+        says: "Drives a vehicle: the throttle from -1 to 1, below 0 braking and then backing, the steer from -1, wholly left, to 1, wholly right, and the brake from 0 to 1; what is asked holds until it is asked again, and a throttle lets the handbrake go. A boat is driven alike, its throttle below 0 turning its screws the other way, and has no brake.",
         example: "drive(find(\"car\"), 1.0, 0.0, 0.0);",
         does: drive,
     },
     Verb {
         name: "drive",
         takes: &[
-            CAR,
+            CAR_OR_BOAT,
             ("throttle", Takes::Number),
             ("steer", Takes::Number),
             ("brake", Takes::Number),
@@ -601,10 +618,10 @@ pub const VERBS: &[Verb] = &[
     },
     Verb {
         name: "gear",
-        takes: &[CAR],
+        takes: &[CAR_OR_BOAT],
         gives: Gives::Count,
         refuses: &[Refuses::Gone, Refuses::Without],
-        says: "The gear a vehicle is in: -1 backs, 0 is none and 1 is the lowest ahead.",
+        says: "The gear a vehicle is in: -1 backs, 0 is none and 1 is the lowest ahead, the only one of a boat.",
         example: "let gear = gear(find(\"car\"));",
         does: |world, call| Ok(Said::Count(i64::from(driving_of(world, call)?.gear))),
     },
@@ -619,19 +636,19 @@ pub const VERBS: &[Verb] = &[
     },
     Verb {
         name: "rpm",
-        takes: &[CAR],
+        takes: &[CAR_OR_BOAT],
         gives: Gives::Number,
         refuses: &[Refuses::Gone, Refuses::Without],
-        says: "How fast a vehicle's engine turns, in turns a minute.",
+        says: "How fast the engine of a vehicle or a boat turns, in turns a minute.",
         example: "let revs = rpm(find(\"car\"));",
         does: |world, call| Ok(Said::Number(f64::from(driving_of(world, call)?.rpm))),
     },
     Verb {
         name: "speed",
-        takes: &[CAR],
+        takes: &[CAR_OR_BOAT],
         gives: Gives::Number,
         refuses: &[Refuses::Gone, Refuses::Without],
-        says: "How fast a vehicle goes ahead, in metres a second, below 0 backing.",
+        says: "How fast a vehicle or a boat goes ahead, in metres a second, below 0 backing.",
         example: "if speed(find(\"car\")) > 20.0 {\n    print(\"too fast\");\n}",
         does: |world, call| Ok(Said::Number(f64::from(driving_of(world, call)?.speed))),
     },
@@ -642,14 +659,23 @@ pub const VERBS: &[Verb] = &[
         refuses: &[Refuses::Gone, Refuses::Without],
         says: "How many of a vehicle's wheels touch the ground.",
         example: "let flying = wheels_touching(find(\"car\")) == 0;",
-        does: |world, call| Ok(Said::Count(i64::from(driving_of(world, call)?.touching))),
+        does: |world, call| touching::<Vehicle>(world, call),
+    },
+    Verb {
+        name: "screws_under_water",
+        takes: &[BOAT],
+        gives: Gives::Count,
+        refuses: &[Refuses::Gone, Refuses::Without],
+        says: "How many of a boat's screws are under water, where alone they push.",
+        example: "let aground = screws_under_water(find(\"boat\")) == 0;",
+        does: |world, call| touching::<Boat>(world, call),
     },
     Verb {
         name: "driver",
-        takes: &[CAR],
+        takes: &[CAR_OR_BOAT],
         gives: Gives::OrNothing(&Gives::Entity),
         refuses: &[Refuses::Gone, Refuses::Without],
-        says: "Who sits in a seat that drives the vehicle, or () where nobody does.",
+        says: "Who sits in a seat that drives the vehicle or the boat, or () where nobody does.",
         example: "let nobody_drives = driver(find(\"car\")) == ();",
         does: driver,
     },
@@ -677,5 +703,7 @@ pub const VERBS: &[Verb] = &[
     },
 ];
 
+#[cfg(test)]
+mod afloat;
 #[cfg(test)]
 mod tests;

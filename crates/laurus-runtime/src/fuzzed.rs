@@ -147,6 +147,27 @@ parent = "car"
 place.at = [0.8, -0.25, 1.3]
 wheel = { held_by_hand = true, grip = 0.8 }
 
+[entities.lake]
+place.at = [20.0, -1.0, 0.0]
+solid.size = [20.0, 2.0, 20.0]
+fluid = {}
+
+[entities.boat]
+place.at = [20.0, 0.2, 0.0]
+solid.size = [1.8, 0.8, 4.8]
+body.kilograms = 1500
+boat = { rpm = 2000, steers = 30, drags_aside = 6 }
+
+[entities.boat-screw]
+parent = "boat"
+place.at = [0.0, -0.45, 2.0]
+screw = { across = 0.35, steers = true }
+
+[entities.boat-rudder]
+parent = "boat"
+place.at = [0.0, -0.45, 2.4]
+rudder = { wide = 0.3, high = 0.6 }
+
 [entities.village]
 from = "village.toml"
 place.at = [10, 0, 0]
@@ -201,6 +222,20 @@ vehicle = { torque = 1e7, idle = 1e5, redline = 1e5, peak_at = 0, gears = "1e308
 [entities.spinner]
 parent = "racer"
 wheel = { radius = 100, width = 0.01, travel = 100, stiffness = 1e9, damping = 1e9, drives = true, steers = true, grip = 10, kilograms = 0.1 }
+
+[entities.sailer]
+place = { at = [0, -1e3, 0], scale = 1e-6 }
+solid = { size = [1e-4, 1e-4, 1e-4] }
+body = { kilograms = 1e-4 }
+boat = { rpm = 1e5, revs_in = 0, steers = 89, steers_in = 0, drags_ahead = 1000, drags_aside = 1000 }
+
+[entities.churns]
+parent = "sailer"
+screw = { across = 100, advances = 100, steers = true }
+
+[entities.veers]
+parent = "sailer"
+rudder = { wide = 100, high = 100 }
 
 [entities.turned]
 parent = "turns"
@@ -298,7 +333,7 @@ coins = 3
 box = [[1.0, 0.0, 2.0], [0.0, 3.0, 0.0]]
 
 [driving]
-box = { gear = 2, rpm = 3200.0, throttle = 0.5, steer = -0.25, brake = 0.0, handbrake = false }
+box = { gear = 2, rpm = 3200.0, throttle = 0.5, steer = -0.25, steered = -0.1, brake = 0.0, handbrake = false }
 
 [limp]
 box = [[0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, -1.0, 0.0, 0.0, 0.5, 0.0], [0.0, 1.2, 0.1, 0.1, 0.0, 0.0, 0.995, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]]

@@ -70,6 +70,7 @@ const MOVING: &str = "moving";
 const DRIVING: &str = "driving";
 const GEAR: &str = "gear";
 const RPM: &str = "rpm";
+const STEERED: &str = "steered";
 const THROTTLE: &str = "throttle";
 const STEER: &str = "steer";
 const BRAKE: &str = "brake";
@@ -363,7 +364,15 @@ fn driving_in(table: &Table) -> Option<Driving> {
         .as_integer()
         .and_then(|gear| i32::try_from(gear).ok())?;
 
-    let mut driving = Driving::resumed(gear, number(RPM, 0.0, f64::from(f32::MAX)));
+    let mut driving = Driving::resumed(
+        gear,
+        number(RPM, 0.0, f64::from(f32::MAX)),
+        table
+            .get(STEERED)
+            .and_then(Value::as_float)
+            .filter(|steered| steered.is_finite())
+            .unwrap_or_default(),
+    );
 
     driving.throttle = number(THROTTLE, -1.0, 1.0);
     driving.steer = number(STEER, -1.0, 1.0);

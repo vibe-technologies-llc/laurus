@@ -1,5 +1,6 @@
 mod allowed;
 mod around;
+mod boats;
 mod bulk;
 mod closers;
 mod fluids;
@@ -23,6 +24,7 @@ mod walking;
 
 pub use crate::{
     allowed::{Allows, End, Hold, Joint, Sliding, Swinging, Turning, joint_of, joints_that_hold},
+    boats::{Boat, Rudder, Screw, boats_sail},
     bulk::{Bulk, Contour, all_one_with, bulk_of},
     fluids::{Fluid, fluids_push},
     form::{Cast, Form, Forms, Piece},
