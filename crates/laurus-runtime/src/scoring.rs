@@ -1,6 +1,6 @@
 use laurus_render::{Effort, Spent};
 
-pub const FRAMES_THE_TRUTH_SETTLES_OVER: u32 = 1024;
+pub const FRAMES_THE_TRUTH_SETTLES_OVER: u32 = 4096;
 const PAIRS_SCORED: u32 = 4;
 const SHARE_OF_THE_MEAN_TAKEN_FOR_DARK: f32 = 0.01;
 

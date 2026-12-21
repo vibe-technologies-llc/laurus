@@ -90,7 +90,7 @@ Whatever of it is asked for again is cooked again.
 A capture settles on a still view, or is the last frame of a walk to it as it is played.
 With --traced each side of a walk's frame is traced at that share of what is shown.
 With --scored the frames of a walk as played, a still one without --walking, are held to the truth:
-four pairs of them spread over the walk, each against its own view settled over 1024 frames, traced
+four pairs of them spread over the walk, each against its own view settled over 4096 frames, traced
 as deep and clamped as played. It says how far each strays from it (the mean of the square of the
 difference over the square of the truth), how much brighter or darker it is, and how much it changed
 from the frame before beyond what the truth did, as a share of the truth's mean. No picture is written.

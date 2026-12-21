@@ -48,7 +48,16 @@ and holds what comes next.
   and `Lags`, which counts a frame seen when its generated picture is.
 - [L] **Reuse and reconstruction worth the name.** Reservoir reuse in space and time for
   direct and indirect light, and a denoiser built for it in place of `Filters`, behind the seam that is built
-  (`render.md`, *Behind a seam*).
+  (`render.md`, *Behind a seam*), each step kept only where `laurus capture --scored` says it helps. Scored at
+  1280x720 with `--upscaler laurus`, the live picture is dark against the truth (sponza's arcade by 23 %,
+  intel-sponza by 21 %, its atrium by 8 %, bistro by 5 %), and that loss is in the filters, not the reuse:
+  `lit`'s raw light is within 5 % of the truth, `blended` loses about 9 % of it (its clamp on sparks and its lag)
+  and `resolved` 12 % more, averaging what sparks remain where the picture is pressed. Left: the spatial
+  output kept as the next frame's history for both reservoirs, generalized pairwise MIS in place of
+  the counts `lit` weighs neighbours by, visibility reuse, and a denoiser that trusts its history by the reservoirs'
+  confidence, follows specular light by hit distance and roughness, and hands `resolved` a picture clean enough
+  to average. Clamping a bounce by its brightest channel, as the reference does, was measured and not kept: the
+  arcade went from 0.125 to 0.167 relative error.
 - [S] **A cut told to the reconstruction**: a view that jumps (a cut, a step across the world) starts nothing over
   today, and ours drops history pixel by pixel where facing and depth disagree; a vendor's reconstruction wants a reset
   flag on one, so the runtime is to say when a view does not follow from the last.
