@@ -185,8 +185,10 @@ on a machine with AVX-512's IFMA. Nothing waits on a socket: `std::net` alone, t
 Git is **`gix`**, gitoxide, pure Rust down to its zlib and its SHA-1, reached by `laurus-git` alone (`git.md`), with
 the features that read a status, diff blobs, walk revisions and fetch over a blocking transport, and not its threads:
 the editor gives it one of its own. It cannot push, so **`gix-pack`**, of the same project, writes the
-pack a push sends. Its HTTP transport stays off: it is `reqwest` over `rustls`, and so the C of a provider, for the
-reason `quinn` was passed over above. `git2`, which binds libgit2 and OpenSSL, was passed over.
+pack a push sends. Its HTTP transport is not built yet. When it is, it is `reqwest` over `rustls` with **ring** as
+the provider: no released provider is pure Rust, so the C and assembly of ring's primitives is taken, as the smaller
+and longer proven of the two, over `aws-lc-rs`. Whatever else fetches over HTTPS, as free assets will, takes the same.
+`git2`, which binds libgit2 and OpenSSL, was passed over.
 
 Each further one is argued in this list when it lands. The pure-Rust
 crate is tried first, every time.

@@ -64,8 +64,8 @@ A switch and a pull write the files of one tree over another's (`moving.rs`).
   person's agent and keys are used as they are; a local remote runs git's own `git-upload-pack` and
   `git-receive-pack`. How far a branch is from its remote is read from the refs already here, so a remote over
   any scheme, HTTPS too, is followed in the pane and on the hub and only a pull or a push is refused
-  (`a_remote_over_https_is_followed_from_what_is_here_but_not_reached_until_it_is_built`). HTTPS is not built: gix reaches it through `reqwest` and `rustls`, whose providers that are
-  released build C or assembly (`dependencies.md`), and it waits on one in pure Rust. Credentials are asked of the
+  (`a_remote_over_https_is_followed_from_what_is_here_but_not_reached_until_it_is_built`). HTTPS is not built yet: gix reaches it through `reqwest` and `rustls`, with ring as the provider
+  (`dependencies.md`). Credentials are asked of the
   person's configured helpers, and a prompt on the terminal is never shown.
 - **What a pull or a push is doing is shown as it goes** (`Progress`, read by `steps`), and a failure says which step and
   what git said (`Doing`, `Refusal`).

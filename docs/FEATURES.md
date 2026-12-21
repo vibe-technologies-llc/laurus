@@ -160,9 +160,10 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 - [S] **Packs, further** (`scene.md`, `editor.md`). Left: a pack kept in a project on another file system than the
   library is copied while the frame waits, where a file brought goes on a thread of its own; and a pack shows the
   picture its maker gives it, never one the engine makes of what it holds.
-- [M · blocked: a TLS provider in pure Rust] **Free assets fetched on request**: a browser in the editor of libraries that give assets away under CC0 (Poly
-  Haven and ambientCG among them), fetched only when a person asks, imported and cooked as any asset, with where
-  each came from and its licence kept. Nothing about the person goes with a request.
+- [M] **Free assets fetched on request**: a browser in the editor of libraries that give assets away under CC0 (Poly
+  Haven and ambientCG among them), fetched only when a person asks over HTTPS through `rustls` with ring as its
+  provider (`dependencies.md`), imported and cooked as any asset, with where each came from and its licence kept.
+  Nothing about the person goes with a request.
 - [L] **Stored formats, further.** Cooked files have one header and a chain of steps
   (`asset.md`). Left: cooked files in chunks so they stream, and the authored text formats beyond
   the first. Hans's header had no type and one global version, and a changed component vanished
@@ -199,10 +200,13 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   loose, as a raft, climbed onto out of the water; and a `fluid` in the lake of `valley`, which is walked through on
   its bed.
 - [L] **Navigation and minds**: a navigation mesh built from the solids region by region and streamed as they are, paths
-  found over it, and behaviour (states or trees) for characters a script does not drive step by step.
+  found over it, crowds that step around one another, and behaviour (states or trees) for characters a script does not
+  drive step by step.
 - [M] **Ragdolls**: a figure handed to the physics as bodies joined at its bones when it falls or is struck, and taken
   back into motion when it rises (`motion.md`, `physics.md`).
 - [M] **Vehicles**: wheels, springs and gears on the physics' bodies, driven by a person or a script.
+- [L] **Cloth and things that break**: cloth simulated and drawn over a figure or hung in the world, and a model broken
+  into pieces that fall as bodies of their own where it is struck hard enough.
 - [L] **Networking, further** (`net.md`): the transport is there, a host's world is told to who joined it, scripts
   speak between them, and what each who joined holds is played on the host under their number. Left: what is played
   predicted and put right on the one who joined, only what lies near a player told to them, and changes written as
@@ -235,8 +239,8 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   a person asks for, chosen by language, and switched on or off in Settings.
 - [S] **Video, further** (`video.md`): a save that keeps where a video playing stands, which it keeps no record of now;
   and a capture of footage over the whole screen with the interface laid over it, which the capture leaves out.
-- [L] **Cutscenes on a timeline**: cameras, motions, sounds, subtitles and video laid along a time in the editor, and
-  played by a script, skipped by a press.
+- [L] **Cutscenes on a timeline**: cameras, motions, sounds, subtitles and video laid along a time in the editor, a
+  camera led along a rail drawn in the scene, and all of it played by a script, skipped by a press.
 
 ## Interface
 
@@ -270,9 +274,11 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   the paths' own chance and reads as speckle; counted over frames, or over a tile, it would show where the cost lies
   at a glance.
 - [M] **A profiler**: where each frame's time went on the processor and on the graphics card, thread by thread and pass
-  by pass, kept over a while and looked through in the editor, beyond the Costs pane's averages.
+  by pass, kept over a while and looked through in the editor, beyond the Costs pane's averages; and a view of memory,
+  what each kind of thing holds on the processor and on the card.
 - [M] **Git in the editor, further** (`git.md`): merging a branch or a pull that cannot fast-forward, with conflicts in
-  a scene shown and settled; pulling and pushing over HTTPS once a TLS provider in pure Rust is released; large binary
+  a scene shown and settled; pulling and pushing over HTTPS, through gix's HTTP transport on `rustls` with ring as its provider
+  (`dependencies.md`), credentials asked of the person's helpers as over SSH; large binary
   assets by Git LFS.
 - [L] **A Laurus MCP server**: `laurus mcp` speaking the Model Context Protocol over its standard input and output,
   so an AI agent can work on a project as a person does in the editor: open a scene, list and read its entities
@@ -335,8 +341,11 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
   ships a Vulkan path it is one more of the vendor's marks beside Anti-Lag 2 and Reflex, its library taken in and pinned
   as FSR's and XeSS's are (`upscaling.md`).
 
-- [M] **Platform services**: achievements, friends and saves kept online, through a storefront's own library behind a
-  seam that names none, off unless a game asks and sending nothing about the person otherwise.
+- [M] **Platform services**: achievements, friends, saves kept online and what a storefront asks of a game it sells,
+  through the storefront's own library behind a seam that names none, off unless a game asks and sending nothing about
+  the person otherwise.
+- [M] **Crash reports a game can keep**: what a game was doing when it ended badly, written beside its saves for the
+  person to send if they choose, and never sent by itself.
 
 ## Sample games
 
