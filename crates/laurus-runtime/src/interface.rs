@@ -1,3 +1,4 @@
+mod followed;
 pub(crate) mod menu;
 pub(crate) mod pictures;
 mod strokes;
@@ -30,7 +31,10 @@ use laurus_render::{
 use laurus_scene::{Clock, Id};
 
 use self::pictures::{Bringing, Come};
-pub use self::strokes::Strokes;
+pub use self::{
+    followed::{Following, the_interface_follows},
+    strokes::Strokes,
+};
 use crate::{
     error::{Error, Result},
     game::{Asked, Bound},

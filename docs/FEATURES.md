@@ -181,12 +181,11 @@ clock: nothing is made coarser to keep a frame on time (`render.md`).
 ## Interface
 
 - [M] **What a game shows while it is played**: health, ammunition, a compass, a map, what was struck and by how much. Panels,
-  words, pictures and labels over entities are there, and scripts change them (`interface.md`). Left: a bar or a ring that is filled by
-  a share and shows none of a `slider`'s handling, a picture cut to a share of itself as a cooldown is; what a part shows bound to a value of
-  its script, so a bar follows health without a line each frame; a part that fades, moves, grows or shakes over a time by an easing curve, and
-  numbers that count up; pictures tinted by a colour; looks written once and taken by many panels, as a style; a panel or a label made
-  from a prefab many times and let go, for numbers that rise over who was struck; a view of the world from another eye shown in a panel,
-  for a map or a mirror; and a heads-up display in `scenes/` that uses all of it.
+  words, pictures, bars and rings filled by a share, and labels over entities are there; scripts change them and a share follows
+  a script's variable (`interface.md`). Left: words that say a value they follow, as ammunition is counted; a part that fades,
+  moves, grows or shakes over a time by an easing curve, and numbers that count up; looks written once and taken by many panels,
+  as a style; a panel or a label made from a prefab many times and let go, for numbers that rise over who was struck; a view of
+  the world from another eye shown in a panel, for a map or a mirror; and a heads-up display in `scenes/` that uses all of it.
 - [S] **Letters on the screen for who has a pad**, to type into a box with (`interface.md`).
 - [S] **Boxes to type in, further** (`interface.md`): what was chosen last pasted by the middle button.
 

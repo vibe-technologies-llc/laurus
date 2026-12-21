@@ -4,7 +4,10 @@ use bevy_ecs::{entity::Entity, hierarchy::ChildOf, world::World};
 use laurus_scene::{Id, Registry, Scene, Standing};
 
 use super::{Interface, Seen, Stroke, Taken, Toward, Way};
-use crate::parts::{Button, Field, Label, Panel, Scrolls, Slider, Tick, Words};
+use crate::{
+    drawn::{Drawn, Source},
+    parts::{Bar, Button, Field, Label, Panel, Picture, Scrolls, Slider, Tick, Words},
+};
 
 const SIZE: [u32; 2] = [1920, 1080];
 
@@ -1205,4 +1208,268 @@ fn a_box_one_types_in_and_its_caret_are_as_large_as_its_words() {
 
     assert!((larger[0] - plain[0] * 1.5).abs() < 1e-3);
     assert!((higher - caret * 1.5).abs() < 1e-3);
+}
+
+const LIT: [f32; 3] = [1.0, 0.5, 0.25];
+const GROUND: [f32; 3] = [0.25; 3];
+const OUT_OF_RANGE: [(f32, f32); 3] = [(1.5, 1.0), (-0.5, 0.0), (f32::NAN, 0.0)];
+
+fn area_where(drawn: &Drawn, counts: impl Fn(usize) -> bool) -> f32 {
+    drawn
+        .indices
+        .as_chunks::<3>()
+        .0
+        .iter()
+        .enumerate()
+        .filter(|(index, _)| counts(3 * index))
+        .map(|(_, three)| {
+            let [one, two, three] = three.map(|index| drawn.corners[index as usize].at);
+
+            ((two[0] - one[0]) * (three[1] - one[1]) - (three[0] - one[0]) * (two[1] - one[1]))
+                .abs()
+                / 2.0
+        })
+        .sum()
+}
+
+fn area_of_colour(drawn: &Drawn, colour: [f32; 3]) -> f32 {
+    let colour = ink(colour, 1.0);
+
+    area_where(drawn, |index| {
+        drawn.corners[drawn.indices[index] as usize].colour == colour
+    })
+}
+
+fn bar_drawn(bar: Bar) -> (Drawn, super::Rect) {
+    let mut world = World::new();
+    let mut interface = Interface::default();
+
+    let of = world
+        .spawn(Bar {
+            colour: LIT,
+            ground: GROUND,
+            ..bar
+        })
+        .id();
+
+    interface.lays_out(&mut world, SIZE, &|_| None);
+    interface.draws(&ink);
+
+    let laid = interface.is_laid_in(of).expect("a bar");
+
+    (interface.drawn().clone(), laid)
+}
+
+#[test]
+fn a_bar_alone_is_as_large_as_a_plain_one_and_lit_as_far_as_its_share() {
+    for (way, size, lit_side) in [
+        ("across", [200.0, 12.0], [100.0, 12.0]),
+        ("down", [12.0, 200.0], [12.0, 100.0]),
+        ("up", [12.0, 200.0], [12.0, 100.0]),
+    ] {
+        let laid_as = |share| {
+            bar_drawn(Bar {
+                share,
+                way: way.to_owned(),
+                ..Bar::default()
+            })
+        };
+
+        let (none, laid) = laid_as(0.0);
+        let (half, _) = laid_as(0.5);
+        let (whole, _) = laid_as(1.0);
+
+        assert_eq!(laid.size, size);
+        assert_eq!(area_of_colour(&none, GROUND), size[0] * size[1]);
+        assert_eq!(area_of_colour(&none, LIT), 0.0);
+        assert_eq!(area_of_colour(&half, LIT), lit_side[0] * lit_side[1]);
+        assert_eq!(area_of_colour(&whole, LIT), size[0] * size[1]);
+
+        for (beyond, held_to) in OUT_OF_RANGE {
+            assert_eq!(laid_as(beyond).0, laid_as(held_to).0, "{way} {beyond}");
+        }
+    }
+
+    let (half_up, laid) = bar_drawn(Bar {
+        share: 0.5,
+        way: "up".to_owned(),
+        ..Bar::default()
+    });
+    let lowest_lit = half_up
+        .corners
+        .iter()
+        .filter(|corner| corner.colour == ink(LIT, 1.0))
+        .map(|corner| corner.at[1])
+        .fold(f32::MAX, f32::min);
+
+    assert_eq!(lowest_lit, laid.at[1] + 100.0);
+}
+
+#[test]
+fn a_ring_is_lit_around_from_the_top_as_far_as_its_share() {
+    let ring = |share| {
+        bar_drawn(Bar {
+            share,
+            way: "around".to_owned(),
+            thick: 16.0,
+            ..Bar::default()
+        })
+    };
+
+    let (none, laid) = ring(0.0);
+    let (half, _) = ring(0.5);
+    let (whole, _) = ring(1.0);
+
+    let band_and_its_soft_edges = std::f32::consts::PI * (32.5_f32.powi(2) - 15.5_f32.powi(2));
+    let ground = area_where(&none, |_| true);
+    let lit_half = area_of_colour(&half, LIT);
+    let middle = laid.middle();
+
+    assert_eq!(laid.size, [64.0, 64.0]);
+    assert!(
+        (ground - band_and_its_soft_edges).abs() < band_and_its_soft_edges * 0.01,
+        "{ground} {band_and_its_soft_edges}"
+    );
+    assert_eq!(area_of_colour(&none, LIT), 0.0);
+    assert!(lit_half > 0.0);
+    assert!(
+        half.corners
+            .iter()
+            .filter(|corner| corner.colour == ink(LIT, 1.0))
+            .all(|corner| corner.at[0] >= middle[0] - 1e-3),
+        "half of a ring is lit on the right"
+    );
+    assert_eq!(
+        whole.corners.len(),
+        2 * none.corners.len(),
+        "a whole ring is lit all the way round"
+    );
+
+    for (beyond, held_to) in OUT_OF_RANGE {
+        assert_eq!(ring(beyond).0, ring(held_to).0, "{beyond}");
+    }
+}
+
+fn picture_drawn(picture: Picture) -> Drawn {
+    let mut world = World::new();
+    let mut interface = Interface::default();
+
+    world.spawn((
+        Panel {
+            wide: Some(100.0),
+            high: Some(100.0),
+            ..Panel::default()
+        },
+        Picture {
+            file: "cooling.png".to_owned(),
+            colour: LIT,
+            ..picture
+        },
+    ));
+
+    interface.lays_out(&mut world, SIZE, &|_| None);
+    interface.give_picture("cooling.png", [50, 50]);
+    interface.lays_out(&mut world, SIZE, &|_| None);
+    interface.draws(&ink);
+
+    interface.drawn().clone()
+}
+
+fn area_of_the_picture(drawn: &Drawn) -> f32 {
+    let of_the_picture = |index: usize| {
+        drawn.runs.iter().any(|run| {
+            matches!(run.from, Source::Picture(_))
+                && (run.first_index..run.first_index + run.indices).contains(&(index as u32))
+        })
+    };
+
+    area_where(drawn, of_the_picture)
+}
+
+#[test]
+fn a_picture_is_cut_to_its_share_across_down_up_and_around_and_tinted_by_its_colour() {
+    for way in ["across", "down", "up", "around"] {
+        let cut_to = |share| {
+            picture_drawn(Picture {
+                share,
+                way: way.to_owned(),
+                ..Picture::default()
+            })
+        };
+
+        let none = cut_to(0.0);
+        let half = cut_to(0.5);
+        let whole = cut_to(1.0);
+
+        let half_covered = area_of_the_picture(&half);
+
+        assert_eq!(area_of_the_picture(&none), 0.0, "{way}");
+        assert!((half_covered - 5000.0).abs() < 1e-2, "{way} {half_covered}");
+        assert_eq!(area_of_the_picture(&whole), 10000.0, "{way}");
+        assert!(
+            half.corners
+                .iter()
+                .chain(&whole.corners)
+                .all(|corner| corner.colour == ink(LIT, 1.0)),
+            "{way}"
+        );
+
+        for (beyond, held_to) in OUT_OF_RANGE {
+            assert_eq!(cut_to(beyond), cut_to(held_to), "{way} {beyond}");
+        }
+    }
+
+    let quarter_around = picture_drawn(Picture {
+        share: 0.25,
+        way: "around".to_owned(),
+        ..Picture::default()
+    });
+    let shown_of_it = |axis: usize| {
+        quarter_around
+            .corners
+            .iter()
+            .map(|corner| corner.within[axis])
+            .fold([f32::MAX, f32::MIN], |[least, most], at| {
+                [least.min(at), most.max(at)]
+            })
+    };
+
+    assert_eq!(shown_of_it(0), [0.5, 1.0]);
+    assert_eq!(shown_of_it(1), [0.0, 0.5]);
+}
+
+#[test]
+fn what_a_part_follows_is_shown_in_place_of_its_share_and_never_written_into_it() {
+    let mut world = World::new();
+    let mut interface = Interface::default();
+
+    let bar = world
+        .spawn(Bar {
+            share: 1.0,
+            colour: LIT,
+            ..Bar::default()
+        })
+        .id();
+
+    let lit = |world: &mut World, interface: &mut Interface| {
+        interface.lays_out(world, SIZE, &|_| None);
+        interface.draws(&ink);
+
+        area_of_colour(interface.drawn(), LIT)
+    };
+
+    let authored = lit(&mut world, &mut interface);
+
+    interface.follows([(bar, 0.25)].into());
+
+    let followed = lit(&mut world, &mut interface);
+
+    interface.follows([(bar, 4.0)].into());
+
+    let beyond = lit(&mut world, &mut interface);
+
+    assert_eq!(authored, 200.0 * 12.0);
+    assert_eq!(followed, 50.0 * 12.0);
+    assert_eq!(beyond, authored);
+    assert_eq!(world.get::<Bar>(bar).map(|bar| bar.share), Some(1.0));
 }

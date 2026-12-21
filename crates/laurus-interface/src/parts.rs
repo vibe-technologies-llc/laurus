@@ -14,6 +14,8 @@ pub const STANDS: [&str; 9] = [
 pub const DOWN: &str = "down";
 pub const ACROSS: &str = "across";
 pub const OVER: &str = "over";
+pub const UP: &str = "up";
+pub const AROUND: &str = "around";
 pub const START: &str = "start";
 pub const MIDDLE: &str = "middle";
 pub const END: &str = "end";
@@ -22,6 +24,7 @@ pub const STRETCHED: &str = "stretched";
 pub const LEFT: &str = "left";
 const HOLDS: [&str; 3] = [DOWN, ACROSS, OVER];
 const GATHERS: [&str; 4] = [STRETCHED, START, MIDDLE, END];
+const FILLS: [&str; 4] = [ACROSS, DOWN, UP, AROUND];
 const LENGTH: Kind = Kind::number(0.0, 1e5, "");
 const METRES: Kind = Kind::number(0.0, 1e6, "m");
 const SHINES: Kind = Kind::number(0.0, 100.0, "×");
@@ -129,6 +132,29 @@ laurus_scene::part! {
         colour: [f32; 3] = [1.0; 3], Kind::Colour;
         opacity: f32 = 1.0, SHARE;
         shines: f32 = 1.0, SHINES;
+        share: f32 = 1.0, SHARE;
+        way: String = ACROSS.to_owned(), Kind::OneOf(&FILLS);
+    }
+}
+
+laurus_scene::part! {
+    "bar" => Bar {
+        share: f32 = 1.0, SHARE;
+        way: String = ACROSS.to_owned(), Kind::OneOf(&FILLS);
+        thick: f32 = 12.0, LENGTH;
+        round: f32 = 0.0, LENGTH;
+        colour: [f32; 3] = LIT, Kind::Colour;
+        ground: [f32; 3] = GROUND, Kind::Colour;
+        ground_opacity: f32 = 1.0, SHARE;
+        shines: f32 = 1.0, SHINES;
+    }
+}
+
+laurus_scene::part! {
+    "follows" => Follows {
+        variable: String = String::new(), Kind::Text;
+        least: f32 = 0.0, A_VALUE;
+        most: f32 = 1.0, A_VALUE;
     }
 }
 
@@ -179,6 +205,19 @@ impl Slider {
     }
 }
 
+impl Follows {
+    pub fn share_of(&self, value: f64) -> f32 {
+        let whole = f64::from(self.most) - f64::from(self.least);
+        let share = (value - f64::from(self.least)) / whole;
+
+        if share.is_nan() {
+            0.0
+        } else {
+            share.clamp(0.0, 1.0) as f32
+        }
+    }
+}
+
 impl Field {
     pub fn holds(&self) -> usize {
         (self.most.max(1) as usize).min(MOST_TYPED)
@@ -196,7 +235,7 @@ pub fn shares_of(stands: &str) -> [f32; 2] {
 
 #[cfg(test)]
 mod tests {
-    use super::{Slider, shares_of};
+    use super::{Follows, Slider, shares_of};
 
     #[test]
     fn a_slider_stands_on_its_steps_and_never_past_its_ends() {
@@ -213,6 +252,34 @@ mod tests {
         assert_eq!(slider.a_step_on(-1.0), 10.0);
         assert_eq!(slider.a_step_on(1.0), 14.0);
         assert_eq!(slider.share(), 0.0);
+    }
+
+    #[test]
+    fn what_follows_a_value_shows_its_share_between_least_and_most_and_no_more() {
+        let health = Follows {
+            variable: "health".to_owned(),
+            least: 0.0,
+            most: 200.0,
+        };
+        let cooling = Follows {
+            least: 5.0,
+            most: 0.0,
+            ..health.clone()
+        };
+        let nowhere = Follows {
+            least: 3.0,
+            most: 3.0,
+            ..health.clone()
+        };
+
+        assert_eq!(health.share_of(50.0), 0.25);
+        assert_eq!(health.share_of(-10.0), 0.0);
+        assert_eq!(health.share_of(1e9), 1.0);
+        assert_eq!(health.share_of(f64::NAN), 0.0);
+        assert_eq!(health.share_of(f64::INFINITY), 1.0);
+        assert_eq!(cooling.share_of(1.0), 0.8);
+        assert_eq!(nowhere.share_of(3.0), 0.0);
+        assert_eq!(nowhere.share_of(4.0), 1.0);
     }
 
     #[test]

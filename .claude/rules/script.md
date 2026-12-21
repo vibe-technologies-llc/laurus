@@ -36,6 +36,8 @@ fn each_frame(seconds) {
   2.0 }`), and what it says of a variable there is not, or of another kind, is said in the log. rhai
   shows those variables to hooks alone: another function is given what it needs, or is called
   on `me` and reads `this`.
+- **A part can follow one of them**: `follows` shows a variable in a bar or a picture without a line of the script, read
+  by the engine and never written (`interface.md`, *What a part follows*).
 - **`me` is the entity, and an entity is a handle.** `id`, `name`, `parent` and `children` are
   read of it, and every part the `Registry` knows by its name: `me.lamp` is the part or `()`,
   `me.lamp.lumens = 3` sets a field with the same refusals a scene file meets, `me.lamp = #{ ... }`

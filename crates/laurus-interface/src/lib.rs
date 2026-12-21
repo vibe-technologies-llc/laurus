@@ -1,5 +1,6 @@
 mod drawn;
 mod faces;
+mod filled;
 #[cfg(test)]
 mod fuzzed;
 mod interface;
@@ -15,7 +16,10 @@ pub use crate::{
     faces::INTER,
     interface::{Eye, Interface, Lying, Seen, Sight, Stroke, Taken, Toward, Way, WritesAt},
     laid::Rect,
-    parts::{Button, Field, Label, MOST_TYPED, Panel, Picture, Scrolls, Slider, Tick, Words},
+    parts::{
+        Bar, Button, Field, Follows, Label, MOST_TYPED, Panel, Picture, Scrolls, Slider, Tick,
+        Words,
+    },
     pictures::{Lacking, PictureId},
     sheet::Sheet,
     typed::on_one_line,

@@ -1,4 +1,5 @@
 use crate::{
+    filled::{Region, Ring},
     laid::Rect,
     pictures::{Cut, PictureId},
     sheet::{Form, Full, Sheet, Spot},
@@ -76,7 +77,7 @@ impl Drawn {
     pub fn turned_picture(
         &mut self,
         picture: PictureId,
-        cut: &Cut,
+        (cut, regions): (&Cut, Option<&[Region]>),
         (middle, toward): ([f32; 2], [f32; 2]),
         colour: [f32; 4],
     ) {
@@ -88,28 +89,23 @@ impl Drawn {
             [0, 1].map(|axis| middle[axis] + across[axis] * x + down[axis] * y)
         };
 
-        let around: Vec<Pinned> = [[0, 0], [1, 0], [1, 1], [0, 1]]
-            .into_iter()
-            .map(|corner: [u8; 2]| {
-                let on = |rect: &Rect| {
-                    [0, 1].map(|axis| rect.at[axis] + rect.size[axis] * f32::from(corner[axis]))
-                };
+        for piece in pieces_of(cut, regions, colour) {
+            let around: Vec<Pinned> = piece
+                .into_iter()
+                .map(|pinned| Pinned {
+                    at: turned(pinned.at),
+                    ..pinned
+                })
+                .collect();
 
-                Pinned {
-                    at: turned(on(&cut.rect)),
-                    within: on(&cut.within),
-                }
-            })
-            .collect();
-
-        self.fan(
-            Source::Picture(picture),
-            &around_cut_to(self.cut.as_ref(), around),
-            colour,
-        );
+            self.fan(
+                Source::Picture(picture),
+                &around_cut_to(self.cut.as_ref(), around),
+            );
+        }
     }
 
-    fn fan(&mut self, from: Source, around: &[Pinned], colour: [f32; 4]) {
+    fn fan(&mut self, from: Source, around: &[Pinned]) {
         let triangles = around.len().saturating_sub(2) as u32;
 
         if triangles == 0 {
@@ -123,13 +119,29 @@ impl Drawn {
         self.corners.extend(around.iter().map(|pinned| Corner {
             at: pinned.at,
             within: pinned.within,
-            colour,
+            colour: pinned.colour,
         }));
         self.indices
             .extend((1..=triangles).flat_map(|next| [first, first + next, first + next + 1]));
     }
 
-    pub fn picture(&mut self, picture: PictureId, cut: &Cut, colour: [f32; 4]) {
+    pub fn picture(
+        &mut self,
+        picture: PictureId,
+        (cut, regions): (&Cut, Option<&[Region]>),
+        colour: [f32; 4],
+    ) {
+        if regions.is_some() {
+            for piece in pieces_of(cut, regions, colour) {
+                self.fan(
+                    Source::Picture(picture),
+                    &around_cut_to(self.cut.as_ref(), piece),
+                );
+            }
+
+            return;
+        }
+
         let corners = |rect: &Rect| [rect.at, [0, 1].map(|axis| rect.at[axis] + rect.size[axis])];
 
         self.four_of(
@@ -138,6 +150,67 @@ impl Drawn {
             corners(&cut.within),
             colour,
         );
+    }
+
+    pub fn ring(&mut self, ring: &Ring, colour: [f32; 4], sheet: &mut Sheet) -> Result<(), Full> {
+        let steps = ring.steps();
+
+        if steps == 0 || colour == [0.0; 4] {
+            return Ok(());
+        }
+
+        let Some(blank) = sheet.spot(Form::Blank, || None)? else {
+            return Ok(());
+        };
+        let within = [0, 1].map(|axis| {
+            (blank.at[axis] as f32 + blank.size[axis] as f32 / 2.0) / sheet.across() as f32
+        });
+
+        let between = f32::midpoint(ring.inner, ring.outer);
+        let inner = ring.inner.max(0.0);
+
+        let solid_from = if inner > 0.0 {
+            (inner + HALF_A_PIXEL).min(between)
+        } else {
+            0.0
+        };
+        let bands = [
+            ((inner - HALF_A_PIXEL).max(0.0), solid_from, [CLEAR, colour]),
+            (
+                solid_from,
+                (ring.outer - HALF_A_PIXEL).max(between),
+                [colour, colour],
+            ),
+            (
+                (ring.outer - HALF_A_PIXEL).max(between),
+                ring.outer + HALF_A_PIXEL,
+                [colour, CLEAR],
+            ),
+        ];
+
+        for step in 0..steps {
+            for (from, to, [inside, outside]) in bands {
+                if to <= from {
+                    continue;
+                }
+
+                let pinned = |step: usize, reach: f32, colour: [f32; 4]| Pinned {
+                    at: ring.at(step, reach),
+                    within,
+                    colour,
+                };
+                let around = vec![
+                    pinned(step, from, inside),
+                    pinned(step, to, outside),
+                    pinned(step + 1, to, outside),
+                    pinned(step + 1, from, inside),
+                ];
+
+                self.fan(Source::Sheet, &around_cut_to(self.cut.as_ref(), around));
+            }
+        }
+
+        Ok(())
     }
 
     fn four(&mut self, at: [[f32; 2]; 2], within: [[f32; 2]; 2], colour: [f32; 4]) {
@@ -251,10 +324,14 @@ impl Drawn {
 
 type Ends = [[f32; 2]; 2];
 
+const CLEAR: [f32; 4] = [0.0; 4];
+const HALF_A_PIXEL: f32 = 0.5;
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Pinned {
     at: [f32; 2],
     within: [f32; 2],
+    colour: [f32; 4],
 }
 
 impl Pinned {
@@ -266,8 +343,29 @@ impl Pinned {
         Self {
             at: between(self.at, other.at),
             within: between(self.within, other.within),
+            colour: [0, 1, 2, 3]
+                .map(|part| self.colour[part] + (other.colour[part] - self.colour[part]) * share),
         }
     }
+}
+
+fn kept_where(around: Vec<Pinned>, inside: impl Fn(&Pinned) -> f32) -> Vec<Pinned> {
+    let mut kept = Vec::with_capacity(around.len() + 1);
+
+    for (index, pinned) in around.iter().enumerate() {
+        let next = &around[(index + 1) % around.len()];
+        let [here, there] = [inside(pinned), inside(next)];
+
+        if here >= 0.0 {
+            kept.push(*pinned);
+        }
+
+        if (here >= 0.0) != (there >= 0.0) {
+            kept.push(pinned.on_the_way_to(next, here / (here - there)));
+        }
+    }
+
+    kept
 }
 
 fn around_cut_to(cut: Option<&Rect>, around: Vec<Pinned>) -> Vec<Pinned> {
@@ -282,24 +380,52 @@ fn around_cut_to(cut: Option<&Rect>, around: Vec<Pinned>) -> Vec<Pinned> {
     });
 
     sides.fold(around, |around, (axis, sign, least)| {
-        let inside = |pinned: &Pinned| pinned.at[axis] * sign - least;
-        let mut kept = Vec::with_capacity(around.len() + 1);
-
-        for (index, pinned) in around.iter().enumerate() {
-            let next = &around[(index + 1) % around.len()];
-            let [here, there] = [inside(pinned), inside(next)];
-
-            if here >= 0.0 {
-                kept.push(*pinned);
-            }
-
-            if (here >= 0.0) != (there >= 0.0) {
-                kept.push(pinned.on_the_way_to(next, here / (here - there)));
-            }
-        }
-
-        kept
+        kept_where(around, |pinned| pinned.at[axis] * sign - least)
     })
+}
+
+fn kept_within(around: Vec<Pinned>, region: &[[f32; 2]]) -> Vec<Pinned> {
+    let count = region.len() as f32;
+    let middle = [0, 1].map(|axis| region.iter().map(|at| at[axis]).sum::<f32>() / count);
+    let beyond = |from: [f32; 2], to: [f32; 2], at: [f32; 2]| {
+        (to[0] - from[0]) * (at[1] - from[1]) - (to[1] - from[1]) * (at[0] - from[0])
+    };
+
+    region
+        .iter()
+        .zip(region.iter().cycle().skip(1))
+        .fold(around, |around, (from, to)| {
+            let sign = beyond(*from, *to, middle).signum();
+
+            kept_where(around, |pinned| sign * beyond(*from, *to, pinned.at))
+        })
+}
+
+fn pieces_of(cut: &Cut, regions: Option<&[Region]>, colour: [f32; 4]) -> Vec<Vec<Pinned>> {
+    let whole: Vec<Pinned> = [[0, 0], [1, 0], [1, 1], [0, 1]]
+        .into_iter()
+        .map(|corner: [u8; 2]| {
+            let on = |rect: &Rect| {
+                [0, 1].map(|axis| rect.at[axis] + rect.size[axis] * f32::from(corner[axis]))
+            };
+
+            Pinned {
+                at: on(&cut.rect),
+                within: on(&cut.within),
+                colour,
+            }
+        })
+        .collect();
+
+    let Some(regions) = regions else {
+        return vec![whole];
+    };
+
+    regions
+        .iter()
+        .map(|region| kept_within(whole.clone(), region))
+        .filter(|piece| piece.len() >= 3)
+        .collect()
 }
 
 fn cut_to(cut: Option<&Rect>, at: Ends, within: Ends) -> Option<(Ends, Ends)> {
@@ -427,7 +553,12 @@ mod tests {
             let mut drawn = Drawn::default();
 
             drawn.is_cut_to(cut);
-            drawn.turned_picture(PictureId(0), &of, ([20.0, 30.0], [1.0, 0.0]), [1.0; 4]);
+            drawn.turned_picture(
+                PictureId(0),
+                (&of, None),
+                ([20.0, 30.0], [1.0, 0.0]),
+                [1.0; 4],
+            );
 
             drawn
         };

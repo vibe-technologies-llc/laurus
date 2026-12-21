@@ -702,6 +702,12 @@ pub fn script_keeps(world: &World, of: Entity) -> BTreeMap<String, Said> {
         .unwrap_or_default()
 }
 
+pub fn script_keeps_the(world: &World, of: Entity, variable: &str) -> Option<Said> {
+    let held = world.get::<Running>(of)?.keeps.get(variable)?;
+
+    Some(said(held).unwrap_or_default())
+}
+
 fn seconds_of(world: &World) -> Said {
     Said::Number(world.resource::<Clock>().passed.as_secs_f64())
 }

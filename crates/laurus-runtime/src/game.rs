@@ -12,7 +12,7 @@ use bevy_ecs::{
 };
 use laurus_input::{Context, Controls, Input};
 use laurus_interface::{
-    Button, Field, Interface, Label, Panel, Picture, Scrolls, Slider, Tick, Words,
+    Bar, Button, Field, Follows, Interface, Label, Panel, Picture, Scrolls, Slider, Tick, Words,
 };
 use laurus_physics::{
     Body, Fluid, Forms, Hinge, Physics, Rail, Rope, Socket, Solid, Spring, Touches, Walker, Weld,
@@ -35,7 +35,8 @@ use crate::{
     error::{Error, Result},
     holdings::{Holding, Holdings},
     interface::{
-        Chosen, Going, INTERFACE, Pointing, Strokes, Unseen, among_buttons, the_interface_hears,
+        Chosen, Following, Going, INTERFACE, Pointing, Strokes, Unseen, among_buttons,
+        the_interface_follows, the_interface_hears,
     },
     motion::{
         self, Foot, Gait, Gaze, Grip, HeldAt, Mark, Motion, Over, Reach, Rigs, Worn, motions_go_on,
@@ -178,6 +179,7 @@ impl Default for Game {
         world.init_resource::<Pointing>();
         world.init_resource::<Strokes>();
         world.init_resource::<Unseen>();
+        world.init_resource::<Following>();
         world.init_resource::<Going>();
         world.init_resource::<Chosen>();
         world.init_resource::<Volumes>();
@@ -220,6 +222,8 @@ impl Default for Game {
                 .with::<Panel>()
                 .with::<Words>()
                 .with::<Picture>()
+                .with::<Bar>()
+                .with::<Follows>()
                 .with::<Label>()
                 .with::<Button>()
                 .with::<Tick>()
@@ -299,7 +303,11 @@ impl Default for Game {
                 .chain()
                 .in_set(Scripted::Thinks),
         );
-        frame.add_systems(everything_stands.in_set(Phase::Settle));
+        frame.add_systems(
+            (everything_stands, the_interface_follows)
+                .chain()
+                .in_set(Phase::Settle),
+        );
         frame.add_systems(motions_go_on.in_set(Moving));
         still.add_systems((motions_hold_still, everything_stands, far_regions_fade).chain());
 

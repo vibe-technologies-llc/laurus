@@ -20,12 +20,13 @@ pub use self::hands::{Stroke, Taken, Toward};
 use crate::{
     drawn::Drawn,
     faces::{Faces, Line, Shaped},
+    filled::{Fill, Filled, Ring},
     laid::{Aim, Block, Gathers, Grows, Holds, Laying, Letters, Rect, Scrolled, Shape},
     parts::{
-        ACROSS, Button, END, Field, Label, MIDDLE, OVER, Panel, Picture, START, STRETCHED, Scrolls,
-        Slider, Tick, Words, shares_of,
+        ACROSS, Bar, Button, END, Field, Label, MIDDLE, OVER, Panel, Picture, START, STRETCHED,
+        Scrolls, Slider, Tick, Words, shares_of,
     },
-    pictures::{Lacking, PictureId, Pictures, cut, size_in},
+    pictures::{Cut, Lacking, PictureId, Pictures, cut, size_in},
     sheet::{Form, Full, Sheet},
     typed::{Caret, Composed, Line as LineOfAField, Written},
 };
@@ -40,6 +41,8 @@ const ROUND_OF_A_TICK: f32 = 0.2;
 const A_PLAIN_SLIDER: [f32; 2] = [200.0, 28.0];
 const KNOB_TO_THICKNESS: f32 = 2.4;
 const A_PLAIN_FIELD: f32 = 240.0;
+const A_PLAIN_BAR: f32 = 200.0;
+const A_PLAIN_RING: f32 = 64.0;
 const WIDTH_OF_A_CARET: f32 = 2.0;
 const THICKNESS_OF_AN_UNDERLINE: f32 = 1.5;
 const BELOW_THE_LETTERS: f32 = 0.58;
@@ -110,6 +113,7 @@ pub struct Interface {
     breaks_off: bool,
     copied: Option<String>,
     unseen: BTreeSet<Id>,
+    followed: BTreeMap<Entity, f32>,
     larger: TimesLarger,
 }
 
@@ -201,6 +205,7 @@ struct Shown {
     words: Option<Words>,
     button: Option<Button>,
     picture: Option<Picture>,
+    bar: Option<Bar>,
     label: Option<(Label, [f64; 3])>,
     does: Does,
     scrolls: Option<Scrolls>,
@@ -305,6 +310,16 @@ impl Scale {
         }
     }
 
+    fn size_of_a_bar(&self, bar: &Bar) -> [f32; 2] {
+        let size = match Fill::named(&bar.way) {
+            Fill::Across => [A_PLAIN_BAR, bar.thick],
+            Fill::Down | Fill::Up => [bar.thick, A_PLAIN_BAR],
+            Fill::Around => [A_PLAIN_RING; 2],
+        };
+
+        size.map(|side| self.pixels(side))
+    }
+
     fn track(&self, slider: &Slider, inside: &Rect) -> Track {
         let thick = self.pixels(slider.thick).min(inside.size[1]);
         let across = (thick * KNOB_TO_THICKNESS)
@@ -362,7 +377,7 @@ impl Scale {
     }
 }
 
-type OfTheInterface = Or<(With<Panel>, With<Words>, With<Picture>)>;
+type OfTheInterface = Or<(With<Panel>, With<Words>, With<Picture>, With<Bar>)>;
 
 const ON_THE_SCREEN: Stands = Stands {
     ahead: None,
@@ -386,6 +401,7 @@ impl Shown {
 struct Knows<'a> {
     typing: Option<&'a Typing>,
     unseen: &'a BTreeSet<Id>,
+    followed: &'a BTreeMap<Entity, f32>,
 }
 
 impl Knows<'_> {
@@ -397,6 +413,20 @@ impl Knows<'_> {
 
         Written::of(field, words, composed)
     }
+
+    fn bar(&self, of: Entity, bar: &Bar) -> Bar {
+        Bar {
+            share: self.followed.get(&of).copied().unwrap_or(bar.share),
+            ..bar.clone()
+        }
+    }
+
+    fn picture(&self, of: Entity, picture: &Picture) -> Picture {
+        Picture {
+            share: self.followed.get(&of).copied().unwrap_or(picture.share),
+            ..picture.clone()
+        }
+    }
 }
 
 fn gathered(world: &mut World, knows: &Knows<'_>) -> (Vec<Shown>, Vec<Block>, Vec<usize>) {
@@ -406,7 +436,12 @@ fn gathered(world: &mut World, knows: &Knows<'_>) -> (Vec<Shown>, Vec<Block>, Ve
         Option<&Panel>,
         Option<&Words>,
         Option<&Button>,
-        (Option<&Picture>, Option<&Label>, Option<&Standing>),
+        (
+            Option<&Picture>,
+            Option<&Bar>,
+            Option<&Label>,
+            Option<&Standing>,
+        ),
         (
             Option<&Tick>,
             Option<&Slider>,
@@ -426,7 +461,7 @@ fn gathered(world: &mut World, knows: &Knows<'_>) -> (Vec<Shown>, Vec<Block>, Ve
                 panel,
                 words,
                 button,
-                (picture, label, standing),
+                (picture, bar, label, standing),
                 (tick, slider, field, scrolls),
                 above,
             )| {
@@ -449,7 +484,10 @@ fn gathered(world: &mut World, knows: &Knows<'_>) -> (Vec<Shown>, Vec<Block>, Ve
                     scrolls: scrolls.cloned(),
                     is_unseen: id.is_some_and(|id| knows.unseen.contains(id)),
                     button: button.cloned(),
-                    picture: picture.filter(|picture| !picture.file.is_empty()).cloned(),
+                    picture: picture
+                        .filter(|picture| !picture.file.is_empty())
+                        .map(|picture| knows.picture(of, picture)),
+                    bar: bar.map(|bar| knows.bar(of, bar)),
                     label: label
                         .cloned()
                         .zip(standing.map(|standing| standing.at.to_array())),
@@ -685,6 +723,10 @@ impl Interface {
         }
     }
 
+    pub fn follows(&mut self, shares: BTreeMap<Entity, f32>) {
+        self.followed = shares;
+    }
+
     pub const fn writes_larger(&mut self, times: f32) {
         self.larger = TimesLarger(times.max(1.0).min(MOST_TIMES_LARGER));
     }
@@ -783,6 +825,7 @@ impl Interface {
         let knows = Knows {
             typing: self.typing.as_ref(),
             unseen: &self.unseen,
+            followed: &self.followed,
         };
         let (shown, mut blocks, tops) = gathered(world, &knows);
 
@@ -865,13 +908,22 @@ impl Interface {
                         Some(size_in(picture, size, scale.a_unit, room))
                     })
                     .unwrap_or_default();
+                let bar = shown
+                    .bar
+                    .as_ref()
+                    .map_or([0.0; 2], |bar| scale.size_of_a_bar(bar));
 
                 let words = match &shown.does {
                     Does::Type(_) => [0.0, words[1]],
                     _ => words,
                 };
 
-                [0, 1].map(|axis| words[axis].max(picture[axis]).max(does[axis]))
+                [0, 1].map(|axis| {
+                    words[axis]
+                        .max(picture[axis])
+                        .max(does[axis])
+                        .max(bar[axis])
+                })
             },
             rects: vec![Rect::default(); blocks.len()],
             scrolled: BTreeMap::new(),
@@ -995,6 +1047,24 @@ impl Interface {
     }
 }
 
+fn covering(cuts: &[Cut]) -> Rect {
+    let from = [0, 1].map(|axis| {
+        cuts.iter()
+            .map(|cut| cut.rect.at[axis])
+            .fold(f32::MAX, f32::min)
+    });
+    let to = [0, 1].map(|axis| {
+        cuts.iter()
+            .map(|cut| cut.rect.at[axis] + cut.rect.size[axis])
+            .fold(f32::MIN, f32::max)
+    });
+
+    Rect {
+        at: from,
+        size: [0, 1].map(|axis| (to[axis] - from[axis]).max(0.0)),
+    }
+}
+
 fn within(
     blocks: &[Block],
     order: &[Ordered],
@@ -1076,6 +1146,7 @@ impl Laid {
         shown.panel.opacity > 0.0
             || shown.words.is_some()
             || shown.picture.is_some()
+            || shown.bar.is_some()
             || shown.button.is_some()
             || !matches!(shown.does, Does::Nothing)
     }
@@ -1192,14 +1263,22 @@ impl Pen {
                 && let Some((id, size)) = pictures.of(&picture.file)
             {
                 let colour = ink(shining(picture.colour, picture.shines), picture.opacity);
+                let cuts = cut(picture, size, scale.a_unit, rect, &inside);
+                let regions =
+                    Filled::new(Fill::named(&picture.way), picture.share).regions(&covering(&cuts));
+                let regions = regions.as_deref();
 
-                for cut in cut(picture, size, scale.a_unit, rect, &inside) {
+                for cut in &cuts {
                     if !picture.points {
-                        into.picture(id, &cut, colour);
+                        into.picture(id, (cut, regions), colour);
                     } else if let Some(toward) = under.held_toward {
-                        into.turned_picture(id, &cut, (inside.middle(), toward), colour);
+                        into.turned_picture(id, (cut, regions), (inside.middle(), toward), colour);
                     }
                 }
+            }
+
+            if let Some(bar) = &shown.bar {
+                self.draws_a_bar(bar, &inside, scale, ink, into)?;
             }
 
             let typing = typing.filter(|typing| typing.of == shown.of);
@@ -1216,6 +1295,45 @@ impl Pen {
         }
 
         Ok(())
+    }
+
+    fn draws_a_bar(
+        &mut self,
+        bar: &Bar,
+        inside: &Rect,
+        scale: Scale,
+        ink: Ink<'_>,
+        into: &mut Drawn,
+    ) -> Result<(), Full> {
+        let filled = Filled::new(Fill::named(&bar.way), bar.share);
+        let ground = ink(bar.ground, bar.ground_opacity);
+        let lit = ink(shining(bar.colour, bar.shines), 1.0);
+
+        if filled.way != Fill::Around {
+            let round = scale.pixels(bar.round);
+
+            into.rounded(inside, round, ground, &mut self.sheet)?;
+
+            return into.rounded(&filled.rect_of(inside), round, lit, &mut self.sheet);
+        }
+
+        let outer = inside.size[0].min(inside.size[1]) / 2.0;
+        let ring = Ring {
+            middle: inside.middle(),
+            inner: outer - scale.pixels(bar.thick).min(outer),
+            outer,
+            turns: 1.0,
+        };
+
+        into.ring(&ring, ground, &mut self.sheet)?;
+        into.ring(
+            &Ring {
+                turns: filled.share(),
+                ..ring
+            },
+            lit,
+            &mut self.sheet,
+        )
     }
 
     fn draws_how_far(

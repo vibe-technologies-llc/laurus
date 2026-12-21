@@ -7,8 +7,8 @@ paths:
 
 # The interface of a game
 
-What a game shows over its world is entities of the scene with the parts `panel`, `words`, `picture`
-and `button`, and what a button can be: `tick`, `slider`, `field`, hung from each other as anything else is. So the inspector edits them, scripts change them
+What a game shows over its world is entities of the scene with the parts `panel`, `words`, `picture`,
+`bar` and `button`, and what a button can be: `tick`, `slider`, `field`, hung from each other as anything else is. So the inspector edits them, scripts change them
 (`me.words.says = "3 left"`), prefabs carry them (`scenes/menu.toml`), and they are saved and migrated
 like the rest. `laurus-interface` lays them out and draws them as triangles of one sheet; it knows
 the scene and neither the renderer nor a device. `interface.rs` of `laurus-runtime` joins the two.
@@ -84,6 +84,40 @@ the scene and neither the renderer nor a device. `interface.rs` of `laurus-runti
 - It is followed as it is written again, and packed with a project, as a font is.
 - **`save:<slot>` is the picture beside a save** (`picture_meant`, `scene.md`): looked for in the game's own saves and nowhere else,
   never packed, and read again as its slot is saved again.
+- **A picture is tinted by its `colour`**: every corner of it carries the colour, and the overlay multiplies what it samples by it.
+
+## Shares
+
+- **A `bar` is filled by its `share`** and has none of a `slider`'s handling: it is no button, has no knob and is not dragged.
+  Its `way` is `across` from the left, `down` from the top, `up` from the bottom, or `around`, a ring lit clockwise from the top.
+  It fills its panel's inside, or is as large as a plain one where the panel names no size: 200 long and `thick` across, or a
+  ring 64 across whose band is `thick`. Its `ground` lies under it at `ground_opacity`, and what is filled of it `shines`
+  (`a_bar_alone_is_as_large_as_a_plain_one_and_lit_as_far_as_its_share`).
+- **A ring is triangles on the one sheet**, over its white texel, in steps of about four pixels round, and both its edges fade
+  over a pixel, so it is smooth without a texture of its own (`a_ring_is_lit_around_from_the_top_as_far_as_its_share`).
+- **A `picture` is cut to its `share` of itself** the same four ways, `around` being a cooldown's sweep from the top. The cut is
+  of the whole the picture covers, so one cut in nine and one that `points` are cut alike
+  (`a_picture_is_cut_to_its_share_across_down_up_and_around_and_tinted_by_its_colour`).
+- A share below 0, above 1 or not a number at all is held to 0 to 1 where it is drawn (`a_share_out_of_its_range_is_held_to_it`).
+
+## What a part follows
+
+- **`follows` binds what an entity shows to a variable its script keeps**, `follows = { variable = "health", most = 100.0 }`:
+  the share of its `bar` and of its `picture` is where the value stands between `least` and `most`. They may be the wrong
+  way round, for what empties as the value grows
+  (`what_follows_a_value_shows_its_share_between_least_and_most_and_no_more`).
+- **The script is the entity's own, or the nearest it hangs from that keeps a variable of that name**, so the bars of a
+  panel follow the panel's script, or that of the player the panel hangs from
+  (`a_bar_follows_what_the_script_above_it_keeps_from_frame_to_frame`).
+- **What is followed is read and never written.** `the_interface_follows` reads every value once a frame, after the scripts,
+  and hands the shares to `Interface::follows`. Laying out puts each in place of the authored share in its copy of the part,
+  so what is authored, saved and edited stays as it was
+  (`what_a_part_follows_is_shown_in_place_of_its_share_and_never_written_into_it`). The binding is a part, so the inspector
+  edits it and a scene keeps it (`a_bar_written_with_its_scene_follows_the_same_value_once_it_is_read_again`). Where
+  nothing is played, as in the editor, a part shows its authored share.
+- **A value that is missing or no number is said once and shown as nothing**: no script keeps it, or it is text, a list,
+  `()` or not finite. `Following` remembers what was said until the value is found again, and the share is none meanwhile
+  (`what_no_script_keeps_or_is_no_number_is_said_once_and_shows_nothing`).
 
 ## Labels
 
@@ -201,7 +235,7 @@ changed, and the script reads the value off the part: `with_it.slider.at`, `with
   BT.709 along the sRGB curve, which is carried on below nothing and past one, so a wide colour is wide
   there, and what `shines` is so many times as bright as reference white (`color.md` for what a display cannot show).
   It is said by the part whose colours it is for: a `panel`, `words` and a `picture` whole, a `button` in the colour it has
-  while it is chosen, a `tick` in its mark and a `slider` in what is filled of it and its knob. The `ground` of either
+  while it is chosen, a `tick` in its mark, a `slider` in what is filled of it and its knob, and a `bar` in what is filled of it. The `ground` of either
   never shines, or the mark would not stand out of it
   (`the_mark_of_a_tick_shines_and_the_ground_under_it_does_not`).
 - **Letters are shaped by `cosmic-text`** and come from Inter and two fonts of signs built in,
