@@ -35,6 +35,12 @@ fn the_libraries_xess_asks_of_windows_about_its_devices_fold_into_one_group() {
 }
 
 #[test]
+fn user32_is_served_by_a_group_of_its_own() {
+    assert_eq!(Group::of("USER32.dll"), Some(Group::User32));
+    assert_eq!(Group::of("user32"), Some(Group::User32));
+}
+
+#[test]
 fn a_library_nothing_shims_is_left_for_the_loader_to_find() {
     assert_eq!(Group::of("amd_fidelityfx_upscaler_vk.dll"), None);
 }
@@ -69,6 +75,14 @@ fn every_symbol_the_signed_dlls_import_from_a_shimmed_library_is_served() {
         (Group::Devices, "CM_Locate_DevNodeW"),
         (Group::Devices, "StringFromGUID2"),
         (Group::Devices, "CreateDXGIFactory1"),
+        (Group::Kernel32, "CreateThread"),
+        (Group::Kernel32, "WaitForSingleObject"),
+        (Group::Kernel32, "EnterCriticalSection"),
+        (Group::Ucrt, "_wgetenv_s"),
+        (Group::Ucrt, "sqrtf"),
+        (Group::VcRuntime, "__current_exception"),
+        (Group::User32, "EnumWindows"),
+        (Group::User32, "OffsetRect"),
     ];
 
     for (group, name) in wanted {

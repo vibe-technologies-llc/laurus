@@ -238,3 +238,9 @@ fn a_variable_is_duplicated_where_it_is_set_and_left_null_where_it_is_not() {
 
     unsafe { libc::free(copied.cast()) };
 }
+
+#[test]
+fn a_square_root_is_taken_at_either_width() {
+    assert_eq!(unsafe { sqrt(2.25) }, 1.5);
+    assert_eq!(unsafe { sqrtf(6.25) }, 2.5);
+}

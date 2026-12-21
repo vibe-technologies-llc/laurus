@@ -8,7 +8,9 @@ mod printf;
 mod refused;
 mod stdio;
 mod synch;
+mod threads;
 mod ucrt;
+mod user32;
 mod vcruntime;
 pub mod version;
 mod vulkan;
@@ -30,18 +32,20 @@ pub enum Group {
     VcRuntime,
     Msvcp,
     Version,
+    User32,
     Vulkan,
     D3d12,
     Devices,
 }
 
 impl Group {
-    const ALL: [Group; 8] = [
+    const ALL: [Group; 9] = [
         Group::Kernel32,
         Group::Ucrt,
         Group::VcRuntime,
         Group::Msvcp,
         Group::Version,
+        Group::User32,
         Group::Vulkan,
         Group::D3d12,
         Group::Devices,
@@ -57,6 +61,7 @@ impl Group {
             "vcruntime140" | "vcruntime140_1" => Some(Group::VcRuntime),
             "msvcp140" => Some(Group::Msvcp),
             "version" => Some(Group::Version),
+            "user32" => Some(Group::User32),
             "vulkan-1" => Some(Group::Vulkan),
             "d3d12" => Some(Group::D3d12),
 
@@ -91,10 +96,11 @@ const SHIM_HANDLE_BASE: usize = 0x7ffe_0000_0000;
 
 type Symbols = HashMap<(Group, &'static str), usize>;
 
-fn served() -> [(Group, Vec<(&'static str, usize)>); 11] {
+fn served() -> [(Group, Vec<(&'static str, usize)>); 13] {
     [
         (Group::Kernel32, kernel32::symbols()),
         (Group::Kernel32, synch::symbols()),
+        (Group::Kernel32, threads::symbols()),
         (Group::Ucrt, ucrt::symbols()),
         (Group::Ucrt, stdio::symbols()),
         (Group::VcRuntime, vcruntime::symbols()),
@@ -104,6 +110,7 @@ fn served() -> [(Group, Vec<(&'static str, usize)>); 11] {
         (Group::Version, version::symbols()),
         (Group::D3d12, d3d12::symbols()),
         (Group::Devices, devices::symbols()),
+        (Group::User32, user32::symbols()),
     ]
 }
 

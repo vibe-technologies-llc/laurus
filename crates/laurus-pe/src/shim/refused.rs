@@ -38,9 +38,6 @@ pub fn symbols() -> Vec<(Group, &'static str, usize)> {
         "_get_stream_buffer_pointers" "setvbuf" "ungetc" "_lock_file" "_unlock_file" "_waccess"
         "__stdio_common_vsprintf_s"
     );
-    let runtime = refused!(VcRuntime:
-        "__current_exception" "__current_exception_context"
-    );
     let library = refused!(Msvcp:
         "??0?$codecvt@_WDU_Mbstatet@@@std@@QEAA@_K@Z"
         "??1?$codecvt@_WDU_Mbstatet@@@std@@MEAA@XZ"
@@ -77,7 +74,6 @@ pub fn symbols() -> Vec<(Group, &'static str, usize)> {
     kernel
         .into_iter()
         .chain(crt)
-        .chain(runtime)
         .chain(library)
         .chain(direct)
         .collect()

@@ -1,4 +1,4 @@
-use std::ffi::c_char;
+use std::{cell::Cell, ffi::c_char};
 
 use super::narrow;
 use crate::module;
@@ -293,6 +293,19 @@ unsafe extern "win64" fn std_terminate() {
 
 unsafe extern "win64" fn std_type_info_destroy_list(_list: usize) {}
 
+thread_local! {
+    static CURRENT_EXCEPTION: Cell<usize> = const { Cell::new(0) };
+    static CURRENT_EXCEPTION_CONTEXT: Cell<usize> = const { Cell::new(0) };
+}
+
+unsafe extern "win64" fn current_exception() -> *mut usize {
+    CURRENT_EXCEPTION.with(Cell::as_ptr)
+}
+
+unsafe extern "win64" fn current_exception_context() -> *mut usize {
+    CURRENT_EXCEPTION_CONTEXT.with(Cell::as_ptr)
+}
+
 pub fn symbols() -> Vec<(&'static str, usize)> {
     vec![
         (
@@ -332,8 +345,19 @@ pub fn symbols() -> Vec<(&'static str, usize)> {
         ),
         ("__std_terminate", std_terminate as *const () as usize),
         (
+            "__current_exception",
+            current_exception as *const () as usize,
+        ),
+        (
+            "__current_exception_context",
+            current_exception_context as *const () as usize,
+        ),
+        (
             "__std_type_info_destroy_list",
             std_type_info_destroy_list as *const () as usize,
         ),
     ]
 }
+
+#[cfg(test)]
+mod tests;

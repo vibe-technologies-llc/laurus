@@ -65,6 +65,31 @@ unsafe extern "win64" fn create_event_w(
     handle
 }
 
+pub(super) struct Raised(Arc<Event>);
+
+impl Raised {
+    pub(super) fn raise(self) {
+        *self.0.signalled.lock() = true;
+        self.0.changed.notify_all();
+    }
+}
+
+pub(super) fn raised_once_done() -> (usize, Raised) {
+    let mut handles = HANDLES.lock();
+
+    let handle = handles.next;
+    let event = Arc::new(Event {
+        resets_by_hand: true,
+        signalled: Mutex::new(false),
+        changed: Condvar::new(),
+    });
+
+    handles.next += HANDLE_STRIDE;
+    handles.events.insert(handle, Arc::clone(&event));
+
+    (handle, Raised(event))
+}
+
 fn signal(handle: usize, to: bool) -> i32 {
     match event(handle) {
         Some(event) => {
@@ -130,7 +155,10 @@ unsafe extern "win64" fn wait_for_single_object_ex(
     WAIT_OBJECT_0
 }
 
-unsafe extern "win64" fn wait_for_single_object(handle: usize, milliseconds: u32) -> u32 {
+pub(super) unsafe extern "win64" fn wait_for_single_object(
+    handle: usize,
+    milliseconds: u32,
+) -> u32 {
     unsafe { wait_for_single_object_ex(handle, milliseconds, 0) }
 }
 
@@ -218,7 +246,7 @@ unsafe extern "win64" fn init_once_complete(at: *mut usize, flags: u32, context:
     1
 }
 
-unsafe extern "win64" fn close_handle(handle: usize) -> i32 {
+pub(super) unsafe extern "win64" fn close_handle(handle: usize) -> i32 {
     match HANDLES.lock().events.remove(&handle) {
         Some(_) => 1,
 

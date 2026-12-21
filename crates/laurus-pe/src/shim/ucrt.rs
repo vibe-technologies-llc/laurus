@@ -617,6 +617,14 @@ unsafe extern "win64" fn powf(base: f32, exponent: f32) -> f32 {
     base.powf(exponent)
 }
 
+unsafe extern "win64" fn sqrt(value: f64) -> f64 {
+    value.sqrt()
+}
+
+unsafe extern "win64" fn sqrtf(value: f32) -> f32 {
+    value.sqrt()
+}
+
 unsafe extern "win64" fn roundf(value: f32) -> f32 {
     value.round()
 }
@@ -715,6 +723,8 @@ pub fn symbols() -> Vec<(&'static str, usize)> {
         ("log2f", log2f as *const () as usize),
         ("powf", powf as *const () as usize),
         ("roundf", roundf as *const () as usize),
+        ("sqrt", sqrt as *const () as usize),
+        ("sqrtf", sqrtf as *const () as usize),
     ]
 }
 
