@@ -47,6 +47,8 @@ Proof and plumbing that do not exist yet. `ROADMAP.md` explains the entries.
   for the whole twenty seconds the test waits, while the server already names the new default. Its recordings now wait for
   their sound, which is what failed most (an empty recording read after a fixed 0.6 s). Not found: whether the sink's `Room`
   misses a change of `default.audio.sink` or WirePlumber does.
+- [S] **Particles through XeSS and DLSS** (`particles.md`): `campfire` played with each on a machine that has it, looked at
+  for smears and ghosts. Both are handed the depth and motion FSR and ours are, which show none.
 - [S] **Git against real remotes** (`git.md`): pull and push are held against a bare repository on disk and over plain
   HTTP against `git http-backend` served by the test; over SSH and HTTPS to a real host, with the person's agent, a
   certificate checked against the system's roots and a credential helper asked, they have not been tried.

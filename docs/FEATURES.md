@@ -71,8 +71,9 @@ and holds what comes next.
   9000 or later. Once a Vulkan one exists: its library taken in, pinned and loaded as FSR's is (`upscaling.md`), and a
   pass handing it the guides its way, the sun as a distance to what shades it and the distance of the diffuse bounce
   among them.
-- [L] **Particles and effects**: fire, smoke, sparks, dust and splashes simulated on the graphics card, lit by the path
-  tracer as everything else is, and made and tried in the editor.
+- [M] **Particles, further** (`particles.md`). Left: splashes; sparks and drops that meet what the depth picture shows;
+  smoke that shades the ground and itself; particles seen in mirrors, through glass and in water; flames that light what
+  is around them without a lamp hung in them.
 - [M] **Decals**: pictures laid over surfaces and written into the G-buffer, for wear, dirt and marks a game leaves.
 - [L] **A material model for photorealism.** Layered surfaces (coat, sheen, transmission,
   subsurface), grain along the tangent, thin films, hair and cloth, measured against a reference, each a Slang implementation of
